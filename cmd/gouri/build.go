@@ -183,11 +183,14 @@ func goBuildArgs(projectDir, outputBin string, release bool) []string {
 }
 
 func runGoBuild(projectDir, outputBin string, release bool) error {
+	env := goEnv()
+	ensureGoSumIfMissing(projectDir, env)
+
 	args := goBuildArgs(projectDir, outputBin, release)
 
 	cmd := exec.Command("go", args...)
 	cmd.Dir = projectDir
-	cmd.Env = goEnv()
+	cmd.Env = env
 	var outBuf bytes.Buffer
 	cmd.Stdout = &outBuf
 	cmd.Stderr = &outBuf
@@ -199,6 +202,27 @@ func runGoBuild(projectDir, outputBin string, release bool) error {
 		return fmt.Errorf("go build failed: %w", err)
 	}
 	return nil
+}
+
+// ensureGoSumIfMissing runs `go mod tidy` best-effort when go.mod exists without a
+// go.sum or local replace directive (e.g., fresh `gouri init` / `gouri migrate` on
+// a published module).
+func ensureGoSumIfMissing(projectDir string, env []string) {
+	modRoot := findGoModRoot(projectDir)
+	if modRoot == "" {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(modRoot, "go.sum")); err == nil {
+		return
+	}
+	goModBytes, err := os.ReadFile(filepath.Join(modRoot, "go.mod"))
+	if err != nil || strings.Contains(string(goModBytes), "\nreplace ") || strings.HasPrefix(string(goModBytes), "replace ") {
+		return
+	}
+	tidyCmd := exec.Command("go", "mod", "tidy")
+	tidyCmd.Dir = modRoot
+	tidyCmd.Env = env
+	_ = tidyCmd.Run()
 }
 
 // needsModModFallback reports whether projectDir (or its enclosing Go module root)

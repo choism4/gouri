@@ -23,8 +23,15 @@ const (
 	CmdFSWriteTextFile = "plugin:fs|writeTextFile"
 	// CmdFSExists is the IPC command name for checking whether a path exists.
 	CmdFSExists = "plugin:fs|exists"
+	// CmdFSMkdir is the IPC command name for creating a directory.
+	CmdFSMkdir = "plugin:fs|mkdir"
+	// CmdFSRemove is the IPC command name for removing a file or directory.
+	CmdFSRemove = "plugin:fs|remove"
+	// CmdFSReadDir is the IPC command name for listing directory entries.
+	CmdFSReadDir = "plugin:fs|readDir"
 
 	defaultFileMode = os.FileMode(0o644)
+	defaultDirMode  = os.FileMode(0o755)
 )
 
 // BaseDirectory identifies well-known base directories matching @gouri-apps/tauri-compat.
@@ -124,8 +131,14 @@ func (p *FSPlugin) RegisterOnRouter(r *ipc.Router) error {
 
 func (p *FSPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdFSReadTextFile, p.handleReadTextFile)
+	b.Bind("plugin:fs|read_text_file", p.handleReadTextFile)
 	b.Bind(CmdFSWriteTextFile, p.handleWriteTextFile)
+	b.Bind("plugin:fs|write_text_file", p.handleWriteTextFile)
 	b.Bind(CmdFSExists, p.handleExists)
+	b.Bind(CmdFSMkdir, p.handleMkdir)
+	b.Bind(CmdFSRemove, p.handleRemove)
+	b.Bind(CmdFSReadDir, p.handleReadDir)
+	b.Bind("plugin:fs|read_dir", p.handleReadDir)
 	return nil
 }
 
@@ -142,6 +155,27 @@ type writeTextFileArgs struct {
 	Create    *bool          `json:"create,omitempty"`
 	CreateNew bool           `json:"createNew,omitempty"`
 	Mode      *uint32        `json:"mode,omitempty"`
+}
+
+type mkdirArgs struct {
+	Path      string         `json:"path"`
+	BaseDir   *BaseDirectory `json:"baseDir,omitempty"`
+	Recursive bool           `json:"recursive,omitempty"`
+	Mode      *uint32        `json:"mode,omitempty"`
+}
+
+type removeArgs struct {
+	Path      string         `json:"path"`
+	BaseDir   *BaseDirectory `json:"baseDir,omitempty"`
+	Recursive bool           `json:"recursive,omitempty"`
+}
+
+// FSDirEntry represents a single directory entry returned by plugin:fs|readDir.
+type FSDirEntry struct {
+	Name        string `json:"name"`
+	IsDirectory bool   `json:"isDirectory"`
+	IsFile      bool   `json:"isFile"`
+	IsSymlink   bool   `json:"isSymlink"`
 }
 
 func (p *FSPlugin) handleReadTextFile(_ context.Context, payload json.RawMessage) (any, error) {
@@ -214,6 +248,124 @@ func (p *FSPlugin) handleExists(_ context.Context, payload json.RawMessage) (any
 		return false, nil
 	}
 	return nil, mapFSError("exists", args.Path, err)
+}
+
+func (p *FSPlugin) handleMkdir(_ context.Context, payload json.RawMessage) (any, error) {
+	trimmed := bytes.TrimSpace(payload)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, codedErr(ErrCodeInvalidArgs, "fs mkdir requires \"path\"")
+	}
+	var args mkdirArgs
+	if trimmed[0] == '"' {
+		if err := json.Unmarshal(trimmed, &args.Path); err != nil {
+			return nil, codedErrf(ErrCodeInvalidArgs, "fs mkdir path string: %v", err)
+		}
+	} else if err := json.Unmarshal(trimmed, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "fs mkdir payload: %v", err)
+	}
+	if strings.TrimSpace(args.Path) == "" {
+		return nil, codedErr(ErrCodeInvalidArgs, "fs mkdir requires non-empty \"path\"")
+	}
+
+	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	if err != nil {
+		return nil, err
+	}
+
+	perm := defaultDirMode
+	if args.Mode != nil {
+		perm = os.FileMode(*args.Mode) & fs.ModePerm
+	}
+	if args.Recursive {
+		err = os.MkdirAll(resolved, perm)
+	} else {
+		err = os.Mkdir(resolved, perm)
+	}
+	if err != nil {
+		return nil, mapFSError("mkdir", args.Path, err)
+	}
+	return nil, nil
+}
+
+func (p *FSPlugin) handleRemove(_ context.Context, payload json.RawMessage) (any, error) {
+	trimmed := bytes.TrimSpace(payload)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, codedErr(ErrCodeInvalidArgs, "fs remove requires \"path\"")
+	}
+	var args removeArgs
+	if trimmed[0] == '"' {
+		if err := json.Unmarshal(trimmed, &args.Path); err != nil {
+			return nil, codedErrf(ErrCodeInvalidArgs, "fs remove path string: %v", err)
+		}
+	} else if err := json.Unmarshal(trimmed, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "fs remove payload: %v", err)
+	}
+	if strings.TrimSpace(args.Path) == "" {
+		return nil, codedErr(ErrCodeInvalidArgs, "fs remove requires non-empty \"path\"")
+	}
+
+	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, root := range p.rawAllowedDirs {
+		absRoot, absErr := filepath.Abs(root)
+		if absErr != nil {
+			continue
+		}
+		resolvedRoot, resErr := resolvePathWithSymlinks(absRoot)
+		if resErr != nil {
+			continue
+		}
+		if resolved == resolvedRoot {
+			return nil, codedErrf(ErrCodePermissionDenied, "cannot remove allowed root directory %q", args.Path)
+		}
+	}
+
+	if args.Recursive {
+		err = os.RemoveAll(resolved)
+	} else {
+		err = os.Remove(resolved)
+	}
+	if err != nil {
+		return nil, mapFSError("remove", args.Path, err)
+	}
+	return nil, nil
+}
+
+func (p *FSPlugin) handleReadDir(_ context.Context, payload json.RawMessage) (any, error) {
+	args, err := decodePathArgs(payload, "readDir")
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	if err != nil {
+		return nil, err
+	}
+
+	dirEntries, err := os.ReadDir(resolved)
+	if err != nil {
+		return nil, mapFSError("readDir", args.Path, err)
+	}
+	out := make([]FSDirEntry, 0, len(dirEntries))
+	for _, entry := range dirEntries {
+		isSymlink := entry.Type()&os.ModeSymlink != 0
+		isDir := entry.IsDir()
+		isFile := entry.Type().IsRegular()
+		if isSymlink {
+			if info, statErr := os.Stat(filepath.Join(resolved, entry.Name())); statErr == nil {
+				isDir = info.IsDir()
+				isFile = info.Mode().IsRegular()
+			}
+		}
+		out = append(out, FSDirEntry{
+			Name:        entry.Name(),
+			IsDirectory: isDir,
+			IsFile:      isFile,
+			IsSymlink:   isSymlink,
+		})
+	}
+	return out, nil
 }
 
 func decodePathArgs(payload json.RawMessage, op string) (fsPathArgs, error) {

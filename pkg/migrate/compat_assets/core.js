@@ -54,9 +54,17 @@ export async function invoke(cmd, args = {}, _options) {
  * @returns {number}
  */
 export function transformCallback(callback, once = false) {
-  const id = nextCallbackId++;
-  const prop = `__gouri_cb_${id}`;
   const win = getWindow();
+  if (win?.__TAURI_INTERNALS__ && typeof win.__TAURI_INTERNALS__.transformCallback === 'function') {
+    return win.__TAURI_INTERNALS__.transformCallback(callback, once);
+  }
+
+  let id;
+  let prop;
+  do {
+    id = nextCallbackId++;
+    prop = `__gouri_cb_${id}`;
+  } while (Object.prototype.hasOwnProperty.call(win, prop));
 
   Object.defineProperty(win, prop, {
     value: (response) => {

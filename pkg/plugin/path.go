@@ -28,6 +28,14 @@ const (
 	CmdPathAppConfigDir = "plugin:path|app_config_dir"
 	// CmdPathAppCacheDir is the IPC command name for resolving the application cache directory.
 	CmdPathAppCacheDir = "plugin:path|app_cache_dir"
+	// CmdPathAppLocalDataDir is the IPC command name for resolving the application local data directory.
+	CmdPathAppLocalDataDir = "plugin:path|app_local_data_dir"
+	// CmdPathDesktopDir is the IPC command name for resolving the user's Desktop directory.
+	CmdPathDesktopDir = "plugin:path|desktop_dir"
+	// CmdPathDocumentDir is the IPC command name for resolving the user's Documents directory.
+	CmdPathDocumentDir = "plugin:path|document_dir"
+	// CmdPathDownloadDir is the IPC command name for resolving the user's Downloads directory.
+	CmdPathDownloadDir = "plugin:path|download_dir"
 	// CmdPathResolveResource is the IPC command name for resolving a bundled resource path.
 	CmdPathResolveResource = "plugin:path|resolve_resource"
 )
@@ -108,6 +116,10 @@ func (p *PathPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdPathAppDataDir, p.handleAppDataDir)
 	b.Bind(CmdPathAppConfigDir, p.handleAppConfigDir)
 	b.Bind(CmdPathAppCacheDir, p.handleAppCacheDir)
+	b.Bind(CmdPathAppLocalDataDir, p.handleAppLocalDataDir)
+	b.Bind(CmdPathDesktopDir, p.handleDesktopDir)
+	b.Bind(CmdPathDocumentDir, p.handleDocumentDir)
+	b.Bind(CmdPathDownloadDir, p.handleDownloadDir)
 	b.Bind(CmdPathResolveResource, p.handleResolveResource)
 	return nil
 }
@@ -146,6 +158,22 @@ func (p *PathPlugin) handleAppConfigDir(_ context.Context, _ json.RawMessage) (a
 
 func (p *PathPlugin) handleAppCacheDir(_ context.Context, _ json.RawMessage) (any, error) {
 	return p.resolveAppDir(os.UserCacheDir, "app_cache_dir")
+}
+
+func (p *PathPlugin) handleAppLocalDataDir(_ context.Context, _ json.RawMessage) (any, error) {
+	return p.resolveAppDir(os.UserConfigDir, "app_local_data_dir")
+}
+
+func (p *PathPlugin) handleDesktopDir(_ context.Context, _ json.RawMessage) (any, error) {
+	return joinHomeSubdir("Desktop")
+}
+
+func (p *PathPlugin) handleDocumentDir(_ context.Context, _ json.RawMessage) (any, error) {
+	return joinHomeSubdir("Documents")
+}
+
+func (p *PathPlugin) handleDownloadDir(_ context.Context, _ json.RawMessage) (any, error) {
+	return joinHomeSubdir("Downloads")
 }
 
 func (p *PathPlugin) resolveAppDir(baseFn func() (string, error), name string) (string, error) {

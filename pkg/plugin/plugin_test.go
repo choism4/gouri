@@ -1300,6 +1300,91 @@ func TestTauriCompatWireEndToEnd(t *testing.T) {
 	}
 }
 
+func TestFSMkdirReadDirRemoveAndExtraPaths(t *testing.T) {
+	root := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "escape.txt")
+	if err := os.WriteFile(outside, []byte("no"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := ipc.NewRouter()
+	if err := plugin.RegisterAllOnRouter(r,
+		plugin.WithAllowedDirs(root),
+		plugin.WithAppConfig(core.Config{
+			ProductName: "FSPathTest",
+			Identifier:  "io.github.choism4.gouri.fspath",
+			Version:     "0.1.0",
+		}),
+	); err != nil {
+		t.Fatalf("RegisterAllOnRouter failed: %v", err)
+	}
+
+	subDir := filepath.Join(root, "a", "b")
+	if resp := r.HandleRaw(context.Background(), mustJSON(t, map[string]any{
+		"id": "m1", "cmd": "plugin:fs|mkdir", "args": map[string]any{"path": subDir, "recursive": true},
+	})); !resp.OK {
+		t.Fatalf("mkdir failed: %s", resp.Error)
+	}
+
+	filePath := filepath.Join(subDir, "item.txt")
+	if resp := r.HandleRaw(context.Background(), mustJSON(t, map[string]any{
+		"id": "w1", "cmd": "plugin:fs|write_text_file", "args": map[string]any{"path": filePath, "contents": "hello"},
+	})); !resp.OK {
+		t.Fatalf("write_text_file failed: %s", resp.Error)
+	}
+
+	readResp := r.HandleRaw(context.Background(), mustJSON(t, map[string]any{
+		"id": "r1", "cmd": "plugin:fs|read_text_file", "args": map[string]any{"path": filePath},
+	}))
+	if !readResp.OK || readResp.Data != "hello" {
+		t.Fatalf("read_text_file = %+v", readResp)
+	}
+
+	dirResp := r.HandleRaw(context.Background(), mustJSON(t, map[string]any{
+		"id": "d1", "cmd": "plugin:fs|readDir", "args": map[string]any{"path": subDir},
+	}))
+	if !dirResp.OK {
+		t.Fatalf("readDir failed: %s", dirResp.Error)
+	}
+	entries, ok := dirResp.Data.([]plugin.FSDirEntry)
+	if !ok || len(entries) != 1 || entries[0].Name != "item.txt" || !entries[0].IsFile {
+		t.Fatalf("unexpected readDir entries: %#v", dirResp.Data)
+	}
+
+	if resp := r.HandleRaw(context.Background(), mustJSON(t, map[string]any{
+		"id": "rm1", "cmd": "plugin:fs|remove", "args": map[string]any{"path": filePath},
+	})); !resp.OK {
+		t.Fatalf("remove file failed: %s", resp.Error)
+	}
+	if resp := r.HandleRaw(context.Background(), mustJSON(t, map[string]any{
+		"id": "rmRoot", "cmd": "plugin:fs|remove", "args": map[string]any{"path": root, "recursive": true},
+	})); resp.OK || !strings.Contains(resp.Error, plugin.ErrCodePermissionDenied) {
+		t.Fatalf("expected root removal permission denied, got %+v", resp)
+	}
+	if resp := r.HandleRaw(context.Background(), mustJSON(t, map[string]any{
+		"id": "out", "cmd": "plugin:fs|mkdir", "args": map[string]any{"path": filepath.Join(filepath.Dir(outside), "nope")},
+	})); resp.OK || !strings.Contains(resp.Error, plugin.ErrCodePermissionDenied) {
+		t.Fatalf("expected outside mkdir permission denied, got %+v", resp)
+	}
+
+	for _, cmd := range []string{
+		"plugin:path|app_local_data_dir",
+		"plugin:path|desktop_dir",
+		"plugin:path|document_dir",
+		"plugin:path|download_dir",
+	} {
+		resp := r.HandleRaw(context.Background(), mustJSON(t, map[string]any{
+			"id": cmd, "cmd": cmd, "args": map[string]any{},
+		}))
+		if !resp.OK {
+			t.Fatalf("%s failed: %s", cmd, resp.Error)
+		}
+		if s, _ := resp.Data.(string); s == "" {
+			t.Fatalf("%s returned empty path", cmd)
+		}
+	}
+}
+
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	b, err := json.Marshal(v)

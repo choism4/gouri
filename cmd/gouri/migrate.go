@@ -60,7 +60,7 @@ func RunMigrate(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("unexpected extra arguments: %s", strings.Join(positional[1:], " "))
 	}
 
-	replacePath, err := resolveMigrateGouriReplace(*gouriReplace)
+	replacePath, err := resolveGouriRepoReplace(*gouriReplace)
 	if err != nil {
 		return err
 	}
@@ -125,7 +125,7 @@ func RunMigrate(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func resolveMigrateGouriReplace(flagVal string) (string, error) {
+func resolveGouriRepoReplace(flagVal string) (string, error) {
 	if trimmed := strings.TrimSpace(flagVal); trimmed != "" {
 		if resolved := migrate.ResolveGouriRepoReplace(trimmed); resolved != "" {
 			return resolved, nil

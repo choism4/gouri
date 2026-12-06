@@ -1444,3 +1444,55 @@ func TestMigrateSkillGuidanceAndInstallFlag(t *testing.T) {
 		t.Fatalf("expected 2 SkillInstalledPaths, got %v", rep.SkillInstalledPaths)
 	}
 }
+
+func TestInitDefaultsGouriRepoReplaceAndBuildsExternally(t *testing.T) {
+	repoRoot := repoRootDir(t)
+
+	prevDefault := defaultGouriRepo
+	defaultGouriRepo = repoRoot
+	defer func() { defaultGouriRepo = prevDefault }()
+
+	// 1. Default repo fallback without --gouri-replace flag
+	tmpRoot := t.TempDir()
+	appDir := filepath.Join(tmpRoot, "default-repo-app")
+	var initOut, initErr bytes.Buffer
+	if err := dispatch([]string{"init", "default-repo-app", "--dir", appDir, "--json"}, &initOut, &initErr); err != nil {
+		t.Fatalf("init without --gouri-replace failed: %v\n%s", err, initErr.String())
+	}
+	var report InitReport
+	if err := json.Unmarshal(initOut.Bytes(), &report); err != nil {
+		t.Fatalf("unmarshal init report: %v", err)
+	}
+	if report.GouriReplace != repoRoot {
+		t.Fatalf("GouriReplace = %q, want %q", report.GouriReplace, repoRoot)
+	}
+	if _, err := os.Stat(filepath.Join(appDir, "go.sum")); err != nil {
+		t.Fatalf("expected go.sum copied when defaultGouriRepo resolved: %v", err)
+	}
+
+	// Verify `gouri dev --smoke-test` works cleanly on the generated app.
+	var devOut, devErr bytes.Buffer
+	if err := dispatch([]string{"dev", "--dir", appDir, "--smoke-test", "--timeout", "5s"}, &devOut, &devErr); err != nil {
+		t.Fatalf("dev --smoke-test failed: %v\nstdout:\n%s\nstderr:\n%s", err, devOut.String(), devErr.String())
+	}
+	if !strings.Contains(devErr.String(), `"smoke.pass"`) {
+		t.Fatalf("expected smoke.pass in stderr:\n%s", devErr.String())
+	}
+
+	// 2. GOURI_REPO_PATH overrides empty defaultGouriRepo
+	defaultGouriRepo = ""
+	t.Setenv("GOURI_REPO_PATH", repoRoot)
+	envAppDir := filepath.Join(tmpRoot, "env-repo-app")
+	initOut.Reset()
+	initErr.Reset()
+	if err := dispatch([]string{"init", "env-repo-app", "--dir", envAppDir, "--json"}, &initOut, &initErr); err != nil {
+		t.Fatalf("init with GOURI_REPO_PATH failed: %v\n%s", err, initErr.String())
+	}
+	var envReport InitReport
+	if err := json.Unmarshal(initOut.Bytes(), &envReport); err != nil {
+		t.Fatalf("unmarshal env init report: %v", err)
+	}
+	if envReport.GouriReplace != repoRoot {
+		t.Fatalf("env GouriReplace = %q, want %q", envReport.GouriReplace, repoRoot)
+	}
+}

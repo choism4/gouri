@@ -623,6 +623,25 @@ func (a *App) SetWindowTitle(label, title string) error {
 	return nil
 }
 
+// SetWindowSize resizes the content area of the window matching label.
+func (a *App) SetWindowSize(label string, width, height int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	w.SetSize(width, height)
+	return nil
+}
+
+// SetWindowPosition moves the frame origin of the window matching label.
+func (a *App) SetWindowPosition(label string, x, y int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetPosition(x, y)
+}
+
 // ShowWindow makes the window matching label visible.
 func (a *App) ShowWindow(label string) error {
 	w, ok := a.WindowByLabel(label)

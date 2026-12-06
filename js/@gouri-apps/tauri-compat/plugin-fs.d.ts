@@ -42,6 +42,28 @@ export interface ExistsOptions {
   baseDir?: BaseDirectoryValue;
 }
 
+export interface MkdirOptions {
+  baseDir?: BaseDirectoryValue;
+  recursive?: boolean;
+  mode?: number;
+}
+
+export interface RemoveOptions {
+  baseDir?: BaseDirectoryValue;
+  recursive?: boolean;
+}
+
+export interface ReadDirOptions {
+  baseDir?: BaseDirectoryValue;
+}
+
+export interface DirEntry {
+  name: string;
+  isDirectory: boolean;
+  isFile: boolean;
+  isSymlink: boolean;
+}
+
 export function readTextFile(path: string, options?: ReadFileOptions): Promise<string>;
 
 export function writeTextFile(
@@ -51,3 +73,9 @@ export function writeTextFile(
 ): Promise<void>;
 
 export function exists(path: string, options?: ExistsOptions): Promise<boolean>;
+
+export function mkdir(path: string, options?: MkdirOptions): Promise<void>;
+
+export function remove(path: string, options?: RemoveOptions): Promise<void>;
+
+export function readDir(path: string, options?: ReadDirOptions): Promise<DirEntry[]>;

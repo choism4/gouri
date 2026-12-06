@@ -30,6 +30,10 @@ const (
 	CmdWindowSetFocus = "plugin:window|set_focus"
 	// CmdWindowIsVisible reports whether the window matching label is visible.
 	CmdWindowIsVisible = "plugin:window|is_visible"
+	// CmdWindowSetSize resizes the window matching label.
+	CmdWindowSetSize = "plugin:window|set_size"
+	// CmdWindowSetPosition moves the window matching label.
+	CmdWindowSetPosition = "plugin:window|set_position"
 	// CmdWindowClose closes the window matching label.
 	CmdWindowClose = "plugin:window|close"
 	// CmdWindowStartDragging initiates native dragging for the window matching label.
@@ -85,6 +89,13 @@ type WindowVisibilityController interface {
 // cross-window event dispatch. *darwin.App implements this interface.
 type WindowEventController interface {
 	EmitTo(label string, event string, payload any) error
+}
+
+// WindowGeometryController is an optional extension of WindowController for resizing
+// and repositioning windows. *darwin.App implements this interface.
+type WindowGeometryController interface {
+	SetWindowSize(label string, width, height int) error
+	SetWindowPosition(label string, x, y int) error
 }
 
 // FullWindowController combines WindowController with all optional multi-window
@@ -163,6 +174,8 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowHide, p.handleHide)
 	b.Bind(CmdWindowSetFocus, p.handleSetFocus)
 	b.Bind(CmdWindowIsVisible, p.handleIsVisible)
+	b.Bind(CmdWindowSetSize, p.handleSetSize)
+	b.Bind(CmdWindowSetPosition, p.handleSetPosition)
 	b.Bind(CmdWindowClose, p.handleClose)
 	b.Bind(CmdWindowStartDragging, p.handleStartDragging)
 	b.Bind(CmdWindowToggleMaximize, p.handleToggleMaximize)
@@ -361,6 +374,81 @@ func (p *WindowPlugin) handleIsVisible(_ context.Context, payload json.RawMessag
 		return nil, codedErrf(ErrCodeNotFound, "window is_visible %q: %v", label, err)
 	}
 	return visible, nil
+}
+
+type windowSetSizeArgs struct {
+	Label  string `json:"label"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	Size   *struct {
+		Width  int `json:"width"`
+		Height int `json:"height"`
+	} `json:"size"`
+}
+
+type windowSetPositionArgs struct {
+	Label    string `json:"label"`
+	X        int    `json:"x"`
+	Y        int    `json:"y"`
+	Position *struct {
+		X int `json:"x"`
+		Y int `json:"y"`
+	} `json:"position"`
+}
+
+func (p *WindowPlugin) handleSetSize(_ context.Context, payload json.RawMessage) (any, error) {
+	var args windowSetSizeArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_size options: %v", err)
+	}
+	w, h := args.Width, args.Height
+	if args.Size != nil {
+		w, h = args.Size.Width, args.Size.Height
+	}
+	if w <= 0 || h <= 0 {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_size requires positive width and height")
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	geomCtrl, ok := p.controller.(WindowGeometryController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support set_size")
+	}
+	label := strings.TrimSpace(args.Label)
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if err := geomCtrl.SetWindowSize(label, w, h); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window set_size %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+func (p *WindowPlugin) handleSetPosition(_ context.Context, payload json.RawMessage) (any, error) {
+	var args windowSetPositionArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_position options: %v", err)
+	}
+	x, y := args.X, args.Y
+	if args.Position != nil {
+		x, y = args.Position.X, args.Position.Y
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	geomCtrl, ok := p.controller.(WindowGeometryController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support set_position")
+	}
+	label := strings.TrimSpace(args.Label)
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if err := geomCtrl.SetWindowPosition(label, x, y); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window set_position %q: %v", label, err)
+	}
+	return nil, nil
 }
 
 func (p *WindowPlugin) handleClose(_ context.Context, payload json.RawMessage) (any, error) {

@@ -59,3 +59,36 @@ export async function writeTextFile(path, contents, options) {
 export async function exists(path, options) {
   return invoke('plugin:fs|exists', { path, ...(options ?? {}) });
 }
+
+/**
+ * Creates a directory via Gouri's filesystem plugin.
+ *
+ * @param {string} path
+ * @param {Record<string, unknown>} [options]
+ * @returns {Promise<void>}
+ */
+export async function mkdir(path, options) {
+  return invoke('plugin:fs|mkdir', { path, ...(options ?? {}) });
+}
+
+/**
+ * Removes a file or directory via Gouri's filesystem plugin.
+ *
+ * @param {string} path
+ * @param {Record<string, unknown>} [options]
+ * @returns {Promise<void>}
+ */
+export async function remove(path, options) {
+  return invoke('plugin:fs|remove', { path, ...(options ?? {}) });
+}
+
+/**
+ * Lists directory entries via Gouri's filesystem plugin.
+ *
+ * @param {string} path
+ * @param {Record<string, unknown>} [options]
+ * @returns {Promise<Array<{ name: string, isDirectory: boolean, isFile: boolean, isSymlink: boolean }>>}
+ */
+export async function readDir(path, options) {
+  return invoke('plugin:fs|readDir', { path, ...(options ?? {}) });
+}

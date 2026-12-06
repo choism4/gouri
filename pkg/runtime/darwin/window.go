@@ -71,7 +71,7 @@ const defaultInternalsScript = `(function() {
         if (entry) {
           pending.delete(resp.id);
           if (resp.ok) {
-            entry.resolve(resp.data);
+            entry.resolve(resp.data === undefined ? null : resp.data);
           } else {
             entry.reject(new Error(resp.error || "unknown error"));
           }

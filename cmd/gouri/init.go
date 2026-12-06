@@ -30,7 +30,7 @@ func RunInit(args []string, stdout, stderr io.Writer) error {
 
 	dir := fs.String("dir", "", "Target directory to scaffold (defaults to ./<app-name>)")
 	identifier := fs.String("identifier", "", "Bundle identifier (defaults to io.github.choism4.gouri.<app-name>)")
-	gouriReplace := fs.String("gouri-replace", "", "Local path to gouri repository for replace directive in go.mod")
+	gouriReplace := fs.String("gouri-replace", "", "Local path to gouri repository for replace directive in go.mod (overrides GOURI_REPO_PATH and built-in default)")
 	jsonOut := fs.Bool("json", false, "Emit structured JSON summary to stdout")
 
 	fs.Usage = func() {
@@ -78,12 +78,9 @@ func RunInit(args []string, stdout, stderr io.Writer) error {
 		bundleID = "io.github.choism4.gouri." + sanitizeIdentifierPart(appName)
 	}
 
-	var replaceAbs string
-	if strings.TrimSpace(*gouriReplace) != "" {
-		replaceAbs, err = filepath.Abs(strings.TrimSpace(*gouriReplace))
-		if err != nil {
-			return fmt.Errorf("resolve gouri-replace path: %w", err)
-		}
+	replaceAbs, err := resolveGouriRepoReplace(*gouriReplace)
+	if err != nil {
+		return err
 	}
 
 	written, err := scaffoldProject(absDir, appName, bundleID, replaceAbs)
@@ -264,6 +261,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -333,9 +331,10 @@ func main() {
 		logger.Error("parse_config_failed", "error", err.Error())
 		os.Exit(1)
 	}
-	if devURL := os.Getenv("GOURI_DEV_URL"); devURL != "" {
+	if devURL := strings.TrimSpace(os.Getenv("GOURI_DEV_URL")); devURL != "" {
 		cfg.Build.DevURL = devURL
 	}
+	devMode := !smokeMode && (isEnvTruthy(os.Getenv("GOURI_DEV")) || strings.TrimSpace(os.Getenv("GOURI_DEV_URL")) != "") && strings.TrimSpace(cfg.Build.DevURL) != ""
 
 	distFS, err := fs.Sub(embeddedDist, "dist")
 	if err != nil {
@@ -345,7 +344,21 @@ func main() {
 	cfg.Assets = distFS
 
 	router := ipc.NewRouter()
-	protoRouter, err := protocol.NewFromConfig(cfg, false, nil)
+	binaries := ipc.NewBinaryRegistry()
+
+	var protoOpts []protocol.RouterOption
+	var localRoots []string
+	if homeDir, homeErr := os.UserHomeDir(); homeErr == nil && strings.TrimSpace(homeDir) != "" {
+		localRoots = append(localRoots, homeDir)
+	}
+	if tmpDir := strings.TrimSpace(os.TempDir()); tmpDir != "" {
+		localRoots = append(localRoots, tmpDir)
+	}
+	if len(localRoots) > 0 {
+		protoOpts = append(protoOpts, protocol.WithLocalFileRoot(localRoots...))
+	}
+
+	protoRouter, err := protocol.NewFromConfig(cfg, devMode, binaries, protoOpts...)
 	if err != nil {
 		logger.Error("protocol_router_failed", "error", err.Error())
 		os.Exit(1)
@@ -361,12 +374,14 @@ func main() {
 	}
 	if smokeMode {
 		timeout := 5 * time.Second
-		if raw := os.Getenv("GOURI_SMOKE_TIMEOUT"); raw != "" {
+		if raw := strings.TrimSpace(os.Getenv("GOURI_SMOKE_TIMEOUT")); raw != "" {
 			if d, pErr := time.ParseDuration(raw); pErr == nil && d > 0 {
 				timeout = d
 			}
 		}
 		opts = append(opts, darwin.WithSmokeTest(timeout))
+	} else if devMode {
+		opts = append(opts, darwin.WithDevMode(true))
 	}
 
 	app, err := darwin.NewApp(opts...)
@@ -382,7 +397,16 @@ func main() {
 		logger.Error("configure_failed", "error", err.Error())
 		os.Exit(1)
 	}
-	if err := plugin.RegisterAllOnRouter(router, plugin.WithAllowedDirs(os.TempDir())); err != nil {
+	if err := app.SetMenu(core.DefaultMenu(cfg.ProductName)); err != nil {
+		logger.Error("set_menu_failed", "error", err.Error())
+		os.Exit(1)
+	}
+	if err := plugin.RegisterAllOnRouter(
+		router,
+		plugin.WithAppConfig(cfg),
+		plugin.WithWindowController(app),
+		plugin.WithAllowedDirs(os.TempDir()),
+	); err != nil {
 		logger.Error("register_plugins_failed", "error", err.Error())
 		os.Exit(1)
 	}
@@ -409,8 +433,8 @@ func main() {
 }
 
 func isEnvTruthy(v string) bool {
-	switch v {
-	case "1", "true", "TRUE", "yes", "YES", "on", "ON":
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
 		return true
 	default:
 		return false
