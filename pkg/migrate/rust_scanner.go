@@ -1,0 +1,2255 @@
+package migrate
+
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+)
+
+var (
+	reRenameAll = regexp.MustCompile(`rename_all\s*=\s*"([^"]+)"`)
+	reRename    = regexp.MustCompile(`rename\s*=\s*"([^"]+)"`)
+	reSerdeSkip = regexp.MustCompile(`\bskip\b`)
+	reCfgTest   = regexp.MustCompile(`^cfg\s*\(\s*(?:test|all\s*\(\s*test\b)`)
+)
+
+// ScanRustDir recursively scans <srcTauriDir>/src for *.rs files (skipping
+// #[cfg(test)] blocks and test-only files) and returns deterministically sorted
+// structs and #[tauri::command] functions.
+func ScanRustDir(srcTauriDir string) ([]RustStruct, []RustCommand, []string, error) {
+	res, err := ScanRustProject(srcTauriDir, false)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return res.Structs, res.Commands, res.Warnings, nil
+}
+
+// ScanRustProject recursively scans <srcTauriDir>/src for *.rs files and
+// returns structs, enums, type aliases, #[tauri::command] functions, menus, and
+// detected injected runtime parameter types.
+func ScanRustProject(srcTauriDir string, includeTests bool) (RustScanResult, error) {
+	files, readWarnings, err := readRustSourceFiles(srcTauriDir, includeTests)
+	if err != nil {
+		return RustScanResult{}, err
+	}
+	if len(files) == 0 && len(readWarnings) > 0 {
+		return RustScanResult{Warnings: readWarnings}, nil
+	}
+
+	var combined rawRustScan
+	combined.injectedTypes = make(map[string]bool)
+	combined.warnings = append(combined.warnings, readWarnings...)
+
+	for _, f := range files {
+		fileScan := parseRustSourceRaw(f.relPath, f.src, includeTests)
+		combined.structs = append(combined.structs, fileScan.structs...)
+		combined.enums = append(combined.enums, fileScan.enums...)
+		combined.typeAliases = append(combined.typeAliases, fileScan.typeAliases...)
+		combined.commands = append(combined.commands, fileScan.commands...)
+		for k := range fileScan.injectedTypes {
+			combined.injectedTypes[k] = true
+		}
+	}
+
+	res := finalizeRustScan(combined)
+	res.Menus = scanRustMenusInFiles(files, includeTests)
+	return res, nil
+}
+
+func isTestRustFile(relSlash string) bool {
+	base := path.Base(relSlash)
+	if base == "tests.rs" || base == "test.rs" || strings.HasSuffix(base, "_test.rs") || strings.HasSuffix(base, "_tests.rs") {
+		return true
+	}
+	for _, seg := range strings.Split(relSlash, "/") {
+		if seg == "tests" {
+			return true
+		}
+	}
+	return false
+}
+
+type rustAttr struct {
+	content string
+	line    int
+}
+
+type rawRustCommand struct {
+	cmd       RustCommand
+	rawParams []rawCommandParam
+}
+
+type rawCommandParam struct {
+	rustName string
+	goName   string
+	jsonName string
+	rustType string
+}
+
+type rawRustScan struct {
+	structs       []RustStruct
+	enums         []RustEnum
+	typeAliases   []RustTypeAlias
+	commands      []rawRustCommand
+	injectedTypes map[string]bool
+	warnings      []string
+}
+
+// ParseRustSource extracts Serde structs and #[tauri::command] functions from Rust source text.
+func ParseRustSource(relFile, src string) ([]RustStruct, []RustCommand) {
+	res := ParseRustSourceWithOptions(relFile, src, false)
+	return res.Structs, res.Commands
+}
+
+// ParseRustSourceWithOptions extracts structs, enums, type aliases, commands, and menus from Rust source text.
+func ParseRustSourceWithOptions(relFile, src string, includeTests bool) RustScanResult {
+	raw := parseRustSourceRaw(relFile, src, includeTests)
+	res := finalizeRustScan(raw)
+	res.Menus = ParseRustMenusWithOptions(relFile, src, includeTests)
+	return res
+}
+
+func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
+	cleaned := stripRustCommentsPreserveLines(src)
+	out := rawRustScan{
+		injectedTypes: make(map[string]bool),
+	}
+
+	var pendingAttrs []rustAttr
+	line := 1
+	i := 0
+	n := len(cleaned)
+
+	for i < n {
+		ch := cleaned[i]
+		if ch == '\n' {
+			line++
+			i++
+			continue
+		}
+		if isSpace(ch) {
+			i++
+			continue
+		}
+
+		// String / char literals: skip cleanly without disturbing attribute matching.
+		if ch == '"' || (ch == 'r' && isRawStringStart(cleaned, i)) || (ch == 'b' && i+1 < n && (cleaned[i+1] == '"' || (cleaned[i+1] == 'r' && isRawStringStart(cleaned, i+1)))) {
+			nextI, addedLines := skipRustString(cleaned, i)
+			i = nextI
+			line += addedLines
+			pendingAttrs = nil
+			continue
+		}
+
+		// Attributes: #[...] or #![...]
+		if ch == '#' {
+			if i+1 < n && cleaned[i+1] == '!' && i+2 < n && cleaned[i+2] == '[' {
+				endIdx, addedLines := matchBalanced(cleaned, i+2, '[', ']')
+				i = endIdx
+				line += addedLines
+				pendingAttrs = nil
+				continue
+			}
+			if i+1 < n && cleaned[i+1] == '[' {
+				attrLine := line
+				endIdx, addedLines := matchBalanced(cleaned, i+1, '[', ']')
+				attrBody := strings.TrimSpace(cleaned[i+2 : endIdx-1])
+				pendingAttrs = append(pendingAttrs, rustAttr{content: attrBody, line: attrLine})
+				i = endIdx
+				line += addedLines
+				continue
+			}
+			i++
+			pendingAttrs = nil
+			continue
+		}
+
+		// Identifier / keyword at current position.
+		if isIdentStart(ch) {
+			word, wordEnd := readIdent(cleaned, i)
+
+			// Handle visibility modifiers and function qualifiers before items.
+			if word == "pub" {
+				i = wordEnd
+				// Skip optional visibility restriction: pub(crate), pub(super), pub(in ...)
+				j := skipSpacesNoNewline(cleaned, i)
+				if j < n && cleaned[j] == '(' {
+					endParen, addedLines := matchBalanced(cleaned, j, '(', ')')
+					i = endParen
+					line += addedLines
+				}
+				continue
+			}
+			if word == "async" || word == "unsafe" {
+				if word == "async" {
+					pendingAttrs = append(pendingAttrs, rustAttr{content: "__internal_async__", line: line})
+				}
+				i = wordEnd
+				continue
+			}
+			if word == "const" {
+				nextWord, _ := peekNextIdent(cleaned, wordEnd)
+				if nextWord == "fn" || nextWord == "unsafe" || nextWord == "extern" {
+					i = wordEnd
+					continue
+				}
+				// Constant item (`const FOO: ... = ...;`) -> skip to semicolon.
+				endIdx, addedLines := skipRustSemicolonItem(cleaned, wordEnd)
+				i = endIdx
+				line += addedLines
+				pendingAttrs = nil
+				continue
+			}
+			if word == "extern" {
+				j, nl := skipSpaceAndCountLines(cleaned, wordEnd)
+				line += nl
+				if j < n && cleaned[j] == '"' {
+					nextI, nl2 := skipRustString(cleaned, j)
+					j = nextI
+					line += nl2
+				}
+				nextWord, _ := peekNextIdent(cleaned, j)
+				if nextWord == "fn" || nextWord == "crate" {
+					i = j
+					if nextWord == "crate" {
+						endIdx, nl3 := skipRustSemicolonItem(cleaned, j)
+						i = endIdx
+						line += nl3
+						pendingAttrs = nil
+					}
+					continue
+				}
+				// extern "C" { ... } block
+				endIdx, nl3 := skipRustBraceOrSemiItem(cleaned, j)
+				i = endIdx
+				line += nl3
+				pendingAttrs = nil
+				continue
+			}
+
+			// Skip #[cfg(test)] annotated items (mod tests { ... }, use ..., fn ..., struct ..., etc.)
+			// unless IncludeTests is enabled.
+			if !includeTests && hasCfgTest(pendingAttrs) {
+				var endIdx, addedLines int
+				if word == "use" || word == "type" || word == "static" {
+					endIdx, addedLines = skipRustSemicolonItem(cleaned, wordEnd)
+				} else {
+					endIdx, addedLines = skipRustBraceOrSemiItem(cleaned, wordEnd)
+				}
+				i = endIdx
+				line += addedLines
+				pendingAttrs = nil
+				continue
+			}
+
+			if word == "use" || word == "static" {
+				endIdx, addedLines := skipRustSemicolonItem(cleaned, wordEnd)
+				i = endIdx
+				line += addedLines
+				pendingAttrs = nil
+				continue
+			}
+
+			if word == "macro_rules" {
+				endIdx, addedLines := skipRustMacroItem(cleaned, wordEnd)
+				i = endIdx
+				line += addedLines
+				pendingAttrs = nil
+				continue
+			}
+
+			if word == "trait" {
+				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
+				i = endIdx
+				line += addedLines
+				pendingAttrs = nil
+				continue
+			}
+
+			if word == "impl" {
+				targetType, endIdx, addedLines := parseImplAndSkipBody(cleaned, wordEnd)
+				if targetType != "" {
+					out.injectedTypes[targetType] = true
+					out.injectedTypes[rustIdentToGoPascal(targetType)] = true
+				}
+				i = endIdx
+				line += addedLines
+				pendingAttrs = nil
+				continue
+			}
+
+			if word == "enum" {
+				enumLine := line
+				parsed, endIdx, addedLines, ok := parseRustEnum(relFile, enumLine, cleaned, wordEnd)
+				if ok {
+					out.enums = append(out.enums, parsed)
+				}
+				i = endIdx
+				line += addedLines
+				pendingAttrs = nil
+				continue
+			}
+
+			if word == "type" {
+				typeLine := line
+				alias, isInjected, endIdx, addedLines, ok := parseRustTypeAlias(relFile, typeLine, cleaned, wordEnd)
+				if ok {
+					if isInjected {
+						out.injectedTypes[alias.RustName] = true
+						out.injectedTypes[alias.Name] = true
+					} else {
+						out.typeAliases = append(out.typeAliases, alias)
+					}
+				}
+				i = endIdx
+				line += addedLines
+				pendingAttrs = nil
+				continue
+			}
+
+			if word == "struct" {
+				structLine := line
+				if hasSerdeDerive(pendingAttrs) {
+					parsed, endIdx, addedLines, ok := parseRustStruct(relFile, structLine, cleaned, wordEnd, pendingAttrs)
+					if ok {
+						out.structs = append(out.structs, parsed)
+					}
+					i = endIdx
+					line += addedLines
+				} else {
+					endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
+					i = endIdx
+					line += addedLines
+				}
+				pendingAttrs = nil
+				continue
+			}
+
+			if word == "fn" {
+				fnLine := line
+				isCommand, cmdRenameAll := hasTauriCommandAttr(pendingAttrs)
+				isAsync := hasInternalAsync(pendingAttrs)
+				if isCommand {
+					parsed, rawParams, endIdx, addedLines, ok := parseRustCommand(relFile, fnLine, cleaned, wordEnd, isAsync, cmdRenameAll)
+					if ok {
+						out.commands = append(out.commands, rawRustCommand{
+							cmd:       parsed,
+							rawParams: rawParams,
+						})
+					}
+					i = endIdx
+					line += addedLines
+				} else {
+					// Skip non-command function signature & body so local structs/tokens don't leak.
+					endIdx, addedLines := skipFnItem(cleaned, wordEnd)
+					i = endIdx
+					line += addedLines
+				}
+				pendingAttrs = nil
+				continue
+			}
+
+			if word == "mod" {
+				// Allow scanning inside `mod foo { ... }` blocks, while skipping `mod foo;`.
+				p, nl := skipSpaceAndCountLines(cleaned, wordEnd)
+				line += nl
+				_, p = readIdent(cleaned, p)
+				p, nl = skipSpaceAndCountLines(cleaned, p)
+				line += nl
+				if p < n && cleaned[p] == ';' {
+					p++
+				} else if p < n && cleaned[p] == '{' {
+					p++
+				}
+				i = p
+				pendingAttrs = nil
+				continue
+			}
+
+			// Any other identifier resets pending attributes.
+			i = wordEnd
+			pendingAttrs = nil
+			continue
+		}
+
+		// Any punctuation/operator resets pending attributes.
+		pendingAttrs = nil
+		i++
+	}
+
+	return out
+}
+
+func hasCfgTest(attrs []rustAttr) bool {
+	for _, a := range attrs {
+		trimmed := strings.TrimSpace(a.content)
+		if reCfgTest.MatchString(trimmed) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasSerdeDerive(attrs []rustAttr) bool {
+	for _, a := range attrs {
+		trimmed := strings.TrimSpace(a.content)
+		if !strings.HasPrefix(trimmed, "derive") {
+			continue
+		}
+		if strings.Contains(trimmed, "Serialize") || strings.Contains(trimmed, "Deserialize") {
+			return true
+		}
+	}
+	return false
+}
+
+func extractDerives(attrs []rustAttr) []string {
+	var out []string
+	for _, a := range attrs {
+		trimmed := strings.TrimSpace(a.content)
+		if !strings.HasPrefix(trimmed, "derive") {
+			continue
+		}
+		start := strings.IndexByte(trimmed, '(')
+		end := strings.LastIndexByte(trimmed, ')')
+		if start < 0 || end <= start {
+			continue
+		}
+		parts := splitTopLevel(trimmed[start+1:end], ',')
+		for _, p := range parts {
+			if t := strings.TrimSpace(p); t != "" {
+				out = append(out, t)
+			}
+		}
+	}
+	return out
+}
+
+func extractSerdeRenameAll(attrs []rustAttr) string {
+	for _, a := range attrs {
+		trimmed := strings.TrimSpace(a.content)
+		if strings.HasPrefix(trimmed, "serde") {
+			if m := reRenameAll.FindStringSubmatch(trimmed); len(m) == 2 {
+				return m[1]
+			}
+		}
+	}
+	return ""
+}
+
+func hasTauriCommandAttr(attrs []rustAttr) (bool, string) {
+	for _, a := range attrs {
+		trimmed := strings.TrimSpace(a.content)
+		if trimmed == "tauri::command" || strings.HasPrefix(trimmed, "tauri::command(") || strings.HasPrefix(trimmed, "tauri::command ") {
+			renameAll := ""
+			if m := reRenameAll.FindStringSubmatch(trimmed); len(m) == 2 {
+				renameAll = m[1]
+			}
+			return true, renameAll
+		}
+	}
+	return false, ""
+}
+
+func hasInternalAsync(attrs []rustAttr) bool {
+	for _, a := range attrs {
+		if a.content == "__internal_async__" {
+			return true
+		}
+	}
+	return false
+}
+
+func parseRustStruct(relFile string, structLine int, src string, pos int, attrs []rustAttr) (RustStruct, int, int, bool) {
+	addedLines := 0
+	p, nl := skipSpaceAndCountLines(src, pos)
+	addedLines += nl
+
+	name, p := readIdent(src, p)
+	if name == "" {
+		return RustStruct{}, p, addedLines, false
+	}
+
+	genericParams := make(map[string]bool)
+
+	// Scan forward to '{' or ';' (skipping generics / where clause).
+	for p < len(src) {
+		ch := src[p]
+		if ch == '\n' {
+			addedLines++
+			p++
+			continue
+		}
+		if ch == '<' {
+			endIdx, nl2 := matchBalanced(src, p, '<', '>')
+			collectGenericTypeParams(src[p+1:endIdx-1], genericParams)
+			p = endIdx
+			addedLines += nl2
+			continue
+		}
+		if ch == '(' || ch == ';' {
+			// Tuple or unit struct; not a named-field JSON struct.
+			return RustStruct{}, p + 1, addedLines, false
+		}
+		if ch == '{' {
+			endIdx, nl2 := matchBalanced(src, p, '{', '}')
+			body := src[p+1 : endIdx-1]
+			renameAll := extractSerdeRenameAll(attrs)
+			fields := parseStructFields(body, renameAll, genericParams)
+			goName := sanitizeGoIdent(rustIdentToGoPascal(strings.TrimPrefix(name, "r#")), "MigratedStruct")
+			return RustStruct{
+				Name:       goName,
+				SourceFile: relFile,
+				Line:       structLine,
+				Derives:    extractDerives(attrs),
+				RenameAll:  renameAll,
+				Fields:     fields,
+			}, endIdx, addedLines + nl2, true
+		}
+		p++
+	}
+
+	return RustStruct{}, p, addedLines, false
+}
+
+func collectGenericTypeParams(genericList string, out map[string]bool) {
+	for _, part := range splitTopLevel(genericList, ',') {
+		item := strings.TrimSpace(part)
+		if item == "" || strings.HasPrefix(item, "'") || strings.HasPrefix(item, "const ") {
+			continue
+		}
+		if colon := strings.IndexByte(item, ':'); colon >= 0 {
+			item = strings.TrimSpace(item[:colon])
+		}
+		if eq := strings.IndexByte(item, '='); eq >= 0 {
+			item = strings.TrimSpace(item[:eq])
+		}
+		if ident, _ := readIdent(item, 0); ident != "" {
+			out[strings.TrimPrefix(ident, "r#")] = true
+		}
+	}
+}
+
+func parseStructFields(body, structRenameAll string, genericParams map[string]bool) []RustField {
+	chunks := splitStructItems(body)
+	fields := make([]RustField, 0, len(chunks))
+	seenFieldNames := make(map[string]int)
+
+	for _, rawChunk := range chunks {
+		chunk := strings.TrimSpace(rawChunk)
+		if chunk == "" {
+			continue
+		}
+
+		// Extract leading #[...] attributes on the field.
+		var fieldAttrs []string
+		for strings.HasPrefix(chunk, "#[") {
+			endIdx, _ := matchBalanced(chunk, 1, '[', ']')
+			fieldAttrs = append(fieldAttrs, strings.TrimSpace(chunk[2:endIdx-1]))
+			chunk = strings.TrimSpace(chunk[endIdx:])
+		}
+
+		// Strip optional visibility (`pub`, `pub(crate)`, etc.)
+		if strings.HasPrefix(chunk, "pub") {
+			rest := strings.TrimPrefix(chunk, "pub")
+			if rest == "" || isSpace(rest[0]) || rest[0] == '(' {
+				rest = strings.TrimSpace(rest)
+				if strings.HasPrefix(rest, "(") {
+					endIdx, _ := matchBalanced(rest, 0, '(', ')')
+					rest = strings.TrimSpace(rest[endIdx:])
+				}
+				chunk = rest
+			}
+		}
+
+		colonIdx := strings.IndexByte(chunk, ':')
+		if colonIdx <= 0 {
+			continue
+		}
+
+		rustName := strings.TrimSpace(chunk[:colonIdx])
+		rustName = strings.TrimPrefix(rustName, "r#")
+		rustType := strings.TrimSpace(chunk[colonIdx+1:])
+		if rustName == "" || rustType == "" {
+			continue
+		}
+
+		var renameOverride string
+		var skipped bool
+		for _, fa := range fieldAttrs {
+			if strings.HasPrefix(fa, "serde") {
+				if m := reRename.FindStringSubmatch(fa); len(m) == 2 {
+					renameOverride = m[1]
+				}
+				if reSerdeSkip.MatchString(fa) && !strings.Contains(fa, "skip_serializing_if") {
+					skipped = true
+				}
+			}
+		}
+
+		jsonName := applySerdeRename(rustName, renameOverride, structRenameAll)
+		if skipped {
+			jsonName = "-"
+		}
+
+		goType, optional := mapRustTypeWithGenerics(rustType, genericParams)
+		if goType == "" || !IsValidGoType(goType) {
+			goType = "any"
+		}
+		goFieldName := uniqueGoIdent(sanitizeGoIdent(rustIdentToGoPascal(rustName), "Field"), seenFieldNames)
+		fields = append(fields, RustField{
+			RustName: rustName,
+			GoName:   goFieldName,
+			RustType: collapseSpaces(rustType),
+			GoType:   goType,
+			JSONName: jsonName,
+			Optional: optional,
+			Skipped:  skipped,
+		})
+	}
+
+	return fields
+}
+
+func parseRustEnum(relFile string, enumLine int, src string, pos int) (RustEnum, int, int, bool) {
+	addedLines := 0
+	p, nl := skipSpaceAndCountLines(src, pos)
+	addedLines += nl
+
+	name, p := readIdent(src, p)
+	if name == "" {
+		return RustEnum{}, p, addedLines, false
+	}
+	rawName := strings.TrimPrefix(name, "r#")
+	endIdx, nl2 := skipRustBraceOrSemiItem(src, p)
+	addedLines += nl2
+
+	goName := sanitizeGoIdent(rustIdentToGoPascal(rawName), "MigratedEnum")
+	return RustEnum{
+		Name:       goName,
+		RustName:   rawName,
+		SourceFile: relFile,
+		Line:       enumLine,
+	}, endIdx, addedLines, true
+}
+
+func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alias RustTypeAlias, isInjected bool, endIdx int, addedLines int, ok bool) {
+	p, nl := skipSpaceAndCountLines(src, pos)
+	addedLines += nl
+
+	name, p := readIdent(src, p)
+	if name == "" {
+		end, nl2 := skipRustSemicolonItem(src, p)
+		return RustTypeAlias{}, false, end, addedLines + nl2, false
+	}
+	rawName := strings.TrimPrefix(name, "r#")
+
+	p, nl = skipSpaceAndCountLines(src, p)
+	addedLines += nl
+
+	// Skip optional generic parameters <...>
+	if p < len(src) && src[p] == '<' {
+		endGen, nl2 := matchBalanced(src, p, '<', '>')
+		p = endGen
+		addedLines += nl2
+		p, nl = skipSpaceAndCountLines(src, p)
+		addedLines += nl
+	}
+
+	if p >= len(src) || src[p] != '=' {
+		end, nl2 := skipRustSemicolonItem(src, p)
+		return RustTypeAlias{}, false, end, addedLines + nl2, false
+	}
+	p++ // consume '='
+
+	targetStart := p
+	depthAngle, depthParen, depthBracket, depthBrace := 0, 0, 0, 0
+	for p < len(src) {
+		ch := src[p]
+		if ch == '\n' {
+			addedLines++
+			p++
+			continue
+		}
+		if ch == '"' || (ch == 'r' && isRawStringStart(src, p)) {
+			nextI, nl2 := skipRustString(src, p)
+			p = nextI
+			addedLines += nl2
+			continue
+		}
+		if nextI, okChar := skipCharLiteral(src, p); okChar {
+			p = nextI
+			continue
+		}
+		switch ch {
+		case '<':
+			depthAngle++
+		case '>':
+			if depthAngle > 0 {
+				depthAngle--
+			}
+		case '(':
+			depthParen++
+		case ')':
+			if depthParen > 0 {
+				depthParen--
+			}
+		case '[':
+			depthBracket++
+		case ']':
+			if depthBracket > 0 {
+				depthBracket--
+			}
+		case '{':
+			depthBrace++
+		case '}':
+			if depthBrace > 0 {
+				depthBrace--
+			}
+		case ';':
+			if depthAngle == 0 && depthParen == 0 && depthBracket == 0 && depthBrace == 0 {
+				target := collapseSpaces(src[targetStart:p])
+				p++
+				if target == "" {
+					return RustTypeAlias{}, false, p, addedLines, false
+				}
+				goName := sanitizeGoIdent(rustIdentToGoPascal(rawName), "MigratedAlias")
+				injected := isInjectedTypeExpr(target, nil)
+				return RustTypeAlias{
+					Name:       goName,
+					RustName:   rawName,
+					RustTarget: target,
+					SourceFile: relFile,
+					Line:       typeLine,
+				}, injected, p, addedLines, true
+			}
+		}
+		p++
+	}
+	return RustTypeAlias{}, false, p, addedLines, false
+}
+
+func parseImplAndSkipBody(src string, pos int) (commandArgTarget string, endIdx int, addedLines int) {
+	p := pos
+	n := len(src)
+	headerStart := p
+	depthAngle, depthParen, depthBracket := 0, 0, 0
+
+	for p < n {
+		ch := src[p]
+		if ch == '\n' {
+			addedLines++
+			p++
+			continue
+		}
+		if ch == '"' || (ch == 'r' && isRawStringStart(src, p)) {
+			nextI, nl2 := skipRustString(src, p)
+			p = nextI
+			addedLines += nl2
+			continue
+		}
+		if nextI, okChar := skipCharLiteral(src, p); okChar {
+			p = nextI
+			continue
+		}
+		switch ch {
+		case '<':
+			depthAngle++
+		case '>':
+			if depthAngle > 0 {
+				depthAngle--
+			}
+		case '(':
+			depthParen++
+		case ')':
+			if depthParen > 0 {
+				depthParen--
+			}
+		case '[':
+			depthBracket++
+		case ']':
+			if depthBracket > 0 {
+				depthBracket--
+			}
+		case ';':
+			if depthParen == 0 && depthBracket == 0 {
+				return extractCommandArgTarget(src[headerStart:p]), p + 1, addedLines
+			}
+		case '{':
+			if depthParen == 0 && depthBracket == 0 {
+				header := src[headerStart:p]
+				bodyEnd, nl2 := matchBalanced(src, p, '{', '}')
+				return extractCommandArgTarget(header), bodyEnd, addedLines + nl2
+			}
+		}
+		p++
+	}
+	return "", n, addedLines
+}
+
+func extractCommandArgTarget(header string) string {
+	// Look for `impl<...> [path::]CommandArg<...> for <TargetType> [where ...]`
+	forPos := findTopLevelKeyword(header, "for")
+	if forPos < 0 {
+		return ""
+	}
+	traitPart := header[:forPos]
+	if !containsWord(traitPart, "CommandArg") {
+		return ""
+	}
+	afterFor := strings.TrimSpace(header[forPos+len("for"):])
+	if wherePos := findTopLevelKeyword(afterFor, "where"); wherePos >= 0 {
+		afterFor = strings.TrimSpace(afterFor[:wherePos])
+	}
+	target := stripRustRefAndLifetime(collapseSpaces(afterFor))
+	if idx := strings.IndexByte(target, '<'); idx >= 0 {
+		target = strings.TrimSpace(target[:idx])
+	}
+	if idx := strings.LastIndex(target, "::"); idx >= 0 {
+		target = strings.TrimSpace(target[idx+2:])
+	}
+	target = strings.TrimPrefix(target, "r#")
+	ident, _ := readIdent(target, 0)
+	return strings.TrimPrefix(ident, "r#")
+}
+
+func findTopLevelKeyword(s, kw string) int {
+	depthAngle, depthParen, depthBracket, depthBrace := 0, 0, 0, 0
+	for i := 0; i < len(s); {
+		ch := s[i]
+		switch ch {
+		case '<':
+			depthAngle++
+			i++
+		case '>':
+			if depthAngle > 0 {
+				depthAngle--
+			}
+			i++
+		case '(':
+			depthParen++
+			i++
+		case ')':
+			if depthParen > 0 {
+				depthParen--
+			}
+			i++
+		case '[':
+			depthBracket++
+			i++
+		case ']':
+			if depthBracket > 0 {
+				depthBracket--
+			}
+			i++
+		case '{':
+			depthBrace++
+			i++
+		case '}':
+			if depthBrace > 0 {
+				depthBrace--
+			}
+			i++
+		default:
+			if isIdentStart(ch) {
+				word, end := readIdent(s, i)
+				if word == kw && depthAngle == 0 && depthParen == 0 && depthBracket == 0 && depthBrace == 0 {
+					return i
+				}
+				i = end
+				continue
+			}
+			i++
+		}
+	}
+	return -1
+}
+
+func containsWord(s, target string) bool {
+	for i := 0; i < len(s); {
+		if isIdentStart(s[i]) {
+			w, end := readIdent(s, i)
+			if w == target {
+				return true
+			}
+			i = end
+			continue
+		}
+		i++
+	}
+	return false
+}
+
+func parseRustCommand(relFile string, fnLine int, src string, pos int, isAsync bool, renameAll string) (RustCommand, []rawCommandParam, int, int, bool) {
+	addedLines := 0
+	p, nl := skipSpaceAndCountLines(src, pos)
+	addedLines += nl
+
+	fnName, p := readIdent(src, p)
+	if fnName == "" {
+		return RustCommand{}, nil, p, addedLines, false
+	}
+	fnName = strings.TrimPrefix(fnName, "r#")
+
+	p, nl = skipSpaceAndCountLines(src, p)
+	addedLines += nl
+
+	// Optional generic parameters <...>
+	if p < len(src) && src[p] == '<' {
+		endIdx, nl2 := matchBalanced(src, p, '<', '>')
+		p = endIdx
+		addedLines += nl2
+		p, nl = skipSpaceAndCountLines(src, p)
+		addedLines += nl
+	}
+
+	if p >= len(src) || src[p] != '(' {
+		return RustCommand{}, nil, p, addedLines, false
+	}
+
+	paramsEnd, nl2 := matchBalanced(src, p, '(', ')')
+	paramsBody := src[p+1 : paramsEnd-1]
+	p = paramsEnd
+	addedLines += nl2
+
+	// Parse optional return type `-> ...` until `{` or `where` or `;`.
+	p, nl = skipSpaceAndCountLines(src, p)
+	addedLines += nl
+
+	retType := "()"
+	if p+1 < len(src) && src[p] == '-' && src[p+1] == '>' {
+		p += 2
+		retStart := p
+		depthAngle := 0
+		depthParen := 0
+		depthBracket := 0
+		for p < len(src) {
+			ch := src[p]
+			if ch == '\n' {
+				addedLines++
+				p++
+				continue
+			}
+			if (ch == '-' || ch == '=') && p+1 < len(src) && src[p+1] == '>' {
+				p += 2
+				continue
+			}
+			switch ch {
+			case '<':
+				depthAngle++
+			case '>':
+				if depthAngle > 0 {
+					depthAngle--
+				}
+			case '(':
+				depthParen++
+			case ')':
+				if depthParen > 0 {
+					depthParen--
+				}
+			case '[':
+				depthBracket++
+			case ']':
+				if depthBracket > 0 {
+					depthBracket--
+				}
+			case '{', ';':
+				if depthAngle == 0 && depthParen == 0 && depthBracket == 0 {
+					goto doneRet
+				}
+			}
+			// Stop before top-level `where` clause.
+			if depthAngle == 0 && depthParen == 0 && depthBracket == 0 && strings.HasPrefix(src[p:], "where") && (p == retStart || isSpace(src[p-1])) && (p+5 >= len(src) || isSpace(src[p+5])) {
+				break
+			}
+			p++
+		}
+	doneRet:
+		retType = collapseSpaces(src[retStart:p])
+		if retType == "" {
+			retType = "()"
+		}
+	}
+
+	// Advance to and skip function body `{ ... }` or `;`.
+	for p < len(src) {
+		ch := src[p]
+		if ch == '\n' {
+			addedLines++
+			p++
+			continue
+		}
+		if ch == ';' {
+			p++
+			break
+		}
+		if ch == '{' {
+			endIdx, nl3 := matchBalanced(src, p, '{', '}')
+			p = endIdx
+			addedLines += nl3
+			break
+		}
+		p++
+	}
+
+	rawParams := parseRawCommandParams(paramsBody, renameAll)
+	goRet, returnsResult := mapCommandReturnType(retType)
+	goMethod := sanitizeGoIdent(rustIdentToGoPascal(fnName), "Command")
+
+	return RustCommand{
+		Name:          fnName,
+		GoMethodName:  goMethod,
+		SourceFile:    relFile,
+		Line:          fnLine,
+		IsAsync:       isAsync,
+		RenameAll:     renameAll,
+		RustReturn:    retType,
+		GoReturn:      goRet,
+		ReturnsResult: returnsResult,
+	}, rawParams, p, addedLines, true
+}
+
+func parseRawCommandParams(body, renameAll string) []rawCommandParam {
+	parts := splitTopLevel(body, ',')
+	// Tauri v2 defaults command parameter names on JS wire to camelCase unless
+	// #[tauri::command(rename_all = "snake_case")] is specified.
+	effectiveRename := "camelCase"
+	if renameAll != "" {
+		effectiveRename = renameAll
+	}
+
+	var out []rawCommandParam
+	for _, raw := range parts {
+		item := strings.TrimSpace(raw)
+		if item == "" {
+			continue
+		}
+		// Strip any leading #[...] parameter attributes.
+		for strings.HasPrefix(item, "#[") {
+			endIdx, _ := matchBalanced(item, 1, '[', ']')
+			item = strings.TrimSpace(item[endIdx:])
+		}
+		colonIdx := strings.IndexByte(item, ':')
+		if colonIdx <= 0 {
+			continue
+		}
+		paramPat := strings.TrimSpace(item[:colonIdx])
+		paramPat = strings.TrimPrefix(paramPat, "mut ")
+		paramPat = strings.TrimSpace(paramPat)
+		paramPat = strings.TrimPrefix(paramPat, "r#")
+		rustType := collapseSpaces(item[colonIdx+1:])
+		if paramPat == "" || rustType == "" {
+			continue
+		}
+
+		goName := sanitizeGoIdent(rustIdentToGoPascal(paramPat), "Arg")
+		out = append(out, rawCommandParam{
+			rustName: paramPat,
+			goName:   goName,
+			jsonName: applySerdeRename(paramPat, "", effectiveRename),
+			rustType: rustType,
+		})
+	}
+	return out
+}
+
+func finalizeRustScan(raw rawRustScan) RustScanResult {
+	injected := make(map[string]bool, len(raw.injectedTypes))
+	for k, v := range raw.injectedTypes {
+		if v {
+			injected[k] = true
+		}
+	}
+
+	// Propagate transitive injected type aliases (e.g. type Foo = Bar; where Bar is State<...>).
+	changed := true
+	for changed {
+		changed = false
+		for _, a := range raw.typeAliases {
+			if injected[a.RustName] || injected[a.Name] {
+				continue
+			}
+			if isInjectedTypeExpr(a.RustTarget, injected) {
+				injected[a.RustName] = true
+				injected[a.Name] = true
+				changed = true
+			}
+		}
+	}
+
+	warnings := append([]string(nil), raw.warnings...)
+
+	// Deduplicate structs: keep richest (most fields), tie-break earliest (SourceFile, Line).
+	sortedStructs := append([]RustStruct(nil), raw.structs...)
+	sort.Slice(sortedStructs, func(i, j int) bool {
+		if sortedStructs[i].Name != sortedStructs[j].Name {
+			return sortedStructs[i].Name < sortedStructs[j].Name
+		}
+		if len(sortedStructs[i].Fields) != len(sortedStructs[j].Fields) {
+			return len(sortedStructs[i].Fields) > len(sortedStructs[j].Fields)
+		}
+		if sortedStructs[i].SourceFile != sortedStructs[j].SourceFile {
+			return sortedStructs[i].SourceFile < sortedStructs[j].SourceFile
+		}
+		return sortedStructs[i].Line < sortedStructs[j].Line
+	})
+
+	declaredTypes := map[string]bool{
+		"MigratedBackend":       true,
+		"MigratedCommandTarget": true,
+	}
+	var structs []RustStruct
+	for _, s := range sortedStructs {
+		if declaredTypes[s.Name] {
+			warnings = append(warnings, fmt.Sprintf("duplicate struct %q at %s:%d skipped", s.Name, s.SourceFile, s.Line))
+			continue
+		}
+		declaredTypes[s.Name] = true
+		structs = append(structs, s)
+	}
+
+	// Deduplicate enums deterministically.
+	sortedEnums := append([]RustEnum(nil), raw.enums...)
+	sort.Slice(sortedEnums, func(i, j int) bool {
+		if sortedEnums[i].Name != sortedEnums[j].Name {
+			return sortedEnums[i].Name < sortedEnums[j].Name
+		}
+		if sortedEnums[i].SourceFile != sortedEnums[j].SourceFile {
+			return sortedEnums[i].SourceFile < sortedEnums[j].SourceFile
+		}
+		return sortedEnums[i].Line < sortedEnums[j].Line
+	})
+	var enums []RustEnum
+	for _, e := range sortedEnums {
+		if declaredTypes[e.Name] {
+			warnings = append(warnings, fmt.Sprintf("duplicate type %q (enum at %s:%d) skipped", e.Name, e.SourceFile, e.Line))
+			continue
+		}
+		declaredTypes[e.Name] = true
+		enums = append(enums, e)
+	}
+
+	// Deduplicate and resolve type aliases deterministically.
+	sortedAliases := append([]RustTypeAlias(nil), raw.typeAliases...)
+	sort.Slice(sortedAliases, func(i, j int) bool {
+		if sortedAliases[i].Name != sortedAliases[j].Name {
+			return sortedAliases[i].Name < sortedAliases[j].Name
+		}
+		if sortedAliases[i].SourceFile != sortedAliases[j].SourceFile {
+			return sortedAliases[i].SourceFile < sortedAliases[j].SourceFile
+		}
+		return sortedAliases[i].Line < sortedAliases[j].Line
+	})
+	var typeAliases []RustTypeAlias
+	aliasTargetMap := make(map[string]string)
+	for _, a := range sortedAliases {
+		if injected[a.RustName] || injected[a.Name] {
+			continue
+		}
+		if declaredTypes[a.Name] {
+			warnings = append(warnings, fmt.Sprintf("duplicate type %q (type alias at %s:%d) skipped", a.Name, a.SourceFile, a.Line))
+			continue
+		}
+		goTarget, _ := MapRustType(a.RustTarget)
+		if goTarget == "" || !IsValidGoType(goTarget) {
+			goTarget = "any"
+		}
+		if goTarget == a.Name {
+			// Self-referential module re-export (`pub type Foo = inner::Foo;`).
+			goTarget = "any"
+		}
+		a.GoTarget = goTarget
+		declaredTypes[a.Name] = true
+		aliasTargetMap[a.Name] = goTarget
+		typeAliases = append(typeAliases, a)
+	}
+
+	// Break any cyclic type alias definitions (e.g., type A = B; type B = A;).
+	for i := range typeAliases {
+		if hasAliasCycle(typeAliases[i].Name, aliasTargetMap) {
+			typeAliases[i].GoTarget = "any"
+			aliasTargetMap[typeAliases[i].Name] = "any"
+		}
+	}
+
+	// Resolve command parameters against project-wide injectedTypes and deduplicate commands.
+	sortedCmds := append([]rawRustCommand(nil), raw.commands...)
+	sort.Slice(sortedCmds, func(i, j int) bool {
+		if sortedCmds[i].cmd.Name != sortedCmds[j].cmd.Name {
+			return sortedCmds[i].cmd.Name < sortedCmds[j].cmd.Name
+		}
+		if sortedCmds[i].cmd.SourceFile != sortedCmds[j].cmd.SourceFile {
+			return sortedCmds[i].cmd.SourceFile < sortedCmds[j].cmd.SourceFile
+		}
+		return sortedCmds[i].cmd.Line < sortedCmds[j].cmd.Line
+	})
+
+	seenCmdNames := make(map[string]bool)
+	seenGoMethods := make(map[string]bool)
+	seenWireCamel := make(map[string]bool)
+	var commands []RustCommand
+
+	for _, rc := range sortedCmds {
+		cmd := rc.cmd
+		camel := toLowerCamelCase(cmd.GoMethodName)
+		if seenCmdNames[cmd.Name] || seenGoMethods[cmd.GoMethodName] || seenWireCamel[camel] {
+			warnings = append(warnings, fmt.Sprintf("duplicate command %q (%s:%d) skipped", cmd.Name, cmd.SourceFile, cmd.Line))
+			continue
+		}
+		seenCmdNames[cmd.Name] = true
+		seenGoMethods[cmd.GoMethodName] = true
+		seenWireCamel[camel] = true
+		cmd.Params = make([]RustParam, 0, len(rc.rawParams))
+
+		seenParamNames := make(map[string]int)
+		for _, rp := range rc.rawParams {
+			if isInjectedTypeExpr(rp.rustType, injected) {
+				cmd.InjectedParams = append(cmd.InjectedParams, RustParam{
+					RustName: rp.rustName,
+					GoName:   rp.goName,
+					JSONName: rp.rustName,
+					RustType: rp.rustType,
+				})
+				continue
+			}
+			goType, optional := MapRustType(rp.rustType)
+			if goType == "" || !IsValidGoType(goType) {
+				goType = "any"
+			}
+			cmd.Params = append(cmd.Params, RustParam{
+				RustName: rp.rustName,
+				GoName:   uniqueGoIdent(rp.goName, seenParamNames),
+				JSONName: rp.jsonName,
+				RustType: rp.rustType,
+				GoType:   goType,
+				Optional: optional,
+			})
+		}
+		commands = append(commands, cmd)
+	}
+
+	var injectedList []string
+	for k := range injected {
+		injectedList = append(injectedList, k)
+	}
+	sort.Strings(injectedList)
+
+	return RustScanResult{
+		Structs:       structs,
+		Enums:         enums,
+		TypeAliases:   typeAliases,
+		Commands:      commands,
+		InjectedTypes: injectedList,
+		Warnings:      warnings,
+	}
+}
+
+func hasAliasCycle(start string, aliases map[string]string) bool {
+	visited := map[string]bool{start: true}
+	cur := aliases[start]
+	for cur != "" {
+		next, ok := aliases[cur]
+		if !ok {
+			return false
+		}
+		if visited[cur] {
+			return true
+		}
+		visited[cur] = true
+		cur = next
+	}
+	return false
+}
+
+func isInjectedTauriParam(rustType string) bool {
+	return isInjectedTypeExpr(rustType, nil)
+}
+
+func isInjectedTypeExpr(rustType string, injectedTypes map[string]bool) bool {
+	base := stripRustRefAndLifetime(collapseSpaces(rustType))
+	hadAngle := strings.ContainsRune(base, '<')
+	if idx := strings.IndexByte(base, '<'); idx >= 0 {
+		base = strings.TrimSpace(base[:idx])
+	}
+	shortBase := base
+	if idx := strings.LastIndex(base, "::"); idx >= 0 {
+		shortBase = strings.TrimSpace(base[idx+2:])
+	}
+	shortBase = strings.TrimPrefix(shortBase, "r#")
+
+	if injectedTypes != nil {
+		if injectedTypes[base] || injectedTypes[shortBase] || injectedTypes[rustIdentToGoPascal(shortBase)] {
+			return true
+		}
+	}
+
+	switch shortBase {
+	case "State", "Window", "AppHandle", "WebviewWindow", "Webview", "Channel":
+		return true
+	}
+	switch base {
+	case "tauri::ipc::Request", "ipc::Request":
+		return true
+	case "Request":
+		// Request<'_> (with lifetime/generic) is tauri::ipc::Request; plain Request may be a user JSON struct.
+		return hadAngle
+	default:
+		return false
+	}
+}
+
+func mapCommandReturnType(rustRet string) (goType string, returnsResult bool) {
+	t := strings.TrimSpace(rustRet)
+	if t == "" || t == "()" {
+		return "", false
+	}
+
+	if inner, ok := unwrapGenericType(t, "Result", "tauri::Result", "anyhow::Result", "std::result::Result"); ok {
+		args := splitTopLevel(inner, ',')
+		okType := "()"
+		if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
+			okType = strings.TrimSpace(args[0])
+		}
+		if okType == "()" {
+			return "", true
+		}
+		mapped, _ := MapRustType(okType)
+		if mapped == "" || !IsValidGoType(mapped) {
+			mapped = "any"
+		}
+		return mapped, true
+	}
+
+	mapped, _ := MapRustType(t)
+	if mapped == "" || !IsValidGoType(mapped) {
+		return "", false
+	}
+	return mapped, false
+}
+
+// MapRustType maps a Rust type expression to an idiomatic Go type and reports
+// whether it originated from an Option<T>.
+func MapRustType(rustType string) (goType string, isOptional bool) {
+	return mapRustTypeWithGenerics(rustType, nil)
+}
+
+func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (goType string, isOptional bool) {
+	t := stripRustRefAndLifetime(collapseSpaces(rustType))
+	if t == "" || t == "()" {
+		return "", false
+	}
+
+	if genericParams != nil && genericParams[t] {
+		return "any", false
+	}
+
+	// Trait objects, impl Trait, raw pointers, and function pointers map cleanly to any.
+	if t == "impl" || t == "dyn" || strings.HasPrefix(t, "impl ") || strings.HasPrefix(t, "dyn ") ||
+		strings.HasPrefix(t, "*mut ") || strings.HasPrefix(t, "*const ") ||
+		strings.HasPrefix(t, "fn(") || strings.HasPrefix(t, "fn (") ||
+		strings.HasPrefix(t, "unsafe ") || strings.HasPrefix(t, "extern ") ||
+		strings.Contains(t, " fn(") || strings.Contains(t, " fn (") ||
+		strings.Contains(t, "->") {
+		return "any", false
+	}
+
+	// Rust tuple types `(T1, T2, ...)` -> `[]any` (or parenthesized `(T)` -> MapRustType(T)).
+	if strings.HasPrefix(t, "(") && strings.HasSuffix(t, ")") && matchesOuterDelim(t, '(', ')') {
+		inner := strings.TrimSpace(t[1 : len(t)-1])
+		if inner == "" {
+			return "", false
+		}
+		parts := splitTopLevel(inner, ',')
+		if len(parts) == 1 {
+			return mapRustTypeWithGenerics(parts[0], genericParams)
+		}
+		return "[]any", false
+	}
+
+	// Fixed-size arrays `[T; N]` and slices `[T]`.
+	if t == "[u8]" {
+		return "[]byte", false
+	}
+	if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") && matchesOuterDelim(t, '[', ']') {
+		inner := strings.TrimSpace(t[1 : len(t)-1])
+		semiParts := splitTopLevel(inner, ';')
+		elemRust := strings.TrimSpace(semiParts[0])
+		if stripRustRefAndLifetime(elemRust) == "u8" {
+			return "[]byte", false
+		}
+		elem, _ := mapRustTypeWithGenerics(elemRust, genericParams)
+		if elem == "" || elem == "byte" {
+			if elem == "byte" {
+				return "[]byte", false
+			}
+			return "[]any", false
+		}
+		if !IsValidGoType("[]" + elem) {
+			return "[]any", false
+		}
+		return "[]" + elem, false
+	}
+
+	if inner, ok := unwrapGenericType(t, "Option", "std::option::Option"); ok {
+		mapped, _ := mapRustTypeWithGenerics(inner, genericParams)
+		if mapped == "" || !IsValidGoType("*"+mapped) {
+			return "*any", true
+		}
+		return "*" + mapped, true
+	}
+
+	if inner, ok := unwrapGenericType(t, "Vec", "std::vec::Vec", "VecDeque", "std::collections::VecDeque", "HashSet", "std::collections::HashSet", "BTreeSet", "std::collections::BTreeSet", "IndexSet"); ok {
+		if stripRustRefAndLifetime(inner) == "u8" {
+			return "[]byte", false
+		}
+		mapped, _ := mapRustTypeWithGenerics(inner, genericParams)
+		if mapped == "" || !IsValidGoType("[]"+mapped) {
+			return "[]any", false
+		}
+		return "[]" + mapped, false
+	}
+
+	if inner, ok := unwrapGenericType(t, "SmallVec", "ThinVec"); ok {
+		trimmed := strings.TrimSpace(inner)
+		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
+			return mapRustTypeWithGenerics(trimmed, genericParams)
+		}
+		mapped, _ := mapRustTypeWithGenerics(trimmed, genericParams)
+		if mapped == "" {
+			return "[]any", false
+		}
+		return "[]" + mapped, false
+	}
+
+	if inner, ok := unwrapGenericType(t, "HashMap", "BTreeMap", "IndexMap", "FxHashMap", "AHashMap", "std::collections::HashMap", "std::collections::BTreeMap"); ok {
+		args := splitTopLevel(inner, ',')
+		if len(args) >= 2 {
+			k, _ := mapRustTypeWithGenerics(args[0], genericParams)
+			v, _ := mapRustTypeWithGenerics(args[1], genericParams)
+			if k == "" || k == "any" || strings.HasPrefix(k, "[]") || strings.HasPrefix(k, "map[") || strings.HasPrefix(k, "*") || !IsValidGoType(k) {
+				k = "string"
+			}
+			if v == "" || !IsValidGoType(v) {
+				v = "any"
+			}
+			res := fmt.Sprintf("map[%s]%s", k, v)
+			if IsValidGoType(res) {
+				return res, false
+			}
+		}
+		return "map[string]any", false
+	}
+
+	if _, ok := unwrapGenericType(t, "serde_json::Map", "serde_json::map::Map", "Map"); ok {
+		return "map[string]any", false
+	}
+
+	if _, ok := unwrapGenericType(t, "DateTime", "chrono::DateTime"); ok {
+		return "string", false
+	}
+
+	if _, ok := unwrapGenericType(t, "PhantomData", "std::marker::PhantomData"); ok {
+		return "any", false
+	}
+
+	if inner, ok := unwrapGenericType(t,
+		"Box", "std::boxed::Box",
+		"Arc", "std::sync::Arc",
+		"Rc", "std::rc::Rc",
+		"Mutex", "std::sync::Mutex", "tokio::sync::Mutex", "parking_lot::Mutex",
+		"RwLock", "std::sync::RwLock", "tokio::sync::RwLock", "parking_lot::RwLock",
+		"Cow", "std::borrow::Cow",
+		"Pin", "std::pin::Pin",
+		"Cell", "RefCell", "OnceLock", "ManuallyDrop",
+	); ok {
+		// Handle Cow<'a, str> by selecting the last non-lifetime argument.
+		args := splitTopLevel(inner, ',')
+		for idx := len(args) - 1; idx >= 0; idx-- {
+			cand := strings.TrimSpace(args[idx])
+			if cand != "" && !strings.HasPrefix(cand, "'") {
+				return mapRustTypeWithGenerics(cand, genericParams)
+			}
+		}
+		return "any", false
+	}
+
+	// Check both full type path and short type name after `::`.
+	shortName := t
+	if idx := strings.LastIndex(shortName, "::"); idx >= 0 {
+		shortName = shortName[idx+2:]
+	}
+
+	switch t {
+	case "serde_json::Value", "Value":
+		return "any", false
+	case "serde_json::Map":
+		return "map[string]any", false
+	}
+
+	switch shortName {
+	case "String", "str", "PathBuf", "Path", "OsString", "OsStr", "CString", "CStr", "char",
+		"Uuid", "NaiveDateTime", "NaiveDate", "NaiveTime", "SystemTime", "DateTime",
+		"Url", "Decimal", "IpAddr", "Ipv4Addr", "Ipv6Addr", "SocketAddr":
+		return "string", false
+	case "bool", "AtomicBool":
+		return "bool", false
+	case "i8", "i16", "i32", "isize", "NonZeroI8", "NonZeroI16", "NonZeroI32", "NonZeroIsize", "AtomicI32", "AtomicIsize":
+		return "int", false
+	case "i64", "i128", "Duration", "NonZeroI64", "AtomicI64":
+		return "int64", false
+	case "u8", "u16", "u32", "usize", "NonZeroU8", "NonZeroU16", "NonZeroU32", "NonZeroUsize", "AtomicU32", "AtomicUsize":
+		return "uint", false
+	case "u64", "u128", "NonZeroU64", "AtomicU64":
+		return "uint64", false
+	case "f32":
+		return "float32", false
+	case "f64":
+		return "float64", false
+	case "Bytes":
+		return "[]byte", false
+	}
+
+	// If unexpected trait bounds or syntax remains (`Foo + Bar`, associated types `<T as X>::Y`), degrade cleanly.
+	if strings.Contains(t, "+") || strings.Contains(t, ";") || strings.Contains(t, "'") {
+		return "any", false
+	}
+
+	// Custom or module-qualified struct/enum name (e.g., crate::models::ProjectSummary<T>).
+	base := t
+	if idx := strings.IndexByte(base, '<'); idx >= 0 {
+		base = strings.TrimSpace(base[:idx])
+	}
+	if idx := strings.LastIndex(base, "::"); idx >= 0 {
+		base = base[idx+2:]
+	}
+	base = strings.TrimPrefix(base, "r#")
+	if !isCleanRustIdent(base) {
+		return "any", false
+	}
+	goType = sanitizeGoIdent(rustIdentToGoPascal(base), "")
+	if goType == "" || !IsValidGoType(goType) {
+		return "any", false
+	}
+	return goType, false
+}
+
+func isCleanRustIdent(s string) bool {
+	if s == "" || !isIdentStart(s[0]) {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		if !isIdentContinue(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// IsValidGoType reports whether goType is a syntactically valid Go type expression
+// without unexpected Rust syntax remnants (lifetimes, '::', ';', parens, etc.).
+func IsValidGoType(goType string) bool {
+	t := strings.TrimSpace(goType)
+	if t == "" || strings.ContainsAny(t, "';()<>+&:!\n\r\t") {
+		return false
+	}
+	if strings.Contains(t, "::") {
+		return false
+	}
+	fset := token.NewFileSet()
+	_, err := parser.ParseFile(fset, "", "package p\ntype _ "+t, 0)
+	return err == nil
+}
+
+func matchesOuterDelim(s string, openCh, closeCh byte) bool {
+	if len(s) < 2 || s[0] != openCh || s[len(s)-1] != closeCh {
+		return false
+	}
+	endIdx, _ := matchBalanced(s, 0, openCh, closeCh)
+	return endIdx == len(s)
+}
+
+func stripRustRefAndLifetime(t string) string {
+	s := strings.TrimSpace(t)
+	for {
+		switch {
+		case strings.HasPrefix(s, "&"):
+			s = strings.TrimSpace(s[1:])
+			if strings.HasPrefix(s, "'") {
+				j := 1
+				for j < len(s) && isIdentContinue(s[j]) {
+					j++
+				}
+				s = strings.TrimSpace(s[j:])
+			}
+			if strings.HasPrefix(s, "mut ") {
+				s = strings.TrimSpace(s[4:])
+			}
+		case strings.HasPrefix(s, "mut "):
+			s = strings.TrimSpace(s[4:])
+		default:
+			return s
+		}
+	}
+}
+
+func unwrapGenericType(t string, names ...string) (string, bool) {
+	s := strings.TrimSpace(t)
+	lt := strings.IndexByte(s, '<')
+	if lt <= 0 || !strings.HasSuffix(s, ">") {
+		return "", false
+	}
+	// Ensure the '<' at lt matches the final '>' at len(s)-1.
+	endAngle, _ := matchBalanced(s, lt, '<', '>')
+	if endAngle != len(s) {
+		return "", false
+	}
+	prefix := strings.TrimSpace(s[:lt])
+	shortPrefix := prefix
+	if idx := strings.LastIndex(prefix, "::"); idx >= 0 {
+		shortPrefix = strings.TrimSpace(prefix[idx+2:])
+	}
+	for _, name := range names {
+		if prefix == name || (!strings.Contains(name, "::") && shortPrefix == name) {
+			return strings.TrimSpace(s[lt+1 : len(s)-1]), true
+		}
+	}
+	return "", false
+}
+
+func sanitizeGoIdent(ident, fallback string) string {
+	var b strings.Builder
+	for i := 0; i < len(ident); i++ {
+		ch := ident[i]
+		isLetter := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+		isDigit := ch >= '0' && ch <= '9'
+		if b.Len() == 0 {
+			if isLetter {
+				if ch >= 'a' && ch <= 'z' {
+					ch = ch - 'a' + 'A'
+				}
+				b.WriteByte(ch)
+			}
+			continue
+		}
+		if isLetter || isDigit || ch == '_' {
+			b.WriteByte(ch)
+		}
+	}
+	if b.Len() == 0 {
+		return fallback
+	}
+	return b.String()
+}
+
+func uniqueGoIdent(base string, seen map[string]int) string {
+	if seen[base] == 0 {
+		seen[base] = 1
+		return base
+	}
+	n := seen[base] + 1
+	for {
+		cand := fmt.Sprintf("%s%d", base, n)
+		if seen[cand] == 0 {
+			seen[base] = n
+			seen[cand] = 1
+			return cand
+		}
+		n++
+	}
+}
+
+func peekNextIdent(src string, pos int) (string, int) {
+	p, _ := skipSpaceAndCountLines(src, pos)
+	return readIdent(src, p)
+}
+
+func skipRustSemicolonItem(src string, pos int) (int, int) {
+	i := pos
+	n := len(src)
+	addedLines := 0
+	depthParen, depthBracket, depthBrace := 0, 0, 0
+	for i < n {
+		ch := src[i]
+		if ch == '\n' {
+			addedLines++
+			i++
+			continue
+		}
+		if ch == '"' || (ch == 'r' && isRawStringStart(src, i)) {
+			nextI, nl := skipRustString(src, i)
+			i = nextI
+			addedLines += nl
+			continue
+		}
+		if nextI, ok := skipCharLiteral(src, i); ok {
+			i = nextI
+			continue
+		}
+		switch ch {
+		case '(':
+			depthParen++
+		case ')':
+			if depthParen > 0 {
+				depthParen--
+			}
+		case '[':
+			depthBracket++
+		case ']':
+			if depthBracket > 0 {
+				depthBracket--
+			}
+		case '{':
+			depthBrace++
+		case '}':
+			if depthBrace > 0 {
+				depthBrace--
+			}
+		case ';':
+			if depthParen == 0 && depthBracket == 0 && depthBrace == 0 {
+				return i + 1, addedLines
+			}
+		}
+		i++
+	}
+	return n, addedLines
+}
+
+func skipRustBraceOrSemiItem(src string, pos int) (int, int) {
+	i := pos
+	n := len(src)
+	addedLines := 0
+	depthParen, depthBracket := 0, 0
+	for i < n {
+		ch := src[i]
+		if ch == '\n' {
+			addedLines++
+			i++
+			continue
+		}
+		if ch == '"' || (ch == 'r' && isRawStringStart(src, i)) {
+			nextI, nl := skipRustString(src, i)
+			i = nextI
+			addedLines += nl
+			continue
+		}
+		if nextI, ok := skipCharLiteral(src, i); ok {
+			i = nextI
+			continue
+		}
+		switch ch {
+		case '(':
+			depthParen++
+		case ')':
+			if depthParen > 0 {
+				depthParen--
+			}
+		case '[':
+			depthBracket++
+		case ']':
+			if depthBracket > 0 {
+				depthBracket--
+			}
+		case ';':
+			if depthParen == 0 && depthBracket == 0 {
+				return i + 1, addedLines
+			}
+		case '{':
+			if depthParen == 0 && depthBracket == 0 {
+				endIdx, nl := matchBalanced(src, i, '{', '}')
+				addedLines += nl
+				j, nl2 := skipSpaceAndCountLines(src, endIdx)
+				if j < n && src[j] == ';' {
+					addedLines += nl2
+					return j + 1, addedLines
+				}
+				return endIdx, addedLines
+			}
+		}
+		i++
+	}
+	return n, addedLines
+}
+
+func skipRustMacroItem(src string, pos int) (int, int) {
+	i := pos
+	n := len(src)
+	addedLines := 0
+	for i < n {
+		ch := src[i]
+		if ch == '\n' {
+			addedLines++
+			i++
+			continue
+		}
+		switch ch {
+		case '{':
+			endIdx, nl := matchBalanced(src, i, '{', '}')
+			return endIdx, addedLines + nl
+		case '(':
+			endIdx, nl := matchBalanced(src, i, '(', ')')
+			addedLines += nl
+			j, nl2 := skipSpaceAndCountLines(src, endIdx)
+			if j < n && src[j] == ';' {
+				return j + 1, addedLines + nl2
+			}
+			return endIdx, addedLines
+		case '[':
+			endIdx, nl := matchBalanced(src, i, '[', ']')
+			addedLines += nl
+			j, nl2 := skipSpaceAndCountLines(src, endIdx)
+			if j < n && src[j] == ';' {
+				return j + 1, addedLines + nl2
+			}
+			return endIdx, addedLines
+		case ';':
+			return i + 1, addedLines
+		}
+		i++
+	}
+	return n, addedLines
+}
+
+func applySerdeRename(rustName, renameOverride, renameAll string) string {
+	if renameOverride != "" {
+		return renameOverride
+	}
+	switch renameAll {
+	case "camelCase":
+		return snakeToCamel(rustName)
+	case "PascalCase":
+		return rustIdentToGoPascal(rustName)
+	case "kebab-case":
+		return strings.ReplaceAll(rustName, "_", "-")
+	case "SCREAMING_SNAKE_CASE":
+		return strings.ToUpper(rustName)
+	default:
+		return rustName
+	}
+}
+
+func snakeToCamel(s string) string {
+	parts := strings.Split(s, "_")
+	var b strings.Builder
+	for _, p := range parts {
+		if p == "" {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString(strings.ToLower(p))
+			continue
+		}
+		b.WriteString(strings.ToUpper(p[:1]) + strings.ToLower(p[1:]))
+	}
+	if b.Len() == 0 {
+		return s
+	}
+	return b.String()
+}
+
+func rustIdentToGoPascal(s string) string {
+	if s == "" {
+		return ""
+	}
+	// If already CamelCase/PascalCase without underscores, just capitalize first rune.
+	if !strings.Contains(s, "_") {
+		runes := []rune(s)
+		runes[0] = unicode.ToUpper(runes[0])
+		return string(runes)
+	}
+	parts := strings.Split(s, "_")
+	var b strings.Builder
+	for _, p := range parts {
+		if p == "" {
+			continue
+		}
+		b.WriteString(capitalizeSegment(p))
+	}
+	if b.Len() == 0 {
+		return s
+	}
+	return b.String()
+}
+
+func capitalizeSegment(p string) string {
+	switch strings.ToLower(p) {
+	case "id":
+		return "ID"
+	case "url":
+		return "URL"
+	case "api":
+		return "API"
+	case "ipc":
+		return "IPC"
+	case "json":
+		return "JSON"
+	case "csp":
+		return "CSP"
+	default:
+		runes := []rune(p)
+		runes[0] = unicode.ToUpper(runes[0])
+		return string(runes)
+	}
+}
+
+func stripRustCommentsPreserveLines(src string) string {
+	var b strings.Builder
+	b.Grow(len(src))
+	i := 0
+	n := len(src)
+
+	for i < n {
+		ch := src[i]
+
+		// Raw strings: r"...", r#"..."#, br#"..."#
+		if (ch == 'r' && isRawStringStart(src, i)) || (ch == 'b' && i+1 < n && src[i+1] == 'r' && isRawStringStart(src, i+1)) {
+			endIdx, _ := skipRustString(src, i)
+			b.WriteString(src[i:endIdx])
+			i = endIdx
+			continue
+		}
+
+		// Normal string / byte string.
+		if ch == '"' || (ch == 'b' && i+1 < n && src[i+1] == '"') {
+			endIdx, _ := skipRustString(src, i)
+			b.WriteString(src[i:endIdx])
+			i = endIdx
+			continue
+		}
+
+		// Char literal (distinguished from Rust lifetimes like 'a or 'static).
+		if nextI, ok := skipCharLiteral(src, i); ok {
+			b.WriteString(src[i:nextI])
+			i = nextI
+			continue
+		}
+
+		// Line comment `//...`
+		if ch == '/' && i+1 < n && src[i+1] == '/' {
+			b.WriteString("  ")
+			i += 2
+			for i < n && src[i] != '\n' {
+				b.WriteByte(' ')
+				i++
+			}
+			continue
+		}
+
+		// Nested block comment `/* ... */`
+		if ch == '/' && i+1 < n && src[i+1] == '*' {
+			b.WriteString("  ")
+			i += 2
+			depth := 1
+			for i < n && depth > 0 {
+				if src[i] == '/' && i+1 < n && src[i+1] == '*' {
+					b.WriteString("  ")
+					i += 2
+					depth++
+					continue
+				}
+				if src[i] == '*' && i+1 < n && src[i+1] == '/' {
+					b.WriteString("  ")
+					i += 2
+					depth--
+					continue
+				}
+				if src[i] == '\n' {
+					b.WriteByte('\n')
+				} else {
+					b.WriteByte(' ')
+				}
+				i++
+			}
+			continue
+		}
+
+		b.WriteByte(ch)
+		i++
+	}
+	return b.String()
+}
+
+func skipCharLiteral(src string, start int) (int, bool) {
+	i := start
+	n := len(src)
+	if i < n && src[i] == 'b' {
+		i++
+	}
+	if i >= n || src[i] != '\'' {
+		return start, false
+	}
+	if i+1 >= n {
+		return start, false
+	}
+	if src[i+1] == '\\' {
+		// Escaped char literal like '\'', '\\', '\n', '\x7f', '\u{1234}'.
+		j := i + 2
+		for j < n && j < i+12 {
+			if src[j] == '\'' {
+				return j + 1, true
+			}
+			if src[j] == '\n' {
+				return start, false
+			}
+			j++
+		}
+		return start, false
+	}
+	if i+2 < n && src[i+2] == '\'' && src[i+1] != '\n' {
+		return i + 3, true
+	}
+	return start, false
+}
+
+func isRawStringStart(src string, i int) bool {
+	if i >= len(src) || src[i] != 'r' {
+		return false
+	}
+	j := i + 1
+	for j < len(src) && src[j] == '#' {
+		j++
+	}
+	return j < len(src) && src[j] == '"'
+}
+
+func skipRustString(src string, start int) (int, int) {
+	i := start
+	n := len(src)
+	addedLines := 0
+
+	if i < n && src[i] == 'b' {
+		i++
+	}
+	if i < n && src[i] == 'r' {
+		i++
+		hashes := 0
+		for i < n && src[i] == '#' {
+			hashes++
+			i++
+		}
+		if i < n && src[i] == '"' {
+			i++
+			for i < n {
+				if src[i] == '\n' {
+					addedLines++
+				}
+				if src[i] == '"' {
+					matched := true
+					for h := 1; h <= hashes; h++ {
+						if i+h >= n || src[i+h] != '#' {
+							matched = false
+							break
+						}
+					}
+					if matched {
+						return i + 1 + hashes, addedLines
+					}
+				}
+				i++
+			}
+		}
+		return i, addedLines
+	}
+
+	if i < n && src[i] == '"' {
+		i++
+		for i < n {
+			if src[i] == '\n' {
+				addedLines++
+			}
+			if src[i] == '\\' && i+1 < n {
+				if src[i+1] == '\n' {
+					addedLines++
+				}
+				i += 2
+				continue
+			}
+			if src[i] == '"' {
+				return i + 1, addedLines
+			}
+			i++
+		}
+	}
+	return i, addedLines
+}
+
+func matchBalanced(src string, openIdx int, openCh, closeCh byte) (int, int) {
+	i := openIdx
+	n := len(src)
+	depth := 0
+	addedLines := 0
+
+	for i < n {
+		ch := src[i]
+		if ch == '\n' {
+			addedLines++
+			i++
+			continue
+		}
+		if ch == '"' || (ch == 'r' && isRawStringStart(src, i)) {
+			nextI, nl := skipRustString(src, i)
+			i = nextI
+			addedLines += nl
+			continue
+		}
+		if nextI, ok := skipCharLiteral(src, i); ok {
+			i = nextI
+			continue
+		}
+		if openCh == '<' && (ch == '-' || ch == '=') && i+1 < n && src[i+1] == '>' {
+			i += 2
+			continue
+		}
+		if ch == openCh {
+			depth++
+		} else if ch == closeCh {
+			depth--
+			if depth == 0 {
+				return i + 1, addedLines
+			}
+		}
+		i++
+	}
+	return n, addedLines
+}
+
+func skipFnItem(src string, pos int) (int, int) {
+	i := pos
+	n := len(src)
+	addedLines := 0
+	for i < n {
+		ch := src[i]
+		if ch == '\n' {
+			addedLines++
+			i++
+			continue
+		}
+		if ch == ';' {
+			return i + 1, addedLines
+		}
+		if ch == '{' {
+			return matchBalanced(src, i, '{', '}')
+		}
+		i++
+	}
+	return i, addedLines
+}
+
+func splitStructItems(body string) []string {
+	return splitTopLevel(body, ',')
+}
+
+func splitTopLevel(s string, sep byte) []string {
+	var parts []string
+	start := 0
+	depthAngle := 0
+	depthParen := 0
+	depthBracket := 0
+	depthBrace := 0
+
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if ch == '"' {
+			nextI, _ := skipRustString(s, i)
+			i = nextI - 1
+			continue
+		}
+		if (ch == '-' || ch == '=') && i+1 < len(s) && s[i+1] == '>' {
+			i++
+			continue
+		}
+		switch ch {
+		case '<':
+			depthAngle++
+		case '>':
+			if depthAngle > 0 {
+				depthAngle--
+			}
+		case '(':
+			depthParen++
+		case ')':
+			if depthParen > 0 {
+				depthParen--
+			}
+		case '[':
+			depthBracket++
+		case ']':
+			if depthBracket > 0 {
+				depthBracket--
+			}
+		case '{':
+			depthBrace++
+		case '}':
+			if depthBrace > 0 {
+				depthBrace--
+			}
+		default:
+			if ch == sep && depthAngle == 0 && depthParen == 0 && depthBracket == 0 && depthBrace == 0 {
+				parts = append(parts, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	if start < len(s) {
+		parts = append(parts, s[start:])
+	}
+	return parts
+}
+
+func skipSpaceAndCountLines(s string, pos int) (int, int) {
+	nl := 0
+	for pos < len(s) && isSpace(s[pos]) {
+		if s[pos] == '\n' {
+			nl++
+		}
+		pos++
+	}
+	return pos, nl
+}
+
+func skipSpacesNoNewline(s string, pos int) int {
+	for pos < len(s) && (s[pos] == ' ' || s[pos] == '\t') {
+		pos++
+	}
+	return pos
+}
+
+func readIdent(s string, pos int) (string, int) {
+	if pos+2 <= len(s) && s[pos:pos+2] == "r#" {
+		j := pos + 2
+		for j < len(s) && isIdentContinue(s[j]) {
+			j++
+		}
+		if j > pos+2 {
+			return s[pos:j], j
+		}
+	}
+	if pos >= len(s) || !isIdentStart(s[pos]) {
+		return "", pos
+	}
+	j := pos + 1
+	for j < len(s) && isIdentContinue(s[j]) {
+		j++
+	}
+	return s[pos:j], j
+}
+
+func isSpace(ch byte) bool {
+	return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
+}
+
+func isIdentStart(ch byte) bool {
+	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_'
+}
+
+func isIdentContinue(ch byte) bool {
+	return isIdentStart(ch) || (ch >= '0' && ch <= '9')
+}
+
+func collapseSpaces(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}

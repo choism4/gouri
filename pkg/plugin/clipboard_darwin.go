@@ -1,0 +1,111 @@
+//go:build darwin
+
+package plugin
+
+import (
+	"context"
+
+	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
+	pureobjc "github.com/ebitengine/purego/objc"
+)
+
+const nsPasteboardTypeString = "public.utf8-plain-text"
+
+type darwinClipboardBackend struct {
+	pasteboardID pureobjc.ID
+}
+
+func newDefaultClipboardBackend() ClipboardBackend {
+	return &darwinClipboardBackend{}
+}
+
+// newUniquePasteboardBackend creates an isolated named NSPasteboard for testing
+// without modifying the user's generalPasteboard.
+func newUniquePasteboardBackend() (*darwinClipboardBackend, func(), error) {
+	if err := objc.LoadFrameworks(); err != nil {
+		return nil, nil, codedErrf(ErrCodeInternal, "load macOS frameworks: %v", err)
+	}
+
+	var pb pureobjc.ID
+	objc.DispatchMainSync(func() {
+		cls := objc.Class("NSPasteboard")
+		if cls == 0 {
+			return
+		}
+		raw := pureobjc.ID(cls).Send(objc.Sel("pasteboardWithUniqueName"))
+		if raw != 0 {
+			pb = objc.Retain(raw)
+		}
+	})
+	if pb == 0 {
+		return nil, nil, codedErr(ErrCodeInternal, "[NSPasteboard pasteboardWithUniqueName] returned nil")
+	}
+
+	cleanup := func() {
+		objc.DispatchMainSync(func() {
+			pb.Send(objc.Sel("releaseGlobally"))
+			objc.Release(pb)
+		})
+	}
+	return &darwinClipboardBackend{pasteboardID: pb}, cleanup, nil
+}
+
+func (b *darwinClipboardBackend) WriteText(_ context.Context, text string) error {
+	if err := objc.LoadFrameworks(); err != nil {
+		return codedErrf(ErrCodeInternal, "load macOS frameworks: %v", err)
+	}
+
+	var writeErr error
+	objc.DispatchMainSync(func() {
+		pb, err := b.resolvePasteboard()
+		if err != nil {
+			writeErr = err
+			return
+		}
+		pb.Send(objc.Sel("clearContents"))
+		ret := pb.Send(objc.Sel("setString:forType:"), objc.NSString(text), objc.NSString(nsPasteboardTypeString))
+		if uint8(ret) == 0 {
+			writeErr = codedErr(ErrCodeInternal, "NSPasteboard setString:forType: returned NO")
+		}
+	})
+	return writeErr
+}
+
+func (b *darwinClipboardBackend) ReadText(_ context.Context) (string, error) {
+	if err := objc.LoadFrameworks(); err != nil {
+		return "", codedErrf(ErrCodeInternal, "load macOS frameworks: %v", err)
+	}
+
+	var (
+		text    string
+		readErr error
+	)
+	objc.DispatchMainSync(func() {
+		pb, err := b.resolvePasteboard()
+		if err != nil {
+			readErr = err
+			return
+		}
+		strID := pb.Send(objc.Sel("stringForType:"), objc.NSString(nsPasteboardTypeString))
+		text = objc.GoString(strID)
+	})
+	if readErr != nil {
+		return "", readErr
+	}
+	return text, nil
+}
+
+func (b *darwinClipboardBackend) resolvePasteboard() (pureobjc.ID, error) {
+	if b.pasteboardID != 0 {
+		return b.pasteboardID, nil
+	}
+	cls := objc.Class("NSPasteboard")
+	if cls == 0 {
+		return 0, codedErr(ErrCodeInternal, "NSPasteboard class unavailable")
+	}
+	pb := pureobjc.ID(cls).Send(objc.Sel("generalPasteboard"))
+	if pb == 0 {
+		return 0, codedErr(ErrCodeInternal, "[NSPasteboard generalPasteboard] returned nil")
+	}
+	return pb, nil
+}

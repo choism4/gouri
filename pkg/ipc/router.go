@@ -1,0 +1,198 @@
+package ipc
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+// Structured deterministic error code prefixes for AI-agent and frontend diagnostics.
+const (
+	ErrCodeInvalidJSON    = "ERR_INVALID_JSON"
+	ErrCodeUnknownCommand = "ERR_UNKNOWN_COMMAND"
+	ErrCodeInvalidArgs    = "ERR_INVALID_ARGS"
+	ErrCodeHandlerPanic   = "ERR_HANDLER_PANIC"
+	ErrCodeInvalidTarget  = "ERR_INVALID_TARGET"
+	ErrCodeNotFound       = "ERR_NOT_FOUND"
+	ErrCodeInternal       = "ERR_INTERNAL"
+)
+
+// Router routes JSON-RPC style IPC commands to registered Go handlers.
+type Router struct {
+	mu       sync.RWMutex
+	handlers map[string]core.InvokeHandler
+}
+
+// NewRouter creates an initialized thread-safe IPC Router.
+func NewRouter() *Router {
+	return &Router{
+		handlers: make(map[string]core.InvokeHandler),
+	}
+}
+
+// Bind registers a command handler on the router. Empty command names or nil handlers are ignored.
+func (r *Router) Bind(command string, handler core.InvokeHandler) {
+	if r == nil || command == "" || handler == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.handlers == nil {
+		r.handlers = make(map[string]core.InvokeHandler)
+	}
+	r.handlers[command] = handler
+}
+
+// Unbind removes a registered command handler from the router.
+func (r *Router) Unbind(command string) {
+	if r == nil || command == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.handlers, command)
+}
+
+// Has reports whether a command is currently registered on the router.
+func (r *Router) Has(command string) bool {
+	if r == nil || command == "" {
+		return false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	_, ok := r.handlers[command]
+	return ok
+}
+
+// Commands returns all registered command names in deterministic sorted order.
+func (r *Router) Commands() []string {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	cmds := make([]string, 0, len(r.handlers))
+	for cmd := range r.handlers {
+		cmds = append(cmds, cmd)
+	}
+	sort.Strings(cmds)
+	return cmds
+}
+
+// Handle dispatches a parsed InvokeRequest to its registered handler with panic recovery.
+func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.InvokeResponse) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if r == nil {
+		return codedErrorResponse(req.ID, ErrCodeInternal, "router is nil")
+	}
+	if req.Cmd == "" {
+		return codedErrorResponse(req.ID, ErrCodeUnknownCommand, "command name must not be empty")
+	}
+
+	r.mu.RLock()
+	handler, ok := r.handlers[req.Cmd]
+	r.mu.RUnlock()
+
+	if !ok || handler == nil {
+		return codedErrorResponse(req.ID, ErrCodeUnknownCommand, fmt.Sprintf("unknown command %q", req.Cmd))
+	}
+
+	defer func() {
+		if rec := recover(); rec != nil {
+			resp = codedErrorResponse(req.ID, ErrCodeHandlerPanic, fmt.Sprintf("command %q panicked: %v", req.Cmd, rec))
+		}
+	}()
+
+	data, err := handler(ctx, req.Args)
+	if err != nil {
+		return core.NewInvokeErrorResponse(req.ID, err)
+	}
+	return core.NewInvokeResponse(req.ID, NormalizeNilSlices(data))
+}
+
+// HandleRaw parses a raw JSON InvokeRequest payload and dispatches it through Handle.
+func (r *Router) HandleRaw(ctx context.Context, raw []byte) core.InvokeResponse {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return codedErrorResponse("", ErrCodeInvalidJSON, "empty request payload")
+	}
+
+	var req core.InvokeRequest
+	if err := json.Unmarshal(trimmed, &req); err != nil {
+		return codedErrorResponse(req.ID, ErrCodeInvalidJSON, err.Error())
+	}
+	if !hasWindowLabel(ctx) {
+		var envelope struct {
+			WindowLabel string `json:"windowLabel"`
+		}
+		if json.Unmarshal(trimmed, &envelope) == nil {
+			ctx = WithWindowLabel(ctx, envelope.WindowLabel)
+		} else {
+			ctx = WithWindowLabel(ctx, "")
+		}
+	}
+	return r.Handle(ctx, req)
+}
+
+// FormatResolveJS formats an InvokeResponse into a safe JavaScript call to
+// window.__GOURI_INTERNALS__.resolve(...), escaping U+2028/U+2029 line terminators.
+func FormatResolveJS(resp core.InvokeResponse) (string, error) {
+	if resp.OK && resp.Data != nil {
+		resp.Data = NormalizeNilSlices(resp.Data)
+	}
+	encoded, err := marshalSafeJSJSON(resp)
+	if err != nil {
+		return "", fmt.Errorf("%s: marshal invoke response: %w", ErrCodeInternal, err)
+	}
+	return fmt.Sprintf("window.__GOURI_INTERNALS__.resolve(%s);", encoded), nil
+}
+
+// FormatEmitJS formats an event name and payload into a safe CustomEvent dispatch snippet.
+func FormatEmitJS(event string, payload any) (string, error) {
+	if strings.TrimSpace(event) == "" {
+		return "", fmt.Errorf("%s: event name must not be empty", ErrCodeInvalidArgs)
+	}
+	eventNameJSON, err := marshalSafeJSJSON("gouri://" + event)
+	if err != nil {
+		return "", fmt.Errorf("%s: marshal event name: %w", ErrCodeInternal, err)
+	}
+	if payload != nil {
+		payload = NormalizeNilSlices(payload)
+	}
+	payloadJSON, err := marshalSafeJSJSON(payload)
+	if err != nil {
+		return "", fmt.Errorf("%s: marshal event payload: %w", ErrCodeInternal, err)
+	}
+	return fmt.Sprintf("window.dispatchEvent(new CustomEvent(%s, { detail: %s }));", eventNameJSON, payloadJSON), nil
+}
+
+func codedErrorResponse(id, code, msg string) core.InvokeResponse {
+	return core.InvokeResponse{
+		ID:    id,
+		OK:    false,
+		Error: fmt.Sprintf("%s: %s", code, msg),
+	}
+}
+
+func marshalSafeJSJSON(v any) (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	s := string(b)
+	// Ensure JS line/paragraph separators never appear unescaped in evaluated JS strings.
+	s = strings.ReplaceAll(s, "\u2028", `\u2028`)
+	s = strings.ReplaceAll(s, "\u2029", `\u2029`)
+	return s, nil
+}

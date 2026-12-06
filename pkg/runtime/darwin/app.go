@@ -1,0 +1,859 @@
+//go:build darwin
+
+// Package darwin implements the Zero-Cgo macOS AppKit and WebKit runtime for Gouri.
+package darwin
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
+	pureobjc "github.com/ebitengine/purego/objc"
+)
+
+const (
+	nsApplicationActivationPolicyRegular   = uintptr(0)
+	nsApplicationActivationPolicyAccessory = uintptr(1)
+	nsEventTypeApplicationDefined          = uintptr(15)
+	nsTerminateCancel                      = uintptr(0)
+)
+
+var _ core.App = (*App)(nil)
+
+var (
+	appDelegateOnce sync.Once
+	appDelegateCls  pureobjc.Class
+	appDelegateErr  error
+
+	appDelegateMu       sync.RWMutex
+	appDelegateRegistry = make(map[pureobjc.ID]*App)
+)
+
+// App implements core.App using macOS Cocoa (NSApplication/NSWindow) and WebKit (WKWebView).
+type App struct {
+	mu                 sync.RWMutex
+	cfg                core.Config
+	hasCfg             bool
+	logger             *slog.Logger
+	initScripts        []string
+	router             func(ctx context.Context, raw []byte) (evalJS string, err error)
+	handlers           map[string]core.InvokeHandler
+	schemeHandlers     map[string]SchemeHandler
+	objcSchemeHandlers map[string]pureobjc.ID
+	ownedSchemeIDs     []pureobjc.ID
+	windows            []*Window
+
+	smokeTest    bool
+	smokeTimeout time.Duration
+	devMode      bool
+
+	running  atomic.Bool
+	quitOnce sync.Once
+	quitCh   chan struct{}
+
+	runErrMu sync.Mutex
+	runErr   error
+
+	nsApp       pureobjc.ID
+	appDelegate pureobjc.ID
+
+	menuItems   []core.MenuItem
+	menuHandler func(id string)
+	menuTarget  pureobjc.ID
+
+	menuMu          sync.RWMutex
+	menuItemIDs     map[pureobjc.ID]string
+	menuItemEnabled map[pureobjc.ID]bool
+}
+
+// NewApp creates a new macOS Gouri runtime App and loads required Cocoa/WebKit frameworks.
+func NewApp(opts ...Option) (*App, error) {
+	if err := objc.LoadFrameworks(); err != nil {
+		return nil, fmt.Errorf("darwin: load frameworks: %w", err)
+	}
+
+	a := &App{
+		logger:             slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+		handlers:           make(map[string]core.InvokeHandler),
+		schemeHandlers:     make(map[string]SchemeHandler),
+		objcSchemeHandlers: make(map[string]pureobjc.ID),
+		quitCh:             make(chan struct{}),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(a)
+		}
+	}
+	return a, nil
+}
+
+// Logger returns the structured logger configured on the App.
+func (a *App) Logger() *slog.Logger {
+	a.mu.RLock()
+	l := a.logger
+	a.mu.RUnlock()
+	return l
+}
+
+// Configure applies application configuration, including optional embedded fs.FS assets.
+func (a *App) Configure(cfg core.Config) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.cfg = cfg
+	a.hasCfg = true
+
+	if cfg.Assets != nil {
+		_, hasGo := a.schemeHandlers["gouri"]
+		_, hasObjC := a.objcSchemeHandlers["gouri"]
+		if !hasGo && !hasObjC {
+			a.schemeHandlers["gouri"] = &assetProviderSchemeHandler{
+				provider: &fsAssetProvider{fsys: cfg.Assets},
+			}
+		}
+	}
+	return nil
+}
+
+// Bind registers an IPC invoke handler for command.
+func (a *App) Bind(command string, handler core.InvokeHandler) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if handler == nil {
+		delete(a.handlers, command)
+		return
+	}
+	a.handlers[command] = handler
+}
+
+// BindStruct reflects exported methods on receiver and binds them as lowerCamelCase IPC commands.
+func (a *App) BindStruct(receiver any) error {
+	return bindStructMethods(receiver, a.Bind)
+}
+
+// RegisterSchemeHandler registers a Go SchemeHandler for a custom URL scheme (e.g., "gouri").
+// Must be called before CreateWindow / Run so handlers are attached to WKWebViewConfiguration.
+func (a *App) RegisterSchemeHandler(scheme string, handler SchemeHandler) {
+	if scheme == "" || handler == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.schemeHandlers[scheme] = handler
+}
+
+// RegisterObjCSchemeHandler registers a pre-built Objective-C WKURLSchemeHandler ID
+// for the given URL scheme. Must be called before CreateWindow / Run.
+func (a *App) RegisterObjCSchemeHandler(scheme string, handlerID pureobjc.ID) {
+	if scheme == "" || handlerID == 0 {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.objcSchemeHandlers[scheme] = handlerID
+}
+
+func buildEmitJS(event string, payload any) (string, error) {
+	eventNameJSON, err := json.Marshal("gouri://" + event)
+	if err != nil {
+		return "", fmt.Errorf("emit: marshal event name: %w", err)
+	}
+	var detailBytes []byte
+	if payload == nil {
+		detailBytes = []byte("null")
+	} else {
+		detailBytes, err = json.Marshal(ipc.NormalizeNilSlices(payload))
+		if err != nil {
+			return "", fmt.Errorf("emit: marshal payload: %w", err)
+		}
+	}
+	return fmt.Sprintf("window.dispatchEvent(new CustomEvent(%s, { detail: %s }));",
+		string(eventNameJSON), sanitizeJSONForEval(detailBytes)), nil
+}
+
+// Emit broadcasts an event to all open windows by dispatching a DOM CustomEvent
+// named "gouri://<event>" with detail set to the JSON-marshaled payload.
+func (a *App) Emit(event string, payload any) error {
+	return a.EmitTo("", event, payload)
+}
+
+// EmitTo dispatches a DOM CustomEvent named "gouri://<event>" to the window matching label.
+// If label is empty or "*", the event is broadcast to all open windows.
+func (a *App) EmitTo(label string, event string, payload any) error {
+	js, err := buildEmitJS(event, payload)
+	if err != nil {
+		return err
+	}
+
+	target := strings.TrimSpace(label)
+	if target != "" && target != "*" {
+		w, ok := a.WindowByLabel(target)
+		if !ok {
+			return fmt.Errorf("window %q not found", target)
+		}
+		return w.Eval(js)
+	}
+
+	a.mu.RLock()
+	wins := append([]*Window(nil), a.windows...)
+	a.mu.RUnlock()
+
+	var firstErr error
+	for _, w := range wins {
+		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+// CreateWindow creates and optionally shows a native NSWindow hosting a WKWebView.
+// Safe to call from any goroutine before or after Run().
+func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
+	a.mu.RLock()
+	cfg := a.cfg
+	hasCfg := a.hasCfg
+	a.mu.RUnlock()
+
+	opts.Label = strings.TrimSpace(opts.Label)
+	if opts.Label == "" {
+		opts.Label = core.DefaultWindowLabel
+	}
+	if a.WindowExists(opts.Label) {
+		return nil, fmt.Errorf("window %q already exists", opts.Label)
+	}
+	if opts.Title == "" {
+		if hasCfg && cfg.ProductName != "" {
+			opts.Title = cfg.ProductName
+		} else {
+			opts.Title = "Gouri"
+		}
+	}
+	if opts.Width <= 0 {
+		opts.Width = core.DefaultWindowWidth
+	}
+	if opts.Height <= 0 {
+		opts.Height = core.DefaultWindowHeight
+	}
+
+	var win *Window
+	var createErr error
+	objc.DispatchMainSync(func() {
+		a.ensureNSAppOnMain()
+		win, createErr = a.createWindowOnMain(opts)
+	})
+	if createErr != nil {
+		return nil, createErr
+	}
+
+	a.mu.Lock()
+	for _, existing := range a.windows {
+		if existing != nil && existing.id == opts.Label {
+			a.mu.Unlock()
+			_ = win.Close()
+			return nil, fmt.Errorf("window %q already exists", opts.Label)
+		}
+	}
+	a.windows = append(a.windows, win)
+	a.mu.Unlock()
+
+	targetURL := a.resolveInitialURL(opts)
+	if targetURL != "" {
+		if err := win.LoadURL(targetURL); err != nil {
+			_ = win.Close()
+			return nil, err
+		}
+	}
+
+	return win, nil
+}
+
+const (
+	defaultGouriBaseURL  = "gouri://localhost/"
+	defaultGouriEntryURL = "gouri://localhost/index.html"
+)
+
+// resolveInitialURL determines the initial URL to load for a newly created window.
+//
+// Full URLs (http://, https://, gouri://, file://, about:) are returned directly.
+// Relative paths (e.g., "index.html", "/hub", "?window=project-manager") resolve
+// cleanly against the active dev base URL (when GOURI_DEV_URL or GOURI_DEV=1/devMode
+// is active outside smoke-test mode) or gouri://localhost/.
+func (a *App) resolveInitialURL(opts core.WindowOptions) string {
+	baseURL, hasBase := a.resolveBaseURL()
+
+	if explicit := strings.TrimSpace(opts.URL); explicit != "" {
+		lower := strings.ToLower(explicit)
+		if strings.Contains(explicit, "://") || strings.HasPrefix(lower, "about:") {
+			return explicit
+		}
+		if baseURL == "" {
+			baseURL = defaultGouriBaseURL
+		}
+		return resolveRelativeURL(baseURL, explicit)
+	}
+
+	if baseURL != "" {
+		if strings.EqualFold(baseURL, defaultGouriBaseURL) {
+			return defaultGouriEntryURL
+		}
+		return baseURL
+	}
+	if hasBase {
+		return defaultGouriEntryURL
+	}
+	return ""
+}
+
+func (a *App) resolveBaseURL() (string, bool) {
+	if envDevURL := strings.TrimSpace(os.Getenv("GOURI_DEV_URL")); envDevURL != "" {
+		return envDevURL, true
+	}
+
+	a.mu.RLock()
+	cfg := a.cfg
+	hasCfg := a.hasCfg
+	smokeTest := a.smokeTest
+	devMode := a.devMode
+	_, hasGo := a.schemeHandlers["gouri"]
+	_, hasObjC := a.objcSchemeHandlers["gouri"]
+	hasGouriScheme := hasGo || hasObjC
+	a.mu.RUnlock()
+
+	if !smokeTest && (devMode || isTruthy(os.Getenv("GOURI_DEV"))) && hasCfg {
+		if devURL := strings.TrimSpace(cfg.Build.DevURL); devURL != "" {
+			return devURL, true
+		}
+	}
+	if hasGouriScheme || hasCfg {
+		return defaultGouriBaseURL, true
+	}
+	return "", false
+}
+
+func resolveRelativeURL(baseURL, rel string) string {
+	baseParsed, baseErr := url.Parse(baseURL)
+	relParsed, relErr := url.Parse(rel)
+	if baseErr == nil && relErr == nil {
+		if baseParsed.Path == "" {
+			baseParsed.Path = "/"
+		}
+		return baseParsed.ResolveReference(relParsed).String()
+	}
+	if strings.HasPrefix(rel, "?") || strings.HasPrefix(rel, "#") {
+		return strings.TrimRight(baseURL, "/") + "/" + rel
+	}
+	return strings.TrimRight(baseURL, "/") + "/" + strings.TrimLeft(rel, "/")
+}
+
+// Run pins the calling goroutine to the OS main thread, initializes NSApplication,
+// opens configured windows if none have been created yet, and enters [NSApp run].
+func (a *App) Run() error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	var initErr error
+	objc.AutoreleasePool(func() {
+		initErr = a.initAppOnMain()
+	})
+	if initErr != nil {
+		return initErr
+	}
+
+	a.mu.RLock()
+	needDefaultWindows := len(a.windows) == 0 && a.hasCfg && len(a.cfg.App.Windows) > 0
+	var cfgWindows []core.WindowOptions
+	if needDefaultWindows {
+		cfgWindows = append([]core.WindowOptions(nil), a.cfg.App.Windows...)
+	}
+	smokeTest := a.smokeTest
+	smokeTimeout := a.smokeTimeout
+	a.mu.RUnlock()
+
+	for _, wOpts := range cfgWindows {
+		if _, err := a.CreateWindow(wOpts); err != nil {
+			return fmt.Errorf("create configured window %q: %w", wOpts.Label, err)
+		}
+	}
+
+	if !smokeTest {
+		objc.AutoreleasePool(func() {
+			a.nsApp.Send(objc.Sel("activateIgnoringOtherApps:"), true)
+		})
+	}
+
+	var watchdog *time.Timer
+	if smokeTest {
+		if smokeTimeout <= 0 {
+			smokeTimeout = 10 * time.Second
+		}
+		a.logger.Info("smoke_test_started", "timeout", smokeTimeout.String())
+		watchdog = time.AfterFunc(smokeTimeout, func() {
+			a.logger.Error("smoke_test_timeout",
+				"timeout", smokeTimeout.String(),
+				"error", "smoke test timed out before Quit()",
+			)
+			a.setRunErr(fmt.Errorf("smoke test timed out after %s", smokeTimeout))
+			a.Quit()
+		})
+	}
+
+	a.running.Store(true)
+	a.nsApp.Send(objc.Sel("run"))
+	a.running.Store(false)
+
+	if watchdog != nil {
+		watchdog.Stop()
+	}
+
+	a.cleanupOnExit()
+	return a.getRunErr()
+}
+
+// Quit cleanly stops the NSApplication run loop from any goroutine.
+func (a *App) Quit() {
+	a.quitOnce.Do(func() {
+		close(a.quitCh)
+		stopFn := func() {
+			nsApp := a.nsApp
+			if nsApp == 0 {
+				nsApp = pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+			}
+			if nsApp == 0 {
+				return
+			}
+			nsApp.Send(objc.Sel("stop:"), pureobjc.ID(0))
+			event := pureobjc.ID(objc.Class("NSEvent")).Send(
+				objc.Sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"),
+				nsEventTypeApplicationDefined,
+				objc.NSMakePoint(0, 0),
+				uintptr(0),
+				float64(0),
+				int(0),
+				pureobjc.ID(0),
+				int16(0),
+				int(0),
+				int(0),
+			)
+			if event != 0 {
+				nsApp.Send(objc.Sel("postEvent:atStart:"), event, true)
+			}
+		}
+
+		if objc.IsMainThread() {
+			objc.AutoreleasePool(stopFn)
+		} else {
+			objc.DispatchMainAsync(stopFn)
+		}
+	})
+}
+
+func (a *App) setRunErr(err error) {
+	a.runErrMu.Lock()
+	if a.runErr == nil {
+		a.runErr = err
+	}
+	a.runErrMu.Unlock()
+}
+
+func (a *App) getRunErr() error {
+	a.runErrMu.Lock()
+	err := a.runErr
+	a.runErrMu.Unlock()
+	return err
+}
+
+func (a *App) ensureNSAppOnMain() {
+	if a.nsApp != 0 {
+		return
+	}
+	nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+	policy := nsApplicationActivationPolicyRegular
+	if a.smokeTest {
+		policy = nsApplicationActivationPolicyAccessory
+	}
+	nsApp.Send(objc.Sel("setActivationPolicy:"), policy)
+	a.nsApp = nsApp
+}
+
+func (a *App) appDisplayName() string {
+	a.mu.RLock()
+	hasCfg := a.hasCfg
+	name := strings.TrimSpace(a.cfg.ProductName)
+	a.mu.RUnlock()
+	if hasCfg && name != "" {
+		return name
+	}
+	return "Gouri"
+}
+
+func (a *App) initAppOnMain() error {
+	a.ensureNSAppOnMain()
+	if _, err := a.installMainMenuOnMain(); err != nil {
+		return err
+	}
+
+	if a.appDelegate == 0 {
+		cls, err := ensureAppDelegateClass()
+		if err != nil {
+			return err
+		}
+		del := pureobjc.ID(cls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+		if del == 0 {
+			return errors.New("alloc GouriAppDelegate returned nil")
+		}
+		appDelegateMu.Lock()
+		appDelegateRegistry[del] = a
+		appDelegateMu.Unlock()
+
+		a.nsApp.Send(objc.Sel("setDelegate:"), del)
+		a.appDelegate = del
+	}
+	return nil
+}
+
+func (a *App) cleanupOnExit() {
+	a.mu.Lock()
+	wins := append([]*Window(nil), a.windows...)
+	a.windows = nil
+	ownedSchemes := append([]pureobjc.ID(nil), a.ownedSchemeIDs...)
+	a.ownedSchemeIDs = nil
+	del := a.appDelegate
+	a.appDelegate = 0
+	menuTarget := a.menuTarget
+	a.menuTarget = 0
+	a.mu.Unlock()
+
+	a.menuMu.Lock()
+	a.menuItemIDs = nil
+	a.menuItemEnabled = nil
+	a.menuMu.Unlock()
+
+	for _, w := range wins {
+		_ = w.Close()
+	}
+
+	objc.AutoreleasePool(func() {
+		if menuTarget != 0 {
+			menuTargetMu.Lock()
+			delete(menuTargetApps, menuTarget)
+			menuTargetMu.Unlock()
+			objc.Release(menuTarget)
+		}
+		if del != 0 {
+			if a.nsApp != 0 {
+				a.nsApp.Send(objc.Sel("setDelegate:"), pureobjc.ID(0))
+			}
+			appDelegateMu.Lock()
+			delete(appDelegateRegistry, del)
+			appDelegateMu.Unlock()
+			objc.Release(del)
+		}
+		for _, id := range ownedSchemes {
+			releaseObjCSchemeHandler(id)
+		}
+	})
+}
+
+// WindowByLabel returns the active window matching label, if present.
+func (a *App) WindowByLabel(label string) (*Window, bool) {
+	if a == nil {
+		return nil, false
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	for _, w := range a.windows {
+		if w != nil && w.id == label {
+			return w, true
+		}
+	}
+	return nil, false
+}
+
+// Windows returns a snapshot of all currently open windows.
+func (a *App) Windows() []*Window {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	out := make([]*Window, 0, len(a.windows))
+	for _, w := range a.windows {
+		if w != nil {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// WindowExists reports whether an active window with label exists.
+func (a *App) WindowExists(label string) bool {
+	_, ok := a.WindowByLabel(label)
+	return ok
+}
+
+// ListWindows returns the labels of all currently open windows.
+func (a *App) ListWindows() []string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	labels := make([]string, 0, len(a.windows))
+	for _, w := range a.windows {
+		if w != nil {
+			labels = append(labels, w.id)
+		}
+	}
+	return labels
+}
+
+// SetWindowTitle updates the title of the window matching label.
+func (a *App) SetWindowTitle(label, title string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	w.SetTitle(title)
+	return nil
+}
+
+// ShowWindow makes the window matching label visible.
+func (a *App) ShowWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Show()
+}
+
+// HideWindow hides the window matching label.
+func (a *App) HideWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Hide()
+}
+
+// FocusWindow focuses and brings to front the window matching label.
+func (a *App) FocusWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Focus()
+}
+
+// IsWindowVisible reports whether the window matching label is currently visible.
+func (a *App) IsWindowVisible(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsVisible(), nil
+}
+
+// WindowNSView returns the native container NSView handle (as uintptr) for the
+// window matching label, returning 0 safely for nil apps, unknown labels, closed
+// windows, or headless instances.
+func (a *App) WindowNSView(label string) uintptr {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return 0
+	}
+	return uintptr(w.contentView)
+}
+
+// WindowIsVisible reports whether the window matching label is currently visible,
+// returning false safely for nil apps, unknown labels, or headless instances.
+func (a *App) WindowIsVisible(label string) bool {
+	if a == nil {
+		return false
+	}
+	visible, err := a.IsWindowVisible(label)
+	if err != nil {
+		return false
+	}
+	return visible
+}
+
+// CloseWindow closes the window matching label.
+func (a *App) CloseWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Close()
+}
+
+// StartDragging initiates native macOS dragging on the window matching label
+// (or the primary window when label is empty).
+func (a *App) StartDragging(label string) error {
+	w, err := a.resolveTargetWindow(nil, label)
+	if err != nil {
+		return err
+	}
+	return w.StartDragging()
+}
+
+// ToggleMaximize toggles native macOS zoom/maximize on the window matching label
+// (or the primary window when label is empty).
+func (a *App) ToggleMaximize(label string) error {
+	w, err := a.resolveTargetWindow(nil, label)
+	if err != nil {
+		return err
+	}
+	return w.ToggleMaximize()
+}
+
+func (a *App) resolveTargetWindow(sender *Window, label string) (*Window, error) {
+	trimmed := strings.TrimSpace(label)
+	if trimmed != "" {
+		w, ok := a.WindowByLabel(trimmed)
+		if !ok {
+			return nil, fmt.Errorf("window %q not found", trimmed)
+		}
+		return w, nil
+	}
+	if sender != nil {
+		return sender, nil
+	}
+	if w, ok := a.WindowByLabel(core.DefaultWindowLabel); ok {
+		return w, nil
+	}
+	a.mu.RLock()
+	var first *Window
+	if len(a.windows) > 0 {
+		first = a.windows[0]
+	}
+	a.mu.RUnlock()
+	if first != nil {
+		return first, nil
+	}
+	return nil, fmt.Errorf("window %q not found", core.DefaultWindowLabel)
+}
+
+func (a *App) handleBuiltinWindowCommand(sender *Window, req core.InvokeRequest) (core.InvokeResponse, bool) {
+	var isDrag, isToggleMax bool
+	switch req.Cmd {
+	case "plugin:window|start_dragging", "__gouri_internal_start_dragging":
+		isDrag = true
+	case "plugin:window|toggle_maximize", "__gouri_internal_toggle_maximize":
+		isToggleMax = true
+	default:
+		return core.InvokeResponse{}, false
+	}
+
+	var args struct {
+		Label string `json:"label"`
+	}
+	if len(req.Args) > 0 && string(req.Args) != "null" {
+		_ = json.Unmarshal(req.Args, &args)
+	}
+
+	target, err := a.resolveTargetWindow(sender, args.Label)
+	if err != nil {
+		return core.NewInvokeErrorResponse(req.ID, err), true
+	}
+
+	if isDrag {
+		err = target.StartDragging()
+	} else if isToggleMax {
+		err = target.ToggleMaximize()
+	}
+	if err != nil {
+		return core.NewInvokeErrorResponse(req.ID, err), true
+	}
+	return core.NewInvokeResponse(req.ID, nil), true
+}
+
+func (a *App) removeWindow(w *Window) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for i, existing := range a.windows {
+		if existing == w {
+			a.windows = append(a.windows[:i], a.windows[i+1:]...)
+			break
+		}
+	}
+	return len(a.windows)
+}
+
+func (a *App) lookupHandler(cmd string) core.InvokeHandler {
+	a.mu.RLock()
+	h := a.handlers[cmd]
+	a.mu.RUnlock()
+	return h
+}
+
+func (a *App) getRouter() func(ctx context.Context, raw []byte) (string, error) {
+	a.mu.RLock()
+	r := a.router
+	a.mu.RUnlock()
+	return r
+}
+
+func ensureAppDelegateClass() (pureobjc.Class, error) {
+	appDelegateOnce.Do(func() {
+		if err := objc.LoadFrameworks(); err != nil {
+			appDelegateErr = err
+			return
+		}
+		var protocols []*pureobjc.Protocol
+		if proto := pureobjc.GetProtocol("NSApplicationDelegate"); proto != nil {
+			protocols = append(protocols, proto)
+		}
+		cls, err := pureobjc.RegisterClass(
+			"GouriAppDelegate",
+			pureobjc.GetClass("NSObject"),
+			protocols,
+			nil,
+			[]pureobjc.MethodDef{
+				{
+					Cmd: objc.Sel("applicationShouldTerminate:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _sender pureobjc.ID) uintptr {
+						appDelegateMu.RLock()
+						app := appDelegateRegistry[self]
+						appDelegateMu.RUnlock()
+						if app != nil {
+							app.Quit()
+						}
+						return nsTerminateCancel
+					},
+				},
+				{
+					Cmd: objc.Sel("applicationShouldTerminateAfterLastWindowClosed:"),
+					Fn: func(_self pureobjc.ID, _cmd pureobjc.SEL, _app pureobjc.ID) bool {
+						return false
+					},
+				},
+				{
+					Cmd: objc.Sel("applicationSupportsSecureRestorableState:"),
+					Fn: func(_self pureobjc.ID, _cmd pureobjc.SEL, _app pureobjc.ID) bool {
+						return true
+					},
+				},
+			},
+		)
+		if err != nil {
+			appDelegateErr = fmt.Errorf("register GouriAppDelegate: %w", err)
+			return
+		}
+		appDelegateCls = cls
+	})
+	return appDelegateCls, appDelegateErr
+}

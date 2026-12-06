@@ -1,0 +1,24 @@
+{
+  "$schema": "https://gouri.dev/schema/v1.json",
+  "productName": "GouriSmokeApp",
+  "version": "0.1.0",
+  "identifier": "io.github.choism4.gouri.smoke",
+  "build": {
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "./dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Gouri App",
+        "width": 1024,
+        "height": 768,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' gouri: 'unsafe-inline'"
+    }
+  }
+}

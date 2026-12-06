@@ -1,0 +1,166 @@
+package migrate
+
+import "github.com/choism4/gouri/pkg/core"
+
+// Options configures a Tauri-to-Gouri migration run.
+type Options struct {
+	// SourcePath points to either a Tauri project root (containing src-tauri/)
+	// or directly to the src-tauri directory.
+	SourcePath string
+	// OutputDir specifies where generated files are written.
+	// Defaults to <project-root>/gouri-backend.
+	OutputDir string
+	// PackageName specifies the Go package name for generated backend files.
+	// Defaults to "main".
+	PackageName string
+	// IncludeTests controls whether #[cfg(test)] blocks and test-only Rust files
+	// (*_test.rs, *_tests.rs, tests/) are included in the scan. Defaults to false.
+	IncludeTests bool
+	// CompatDir specifies where @gouri-apps/tauri-compat files are extracted.
+	// Defaults to <project-root>/.gouri/tauri-compat when OutputDir is under
+	// project-root, or <OutputDir>/.gouri/tauri-compat otherwise.
+	CompatDir string
+	// NoCompat disables extraction of the embedded @gouri-apps/tauri-compat shim.
+	NoCompat bool
+	// InitMod controls automatic generation of <OutputDir>/go.mod when it does
+	// not already exist. Nil defaults to true.
+	InitMod *bool
+	// GouriRepoReplace optionally specifies a local gouri repository path for a
+	// `replace github.com/choism4/gouri => <path>` directive in generated go.mod.
+	GouriRepoReplace string
+	// EmitMain controls automatic generation of a bootable <OutputDir>/main.go
+	// (and placeholder dist/index.html when dist/ is missing). Nil defaults to
+	// true when PackageName is "main" (the default).
+	EmitMain *bool
+}
+
+// Report captures the deterministic output of a migration run.
+type Report struct {
+	SourcePath       string              `json:"sourcePath"`
+	SrcTauriDir      string              `json:"srcTauriDir"`
+	OutputDir        string              `json:"outputDir"`
+	PackageName      string              `json:"packageName"`
+	CompatDir        string              `json:"compatDir,omitempty"`
+	GoModPath        string              `json:"goModPath,omitempty"`
+	MainGoPath       string              `json:"mainGoPath,omitempty"`
+	GouriRepoReplace string              `json:"gouriRepoReplace,omitempty"`
+	Config           core.Config         `json:"config"`
+	Commands         []RustCommand       `json:"commands"`
+	Structs          []RustStruct        `json:"structs"`
+	Enums            []RustEnum          `json:"enums,omitempty"`
+	TypeAliases      []RustTypeAlias     `json:"typeAliases,omitempty"`
+	Capabilities     []CapabilityMapping `json:"capabilities"`
+	Menus            []MigratedMenu      `json:"menus,omitempty"`
+	FilesWritten        []string            `json:"filesWritten"`
+	Warnings            []string            `json:"warnings,omitempty"`
+	SkillInstalled      bool                `json:"skillInstalled"`
+	SkillInstalledPaths []string            `json:"skillInstalledPaths,omitempty"`
+	SkillInstallCommand string              `json:"skillInstallCommand"`
+}
+
+// MigratedMenu represents a top-level menu or submenu discovered in Rust source
+// (e.g. Tauri v2 SubmenuBuilder::new / Menu::with_items).
+type MigratedMenu struct {
+	Title      string             `json:"title"`
+	ID         string             `json:"id,omitempty"`
+	SourceFile string             `json:"sourceFile,omitempty"`
+	Line       int                `json:"line,omitempty"`
+	Items      []MigratedMenuItem `json:"items,omitempty"`
+}
+
+// MigratedMenuItem represents a menu item, separator, predefined item, or
+// nested submenu discovered inside a Tauri v2 Rust menu builder expression.
+type MigratedMenuItem struct {
+	ID          string `json:"id,omitempty"`
+	Label       string `json:"label,omitempty"`
+	Accelerator string `json:"accelerator,omitempty"`
+	Kind        string `json:"kind"`
+	Predefined  string `json:"predefined,omitempty"`
+	SourceFile  string `json:"sourceFile,omitempty"`
+	Line        int    `json:"line,omitempty"`
+}
+
+// RustEnum represents a Rust enum declaration extracted from Rust source.
+type RustEnum struct {
+	Name       string `json:"name"`
+	RustName   string `json:"rustName"`
+	SourceFile string `json:"sourceFile"`
+	Line       int    `json:"line"`
+}
+
+// RustTypeAlias represents a non-injected Rust type alias extracted from Rust source.
+type RustTypeAlias struct {
+	Name       string `json:"name"`
+	RustName   string `json:"rustName"`
+	RustTarget string `json:"rustTarget"`
+	GoTarget   string `json:"goTarget"`
+	SourceFile string `json:"sourceFile"`
+	Line       int    `json:"line"`
+}
+
+// RustScanResult captures the full parsed output from scanning a Rust source tree or file.
+type RustScanResult struct {
+	Structs       []RustStruct
+	Enums         []RustEnum
+	TypeAliases   []RustTypeAlias
+	Commands      []RustCommand
+	Menus         []MigratedMenu
+	InjectedTypes []string
+	Warnings      []string
+}
+
+// CapabilityMapping maps a detected Tauri capability permission to a Gouri plugin.
+type CapabilityMapping struct {
+	CapabilityFile string `json:"capabilityFile"`
+	CapabilityID   string `json:"capabilityId,omitempty"`
+	Permission     string `json:"permission"`
+	GouriPlugin    string `json:"gouriPlugin"`
+	Supported      bool   `json:"supported"`
+	Note           string `json:"note,omitempty"`
+}
+
+// RustStruct represents a Serde-annotated struct extracted from Rust source.
+type RustStruct struct {
+	Name       string      `json:"name"`
+	SourceFile string      `json:"sourceFile"`
+	Line       int         `json:"line"`
+	Derives    []string    `json:"derives,omitempty"`
+	RenameAll  string      `json:"renameAll,omitempty"`
+	Fields     []RustField `json:"fields"`
+}
+
+// RustField represents a field inside a RustStruct.
+type RustField struct {
+	RustName string `json:"rustName"`
+	GoName   string `json:"goName"`
+	RustType string `json:"rustType"`
+	GoType   string `json:"goType"`
+	JSONName string `json:"jsonName"`
+	Optional bool   `json:"optional,omitempty"`
+	Skipped  bool   `json:"skipped,omitempty"`
+}
+
+// RustCommand represents a #[tauri::command] function extracted from Rust source.
+type RustCommand struct {
+	Name           string      `json:"name"`
+	GoMethodName   string      `json:"goMethodName"`
+	SourceFile     string      `json:"sourceFile"`
+	Line           int         `json:"line"`
+	IsAsync        bool        `json:"isAsync"`
+	RenameAll      string      `json:"renameAll,omitempty"`
+	Params         []RustParam `json:"params"`
+	InjectedParams []RustParam `json:"injectedParams,omitempty"`
+	RustReturn     string      `json:"rustReturn"`
+	GoReturn       string      `json:"goReturn,omitempty"`
+	ReturnsResult  bool        `json:"returnsResult"`
+}
+
+// RustParam represents a parameter of a #[tauri::command] function.
+type RustParam struct {
+	RustName string `json:"rustName"`
+	GoName   string `json:"goName"`
+	JSONName string `json:"jsonName"`
+	RustType string `json:"rustType"`
+	GoType   string `json:"goType"`
+	Optional bool   `json:"optional,omitempty"`
+}

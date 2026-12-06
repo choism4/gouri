@@ -1,0 +1,974 @@
+package migrate
+
+import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/format"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+const defaultPackageName = "main"
+
+// ResolveSourcePaths resolves a Tauri project root and its src-tauri directory
+// from either a project root path or a direct src-tauri directory path.
+func ResolveSourcePaths(sourcePath string) (projectRoot string, srcTauriDir string, err error) {
+	if strings.TrimSpace(sourcePath) == "" {
+		return "", "", fmt.Errorf("source path is required")
+	}
+
+	abs, err := filepath.Abs(sourcePath)
+	if err != nil {
+		return "", "", fmt.Errorf("resolve source path: %w", err)
+	}
+
+	info, err := os.Stat(abs)
+	if err != nil {
+		return "", "", fmt.Errorf("stat source path %q: %w", abs, err)
+	}
+	if !info.IsDir() {
+		return "", "", fmt.Errorf("source path %q is not a directory", abs)
+	}
+
+	candidateSrcTauri := filepath.Join(abs, "src-tauri")
+	if stInfo, stErr := os.Stat(candidateSrcTauri); stErr == nil && stInfo.IsDir() {
+		return abs, candidateSrcTauri, nil
+	}
+
+	confPath := filepath.Join(abs, "tauri.conf.json")
+	if _, confErr := os.Stat(confPath); confErr == nil {
+		return filepath.Dir(abs), abs, nil
+	}
+
+	srcDir := filepath.Join(abs, "src")
+	if sInfo, sErr := os.Stat(srcDir); sErr == nil && sInfo.IsDir() {
+		return filepath.Dir(abs), abs, nil
+	}
+
+	return "", "", fmt.Errorf("could not locate src-tauri or tauri.conf.json in %q", abs)
+}
+
+// Run executes the full deterministic Tauri-to-Gouri migration pipeline and writes
+// gouri.conf.json, backend_migrated.go, and backend_migrated_test.go to OutputDir.
+func Run(opts Options) (Report, error) {
+	projectRoot, srcTauriDir, err := ResolveSourcePaths(opts.SourcePath)
+	if err != nil {
+		return Report{}, err
+	}
+
+	outDir := strings.TrimSpace(opts.OutputDir)
+	if outDir == "" {
+		outDir = filepath.Join(projectRoot, "gouri-backend")
+	} else {
+		outDir, err = filepath.Abs(outDir)
+		if err != nil {
+			return Report{}, fmt.Errorf("resolve output dir: %w", err)
+		}
+	}
+
+	pkgName := strings.TrimSpace(opts.PackageName)
+	if pkgName == "" {
+		pkgName = defaultPackageName
+	}
+	if !isValidGoPackageName(pkgName) {
+		return Report{}, fmt.Errorf("invalid Go package name %q", pkgName)
+	}
+
+	shouldEmitMain := pkgName == "main"
+	if opts.EmitMain != nil {
+		shouldEmitMain = *opts.EmitMain
+	}
+	if shouldEmitMain && pkgName != "main" {
+		return Report{}, fmt.Errorf("emit-main requires package name \"main\", got %q", pkgName)
+	}
+
+	cfg, confBytes, cfgWarnings, err := TranslateConfigWithJSON(srcTauriDir)
+	if err != nil {
+		return Report{}, err
+	}
+
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return Report{}, fmt.Errorf("create output dir %q: %w", outDir, err)
+	}
+
+	// Emit gouri.conf.json immediately so config output is never lost if later steps warn.
+	confOutPath := filepath.Join(outDir, "gouri.conf.json")
+	if err := os.WriteFile(confOutPath, confBytes, 0o644); err != nil {
+		return Report{}, fmt.Errorf("write %s: %w", confOutPath, err)
+	}
+	filesWritten := []string{confOutPath}
+
+	caps, capWarnings, err := ScanCapabilities(srcTauriDir)
+	if err != nil {
+		return Report{}, err
+	}
+
+	scanRes, err := ScanRustProject(srcTauriDir, opts.IncludeTests)
+	if err != nil {
+		return Report{}, err
+	}
+
+	var warnings []string
+	warnings = append(warnings, cfgWarnings...)
+	warnings = append(warnings, capWarnings...)
+	warnings = append(warnings, scanRes.Warnings...)
+
+	backendBytes, backendWarnings, err := generateBackendGoWithFallback(
+		pkgName,
+		scanRes.Structs,
+		scanRes.Enums,
+		scanRes.TypeAliases,
+		scanRes.Commands,
+		true,
+	)
+	warnings = append(warnings, backendWarnings...)
+	if err != nil {
+		return Report{}, fmt.Errorf("generate backend_migrated.go: %w", err)
+	}
+
+	testBytes, testWarnings, err := generateBackendTestGoWithFallback(
+		pkgName,
+		scanRes.Structs,
+		scanRes.Enums,
+		scanRes.TypeAliases,
+		scanRes.Commands,
+		true,
+	)
+	warnings = append(warnings, testWarnings...)
+	if err != nil {
+		return Report{}, fmt.Errorf("generate backend_migrated_test.go: %w", err)
+	}
+
+	backendOutPath := filepath.Join(outDir, "backend_migrated.go")
+	testOutPath := filepath.Join(outDir, "backend_migrated_test.go")
+
+	if err := os.WriteFile(backendOutPath, backendBytes, 0o644); err != nil {
+		return Report{}, fmt.Errorf("write %s: %w", backendOutPath, err)
+	}
+	filesWritten = append(filesWritten, backendOutPath)
+
+	if err := os.WriteFile(testOutPath, testBytes, 0o644); err != nil {
+		return Report{}, fmt.Errorf("write %s: %w", testOutPath, err)
+	}
+	filesWritten = append(filesWritten, testOutPath)
+
+	var compatDir string
+	if !opts.NoCompat {
+		if strings.TrimSpace(opts.CompatDir) != "" {
+			compatDir, err = filepath.Abs(strings.TrimSpace(opts.CompatDir))
+			if err != nil {
+				return Report{}, fmt.Errorf("resolve compat dir: %w", err)
+			}
+		} else if isSubpathOrSame(projectRoot, outDir) {
+			compatDir = filepath.Join(projectRoot, ".gouri", "tauri-compat")
+		} else {
+			compatDir = filepath.Join(outDir, ".gouri", "tauri-compat")
+		}
+		compatWritten, err := ExtractCompatShim(compatDir)
+		if err != nil {
+			return Report{}, fmt.Errorf("extract compat shim: %w", err)
+		}
+		filesWritten = append(filesWritten, compatWritten...)
+	}
+
+	initMod := opts.InitMod == nil || *opts.InitMod
+	var goModPath string
+	var gouriReplace string
+	if initMod {
+		moduleSeed := cfg.ProductName
+		if strings.TrimSpace(moduleSeed) == "" {
+			moduleSeed = filepath.Base(projectRoot)
+		}
+		var modWritten []string
+		goModPath, modWritten, gouriReplace, err = EnsureGoMod(outDir, moduleSeed, opts.GouriRepoReplace)
+		if err != nil {
+			return Report{}, fmt.Errorf("init go.mod: %w", err)
+		}
+		filesWritten = append(filesWritten, modWritten...)
+	}
+
+	var mainGoPath string
+	if shouldEmitMain {
+		var mainWritten []string
+		mainGoPath, mainWritten, err = EnsureMainGoWithMenus(outDir, scanRes.Menus)
+		if err != nil {
+			return Report{}, fmt.Errorf("generate main.go: %w", err)
+		}
+		filesWritten = append(filesWritten, mainWritten...)
+
+		distWritten, distErr := EnsurePlaceholderDist(outDir, cfg.ProductName)
+		if distErr != nil {
+			return Report{}, fmt.Errorf("ensure placeholder dist: %w", distErr)
+		}
+		filesWritten = append(filesWritten, distWritten...)
+	}
+
+	structs := scanRes.Structs
+	if structs == nil {
+		structs = []RustStruct{}
+	}
+	enums := scanRes.Enums
+	if enums == nil {
+		enums = []RustEnum{}
+	}
+	typeAliases := scanRes.TypeAliases
+	if typeAliases == nil {
+		typeAliases = []RustTypeAlias{}
+	}
+	commands := scanRes.Commands
+	if commands == nil {
+		commands = []RustCommand{}
+	}
+	if caps == nil {
+		caps = []CapabilityMapping{}
+	}
+
+	installedSkillPaths := IsSkillInstalled("")
+
+	return Report{
+		SourcePath:          projectRoot,
+		SrcTauriDir:         srcTauriDir,
+		OutputDir:           outDir,
+		PackageName:         pkgName,
+		CompatDir:           compatDir,
+		GoModPath:           goModPath,
+		MainGoPath:          mainGoPath,
+		GouriRepoReplace:    gouriReplace,
+		Config:              cfg,
+		Commands:            commands,
+		Structs:             structs,
+		Enums:               enums,
+		TypeAliases:         typeAliases,
+		Capabilities:        caps,
+		Menus:               scanRes.Menus,
+		FilesWritten:        filesWritten,
+		Warnings:            warnings,
+		SkillInstalled:      len(installedSkillPaths) > 0,
+		SkillInstalledPaths: installedSkillPaths,
+		SkillInstallCommand: SkillInstallCommand,
+	}, nil
+}
+
+// GenerateBackendGo emits gofmt-formatted Go structs and MigratedBackend command stubs.
+func GenerateBackendGo(pkgName string, structs []RustStruct, commands []RustCommand) ([]byte, error) {
+	out, _, err := generateBackendGoWithFallback(pkgName, structs, nil, nil, commands, false)
+	return out, err
+}
+
+// GenerateBackendGoWithTypes emits gofmt-formatted Go structs, enum/type aliases,
+// undefined external type fallbacks, and MigratedBackend command stubs.
+func GenerateBackendGoWithTypes(pkgName string, structs []RustStruct, enums []RustEnum, typeAliases []RustTypeAlias, commands []RustCommand) ([]byte, []string, error) {
+	return generateBackendGoWithFallback(pkgName, structs, enums, typeAliases, commands, false)
+}
+
+type normalizedCodegenPlan struct {
+	structs       []RustStruct
+	enums         []RustEnum
+	typeAliases   []RustTypeAlias
+	commands      []RustCommand
+	argsStructMap map[string]string
+	declaredTypes map[string]bool
+	unresolved    []string
+	warnings      []string
+}
+
+func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []RustTypeAlias, commands []RustCommand) normalizedCodegenPlan {
+	declared := map[string]bool{
+		"MigratedBackend":       true,
+		"MigratedCommandTarget": true,
+	}
+	var warnings []string
+
+	var cleanStructs []RustStruct
+	for _, s := range structs {
+		if s.Name == "" || declared[s.Name] {
+			continue
+		}
+		declared[s.Name] = true
+		cp := s
+		cp.Fields = make([]RustField, len(s.Fields))
+		copy(cp.Fields, s.Fields)
+		for i := range cp.Fields {
+			if cp.Fields[i].GoType == "" || !IsValidGoType(cp.Fields[i].GoType) {
+				warnings = append(warnings, fmt.Sprintf("struct %s.%s invalid Go type %q degraded to any", s.Name, cp.Fields[i].GoName, cp.Fields[i].GoType))
+				cp.Fields[i].GoType = "any"
+			}
+		}
+		cleanStructs = append(cleanStructs, cp)
+	}
+
+	var cleanEnums []RustEnum
+	for _, e := range enums {
+		if e.Name == "" || declared[e.Name] {
+			continue
+		}
+		declared[e.Name] = true
+		cleanEnums = append(cleanEnums, e)
+	}
+
+	var cleanAliases []RustTypeAlias
+	for _, a := range aliases {
+		if a.Name == "" || declared[a.Name] {
+			continue
+		}
+		target := a.GoTarget
+		if target == "" || !IsValidGoType(target) || target == a.Name {
+			target = "any"
+		}
+		declared[a.Name] = true
+		cp := a
+		cp.GoTarget = target
+		cleanAliases = append(cleanAliases, cp)
+	}
+
+	seenCmdNames := make(map[string]bool)
+	seenGoMethods := make(map[string]bool)
+	seenWireCamel := make(map[string]bool)
+	var cleanCmds []RustCommand
+	argsStructMap := make(map[string]string)
+
+	for _, cmd := range commands {
+		if cmd.Name == "" || cmd.GoMethodName == "" {
+			continue
+		}
+		camel := toLowerCamelCase(cmd.GoMethodName)
+		if seenCmdNames[cmd.Name] || seenGoMethods[cmd.GoMethodName] || seenWireCamel[camel] {
+			continue
+		}
+		seenCmdNames[cmd.Name] = true
+		seenGoMethods[cmd.GoMethodName] = true
+		seenWireCamel[camel] = true
+
+		cp := cmd
+		cp.Params = make([]RustParam, len(cmd.Params))
+		copy(cp.Params, cmd.Params)
+		for i := range cp.Params {
+			if cp.Params[i].GoType == "" || !IsValidGoType(cp.Params[i].GoType) {
+				warnings = append(warnings, fmt.Sprintf("command %s param %s invalid Go type %q degraded to any", cmd.Name, cp.Params[i].GoName, cp.Params[i].GoType))
+				cp.Params[i].GoType = "any"
+			}
+		}
+		if cp.GoReturn != "" && !IsValidGoType(cp.GoReturn) {
+			warnings = append(warnings, fmt.Sprintf("command %s return type %q degraded to any", cmd.Name, cp.GoReturn))
+			cp.GoReturn = "any"
+		}
+
+		if len(cp.Params) > 0 {
+			argsName := pickUniqueArgsStructName(cp.GoMethodName, declared)
+			declared[argsName] = true
+			argsStructMap[cp.GoMethodName] = argsName
+		}
+
+		cleanCmds = append(cleanCmds, cp)
+	}
+
+	// Collect all referenced Go type identifiers for the Guaranteed-Compile Safety Net.
+	referenced := make(map[string]bool)
+	for _, s := range cleanStructs {
+		for _, f := range s.Fields {
+			collectGoTypeIdents(f.GoType, referenced)
+		}
+	}
+	for _, a := range cleanAliases {
+		collectGoTypeIdents(a.GoTarget, referenced)
+	}
+	for _, cmd := range cleanCmds {
+		for _, p := range cmd.Params {
+			collectGoTypeIdents(p.GoType, referenced)
+		}
+		if cmd.GoReturn != "" {
+			collectGoTypeIdents(cmd.GoReturn, referenced)
+		}
+	}
+
+	var unresolved []string
+	for ident := range referenced {
+		if isGoPredeclaredType(ident) || declared[ident] {
+			continue
+		}
+		unresolved = append(unresolved, ident)
+		declared[ident] = true
+	}
+	sort.Strings(unresolved)
+	for _, ident := range unresolved {
+		warnings = append(warnings, fmt.Sprintf("unresolved Rust type %q mapped to any", ident))
+	}
+
+	// Ensure every map[K]V uses a JSON-compatible Go map key type K (string or integer),
+	// rewriting slice aliases, struct keys, and `= any` enum/unresolved keys to string.
+	sanitizeMapKeyTypes(cleanAliases, cleanStructs, cleanCmds)
+
+	return normalizedCodegenPlan{
+		structs:       cleanStructs,
+		enums:         cleanEnums,
+		typeAliases:   cleanAliases,
+		commands:      cleanCmds,
+		argsStructMap: argsStructMap,
+		declaredTypes: declared,
+		unresolved:    unresolved,
+		warnings:      warnings,
+	}
+}
+
+func sanitizeMapKeyTypes(aliases []RustTypeAlias, structs []RustStruct, cmds []RustCommand) {
+	aliasMap := make(map[string]string, len(aliases))
+	for _, a := range aliases {
+		aliasMap[a.Name] = a.GoTarget
+	}
+
+	isJSONMapKeyIdent := func(name string) bool {
+		switch name {
+		case "string",
+			"int", "int8", "int16", "int32", "int64",
+			"uint", "uint8", "uint16", "uint32", "uint64",
+			"byte", "rune":
+			return true
+		default:
+			return false
+		}
+	}
+
+	var isJSONKeyExpr func(expr ast.Expr, visiting map[string]bool) bool
+	var isJSONKeyTypeStr func(t string, visiting map[string]bool) bool
+
+	isJSONKeyTypeStr = func(t string, visiting map[string]bool) bool {
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, "", "package p\ntype _ "+strings.TrimSpace(t), 0)
+		if err != nil {
+			return false
+		}
+		for _, decl := range file.Decls {
+			if gen, ok := decl.(*ast.GenDecl); ok {
+				for _, spec := range gen.Specs {
+					if ts, ok := spec.(*ast.TypeSpec); ok {
+						return isJSONKeyExpr(ts.Type, visiting)
+					}
+				}
+			}
+		}
+		return false
+	}
+
+	isJSONKeyExpr = func(expr ast.Expr, visiting map[string]bool) bool {
+		switch e := expr.(type) {
+		case *ast.ParenExpr:
+			return isJSONKeyExpr(e.X, visiting)
+		case *ast.Ident:
+			if isJSONMapKeyIdent(e.Name) {
+				return true
+			}
+			if visiting[e.Name] {
+				return false
+			}
+			visiting[e.Name] = true
+			defer delete(visiting, e.Name)
+			if target, ok := aliasMap[e.Name]; ok {
+				return isJSONKeyTypeStr(target, visiting)
+			}
+			// Structs, enums (= any), and unresolved types (= any) are not valid encoding/json map keys.
+			return false
+		default:
+			return false
+		}
+	}
+
+	rewrite := func(goType string) string {
+		if !strings.Contains(goType, "map[") {
+			return goType
+		}
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, "", "package p\ntype _ "+strings.TrimSpace(goType), 0)
+		if err != nil {
+			return goType
+		}
+		changed := false
+		for _, decl := range file.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				ts, ok := spec.(*ast.TypeSpec)
+				if !ok {
+					continue
+				}
+				ast.Inspect(ts.Type, func(n ast.Node) bool {
+					if mt, ok := n.(*ast.MapType); ok {
+						if !isJSONKeyExpr(mt.Key, make(map[string]bool)) {
+							mt.Key = ast.NewIdent("string")
+							changed = true
+						}
+					}
+					return true
+				})
+				if changed {
+					var buf bytes.Buffer
+					if fmtErr := format.Node(&buf, fset, ts.Type); fmtErr == nil {
+						return buf.String()
+					}
+				}
+			}
+		}
+		return goType
+	}
+
+	for i := range aliases {
+		aliases[i].GoTarget = rewrite(aliases[i].GoTarget)
+		aliasMap[aliases[i].Name] = aliases[i].GoTarget
+	}
+	for i := range structs {
+		for j := range structs[i].Fields {
+			structs[i].Fields[j].GoType = rewrite(structs[i].Fields[j].GoType)
+		}
+	}
+	for i := range cmds {
+		for j := range cmds[i].Params {
+			cmds[i].Params[j].GoType = rewrite(cmds[i].Params[j].GoType)
+		}
+		if cmds[i].GoReturn != "" {
+			cmds[i].GoReturn = rewrite(cmds[i].GoReturn)
+		}
+	}
+}
+
+func pickUniqueArgsStructName(goMethodName string, declared map[string]bool) string {
+	cand := goMethodName + "Args"
+	if !declared[cand] {
+		return cand
+	}
+	cand = goMethodName + "CmdArgs"
+	if !declared[cand] {
+		return cand
+	}
+	for i := 2; ; i++ {
+		numbered := fmt.Sprintf("%sCmdArgs%d", goMethodName, i)
+		if !declared[numbered] {
+			return numbered
+		}
+	}
+}
+
+func collectGoTypeIdents(goType string, out map[string]bool) {
+	t := strings.TrimSpace(goType)
+	if t == "" {
+		return
+	}
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "", "package p\ntype _ "+t, 0)
+	if err != nil {
+		return
+	}
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			ts, ok := spec.(*ast.TypeSpec)
+			if !ok {
+				continue
+			}
+			ast.Inspect(ts.Type, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok && id.Name != "" && id.Name != "_" {
+					out[id.Name] = true
+				}
+				return true
+			})
+		}
+	}
+}
+
+func isGoPredeclaredType(ident string) bool {
+	switch ident {
+	case "any", "bool", "byte", "comparable",
+		"complex64", "complex128", "error",
+		"float32", "float64",
+		"int", "int8", "int16", "int32", "int64",
+		"rune", "string",
+		"uint", "uint8", "uint16", "uint32", "uint64", "uintptr":
+		return true
+	default:
+		return false
+	}
+}
+
+func generateBackendGoWithFallback(
+	pkgName string,
+	structs []RustStruct,
+	enums []RustEnum,
+	typeAliases []RustTypeAlias,
+	commands []RustCommand,
+	allowUnformattedFallback bool,
+) ([]byte, []string, error) {
+	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands)
+	var buf bytes.Buffer
+
+	var aliasedCommands []RustCommand
+	needsJSONDecode := false
+	for _, cmd := range plan.commands {
+		if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
+			aliasedCommands = append(aliasedCommands, cmd)
+			if len(cmd.Params) > 0 {
+				needsJSONDecode = true
+			}
+		}
+	}
+
+	fmt.Fprintf(&buf, "// Generated by gouri migrate. Replace TODO stubs with real Go implementations.\n\n")
+	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
+
+	buf.WriteString("import (\n")
+	if needsJSONDecode {
+		buf.WriteString("\t\"bytes\"\n")
+	}
+	if len(plan.commands) > 0 {
+		buf.WriteString("\t\"context\"\n")
+	}
+	if len(aliasedCommands) > 0 {
+		buf.WriteString("\t\"encoding/json\"\n")
+	}
+	buf.WriteString("\t\"fmt\"\n")
+	if len(aliasedCommands) > 0 {
+		buf.WriteString("\t\"reflect\"\n")
+	}
+	buf.WriteString(")\n\n")
+
+	for _, e := range plan.enums {
+		fmt.Fprintf(&buf, "// %s was migrated from Rust enum in %s:%d.\n", e.Name, e.SourceFile, e.Line)
+		fmt.Fprintf(&buf, "type %s = any\n\n", e.Name)
+	}
+
+	for _, a := range plan.typeAliases {
+		fmt.Fprintf(&buf, "// %s was migrated from type alias (%s) in %s:%d.\n", a.Name, a.RustTarget, a.SourceFile, a.Line)
+		fmt.Fprintf(&buf, "type %s = %s\n\n", a.Name, a.GoTarget)
+	}
+
+	for _, ident := range plan.unresolved {
+		fmt.Fprintf(&buf, "// %s is an external or unresolved Rust type.\n", ident)
+		fmt.Fprintf(&buf, "type %s = any\n\n", ident)
+	}
+
+	for _, s := range plan.structs {
+		fmt.Fprintf(&buf, "// %s was migrated from %s:%d.\n", s.Name, s.SourceFile, s.Line)
+		fmt.Fprintf(&buf, "type %s struct {\n", s.Name)
+		for _, f := range s.Fields {
+			goType := f.GoType
+			comment := ""
+			if !IsValidGoType(goType) {
+				comment = fmt.Sprintf(" // fallback from %s", f.RustType)
+				goType = "any"
+			}
+			tag := f.JSONName
+			if shouldOmitEmpty(f.Optional, goType, f.RustType, tag) {
+				tag += ",omitempty"
+			}
+			fmt.Fprintf(&buf, "\t%s %s `json:%q`%s\n", f.GoName, goType, tag, comment)
+		}
+		buf.WriteString("}\n\n")
+	}
+
+	buf.WriteString("// MigratedBackend hosts Go command stubs migrated from Tauri #[tauri::command] handlers.\n")
+	buf.WriteString("//\n")
+	buf.WriteString("// RegisterMigratedCommands binds these methods to a Gouri app or IPC router\n")
+	buf.WriteString("// and registers legacy snake_case aliases alongside BindStruct's lowerCamelCase names:\n")
+	buf.WriteString("//\n")
+	buf.WriteString("//\tif err := RegisterMigratedCommands(app, &MigratedBackend{}); err != nil {\n")
+	buf.WriteString("//\t\treturn err\n")
+	buf.WriteString("//\t}\n")
+	buf.WriteString("type MigratedBackend struct{}\n\n")
+
+	buf.WriteString("// MigratedCommandTarget is satisfied by core.App and *ipc.Router.\n")
+	buf.WriteString("type MigratedCommandTarget interface {\n")
+	buf.WriteString("\tBindStruct(receiver any) error\n")
+	buf.WriteString("}\n\n")
+
+	buf.WriteString("// MigratedCommandAliases maps original Tauri command names (such as snake_case\n")
+	buf.WriteString("// identifiers) to the lowerCamelCase names registered by BindStruct.\n")
+	buf.WriteString("func MigratedCommandAliases() map[string]string {\n")
+	if len(aliasedCommands) == 0 {
+		buf.WriteString("\treturn map[string]string{}\n")
+	} else {
+		buf.WriteString("\treturn map[string]string{\n")
+		for _, cmd := range aliasedCommands {
+			fmt.Fprintf(&buf, "\t\t%q: %q,\n", cmd.Name, toLowerCamelCase(cmd.GoMethodName))
+		}
+		buf.WriteString("\t}\n")
+	}
+	buf.WriteString("}\n\n")
+
+	buf.WriteString("// RegisterMigratedCommands binds all exported methods on backend via BindStruct\n")
+	buf.WriteString("// and registers legacy Tauri command aliases (such as snake_case names) when\n")
+	buf.WriteString("// target also exposes Bind(command, handler), so frontend invoke(...) calls\n")
+	buf.WriteString("// continue working with zero frontend edits.\n")
+	buf.WriteString("func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBackend) error {\n")
+	buf.WriteString("\tif target == nil {\n")
+	buf.WriteString("\t\treturn fmt.Errorf(\"target must not be nil\")\n")
+	buf.WriteString("\t}\n")
+	buf.WriteString("\tif err := target.BindStruct(backend); err != nil {\n")
+	buf.WriteString("\t\treturn err\n")
+	buf.WriteString("\t}\n")
+	if len(aliasedCommands) > 0 {
+		buf.WriteString("\tbindMethod := reflect.ValueOf(target).MethodByName(\"Bind\")\n")
+		buf.WriteString("\tif !bindMethod.IsValid() || bindMethod.Type().NumIn() != 2 || bindMethod.Type().In(0).Kind() != reflect.String {\n")
+		buf.WriteString("\t\treturn nil\n")
+		buf.WriteString("\t}\n")
+		buf.WriteString("\thandlerType := bindMethod.Type().In(1)\n")
+		buf.WriteString("\tbindAlias := func(cmd string, fn func(context.Context, json.RawMessage) (any, error)) {\n")
+		buf.WriteString("\t\tfnVal := reflect.ValueOf(fn)\n")
+		buf.WriteString("\t\tif !fnVal.Type().ConvertibleTo(handlerType) {\n")
+		buf.WriteString("\t\t\treturn\n")
+		buf.WriteString("\t\t}\n")
+		buf.WriteString("\t\tbindMethod.Call([]reflect.Value{reflect.ValueOf(cmd), fnVal.Convert(handlerType)})\n")
+		buf.WriteString("\t}\n")
+		for _, cmd := range aliasedCommands {
+			if len(cmd.Params) > 0 {
+				argsStruct := plan.argsStructMap[cmd.GoMethodName]
+				fmt.Fprintf(&buf, "\tbindAlias(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", cmd.Name)
+				fmt.Fprintf(&buf, "\t\tvar args %s\n", argsStruct)
+				buf.WriteString("\t\tif trimmed := bytes.TrimSpace(payload); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte(\"null\")) {\n")
+				buf.WriteString("\t\t\tif err := json.Unmarshal(trimmed, &args); err != nil {\n")
+				buf.WriteString("\t\t\t\treturn nil, err\n")
+				buf.WriteString("\t\t\t}\n")
+				buf.WriteString("\t\t}\n")
+				if cmd.GoReturn != "" {
+					fmt.Fprintf(&buf, "\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
+				} else {
+					fmt.Fprintf(&buf, "\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
+				}
+				buf.WriteString("\t})\n")
+			} else {
+				fmt.Fprintf(&buf, "\tbindAlias(%q, func(ctx context.Context, _ json.RawMessage) (any, error) {\n", cmd.Name)
+				if cmd.GoReturn != "" {
+					fmt.Fprintf(&buf, "\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
+				} else {
+					fmt.Fprintf(&buf, "\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
+				}
+				buf.WriteString("\t})\n")
+			}
+		}
+	}
+	buf.WriteString("\treturn nil\n")
+	buf.WriteString("}\n\n")
+
+	for _, cmd := range plan.commands {
+		argsStruct := plan.argsStructMap[cmd.GoMethodName]
+		if len(cmd.Params) > 0 {
+			fmt.Fprintf(&buf, "// %s holds the JSON arguments for the %s command.\n", argsStruct, cmd.Name)
+			fmt.Fprintf(&buf, "type %s struct {\n", argsStruct)
+			for _, p := range cmd.Params {
+				goType := p.GoType
+				comment := ""
+				if !IsValidGoType(goType) {
+					comment = fmt.Sprintf(" // fallback from %s", p.RustType)
+					goType = "any"
+				}
+				tag := p.JSONName
+				if shouldOmitEmpty(p.Optional, goType, p.RustType, tag) {
+					tag += ",omitempty"
+				}
+				fmt.Fprintf(&buf, "\t%s %s `json:%q`%s\n", p.GoName, goType, tag, comment)
+			}
+			buf.WriteString("}\n\n")
+		}
+
+		fmt.Fprintf(&buf, "// %s is a stub for the Tauri command %q (%s:%d).\n", cmd.GoMethodName, cmd.Name, cmd.SourceFile, cmd.Line)
+		sigParams := "ctx context.Context"
+		if len(cmd.Params) > 0 {
+			sigParams += fmt.Sprintf(", args %s", argsStruct)
+		}
+		if cmd.GoReturn != "" {
+			fmt.Fprintf(&buf, "func (b *MigratedBackend) %s(%s) (%s, error) {\n", cmd.GoMethodName, sigParams, cmd.GoReturn)
+		} else {
+			fmt.Fprintf(&buf, "func (b *MigratedBackend) %s(%s) error {\n", cmd.GoMethodName, sigParams)
+		}
+
+		if len(cmd.InjectedParams) > 0 {
+			var skipped []string
+			for _, ip := range cmd.InjectedParams {
+				skipped = append(skipped, fmt.Sprintf("%s (%s)", ip.RustName, ip.RustType))
+			}
+			fmt.Fprintf(&buf, "\t// Skipped Tauri runtime params: %s\n", strings.Join(skipped, ", "))
+		}
+		fmt.Fprintf(&buf, "\t// TODO(gouri-migrate): port logic from %s:%d\n", cmd.SourceFile, cmd.Line)
+		buf.WriteString("\t_ = ctx\n")
+		if len(cmd.Params) > 0 {
+			buf.WriteString("\t_ = args\n")
+		}
+		if cmd.GoReturn != "" {
+			fmt.Fprintf(&buf, "\tvar zero %s\n", cmd.GoReturn)
+			fmt.Fprintf(&buf, "\treturn zero, fmt.Errorf(\"not implemented: %s\")\n", cmd.Name)
+		} else {
+			fmt.Fprintf(&buf, "\treturn fmt.Errorf(\"not implemented: %s\")\n", cmd.Name)
+		}
+		buf.WriteString("}\n\n")
+	}
+
+	formatted, err := format.Source(buf.Bytes())
+	if err != nil {
+		diag := fmt.Sprintf("gofmt backend_migrated.go: %v", err)
+		if allowUnformattedFallback {
+			plan.warnings = append(plan.warnings, diag)
+			return buf.Bytes(), plan.warnings, nil
+		}
+		return nil, plan.warnings, fmt.Errorf("%s", diag)
+	}
+	return formatted, plan.warnings, nil
+}
+
+func shouldOmitEmpty(optional bool, goType, rustType, jsonTag string) bool {
+	if !optional || jsonTag == "-" || jsonTag == "" {
+		return false
+	}
+	// Only Option<...> pointer fields (*T) may carry ,omitempty; non-optional
+	// slices ([]T from Vec<T>) must never be omitted as undefined when empty.
+	if !strings.HasPrefix(strings.TrimSpace(goType), "*") {
+		return false
+	}
+	if rt := strings.TrimSpace(rustType); rt != "" && !isRustOptionType(rt) {
+		return false
+	}
+	return true
+}
+
+func isRustOptionType(rustType string) bool {
+	t := stripRustRefAndLifetime(collapseSpaces(rustType))
+	_, ok := unwrapGenericType(t, "Option", "std::option::Option", "core::option::Option")
+	return ok
+}
+
+// GenerateBackendTestGo emits a gofmt-formatted test suite verifying all migrated
+// structs and command stubs compile and behave deterministically.
+func GenerateBackendTestGo(pkgName string, structs []RustStruct, commands []RustCommand) ([]byte, error) {
+	out, _, err := generateBackendTestGoWithFallback(pkgName, structs, nil, nil, commands, false)
+	return out, err
+}
+
+func generateBackendTestGoWithFallback(
+	pkgName string,
+	structs []RustStruct,
+	enums []RustEnum,
+	typeAliases []RustTypeAlias,
+	commands []RustCommand,
+	allowUnformattedFallback bool,
+) ([]byte, []string, error) {
+	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands)
+	var buf bytes.Buffer
+	var warnings []string
+
+	fmt.Fprintf(&buf, "// Generated by gouri migrate. Verifies migrated structs and command stubs.\n\n")
+	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
+
+	needsJSON := len(plan.structs) > 0
+	for _, cmd := range plan.commands {
+		if len(cmd.Params) > 0 {
+			needsJSON = true
+			break
+		}
+	}
+
+	buf.WriteString("import (\n")
+	if len(plan.commands) > 0 {
+		buf.WriteString("\t\"context\"\n")
+	}
+	if needsJSON {
+		buf.WriteString("\t\"encoding/json\"\n")
+	}
+	if len(plan.commands) > 0 {
+		buf.WriteString("\t\"strings\"\n")
+	}
+	buf.WriteString("\t\"testing\"\n")
+	buf.WriteString(")\n\n")
+
+	if len(plan.structs) == 0 && len(plan.commands) == 0 {
+		buf.WriteString("func TestMigratedBackendCompiles(t *testing.T) {\n")
+		buf.WriteString("\tvar _ MigratedBackend\n")
+		buf.WriteString("}\n")
+	}
+
+	if len(plan.structs) > 0 {
+		buf.WriteString("func TestMigratedStructsJSON(t *testing.T) {\n")
+		for _, s := range plan.structs {
+			fmt.Fprintf(&buf, "\tt.Run(%q, func(t *testing.T) {\n", s.Name)
+			fmt.Fprintf(&buf, "\t\tvar in %s\n", s.Name)
+			buf.WriteString("\t\traw, err := json.Marshal(in)\n")
+			buf.WriteString("\t\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\t\tt.Fatalf(\"marshal %s: %%v\", err)\n", s.Name)
+			buf.WriteString("\t\t}\n")
+			fmt.Fprintf(&buf, "\t\tvar out %s\n", s.Name)
+			buf.WriteString("\t\tif err := json.Unmarshal(raw, &out); err != nil {\n")
+			fmt.Fprintf(&buf, "\t\t\tt.Fatalf(\"unmarshal %s: %%v\", err)\n", s.Name)
+			buf.WriteString("\t\t}\n")
+			buf.WriteString("\t})\n")
+		}
+		buf.WriteString("}\n\n")
+	}
+
+	for _, cmd := range plan.commands {
+		fmt.Fprintf(&buf, "func Test%sStub(t *testing.T) {\n", cmd.GoMethodName)
+		buf.WriteString("\tvar backend MigratedBackend\n")
+		callArgs := "context.Background()"
+		if len(cmd.Params) > 0 {
+			argsStruct := plan.argsStructMap[cmd.GoMethodName]
+			fmt.Fprintf(&buf, "\tvar input %s\n", argsStruct)
+			buf.WriteString("\traw, err := json.Marshal(input)\n")
+			buf.WriteString("\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\tt.Fatalf(\"marshal %s: %%v\", err)\n", argsStruct)
+			buf.WriteString("\t}\n")
+			fmt.Fprintf(&buf, "\tvar decoded %s\n", argsStruct)
+			buf.WriteString("\tif err := json.Unmarshal(raw, &decoded); err != nil {\n")
+			fmt.Fprintf(&buf, "\t\tt.Fatalf(\"unmarshal %s: %%v\", err)\n", argsStruct)
+			buf.WriteString("\t}\n")
+			callArgs = "context.Background(), decoded"
+		}
+		assignOp := ":="
+		if len(cmd.Params) > 0 {
+			assignOp = "="
+		}
+		if cmd.GoReturn != "" {
+			fmt.Fprintf(&buf, "\t_, err %s backend.%s(%s)\n", assignOp, cmd.GoMethodName, callArgs)
+		} else {
+			fmt.Fprintf(&buf, "\terr %s backend.%s(%s)\n", assignOp, cmd.GoMethodName, callArgs)
+		}
+		buf.WriteString("\tif err == nil {\n")
+		fmt.Fprintf(&buf, "\t\tt.Fatalf(\"expected stub error for %s, got nil\")\n", cmd.Name)
+		buf.WriteString("\t}\n")
+		buf.WriteString("\tif !strings.Contains(err.Error(), \"not implemented\") {\n")
+		fmt.Fprintf(&buf, "\t\tt.Fatalf(\"unexpected stub error for %s: %%v\", err)\n", cmd.Name)
+		buf.WriteString("\t}\n")
+		buf.WriteString("}\n\n")
+	}
+
+	formatted, err := format.Source(buf.Bytes())
+	if err != nil {
+		diag := fmt.Sprintf("gofmt backend_migrated_test.go: %v", err)
+		if allowUnformattedFallback {
+			warnings = append(warnings, diag)
+			return buf.Bytes(), warnings, nil
+		}
+		return nil, warnings, fmt.Errorf("%s", diag)
+	}
+	return formatted, warnings, nil
+}
+
+func isValidGoPackageName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		ch := name[i]
+		isLetter := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_'
+		isDigit := ch >= '0' && ch <= '9'
+		if i == 0 && !isLetter {
+			return false
+		}
+		if !isLetter && !isDigit {
+			return false
+		}
+	}
+	return true
+}

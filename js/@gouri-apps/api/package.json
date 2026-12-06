@@ -1,0 +1,21 @@
+{
+  "name": "@gouri-apps/api",
+  "version": "0.1.0",
+  "description": "Tauri-compatible frontend IPC, event, and zero-JSON binary fast-path SDK for Gouri",
+  "type": "module",
+  "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts"
+  ],
+  "license": "MIT"
+}

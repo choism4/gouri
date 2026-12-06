@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "paths": {
+      "@tauri-apps/api": ["../../js/@gouri-apps/tauri-compat/index.d.ts"],
+      "@tauri-apps/api/*": ["../../js/@gouri-apps/tauri-compat/*.d.ts"],
+      "@tauri-apps/plugin-dialog": ["../../js/@gouri-apps/tauri-compat/plugin-dialog.d.ts"],
+      "@tauri-apps/plugin-fs": ["../../js/@gouri-apps/tauri-compat/plugin-fs.d.ts"],
+      "@tauri-apps/plugin-clipboard": ["../../js/@gouri-apps/tauri-compat/plugin-clipboard.d.ts"],
+      "@tauri-apps/plugin-clipboard-manager": ["../../js/@gouri-apps/tauri-compat/plugin-clipboard.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

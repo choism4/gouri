@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img" aria-label="Gouri Artifact Footprint, Memory, and Binary Protocol Benchmarks">
+  <defs>
+    <style>
+      .f-sans { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif; }
+      .f-mono { font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Pure flat outer card -->
+  <rect x="0.5" y="0.5" width="1119" height="619" rx="16" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="1"/>
+
+  <!-- Header with 1-bit Pixel Gouri Icon -->
+  <g transform="translate(32, 26)">
+    <svg width="34" height="34" viewBox="0 0 31 31" shape-rendering="crispEdges">
+      <rect width="31" height="31" rx="7" fill="#111113"/>
+      <rect x="6" y="4" width="3" height="1" fill="#FFF"/><rect x="5" y="5" width="4" height="3" fill="#FFF"/><rect x="6" y="5" width="1" height="1" fill="#111"/>
+      <rect x="22" y="4" width="3" height="1" fill="#FFF"/><rect x="22" y="5" width="4" height="3" fill="#FFF"/><rect x="24" y="5" width="1" height="1" fill="#111"/>
+      <rect x="11" y="4" width="9" height="1" fill="#FFF"/><rect x="9" y="5" width="13" height="1" fill="#FFF"/><rect x="8" y="6" width="15" height="1" fill="#FFF"/>
+      <rect x="7" y="7" width="17" height="18" fill="#FFF"/><rect x="8" y="25" width="15" height="1" fill="#FFF"/><rect x="10" y="26" width="11" height="1" fill="#FFF"/>
+      <rect x="5" y="19" width="2" height="2" fill="#FFF"/><rect x="24" y="19" width="2" height="2" fill="#FFF"/>
+      <rect x="9" y="8" width="4" height="6" fill="#111"/><rect x="8" y="9" width="6" height="4" fill="#111"/><rect x="9" y="9" width="4" height="4" fill="#FFF"/><rect x="10" y="10" width="2" height="2" fill="#111"/>
+      <rect x="18" y="8" width="4" height="6" fill="#111"/><rect x="17" y="9" width="6" height="4" fill="#111"/><rect x="18" y="9" width="4" height="4" fill="#FFF"/><rect x="19" y="10" width="2" height="2" fill="#111"/>
+      <rect x="14" y="14" width="3" height="2" fill="#111"/><rect x="12" y="16" width="7" height="1" fill="#111"/>
+      <rect x="12" y="17" width="1" height="2" fill="#111"/><rect x="15" y="17" width="1" height="2" fill="#111"/><rect x="18" y="17" width="1" height="2" fill="#111"/>
+      <rect x="13" y="19" width="2" height="1" fill="#111"/><rect x="16" y="19" width="2" height="1" fill="#111"/>
+    </svg>
+    <text x="48" y="16" class="f-sans" font-size="20" font-weight="700" fill="#111113" letter-spacing="-0.4">Artifact Footprint, Memory &amp; Binary Protocol</text>
+    <text x="48" y="34" class="f-mono" font-size="12" fill="#71717A">Exact measured binary, .app bundle, host RSS, and gouri:// transfer on arm64 macOS</text>
+  </g>
+
+  <!-- Clean Legend -->
+  <g transform="translate(690, 34)">
+    <rect x="0" y="2" width="12" height="12" rx="3" fill="#0284C7"/>
+    <text x="18" y="12" class="f-sans" font-size="12.5" font-weight="600" fill="#111113">Gouri (Go)</text>
+    <rect x="104" y="2" width="12" height="12" rx="3" fill="#D97757"/>
+    <text x="122" y="12" class="f-sans" font-size="12.5" font-weight="500" fill="#52525B">Rust Tauri</text>
+    <rect x="208" y="2" width="12" height="12" rx="3" fill="#D4D4D8"/>
+    <text x="226" y="12" class="f-sans" font-size="12.5" font-weight="500" fill="#71717A">Electron (Ref)</text>
+  </g>
+
+  <!-- SECTION A: Binary & .app Bundle Size (MiB, Linear 0..200 -> 500px = 2.5px/MiB, x=340..840) -->
+  <rect x="32" y="80" width="1056" height="198" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
+  <text x="52" y="108" class="f-sans" font-size="14.5" font-weight="700" fill="#111113">A. Binary &amp; .app Bundle Size (MiB — Honest Tradeoff: Tauri Wins Minimal Binary)</text>
+  <text x="1068" y="108" text-anchor="end" class="f-mono" font-size="11.5" fill="#71717A">MiB · lower is smaller</text>
+
+  <g stroke="#E4E4E7" stroke-width="1">
+    <line x1="340" y1="122" x2="340" y2="248"/>
+    <line x1="465" y1="122" x2="465" y2="248" stroke-dasharray="3 3"/>
+    <line x1="590" y1="122" x2="590" y2="248" stroke-dasharray="3 3"/>
+    <line x1="715" y1="122" x2="715" y2="248" stroke-dasharray="3 3"/>
+    <line x1="840" y1="122" x2="840" y2="248" stroke-dasharray="3 3"/>
+  </g>
+  <g class="f-mono" font-size="11" fill="#71717A" text-anchor="middle">
+    <text x="340" y="264">0 MiB</text>
+    <text x="465" y="264">50 MiB</text>
+    <text x="590" y="264">100 MiB</text>
+    <text x="715" y="264">150 MiB</text>
+    <text x="840" y="264">200+ MiB</text>
+  </g>
+
+  <text x="52" y="143" class="f-sans" font-size="13.5" font-weight="500" fill="#52525B">Tauri v2 Minimal .app (Ref)</text>
+  <rect x="347" y="128" width="18" height="20" rx="4" fill="#D97757"/>
+  <text x="377" y="143" class="f-mono" font-size="13" font-weight="600" fill="#52525B">3–10 MiB  <tspan font-weight="400" fill="#71717A">(Rust, smaller minimal binary)</tspan></text>
+
+  <text x="52" y="175" class="f-sans" font-size="13.5" font-weight="700" fill="#111113">Gouri Stripped .app Bundle (Measured)</text>
+  <rect x="340" y="160" width="19" height="20" rx="4" fill="#0284C7"/>
+  <text x="371" y="175" class="f-mono" font-size="13" font-weight="700" fill="#111113">7.50 MiB  <tspan font-weight="500" fill="#52525B">(-trimpath -ldflags="-s -w")</tspan></text>
+
+  <text x="52" y="207" class="f-sans" font-size="13.5" font-weight="600" fill="#111113">Gouri Unstripped Binary (Measured)</text>
+  <rect x="340" y="192" width="27" height="20" rx="4" fill="#38BDF8"/>
+  <text x="379" y="207" class="f-mono" font-size="13" font-weight="600" fill="#111113">10.96 MiB  <tspan font-weight="400" fill="#71717A">(default go build)</tspan></text>
+
+  <text x="52" y="239" class="f-sans" font-size="13.5" font-weight="500" fill="#71717A">Electron .app Bundle (Ref)</text>
+  <line x1="340" y1="234" x2="640" y2="234" stroke="#E4E4E7" stroke-width="2" stroke-dasharray="4 3"/>
+  <rect x="640" y="224" width="200" height="20" rx="4" fill="#E4E4E7" stroke="#A1A1AA" stroke-width="1" stroke-dasharray="4 2"/>
+  <text x="852" y="239" class="f-mono" font-size="13" font-weight="500" fill="#71717A">120–200+ MiB  <tspan font-weight="400">(ships Chromium)</tspan></text>
+
+  <!-- SECTION B: Process Memory RSS (MiB, Linear 0..300 -> 500px = 1.667px/MiB, x=340..840) -->
+  <rect x="32" y="294" width="1056" height="168" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
+  <text x="52" y="322" class="f-sans" font-size="14.5" font-weight="700" fill="#111113">B. Host Process Memory RSS After WebView Boot (MiB — Honest Tradeoff: Rust Uses Less)</text>
+  <text x="1068" y="322" text-anchor="end" class="f-mono" font-size="11.5" fill="#71717A">MiB RSS</text>
+
+  <g stroke="#E4E4E7" stroke-width="1">
+    <line x1="340" y1="336" x2="340" y2="432"/>
+    <line x1="507" y1="336" x2="507" y2="432" stroke-dasharray="3 3"/>
+    <line x1="673" y1="336" x2="673" y2="432" stroke-dasharray="3 3"/>
+    <line x1="840" y1="336" x2="840" y2="432" stroke-dasharray="3 3"/>
+  </g>
+  <g class="f-mono" font-size="11" fill="#71717A" text-anchor="middle">
+    <text x="340" y="448">0 MiB</text>
+    <text x="507" y="448">100 MiB</text>
+    <text x="673" y="448">200 MiB</text>
+    <text x="840" y="448">300+ MiB</text>
+  </g>
+
+  <text x="52" y="357" class="f-sans" font-size="13.5" font-weight="500" fill="#52525B">Tauri v2 Rust Backend (Ref)</text>
+  <rect x="353" y="342" width="20" height="20" rx="4" fill="#D97757"/>
+  <text x="385" y="357" class="f-mono" font-size="13" font-weight="600" fill="#52525B">8–20 MiB  <tspan font-weight="400" fill="#71717A">(pure Rust backend + shared OS WebKit)</tspan></text>
+
+  <text x="52" y="389" class="f-sans" font-size="13.5" font-weight="700" fill="#111113">Gouri Host Process RSS (Measured)</text>
+  <rect x="340" y="374" width="192" height="20" rx="4" fill="#0284C7"/>
+  <text x="544" y="389" class="f-mono" font-size="13" font-weight="700" fill="#111113">115.03 MiB  <tspan font-weight="500" fill="#52525B">(Go + in-process AppKit/WKWebView)</tspan></text>
+
+  <text x="52" y="421" class="f-sans" font-size="13.5" font-weight="500" fill="#71717A">Electron Total App RSS (Ref)</text>
+  <line x1="340" y1="416" x2="590" y2="416" stroke="#E4E4E7" stroke-width="2" stroke-dasharray="4 3"/>
+  <rect x="590" y="406" width="250" height="20" rx="4" fill="#E4E4E7" stroke="#A1A1AA" stroke-width="1" stroke-dasharray="4 2"/>
+  <text x="852" y="421" class="f-mono" font-size="13" font-weight="500" fill="#71717A">150–300+ MiB  <tspan font-weight="400">(Chromium + Node)</tspan></text>
+
+  <!-- SECTION C: 3 Clean Flat Metric Summary Cards (Zero cheesy effects!) -->
+  <g transform="translate(32, 478)">
+    <!-- Card 1 -->
+    <rect x="0" y="0" width="340" height="104" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
+    <text x="20" y="28" class="f-sans" font-size="13" font-weight="600" fill="#52525B">External Go Modules</text>
+    <text x="20" y="64" class="f-mono" font-size="28" font-weight="800" fill="#111113">1 module</text>
+    <text x="20" y="88" class="f-mono" font-size="11.5" fill="#71717A">ebitengine/purego (vs 300–951 crates)</text>
+
+    <!-- Card 2 -->
+    <rect x="358" y="0" width="340" height="104" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
+    <text x="378" y="28" class="f-sans" font-size="13" font-weight="600" fill="#52525B">1 MiB gouri:// Fetch (WKWebView)</text>
+    <text x="378" y="64" class="f-mono" font-size="28" font-weight="800" fill="#111113">1.00 ms</text>
+    <text x="378" y="88" class="f-mono" font-size="11.5" fill="#71717A">ArrayBuffer (~1,024 MiB/s timer floor)</text>
+
+    <!-- Card 3 -->
+    <rect x="716" y="0" width="340" height="104" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
+    <text x="736" y="28" class="f-sans" font-size="13" font-weight="600" fill="#52525B">4 MiB Protocol Router (In-Process)</text>
+    <text x="736" y="64" class="f-mono" font-size="28" font-weight="800" fill="#111113">6.92 µs</text>
+    <text x="736" y="88" class="f-mono" font-size="11.5" fill="#71717A">HandleURL zero-copy (578,285 MiB/s)</text>
+  </g>
+
+  <text x="32" y="605" class="f-mono" font-size="11.5" fill="#71717A">Source: docs/benchmarks/results.json (Apple M4 Pro · Go 1.26 · CGO_ENABLED=0). Gouri and Tauri share OS-provided WKWebView.</text>
+</svg>

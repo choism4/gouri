@@ -1,0 +1,952 @@
+//go:build darwin
+
+package darwin
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"sync"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
+	pureobjc "github.com/ebitengine/purego/objc"
+)
+
+const (
+	nsWindowStyleMaskTitled              = uintptr(1 << 0)
+	nsWindowStyleMaskClosable            = uintptr(1 << 1)
+	nsWindowStyleMaskMiniaturizable      = uintptr(1 << 2)
+	nsWindowStyleMaskResizable           = uintptr(1 << 3)
+	nsWindowStyleMaskFullSizeContentView = uintptr(1 << 15)
+	nsBackingStoreBuffered               = uintptr(2)
+
+	nsWindowTitleVisible = uintptr(0)
+	nsWindowTitleHidden  = uintptr(1)
+
+	nsViewWidthSizable  = uintptr(1 << 1)
+	nsViewHeightSizable = uintptr(1 << 4)
+
+	wkUserScriptInjectionTimeAtDocumentStart = int(0)
+	gouriMessageHandlerName                  = "gouri"
+)
+
+// ErrWindowClosed is returned when operating on a closed Window.
+var ErrWindowClosed = errors.New("darwin: window is closed")
+
+var _ core.Window = (*Window)(nil)
+
+const defaultInternalsScript = `(function() {
+  if (!window.__GOURI_INTERNALS__) {
+    const pending = new Map();
+    let nextId = 1;
+    window.__GOURI_INTERNALS__ = {
+      currentWindowLabel: function() {
+        return typeof window.__GOURI_WINDOW_LABEL__ === "string" && window.__GOURI_WINDOW_LABEL__
+          ? window.__GOURI_WINDOW_LABEL__
+          : "main";
+      },
+      get windowLabel() {
+        return window.__GOURI_INTERNALS__.currentWindowLabel();
+      },
+      invoke: function(cmd, args) {
+        return new Promise(function(resolve, reject) {
+          const id = "gouri_" + (nextId++);
+          pending.set(id, { resolve: resolve, reject: reject });
+          window.webkit.messageHandlers.gouri.postMessage(JSON.stringify({
+            id: id,
+            cmd: cmd,
+            windowLabel: window.__GOURI_INTERNALS__.currentWindowLabel(),
+            args: args === undefined ? null : args
+          }));
+        });
+      },
+      resolve: function(resp) {
+        if (!resp || !resp.id) return;
+        const entry = pending.get(resp.id);
+        if (entry) {
+          pending.delete(resp.id);
+          if (resp.ok) {
+            entry.resolve(resp.data);
+          } else {
+            entry.reject(new Error(resp.error || "unknown error"));
+          }
+        }
+        if (typeof window.__GOURI_INTERNALS__.onResolve === "function") {
+          window.__GOURI_INTERNALS__.onResolve(resp);
+        }
+      },
+      emit: function(event, payload) {
+        window.dispatchEvent(new CustomEvent("gouri://" + event, { detail: payload }));
+        return Promise.resolve();
+      },
+      emitTo: function(target, event, payload) {
+        const targetLabel = typeof target === "string"
+          ? target.trim()
+          : (target && typeof target.label === "string" ? target.label.trim() : "");
+        if (targetLabel && targetLabel === window.__GOURI_INTERNALS__.currentWindowLabel()) {
+          return window.__GOURI_INTERNALS__.emit(event, payload);
+        }
+        return window.__GOURI_INTERNALS__.invoke("plugin:window|emit_to", {
+          target: targetLabel,
+          label: targetLabel,
+          event: event,
+          payload: payload === undefined ? null : payload
+        });
+      }
+    };
+  }
+  if (!window.__TAURI_INTERNALS__) {
+    let cbSeq = 0;
+    window.__TAURI_INTERNALS__ = {
+      invoke: function(cmd, args) {
+        return window.__GOURI_INTERNALS__.invoke(cmd, args);
+      },
+      transformCallback: function(callback, once) {
+        do {
+          cbSeq += 1;
+        } while (Object.prototype.hasOwnProperty.call(window, "__gouri_cb_" + cbSeq));
+        const id = cbSeq;
+        const prop = "__gouri_cb_" + id;
+        Object.defineProperty(window, prop, {
+          value: function(response) {
+            if (once) {
+              delete window[prop];
+            }
+            if (typeof callback === "function") {
+              return callback(response);
+            }
+            return undefined;
+          },
+          writable: true,
+          configurable: true,
+          enumerable: false
+        });
+        return id;
+      },
+      convertFileSrc: function(filePath, protocol) {
+        const proto = protocol || "gouri";
+        const normalized = String(filePath == null ? "" : filePath).replace(/\\/g, "/").replace(/^\/+/, "");
+        const encoded = normalized.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+        return proto + "://localhost/" + encoded;
+      },
+      metadata: {
+        get currentWindow() {
+          return { label: window.__GOURI_INTERNALS__.currentWindowLabel() };
+        },
+        get currentWebview() {
+          return { label: window.__GOURI_INTERNALS__.currentWindowLabel() };
+        }
+      }
+    };
+  }
+})();`
+
+var (
+	msgHandlerOnce sync.Once
+	msgHandlerCls  pureobjc.Class
+	msgHandlerErr  error
+
+	winDelegateOnce sync.Once
+	winDelegateCls  pureobjc.Class
+	winDelegateErr  error
+
+	msgHandlerMu      sync.RWMutex
+	msgHandlerWindows = make(map[pureobjc.ID]*Window)
+
+	winDelegateMu   sync.RWMutex
+	delegateWindows = make(map[pureobjc.ID]*Window)
+)
+
+// Window implements core.Window backed by macOS NSWindow + WKWebView.
+type Window struct {
+	id  string
+	app *App
+
+	mu          sync.Mutex
+	closed      bool
+	nsWindow    pureobjc.ID
+	contentView pureobjc.ID
+	webView     pureobjc.ID
+	ucc         pureobjc.ID
+	msgHandler  pureobjc.ID
+	winDelegate pureobjc.ID
+}
+
+// ID returns the window label/identifier.
+func (w *Window) ID() string {
+	return w.id
+}
+
+// SetTitle updates the native NSWindow title on the main thread.
+func (w *Window) SetTitle(title string) {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	w.runOnMain(func() {
+		nsWin.Send(objc.Sel("setTitle:"), objc.NSString(title))
+	})
+}
+
+// SetSize resizes the native NSWindow content area on the main thread.
+func (w *Window) SetSize(width, height int) {
+	if width <= 0 || height <= 0 {
+		return
+	}
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	w.runOnMain(func() {
+		nsWin.Send(objc.Sel("setContentSize:"), objc.NSMakeSize(float64(width), float64(height)))
+	})
+}
+
+// Show makes the native NSWindow visible and brings it to the front on the main thread.
+func (w *Window) Show() error {
+	return w.Focus()
+}
+
+// Focus makes the native NSWindow key, orders it to front, and activates the application.
+func (w *Window) Focus() error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
+		if w.app != nil && !w.app.smokeTest {
+			nsApp := w.app.nsApp
+			if nsApp == 0 {
+				nsApp = pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+			}
+			if nsApp != 0 {
+				nsApp.Send(objc.Sel("activateIgnoringOtherApps:"), true)
+			}
+		}
+	})
+	return nil
+}
+
+// Hide removes the native NSWindow from the screen window list on the main thread.
+func (w *Window) Hide() error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		nsWin.Send(objc.Sel("orderOut:"), pureobjc.ID(0))
+	})
+	return nil
+}
+
+// IsVisible reports whether the native NSWindow is currently visible on screen.
+func (w *Window) IsVisible() bool {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	var visible bool
+	objc.DispatchMainSync(func() {
+		visible = objc.SendBool(nsWin, objc.Sel("isVisible"))
+	})
+	return visible
+}
+
+// SetPosition moves the native NSWindow frame origin to (x, y) on the main thread.
+func (w *Window) SetPosition(x, y int) error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		nsWin.Send(objc.Sel("setFrameOrigin:"), objc.NSMakePoint(float64(x), float64(y)))
+	})
+	return nil
+}
+
+// StartDragging initiates a native macOS window drag using the current AppKit NSEvent.
+func (w *Window) StartDragging() error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+		if nsApp == 0 {
+			return
+		}
+		event := nsApp.Send(objc.Sel("currentEvent"))
+		if event != 0 {
+			nsWin.Send(objc.Sel("performWindowDragWithEvent:"), event)
+		}
+	})
+	return nil
+}
+
+// ToggleMaximize toggles the native NSWindow zoomed/maximized state on the main thread.
+func (w *Window) ToggleMaximize() error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
+	})
+	return nil
+}
+
+// Eval evaluates JavaScript inside the window's WKWebView on the main thread.
+func (w *Window) Eval(js string) error {
+	w.mu.Lock()
+	if w.closed || w.webView == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	wv := w.webView
+	w.mu.Unlock()
+
+	w.runOnMain(func() {
+		wv.Send(objc.Sel("evaluateJavaScript:completionHandler:"), objc.NSString(js), pureobjc.ID(0))
+	})
+	return nil
+}
+
+// LoadURL navigates the WKWebView to rawURL (supports http://, https://, gouri://, about:, file://).
+func (w *Window) LoadURL(rawURL string) error {
+	if rawURL == "" {
+		return errors.New("loadURL: empty URL")
+	}
+	if _, err := url.Parse(rawURL); err != nil {
+		return fmt.Errorf("loadURL: parse %q: %w", rawURL, err)
+	}
+
+	w.mu.Lock()
+	if w.closed || w.webView == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	wv := w.webView
+	w.mu.Unlock()
+
+	w.runOnMain(func() {
+		nsURL := objc.NSURL(rawURL)
+		if nsURL == 0 {
+			w.app.logger.Error("load_url_invalid", "window", w.id, "url", rawURL)
+			return
+		}
+		req := pureobjc.ID(objc.Class("NSURLRequest")).Send(objc.Sel("requestWithURL:"), nsURL)
+		wv.Send(objc.Sel("loadRequest:"), req)
+	})
+	return nil
+}
+
+// LoadHTML loads an inline HTML string into the WKWebView with an optional baseURL.
+func (w *Window) LoadHTML(html, baseURL string) error {
+	w.mu.Lock()
+	if w.closed || w.webView == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	wv := w.webView
+	w.mu.Unlock()
+
+	w.runOnMain(func() {
+		var baseNS pureobjc.ID
+		if baseURL != "" {
+			baseNS = objc.NSURL(baseURL)
+		}
+		wv.Send(objc.Sel("loadHTMLString:baseURL:"), objc.NSString(html), baseNS)
+	})
+	return nil
+}
+
+// Close removes the WKScriptMessageHandler, closes the NSWindow, and releases Objective-C resources.
+func (w *Window) Close() error {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return nil
+	}
+	w.closed = true
+	nsWin := w.nsWindow
+	cv := w.contentView
+	wv := w.webView
+	ucc := w.ucc
+	mh := w.msgHandler
+	del := w.winDelegate
+	w.nsWindow = 0
+	w.contentView = 0
+	w.webView = 0
+	w.ucc = 0
+	w.msgHandler = 0
+	w.winDelegate = 0
+	w.mu.Unlock()
+
+	remaining := w.app.removeWindow(w)
+
+	w.runOnMain(func() {
+		cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, true)
+	})
+	if remaining == 0 && w.app.running.Load() {
+		w.app.Quit()
+	}
+	return nil
+}
+
+func (w *Window) cleanupFromDelegate() {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
+	w.closed = true
+	nsWin := w.nsWindow
+	cv := w.contentView
+	wv := w.webView
+	ucc := w.ucc
+	mh := w.msgHandler
+	del := w.winDelegate
+	w.nsWindow = 0
+	w.contentView = 0
+	w.webView = 0
+	w.ucc = 0
+	w.msgHandler = 0
+	w.winDelegate = 0
+	w.mu.Unlock()
+
+	remaining := w.app.removeWindow(w)
+	cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, false)
+	if remaining == 0 && w.app.running.Load() {
+		w.app.Quit()
+	}
+}
+
+func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del pureobjc.ID, closeWindow bool) {
+	if ucc != 0 {
+		ucc.Send(objc.Sel("removeScriptMessageHandlerForName:"), objc.NSString(gouriMessageHandlerName))
+	}
+	if mh != 0 {
+		msgHandlerMu.Lock()
+		delete(msgHandlerWindows, mh)
+		msgHandlerMu.Unlock()
+	}
+	if del != 0 {
+		winDelegateMu.Lock()
+		delete(delegateWindows, del)
+		winDelegateMu.Unlock()
+	}
+	if nsWin != 0 {
+		nsWin.Send(objc.Sel("setDelegate:"), pureobjc.ID(0))
+		if closeWindow {
+			nsWin.Send(objc.Sel("close"))
+		}
+		nsWin.Send(objc.Sel("setContentView:"), pureobjc.ID(0))
+	}
+	if wv != 0 {
+		wv.Send(objc.Sel("removeFromSuperview"))
+	}
+	objc.Release(ucc)
+	objc.Release(mh)
+	objc.Release(del)
+	objc.Release(wv)
+	objc.Release(cv)
+	objc.Release(nsWin)
+}
+
+func (w *Window) runOnMain(fn func()) {
+	if objc.IsMainThread() {
+		objc.AutoreleasePool(fn)
+		return
+	}
+	objc.DispatchMainAsync(fn)
+}
+
+func (w *Window) extractIPCWindowLabel(raw []byte) string {
+	var envelope struct {
+		WindowLabel string `json:"windowLabel"`
+	}
+	if json.Unmarshal(raw, &envelope) == nil {
+		if trimmed := strings.TrimSpace(envelope.WindowLabel); trimmed != "" {
+			return trimmed
+		}
+	}
+	if trimmed := strings.TrimSpace(w.id); trimmed != "" {
+		return trimmed
+	}
+	return core.DefaultWindowLabel
+}
+
+func (w *Window) handleIPCMessage(raw []byte) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
+		}
+	}()
+
+	ctx := ipc.WithWindowLabel(context.Background(), w.extractIPCWindowLabel(raw))
+
+	if router := w.app.getRouter(); router != nil {
+		evalJS, err := router(ctx, raw)
+		if err != nil {
+			w.app.logger.Error("ipc_router_error", "window", w.id, "error", err.Error())
+			if evalJS == "" {
+				var req core.InvokeRequest
+				if json.Unmarshal(raw, &req) == nil && req.ID != "" {
+					if respBytes, mErr := json.Marshal(core.NewInvokeErrorResponse(req.ID, err)); mErr == nil {
+						evalJS = fmt.Sprintf("window.__GOURI_INTERNALS__.resolve(%s);", sanitizeJSONForEval(respBytes))
+					}
+				}
+			}
+		}
+		if evalJS != "" {
+			if evalErr := w.Eval(evalJS); evalErr != nil && !errors.Is(evalErr, ErrWindowClosed) {
+				w.app.logger.Error("ipc_eval_error", "window", w.id, "error", evalErr.Error())
+			}
+		}
+		return
+	}
+
+	var req core.InvokeRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		w.app.logger.Error("ipc_decode_error", "window", w.id, "error", err.Error())
+		return
+	}
+
+	var resp core.InvokeResponse
+	handler := w.app.lookupHandler(req.Cmd)
+	if handler != nil {
+		data, err := invokeWithRecover(ctx, handler, req.Args)
+		if err != nil {
+			resp = core.NewInvokeErrorResponse(req.ID, err)
+		} else {
+			resp = core.NewInvokeResponse(req.ID, ipc.NormalizeNilSlices(data))
+		}
+	} else if handledResp, handled := w.app.handleBuiltinWindowCommand(w, req); handled {
+		resp = handledResp
+	} else {
+		resp = core.NewInvokeErrorResponse(req.ID, fmt.Errorf("unknown command %q", req.Cmd))
+	}
+
+	respBytes, err := json.Marshal(resp)
+	if err != nil {
+		w.app.logger.Error("ipc_encode_error", "window", w.id, "cmd", req.Cmd, "error", err.Error())
+		fallback, _ := json.Marshal(core.NewInvokeErrorResponse(req.ID, err))
+		respBytes = fallback
+	}
+
+	evalJS := fmt.Sprintf("window.__GOURI_INTERNALS__.resolve(%s);", sanitizeJSONForEval(respBytes))
+	if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
+		w.app.logger.Error("ipc_eval_error", "window", w.id, "cmd", req.Cmd, "error", err.Error())
+	}
+}
+
+func (w *Window) resolveIPC(resp core.InvokeResponse) {
+	if resp.ID == "" {
+		return
+	}
+	if resp.OK && resp.Data != nil {
+		resp.Data = ipc.NormalizeNilSlices(resp.Data)
+	}
+	respBytes, err := json.Marshal(resp)
+	if err != nil {
+		w.app.logger.Error("ipc_encode_error", "window", w.id, "error", err.Error())
+		return
+	}
+	evalJS := fmt.Sprintf("window.__GOURI_INTERNALS__.resolve(%s);", sanitizeJSONForEval(respBytes))
+	if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
+		w.app.logger.Error("ipc_eval_error", "window", w.id, "error", err.Error())
+	}
+}
+
+// tryHandleMainThreadWindowIPC fast-paths window drag/zoom commands synchronously
+// on the main thread inside WKScriptMessageHandler while [NSApp currentEvent]
+// is still the live mouse-down NSEvent.
+func (w *Window) tryHandleMainThreadWindowIPC(raw []byte) bool {
+	var req core.InvokeRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return false
+	}
+	switch req.Cmd {
+	case "plugin:window|start_dragging", "__gouri_internal_start_dragging",
+		"plugin:window|toggle_maximize", "__gouri_internal_toggle_maximize":
+	default:
+		return false
+	}
+	resp, _ := w.app.handleBuiltinWindowCommand(w, req)
+	w.resolveIPC(resp)
+	return true
+}
+
+func invokeWithRecover(ctx context.Context, handler core.InvokeHandler, args json.RawMessage) (res any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("handler panic: %v", r)
+		}
+	}()
+	return handler(ctx, args)
+}
+
+func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
+	mhCls, err := ensureMsgHandlerClass()
+	if err != nil {
+		return nil, err
+	}
+	delCls, err := ensureWindowDelegateClass()
+	if err != nil {
+		return nil, err
+	}
+
+	cfg := pureobjc.ID(objc.Class("WKWebViewConfiguration")).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+	if cfg == 0 {
+		return nil, errors.New("create WKWebViewConfiguration failed")
+	}
+	defer objc.Release(cfg)
+	setMediaSel := objc.Sel("setMediaTypesRequiringUserActionForPlayback:")
+	if objc.RespondsToSelector(cfg, setMediaSel) {
+		// WKAudiovisualMediaTypeNone (0) allows <video>/<audio> playback without user gesture restrictions.
+		cfg.Send(setMediaSel, uintptr(0))
+	}
+
+	// Attach registered WKURLSchemeHandlers BEFORE WKWebView instantiation.
+	a.mu.Lock()
+	goSchemes := make(map[string]SchemeHandler, len(a.schemeHandlers))
+	for k, v := range a.schemeHandlers {
+		goSchemes[k] = v
+	}
+	objcSchemes := make(map[string]pureobjc.ID, len(a.objcSchemeHandlers))
+	for k, v := range a.objcSchemeHandlers {
+		objcSchemes[k] = v
+	}
+	initScripts := append([]string(nil), a.initScripts...)
+	a.mu.Unlock()
+
+	setSchemeSel := objc.Sel("setURLSchemeHandler:forURLScheme:")
+	for scheme, handler := range goSchemes {
+		if _, overridden := objcSchemes[scheme]; overridden {
+			continue
+		}
+		hID, err := newObjCSchemeHandler(handler)
+		if err != nil {
+			return nil, fmt.Errorf("scheme handler %q: %w", scheme, err)
+		}
+		a.mu.Lock()
+		a.ownedSchemeIDs = append(a.ownedSchemeIDs, hID)
+		a.mu.Unlock()
+		cfg.Send(setSchemeSel, hID, objc.NSString(scheme))
+	}
+	for scheme, hID := range objcSchemes {
+		cfg.Send(setSchemeSel, hID, objc.NSString(scheme))
+	}
+
+	ucc := cfg.Send(objc.Sel("userContentController"))
+	if ucc == 0 {
+		return nil, errors.New("WKWebViewConfiguration userContentController is nil")
+	}
+
+	mh := pureobjc.ID(mhCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+	if mh == 0 {
+		return nil, errors.New("alloc GouriScriptMessageHandler failed")
+	}
+	ucc.Send(objc.Sel("addScriptMessageHandler:name:"), mh, objc.NSString(gouriMessageHandlerName))
+
+	addUserScript := func(source string) {
+		script := pureobjc.ID(objc.Class("WKUserScript")).Send(objc.Sel("alloc")).Send(
+			objc.Sel("initWithSource:injectionTime:forMainFrameOnly:"),
+			objc.NSString(source),
+			wkUserScriptInjectionTimeAtDocumentStart,
+			true,
+		)
+		if script != 0 {
+			ucc.Send(objc.Sel("addUserScript:"), script)
+			objc.Release(script)
+		}
+	}
+	labelJSON, err := json.Marshal(opts.Label)
+	if err != nil {
+		labelJSON = []byte(`"main"`)
+	}
+	addUserScript(fmt.Sprintf("window.__GOURI_WINDOW_LABEL__ = %s;", sanitizeJSONForEval(labelJSON)))
+	addUserScript(defaultInternalsScript)
+	for _, s := range initScripts {
+		addUserScript(s)
+	}
+
+	styleMask := computeWindowStyleMask(opts)
+
+	rect := objc.NSMakeRect(0, 0, float64(opts.Width), float64(opts.Height))
+	nsWin := pureobjc.ID(objc.Class("NSWindow")).Send(objc.Sel("alloc")).Send(
+		objc.Sel("initWithContentRect:styleMask:backing:defer:"),
+		rect,
+		styleMask,
+		nsBackingStoreBuffered,
+		false,
+	)
+	if nsWin == 0 {
+		objc.Release(mh)
+		return nil, errors.New("create NSWindow failed")
+	}
+	// Prevent Cocoa from releasing nsWin on close since Window owns a +1 reference.
+	nsWin.Send(objc.Sel("setReleasedWhenClosed:"), false)
+
+	containerView := pureobjc.ID(objc.Class("NSView")).Send(objc.Sel("alloc")).Send(
+		objc.Sel("initWithFrame:"),
+		rect,
+	)
+	if containerView == 0 {
+		nsWin.Send(objc.Sel("close"))
+		objc.Release(nsWin)
+		objc.Release(mh)
+		return nil, errors.New("create container NSView failed")
+	}
+	containerView.Send(objc.Sel("setAutoresizingMask:"), nsViewWidthSizable|nsViewHeightSizable)
+
+	webView := pureobjc.ID(objc.Class("WKWebView")).Send(objc.Sel("alloc")).Send(
+		objc.Sel("initWithFrame:configuration:"),
+		rect,
+		cfg,
+	)
+	if webView == 0 {
+		objc.Release(containerView)
+		nsWin.Send(objc.Sel("close"))
+		objc.Release(nsWin)
+		objc.Release(mh)
+		return nil, errors.New("create WKWebView failed")
+	}
+	webView.Send(objc.Sel("setAutoresizingMask:"), nsViewWidthSizable|nsViewHeightSizable)
+
+	// Retain the actual WKUserContentController owned by the instantiated WKWebView.
+	actualUCC := objc.Retain(webView.Send(objc.Sel("configuration")).Send(objc.Sel("userContentController")))
+
+	winDel := pureobjc.ID(delCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+
+	w := &Window{
+		id:          opts.Label,
+		app:         a,
+		nsWindow:    nsWin,
+		contentView: containerView,
+		webView:     webView,
+		ucc:         actualUCC,
+		msgHandler:  mh,
+		winDelegate: winDel,
+	}
+
+	msgHandlerMu.Lock()
+	msgHandlerWindows[mh] = w
+	msgHandlerMu.Unlock()
+
+	if winDel != 0 {
+		winDelegateMu.Lock()
+		delegateWindows[winDel] = w
+		winDelegateMu.Unlock()
+		nsWin.Send(objc.Sel("setDelegate:"), winDel)
+	}
+
+	containerView.Send(objc.Sel("addSubview:"), webView)
+	nsWin.Send(objc.Sel("setContentView:"), containerView)
+	nsWin.Send(objc.Sel("setTitle:"), objc.NSString(opts.Title))
+	nsWin.Send(objc.Sel("setMovable:"), true)
+	nsWin.Send(objc.Sel("setMovableByWindowBackground:"), false)
+
+	if opts.MinWidth > 0 || opts.MinHeight > 0 {
+		nsWin.Send(objc.Sel("setContentMinSize:"), objc.NSMakeSize(float64(opts.MinWidth), float64(opts.MinHeight)))
+	}
+
+	titleBarStyle := strings.ToLower(strings.TrimSpace(opts.TitleBarStyle))
+	if titleBarStyle == "overlay" || titleBarStyle == "transparent" {
+		nsWin.Send(objc.Sel("setTitlebarAppearsTransparent:"), true)
+	}
+	if opts.HiddenTitle {
+		nsWin.Send(objc.Sel("setTitleVisibility:"), nsWindowTitleHidden)
+	}
+
+	if opts.Transparent {
+		nsWin.Send(objc.Sel("setOpaque:"), false)
+		if nsColorCls := objc.Class("NSColor"); nsColorCls != 0 {
+			clearColor := pureobjc.ID(nsColorCls).Send(objc.Sel("clearColor"))
+			if clearColor != 0 {
+				nsWin.Send(objc.Sel("setBackgroundColor:"), clearColor)
+			}
+		}
+		if nsNumberCls := objc.Class("NSNumber"); nsNumberCls != 0 {
+			noNum := pureobjc.ID(nsNumberCls).Send(objc.Sel("numberWithBool:"), false)
+			if noNum != 0 {
+				webView.Send(objc.Sel("setValue:forKey:"), noNum, objc.NSString("drawsBackground"))
+			}
+		}
+	}
+
+	nsWin.Send(objc.Sel("center"))
+
+	if opts.IsVisible() {
+		if a.smokeTest {
+			// In smoke-test mode, avoid stealing focus while keeping the window in the window list
+			// so WebKit executes JavaScript immediately.
+			nsWin.Send(objc.Sel("orderBack:"), pureobjc.ID(0))
+		} else {
+			nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
+		}
+	}
+
+	return w, nil
+}
+
+func computeWindowStyleMask(opts core.WindowOptions) uintptr {
+	styleMask := nsWindowStyleMaskTitled | nsWindowStyleMaskClosable | nsWindowStyleMaskMiniaturizable
+	if opts.Resizable {
+		styleMask |= nsWindowStyleMaskResizable
+	}
+	if strings.EqualFold(strings.TrimSpace(opts.TitleBarStyle), "overlay") {
+		styleMask |= nsWindowStyleMaskFullSizeContentView
+	}
+	return styleMask
+}
+
+func ensureMsgHandlerClass() (pureobjc.Class, error) {
+	msgHandlerOnce.Do(func() {
+		if err := objc.LoadFrameworks(); err != nil {
+			msgHandlerErr = err
+			return
+		}
+		var protocols []*pureobjc.Protocol
+		if proto := pureobjc.GetProtocol("WKScriptMessageHandler"); proto != nil {
+			protocols = append(protocols, proto)
+		}
+		cls, err := pureobjc.RegisterClass(
+			"GouriScriptMessageHandler",
+			pureobjc.GetClass("NSObject"),
+			protocols,
+			nil,
+			[]pureobjc.MethodDef{
+				{
+					Cmd: objc.Sel("userContentController:didReceiveScriptMessage:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _ucc pureobjc.ID, message pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							msgHandlerMu.RLock()
+							win := msgHandlerWindows[self]
+							msgHandlerMu.RUnlock()
+							if win == nil || message == 0 {
+								return
+							}
+
+							raw := extractScriptMessageBody(message)
+							if len(raw) == 0 {
+								return
+							}
+							if win.tryHandleMainThreadWindowIPC(raw) {
+								return
+							}
+							go win.handleIPCMessage(raw)
+						})
+					},
+				},
+			},
+		)
+		if err != nil {
+			msgHandlerErr = fmt.Errorf("register GouriScriptMessageHandler: %w", err)
+			return
+		}
+		msgHandlerCls = cls
+	})
+	return msgHandlerCls, msgHandlerErr
+}
+
+func extractScriptMessageBody(message pureobjc.ID) []byte {
+	body := message.Send(objc.Sel("body"))
+	return extractScriptMessageBodyValue(body)
+}
+
+func extractScriptMessageBodyValue(body pureobjc.ID) []byte {
+	if body == 0 {
+		return nil
+	}
+	if objc.IsKindOfClass(body, objc.Class("NSString")) {
+		return []byte(objc.GoString(body))
+	}
+	jsonCls := pureobjc.ID(objc.Class("NSJSONSerialization"))
+	isValidSel := objc.Sel("isValidJSONObject:")
+	if objc.RespondsToSelector(jsonCls, isValidSel) && objc.SendBoolWithID(jsonCls, isValidSel, body) {
+		data := jsonCls.Send(objc.Sel("dataWithJSONObject:options:error:"), body, uintptr(0), pureobjc.ID(0))
+		if data != 0 {
+			return objc.GoBytes(data)
+		}
+	}
+	return nil
+}
+
+func ensureWindowDelegateClass() (pureobjc.Class, error) {
+	winDelegateOnce.Do(func() {
+		if err := objc.LoadFrameworks(); err != nil {
+			winDelegateErr = err
+			return
+		}
+		var protocols []*pureobjc.Protocol
+		if proto := pureobjc.GetProtocol("NSWindowDelegate"); proto != nil {
+			protocols = append(protocols, proto)
+		}
+		cls, err := pureobjc.RegisterClass(
+			"GouriWindowDelegate",
+			pureobjc.GetClass("NSObject"),
+			protocols,
+			nil,
+			[]pureobjc.MethodDef{
+				{
+					Cmd: objc.Sel("windowWillClose:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win != nil {
+								win.cleanupFromDelegate()
+							}
+						})
+					},
+				},
+			},
+		)
+		if err != nil {
+			winDelegateErr = fmt.Errorf("register GouriWindowDelegate: %w", err)
+			return
+		}
+		winDelegateCls = cls
+	})
+	return winDelegateCls, winDelegateErr
+}

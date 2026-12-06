@@ -1,0 +1,135 @@
+package plugin
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+const (
+	// ClipboardPluginName is the identifier of the built-in clipboard plugin.
+	ClipboardPluginName = "clipboard"
+	// CmdClipboardWriteText is the IPC command name for writing UTF-8 text to the clipboard.
+	CmdClipboardWriteText = "plugin:clipboard|writeText"
+	// CmdClipboardReadText is the IPC command name for reading UTF-8 text from the clipboard.
+	CmdClipboardReadText = "plugin:clipboard|readText"
+)
+
+// ClipboardBackend abstracts system pasteboard text operations.
+type ClipboardBackend interface {
+	WriteText(ctx context.Context, text string) error
+	ReadText(ctx context.Context) (string, error)
+}
+
+// ClipboardOption configures a ClipboardPlugin instance.
+type ClipboardOption func(*ClipboardPlugin)
+
+// WithClipboardPluginBackend sets a custom ClipboardBackend on a ClipboardPlugin.
+func WithClipboardPluginBackend(backend ClipboardBackend) ClipboardOption {
+	return func(p *ClipboardPlugin) {
+		if backend != nil {
+			p.backend = backend
+		}
+	}
+}
+
+// ClipboardPlugin exposes native clipboard read/write commands over Gouri IPC.
+type ClipboardPlugin struct {
+	backend ClipboardBackend
+}
+
+// NewClipboardPlugin creates a ClipboardPlugin using the platform native backend by default.
+func NewClipboardPlugin(opts ...ClipboardOption) *ClipboardPlugin {
+	p := &ClipboardPlugin{
+		backend: newDefaultClipboardBackend(),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(p)
+		}
+	}
+	return p
+}
+
+// Name returns the plugin identifier ("clipboard").
+func (p *ClipboardPlugin) Name() string {
+	return ClipboardPluginName
+}
+
+// Register binds plugin:clipboard|writeText and plugin:clipboard|readText onto app.
+func (p *ClipboardPlugin) Register(app core.App) error {
+	if app == nil {
+		return codedErr(ErrCodeInvalidArgs, "app must not be nil")
+	}
+	return p.registerOn(app)
+}
+
+// RegisterOnRouter binds plugin:clipboard|writeText and plugin:clipboard|readText onto r.
+func (p *ClipboardPlugin) RegisterOnRouter(r *ipc.Router) error {
+	if r == nil {
+		return codedErr(ErrCodeInvalidArgs, "router must not be nil")
+	}
+	return p.registerOn(r)
+}
+
+func (p *ClipboardPlugin) registerOn(b CommandBinder) error {
+	if p.backend == nil {
+		return codedErr(ErrCodeInternal, "clipboard backend is nil")
+	}
+	b.Bind(CmdClipboardWriteText, p.handleWriteText)
+	b.Bind(CmdClipboardReadText, p.handleReadText)
+	return nil
+}
+
+type writeTextArgs struct {
+	Text *string `json:"text"`
+}
+
+func (p *ClipboardPlugin) handleWriteText(ctx context.Context, payload json.RawMessage) (any, error) {
+	text, err := decodeWriteTextPayload(payload)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.backend.WriteText(ctx, text); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+func (p *ClipboardPlugin) handleReadText(ctx context.Context, payload json.RawMessage) (any, error) {
+	trimmed := bytes.TrimSpace(payload)
+	if len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(trimmed, &obj); err != nil {
+			return nil, codedErrf(ErrCodeInvalidArgs, "clipboard readText options: %v", err)
+		}
+	}
+	return p.backend.ReadText(ctx)
+}
+
+func decodeWriteTextPayload(payload json.RawMessage) (string, error) {
+	trimmed := bytes.TrimSpace(payload)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return "", codedErr(ErrCodeInvalidArgs, "clipboard writeText requires text")
+	}
+
+	if trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return "", codedErrf(ErrCodeInvalidArgs, "clipboard writeText string: %v", err)
+		}
+		return s, nil
+	}
+
+	var args writeTextArgs
+	if err := json.Unmarshal(trimmed, &args); err != nil {
+		return "", codedErrf(ErrCodeInvalidArgs, "clipboard writeText payload: %v", err)
+	}
+	if args.Text == nil {
+		return "", codedErr(ErrCodeInvalidArgs, "clipboard writeText requires \"text\" field")
+	}
+	return *args.Text, nil
+}

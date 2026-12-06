@@ -1,0 +1,877 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import * as compatRoot from '@gouri-apps/tauri-compat';
+import {
+  invoke,
+  transformCallback,
+  Channel,
+  convertFileSrc,
+  isTauri,
+} from '@gouri-apps/tauri-compat/core';
+import {
+  listen,
+  once,
+  emit,
+  emitTo,
+  TauriEvent,
+} from '@gouri-apps/tauri-compat/event';
+import {
+  open,
+  save,
+  ask,
+  message,
+  confirm,
+} from '@gouri-apps/tauri-compat/plugin-dialog';
+import {
+  readTextFile,
+  writeTextFile,
+  exists,
+  BaseDirectory,
+} from '@gouri-apps/tauri-compat/plugin-fs';
+import {
+  writeText as writeClipboardText,
+  readText as readClipboardText,
+} from '@gouri-apps/tauri-compat/plugin-clipboard';
+import * as clipboardManager from '@gouri-apps/tauri-compat/plugin-clipboard-manager';
+import {
+  PhysicalPosition,
+  PhysicalSize,
+  LogicalPosition,
+  LogicalSize,
+  Window,
+  getCurrentWindow,
+  getAllWindows,
+  cursorPosition,
+} from '@gouri-apps/tauri-compat/window';
+import {
+  WebviewWindow,
+  getCurrentWebviewWindow,
+  getAllWebviewWindows,
+} from '@gouri-apps/tauri-compat/webviewWindow';
+import {
+  Webview,
+  getCurrentWebview,
+  getAllWebviews,
+  PhysicalPosition as WebviewPhysicalPosition,
+} from '@gouri-apps/tauri-compat/webview';
+import {
+  getVersion,
+  getName,
+  getTauriVersion,
+} from '@gouri-apps/tauri-compat/app';
+import {
+  sep,
+  delimiter,
+  resolveResource,
+  videoDir,
+  homeDir,
+  tempDir,
+  appDataDir,
+  appConfigDir,
+  appCacheDir,
+  appLocalDataDir,
+  desktopDir,
+  documentDir,
+  downloadDir,
+  join,
+  dirname,
+  basename,
+  extname,
+  normalize,
+} from '@gouri-apps/tauri-compat/path';
+import { open as shellOpen, Command } from '@gouri-apps/tauri-compat/plugin-shell';
+import { relaunch, exit } from '@gouri-apps/tauri-compat/plugin-process';
+import { check as checkUpdate, Update } from '@gouri-apps/tauri-compat/plugin-updater';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..', '..', '..');
+
+function installMockWindow(internals) {
+  const target = new EventTarget();
+  const mockWindow = {
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    dispatchEvent: target.dispatchEvent.bind(target),
+  };
+  if (internals !== undefined) {
+    mockWindow.__GOURI_INTERNALS__ = internals;
+  }
+  globalThis.window = mockWindow;
+  return mockWindow;
+}
+
+test('package root and subpath exports resolve cleanly', async () => {
+  assert.equal(typeof compatRoot.invoke, 'function');
+  assert.equal(typeof compatRoot.listen, 'function');
+  assert.equal(typeof compatRoot.core.invoke, 'function');
+  assert.equal(typeof compatRoot.event.emit, 'function');
+  assert.equal(typeof compatRoot.window.getCurrentWindow, 'function');
+  assert.equal(typeof compatRoot.webviewWindow.getCurrentWebviewWindow, 'function');
+  assert.equal(typeof compatRoot.webview.getCurrentWebview, 'function');
+  assert.equal(typeof compatRoot.app.getVersion, 'function');
+  assert.equal(typeof compatRoot.path.sep, 'function');
+  assert.equal(typeof compatRoot.dialog.open, 'function');
+  assert.equal(typeof compatRoot.dialog.ask, 'function');
+  assert.equal(typeof compatRoot.dialog.message, 'function');
+  assert.equal(typeof compatRoot.dialog.confirm, 'function');
+  assert.equal(typeof compatRoot.fs.readTextFile, 'function');
+  assert.equal(typeof compatRoot.clipboard.writeText, 'function');
+  assert.equal(typeof compatRoot.shell.open, 'function');
+  assert.equal(typeof compatRoot.process.relaunch, 'function');
+  assert.equal(typeof compatRoot.updater.check, 'function');
+  assert.equal(compatRoot.TauriEvent, TauriEvent);
+  assert.equal(typeof clipboardManager.writeText, 'function');
+  assert.equal(typeof clipboardManager.readText, 'function');
+  assert.equal(clipboardManager.writeText, writeClipboardText);
+});
+
+test('invoke() throws deterministic error when __GOURI_INTERNALS__ is absent', async () => {
+  installMockWindow(undefined);
+  assert.equal(isTauri(), false);
+
+  await assert.rejects(
+    () => invoke('greet', { name: 'World' }),
+    /window\.__GOURI_INTERNALS__\.invoke is not initialized/
+  );
+});
+
+test('invoke() delegates to window.__GOURI_INTERNALS__.invoke on success and error', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'fail_cmd') {
+        throw new Error('backend boom');
+      }
+      return { greeting: `hello ${args.name}` };
+    },
+  });
+
+  assert.equal(isTauri(), true);
+
+  const res = await invoke('greet', { name: 'Gouri' });
+  assert.deepEqual(res, { greeting: 'hello Gouri' });
+  assert.deepEqual(calls, [{ cmd: 'greet', args: { name: 'Gouri' } }]);
+
+  await assert.rejects(() => invoke('fail_cmd', { x: 1 }), /backend boom/);
+});
+
+test('transformCallback() handles persistent and single-shot (once=true) callbacks', () => {
+  const win = installMockWindow({});
+
+  const persistentCalls = [];
+  const persistentId = transformCallback((payload) => {
+    persistentCalls.push(payload);
+  });
+  assert.equal(typeof persistentId, 'number');
+  assert.equal(typeof win[`__gouri_cb_${persistentId}`], 'function');
+
+  win[`__gouri_cb_${persistentId}`]({ step: 1 });
+  win[`__gouri_cb_${persistentId}`]({ step: 2 });
+  assert.deepEqual(persistentCalls, [{ step: 1 }, { step: 2 }]);
+  assert.equal(typeof win[`__gouri_cb_${persistentId}`], 'function');
+
+  const onceCalls = [];
+  const onceId = transformCallback((payload) => {
+    onceCalls.push(payload);
+  }, true);
+  assert.equal(typeof win[`__gouri_cb_${onceId}`], 'function');
+
+  win[`__gouri_cb_${onceId}`]('first');
+  assert.equal(win[`__gouri_cb_${onceId}`], undefined);
+  assert.deepEqual(onceCalls, ['first']);
+});
+
+test('Channel and convertFileSrc match Tauri v2 conventions', () => {
+  const win = installMockWindow({});
+  const received = [];
+  const channel = new Channel((msg) => received.push(msg));
+
+  assert.equal(typeof channel.id, 'number');
+  assert.equal(channel.toJSON(), `__CHANNEL__:${channel.id}`);
+
+  win[`__gouri_cb_${channel.id}`]({ progress: 50 });
+  win[`__gouri_cb_${channel.id}`]({ progress: 100 });
+  assert.deepEqual(received, [{ progress: 50 }, { progress: 100 }]);
+
+  assert.equal(convertFileSrc('/Users/dev/my file.png'), 'gouri://localhost/Users/dev/my%20file.png');
+  assert.equal(convertFileSrc('assets\\logo.svg'), 'gouri://localhost/assets/logo.svg');
+  assert.equal(convertFileSrc('settings.html', 'asset'), 'asset://localhost/settings.html');
+});
+
+test('listen(), once(), and emit() deliver Tauri-shaped Event<T> objects over gouri:// CustomEvents', async () => {
+  installMockWindow({});
+
+  const received = [];
+  const unlisten = await listen('download:progress', (ev) => {
+    received.push(ev);
+  });
+
+  await emit('download:progress', { percent: 25 });
+  await emit('download:progress', { percent: 100 });
+
+  assert.equal(received.length, 2);
+  assert.equal(received[0].event, 'download:progress');
+  assert.equal(typeof received[0].id, 'number');
+  assert.deepEqual(received[0].payload, { percent: 25 });
+  assert.deepEqual(received[1].payload, { percent: 100 });
+
+  unlisten();
+  await emit('download:progress', { percent: 101 });
+  assert.equal(received.length, 2);
+
+  const onceEvents = [];
+  await once('app:ready', (ev) => {
+    onceEvents.push(ev);
+  });
+
+  await emit('app:ready', { ok: true });
+  await emit('app:ready', { ok: false });
+  assert.equal(onceEvents.length, 1);
+  assert.equal(onceEvents[0].event, 'app:ready');
+  assert.deepEqual(onceEvents[0].payload, { ok: true });
+});
+
+test('emit() and emitTo() delegate to __GOURI_INTERNALS__ when present', async () => {
+  const emitted = [];
+  const emittedTo = [];
+  installMockWindow({
+    async invoke() {
+      return null;
+    },
+    async emit(event, payload) {
+      emitted.push({ event, payload });
+    },
+    async emitTo(target, event, payload) {
+      emittedTo.push({ target, event, payload });
+    },
+  });
+
+  await emit('status:changed', { ready: true });
+  await emitTo('settings', 'theme:updated', 'dark');
+
+  assert.deepEqual(emitted, [{ event: 'status:changed', payload: { ready: true } }]);
+  assert.deepEqual(emittedTo, [
+    { target: 'settings', event: 'theme:updated', payload: 'dark' },
+  ]);
+});
+
+test('plugin-dialog, plugin-fs, and plugin-clipboard invoke exact plugin:* IPC commands', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      switch (cmd) {
+        case 'plugin:dialog|open':
+          return '/tmp/picked.txt';
+        case 'plugin:dialog|save':
+          return '/tmp/saved.txt';
+        case 'plugin:fs|readTextFile':
+          return 'file content';
+        case 'plugin:fs|writeTextFile':
+          return null;
+        case 'plugin:fs|exists':
+          return true;
+        case 'plugin:clipboard|writeText':
+          return null;
+        case 'plugin:clipboard|readText':
+          return 'copied text';
+        default:
+          throw new Error(`unexpected cmd: ${cmd}`);
+      }
+    },
+  });
+
+  assert.equal(await open({ multiple: false, directory: false }), '/tmp/picked.txt');
+  assert.equal(await save({ defaultPath: 'out.txt' }), '/tmp/saved.txt');
+  assert.equal(
+    await readTextFile('notes.txt', { baseDir: BaseDirectory.AppData }),
+    'file content'
+  );
+  await writeTextFile('notes.txt', 'hello', { append: false });
+  assert.equal(await exists('notes.txt'), true);
+  await writeClipboardText('hello clipboard');
+  assert.equal(await readClipboardText(), 'copied text');
+
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:dialog|open', args: { multiple: false, directory: false } },
+    { cmd: 'plugin:dialog|save', args: { defaultPath: 'out.txt' } },
+    {
+      cmd: 'plugin:fs|readTextFile',
+      args: { path: 'notes.txt', baseDir: BaseDirectory.AppData },
+    },
+    {
+      cmd: 'plugin:fs|writeTextFile',
+      args: { path: 'notes.txt', contents: 'hello', append: false },
+    },
+    { cmd: 'plugin:fs|exists', args: { path: 'notes.txt' } },
+    { cmd: 'plugin:clipboard|writeText', args: { text: 'hello clipboard' } },
+    { cmd: 'plugin:clipboard|readText', args: {} },
+  ]);
+});
+
+test('skills/tauri-to-gouri/SKILL.md and .claude/skills/tauri-to-gouri/SKILL.md are byte-identical', async () => {
+  const skillPath = path.join(repoRoot, 'skills', 'tauri-to-gouri', 'SKILL.md');
+  const claudeSkillPath = path.join(
+    repoRoot,
+    '.claude',
+    'skills',
+    'tauri-to-gouri',
+    'SKILL.md'
+  );
+
+  const [a, b] = await Promise.all([
+    fs.readFile(skillPath),
+    fs.readFile(claudeSkillPath),
+  ]);
+
+  assert.ok(a.length > 0, 'SKILL.md must not be empty');
+  assert.equal(Buffer.compare(a, b), 0, 'SKILL.md mirrors must be byte-identical');
+});
+
+test('TauriEvent exposes all standard Tauri v2 window and drag-drop event constants', async () => {
+  assert.equal(TauriEvent.WINDOW_RESIZED, 'tauri://resize');
+  assert.equal(TauriEvent.WINDOW_MOVED, 'tauri://move');
+  assert.equal(TauriEvent.WINDOW_CLOSE_REQUESTED, 'tauri://close-requested');
+  assert.equal(TauriEvent.WINDOW_DESTROYED, 'tauri://destroyed');
+  assert.equal(TauriEvent.WINDOW_FOCUS, 'tauri://focus');
+  assert.equal(TauriEvent.WINDOW_BLUR, 'tauri://blur');
+  assert.equal(TauriEvent.WINDOW_SCALE_FACTOR_CHANGED, 'tauri://scale-change');
+  assert.equal(TauriEvent.WINDOW_THEME_CHANGED, 'tauri://theme-changed');
+  assert.equal(TauriEvent.DRAG_ENTER, 'tauri://drag-enter');
+  assert.equal(TauriEvent.DRAG_OVER, 'tauri://drag-over');
+  assert.equal(TauriEvent.DRAG_DROP, 'tauri://drag-drop');
+  assert.equal(TauriEvent.DRAG_LEAVE, 'tauri://drag-leave');
+
+  installMockWindow({});
+  const seen = [];
+  const unlisten = await listen(TauriEvent.WINDOW_FOCUS, (ev) => seen.push(ev.payload));
+  await emit(TauriEvent.WINDOW_FOCUS, true);
+  unlisten();
+  assert.deepEqual(seen, [true]);
+});
+
+test('plugin-dialog ask(), message(), and confirm() invoke plugin:dialog|* and support browser fallbacks', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:dialog|ask') return true;
+      if (cmd === 'plugin:dialog|confirm') return false;
+      if (cmd === 'plugin:dialog|message') return null;
+      throw new Error(`unexpected cmd: ${cmd}`);
+    },
+  });
+
+  assert.equal(await ask('Save changes?', { title: 'Confirm', kind: 'warning' }), true);
+  await message('Saved!', 'Info');
+  assert.equal(await confirm('Delete item?', 'Delete'), false);
+
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:dialog|ask', args: { message: 'Save changes?', title: 'Confirm', kind: 'warning' } },
+    { cmd: 'plugin:dialog|message', args: { message: 'Saved!', title: 'Info' } },
+    { cmd: 'plugin:dialog|confirm', args: { message: 'Delete item?', title: 'Delete' } },
+  ]);
+
+  const win = installMockWindow(undefined);
+  const alerts = [];
+  win.confirm = (text) => text === 'Allow?';
+  win.alert = (text) => alerts.push(text);
+  assert.equal(await ask('Allow?'), true);
+  assert.equal(await confirm('Deny?'), false);
+  await message('Fallback alert');
+  assert.deepEqual(alerts, ['Fallback alert']);
+});
+
+test('window subpath provides geometry types, Window IPC calls, events, and graceful fallbacks', async () => {
+  const physPos = new PhysicalPosition(200, 100);
+  const logPos = physPos.toLogical(2);
+  assert.ok(logPos instanceof LogicalPosition);
+  assert.deepEqual({ x: logPos.x, y: logPos.y }, { x: 100, y: 50 });
+  assert.equal(logPos.toPhysical(2).x, 200);
+
+  const physSize = new PhysicalSize(1600, 1200);
+  const logSize = physSize.toLogical(2);
+  assert.ok(logSize instanceof LogicalSize);
+  assert.deepEqual({ width: logSize.width, height: logSize.height }, { width: 800, height: 600 });
+  assert.equal(logSize.toPhysical(2).height, 1200);
+
+  const calls = [];
+  installMockWindow({
+    windowLabel: 'main',
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      switch (cmd) {
+        case 'plugin:window|exists':
+          return args.label === 'inspector';
+        case 'plugin:window|list':
+          return ['main', 'inspector'];
+        case 'plugin:window|is_visible':
+          return true;
+        case 'plugin:window|is_minimized':
+          return false;
+        case 'plugin:window|is_maximized':
+          return false;
+        case 'plugin:window|is_fullscreen':
+          return false;
+        case 'plugin:window|is_focused':
+          return true;
+        case 'plugin:window|outer_position':
+          return { x: 10, y: 20 };
+        case 'plugin:window|inner_position':
+          return { x: 12, y: 40 };
+        case 'plugin:window|outer_size':
+          return { width: 1280, height: 800 };
+        case 'plugin:window|inner_size':
+          return { width: 1280, height: 772 };
+        case 'plugin:window|scale_factor':
+          return 2;
+        case 'plugin:window|cursor_position':
+          return { x: 42, y: 84 };
+        default:
+          return null;
+      }
+    },
+  });
+
+  const current = getCurrentWindow();
+  assert.equal(current.label, 'main');
+  assert.equal(Window.getCurrent(), current);
+
+  await current.setTitle('AcmeApp');
+  await current.show();
+  await current.hide();
+  await current.minimize();
+  await current.unminimize();
+  await current.maximize();
+  await current.unmaximize();
+  await current.toggleMaximize();
+  await current.startDragging();
+  await current.setFullscreen(true);
+  await current.setFocus();
+  await current.setSize(new LogicalSize(1024, 768));
+  await current.setMinSize(new LogicalSize(800, 600));
+  await current.setPosition(new PhysicalPosition(0, 0));
+  await current.center();
+
+  assert.equal(await current.isVisible(), true);
+  assert.equal(await current.isMinimized(), false);
+  assert.equal(await current.isMaximized(), false);
+  assert.equal(await current.isFullscreen(), false);
+  assert.equal(await current.isFocused(), true);
+  assert.equal((await current.outerPosition()).x, 10);
+  assert.equal((await current.innerPosition()).y, 40);
+  assert.equal((await current.outerSize()).width, 1280);
+  assert.equal((await current.innerSize()).height, 772);
+  assert.equal(await current.scaleFactor(), 2);
+  assert.equal((await cursorPosition()).x, 42);
+
+  const inspector = await Window.getByLabel('inspector');
+  assert.ok(inspector instanceof Window);
+  assert.equal(inspector.label, 'inspector');
+  assert.equal(await Window.getByLabel('missing'), null);
+  assert.equal((await getAllWindows()).length, 2);
+  assert.ok(calls.some((c) => c.cmd === 'plugin:window|unminimize'));
+  assert.ok(calls.some((c) => c.cmd === 'plugin:window|toggle_maximize'));
+  assert.ok(calls.some((c) => c.cmd === 'plugin:window|start_dragging'));
+  assert.ok(calls.some((c) => c.cmd === 'plugin:window|set_min_size'));
+  assert.ok(calls.some((c) => c.cmd === 'plugin:window|center'));
+
+  // Event helpers
+  const events = [];
+  const uMove = await current.onMoved((ev) => events.push(['moved', ev.payload]));
+  const uResize = await current.onResized((ev) => events.push(['resized', ev.payload]));
+  const uFocus = await current.onFocusChanged((ev) => events.push(['focus', ev.payload]));
+  const uScale = await current.onScaleChanged((ev) => events.push(['scale', ev.payload]));
+  const uDrag = await current.onDragDropEvent((ev) => events.push(['drag', ev.payload]));
+  const uClose = await current.onCloseRequested((ev) => {
+    ev.preventDefault();
+    events.push(['close', ev.isPreventDefault()]);
+  });
+
+  await emit(TauriEvent.WINDOW_MOVED, { x: 1, y: 2 });
+  await emit(TauriEvent.WINDOW_RESIZED, { width: 500, height: 400 });
+  await emit(TauriEvent.WINDOW_FOCUS, true);
+  await emit(TauriEvent.WINDOW_BLUR);
+  await emit(TauriEvent.WINDOW_SCALE_FACTOR_CHANGED, { scaleFactor: 2, size: { width: 500, height: 400 } });
+  await emit(TauriEvent.DRAG_DROP, { type: 'drop', paths: ['/tmp/a.mp4'], position: { x: 5, y: 6 } });
+  await emit(TauriEvent.WINDOW_CLOSE_REQUESTED);
+
+  uMove();
+  uResize();
+  uFocus();
+  uScale();
+  uDrag();
+  uClose();
+
+  assert.deepEqual(events, [
+    ['moved', { x: 1, y: 2 }],
+    ['resized', { width: 500, height: 400 }],
+    ['focus', true],
+    ['focus', false],
+    ['scale', { scaleFactor: 2, size: { width: 500, height: 400 } }],
+    ['drag', { type: 'drop', paths: ['/tmp/a.mp4'], position: { x: 5, y: 6 } }],
+    ['close', true],
+  ]);
+
+  // Graceful fallback when backend rejects window commands
+  installMockWindow({
+    async invoke() {
+      throw new Error('window command not registered');
+    },
+  });
+  const fallbackWin = new Window('fallback');
+  await fallbackWin.hide();
+  assert.equal(await fallbackWin.isVisible(), false);
+  await fallbackWin.show();
+  assert.equal(await fallbackWin.isVisible(), true);
+  await fallbackWin.setFullscreen(true);
+  assert.equal(await fallbackWin.isFullscreen(), true);
+  assert.equal((await cursorPosition()).x, 0);
+  await fallbackWin.destroy();
+});
+
+test('webviewWindow and webview subpaths expose classes, singletons, and PhysicalPosition', async () => {
+  installMockWindow({
+    windowLabel: 'main',
+    async invoke(cmd, args) {
+      if (cmd === 'plugin:window|exists') return args.label === 'main';
+      if (cmd === 'plugin:window|list') return ['main'];
+      return null;
+    },
+  });
+
+  const ww = getCurrentWebviewWindow();
+  assert.ok(ww instanceof WebviewWindow);
+  assert.ok(ww instanceof Window);
+  assert.equal(ww.label, 'main');
+  assert.equal(WebviewWindow.getCurrent(), ww);
+  assert.equal(await WebviewWindow.getByLabel('main'), ww);
+  assert.equal((await getAllWebviewWindows()).length, 1);
+
+  const wv = getCurrentWebview();
+  assert.ok(wv instanceof Webview);
+  assert.equal(wv.label, 'main');
+  assert.equal(Webview.getCurrent(), wv);
+  assert.equal(await Webview.getByLabel('main'), wv);
+  assert.equal((await getAllWebviews()).length, 1);
+  assert.equal(WebviewPhysicalPosition, PhysicalPosition);
+  await wv.clearAllBrowsingData();
+});
+
+test('app and path subpaths invoke plugin:app|* and plugin:path|* and compute pure-JS paths', async () => {
+  installMockWindow({
+    async invoke(cmd, args) {
+      switch (cmd) {
+        case 'plugin:app|version':
+          return '0.109.0';
+        case 'plugin:app|name':
+          return 'AcmeApp';
+        case 'plugin:path|resolve_resource':
+          return `/app/Resources/${args.path}`;
+        case 'plugin:path|video_dir':
+          return '/Users/dev/Movies';
+        case 'plugin:path|home_dir':
+          return '/Users/dev';
+        case 'plugin:path|temp_dir':
+          return '/tmp';
+        case 'plugin:path|app_data_dir':
+          return '/Users/dev/Library/Application Support/AcmeApp';
+        case 'plugin:path|app_config_dir':
+          return '/Users/dev/Library/Application Support/AcmeApp/config';
+        case 'plugin:path|app_cache_dir':
+          return '/Users/dev/Library/Caches/AcmeApp';
+        case 'plugin:path|app_local_data_dir':
+          return '/Users/dev/Library/Application Support/AcmeApp/local';
+        case 'plugin:path|desktop_dir':
+          return '/Users/dev/Desktop';
+        case 'plugin:path|document_dir':
+          return '/Users/dev/Documents';
+        case 'plugin:path|download_dir':
+          return '/Users/dev/Downloads';
+        default:
+          throw new Error(`unexpected cmd: ${cmd}`);
+      }
+    },
+  });
+
+  assert.equal(await getVersion(), '0.109.0');
+  assert.equal(await getName(), 'AcmeApp');
+  assert.equal(typeof (await getTauriVersion()), 'string');
+
+  assert.equal(sep(), '/');
+  assert.equal(delimiter(), ':');
+  assert.equal(await resolveResource('shaders/blit.wgsl'), '/app/Resources/shaders/blit.wgsl');
+  assert.equal(await videoDir(), '/Users/dev/Movies');
+  assert.equal(await homeDir(), '/Users/dev');
+  assert.equal(await tempDir(), '/tmp');
+  assert.equal(await appDataDir(), '/Users/dev/Library/Application Support/AcmeApp');
+  assert.equal(await appConfigDir(), '/Users/dev/Library/Application Support/AcmeApp/config');
+  assert.equal(await appCacheDir(), '/Users/dev/Library/Caches/AcmeApp');
+  assert.equal(await appLocalDataDir(), '/Users/dev/Library/Application Support/AcmeApp/local');
+  assert.equal(await desktopDir(), '/Users/dev/Desktop');
+  assert.equal(await documentDir(), '/Users/dev/Documents');
+  assert.equal(await downloadDir(), '/Users/dev/Downloads');
+
+  assert.equal(await join('/Users/dev', 'Movies', '../Documents/clip.mp4'), '/Users/dev/Documents/clip.mp4');
+  assert.equal(await normalize('/a/b/../c/./d'), '/a/c/d');
+  assert.equal(await dirname('/Users/dev/clip.mp4'), '/Users/dev');
+  assert.equal(await basename('/Users/dev/clip.mp4'), 'clip.mp4');
+  assert.equal(await basename('/Users/dev/clip.mp4', '.mp4'), 'clip');
+  assert.equal(await extname('/Users/dev/clip.mp4'), '.mp4');
+});
+
+test('plugin-shell, plugin-process, and plugin-updater invoke expected IPC commands and handle missing updater gracefully', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      switch (cmd) {
+        case 'plugin:shell|open':
+        case 'plugin:process|relaunch':
+        case 'plugin:process|exit':
+          return null;
+        case 'plugin:shell|execute':
+          return { code: 0, signal: null, stdout: 'ok\n', stderr: '' };
+        case 'plugin:shell|spawn':
+          return 1234;
+        case 'plugin:updater|check':
+          return { version: '1.2.3', currentVersion: '1.2.0', body: 'Fixes' };
+        case 'plugin:updater|download_and_install':
+          return null;
+        default:
+          throw new Error(`unexpected cmd: ${cmd}`);
+      }
+    },
+  });
+
+  await shellOpen('https://gouri.dev');
+  await shellOpen('/tmp/file.txt', 'TextEdit');
+  const execRes = await Command.create('echo', ['ok']).execute();
+  assert.equal(execRes.code, 0);
+  const child = await Command.create('cat').spawn();
+  assert.equal(child.pid, 1234);
+
+  await relaunch();
+  await exit(2);
+
+  const update = await checkUpdate({ timeout: 5000 });
+  assert.ok(update instanceof Update);
+  assert.equal(update.version, '1.2.3');
+  const events = [];
+  await update.downloadAndInstall((ev) => events.push(ev.event));
+  assert.deepEqual(events, ['Started', 'Finished']);
+
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:shell|open', args: { path: 'https://gouri.dev' } },
+    { cmd: 'plugin:shell|open', args: { path: '/tmp/file.txt', openWith: 'TextEdit' } },
+    { cmd: 'plugin:shell|execute', args: { program: 'echo', args: ['ok'], options: {} } },
+    { cmd: 'plugin:shell|spawn', args: { program: 'cat', args: [], options: {} } },
+    { cmd: 'plugin:process|relaunch', args: {} },
+    { cmd: 'plugin:process|exit', args: { code: 2 } },
+    { cmd: 'plugin:updater|check', args: { timeout: 5000 } },
+    { cmd: 'plugin:updater|download_and_install', args: { rid: undefined } },
+  ]);
+
+  // Graceful null when updater plugin is absent
+  installMockWindow({
+    async invoke() {
+      throw new Error('command not found: plugin:updater|check');
+    },
+  });
+  assert.equal(await checkUpdate(), null);
+});
+
+test('multi-window labels, WebviewWindow creation, getAllWindows list, and emitTo IPC parity', async () => {
+  const calls = [];
+  const win = installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      switch (cmd) {
+        case 'plugin:window|list':
+          return ['project-manager', 'hub'];
+        case 'plugin:window|exists':
+          return args.label === 'project-manager' || args.label === 'hub';
+        case 'plugin:window|create':
+        case 'plugin:window|emit_to':
+          return null;
+        default:
+          return null;
+      }
+    },
+  });
+  win.__GOURI_WINDOW_LABEL__ = 'project-manager';
+
+  const curWin = getCurrentWindow();
+  assert.equal(curWin.label, 'project-manager');
+  const curWebviewWin = getCurrentWebviewWindow();
+  assert.equal(curWebviewWin.label, 'project-manager');
+  assert.ok(curWebviewWin instanceof WebviewWindow);
+
+  // getAllWindows / getAllWebviewWindows invoke plugin:window|list (not plugin:window|create)
+  const allWins = await getAllWindows();
+  assert.deepEqual(
+    allWins.map((w) => w.label),
+    ['project-manager', 'hub']
+  );
+  const allWebviewWins = await getAllWebviewWindows();
+  assert.deepEqual(
+    allWebviewWins.map((w) => w.label),
+    ['project-manager', 'hub']
+  );
+  assert.ok(calls.some((c) => c.cmd === 'plugin:window|list'));
+  assert.equal(
+    calls.some((c) => c.cmd === 'plugin:window|create'),
+    false
+  );
+
+  // WebviewWindow.getByLabel delegates to plugin:window|exists
+  const missing = await WebviewWindow.getByLabel('does-not-exist');
+  assert.equal(missing, null);
+  assert.ok(
+    calls.some((c) => c.cmd === 'plugin:window|exists' && c.args.label === 'does-not-exist')
+  );
+
+  // new WebviewWindow invokes plugin:window|create and emits tauri://created
+  const hubWin = new WebviewWindow('hub', { url: '/hub', title: 'Hub' });
+  assert.equal(hubWin.label, 'hub');
+  let createdPayload = null;
+  await hubWin.once('tauri://created', (ev) => {
+    createdPayload = ev.payload;
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(createdPayload, { label: 'hub' });
+  assert.ok(
+    calls.some(
+      (c) =>
+        c.cmd === 'plugin:window|create' &&
+        c.args.label === 'hub' &&
+        c.args.url === '/hub' &&
+        c.args.title === 'Hub'
+    )
+  );
+
+  // emitTo and Window.prototype.emitTo invoke plugin:window|emit_to
+  await emitTo('main', 'project-opened', { id: 1 });
+  await curWin.emitTo('hub', 'sync-state', { ok: true });
+  assert.ok(
+    calls.some(
+      (c) =>
+        c.cmd === 'plugin:window|emit_to' &&
+        c.args.label === 'main' &&
+        c.args.event === 'project-opened' &&
+        c.args.payload?.id === 1
+    )
+  );
+  assert.ok(
+    calls.some(
+      (c) =>
+        c.cmd === 'plugin:window|emit_to' &&
+        c.args.label === 'hub' &&
+        c.args.event === 'sync-state' &&
+        c.args.payload?.ok === true
+    )
+  );
+
+  // new WebviewWindow emits tauri://error on rejection; emitTo falls back to CustomEvent without backend
+  installMockWindow({
+    async invoke(cmd) {
+      if (cmd === 'plugin:window|create') {
+        throw new Error('duplicate label');
+      }
+      throw new Error(`command not registered: ${cmd}`);
+    },
+  });
+  const failingWin = new WebviewWindow('bad-hub', { url: '/bad' });
+  let errPayload = null;
+  await failingWin.once('tauri://error', (ev) => {
+    errPayload = ev.payload;
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(errPayload, 'duplicate label');
+
+  const fallbackAll = await getAllWindows();
+  assert.deepEqual(
+    fallbackAll.map((w) => w.label),
+    ['main']
+  );
+
+  const localEvents = [];
+  const unlisten = await listen('project-opened', (ev) => localEvents.push(ev.payload));
+  await emitTo('main', 'project-opened', { id: 42 });
+  unlisten();
+  assert.deepEqual(localEvents, [{ id: 42 }]);
+});
+
+test('convertFileSrc URL format matches pkg/protocol.Router expectations for nested assets and local files', () => {
+  assert.equal(convertFileSrc('icons/logo.svg'), 'gouri://localhost/icons/logo.svg');
+  assert.equal(convertFileSrc('/logos/brand.png'), 'gouri://localhost/logos/brand.png');
+  assert.equal(convertFileSrc('images\\nested\\hero.webp'), 'gouri://localhost/images/nested/hero.webp');
+  assert.equal(
+    convertFileSrc('/tmp/allowed/media/sub dir/100% photo#1?.png'),
+    'gouri://localhost/tmp/allowed/media/sub%20dir/100%25%20photo%231%3F.png'
+  );
+  assert.equal(convertFileSrc(''), 'gouri://localhost/');
+  assert.equal(convertFileSrc('/icons/logo.svg', 'asset'), 'asset://localhost/icons/logo.svg');
+});
+
+test('pkg/ipc/bridge.js exposes __TAURI_INTERNALS__ and includes windowLabel on every IPC message', async () => {
+  const vm = await import('node:vm');
+  const bridgeSrc = await fs.readFile(path.join(repoRoot, 'pkg', 'ipc', 'bridge.js'), 'utf8');
+  const posted = [];
+  const target = new EventTarget();
+  const mockWin = {
+    __GOURI_WINDOW_LABEL__: 'inspector',
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    dispatchEvent: target.dispatchEvent.bind(target),
+    webkit: {
+      messageHandlers: {
+        gouri: {
+          postMessage(msg) {
+            assert.equal(typeof msg, 'string');
+            posted.push(JSON.parse(msg));
+          },
+        },
+      },
+    },
+  };
+  globalThis.window = mockWin;
+  vm.runInNewContext(bridgeSrc, { window: mockWin, globalThis: mockWin, Map, Promise, Error, Object, String, encodeURIComponent, URLSearchParams });
+
+  assert.equal('__TAURI_INTERNALS__' in mockWin, true);
+  assert.equal(typeof mockWin.__TAURI_INTERNALS__.invoke, 'function');
+  assert.equal(typeof mockWin.__TAURI_INTERNALS__.transformCallback, 'function');
+  assert.equal(typeof mockWin.__TAURI_INTERNALS__.convertFileSrc, 'function');
+  assert.equal(mockWin.__TAURI_INTERNALS__.metadata.currentWindow.label, 'inspector');
+  assert.equal(mockWin.__TAURI_INTERNALS__.metadata.currentWebview.label, 'inspector');
+  assert.equal(isTauri(), true);
+
+  const p = mockWin.__TAURI_INTERNALS__.invoke('ping', { ok: true });
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].cmd, 'ping');
+  assert.equal(posted[0].windowLabel, 'inspector');
+  mockWin.__GOURI_INTERNALS__.resolve({ id: posted[0].id, ok: true, data: 'pong' });
+  assert.equal(await p, 'pong');
+
+  const cbResults = [];
+  const cbId = mockWin.__TAURI_INTERNALS__.transformCallback((v) => cbResults.push(v), false);
+  mockWin[`__gouri_cb_${cbId}`](42);
+  assert.deepEqual(cbResults, [42]);
+  assert.equal(
+    mockWin.__TAURI_INTERNALS__.convertFileSrc('/tmp/sample file.bin'),
+    'gouri://localhost/tmp/sample%20file.bin'
+  );
+
+  // Pre-existing __TAURI_INTERNALS__ must not be overwritten.
+  const sentinel = { custom: true };
+  const customWin = { ...mockWin, __TAURI_INTERNALS__: sentinel };
+  vm.runInNewContext(bridgeSrc, { window: customWin, globalThis: customWin, Map, Promise, Error, Object, String, encodeURIComponent, URLSearchParams });
+  assert.equal(customWin.__TAURI_INTERNALS__, sentinel);
+});
+
+

@@ -1,0 +1,715 @@
+package migrate
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+const (
+	defaultSchemaURL     = "https://gouri.dev/schema/v1.json"
+	defaultIdentifier    = "com.gouri.migrated"
+	defaultProductPrefix = "GouriApp"
+)
+
+type tauriConfigRaw struct {
+	ProductName string `json:"productName"`
+	Version     string `json:"version"`
+	Identifier  string `json:"identifier"`
+	Package     *struct {
+		ProductName string `json:"productName"`
+		Version     string `json:"version"`
+	} `json:"package"`
+	Build *struct {
+		DevURL       string `json:"devUrl"`
+		DevPath      string `json:"devPath"`
+		FrontendDist string `json:"frontendDist"`
+		DistDir      string `json:"distDir"`
+	} `json:"build"`
+	Bundle *struct {
+		Icon []string `json:"icon"`
+	} `json:"bundle"`
+	App *struct {
+		Windows  []tauriWindowRaw `json:"windows"`
+		Security *struct {
+			CSP json.RawMessage `json:"csp"`
+		} `json:"security"`
+	} `json:"app"`
+	Tauri *struct {
+		Bundle *struct {
+			Identifier string   `json:"identifier"`
+			Icon       []string `json:"icon"`
+		} `json:"bundle"`
+		Windows  []tauriWindowRaw `json:"windows"`
+		Security *struct {
+			CSP json.RawMessage `json:"csp"`
+		} `json:"security"`
+	} `json:"tauri"`
+}
+
+type tauriWindowRaw struct {
+	Label         string `json:"label"`
+	Title         string `json:"title"`
+	Width         int    `json:"width"`
+	Height        int    `json:"height"`
+	MinWidth      int    `json:"minWidth"`
+	MinHeight     int    `json:"minHeight"`
+	Resizable     *bool  `json:"resizable"`
+	Visible       *bool  `json:"visible"`
+	TitleBarStyle string `json:"titleBarStyle"`
+	HiddenTitle   *bool  `json:"hiddenTitle"`
+	Transparent   *bool  `json:"transparent"`
+	URL           string `json:"url"`
+}
+
+// TranslateConfig reads src-tauri/tauri.conf.json (supporting Tauri v2 and v1 fallback
+// fields) and converts it into a validated core.Config plus non-fatal warnings.
+func TranslateConfig(srcTauriDir string) (core.Config, []string, error) {
+	cfg, _, warnings, err := TranslateConfigWithJSON(srcTauriDir)
+	return cfg, warnings, err
+}
+
+// TranslateConfigWithJSON reads src-tauri/tauri.conf.json and returns both the
+// validated core.Config and formatted gouri.conf.json bytes preserving supported
+// Tauri window metadata fields (visible, minWidth, minHeight, titleBarStyle,
+// hiddenTitle, transparent) when present.
+func TranslateConfigWithJSON(srcTauriDir string) (core.Config, []byte, []string, error) {
+	confPath := filepath.Join(srcTauriDir, "tauri.conf.json")
+	data, err := os.ReadFile(confPath)
+	if err != nil {
+		return core.Config{}, nil, nil, fmt.Errorf("read tauri.conf.json: %w", err)
+	}
+	return TranslateConfigBytesWithJSON(data, filepath.Base(filepath.Dir(srcTauriDir)))
+}
+
+// TranslateConfigBytes parses Tauri configuration JSON bytes into a validated core.Config.
+func TranslateConfigBytes(data []byte, fallbackName string) (core.Config, []string, error) {
+	cfg, _, warnings, err := TranslateConfigBytesWithJSON(data, fallbackName)
+	return cfg, warnings, err
+}
+
+// TranslateConfigBytesWithJSON parses Tauri configuration JSON bytes into a validated
+// core.Config and formatted gouri.conf.json bytes preserving optional window metadata.
+func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config, []byte, []string, error) {
+	var raw tauriConfigRaw
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return core.Config{}, nil, nil, fmt.Errorf("parse tauri.conf.json: %w", err)
+	}
+
+	var warnings []string
+
+	productName := strings.TrimSpace(raw.ProductName)
+	if productName == "" && raw.Package != nil {
+		productName = strings.TrimSpace(raw.Package.ProductName)
+	}
+	if productName == "" {
+		if strings.TrimSpace(fallbackName) != "" && fallbackName != "." && fallbackName != string(filepath.Separator) {
+			productName = fallbackName
+		} else {
+			productName = defaultProductPrefix
+		}
+		warnings = append(warnings, fmt.Sprintf("missing productName in tauri.conf.json; defaulted to %q", productName))
+	}
+
+	version := strings.TrimSpace(raw.Version)
+	if version == "" && raw.Package != nil {
+		version = strings.TrimSpace(raw.Package.Version)
+	}
+	if version == "" {
+		version = core.DefaultVersion
+		warnings = append(warnings, fmt.Sprintf("missing version in tauri.conf.json; defaulted to %q", version))
+	}
+
+	identifier := strings.TrimSpace(raw.Identifier)
+	if identifier == "" && raw.Tauri != nil && raw.Tauri.Bundle != nil {
+		identifier = strings.TrimSpace(raw.Tauri.Bundle.Identifier)
+	}
+	if identifier == "" {
+		identifier = defaultIdentifier
+		warnings = append(warnings, fmt.Sprintf("missing identifier in tauri.conf.json; defaulted to %q", identifier))
+	}
+
+	var buildCfg core.BuildConfig
+	if raw.Build != nil {
+		buildCfg.DevURL = firstNonEmpty(raw.Build.DevURL, raw.Build.DevPath)
+		buildCfg.FrontendDist = firstNonEmpty(raw.Build.FrontendDist, raw.Build.DistDir)
+	}
+	if strings.TrimSpace(buildCfg.FrontendDist) == "" {
+		buildCfg.FrontendDist = core.DefaultFrontendDist
+	}
+
+	var rawWindows []tauriWindowRaw
+	if raw.App != nil && len(raw.App.Windows) > 0 {
+		rawWindows = raw.App.Windows
+	} else if raw.Tauri != nil && len(raw.Tauri.Windows) > 0 {
+		rawWindows = raw.Tauri.Windows
+	}
+
+	windows := make([]core.WindowOptions, 0, len(rawWindows))
+	for _, w := range rawWindows {
+		resizable := true
+		if w.Resizable != nil {
+			resizable = *w.Resizable
+		}
+		var visible *bool
+		if w.Visible != nil {
+			v := *w.Visible
+			visible = &v
+		}
+		windows = append(windows, core.WindowOptions{
+			Label:         strings.TrimSpace(w.Label),
+			Title:         strings.TrimSpace(w.Title),
+			Width:         w.Width,
+			Height:        w.Height,
+			MinWidth:      w.MinWidth,
+			MinHeight:     w.MinHeight,
+			Resizable:     resizable,
+			Visible:       visible,
+			TitleBarStyle: strings.TrimSpace(w.TitleBarStyle),
+			HiddenTitle:   w.HiddenTitle != nil && *w.HiddenTitle,
+			Transparent:   w.Transparent != nil && *w.Transparent,
+			URL:           strings.TrimSpace(w.URL),
+		})
+	}
+
+	var rawCSP json.RawMessage
+	if raw.App != nil && raw.App.Security != nil && len(raw.App.Security.CSP) > 0 {
+		rawCSP = raw.App.Security.CSP
+	} else if raw.Tauri != nil && raw.Tauri.Security != nil && len(raw.Tauri.Security.CSP) > 0 {
+		rawCSP = raw.Tauri.Security.CSP
+	}
+
+	csp, cspWarnings := normalizeCSP(rawCSP)
+	warnings = append(warnings, cspWarnings...)
+
+	var rawIcons []string
+	if raw.Bundle != nil && len(raw.Bundle.Icon) > 0 {
+		rawIcons = raw.Bundle.Icon
+	} else if raw.Tauri != nil && raw.Tauri.Bundle != nil && len(raw.Tauri.Bundle.Icon) > 0 {
+		rawIcons = raw.Tauri.Bundle.Icon
+	}
+	bundleIcons := normalizeBundleIcons(rawIcons)
+
+	cfg := core.Config{
+		Schema:      defaultSchemaURL,
+		ProductName: productName,
+		Version:     version,
+		Identifier:  identifier,
+		Build:       buildCfg,
+		App: core.AppConfig{
+			Windows: windows,
+			Security: core.SecurityConfig{
+				CSP: csp,
+			},
+		},
+		Bundle: core.BundleConfig{
+			Icon: bundleIcons,
+		},
+	}
+
+	// Validate and apply core defaults cleanly.
+	encoded, err := json.Marshal(cfg)
+	if err != nil {
+		return core.Config{}, nil, warnings, fmt.Errorf("marshal core config: %w", err)
+	}
+	validated, err := core.ParseConfig(encoded)
+	if err != nil {
+		return core.Config{}, nil, warnings, fmt.Errorf("validate core config: %w", err)
+	}
+	validated.Schema = defaultSchemaURL
+
+	confBytes, err := marshalConfigWithWindowExtras(validated, rawWindows)
+	if err != nil {
+		return core.Config{}, nil, warnings, fmt.Errorf("marshal gouri.conf.json: %w", err)
+	}
+	return validated, confBytes, warnings, nil
+}
+
+type windowConfigOut struct {
+	Label         string `json:"label"`
+	Title         string `json:"title"`
+	Width         int    `json:"width"`
+	Height        int    `json:"height"`
+	MinWidth      int    `json:"minWidth,omitempty"`
+	MinHeight     int    `json:"minHeight,omitempty"`
+	Resizable     bool   `json:"resizable"`
+	Visible       *bool  `json:"visible,omitempty"`
+	TitleBarStyle string `json:"titleBarStyle,omitempty"`
+	HiddenTitle   *bool  `json:"hiddenTitle,omitempty"`
+	Transparent   *bool  `json:"transparent,omitempty"`
+	URL           string `json:"url,omitempty"`
+}
+
+type configJSONOut struct {
+	Schema      string           `json:"$schema,omitempty"`
+	ProductName string           `json:"productName"`
+	Version     string           `json:"version"`
+	Identifier  string           `json:"identifier"`
+	Build       core.BuildConfig `json:"build"`
+	App         struct {
+		Windows  []windowConfigOut   `json:"windows"`
+		Security core.SecurityConfig `json:"security"`
+	} `json:"app"`
+	Bundle *core.BundleConfig `json:"bundle,omitempty"`
+}
+
+func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw) ([]byte, error) {
+	var out configJSONOut
+	out.Schema = cfg.Schema
+	out.ProductName = cfg.ProductName
+	out.Version = cfg.Version
+	out.Identifier = cfg.Identifier
+	out.Build = cfg.Build
+	out.App.Security = cfg.App.Security
+	if len(cfg.Bundle.Icon) > 0 {
+		b := cfg.Bundle
+		out.Bundle = &b
+	}
+	out.App.Windows = make([]windowConfigOut, len(cfg.App.Windows))
+	for i, w := range cfg.App.Windows {
+		win := windowConfigOut{
+			Label:         w.Label,
+			Title:         w.Title,
+			Width:         w.Width,
+			Height:        w.Height,
+			MinWidth:      w.MinWidth,
+			MinHeight:     w.MinHeight,
+			Resizable:     w.Resizable,
+			Visible:       w.Visible,
+			TitleBarStyle: w.TitleBarStyle,
+			URL:           w.URL,
+		}
+		if w.HiddenTitle {
+			v := true
+			win.HiddenTitle = &v
+		}
+		if w.Transparent {
+			v := true
+			win.Transparent = &v
+		}
+		if i < len(rawWindows) {
+			rw := rawWindows[i]
+			if rw.HiddenTitle != nil {
+				win.HiddenTitle = rw.HiddenTitle
+			}
+			if rw.Transparent != nil {
+				win.Transparent = rw.Transparent
+			}
+		}
+		out.App.Windows[i] = win
+	}
+	confBytes, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(confBytes, '\n'), nil
+}
+
+func normalizeCSP(raw json.RawMessage) (string, []string) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return "", nil
+	}
+
+	var warnings []string
+	var csp string
+
+	var asStr string
+	if err := json.Unmarshal(raw, &asStr); err == nil {
+		csp = strings.TrimSpace(asStr)
+	} else {
+		var asMap map[string]any
+		if err := json.Unmarshal(raw, &asMap); err == nil {
+			keys := make([]string, 0, len(asMap))
+			for k := range asMap {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			parts := make([]string, 0, len(keys))
+			for _, k := range keys {
+				val := formatCSPDirectiveValue(asMap[k])
+				if val != "" {
+					parts = append(parts, k+" "+val)
+				} else {
+					parts = append(parts, k)
+				}
+			}
+			csp = strings.Join(parts, "; ")
+		} else {
+			warnings = append(warnings, "could not parse app.security.csp; leaving CSP empty")
+			return "", warnings
+		}
+	}
+
+	if csp == "" {
+		return "", warnings
+	}
+
+	return ensureGouriSchemeInCSP(csp), warnings
+}
+
+func formatCSPDirectiveValue(v any) string {
+	switch val := v.(type) {
+	case string:
+		return strings.TrimSpace(val)
+	case []any:
+		items := make([]string, 0, len(val))
+		for _, item := range val {
+			if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+				items = append(items, strings.TrimSpace(s))
+			}
+		}
+		return strings.Join(items, " ")
+	default:
+		return ""
+	}
+}
+
+var cspCompatMediaConnectImgSources = []string{
+	"gouri:",
+	"asset:",
+	"http://asset.localhost",
+	"https://asset.localhost",
+	"http://127.0.0.1:*",
+	"blob:",
+	"data:",
+}
+
+type cspDirective struct {
+	name      string
+	lowerName string
+	tokens    []string
+	seen      map[string]struct{}
+}
+
+func (d *cspDirective) addToken(tok string) {
+	trimmed := strings.TrimSpace(tok)
+	if trimmed == "" {
+		return
+	}
+	key := cspTokenDedupKey(trimmed)
+	if _, dup := d.seen[key]; dup {
+		return
+	}
+	d.seen[key] = struct{}{}
+	d.tokens = append(d.tokens, trimmed)
+}
+
+func ensureGouriSchemeInCSP(csp string) string {
+	rawDirectives := strings.Split(csp, ";")
+	directives := make([]*cspDirective, 0, len(rawDirectives)+3)
+	byName := make(map[string]*cspDirective, len(rawDirectives)+3)
+	hasGouri := false
+
+	for _, raw := range rawDirectives {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		fields := strings.Fields(trimmed)
+		if len(fields) == 0 {
+			continue
+		}
+		name := fields[0]
+		lowerName := strings.ToLower(name)
+		dir, exists := byName[lowerName]
+		if !exists {
+			dir = &cspDirective{
+				name:      name,
+				lowerName: lowerName,
+				seen:      make(map[string]struct{}, len(fields)),
+			}
+			directives = append(directives, dir)
+			byName[lowerName] = dir
+		}
+		for _, tok := range fields[1:] {
+			dir.addToken(tok)
+			if strings.EqualFold(strings.TrimSpace(tok), "gouri:") {
+				hasGouri = true
+			}
+		}
+	}
+
+	if len(directives) == 0 {
+		return ""
+	}
+
+	defaultDir := byName["default-src"]
+	hasActiveDefaultSrc := defaultDir != nil && !isCSPNoneOnly(defaultDir.tokens)
+	if hasActiveDefaultSrc {
+		if _, ok := defaultDir.seen["gouri:"]; !ok {
+			defaultDir.addToken("gouri:")
+		}
+		hasGouri = true
+	}
+
+	for _, targetName := range []string{"img-src", "media-src", "connect-src"} {
+		if dir, exists := byName[targetName]; exists {
+			if !isCSPNoneOnly(dir.tokens) {
+				for _, compat := range cspCompatMediaConnectImgSources {
+					dir.addToken(compat)
+				}
+				hasGouri = true
+			}
+			continue
+		}
+		if hasActiveDefaultSrc {
+			dir := &cspDirective{
+				name:      targetName,
+				lowerName: targetName,
+				seen:      make(map[string]struct{}, len(defaultDir.tokens)+len(cspCompatMediaConnectImgSources)),
+			}
+			for _, tok := range defaultDir.tokens {
+				dir.addToken(tok)
+			}
+			for _, compat := range cspCompatMediaConnectImgSources {
+				dir.addToken(compat)
+			}
+			directives = append(directives, dir)
+			byName[targetName] = dir
+			hasGouri = true
+		}
+	}
+
+	if !hasGouri {
+		if scriptDir, exists := byName["script-src"]; exists && !isCSPNoneOnly(scriptDir.tokens) {
+			scriptDir.addToken("gouri:")
+			hasGouri = true
+		}
+	}
+	if !hasGouri {
+		defaultDir = &cspDirective{
+			name:      "default-src",
+			lowerName: "default-src",
+			seen:      make(map[string]struct{}, 2),
+		}
+		defaultDir.addToken("'self'")
+		defaultDir.addToken("gouri:")
+		directives = append(directives, defaultDir)
+		for _, targetName := range []string{"img-src", "media-src", "connect-src"} {
+			if _, exists := byName[targetName]; exists {
+				continue
+			}
+			dir := &cspDirective{
+				name:      targetName,
+				lowerName: targetName,
+				seen:      make(map[string]struct{}, len(cspCompatMediaConnectImgSources)+1),
+			}
+			dir.addToken("'self'")
+			for _, compat := range cspCompatMediaConnectImgSources {
+				dir.addToken(compat)
+			}
+			directives = append(directives, dir)
+		}
+	}
+
+	rendered := make([]string, 0, len(directives))
+	for _, dir := range directives {
+		if len(dir.tokens) == 0 {
+			rendered = append(rendered, dir.name)
+			continue
+		}
+		rendered = append(rendered, dir.name+" "+strings.Join(dir.tokens, " "))
+	}
+	return strings.Join(rendered, "; ")
+}
+
+func cspTokenDedupKey(tok string) string {
+	lower := strings.ToLower(strings.TrimSpace(tok))
+	switch lower {
+	case "gouri:", "asset:", "ipc:", "tauri:", "data:", "blob:", "https:", "http:", "ws:", "wss:",
+		"'self'", "'none'", "'unsafe-inline'", "'unsafe-eval'", "'strict-dynamic'",
+		"http://asset.localhost", "https://asset.localhost",
+		"http://ipc.localhost", "https://ipc.localhost",
+		"http://tauri.localhost", "https://tauri.localhost",
+		"http://127.0.0.1:*":
+		return lower
+	default:
+		return strings.TrimSpace(tok)
+	}
+}
+
+func isCSPNoneOnly(sources []string) bool {
+	return len(sources) == 1 && strings.EqualFold(sources[0], "'none'")
+}
+
+type capabilityFileRaw struct {
+	Identifier  string            `json:"identifier"`
+	Permissions []json.RawMessage `json:"permissions"`
+}
+
+// ScanCapabilities scans <srcTauriDir>/capabilities/*.json and maps detected Tauri
+// permissions to Gouri built-in plugins deterministically.
+func ScanCapabilities(srcTauriDir string) ([]CapabilityMapping, []string, error) {
+	capDir := filepath.Join(srcTauriDir, "capabilities")
+	entries, err := os.ReadDir(capDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil, nil
+		}
+		return nil, nil, fmt.Errorf("read capabilities dir: %w", err)
+	}
+
+	var files []string
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".json") {
+			files = append(files, entry.Name())
+		}
+	}
+	sort.Strings(files)
+
+	var mappings []CapabilityMapping
+	var warnings []string
+
+	for _, name := range files {
+		fullPath := filepath.Join(capDir, name)
+		data, err := os.ReadFile(fullPath)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("failed to read capability file %s: %v", name, err))
+			continue
+		}
+
+		var raw capabilityFileRaw
+		if err := json.Unmarshal(data, &raw); err != nil {
+			warnings = append(warnings, fmt.Sprintf("failed to parse capability file %s: %v", name, err))
+			continue
+		}
+
+		for _, permRaw := range raw.Permissions {
+			permName := extractPermissionName(permRaw)
+			if permName == "" {
+				continue
+			}
+			plugin, supported, note := mapTauriPermission(permName)
+			mappings = append(mappings, CapabilityMapping{
+				CapabilityFile: filepath.ToSlash(filepath.Join("capabilities", name)),
+				CapabilityID:   raw.Identifier,
+				Permission:     permName,
+				GouriPlugin:    plugin,
+				Supported:      supported,
+				Note:           note,
+			})
+		}
+	}
+
+	sort.Slice(mappings, func(i, j int) bool {
+		if mappings[i].CapabilityFile != mappings[j].CapabilityFile {
+			return mappings[i].CapabilityFile < mappings[j].CapabilityFile
+		}
+		return mappings[i].Permission < mappings[j].Permission
+	})
+
+	return mappings, warnings, nil
+}
+
+func extractPermissionName(raw json.RawMessage) string {
+	var asStr string
+	if err := json.Unmarshal(raw, &asStr); err == nil {
+		return strings.TrimSpace(asStr)
+	}
+	var asObj struct {
+		Identifier string `json:"identifier"`
+	}
+	if err := json.Unmarshal(raw, &asObj); err == nil {
+		return strings.TrimSpace(asObj.Identifier)
+	}
+	return ""
+}
+
+func mapTauriPermission(perm string) (gouriPlugin string, supported bool, note string) {
+	lower := strings.ToLower(strings.TrimSpace(perm))
+	prefix, action, _ := strings.Cut(lower, ":")
+
+	switch prefix {
+	case "core":
+		return "core", true, "Built-in Gouri core IPC/window runtime"
+	case "dialog":
+		switch {
+		case strings.Contains(action, "save"):
+			return "plugin:dialog|save", true, "Mapped from Tauri dialog permission"
+		case strings.Contains(action, "message"), strings.Contains(action, "ask"), strings.Contains(action, "confirm"):
+			return "plugin:dialog|message", true, "Mapped from Tauri dialog permission"
+		default:
+			return "plugin:dialog|open", true, "Mapped from Tauri dialog permission"
+		}
+	case "fs":
+		switch {
+		case strings.Contains(action, "write-text"):
+			return "plugin:fs|writeTextFile", true, "Mapped from Tauri fs permission"
+		case strings.Contains(action, "read-dir"):
+			return "plugin:fs|readDir", true, "Mapped from Tauri fs permission"
+		case strings.Contains(action, "write"):
+			return "plugin:fs|writeFile", true, "Mapped from Tauri fs permission"
+		default:
+			return "plugin:fs|readTextFile", true, "Mapped from Tauri fs permission"
+		}
+	case "clipboard", "clipboard-manager":
+		switch {
+		case strings.Contains(action, "read"):
+			return "plugin:clipboard|readText", true, "Mapped from Tauri clipboard permission"
+		default:
+			return "plugin:clipboard|writeText", true, "Mapped from Tauri clipboard permission"
+		}
+	case "shell", "opener":
+		return "plugin:shell|open", true, "Mapped from Tauri shell/opener permission"
+	case "notification":
+		return "plugin:notification|send", true, "Mapped from Tauri notification permission"
+	case "os":
+		return "plugin:os|platform", true, "Mapped from Tauri os permission"
+	case "process":
+		if strings.Contains(action, "exit") {
+			return "plugin:process|exit", true, "Mapped from Tauri process permission"
+		}
+		return "plugin:process|relaunch", true, "Mapped from Tauri process permission"
+	case "updater":
+		return "plugin:updater|check", true, "Mapped from Tauri updater permission"
+	case "window-state":
+		return "plugin:window|*", true, "Mapped from Tauri window-state permission (window plugin commands)"
+	default:
+		return "", false, fmt.Sprintf("No built-in Gouri plugin mapping for %q; review manually", perm)
+	}
+}
+
+func normalizeBundleIcons(icons []string) []string {
+	if len(icons) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(icons))
+	out := make([]string, 0, len(icons))
+	for _, raw := range icons {
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			continue
+		}
+		p = strings.ReplaceAll(p, "\\", "/")
+		p = path.Clean(p)
+		if p == "" || p == "." {
+			continue
+		}
+		if _, dup := seen[p]; dup {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if trimmed := strings.TrimSpace(v); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}

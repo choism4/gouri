@@ -1,0 +1,799 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+// BuildReport describes the result of `gouri build`.
+type BuildReport struct {
+	ProductName        string   `json:"productName"`
+	Identifier         string   `json:"identifier"`
+	Version            string   `json:"version"`
+	BundlePath         string   `json:"bundlePath"`
+	BinaryPath         string   `json:"binaryPath"`
+	PlistPath          string   `json:"plistPath"`
+	BinaryBytes        int64    `json:"binaryBytes"`
+	BuildDurationMs    int64    `json:"buildDurationMs"`
+	FrontendDistSynced bool     `json:"frontendDistSynced"`
+	IconBundled        bool     `json:"iconBundled"`
+	FrameworksBundled  []string `json:"frameworksBundled,omitempty"`
+}
+
+// RunBuild executes the `gouri build` subcommand.
+func RunBuild(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("build", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
+	dir := fs.String("dir", ".", "Path to the Gouri application directory")
+	outDir := fs.String("out", "", "Output directory for the .app bundle (defaults to <dir>/build)")
+	jsonOut := fs.Bool("json", false, "Emit structured JSON build report to stdout")
+
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--json]")
+		fs.PrintDefaults()
+	}
+
+	reordered := reorderFlagsFirst(args, map[string]bool{
+		"dir": true,
+		"out": true,
+	})
+	if err := fs.Parse(reordered); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if len(fs.Args()) > 0 {
+		return fmt.Errorf("unexpected extra arguments: %s", strings.Join(fs.Args(), " "))
+	}
+
+	absDir, err := filepath.Abs(*dir)
+	if err != nil {
+		return fmt.Errorf("resolve project dir: %w", err)
+	}
+
+	cfgPath := filepath.Join(absDir, "gouri.conf.json")
+	cfg, err := core.LoadConfig(cfgPath)
+	if err != nil {
+		return err
+	}
+
+	resolvedOut := strings.TrimSpace(*outDir)
+	if resolvedOut == "" {
+		resolvedOut = filepath.Join(absDir, "build")
+	} else {
+		resolvedOut, err = filepath.Abs(resolvedOut)
+		if err != nil {
+			return fmt.Errorf("resolve output dir: %w", err)
+		}
+	}
+
+	bundleName := sanitizeBundleName(cfg.ProductName)
+	binaryName := sanitizeBinaryName(cfg.ProductName)
+	bundlePath := filepath.Join(resolvedOut, bundleName+".app")
+	contentsPath := filepath.Join(bundlePath, "Contents")
+	macOSPath := filepath.Join(contentsPath, "MacOS")
+	binaryPath := filepath.Join(macOSPath, binaryName)
+	plistPath := filepath.Join(contentsPath, "Info.plist")
+
+	if err := os.MkdirAll(macOSPath, 0o755); err != nil {
+		return fmt.Errorf("create bundle directories: %w", err)
+	}
+
+	start := time.Now()
+	synced, syncedFrom, err := syncFrontendDist(absDir, cfg.Build.FrontendDist)
+	if err != nil {
+		return fmt.Errorf("sync frontendDist: %w", err)
+	}
+	if err := runGoBuild(absDir, binaryPath, true); err != nil {
+		return err
+	}
+	if err := os.Chmod(binaryPath, 0o755); err != nil {
+		return fmt.Errorf("chmod binary: %w", err)
+	}
+
+	iconBundled, iconFile, err := bundleAppIcon(absDir, cfg, contentsPath)
+	if err != nil {
+		return fmt.Errorf("bundle app icon: %w", err)
+	}
+
+	frameworksBundled, err := bundleFrameworks(absDir, cfg, contentsPath)
+	if err != nil {
+		return fmt.Errorf("bundle frameworks: %w", err)
+	}
+
+	plistContent, err := renderInfoPlist(cfg, binaryName, iconBundled)
+	if err != nil {
+		return fmt.Errorf("render Info.plist: %w", err)
+	}
+	if err := os.WriteFile(plistPath, []byte(plistContent), 0o644); err != nil {
+		return fmt.Errorf("write Info.plist: %w", err)
+	}
+
+	now := time.Now()
+	_ = os.Chtimes(bundlePath, now, now)
+
+	info, err := os.Stat(binaryPath)
+	if err != nil {
+		return fmt.Errorf("stat built binary: %w", err)
+	}
+
+	report := BuildReport{
+		ProductName:        cfg.ProductName,
+		Identifier:         cfg.Identifier,
+		Version:            cfg.Version,
+		BundlePath:         bundlePath,
+		BinaryPath:         binaryPath,
+		PlistPath:          plistPath,
+		BinaryBytes:        info.Size(),
+		BuildDurationMs:    time.Since(start).Milliseconds(),
+		FrontendDistSynced: synced,
+		IconBundled:        iconBundled,
+		FrameworksBundled:  frameworksBundled,
+	}
+
+	if *jsonOut {
+		return encodeJSON(stdout, report)
+	}
+
+	fmt.Fprintf(stdout, "Gouri build complete (%d ms)\n", report.BuildDurationMs)
+	fmt.Fprintf(stdout, "  Product: %s (%s)\n", report.ProductName, report.Version)
+	if synced {
+		fmt.Fprintf(stdout, "  Synced:  %s -> %s\n", syncedFrom, filepath.Join(absDir, "dist"))
+	}
+	if iconBundled {
+		fmt.Fprintf(stdout, "  Icon:    %s\n", iconFile)
+	}
+	if len(frameworksBundled) > 0 {
+		fmt.Fprintf(stdout, "  Frameworks: %s\n", strings.Join(frameworksBundled, ", "))
+	}
+	fmt.Fprintf(stdout, "  Bundle:  %s\n", report.BundlePath)
+	fmt.Fprintf(stdout, "  Binary:  %s (%d bytes)\n", report.BinaryPath, report.BinaryBytes)
+	fmt.Fprintf(stdout, "  Plist:   %s\n", report.PlistPath)
+	return nil
+}
+
+func goBuildArgs(projectDir, outputBin string, release bool) []string {
+	args := []string{"build"}
+	if needsModModFallback(projectDir) {
+		args = append(args, "-mod=mod")
+	}
+	if release {
+		args = append(args, "-trimpath", "-ldflags=-s -w")
+	}
+	args = append(args, "-o", outputBin, ".")
+	return args
+}
+
+func runGoBuild(projectDir, outputBin string, release bool) error {
+	args := goBuildArgs(projectDir, outputBin, release)
+
+	cmd := exec.Command("go", args...)
+	cmd.Dir = projectDir
+	cmd.Env = goEnv()
+	var outBuf bytes.Buffer
+	cmd.Stdout = &outBuf
+	cmd.Stderr = &outBuf
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(outBuf.String())
+		if msg != "" {
+			return fmt.Errorf("go build failed: %w\n%s", err, msg)
+		}
+		return fmt.Errorf("go build failed: %w", err)
+	}
+	return nil
+}
+
+// needsModModFallback reports whether projectDir (or its enclosing Go module root)
+// contains a non-Go vendor/ directory (a vendor directory without vendor/modules.txt),
+// in which case Go requires -mod=mod to avoid failing on inconsistent vendoring.
+func needsModModFallback(projectDir string) bool {
+	if hasNonGoVendorDir(projectDir) {
+		return true
+	}
+	if modRoot := findGoModRoot(projectDir); modRoot != "" && modRoot != projectDir {
+		return hasNonGoVendorDir(modRoot)
+	}
+	return false
+}
+
+func hasNonGoVendorDir(dir string) bool {
+	vendorDir := filepath.Join(dir, "vendor")
+	info, err := os.Stat(vendorDir)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	_, modErr := os.Stat(filepath.Join(vendorDir, "modules.txt"))
+	return errors.Is(modErr, os.ErrNotExist)
+}
+
+func findGoModRoot(startDir string) string {
+	cur := filepath.Clean(startDir)
+	for {
+		if _, err := os.Stat(filepath.Join(cur, "go.mod")); err == nil {
+			return cur
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return ""
+		}
+		cur = parent
+	}
+}
+
+// goEnv returns process environment variables configured for Zero-Cgo builds and
+// includes a writable GOMODCACHE fallback if the default cache is a dangling symlink.
+func goEnv() []string {
+	env := upsertEnv(os.Environ(), "CGO_ENABLED", "0")
+	if modCache := resolveSafeGoModCache(); modCache != "" {
+		env = upsertEnv(env, "GOMODCACHE", modCache)
+	}
+	return env
+}
+
+func resolveSafeGoModCache() string {
+	cmd := exec.Command("go", "env", "GOMODCACHE")
+	out, err := cmd.Output()
+	if err == nil {
+		cur := strings.TrimSpace(string(out))
+		if cur != "" && !isDanglingSymlink(cur) {
+			return ""
+		}
+	}
+
+	home, err := os.UserHomeDir()
+	if err == nil && home != "" {
+		defaultHomeCache := filepath.Join(home, "go", "pkg", "mod")
+		if err != nil || isDanglingSymlink(defaultHomeCache) || strings.TrimSpace(string(out)) != "" {
+			if xdg := strings.TrimSpace(os.Getenv("XDG_CACHE_HOME")); xdg != "" {
+				return filepath.Join(xdg, "go-mod")
+			}
+			return filepath.Join(home, "Library", "Caches", "go-mod")
+		}
+	}
+	return ""
+}
+
+func isDanglingSymlink(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	_, statErr := os.Stat(path)
+	return statErr != nil
+}
+
+func upsertEnv(env []string, key, value string) []string {
+	prefix := key + "="
+	out := make([]string, 0, len(env)+1)
+	replaced := false
+	for _, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			if !replaced {
+				out = append(out, prefix+value)
+				replaced = true
+			}
+			continue
+		}
+		out = append(out, entry)
+	}
+	if !replaced {
+		out = append(out, prefix+value)
+	}
+	return out
+}
+
+func renderInfoPlist(cfg core.Config, executableName string, iconBundled bool) (string, error) {
+	esc := func(s string) (string, error) {
+		var buf bytes.Buffer
+		if err := xml.EscapeText(&buf, []byte(s)); err != nil {
+			return "", err
+		}
+		return buf.String(), nil
+	}
+
+	name, err := esc(cfg.ProductName)
+	if err != nil {
+		return "", err
+	}
+	id, err := esc(cfg.Identifier)
+	if err != nil {
+		return "", err
+	}
+	ver, err := esc(cfg.Version)
+	if err != nil {
+		return "", err
+	}
+	exe, err := esc(executableName)
+	if err != nil {
+		return "", err
+	}
+
+	iconEntry := ""
+	if iconBundled {
+		iconEntry = "\n  <key>CFBundleIconFile</key>\n  <string>AppIcon</string>"
+	}
+
+	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>%s</string>
+  <key>CFBundleDisplayName</key>
+  <string>%s</string>
+  <key>CFBundleIdentifier</key>
+  <string>%s</string>
+  <key>CFBundleVersion</key>
+  <string>%s</string>
+  <key>CFBundleShortVersionString</key>
+  <string>%s</string>
+  <key>CFBundleExecutable</key>
+  <string>%s</string>%s
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>LSMinimumSystemVersion</key>
+  <string>12.0</string>
+</dict>
+</plist>
+`, name, name, id, ver, ver, exe, iconEntry), nil
+}
+
+func bundleAppIcon(appDir string, cfg core.Config, contentsDir string) (iconBundled bool, iconFile string, err error) {
+	srcPath := findIconSource(appDir, cfg.Bundle.Icon)
+	if srcPath == "" {
+		return false, "", nil
+	}
+
+	dstIcns := filepath.Join(contentsDir, "Resources", "AppIcon.icns")
+	if strings.EqualFold(filepath.Ext(srcPath), ".icns") {
+		if err := copyRegularFile(srcPath, dstIcns); err != nil {
+			return false, "", fmt.Errorf("copy icns %q: %w", srcPath, err)
+		}
+		return true, dstIcns, nil
+	}
+
+	if err := generateICNSFromPNG(srcPath, dstIcns); err != nil {
+		return false, "", err
+	}
+	return true, dstIcns, nil
+}
+
+func findIconSource(appDir string, configured []string) string {
+	var icnsEntries []string
+	var pngEntries []string
+
+	if len(configured) > 0 {
+		for _, raw := range configured {
+			trimmed := strings.TrimSpace(raw)
+			if trimmed == "" {
+				continue
+			}
+			ext := strings.ToLower(filepath.Ext(trimmed))
+			switch ext {
+			case ".icns":
+				icnsEntries = append(icnsEntries, trimmed)
+			case ".png":
+				pngEntries = append(pngEntries, trimmed)
+			}
+		}
+		sort.SliceStable(pngEntries, func(i, j int) bool {
+			return pngPriority(pngEntries[i]) < pngPriority(pngEntries[j])
+		})
+	} else {
+		icnsEntries = []string{
+			filepath.Join("icons", "icon.icns"),
+			filepath.Join("..", "src-tauri", "icons", "icon.icns"),
+		}
+		pngEntries = []string{
+			filepath.Join("icons", "icon.png"),
+			filepath.Join("..", "src-tauri", "icons", "icon.png"),
+		}
+	}
+
+	for _, entry := range append(icnsEntries, pngEntries...) {
+		for _, cand := range resolveIconCandidates(appDir, entry, len(configured) > 0) {
+			if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+				return cand
+			}
+		}
+	}
+	return ""
+}
+
+func resolveIconCandidates(appDir, entry string, includeSrcTauriFallback bool) []string {
+	if filepath.IsAbs(entry) {
+		return []string{filepath.Clean(entry)}
+	}
+	native := filepath.FromSlash(entry)
+	candidates := []string{filepath.Clean(filepath.Join(appDir, native))}
+	if includeSrcTauriFallback {
+		candidates = append(candidates, filepath.Clean(filepath.Join(appDir, "..", "src-tauri", native)))
+	}
+	return candidates
+}
+
+func pngPriority(p string) int {
+	lower := strings.ToLower(filepath.Base(p))
+	switch {
+	case strings.Contains(lower, "1024") || strings.Contains(lower, "512x512@2x"):
+		return 0
+	case strings.Contains(lower, "512") || strings.Contains(lower, "256x256@2x"):
+		return 1
+	case lower == "icon.png":
+		return 2
+	case strings.Contains(lower, "256") || strings.Contains(lower, "128x128@2x"):
+		return 3
+	case strings.Contains(lower, "128"):
+		return 4
+	default:
+		return 5
+	}
+}
+
+func generateICNSFromPNG(srcPNG, dstICNS string) error {
+	if runtime.GOOS != "darwin" {
+		return fmt.Errorf("generating .icns from %q requires macOS sips and iconutil", srcPNG)
+	}
+	tmpRoot, err := os.MkdirTemp("", "gouri-iconset-*")
+	if err != nil {
+		return fmt.Errorf("create temp iconset dir: %w", err)
+	}
+	defer os.RemoveAll(tmpRoot)
+
+	iconsetDir := filepath.Join(tmpRoot, "AppIcon.iconset")
+	if err := os.MkdirAll(iconsetDir, 0o755); err != nil {
+		return fmt.Errorf("mkdir iconset: %w", err)
+	}
+
+	specs := []struct {
+		size int
+		name string
+	}{
+		{16, "icon_16x16.png"},
+		{32, "icon_16x16@2x.png"},
+		{32, "icon_32x32.png"},
+		{64, "icon_32x32@2x.png"},
+		{128, "icon_128x128.png"},
+		{256, "icon_128x128@2x.png"},
+		{256, "icon_256x256.png"},
+		{512, "icon_256x256@2x.png"},
+		{512, "icon_512x512.png"},
+		{1024, "icon_512x512@2x.png"},
+	}
+
+	for _, spec := range specs {
+		px := strconv.Itoa(spec.size)
+		outPNG := filepath.Join(iconsetDir, spec.name)
+		cmd := exec.Command("sips", "-z", px, px, "-s", "format", "png", srcPNG, "--out", outPNG)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("sips %s (%dx%d): %w\n%s", spec.name, spec.size, spec.size, err, strings.TrimSpace(string(out)))
+		}
+	}
+
+	if err := os.MkdirAll(filepath.Dir(dstICNS), 0o755); err != nil {
+		return fmt.Errorf("mkdir Resources: %w", err)
+	}
+	cmd := exec.Command("iconutil", "-c", "icns", iconsetDir, "-o", dstICNS)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("iconutil failed: %w\n%s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func bundleFrameworks(appDir string, cfg core.Config, contentsDir string) ([]string, error) {
+	var sources []string
+	seenNames := make(map[string]struct{})
+
+	addSource := func(src string, explicit bool) error {
+		info, err := os.Stat(src)
+		if err != nil {
+			if explicit {
+				return fmt.Errorf("stat framework %q: %w", src, err)
+			}
+			return nil
+		}
+		if !info.Mode().IsRegular() {
+			if explicit {
+				return fmt.Errorf("framework %q is not a regular file", src)
+			}
+			return nil
+		}
+		base := filepath.Base(src)
+		if _, dup := seenNames[base]; dup {
+			return nil
+		}
+		seenNames[base] = struct{}{}
+		sources = append(sources, src)
+		return nil
+	}
+
+	for _, raw := range cfg.Bundle.Frameworks {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		src := filepath.Clean(filepath.FromSlash(trimmed))
+		if !filepath.IsAbs(src) {
+			src = filepath.Clean(filepath.Join(appDir, src))
+		}
+		if info, statErr := os.Stat(src); statErr == nil && info.IsDir() {
+			entries, readErr := os.ReadDir(src)
+			if readErr != nil {
+				return nil, fmt.Errorf("read frameworks dir %q: %w", src, readErr)
+			}
+			for _, entry := range entries {
+				if strings.EqualFold(filepath.Ext(entry.Name()), ".dylib") {
+					if err := addSource(filepath.Join(src, entry.Name()), false); err != nil {
+						return nil, err
+					}
+				}
+			}
+			continue
+		}
+		if err := addSource(src, true); err != nil {
+			return nil, err
+		}
+	}
+
+	for _, searchDir := range []string{
+		appDir,
+		filepath.Join(appDir, "frameworks"),
+		filepath.Join(appDir, "lib"),
+		filepath.Join(appDir, "build"),
+	} {
+		entries, err := os.ReadDir(searchDir)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return nil, fmt.Errorf("read frameworks dir %q: %w", searchDir, err)
+		}
+		for _, entry := range entries {
+			if strings.EqualFold(filepath.Ext(entry.Name()), ".dylib") {
+				if err := addSource(filepath.Join(searchDir, entry.Name()), false); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+
+	frameworksDir := filepath.Join(contentsDir, "Frameworks")
+	if existing, err := os.ReadDir(frameworksDir); err == nil {
+		for _, entry := range existing {
+			if strings.EqualFold(filepath.Ext(entry.Name()), ".dylib") {
+				if _, keep := seenNames[entry.Name()]; !keep {
+					_ = os.Remove(filepath.Join(frameworksDir, entry.Name()))
+				}
+			}
+		}
+	}
+
+	if len(sources) == 0 {
+		return nil, nil
+	}
+
+	if err := os.MkdirAll(frameworksDir, 0o755); err != nil {
+		return nil, fmt.Errorf("create Frameworks dir: %w", err)
+	}
+
+	bundled := make([]string, 0, len(sources))
+	for _, src := range sources {
+		dst := filepath.Join(frameworksDir, filepath.Base(src))
+		linfo, err := os.Lstat(src)
+		if err != nil {
+			return nil, fmt.Errorf("lstat framework %q: %w", src, err)
+		}
+		_ = os.Remove(dst)
+		if linfo.Mode()&os.ModeSymlink != 0 {
+			linkTarget, err := os.Readlink(src)
+			if err != nil {
+				return nil, fmt.Errorf("readlink framework %q: %w", src, err)
+			}
+			relTarget := filepath.Base(linkTarget)
+			if _, ok := seenNames[relTarget]; ok {
+				if err := os.Symlink(relTarget, dst); err != nil {
+					return nil, fmt.Errorf("symlink framework %q -> %q: %w", dst, relTarget, err)
+				}
+				bundled = append(bundled, dst)
+				continue
+			}
+		}
+		if err := copyRegularFile(src, dst); err != nil {
+			return nil, fmt.Errorf("copy framework %q: %w", src, err)
+		}
+		if err := os.Chmod(dst, 0o755); err != nil {
+			return nil, fmt.Errorf("chmod framework %q: %w", dst, err)
+		}
+		bundled = append(bundled, dst)
+	}
+	return bundled, nil
+}
+
+func sanitizeBundleName(name string) string {
+	trimmed := strings.TrimSpace(name)
+	trimmed = strings.ReplaceAll(trimmed, "/", "-")
+	trimmed = strings.ReplaceAll(trimmed, "\\", "-")
+	trimmed = strings.TrimSuffix(trimmed, ".app")
+	if trimmed == "" || trimmed == "." || trimmed == ".." {
+		return "GouriApp"
+	}
+	return trimmed
+}
+
+func sanitizeBinaryName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(name) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		case r == ' ':
+			b.WriteRune('-')
+		}
+	}
+	if b.Len() == 0 {
+		return "gouri-app"
+	}
+	return b.String()
+}
+
+func encodeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
+// syncFrontendDist mirrors a configured build.frontendDist directory (such as "../dist")
+// into <appDir>/dist before `go build` so //go:embed all:dist embeds fresh assets.
+func syncFrontendDist(appDir, frontendDist string) (synced bool, srcDir string, err error) {
+	trimmed := strings.TrimSpace(frontendDist)
+	if trimmed == "" {
+		return false, "", nil
+	}
+	if filepath.IsAbs(trimmed) {
+		srcDir = filepath.Clean(trimmed)
+	} else {
+		srcDir = filepath.Clean(filepath.Join(appDir, trimmed))
+	}
+	dstDir := filepath.Clean(filepath.Join(appDir, "dist"))
+	if srcDir == dstDir {
+		return false, srcDir, nil
+	}
+
+	srcInfo, err := os.Stat(srcDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, srcDir, nil
+		}
+		return false, srcDir, fmt.Errorf("stat frontendDist %q: %w", srcDir, err)
+	}
+	if !srcInfo.IsDir() {
+		return false, srcDir, nil
+	}
+	if dstInfo, dstErr := os.Stat(dstDir); dstErr == nil && os.SameFile(srcInfo, dstInfo) {
+		return false, srcDir, nil
+	}
+
+	if rel, relErr := filepath.Rel(srcDir, dstDir); relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false, srcDir, fmt.Errorf("frontendDist %q contains destination %q", srcDir, dstDir)
+	}
+
+	walkRoot := srcDir
+	if resolvedSrc, evalErr := filepath.EvalSymlinks(srcDir); evalErr == nil {
+		walkRoot = resolvedSrc
+	}
+	if rel, relErr := filepath.Rel(walkRoot, dstDir); relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false, srcDir, fmt.Errorf("frontendDist %q contains destination %q", srcDir, dstDir)
+	}
+
+	entries, err := os.ReadDir(walkRoot)
+	if err != nil {
+		return false, srcDir, fmt.Errorf("read frontendDist %q: %w", srcDir, err)
+	}
+	if len(entries) == 0 {
+		return false, srcDir, nil
+	}
+
+	tmpDst, err := os.MkdirTemp(appDir, ".gouri-dist-sync-*")
+	if err != nil {
+		return false, srcDir, fmt.Errorf("create staging dir: %w", err)
+	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.RemoveAll(tmpDst)
+		}
+	}()
+	if err := os.Chmod(tmpDst, 0o755); err != nil {
+		return false, srcDir, fmt.Errorf("chmod staging dir: %w", err)
+	}
+
+	err = filepath.WalkDir(walkRoot, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, relErr := filepath.Rel(walkRoot, p)
+		if relErr != nil {
+			return relErr
+		}
+		if rel == "." {
+			return nil
+		}
+		target := filepath.Join(tmpDst, rel)
+		if d.Type()&os.ModeSymlink != 0 {
+			info, statErr := os.Stat(p)
+			if statErr != nil || !info.Mode().IsRegular() {
+				return nil
+			}
+			return copyRegularFile(p, target)
+		}
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		return copyRegularFile(p, target)
+	})
+	if err != nil {
+		return false, srcDir, fmt.Errorf("mirror frontendDist %q: %w", srcDir, err)
+	}
+
+	if err := os.RemoveAll(dstDir); err != nil {
+		return false, srcDir, fmt.Errorf("clean %q: %w", dstDir, err)
+	}
+	if err := os.Rename(tmpDst, dstDir); err != nil {
+		return false, srcDir, fmt.Errorf("activate synced dist %q: %w", dstDir, err)
+	}
+	cleanup = false
+	return true, srcDir, nil
+}
+
+func copyRegularFile(srcPath, dstPath string) error {
+	if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
+		return err
+	}
+	in, err := os.Open(srcPath)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	mode := os.FileMode(0o644)
+	if info, statErr := in.Stat(); statErr == nil {
+		mode = (info.Mode().Perm() & 0o755) | 0o600
+	}
+
+	out, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
+}

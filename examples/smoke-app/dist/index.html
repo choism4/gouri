@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Gouri Smoke App</title>
+  <link rel="stylesheet" href="gouri://localhost/style.css">
+</head>
+<body>
+  <main class="panel">
+    <div class="header">
+      <div>
+        <h1>Gouri Smoke App</h1>
+        <p class="subtitle">Zero-Cgo macOS WebKit + Custom Protocol + Binary IPC Verification</p>
+      </div>
+      <span id="status-overall" class="badge">RUNNING</span>
+    </div>
+
+    <section class="checks">
+      <div class="check-row">
+        <span class="check-label">JSON IPC (ping)</span>
+        <span id="status-ipc" class="check-value">pending...</span>
+      </div>
+      <div class="check-row">
+        <span class="check-label">Binary gouri:// (1 MiB ArrayBuffer)</span>
+        <span id="status-binary" class="check-value">pending...</span>
+      </div>
+      <div class="check-row">
+        <span class="check-label">Built-in Plugin (plugin:fs|exists)</span>
+        <span id="status-plugin" class="check-value">pending...</span>
+      </div>
+    </section>
+  </main>
+
+  <script src="gouri://localhost/app.js"></script>
+</body>
+</html>

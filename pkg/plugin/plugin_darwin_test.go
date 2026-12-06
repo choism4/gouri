@@ -1,0 +1,243 @@
+//go:build darwin
+
+package plugin
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
+	pureobjc "github.com/ebitengine/purego/objc"
+)
+
+const darwinChildEnv = "GOURI_PLUGIN_DARWIN_CHILD"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(darwinChildEnv) == "1" {
+		os.Exit(runDarwinPluginChild())
+	}
+	os.Exit(m.Run())
+}
+
+// TestDarwinNativeClipboardAndDialogs runs an isolated accessory-policy NSApplication
+// child process so objc.DispatchMainSync executes on the real macOS main thread without
+// popping up a UI modal or touching the user's generalPasteboard.
+func TestDarwinNativeClipboardAndDialogs(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable() error: %v", err)
+	}
+
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), darwinChildEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("darwin native plugin verification child failed: %v\noutput:\n%s", err, string(out))
+	}
+	if !strings.Contains(string(out), "DARWIN_PLUGIN_VERIFIED") {
+		t.Fatalf("expected DARWIN_PLUGIN_VERIFIED marker, got:\n%s", string(out))
+	}
+	t.Logf("Darwin native plugin verification output:\n%s", strings.TrimSpace(string(out)))
+}
+
+func runDarwinPluginChild() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	if err := objc.LoadFrameworks(); err != nil {
+		fmt.Fprintf(os.Stderr, "LoadFrameworks error: %v\n", err)
+		return 1
+	}
+
+	nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+	if nsApp == 0 {
+		fmt.Fprintln(os.Stderr, "NSApplication sharedApplication returned nil")
+		return 1
+	}
+	// Accessory policy avoids Dock icon / focus stealing during automated tests.
+	nsApp.Send(objc.Sel("setActivationPolicy:"), uintptr(1))
+
+	stopApp := func() {
+		objc.DispatchMainAsync(func() {
+			nsApp.Send(objc.Sel("stop:"), pureobjc.ID(0))
+			event := pureobjc.ID(objc.Class("NSEvent")).Send(
+				objc.Sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"),
+				uintptr(15), // NSEventTypeApplicationDefined
+				objc.NSMakePoint(0, 0),
+				uintptr(0),
+				float64(0),
+				int(0),
+				pureobjc.ID(0),
+				int16(0),
+				int(0),
+				int(0),
+			)
+			if event != 0 {
+				nsApp.Send(objc.Sel("postEvent:atStart:"), event, true)
+			}
+		})
+	}
+
+	watchdog := time.AfterFunc(5*time.Second, func() {
+		fmt.Fprintln(os.Stderr, "darwin plugin verification timed out")
+		stopApp()
+	})
+	defer watchdog.Stop()
+
+	resultCh := make(chan error, 1)
+	go func() {
+		defer stopApp()
+		resultCh <- verifyDarwinPluginsFromBackground()
+	}()
+
+	nsApp.Send(objc.Sel("run"))
+
+	if err := <-resultCh; err != nil {
+		fmt.Fprintf(os.Stderr, "verification error: %v\n", err)
+		return 1
+	}
+	fmt.Println("DARWIN_PLUGIN_VERIFIED")
+	return 0
+}
+
+func verifyDarwinPluginsFromBackground() error {
+	// 1. Verify NSPasteboard roundtrip using an isolated pasteboardWithUniqueName.
+	pbBackend, cleanup, err := newUniquePasteboardBackend()
+	if err != nil {
+		return fmt.Errorf("newUniquePasteboardBackend: %w", err)
+	}
+	defer cleanup()
+
+	r := ipc.NewRouter()
+	if err := RegisterAllOnRouter(r, WithClipboardBackend(pbBackend)); err != nil {
+		return fmt.Errorf("RegisterAllOnRouter: %w", err)
+	}
+
+	samples := []string{
+		"hello gouri pasteboard",
+		"한국어 UTF-8 🚀 café\nline2",
+		"",
+	}
+	for i, want := range samples {
+		writeResp := r.HandleRaw(context.Background(), []byte(fmt.Sprintf(
+			`{"id":"w_%d","cmd":"plugin:clipboard|writeText","args":{"text":%q}}`, i, want,
+		)))
+		if !writeResp.OK {
+			return fmt.Errorf("writeText(%q) failed: %s", want, writeResp.Error)
+		}
+
+		readResp := r.HandleRaw(context.Background(), []byte(fmt.Sprintf(
+			`{"id":"r_%d","cmd":"plugin:clipboard|readText","args":{}}`, i,
+		)))
+		if !readResp.OK {
+			return fmt.Errorf("readText failed: %s", readResp.Error)
+		}
+		got, _ := readResp.Data.(string)
+		if got != want {
+			return fmt.Errorf("pasteboard roundtrip = %q, want %q", got, want)
+		}
+	}
+
+	// 2. Verify NSOpenPanel and NSSavePanel Objective-C classes, selectors, and instantiation
+	// on the main thread via DispatchMainSync without blocking on runModal.
+	var panelErr error
+	objc.DispatchMainSync(func() {
+		openCls := objc.Class("NSOpenPanel")
+		if openCls == 0 {
+			panelErr = fmt.Errorf("NSOpenPanel class not found")
+			return
+		}
+		openPanel := pureobjc.ID(openCls).Send(objc.Sel("openPanel"))
+		if openPanel == 0 {
+			panelErr = fmt.Errorf("[NSOpenPanel openPanel] returned nil")
+			return
+		}
+		for _, selName := range []string{
+			"setCanChooseFiles:",
+			"setCanChooseDirectories:",
+			"setAllowsMultipleSelection:",
+			"setTitle:",
+			"setDirectoryURL:",
+			"runModal",
+			"URLs",
+		} {
+			if !objc.RespondsToSelector(openPanel, objc.Sel(selName)) {
+				panelErr = fmt.Errorf("NSOpenPanel does not respond to %s", selName)
+				return
+			}
+		}
+		openPanel.Send(objc.Sel("setCanChooseFiles:"), true)
+		openPanel.Send(objc.Sel("setCanChooseDirectories:"), false)
+		openPanel.Send(objc.Sel("setAllowsMultipleSelection:"), true)
+		canCreate := true
+		configureSavePanel(openPanel, "Open Test", "/tmp", &canCreate, []FileFilter{
+			{Name: "Text", Extensions: []string{"txt", ".md"}},
+		}, false)
+
+		saveCls := objc.Class("NSSavePanel")
+		if saveCls == 0 {
+			panelErr = fmt.Errorf("NSSavePanel class not found")
+			return
+		}
+		savePanel := pureobjc.ID(saveCls).Send(objc.Sel("savePanel"))
+		if savePanel == 0 {
+			panelErr = fmt.Errorf("[NSSavePanel savePanel] returned nil")
+			return
+		}
+		for _, selName := range []string{
+			"setTitle:",
+			"setDirectoryURL:",
+			"setNameFieldStringValue:",
+			"setCanCreateDirectories:",
+			"runModal",
+			"URL",
+		} {
+			if !objc.RespondsToSelector(savePanel, objc.Sel(selName)) {
+				panelErr = fmt.Errorf("NSSavePanel does not respond to %s", selName)
+				return
+			}
+		}
+		configureSavePanel(savePanel, "Save Test", "/tmp/out.txt", &canCreate, []FileFilter{
+			{Name: "JSON", Extensions: []string{"json"}},
+		}, true)
+
+		// 3. Verify NSAlert class, selectors, and configuration for ask/message dialogs
+		// on the main thread without blocking on runModal.
+		alertCls := objc.Class("NSAlert")
+		if alertCls == 0 {
+			panelErr = fmt.Errorf("NSAlert class not found")
+			return
+		}
+		alert := pureobjc.ID(alertCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+		if alert == 0 {
+			panelErr = fmt.Errorf("[NSAlert alloc init] returned nil")
+			return
+		}
+		defer objc.Release(alert)
+		for _, selName := range []string{
+			"setAlertStyle:",
+			"setMessageText:",
+			"setInformativeText:",
+			"addButtonWithTitle:",
+			"runModal",
+		} {
+			if !objc.RespondsToSelector(alert, objc.Sel(selName)) {
+				panelErr = fmt.Errorf("NSAlert does not respond to %s", selName)
+				return
+			}
+		}
+		configureNSAlert(alert, "Confirm Action", "Proceed with render?", "warning", "Proceed", "Cancel")
+	})
+	if panelErr != nil {
+		return panelErr
+	}
+
+	return nil
+}

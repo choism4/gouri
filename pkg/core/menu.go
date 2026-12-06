@@ -1,0 +1,117 @@
+package core
+
+import "strings"
+
+// MenuItem defines a declarative, JSON-serializable application menu item or submenu.
+type MenuItem struct {
+	ID          string     `json:"id,omitempty"`
+	Label       string     `json:"label,omitempty"`
+	Accelerator string     `json:"accelerator,omitempty"` // e.g. "CmdOrCtrl+S", "Shift+Cmd+Z", "Alt+Cmd+I"
+	Role        string     `json:"role,omitempty"`        // "about", "hide", "hideOthers", "showAll", "quit", "undo", "redo", "cut", "copy", "paste", "selectAll", "minimize", "zoom", "close", "toggleFullscreen", "separator"
+	Enabled     *bool      `json:"enabled,omitempty"`
+	Submenu     []MenuItem `json:"submenu,omitempty"`
+}
+
+// IsEnabled reports whether the menu item is enabled. A nil Enabled pointer defaults to true.
+func (m MenuItem) IsEnabled() bool {
+	if m.Enabled == nil {
+		return true
+	}
+	return *m.Enabled
+}
+
+// MenuBuilder provides a fluent API for constructing declarative application menus.
+type MenuBuilder struct {
+	items []MenuItem
+}
+
+// NewMenuBuilder creates an empty MenuBuilder.
+func NewMenuBuilder() *MenuBuilder {
+	return &MenuBuilder{}
+}
+
+// Submenu appends a submenu with the given label and child items.
+func (b *MenuBuilder) Submenu(label string, items ...MenuItem) *MenuBuilder {
+	cloned := make([]MenuItem, len(items))
+	copy(cloned, items)
+	b.items = append(b.items, MenuItem{
+		Label:   label,
+		Submenu: cloned,
+	})
+	return b
+}
+
+// Item appends a custom clickable menu item with an ID, label, and optional accelerator.
+func (b *MenuBuilder) Item(id, label, accelerator string) *MenuBuilder {
+	b.items = append(b.items, MenuItem{
+		ID:          id,
+		Label:       label,
+		Accelerator: accelerator,
+	})
+	return b
+}
+
+// RoleItem appends a standard role-backed menu item (e.g., "about", "copy", "quit").
+func (b *MenuBuilder) RoleItem(role, label, accelerator string) *MenuBuilder {
+	b.items = append(b.items, MenuItem{
+		Role:        role,
+		Label:       label,
+		Accelerator: accelerator,
+	})
+	return b
+}
+
+// Separator appends a menu separator item.
+func (b *MenuBuilder) Separator() *MenuBuilder {
+	b.items = append(b.items, MenuItem{
+		Role: "separator",
+	})
+	return b
+}
+
+// Add appends pre-constructed MenuItem entries to the builder.
+func (b *MenuBuilder) Add(items ...MenuItem) *MenuBuilder {
+	b.items = append(b.items, items...)
+	return b
+}
+
+// Build returns a copy of the constructed slice of MenuItem definitions.
+func (b *MenuBuilder) Build() []MenuItem {
+	out := make([]MenuItem, len(b.items))
+	copy(out, b.items)
+	return out
+}
+
+// DefaultMenu returns the standard macOS-friendly App / Edit / Window menu tree.
+func DefaultMenu(appName string) []MenuItem {
+	name := strings.TrimSpace(appName)
+	if name == "" {
+		name = "Gouri"
+	}
+
+	return NewMenuBuilder().
+		Submenu(name,
+			MenuItem{Role: "about", Label: "About " + name},
+			MenuItem{Role: "separator"},
+			MenuItem{Role: "hide", Label: "Hide " + name, Accelerator: "Cmd+H"},
+			MenuItem{Role: "hideOthers", Label: "Hide Others", Accelerator: "Alt+Cmd+H"},
+			MenuItem{Role: "showAll", Label: "Show All"},
+			MenuItem{Role: "separator"},
+			MenuItem{Role: "quit", Label: "Quit " + name, Accelerator: "Cmd+Q"},
+		).
+		Submenu("Edit",
+			MenuItem{Role: "undo", Label: "Undo", Accelerator: "Cmd+Z"},
+			MenuItem{Role: "redo", Label: "Redo", Accelerator: "Shift+Cmd+Z"},
+			MenuItem{Role: "separator"},
+			MenuItem{Role: "cut", Label: "Cut", Accelerator: "Cmd+X"},
+			MenuItem{Role: "copy", Label: "Copy", Accelerator: "Cmd+C"},
+			MenuItem{Role: "paste", Label: "Paste", Accelerator: "Cmd+V"},
+			MenuItem{Role: "selectAll", Label: "Select All", Accelerator: "Cmd+A"},
+		).
+		Submenu("Window",
+			MenuItem{Role: "minimize", Label: "Minimize", Accelerator: "Cmd+M"},
+			MenuItem{Role: "zoom", Label: "Zoom"},
+			MenuItem{Role: "close", Label: "Close Window", Accelerator: "Cmd+W"},
+		).
+		Build()
+}

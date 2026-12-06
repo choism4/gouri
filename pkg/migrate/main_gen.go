@@ -1,0 +1,403 @@
+package migrate
+
+import (
+	"fmt"
+	"go/format"
+	"html"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// GenerateMainGo returns a gofmt-formatted, bootable package main entrypoint
+// that embeds dist/ and gouri.conf.json, wires migrated commands and built-in
+// plugins, and supports --smoke-test verification.
+func GenerateMainGo() ([]byte, error) {
+	return GenerateMainGoWithMenus(nil)
+}
+
+// GenerateMainGoWithMenus returns a gofmt-formatted, bootable package main
+// entrypoint, emitting a compilable guidance comment block for any discovered
+// Rust menus ready to wire into darwin.WithMenu(...) alongside
+// plugin.WithWindowController(app).
+func GenerateMainGoWithMenus(menus []MigratedMenu) ([]byte, error) {
+	menuComment := formatMenuGuidanceComments(menus)
+	windowControllerComment := ""
+	if len(menus) > 0 {
+		windowControllerComment = "\n\t// Multi-window lifecycle and event routing registered via plugin.WithWindowController(app)."
+	}
+	rawSrcHead := `package main
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/plugin"
+	"github.com/choism4/gouri/pkg/protocol"
+	"github.com/choism4/gouri/pkg/runtime/darwin"
+)
+
+//go:embed all:dist
+var embeddedDist embed.FS
+
+//go:embed gouri.conf.json
+var embeddedConfig []byte
+
+const smokeProbeScript = ` + "`" + `(function () {
+  var proto = window.location && window.location.protocol;
+  if (proto !== "gouri:" && proto !== "http:" && proto !== "https:") {
+    return;
+  }
+  if (window.__GOURI_SMOKE_PROBE_INSTALLED__) {
+    return;
+  }
+  window.__GOURI_SMOKE_PROBE_INSTALLED__ = true;
+  var sent = false;
+  function sendSmokeResult() {
+    if (sent) {
+      return;
+    }
+    sent = true;
+    Promise.resolve()
+      .then(function () {
+        if (!window.__GOURI__ || typeof window.__GOURI__.invoke !== "function") {
+          throw new Error("window.__GOURI__.invoke is not available");
+        }
+        return window.__GOURI__.invoke("plugin:app|version");
+      })
+      .then(function (version) {
+        return window.__GOURI__.invoke("__gouri_smoke_done", {
+          ok: true,
+          readyState: String(document.readyState || ""),
+          version: String(version || ""),
+          title: String(document.title || "")
+        });
+      })
+      .catch(function (err) {
+        if (window.__GOURI__ && typeof window.__GOURI__.invoke === "function") {
+          window.__GOURI__.invoke("__gouri_smoke_done", {
+            ok: false,
+            readyState: String(document.readyState || ""),
+            error: String(err && err.message ? err.message : err)
+          });
+        }
+      });
+  }
+  if (document.readyState === "complete") {
+    sendSmokeResult();
+  } else {
+    window.addEventListener("load", sendSmokeResult, { once: true });
+  }
+})();` + "`" + `
+
+func main() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	smokeMode := hasSmokeTestArg(os.Args[1:]) || isEnvTruthy(os.Getenv("GOURI_SMOKE_TEST"))
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+
+	timeout := 5 * time.Second
+	if smokeMode {
+		if raw := strings.TrimSpace(os.Getenv("GOURI_SMOKE_TIMEOUT")); raw != "" {
+			if d, pErr := time.ParseDuration(raw); pErr == nil && d > 0 {
+				timeout = d
+			}
+		}
+		failsafeTimeout := timeout + 5*time.Second
+		smokeFailsafe := time.AfterFunc(timeout+5*time.Second, func() {
+			logger.Error("smoke_process_timeout",
+				"timeout", failsafeTimeout.String(),
+				"error", "smoke test process timed out before exit",
+			)
+			os.Exit(1)
+		})
+		defer smokeFailsafe.Stop()
+	}
+
+	cfg, err := core.ParseConfig(embeddedConfig)
+	if err != nil {
+		logger.Error("parse_config_failed", "error", err.Error())
+		os.Exit(1)
+	}
+
+	distFS, err := fs.Sub(embeddedDist, "dist")
+	if err != nil {
+		logger.Error("sub_dist_failed", "error", err.Error())
+		os.Exit(1)
+	}
+	cfg.Assets = distFS
+
+	router := ipc.NewRouter()
+	binaries := ipc.NewBinaryRegistry()
+	if err := RegisterMigratedCommands(router, &MigratedBackend{}); err != nil {
+		logger.Error("register_migrated_commands_failed", "error", err.Error())
+		os.Exit(1)
+	}
+
+	var protoOpts []protocol.RouterOption
+	var localRoots []string
+	if homeDir, homeErr := os.UserHomeDir(); homeErr == nil && strings.TrimSpace(homeDir) != "" {
+		localRoots = append(localRoots, homeDir)
+	}
+	if tmpDir := strings.TrimSpace(os.TempDir()); tmpDir != "" {
+		localRoots = append(localRoots, tmpDir)
+	}
+	if len(localRoots) > 0 {
+		protoOpts = append(protoOpts, protocol.WithLocalFileRoot(localRoots...))
+	}
+
+	protoRouter, err := protocol.NewFromConfig(cfg, false, binaries, protoOpts...)
+	if err != nil {
+		logger.Error("protocol_router_failed", "error", err.Error())
+		os.Exit(1)
+	}
+
+	opts := []darwin.Option{
+		darwin.WithLogger(logger),
+		darwin.WithInitScript(ipc.BridgeScript()),
+		darwin.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
+			resp := router.HandleRaw(ctx, raw)
+			return ipc.FormatResolveJS(resp)
+		}),
+	}` + menuComment + `
+	if smokeMode {
+		opts = append(opts, darwin.WithSmokeTest(timeout))
+		opts = append(opts, darwin.WithInitScript(smokeProbeScript))
+	}
+
+	app, err := darwin.NewApp(opts...)
+	if err != nil {
+		logger.Error("new_app_failed", "error", err.Error())
+		os.Exit(1)
+	}
+	if err := protocol.AttachDarwin(app, protoRouter); err != nil {
+		logger.Error("attach_darwin_failed", "error", err.Error())
+		os.Exit(1)
+	}
+	if err := app.Configure(cfg); err != nil {
+		logger.Error("configure_failed", "error", err.Error())
+		os.Exit(1)
+	}
+	if err := app.SetMenu(core.DefaultMenu(cfg.ProductName)); err != nil {
+		logger.Error("set_menu_failed", "error", err.Error())
+		os.Exit(1)
+	}` + windowControllerComment + `
+	if err := plugin.RegisterAllOnRouter(router, plugin.WithAppConfig(cfg), plugin.WithWindowController(app)); err != nil {
+		logger.Error("register_plugins_failed", "error", err.Error())
+		os.Exit(1)
+	}
+
+	var smokePassed atomic.Bool
+	if smokeMode {
+		router.Bind("__gouri_smoke_done", func(_ context.Context, raw json.RawMessage) (any, error) {
+			var res struct {
+				OK         bool   ` + "`json:\"ok\"`" + `
+				ReadyState string ` + "`json:\"readyState\"`" + `
+				Version    string ` + "`json:\"version\"`" + `
+				Title      string ` + "`json:\"title\"`" + `
+				Error      string ` + "`json:\"error\"`" + `
+			}
+			if err := json.Unmarshal(raw, &res); err != nil {
+				logger.Error("smoke_decode_failed", "error", err.Error())
+				app.Quit()
+				return nil, err
+			}
+			if res.OK && res.ReadyState == "complete" && res.Version != "" {
+				smokePassed.Store(true)
+				line, _ := json.Marshal(map[string]any{
+					"event":      "smoke.pass",
+					"readyState": res.ReadyState,
+					"version":    res.Version,
+					"title":      res.Title,
+				})
+				fmt.Fprintln(os.Stderr, string(line))
+			} else {
+				logger.Error("smoke_failed",
+					"ok", res.OK,
+					"readyState", res.ReadyState,
+					"version", res.Version,
+					"error", res.Error,
+				)
+			}
+			app.Quit()
+			return map[string]any{"recorded": true}, nil
+		})
+	}
+
+	if err := app.Run(); err != nil {
+		logger.Error("app_run_failed", "error", err.Error())
+		os.Exit(1)
+	}
+	if smokeMode && !smokePassed.Load() {
+		logger.Error("smoke_not_verified")
+		os.Exit(1)
+	}
+}
+
+func hasSmokeTestArg(args []string) bool {
+	for _, arg := range args {
+		if arg == "--smoke-test" || arg == "-smoke-test" {
+			return true
+		}
+		if strings.HasPrefix(arg, "--smoke-test=") {
+			return isEnvTruthy(strings.TrimPrefix(arg, "--smoke-test="))
+		}
+		if strings.HasPrefix(arg, "-smoke-test=") {
+			return isEnvTruthy(strings.TrimPrefix(arg, "-smoke-test="))
+		}
+	}
+	return false
+}
+
+func isEnvTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+`
+
+	formatted, err := format.Source([]byte(rawSrcHead))
+	if err != nil {
+		return nil, fmt.Errorf("gofmt main.go: %w", err)
+	}
+	return formatted, nil
+}
+
+func formatMenuGuidanceComments(menus []MigratedMenu) string {
+	if len(menus) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\t// Discovered Tauri Rust menus (ready to wire into darwin.WithMenu(...)):\n")
+	for _, m := range menus {
+		loc := ""
+		if m.SourceFile != "" {
+			loc = fmt.Sprintf(" (%s:%d)", sanitizeCommentText(m.SourceFile), m.Line)
+		}
+		idPart := ""
+		if m.ID != "" {
+			idPart = fmt.Sprintf(" [id=%q]", sanitizeCommentText(m.ID))
+		}
+		fmt.Fprintf(&b, "\t//   Submenu %q%s%s:\n", sanitizeCommentText(m.Title), idPart, loc)
+		for _, item := range m.Items {
+			switch item.Kind {
+			case "separator":
+				b.WriteString("\t//     - [separator]\n")
+			case "predefined":
+				fmt.Fprintf(&b, "\t//     - [predefined:%s] %q\n", sanitizeCommentText(item.Predefined), sanitizeCommentText(item.Label))
+			case "submenu":
+				fmt.Fprintf(&b, "\t//     - [submenu] %q\n", sanitizeCommentText(item.Label))
+			default:
+				var details []string
+				if item.ID != "" {
+					details = append(details, fmt.Sprintf("id: %q", sanitizeCommentText(item.ID)))
+				}
+				if item.Accelerator != "" {
+					details = append(details, fmt.Sprintf("accelerator: %q", sanitizeCommentText(item.Accelerator)))
+				}
+				detailStr := ""
+				if len(details) > 0 {
+					detailStr = " (" + strings.Join(details, ", ") + ")"
+				}
+				fmt.Fprintf(&b, "\t//     - %q%s\n", sanitizeCommentText(item.Label), detailStr)
+			}
+		}
+	}
+	b.WriteString("\t// Add darwin.WithMenu(...) to opts above to attach these native macOS menus.")
+	return b.String()
+}
+
+func sanitizeCommentText(s string) string {
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return strings.TrimSpace(s)
+}
+
+// EnsureMainGo writes <outDir>/main.go if it does not already exist.
+func EnsureMainGo(outDir string) (mainGoPath string, written []string, err error) {
+	return EnsureMainGoWithMenus(outDir, nil)
+}
+
+// EnsureMainGoWithMenus writes <outDir>/main.go if it does not already exist,
+// embedding menu guidance comments for any discovered Rust menus.
+func EnsureMainGoWithMenus(outDir string, menus []MigratedMenu) (mainGoPath string, written []string, err error) {
+	mainGoPath = filepath.Join(outDir, "main.go")
+	if _, statErr := os.Stat(mainGoPath); statErr == nil {
+		return mainGoPath, nil, nil
+	} else if !os.IsNotExist(statErr) {
+		return "", nil, fmt.Errorf("stat %s: %w", mainGoPath, statErr)
+	}
+
+	src, err := GenerateMainGoWithMenus(menus)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := os.WriteFile(mainGoPath, src, 0o644); err != nil {
+		return "", nil, fmt.Errorf("write %s: %w", mainGoPath, err)
+	}
+	return mainGoPath, []string{mainGoPath}, nil
+}
+
+// EnsurePlaceholderDist creates a minimal <outDir>/dist/index.html placeholder
+// only when <outDir>/dist does not exist or is empty, so go:embed all:dist
+// compiles immediately after migration without overwriting a real frontend build.
+func EnsurePlaceholderDist(outDir, productName string) ([]string, error) {
+	distDir := filepath.Join(outDir, "dist")
+	info, err := os.Stat(distDir)
+	if err == nil {
+		if !info.IsDir() {
+			return nil, fmt.Errorf("%s exists and is not a directory", distDir)
+		}
+		entries, readErr := os.ReadDir(distDir)
+		if readErr != nil {
+			return nil, fmt.Errorf("read %s: %w", distDir, readErr)
+		}
+		if len(entries) > 0 {
+			return nil, nil
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("stat %s: %w", distDir, err)
+	} else {
+		if mkErr := os.MkdirAll(distDir, 0o755); mkErr != nil {
+			return nil, fmt.Errorf("create %s: %w", distDir, mkErr)
+		}
+	}
+
+	title := strings.TrimSpace(productName)
+	if title == "" {
+		title = "Gouri App"
+	}
+	safeTitle := html.EscapeString(title)
+	placeholder := fmt.Sprintf(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>%s</title>
+</head>
+<body>
+  <main id="app">%s</main>
+</body>
+</html>
+`, safeTitle, safeTitle)
+
+	indexPath := filepath.Join(distDir, "index.html")
+	if err := os.WriteFile(indexPath, []byte(placeholder), 0o644); err != nil {
+		return nil, fmt.Errorf("write %s: %w", indexPath, err)
+	}
+	return []string{indexPath}, nil
+}

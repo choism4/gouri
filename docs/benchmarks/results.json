@@ -1,0 +1,264 @@
+{
+  "schema_version": "1.0",
+  "project": "gouri",
+  "version": "v0.1.0-bootstrap",
+  "environment": {
+    "macos_product": "macOS",
+    "macos_version": "27.0.1",
+    "macos_build": "26A434",
+    "cpu": "Apple M4 Pro",
+    "cpu_cores": 12,
+    "memory_bytes": 25769803776,
+    "memory_gib": 24.0,
+    "arch": "arm64",
+    "go_version": "go version go1.26.0 darwin/arm64",
+    "go_version_short": "go1.26.0",
+    "date_utc": "2026-12-06T07:38:08Z",
+    "git_commit": "dd0dac77558c0cc19ae4d9f7a4a162100b29eef2",
+    "git_short_sha": "dd0dac7",
+    "git_branch": "main"
+  },
+  "measured": {
+    "clean_build": {
+      "runs_ms": [
+        3438.963,
+        3472.191,
+        3440.076
+      ],
+      "median_ms": 3440.076,
+      "median_s": 3.44,
+      "min_ms": 3438.963,
+      "max_ms": 3472.191,
+      "cgo_enabled": 0,
+      "flags": [
+        "-trimpath",
+        "-ldflags=\"-s -w\""
+      ],
+      "target": "./examples/smoke-app",
+      "cache_state": "fresh_mktemp_gocache"
+    },
+    "incremental_build": {
+      "runs_ms": [
+        248.792,
+        233.676,
+        239.826
+      ],
+      "median_ms": 239.826,
+      "median_s": 0.24,
+      "min_ms": 233.676,
+      "max_ms": 248.792,
+      "cgo_enabled": 0,
+      "flags": [
+        "-trimpath",
+        "-ldflags=\"-s -w\""
+      ],
+      "target": "./examples/smoke-app (isolated temp copy, 1-line main.go edit)",
+      "cache_state": "warm_gocache"
+    },
+    "agent_verification_loop": {
+      "gate1": {
+        "runs_ms": [
+          337.198,
+          323.117,
+          329.492
+        ],
+        "median_ms": 329.492,
+        "median_s": 0.329,
+        "min_ms": 323.117,
+        "max_ms": 337.198
+      },
+      "gate2": {
+        "runs_ms": [
+          877.012,
+          630.683,
+          630.146
+        ],
+        "median_ms": 630.683,
+        "median_s": 0.631,
+        "min_ms": 630.146,
+        "max_ms": 877.012
+      },
+      "gate1_plus_gate2_ms": 960.175,
+      "gate1_plus_gate2_s": 0.96,
+      "gate1_plus_gate2_median_s": 0.96
+    },
+    "binary_size": {
+      "target": "./examples/smoke-app",
+      "unstripped_bytes": 11494146,
+      "unstripped_mib": 10.962,
+      "stripped_bytes": 7861730,
+      "stripped_mib": 7.498,
+      "app_bundle_binary_bytes": 7861730,
+      "app_bundle_binary_mib": 7.498,
+      "app_bundle_total_bytes": 7862472,
+      "app_bundle_total_mib": 7.498,
+      "app_bundle_du_kib": 7684,
+      "gouri_build_report_ms": 206,
+      "gouri_build_wall_ms": 233.394
+    },
+    "backend_rss_memory": {
+      "measurement": "ps -o rss= after smoke.pass (--hold 3s)",
+      "runs_kib": [
+        116528.0,
+        118656.0,
+        117792.0
+      ],
+      "runs_mib": [
+        113.797,
+        115.875,
+        115.031
+      ],
+      "median_kib": 117792.0,
+      "median_mib": 115.031,
+      "note": "Go backend process RSS only; macOS WKWebView runs in shared system WebKit.WebContent processes."
+    },
+    "dependencies": {
+      "main_module": "github.com/choism4/gouri",
+      "total_external_modules": 1,
+      "direct_modules_count": 0,
+      "indirect_modules_count": 1,
+      "direct_modules": [],
+      "indirect_modules": [
+        "github.com/ebitengine/purego v0.11.3"
+      ],
+      "all_external_modules": [
+        "github.com/ebitengine/purego v0.11.3"
+      ]
+    },
+    "binary_transfer": {
+      "smoke_test_1mib": {
+        "payload_bytes": 1048576,
+        "payload_mib": 1.0,
+        "runs_ms": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "median_ms": 1.0,
+        "implied_throughput_mib_per_s": 1000.0,
+        "timer_resolution_note": "WKWebView performance.now() is quantized to ~1 ms on macOS WebKit; median 1.0 ms represents the 1 ms timer floor (~1,024 MiB/s upper-bound bucket)."
+      },
+      "protocol_router_4mib": {
+        "payload_bytes": 4194304,
+        "payload_mib": 4.0,
+        "routes": [
+          {
+            "url": "gouri://localhost/binary/frame?fmt=rgba&seq=1",
+            "duration_raw": "12\u00b5s",
+            "duration_us": 12.0,
+            "implied_throughput_mib_per_s": 333333.3
+          },
+          {
+            "url": "gouri://binary/frame?fmt=rgba&seq=2",
+            "duration_raw": "1.834\u00b5s",
+            "duration_us": 1.834,
+            "implied_throughput_mib_per_s": 2181025.1
+          }
+        ],
+        "median_us": 6.917,
+        "median_throughput_mib_per_s": 578285.4,
+        "note": "In-process Go protocol.Router.HandleURL latency (zero-copy []byte slice return, before WKURLSchemeHandler copy)."
+      }
+    },
+    "cross_compile": {
+      "cgo_enabled": 0,
+      "c_toolchain_used": false,
+      "linux_amd64": {
+        "core_packages": [
+          "./pkg/core",
+          "./pkg/ipc",
+          "./pkg/migrate"
+        ],
+        "core_passed": true,
+        "core_ms": 89.384,
+        "all_pure_go_packages": [
+          "./pkg/core",
+          "./pkg/ipc",
+          "./pkg/migrate",
+          "./pkg/plugin",
+          "./pkg/protocol",
+          "./pkg/runtime"
+        ],
+        "all_pure_go_passed": true,
+        "all_pure_go_ms": 93.765
+      },
+      "windows_amd64": {
+        "core_packages": [
+          "./pkg/core",
+          "./pkg/ipc",
+          "./pkg/migrate"
+        ],
+        "core_passed": true,
+        "core_ms": 75.146,
+        "all_pure_go_packages": [
+          "./pkg/core",
+          "./pkg/ipc",
+          "./pkg/migrate",
+          "./pkg/plugin",
+          "./pkg/protocol",
+          "./pkg/runtime"
+        ],
+        "all_pure_go_passed": true,
+        "all_pure_go_ms": 96.803
+      },
+      "darwin_runtime_note": "pkg/runtime/darwin is macOS-only (//go:build darwin) until Phase 2 Windows/Linux runtimes land."
+    }
+  },
+  "comparison_reference_ranges": {
+    "note": "Conservative typical reference ranges from public Tauri v2 and Electron documentation/benchmarks (not live side-by-side runs on this host).",
+    "tauri_v2": {
+      "clean_build_s": [
+        45.0,
+        180.0
+      ],
+      "incremental_build_s": [
+        2.0,
+        12.0
+      ],
+      "verify_loop_s": [
+        5.0,
+        20.0
+      ],
+      "bundle_size_mib": [
+        3.0,
+        10.0
+      ],
+      "backend_rss_mib": [
+        8.0,
+        20.0
+      ],
+      "external_crates_range": [
+        300,
+        500
+      ]
+    },
+    "electron": {
+      "clean_build_s": [
+        10.0,
+        45.0
+      ],
+      "incremental_build_s": [
+        0.5,
+        3.0
+      ],
+      "verify_loop_s": [
+        3.0,
+        12.0
+      ],
+      "bundle_size_mib": [
+        120.0,
+        200.0
+      ],
+      "total_rss_mib": [
+        150.0,
+        300.0
+      ],
+      "external_npm_packages_range": [
+        100,
+        400
+      ]
+    }
+  }
+}
