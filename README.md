@@ -12,7 +12,7 @@ Gouri calls macOS `NSApplication`, `NSWindow`, and `WKWebView` directly from Go 
 
 ## Why Gouri?
 
-[![Gouri Hero Demo](docs/assets/demo-poster.png)](docs/assets/demo.mp4)
+![Gouri Hero Demo](docs/assets/demo.gif)
 
 1. **One `GOCACHE`, zero Rust or C toolchain.** Gouri binds `Cocoa`, `WebKit`, `AppKit`, `Foundation`, and `libSystem` GCD queues directly via `purego`. Twenty parallel agent worktrees share one `185 MB` `GOCACHE` instead of duplicating `74 GB` of `target/` directories.
 2. **Verify a real WebView in under a second.** `gouri dev --smoke-test` compiles the app, boots a real `WKWebView`, runs JSON IPC, `gouri://` binary, and plugin checks, emits structured JSON (`"smoke.pass"`), and exits `0` in **0.631 s**.
