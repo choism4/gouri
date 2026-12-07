@@ -11,6 +11,7 @@ import * as clipboard from './plugin-clipboard.js';
 import * as shell from './plugin-shell.js';
 import * as process from './plugin-process.js';
 import * as updater from './plugin-updater.js';
+import * as notification from './plugin-notification.js';
 
 export {
   core,
@@ -26,6 +27,7 @@ export {
   shell,
   process,
   updater,
+  notification,
 };
 export const clipboardManager = clipboard;
 

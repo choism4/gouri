@@ -152,6 +152,21 @@ bash benchmarks/repro/bench.sh
 
 Results print as a Markdown table and save to `benchmarks/repro/last_run.json` (gitignored).
 
+### 3. Public reproducible migration: ApiArk (1.3k★ MIT Tauri v2 app)
+
+To verify Gouri on a public open-source app anyone can clone, we migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (117 Tauri commands, 16,745 LOC Rust, 758 Cargo packages, React 19 + Monaco Editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) with **0 lines changed in `apps/desktop/src/`** and **117/117 commands ported**:
+
+![ApiArk running on Gouri v0.2.0 Pure Go](docs/assets/apiark-gouri-live.png)
+
+| Metric (Apple M4 Pro, unthrottled 12-core) | Rust Tauri v2 | Gouri v0.2.0 (`CGO_ENABLED=0`) | Delta |
+| --- | ---: | ---: | --- |
+| Clean release build (stripped) | `173.88 s` | **`10.07 s`** | **`17.3×` faster** |
+| Clean debug build | `48.02 s` | **`9.79 s`** | **`4.9×` faster** |
+| 1-line incremental rebuild | `4.57 s` | **`1.30 s`** | **`3.5×` faster** |
+| 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `96–148 GB` | **`218 MB`** | **`451–695×` less disk** |
+| External dependencies | `758` Cargo pkgs | **`18` Go modules** | **`42.1×` fewer** |
+| Frontend `apps/desktop/src/` diff | — | **`0` files, `0` lines** | Zero UI rewrite |
+
 ### Where Rust Tauri v2 and Wails v2 win today
 
 1. **Mobile targets & ecosystem maturity (Tauri v2 / Wails v2).** Tauri v2 supports iOS and Android alongside desktop, and both Tauri v2 and Wails v2 have years of production mileage and broader community plugin ecosystems.

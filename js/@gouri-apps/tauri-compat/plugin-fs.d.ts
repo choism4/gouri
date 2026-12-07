@@ -57,6 +57,11 @@ export interface ReadDirOptions {
   baseDir?: BaseDirectoryValue;
 }
 
+export interface CopyFileOptions {
+  fromPathBaseDir?: BaseDirectoryValue;
+  toPathBaseDir?: BaseDirectoryValue;
+}
+
 export interface DirEntry {
   name: string;
   isDirectory: boolean;
@@ -79,3 +84,9 @@ export function mkdir(path: string, options?: MkdirOptions): Promise<void>;
 export function remove(path: string, options?: RemoveOptions): Promise<void>;
 
 export function readDir(path: string, options?: ReadDirOptions): Promise<DirEntry[]>;
+
+export function copyFile(
+  fromPath: string,
+  toPath: string,
+  options?: CopyFileOptions
+): Promise<void>;

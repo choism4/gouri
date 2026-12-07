@@ -1386,6 +1386,45 @@ func TestFSMkdirReadDirRemoveAndExtraPaths(t *testing.T) {
 	}
 }
 
+func TestFSPluginCopyFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	r := ipc.NewRouter()
+	fsPlugin := plugin.NewFSPlugin(plugin.WithFSAllowedDirs(dir))
+	if err := fsPlugin.RegisterOnRouter(r); err != nil {
+		t.Fatalf("RegisterOnRouter: %v", err)
+	}
+	src := filepath.Join(dir, "source.txt")
+	dst := filepath.Join(dir, "nested", "copied.txt")
+	if err := os.WriteFile(src, []byte("hello copyFile"), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	resp := r.HandleRaw(context.Background(), mustJSON(t, map[string]any{
+		"id":   "copy-1",
+		"cmd":  plugin.CmdFSCopyFile,
+		"args": map[string]any{"fromPath": src, "toPath": dst},
+	}))
+	if !resp.OK {
+		t.Fatalf("copyFile failed: %s", resp.Error)
+	}
+	got, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatalf("ReadFile(dst): %v", err)
+	}
+	if string(got) != "hello copyFile" {
+		t.Fatalf("copied content = %q, want %q", string(got), "hello copyFile")
+	}
+	outside := filepath.Join(t.TempDir(), "escape.txt")
+	resp = r.HandleRaw(context.Background(), mustJSON(t, map[string]any{
+		"id":   "copy-denied",
+		"cmd":  plugin.CmdFSCopyFile,
+		"args": map[string]any{"fromPath": src, "toPath": outside},
+	}))
+	if resp.OK || !strings.Contains(resp.Error, plugin.ErrCodePermissionDenied) {
+		t.Fatalf("expected permission denied for outside copy, got %+v", resp)
+	}
+}
+
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	b, err := json.Marshal(v)

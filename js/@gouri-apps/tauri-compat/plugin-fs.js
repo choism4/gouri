@@ -92,3 +92,15 @@ export async function remove(path, options) {
 export async function readDir(path, options) {
   return invoke('plugin:fs|readDir', { path, ...(options ?? {}) });
 }
+
+/**
+ * Copies a file from `fromPath` to `toPath` via Gouri's filesystem plugin.
+ *
+ * @param {string} fromPath
+ * @param {string} toPath
+ * @param {Record<string, unknown>} [options]
+ * @returns {Promise<void>}
+ */
+export async function copyFile(fromPath, toPath, options) {
+  return invoke('plugin:fs|copyFile', { fromPath, toPath, ...(options ?? {}) });
+}

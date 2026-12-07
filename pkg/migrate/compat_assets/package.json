@@ -81,6 +81,11 @@
       "types": "./plugin-updater.d.ts",
       "import": "./plugin-updater.js",
       "default": "./plugin-updater.js"
+    },
+    "./plugin-notification": {
+      "types": "./plugin-notification.d.ts",
+      "import": "./plugin-notification.js",
+      "default": "./plugin-notification.js"
     }
   },
   "typesVersions": {
@@ -98,7 +103,8 @@
       "plugin-clipboard-manager": ["./plugin-clipboard.d.ts"],
       "plugin-shell": ["./plugin-shell.d.ts"],
       "plugin-process": ["./plugin-process.d.ts"],
-      "plugin-updater": ["./plugin-updater.d.ts"]
+      "plugin-updater": ["./plugin-updater.d.ts"],
+      "plugin-notification": ["./plugin-notification.d.ts"]
     }
   },
   "scripts": {

@@ -29,6 +29,8 @@ const (
 	CmdFSRemove = "plugin:fs|remove"
 	// CmdFSReadDir is the IPC command name for listing directory entries.
 	CmdFSReadDir = "plugin:fs|readDir"
+	// CmdFSCopyFile is the IPC command name for copying a file.
+	CmdFSCopyFile = "plugin:fs|copyFile"
 
 	defaultFileMode = os.FileMode(0o644)
 	defaultDirMode  = os.FileMode(0o755)
@@ -139,6 +141,8 @@ func (p *FSPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdFSRemove, p.handleRemove)
 	b.Bind(CmdFSReadDir, p.handleReadDir)
 	b.Bind("plugin:fs|read_dir", p.handleReadDir)
+	b.Bind(CmdFSCopyFile, p.handleCopyFile)
+	b.Bind("plugin:fs|copy_file", p.handleCopyFile)
 	return nil
 }
 
@@ -168,6 +172,13 @@ type removeArgs struct {
 	Path      string         `json:"path"`
 	BaseDir   *BaseDirectory `json:"baseDir,omitempty"`
 	Recursive bool           `json:"recursive,omitempty"`
+}
+
+type copyFileArgs struct {
+	FromPath        string         `json:"fromPath"`
+	ToPath          string         `json:"toPath"`
+	FromPathBaseDir *BaseDirectory `json:"fromPathBaseDir,omitempty"`
+	ToPathBaseDir   *BaseDirectory `json:"toPathBaseDir,omitempty"`
 }
 
 // FSDirEntry represents a single directory entry returned by plugin:fs|readDir.
@@ -366,6 +377,53 @@ func (p *FSPlugin) handleReadDir(_ context.Context, payload json.RawMessage) (an
 		})
 	}
 	return out, nil
+}
+
+func (p *FSPlugin) handleCopyFile(_ context.Context, payload json.RawMessage) (any, error) {
+	trimmed := bytes.TrimSpace(payload)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, codedErr(ErrCodeInvalidArgs, "fs copyFile requires fromPath and toPath")
+	}
+
+	var args copyFileArgs
+	if err := json.Unmarshal(trimmed, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "fs copyFile payload: %v", err)
+	}
+	if strings.TrimSpace(args.FromPath) == "" {
+		return nil, codedErr(ErrCodeInvalidArgs, "fs copyFile requires non-empty \"fromPath\"")
+	}
+	if strings.TrimSpace(args.ToPath) == "" {
+		return nil, codedErr(ErrCodeInvalidArgs, "fs copyFile requires non-empty \"toPath\"")
+	}
+
+	src, err := p.resolveAndValidatePath(args.FromPath, args.FromPathBaseDir)
+	if err != nil {
+		return nil, err
+	}
+	dst, err := p.resolveAndValidatePath(args.ToPath, args.ToPathBaseDir)
+	if err != nil {
+		return nil, err
+	}
+
+	info, err := os.Stat(src)
+	if err != nil {
+		return nil, mapFSError("copyFile", args.FromPath, err)
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return nil, mapFSError("copyFile", args.FromPath, err)
+	}
+	perm := info.Mode().Perm()
+	if perm == 0 {
+		perm = defaultFileMode
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), defaultDirMode); err != nil {
+		return nil, mapFSError("copyFile", args.ToPath, err)
+	}
+	if err := os.WriteFile(dst, data, perm); err != nil {
+		return nil, mapFSError("copyFile", args.ToPath, err)
+	}
+	return nil, nil
 }
 
 func decodePathArgs(payload json.RawMessage, op string) (fsPathArgs, error) {
