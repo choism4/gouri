@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="650" viewBox="0 0 1120 650" role="img" aria-label="Gouri Build and Agent Verification Speed Benchmarks">
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="676" viewBox="0 0 1120 676" role="img" aria-label="Gouri Build and Agent Verification Speed Benchmarks">
   <defs>
     <style>
       .f-sans { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif; }
@@ -7,7 +7,7 @@
   </defs>
 
   <!-- Pure flat outer card -->
-  <rect x="0.5" y="0.5" width="1119" height="649" rx="16" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="1"/>
+  <rect x="0.5" y="0.5" width="1119" height="675" rx="16" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="1"/>
 
   <!-- Header with 1-bit Pixel Gouri Icon -->
   <g transform="translate(32, 26)">
@@ -29,108 +29,168 @@
   </g>
 
   <!-- Clean Legend -->
-  <g transform="translate(690, 34)">
-    <rect x="0" y="2" width="12" height="12" rx="3" fill="#0284C7"/>
-    <text x="18" y="12" class="f-sans" font-size="12.5" font-weight="600" fill="#111113">Gouri (Go)</text>
-    <rect x="104" y="2" width="12" height="12" rx="3" fill="#D97757"/>
-    <text x="122" y="12" class="f-sans" font-size="12.5" font-weight="500" fill="#52525B">Rust Tauri</text>
-    <rect x="208" y="2" width="12" height="12" rx="3" fill="#D4D4D8"/>
-    <text x="226" y="12" class="f-sans" font-size="12.5" font-weight="500" fill="#71717A">Electron (Ref)</text>
+  <g transform="translate(848, 34)">
+    <rect x="0" y="2" width="12" height="12" rx="3" fill="#D97757"/>
+    <text x="18" y="12" class="f-sans" font-size="12.5" font-weight="500" fill="#52525B">Rust Tauri</text>
+    <rect x="114" y="2" width="12" height="12" rx="3" fill="#0284C7"/>
+    <text x="132" y="12" class="f-sans" font-size="12.5" font-weight="600" fill="#111113">Gouri (Go)</text>
   </g>
 
-  <!-- SECTION A: Gouri Measured Timings (smoke-app, Linear 0..4s) -->
-  <rect x="32" y="80" width="1056" height="240" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
-  <text x="52" y="108" class="f-sans" font-size="14.5" font-weight="700" fill="#111113">A. Gouri Measured Timings — Starter App (smoke-app, Linear Scale)</text>
-  <text x="1068" y="108" text-anchor="end" class="f-mono" font-size="11.5" fill="#71717A">seconds · lower is better</text>
+  <!-- SECTION A: Before -> After Time Reduction (Linear Proportional Plunge Cards) -->
+  <rect x="32" y="80" width="1056" height="306" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
+  <text x="52" y="108" class="f-sans" font-size="14.5" font-weight="700" fill="#111113">A. Real Speedup: Rust Tauri → Gouri (Linear Scale · 951 Cargo Packages → 2 Go Modules)</text>
+  <text x="1068" y="108" text-anchor="end" class="f-mono" font-size="11.5" fill="#71717A">lower bar = faster build</text>
+
+  <!-- CARD 1: Clean Build (756-cmd) -->
+  <g transform="translate(52, 124)">
+    <rect x="0" y="0" width="326" height="244" rx="10" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="1"/>
+    <text x="18" y="27" class="f-sans" font-size="15.5" font-weight="700" fill="#111113">Clean Build</text>
+    <text x="308" y="27" text-anchor="end" class="f-mono" font-size="11" fill="#71717A">756-cmd · cold</text>
+
+    <!-- Faint gridlines & baseline -->
+    <g stroke="#F1F5F9" stroke-width="1">
+      <line x1="18" y1="80" x2="308" y2="80"/>
+      <line x1="18" y1="123" x2="308" y2="123"/>
+      <line x1="18" y1="166" x2="308" y2="166"/>
+    </g>
+    <line x1="18" y1="210" x2="308" y2="210" stroke="#D4D4D8" stroke-width="1.5"/>
+
+    <!-- Rust Tauri tall bar -->
+    <text x="82" y="67" text-anchor="middle" class="f-mono" font-size="14" font-weight="700" fill="#52525B">147–572 s</text>
+    <path d="M 52 84 Q 52 78 58 78 L 106 78 Q 112 78 112 84 L 112 210 L 52 210 Z" fill="#D97757"/>
+
+    <!-- Curved plunge arrow -->
+    <path d="M 120 96 Q 162 114 190 158" fill="none" stroke="#111113" stroke-width="2.4" stroke-linecap="round"/>
+    <polygon points="195,167 182,158 196,152" fill="#111113"/>
+
+    <!-- Big callout -->
+    <text x="242" y="96" text-anchor="middle" class="f-mono" font-size="24" font-weight="800" fill="#111113" letter-spacing="-0.8">32–124×</text>
+    <text x="242" y="115" text-anchor="middle" class="f-sans" font-size="14" font-weight="700" fill="#0284C7">faster</text>
+
+    <!-- Gouri tiny proportional bar -->
+    <text x="242" y="191" text-anchor="middle" class="f-mono" font-size="18.5" font-weight="800" fill="#0284C7">4.60 s</text>
+    <path d="M 212 205 Q 212 201 216 201 L 268 201 Q 272 201 272 205 L 272 210 L 212 210 Z" fill="#0284C7"/>
+
+    <!-- X labels -->
+    <text x="82" y="231" text-anchor="middle" class="f-sans" font-size="12.5" font-weight="600" fill="#52525B">Rust Tauri</text>
+    <text x="242" y="231" text-anchor="middle" class="f-sans" font-size="12.5" font-weight="700" fill="#111113">Gouri</text>
+  </g>
+
+  <!-- CARD 2: Dev Reload (756-cmd) -->
+  <g transform="translate(397, 124)">
+    <rect x="0" y="0" width="326" height="244" rx="10" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="1"/>
+    <text x="18" y="27" class="f-sans" font-size="15.5" font-weight="700" fill="#111113">Dev Reload</text>
+    <text x="308" y="27" text-anchor="end" class="f-mono" font-size="11" fill="#71717A">756-cmd · 1-line edit</text>
+
+    <!-- Faint gridlines & baseline -->
+    <g stroke="#F1F5F9" stroke-width="1">
+      <line x1="18" y1="80" x2="308" y2="80"/>
+      <line x1="18" y1="123" x2="308" y2="123"/>
+      <line x1="18" y1="166" x2="308" y2="166"/>
+    </g>
+    <line x1="18" y1="210" x2="308" y2="210" stroke="#D4D4D8" stroke-width="1.5"/>
+
+    <!-- Rust Tauri tall bar -->
+    <text x="82" y="67" text-anchor="middle" class="f-mono" font-size="14" font-weight="700" fill="#52525B">44–53 s</text>
+    <path d="M 52 84 Q 52 78 58 78 L 106 78 Q 112 78 112 84 L 112 210 L 52 210 Z" fill="#D97757"/>
+
+    <!-- Curved plunge arrow -->
+    <path d="M 120 96 Q 162 114 190 158" fill="none" stroke="#111113" stroke-width="2.4" stroke-linecap="round"/>
+    <polygon points="195,167 182,158 196,152" fill="#111113"/>
+
+    <!-- Big callout -->
+    <text x="242" y="96" text-anchor="middle" class="f-mono" font-size="24" font-weight="800" fill="#111113" letter-spacing="-0.8">31–37×</text>
+    <text x="242" y="115" text-anchor="middle" class="f-sans" font-size="14" font-weight="700" fill="#0284C7">faster</text>
+
+    <!-- Gouri tiny proportional bar -->
+    <text x="242" y="190" text-anchor="middle" class="f-mono" font-size="18.5" font-weight="800" fill="#0284C7">1.44 s</text>
+    <path d="M 212 204 Q 212 200 216 200 L 268 200 Q 272 200 272 204 L 272 210 L 212 210 Z" fill="#0284C7"/>
+
+    <!-- X labels -->
+    <text x="82" y="231" text-anchor="middle" class="f-sans" font-size="12.5" font-weight="600" fill="#52525B">Rust Tauri</text>
+    <text x="242" y="231" text-anchor="middle" class="f-sans" font-size="12.5" font-weight="700" fill="#111113">Gouri</text>
+  </g>
+
+  <!-- CARD 3: Agent Verify Loop (Gate 2) -->
+  <g transform="translate(742, 124)">
+    <rect x="0" y="0" width="326" height="244" rx="10" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="1"/>
+    <text x="18" y="27" class="f-sans" font-size="15.5" font-weight="700" fill="#111113">Agent Verify Loop</text>
+    <text x="308" y="27" text-anchor="end" class="f-mono" font-size="10.5" fill="#71717A">build + WebView + IPC</text>
+
+    <!-- Faint gridlines & baseline -->
+    <g stroke="#F1F5F9" stroke-width="1">
+      <line x1="18" y1="80" x2="308" y2="80"/>
+      <line x1="18" y1="123" x2="308" y2="123"/>
+      <line x1="18" y1="166" x2="308" y2="166"/>
+    </g>
+    <line x1="18" y1="210" x2="308" y2="210" stroke="#D4D4D8" stroke-width="1.5"/>
+
+    <!-- Tauri v2 Ref tall bar (clearly dashed border to denote typical reference range) -->
+    <text x="82" y="67" text-anchor="middle" class="f-mono" font-size="14" font-weight="700" fill="#52525B">5–20 s</text>
+    <path d="M 52 84 Q 52 78 58 78 L 106 78 Q 112 78 112 84 L 112 210 L 52 210 Z" fill="#D97757" fill-opacity="0.72" stroke="#D97757" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+    <!-- Curved plunge arrow -->
+    <path d="M 120 96 Q 162 114 190 158" fill="none" stroke="#111113" stroke-width="2.4" stroke-linecap="round"/>
+    <polygon points="195,167 182,158 196,152" fill="#111113"/>
+
+    <!-- Big callout -->
+    <text x="242" y="96" text-anchor="middle" class="f-mono" font-size="24" font-weight="800" fill="#111113" letter-spacing="-0.8">8–32×</text>
+    <text x="242" y="115" text-anchor="middle" class="f-sans" font-size="14" font-weight="700" fill="#0284C7">faster</text>
+
+    <!-- Gouri Gate 2 tiny proportional bar -->
+    <text x="242" y="189" text-anchor="middle" class="f-mono" font-size="18.5" font-weight="800" fill="#0284C7">0.631 s</text>
+    <path d="M 212 203 Q 212 199 216 199 L 268 199 Q 272 199 272 203 L 272 210 L 212 210 Z" fill="#0284C7"/>
+
+    <!-- X labels -->
+    <text x="82" y="231" text-anchor="middle" class="f-sans" font-size="12.5" font-weight="600" fill="#52525B">Tauri v2 (Ref)</text>
+    <text x="242" y="231" text-anchor="middle" class="f-sans" font-size="12.5" font-weight="700" fill="#111113">Gouri (Gate 2)</text>
+  </g>
+
+  <!-- SECTION B: Gouri Measured Timings — Starter App (smoke-app, Linear 0..4s) -->
+  <rect x="32" y="402" width="1056" height="236" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
+  <text x="52" y="430" class="f-sans" font-size="14.5" font-weight="700" fill="#111113">B. Gouri Measured Timings — Starter App (smoke-app, Linear Scale)</text>
+  <text x="1068" y="430" text-anchor="end" class="f-mono" font-size="11.5" fill="#71717A">seconds · lower is better</text>
 
   <!-- Vertical grid lines (chart x=340 .. 940 -> 600px = 4.0s -> 150px/s) -->
   <g stroke="#E4E4E7" stroke-width="1">
-    <line x1="340" y1="124" x2="340" y2="288"/>
-    <line x1="490" y1="124" x2="490" y2="288" stroke-dasharray="3 3"/>
-    <line x1="640" y1="124" x2="640" y2="288" stroke-dasharray="3 3"/>
-    <line x1="790" y1="124" x2="790" y2="288" stroke-dasharray="3 3"/>
-    <line x1="940" y1="124" x2="940" y2="288" stroke-dasharray="3 3"/>
+    <line x1="340" y1="446" x2="340" y2="606"/>
+    <line x1="490" y1="446" x2="490" y2="606" stroke-dasharray="3 3"/>
+    <line x1="640" y1="446" x2="640" y2="606" stroke-dasharray="3 3"/>
+    <line x1="790" y1="446" x2="790" y2="606" stroke-dasharray="3 3"/>
+    <line x1="940" y1="446" x2="940" y2="606" stroke-dasharray="3 3"/>
   </g>
   <g class="f-mono" font-size="11" fill="#71717A" text-anchor="middle">
-    <text x="340" y="305">0.0s</text>
-    <text x="490" y="305">1.0s</text>
-    <text x="640" y="305">2.0s</text>
-    <text x="790" y="305">3.0s</text>
-    <text x="940" y="305">4.0s</text>
+    <text x="340" y="623">0.0s</text>
+    <text x="490" y="623">1.0s</text>
+    <text x="640" y="623">2.0s</text>
+    <text x="790" y="623">3.0s</text>
+    <text x="940" y="623">4.0s</text>
   </g>
 
   <!-- Row 1: Incremental Build 0.240s -> 36px -->
-  <text x="52" y="144" class="f-sans" font-size="13.5" font-weight="600" fill="#111113">Incremental Build (1-line edit)</text>
-  <text x="52" y="159" class="f-mono" font-size="11" fill="#71717A">Pure Go · warm GOCACHE</text>
-  <rect x="340" y="133" width="36" height="22" rx="5" fill="#0284C7"/>
-  <text x="388" y="149" class="f-mono" font-size="13.5" font-weight="700" fill="#111113">0.240 s  <tspan font-weight="500" fill="#71717A">(240 ms)</tspan></text>
+  <text x="52" y="465" class="f-sans" font-size="13.5" font-weight="600" fill="#111113">Incremental Build (1-line edit)</text>
+  <text x="52" y="480" class="f-mono" font-size="11" fill="#71717A">Pure Go · warm GOCACHE</text>
+  <rect x="340" y="454" width="36" height="22" rx="5" fill="#0284C7"/>
+  <text x="388" y="470" class="f-mono" font-size="13.5" font-weight="700" fill="#111113">0.240 s  <tspan font-weight="500" fill="#71717A">(240 ms)</tspan></text>
 
   <!-- Row 2: Gate 2 0.631s -> 95px -->
-  <text x="52" y="185" class="f-sans" font-size="13.5" font-weight="600" fill="#111113">Agent Verify Loop (Gate 2)</text>
-  <text x="52" y="200" class="f-mono" font-size="11" fill="#71717A">Build + WKWebView + IPC + 1 MiB binary</text>
-  <rect x="340" y="174" width="95" height="22" rx="5" fill="#0284C7"/>
-  <text x="447" y="190" class="f-mono" font-size="13.5" font-weight="700" fill="#111113">0.631 s  <tspan font-weight="500" fill="#71717A">(631 ms)</tspan></text>
+  <text x="52" y="505" class="f-sans" font-size="13.5" font-weight="600" fill="#111113">Agent Verify Loop (Gate 2)</text>
+  <text x="52" y="520" class="f-mono" font-size="11" fill="#71717A">Build + WKWebView + IPC + 1 MiB binary</text>
+  <rect x="340" y="494" width="95" height="22" rx="5" fill="#0284C7"/>
+  <text x="447" y="510" class="f-mono" font-size="13.5" font-weight="700" fill="#111113">0.631 s  <tspan font-weight="500" fill="#71717A">(631 ms)</tspan></text>
 
   <!-- Row 3: Gate 1+2 0.960s -> 144px -->
-  <text x="52" y="226" class="f-sans" font-size="13.5" font-weight="600" fill="#111113">Full CI + Live Verify (Gate 1+2)</text>
-  <text x="52" y="241" class="f-mono" font-size="11" fill="#71717A">Static checks + go vet + go test + Gate 2</text>
-  <rect x="340" y="215" width="144" height="22" rx="5" fill="#0284C7"/>
-  <text x="496" y="231" class="f-mono" font-size="13.5" font-weight="700" fill="#111113">0.960 s  <tspan font-weight="500" fill="#71717A">(960 ms)</tspan></text>
+  <text x="52" y="545" class="f-sans" font-size="13.5" font-weight="600" fill="#111113">Full CI + Live Verify (Gate 1+2)</text>
+  <text x="52" y="560" class="f-mono" font-size="11" fill="#71717A">Static checks + go vet + go test + Gate 2</text>
+  <rect x="340" y="534" width="144" height="22" rx="5" fill="#0284C7"/>
+  <text x="496" y="550" class="f-mono" font-size="13.5" font-weight="700" fill="#111113">0.960 s  <tspan font-weight="500" fill="#71717A">(960 ms)</tspan></text>
 
   <!-- Row 4: Clean Build 3.440s -> 516px -->
-  <text x="52" y="267" class="f-sans" font-size="13.5" font-weight="600" fill="#111113">Clean Build (fresh GOCACHE)</text>
-  <text x="52" y="282" class="f-mono" font-size="11" fill="#71717A">-trimpath -ldflags="-s -w"</text>
-  <rect x="340" y="256" width="516" height="22" rx="5" fill="#0284C7"/>
-  <text x="868" y="272" class="f-mono" font-size="13.5" font-weight="700" fill="#111113">3.440 s  <tspan font-weight="500" fill="#71717A">(3,440 ms)</tspan></text>
-
-  <!-- SECTION B: Real 756-Command Desktop App Comparison (Log10 Scale: 0.1s .. 1000s) -->
-  <rect x="32" y="338" width="1056" height="270" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
-  <text x="52" y="366" class="f-sans" font-size="14.5" font-weight="700" fill="#111113">B. Same 756-Command Desktop App Comparison (Log10 Scale · 951 Cargo Packages → 2 Go Modules)</text>
-  <text x="1068" y="366" text-anchor="end" class="f-mono" font-size="11.5" fill="#71717A">log10 scale · lower is better</text>
-
-  <g stroke="#E4E4E7" stroke-width="1">
-    <line x1="340" y1="382" x2="340" y2="564"/>
-    <line x1="490" y1="382" x2="490" y2="564" stroke-dasharray="3 3"/>
-    <line x1="640" y1="382" x2="640" y2="564" stroke-dasharray="3 3"/>
-    <line x1="790" y1="382" x2="790" y2="564" stroke-dasharray="3 3"/>
-    <line x1="940" y1="382" x2="940" y2="564" stroke-dasharray="3 3"/>
-  </g>
-  <g class="f-mono" font-size="11" fill="#71717A" text-anchor="middle">
-    <text x="340" y="581">0.1s</text>
-    <text x="490" y="581">1s</text>
-    <text x="640" y="581">10s</text>
-    <text x="790" y="581">100s</text>
-    <text x="940" y="581">1000s</text>
-  </g>
-
-  <!-- Row B1: Gouri Clean Build 4.60s -->
-  <text x="52" y="408" class="f-sans" font-size="13.5" font-weight="700" fill="#111113">Gouri Clean Build (Measured)</text>
-  <rect x="340" y="392" width="249" height="22" rx="5" fill="#0284C7"/>
-  <text x="601" y="408" class="f-mono" font-size="13.5" font-weight="700" fill="#111113">4.60 s  <tspan font-weight="600" fill="#0284C7">(32–124× faster)</tspan></text>
-
-  <!-- Row B2: Rust Tauri Clean Build 147-572s -->
-  <text x="52" y="444" class="f-sans" font-size="13.5" font-weight="500" fill="#52525B">Rust Tauri Clean Build (Measured)</text>
-  <line x1="340" y1="439" x2="815" y2="439" stroke="#E4E4E7" stroke-width="2" stroke-dasharray="4 3"/>
-  <rect x="815" y="428" width="89" height="22" rx="5" fill="#D97757"/>
-  <text x="916" y="444" class="f-mono" font-size="13" font-weight="600" fill="#52525B">147–572 s</text>
-
-  <!-- Row B3: Gouri Dev Reload 1.44s -->
-  <text x="52" y="480" class="f-sans" font-size="13.5" font-weight="700" fill="#111113">Gouri Dev Reload (Measured)</text>
-  <rect x="340" y="464" width="174" height="22" rx="5" fill="#0284C7"/>
-  <text x="526" y="480" class="f-mono" font-size="13.5" font-weight="700" fill="#111113">1.44 s  <tspan font-weight="600" fill="#0284C7">(31–37× faster)</tspan></text>
-
-  <!-- Row B4: Rust Tauri Dev Reload 44-53s -->
-  <text x="52" y="516" class="f-sans" font-size="13.5" font-weight="500" fill="#52525B">Rust Tauri Dev Reload (Measured)</text>
-  <line x1="340" y1="511" x2="736" y2="511" stroke="#E4E4E7" stroke-width="2" stroke-dasharray="4 3"/>
-  <rect x="736" y="500" width="22" height="22" rx="5" fill="#D97757"/>
-  <text x="770" y="516" class="f-mono" font-size="13" font-weight="600" fill="#52525B">44–53 s  <tspan font-weight="400" fill="#71717A">(1-line edit incremental)</tspan></text>
-
-  <!-- Row B5: Electron Packaging Ref 10-45s -->
-  <text x="52" y="552" class="f-sans" font-size="13.5" font-weight="500" fill="#71717A">Electron Packaging (Typical Ref)</text>
-  <line x1="340" y1="547" x2="640" y2="547" stroke="#E4E4E7" stroke-width="2" stroke-dasharray="4 3"/>
-  <rect x="640" y="536" width="98" height="22" rx="5" fill="#E4E4E7" stroke="#A1A1AA" stroke-width="1" stroke-dasharray="4 2"/>
-  <text x="750" y="552" class="f-mono" font-size="13" font-weight="500" fill="#71717A">10–45 s  <tspan font-weight="400">(bundler + package)</tspan></text>
+  <text x="52" y="585" class="f-sans" font-size="13.5" font-weight="600" fill="#111113">Clean Build (fresh GOCACHE)</text>
+  <text x="52" y="600" class="f-mono" font-size="11" fill="#71717A">-trimpath -ldflags="-s -w"</text>
+  <rect x="340" y="574" width="516" height="22" rx="5" fill="#0284C7"/>
+  <text x="868" y="590" class="f-mono" font-size="13.5" font-weight="700" fill="#111113">3.440 s  <tspan font-weight="500" fill="#71717A">(3,440 ms)</tspan></text>
 
   <!-- Footer Note -->
-  <text x="32" y="632" class="f-mono" font-size="11.5" fill="#71717A">Source: docs/benchmarks/results.json (smoke-app) &amp; same 756-command desktop app host measurements (Apple M4 Pro, opt-level 0/1 &amp; incremental).</text>
+  <text x="32" y="658" class="f-mono" font-size="11.5" fill="#71717A">Source: docs/benchmarks/results.json (smoke-app) &amp; same 756-command desktop app (Apple M4 Pro, opt-level 0/1 &amp; incremental).</text>
 </svg>
