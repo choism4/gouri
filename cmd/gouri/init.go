@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/migrate"
 )
 
 // InitReport describes the files scaffolded by `gouri init`.
@@ -165,7 +166,7 @@ func renderInitGoMod(moduleName, gouriReplace string) string {
 	fmt.Fprintf(&b, "module %s\n\n", moduleName)
 	b.WriteString("go 1.25.0\n\n")
 	b.WriteString("require (\n")
-	b.WriteString("\tgithub.com/choism4/gouri v0.1.0\n")
+	fmt.Fprintf(&b, "\tgithub.com/choism4/gouri %s\n", migrate.DefaultGouriModuleVersion)
 	indirects := readIndirectRequires(gouriReplace)
 	if len(indirects) == 0 {
 		indirects = []string{"github.com/ebitengine/purego v0.11.3"}
@@ -269,7 +270,7 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/protocol"
-	"github.com/choism4/gouri/pkg/runtime/darwin"
+	gourirt "github.com/choism4/gouri/pkg/runtime"
 )
 
 //go:embed all:dist
@@ -288,7 +289,7 @@ type SmokeReport struct {
 }
 
 type AppAPI struct {
-	app       *darwin.App
+	app       core.App
 	logger    *slog.Logger
 	smokeMode bool
 	passed    *atomic.Bool
@@ -364,12 +365,17 @@ func main() {
 		os.Exit(1)
 	}
 
-	opts := []darwin.Option{
-		darwin.WithLogger(logger),
-		darwin.WithInitScript(ipc.BridgeScript()),
-		darwin.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
+	opts := []gourirt.AppOption{
+		gourirt.WithLogger(logger),
+		gourirt.WithInitScript(ipc.BridgeScript()),
+		gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)),
+		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
 			resp := router.HandleRaw(ctx, raw)
 			return ipc.FormatResolveJS(resp)
+		}),
+		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
+			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
+			return resp.StatusCode, resp.Headers, resp.Data
 		}),
 	}
 	if smokeMode {
@@ -379,32 +385,25 @@ func main() {
 				timeout = d
 			}
 		}
-		opts = append(opts, darwin.WithSmokeTest(timeout))
+		opts = append(opts, gourirt.WithSmokeTest(timeout))
 	} else if devMode {
-		opts = append(opts, darwin.WithDevMode(true))
+		opts = append(opts, gourirt.WithDevMode(true))
 	}
 
-	app, err := darwin.NewApp(opts...)
+	app, err := gourirt.NewApp(opts...)
 	if err != nil {
 		logger.Error("new_app_failed", "error", err.Error())
-		os.Exit(1)
-	}
-	if err := protocol.AttachDarwin(app, protoRouter); err != nil {
-		logger.Error("attach_darwin_failed", "error", err.Error())
 		os.Exit(1)
 	}
 	if err := app.Configure(cfg); err != nil {
 		logger.Error("configure_failed", "error", err.Error())
 		os.Exit(1)
 	}
-	if err := app.SetMenu(core.DefaultMenu(cfg.ProductName)); err != nil {
-		logger.Error("set_menu_failed", "error", err.Error())
-		os.Exit(1)
-	}
+	windowController, _ := app.(plugin.WindowController)
 	if err := plugin.RegisterAllOnRouter(
 		router,
 		plugin.WithAppConfig(cfg),
-		plugin.WithWindowController(app),
+		plugin.WithWindowController(windowController),
 		plugin.WithAllowedDirs(os.TempDir()),
 	); err != nil {
 		logger.Error("register_plugins_failed", "error", err.Error())

@@ -69,7 +69,7 @@ func TestFSAssetProvider_BasicAndMIME(t *testing.T) {
 		{"/app.js.map", `{"version":3}`, "application/json; charset=utf-8"},
 		{"/sub/nested.html", "<p>nested</p>", "text/html; charset=utf-8"},
 		{"/dir", "<p>dir index</p>", "text/html; charset=utf-8"},
-		{"/binary_blob.bin", "", "application/octet-stream"},
+		{"/binary_blob.bin", "\xde\xad\xbe\xef", "application/octet-stream"},
 	}
 
 	for _, tc := range cases {

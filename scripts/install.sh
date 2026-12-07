@@ -3,12 +3,12 @@ set -eu
 
 # Gouri CLI installer (POSIX sh).
 # Downloads the latest prebuilt release binary from GitHub (choism4/gouri)
-# for supported platforms (currently darwin/arm64), or falls back cleanly to
-# `CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@latest`.
+# for supported POSIX platforms (darwin/arm64, linux/amd64, linux/arm64), or
+# falls back cleanly to `CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@latest`.
 #
 # Environment variables:
 #   GOURI_BIN_DIR  Destination directory (default: /usr/local/bin if writable, else ~/.local/bin)
-#   GOURI_VERSION  Release tag to install (default: latest, e.g. v0.1.1)
+#   GOURI_VERSION  Release tag to install (default: latest, e.g. v0.2.0)
 
 REPO="choism4/gouri"
 VERSION="${GOURI_VERSION:-latest}"
@@ -101,7 +101,14 @@ else
   URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET}"
 fi
 
-if [ "$OS" = "darwin" ] && [ "$ARCH" = "arm64" ]; then
+SUPPORTED_PREBUILT=0
+case "${OS}/${ARCH}" in
+  darwin/arm64|linux/amd64|linux/arm64)
+    SUPPORTED_PREBUILT=1
+    ;;
+esac
+
+if [ "$SUPPORTED_PREBUILT" -eq 1 ]; then
   log "==> Downloading ${ASSET} (${VERSION}) from ${URL}"
   STAGE_BIN="${TMP_DIR}/gouri"
   if download_file "$URL" "$STAGE_BIN" && [ -s "$STAGE_BIN" ]; then

@@ -85,6 +85,13 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 
+	switch resolveTargetOS() {
+	case "windows":
+		return runWindowsBuild(absDir, resolvedOut, cfg, *jsonOut, stdout)
+	case "linux":
+		return runLinuxBuild(absDir, resolvedOut, cfg, *jsonOut, stdout)
+	}
+
 	bundleName := sanitizeBundleName(cfg.ProductName)
 	binaryName := sanitizeBinaryName(cfg.ProductName)
 	bundlePath := filepath.Join(resolvedOut, bundleName+".app")

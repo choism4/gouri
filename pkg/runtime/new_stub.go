@@ -1,0 +1,14 @@
+//go:build !darwin && !windows && !linux
+
+package runtime
+
+import (
+	"fmt"
+	goruntime "runtime"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+func newPlatformApp(_ AppOptions) (core.App, error) {
+	return nil, fmt.Errorf("%w: %s", ErrUnsupportedPlatform, goruntime.GOOS)
+}

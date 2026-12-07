@@ -1,0 +1,161 @@
+package windows
+
+import (
+	"path/filepath"
+	"strings"
+	"unicode/utf16"
+)
+
+// DialogFilter describes a file extension filter group for Win32 file dialogs.
+type DialogFilter struct {
+	Name       string
+	Extensions []string
+}
+
+// OpenDialogOptions configures native Win32 GetOpenFileNameW dialogs.
+type OpenDialogOptions struct {
+	Title       string
+	DefaultPath string
+	Directory   bool
+	Multiple    bool
+	Filters     []DialogFilter
+}
+
+// SaveDialogOptions configures native Win32 GetSaveFileNameW dialogs.
+type SaveDialogOptions struct {
+	Title       string
+	DefaultPath string
+	Filters     []DialogFilter
+}
+
+// AskDialogOptions configures native Win32 OK/Cancel confirmation dialogs.
+type AskDialogOptions struct {
+	Title   string
+	Message string
+	Kind    string
+}
+
+// MessageDialogOptions configures native Win32 informational/warning/error dialogs.
+type MessageDialogOptions struct {
+	Title   string
+	Message string
+	Kind    string
+}
+
+// BuildDialogFilterUTF16 builds the double-NUL-terminated UTF-16 filter string
+// required by OPENFILENAMEW.LpstrFilter (e.g. "Images (*.png;*.jpg)\0*.png;*.jpg\0All Files (*.*)\0*.*\0\0").
+func BuildDialogFilterUTF16(filters []DialogFilter) []uint16 {
+	var parts []string
+	for _, f := range filters {
+		patterns := make([]string, 0, len(f.Extensions))
+		for _, raw := range f.Extensions {
+			ext := strings.TrimSpace(strings.TrimPrefix(raw, "*."))
+			ext = strings.TrimPrefix(ext, ".")
+			if ext == "" {
+				continue
+			}
+			if ext == "*" {
+				patterns = append(patterns, "*.*")
+			} else {
+				patterns = append(patterns, "*."+ext)
+			}
+		}
+		if len(patterns) == 0 {
+			continue
+		}
+		patternStr := strings.Join(patterns, ";")
+		label := strings.TrimSpace(f.Name)
+		if label == "" {
+			label = patternStr
+		} else if !strings.Contains(label, "(") {
+			label = label + " (" + patternStr + ")"
+		}
+		parts = append(parts, label, patternStr)
+	}
+	if len(parts) == 0 {
+		parts = []string{"All Files (*.*)", "*.*"}
+	}
+
+	var out []uint16
+	for _, p := range parts {
+		out = append(out, utf16.Encode([]rune(p))...)
+		out = append(out, 0)
+	}
+	out = append(out, 0) // double NUL terminator
+	return out
+}
+
+// ParseOpenFileNameResult parses the UTF-16 lpstrFile buffer populated by GetOpenFileNameW.
+// When allowMultiple is true and multiple files were selected under OFN_EXPLORER,
+// Windows writes "dir\0file1\0file2\0\0"; when a single file was selected, Windows writes "dir\file\0\0".
+func ParseOpenFileNameResult(buf []uint16, allowMultiple bool) []string {
+	if len(buf) == 0 || buf[0] == 0 {
+		return nil
+	}
+	if !allowMultiple {
+		return []string{utf16SliceToString(buf)}
+	}
+
+	var segments []string
+	start := 0
+	for i := 0; i < len(buf); i++ {
+		if buf[i] != 0 {
+			continue
+		}
+		if i == start {
+			break // double NUL terminator
+		}
+		segments = append(segments, string(utf16.Decode(buf[start:i])))
+		start = i + 1
+	}
+	if len(segments) == 0 {
+		return nil
+	}
+	if len(segments) == 1 {
+		return segments
+	}
+
+	dir := segments[0]
+	out := make([]string, 0, len(segments)-1)
+	for _, name := range segments[1:] {
+		if name != "" {
+			out = append(out, joinWindowsPath(dir, name))
+		}
+	}
+	return out
+}
+
+func joinWindowsPath(dir, name string) string {
+	if dir == "" {
+		return name
+	}
+	if strings.HasSuffix(dir, `\`) || strings.HasSuffix(dir, "/") {
+		return dir + name
+	}
+	if strings.Contains(dir, `\`) {
+		return dir + `\` + name
+	}
+	return filepath.Join(dir, name)
+}
+
+func utf16SliceToString(buf []uint16) string {
+	for i, v := range buf {
+		if v == 0 {
+			return string(utf16.Decode(buf[:i]))
+		}
+	}
+	return string(utf16.Decode(buf))
+}
+
+// MessageBoxFlagsForKind maps Gouri/Tauri alert kinds ("info", "warning", "error")
+// to Win32 MessageBoxW icon flags.
+func MessageBoxFlagsForKind(kind string) uint32 {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "warning":
+		return MB_ICONWARNING
+	case "error", "critical":
+		return MB_ICONERROR
+	default:
+		return MB_ICONINFO
+	}
+}

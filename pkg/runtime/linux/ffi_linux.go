@@ -1,0 +1,513 @@
+//go:build linux
+
+package linux
+
+import (
+	"errors"
+	"fmt"
+	"structs"
+	"sync"
+	"unsafe"
+
+	"github.com/ebitengine/purego"
+)
+
+const (
+	gtkWindowToplevel = int32(0)
+	gtkWinPosCenter   = int32(1)
+
+	gtkOrientationVertical = int32(1)
+
+	gtkFileChooserActionOpen         = int32(0)
+	gtkFileChooserActionSave         = int32(1)
+	gtkFileChooserActionSelectFolder = int32(2)
+
+	gtkResponseAccept = int32(-3)
+	gtkResponseOK     = int32(-5)
+	gtkResponseCancel = int32(-6)
+
+	webkitUserContentInjectAllFrames = int32(0)
+	webkitUserContentInjectTopFrame  = int32(1)
+
+	webkitUserScriptInjectAtDocumentStart = int32(0)
+
+	webkitHardwareAccelerationPolicyNever = int32(2)
+
+	soupMessageHeadersResponse = int32(1)
+)
+
+type gdkRGBA struct {
+	_     structs.HostLayout
+	Red   float64
+	Green float64
+	Blue  float64
+	Alpha float64
+}
+
+type gSList struct {
+	data *byte
+	next *gSList
+}
+
+type nativeLibs struct {
+	resolved *ResolvedLibraries
+
+	// GLib
+	gIdleAdd            func(fn uintptr, data uintptr) uint32
+	gMalloc             func(size uintptr) unsafe.Pointer
+	gFree               func(mem unsafe.Pointer)
+	gFreeSym            uintptr
+	gSListFree          func(list *gSList)
+	gQuarkFromString    func(s string) uint32
+	gErrorNewLiteral    func(domain uint32, code int32, msg string) uintptr
+	gErrorFree          func(err uintptr)
+	gMainContextDefault func() uintptr
+	gMainContextIsOwner func(ctx uintptr) int32
+
+	// GObject
+	gSignalConnectData       func(instance uintptr, signal string, handler uintptr, data uintptr, destroy uintptr, flags int32) uintptr
+	gSignalHandlerDisconnect func(instance uintptr, handlerID uintptr)
+	gObjectRef               func(obj uintptr) uintptr
+	gObjectUnref             func(obj uintptr)
+
+	// GIO
+	gMemoryInputStreamNew         func() uintptr
+	gMemoryInputStreamNewFromData func(data unsafe.Pointer, length int64, destroy uintptr) uintptr
+	gInputStreamRead              func(stream uintptr, buf unsafe.Pointer, count uintptr, cancellable uintptr, gerr uintptr) int64
+
+	// GDK3
+	gdkScreenGetRGBAVisual    func(screen uintptr) uintptr
+	gdkDisplayGetDefault      func() uintptr
+	gdkDisplayGetDefaultSeat  func(display uintptr) uintptr
+	gdkSeatGetPointer         func(seat uintptr) uintptr
+	gdkDeviceGetPosition      func(device uintptr, screen *uintptr, x *int32, y *int32)
+
+	// GTK3
+	gtkInitCheck                          func(argc uintptr, argv uintptr) int32
+	gtkMain                               func()
+	gtkMainQuit                           func()
+	gtkMainLevel                          func() uint32
+	gtkWindowNew                          func(winType int32) uintptr
+	gtkWindowSetTitle                     func(window uintptr, title string)
+	gtkWindowSetDefaultSize               func(window uintptr, width int32, height int32)
+	gtkWindowResize                       func(window uintptr, width int32, height int32)
+	gtkWindowSetResizable                 func(window uintptr, resizable int32)
+	gtkWindowSetDecorated                 func(window uintptr, decorated int32)
+	gtkWindowSetPosition                  func(window uintptr, pos int32)
+	gtkWindowMove                         func(window uintptr, x int32, y int32)
+	gtkWindowPresent                      func(window uintptr)
+	gtkWindowMaximize                     func(window uintptr)
+	gtkWindowUnmaximize                   func(window uintptr)
+	gtkWindowIsMaximized                  func(window uintptr) int32
+	gtkWindowIconify                      func(window uintptr)
+	gtkWindowFullscreen                   func(window uintptr)
+	gtkWindowUnfullscreen                 func(window uintptr)
+	gtkWindowBeginMoveDrag                func(window uintptr, button int32, rootX int32, rootY int32, ts uint32)
+	gtkWindowClose                        func(window uintptr)
+	gtkGetCurrentEventTime                func() uint32
+	gtkWidgetShowAll                      func(widget uintptr)
+	gtkWidgetShow                         func(widget uintptr)
+	gtkWidgetHide                         func(widget uintptr)
+	gtkWidgetGetVisible                   func(widget uintptr) int32
+	gtkWidgetDestroy                      func(widget uintptr)
+	gtkWidgetSetSizeRequest               func(widget uintptr, width int32, height int32)
+	gtkWidgetGetScreen                    func(widget uintptr) uintptr
+	gtkWidgetSetVisual                    func(widget uintptr, visual uintptr)
+	gtkWidgetSetAppPaintable              func(widget uintptr, paintable int32)
+	gtkWidgetSetSensitive                 func(widget uintptr, sensitive int32)
+	gtkContainerAdd                       func(container uintptr, widget uintptr)
+	gtkBoxNew                             func(orientation int32, spacing int32) uintptr
+	gtkBoxPackStart                       func(box uintptr, child uintptr, expand int32, fill int32, padding uint32)
+	gtkFileChooserDialogNew               func(title string, parent uintptr, action int32, firstButtonText uintptr) uintptr
+	gtkDialogNew                          func() uintptr
+	gtkDialogAddButton                    func(dialog uintptr, text string, responseID int32) uintptr
+	gtkDialogSetDefaultResponse           func(dialog uintptr, responseID int32)
+	gtkDialogGetContentArea               func(dialog uintptr) uintptr
+	gtkDialogRun                          func(dialog uintptr) int32
+	gtkLabelNew                           func(text string) uintptr
+	gtkWidgetSetMarginTop                 func(widget uintptr, margin int32)
+	gtkWidgetSetMarginBottom              func(widget uintptr, margin int32)
+	gtkWidgetSetMarginStart               func(widget uintptr, margin int32)
+	gtkWidgetSetMarginEnd                 func(widget uintptr, margin int32)
+	gtkFileChooserSetSelectMultiple       func(chooser uintptr, multiple int32)
+	gtkFileChooserSetCreateFolders        func(chooser uintptr, createFolders int32)
+	gtkFileChooserSetDoOverwriteConfirm   func(chooser uintptr, confirm int32)
+	gtkFileChooserSetCurrentFolder        func(chooser uintptr, folder string) int32
+	gtkFileChooserSetCurrentName          func(chooser uintptr, name string)
+	gtkFileChooserGetFilename             func(chooser uintptr) *byte
+	gtkFileChooserGetFilenames            func(chooser uintptr) *gSList
+	gtkFileFilterNew                      func() uintptr
+	gtkFileFilterSetName                  func(filter uintptr, name string)
+	gtkFileFilterAddPattern               func(filter uintptr, pattern string)
+	gtkFileChooserAddFilter               func(chooser uintptr, filter uintptr)
+	gtkMenuBarNew                         func() uintptr
+	gtkMenuNew                            func() uintptr
+	gtkMenuItemNewWithLabel               func(label string) uintptr
+	gtkSeparatorMenuItemNew               func() uintptr
+	gtkMenuItemSetSubmenu                 func(item uintptr, submenu uintptr)
+	gtkMenuShellAppend                    func(shell uintptr, child uintptr)
+
+	// WebKit2GTK
+	webkitWebContextGetDefault                          func() uintptr
+	webkitWebContextRegisterURIScheme                   func(ctx uintptr, scheme string, cb uintptr, userData uintptr, destroy uintptr)
+	webkitWebContextGetSecurityManager                  func(ctx uintptr) uintptr
+	webkitSecurityManagerRegisterURISchemeAsSecure      func(mgr uintptr, scheme string)
+	webkitSecurityManagerRegisterURISchemeAsCORSEnabled func(mgr uintptr, scheme string)
+	webkitUserContentManagerNew                         func() uintptr
+	webkitUserContentManagerAddScript                   func(mgr uintptr, script uintptr)
+	webkitUserContentManagerRegisterScriptMessage       func(mgr uintptr, name string) int32
+	webkitUserContentManagerUnregisterScriptMessage     func(mgr uintptr, name string)
+	webkitUserScriptNew                                 func(source string, frames int32, injectTime int32, allowList uintptr, blockList uintptr) uintptr
+	webkitUserScriptUnref                               func(script uintptr)
+	webkitWebViewNewWithUserContentManager              func(mgr uintptr) uintptr
+	webkitWebViewLoadURI                                func(wv uintptr, uri string)
+	webkitWebViewLoadHTML                               func(wv uintptr, html string, baseURI *byte)
+	webkitWebViewEvaluateJavaScript                     func(wv uintptr, script string, length int64, worldName uintptr, sourceURI uintptr, cancellable uintptr, cb uintptr, userData uintptr)
+	webkitWebViewRunJavaScript                          func(wv uintptr, script string, cancellable uintptr, cb uintptr, userData uintptr)
+	webkitWebViewGetSettings                            func(wv uintptr) uintptr
+	webkitWebViewSetBackgroundColor                     func(wv uintptr, rgba *gdkRGBA)
+	webkitSettingsSetEnableJavaScript                   func(settings uintptr, enabled int32)
+	webkitSettingsSetEnableDeveloperExtras              func(settings uintptr, enabled int32)
+	webkitSettingsSetMediaPlaybackRequiresUserGesture   func(settings uintptr, enabled int32)
+	webkitSettingsSetHardwareAccelerationPolicy         func(settings uintptr, policy int32)
+	webkitJavascriptResultGetJSValue                    func(jsRes uintptr) uintptr
+	webkitURISchemeRequestGetURI                        func(req uintptr) string
+	webkitURISchemeRequestGetHTTPMethod                 func(req uintptr) string
+	webkitURISchemeRequestGetHTTPHeaders                func(req uintptr) uintptr
+	webkitURISchemeRequestGetHTTPBody                   func(req uintptr) uintptr
+	webkitURISchemeResponseNew                          func(stream uintptr, streamLen int64) uintptr
+	webkitURISchemeResponseSetStatus                    func(resp uintptr, code uint32, reason string)
+	webkitURISchemeResponseSetContentType               func(resp uintptr, contentType string)
+	webkitURISchemeResponseSetHTTPHeaders               func(resp uintptr, hdrs uintptr)
+	webkitURISchemeRequestFinishWithResponse            func(req uintptr, resp uintptr)
+	webkitURISchemeRequestFinish                        func(req uintptr, stream uintptr, streamLen int64, contentType string)
+	webkitURISchemeRequestFinishError                   func(req uintptr, gerr uintptr)
+
+	// JavaScriptCore
+	jscValueIsString func(val uintptr) int32
+	jscValueToString func(val uintptr) *byte
+	jscValueIsObject func(val uintptr) int32
+	jscValueIsArray  func(val uintptr) int32
+	jscValueToJSON   func(val uintptr, indent uint32) *byte
+
+	// libsoup
+	soupMessageHeadersNew     func(hdrType int32) uintptr
+	soupMessageHeadersAppend  func(hdrs uintptr, name string, value string)
+	soupMessageHeadersReplace func(hdrs uintptr, name string, value string)
+	soupMessageHeadersForeach func(hdrs uintptr, fn uintptr, userData uintptr)
+}
+
+var (
+	libsOnce sync.Once
+	libsInst *nativeLibs
+	libsErr  error
+)
+
+// LoadLibraries idempotently loads the Linux GTK3, GDK3, GLib, GObject, GIO,
+// WebKit2GTK (4.1 with 4.0 fallback), JavaScriptCore, and libsoup libraries
+// via purego.Dlopen and binds all required symbols.
+func LoadLibraries() (*ResolvedLibraries, error) {
+	l, err := loadNativeLibs()
+	if err != nil {
+		return nil, err
+	}
+	return l.resolved, nil
+}
+
+func loadNativeLibs() (*nativeLibs, error) {
+	libsOnce.Do(func() {
+		resolved, err := resolveLibraries(func(name string) (uintptr, error) {
+			return purego.Dlopen(name, purego.RTLD_GLOBAL|purego.RTLD_LAZY)
+		})
+		if err != nil {
+			libsErr = err
+			return
+		}
+
+		l := &nativeLibs{resolved: resolved}
+		if err := l.bindSymbols(); err != nil {
+			libsErr = err
+			return
+		}
+		libsInst = l
+	})
+	return libsInst, libsErr
+}
+
+func bindRequired(fptr any, handle uintptr, name string) error {
+	if _, err := purego.Dlsym(handle, name); err != nil {
+		return fmt.Errorf("linux: missing required symbol %s: %w", name, err)
+	}
+	purego.RegisterLibFunc(fptr, handle, name)
+	return nil
+}
+
+func bindOptional(fptr any, handle uintptr, name string) bool {
+	if handle == 0 {
+		return false
+	}
+	if _, err := purego.Dlsym(handle, name); err != nil {
+		return false
+	}
+	purego.RegisterLibFunc(fptr, handle, name)
+	return true
+}
+
+func (l *nativeLibs) bindSymbols() error {
+	r := l.resolved
+
+	// GLib
+	if err := bindRequired(&l.gIdleAdd, r.GLib, "g_idle_add"); err != nil {
+		return err
+	}
+	if err := bindRequired(&l.gMalloc, r.GLib, "g_malloc"); err != nil {
+		return err
+	}
+	if err := bindRequired(&l.gFree, r.GLib, "g_free"); err != nil {
+		return err
+	}
+	var err error
+	l.gFreeSym, err = purego.Dlsym(r.GLib, "g_free")
+	if err != nil {
+		return fmt.Errorf("linux: dlsym g_free: %w", err)
+	}
+	if err := bindRequired(&l.gSListFree, r.GLib, "g_slist_free"); err != nil {
+		return err
+	}
+	if err := bindRequired(&l.gQuarkFromString, r.GLib, "g_quark_from_string"); err != nil {
+		return err
+	}
+	if err := bindRequired(&l.gErrorNewLiteral, r.GLib, "g_error_new_literal"); err != nil {
+		return err
+	}
+	if err := bindRequired(&l.gErrorFree, r.GLib, "g_error_free"); err != nil {
+		return err
+	}
+	bindOptional(&l.gMainContextDefault, r.GLib, "g_main_context_default")
+	bindOptional(&l.gMainContextIsOwner, r.GLib, "g_main_context_is_owner")
+
+	// GObject
+	if err := bindRequired(&l.gSignalConnectData, r.GObject, "g_signal_connect_data"); err != nil {
+		return err
+	}
+	if err := bindRequired(&l.gSignalHandlerDisconnect, r.GObject, "g_signal_handler_disconnect"); err != nil {
+		return err
+	}
+	if err := bindRequired(&l.gObjectRef, r.GObject, "g_object_ref"); err != nil {
+		return err
+	}
+	if err := bindRequired(&l.gObjectUnref, r.GObject, "g_object_unref"); err != nil {
+		return err
+	}
+
+	// GIO
+	if err := bindRequired(&l.gMemoryInputStreamNew, r.GIO, "g_memory_input_stream_new"); err != nil {
+		return err
+	}
+	if err := bindRequired(&l.gMemoryInputStreamNewFromData, r.GIO, "g_memory_input_stream_new_from_data"); err != nil {
+		return err
+	}
+	bindOptional(&l.gInputStreamRead, r.GIO, "g_input_stream_read")
+
+	// GDK3 (optional visual / pointer helpers)
+	bindOptional(&l.gdkScreenGetRGBAVisual, r.GDK, "gdk_screen_get_rgba_visual")
+	bindOptional(&l.gdkDisplayGetDefault, r.GDK, "gdk_display_get_default")
+	bindOptional(&l.gdkDisplayGetDefaultSeat, r.GDK, "gdk_display_get_default_seat")
+	bindOptional(&l.gdkSeatGetPointer, r.GDK, "gdk_seat_get_pointer")
+	bindOptional(&l.gdkDeviceGetPosition, r.GDK, "gdk_device_get_position")
+
+	// GTK3 required lifecycle & widgets
+	for _, req := range []struct {
+		ptr  any
+		name string
+	}{
+		{&l.gtkInitCheck, "gtk_init_check"},
+		{&l.gtkMain, "gtk_main"},
+		{&l.gtkMainQuit, "gtk_main_quit"},
+		{&l.gtkMainLevel, "gtk_main_level"},
+		{&l.gtkWindowNew, "gtk_window_new"},
+		{&l.gtkWindowSetTitle, "gtk_window_set_title"},
+		{&l.gtkWindowSetDefaultSize, "gtk_window_set_default_size"},
+		{&l.gtkWindowResize, "gtk_window_resize"},
+		{&l.gtkWindowSetResizable, "gtk_window_set_resizable"},
+		{&l.gtkWindowSetDecorated, "gtk_window_set_decorated"},
+		{&l.gtkWindowSetPosition, "gtk_window_set_position"},
+		{&l.gtkWindowMove, "gtk_window_move"},
+		{&l.gtkWindowPresent, "gtk_window_present"},
+		{&l.gtkWindowMaximize, "gtk_window_maximize"},
+		{&l.gtkWindowUnmaximize, "gtk_window_unmaximize"},
+		{&l.gtkWindowClose, "gtk_window_close"},
+		{&l.gtkWidgetShowAll, "gtk_widget_show_all"},
+		{&l.gtkWidgetShow, "gtk_widget_show"},
+		{&l.gtkWidgetHide, "gtk_widget_hide"},
+		{&l.gtkWidgetGetVisible, "gtk_widget_get_visible"},
+		{&l.gtkWidgetDestroy, "gtk_widget_destroy"},
+		{&l.gtkWidgetSetSizeRequest, "gtk_widget_set_size_request"},
+		{&l.gtkContainerAdd, "gtk_container_add"},
+		{&l.gtkBoxNew, "gtk_box_new"},
+		{&l.gtkBoxPackStart, "gtk_box_pack_start"},
+		{&l.gtkFileChooserDialogNew, "gtk_file_chooser_dialog_new"},
+		{&l.gtkDialogNew, "gtk_dialog_new"},
+		{&l.gtkDialogAddButton, "gtk_dialog_add_button"},
+		{&l.gtkDialogSetDefaultResponse, "gtk_dialog_set_default_response"},
+		{&l.gtkDialogGetContentArea, "gtk_dialog_get_content_area"},
+		{&l.gtkDialogRun, "gtk_dialog_run"},
+		{&l.gtkLabelNew, "gtk_label_new"},
+		{&l.gtkFileChooserSetSelectMultiple, "gtk_file_chooser_set_select_multiple"},
+		{&l.gtkFileChooserSetCreateFolders, "gtk_file_chooser_set_create_folders"},
+		{&l.gtkFileChooserSetDoOverwriteConfirm, "gtk_file_chooser_set_do_overwrite_confirmation"},
+		{&l.gtkFileChooserSetCurrentFolder, "gtk_file_chooser_set_current_folder"},
+		{&l.gtkFileChooserSetCurrentName, "gtk_file_chooser_set_current_name"},
+		{&l.gtkFileChooserGetFilename, "gtk_file_chooser_get_filename"},
+		{&l.gtkFileChooserGetFilenames, "gtk_file_chooser_get_filenames"},
+		{&l.gtkFileFilterNew, "gtk_file_filter_new"},
+		{&l.gtkFileFilterSetName, "gtk_file_filter_set_name"},
+		{&l.gtkFileFilterAddPattern, "gtk_file_filter_add_pattern"},
+		{&l.gtkFileChooserAddFilter, "gtk_file_chooser_add_filter"},
+	} {
+		if err := bindRequired(req.ptr, r.GTK, req.name); err != nil {
+			return err
+		}
+	}
+
+	// GTK3 optional helpers & menus
+	bindOptional(&l.gtkWindowIsMaximized, r.GTK, "gtk_window_is_maximized")
+	bindOptional(&l.gtkWindowIconify, r.GTK, "gtk_window_iconify")
+	bindOptional(&l.gtkWindowFullscreen, r.GTK, "gtk_window_fullscreen")
+	bindOptional(&l.gtkWindowUnfullscreen, r.GTK, "gtk_window_unfullscreen")
+	bindOptional(&l.gtkWindowBeginMoveDrag, r.GTK, "gtk_window_begin_move_drag")
+	bindOptional(&l.gtkGetCurrentEventTime, r.GTK, "gtk_get_current_event_time")
+	bindOptional(&l.gtkWidgetGetScreen, r.GTK, "gtk_widget_get_screen")
+	bindOptional(&l.gtkWidgetSetVisual, r.GTK, "gtk_widget_set_visual")
+	bindOptional(&l.gtkWidgetSetAppPaintable, r.GTK, "gtk_widget_set_app_paintable")
+	bindOptional(&l.gtkWidgetSetSensitive, r.GTK, "gtk_widget_set_sensitive")
+	bindOptional(&l.gtkWidgetSetMarginTop, r.GTK, "gtk_widget_set_margin_top")
+	bindOptional(&l.gtkWidgetSetMarginBottom, r.GTK, "gtk_widget_set_margin_bottom")
+	bindOptional(&l.gtkWidgetSetMarginStart, r.GTK, "gtk_widget_set_margin_start")
+	bindOptional(&l.gtkWidgetSetMarginEnd, r.GTK, "gtk_widget_set_margin_end")
+	bindOptional(&l.gtkMenuBarNew, r.GTK, "gtk_menu_bar_new")
+	bindOptional(&l.gtkMenuNew, r.GTK, "gtk_menu_new")
+	bindOptional(&l.gtkMenuItemNewWithLabel, r.GTK, "gtk_menu_item_new_with_label")
+	bindOptional(&l.gtkSeparatorMenuItemNew, r.GTK, "gtk_separator_menu_item_new")
+	bindOptional(&l.gtkMenuItemSetSubmenu, r.GTK, "gtk_menu_item_set_submenu")
+	bindOptional(&l.gtkMenuShellAppend, r.GTK, "gtk_menu_shell_append")
+
+	// WebKit2GTK required symbols
+	for _, req := range []struct {
+		ptr  any
+		name string
+	}{
+		{&l.webkitWebContextGetDefault, "webkit_web_context_get_default"},
+		{&l.webkitWebContextRegisterURIScheme, "webkit_web_context_register_uri_scheme"},
+		{&l.webkitUserContentManagerNew, "webkit_user_content_manager_new"},
+		{&l.webkitUserContentManagerAddScript, "webkit_user_content_manager_add_script"},
+		{&l.webkitUserContentManagerRegisterScriptMessage, "webkit_user_content_manager_register_script_message_handler"},
+		{&l.webkitUserContentManagerUnregisterScriptMessage, "webkit_user_content_manager_unregister_script_message_handler"},
+		{&l.webkitUserScriptNew, "webkit_user_script_new"},
+		{&l.webkitUserScriptUnref, "webkit_user_script_unref"},
+		{&l.webkitWebViewNewWithUserContentManager, "webkit_web_view_new_with_user_content_manager"},
+		{&l.webkitWebViewLoadURI, "webkit_web_view_load_uri"},
+		{&l.webkitWebViewLoadHTML, "webkit_web_view_load_html"},
+		{&l.webkitJavascriptResultGetJSValue, "webkit_javascript_result_get_js_value"},
+		{&l.webkitURISchemeRequestGetURI, "webkit_uri_scheme_request_get_uri"},
+		{&l.webkitURISchemeRequestFinish, "webkit_uri_scheme_request_finish"},
+		{&l.webkitURISchemeRequestFinishError, "webkit_uri_scheme_request_finish_error"},
+	} {
+		if err := bindRequired(req.ptr, r.WebKit, req.name); err != nil {
+			return err
+		}
+	}
+
+	// WebKit2GTK JS evaluation: prefer 4.1 evaluate_javascript, fall back to 4.0 run_javascript.
+	hasEval := bindOptional(&l.webkitWebViewEvaluateJavaScript, r.WebKit, "webkit_web_view_evaluate_javascript")
+	hasRun := bindOptional(&l.webkitWebViewRunJavaScript, r.WebKit, "webkit_web_view_run_javascript")
+	if !hasEval && !hasRun {
+		return errors.New("linux: WebKitGTK provides neither webkit_web_view_evaluate_javascript nor webkit_web_view_run_javascript")
+	}
+
+	// WebKit2GTK optional capabilities (security manager, settings, 2.36+ HTTP response API).
+	bindOptional(&l.webkitWebContextGetSecurityManager, r.WebKit, "webkit_web_context_get_security_manager")
+	bindOptional(&l.webkitSecurityManagerRegisterURISchemeAsSecure, r.WebKit, "webkit_security_manager_register_uri_scheme_as_secure")
+	bindOptional(&l.webkitSecurityManagerRegisterURISchemeAsCORSEnabled, r.WebKit, "webkit_security_manager_register_uri_scheme_as_cors_enabled")
+	bindOptional(&l.webkitWebViewGetSettings, r.WebKit, "webkit_web_view_get_settings")
+	bindOptional(&l.webkitWebViewSetBackgroundColor, r.WebKit, "webkit_web_view_set_background_color")
+	bindOptional(&l.webkitSettingsSetEnableJavaScript, r.WebKit, "webkit_settings_set_enable_javascript")
+	bindOptional(&l.webkitSettingsSetEnableDeveloperExtras, r.WebKit, "webkit_settings_set_enable_developer_extras")
+	bindOptional(&l.webkitSettingsSetMediaPlaybackRequiresUserGesture, r.WebKit, "webkit_settings_set_media_playback_requires_user_gesture")
+	bindOptional(&l.webkitSettingsSetHardwareAccelerationPolicy, r.WebKit, "webkit_settings_set_hardware_acceleration_policy")
+	bindOptional(&l.webkitURISchemeRequestGetHTTPMethod, r.WebKit, "webkit_uri_scheme_request_get_http_method")
+	bindOptional(&l.webkitURISchemeRequestGetHTTPHeaders, r.WebKit, "webkit_uri_scheme_request_get_http_headers")
+	bindOptional(&l.webkitURISchemeRequestGetHTTPBody, r.WebKit, "webkit_uri_scheme_request_get_http_body")
+	bindOptional(&l.webkitURISchemeResponseNew, r.WebKit, "webkit_uri_scheme_response_new")
+	bindOptional(&l.webkitURISchemeResponseSetStatus, r.WebKit, "webkit_uri_scheme_response_set_status")
+	bindOptional(&l.webkitURISchemeResponseSetContentType, r.WebKit, "webkit_uri_scheme_response_set_content_type")
+	bindOptional(&l.webkitURISchemeResponseSetHTTPHeaders, r.WebKit, "webkit_uri_scheme_response_set_http_headers")
+	bindOptional(&l.webkitURISchemeRequestFinishWithResponse, r.WebKit, "webkit_uri_scheme_request_finish_with_response")
+
+	// JavaScriptCore
+	if err := bindRequired(&l.jscValueIsString, r.JSC, "jsc_value_is_string"); err != nil {
+		return err
+	}
+	if err := bindRequired(&l.jscValueToString, r.JSC, "jsc_value_to_string"); err != nil {
+		return err
+	}
+	bindOptional(&l.jscValueIsObject, r.JSC, "jsc_value_is_object")
+	bindOptional(&l.jscValueIsArray, r.JSC, "jsc_value_is_array")
+	bindOptional(&l.jscValueToJSON, r.JSC, "jsc_value_to_json")
+
+	// libsoup (prefer explicit ABI-matched soup handle, fall back to WebKit handle via RTLD_GLOBAL).
+	soupHandle := r.Soup
+	if soupHandle == 0 {
+		soupHandle = r.WebKit
+	}
+	bindOptional(&l.soupMessageHeadersNew, soupHandle, "soup_message_headers_new")
+	bindOptional(&l.soupMessageHeadersAppend, soupHandle, "soup_message_headers_append")
+	bindOptional(&l.soupMessageHeadersReplace, soupHandle, "soup_message_headers_replace")
+	bindOptional(&l.soupMessageHeadersForeach, soupHandle, "soup_message_headers_foreach")
+
+	return nil
+}
+
+func (l *nativeLibs) evalJS(webView uintptr, script string) {
+	if webView == 0 || script == "" {
+		return
+	}
+	if l.webkitWebViewEvaluateJavaScript != nil {
+		l.webkitWebViewEvaluateJavaScript(webView, script, -1, 0, 0, 0, 0, 0)
+		return
+	}
+	if l.webkitWebViewRunJavaScript != nil {
+		l.webkitWebViewRunJavaScript(webView, script, 0, 0, 0)
+	}
+}
+
+func cStringToGo(p *byte) string {
+	if p == nil {
+		return ""
+	}
+	base := unsafe.Pointer(p)
+	n := 0
+	for *(*byte)(unsafe.Add(base, n)) != 0 {
+		n++
+	}
+	if n == 0 {
+		return ""
+	}
+	return string(unsafe.Slice(p, n))
+}
+
+func goStringToCBytes(s string) (*byte, []byte) {
+	if s == "" {
+		return nil, nil
+	}
+	buf := make([]byte, len(s)+1)
+	copy(buf, s)
+	return &buf[0], buf
+}
+
+func gbool(v bool) int32 {
+	if v {
+		return 1
+	}
+	return 0
+}

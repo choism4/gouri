@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const cliVersion = "v0.1.0-bootstrap"
+const cliVersion = "v0.2.0"
 
 // defaultGouriRepo can be injected at link time via:
 // -ldflags "-X main.defaultGouriRepo=/abs/path/to/gouri"
@@ -61,7 +61,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  migrate    Migrate a Tauri project (config, capabilities, commands) to Gouri")
 	fmt.Fprintln(w, "  init       Scaffold a new buildable Gouri desktop application")
 	fmt.Fprintln(w, "  dev        Build and run a Gouri application with watch reload or --smoke-test")
-	fmt.Fprintln(w, "  build      Compile a Zero-Cgo binary and package a macOS .app bundle")
+	fmt.Fprintln(w, "  build      Compile a Zero-Cgo binary and package a native desktop bundle")
 	fmt.Fprintln(w, "  skill      Install or print the built-in tauri-to-gouri coding-agent skill")
 	fmt.Fprintln(w, "  version    Print Gouri CLI version and built-in repository path")
 }

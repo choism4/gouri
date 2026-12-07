@@ -1,0 +1,174 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+func resolveTargetOS() string {
+	if envOS := strings.ToLower(strings.TrimSpace(os.Getenv("GOOS"))); envOS != "" {
+		return envOS
+	}
+	return runtime.GOOS
+}
+
+func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, stdout io.Writer) error {
+	binaryName := sanitizeBinaryName(cfg.ProductName) + ".exe"
+	binaryPath := filepath.Join(resolvedOut, binaryName)
+
+	if err := os.MkdirAll(resolvedOut, 0o755); err != nil {
+		return fmt.Errorf("create output directory: %w", err)
+	}
+
+	start := time.Now()
+	synced, syncedFrom, err := syncFrontendDist(absDir, cfg.Build.FrontendDist)
+	if err != nil {
+		return fmt.Errorf("sync frontendDist: %w", err)
+	}
+	if err := runGoBuild(absDir, binaryPath, true); err != nil {
+		return err
+	}
+
+	dllsBundled, err := bundleWindowsDLLs(absDir, cfg, resolvedOut)
+	if err != nil {
+		return fmt.Errorf("bundle Windows DLLs: %w", err)
+	}
+
+	info, err := os.Stat(binaryPath)
+	if err != nil {
+		return fmt.Errorf("stat built binary: %w", err)
+	}
+
+	report := BuildReport{
+		ProductName:        cfg.ProductName,
+		Identifier:         cfg.Identifier,
+		Version:            cfg.Version,
+		BundlePath:         resolvedOut,
+		BinaryPath:         binaryPath,
+		BinaryBytes:        info.Size(),
+		BuildDurationMs:    time.Since(start).Milliseconds(),
+		FrontendDistSynced: synced,
+		FrameworksBundled:  dllsBundled,
+	}
+
+	if jsonOut {
+		return encodeJSON(stdout, report)
+	}
+
+	fmt.Fprintf(stdout, "Gouri Windows build complete (%d ms)\n", report.BuildDurationMs)
+	fmt.Fprintf(stdout, "  Product: %s (%s)\n", report.ProductName, report.Version)
+	if synced {
+		fmt.Fprintf(stdout, "  Synced:  %s -> %s\n", syncedFrom, filepath.Join(absDir, "dist"))
+	}
+	if len(dllsBundled) > 0 {
+		fmt.Fprintf(stdout, "  DLLs:    %s\n", strings.Join(dllsBundled, ", "))
+	}
+	fmt.Fprintf(stdout, "  Output:  %s\n", report.BundlePath)
+	fmt.Fprintf(stdout, "  Binary:  %s (%d bytes)\n", report.BinaryPath, report.BinaryBytes)
+	return nil
+}
+
+func bundleWindowsDLLs(appDir string, cfg core.Config, outDir string) ([]string, error) {
+	var sources []string
+	seenNames := make(map[string]struct{})
+
+	addDLL := func(src string, explicit bool) error {
+		info, err := os.Stat(src)
+		if err != nil {
+			if explicit {
+				return fmt.Errorf("stat dll %q: %w", src, err)
+			}
+			return nil
+		}
+		if !info.Mode().IsRegular() {
+			if explicit {
+				return fmt.Errorf("dll %q is not a regular file", src)
+			}
+			return nil
+		}
+		key := strings.ToLower(filepath.Base(src))
+		if _, dup := seenNames[key]; dup {
+			return nil
+		}
+		seenNames[key] = struct{}{}
+		sources = append(sources, src)
+		return nil
+	}
+
+	for _, raw := range cfg.Bundle.Frameworks {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		src := filepath.Clean(filepath.FromSlash(trimmed))
+		if !filepath.IsAbs(src) {
+			src = filepath.Clean(filepath.Join(appDir, src))
+		}
+		if info, statErr := os.Stat(src); statErr == nil && info.IsDir() {
+			entries, readErr := os.ReadDir(src)
+			if readErr != nil {
+				return nil, fmt.Errorf("read dll dir %q: %w", src, readErr)
+			}
+			for _, entry := range entries {
+				if strings.EqualFold(filepath.Ext(entry.Name()), ".dll") {
+					if err := addDLL(filepath.Join(src, entry.Name()), false); err != nil {
+						return nil, err
+					}
+				}
+			}
+			continue
+		}
+		if strings.EqualFold(filepath.Ext(src), ".dll") {
+			if err := addDLL(src, true); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	for _, searchDir := range []string{
+		appDir,
+		filepath.Join(appDir, "lib"),
+		filepath.Join(appDir, "bin"),
+	} {
+		entries, err := os.ReadDir(searchDir)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return nil, fmt.Errorf("read dll dir %q: %w", searchDir, err)
+		}
+		for _, entry := range entries {
+			if strings.EqualFold(filepath.Ext(entry.Name()), ".dll") {
+				if err := addDLL(filepath.Join(searchDir, entry.Name()), false); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+
+	if len(sources) == 0 {
+		return nil, nil
+	}
+
+	bundled := make([]string, 0, len(sources))
+	for _, src := range sources {
+		dst := filepath.Join(outDir, filepath.Base(src))
+		if filepath.Clean(src) == filepath.Clean(dst) {
+			bundled = append(bundled, dst)
+			continue
+		}
+		if err := copyRegularFile(src, dst); err != nil {
+			return nil, fmt.Errorf("copy dll %q: %w", src, err)
+		}
+		bundled = append(bundled, dst)
+	}
+	return bundled, nil
+}

@@ -1,0 +1,143 @@
+//go:build windows
+
+package windows
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+// RouterFunc processes a raw IPC JSON payload from a webview and returns
+// JavaScript code to evaluate back on the originating window.
+type RouterFunc func(ctx context.Context, raw []byte) (evalJS string, err error)
+
+// Option configures a Windows App during NewApp.
+type Option func(*App)
+
+// WithLogger sets the structured logger used by the Windows runtime.
+func WithLogger(l *slog.Logger) Option {
+	return func(a *App) {
+		if l != nil {
+			a.logger = l
+		}
+	}
+}
+
+// WithInitScript appends a JavaScript snippet to be injected into every window
+// via ICoreWebView2::AddScriptToExecuteOnDocumentCreated.
+func WithInitScript(js string) Option {
+	return func(a *App) {
+		if js != "" {
+			a.initScripts = append(a.initScripts, js)
+		}
+	}
+}
+
+// WithRouter installs a custom IPC router function to handle raw messages posted from JS.
+func WithRouter(fn func(ctx context.Context, raw []byte) (evalJS string, err error)) Option {
+	return func(a *App) {
+		a.router = fn
+	}
+}
+
+// WithAssetProvider registers a core.AssetProvider for the specified URL scheme (e.g., "gouri").
+func WithAssetProvider(scheme string, provider core.AssetProvider) Option {
+	return func(a *App) {
+		if scheme != "" && provider != nil {
+			a.RegisterSchemeHandler(scheme, &AssetProviderSchemeHandler{Provider: provider})
+		}
+	}
+}
+
+// WithSchemeHandler registers a Go SchemeHandler for the specified URL scheme.
+func WithSchemeHandler(scheme string, handler SchemeHandler) Option {
+	return func(a *App) {
+		a.RegisterSchemeHandler(scheme, handler)
+	}
+}
+
+// WithSmokeTest enables offscreen/non-activating window execution and a hard watchdog
+// timeout that logs a structured JSON error and exits Run() with an error if the
+// app does not Quit() before timeout elapses.
+func WithSmokeTest(timeout time.Duration) Option {
+	return func(a *App) {
+		a.smokeTest = true
+		if timeout <= 0 {
+			timeout = 10 * time.Second
+		}
+		a.smokeTimeout = timeout
+	}
+}
+
+// WithDevMode explicitly enables or disables dev-server URL loading from cfg.Build.DevURL
+// when running outside smoke-test mode.
+func WithDevMode(enabled bool) Option {
+	return func(a *App) {
+		a.devMode = enabled
+	}
+}
+
+// WithMenu stores declarative menu items for API parity with darwin.
+func WithMenu(items []core.MenuItem) Option {
+	return func(a *App) {
+		a.menuItems = append([]core.MenuItem(nil), items...)
+	}
+}
+
+// WithMenuHandler registers a callback for custom menu item activations.
+func WithMenuHandler(fn func(id string)) Option {
+	return func(a *App) {
+		a.menuHandler = fn
+	}
+}
+
+// WithUserDataFolder overrides the WebView2 user data folder path.
+func WithUserDataFolder(dir string) Option {
+	return func(a *App) {
+		a.userDataFolder = strings.TrimSpace(dir)
+	}
+}
+
+// WithBrowserExecutableFolder overrides the optional fixed-version WebView2 runtime path.
+func WithBrowserExecutableFolder(dir string) Option {
+	return func(a *App) {
+		a.browserExecutableFolder = strings.TrimSpace(dir)
+	}
+}
+
+// SmokeTestOptionsFromEnv inspects os.Args for "--smoke-test" and the environment
+// for GOURI_SMOKE_TEST=1/true/yes, returning WithSmokeTest options if enabled.
+func SmokeTestOptionsFromEnv() []Option {
+	enabled := false
+	for _, arg := range os.Args[1:] {
+		if arg == "--smoke-test" || strings.HasPrefix(arg, "--smoke-test=") {
+			if arg == "--smoke-test" {
+				enabled = true
+				break
+			}
+			if isTruthy(strings.TrimPrefix(arg, "--smoke-test=")) {
+				enabled = true
+				break
+			}
+		}
+	}
+	if !enabled && isTruthy(os.Getenv("GOURI_SMOKE_TEST")) {
+		enabled = true
+	}
+	if !enabled {
+		return nil
+	}
+
+	timeout := 10 * time.Second
+	if raw := strings.TrimSpace(os.Getenv("GOURI_SMOKE_TIMEOUT")); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			timeout = d
+		}
+	}
+	return []Option{WithSmokeTest(timeout)}
+}

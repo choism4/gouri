@@ -1,0 +1,243 @@
+//go:build linux
+
+package linux_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/plugin"
+	linuxrt "github.com/choism4/gouri/pkg/runtime/linux"
+)
+
+func TestCompileTimeInterfaces(t *testing.T) {
+	var _ core.App = (*linuxrt.App)(nil)
+	var _ core.Window = (*linuxrt.Window)(nil)
+	var _ plugin.WindowController = (*linuxrt.App)(nil)
+	var _ plugin.WindowDragController = (*linuxrt.App)(nil)
+	var _ plugin.WindowListController = (*linuxrt.App)(nil)
+	var _ plugin.WindowCreateController = (*linuxrt.App)(nil)
+	var _ plugin.WindowFocusController = (*linuxrt.App)(nil)
+	var _ plugin.WindowVisibilityController = (*linuxrt.App)(nil)
+	var _ plugin.WindowEventController = (*linuxrt.App)(nil)
+	var _ plugin.WindowGeometryController = (*linuxrt.App)(nil)
+	var _ plugin.FullWindowController = (*linuxrt.App)(nil)
+}
+
+func TestMain(m *testing.M) {
+	switch os.Getenv("GOURI_LINUX_SMOKE_CHILD") {
+	case "ipc_binary":
+		os.Exit(runLinuxSmokeIPCBinaryChild())
+	case "timeout":
+		os.Exit(runLinuxSmokeTimeoutChild())
+	default:
+		os.Exit(m.Run())
+	}
+}
+
+func hasLinuxDisplayAndWebKit(t *testing.T) {
+	t.Helper()
+	if strings.TrimSpace(os.Getenv("DISPLAY")) == "" && strings.TrimSpace(os.Getenv("WAYLAND_DISPLAY")) == "" {
+		t.Skip("skipping live GTK/WebKitGTK test: neither DISPLAY nor WAYLAND_DISPLAY is set (run under xvfb-run)")
+	}
+	libs, err := linuxrt.LoadLibraries()
+	if err != nil {
+		t.Skipf("skipping live GTK/WebKitGTK test: %v", err)
+	}
+	t.Logf("loaded %s, %s (ABI %s), %s, and %s via purego", libs.GTKName, libs.WebKitName, libs.WebKitABI, libs.JSCName, libs.SoupName)
+}
+
+func TestLinuxWebViewIPCBinaryAndSmokePass(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable() error: %v", err)
+	}
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), "GOURI_LINUX_SMOKE_CHILD=ipc_binary")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("Linux smoke IPC child failed: %v\noutput:\n%s", err, string(out))
+	}
+	if !strings.Contains(string(out), `"smoke.pass"`) {
+		t.Fatalf("expected smoke.pass JSON in output, got:\n%s", string(out))
+	}
+}
+
+func TestLinuxSmokeTestTimeout(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable() error: %v", err)
+	}
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), "GOURI_LINUX_SMOKE_CHILD=timeout")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("Linux smoke timeout child failed: %v\noutput:\n%s", err, string(out))
+	}
+	if !strings.Contains(string(out), `"smoke_test_timeout"`) || !strings.Contains(string(out), "TIMEOUT_ERR:") {
+		t.Fatalf("expected smoke_test_timeout and TIMEOUT_ERR, got:\n%s", string(out))
+	}
+}
+
+type staticMapAssets map[string]struct {
+	mime string
+	body []byte
+}
+
+func (m staticMapAssets) ServeAsset(p string) ([]byte, string, error) {
+	item, ok := m[p]
+	if !ok {
+		return nil, "", os.ErrNotExist
+	}
+	return item.body, item.mime, nil
+}
+
+func runLinuxSmokeIPCBinaryChild() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	binaries := ipc.NewBinaryRegistry()
+	binaries.RegisterStatic("probe", []byte("GOURI-LINUX-BIN"), "application/octet-stream")
+
+	assets := staticMapAssets{
+		"index.html": {
+			mime: "text/html; charset=utf-8",
+			body: []byte(`<!doctype html>
+<html><head><meta charset="utf-8"><title>LinuxSmoke</title></head>
+<body>
+<script>
+(async function() {
+  try {
+    const pong = await window.__TAURI_INTERNALS__.invoke("ping", { msg: "hello" });
+    const buf = await window.__GOURI__.fetchBinary("probe");
+    const text = new TextDecoder().decode(new Uint8Array(buf));
+    const res = await fetch("gouri://localhost/binary/probe", { headers: { Range: "bytes=6-10" } });
+    const contentRange = res.headers.get("Content-Range");
+    const partial = new TextDecoder().decode(await res.arrayBuffer());
+    const ok = pong === "pong: hello" && text === "GOURI-LINUX-BIN";
+    await window.__GOURI__.invoke("reportSmoke", {
+      ok: ok, pong: pong, bin: text, status: res.status, contentRange: contentRange, partial: partial
+    });
+  } catch (e) {
+    await window.__GOURI__.invoke("reportSmoke", { ok: false, error: String(e) });
+  }
+})();
+</script>
+</body></html>`),
+		},
+	}
+
+	app, err := linuxrt.NewApp(
+		linuxrt.WithLogger(logger),
+		linuxrt.WithInitScript(ipc.BridgeScript()),
+		linuxrt.WithAssetProvider("gouri", assets),
+		linuxrt.WithBinaryRegistry(binaries),
+		linuxrt.WithSmokeTest(8*time.Second),
+	)
+	if err != nil {
+		logger.Error("new_app_failed", "error", err.Error())
+		return 1
+	}
+
+	verified := false
+	app.Bind("ping", func(_ context.Context, payload json.RawMessage) (any, error) {
+		var args struct {
+			Msg string `json:"msg"`
+		}
+		if err := json.Unmarshal(payload, &args); err != nil {
+			return nil, err
+		}
+		return "pong: " + args.Msg, nil
+	})
+	app.Bind("reportSmoke", func(_ context.Context, payload json.RawMessage) (any, error) {
+		var args struct {
+			OK           bool   `json:"ok"`
+			Pong         string `json:"pong"`
+			Bin          string `json:"bin"`
+			Status       int    `json:"status"`
+			ContentRange string `json:"contentRange"`
+			Partial      string `json:"partial"`
+			Error        string `json:"error"`
+		}
+		_ = json.Unmarshal(payload, &args)
+		if args.OK && args.Pong == "pong: hello" && args.Bin == "GOURI-LINUX-BIN" &&
+			args.Status == 206 && args.ContentRange == "bytes 6-10/15" && args.Partial == "LINUX" {
+			verified = true
+			line, _ := json.Marshal(map[string]any{
+				"event": "smoke.pass",
+				"pong":  args.Pong,
+				"bin":   args.Bin,
+			})
+			fmt.Fprintln(os.Stderr, string(line))
+		} else {
+			logger.Error("smoke_failed", "args", args)
+		}
+		app.Quit()
+		return map[string]any{"recorded": true}, nil
+	})
+
+	if _, err := app.CreateWindow(core.WindowOptions{
+		Label:     "main",
+		Title:     "Linux Smoke",
+		Width:     480,
+		Height:    320,
+		Resizable: true,
+		URL:       "gouri://localhost/index.html",
+	}); err != nil {
+		logger.Error("create_window_failed", "error", err.Error())
+		return 1
+	}
+
+	if err := app.Run(); err != nil {
+		logger.Error("app_run_failed", "error", err.Error())
+		return 1
+	}
+	if !verified {
+		logger.Error("smoke_not_verified")
+		return 1
+	}
+	return 0
+}
+
+func runLinuxSmokeTimeoutChild() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	app, err := linuxrt.NewApp(
+		linuxrt.WithLogger(logger),
+		linuxrt.WithSmokeTest(250*time.Millisecond),
+	)
+	if err != nil {
+		return 1
+	}
+	if _, err := app.CreateWindow(core.WindowOptions{
+		Label:  "timeout",
+		Title:  "Linux Smoke Timeout",
+		Width:  320,
+		Height: 240,
+	}); err != nil {
+		return 1
+	}
+	err = app.Run()
+	if err == nil {
+		return 1
+	}
+	fmt.Fprintln(os.Stdout, "TIMEOUT_ERR:", err.Error())
+	return 0
+}

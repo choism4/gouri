@@ -1,0 +1,57 @@
+//go:build windows
+
+package runtime
+
+import (
+	"context"
+
+	"github.com/choism4/gouri/pkg/core"
+	winrt "github.com/choism4/gouri/pkg/runtime/windows"
+)
+
+func newPlatformApp(opts AppOptions) (core.App, error) {
+	var wOpts []winrt.Option
+	if opts.Logger != nil {
+		wOpts = append(wOpts, winrt.WithLogger(opts.Logger))
+	}
+	for _, js := range opts.InitScripts {
+		wOpts = append(wOpts, winrt.WithInitScript(js))
+	}
+	if opts.Router != nil {
+		wOpts = append(wOpts, winrt.WithRouter(opts.Router))
+	}
+	if opts.AssetProvider != nil {
+		wOpts = append(wOpts, winrt.WithAssetProvider(opts.Scheme, opts.AssetProvider))
+	}
+	if opts.ProtocolHandler != nil {
+		handlerFn := opts.ProtocolHandler
+		asyncMode := opts.DevMode
+		wOpts = append(wOpts, winrt.WithSchemeHandler(opts.Scheme, winrt.SchemeHandlerFunc(func(task winrt.SchemeTask) {
+			if task == nil {
+				return
+			}
+			run := func() {
+				status, headers, body := handlerFn(context.Background(), task.Method(), task.URL(), task.Headers(), task.Body())
+				_ = task.Respond(status, headers, body)
+			}
+			if asyncMode {
+				go run()
+				return
+			}
+			run()
+		})))
+	}
+	if opts.SmokeTest {
+		wOpts = append(wOpts, winrt.WithSmokeTest(opts.SmokeTimeout))
+	}
+	if opts.DevMode {
+		wOpts = append(wOpts, winrt.WithDevMode(true))
+	}
+	if len(opts.MenuItems) > 0 {
+		wOpts = append(wOpts, winrt.WithMenu(opts.MenuItems))
+	}
+	if opts.MenuHandler != nil {
+		wOpts = append(wOpts, winrt.WithMenuHandler(opts.MenuHandler))
+	}
+	return winrt.NewApp(wOpts...)
+}

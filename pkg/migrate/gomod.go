@@ -9,9 +9,11 @@ import (
 
 const (
 	gouriModulePath  = "github.com/choism4/gouri"
-	gouriModuleVer   = "v0.1.0"
-	defaultGoVersion = "1.24"
+	defaultGoVersion = "1.25.0"
 )
+
+// DefaultGouriModuleVersion is the cross-platform runtime revision used in new projects.
+const DefaultGouriModuleVersion = "v0.1.2-0.20261207100312-78976f0166ed"
 
 // ResolveGouriRepoReplace returns an absolute path if candidate points to an
 // existing directory on disk, or empty string otherwise.
@@ -77,12 +79,12 @@ func renderMigratedGoMod(moduleName, resolvedReplace string) string {
 	fmt.Fprintf(&b, "go %s\n\n", goVer)
 
 	if len(indirects) == 0 && resolvedReplace == "" {
-		fmt.Fprintf(&b, "require %s %s\n", gouriModulePath, gouriModuleVer)
+		fmt.Fprintf(&b, "require %s %s\n", gouriModulePath, DefaultGouriModuleVersion)
 		return b.String()
 	}
 
 	b.WriteString("require (\n")
-	fmt.Fprintf(&b, "\t%s %s\n", gouriModulePath, gouriModuleVer)
+	fmt.Fprintf(&b, "\t%s %s\n", gouriModulePath, DefaultGouriModuleVersion)
 	for _, dep := range indirects {
 		fmt.Fprintf(&b, "\t%s // indirect\n", dep)
 	}

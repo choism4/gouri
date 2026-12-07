@@ -1,0 +1,147 @@
+//go:build linux
+
+package linux
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+// RouterFunc processes a raw IPC JSON payload from a webview and returns
+// JavaScript code to evaluate back on the originating window.
+type RouterFunc func(ctx context.Context, raw []byte) (evalJS string, err error)
+
+// Option configures a linux App during NewApp.
+type Option func(*App)
+
+// WithLogger sets the structured logger used by the linux runtime.
+// Defaults to slog.New(slog.NewJSONHandler(os.Stderr, nil)).
+func WithLogger(l *slog.Logger) Option {
+	return func(a *App) {
+		if l != nil {
+			a.logger = l
+		}
+	}
+}
+
+// WithInitScript appends a JavaScript snippet to be injected into every window
+// at WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START.
+func WithInitScript(js string) Option {
+	return func(a *App) {
+		if js != "" {
+			a.initScripts = append(a.initScripts, js)
+		}
+	}
+}
+
+// WithRouter installs a custom IPC router function (such as pkg/ipc's Router)
+// to handle raw messages posted from JS.
+func WithRouter(fn func(ctx context.Context, raw []byte) (evalJS string, err error)) Option {
+	return func(a *App) {
+		a.router = fn
+	}
+}
+
+// WithAssetProvider registers a core.AssetProvider for the specified URL scheme
+// (e.g., "gouri") using an internal WebKitGTK URI scheme handler bridge.
+func WithAssetProvider(scheme string, provider core.AssetProvider) Option {
+	return func(a *App) {
+		if scheme != "" && provider != nil {
+			a.mu.Lock()
+			a.assetProvider = provider
+			a.mu.Unlock()
+			a.RegisterSchemeHandler(scheme, a.buildDefaultSchemeHandler(provider))
+		}
+	}
+}
+
+// WithBinaryRegistry mounts an *ipc.BinaryRegistry on the default "gouri://"
+// custom scheme handler so gouri://localhost/binary/<name> and gouri://binary/<name>
+// bypass JSON serialization.
+func WithBinaryRegistry(binaries *ipc.BinaryRegistry) Option {
+	return func(a *App) {
+		if binaries != nil {
+			a.mu.Lock()
+			a.binaries = binaries
+			a.mu.Unlock()
+			a.refreshDefaultSchemeHandler()
+		}
+	}
+}
+
+// WithLocalFileRoot authorizes one or more local filesystem directories for
+// serving convertFileSrc URLs over the default "gouri://" scheme handler.
+func WithLocalFileRoot(roots ...string) Option {
+	return func(a *App) {
+		parsed := makeLocalFileRoots(roots)
+		if len(parsed) > 0 {
+			a.mu.Lock()
+			a.localRoots = append(a.localRoots, parsed...)
+			a.mu.Unlock()
+			a.refreshDefaultSchemeHandler()
+		}
+	}
+}
+
+// WithSchemeHandler registers a Go SchemeHandler for the specified URL scheme.
+func WithSchemeHandler(scheme string, handler SchemeHandler) Option {
+	return func(a *App) {
+		a.RegisterSchemeHandler(scheme, handler)
+	}
+}
+
+// WithSmokeTest enables smoke-test mode (compatible with both desktop displays
+// and xvfb-run) with a hard watchdog timeout that logs a structured JSON error
+// and exits Run() with an error if the app does not Quit() before timeout elapses.
+func WithSmokeTest(timeout time.Duration) Option {
+	return func(a *App) {
+		a.smokeTest = true
+		if timeout <= 0 {
+			timeout = 10 * time.Second
+		}
+		a.smokeTimeout = timeout
+	}
+}
+
+// WithDevMode explicitly enables or disables dev-server URL loading from cfg.Build.DevURL
+// when running outside smoke-test mode.
+func WithDevMode(enabled bool) Option {
+	return func(a *App) {
+		a.devMode = enabled
+	}
+}
+
+// WithMenu configures a custom declarative menu hierarchy for the application.
+func WithMenu(items []core.MenuItem) Option {
+	return func(a *App) {
+		a.menuItems = cloneMenuItems(items)
+	}
+}
+
+// WithMenuHandler registers a callback invoked (on a background goroutine) whenever
+// a custom menu item with a non-empty ID is clicked.
+func WithMenuHandler(fn func(id string)) Option {
+	return func(a *App) {
+		a.menuHandler = fn
+	}
+}
+
+// SmokeTestOptionsFromEnv inspects os.Args for "--smoke-test" and the environment
+// for GOURI_SMOKE_TEST=1/true/yes, returning WithSmokeTest options if enabled.
+// Optional GOURI_SMOKE_TIMEOUT overrides the default 10s watchdog duration.
+func SmokeTestOptionsFromEnv() []Option {
+	enabled, timeout := parseSmokeTestConfig(
+		os.Args[1:],
+		os.Getenv("GOURI_SMOKE_TEST"),
+		os.Getenv("GOURI_SMOKE_TIMEOUT"),
+	)
+	if !enabled {
+		return nil
+	}
+	return []Option{WithSmokeTest(timeout)}
+}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -106,6 +107,12 @@ func TestInitBuildAndRunAppBundleSmokeTest(t *testing.T) {
 		t.Fatalf("unmarshal build JSON report: %v\nraw:\n%s", err, buildOut.String())
 	}
 	wantBundle := filepath.Join(outDir, "demo-app.app")
+	switch runtime.GOOS {
+	case "linux":
+		wantBundle = filepath.Join(outDir, "demo-app")
+	case "windows":
+		wantBundle = outDir
+	}
 	if buildReport.BundlePath != wantBundle {
 		t.Fatalf("bundlePath = %q, want %q", buildReport.BundlePath, wantBundle)
 	}
@@ -117,58 +124,79 @@ func TestInitBuildAndRunAppBundleSmokeTest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat built binary %q: %v", buildReport.BinaryPath, err)
 	}
-	if binInfo.Mode().Perm()&0o111 == 0 {
+	if runtime.GOOS != "windows" && binInfo.Mode().Perm()&0o111 == 0 {
 		t.Fatalf("built binary %q is not executable: mode %v", buildReport.BinaryPath, binInfo.Mode())
 	}
 
-	plistBytes, err := os.ReadFile(buildReport.PlistPath)
-	if err != nil {
-		t.Fatalf("read Info.plist %q: %v", buildReport.PlistPath, err)
-	}
-	var parsedPlist any
-	if err := xml.Unmarshal(plistBytes, &parsedPlist); err != nil {
-		t.Fatalf("invalid Info.plist XML: %v\n%s", err, string(plistBytes))
-	}
-	plistStr := string(plistBytes)
-	for _, required := range []string{
-		"CFBundleName",
-		"CFBundleIdentifier",
-		"CFBundleExecutable",
-		"demo-app",
-		"io.github.choism4.gouri.demo-app",
-		"APPL",
-		"12.0",
-	} {
-		if !strings.Contains(plistStr, required) {
-			t.Fatalf("Info.plist missing %q:\n%s", required, plistStr)
+	switch runtime.GOOS {
+	case "darwin":
+		plistBytes, err := os.ReadFile(buildReport.PlistPath)
+		if err != nil {
+			t.Fatalf("read Info.plist %q: %v", buildReport.PlistPath, err)
+		}
+		var parsedPlist any
+		if err := xml.Unmarshal(plistBytes, &parsedPlist); err != nil {
+			t.Fatalf("invalid Info.plist XML: %v\n%s", err, string(plistBytes))
+		}
+		plistStr := string(plistBytes)
+		for _, required := range []string{
+			"CFBundleName",
+			"CFBundleIdentifier",
+			"CFBundleExecutable",
+			"demo-app",
+			"io.github.choism4.gouri.demo-app",
+			"APPL",
+			"12.0",
+		} {
+			if !strings.Contains(plistStr, required) {
+				t.Fatalf("Info.plist missing %q:\n%s", required, plistStr)
+			}
+		}
+	case "linux":
+		if buildReport.PlistPath != filepath.Join(wantBundle, "demo-app.desktop") {
+			t.Fatalf("desktop entry path = %q", buildReport.PlistPath)
+		}
+		entry, err := os.ReadFile(buildReport.PlistPath)
+		if err != nil {
+			t.Fatalf("read desktop entry: %v", err)
+		}
+		if !strings.Contains(string(entry), "Exec="+buildReport.BinaryPath+"\n") {
+			t.Fatalf("desktop entry missing binary path:\n%s", entry)
 		}
 	}
 
-	// 3. Execute <tmp>/out/demo-app.app/Contents/MacOS/demo-app --smoke-test
-	smokeStart := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	// 3. Execute the packaged binary in smoke-test mode.
+	if isWindowsSession0() {
+		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (init and build verified)")
+	} else {
+		smokeStart := time.Now()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
 
-	cmd := exec.CommandContext(ctx, buildReport.BinaryPath, "--smoke-test")
-	outBytes, err := cmd.CombinedOutput()
-	smokeDur := time.Since(smokeStart)
-	if err != nil {
-		t.Fatalf("bundled app --smoke-test failed: %v\noutput:\n%s", err, string(outBytes))
-	}
-	if !strings.Contains(string(outBytes), `"smoke.pass"`) || !strings.Contains(string(outBytes), `"pong: hello"`) {
-		t.Fatalf("expected smoke.pass and pong: hello in bundled app output, got:\n%s", string(outBytes))
-	}
+		cmd := exec.CommandContext(ctx, buildReport.BinaryPath, "--smoke-test")
+		outBytes, err := cmd.CombinedOutput()
+		smokeDur := time.Since(smokeStart)
+		if err != nil {
+			t.Fatalf("bundled app --smoke-test failed: %v\noutput:\n%s", err, string(outBytes))
+		}
+		if !strings.Contains(string(outBytes), `"smoke.pass"`) || !strings.Contains(string(outBytes), `"pong: hello"`) {
+			t.Fatalf("expected smoke.pass and pong: hello in bundled app output, got:\n%s", string(outBytes))
+		}
 
-	t.Logf("init=%s build=%s (reported %dms, %d bytes) bundle-smoke=%s",
-		initDur.Round(time.Millisecond),
-		buildTotalDur.Round(time.Millisecond),
-		buildReport.BuildDurationMs,
-		buildReport.BinaryBytes,
-		smokeDur.Round(time.Millisecond),
-	)
+		t.Logf("init=%s build=%s (reported %dms, %d bytes) bundle-smoke=%s",
+			initDur.Round(time.Millisecond),
+			buildTotalDur.Round(time.Millisecond),
+			buildReport.BuildDurationMs,
+			buildReport.BinaryBytes,
+			smokeDur.Round(time.Millisecond),
+		)
+	}
 }
 
 func TestDevSmokeTestExampleSmokeApp(t *testing.T) {
+	if isWindowsSession0() {
+		t.Skip("skipping interactive WebView2 --smoke-test on Windows Session 0")
+	}
 	repoRoot := repoRootDir(t)
 	smokeAppDir := filepath.Join(repoRoot, "examples", "smoke-app")
 
@@ -240,17 +268,21 @@ func TestBuildAndDevWithNonGoVendorDirectory(t *testing.T) {
 	}
 
 	// Verify gouri dev --smoke-test also succeeds cleanly with non-Go vendor/.
-	var devOut, devErr bytes.Buffer
-	if err := dispatch([]string{
-		"dev",
-		"--dir", projectDir,
-		"--smoke-test",
-		"--timeout", "5s",
-	}, &devOut, &devErr); err != nil {
-		t.Fatalf("gouri dev --smoke-test with non-Go vendor/ failed: %v\nstdout:\n%s\nstderr:\n%s", err, devOut.String(), devErr.String())
-	}
-	if !strings.Contains(devErr.String(), `"smoke.pass"`) && !strings.Contains(devOut.String(), `"smoke.pass"`) {
-		t.Fatalf("expected smoke.pass from gouri dev --smoke-test, stdout=%q stderr=%q", devOut.String(), devErr.String())
+	if isWindowsSession0() {
+		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (build verified)")
+	} else {
+		var devOut, devErr bytes.Buffer
+		if err := dispatch([]string{
+			"dev",
+			"--dir", projectDir,
+			"--smoke-test",
+			"--timeout", "5s",
+		}, &devOut, &devErr); err != nil {
+			t.Fatalf("gouri dev --smoke-test with non-Go vendor/ failed: %v\nstdout:\n%s\nstderr:\n%s", err, devOut.String(), devErr.String())
+		}
+		if !strings.Contains(devErr.String(), `"smoke.pass"`) && !strings.Contains(devOut.String(), `"smoke.pass"`) {
+			t.Fatalf("expected smoke.pass from gouri dev --smoke-test, stdout=%q stderr=%q", devOut.String(), devErr.String())
+		}
 	}
 
 	// When vendor/modules.txt exists, Go vendoring is genuine and -mod=mod fallback must stay off.
@@ -366,8 +398,9 @@ func TestMigrateAutoGoModAndCompatShim(t *testing.T) {
 		t.Fatalf("read generated go.mod: %v", err)
 	}
 	goModStr := string(goModBytes)
-	if !strings.Contains(goModStr, "require (") || !strings.Contains(goModStr, "github.com/choism4/gouri v0.1.0") {
-		t.Fatalf("generated go.mod missing require github.com/choism4/gouri v0.1.0:\n%s", goModStr)
+	wantRequire := "github.com/choism4/gouri " + migrate.DefaultGouriModuleVersion
+	if !strings.Contains(goModStr, "require (") || !strings.Contains(goModStr, wantRequire) {
+		t.Fatalf("generated go.mod missing require %s:\n%s", wantRequire, goModStr)
 	}
 	if !strings.Contains(goModStr, "replace github.com/choism4/gouri => "+repoRoot) {
 		t.Fatalf("generated go.mod missing replace directive:\n%s", goModStr)
@@ -578,6 +611,10 @@ func TestBuildAutoSyncsFrontendDistFromParentDir(t *testing.T) {
 	}
 
 	// Verify the built .app bundle boots and passes --smoke-test ignoring cfg.Build.DevURL.
+	if isWindowsSession0() {
+		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (asset sync and embed verified)")
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	smokeCmd := exec.CommandContext(ctx, buildReport.BinaryPath, "--smoke-test")
@@ -632,6 +669,7 @@ func TestDevChildEnvSetsGouriDevOnlyOutsideSmokeTest(t *testing.T) {
 }
 
 func TestBuildBundlesAppIconICNSAndPNG(t *testing.T) {
+	t.Setenv("GOOS", "darwin")
 	repoRoot := repoRootDir(t)
 
 	t.Run("explicit bundle.icon .icns copies AppIcon.icns and writes CFBundleIconFile", func(t *testing.T) {
@@ -900,6 +938,10 @@ func TestBuildSyncsNestedFrontendDistSubdirectories(t *testing.T) {
 		}
 	}
 
+	if isWindowsSession0() {
+		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (nested embed verified)")
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	smokeOut, err := exec.CommandContext(ctx, buildReport.BinaryPath, "--smoke-test").CombinedOutput()
@@ -912,6 +954,7 @@ func TestBuildSyncsNestedFrontendDistSubdirectories(t *testing.T) {
 }
 
 func TestBuildBundlesDylibFrameworks(t *testing.T) {
+	t.Setenv("GOOS", "darwin")
 	repoRoot := repoRootDir(t)
 	tmpRoot := t.TempDir()
 	projectDir := filepath.Join(tmpRoot, "fw-app")
@@ -1026,7 +1069,7 @@ func TestBuildBundlesDylibFrameworks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if info.Mode().Perm() != 0o755 {
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o755 {
 			t.Fatalf("bundled framework %s perm = %o, want 0755", name, info.Mode().Perm())
 		}
 		if reportedByBase[name] != dstPath {
@@ -1036,6 +1079,7 @@ func TestBuildBundlesDylibFrameworks(t *testing.T) {
 }
 
 func TestBuildPreservesDylibSymlinksInFrameworks(t *testing.T) {
+	t.Setenv("GOOS", "darwin")
 	repoRoot := repoRootDir(t)
 	tmpRoot := t.TempDir()
 	projectDir := filepath.Join(tmpRoot, "fw-symlink-app")
@@ -1060,9 +1104,15 @@ func TestBuildPreservesDylibSymlinksInFrameworks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink("libfoo.1.2.dylib", filepath.Join(fwDir, "libfoo.1.dylib")); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("skipping symlink test on Windows without symlink privilege: %v", err)
+		}
 		t.Fatal(err)
 	}
 	if err := os.Symlink("libfoo.1.dylib", filepath.Join(fwDir, "libfoo.dylib")); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("skipping symlink test on Windows without symlink privilege: %v", err)
+		}
 		t.Fatal(err)
 	}
 
@@ -1471,12 +1521,16 @@ func TestInitDefaultsGouriRepoReplaceAndBuildsExternally(t *testing.T) {
 	}
 
 	// Verify `gouri dev --smoke-test` works cleanly on the generated app.
-	var devOut, devErr bytes.Buffer
-	if err := dispatch([]string{"dev", "--dir", appDir, "--smoke-test", "--timeout", "5s"}, &devOut, &devErr); err != nil {
-		t.Fatalf("dev --smoke-test failed: %v\nstdout:\n%s\nstderr:\n%s", err, devOut.String(), devErr.String())
-	}
-	if !strings.Contains(devErr.String(), `"smoke.pass"`) {
-		t.Fatalf("expected smoke.pass in stderr:\n%s", devErr.String())
+	if isWindowsSession0() {
+		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (init verified)")
+	} else {
+		var devOut, devErr bytes.Buffer
+		if err := dispatch([]string{"dev", "--dir", appDir, "--smoke-test", "--timeout", "5s"}, &devOut, &devErr); err != nil {
+			t.Fatalf("dev --smoke-test failed: %v\nstdout:\n%s\nstderr:\n%s", err, devOut.String(), devErr.String())
+		}
+		if !strings.Contains(devErr.String(), `"smoke.pass"`) {
+			t.Fatalf("expected smoke.pass in stderr:\n%s", devErr.String())
+		}
 	}
 
 	// 2. GOURI_REPO_PATH overrides empty defaultGouriRepo

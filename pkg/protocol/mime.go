@@ -10,6 +10,7 @@ import (
 const defaultMIMEType = "application/octet-stream"
 
 var mimeTable = map[string]string{
+	".bin":   defaultMIMEType,
 	".html":  "text/html; charset=utf-8",
 	".htm":   "text/html; charset=utf-8",
 	".js":    "text/javascript; charset=utf-8",

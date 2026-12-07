@@ -72,7 +72,7 @@ func runDevSmokeTest(absDir string, timeout time.Duration, devURL string, stdout
 	}
 	defer os.RemoveAll(tmpDir)
 
-	binPath := filepath.Join(tmpDir, "gouri-smoke")
+	binPath := filepath.Join(tmpDir, "gouri-smoke"+hostExeSuffix())
 	if err := syncProjectFrontendDist(absDir); err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
@@ -105,7 +105,7 @@ func runDevWatch(absDir, devURL string, stdout, stderr io.Writer) error {
 	}
 	defer os.RemoveAll(tmpDir)
 
-	binPath := filepath.Join(tmpDir, "gouri-dev-app")
+	binPath := filepath.Join(tmpDir, "gouri-dev-app"+hostExeSuffix())
 	sigCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 
@@ -139,7 +139,7 @@ func runDevWatch(absDir, devURL string, stdout, stderr io.Writer) error {
 		if child == nil || child.Process == nil {
 			return
 		}
-		_ = child.Process.Signal(syscall.SIGTERM)
+		terminateChildProcess(child.Process)
 		select {
 		case <-childDone:
 		case <-time.After(2 * time.Second):

@@ -1,0 +1,1118 @@
+//go:build windows
+
+package windows
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+var _ core.App = (*App)(nil)
+
+const (
+	gouriWindowClassName   = "GouriWin32WindowClass"
+	gouriDispatchClassName = "GouriWin32DispatchClass"
+)
+
+var (
+	winClassesOnce sync.Once
+	winClassesErr  error
+
+	hwndRegistryMu sync.RWMutex
+	hwndWindows    = make(map[uintptr]*Window)
+	hwndDispatch   = make(map[uintptr]*App)
+)
+
+// App implements core.App using Win32 windows and Microsoft Edge WebView2 (Zero-Cgo).
+type App struct {
+	mu                      sync.RWMutex
+	cfg                     core.Config
+	hasCfg                  bool
+	logger                  *slog.Logger
+	initScripts             []string
+	router                  func(ctx context.Context, raw []byte) (evalJS string, err error)
+	handlers                map[string]core.InvokeHandler
+	schemeHandlers          map[string]SchemeHandler
+	windows                 []*Window
+	smokeTest               bool
+	smokeTimeout            time.Duration
+	devMode                 bool
+	userDataFolder          string
+	tempUserDataFolder      string
+	browserExecutableFolder string
+
+	menuItems   []core.MenuItem
+	menuHandler func(id string)
+
+	running      atomic.Bool
+	quitOnce     sync.Once
+	quitCh       chan struct{}
+	mainThreadID atomic.Uint32
+
+	runErrMu sync.Mutex
+	runErr   error
+
+	initMu       sync.Mutex
+	mainInited   bool
+	comInited    bool
+	dispatchHWND uintptr
+	dispatcher   *winMainDispatcher
+
+	envMu       sync.Mutex
+	env         *ICoreWebView2Environment
+	envCreating bool
+	envErr      error
+	envWaiters  []func(*ICoreWebView2Environment, error)
+}
+
+// NewApp creates a new Windows Gouri runtime App.
+func NewApp(opts ...Option) (*App, error) {
+	a := &App{
+		logger:         slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+		handlers:       make(map[string]core.InvokeHandler),
+		schemeHandlers: make(map[string]SchemeHandler),
+		quitCh:         make(chan struct{}),
+	}
+	a.dispatcher = newWinMainDispatcher(a.postDispatchWakeup)
+	for _, opt := range opts {
+		if opt != nil {
+			opt(a)
+		}
+	}
+	return a, nil
+}
+
+// Logger returns the structured logger configured on the App.
+func (a *App) Logger() *slog.Logger {
+	a.mu.RLock()
+	l := a.logger
+	a.mu.RUnlock()
+	return l
+}
+
+// Configure applies application configuration, including optional embedded fs.FS assets.
+func (a *App) Configure(cfg core.Config) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.cfg = cfg
+	a.hasCfg = true
+
+	if cfg.Assets != nil {
+		if _, exists := a.schemeHandlers["gouri"]; !exists {
+			a.schemeHandlers["gouri"] = &AssetProviderSchemeHandler{
+				Provider: &fsAssetProvider{fsys: cfg.Assets},
+			}
+		}
+	}
+	return nil
+}
+
+// Bind registers an IPC invoke handler for command.
+func (a *App) Bind(command string, handler core.InvokeHandler) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if handler == nil {
+		delete(a.handlers, command)
+		return
+	}
+	a.handlers[command] = handler
+}
+
+// BindStruct reflects exported methods on receiver and binds them as lowerCamelCase IPC commands.
+func (a *App) BindStruct(receiver any) error {
+	return BindStructMethods(receiver, a.Bind)
+}
+
+// RegisterSchemeHandler registers a Go SchemeHandler for a custom URL scheme (e.g., "gouri").
+func (a *App) RegisterSchemeHandler(scheme string, handler SchemeHandler) {
+	lower := strings.ToLower(strings.TrimSpace(scheme))
+	if lower == "" || handler == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.schemeHandlers[lower] = handler
+}
+
+// Emit broadcasts an event to all open windows by dispatching a DOM CustomEvent
+// named "gouri://<event>" with detail set to the JSON-marshaled payload.
+func (a *App) Emit(event string, payload any) error {
+	return a.EmitTo("", event, payload)
+}
+
+// EmitTo dispatches a DOM CustomEvent named "gouri://<event>" to the window matching label.
+// If label is empty or "*", the event is broadcast to all open windows.
+func (a *App) EmitTo(label string, event string, payload any) error {
+	js, err := BuildEmitJS(event, payload)
+	if err != nil {
+		return err
+	}
+
+	target := strings.TrimSpace(label)
+	if target != "" && target != "*" {
+		w, ok := a.WindowByLabel(target)
+		if !ok {
+			return fmt.Errorf("window %q not found", target)
+		}
+		return w.Eval(js)
+	}
+
+	a.mu.RLock()
+	wins := append([]*Window(nil), a.windows...)
+	a.mu.RUnlock()
+
+	var firstErr error
+	for _, w := range wins {
+		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+// SetMenu stores declarative menu items for API parity with darwin.
+func (a *App) SetMenu(items []core.MenuItem) error {
+	a.mu.Lock()
+	a.menuItems = append([]core.MenuItem(nil), items...)
+	a.mu.Unlock()
+	return nil
+}
+
+// CreateWindow creates and initializes a native Win32 window hosting a WebView2 instance.
+// Safe to call from any goroutine before or after Run().
+func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
+	a.mu.RLock()
+	cfg := a.cfg
+	hasCfg := a.hasCfg
+	a.mu.RUnlock()
+
+	opts.Label = strings.TrimSpace(opts.Label)
+	if opts.Label == "" {
+		opts.Label = core.DefaultWindowLabel
+	}
+	if a.WindowExists(opts.Label) {
+		return nil, fmt.Errorf("window %q already exists", opts.Label)
+	}
+	if opts.Title == "" {
+		if hasCfg && cfg.ProductName != "" {
+			opts.Title = cfg.ProductName
+		} else {
+			opts.Title = "Gouri"
+		}
+	}
+	if opts.Width <= 0 {
+		opts.Width = core.DefaultWindowWidth
+	}
+	if opts.Height <= 0 {
+		opts.Height = core.DefaultWindowHeight
+	}
+
+	var win *Window
+	var createErr error
+	a.dispatchMainSync(func() {
+		if err := a.ensureMainThreadInit(); err != nil {
+			createErr = err
+			return
+		}
+		win, createErr = a.createWindowOnMain(opts)
+	})
+	if createErr != nil {
+		return nil, createErr
+	}
+
+	a.mu.Lock()
+	for _, existing := range a.windows {
+		if existing != nil && existing.id == opts.Label {
+			a.mu.Unlock()
+			_ = win.Close()
+			return nil, fmt.Errorf("window %q already exists", opts.Label)
+		}
+	}
+	a.windows = append(a.windows, win)
+	a.mu.Unlock()
+
+	targetURL := a.resolveInitialURL(opts)
+	if targetURL != "" {
+		if err := win.LoadURL(targetURL); err != nil {
+			_ = win.Close()
+			return nil, err
+		}
+	}
+
+	return win, nil
+}
+
+func (a *App) resolveInitialURL(opts core.WindowOptions) string {
+	a.mu.RLock()
+	cfg := a.cfg
+	hasCfg := a.hasCfg
+	smokeTest := a.smokeTest
+	devMode := a.devMode
+	_, hasGouri := a.schemeHandlers["gouri"]
+	a.mu.RUnlock()
+
+	return ResolveInitialURL(
+		opts,
+		cfg,
+		hasCfg,
+		smokeTest,
+		devMode,
+		hasGouri,
+		os.Getenv("GOURI_DEV_URL"),
+		os.Getenv("GOURI_DEV"),
+	)
+}
+
+// Run pins the calling goroutine to the OS main thread, initializes COM STA and Win32
+// windowing, opens configured windows if none have been created yet, and pumps the
+// Win32 message loop until Quit() is called or all windows close.
+func (a *App) Run() error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	if err := a.ensureMainThreadInit(); err != nil {
+		return err
+	}
+
+	a.mu.RLock()
+	needDefaultWindows := len(a.windows) == 0 && a.hasCfg && len(a.cfg.App.Windows) > 0
+	var cfgWindows []core.WindowOptions
+	if needDefaultWindows {
+		cfgWindows = append([]core.WindowOptions(nil), a.cfg.App.Windows...)
+	}
+	smokeTest := a.smokeTest
+	smokeTimeout := a.smokeTimeout
+	a.mu.RUnlock()
+
+	for _, wOpts := range cfgWindows {
+		if _, err := a.CreateWindow(wOpts); err != nil {
+			a.cleanupOnExit()
+			return fmt.Errorf("create configured window %q: %w", wOpts.Label, err)
+		}
+	}
+
+	var watchdog *time.Timer
+	if smokeTest {
+		if smokeTimeout <= 0 {
+			smokeTimeout = 10 * time.Second
+		}
+		a.logger.Info("smoke_test_started", "timeout", smokeTimeout.String())
+		watchdog = time.AfterFunc(smokeTimeout, func() {
+			a.logger.Error("smoke_test_timeout",
+				"timeout", smokeTimeout.String(),
+				"error", "smoke test timed out before Quit()",
+			)
+			a.setRunErr(fmt.Errorf("smoke test timed out after %s", smokeTimeout))
+			a.Quit()
+		})
+	}
+
+	a.running.Store(true)
+	// Drain any closures queued before the loop began.
+	a.dispatcher.Drain()
+
+	var msg MSG
+	for {
+		ret, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
+		switch int32(ret) {
+		case 0:
+			// WM_QUIT received.
+			goto done
+		case -1:
+			a.setRunErr(errors.New("windows: GetMessageW returned -1"))
+			goto done
+		default:
+			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
+			_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
+		}
+	}
+
+done:
+	a.running.Store(false)
+	if watchdog != nil {
+		watchdog.Stop()
+	}
+	a.cleanupOnExit()
+	return a.getRunErr()
+}
+
+// Quit cleanly exits the Win32 message loop from any goroutine.
+func (a *App) Quit() {
+	a.quitOnce.Do(func() {
+		close(a.quitCh)
+		a.dispatchMainAsync(func() {
+			_, _, _ = procPostQuitMessage.Call(0)
+		})
+	})
+}
+
+func (a *App) setRunErr(err error) {
+	a.runErrMu.Lock()
+	if a.runErr == nil {
+		a.runErr = err
+	}
+	a.runErrMu.Unlock()
+}
+
+func (a *App) getRunErr() error {
+	a.runErrMu.Lock()
+	err := a.runErr
+	a.runErrMu.Unlock()
+	return err
+}
+
+func (a *App) isMainThread() bool {
+	tid := a.mainThreadID.Load()
+	return tid != 0 && tid == getCurrentThreadID()
+}
+
+func (a *App) postDispatchWakeup() {
+	a.initMu.Lock()
+	hwnd := a.dispatchHWND
+	a.initMu.Unlock()
+	if hwnd != 0 {
+		_, _, _ = procPostMessageW.Call(hwnd, WM_APP_DISPATCH, 0, 0)
+	}
+}
+
+func (a *App) dispatchMainAsync(fn func()) {
+	if fn == nil {
+		return
+	}
+	if a.isMainThread() {
+		fn()
+		return
+	}
+	a.dispatcher.Dispatch(fn)
+}
+
+func (a *App) dispatchMainSync(fn func()) {
+	if fn == nil {
+		return
+	}
+	if a.mainThreadID.Load() == 0 || a.isMainThread() {
+		fn()
+		return
+	}
+	a.dispatcher.DispatchSync(fn)
+}
+
+func (a *App) ensureMainThreadInit() error {
+	a.initMu.Lock()
+	defer a.initMu.Unlock()
+	if a.mainInited {
+		return nil
+	}
+	a.mainThreadID.Store(getCurrentThreadID())
+
+	comInited, err := coInitializeSTA()
+	if err != nil {
+		return err
+	}
+	a.comInited = comInited
+
+	if err := registerWin32WindowClasses(); err != nil {
+		return err
+	}
+
+	hInst := getModuleHandle()
+	dispatchHWND, _, lastErr := procCreateWindowExW.Call(
+		0,
+		uintptr(unsafe.Pointer(utf16Ptr(gouriDispatchClassName))),
+		0,
+		0,
+		0, 0, 0, 0,
+		HWND_MESSAGE,
+		0,
+		hInst,
+		0,
+	)
+	if dispatchHWND == 0 {
+		return fmt.Errorf("windows: create dispatch message window: %v", lastErr)
+	}
+
+	hwndRegistryMu.Lock()
+	hwndDispatch[dispatchHWND] = a
+	hwndRegistryMu.Unlock()
+
+	a.dispatchHWND = dispatchHWND
+	a.mainInited = true
+	return nil
+}
+
+func (a *App) traceLifecycle() bool {
+	if a == nil {
+		return false
+	}
+	if a.smokeTest {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("GOURI_DEBUG"))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *App) ensureWebView2EnvironmentOnMain(cb func(env *ICoreWebView2Environment, err error)) {
+	a.envMu.Lock()
+	if a.env != nil {
+		env := a.env
+		a.envMu.Unlock()
+		cb(env, nil)
+		return
+	}
+	if a.envErr != nil {
+		err := a.envErr
+		a.envMu.Unlock()
+		cb(nil, err)
+		return
+	}
+	a.envWaiters = append(a.envWaiters, cb)
+	if a.envCreating {
+		a.envMu.Unlock()
+		return
+	}
+	a.envCreating = true
+	a.envMu.Unlock()
+
+	loader, err := loadWebView2Loader()
+	if err != nil {
+		a.finishWebView2Environment(nil, err)
+		return
+	}
+
+	userDataDir, err := a.resolveUserDataFolder()
+	if err != nil {
+		a.finishWebView2Environment(nil, err)
+		return
+	}
+
+	a.mu.RLock()
+	browserDir := a.browserExecutableFolder
+	schemes := make([]string, 0, len(a.schemeHandlers))
+	for s := range a.schemeHandlers {
+		schemes = append(schemes, s)
+	}
+	a.mu.RUnlock()
+
+	envOpts := newEnvOptionsCOM(schemes, "--autoplay-policy=no-user-gesture-required", loader.targetCompatibleVersion())
+	envOptsEntry := lookupEnvOptionsPrimary(envOpts)
+	defer comRelease(ptrFromUintptr(envOpts))
+
+	handler := newEnvCompletedHandler(func(hr uintptr, env *ICoreWebView2Environment) {
+		if !SucceededHRESULT(hr) || env == nil {
+			a.finishWebView2Environment(nil, fmt.Errorf("windows: WebView2 environment creation failed: HRESULT 0x%08x", uint32(hr)))
+			return
+		}
+		if a.traceLifecycle() {
+			var schemeQueries, schemeNameCalls, hasAuthorityCalls int32
+			if envOptsEntry != nil {
+				schemeQueries = envOptsEntry.customSchemeQueries.Load()
+				for _, regPtr := range envOptsEntry.schemeRegistrations {
+					if reg := lookupCustomScheme(regPtr); reg != nil {
+						schemeNameCalls += reg.schemeNameCalls.Load()
+						hasAuthorityCalls += reg.hasAuthorityCalls.Load()
+					}
+				}
+			}
+			a.logger.Info("webview2_env_ready",
+				"loader", loader.dllPath,
+				"isInternal", loader.isInternal,
+				"targetVersion", loader.targetCompatibleVersion(),
+				"customSchemeQueries", schemeQueries,
+				"schemeNameCalls", schemeNameCalls,
+				"hasAuthorityCalls", hasAuthorityCalls,
+			)
+		}
+		env.AddRef()
+		a.finishWebView2Environment(env, nil)
+	})
+	defer comRelease(ptrFromUintptr(handler))
+
+	if err := loader.CreateEnvironmentWithOptions(browserDir, userDataDir, envOpts, handler); err != nil {
+		a.finishWebView2Environment(nil, err)
+	}
+}
+
+func (a *App) finishWebView2Environment(env *ICoreWebView2Environment, err error) {
+	a.envMu.Lock()
+	a.envCreating = false
+	if err != nil {
+		a.envErr = err
+	} else {
+		a.env = env
+	}
+	waiters := a.envWaiters
+	a.envWaiters = nil
+	a.envMu.Unlock()
+
+	if err != nil {
+		a.logger.Error("webview2_environment_failed", "error", err.Error())
+		if a.smokeTest {
+			a.setRunErr(err)
+			a.Quit()
+		}
+	}
+
+	for _, w := range waiters {
+		w(env, err)
+	}
+}
+
+func (a *App) resolveUserDataFolder() (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	if a.userDataFolder != "" {
+		if err := os.MkdirAll(a.userDataFolder, 0o755); err != nil {
+			return "", fmt.Errorf("create WebView2 userDataFolder %q: %w", a.userDataFolder, err)
+		}
+		return a.userDataFolder, nil
+	}
+
+	if a.smokeTest {
+		if a.tempUserDataFolder == "" {
+			dir, err := os.MkdirTemp("", "gouri-wv2-smoke-*")
+			if err != nil {
+				return "", fmt.Errorf("create temp WebView2 userDataFolder: %w", err)
+			}
+			a.tempUserDataFolder = dir
+		}
+		return a.tempUserDataFolder, nil
+	}
+
+	baseDir, err := os.UserCacheDir()
+	if err != nil || strings.TrimSpace(baseDir) == "" {
+		baseDir = os.TempDir()
+	}
+	appID := strings.TrimSpace(a.cfg.Identifier)
+	if appID == "" {
+		appID = strings.TrimSpace(a.cfg.ProductName)
+	}
+	if appID == "" {
+		appID = "gouri-app"
+	}
+	safeID := sanitizeFolderToken(appID)
+	dir := filepath.Join(baseDir, "Gouri", safeID, "WebView2")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("create WebView2 userDataFolder %q: %w", dir, err)
+	}
+	a.userDataFolder = dir
+	return dir, nil
+}
+
+func sanitizeFolderToken(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '.' || r == '-' || r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	res := strings.Trim(b.String(), "._")
+	if res == "" {
+		return "gouri-app"
+	}
+	return res
+}
+
+func (a *App) cleanupOnExit() {
+	a.dispatcher.Close()
+
+	a.mu.Lock()
+	wins := append([]*Window(nil), a.windows...)
+	a.windows = nil
+	tempDir := a.tempUserDataFolder
+	a.tempUserDataFolder = ""
+	a.mu.Unlock()
+
+	for _, w := range wins {
+		_ = w.Close()
+	}
+
+	a.envMu.Lock()
+	env := a.env
+	a.env = nil
+	a.envMu.Unlock()
+	if env != nil {
+		env.Release()
+	}
+
+	a.initMu.Lock()
+	dHWND := a.dispatchHWND
+	a.dispatchHWND = 0
+	comInited := a.comInited
+	a.comInited = false
+	a.mainInited = false
+	a.initMu.Unlock()
+
+	if dHWND != 0 {
+		hwndRegistryMu.Lock()
+		delete(hwndDispatch, dHWND)
+		hwndRegistryMu.Unlock()
+		_, _, _ = procDestroyWindow.Call(dHWND)
+	}
+
+	if comInited {
+		coUninitialize()
+	}
+
+	if tempDir != "" {
+		_ = os.RemoveAll(tempDir)
+	}
+}
+
+func (a *App) lookupHandler(cmd string) core.InvokeHandler {
+	a.mu.RLock()
+	h := a.handlers[cmd]
+	a.mu.RUnlock()
+	return h
+}
+
+func (a *App) getRouter() func(ctx context.Context, raw []byte) (string, error) {
+	a.mu.RLock()
+	r := a.router
+	a.mu.RUnlock()
+	return r
+}
+
+func (a *App) lookupSchemeHandler(scheme string) SchemeHandler {
+	a.mu.RLock()
+	h := a.schemeHandlers[strings.ToLower(strings.TrimSpace(scheme))]
+	a.mu.RUnlock()
+	return h
+}
+
+func (a *App) removeWindow(target *Window) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := a.windows[:0]
+	for _, w := range a.windows {
+		if w != target {
+			out = append(out, w)
+		}
+	}
+	a.windows = out
+	return len(a.windows)
+}
+
+// --- Multi-Window & plugin.FullWindowController / WindowGeometryController Methods ---
+
+// WindowByLabel returns the active window matching label, if present.
+func (a *App) WindowByLabel(label string) (*Window, bool) {
+	if a == nil {
+		return nil, false
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	for _, w := range a.windows {
+		if w != nil && w.id == label {
+			return w, true
+		}
+	}
+	return nil, false
+}
+
+// Windows returns a snapshot of all currently open windows.
+func (a *App) Windows() []*Window {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	out := make([]*Window, 0, len(a.windows))
+	for _, w := range a.windows {
+		if w != nil {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// WindowExists reports whether an active window with label exists.
+func (a *App) WindowExists(label string) bool {
+	_, ok := a.WindowByLabel(label)
+	return ok
+}
+
+// ListWindows returns the labels of all currently open windows.
+func (a *App) ListWindows() []string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	labels := make([]string, 0, len(a.windows))
+	for _, w := range a.windows {
+		if w != nil {
+			labels = append(labels, w.id)
+		}
+	}
+	return labels
+}
+
+// SetWindowTitle updates the title of the window matching label.
+func (a *App) SetWindowTitle(label, title string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	w.SetTitle(title)
+	return nil
+}
+
+// SetWindowSize resizes the content area of the window matching label.
+func (a *App) SetWindowSize(label string, width, height int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	w.SetSize(width, height)
+	return nil
+}
+
+// SetWindowPosition moves the window matching label to (x, y).
+func (a *App) SetWindowPosition(label string, x, y int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetPosition(x, y)
+}
+
+// ShowWindow makes the window matching label visible.
+func (a *App) ShowWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Show()
+}
+
+// HideWindow hides the window matching label.
+func (a *App) HideWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Hide()
+}
+
+// FocusWindow focuses and brings to front the window matching label.
+func (a *App) FocusWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Focus()
+}
+
+// IsWindowVisible reports whether the window matching label is currently visible.
+func (a *App) IsWindowVisible(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsVisible(), nil
+}
+
+// CloseWindow closes the window matching label.
+func (a *App) CloseWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Close()
+}
+
+// StartDragging initiates native Win32 caption dragging on the window matching label.
+func (a *App) StartDragging(label string) error {
+	w, err := a.resolveTargetWindow(nil, label)
+	if err != nil {
+		return err
+	}
+	return w.StartDragging()
+}
+
+// ToggleMaximize toggles Win32 maximized/restored state on the window matching label.
+func (a *App) ToggleMaximize(label string) error {
+	w, err := a.resolveTargetWindow(nil, label)
+	if err != nil {
+		return err
+	}
+	return w.ToggleMaximize()
+}
+
+// PrimaryHWND returns the native HWND of the primary/first open window (0 if none).
+func (a *App) PrimaryHWND() uintptr {
+	if a == nil {
+		return 0
+	}
+	if w, ok := a.WindowByLabel(core.DefaultWindowLabel); ok {
+		return w.HWND()
+	}
+	a.mu.RLock()
+	var first *Window
+	if len(a.windows) > 0 {
+		first = a.windows[0]
+	}
+	a.mu.RUnlock()
+	if first != nil {
+		return first.HWND()
+	}
+	return 0
+}
+
+func (a *App) resolveTargetWindow(sender *Window, label string) (*Window, error) {
+	trimmed := strings.TrimSpace(label)
+	if trimmed != "" {
+		w, ok := a.WindowByLabel(trimmed)
+		if !ok {
+			return nil, fmt.Errorf("window %q not found", trimmed)
+		}
+		return w, nil
+	}
+	if sender != nil {
+		return sender, nil
+	}
+	if w, ok := a.WindowByLabel(core.DefaultWindowLabel); ok {
+		return w, nil
+	}
+	a.mu.RLock()
+	var first *Window
+	if len(a.windows) > 0 {
+		first = a.windows[0]
+	}
+	a.mu.RUnlock()
+	if first != nil {
+		return first, nil
+	}
+	return nil, fmt.Errorf("window %q not found", core.DefaultWindowLabel)
+}
+
+func (a *App) handleBuiltinWindowCommand(sender *Window, req core.InvokeRequest) (core.InvokeResponse, bool) {
+	var isDrag, isToggleMax bool
+	switch req.Cmd {
+	case "plugin:window|start_dragging", "__gouri_internal_start_dragging":
+		isDrag = true
+	case "plugin:window|toggle_maximize", "__gouri_internal_toggle_maximize":
+		isToggleMax = true
+	default:
+		return core.InvokeResponse{}, false
+	}
+
+	var args struct {
+		Label string `json:"label"`
+	}
+	if len(req.Args) > 0 && string(req.Args) != "null" {
+		_ = json.Unmarshal(req.Args, &args)
+	}
+
+	target, err := a.resolveTargetWindow(sender, args.Label)
+	if err != nil {
+		return core.NewInvokeErrorResponse(req.ID, err), true
+	}
+
+	if isDrag {
+		err = target.StartDragging()
+	} else if isToggleMax {
+		err = target.ToggleMaximize()
+	}
+	if err != nil {
+		return core.NewInvokeErrorResponse(req.ID, err), true
+	}
+	return core.NewInvokeResponse(req.ID, nil), true
+}
+
+// --- Win32 Window Class Registration & WndProcs ---
+
+func registerWin32WindowClasses() error {
+	winClassesOnce.Do(func() {
+		hInst := getModuleHandle()
+		cursor, _, _ := procLoadCursorW.Call(0, IDC_ARROW)
+
+		mainClassName := utf16Ptr(gouriWindowClassName)
+		mainCls := WNDCLASSEXW{
+			CbSize:        uint32(unsafe.Sizeof(WNDCLASSEXW{})),
+			Style:         CS_HREDRAW | CS_VREDRAW,
+			LpfnWndProc:   syscall.NewCallback(gouriWindowProc),
+			HInstance:     hInst,
+			HCursor:       cursor,
+			HbrBackground: uintptr(COLOR_WINDOW + 1),
+			LpszClassName: mainClassName,
+		}
+		if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&mainCls))); atom == 0 {
+			runtime.KeepAlive(mainClassName)
+			winClassesErr = fmt.Errorf("RegisterClassExW(%s): %v", gouriWindowClassName, err)
+			return
+		}
+		runtime.KeepAlive(mainClassName)
+
+		dispatchClassName := utf16Ptr(gouriDispatchClassName)
+		dispatchCls := WNDCLASSEXW{
+			CbSize:        uint32(unsafe.Sizeof(WNDCLASSEXW{})),
+			LpfnWndProc:   syscall.NewCallback(gouriDispatchProc),
+			HInstance:     hInst,
+			LpszClassName: dispatchClassName,
+		}
+		if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&dispatchCls))); atom == 0 {
+			runtime.KeepAlive(dispatchClassName)
+			winClassesErr = fmt.Errorf("RegisterClassExW(%s): %v", gouriDispatchClassName, err)
+			return
+		}
+		runtime.KeepAlive(dispatchClassName)
+	})
+	return winClassesErr
+}
+
+func gouriDispatchProc(hwnd, msg, wParam, lParam uintptr) uintptr {
+	if msg == WM_APP_DISPATCH {
+		hwndRegistryMu.RLock()
+		app := hwndDispatch[hwnd]
+		hwndRegistryMu.RUnlock()
+		if app != nil {
+			app.dispatcher.Drain()
+		}
+		return 0
+	}
+	r1, _, _ := procDefWindowProcW.Call(hwnd, msg, wParam, lParam)
+	return r1
+}
+
+func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
+	hwndRegistryMu.RLock()
+	win := hwndWindows[hwnd]
+	hwndRegistryMu.RUnlock()
+
+	if win != nil {
+		switch msg {
+		case WM_SIZE:
+			win.resizeWebViewToClient()
+			return 0
+		case WM_GETMINMAXINFO:
+			if lParam != 0 && (win.minWidth > 0 || win.minHeight > 0) {
+				mmi := (*MINMAXINFO)(ptrFromUintptr(lParam))
+				if win.minWidth > 0 {
+					mmi.MinTrackSize.X = int32(win.minWidth)
+				}
+				if win.minHeight > 0 {
+					mmi.MinTrackSize.Y = int32(win.minHeight)
+				}
+				return 0
+			}
+		case WM_CLOSE:
+			_ = win.Close()
+			return 0
+		case WM_DESTROY:
+			win.cleanupFromDestroy()
+			return 0
+		}
+	}
+
+	r1, _, _ := procDefWindowProcW.Call(hwnd, msg, wParam, lParam)
+	return r1
+}
+
+type winMainDispatcher struct {
+	mu     sync.Mutex
+	queue  []func()
+	wakeup func()
+	stopCh chan struct{}
+	closed bool
+}
+
+func newWinMainDispatcher(wakeup func()) *winMainDispatcher {
+	return &winMainDispatcher{
+		wakeup: wakeup,
+		stopCh: make(chan struct{}),
+	}
+}
+
+func (d *winMainDispatcher) enqueue(fn func()) bool {
+	if fn == nil {
+		return false
+	}
+	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		return false
+	}
+	d.queue = append(d.queue, fn)
+	wakeup := d.wakeup
+	d.mu.Unlock()
+	if wakeup != nil {
+		wakeup()
+	}
+	return true
+}
+
+func (d *winMainDispatcher) Dispatch(fn func()) {
+	d.enqueue(fn)
+}
+
+func (d *winMainDispatcher) DispatchSync(fn func()) {
+	if fn == nil {
+		return
+	}
+	done := make(chan struct{})
+	var panicVal any
+	if !d.enqueue(func() {
+		defer func() {
+			panicVal = recover()
+			close(done)
+		}()
+		fn()
+	}) {
+		return
+	}
+	select {
+	case <-done:
+		if panicVal != nil {
+			panic(panicVal)
+		}
+	case <-d.stopCh:
+		select {
+		case <-done:
+			if panicVal != nil {
+				panic(panicVal)
+			}
+		default:
+		}
+	}
+}
+
+func (d *winMainDispatcher) Drain() int {
+	d.mu.Lock()
+	if len(d.queue) == 0 {
+		d.mu.Unlock()
+		return 0
+	}
+	batch := d.queue
+	d.queue = nil
+	d.mu.Unlock()
+	for _, fn := range batch {
+		fn()
+	}
+	return len(batch)
+}
+
+func (d *winMainDispatcher) Close() {
+	d.mu.Lock()
+	if !d.closed {
+		d.closed = true
+		close(d.stopCh)
+	}
+	d.mu.Unlock()
+}

@@ -1,0 +1,871 @@
+//go:build linux
+
+package linux
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+var _ core.App = (*App)(nil)
+
+// App implements core.App using Linux GTK3 (GtkWindow) and WebKitGTK (WebKitWebView)
+// via Zero-Cgo github.com/ebitengine/purego dynamic loading.
+type App struct {
+	mu             sync.RWMutex
+	libs           *nativeLibs
+	cfg            core.Config
+	hasCfg         bool
+	logger         *slog.Logger
+	initScripts    []string
+	router         func(ctx context.Context, raw []byte) (evalJS string, err error)
+	handlers       map[string]core.InvokeHandler
+	schemeHandlers map[string]SchemeHandler
+	assetProvider  core.AssetProvider
+	binaries       *ipc.BinaryRegistry
+	localRoots     []localFileRoot
+	windows        []*Window
+
+	smokeTest    bool
+	smokeTimeout time.Duration
+	devMode      bool
+
+	running       atomic.Bool
+	quitRequested atomic.Bool
+	quitOnce      sync.Once
+	quitCh        chan struct{}
+
+	runErrMu sync.Mutex
+	runErr   error
+
+	menuItems   []core.MenuItem
+	menuHandler func(id string)
+}
+
+// NewApp creates a new Linux Gouri runtime App and dynamically loads the GTK3
+// and WebKitGTK shared libraries (preferring WebKit2GTK 4.1 with 4.0 fallback).
+func NewApp(opts ...Option) (*App, error) {
+	libs, err := loadNativeLibs()
+	if err != nil {
+		return nil, err
+	}
+
+	a := &App{
+		libs:           libs,
+		logger:         slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+		handlers:       make(map[string]core.InvokeHandler),
+		schemeHandlers: make(map[string]SchemeHandler),
+		quitCh:         make(chan struct{}),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(a)
+		}
+	}
+	return a, nil
+}
+
+// Logger returns the structured logger configured on the App.
+func (a *App) Logger() *slog.Logger {
+	a.mu.RLock()
+	l := a.logger
+	a.mu.RUnlock()
+	return l
+}
+
+// WebKitABI returns the dynamically loaded WebKit2GTK ABI version ("4.1" or "4.0").
+func (a *App) WebKitABI() WebKitABI {
+	if a == nil || a.libs == nil || a.libs.resolved == nil {
+		return ""
+	}
+	return a.libs.resolved.WebKitABI
+}
+
+// Configure applies application configuration, including optional embedded fs.FS assets.
+func (a *App) Configure(cfg core.Config) error {
+	a.mu.Lock()
+	a.cfg = cfg
+	a.hasCfg = true
+	if cfg.Assets != nil {
+		a.assetProvider = &fsAssetProvider{fsys: cfg.Assets}
+		if existing, has := a.schemeHandlers["gouri"]; !has {
+			a.schemeHandlers["gouri"] = &assetProviderSchemeHandler{
+				provider:   a.assetProvider,
+				binaries:   a.binaries,
+				localRoots: append([]localFileRoot(nil), a.localRoots...),
+			}
+		} else if ap, isDefault := existing.(*assetProviderSchemeHandler); isDefault && ap.provider == nil {
+			ap.provider = a.assetProvider
+		}
+	}
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *App) buildDefaultSchemeHandler(provider core.AssetProvider) SchemeHandler {
+	a.mu.RLock()
+	binaries := a.binaries
+	roots := append([]localFileRoot(nil), a.localRoots...)
+	a.mu.RUnlock()
+	return &assetProviderSchemeHandler{
+		provider:   provider,
+		binaries:   binaries,
+		localRoots: roots,
+	}
+}
+
+func (a *App) refreshDefaultSchemeHandler() {
+	a.mu.Lock()
+	if h, ok := a.schemeHandlers["gouri"]; ok {
+		if ap, isDefault := h.(*assetProviderSchemeHandler); isDefault {
+			ap.binaries = a.binaries
+			ap.localRoots = append([]localFileRoot(nil), a.localRoots...)
+		}
+	} else if a.assetProvider != nil || a.binaries != nil || len(a.localRoots) > 0 {
+		a.schemeHandlers["gouri"] = &assetProviderSchemeHandler{
+			provider:   a.assetProvider,
+			binaries:   a.binaries,
+			localRoots: append([]localFileRoot(nil), a.localRoots...),
+		}
+	}
+	a.mu.Unlock()
+}
+
+// Bind registers an IPC invoke handler for command.
+func (a *App) Bind(command string, handler core.InvokeHandler) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if handler == nil {
+		delete(a.handlers, command)
+		return
+	}
+	a.handlers[command] = handler
+}
+
+// BindStruct reflects exported methods on receiver and binds them as lowerCamelCase IPC commands.
+func (a *App) BindStruct(receiver any) error {
+	return bindStructMethods(receiver, a.Bind)
+}
+
+// RegisterSchemeHandler registers a Go SchemeHandler for a custom URL scheme (e.g., "gouri").
+// Must be called before CreateWindow / Run so handlers are attached to WebKitWebContext.
+func (a *App) RegisterSchemeHandler(scheme string, handler SchemeHandler) {
+	if scheme == "" || handler == nil {
+		return
+	}
+	a.mu.Lock()
+	a.schemeHandlers[scheme] = handler
+	a.mu.Unlock()
+
+	if a.running.Load() {
+		DispatchMainAsync(func() {
+			registerSchemeOnWebContext(a.libs, scheme, handler)
+		})
+	}
+}
+
+// Emit broadcasts an event to all open windows by dispatching a DOM CustomEvent
+// named "gouri://<event>" with detail set to the JSON-marshaled payload.
+func (a *App) Emit(event string, payload any) error {
+	return a.EmitTo("", event, payload)
+}
+
+// EmitTo dispatches a DOM CustomEvent named "gouri://<event>" to the window matching label.
+// If label is empty or "*", the event is broadcast to all open windows.
+func (a *App) EmitTo(label string, event string, payload any) error {
+	js, err := buildEmitJS(event, payload)
+	if err != nil {
+		return err
+	}
+
+	target := strings.TrimSpace(label)
+	if target != "" && target != "*" {
+		w, ok := a.WindowByLabel(target)
+		if !ok {
+			return fmt.Errorf("window %q not found", target)
+		}
+		return w.Eval(js)
+	}
+
+	a.mu.RLock()
+	wins := append([]*Window(nil), a.windows...)
+	a.mu.RUnlock()
+
+	var firstErr error
+	for _, w := range wins {
+		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+// CreateWindow creates and optionally shows a native GtkWindow hosting a WebKitWebView.
+// Safe to call from any goroutine before or after Run().
+func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
+	a.mu.RLock()
+	cfg := a.cfg
+	hasCfg := a.hasCfg
+	a.mu.RUnlock()
+
+	opts.Label = strings.TrimSpace(opts.Label)
+	if opts.Label == "" {
+		opts.Label = core.DefaultWindowLabel
+	}
+	if a.WindowExists(opts.Label) {
+		return nil, fmt.Errorf("window %q already exists", opts.Label)
+	}
+	if opts.Title == "" {
+		if hasCfg && cfg.ProductName != "" {
+			opts.Title = cfg.ProductName
+		} else {
+			opts.Title = "Gouri"
+		}
+	}
+	if opts.Width <= 0 {
+		opts.Width = core.DefaultWindowWidth
+	}
+	if opts.Height <= 0 {
+		opts.Height = core.DefaultWindowHeight
+	}
+
+	var win *Window
+	var createErr error
+	DispatchMainSync(func() {
+		win, createErr = a.createWindowOnMain(opts)
+	})
+	if createErr != nil {
+		return nil, createErr
+	}
+
+	a.mu.Lock()
+	for _, existing := range a.windows {
+		if existing != nil && existing.id == opts.Label {
+			a.mu.Unlock()
+			_ = win.Close()
+			return nil, fmt.Errorf("window %q already exists", opts.Label)
+		}
+	}
+	a.windows = append(a.windows, win)
+	a.mu.Unlock()
+
+	targetURL := a.resolveInitialURL(opts)
+	if targetURL != "" {
+		if err := win.LoadURL(targetURL); err != nil {
+			_ = win.Close()
+			return nil, err
+		}
+	}
+
+	return win, nil
+}
+
+func (a *App) resolveInitialURL(opts core.WindowOptions) string {
+	a.mu.RLock()
+	cfg := a.cfg
+	hasCfg := a.hasCfg
+	smokeTest := a.smokeTest
+	devMode := a.devMode
+	_, hasGouriScheme := a.schemeHandlers["gouri"]
+	a.mu.RUnlock()
+
+	return resolveWindowInitialURL(
+		opts,
+		cfg,
+		hasCfg,
+		smokeTest,
+		devMode,
+		hasGouriScheme,
+		os.Getenv("GOURI_DEV_URL"),
+		os.Getenv("GOURI_DEV"),
+	)
+}
+
+func ensureGTKInitialized(l *nativeLibs) error {
+	gtkInitMu.Lock()
+	defer gtkInitMu.Unlock()
+	if gtkInitialized {
+		return nil
+	}
+	if l.gtkInitCheck(0, 0) == 0 {
+		return errors.New("linux: gtk_init_check failed (no graphical display available; ensure DISPLAY or WAYLAND_DISPLAY is set, or run under xvfb-run)")
+	}
+	gtkInitialized = true
+	gtkMainTID.Store(currentTID())
+	return nil
+}
+
+// Run pins the calling goroutine to the OS main thread, initializes GTK3,
+// opens configured windows if none have been created yet, and enters gtk_main().
+func (a *App) Run() error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	if err := ensureGTKInitialized(a.libs); err != nil {
+		return err
+	}
+	gtkMainTID.Store(currentTID())
+
+	a.mu.RLock()
+	needDefaultWindows := len(a.windows) == 0 && a.hasCfg && len(a.cfg.App.Windows) > 0
+	var cfgWindows []core.WindowOptions
+	if needDefaultWindows {
+		cfgWindows = append([]core.WindowOptions(nil), a.cfg.App.Windows...)
+	}
+	smokeTest := a.smokeTest
+	smokeTimeout := a.smokeTimeout
+	a.mu.RUnlock()
+
+	for _, wOpts := range cfgWindows {
+		if _, err := a.CreateWindow(wOpts); err != nil {
+			return fmt.Errorf("create configured window %q: %w", wOpts.Label, err)
+		}
+	}
+
+	var watchdog *time.Timer
+	if smokeTest {
+		if smokeTimeout <= 0 {
+			smokeTimeout = 10 * time.Second
+		}
+		a.logger.Info("smoke_test_started", "timeout", smokeTimeout.String())
+		watchdog = time.AfterFunc(smokeTimeout, func() {
+			a.logger.Error("smoke_test_timeout",
+				"timeout", smokeTimeout.String(),
+				"error", "smoke test timed out before Quit()",
+			)
+			a.setRunErr(fmt.Errorf("smoke test timed out after %s", smokeTimeout))
+			a.Quit()
+		})
+	}
+
+	if !a.quitRequested.Load() {
+		a.running.Store(true)
+		gtkLoopRunning.Store(true)
+		a.libs.gtkMain()
+		gtkLoopRunning.Store(false)
+		a.running.Store(false)
+	}
+
+	if watchdog != nil {
+		watchdog.Stop()
+	}
+
+	a.cleanupOnExit()
+	return a.getRunErr()
+}
+
+// Quit cleanly stops the GTK main loop from any goroutine.
+func (a *App) Quit() {
+	a.quitOnce.Do(func() {
+		a.quitRequested.Store(true)
+		close(a.quitCh)
+
+		stopFn := func() {
+			if a.libs != nil && a.libs.gtkMainLevel() > 0 {
+				a.libs.gtkMainQuit()
+			}
+		}
+
+		if IsMainThread() {
+			stopFn()
+		} else {
+			DispatchMainAsync(stopFn)
+		}
+	})
+}
+
+func (a *App) setRunErr(err error) {
+	a.runErrMu.Lock()
+	if a.runErr == nil {
+		a.runErr = err
+	}
+	a.runErrMu.Unlock()
+}
+
+func (a *App) getRunErr() error {
+	a.runErrMu.Lock()
+	err := a.runErr
+	a.runErrMu.Unlock()
+	return err
+}
+
+func (a *App) cleanupOnExit() {
+	a.mu.Lock()
+	wins := append([]*Window(nil), a.windows...)
+	a.windows = nil
+	a.mu.Unlock()
+
+	for _, w := range wins {
+		_ = w.Close()
+	}
+}
+
+// SetMenu stores a declarative menu hierarchy for subsequently created windows.
+func (a *App) SetMenu(items []core.MenuItem) error {
+	a.mu.Lock()
+	a.menuItems = cloneMenuItems(items)
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem) (uintptr, []uintptr) {
+	l := a.libs
+	if l.gtkMenuBarNew == nil || l.gtkMenuNew == nil || l.gtkMenuItemNewWithLabel == nil ||
+		l.gtkMenuItemSetSubmenu == nil || l.gtkMenuShellAppend == nil {
+		return 0, nil
+	}
+	menuBar := l.gtkMenuBarNew()
+	if menuBar == 0 {
+		return 0, nil
+	}
+
+	var actionIDs []uintptr
+	var populate func(shell uintptr, specs []core.MenuItem)
+	populate = func(shell uintptr, specs []core.MenuItem) {
+		for _, spec := range specs {
+			roleNorm := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(spec.Role), "_", ""))
+			if roleNorm == "separator" {
+				if l.gtkSeparatorMenuItemNew != nil {
+					if sep := l.gtkSeparatorMenuItemNew(); sep != 0 {
+						l.gtkMenuShellAppend(shell, sep)
+					}
+				}
+				continue
+			}
+
+			label := strings.TrimSpace(spec.Label)
+			if label == "" {
+				label = spec.ID
+			}
+			if label == "" {
+				label = spec.Role
+			}
+			if label == "" {
+				continue
+			}
+
+			item := l.gtkMenuItemNewWithLabel(label)
+			if item == 0 {
+				continue
+			}
+			if !spec.IsEnabled() && l.gtkWidgetSetSensitive != nil {
+				l.gtkWidgetSetSensitive(item, 0)
+			}
+
+			if len(spec.Submenu) > 0 {
+				sub := l.gtkMenuNew()
+				if sub != 0 {
+					populate(sub, spec.Submenu)
+					l.gtkMenuItemSetSubmenu(item, sub)
+				}
+			} else if spec.ID != "" || roleNorm != "" {
+				actID := menuActionNextID.Add(1)
+				if actID == 0 {
+					actID = menuActionNextID.Add(1)
+				}
+				menuActionMu.Lock()
+				menuActions[actID] = menuActionBinding{
+					app:  a,
+					win:  w,
+					id:   spec.ID,
+					role: roleNorm,
+				}
+				menuActionMu.Unlock()
+				actionIDs = append(actionIDs, actID)
+				l.gSignalConnectData(item, "activate", ensureMenuActivateTrampoline(), actID, 0, 0)
+			}
+
+			l.gtkMenuShellAppend(shell, item)
+		}
+	}
+
+	populate(menuBar, items)
+	return menuBar, actionIDs
+}
+
+func (a *App) dispatchMenuAction(b menuActionBinding) {
+	switch b.role {
+	case "quit":
+		a.Quit()
+		return
+	case "close":
+		if b.win != nil {
+			_ = b.win.Close()
+		}
+		return
+	case "minimize":
+		if b.win != nil && b.win.gtkWin != 0 && a.libs.gtkWindowIconify != nil {
+			a.libs.gtkWindowIconify(b.win.gtkWin)
+		}
+		return
+	case "zoom":
+		if b.win != nil {
+			_ = b.win.ToggleMaximize()
+		}
+		return
+	case "togglefullscreen":
+		if b.win != nil && b.win.gtkWin != 0 && a.libs.gtkWindowFullscreen != nil {
+			a.libs.gtkWindowFullscreen(b.win.gtkWin)
+		}
+		return
+	}
+
+	if b.id == "" {
+		return
+	}
+	a.mu.RLock()
+	handler := a.menuHandler
+	a.mu.RUnlock()
+
+	if handler != nil {
+		go func(menuID string) {
+			defer func() {
+				if r := recover(); r != nil {
+					a.Logger().Error("menu_handler_panic", "id", menuID, "panic", fmt.Sprintf("%v", r))
+				}
+			}()
+			handler(menuID)
+		}(b.id)
+	}
+	go func(menuID string) {
+		if err := a.Emit("menu-event", map[string]any{"id": menuID}); err != nil {
+			a.Logger().Error("menu_event_emit_failed", "id", menuID, "error", err.Error())
+		}
+	}(b.id)
+}
+
+// WindowByLabel returns the active window matching label, if present.
+func (a *App) WindowByLabel(label string) (*Window, bool) {
+	if a == nil {
+		return nil, false
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	for _, w := range a.windows {
+		if w != nil && w.id == label {
+			return w, true
+		}
+	}
+	return nil, false
+}
+
+// Windows returns a snapshot of all currently open windows.
+func (a *App) Windows() []*Window {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	out := make([]*Window, 0, len(a.windows))
+	for _, w := range a.windows {
+		if w != nil {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// WindowExists reports whether an active window with label exists.
+func (a *App) WindowExists(label string) bool {
+	_, ok := a.WindowByLabel(label)
+	return ok
+}
+
+// ListWindows returns the labels of all currently open windows.
+func (a *App) ListWindows() []string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	labels := make([]string, 0, len(a.windows))
+	for _, w := range a.windows {
+		if w != nil {
+			labels = append(labels, w.id)
+		}
+	}
+	return labels
+}
+
+// SetWindowTitle updates the title of the window matching label.
+func (a *App) SetWindowTitle(label, title string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	w.SetTitle(title)
+	return nil
+}
+
+// SetWindowSize resizes the window matching label.
+func (a *App) SetWindowSize(label string, width, height int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	w.SetSize(width, height)
+	return nil
+}
+
+// SetWindowPosition moves the window matching label to (x, y).
+func (a *App) SetWindowPosition(label string, x, y int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetPosition(x, y)
+}
+
+// ShowWindow makes the window matching label visible.
+func (a *App) ShowWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Show()
+}
+
+// HideWindow hides the window matching label.
+func (a *App) HideWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Hide()
+}
+
+// FocusWindow focuses and presents the window matching label.
+func (a *App) FocusWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Focus()
+}
+
+// IsWindowVisible reports whether the window matching label is currently visible.
+func (a *App) IsWindowVisible(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsVisible(), nil
+}
+
+// WindowIsVisible reports whether the window matching label is currently visible,
+// returning false safely for nil apps, unknown labels, or closed windows.
+func (a *App) WindowIsVisible(label string) bool {
+	if a == nil {
+		return false
+	}
+	visible, err := a.IsWindowVisible(label)
+	if err != nil {
+		return false
+	}
+	return visible
+}
+
+// CloseWindow closes the window matching label.
+func (a *App) CloseWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Close()
+}
+
+// StartDragging initiates native GTK3 dragging on the window matching label.
+func (a *App) StartDragging(label string) error {
+	w, err := a.resolveTargetWindow(nil, label)
+	if err != nil {
+		return err
+	}
+	return w.StartDragging()
+}
+
+// ToggleMaximize toggles maximize on the window matching label.
+func (a *App) ToggleMaximize(label string) error {
+	w, err := a.resolveTargetWindow(nil, label)
+	if err != nil {
+		return err
+	}
+	return w.ToggleMaximize()
+}
+
+// OpenDialog opens a native GTK3 file/directory chooser dialog.
+func (a *App) OpenDialog(ctx context.Context, opts OpenDialogOptions) ([]string, bool, error) {
+	var parent uintptr
+	if w, err := a.resolveTargetWindow(nil, ""); err == nil && w != nil {
+		parent = w.NativeHandle()
+	}
+	return OpenFileDialog(ctx, parent, opts)
+}
+
+// SaveDialog opens a native GTK3 save-file chooser dialog.
+func (a *App) SaveDialog(ctx context.Context, opts SaveDialogOptions) (string, bool, error) {
+	var parent uintptr
+	if w, err := a.resolveTargetWindow(nil, ""); err == nil && w != nil {
+		parent = w.NativeHandle()
+	}
+	return SaveFileDialog(ctx, parent, opts)
+}
+
+func (a *App) resolveTargetWindow(sender *Window, label string) (*Window, error) {
+	trimmed := strings.TrimSpace(label)
+	if trimmed != "" {
+		w, ok := a.WindowByLabel(trimmed)
+		if !ok {
+			return nil, fmt.Errorf("window %q not found", trimmed)
+		}
+		return w, nil
+	}
+	if sender != nil {
+		return sender, nil
+	}
+	if w, ok := a.WindowByLabel(core.DefaultWindowLabel); ok {
+		return w, nil
+	}
+	a.mu.RLock()
+	var first *Window
+	if len(a.windows) > 0 {
+		first = a.windows[0]
+	}
+	a.mu.RUnlock()
+	if first != nil {
+		return first, nil
+	}
+	return nil, fmt.Errorf("window %q not found", core.DefaultWindowLabel)
+}
+
+func (a *App) handleBuiltinWindowCommand(sender *Window, req core.InvokeRequest) (core.InvokeResponse, bool) {
+	var isDrag, isToggleMax bool
+	switch req.Cmd {
+	case "plugin:window|start_dragging", "__gouri_internal_start_dragging":
+		isDrag = true
+	case "plugin:window|toggle_maximize", "__gouri_internal_toggle_maximize":
+		isToggleMax = true
+	default:
+		return core.InvokeResponse{}, false
+	}
+
+	var args struct {
+		Label string `json:"label"`
+	}
+	if len(req.Args) > 0 && string(req.Args) != "null" {
+		_ = json.Unmarshal(req.Args, &args)
+	}
+
+	target, err := a.resolveTargetWindow(sender, args.Label)
+	if err != nil {
+		return core.NewInvokeErrorResponse(req.ID, err), true
+	}
+
+	if isDrag {
+		err = target.StartDragging()
+	} else if isToggleMax {
+		err = target.ToggleMaximize()
+	}
+	if err != nil {
+		return core.NewInvokeErrorResponse(req.ID, err), true
+	}
+	return core.NewInvokeResponse(req.ID, nil), true
+}
+
+func (a *App) handleBuiltinDialogCommand(ctx context.Context, sender *Window, req core.InvokeRequest) (core.InvokeResponse, bool) {
+	var parent uintptr
+	if sender != nil {
+		parent = sender.NativeHandle()
+	}
+	switch req.Cmd {
+	case "plugin:dialog|open":
+		var opts OpenDialogOptions
+		if len(req.Args) > 0 && string(req.Args) != "null" {
+			if err := json.Unmarshal(req.Args, &opts); err != nil {
+				return core.NewInvokeErrorResponse(req.ID, err), true
+			}
+		}
+		paths, ok, err := OpenFileDialog(ctx, parent, opts)
+		if err != nil {
+			return core.NewInvokeErrorResponse(req.ID, err), true
+		}
+		if !ok || len(paths) == 0 {
+			return core.NewInvokeResponse(req.ID, nil), true
+		}
+		if opts.Multiple {
+			return core.NewInvokeResponse(req.ID, paths), true
+		}
+		return core.NewInvokeResponse(req.ID, paths[0]), true
+
+	case "plugin:dialog|save":
+		var opts SaveDialogOptions
+		if len(req.Args) > 0 && string(req.Args) != "null" {
+			if err := json.Unmarshal(req.Args, &opts); err != nil {
+				return core.NewInvokeErrorResponse(req.ID, err), true
+			}
+		}
+		p, ok, err := SaveFileDialog(ctx, parent, opts)
+		if err != nil {
+			return core.NewInvokeErrorResponse(req.ID, err), true
+		}
+		if !ok || p == "" {
+			return core.NewInvokeResponse(req.ID, nil), true
+		}
+		return core.NewInvokeResponse(req.ID, p), true
+
+	case "plugin:dialog|ask", "plugin:dialog|confirm":
+		var opts AskDialogOptions
+		if len(req.Args) > 0 && string(req.Args) != "null" {
+			_ = json.Unmarshal(req.Args, &opts)
+		}
+		confirmed, err := AskDialog(ctx, opts)
+		if err != nil {
+			return core.NewInvokeErrorResponse(req.ID, err), true
+		}
+		return core.NewInvokeResponse(req.ID, confirmed), true
+
+	case "plugin:dialog|message":
+		var opts MessageDialogOptions
+		if len(req.Args) > 0 && string(req.Args) != "null" {
+			_ = json.Unmarshal(req.Args, &opts)
+		}
+		if err := MessageDialog(ctx, opts); err != nil {
+			return core.NewInvokeErrorResponse(req.ID, err), true
+		}
+		return core.NewInvokeResponse(req.ID, nil), true
+
+	default:
+		return core.InvokeResponse{}, false
+	}
+}
+
+func (a *App) removeWindow(w *Window) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for i, existing := range a.windows {
+		if existing == w {
+			a.windows = append(a.windows[:i], a.windows[i+1:]...)
+			break
+		}
+	}
+	return len(a.windows)
+}
+
+func (a *App) lookupHandler(cmd string) core.InvokeHandler {
+	a.mu.RLock()
+	h := a.handlers[cmd]
+	a.mu.RUnlock()
+	return h
+}
+
+func (a *App) getRouter() func(ctx context.Context, raw []byte) (string, error) {
+	a.mu.RLock()
+	r := a.router
+	a.mu.RUnlock()
+	return r
+}

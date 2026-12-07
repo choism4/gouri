@@ -27,11 +27,12 @@
     var binaryMs = 0;
     var pluginExists = false;
     var errorMsg = "";
+    var rangeResult = null;
 
     try {
       var cfg = await window.__GOURI__.invoke("smokeProbeConfig");
 
-      pong = await window.__GOURI__.invoke("ping", { msg: "hello" });
+      pong = await window.__TAURI_INTERNALS__.invoke("ping", { msg: "hello" });
       var ipcOK = pong === "pong: hello";
       setStatus("status-ipc", ipcOK ? pong : "MISMATCH: " + pong, ipcOK ? "pass" : "fail");
 
@@ -39,11 +40,29 @@
       var buf = await window.__GOURI__.fetchBinary("frame");
       binaryMs = Math.round((performance.now() - t0) * 100) / 100;
       binaryBytes = buf.byteLength;
-      binaryChecksum = fnv1a32(new Uint8Array(buf));
+      var fullBytes = new Uint8Array(buf);
+      binaryChecksum = fnv1a32(fullBytes);
 
       var binaryOK =
         binaryBytes === cfg.expectedBytes &&
         binaryChecksum === cfg.expectedChecksum;
+      if (cfg.rangeStart !== undefined) {
+        var response = await fetch("gouri://localhost/binary/frame", {
+          headers: { Range: "bytes=" + cfg.rangeStart + "-" + cfg.rangeEnd }
+        });
+        var partial = new Uint8Array(await response.arrayBuffer());
+        var expected = fullBytes.subarray(cfg.rangeStart, cfg.rangeEnd + 1);
+        rangeResult = {
+          status: response.status,
+          contentRange: response.headers.get("Content-Range") || "",
+          bytes: partial.byteLength,
+          matches: partial.byteLength === expected.byteLength && partial.every(function (byte, i) {
+            return byte === expected[i];
+          })
+        };
+        binaryOK = binaryOK && rangeResult.status === 206 && rangeResult.matches &&
+          rangeResult.contentRange === "bytes " + cfg.rangeStart + "-" + cfg.rangeEnd + "/" + cfg.expectedBytes;
+      }
       setStatus(
         "status-binary",
         binaryBytes + " B | fnv1a=" + binaryChecksum + " | " + binaryMs + " ms",
@@ -69,6 +88,7 @@
         binaryChecksum: binaryChecksum,
         binaryMs: binaryMs,
         pluginExists: pluginExists,
+        range: rangeResult,
         domTitle: document.title,
         error: errorMsg
       });
@@ -83,6 +103,7 @@
           binaryChecksum: binaryChecksum,
           binaryMs: binaryMs,
           pluginExists: pluginExists,
+          range: rangeResult,
           domTitle: document.title,
           error: errorMsg
         });

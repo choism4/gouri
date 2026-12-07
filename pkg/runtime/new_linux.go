@@ -1,0 +1,57 @@
+//go:build linux
+
+package runtime
+
+import (
+	"context"
+
+	"github.com/choism4/gouri/pkg/core"
+	linuxrt "github.com/choism4/gouri/pkg/runtime/linux"
+)
+
+func newPlatformApp(opts AppOptions) (core.App, error) {
+	var lOpts []linuxrt.Option
+	if opts.Logger != nil {
+		lOpts = append(lOpts, linuxrt.WithLogger(opts.Logger))
+	}
+	for _, js := range opts.InitScripts {
+		lOpts = append(lOpts, linuxrt.WithInitScript(js))
+	}
+	if opts.Router != nil {
+		lOpts = append(lOpts, linuxrt.WithRouter(opts.Router))
+	}
+	if opts.AssetProvider != nil {
+		lOpts = append(lOpts, linuxrt.WithAssetProvider(opts.Scheme, opts.AssetProvider))
+	}
+	if opts.ProtocolHandler != nil {
+		handlerFn := opts.ProtocolHandler
+		asyncMode := opts.DevMode
+		lOpts = append(lOpts, linuxrt.WithSchemeHandler(opts.Scheme, linuxrt.SchemeHandlerFunc(func(task linuxrt.SchemeTask) {
+			if task == nil {
+				return
+			}
+			run := func() {
+				status, headers, body := handlerFn(context.Background(), task.Method(), task.URL(), task.Headers(), task.Body())
+				_ = task.Respond(status, headers, body)
+			}
+			if asyncMode {
+				go run()
+				return
+			}
+			run()
+		})))
+	}
+	if opts.SmokeTest {
+		lOpts = append(lOpts, linuxrt.WithSmokeTest(opts.SmokeTimeout))
+	}
+	if opts.DevMode {
+		lOpts = append(lOpts, linuxrt.WithDevMode(true))
+	}
+	if len(opts.MenuItems) > 0 {
+		lOpts = append(lOpts, linuxrt.WithMenu(opts.MenuItems))
+	}
+	if opts.MenuHandler != nil {
+		lOpts = append(lOpts, linuxrt.WithMenuHandler(opts.MenuHandler))
+	}
+	return linuxrt.NewApp(lOpts...)
+}

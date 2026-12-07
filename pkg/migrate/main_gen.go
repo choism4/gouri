@@ -18,13 +18,13 @@ func GenerateMainGo() ([]byte, error) {
 
 // GenerateMainGoWithMenus returns a gofmt-formatted, bootable package main
 // entrypoint, emitting a compilable guidance comment block for any discovered
-// Rust menus ready to wire into darwin.WithMenu(...) alongside
-// plugin.WithWindowController(app).
+// Rust menus ready to wire into gourirt.WithMenu(...) alongside
+// plugin.WithWindowController(windowController).
 func GenerateMainGoWithMenus(menus []MigratedMenu) ([]byte, error) {
 	menuComment := formatMenuGuidanceComments(menus)
 	windowControllerComment := ""
 	if len(menus) > 0 {
-		windowControllerComment = "\n\t// Multi-window lifecycle and event routing registered via plugin.WithWindowController(app)."
+		windowControllerComment = "\n\t// Multi-window lifecycle and event routing use the native window controller."
 	}
 	rawSrcHead := `package main
 
@@ -45,7 +45,7 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/protocol"
-	"github.com/choism4/gouri/pkg/runtime/darwin"
+	gourirt "github.com/choism4/gouri/pkg/runtime"
 )
 
 //go:embed all:dist
@@ -164,37 +164,36 @@ func main() {
 		os.Exit(1)
 	}
 
-	opts := []darwin.Option{
-		darwin.WithLogger(logger),
-		darwin.WithInitScript(ipc.BridgeScript()),
-		darwin.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
+	opts := []gourirt.AppOption{
+		gourirt.WithLogger(logger),
+		gourirt.WithInitScript(ipc.BridgeScript()),
+		gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)),
+		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
 			resp := router.HandleRaw(ctx, raw)
 			return ipc.FormatResolveJS(resp)
 		}),
+		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
+			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
+			return resp.StatusCode, resp.Headers, resp.Data
+		}),
 	}` + menuComment + `
 	if smokeMode {
-		opts = append(opts, darwin.WithSmokeTest(timeout))
-		opts = append(opts, darwin.WithInitScript(smokeProbeScript))
+		opts = append(opts, gourirt.WithSmokeTest(timeout))
+		opts = append(opts, gourirt.WithInitScript(smokeProbeScript))
 	}
 
-	app, err := darwin.NewApp(opts...)
+	app, err := gourirt.NewApp(opts...)
 	if err != nil {
 		logger.Error("new_app_failed", "error", err.Error())
-		os.Exit(1)
-	}
-	if err := protocol.AttachDarwin(app, protoRouter); err != nil {
-		logger.Error("attach_darwin_failed", "error", err.Error())
 		os.Exit(1)
 	}
 	if err := app.Configure(cfg); err != nil {
 		logger.Error("configure_failed", "error", err.Error())
 		os.Exit(1)
-	}
-	if err := app.SetMenu(core.DefaultMenu(cfg.ProductName)); err != nil {
-		logger.Error("set_menu_failed", "error", err.Error())
-		os.Exit(1)
 	}` + windowControllerComment + `
-	if err := plugin.RegisterAllOnRouter(router, plugin.WithAppConfig(cfg), plugin.WithWindowController(app)); err != nil {
+
+	windowController, _ := app.(plugin.WindowController)
+	if err := plugin.RegisterAllOnRouter(router, plugin.WithAppConfig(cfg), plugin.WithWindowController(windowController)); err != nil {
 		logger.Error("register_plugins_failed", "error", err.Error())
 		os.Exit(1)
 	}
@@ -283,7 +282,7 @@ func formatMenuGuidanceComments(menus []MigratedMenu) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\t// Discovered Tauri Rust menus (ready to wire into darwin.WithMenu(...)):\n")
+	b.WriteString("\n\t// Discovered Tauri Rust menus (ready to wire into gourirt.WithMenu(...)):\n")
 	for _, m := range menus {
 		loc := ""
 		if m.SourceFile != "" {
@@ -318,7 +317,7 @@ func formatMenuGuidanceComments(menus []MigratedMenu) string {
 			}
 		}
 	}
-	b.WriteString("\t// Add darwin.WithMenu(...) to opts above to attach these native macOS menus.")
+	b.WriteString("\t// Add gourirt.WithMenu(...) to opts above to attach these native menus.")
 	return b.String()
 }
 

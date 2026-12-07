@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -955,8 +956,9 @@ func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 		"protocol.WithLocalFileRoot(",
 		"os.UserHomeDir()",
 		"os.TempDir()",
-		"plugin.WithWindowController(app)",
-		"app.SetMenu(core.DefaultMenu(cfg.ProductName))",
+		"plugin.WithWindowController(windowController)",
+		"gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))",
+		`gourirt.WithProtocolHandler("gouri",`,
 	} {
 		if !strings.Contains(mainSrc, want) {
 			t.Fatalf("generated main.go missing %q", want)
@@ -979,6 +981,9 @@ func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 	}
 
 	binPath := filepath.Join(t.TempDir(), "migrated-app")
+	if runtime.GOOS == "windows" {
+		binPath += ".exe"
+	}
 	buildCmd := exec.Command("go", "build", "-o", binPath, ".")
 	buildCmd.Dir = outDir
 	buildCmd.Env = append(os.Environ(), "CGO_ENABLED=0")
@@ -986,13 +991,17 @@ func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 		t.Fatalf("CGO_ENABLED=0 go build failed: %v\n%s", err, string(out))
 	}
 
-	smokeCmd := exec.Command(binPath, "--smoke-test")
-	smokeOut, err := smokeCmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("generated app --smoke-test failed: %v\n%s", err, string(smokeOut))
-	}
-	if !strings.Contains(string(smokeOut), `"smoke.pass"`) || !strings.Contains(string(smokeOut), `"complete"`) {
-		t.Fatalf("expected smoke.pass with readyState complete, got:\n%s", string(smokeOut))
+	if isWindowsSession0() {
+		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (build verified)")
+	} else {
+		smokeCmd := exec.Command(binPath, "--smoke-test")
+		smokeOut, err := smokeCmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("generated app --smoke-test failed: %v\n%s", err, string(smokeOut))
+		}
+		if !strings.Contains(string(smokeOut), `"smoke.pass"`) || !strings.Contains(string(smokeOut), `"complete"`) {
+			t.Fatalf("expected smoke.pass with readyState complete, got:\n%s", string(smokeOut))
+		}
 	}
 
 	// Re-running migration must preserve custom main.go and real dist/index.html.
@@ -1324,7 +1333,7 @@ mod tests {
 	}
 	mainSrc := string(mainBytes)
 	for _, want := range []string{
-		`darwin.WithMenu(...)`,
+		`gourirt.WithMenu(...)`,
 		`Submenu "File"`,
 		`"New Project" (id: "file.new", accelerator: "CmdOrCtrl+N")`,
 		`"Save" (id: "file.save", accelerator: "CmdOrCtrl+S")`,
@@ -1333,8 +1342,8 @@ mod tests {
 		`protocol.WithLocalFileRoot(`,
 		`os.UserHomeDir()`,
 		`os.TempDir()`,
-		`plugin.WithWindowController(app)`,
-		`app.SetMenu(core.DefaultMenu(cfg.ProductName))`,
+		`plugin.WithWindowController(windowController)`,
+		`gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))`,
 	} {
 		if !strings.Contains(mainSrc, want) {
 			t.Errorf("generated main.go missing %q\n%s", want, mainSrc)
@@ -1625,7 +1634,7 @@ func TestGenerateMainGoEarlySmokeWatchdog(t *testing.T) {
 	parseIdx := strings.Index(src, "smokeMode := hasSmokeTestArg(os.Args[1:])")
 	watchdogIdx := strings.Index(src, "time.AfterFunc(timeout+5*time.Second,")
 	routerIdx := strings.Index(src, "router := ipc.NewRouter()")
-	newAppIdx := strings.Index(src, "darwin.NewApp(opts...)")
+	newAppIdx := strings.Index(src, "gourirt.NewApp(opts...)")
 	runIdx := strings.Index(src, "app.Run()")
 
 	if parseIdx < 0 {
@@ -1641,8 +1650,8 @@ func TestGenerateMainGoEarlySmokeWatchdog(t *testing.T) {
 		t.Fatalf("expected early smoke watchdog between flag parsing and bridge/app init (parse=%d, watchdog=%d, router=%d, newApp=%d, run=%d)",
 			parseIdx, watchdogIdx, routerIdx, newAppIdx, runIdx)
 	}
-	if !strings.Contains(src, "darwin.WithSmokeTest(timeout)") {
-		t.Fatal("generated main.go missing darwin.WithSmokeTest(timeout)")
+	if !strings.Contains(src, "gourirt.WithSmokeTest(timeout)") {
+		t.Fatal("generated main.go missing gourirt.WithSmokeTest(timeout)")
 	}
 	if !strings.Contains(src, ".Stop()") {
 		t.Fatal("generated main.go missing watchdog Stop() cleanup")

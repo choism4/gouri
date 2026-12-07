@@ -1,0 +1,312 @@
+//go:build windows
+
+package windows
+
+import (
+	"fmt"
+	"syscall"
+	"unicode/utf16"
+	"unsafe"
+)
+
+var (
+	user32DLL   = syscall.NewLazyDLL("user32.dll")
+	kernel32DLL = syscall.NewLazyDLL("kernel32.dll")
+	ole32DLL    = syscall.NewLazyDLL("ole32.dll")
+	comdlg32DLL = syscall.NewLazyDLL("comdlg32.dll")
+	shlwapiDLL  = syscall.NewLazyDLL("shlwapi.dll")
+	advapi32DLL = syscall.NewLazyDLL("advapi32.dll")
+
+	procRegisterClassExW  = user32DLL.NewProc("RegisterClassExW")
+	procCreateWindowExW   = user32DLL.NewProc("CreateWindowExW")
+	procShowWindow        = user32DLL.NewProc("ShowWindow")
+	procUpdateWindow      = user32DLL.NewProc("UpdateWindow")
+	procSetWindowTextW    = user32DLL.NewProc("SetWindowTextW")
+	procSetWindowPos      = user32DLL.NewProc("SetWindowPos")
+	procGetClientRect     = user32DLL.NewProc("GetClientRect")
+	procGetWindowRect     = user32DLL.NewProc("GetWindowRect")
+	procAdjustWindowRectE = user32DLL.NewProc("AdjustWindowRectEx")
+	procIsWindowVisible          = user32DLL.NewProc("IsWindowVisible")
+	procIsWindow                 = user32DLL.NewProc("IsWindow")
+	procGetWindowThreadProcessId = user32DLL.NewProc("GetWindowThreadProcessId")
+	procIsZoomed                 = user32DLL.NewProc("IsZoomed")
+	procDestroyWindow     = user32DLL.NewProc("DestroyWindow")
+	procPostMessageW      = user32DLL.NewProc("PostMessageW")
+	procSendMessageW      = user32DLL.NewProc("SendMessageW")
+	procPostQuitMessage   = user32DLL.NewProc("PostQuitMessage")
+	procGetMessageW       = user32DLL.NewProc("GetMessageW")
+	procTranslateMessage  = user32DLL.NewProc("TranslateMessage")
+	procDispatchMessageW  = user32DLL.NewProc("DispatchMessageW")
+	procDefWindowProcW    = user32DLL.NewProc("DefWindowProcW")
+	procLoadCursorW       = user32DLL.NewProc("LoadCursorW")
+	procGetSystemMetrics  = user32DLL.NewProc("GetSystemMetrics")
+	procSetForegroundWin  = user32DLL.NewProc("SetForegroundWindow")
+	procSetFocus          = user32DLL.NewProc("SetFocus")
+	procReleaseCapture    = user32DLL.NewProc("ReleaseCapture")
+	procMessageBoxW       = user32DLL.NewProc("MessageBoxW")
+
+	procGetCurrentThreadID   = kernel32DLL.NewProc("GetCurrentThreadId")
+	procGetCurrentProcessID  = kernel32DLL.NewProc("GetCurrentProcessId")
+	procProcessIdToSessionId = kernel32DLL.NewProc("ProcessIdToSessionId")
+	procGetModuleHandleW     = kernel32DLL.NewProc("GetModuleHandleW")
+	procLoadLibraryW       = kernel32DLL.NewProc("LoadLibraryW")
+	procGetProcAddress     = kernel32DLL.NewProc("GetProcAddress")
+
+	procCoInitializeEx = ole32DLL.NewProc("CoInitializeEx")
+	procCoUninitialize = ole32DLL.NewProc("CoUninitialize")
+	procCoTaskMemAlloc = ole32DLL.NewProc("CoTaskMemAlloc")
+	procCoTaskMemFree  = ole32DLL.NewProc("CoTaskMemFree")
+
+	procGetOpenFileNameW = comdlg32DLL.NewProc("GetOpenFileNameW")
+	procGetSaveFileNameW = comdlg32DLL.NewProc("GetSaveFileNameW")
+
+	procSHCreateMemStream = shlwapiDLL.NewProc("SHCreateMemStream")
+
+	procRegOpenKeyExW    = advapi32DLL.NewProc("RegOpenKeyExW")
+	procRegQueryValueExW = advapi32DLL.NewProc("RegQueryValueExW")
+	procRegCloseKey      = advapi32DLL.NewProc("RegCloseKey")
+)
+
+const (
+	hkeyCurrentUser  uintptr = 0x80000001
+	hkeyLocalMachine uintptr = 0x80000002
+	keyRead          uintptr = 0x20019
+	regSZ            uint32  = 1
+)
+
+// ptrFromUintptr converts a native Win32/COM address returned in a uintptr register
+// into an unsafe.Pointer. Used exclusively for unmanaged Win32/COM memory addresses.
+func ptrFromUintptr(addr uintptr) unsafe.Pointer {
+	return *(*unsafe.Pointer)(unsafe.Pointer(&addr))
+}
+
+func utf16Ptr(s string) *uint16 {
+	p, err := syscall.UTF16PtrFromString(s)
+	if err != nil {
+		// Strip embedded NULs if any so Win32 never fails silently.
+		cleaned := make([]rune, 0, len(s))
+		for _, r := range s {
+			if r != 0 {
+				cleaned = append(cleaned, r)
+			}
+		}
+		p, _ = syscall.UTF16PtrFromString(string(cleaned))
+	}
+	return p
+}
+
+func utf16PtrOrNil(s string) *uint16 {
+	if s == "" {
+		return nil
+	}
+	return utf16Ptr(s)
+}
+
+func utf16PtrToString(p *uint16) string {
+	if p == nil {
+		return ""
+	}
+	var units []uint16
+	for i := 0; ; i++ {
+		u := *(*uint16)(unsafe.Add(unsafe.Pointer(p), uintptr(i)*2))
+		if u == 0 {
+			break
+		}
+		units = append(units, u)
+	}
+	return string(utf16.Decode(units))
+}
+
+func coInitializeSTA() (bool, error) {
+	hr, _, _ := procCoInitializeEx.Call(0, COINIT_APARTMENTTHREADED)
+	switch hr {
+	case HRESULT_S_OK, HRESULT_S_FALSE:
+		return true, nil
+	case HRESULT_RPC_E_CHANGED_MODE:
+		// Thread already initialized COM (e.g., MTA or STA by caller); do not call CoUninitialize.
+		return false, nil
+	default:
+		return false, fmt.Errorf("CoInitializeEx failed: HRESULT 0x%08x", uint32(hr))
+	}
+}
+
+func coUninitialize() {
+	_, _, _ = procCoUninitialize.Call()
+}
+
+func coTaskMemAlloc(size uintptr) unsafe.Pointer {
+	if size == 0 {
+		size = 1
+	}
+	addr, _, _ := procCoTaskMemAlloc.Call(size)
+	if addr == 0 {
+		return nil
+	}
+	return ptrFromUintptr(addr)
+}
+
+func coTaskMemFree(p unsafe.Pointer) {
+	if p != nil {
+		_, _, _ = procCoTaskMemFree.Call(uintptr(p))
+	}
+}
+
+func coTaskMemAllocUTF16(s string) *uint16 {
+	units := utf16.Encode([]rune(s))
+	byteLen := uintptr(len(units)+1) * 2
+	raw := coTaskMemAlloc(byteLen)
+	if raw == nil {
+		return nil
+	}
+	dst := unsafe.Slice((*uint16)(raw), len(units)+1)
+	copy(dst, units)
+	dst[len(units)] = 0
+	return (*uint16)(raw)
+}
+
+func takeCOMString(p *uint16) string {
+	if p == nil {
+		return ""
+	}
+	s := utf16PtrToString(p)
+	coTaskMemFree(unsafe.Pointer(p))
+	return s
+}
+
+func shCreateMemStream(data []byte) *IStream {
+	var addr uintptr
+	if len(data) == 0 {
+		addr, _, _ = procSHCreateMemStream.Call(0, 0)
+	} else {
+		addr, _, _ = procSHCreateMemStream.Call(uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)))
+	}
+	if addr == 0 {
+		return nil
+	}
+	return (*IStream)(ptrFromUintptr(addr))
+}
+
+func getCurrentThreadID() uint32 {
+	r1, _, _ := procGetCurrentThreadID.Call()
+	return uint32(r1)
+}
+
+func isValidWindow(hwnd uintptr) bool {
+	if hwnd == 0 {
+		return false
+	}
+	r1, _, _ := procIsWindow.Call(hwnd)
+	return r1 != 0
+}
+
+func isWindowVisible(hwnd uintptr) bool {
+	if hwnd == 0 {
+		return false
+	}
+	r1, _, _ := procIsWindowVisible.Call(hwnd)
+	return r1 != 0
+}
+
+func getWindowThreadID(hwnd uintptr) uint32 {
+	if hwnd == 0 {
+		return 0
+	}
+	r1, _, _ := procGetWindowThreadProcessId.Call(hwnd, 0)
+	return uint32(r1)
+}
+
+func getCurrentSessionID() (uint32, bool) {
+	pid, _, _ := procGetCurrentProcessID.Call()
+	if pid == 0 {
+		return 0, false
+	}
+	var sess uint32
+	r1, _, _ := procProcessIdToSessionId.Call(pid, uintptr(unsafe.Pointer(&sess)))
+	return sess, r1 != 0
+}
+
+func getModuleHandle() uintptr {
+	r1, _, _ := procGetModuleHandleW.Call(0)
+	return r1
+}
+
+func win32LoadLibrary(path string) (syscall.Handle, error) {
+	if path == "" {
+		return 0, fmt.Errorf("empty DLL path")
+	}
+	r1, _, err := procLoadLibraryW.Call(uintptr(unsafe.Pointer(utf16Ptr(path))))
+	if r1 == 0 {
+		if err != nil && err != syscall.Errno(0) {
+			return 0, fmt.Errorf("LoadLibraryW(%q): %w", path, err)
+		}
+		return 0, fmt.Errorf("LoadLibraryW(%q) failed", path)
+	}
+	return syscall.Handle(r1), nil
+}
+
+func win32GetProcAddress(h syscall.Handle, name string) (uintptr, error) {
+	nameBytes := append([]byte(name), 0)
+	r1, _, err := procGetProcAddress.Call(uintptr(h), uintptr(unsafe.Pointer(&nameBytes[0])))
+	if r1 == 0 {
+		if err != nil && err != syscall.Errno(0) {
+			return 0, fmt.Errorf("GetProcAddress(%q): %w", name, err)
+		}
+		return 0, fmt.Errorf("GetProcAddress(%q) failed", name)
+	}
+	return r1, nil
+}
+
+func regQueryStringValue(rootKey uintptr, subKey, valueName string) (string, bool) {
+	var hKey uintptr
+	r1, _, _ := procRegOpenKeyExW.Call(
+		rootKey,
+		uintptr(unsafe.Pointer(utf16Ptr(subKey))),
+		0,
+		keyRead,
+		uintptr(unsafe.Pointer(&hKey)),
+	)
+	if r1 != 0 || hKey == 0 {
+		return "", false
+	}
+	defer procRegCloseKey.Call(hKey)
+
+	var typ uint32
+	var cbData uint32
+	vPtr := utf16Ptr(valueName)
+	r1, _, _ = procRegQueryValueExW.Call(
+		hKey,
+		uintptr(unsafe.Pointer(vPtr)),
+		0,
+		uintptr(unsafe.Pointer(&typ)),
+		0,
+		uintptr(unsafe.Pointer(&cbData)),
+	)
+	if r1 != 0 || typ != regSZ || cbData < 2 {
+		return "", false
+	}
+
+	buf := make([]uint16, (cbData+1)/2)
+	r1, _, _ = procRegQueryValueExW.Call(
+		hKey,
+		uintptr(unsafe.Pointer(vPtr)),
+		0,
+		uintptr(unsafe.Pointer(&typ)),
+		uintptr(unsafe.Pointer(&buf[0])),
+		uintptr(unsafe.Pointer(&cbData)),
+	)
+	if r1 != 0 {
+		return "", false
+	}
+	return utf16SliceToString(buf), true
+}
+
+func computeOuterWindowSize(clientW, clientH int, style, exStyle uint32) (int32, int32) {
+	rc := RECT{Left: 0, Top: 0, Right: int32(clientW), Bottom: int32(clientH)}
+	_, _, _ = procAdjustWindowRectE.Call(
+		uintptr(unsafe.Pointer(&rc)),
+		uintptr(style),
+		0,
+		uintptr(exStyle),
+	)
+	return rc.Right - rc.Left, rc.Bottom - rc.Top
+}

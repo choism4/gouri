@@ -9,6 +9,7 @@ import (
 	"hash/fnv"
 	"io/fs"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -20,10 +21,15 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/protocol"
-	"github.com/choism4/gouri/pkg/runtime/darwin"
+	gourirt "github.com/choism4/gouri/pkg/runtime"
 )
 
 const frameByteLen = 1024 * 1024 // 1 MiB deterministic binary payload
+
+const (
+	smokeRangeStart = 123
+	smokeRangeEnd   = 186
+)
 
 //go:embed all:dist
 var embeddedDist embed.FS
@@ -36,18 +42,26 @@ type PingArgs struct {
 }
 
 type SmokeResult struct {
-	OK             bool    `json:"ok"`
-	Pong           string  `json:"pong"`
-	BinaryBytes    int     `json:"binaryBytes"`
-	BinaryChecksum uint32  `json:"binaryChecksum"`
-	BinaryMs       float64 `json:"binaryMs"`
-	PluginExists   bool    `json:"pluginExists"`
-	DOMTitle       string  `json:"domTitle"`
-	Error          string  `json:"error,omitempty"`
+	OK             bool              `json:"ok"`
+	Pong           string            `json:"pong"`
+	BinaryBytes    int               `json:"binaryBytes"`
+	BinaryChecksum uint32            `json:"binaryChecksum"`
+	BinaryMs       float64           `json:"binaryMs"`
+	PluginExists   bool              `json:"pluginExists"`
+	DOMTitle       string            `json:"domTitle"`
+	Error          string            `json:"error,omitempty"`
+	Range          *SmokeRangeResult `json:"range,omitempty"`
+}
+
+type SmokeRangeResult struct {
+	Status       int    `json:"status"`
+	ContentRange string `json:"contentRange"`
+	Bytes        int    `json:"bytes"`
+	Matches      bool   `json:"matches"`
 }
 
 type SmokeBackend struct {
-	app              *darwin.App
+	app              core.App
 	logger           *slog.Logger
 	probePath        string
 	expectedBytes    int
@@ -66,11 +80,16 @@ func (b *SmokeBackend) Ping(_ context.Context, args PingArgs) string {
 }
 
 func (b *SmokeBackend) SmokeProbeConfig(_ context.Context) map[string]any {
-	return map[string]any{
+	cfg := map[string]any{
 		"probePath":        b.probePath,
 		"expectedBytes":    b.expectedBytes,
 		"expectedChecksum": b.expectedChecksum,
 	}
+	if b.smokeMode && runtime.GOOS == "linux" {
+		cfg["rangeStart"] = smokeRangeStart
+		cfg["rangeEnd"] = smokeRangeEnd
+	}
+	return cfg
 }
 
 func (b *SmokeBackend) ReportSmokeResult(_ context.Context, args SmokeResult) map[string]any {
@@ -80,10 +99,15 @@ func (b *SmokeBackend) ReportSmokeResult(_ context.Context, args SmokeResult) ma
 		args.BinaryChecksum == b.expectedChecksum &&
 		args.PluginExists &&
 		args.DOMTitle != ""
+	if b.smokeMode && runtime.GOOS == "linux" {
+		valid = valid && args.Range != nil && args.Range.Status == http.StatusPartialContent &&
+			args.Range.ContentRange == fmt.Sprintf("bytes %d-%d/%d", smokeRangeStart, smokeRangeEnd, b.expectedBytes) &&
+			args.Range.Bytes == smokeRangeEnd-smokeRangeStart+1 && args.Range.Matches
+	}
 
 	if valid {
 		b.verified.Store(true)
-		line, _ := json.Marshal(map[string]any{
+		result := map[string]any{
 			"event":          "smoke.pass",
 			"pong":           args.Pong,
 			"binaryBytes":    args.BinaryBytes,
@@ -91,7 +115,11 @@ func (b *SmokeBackend) ReportSmokeResult(_ context.Context, args SmokeResult) ma
 			"binaryMs":       args.BinaryMs,
 			"pluginExists":   args.PluginExists,
 			"domTitle":       args.DOMTitle,
-		})
+		}
+		if args.Range != nil {
+			result["range"] = args.Range
+		}
+		line, _ := json.Marshal(result)
 		fmt.Fprintln(os.Stderr, string(line))
 	} else {
 		b.logger.Error("smoke_failed",
@@ -102,6 +130,7 @@ func (b *SmokeBackend) ReportSmokeResult(_ context.Context, args SmokeResult) ma
 			"expectedChecksum", b.expectedChecksum,
 			"pluginExists", args.PluginExists,
 			"domTitle", args.DOMTitle,
+			"range", args.Range,
 			"error", args.Error,
 		)
 	}
@@ -184,12 +213,16 @@ func main() {
 		os.Exit(1)
 	}
 
-	opts := []darwin.Option{
-		darwin.WithLogger(logger),
-		darwin.WithInitScript(ipc.BridgeScript()),
-		darwin.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
+	opts := []gourirt.AppOption{
+		gourirt.WithLogger(logger),
+		gourirt.WithInitScript(ipc.BridgeScript()),
+		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
 			resp := router.HandleRaw(ctx, raw)
 			return ipc.FormatResolveJS(resp)
+		}),
+		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
+			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
+			return resp.StatusCode, resp.Headers, resp.Data
 		}),
 	}
 	if smokeMode {
@@ -199,16 +232,14 @@ func main() {
 				timeout = d
 			}
 		}
-		opts = append(opts, darwin.WithSmokeTest(timeout))
+		opts = append(opts, gourirt.WithSmokeTest(timeout))
+	} else if devMode {
+		opts = append(opts, gourirt.WithDevMode(true))
 	}
 
-	app, err := darwin.NewApp(opts...)
+	app, err := gourirt.NewApp(opts...)
 	if err != nil {
 		logger.Error("new_app_failed", "error", err.Error())
-		os.Exit(1)
-	}
-	if err := protocol.AttachDarwin(app, protoRouter); err != nil {
-		logger.Error("attach_darwin_failed", "error", err.Error())
 		os.Exit(1)
 	}
 	if err := app.Configure(cfg); err != nil {
