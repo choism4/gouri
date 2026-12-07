@@ -1,0 +1,237 @@
+package updater_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/plugin/updater"
+)
+
+func TestCompareVersions(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+	}{
+		{"0.1.0", "0.2.0", -1},
+		{"0.10.0", "0.2.0", 1},
+		{"v1.2.3", "1.2.3", 0},
+		{"1.2.3-rc.1", "1.2.3", -1},
+		{"1.2.3", "1.2.3-rc.1", 1},
+		{"1.2.3-alpha.1", "1.2.3-alpha.2", -1},
+		{"2.0.0", "1.99.99", 1},
+	}
+	for _, tc := range cases {
+		if got := updater.CompareVersions(tc.a, tc.b); got != tc.want {
+			t.Fatalf("CompareVersions(%q, %q) = %d, want %d", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
+func TestUpdaterCheckDownloadVerifyInstallAndClose(t *testing.T) {
+	artifactBytes := bytes.Repeat([]byte("GOURI-RELEASE-PAYLOAD-"), 4096) // ~90 KiB -> multiple streaming chunks
+	sum := sha256.Sum256(artifactBytes)
+	validSHA := hex.EncodeToString(sum[:])
+
+	var srvURL string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/bad-endpoint", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	})
+	mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Test-Header") != "ok" {
+			http.Error(w, "missing header", http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(updater.Manifest{
+			Version: "1.5.0",
+			Notes:   "Performance improvements",
+			PubDate: "2026-12-01T00:00:00Z",
+			Platforms: map[string]updater.PlatformArtifact{
+				"darwin-aarch64": {
+					URL:    srvURL + "/release.tar.gz",
+					SHA256: validSHA,
+				},
+			},
+		})
+	})
+	mux.HandleFunc("/manifest-bad-sha.json", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(updater.Manifest{
+			Version: "1.5.0",
+			URL:     srvURL + "/release.tar.gz",
+			SHA256:  strings.Repeat("0", 64),
+		})
+	})
+	mux.HandleFunc("/release.tar.gz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write(artifactBytes)
+	})
+
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	srvURL = srv.URL
+
+	var progressMu sync.Mutex
+	var progressEvents []updater.DownloadEvent
+	var channelCalls []string
+	var installedPath string
+	var installedVersion string
+
+	p := updater.New(
+		updater.WithCurrentVersion("1.0.0"),
+		updater.WithTarget("darwin-aarch64"),
+		updater.WithEndpoints(srv.URL+"/bad-endpoint", srv.URL+"/manifest.json"),
+		updater.WithHeaders(map[string]string{"X-Test-Header": "ok"}),
+		updater.WithDownloadDir(t.TempDir()),
+		updater.WithRequireSHA256(true),
+		updater.WithProgressCallback(func(ev updater.DownloadEvent) {
+			progressMu.Lock()
+			progressEvents = append(progressEvents, ev)
+			progressMu.Unlock()
+		}),
+		updater.WithChannelSenderResolver(func(_ context.Context) ipc.ChannelSender {
+			return ipc.ChannelSenderFunc(func(js string) error {
+				channelCalls = append(channelCalls, js)
+				return nil
+			})
+		}),
+		updater.WithInstaller(func(_ context.Context, artifactPath string, info updater.UpdateInfo) error {
+			data, err := os.ReadFile(artifactPath)
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(data, artifactBytes) {
+				t.Errorf("installed artifact bytes mismatch")
+			}
+			installedPath = artifactPath
+			installedVersion = info.Version
+			return nil
+		}),
+	)
+	defer p.CloseAll()
+
+	r := ipc.NewRouter()
+	if err := p.RegisterOnRouter(r); err != nil {
+		t.Fatalf("RegisterOnRouter() error: %v", err)
+	}
+
+	// 1. Check finds update 1.5.0 via fallback endpoint.
+	checkResp := r.Handle(context.Background(), core.InvokeRequest{
+		ID:  "1",
+		Cmd: updater.CmdCheck,
+	})
+	if !checkResp.OK {
+		t.Fatalf("check failed: %+v", checkResp)
+	}
+	info, ok := checkResp.Data.(*updater.UpdateInfo)
+	if !ok || info == nil || !info.Available || info.Version != "1.5.0" || info.RID == 0 {
+		t.Fatalf("unexpected check result: %#v", checkResp.Data)
+	}
+
+	// 2. Install before download must fail.
+	prematureInstall := r.Handle(context.Background(), core.InvokeRequest{
+		ID:   "2",
+		Cmd:  updater.CmdInstall,
+		Args: mustMarshalJSON(t, map[string]any{"rid": info.RID}),
+	})
+	if prematureInstall.OK {
+		t.Fatalf("expected install before download to fail")
+	}
+
+	// 3. Download streams progress to both Go callback and __CHANNEL__:11.
+	dlResp := r.Handle(context.Background(), core.InvokeRequest{
+		ID:   "3",
+		Cmd:  updater.CmdDownload,
+		Args: mustMarshalJSON(t, map[string]any{"rid": info.RID, "onEvent": "__CHANNEL__:11"}),
+	})
+	if !dlResp.OK {
+		t.Fatalf("download failed: %+v", dlResp)
+	}
+
+	progressMu.Lock()
+	evCount := len(progressEvents)
+	firstEv := progressEvents[0].Event
+	lastEv := progressEvents[evCount-1].Event
+	progressMu.Unlock()
+	if evCount < 3 || firstEv != "Started" || lastEv != "Finished" {
+		t.Fatalf("unexpected progress sequence: count=%d first=%q last=%q", evCount, firstEv, lastEv)
+	}
+	if len(channelCalls) != evCount {
+		t.Fatalf("expected %d channel calls, got %d", evCount, len(channelCalls))
+	}
+	if !strings.Contains(channelCalls[0], `window["__gouri_cb_11"]`) {
+		t.Fatalf("unexpected channel JS: %s", channelCalls[0])
+	}
+
+	// 4. Install succeeds on verified artifact.
+	instResp := r.Handle(context.Background(), core.InvokeRequest{
+		ID:   "4",
+		Cmd:  updater.CmdInstall,
+		Args: mustMarshalJSON(t, map[string]any{"rid": info.RID}),
+	})
+	if !instResp.OK {
+		t.Fatalf("install failed: %+v", instResp)
+	}
+	if installedVersion != "1.5.0" || installedPath == "" {
+		t.Fatalf("installer not invoked properly: path=%q ver=%q", installedPath, installedVersion)
+	}
+
+	// 5. Close removes temporary artifact and clears rid.
+	closeResp := r.Handle(context.Background(), core.InvokeRequest{
+		ID:   "5",
+		Cmd:  updater.CmdClose,
+		Args: mustMarshalJSON(t, map[string]any{"rid": info.RID}),
+	})
+	if !closeResp.OK {
+		t.Fatalf("close failed: %+v", closeResp)
+	}
+	if _, err := os.Stat(installedPath); !os.IsNotExist(err) {
+		t.Fatalf("expected temp artifact %q to be deleted on close, stat err=%v", installedPath, err)
+	}
+
+	// 6. SHA-256 mismatch rejects corrupted download and cleans up temp file.
+	badInfo, err := p.Check(context.Background(), updater.CheckOptions{
+		Endpoints: []string{srv.URL + "/manifest-bad-sha.json"},
+	})
+	if err != nil || badInfo == nil {
+		t.Fatalf("Check(bad-sha) = (%v, %v)", badInfo, err)
+	}
+	dlAndInstResp := r.Handle(context.Background(), core.InvokeRequest{
+		ID:   "6",
+		Cmd:  updater.CmdDownloadAndInstall,
+		Args: mustMarshalJSON(t, map[string]any{"rid": badInfo.RID}),
+	})
+	if dlAndInstResp.OK || !strings.Contains(dlAndInstResp.Error, updater.ErrCodeChecksumMismatch) {
+		t.Fatalf("expected ERR_CHECKSUM_MISMATCH, got %+v", dlAndInstResp)
+	}
+
+	// 7. Up-to-date check returns nil.
+	upToDate := updater.New(
+		updater.WithCurrentVersion("2.0.0"),
+		updater.WithEndpoints(srv.URL+"/manifest.json"),
+		updater.WithHeaders(map[string]string{"X-Test-Header": "ok"}),
+	)
+	none, err := upToDate.Check(context.Background(), updater.CheckOptions{})
+	if err != nil || none != nil {
+		t.Fatalf("up-to-date Check() = (%+v, %v), want (nil, nil)", none, err)
+	}
+}
+
+func mustMarshalJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	return b
+}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
 	"sync"
@@ -22,11 +23,16 @@ const (
 	nsWindowStyleMaskClosable            = uintptr(1 << 1)
 	nsWindowStyleMaskMiniaturizable      = uintptr(1 << 2)
 	nsWindowStyleMaskResizable           = uintptr(1 << 3)
+	nsWindowStyleMaskFullScreen          = uintptr(1 << 14)
 	nsWindowStyleMaskFullSizeContentView = uintptr(1 << 15)
 	nsBackingStoreBuffered               = uintptr(2)
 
 	nsWindowTitleVisible = uintptr(0)
 	nsWindowTitleHidden  = uintptr(1)
+
+	nsWindowCloseButton       = uintptr(0)
+	nsWindowMiniaturizeButton = uintptr(1)
+	nsWindowZoomButton        = uintptr(2)
 
 	nsViewWidthSizable  = uintptr(1 << 1)
 	nsViewHeightSizable = uintptr(1 << 4)
@@ -167,14 +173,15 @@ type Window struct {
 	id  string
 	app *App
 
-	mu          sync.Mutex
-	closed      bool
-	nsWindow    pureobjc.ID
-	contentView pureobjc.ID
-	webView     pureobjc.ID
-	ucc         pureobjc.ID
-	msgHandler  pureobjc.ID
-	winDelegate pureobjc.ID
+	mu              sync.Mutex
+	closed          bool
+	nsWindow        pureobjc.ID
+	contentView     pureobjc.ID
+	webView         pureobjc.ID
+	ucc             pureobjc.ID
+	msgHandler      pureobjc.ID
+	winDelegate     pureobjc.ID
+	trafficLightPos *objc.NSPoint
 }
 
 // ID returns the window label/identifier.
@@ -333,6 +340,406 @@ func (w *Window) ToggleMaximize() error {
 	return nil
 }
 
+// Minimize miniaturizes the native NSWindow on the main thread.
+func (w *Window) Minimize() error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		nsWin.Send(objc.Sel("miniaturize:"), pureobjc.ID(0))
+	})
+	return nil
+}
+
+// Unminimize deminiaturizes the native NSWindow on the main thread.
+func (w *Window) Unminimize() error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		nsWin.Send(objc.Sel("deminiaturize:"), pureobjc.ID(0))
+	})
+	return nil
+}
+
+// Maximize zooms/maximizes the native NSWindow if it is not already zoomed.
+func (w *Window) Maximize() error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		if !objc.SendBool(nsWin, objc.Sel("isZoomed")) {
+			nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
+		}
+	})
+	return nil
+}
+
+// Unmaximize un-zooms the native NSWindow if it is currently zoomed.
+func (w *Window) Unmaximize() error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		if objc.SendBool(nsWin, objc.Sel("isZoomed")) {
+			nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
+		}
+	})
+	return nil
+}
+
+// IsMaximized reports whether the native NSWindow is currently zoomed/maximized.
+func (w *Window) IsMaximized() bool {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	var zoomed bool
+	objc.DispatchMainSync(func() {
+		zoomed = objc.SendBool(nsWin, objc.Sel("isZoomed"))
+	})
+	return zoomed
+}
+
+// IsMinimized reports whether the native NSWindow is currently miniaturized.
+func (w *Window) IsMinimized() bool {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	var minimized bool
+	objc.DispatchMainSync(func() {
+		minimized = objc.SendBool(nsWin, objc.Sel("isMiniaturized"))
+	})
+	return minimized
+}
+
+// IsFullscreen reports whether the native NSWindow is currently in macOS full screen mode.
+func (w *Window) IsFullscreen() bool {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	var fs bool
+	objc.DispatchMainSync(func() {
+		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
+		fs = (mask & nsWindowStyleMaskFullScreen) != 0
+	})
+	return fs
+}
+
+// SetFullscreen enters or exits macOS full screen mode if the current state differs.
+func (w *Window) SetFullscreen(fullscreen bool) error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
+		cur := (mask & nsWindowStyleMaskFullScreen) != 0
+		if cur != fullscreen {
+			nsWin.Send(objc.Sel("toggleFullScreen:"), pureobjc.ID(0))
+		}
+	})
+	return nil
+}
+
+// IsFocused reports whether the native NSWindow is currently the key window.
+func (w *Window) IsFocused() bool {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	var focused bool
+	objc.DispatchMainSync(func() {
+		focused = objc.SendBool(nsWin, objc.Sel("isKeyWindow"))
+	})
+	return focused
+}
+
+// InnerSize returns the content area width and height of the native NSWindow.
+func (w *Window) InnerSize() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	var width, height int
+	objc.DispatchMainSync(func() {
+		width, height = windowContentSizeOnMain(nsWin)
+	})
+	return width, height
+}
+
+// OuterSize returns the full frame width and height of the native NSWindow.
+func (w *Window) OuterSize() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	var width, height int
+	objc.DispatchMainSync(func() {
+		frame := objc.SendRect(nsWin, objc.Sel("frame"))
+		width = int(math.Round(frame.Size.Width))
+		height = int(math.Round(frame.Size.Height))
+	})
+	return width, height
+}
+
+// InnerPosition returns the content area frame origin (x, y) of the native NSWindow.
+func (w *Window) InnerPosition() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	var x, y int
+	objc.DispatchMainSync(func() {
+		frame := objc.SendRect(nsWin, objc.Sel("frame"))
+		content := objc.SendRectWithRect(nsWin, objc.Sel("contentRectForFrameRect:"), frame)
+		x = int(math.Round(content.Origin.X))
+		y = int(math.Round(content.Origin.Y))
+	})
+	return x, y
+}
+
+// OuterPosition returns the outer frame origin (x, y) of the native NSWindow.
+func (w *Window) OuterPosition() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	var x, y int
+	objc.DispatchMainSync(func() {
+		frame := objc.SendRect(nsWin, objc.Sel("frame"))
+		x = int(math.Round(frame.Origin.X))
+		y = int(math.Round(frame.Origin.Y))
+	})
+	return x, y
+}
+
+// ScaleFactor returns the display backing scale factor for the native NSWindow.
+func (w *Window) ScaleFactor() float64 {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return 1.0
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	var scale float64
+	objc.DispatchMainSync(func() {
+		scale = objc.SendFloat64(nsWin, objc.Sel("backingScaleFactor"))
+	})
+	if scale <= 0 {
+		return 1.0
+	}
+	return scale
+}
+
+// Center centers the native NSWindow on its screen.
+func (w *Window) Center() error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		nsWin.Send(objc.Sel("center"))
+	})
+	return nil
+}
+
+// SetResizable enables or disables user resizing of the native NSWindow.
+func (w *Window) SetResizable(resizable bool) error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
+		if resizable {
+			mask |= nsWindowStyleMaskResizable
+		} else {
+			mask &^= nsWindowStyleMaskResizable
+		}
+		nsWin.Send(objc.Sel("setStyleMask:"), mask)
+	})
+	return nil
+}
+
+// SetMinSize updates the minimum content area dimensions of the native NSWindow.
+// Passing 0, 0 removes any minimum size constraint.
+func (w *Window) SetMinSize(width, height int) error {
+	if width < 0 || height < 0 {
+		return fmt.Errorf("darwin: min size must be non-negative (%d, %d)", width, height)
+	}
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		nsWin.Send(objc.Sel("setContentMinSize:"), objc.NSMakeSize(float64(width), float64(height)))
+	})
+	return nil
+}
+
+// SetTrafficLightPosition positions the standard macOS window buttons (close,
+// miniaturize, zoom) at custom titlebar coordinates (x, y from top-left).
+func (w *Window) SetTrafficLightPosition(x, y float64) error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	pos := objc.NSMakePoint(x, y)
+	w.trafficLightPos = &pos
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		applyTrafficLightPositionOnMain(nsWin, pos)
+	})
+	return nil
+}
+
+func applyTrafficLightPositionOnMain(nsWin pureobjc.ID, pos objc.NSPoint) {
+	if nsWin == 0 {
+		return
+	}
+	stdBtnSel := objc.Sel("standardWindowButton:")
+	closeBtn := nsWin.Send(stdBtnSel, nsWindowCloseButton)
+	minBtn := nsWin.Send(stdBtnSel, nsWindowMiniaturizeButton)
+	zoomBtn := nsWin.Send(stdBtnSel, nsWindowZoomButton)
+	if closeBtn == 0 {
+		return
+	}
+
+	closeFrame := objc.SendRect(closeBtn, objc.Sel("frame"))
+	spacing := 20.0
+	if minBtn != 0 {
+		minFrame := objc.SendRect(minBtn, objc.Sel("frame"))
+		if diff := minFrame.Origin.X - closeFrame.Origin.X; diff > 0 {
+			spacing = diff
+		}
+	}
+
+	originY := pos.Y
+	if superview := closeBtn.Send(objc.Sel("superview")); superview != 0 {
+		if !objc.SendBool(superview, objc.Sel("isFlipped")) {
+			svBounds := objc.SendRect(superview, objc.Sel("bounds"))
+			originY = svBounds.Size.Height - pos.Y - closeFrame.Size.Height
+		}
+	}
+
+	buttons := []pureobjc.ID{closeBtn, minBtn, zoomBtn}
+	setOriginSel := objc.Sel("setFrameOrigin:")
+	for i, btn := range buttons {
+		if btn == 0 {
+			continue
+		}
+		btn.Send(setOriginSel, objc.NSMakePoint(pos.X+float64(i)*spacing, originY))
+	}
+}
+
+func windowContentSizeOnMain(nsWin pureobjc.ID) (int, int) {
+	if nsWin == 0 {
+		return 0, 0
+	}
+	frame := objc.SendRect(nsWin, objc.Sel("frame"))
+	content := objc.SendRectWithRect(nsWin, objc.Sel("contentRectForFrameRect:"), frame)
+	return int(math.Round(content.Size.Width)), int(math.Round(content.Size.Height))
+}
+
+func (w *Window) emitEvent(event string, payload any) {
+	if w == nil {
+		return
+	}
+	js, err := buildEmitJS(event, payload)
+	if err != nil {
+		return
+	}
+	_ = w.Eval(js)
+}
+
+func (w *Window) reapplyTrafficLightPositionOnMain() {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 || w.trafficLightPos == nil {
+		w.mu.Unlock()
+		return
+	}
+	nsWin := w.nsWindow
+	pos := *w.trafficLightPos
+	w.mu.Unlock()
+	applyTrafficLightPositionOnMain(nsWin, pos)
+}
+
 // Eval evaluates JavaScript inside the window's WKWebView on the main thread.
 func (w *Window) Eval(js string) error {
 	w.mu.Lock()
@@ -481,6 +888,7 @@ func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del pureobjc.ID, closeWindow b
 		nsWin.Send(objc.Sel("setContentView:"), pureobjc.ID(0))
 	}
 	if wv != 0 {
+		unregisterDragView(wv)
 		wv.Send(objc.Sel("removeFromSuperview"))
 	}
 	objc.Release(ucc)
@@ -634,6 +1042,11 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		return nil, err
 	}
 
+	wvCls, err := ensureDragWebViewClass()
+	if err != nil {
+		return nil, err
+	}
+
 	cfg := pureobjc.ID(objc.Class("WKWebViewConfiguration")).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
 	if cfg == 0 {
 		return nil, errors.New("create WKWebViewConfiguration failed")
@@ -738,7 +1151,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 	containerView.Send(objc.Sel("setAutoresizingMask:"), nsViewWidthSizable|nsViewHeightSizable)
 
-	webView := pureobjc.ID(objc.Class("WKWebView")).Send(objc.Sel("alloc")).Send(
+	webView := pureobjc.ID(wvCls).Send(objc.Sel("alloc")).Send(
 		objc.Sel("initWithFrame:configuration:"),
 		rect,
 		cfg,
@@ -771,6 +1184,8 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	msgHandlerMu.Lock()
 	msgHandlerWindows[mh] = w
 	msgHandlerMu.Unlock()
+
+	registerDragView(webView, w)
 
 	if winDel != 0 {
 		winDelegateMu.Lock()
@@ -928,6 +1343,29 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 			nil,
 			[]pureobjc.MethodDef{
 				{
+					Cmd: objc.Sel("windowShouldClose:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _sender pureobjc.ID) bool {
+						allow := true
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win == nil {
+								return
+							}
+							win.emitEvent("tauri://close-requested", nil)
+							if win.app != nil {
+								if cb := win.app.getOnWindowCloseRequested(); cb != nil {
+									allow = callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
+										return cb(win.id)
+									})
+								}
+							}
+						})
+						return allow
+					},
+				},
+				{
 					Cmd: objc.Sel("windowWillClose:"),
 					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
 						objc.AutoreleasePool(func() {
@@ -937,6 +1375,106 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							if win != nil {
 								win.cleanupFromDelegate()
 							}
+						})
+					},
+				},
+				{
+					Cmd: objc.Sel("windowDidBecomeKey:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win != nil {
+								win.emitEvent("tauri://focus", true)
+							}
+						})
+					},
+				},
+				{
+					Cmd: objc.Sel("windowDidResignKey:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win != nil {
+								win.emitEvent("tauri://blur", false)
+							}
+						})
+					},
+				},
+				{
+					Cmd: objc.Sel("windowDidResize:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win == nil {
+								return
+							}
+							win.reapplyTrafficLightPositionOnMain()
+							width, height := win.InnerSize()
+							win.emitEvent("tauri://resize", map[string]int{
+								"width":  width,
+								"height": height,
+							})
+						})
+					},
+				},
+				{
+					Cmd: objc.Sel("windowDidMove:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win == nil {
+								return
+							}
+							x, y := win.InnerPosition()
+							win.emitEvent("tauri://move", map[string]int{
+								"x": x,
+								"y": y,
+							})
+						})
+					},
+				},
+				{
+					Cmd: objc.Sel("windowDidEnterFullScreen:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win == nil {
+								return
+							}
+							width, height := win.InnerSize()
+							win.emitEvent("tauri://resize", map[string]int{
+								"width":  width,
+								"height": height,
+							})
+						})
+					},
+				},
+				{
+					Cmd: objc.Sel("windowDidExitFullScreen:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win == nil {
+								return
+							}
+							win.reapplyTrafficLightPositionOnMain()
+							width, height := win.InnerSize()
+							win.emitEvent("tauri://resize", map[string]int{
+								"width":  width,
+								"height": height,
+							})
 						})
 					},
 				},

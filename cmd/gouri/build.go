@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"encoding/xml"
 	"errors"
 	"flag"
 	"fmt"
@@ -34,6 +33,7 @@ type BuildReport struct {
 	FrontendDistSynced bool     `json:"frontendDistSynced"`
 	IconBundled        bool     `json:"iconBundled"`
 	FrameworksBundled  []string `json:"frameworksBundled,omitempty"`
+	ResourcesBundled   []string `json:"resourcesBundled,omitempty"`
 }
 
 // RunBuild executes the `gouri build` subcommand.
@@ -126,7 +126,12 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("bundle frameworks: %w", err)
 	}
 
-	plistContent, err := renderInfoPlist(cfg, binaryName, iconBundled)
+	resourcesBundled, err := bundleResources(absDir, cfg, contentsPath)
+	if err != nil {
+		return fmt.Errorf("bundle resources: %w", err)
+	}
+
+	plistContent, err := renderInfoPlistWithDir(absDir, cfg, binaryName, iconBundled)
 	if err != nil {
 		return fmt.Errorf("render Info.plist: %w", err)
 	}
@@ -154,6 +159,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		FrontendDistSynced: synced,
 		IconBundled:        iconBundled,
 		FrameworksBundled:  frameworksBundled,
+		ResourcesBundled:   resourcesBundled,
 	}
 
 	if *jsonOut {
@@ -170,6 +176,9 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	}
 	if len(frameworksBundled) > 0 {
 		fmt.Fprintf(stdout, "  Frameworks: %s\n", strings.Join(frameworksBundled, ", "))
+	}
+	if len(resourcesBundled) > 0 {
+		fmt.Fprintf(stdout, "  Resources:  %s\n", strings.Join(resourcesBundled, ", "))
 	}
 	fmt.Fprintf(stdout, "  Bundle:  %s\n", report.BundlePath)
 	fmt.Fprintf(stdout, "  Binary:  %s (%d bytes)\n", report.BinaryPath, report.BinaryBytes)
@@ -334,62 +343,145 @@ func upsertEnv(env []string, key, value string) []string {
 	return out
 }
 
-func renderInfoPlist(cfg core.Config, executableName string, iconBundled bool) (string, error) {
-	esc := func(s string) (string, error) {
-		var buf bytes.Buffer
-		if err := xml.EscapeText(&buf, []byte(s)); err != nil {
-			return "", err
+func bundleResources(appDir string, cfg core.Config, contentsDir string) ([]string, error) {
+	if len(cfg.Bundle.Resources) == 0 {
+		return nil, nil
+	}
+	resourcesRoot := filepath.Clean(filepath.Join(contentsDir, "Resources"))
+	if err := os.MkdirAll(resourcesRoot, 0o755); err != nil {
+		return nil, fmt.Errorf("create Resources dir: %w", err)
+	}
+
+	var bundled []string
+	for _, entry := range cfg.Bundle.Resources {
+		rawSrc := strings.TrimSpace(entry.Source)
+		if rawSrc == "" {
+			continue
 		}
-		return buf.String(), nil
+		nativeSrc := filepath.FromSlash(rawSrc)
+		resolvedSrc := nativeSrc
+		if !filepath.IsAbs(resolvedSrc) {
+			resolvedSrc = filepath.Join(appDir, resolvedSrc)
+		}
+		resolvedSrc = filepath.Clean(resolvedSrc)
+
+		var matches []string
+		isGlob := strings.ContainsAny(rawSrc, "*?[")
+		if isGlob {
+			found, err := filepath.Glob(resolvedSrc)
+			if err != nil {
+				return nil, fmt.Errorf("invalid resource glob %q: %w", rawSrc, err)
+			}
+			if len(found) == 0 {
+				return nil, fmt.Errorf("resource glob %q matched no files", rawSrc)
+			}
+			sort.Strings(found)
+			matches = found
+		} else {
+			if _, err := os.Lstat(resolvedSrc); err != nil {
+				return nil, fmt.Errorf("stat resource %q: %w", resolvedSrc, err)
+			}
+			matches = []string{resolvedSrc}
+		}
+
+		for _, srcPath := range matches {
+			dstPath, err := resolveResourceDestination(appDir, resourcesRoot, srcPath, entry.Dest, isGlob)
+			if err != nil {
+				return nil, err
+			}
+			if err := copyPathPreservingSymlinks(srcPath, dstPath); err != nil {
+				return nil, fmt.Errorf("copy resource %q -> %q: %w", srcPath, dstPath, err)
+			}
+			bundled = append(bundled, dstPath)
+		}
+	}
+	return bundled, nil
+}
+
+func resolveResourceDestination(appDir, resourcesRoot, srcPath, configuredDest string, isGlob bool) (string, error) {
+	dest := strings.TrimSpace(configuredDest)
+	var relDest string
+	if dest != "" {
+		trailingSlash := strings.HasSuffix(dest, "/") || strings.HasSuffix(dest, "\\")
+		cleaned := filepath.Clean(filepath.FromSlash(dest))
+		if filepath.IsAbs(cleaned) {
+			return "", fmt.Errorf("resource destination %q must be relative to Contents/Resources", configuredDest)
+		}
+		if cleaned == "." {
+			relDest = filepath.Base(srcPath)
+		} else if trailingSlash || isGlob {
+			relDest = filepath.Join(cleaned, filepath.Base(srcPath))
+		} else {
+			relDest = cleaned
+		}
+	} else {
+		if rel, err := filepath.Rel(appDir, srcPath); err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			relDest = rel
+		} else {
+			relDest = filepath.Base(srcPath)
+		}
 	}
 
-	name, err := esc(cfg.ProductName)
-	if err != nil {
-		return "", err
+	target := filepath.Clean(filepath.Join(resourcesRoot, relDest))
+	relCheck, err := filepath.Rel(resourcesRoot, target)
+	if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("resource destination %q escapes Contents/Resources", configuredDest)
 	}
-	id, err := esc(cfg.Identifier)
+	return target, nil
+}
+
+func copyPathPreservingSymlinks(srcPath, dstPath string) error {
+	linfo, err := os.Lstat(srcPath)
 	if err != nil {
-		return "", err
-	}
-	ver, err := esc(cfg.Version)
-	if err != nil {
-		return "", err
-	}
-	exe, err := esc(executableName)
-	if err != nil {
-		return "", err
+		return err
 	}
 
-	iconEntry := ""
-	if iconBundled {
-		iconEntry = "\n  <key>CFBundleIconFile</key>\n  <string>AppIcon</string>"
+	if linfo.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(srcPath)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
+			return err
+		}
+		_ = os.RemoveAll(dstPath)
+		return os.Symlink(target, dstPath)
 	}
 
-	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key>
-  <string>%s</string>
-  <key>CFBundleDisplayName</key>
-  <string>%s</string>
-  <key>CFBundleIdentifier</key>
-  <string>%s</string>
-  <key>CFBundleVersion</key>
-  <string>%s</string>
-  <key>CFBundleShortVersionString</key>
-  <string>%s</string>
-  <key>CFBundleExecutable</key>
-  <string>%s</string>%s
-  <key>CFBundlePackageType</key>
-  <string>APPL</string>
-  <key>NSHighResolutionCapable</key>
-  <true/>
-  <key>LSMinimumSystemVersion</key>
-  <string>12.0</string>
-</dict>
-</plist>
-`, name, name, id, ver, ver, exe, iconEntry), nil
+	if linfo.IsDir() {
+		perm := linfo.Mode().Perm()
+		if perm == 0 {
+			perm = 0o755
+		}
+		if err := os.MkdirAll(dstPath, perm); err != nil {
+			return err
+		}
+		entries, err := os.ReadDir(srcPath)
+		if err != nil {
+			return err
+		}
+		for _, child := range entries {
+			if err := copyPathPreservingSymlinks(
+				filepath.Join(srcPath, child.Name()),
+				filepath.Join(dstPath, child.Name()),
+			); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	if !linfo.Mode().IsRegular() {
+		return nil
+	}
+	_ = os.RemoveAll(dstPath)
+	if err := copyRegularFile(srcPath, dstPath); err != nil {
+		return err
+	}
+	if perm := linfo.Mode().Perm(); perm != 0 {
+		return os.Chmod(dstPath, perm)
+	}
+	return nil
 }
 
 func bundleAppIcon(appDir string, cfg core.Config, contentsDir string) (iconBundled bool, iconFile string, err error) {

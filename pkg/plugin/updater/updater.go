@@ -1,0 +1,869 @@
+// Package updater implements Gouri's generic application auto-updater plugin:
+// JSON release manifest checking, HTTP streaming downloads with progress callbacks/channels,
+// SHA-256 artifact verification, and Tauri-compatible plugin:updater|* IPC commands.
+package updater
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/plugin"
+)
+
+const (
+	// PluginName is the identifier of the updater plugin.
+	PluginName = "updater"
+
+	// CmdCheck checks configured endpoints for a newer release manifest.
+	CmdCheck = "plugin:updater|check"
+	// CmdDownload downloads and verifies a pending update identified by rid.
+	CmdDownload = "plugin:updater|download"
+	// CmdInstall runs the configured installer for a downloaded update identified by rid.
+	CmdInstall = "plugin:updater|install"
+	// CmdDownloadAndInstall downloads, verifies, and installs an update identified by rid.
+	CmdDownloadAndInstall = "plugin:updater|download_and_install"
+	// CmdClose releases a pending update resource and removes any temporary download file.
+	CmdClose = "plugin:updater|close"
+
+	// EventDownloadProgress is emitted onto core.App during streaming downloads.
+	EventDownloadProgress = "updater://download-progress"
+
+	// ErrCodeChecksumMismatch indicates a downloaded artifact failed SHA-256 verification.
+	ErrCodeChecksumMismatch = "ERR_CHECKSUM_MISMATCH"
+)
+
+// PlatformArtifact describes a platform-specific release download entry in a manifest.
+type PlatformArtifact struct {
+	URL       string `json:"url"`
+	SHA256    string `json:"sha256,omitempty"`
+	Signature string `json:"signature,omitempty"`
+}
+
+// Manifest is the generic JSON release manifest format consumed by the updater.
+// Both flat (top-level url/sha256) and Tauri-style multi-platform maps are supported.
+type Manifest struct {
+	Version   string                      `json:"version"`
+	Notes     string                      `json:"notes,omitempty"`
+	PubDate   string                      `json:"pub_date,omitempty"`
+	URL       string                      `json:"url,omitempty"`
+	SHA256    string                      `json:"sha256,omitempty"`
+	Signature string                      `json:"signature,omitempty"`
+	Platforms map[string]PlatformArtifact `json:"platforms,omitempty"`
+}
+
+// UpdateInfo describes an available update returned by Check and plugin:updater|check.
+type UpdateInfo struct {
+	RID            uint64         `json:"rid"`
+	Available      bool           `json:"available"`
+	CurrentVersion string         `json:"currentVersion"`
+	Version        string         `json:"version"`
+	Date           string         `json:"date,omitempty"`
+	Body           string         `json:"body,omitempty"`
+	DownloadURL    string         `json:"downloadUrl,omitempty"`
+	SHA256         string         `json:"sha256,omitempty"`
+	RawJSON        map[string]any `json:"rawJson,omitempty"`
+}
+
+// DownloadEventData carries progress metadata for a DownloadEvent.
+type DownloadEventData struct {
+	ContentLength int64 `json:"contentLength,omitempty"`
+	ChunkLength   int   `json:"chunkLength,omitempty"`
+	Downloaded    int64 `json:"downloaded,omitempty"`
+}
+
+// DownloadEvent matches Tauri v2's updater progress event envelope:
+// Event is one of "Started", "Progress", or "Finished".
+type DownloadEvent struct {
+	Event string             `json:"event"`
+	Data  *DownloadEventData `json:"data,omitempty"`
+}
+
+// ProgressCallback receives streaming download lifecycle events.
+type ProgressCallback func(ev DownloadEvent)
+
+// InstallerFunc installs a verified update artifact located at artifactPath.
+type InstallerFunc func(ctx context.Context, artifactPath string, info UpdateInfo) error
+
+// ChannelSenderResolver resolves an ipc.ChannelSender for the originating IPC context
+// so plugin:updater|download can stream progress chunks to an onEvent __CHANNEL__:<id>.
+type ChannelSenderResolver func(ctx context.Context) ipc.ChannelSender
+
+// Option configures an updater Plugin.
+type Option func(*Plugin)
+
+// WithEndpoints configures one or more release manifest JSON URLs checked in order.
+func WithEndpoints(urls ...string) Option {
+	return func(p *Plugin) {
+		for _, u := range urls {
+			if trimmed := strings.TrimSpace(u); trimmed != "" {
+				p.endpoints = append(p.endpoints, trimmed)
+			}
+		}
+	}
+}
+
+// WithCurrentVersion sets the running application's version used for semver comparison.
+func WithCurrentVersion(version string) Option {
+	return func(p *Plugin) {
+		p.currentVersion = strings.TrimSpace(version)
+	}
+}
+
+// WithTarget overrides the platform key (e.g. "darwin-aarch64") used to select
+// an entry from Manifest.Platforms.
+func WithTarget(target string) Option {
+	return func(p *Plugin) {
+		p.target = strings.TrimSpace(target)
+	}
+}
+
+// WithHTTPClient injects a custom *http.Client for manifest fetches and downloads.
+func WithHTTPClient(client *http.Client) Option {
+	return func(p *Plugin) {
+		if client != nil {
+			p.httpClient = client
+		}
+	}
+}
+
+// WithHeaders sets default HTTP request headers sent on manifest and download requests.
+func WithHeaders(headers map[string]string) Option {
+	return func(p *Plugin) {
+		if len(headers) == 0 {
+			return
+		}
+		if p.headers == nil {
+			p.headers = make(map[string]string, len(headers))
+		}
+		for k, v := range headers {
+			p.headers[k] = v
+		}
+	}
+}
+
+// WithDownloadDir sets the directory where downloaded update artifacts are staged.
+func WithDownloadDir(dir string) Option {
+	return func(p *Plugin) {
+		p.downloadDir = strings.TrimSpace(dir)
+	}
+}
+
+// WithProgressCallback registers a Go callback invoked for every streaming download event.
+func WithProgressCallback(cb ProgressCallback) Option {
+	return func(p *Plugin) {
+		p.progressCb = cb
+	}
+}
+
+// WithInstaller configures the function invoked by Install / DownloadAndInstall.
+func WithInstaller(fn InstallerFunc) Option {
+	return func(p *Plugin) {
+		p.installer = fn
+	}
+}
+
+// WithRequireSHA256 enforces that release manifests MUST declare a sha256 digest
+// before a download is accepted.
+func WithRequireSHA256(required bool) Option {
+	return func(p *Plugin) {
+		p.requireSHA256 = required
+	}
+}
+
+// WithChannelSenderResolver configures how plugin:updater|download resolves the target
+// window ChannelSender when the frontend passes an `onEvent` "__CHANNEL__:<id>" token.
+func WithChannelSenderResolver(resolver ChannelSenderResolver) Option {
+	return func(p *Plugin) {
+		p.channelResolver = resolver
+	}
+}
+
+type pendingUpdate struct {
+	info         UpdateInfo
+	artifactPath string
+	downloaded   bool
+	verified     bool
+	installed    bool
+}
+
+// Plugin exposes generic release checking, downloading, SHA-256 verification, and
+// installation both from Go and over Gouri IPC (plugin:updater|*).
+type Plugin struct {
+	endpoints       []string
+	currentVersion  string
+	target          string
+	httpClient      *http.Client
+	headers         map[string]string
+	downloadDir     string
+	progressCb      ProgressCallback
+	installer       InstallerFunc
+	requireSHA256   bool
+	channelResolver ChannelSenderResolver
+
+	mu      sync.Mutex
+	app     core.App
+	nextRID atomic.Uint64
+	pending map[uint64]*pendingUpdate
+}
+
+// New constructs a new updater Plugin configured with opts.
+func New(opts ...Option) *Plugin {
+	p := &Plugin{
+		currentVersion: core.DefaultVersion,
+		httpClient: &http.Client{
+			Timeout: 60 * time.Second,
+		},
+		pending: make(map[uint64]*pendingUpdate),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(p)
+		}
+	}
+	return p
+}
+
+// Name returns "updater".
+func (p *Plugin) Name() string {
+	return PluginName
+}
+
+// Register binds all plugin:updater|* commands onto app and retains app for progress events.
+func (p *Plugin) Register(app core.App) error {
+	if app == nil {
+		return fmt.Errorf("%s: app must not be nil", plugin.ErrCodeInvalidArgs)
+	}
+	p.mu.Lock()
+	p.app = app
+	p.mu.Unlock()
+	return p.registerOn(app)
+}
+
+// RegisterOnRouter binds all plugin:updater|* commands onto r.
+func (p *Plugin) RegisterOnRouter(r *ipc.Router) error {
+	if r == nil {
+		return fmt.Errorf("%s: router must not be nil", plugin.ErrCodeInvalidArgs)
+	}
+	return p.registerOn(r)
+}
+
+func (p *Plugin) registerOn(b plugin.CommandBinder) error {
+	b.Bind(CmdCheck, p.handleCheck)
+	b.Bind(CmdDownload, p.handleDownload)
+	b.Bind(CmdInstall, p.handleInstall)
+	b.Bind(CmdDownloadAndInstall, p.handleDownloadAndInstall)
+	b.Bind(CmdClose, p.handleClose)
+	return nil
+}
+
+// CheckOptions allows overriding check behavior per call.
+type CheckOptions struct {
+	Endpoints []string          `json:"endpoints,omitempty"`
+	Target    string            `json:"target,omitempty"`
+	Headers   map[string]string `json:"headers,omitempty"`
+	TimeoutMs int               `json:"timeout,omitempty"`
+}
+
+// Check queries configured endpoints for a newer release manifest.
+// Returns (nil, nil) when the running version is already up to date.
+func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if opts.TimeoutMs > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(opts.TimeoutMs)*time.Millisecond)
+		defer cancel()
+	}
+
+	endpoints := opts.Endpoints
+	if len(endpoints) == 0 {
+		endpoints = p.endpoints
+	}
+	if len(endpoints) == 0 {
+		return nil, fmt.Errorf("%s: no updater endpoints configured", plugin.ErrCodeInvalidArgs)
+	}
+
+	target := strings.TrimSpace(opts.Target)
+	if target == "" {
+		target = p.target
+	}
+
+	var lastErr error
+	for _, endpoint := range endpoints {
+		rawBytes, manifest, err := p.fetchManifest(ctx, endpoint, opts.Headers)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if strings.TrimSpace(manifest.Version) == "" {
+			lastErr = fmt.Errorf("manifest from %q missing version", endpoint)
+			continue
+		}
+		if CompareVersions(manifest.Version, p.currentVersion) <= 0 {
+			return nil, nil
+		}
+
+		dlURL, shaHex, err := resolvePlatformArtifact(manifest, target)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if p.requireSHA256 && strings.TrimSpace(shaHex) == "" {
+			return nil, fmt.Errorf("%s: manifest for version %q missing required sha256", plugin.ErrCodeInvalidArgs, manifest.Version)
+		}
+
+		var rawMap map[string]any
+		_ = json.Unmarshal(rawBytes, &rawMap)
+
+		rid := p.nextRID.Add(1)
+		info := UpdateInfo{
+			RID:            rid,
+			Available:      true,
+			CurrentVersion: p.currentVersion,
+			Version:        manifest.Version,
+			Date:           manifest.PubDate,
+			Body:           manifest.Notes,
+			DownloadURL:    dlURL,
+			SHA256:         strings.ToLower(strings.TrimSpace(shaHex)),
+			RawJSON:        rawMap,
+		}
+
+		p.mu.Lock()
+		p.pending[rid] = &pendingUpdate{info: info}
+		p.mu.Unlock()
+
+		copied := info
+		return &copied, nil
+	}
+	if lastErr == nil {
+		return nil, nil
+	}
+	return nil, fmt.Errorf("%s: check update failed: %w", plugin.ErrCodeInternal, lastErr)
+}
+
+// Download streams the update artifact for rid to disk, verifies its SHA-256 checksum
+// (if specified or required), and reports progress via onEvent, configured ProgressCallback,
+// and core.App events.
+func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]string, onEvent ProgressCallback) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	entry, err := p.getPending(rid)
+	if err != nil {
+		return "", err
+	}
+	if entry.info.DownloadURL == "" {
+		return "", fmt.Errorf("%s: update %d has empty download URL", plugin.ErrCodeInvalidArgs, rid)
+	}
+	if p.requireSHA256 && entry.info.SHA256 == "" {
+		return "", fmt.Errorf("%s: update %d missing required sha256 digest", plugin.ErrCodeInvalidArgs, rid)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, entry.info.DownloadURL, nil)
+	if err != nil {
+		return "", fmt.Errorf("%s: build download request: %w", plugin.ErrCodeInternal, err)
+	}
+	p.applyHeaders(req, headers)
+
+	resp, err := p.httpClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("%s: download request failed: %w", plugin.ErrCodeInternal, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("%s: download returned HTTP %d", plugin.ErrCodeInternal, resp.StatusCode)
+	}
+
+	dir := p.downloadDir
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("%s: create download dir: %w", plugin.ErrCodeInternal, err)
+	}
+
+	tmpFile, err := os.CreateTemp(dir, "gouri-update-*")
+	if err != nil {
+		return "", fmt.Errorf("%s: create temp artifact: %w", plugin.ErrCodeInternal, err)
+	}
+	artifactPath := tmpFile.Name()
+	keepArtifact := false
+	defer func() {
+		_ = tmpFile.Close()
+		if !keepArtifact {
+			_ = os.Remove(artifactPath)
+		}
+	}()
+
+	contentLen := resp.ContentLength
+	if contentLen < 0 {
+		contentLen = 0
+	}
+	p.emitProgress(onEvent, DownloadEvent{
+		Event: "Started",
+		Data:  &DownloadEventData{ContentLength: contentLen},
+	})
+
+	hasher := sha256.New()
+	buf := make([]byte, 32*1024)
+	var downloaded int64
+	for {
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, wErr := tmpFile.Write(buf[:n]); wErr != nil {
+				return "", fmt.Errorf("%s: write artifact: %w", plugin.ErrCodeInternal, wErr)
+			}
+			_, _ = hasher.Write(buf[:n])
+			downloaded += int64(n)
+			p.emitProgress(onEvent, DownloadEvent{
+				Event: "Progress",
+				Data: &DownloadEventData{
+					ChunkLength:   n,
+					Downloaded:    downloaded,
+					ContentLength: contentLen,
+				},
+			})
+		}
+		if readErr != nil {
+			if errors.Is(readErr, io.EOF) {
+				break
+			}
+			return "", fmt.Errorf("%s: read download stream: %w", plugin.ErrCodeInternal, readErr)
+		}
+	}
+
+	if err := tmpFile.Close(); err != nil {
+		return "", fmt.Errorf("%s: close temp artifact: %w", plugin.ErrCodeInternal, err)
+	}
+
+	actualSHA := hex.EncodeToString(hasher.Sum(nil))
+	if expected := strings.ToLower(strings.TrimSpace(entry.info.SHA256)); expected != "" {
+		if actualSHA != expected {
+			return "", fmt.Errorf("%s: expected sha256 %s, got %s", ErrCodeChecksumMismatch, expected, actualSHA)
+		}
+	}
+
+	keepArtifact = true
+	p.mu.Lock()
+	if cur, ok := p.pending[rid]; ok {
+		if cur.artifactPath != "" && cur.artifactPath != artifactPath {
+			_ = os.Remove(cur.artifactPath)
+		}
+		cur.artifactPath = artifactPath
+		cur.downloaded = true
+		cur.verified = true
+	}
+	p.mu.Unlock()
+
+	p.emitProgress(onEvent, DownloadEvent{Event: "Finished"})
+	return artifactPath, nil
+}
+
+// Install executes the configured InstallerFunc on the downloaded artifact for rid.
+func (p *Plugin) Install(ctx context.Context, rid uint64) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	p.mu.Lock()
+	entry, ok := p.pending[rid]
+	if !ok {
+		p.mu.Unlock()
+		return fmt.Errorf("%s: update resource %d not found", plugin.ErrCodeNotFound, rid)
+	}
+	artifactPath := entry.artifactPath
+	downloaded := entry.downloaded
+	info := entry.info
+	installer := p.installer
+	p.mu.Unlock()
+
+	if !downloaded || artifactPath == "" {
+		return fmt.Errorf("%s: update %d has not been downloaded yet", plugin.ErrCodeInvalidArgs, rid)
+	}
+	if _, err := os.Stat(artifactPath); err != nil {
+		return fmt.Errorf("%s: downloaded artifact missing: %w", plugin.ErrCodeNotFound, err)
+	}
+	if installer != nil {
+		if err := installer(ctx, artifactPath, info); err != nil {
+			return fmt.Errorf("%s: install update %q: %w", plugin.ErrCodeInternal, info.Version, err)
+		}
+	}
+
+	p.mu.Lock()
+	if cur, exists := p.pending[rid]; exists {
+		cur.installed = true
+	}
+	p.mu.Unlock()
+	return nil
+}
+
+// DownloadAndInstall performs Download followed by Install for rid.
+func (p *Plugin) DownloadAndInstall(ctx context.Context, rid uint64, headers map[string]string, onEvent ProgressCallback) error {
+	if _, err := p.Download(ctx, rid, headers, onEvent); err != nil {
+		return err
+	}
+	return p.Install(ctx, rid)
+}
+
+// Close releases the pending update resource for rid and removes any temporary downloaded file.
+func (p *Plugin) Close(rid uint64) error {
+	p.mu.Lock()
+	entry, ok := p.pending[rid]
+	if ok {
+		delete(p.pending, rid)
+	}
+	p.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	if entry.artifactPath != "" {
+		_ = os.Remove(entry.artifactPath)
+	}
+	return nil
+}
+
+// CloseAll removes all pending update resources and their temporary download files.
+func (p *Plugin) CloseAll() {
+	p.mu.Lock()
+	entries := p.pending
+	p.pending = make(map[uint64]*pendingUpdate)
+	p.mu.Unlock()
+	for _, entry := range entries {
+		if entry != nil && entry.artifactPath != "" {
+			_ = os.Remove(entry.artifactPath)
+		}
+	}
+}
+
+// ArtifactPath returns the staged file path for a downloaded update resource, if any.
+func (p *Plugin) ArtifactPath(rid uint64) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if entry, ok := p.pending[rid]; ok {
+		return entry.artifactPath
+	}
+	return ""
+}
+
+func (p *Plugin) getPending(rid uint64) (pendingUpdate, error) {
+	if rid == 0 {
+		return pendingUpdate{}, fmt.Errorf("%s: rid must be positive", plugin.ErrCodeInvalidArgs)
+	}
+	p.mu.Lock()
+	entry, ok := p.pending[rid]
+	var cp pendingUpdate
+	if ok && entry != nil {
+		cp = *entry
+	}
+	p.mu.Unlock()
+	if !ok {
+		return pendingUpdate{}, fmt.Errorf("%s: update resource %d not found", plugin.ErrCodeNotFound, rid)
+	}
+	return cp, nil
+}
+
+func (p *Plugin) fetchManifest(ctx context.Context, endpoint string, extraHeaders map[string]string) ([]byte, Manifest, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, Manifest{}, err
+	}
+	req.Header.Set("Accept", "application/json")
+	p.applyHeaders(req, extraHeaders)
+
+	resp, err := p.httpClient.Do(req)
+	if err != nil {
+		return nil, Manifest{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNoContent {
+		return nil, Manifest{}, nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, Manifest{}, fmt.Errorf("endpoint %q returned HTTP %d", endpoint, resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+	if err != nil {
+		return nil, Manifest{}, err
+	}
+	var m Manifest
+	if err := json.Unmarshal(body, &m); err != nil {
+		return nil, Manifest{}, fmt.Errorf("parse manifest from %q: %w", endpoint, err)
+	}
+	return body, m, nil
+}
+
+func (p *Plugin) applyHeaders(req *http.Request, extra map[string]string) {
+	for k, v := range p.headers {
+		req.Header.Set(k, v)
+	}
+	for k, v := range extra {
+		req.Header.Set(k, v)
+	}
+}
+
+func (p *Plugin) emitProgress(callCb ProgressCallback, ev DownloadEvent) {
+	if callCb != nil {
+		func() {
+			defer func() { _ = recover() }()
+			callCb(ev)
+		}()
+	}
+	if p.progressCb != nil {
+		func() {
+			defer func() { _ = recover() }()
+			p.progressCb(ev)
+		}()
+	}
+	p.mu.Lock()
+	app := p.app
+	p.mu.Unlock()
+	if app != nil {
+		_ = app.Emit(EventDownloadProgress, ev)
+	}
+}
+
+type ridArgs struct {
+	RID     uint64                      `json:"rid"`
+	Headers map[string]string           `json:"headers,omitempty"`
+	OnEvent *ipc.Channel[DownloadEvent] `json:"onEvent,omitempty"`
+}
+
+func (p *Plugin) handleCheck(ctx context.Context, payload json.RawMessage) (any, error) {
+	var opts CheckOptions
+	if trimmed := bytes.TrimSpace(payload); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		if err := json.Unmarshal(trimmed, &opts); err != nil {
+			return nil, fmt.Errorf("%s: updater check options: %v", plugin.ErrCodeInvalidArgs, err)
+		}
+	}
+	info, err := p.Check(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	if info == nil {
+		return nil, nil
+	}
+	return info, nil
+}
+
+func (p *Plugin) buildChannelCallback(ctx context.Context, ch *ipc.Channel[DownloadEvent]) ProgressCallback {
+	if ch == nil || ch.ID() == 0 || p.channelResolver == nil {
+		return nil
+	}
+	sender := p.channelResolver(ctx)
+	if sender == nil {
+		return nil
+	}
+	ch.Bind(sender)
+	return func(ev DownloadEvent) {
+		_ = ch.Send(ev)
+	}
+}
+
+func (p *Plugin) handleDownload(ctx context.Context, payload json.RawMessage) (any, error) {
+	var args ridArgs
+	if err := decodeRequiredJSON(payload, &args, "updater download"); err != nil {
+		return nil, err
+	}
+	cb := p.buildChannelCallback(ctx, args.OnEvent)
+	artifactPath, err := p.Download(ctx, args.RID, args.Headers, cb)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"rid":  args.RID,
+		"path": filepath.Clean(artifactPath),
+	}, nil
+}
+
+func (p *Plugin) handleInstall(ctx context.Context, payload json.RawMessage) (any, error) {
+	var args ridArgs
+	if err := decodeRequiredJSON(payload, &args, "updater install"); err != nil {
+		return nil, err
+	}
+	if err := p.Install(ctx, args.RID); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+func (p *Plugin) handleDownloadAndInstall(ctx context.Context, payload json.RawMessage) (any, error) {
+	var args ridArgs
+	if err := decodeRequiredJSON(payload, &args, "updater download_and_install"); err != nil {
+		return nil, err
+	}
+	cb := p.buildChannelCallback(ctx, args.OnEvent)
+	if err := p.DownloadAndInstall(ctx, args.RID, args.Headers, cb); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+func (p *Plugin) handleClose(_ context.Context, payload json.RawMessage) (any, error) {
+	var args ridArgs
+	if err := decodeRequiredJSON(payload, &args, "updater close"); err != nil {
+		return nil, err
+	}
+	if err := p.Close(args.RID); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+func decodeRequiredJSON(payload json.RawMessage, dst any, label string) error {
+	trimmed := bytes.TrimSpace(payload)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return fmt.Errorf("%s: %s requires arguments", plugin.ErrCodeInvalidArgs, label)
+	}
+	if err := json.Unmarshal(trimmed, dst); err != nil {
+		return fmt.Errorf("%s: %s options: %v", plugin.ErrCodeInvalidArgs, label, err)
+	}
+	return nil
+}
+
+// DefaultTarget returns the Tauri-compatible platform target key for the current OS/arch
+// (e.g., "darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64").
+func DefaultTarget() string {
+	arch := runtime.GOARCH
+	switch arch {
+	case "amd64":
+		arch = "x86_64"
+	case "arm64":
+		arch = "aarch64"
+	case "386":
+		arch = "i686"
+	}
+	return runtime.GOOS + "-" + arch
+}
+
+func resolvePlatformArtifact(m Manifest, overrideTarget string) (url string, shaHex string, err error) {
+	if len(m.Platforms) > 0 {
+		candidates := []string{}
+		if overrideTarget != "" {
+			candidates = append(candidates, overrideTarget)
+		} else {
+			candidates = append(candidates, DefaultTarget(), runtime.GOOS+"-"+runtime.GOARCH, runtime.GOOS)
+		}
+		for _, key := range candidates {
+			if art, ok := m.Platforms[key]; ok && strings.TrimSpace(art.URL) != "" {
+				return strings.TrimSpace(art.URL), strings.TrimSpace(art.SHA256), nil
+			}
+		}
+	}
+	if strings.TrimSpace(m.URL) != "" {
+		return strings.TrimSpace(m.URL), strings.TrimSpace(m.SHA256), nil
+	}
+	return "", "", fmt.Errorf("manifest version %q has no download URL for target %q", m.Version, firstNonEmpty(overrideTarget, DefaultTarget()))
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// CompareVersions compares two semantic version strings (with optional leading "v").
+// Returns -1 if a < b, 0 if a == b, and +1 if a > b.
+func CompareVersions(a, b string) int {
+	pa := parseSemver(a)
+	pb := parseSemver(b)
+	for i := 0; i < 3; i++ {
+		if pa.core[i] < pb.core[i] {
+			return -1
+		}
+		if pa.core[i] > pb.core[i] {
+			return 1
+		}
+	}
+	// Release > prerelease when core versions match.
+	switch {
+	case pa.pre == "" && pb.pre == "":
+		return 0
+	case pa.pre == "" && pb.pre != "":
+		return 1
+	case pa.pre != "" && pb.pre == "":
+		return -1
+	default:
+		return comparePreRelease(pa.pre, pb.pre)
+	}
+}
+
+type semverParts struct {
+	core [3]int
+	pre  string
+}
+
+func parseSemver(raw string) semverParts {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(s, "v")
+	s = strings.TrimPrefix(s, "V")
+	if idx := strings.IndexByte(s, '+'); idx >= 0 {
+		s = s[:idx]
+	}
+	var out semverParts
+	if idx := strings.IndexByte(s, '-'); idx >= 0 {
+		out.pre = s[idx+1:]
+		s = s[:idx]
+	}
+	parts := strings.Split(s, ".")
+	for i := 0; i < 3 && i < len(parts); i++ {
+		if n, err := strconv.Atoi(parts[i]); err == nil && n >= 0 {
+			out.core[i] = n
+		}
+	}
+	return out
+}
+
+func comparePreRelease(a, b string) int {
+	pa := strings.Split(a, ".")
+	pb := strings.Split(b, ".")
+	n := len(pa)
+	if len(pb) < n {
+		n = len(pb)
+	}
+	for i := 0; i < n; i++ {
+		if pa[i] == pb[i] {
+			continue
+		}
+		ai, aErr := strconv.Atoi(pa[i])
+		bi, bErr := strconv.Atoi(pb[i])
+		if aErr == nil && bErr == nil {
+			if ai < bi {
+				return -1
+			}
+			return 1
+		}
+		if pa[i] < pb[i] {
+			return -1
+		}
+		return 1
+	}
+	if len(pa) < len(pb) {
+		return -1
+	}
+	if len(pa) > len(pb) {
+		return 1
+	}
+	return 0
+}

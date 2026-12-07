@@ -47,6 +47,18 @@ func (f SchemeHandlerFunc) StartURLSchemeTask(task SchemeTask) {
 // StopURLSchemeTask implements SchemeHandler.
 func (f SchemeHandlerFunc) StopURLSchemeTask(SchemeTask) {}
 
+// ActivationPolicy controls how a macOS application appears in the Dock and menu bar.
+type ActivationPolicy uintptr
+
+const (
+	// ActivationPolicyRegular displays the app in the Dock and menu bar as a normal foreground app.
+	ActivationPolicyRegular ActivationPolicy = 0
+	// ActivationPolicyAccessory hides the Dock icon and menu bar while still allowing windows.
+	ActivationPolicyAccessory ActivationPolicy = 1
+	// ActivationPolicyProhibited prevents the app from appearing in the Dock or creating UI.
+	ActivationPolicyProhibited ActivationPolicy = 2
+)
+
 // Option configures a darwin App during NewApp.
 type Option func(*App)
 
@@ -137,6 +149,49 @@ func WithMenu(items []core.MenuItem) Option {
 func WithMenuHandler(fn func(id string)) Option {
 	return func(a *App) {
 		a.menuHandler = fn
+	}
+}
+
+// WithActivationPolicy sets the initial macOS NSApplicationActivationPolicy applied
+// when initializing NSApplication.
+func WithActivationPolicy(policy ActivationPolicy) Option {
+	return func(a *App) {
+		a.activationPolicy = policy
+		a.hasActivationPolicy = true
+	}
+}
+
+// WithOnWindowCloseRequested registers a callback invoked from NSWindowDelegate
+// windowShouldClose: with the closing window's label. Return false to prevent the
+// window from closing, or true to allow it.
+func WithOnWindowCloseRequested(fn func(label string) bool) Option {
+	return func(a *App) {
+		a.onWindowCloseRequested = fn
+	}
+}
+
+// WithOnExitRequested registers a callback invoked from NSApplicationDelegate
+// applicationShouldTerminate:. Return false to defer termination (for example,
+// to flush async state before calling app.Quit() manually), or true to proceed.
+func WithOnExitRequested(fn func() bool) Option {
+	return func(a *App) {
+		a.onExitRequested = fn
+	}
+}
+
+// WithOnReopen registers a callback invoked from NSApplicationDelegate
+// applicationShouldHandleReopen:hasVisibleWindows: when the user clicks the Dock icon.
+func WithOnReopen(fn func(hasVisibleWindows bool) bool) Option {
+	return func(a *App) {
+		a.onReopen = fn
+	}
+}
+
+// WithOnOpenURLs registers a callback invoked from NSApplicationDelegate
+// application:openURLs: when macOS opens custom URL schemes or associated files.
+func WithOnOpenURLs(fn func(urls []string)) Option {
+	return func(a *App) {
+		a.onOpenURLs = fn
 	}
 }
 

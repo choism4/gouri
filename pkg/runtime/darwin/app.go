@@ -55,9 +55,16 @@ type App struct {
 	ownedSchemeIDs     []pureobjc.ID
 	windows            []*Window
 
-	smokeTest    bool
-	smokeTimeout time.Duration
-	devMode      bool
+	smokeTest           bool
+	smokeTimeout        time.Duration
+	devMode             bool
+	activationPolicy    ActivationPolicy
+	hasActivationPolicy bool
+
+	onWindowCloseRequested func(label string) bool
+	onExitRequested        func() bool
+	onReopen               func(hasVisibleWindows bool) bool
+	onOpenURLs             func(urls []string)
 
 	running  atomic.Bool
 	quitOnce sync.Once
@@ -479,12 +486,204 @@ func (a *App) ensureNSAppOnMain() {
 		return
 	}
 	nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
-	policy := nsApplicationActivationPolicyRegular
-	if a.smokeTest {
-		policy = nsApplicationActivationPolicyAccessory
+	a.mu.RLock()
+	hasPolicy := a.hasActivationPolicy
+	policy := uintptr(a.activationPolicy)
+	smokeTest := a.smokeTest
+	a.mu.RUnlock()
+
+	if !hasPolicy {
+		if smokeTest {
+			policy = nsApplicationActivationPolicyAccessory
+		} else {
+			policy = nsApplicationActivationPolicyRegular
+		}
 	}
 	nsApp.Send(objc.Sel("setActivationPolicy:"), policy)
 	a.nsApp = nsApp
+}
+
+// SetActivationPolicy updates the macOS NSApplicationActivationPolicy at runtime.
+// Returns true if the policy was updated or was already equal to policy.
+func (a *App) SetActivationPolicy(policy ActivationPolicy) bool {
+	if a == nil {
+		return false
+	}
+	a.mu.Lock()
+	a.activationPolicy = policy
+	a.hasActivationPolicy = true
+	a.mu.Unlock()
+
+	var ok bool
+	objc.DispatchMainSync(func() {
+		nsApp := a.nsApp
+		if nsApp == 0 {
+			nsApp = pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+			a.nsApp = nsApp
+		}
+		if nsApp != 0 {
+			ok = objc.SendBoolWithUintptr(nsApp, objc.Sel("setActivationPolicy:"), uintptr(policy))
+			if !ok && ActivationPolicy(objc.SendUintptr(nsApp, objc.Sel("activationPolicy"))) == policy {
+				ok = true
+			}
+		}
+	})
+	return ok
+}
+
+// ActivationPolicy returns the current macOS NSApplicationActivationPolicy.
+func (a *App) ActivationPolicy() ActivationPolicy {
+	if a == nil {
+		return ActivationPolicyRegular
+	}
+	var current ActivationPolicy
+	objc.DispatchMainSync(func() {
+		nsApp := a.nsApp
+		if nsApp == 0 {
+			nsApp = pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+		}
+		if nsApp != 0 {
+			current = ActivationPolicy(objc.SendUintptr(nsApp, objc.Sel("activationPolicy")))
+		}
+	})
+	return current
+}
+
+// SetOnWindowCloseRequested registers or replaces the window close interception callback.
+func (a *App) SetOnWindowCloseRequested(fn func(label string) bool) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowCloseRequested = fn
+	a.mu.Unlock()
+}
+
+// SetOnExitRequested registers or replaces the application quit interception callback.
+func (a *App) SetOnExitRequested(fn func() bool) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onExitRequested = fn
+	a.mu.Unlock()
+}
+
+// SetOnReopen registers or replaces the Dock icon reopen callback.
+func (a *App) SetOnReopen(fn func(hasVisibleWindows bool) bool) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onReopen = fn
+	a.mu.Unlock()
+}
+
+// SetOnOpenURLs registers or replaces the OS URL scheme / file open callback.
+func (a *App) SetOnOpenURLs(fn func(urls []string)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onOpenURLs = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowCloseRequested() func(label string) bool {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowCloseRequested
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnExitRequested() func() bool {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onExitRequested
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnReopen() func(hasVisibleWindows bool) bool {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onReopen
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnOpenURLs() func(urls []string) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onOpenURLs
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) handleShouldTerminate() uintptr {
+	if cb := a.getOnExitRequested(); cb != nil {
+		allow := callBoolCallbackSafe(a.Logger(), "on_exit_requested_panic", true, cb)
+		if !allow {
+			return nsTerminateCancel
+		}
+	}
+	a.Quit()
+	return nsTerminateCancel
+}
+
+func (a *App) handleReopen(hasVisibleWindows bool) bool {
+	if cb := a.getOnReopen(); cb != nil {
+		return callBoolCallbackSafe(a.Logger(), "on_reopen_panic", true, func() bool {
+			return cb(hasVisibleWindows)
+		})
+	}
+	if !hasVisibleWindows {
+		wins := a.Windows()
+		if len(wins) > 0 {
+			_ = wins[0].Show()
+		}
+	}
+	return true
+}
+
+func (a *App) handleOpenURLs(urls []string) {
+	if len(urls) == 0 {
+		return
+	}
+	copied := append([]string(nil), urls...)
+	if cb := a.getOnOpenURLs(); cb != nil {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					a.Logger().Error("on_open_urls_panic", "panic", fmt.Sprintf("%v", r))
+				}
+			}()
+			cb(append([]string(nil), copied...))
+		}()
+	}
+	_ = a.Emit("gouri://open-urls", copied)
+}
+
+func callBoolCallbackSafe(logger *slog.Logger, event string, fallback bool, fn func() bool) (res bool) {
+	res = fallback
+	defer func() {
+		if r := recover(); r != nil {
+			if logger != nil {
+				logger.Error(event, "panic", fmt.Sprintf("%v", r))
+			}
+			res = fallback
+		}
+	}()
+	return fn()
 }
 
 func (a *App) appDisplayName() string {
@@ -739,6 +938,163 @@ func (a *App) ToggleMaximize(label string) error {
 	return w.ToggleMaximize()
 }
 
+// MinimizeWindow minimizes the window matching label.
+func (a *App) MinimizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Minimize()
+}
+
+// UnminimizeWindow deminiaturizes the window matching label.
+func (a *App) UnminimizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Unminimize()
+}
+
+// MaximizeWindow maximizes/zooms the window matching label if not already zoomed.
+func (a *App) MaximizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Maximize()
+}
+
+// UnmaximizeWindow restores a zoomed/maximized window matching label.
+func (a *App) UnmaximizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Unmaximize()
+}
+
+// IsWindowMaximized reports whether the window matching label is currently maximized/zoomed.
+func (a *App) IsWindowMaximized(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsMaximized(), nil
+}
+
+// IsWindowMinimized reports whether the window matching label is currently minimized.
+func (a *App) IsWindowMinimized(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsMinimized(), nil
+}
+
+// IsWindowFullscreen reports whether the window matching label is currently in macOS full screen mode.
+func (a *App) IsWindowFullscreen(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsFullscreen(), nil
+}
+
+// SetWindowFullscreen enters or exits macOS full screen mode for the window matching label.
+func (a *App) SetWindowFullscreen(label string, fullscreen bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetFullscreen(fullscreen)
+}
+
+// IsWindowFocused reports whether the window matching label is currently the key/focused window.
+func (a *App) IsWindowFocused(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsFocused(), nil
+}
+
+// WindowInnerSize returns the content area width and height of the window matching label.
+func (a *App) WindowInnerSize(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	width, height := w.InnerSize()
+	return width, height, nil
+}
+
+// WindowOuterSize returns the full window frame width and height of the window matching label.
+func (a *App) WindowOuterSize(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	width, height := w.OuterSize()
+	return width, height, nil
+}
+
+// WindowInnerPosition returns the content area origin (x, y) of the window matching label.
+func (a *App) WindowInnerPosition(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	x, y := w.InnerPosition()
+	return x, y, nil
+}
+
+// WindowOuterPosition returns the outer frame origin (x, y) of the window matching label.
+func (a *App) WindowOuterPosition(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	x, y := w.OuterPosition()
+	return x, y, nil
+}
+
+// WindowScaleFactor returns the display backing scale factor of the window matching label.
+func (a *App) WindowScaleFactor(label string) (float64, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, fmt.Errorf("window %q not found", label)
+	}
+	return w.ScaleFactor(), nil
+}
+
+// CenterWindow centers the window matching label on its screen.
+func (a *App) CenterWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Center()
+}
+
+// SetWindowResizable enables or disables user resizing of the window matching label.
+func (a *App) SetWindowResizable(label string, resizable bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetResizable(resizable)
+}
+
+// SetWindowMinSize sets the minimum content area dimensions of the window matching label.
+func (a *App) SetWindowMinSize(label string, width, height int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetMinSize(width, height)
+}
+
 func (a *App) resolveTargetWindow(sender *Window, label string) (*Window, error) {
 	trimmed := strings.TrimSpace(label)
 	if trimmed != "" {
@@ -849,9 +1205,36 @@ func ensureAppDelegateClass() (pureobjc.Class, error) {
 						app := appDelegateRegistry[self]
 						appDelegateMu.RUnlock()
 						if app != nil {
-							app.Quit()
+							return app.handleShouldTerminate()
 						}
 						return nsTerminateCancel
+					},
+				},
+				{
+					Cmd: objc.Sel("applicationShouldHandleReopen:hasVisibleWindows:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _sender pureobjc.ID, hasVisibleWindows bool) bool {
+						appDelegateMu.RLock()
+						app := appDelegateRegistry[self]
+						appDelegateMu.RUnlock()
+						if app == nil {
+							return true
+						}
+						return app.handleReopen(hasVisibleWindows)
+					},
+				},
+				{
+					Cmd: objc.Sel("application:openURLs:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _sender pureobjc.ID, urlsID pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							appDelegateMu.RLock()
+							app := appDelegateRegistry[self]
+							appDelegateMu.RUnlock()
+							if app == nil {
+								return
+							}
+							urls := objc.GoStringArray(urlsID)
+							app.handleOpenURLs(urls)
+						})
 					},
 				},
 				{

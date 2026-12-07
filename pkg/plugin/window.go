@@ -42,6 +42,40 @@ const (
 	CmdWindowToggleMaximize = "plugin:window|toggle_maximize"
 	// CmdWindowEmitTo emits an event to a specific target window (or all windows).
 	CmdWindowEmitTo = "plugin:window|emit_to"
+	// CmdWindowMinimize minimizes the window matching label.
+	CmdWindowMinimize = "plugin:window|minimize"
+	// CmdWindowUnminimize restores a minimized window matching label.
+	CmdWindowUnminimize = "plugin:window|unminimize"
+	// CmdWindowMaximize maximizes the window matching label.
+	CmdWindowMaximize = "plugin:window|maximize"
+	// CmdWindowUnmaximize unmaximizes the window matching label.
+	CmdWindowUnmaximize = "plugin:window|unmaximize"
+	// CmdWindowIsMaximized reports whether the window matching label is maximized.
+	CmdWindowIsMaximized = "plugin:window|is_maximized"
+	// CmdWindowIsMinimized reports whether the window matching label is minimized.
+	CmdWindowIsMinimized = "plugin:window|is_minimized"
+	// CmdWindowIsFullscreen reports whether the window matching label is fullscreen.
+	CmdWindowIsFullscreen = "plugin:window|is_fullscreen"
+	// CmdWindowSetFullscreen toggles fullscreen mode for the window matching label.
+	CmdWindowSetFullscreen = "plugin:window|set_fullscreen"
+	// CmdWindowIsFocused reports whether the window matching label is focused.
+	CmdWindowIsFocused = "plugin:window|is_focused"
+	// CmdWindowInnerSize returns the inner content size of the window matching label.
+	CmdWindowInnerSize = "plugin:window|inner_size"
+	// CmdWindowOuterSize returns the outer frame size of the window matching label.
+	CmdWindowOuterSize = "plugin:window|outer_size"
+	// CmdWindowInnerPosition returns the inner content origin of the window matching label.
+	CmdWindowInnerPosition = "plugin:window|inner_position"
+	// CmdWindowOuterPosition returns the outer frame origin of the window matching label.
+	CmdWindowOuterPosition = "plugin:window|outer_position"
+	// CmdWindowScaleFactor returns the display scale factor of the window matching label.
+	CmdWindowScaleFactor = "plugin:window|scale_factor"
+	// CmdWindowCenter centers the window matching label on screen.
+	CmdWindowCenter = "plugin:window|center"
+	// CmdWindowSetResizable sets whether the window matching label can be resized.
+	CmdWindowSetResizable = "plugin:window|set_resizable"
+	// CmdWindowSetMinSize sets the minimum content size of the window matching label.
+	CmdWindowSetMinSize = "plugin:window|set_min_size"
 )
 
 // WindowController abstracts multi-window lookup and lifecycle control for WindowPlugin.
@@ -96,6 +130,50 @@ type WindowEventController interface {
 type WindowGeometryController interface {
 	SetWindowSize(label string, width, height int) error
 	SetWindowPosition(label string, x, y int) error
+}
+
+// WindowSize represents integer window dimensions returned by inner_size / outer_size.
+type WindowSize struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
+// WindowPosition represents integer window coordinates returned by inner_position / outer_position.
+type WindowPosition struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
+// WindowStateController is an optional extension of WindowController for minimize,
+// maximize, fullscreen, focus state, centering, resizability, and min-size control.
+// *darwin.App implements this interface directly.
+type WindowStateController interface {
+	MinimizeWindow(label string) error
+	UnminimizeWindow(label string) error
+	MaximizeWindow(label string) error
+	UnmaximizeWindow(label string) error
+	IsWindowMaximized(label string) (bool, error)
+	IsWindowMinimized(label string) (bool, error)
+	IsWindowFullscreen(label string) (bool, error)
+	SetWindowFullscreen(label string, fullscreen bool) error
+	IsWindowFocused(label string) (bool, error)
+	CenterWindow(label string) error
+	SetWindowResizable(label string, resizable bool) error
+	SetWindowMinSize(label string, width, height int) error
+}
+
+// WindowMetricsController is an optional extension of WindowController for querying
+// window dimensions, position, and display scale factor. *darwin.App implements this interface.
+type WindowMetricsController interface {
+	WindowInnerSize(label string) (int, int, error)
+	WindowOuterSize(label string) (int, int, error)
+	WindowInnerPosition(label string) (int, int, error)
+	WindowScaleFactor(label string) (float64, error)
+}
+
+// WindowOuterPositionController is an optional extension for querying outer window position.
+type WindowOuterPositionController interface {
+	WindowOuterPosition(label string) (int, int, error)
 }
 
 // FullWindowController combines WindowController with all optional multi-window
@@ -180,6 +258,23 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowStartDragging, p.handleStartDragging)
 	b.Bind(CmdWindowToggleMaximize, p.handleToggleMaximize)
 	b.Bind(CmdWindowEmitTo, p.handleEmitTo)
+	b.Bind(CmdWindowMinimize, p.handleMinimize)
+	b.Bind(CmdWindowUnminimize, p.handleUnminimize)
+	b.Bind(CmdWindowMaximize, p.handleMaximize)
+	b.Bind(CmdWindowUnmaximize, p.handleUnmaximize)
+	b.Bind(CmdWindowIsMaximized, p.handleIsMaximized)
+	b.Bind(CmdWindowIsMinimized, p.handleIsMinimized)
+	b.Bind(CmdWindowIsFullscreen, p.handleIsFullscreen)
+	b.Bind(CmdWindowSetFullscreen, p.handleSetFullscreen)
+	b.Bind(CmdWindowIsFocused, p.handleIsFocused)
+	b.Bind(CmdWindowInnerSize, p.handleInnerSize)
+	b.Bind(CmdWindowOuterSize, p.handleOuterSize)
+	b.Bind(CmdWindowInnerPosition, p.handleInnerPosition)
+	b.Bind(CmdWindowOuterPosition, p.handleOuterPosition)
+	b.Bind(CmdWindowScaleFactor, p.handleScaleFactor)
+	b.Bind(CmdWindowCenter, p.handleCenter)
+	b.Bind(CmdWindowSetResizable, p.handleSetResizable)
+	b.Bind(CmdWindowSetMinSize, p.handleSetMinSize)
 	return nil
 }
 
@@ -523,6 +618,350 @@ func (p *WindowPlugin) handleWindowAction(payload json.RawMessage, op string, fn
 	}
 	if err := fn(label); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window %s %q: %v", op, label, err)
+	}
+	return nil, nil
+}
+
+type windowSetFullscreenArgs struct {
+	Label      string `json:"label"`
+	Fullscreen *bool  `json:"fullscreen"`
+	Value      *bool  `json:"value"`
+}
+
+type windowSetResizableArgs struct {
+	Label     string `json:"label"`
+	Resizable *bool  `json:"resizable"`
+	Value     *bool  `json:"value"`
+}
+
+type windowSetMinSizeArgs struct {
+	Label  string `json:"label"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	Size   *struct {
+		Width  int `json:"width"`
+		Height int `json:"height"`
+	} `json:"size"`
+}
+
+func (p *WindowPlugin) requireStateController(op string) (WindowStateController, error) {
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	ctrl, ok := p.controller.(WindowStateController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support "+op)
+	}
+	return ctrl, nil
+}
+
+func (p *WindowPlugin) requireMetricsController(op string) (WindowMetricsController, error) {
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	ctrl, ok := p.controller.(WindowMetricsController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support "+op)
+	}
+	return ctrl, nil
+}
+
+func (p *WindowPlugin) handleMinimize(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireStateController("minimize")
+	if err != nil {
+		return nil, err
+	}
+	if err := ctrl.MinimizeWindow(label); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window minimize %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+func (p *WindowPlugin) handleUnminimize(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireStateController("unminimize")
+	if err != nil {
+		return nil, err
+	}
+	if err := ctrl.UnminimizeWindow(label); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window unminimize %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+func (p *WindowPlugin) handleMaximize(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireStateController("maximize")
+	if err != nil {
+		return nil, err
+	}
+	if err := ctrl.MaximizeWindow(label); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window maximize %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+func (p *WindowPlugin) handleUnmaximize(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireStateController("unmaximize")
+	if err != nil {
+		return nil, err
+	}
+	if err := ctrl.UnmaximizeWindow(label); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window unmaximize %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+func (p *WindowPlugin) handleIsMaximized(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireStateController("is_maximized")
+	if err != nil {
+		return nil, err
+	}
+	v, err := ctrl.IsWindowMaximized(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window is_maximized %q: %v", label, err)
+	}
+	return v, nil
+}
+
+func (p *WindowPlugin) handleIsMinimized(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireStateController("is_minimized")
+	if err != nil {
+		return nil, err
+	}
+	v, err := ctrl.IsWindowMinimized(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window is_minimized %q: %v", label, err)
+	}
+	return v, nil
+}
+
+func (p *WindowPlugin) handleIsFullscreen(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireStateController("is_fullscreen")
+	if err != nil {
+		return nil, err
+	}
+	v, err := ctrl.IsWindowFullscreen(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window is_fullscreen %q: %v", label, err)
+	}
+	return v, nil
+}
+
+func (p *WindowPlugin) handleSetFullscreen(_ context.Context, payload json.RawMessage) (any, error) {
+	var args windowSetFullscreenArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_fullscreen options: %v", err)
+	}
+	valPtr := args.Fullscreen
+	if valPtr == nil {
+		valPtr = args.Value
+	}
+	if valPtr == nil {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_fullscreen requires boolean \"fullscreen\" or \"value\"")
+	}
+	ctrl, err := p.requireStateController("set_fullscreen")
+	if err != nil {
+		return nil, err
+	}
+	label := strings.TrimSpace(args.Label)
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if err := ctrl.SetWindowFullscreen(label, *valPtr); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window set_fullscreen %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+func (p *WindowPlugin) handleIsFocused(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireStateController("is_focused")
+	if err != nil {
+		return nil, err
+	}
+	v, err := ctrl.IsWindowFocused(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window is_focused %q: %v", label, err)
+	}
+	return v, nil
+}
+
+func (p *WindowPlugin) handleInnerSize(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireMetricsController("inner_size")
+	if err != nil {
+		return nil, err
+	}
+	w, h, err := ctrl.WindowInnerSize(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window inner_size %q: %v", label, err)
+	}
+	return WindowSize{Width: w, Height: h}, nil
+}
+
+func (p *WindowPlugin) handleOuterSize(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireMetricsController("outer_size")
+	if err != nil {
+		return nil, err
+	}
+	w, h, err := ctrl.WindowOuterSize(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window outer_size %q: %v", label, err)
+	}
+	return WindowSize{Width: w, Height: h}, nil
+}
+
+func (p *WindowPlugin) handleInnerPosition(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireMetricsController("inner_position")
+	if err != nil {
+		return nil, err
+	}
+	x, y, err := ctrl.WindowInnerPosition(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window inner_position %q: %v", label, err)
+	}
+	return WindowPosition{X: x, Y: y}, nil
+}
+
+func (p *WindowPlugin) handleOuterPosition(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	ctrl, ok := p.controller.(WindowOuterPositionController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support outer_position")
+	}
+	x, y, err := ctrl.WindowOuterPosition(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window outer_position %q: %v", label, err)
+	}
+	return WindowPosition{X: x, Y: y}, nil
+}
+
+func (p *WindowPlugin) handleScaleFactor(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireMetricsController("scale_factor")
+	if err != nil {
+		return nil, err
+	}
+	scale, err := ctrl.WindowScaleFactor(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window scale_factor %q: %v", label, err)
+	}
+	return scale, nil
+}
+
+func (p *WindowPlugin) handleCenter(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireStateController("center")
+	if err != nil {
+		return nil, err
+	}
+	if err := ctrl.CenterWindow(label); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window center %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+func (p *WindowPlugin) handleSetResizable(_ context.Context, payload json.RawMessage) (any, error) {
+	var args windowSetResizableArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_resizable options: %v", err)
+	}
+	valPtr := args.Resizable
+	if valPtr == nil {
+		valPtr = args.Value
+	}
+	if valPtr == nil {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_resizable requires boolean \"resizable\" or \"value\"")
+	}
+	ctrl, err := p.requireStateController("set_resizable")
+	if err != nil {
+		return nil, err
+	}
+	label := strings.TrimSpace(args.Label)
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if err := ctrl.SetWindowResizable(label, *valPtr); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window set_resizable %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+func (p *WindowPlugin) handleSetMinSize(_ context.Context, payload json.RawMessage) (any, error) {
+	var args windowSetMinSizeArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_min_size options: %v", err)
+	}
+	w, h := args.Width, args.Height
+	if args.Size != nil {
+		w, h = args.Size.Width, args.Size.Height
+	}
+	if w < 0 || h < 0 {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_min_size requires non-negative width and height")
+	}
+	ctrl, err := p.requireStateController("set_min_size")
+	if err != nil {
+		return nil, err
+	}
+	label := strings.TrimSpace(args.Label)
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if err := ctrl.SetWindowMinSize(label, w, h); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window set_min_size %q: %v", label, err)
 	}
 	return nil, nil
 }

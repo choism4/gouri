@@ -1,11 +1,13 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"sort"
 	"strings"
 )
 
@@ -29,10 +31,156 @@ type Config struct {
 	Assets      fs.FS        `json:"-"`
 }
 
-// BundleConfig configures application bundle resources such as icons and native frameworks.
+// BundleConfig configures application bundle resources such as icons, native frameworks,
+// extra resources, and platform-specific bundle metadata.
 type BundleConfig struct {
-	Icon       []string `json:"icon,omitempty"`
-	Frameworks []string `json:"frameworks,omitempty"`
+	Icon       []string           `json:"icon,omitempty"`
+	Frameworks []string           `json:"frameworks,omitempty"`
+	Resources  BundleResources    `json:"resources,omitempty"`
+	MacOS      *MacOSBundleConfig `json:"macOS,omitempty"`
+}
+
+// BundleResource maps a source file, directory, or glob pattern to an optional destination
+// path relative to Contents/Resources/.
+type BundleResource struct {
+	Source string `json:"source"`
+	Dest   string `json:"dest,omitempty"`
+}
+
+// BundleResources parses bundle.resources from either a JSON array of source paths
+// (e.g. ["assets/a.bin", "templates/*"]) or a JSON object mapping source -> dest
+// (e.g. {"assets/a.bin": "data/a.bin"}).
+type BundleResources []BundleResource
+
+// UnmarshalJSON decodes bundle.resources from either a string array or a string->string map.
+func (r *BundleResources) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*r = nil
+		return nil
+	}
+	switch trimmed[0] {
+	case '[':
+		var list []string
+		if err := json.Unmarshal(trimmed, &list); err != nil {
+			return fmt.Errorf("bundle.resources array: %w", err)
+		}
+		out := make(BundleResources, 0, len(list))
+		for _, item := range list {
+			if src := strings.TrimSpace(item); src != "" {
+				out = append(out, BundleResource{Source: src})
+			}
+		}
+		*r = out
+		return nil
+	case '{':
+		var mapping map[string]string
+		if err := json.Unmarshal(trimmed, &mapping); err != nil {
+			return fmt.Errorf("bundle.resources map: %w", err)
+		}
+		keys := make([]string, 0, len(mapping))
+		for k := range mapping {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		out := make(BundleResources, 0, len(keys))
+		for _, k := range keys {
+			src := strings.TrimSpace(k)
+			if src == "" {
+				continue
+			}
+			out = append(out, BundleResource{
+				Source: src,
+				Dest:   strings.TrimSpace(mapping[k]),
+			})
+		}
+		*r = out
+		return nil
+	default:
+		return errors.New("bundle.resources must be a JSON array of strings or object mapping source to destination")
+	}
+}
+
+// MarshalJSON encodes BundleResources as a JSON array when no explicit destinations are set,
+// or as a JSON object map otherwise.
+func (r BundleResources) MarshalJSON() ([]byte, error) {
+	if len(r) == 0 {
+		return []byte("null"), nil
+	}
+	hasDest := false
+	for _, entry := range r {
+		if entry.Dest != "" {
+			hasDest = true
+			break
+		}
+	}
+	if !hasDest {
+		list := make([]string, 0, len(r))
+		for _, entry := range r {
+			list = append(list, entry.Source)
+		}
+		return json.Marshal(list)
+	}
+	mapping := make(map[string]string, len(r))
+	for _, entry := range r {
+		mapping[entry.Source] = entry.Dest
+	}
+	return json.Marshal(mapping)
+}
+
+// MacOSBundleConfig configures macOS-specific .app bundle overrides.
+type MacOSBundleConfig struct {
+	InfoPlist *InfoPlistConfig `json:"infoPlist,omitempty"`
+}
+
+// InfoPlistConfig represents custom Info.plist overrides specified either as a file path
+// to an XML .plist file (Path) or as an inline JSON object map (Values).
+type InfoPlistConfig struct {
+	Path   string
+	Values map[string]any
+}
+
+// UnmarshalJSON decodes bundle.macOS.infoPlist from either a string file path or a JSON object map.
+func (p *InfoPlistConfig) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		p.Path = ""
+		p.Values = nil
+		return nil
+	}
+	switch trimmed[0] {
+	case '"':
+		var path string
+		if err := json.Unmarshal(trimmed, &path); err != nil {
+			return fmt.Errorf("bundle.macOS.infoPlist path: %w", err)
+		}
+		p.Path = strings.TrimSpace(path)
+		p.Values = nil
+		return nil
+	case '{':
+		dec := json.NewDecoder(bytes.NewReader(trimmed))
+		dec.UseNumber()
+		var vals map[string]any
+		if err := dec.Decode(&vals); err != nil {
+			return fmt.Errorf("bundle.macOS.infoPlist object: %w", err)
+		}
+		p.Path = ""
+		p.Values = vals
+		return nil
+	default:
+		return errors.New("bundle.macOS.infoPlist must be a plist file path string or JSON object map")
+	}
+}
+
+// MarshalJSON encodes InfoPlistConfig as either a path string or JSON object map.
+func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
+	if p.Path != "" {
+		return json.Marshal(p.Path)
+	}
+	if len(p.Values) > 0 {
+		return json.Marshal(p.Values)
+	}
+	return []byte("null"), nil
 }
 
 // BuildConfig configures development server and static frontend asset paths.

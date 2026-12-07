@@ -74,12 +74,14 @@ var (
 	objcRetain              func(pureobjc.ID) pureobjc.ID
 	objcRelease             func(pureobjc.ID)
 
-	sendBoolNoArgs    func(pureobjc.ID, pureobjc.SEL) bool
-	sendUintptrNoArgs func(pureobjc.ID, pureobjc.SEL) uintptr
-	sendStringNoArgs  func(pureobjc.ID, pureobjc.SEL) string
-	sendBoolOneID     func(pureobjc.ID, pureobjc.SEL, pureobjc.ID) bool
-	sendBoolOneClass  func(pureobjc.ID, pureobjc.SEL, pureobjc.Class) bool
-	sendBoolOneSEL    func(pureobjc.ID, pureobjc.SEL, pureobjc.SEL) bool
+	sendBoolNoArgs     func(pureobjc.ID, pureobjc.SEL) bool
+	sendUintptrNoArgs  func(pureobjc.ID, pureobjc.SEL) uintptr
+	sendFloat64NoArgs  func(pureobjc.ID, pureobjc.SEL) float64
+	sendStringNoArgs   func(pureobjc.ID, pureobjc.SEL) string
+	sendBoolOneID      func(pureobjc.ID, pureobjc.SEL, pureobjc.ID) bool
+	sendBoolOneClass   func(pureobjc.ID, pureobjc.SEL, pureobjc.Class) bool
+	sendBoolOneSEL     func(pureobjc.ID, pureobjc.SEL, pureobjc.SEL) bool
+	sendBoolOneUintptr func(pureobjc.ID, pureobjc.SEL, uintptr) bool
 
 	selCache sync.Map // map[string]pureobjc.SEL
 )
@@ -119,10 +121,12 @@ func LoadFrameworks() error {
 		}
 		purego.RegisterFunc(&sendBoolNoArgs, msgSendFn)
 		purego.RegisterFunc(&sendUintptrNoArgs, msgSendFn)
+		purego.RegisterFunc(&sendFloat64NoArgs, msgSendFn)
 		purego.RegisterFunc(&sendStringNoArgs, msgSendFn)
 		purego.RegisterFunc(&sendBoolOneID, msgSendFn)
 		purego.RegisterFunc(&sendBoolOneClass, msgSendFn)
 		purego.RegisterFunc(&sendBoolOneSEL, msgSendFn)
+		purego.RegisterFunc(&sendBoolOneUintptr, msgSendFn)
 
 		purego.RegisterLibFunc(&objcAutoreleasePoolPush, libObjc, "objc_autoreleasePoolPush")
 		purego.RegisterLibFunc(&objcAutoreleasePoolPop, libObjc, "objc_autoreleasePoolPop")
@@ -400,4 +404,67 @@ func SendUintptr(id pureobjc.ID, sel pureobjc.SEL) uintptr {
 	}
 	_ = LoadFrameworks()
 	return sendUintptrNoArgs(id, sel)
+}
+
+// SendBoolWithUintptr sends a one-uintptr-argument Objective-C message returning BOOL.
+func SendBoolWithUintptr(id pureobjc.ID, sel pureobjc.SEL, arg uintptr) bool {
+	if id == 0 {
+		return false
+	}
+	_ = LoadFrameworks()
+	return sendBoolOneUintptr(id, sel, arg)
+}
+
+// SendFloat64 sends a no-argument Objective-C message returning CGFloat/double.
+func SendFloat64(id pureobjc.ID, sel pureobjc.SEL) float64 {
+	if id == 0 {
+		return 0
+	}
+	_ = LoadFrameworks()
+	return sendFloat64NoArgs(id, sel)
+}
+
+// SendPoint sends a no-argument Objective-C message returning NSPoint/CGPoint.
+func SendPoint(id pureobjc.ID, sel pureobjc.SEL) NSPoint {
+	if id == 0 {
+		return NSPoint{}
+	}
+	_ = LoadFrameworks()
+	return pureobjc.Send[NSPoint](id, sel)
+}
+
+// SendPointWithPointAndID sends an Objective-C message taking (NSPoint, id) and returning NSPoint.
+func SendPointWithPointAndID(id pureobjc.ID, sel pureobjc.SEL, pt NSPoint, arg pureobjc.ID) NSPoint {
+	if id == 0 {
+		return NSPoint{}
+	}
+	_ = LoadFrameworks()
+	return pureobjc.Send[NSPoint](id, sel, pt, arg)
+}
+
+// SendSize sends a no-argument Objective-C message returning NSSize/CGSize.
+func SendSize(id pureobjc.ID, sel pureobjc.SEL) NSSize {
+	if id == 0 {
+		return NSSize{}
+	}
+	_ = LoadFrameworks()
+	return pureobjc.Send[NSSize](id, sel)
+}
+
+// SendRect sends a no-argument Objective-C message returning NSRect/CGRect.
+func SendRect(id pureobjc.ID, sel pureobjc.SEL) NSRect {
+	if id == 0 {
+		return NSRect{}
+	}
+	_ = LoadFrameworks()
+	return pureobjc.Send[NSRect](id, sel)
+}
+
+// SendRectWithRect sends an Objective-C message taking NSRect and returning NSRect.
+func SendRectWithRect(id pureobjc.ID, sel pureobjc.SEL, r NSRect) NSRect {
+	if id == 0 {
+		return NSRect{}
+	}
+	_ = LoadFrameworks()
+	return pureobjc.Send[NSRect](id, sel, r)
 }

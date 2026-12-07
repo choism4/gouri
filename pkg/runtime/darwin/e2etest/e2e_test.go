@@ -42,6 +42,8 @@ func TestMain(m *testing.M) {
 		os.Exit(runE2EProtocolMediaSecurityChild())
 	case "multiwindow_plugins":
 		os.Exit(runE2EMultiWindowPluginsChild())
+	case "runtime_primitives":
+		os.Exit(runE2ERuntimePrimitivesChild())
 	default:
 		os.Exit(m.Run())
 	}
