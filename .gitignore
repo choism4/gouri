@@ -19,6 +19,9 @@ out/
 *.out
 coverage.*
 
+# Local benchmark outputs
+benchmarks/repro/last_run.json
+
 # Frontend / Node
 node_modules/
 .vite/

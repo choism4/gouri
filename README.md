@@ -25,6 +25,24 @@ Gouri calls macOS `NSApplication`, `NSWindow`, and `WKWebView` directly from Go 
 
 ---
 
+## How Gouri compares to Wails v2, Rust Tauri v2, and Electron
+
+| Dimension | Gouri (Pure Go) | Wails v2 (Go + Cgo) | Rust Tauri v2 | Electron |
+| --- | --- | --- | --- | --- |
+| **Cgo / native compiler required** | **No** (`CGO_ENABLED=0` via `purego`) | Yes (Cgo + Xcode / gcc) | Yes (Rust + Cargo + C linker) | No (Node + Chromium) |
+| **Shared build cache (20 worktrees)** | **`185 MB`** shared `GOCACHE` | Shared Go + Cgo cache (~300–600 MB) | **`~74 GB`** (per-worktree `target/`) | Per-worktree `node_modules` |
+| **Clean build (starter app)** | **`3.44 s`** (fresh `GOCACHE`) | `5–15 s` (Cgo + headers) | `45–180 s` (`cargo tauri build`) | `10–45 s` (bundler) |
+| **Dev reload (1-line edit)** | **`0.24 s`** starter · **`1.44 s`** (756-cmd) | `1–4 s` (Cgo relink) | `2–12 s` starter · `44–53 s` (756-cmd) | `0.5–3 s` (JS rebuild) |
+| **External backend dependencies** | **`1` Go module** (`ebitengine/purego`) | `~40–80` Go modules + C/ObjC | `300–500+` Cargo crates | `100–400+` npm packages |
+| **Starter bundle size (macOS `.app`)** | **`7.50 MiB`** stripped `.app` | `8–15 MiB` | `3–10 MiB` | `120–200+ MiB` |
+| **Built-in agent `--smoke-test`** | **Yes** (`0.63 s` WebView + IPC JSON) | No (external WebDriver) | No (`tauri-driver` / WebDriver) | No (Playwright / external) |
+| **Tauri v2 frontend compatibility** | **Yes** (`@tauri-apps/api` zero-change shim) | No (Wails JS runtime) | Native (`@tauri-apps/api`) | No (Electron preload/IPC) |
+| **Cross-platform runtime maturity** | macOS `arm64` verified; Windows & Linux Zero-Cgo backends in active `v0.2` dev | Mature (macOS, Windows, Linux) | Mature (macOS, Windows, Linux, mobile) | Mature (macOS, Windows, Linux) |
+
+> **Honest tradeoff:** Wails v2 and Rust Tauri v2 have mature production runtimes on Windows and Linux today, while Gouri's Zero-Cgo Windows (`WebView2`) and Linux (`WebKitGTK`) backends are in active `v0.2` development (core packages already cross-compile cleanly with `CGO_ENABLED=0`). Choose Gouri when you want zero-Cgo builds, sub-second compile/verify loops, one shared `GOCACHE` across parallel agent worktrees, or a drop-in Pure Go migration path from Tauri v2.
+
+---
+
 ## 30-second quickstart
 
 Requires Go 1.25+ (`go1.26.0` tested) on macOS. No Xcode C/C++ toolchain required.
@@ -32,6 +50,13 @@ Requires Go 1.25+ (`go1.26.0` tested) on macOS. No Xcode C/C++ toolchain require
 ### 1. Install `gouri`
 
 ```sh
+# Homebrew (macOS)
+brew install choism4/tap/gouri
+
+# One-line installer (downloads latest prebuilt binary or falls back to go install)
+curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
+
+# Or install directly with Go (Zero-Cgo)
 CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@latest
 ```
 
@@ -116,11 +141,23 @@ Measured on Apple M4 Pro (12 cores, 24 GiB RAM, macOS `arm64`, `go1.26.0`, `CGO_
 
 `gouri build` packages the stripped `.app` bundle in **206 ms** internal build time (**233.4 ms** wall time).
 
-### Where Rust Tauri wins
+### Reproduce locally (< 10 seconds)
 
-1. **Smaller minimal binaries.** Minimal Tauri v2 apps land around **3–6 MiB**; Gouri's stripped `.app` is **7.50 MiB** due to Go's runtime, GC, and reflection metadata.
-2. **Lower idle backend RSS.** A Rust backend sits at **8–20 MiB** RSS before WebKit maps windows; Gouri's host process measures **115.03 MiB** RSS after `WKWebView` boots and transfers 1 MiB (Cocoa/AppKit/WebKit frameworks and backing stores live in-process alongside Go's heap).
-3. **Tight CPU loops and P99 latency.** LLVM without GC pauses typically leads by **2–5×** on heavy numerical, DSP, or codec loops.
+Anyone can verify clean build time, 1-line incremental rebuild, `GOCACHE` size, stripped binary & `.app` bundle size, `gouri dev --smoke-test` wall time, and `CGO_ENABLED=0` cross-compile times (`linux/amd64`, `windows/amd64`) directly on their own machine:
+
+```sh
+git clone https://github.com/choism4/gouri && cd gouri
+bash benchmarks/repro/bench.sh
+```
+
+Results print as a Markdown table and save to `benchmarks/repro/last_run.json` (gitignored).
+
+### Where Wails v2 and Rust Tauri v2 win today
+
+1. **Cross-platform runtime maturity today.** Wails v2 and Rust Tauri v2 ship mature native runtimes across macOS, Windows, and Linux today. Gouri is verified on macOS (`arm64`), while Zero-Cgo Windows (`WebView2`) and Linux (`WebKitGTK`) backends are in active `v0.2` development.
+2. **Smaller minimal binaries (Tauri).** Minimal Tauri v2 apps land around **3–6 MiB**; Gouri's stripped `.app` is **7.50 MiB** due to Go's runtime, GC, and reflection metadata.
+3. **Lower idle backend RSS (Tauri).** A Rust backend sits at **8–20 MiB** RSS before WebKit maps windows; Gouri's host process measures **115.03 MiB** RSS after `WKWebView` boots and transfers 1 MiB (Cocoa/AppKit/WebKit frameworks and backing stores live in-process alongside Go's heap).
+4. **Tight CPU loops and P99 latency (Tauri).** LLVM without GC pauses typically leads by **2–5×** on heavy numerical, DSP, or codec loops.
 
 ---
 

@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} (Go ${{ matrix.go }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+        go: ['1.26']
+
+    env:
+      CGO_ENABLED: "0"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go ${{ matrix.go }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+
+      - name: Check Zero-Cgo and locked core interface checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -rnE --include='*.go' --exclude-dir='.git' --exclude-dir='node_modules' '^[[:space:]]*import[[:space:]]+"C"|^[[:space:]]*"C"[[:space:]]*$' .; then
+            echo "FAIL: Cgo import \"C\" detected. Gouri must remain Zero-Cgo." >&2
+            exit 1
+          fi
+          if command -v shasum >/dev/null 2>&1; then
+            shasum -a 256 -c pkg/core/interfaces.sha256
+          else
+            sha256sum -c pkg/core/interfaces.sha256
+          fi
+
+      - name: Go vet (macOS — full repo)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: CGO_ENABLED=0 go vet ./...
+
+      - name: Go vet (Linux / Windows — CLI and cross-platform packages)
+        if: runner.os != 'macOS'
+        shell: bash
+        run: CGO_ENABLED=0 go vet ./cmd/... ./pkg/...
+
+      - name: Go test (macOS — full suite via Gate 1)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash scripts/gate1.sh
+
+      - name: Go test (Linux / Windows — pure-Go core packages)
+        if: runner.os != 'macOS'
+        shell: bash
+        run: CGO_ENABLED=0 go test -race=false ./pkg/core ./pkg/ipc ./pkg/plugin ./pkg/protocol ./pkg/runtime
+
+      - name: Cross-compile checks (darwin/arm64, linux/amd64, windows/amd64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build ./...
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build ./cmd/... ./pkg/...
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...
+
+      - name: Skill security & neutrality lint (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash scripts/lint_skill_pr.sh
+
+      - name: Gate 2 WKWebView smoke test (macOS, guarded for headless runner)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if launchctl managername >/dev/null 2>&1; then
+            bash scripts/gate2.sh
+          else
+            echo "SKIP: No macOS Aqua WindowServer session available on this runner for Gate 2 WKWebView."
+          fi
