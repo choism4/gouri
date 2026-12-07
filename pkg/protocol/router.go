@@ -271,7 +271,7 @@ func (r *Router) ServeLocalAsset(assetPath string) ([]byte, string, error) {
 		return readFullLocalFile(realPath)
 	}
 
-	absCandidate := filepath.Clean(string(filepath.Separator) + filepath.FromSlash(cleanRel))
+	absCandidate := cleanRelToAbsPath(cleanRel)
 	if _, statErr := os.Lstat(absCandidate); statErr == nil {
 		return nil, "", ErrForbidden
 	}
@@ -411,7 +411,7 @@ func (r *Router) resolveLocalAssetFile(rawURL string) (string, int64, bool, erro
 		return "", 0, false, nil
 	}
 
-	absCandidate := filepath.Clean(string(filepath.Separator) + filepath.FromSlash(cleanRel))
+	absCandidate := cleanRelToAbsPath(cleanRel)
 	for _, lr := range r.localRoots {
 		if lr.matchesCandidate(absCandidate) {
 			realPath, size, valErr := validateLocalFileUnderRoot(absCandidate, lr)
@@ -434,7 +434,7 @@ func (r *Router) resolveLocalAssetFile(rawURL string) (string, int64, bool, erro
 		if rest == "" {
 			return "", 0, true, ErrForbidden
 		}
-		prefixedAbs := filepath.Clean(string(filepath.Separator) + filepath.FromSlash(rest))
+		prefixedAbs := cleanRelToAbsPath(rest)
 		for _, lr := range r.localRoots {
 			if lr.matchesCandidate(prefixedAbs) {
 				realPath, size, valErr := validateLocalFileUnderRoot(prefixedAbs, lr)
@@ -641,6 +641,14 @@ func serveLocalFileResponse(filePath string, totalSize int64, method string, req
 			"X-Content-Type-Options":      "nosniff",
 		},
 	}
+}
+
+func cleanRelToAbsPath(cleanRel string) string {
+	native := filepath.FromSlash(cleanRel)
+	if filepath.IsAbs(native) {
+		return filepath.Clean(native)
+	}
+	return filepath.Clean(string(filepath.Separator) + native)
 }
 
 func isStrictChildPath(target, root string) bool {

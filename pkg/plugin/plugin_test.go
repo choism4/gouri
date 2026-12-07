@@ -939,7 +939,7 @@ func TestPathPluginIPC(t *testing.T) {
 	// Verify default macOS bundle Contents/Resources fallback when WithResourceDir is omitted.
 	bundleRouter := ipc.NewRouter()
 	bundlePathPlugin := plugin.NewPathPlugin(plugin.WithPathExecutableResolver(func() (string, error) {
-		return "/Applications/AcmeApp.app/Contents/MacOS/AcmeApp", nil
+		return filepath.FromSlash("/Applications/AcmeApp.app/Contents/MacOS/AcmeApp"), nil
 	}))
 	if err := plugin.RegisterOnRouter(bundleRouter, bundlePathPlugin); err != nil {
 		t.Fatalf("RegisterOnRouter(bundlePathPlugin) error: %v", err)
@@ -949,8 +949,9 @@ func TestPathPluginIPC(t *testing.T) {
 		Cmd:  plugin.CmdPathResolveResource,
 		Args: json.RawMessage(`"models/whisper.onnx"`),
 	})
-	if !bundleRes.OK || bundleRes.Data != "/Applications/AcmeApp.app/Contents/Resources/models/whisper.onnx" {
-		t.Fatalf("bundle resolve_resource = %+v", bundleRes)
+	wantBundleRes := filepath.FromSlash("/Applications/AcmeApp.app/Contents/Resources/models/whisper.onnx")
+	if !bundleRes.OK || bundleRes.Data != wantBundleRes {
+		t.Fatalf("bundle resolve_resource = %+v, want %q", bundleRes, wantBundleRes)
 	}
 }
 

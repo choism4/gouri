@@ -22,6 +22,10 @@ jobs:
       CGO_ENABLED: "0"
 
     steps:
+      - name: Enforce LF line endings on checkout
+        shell: bash
+        run: git config --global core.autocrlf input
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -39,9 +43,9 @@ jobs:
             exit 1
           fi
           if command -v shasum >/dev/null 2>&1; then
-            shasum -a 256 -c pkg/core/interfaces.sha256
+            tr -d '\r' < pkg/core/interfaces.sha256 | shasum -a 256 -c -
           else
-            sha256sum -c pkg/core/interfaces.sha256
+            tr -d '\r' < pkg/core/interfaces.sha256 | sha256sum -c -
           fi
 
       - name: Go vet (macOS — full repo)

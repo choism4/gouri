@@ -578,7 +578,7 @@ func TestRouter_ConvertFileSrcEmbeddedAndLocalRoots(t *testing.T) {
 	traversalURLs := []string{
 		"gouri://localhost/../../etc/passwd",
 		"gouri://localhost/%2e%2e/outside/secret.txt",
-		"gouri://localhost" + filepath.ToSlash(allowedDir) + "/../outside/secret.txt",
+		"gouri://localhost/" + strings.TrimLeft(filepath.ToSlash(allowedDir), "/") + "/../outside/secret.txt",
 		"gouri://localhost/asset/../outside/secret.txt",
 		"gouri://localhost/asset/%2e%2e/outside/secret.txt",
 	}

@@ -85,12 +85,16 @@ func TestBridgeScriptAndJSSDK(t *testing.T) {
 			t.Fatalf("FormatEmitJS error: %v", err)
 		}
 
-		apiURL := "file://" + func() string {
+		apiURL := func() string {
 			abs, err := filepath.Abs(filepath.Join("..", "..", "js", "@gouri-apps", "api", "index.js"))
 			if err != nil {
 				t.Fatalf("Abs failed: %v", err)
 			}
-			return abs
+			slashed := filepath.ToSlash(abs)
+			if !strings.HasPrefix(slashed, "/") {
+				slashed = "/" + slashed
+			}
+			return "file://" + slashed
 		}()
 
 		runner := `
