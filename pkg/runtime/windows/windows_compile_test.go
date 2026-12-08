@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 )
 
 func TestWindowsAppConfigureBindAndSmokeOptions(t *testing.T) {
+	guitest.Require(t)
 	var logBuf bytes.Buffer
 	app, err := NewApp(WithLogger(slog.New(slog.NewJSONHandler(&logBuf, nil))))
 	if err != nil {

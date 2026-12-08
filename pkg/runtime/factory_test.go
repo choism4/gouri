@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
 func TestNewAppPlatformFactory(t *testing.T) {
+	guitest.Require(t)
 	app, err := NewApp(
 		WithLogger(slog.Default()),
 		WithInitScript("window.__FACTORY_TEST__ = true;"),
@@ -43,6 +45,7 @@ func TestNewAppPlatformFactory(t *testing.T) {
 }
 
 func TestNewAppPlatformFactoryWebViewSecurityOptions(t *testing.T) {
+	guitest.Require(t)
 	policy := &ipc.IPCPolicy{
 		Rules: []ipc.CapabilityRule{
 			{
