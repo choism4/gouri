@@ -1,0 +1,557 @@
+// Command app is the Gate 4 real-OS-input harness target: a plain Gouri app
+// whose page records every DOM and runtime event it observes and reports it
+// over IPC. The Gate 4 driver (e2e/gate4) launches it, steers it through a
+// JSON-lines control protocol on stdin, and reads observations from stdout.
+//
+// Stdout protocol (one JSON object per line):
+//
+//	{"kind":"obs","label":"main","event":"dnd.drop","data":{...}}   page observation
+//	{"kind":"reply","id":7,"ok":true,"data":{...}}                  reply to a stdin command
+//	{"kind":"native","event":"menu","data":{...}}                   runtime hook observation
+//
+// Stdin protocol: {"id":7,"op":"locate","label":"main","args":{"selector":"#x"}}.
+// Ops are documented in handleCommand.
+package main
+
+import (
+	"bufio"
+	"context"
+	"embed"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/plugin"
+	"github.com/choism4/gouri/pkg/protocol"
+	gourirt "github.com/choism4/gouri/pkg/runtime"
+)
+
+//go:embed all:dist
+var embeddedDist embed.FS
+
+//go:embed gouri.conf.json
+var embeddedConfig []byte
+
+// MenuAccelID is the custom menu item the driver triggers through its accelerator.
+const MenuAccelID = "gate4-accel"
+
+// SampleSeconds is the duration of the generated PCM sample served over the custom scheme.
+const SampleSeconds = 60
+
+type harness struct {
+	app    core.App
+	logger *slog.Logger
+
+	outMu sync.Mutex
+
+	pendingMu sync.Mutex
+	pending   map[int64]chan json.RawMessage
+}
+
+func (h *harness) write(v any) {
+	line, err := json.Marshal(v)
+	if err != nil {
+		h.logger.Error("marshal_output_failed", "error", err.Error())
+		return
+	}
+	h.outMu.Lock()
+	defer h.outMu.Unlock()
+	_, _ = os.Stdout.Write(append(line, '\n'))
+}
+
+func (h *harness) native(event string, data any) {
+	h.write(map[string]any{"kind": "native", "event": event, "data": data})
+}
+
+type command struct {
+	ID    int64           `json:"id"`
+	Op    string          `json:"op"`
+	Label string          `json:"label"`
+	Args  json.RawMessage `json:"args"`
+}
+
+type metrics interface {
+	WindowInnerPosition(label string) (int, int, error)
+	WindowInnerSize(label string) (int, int, error)
+	WindowOuterPosition(label string) (int, int, error)
+	WindowOuterSize(label string) (int, int, error)
+	WindowScaleFactor(label string) (float64, error)
+}
+
+type stateCtl interface {
+	MinimizeWindow(label string) error
+	UnminimizeWindow(label string) error
+	IsWindowMinimized(label string) (bool, error)
+	IsWindowFullscreen(label string) (bool, error)
+	SetWindowFullscreen(label string, fullscreen bool) error
+	IsWindowFocused(label string) (bool, error)
+	IsWindowMaximized(label string) (bool, error)
+	FocusWindow(label string) error
+	ListWindows() []string
+}
+
+type emitter interface {
+	EmitTo(label string, event string, payload any) error
+}
+
+// pageCall forwards op to the page in window label and waits for its reply.
+func (h *harness) pageCall(id int64, label, op string, args json.RawMessage) (json.RawMessage, error) {
+	em, ok := h.app.(emitter)
+	if !ok {
+		return nil, errors.New("runtime does not implement EmitTo")
+	}
+	ch := make(chan json.RawMessage, 1)
+	h.pendingMu.Lock()
+	h.pending[id] = ch
+	h.pendingMu.Unlock()
+	defer func() {
+		h.pendingMu.Lock()
+		delete(h.pending, id)
+		h.pendingMu.Unlock()
+	}()
+	if len(args) == 0 {
+		args = json.RawMessage("{}")
+	}
+	if err := em.EmitTo(label, "gate4:cmd", map[string]any{"id": id, "op": op, "args": args}); err != nil {
+		return nil, fmt.Errorf("emit gate4:cmd to %q: %w", label, err)
+	}
+	select {
+	case data := <-ch:
+		return data, nil
+	case <-time.After(10 * time.Second):
+		return nil, fmt.Errorf("page %q did not answer op %q within 10s", label, op)
+	}
+}
+
+// handleCommand executes one driver command. Ops:
+//
+//	locate        page rect of args.selector in OS input coordinates
+//	content-rect  window content area in OS input coordinates
+//	page        forwards args.op/args.args to the page command handler
+//	geometry    native inner/outer position and size, scale, window state flags
+//	minimize / unminimize / focus / fullscreen(args.on)  native window state control
+//	windows     open window labels
+//	set-position / set-size  runtime SetWindowPosition / SetWindowSize with args.x,y / args.w,h
+func (h *harness) handleCommand(cmd command) (any, error) {
+	label := cmd.Label
+	if label == "" {
+		label = "main"
+	}
+	switch cmd.Op {
+	case "locate":
+		return h.locate(cmd.ID, label, cmd.Args)
+	case "page":
+		var a struct {
+			Op   string          `json:"op"`
+			Args json.RawMessage `json:"args"`
+		}
+		if err := json.Unmarshal(cmd.Args, &a); err != nil {
+			return nil, err
+		}
+		return h.pageCall(cmd.ID, label, a.Op, a.Args)
+	case "geometry":
+		return h.geometry(label)
+	case "content-rect":
+		return h.contentRectReply(label)
+	case "minimize":
+		return nil, h.state().MinimizeWindow(label)
+	case "unminimize":
+		return nil, h.state().UnminimizeWindow(label)
+	case "focus":
+		return nil, h.state().FocusWindow(label)
+	case "fullscreen":
+		var a struct {
+			On bool `json:"on"`
+		}
+		if err := json.Unmarshal(cmd.Args, &a); err != nil {
+			return nil, err
+		}
+		return nil, h.state().SetWindowFullscreen(label, a.On)
+	case "windows":
+		return h.state().ListWindows(), nil
+	case "set-position", "set-size":
+		var a struct {
+			X, Y, W, H int
+		}
+		if err := json.Unmarshal(cmd.Args, &a); err != nil {
+			return nil, err
+		}
+		g, ok := h.app.(interface {
+			SetWindowPosition(label string, x, y int) error
+			SetWindowSize(label string, w, h int) error
+		})
+		if !ok {
+			return nil, errors.New("runtime does not implement window geometry control")
+		}
+		if cmd.Op == "set-position" {
+			return nil, g.SetWindowPosition(label, a.X, a.Y)
+		}
+		return nil, g.SetWindowSize(label, a.W, a.H)
+	case "quit":
+		go func() {
+			time.Sleep(50 * time.Millisecond)
+			h.app.Quit()
+		}()
+		return nil, nil
+	default:
+		return nil, fmt.Errorf("unknown op %q", cmd.Op)
+	}
+}
+
+func (h *harness) state() stateCtl {
+	s, ok := h.app.(stateCtl)
+	if !ok {
+		panic("runtime app does not implement window state control")
+	}
+	return s
+}
+
+func (h *harness) geometry(label string) (any, error) {
+	m, ok := h.app.(metrics)
+	if !ok {
+		return nil, errors.New("runtime does not implement window metrics")
+	}
+	ix, iy, err := m.WindowInnerPosition(label)
+	if err != nil {
+		return nil, err
+	}
+	iw, ih, err := m.WindowInnerSize(label)
+	if err != nil {
+		return nil, err
+	}
+	ox, oy, err := m.WindowOuterPosition(label)
+	if err != nil {
+		return nil, err
+	}
+	ow, oh, err := m.WindowOuterSize(label)
+	if err != nil {
+		return nil, err
+	}
+	scale, err := m.WindowScaleFactor(label)
+	if err != nil {
+		return nil, err
+	}
+	s := h.state()
+	minimized, err := s.IsWindowMinimized(label)
+	if err != nil {
+		return nil, err
+	}
+	fullscreen, err := s.IsWindowFullscreen(label)
+	if err != nil {
+		return nil, err
+	}
+	focused, err := s.IsWindowFocused(label)
+	if err != nil {
+		return nil, err
+	}
+	maximized, err := s.IsWindowMaximized(label)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"innerX": ix, "innerY": iy, "innerW": iw, "innerH": ih,
+		"outerX": ox, "outerY": oy, "outerW": ow, "outerH": oh,
+		"scale": scale, "minimized": minimized, "fullscreen": fullscreen,
+		"focused": focused, "maximized": maximized,
+	}, nil
+}
+
+// locate converts a page element's viewport rect into the OS input
+// coordinate space (macOS: Quartz points; Windows/X11: physical pixels).
+func (h *harness) locate(id int64, label string, args json.RawMessage) (any, error) {
+	raw, err := h.pageCall(id, label, "rect", args)
+	if err != nil {
+		return nil, err
+	}
+	var rect struct {
+		Found  bool    `json:"found"`
+		X      float64 `json:"x"`
+		Y      float64 `json:"y"`
+		W      float64 `json:"w"`
+		H      float64 `json:"h"`
+		InnerW float64 `json:"innerW"`
+	}
+	if err := json.Unmarshal(raw, &rect); err != nil {
+		return nil, err
+	}
+	if !rect.Found {
+		return nil, fmt.Errorf("selector not found in %q: %s", label, string(args))
+	}
+	cx, cy, cw, _, err := h.contentRect(label)
+	if err != nil {
+		return nil, err
+	}
+	if rect.InnerW <= 0 || cw <= 0 {
+		return nil, fmt.Errorf("degenerate viewport: innerWidth=%v content width=%v", rect.InnerW, cw)
+	}
+	// CSS px -> input units, including device scale and page zoom.
+	f := cw / rect.InnerW
+	return map[string]any{
+		"x":      cx + (rect.X+rect.W/2)*f,
+		"y":      cy + (rect.Y+rect.H/2)*f,
+		"left":   cx + rect.X*f,
+		"top":    cy + rect.Y*f,
+		"right":  cx + (rect.X+rect.W)*f,
+		"bottom": cy + (rect.Y+rect.H)*f,
+		"factor": f,
+	}, nil
+}
+
+func (h *harness) contentRectReply(label string) (any, error) {
+	x, y, w, hgt, err := h.contentRect(label)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"x": x, "y": y, "w": w, "h": hgt}, nil
+}
+
+func (h *harness) commandLoop() {
+	sc := bufio.NewScanner(os.Stdin)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var cmd command
+		if err := json.Unmarshal([]byte(line), &cmd); err != nil {
+			h.write(map[string]any{"kind": "reply", "id": -1, "ok": false, "error": "decode: " + err.Error()})
+			continue
+		}
+		go func(cmd command) {
+			var (
+				data any
+				err  error
+			)
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						err = fmt.Errorf("panic: %v", r)
+					}
+				}()
+				data, err = h.handleCommand(cmd)
+			}()
+			if err != nil {
+				h.write(map[string]any{"kind": "reply", "id": cmd.ID, "ok": false, "error": err.Error()})
+				return
+			}
+			h.write(map[string]any{"kind": "reply", "id": cmd.ID, "ok": true, "data": data})
+		}(cmd)
+	}
+	// Driver closed stdin: it is gone, so leave instead of lingering.
+	h.app.Quit()
+}
+
+func main() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	workDir := flag.String("workdir", "", "scratch directory for downloads and served files (required)")
+	flag.Parse()
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	if *workDir == "" {
+		logger.Error("missing_workdir")
+		os.Exit(2)
+	}
+	if err := run(*workDir, logger); err != nil {
+		logger.Error("gate4_app_failed", "error", err.Error())
+		os.Exit(1)
+	}
+}
+
+func run(workDir string, logger *slog.Logger) error {
+	workDir, err := filepath.Abs(workDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(workDir, "downloads"), 0o755); err != nil {
+		return err
+	}
+	samplePath := filepath.Join(workDir, "sample.wav")
+	if err := os.WriteFile(samplePath, generateWAV(SampleSeconds), 0o644); err != nil {
+		return err
+	}
+
+	cfg, err := core.ParseConfig(embeddedConfig)
+	if err != nil {
+		return fmt.Errorf("parse config: %w", err)
+	}
+	distFS, err := fs.Sub(embeddedDist, "dist")
+	if err != nil {
+		return err
+	}
+	cfg.Assets = distFS
+
+	h := &harness{logger: logger, pending: make(map[int64]chan json.RawMessage)}
+
+	router := ipc.NewRouter()
+	protoRouter, err := protocol.NewFromConfig(cfg, false, ipc.NewBinaryRegistry(), protocol.WithLocalFileRoot(workDir))
+	if err != nil {
+		return fmt.Errorf("protocol router: %w", err)
+	}
+
+	menu := core.DefaultMenu(cfg.ProductName)
+	menu = append(menu, core.MenuItem{
+		Label: "Harness",
+		Submenu: []core.MenuItem{
+			{ID: MenuAccelID, Label: "Harness Action", Accelerator: "CmdOrCtrl+Shift+K"},
+		},
+	})
+
+	opts := []gourirt.AppOption{
+		gourirt.WithLogger(logger),
+		gourirt.WithInitScript(ipc.BridgeScript()),
+		gourirt.WithMenu(menu),
+		gourirt.WithMenuHandler(func(id string) {
+			h.native("menu", map[string]any{"id": id})
+			if em, ok := h.app.(emitter); ok {
+				_ = em.EmitTo("main", "gate4:menu", map[string]any{"id": id})
+			}
+		}),
+		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
+			return ipc.FormatResolveJS(router.HandleRaw(ctx, raw))
+		}),
+		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
+			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
+			if strings.Contains(rawURL, "/asset/") {
+				rangeHdr := ""
+				for k, v := range headers {
+					if strings.EqualFold(k, "Range") {
+						rangeHdr = v
+					}
+				}
+				h.native("scheme", map[string]any{
+					"method": method, "url": rawURL, "range": rangeHdr,
+					"status": resp.StatusCode, "bytes": len(resp.Data),
+					"contentRange": resp.Headers["Content-Range"],
+				})
+			}
+			return resp.StatusCode, resp.Headers, resp.Data
+		}),
+		gourirt.WithOnNavigation(func(req core.NavigationRequest) bool {
+			h.native("navigation", req)
+			// Tauri v2 denies window.open / target=_blank by default (OnNewWindow::Deny).
+			return !req.IsNewWindow
+		}),
+		gourirt.WithOnDownload(func(ev core.DownloadEvent) core.DownloadDecision {
+			h.native("download", ev)
+			if ev.Kind == core.DownloadRequested {
+				name := filepath.Base(ev.SuggestedFilename)
+				if name == "" || name == "." || name == string(filepath.Separator) {
+					name = "download.bin"
+				}
+				return core.DownloadDecision{DestinationPath: filepath.Join(workDir, "downloads", name)}
+			}
+			return core.DownloadDecision{}
+		}),
+		gourirt.WithOnWindowFocusChanged(func(label string, focused bool) {
+			h.native("focus", map[string]any{"label": label, "focused": focused})
+		}),
+		gourirt.WithOnWebContentProcessTerminate(func(label string) {
+			h.native("content-process-terminated", map[string]any{"label": label})
+		}),
+	}
+
+	app, err := gourirt.NewApp(opts...)
+	if err != nil {
+		return fmt.Errorf("new app: %w", err)
+	}
+	h.app = app
+	if err := app.Configure(cfg); err != nil {
+		return fmt.Errorf("configure: %w", err)
+	}
+
+	windowController, _ := app.(plugin.WindowController)
+	eventEmitter, _ := app.(plugin.EventEmitter)
+	if err := plugin.RegisterAllOnRouter(router,
+		plugin.WithAppConfig(cfg),
+		plugin.WithWindowController(windowController),
+		plugin.WithEventEmitter(eventEmitter),
+		plugin.WithAllowedDirs(workDir),
+	); err != nil {
+		return fmt.Errorf("register plugins: %w", err)
+	}
+
+	router.Bind("gate4_obs", func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var obs struct {
+			Event string          `json:"event"`
+			Data  json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(raw, &obs); err != nil {
+			return nil, err
+		}
+		h.write(map[string]any{"kind": "obs", "label": ipc.WindowLabelFromContext(ctx), "event": obs.Event, "data": obs.Data})
+		return true, nil
+	})
+	router.Bind("gate4_reply", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var rep struct {
+			ID   int64           `json:"id"`
+			Data json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(raw, &rep); err != nil {
+			return nil, err
+		}
+		h.pendingMu.Lock()
+		ch := h.pending[rep.ID]
+		h.pendingMu.Unlock()
+		if ch == nil {
+			return nil, fmt.Errorf("no pending command %d", rep.ID)
+		}
+		ch <- rep.Data
+		return true, nil
+	})
+	router.Bind("gate4_sample_info", func(context.Context, json.RawMessage) (any, error) {
+		st, err := os.Stat(samplePath)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"bytes": st.Size(), "seconds": SampleSeconds}, nil
+	})
+
+	go h.commandLoop()
+	h.native("started", map[string]any{"pid": os.Getpid(), "goos": runtime.GOOS})
+	if err := app.Run(); err != nil {
+		return fmt.Errorf("run: %w", err)
+	}
+	h.native("exited", map[string]any{"clean": true})
+	return nil
+}
+
+// generateWAV returns a mono 16-bit 8 kHz PCM WAV of the given duration (a quiet
+// sine sweep). It is large enough that engines fetch it with Range requests.
+func generateWAV(seconds int) []byte {
+	const rate = 8000
+	n := rate * seconds
+	buf := make([]byte, 44+2*n)
+	copy(buf[0:], "RIFF")
+	binary.LittleEndian.PutUint32(buf[4:], uint32(36+2*n))
+	copy(buf[8:], "WAVEfmt ")
+	binary.LittleEndian.PutUint32(buf[16:], 16)
+	binary.LittleEndian.PutUint16(buf[20:], 1) // PCM
+	binary.LittleEndian.PutUint16(buf[22:], 1) // mono
+	binary.LittleEndian.PutUint32(buf[24:], rate)
+	binary.LittleEndian.PutUint32(buf[28:], rate*2)
+	binary.LittleEndian.PutUint16(buf[32:], 2)
+	binary.LittleEndian.PutUint16(buf[34:], 16)
+	copy(buf[36:], "data")
+	binary.LittleEndian.PutUint32(buf[40:], uint32(2*n))
+	for i := 0; i < n; i++ {
+		t := float64(i) / rate
+		v := int16(800 * math.Sin(2*math.Pi*(220+2*t)*t))
+		binary.LittleEndian.PutUint16(buf[44+2*i:], uint16(v))
+	}
+	return buf
+}

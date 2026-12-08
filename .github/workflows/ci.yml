@@ -96,3 +96,105 @@ jobs:
           else
             echo "SKIP: No macOS Aqua WindowServer session available on this runner for Gate 2 WKWebView."
           fi
+
+  gate4:
+    name: Gate 4 real-OS-input E2E (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+
+    env:
+      CGO_ENABLED: "0"
+
+    steps:
+      - name: Enforce LF line endings on checkout
+        shell: bash
+        run: git config --global core.autocrlf input
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Install WebKitGTK, Xvfb, XTest and a window manager (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-3-0 libwebkit2gtk-4.1-0 xvfb x11-utils libxtst6 openbox \
+            dbus-x11 gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+
+      - name: Grant macOS Accessibility / PostEvent to the harness binary
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash e2e/gate4/ci/macos-grant-input.sh "$RUNNER_TEMP/gate4/gate4.test"
+
+      - name: Gate 4 scenarios
+        shell: bash
+        env:
+          GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
+          GATE4_SKIP: '^TestContract'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gate4"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            dbus-run-session -- bash scripts/gate4.sh
+          else
+            bash scripts/gate4.sh
+          fi
+
+      - name: Gate 4 window-metrics contract (tracked; fails until runtime geometry follows tao semantics)
+        continue-on-error: true
+        shell: bash
+        env:
+          GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
+          GATE4_RUN: '^TestContract'
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            dbus-run-session -- bash scripts/gate4.sh
+          else
+            bash scripts/gate4.sh
+          fi
+
+  gate4-meaningful:
+    name: Gate 4 catches the v0.4.0 drag crash (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - name: Checkout (with tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Grant macOS Accessibility / PostEvent to the harness binary
+        shell: bash
+        run: bash e2e/gate4/ci/macos-grant-input.sh "$RUNNER_TEMP/gate4/gate4.test"
+
+      - name: Drag scenario must crash the app on v0.4.0 runtime sources
+        shell: bash
+        env:
+          GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
+          GATE4_RUN: '^TestDragBetweenLists$'
+        run: bash e2e/gate4/ci/expect-crash-on-tag.sh v0.4.0
+
+      - name: Same scenario passes on this revision
+        shell: bash
+        env:
+          GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
+          GATE4_RUN: '^TestDragBetweenLists$'
+        run: bash scripts/gate4.sh

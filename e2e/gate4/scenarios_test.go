@@ -1,0 +1,435 @@
+//go:build gate4
+
+package gate4
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/e2e/gate4/osinput"
+)
+
+// TestDragBetweenLists drags an element from one list to the other with a real
+// mouse press-move-release. On macOS this runs the WKWebView drag-destination
+// overrides (draggingEntered:/Updated:/performDragOperation:) that crashed in
+// v0.4.0.
+func TestDragBetweenLists(t *testing.T) {
+	a := Launch(t)
+	from := a.Locate("main", "#item-1")
+	to := a.Locate("main", "#list-b")
+	since := a.Mark()
+	if err := osinput.DragAndDrop(a.In, from.X, from.Y, to.X, to.Y); err != nil {
+		t.Fatal(err)
+	}
+	a.AssertAlive()
+	start := a.WaitObsSince(since, "main", "dnd.dragstart", nil, 10*time.Second)
+	if !boolField(start, "trusted") {
+		t.Fatalf("dragstart was not a trusted (OS-originated) event: %s", start)
+	}
+	drop := a.WaitObsSince(since, "main", "dnd.drop", nil, 10*time.Second)
+	if strField(drop, "item") != "item-1" || strField(drop, "list") != "list-b" || !boolField(drop, "trusted") {
+		t.Fatalf("unexpected drop: %s", drop)
+	}
+	a.WaitObsSince(since, "main", "dnd.dragend", nil, 10*time.Second)
+	a.StayAlive(time.Second)
+	st := a.State()
+	if !slices.Contains(st.ListB, "item-1") || slices.Contains(st.ListA, "item-1") {
+		t.Fatalf("DOM after drop: listA=%v listB=%v", st.ListA, st.ListB)
+	}
+}
+
+// TestMouseClicks covers single, double and right (context-menu) clicks.
+func TestMouseClicks(t *testing.T) {
+	a := Launch(t)
+	since := a.Mark()
+	a.Click("main", "#click-target", osinput.Left, 1)
+	click := a.WaitObsSince(since, "main", "mouse.click", nil, 5*time.Second)
+	if !boolField(click, "trusted") || numField(click, "detail") != 1 {
+		t.Fatalf("click: %s", click)
+	}
+	time.Sleep(700 * time.Millisecond) // leave the double-click interval
+
+	since = a.Mark()
+	a.Click("main", "#click-target", osinput.Left, 2)
+	dbl := a.WaitObsSince(since, "main", "mouse.dblclick", nil, 5*time.Second)
+	if !boolField(dbl, "trusted") || numField(dbl, "detail") != 2 {
+		t.Fatalf("dblclick: %s", dbl)
+	}
+	time.Sleep(700 * time.Millisecond)
+
+	since = a.Mark()
+	a.Click("main", "#click-target", osinput.Right, 1)
+	ctx := a.WaitObsSince(since, "main", "mouse.contextmenu", nil, 5*time.Second)
+	if !boolField(ctx, "trusted") || numField(ctx, "button") != 2 {
+		t.Fatalf("contextmenu: %s", ctx)
+	}
+	a.StayAlive(500 * time.Millisecond)
+}
+
+// TestKeyboardTypingAndShortcuts types with Shift, then exercises the platform
+// select-all / copy / paste / undo shortcuts through the native key path.
+func TestKeyboardTypingAndShortcuts(t *testing.T) {
+	a := Launch(t)
+	mod := osinput.Primary()
+	a.Click("main", "#text", osinput.Left, 1)
+	a.RequireFocused("main")
+
+	since := a.Mark()
+	const typed = "Hello World!"
+	if err := a.In.Type(typed); err != nil {
+		t.Fatal(err)
+	}
+	a.WaitObsSince(since, "main", "text.input", func(m Msg) bool { return strField(m, "value") == typed }, 10*time.Second)
+	shiftH := a.WaitObsSince(since, "main", "key.down", func(m Msg) bool { return strField(m, "key") == "H" }, 5*time.Second)
+	if !strings.Contains(string(shiftH.Data), `"shift":true`) || !boolField(shiftH, "trusted") {
+		t.Fatalf("Shift+h keydown: %s", shiftH)
+	}
+
+	since = a.Mark()
+	if err := a.In.Chord('a', mod); err != nil {
+		t.Fatal(err)
+	}
+	a.WaitObsSince(since, "main", "text.selection", func(m Msg) bool {
+		return numField(m, "start") == 0 && numField(m, "end") == float64(len(typed))
+	}, 5*time.Second)
+
+	since = a.Mark()
+	if err := a.In.Chord('c', mod); err != nil {
+		t.Fatal(err)
+	}
+	a.WaitObsSince(since, "main", "clip.copy", nil, 5*time.Second)
+
+	a.Click("main", "#paste", osinput.Left, 1)
+	since = a.Mark()
+	if err := a.In.Chord('v', mod); err != nil {
+		t.Fatal(err)
+	}
+	paste := a.WaitObsSince(since, "main", "clip.paste", nil, 5*time.Second)
+	if strField(paste, "text") != typed {
+		t.Fatalf("pasted clipboard text = %q, want %q", strField(paste, "text"), typed)
+	}
+	a.WaitObsSince(since, "main", "text.input", func(m Msg) bool {
+		return strField(m, "target") == "paste" && strField(m, "value") == typed
+	}, 5*time.Second)
+
+	since = a.Mark()
+	if err := a.In.Chord('z', mod); err != nil {
+		t.Fatal(err)
+	}
+	a.WaitObsSince(since, "main", "text.input", func(m Msg) bool {
+		return strField(m, "target") == "paste" && strField(m, "value") == "" && strings.HasPrefix(strField(m, "inputType"), "historyUndo")
+	}, 5*time.Second)
+	a.StayAlive(500 * time.Millisecond)
+}
+
+// TestUnicodeTextInput commits non-ASCII text through the platform text-input
+// path (macOS insertText: via the event's Unicode string, Windows
+// KEYEVENTF_UNICODE, X11 keysym remap). Real IME composition sessions are not
+// driven; see README.
+func TestUnicodeTextInput(t *testing.T) {
+	a := Launch(t)
+	a.Click("main", "#text", osinput.Left, 1)
+	a.RequireFocused("main")
+	since := a.Mark()
+	const text = "é한글ü"
+	if err := a.In.Type(text); err != nil {
+		t.Fatal(err)
+	}
+	in := a.WaitObsSince(since, "main", "text.input", func(m Msg) bool { return strField(m, "value") == text }, 10*time.Second)
+	if !boolField(in, "trusted") {
+		t.Fatalf("unicode input not trusted: %s", in)
+	}
+	a.StayAlive(500 * time.Millisecond)
+}
+
+// TestWheelScroll scrolls an overflow container with the mouse wheel.
+func TestWheelScroll(t *testing.T) {
+	a := Launch(t)
+	p := a.Locate("main", "#scroll-box")
+	since := a.Mark()
+	for i := 0; i < 5; i++ {
+		if err := a.In.Scroll(p.X, p.Y, 3); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(60 * time.Millisecond)
+	}
+	wheel := a.WaitObsSince(since, "main", "scroll.wheel", nil, 5*time.Second)
+	if !boolField(wheel, "trusted") || numField(wheel, "deltaY") <= 0 {
+		t.Fatalf("wheel: %s", wheel)
+	}
+	a.WaitObsSince(since, "main", "scroll.settled", func(m Msg) bool { return numField(m, "scrollTop") > 0 }, 5*time.Second)
+	a.StayAlive(300 * time.Millisecond)
+}
+
+// TestResizeByEdgeDrag grows the window by dragging its right edge.
+func TestResizeByEdgeDrag(t *testing.T) {
+	a := Launch(t)
+	r := a.ContentRect("main")
+	before := a.State()
+	x := r.X + r.W + edgeOffset()
+	y := r.Y + r.H/2
+	grow := 120.0
+	since := a.Mark()
+	if err := a.In.Move(x, y); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if err := a.In.Down(osinput.Left, x, y); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(150 * time.Millisecond)
+	if err := osinput.Path(a.In, osinput.Left, x, y, x+grow, y, 15, 30*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(150 * time.Millisecond)
+	if err := a.In.Up(osinput.Left, x+grow, y); err != nil {
+		t.Fatal(err)
+	}
+	a.WaitObsSince(since, "main", "window.resize", func(m Msg) bool {
+		return numField(m, "innerWidth") >= before.InnerWidth+60
+	}, 5*time.Second)
+	if after := a.ContentRect("main"); after.W < r.W+60 {
+		t.Fatalf("native content width %v did not grow from %v", after.W, r.W)
+	}
+	a.StayAlive(500 * time.Millisecond)
+}
+
+// edgeOffset is how far outside the content edge (in input units) the resize
+// handle sits.
+func edgeOffset() float64 {
+	switch runtime.GOOS {
+	case "darwin":
+		return 2 // AppKit's resize margin straddles the frame edge
+	case "windows":
+		return 4 // invisible resize border right of the client area
+	default:
+		return 2 // window-manager frame border
+	}
+}
+
+// TestMinimizeRestore minimizes via a real button click, restores through the
+// runtime, and proves the window still takes input afterwards.
+func TestMinimizeRestore(t *testing.T) {
+	a := Launch(t)
+	a.Click("main", "#btn-minimize", osinput.Left, 1)
+	Eventually(t, 8*time.Second, "window minimized", func() bool { return a.Geometry("main").Minimized })
+	a.AssertAlive()
+	a.MustCall("main", "unminimize", nil)
+	Eventually(t, 8*time.Second, "window restored", func() bool { return !a.Geometry("main").Minimized })
+	a.Foreground("main")
+	since := a.Mark()
+	a.Click("main", "#click-target", osinput.Left, 1)
+	a.WaitObsSince(since, "main", "mouse.click", nil, 5*time.Second)
+	a.StayAlive(300 * time.Millisecond)
+}
+
+// TestFullscreenToggle enters and leaves fullscreen from real button clicks.
+func TestFullscreenToggle(t *testing.T) {
+	a := Launch(t)
+	before := a.State()
+	since := a.Mark()
+	a.Click("main", "#btn-fullscreen", osinput.Left, 1)
+	Eventually(t, 10*time.Second, "fullscreen on", func() bool { return a.Geometry("main").Fullscreen })
+	a.WaitObsSince(since, "main", "window.resize", func(m Msg) bool {
+		return numField(m, "innerWidth") > before.InnerWidth
+	}, 10*time.Second)
+	time.Sleep(1500 * time.Millisecond) // let the transition animation settle
+	a.Foreground("main")
+	since = a.Mark()
+	a.Click("main", "#btn-fullscreen", osinput.Left, 1)
+	Eventually(t, 10*time.Second, "fullscreen off", func() bool { return !a.Geometry("main").Fullscreen })
+	a.WaitObsSince(since, "main", "window.resize", func(m Msg) bool {
+		return near(numField(m, "innerWidth"), before.InnerWidth, 2)
+	}, 10*time.Second)
+	a.StayAlive(500 * time.Millisecond)
+}
+
+// TestSecondWindowEventsAndClose opens a second window, round-trips events
+// across windows, closes it with a real click, and checks main survives.
+func TestSecondWindowEventsAndClose(t *testing.T) {
+	a := Launch(t)
+	since := a.Mark()
+	a.Click("main", "#btn-open-second", osinput.Left, 1)
+	a.WaitObsSince(since, "second", "ready", nil, 15*time.Second)
+	a.WaitObsSince(since, "main", "event.broadcast", nil, 5*time.Second)
+
+	a.Foreground("main")
+	since = a.Mark()
+	a.Click("main", "#btn-emit-second", osinput.Left, 1)
+	a.WaitObsSince(since, "second", "event.ping", nil, 5*time.Second)
+	pong := a.WaitObsSince(since, "main", "event.pong", nil, 5*time.Second)
+	if !strings.Contains(string(pong.Data), `"from":"second"`) {
+		t.Fatalf("pong: %s", pong)
+	}
+
+	a.Foreground("second")
+	a.Click("second", "#btn-close-self", osinput.Left, 1)
+	Eventually(t, 8*time.Second, "second window closed", func() bool {
+		var labels []string
+		_ = jsonInto(a.MustCall("main", "windows", nil), &labels)
+		return len(labels) == 1 && labels[0] == "main"
+	})
+	a.StayAlive(time.Second)
+	a.Foreground("main")
+	since = a.Mark()
+	a.Click("main", "#click-target", osinput.Left, 1)
+	a.WaitObsSince(since, "main", "mouse.click", nil, 5*time.Second)
+}
+
+// TestMenuAccelerator fires a custom native menu item through its key equivalent.
+func TestMenuAccelerator(t *testing.T) {
+	a := Launch(t)
+	a.Click("main", "#click-target", osinput.Left, 1)
+	a.RequireFocused("main")
+	since := a.Mark()
+	if err := a.In.Chord('k', osinput.Primary()|osinput.Shift); err != nil {
+		t.Fatal(err)
+	}
+	m := a.WaitNative(since, "menu", nil, 5*time.Second)
+	if strField(m, "id") != "gate4-accel" {
+		t.Fatalf("menu: %s", m)
+	}
+	a.WaitObsSince(since, "main", "menu.activated", nil, 5*time.Second)
+	a.StayAlive(300 * time.Millisecond)
+}
+
+// TestFileInputDialogCancel opens the native file chooser from <input
+// type=file> with a real click, then dismisses it with Escape.
+func TestFileInputDialogCancel(t *testing.T) {
+	a := Launch(t)
+	since := a.Mark()
+	a.Click("main", "#file-input", osinput.Left, 1)
+	a.WaitObsSince(since, "main", "file.click", nil, 5*time.Second)
+	// The modal chooser takes key focus away from the page.
+	Eventually(t, 10*time.Second, "native file chooser to take focus", func() bool {
+		return !a.Geometry("main").Focused
+	})
+	time.Sleep(700 * time.Millisecond)
+	if err := a.In.Press(osinput.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	Eventually(t, 10*time.Second, "focus back after cancelling chooser", func() bool {
+		return a.Geometry("main").Focused
+	})
+	a.WaitObsSince(since, "main", "file.cancel", nil, 5*time.Second)
+	if _, changed := a.ObsSeen(since, "main", "file.change", 300*time.Millisecond); changed {
+		t.Fatal("file input reported a selection after cancel")
+	}
+	a.StayAlive(500 * time.Millisecond)
+}
+
+// TestScriptDialogs exercises alert/confirm/prompt. Windows (WebView2) and
+// Linux (WebKitGTK) show native modal dialogs, dismissed here with real keys.
+// macOS matches Tauri/wry, whose WKUIDelegate implements no JavaScript panels:
+// the calls return immediately with WebKit's defaults.
+func TestScriptDialogs(t *testing.T) {
+	a := Launch(t)
+	modal := runtime.GOOS != "darwin"
+
+	run := func(btn, name string, answer func() error) Msg {
+		t.Helper()
+		a.Foreground("main")
+		since := a.Mark()
+		a.Click("main", btn, osinput.Left, 1)
+		a.WaitObsSince(since, "main", "dialog."+name+".open", nil, 5*time.Second)
+		if modal {
+			Eventually(t, 10*time.Second, name+" dialog to take focus", func() bool { return !a.Geometry("main").Focused })
+			time.Sleep(500 * time.Millisecond)
+			if err := answer(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return a.WaitObsSince(since, "main", "dialog."+name+".closed", nil, 10*time.Second)
+	}
+	enter := func() error { return a.In.Press(osinput.KeyReturn, 0) }
+
+	alert := run("#btn-alert", "alert", enter)
+	confirm := run("#btn-confirm", "confirm", enter)
+	prompt := run("#btn-prompt", "prompt", func() error {
+		if err := a.In.Type("gate4"); err != nil {
+			return err
+		}
+		time.Sleep(200 * time.Millisecond)
+		return enter()
+	})
+	if modal {
+		if got := string(confirm.Data); !strings.Contains(got, `"result":true`) {
+			t.Fatalf("confirm accepted with Return should be true: %s", got)
+		}
+		if got := strField(prompt, "result"); got != "gate4" {
+			t.Fatalf("prompt result = %q, want gate4 (%s)", got, prompt)
+		}
+	} else {
+		if strField(alert, "result") != "undefined" || !strings.Contains(string(confirm.Data), `"result":false`) || !strings.Contains(string(prompt.Data), `"result":null`) {
+			t.Fatalf("macOS dialog defaults: alert=%s confirm=%s prompt=%s", alert, confirm, prompt)
+		}
+	}
+	a.StayAlive(500 * time.Millisecond)
+}
+
+// TestTargetBlankLink clicks a target=_blank link. Like Tauri v2's default
+// (OnNewWindow::Deny), the runtime asks the navigation hook, which denies it:
+// no new window opens and the page stays put.
+func TestTargetBlankLink(t *testing.T) {
+	a := Launch(t)
+	since := a.Mark()
+	a.Click("main", "#link-blank", osinput.Left, 1)
+	a.WaitObsSince(since, "main", "link.click", nil, 5*time.Second)
+	nav := a.WaitNative(since, "navigation", func(m Msg) bool { return boolField(m, "isNewWindow") }, 5*time.Second)
+	if !strings.Contains(strField(nav, "url"), "example.invalid/gate4-target") {
+		t.Fatalf("new-window navigation url: %s", nav)
+	}
+	a.StayAlive(time.Second)
+	var labels []string
+	_ = jsonInto(a.MustCall("main", "windows", nil), &labels)
+	if len(labels) != 1 {
+		t.Fatalf("windows after denied target=_blank: %v", labels)
+	}
+	if st := a.State(); strings.Contains(st.Href, "example.invalid") {
+		t.Fatalf("main page navigated away: %s", st.Href)
+	}
+}
+
+// TestBlobDownload downloads a script-generated blob via <a download>.
+func TestBlobDownload(t *testing.T) {
+	a := Launch(t)
+	since := a.Mark()
+	a.Click("main", "#btn-download", osinput.Left, 1)
+	a.WaitNative(since, "download", func(m Msg) bool { return strField(m, "kind") == "requested" }, 10*time.Second)
+	done := a.WaitNative(since, "download", func(m Msg) bool { return strField(m, "kind") == "finished" }, 15*time.Second)
+	if !boolField(done, "success") {
+		t.Fatalf("download did not succeed: %s", done)
+	}
+	path := filepath.Join(a.WorkDir, "downloads", "gate4-blob.bin")
+	Eventually(t, 5*time.Second, "downloaded file on disk", func() bool {
+		b, err := os.ReadFile(path)
+		return err == nil && string(b) == "gate4-download-payload"
+	})
+	a.StayAlive(500 * time.Millisecond)
+}
+
+// TestRangeServedPlayer points a <video> element at a custom-scheme URL served
+// from a local root with Range support and seeks within it.
+func TestRangeServedPlayer(t *testing.T) {
+	a := Launch(t)
+	since := a.Mark()
+	a.Click("main", "#btn-play", osinput.Left, 1)
+	md := a.WaitObsSince(since, "main", "player.loadedmetadata", nil, 20*time.Second)
+	if d := numField(md, "duration"); !near(d, 60, 1) {
+		t.Fatalf("duration = %v, want ~60s", d)
+	}
+	a.WaitObsSince(since, "main", "player.seeked", nil, 20*time.Second)
+	partial := a.WaitNative(since, "scheme", func(m Msg) bool { return numField(m, "status") == 206 }, 5*time.Second)
+	if strField(partial, "range") == "" || strField(partial, "contentRange") == "" {
+		t.Fatalf("206 response without Range/Content-Range: %s", partial)
+	}
+	if _, bad := a.ObsSeen(since, "main", "player.error", 0); bad {
+		t.Fatal("player reported an error")
+	}
+	a.StayAlive(500 * time.Millisecond)
+}
