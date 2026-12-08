@@ -3,7 +3,6 @@
 package gate4
 
 import (
-	"os/exec"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -61,36 +60,20 @@ func TestRequestUserAttentionReachesTheDesktop(t *testing.T) {
 // reader for the XUrgencyHint bit of its WM_HINTS.
 func x11UrgencyHint(t *testing.T, title string) func() bool {
 	t.Helper()
-	for _, tool := range []string{"xwininfo", "xprop"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Fatalf("%s (x11-utils) is required to read WM_HINTS: %v", tool, err)
-		}
-	}
-	tree, err := exec.Command("xwininfo", "-root", "-tree").Output()
-	if err != nil {
-		t.Fatalf("xwininfo -root -tree: %v", err)
-	}
-	m := regexp.MustCompile(`(0x[0-9a-f]+) "` + regexp.QuoteMeta(title) + `"`).FindSubmatch(tree)
-	if m == nil {
-		t.Fatalf("no X window titled %q in:\n%s", title, tree)
-	}
-	id := string(m[1])
+	id := x11WindowByTitle(t, title)
 	const xUrgencyHint = 1 << 8
-	flagsRe := regexp.MustCompile(`WM_HINTS = (\d+)`)
+	// xprop prints "WM_HINTS(WM_HINTS) = <flags>" for this format.
+	flagsRe := regexp.MustCompile(`WM_HINTS(?:\(WM_HINTS\))? = (\d+)`)
 	return func() bool {
-		out, err := exec.Command("xprop", "-id", id, "-f", "WM_HINTS", "32i", " = $0", "WM_HINTS").Output()
-		if err != nil {
-			t.Fatalf("xprop WM_HINTS of %s: %v", id, err)
-		}
-		f := flagsRe.FindSubmatch(out)
+		out := x11Prop(t, id, "WM_HINTS", "32i", " = $0")
+		f := flagsRe.FindStringSubmatch(out)
 		if f == nil {
 			return false
 		}
-		flags, err := strconv.ParseUint(string(f[1]), 10, 32)
+		flags, err := strconv.ParseUint(f[1], 10, 32)
 		if err != nil {
 			t.Fatalf("xprop WM_HINTS %q: %v", out, err)
 		}
 		return flags&xUrgencyHint != 0
 	}
 }
-
