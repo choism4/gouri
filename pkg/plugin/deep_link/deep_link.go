@@ -17,6 +17,7 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
+	"github.com/choism4/gouri/pkg/plugin/internal/xdgdesktop"
 )
 
 const (
@@ -316,9 +317,11 @@ func (p *Plugin) resolvedConfig() (RegistrationConfig, error) {
 	cfg := p.cfg
 	p.mu.RUnlock()
 	if cfg.ExecutablePath == "" {
-		if exe, err := os.Executable(); err == nil {
-			cfg.ExecutablePath = exe
+		exe, err := os.Executable()
+		if err != nil {
+			return RegistrationConfig{}, fmt.Errorf("%s: resolve executable: %v", plugin.ErrCodeInternal, err)
 		}
+		cfg.ExecutablePath = xdgdesktop.LaunchPath(exe)
 	}
 	if cfg.AppName == "" && cfg.ExecutablePath != "" {
 		base := filepath.Base(cfg.ExecutablePath)
@@ -383,10 +386,7 @@ func RenderLinuxDesktopHandler(scheme string, cfg RegistrationConfig) string {
 	if name == "" {
 		name = cfg.Identifier
 	}
-	execCmd := cfg.ExecutablePath
-	if strings.ContainsAny(execCmd, " \t") {
-		execCmd = `"` + execCmd + `"`
-	}
+	execCmd := xdgdesktop.QuoteExecArg(cfg.ExecutablePath)
 	var b strings.Builder
 	b.WriteString("[Desktop Entry]\n")
 	b.WriteString("Type=Application\n")
