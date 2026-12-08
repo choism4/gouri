@@ -51,6 +51,7 @@ type Report struct {
 	TypeAliases      []RustTypeAlias     `json:"typeAliases,omitempty"`
 	Capabilities     []CapabilityMapping `json:"capabilities"`
 	Menus            []MigratedMenu      `json:"menus,omitempty"`
+	NativeSignals    []string            `json:"nativeSignals,omitempty"`
 	FilesWritten        []string            `json:"filesWritten"`
 	Warnings            []string            `json:"warnings,omitempty"`
 	SkillInstalled      bool                `json:"skillInstalled"`

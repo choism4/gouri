@@ -231,6 +231,8 @@ type WindowOptions struct {
 	HiddenTitle   bool   `json:"hiddenTitle,omitempty"`
 	Transparent   bool   `json:"transparent,omitempty"`
 	URL           string `json:"url,omitempty"`
+	UserAgent     string `json:"userAgent,omitempty"`
+	DisableIPC    bool   `json:"disableIpc,omitempty"`
 }
 
 // IsVisible reports whether the window should be shown immediately upon creation.

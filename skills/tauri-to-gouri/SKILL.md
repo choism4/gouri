@@ -73,7 +73,7 @@ export MIGRATION_START_EPOCH="$(date +%s)"
 CARGO_PKG_COUNT="$(grep -c '^\[\[package\]\]' src-tauri/Cargo.lock 2>/dev/null || echo 0)"
 CMD_COUNT="$(grep -rnE '#\[tauri::command\]' src-tauri/src 2>/dev/null | wc -l | tr -d ' ')"
 RUST_LOC="$(find src-tauri/src -name '*.rs' -exec cat {} + 2>/dev/null | wc -l | tr -d ' ')"
-NATIVE_CRATES="$(grep -inE 'build-dependencies|cc\s*=|bindgen|cxx|ffmpeg|gstreamer|wgpu|metal|vulkan|opencv|ort|candle|sqlite|rusqlite|openssl|webkit|coreaudio|coremedia|avfoundation' src-tauri/Cargo.toml src-tauri/build.rs 2>/dev/null | wc -l | tr -d ' ')"
+NATIVE_CRATES="$(grep -inE '(^|[^[:alnum:]_-])(cc|bindgen|cxx|cxx-build|pkg-config|cmake)[[:space:]]*=|cc::Build|bindgen::Builder|cxx_build::|pkg_config::|cmake::Config|ffmpeg|gstreamer|wgpu|metal|vulkan|opencv|ort|candle|sqlite|rusqlite|openssl|webkit|coreaudio|coremedia|avfoundation|extern[[:space:]]+"C"' src-tauri/Cargo.toml src-tauri/build.rs 2>/dev/null | grep -ivE '^[[:space:]]*(#|//)|tauri-build|tauri_build|\[build-dependencies\]' | wc -l | tr -d ' ')"
 TAURI_TARGET_KB="$(du -sk src-tauri/target 2>/dev/null | awk '{print $1}' || echo 0)"
 echo "Triage: commands=${CMD_COUNT}, rust_loc=${RUST_LOC}, cargo_pkgs=${CARGO_PKG_COUNT}, native_signals=${NATIVE_CRATES}"
 grep -rnE '@tauri-apps/' src/ package.json vite.config.* tsconfig.json 2>/dev/null || true
@@ -87,7 +87,8 @@ grep -rnE "invoke(<[^>]+>)?\(['\"][^'\"]+['\"]" src/ 2>/dev/null || true
 ### 1.2 Config (`gouri.conf.json`), Release Metadata & Frontend Aliases
 
 Verify `gouri-backend/gouri.conf.json` preserves:
-- Core & windows: `productName`, `version`, `identifier`, `build.{devUrl,frontendDist}`, `app.windows[]` (`label`, `title`, `width`, `height`, `minWidth`, `minHeight`, `resizable`, `visible`, `titleBarStyle`, `hiddenTitle`, `url`), and `app.security.csp` containing `gouri:` across `default-src`/`img-src`/`media-src`/`connect-src`.
+- Core & windows: `productName`, `version`, `identifier`, `build.{devUrl,frontendDist}`, `app.windows[]` (`label`, `title`, `width`, `height`, `minWidth`, `minHeight`, `resizable`, `visible`, `titleBarStyle`, `hiddenTitle`, `userAgent`, `disableIpc`, `url`), and `app.security.csp` containing `gouri:` across `default-src`/`img-src`/`media-src`/`connect-src`.
+- WebView hooks & per-window/per-origin IPC capabilities: wire `WithUserAgent`, `WithOnNavigation`, `WithOnPageLoad`, `WithOnDownload`, and `WithIPCPolicy` (plus `ipc.ParseTauriCapabilitiesDir` for `src-tauri/capabilities/*.json`) alongside per-window `DisableIPC: true` when isolating untrusted/external auth windows.
 - Bundle & release cutover (auto-imported by `gouri migrate` from `tauri.conf.json` + `src-tauri/Info.plist`):
   - `bundle.resources` (files, directories, globs -> `Contents/Resources/`)
   - `bundle.macOS.frameworks` (`.dylib`s, versioned symlinks, `.framework` bundles -> `Contents/Frameworks/` preserving symlinks)

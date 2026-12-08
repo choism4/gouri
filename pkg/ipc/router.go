@@ -28,11 +28,17 @@ const (
 // while keeping registered Go plugin handlers higher priority.
 type FallbackHandler func(ctx context.Context, cmd string, args json.RawMessage) (any, error)
 
+// CapabilityChecker validates whether an IPC command may execute in the caller's context.
+// Returning a non-nil error rejects the call with ErrCodePermissionDenied before any handler runs.
+type CapabilityChecker func(ctx context.Context, cmd string) error
+
 // Router routes JSON-RPC style IPC commands to registered Go handlers.
 type Router struct {
-	mu       sync.RWMutex
-	handlers map[string]core.InvokeHandler
-	fallback FallbackHandler
+	mu         sync.RWMutex
+	handlers   map[string]core.InvokeHandler
+	fallback   FallbackHandler
+	policy     *IPCPolicy
+	capChecker CapabilityChecker
 }
 
 // NewRouter creates an initialized thread-safe IPC Router.
@@ -76,6 +82,38 @@ func (r *Router) SetFallback(handler FallbackHandler) {
 	r.fallback = handler
 }
 
+// SetPolicy configures the per-window and per-origin IPCPolicy enforced by Handle and HandleRaw.
+// Passing nil clears the active policy.
+func (r *Router) SetPolicy(policy *IPCPolicy) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.policy = policy.Clone()
+}
+
+// Policy returns a copy of the active IPCPolicy configured on the router, or nil.
+func (r *Router) Policy() *IPCPolicy {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.policy.Clone()
+}
+
+// SetCapabilityChecker registers a custom per-request capability validation callback.
+// Passing nil clears the checker.
+func (r *Router) SetCapabilityChecker(fn CapabilityChecker) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.capChecker = fn
+}
+
 // Has reports whether a command is currently registered on the router.
 func (r *Router) Has(command string) bool {
 	if r == nil || command == "" {
@@ -102,6 +140,13 @@ func (r *Router) Commands() []string {
 	return cmds
 }
 
+// HandleWithOrigin dispatches req with natively-verified windowLabel and origin metadata.
+func (r *Router) HandleWithOrigin(ctx context.Context, windowLabel, origin string, req core.InvokeRequest) core.InvokeResponse {
+	ctx = WithNativeWindowLabel(ctx, windowLabel)
+	ctx = WithOrigin(ctx, origin)
+	return r.Handle(ctx, req)
+}
+
 // Handle dispatches a parsed InvokeRequest to its registered handler with panic recovery.
 func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.InvokeResponse) {
 	if ctx == nil {
@@ -117,7 +162,24 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 	r.mu.RLock()
 	handler, ok := r.handlers[req.Cmd]
 	fallback := r.fallback
+	policy := r.policy
+	capChecker := r.capChecker
 	r.mu.RUnlock()
+
+	if policy != nil && policy.IsActive() {
+		winLabel := NativeWindowLabelFromContext(ctx)
+		if winLabel == "" {
+			winLabel = WindowLabelFromContext(ctx)
+		}
+		if err := policy.Authorize(winLabel, OriginFromContext(ctx), PageURLFromContext(ctx), req.Cmd); err != nil {
+			return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
+		}
+	}
+	if capChecker != nil {
+		if err := capChecker(ctx, req.Cmd); err != nil {
+			return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
+		}
+	}
 
 	if !ok || handler == nil {
 		if fallback == nil {
@@ -160,13 +222,13 @@ func (r *Router) HandleRaw(ctx context.Context, raw []byte) core.InvokeResponse 
 		Headers     map[string]string `json:"headers"`
 	}
 	if json.Unmarshal(trimmed, &envelope) == nil {
-		if !hasWindowLabel(ctx) {
+		if NativeWindowLabelFromContext(ctx) == "" && !hasWindowLabel(ctx) {
 			ctx = WithWindowLabel(ctx, envelope.WindowLabel)
 		}
 		if len(envelope.Headers) > 0 {
 			ctx = WithHeaders(ctx, envelope.Headers)
 		}
-	} else if !hasWindowLabel(ctx) {
+	} else if NativeWindowLabelFromContext(ctx) == "" && !hasWindowLabel(ctx) {
 		ctx = WithWindowLabel(ctx, "")
 	}
 	return r.Handle(ctx, req)

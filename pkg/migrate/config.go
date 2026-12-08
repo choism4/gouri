@@ -94,6 +94,8 @@ type tauriWindowRaw struct {
 	TitleBarStyle string `json:"titleBarStyle"`
 	HiddenTitle   *bool  `json:"hiddenTitle"`
 	Transparent   *bool  `json:"transparent"`
+	UserAgent     string `json:"userAgent"`
+	DisableIPC    *bool  `json:"disableIpc"`
 	URL           string `json:"url"`
 }
 
@@ -207,6 +209,8 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 			TitleBarStyle: strings.TrimSpace(w.TitleBarStyle),
 			HiddenTitle:   w.HiddenTitle != nil && *w.HiddenTitle,
 			Transparent:   w.Transparent != nil && *w.Transparent,
+			UserAgent:     strings.TrimSpace(w.UserAgent),
+			DisableIPC:    w.DisableIPC != nil && *w.DisableIPC,
 			URL:           strings.TrimSpace(w.URL),
 		})
 	}
@@ -393,6 +397,8 @@ type windowConfigOut struct {
 	TitleBarStyle string `json:"titleBarStyle,omitempty"`
 	HiddenTitle   *bool  `json:"hiddenTitle,omitempty"`
 	Transparent   *bool  `json:"transparent,omitempty"`
+	UserAgent     string `json:"userAgent,omitempty"`
+	DisableIPC    *bool  `json:"disableIpc,omitempty"`
 	URL           string `json:"url,omitempty"`
 }
 
@@ -437,6 +443,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 			Resizable:     w.Resizable,
 			Visible:       w.Visible,
 			TitleBarStyle: w.TitleBarStyle,
+			UserAgent:     w.UserAgent,
 			URL:           w.URL,
 		}
 		if w.HiddenTitle {
@@ -447,6 +454,10 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 			v := true
 			win.Transparent = &v
 		}
+		if w.DisableIPC {
+			v := true
+			win.DisableIPC = &v
+		}
 		if i < len(rawWindows) {
 			rw := rawWindows[i]
 			if rw.HiddenTitle != nil {
@@ -454,6 +465,9 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 			}
 			if rw.Transparent != nil {
 				win.Transparent = rw.Transparent
+			}
+			if rw.DisableIPC != nil {
+				win.DisableIPC = rw.DisableIPC
 			}
 		}
 		out.App.Windows[i] = win

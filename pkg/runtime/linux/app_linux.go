@@ -57,6 +57,12 @@ type App struct {
 	onExitRequested        func() bool
 	onReopen               func(hasVisibleWindows bool) bool
 	onOpenURLs             func(urls []string)
+
+	userAgent    string
+	onNavigation core.NavigationHandler
+	onPageLoad   core.PageLoadHandler
+	onDownload   core.DownloadHandler
+	ipcPolicy    *ipc.IPCPolicy
 }
 
 // NewApp creates a new Linux Gouri runtime App and dynamically loads the GTK3
@@ -591,6 +597,66 @@ func (a *App) getOnOpenURLs() func(urls []string) {
 	fn := a.onOpenURLs
 	a.mu.RUnlock()
 	return fn
+}
+
+// SetIPCPolicy configures or replaces the per-window and per-origin IPC policy.
+func (a *App) SetIPCPolicy(policy *ipc.IPCPolicy) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.ipcPolicy = policy.Clone()
+	a.mu.Unlock()
+}
+
+func (a *App) getUserAgent() string {
+	if a == nil {
+		return ""
+	}
+	a.mu.RLock()
+	ua := a.userAgent
+	a.mu.RUnlock()
+	return ua
+}
+
+func (a *App) getOnNavigation() core.NavigationHandler {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onNavigation
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnPageLoad() core.PageLoadHandler {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onPageLoad
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnDownload() core.DownloadHandler {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onDownload
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getIPCPolicy() *ipc.IPCPolicy {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	pol := a.ipcPolicy
+	a.mu.RUnlock()
+	return pol
 }
 
 // RequestExit invokes the OnExitRequested hook (if configured) and calls Quit() when allowed.

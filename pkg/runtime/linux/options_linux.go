@@ -12,6 +12,36 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
+// Re-export WebView navigation, lifecycle, and download hook types.
+type (
+	NavigationType    = core.NavigationType
+	NavigationRequest = core.NavigationRequest
+	NavigationHandler = core.NavigationHandler
+	PageLoadEventType = core.PageLoadEventType
+	PageLoadEvent     = core.PageLoadEvent
+	PageLoadHandler   = core.PageLoadHandler
+	DownloadKind      = core.DownloadKind
+	DownloadEvent     = core.DownloadEvent
+	DownloadDecision  = core.DownloadDecision
+	DownloadHandler   = core.DownloadHandler
+)
+
+const (
+	NavigationLinkClicked   = core.NavigationLinkClicked
+	NavigationFormSubmitted = core.NavigationFormSubmitted
+	NavigationBackForward   = core.NavigationBackForward
+	NavigationReload        = core.NavigationReload
+	NavigationFormResubmit  = core.NavigationFormResubmit
+	NavigationOther         = core.NavigationOther
+
+	PageLoadStarted  = core.PageLoadStarted
+	PageLoadFinished = core.PageLoadFinished
+	PageLoadFailed   = core.PageLoadFailed
+
+	DownloadRequested = core.DownloadRequested
+	DownloadFinished  = core.DownloadFinished
+)
+
 // RouterFunc processes a raw IPC JSON payload from a webview and returns
 // JavaScript code to evaluate back on the originating window.
 type RouterFunc func(ctx context.Context, raw []byte) (evalJS string, err error)
@@ -159,6 +189,42 @@ func WithOnOpenURLs(fn func(urls []string)) Option {
 func WithOnReopen(fn func(hasVisibleWindows bool) bool) Option {
 	return func(a *App) {
 		a.onReopen = fn
+	}
+}
+
+// WithUserAgent sets the default custom User-Agent applied to newly created WebKitGTK windows
+// when WindowOptions.UserAgent is empty.
+func WithUserAgent(userAgent string) Option {
+	return func(a *App) {
+		a.userAgent = userAgent
+	}
+}
+
+// WithOnNavigation registers a navigation policy callback invoked by WebKitGTK decide-policy.
+func WithOnNavigation(fn core.NavigationHandler) Option {
+	return func(a *App) {
+		a.onNavigation = fn
+	}
+}
+
+// WithOnPageLoad registers a page load lifecycle observer callback invoked by WebKitGTK load-changed/load-failed.
+func WithOnPageLoad(fn core.PageLoadHandler) Option {
+	return func(a *App) {
+		a.onPageLoad = fn
+	}
+}
+
+// WithOnDownload registers a download interception and completion callback invoked by WebKitGTK download-started.
+func WithOnDownload(fn core.DownloadHandler) Option {
+	return func(a *App) {
+		a.onDownload = fn
+	}
+}
+
+// WithIPCPolicy configures per-window and per-origin IPC capabilities enforced by the runtime.
+func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
+	return func(a *App) {
+		a.ipcPolicy = policy.Clone()
 	}
 }
 

@@ -8,8 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -23,13 +26,15 @@ var _ core.Window = (*Window)(nil)
 
 // Window implements core.Window backed by a Win32 HWND + WebView2 controller.
 type Window struct {
-	id        string
-	app       *App
-	style     uint32
-	exStyle   uint32
-	minWidth  int
-	minHeight int
-	wantVis   bool
+	id         string
+	app        *App
+	style      uint32
+	exStyle    uint32
+	minWidth   int
+	minHeight  int
+	wantVis    bool
+	userAgent  string
+	disableIPC bool
 
 	mu                sync.Mutex
 	closed            bool
@@ -40,18 +45,25 @@ type Window struct {
 	savedStyle        uint32
 	savedRect         RECT
 	hwnd              uintptr
-	controller     *ICoreWebView2Controller
-	webView        *ICoreWebView2
-	msgToken       EventRegistrationToken
-	resToken       EventRegistrationToken
-	navToken       EventRegistrationToken
-	msgHandlerPtr  uintptr
-	resHandlerPtr  uintptr
-	navHandlerPtr  uintptr
-	pendingURL     string
-	pendingHTML    string
-	hasPendingHTML bool
-	pendingEvals   []string
+	controller        *ICoreWebView2Controller
+	webView           *ICoreWebView2
+	msgToken          EventRegistrationToken
+	resToken          EventRegistrationToken
+	navToken          EventRegistrationToken
+	navStartToken     EventRegistrationToken
+	newWinToken       EventRegistrationToken
+	dlStartToken      EventRegistrationToken
+	msgHandlerPtr     uintptr
+	resHandlerPtr     uintptr
+	navHandlerPtr     uintptr
+	navStartHandlerPtr uintptr
+	newWinHandlerPtr  uintptr
+	dlStartHandlerPtr uintptr
+	lastNavURL        string
+	pendingURL        string
+	pendingHTML       string
+	hasPendingHTML    bool
+	pendingEvals      []string
 }
 
 // ID returns the window label/identifier.
@@ -838,9 +850,27 @@ func (w *Window) LoadHTML(html, _ string) error {
 	return nil
 }
 
+type windowCOMResources struct {
+	hwnd             uintptr
+	ctrl             *ICoreWebView2Controller
+	wv               *ICoreWebView2
+	msgTok           EventRegistrationToken
+	resTok           EventRegistrationToken
+	navTok           EventRegistrationToken
+	navStartTok      EventRegistrationToken
+	newWinTok        EventRegistrationToken
+	dlStartTok       EventRegistrationToken
+	msgH             uintptr
+	resH             uintptr
+	navH             uintptr
+	navStartH        uintptr
+	newWinH          uintptr
+	dlStartH         uintptr
+}
+
 // Close closes the WebView2 controller, destroys the Win32 window, and releases COM objects.
 func (w *Window) Close() error {
-	hwnd, ctrl, wv, msgTok, resTok, navTok, msgH, resH, navH, shouldCleanup := w.detachResources()
+	res, shouldCleanup := w.detachResources()
 	if !shouldCleanup {
 		return nil
 	}
@@ -848,7 +878,7 @@ func (w *Window) Close() error {
 	remaining := w.app.removeWindow(w)
 
 	w.app.dispatchMainAsync(func() {
-		cleanupWin32AndCOM(hwnd, ctrl, wv, msgTok, resTok, navTok, msgH, resH, navH, true)
+		cleanupWin32AndCOM(res, true)
 	})
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
@@ -857,100 +887,110 @@ func (w *Window) Close() error {
 }
 
 func (w *Window) cleanupFromDestroy() {
-	hwnd, ctrl, wv, msgTok, resTok, navTok, msgH, resH, navH, shouldCleanup := w.detachResources()
+	res, shouldCleanup := w.detachResources()
 	if !shouldCleanup {
 		return
 	}
 	remaining := w.app.removeWindow(w)
-	cleanupWin32AndCOM(hwnd, ctrl, wv, msgTok, resTok, navTok, msgH, resH, navH, false)
+	cleanupWin32AndCOM(res, false)
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
 	}
 }
 
-func (w *Window) detachResources() (
-	hwnd uintptr,
-	ctrl *ICoreWebView2Controller,
-	wv *ICoreWebView2,
-	msgTok EventRegistrationToken,
-	resTok EventRegistrationToken,
-	navTok EventRegistrationToken,
-	msgH uintptr,
-	resH uintptr,
-	navH uintptr,
-	shouldCleanup bool,
-) {
+func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.closed {
-		return 0, nil, nil, EventRegistrationToken{}, EventRegistrationToken{}, EventRegistrationToken{}, 0, 0, 0, false
+		return res, false
 	}
 	w.closed = true
-	hwnd = w.hwnd
-	ctrl = w.controller
-	wv = w.webView
-	msgTok = w.msgToken
-	resTok = w.resToken
-	navTok = w.navToken
-	msgH = w.msgHandlerPtr
-	resH = w.resHandlerPtr
-	navH = w.navHandlerPtr
+	res = windowCOMResources{
+		hwnd:        w.hwnd,
+		ctrl:        w.controller,
+		wv:          w.webView,
+		msgTok:      w.msgToken,
+		resTok:      w.resToken,
+		navTok:      w.navToken,
+		navStartTok: w.navStartToken,
+		newWinTok:   w.newWinToken,
+		dlStartTok:  w.dlStartToken,
+		msgH:        w.msgHandlerPtr,
+		resH:        w.resHandlerPtr,
+		navH:        w.navHandlerPtr,
+		navStartH:   w.navStartHandlerPtr,
+		newWinH:     w.newWinHandlerPtr,
+		dlStartH:    w.dlStartHandlerPtr,
+	}
 	w.hwnd = 0
 	w.controller = nil
 	w.webView = nil
 	w.msgHandlerPtr = 0
 	w.resHandlerPtr = 0
 	w.navHandlerPtr = 0
+	w.navStartHandlerPtr = 0
+	w.newWinHandlerPtr = 0
+	w.dlStartHandlerPtr = 0
 	w.pendingURL = ""
 	w.pendingHTML = ""
 	w.hasPendingHTML = false
 	w.pendingEvals = nil
-	return hwnd, ctrl, wv, msgTok, resTok, navTok, msgH, resH, navH, true
+	return res, true
 }
 
-func cleanupWin32AndCOM(
-	hwnd uintptr,
-	ctrl *ICoreWebView2Controller,
-	wv *ICoreWebView2,
-	msgTok EventRegistrationToken,
-	resTok EventRegistrationToken,
-	navTok EventRegistrationToken,
-	msgH uintptr,
-	resH uintptr,
-	navH uintptr,
-	destroyHWND bool,
-) {
-	if wv != nil {
-		if msgTok.Value != 0 {
-			wv.RemoveWebMessageReceived(msgTok)
+func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
+	if res.wv != nil {
+		if res.msgTok.Value != 0 {
+			res.wv.RemoveWebMessageReceived(res.msgTok)
 		}
-		if resTok.Value != 0 {
-			wv.RemoveWebResourceRequested(resTok)
+		if res.resTok.Value != 0 {
+			res.wv.RemoveWebResourceRequested(res.resTok)
 		}
-		if navTok.Value != 0 {
-			wv.RemoveNavigationCompleted(navTok)
+		if res.navTok.Value != 0 {
+			res.wv.RemoveNavigationCompleted(res.navTok)
 		}
-		wv.Release()
+		if res.navStartTok.Value != 0 {
+			res.wv.RemoveNavigationStarting(res.navStartTok)
+		}
+		if res.newWinTok.Value != 0 {
+			res.wv.RemoveNewWindowRequested(res.newWinTok)
+		}
+		if res.dlStartTok.Value != 0 {
+			if wv4, err := res.wv.QueryInterface4(); err == nil && wv4 != nil {
+				wv4.RemoveDownloadStarting(res.dlStartTok)
+				wv4.Release()
+			}
+		}
+		res.wv.Release()
 	}
-	if msgH != 0 {
-		comRelease(ptrFromUintptr(msgH))
+	if res.msgH != 0 {
+		comRelease(ptrFromUintptr(res.msgH))
 	}
-	if resH != 0 {
-		comRelease(ptrFromUintptr(resH))
+	if res.resH != 0 {
+		comRelease(ptrFromUintptr(res.resH))
 	}
-	if navH != 0 {
-		comRelease(ptrFromUintptr(navH))
+	if res.navH != 0 {
+		comRelease(ptrFromUintptr(res.navH))
 	}
-	if ctrl != nil {
-		_ = ctrl.Close()
-		ctrl.Release()
+	if res.navStartH != 0 {
+		comRelease(ptrFromUintptr(res.navStartH))
 	}
-	if hwnd != 0 {
+	if res.newWinH != 0 {
+		comRelease(ptrFromUintptr(res.newWinH))
+	}
+	if res.dlStartH != 0 {
+		comRelease(ptrFromUintptr(res.dlStartH))
+	}
+	if res.ctrl != nil {
+		_ = res.ctrl.Close()
+		res.ctrl.Release()
+	}
+	if res.hwnd != 0 {
 		hwndRegistryMu.Lock()
-		delete(hwndWindows, hwnd)
+		delete(hwndWindows, res.hwnd)
 		hwndRegistryMu.Unlock()
 		if destroyHWND {
-			_, _, _ = procDestroyWindow.Call(hwnd)
+			_, _, _ = procDestroyWindow.Call(res.hwnd)
 		}
 	}
 }
@@ -998,16 +1038,23 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		return nil, fmt.Errorf("windows: CreateWindowExW failed (hwnd=0x%x): %v", hwnd, lastErr)
 	}
 
+	ua := strings.TrimSpace(opts.UserAgent)
+	if ua == "" {
+		ua = strings.TrimSpace(a.getUserAgent())
+	}
+
 	w := &Window{
-		id:        opts.Label,
-		app:       a,
-		style:     style,
-		exStyle:   exStyle,
-		minWidth:  opts.MinWidth,
-		minHeight: opts.MinHeight,
-		wantVis:   opts.IsVisible(),
-		resizable: opts.Resizable,
-		hwnd:      hwnd,
+		id:         opts.Label,
+		app:        a,
+		style:      style,
+		exStyle:    exStyle,
+		minWidth:   opts.MinWidth,
+		minHeight:  opts.MinHeight,
+		wantVis:    opts.IsVisible(),
+		userAgent:  ua,
+		disableIPC: opts.DisableIPC,
+		resizable:  opts.Resizable,
+		hwnd:       hwnd,
 	}
 
 	hwndRegistryMu.Lock()
@@ -1136,11 +1183,22 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		return
 	}
 
+	policy := w.app.getIPCPolicy()
+	ipcDisabled := w.disableIPC || (policy != nil && !policy.ShouldInjectBridge(w.id))
+
 	if settings, sErr := wv.GetSettings(); sErr == nil && settings != nil {
 		settings.PutIsScriptEnabled(true)
-		settings.PutIsWebMessageEnabled(true)
+		settings.PutIsWebMessageEnabled(!ipcDisabled)
 		settings.PutAreDefaultScriptDialogsEnabled(true)
 		settings.PutAreDevToolsEnabled(true)
+		if w.userAgent != "" {
+			if s2, s2Err := settings.QuerySettings2(); s2Err == nil && s2 != nil {
+				if uaErr := s2.PutUserAgent(w.userAgent); uaErr != nil {
+					w.app.logger.Error("webview2_put_user_agent_failed", "window", w.id, "error", uaErr.Error())
+				}
+				s2.Release()
+			}
+		}
 		settings.Release()
 	}
 
@@ -1175,12 +1233,63 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		w.app.logger.Error("webview2_add_resource_handler_failed", "window", w.id, "error", rErr.Error())
 	}
 
-	msgHandlerPtr := newWebMessageReceivedHandler(func(_ *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs) {
-		w.onWebMessageReceived(args)
+	var (
+		msgHandlerPtr uintptr
+		msgTok        EventRegistrationToken
+	)
+	if !ipcDisabled {
+		msgHandlerPtr = newWebMessageReceivedHandler(func(_ *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs) {
+			w.onWebMessageReceived(args)
+		})
+		var mErr error
+		msgTok, mErr = wv.AddWebMessageReceived(msgHandlerPtr)
+		if mErr != nil {
+			w.app.logger.Error("webview2_add_message_handler_failed", "window", w.id, "error", mErr.Error())
+		}
+	}
+
+	navStartHandlerPtr := newCOMHandler(IIDCoreWebView2NavigationStartingEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
+		if argsPtr != 0 {
+			args := (*ICoreWebView2NavigationStartingEventArgs)(ptrFromUintptr(argsPtr))
+			w.onNavigationStarting(args)
+		}
+		return HRESULT_S_OK
 	})
-	msgTok, mErr := wv.AddWebMessageReceived(msgHandlerPtr)
-	if mErr != nil {
-		w.app.logger.Error("webview2_add_message_handler_failed", "window", w.id, "error", mErr.Error())
+	navStartTok, nsErr := wv.AddNavigationStarting(navStartHandlerPtr)
+	if nsErr != nil {
+		w.app.logger.Error("webview2_add_nav_starting_handler_failed", "window", w.id, "error", nsErr.Error())
+	}
+
+	newWinHandlerPtr := newCOMHandler(IIDCoreWebView2NewWindowRequestedEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
+		if argsPtr != 0 {
+			args := (*ICoreWebView2NewWindowRequestedEventArgs)(ptrFromUintptr(argsPtr))
+			w.onNewWindowRequested(args)
+		}
+		return HRESULT_S_OK
+	})
+	newWinTok, nwErr := wv.AddNewWindowRequested(newWinHandlerPtr)
+	if nwErr != nil {
+		w.app.logger.Error("webview2_add_new_window_handler_failed", "window", w.id, "error", nwErr.Error())
+	}
+
+	var (
+		dlStartHandlerPtr uintptr
+		dlStartTok        EventRegistrationToken
+	)
+	if wv4, qErr := wv.QueryInterface4(); qErr == nil && wv4 != nil {
+		dlStartHandlerPtr = newCOMHandler(IIDCoreWebView2DownloadStartingEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
+			if argsPtr != 0 {
+				args := (*ICoreWebView2DownloadStartingEventArgs)(ptrFromUintptr(argsPtr))
+				w.onDownloadStarting(args)
+			}
+			return HRESULT_S_OK
+		})
+		var dsErr error
+		dlStartTok, dsErr = wv4.AddDownloadStarting(dlStartHandlerPtr)
+		if dsErr != nil {
+			w.app.logger.Error("webview2_add_download_handler_failed", "window", w.id, "error", dsErr.Error())
+		}
+		wv4.Release()
 	}
 
 	navHandlerPtr := newNavigationCompletedHandler(func(_ *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs) {
@@ -1202,6 +1311,27 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 				"navigationId", navID,
 			)
 		}
+		if onLoad := w.app.getOnPageLoad(); onLoad != nil {
+			curURL := wv.GetSource()
+			if curURL == "" {
+				w.mu.Lock()
+				curURL = w.lastNavURL
+				w.mu.Unlock()
+			}
+			ev := core.PageLoadEvent{
+				WindowLabel: w.id,
+				URL:         curURL,
+			}
+			if isSuccess {
+				ev.Event = core.PageLoadFinished
+			} else {
+				ev.Event = core.PageLoadFailed
+				ev.Error = fmt.Sprintf("webview2 error status %d", errStatus)
+			}
+			callVoidCallbackSafe(w.app.Logger(), "on_page_load_panic", func() {
+				onLoad(ev)
+			})
+		}
 	})
 	navTok, nErr := wv.AddNavigationCompleted(navHandlerPtr)
 	if nErr != nil {
@@ -1210,17 +1340,49 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 
 	// Inject window label, window.ipc.postMessage, __GOURI_INTERNALS__, __TAURI_INTERNALS__,
 	// and any caller-configured init scripts (such as ipc.BridgeScript()) at document creation.
-	initScripts := BuildInitScripts(w.id, extraScripts)
-	for _, script := range initScripts {
-		if sErr := wv.AddScriptToExecuteOnDocumentCreated(script); sErr != nil {
-			w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
+	var initScripts []string
+	if !ipcDisabled {
+		initScripts = BuildInitScripts(w.id, extraScripts)
+		if policy != nil {
+			if allowedOrigins, restricted := policy.AllowedOriginsForWindow(w.id); restricted {
+				if sErr := wv.AddScriptToExecuteOnDocumentCreated(ipc.BuildOriginCheckedBootstrap(allowedOrigins, initScripts)); sErr != nil {
+					w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
+				}
+			} else {
+				for _, script := range initScripts {
+					if sErr := wv.AddScriptToExecuteOnDocumentCreated(script); sErr != nil {
+						w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
+					}
+				}
+			}
+		} else {
+			for _, script := range initScripts {
+				if sErr := wv.AddScriptToExecuteOnDocumentCreated(script); sErr != nil {
+					w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
+				}
+			}
 		}
 	}
 
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
-		cleanupWin32AndCOM(0, ctrl, wv, msgTok, resTok, navTok, msgHandlerPtr, resHandlerPtr, navHandlerPtr, false)
+		cleanupWin32AndCOM(windowCOMResources{
+			ctrl:        ctrl,
+			wv:          wv,
+			msgTok:      msgTok,
+			resTok:      resTok,
+			navTok:      navTok,
+			navStartTok: navStartTok,
+			newWinTok:   newWinTok,
+			dlStartTok:  dlStartTok,
+			msgH:        msgHandlerPtr,
+			resH:        resHandlerPtr,
+			navH:        navHandlerPtr,
+			navStartH:   navStartHandlerPtr,
+			newWinH:     newWinHandlerPtr,
+			dlStartH:    dlStartHandlerPtr,
+		}, false)
 		return
 	}
 	w.controller = ctrl
@@ -1228,9 +1390,15 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.msgToken = msgTok
 	w.resToken = resTok
 	w.navToken = navTok
+	w.navStartToken = navStartTok
+	w.newWinToken = newWinTok
+	w.dlStartToken = dlStartTok
 	w.msgHandlerPtr = msgHandlerPtr
 	w.resHandlerPtr = resHandlerPtr
 	w.navHandlerPtr = navHandlerPtr
+	w.navStartHandlerPtr = navStartHandlerPtr
+	w.newWinHandlerPtr = newWinHandlerPtr
+	w.dlStartHandlerPtr = dlStartHandlerPtr
 	pendingURL := w.pendingURL
 	pendingHTML := w.pendingHTML
 	hasPendingHTML := w.hasPendingHTML
@@ -1332,13 +1500,225 @@ func (w *Window) onWebMessageReceived(args *ICoreWebView2WebMessageReceivedEvent
 		w.app.logger.Info("webview2_message_received", "window", w.id, "cmd", envelope.Cmd, "id", envelope.ID, "bytes", len(raw))
 	}
 
-	if w.tryHandleMainThreadWindowIPC(raw) {
+	pageURL := args.GetSource()
+	if pageURL == "" {
+		w.mu.Lock()
+		wv := w.webView
+		w.mu.Unlock()
+		if wv != nil {
+			pageURL = wv.GetSource()
+		}
+	}
+	origin := ipc.OriginFromURL(pageURL)
+
+	if w.tryHandleMainThreadWindowIPC(raw, origin, pageURL) {
 		return
 	}
-	go w.handleIPCMessage(raw)
+	go w.handleNativeIPCMessage(raw, origin, pageURL)
 }
 
-func (w *Window) tryHandleMainThreadWindowIPC(raw []byte) bool {
+func (w *Window) onNavigationStarting(args *ICoreWebView2NavigationStartingEventArgs) {
+	if args == nil || w.app == nil {
+		return
+	}
+	navURL := args.GetUri()
+	if onNav := w.app.getOnNavigation(); onNav != nil {
+		req := core.NavigationRequest{
+			WindowLabel:    w.id,
+			URL:            navURL,
+			IsMainFrame:    true,
+			IsNewWindow:    false,
+			NavigationType: core.NavigationOther,
+		}
+		allow := callBoolCallbackSafe(w.app.Logger(), "on_navigation_panic", true, func() bool {
+			return onNav(req)
+		})
+		if !allow {
+			args.PutCancel(true)
+			return
+		}
+	}
+	w.mu.Lock()
+	w.lastNavURL = navURL
+	w.mu.Unlock()
+	if onLoad := w.app.getOnPageLoad(); onLoad != nil {
+		callVoidCallbackSafe(w.app.Logger(), "on_page_load_panic", func() {
+			onLoad(core.PageLoadEvent{
+				WindowLabel: w.id,
+				URL:         navURL,
+				Event:       core.PageLoadStarted,
+			})
+		})
+	}
+}
+
+func (w *Window) onNewWindowRequested(args *ICoreWebView2NewWindowRequestedEventArgs) {
+	if args == nil || w.app == nil {
+		return
+	}
+	targetURL := args.GetUri()
+	if onNav := w.app.getOnNavigation(); onNav != nil {
+		req := core.NavigationRequest{
+			WindowLabel:    w.id,
+			URL:            targetURL,
+			IsMainFrame:    true,
+			IsNewWindow:    true,
+			NavigationType: core.NavigationLinkClicked,
+		}
+		allow := callBoolCallbackSafe(w.app.Logger(), "on_navigation_panic", true, func() bool {
+			return onNav(req)
+		})
+		if !allow {
+			args.PutHandled(true)
+		}
+	}
+}
+
+func (w *Window) onDownloadStarting(args *ICoreWebView2DownloadStartingEventArgs) {
+	if args == nil || w.app == nil {
+		return
+	}
+	onDL := w.app.getOnDownload()
+	if onDL == nil {
+		return
+	}
+	op, err := args.GetDownloadOperation()
+	if err != nil || op == nil {
+		return
+	}
+	defer op.Release()
+
+	dlURL := op.GetUri()
+	defaultPath := args.GetResultFilePath()
+	suggested := ""
+	if defaultPath != "" {
+		suggested = filepath.Base(defaultPath)
+	}
+
+	decision := callDownloadCallbackSafe(w.app.Logger(), "on_download_panic", func() core.DownloadDecision {
+		return onDL(core.DownloadEvent{
+			Kind:              core.DownloadRequested,
+			WindowLabel:       w.id,
+			URL:               dlURL,
+			SuggestedFilename: suggested,
+			DestinationPath:   defaultPath,
+		})
+	})
+
+	if decision.Cancel {
+		args.PutCancel(true)
+		return
+	}
+	finalDest := defaultPath
+	if dest := strings.TrimSpace(decision.DestinationPath); dest != "" {
+		if pErr := args.PutResultFilePath(dest); pErr == nil {
+			finalDest = dest
+			args.PutHandled(true)
+		} else {
+			w.app.logger.Error("webview2_put_download_path_failed", "window", w.id, "path", dest, "error", pErr.Error())
+		}
+	}
+
+	// Keep op alive until download reaches a terminal state (COMPLETED or INTERRUPTED).
+	op.AddRef()
+	var (
+		tok      EventRegistrationToken
+		stateH   uintptr
+		doneOnce atomic.Bool
+	)
+	stateH = newCOMHandler(IIDCoreWebView2StateChangedEventHandler, func(_, _ uintptr) uintptr {
+		state := op.GetState()
+		if state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
+			return HRESULT_S_OK
+		}
+		if !doneOnce.CompareAndSwap(false, true) {
+			return HRESULT_S_OK
+		}
+		if tok.Value != 0 {
+			op.RemoveStateChanged(tok)
+		}
+		destPath := op.GetResultFilePath()
+		if destPath == "" {
+			destPath = finalDest
+		}
+		reason := op.GetInterruptReason()
+		op.Release()
+		if stateH != 0 {
+			comRelease(ptrFromUintptr(stateH))
+		}
+		ev := core.DownloadEvent{
+			Kind:              core.DownloadFinished,
+			WindowLabel:       w.id,
+			URL:               dlURL,
+			SuggestedFilename: suggested,
+			DestinationPath:   destPath,
+			Success:           state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED,
+		}
+		if !ev.Success {
+			ev.Error = fmt.Sprintf("download interrupted (reason=%d)", reason)
+		}
+		if cb := w.app.getOnDownload(); cb != nil {
+			callVoidCallbackSafe(w.app.Logger(), "on_download_panic", func() {
+				cb(ev)
+			})
+		}
+		return HRESULT_S_OK
+	})
+	var sErr error
+	tok, sErr = op.AddStateChanged(stateH)
+	if sErr != nil {
+		op.Release()
+		if stateH != 0 {
+			comRelease(ptrFromUintptr(stateH))
+		}
+	}
+}
+
+func callVoidCallbackSafe(logger interface{ Error(string, ...any) }, event string, fn func()) {
+	if fn == nil {
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil && logger != nil {
+			logger.Error(event, "panic", fmt.Sprintf("%v", r))
+		}
+	}()
+	fn()
+}
+
+func callDownloadCallbackSafe(logger interface{ Error(string, ...any) }, event string, fn func() core.DownloadDecision) (res core.DownloadDecision) {
+	res = core.DownloadDecision{}
+	if fn == nil {
+		return res
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			if logger != nil {
+				logger.Error(event, "panic", fmt.Sprintf("%v", r))
+			}
+			res = core.DownloadDecision{Cancel: true}
+		}
+	}()
+	return fn()
+}
+
+func (w *Window) authorizeNativeIPC(raw []byte, origin, pageURL string) (core.InvokeRequest, error) {
+	var req core.InvokeRequest
+	_ = json.Unmarshal(raw, &req)
+	if w.disableIPC {
+		return req, fmt.Errorf("%s: ipc permission denied: ipc disabled for window %q", ipc.ErrCodePermissionDenied, w.id)
+	}
+	if w.app != nil {
+		if pol := w.app.getIPCPolicy(); pol != nil && pol.IsActive() {
+			if err := pol.Authorize(w.id, origin, pageURL, req.Cmd); err != nil {
+				return req, fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
+			}
+		}
+	}
+	return req, nil
+}
+
+func (w *Window) tryHandleMainThreadWindowIPC(raw []byte, origin, pageURL string) bool {
 	var req core.InvokeRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return false
@@ -1349,19 +1729,61 @@ func (w *Window) tryHandleMainThreadWindowIPC(raw []byte) bool {
 	default:
 		return false
 	}
+	if _, authErr := w.authorizeNativeIPC(raw, origin, pageURL); authErr != nil {
+		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", req.Cmd, "error", authErr.Error())
+		w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
+		return true
+	}
 	resp, _ := w.app.handleBuiltinWindowCommand(w, req)
 	w.resolveIPC(resp)
 	return true
 }
 
 func (w *Window) handleIPCMessage(raw []byte) {
+	ctx := ipc.WithWindowLabel(context.Background(), ExtractIPCWindowLabel(raw, w.id))
+	if w.disableIPC || (w.app != nil && w.app.getIPCPolicy().IsActive()) {
+		if req, authErr := w.authorizeNativeIPC(raw, "", ""); authErr != nil {
+			if req.ID != "" {
+				w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
+			}
+			return
+		}
+		ctx = ipc.WithNativeWindowLabel(ctx, w.id)
+	}
+	w.dispatchIPCMessage(ctx, raw)
+}
+
+func (w *Window) handleNativeIPCMessage(raw []byte, origin, pageURL string) {
 	defer func() {
 		if r := recover(); r != nil {
 			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
 		}
 	}()
 
-	ctx := ipc.WithWindowLabel(context.Background(), ExtractIPCWindowLabel(raw, w.id))
+	if req, authErr := w.authorizeNativeIPC(raw, origin, pageURL); authErr != nil {
+		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", req.Cmd, "error", authErr.Error())
+		if req.ID != "" {
+			w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
+		}
+		return
+	}
+
+	ctx := ipc.WithNativeWindowLabel(context.Background(), w.id)
+	if origin != "" {
+		ctx = ipc.WithOrigin(ctx, origin)
+	}
+	if pageURL != "" {
+		ctx = ipc.WithPageURL(ctx, pageURL)
+	}
+	w.dispatchIPCMessage(ctx, raw)
+}
+
+func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
+		}
+	}()
 
 	if router := w.app.getRouter(); router != nil {
 		evalJS, err := router(ctx, raw)

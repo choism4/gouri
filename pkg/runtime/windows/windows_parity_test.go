@@ -5,8 +5,10 @@ package windows_test
 import (
 	"reflect"
 	"testing"
+	"unsafe"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	winrt "github.com/choism4/gouri/pkg/runtime/windows"
 )
 
@@ -89,5 +91,52 @@ func TestWindowsLifecycleOptionsAndDispatch(t *testing.T) {
 	exitAllowed = true
 	if got := app.RequestExit(); !got {
 		t.Fatalf("RequestExit() = false, want true when OnExitRequested returns true")
+	}
+}
+
+func TestWindowsWebViewSecurityOptionsAndCOMLayout(t *testing.T) {
+	policy := &ipc.IPCPolicy{
+		Rules: []ipc.CapabilityRule{
+			{
+				Windows:        []string{"main"},
+				AllowedOrigins:  []string{"gouri://*"},
+				AllowedCommands: []string{"ping"},
+			},
+		},
+	}
+
+	app, err := winrt.NewApp(
+		winrt.WithUserAgent("GouriTest/0.4"),
+		winrt.WithOnNavigation(func(req core.NavigationRequest) bool { return true }),
+		winrt.WithOnPageLoad(func(ev core.PageLoadEvent) {}),
+		winrt.WithOnDownload(func(ev core.DownloadEvent) core.DownloadDecision { return core.DownloadDecision{} }),
+		winrt.WithIPCPolicy(policy),
+	)
+	if err != nil {
+		t.Fatalf("NewApp with v0.4 options failed: %v", err)
+	}
+	app.SetIPCPolicy(policy)
+
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	if got := unsafe.Offsetof(winrt.ICoreWebView2Settings2Vtbl{}.PutUserAgent); got != 22*ptrSize {
+		t.Fatalf("PutUserAgent offset = %d, want %d", got, 22*ptrSize)
+	}
+	if got := unsafe.Offsetof(winrt.ICoreWebView2_4Vtbl{}.AddDownloadStarting); got != 75*ptrSize {
+		t.Fatalf("AddDownloadStarting offset = %d, want %d", got, 75*ptrSize)
+	}
+	if got := unsafe.Offsetof(winrt.ICoreWebView2NavigationStartingEventArgsVtbl{}.PutCancel); got != 8*ptrSize {
+		t.Fatalf("NavigationStarting.PutCancel offset = %d, want %d", got, 8*ptrSize)
+	}
+	if got := unsafe.Offsetof(winrt.ICoreWebView2DownloadStartingEventArgsVtbl{}.PutResultFilePath); got != 7*ptrSize {
+		t.Fatalf("DownloadStarting.PutResultFilePath offset = %d, want %d", got, 7*ptrSize)
+	}
+	if got := unsafe.Offsetof(winrt.ICoreWebView2DownloadOperationVtbl{}.GetState); got != 16*ptrSize {
+		t.Fatalf("DownloadOperation.GetState offset = %d, want %d", got, 16*ptrSize)
+	}
+	if winrt.IIDCoreWebView2_4.String() != "{20D02D59-6DF2-42DC-BD06-F98A694B1302}" {
+		t.Fatalf("unexpected IIDCoreWebView2_4: %s", winrt.IIDCoreWebView2_4.String())
+	}
+	if winrt.IIDCoreWebView2Settings2.String() != "{EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}" {
+		t.Fatalf("unexpected IIDCoreWebView2Settings2: %s", winrt.IIDCoreWebView2Settings2.String())
 	}
 }

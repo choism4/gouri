@@ -341,6 +341,104 @@ func (c *ICoreWebView2Controller) GetCoreWebView2() (*ICoreWebView2, error) {
 func (w *ICoreWebView2) AddRef() uint32  { return comAddRef(unsafe.Pointer(w)) }
 func (w *ICoreWebView2) Release() uint32 { return comRelease(unsafe.Pointer(w)) }
 
+func (w *ICoreWebView2) QueryInterface4() (*ICoreWebView2_4, error) {
+	if w == nil {
+		return nil, fmt.Errorf("nil ICoreWebView2")
+	}
+	var out *ICoreWebView2_4
+	iid := IIDCoreWebView2_4
+	r1, _, _ := syscall.SyscallN(
+		w.Vtbl.QueryInterface,
+		uintptr(unsafe.Pointer(w)),
+		uintptr(unsafe.Pointer(&iid)),
+		uintptr(unsafe.Pointer(&out)),
+	)
+	if !SucceededHRESULT(r1) || out == nil {
+		return nil, fmt.Errorf("QueryInterface(ICoreWebView2_4) failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return out, nil
+}
+
+func (w *ICoreWebView2) GetSource() string {
+	if w == nil {
+		return ""
+	}
+	var raw *uint16
+	r1, _, _ := syscall.SyscallN(w.Vtbl.GetSource, uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(&raw)))
+	if !SucceededHRESULT(r1) || raw == nil {
+		return ""
+	}
+	return takeCOMString(raw)
+}
+
+func (w *ICoreWebView2) AddNavigationStarting(handler uintptr) (EventRegistrationToken, error) {
+	var token EventRegistrationToken
+	r1, _, _ := syscall.SyscallN(
+		w.Vtbl.AddNavigationStarting,
+		uintptr(unsafe.Pointer(w)),
+		handler,
+		uintptr(unsafe.Pointer(&token)),
+	)
+	if !SucceededHRESULT(r1) {
+		return token, fmt.Errorf("AddNavigationStarting failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return token, nil
+}
+
+func (w *ICoreWebView2) RemoveNavigationStarting(token EventRegistrationToken) {
+	_, _, _ = syscall.SyscallN(
+		w.Vtbl.RemoveNavigationStarting,
+		uintptr(unsafe.Pointer(w)),
+		uintptr(token.Value),
+	)
+}
+
+func (w *ICoreWebView2) AddNewWindowRequested(handler uintptr) (EventRegistrationToken, error) {
+	var token EventRegistrationToken
+	r1, _, _ := syscall.SyscallN(
+		w.Vtbl.AddNewWindowRequested,
+		uintptr(unsafe.Pointer(w)),
+		handler,
+		uintptr(unsafe.Pointer(&token)),
+	)
+	if !SucceededHRESULT(r1) {
+		return token, fmt.Errorf("AddNewWindowRequested failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return token, nil
+}
+
+func (w *ICoreWebView2) RemoveNewWindowRequested(token EventRegistrationToken) {
+	_, _, _ = syscall.SyscallN(
+		w.Vtbl.RemoveNewWindowRequested,
+		uintptr(unsafe.Pointer(w)),
+		uintptr(token.Value),
+	)
+}
+
+func (w4 *ICoreWebView2_4) Release() uint32 { return comRelease(unsafe.Pointer(w4)) }
+
+func (w4 *ICoreWebView2_4) AddDownloadStarting(handler uintptr) (EventRegistrationToken, error) {
+	var token EventRegistrationToken
+	r1, _, _ := syscall.SyscallN(
+		w4.Vtbl.AddDownloadStarting,
+		uintptr(unsafe.Pointer(w4)),
+		handler,
+		uintptr(unsafe.Pointer(&token)),
+	)
+	if !SucceededHRESULT(r1) {
+		return token, fmt.Errorf("AddDownloadStarting failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return token, nil
+}
+
+func (w4 *ICoreWebView2_4) RemoveDownloadStarting(token EventRegistrationToken) {
+	_, _, _ = syscall.SyscallN(
+		w4.Vtbl.RemoveDownloadStarting,
+		uintptr(unsafe.Pointer(w4)),
+		uintptr(token.Value),
+	)
+}
+
 func (w *ICoreWebView2) GetSettings() (*ICoreWebView2Settings, error) {
 	var settings *ICoreWebView2Settings
 	r1, _, _ := syscall.SyscallN(
@@ -525,6 +623,56 @@ func (s *ICoreWebView2Settings) PutAreDevToolsEnabled(enabled bool) {
 		v = 1
 	}
 	_, _, _ = syscall.SyscallN(s.Vtbl.PutAreDevToolsEnabled, uintptr(unsafe.Pointer(s)), v)
+}
+
+func (s *ICoreWebView2Settings) QuerySettings2() (*ICoreWebView2Settings2, error) {
+	if s == nil {
+		return nil, fmt.Errorf("nil ICoreWebView2Settings")
+	}
+	var s2 *ICoreWebView2Settings2
+	iid := IIDCoreWebView2Settings2
+	r1, _, _ := syscall.SyscallN(
+		s.Vtbl.QueryInterface,
+		uintptr(unsafe.Pointer(s)),
+		uintptr(unsafe.Pointer(&iid)),
+		uintptr(unsafe.Pointer(&s2)),
+	)
+	if !SucceededHRESULT(r1) || s2 == nil {
+		return nil, fmt.Errorf("QueryInterface(ICoreWebView2Settings2) failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return s2, nil
+}
+
+func (s2 *ICoreWebView2Settings2) Release() uint32 { return comRelease(unsafe.Pointer(s2)) }
+
+func (s2 *ICoreWebView2Settings2) PutUserAgent(userAgent string) error {
+	uaPtr := utf16Ptr(userAgent)
+	r1, _, _ := syscall.SyscallN(
+		s2.Vtbl.PutUserAgent,
+		uintptr(unsafe.Pointer(s2)),
+		uintptr(unsafe.Pointer(uaPtr)),
+	)
+	runtime.KeepAlive(uaPtr)
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("PutUserAgent failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func (a *ICoreWebView2WebMessageReceivedEventArgs) GetSource() string {
+	if a == nil {
+		return ""
+	}
+	var raw *uint16
+	r1, _, _ := syscall.SyscallN(
+		a.Vtbl.GetSource,
+		uintptr(unsafe.Pointer(a)),
+		uintptr(unsafe.Pointer(&raw)),
+	)
+	if !SucceededHRESULT(r1) || raw == nil {
+		return ""
+	}
+	return takeCOMString(raw)
 }
 
 func (a *ICoreWebView2WebMessageReceivedEventArgs) TryGetWebMessageAsString() (string, bool) {
@@ -717,6 +865,189 @@ func (a *ICoreWebView2NavigationCompletedEventArgs) GetNavigationId() uint64 {
 		return 0
 	}
 	return id
+}
+
+func (a *ICoreWebView2NavigationStartingEventArgs) GetUri() string {
+	if a == nil {
+		return ""
+	}
+	var raw *uint16
+	r1, _, _ := syscall.SyscallN(a.Vtbl.GetUri, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
+	if !SucceededHRESULT(r1) || raw == nil {
+		return ""
+	}
+	return takeCOMString(raw)
+}
+
+func (a *ICoreWebView2NavigationStartingEventArgs) GetIsRedirected() bool {
+	if a == nil {
+		return false
+	}
+	var ok int32
+	r1, _, _ := syscall.SyscallN(a.Vtbl.GetIsRedirected, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&ok)))
+	return SucceededHRESULT(r1) && ok != 0
+}
+
+func (a *ICoreWebView2NavigationStartingEventArgs) PutCancel(cancel bool) {
+	if a == nil {
+		return
+	}
+	var v uintptr
+	if cancel {
+		v = 1
+	}
+	_, _, _ = syscall.SyscallN(a.Vtbl.PutCancel, uintptr(unsafe.Pointer(a)), v)
+}
+
+func (a *ICoreWebView2NewWindowRequestedEventArgs) GetUri() string {
+	if a == nil {
+		return ""
+	}
+	var raw *uint16
+	r1, _, _ := syscall.SyscallN(a.Vtbl.GetUri, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
+	if !SucceededHRESULT(r1) || raw == nil {
+		return ""
+	}
+	return takeCOMString(raw)
+}
+
+func (a *ICoreWebView2NewWindowRequestedEventArgs) PutHandled(handled bool) {
+	if a == nil {
+		return
+	}
+	var v uintptr
+	if handled {
+		v = 1
+	}
+	_, _, _ = syscall.SyscallN(a.Vtbl.PutHandled, uintptr(unsafe.Pointer(a)), v)
+}
+
+func (a *ICoreWebView2DownloadStartingEventArgs) GetDownloadOperation() (*ICoreWebView2DownloadOperation, error) {
+	if a == nil {
+		return nil, fmt.Errorf("nil DownloadStartingEventArgs")
+	}
+	var op *ICoreWebView2DownloadOperation
+	r1, _, _ := syscall.SyscallN(a.Vtbl.GetDownloadOperation, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&op)))
+	if !SucceededHRESULT(r1) || op == nil {
+		return nil, fmt.Errorf("GetDownloadOperation failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return op, nil
+}
+
+func (a *ICoreWebView2DownloadStartingEventArgs) PutCancel(cancel bool) {
+	if a == nil {
+		return
+	}
+	var v uintptr
+	if cancel {
+		v = 1
+	}
+	_, _, _ = syscall.SyscallN(a.Vtbl.PutCancel, uintptr(unsafe.Pointer(a)), v)
+}
+
+func (a *ICoreWebView2DownloadStartingEventArgs) GetResultFilePath() string {
+	if a == nil {
+		return ""
+	}
+	var raw *uint16
+	r1, _, _ := syscall.SyscallN(a.Vtbl.GetResultFilePath, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
+	if !SucceededHRESULT(r1) || raw == nil {
+		return ""
+	}
+	return takeCOMString(raw)
+}
+
+func (a *ICoreWebView2DownloadStartingEventArgs) PutResultFilePath(path string) error {
+	if a == nil {
+		return fmt.Errorf("nil DownloadStartingEventArgs")
+	}
+	pPtr := utf16Ptr(path)
+	r1, _, _ := syscall.SyscallN(a.Vtbl.PutResultFilePath, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(pPtr)))
+	runtime.KeepAlive(pPtr)
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("PutResultFilePath failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func (a *ICoreWebView2DownloadStartingEventArgs) PutHandled(handled bool) {
+	if a == nil {
+		return
+	}
+	var v uintptr
+	if handled {
+		v = 1
+	}
+	_, _, _ = syscall.SyscallN(a.Vtbl.PutHandled, uintptr(unsafe.Pointer(a)), v)
+}
+
+func (d *ICoreWebView2DownloadOperation) AddRef() uint32  { return comAddRef(unsafe.Pointer(d)) }
+func (d *ICoreWebView2DownloadOperation) Release() uint32 { return comRelease(unsafe.Pointer(d)) }
+
+func (d *ICoreWebView2DownloadOperation) AddStateChanged(handler uintptr) (EventRegistrationToken, error) {
+	var token EventRegistrationToken
+	r1, _, _ := syscall.SyscallN(
+		d.Vtbl.AddStateChanged,
+		uintptr(unsafe.Pointer(d)),
+		handler,
+		uintptr(unsafe.Pointer(&token)),
+	)
+	if !SucceededHRESULT(r1) {
+		return token, fmt.Errorf("AddStateChanged failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return token, nil
+}
+
+func (d *ICoreWebView2DownloadOperation) RemoveStateChanged(token EventRegistrationToken) {
+	_, _, _ = syscall.SyscallN(d.Vtbl.RemoveStateChanged, uintptr(unsafe.Pointer(d)), uintptr(token.Value))
+}
+
+func (d *ICoreWebView2DownloadOperation) GetUri() string {
+	if d == nil {
+		return ""
+	}
+	var raw *uint16
+	r1, _, _ := syscall.SyscallN(d.Vtbl.GetUri, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&raw)))
+	if !SucceededHRESULT(r1) || raw == nil {
+		return ""
+	}
+	return takeCOMString(raw)
+}
+
+func (d *ICoreWebView2DownloadOperation) GetResultFilePath() string {
+	if d == nil {
+		return ""
+	}
+	var raw *uint16
+	r1, _, _ := syscall.SyscallN(d.Vtbl.GetResultFilePath, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&raw)))
+	if !SucceededHRESULT(r1) || raw == nil {
+		return ""
+	}
+	return takeCOMString(raw)
+}
+
+func (d *ICoreWebView2DownloadOperation) GetState() uint32 {
+	if d == nil {
+		return COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED
+	}
+	var state uint32
+	r1, _, _ := syscall.SyscallN(d.Vtbl.GetState, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&state)))
+	if !SucceededHRESULT(r1) {
+		return COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED
+	}
+	return state
+}
+
+func (d *ICoreWebView2DownloadOperation) GetInterruptReason() uint32 {
+	if d == nil {
+		return 0
+	}
+	var reason uint32
+	r1, _, _ := syscall.SyscallN(d.Vtbl.GetInterruptReason, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&reason)))
+	if !SucceededHRESULT(r1) {
+		return 0
+	}
+	return reason
 }
 
 func (d *ICoreWebView2Deferral) Release() uint32 { return comRelease(unsafe.Pointer(d)) }

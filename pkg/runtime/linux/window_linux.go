@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -52,14 +53,43 @@ var (
 	menuActivateTrampolineOnce sync.Once
 	menuActivateTrampoline     uintptr
 
+	decidePolicyTrampolineOnce sync.Once
+	decidePolicyTrampoline     uintptr
+
+	loadChangedTrampolineOnce sync.Once
+	loadChangedTrampoline     uintptr
+
+	loadFailedTrampolineOnce sync.Once
+	loadFailedTrampoline     uintptr
+
+	webContextDLOnce       sync.Once
+	dlStartedTrampoline    uintptr
+	dlDecideDestTrampoline uintptr
+	dlFailedTrampoline     uintptr
+	dlFinishedTrampoline   uintptr
+
 	windowRegistryMu sync.RWMutex
 	windowNextID     atomic.Uintptr
 	windowByID       = make(map[uintptr]*Window)
+	windowByWebView  = make(map[uintptr]*Window)
+
+	dlRegistryMu sync.Mutex
+	dlStates     = make(map[uintptr]*linuxDownloadState)
 
 	menuActionMu     sync.RWMutex
 	menuActionNextID atomic.Uintptr
 	menuActions      = make(map[uintptr]menuActionBinding)
 )
+
+type linuxDownloadState struct {
+	win       *Window
+	libs      *nativeLibs
+	url       string
+	suggested string
+	destPath  string
+	errMsg    string
+	finished  bool
+}
 
 type menuActionBinding struct {
 	app  *App
@@ -81,13 +111,374 @@ func ensureScriptMsgTrampoline() uintptr {
 			if len(raw) == 0 {
 				return
 			}
-			if win.tryHandleMainThreadWindowIPC(raw) {
+			pageURL := ""
+			win.mu.Lock()
+			wv := win.webView
+			win.mu.Unlock()
+			if wv != 0 && win.libs != nil && win.libs.webkitWebViewGetURI != nil {
+				pageURL = win.libs.webkitWebViewGetURI(wv)
+			}
+			origin := ipc.OriginFromURL(pageURL)
+			if win.tryHandleMainThreadWindowIPC(raw, origin, pageURL) {
 				return
 			}
-			go win.handleIPCMessage(raw)
+			go win.handleNativeIPCMessage(raw, origin, pageURL)
 		})
 	})
 	return scriptMsgTrampoline
+}
+
+func mapWebKitNavigationType(t int32) core.NavigationType {
+	switch t {
+	case webkitNavigationTypeLinkClicked:
+		return core.NavigationLinkClicked
+	case webkitNavigationTypeFormSubmitted:
+		return core.NavigationFormSubmitted
+	case webkitNavigationTypeBackForward:
+		return core.NavigationBackForward
+	case webkitNavigationTypeReload:
+		return core.NavigationReload
+	case webkitNavigationTypeFormResubmitted:
+		return core.NavigationFormResubmit
+	default:
+		return core.NavigationOther
+	}
+}
+
+func ensureDecidePolicyTrampoline() uintptr {
+	decidePolicyTrampolineOnce.Do(func() {
+		decidePolicyTrampoline = purego.NewCallback(func(_wv, decision, decTypePtr, userData uintptr) uintptr {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win == nil || win.libs == nil || win.app == nil || decision == 0 {
+				return 0
+			}
+			l := win.libs
+			decType := int32(uint32(decTypePtr))
+			switch decType {
+			case webkitPolicyDecisionTypeNavigationAction, webkitPolicyDecisionTypeNewWindowAction:
+				onNav := win.app.getOnNavigation()
+				if onNav == nil || l.webkitNavigationPolicyDecisionGetNavigationAction == nil ||
+					l.webkitNavigationActionGetRequest == nil || l.webkitURIRequestGetURI == nil {
+					return 0
+				}
+				action := l.webkitNavigationPolicyDecisionGetNavigationAction(decision)
+				if action == 0 {
+					return 0
+				}
+				req := l.webkitNavigationActionGetRequest(action)
+				reqURL := ""
+				if req != 0 {
+					reqURL = l.webkitURIRequestGetURI(req)
+				}
+				navType := core.NavigationOther
+				if l.webkitNavigationActionGetNavigationType != nil {
+					navType = mapWebKitNavigationType(l.webkitNavigationActionGetNavigationType(action))
+				}
+				navReq := core.NavigationRequest{
+					WindowLabel:    win.id,
+					URL:            reqURL,
+					IsMainFrame:    true,
+					IsNewWindow:    decType == webkitPolicyDecisionTypeNewWindowAction,
+					NavigationType: navType,
+				}
+				allow := callBoolCallbackSafe(win.app.Logger(), "on_navigation_panic", true, func() bool {
+					return onNav(navReq)
+				})
+				if !allow && l.webkitPolicyDecisionIgnore != nil {
+					l.webkitPolicyDecisionIgnore(decision)
+					return 1
+				}
+				return 0
+			case webkitPolicyDecisionTypeResponse:
+				if win.app.getOnDownload() != nil && l.webkitResponsePolicyDecisionIsMimeTypeSupported != nil && l.webkitPolicyDecisionDownload != nil {
+					if l.webkitResponsePolicyDecisionIsMimeTypeSupported(decision) == 0 {
+						l.webkitPolicyDecisionDownload(decision)
+						return 1
+					}
+				}
+				return 0
+			default:
+				return 0
+			}
+		})
+	})
+	return decidePolicyTrampoline
+}
+
+func ensureLoadChangedTrampoline() uintptr {
+	loadChangedTrampolineOnce.Do(func() {
+		loadChangedTrampoline = purego.NewCallback(func(wv, loadEventPtr, userData uintptr) {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win == nil || win.app == nil {
+				return
+			}
+			onLoad := win.app.getOnPageLoad()
+			if onLoad == nil {
+				return
+			}
+			var evType core.PageLoadEventType
+			switch int32(uint32(loadEventPtr)) {
+			case webkitLoadStarted:
+				evType = core.PageLoadStarted
+			case webkitLoadFinished:
+				evType = core.PageLoadFinished
+			default:
+				return
+			}
+			curURL := ""
+			if wv != 0 && win.libs != nil && win.libs.webkitWebViewGetURI != nil {
+				curURL = win.libs.webkitWebViewGetURI(wv)
+			}
+			callVoidCallbackSafe(win.app.Logger(), "on_page_load_panic", func() {
+				onLoad(core.PageLoadEvent{
+					WindowLabel: win.id,
+					URL:         curURL,
+					Event:       evType,
+				})
+			})
+		})
+	})
+	return loadChangedTrampoline
+}
+
+func ensureLoadFailedTrampoline() uintptr {
+	loadFailedTrampolineOnce.Do(func() {
+		loadFailedTrampoline = purego.NewCallback(func(_wv, _loadEventPtr, failingURI, gerrPtr, userData uintptr) uintptr {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win == nil || win.app == nil {
+				return 0
+			}
+			onLoad := win.app.getOnPageLoad()
+			if onLoad == nil {
+				return 0
+			}
+			uriStr := ""
+			if failingURI != 0 {
+				uriStr = cStringToGo((*byte)(ptrFromUintptr(failingURI)))
+			}
+			errMsg := ""
+			errCode := 0
+			if gerrPtr != 0 {
+				ge := (*gErrorStruct)(ptrFromUintptr(gerrPtr))
+				errCode = int(ge.Code)
+				if ge.Message != nil {
+					errMsg = cStringToGo(ge.Message)
+				}
+			}
+			if errMsg == "" {
+				errMsg = "load failed"
+			}
+			callVoidCallbackSafe(win.app.Logger(), "on_page_load_panic", func() {
+				onLoad(core.PageLoadEvent{
+					WindowLabel: win.id,
+					URL:         uriStr,
+					Event:       core.PageLoadFailed,
+					Error:       errMsg,
+					ErrorCode:   errCode,
+				})
+			})
+			return 0
+		})
+	})
+	return loadFailedTrampoline
+}
+
+func ensureWebContextDownloads(l *nativeLibs) {
+	if l == nil || l.webkitWebContextGetDefault == nil || l.gSignalConnectData == nil {
+		return
+	}
+	webContextDLOnce.Do(func() {
+		dlStartedTrampoline = purego.NewCallback(func(_ctx, dl, _ud uintptr) {
+			if dl == 0 || l.webkitDownloadGetWebView == nil {
+				return
+			}
+			wv := l.webkitDownloadGetWebView(dl)
+			windowRegistryMu.RLock()
+			win := windowByWebView[wv]
+			windowRegistryMu.RUnlock()
+			if win == nil || win.app == nil || win.app.getOnDownload() == nil {
+				return
+			}
+			dlURL := ""
+			if l.webkitDownloadGetRequest != nil && l.webkitURIRequestGetURI != nil {
+				if req := l.webkitDownloadGetRequest(dl); req != 0 {
+					dlURL = l.webkitURIRequestGetURI(req)
+				}
+			}
+			suggested := ""
+			if l.webkitDownloadGetResponse != nil && l.webkitURIResponseGetSuggestedFilename != nil {
+				if resp := l.webkitDownloadGetResponse(dl); resp != 0 {
+					suggested = l.webkitURIResponseGetSuggestedFilename(resp)
+				}
+			}
+			l.gObjectRef(dl)
+			dlRegistryMu.Lock()
+			dlStates[dl] = &linuxDownloadState{
+				win:       win,
+				libs:      l,
+				url:       dlURL,
+				suggested: suggested,
+			}
+			dlRegistryMu.Unlock()
+			l.gSignalConnectData(dl, "decide-destination", dlDecideDestTrampoline, dl, 0, 0)
+			l.gSignalConnectData(dl, "failed", dlFailedTrampoline, dl, 0, 0)
+			l.gSignalConnectData(dl, "finished", dlFinishedTrampoline, dl, 0, 0)
+		})
+
+		dlDecideDestTrampoline = purego.NewCallback(func(dl, suggestedPtr, _ud uintptr) uintptr {
+			dlRegistryMu.Lock()
+			st := dlStates[dl]
+			dlRegistryMu.Unlock()
+			if st == nil || st.win == nil || st.win.app == nil {
+				return 0
+			}
+			onDL := st.win.app.getOnDownload()
+			if onDL == nil {
+				return 0
+			}
+			suggested := st.suggested
+			if suggestedPtr != 0 {
+				if s := cStringToGo((*byte)(ptrFromUintptr(suggestedPtr))); s != "" {
+					suggested = s
+					st.suggested = s
+				}
+			}
+			decision := callDownloadCallbackSafe(st.win.app.Logger(), "on_download_panic", func() core.DownloadDecision {
+				return onDL(core.DownloadEvent{
+					Kind:              core.DownloadRequested,
+					WindowLabel:       st.win.id,
+					URL:               st.url,
+					SuggestedFilename: suggested,
+				})
+			})
+			if decision.Cancel {
+				if st.libs.webkitDownloadCancel != nil {
+					st.libs.webkitDownloadCancel(dl)
+				}
+				return 1
+			}
+			if dest := strings.TrimSpace(decision.DestinationPath); dest != "" && st.libs.webkitDownloadSetDestination != nil {
+				fileURI := pathToFileURI(dest)
+				if st.libs.webkitDownloadSetAllowOverwrite != nil {
+					st.libs.webkitDownloadSetAllowOverwrite(dl, 1)
+				}
+				st.libs.webkitDownloadSetDestination(dl, fileURI)
+				st.destPath = dest
+				return 1
+			}
+			return 0
+		})
+
+		dlFailedTrampoline = purego.NewCallback(func(dl, gerrPtr, _ud uintptr) {
+			dlRegistryMu.Lock()
+			st := dlStates[dl]
+			dlRegistryMu.Unlock()
+			if st == nil {
+				return
+			}
+			if gerrPtr != 0 {
+				ge := (*gErrorStruct)(ptrFromUintptr(gerrPtr))
+				if ge.Message != nil {
+					st.errMsg = cStringToGo(ge.Message)
+				}
+			}
+			if st.errMsg == "" {
+				st.errMsg = "download failed"
+			}
+		})
+
+		dlFinishedTrampoline = purego.NewCallback(func(dl, _ud uintptr) {
+			dlRegistryMu.Lock()
+			st := dlStates[dl]
+			delete(dlStates, dl)
+			dlRegistryMu.Unlock()
+			if st == nil {
+				return
+			}
+			defer st.libs.gObjectUnref(dl)
+			if st.finished || st.win == nil || st.win.app == nil {
+				return
+			}
+			st.finished = true
+			destPath := st.destPath
+			if destPath == "" && st.libs.webkitDownloadGetDestination != nil {
+				destPath = fileURIToPath(st.libs.webkitDownloadGetDestination(dl))
+			}
+			onDL := st.win.app.getOnDownload()
+			if onDL == nil {
+				return
+			}
+			callVoidCallbackSafe(st.win.app.Logger(), "on_download_panic", func() {
+				onDL(core.DownloadEvent{
+					Kind:              core.DownloadFinished,
+					WindowLabel:       st.win.id,
+					URL:               st.url,
+					SuggestedFilename: st.suggested,
+					DestinationPath:   destPath,
+					Success:           st.errMsg == "",
+					Error:             st.errMsg,
+				})
+			})
+		})
+
+		if webCtx := l.webkitWebContextGetDefault(); webCtx != 0 {
+			l.gSignalConnectData(webCtx, "download-started", dlStartedTrampoline, 0, 0, 0)
+		}
+	})
+}
+
+func pathToFileURI(p string) string {
+	if strings.HasPrefix(p, "file://") {
+		return p
+	}
+	abs, err := filepath.Abs(p)
+	if err == nil {
+		p = abs
+	}
+	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(p)}).String()
+}
+
+func fileURIToPath(raw string) string {
+	if !strings.HasPrefix(raw, "file://") {
+		return raw
+	}
+	if u, err := url.Parse(raw); err == nil && u.Path != "" {
+		return u.Path
+	}
+	return raw
+}
+
+func callVoidCallbackSafe(logger interface{ Error(string, ...any) }, event string, fn func()) {
+	if fn == nil {
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil && logger != nil {
+			logger.Error(event, "panic", fmt.Sprintf("%v", r))
+		}
+	}()
+	fn()
+}
+
+func callDownloadCallbackSafe(logger interface{ Error(string, ...any) }, event string, fn func() core.DownloadDecision) (res core.DownloadDecision) {
+	if fn == nil {
+		return res
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			if logger != nil {
+				logger.Error(event, "panic", fmt.Sprintf("%v", r))
+			}
+			res = core.DownloadDecision{Cancel: true}
+		}
+	}()
+	return fn()
 }
 
 func ensureDestroyTrampoline() uintptr {
@@ -286,9 +677,11 @@ func extractWebKitScriptMessage(l *nativeLibs, jsResult uintptr) []byte {
 
 // Window implements core.Window backed by GTK3 GtkWindow + WebKitGTK WebKitWebView.
 type Window struct {
-	id   string
-	app  *App
-	libs *nativeLibs
+	id         string
+	app        *App
+	libs       *nativeLibs
+	userAgent  string
+	disableIPC bool
 
 	mu              sync.Mutex
 	closed          bool
@@ -1128,7 +1521,7 @@ func (w *Window) Close() error {
 	w.menuActionIDs = nil
 	w.mu.Unlock()
 
-	cleanupWindowRegistry(regID, menuIDs)
+	cleanupWindowRegistry(regID, webView, menuIDs)
 	remaining := w.app.removeWindow(w)
 
 	w.runOnMain(func() {
@@ -1148,6 +1541,7 @@ func (w *Window) cleanupFromDestroySignal() {
 	}
 	w.closed = true
 	regID := w.regID
+	webView := w.webView
 	ucc := w.ucc
 	msgSig := w.msgSignalID
 	menuIDs := w.menuActionIDs
@@ -1161,7 +1555,7 @@ func (w *Window) cleanupFromDestroySignal() {
 	w.menuActionIDs = nil
 	w.mu.Unlock()
 
-	cleanupWindowRegistry(regID, menuIDs)
+	cleanupWindowRegistry(regID, webView, menuIDs)
 	remaining := w.app.removeWindow(w)
 	cleanupGTKWindow(w.libs, 0, 0, ucc, msgSig, 0, nil, nil, false)
 	if remaining == 0 && w.app.running.Load() {
@@ -1169,10 +1563,15 @@ func (w *Window) cleanupFromDestroySignal() {
 	}
 }
 
-func cleanupWindowRegistry(regID uintptr, menuIDs []uintptr) {
-	if regID != 0 {
+func cleanupWindowRegistry(regID, webView uintptr, menuIDs []uintptr) {
+	if regID != 0 || webView != 0 {
 		windowRegistryMu.Lock()
-		delete(windowByID, regID)
+		if regID != 0 {
+			delete(windowByID, regID)
+		}
+		if webView != 0 {
+			delete(windowByWebView, webView)
+		}
 		windowRegistryMu.Unlock()
 	}
 	if len(menuIDs) > 0 {
@@ -1191,8 +1590,8 @@ func cleanupGTKWindow(l *nativeLibs, gtkWin, webView, ucc, msgSig, destroySig ui
 	if ucc != 0 {
 		if msgSig != 0 {
 			l.gSignalHandlerDisconnect(ucc, msgSig)
+			l.webkitUserContentManagerUnregisterScriptMessage(ucc, gouriMessageHandlerName)
 		}
-		l.webkitUserContentManagerUnregisterScriptMessage(ucc, gouriMessageHandlerName)
 		l.gObjectUnref(ucc)
 	}
 	if webView != 0 {
@@ -1229,14 +1628,67 @@ func (w *Window) runOnMain(fn func()) {
 	DispatchMainAsync(fn)
 }
 
+func (w *Window) authorizeNativeIPC(raw []byte, origin, pageURL string) (core.InvokeRequest, error) {
+	var req core.InvokeRequest
+	_ = json.Unmarshal(raw, &req)
+	if w.disableIPC {
+		return req, fmt.Errorf("%s: ipc permission denied: ipc disabled for window %q", ipc.ErrCodePermissionDenied, w.id)
+	}
+	if w.app != nil {
+		if pol := w.app.getIPCPolicy(); pol != nil && pol.IsActive() {
+			if err := pol.Authorize(w.id, origin, pageURL, req.Cmd); err != nil {
+				return req, fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
+			}
+		}
+	}
+	return req, nil
+}
+
 func (w *Window) handleIPCMessage(raw []byte) {
+	ctx := ipc.WithWindowLabel(context.Background(), extractWindowLabelFromIPC(raw, w.id))
+	if w.disableIPC || (w.app != nil && w.app.getIPCPolicy().IsActive()) {
+		if req, authErr := w.authorizeNativeIPC(raw, "", ""); authErr != nil {
+			if req.ID != "" {
+				w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
+			}
+			return
+		}
+		ctx = ipc.WithNativeWindowLabel(ctx, w.id)
+	}
+	w.dispatchIPCMessage(ctx, raw)
+}
+
+func (w *Window) handleNativeIPCMessage(raw []byte, origin, pageURL string) {
 	defer func() {
 		if r := recover(); r != nil {
 			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
 		}
 	}()
 
-	ctx := ipc.WithWindowLabel(context.Background(), extractWindowLabelFromIPC(raw, w.id))
+	if req, authErr := w.authorizeNativeIPC(raw, origin, pageURL); authErr != nil {
+		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", req.Cmd, "error", authErr.Error())
+		if req.ID != "" {
+			w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
+		}
+		return
+	}
+
+	ctx := ipc.WithNativeWindowLabel(context.Background(), w.id)
+	if origin != "" {
+		ctx = ipc.WithOrigin(ctx, origin)
+	}
+	if pageURL != "" {
+		ctx = ipc.WithPageURL(ctx, pageURL)
+	}
+	w.dispatchIPCMessage(ctx, raw)
+}
+
+func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
+		}
+	}()
 
 	if router := w.app.getRouter(); router != nil {
 		evalJS, err := router(ctx, raw)
@@ -1303,7 +1755,7 @@ func (w *Window) resolveIPC(resp core.InvokeResponse) {
 	}
 }
 
-func (w *Window) tryHandleMainThreadWindowIPC(raw []byte) bool {
+func (w *Window) tryHandleMainThreadWindowIPC(raw []byte, origin, pageURL string) bool {
 	var req core.InvokeRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return false
@@ -1313,6 +1765,11 @@ func (w *Window) tryHandleMainThreadWindowIPC(raw []byte) bool {
 		"plugin:window|toggle_maximize", "__gouri_internal_toggle_maximize":
 	default:
 		return false
+	}
+	if _, authErr := w.authorizeNativeIPC(raw, origin, pageURL); authErr != nil {
+		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", req.Cmd, "error", authErr.Error())
+		w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
+		return true
 	}
 	resp, _ := w.app.handleBuiltinWindowCommand(w, req)
 	w.resolveIPC(resp)
@@ -1334,43 +1791,69 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	menuItems := cloneMenuItems(a.menuItems)
 	smokeTest := a.smokeTest
 	devMode := a.devMode
+	defaultUA := a.userAgent
+	policy := a.ipcPolicy
 	a.mu.RUnlock()
 
 	for scheme, handler := range schemes {
 		registerSchemeOnWebContext(l, scheme, handler)
 	}
 
+	ipcDisabled := opts.DisableIPC || (policy != nil && !policy.ShouldInjectBridge(opts.Label))
+
 	ucc := l.webkitUserContentManagerNew()
 	if ucc == 0 {
 		return nil, errors.New("linux: webkit_user_content_manager_new returned nil")
 	}
 
-	if l.webkitUserContentManagerRegisterScriptMessage(ucc, gouriMessageHandlerName) == 0 {
-		l.gObjectUnref(ucc)
-		return nil, errors.New("linux: webkit_user_content_manager_register_script_message_handler failed")
-	}
+	if !ipcDisabled {
+		if l.webkitUserContentManagerRegisterScriptMessage(ucc, gouriMessageHandlerName) == 0 {
+			l.gObjectUnref(ucc)
+			return nil, errors.New("linux: webkit_user_content_manager_register_script_message_handler failed")
+		}
 
-	for _, src := range buildWindowInitScripts(opts.Label, initScripts) {
-		script := l.webkitUserScriptNew(
-			src,
-			webkitUserContentInjectTopFrame,
-			webkitUserScriptInjectAtDocumentStart,
-			0,
-			0,
-		)
-		if script != 0 {
-			l.webkitUserContentManagerAddScript(ucc, script)
-			l.webkitUserScriptUnref(script)
+		addScript := func(src string) {
+			script := l.webkitUserScriptNew(
+				src,
+				webkitUserContentInjectTopFrame,
+				webkitUserScriptInjectAtDocumentStart,
+				0,
+				0,
+			)
+			if script != 0 {
+				l.webkitUserContentManagerAddScript(ucc, script)
+				l.webkitUserScriptUnref(script)
+			}
+		}
+		allScripts := buildWindowInitScripts(opts.Label, initScripts)
+		if policy != nil {
+			if allowedOrigins, restricted := policy.AllowedOriginsForWindow(opts.Label); restricted {
+				addScript(ipc.BuildOriginCheckedBootstrap(allowedOrigins, allScripts))
+			} else {
+				for _, src := range allScripts {
+					addScript(src)
+				}
+			}
+		} else {
+			for _, src := range allScripts {
+				addScript(src)
+			}
 		}
 	}
 
 	webView := l.webkitWebViewNewWithUserContentManager(ucc)
 	if webView == 0 {
-		l.webkitUserContentManagerUnregisterScriptMessage(ucc, gouriMessageHandlerName)
+		if !ipcDisabled {
+			l.webkitUserContentManagerUnregisterScriptMessage(ucc, gouriMessageHandlerName)
+		}
 		l.gObjectUnref(ucc)
 		return nil, errors.New("linux: webkit_web_view_new_with_user_content_manager returned nil")
 	}
 
+	ua := strings.TrimSpace(opts.UserAgent)
+	if ua == "" {
+		ua = strings.TrimSpace(defaultUA)
+	}
 	if l.webkitWebViewGetSettings != nil {
 		if settings := l.webkitWebViewGetSettings(webView); settings != 0 {
 			if l.webkitSettingsSetEnableJavaScript != nil {
@@ -1378,6 +1861,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			}
 			if l.webkitSettingsSetMediaPlaybackRequiresUserGesture != nil {
 				l.webkitSettingsSetMediaPlaybackRequiresUserGesture(settings, 0)
+			}
+			if ua != "" && l.webkitSettingsSetUserAgent != nil {
+				l.webkitSettingsSetUserAgent(settings, ua)
 			}
 			if devMode && l.webkitSettingsSetEnableDeveloperExtras != nil {
 				l.webkitSettingsSetEnableDeveloperExtras(settings, 1)
@@ -1390,7 +1876,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 
 	gtkWin := l.gtkWindowNew(gtkWindowToplevel)
 	if gtkWin == 0 {
-		l.webkitUserContentManagerUnregisterScriptMessage(ucc, gouriMessageHandlerName)
+		if !ipcDisabled {
+			l.webkitUserContentManagerUnregisterScriptMessage(ucc, gouriMessageHandlerName)
+		}
 		l.gObjectUnref(ucc)
 		return nil, errors.New("linux: gtk_window_new returned nil")
 	}
@@ -1440,13 +1928,15 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 
 	w := &Window{
-		id:      opts.Label,
-		app:     a,
-		libs:    l,
-		regID:   regID,
-		gtkWin:  gtkWin,
-		webView: webView,
-		ucc:     ucc,
+		id:         opts.Label,
+		app:        a,
+		libs:       l,
+		userAgent:  ua,
+		disableIPC: opts.DisableIPC,
+		regID:      regID,
+		gtkWin:     gtkWin,
+		webView:    webView,
+		ucc:        ucc,
 	}
 
 	if len(menuItems) > 0 && l.gtkMenuBarNew != nil {
@@ -1468,16 +1958,19 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 
 	windowRegistryMu.Lock()
 	windowByID[regID] = w
+	windowByWebView[webView] = w
 	windowRegistryMu.Unlock()
 
-	w.msgSignalID = l.gSignalConnectData(
-		ucc,
-		"script-message-received::"+gouriMessageHandlerName,
-		ensureScriptMsgTrampoline(),
-		regID,
-		0,
-		0,
-	)
+	if !ipcDisabled {
+		w.msgSignalID = l.gSignalConnectData(
+			ucc,
+			"script-message-received::"+gouriMessageHandlerName,
+			ensureScriptMsgTrampoline(),
+			regID,
+			0,
+			0,
+		)
+	}
 	w.destroySigID = l.gSignalConnectData(
 		gtkWin,
 		"destroy",
@@ -1486,6 +1979,14 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		0,
 		0,
 	)
+
+	// Connect WebKitGTK navigation, lifecycle, and download signals.
+	w.webViewSigIDs = append(w.webViewSigIDs,
+		l.gSignalConnectData(webView, "decide-policy", ensureDecidePolicyTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(webView, "load-changed", ensureLoadChangedTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(webView, "load-failed", ensureLoadFailedTrampoline(), regID, 0, 0),
+	)
+	ensureWebContextDownloads(l)
 
 	// Connect window lifecycle, focus, geometry, state, and drag-and-drop signals.
 	w.winSigIDs = append(w.winSigIDs,

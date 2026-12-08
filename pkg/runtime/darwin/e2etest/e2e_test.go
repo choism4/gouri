@@ -44,6 +44,8 @@ func TestMain(m *testing.M) {
 		os.Exit(runE2EMultiWindowPluginsChild())
 	case "runtime_primitives":
 		os.Exit(runE2ERuntimePrimitivesChild())
+	case "webview_security":
+		os.Exit(runE2EWebViewSecurityChild())
 	default:
 		os.Exit(m.Run())
 	}

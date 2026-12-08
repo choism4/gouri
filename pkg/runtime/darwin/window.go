@@ -226,8 +226,9 @@ var (
 
 // Window implements core.Window backed by macOS NSWindow + WKWebView.
 type Window struct {
-	id  string
-	app *App
+	id         string
+	app        *App
+	disableIPC bool
 
 	mu              sync.Mutex
 	closed          bool
@@ -237,7 +238,39 @@ type Window struct {
 	ucc             pureobjc.ID
 	msgHandler      pureobjc.ID
 	winDelegate     pureobjc.ID
+	navDelegate     pureobjc.ID
+	uiDelegate      pureobjc.ID
+	lastNavURL      string
 	trafficLightPos *objc.NSPoint
+}
+
+func (w *Window) hasUIDelegate() bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	has := w.uiDelegate != 0
+	w.mu.Unlock()
+	return has
+}
+
+func (w *Window) setLastNavURL(rawURL string) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	w.lastNavURL = rawURL
+	w.mu.Unlock()
+}
+
+func (w *Window) getLastNavURL() string {
+	if w == nil {
+		return ""
+	}
+	w.mu.Lock()
+	u := w.lastNavURL
+	w.mu.Unlock()
+	return u
 }
 
 // ID returns the window label/identifier.
@@ -976,18 +1009,22 @@ func (w *Window) Close() error {
 	ucc := w.ucc
 	mh := w.msgHandler
 	del := w.winDelegate
+	navDel := w.navDelegate
+	uiDel := w.uiDelegate
 	w.nsWindow = 0
 	w.contentView = 0
 	w.webView = 0
 	w.ucc = 0
 	w.msgHandler = 0
 	w.winDelegate = 0
+	w.navDelegate = 0
+	w.uiDelegate = 0
 	w.mu.Unlock()
 
 	remaining := w.app.removeWindow(w)
 
 	w.runOnMain(func() {
-		cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, true)
+		cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, true)
 	})
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
@@ -1008,22 +1045,26 @@ func (w *Window) cleanupFromDelegate() {
 	ucc := w.ucc
 	mh := w.msgHandler
 	del := w.winDelegate
+	navDel := w.navDelegate
+	uiDel := w.uiDelegate
 	w.nsWindow = 0
 	w.contentView = 0
 	w.webView = 0
 	w.ucc = 0
 	w.msgHandler = 0
 	w.winDelegate = 0
+	w.navDelegate = 0
+	w.uiDelegate = 0
 	w.mu.Unlock()
 
 	remaining := w.app.removeWindow(w)
-	cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, false)
+	cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, false)
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
 	}
 }
 
-func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del pureobjc.ID, closeWindow bool) {
+func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel pureobjc.ID, closeWindow bool) {
 	if ucc != 0 {
 		ucc.Send(objc.Sel("removeScriptMessageHandlerForName:"), objc.NSString(gouriMessageHandlerName))
 	}
@@ -1037,6 +1078,16 @@ func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del pureobjc.ID, closeWindow b
 		delete(delegateWindows, del)
 		winDelegateMu.Unlock()
 	}
+	if navDel != 0 {
+		navDelegateMu.Lock()
+		delete(navDelegateWindows, navDel)
+		navDelegateMu.Unlock()
+	}
+	if uiDel != 0 {
+		uiDelegateMu.Lock()
+		delete(uiDelegateWindows, uiDel)
+		uiDelegateMu.Unlock()
+	}
 	if nsWin != 0 {
 		nsWin.Send(objc.Sel("setDelegate:"), pureobjc.ID(0))
 		if closeWindow {
@@ -1045,12 +1096,16 @@ func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del pureobjc.ID, closeWindow b
 		nsWin.Send(objc.Sel("setContentView:"), pureobjc.ID(0))
 	}
 	if wv != 0 {
+		wv.Send(objc.Sel("setNavigationDelegate:"), pureobjc.ID(0))
+		wv.Send(objc.Sel("setUIDelegate:"), pureobjc.ID(0))
 		unregisterDragView(wv)
 		wv.Send(objc.Sel("removeFromSuperview"))
 	}
 	objc.Release(ucc)
 	objc.Release(mh)
 	objc.Release(del)
+	objc.Release(navDel)
+	objc.Release(uiDel)
 	objc.Release(wv)
 	objc.Release(cv)
 	objc.Release(nsWin)
@@ -1079,14 +1134,68 @@ func (w *Window) extractIPCWindowLabel(raw []byte) string {
 	return core.DefaultWindowLabel
 }
 
+func (w *Window) authorizeNativeIPC(raw []byte, origin, pageURL string) (core.InvokeRequest, error) {
+	var req core.InvokeRequest
+	_ = json.Unmarshal(raw, &req)
+
+	if w.disableIPC {
+		return req, fmt.Errorf("%s: ipc permission denied: ipc disabled for window %q", ipc.ErrCodePermissionDenied, w.id)
+	}
+	if w.app != nil {
+		if pol := w.app.getIPCPolicy(); pol != nil && pol.IsActive() {
+			if err := pol.Authorize(w.id, origin, pageURL, req.Cmd); err != nil {
+				return req, fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
+			}
+		}
+	}
+	return req, nil
+}
+
 func (w *Window) handleIPCMessage(raw []byte) {
+	ctx := ipc.WithWindowLabel(context.Background(), w.extractIPCWindowLabel(raw))
+	if w.disableIPC || (w.app != nil && w.app.getIPCPolicy().IsActive()) {
+		if req, authErr := w.authorizeNativeIPC(raw, "", ""); authErr != nil {
+			if req.ID != "" {
+				w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
+			}
+			return
+		}
+		ctx = ipc.WithNativeWindowLabel(ctx, w.id)
+	}
+	w.dispatchIPCMessage(ctx, raw)
+}
+
+func (w *Window) handleNativeIPCMessage(raw []byte, origin, pageURL string) {
 	defer func() {
 		if r := recover(); r != nil {
 			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
 		}
 	}()
 
-	ctx := ipc.WithWindowLabel(context.Background(), w.extractIPCWindowLabel(raw))
+	if req, authErr := w.authorizeNativeIPC(raw, origin, pageURL); authErr != nil {
+		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", req.Cmd, "error", authErr.Error())
+		if req.ID != "" {
+			w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
+		}
+		return
+	}
+
+	ctx := ipc.WithNativeWindowLabel(context.Background(), w.id)
+	if origin != "" {
+		ctx = ipc.WithOrigin(ctx, origin)
+	}
+	if pageURL != "" {
+		ctx = ipc.WithPageURL(ctx, pageURL)
+	}
+	w.dispatchIPCMessage(ctx, raw)
+}
+
+func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
+		}
+	}()
 
 	if router := w.app.getRouter(); router != nil {
 		evalJS, err := router(ctx, raw)
@@ -1190,11 +1299,15 @@ func invokeWithRecover(ctx context.Context, handler core.InvokeHandler, args jso
 }
 
 func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
-	mhCls, err := ensureMsgHandlerClass()
+	delCls, err := ensureWindowDelegateClass()
 	if err != nil {
 		return nil, err
 	}
-	delCls, err := ensureWindowDelegateClass()
+	navDelCls, err := ensureNavDelegateClass()
+	if err != nil {
+		return nil, err
+	}
+	uiDelCls, err := ensureUIDelegateClass()
 	if err != nil {
 		return nil, err
 	}
@@ -1202,6 +1315,17 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	wvCls, err := ensureDragWebViewClass()
 	if err != nil {
 		return nil, err
+	}
+
+	policy := a.getIPCPolicy()
+	ipcDisabled := opts.DisableIPC || (policy != nil && !policy.ShouldInjectBridge(opts.Label))
+
+	var mhCls pureobjc.Class
+	if !ipcDisabled {
+		mhCls, err = ensureMsgHandlerClass()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	cfg := pureobjc.ID(objc.Class("WKWebViewConfiguration")).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
@@ -1226,6 +1350,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		objcSchemes[k] = v
 	}
 	initScripts := append([]string(nil), a.initScripts...)
+	defaultUA := a.userAgent
 	a.mu.Unlock()
 
 	setSchemeSel := objc.Sel("setURLSchemeHandler:forURLScheme:")
@@ -1251,32 +1376,48 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		return nil, errors.New("WKWebViewConfiguration userContentController is nil")
 	}
 
-	mh := pureobjc.ID(mhCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
-	if mh == 0 {
-		return nil, errors.New("alloc GouriScriptMessageHandler failed")
-	}
-	ucc.Send(objc.Sel("addScriptMessageHandler:name:"), mh, objc.NSString(gouriMessageHandlerName))
-
-	addUserScript := func(source string) {
-		script := pureobjc.ID(objc.Class("WKUserScript")).Send(objc.Sel("alloc")).Send(
-			objc.Sel("initWithSource:injectionTime:forMainFrameOnly:"),
-			objc.NSString(source),
-			wkUserScriptInjectionTimeAtDocumentStart,
-			true,
-		)
-		if script != 0 {
-			ucc.Send(objc.Sel("addUserScript:"), script)
-			objc.Release(script)
+	var mh pureobjc.ID
+	if !ipcDisabled {
+		mh = pureobjc.ID(mhCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+		if mh == 0 {
+			return nil, errors.New("alloc GouriScriptMessageHandler failed")
 		}
-	}
-	labelJSON, err := json.Marshal(opts.Label)
-	if err != nil {
-		labelJSON = []byte(`"main"`)
-	}
-	addUserScript(fmt.Sprintf("window.__GOURI_WINDOW_LABEL__ = %s;", sanitizeJSONForEval(labelJSON)))
-	addUserScript(defaultInternalsScript)
-	for _, s := range initScripts {
-		addUserScript(s)
+		ucc.Send(objc.Sel("addScriptMessageHandler:name:"), mh, objc.NSString(gouriMessageHandlerName))
+
+		addUserScript := func(source string) {
+			script := pureobjc.ID(objc.Class("WKUserScript")).Send(objc.Sel("alloc")).Send(
+				objc.Sel("initWithSource:injectionTime:forMainFrameOnly:"),
+				objc.NSString(source),
+				wkUserScriptInjectionTimeAtDocumentStart,
+				true,
+			)
+			if script != 0 {
+				ucc.Send(objc.Sel("addUserScript:"), script)
+				objc.Release(script)
+			}
+		}
+		labelJSON, err := json.Marshal(opts.Label)
+		if err != nil {
+			labelJSON = []byte(`"main"`)
+		}
+		labelScript := fmt.Sprintf("window.__GOURI_WINDOW_LABEL__ = %s;", sanitizeJSONForEval(labelJSON))
+		allScripts := make([]string, 0, 2+len(initScripts))
+		allScripts = append(allScripts, labelScript, defaultInternalsScript)
+		allScripts = append(allScripts, initScripts...)
+
+		if policy != nil {
+			if allowedOrigins, restricted := policy.AllowedOriginsForWindow(opts.Label); restricted {
+				addUserScript(ipc.BuildOriginCheckedBootstrap(allowedOrigins, allScripts))
+			} else {
+				for _, s := range allScripts {
+					addUserScript(s)
+				}
+			}
+		} else {
+			for _, s := range allScripts {
+				addUserScript(s)
+			}
+		}
 	}
 
 	styleMask := computeWindowStyleMask(opts)
@@ -1322,25 +1463,43 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 	webView.Send(objc.Sel("setAutoresizingMask:"), nsViewWidthSizable|nsViewHeightSizable)
 
+	ua := strings.TrimSpace(opts.UserAgent)
+	if ua == "" {
+		ua = strings.TrimSpace(defaultUA)
+	}
+	if ua != "" {
+		uaSel := objc.Sel("setCustomUserAgent:")
+		if objc.RespondsToSelector(webView, uaSel) {
+			webView.Send(uaSel, objc.NSString(ua))
+		}
+	}
+
 	// Retain the actual WKUserContentController owned by the instantiated WKWebView.
 	actualUCC := objc.Retain(webView.Send(objc.Sel("configuration")).Send(objc.Sel("userContentController")))
 
 	winDel := pureobjc.ID(delCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+	navDel := pureobjc.ID(navDelCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+	uiDel := pureobjc.ID(uiDelCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
 
 	w := &Window{
 		id:          opts.Label,
 		app:         a,
+		disableIPC:  ipcDisabled,
 		nsWindow:    nsWin,
 		contentView: containerView,
 		webView:     webView,
 		ucc:         actualUCC,
 		msgHandler:  mh,
 		winDelegate: winDel,
+		navDelegate: navDel,
+		uiDelegate:  uiDel,
 	}
 
-	msgHandlerMu.Lock()
-	msgHandlerWindows[mh] = w
-	msgHandlerMu.Unlock()
+	if mh != 0 {
+		msgHandlerMu.Lock()
+		msgHandlerWindows[mh] = w
+		msgHandlerMu.Unlock()
+	}
 
 	registerDragView(webView, w)
 
@@ -1349,6 +1508,18 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		delegateWindows[winDel] = w
 		winDelegateMu.Unlock()
 		nsWin.Send(objc.Sel("setDelegate:"), winDel)
+	}
+	if navDel != 0 {
+		navDelegateMu.Lock()
+		navDelegateWindows[navDel] = w
+		navDelegateMu.Unlock()
+		webView.Send(objc.Sel("setNavigationDelegate:"), navDel)
+	}
+	if uiDel != 0 {
+		uiDelegateMu.Lock()
+		uiDelegateWindows[uiDel] = w
+		uiDelegateMu.Unlock()
+		webView.Send(objc.Sel("setUIDelegate:"), uiDel)
 	}
 
 	containerView.Send(objc.Sel("addSubview:"), webView)
@@ -1434,7 +1605,7 @@ func ensureMsgHandlerClass() (pureobjc.Class, error) {
 							msgHandlerMu.RLock()
 							win := msgHandlerWindows[self]
 							msgHandlerMu.RUnlock()
-							if win == nil || message == 0 {
+							if win == nil || message == 0 || win.disableIPC {
 								return
 							}
 
@@ -1442,10 +1613,20 @@ func ensureMsgHandlerClass() (pureobjc.Class, error) {
 							if len(raw) == 0 {
 								return
 							}
+							origin, pageURL := extractScriptMessageCallerInfo(message)
+							if req, authErr := win.authorizeNativeIPC(raw, origin, pageURL); authErr != nil {
+								if win.app != nil {
+									win.app.Logger().Warn("ipc_permission_denied", "window", win.id, "origin", origin, "cmd", req.Cmd, "error", authErr.Error())
+								}
+								if req.ID != "" {
+									win.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
+								}
+								return
+							}
 							if win.tryHandleMainThreadWindowIPC(raw) {
 								return
 							}
-							go win.handleIPCMessage(raw)
+							go win.handleNativeIPCMessage(raw, origin, pageURL)
 						})
 					},
 				},

@@ -8,6 +8,37 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+// Re-export WebView navigation, lifecycle, and download hook types for caller ergonomics.
+type (
+	NavigationType    = core.NavigationType
+	NavigationRequest = core.NavigationRequest
+	NavigationHandler = core.NavigationHandler
+	PageLoadEventType = core.PageLoadEventType
+	PageLoadEvent     = core.PageLoadEvent
+	PageLoadHandler   = core.PageLoadHandler
+	DownloadKind      = core.DownloadKind
+	DownloadEvent     = core.DownloadEvent
+	DownloadDecision  = core.DownloadDecision
+	DownloadHandler   = core.DownloadHandler
+)
+
+const (
+	NavigationLinkClicked   = core.NavigationLinkClicked
+	NavigationFormSubmitted = core.NavigationFormSubmitted
+	NavigationBackForward   = core.NavigationBackForward
+	NavigationReload        = core.NavigationReload
+	NavigationFormResubmit  = core.NavigationFormResubmit
+	NavigationOther         = core.NavigationOther
+
+	PageLoadStarted  = core.PageLoadStarted
+	PageLoadFinished = core.PageLoadFinished
+	PageLoadFailed   = core.PageLoadFailed
+
+	DownloadRequested = core.DownloadRequested
+	DownloadFinished  = core.DownloadFinished
 )
 
 // ErrUnsupportedPlatform is returned by NewApp on operating systems without a native runtime backend.
@@ -34,6 +65,11 @@ type AppOptions struct {
 	OnExitRequested        func() bool
 	OnOpenURLs             func(urls []string)
 	OnReopen               func(hasVisibleWindows bool) bool
+	UserAgent              string
+	OnNavigation           core.NavigationHandler
+	OnPageLoad             core.PageLoadHandler
+	OnDownload             core.DownloadHandler
+	IPCPolicy              *ipc.IPCPolicy
 }
 
 // AppOption configures a platform-native core.App created via NewApp.
@@ -149,6 +185,42 @@ func WithOnOpenURLs(fn func(urls []string)) AppOption {
 func WithOnReopen(fn func(hasVisibleWindows bool) bool) AppOption {
 	return func(o *AppOptions) {
 		o.OnReopen = fn
+	}
+}
+
+// WithUserAgent sets the default custom User-Agent applied to newly created windows
+// when WindowOptions.UserAgent is empty.
+func WithUserAgent(userAgent string) AppOption {
+	return func(o *AppOptions) {
+		o.UserAgent = userAgent
+	}
+}
+
+// WithOnNavigation registers a navigation policy callback deciding whether each navigation proceeds.
+func WithOnNavigation(fn core.NavigationHandler) AppOption {
+	return func(o *AppOptions) {
+		o.OnNavigation = fn
+	}
+}
+
+// WithOnPageLoad registers a page load lifecycle observer callback.
+func WithOnPageLoad(fn core.PageLoadHandler) AppOption {
+	return func(o *AppOptions) {
+		o.OnPageLoad = fn
+	}
+}
+
+// WithOnDownload registers a download interception and completion callback.
+func WithOnDownload(fn core.DownloadHandler) AppOption {
+	return func(o *AppOptions) {
+		o.OnDownload = fn
+	}
+}
+
+// WithIPCPolicy configures per-window and per-origin IPC capabilities enforced by the runtime.
+func WithIPCPolicy(policy *ipc.IPCPolicy) AppOption {
+	return func(o *AppOptions) {
+		o.IPCPolicy = policy.Clone()
 	}
 }
 

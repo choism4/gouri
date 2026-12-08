@@ -10,6 +10,37 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+// Re-export WebView navigation, lifecycle, and download hook types.
+type (
+	NavigationType    = core.NavigationType
+	NavigationRequest = core.NavigationRequest
+	NavigationHandler = core.NavigationHandler
+	PageLoadEventType = core.PageLoadEventType
+	PageLoadEvent     = core.PageLoadEvent
+	PageLoadHandler   = core.PageLoadHandler
+	DownloadKind      = core.DownloadKind
+	DownloadEvent     = core.DownloadEvent
+	DownloadDecision  = core.DownloadDecision
+	DownloadHandler   = core.DownloadHandler
+)
+
+const (
+	NavigationLinkClicked   = core.NavigationLinkClicked
+	NavigationFormSubmitted = core.NavigationFormSubmitted
+	NavigationBackForward   = core.NavigationBackForward
+	NavigationReload        = core.NavigationReload
+	NavigationFormResubmit  = core.NavigationFormResubmit
+	NavigationOther         = core.NavigationOther
+
+	PageLoadStarted  = core.PageLoadStarted
+	PageLoadFinished = core.PageLoadFinished
+	PageLoadFailed   = core.PageLoadFailed
+
+	DownloadRequested = core.DownloadRequested
+	DownloadFinished  = core.DownloadFinished
 )
 
 // RouterFunc processes a raw IPC JSON payload from a webview and returns
@@ -138,6 +169,42 @@ func WithUserDataFolder(dir string) Option {
 func WithBrowserExecutableFolder(dir string) Option {
 	return func(a *App) {
 		a.browserExecutableFolder = strings.TrimSpace(dir)
+	}
+}
+
+// WithUserAgent sets the default custom User-Agent applied to newly created WebView2 windows
+// when WindowOptions.UserAgent is empty.
+func WithUserAgent(userAgent string) Option {
+	return func(a *App) {
+		a.userAgent = userAgent
+	}
+}
+
+// WithOnNavigation registers a navigation policy callback invoked by WebView2 NavigationStarting/NewWindowRequested.
+func WithOnNavigation(fn core.NavigationHandler) Option {
+	return func(a *App) {
+		a.onNavigation = fn
+	}
+}
+
+// WithOnPageLoad registers a page load lifecycle observer callback invoked by WebView2 NavigationStarting/Completed.
+func WithOnPageLoad(fn core.PageLoadHandler) Option {
+	return func(a *App) {
+		a.onPageLoad = fn
+	}
+}
+
+// WithOnDownload registers a download interception and completion callback invoked by WebView2 DownloadStarting.
+func WithOnDownload(fn core.DownloadHandler) Option {
+	return func(a *App) {
+		a.onDownload = fn
+	}
+}
+
+// WithIPCPolicy configures per-window and per-origin IPC capabilities enforced by the runtime.
+func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
+	return func(a *App) {
+		a.ipcPolicy = policy.Clone()
 	}
 }
 

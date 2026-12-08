@@ -322,6 +322,8 @@ type windowCreateArgs struct {
 	Label         string `json:"label"`
 	Title         string `json:"title"`
 	URL           string `json:"url"`
+	UserAgent     string `json:"userAgent"`
+	DisableIPC    bool   `json:"disableIpc"`
 	Width         int    `json:"width"`
 	Height        int    `json:"height"`
 	MinWidth      int    `json:"minWidth"`
@@ -410,6 +412,8 @@ func (p *WindowPlugin) handleCreate(_ context.Context, payload json.RawMessage) 
 		Label:         label,
 		Title:         args.Title,
 		URL:           args.URL,
+		UserAgent:     args.UserAgent,
+		DisableIPC:    args.DisableIPC,
 		Width:         args.Width,
 		Height:        args.Height,
 		MinWidth:      args.MinWidth,

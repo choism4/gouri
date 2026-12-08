@@ -55,11 +55,17 @@ var (
 	IIDCoreWebView2CustomSchemeRegistration                      = MustParseGUID("{D60AC92C-37A6-4B26-A39E-95CFE59047BB}")
 	IIDCoreWebView2Controller                                    = MustParseGUID("{4D00C0D1-9434-4EB6-8078-8697A560334F}")
 	IIDCoreWebView2                                              = MustParseGUID("{76ECEACB-0462-4D94-AC83-423A6793775E}")
+	IIDCoreWebView2_4                                            = MustParseGUID("{20D02D59-6DF2-42DC-BD06-F98A694B1302}")
+	IIDCoreWebView2Settings2                                     = MustParseGUID("{EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}")
 	IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler = MustParseGUID("{4E8A3389-C9D8-4BD2-B6B5-124FEE6CC14D}")
 	IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler  = MustParseGUID("{6C4819F3-C9B7-4260-8127-C9F5BDE7F68C}")
 	IIDCoreWebView2WebMessageReceivedEventHandler                = MustParseGUID("{57213F19-00E6-49FA-8E07-898EA01ECBD2}")
 	IIDCoreWebView2WebResourceRequestedEventHandler              = MustParseGUID("{AB00B74C-15F1-4646-80E8-E76341D25D71}")
+	IIDCoreWebView2NavigationStartingEventHandler                = MustParseGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
 	IIDCoreWebView2NavigationCompletedEventHandler               = MustParseGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
+	IIDCoreWebView2NewWindowRequestedEventHandler                = MustParseGUID("{D4C185FE-C81C-4989-97AF-2D3FA7AB5651}")
+	IIDCoreWebView2DownloadStartingEventHandler                  = MustParseGUID("{EFEDC989-C396-41CA-83F7-07F845A55724}")
+	IIDCoreWebView2StateChangedEventHandler                      = MustParseGUID("{81336594-7EDE-4BA9-BF71-ACF0A95B58DD}")
 )
 
 // Common COM HRESULT codes.
@@ -75,6 +81,10 @@ const (
 	COINIT_APARTMENTTHREADED     uintptr = 0x2
 	COREWEBVIEW2_RESOURCE_ALL    uintptr = 0
 	COREWEBVIEW2_MOVE_FOCUS_PROG uintptr = 0
+
+	COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS uint32 = 0
+	COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED uint32 = 1
+	COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED   uint32 = 2
 )
 
 // Win32 windowing, message loop, and dialog constants.
@@ -413,7 +423,31 @@ type ICoreWebView2Vtbl struct {
 	RemoveWindowCloseRequested             uintptr // 60
 }
 
-// ICoreWebView2SettingsVtbl matches ICoreWebView2Settings in WebView2.h (13 slots through PutAreDevToolsEnabled).
+// ICoreWebView2_4Vtbl extends ICoreWebView2 through ICoreWebView2_4 in WebView2.h (77 slots).
+type ICoreWebView2_4Vtbl struct {
+	ICoreWebView2Vtbl
+	// ICoreWebView2_2
+	AddWebResourceResponseReceived    uintptr // 61
+	RemoveWebResourceResponseReceived uintptr // 62
+	NavigateWithWebResourceRequest    uintptr // 63
+	AddDOMContentLoaded               uintptr // 64
+	RemoveDOMContentLoaded            uintptr // 65
+	GetCookieManager                  uintptr // 66
+	GetEnvironment                    uintptr // 67
+	// ICoreWebView2_3
+	TrySuspend                           uintptr // 68
+	Resume                               uintptr // 69
+	GetIsSuspended                       uintptr // 70
+	SetVirtualHostNameToFolderMapping    uintptr // 71
+	ClearVirtualHostNameToFolderMapping  uintptr // 72
+	// ICoreWebView2_4
+	AddFrameCreated       uintptr // 73
+	RemoveFrameCreated    uintptr // 74
+	AddDownloadStarting   uintptr // 75
+	RemoveDownloadStarting uintptr // 76
+}
+
+// ICoreWebView2SettingsVtbl matches ICoreWebView2Settings in WebView2.h (21 slots).
 type ICoreWebView2SettingsVtbl struct {
 	IUnknownVtbl
 	GetIsScriptEnabled                uintptr // 3
@@ -426,6 +460,21 @@ type ICoreWebView2SettingsVtbl struct {
 	PutIsStatusBarEnabled             uintptr // 10
 	GetAreDevToolsEnabled             uintptr // 11
 	PutAreDevToolsEnabled             uintptr // 12
+	GetAreDefaultContextMenusEnabled  uintptr // 13
+	PutAreDefaultContextMenusEnabled  uintptr // 14
+	GetAreHostObjectsAllowed          uintptr // 15
+	PutAreHostObjectsAllowed          uintptr // 16
+	GetIsZoomControlEnabled           uintptr // 17
+	PutIsZoomControlEnabled           uintptr // 18
+	GetIsBuiltInErrorPageEnabled      uintptr // 19
+	PutIsBuiltInErrorPageEnabled      uintptr // 20
+}
+
+// ICoreWebView2Settings2Vtbl extends ICoreWebView2Settings through UserAgent in WebView2.h (23 slots).
+type ICoreWebView2Settings2Vtbl struct {
+	ICoreWebView2SettingsVtbl
+	GetUserAgent uintptr // 21
+	PutUserAgent uintptr // 22
 }
 
 // ICoreWebView2WebMessageReceivedEventArgsVtbl matches ICoreWebView2WebMessageReceivedEventArgs in WebView2.h (6 slots).
@@ -489,12 +538,73 @@ type ICoreWebView2HttpHeadersCollectionIteratorVtbl struct {
 	MoveNext            uintptr // 5
 }
 
+// ICoreWebView2NavigationStartingEventArgsVtbl matches ICoreWebView2NavigationStartingEventArgs in WebView2.h (10 slots).
+type ICoreWebView2NavigationStartingEventArgsVtbl struct {
+	IUnknownVtbl
+	GetUri             uintptr // 3
+	GetIsUserInitiated uintptr // 4
+	GetIsRedirected    uintptr // 5
+	GetRequestHeaders  uintptr // 6
+	GetCancel          uintptr // 7
+	PutCancel          uintptr // 8
+	GetNavigationId    uintptr // 9
+}
+
 // ICoreWebView2NavigationCompletedEventArgsVtbl matches ICoreWebView2NavigationCompletedEventArgs in WebView2.h (6 slots).
 type ICoreWebView2NavigationCompletedEventArgsVtbl struct {
 	IUnknownVtbl
 	GetIsSuccess      uintptr // 3
 	GetWebErrorStatus uintptr // 4
 	GetNavigationId   uintptr // 5
+}
+
+// ICoreWebView2NewWindowRequestedEventArgsVtbl matches ICoreWebView2NewWindowRequestedEventArgs in WebView2.h (10 slots).
+type ICoreWebView2NewWindowRequestedEventArgsVtbl struct {
+	IUnknownVtbl
+	GetUri             uintptr // 3
+	PutNewWindow       uintptr // 4
+	GetNewWindow       uintptr // 5
+	PutHandled         uintptr // 6
+	GetHandled         uintptr // 7
+	GetIsUserInitiated uintptr // 8
+	GetDeferral        uintptr // 9
+}
+
+// ICoreWebView2DownloadStartingEventArgsVtbl matches ICoreWebView2DownloadStartingEventArgs in WebView2.h (11 slots).
+type ICoreWebView2DownloadStartingEventArgsVtbl struct {
+	IUnknownVtbl
+	GetDownloadOperation uintptr // 3
+	GetCancel            uintptr // 4
+	PutCancel            uintptr // 5
+	GetResultFilePath    uintptr // 6
+	PutResultFilePath    uintptr // 7
+	GetHandled           uintptr // 8
+	PutHandled           uintptr // 9
+	GetDeferral          uintptr // 10
+}
+
+// ICoreWebView2DownloadOperationVtbl matches ICoreWebView2DownloadOperation in WebView2.h (22 slots).
+type ICoreWebView2DownloadOperationVtbl struct {
+	IUnknownVtbl
+	AddBytesReceivedChanged       uintptr // 3
+	RemoveBytesReceivedChanged    uintptr // 4
+	AddEstimatedEndTimeChanged    uintptr // 5
+	RemoveEstimatedEndTimeChanged uintptr // 6
+	AddStateChanged               uintptr // 7
+	RemoveStateChanged            uintptr // 8
+	GetUri                        uintptr // 9
+	GetContentDisposition         uintptr // 10
+	GetMimeType                   uintptr // 11
+	GetTotalBytesToReceive        uintptr // 12
+	GetBytesReceived              uintptr // 13
+	GetEstimatedEndTime           uintptr // 14
+	GetResultFilePath             uintptr // 15
+	GetState                      uintptr // 16
+	GetInterruptReason            uintptr // 17
+	Cancel                        uintptr // 18
+	Pause                         uintptr // 19
+	Resume                        uintptr // 20
+	GetCanResume                  uintptr // 21
 }
 
 // ICoreWebView2DeferralVtbl matches ICoreWebView2Deferral in WebView2.h (4 slots).
@@ -508,7 +618,9 @@ type (
 	ICoreWebView2Environment                 struct{ Vtbl *ICoreWebView2EnvironmentVtbl }
 	ICoreWebView2Controller                  struct{ Vtbl *ICoreWebView2ControllerVtbl }
 	ICoreWebView2                            struct{ Vtbl *ICoreWebView2Vtbl }
+	ICoreWebView2_4                          struct{ Vtbl *ICoreWebView2_4Vtbl }
 	ICoreWebView2Settings                    struct{ Vtbl *ICoreWebView2SettingsVtbl }
+	ICoreWebView2Settings2                   struct{ Vtbl *ICoreWebView2Settings2Vtbl }
 	ICoreWebView2WebMessageReceivedEventArgs struct {
 		Vtbl *ICoreWebView2WebMessageReceivedEventArgsVtbl
 	}
@@ -527,8 +639,20 @@ type (
 	ICoreWebView2HttpHeadersCollectionIterator struct {
 		Vtbl *ICoreWebView2HttpHeadersCollectionIteratorVtbl
 	}
+	ICoreWebView2NavigationStartingEventArgs struct {
+		Vtbl *ICoreWebView2NavigationStartingEventArgsVtbl
+	}
 	ICoreWebView2NavigationCompletedEventArgs struct {
 		Vtbl *ICoreWebView2NavigationCompletedEventArgsVtbl
+	}
+	ICoreWebView2NewWindowRequestedEventArgs struct {
+		Vtbl *ICoreWebView2NewWindowRequestedEventArgsVtbl
+	}
+	ICoreWebView2DownloadStartingEventArgs struct {
+		Vtbl *ICoreWebView2DownloadStartingEventArgsVtbl
+	}
+	ICoreWebView2DownloadOperation struct {
+		Vtbl *ICoreWebView2DownloadOperationVtbl
 	}
 	ICoreWebView2Deferral struct{ Vtbl *ICoreWebView2DeferralVtbl }
 	IStream               struct{ Vtbl *IStreamVtbl }

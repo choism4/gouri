@@ -10,7 +10,38 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	pureobjc "github.com/ebitengine/purego/objc"
+)
+
+// Re-export WebView navigation, lifecycle, and download hook types.
+type (
+	NavigationType    = core.NavigationType
+	NavigationRequest = core.NavigationRequest
+	NavigationHandler = core.NavigationHandler
+	PageLoadEventType = core.PageLoadEventType
+	PageLoadEvent     = core.PageLoadEvent
+	PageLoadHandler   = core.PageLoadHandler
+	DownloadKind      = core.DownloadKind
+	DownloadEvent     = core.DownloadEvent
+	DownloadDecision  = core.DownloadDecision
+	DownloadHandler   = core.DownloadHandler
+)
+
+const (
+	NavigationLinkClicked   = core.NavigationLinkClicked
+	NavigationFormSubmitted = core.NavigationFormSubmitted
+	NavigationBackForward   = core.NavigationBackForward
+	NavigationReload        = core.NavigationReload
+	NavigationFormResubmit  = core.NavigationFormResubmit
+	NavigationOther         = core.NavigationOther
+
+	PageLoadStarted  = core.PageLoadStarted
+	PageLoadFinished = core.PageLoadFinished
+	PageLoadFailed   = core.PageLoadFailed
+
+	DownloadRequested = core.DownloadRequested
+	DownloadFinished  = core.DownloadFinished
 )
 
 // RouterFunc processes a raw IPC JSON payload from a webview and returns
@@ -192,6 +223,42 @@ func WithOnReopen(fn func(hasVisibleWindows bool) bool) Option {
 func WithOnOpenURLs(fn func(urls []string)) Option {
 	return func(a *App) {
 		a.onOpenURLs = fn
+	}
+}
+
+// WithUserAgent sets the default custom User-Agent applied to newly created WKWebView windows
+// when WindowOptions.UserAgent is empty.
+func WithUserAgent(userAgent string) Option {
+	return func(a *App) {
+		a.userAgent = userAgent
+	}
+}
+
+// WithOnNavigation registers a navigation policy callback invoked by WKNavigationDelegate/WKUIDelegate.
+func WithOnNavigation(fn core.NavigationHandler) Option {
+	return func(a *App) {
+		a.onNavigation = fn
+	}
+}
+
+// WithOnPageLoad registers a page load lifecycle observer callback invoked by WKNavigationDelegate.
+func WithOnPageLoad(fn core.PageLoadHandler) Option {
+	return func(a *App) {
+		a.onPageLoad = fn
+	}
+}
+
+// WithOnDownload registers a download interception and completion callback invoked by WKDownloadDelegate.
+func WithOnDownload(fn core.DownloadHandler) Option {
+	return func(a *App) {
+		a.onDownload = fn
+	}
+}
+
+// WithIPCPolicy configures per-window and per-origin IPC capabilities enforced by the runtime.
+func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
+	return func(a *App) {
+		a.ipcPolicy = policy.Clone()
 	}
 }
 

@@ -65,5 +65,20 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.OnReopen != nil {
 		wOpts = append(wOpts, winrt.WithOnReopen(opts.OnReopen))
 	}
+	if opts.UserAgent != "" {
+		wOpts = append(wOpts, winrt.WithUserAgent(opts.UserAgent))
+	}
+	if opts.OnNavigation != nil {
+		wOpts = append(wOpts, winrt.WithOnNavigation(opts.OnNavigation))
+	}
+	if opts.OnPageLoad != nil {
+		wOpts = append(wOpts, winrt.WithOnPageLoad(opts.OnPageLoad))
+	}
+	if opts.OnDownload != nil {
+		wOpts = append(wOpts, winrt.WithOnDownload(opts.OnDownload))
+	}
+	if opts.IPCPolicy != nil {
+		wOpts = append(wOpts, winrt.WithIPCPolicy(opts.IPCPolicy))
+	}
 	return winrt.NewApp(wOpts...)
 }

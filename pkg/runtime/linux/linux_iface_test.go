@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
 	linuxrt "github.com/choism4/gouri/pkg/runtime/linux"
 )
@@ -97,4 +98,29 @@ func TestLinuxLifecycleOptionsAndHelpers(t *testing.T) {
 			t.Errorf("%s(missing) = nil, want error", tc.name)
 		}
 	}
+}
+
+func TestLinuxWebViewSecurityOptions(t *testing.T) {
+	policy := &ipc.IPCPolicy{
+		Rules: []ipc.CapabilityRule{
+			{
+				Windows:         []string{"main"},
+				AllowedOrigins:  []string{"gouri://*"},
+				AllowedCommands: []string{"ping"},
+			},
+		},
+	}
+
+	opts := []linuxrt.Option{
+		linuxrt.WithUserAgent("GouriTest/0.4"),
+		linuxrt.WithOnNavigation(func(req core.NavigationRequest) bool { return true }),
+		linuxrt.WithOnPageLoad(func(ev core.PageLoadEvent) {}),
+		linuxrt.WithOnDownload(func(ev core.DownloadEvent) core.DownloadDecision { return core.DownloadDecision{} }),
+		linuxrt.WithIPCPolicy(policy),
+	}
+	var app linuxrt.App
+	for _, opt := range opts {
+		opt(&app)
+	}
+	app.SetIPCPolicy(policy)
 }

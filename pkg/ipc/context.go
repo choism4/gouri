@@ -5,12 +5,16 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"net/url"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
 )
 
 type windowLabelContextKey struct{}
+type nativeWindowLabelContextKey struct{}
+type originContextKey struct{}
+type pageURLContextKey struct{}
 type headersContextKey struct{}
 
 // BinaryResponseKey is the envelope key recognized by bridge.js to decode a base64 payload into an ArrayBuffer.
@@ -52,6 +56,106 @@ func hasWindowLabel(ctx context.Context) bool {
 	}
 	label, ok := ctx.Value(windowLabelContextKey{}).(string)
 	return ok && strings.TrimSpace(label) != ""
+}
+
+// WithNativeWindowLabel stores the runtime-verified originating window label
+// (and sets the active WindowLabel) so JS-supplied windowLabel fields cannot spoof it.
+func WithNativeWindowLabel(ctx context.Context, label string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	trimmed := strings.TrimSpace(label)
+	if trimmed == "" {
+		trimmed = core.DefaultWindowLabel
+	}
+	ctx = context.WithValue(ctx, nativeWindowLabelContextKey{}, trimmed)
+	return context.WithValue(ctx, windowLabelContextKey{}, trimmed)
+}
+
+// NativeWindowLabelFromContext returns the runtime-verified window label if set, or "".
+func NativeWindowLabelFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	if label, ok := ctx.Value(nativeWindowLabelContextKey{}).(string); ok {
+		return strings.TrimSpace(label)
+	}
+	return ""
+}
+
+// WithOrigin returns a derived context carrying the normalized caller origin (e.g. "gouri://localhost").
+func WithOrigin(ctx context.Context, origin string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	trimmed := strings.TrimSpace(origin)
+	return context.WithValue(ctx, originContextKey{}, trimmed)
+}
+
+// OriginFromContext returns the caller origin stored on ctx, or "".
+func OriginFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	if origin, ok := ctx.Value(originContextKey{}).(string); ok {
+		return strings.TrimSpace(origin)
+	}
+	return ""
+}
+
+// WithPageURL returns a derived context carrying the full caller document URL captured natively.
+func WithPageURL(ctx context.Context, pageURL string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	trimmed := strings.TrimSpace(pageURL)
+	return context.WithValue(ctx, pageURLContextKey{}, trimmed)
+}
+
+// PageURLFromContext returns the caller document URL stored on ctx, or "".
+func PageURLFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	if rawURL, ok := ctx.Value(pageURLContextKey{}).(string); ok {
+		return strings.TrimSpace(rawURL)
+	}
+	return ""
+}
+
+// OriginFromURL extracts a canonical origin string ("scheme://host[:port]", "file://", or "about:blank")
+// from a full document URL. Returns "" when rawURL cannot be parsed or has no scheme.
+func OriginFromURL(rawURL string) string {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" {
+		return ""
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Scheme == "" {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme == "file" {
+		return "file://"
+	}
+	if scheme == "about" || scheme == "data" || scheme == "blob" {
+		if scheme == "about" {
+			return "about:" + strings.ToLower(u.Opaque)
+		}
+		return scheme + ":"
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return ""
+	}
+	port := u.Port()
+	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+		port = ""
+	}
+	if port != "" {
+		return scheme + "://" + host + ":" + port
+	}
+	return scheme + "://" + host
 }
 
 // WithHeaders returns a derived context carrying normalized IPC request headers.

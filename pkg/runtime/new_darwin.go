@@ -65,5 +65,20 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.OnReopen != nil {
 		dOpts = append(dOpts, darwin.WithOnReopen(opts.OnReopen))
 	}
+	if opts.UserAgent != "" {
+		dOpts = append(dOpts, darwin.WithUserAgent(opts.UserAgent))
+	}
+	if opts.OnNavigation != nil {
+		dOpts = append(dOpts, darwin.WithOnNavigation(opts.OnNavigation))
+	}
+	if opts.OnPageLoad != nil {
+		dOpts = append(dOpts, darwin.WithOnPageLoad(opts.OnPageLoad))
+	}
+	if opts.OnDownload != nil {
+		dOpts = append(dOpts, darwin.WithOnDownload(opts.OnDownload))
+	}
+	if opts.IPCPolicy != nil {
+		dOpts = append(dOpts, darwin.WithIPCPolicy(opts.IPCPolicy))
+	}
 	return darwin.NewApp(dOpts...)
 }

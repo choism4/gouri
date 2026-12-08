@@ -33,8 +33,31 @@ const (
 
 	webkitHardwareAccelerationPolicyNever = int32(2)
 
+	webkitPolicyDecisionTypeNavigationAction = int32(0)
+	webkitPolicyDecisionTypeNewWindowAction  = int32(1)
+	webkitPolicyDecisionTypeResponse         = int32(2)
+
+	webkitNavigationTypeLinkClicked     = int32(0)
+	webkitNavigationTypeFormSubmitted   = int32(1)
+	webkitNavigationTypeBackForward     = int32(2)
+	webkitNavigationTypeReload          = int32(3)
+	webkitNavigationTypeFormResubmitted = int32(4)
+	webkitNavigationTypeOther           = int32(5)
+
+	webkitLoadStarted    = int32(0)
+	webkitLoadRedirected = int32(1)
+	webkitLoadCommitted  = int32(2)
+	webkitLoadFinished   = int32(3)
+
 	soupMessageHeadersResponse = int32(1)
 )
+
+type gErrorStruct struct {
+	_       structs.HostLayout
+	Domain  uint32
+	Code    int32
+	Message *byte
+}
 
 type gdkRGBA struct {
 	_     structs.HostLayout
@@ -229,11 +252,29 @@ type nativeLibs struct {
 	webkitWebViewEvaluateJavaScript                     func(wv uintptr, script string, length int64, worldName uintptr, sourceURI uintptr, cancellable uintptr, cb uintptr, userData uintptr)
 	webkitWebViewRunJavaScript                          func(wv uintptr, script string, cancellable uintptr, cb uintptr, userData uintptr)
 	webkitWebViewGetSettings                            func(wv uintptr) uintptr
+	webkitWebViewGetURI                                 func(wv uintptr) string
 	webkitWebViewSetBackgroundColor                     func(wv uintptr, rgba *gdkRGBA)
 	webkitSettingsSetEnableJavaScript                   func(settings uintptr, enabled int32)
 	webkitSettingsSetEnableDeveloperExtras              func(settings uintptr, enabled int32)
 	webkitSettingsSetMediaPlaybackRequiresUserGesture   func(settings uintptr, enabled int32)
 	webkitSettingsSetHardwareAccelerationPolicy         func(settings uintptr, policy int32)
+	webkitSettingsSetUserAgent                          func(settings uintptr, ua string)
+	webkitNavigationPolicyDecisionGetNavigationAction   func(decision uintptr) uintptr
+	webkitNavigationActionGetRequest                    func(action uintptr) uintptr
+	webkitNavigationActionGetNavigationType             func(action uintptr) int32
+	webkitResponsePolicyDecisionIsMimeTypeSupported     func(decision uintptr) int32
+	webkitURIRequestGetURI                              func(req uintptr) string
+	webkitPolicyDecisionUse                             func(decision uintptr)
+	webkitPolicyDecisionIgnore                          func(decision uintptr)
+	webkitPolicyDecisionDownload                        func(decision uintptr)
+	webkitDownloadGetWebView                            func(dl uintptr) uintptr
+	webkitDownloadGetRequest                            func(dl uintptr) uintptr
+	webkitDownloadGetResponse                           func(dl uintptr) uintptr
+	webkitDownloadGetDestination                        func(dl uintptr) string
+	webkitDownloadSetDestination                        func(dl uintptr, uri string)
+	webkitDownloadSetAllowOverwrite                     func(dl uintptr, allow int32)
+	webkitDownloadCancel                                func(dl uintptr)
+	webkitURIResponseGetSuggestedFilename               func(resp uintptr) string
 	webkitJavascriptResultGetJSValue                    func(jsRes uintptr) uintptr
 	webkitURISchemeRequestGetURI                        func(req uintptr) string
 	webkitURISchemeRequestGetHTTPMethod                 func(req uintptr) string
@@ -517,11 +558,29 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.webkitSecurityManagerRegisterURISchemeAsSecure, r.WebKit, "webkit_security_manager_register_uri_scheme_as_secure")
 	bindOptional(&l.webkitSecurityManagerRegisterURISchemeAsCORSEnabled, r.WebKit, "webkit_security_manager_register_uri_scheme_as_cors_enabled")
 	bindOptional(&l.webkitWebViewGetSettings, r.WebKit, "webkit_web_view_get_settings")
+	bindOptional(&l.webkitWebViewGetURI, r.WebKit, "webkit_web_view_get_uri")
 	bindOptional(&l.webkitWebViewSetBackgroundColor, r.WebKit, "webkit_web_view_set_background_color")
 	bindOptional(&l.webkitSettingsSetEnableJavaScript, r.WebKit, "webkit_settings_set_enable_javascript")
 	bindOptional(&l.webkitSettingsSetEnableDeveloperExtras, r.WebKit, "webkit_settings_set_enable_developer_extras")
 	bindOptional(&l.webkitSettingsSetMediaPlaybackRequiresUserGesture, r.WebKit, "webkit_settings_set_media_playback_requires_user_gesture")
 	bindOptional(&l.webkitSettingsSetHardwareAccelerationPolicy, r.WebKit, "webkit_settings_set_hardware_acceleration_policy")
+	bindOptional(&l.webkitSettingsSetUserAgent, r.WebKit, "webkit_settings_set_user_agent")
+	bindOptional(&l.webkitNavigationPolicyDecisionGetNavigationAction, r.WebKit, "webkit_navigation_policy_decision_get_navigation_action")
+	bindOptional(&l.webkitNavigationActionGetRequest, r.WebKit, "webkit_navigation_action_get_request")
+	bindOptional(&l.webkitNavigationActionGetNavigationType, r.WebKit, "webkit_navigation_action_get_navigation_type")
+	bindOptional(&l.webkitResponsePolicyDecisionIsMimeTypeSupported, r.WebKit, "webkit_response_policy_decision_is_mime_type_supported")
+	bindOptional(&l.webkitURIRequestGetURI, r.WebKit, "webkit_uri_request_get_uri")
+	bindOptional(&l.webkitPolicyDecisionUse, r.WebKit, "webkit_policy_decision_use")
+	bindOptional(&l.webkitPolicyDecisionIgnore, r.WebKit, "webkit_policy_decision_ignore")
+	bindOptional(&l.webkitPolicyDecisionDownload, r.WebKit, "webkit_policy_decision_download")
+	bindOptional(&l.webkitDownloadGetWebView, r.WebKit, "webkit_download_get_web_view")
+	bindOptional(&l.webkitDownloadGetRequest, r.WebKit, "webkit_download_get_request")
+	bindOptional(&l.webkitDownloadGetResponse, r.WebKit, "webkit_download_get_response")
+	bindOptional(&l.webkitDownloadGetDestination, r.WebKit, "webkit_download_get_destination")
+	bindOptional(&l.webkitDownloadSetDestination, r.WebKit, "webkit_download_set_destination")
+	bindOptional(&l.webkitDownloadSetAllowOverwrite, r.WebKit, "webkit_download_set_allow_overwrite")
+	bindOptional(&l.webkitDownloadCancel, r.WebKit, "webkit_download_cancel")
+	bindOptional(&l.webkitURIResponseGetSuggestedFilename, r.WebKit, "webkit_uri_response_get_suggested_filename")
 	bindOptional(&l.webkitURISchemeRequestGetHTTPMethod, r.WebKit, "webkit_uri_scheme_request_get_http_method")
 	bindOptional(&l.webkitURISchemeRequestGetHTTPHeaders, r.WebKit, "webkit_uri_scheme_request_get_http_headers")
 	bindOptional(&l.webkitURISchemeRequestGetHTTPBody, r.WebKit, "webkit_uri_scheme_request_get_http_body")

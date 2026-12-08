@@ -71,6 +71,11 @@ type App struct {
 	onExitRequested        func() bool
 	onReopen               func(hasVisibleWindows bool) bool
 	onOpenURLs             func(urls []string)
+	userAgent              string
+	onNavigation           core.NavigationHandler
+	onPageLoad             core.PageLoadHandler
+	onDownload             core.DownloadHandler
+	ipcPolicy              *ipc.IPCPolicy
 
 	running  atomic.Bool
 	quitOnce sync.Once
@@ -593,6 +598,96 @@ func (a *App) SetOnOpenURLs(fn func(urls []string)) {
 	a.mu.Lock()
 	a.onOpenURLs = fn
 	a.mu.Unlock()
+}
+
+// SetOnNavigation registers or replaces the WebView navigation policy callback.
+func (a *App) SetOnNavigation(fn core.NavigationHandler) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onNavigation = fn
+	a.mu.Unlock()
+}
+
+// SetOnPageLoad registers or replaces the WebView page load lifecycle callback.
+func (a *App) SetOnPageLoad(fn core.PageLoadHandler) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onPageLoad = fn
+	a.mu.Unlock()
+}
+
+// SetOnDownload registers or replaces the WebView download interception callback.
+func (a *App) SetOnDownload(fn core.DownloadHandler) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onDownload = fn
+	a.mu.Unlock()
+}
+
+// SetIPCPolicy configures or replaces the per-window and per-origin IPC policy.
+func (a *App) SetIPCPolicy(policy *ipc.IPCPolicy) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.ipcPolicy = policy.Clone()
+	a.mu.Unlock()
+}
+
+func (a *App) getUserAgent() string {
+	if a == nil {
+		return ""
+	}
+	a.mu.RLock()
+	ua := a.userAgent
+	a.mu.RUnlock()
+	return ua
+}
+
+func (a *App) getOnNavigation() core.NavigationHandler {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onNavigation
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnPageLoad() core.PageLoadHandler {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onPageLoad
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnDownload() core.DownloadHandler {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onDownload
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getIPCPolicy() *ipc.IPCPolicy {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	pol := a.ipcPolicy
+	a.mu.RUnlock()
+	return pol
 }
 
 func (a *App) getOnWindowCloseRequested() func(label string) bool {

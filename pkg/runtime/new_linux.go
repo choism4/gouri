@@ -65,5 +65,20 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.OnReopen != nil {
 		lOpts = append(lOpts, linuxrt.WithOnReopen(opts.OnReopen))
 	}
+	if opts.UserAgent != "" {
+		lOpts = append(lOpts, linuxrt.WithUserAgent(opts.UserAgent))
+	}
+	if opts.OnNavigation != nil {
+		lOpts = append(lOpts, linuxrt.WithOnNavigation(opts.OnNavigation))
+	}
+	if opts.OnPageLoad != nil {
+		lOpts = append(lOpts, linuxrt.WithOnPageLoad(opts.OnPageLoad))
+	}
+	if opts.OnDownload != nil {
+		lOpts = append(lOpts, linuxrt.WithOnDownload(opts.OnDownload))
+	}
+	if opts.IPCPolicy != nil {
+		lOpts = append(lOpts, linuxrt.WithIPCPolicy(opts.IPCPolicy))
+	}
 	return linuxrt.NewApp(lOpts...)
 }

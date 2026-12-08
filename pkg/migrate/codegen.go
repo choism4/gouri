@@ -108,6 +108,8 @@ func Run(opts Options) (Report, error) {
 		return Report{}, err
 	}
 
+	nativeSignals, _ := DetectNativeEngineSignalsInDir(srcTauriDir)
+
 	scanRes, err := ScanRustProject(srcTauriDir, opts.IncludeTests)
 	if err != nil {
 		return Report{}, err
@@ -246,6 +248,7 @@ func Run(opts Options) (Report, error) {
 		TypeAliases:         typeAliases,
 		Capabilities:        caps,
 		Menus:               scanRes.Menus,
+		NativeSignals:       nativeSignals,
 		FilesWritten:        filesWritten,
 		Warnings:            warnings,
 		SkillInstalled:      len(installedSkillPaths) > 0,
