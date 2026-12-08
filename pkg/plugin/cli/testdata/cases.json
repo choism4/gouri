@@ -1,0 +1,6597 @@
+[
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-v"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-vvv"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-v",
+   "--verbose"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--out",
+   "x"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--out=x"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-ox"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-o=x"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-o",
+   "x"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-vox"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--out"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--out",
+   "x",
+   "--out",
+   "y"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-t",
+   "a",
+   "-t",
+   "b",
+   "--tag=c"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--mode",
+   "fast"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--mode",
+   "medium"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "src"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "src",
+   "r1",
+   "r2",
+   "r3"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "src",
+   "--",
+   "-x",
+   "--y"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--",
+   "build"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "build",
+   "--target",
+   "t",
+   "-r"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "build"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "build",
+   "-r"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "run",
+   "f.txt"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "run",
+   "f",
+   "g"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "src",
+   "build",
+   "--target",
+   "x"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "nope"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--unknown"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-z"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-v=1"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--verbose=1"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-1"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--out",
+   "-v"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "help"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "help",
+   "build"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "help",
+   "zzz"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-h"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--help"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "build",
+   "--help"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-V"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--version"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "build",
+   "-V"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--out",
+   "",
+   "src"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--out="
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-v",
+   "build",
+   "--target",
+   "t",
+   "-v"
+  ]
+ },
+ {
+  "config": {
+   "description": "Test app",
+   "args": [
+    {
+     "short": "v",
+     "name": "verbose",
+     "description": "Verbosity level"
+    },
+    {
+     "name": "out",
+     "short": "o",
+     "takesValue": true,
+     "description": "Output file"
+    },
+    {
+     "name": "tag",
+     "short": "t",
+     "takesValue": true,
+     "multiple": true
+    },
+    {
+     "name": "mode",
+     "takesValue": true,
+     "possibleValues": [
+      "fast",
+      "slow"
+     ]
+    },
+    {
+     "name": "source",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "rest",
+     "index": 2,
+     "takesValue": true,
+     "multiple": true
+    }
+   ],
+   "subcommands": {
+    "build": {
+     "description": "Build it",
+     "args": [
+      {
+       "name": "release",
+       "short": "r"
+      },
+      {
+       "name": "target",
+       "takesValue": true,
+       "required": true
+      }
+     ]
+    },
+    "run": {
+     "args": [
+      {
+       "name": "file",
+       "index": 1,
+       "takesValue": true
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "src",
+   "rest",
+   "build"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--b"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--b",
+   "--c"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--c"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--b",
+   "--d"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--b",
+   "--d",
+   "--a",
+   "1"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--e"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--b",
+   "--f",
+   "x"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--e",
+   "--f",
+   "x"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--e",
+   "--f",
+   "y"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--e",
+   "--a",
+   "yes"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--e",
+   "--a",
+   "yes",
+   "--g"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--e",
+   "--h2",
+   "--a",
+   "1"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--a",
+   "1",
+   "--b"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--e",
+   "--j"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "a",
+     "takesValue": true
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c",
+     "conflictsWith": "b"
+    },
+    {
+     "name": "d",
+     "requires": "a"
+    },
+    {
+     "name": "e",
+     "requiredUnlessPresent": "b"
+    },
+    {
+     "name": "f",
+     "takesValue": true,
+     "requiresIf": [
+      "x",
+      "b"
+     ]
+    },
+    {
+     "name": "g",
+     "requiredIfEq": [
+      "a",
+      "yes"
+     ]
+    },
+    {
+     "name": "h2",
+     "conflictsWithAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "i",
+     "requiredUnlessPresentAll": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "j",
+     "requiresAll": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--b",
+   "--j",
+   "--a",
+   "1"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--pair",
+   "a",
+   "b"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--pair",
+   "a"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--pair",
+   "a",
+   "b",
+   "c"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--some",
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--some"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--some",
+   "1",
+   "--opt"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--opt"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--opt",
+   "v"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--lim",
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--lim"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--eq",
+   "v"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--eq=v"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--many",
+   "a",
+   "b",
+   "--many",
+   "c"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--pair=a",
+   "b"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--pair",
+   "a",
+   "--opt"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "pair",
+     "takesValue": true,
+     "numberOfValues": 2
+    },
+    {
+     "name": "some",
+     "takesValue": true,
+     "minValues": 1,
+     "maxValues": 3
+    },
+    {
+     "name": "opt",
+     "takesValue": true,
+     "minValues": 0
+    },
+    {
+     "name": "lim",
+     "takesValue": true,
+     "maxValues": 3
+    },
+    {
+     "name": "eq",
+     "takesValue": true,
+     "requireEquals": true
+    },
+    {
+     "name": "many",
+     "takesValue": true,
+     "multiple": true,
+     "minValues": 1
+    },
+    {
+     "name": "pos",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--opt",
+   "x",
+   "y"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "debug",
+     "short": "d",
+     "global": true
+    },
+    {
+     "name": "level",
+     "takesValue": true,
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "sub": {
+     "args": [
+      {
+       "name": "x"
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "sub",
+   "-d",
+   "--level",
+   "3"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "debug",
+     "short": "d",
+     "global": true
+    },
+    {
+     "name": "level",
+     "takesValue": true,
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "sub": {
+     "args": [
+      {
+       "name": "x"
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-d",
+   "sub",
+   "--x"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "debug",
+     "short": "d",
+     "global": true
+    },
+    {
+     "name": "level",
+     "takesValue": true,
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "sub": {
+     "args": [
+      {
+       "name": "x"
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "sub",
+   "--x"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "debug",
+     "short": "d",
+     "global": true
+    },
+    {
+     "name": "level",
+     "takesValue": true,
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "sub": {
+     "args": [
+      {
+       "name": "x"
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--level",
+   "1",
+   "sub",
+   "-d"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "debug",
+     "short": "d",
+     "global": true
+    },
+    {
+     "name": "level",
+     "takesValue": true,
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "sub": {
+     "args": [
+      {
+       "name": "x"
+      }
+     ]
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "sub",
+   "-dd"
+  ]
+ },
+ {
+  "config": {
+   "description": "About text",
+   "beforeHelp": "BEFORE",
+   "afterHelp": "AFTER",
+   "args": [
+    {
+     "name": "flag",
+     "short": "f",
+     "description": "A flag",
+     "longDescription": "A flag, at length"
+    },
+    {
+     "name": "file",
+     "takesValue": true,
+     "description": "The file",
+     "possibleValues": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "input",
+     "index": 1,
+     "takesValue": true,
+     "required": true,
+     "description": "Input"
+    }
+   ],
+   "subcommands": {
+    "go": {
+     "description": "Go somewhere"
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "-h"
+  ]
+ },
+ {
+  "config": {
+   "description": "About text",
+   "beforeHelp": "BEFORE",
+   "afterHelp": "AFTER",
+   "args": [
+    {
+     "name": "flag",
+     "short": "f",
+     "description": "A flag",
+     "longDescription": "A flag, at length"
+    },
+    {
+     "name": "file",
+     "takesValue": true,
+     "description": "The file",
+     "possibleValues": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "input",
+     "index": 1,
+     "takesValue": true,
+     "required": true,
+     "description": "Input"
+    }
+   ],
+   "subcommands": {
+    "go": {
+     "description": "Go somewhere"
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "--help"
+  ]
+ },
+ {
+  "config": {
+   "description": "About text",
+   "beforeHelp": "BEFORE",
+   "afterHelp": "AFTER",
+   "args": [
+    {
+     "name": "flag",
+     "short": "f",
+     "description": "A flag",
+     "longDescription": "A flag, at length"
+    },
+    {
+     "name": "file",
+     "takesValue": true,
+     "description": "The file",
+     "possibleValues": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "input",
+     "index": 1,
+     "takesValue": true,
+     "required": true,
+     "description": "Input"
+    }
+   ],
+   "subcommands": {
+    "go": {
+     "description": "Go somewhere"
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "help"
+  ]
+ },
+ {
+  "config": {
+   "description": "About text",
+   "beforeHelp": "BEFORE",
+   "afterHelp": "AFTER",
+   "args": [
+    {
+     "name": "flag",
+     "short": "f",
+     "description": "A flag",
+     "longDescription": "A flag, at length"
+    },
+    {
+     "name": "file",
+     "takesValue": true,
+     "description": "The file",
+     "possibleValues": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "input",
+     "index": 1,
+     "takesValue": true,
+     "required": true,
+     "description": "Input"
+    }
+   ],
+   "subcommands": {
+    "go": {
+     "description": "Go somewhere"
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "help",
+   "go"
+  ]
+ },
+ {
+  "config": {
+   "description": "About text",
+   "beforeHelp": "BEFORE",
+   "afterHelp": "AFTER",
+   "args": [
+    {
+     "name": "flag",
+     "short": "f",
+     "description": "A flag",
+     "longDescription": "A flag, at length"
+    },
+    {
+     "name": "file",
+     "takesValue": true,
+     "description": "The file",
+     "possibleValues": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "input",
+     "index": 1,
+     "takesValue": true,
+     "required": true,
+     "description": "Input"
+    }
+   ],
+   "subcommands": {
+    "go": {
+     "description": "Go somewhere"
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "go",
+   "-h"
+  ]
+ },
+ {
+  "config": {
+   "description": "About text",
+   "beforeHelp": "BEFORE",
+   "afterHelp": "AFTER",
+   "args": [
+    {
+     "name": "flag",
+     "short": "f",
+     "description": "A flag",
+     "longDescription": "A flag, at length"
+    },
+    {
+     "name": "file",
+     "takesValue": true,
+     "description": "The file",
+     "possibleValues": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "input",
+     "index": 1,
+     "takesValue": true,
+     "required": true,
+     "description": "Input"
+    }
+   ],
+   "subcommands": {
+    "go": {
+     "description": "Go somewhere"
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app"
+  ]
+ },
+ {
+  "config": {
+   "description": "About text",
+   "beforeHelp": "BEFORE",
+   "afterHelp": "AFTER",
+   "args": [
+    {
+     "name": "flag",
+     "short": "f",
+     "description": "A flag",
+     "longDescription": "A flag, at length"
+    },
+    {
+     "name": "file",
+     "takesValue": true,
+     "description": "The file",
+     "possibleValues": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "input",
+     "index": 1,
+     "takesValue": true,
+     "required": true,
+     "description": "Input"
+    }
+   ],
+   "subcommands": {
+    "go": {
+     "description": "Go somewhere"
+    }
+   }
+  },
+  "args": [
+   "/usr/bin/app",
+   "in",
+   "--file",
+   "c"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "flag",
+     "short": "f",
+     "description": "A flag"
+    },
+    {
+     "name": "file",
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "-h"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "flag",
+     "short": "f",
+     "description": "A flag"
+    },
+    {
+     "name": "file",
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app",
+   "--help"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "x",
+     "bogus": 1
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "x",
+     "short": "ab"
+    }
+   ]
+  },
+  "args": [
+   "/usr/bin/app"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "x",
+     "takes-value": true,
+     "possible-values": [
+      "p"
+     ]
+    }
+   ],
+   "long-description": "L"
+  },
+  "args": [
+   "/usr/bin/app",
+   "--x",
+   "p"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "req",
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "g",
+     "short": "g",
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "a": {
+     "args": [
+      {
+       "name": "x",
+       "index": 1,
+       "takesValue": true,
+       "required": true
+      }
+     ],
+     "subcommands": {
+      "b": {
+       "description": "deep",
+       "args": [
+        {
+         "name": "y",
+         "takesValue": true
+        }
+       ]
+      }
+     }
+    },
+    "plain": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "--req",
+   "1",
+   "a",
+   "X",
+   "b",
+   "--y",
+   "2"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "req",
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "g",
+     "short": "g",
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "a": {
+     "args": [
+      {
+       "name": "x",
+       "index": 1,
+       "takesValue": true,
+       "required": true
+      }
+     ],
+     "subcommands": {
+      "b": {
+       "description": "deep",
+       "args": [
+        {
+         "name": "y",
+         "takesValue": true
+        }
+       ]
+      }
+     }
+    },
+    "plain": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "--req",
+   "1",
+   "a",
+   "X",
+   "b",
+   "-g"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "req",
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "g",
+     "short": "g",
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "a": {
+     "args": [
+      {
+       "name": "x",
+       "index": 1,
+       "takesValue": true,
+       "required": true
+      }
+     ],
+     "subcommands": {
+      "b": {
+       "description": "deep",
+       "args": [
+        {
+         "name": "y",
+         "takesValue": true
+        }
+       ]
+      }
+     }
+    },
+    "plain": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "a",
+   "X"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "req",
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "g",
+     "short": "g",
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "a": {
+     "args": [
+      {
+       "name": "x",
+       "index": 1,
+       "takesValue": true,
+       "required": true
+      }
+     ],
+     "subcommands": {
+      "b": {
+       "description": "deep",
+       "args": [
+        {
+         "name": "y",
+         "takesValue": true
+        }
+       ]
+      }
+     }
+    },
+    "plain": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "--req",
+   "1",
+   "a",
+   "help",
+   "b"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "req",
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "g",
+     "short": "g",
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "a": {
+     "args": [
+      {
+       "name": "x",
+       "index": 1,
+       "takesValue": true,
+       "required": true
+      }
+     ],
+     "subcommands": {
+      "b": {
+       "description": "deep",
+       "args": [
+        {
+         "name": "y",
+         "takesValue": true
+        }
+       ]
+      }
+     }
+    },
+    "plain": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "help",
+   "a",
+   "b"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "req",
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "g",
+     "short": "g",
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "a": {
+     "args": [
+      {
+       "name": "x",
+       "index": 1,
+       "takesValue": true,
+       "required": true
+      }
+     ],
+     "subcommands": {
+      "b": {
+       "description": "deep",
+       "args": [
+        {
+         "name": "y",
+         "takesValue": true
+        }
+       ]
+      }
+     }
+    },
+    "plain": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "help",
+   "plain"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "req",
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "g",
+     "short": "g",
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "a": {
+     "args": [
+      {
+       "name": "x",
+       "index": 1,
+       "takesValue": true,
+       "required": true
+      }
+     ],
+     "subcommands": {
+      "b": {
+       "description": "deep",
+       "args": [
+        {
+         "name": "y",
+         "takesValue": true
+        }
+       ]
+      }
+     }
+    },
+    "plain": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "--req",
+   "1",
+   "plain",
+   "-h"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "req",
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "g",
+     "short": "g",
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "a": {
+     "args": [
+      {
+       "name": "x",
+       "index": 1,
+       "takesValue": true,
+       "required": true
+      }
+     ],
+     "subcommands": {
+      "b": {
+       "description": "deep",
+       "args": [
+        {
+         "name": "y",
+         "takesValue": true
+        }
+       ]
+      }
+     }
+    },
+    "plain": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "--req",
+   "1",
+   "a"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "req",
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "g",
+     "short": "g",
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "a": {
+     "args": [
+      {
+       "name": "x",
+       "index": 1,
+       "takesValue": true,
+       "required": true
+      }
+     ],
+     "subcommands": {
+      "b": {
+       "description": "deep",
+       "args": [
+        {
+         "name": "y",
+         "takesValue": true
+        }
+       ]
+      }
+     }
+    },
+    "plain": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "--req",
+   "1",
+   "a",
+   "X",
+   "b",
+   "--y"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "req",
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "g",
+     "short": "g",
+     "global": true
+    }
+   ],
+   "subcommands": {
+    "a": {
+     "args": [
+      {
+       "name": "x",
+       "index": 1,
+       "takesValue": true,
+       "required": true
+      }
+     ],
+     "subcommands": {
+      "b": {
+       "description": "deep",
+       "args": [
+        {
+         "name": "y",
+         "takesValue": true
+        }
+       ]
+      }
+     }
+    },
+    "plain": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "-gg",
+   "--req=1",
+   "plain"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "n",
+     "takesValue": true,
+     "possibleValues": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "p",
+     "index": 1,
+     "takesValue": true,
+     "possibleValues": [
+      "x"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "y"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "n",
+     "takesValue": true,
+     "possibleValues": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "p",
+     "index": 1,
+     "takesValue": true,
+     "possibleValues": [
+      "x"
+     ]
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "x",
+   "--n=c"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "one",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "two",
+     "index": 2,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "a",
+   "b",
+   "c"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "one",
+     "index": 1,
+     "takesValue": true
+    },
+    {
+     "name": "two",
+     "index": 2,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "a"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "one",
+     "index": 1,
+     "takesValue": true,
+     "required": true
+    },
+    {
+     "name": "two",
+     "index": 2,
+     "takesValue": true,
+     "required": true
+    }
+   ]
+  },
+  "args": [
+   "/x/app"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "s",
+     "short": "s",
+     "takesValue": true
+    },
+    {
+     "name": "f",
+     "short": "f"
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "-fs",
+   "v"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "s",
+     "short": "s",
+     "takesValue": true
+    },
+    {
+     "name": "f",
+     "short": "f"
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "-sf"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "s",
+     "short": "s",
+     "takesValue": true
+    },
+    {
+     "name": "f",
+     "short": "f"
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "-fs=v"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "s",
+     "short": "s",
+     "takesValue": true
+    },
+    {
+     "name": "f",
+     "short": "f"
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "-f",
+   "-s"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "s",
+     "short": "s",
+     "takesValue": true
+    },
+    {
+     "name": "f",
+     "short": "f"
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "-s",
+   "-f"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "m",
+     "takesValue": true,
+     "multiple": true
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "--m",
+   "a",
+   "b"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "m",
+     "takesValue": true,
+     "multiple": true
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "--m=a",
+   "--m="
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "x",
+     "conflictsWithAll": [
+      "y",
+      "z"
+     ]
+    },
+    {
+     "name": "y"
+    },
+    {
+     "name": "z"
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "--x",
+   "--y",
+   "--z"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "x",
+     "requiredUnlessPresentAny": [
+      "y",
+      "z"
+     ]
+    },
+    {
+     "name": "y"
+    },
+    {
+     "name": "z"
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "--z"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "x",
+     "requiredUnlessPresentAny": [
+      "y",
+      "z"
+     ]
+    },
+    {
+     "name": "y"
+    },
+    {
+     "name": "z"
+    }
+   ]
+  },
+  "args": [
+   "/x/app"
+  ]
+ },
+ {
+  "config": {
+   "description": "D",
+   "subcommands": {
+    "s": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "s",
+   "extra"
+  ]
+ },
+ {
+  "config": {
+   "description": "D",
+   "subcommands": {
+    "s": {}
+   }
+  },
+  "args": [
+   "/x/app",
+   "help",
+   "s",
+   "extra"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "v",
+     "short": "v"
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "-vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "long-name",
+     "takesValue": true,
+     "description": "multi\nline"
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "--help"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "u",
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "--u",
+   "--"
+  ]
+ },
+ {
+  "config": {
+   "args": [
+    {
+     "name": "u",
+     "takesValue": true
+    },
+    {
+     "name": "p",
+     "index": 1,
+     "takesValue": true
+    }
+   ]
+  },
+  "args": [
+   "/x/app",
+   "--",
+   "--u"
+  ]
+ }
+]

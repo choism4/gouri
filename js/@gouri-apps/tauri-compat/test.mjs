@@ -131,6 +131,7 @@ import {
   LazyStore,
   Store,
 } from '@gouri-apps/tauri-compat/plugin-store';
+import { getMatches } from '@gouri-apps/tauri-compat/plugin-cli';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -1770,4 +1771,19 @@ test('plugin-store Store/LazyStore invoke the upstream commands and filter store
       ['plugin:store|close', { rid: 7 }],
     ]
   );
+});
+
+test('plugin-cli getMatches invokes plugin:cli|cli_matches with no arguments', async () => {
+  const calls = [];
+  const matches = { args: { verbose: { value: true, occurrences: 1 } }, subcommand: null };
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return matches;
+    },
+  });
+  assert.deepEqual(await getMatches(), matches);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].cmd, 'plugin:cli|cli_matches');
+  assert.ok(calls[0].args === undefined || Object.keys(calls[0].args).length === 0);
 });

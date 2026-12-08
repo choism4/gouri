@@ -146,6 +146,11 @@
       "types": "./plugin-store.d.ts",
       "import": "./plugin-store.js",
       "default": "./plugin-store.js"
+    },
+    "./plugin-cli": {
+      "types": "./plugin-cli.d.ts",
+      "import": "./plugin-cli.js",
+      "default": "./plugin-cli.js"
     }
   },
   "typesVersions": {
@@ -176,7 +181,8 @@
       "plugin-deep-link": ["./plugin-deep-link.d.ts"],
       "plugin-sql": ["./plugin-sql.d.ts"],
       "plugin-log": ["./plugin-log.d.ts"],
-      "plugin-store": ["./plugin-store.d.ts"]
+      "plugin-store": ["./plugin-store.d.ts"],
+      "plugin-cli": ["./plugin-cli.d.ts"]
     }
   },
   "scripts": {

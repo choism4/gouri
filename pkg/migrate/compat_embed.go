@@ -99,5 +99,6 @@ func TauriCompatAliases() []CompatAlias {
 		{Module: "@tauri-apps/plugin-sql", JSFile: "plugin-sql.js", TypesFile: "plugin-sql.d.ts", SubpathKey: "./plugin-sql"},
 		{Module: "@tauri-apps/plugin-log", JSFile: "plugin-log.js", TypesFile: "plugin-log.d.ts", SubpathKey: "./plugin-log"},
 		{Module: "@tauri-apps/plugin-store", JSFile: "plugin-store.js", TypesFile: "plugin-store.d.ts", SubpathKey: "./plugin-store"},
+		{Module: "@tauri-apps/plugin-cli", JSFile: "plugin-cli.js", TypesFile: "plugin-cli.d.ts", SubpathKey: "./plugin-cli"},
 	}
 }
