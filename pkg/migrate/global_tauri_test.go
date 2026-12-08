@@ -13,21 +13,22 @@ func TestTranslateConfigWarnsOnWithGlobalTauri(t *testing.T) {
 		"v2": `{"productName":"x","version":"1.0.0","identifier":"com.example.x","app":{"withGlobalTauri":true}}`,
 		"v1": `{"package":{"productName":"x","version":"1.0.0"},"build":{"withGlobalTauri":true},"tauri":{"bundle":{"identifier":"com.example.x"}}}`,
 	} {
-		_, _, warnings, err := translateConfigBytesWithDir([]byte(conf), "x", t.TempDir())
+		_, _, warnings, err := TranslateConfigBytesWithJSON([]byte(conf), "x")
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		found := false
+		found := 0
 		for _, w := range warnings {
-			if strings.Contains(w, "withGlobalTauri") && strings.Contains(w, "window.__TAURI__") {
-				found = true
+			if strings.Contains(w, "withGlobalTauri") {
+				found++
 			}
 		}
-		if !found {
-			t.Errorf("%s: no withGlobalTauri warning in %q", name, warnings)
+		// Exactly one: the untranslated-key report must not repeat the dedicated warning.
+		if found != 1 {
+			t.Errorf("%s: %d withGlobalTauri warnings in %q, want 1", name, found, warnings)
 		}
 	}
-	_, _, warnings, err := translateConfigBytesWithDir([]byte(`{"productName":"x","version":"1.0.0","identifier":"com.example.x","app":{"withGlobalTauri":false}}`), "x", t.TempDir())
+	_, _, warnings, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"x","version":"1.0.0","identifier":"com.example.x","app":{"withGlobalTauri":false}}`), "x")
 	if err != nil {
 		t.Fatal(err)
 	}

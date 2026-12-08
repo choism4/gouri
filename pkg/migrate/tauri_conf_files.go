@@ -151,10 +151,13 @@ var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
 // tauriConfigSpec lists every tauri.conf.json key gouri migrate translates. Any other
 // key with a non-default value is reported as a warning so nothing is dropped silently.
 var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "productName", "version", "identifier"), map[string]*tauriKeySpec{
-	"build": {Children: keys("devUrl", "frontendDist", "beforeDevCommand", "beforeBuildCommand", "devPath", "distDir")},
+	// withGlobalTauri (app in v2, build in v1) is not supported; translateConfig warns about
+	// it on its own, so the generic untranslated-key report must not repeat it.
+	"build": {Children: keys("devUrl", "frontendDist", "beforeDevCommand", "beforeBuildCommand", "devPath", "distDir", "withGlobalTauri")},
 	"app": {Children: map[string]*tauriKeySpec{
-		"windows":  {Elem: tauriWindowSpec},
-		"security": {Children: keys("csp")},
+		"withGlobalTauri": leafKey,
+		"windows":         {Elem: tauriWindowSpec},
+		"security":        {Children: keys("csp")},
 	}},
 	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks"), map[string]*tauriKeySpec{
 		"macOS": tauriMacOSBundleSpec,
@@ -204,7 +207,6 @@ var tauriDefaults = map[string]any{
 
 // tauriKeyHints explains the consequence of dropping specific Tauri keys.
 var tauriKeyHints = map[string]string{
-	"app.withGlobalTauri":           "window.__TAURI__ is not injected; import from @tauri-apps/api (aliased to @gouri-apps/tauri-compat) instead",
 	"app.security.pattern":          "the isolation pattern is not implemented, so IPC messages are not routed through the isolation iframe",
 	"app.security.capabilities":     "inline capabilities are not migrated; move them into src-tauri/capabilities/*.json and map them to Gouri IPCPolicy",
 	"app.security.assetProtocol":    "the asset: protocol is not implemented; serve files through gouri:// or plugin:fs",
