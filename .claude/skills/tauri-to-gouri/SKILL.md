@@ -92,7 +92,8 @@ Verify `gouri-backend/gouri.conf.json` preserves:
 - Core & windows: `productName`, `version`, `identifier`, `build.{devUrl,frontendDist,beforeDevCommand,beforeBuildCommand}` (`frontendDist` may be a directory or a file list; hooks keep Tauri's default working directory, the frontend root), `app.windows[]` (`label`, `title`, `width`, `height`, `minWidth`, `minHeight`, `resizable`, `visible`, `titleBarStyle`, `hiddenTitle`, `userAgent`, `disableIpc`, `url`), and `app.security.csp` containing `gouri:` across `default-src`/`img-src`/`media-src`/`connect-src`.
 - WebView hooks & per-window/per-origin IPC capabilities: wire `WithUserAgent`, `WithOnNavigation`, `WithOnPageLoad`, `WithOnDownload`, and `WithIPCPolicy` (plus `ipc.ParseTauriCapabilitiesDir` for `src-tauri/capabilities/*.json`) alongside per-window `DisableIPC: true` when isolating untrusted/external auth windows.
 - Bundle & release cutover (auto-imported by `gouri migrate` from `tauri.conf.json` + `src-tauri/Info.plist`):
-  - `bundle.resources` (files, directories, globs -> `Contents/Resources/`)
+  - `bundle.resources` (files, directories, globs -> `Contents/Resources/` on macOS, next to the executable on Windows/Linux)
+  - `bundle.externalBin` sidecars (`<path>-<target-triple>[.exe]` -> `Contents/MacOS/<name>` or next to the executable, signed inside-out on macOS)
   - `bundle.macOS.frameworks` (`.dylib`s, versioned symlinks, `.framework` bundles -> `Contents/Frameworks/` preserving symlinks)
   - `bundle.macOS.signingIdentity`, `bundle.macOS.entitlements`, `bundle.macOS.hardenedRuntime`
   - `bundle.macOS.infoPlist` (including `CFBundleURLTypes` imported from `plugins.deep-link`)

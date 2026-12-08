@@ -85,6 +85,17 @@ func WithPathBaseDirResolver(resolver BaseDirResolver) PathOption {
 	}
 }
 
+// WithPathGOOS overrides the platform used for the default resource directory layout
+// (runtime.GOOS by default): Contents/Resources inside a macOS .app, the executable's
+// directory elsewhere.
+func WithPathGOOS(goos string) PathOption {
+	return func(p *PathPlugin) {
+		if strings.TrimSpace(goos) != "" {
+			p.goos = strings.TrimSpace(goos)
+		}
+	}
+}
+
 // PathPlugin exposes standard OS and application directory resolution over Gouri IPC.
 type PathPlugin struct {
 	resourceDir   string
@@ -92,12 +103,14 @@ type PathPlugin struct {
 	executableFn  func() (string, error)
 	// baseDirResolver, when set, resolves plugin:path|resolve_directory.
 	baseDirResolver BaseDirResolver
+	goos            string
 }
 
 // NewPathPlugin creates a PathPlugin configured with opts.
 func NewPathPlugin(opts ...PathOption) *PathPlugin {
 	p := &PathPlugin{
 		executableFn: os.Executable,
+		goos:         runtime.GOOS,
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -353,14 +366,17 @@ func (p *PathPlugin) resolveResourceBaseDir() (string, error) {
 		return "", codedErrf(ErrCodeInternal, "resolve executable for resource dir: %v", err)
 	}
 	binDir := filepath.Dir(exe)
-	switch filepath.Base(binDir) {
-	case "MacOS":
-		return filepath.Join(filepath.Dir(binDir), "Resources"), nil
-	case "Contents":
-		return filepath.Join(binDir, "Resources"), nil
-	default:
-		return filepath.Join(binDir, "Contents", "Resources"), nil
+	if p.goos != "darwin" {
+		// Like Tauri's resource_dir on Windows (and Gouri's Linux folder layout), resources
+		// are bundled next to the executable; `gouri build` copies bundle.resources there.
+		return binDir, nil
 	}
+	// Inside a .app bundle the resources are in Contents/Resources; an executable outside a
+	// bundle (gouri dev) uses its own directory, like Tauri's resource_dir in development.
+	if filepath.Base(binDir) == "MacOS" && filepath.Base(filepath.Dir(binDir)) == "Contents" {
+		return filepath.Join(filepath.Dir(binDir), "Resources"), nil
+	}
+	return binDir, nil
 }
 
 func decodeResolveResourcePath(payload json.RawMessage) (string, error) {

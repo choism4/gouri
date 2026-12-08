@@ -103,7 +103,7 @@ type mockWindowController struct {
 	dragCalls      []string
 	toggleMaxCalls []string
 	focusCalls     []string
-	emitCalls []struct {
+	emitCalls      []struct {
 		label   string
 		event   string
 		payload any
@@ -969,7 +969,7 @@ func TestPathPluginIPC(t *testing.T) {
 
 	// Verify default macOS bundle Contents/Resources fallback when WithResourceDir is omitted.
 	bundleRouter := ipc.NewRouter()
-	bundlePathPlugin := plugin.NewPathPlugin(plugin.WithPathExecutableResolver(func() (string, error) {
+	bundlePathPlugin := plugin.NewPathPlugin(plugin.WithPathGOOS("darwin"), plugin.WithPathExecutableResolver(func() (string, error) {
 		return filepath.FromSlash("/Applications/AcmeApp.app/Contents/MacOS/AcmeApp"), nil
 	}))
 	if err := plugin.RegisterOnRouter(bundleRouter, bundlePathPlugin); err != nil {
@@ -983,6 +983,28 @@ func TestPathPluginIPC(t *testing.T) {
 	wantBundleRes := filepath.FromSlash("/Applications/AcmeApp.app/Contents/Resources/models/whisper.onnx")
 	if !bundleRes.OK || bundleRes.Data != wantBundleRes {
 		t.Fatalf("bundle resolve_resource = %+v, want %q", bundleRes, wantBundleRes)
+	}
+
+	// On Windows and Linux `gouri build` bundles resources next to the executable (Tauri's
+	// Windows resource_dir), so resolve_resource must look there. The same holds on macOS
+	// for an executable outside a .app (gouri dev copies resources next to its binary).
+	for _, goos := range []string{"windows", "linux", "darwin"} {
+		exeRouter := ipc.NewRouter()
+		exePathPlugin := plugin.NewPathPlugin(plugin.WithPathGOOS(goos), plugin.WithPathExecutableResolver(func() (string, error) {
+			return filepath.FromSlash("/opt/AcmeApp/AcmeApp"), nil
+		}))
+		if err := plugin.RegisterOnRouter(exeRouter, exePathPlugin); err != nil {
+			t.Fatalf("RegisterOnRouter(%s) error: %v", goos, err)
+		}
+		exeRes := exeRouter.Handle(context.Background(), core.InvokeRequest{
+			ID:   "p_exe_" + goos,
+			Cmd:  plugin.CmdPathResolveResource,
+			Args: json.RawMessage(`"assets/data.json"`),
+		})
+		wantExeRes := filepath.FromSlash("/opt/AcmeApp/assets/data.json")
+		if !exeRes.OK || exeRes.Data != wantExeRes {
+			t.Fatalf("%s resolve_resource = %+v, want %q", goos, exeRes, wantExeRes)
+		}
 	}
 }
 

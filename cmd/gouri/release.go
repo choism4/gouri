@@ -180,14 +180,30 @@ func codesignVerifyArgs(bundlePath string) []string {
 // enclosing .framework bundles, skipping symlinks).
 func collectInsideOutSignTargets(bundlePath string) ([]string, error) {
 	contentsDir := filepath.Join(bundlePath, "Contents")
+	seen := make(map[string]struct{})
+	var targets []string
+	// Sidecar executables (bundle.externalBin) live next to the main executable in
+	// Contents/MacOS; the main executable itself is signed with the outer bundle.
+	mainExe := mainBundleExecutable(bundlePath)
+	if entries, err := os.ReadDir(filepath.Join(contentsDir, "MacOS")); err == nil {
+		for _, e := range entries {
+			p := filepath.Join(contentsDir, "MacOS", e.Name())
+			if e.Name() == mainExe || e.Type()&os.ModeSymlink != 0 || !e.Type().IsRegular() {
+				continue
+			}
+			if isLikelyMachOOrFrameworkBinary(p) {
+				targets = append(targets, p)
+				seen[filepath.Clean(p)] = struct{}{}
+			}
+		}
+	}
+
 	roots := []string{
 		filepath.Join(contentsDir, "Frameworks"),
 		filepath.Join(contentsDir, "PlugIns"),
 		filepath.Join(contentsDir, "Helpers"),
 	}
 
-	seen := make(map[string]struct{})
-	var targets []string
 	addTarget := func(p string) {
 		c := filepath.Clean(p)
 		if _, dup := seen[c]; dup {
@@ -295,8 +311,11 @@ func signMacOSBundle(bundlePath string, signCfg macOSSignConfig, runner releaseC
 	if err != nil {
 		return fmt.Errorf("collect nested sign targets: %w", err)
 	}
+	macOSDir := filepath.Join(bundlePath, "Contents", "MacOS")
 	for _, target := range nested {
-		args := codesignArgsForArtifact(target, signCfg, false)
+		// Executables (sidecars) get the app entitlements like tauri-bundler's sign targets;
+		// notarization rejects nested executables without hardened runtime and a timestamp.
+		args := codesignArgsForArtifact(target, signCfg, filepath.Dir(target) == macOSDir)
 		if out, err := runner("codesign", args...); err != nil {
 			return formatReleaseCmdErr("codesign nested artifact "+filepath.Base(target), err, out)
 		}
@@ -431,4 +450,18 @@ func formatReleaseCmdErr(label string, err error, out []byte) error {
 		return fmt.Errorf("%s failed: %w\n%s", label, err, msg)
 	}
 	return fmt.Errorf("%s failed: %w", label, err)
+}
+
+// mainBundleExecutable returns CFBundleExecutable from Contents/Info.plist ("" if unknown).
+func mainBundleExecutable(bundlePath string) string {
+	raw, err := os.ReadFile(filepath.Join(bundlePath, "Contents", "Info.plist"))
+	if err != nil {
+		return ""
+	}
+	dict, err := parsePlistXML(raw)
+	if err != nil {
+		return ""
+	}
+	name, _ := dict["CFBundleExecutable"].(string)
+	return name
 }

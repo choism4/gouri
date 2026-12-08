@@ -147,14 +147,14 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	for _, want := range []string{
 		"mainBinaryName", "build.features", "app.withGlobalTauri", "app.windows[0].fullscreen",
 		"app.windows[0].create", "app.windows[0].x", "app.security.capabilities",
-		"bundle.externalBin", "bundle.createUpdaterArtifacts", "plugins.shell",
+		"bundle.createUpdaterArtifacts", "plugins.shell",
 	} {
 		if !strings.Contains(joined, want+" is not supported") {
 			t.Errorf("missing warning for %s in:\n%s", want, joined)
 		}
 	}
 	// Keys set to Tauri's defaults change nothing and are not reported.
-	for _, quiet := range []string{"app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand"} {
+	for _, quiet := range []string{"bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand"} {
 		if strings.Contains(joined, quiet+" is not supported") {
 			t.Errorf("unexpected warning for default-valued %s:\n%s", quiet, joined)
 		}

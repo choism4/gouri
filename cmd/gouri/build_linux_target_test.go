@@ -29,8 +29,9 @@ func TestLinuxBuildHelpers(t *testing.T) {
 		"[Desktop Entry]",
 		"Type=Application",
 		"Name=Demo App",
-		"Version=0.2.0",
+		"Version=1.5", // Desktop Entry spec version, not the app version
 		"Exec=/opt/demo/Demo-App",
+		"StartupWMClass=Demo-App",
 		"Icon=/opt/demo/icons/Demo-App.png",
 	} {
 		if !strings.Contains(desktop, want) {

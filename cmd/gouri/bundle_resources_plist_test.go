@@ -51,7 +51,7 @@ func TestBundleResourcesPreservingSymlinksAndGlobs(t *testing.T) {
 		},
 	}
 
-	bundled, err := bundleResources(appDir, cfg, contentsDir)
+	bundled, err := bundleResources(appDir, cfg, contentsDir, outputClaims{})
 	if err != nil {
 		t.Fatalf("bundleResources() error: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestBundleResourcesPreservingSymlinksAndGlobs(t *testing.T) {
 			},
 		},
 	}
-	if _, err := bundleResources(appDir, badCfg, contentsDir); err == nil {
+	if _, err := bundleResources(appDir, badCfg, contentsDir, outputClaims{}); err == nil {
 		t.Fatal("expected error for escaping destination path")
 	}
 }

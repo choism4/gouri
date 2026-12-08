@@ -49,6 +49,31 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, st
 	}
 
 	desktopPath := filepath.Join(bundlePath, binaryName+".desktop")
+	claims := outputClaims{}
+	if err := claims.claim(binaryPath, "the app executable"); err != nil {
+		return err
+	}
+	if err := claims.claim(desktopPath, "the .desktop entry"); err != nil {
+		return err
+	}
+	if iconBundled {
+		if err := claims.claim(iconFile, "the app icon"); err != nil {
+			return err
+		}
+	}
+	if err := claims.claimAll(libsBundled, "a bundled shared library"); err != nil {
+		return err
+	}
+	// Resources and sidecars sit next to the executable (Gouri's resource dir off macOS).
+	resourcesBundled, err := bundleResourcesTo(absDir, cfg, bundlePath, claims)
+	if err != nil {
+		return fmt.Errorf("bundle resources: %w", err)
+	}
+	sidecarsBundled, err := bundleExternalBins(absDir, cfg, bundlePath, binaryName, "linux", resolveTargetArch(), claims)
+	if err != nil {
+		return fmt.Errorf("bundle externalBin: %w", err)
+	}
+
 	desktopContent := renderLinuxDesktopEntry(cfg, binaryPath, iconFile)
 	if err := os.WriteFile(desktopPath, []byte(desktopContent), 0o644); err != nil {
 		return fmt.Errorf("write .desktop entry: %w", err)
@@ -71,6 +96,8 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, st
 		FrontendDistSynced: synced,
 		IconBundled:        iconBundled,
 		FrameworksBundled:  libsBundled,
+		ResourcesBundled:   resourcesBundled,
+		SidecarsBundled:    sidecarsBundled,
 	}
 
 	if jsonOut {
@@ -87,6 +114,12 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, st
 	}
 	if len(libsBundled) > 0 {
 		fmt.Fprintf(stdout, "  Libs:    %s\n", strings.Join(libsBundled, ", "))
+	}
+	if len(resourcesBundled) > 0 {
+		fmt.Fprintf(stdout, "  Resources: %s\n", strings.Join(resourcesBundled, ", "))
+	}
+	if len(sidecarsBundled) > 0 {
+		fmt.Fprintf(stdout, "  Sidecars:  %s\n", strings.Join(sidecarsBundled, ", "))
 	}
 	fmt.Fprintf(stdout, "  Bundle:  %s\n", report.BundlePath)
 	fmt.Fprintf(stdout, "  Binary:  %s (%d bytes)\n", report.BinaryPath, report.BinaryBytes)
@@ -256,17 +289,38 @@ func bundleLinuxLibraries(appDir string, cfg core.Config, bundleDir string) ([]s
 	return bundled, nil
 }
 
+// renderLinuxDesktopEntry writes a freedesktop.org Desktop Entry matching the Tauri
+// bundler's template. Version is the Desktop Entry spec version (not the app version),
+// Exec is quoted per the spec, and StartupWMClass lets shells group the app's windows.
 func renderLinuxDesktopEntry(cfg core.Config, binaryPath, iconPath string) string {
 	var b strings.Builder
 	b.WriteString("[Desktop Entry]\n")
 	b.WriteString("Type=Application\n")
-	fmt.Fprintf(&b, "Name=%s\n", cfg.ProductName)
-	fmt.Fprintf(&b, "Version=%s\n", cfg.Version)
-	fmt.Fprintf(&b, "Exec=%s\n", binaryPath)
+	b.WriteString("Version=1.5\n")
+	fmt.Fprintf(&b, "Name=%s\n", desktopEscapeString(cfg.ProductName))
+	fmt.Fprintf(&b, "Exec=%s\n", desktopQuoteExecArg(binaryPath))
+	fmt.Fprintf(&b, "StartupWMClass=%s\n", desktopEscapeString(filepath.Base(binaryPath)))
 	if iconPath != "" {
-		fmt.Fprintf(&b, "Icon=%s\n", iconPath)
+		fmt.Fprintf(&b, "Icon=%s\n", desktopEscapeString(iconPath))
 	}
 	b.WriteString("Terminal=false\n")
 	b.WriteString("Categories=Utility;\n")
 	return b.String()
+}
+
+// desktopEscapeString applies the Desktop Entry "string" escapes (\\, \n, \t, \r).
+func desktopEscapeString(s string) string {
+	return strings.NewReplacer("\\", "\\\\", "\n", "\\n", "\t", "\\t", "\r", "\\r").Replace(s)
+}
+
+// desktopQuoteExecArg quotes one Exec argument: field codes are disabled by doubling "%",
+// arguments with reserved characters are double-quoted with ", `, $ and \ backslash-escaped,
+// and the string-level escape is applied on top, as the Desktop Entry spec requires.
+func desktopQuoteExecArg(arg string) string {
+	arg = strings.ReplaceAll(arg, "%", "%%")
+	if !strings.ContainsAny(arg, " \t\n\"'\\><~|&;$*?#()`") {
+		return desktopEscapeString(arg)
+	}
+	quoted := strings.NewReplacer(`"`, `\"`, "`", "\\`", "$", `\$`, `\`, `\\`).Replace(arg)
+	return desktopEscapeString(`"` + quoted + `"`)
 }

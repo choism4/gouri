@@ -19,11 +19,11 @@ func cfgJSON(extra string) []byte {
 }
 
 func TestParseConfigRejectsUnknownKeysWithPath(t *testing.T) {
-	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","fullscreen":true}],"withGlobalTauri":true},"bundle":{"externalBin":["bin/x"]}`))
+	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","fullscreen":true}],"withGlobalTauri":true},"bundle":{"fileAssociations":[{"ext":["x"]}]}`))
 	if err == nil {
 		t.Fatal("expected unknown keys to be rejected, got nil error")
 	}
-	for _, want := range []string{"app.windows[0].fullscreen", "app.withGlobalTauri", "bundle.externalBin"} {
+	for _, want := range []string{"app.windows[0].fullscreen", "app.withGlobalTauri", "bundle.fileAssociations"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not name %q", err, want)
 		}

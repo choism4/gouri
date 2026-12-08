@@ -174,7 +174,7 @@ func TestInitBuildAndRunAppBundleSmokeTest(t *testing.T) {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (init and build verified)")
 	} else {
 		smokeStart := time.Now()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
 		cmd := exec.CommandContext(ctx, buildReport.BinaryPath, "--smoke-test")
@@ -628,7 +628,9 @@ func TestBuildAutoSyncsFrontendDistFromParentDir(t *testing.T) {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (asset sync and embed verified)")
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// The app has its own 5s smoke timeout; this only bounds a hung process (WebView2
+	// cold start alone can take ~4s on CI, and exit needs time after smoke.pass).
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	smokeCmd := exec.CommandContext(ctx, buildReport.BinaryPath, "--smoke-test")
 	smokeOut, err := smokeCmd.CombinedOutput()
@@ -961,7 +963,9 @@ func TestBuildSyncsNestedFrontendDistSubdirectories(t *testing.T) {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (nested embed verified)")
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// The app has its own 5s smoke timeout; this only bounds a hung process (WebView2
+	// cold start alone can take ~4s on CI, and exit needs time after smoke.pass).
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	smokeOut, err := exec.CommandContext(ctx, buildReport.BinaryPath, "--smoke-test").CombinedOutput()
 	if err != nil {
