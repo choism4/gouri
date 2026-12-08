@@ -28,7 +28,10 @@ var (
 	procAccelAttachThreadInput  = accelTestUser32.NewProc("AttachThreadInput")
 	procAccelEnumChildWindows   = accelTestUser32.NewProc("EnumChildWindows")
 	procAccelGetClassNameW      = accelTestUser32.NewProc("GetClassNameW")
-	procAccelGetCurrentThreadID = syscall.NewLazyDLL("kernel32.dll").NewProc("GetCurrentThreadId")
+	procAccelSetCursorPos       = accelTestUser32.NewProc("SetCursorPos")
+	procAccelClientToScreen     = accelTestUser32.NewProc("ClientToScreen")
+	procAccelGetClientRect      = accelTestUser32.NewProc("GetClientRect")
+	procAccelGetGUIThreadInfo   = accelTestUser32.NewProc("GetGUIThreadInfo")
 )
 
 type accelKeyboardInput struct {
@@ -151,6 +154,54 @@ func findWebViewInputChild(t *testing.T, hwnd uintptr) uintptr {
 	return 0
 }
 
+type accelMouseInput struct {
+	typ       uint32
+	_         uint32
+	dx, dy    int32
+	mouseData uint32
+	dwFlags   uint32
+	time      uint32
+	extra     uintptr
+}
+
+type accelGUIThreadInfo struct {
+	cbSize        uint32
+	flags         uint32
+	hwndActive    uintptr
+	hwndFocus     uintptr
+	hwndCapture   uintptr
+	hwndMenuOwner uintptr
+	hwndMoveSize  uintptr
+	hwndCaret     uintptr
+	rcCaret       [4]int32
+}
+
+// clickClientCenter clicks the middle of hwnd's client area with real mouse input,
+// which is how a user gives the WebView2 content keyboard focus.
+func clickClientCenter(t *testing.T, hwnd uintptr) {
+	t.Helper()
+	var rc [4]int32
+	procAccelGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
+	pt := [2]int32{rc[2] / 2, rc[3] / 2}
+	procAccelClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&pt)))
+	if r, _, err := procAccelSetCursorPos.Call(uintptr(pt[0]), uintptr(pt[1])); r == 0 {
+		t.Fatalf("SetCursorPos(%d,%d): %v", pt[0], pt[1], err)
+	}
+	in := []accelMouseInput{{dwFlags: 0x0002}, {dwFlags: 0x0004}} // LEFTDOWN, LEFTUP
+	n, _, err := procAccelSendInput.Call(uintptr(len(in)), uintptr(unsafe.Pointer(&in[0])), unsafe.Sizeof(in[0]))
+	if int(n) != len(in) {
+		t.Fatalf("SendInput injected %d of %d mouse events: %v", n, len(in), err)
+	}
+}
+
+// threadFocus reports the focus window of the thread that owns hwnd.
+func threadFocus(hwnd uintptr) uintptr {
+	tid, _, _ := procAccelGetWindowThreadPID.Call(hwnd, 0)
+	info := accelGUIThreadInfo{cbSize: uint32(unsafe.Sizeof(accelGUIThreadInfo{}))}
+	procAccelGetGUIThreadInfo.Call(tid, uintptr(unsafe.Pointer(&info)))
+	return info.hwndFocus
+}
+
 func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 	guitest.Require(t)
 	win, fired := setupAcceleratorMenu(t, "accel-webview")
@@ -158,15 +209,13 @@ func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 	child := findWebViewInputChild(t, hwnd)
 	bringToForeground(t, hwnd)
 
-	// SetFocus on another thread's window needs the input queues attached.
-	self, _, _ := procAccelGetCurrentThreadID.Call()
-	target, _, _ := procAccelGetWindowThreadPID.Call(child, 0)
-	procAccelAttachThreadInput.Call(self, target, 1)
-	procAccelSetFocus.Call(child)
-	focus, _, _ := procAccelGetFocus.Call()
-	procAccelAttachThreadInput.Call(self, target, 0)
-	if focus != child {
-		t.Fatalf("focus = %#x, want WebView2 render widget %#x", focus, child)
+	clickClientCenter(t, hwnd)
+	deadline := time.Now().Add(5 * time.Second)
+	for threadFocus(child) != child {
+		if time.Now().After(deadline) {
+			t.Fatalf("WebView2 render widget %#x never took focus after a click (focus %#x)", child, threadFocus(child))
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 
 	pressChord(t, accelVKControl, accelVKShift, 'K')
