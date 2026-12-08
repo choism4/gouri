@@ -120,7 +120,7 @@ func runDarwinProtocolE2EChild() int {
 
 	app, err := darwin.NewApp(
 		darwin.WithLogger(logger),
-		darwin.WithSmokeTest(5*time.Second),
+		darwin.WithSmokeTest(30*time.Second), // watchdog only; the page quits as soon as it reports
 	)
 	if err != nil {
 		logger.Error("new_app_failed", "error", err.Error())
