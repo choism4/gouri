@@ -4,6 +4,7 @@ package menu
 
 import (
 	"fmt"
+	"github.com/choism4/gouri/internal/guitest"
 	"os"
 	"runtime"
 	"sync"
@@ -23,6 +24,10 @@ func init() {
 // TestMain runs NSApplication on the real macOS main thread so objc.DispatchMainSync,
 // NSMenu target/action dispatch and menu validation behave exactly as in an app.
 func TestMain(m *testing.M) {
+	if !guitest.Enabled() {
+		// No AppKit run loop without GUI tests; the tests that need it skip.
+		os.Exit(m.Run())
+	}
 	if err := objc.LoadFrameworks(); err != nil {
 		fmt.Fprintf(os.Stderr, "LoadFrameworks: %v\n", err)
 		os.Exit(1)
@@ -63,6 +68,7 @@ func waitMenuEvent(t *testing.T, ch <-chan Event, want string) Event {
 // so the installed NSMenu kept stale items whose weak target pointed at freed memory and
 // the next click on them crashed the process.
 func TestDarwinMenuRebuildKeepsInstalledNSMenuUsable(t *testing.T) {
+	guitest.Require(t)
 	events := make(chan Event, 4)
 	m := New(MenuOptions{ID: "rebuild", Items: []Item{
 		NewMenuItem(MenuItemOptions{ID: "first", Text: "First"}),
@@ -98,6 +104,7 @@ func TestDarwinMenuRebuildKeepsInstalledNSMenuUsable(t *testing.T) {
 // Destroying a menu that AppKit still retains elsewhere must not leave items whose
 // weak target is freed.
 func TestDarwinMenuDestroyDetachesItemsFromReleasedTarget(t *testing.T) {
+	guitest.Require(t)
 	m := New(MenuOptions{ID: "destroy", Items: []Item{
 		NewMenuItem(MenuItemOptions{ID: "only", Text: "Only"}),
 	}})
@@ -117,6 +124,7 @@ func TestDarwinMenuDestroyDetachesItemsFromReleasedTarget(t *testing.T) {
 }
 
 func TestDarwinCheckMenuItemClickTogglesNativeState(t *testing.T) {
+	guitest.Require(t)
 	events := make(chan Event, 2)
 	chk := NewCheckMenuItem(CheckMenuItemOptions{ID: "chk", Text: "Check"})
 	m := New(MenuOptions{ID: "check", Items: []Item{chk}})
@@ -146,6 +154,7 @@ func TestDarwinCheckMenuItemClickTogglesNativeState(t *testing.T) {
 // UpdateItem used to read the per-menu maps off the main thread while SyncMenu
 // rebuilt them on it. Run with -race.
 func TestDarwinMenuConcurrentUpdateAndRebuild(t *testing.T) {
+	guitest.Require(t)
 	item := NewMenuItem(MenuItemOptions{ID: "racy", Text: "Racy"})
 	m := New(MenuOptions{ID: "race", Items: []Item{item}})
 	defer func() { _ = m.Destroy() }()

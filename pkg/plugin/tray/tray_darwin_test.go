@@ -4,6 +4,7 @@ package tray
 
 import (
 	"fmt"
+	"github.com/choism4/gouri/internal/guitest"
 	"os"
 	"runtime"
 	"testing"
@@ -22,6 +23,10 @@ func init() {
 // TestMain runs NSApplication on the real macOS main thread so status items, button
 // target/action dispatch and menu tracking behave as in an app.
 func TestMain(m *testing.M) {
+	if !guitest.Enabled() {
+		// No AppKit run loop without GUI tests; the tests that need it skip.
+		os.Exit(m.Run())
+	}
 	if err := objc.LoadFrameworks(); err != nil {
 		fmt.Fprintf(os.Stderr, "LoadFrameworks: %v\n", err)
 		os.Exit(1)
@@ -103,6 +108,7 @@ func waitTrayEvent(t *testing.T, events <-chan Event) Event {
 // AppKit opened it on every click and the button action (and therefore every tray
 // Click event) never fired while a menu was attached.
 func TestDarwinTrayClickWithMenuStillEmitsClickEvent(t *testing.T) {
+	guitest.Require(t)
 	icon, m, events := newDarwinTestTray(t, false)
 	item := trayHandle(icon)
 
@@ -112,7 +118,7 @@ func TestDarwinTrayClickWithMenuStillEmitsClickEvent(t *testing.T) {
 		t.Fatal("NSStatusItem.menu is set permanently; clicks would never reach the tray target")
 	}
 
-	time.Sleep(300 * time.Millisecond) // let the menu bar lay out the new status item
+	time.Sleep(300 * time.Millisecond)          // let the menu bar lay out the new status item
 	closeOpenMenuSoon(m, 1500*time.Millisecond) // only matters if a menu wrongly opens
 	elapsed := clickTrayButton(item)
 	ev := waitTrayEvent(t, events)
@@ -128,6 +134,7 @@ func TestDarwinTrayClickWithMenuStillEmitsClickEvent(t *testing.T) {
 }
 
 func TestDarwinTrayLeftClickOpensMenuWhenEnabled(t *testing.T) {
+	guitest.Require(t)
 	icon, m, events := newDarwinTestTray(t, true)
 	item := trayHandle(icon)
 
