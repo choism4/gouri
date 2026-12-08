@@ -98,13 +98,19 @@ func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, 
 	w(`!define MAINEXE %s`, nsisString(exe))
 	w(`Name "${PRODUCTNAME}"`)
 	w(`OutFile %s`, nsisString(outFile))
+	// makensis builds a 32-bit installer, so HKLM\Software is redirected to WOW6432Node
+	// unless it switches to the 64-bit view the way tauri-bundler's SetContext does.
+	regView64 := arch == "x64" || arch == "arm64"
+	defaultDir := `$LOCALAPPDATA\${PRODUCTNAME}`
 	if perMachine {
-		programFiles := "$PROGRAMFILES64"
+		defaultDir = `$PROGRAMFILES64\${PRODUCTNAME}`
 		if arch == "x86" {
-			programFiles = "$PROGRAMFILES"
+			defaultDir = `$PROGRAMFILES\${PRODUCTNAME}`
 		}
-		w(`InstallDir "%s\${PRODUCTNAME}"`, programFiles)
-		w(`InstallDirRegKey HKLM "${MANUPRODUCTKEY}" ""`)
+		w(`InstallDir "%s"`, defaultDir)
+		if !regView64 {
+			w(`InstallDirRegKey HKLM "${MANUPRODUCTKEY}" ""`)
+		}
 		w("RequestExecutionLevel admin")
 	} else {
 		w(`InstallDir "$LOCALAPPDATA\${PRODUCTNAME}"`)
@@ -142,6 +148,19 @@ func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, 
 	}
 	w("Function .onInit")
 	w("  SetShellVarContext %s", shellContext)
+	if regView64 {
+		w("  SetRegView 64")
+	}
+	if perMachine && regView64 {
+		// InstallDirRegKey is read before .onInit, in the 32-bit view; read the previous
+		// install dir from the 64-bit view instead, unless /D= chose one.
+		w(`  ${If} $INSTDIR == "%s"`, defaultDir)
+		w(`    ReadRegStr $R9 HKLM "${MANUPRODUCTKEY}" ""`)
+		w(`    ${If} $R9 != ""`)
+		w(`      StrCpy $INSTDIR $R9`)
+		w("    ${EndIf}")
+		w("  ${EndIf}")
+	}
 	w("  ${GetParameters} $R0")
 	w("  ClearErrors")
 	w(`  ${GetOptions} $R0 "/P" $R1`)
@@ -157,6 +176,9 @@ func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, 
 	w("")
 	w("Function un.onInit")
 	w("  SetShellVarContext %s", shellContext)
+	if regView64 {
+		w("  SetRegView 64")
+	}
 	w("FunctionEnd")
 	w("")
 	w("Function SkipIfPassive")

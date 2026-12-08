@@ -304,19 +304,28 @@ func TestRenderNSIS(t *testing.T) {
 	for _, line := range []string{
 		`RequestExecutionLevel admin`,
 		`InstallDir "$PROGRAMFILES64\${PRODUCTNAME}"`,
-		`InstallDirRegKey HKLM "${MANUPRODUCTKEY}" ""`,
 		`SetShellVarContext all`,
 		`Function un.onInit`,
+		`  ReadRegStr $R9 HKLM "${MANUPRODUCTKEY}" ""`,
 	} {
 		if !strings.Contains(machine, line+"\n") {
 			t.Errorf("perMachine NSIS script lacks %q", line)
 		}
 	}
+	// 64-bit: HKLM keys go to the 64-bit view in both the installer and the uninstaller
+	// (tauri-bundler's SetContext), or they would land in WOW6432Node.
+	if n := strings.Count(machine, "  SetRegView 64\n"); n != 2 {
+		t.Errorf("perMachine x64 script has %d SetRegView 64 lines, want 2 (.onInit and un.onInit)", n)
+	}
+	if strings.Contains(machine, "InstallDirRegKey") {
+		t.Error("InstallDirRegKey reads the 32-bit view; the x64 script must read the install dir in .onInit")
+	}
 	if strings.Contains(machine, "$LOCALAPPDATA") || strings.Contains(machine, "RequestExecutionLevel user") || strings.Contains(machine, "SetShellVarContext current") {
 		t.Error("perMachine script still has currentUser settings")
 	}
-	if x86, _ := renderNSIS(cfg, app, payload, `C:\out\x-setup.exe`, "", "x86"); !strings.Contains(x86, `InstallDir "$PROGRAMFILES\${PRODUCTNAME}"`) {
-		t.Error("x86 perMachine must install in $PROGRAMFILES")
+	if x86, _ := renderNSIS(cfg, app, payload, `C:\out\x-setup.exe`, "", "x86"); !strings.Contains(x86, `InstallDir "$PROGRAMFILES\${PRODUCTNAME}"`) ||
+		!strings.Contains(x86, `InstallDirRegKey HKLM "${MANUPRODUCTKEY}" ""`) || strings.Contains(x86, "SetRegView") {
+		t.Error("x86 perMachine must install in $PROGRAMFILES and keep the 32-bit registry view")
 	}
 	for mode, ok := range map[string]bool{"": true, "currentUser": true, "perMachine": true, "both": false, "PerMachine": false} {
 		cfg.Bundle.Windows.NSIS.InstallMode = mode

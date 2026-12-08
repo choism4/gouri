@@ -216,14 +216,17 @@ PYEOF
   PM="$(winenv ProgramFiles)/$PRODUCT"
   [ -f "$PM/$BIN.exe" ] && [ -f "$PM/data/hello.txt" ] && [ -f "$PM/uninstall.exe" ] || fail "perMachine install tree: $(ls -R "$PM" 2>&1)"
   [ ! -e "$(winenv LOCALAPPDATA)/$PRODUCT/$BIN.exe" ] || fail "perMachine installed into LOCALAPPDATA"
-  # 32-bit NSIS writes HKLM\Software through the WOW6432Node view, as tauri-bundler's does.
-  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:32 /v DisplayVersion | grep -q "$VERSION" || fail "perMachine uninstall key missing from HKLM"
+  # Like tauri-bundler's, the x64 installer writes HKLM in the 64-bit view (SetRegView 64);
+  # nothing may land in WOW6432Node, or Apps & features lists the app twice.
+  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 /v DisplayVersion | grep -q "$VERSION" || fail "perMachine uninstall key missing from the 64-bit HKLM view"
+  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:32 >/dev/null 2>&1 && fail "perMachine uninstall key written to WOW6432Node" || true
+  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Example Co\\$PRODUCT" /reg:64 /ve | grep -qi "Program Files" || fail "perMachine install-dir key missing from the 64-bit HKLM view"
   [ -f "$(winenv ProgramData)/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "all-users Start menu shortcut missing"
   probe_ok "$PM/$BIN.exe"
   MSYS_NO_PATHCONV=1 "$PM/uninstall.exe" /S
   for _ in $(seq 1 30); do [ -e "$PM/$BIN.exe" ] || break; sleep 1; done
   [ ! -e "$PM" ] || fail "perMachine uninstall left $(ls -R "$PM")"
-  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:32 >/dev/null 2>&1 && fail "perMachine uninstall key left behind" || true
+  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 >/dev/null 2>&1 && fail "perMachine uninstall key left behind" || true
   ;;
 
 darwin)
