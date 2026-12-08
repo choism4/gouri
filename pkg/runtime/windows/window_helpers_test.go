@@ -126,3 +126,15 @@ func TestCallBoolCallbackSafeRecoversPanic(t *testing.T) {
 		t.Fatalf("callBoolCallbackSafe = true, want false")
 	}
 }
+
+func TestBackgroundColorPacking(t *testing.T) {
+	if got := WebView2Color([4]uint8{0x11, 0x22, 0x33, 0x80}); got != 0x332211FF {
+		t.Fatalf("WebView2Color(alpha 0x80) = %#x, want opaque 0x332211FF", got)
+	}
+	if got := WebView2Color([4]uint8{0x11, 0x22, 0x33, 0}); got != 0x33221100 {
+		t.Fatalf("WebView2Color(alpha 0) = %#x, want transparent 0x33221100", got)
+	}
+	if got := ColorRef([4]uint8{0x11, 0x22, 0x33, 0x44}); got != 0x00332211 {
+		t.Fatalf("ColorRef = %#x, want 0x00332211", got)
+	}
+}

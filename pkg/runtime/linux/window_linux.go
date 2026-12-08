@@ -843,6 +843,9 @@ type Window struct {
 	webViewSigIDs    []uintptr
 	menuActionIDs    []uintptr
 	jsCloseListener  atomic.Bool
+	// bgCSSProvider is the GtkCssProvider holding setBackgroundColor's
+	// colour (0: none). Guarded by mu; used on the main thread.
+	bgCSSProvider uintptr
 	destroyedEmitted atomic.Bool
 	// alwaysOnTop, notMaximizable and notMinimizable track flags GTK cannot
 	// read back (tao keeps the same state). Guarded by mu.

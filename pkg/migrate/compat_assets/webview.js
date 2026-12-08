@@ -80,6 +80,10 @@ export class Webview {
     }
   }
 
+  async setBackgroundColor(color) {
+    await invoke('plugin:webview|set_webview_background_color', { label: this.label, value: color });
+  }
+
   async setZoom(scaleFactor) {
     await invoke('plugin:webview|set_webview_zoom', {
       label: this.label,

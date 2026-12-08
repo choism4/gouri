@@ -1,10 +1,11 @@
-import { Window, type WindowOptions } from './window.js';
+import { Window, type Color, type WindowOptions } from './window.js';
 
 export declare class WebviewWindow extends Window {
   constructor(label: string, options?: WindowOptions);
   static getByLabel(label: string): Promise<WebviewWindow | null>;
   static getCurrent(): WebviewWindow;
   static getAll(): Promise<WebviewWindow[]>;
+  setBackgroundColor(color: Color): Promise<void>;
 }
 
 export function getCurrentWebviewWindow(): WebviewWindow;

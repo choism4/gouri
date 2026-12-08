@@ -3,6 +3,13 @@ import type { DragDropEvent } from './webview.js';
 
 export type Theme = 'light' | 'dark';
 
+/** A hex string (#rgb, #rrggbb, #rrggbbaa), [r, g, b], [r, g, b, a] or {red, green, blue, alpha?}, each 0-255. */
+export type Color =
+  | [number, number, number]
+  | [number, number, number, number]
+  | { red: number; green: number; blue: number; alpha: number }
+  | string;
+
 export interface WindowOptions {
   title?: string;
   width?: number;
@@ -85,6 +92,7 @@ export declare class Window {
   outerSize(): Promise<PhysicalSize>;
   innerSize(): Promise<PhysicalSize>;
   scaleFactor(): Promise<number>;
+  setBackgroundColor(color: Color): Promise<void>;
   setTheme(theme?: Theme | null): Promise<void>;
   setResizable(resizable: boolean): Promise<void>;
   isResizable(): Promise<boolean>;
