@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -315,6 +316,29 @@ func RunGeometryChild() int {
 	}
 	w := cw.(*Window)
 
+	// Capture the tauri://move and tauri://resize events the window emits.
+	var emitted atomic.Value
+	emitted.Store("")
+	real := w.libs
+	inst := *real
+	inst.webkitWebViewEvaluateJavaScript = nil
+	inst.webkitWebViewRunJavaScript = func(wv uintptr, script string, cancellable, cb, userData uintptr) {
+		if strings.Contains(script, "tauri://move") || strings.Contains(script, "tauri://resize") {
+			emitted.Store(emitted.Load().(string) + script + "\n")
+		}
+		if real.webkitWebViewEvaluateJavaScript != nil {
+			real.webkitWebViewEvaluateJavaScript(wv, script, -1, 0, 0, cancellable, cb, userData)
+		} else {
+			real.webkitWebViewRunJavaScript(wv, script, cancellable, cb, userData)
+		}
+	}
+	w.libs = &inst
+	sawEvent := func(name, detail string) func() bool {
+		return func() bool {
+			return strings.Contains(emitted.Load().(string), `"gouri://`+name+`", { detail: `+detail+` }`)
+		}
+	}
+
 	failures := 0
 	fail := func(format string, args ...any) {
 		failures++
@@ -349,6 +373,7 @@ func RunGeometryChild() int {
 			gw, gh := w.InnerSize()
 			fmt.Printf("GEOMETRY_INFO: after SetSize InnerSize=%dx%d\n", gw, gh)
 		}
+		waitFor("tauri://resize with physical 1000x700", sawEvent("tauri://resize", `{"height":700,"width":1000}`))
 		gw, gh := w.InnerSize()
 		w.SetSize(gw, gh)
 		time.Sleep(300 * time.Millisecond)
@@ -363,6 +388,7 @@ func RunGeometryChild() int {
 			fail("SetPosition: %v", err)
 		}
 		waitFor("OuterPosition (200,100) physical", func() bool { x, y := w.OuterPosition(); return x == 200 && y == 100 })
+		waitFor("tauri://move with the physical outer position (200,100)", sawEvent("tauri://move", `{"x":200,"y":100}`))
 		ox, oy := w.OuterPosition()
 		_ = w.SetPosition(ox, oy)
 		time.Sleep(300 * time.Millisecond)

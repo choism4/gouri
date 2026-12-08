@@ -154,6 +154,7 @@ type nativeLibs struct {
 	gdkWindowGetOrigin        func(window uintptr, x *int32, y *int32) int32
 	gdkWindowGetFrameExtents  func(window uintptr, rect *gdkRectangle)
 	gdkDropFinish             func(ctx uintptr, success int32, ts uint32)
+	gdkWindowGetRootOrigin    func(window uintptr, x *int32, y *int32)
 
 	// GTK3
 	gtkInitCheck                          func(argc uintptr, argv uintptr) int32
@@ -440,6 +441,7 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gdkWindowGetOrigin, r.GDK, "gdk_window_get_origin")
 	bindOptional(&l.gdkWindowGetFrameExtents, r.GDK, "gdk_window_get_frame_extents")
 	bindOptional(&l.gdkDropFinish, r.GDK, "gdk_drop_finish")
+	bindOptional(&l.gdkWindowGetRootOrigin, r.GDK, "gdk_window_get_root_origin")
 
 	// GTK3 required lifecycle & widgets
 	for _, req := range []struct {

@@ -586,6 +586,15 @@ func ensureConfigureTrampoline() uintptr {
 						win.libs.gtkWindowGetSize(gtkWin, &gw, &gh)
 						width, height = int(gw), int(gh)
 					}
+					// tao reports Moved with the frame's root origin (the
+					// outer position SetPosition takes), not the client origin.
+					if win.libs.gtkWidgetGetWindow != nil && win.libs.gdkWindowGetRootOrigin != nil {
+						if gdkWin := win.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
+							var rx, ry int32
+							win.libs.gdkWindowGetRootOrigin(gdkWin, &rx, &ry)
+							x, y = int(rx), int(ry)
+						}
+					}
 					scale := win.scaleOnMain(gtkWin)
 					x, y = logicalToPhysical(x, scale), logicalToPhysical(y, scale)
 					width, height = logicalToPhysical(width, scale), logicalToPhysical(height, scale)
