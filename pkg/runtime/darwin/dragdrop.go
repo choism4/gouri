@@ -74,7 +74,7 @@ func ensureDragWebViewClass() (pureobjc.Class, error) {
 					Fn: func(self pureobjc.ID, cmd pureobjc.SEL, sender pureobjc.ID) uintptr {
 						var op uintptr
 						objc.AutoreleasePool(func() {
-							win := lookupDragWindow(self)
+							win := lookupDragTarget(self)
 							paths := extractDraggedFilePaths(sender)
 							if win == nil || len(paths) == 0 {
 								setDragActive(self, false)
@@ -99,7 +99,7 @@ func ensureDragWebViewClass() (pureobjc.Class, error) {
 					Fn: func(self pureobjc.ID, cmd pureobjc.SEL, sender pureobjc.ID) uintptr {
 						var op uintptr
 						objc.AutoreleasePool(func() {
-							win := lookupDragWindow(self)
+							win := lookupDragTarget(self)
 							active := isDragActive(self)
 							if win == nil || (!active && len(extractDraggedFilePaths(sender)) == 0) {
 								if superInstancesRespondTo(superCls, cmd) {
@@ -122,7 +122,7 @@ func ensureDragWebViewClass() (pureobjc.Class, error) {
 					Fn: func(self pureobjc.ID, cmd pureobjc.SEL, sender pureobjc.ID) bool {
 						var ok bool
 						objc.AutoreleasePool(func() {
-							win := lookupDragWindow(self)
+							win := lookupDragTarget(self)
 							setDragActive(self, false)
 							paths := extractDraggedFilePaths(sender)
 							if win == nil || len(paths) == 0 {
@@ -159,7 +159,7 @@ func ensureDragWebViewClass() (pureobjc.Class, error) {
 					Cmd: objc.Sel("draggingExited:"),
 					Fn: func(self pureobjc.ID, cmd pureobjc.SEL, sender pureobjc.ID) {
 						objc.AutoreleasePool(func() {
-							win := lookupDragWindow(self)
+							win := lookupDragTarget(self)
 							wasActive := takeDragActive(self)
 							if win == nil || !wasActive {
 								if superInstancesRespondTo(superCls, cmd) {
@@ -196,6 +196,10 @@ func registerDragView(viewID pureobjc.ID, w *Window) {
 	dragViewMu.Lock()
 	dragViewWindows[viewID] = w
 	dragViewMu.Unlock()
+	if !w.dragDropEnabled {
+		// WKWebView registers the types it needs for HTML5 drag-and-drop itself.
+		return
+	}
 
 	types := objc.NSArray(
 		objc.NSString(nsPasteboardTypeFileURL),
@@ -212,6 +216,17 @@ func unregisterDragView(viewID pureobjc.ID) {
 	delete(dragViewWindows, viewID)
 	delete(dragViewActive, viewID)
 	dragViewMu.Unlock()
+}
+
+// lookupDragTarget returns the window that handles native file drags on
+// viewID, or nil when the view has none or the window disabled drag-and-drop
+// (dragDropEnabled: false). nil makes every drag method fall through to
+// WKWebView, as wry does without a drag-drop handler.
+func lookupDragTarget(viewID pureobjc.ID) *Window {
+	if w := lookupDragWindow(viewID); w != nil && w.dragDropEnabled {
+		return w
+	}
+	return nil
 }
 
 func lookupDragWindow(viewID pureobjc.ID) *Window {

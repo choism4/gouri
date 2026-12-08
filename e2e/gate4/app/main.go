@@ -367,19 +367,20 @@ func main() {
 	defer runtime.UnlockOSThread()
 
 	workDir := flag.String("workdir", "", "scratch directory for downloads and served files (required)")
+	dragDropDisabled := flag.Bool("drag-drop-disabled", false, "open the main window with dragDropEnabled: false")
 	flag.Parse()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if *workDir == "" {
 		logger.Error("missing_workdir")
 		os.Exit(2)
 	}
-	if err := run(*workDir, logger); err != nil {
+	if err := run(*workDir, *dragDropDisabled, logger); err != nil {
 		logger.Error("gate4_app_failed", "error", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(workDir string, logger *slog.Logger) error {
+func run(workDir string, dragDropDisabled bool, logger *slog.Logger) error {
 	workDir, err := filepath.Abs(workDir)
 	if err != nil {
 		return err
@@ -393,7 +394,15 @@ func run(workDir string, logger *slog.Logger) error {
 		return err
 	}
 
-	cfg, err := core.ParseConfig(embeddedConfig)
+	rawConfig := embeddedConfig
+	if dragDropDisabled {
+		// Set dragDropEnabled through the JSON config, not the Go field, so the
+		// app still builds against older pkg/ trees (the v0.4.0 crash check).
+		if rawConfig, err = withDragDropDisabled(rawConfig); err != nil {
+			return err
+		}
+	}
+	cfg, err := core.ParseConfig(rawConfig)
 	if err != nil {
 		return fmt.Errorf("parse config: %w", err)
 	}
@@ -578,4 +587,24 @@ func generateWAV(seconds, rate, channels int) []byte {
 		}
 	}
 	return buf
+}
+
+// withDragDropDisabled returns config with "dragDropEnabled": false on every
+// window in app.windows.
+func withDragDropDisabled(config []byte) ([]byte, error) {
+	var doc map[string]any
+	if err := json.Unmarshal(config, &doc); err != nil {
+		return nil, fmt.Errorf("parse embedded config: %w", err)
+	}
+	app, _ := doc["app"].(map[string]any)
+	windows, _ := app["windows"].([]any)
+	if len(windows) == 0 {
+		return nil, fmt.Errorf("embedded config has no app.windows")
+	}
+	for _, w := range windows {
+		if win, ok := w.(map[string]any); ok {
+			win["dragDropEnabled"] = false
+		}
+	}
+	return json.Marshal(doc)
 }
