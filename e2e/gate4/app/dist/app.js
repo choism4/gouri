@@ -370,6 +370,12 @@
     setWindowFlag: function (a) {
       return T.invoke("plugin:window|set_" + a.flag, { label: label, value: a.value }).then(function () { return { ok: true }; });
     },
+    // Window/Webview setBackgroundColor through the commands @tauri-apps/api sends.
+    setBackgroundColor: function (a) {
+      var cmd = a.webview ? "plugin:webview|set_webview_background_color" : "plugin:window|set_background_color";
+      return T.invoke(cmd, { label: label, value: a.value }).then(function () { return { ok: true }; },
+        function (err) { return { rejected: String(err && err.message || err) }; });
+    },
     cursorPosition: function () {
       return T.invoke("plugin:window|cursor_position").then(function (p) { return p; });
     },
