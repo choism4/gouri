@@ -20,6 +20,16 @@ const (
 	CmdClipboardWriteHTML = "plugin:clipboard|writeHtml"
 )
 
+// ClipboardContentNotAvailableMessage is the error text tauri-plugin-clipboard-manager
+// surfaces (from arboard's ContentNotAvailable) when the clipboard holds no text.
+const ClipboardContentNotAvailableMessage = "The clipboard contents were not available in the requested format or the clipboard is empty."
+
+// errClipboardContentNotAvailable is returned by ReadText when the clipboard holds no
+// text, so the JS readText() promise rejects as it does in Tauri instead of resolving "".
+func errClipboardContentNotAvailable() error {
+	return codedErr(ErrCodeNotFound, ClipboardContentNotAvailableMessage)
+}
+
 // ClipboardHTMLBackend is an optional extension of ClipboardBackend for writing HTML pasteboard data.
 type ClipboardHTMLBackend interface {
 	WriteHTML(ctx context.Context, html, altText string) error

@@ -114,8 +114,23 @@ func (b *darwinClipboardBackend) ReadText(_ context.Context) (string, error) {
 			readErr = err
 			return
 		}
-		strID := pb.Send(objc.Sel("stringForType:"), objc.NSString(nsPasteboardTypeString))
-		text = objc.GoString(strID)
+		// Like arboard, read the first pasteboard item that has a string instead of
+		// stringForType:, which concatenates every item's text.
+		items := pb.Send(objc.Sel("pasteboardItems"))
+		if items == 0 {
+			readErr = codedErr(ErrCodeInternal, "[NSPasteboard pasteboardItems] returned nil")
+			return
+		}
+		typ := objc.NSString(nsPasteboardTypeString)
+		count := objc.SendUintptr(items, objc.Sel("count"))
+		for i := uintptr(0); i < count; i++ {
+			item := items.Send(objc.Sel("objectAtIndex:"), i)
+			if strID := item.Send(objc.Sel("stringForType:"), typ); strID != 0 {
+				text = objc.GoString(strID)
+				return
+			}
+		}
+		readErr = errClipboardContentNotAvailable()
 	})
 	if readErr != nil {
 		return "", readErr

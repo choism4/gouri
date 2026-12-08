@@ -147,6 +147,25 @@ func verifyDarwinPluginsFromBackground() error {
 		}
 	}
 
+	// 1b. An empty pasteboard, or one holding only non-text data, must make readText
+	// reject with arboard's ContentNotAvailable message like
+	// tauri-plugin-clipboard-manager, instead of resolving "".
+	for _, kind := range []string{"empty", "html-only"} {
+		objc.DispatchMainSync(func() {
+			pbBackend.pasteboardID.Send(objc.Sel("clearContents"))
+			if kind == "html-only" {
+				pbBackend.pasteboardID.Send(objc.Sel("setString:forType:"), objc.NSString("<b>x</b>"), objc.NSString(nsPasteboardTypeHTML))
+			}
+		})
+		resp := r.HandleRaw(context.Background(), []byte(`{"id":"r_none","cmd":"plugin:clipboard|readText","args":{}}`))
+		if resp.OK {
+			return fmt.Errorf("readText on %s pasteboard resolved %v, want a rejection", kind, resp.Data)
+		}
+		if !strings.Contains(resp.Error, ClipboardContentNotAvailableMessage) {
+			return fmt.Errorf("readText on %s pasteboard error = %q, want %q", kind, resp.Error, ClipboardContentNotAvailableMessage)
+		}
+	}
+
 	// 2. Verify NSOpenPanel and NSSavePanel Objective-C classes, selectors, and instantiation
 	// on the main thread via DispatchMainSync without blocking on runModal.
 	var panelErr error
