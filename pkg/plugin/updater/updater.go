@@ -297,10 +297,13 @@ func WithApp(app core.App) Option {
 type pendingUpdate struct {
 	info              UpdateInfo
 	publicKeyOverride string
-	artifactPath      string
-	downloaded        bool
-	verified          bool
-	installed         bool
+	// comparator is the rule the update was accepted under at check time (nil means
+	// the plugin's); Download and Install re-apply it.
+	comparator   VersionComparator
+	artifactPath string
+	downloaded   bool
+	verified     bool
+	installed    bool
 }
 
 // Plugin exposes generic release checking, downloading, Minisign Ed25519 & SHA-256
@@ -317,6 +320,7 @@ type Plugin struct {
 	installer       InstallerFunc
 	requireSHA256   bool
 	allowUnsigned   bool
+	comparator      VersionComparator
 	channelResolver ChannelSenderResolver
 
 	mu      sync.Mutex
@@ -385,6 +389,9 @@ type CheckOptions struct {
 	Target    string            `json:"target,omitempty"`
 	Headers   map[string]string `json:"headers,omitempty"`
 	TimeoutMs int               `json:"timeout,omitempty"`
+	// AllowDowngrades accepts any version other than the running one instead of only
+	// newer ones, like tauri-plugin-updater's check({ allowDowngrades: true }).
+	AllowDowngrades bool `json:"allowDowngrades,omitempty"`
 }
 
 // Check queries configured endpoints for a newer release manifest.
@@ -412,6 +419,14 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 		target = p.target
 	}
 
+	if err := ValidateVersion(p.currentVersion); err != nil {
+		return nil, fmt.Errorf("%s: running version is not valid SemVer (set updater.WithCurrentVersion): %v", ErrCodeVersionRejected, err)
+	}
+	var cmp VersionComparator
+	if opts.AllowDowngrades {
+		cmp = differentVersion
+	}
+
 	var lastErr error
 	for _, rawEndpoint := range endpoints {
 		endpoint := expandEndpointTemplate(rawEndpoint, target, p.currentVersion)
@@ -424,7 +439,11 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 			lastErr = fmt.Errorf("manifest from %q missing version", endpoint)
 			continue
 		}
-		if CompareVersions(manifest.Version, p.currentVersion) <= 0 {
+		if err := ValidateVersion(manifest.Version); err != nil {
+			lastErr = fmt.Errorf("manifest from %q: %v", endpoint, err)
+			continue
+		}
+		if err := p.acceptVersion(cmp, UpdateInfo{Version: manifest.Version}); err != nil {
 			return nil, nil
 		}
 
@@ -455,7 +474,7 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 		}
 
 		p.mu.Lock()
-		p.pending[rid] = &pendingUpdate{info: info}
+		p.pending[rid] = &pendingUpdate{info: info, comparator: cmp}
 		p.mu.Unlock()
 
 		copied := info
@@ -546,6 +565,11 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 	}
 	entry, err := p.getPending(rid)
 	if err != nil {
+		return "", err
+	}
+	// Re-check the version: a pending update may come from AddPending rather than
+	// Check, and an older release with a valid signature must not be installable.
+	if err := p.acceptVersion(entry.comparator, entry.info); err != nil {
 		return "", err
 	}
 	if entry.info.DownloadURL == "" {
@@ -682,12 +706,16 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	}
 	artifactPath := entry.artifactPath
 	downloaded := entry.downloaded
+	cmp := entry.comparator
 	info := entry.info
 	installer := p.installer
 	p.mu.Unlock()
 
 	if !downloaded || artifactPath == "" {
 		return fmt.Errorf("%s: update %d has not been downloaded yet", plugin.ErrCodeInvalidArgs, rid)
+	}
+	if err := p.acceptVersion(cmp, info); err != nil {
+		return err
 	}
 	if _, err := os.Stat(artifactPath); err != nil {
 		return fmt.Errorf("%s: downloaded artifact missing: %w", plugin.ErrCodeNotFound, err)
