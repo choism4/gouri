@@ -31,24 +31,86 @@ func DecodeImage(data []byte) (*Image, error) {
 	case bytes.HasPrefix(data, icoSignature):
 		img, err = decodeICO(data)
 	case bytes.HasPrefix(data, pngSignature):
-		var m image.Image
-		if m, err = png.Decode(bytes.NewReader(data)); err == nil {
-			img = imageToRGBA8(m)
-		}
+		img, err = decodeStdlib(data)
 	default:
-		var m image.Image
-		m, _, err = image.Decode(bytes.NewReader(data))
+		img, err = decodeStdlib(data)
 		if errors.Is(err, image.ErrFormat) {
 			err = errors.New("The image format could not be determined")
-		}
-		if err == nil {
-			img = imageToRGBA8(m)
 		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to process image: %w", err)
 	}
 	return img, nil
+}
+
+// MaxImageAlloc is the image crate's default allocation limit
+// (Limits::default().max_alloc, 512 MiB). An image whose RGBA8 pixels, or
+// whose decoder's own pixel buffer, would need more is refused before any
+// pixel is decoded, with the image crate's "Memory limit exceeded".
+const MaxImageAlloc = 512 << 20
+
+var errImageMemoryLimit = errors.New("Memory limit exceeded")
+
+// checkImageAlloc refuses width x height at bytesPerPixel when it exceeds
+// MaxImageAlloc. The multiplication is done in uint64 from 32-bit factors,
+// so it cannot overflow.
+func checkImageAlloc(width, height uint64, bytesPerPixel uint64) error {
+	if width > 1<<32 || height > 1<<32 || width*height > MaxImageAlloc/bytesPerPixel {
+		return errImageMemoryLimit
+	}
+	return nil
+}
+
+// CheckRGBASize refuses an RGBA8 image of width x height whose pixels would
+// exceed MaxImageAlloc.
+func CheckRGBASize(width, height uint32) error {
+	return checkImageAlloc(uint64(width), uint64(height), 4)
+}
+
+// decoderBytesPerPixel is how many bytes per pixel the Go decoder allocates
+// for the color model DecodeConfig reports.
+func decoderBytesPerPixel(m color.Model) uint64 {
+	switch m {
+	case color.GrayModel, color.AlphaModel:
+		return 1
+	case color.Gray16Model, color.Alpha16Model:
+		return 2
+	case color.RGBA64Model, color.NRGBA64Model:
+		return 8
+	case color.YCbCrModel:
+		return 3
+	case color.CMYKModel, color.RGBAModel, color.NRGBAModel:
+		return 4
+	}
+	if _, ok := m.(color.Palette); ok {
+		return 1
+	}
+	return 8
+}
+
+// decodeStdlib reads the header with DecodeConfig, refuses images over the
+// allocation limit, and only then decodes the pixels.
+func decodeStdlib(data []byte) (*Image, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Width < 0 || cfg.Height < 0 {
+		return nil, errors.New("Image size exceeds limit")
+	}
+	w, h := uint64(cfg.Width), uint64(cfg.Height)
+	if err := checkImageAlloc(w, h, 4); err != nil {
+		return nil, err
+	}
+	if err := checkImageAlloc(w, h, decoderBytesPerPixel(cfg.ColorModel)); err != nil {
+		return nil, err
+	}
+	m, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	return imageToRGBA8(m), nil
 }
 
 // imageToRGBA8 converts m to non-premultiplied 8-bit RGBA. 16-bit channels
@@ -153,16 +215,22 @@ func decodeICO(data []byte) (*Image, error) {
 	}
 	entry := data[best.offset:end]
 	if bytes.HasPrefix(entry, pngSignature) {
-		m, err := png.Decode(bytes.NewReader(entry))
+		cfg, err := png.DecodeConfig(bytes.NewReader(entry))
 		if err != nil {
 			return nil, err
 		}
-		size := m.Bounds().Size()
-		if !best.matches(uint32(size.X), uint32(size.Y)) {
-			return nil, fmt.Errorf("the PNG entry is %dx%d but the ICO directory says %dx%d", size.X, size.Y, best.width, best.height)
+		if cfg.Width < 0 || cfg.Height < 0 || !best.matches(uint32(cfg.Width), uint32(cfg.Height)) {
+			return nil, fmt.Errorf("the PNG entry is %dx%d but the ICO directory says %dx%d", cfg.Width, cfg.Height, best.width, best.height)
 		}
-		if _, ok := m.(*image.NRGBA); !ok {
+		if cfg.ColorModel != color.NRGBAModel {
 			return nil, errors.New("the PNG in the ICO entry is not 8-bit RGBA")
+		}
+		if err := checkImageAlloc(uint64(cfg.Width), uint64(cfg.Height), 4); err != nil {
+			return nil, err
+		}
+		m, err := png.Decode(bytes.NewReader(entry))
+		if err != nil {
+			return nil, err
 		}
 		return imageToRGBA8(m), nil
 	}
@@ -202,6 +270,9 @@ func decodeICOBitmap(dib []byte, entry icoEntry) (*Image, error) {
 	}
 	if compression != 0 {
 		return nil, fmt.Errorf("ICO bitmap compression %d is not supported", compression)
+	}
+	if err := checkImageAlloc(uint64(width), uint64(doubleHeight/2), 4); err != nil {
+		return nil, err
 	}
 	w, h := int(width), int(doubleHeight/2)
 	if !entry.matches(uint32(w), uint32(h)) {

@@ -6,11 +6,13 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -291,5 +293,94 @@ func TestDecodeICOLikeImageCrate(t *testing.T) {
 	// A directory size that disagrees with the bitmap is an error.
 	if _, err := DecodeImage(icoFile(icoTestEntry{4, 4, 32, bmp32})); err == nil {
 		t.Fatal("mismatched ICO entry size decoded")
+	}
+}
+
+// pngHeader is a PNG with a signature, an IHDR, an empty IDAT and an IEND:
+// enough for a decoder to allocate the pixel buffer.
+func pngHeader(width, height uint32, bitDepth, colorType byte) []byte {
+	chunk := func(typ string, data []byte) []byte {
+		var b bytes.Buffer
+		_ = binary.Write(&b, binary.BigEndian, uint32(len(data)))
+		b.WriteString(typ)
+		b.Write(data)
+		_ = binary.Write(&b, binary.BigEndian, crc32.ChecksumIEEE(append([]byte(typ), data...)))
+		return b.Bytes()
+	}
+	ihdr := make([]byte, 13)
+	binary.BigEndian.PutUint32(ihdr[0:], width)
+	binary.BigEndian.PutUint32(ihdr[4:], height)
+	ihdr[8], ihdr[9] = bitDepth, colorType
+	out := append([]byte("\x89PNG\r\n\x1a\n"), chunk("IHDR", ihdr)...)
+	// An empty zlib stream: the decoder allocates the image when it reaches
+	// IDAT, then runs out of data.
+	out = append(out, chunk("IDAT", []byte{0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01})...)
+	return append(out, chunk("IEND", nil)...)
+}
+
+// allocatedDuring reports how many bytes fn allocated.
+func allocatedDuring(fn func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	fn()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// Regression: a tiny crafted header made the Go decoders allocate the full
+// pixel buffer (1.5 GB for a 68-byte PNG). Like the image crate's 512 MiB
+// max_alloc, images over the limit are refused from their header.
+func TestDecodeImageRefusesImagesOverTheAllocationLimit(t *testing.T) {
+	bmpHeader := func(width, doubleHeight int32) []byte {
+		var b bytes.Buffer
+		_ = binary.Write(&b, binary.LittleEndian, struct {
+			Size                       uint32
+			Width, Height              int32
+			Planes, BitCount           uint16
+			Compression, SizeImage     uint32
+			XPels, YPels, Used, Import uint32
+		}{40, width, doubleHeight, 1, 32, 0, 0, 0, 0, 0, 0})
+		return b.Bytes()
+	}
+	cases := map[string][]byte{
+		"16-bit RGBA PNG 20000x20000":   pngHeader(20000, 20000, 16, 6),
+		"8-bit gray PNG 50000x50000":    pngHeader(50000, 50000, 8, 0),
+		"8-bit RGBA PNG 12000x12000":    pngHeader(12000, 12000, 8, 6),
+		"ICO with a 100000px PNG entry": icoFile(icoTestEntry{0, 0, 32, pngHeader(100000, 100000, 8, 6)}),
+		"ICO with a 2^31-1 BMP entry":   icoFile(icoTestEntry{0, 0, 32, bmpHeader(1<<31-1, 1<<31-2)}),
+	}
+	if len(cases["16-bit RGBA PNG 20000x20000"]) > 80 {
+		t.Fatalf("crafted PNG header is %d bytes", len(cases["16-bit RGBA PNG 20000x20000"]))
+	}
+	for name, data := range cases {
+		var err error
+		if n := allocatedDuring(func() { _, err = DecodeImage(data) }); n > 16<<20 {
+			t.Errorf("%s: allocated %d bytes before failing", name, n)
+		}
+		if err == nil || !strings.Contains(err.Error(), "failed to process image: Memory limit exceeded") {
+			t.Errorf("%s: err = %v, want the memory limit error", name, err)
+		}
+	}
+	// At the limit is fine; one row more is not.
+	if err := CheckRGBASize(16384, 8192); err != nil {
+		t.Fatalf("16384x8192 (exactly 512 MiB) refused: %v", err)
+	}
+	if err := CheckRGBASize(16384, 8193); err == nil {
+		t.Fatal("16384x8193 accepted")
+	}
+	if err := CheckRGBASize(1<<32-1, 1<<32-1); err == nil {
+		t.Fatal("4294967295x4294967295 accepted")
+	}
+
+	// new and {rgba, width, height} refuse sizes over the limit too.
+	p := NewImagePlugin(NewResourceTable())
+	if _, err := imageCall(t, p.handleNew, "main", `{"rgba":[0,0,0,0],"width":65536,"height":65536}`); err == nil ||
+		!strings.Contains(err.Error(), "Memory limit exceeded") {
+		t.Fatalf("new 65536x65536: %v", err)
+	}
+	if _, err := p.table.ImageFromJS("main", json.RawMessage(`{"rgba":[0],"width":4294967295,"height":2}`)); err == nil ||
+		!strings.Contains(err.Error(), "Memory limit exceeded") {
+		t.Fatalf("JsImage rgba 4294967295x2: %v", err)
 	}
 }

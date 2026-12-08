@@ -98,7 +98,13 @@ func (p *ImagePlugin) handleNew(ctx context.Context, payload json.RawMessage) (a
 	if args.RGBA == nil || args.Width == nil || args.Height == nil {
 		return nil, codedErr(ErrCodeInvalidArgs, "image new requires \"rgba\", \"width\" and \"height\"")
 	}
-	// Like Image::new_owned, the buffer is taken as given.
+	// Like Image::new_owned, the buffer is taken as given, but a size whose
+	// RGBA pixels would exceed MaxImageAlloc is refused: code that later
+	// allocates width*height*4 (tray and menu icons) must not be steered
+	// into a huge allocation.
+	if err := CheckRGBASize(*args.Width, *args.Height); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "failed to process image: %v", err)
+	}
 	img := &Image{RGBA: []byte(*args.RGBA), Width: *args.Width, Height: *args.Height}
 	return p.table.Add(callerWebviewLabel(ctx), img), nil
 }
@@ -209,6 +215,9 @@ func (t *ResourceTable) ImageFromJS(label string, raw json.RawMessage) (*Image, 
 		}
 		if err := json.Unmarshal(trimmed, &rgba); err != nil || rgba.RGBA == nil || rgba.Width == nil || rgba.Height == nil {
 			return nil, codedErr(ErrCodeInvalidArgs, "image object must have \"rgba\", \"width\" and \"height\"")
+		}
+		if err := CheckRGBASize(*rgba.Width, *rgba.Height); err != nil {
+			return nil, codedErrf(ErrCodeInvalidArgs, "failed to process image: %v", err)
 		}
 		return &Image{RGBA: []byte(*rgba.RGBA), Width: *rgba.Width, Height: *rgba.Height}, nil
 	default:
