@@ -15,6 +15,8 @@ export type PredefinedMenuItemKind =
   | 'ShowAll'
   | 'About'
   | 'Fullscreen'
+  | 'Services'
+  | 'BringAllToFront'
   | { About: Record<string, unknown> | null };
 
 export interface MenuItemOptions {
@@ -118,6 +120,10 @@ export declare class Submenu {
   items(): Promise<Array<MenuItem | CheckMenuItem | PredefinedMenuItem | Submenu>>;
   get(id: string): Promise<MenuItem | CheckMenuItem | PredefinedMenuItem | Submenu | null>;
   popup(at?: PopupPosition, window?: string | { label: string }): Promise<void>;
+  /** macOS only: makes this submenu NSApp's Window menu. No-op elsewhere. */
+  setAsWindowsMenuForNSApp(): Promise<void>;
+  /** macOS only: makes this submenu NSApp's Help menu. No-op elsewhere. */
+  setAsHelpMenuForNSApp(): Promise<void>;
 }
 
 export declare class Menu {

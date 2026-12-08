@@ -1107,6 +1107,15 @@ test('menu compat creates Menu/Submenu/MenuItem/CheckMenuItem/PredefinedMenuItem
   await root.setAsAppMenu();
   await root.setAsWindowMenu('main');
   await root.remove(sep);
+  await sub.setAsWindowsMenuForNSApp();
+  await sub.setAsHelpMenuForNSApp();
+  assert.deepEqual(
+    calls.filter((c) => c.cmd.endsWith('_menu_for_nsapp')).map((c) => [c.cmd, c.args.rid]),
+    [
+      ['plugin:menu|set_as_windows_menu_for_nsapp', sub.rid],
+      ['plugin:menu|set_as_help_menu_for_nsapp', sub.rid],
+    ]
+  );
 
   assert.equal(await item.text(), 'Open');
   await item.setText('Open...');

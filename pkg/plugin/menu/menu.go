@@ -41,6 +41,10 @@ const (
 	CmdSetEnabled      = "plugin:menu|set_enabled"
 	CmdIsChecked       = "plugin:menu|is_checked"
 	CmdSetChecked      = "plugin:menu|set_checked"
+	// CmdSetAsWindowsMenuForNSApp makes a Submenu the macOS Window menu (NSApp.windowsMenu).
+	CmdSetAsWindowsMenuForNSApp = "plugin:menu|set_as_windows_menu_for_nsapp"
+	// CmdSetAsHelpMenuForNSApp makes a Submenu the macOS Help menu (NSApp.helpMenu).
+	CmdSetAsHelpMenuForNSApp = "plugin:menu|set_as_help_menu_for_nsapp"
 )
 
 // ItemKind identifies the concrete kind of a menu or menu entry.
@@ -74,6 +78,10 @@ const (
 	PredefinedShowAll     PredefinedKind = "ShowAll"
 	PredefinedAbout       PredefinedKind = "About"
 	PredefinedFullscreen  PredefinedKind = "Fullscreen"
+	// PredefinedServices is the macOS Services submenu, populated by the system.
+	PredefinedServices PredefinedKind = "Services"
+	// PredefinedBringAllToFront is the macOS "Bring All to Front" (arrangeInFront:) item.
+	PredefinedBringAllToFront PredefinedKind = "BringAllToFront"
 )
 
 // Event describes a menu item activation event.
@@ -134,6 +142,22 @@ type Backend interface {
 	Popup(m *Menu, windowLabel string, pos *PopupPosition) error
 	UpdateItem(item Item) error
 	DestroyMenu(handle uintptr) error
+}
+
+// NSAppMenuRole names a submenu role AppKit tracks on NSApplication.
+type NSAppMenuRole string
+
+const (
+	// NSAppWindowsMenu is NSApplication.windowsMenu (AppKit lists open windows in it).
+	NSAppWindowsMenu NSAppMenuRole = "windows"
+	// NSAppHelpMenu is NSApplication.helpMenu (AppKit adds the Help search field to it).
+	NSAppHelpMenu NSAppMenuRole = "help"
+)
+
+// NSAppSubmenuBackend is implemented by backends that can assign a submenu an
+// NSApplication role (macOS). Elsewhere the Tauri commands have no effect, as upstream.
+type NSAppSubmenuBackend interface {
+	SetSubmenuNSAppRole(owner *Menu, sub *Submenu, role NSAppMenuRole) error
 }
 
 // Item is implemented by all menu entries (MenuItem, CheckMenuItem, PredefinedMenuItem, Submenu).
@@ -1224,6 +1248,12 @@ func (p *Plugin) registerOn(b plugin.CommandBinder) error {
 	b.Bind(CmdSetEnabled, p.handleSetEnabled)
 	b.Bind(CmdIsChecked, p.handleIsChecked)
 	b.Bind(CmdSetChecked, p.handleSetChecked)
+	b.Bind(CmdSetAsWindowsMenuForNSApp, func(ctx context.Context, payload json.RawMessage) (any, error) {
+		return p.handleSetNSAppRole(ctx, payload, NSAppWindowsMenu)
+	})
+	b.Bind(CmdSetAsHelpMenuForNSApp, func(ctx context.Context, payload json.RawMessage) (any, error) {
+		return p.handleSetNSAppRole(ctx, payload, NSAppHelpMenu)
+	})
 	return nil
 }
 
@@ -1713,6 +1743,42 @@ func (p *Plugin) handlePopup(_ context.Context, payload json.RawMessage) (any, e
 	return nil, m.PopupAt(args.Window, args.At)
 }
 
+// SetAsNSAppMenu assigns sub an NSApplication role (Window or Help menu) on macOS.
+// Like muda, the role follows the submenu across later menu rebuilds. On other
+// platforms it has no effect, matching Tauri.
+func (s *Submenu) SetAsNSAppMenu(role NSAppMenuRole) error {
+	owner := s.ownerMenu()
+	if owner == nil {
+		return fmt.Errorf("%s: submenu %q is not attached to a menu", plugin.ErrCodeInvalidArgs, s.ID())
+	}
+	owner.mu.RLock()
+	b := owner.backend
+	owner.mu.RUnlock()
+	rb, ok := b.(NSAppSubmenuBackend)
+	if !ok {
+		return nil
+	}
+	return rb.SetSubmenuNSAppRole(owner, s, role)
+}
+
+func (p *Plugin) handleSetNSAppRole(_ context.Context, payload json.RawMessage, role NSAppMenuRole) (any, error) {
+	var args struct {
+		RID uint64 `json:"rid"`
+		ID  string `json:"id,omitempty"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu set_as_%s_menu_for_nsapp args: %v", plugin.ErrCodeInvalidArgs, role, err)
+	}
+	_, sub, err := p.lookupContainer(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	if sub == nil {
+		return nil, fmt.Errorf("%s: set_as_%s_menu_for_nsapp requires a Submenu", plugin.ErrCodeInvalidArgs, role)
+	}
+	return nil, sub.SetAsNSAppMenu(role)
+}
+
 func (p *Plugin) handleSetAsAppMenu(_ context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
 		RID uint64 `json:"rid"`
@@ -1921,6 +1987,10 @@ func normalizePredefinedKind(raw string) PredefinedKind {
 		return PredefinedAbout
 	case "fullscreen", "togglefullscreen":
 		return PredefinedFullscreen
+	case "services":
+		return PredefinedServices
+	case "bringalltofront":
+		return PredefinedBringAllToFront
 	default:
 		return ""
 	}
@@ -1981,6 +2051,10 @@ func defaultPredefinedText(kind PredefinedKind) string {
 		return "About"
 	case PredefinedFullscreen:
 		return "Toggle Full Screen"
+	case PredefinedServices:
+		return "Services"
+	case PredefinedBringAllToFront:
+		return "Bring All to Front"
 	default:
 		return string(kind)
 	}
@@ -2008,6 +2082,10 @@ func defaultPredefinedAccelerator(kind PredefinedKind) string {
 		return "CommandOrControl+W"
 	case PredefinedHide:
 		return "CommandOrControl+H"
+	case PredefinedHideOthers:
+		return "CommandOrControl+Alt+H"
+	case PredefinedFullscreen:
+		return "Control+Super+F"
 	default:
 		return ""
 	}

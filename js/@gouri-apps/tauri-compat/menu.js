@@ -192,6 +192,16 @@ export class Submenu extends BaseMenuItem {
       ...(window ? { window: typeof window === 'string' ? window : window.label } : {}),
     });
   }
+
+  /** macOS only: makes this submenu NSApp's Window menu. No-op elsewhere. */
+  async setAsWindowsMenuForNSApp() {
+    await invoke('plugin:menu|set_as_windows_menu_for_nsapp', { rid: this.rid });
+  }
+
+  /** macOS only: makes this submenu NSApp's Help menu. No-op elsewhere. */
+  async setAsHelpMenuForNSApp() {
+    await invoke('plugin:menu|set_as_help_menu_for_nsapp', { rid: this.rid });
+  }
 }
 
 export class Menu {
