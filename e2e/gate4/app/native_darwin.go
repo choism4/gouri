@@ -117,14 +117,22 @@ func (h *harness) trayRect() (x, y, w, hgt float64, err error) {
 }
 
 // appState reads NSApp's hidden flag and activation policy straight from
-// AppKit (0 regular: Dock icon, 1 accessory: none).
+// AppKit (0 regular: Dock icon, 1 accessory: none), and whether every window
+// can hide (NSWindow canHide).
 func (h *harness) appState() (any, error) {
-	var hidden bool
+	var hidden, allCanHide bool
 	var policy uintptr
 	objc.DispatchMainSync(func() {
 		app := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
 		hidden = objc.SendBool(app, objc.Sel("isHidden"))
 		policy = objc.SendUintptr(app, objc.Sel("activationPolicy"))
+		allCanHide = true
+		windows := app.Send(objc.Sel("windows"))
+		for i := uintptr(0); i < objc.SendUintptr(windows, objc.Sel("count")); i++ {
+			if !objc.SendBool(windows.Send(objc.Sel("objectAtIndex:"), i), objc.Sel("canHide")) {
+				allCanHide = false
+			}
+		}
 	})
-	return map[string]any{"hidden": hidden, "activationPolicy": policy}, nil
+	return map[string]any{"hidden": hidden, "activationPolicy": policy, "allCanHide": allCanHide}, nil
 }

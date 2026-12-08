@@ -54,6 +54,7 @@ func TestAppModuleCommands(t *testing.T) {
 	type appState struct {
 		Hidden           bool `json:"hidden"`
 		ActivationPolicy int  `json:"activationPolicy"`
+		AllCanHide       bool `json:"allCanHide"`
 	}
 	state := func() appState {
 		t.Helper()
@@ -75,7 +76,23 @@ func TestAppModuleCommands(t *testing.T) {
 	Eventually(t, 5*time.Second, "show() unhides the application", func() bool { return !state().Hidden })
 	mustOK("set_dock_visibility", map[string]bool{"visible": false})
 	Eventually(t, 5*time.Second, "setDockVisibility(false) makes the app an accessory", func() bool { return state().ActivationPolicy == 1 })
+	if state().AllCanHide {
+		t.Fatal("setDockVisibility(false) left windows that can hide; tao sets canHide NO so they stay on screen")
+	}
 	mustOK("set_dock_visibility", map[string]bool{"visible": true})
 	Eventually(t, 5*time.Second, "setDockVisibility(true) restores the Dock icon", func() bool { return state().ActivationPolicy == 0 })
+	// tao ignores a hide within a second of a show (DOCK_SHOW_TIMEOUT): the
+	// foreground transform is asynchronous and a quick hide/show burst leaves
+	// extra Dock icons.
+	mustOK("set_dock_visibility", map[string]bool{"visible": false})
+	time.Sleep(300 * time.Millisecond)
+	if p := state().ActivationPolicy; p != 0 {
+		t.Fatalf("setDockVisibility(false) right after a show changed the policy to %d; tao ignores it", p)
+	}
+	time.Sleep(time.Second)
+	mustOK("set_dock_visibility", map[string]bool{"visible": false})
+	Eventually(t, 5*time.Second, "setDockVisibility(false) a second after the show hides the Dock icon", func() bool { return state().ActivationPolicy == 1 })
+	mustOK("set_dock_visibility", map[string]bool{"visible": true})
+	Eventually(t, 5*time.Second, "setDockVisibility(true) restores the Dock icon again", func() bool { return state().ActivationPolicy == 0 })
 	a.AssertAlive()
 }
