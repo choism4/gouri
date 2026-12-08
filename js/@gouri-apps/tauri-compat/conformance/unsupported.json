@@ -90,11 +90,7 @@
    "Window.prototype.setSimpleFullscreen": "no Gouri backend command yet",
    "Window.prototype.setTitleBarStyle": "no Gouri backend command yet",
    "Window.prototype.startResizeDragging": "no Gouri backend command yet",
-   "Window.prototype.theme": "no Gouri backend command yet",
-   "availableMonitors": "no Gouri backend command yet",
-   "currentMonitor": "no Gouri backend command yet",
-   "monitorFromPoint": "no Gouri backend command yet",
-   "primaryMonitor": "no Gouri backend command yet"
+   "Window.prototype.theme": "no Gouri backend command yet"
   },
   "@tauri-apps/plugin-clipboard-manager": {
    "readImage": "no Gouri backend command yet",
