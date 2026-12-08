@@ -84,7 +84,9 @@ func accelStateLocked(hwnd uintptr) *windowAccelState {
 
 // SetWindowAccelerators replaces the accelerators that source (e.g. "core" for
 // App.SetMenu, "menu" for the menu plugin) contributes to hwnd and rebuilds the
-// window's accelerator table. Must run on the window's UI thread.
+// window's accelerator table. Must run on the window's UI thread: that is also
+// where translateAccelerator uses the table, so the old table is never destroyed
+// while TranslateAcceleratorW holds it.
 func SetWindowAccelerators(hwnd uintptr, source string, accels []WindowAccelerator) error {
 	accelMu.Lock()
 	defer accelMu.Unlock()
