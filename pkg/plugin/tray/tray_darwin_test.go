@@ -185,7 +185,9 @@ func TestTrayIconSizeKeepsAspectRatio(t *testing.T) {
 // sends the three callbacks the way AppKit does, without moving the real pointer.
 func TestDarwinTrayHoverEmitsEnterMoveLeave(t *testing.T) {
 	guitest.Require(t)
-	icon, _, events := newDarwinTestTray(t, true)
+	icon, _, clicks := newDarwinTestTray(t, true)
+	events := make(chan Event, 8)
+	icon.OnEvent(func(ev Event) { events <- ev })
 	item := trayHandle(icon)
 	time.Sleep(300 * time.Millisecond) // let the status bar lay out the button
 
@@ -235,5 +237,10 @@ func TestDarwinTrayHoverEmitsEnterMoveLeave(t *testing.T) {
 		if ev.Rect == nil || ev.Rect.Size.Width <= 0 || ev.Rect.Size.Height <= 0 || ev.Position == nil {
 			t.Errorf("%s: event geometry = position %v rect %v, want both set", step.sel, ev.Position, ev.Rect)
 		}
+	}
+	select {
+	case ev := <-clicks:
+		t.Fatalf("OnClick received a pointer event: %+v", ev)
+	case <-time.After(200 * time.Millisecond):
 	}
 }

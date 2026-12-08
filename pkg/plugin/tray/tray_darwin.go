@@ -336,7 +336,7 @@ func handleTrayClickOnMain(state *darwinTrayState) {
 
 	pos, rect := trayEventGeometryOnMain(button)
 	icon := state.icon
-	go icon.dispatchClickAt(clickButton, "Up", pos, rect)
+	icon.enqueueEvent(icon.clickEvent(clickButton, "Up", pos, rect))
 
 	if state.menu == 0 || button == 0 {
 		return
@@ -380,7 +380,7 @@ func installTrayTrackingAreaOnMain(button, target pureobjc.ID) pureobjc.ID {
 // handleTrayPointerOnMain reports an Enter/Move/Leave tracking event for the icon.
 func handleTrayPointerOnMain(state *darwinTrayState, kind EventType) {
 	pos, rect := trayEventGeometryOnMain(state.statusItem.Send(objc.Sel("button")))
-	go state.icon.dispatchPointerEvent(kind, pos, rect)
+	state.icon.enqueueEvent(state.icon.pointerEvent(kind, pos, rect))
 }
 
 // trayEventGeometryOnMain returns the cursor position and the icon rectangle in
