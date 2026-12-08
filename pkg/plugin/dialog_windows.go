@@ -22,7 +22,7 @@ func (b *windowsDialogBackend) Open(_ context.Context, opts OpenDialogOptions) (
 			Extensions: f.Extensions,
 		})
 	}
-	return winrt.OpenFileDialog(0, winrt.OpenDialogOptions{
+	return winrt.OpenFileDialog(winrt.DialogOwnerWindow(), winrt.OpenDialogOptions{
 		Title:       opts.Title,
 		DefaultPath: opts.DefaultPath,
 		Directory:   opts.Directory,
@@ -39,7 +39,7 @@ func (b *windowsDialogBackend) Save(_ context.Context, opts SaveDialogOptions) (
 			Extensions: f.Extensions,
 		})
 	}
-	return winrt.SaveFileDialog(0, winrt.SaveDialogOptions{
+	return winrt.SaveFileDialog(winrt.DialogOwnerWindow(), winrt.SaveDialogOptions{
 		Title:       opts.Title,
 		DefaultPath: opts.DefaultPath,
 		Filters:     filters,
@@ -47,7 +47,7 @@ func (b *windowsDialogBackend) Save(_ context.Context, opts SaveDialogOptions) (
 }
 
 func (b *windowsDialogBackend) Ask(_ context.Context, opts AskDialogOptions) (bool, error) {
-	return winrt.AskDialog(0, winrt.AskDialogOptions{
+	return winrt.AskDialog(winrt.DialogOwnerWindow(), winrt.AskDialogOptions{
 		Title:   opts.Title,
 		Message: opts.Message,
 		Kind:    opts.Kind,
@@ -55,7 +55,7 @@ func (b *windowsDialogBackend) Ask(_ context.Context, opts AskDialogOptions) (bo
 }
 
 func (b *windowsDialogBackend) Message(_ context.Context, opts MessageDialogOptions) error {
-	return winrt.MessageDialog(0, winrt.MessageDialogOptions{
+	return winrt.MessageDialog(winrt.DialogOwnerWindow(), winrt.MessageDialogOptions{
 		Title:   opts.Title,
 		Message: opts.Message,
 		Kind:    opts.Kind,
