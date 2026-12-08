@@ -95,6 +95,7 @@ type server struct {
 	*httptest.Server
 	mu      sync.Mutex
 	headers []nethttp.Header
+	uris    []string
 }
 
 func newServer(t *testing.T, handle func(*srvConn)) *server {
@@ -102,6 +103,7 @@ func newServer(t *testing.T, handle func(*srvConn)) *server {
 	s.Server = httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
 		s.mu.Lock()
 		s.headers = append(s.headers, r.Header.Clone())
+		s.uris = append(s.uris, r.RequestURI)
 		s.mu.Unlock()
 		if r.URL.Path == "/reject" {
 			nethttp.Error(w, "no", 403)
@@ -402,5 +404,47 @@ func TestWebSocketCapabilityScope(t *testing.T) {
 	denied := router(t, websocket.New(websocket.WithWindowEval(s.eval)), `{"identifier":"default","windows":["main"],"permissions":["websocket:allow-send"]}`)
 	if resp := call(denied, websocket.CmdConnect, map[string]any{"url": srv.wsURL("/"), "onMessage": "__CHANNEL__:1"}); resp.OK {
 		t.Fatal("connect allowed without websocket:allow-connect")
+	}
+}
+
+// The handshake sends the canonical path and query once escaped.
+func TestWebSocketHandshakeRequestTarget(t *testing.T) {
+	srv := newServer(t, echo(t))
+	s := newSink()
+	r := router(t, websocket.New(websocket.WithWindowEval(s.eval)), "")
+	for _, tc := range []struct{ path, want string }{
+		{"/a%20b?q=1%202", "/a%20b?q=1%202"},
+		{"/a b", "/a%20b"},
+		{"/x/%2e%2e/y", "/y"},
+		{"", "/"},
+	} {
+		connect(t, r, srv.wsURL(tc.path), nil)
+		srv.mu.Lock()
+		got := srv.uris[len(srv.uris)-1]
+		srv.mu.Unlock()
+		if got != tc.want {
+			t.Errorf("connect(%q) requested %q, want %q", tc.path, got, tc.want)
+		}
+	}
+}
+
+// Every IPv4 and IPv6 spelling of a denied host is refused before dialing.
+func TestWebSocketIPLiteralFormsCannotBypassDeny(t *testing.T) {
+	srv := newServer(t, echo(t))
+	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+	s := newSink()
+	r := router(t, websocket.New(websocket.WithWindowEval(s.eval)), `{"identifier":"default","windows":["main"],"permissions":[
+	  {"identifier":"websocket:default","allow":[{"url":"ws://*:*"}],"deny":[{"url":"ws://127.0.0.1:*"},{"url":"ws://[\\:\\:1]:*"}]}]}`)
+	for _, host := range []string{"127.0.0.1", "0x7f.1", "127.1", "2130706433", "0x7f000001", "0177.0.0.1", "127.0.0.1.",
+		"[0:0:0:0:0:0:0:1]", "[0000::0001]", "[::0:1]"} {
+		u := "ws://" + host + ":" + port + "/"
+		if resp := call(r, websocket.CmdConnect, map[string]any{"url": u, "onMessage": "__CHANNEL__:1"}); resp.OK || !strings.Contains(resp.Error, "url not allowed") {
+			t.Errorf("connect(%s) = %+v, want url not allowed", u, resp)
+		}
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if len(srv.uris) != 0 {
+		t.Fatalf("a denied host reached the server: %v", srv.uris)
 	}
 }
