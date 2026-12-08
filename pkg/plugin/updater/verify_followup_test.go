@@ -160,3 +160,47 @@ func TestNewBundleInstallerVerifiesWithThePluginKey(t *testing.T) {
 		t.Fatalf("Info.plist = %q, want v2.1.0", got)
 	}
 }
+
+// The install-time comparator sees the same UpdateInfo as at check time (only Version
+// is the signed one). Before, it got only Version and Signature, so a comparator that
+// reads other manifest fields refused at install what it accepted at check.
+func TestInstallTimeComparatorGetsFullUpdateInfo(t *testing.T) {
+	kp := generateTestMinisignKeypair(t, [8]byte{4, 4, 4, 4, 4, 4, 4, 4})
+	_, data := appArchive(t, "v2.1.0")
+	sig := signedWith(kp, data, "2.1.0")
+	var srvURL string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/latest.json", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(Manifest{Version: "2.1.0", Notes: "stable", Platforms: map[string]PlatformArtifact{
+			"darwin-aarch64": {URL: srvURL + "/app.tar.gz", Signature: sig},
+		}})
+	})
+	mux.HandleFunc("/app.tar.gz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	srvURL = srv.URL
+
+	var seen []string
+	onlyStable := func(current string, u UpdateInfo) bool {
+		seen = append(seen, u.Version+"/"+u.Body+"/"+u.DownloadURL)
+		return u.Body == "stable" && CompareVersions(u.Version, current) > 0
+	}
+	target := filepath.Join(t.TempDir(), "DemoApp.app")
+	writeExistingAppBundle(t, target, "v1")
+	p := New(
+		WithConfig(Config{CurrentVersion: "1.0.0", Target: "darwin-aarch64", PublicKey: kp.tauriBase64PubKey(), Endpoints: []string{srv.URL + "/latest.json"}, DownloadDir: t.TempDir()}),
+		WithVersionComparator(onlyStable),
+		WithInstaller(NewBundleInstaller(target, false)),
+	)
+	defer p.CloseAll()
+	info, err := p.Check(context.Background(), CheckOptions{})
+	if err != nil || info == nil {
+		t.Fatalf("Check() = (%v, %v)", info, err)
+	}
+	if err := p.DownloadAndInstall(context.Background(), info.RID, nil, nil); err != nil {
+		t.Fatalf("DownloadAndInstall = %v (comparator saw %q)", err, seen)
+	}
+	if got := readPlist(t, target); got != "v2.1.0" {
+		t.Fatalf("Info.plist = %q, want v2.1.0", got)
+	}
+}
