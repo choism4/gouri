@@ -136,18 +136,63 @@ func TestE2EStatusBarDisabled(t *testing.T) {
 	}
 }
 
-// Window geometry is logical on every OS; on a per-monitor-aware host the inner
-// size must still round-trip the logical size the window was created with.
-func TestE2EWindowSizeIsLogical(t *testing.T) {
+// Geometry contract (shared with the other backends, tao semantics): creation
+// options are logical, every getter/setter int is physical, positions are top-left
+// screen coordinates, and get -> set round-trips are stable.
+func TestE2EWindowGeometryIsPhysicalAndRoundTrips(t *testing.T) {
 	h := startE2EApp(t)
-	w := h.openWindow(t, "size", e2eBlankHTML, core.WindowOptions{Width: 500, Height: 340})
-	gotW, gotH := w.InnerSize()
-	if gotW != 500 || gotH != 340 {
-		t.Fatalf("InnerSize = %dx%d, want 500x340 logical (scale %.2f)", gotW, gotH, w.ScaleFactor())
+	w := h.openWindow(t, "size", e2eBlankHTML, core.WindowOptions{Width: 500, Height: 340, MinWidth: 200, MinHeight: 150})
+	scale := w.ScaleFactor()
+	phys := func(v int) int { return int(float64(v)*scale + 0.5) }
+
+	if gotW, gotH := w.InnerSize(); gotW != phys(500) || gotH != phys(340) {
+		t.Fatalf("InnerSize = %dx%d, want %dx%d physical for 500x340 logical at scale %.2f", gotW, gotH, phys(500), phys(340), scale)
 	}
+
 	w.SetSize(420, 300)
-	waitFor(t, 5*time.Second, "SetSize applied", func() bool {
+	waitFor(t, 5*time.Second, "SetSize applied as physical inner size", func() bool {
 		cw, ch := w.InnerSize()
 		return cw == 420 && ch == 300
 	})
+	ow, oh := w.OuterSize()
+	if ow <= 420 || oh <= 300 {
+		t.Fatalf("OuterSize = %dx%d, want larger than the 420x300 inner size (frame)", ow, oh)
+	}
+
+	// Outer position round-trip.
+	if err := w.SetPosition(137, 91); err != nil {
+		t.Fatal(err)
+	}
+	ox, oy := w.OuterPosition()
+	if ox != 137 || oy != 91 {
+		t.Fatalf("OuterPosition = (%d,%d), want (137,91)", ox, oy)
+	}
+	if err := w.SetPosition(ox, oy); err != nil {
+		t.Fatal(err)
+	}
+	if x2, y2 := w.OuterPosition(); x2 != ox || y2 != oy {
+		t.Fatalf("OuterPosition drifted after get->set: (%d,%d) -> (%d,%d)", ox, oy, x2, y2)
+	}
+	ix, iy := w.InnerPosition()
+	if ix <= ox || iy <= oy {
+		t.Fatalf("InnerPosition (%d,%d) must lie inside the outer rect at (%d,%d)", ix, iy, ox, oy)
+	}
+
+	// Inner size round-trip.
+	iw, ih := w.InnerSize()
+	w.SetSize(iw, ih)
+	time.Sleep(200 * time.Millisecond)
+	if iw2, ih2 := w.InnerSize(); iw2 != iw || ih2 != ih {
+		t.Fatalf("InnerSize drifted after get->set: %dx%d -> %dx%d", iw, ih, iw2, ih2)
+	}
+
+	// Min size is a physical inner size: shrinking below it clamps the client area.
+	if err := w.SetMinSize(360, 260); err != nil {
+		t.Fatal(err)
+	}
+	w.SetSize(100, 100)
+	time.Sleep(200 * time.Millisecond)
+	if cw, ch := w.InnerSize(); cw != 360 || ch != 260 {
+		t.Fatalf("InnerSize after SetSize below min = %dx%d, want clamped to min inner 360x260", cw, ch)
+	}
 }

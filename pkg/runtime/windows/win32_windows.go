@@ -4,6 +4,7 @@ package windows
 
 import (
 	"fmt"
+	"sync"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -17,6 +18,7 @@ var (
 	shlwapiDLL  = syscall.NewLazyDLL("shlwapi.dll")
 	advapi32DLL = syscall.NewLazyDLL("advapi32.dll")
 	shell32DLL  = syscall.NewLazyDLL("shell32.dll")
+	shcoreDLL   = syscall.NewLazyDLL("shcore.dll")
 	dwmapiDLL   = syscall.NewLazyDLL("dwmapi.dll")
 
 	procRegisterClassExW  = user32DLL.NewProc("RegisterClassExW")
@@ -42,6 +44,15 @@ var (
 	procMonitorFromWindow        = user32DLL.NewProc("MonitorFromWindow")
 	procGetMonitorInfoW          = user32DLL.NewProc("GetMonitorInfoW")
 	procGetDpiForWindow          = user32DLL.NewProc("GetDpiForWindow")
+	procGetDpiForSystem          = user32DLL.NewProc("GetDpiForSystem")
+	procAdjustWindowRectExForDpi = user32DLL.NewProc("AdjustWindowRectExForDpi")
+	procSetProcessDpiAwarenessCtx = user32DLL.NewProc("SetProcessDpiAwarenessContext")
+	procGetThreadDpiAwarenessCtx  = user32DLL.NewProc("GetThreadDpiAwarenessContext")
+	procGetAwarenessFromDpiCtx    = user32DLL.NewProc("GetAwarenessFromDpiAwarenessContext")
+	procSetProcessDPIAware        = user32DLL.NewProc("SetProcessDPIAware")
+	procGetFocus                  = user32DLL.NewProc("GetFocus")
+	procIsChild                   = user32DLL.NewProc("IsChild")
+	procGetCursorPos              = user32DLL.NewProc("GetCursorPos")
 	procDestroyWindow     = user32DLL.NewProc("DestroyWindow")
 	procPostMessageW      = user32DLL.NewProc("PostMessageW")
 	procSendMessageW      = user32DLL.NewProc("SendMessageW")
@@ -84,6 +95,8 @@ var (
 	procDragFinish      = shell32DLL.NewProc("DragFinish")
 
 	procDwmSetWindowAttribute = dwmapiDLL.NewProc("DwmSetWindowAttribute")
+
+	procSetProcessDpiAwareness = shcoreDLL.NewProc("SetProcessDpiAwareness")
 )
 
 const (
@@ -319,22 +332,93 @@ func regQueryStringValue(rootKey uintptr, subKey, valueName string) (string, boo
 	return utf16SliceToString(buf), true
 }
 
-// computeOuterWindowSize converts a client size into the frame size. hasMenu must
-// report whether the window has a menu bar, whose height comes out of the client
-// area (tao adjust_size passes GetMenu(hwnd) != 0 as bMenu).
-func computeOuterWindowSize(clientW, clientH int, style, exStyle uint32, hasMenu bool) (int32, int32) {
+// computeOuterWindowSize converts a physical client size into the physical outer
+// window size for style/exStyle at dpi. hasMenu must report whether the window has
+// a menu bar, whose height comes out of the client area (tao adjust_size passes
+// GetMenu(hwnd) != 0 as bMenu). The DPI-specific variant matters for a
+// per-monitor-aware process: frame metrics scale with the monitor, and plain
+// AdjustWindowRectEx always uses the system DPI.
+func computeOuterWindowSize(clientW, clientH int, style, exStyle uint32, hasMenu bool, dpi uint32) (int32, int32) {
 	rc := RECT{Left: 0, Top: 0, Right: int32(clientW), Bottom: int32(clientH)}
 	var bMenu uintptr
 	if hasMenu {
 		bMenu = 1
 	}
-	_, _, _ = procAdjustWindowRectE.Call(
-		uintptr(unsafe.Pointer(&rc)),
-		uintptr(style),
-		bMenu,
-		uintptr(exStyle),
-	)
+	if dpi != 0 && procAdjustWindowRectExForDpi.Find() == nil {
+		_, _, _ = procAdjustWindowRectExForDpi.Call(
+			uintptr(unsafe.Pointer(&rc)),
+			uintptr(style),
+			bMenu,
+			uintptr(exStyle),
+			uintptr(dpi),
+		)
+	} else {
+		_, _, _ = procAdjustWindowRectE.Call(
+			uintptr(unsafe.Pointer(&rc)),
+			uintptr(style),
+			bMenu,
+			uintptr(exStyle),
+		)
+	}
 	return rc.Right - rc.Left, rc.Bottom - rc.Top
+}
+
+// DPI awareness contexts and PROCESS_DPI_AWARENESS values (windef.h / shellscalingapi.h).
+const (
+	dpiAwarenessContextPerMonitorAware   = ^uintptr(2) // (DPI_AWARENESS_CONTEXT)-3
+	dpiAwarenessContextPerMonitorAwareV2 = ^uintptr(3) // (DPI_AWARENESS_CONTEXT)-4
+	processPerMonitorDPIAware            = 2
+	dpiAwarenessPerMonitorAware          = 2 // DPI_AWARENESS_PER_MONITOR_AWARE
+)
+
+var (
+	dpiAwarenessOnce sync.Once
+)
+
+// enableProcessDPIAwareness opts the process into per-monitor DPI awareness (V2 where
+// available) before the first window is created, mirroring tao's become_dpi_aware.
+// Without it Windows bitmap-stretches the whole WebView2 surface on any display above
+// 100% scale and GetDpiForWindow always reports 96, so ScaleFactor() is wrong.
+// A process that already set its awareness (application manifest or host) keeps it.
+func enableProcessDPIAwareness() {
+	dpiAwarenessOnce.Do(func() {
+		if procSetProcessDpiAwarenessCtx.Find() == nil {
+			if r1, _, _ := procSetProcessDpiAwarenessCtx.Call(dpiAwarenessContextPerMonitorAwareV2); r1 != 0 {
+				return
+			}
+			// V2 needs Windows 10 1703; fall back to V1.
+			_, _, _ = procSetProcessDpiAwarenessCtx.Call(dpiAwarenessContextPerMonitorAware)
+			return
+		}
+		if procSetProcessDpiAwareness.Find() == nil {
+			_, _, _ = procSetProcessDpiAwareness.Call(processPerMonitorDPIAware)
+			return
+		}
+		if procSetProcessDPIAware.Find() == nil {
+			_, _, _ = procSetProcessDPIAware.Call()
+		}
+	})
+}
+
+// threadDPIAwareness returns the DPI_AWARENESS of the calling thread (-1 if unavailable).
+func threadDPIAwareness() int {
+	if procGetThreadDpiAwarenessCtx.Find() != nil || procGetAwarenessFromDpiCtx.Find() != nil {
+		return -1
+	}
+	ctx, _, _ := procGetThreadDpiAwarenessCtx.Call()
+	aw, _, _ := procGetAwarenessFromDpiCtx.Call(ctx)
+	return int(int32(aw))
+}
+
+func getSystemDPI() uint32 {
+	if procGetDpiForSystem.Find() != nil {
+		return 96
+	}
+	dpi, _, _ := procGetDpiForSystem.Call()
+	if dpi == 0 {
+		return 96
+	}
+	return uint32(dpi)
 }
 
 func getWindowLongStyle(hwnd uintptr) uint32 {

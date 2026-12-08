@@ -453,6 +453,9 @@ func (a *App) ensureMainThreadInit() error {
 	}
 	a.mainThreadID.Store(getCurrentThreadID())
 
+	// Must precede the first HWND: awareness is fixed once a window exists.
+	enableProcessDPIAwareness()
+
 	comInited, err := coInitializeSTA()
 	if err != nil {
 		return err
@@ -545,7 +548,7 @@ func (a *App) ensureWebView2EnvironmentOnMain(cb func(env *ICoreWebView2Environm
 	}
 	a.mu.RUnlock()
 
-	envOpts := newEnvOptionsCOM(schemes, "--autoplay-policy=no-user-gesture-required", loader.targetCompatibleVersion())
+	envOpts := newEnvOptionsCOM(schemes, DefaultWebView2BrowserArguments, loader.targetCompatibleVersion())
 	envOptsEntry := lookupEnvOptionsPrimary(envOpts)
 	defer comRelease(ptrFromUintptr(envOpts))
 
@@ -1448,10 +1451,33 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				"y": y,
 			})
 			return 0
+		case WM_DPICHANGED:
+			// Per-monitor awareness: Windows no longer rescales the window when it crosses
+			// to a monitor with a different scale, it suggests a rect and expects the
+			// window to apply it (tao event_loop.rs WM_DPICHANGED).
+			if lParam != 0 {
+				rc := *(*RECT)(ptrFromUintptr(lParam))
+				_, _, _ = procSetWindowPos.Call(
+					hwnd,
+					0,
+					uintptr(rc.Left), uintptr(rc.Top),
+					uintptr(rc.Right-rc.Left), uintptr(rc.Bottom-rc.Top),
+					SWP_NOZORDER|SWP_NOACTIVATE,
+				)
+			}
+			win.resizeWebViewToClient()
+			win.emitEvent("tauri://scale-change", map[string]any{
+				"scaleFactor": ScaleFactorFromDPI(ParseWMDPIChanged(wParam)),
+			})
+			return 0
 		case WM_ACTIVATE:
 			active := (wParam & 0xFFFF) != WA_INACTIVE
 			win.handleFocusChanged(active)
 		case WM_SETFOCUS:
+			// The WebView2 content lives in child windows of another process; the
+			// parent receiving focus (alt-tab, taskbar click, Focus()) does not move
+			// keyboard focus into the page. Forward it like wry's parent_subclass_proc.
+			win.moveFocusToWebView()
 			win.handleFocusChanged(true)
 		case WM_KILLFOCUS:
 			win.handleFocusChanged(false)
@@ -1467,14 +1493,18 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		case WM_GETMINMAXINFO:
 			win.mu.Lock()
 			minW, minH := win.minWidth, win.minHeight
+			style, exStyle := win.style, win.exStyle
 			win.mu.Unlock()
 			if lParam != 0 && (minW > 0 || minH > 0) {
+				// minWidth/minHeight are the physical client size (tao min_inner_size);
+				// MinTrackSize is the physical outer size.
+				outerW, outerH := computeOuterWindowSize(minW, minH, style, exStyle, AttachedMenuBar(hwnd) != 0, getWindowDPI(hwnd))
 				mmi := (*MINMAXINFO)(ptrFromUintptr(lParam))
 				if minW > 0 {
-					mmi.MinTrackSize.X = int32(minW)
+					mmi.MinTrackSize.X = outerW
 				}
 				if minH > 0 {
-					mmi.MinTrackSize.Y = int32(minH)
+					mmi.MinTrackSize.Y = outerH
 				}
 				return 0
 			}

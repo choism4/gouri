@@ -117,7 +117,8 @@ func (w *Window) SetSize(width, height int) {
 	w.mu.Unlock()
 
 	w.app.dispatchMainAsync(func() {
-		outerW, outerH := computeOuterWindowSize(width, height, style, exStyle, AttachedMenuBar(hwnd) != 0)
+		// width/height are the physical client size (tao set_inner_size semantics).
+		outerW, outerH := computeOuterWindowSize(width, height, style, exStyle, AttachedMenuBar(hwnd) != 0, getWindowDPI(hwnd))
 		_, _, _ = procSetWindowPos.Call(
 			hwnd,
 			0,
@@ -245,8 +246,15 @@ func (w *Window) StartDragging() error {
 	w.mu.Unlock()
 
 	w.app.dispatchMainSync(func() {
+		// Post, never send: WM_NCLBUTTONDOWN/HTCAPTION enters the modal move loop,
+		// and StartDragging is invoked from inside the WebView2 WebMessageReceived
+		// callback. Sending would run that nested loop inside the COM event handler
+		// (WebView2 reentrancy) and block the caller until the mouse is released.
+		// tao's drag_window posts the message with the cursor position too.
+		var pt POINT
+		_, _, _ = procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 		_, _, _ = procReleaseCapture.Call()
-		_, _, _ = procSendMessageW.Call(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0)
+		_, _, _ = procPostMessageW.Call(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, MakePointsLParam(pt.X, pt.Y))
 	})
 	return nil
 }
@@ -471,7 +479,7 @@ func (w *Window) IsFocused() bool {
 	return focused
 }
 
-// InnerSize returns the client area width and height of the Win32 window.
+// InnerSize returns the physical client area width and height of the Win32 window.
 func (w *Window) InnerSize() (int, int) {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -492,7 +500,7 @@ func (w *Window) InnerSize() (int, int) {
 	return width, height
 }
 
-// OuterSize returns the full window frame width and height of the Win32 window.
+// OuterSize returns the physical width and height of the full window rect.
 func (w *Window) OuterSize() (int, int) {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -513,7 +521,7 @@ func (w *Window) OuterSize() (int, int) {
 	return width, height
 }
 
-// InnerPosition returns the client area origin in screen coordinates.
+// InnerPosition returns the client area origin in physical screen coordinates.
 func (w *Window) InnerPosition() (int, int) {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -534,7 +542,7 @@ func (w *Window) InnerPosition() (int, int) {
 	return x, y
 }
 
-// OuterPosition returns the outer window frame origin in screen coordinates.
+// OuterPosition returns the window rect origin in physical screen coordinates.
 func (w *Window) OuterPosition() (int, int) {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -635,7 +643,7 @@ func (w *Window) SetResizable(resizable bool) error {
 	return nil
 }
 
-// SetMinSize updates the minimum track size enforced in WM_GETMINMAXINFO.
+// SetMinSize updates the minimum physical client size enforced in WM_GETMINMAXINFO.
 func (w *Window) SetMinSize(width, height int) error {
 	if width < 0 || height < 0 {
 		return fmt.Errorf("windows: min size must be non-negative (%d, %d)", width, height)
@@ -752,6 +760,19 @@ func (w *Window) handleFocusChanged(focused bool) {
 			})
 		}
 	}
+}
+
+// moveFocusToWebView forwards keyboard focus from the parent HWND into WebView2.
+// MoveFocus fails while the window is minimized; that is expected and not logged.
+func (w *Window) moveFocusToWebView() {
+	w.mu.Lock()
+	ctrl := w.controller
+	closed := w.closed
+	w.mu.Unlock()
+	if closed || ctrl == nil {
+		return
+	}
+	_ = ctrl.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
 }
 
 func (w *Window) notifyControllerMoved() {
@@ -1070,13 +1091,18 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if opts.SkipTaskbar {
 		exStyle |= WS_EX_TOOLWINDOW
 	}
+	// The process is per-monitor DPI aware, so CreateWindowExW takes physical pixels.
+	// Window options are logical; scale them by the DPI the window will open on.
 	// The menu bar is attached after creation, which grows the frame to match.
-	outerW, outerH := computeOuterWindowSize(opts.Width, opts.Height, style, exStyle, false)
+	createDPI := getSystemDPI()
+	physW := LogicalToPhysical(opts.Width, createDPI)
+	physH := LogicalToPhysical(opts.Height, createDPI)
+	outerW, outerH := computeOuterWindowSize(physW, physH, style, exStyle, false, createDPI)
 	if outerW <= 0 {
-		outerW = int32(opts.Width)
+		outerW = int32(physW)
 	}
 	if outerH <= 0 {
-		outerH = int32(opts.Height)
+		outerH = int32(physH)
 	}
 	_, x, y := ComputeCreateWindowParams(a.smokeTest, int(outerW), int(outerH), int(screenW), int(screenH))
 
@@ -1113,8 +1139,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		app:        a,
 		style:      style,
 		exStyle:    exStyle,
-		minWidth:   opts.MinWidth,
-		minHeight:  opts.MinHeight,
+		// Option min sizes are logical (Tauri config); the window stores physical.
+		minWidth:   LogicalToPhysical(opts.MinWidth, createDPI),
+		minHeight:  LogicalToPhysical(opts.MinHeight, createDPI),
 		wantVis:    opts.IsVisible(),
 		userAgent:  ua,
 		disableIPC: opts.DisableIPC,
@@ -1125,6 +1152,17 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	hwndRegistryMu.Lock()
 	hwndWindows[hwnd] = w
 	hwndRegistryMu.Unlock()
+
+	// GetDpiForSystem can be stale (scale changed since sign-in) or differ from the
+	// monitor the window landed on; re-apply the logical size at the window's DPI.
+	if winDPI := getWindowDPI(hwnd); winDPI != createDPI {
+		w.mu.Lock()
+		w.minWidth = LogicalToPhysical(opts.MinWidth, winDPI)
+		w.minHeight = LogicalToPhysical(opts.MinHeight, winDPI)
+		w.mu.Unlock()
+		ow, oh := computeOuterWindowSize(LogicalToPhysical(opts.Width, winDPI), LogicalToPhysical(opts.Height, winDPI), style, exStyle, false, winDPI)
+		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(ow), uintptr(oh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
+	}
 
 	// Menu bars (App.SetMenu and plugin menus attached by the created hook) take
 	// their height out of the client area; grow the frame so the requested client
@@ -1280,6 +1318,9 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		settings.PutIsWebMessageEnabled(!ipcDisabled)
 		settings.PutAreDefaultScriptDialogsEnabled(true)
 		settings.PutAreDevToolsEnabled(true)
+		// wry: the status bar (hovered link URL in the bottom-left corner) is browser
+		// chrome, not app UI.
+		settings.PutIsStatusBarEnabled(false)
 		if w.userAgent != "" {
 			if s2, s2Err := settings.QuerySettings2(); s2Err == nil && s2 != nil {
 				if uaErr := s2.PutUserAgent(w.userAgent); uaErr != nil {
@@ -1477,13 +1518,15 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 			navTok:      navTok,
 			navStartTok: navStartTok,
 			newWinTok:   newWinTok,
-			dlStartTok:  dlStartTok,
-			msgH:        msgHandlerPtr,
-			resH:        resHandlerPtr,
-			navH:        navHandlerPtr,
-			navStartH:   navStartHandlerPtr,
-			newWinH:     newWinHandlerPtr,
-			dlStartH:    dlStartHandlerPtr,
+			dlStartTok:    dlStartTok,
+			procFailedTok: procFailedTok,
+			msgH:          msgHandlerPtr,
+			resH:          resHandlerPtr,
+			navH:          navHandlerPtr,
+			navStartH:     navStartHandlerPtr,
+			newWinH:       newWinHandlerPtr,
+			dlStartH:      dlStartHandlerPtr,
+			procFailedH:   procFailedHandlerPtr,
 		}, false)
 		return
 	}
@@ -1520,6 +1563,14 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.resizeWebViewToClient()
 	if visErr := ctrl.PutIsVisible(wantVis || w.app.smokeTest); visErr != nil {
 		w.app.logger.Error("webview2_put_visible_failed", "window", w.id, "error", visErr.Error())
+	}
+	// The parent usually received WM_SETFOCUS before the controller existed (the
+	// window is shown while the controller is created asynchronously), so forward
+	// the focus it already holds now, as wry does for a focused webview.
+	if hwnd := w.HWND(); hwnd != 0 {
+		if focus, _, _ := procGetFocus.Call(); focus == hwnd {
+			w.moveFocusToWebView()
+		}
 	}
 
 	if w.app.traceLifecycle() {
@@ -2100,8 +2151,9 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 		hdrs.Release()
 	}
 	var body []byte
+	var bodyErr error
 	if content := req.GetContent(); content != nil {
-		body = content.ReadAll(64 * 1024 * 1024)
+		body, bodyErr = content.ReadAll(DefaultMaxRequestBodyBytes)
 		content.Release()
 	}
 
@@ -2121,6 +2173,19 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 		method:   method,
 		headers:  headers,
 		body:     body,
+	}
+	if bodyErr != nil {
+		// Never hand the handler a truncated body: answer the request ourselves.
+		status := 400
+		if errors.Is(bodyErr, ErrStreamTooLarge) {
+			status = 413
+		}
+		w.app.logger.Error("webview2_request_body_failed", "window", w.id, "url", rawURL, "status", status, "error", bodyErr.Error())
+		_ = task.Respond(status, map[string]string{
+			"Content-Type":                "text/plain; charset=utf-8",
+			"Access-Control-Allow-Origin": "*",
+		}, []byte(bodyErr.Error()))
+		return
 	}
 	handler.StartURLSchemeTask(task)
 }

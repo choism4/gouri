@@ -3,6 +3,7 @@ package windows
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"strings"
 )
 
@@ -106,4 +107,33 @@ func callBoolCallbackSafe(logger *slog.Logger, event string, fallback bool, fn f
 		}
 	}()
 	return fn()
+}
+
+// LogicalToPhysical converts a logical (96-DPI) length into physical pixels at dpi,
+// rounding to the nearest pixel. Gouri's window API uses logical units on every OS
+// (matching AppKit points), so a per-monitor-DPI-aware Win32 host scales on input.
+func LogicalToPhysical(v int, dpi uint32) int {
+	if dpi == 0 || dpi == 96 {
+		return v
+	}
+	return int(math.Round(float64(v) * float64(dpi) / 96.0))
+}
+
+// PhysicalToLogical converts physical pixels at dpi back into logical (96-DPI) units.
+func PhysicalToLogical(v int, dpi uint32) int {
+	if dpi == 0 || dpi == 96 {
+		return v
+	}
+	return int(math.Round(float64(v) * 96.0 / float64(dpi)))
+}
+
+// ParseWMDPIChanged extracts the new DPI from a WM_DPICHANGED wParam (LOWORD = X DPI).
+func ParseWMDPIChanged(wParam uintptr) uint32 {
+	return uint32(wParam & 0xFFFF)
+}
+
+// MakePointsLParam packs screen coordinates into an LPARAM the way MAKELPARAM does
+// for WM_NC* mouse messages (low word X, high word Y, each a signed 16-bit value).
+func MakePointsLParam(x, y int32) uintptr {
+	return uintptr(uint32(uint16(int16(x))) | uint32(uint16(int16(y)))<<16)
 }
