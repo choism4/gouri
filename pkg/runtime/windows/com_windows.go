@@ -320,7 +320,7 @@ const (
 
 // MoveFocus moves keyboard focus into the WebView2 content.
 func (c *ICoreWebView2Controller) MoveFocus(reason uint32) error {
-	r1, _, _ := syscall.SyscallN(c.Vtbl.MoveFocus, uintptr(unsafe.Pointer(c)), uintptr(reason))
+	r1, _, _ := comSyscall(c.Vtbl.MoveFocus, uintptr(unsafe.Pointer(c)), uintptr(reason))
 	if !SucceededHRESULT(r1) {
 		return fmt.Errorf("MoveFocus failed: HRESULT 0x%08x", uint32(r1))
 	}
@@ -658,12 +658,12 @@ func (s *ICoreWebView2Settings) PutIsStatusBarEnabled(enabled bool) {
 	if enabled {
 		v = 1
 	}
-	_, _, _ = syscall.SyscallN(s.Vtbl.PutIsStatusBarEnabled, uintptr(unsafe.Pointer(s)), v)
+	_, _, _ = comSyscall(s.Vtbl.PutIsStatusBarEnabled, uintptr(unsafe.Pointer(s)), v)
 }
 
 func (s *ICoreWebView2Settings) GetIsStatusBarEnabled() (bool, error) {
 	var v int32
-	r1, _, _ := syscall.SyscallN(s.Vtbl.GetIsStatusBarEnabled, uintptr(unsafe.Pointer(s)), uintptr(unsafe.Pointer(&v)))
+	r1, _, _ := comSyscall(s.Vtbl.GetIsStatusBarEnabled, uintptr(unsafe.Pointer(s)), uintptr(unsafe.Pointer(&v)))
 	if !SucceededHRESULT(r1) {
 		return false, fmt.Errorf("get_IsStatusBarEnabled failed: HRESULT 0x%08x", uint32(r1))
 	}

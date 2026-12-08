@@ -121,7 +121,7 @@ func TestE2EStatusBarDisabled(t *testing.T) {
 		defer settings.Release()
 		vtbl := *(*[21]uintptr)(unsafe.Pointer(settings.Vtbl))
 		var v int32
-		r1, _, _ := syscall.SyscallN(vtbl[e2eSettingsGetStatusBarIdx], uintptr(unsafe.Pointer(settings)), uintptr(unsafe.Pointer(&v)))
+		r1, _, _ := comSyscall(vtbl[e2eSettingsGetStatusBarIdx], uintptr(unsafe.Pointer(settings)), uintptr(unsafe.Pointer(&v)))
 		if int32(r1) < 0 {
 			err = syscall.Errno(r1)
 			return
