@@ -19,8 +19,8 @@ func TestMaxSizeAndSizeConstraintsBoundTheWindow(t *testing.T) {
 	invoke := func(cmd string, args any) json.RawMessage {
 		t.Helper()
 		var out struct {
-			Value json.RawMessage  `json:"value"`
-			Error string `json:"error"`
+			Value json.RawMessage `json:"value"`
+			Error string          `json:"error"`
 		}
 		a.Page("main", "windowInvoke", map[string]any{"cmd": cmd, "args": args}, &out)
 		if out.Error != "" {
