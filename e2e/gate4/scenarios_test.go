@@ -493,3 +493,49 @@ func TestRangeServedPlayer(t *testing.T) {
 	}
 	a.StayAlive(500 * time.Millisecond)
 }
+
+// TestDragRegionMovesAndMaximizes presses on a data-tauri-drag-region element
+// and drags with the real mouse: the injected drag-region script must start a
+// native window drag (plugin:window|start_dragging) so the window follows the
+// pointer. A real double-click on the region then toggles maximize through
+// plugin:window|internal_toggle_maximize, as in Tauri.
+func TestDragRegionMovesAndMaximizes(t *testing.T) {
+	guitest.Require(t)
+	a := Launch(t)
+	a.Foreground("main")
+	before := a.Geometry("main")
+	p := a.Locate("main", "#drag-region")
+	const dx = 120.0
+	if err := a.In.Move(p.X, p.Y); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if err := a.In.Down(osinput.Left, p.X, p.Y); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(250 * time.Millisecond) // the region's mousedown invokes start_dragging over IPC
+	if err := osinput.Path(a.In, osinput.Left, p.X, p.Y, p.X+dx, p.Y, 15, 30*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(150 * time.Millisecond)
+	if err := a.In.Up(osinput.Left, p.X+dx, p.Y); err != nil {
+		t.Fatal(err)
+	}
+	// Only the horizontal move is asserted: x grows to the right in every
+	// platform's window coordinates, and dx is at least 60 units in points or pixels.
+	Eventually(t, 5*time.Second, "window moved right by the drag", func() bool {
+		return a.Geometry("main").OuterX-before.OuterX >= 60
+	})
+	if g := a.Geometry("main"); g.OuterW != before.OuterW || g.OuterH != before.OuterH {
+		t.Fatalf("drag resized the window: %dx%d -> %dx%d", before.OuterW, before.OuterH, g.OuterW, g.OuterH)
+	}
+	a.AssertAlive()
+
+	time.Sleep(700 * time.Millisecond) // leave the double-click interval
+	a.Foreground("main")
+	a.Click("main", "#drag-region", osinput.Left, 2)
+	Eventually(t, 8*time.Second, "double-click on the drag region maximizes", func() bool {
+		return a.Geometry("main").Maximized
+	})
+	a.StayAlive(500 * time.Millisecond)
+}

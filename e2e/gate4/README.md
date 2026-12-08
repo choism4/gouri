@@ -77,6 +77,7 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestTargetBlankLink` | click `target=_blank` link | navigation hook sees `isNewWindow`, denied like Tauri's default, page stays |
 | `TestBlobDownload` | click a button creating `<a download href=blob:>` | download hook requested + finished, file content on disk |
 | `TestRangeServedPlayer` | click a button loading `<video src="asset/sample.wav">` | metadata (60 s), seek, at least one `206` with `Content-Range` from the scheme |
+| `TestDragRegionMovesAndMaximizes` | press and drag on `data-tauri-drag-region`, double-click it | window follows the pointer (native drag started from the page), double-click maximizes |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
 ## Coordinates
