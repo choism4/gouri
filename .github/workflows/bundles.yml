@@ -15,7 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        # Intel macOS gates PRs like ci.yml (#67); arm64 runners are often unavailable.
+        os: [macos-15-intel, ubuntu-latest]
     env:
       CGO_ENABLED: "0"
     steps:
