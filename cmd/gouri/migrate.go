@@ -122,6 +122,7 @@ func RunMigrate(args []string, stdout, stderr io.Writer) error {
 	}
 
 	printMigrateSummary(stdout, report)
+	maybePrintStarHint(stdout, *jsonOut)
 	return nil
 }
 

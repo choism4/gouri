@@ -1,6 +1,8 @@
 # <img src="docs/assets/logo.png" alt="Gouri Logo" width="56" height="56" align="middle" />&nbsp; Gouri
 
-**Standalone Pure Go desktop runtime — 100× lighter than Rust Tauri.** Ship native desktop apps in pure Go, not `target/`: instant compile loops, one shared `GOCACHE` across parallel worktrees, zero Cgo, raw `gouri://` binary streaming, and agent-native `--smoke-test` verification.
+[![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#architecture) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
+
+**Standalone Pure Go desktop runtime — 100× lighter than Rust Tauri.** Ship native desktop apps in pure Go, not `target/`: instant compile loops, one shared `GOCACHE` across parallel worktrees, zero Cgo, raw `gouri://` binary streaming, and agent-native `--smoke-test` verification. Try the interactive [Worktree Cache & Build Calculator](https://choism4.github.io/gouri/).
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
@@ -22,6 +24,40 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 ![Gouri Build and Agent Verification Speed](docs/benchmarks/build_speed.svg)
 
 ![Gouri Artifact Footprint, Memory, and Binary Protocol](docs/benchmarks/binary_size_and_loop.svg)
+
+---
+
+## Public verifiable migrations (clone & verify)
+
+### NeoHtop (`Abdenasser/neohtop`, 9.6k★ MIT Tauri v2 app)
+
+We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Tauri commands, 514 Cargo packages, SvelteKit + real-time CPU/Memory/GPU/Process telemetry) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) with **0 lines changed in `src/`** and **18/18 commands ported** (including Mach/libproc telemetry, IOKit Apple Silicon GPU stats, `NSWorkspace` native app icons, and `NSStatusBar` tray companion):
+
+![NeoHtop running live on macOS WKWebView with Pure Go Gouri](docs/assets/neohtop-gouri-live.png)
+
+| Metric (Apple M4 Pro, unthrottled 12-core) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | Delta |
+| --- | ---: | ---: | --- |
+| Clean release build (stripped) | `99.47 s` | **`4.10 s`** | **`24.3×` faster** |
+| Clean debug build | `37.36 s` | **`4.36 s`** | **`8.6×` faster** |
+| 1-line incremental rebuild | `5.54 s` | **`0.39 s`** | **`14.3×` faster** |
+| 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `77.6 GiB` | **`245.9 MiB`** | **`323×` less disk** |
+| External dependencies | `514` Cargo pkgs | **`2` Go modules** | **`257×` fewer** |
+| Frontend `src/` diff | — | **`0` files, `0` lines** | Zero UI rewrite |
+
+### ApiArk (`berbicanes/apiark`, 1.3k★ MIT Tauri v2 app)
+
+We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (117 Tauri commands, 16,745 LOC Rust, 758 Cargo packages, React 19 + Monaco Editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) with **0 lines changed in `apps/desktop/src/`** and **117/117 commands ported**:
+
+![ApiArk running on Gouri v0.2.0 Pure Go](docs/assets/apiark-gouri-live.png)
+
+| Metric (Apple M4 Pro, unthrottled 12-core) | Rust Tauri v2 | Gouri v0.2.0 (`CGO_ENABLED=0`) | Delta |
+| --- | ---: | ---: | --- |
+| Clean release build (stripped) | `173.88 s` | **`10.07 s`** | **`17.3×` faster** |
+| Clean debug build | `48.02 s` | **`9.79 s`** | **`4.9×` faster** |
+| 1-line incremental rebuild | `4.57 s` | **`1.30 s`** | **`3.5×` faster** |
+| 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `96–148 GB` | **`218 MB`** | **`451–695×` less disk** |
+| External dependencies | `758` Cargo pkgs | **`18` Go modules** | **`42.1×` fewer** |
+| Frontend `apps/desktop/src/` diff | — | **`0` files, `0` lines** | Zero UI rewrite |
 
 ---
 
@@ -152,38 +188,6 @@ bash benchmarks/repro/bench.sh
 
 Results print as a Markdown table and save to `benchmarks/repro/last_run.json` (gitignored).
 
-### 3. Public reproducible migrations (clone & verify)
-
-#### NeoHtop (`Abdenasser/neohtop`, 9.6k★ MIT Tauri v2 app)
-
-We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Tauri commands, 514 Cargo packages, SvelteKit + real-time CPU/Memory/GPU/Process telemetry) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) with **0 lines changed in `src/`** and **18/18 commands ported** (including Mach/libproc telemetry, IOKit Apple Silicon GPU stats, `NSWorkspace` native app icons, and `NSStatusBar` tray companion):
-
-![NeoHtop running live on macOS WKWebView with Pure Go Gouri](docs/assets/neohtop-gouri-live.png)
-
-| Metric (Apple M4 Pro, unthrottled 12-core) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | Delta |
-| --- | ---: | ---: | --- |
-| Clean release build (stripped) | `99.47 s` | **`4.10 s`** | **`24.3×` faster** |
-| Clean debug build | `37.36 s` | **`4.36 s`** | **`8.6×` faster** |
-| 1-line incremental rebuild | `5.54 s` | **`0.39 s`** | **`14.3×` faster** |
-| 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `77.6 GiB` | **`245.9 MiB`** | **`323×` less disk** |
-| External dependencies | `514` Cargo pkgs | **`2` Go modules** | **`257×` fewer** |
-| Frontend `src/` diff | — | **`0` files, `0` lines** | Zero UI rewrite |
-
-#### ApiArk (`berbicanes/apiark`, 1.3k★ MIT Tauri v2 app)
-
-We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (117 Tauri commands, 16,745 LOC Rust, 758 Cargo packages, React 19 + Monaco Editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) with **0 lines changed in `apps/desktop/src/`** and **117/117 commands ported**:
-
-![ApiArk running on Gouri v0.2.0 Pure Go](docs/assets/apiark-gouri-live.png)
-
-| Metric (Apple M4 Pro, unthrottled 12-core) | Rust Tauri v2 | Gouri v0.2.0 (`CGO_ENABLED=0`) | Delta |
-| --- | ---: | ---: | --- |
-| Clean release build (stripped) | `173.88 s` | **`10.07 s`** | **`17.3×` faster** |
-| Clean debug build | `48.02 s` | **`9.79 s`** | **`4.9×` faster** |
-| 1-line incremental rebuild | `4.57 s` | **`1.30 s`** | **`3.5×` faster** |
-| 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `96–148 GB` | **`218 MB`** | **`451–695×` less disk** |
-| External dependencies | `758` Cargo pkgs | **`18` Go modules** | **`42.1×` fewer** |
-| Frontend `apps/desktop/src/` diff | — | **`0` files, `0` lines** | Zero UI rewrite |
-
 ### Where Rust Tauri v2 and Wails v2 win today
 
 1. **Mobile targets & ecosystem maturity (Tauri v2 / Wails v2).** Tauri v2 supports iOS and Android alongside desktop, and both Tauri v2 and Wails v2 have years of production mileage and broader community plugin ecosystems.
@@ -224,11 +228,19 @@ gouri/
 
 ---
 
-## Contributing
+## Contributing & Security
 
-[`scripts/gate1.sh`](scripts/gate1.sh) and [`skills/gouri-maintainer/SKILL.md`](skills/gouri-maintainer/SKILL.md) enforce four invariants:
+See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), and the [interactive landing page](https://choism4.github.io/gouri/). [`scripts/gate1.sh`](scripts/gate1.sh) and [`skills/gouri-maintainer/SKILL.md`](skills/gouri-maintainer/SKILL.md) enforce four invariants:
 
 1. **Zero Cgo (`CGO_ENABLED=0`).** No `import "C"` or native C/C++ build dependencies.
 2. **Locked core contracts.** [`pkg/core/interfaces.go`](pkg/core/interfaces.go) must match [`pkg/core/interfaces.sha256`](pkg/core/interfaces.sha256).
 3. **Keep binary payloads off JSON.** Raw bytes flow over `pkg/ipc.BinaryRegistry` and `gouri://*/binary/*`.
 4. **Minimal core plugins.** Built-in plugins stay focused on OS primitives; domain logic belongs in `BindStruct` services or external `plugin.Plugin` packages.
+
+---
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=choism4/gouri&type=Date)](https://www.star-history.com/#choism4/gouri&Date)
+
+If Gouri saved your disk space or build time, consider giving it a ⭐ on [GitHub](https://github.com/choism4/gouri).

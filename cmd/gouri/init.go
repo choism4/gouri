@@ -111,6 +111,7 @@ func RunInit(args []string, stdout, stderr io.Writer) error {
 	for _, f := range report.FilesWritten {
 		fmt.Fprintf(stdout, "    - %s\n", f)
 	}
+	maybePrintStarHint(stdout, *jsonOut)
 	return nil
 }
 

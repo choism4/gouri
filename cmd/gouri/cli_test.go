@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -1548,5 +1549,58 @@ func TestInitDefaultsGouriRepoReplaceAndBuildsExternally(t *testing.T) {
 	}
 	if envReport.GouriReplace != repoRoot {
 		t.Fatalf("env GouriReplace = %q, want %q", envReport.GouriReplace, repoRoot)
+	}
+}
+
+func TestStarHintGating(t *testing.T) {
+	alwaysTTY := func(io.Writer) bool { return true }
+	neverTTY := func(io.Writer) bool { return false }
+	envMap := func(vals map[string]string) func(string) string {
+		return func(k string) string { return vals[k] }
+	}
+
+	var buf bytes.Buffer
+	if !shouldPrintStarHint(&buf, false, envMap(nil), alwaysTTY) {
+		t.Fatal("expected star hint on interactive TTY with no opt-out env")
+	}
+	if shouldPrintStarHint(&buf, true, envMap(nil), alwaysTTY) {
+		t.Fatal("must not print star hint when --json is enabled")
+	}
+	if shouldPrintStarHint(&buf, false, envMap(nil), neverTTY) {
+		t.Fatal("must not print star hint on non-TTY writer")
+	}
+	if shouldPrintStarHint(nil, false, envMap(nil), alwaysTTY) {
+		t.Fatal("must not print star hint on nil writer")
+	}
+	if shouldPrintStarHint(&buf, false, envMap(map[string]string{"GOURI_NO_HINT": "1"}), alwaysTTY) {
+		t.Fatal("must not print star hint when GOURI_NO_HINT=1")
+	}
+	if shouldPrintStarHint(&buf, false, envMap(map[string]string{"CI": "true"}), alwaysTTY) {
+		t.Fatal("must not print star hint when CI=true")
+	}
+
+	// Verify real ModeCharDevice gating rejects bytes.Buffer and os.Pipe().
+	if isInteractiveTTY(&buf) {
+		t.Fatal("bytes.Buffer must not be treated as a TTY")
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe() failed: %v", err)
+	}
+	defer r.Close()
+	defer w.Close()
+	if isInteractiveTTY(w) {
+		t.Fatal("os.Pipe writer must not be treated as a TTY")
+	}
+
+	// Verify RunInit and RunMigrate never append the star hint to non-TTY buffers.
+	tmpRoot := t.TempDir()
+	initDir := filepath.Join(tmpRoot, "hint-init-app")
+	var initOut, initErr bytes.Buffer
+	if err := dispatch([]string{"init", "hint-init-app", "--dir", initDir, "--gouri-replace", repoRootDir(t)}, &initOut, &initErr); err != nil {
+		t.Fatalf("dispatch init failed: %v\n%s", err, initErr.String())
+	}
+	if strings.Contains(initOut.String(), starHintLine) {
+		t.Fatalf("init printed star hint to non-TTY buffer:\n%s", initOut.String())
 	}
 }

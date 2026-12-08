@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a reproducible bug in Gouri runtime, CLI, plugins, or tauri-compat
+title: "[Bug]: "
+labels: ["bug", "triage/needs-repro"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please provide exact version and reproduction details so maintainers can write a failing regression test first.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected vs. actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Commands, `gouri.conf.json` snippet, or failing `go test` / `--smoke-test` output.
+      placeholder: |
+        1. Run `gouri init repro-app`
+        2. Run `gouri dev --dir ./repro-app --smoke-test`
+        3. Observed error: ...
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS (arm64)
+        - macOS (amd64)
+        - Windows (amd64)
+        - Windows (arm64)
+        - Linux (amd64)
+        - Linux (arm64)
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Gouri & Go versions
+      description: Output of `gouri version` and `go version`.
+      placeholder: "gouri v0.2.0 / go1.26.0"
+    validations:
+      required: true

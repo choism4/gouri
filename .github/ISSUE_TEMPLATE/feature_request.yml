@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose a focused improvement that preserves Zero-Cgo and minimal core boundaries
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gouri enforces Zero-Cgo (`CGO_ENABLED=0`), a locked `pkg/core/interfaces.go` contract, raw `gouri://` binary streaming, and a minimal production-first core.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What problem are you solving, and why does it belong in Gouri core rather than an external `plugin.Plugin` package or `BindStruct` command?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed design
+      description: Describe the API, platform behavior (macOS / Windows / Linux), and how Zero-Cgo is preserved.
+    validations:
+      required: true
+  - type: checkboxes
+    id: boundaries
+    attributes:
+      label: Core boundary check
+      options:
+        - label: Works with `CGO_ENABLED=0` (no `import "C"` or native C/C++ build toolchain)
+          required: true
+        - label: Does not require breaking changes to `pkg/core/interfaces.go` (or includes an RFC justification)
+          required: false
