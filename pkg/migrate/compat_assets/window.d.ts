@@ -82,6 +82,7 @@ export declare class Window {
   isFullscreen(): Promise<boolean>;
   isFocused(): Promise<boolean>;
   setFullscreen(fullscreen: boolean): Promise<void>;
+  setFullscreenOnMonitor(position: PhysicalPosition): Promise<void>;
   setFocus(): Promise<void>;
   setSize(size: SizeInput): Promise<void>;
   setMinSize(size: SizeInput | null | undefined): Promise<void>;

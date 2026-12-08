@@ -30,4 +30,5 @@ func TestWindowsCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.WindowMaxSizeController = (*winrt.App)(nil)
 	var _ plugin.MonitorController = (*winrt.App)(nil)
 	var _ plugin.FullWindowController = (*winrt.App)(nil)
+	var _ plugin.WindowFullscreenOnMonitorController = (*winrt.App)(nil)
 }

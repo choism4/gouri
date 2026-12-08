@@ -239,6 +239,10 @@ export class Window {
     await invoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
   }
 
+  async setFullscreenOnMonitor(position) {
+    await invoke('plugin:window|set_fullscreen_on_monitor', { label: this.label, value: position });
+  }
+
   async setFocus() {
     this._focused = true;
     await invoke('plugin:window|set_focus', { label: this.label });

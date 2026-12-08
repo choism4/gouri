@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"runtime"
 	"testing"
+	"time"
 )
 
 type gate4Monitor struct {
@@ -96,5 +97,56 @@ func TestMonitorsDescribeTheRealDisplays(t *testing.T) {
 	if !current.contains(pos.X+size.Width/2, pos.Y+size.Height/2) {
 		t.Fatalf("window centre (%v,%v) is not on its current monitor %+v", pos.X+size.Width/2, pos.Y+size.Height/2, *current)
 	}
+	a.AssertAlive()
+}
+
+// TestSetFullscreenOnMonitorUsesThatMonitor sends setFullscreenOnMonitor
+// with a monitor's position, as @tauri-apps/api does, and requires the
+// window to become fullscreen on that monitor (currentMonitor and the
+// native outer position agree). A point on no monitor must change nothing.
+func TestSetFullscreenOnMonitorUsesThatMonitor(t *testing.T) {
+	a := LaunchWithoutInput(t)
+	invoke := func(cmd string, args any, v any) {
+		t.Helper()
+		var out struct {
+			Value json.RawMessage `json:"value"`
+			Error string          `json:"error"`
+		}
+		a.Page("main", "windowInvoke", map[string]any{"cmd": cmd, "args": args}, &out)
+		if out.Error != "" {
+			t.Fatalf("%s rejected: %s", cmd, out.Error)
+		}
+		if v != nil {
+			if err := json.Unmarshal(out.Value, v); err != nil {
+				t.Fatalf("%s returned %s: %v", cmd, out.Value, err)
+			}
+		}
+	}
+	var all []gate4Monitor
+	invoke("available_monitors", nil, &all)
+	if len(all) == 0 {
+		t.Fatal("availableMonitors() is empty")
+	}
+	target := all[len(all)-1]
+
+	far := map[string]float64{"x": -1e7, "y": -1e7}
+	invoke("set_fullscreen_on_monitor", map[string]any{"value": far}, nil)
+	a.StayAlive(500 * time.Millisecond)
+	if a.Geometry("main").Fullscreen {
+		t.Fatal("a point on no monitor made the window fullscreen")
+	}
+
+	invoke("set_fullscreen_on_monitor", map[string]any{"value": map[string]float64{"x": target.Position.X, "y": target.Position.Y}}, nil)
+	Eventually(t, 10*time.Second, "fullscreen on the target monitor", func() bool {
+		if !a.Geometry("main").Fullscreen {
+			return false
+		}
+		var cur *gate4Monitor
+		invoke("current_monitor", nil, &cur)
+		return cur != nil && cur.Position == target.Position && cur.Size == target.Size
+	})
+	time.Sleep(1500 * time.Millisecond) // let a fullscreen transition settle
+	a.MustCall("main", "fullscreen", map[string]bool{"on": false})
+	Eventually(t, 10*time.Second, "fullscreen off", func() bool { return !a.Geometry("main").Fullscreen })
 	a.AssertAlive()
 }
