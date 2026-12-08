@@ -28,10 +28,16 @@ import (
 //     window-owning child process;
 //   - creating a runtime app or window: any call named NewApp or
 //     CreateWindow* (CreateWindowExW included), whatever the arguments;
+//   - running an app: exec.Command of a binary a test in the package built
+//     with "go build -o <var>" (or "go test -c -o <var>"), and any call with
+//     a "--smoke-test" argument (exec.Command, CLI dispatch) except parse*
+//     helpers;
 //   - posting OS input: any call into package osinput, and any call or symbol
 //     name (string literal, for NewProc/Dlsym lookups) that mentions SendInput,
 //     keybd_event, mouse_event, XTestFake* or CGEventPost*.
 //
+// An if statement whose condition calls guitest.Enabled is treated as gated,
+// and so is the rest of a block after `if !guitest.Enabled() { ...; return }`.
 // TestMain is checked too, except inside an if/switch whose condition calls
 // os.Getenv or guitest.Enabled: that is the re-executed child dispatch, which
 // only runs when a guarded parent test set the variable.
@@ -123,9 +129,14 @@ func TestGuardDetectsOpeners(t *testing.T) {
 		"osinput":          `in, _ := osinput.New(); _ = in`,
 		"via helper":       `openSomething()`,
 		"via method":       `var h helper; h.open()`,
+		"built binary":     `bin := "x"; exec.Command("go", "build", "-o", bin, ".").Run(); exec.Command(bin).Run()`,
+		"built in helper":  `exec.Command(appBin, "-workdir", dir).Start()`,
+		"smoke-test arg":   `exec.Command(path, "--smoke-test").Run()`,
+		"smoke ctx":        `exec.CommandContext(ctx, path, "--smoke-test=5s").Run()`,
+		"smoke dispatch":   `dispatch([]string{"dev", "--smoke-test"}, &out, &errOut)`,
 	}
 	for name, body := range cases {
-		src := "package p\nfunc openSomething() { app.CreateWindow(o) }\ntype helper struct{}\nfunc (helper) open() { procSendInput.Call() }\nfunc TestX(t *testing.T) {\n" + body + "\n}\n"
+		src := "package p\nfunc build() { exec.Command(\"go\", \"build\", \"-o\", appBin, \"./app\").Run() }\nfunc openSomething() { app.CreateWindow(o) }\ntype helper struct{}\nfunc (helper) open() { procSendInput.Call() }\nfunc TestX(t *testing.T) {\n" + body + "\n}\n"
 		file, err := parser.ParseFile(token.NewFileSet(), name+"_test.go", src, parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -143,6 +154,28 @@ func TestGuardDetectsOpeners(t *testing.T) {
 		gfn := gfile.Decls[len(gfile.Decls)-1].(*ast.FuncDecl)
 		if !newChecker([]*ast.File{gfile}).guarded(gfn.Body) {
 			t.Errorf("%s: guitest.Require not recognised", name)
+		}
+	}
+	gatedSrc := "package p\nfunc TestX(t *testing.T) {\nif !guitest.Enabled() { t.Log(\"skip\") } else { exec.Command(bin, \"--smoke-test\").Run() }\n}\n"
+	gfile, err := parser.ParseFile(token.NewFileSet(), "gated_test.go", gatedSrc, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := newChecker([]*ast.File{gfile}).reach(gfile.Decls[0].(*ast.FuncDecl).Body, false); why != "" {
+		t.Errorf("run behind guitest.Enabled flagged: %s", why)
+	}
+	for name, body := range map[string]string{
+		"early return": "if !guitest.Enabled() { t.Log(\"skip\"); return }\nexec.Command(bin, \"--smoke-test\").Run()",
+		"early skip":   "if !guitest.Enabled() { t.Skip(\"skip\") }\nexec.Command(bin, \"--smoke-test\").Run()",
+		"parse flags":  "parseSmokeTestConfig([]string{\"--smoke-test\"}, \"\", \"\")",
+	} {
+		src := "package p\nfunc TestX(t *testing.T) {\n" + body + "\n}\n"
+		f, err := parser.ParseFile(token.NewFileSet(), "x_test.go", src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if why := newChecker([]*ast.File{f}).reach(f.Decls[0].(*ast.FuncDecl).Body, false); why != "" {
+			t.Errorf("%s flagged: %s", name, why)
 		}
 	}
 	mainSrc := "package p\nfunc TestMain(m *testing.M) {\nif os.Getenv(\"CHILD\") == \"1\" { app.CreateWindow(o) }\nswitch os.Getenv(\"MODE\") { case \"x\": darwin.NewApp() }\nos.Exit(m.Run())\n}\n"
@@ -170,12 +203,42 @@ func mentionsInput(name string) bool {
 type checker struct {
 	funcs   map[string][]*ast.FuncDecl // package-level functions by name
 	methods map[string][]*ast.FuncDecl // methods by name
-	memo    map[*ast.FuncDecl]string
-	active  map[*ast.FuncDecl]bool
+	// builtBins names variables that hold a binary built by a test in this
+	// package (go build -o <var>); running one starts an app.
+	builtBins map[string]bool
+	memo      map[*ast.FuncDecl]string
+	active    map[*ast.FuncDecl]bool
 }
 
 func newChecker(files []*ast.File) *checker {
-	c := &checker{funcs: map[string][]*ast.FuncDecl{}, methods: map[string][]*ast.FuncDecl{}, memo: map[*ast.FuncDecl]string{}, active: map[*ast.FuncDecl]bool{}}
+	c := &checker{funcs: map[string][]*ast.FuncDecl{}, methods: map[string][]*ast.FuncDecl{}, builtBins: map[string]bool{}, memo: map[*ast.FuncDecl]string{}, active: map[*ast.FuncDecl]bool{}}
+	for _, file := range files {
+		// Every variable passed as the value of "-o" to an exec.Command(…"build"…)
+		// in this package names a binary the tests build.
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || !(isSelector(call.Fun, "exec", "Command") || isSelector(call.Fun, "exec", "CommandContext")) {
+				return true
+			}
+			building := false
+			for i, arg := range call.Args {
+				lit, ok := arg.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					continue
+				}
+				s, _ := strconv.Unquote(lit.Value)
+				if s == "build" || s == "-c" {
+					building = true
+				}
+				if s == "-o" && building && i+1 < len(call.Args) {
+					if name := exprName(call.Args[i+1]); name != "" {
+						c.builtBins[name] = true
+					}
+				}
+			}
+			return true
+		})
+	}
 	for _, file := range files {
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -235,8 +298,16 @@ func (c *checker) reach(body ast.Node, childGate bool) string {
 			return false
 		}
 		switch node := n.(type) {
+		case *ast.BlockStmt:
+			// `if !guitest.Enabled() { ...; return }` gates the rest of the block.
+			for _, stmt := range node.List {
+				if why = c.reach(stmt, childGate); why != "" || isEnabledReturnGate(stmt) {
+					break
+				}
+			}
+			return false
 		case *ast.IfStmt:
-			if childGate && callsEnvGate(node.Cond) {
+			if callsEnabled(node.Cond) || (childGate && callsEnvGate(node.Cond)) {
 				return false
 			}
 		case *ast.SwitchStmt:
@@ -251,6 +322,9 @@ func (c *checker) reach(body ast.Node, childGate bool) string {
 			}
 		case *ast.CallExpr:
 			why = c.callOpens(node)
+			if why == "" && hasSmokeTestArg(node) {
+				why = "a call with a --smoke-test argument"
+			}
 		}
 		return why == ""
 	})
@@ -275,6 +349,10 @@ func (c *checker) callOpens(call *ast.CallExpr) string {
 				return "os.Executable (re-exec as a GUI child)"
 			case id.Name == "osinput":
 				return "osinput." + name
+			case id.Name == "exec" && (name == "Command" || name == "CommandContext"):
+				if why := c.execOpens(call, name == "CommandContext"); why != "" {
+					return why
+				}
 			}
 		}
 		for _, fn := range c.methods[name] {
@@ -302,6 +380,89 @@ func (c *checker) callOpens(call *ast.CallExpr) string {
 		}
 	}
 	return ""
+}
+
+// execOpens flags running a binary that a test in this package built with
+// "go build -o <var>", and any process started with a --smoke-test argument
+// (the runtime's flag for opening a window and self-checking).
+func (c *checker) execOpens(call *ast.CallExpr, withContext bool) string {
+	args := call.Args
+	if withContext && len(args) > 0 {
+		args = args[1:]
+	}
+	if len(args) == 0 {
+		return ""
+	}
+	if name := exprName(args[0]); name != "" && c.builtBins[name] {
+		return "exec.Command of the built binary " + name
+	}
+	return ""
+}
+
+// hasSmokeTestArg reports a "--smoke-test" string literal anywhere in the
+// call's arguments (exec.Command args, a CLI dispatch []string). Callees named
+// parse*/Parse* only parse flags and are exempt.
+func hasSmokeTestArg(call *ast.CallExpr) bool {
+	if name := exprName(call.Fun); strings.HasPrefix(strings.ToLower(name), "parse") {
+		return false
+	}
+	found := false
+	for _, arg := range call.Args {
+		ast.Inspect(arg, func(n ast.Node) bool {
+			if _, nested := n.(*ast.CallExpr); nested {
+				return false // nested calls are visited on their own
+			}
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if s, err := strconv.Unquote(lit.Value); err == nil && (s == "--smoke-test" || strings.HasPrefix(s, "--smoke-test=")) {
+					found = true
+				}
+			}
+			return !found
+		})
+	}
+	return found
+}
+
+// isEnabledReturnGate matches `if <guitest.Enabled() condition> { ...; return }`
+// (or a body ending in t.Skip*), which gates the statements after it.
+func isEnabledReturnGate(stmt ast.Stmt) bool {
+	ifs, ok := stmt.(*ast.IfStmt)
+	if !ok || !callsEnabled(ifs.Cond) || len(ifs.Body.List) == 0 {
+		return false
+	}
+	switch last := ifs.Body.List[len(ifs.Body.List)-1].(type) {
+	case *ast.ReturnStmt:
+		return true
+	case *ast.ExprStmt:
+		if call, ok := last.X.(*ast.CallExpr); ok {
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && strings.HasPrefix(sel.Sel.Name, "Skip") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// exprName names an identifier or a selector's final field (a, x.a -> "a").
+func exprName(expr ast.Expr) string {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return e.Name
+	case *ast.SelectorExpr:
+		return e.Sel.Name
+	}
+	return ""
+}
+
+func callsEnabled(expr ast.Expr) bool {
+	found := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok && isSelector(call.Fun, "guitest", "Enabled") {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 func callsEnvGate(expr ast.Expr) bool {

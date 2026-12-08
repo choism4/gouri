@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -1042,7 +1043,9 @@ func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 		t.Fatalf("CGO_ENABLED=0 go build failed: %v\n%s", err, string(out))
 	}
 
-	if isWindowsSession0() {
+	if !guitest.Enabled() {
+		t.Log("skipping the generated app --smoke-test run (build verified): " + guitest.SkipReason("it"))
+	} else if isWindowsSession0() {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (build verified)")
 	} else {
 		smokeCmd := exec.Command(binPath, "--smoke-test")
