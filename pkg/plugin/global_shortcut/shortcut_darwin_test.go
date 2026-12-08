@@ -275,7 +275,11 @@ func systemDefinedMediaKeyEvent(t *testing.T, nx uint32, down bool, modifierFlag
 			uintptr(nsEventSubtypeAuxControlKB), uintptr(data1), uintptr(0xFFFFFFFFFFFFFFFF),
 		)
 		if ev != 0 {
+			// The CGEvent belongs to the NSEvent, which is autoreleased when this block's
+			// pool drains; retain the NSEvent so the CGEvent outlives the block.
+			ev.Send(objc.Sel("retain"))
 			cg = uintptr(ev.Send(objc.Sel("CGEvent")))
+			t.Cleanup(func() { objc.DispatchMainSync(func() { ev.Send(objc.Sel("release")) }) })
 		}
 	})
 	if cg == 0 {
