@@ -13,3 +13,5 @@ linux      TestMenuAccelerator                Lane-4   dispatch:ctx_dc45b0c3f23c
 linux      TestKeyboardTypingAndShortcuts     Lane-4   dispatch:ctx_dc45b0c3f23c    WebKitGTK has no Undo key binding; edit roles never run webkit_web_view_execute_editing_command
 linux      TestRangeServedPlayer              Lane-4   dispatch:ctx_dc45b0c3f23c    <video> from the custom scheme fails (MEDIA_ERR_SRC_NOT_SUPPORTED) while a blob: URL of the same bytes plays
 linux      TestContractWindowMetrics          Lane-4   dispatch:ctx_dc45b0c3f23c    set_size(inner_size) shrinks the window by the menu bar height
+linux      TestDragBetweenLists               Lane-4   branch:fix/linux-webview-lifetimes  gtk_drag_dest_set(GTK_DEST_DEFAULT_ALL) on the web view replaces WebKit's drag destination, in-page HTML5 drops never arrive
+windows    TestFileDropFromOS                 Lane-3   dispatch:ctx_f1faf391f4a1    WebView2 consumes OS file drops (DOM drop fires) so the parent HWND never gets WM_DROPFILES; no tauri://drag-drop

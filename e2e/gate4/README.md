@@ -1,0 +1,152 @@
+# Gate 4: real-OS-input E2E harness
+
+Gate 4 launches a real Gouri app window and drives it with **genuine operating
+system input**, then asserts from both sides:
+
+* **process side**: the app process is still alive after every gesture (a crash
+  shows up as `harness app process terminated (...)` plus the Go/AppKit crash
+  report), and runtime hooks (menu, navigation, download, custom scheme) report
+  what they saw;
+* **page side**: the page reports each DOM event it observed over IPC, including
+  `isTrusted`, so a passing scenario proves the event came from the OS rather
+  than from `dispatchEvent`.
+
+It exists because static audits, synthetic DOM events and IPC smoke tests never
+exercised the native input paths. The v0.4.1 drag-and-drop crash (an
+`objc.SendSuper` recursion in the WKWebView drag-destination overrides) only
+happens when the window server delivers a real drag. Gate 4 reproduces it: CI
+job `gate4-meaningful` swaps in the v0.4.0 runtime sources and requires
+`TestDragBetweenLists` to crash the app, then requires it to pass on the
+current revision.
+
+```
+bash scripts/gate4.sh                          # blocking run (skips known failures)
+GATE4_RUN='^TestDragBetweenLists$' bash scripts/gate4.sh
+GATE4_MODE=known bash scripts/gate4.sh         # only the tracked known failures
+GATE4_MODE=all bash scripts/gate4.sh           # everything
+```
+
+> **Warning.** Gate 4 moves the real pointer and types on the real keyboard.
+> Run it on CI, in a VM, or (Linux) under Xvfb. Keystrokes are only sent after
+> the runtime reports the harness window focused, but a person using the
+> machine at the same time will still interfere with it.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `app/` | The app under test: a plain Gouri app (`gouri.conf.json`, `dist/`) wired like a migrated app (built-in plugins, default menu plus a custom accelerator item, navigation/download hooks, a local file root served over the custom scheme). It speaks a JSON-lines control protocol on stdin/stdout. |
+| `app/dist/` | The page. Every element a scenario touches lives here; every observation goes through `obs(event, data)`. |
+| `osinput/` | Input injection via purego only: `CGEventPost` (CoreGraphics) on macOS, `SendInput` (user32) on Windows, XTest (`libXtst`) on X11. |
+| `dragsource/` | A second native process that starts a real OS file drag (`NSDraggingSession`, GTK drag source, `SHDoDragDrop`) when pressed. |
+| `harness_test.go` | Driver: builds the app and helper, launches one app process per scenario, locates elements on screen, waits for observations. |
+| `scenarios_test.go` | The scenarios. |
+| `contract_test.go` | Window-metrics contract (tao semantics), no input needed. |
+| `known_failures.txt` | Scenarios currently failing because of a runtime defect owned elsewhere. |
+| `ci/` | CI helpers: macOS input permission grant, the v0.4.0 crash mutation check. |
+
+All files carry the `gate4` build tag (except the app, helper and `osinput`,
+which build everywhere), so `go test ./...` never moves your pointer.
+
+## Scenarios
+
+| Test | Real input | Asserts |
+| --- | --- | --- |
+| `TestDragBetweenLists` | press, drag, hover, release | trusted `dragstart`/`drop`/`dragend`, DOM moved, process alive (crashed on v0.4.0) |
+| `TestFileDropFromOS` | drag from another process's native drag source | `tauri://drag-drop` with the file path |
+| `TestMouseClicks` | click, double-click, right-click | trusted `click` (detail 1), `dblclick` (detail 2), `contextmenu` (button 2) |
+| `TestKeyboardTypingAndShortcuts` | typing with Shift, Cmd/Ctrl+A/C/V/Z | `Shift`+`h` keydown, selection, `copy`, `paste` with clipboard text, `historyUndo` |
+| `TestUnicodeTextInput` | non-ASCII text through the platform text-input path | committed `input` value, trusted |
+| `TestWheelScroll` | wheel over an overflow box | trusted `wheel`, `scrollTop` > 0 |
+| `TestResizeByEdgeDrag` | drag the window's right edge | page `resize` and native content width shrink |
+| `TestMinimizeRestore` | click a button calling `plugin:window\|minimize` | minimized, restored, still clickable |
+| `TestFullscreenToggle` | click a button calling `set_fullscreen` twice | fullscreen on/off, viewport grows and returns |
+| `TestSecondWindowEventsAndClose` | clicks in both windows | second window ready, `emitTo` ping/pong across windows, real click closes it, main survives |
+| `TestMenuAccelerator` | `CmdOrCtrl+Shift+K` | native menu handler fires, page receives the event |
+| `TestFileInputDialogCancel` | click `<input type=file>`, `Escape` | native chooser takes focus, `cancel` fires, no selection |
+| `TestScriptDialogs` | click, `Return`, typing | Windows/Linux: modal `alert`/`confirm`/`prompt` block and return `true`/typed text; macOS: Tauri/wry parity (no JS panel delegate, defaults returned at once) |
+| `TestTargetBlankLink` | click `target=_blank` link | navigation hook sees `isNewWindow`, denied like Tauri's default, page stays |
+| `TestBlobDownload` | click a button creating `<a download href=blob:>` | download hook requested + finished, file content on disk |
+| `TestRangeServedPlayer` | click a button loading `<video src="asset/sample.wav">` | metadata (60 s), seek, at least one `206` with `Content-Range` from the scheme |
+| `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
+
+## Coordinates
+
+Element positions come from the page (`getBoundingClientRect`) and are mapped
+to OS input coordinates without trusting the runtime's window-metric getters
+(they are under test themselves, see `TestContractWindowMetrics`):
+
+* **macOS**: the app measures the WKWebView's window content rect through AppKit
+  and converts to Quartz global points (top-left of the primary display), the
+  space `CGEventPost` uses.
+* **Windows / X11**: the driver moves the real pointer into the window and reads
+  the trusted `mousemove`'s `clientX/clientY` back from the page, which yields
+  the viewport origin even with a GTK menu bar above the web view. The
+  calibration is redone whenever the window's content rect changes.
+
+## Adding a scenario
+
+1. **Page**: add the element to `app/dist/index.html` (keep everything inside a
+   900x600 viewport so no scrolling is needed) and report what you need from
+   `app/dist/app.js` with `obs("area.event", {..., trusted: e.isTrusted})`.
+   For window-level helpers the driver can call, add a function to `handlers`
+   (reachable with `a.Page("main", "name", args, &out)`).
+2. **Runtime hooks**: if the behaviour is only visible natively (a menu, a hook,
+   a scheme request), report it from `app/main.go` with `h.native("name", data)`
+   and wait for it with `a.WaitNative(since, "name", pred, timeout)`.
+3. **Scenario**: add `func TestXxx(t *testing.T)` to `scenarios_test.go`:
+
+   ```go
+   func TestXxx(t *testing.T) {
+       a := Launch(t)                         // fresh app process, focused
+       since := a.Mark()                      // only consider newer messages
+       a.Click("main", "#my-button", osinput.Left, 1)
+       m := a.WaitObsSince(since, "main", "area.event", nil, 5*time.Second)
+       if !boolField(m, "trusted") { t.Fatalf("not OS input: %s", m) }
+       a.StayAlive(500 * time.Millisecond)    // catch deferred crashes
+   }
+   ```
+
+   Use `a.In` (an `osinput.Injector`) for raw gestures: `Move`, `Down`, `Up`,
+   `Drag`, `Click`, `Scroll`, `Press(key, mods)`, `Chord('k', osinput.Primary()|osinput.Shift)`,
+   `Type(text)`, and `osinput.DragAndDrop`. Call `a.RequireFocused("main")`
+   before keyboard input.
+4. **Assert both sides**: the page observation and `StayAlive`. Prefer
+   observable outcomes (DOM state via `a.State()`, files on disk, native hooks)
+   over timing.
+5. **Known failures**: if the scenario exposes a runtime defect that another
+   change will fix, add a line to `known_failures.txt` naming the OS, test,
+   owner and PR/issue. The blocking CI step skips it on that OS; the tracked
+   step keeps running it. Remove the line in the fixing PR.
+6. **Prove it bites**: when the scenario targets a fixed regression, show it
+   failing on the broken revision (`ci/expect-crash-on-tag.sh <tag>` does this
+   for crashes).
+
+## CI
+
+`.github/workflows/ci.yml` runs Gate 4 on `macos-latest`, `windows-latest` and
+`ubuntu-latest`:
+
+* **macOS**: `ci/macos-grant-input.sh` adds Accessibility and PostEvent rows for
+  the harness binary to the TCC databases (GitHub runners have SIP disabled).
+  The driver logs `CGPreflightPostEventAccess` / `AXIsProcessTrusted`. If a
+  runner truly forbids input, `GATE4_ALLOW_SKIP=1` turns the hard failure into
+  a skip with that reason; CI does not set it.
+* **Windows**: the interactive runner session accepts `SendInput`; the driver is
+  per-monitor DPI aware so coordinates are physical pixels.
+* **Linux**: `scripts/gate4.sh` starts Xvfb (1600x1000) and openbox (needed for
+  edge resize, minimize and fullscreen) under `dbus-run-session`.
+
+## Limits
+
+* **IME composition**: scenarios commit Unicode text through the platform text
+  input path (`insertText:` via the event's Unicode string on macOS,
+  `KEYEVENTF_UNICODE` on Windows, keysym remapping on X11). They do not drive a
+  real input-method composition session (`compositionstart`/`update`/`end`):
+  that needs an IME enabled and selected on the runner (TIS input source on
+  macOS, IBus/Fcitx on Linux, an IME on Windows), which hosted runners do not
+  provide. The page already reports composition events, so a scenario can be
+  added where an IME is available.
+* **macOS script dialogs**: WKWebView shows no `alert`/`confirm`/`prompt` without
+  WKUIDelegate panel methods, which wry/Tauri do not implement either; the
+  scenario asserts that parity.
