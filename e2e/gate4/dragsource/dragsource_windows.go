@@ -73,6 +73,9 @@ func run(path string) error {
 		shParseDisplayName func(name *uint16, bc uintptr, pidl *uintptr, sfgao uint32, out uintptr) int32
 		shCreateDataObject func(folder uintptr, n uint32, apidl *uintptr, inner uintptr, riid *guid, out *uintptr) int32
 		shDoDragDrop       func(hwnd uintptr, data uintptr, src uintptr, effect uint32, out *uint32) int32
+		ilClone            func(pidl uintptr) uintptr
+		ilRemoveLastID     func(pidl uintptr) int32
+		ilFindLastID       func(pidl uintptr) uintptr
 	)
 	purego.RegisterLibFunc(&setDpiCtx, user32, "SetProcessDpiAwarenessContext")
 	purego.RegisterLibFunc(&createWindowExW, user32, "CreateWindowExW")
@@ -87,6 +90,9 @@ func run(path string) error {
 	purego.RegisterLibFunc(&shParseDisplayName, shell32, "SHParseDisplayName")
 	purego.RegisterLibFunc(&shCreateDataObject, shell32, "SHCreateDataObject")
 	purego.RegisterLibFunc(&shDoDragDrop, shell32, "SHDoDragDrop")
+	purego.RegisterLibFunc(&ilClone, shell32, "ILClone")
+	purego.RegisterLibFunc(&ilRemoveLastID, shell32, "ILRemoveLastID")
+	purego.RegisterLibFunc(&ilFindLastID, shell32, "ILFindLastID")
 
 	setDpiCtx(^uintptr(3)) // per-monitor aware v2: physical pixels like the injector
 	if hr := oleInitialize(0); hr < 0 {
@@ -97,8 +103,17 @@ func run(path string) error {
 	if hr := shParseDisplayName(wpath, 0, &pidl, 0, 0); hr < 0 {
 		return fmt.Errorf("SHParseDisplayName: 0x%08x", uint32(hr))
 	}
+	// SHCreateDataObject takes the parent folder's PIDL and child PIDLs relative to
+	// it. Passing the absolute PIDL with no folder yields a data object that carries
+	// only drag-image formats (no CF_HDROP, no Shell IDList Array), so no drop
+	// target can read the file, as Explorer's drags provide.
+	folder := ilClone(pidl)
+	if folder == 0 || ilRemoveLastID(folder) == 0 {
+		return fmt.Errorf("split PIDL of %s into folder and item", path)
+	}
+	child := ilFindLastID(pidl)
 	var data uintptr
-	if hr := shCreateDataObject(0, 1, &pidl, 0, &iidIDataObject, &data); hr < 0 {
+	if hr := shCreateDataObject(folder, 1, &child, 0, &iidIDataObject, &data); hr < 0 {
 		return fmt.Errorf("SHCreateDataObject: 0x%08x", uint32(hr))
 	}
 

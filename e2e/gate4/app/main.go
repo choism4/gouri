@@ -145,6 +145,7 @@ func (h *harness) pageCall(id int64, label, op string, args json.RawMessage) (js
 //	minimize / unminimize / focus / fullscreen(args.on)  native window state control
 //	windows     open window labels
 //	set-position / set-size  runtime SetWindowPosition / SetWindowSize with args.x,y / args.w,h
+//	open-window  a further window on the main page: args.label, args.dragDropEnabled
 func (h *harness) handleCommand(cmd command) (any, error) {
 	label := cmd.Label
 	if label == "" {
@@ -206,6 +207,23 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 			return nil, g.SetWindowPosition(label, a.X, a.Y)
 		}
 		return nil, g.SetWindowSize(label, a.W, a.H)
+	case "open-window":
+		var a struct {
+			Label           string `json:"label"`
+			DragDropEnabled bool   `json:"dragDropEnabled"`
+		}
+		if err := json.Unmarshal(cmd.Args, &a); err != nil {
+			return nil, err
+		}
+		if a.Label == "" {
+			return nil, errors.New("open-window: label is required")
+		}
+		dd := a.DragDropEnabled
+		_, err := h.app.CreateWindow(core.WindowOptions{
+			Label: a.Label, Title: "Gate4 " + a.Label, URL: "index.html",
+			Width: 900, Height: 640, Resizable: true, DragDropEnabled: &dd,
+		})
+		return nil, err
 	case "quit":
 		go func() {
 			time.Sleep(50 * time.Millisecond)

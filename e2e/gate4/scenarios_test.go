@@ -19,16 +19,26 @@ import (
 // TestDragBetweenLists drags an element from one list to the other with a real
 // mouse press-move-release. On macOS this runs the WKWebView drag-destination
 // overrides (draggingEntered:/Updated:/performDragOperation:) that crashed in
-// v0.4.0.
+// v0.4.0. On Windows it runs in a window with dragDropEnabled false: as in Tauri,
+// the OS file-drop handler (the default) replaces WebView2's drop target, so
+// HTML5 drag and drop inside the page needs it off.
 func TestDragBetweenLists(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
-	from := a.Locate("main", "#item-1")
-	to := a.Locate("main", "#list-b")
+	label := "main"
+	if runtime.GOOS == "windows" {
+		label = "html5dnd"
+		since := a.Mark()
+		a.MustCall("main", "open-window", map[string]any{"label": label, "dragDropEnabled": false})
+		a.WaitObsSince(since, label, "ready", nil, 15*time.Second)
+		a.Foreground(label)
+	}
+	from := a.Locate(label, "#item-1")
+	to := a.Locate(label, "#list-b")
 	since := a.Mark()
 	overTarget := func() bool {
 		_, ok := a.waitMsg(since, func(m Msg) bool {
-			return m.Kind == "obs" && m.Event == "dnd.dragover" && strField(m, "list") == "list-b"
+			return m.Kind == "obs" && m.Label == label && m.Event == "dnd.dragover" && strField(m, "list") == "list-b"
 		}, 0)
 		return ok
 	}
@@ -36,17 +46,18 @@ func TestDragBetweenLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.AssertAlive()
-	start := a.WaitObsSince(since, "main", "dnd.dragstart", nil, 10*time.Second)
+	start := a.WaitObsSince(since, label, "dnd.dragstart", nil, 10*time.Second)
 	if !boolField(start, "trusted") {
 		t.Fatalf("dragstart was not a trusted (OS-originated) event: %s", start)
 	}
-	drop := a.WaitObsSince(since, "main", "dnd.drop", nil, 10*time.Second)
+	drop := a.WaitObsSince(since, label, "dnd.drop", nil, 10*time.Second)
 	if strField(drop, "item") != "item-1" || strField(drop, "list") != "list-b" || !boolField(drop, "trusted") {
 		t.Fatalf("unexpected drop: %s", drop)
 	}
-	a.WaitObsSince(since, "main", "dnd.dragend", nil, 10*time.Second)
+	a.WaitObsSince(since, label, "dnd.dragend", nil, 10*time.Second)
 	a.StayAlive(time.Second)
-	st := a.State()
+	var st PageState
+	a.Page(label, "state", nil, &st)
 	if !slices.Contains(st.ListB, "item-1") || slices.Contains(st.ListA, "item-1") {
 		t.Fatalf("DOM after drop: listA=%v listB=%v", st.ListA, st.ListB)
 	}
