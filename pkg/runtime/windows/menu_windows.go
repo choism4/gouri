@@ -183,8 +183,17 @@ type coreMenuAction struct {
 }
 
 type coreMenuBar struct {
-	hMenu   uintptr
-	actions map[uint16]coreMenuAction
+	hMenu     uintptr
+	actions   map[uint16]coreMenuAction
+	accels    []WindowAccelerator
+	accelErrs []error
+}
+
+// isEditRole reports roles that act by re-sending their own shortcut to the web
+// view; they get no accelerator entry, or the forwarded key would loop.
+func isEditRole(role string) bool {
+	_, ok := EditRoleShortcut(role)
+	return ok
 }
 
 // NormalizeMenuRole lowercases a core.MenuItem role and strips separators.
@@ -252,6 +261,13 @@ func buildCoreMenuBar(items []core.MenuItem) (*coreMenuBar, error) {
 			cmd := next
 			next++
 			mb.actions[cmd] = coreMenuAction{id: spec.ID, role: role}
+			if accel := strings.TrimSpace(spec.Accelerator); accel != "" && !isEditRole(role) {
+				if parsed, pErr := ParseMenuAccelerator(accel); pErr != nil {
+					mb.accelErrs = append(mb.accelErrs, fmt.Errorf("menu item %q: %w", label, pErr))
+				} else {
+					mb.accels = append(mb.accels, WindowAccelerator{Accel: parsed, Cmd: cmd})
+				}
+			}
 			if r, _, aErr := procAppendMenuW.Call(parent, flags, uintptr(cmd), uintptr(unsafe.Pointer(text))); r == 0 {
 				return fmt.Errorf("AppendMenuW(%q): %v", label, aErr)
 			}
@@ -293,12 +309,24 @@ func (a *App) applyCoreMenuOnMain(w *Window) {
 	if old == nil && hMenu == 0 {
 		return
 	}
+	if mb != nil {
+		for _, aErr := range mb.accelErrs {
+			a.logger.Error("windows_menu_accelerator_invalid", "window", w.id, "error", aErr.Error())
+		}
+	}
 	if err := SetWindowMenuBar(hwnd, hMenu); err != nil {
 		a.logger.Error("windows_menu_attach_failed", "window", w.id, "error", err.Error())
 		if mb != nil {
 			_, _, _ = procDestroyMenu.Call(mb.hMenu)
 		}
 		return
+	}
+	var accels []WindowAccelerator
+	if mb != nil {
+		accels = mb.accels
+	}
+	if err := SetWindowAccelerators(hwnd, "core", accels); err != nil {
+		a.logger.Error("windows_menu_accelerators_failed", "window", w.id, "error", err.Error())
 	}
 	w.mu.Lock()
 	w.coreMenu = mb

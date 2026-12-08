@@ -367,6 +367,9 @@ func (a *App) Run() error {
 			a.setRunErr(errors.New("windows: GetMessageW returned -1"))
 			goto done
 		default:
+			if translateAccelerator(&msg) {
+				continue
+			}
 			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
 			_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
 		}
@@ -1495,8 +1498,8 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			_ = win.Close()
 			return 0
 		case WM_COMMAND:
-			// Menu-bar selection: HIWORD(wParam) == 0 and no control handle.
-			if (wParam>>16)&0xFFFF == 0 && lParam == 0 {
+			// Menu-bar selection (HIWORD(wParam) == 0) or accelerator (== 1), no control handle.
+			if code := (wParam >> 16) & 0xFFFF; (code == 0 || code == accelCommandHiWord) && lParam == 0 {
 				cmdID := uint16(wParam & 0xFFFF)
 				if win.app != nil && win.app.handleCoreMenuCommand(win, hwnd, cmdID) {
 					return 0
@@ -1510,6 +1513,7 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			win.mu.Lock()
 			win.coreMenu = nil
 			win.mu.Unlock()
+			releaseWindowAccelerators(hwnd)
 			notifyWindowDestroyed(hwnd, win.id)
 			win.cleanupFromDestroy()
 			return 0

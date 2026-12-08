@@ -19,6 +19,12 @@ const wmCommand = 0x0111
 
 func startRuntimeWindow(t *testing.T, label string) (*winrt.App, uintptr) {
 	t.Helper()
+	app, win := startRuntimeWindowFull(t, label)
+	return app, win.HWND()
+}
+
+func startRuntimeWindowFull(t *testing.T, label string) (*winrt.App, *winrt.Window) {
+	t.Helper()
 	if os.Getenv("GOURI_WINDOWS_E2E") != "1" {
 		t.Skip("set GOURI_WINDOWS_E2E=1 on an interactive Windows desktop with the WebView2 runtime")
 	}
@@ -53,7 +59,7 @@ func startRuntimeWindow(t *testing.T, label string) (*winrt.App, uintptr) {
 		}
 		go func() { time.Sleep(3 * time.Second); _ = os.RemoveAll(dir) }()
 	})
-	return app, win.(*winrt.Window).HWND()
+	return app, win.(*winrt.Window)
 }
 
 // Regression: SetAsWindowMenu used GetActiveWindow() on the IPC goroutine's thread

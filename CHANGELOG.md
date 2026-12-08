@@ -16,6 +16,7 @@ All notable changes to Gouri are documented in this file.
 - **Windows: global shortcuts never fired (`pkg/plugin/global_shortcut`).** `RegisterHotKey` was bound to a thread without a message loop; shortcuts now register on a dedicated plugin UI thread and emit both `Pressed` and `Released`.
 - **Windows: tray icon clicks and menus never worked (`pkg/plugin/tray`).** Tray events are now delivered (click, double-click, enter, move, leave), the context menu opens on right click (or left click when configured), `SetIcon` returns decode and `Shell_NotifyIconW` errors, and icons are re-added after Explorer restarts (`TaskbarCreated`).
 - **Windows: window menus were never attached or dispatched (`pkg/plugin/menu`).** Menu bars attach on the window's thread (including windows created later for the app menu), `WM_COMMAND` is routed to menu handlers, and popups run on a message-pumping thread.
+- **Windows: menu accelerators never fired (`pkg/runtime/windows`, `pkg/plugin/menu`).** Menu items now get a per-window accelerator table applied with `TranslateAcceleratorW` in the message loop, and shortcuts pressed while WebView2 has focus are matched through the controller's `AcceleratorKeyPressed` event (muda/wry behaviour), so e.g. `CmdOrCtrl+Shift+K` triggers its item.
 - **Windows: `App.SetMenu` had no effect (`pkg/runtime/windows`).** The declarative core menu is now built as a native menu bar with role handling and routed to the menu handler.
 
 ## [v0.4.1] - 2026-12-08

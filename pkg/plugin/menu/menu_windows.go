@@ -343,7 +343,16 @@ func (b *windowsBackend) attachBarOnThread(hwnd uintptr, m *Menu) error {
 	if err != nil {
 		return err
 	}
-	if err := winrt.SetWindowMenuBar(hwnd, st.hMenu); err != nil {
+	accels, err := windowAccelerators(st)
+	if err == nil {
+		err = winrt.SetWindowMenuBar(hwnd, st.hMenu)
+	}
+	if err == nil {
+		if err = winrt.SetWindowAccelerators(hwnd, menuAccelSource, accels); err != nil {
+			_ = winrt.SetWindowMenuBar(hwnd, 0)
+		}
+	}
+	if err != nil {
 		b.mu.Lock()
 		b.forgetLocked(st)
 		b.mu.Unlock()
@@ -440,6 +449,7 @@ func (b *windowsBackend) UpdateItem(item Item) error {
 	b.mu.RLock()
 	states := append([]*windowsMenuState(nil), b.instances[owner]...)
 	b.mu.RUnlock()
+	var updateErr error
 	for _, st := range states {
 		cmdID, ok := st.ridToCmd[item.RID()]
 		if !ok {
@@ -476,6 +486,12 @@ func (b *windowsBackend) UpdateItem(item Item) error {
 			_, _, _ = procModifyMenuW.Call(parentH, cmdID, modFlags, cmdID, uintptr(unsafe.Pointer(label)))
 			if st.hwnd != 0 {
 				_, _, _ = procDrawMenuBar.Call(st.hwnd)
+				// The accelerator text may have changed; rebuild the window's table.
+				if accels, aErr := windowAccelerators(st); aErr != nil {
+					updateErr = aErr
+				} else if aErr := winrt.SetWindowAccelerators(st.hwnd, menuAccelSource, accels); aErr != nil {
+					updateErr = aErr
+				}
 			}
 		}
 		if st.hwnd != 0 {
@@ -486,7 +502,7 @@ func (b *windowsBackend) UpdateItem(item Item) error {
 			update()
 		}
 	}
-	return nil
+	return updateErr
 }
 
 func (b *windowsBackend) DestroyMenu(handle uintptr) error {
@@ -508,6 +524,7 @@ func (b *windowsBackend) DestroyMenu(handle uintptr) error {
 		_ = winrt.RunOnWindowThread(st.hwnd, func() {
 			if winrt.AttachedMenuBar(st.hwnd) == handle {
 				_ = winrt.SetWindowMenuBar(st.hwnd, 0)
+				_ = winrt.SetWindowAccelerators(st.hwnd, menuAccelSource, nil)
 			}
 		})
 	}
@@ -522,4 +539,28 @@ func formatWinMenuLabel(text, accel string) string {
 		return text
 	}
 	return text + "\t" + accel
+}
+
+const menuAccelSource = "menu"
+
+// windowAccelerators builds the accelerator table entries for a menu bar instance
+// (muda registers one per item with an accelerator). Predefined items are left out:
+// their actions are the web view's own editing shortcuts, which already work there.
+func windowAccelerators(st *windowsMenuState) ([]winrt.WindowAccelerator, error) {
+	var out []winrt.WindowAccelerator
+	for cmdID, it := range st.cmdToItem {
+		if _, predefined := it.(*PredefinedMenuItem); predefined {
+			continue
+		}
+		accel := strings.TrimSpace(it.Accelerator())
+		if accel == "" {
+			continue
+		}
+		parsed, err := winrt.ParseMenuAccelerator(accel)
+		if err != nil {
+			return nil, fmt.Errorf("menu item %q: %w", it.Text(), err)
+		}
+		out = append(out, winrt.WindowAccelerator{Accel: parsed, Cmd: uint16(cmdID)})
+	}
+	return out, nil
 }

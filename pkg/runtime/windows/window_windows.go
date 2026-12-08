@@ -981,6 +981,10 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 }
 
 func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
+	// Unsubscribe AcceleratorKeyPressed while the controller is still alive.
+	if res.hwnd != 0 {
+		releaseWindowAccelerators(res.hwnd)
+	}
 	if res.wv != nil {
 		if res.msgTok.Value != 0 {
 			res.wv.RemoveWebMessageReceived(res.msgTok)
@@ -1506,8 +1510,12 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.pendingHTML = ""
 	w.hasPendingHTML = false
 	w.pendingEvals = nil
+	hwnd := w.hwnd
 	w.mu.Unlock()
 
+	if aErr := attachAcceleratorForwarding(hwnd, ctrl); aErr != nil {
+		w.app.logger.Error("webview2_add_accelerator_handler_failed", "window", w.id, "error", aErr.Error())
+	}
 	w.resizeWebViewToClient()
 	if visErr := ctrl.PutIsVisible(wantVis || w.app.smokeTest); visErr != nil {
 		w.app.logger.Error("webview2_put_visible_failed", "window", w.id, "error", visErr.Error())
