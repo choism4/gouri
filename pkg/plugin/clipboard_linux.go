@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 type linuxClipboardBackend struct{}
@@ -60,12 +61,7 @@ func (b *linuxClipboardBackend) WriteText(ctx context.Context, text string) erro
 		if err != nil {
 			continue
 		}
-		cmd := exec.CommandContext(ctx, bin, tool.writeArg...)
-		cmd.Stdin = strings.NewReader(text)
-		if out, runErr := cmd.CombinedOutput(); runErr != nil {
-			return codedErrf(ErrCodeInternal, "clipboard %s: %v (%s)", tool.writeCmd, runErr, strings.TrimSpace(string(out)))
-		}
-		return nil
+		return runLinuxClipboardWrite(ctx, bin, tool, text)
 	}
 	return codedErr(ErrCodeUnsupported, "clipboard requires wl-copy, xclip, or xsel installed on linux")
 }
@@ -96,4 +92,31 @@ func (b *linuxClipboardBackend) ReadText(ctx context.Context) (string, error) {
 		return stdout.String(), nil
 	}
 	return "", codedErr(ErrCodeUnsupported, "clipboard requires wl-paste, xclip, or xsel installed on linux")
+}
+
+// runLinuxClipboardWrite runs a clipboard writer. xclip and wl-copy fork a
+// child that keeps owning the selection (and inherits stdout/stderr) after the
+// parent exits, so output must not go through pipes: Wait would block until
+// another client takes the clipboard over. Stderr goes to a regular file
+// instead, which the child may keep open without blocking anything.
+func runLinuxClipboardWrite(ctx context.Context, bin string, tool linuxClipboardTool, text string) error {
+	errFile, err := os.CreateTemp("", "clipboard-stderr-*")
+	if err != nil {
+		return codedErrf(ErrCodeInternal, "clipboard %s: create stderr file: %v", tool.writeCmd, err)
+	}
+	defer func() {
+		_ = errFile.Close()
+		_ = os.Remove(errFile.Name())
+	}()
+	cmd := exec.CommandContext(ctx, bin, tool.writeArg...)
+	cmd.Stdin = strings.NewReader(text)
+	cmd.Stdout = nil
+	cmd.Stderr = errFile
+	// Stdin is copied by a goroutine; bound the wait for it if the context ends.
+	cmd.WaitDelay = 2 * time.Second
+	if runErr := cmd.Run(); runErr != nil {
+		msg, _ := os.ReadFile(errFile.Name())
+		return codedErrf(ErrCodeInternal, "clipboard %s: %v (%s)", tool.writeCmd, runErr, strings.TrimSpace(string(msg)))
+	}
+	return nil
 }
