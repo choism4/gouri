@@ -1801,3 +1801,19 @@ test('plugin-upload sends upstream args with a progress Channel and Map headers 
   win[`__gouri_cb_${cbId}`]({ message: p, index: 0 });
   assert.deepEqual(seen, [p]);
 });
+
+test('plugin-clipboard-manager clear and writeSecret invoke the upstream commands', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return null;
+    },
+  });
+  await clipboardManager.clear();
+  await clipboardManager.writeSecret('hunter2');
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:clipboard-manager|clear', args: {} },
+    { cmd: 'plugin:clipboard-manager|write_secret', args: { text: 'hunter2' } },
+  ]);
+});

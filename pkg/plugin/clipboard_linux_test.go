@@ -46,3 +46,27 @@ func TestLinuxClipboardWriteDoesNotWaitForSelectionOwner(t *testing.T) {
 		t.Fatalf("ReadText = %q, want the written text", got)
 	}
 }
+
+// writeSecret writes the text (with wl-copy's --sensitive hint on Wayland)
+// and clear empties the clipboard.
+func TestLinuxClipboardWriteSecretAndClear(t *testing.T) {
+	guitest.Require(t)
+	if strings.TrimSpace(os.Getenv("DISPLAY")) == "" && strings.TrimSpace(os.Getenv("WAYLAND_DISPLAY")) == "" {
+		t.Skip("no display: run under xvfb-run")
+	}
+	b := newDefaultClipboardBackend().(*linuxClipboardBackend)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := b.WriteSecret(ctx, "secret probe"); err != nil {
+		t.Fatalf("WriteSecret: %v", err)
+	}
+	if got, err := b.ReadText(ctx); err != nil || got != "secret probe" {
+		t.Fatalf("ReadText after WriteSecret = %q, %v", got, err)
+	}
+	if err := b.Clear(ctx); err != nil {
+		t.Fatalf("Clear: %v", err)
+	}
+	if got, _ := b.ReadText(ctx); got != "" {
+		t.Fatalf("ReadText after Clear = %q, want nothing", got)
+	}
+}

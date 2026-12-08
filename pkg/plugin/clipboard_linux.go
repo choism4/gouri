@@ -22,14 +22,23 @@ type linuxClipboardTool struct {
 	writeArg []string
 	readCmd  string
 	readArg  []string
+	// clearArg empties the clipboard; nil means the tool cannot, and clear
+	// writes empty text instead.
+	clearArg []string
+	// secretArg writes text with the x-kde-passwordManagerHint target that
+	// arboard adds for exclude_from_history; nil means the tool offers a
+	// single target only.
+	secretArg []string
 }
 
 func resolveLinuxClipboardTools() []linuxClipboardTool {
 	wayland := []linuxClipboardTool{
 		{
-			writeCmd: "wl-copy",
-			readCmd:  "wl-paste",
-			readArg:  []string{"--no-newline"},
+			writeCmd:  "wl-copy",
+			readCmd:   "wl-paste",
+			readArg:   []string{"--no-newline"},
+			clearArg:  []string{"--clear"},
+			secretArg: []string{"--sensitive"},
 		},
 	}
 	x11 := []linuxClipboardTool{
@@ -44,6 +53,7 @@ func resolveLinuxClipboardTools() []linuxClipboardTool {
 			writeArg: []string{"--clipboard", "--input"},
 			readCmd:  "xsel",
 			readArg:  []string{"--clipboard", "--output"},
+			clearArg: []string{"--clipboard", "--clear"},
 		},
 	}
 	if strings.TrimSpace(os.Getenv("WAYLAND_DISPLAY")) != "" {
@@ -60,6 +70,61 @@ func (b *linuxClipboardBackend) WriteText(ctx context.Context, text string) erro
 		bin, err := exec.LookPath(tool.writeCmd)
 		if err != nil {
 			continue
+		}
+		return runLinuxClipboardWrite(ctx, bin, tool, text)
+	}
+	return codedErr(ErrCodeUnsupported, "clipboard requires wl-copy, xclip, or xsel installed on linux")
+}
+
+// Clear empties the clipboard with the first tool that can (wl-copy
+// --clear, xsel --clear); xclip can only own the selection, so it is left
+// holding empty text.
+func (b *linuxClipboardBackend) Clear(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var fallback *linuxClipboardTool
+	var fallbackBin string
+	for _, tool := range resolveLinuxClipboardTools() {
+		bin, err := exec.LookPath(tool.writeCmd)
+		if err != nil {
+			continue
+		}
+		if tool.clearArg != nil {
+			t := tool
+			t.writeArg = tool.clearArg
+			return runLinuxClipboardWrite(ctx, bin, t, "")
+		}
+		if fallback == nil {
+			t := tool
+			fallback, fallbackBin = &t, bin
+		}
+	}
+	if fallback != nil {
+		return runLinuxClipboardWrite(ctx, fallbackBin, *fallback, "")
+	}
+	return codedErr(ErrCodeUnsupported, "clipboard requires wl-copy, xclip, or xsel installed on linux")
+}
+
+// WriteSecret writes text marked for clipboard managers to skip. wl-copy
+// --sensitive offers the x-kde-passwordManagerHint target like arboard. The
+// X11 tools offer one target only, so there the text is written without
+// the hint, and a wl-copy without --sensitive retries without it.
+func (b *linuxClipboardBackend) WriteSecret(ctx context.Context, text string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	for _, tool := range resolveLinuxClipboardTools() {
+		bin, err := exec.LookPath(tool.writeCmd)
+		if err != nil {
+			continue
+		}
+		if tool.secretArg != nil {
+			t := tool
+			t.writeArg = append(append([]string{}, tool.writeArg...), tool.secretArg...)
+			if err := runLinuxClipboardWrite(ctx, bin, t, text); err == nil {
+				return nil
+			}
 		}
 		return runLinuxClipboardWrite(ctx, bin, tool, text)
 	}

@@ -116,10 +116,8 @@
    "primaryMonitor": "no Gouri backend command yet"
   },
   "@tauri-apps/plugin-clipboard-manager": {
-   "clear": "no Gouri backend command yet",
    "readImage": "no Gouri backend command yet",
-   "writeImage": "no Gouri backend command yet",
-   "writeSecret": "no Gouri backend command yet"
+   "writeImage": "no Gouri backend command yet"
   },
   "@tauri-apps/plugin-deep-link": {
    "unregister": "no Gouri backend command yet"

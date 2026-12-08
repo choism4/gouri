@@ -18,7 +18,25 @@ const (
 	CmdClipboardReadText = "plugin:clipboard|readText"
 	// CmdClipboardWriteHTML is the IPC command name for writing HTML (and optional fallback text) to the clipboard.
 	CmdClipboardWriteHTML = "plugin:clipboard|writeHtml"
+	// CmdClipboardClear empties the clipboard (upstream clear).
+	CmdClipboardClear = "plugin:clipboard-manager|clear"
+	// CmdClipboardWriteSecret writes text marked as a secret, which clipboard
+	// managers and history keep out of their records (upstream write_secret).
+	CmdClipboardWriteSecret = "plugin:clipboard-manager|write_secret"
 )
+
+// ClipboardClearBackend is an optional extension of ClipboardBackend that
+// empties the clipboard.
+type ClipboardClearBackend interface {
+	Clear(ctx context.Context) error
+}
+
+// ClipboardSecretBackend is an optional extension of ClipboardBackend that
+// writes text excluded from clipboard history and monitoring, as arboard's
+// exclude_from_history (macOS, Linux) and exclude_from_monitoring (Windows).
+type ClipboardSecretBackend interface {
+	WriteSecret(ctx context.Context, text string) error
+}
 
 // ClipboardContentNotAvailableMessage is the error text tauri-plugin-clipboard-manager
 // surfaces (from arboard's ContentNotAvailable) when the clipboard holds no text.
@@ -100,7 +118,30 @@ func (p *ClipboardPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdClipboardReadText, p.handleReadText)
 	b.Bind(CmdClipboardWriteHTML, p.handleWriteHTML)
 	b.Bind("plugin:clipboard|write_html", p.handleWriteHTML)
+	b.Bind(CmdClipboardClear, p.handleClear)
+	b.Bind(CmdClipboardWriteSecret, p.handleWriteSecret)
 	return nil
+}
+
+func (p *ClipboardPlugin) handleClear(ctx context.Context, _ json.RawMessage) (any, error) {
+	cb, ok := p.backend.(ClipboardClearBackend)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "clipboard clear is not supported by this backend")
+	}
+	return nil, cb.Clear(ctx)
+}
+
+func (p *ClipboardPlugin) handleWriteSecret(ctx context.Context, payload json.RawMessage) (any, error) {
+	text, err := decodeWriteTextPayload(payload)
+	if err != nil {
+		return nil, err
+	}
+	sb, ok := p.backend.(ClipboardSecretBackend)
+	if !ok {
+		// Writing it as plain text would let clipboard history keep it.
+		return nil, codedErr(ErrCodeUnsupported, "clipboard writeSecret is not supported by this backend")
+	}
+	return nil, sb.WriteSecret(ctx, text)
 }
 
 type writeTextArgs struct {

@@ -2132,9 +2132,31 @@ async function readText() {
 async function writeHtml(html, altText) {
   return invoke('plugin:clipboard|writeHtml', { html, altText: altText ?? '' });
 }
+
+/**
+ * Clears the system clipboard.
+ *
+ * @returns {Promise<void>}
+ */
+async function clear() {
+  return invoke('plugin:clipboard-manager|clear', {});
+}
+
+/**
+ * Writes text marked as a secret: clipboard history and clipboard managers
+ * skip it where the platform supports that.
+ *
+ * @param {string} text
+ * @returns {Promise<void>}
+ */
+async function writeSecret(text) {
+  return invoke('plugin:clipboard-manager|write_secret', { text });
+}
     return __ns({
+      "clear": function () { return clear; },
       "readText": function () { return readText; },
       "writeHtml": function () { return writeHtml; },
+      "writeSecret": function () { return writeSecret; },
       "writeText": function () { return writeText; },
     });
   })();

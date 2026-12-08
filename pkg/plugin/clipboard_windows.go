@@ -18,6 +18,7 @@ var (
 	procGetClipboardData      = modUser32Clipboard.NewProc("GetClipboardData")
 	procSetClipboardData      = modUser32Clipboard.NewProc("SetClipboardData")
 	procIsClipboardFormatAvl  = modUser32Clipboard.NewProc("IsClipboardFormatAvailable")
+	procRegisterClipboardFmtW = modUser32Clipboard.NewProc("RegisterClipboardFormatW")
 
 	modKernel32Clipboard = syscall.NewLazyDLL("kernel32.dll")
 	procGlobalAlloc      = modKernel32Clipboard.NewProc("GlobalAlloc")
@@ -58,6 +59,47 @@ func openWinClipboardWithRetry() error {
 }
 
 func (b *windowsClipboardBackend) WriteText(_ context.Context, text string) error {
+	return writeWinClipboardText(text, false)
+}
+
+// WriteSecret writes text and marks it with the registered
+// ExcludeClipboardContentFromMonitorProcessing format, like arboard's
+// set().exclude_from_monitoring().text(): clipboard history, cloud sync and
+// monitoring apps skip it.
+func (b *windowsClipboardBackend) WriteSecret(_ context.Context, text string) error {
+	return writeWinClipboardText(text, true)
+}
+
+// Clear empties the clipboard (arboard clear: EmptyClipboard).
+func (b *windowsClipboardBackend) Clear(_ context.Context) error {
+	if err := openWinClipboardWithRetry(); err != nil {
+		return codedErrf(ErrCodeInternal, "clipboard OpenClipboard: %v", err)
+	}
+	defer func() { _, _, _ = procCloseClipboard.Call() }()
+	if r1, _, empErr := procEmptyClipboard.Call(); r1 == 0 {
+		return codedErrf(ErrCodeInternal, "clipboard EmptyClipboard: %v", empErr)
+	}
+	return nil
+}
+
+// winGlobalBytes copies b into a movable global memory block for
+// SetClipboardData.
+func winGlobalBytes(b []byte) (uintptr, error) {
+	hMem, _, allocErr := procGlobalAlloc.Call(gmemMoveable, uintptr(len(b)))
+	if hMem == 0 {
+		return 0, codedErrf(ErrCodeInternal, "clipboard GlobalAlloc: %v", allocErr)
+	}
+	ptr, _, lockErr := procGlobalLock.Call(hMem)
+	if ptr == 0 {
+		_, _, _ = procGlobalFree.Call(hMem)
+		return 0, codedErrf(ErrCodeInternal, "clipboard GlobalLock: %v", lockErr)
+	}
+	copy(unsafe.Slice((*byte)(winPtrFromUintptr(ptr)), len(b)), b)
+	_, _, _ = procGlobalUnlock.Call(hMem)
+	return hMem, nil
+}
+
+func writeWinClipboardText(text string, secret bool) error {
 	u16, err := syscall.UTF16FromString(text)
 	if err != nil {
 		return codedErrf(ErrCodeInvalidArgs, "clipboard writeText UTF-16 encode: %v", err)
@@ -95,6 +137,22 @@ func (b *windowsClipboardBackend) WriteText(_ context.Context, text string) erro
 		return codedErrf(ErrCodeInternal, "clipboard SetClipboardData: %v", setErr)
 	}
 	ownMem = false // System now owns hMem until next EmptyClipboard.
+	if secret {
+		name, _ := syscall.UTF16PtrFromString("ExcludeClipboardContentFromMonitorProcessing")
+		format, _, regErr := procRegisterClipboardFmtW.Call(uintptr(unsafe.Pointer(name)))
+		if format == 0 {
+			return codedErrf(ErrCodeInternal, "clipboard RegisterClipboardFormatW: %v", regErr)
+		}
+		// arboard places a zero DWORD in the format; any data marks it.
+		marker, err := winGlobalBytes(make([]byte, 4))
+		if err != nil {
+			return err
+		}
+		if r1, _, setErr := procSetClipboardData.Call(format, marker); r1 == 0 {
+			_, _, _ = procGlobalFree.Call(marker)
+			return codedErrf(ErrCodeInternal, "clipboard SetClipboardData (exclusion): %v", setErr)
+		}
+	}
 	return nil
 }
 
