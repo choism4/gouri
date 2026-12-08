@@ -25,6 +25,15 @@ const (
 	typeEventHotKeyID       uint32 = 0x686B6964 // 'hkid'
 
 	gouriHotKeySignature uint32 = 0x474F5552 // 'GOUR'
+
+	// kEventHotKeyExclusive makes RegisterEventHotKey fail with eventHotKeyExistsErr
+	// while another process holds the combination. Without it the call succeeds and
+	// the hotkey silently never fires (global-hotkey passes it for the same reason).
+	kEventHotKeyExclusive uint32 = 1 << 0
+
+	carbonNoErr                int32 = 0
+	carbonEventNotHandledErr   int32 = -9874
+	carbonEventHotKeyExistsErr int32 = -9878
 )
 
 type carbonEventTypeSpec struct {
@@ -97,11 +106,24 @@ func loadCarbon() error {
 type darwinHotKeyEntry struct {
 	ref       uintptr
 	onTrigger func(ShortcutState)
+	// pressed is only touched by the Carbon handler on the main thread.
+	pressed bool
+}
+
+type darwinHotKeyEvent struct {
+	onTrigger func(ShortcutState)
+	state     ShortcutState
 }
 
 type darwinBackend struct {
 	mu      sync.RWMutex
 	entries map[uint32]*darwinHotKeyEntry
+
+	// events delivers hotkey callbacks off the main thread in the order Carbon
+	// reported them. One goroutine per event (the previous approach) could run a
+	// Released handler before the matching Pressed one.
+	events     chan darwinHotKeyEvent
+	eventsOnce sync.Once
 }
 
 var (
@@ -111,11 +133,70 @@ var (
 
 func defaultBackend() Backend {
 	sharedDarwinBackendOnce.Do(func() {
-		sharedDarwinBackend = &darwinBackend{
-			entries: make(map[uint32]*darwinHotKeyEntry),
-		}
+		sharedDarwinBackend = newDarwinBackend()
 	})
 	return sharedDarwinBackend
+}
+
+func newDarwinBackend() *darwinBackend {
+	return &darwinBackend{
+		entries: make(map[uint32]*darwinHotKeyEntry),
+		events:  make(chan darwinHotKeyEvent, 256),
+	}
+}
+
+func (b *darwinBackend) startEventLoop() {
+	b.eventsOnce.Do(func() {
+		go func() {
+			for ev := range b.events {
+				ev.onTrigger(ev.state)
+			}
+		}()
+	})
+}
+
+// handleHotKeyEventOnMain is the body of the Carbon event handler.
+func (b *darwinBackend) handleHotKeyEventOnMain(event uintptr) int32 {
+	var hkID carbonHotKeyID
+	status := carbonGetEventParameter(
+		event,
+		kEventParamDirectObject,
+		typeEventHotKeyID,
+		nil,
+		uint32(unsafe.Sizeof(hkID)),
+		nil,
+		unsafe.Pointer(&hkID),
+	)
+	if status != 0 || hkID.Signature != gouriHotKeySignature {
+		// Not ours: let other handlers in the process see it.
+		return carbonEventNotHandledErr
+	}
+	var state ShortcutState
+	switch carbonGetEventKind(event) {
+	case kEventHotKeyPressed:
+		state = StatePressed
+	case kEventHotKeyReleased:
+		state = StateReleased
+	default:
+		return carbonEventNotHandledErr
+	}
+	b.mu.RLock()
+	entry := b.entries[hkID.ID]
+	b.mu.RUnlock()
+	if entry == nil {
+		return carbonEventNotHandledErr
+	}
+	pressed := state == StatePressed
+	if entry.pressed == pressed {
+		// Duplicate press (or release) without the opposite transition.
+		return carbonNoErr
+	}
+	entry.pressed = pressed
+	if entry.onTrigger != nil {
+		b.startEventLoop()
+		b.events <- darwinHotKeyEvent{onTrigger: entry.onTrigger, state: state}
+	}
+	return carbonNoErr
 }
 
 func (b *darwinBackend) ensureHandlerOnMain() error {
@@ -125,31 +206,7 @@ func (b *darwinBackend) ensureHandlerOnMain() error {
 			return
 		}
 		carbonCallbackPtr = purego.NewCallback(func(_nextHandler uintptr, event uintptr, _userData uintptr) int32 {
-			var hkID carbonHotKeyID
-			status := carbonGetEventParameter(
-				event,
-				kEventParamDirectObject,
-				typeEventHotKeyID,
-				nil,
-				uint32(unsafe.Sizeof(hkID)),
-				nil,
-				unsafe.Pointer(&hkID),
-			)
-			if status != 0 || hkID.Signature != gouriHotKeySignature {
-				return 0
-			}
-			kind := carbonGetEventKind(event)
-			state := StatePressed
-			if kind == kEventHotKeyReleased {
-				state = StateReleased
-			}
-			b.mu.RLock()
-			entry := b.entries[hkID.ID]
-			b.mu.RUnlock()
-			if entry != nil && entry.onTrigger != nil {
-				go entry.onTrigger(state)
-			}
-			return 0
+			return b.handleHotKeyEventOnMain(event)
 		})
 
 		specs := [2]carbonEventTypeSpec{
@@ -190,30 +247,41 @@ func (b *darwinBackend) Register(id uint32, accel Accelerator, onTrigger func(st
 	// Little-endian struct { uint32 signature; uint32 id; } packed into a single 64-bit register.
 	packedID := uint64(gouriHotKeySignature) | (uint64(id) << 32)
 
+	// Publish the entry before the hotkey exists so the very first press is delivered.
+	entry := &darwinHotKeyEntry{onTrigger: onTrigger}
+	b.mu.Lock()
+	b.entries[id] = entry
+	b.mu.Unlock()
+
 	var regErr error
-	var hotKeyRef uintptr
 	objc.DispatchMainSync(func() {
 		if err := b.ensureHandlerOnMain(); err != nil {
 			regErr = err
 			return
 		}
 		target := carbonGetAppEventTarget()
-		status := carbonRegisterHotKey(accel.MacKeyCode, mods, packedID, target, 0, &hotKeyRef)
+		var hotKeyRef uintptr
+		status := carbonRegisterHotKey(accel.MacKeyCode, mods, packedID, target, kEventHotKeyExclusive, &hotKeyRef)
+		if status == carbonEventHotKeyExistsErr {
+			regErr = fmt.Errorf("%w: %s is already registered by another application", ErrShortcutAlreadyRegistered, accel.Canonical)
+			return
+		}
 		if status != 0 {
 			regErr = fmt.Errorf("RegisterEventHotKey returned OSStatus %d", status)
 			return
 		}
+		b.mu.Lock()
+		entry.ref = hotKeyRef
+		b.mu.Unlock()
 	})
 	if regErr != nil {
+		b.mu.Lock()
+		if b.entries[id] == entry {
+			delete(b.entries, id)
+		}
+		b.mu.Unlock()
 		return regErr
 	}
-
-	b.mu.Lock()
-	b.entries[id] = &darwinHotKeyEntry{
-		ref:       hotKeyRef,
-		onTrigger: onTrigger,
-	}
-	b.mu.Unlock()
 	return nil
 }
 
