@@ -42,6 +42,12 @@ for i in $(seq 1 "$ATTEMPTS"); do
   bash "$TREE/scripts/gate4.sh" >"$LOG" 2>&1
   status=$?
   set -e
+  if ! grep -q '\[Gate 4.3\]' "$LOG"; then
+    # vet or the harness build failed, so no scenario ran: retrying cannot help.
+    cat "$LOG"
+    echo "FAIL: the Gate 4 harness at HEAD does not build against $TAG's pkg/, so no scenario ran. Keep e2e/gate4 compiling against $TAG (it must not need runtime API added after $TAG)." >&2
+    exit 1
+  fi
   if [ "$status" -ne 0 ] && grep -q 'harness app process terminated' "$LOG"; then
     crashes=$((crashes + 1))
     [ "$first" -eq 0 ] && first=$i
