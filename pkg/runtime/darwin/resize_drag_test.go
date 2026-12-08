@@ -40,3 +40,19 @@ func TestResizedFrameMovesOnlyTheDraggedEdges(t *testing.T) {
 		t.Fatal("resizeEdgesFor accepted an unknown direction")
 	}
 }
+
+// Gouri sets min and max inner size as contentMinSize/contentMaxSize; the
+// resize loop must hold both those (plus the title bar) and the frame limits.
+func TestFrameSizeLimitsIncludeContentLimits(t *testing.T) {
+	chrome := objc.NSSize{Width: 0, Height: 28}
+	lo, hi := frameSizeLimits(
+		objc.NSSize{Width: 1, Height: 1}, objc.NSSize{Width: 5000, Height: 700},
+		objc.NSSize{Width: 400, Height: 300}, objc.NSSize{Width: 900, Height: 3.4e38},
+		chrome)
+	if want := (objc.NSSize{Width: 400, Height: 328}); lo != want {
+		t.Fatalf("min = %+v, want %+v (contentMinSize plus the title bar)", lo, want)
+	}
+	if want := (objc.NSSize{Width: 900, Height: 700}); hi != want {
+		t.Fatalf("max = %+v, want %+v (the tighter of the frame and content limits)", hi, want)
+	}
+}

@@ -5,6 +5,7 @@ package darwin
 import (
 	"errors"
 	"fmt"
+	"math"
 
 	pureobjc "github.com/ebitengine/purego/objc"
 
@@ -80,6 +81,23 @@ func resizedFrame(frame objc.NSRect, e resizeEdges, dx, dy float64, minSize, max
 	return objc.NSMakeRect(x, y, w, h)
 }
 
+// frameSizeLimits merges the window's frame limits (minSize/maxSize) with
+// its content limits (contentMinSize/contentMaxSize, which Gouri sets for
+// min and max inner size) into frame limits: AppKit enforces both during
+// its own resize, so the tracking loop must too. chrome is the frame size
+// minus the content size (the title bar).
+func frameSizeLimits(minSize, maxSize, contentMin, contentMax, chrome objc.NSSize) (objc.NSSize, objc.NSSize) {
+	lo := objc.NSSize{
+		Width:  math.Max(minSize.Width, contentMin.Width+chrome.Width),
+		Height: math.Max(minSize.Height, contentMin.Height+chrome.Height),
+	}
+	hi := objc.NSSize{
+		Width:  math.Min(maxSize.Width, contentMax.Width+chrome.Width),
+		Height: math.Min(maxSize.Height, contentMax.Height+chrome.Height),
+	}
+	return lo, hi
+}
+
 // StartResizeDragging resizes the window from an edge or corner while the
 // primary button stays down. tao has no macOS implementation; AppKit has no
 // public "begin resize" call either, so Gouri runs the same event-tracking
@@ -125,8 +143,12 @@ func trackResizeOnMain(nsWin pureobjc.ID, edges resizeEdges) {
 	}
 	start := objc.SendPoint(nsEvent, objc.Sel("mouseLocation"))
 	frame := objc.SendRect(nsWin, objc.Sel("frame"))
-	minSize := objc.SendSize(nsWin, objc.Sel("minSize"))
-	maxSize := objc.SendSize(nsWin, objc.Sel("maxSize"))
+	content := objc.SendRectWithRect(nsWin, objc.Sel("contentRectForFrameRect:"), frame)
+	chrome := objc.NSSize{Width: frame.Size.Width - content.Size.Width, Height: frame.Size.Height - content.Size.Height}
+	minSize, maxSize := frameSizeLimits(
+		objc.SendSize(nsWin, objc.Sel("minSize")), objc.SendSize(nsWin, objc.Sel("maxSize")),
+		objc.SendSize(nsWin, objc.Sel("contentMinSize")), objc.SendSize(nsWin, objc.Sel("contentMaxSize")),
+		chrome)
 	future := pureobjc.ID(objc.Class("NSDate")).Send(objc.Sel("distantFuture"))
 	mode := objc.NSString("NSEventTrackingRunLoopMode")
 	for {
