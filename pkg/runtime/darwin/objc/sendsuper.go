@@ -18,6 +18,7 @@ type objcSuper struct {
 var (
 	msgSendSuperUintptrOneID func(*objcSuper, pureobjc.SEL, pureobjc.ID) uintptr
 	msgSendSuperBoolOneID    func(*objcSuper, pureobjc.SEL, pureobjc.ID) bool
+	msgSendSuperVoidNoArgs   func(*objcSuper, pureobjc.SEL)
 )
 
 func bindMsgSendSuper(libObjc uintptr) error {
@@ -27,6 +28,7 @@ func bindMsgSendSuper(libObjc uintptr) error {
 	}
 	purego.RegisterFunc(&msgSendSuperUintptrOneID, fn)
 	purego.RegisterFunc(&msgSendSuperBoolOneID, fn)
+	purego.RegisterFunc(&msgSendSuperVoidNoArgs, fn)
 	return nil
 }
 
@@ -57,4 +59,14 @@ func SendSuperBoolWithID(self pureobjc.ID, superCls pureobjc.Class, sel pureobjc
 	out := msgSendSuperBoolOneID(sup, sel, arg)
 	runtime.KeepAlive(sup)
 	return out
+}
+
+// SendSuperVoid is the no-argument, void-returning variant of SendSuperUintptrWithID.
+func SendSuperVoid(self pureobjc.ID, superCls pureobjc.Class, sel pureobjc.SEL) {
+	if self == 0 || superCls == 0 || msgSendSuperVoidNoArgs == nil {
+		return
+	}
+	sup := &objcSuper{receiver: self, superClass: superCls}
+	msgSendSuperVoidNoArgs(sup, sel)
+	runtime.KeepAlive(sup)
 }

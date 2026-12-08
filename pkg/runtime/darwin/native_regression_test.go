@@ -3,6 +3,7 @@
 package darwin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -40,6 +41,9 @@ func runNativeChild(name string) int {
 	defer runtime.UnlockOSThread()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	if name == "quit_before_run" {
+		return runQuitBeforeRunChild(logger)
+	}
 	fn := nativeScenarios[name]
 	if fn == nil {
 		logger.Error("native_child_unknown", "name", name)
@@ -91,7 +95,9 @@ func runNativeScenario(t *testing.T, name string, extraEnv ...string) {
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
 	}
-	cmd := exec.Command(exe, "-test.run=^$")
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "-test.run=^$")
 	cmd.Env = append(append(os.Environ(), nativeChildEnv+"="+name), extraEnv...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -136,3 +142,35 @@ func scenarioErrorf(format string, args ...any) error {
 
 // Ensure sync is referenced even if scenarios are trimmed.
 var _ sync.Mutex
+
+// runQuitBeforeRunChild quits before entering the run loop; Run must return
+// instead of blocking in [NSApp run] forever.
+func runQuitBeforeRunChild(logger *slog.Logger) int {
+	app, err := NewApp(WithLogger(logger), WithSmokeTest(60*time.Second))
+	if err != nil {
+		logger.Error("native_child_new_app_failed", "error", err.Error())
+		return 1
+	}
+	hidden := false
+	if _, err := app.CreateWindow(core.WindowOptions{Label: "early", Width: 200, Height: 120, Visible: &hidden}); err != nil {
+		logger.Error("native_child_anchor_failed", "error", err.Error())
+		return 1
+	}
+	app.Quit()
+	done := make(chan error, 1)
+	go func() {
+		time.Sleep(20 * time.Second)
+		done <- errors.New("Run did not return after Quit")
+	}()
+	go func() {
+		err := <-done
+		logger.Error("native_child_failed", "name", "quit_before_run", "error", err.Error())
+		os.Exit(1)
+	}()
+	if err := app.Run(); err != nil {
+		logger.Error("native_child_run_failed", "error", err.Error())
+		return 1
+	}
+	logger.Info("native_child_ok", "name", "quit_before_run")
+	return 0
+}

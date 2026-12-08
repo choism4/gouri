@@ -441,9 +441,15 @@ func (a *App) Run() error {
 		})
 	}
 
-	a.running.Store(true)
-	a.nsApp.Send(objc.Sel("run"))
-	a.running.Store(false)
+	// [NSApp stop:] only affects a running loop; if Quit() already ran (for
+	// example from a handler during startup), entering run would never return.
+	select {
+	case <-a.quitCh:
+	default:
+		a.running.Store(true)
+		a.nsApp.Send(objc.Sel("run"))
+		a.running.Store(false)
+	}
 
 	if watchdog != nil {
 		watchdog.Stop()
@@ -460,7 +466,7 @@ func (a *App) Quit() {
 		stopFn := func() {
 			nsApp := a.nsApp
 			if nsApp == 0 {
-				nsApp = pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+				nsApp = sharedApplication()
 			}
 			if nsApp == 0 {
 				return
@@ -510,7 +516,7 @@ func (a *App) ensureNSAppOnMain() {
 	if a.nsApp != 0 {
 		return
 	}
-	nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+	nsApp := sharedApplication()
 	a.mu.RLock()
 	hasPolicy := a.hasActivationPolicy
 	policy := uintptr(a.activationPolicy)
@@ -543,7 +549,7 @@ func (a *App) SetActivationPolicy(policy ActivationPolicy) bool {
 	objc.DispatchMainSync(func() {
 		nsApp := a.nsApp
 		if nsApp == 0 {
-			nsApp = pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+			nsApp = sharedApplication()
 			a.nsApp = nsApp
 		}
 		if nsApp != 0 {
@@ -565,7 +571,7 @@ func (a *App) ActivationPolicy() ActivationPolicy {
 	objc.DispatchMainSync(func() {
 		nsApp := a.nsApp
 		if nsApp == 0 {
-			nsApp = pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+			nsApp = sharedApplication()
 		}
 		if nsApp != 0 {
 			current = ActivationPolicy(objc.SendUintptr(nsApp, objc.Sel("activationPolicy")))
@@ -1407,6 +1413,75 @@ func (a *App) getRouter() func(ctx context.Context, raw []byte) (string, error) 
 	r := a.router
 	a.mu.RUnlock()
 	return r
+}
+
+var (
+	appClassOnce sync.Once
+	appClass     pureobjc.Class
+	appClassErr  error
+)
+
+const nsEventTypeKeyUp = uintptr(11)
+
+// ensureApplicationClass registers GouriApplication, an NSApplication subclass
+// whose sendEvent: forwards the keyUp of Command shortcuts to the key window.
+// AppKit swallows those keyUps (the keyDown went through performKeyEquivalent:),
+// so pages never saw keyup for Cmd+<key>; tao's TaoApp applies the same fix.
+// The super call uses the static NSApplication class, never the receiver's
+// dynamic class, so it is safe if NSApp is isa-swizzled.
+func ensureApplicationClass() (pureobjc.Class, error) {
+	appClassOnce.Do(func() {
+		if err := objc.LoadFrameworks(); err != nil {
+			appClassErr = err
+			return
+		}
+		superCls := pureobjc.GetClass("NSApplication")
+		cls, err := pureobjc.RegisterClass(
+			"GouriApplication",
+			superCls,
+			nil,
+			nil,
+			[]pureobjc.MethodDef{
+				{
+					Cmd: objc.Sel("sendEvent:"),
+					Fn: func(self pureobjc.ID, cmd pureobjc.SEL, event pureobjc.ID) {
+						if event != 0 &&
+							objc.SendUintptr(event, objc.Sel("type")) == nsEventTypeKeyUp &&
+							objc.SendUintptr(event, objc.Sel("modifierFlags"))&nsEventModifierFlagCommand != 0 {
+							// Target the event's own window (the key window for real
+							// keyboard input), falling back to keyWindow like tao.
+							target := event.Send(objc.Sel("window"))
+							if target == 0 {
+								target = self.Send(objc.Sel("keyWindow"))
+							}
+							if target != 0 {
+								target.Send(objc.Sel("sendEvent:"), event)
+								return
+							}
+						}
+						objc.SendSuperUintptrWithID(self, superCls, cmd, event)
+					},
+				},
+			},
+		)
+		if err != nil {
+			appClassErr = fmt.Errorf("register GouriApplication: %w", err)
+			return
+		}
+		appClass = cls
+	})
+	return appClass, appClassErr
+}
+
+// sharedApplication returns NSApp, creating it as a GouriApplication when no
+// application object exists yet. If something else created NSApp first, that
+// instance is returned unchanged.
+func sharedApplication() pureobjc.ID {
+	cls, err := ensureApplicationClass()
+	if err != nil || cls == 0 {
+		return pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+	}
+	return pureobjc.ID(cls).Send(objc.Sel("sharedApplication"))
 }
 
 func ensureAppDelegateClass() (pureobjc.Class, error) {
