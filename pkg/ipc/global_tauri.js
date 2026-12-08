@@ -245,7 +245,7 @@ function isTauri() {
     });
   })();
   __m["app.js"] = (function () {
-const { getWindow, invoke } = __m["core.js"];
+const { invoke } = __m["core.js"];
 
 const GOURI_COMPAT_TAURI_VERSION = '2.0.0-gouri';
 
@@ -255,15 +255,7 @@ const GOURI_COMPAT_TAURI_VERSION = '2.0.0-gouri';
  * @returns {Promise<string>}
  */
 async function getVersion() {
-  try {
-    return String(await invoke('plugin:app|version'));
-  } catch {
-    const win = getWindow();
-    if (win?.__GOURI_INTERNALS__?.appVersion) {
-      return String(win.__GOURI_INTERNALS__.appVersion);
-    }
-    return '0.1.0';
-  }
+  return String(await invoke('plugin:app|version'));
 }
 
 /**
@@ -272,18 +264,7 @@ async function getVersion() {
  * @returns {Promise<string>}
  */
 async function getName() {
-  try {
-    return String(await invoke('plugin:app|name'));
-  } catch {
-    const win = getWindow();
-    if (win?.__GOURI_INTERNALS__?.appName) {
-      return String(win.__GOURI_INTERNALS__.appName);
-    }
-    if (typeof document !== 'undefined' && document.title) {
-      return document.title;
-    }
-    return 'Gouri';
-  }
+  return String(await invoke('plugin:app|name'));
 }
 
 /**
@@ -294,10 +275,84 @@ async function getName() {
 async function getTauriVersion() {
   return GOURI_COMPAT_TAURI_VERSION;
 }
+
+/** Bundle type of the current application, as in `@tauri-apps/api/app`. */
+const BundleType = Object.freeze({
+  Nsis: 'nsis',
+  Msi: 'msi',
+  Deb: 'deb',
+  Rpm: 'rpm',
+  AppImage: 'appimage',
+  Pacman: 'pacman',
+  App: 'app',
+});
+
+/**
+ * Gets the application identifier (`identifier` in the config).
+ *
+ * @returns {Promise<string>}
+ */
+async function getIdentifier() {
+  return invoke('plugin:app|identifier');
+}
+
+/**
+ * Shows the application on macOS without focusing a particular window.
+ *
+ * @returns {Promise<void>}
+ */
+async function show() {
+  return invoke('plugin:app|app_show');
+}
+
+/**
+ * Hides the application on macOS.
+ *
+ * @returns {Promise<void>}
+ */
+async function hide() {
+  return invoke('plugin:app|app_hide');
+}
+
+/**
+ * Sets whether the application has a Dock icon (macOS).
+ *
+ * @param {boolean} visible
+ * @returns {Promise<void>}
+ */
+async function setDockVisibility(visible) {
+  return invoke('plugin:app|set_dock_visibility', { visible });
+}
+
+/**
+ * Whether the platform supports multiple windows (true on desktop).
+ *
+ * @returns {Promise<boolean>}
+ */
+async function supportsMultipleWindows() {
+  return invoke('plugin:app|supports_multiple_windows');
+}
+
+/**
+ * Exits the application with `code`.
+ *
+ * @param {number} [code=0]
+ * @returns {Promise<void>}
+ */
+async function exit(code = 0) {
+  return invoke('plugin:app|exit', { code });
+}
     return __ns({
+      "BundleType": function () { return BundleType; },
+      "exit": function () { return exit; },
+      "getIdentifier": function () { return getIdentifier; },
       "getName": function () { return getName; },
       "getTauriVersion": function () { return getTauriVersion; },
       "getVersion": function () { return getVersion; },
+      "hide": function () { return hide; },
+      "setDockVisibility": function () { return setDockVisibility; },
+      "show": function () { return show; },
+      "supportsMultipleWindows": function () { return supportsMultipleWindows; },
     });
   })();
   __m["dpi.js"] = (function () {

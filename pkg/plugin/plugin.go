@@ -247,6 +247,12 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 	if cfg.hasAppConfig {
 		appOpts = append(appOpts, WithAppPluginConfig(cfg.appConfig))
 	}
+	if cfg.windowController != nil {
+		appOpts = append(appOpts, WithAppPluginController(cfg.windowController))
+	}
+	if cfg.processBackend != nil {
+		appOpts = append(appOpts, WithAppPluginProcessBackend(cfg.processBackend))
+	}
 
 	var pathOpts []PathOption
 	if cfg.resourceDir != "" {
