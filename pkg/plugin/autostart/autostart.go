@@ -17,6 +17,7 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
+	"github.com/choism4/gouri/pkg/plugin/internal/xdgdesktop"
 )
 
 const (
@@ -156,7 +157,7 @@ func (p *Plugin) resolvedConfig() (Config, error) {
 		if err != nil {
 			return Config{}, fmt.Errorf("%s: resolve executable: %v", plugin.ErrCodeInternal, err)
 		}
-		cfg.ExecutablePath = exe
+		cfg.ExecutablePath = xdgdesktop.LaunchPath(exe)
 	}
 	if cfg.AppName == "" {
 		base := filepath.Base(cfg.ExecutablePath)
@@ -260,9 +261,9 @@ func RenderXDGDesktopEntry(cfg Config) string {
 		name = cfg.Identifier
 	}
 	execParts := make([]string, 0, 1+len(cfg.Args))
-	execParts = append(execParts, quoteDesktopArg(cfg.ExecutablePath))
+	execParts = append(execParts, xdgdesktop.QuoteExecArg(cfg.ExecutablePath))
 	for _, arg := range cfg.Args {
-		execParts = append(execParts, quoteDesktopArg(arg))
+		execParts = append(execParts, xdgdesktop.QuoteExecArg(arg))
 	}
 	var b strings.Builder
 	b.WriteString("[Desktop Entry]\n")
@@ -295,29 +296,6 @@ func sanitizeDesktopValue(s string) string {
 	s = strings.ReplaceAll(s, "\r", " ")
 	s = strings.ReplaceAll(s, "\n", " ")
 	return strings.TrimSpace(s)
-}
-
-func quoteDesktopArg(arg string) string {
-	if arg == "" {
-		return `""`
-	}
-	needsQuote := strings.ContainsAny(arg, " \t\n\r\"'\\$`<>|&;()")
-	if !needsQuote {
-		return arg
-	}
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, r := range arg {
-		switch r {
-		case '"', '\\', '$', '`':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
 }
 
 func quoteWindowsArg(arg string) string {
