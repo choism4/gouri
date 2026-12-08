@@ -313,6 +313,20 @@ func (c *ICoreWebView2Controller) PutBounds(rect RECT) error {
 	return nil
 }
 
+// COREWEBVIEW2_MOVE_FOCUS_REASON values.
+const (
+	COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC = 0
+)
+
+// MoveFocus moves keyboard focus into the WebView2 content.
+func (c *ICoreWebView2Controller) MoveFocus(reason uint32) error {
+	r1, _, _ := comSyscall(c.Vtbl.MoveFocus, uintptr(unsafe.Pointer(c)), uintptr(reason))
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("MoveFocus failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
 func (c *ICoreWebView2Controller) NotifyParentWindowPositionChanged() {
 	_, _, _ = comSyscall(c.Vtbl.NotifyParentWindowPositionChanged, uintptr(unsafe.Pointer(c)))
 }
@@ -637,6 +651,23 @@ func (s *ICoreWebView2Settings) PutAreDefaultScriptDialogsEnabled(enabled bool) 
 		v = 1
 	}
 	_, _, _ = comSyscall(s.Vtbl.PutAreDefaultScriptDialogsEnabled, uintptr(unsafe.Pointer(s)), v)
+}
+
+func (s *ICoreWebView2Settings) PutIsStatusBarEnabled(enabled bool) {
+	var v uintptr
+	if enabled {
+		v = 1
+	}
+	_, _, _ = comSyscall(s.Vtbl.PutIsStatusBarEnabled, uintptr(unsafe.Pointer(s)), v)
+}
+
+func (s *ICoreWebView2Settings) GetIsStatusBarEnabled() (bool, error) {
+	var v int32
+	r1, _, _ := comSyscall(s.Vtbl.GetIsStatusBarEnabled, uintptr(unsafe.Pointer(s)), uintptr(unsafe.Pointer(&v)))
+	if !SucceededHRESULT(r1) {
+		return false, fmt.Errorf("get_IsStatusBarEnabled failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return v != 0, nil
 }
 
 func (s *ICoreWebView2Settings) PutAreDevToolsEnabled(enabled bool) {
@@ -1084,16 +1115,24 @@ func (d *ICoreWebView2Deferral) Complete() error {
 
 func (s *IStream) Release() uint32 { return comRelease(unsafe.Pointer(s)) }
 
-func (s *IStream) ReadAll(maxBytes int) []byte {
+// ErrStreamTooLarge is returned by IStream.ReadAll when the stream holds more than maxBytes.
+var ErrStreamTooLarge = errors.New("stream exceeds the maximum readable size")
+
+// DefaultMaxRequestBodyBytes caps custom-scheme request bodies read into memory.
+const DefaultMaxRequestBodyBytes = 64 * 1024 * 1024
+
+// ReadAll reads the stream to its end. It fails instead of truncating when the stream
+// is larger than maxBytes, and reports read errors instead of returning a short body.
+func (s *IStream) ReadAll(maxBytes int) ([]byte, error) {
 	if s == nil {
-		return nil
+		return nil, nil
 	}
 	if maxBytes <= 0 {
-		maxBytes = 64 * 1024 * 1024
+		maxBytes = DefaultMaxRequestBodyBytes
 	}
 	var out []byte
 	buf := make([]byte, 16*1024)
-	for len(out) < maxBytes {
+	for {
 		var readCount uint32
 		r1, _, _ := comSyscall(
 			s.Vtbl.Read,
@@ -1102,14 +1141,19 @@ func (s *IStream) ReadAll(maxBytes int) []byte {
 			uintptr(len(buf)),
 			uintptr(unsafe.Pointer(&readCount)),
 		)
+		if !SucceededHRESULT(r1) {
+			return nil, fmt.Errorf("IStream.Read failed after %d bytes: HRESULT 0x%08x", len(out), uint32(r1))
+		}
 		if readCount > 0 {
+			if len(out)+int(readCount) > maxBytes {
+				return nil, fmt.Errorf("%w (%d bytes)", ErrStreamTooLarge, maxBytes)
+			}
 			out = append(out, buf[:readCount]...)
 		}
-		if !SucceededHRESULT(r1) || readCount == 0 || r1 == HRESULT_S_FALSE {
-			break
+		if readCount == 0 || r1 == HRESULT_S_FALSE {
+			return out, nil
 		}
 	}
-	return out
 }
 
 // --- Unmanaged COM Callback & Environment Options Objects ---

@@ -3,6 +3,7 @@
 package menu
 
 import (
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -213,14 +214,32 @@ func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 	win, fired := setupAcceleratorMenu(t, "accel-webview")
 	hwnd := win.HWND()
 	child := findWebViewInputChild(t, hwnd)
-	bringToForeground(t, hwnd)
-
-	clickClientCenter(t, hwnd)
-	// Give Chromium time to process the click; the focus owner is logged because
-	// GetGUIThreadInfo across WebView2's attached input queues can report the host.
-	time.Sleep(500 * time.Millisecond)
-	f := threadFocus(child)
-	t.Logf("focus after click: %#x (%s)", f, accelClassName(f))
+	// The chord must reach WebView2, not the host window: with focus on the host,
+	// TranslateAcceleratorW in the message loop fires the item and the
+	// AcceleratorKeyPressed path under test never runs. A click into the page
+	// focuses it; another window can take the foreground on a CI desktop, so
+	// retry until our window is foreground with a WebView2 window focused.
+	focused := false
+	for attempt := 0; attempt < 5 && !focused; attempt++ {
+		bringToForeground(t, hwnd)
+		clickClientCenter(t, hwnd)
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			fg, _, _ := procAccelGetForeground.Call()
+			f := threadFocus(child)
+			if fg == hwnd && f != 0 && f != hwnd && strings.HasPrefix(accelClassName(f), "Chrome_WidgetWin") {
+				focused = true
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		fg, _, _ := procAccelGetForeground.Call()
+		f := threadFocus(child)
+		t.Logf("attempt %d: foreground %#x (ours %#x), focus %#x (%s)", attempt+1, fg, hwnd, f, accelClassName(f))
+	}
+	if !focused {
+		t.Fatal("keyboard focus never reached the WebView2 content")
+	}
 
 	pressChord(t, accelVKControl, accelVKShift, 'K')
 	expectFired(t, fired, "custom-k")

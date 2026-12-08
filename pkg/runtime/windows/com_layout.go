@@ -134,6 +134,7 @@ const (
 	WM_GETMINMAXINFO = 0x0024
 	WM_NCLBUTTONDOWN = 0x00A1
 	WM_DROPFILES     = 0x0233
+	WM_DPICHANGED    = 0x02E0
 	WM_APP           = 0x8000
 	WM_APP_DISPATCH  = WM_APP + 1
 
@@ -694,6 +695,12 @@ func ComputeCreateWindowParams(_ bool, outerW, outerH, screenW, screenH int) (ex
 func SucceededHRESULT(hr uintptr) bool {
 	return int32(hr) >= 0
 }
+
+// DefaultWebView2BrowserArguments are the additional Chromium switches every Gouri
+// WebView2 environment is created with. msWebOOUI removes the text-selection "mini
+// menu" (wry#535), msPdfOOUI its PDF equivalent, and msSmartScreenProtection stops
+// SmartScreen from checking every app navigation over the network (tauri#1345).
+const DefaultWebView2BrowserArguments = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required"
 
 // WebView2 environment creation constants matching WebView2Loader / EmbeddedBrowserWebView.dll.
 const (

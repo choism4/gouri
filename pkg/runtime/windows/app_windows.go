@@ -308,12 +308,26 @@ func (a *App) resolveInitialURL(opts core.WindowOptions) string {
 	)
 }
 
+// init pins the main goroutine to the process's initial OS thread, as the darwin
+// runtime does: windows created in main() before Run, and the message loop Run
+// starts, then share one thread (Win32 window affinity, tao's main-thread rule).
+func init() {
+	runtime.LockOSThread()
+}
+
 // Run pins the calling goroutine to the OS main thread, initializes COM STA and Win32
 // windowing, opens configured windows if none have been created yet, and pumps the
 // Win32 message loop until Quit() is called or all windows close.
 func (a *App) Run() error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+
+	// Win32 delivers a window's messages only to the thread that created it. If
+	// windows were created on another thread, this loop would never see their
+	// input, timers or WM_QUIT and the app would freeze silently.
+	if tid := a.mainThreadID.Load(); tid != 0 && !a.isMainThread() {
+		return fmt.Errorf("windows: Run must be called on the OS thread that created the app's windows (thread %d, Run is on thread %d); call CreateWindow and Run from the main goroutine", tid, getCurrentThreadID())
+	}
 
 	if err := a.ensureMainThreadInit(); err != nil {
 		return err
@@ -453,6 +467,9 @@ func (a *App) ensureMainThreadInit() error {
 	}
 	a.mainThreadID.Store(getCurrentThreadID())
 
+	// Must precede the first HWND: awareness is fixed once a window exists.
+	enableProcessDPIAwareness()
+
 	comInited, err := coInitializeSTA()
 	if err != nil {
 		return err
@@ -545,7 +562,7 @@ func (a *App) ensureWebView2EnvironmentOnMain(cb func(env *ICoreWebView2Environm
 	}
 	a.mu.RUnlock()
 
-	envOpts := newEnvOptionsCOM(schemes, "--autoplay-policy=no-user-gesture-required", loader.targetCompatibleVersion())
+	envOpts := newEnvOptionsCOM(schemes, DefaultWebView2BrowserArguments, loader.targetCompatibleVersion())
 	envOptsEntry := lookupEnvOptionsPrimary(envOpts)
 	defer comRelease(ptrFromUintptr(envOpts))
 
@@ -1007,7 +1024,8 @@ func (a *App) SetWindowTitle(label, title string) error {
 	return nil
 }
 
-// SetWindowSize resizes the content area of the window matching label.
+// SetWindowSize sets the inner (client) size of the window matching label, in
+// physical pixels.
 func (a *App) SetWindowSize(label string, width, height int) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1017,7 +1035,8 @@ func (a *App) SetWindowSize(label string, width, height int) error {
 	return nil
 }
 
-// SetWindowPosition moves the window matching label to (x, y).
+// SetWindowPosition moves the outer origin of the window matching label to (x, y)
+// in physical screen pixels, top-left origin.
 func (a *App) SetWindowPosition(label string, x, y int) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1185,7 +1204,8 @@ func (a *App) IsWindowFocused(label string) (bool, error) {
 	return w.IsFocused(), nil
 }
 
-// WindowInnerSize returns the client area width and height of the window matching label.
+// WindowInnerSize returns the inner (client) size of the window matching label, in
+// physical pixels.
 func (a *App) WindowInnerSize(label string) (int, int, error) {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1195,7 +1215,8 @@ func (a *App) WindowInnerSize(label string) (int, int, error) {
 	return width, height, nil
 }
 
-// WindowOuterSize returns the outer frame width and height of the window matching label.
+// WindowOuterSize returns the outer (frame) size of the window matching label, in
+// physical pixels.
 func (a *App) WindowOuterSize(label string) (int, int, error) {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1205,7 +1226,8 @@ func (a *App) WindowOuterSize(label string) (int, int, error) {
 	return width, height, nil
 }
 
-// WindowInnerPosition returns the client area screen origin (x, y) of the window matching label.
+// WindowInnerPosition returns the client area origin of the window matching label,
+// in physical screen pixels with a top-left origin.
 func (a *App) WindowInnerPosition(label string) (int, int, error) {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1215,7 +1237,8 @@ func (a *App) WindowInnerPosition(label string) (int, int, error) {
 	return x, y, nil
 }
 
-// WindowOuterPosition returns the outer frame screen origin (x, y) of the window matching label.
+// WindowOuterPosition returns the outer origin of the window matching label, in
+// physical screen pixels with a top-left origin.
 func (a *App) WindowOuterPosition(label string) (int, int, error) {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1252,7 +1275,8 @@ func (a *App) SetWindowResizable(label string, resizable bool) error {
 	return w.SetResizable(resizable)
 }
 
-// SetWindowMinSize sets the minimum track dimensions of the window matching label.
+// SetWindowMinSize sets the minimum inner (client) size of the window matching
+// label, in physical pixels.
 func (a *App) SetWindowMinSize(label string, width, height int) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1375,6 +1399,7 @@ func registerWin32WindowClasses() error {
 	winClassesOnce.Do(func() {
 		hInst := getModuleHandle()
 		cursor, _, _ := procLoadCursorW.Call(0, IDC_ARROW)
+		iconLarge, iconSmall := loadAppIcons(hInst)
 
 		mainClassName := utf16Ptr(gouriWindowClassName)
 		mainCls := WNDCLASSEXW{
@@ -1382,9 +1407,11 @@ func registerWin32WindowClasses() error {
 			Style:         CS_HREDRAW | CS_VREDRAW,
 			LpfnWndProc:   syscall.NewCallback(gouriWindowProc),
 			HInstance:     hInst,
+			HIcon:         iconLarge,
 			HCursor:       cursor,
 			HbrBackground: uintptr(COLOR_WINDOW + 1),
 			LpszClassName: mainClassName,
+			HIconSm:       iconSmall,
 		}
 		if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&mainCls))); atom == 0 {
 			runtime.KeepAlive(mainClassName)
@@ -1448,12 +1475,43 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				"y": y,
 			})
 			return 0
+		case WM_DPICHANGED:
+			// Per-monitor awareness: Windows no longer rescales the window when it crosses
+			// to a monitor with a different scale, it suggests a rect and expects the
+			// window to apply it (tao event_loop.rs WM_DPICHANGED).
+			if lParam != 0 {
+				rc := *(*RECT)(ptrFromUintptr(lParam))
+				_, _, _ = procSetWindowPos.Call(
+					hwnd,
+					0,
+					uintptr(rc.Left), uintptr(rc.Top),
+					uintptr(rc.Right-rc.Left), uintptr(rc.Bottom-rc.Top),
+					SWP_NOZORDER|SWP_NOACTIVATE,
+				)
+			}
+			win.resizeWebViewToClient()
+			win.emitEvent("tauri://scale-change", map[string]any{
+				"scaleFactor": ScaleFactorFromDPI(ParseWMDPIChanged(wParam)),
+			})
+			return 0
 		case WM_ACTIVATE:
 			active := (wParam & 0xFFFF) != WA_INACTIVE
 			win.handleFocusChanged(active)
 		case WM_SETFOCUS:
+			// The WebView2 content lives in child windows of another process; the
+			// parent receiving focus (alt-tab, taskbar click, Focus()) does not move
+			// keyboard focus into the page. Forward it like wry's parent_subclass_proc.
+			win.moveFocusToWebView()
 			win.handleFocusChanged(true)
 		case WM_KILLFOCUS:
+			// Focus moving into the window's own WebView2 children (MoveFocus on
+			// activation, a click into the page) is not a blur; leaving the window
+			// is reported by WM_ACTIVATE(WA_INACTIVE).
+			if wParam != 0 {
+				if r, _, _ := procIsChild.Call(hwnd, wParam); r != 0 {
+					break
+				}
+			}
 			win.handleFocusChanged(false)
 		case WM_DROPFILES:
 			paths, pos := extractDropFiles(wParam)
@@ -1465,16 +1523,20 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			}
 			return 0
 		case WM_GETMINMAXINFO:
+			dpi := getWindowDPI(hwnd)
+			minW, minH := win.minInnerSizeAt(dpi)
 			win.mu.Lock()
-			minW, minH := win.minWidth, win.minHeight
+			style, exStyle := win.style, win.exStyle
 			win.mu.Unlock()
 			if lParam != 0 && (minW > 0 || minH > 0) {
+				// MinTrackSize is the physical outer size for the window's current DPI.
+				outerW, outerH := computeOuterWindowSize(minW, minH, style, exStyle, AttachedMenuBar(hwnd) != 0, dpi)
 				mmi := (*MINMAXINFO)(ptrFromUintptr(lParam))
 				if minW > 0 {
-					mmi.MinTrackSize.X = int32(minW)
+					mmi.MinTrackSize.X = outerW
 				}
 				if minH > 0 {
-					mmi.MinTrackSize.Y = int32(minH)
+					mmi.MinTrackSize.Y = outerH
 				}
 				return 0
 			}
