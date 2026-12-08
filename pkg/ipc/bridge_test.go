@@ -187,6 +187,14 @@ const chanId = window.__TAURI_INTERNALS__.transformCallback((m) => chanMsgs.push
 vm.runInThisContext(process.env.CHANNEL_JS.replace("__ID__", String(chanId)));
 assert.deepEqual(chanMsgs, [{ message: { n: 7 }, index: 3 }]);
 assert.equal(window.__TAURI_INTERNALS__.convertFileSrc("/tmp/sub dir/clip.mp4"), "asset://localhost/%2Ftmp%2Fsub%20dir%2Fclip.mp4");
+// On Linux the runtime defines __GOURI_MEDIA_BASE__ (token-guarded loopback);
+// audio/video from asset:// and gouri:// must go through it, other files not.
+window.__GOURI_MEDIA_BASE__ = "http://127.0.0.1:4567/tok/";
+assert.equal(window.__TAURI_INTERNALS__.convertFileSrc("/tmp/sub dir/clip.mp4"), "http://127.0.0.1:4567/tok/asset/%2Ftmp%2Fsub%20dir%2Fclip.mp4");
+assert.equal(window.__TAURI_INTERNALS__.convertFileSrc("/a/song.OGG", "gouri"), "http://127.0.0.1:4567/tok/gouri/%2Fa%2Fsong.OGG");
+assert.equal(window.__TAURI_INTERNALS__.convertFileSrc("/a/pic.png"), "asset://localhost/%2Fa%2Fpic.png");
+assert.equal(window.__TAURI_INTERNALS__.convertFileSrc("/a/clip.mp4", "custom"), "custom://localhost/%2Fa%2Fclip.mp4");
+delete window.__GOURI_MEDIA_BASE__;
 
 const api = await import(process.env.API_URL);
 

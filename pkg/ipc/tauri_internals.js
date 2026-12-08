@@ -167,9 +167,19 @@
     );
   }
 
+  var MEDIA_EXT = /\.(mp4|m4v|mov|webm|mkv|ogv|ogg|oga|opus|mp3|m4a|aac|flac|wav)$/i;
+
   function convertFileSrc(filePath, protocol) {
     var proto = protocol === undefined || protocol === null || protocol === "" ? "asset" : String(protocol);
-    return proto + "://localhost/" + encodeURIComponent(String(filePath));
+    var encoded = encodeURIComponent(String(filePath));
+    // WebKitGTK cannot play media from a custom scheme; the Linux runtime
+    // defines __GOURI_MEDIA_BASE__ and serves gouri:// and asset:// audio/video
+    // on that token-guarded loopback URL under the same scheme handler.
+    var mediaBase = global.__GOURI_MEDIA_BASE__;
+    if ((proto === "asset" || proto === "gouri") && typeof mediaBase === "string" && MEDIA_EXT.test(String(filePath))) {
+      return mediaBase + proto + "/" + encoded;
+    }
+    return proto + "://localhost/" + encoded;
   }
 
   internals.invoke = invoke;
