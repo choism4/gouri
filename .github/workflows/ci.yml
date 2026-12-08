@@ -139,12 +139,13 @@ jobs:
         run: CGO_ENABLED=0 go test -race=false -count=1 -timeout 15m ./pkg/runtime/windows/... ./pkg/plugin/...
 
       # The file-drop E2E failed intermittently with RPC_E_WRONG_THREAD when its shell
-      # COM calls ran on whichever OS thread the test goroutine was on. Repeat it in
-      # one process, where earlier apps leave STA threads in Go's thread pool.
-      - name: Windows file-drop E2E, 20 runs (shell COM thread affinity)
+      # COM calls ran on whichever OS thread the test goroutine was on. That depends
+      # on the COM state earlier tests leave on Go's pooled threads, so repeat the
+      # whole package in shuffled order.
+      - name: Windows runtime package, 20 shuffled runs (shell COM thread affinity)
         if: runner.os == 'Windows'
         shell: bash
-        run: CGO_ENABLED=0 go test -race=false -count=20 -timeout 15m -run '^TestE2EFileDropEmitsDragEvents$' ./pkg/runtime/windows/
+        run: CGO_ENABLED=0 go test -race=false -count=20 -shuffle=on -timeout 40m ./pkg/runtime/windows/
 
       # The CLI hook, config and build-output tests run the platform's own shell (cmd.exe /S /C
       # on Windows), process-tree kill and go build; none of them launches an app window.
