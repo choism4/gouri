@@ -163,7 +163,6 @@
   "@tauri-apps/api/mocks": "test-only helper for mocking __TAURI_INTERNALS__; not shipped by the compat package",
   "@tauri-apps/plugin-barcode-scanner": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-biometric": "mobile-only plugin (Android/iOS); Gouri targets desktop",
-  "@tauri-apps/plugin-cli": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
   "@tauri-apps/plugin-geolocation": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-haptics": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-http": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",

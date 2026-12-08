@@ -1,0 +1,2059 @@
+[
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 1,
+     "value": true
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 3,
+     "value": true
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 2,
+     "value": true
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 1,
+     "value": "x"
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 1,
+     "value": "x"
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 1,
+     "value": "x"
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 1,
+     "value": "x"
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 1,
+     "value": "x"
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 1,
+     "value": "x"
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 1,
+     "value": true
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: a value is required for '--out <out>' but none was supplied\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the argument '--out <out>' cannot be used multiple times\n\nUsage: app [OPTIONS] [source] [rest]... [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 3,
+     "value": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 1,
+     "value": "fast"
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: invalid value 'medium' for '--mode <mode>'\n  [possible values: fast, slow]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 1,
+     "value": "src"
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 3,
+     "value": [
+      "r1",
+      "r2",
+      "r3"
+     ]
+    },
+    "source": {
+     "occurrences": 1,
+     "value": "src"
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 2,
+     "value": [
+      "-x",
+      "--y"
+     ]
+    },
+    "source": {
+     "occurrences": 1,
+     "value": "src"
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 1,
+     "value": "build"
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {
+      "release": {
+       "occurrences": 1,
+       "value": true
+      },
+      "target": {
+       "occurrences": 1,
+       "value": "t"
+      }
+     },
+     "subcommand": null
+    },
+    "name": "build"
+   }
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --target <target>\n\nUsage: app build --target <target>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --target <target>\n\nUsage: app build --target <target> --release...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {
+      "file": {
+       "occurrences": 1,
+       "value": "f.txt"
+      }
+     },
+     "subcommand": null
+    },
+    "name": "run"
+   }
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: unexpected argument 'g' found\n\nUsage: app run [file]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 1,
+     "value": "src"
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {
+      "release": {
+       "occurrences": 0,
+       "value": false
+      },
+      "target": {
+       "occurrences": 1,
+       "value": "x"
+      }
+     },
+     "subcommand": null
+    },
+    "name": "build"
+   }
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 1,
+     "value": "nope"
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: unexpected argument '--unknown' found\n\n  tip: to pass '--unknown' as a value, use '-- --unknown'\n\nUsage: app [OPTIONS] [source] [rest]... [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: unexpected argument '-z' found\n\n  tip: to pass '-z' as a value, use '-- -z'\n\nUsage: app [OPTIONS] [source] [rest]... [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: unexpected argument '-=' found\n\n  tip: to pass '-=' as a value, use '-- -='\n\nUsage: app [OPTIONS] [source] [rest]... [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: unexpected value '1' for '--verbose...' found; no more were expected\n\nUsage: app --verbose... [source] [rest]...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 1,
+     "value": "-"
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: unexpected argument '-1' found\n\n  tip: to pass '-1' as a value, use '-- -1'\n\nUsage: app [OPTIONS] [source] [rest]... [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: a value is required for '--out <out>' but none was supplied\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "Test app\n\nUsage: app [OPTIONS] [source] [rest]... [COMMAND]\n\nCommands:\n  run    \n  build  Build it\n  help   Print this message or the help of the given subcommand(s)\n\nArguments:\n  [source]\n          \n\n  [rest]...\n          \n\nOptions:\n  -v, --verbose...\n          Verbosity level\n\n  -o, --out <out>\n          Output file\n\n  -t, --tag <tag>\n          \n\n      --mode <mode>\n          [possible values: fast, slow]\n\n  -h, --help\n          Print help (see a summary with '-h')\n\n  -V, --version\n          Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "Build it\n\nUsage: app build [OPTIONS] --target <target>\n\nOptions:\n  -r, --release...\n          \n\n      --target <target>\n          \n\n  -h, --help\n          Print help (see a summary with '-h')\n\n  -V, --version\n          Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: unrecognized subcommand 'zzz'\n\nUsage: app [OPTIONS] [source] [rest]... [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "Test app\n\nUsage: app [OPTIONS] [source] [rest]... [COMMAND]\n\nCommands:\n  build  Build it\n  run    \n  help   Print this message or the help of the given subcommand(s)\n\nArguments:\n  [source]   \n  [rest]...  \n\nOptions:\n  -v, --verbose...   Verbosity level\n  -o, --out <out>    Output file\n  -t, --tag <tag>    \n      --mode <mode>  [possible values: fast, slow]\n  -h, --help         Print help (see more with '--help')\n  -V, --version      Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "Test app\n\nUsage: app [OPTIONS] [source] [rest]... [COMMAND]\n\nCommands:\n  run    \n  build  Build it\n  help   Print this message or the help of the given subcommand(s)\n\nArguments:\n  [source]\n          \n\n  [rest]...\n          \n\nOptions:\n  -v, --verbose...\n          Verbosity level\n\n  -o, --out <out>\n          Output file\n\n  -t, --tag <tag>\n          \n\n      --mode <mode>\n          [possible values: fast, slow]\n\n  -h, --help\n          Print help (see a summary with '-h')\n\n  -V, --version\n          Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "Build it\n\nUsage: app build [OPTIONS] --target <target>\n\nOptions:\n  -r, --release...\n          \n\n      --target <target>\n          \n\n  -h, --help\n          Print help (see a summary with '-h')\n\n  -V, --version\n          Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "version": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "version": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "version": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 1,
+     "value": ""
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 1,
+     "value": "src"
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 1,
+     "value": ""
+    },
+    "rest": {
+     "occurrences": 0,
+     "value": null
+    },
+    "source": {
+     "occurrences": 0,
+     "value": null
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: unexpected argument '-v' found\n\nUsage: app build [OPTIONS] --target <target>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "mode": {
+     "occurrences": 0,
+     "value": null
+    },
+    "out": {
+     "occurrences": 0,
+     "value": null
+    },
+    "rest": {
+     "occurrences": 2,
+     "value": [
+      "rest",
+      "build"
+     ]
+    },
+    "source": {
+     "occurrences": 1,
+     "value": "src"
+    },
+    "tag": {
+     "occurrences": 0,
+     "value": null
+    },
+    "verbose": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --e...\n  --i...\n\nUsage: app --e... --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --i...\n\nUsage: app --b... --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the argument '--b...' cannot be used with '--c...'\n\nUsage: app --b...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --e...\n  --i...\n\nUsage: app --c... --e... --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --a <a>\n  --i...\n\nUsage: app --a <a> --b... --d... --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "a": {
+     "occurrences": 1,
+     "value": "1"
+    },
+    "b": {
+     "occurrences": 1,
+     "value": true
+    },
+    "c": {
+     "occurrences": 0,
+     "value": false
+    },
+    "d": {
+     "occurrences": 1,
+     "value": true
+    },
+    "e": {
+     "occurrences": 0,
+     "value": false
+    },
+    "f": {
+     "occurrences": 0,
+     "value": null
+    },
+    "g": {
+     "occurrences": 0,
+     "value": false
+    },
+    "h2": {
+     "occurrences": 0,
+     "value": false
+    },
+    "i": {
+     "occurrences": 0,
+     "value": false
+    },
+    "j": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --i...\n\nUsage: app --e... --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --i...\n\nUsage: app --b... --f <f> --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --b...\n  --i...\n\nUsage: app --b... --e... --f <f> --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --i...\n\nUsage: app --e... --f <f> --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --g...\n  --i...\n\nUsage: app --e... --a <a> --g... --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --i...\n\nUsage: app --e... --a <a> --g... --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: the argument '--h2...' cannot be used with '--a <a>'\n\nUsage: app --e... --h2...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "a": {
+     "occurrences": 1,
+     "value": "1"
+    },
+    "b": {
+     "occurrences": 1,
+     "value": true
+    },
+    "c": {
+     "occurrences": 0,
+     "value": false
+    },
+    "d": {
+     "occurrences": 0,
+     "value": false
+    },
+    "e": {
+     "occurrences": 0,
+     "value": false
+    },
+    "f": {
+     "occurrences": 0,
+     "value": null
+    },
+    "g": {
+     "occurrences": 0,
+     "value": false
+    },
+    "h2": {
+     "occurrences": 0,
+     "value": false
+    },
+    "i": {
+     "occurrences": 0,
+     "value": false
+    },
+    "j": {
+     "occurrences": 0,
+     "value": false
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --a <a>\n  --b...\n  --i...\n\nUsage: app --a <a> --b... --e... --j... --i...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "a": {
+     "occurrences": 1,
+     "value": "1"
+    },
+    "b": {
+     "occurrences": 1,
+     "value": true
+    },
+    "c": {
+     "occurrences": 0,
+     "value": false
+    },
+    "d": {
+     "occurrences": 0,
+     "value": false
+    },
+    "e": {
+     "occurrences": 0,
+     "value": false
+    },
+    "f": {
+     "occurrences": 0,
+     "value": null
+    },
+    "g": {
+     "occurrences": 0,
+     "value": false
+    },
+    "h2": {
+     "occurrences": 0,
+     "value": false
+    },
+    "i": {
+     "occurrences": 0,
+     "value": false
+    },
+    "j": {
+     "occurrences": 1,
+     "value": true
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 0,
+     "value": null
+    },
+    "lim": {
+     "occurrences": 0,
+     "value": null
+    },
+    "many": {
+     "occurrences": 0,
+     "value": null
+    },
+    "opt": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pair": {
+     "occurrences": 1,
+     "value": "a"
+    },
+    "pos": {
+     "occurrences": 0,
+     "value": null
+    },
+    "some": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: 2 values required for '--pair <pair> <pair>' but 1 was provided\n\nUsage: app [OPTIONS] [pos]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 0,
+     "value": null
+    },
+    "lim": {
+     "occurrences": 0,
+     "value": null
+    },
+    "many": {
+     "occurrences": 0,
+     "value": null
+    },
+    "opt": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pair": {
+     "occurrences": 1,
+     "value": "a"
+    },
+    "pos": {
+     "occurrences": 1,
+     "value": "c"
+    },
+    "some": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 0,
+     "value": null
+    },
+    "lim": {
+     "occurrences": 0,
+     "value": null
+    },
+    "many": {
+     "occurrences": 0,
+     "value": null
+    },
+    "opt": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pair": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pos": {
+     "occurrences": 1,
+     "value": "4"
+    },
+    "some": {
+     "occurrences": 1,
+     "value": "1"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: a value is required for '--some <some>...' but none was supplied\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 0,
+     "value": null
+    },
+    "lim": {
+     "occurrences": 0,
+     "value": null
+    },
+    "many": {
+     "occurrences": 0,
+     "value": null
+    },
+    "opt": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pair": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pos": {
+     "occurrences": 0,
+     "value": null
+    },
+    "some": {
+     "occurrences": 1,
+     "value": "1"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 0,
+     "value": null
+    },
+    "lim": {
+     "occurrences": 0,
+     "value": null
+    },
+    "many": {
+     "occurrences": 0,
+     "value": null
+    },
+    "opt": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pair": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pos": {
+     "occurrences": 0,
+     "value": null
+    },
+    "some": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 0,
+     "value": null
+    },
+    "lim": {
+     "occurrences": 0,
+     "value": null
+    },
+    "many": {
+     "occurrences": 0,
+     "value": null
+    },
+    "opt": {
+     "occurrences": 1,
+     "value": "v"
+    },
+    "pair": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pos": {
+     "occurrences": 0,
+     "value": null
+    },
+    "some": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 0,
+     "value": null
+    },
+    "lim": {
+     "occurrences": 1,
+     "value": "1"
+    },
+    "many": {
+     "occurrences": 0,
+     "value": null
+    },
+    "opt": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pair": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pos": {
+     "occurrences": 1,
+     "value": "3"
+    },
+    "some": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 0,
+     "value": null
+    },
+    "lim": {
+     "occurrences": 0,
+     "value": null
+    },
+    "many": {
+     "occurrences": 0,
+     "value": null
+    },
+    "opt": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pair": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pos": {
+     "occurrences": 0,
+     "value": null
+    },
+    "some": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: equal sign is needed when assigning values to '--eq=<eq>'\n\nUsage: app [OPTIONS] [pos]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 1,
+     "value": "v"
+    },
+    "lim": {
+     "occurrences": 0,
+     "value": null
+    },
+    "many": {
+     "occurrences": 0,
+     "value": null
+    },
+    "opt": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pair": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pos": {
+     "occurrences": 0,
+     "value": null
+    },
+    "some": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 0,
+     "value": null
+    },
+    "lim": {
+     "occurrences": 0,
+     "value": null
+    },
+    "many": {
+     "occurrences": 3,
+     "value": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    "opt": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pair": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pos": {
+     "occurrences": 0,
+     "value": null
+    },
+    "some": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: 2 values required for '--pair <pair> <pair>' but 1 was provided\n\nUsage: app [OPTIONS] [pos]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: 2 values required for '--pair <pair> <pair>' but 1 was provided\n\nUsage: app [OPTIONS] [pos]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "eq": {
+     "occurrences": 0,
+     "value": null
+    },
+    "lim": {
+     "occurrences": 0,
+     "value": null
+    },
+    "many": {
+     "occurrences": 0,
+     "value": null
+    },
+    "opt": {
+     "occurrences": 1,
+     "value": "x"
+    },
+    "pair": {
+     "occurrences": 0,
+     "value": null
+    },
+    "pos": {
+     "occurrences": 0,
+     "value": null
+    },
+    "some": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "debug": {
+     "occurrences": 1,
+     "value": true
+    },
+    "level": {
+     "occurrences": 1,
+     "value": "3"
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {
+      "x": {
+       "occurrences": 0,
+       "value": false
+      }
+     },
+     "subcommand": null
+    },
+    "name": "sub"
+   }
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "debug": {
+     "occurrences": 1,
+     "value": true
+    },
+    "level": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {
+      "x": {
+       "occurrences": 1,
+       "value": true
+      }
+     },
+     "subcommand": null
+    },
+    "name": "sub"
+   }
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "debug": {
+     "occurrences": 0,
+     "value": false
+    },
+    "level": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {
+      "x": {
+       "occurrences": 1,
+       "value": true
+      }
+     },
+     "subcommand": null
+    },
+    "name": "sub"
+   }
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "debug": {
+     "occurrences": 1,
+     "value": true
+    },
+    "level": {
+     "occurrences": 1,
+     "value": "1"
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {
+      "x": {
+       "occurrences": 0,
+       "value": false
+      }
+     },
+     "subcommand": null
+    },
+    "name": "sub"
+   }
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "debug": {
+     "occurrences": 2,
+     "value": true
+    },
+    "level": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {
+      "x": {
+       "occurrences": 0,
+       "value": false
+      }
+     },
+     "subcommand": null
+    },
+    "name": "sub"
+   }
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "BEFORE\n\nAbout text\n\nUsage: app [OPTIONS] <input> [COMMAND]\n\nCommands:\n  go    Go somewhere\n  help  Print this message or the help of the given subcommand(s)\n\nArguments:\n  <input>  Input\n\nOptions:\n  -f, --flag...      A flag\n      --file <file>  The file [possible values: a, b]\n  -h, --help         Print help (see more with '--help')\n  -V, --version      Print version\n\nAFTER\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "BEFORE\n\nAbout text\n\nUsage: app [OPTIONS] <input> [COMMAND]\n\nCommands:\n  go    Go somewhere\n  help  Print this message or the help of the given subcommand(s)\n\nArguments:\n  <input>\n          Input\n\nOptions:\n  -f, --flag...\n          A flag, at length\n\n      --file <file>\n          The file\n          \n          [possible values: a, b]\n\n  -h, --help\n          Print help (see a summary with '-h')\n\n  -V, --version\n          Print version\n\nAFTER\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "BEFORE\n\nAbout text\n\nUsage: app [OPTIONS] <input> [COMMAND]\n\nCommands:\n  go    Go somewhere\n  help  Print this message or the help of the given subcommand(s)\n\nArguments:\n  <input>\n          Input\n\nOptions:\n  -f, --flag...\n          A flag, at length\n\n      --file <file>\n          The file\n          \n          [possible values: a, b]\n\n  -h, --help\n          Print help (see a summary with '-h')\n\n  -V, --version\n          Print version\n\nAFTER\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "Go somewhere\n\nUsage: app <input> go\n\nOptions:\n  -h, --help\n          Print help (see a summary with '-h')\n\n  -V, --version\n          Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "Go somewhere\n\nUsage: app <input> go\n\nOptions:\n  -h, --help     Print help (see more with '--help')\n  -V, --version  Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  <input>\n\nUsage: app <input>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: invalid value 'c' for '--file <file>'\n  [possible values: a, b]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "\nUsage: app [OPTIONS]\n\nOptions:\n  -f, --flag...      A flag\n      --file <file>  \n  -h, --help         Print help\n  -V, --version      Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "\nUsage: app [OPTIONS]\n\nOptions:\n  -f, --flag...      A flag\n      --file <file>  \n  -h, --help         Print help\n  -V, --version      Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "configError": "unknown field `bogus`, expected one of `short`, `name`, `description`, `long-description`, `longDescription`, `takes-value`, `takesValue`, `multiple`, `number-of-values`, `numberOfValues`, `possible-values`, `possibleValues`, `min-values`, `minValues`, `max-values`, `maxValues`, `required`, `required-unless-present`, `requiredUnlessPresent`, `required-unless-present-all`, `requiredUnlessPresentAll`, `required-unless-present-any`, `requiredUnlessPresentAny`, `conflicts-with`, `conflictsWith`, `conflicts-with-all`, `conflictsWithAll`, `requires`, `requires-all`, `requiresAll`, `requires-if`, `requiresIf`, `required-if-eq`, `requiredIfEq`, `requireEquals`, `requires-equals`, `index`, `global`"
+ },
+ {
+  "configError": "invalid value: string \"ab\", expected a character"
+ },
+ {
+  "ok": {
+   "args": {
+    "x": {
+     "occurrences": 1,
+     "value": "p"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "g": {
+     "occurrences": 0,
+     "value": false
+    },
+    "req": {
+     "occurrences": 1,
+     "value": "1"
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {
+      "x": {
+       "occurrences": 1,
+       "value": "X"
+      }
+     },
+     "subcommand": {
+      "matches": {
+       "args": {
+        "y": {
+         "occurrences": 1,
+         "value": "2"
+        }
+       },
+       "subcommand": null
+      },
+      "name": "b"
+     }
+    },
+    "name": "a"
+   }
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "g": {
+     "occurrences": 1,
+     "value": true
+    },
+    "req": {
+     "occurrences": 1,
+     "value": "1"
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {
+      "x": {
+       "occurrences": 1,
+       "value": "X"
+      }
+     },
+     "subcommand": {
+      "matches": {
+       "args": {
+        "y": {
+         "occurrences": 0,
+         "value": null
+        }
+       },
+       "subcommand": null
+      },
+      "name": "b"
+     }
+    },
+    "name": "a"
+   }
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --req <req>\n\nUsage: app --req <req>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "deep\n\nUsage: app a <x> b [OPTIONS]\n\nOptions:\n      --y <y>\n          \n\n  -g, --g...\n          \n\n  -h, --help\n          Print help (see a summary with '-h')\n\n  -V, --version\n          Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "deep\n\nUsage: app a <x> b [OPTIONS]\n\nOptions:\n      --y <y>\n          \n\n  -g, --g...\n          \n\n  -h, --help\n          Print help (see a summary with '-h')\n\n  -V, --version\n          Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "Usage: app --req <req> plain [OPTIONS]\n\nOptions:\n  -g, --g...     \n  -h, --help     Print help\n  -V, --version  Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "Usage: app --req <req> plain [OPTIONS]\n\nOptions:\n  -g, --g...     \n  -h, --help     Print help\n  -V, --version  Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  <x>\n\nUsage: app --req <req> a <x>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: a value is required for '--y <y>' but none was supplied\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "g": {
+     "occurrences": 2,
+     "value": true
+    },
+    "req": {
+     "occurrences": 1,
+     "value": "1"
+    }
+   },
+   "subcommand": {
+    "matches": {
+     "args": {},
+     "subcommand": null
+    },
+    "name": "plain"
+   }
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: invalid value 'y' for '[p]'\n  [possible values: x]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: invalid value 'c' for '--n <n>'\n  [possible values: a, b]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: unexpected argument 'c' found\n\nUsage: app [one] [two]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "one": {
+     "occurrences": 1,
+     "value": "a"
+    },
+    "two": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  <one>\n  <two>\n\nUsage: app <one> <two>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "f": {
+     "occurrences": 1,
+     "value": true
+    },
+    "s": {
+     "occurrences": 1,
+     "value": "v"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "f": {
+     "occurrences": 0,
+     "value": false
+    },
+    "s": {
+     "occurrences": 1,
+     "value": "f"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "f": {
+     "occurrences": 1,
+     "value": true
+    },
+    "s": {
+     "occurrences": 1,
+     "value": "v"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: a value is required for '--s <s>' but none was supplied\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: a value is required for '--s <s>' but none was supplied\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: unexpected argument 'b' found\n\nUsage: app [OPTIONS]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "m": {
+     "occurrences": 2,
+     "value": [
+      "a",
+      ""
+     ]
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: the argument '--x...' cannot be used with:\n  --y...\n  --z...\n\nUsage: app --x...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "x": {
+     "occurrences": 0,
+     "value": false
+    },
+    "y": {
+     "occurrences": 0,
+     "value": false
+    },
+    "z": {
+     "occurrences": 1,
+     "value": true
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: the following required arguments were not provided:\n  --x...\n\nUsage: app --x...\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: unexpected argument 'extra' found\n\nUsage: app s\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "err": "failed to parse arguments: error: unrecognized subcommand 'extra'\n\nUsage: app s\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "v": {
+     "occurrences": 246,
+     "value": true
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "ok": {
+   "args": {
+    "help": {
+     "occurrences": 0,
+     "value": "\nUsage: app [OPTIONS]\n\nOptions:\n      --long-name <long-name>  multi\n                               line\n  -h, --help                   Print help\n  -V, --version                Print version\n"
+    }
+   },
+   "subcommand": null
+  }
+ },
+ {
+  "err": "failed to parse arguments: error: a value is required for '--u <u>' but none was supplied\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "ok": {
+   "args": {
+    "p": {
+     "occurrences": 1,
+     "value": "--u"
+    },
+    "u": {
+     "occurrences": 0,
+     "value": null
+    }
+   },
+   "subcommand": null
+  }
+ }
+]
