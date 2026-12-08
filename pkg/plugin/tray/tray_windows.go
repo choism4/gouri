@@ -10,6 +10,7 @@ import (
 	_ "image/gif"  // decode GIF tray icons
 	_ "image/jpeg" // decode JPEG tray icons
 	_ "image/png"  // decode PNG tray icons (the format Tauri passes)
+	"log/slog"
 	"sync"
 	"syscall"
 	"unicode/utf16"
@@ -473,17 +474,18 @@ func (b *windowsBackend) showMenu(st *windowsTrayState) {
 	}
 	hMenu, err := m.NativeHandle()
 	if err != nil || hMenu == 0 {
+		slog.Error("tray_menu_build_failed", "error", fmt.Sprint(err))
 		return
 	}
 	hwnd := b.ui.HWND()
 	var pt winPoint
 	_, _, _ = procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	_, _, _ = procSetForeground.Call(hwnd)
-	cmd, _, _ := procTrackPopupMenu.Call(hMenu, tpmReturnCmd|tpmRightButton, uintptr(pt.X), uintptr(pt.Y), 0, hwnd, 0)
-	_, _, _ = procPostMessageW.Call(hwnd, wmNull, 0, 0)
-	if cmd != 0 {
-		menu.DispatchNativeCommand(hMenu, cmd)
-	}
+	menu.TrackNativePopup(hMenu, func() uintptr {
+		cmd, _, _ := procTrackPopupMenu.Call(hMenu, tpmReturnCmd|tpmRightButton, uintptr(pt.X), uintptr(pt.Y), 0, hwnd, 0)
+		_, _, _ = procPostMessageW.Call(hwnd, wmNull, 0, 0)
+		return cmd
+	})
 }
 
 // iconHandleFromBytes converts encoded image bytes into an HICON. Empty input

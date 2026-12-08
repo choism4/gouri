@@ -74,6 +74,10 @@ type windowsBackend struct {
 	byHWND    map[uintptr]*windowsMenuState
 	appMenu   *Menu
 	hooksOnce sync.Once
+	// tracking counts TrackPopupMenu calls in flight per HMENU; retired holds
+	// replaced popup menus whose destruction waits until tracking ends.
+	tracking map[uintptr]int
+	retired  map[uintptr]*windowsMenuState
 }
 
 var (
@@ -91,6 +95,8 @@ func sharedWindowsBackend() *windowsBackend {
 			instances: make(map[*Menu][]*windowsMenuState),
 			byH:       make(map[uintptr]*windowsMenuState),
 			popup:     make(map[*Menu]*windowsMenuState),
+			tracking:  make(map[uintptr]int),
+			retired:   make(map[uintptr]*windowsMenuState),
 			byHWND:    make(map[uintptr]*windowsMenuState),
 		}
 	})
@@ -147,14 +153,76 @@ func (b *windowsBackend) SyncMenu(m *Menu) (uintptr, error) {
 	b.mu.Lock()
 	old := b.popup[m]
 	b.popup[m] = st
-	if old != nil {
-		b.forgetLocked(old)
-	}
+	destroyOld := old != nil && b.retireLocked(old)
 	b.mu.Unlock()
-	if old != nil {
-		_, _, _ = procDestroyMenu.Call(old.hMenu)
+	if destroyOld {
+		if err := destroyOnUIThread(old.hMenu); err != nil {
+			return st.hMenu, err
+		}
 	}
 	return st.hMenu, nil
+}
+
+// retireLocked drops a replaced popup menu (b.mu held). It reports true when the
+// caller must destroy the HMENU now; a menu that TrackPopupMenu is still showing
+// is kept (and its commands stay dispatchable) until TrackNativePopup finishes.
+func (b *windowsBackend) retireLocked(st *windowsMenuState) bool {
+	if b.tracking[st.hMenu] > 0 {
+		b.retired[st.hMenu] = st
+		return false
+	}
+	b.forgetLocked(st)
+	return true
+}
+
+// destroyOnUIThread destroys a popup HMENU on the plugin UI thread, where popups
+// are tracked.
+func destroyOnUIThread(hMenu uintptr) error {
+	ui, err := winui.Shared()
+	if err != nil {
+		return err
+	}
+	return ui.Call(func() error {
+		if r, _, err := procDestroyMenu.Call(hMenu); r == 0 {
+			return fmt.Errorf("DestroyMenu(%#x): %v", hMenu, err)
+		}
+		return nil
+	})
+}
+
+// TrackNativePopup shows hMenu (a handle from Menu.NativeHandle) with track, which
+// must call TrackPopupMenu(TPM_RETURNCMD) on the plugin UI thread and return the
+// chosen command, then dispatches that command. While it runs, rebuilding the
+// menu does not destroy hMenu, so a click is never lost to a concurrent edit.
+func TrackNativePopup(hMenu uintptr, track func() uintptr) {
+	sharedWindowsBackend().trackPopup(hMenu, track)
+}
+
+func (b *windowsBackend) trackPopup(hMenu uintptr, track func() uintptr) {
+	b.mu.Lock()
+	b.tracking[hMenu]++
+	b.mu.Unlock()
+	cmd := track()
+	if cmd != 0 {
+		b.DispatchCommand(hMenu, cmd)
+	}
+	b.mu.Lock()
+	b.tracking[hMenu]--
+	var st *windowsMenuState
+	if b.tracking[hMenu] == 0 {
+		delete(b.tracking, hMenu)
+		if st = b.retired[hMenu]; st != nil {
+			delete(b.retired, hMenu)
+			b.forgetLocked(st)
+		}
+	}
+	b.mu.Unlock()
+	if st != nil {
+		// Already on the plugin UI thread (track ran TrackPopupMenu here).
+		if r, _, err := procDestroyMenu.Call(hMenu); r == 0 {
+			slog.Error("menu_destroy_retired_failed", "hmenu", fmt.Sprintf("%#x", hMenu), "error", err.Error())
+		}
+	}
 }
 
 func (b *windowsBackend) build(m *Menu, popup bool) (*windowsMenuState, error) {
@@ -412,11 +480,11 @@ func (b *windowsBackend) Popup(m *Menu, windowLabel string, pos *PopupPosition) 
 		// clicks elsewhere; the posted message after it closes is the documented
 		// companion workaround (Microsoft KB 135788).
 		_, _, _ = procSetForegroundWin.Call(owner)
-		cmd, _, _ := procTrackPopupMenu.Call(hMenu, tpmReturnCmd|tpmRightBtn, uintptr(screen.X), uintptr(screen.Y), 0, owner, 0)
-		_, _, _ = procPostMessageW.Call(owner, wmNull, 0, 0)
-		if cmd != 0 {
-			b.DispatchCommand(hMenu, cmd)
-		}
+		b.trackPopup(hMenu, func() uintptr {
+			cmd, _, _ := procTrackPopupMenu.Call(hMenu, tpmReturnCmd|tpmRightBtn, uintptr(screen.X), uintptr(screen.Y), 0, owner, 0)
+			_, _, _ = procPostMessageW.Call(owner, wmNull, 0, 0)
+			return cmd
+		})
 		return nil
 	})
 }
