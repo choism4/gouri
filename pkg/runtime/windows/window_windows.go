@@ -62,6 +62,7 @@ type Window struct {
 	newWinToken       EventRegistrationToken
 	dlStartToken       EventRegistrationToken
 	procFailedToken    EventRegistrationToken
+	closeReqToken      EventRegistrationToken
 	msgHandlerPtr      uintptr
 	resHandlerPtr      uintptr
 	navHandlerPtr      uintptr
@@ -69,6 +70,7 @@ type Window struct {
 	newWinHandlerPtr   uintptr
 	dlStartHandlerPtr  uintptr
 	procFailedHandlerPtr uintptr
+	closeReqHandlerPtr   uintptr
 	lastNavURL        string
 	coreMenu          *coreMenuBar
 	pendingURL        string
@@ -745,6 +747,28 @@ func (w *Window) SetDecorations(decorations bool) error {
 	return nil
 }
 
+// closeRequested runs the close-requested flow shared by WM_CLOSE (close button,
+// Alt+F4, DOM window.close()) and App.CloseWindow. UI thread.
+func (w *Window) closeRequested() {
+	allow := true
+	if w.app != nil {
+		if cb := w.app.getOnWindowCloseRequested(); cb != nil {
+			allow = callBoolCallbackSafe(w.app.Logger(), "on_window_close_requested_panic", true, func() bool {
+				return cb(w.id)
+			})
+		}
+	}
+	if !allow {
+		w.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
+		return
+	}
+	w.emitEvent("tauri://close-requested", nil)
+	if w.jsCloseListener.Load() {
+		return
+	}
+	_ = w.Close()
+}
+
 func (w *Window) emitEvent(event string, payload any) {
 	if w == nil {
 		return
@@ -916,6 +940,7 @@ type windowCOMResources struct {
 	newWinTok        EventRegistrationToken
 	dlStartTok       EventRegistrationToken
 	procFailedTok    EventRegistrationToken
+	closeReqTok      EventRegistrationToken
 	msgH             uintptr
 	resH             uintptr
 	navH             uintptr
@@ -923,6 +948,7 @@ type windowCOMResources struct {
 	newWinH          uintptr
 	dlStartH         uintptr
 	procFailedH      uintptr
+	closeReqH        uintptr
 }
 
 func (w *Window) emitDestroyed() {
@@ -998,6 +1024,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 		newWinTok:   w.newWinToken,
 		dlStartTok:    w.dlStartToken,
 		procFailedTok: w.procFailedToken,
+		closeReqTok:   w.closeReqToken,
 		msgH:          w.msgHandlerPtr,
 		resH:          w.resHandlerPtr,
 		navH:          w.navHandlerPtr,
@@ -1005,6 +1032,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 		newWinH:       w.newWinHandlerPtr,
 		dlStartH:      w.dlStartHandlerPtr,
 		procFailedH:   w.procFailedHandlerPtr,
+		closeReqH:     w.closeReqHandlerPtr,
 	}
 	w.hwnd = 0
 	w.controller = nil
@@ -1016,6 +1044,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	w.newWinHandlerPtr = 0
 	w.dlStartHandlerPtr = 0
 	w.procFailedHandlerPtr = 0
+	w.closeReqHandlerPtr = 0
 	w.pendingURL = ""
 	w.pendingHTML = ""
 	w.hasPendingHTML = false
@@ -1054,6 +1083,9 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 		if res.procFailedTok.Value != 0 {
 			res.wv.RemoveProcessFailed(res.procFailedTok)
 		}
+		if res.closeReqTok.Value != 0 {
+			res.wv.RemoveWindowCloseRequested(res.closeReqTok)
+		}
 		res.wv.Release()
 	}
 	if res.msgH != 0 {
@@ -1076,6 +1108,9 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 	}
 	if res.procFailedH != 0 {
 		comRelease(ptrFromUintptr(res.procFailedH))
+	}
+	if res.closeReqH != 0 {
+		comRelease(ptrFromUintptr(res.closeReqH))
 	}
 	if res.ctrl != nil {
 		_ = res.ctrl.Close()
@@ -1501,6 +1536,17 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 			}
 		}
 	})
+	// DOM window.close() raises WindowCloseRequested; route it through WM_CLOSE so
+	// it runs the close-requested flow like the close button (wry does the same).
+	closeReqHandlerPtr := newWindowCloseRequestedHandler(func() {
+		if hwnd := w.HWND(); hwnd != 0 {
+			_, _, _ = procPostMessageW.Call(hwnd, WM_CLOSE, 0, 0)
+		}
+	})
+	closeReqTok, crErr := wv.AddWindowCloseRequested(closeReqHandlerPtr)
+	if crErr != nil {
+		w.app.logger.Error("webview2_add_window_close_requested_failed", "window", w.id, "error", crErr.Error())
+	}
 	procFailedTok, pfErr := wv.AddProcessFailed(procFailedHandlerPtr)
 	if pfErr != nil {
 		w.app.logger.Error("webview2_add_process_failed_handler_failed", "window", w.id, "error", pfErr.Error())
@@ -1545,6 +1591,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 			newWinTok:   newWinTok,
 			dlStartTok:    dlStartTok,
 			procFailedTok: procFailedTok,
+			closeReqTok:   closeReqTok,
 			msgH:          msgHandlerPtr,
 			resH:          resHandlerPtr,
 			navH:          navHandlerPtr,
@@ -1552,6 +1599,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 			newWinH:       newWinHandlerPtr,
 			dlStartH:      dlStartHandlerPtr,
 			procFailedH:   procFailedHandlerPtr,
+			closeReqH:     closeReqHandlerPtr,
 		}, false)
 		return
 	}
@@ -1564,6 +1612,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.newWinToken = newWinTok
 	w.dlStartToken = dlStartTok
 	w.procFailedToken = procFailedTok
+	w.closeReqToken = closeReqTok
 	w.msgHandlerPtr = msgHandlerPtr
 	w.resHandlerPtr = resHandlerPtr
 	w.navHandlerPtr = navHandlerPtr
@@ -1571,6 +1620,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.newWinHandlerPtr = newWinHandlerPtr
 	w.dlStartHandlerPtr = dlStartHandlerPtr
 	w.procFailedHandlerPtr = procFailedHandlerPtr
+	w.closeReqHandlerPtr = closeReqHandlerPtr
 	pendingURL := w.pendingURL
 	pendingHTML := w.pendingHTML
 	hasPendingHTML := w.hasPendingHTML

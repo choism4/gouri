@@ -1084,18 +1084,30 @@ func (a *App) IsWindowVisible(label string) (bool, error) {
 	return w.IsVisible(), nil
 }
 
-// CloseWindow closes the window matching label.
+// CloseWindow requests that the window matching label close, as the native close
+// button does (Tauri Window::close): tauri://close-requested is emitted first, and
+// the window stays open when OnWindowCloseRequested blocks it or a JS
+// onCloseRequested listener is active (that listener destroys the window unless
+// its event is prevented). DestroyWindow closes without the event.
 func (a *App) CloseWindow(label string) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
 		return fmt.Errorf("window %q not found", label)
 	}
-	return w.Close()
+	if !a.running.Load() {
+		return w.Close()
+	}
+	a.dispatchMainSync(func() { w.closeRequested() })
+	return nil
 }
 
 // DestroyWindow force-closes the window matching label, bypassing close-requested handlers.
 func (a *App) DestroyWindow(label string) error {
-	return a.CloseWindow(label)
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Close()
 }
 
 // SetCloseRequestedListener tracks whether label has active JS onCloseRequested interceptors.
@@ -1535,23 +1547,7 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				return 0
 			}
 		case WM_CLOSE:
-			allow := true
-			if win.app != nil {
-				if cb := win.app.getOnWindowCloseRequested(); cb != nil {
-					allow = callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
-						return cb(win.id)
-					})
-				}
-			}
-			if !allow {
-				win.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
-				return 0
-			}
-			win.emitEvent("tauri://close-requested", nil)
-			if win.jsCloseListener.Load() {
-				return 0
-			}
-			_ = win.Close()
+			win.closeRequested()
 			return 0
 		case WM_COMMAND:
 			// Menu-bar selection (HIWORD(wParam) == 0) or accelerator (== 1), no control handle.

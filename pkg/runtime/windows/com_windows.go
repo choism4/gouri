@@ -538,6 +538,26 @@ func (w *ICoreWebView2) RemoveProcessFailed(token EventRegistrationToken) {
 	)
 }
 
+func (w *ICoreWebView2) AddWindowCloseRequested(handler uintptr) (EventRegistrationToken, error) {
+	var token EventRegistrationToken
+	r1, _, _ := comSyscall(w.Vtbl.AddWindowCloseRequested, uintptr(unsafe.Pointer(w)), handler, uintptr(unsafe.Pointer(&token)))
+	if !SucceededHRESULT(r1) {
+		return token, fmt.Errorf("AddWindowCloseRequested failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return token, nil
+}
+
+func (w *ICoreWebView2) RemoveWindowCloseRequested(token EventRegistrationToken) {
+	_, _, _ = comSyscall(w.Vtbl.RemoveWindowCloseRequested, uintptr(unsafe.Pointer(w)), uintptr(token.Value))
+}
+
+func newWindowCloseRequestedHandler(fn func()) uintptr {
+	return newCOMHandler(IIDCoreWebView2WindowCloseRequestedEventHandler, func(_, _ uintptr) uintptr {
+		fn()
+		return HRESULT_S_OK
+	})
+}
+
 func (w *ICoreWebView2) AddScriptToExecuteOnDocumentCreated(js string) error {
 	jsPtr := utf16Ptr(js)
 	r1, _, _ := comSyscall(
