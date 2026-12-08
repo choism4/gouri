@@ -546,6 +546,13 @@ test('window subpath provides geometry types, Window IPC calls, events, and grac
   assert.ok(calls.some((c) => c.cmd === 'plugin:window|set_min_size'));
   assert.ok(calls.some((c) => c.cmd === 'plugin:window|center'));
 
+  // Size/Position setters send the tauri::Size / tauri::Position enum, unconverted
+  // (the window plugin converts Logical with the window scale factor).
+  const wire = (cmd) => JSON.parse(JSON.stringify(calls.find((c) => c.cmd === cmd).args));
+  assert.deepEqual(wire('plugin:window|set_size'), { label: 'main', value: { Logical: { width: 1024, height: 768 } } });
+  assert.deepEqual(wire('plugin:window|set_min_size'), { label: 'main', value: { Logical: { width: 800, height: 600 } } });
+  assert.deepEqual(wire('plugin:window|set_position'), { label: 'main', value: { Physical: { x: 0, y: 0 } } });
+
   // Event helpers
   const events = [];
   const uMove = await current.onMoved((ev) => events.push(['moved', ev.payload]));
@@ -1555,3 +1562,19 @@ test('plugin-opener openUrl, openPath, and revealItemInDir invoke plugin:opener|
 
 
 
+
+test('dpi classes serialize like @tauri-apps/api/dpi', async () => {
+  const dpi = await import('./dpi.js');
+  const win = await import('./window.js');
+  assert.equal(win.LogicalSize, dpi.LogicalSize);
+  assert.equal(win.PhysicalPosition, dpi.PhysicalPosition);
+  assert.deepEqual(JSON.parse(JSON.stringify(new dpi.LogicalSize(1.5, 2))), { width: 1.5, height: 2 });
+  assert.deepEqual(JSON.parse(JSON.stringify(new dpi.Size(new dpi.PhysicalSize(3, 4)))), { Physical: { width: 3, height: 4 } });
+  assert.deepEqual(JSON.parse(JSON.stringify(new dpi.Position(new dpi.LogicalPosition(-1, 2)))), { Logical: { x: -1, y: 2 } });
+  assert.deepEqual({ ...new dpi.LogicalSize({ Logical: { width: 5, height: 6 } }) }, { type: 'Logical', width: 5, height: 6 });
+  assert.deepEqual({ ...new dpi.PhysicalPosition({ x: 7, y: 8 }) }, { type: 'Physical', x: 7, y: 8 });
+  // PhysicalSize keeps fractional values (no implicit rounding); round() is Rust-like.
+  const p = new dpi.LogicalSize(2.5, -2.5).toPhysical(1);
+  assert.equal(p.width, 2.5);
+  assert.deepEqual({ ...p.round() }, { type: 'Physical', width: 3, height: -3 });
+});

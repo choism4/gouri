@@ -288,7 +288,8 @@ func TestWindowPluginExtendedCommands(t *testing.T) {
 		t.Fatalf("set_resizable(value) = %+v, resizable=%v", resp, ctrl.resizable["main"])
 	}
 
-	if resp := call(plugin.CmdWindowSetMinSize, `{"size":{"width":640,"height":480}}`); !resp.OK || ctrl.minWidth["main"] != 640 || ctrl.minHeight["main"] != 480 {
+	// Untyped legacy values are logical: scale factor 2.
+	if resp := call(plugin.CmdWindowSetMinSize, `{"size":{"width":640,"height":480}}`); !resp.OK || ctrl.minWidth["main"] != 1280 || ctrl.minHeight["main"] != 960 {
 		t.Fatalf("set_min_size(nested) = %+v, min=(%d,%d)", resp, ctrl.minWidth["main"], ctrl.minHeight["main"])
 	}
 	if resp := call(plugin.CmdWindowSetMinSize, `{"size":null}`); !resp.OK || ctrl.minWidth["main"] != 0 || ctrl.minHeight["main"] != 0 {
