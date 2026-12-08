@@ -93,6 +93,11 @@ type Config struct {
 	Headers        map[string]string `json:"headers,omitempty"`
 	DownloadDir    string            `json:"downloadDir,omitempty"`
 	RequireSHA256  bool              `json:"requireSha256,omitempty"`
+	// RequireSignedVersion rejects signatures whose trusted comment records no version
+	// (tauri-plugin-updater's requireSignedVersion). A recorded version is always checked.
+	RequireSignedVersion bool `json:"requireSignedVersion,omitempty"`
+	// AllowDowngrades makes every check behave like check({ allowDowngrades: true }).
+	AllowDowngrades bool `json:"allowDowngrades,omitempty"`
 }
 
 // Update pairs an UpdateInfo descriptor with an optional Minisign PublicKey override
@@ -281,6 +286,12 @@ func WithConfig(cfg Config) Option {
 		if cfg.RequireSHA256 {
 			p.requireSHA256 = true
 		}
+		if cfg.RequireSignedVersion {
+			p.requireSignedVersion = true
+		}
+		if cfg.AllowDowngrades {
+			p.allowDowngrades = true
+		}
 	}
 }
 
@@ -299,11 +310,14 @@ type pendingUpdate struct {
 	publicKeyOverride string
 	// comparator is the rule the update was accepted under at check time (nil means
 	// the plugin's); Download and Install re-apply it.
-	comparator   VersionComparator
-	artifactPath string
-	downloaded   bool
-	verified     bool
-	installed    bool
+	comparator VersionComparator
+	// requireSignedVersion is forced for AddPending entries: their metadata did not come
+	// from a check, like tauri-plugin-updater's restore_update.
+	requireSignedVersion bool
+	artifactPath         string
+	downloaded           bool
+	verified             bool
+	installed            bool
 }
 
 // Plugin exposes generic release checking, downloading, Minisign Ed25519 & SHA-256
@@ -322,6 +336,9 @@ type Plugin struct {
 	allowUnsigned   bool
 	comparator      VersionComparator
 	channelResolver ChannelSenderResolver
+
+	requireSignedVersion bool
+	allowDowngrades      bool
 
 	mu      sync.Mutex
 	app     core.App
@@ -423,7 +440,7 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 		return nil, fmt.Errorf("%s: running version is not valid SemVer (set updater.WithCurrentVersion): %v", ErrCodeVersionRejected, err)
 	}
 	var cmp VersionComparator
-	if opts.AllowDowngrades {
+	if opts.AllowDowngrades || p.allowDowngrades {
 		cmp = differentVersion
 	}
 
@@ -517,7 +534,7 @@ func (p *Plugin) AddPending(info UpdateInfo) uint64 {
 	if p.pending == nil {
 		p.pending = make(map[uint64]*pendingUpdate)
 	}
-	p.pending[rid] = &pendingUpdate{info: info}
+	p.pending[rid] = &pendingUpdate{info: info, requireSignedVersion: true}
 	p.mu.Unlock()
 	return rid
 }
@@ -673,6 +690,11 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 			return "", fmt.Errorf("%s: update %q missing required minisign signature", ErrCodeSignatureInvalid, entry.info.Version)
 		}
 		if err := VerifyMinisignFile(pubKey, artifactPath, entry.info.Signature); err != nil {
+			return "", err
+		}
+		// The trusted comment is covered by the global signature checked above, so only
+		// now may its version be trusted.
+		if err := verifySignedVersion(entry.info.Signature, entry.info.Version, p.requireSignedVersion || entry.requireSignedVersion); err != nil {
 			return "", err
 		}
 	}
