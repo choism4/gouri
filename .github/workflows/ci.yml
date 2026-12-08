@@ -210,3 +210,37 @@ jobs:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
           GATE4_RUN: '^TestDragBetweenLists$'
         run: bash scripts/gate4.sh
+
+  linux-gtk:
+    name: Linux GTK/WebKitGTK (xvfb)
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+      NO_AT_BRIDGE: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Install GTK3, WebKitGTK 4.1 and xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-0 libwebkit2gtk-4.1-0 xvfb xauth dbus-x11 openbox
+
+      - name: Linux runtime tests with a real GTK main loop and WebKitGTK
+        shell: bash
+        run: |
+          set -euo pipefail
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
+            go test -count=1 -timeout 10m -v ./pkg/runtime/linux/ 2>&1 | tee linux-gtk.log
+          if grep -q -- '--- SKIP' linux-gtk.log; then
+            echo "FAIL: live GTK tests were skipped on a runner that has a display and WebKitGTK" >&2
+            grep -- '--- SKIP' linux-gtk.log >&2
+            exit 1
+          fi

@@ -122,6 +122,7 @@ type nativeLibs struct {
 	gFree               func(mem unsafe.Pointer)
 	gFreeSym            uintptr
 	gSListFree          func(list *gSList)
+	gStrfreev           func(strv uintptr)
 	gQuarkFromString    func(s string) uint32
 	gErrorNewLiteral    func(domain uint32, code int32, msg string) uintptr
 	gErrorFree          func(err uintptr)
@@ -152,6 +153,8 @@ type nativeLibs struct {
 	gdkWindowGetState         func(window uintptr) uint32
 	gdkWindowGetOrigin        func(window uintptr, x *int32, y *int32) int32
 	gdkWindowGetFrameExtents  func(window uintptr, rect *gdkRectangle)
+	gdkDropFinish             func(ctx uintptr, success int32, ts uint32)
+	gdkWindowGetRootOrigin    func(window uintptr, x *int32, y *int32)
 
 	// GTK3
 	gtkInitCheck                          func(argc uintptr, argv uintptr) int32
@@ -197,11 +200,7 @@ type nativeLibs struct {
 	gtkWidgetSetSensitive                 func(widget uintptr, sensitive int32)
 	gtkSettingsGetDefault                 func() uintptr
 	gtkSettingsResetProperty              func(settings uintptr, name string)
-	gtkDragDestSet                        func(widget uintptr, flags int32, targets uintptr, nTargets int32, actions int32)
-	gtkDragDestAddURITargets              func(widget uintptr)
-	gtkSelectionDataGetData               func(selData uintptr) *byte
-	gtkSelectionDataGetLength             func(selData uintptr) int32
-	gtkDragFinish                         func(ctx uintptr, success int32, del int32, ts uint32)
+	gtkSelectionDataGetURIs               func(selData uintptr) uintptr
 	gtkContainerAdd                       func(container uintptr, widget uintptr)
 	gtkBoxNew                             func(orientation int32, spacing int32) uintptr
 	gtkBoxPackStart                       func(box uintptr, child uintptr, expand int32, fill int32, padding uint32)
@@ -237,6 +236,12 @@ type nativeLibs struct {
 	gtkSeparatorMenuItemNew               func() uintptr
 	gtkMenuItemSetSubmenu                 func(item uintptr, submenu uintptr)
 	gtkMenuShellAppend                    func(shell uintptr, child uintptr)
+	gtkAccelGroupNew                      func() uintptr
+	gtkWindowAddAccelGroup                func(window uintptr, group uintptr)
+	gtkAcceleratorParse                   func(accel string, key *uint32, mods *uint32)
+	gtkWidgetAddAccelerator               func(widget uintptr, signal string, group uintptr, key uint32, mods uint32, flags int32)
+	gtkBinGetChild                        func(bin uintptr) uintptr
+	gtkAccelLabelSetAccel                 func(label uintptr, key uint32, mods uint32)
 
 	// WebKit2GTK
 	webkitWebContextGetDefault                          func() uintptr
@@ -257,6 +262,7 @@ type nativeLibs struct {
 	webkitWebViewRunJavaScript                          func(wv uintptr, script string, cancellable uintptr, cb uintptr, userData uintptr)
 	webkitWebViewGetSettings                            func(wv uintptr) uintptr
 	webkitWebViewGetURI                                 func(wv uintptr) string
+	webkitWebViewExecuteEditingCommand                  func(wv uintptr, command string)
 	webkitWebViewSetBackgroundColor                     func(wv uintptr, rgba *gdkRGBA)
 	webkitSettingsSetEnableJavaScript                   func(settings uintptr, enabled int32)
 	webkitSettingsSetEnableDeveloperExtras              func(settings uintptr, enabled int32)
@@ -383,6 +389,9 @@ func (l *nativeLibs) bindSymbols() error {
 	if err := bindRequired(&l.gSListFree, r.GLib, "g_slist_free"); err != nil {
 		return err
 	}
+	if err := bindRequired(&l.gStrfreev, r.GLib, "g_strfreev"); err != nil {
+		return err
+	}
 	if err := bindRequired(&l.gQuarkFromString, r.GLib, "g_quark_from_string"); err != nil {
 		return err
 	}
@@ -431,6 +440,8 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gdkWindowGetState, r.GDK, "gdk_window_get_state")
 	bindOptional(&l.gdkWindowGetOrigin, r.GDK, "gdk_window_get_origin")
 	bindOptional(&l.gdkWindowGetFrameExtents, r.GDK, "gdk_window_get_frame_extents")
+	bindOptional(&l.gdkDropFinish, r.GDK, "gdk_drop_finish")
+	bindOptional(&l.gdkWindowGetRootOrigin, r.GDK, "gdk_window_get_root_origin")
 
 	// GTK3 required lifecycle & widgets
 	for _, req := range []struct {
@@ -508,11 +519,7 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gtkWidgetSetSensitive, r.GTK, "gtk_widget_set_sensitive")
 	bindOptional(&l.gtkSettingsGetDefault, r.GTK, "gtk_settings_get_default")
 	bindOptional(&l.gtkSettingsResetProperty, r.GTK, "gtk_settings_reset_property")
-	bindOptional(&l.gtkDragDestSet, r.GTK, "gtk_drag_dest_set")
-	bindOptional(&l.gtkDragDestAddURITargets, r.GTK, "gtk_drag_dest_add_uri_targets")
-	bindOptional(&l.gtkSelectionDataGetData, r.GTK, "gtk_selection_data_get_data")
-	bindOptional(&l.gtkSelectionDataGetLength, r.GTK, "gtk_selection_data_get_length")
-	bindOptional(&l.gtkDragFinish, r.GTK, "gtk_drag_finish")
+	bindOptional(&l.gtkSelectionDataGetURIs, r.GTK, "gtk_selection_data_get_uris")
 	bindOptional(&l.gtkWidgetSetMarginTop, r.GTK, "gtk_widget_set_margin_top")
 	bindOptional(&l.gtkWidgetSetMarginBottom, r.GTK, "gtk_widget_set_margin_bottom")
 	bindOptional(&l.gtkWidgetSetMarginStart, r.GTK, "gtk_widget_set_margin_start")
@@ -527,6 +534,12 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gtkSeparatorMenuItemNew, r.GTK, "gtk_separator_menu_item_new")
 	bindOptional(&l.gtkMenuItemSetSubmenu, r.GTK, "gtk_menu_item_set_submenu")
 	bindOptional(&l.gtkMenuShellAppend, r.GTK, "gtk_menu_shell_append")
+	bindOptional(&l.gtkAccelGroupNew, r.GTK, "gtk_accel_group_new")
+	bindOptional(&l.gtkWindowAddAccelGroup, r.GTK, "gtk_window_add_accel_group")
+	bindOptional(&l.gtkAcceleratorParse, r.GTK, "gtk_accelerator_parse")
+	bindOptional(&l.gtkWidgetAddAccelerator, r.GTK, "gtk_widget_add_accelerator")
+	bindOptional(&l.gtkBinGetChild, r.GTK, "gtk_bin_get_child")
+	bindOptional(&l.gtkAccelLabelSetAccel, r.GTK, "gtk_accel_label_set_accel")
 
 	// WebKit2GTK required symbols
 	for _, req := range []struct {
@@ -567,6 +580,7 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.webkitSecurityManagerRegisterURISchemeAsCORSEnabled, r.WebKit, "webkit_security_manager_register_uri_scheme_as_cors_enabled")
 	bindOptional(&l.webkitWebViewGetSettings, r.WebKit, "webkit_web_view_get_settings")
 	bindOptional(&l.webkitWebViewGetURI, r.WebKit, "webkit_web_view_get_uri")
+	bindOptional(&l.webkitWebViewExecuteEditingCommand, r.WebKit, "webkit_web_view_execute_editing_command")
 	bindOptional(&l.webkitWebViewSetBackgroundColor, r.WebKit, "webkit_web_view_set_background_color")
 	bindOptional(&l.webkitSettingsSetEnableJavaScript, r.WebKit, "webkit_settings_set_enable_javascript")
 	bindOptional(&l.webkitSettingsSetEnableDeveloperExtras, r.WebKit, "webkit_settings_set_enable_developer_extras")

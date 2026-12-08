@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -23,6 +24,15 @@ var (
 	idleNextID atomic.Uintptr
 	idleFuncs  = make(map[uintptr]func())
 )
+
+func init() {
+	// Keep the main goroutine on the process main thread before any caller
+	// code runs. GTK must be initialized and run on one thread, and
+	// WebKitGTK's WTF records the thread of its first use as its main thread;
+	// without the lock the scheduler can move the main goroutine between
+	// CreateWindow (gtk_init) and Run (gtk_main).
+	runtime.LockOSThread()
+}
 
 func ensureIdleTrampoline() uintptr {
 	idleTrampolineOnce.Do(func() {

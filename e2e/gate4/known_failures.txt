@@ -10,8 +10,4 @@ darwin     TestFileInputDialogCancel          https://github.com/choism4/gouri/p
 darwin     TestContractWindowMetrics          https://github.com/choism4/gouri/pull/6      window metrics are Cocoa bottom-left logical points, not tao physical top-left
 windows    TestMenuAccelerator                https://github.com/choism4/gouri/issues/31   menus register no accelerator table (no TranslateAcceleratorW), CmdOrCtrl+Shift+K never fires
 windows    TestFileDropFromOS                 https://github.com/choism4/gouri/pull/30     WebView2 consumes OS file drops (DOM drop fires) so the app never emits tauri://drag-drop
-linux      TestMenuAccelerator                https://github.com/choism4/gouri/pull/24     GTK menu items get no GtkAccelGroup accelerators
-linux      TestKeyboardTypingAndShortcuts     https://github.com/choism4/gouri/pull/24     WebKitGTK has no Undo key binding; edit roles never run webkit_web_view_execute_editing_command
-linux      TestContractWindowMetrics          https://github.com/choism4/gouri/pull/24     set_size(inner_size) shrinks the window by the menu bar height
-linux      TestDragBetweenLists               https://github.com/choism4/gouri/pull/24     gtk_drag_dest_set(GTK_DEST_DEFAULT_ALL) on the web view replaces WebKit's drag destination, in-page HTML5 drops never arrive
 linux      TestRangeServedPlayer              https://github.com/choism4/gouri/issues/32   upstream WebKitGTK limitation shared with Tauri: GStreamer only loads http(s) and blob: media, so <video> from the custom scheme fails

@@ -455,7 +455,9 @@ func (a *App) SetMenu(items []core.MenuItem) error {
 	return nil
 }
 
-func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem) (uintptr, []uintptr) {
+// buildGTKMenuBarOnMain builds the window's menu bar. Item accelerators are
+// registered on accelGroup, which the caller attaches to the GtkWindow.
+func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem, accelGroup uintptr) (uintptr, []uintptr) {
 	l := a.libs
 	if l.gtkMenuBarNew == nil || l.gtkMenuNew == nil || l.gtkMenuItemNewWithLabel == nil ||
 		l.gtkMenuItemSetSubmenu == nil || l.gtkMenuShellAppend == nil {
@@ -464,6 +466,29 @@ func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem) (uintptr, 
 	menuBar := l.gtkMenuBarNew()
 	if menuBar == 0 {
 		return 0, nil
+	}
+	setAccelerator := func(item uintptr, role, accelerator string, hasID bool) {
+		gtkAccel, register := gtkMenuItemAccelerator(role, accelerator, hasID)
+		if gtkAccel == "" || l.gtkAcceleratorParse == nil {
+			return
+		}
+		var key, mods uint32
+		l.gtkAcceleratorParse(gtkAccel, &key, &mods)
+		if key == 0 {
+			a.Logger().Warn("menu_accelerator_invalid", "accelerator", accelerator)
+			return
+		}
+		if register {
+			if accelGroup != 0 && l.gtkWidgetAddAccelerator != nil {
+				l.gtkWidgetAddAccelerator(item, "activate", accelGroup, key, mods, gtkAccelVisible)
+			}
+			return
+		}
+		if l.gtkBinGetChild != nil && l.gtkAccelLabelSetAccel != nil {
+			if label := l.gtkBinGetChild(item); label != 0 {
+				l.gtkAccelLabelSetAccel(label, key, mods)
+			}
+		}
 	}
 
 	var actionIDs []uintptr
@@ -506,6 +531,9 @@ func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem) (uintptr, 
 			if !spec.IsEnabled() && l.gtkWidgetSetSensitive != nil {
 				l.gtkWidgetSetSensitive(item, 0)
 			}
+			if len(spec.Submenu) == 0 {
+				setAccelerator(item, roleNorm, spec.Accelerator, strings.TrimSpace(spec.ID) != "")
+			}
 
 			if len(spec.Submenu) > 0 {
 				sub := l.gtkMenuNew()
@@ -544,8 +572,9 @@ func (a *App) dispatchMenuAction(b menuActionBinding) {
 		a.RequestExit()
 		return
 	case "close":
+		// muda's CloseWindow item calls gtk_window_close, which asks first.
 		if b.win != nil {
-			_ = b.win.Close()
+			_ = b.win.RequestClose()
 		}
 		return
 	case "minimize":
@@ -561,6 +590,15 @@ func (a *App) dispatchMenuAction(b menuActionBinding) {
 	case "togglefullscreen":
 		if b.win != nil && b.win.gtkWin != 0 && a.libs.gtkWindowFullscreen != nil {
 			a.libs.gtkWindowFullscreen(b.win.gtkWin)
+		}
+		return
+	}
+	if cmd, ok := gtkEditingCommand(b.role); ok {
+		if b.win == nil || a.libs.webkitWebViewExecuteEditingCommand == nil {
+			return
+		}
+		if _, wv, live := b.win.liveHandles(); live && wv != 0 {
+			a.libs.webkitWebViewExecuteEditingCommand(wv, cmd)
 		}
 		return
 	}
@@ -914,18 +952,26 @@ func (a *App) WindowIsVisible(label string) bool {
 	return visible
 }
 
-// CloseWindow closes the window matching label.
+// CloseWindow asks the window matching label to close, like Tauri's close():
+// GTK delivers the same delete-event as the native close button, so
+// tauri://close-requested is emitted and the OnWindowCloseRequested hook or a
+// JS onCloseRequested listener can keep the window open.
 func (a *App) CloseWindow(label string) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
 		return fmt.Errorf("window %q not found", label)
 	}
-	return w.Close()
+	return w.RequestClose()
 }
 
-// DestroyWindow force-closes the window matching label, bypassing close-requested handlers.
+// DestroyWindow closes the window matching label immediately, bypassing
+// close-requested handlers (Tauri's destroy()).
 func (a *App) DestroyWindow(label string) error {
-	return a.CloseWindow(label)
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Close()
 }
 
 // SetCloseRequestedListener tracks whether label has active JS onCloseRequested interceptors.

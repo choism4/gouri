@@ -3,6 +3,7 @@
 package linux_test
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -41,6 +42,20 @@ func TestMain(m *testing.M) {
 		os.Exit(runLinuxSmokeIPCBinaryChild())
 	case "timeout":
 		os.Exit(runLinuxSmokeTimeoutChild())
+	case "queued_after_destroy":
+		os.Exit(linuxrt.RunQueuedAfterDestroyChild())
+	case "drop_targets":
+		os.Exit(linuxrt.RunDropTargetsChild())
+	case "geometry":
+		os.Exit(linuxrt.RunGeometryChild())
+	case "menu_accel":
+		os.Exit(linuxrt.RunMenuAcceleratorChild())
+	case "close_requested":
+		os.Exit(linuxrt.RunCloseRequestedChild())
+	case "scheme_body":
+		os.Exit(linuxrt.RunSchemeBodyStreamChild())
+	case "main_thread":
+		os.Exit(linuxrt.RunMainThreadChild())
 	default:
 		os.Exit(m.Run())
 	}
@@ -74,6 +89,156 @@ func TestLinuxWebViewIPCBinaryAndSmokePass(t *testing.T) {
 	}
 	if !strings.Contains(string(out), `"smoke.pass"`) {
 		t.Fatalf("expected smoke.pass JSON in output, got:\n%s", string(out))
+	}
+}
+
+// runLinuxChild re-executes the test binary in child mode and returns its
+// combined output; GTK must own the process main thread, so live GTK
+// scenarios run in their own process.
+func runLinuxChild(t *testing.T, mode string, extraEnv ...string) (string, error) {
+	t.Helper()
+	guitest.Require(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable() error: %v", err)
+	}
+	cmd := exec.Command(exe)
+	cmd.Env = append(append(os.Environ(), "GOURI_LINUX_SMOKE_CHILD="+mode), extraEnv...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// TestLinuxQueuedWindowOpsAfterNativeDestroy covers window operations queued
+// from a goroutine (IPC responses, events, setters, Close) that run on the GTK
+// main thread after the window manager already destroyed the GtkWindow. They
+// must not touch the freed GtkWindow / WebKitWebView.
+func TestLinuxQueuedWindowOpsAfterNativeDestroy(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "queued_after_destroy")
+	if err != nil || !strings.Contains(out, "STALE_NATIVE_CALLS=0") {
+		t.Fatalf("queued window ops touched destroyed native handles (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxWebViewKeepsWebKitDropTargets covers file drag-and-drop wiring:
+// the web view must keep WebKit's own drop targets (in-page HTML5 drag-and-drop
+// needs HTML/text targets) and observe drags through its signals.
+func TestLinuxWebViewKeepsWebKitDropTargets(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "drop_targets")
+	if err != nil || !strings.Contains(out, "DROP_TARGETS_OK") {
+		t.Fatalf("web view drop target wiring is wrong (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxWindowGeometryIsPhysicalPixels runs at GDK_SCALE=2 and checks the
+// geometry contract: getters return physical pixels, setters take physical
+// pixels, and get -> set round trips are stable.
+func TestLinuxWindowGeometryIsPhysicalPixels(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "geometry", "GDK_SCALE=2")
+	if err != nil || !strings.Contains(out, "GEOMETRY_OK") {
+		t.Fatalf("window geometry does not follow the physical pixel contract (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxWindowGeometryUnderWindowManager repeats the geometry contract on
+// a display with a decorating window manager, where the frame origin (the
+// outer position) and the client origin differ: tauri://move must carry the
+// frame origin, like tao.
+func TestLinuxWindowGeometryUnderWindowManager(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	display := startDecoratedDisplay(t)
+	out, err := runLinuxChild(t, "geometry", "GDK_SCALE=2", "DISPLAY="+display, "GOURI_EXPECT_WM_FRAME=1")
+	if err != nil || !strings.Contains(out, "GEOMETRY_OK") {
+		t.Fatalf("window geometry under a window manager is wrong (err=%v):\n%s", err, out)
+	}
+}
+
+// startDecoratedDisplay starts a private Xvfb display running openbox and
+// returns its DISPLAY value.
+func startDecoratedDisplay(t *testing.T) string {
+	t.Helper()
+	guitest.Require(t)
+	xvfb, err := exec.LookPath("Xvfb")
+	if err != nil {
+		t.Skip("Xvfb not installed")
+	}
+	openbox, err := exec.LookPath("openbox")
+	if err != nil {
+		t.Skip("openbox not installed")
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	x := exec.Command(xvfb, "-displayfd", "3", "-screen", "0", "1280x800x24", "-nolisten", "tcp")
+	x.ExtraFiles = []*os.File{w}
+	if err := x.Start(); err != nil {
+		w.Close()
+		t.Fatalf("start Xvfb: %v", err)
+	}
+	w.Close()
+	t.Cleanup(func() { _ = x.Process.Kill(); _, _ = x.Process.Wait() })
+	line, err := bufio.NewReader(r).ReadString('\n')
+	if err != nil {
+		t.Fatalf("read Xvfb display number: %v", err)
+	}
+	display := ":" + strings.TrimSpace(line)
+	wm := exec.Command(openbox)
+	wm.Env = append(os.Environ(), "DISPLAY="+display)
+	if err := wm.Start(); err != nil {
+		t.Fatalf("start openbox: %v", err)
+	}
+	t.Cleanup(func() { _ = wm.Process.Kill(); _, _ = wm.Process.Wait() })
+	// openbox needs a moment to take the display before windows map.
+	time.Sleep(time.Second)
+	return display
+}
+
+// TestLinuxMenuAcceleratorsAndEditRoles covers menu accelerators (custom
+// items fire through the window's GtkAccelGroup) and edit roles (Undo runs
+// WebKit's editing command; Copy leaves Ctrl+C to the web view).
+func TestLinuxMenuAcceleratorsAndEditRoles(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "menu_accel")
+	if err != nil || !strings.Contains(out, "MENU_ACCEL_OK") {
+		t.Fatalf("menu accelerators / edit roles are broken (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxGTKRunsOnProcessMainThread checks that gtk_init (first window) and
+// gtk_main both run on the process main thread even when the scheduler moves
+// the main goroutine around before Run.
+func TestLinuxGTKRunsOnProcessMainThread(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "main_thread")
+	if err != nil || !strings.Contains(out, "MAIN_THREAD_OK") {
+		t.Fatalf("GTK ran off the process main thread (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxCloseEmitsCloseRequested checks Tauri close semantics: close()
+// emits close-requested and can be prevented, destroy() skips the event.
+func TestLinuxCloseEmitsCloseRequested(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "close_requested")
+	if err != nil || !strings.Contains(out, "CLOSE_REQUESTED_OK") {
+		t.Fatalf("close/destroy do not follow Tauri close-requested semantics (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxSchemeRequestBodyStreamIsReleased checks that custom-scheme POST
+// bodies reach the handler and the owned GInputStream is released.
+func TestLinuxSchemeRequestBodyStreamIsReleased(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "scheme_body")
+	if err != nil || !(strings.Contains(out, "SCHEME_BODY_OK") || strings.Contains(out, "SKIP_NO_HTTP_BODY_API")) {
+		t.Fatalf("custom-scheme request body handling is wrong (err=%v):\n%s", err, out)
+	}
+	if strings.Contains(out, "SKIP_NO_HTTP_BODY_API") {
+		t.Skip("WebKitGTK older than 2.40 has no request body API")
 	}
 }
 
