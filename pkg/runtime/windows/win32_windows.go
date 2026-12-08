@@ -319,12 +319,19 @@ func regQueryStringValue(rootKey uintptr, subKey, valueName string) (string, boo
 	return utf16SliceToString(buf), true
 }
 
-func computeOuterWindowSize(clientW, clientH int, style, exStyle uint32) (int32, int32) {
+// computeOuterWindowSize converts a client size into the frame size. hasMenu must
+// report whether the window has a menu bar, whose height comes out of the client
+// area (tao adjust_size passes GetMenu(hwnd) != 0 as bMenu).
+func computeOuterWindowSize(clientW, clientH int, style, exStyle uint32, hasMenu bool) (int32, int32) {
 	rc := RECT{Left: 0, Top: 0, Right: int32(clientW), Bottom: int32(clientH)}
+	var bMenu uintptr
+	if hasMenu {
+		bMenu = 1
+	}
 	_, _, _ = procAdjustWindowRectE.Call(
 		uintptr(unsafe.Pointer(&rc)),
 		uintptr(style),
-		0,
+		bMenu,
 		uintptr(exStyle),
 	)
 	return rc.Right - rc.Left, rc.Bottom - rc.Top

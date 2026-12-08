@@ -117,7 +117,7 @@ func (w *Window) SetSize(width, height int) {
 	w.mu.Unlock()
 
 	w.app.dispatchMainAsync(func() {
-		outerW, outerH := computeOuterWindowSize(width, height, style, exStyle)
+		outerW, outerH := computeOuterWindowSize(width, height, style, exStyle, AttachedMenuBar(hwnd) != 0)
 		_, _, _ = procSetWindowPos.Call(
 			hwnd,
 			0,
@@ -1070,7 +1070,8 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if opts.SkipTaskbar {
 		exStyle |= WS_EX_TOOLWINDOW
 	}
-	outerW, outerH := computeOuterWindowSize(opts.Width, opts.Height, style, exStyle)
+	// The menu bar is attached after creation, which grows the frame to match.
+	outerW, outerH := computeOuterWindowSize(opts.Width, opts.Height, style, exStyle, false)
 	if outerW <= 0 {
 		outerW = int32(opts.Width)
 	}
