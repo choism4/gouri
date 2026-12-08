@@ -8,6 +8,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -56,6 +57,7 @@ func windowOpen(h *e2eApp, label string) bool {
 // directly, skipping tauri://close-requested, so onCloseRequested/preventDefault
 // never ran for programmatic closes; DestroyWindow was the same call.
 func TestE2ECloseWindowEmitsCloseRequested(t *testing.T) {
+	guitest.Require(t)
 	h := startE2EApp(t, WithOnWindowCloseRequested(func(label string) bool { return label != "guarded" }))
 	// Keeps the app alive: closing the last window quits it.
 	h.openWindow(t, "anchor", "<!doctype html><title>anchor</title>", core.WindowOptions{})
@@ -107,6 +109,7 @@ func TestE2ECloseWindowEmitsCloseRequested(t *testing.T) {
 // Regression: DOM window.close() raised WebView2's WindowCloseRequested, which had
 // no handler, so the page could not close its window at all.
 func TestE2EDOMWindowCloseRunsCloseRequested(t *testing.T) {
+	guitest.Require(t)
 	h := startE2EApp(t)
 	w := h.openWindow(t, "domclose", closeRequestedPage, core.WindowOptions{})
 	waitTitle(t, h, w, "none")
