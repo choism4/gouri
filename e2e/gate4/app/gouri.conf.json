@@ -1,0 +1,23 @@
+{
+  "productName": "Gate4 Harness",
+  "version": "0.0.0",
+  "identifier": "io.github.choism4.gouri.gate4",
+  "build": {
+    "frontendDist": "./dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Gate4 Harness",
+        "width": 900,
+        "height": 640,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' gouri: blob: data: 'unsafe-inline'; media-src 'self' gouri: blob:"
+    }
+  }
+}
