@@ -127,6 +127,17 @@ export declare class Window {
 export function getCurrentWindow(): Window;
 export function getAllWindows(): Promise<Window[]>;
 export function cursorPosition(): Promise<PhysicalPosition>;
+export interface Monitor {
+  name: string | null;
+  size: PhysicalSize;
+  position: PhysicalPosition;
+  workArea: { position: PhysicalPosition; size: PhysicalSize };
+  scaleFactor: number;
+}
+export function currentMonitor(): Promise<Monitor | null>;
+export function primaryMonitor(): Promise<Monitor | null>;
+export function monitorFromPoint(x: number, y: number): Promise<Monitor | null>;
+export function availableMonitors(): Promise<Monitor[]>;
 
 export declare enum UserAttentionType {
   Critical = 1,
