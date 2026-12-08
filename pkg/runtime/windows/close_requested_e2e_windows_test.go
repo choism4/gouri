@@ -53,14 +53,18 @@ func windowOpen(h *e2eApp, label string) bool {
 	return ok
 }
 
-// Regression: CloseWindow (JS getCurrentWindow().close()) closed the window
-// directly, skipping tauri://close-requested, so onCloseRequested/preventDefault
-// never ran for programmatic closes; DestroyWindow was the same call.
-func TestE2ECloseWindowEmitsCloseRequested(t *testing.T) {
+// The native close request (WM_CLOSE, sent by the title-bar close button) runs
+// the close-requested flow: the event is emitted, a JS listener or the Go hook
+// keeps the window, otherwise it closes. App.CloseWindow and DestroyWindow close
+// directly on every runtime (darwin and linux too), without the event.
+func TestE2ENativeCloseRequestAndCloseWindowContract(t *testing.T) {
 	guitest.Require(t)
 	h := startE2EApp(t, WithOnWindowCloseRequested(func(label string) bool { return label != "guarded" }))
 	// Keeps the app alive: closing the last window quits it.
 	h.openWindow(t, "anchor", "<!doctype html><title>anchor</title>", core.WindowOptions{})
+	requestClose := func(w *Window) {
+		h.onMain(func() { _, _, _ = procPostMessageW.Call(w.HWND(), WM_CLOSE, 0, 0) })
+	}
 
 	// A JS onCloseRequested listener is active: the event is emitted and the
 	// window stays (the listener decides whether to destroy it).
@@ -69,9 +73,7 @@ func TestE2ECloseWindowEmitsCloseRequested(t *testing.T) {
 	if err := h.app.SetCloseRequestedListener("listened", true); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.app.CloseWindow("listened"); err != nil {
-		t.Fatalf("CloseWindow: %v", err)
-	}
+	requestClose(w)
 	if got := waitTitle(t, h, w, "cr1"); got != "cr1:null" {
 		t.Fatalf("close-requested detail = %q, want cr1:null", got)
 	}
@@ -84,25 +86,26 @@ func TestE2ECloseWindowEmitsCloseRequested(t *testing.T) {
 	}
 	waitFor(t, 5*time.Second, "destroyed window to go away", func() bool { return !windowOpen(h, "listened") })
 
-	// The Go hook blocks: blocked payload, window kept.
+	// The Go hook blocks a user close: blocked payload, window kept.
 	g := h.openWindow(t, "guarded", closeRequestedPage, core.WindowOptions{})
 	waitTitle(t, h, g, "none")
-	if err := h.app.CloseWindow("guarded"); err != nil {
-		t.Fatalf("CloseWindow: %v", err)
-	}
+	requestClose(g)
 	if got := waitTitle(t, h, g, "cr1"); got != `cr1:{"blocked":true}` {
 		t.Fatalf("guarded close-requested = %q, want blocked payload", got)
 	}
 	if !windowOpen(h, "guarded") {
 		t.Fatal("window closed although OnWindowCloseRequested blocked it")
 	}
+	// The Go API closes it anyway (the hide-to-tray "Quit" path), as on darwin/linux.
+	if err := h.app.CloseWindow("guarded"); err != nil {
+		t.Fatalf("CloseWindow: %v", err)
+	}
+	waitFor(t, 5*time.Second, "CloseWindow to close a guarded window", func() bool { return !windowOpen(h, "guarded") })
 
 	// Nothing intercepts: the window closes.
 	p := h.openWindow(t, "plain", closeRequestedPage, core.WindowOptions{})
 	waitTitle(t, h, p, "none")
-	if err := h.app.CloseWindow("plain"); err != nil {
-		t.Fatalf("CloseWindow: %v", err)
-	}
+	requestClose(p)
 	waitFor(t, 5*time.Second, "plain window to close", func() bool { return !windowOpen(h, "plain") })
 }
 
