@@ -3,6 +3,8 @@
 package menu
 
 import (
+	"os"
+	"fmt"
 	"syscall"
 	"testing"
 	"time"
@@ -221,7 +223,37 @@ func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	f := threadFocus(child)
 	t.Logf("focus after click: %#x (%s)", f, accelClassName(f))
-
+	fg, _, _ := procAccelGetForeground.Call()
+	diagDescribe(t, "foreground", fg)
+	var crc [4]int32
+	procAccelGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&crc)))
+	cpt := [2]int32{crc[2] / 2, crc[3] / 2}
+	procAccelClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&cpt)))
+	at, _, _ := diagWindowFromPoint.Call(uintptr(cpt[0]) | uintptr(cpt[1])<<32)
+	diagDescribe(t, fmt.Sprintf("window at click point (%d,%d)", cpt[0], cpt[1]), at)
+	var wr [4]int32
+	diagGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr)))
+	t.Logf("our window rect %v client %v", wr, crc)
+	t.Logf("%s before chord: foreground=%#x hwnd=%#x focus=%#x (%s)", time.Now().Format("15:04:05.000"), fg, hwnd, threadFocus(child), accelClassName(threadFocus(child)))
 	pressChord(t, accelVKControl, accelVKShift, 'K')
+	t.Logf("%s chord sent", time.Now().Format("15:04:05.000"))
 	expectFired(t, fired, "custom-k")
+}
+
+var (
+	diagWindowFromPoint = accelTestUser32.NewProc("WindowFromPoint")
+	diagGetWindowRect   = accelTestUser32.NewProc("GetWindowRect")
+	diagGetWindowTextW  = accelTestUser32.NewProc("GetWindowTextW")
+	diagGetAncestor     = accelTestUser32.NewProc("GetAncestor")
+)
+
+func diagDescribe(t *testing.T, what string, h uintptr) {
+	var pid uint32
+	procAccelGetWindowThreadPID.Call(h, uintptr(unsafe.Pointer(&pid)))
+	buf := make([]uint16, 256)
+	n, _, _ := diagGetWindowTextW.Call(h, uintptr(unsafe.Pointer(&buf[0])), 256)
+	root, _, _ := diagGetAncestor.Call(h, 2)
+	var rr [4]int32
+	diagGetWindowRect.Call(h, uintptr(unsafe.Pointer(&rr)))
+	t.Logf("%s %#x class=%q title=%q pid=%d (ours %d) root=%#x (%s) rect=%v", what, h, accelClassName(h), syscall.UTF16ToString(buf[:n]), pid, os.Getpid(), root, accelClassName(root), rr)
 }
