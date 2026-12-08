@@ -31,5 +31,6 @@ func TestWindowsCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.MonitorController = (*winrt.App)(nil)
 	var _ plugin.WindowAttentionController = (*winrt.App)(nil)
 	var _ plugin.WindowCursorController = (*winrt.App)(nil)
+	var _ plugin.WindowResizeDragController = (*winrt.App)(nil)
 	var _ plugin.FullWindowController = (*winrt.App)(nil)
 }

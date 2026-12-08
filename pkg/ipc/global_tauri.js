@@ -1888,6 +1888,10 @@ class Window {
     await invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
   }
 
+  async startResizeDragging(direction) {
+    await invoke('plugin:window|start_resize_dragging', { label: this.label, value: direction });
+  }
+
   async requestUserAttention(requestType) {
     let requestType_ = null;
     if (requestType) {

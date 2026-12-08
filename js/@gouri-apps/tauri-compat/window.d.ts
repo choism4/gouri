@@ -3,6 +3,9 @@ import type { DragDropEvent } from './webview.js';
 
 export type Theme = 'light' | 'dark';
 
+export type ResizeDirection =
+  | 'East' | 'North' | 'NorthEast' | 'NorthWest' | 'South' | 'SouthEast' | 'SouthWest' | 'West';
+
 export type CursorIcon =
   | 'default' | 'crosshair' | 'hand' | 'arrow' | 'move' | 'text' | 'wait' | 'help' | 'progress'
   | 'notAllowed' | 'contextMenu' | 'cell' | 'verticalText' | 'alias' | 'copy' | 'noDrop'
@@ -133,6 +136,7 @@ export declare class Window {
   setDecorations(decorations: boolean): Promise<void>;
   requestUserAttention(requestType: UserAttentionType | null): Promise<void>;
   startDragging(): Promise<void>;
+  startResizeDragging(direction: ResizeDirection): Promise<void>;
   onMoved(handler: EventCallback<PhysicalPosition>): Promise<UnlistenFn>;
   onResized(handler: EventCallback<PhysicalSize>): Promise<UnlistenFn>;
   onCloseRequested(handler: (event: CloseRequestedEvent) => void | Promise<void>): Promise<UnlistenFn>;
