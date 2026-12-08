@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"runtime"
 	"strconv"
@@ -470,6 +471,10 @@ func (p *Plugin) handleIsRegistered(_ context.Context, payload json.RawMessage) 
 
 // Package-level convenience wrappers backed by a default Plugin instance.
 var defaultPlugin = New()
+
+// ErrShortcutAlreadyRegistered is wrapped by backends when the OS refuses a shortcut
+// because another application already owns it.
+var ErrShortcutAlreadyRegistered = errors.New("shortcut already registered")
 
 func Register(shortcut string, handler Handler) error {
 	return defaultPlugin.RegisterShortcut(shortcut, handler)
