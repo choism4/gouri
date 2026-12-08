@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
@@ -72,6 +73,7 @@ func runTerminateChild(logger *slog.Logger) int {
 // otherwise AppKit terminates the process after applicationWillTerminate:
 // tears down windows, as in tao.
 func TestDarwinTerminateHonoursExitRequested(t *testing.T) {
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
