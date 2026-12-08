@@ -1084,15 +1084,29 @@ func (a *App) IsWindowVisible(label string) (bool, error) {
 	return w.IsVisible(), nil
 }
 
-// CloseWindow closes the window matching label without emitting
-// tauri://close-requested, as on darwin and linux. The close-requested flow runs
-// for user-initiated closes: the title-bar button (WM_CLOSE) and DOM window.close().
+// CloseWindow asks the window matching label to close, exactly as its title-bar
+// close button does (Tauri Window::close): WM_CLOSE runs the close-requested flow,
+// which emits tauri://close-requested and keeps the window when a JS
+// onCloseRequested listener or OnWindowCloseRequested intercepts it. darwin and
+// linux behave the same. DestroyWindow closes without the event. The request is
+// posted, so it is handled by the message loop and never nested in a caller's
+// callback; before Run starts the window is closed directly.
 func (a *App) CloseWindow(label string) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
 		return fmt.Errorf("window %q not found", label)
 	}
-	return w.Close()
+	if !a.running.Load() {
+		return w.Close()
+	}
+	hwnd := w.HWND()
+	if hwnd == 0 {
+		return ErrWindowClosed
+	}
+	if r, _, err := procPostMessageW.Call(hwnd, WM_CLOSE, 0, 0); r == 0 {
+		return fmt.Errorf("windows: PostMessage(WM_CLOSE) to %q: %v", label, err)
+	}
+	return nil
 }
 
 // DestroyWindow force-closes the window matching label, bypassing close-requested handlers.
