@@ -407,6 +407,12 @@ func (t *TrayIcon) dispatchClickAt(button, buttonState string, pos *Position, re
 	t.dispatchEvent(ev)
 }
 
+// dispatchPointerEvent reports the cursor entering, moving over or leaving the icon
+// (Tauri's TrayIconEvent::Enter/Move/Leave, which carry no button).
+func (t *TrayIcon) dispatchPointerEvent(kind EventType, pos *Position, rect *Rect) {
+	t.dispatchEvent(Event{ID: t.id, Type: kind, Position: pos, Rect: rect})
+}
+
 func (t *TrayIcon) dispatchEvent(ev Event) {
 	t.mu.RLock()
 	handlers := append([]ClickHandler(nil), t.clickHandlers...)

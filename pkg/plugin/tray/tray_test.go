@@ -315,3 +315,35 @@ func TestTrayPluginIPCCommands(t *testing.T) {
 		t.Fatalf("expected nil after remove, got %v", got)
 	}
 }
+
+// Enter/Move/Leave are serialized like Tauri's TrayIconEvent: id, type, position and
+// rect, with no button fields.
+func TestPointerEventsSerializeLikeTauri(t *testing.T) {
+	icon, err := New(Options{ID: "hover", Backend: newMockTrayBackend()})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	var got []Event
+	icon.OnClick(func(ev Event) { got = append(got, ev) })
+	rect := &Rect{Position: Position{X: 100, Y: 0}, Size: Size{Width: 44, Height: 44}}
+	for _, kind := range []EventType{EventEnter, EventMove, EventLeave} {
+		icon.dispatchPointerEvent(kind, &Position{X: 110, Y: 20}, rect)
+	}
+	if len(got) != 3 || got[0].Type != EventEnter || got[1].Type != EventMove || got[2].Type != EventLeave {
+		t.Fatalf("events = %+v, want Enter, Move, Leave", got)
+	}
+	raw, err := json.Marshal(got[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m["button"]; ok {
+		t.Errorf("Enter payload has a button field: %s", raw)
+	}
+	if m["id"] != "hover" || m["type"] != "Enter" || m["position"] == nil || m["rect"] == nil {
+		t.Errorf("Enter payload = %s, want id, type, position and rect", raw)
+	}
+}
