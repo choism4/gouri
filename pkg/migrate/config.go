@@ -605,7 +605,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			},
 		},
 		Bundle: core.BundleConfig{
-			Icon:       bundleIcons,
+			Icon:        bundleIcons,
 			Frameworks:  bundleFrameworks,
 			Resources:   bundleResources,
 			ExternalBin: bundleExternalBin,

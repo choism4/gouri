@@ -103,7 +103,7 @@ type mockWindowController struct {
 	dragCalls      []string
 	toggleMaxCalls []string
 	focusCalls     []string
-	emitCalls []struct {
+	emitCalls      []struct {
 		label   string
 		event   string
 		payload any
