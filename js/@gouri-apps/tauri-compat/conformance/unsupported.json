@@ -39,8 +39,6 @@
    "IconMenuItem": "no Gouri backend command yet",
    "MenuItem.prototype.setAccelerator": "no Gouri backend command yet",
    "NativeIcon": "no Gouri backend command yet",
-   "Submenu.prototype.setAsHelpMenuForNSApp": "no Gouri backend command yet",
-   "Submenu.prototype.setAsWindowsMenuForNSApp": "no Gouri backend command yet",
    "Submenu.prototype.setIcon": "no Gouri backend command yet",
    "itemFromKind": "no Gouri backend command yet"
   },
