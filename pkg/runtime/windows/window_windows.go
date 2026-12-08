@@ -49,7 +49,10 @@ type Window struct {
 	destroyedEmitted  atomic.Bool
 	hasFocusState     bool
 	fullscreen        bool
-	resizable         bool
+	// chrome holds the frame flags (tao WindowFlags RESIZABLE, MAXIMIZABLE,
+	// MINIMIZABLE, MARKER_DECORATIONS); closable is the SC_CLOSE menu state.
+	chrome            WindowChrome
+	closable          bool
 	savedStyle        uint32
 	savedRect         RECT
 	hwnd              uintptr
@@ -634,25 +637,7 @@ func (w *Window) Center() error {
 
 // SetResizable enables or disables user resizing of the Win32 window.
 func (w *Window) SetResizable(resizable bool) error {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	hwnd := w.hwnd
-	w.resizable = resizable
-	w.mu.Unlock()
-
-	w.app.dispatchMainSync(func() {
-		curStyle := getWindowLongStyle(hwnd)
-		nextStyle := ComputeNextResizableStyle(curStyle, resizable)
-		w.mu.Lock()
-		w.style = nextStyle
-		w.mu.Unlock()
-		setWindowLongStyle(hwnd, nextStyle)
-		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
-	})
-	return nil
+	return w.setChrome(func(c *WindowChrome) { c.Resizable = resizable })
 }
 
 // SetMinSize sets the minimum inner (client) size in physical pixels, enforced in
@@ -725,26 +710,7 @@ func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
 
 // SetDecorations enables or disables the native Win32 title bar and window frame chrome.
 func (w *Window) SetDecorations(decorations bool) error {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	hwnd := w.hwnd
-	resizable := w.resizable
-	w.mu.Unlock()
-
-	w.app.dispatchMainSync(func() {
-		curStyle := getWindowLongStyle(hwnd)
-		nextStyle := ComputeNextDecorationsStyle(curStyle, decorations, resizable)
-		w.mu.Lock()
-		w.style = nextStyle
-		w.mu.Unlock()
-		setWindowLongStyle(hwnd, nextStyle)
-		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
-		w.resizeWebViewToClient()
-	})
-	return nil
+	return w.setChrome(func(c *WindowChrome) { c.Decorated = decorations })
 }
 
 // closeRequested runs the close-requested flow shared by WM_CLOSE (close button,
@@ -1134,15 +1100,13 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		Resizable:   opts.Resizable,
 		HiddenTitle: opts.HiddenTitle,
 	})
-	if !opts.HasDecorations() {
-		style = ComputeNextDecorationsStyle(style, false, opts.Resizable)
+	chrome := WindowChrome{
+		Decorated:   opts.HasDecorations(),
+		Resizable:   opts.Resizable,
+		Maximizable: opts.IsMaximizable(),
+		Minimizable: opts.IsMinimizable(),
 	}
-	if !opts.IsMaximizable() {
-		style &^= WS_MAXIMIZEBOX
-	}
-	if !opts.IsMinimizable() {
-		style &^= WS_MINIMIZEBOX
-	}
+	style = ComputeChromeStyle(style, chrome)
 	screenW, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
 	screenH, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
 	exStyle, _, _ := ComputeCreateWindowParams(a.smokeTest, opts.Width, opts.Height, int(screenW), int(screenH))
@@ -1206,7 +1170,8 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		wantVis:    opts.IsVisible(),
 		userAgent:  ua,
 		disableIPC: opts.DisableIPC,
-		resizable:  opts.Resizable,
+		chrome:     chrome,
+		closable:   true,
 		hwnd:       hwnd,
 	}
 

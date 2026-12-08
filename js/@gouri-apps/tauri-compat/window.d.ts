@@ -87,6 +87,15 @@ export declare class Window {
   scaleFactor(): Promise<number>;
   setTheme(theme?: Theme | null): Promise<void>;
   setResizable(resizable: boolean): Promise<void>;
+  isResizable(): Promise<boolean>;
+  isDecorated(): Promise<boolean>;
+  isAlwaysOnTop(): Promise<boolean>;
+  isMaximizable(): Promise<boolean>;
+  isMinimizable(): Promise<boolean>;
+  isClosable(): Promise<boolean>;
+  setMaximizable(maximizable: boolean): Promise<void>;
+  setMinimizable(minimizable: boolean): Promise<void>;
+  setClosable(closable: boolean): Promise<void>;
   setAlwaysOnTop(alwaysOnTop: boolean): Promise<void>;
   setDecorations(decorations: boolean): Promise<void>;
   startDragging(): Promise<void>;

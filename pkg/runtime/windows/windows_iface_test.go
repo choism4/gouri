@@ -26,5 +26,6 @@ func TestWindowsCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.WindowOuterPositionController = (*winrt.App)(nil)
 	var _ plugin.WindowThemeController = (*winrt.App)(nil)
 	var _ plugin.WindowChromeController = (*winrt.App)(nil)
+	var _ plugin.WindowFlagsController = (*winrt.App)(nil)
 	var _ plugin.FullWindowController = (*winrt.App)(nil)
 }

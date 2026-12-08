@@ -39,24 +39,39 @@ func TestParseWMMove(t *testing.T) {
 	}
 }
 
-func TestComputeNextResizableAndDecorationsStyle(t *testing.T) {
+func TestComputeChromeStyle(t *testing.T) {
 	style := uint32(WS_OVERLAPPEDWINDOW)
-	nonRes := ComputeNextResizableStyle(style, false)
-	if nonRes&(WS_THICKFRAME|WS_MAXIMIZEBOX) != 0 {
-		t.Fatalf("expected WS_THICKFRAME|WS_MAXIMIZEBOX cleared, got 0x%x", nonRes)
-	}
-	res := ComputeNextResizableStyle(nonRes, true)
-	if res&(WS_THICKFRAME|WS_MAXIMIZEBOX) != (WS_THICKFRAME | WS_MAXIMIZEBOX) {
-		t.Fatalf("expected WS_THICKFRAME|WS_MAXIMIZEBOX set, got 0x%x", res)
+	all := WindowChrome{Decorated: true, Resizable: true, Maximizable: true, Minimizable: true}
+	if got := ComputeChromeStyle(style, all); got&WS_OVERLAPPEDWINDOW != WS_OVERLAPPEDWINDOW || got&WS_POPUP != 0 {
+		t.Fatalf("all flags: got 0x%x, want WS_OVERLAPPEDWINDOW", got)
 	}
 
-	borderless := ComputeNextDecorationsStyle(style, false, true)
-	if borderless&WS_CAPTION != 0 || borderless&WS_POPUP == 0 {
-		t.Fatalf("expected borderless popup style, got 0x%x", borderless)
+	// Like tao, resizable only owns the sizing border: a fixed-size window
+	// keeps its maximize box until maximizable is cleared.
+	fixed := all
+	fixed.Resizable = false
+	got := ComputeChromeStyle(style, fixed)
+	if got&WS_THICKFRAME != 0 || got&WS_MAXIMIZEBOX == 0 {
+		t.Fatalf("resizable=false: got 0x%x, want no WS_THICKFRAME and WS_MAXIMIZEBOX kept", got)
 	}
-	decorated := ComputeNextDecorationsStyle(borderless, true, true)
-	if decorated&WS_CAPTION == 0 || decorated&WS_POPUP != 0 || decorated&WS_THICKFRAME == 0 {
-		t.Fatalf("expected decorated resizable style, got 0x%x", decorated)
+
+	noMax := all
+	noMax.Maximizable = false
+	if got := ComputeChromeStyle(style, noMax); got&WS_MAXIMIZEBOX != 0 || got&WS_THICKFRAME == 0 || got&WS_MINIMIZEBOX == 0 {
+		t.Fatalf("maximizable=false: got 0x%x, want only WS_MAXIMIZEBOX cleared", got)
+	}
+	noMin := all
+	noMin.Minimizable = false
+	if got := ComputeChromeStyle(style, noMin); got&WS_MINIMIZEBOX != 0 || got&WS_MAXIMIZEBOX == 0 {
+		t.Fatalf("minimizable=false: got 0x%x, want only WS_MINIMIZEBOX cleared", got)
+	}
+
+	borderless := ComputeChromeStyle(style|WS_VISIBLE, WindowChrome{Resizable: true, Maximizable: true, Minimizable: true})
+	if borderless&(WS_CAPTION|WS_THICKFRAME|WS_SYSMENU) != 0 || borderless&WS_POPUP == 0 || borderless&WS_VISIBLE == 0 {
+		t.Fatalf("undecorated: got 0x%x, want a visible borderless popup", borderless)
+	}
+	if back := ComputeChromeStyle(borderless, all); back&WS_POPUP != 0 || back&WS_OVERLAPPEDWINDOW != WS_OVERLAPPEDWINDOW {
+		t.Fatalf("redecorated: got 0x%x, want WS_OVERLAPPEDWINDOW without WS_POPUP", back)
 	}
 }
 
