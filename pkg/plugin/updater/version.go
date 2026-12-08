@@ -92,7 +92,7 @@ func buildMetadata(v string) string {
 // ValidateVersion reports whether v is a SemVer 2.0.0 version. A leading "v" is
 // accepted, as tauri-plugin-updater strips it from manifest versions before parsing.
 func ValidateVersion(v string) error {
-	s := strings.TrimLeft(strings.TrimSpace(v), "v")
+	s := trimVersionPrefix(strings.TrimSpace(v))
 	if s == "" {
 		return fmt.Errorf("empty version")
 	}
@@ -118,6 +118,12 @@ func ValidateVersion(v string) error {
 		}
 	}
 	return nil
+}
+
+// trimVersionPrefix strips leading "v"s, as tauri-plugin-updater's
+// trim_start_matches('v') does, so validation and comparison read the same version.
+func trimVersionPrefix(s string) string {
+	return strings.TrimLeft(s, "v")
 }
 
 func validateIdentifiers(s string, noLeadingZeros bool) error {

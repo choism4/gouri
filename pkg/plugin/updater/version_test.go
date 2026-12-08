@@ -158,3 +158,14 @@ func TestValidateVersion(t *testing.T) {
 		}
 	}
 }
+
+// ValidateVersion and CompareVersions read the same version: both strip leading "v"s
+// like tauri-plugin-updater's trim_start_matches('v'), and neither strips "V".
+func TestVersionPrefixIsTrimmedConsistently(t *testing.T) {
+	if updater.ValidateVersion("vv1.2.3") != nil || updater.CompareVersions("vv1.2.3", "1.2.3") != 0 {
+		t.Fatal(`"vv1.2.3" must validate and equal 1.2.3`)
+	}
+	if updater.ValidateVersion("V1.2.3") == nil {
+		t.Fatal(`"V1.2.3" must not validate`)
+	}
+}

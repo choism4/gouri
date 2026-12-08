@@ -1113,8 +1113,7 @@ type semverParts struct {
 
 func parseSemver(raw string) semverParts {
 	s := strings.TrimSpace(raw)
-	s = strings.TrimPrefix(s, "v")
-	s = strings.TrimPrefix(s, "V")
+	s = trimVersionPrefix(s)
 	if idx := strings.IndexByte(s, '+'); idx >= 0 {
 		s = s[:idx]
 	}
