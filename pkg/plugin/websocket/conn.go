@@ -108,9 +108,12 @@ func dial(ctx context.Context, u *url.URL, headers nethttp.Header, lim limits, t
 	keyBytes := make([]byte, 16)
 	_, _ = rand.Read(keyBytes)
 	key := base64.StdEncoding.EncodeToString(keyBytes)
+	// The request target is the canonical URL's path and query as they are
+	// already escaped; Request.Write sends RequestURI().
+	target := &url.URL{Path: u.Path, RawPath: u.RawPath, RawQuery: u.RawQuery}
 	req := &nethttp.Request{
 		Method:     nethttp.MethodGet,
-		URL:        &url.URL{Path: u.EscapedPath(), RawPath: u.RawPath, RawQuery: u.RawQuery},
+		URL:        target,
 		Proto:      "HTTP/1.1",
 		ProtoMajor: 1,
 		ProtoMinor: 1,
