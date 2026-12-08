@@ -3,6 +3,7 @@
 package gate4
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -562,4 +563,139 @@ func TestDragRegionMovesAndMaximizes(t *testing.T) {
 		return a.Geometry("main").Maximized
 	})
 	a.StayAlive(500 * time.Millisecond)
+}
+
+// TestTypingAfterActivationWithoutClick activates the main window through the
+// runtime (as the taskbar, Dock or Alt+Tab would) without clicking into the
+// page, then types: the keystrokes must reach the focused <input>. Before the
+// WebView2 focus forwarding fix, keyboard focus stayed on the parent window.
+func TestTypingAfterActivationWithoutClick(t *testing.T) {
+	guitest.Require(t)
+	a := Launch(t)
+	since := a.Mark()
+	a.Click("main", "#btn-open-second", osinput.Left, 1)
+	a.WaitObsSince(since, "second", "ready", nil, 15*time.Second)
+	a.Foreground("second")
+
+	a.Foreground("main") // runtime focus, no click into the page
+	var focused struct{ OK bool }
+	a.Page("main", "focus", map[string]string{"selector": "#text"}, &focused)
+	if !focused.OK {
+		t.Fatal("could not focus #text in the page")
+	}
+	since = a.Mark()
+	const typed = "abc"
+	if err := a.In.Type(typed); err != nil {
+		t.Fatal(err)
+	}
+	m := a.WaitObsSince(since, "main", "text.input", func(m Msg) bool { return strField(m, "value") == typed }, 8*time.Second)
+	if !boolField(m, "trusted") {
+		t.Fatalf("text.input not trusted: %s", m)
+	}
+	a.StayAlive(300 * time.Millisecond)
+}
+
+// TestDragRegionMovesWindow presses on an element whose mousedown calls
+// plugin:window|start_dragging (what data-tauri-drag-region does), drags with
+// the real pointer and requires the window to follow it.
+func TestDragRegionMovesWindow(t *testing.T) {
+	guitest.Require(t)
+	a := Launch(t)
+	p := a.Locate("main", "#drag-handle")
+	before := a.ContentRect("main")
+	const dx, dy = 80.0, 60.0
+	since := a.Mark()
+	if err := a.In.Move(p.X, p.Y); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if err := a.In.Down(osinput.Left, p.X, p.Y); err != nil {
+		t.Fatal(err)
+	}
+	a.WaitObsSince(since, "main", "drag-handle.mousedown", func(m Msg) bool { return boolField(m, "trusted") }, 5*time.Second)
+	// start_dragging is an IPC round trip after mousedown; give the native move
+	// loop time to begin while the button is still held.
+	time.Sleep(400 * time.Millisecond)
+	if err := osinput.Path(a.In, osinput.Left, p.X, p.Y, p.X+dx, p.Y+dy, 20, 30*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if err := a.In.Up(osinput.Left, p.X+dx, p.Y+dy); err != nil {
+		t.Fatal(err)
+	}
+	if m, ok := a.ObsSeen(since, "main", "drag-handle.error", 500*time.Millisecond); ok {
+		t.Fatalf("start_dragging failed: %s", m)
+	}
+	var after Rect
+	moved := func() bool {
+		after = a.ContentRect("main")
+		return math.Abs(after.X-before.X-dx) <= 8 && math.Abs(after.Y-before.Y-dy) <= 8
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !moved() {
+		if time.Now().After(deadline) {
+			t.Fatalf("window content moved by (%.0f, %.0f), want about (%.0f, %.0f); before %+v after %+v",
+				after.X-before.X, after.Y-before.Y, dx, dy, before, after)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	a.StayAlive(500 * time.Millisecond)
+}
+
+// TestCloseButtonRequestsClose closes the second window through the native
+// window chrome (the title-bar close button on macOS and Windows, the window
+// manager's Alt+F4 on Linux) while its page listens like onCloseRequested:
+// tauri://close-requested must reach the page and the window must stay open
+// until the page destroys it.
+func TestCloseButtonRequestsClose(t *testing.T) {
+	guitest.Require(t)
+	a := Launch(t)
+	since := a.Mark()
+	a.Click("main", "#btn-open-second", osinput.Left, 1)
+	a.WaitObsSince(since, "second", "ready", nil, 15*time.Second)
+	var armed struct {
+		Armed bool
+		Error string
+	}
+	a.Page("second", "armClose", nil, &armed)
+	if !armed.Armed {
+		t.Fatalf("arming the close listener failed: %s", armed.Error)
+	}
+
+	since = a.Mark()
+	if runtime.GOOS == "linux" {
+		a.Foreground("second")
+		if err := a.In.Press(osinput.KeyF4, osinput.Alt); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		var btn struct{ X, Y float64 }
+		if err := jsonInto(a.MustCall("second", "close-button", nil), &btn); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.In.Move(btn.X, btn.Y); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(300 * time.Millisecond) // let the button's hover state settle
+		if err := a.In.Click(osinput.Left, btn.X, btn.Y, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.WaitObsSince(since, "second", "close.requested", nil, 8*time.Second)
+	a.StayAlive(time.Second)
+	var labels []string
+	if err := jsonInto(a.MustCall("main", "windows", nil), &labels); err != nil {
+		t.Fatal(err)
+	}
+	if len(labels) != 2 {
+		t.Fatalf("windows after a prevented close = %v, want main and second", labels)
+	}
+
+	a.Page("second", "destroy", nil, nil)
+	Eventually(t, 8*time.Second, "second window destroyed", func() bool {
+		var ls []string
+		_ = jsonInto(a.MustCall("main", "windows", nil), &ls)
+		return len(ls) == 1 && ls[0] == "main"
+	})
+	a.StayAlive(time.Second)
 }

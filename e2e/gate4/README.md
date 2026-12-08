@@ -79,6 +79,9 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestBlobDownload` | click a button creating `<a download href=blob:>` | download hook requested + finished, file content on disk |
 | `TestRangeServedPlayer` | click a button loading `<video src="asset/sample.wav">` | metadata (60 s), seek, at least one `206` with `Content-Range` from the scheme |
 | `TestDragRegionMovesAndMaximizes` | press and drag on `data-tauri-drag-region`, double-click it | window follows the pointer (native drag started from the page), double-click maximizes |
+| `TestTypingAfterActivationWithoutClick` | activate the window through the runtime, then type (no click into the page) | trusted `input` with the typed text reaches the focused `<input>` |
+| `TestDragRegionMovesWindow` | press on an element whose `mousedown` calls `start_dragging`, drag, release | the window's content area moves with the pointer |
+| `TestCloseButtonRequestsClose` | title-bar close button (macOS, Windows) or the window manager's `Alt+F4` (Linux) on the second window | `tauri://close-requested` reaches the listening page, the window stays until the page destroys it, main survives |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
 ## Coordinates

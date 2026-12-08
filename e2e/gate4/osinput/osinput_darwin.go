@@ -235,7 +235,7 @@ var macKeyCodes = map[rune]uint16{
 
 var macNamedKeys = map[Key]uint16{
 	KeyReturn: 36, KeyTab: 48, KeySpace: 49, KeyBackspace: 51, KeyEscape: 53,
-	KeyLeft: 123, KeyRight: 124, KeyF11: 103,
+	KeyLeft: 123, KeyRight: 124, KeyF11: 103, KeyF4: 118,
 }
 
 var macModKeys = []struct {

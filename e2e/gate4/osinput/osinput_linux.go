@@ -193,7 +193,7 @@ func (x *x11Injector) Scroll(px, py float64, dy int) error {
 
 var x11NamedKeys = map[Key]uint64{
 	KeyReturn: 0xff0d, KeyEscape: 0xff1b, KeyBackspace: 0xff08, KeyTab: 0xff09, KeySpace: 0x20,
-	KeyLeft: 0xff51, KeyRight: 0xff53, KeyF11: 0xffc8,
+	KeyLeft: 0xff51, KeyRight: 0xff53, KeyF11: 0xffc8, KeyF4: 0xffc1,
 }
 
 var x11ModKeys = []struct {

@@ -197,7 +197,7 @@ func (w *winInjector) Scroll(x, y float64, dy int) error {
 
 var winNamedKeys = map[Key]uint16{
 	KeyReturn: 0x0D, KeyEscape: 0x1B, KeyBackspace: 0x08, KeyTab: 0x09, KeySpace: 0x20,
-	KeyLeft: 0x25, KeyRight: 0x27, KeyF11: 0x7A,
+	KeyLeft: 0x25, KeyRight: 0x27, KeyF11: 0x7A, KeyF4: 0x73,
 }
 
 var winModKeys = []struct {

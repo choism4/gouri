@@ -250,6 +250,15 @@
 
   // ---- Driver command channel ---------------------------------------------------------
   function reply(id, data) { return G.invoke("gate4_reply", { id: id, data: data }); }
+  // Window drag region: what Tauri's data-tauri-drag-region does on mousedown.
+  $("#drag-handle").addEventListener("mousedown", function (e) {
+    if (e.button !== 0) { return; }
+    obs("drag-handle.mousedown", { trusted: e.isTrusted });
+    T.invoke("plugin:window|start_dragging", { label: label })
+      .then(function () { obs("drag-handle.started", {}); })
+      .catch(function (err) { obs("drag-handle.error", { message: String(err) }); });
+  });
+
   var handlers = {
     rect: function (a) {
       var el = document.querySelector(a.selector);
