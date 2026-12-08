@@ -117,3 +117,25 @@ func TestDragDropControllerIgnoresNonFileDrags(t *testing.T) {
 		t.Fatalf("drop of non-file data must be left to WebKit")
 	}
 }
+
+func TestGeometryScaleConversions(t *testing.T) {
+	for _, tc := range []struct {
+		logical int
+		scale   float64
+		phys    int
+	}{{400, 1, 400}, {400, 2, 800}, {-37, 2, -74}, {3, 3, 9}} {
+		if got := logicalToPhysical(tc.logical, tc.scale); got != tc.phys {
+			t.Fatalf("logicalToPhysical(%d, %v) = %d, want %d", tc.logical, tc.scale, got, tc.phys)
+		}
+		if got := physicalToLogical(tc.phys, tc.scale); int(got) != tc.logical {
+			t.Fatalf("physicalToLogical(%d, %v) = %d, want %d", tc.phys, tc.scale, got, tc.logical)
+		}
+	}
+	// Odd physical values round to the nearest logical pixel like tao.
+	if got := physicalToLogical(801, 2); got != 401 {
+		t.Fatalf("physicalToLogical(801, 2) = %d, want 401", got)
+	}
+	if got := logicalToPhysical(10, 0); got != 10 {
+		t.Fatalf("zero scale must fall back to 1, got %d", got)
+	}
+}

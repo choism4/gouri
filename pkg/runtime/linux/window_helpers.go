@@ -3,6 +3,7 @@ package linux
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
 	"strings"
 )
@@ -18,6 +19,23 @@ const (
 	// GLib G_TYPE_BOOLEAN fundamental type (5 << 2 = 20).
 	gTypeBoolean uintptr = 5 << 2
 )
+
+// logicalToPhysical converts a GTK logical coordinate to physical pixels.
+func logicalToPhysical(v int, scale float64) int {
+	if scale <= 0 {
+		scale = 1
+	}
+	return int(math.Round(float64(v) * scale))
+}
+
+// physicalToLogical converts physical pixels to the GTK logical coordinate
+// GTK setters take, rounding like tao's to_logical::<i32>.
+func physicalToLogical(v int, scale float64) int32 {
+	if scale <= 0 {
+		scale = 1
+	}
+	return int32(math.Round(float64(v) / scale))
+}
 
 // DragDropPosition represents a 2D cursor position during a native OS file drag-and-drop operation.
 type DragDropPosition struct {

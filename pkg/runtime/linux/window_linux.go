@@ -577,7 +577,20 @@ func ensureConfigureTrampoline() uintptr {
 			windowRegistryMu.RUnlock()
 			if win != nil && eventPtr != 0 {
 				ev := (*gdkEventConfigure)(ptrFromUintptr(eventPtr))
-				win.handleConfigure(int(ev.X), int(ev.Y), int(ev.Width), int(ev.Height))
+				x, y, width, height := int(ev.X), int(ev.Y), int(ev.Width), int(ev.Height)
+				if gtkWin, _, ok := win.liveHandles(); ok {
+					// Report the same inner size InnerSize returns and SetSize
+					// takes (the configure size includes client-side shadows).
+					if win.libs.gtkWindowGetSize != nil {
+						var gw, gh int32
+						win.libs.gtkWindowGetSize(gtkWin, &gw, &gh)
+						width, height = int(gw), int(gh)
+					}
+					scale := win.scaleOnMain(gtkWin)
+					x, y = logicalToPhysical(x, scale), logicalToPhysical(y, scale)
+					width, height = logicalToPhysical(width, scale), logicalToPhysical(height, scale)
+				}
+				win.handleConfigure(x, y, width, height)
 			}
 			return 0
 		})
@@ -877,7 +890,8 @@ func (w *Window) SetTitle(title string) {
 	})
 }
 
-// SetSize resizes the native GtkWindow on the main thread.
+// SetSize resizes the native GtkWindow's inner (client) area to width x height
+// physical pixels on the main thread.
 func (w *Window) SetSize(width, height int) {
 	if width <= 0 || height <= 0 {
 		return
@@ -894,7 +908,8 @@ func (w *Window) SetSize(width, height int) {
 		if !ok {
 			return
 		}
-		w.libs.gtkWindowResize(gtkWin, int32(width), int32(height))
+		scale := w.scaleOnMain(gtkWin)
+		w.libs.gtkWindowResize(gtkWin, physicalToLogical(width, scale), physicalToLogical(height, scale))
 	})
 }
 
@@ -979,7 +994,9 @@ func (w *Window) IsVisible() bool {
 	return visible
 }
 
-// SetPosition moves the native GtkWindow to (x, y) on the main thread.
+// SetPosition moves the native GtkWindow's outer frame top-left corner to
+// (x, y) physical pixels on the main thread (gtk_window_move positions the
+// frame with the default north-west gravity, like tao's set_outer_position).
 func (w *Window) SetPosition(x, y int) error {
 	w.mu.Lock()
 	if w.closed || w.gtkWin == 0 {
@@ -993,7 +1010,8 @@ func (w *Window) SetPosition(x, y int) error {
 		if !ok {
 			return
 		}
-		w.libs.gtkWindowMove(gtkWin, int32(x), int32(y))
+		scale := w.scaleOnMain(gtkWin)
+		w.libs.gtkWindowMove(gtkWin, physicalToLogical(x, scale), physicalToLogical(y, scale))
 	})
 	return nil
 }
@@ -1288,134 +1306,120 @@ func (w *Window) IsFocused() bool {
 	return focused
 }
 
-// InnerSize returns the content area width and height of the native GtkWindow.
+// InnerSize returns the client area size in physical pixels. It reads
+// gtk_window_get_size, the same logical size gtk_window_resize takes, so a
+// get -> SetSize round trip is stable (the web view allocation would shrink
+// the window by the menu bar height on every round trip).
 func (w *Window) InnerSize() (int, int) {
-	w.mu.Lock()
-	if w.closed || w.gtkWin == 0 {
-		w.mu.Unlock()
-		return 0, 0
-	}
-	w.mu.Unlock()
-
 	var width, height int
-	DispatchMainSync(func() {
-		gtkWin, wv, ok := w.liveHandles()
-		if !ok {
-			return
-		}
-		if wv != 0 && w.libs.gtkWidgetGetAllocatedWidth != nil && w.libs.gtkWidgetGetAllocatedHeight != nil {
-			aw := int(w.libs.gtkWidgetGetAllocatedWidth(wv))
-			ah := int(w.libs.gtkWidgetGetAllocatedHeight(wv))
-			if aw > 0 && ah > 0 {
-				width, height = aw, ah
-				return
-			}
-		}
+	w.readGeometry(func(gtkWin uintptr, scale float64) {
 		if w.libs.gtkWindowGetSize != nil {
 			var gw, gh int32
 			w.libs.gtkWindowGetSize(gtkWin, &gw, &gh)
-			width, height = int(gw), int(gh)
+			width, height = logicalToPhysical(int(gw), scale), logicalToPhysical(int(gh), scale)
 		}
 	})
 	return width, height
 }
 
-// OuterSize returns the full window frame width and height of the native GtkWindow.
+// OuterSize returns the window frame size (including window-manager
+// decorations) in physical pixels, from gdk_window_get_frame_extents like tao.
 func (w *Window) OuterSize() (int, int) {
-	w.mu.Lock()
-	if w.closed || w.gtkWin == 0 {
-		w.mu.Unlock()
-		return 0, 0
-	}
-	w.mu.Unlock()
-
 	var width, height int
-	DispatchMainSync(func() {
-		gtkWin, _, ok := w.liveHandles()
-		if !ok {
+	w.readGeometry(func(gtkWin uintptr, scale float64) {
+		if rect, ok := w.frameExtentsOnMain(gtkWin); ok && rect.Width > 0 && rect.Height > 0 {
+			width, height = logicalToPhysical(int(rect.Width), scale), logicalToPhysical(int(rect.Height), scale)
 			return
-		}
-		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetFrameExtents != nil {
-			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
-				var rect gdkRectangle
-				w.libs.gdkWindowGetFrameExtents(gdkWin, &rect)
-				if rect.Width > 0 && rect.Height > 0 {
-					width, height = int(rect.Width), int(rect.Height)
-					return
-				}
-			}
 		}
 		if w.libs.gtkWindowGetSize != nil {
 			var gw, gh int32
 			w.libs.gtkWindowGetSize(gtkWin, &gw, &gh)
-			width, height = int(gw), int(gh)
+			width, height = logicalToPhysical(int(gw), scale), logicalToPhysical(int(gh), scale)
 		}
 	})
 	return width, height
 }
 
-// InnerPosition returns the content area origin (x, y) on screen.
+// InnerPosition returns the client area's top-left corner in physical pixels
+// relative to the top-left of the primary screen.
 func (w *Window) InnerPosition() (int, int) {
-	w.mu.Lock()
-	if w.closed || w.gtkWin == 0 {
-		w.mu.Unlock()
-		return 0, 0
-	}
-	w.mu.Unlock()
-
 	var x, y int
-	DispatchMainSync(func() {
-		gtkWin, _, ok := w.liveHandles()
-		if !ok {
-			return
-		}
+	w.readGeometry(func(gtkWin uintptr, scale float64) {
 		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetOrigin != nil {
 			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
 				var gx, gy int32
 				w.libs.gdkWindowGetOrigin(gdkWin, &gx, &gy)
-				x, y = int(gx), int(gy)
+				x, y = logicalToPhysical(int(gx), scale), logicalToPhysical(int(gy), scale)
 				return
 			}
 		}
 		if w.libs.gtkWindowGetPosition != nil {
 			var gx, gy int32
 			w.libs.gtkWindowGetPosition(gtkWin, &gx, &gy)
-			x, y = int(gx), int(gy)
+			x, y = logicalToPhysical(int(gx), scale), logicalToPhysical(int(gy), scale)
 		}
 	})
 	return x, y
 }
 
-// OuterPosition returns the outer window frame origin (x, y) on screen.
+// OuterPosition returns the window frame's top-left corner in physical pixels;
+// SetPosition takes the same coordinates.
 func (w *Window) OuterPosition() (int, int) {
-	w.mu.Lock()
-	if w.closed || w.gtkWin == 0 {
-		w.mu.Unlock()
-		return 0, 0
-	}
-	w.mu.Unlock()
-
 	var x, y int
+	w.readGeometry(func(gtkWin uintptr, scale float64) {
+		if rect, ok := w.frameExtentsOnMain(gtkWin); ok {
+			x, y = logicalToPhysical(int(rect.X), scale), logicalToPhysical(int(rect.Y), scale)
+			return
+		}
+		if w.libs.gtkWindowGetPosition != nil {
+			var gx, gy int32
+			w.libs.gtkWindowGetPosition(gtkWin, &gx, &gy)
+			x, y = logicalToPhysical(int(gx), scale), logicalToPhysical(int(gy), scale)
+		}
+	})
+	return x, y
+}
+
+// readGeometry runs fn on the GTK main thread with the live GtkWindow and its
+// current scale factor; it does nothing for closed windows.
+func (w *Window) readGeometry(fn func(gtkWin uintptr, scale float64)) {
+	w.mu.Lock()
+	closed := w.closed || w.gtkWin == 0
+	w.mu.Unlock()
+	if closed {
+		return
+	}
 	DispatchMainSync(func() {
 		gtkWin, _, ok := w.liveHandles()
 		if !ok {
 			return
 		}
-		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetFrameExtents != nil {
-			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
-				var rect gdkRectangle
-				w.libs.gdkWindowGetFrameExtents(gdkWin, &rect)
-				x, y = int(rect.X), int(rect.Y)
-				return
-			}
-		}
-		if w.libs.gtkWindowGetPosition != nil {
-			var gx, gy int32
-			w.libs.gtkWindowGetPosition(gtkWin, &gx, &gy)
-			x, y = int(gx), int(gy)
-		}
+		fn(gtkWin, w.scaleOnMain(gtkWin))
 	})
-	return x, y
+}
+
+func (w *Window) frameExtentsOnMain(gtkWin uintptr) (gdkRectangle, bool) {
+	var rect gdkRectangle
+	if w.libs.gtkWidgetGetWindow == nil || w.libs.gdkWindowGetFrameExtents == nil {
+		return rect, false
+	}
+	gdkWin := w.libs.gtkWidgetGetWindow(gtkWin)
+	if gdkWin == 0 {
+		return rect, false
+	}
+	w.libs.gdkWindowGetFrameExtents(gdkWin, &rect)
+	return rect, true
+}
+
+// scaleOnMain returns the GtkWindow's integer GDK scale factor (1 when unknown).
+// Must run on the GTK main thread.
+func (w *Window) scaleOnMain(gtkWin uintptr) float64 {
+	if gtkWin != 0 && w.libs.gtkWidgetGetScaleFactor != nil {
+		if sf := w.libs.gtkWidgetGetScaleFactor(gtkWin); sf > 0 {
+			return float64(sf)
+		}
+	}
+	return 1.0
 }
 
 // ScaleFactor returns the display scale factor of the native GtkWindow.
@@ -1480,7 +1484,7 @@ func (w *Window) SetResizable(resizable bool) error {
 	return nil
 }
 
-// SetMinSize updates the minimum size request on the native GtkWindow.
+// SetMinSize sets the minimum inner size in physical pixels (0 clears an axis).
 func (w *Window) SetMinSize(width, height int) error {
 	if width < 0 || height < 0 {
 		return fmt.Errorf("linux: min size must be non-negative (%d, %d)", width, height)
@@ -1492,18 +1496,18 @@ func (w *Window) SetMinSize(width, height int) error {
 	}
 	w.mu.Unlock()
 
-	minW := int32(width)
-	minH := int32(height)
-	if minW == 0 {
-		minW = -1
-	}
-	if minH == 0 {
-		minH = -1
-	}
 	DispatchMainSync(func() {
 		gtkWin, _, ok := w.liveHandles()
 		if !ok {
 			return
+		}
+		scale := w.scaleOnMain(gtkWin)
+		minW, minH := int32(-1), int32(-1)
+		if width > 0 {
+			minW = physicalToLogical(width, scale)
+		}
+		if height > 0 {
+			minH = physicalToLogical(height, scale)
 		}
 		w.libs.gtkWidgetSetSizeRequest(gtkWin, minW, minH)
 	})
@@ -1629,6 +1633,7 @@ func (w *Window) handleFocusChanged(focused bool) {
 	}
 }
 
+// handleConfigure emits tauri://move and tauri://resize; all values are physical pixels.
 func (w *Window) handleConfigure(x, y, width, height int) {
 	w.mu.Lock()
 	if w.closed {

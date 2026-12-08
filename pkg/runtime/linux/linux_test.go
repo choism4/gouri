@@ -45,6 +45,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunQueuedAfterDestroyChild())
 	case "drop_targets":
 		os.Exit(linuxrt.RunDropTargetsChild())
+	case "geometry":
+		os.Exit(linuxrt.RunGeometryChild())
 	default:
 		os.Exit(m.Run())
 	}
@@ -84,14 +86,14 @@ func TestLinuxWebViewIPCBinaryAndSmokePass(t *testing.T) {
 // runLinuxChild re-executes the test binary in child mode and returns its
 // combined output; GTK must own the process main thread, so live GTK
 // scenarios run in their own process.
-func runLinuxChild(t *testing.T, mode string) (string, error) {
+func runLinuxChild(t *testing.T, mode string, extraEnv ...string) (string, error) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
 	}
 	cmd := exec.Command(exe)
-	cmd.Env = append(os.Environ(), "GOURI_LINUX_SMOKE_CHILD="+mode)
+	cmd.Env = append(append(os.Environ(), "GOURI_LINUX_SMOKE_CHILD="+mode), extraEnv...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -116,6 +118,17 @@ func TestLinuxWebViewKeepsWebKitDropTargets(t *testing.T) {
 	out, err := runLinuxChild(t, "drop_targets")
 	if err != nil || !strings.Contains(out, "DROP_TARGETS_OK") {
 		t.Fatalf("web view drop target wiring is wrong (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxWindowGeometryIsPhysicalPixels runs at GDK_SCALE=2 and checks the
+// geometry contract: getters return physical pixels, setters take physical
+// pixels, and get -> set round trips are stable.
+func TestLinuxWindowGeometryIsPhysicalPixels(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "geometry", "GDK_SCALE=2")
+	if err != nil || !strings.Contains(out, "GEOMETRY_OK") {
+		t.Fatalf("window geometry does not follow the physical pixel contract (err=%v):\n%s", err, out)
 	}
 }
 

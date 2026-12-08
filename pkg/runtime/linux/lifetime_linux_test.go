@@ -287,3 +287,102 @@ func hasSignalHandler(w *Window, signal string) bool {
 	const gSignalMatchID, gSignalMatchData = 1 << 0, 1 << 4
 	return handlerFind(w.webView, gSignalMatchID|gSignalMatchData, sigID, 0, 0, 0, w.regID) != 0
 }
+
+// RunGeometryChild is a child-process scenario for the external TestMain. Run
+// it with GDK_SCALE=2: every getter and setter must use physical pixels with a
+// top-left origin, and get -> set round trips must not move or grow the
+// window (the window has a menu bar, which used to make InnerSize report the
+// web view allocation instead of the size SetSize applies).
+func RunGeometryChild() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	app, err := NewApp(
+		WithSmokeTest(30*time.Second),
+		WithMenu([]core.MenuItem{{Label: "File", Submenu: []core.MenuItem{{ID: "noop", Label: "Noop"}}}}),
+	)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "new app:", err)
+		return 2
+	}
+	cw, err := app.CreateWindow(core.WindowOptions{Label: "geo", Width: 400, Height: 300, Resizable: true})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "create window:", err)
+		return 2
+	}
+	w := cw.(*Window)
+
+	failures := 0
+	fail := func(format string, args ...any) {
+		failures++
+		fmt.Printf("GEOMETRY_FAIL: "+format+"\n", args...)
+	}
+	waitFor := func(desc string, cond func() bool) bool {
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			if cond() {
+				return true
+			}
+		}
+		fail("timed out waiting for %s", desc)
+		return false
+	}
+	sizeIs := func(wantW, wantH int) func() bool {
+		return func() bool { gw, gh := w.InnerSize(); return gw == wantW && gh == wantH }
+	}
+
+	go func() {
+		defer app.Quit()
+		if sf := w.ScaleFactor(); sf != 2 {
+			fail("ScaleFactor = %v, want 2 (run with GDK_SCALE=2)", sf)
+			return
+		}
+		if !waitFor("initial inner size 800x600 (400x300 logical at scale 2)", sizeIs(800, 600)) {
+			gw, gh := w.InnerSize()
+			fmt.Printf("GEOMETRY_INFO: initial InnerSize=%dx%d\n", gw, gh)
+			return
+		}
+		w.SetSize(1000, 700)
+		if !waitFor("SetSize(1000,700) physical", sizeIs(1000, 700)) {
+			gw, gh := w.InnerSize()
+			fmt.Printf("GEOMETRY_INFO: after SetSize InnerSize=%dx%d\n", gw, gh)
+		}
+		gw, gh := w.InnerSize()
+		w.SetSize(gw, gh)
+		time.Sleep(300 * time.Millisecond)
+		if nw, nh := w.InnerSize(); nw != gw || nh != gh {
+			fail("InnerSize -> SetSize round trip moved %dx%d to %dx%d", gw, gh, nw, nh)
+		}
+		if ow, oh := w.OuterSize(); ow < gw || oh < gh {
+			fail("OuterSize %dx%d smaller than InnerSize %dx%d", ow, oh, gw, gh)
+		}
+
+		if err := w.SetPosition(200, 100); err != nil {
+			fail("SetPosition: %v", err)
+		}
+		waitFor("OuterPosition (200,100) physical", func() bool { x, y := w.OuterPosition(); return x == 200 && y == 100 })
+		ox, oy := w.OuterPosition()
+		_ = w.SetPosition(ox, oy)
+		time.Sleep(300 * time.Millisecond)
+		if nx, ny := w.OuterPosition(); nx != ox || ny != oy {
+			fail("OuterPosition -> SetPosition round trip moved (%d,%d) to (%d,%d)", ox, oy, nx, ny)
+		}
+		if ix, iy := w.InnerPosition(); ix < ox || iy < oy {
+			fail("InnerPosition (%d,%d) is outside the frame origin (%d,%d)", ix, iy, ox, oy)
+		}
+
+		if err := w.SetMinSize(1200, 900); err != nil {
+			fail("SetMinSize: %v", err)
+		}
+		waitFor("min size 1200x900 physical to grow the window", func() bool { mw, mh := w.InnerSize(); return mw >= 1200 && mh >= 900 })
+	}()
+
+	if err := app.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "run:", err)
+		return 2
+	}
+	if failures > 0 {
+		return 1
+	}
+	fmt.Println("GEOMETRY_OK")
+	return 0
+}
