@@ -100,6 +100,13 @@ jobs:
         shell: bash
         run: CGO_ENABLED=0 go test -race=false -count=1 -timeout 15m ./pkg/runtime/windows/... ./pkg/plugin/...
 
+      # The CLI hook, config and build-output tests run the platform's own shell (cmd.exe /S /C
+      # on Windows), process-tree kill and go build; none of them launches an app window.
+      - name: Go test (Linux / Windows — CLI hooks, config and build outputs)
+        if: runner.os != 'macOS'
+        shell: bash
+        run: CGO_ENABLED=0 go test -race=false ./pkg/migrate ./cmd/gouri -run 'Hook|DevServer|DevFrontend|BeforeBuild|FrontendDist|ConfigOverride|GoTargetTriple|PlatformConfigOverlays|TranslateProjectConfig|Untranslated|JSON5|ResolveSourcePaths|TauriResourceDest|ValidateIdentifier'
+
       - name: Cross-compile checks (darwin/arm64, linux/amd64, windows/amd64)
         shell: bash
         run: |

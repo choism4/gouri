@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -214,15 +216,15 @@ func TestWaitForDevServer(t *testing.T) {
 		}
 	}()
 	var out bytes.Buffer
-	if err := waitForDevServer("http://"+addr+"/", nil, &out); err != nil {
+	if err := waitForDevServer(context.Background(), "http://"+addr+"/", nil, &out); err != nil {
 		t.Fatalf("waitForDevServer: %v", err)
 	}
 
 	devServerWaitAttempts = 3
-	if err := waitForDevServer("http://127.0.0.1:1/", nil, &out); err == nil || !strings.Contains(err.Error(), "could not connect") {
+	if err := waitForDevServer(context.Background(), "http://127.0.0.1:1/", nil, &out); err == nil || !strings.Contains(err.Error(), "could not connect") {
 		t.Fatalf("expected a timeout error, got %v", err)
 	}
-	if err := waitForDevServer("ftp://127.0.0.1/", nil, &out); err == nil {
+	if err := waitForDevServer(context.Background(), "ftp://127.0.0.1/", nil, &out); err == nil {
 		t.Fatal("expected a missing-port error for an unknown scheme")
 	}
 }
@@ -243,7 +245,7 @@ func TestStartDevFrontendRunsBackgroundHookAndStopsIt(t *testing.T) {
 		"beforeDevCommand": script,
 	}})
 	var out, errb bytes.Buffer
-	session, err := startDevFrontend(devProject{dir: projectDir}, "", false, true, &out, &errb)
+	session, err := startDevFrontend(context.Background(), devProject{dir: projectDir}, "", false, true, &out, &errb)
 	if err != nil {
 		t.Fatalf("startDevFrontend: %v\n%s", err, errb.String())
 	}
@@ -276,16 +278,90 @@ func TestStartDevFrontendRunsBackgroundHookAndStopsIt(t *testing.T) {
 		"devUrl":           "http://127.0.0.1:1",
 		"beforeDevCommand": "exit 7",
 	}})
-	if _, err := startDevFrontend(devProject{dir: projectDir}, "", false, true, &out, &errb); err == nil || !strings.Contains(err.Error(), "non-zero") {
+	if _, err := startDevFrontend(context.Background(), devProject{dir: projectDir}, "", false, true, &out, &errb); err == nil || !strings.Contains(err.Error(), "non-zero") {
 		t.Fatalf("expected the failed beforeDevCommand to be reported, got %v", err)
 	}
 
 	// --smoke-test without --dev-url verifies embedded assets and must not start the hook.
-	session, err = startDevFrontend(devProject{dir: projectDir}, "", true, true, &out, &errb)
+	session, err = startDevFrontend(context.Background(), devProject{dir: projectDir}, "", true, true, &out, &errb)
 	if err != nil || session.hook != nil || session.devURL != "" {
 		t.Fatalf("smoke session = %+v, %v", session, err)
 	}
 }
+
+// Ctrl-C while gouri dev waits for the dev server must stop the beforeDevCommand process
+// tree, which runs in its own process group and would otherwise be orphaned.
+func TestStartDevFrontendInterruptStopsBackgroundHook(t *testing.T) {
+	dir := t.TempDir()
+	childPID := filepath.Join(dir, "child.pid")
+	script := "sleep 313 & echo $! > " + shellQuoteForTest(childPID) + "; wait"
+	if runtime.GOOS == "windows" {
+		script = "echo started> " + childPID + " && ping -n 300 127.0.0.1 >NUL"
+	}
+	projectDir := initTestApp(t, map[string]any{"build": map[string]any{
+		"devUrl":           "http://127.0.0.1:1",
+		"beforeDevCommand": script,
+	}})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			if data, err := os.ReadFile(childPID); err == nil && len(bytes.TrimSpace(data)) > 0 {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		cancel()
+	}()
+	var out, errb bytes.Buffer
+	start := time.Now()
+	_, err := startDevFrontend(ctx, devProject{dir: projectDir}, "", false, true, &out, &errb)
+	if err == nil || !strings.Contains(err.Error(), "interrupted") {
+		t.Fatalf("expected an interrupted error, got %v", err)
+	}
+	if time.Since(start) > 20*time.Second {
+		t.Fatalf("interrupt took %s", time.Since(start))
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	data, err := os.ReadFile(childPID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for processAlive(pid) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the dev server process %d survived the interrupt", pid)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestRunBlockingHookInterrupt(t *testing.T) {
+	script := "sleep 30"
+	if runtime.GOOS == "windows" {
+		script = "ping -n 30 127.0.0.1 >NUL"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	var out bytes.Buffer
+	err := runBlockingHook(ctx, "beforeBuildCommand", t.TempDir(), &core.HookCommand{Script: script}, false, &out, &out)
+	if err == nil || !strings.Contains(err.Error(), "interrupted") {
+		t.Fatalf("expected an interrupted error, got %v", err)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatalf("interrupting the hook took %s", time.Since(start))
+	}
+}
+
+func shellQuoteForTest(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 func TestGoTargetTriple(t *testing.T) {
 	cases := map[[2]string]string{
@@ -312,5 +388,8 @@ func TestDevWatchesPlatformConfigOverlays(t *testing.T) {
 		if !isWatchedFile(filepath.Join("app", name)) {
 			t.Errorf("%s must trigger a dev rebuild", name)
 		}
+	}
+	if isWatchedFile(filepath.Join("app", core.CLIOverrideConfigFileName)) {
+		t.Errorf("%s is written by gouri during builds and must not trigger a rebuild", core.CLIOverrideConfigFileName)
 	}
 }

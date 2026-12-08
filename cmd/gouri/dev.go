@@ -66,17 +66,27 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	}
 	proj := devProject{dir: absDir, overrides: overrides}
 
-	session, err := startDevFrontend(proj, *devURL, *smokeTest, !*noDevServerWait, stdout, stderr)
+	// Handle Ctrl-C / SIGTERM for the whole session, including the beforeDevCommand run and
+	// the dev-server wait: the background hook runs in its own process group, so without
+	// this an interrupt would kill only gouri and orphan the dev server.
+	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+
+	session, err := startDevFrontend(ctx, proj, *devURL, *smokeTest, !*noDevServerWait, stdout, stderr)
 	if err != nil {
+		if ctx.Err() != nil {
+			fmt.Fprintf(stderr, "gouri dev: %v\n", err)
+			return nil
+		}
 		return err
 	}
 	defer session.stop()
 
 	proj.requireDist = session.devURL == ""
 	if *smokeTest {
-		return runDevSmokeTest(proj, *timeout, *devURL, stdout, stderr)
+		return runDevSmokeTest(ctx, proj, *timeout, *devURL, stdout, stderr)
 	}
-	return runDevWatch(proj, *devURL, stdout, stderr)
+	return runDevWatch(ctx, proj, *devURL, stdout, stderr)
 }
 
 // devProject is the app being run by `gouri dev`.
@@ -122,7 +132,7 @@ func (s *devFrontendSession) stop() {
 // background for the whole session) and then waits for the dev server to accept TCP
 // connections, like tauri-cli. In --smoke-test mode the app loads embedded assets, so the
 // frontend hook only runs when --dev-url asks for a dev-server smoke test.
-func startDevFrontend(proj devProject, flagDevURL string, smoke, waitForServer bool, stdout, stderr io.Writer) (*devFrontendSession, error) {
+func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, smoke, waitForServer bool, stdout, stderr io.Writer) (*devFrontendSession, error) {
 	session := &devFrontendSession{}
 	absDir := proj.dir
 	cfg, _, err := loadProjectConfig(absDir, runtime.GOOS, proj.overrides)
@@ -141,7 +151,7 @@ func startDevFrontend(proj devProject, flagDevURL string, smoke, waitForServer b
 	}
 	if hook := cfg.Build.BeforeDevCommand; !hook.IsEmpty() {
 		if hook.Wait {
-			if err := runBlockingHook("beforeDevCommand", absDir, hook, true, stdout, stderr); err != nil {
+			if err := runBlockingHook(ctx, "beforeDevCommand", absDir, hook, true, stdout, stderr); err != nil {
 				return nil, err
 			}
 		} else {
@@ -152,7 +162,7 @@ func startDevFrontend(proj devProject, flagDevURL string, smoke, waitForServer b
 		}
 	}
 	if session.devURL != "" && waitForServer {
-		if err := waitForDevServer(session.devURL, session.hook, stdout); err != nil {
+		if err := waitForDevServer(ctx, session.devURL, session.hook, stdout); err != nil {
 			session.stop()
 			return nil, err
 		}
@@ -160,7 +170,7 @@ func startDevFrontend(proj devProject, flagDevURL string, smoke, waitForServer b
 	return session, nil
 }
 
-func runDevSmokeTest(proj devProject, timeout time.Duration, devURL string, stdout, stderr io.Writer) error {
+func runDevSmokeTest(parent context.Context, proj devProject, timeout time.Duration, devURL string, stdout, stderr io.Writer) error {
 	absDir := proj.dir
 	if timeout <= 0 {
 		timeout = 5 * time.Second
@@ -177,7 +187,7 @@ func runDevSmokeTest(proj devProject, timeout time.Duration, devURL string, stdo
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, binPath, "--smoke-test")
@@ -195,7 +205,7 @@ func runDevSmokeTest(proj devProject, timeout time.Duration, devURL string, stdo
 	return nil
 }
 
-func runDevWatch(proj devProject, devURL string, stdout, stderr io.Writer) error {
+func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout, stderr io.Writer) error {
 	absDir := proj.dir
 	tmpDir, err := os.MkdirTemp("", "gouri-dev-watch-*")
 	if err != nil {
@@ -204,9 +214,6 @@ func runDevWatch(proj devProject, devURL string, stdout, stderr io.Writer) error
 	defer os.RemoveAll(tmpDir)
 
 	binPath := filepath.Join(tmpDir, "gouri-dev-app"+hostExeSuffix())
-	sigCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stopSignals()
-
 	var child *exec.Cmd
 	var childDone chan error
 
@@ -360,6 +367,10 @@ func snapshotWatchFiles(root string) (map[string]fileStamp, error) {
 
 func isWatchedFile(path string) bool {
 	base := filepath.Base(path)
+	// The --config override file is written and removed by gouri itself during each build.
+	if base == core.CLIOverrideConfigFileName {
+		return false
+	}
 	if base == core.ConfigFileName || (strings.HasPrefix(base, "gouri.") && strings.HasSuffix(base, ".conf.json")) {
 		return true
 	}

@@ -263,6 +263,7 @@ var (
 	rawMessageType      = reflect.TypeOf(json.RawMessage{})
 	bundleResourcesType = reflect.TypeOf(BundleResources{})
 	infoPlistType       = reflect.TypeOf(InfoPlistConfig{})
+	pluginsConfigType   = reflect.TypeOf(PluginsConfig{})
 	configType          = reflect.TypeOf(Config{})
 )
 
@@ -319,7 +320,11 @@ func collectUnknownKeys(v any, t reflect.Type, path string, out *[]string) {
 			}
 			ft, ok := fields[key]
 			if !ok {
-				*out = append(*out, childPath)
+				// plugins is an open map in Tauri: unknown plugin names are app-defined
+				// plugin configs (PluginsConfig.Other), not typos of Gouri keys.
+				if t != pluginsConfigType {
+					*out = append(*out, childPath)
+				}
 				continue
 			}
 			collectUnknownKeys(child, ft, childPath, out)

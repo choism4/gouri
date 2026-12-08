@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,11 +11,13 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -100,7 +103,10 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stderr, "gouri build: warning: identifier %q ends with \".app\", which conflicts with the macOS application bundle extension\n", cfg.Identifier)
 	}
 	// beforeBuildCommand output goes to stderr so --json keeps stdout machine-readable.
-	if err := runBlockingHook("beforeBuildCommand", absDir, cfg.Build.BeforeBuildCommand, false, stderr, stderr); err != nil {
+	hookCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err = runBlockingHook(hookCtx, "beforeBuildCommand", absDir, cfg.Build.BeforeBuildCommand, false, stderr, stderr)
+	stopSignals()
+	if err != nil {
 		return err
 	}
 

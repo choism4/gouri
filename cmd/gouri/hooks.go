@@ -132,18 +132,24 @@ func hookCommand(ctx context.Context, appDir string, hook *core.HookCommand, deb
 }
 
 // runBlockingHook runs a hook to completion, failing on a non-zero exit like tauri-cli.
-func runBlockingHook(name, appDir string, hook *core.HookCommand, debug bool, stdout, stderr io.Writer) error {
+// Cancelling ctx (Ctrl-C) kills the hook; it stays in the terminal's process group, so a
+// terminal Ctrl-C reaches it directly as well.
+func runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCommand, debug bool, stdout, stderr io.Writer) error {
 	if hook.IsEmpty() {
 		return nil
 	}
-	cmd, err := hookCommand(context.Background(), appDir, hook, debug)
+	cmd, err := hookCommand(ctx, appDir, hook, debug)
 	if err != nil {
 		return fmt.Errorf("%s `%s`: %w", name, hook.Script, err)
 	}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	cmd.WaitDelay = 3 * time.Second
 	fmt.Fprintf(stdout, "gouri: running %s `%s`\n", name, hook.Script)
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("%s `%s` interrupted: %w", name, hook.Script, ctx.Err())
+		}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			return fmt.Errorf("%s `%s` failed with exit code %d", name, hook.Script, exitErr.ExitCode())
@@ -232,7 +238,7 @@ var (
 
 // waitForDevServer blocks until a TCP connection to devURL's host:port succeeds, like
 // tauri-cli does before launching the app. It fails early if the hook dies.
-func waitForDevServer(devURL string, hook *backgroundHook, stdout io.Writer) error {
+func waitForDevServer(ctx context.Context, devURL string, hook *backgroundHook, stdout io.Writer) error {
 	u, err := url.Parse(strings.TrimSpace(devURL))
 	if err != nil {
 		return fmt.Errorf("parse devUrl %q: %w", devURL, err)
@@ -253,11 +259,17 @@ func waitForDevServer(devURL string, hook *backgroundHook, stdout io.Writer) err
 		}
 	}
 	addr := net.JoinHostPort(host, port)
+	var dialer net.Dialer
 	for i := 0; ; i++ {
-		conn, err := net.DialTimeout("tcp", addr, time.Second)
+		dialCtx, cancel := context.WithTimeout(ctx, time.Second)
+		conn, err := dialer.DialContext(dialCtx, "tcp", addr)
+		cancel()
 		if err == nil {
 			_ = conn.Close()
 			return nil
+		}
+		if ctx.Err() != nil {
+			return fmt.Errorf("interrupted while waiting for the dev server on %s: %w", devURL, ctx.Err())
 		}
 		if hook != nil {
 			if herr := hook.exitedWithError(); herr != nil {
@@ -270,6 +282,10 @@ func waitForDevServer(devURL string, hook *backgroundHook, stdout io.Writer) err
 		if i+1 >= devServerWaitAttempts {
 			return fmt.Errorf("could not connect to %q after %s; make sure it is the URL of your dev server", devURL, time.Duration(devServerWaitAttempts)*devServerWaitInterval)
 		}
-		time.Sleep(devServerWaitInterval)
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("interrupted while waiting for the dev server on %s: %w", devURL, ctx.Err())
+		case <-time.After(devServerWaitInterval):
+		}
 	}
 }

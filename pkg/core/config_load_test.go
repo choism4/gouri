@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -184,5 +185,34 @@ func TestLoadConfigWithOverridesAndParseConfigFS(t *testing.T) {
 	}
 	if _, _, err := LoadConfigWithOverrides(filepath.Join(dir, ConfigFileName), "linux", [][]byte{[]byte(`[1]`)}); err == nil {
 		t.Fatal("a non-object --config must be rejected")
+	}
+}
+
+// plugins is an open map like Tauri's: app-defined plugin sections are kept and readable,
+// while typos inside Gouri's own plugin sections are still rejected.
+func TestPluginsConfigKeepsAppDefinedPlugins(t *testing.T) {
+	base := `{"productName":"P","version":"1.0.0","identifier":"com.example.p","plugins":`
+	cfg, err := ParseConfig([]byte(base + `{"updater":{"pubkey":"K"},"my-plugin":{"timeout":30,"names":["a"]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Plugins.Updater == nil || cfg.Plugins.Updater.PubKey != "K" {
+		t.Fatalf("updater = %+v", cfg.Plugins.Updater)
+	}
+	if got := string(cfg.PluginConfig("my-plugin")); got != `{"timeout":30,"names":["a"]}` {
+		t.Fatalf("PluginConfig(my-plugin) = %s", got)
+	}
+	if cfg.PluginConfig("missing") != nil {
+		t.Fatal("expected nil for an absent plugin")
+	}
+	out, err := json.Marshal(cfg.Plugins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out) != `{"my-plugin":{"timeout":30,"names":["a"]},"updater":{"pubkey":"K"}}` {
+		t.Fatalf("marshal = %s", out)
+	}
+	if _, err := ParseConfig([]byte(base + `{"updater":{"pubky":"K"}}}`)); err == nil || !strings.Contains(err.Error(), "plugins.updater.pubky") {
+		t.Fatalf("expected a typo in plugins.updater to be rejected, got %v", err)
 	}
 }

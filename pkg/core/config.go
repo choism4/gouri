@@ -35,6 +35,52 @@ type Config struct {
 // PluginsConfig configures built-in Gouri plugins declared in gouri.conf.json.
 type PluginsConfig struct {
 	Updater *UpdaterPluginConfig `json:"updater,omitempty"`
+	// Other holds plugins.<name> for plugins Gouri does not ship (an app's own plugins),
+	// kept verbatim like Tauri's open plugins map. Read it with Config.PluginConfig.
+	Other map[string]json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON decodes the built-in plugin sections strictly and keeps the others as raw JSON.
+func (p *PluginsConfig) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*p = PluginsConfig{}
+	for name, value := range raw {
+		switch name {
+		case "updater":
+			if err := json.Unmarshal(value, &p.Updater); err != nil {
+				return fmt.Errorf("plugins.updater: %w", err)
+			}
+		default:
+			if p.Other == nil {
+				p.Other = map[string]json.RawMessage{}
+			}
+			p.Other[name] = append(json.RawMessage(nil), value...)
+		}
+	}
+	return nil
+}
+
+// MarshalJSON writes the built-in plugin sections and the app-defined ones.
+func (p PluginsConfig) MarshalJSON() ([]byte, error) {
+	out := make(map[string]any, len(p.Other)+1)
+	for name, value := range p.Other {
+		out[name] = value
+	}
+	if p.Updater != nil {
+		out["updater"] = p.Updater
+	}
+	return json.Marshal(out)
+}
+
+// PluginConfig returns the raw plugins.<name> object of an app-defined plugin, or nil.
+func (c Config) PluginConfig(name string) json.RawMessage {
+	if c.Plugins == nil {
+		return nil
+	}
+	return c.Plugins.Other[name]
 }
 
 // UpdaterPluginConfig configures the built-in application auto-updater plugin.
