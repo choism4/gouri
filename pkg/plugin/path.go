@@ -38,6 +38,13 @@ const (
 	CmdPathDownloadDir = "plugin:path|download_dir"
 	// CmdPathRuntimeDir is the IPC command name for resolving the XDG/OS runtime directory.
 	CmdPathRuntimeDir = "plugin:path|runtime_dir"
+	// CmdPathResolveDirectory resolves a Tauri BaseDirectory (plus an optional
+	// relative path) like upstream plugin:path|resolve_directory.
+	CmdPathResolveDirectory = "plugin:path|resolve_directory"
+	// CmdPathResolve resolves a sequence of paths against the working directory (upstream resolve()).
+	CmdPathResolve = "plugin:path|resolve"
+	// CmdPathIsAbsolute reports whether a path is absolute (upstream isAbsolute()).
+	CmdPathIsAbsolute = "plugin:path|is_absolute"
 	// CmdPathResolveResource is the IPC command name for resolving a bundled resource path.
 	CmdPathResolveResource = "plugin:path|resolve_resource"
 )
@@ -70,11 +77,21 @@ func WithPathExecutableResolver(fn func() (string, error)) PathOption {
 	}
 }
 
+// WithPathBaseDirResolver makes plugin:path|resolve_directory use resolver,
+// the same BaseDirectory resolver the fs plugin applies to baseDir options.
+func WithPathBaseDirResolver(resolver BaseDirResolver) PathOption {
+	return func(p *PathPlugin) {
+		p.baseDirResolver = resolver
+	}
+}
+
 // PathPlugin exposes standard OS and application directory resolution over Gouri IPC.
 type PathPlugin struct {
 	resourceDir   string
 	appIdentifier string
 	executableFn  func() (string, error)
+	// baseDirResolver, when set, resolves plugin:path|resolve_directory.
+	baseDirResolver BaseDirResolver
 }
 
 // NewPathPlugin creates a PathPlugin configured with opts.
@@ -124,7 +141,97 @@ func (p *PathPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdPathDownloadDir, p.handleDownloadDir)
 	b.Bind(CmdPathRuntimeDir, p.handleRuntimeDir)
 	b.Bind(CmdPathResolveResource, p.handleResolveResource)
+	b.Bind(CmdPathResolveDirectory, p.handleResolveDirectory)
+	b.Bind(CmdPathResolve, handlePathResolve)
+	b.Bind(CmdPathIsAbsolute, handlePathIsAbsolute)
 	return nil
+}
+
+type resolveDirectoryArgs struct {
+	Directory BaseDirectory `json:"directory"`
+	Path      *string       `json:"path"`
+}
+
+// handleResolveDirectory implements upstream plugin:path|resolve_directory:
+// the BaseDirectory is resolved with the same resolver the fs plugin uses for
+// baseDir options (Tauri's PathResolver layout, app directories under the
+// app identifier), then path, when given, is joined onto it.
+func (p *PathPlugin) handleResolveDirectory(_ context.Context, payload json.RawMessage) (any, error) {
+	var args resolveDirectoryArgs
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "resolve_directory payload: %v", err)
+	}
+	if args.Directory < BaseDirAudio || args.Directory > BaseDirTemplate {
+		return nil, codedErrf(ErrCodeInvalidArgs, "resolve_directory: unknown base directory %d", args.Directory)
+	}
+	base, err := p.resolveBaseDirectory(args.Directory)
+	if err != nil {
+		return nil, err
+	}
+	if args.Path == nil || *args.Path == "" {
+		return base, nil
+	}
+	if strings.ContainsRune(*args.Path, '\x00') {
+		return nil, codedErr(ErrCodeInvalidArgs, "resolve_directory path contains NUL byte")
+	}
+	// Rust's PathBuf::join replaces the base when the joined path is absolute.
+	if filepath.IsAbs(*args.Path) {
+		return filepath.Clean(*args.Path), nil
+	}
+	return filepath.Join(base, *args.Path), nil
+}
+
+func (p *PathPlugin) resolveBaseDirectory(dir BaseDirectory) (string, error) {
+	if p.baseDirResolver != nil {
+		return p.baseDirResolver(dir)
+	}
+	resDir := ""
+	if dir == BaseDirResource {
+		d, err := p.resolveResourceBaseDir()
+		if err != nil {
+			return "", err
+		}
+		resDir = d
+	}
+	return resolveTauriBaseDir(hostBaseDirEnv(), p.appIdentifier, resDir, dir)
+}
+
+type pathResolveArgs struct {
+	Paths []string `json:"paths"`
+}
+
+// handlePathResolve implements upstream plugin:path|resolve: starting at the
+// current directory each path is pushed in turn (an absolute path replaces
+// the result so far) and the result is normalized.
+func handlePathResolve(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathResolveArgs
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "resolve payload: %v", err)
+	}
+	cur, err := os.Getwd()
+	if err != nil {
+		return nil, codedErrf(ErrCodeInternal, "resolve: current directory: %v", err)
+	}
+	for _, seg := range args.Paths {
+		if filepath.IsAbs(seg) {
+			cur = seg
+		} else {
+			cur = filepath.Join(cur, seg)
+		}
+	}
+	return filepath.Clean(cur), nil
+}
+
+type pathIsAbsoluteArgs struct {
+	Path string `json:"path"`
+}
+
+func handlePathIsAbsolute(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathIsAbsoluteArgs
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "is_absolute payload: %v", err)
+	}
+	return filepath.IsAbs(args.Path), nil
 }
 
 func (p *PathPlugin) handleHomeDir(_ context.Context, _ json.RawMessage) (any, error) {

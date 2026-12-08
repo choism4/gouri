@@ -23,14 +23,6 @@ function currentLabel() {
   return 'main';
 }
 
-async function tryWindowInvoke(cmd, args, fallback) {
-  try {
-    return await invoke(cmd, args);
-  } catch {
-    return typeof fallback === 'function' ? fallback() : fallback;
-  }
-}
-
 export { LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize };
 
 function toPhysicalPosition(pos) {
@@ -89,32 +81,28 @@ export class Window {
     return windowRegistry.get(label) ?? new Window(label);
   }
 
+  // Like @tauri-apps/api, IPC errors (including capability denials) reject.
   static async getByLabel(label) {
-    try {
-      const exists = await invoke('plugin:window|exists', { label });
-      if (!exists) {
-        windowRegistry.delete(label);
-        return null;
-      }
-      return windowRegistry.get(label) ?? new Window(label);
-    } catch {
-      if (windowRegistry.has(label)) {
-        return windowRegistry.get(label);
-      }
-      return label === currentLabel() ? Window.getCurrent() : null;
+    const exists = await invoke('plugin:window|exists', { label });
+    if (!exists) {
+      windowRegistry.delete(label);
+      return null;
     }
+    return windowRegistry.get(label) ?? new Window(label);
   }
 
   static async getAll() {
-    const res = await tryWindowInvoke('plugin:window|list', {}, null);
-    if (Array.isArray(res) && res.length > 0) {
-      return res.map((entry) => {
-        const label = typeof entry === 'string' ? entry : entry?.label;
-        if (!label) return Window.getCurrent();
-        return windowRegistry.get(label) ?? new Window(label);
-      });
+    const res = await invoke('plugin:window|list', {});
+    if (!Array.isArray(res)) {
+      throw new Error(`plugin:window|list returned ${typeof res}, expected an array`);
     }
-    return [Window.getCurrent()];
+    return res.map((entry) => {
+      const label = typeof entry === 'string' ? entry : entry?.label;
+      if (!label) {
+        throw new Error('plugin:window|list returned an entry without a label');
+      }
+      return windowRegistry.get(label) ?? new Window(label);
+    });
   }
 
   async listen(event, handler) {
@@ -134,12 +122,7 @@ export class Window {
   }
 
   async title() {
-    return tryWindowInvoke('plugin:window|title', { label: this.label }, () => {
-      if (typeof document !== 'undefined' && document.title) {
-        return document.title;
-      }
-      return this._title;
-    });
+    return invoke('plugin:window|title', { label: this.label });
   }
 
   async setTitle(title) {
@@ -147,17 +130,17 @@ export class Window {
     if (typeof document !== 'undefined') {
       document.title = this._title;
     }
-    await tryWindowInvoke('plugin:window|set_title', { label: this.label, title: this._title });
+    await invoke('plugin:window|set_title', { label: this.label, title: this._title });
   }
 
   async show() {
     this._visible = true;
-    await tryWindowInvoke('plugin:window|show', { label: this.label });
+    await invoke('plugin:window|show', { label: this.label });
   }
 
   async hide() {
     this._visible = false;
-    await tryWindowInvoke('plugin:window|hide', { label: this.label });
+    await invoke('plugin:window|hide', { label: this.label });
   }
 
   async close() {
@@ -174,13 +157,13 @@ export class Window {
       return;
     }
     this._visible = false;
-    await tryWindowInvoke('plugin:window|close', { label: this.label });
+    await invoke('plugin:window|close', { label: this.label });
   }
 
   async destroy() {
     this._visible = false;
     windowRegistry.delete(this.label);
-    await tryWindowInvoke('plugin:window|destroy', { label: this.label });
+    await invoke('plugin:window|destroy', { label: this.label });
   }
 
   async _runCloseRequestedHandlers(ev) {
@@ -206,69 +189,59 @@ export class Window {
 
   async minimize() {
     this._minimized = true;
-    await tryWindowInvoke('plugin:window|minimize', { label: this.label });
+    await invoke('plugin:window|minimize', { label: this.label });
   }
 
   async unminimize() {
     this._minimized = false;
-    await tryWindowInvoke('plugin:window|unminimize', { label: this.label });
+    await invoke('plugin:window|unminimize', { label: this.label });
   }
 
   async maximize() {
     this._maximized = true;
-    await tryWindowInvoke('plugin:window|maximize', { label: this.label });
+    await invoke('plugin:window|maximize', { label: this.label });
   }
 
   async unmaximize() {
     this._maximized = false;
-    await tryWindowInvoke('plugin:window|unmaximize', { label: this.label });
+    await invoke('plugin:window|unmaximize', { label: this.label });
   }
 
   async toggleMaximize() {
     this._maximized = !this._maximized;
-    await tryWindowInvoke('plugin:window|toggle_maximize', { label: this.label });
+    await invoke('plugin:window|toggle_maximize', { label: this.label });
   }
 
   async isVisible() {
-    return Boolean(await tryWindowInvoke('plugin:window|is_visible', { label: this.label }, () => this._visible));
+    return Boolean(await invoke('plugin:window|is_visible', { label: this.label }));
   }
 
   async isMinimized() {
-    return Boolean(await tryWindowInvoke('plugin:window|is_minimized', { label: this.label }, () => this._minimized));
+    return Boolean(await invoke('plugin:window|is_minimized', { label: this.label }));
   }
 
   async isMaximized() {
-    return Boolean(await tryWindowInvoke('plugin:window|is_maximized', { label: this.label }, () => this._maximized));
+    return Boolean(await invoke('plugin:window|is_maximized', { label: this.label }));
   }
 
   async isFullscreen() {
-    return Boolean(await tryWindowInvoke('plugin:window|is_fullscreen', { label: this.label }, () => this._fullscreen));
+    return Boolean(await invoke('plugin:window|is_fullscreen', { label: this.label }));
   }
 
   async isFocused() {
     return Boolean(
-      await tryWindowInvoke('plugin:window|is_focused', { label: this.label }, () => {
-        if (typeof document !== 'undefined' && typeof document.hasFocus === 'function') {
-          return document.hasFocus();
-        }
-        return this._focused;
-      })
+      await invoke('plugin:window|is_focused', { label: this.label })
     );
   }
 
   async setFullscreen(fullscreen) {
     this._fullscreen = Boolean(fullscreen);
-    await tryWindowInvoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
+    await invoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
   }
 
   async setFocus() {
     this._focused = true;
-    await tryWindowInvoke('plugin:window|set_focus', { label: this.label }, () => {
-      const win = getWindow();
-      if (win && typeof win.focus === 'function') {
-        win.focus();
-      }
-    });
+    await invoke('plugin:window|set_focus', { label: this.label });
   }
 
   // Like @tauri-apps/api: the value is the tauri::Size / tauri::Position enum
@@ -295,70 +268,58 @@ export class Window {
   }
 
   async center() {
-    await tryWindowInvoke('plugin:window|center', { label: this.label });
+    await invoke('plugin:window|center', { label: this.label });
   }
 
   async outerPosition() {
     const win = getWindow();
-    const res = await tryWindowInvoke('plugin:window|outer_position', { label: this.label }, () => ({
-      x: win?.screenX || 0,
-      y: win?.screenY || 0,
-    }));
+    const res = await invoke('plugin:window|outer_position', { label: this.label });
     return toPhysicalPosition(res);
   }
 
   async innerPosition() {
     const win = getWindow();
-    const res = await tryWindowInvoke('plugin:window|inner_position', { label: this.label }, () => ({
-      x: win?.screenX || 0,
-      y: win?.screenY || 0,
-    }));
+    const res = await invoke('plugin:window|inner_position', { label: this.label });
     return toPhysicalPosition(res);
   }
 
   async outerSize() {
     const win = getWindow();
-    const res = await tryWindowInvoke('plugin:window|outer_size', { label: this.label }, () => ({
-      width: win?.outerWidth || win?.innerWidth || 1280,
-      height: win?.outerHeight || win?.innerHeight || 800,
-    }));
+    const res = await invoke('plugin:window|outer_size', { label: this.label });
     return toPhysicalSize(res);
   }
 
   async innerSize() {
     const win = getWindow();
-    const res = await tryWindowInvoke('plugin:window|inner_size', { label: this.label }, () => ({
-      width: win?.innerWidth || win?.outerWidth || 1280,
-      height: win?.innerHeight || win?.outerHeight || 800,
-    }));
+    const res = await invoke('plugin:window|inner_size', { label: this.label });
     return toPhysicalSize(res);
   }
 
   async scaleFactor() {
     const win = getWindow();
     return Number(
-      await tryWindowInvoke('plugin:window|scale_factor', { label: this.label }, () => win?.devicePixelRatio || 1)
+      await invoke('plugin:window|scale_factor', { label: this.label })
     );
   }
 
   async setTheme(theme) {
-    await tryWindowInvoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
+    await invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
   }
 
   async setResizable(resizable) {
-    await tryWindowInvoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
+    await invoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
   }
 
   async setAlwaysOnTop(alwaysOnTop) {
-    await tryWindowInvoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
+    await invoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
   }
 
   async setDecorations(decorations) {
-    await tryWindowInvoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
+    await invoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
   }
 
   async startDragging() {
-    await tryWindowInvoke('plugin:window|start_dragging', { label: this.label });
+    await invoke('plugin:window|start_dragging', { label: this.label });
   }
 
   async onMoved(handler) {
@@ -383,10 +344,18 @@ export class Window {
           await this.destroy();
         }
       });
-      await tryWindowInvoke('plugin:window|set_close_listener', {
-        label: this.label,
-        enabled: true,
-      });
+      try {
+        await invoke('plugin:window|set_close_listener', {
+          label: this.label,
+          enabled: true,
+        });
+      } catch (err) {
+        // Not armed natively: undo the registration and reject like upstream.
+        this._closeListeners.delete(handler);
+        this._closeDispatchUnlisten();
+        this._closeDispatchUnlisten = null;
+        throw err;
+      }
     }
 
     let disposed = false;
@@ -401,9 +370,13 @@ export class Window {
           this._closeDispatchUnlisten();
           this._closeDispatchUnlisten = null;
         }
-        void tryWindowInvoke('plugin:window|set_close_listener', {
+        // UnlistenFn is synchronous; report a failed disarm instead of
+        // leaving an unhandled rejection.
+        invoke('plugin:window|set_close_listener', {
           label: this.label,
           enabled: false,
+        }).catch((err) => {
+          console.error(`onCloseRequested unlisten: disarming the close listener of window "${this.label}" failed:`, err);
         });
       }
     };
@@ -449,6 +422,51 @@ export async function getAllWindows() {
 }
 
 export async function cursorPosition() {
-  const res = await tryWindowInvoke('plugin:window|cursor_position', {}, { x: 0, y: 0 });
+  const res = await invoke('plugin:window|cursor_position', {});
   return toPhysicalPosition(res);
 }
+
+// Enums of @tauri-apps/api/window (values as upstream; UserAttentionType is a
+// numeric TypeScript enum and keeps its reverse mapping).
+export const UserAttentionType = Object.freeze({ Critical: 1, Informational: 2, 1: 'Critical', 2: 'Informational' });
+export const ProgressBarStatus = Object.freeze({
+  None: 'none',
+  Normal: 'normal',
+  Indeterminate: 'indeterminate',
+  Paused: 'paused',
+  Error: 'error',
+});
+export const Effect = Object.freeze({
+  AppearanceBased: 'appearanceBased',
+  Light: 'light',
+  Dark: 'dark',
+  MediumLight: 'mediumLight',
+  UltraDark: 'ultraDark',
+  Titlebar: 'titlebar',
+  Selection: 'selection',
+  Menu: 'menu',
+  Popover: 'popover',
+  Sidebar: 'sidebar',
+  HeaderView: 'headerView',
+  Sheet: 'sheet',
+  WindowBackground: 'windowBackground',
+  HudWindow: 'hudWindow',
+  FullScreenUI: 'fullScreenUI',
+  Tooltip: 'tooltip',
+  ContentBackground: 'contentBackground',
+  UnderWindowBackground: 'underWindowBackground',
+  UnderPageBackground: 'underPageBackground',
+  LiquidGlassRegular: 'liquidGlassRegular',
+  LiquidGlassClear: 'liquidGlassClear',
+  Mica: 'mica',
+  Blur: 'blur',
+  Acrylic: 'acrylic',
+  Tabbed: 'tabbed',
+  TabbedDark: 'tabbedDark',
+  TabbedLight: 'tabbedLight',
+});
+export const EffectState = Object.freeze({
+  FollowsWindowActiveState: 'followsWindowActiveState',
+  Active: 'active',
+  Inactive: 'inactive',
+});

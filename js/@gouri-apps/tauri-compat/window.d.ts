@@ -101,3 +101,49 @@ export declare class Window {
 export function getCurrentWindow(): Window;
 export function getAllWindows(): Promise<Window[]>;
 export function cursorPosition(): Promise<PhysicalPosition>;
+
+export declare enum UserAttentionType {
+  Critical = 1,
+  Informational = 2,
+}
+export declare enum ProgressBarStatus {
+  None = 'none',
+  Normal = 'normal',
+  Indeterminate = 'indeterminate',
+  Paused = 'paused',
+  Error = 'error',
+}
+export declare enum Effect {
+  AppearanceBased = 'appearanceBased',
+  Light = 'light',
+  Dark = 'dark',
+  MediumLight = 'mediumLight',
+  UltraDark = 'ultraDark',
+  Titlebar = 'titlebar',
+  Selection = 'selection',
+  Menu = 'menu',
+  Popover = 'popover',
+  Sidebar = 'sidebar',
+  HeaderView = 'headerView',
+  Sheet = 'sheet',
+  WindowBackground = 'windowBackground',
+  HudWindow = 'hudWindow',
+  FullScreenUI = 'fullScreenUI',
+  Tooltip = 'tooltip',
+  ContentBackground = 'contentBackground',
+  UnderWindowBackground = 'underWindowBackground',
+  UnderPageBackground = 'underPageBackground',
+  LiquidGlassRegular = 'liquidGlassRegular',
+  LiquidGlassClear = 'liquidGlassClear',
+  Mica = 'mica',
+  Blur = 'blur',
+  Acrylic = 'acrylic',
+  Tabbed = 'tabbed',
+  TabbedDark = 'tabbedDark',
+  TabbedLight = 'tabbedLight',
+}
+export declare enum EffectState {
+  FollowsWindowActiveState = 'followsWindowActiveState',
+  Active = 'active',
+  Inactive = 'inactive',
+}

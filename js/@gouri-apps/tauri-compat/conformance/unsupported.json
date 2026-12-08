@@ -1,0 +1,177 @@
+{
+ "exports": {
+  "@tauri-apps/api": {
+   "image": "re-export of a module listed as unsupported",
+   "mocks": "re-export of a module listed as unsupported"
+  },
+  "@tauri-apps/api/app": {
+   "BundleType": "no Gouri backend command yet",
+   "defaultWindowIcon": "no Gouri backend command yet",
+   "exit": "no Gouri backend command yet",
+   "fetchDataStoreIdentifiers": "no Gouri backend command yet",
+   "fetchProfileIdentifiers": "no Gouri backend command yet",
+   "getBundleType": "no Gouri backend command yet",
+   "getIdentifier": "no Gouri backend command yet",
+   "hide": "no Gouri backend command yet",
+   "onBackButtonPress": "Android-only",
+   "removeDataStore": "no Gouri backend command yet",
+   "removeProfile": "no Gouri backend command yet",
+   "setDockVisibility": "no Gouri backend command yet",
+   "setTheme": "no Gouri backend command yet",
+   "show": "no Gouri backend command yet",
+   "supportsMultipleWindows": "no Gouri backend command yet"
+  },
+  "@tauri-apps/api/core": {
+   "PluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
+   "Resource": "Gouri has no shared plugin:resources table; per-plugin close commands are gated as plugin:resources|close",
+   "SERIALIZE_TO_IPC_FN": "compat serializes IPC args with toJSON only",
+   "addPluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
+   "checkPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend",
+   "requestPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend"
+  },
+  "@tauri-apps/api/event": {
+   "TauriEvent.WINDOW_CREATED": "Gouri does not emit this event",
+   "TauriEvent.WINDOW_RESUMED": "Gouri does not emit this event",
+   "TauriEvent.WINDOW_SUSPENDED": "Gouri does not emit this event"
+  },
+  "@tauri-apps/api/menu": {
+   "CheckMenuItem.prototype.setAccelerator": "no Gouri backend command yet",
+   "IconMenuItem": "no Gouri backend command yet",
+   "MenuItem.prototype.setAccelerator": "no Gouri backend command yet",
+   "NativeIcon": "no Gouri backend command yet",
+   "Submenu.prototype.setIcon": "no Gouri backend command yet",
+   "itemFromKind": "no Gouri backend command yet"
+  },
+  "@tauri-apps/api/path": {
+   "resolveExternalBin": "Gouri has no sidecar (externalBin) support"
+  },
+  "@tauri-apps/api/tray": {
+   "TrayIcon.prototype.setIconTemplated": "no Gouri backend command yet",
+   "TrayIcon.prototype.setIconWithAsTemplate": "no Gouri backend command yet",
+   "TrayIcon.prototype.setNativeIcon": "no Gouri backend command yet",
+   "TrayIcon.prototype.setShowMenuOnRightClick": "no Gouri backend command yet",
+   "TrayIcon.prototype.setTempDirPath": "no Gouri backend command yet",
+   "TrayIcon.prototype.showMenu": "no Gouri backend command yet"
+  },
+  "@tauri-apps/api/webview": {
+   "Webview.prototype._handleTauriEvent": "no Gouri backend command yet",
+   "Webview.prototype.hide": "no Gouri backend command yet",
+   "Webview.prototype.reparent": "no Gouri backend command yet",
+   "Webview.prototype.setAutoResize": "no Gouri backend command yet",
+   "Webview.prototype.setBackgroundColor": "no Gouri backend command yet",
+   "Webview.prototype.setFocus": "no Gouri backend command yet",
+   "Webview.prototype.show": "no Gouri backend command yet"
+  },
+  "@tauri-apps/api/webviewWindow": {
+   "WebviewWindow.prototype.setBackgroundColor": "no Gouri backend command yet"
+  },
+  "@tauri-apps/api/window": {
+   "CloseRequestedEvent": "no Gouri backend command yet",
+   "Window.getFocusedWindow": "no Gouri backend command yet",
+   "Window.prototype._handleTauriEvent": "no Gouri backend command yet",
+   "Window.prototype.activityName": "mobile-only (Android activity / iOS scene)",
+   "Window.prototype.clearEffects": "no Gouri backend command yet",
+   "Window.prototype.isAlwaysOnTop": "no Gouri backend command yet",
+   "Window.prototype.isClosable": "no Gouri backend command yet",
+   "Window.prototype.isDecorated": "no Gouri backend command yet",
+   "Window.prototype.isEnabled": "no Gouri backend command yet",
+   "Window.prototype.isMaximizable": "no Gouri backend command yet",
+   "Window.prototype.isMinimizable": "no Gouri backend command yet",
+   "Window.prototype.isResizable": "no Gouri backend command yet",
+   "Window.prototype.onThemeChanged": "no Gouri backend command yet",
+   "Window.prototype.requestUserAttention": "no Gouri backend command yet",
+   "Window.prototype.sceneIdentifier": "mobile-only (Android activity / iOS scene)",
+   "Window.prototype.setAlwaysOnBottom": "no Gouri backend command yet",
+   "Window.prototype.setBackgroundColor": "no Gouri backend command yet",
+   "Window.prototype.setBadgeCount": "no Gouri backend command yet",
+   "Window.prototype.setBadgeLabel": "no Gouri backend command yet",
+   "Window.prototype.setClosable": "no Gouri backend command yet",
+   "Window.prototype.setContentProtected": "no Gouri backend command yet",
+   "Window.prototype.setCursorGrab": "no Gouri backend command yet",
+   "Window.prototype.setCursorIcon": "no Gouri backend command yet",
+   "Window.prototype.setCursorPosition": "no Gouri backend command yet",
+   "Window.prototype.setCursorVisible": "no Gouri backend command yet",
+   "Window.prototype.setEffects": "no Gouri backend command yet",
+   "Window.prototype.setEnabled": "no Gouri backend command yet",
+   "Window.prototype.setFocusable": "no Gouri backend command yet",
+   "Window.prototype.setFullscreenOnMonitor": "no Gouri backend command yet",
+   "Window.prototype.setIcon": "no Gouri backend command yet",
+   "Window.prototype.setIgnoreCursorEvents": "no Gouri backend command yet",
+   "Window.prototype.setMaxSize": "no Gouri backend command yet",
+   "Window.prototype.setMaximizable": "no Gouri backend command yet",
+   "Window.prototype.setMinimizable": "no Gouri backend command yet",
+   "Window.prototype.setOverlayIcon": "no Gouri backend command yet",
+   "Window.prototype.setProgressBar": "no Gouri backend command yet",
+   "Window.prototype.setShadow": "no Gouri backend command yet",
+   "Window.prototype.setSimpleFullscreen": "no Gouri backend command yet",
+   "Window.prototype.setSizeConstraints": "no Gouri backend command yet",
+   "Window.prototype.setSkipTaskbar": "no Gouri backend command yet",
+   "Window.prototype.setTitleBarStyle": "no Gouri backend command yet",
+   "Window.prototype.setVisibleOnAllWorkspaces": "no Gouri backend command yet",
+   "Window.prototype.startResizeDragging": "no Gouri backend command yet",
+   "Window.prototype.theme": "no Gouri backend command yet",
+   "availableMonitors": "no Gouri backend command yet",
+   "currentMonitor": "no Gouri backend command yet",
+   "monitorFromPoint": "no Gouri backend command yet",
+   "primaryMonitor": "no Gouri backend command yet"
+  },
+  "@tauri-apps/plugin-clipboard-manager": {
+   "clear": "no Gouri backend command yet",
+   "readImage": "no Gouri backend command yet",
+   "writeImage": "no Gouri backend command yet",
+   "writeSecret": "no Gouri backend command yet"
+  },
+  "@tauri-apps/plugin-deep-link": {
+   "unregister": "no Gouri backend command yet"
+  },
+  "@tauri-apps/plugin-fs": {
+   "FileHandle.prototype.truncate": "no Gouri backend command yet",
+   "create": "no Gouri backend command yet",
+   "readTextFileLines": "no Gouri backend command yet",
+   "size": "no Gouri backend command yet",
+   "startAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented",
+   "stopAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented",
+   "truncate": "no Gouri backend command yet"
+  },
+  "@tauri-apps/plugin-notification": {
+   "Importance": "no Gouri backend command yet",
+   "Schedule": "no Gouri backend command yet",
+   "ScheduleEvery": "no Gouri backend command yet",
+   "Visibility": "no Gouri backend command yet",
+   "active": "no Gouri backend command yet",
+   "cancel": "no Gouri backend command yet",
+   "cancelAll": "no Gouri backend command yet",
+   "channels": "no Gouri backend command yet",
+   "createChannel": "no Gouri backend command yet",
+   "onNotificationReceived": "no Gouri backend command yet",
+   "pending": "no Gouri backend command yet",
+   "registerActionTypes": "no Gouri backend command yet",
+   "removeActive": "no Gouri backend command yet",
+   "removeAllActive": "no Gouri backend command yet",
+   "removeChannel": "no Gouri backend command yet"
+  },
+  "@tauri-apps/plugin-shell": {
+   "Command.sidecar": "Gouri has no sidecar (externalBin) support",
+   "EventEmitter": "no Gouri backend command yet"
+  },
+  "@tauri-apps/plugin-window-state": {
+   "StateFlags.DECORATIONS": "owned by the window-state lane; DECORATIONS flag not implemented in pkg/plugin/window_state"
+  }
+ },
+ "modules": {
+  "@tauri-apps/api/image": "no plugin:image backend (Image resources) in Gouri",
+  "@tauri-apps/api/mocks": "test-only helper for mocking __TAURI_INTERNALS__; not shipped by the compat package",
+  "@tauri-apps/plugin-barcode-scanner": "mobile-only plugin (Android/iOS); Gouri targets desktop",
+  "@tauri-apps/plugin-biometric": "mobile-only plugin (Android/iOS); Gouri targets desktop",
+  "@tauri-apps/plugin-cli": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
+  "@tauri-apps/plugin-geolocation": "mobile-only plugin (Android/iOS); Gouri targets desktop",
+  "@tauri-apps/plugin-haptics": "mobile-only plugin (Android/iOS); Gouri targets desktop",
+  "@tauri-apps/plugin-http": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
+  "@tauri-apps/plugin-nfc": "mobile-only plugin (Android/iOS); Gouri targets desktop",
+  "@tauri-apps/plugin-positioner": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
+  "@tauri-apps/plugin-store": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
+  "@tauri-apps/plugin-stronghold": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
+  "@tauri-apps/plugin-upload": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
+  "@tauri-apps/plugin-websocket": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub"
+ }
+}

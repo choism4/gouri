@@ -608,21 +608,32 @@ test('window subpath provides geometry types, Window IPC calls, events, and grac
     ['close', true],
   ]);
 
-  // Graceful fallback when backend rejects window commands
+  // Like @tauri-apps/api, a rejected window command rejects; there is no
+  // locally cached or invented result (a denied close() must not look closed).
   installMockWindow({
     async invoke() {
       throw new Error('window command not registered');
     },
   });
-  const fallbackWin = new Window('fallback');
-  await fallbackWin.hide();
-  assert.equal(await fallbackWin.isVisible(), false);
-  await fallbackWin.show();
-  assert.equal(await fallbackWin.isVisible(), true);
-  await fallbackWin.setFullscreen(true);
-  assert.equal(await fallbackWin.isFullscreen(), true);
-  assert.equal((await cursorPosition()).x, 0);
-  await fallbackWin.destroy();
+  const rejectWin = new Window('denied');
+  for (const [name, call] of [
+    ['hide', () => rejectWin.hide()],
+    ['isVisible', () => rejectWin.isVisible()],
+    ['setFullscreen', () => rejectWin.setFullscreen(true)],
+    ['isFullscreen', () => rejectWin.isFullscreen()],
+    ['close', () => rejectWin.close()],
+    ['destroy', () => rejectWin.destroy()],
+    ['innerSize', () => rejectWin.innerSize()],
+    ['scaleFactor', () => rejectWin.scaleFactor()],
+    ['title', () => rejectWin.title()],
+    ['cursorPosition', () => cursorPosition()],
+    ['getByLabel', () => Window.getByLabel('main')],
+    ['getAll', () => getAllWindows()],
+  ]) {
+    await assert.rejects(call(), /window command not registered/, `${name} must reject`);
+  }
+  await assert.rejects(rejectWin.onCloseRequested(() => {}), /window command not registered/);
+  assert.equal(rejectWin._closeListeners.size, 0, 'failed onCloseRequested must not stay registered');
 });
 
 test('webviewWindow and webview subpaths expose classes, singletons, and PhysicalPosition', async () => {
@@ -661,28 +672,23 @@ test('app and path subpaths invoke plugin:app|* and plugin:path|* and compute pu
           return '0.109.0';
         case 'plugin:app|name':
           return 'AcmeApp';
-        case 'plugin:path|resolve_resource':
-          return `/app/Resources/${args.path}`;
-        case 'plugin:path|video_dir':
-          return '/Users/dev/Movies';
-        case 'plugin:path|home_dir':
-          return '/Users/dev';
-        case 'plugin:path|temp_dir':
-          return '/tmp';
-        case 'plugin:path|app_data_dir':
-          return '/Users/dev/Library/Application Support/AcmeApp';
-        case 'plugin:path|app_config_dir':
-          return '/Users/dev/Library/Application Support/AcmeApp/config';
-        case 'plugin:path|app_cache_dir':
-          return '/Users/dev/Library/Caches/AcmeApp';
-        case 'plugin:path|app_local_data_dir':
-          return '/Users/dev/Library/Application Support/AcmeApp/local';
-        case 'plugin:path|desktop_dir':
-          return '/Users/dev/Desktop';
-        case 'plugin:path|document_dir':
-          return '/Users/dev/Documents';
-        case 'plugin:path|download_dir':
-          return '/Users/dev/Downloads';
+        case 'plugin:path|resolve_directory': {
+          const base = {
+            10: '/Users/dev/Movies',
+            11: '/app/Resources',
+            12: '/tmp',
+            13: '/Users/dev/Library/Application Support/AcmeApp/config',
+            14: '/Users/dev/Library/Application Support/AcmeApp',
+            15: '/Users/dev/Library/Application Support/AcmeApp/local',
+            16: '/Users/dev/Library/Caches/AcmeApp',
+            18: '/Users/dev/Desktop',
+            6: '/Users/dev/Documents',
+            7: '/Users/dev/Downloads',
+            21: '/Users/dev',
+          }[args.directory];
+          if (!base) throw new Error(`unexpected directory ${args.directory}`);
+          return args.path === undefined ? base : `${base}/${args.path}`;
+        }
         default:
           throw new Error(`unexpected cmd: ${cmd}`);
       }
@@ -713,6 +719,34 @@ test('app and path subpaths invoke plugin:app|* and plugin:path|* and compute pu
   assert.equal(await basename('/Users/dev/clip.mp4'), 'clip.mp4');
   assert.equal(await basename('/Users/dev/clip.mp4', '.mp4'), 'clip');
   assert.equal(await extname('/Users/dev/clip.mp4'), '.mp4');
+});
+
+test('path getters use resolve_directory and reject instead of inventing a fallback path', async () => {
+  const pathMod = await import('./path.js');
+  const fsMod = await import('./plugin-fs.js');
+  assert.equal(fsMod.BaseDirectory, pathMod.BaseDirectory);
+  assert.equal(pathMod.BaseDirectory.AppLog, 17);
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:path|is_absolute') return true;
+      if (cmd === 'plugin:path|resolve') return '/work/b';
+      throw 'ipc permission denied: command "plugin:path|resolve_directory" is not in allowlist';
+    },
+  });
+  for (const fn of ['appDataDir', 'homeDir', 'tempDir', 'appLogDir', 'audioDir', 'fontDir', 'resourceDir']) {
+    await assert.rejects(pathMod[fn](), /permission denied/, `${fn} must reject`);
+  }
+  await assert.rejects(pathMod.resolveResource('a.png'), /permission denied/);
+  assert.deepEqual(calls.at(-1), { cmd: 'plugin:path|resolve_directory', args: { directory: 11, path: 'a.png' } });
+  assert.deepEqual(calls.find((c) => c.args?.directory === 17), { cmd: 'plugin:path|resolve_directory', args: { directory: 17 } });
+  assert.equal(await pathMod.isAbsolute('/x'), true);
+  assert.equal(await pathMod.resolve('a', '..', 'b'), '/work/b');
+  assert.deepEqual(calls.slice(-2), [
+    { cmd: 'plugin:path|is_absolute', args: { path: '/x' } },
+    { cmd: 'plugin:path|resolve', args: { paths: ['a', '..', 'b'] } },
+  ]);
 });
 
 test('plugin-shell, plugin-process, and plugin-updater invoke expected IPC commands and handle missing updater gracefully', async () => {
@@ -912,11 +946,7 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(errPayload, 'duplicate label');
 
-  const fallbackAll = await getAllWindows();
-  assert.deepEqual(
-    fallbackAll.map((w) => w.label),
-    ['main']
-  );
+  await assert.rejects(getAllWindows(), /ERR_UNAUTHORIZED: denied plugin:window\|list/);
 
   // Without __GOURI_INTERNALS__, emit() and emitTo() fall back cleanly to local DOM CustomEvent
   installMockWindow(undefined);
@@ -1480,7 +1510,7 @@ test('dpi, binary invoke headers, extended fs, runtimeDir, writeHtml, and notifi
   const win = installMockWindow({
     async invoke(cmd, args, options) {
       calls.push({ cmd, args, options });
-      if (cmd === 'plugin:path|runtime_dir') return '/run/user/1000';
+      if (cmd === 'plugin:path|resolve_directory' && args?.directory === 22) return '/run/user/1000';
       if (cmd === 'plugin:fs|stat') return { isFile: true, isDirectory: false, isSymlink: false, size: 5, mtime: 1700000000000, atime: null, birthtime: null, readonly: false, mode: 0o644 };
       if (cmd === 'plugin:fs|open') return 42;
       if (cmd === 'plugin:fs|seek') return 2;

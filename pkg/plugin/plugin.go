@@ -255,6 +255,9 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 	if cfg.hasAppConfig && cfg.appConfig.Identifier != "" {
 		pathOpts = append(pathOpts, WithPathAppIdentifier(cfg.appConfig.Identifier))
 	}
+	if baseDirResolver != nil {
+		pathOpts = append(pathOpts, WithPathBaseDirResolver(baseDirResolver))
+	}
 
 	var windowOpts []WindowOption
 	if cfg.windowController != nil {
