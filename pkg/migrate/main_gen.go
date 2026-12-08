@@ -213,7 +213,6 @@ func main() {
 		gourirt.WithLogger(logger),
 		gourirt.WithIPCPolicy(ipcPolicy),
 		gourirt.WithInitScript(ipc.BridgeScript()),
-		gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)),
 		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
 			resp := router.HandleRaw(ctx, raw)
 			return ipc.FormatResolveJS(resp)
@@ -231,6 +230,11 @@ func main() {
 			return resp.StatusCode, resp.Headers, resp.Data
 		}))
 	}` + menuComment + `
+	// Tauri attaches no default menu bar to Windows windows (muda menus are opt-in
+	// there); a Windows app gets a bar only when it sets one.
+	if runtime.GOOS != "windows" {
+		opts = append(opts, gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)))
+	}
 	if smokeMode {
 		opts = append(opts, gourirt.WithSmokeTest(timeout))
 		opts = append(opts, gourirt.WithInitScript(smokeProbeScript))
