@@ -36,18 +36,23 @@ func startRuntimeWindowFull(t *testing.T, label string) (*winrt.App, *winrt.Wind
 	if err != nil {
 		t.Fatal(err)
 	}
+	// As in an app's main(): one OS thread creates the window and then runs the
+	// message loop. (Creating it from another goroutine before Run has claimed the
+	// thread leaves the window on a thread that never pumps messages.)
 	runErr := make(chan error, 1)
-	go func() { runErr <- app.Run() }()
-	deadline := time.Now().Add(10 * time.Second)
+	created := make(chan error, 1)
 	var win core.Window
-	for {
-		win, err = app.CreateWindow(core.WindowOptions{Label: label, Width: 400, Height: 300})
-		if err == nil || time.Now().After(deadline) {
-			break
+	go func() {
+		runtime.LockOSThread()
+		var cErr error
+		win, cErr = app.CreateWindow(core.WindowOptions{Label: label, Width: 400, Height: 300})
+		created <- cErr
+		if cErr != nil {
+			return
 		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if err != nil {
+		runErr <- app.Run()
+	}()
+	if err := <-created; err != nil {
 		t.Fatalf("CreateWindow: %v", err)
 	}
 	t.Cleanup(func() {
