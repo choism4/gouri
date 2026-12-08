@@ -46,8 +46,11 @@ func TestMigrateLegacyFixtureAndRunGeneratedTests(t *testing.T) {
 	if cfg.Build.DevURL != "http://localhost:5173" {
 		t.Errorf("Build.DevURL = %q, want %q", cfg.Build.DevURL, "http://localhost:5173")
 	}
-	if cfg.Build.FrontendDist != "../dist" {
-		t.Errorf("Build.FrontendDist = %q, want %q", cfg.Build.FrontendDist, "../dist")
+	// The output dir lives outside the fixture project, so the Tauri-relative "../dist"
+	// is rebased to the absolute fixture dist path instead of a dangling relative path.
+	wantDist, _ := filepath.Abs(filepath.Join(fixtureRoot, "dist"))
+	if cfg.Build.FrontendDist != filepath.ToSlash(wantDist) {
+		t.Errorf("Build.FrontendDist = %q, want %q", cfg.Build.FrontendDist, filepath.ToSlash(wantDist))
 	}
 	if len(cfg.App.Windows) != 1 {
 		t.Fatalf("len(App.Windows) = %d, want 1", len(cfg.App.Windows))
@@ -1544,6 +1547,7 @@ func TestTranslateConfigImgSrcPreservationAndLocalSchemes(t *testing.T) {
   "version": "1.0.0",
   "identifier": "com.example.imgcsp",
   "app": {
+    "windows": [{"title": "ImgCSPApp"}],
     "security": {
       "csp": "default-src 'self' ipc:; img-src 'self' asset: https://asset.localhost http://asset.localhost tauri: ipc: data: blob: data: blob: https://cdn.example.com http://localhost:8080 https:"
     }
@@ -1902,9 +1906,15 @@ func TestTranslateConfigPreservesDragDropEnabled(t *testing.T) {
     ]
   }
 }`)
-	cfg, confBytes, _, err := TranslateConfigBytesWithJSON(tauriConf, "fallback")
+	cfg, confBytes, warnings, err := TranslateConfigBytesWithJSON(tauriConf, "fallback")
 	if err != nil {
 		t.Fatalf("TranslateConfigBytesWithJSON: %v", err)
+	}
+	// It is translated, so it must not also be reported as dropped.
+	for _, w := range warnings {
+		if strings.Contains(w, "dragDropEnabled") {
+			t.Errorf("translated key reported as untranslated: %s", w)
+		}
 	}
 	if cfg.App.Windows[0].IsDragDropEnabled() || !cfg.App.Windows[1].IsDragDropEnabled() {
 		t.Fatalf("dragDropEnabled = (%v, %v), want (false, true)", cfg.App.Windows[0].IsDragDropEnabled(), cfg.App.Windows[1].IsDragDropEnabled())

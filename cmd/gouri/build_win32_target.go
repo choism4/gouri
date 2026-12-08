@@ -29,7 +29,7 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, 
 	}
 
 	start := time.Now()
-	synced, syncedFrom, err := syncFrontendDist(absDir, cfg.Build.FrontendDist)
+	synced, syncedFrom, err := syncFrontendAssets(absDir, cfg.Build, true)
 	if err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}

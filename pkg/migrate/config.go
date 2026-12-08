@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,10 +29,12 @@ type tauriConfigRaw struct {
 		Version     string `json:"version"`
 	} `json:"package"`
 	Build *struct {
-		DevURL       string `json:"devUrl"`
-		DevPath      string `json:"devPath"`
-		FrontendDist string `json:"frontendDist"`
-		DistDir      string `json:"distDir"`
+		DevURL             string            `json:"devUrl"`
+		DevPath            string            `json:"devPath"`
+		FrontendDist       json.RawMessage   `json:"frontendDist"`
+		DistDir            json.RawMessage   `json:"distDir"`
+		BeforeDevCommand   *core.HookCommand `json:"beforeDevCommand"`
+		BeforeBuildCommand *core.HookCommand `json:"beforeBuildCommand"`
 		// WithGlobalTauri is the Tauri v1 location of app.withGlobalTauri.
 		WithGlobalTauri bool `json:"withGlobalTauri"`
 	} `json:"build"`
@@ -115,24 +118,144 @@ type tauriWindowRaw struct {
 	DragDropEnabled      *bool          `json:"dragDropEnabled"`
 }
 
-// TranslateConfig reads src-tauri/tauri.conf.json (supporting Tauri v2 and v1 fallback
+// TranslateConfig reads the Tauri config in srcTauriDir (supporting Tauri v2 and v1 fallback
 // fields) and converts it into a validated core.Config plus non-fatal warnings.
 func TranslateConfig(srcTauriDir string) (core.Config, []string, error) {
 	cfg, _, warnings, err := TranslateConfigWithJSON(srcTauriDir)
 	return cfg, warnings, err
 }
 
-// TranslateConfigWithJSON reads src-tauri/tauri.conf.json and returns both the
-// validated core.Config and formatted gouri.conf.json bytes preserving supported
-// Tauri window metadata fields (visible, minWidth, minHeight, titleBarStyle,
-// hiddenTitle, transparent) when present.
+// TranslateConfigWithJSON reads the Tauri config in srcTauriDir and returns both the
+// validated core.Config and formatted gouri.conf.json bytes. Relative paths are kept
+// relative to srcTauriDir; use TranslateProjectConfig to rebase them onto an output dir.
 func TranslateConfigWithJSON(srcTauriDir string) (core.Config, []byte, []string, error) {
-	confPath := filepath.Join(srcTauriDir, "tauri.conf.json")
-	data, err := os.ReadFile(confPath)
+	res, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: srcTauriDir})
 	if err != nil {
-		return core.Config{}, nil, nil, fmt.Errorf("read tauri.conf.json: %w", err)
+		return core.Config{}, nil, res.Warnings, err
 	}
-	return translateConfigBytesWithDir(data, filepath.Base(filepath.Dir(srcTauriDir)), srcTauriDir)
+	return res.Config, res.ConfigJSON, res.Warnings, nil
+}
+
+// ProjectConfigOptions configures TranslateProjectConfig.
+type ProjectConfigOptions struct {
+	// SrcTauriDir is the directory holding tauri.conf.json (or tauri.conf.json5).
+	SrcTauriDir string
+	// OutputDir is where gouri.conf.json will be written. When set, every relative path
+	// in the Tauri config (resolved by Tauri against SrcTauriDir) is rebased onto it.
+	OutputDir string
+	// FrontendDir is the Tauri frontend directory (where package.json lives), the default
+	// working directory of beforeDevCommand/beforeBuildCommand.
+	FrontendDir string
+	// ProjectRoot bounds relative rebasing: paths stay relative only while both OutputDir
+	// and the referenced file live under it; otherwise they are written as absolute paths.
+	// Defaults to the parent of SrcTauriDir.
+	ProjectRoot string
+}
+
+// ProjectConfigResult is the translated configuration of a Tauri project.
+type ProjectConfigResult struct {
+	Config     core.Config
+	ConfigJSON []byte
+	// PlatformOverlays maps gouri.<platform>.conf.json file names to RFC 7396 merge
+	// patches translated from tauri.<platform>.conf.json overlays.
+	PlatformOverlays map[string][]byte
+	Warnings         []string
+}
+
+// TranslateProjectConfig translates the base Tauri config plus any tauri.<platform>.conf.json
+// overlays (merged with RFC 7396 like Tauri does) into gouri.conf.json and per-platform
+// gouri.<platform>.conf.json overlays.
+func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, error) {
+	var res ProjectConfigResult
+	confPath, err := findTauriConfigFile(opts.SrcTauriDir)
+	if err != nil {
+		return res, err
+	}
+	base, err := readTauriConfigFile(confPath)
+	if err != nil {
+		return res, err
+	}
+	tctx := translateContext{
+		fallbackName: filepath.Base(filepath.Dir(opts.SrcTauriDir)),
+		srcTauriDir:  opts.SrcTauriDir,
+		outDir:       opts.OutputDir,
+		frontendDir:  opts.FrontendDir,
+		projectRoot:  opts.ProjectRoot,
+		fileName:     filepath.Base(confPath),
+	}
+	if tctx.projectRoot == "" {
+		tctx.projectRoot = filepath.Dir(opts.SrcTauriDir)
+	}
+	baseJSON, err := json.Marshal(base.Value)
+	if err != nil {
+		return res, err
+	}
+	cfg, confBytes, warnings, err := translateConfig(baseJSON, base.Value, tctx)
+	res.Warnings = warnings
+	if err != nil {
+		return res, err
+	}
+	res.Config, res.ConfigJSON = cfg, confBytes
+
+	baseOut, err := decodeGenericObject(confBytes)
+	if err != nil {
+		return res, err
+	}
+	for _, platform := range tauriPlatforms {
+		overlayPath := findTauriPlatformConfigFile(opts.SrcTauriDir, platform)
+		if overlayPath == "" {
+			continue
+		}
+		overlay, err := readTauriConfigFile(overlayPath)
+		if err != nil {
+			return res, err
+		}
+		merged, _ := core.MergePatch(base.Value, overlay.Value).(map[string]any)
+		mergedJSON, err := json.Marshal(merged)
+		if err != nil {
+			return res, err
+		}
+		octx := tctx
+		octx.fileName = filepath.Base(overlayPath)
+		_, platBytes, platWarnings, err := translateConfig(mergedJSON, overlay.Value, octx)
+		if err != nil {
+			return res, fmt.Errorf("%s: %w", filepath.Base(overlayPath), err)
+		}
+		res.Warnings = append(res.Warnings, filterOverlayWarnings(platWarnings, warnings)...)
+		platOut, err := decodeGenericObject(platBytes)
+		if err != nil {
+			return res, err
+		}
+		patch, changed := jsonMergeDiff(baseOut, platOut)
+		if !changed {
+			continue
+		}
+		patchBytes, err := json.MarshalIndent(patch, "", "  ")
+		if err != nil {
+			return res, err
+		}
+		if res.PlatformOverlays == nil {
+			res.PlatformOverlays = map[string][]byte{}
+		}
+		goos := map[string]string{"macos": "darwin", "windows": "windows", "linux": "linux"}[platform]
+		res.PlatformOverlays[core.PlatformConfigFileName(goos)] = append(patchBytes, '\n')
+	}
+	return res, nil
+}
+
+// filterOverlayWarnings drops overlay warnings that the base translation already reported.
+func filterOverlayWarnings(overlay, base []string) []string {
+	seen := make(map[string]struct{}, len(base))
+	for _, w := range base {
+		seen[w] = struct{}{}
+	}
+	var out []string
+	for _, w := range overlay {
+		if _, dup := seen[w]; !dup {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // TranslateConfigBytes parses Tauri configuration JSON bytes into a validated core.Config.
@@ -144,16 +267,55 @@ func TranslateConfigBytes(data []byte, fallbackName string) (core.Config, []stri
 // TranslateConfigBytesWithJSON parses Tauri configuration JSON bytes into a validated
 // core.Config and formatted gouri.conf.json bytes preserving optional window metadata.
 func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config, []byte, []string, error) {
-	return translateConfigBytesWithDir(data, fallbackName, "")
-}
-
-func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) (core.Config, []byte, []string, error) {
-	var raw tauriConfigRaw
-	if err := json.Unmarshal(data, &raw); err != nil {
+	generic, err := decodeGenericObject(data)
+	if err != nil {
 		return core.Config{}, nil, nil, fmt.Errorf("parse tauri.conf.json: %w", err)
 	}
+	return translateConfig(data, generic, translateContext{fallbackName: fallbackName, fileName: "tauri.conf.json"})
+}
 
-	var warnings []string
+type translateContext struct {
+	fallbackName string
+	srcTauriDir  string
+	outDir       string
+	frontendDir  string
+	projectRoot  string
+	fileName     string
+}
+
+// rebase converts a path that Tauri resolves against srcTauriDir into one relative to the
+// output directory holding gouri.conf.json. Absolute paths and no-op contexts are unchanged.
+func (c translateContext) rebase(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" || c.outDir == "" || c.srcTauriDir == "" || filepath.IsAbs(filepath.FromSlash(p)) {
+		return p
+	}
+	target := filepath.Join(c.srcTauriDir, filepath.FromSlash(p))
+	return c.relFromOut(target)
+}
+
+// relFromOut expresses target relative to outDir when both live in the project, and as an
+// absolute path otherwise (a relative path climbing out of an unrelated --out directory
+// would break as soon as either tree moves).
+func (c translateContext) relFromOut(target string) string {
+	if c.projectRoot != "" && (!isSubpathOrSame(c.projectRoot, c.outDir) || !isSubpathOrSame(c.projectRoot, target)) {
+		return filepath.ToSlash(target)
+	}
+	rel, err := filepath.Rel(c.outDir, target)
+	if err != nil {
+		return filepath.ToSlash(target)
+	}
+	return filepath.ToSlash(rel)
+}
+
+func translateConfig(data []byte, reportOn map[string]any, tctx translateContext) (core.Config, []byte, []string, error) {
+	fallbackName, srcTauriDir := tctx.fallbackName, tctx.srcTauriDir
+	var raw tauriConfigRaw
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return core.Config{}, nil, nil, fmt.Errorf("parse %s: %w", tctx.fileName, err)
+	}
+
+	warnings := reportUntranslatedTauriKeys(tctx.fileName, reportOn)
 
 	productName := strings.TrimSpace(raw.ProductName)
 	if productName == "" && raw.Package != nil {
@@ -189,10 +351,32 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 	var buildCfg core.BuildConfig
 	if raw.Build != nil {
 		buildCfg.DevURL = firstNonEmpty(raw.Build.DevURL, raw.Build.DevPath)
-		buildCfg.FrontendDist = firstNonEmpty(raw.Build.FrontendDist, raw.Build.DistDir)
+		distRaw := raw.Build.FrontendDist
+		if len(bytes.TrimSpace(distRaw)) == 0 || bytes.Equal(bytes.TrimSpace(distRaw), []byte("null")) {
+			distRaw = raw.Build.DistDir
+		}
+		if dir, files, err := parseTauriFrontendDist(distRaw); err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("%s: build.frontendDist: %w", tctx.fileName, err)
+		} else if isRemoteURL(dir) {
+			if buildCfg.DevURL == "" {
+				buildCfg.DevURL = dir
+			}
+			warnings = append(warnings, fmt.Sprintf("%s: build.frontendDist is the remote URL %q; Gouri embeds production assets and cannot load a remote production URL, so the window falls back to embedded dist/ (the URL is kept as build.devUrl for gouri dev)", tctx.fileName, dir))
+		} else if len(files) > 0 {
+			for _, f := range files {
+				buildCfg.FrontendDistFiles = append(buildCfg.FrontendDistFiles, tctx.rebase(f))
+			}
+		} else if dir != "" {
+			buildCfg.FrontendDist = tctx.rebase(dir)
+		}
+		buildCfg.BeforeDevCommand = translateHookCommand(raw.Build.BeforeDevCommand, tctx)
+		buildCfg.BeforeBuildCommand = translateHookCommand(raw.Build.BeforeBuildCommand, tctx)
 	}
-	if strings.TrimSpace(buildCfg.FrontendDist) == "" {
+	if strings.TrimSpace(buildCfg.FrontendDist) == "" && len(buildCfg.FrontendDistFiles) == 0 {
 		buildCfg.FrontendDist = core.DefaultFrontendDist
+	}
+	if identifier == "com.tauri.dev" {
+		warnings = append(warnings, fmt.Sprintf("%s: identifier %q is Tauri's placeholder; gouri build rejects it like tauri build does, so set a unique reverse-domain identifier", tctx.fileName, identifier))
 	}
 
 	var rawWindows []tauriWindowRaw
@@ -202,8 +386,21 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 		rawWindows = raw.Tauri.Windows
 	}
 
+	if len(rawWindows) == 0 {
+		warnings = append(warnings, fmt.Sprintf("%s: app.windows is empty, so Tauri created no window at startup (windows came from Rust setup code); Gouri opens a default \"main\" window instead", tctx.fileName))
+	}
 	windows := make([]core.WindowOptions, 0, len(rawWindows))
 	for _, w := range rawWindows {
+		// Tauri v2 WindowConfig defaults (tauri-utils config.rs): 800x600, title "Tauri App".
+		if w.Width == 0 {
+			w.Width = tauriDefaultWindowWidth
+		}
+		if w.Height == 0 {
+			w.Height = tauriDefaultWindowHeight
+		}
+		if strings.TrimSpace(w.Title) == "" {
+			w.Title = tauriDefaultWindowTitle
+		}
 		resizable := true
 		if w.Resizable != nil {
 			resizable = *w.Resizable
@@ -283,9 +480,9 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 			rawMacOS = raw.Tauri.Bundle.MacOS
 		}
 	}
-	bundleIcons := normalizeBundleIcons(rawIcons)
-	bundleResources := normalizeBundleResources(rawResources)
-	bundleFrameworks := normalizeBundlePaths(rawFrameworks)
+	bundleIcons := tctx.rebaseList(normalizeBundleIcons(rawIcons))
+	bundleResources := tctx.rebaseResources(normalizeBundleResources(rawResources))
+	bundleFrameworks := tctx.rebaseList(normalizeBundlePaths(rawFrameworks))
 
 	var macOSCfg *core.MacOSBundleConfig
 	ensureMacOS := func() *core.MacOSBundleConfig {
@@ -295,13 +492,13 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 		return macOSCfg
 	}
 	if rawMacOS != nil {
-		if fws := normalizeBundlePaths(rawMacOS.Frameworks); len(fws) > 0 {
+		if fws := tctx.rebaseList(normalizeBundlePaths(rawMacOS.Frameworks)); len(fws) > 0 {
 			ensureMacOS().Frameworks = fws
 		}
 		if id := strings.TrimSpace(rawMacOS.SigningIdentity); id != "" {
 			ensureMacOS().SigningIdentity = id
 		}
-		if ent := normalizeBundleSinglePath(rawMacOS.Entitlements); ent != "" {
+		if ent := tctx.rebase(normalizeBundleSinglePath(rawMacOS.Entitlements)); ent != "" {
 			ensureMacOS().Entitlements = ent
 		}
 		if rawMacOS.HardenedRuntime != nil {
@@ -313,7 +510,7 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 		}
 		if rawMacOS.InfoPlist != nil && (rawMacOS.InfoPlist.Path != "" || len(rawMacOS.InfoPlist.Values) > 0) {
 			ip := &core.InfoPlistConfig{
-				Path: normalizeBundleSinglePath(rawMacOS.InfoPlist.Path),
+				Path: tctx.rebase(normalizeBundleSinglePath(rawMacOS.InfoPlist.Path)),
 			}
 			if len(rawMacOS.InfoPlist.Values) > 0 {
 				ip.Values = clonePlistMap(rawMacOS.InfoPlist.Values)
@@ -339,7 +536,7 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 	// Auto-detect src-tauri/Info.plist when bundle.macOS.infoPlist was not explicitly specified.
 	if srcTauriDir != "" && (macOSCfg == nil || macOSCfg.InfoPlist == nil) {
 		if info, statErr := os.Stat(filepath.Join(srcTauriDir, "Info.plist")); statErr == nil && !info.IsDir() {
-			ensureMacOS().InfoPlist = &core.InfoPlistConfig{Path: "Info.plist"}
+			ensureMacOS().InfoPlist = &core.InfoPlistConfig{Path: tctx.rebase("Info.plist")}
 		}
 	}
 
@@ -1085,4 +1282,118 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// Tauri v2 WindowConfig defaults applied when tauri.conf.json omits a field.
+const (
+	tauriDefaultWindowWidth  = 800
+	tauriDefaultWindowHeight = 600
+	tauriDefaultWindowTitle  = "Tauri App"
+)
+
+// parseTauriFrontendDist decodes Tauri's FrontendDist (a directory or URL string, or a list
+// of files served by file name).
+func parseTauriFrontendDist(raw json.RawMessage) (dir string, files []string, err error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return "", nil, nil
+	}
+	switch trimmed[0] {
+	case '"':
+		if err := json.Unmarshal(trimmed, &dir); err != nil {
+			return "", nil, err
+		}
+		return strings.TrimSpace(dir), nil, nil
+	case '[':
+		var list []string
+		if err := json.Unmarshal(trimmed, &list); err != nil {
+			return "", nil, err
+		}
+		for _, f := range list {
+			if f = strings.TrimSpace(f); f != "" {
+				files = append(files, f)
+			}
+		}
+		if len(files) == 0 {
+			return "", nil, fmt.Errorf("file list is empty")
+		}
+		return "", files, nil
+	default:
+		return "", nil, fmt.Errorf("must be a directory, URL, or list of files")
+	}
+}
+
+func isRemoteURL(s string) bool {
+	return strings.Contains(strings.ToLower(s), "://")
+}
+
+// translateHookCommand rebases a beforeDevCommand/beforeBuildCommand onto the output dir.
+// Tauri runs hooks in the frontend dir by default and resolves an explicit cwd against
+// the src-tauri dir; Gouri resolves cwd against the gouri.conf.json dir, so the cwd is
+// always written explicitly.
+func translateHookCommand(h *core.HookCommand, tctx translateContext) *core.HookCommand {
+	if h.IsEmpty() {
+		return nil
+	}
+	out := *h
+	switch {
+	case strings.TrimSpace(h.Cwd) != "":
+		out.Cwd = tctx.rebase(h.Cwd)
+	case tctx.outDir != "" && tctx.frontendDir != "":
+		out.Cwd = tctx.relFromOut(tctx.frontendDir)
+	}
+	if out.Cwd == "." {
+		out.Cwd = ""
+	}
+	return &out
+}
+
+func (c translateContext) rebaseList(paths []string) []string {
+	if len(paths) == 0 {
+		return paths
+	}
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = c.rebase(p)
+	}
+	return out
+}
+
+// rebaseResources rebases resource sources and pins Tauri's destination layout: a list
+// entry keeps its source-relative path under Resources/ (with ".." mapped to "_up_",
+// exactly like the Tauri bundler), so resolveResource("assets/a.txt") keeps working.
+func (c translateContext) rebaseResources(resources core.BundleResources) core.BundleResources {
+	if len(resources) == 0 || c.outDir == "" || c.srcTauriDir == "" {
+		return resources
+	}
+	out := make(core.BundleResources, len(resources))
+	for i, r := range resources {
+		dest := r.Dest
+		if dest == "" && !filepath.IsAbs(filepath.FromSlash(r.Source)) {
+			dest = tauriResourceDest(r.Source)
+		}
+		out[i] = core.BundleResource{Source: c.rebase(r.Source), Dest: dest}
+	}
+	return out
+}
+
+func tauriResourceDest(src string) string {
+	src = path.Clean(strings.ReplaceAll(src, "\\", "/"))
+	segs := strings.Split(src, "/")
+	globAt := -1
+	for i, seg := range segs {
+		if seg == ".." {
+			segs[i] = "_up_"
+		}
+		if globAt < 0 && strings.ContainsAny(seg, "*?[") {
+			globAt = i
+		}
+	}
+	if globAt >= 0 {
+		if globAt == 0 {
+			return "./"
+		}
+		return strings.Join(segs[:globAt], "/") + "/"
+	}
+	return strings.Join(segs, "/")
 }

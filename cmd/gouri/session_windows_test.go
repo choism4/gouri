@@ -17,3 +17,9 @@ func isWindowsSession0() bool {
 	r1, _, _ := kernel32.NewProc("ProcessIdToSessionId").Call(pid, uintptr(unsafe.Pointer(&sessionID)))
 	return r1 != 0 && sessionID == 0
 }
+
+// processAlive is only used by Unix process-group checks.
+func processAlive(int) bool { return false }
+
+// syscallKill is unused on Windows, where the interrupt test checks the working directory.
+func syscallKill(int) error { return nil }

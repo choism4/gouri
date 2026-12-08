@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -35,6 +35,52 @@ type Config struct {
 // PluginsConfig configures built-in Gouri plugins declared in gouri.conf.json.
 type PluginsConfig struct {
 	Updater *UpdaterPluginConfig `json:"updater,omitempty"`
+	// Other holds plugins.<name> for plugins Gouri does not ship (an app's own plugins),
+	// kept verbatim like Tauri's open plugins map. Read it with Config.PluginConfig.
+	Other map[string]json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON decodes the built-in plugin sections strictly and keeps the others as raw JSON.
+func (p *PluginsConfig) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*p = PluginsConfig{}
+	for name, value := range raw {
+		switch name {
+		case "updater":
+			if err := json.Unmarshal(value, &p.Updater); err != nil {
+				return fmt.Errorf("plugins.updater: %w", err)
+			}
+		default:
+			if p.Other == nil {
+				p.Other = map[string]json.RawMessage{}
+			}
+			p.Other[name] = append(json.RawMessage(nil), value...)
+		}
+	}
+	return nil
+}
+
+// MarshalJSON writes the built-in plugin sections and the app-defined ones.
+func (p PluginsConfig) MarshalJSON() ([]byte, error) {
+	out := make(map[string]any, len(p.Other)+1)
+	for name, value := range p.Other {
+		out[name] = value
+	}
+	if p.Updater != nil {
+		out["updater"] = p.Updater
+	}
+	return json.Marshal(out)
+}
+
+// PluginConfig returns the raw plugins.<name> object of an app-defined plugin, or nil.
+func (c Config) PluginConfig(name string) json.RawMessage {
+	if c.Plugins == nil {
+		return nil
+	}
+	return c.Plugins.Other[name]
 }
 
 // UpdaterPluginConfig configures the built-in application auto-updater plugin.
@@ -200,10 +246,130 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 	return []byte("null"), nil
 }
 
-// BuildConfig configures development server and static frontend asset paths.
+// BuildConfig configures development server and static frontend asset paths, and the
+// frontend hook commands `gouri dev` and `gouri build` run (Tauri v2 build.* semantics).
+//
+// build.frontendDist accepts either a directory path (FrontendDist) or, like Tauri's
+// FrontendDist::Files, a JSON array of individual files (FrontendDistFiles) that are
+// served from the asset root by file name. Remote URLs are rejected by ParseConfig
+// because Gouri always embeds production assets.
 type BuildConfig struct {
-	DevURL       string `json:"devUrl,omitempty"`
-	FrontendDist string `json:"frontendDist,omitempty"`
+	DevURL             string       `json:"devUrl,omitempty"`
+	FrontendDist       string       `json:"-"`
+	FrontendDistFiles  []string     `json:"-"`
+	BeforeDevCommand   *HookCommand `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand *HookCommand `json:"beforeBuildCommand,omitempty"`
+}
+
+// buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
+// because it may be a string or an array of file paths.
+type buildConfigJSON struct {
+	DevURL             string          `json:"devUrl,omitempty"`
+	FrontendDist       json.RawMessage `json:"frontendDist,omitempty"`
+	BeforeDevCommand   *HookCommand    `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand *HookCommand    `json:"beforeBuildCommand,omitempty"`
+}
+
+// UnmarshalJSON decodes build.frontendDist from either a directory string or a file list.
+func (b *BuildConfig) UnmarshalJSON(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var raw buildConfigJSON
+	if err := dec.Decode(&raw); err != nil {
+		return fmt.Errorf("build: %w", err)
+	}
+	*b = BuildConfig{
+		DevURL:             raw.DevURL,
+		BeforeDevCommand:   raw.BeforeDevCommand,
+		BeforeBuildCommand: raw.BeforeBuildCommand,
+	}
+	trimmed := bytes.TrimSpace(raw.FrontendDist)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil
+	}
+	switch trimmed[0] {
+	case '"':
+		if err := json.Unmarshal(trimmed, &b.FrontendDist); err != nil {
+			return fmt.Errorf("build.frontendDist: %w", err)
+		}
+	case '[':
+		if err := json.Unmarshal(trimmed, &b.FrontendDistFiles); err != nil {
+			return fmt.Errorf("build.frontendDist file list: %w", err)
+		}
+		if len(b.FrontendDistFiles) == 0 {
+			return errors.New("build.frontendDist file list must not be empty")
+		}
+	default:
+		return errors.New("build.frontendDist must be a directory path string or an array of file paths")
+	}
+	return nil
+}
+
+// MarshalJSON encodes frontendDist as a file list when FrontendDistFiles is set, else as a string.
+func (b BuildConfig) MarshalJSON() ([]byte, error) {
+	out := buildConfigJSON{
+		DevURL:             b.DevURL,
+		BeforeDevCommand:   b.BeforeDevCommand,
+		BeforeBuildCommand: b.BeforeBuildCommand,
+	}
+	var err error
+	switch {
+	case len(b.FrontendDistFiles) > 0:
+		out.FrontendDist, err = json.Marshal(b.FrontendDistFiles)
+	case b.FrontendDist != "":
+		out.FrontendDist, err = json.Marshal(b.FrontendDist)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
+}
+
+// HookCommand is a Tauri v2 beforeDevCommand/beforeBuildCommand: either a plain shell
+// script string or an object {"script", "cwd", "wait"}. Scripts run through `sh -c`
+// (`cmd /S /C` on Windows). Cwd is relative to the directory holding gouri.conf.json
+// and defaults to it. Wait only affects beforeDevCommand: when false (the default) the
+// command keeps running in the background for the whole dev session.
+type HookCommand struct {
+	Script string `json:"script"`
+	Cwd    string `json:"cwd,omitempty"`
+	Wait   bool   `json:"wait,omitempty"`
+}
+
+type hookCommandObject HookCommand
+
+// UnmarshalJSON decodes a hook command from a string or an options object.
+func (h *HookCommand) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '"' {
+		var script string
+		if err := json.Unmarshal(trimmed, &script); err != nil {
+			return err
+		}
+		*h = HookCommand{Script: script}
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.DisallowUnknownFields()
+	var obj hookCommandObject
+	if err := dec.Decode(&obj); err != nil {
+		return fmt.Errorf("hook command must be a script string or {\"script\", \"cwd\", \"wait\"}: %w", err)
+	}
+	*h = HookCommand(obj)
+	return nil
+}
+
+// MarshalJSON encodes a hook command as a plain string when it carries no options.
+func (h HookCommand) MarshalJSON() ([]byte, error) {
+	if h.Cwd == "" && !h.Wait {
+		return json.Marshal(h.Script)
+	}
+	return json.Marshal(hookCommandObject(h))
+}
+
+// IsEmpty reports whether the hook has no script to run (Tauri treats "" as no command).
+func (h *HookCommand) IsEmpty() bool {
+	return h == nil || strings.TrimSpace(h.Script) == ""
 }
 
 // AppConfig holds window declarations and security settings.
@@ -363,17 +529,18 @@ func (w WindowOptions) IsMinimizable() bool {
 	return *w.Minimizable
 }
 
-// LoadConfig reads and parses a gouri.conf.json file from disk.
+// LoadConfig reads gouri.conf.json from disk and applies the platform overlay
+// (gouri.<platform>.conf.json next to it) for the host OS. See LoadConfigForTarget.
 func LoadConfig(path string) (Config, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return Config{}, fmt.Errorf("read config %q: %w", path, err)
-	}
-	return ParseConfig(data)
+	return LoadConfigForTarget(path, runtime.GOOS)
 }
 
 // ParseConfig unmarshals JSON configuration data, applies defaults, and validates fields.
+// Unknown keys are rejected with their JSON path instead of being silently ignored.
 func ParseConfig(data []byte) (Config, error) {
+	if err := checkUnknownConfigKeys(data); err != nil {
+		return Config{}, err
+	}
 	var cfg Config
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Config{}, fmt.Errorf("parse config JSON: %w", err)
@@ -388,12 +555,21 @@ func ParseConfig(data []byte) (Config, error) {
 	if cfg.Identifier == "" {
 		return Config{}, errors.New("config: identifier is required")
 	}
+	if err := ValidateIdentifier(cfg.Identifier); err != nil {
+		return Config{}, err
+	}
 
 	if strings.TrimSpace(cfg.Version) == "" {
 		cfg.Version = DefaultVersion
 	}
 
-	if strings.TrimSpace(cfg.Build.FrontendDist) == "" {
+	if err := validateFrontendDist(&cfg.Build); err != nil {
+		return Config{}, err
+	}
+	if cfg.Build.BeforeBuildCommand != nil && cfg.Build.BeforeBuildCommand.Wait {
+		return Config{}, errors.New("config: build.beforeBuildCommand does not accept \"wait\" (it always runs to completion); remove the key")
+	}
+	if strings.TrimSpace(cfg.Build.FrontendDist) == "" && len(cfg.Build.FrontendDistFiles) == 0 {
 		cfg.Build.FrontendDist = DefaultFrontendDist
 	}
 

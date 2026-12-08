@@ -87,7 +87,9 @@ grep -rnE "invoke(<[^>]+>)?\(['\"][^'\"]+['\"]" src/ 2>/dev/null || true
 ### 1.2 Config (`gouri.conf.json`), Release Metadata & Frontend Aliases
 
 Verify `gouri-backend/gouri.conf.json` preserves:
-- Core & windows: `productName`, `version`, `identifier`, `build.{devUrl,frontendDist}`, `app.windows[]` (`label`, `title`, `width`, `height`, `minWidth`, `minHeight`, `resizable`, `visible`, `titleBarStyle`, `hiddenTitle`, `userAgent`, `disableIpc`, `url`), and `app.security.csp` containing `gouri:` across `default-src`/`img-src`/`media-src`/`connect-src`.
+- Config sources: `tauri.conf.json` or `tauri.conf.json5` (`Tauri.toml` is rejected; convert it to JSON first). `tauri.{macos,windows,linux}.conf.json(5)` overlays become `gouri.{macos,windows,linux}.conf.json` RFC 7396 merge patches that `gouri dev`/`gouri build` and the generated `main.go` (`//go:embed gouri*.conf.json` + `core.ParseConfigFS`) apply for the target OS. Every Tauri key that is not translated is listed in the migrate warnings; resolve each one (Gouri rejects unknown `gouri.conf.json` keys instead of ignoring them).
+- Paths: relative paths (Tauri resolves them against `src-tauri/`) are rebased onto `gouri-backend/`; `bundle.resources` list entries keep Tauri's `Resources/` layout (`..` becomes `_up_`).
+- Core & windows: `productName`, `version`, `identifier`, `build.{devUrl,frontendDist,beforeDevCommand,beforeBuildCommand}` (`frontendDist` may be a directory or a file list; hooks keep Tauri's default working directory, the frontend root), `app.windows[]` (`label`, `title`, `width`, `height`, `minWidth`, `minHeight`, `resizable`, `visible`, `titleBarStyle`, `hiddenTitle`, `userAgent`, `disableIpc`, `url`), and `app.security.csp` containing `gouri:` across `default-src`/`img-src`/`media-src`/`connect-src`.
 - WebView hooks & per-window/per-origin IPC capabilities: wire `WithUserAgent`, `WithOnNavigation`, `WithOnPageLoad`, `WithOnDownload`, and `WithIPCPolicy` (plus `ipc.ParseTauriCapabilitiesDir` for `src-tauri/capabilities/*.json`) alongside per-window `DisableIPC: true` when isolating untrusted/external auth windows.
 - Bundle & release cutover (auto-imported by `gouri migrate` from `tauri.conf.json` + `src-tauri/Info.plist`):
   - `bundle.resources` (files, directories, globs -> `Contents/Resources/`)
@@ -96,7 +98,7 @@ Verify `gouri-backend/gouri.conf.json` preserves:
   - `bundle.macOS.infoPlist` (including `CFBundleURLTypes` imported from `plugins.deep-link`)
 - Updater (auto-imported by `gouri migrate`): `plugins.updater.{pubkey,endpoints}` wired directly in `main.go` into `pkg/plugin/updater` (`updater.WithConfig` + `updater.NewBundleInstaller(updater.CurrentAppBundlePath(), true)`) for built-in Minisign Ed25519 signature verification (`"Ed"` / `"ED"`) and atomic same-filesystem `.app` bundle swap with rollback & detached relaunch.
 
-`gouri build` auto-syncs `../dist`, ignores `devUrl` in production/`--smoke-test` unless `GOURI_DEV=1` or `GOURI_DEV_URL` is set, adds `@executable_path/../Frameworks` rpath when frameworks are present, signs nested frameworks inside-out before the outer `.app`, and verifies via `codesign --verify --deep --strict`.
+`gouri build` runs `beforeBuildCommand` (with `TAURI_ENV_*` set), fails if `frontendDist` is missing or contains `node_modules`/`src-tauri`, rejects the `com.tauri.dev` placeholder identifier, accepts `--config <json|file>` merge patches, auto-syncs `../dist`, ignores `devUrl` in production/`--smoke-test` unless `GOURI_DEV=1` or `GOURI_DEV_URL` is set, adds `@executable_path/../Frameworks` rpath when frameworks are present, signs nested frameworks inside-out before the outer `.app`, and verifies via `codesign --verify --deep --strict`.
 
 Wire `./.gouri/tauri-compat` in `package.json`, `vite.config.ts` (specific subpaths **before** root `@tauri-apps/api`), and `tsconfig.json`:
 

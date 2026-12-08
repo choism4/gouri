@@ -277,8 +277,9 @@ import (
 //go:embed all:dist
 var embeddedDist embed.FS
 
-//go:embed gouri.conf.json
-var configBytes []byte
+// gouri.conf.json plus optional gouri.<platform>.conf.json overlays (RFC 7396 merge patches).
+//go:embed gouri*.conf.json
+var configFS embed.FS
 
 type PingArgs struct {
 	Msg string ` + "`json:\"msg\"`" + `
@@ -328,7 +329,7 @@ func main() {
 	smokeMode := *smokeFlag || isEnvTruthy(os.Getenv("GOURI_SMOKE_TEST"))
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
-	cfg, err := core.ParseConfig(configBytes)
+	cfg, err := core.ParseConfigFS(configFS, runtime.GOOS)
 	if err != nil {
 		logger.Error("parse_config_failed", "error", err.Error())
 		os.Exit(1)

@@ -19,6 +19,7 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 		"productName": "AcmeDesktop",
 		"version": "2.4.0",
 		"identifier": "com.example.acmedesktop",
+		"app": {"windows": [{"title": "AcmeDesktop"}]},
 		"build": {
 			"devUrl": "http://localhost:5173",
 			"frontendDist": "../dist"
@@ -188,11 +189,17 @@ func TestTranslateConfigDetectsSrcTauriInfoPlistAndArrayResources(t *testing.T) 
 		t.Fatalf("migrate.Run() failed: %v", err)
 	}
 
-	if rep.Config.Bundle.MacOS == nil || rep.Config.Bundle.MacOS.InfoPlist == nil || rep.Config.Bundle.MacOS.InfoPlist.Path != "Info.plist" {
+	// Paths are rebased from src-tauri/ onto the gouri-backend/ output dir.
+	if rep.Config.Bundle.MacOS == nil || rep.Config.Bundle.MacOS.InfoPlist == nil || rep.Config.Bundle.MacOS.InfoPlist.Path != "../src-tauri/Info.plist" {
 		t.Fatalf("expected auto-detected Info.plist path, got %+v", rep.Config.Bundle.MacOS)
 	}
-	if len(rep.Config.Bundle.Resources) != 2 {
-		t.Fatalf("expected 2 array resources, got %+v", rep.Config.Bundle.Resources)
+	// Array resources keep Tauri's Resources/ layout (source-relative destination).
+	wantResources := core.BundleResources{
+		{Source: "../src-tauri/assets/schema.json", Dest: "assets/schema.json"},
+		{Source: "../src-tauri/templates/*", Dest: "templates/"},
+	}
+	if !reflect.DeepEqual(rep.Config.Bundle.Resources, wantResources) {
+		t.Fatalf("resources = %+v, want %+v", rep.Config.Bundle.Resources, wantResources)
 	}
 
 	// Emitted gouri.conf.json on disk must parse identically.
@@ -200,7 +207,7 @@ func TestTranslateConfigDetectsSrcTauriInfoPlistAndArrayResources(t *testing.T) 
 	if err != nil {
 		t.Fatalf("core.LoadConfig(gouri.conf.json) failed: %v", err)
 	}
-	if onDisk.Bundle.MacOS == nil || onDisk.Bundle.MacOS.InfoPlist == nil || onDisk.Bundle.MacOS.InfoPlist.Path != "Info.plist" {
+	if onDisk.Bundle.MacOS == nil || onDisk.Bundle.MacOS.InfoPlist == nil || onDisk.Bundle.MacOS.InfoPlist.Path != "../src-tauri/Info.plist" {
 		t.Fatalf("on-disk InfoPlist mismatch: %+v", onDisk.Bundle.MacOS)
 	}
 }

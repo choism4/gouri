@@ -582,6 +582,8 @@ func TestBuildAutoSyncsFrontendDistFromParentDir(t *testing.T) {
 		"build",
 		"--dir", backendDir,
 		"--out", bundleOutDir,
+		// The test pre-builds the frontend, so skip the migrated `npm run build` hook.
+		"--config", `{"build":{"beforeBuildCommand":null}}`,
 		"--json",
 	}, &buildOut, &buildErr); err != nil {
 		t.Fatalf("gouri build failed: %v\nstderr:\n%s", err, buildErr.String())
@@ -898,6 +900,8 @@ func TestBuildSyncsNestedFrontendDistSubdirectories(t *testing.T) {
 		"build",
 		"--dir", backendDir,
 		"--out", bundleOutDir,
+		// The test pre-builds the frontend, so skip the migrated `npm run build` hook.
+		"--config", `{"build":{"beforeBuildCommand":null}}`,
 		"--json",
 	}, &buildOut, &buildErr); err != nil {
 		t.Fatalf("gouri build failed: %v\nstderr:\n%s", err, buildErr.String())
