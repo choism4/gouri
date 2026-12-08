@@ -76,6 +76,8 @@ const (
 	CmdWindowSetResizable = "plugin:window|set_resizable"
 	// CmdWindowSetMinSize sets the minimum content size of the window matching label.
 	CmdWindowSetMinSize = "plugin:window|set_min_size"
+	// CmdWindowSetTheme sets the native appearance theme ("dark", "light", or system default) of the window matching label.
+	CmdWindowSetTheme = "plugin:window|set_theme"
 )
 
 // WindowController abstracts multi-window lookup and lifecycle control for WindowPlugin.
@@ -174,6 +176,12 @@ type WindowMetricsController interface {
 // WindowOuterPositionController is an optional extension for querying outer window position.
 type WindowOuterPositionController interface {
 	WindowOuterPosition(label string) (int, int, error)
+}
+
+// WindowThemeController is an optional extension for setting a window's native appearance theme
+// ("dark", "light", or "" for system default). *darwin.App implements this interface directly.
+type WindowThemeController interface {
+	SetWindowTheme(label, theme string) error
 }
 
 // FullWindowController combines WindowController with all optional multi-window
@@ -275,6 +283,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowCenter, p.handleCenter)
 	b.Bind(CmdWindowSetResizable, p.handleSetResizable)
 	b.Bind(CmdWindowSetMinSize, p.handleSetMinSize)
+	b.Bind(CmdWindowSetTheme, p.handleSetTheme)
 	return nil
 }
 
@@ -962,6 +971,40 @@ func (p *WindowPlugin) handleSetMinSize(_ context.Context, payload json.RawMessa
 	}
 	if err := ctrl.SetWindowMinSize(label, w, h); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_min_size %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+type windowSetThemeArgs struct {
+	Label string  `json:"label"`
+	Theme *string `json:"theme"`
+}
+
+func (p *WindowPlugin) handleSetTheme(_ context.Context, payload json.RawMessage) (any, error) {
+	var args windowSetThemeArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_theme options: %v", err)
+	}
+	theme := ""
+	if args.Theme != nil {
+		theme = strings.ToLower(strings.TrimSpace(*args.Theme))
+		if theme != "" && theme != "dark" && theme != "light" {
+			return nil, codedErrf(ErrCodeInvalidArgs, "window set_theme invalid theme %q (want \"dark\", \"light\", or null)", theme)
+		}
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	themeCtrl, ok := p.controller.(WindowThemeController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support set_theme")
+	}
+	label := strings.TrimSpace(args.Label)
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if err := themeCtrl.SetWindowTheme(label, theme); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window set_theme %q: %v", label, err)
 	}
 	return nil, nil
 }

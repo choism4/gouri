@@ -630,6 +630,38 @@ func (w *Window) SetResizable(resizable bool) error {
 	return nil
 }
 
+// SetTheme sets the NSWindow appearance to dark ("dark"), light ("light"), or system default ("").
+func (w *Window) SetTheme(theme string) error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	normalized := strings.ToLower(strings.TrimSpace(theme))
+	objc.DispatchMainSync(func() {
+		objc.AutoreleasePool(func() {
+			var appearance pureobjc.ID
+			switch normalized {
+			case "dark":
+				if cls := objc.Class("NSAppearance"); cls != 0 {
+					appearance = pureobjc.ID(cls).Send(objc.Sel("appearanceNamed:"), objc.NSString("NSAppearanceNameDarkAqua"))
+				}
+			case "light":
+				if cls := objc.Class("NSAppearance"); cls != 0 {
+					appearance = pureobjc.ID(cls).Send(objc.Sel("appearanceNamed:"), objc.NSString("NSAppearanceNameAqua"))
+				}
+			default:
+				appearance = 0
+			}
+			nsWin.Send(objc.Sel("setAppearance:"), appearance)
+		})
+	})
+	return nil
+}
+
 // SetMinSize updates the minimum content area dimensions of the native NSWindow.
 // Passing 0, 0 removes any minimum size constraint.
 func (w *Window) SetMinSize(width, height int) error {

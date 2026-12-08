@@ -22,6 +22,7 @@ type extendedWindowMock struct {
 	centered   []string
 	minWidth   map[string]int
 	minHeight  map[string]int
+	theme      map[string]string
 	innerW     int
 	innerH     int
 	outerW     int
@@ -43,6 +44,7 @@ func newExtendedWindowMock(labels ...string) *extendedWindowMock {
 		resizable:  make(map[string]bool),
 		minWidth:   make(map[string]int),
 		minHeight:  make(map[string]int),
+		theme:      make(map[string]string),
 		innerW:     1024,
 		innerH:     768,
 		outerW:     1024,
@@ -289,4 +291,22 @@ func TestWindowPluginExtendedCommands(t *testing.T) {
 	if resp := call(plugin.CmdWindowSetMinSize, `{"width":-1,"height":100}`); resp.OK || !strings.Contains(resp.Error, plugin.ErrCodeInvalidArgs) {
 		t.Fatalf("expected ERR_INVALID_ARGS for negative min size, got %+v", resp)
 	}
+
+	if resp := call(plugin.CmdWindowSetTheme, `{"theme":"dark"}`); !resp.OK || ctrl.theme["main"] != "dark" {
+		t.Fatalf("set_theme(dark) = %+v, theme=%q", resp, ctrl.theme["main"])
+	}
+	if resp := call(plugin.CmdWindowSetTheme, `{"theme":null}`); !resp.OK || ctrl.theme["main"] != "" {
+		t.Fatalf("set_theme(null) = %+v, theme=%q", resp, ctrl.theme["main"])
+	}
+	if resp := call(plugin.CmdWindowSetTheme, `{"theme":"neon"}`); resp.OK || !strings.Contains(resp.Error, plugin.ErrCodeInvalidArgs) {
+		t.Fatalf("expected ERR_INVALID_ARGS for invalid theme, got %+v", resp)
+	}
+}
+
+func (m *extendedWindowMock) SetWindowTheme(label, theme string) error {
+	if !m.exists[label] {
+		return fmt.Errorf("window %q not found", label)
+	}
+	m.theme[label] = theme
+	return nil
 }

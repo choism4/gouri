@@ -86,6 +86,11 @@
       "types": "./plugin-notification.d.ts",
       "import": "./plugin-notification.js",
       "default": "./plugin-notification.js"
+    },
+    "./plugin-os": {
+      "types": "./plugin-os.d.ts",
+      "import": "./plugin-os.js",
+      "default": "./plugin-os.js"
     }
   },
   "typesVersions": {
@@ -104,7 +109,8 @@
       "plugin-shell": ["./plugin-shell.d.ts"],
       "plugin-process": ["./plugin-process.d.ts"],
       "plugin-updater": ["./plugin-updater.d.ts"],
-      "plugin-notification": ["./plugin-notification.d.ts"]
+      "plugin-notification": ["./plugin-notification.d.ts"],
+      "plugin-os": ["./plugin-os.d.ts"]
     }
   },
   "scripts": {

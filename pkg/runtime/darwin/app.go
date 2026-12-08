@@ -1095,6 +1095,15 @@ func (a *App) SetWindowMinSize(label string, width, height int) error {
 	return w.SetMinSize(width, height)
 }
 
+// SetWindowTheme sets the macOS NSWindow appearance ("dark", "light", or "" for system default).
+func (a *App) SetWindowTheme(label, theme string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetTheme(theme)
+}
+
 func (a *App) resolveTargetWindow(sender *Window, label string) (*Window, error) {
 	trimmed := strings.TrimSpace(label)
 	if trimmed != "" {

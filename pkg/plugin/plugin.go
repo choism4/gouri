@@ -143,7 +143,7 @@ func buildConfig(opts []Option) config {
 	return cfg
 }
 
-// BuiltinPlugins constructs all 8 core built-in plugins (dialog, clipboard, fs, shell, process, app, path, window).
+// BuiltinPlugins constructs all 9 core built-in plugins (dialog, clipboard, fs, shell, process, app, path, window, os).
 func BuiltinPlugins(opts ...Option) []Plugin {
 	cfg := buildConfig(opts)
 
@@ -202,6 +202,7 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 		NewAppPlugin(appOpts...),
 		NewPathPlugin(pathOpts...),
 		NewWindowPlugin(windowOpts...),
+		NewOSPlugin(),
 	}
 }
 
