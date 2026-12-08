@@ -32,6 +32,8 @@ type tauriConfigRaw struct {
 		DevPath      string `json:"devPath"`
 		FrontendDist string `json:"frontendDist"`
 		DistDir      string `json:"distDir"`
+		// WithGlobalTauri is the Tauri v1 location of app.withGlobalTauri.
+		WithGlobalTauri bool `json:"withGlobalTauri"`
 	} `json:"build"`
 	Bundle *struct {
 		Icon       []string             `json:"icon"`
@@ -44,8 +46,9 @@ type tauriConfigRaw struct {
 		DeepLink *tauriDeepLinkRaw `json:"deep-link"`
 	} `json:"plugins"`
 	App *struct {
-		Windows  []tauriWindowRaw `json:"windows"`
-		Security *struct {
+		Windows         []tauriWindowRaw `json:"windows"`
+		WithGlobalTauri bool             `json:"withGlobalTauri"`
+		Security        *struct {
 			CSP           json.RawMessage           `json:"csp"`
 			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
 		} `json:"security"`
@@ -255,6 +258,9 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 
 	csp, cspWarnings := normalizeCSP(rawCSP)
 	warnings = append(warnings, cspWarnings...)
+	if (raw.App != nil && raw.App.WithGlobalTauri) || (raw.Build != nil && raw.Build.WithGlobalTauri) {
+		warnings = append(warnings, "app.withGlobalTauri is not supported: window.__TAURI__ is not injected, so scripts that use the global API instead of importing @tauri-apps/api (aliased to @gouri-apps/tauri-compat) will fail; switch them to module imports")
+	}
 
 	var rawIcons []string
 	var rawResources core.BundleResources
