@@ -1,5 +1,3 @@
-//go:build linux || windows
-
 package updater
 
 import (
@@ -28,4 +26,14 @@ func unverifiedCases(t *testing.T, data []byte) map[string][]SwapOption {
 		"tampered artifact":  other,
 		"signature mismatch": {good[0], other[1]},
 	}
+}
+
+// signedWith signs data with kp, recording version in the trusted comment when it is
+// not empty, and returns the base64 signature an update manifest carries.
+func signedWith(kp testMinisignKeypair, data []byte, version string) string {
+	comment := "timestamp:1765000000\tfile:update"
+	if version != "" {
+		comment += "\tversion:" + version
+	}
+	return base64.StdEncoding.EncodeToString([]byte(kp.sign(data, true, comment)))
 }

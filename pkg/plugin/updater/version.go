@@ -162,14 +162,10 @@ func isNumericIdentifier(s string) bool {
 
 // acceptVersion validates both versions and applies cmp (nil means the plugin's
 // comparator, or newerOnly).
-func (p *Plugin) acceptVersion(cmp VersionComparator, info UpdateInfo) error {
-	current := p.currentVersion
-	if err := ValidateVersion(current); err != nil {
-		return fmt.Errorf("%s: running version is not valid SemVer: %v", ErrCodeVersionRejected, err)
-	}
-	if err := ValidateVersion(info.Version); err != nil {
-		return fmt.Errorf("%s: update version is not valid SemVer: %v", ErrCodeVersionRejected, err)
-	}
+// effectiveComparator is the rule acceptVersion applies: cmp (the one an update was
+// checked under), else the plugin's comparator, else newer-only or, with
+// allowDowngrades, any other version.
+func (p *Plugin) effectiveComparator(cmp VersionComparator) VersionComparator {
 	if cmp == nil {
 		cmp = p.comparator
 	}
@@ -179,6 +175,18 @@ func (p *Plugin) acceptVersion(cmp VersionComparator, info UpdateInfo) error {
 	if cmp == nil {
 		cmp = newerOnly
 	}
+	return cmp
+}
+
+func (p *Plugin) acceptVersion(cmp VersionComparator, info UpdateInfo) error {
+	current := p.currentVersion
+	if err := ValidateVersion(current); err != nil {
+		return fmt.Errorf("%s: running version is not valid SemVer: %v", ErrCodeVersionRejected, err)
+	}
+	if err := ValidateVersion(info.Version); err != nil {
+		return fmt.Errorf("%s: update version is not valid SemVer: %v", ErrCodeVersionRejected, err)
+	}
+	cmp = p.effectiveComparator(cmp)
 	if !cmp(current, info) {
 		return fmt.Errorf("%s: update version %q is not accepted over running version %q (older or equal versions are refused)", ErrCodeVersionRejected, info.Version, current)
 	}

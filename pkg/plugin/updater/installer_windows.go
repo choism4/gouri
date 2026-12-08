@@ -55,8 +55,8 @@ func platformInstaller(p *Plugin) InstallerFunc {
 // installForRelaunch runs the installer for InstallAndRelaunch on Windows with the
 // restart switches: the installer starts the app again, so there is nothing for the
 // relaunch runner to do.
-func installForRelaunch(cfg swapConfig, artifactPath, _ string) (string, error) {
-	if err := installWindows(artifactPath, UpdateInfo{}, cfg.windows, true, os.Args[1:]); err != nil {
+func installForRelaunch(cfg swapConfig, artifactPath, _ string, cleanup func()) (string, error) {
+	if err := installWindows(artifactPath, UpdateInfo{}, cfg.windows, true, os.Args[1:], cleanup); err != nil {
 		return "", fmt.Errorf("updater: %w", err)
 	}
 	return "", nil
@@ -76,7 +76,10 @@ func defaultRelaunchRunner(targetApp string, _ int) error {
 // installWindows mirrors tauri-plugin-updater's Windows install: an NSIS setup .exe or
 // an .msi (optionally inside a .zip, as v1-compatible artifacts are) is launched with
 // the install-mode switches, then the app exits.
-func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, restart bool, currentArgs []string) (err error) {
+//
+// beforeExit runs once the installer has started, just before the app exits (the
+// installer works from its own copy, so the artifact can go).
+func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, restart bool, currentArgs []string, beforeExit ...func()) (err error) {
 	if err := cfg.InstallMode.validate(); err != nil {
 		return err
 	}
@@ -140,6 +143,11 @@ func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, res
 	}
 	if err := shellExecute(file, params); err != nil {
 		return err
+	}
+	for _, fn := range beforeExit {
+		if fn != nil {
+			fn()
+		}
 	}
 	exitProcess(0)
 	return nil

@@ -739,7 +739,15 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	verified := entry.verified
 	info := entry.info
 	installer := p.installer
+	ic := installContext{
+		currentVersion:       p.currentVersion,
+		requireSignedVersion: p.requireSignedVersion || entry.requireSignedVersion,
+	}
+	if verified {
+		ic.publicKey = firstNonEmpty(entry.publicKeyOverride, p.publicKey)
+	}
 	p.mu.Unlock()
+	ic.comparator = p.effectiveComparator(cmp)
 
 	if !downloaded || artifactPath == "" {
 		return fmt.Errorf("%s: update %d has not been downloaded yet", plugin.ErrCodeInvalidArgs, rid)
@@ -762,7 +770,8 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	if installer == nil {
 		return fmt.Errorf("%s: no update installer configured for this platform (use updater.WithInstaller)", plugin.ErrCodeUnsupported)
 	}
-	if err := installer(ctx, artifactPath, info); err != nil {
+	// NewBundleInstaller verifies the artifact again with the download's key and rules.
+	if err := installer(context.WithValue(ctx, installContextKey{}, ic), artifactPath, info); err != nil {
 		return fmt.Errorf("%s: install update %q: %w", plugin.ErrCodeInternal, info.Version, err)
 	}
 

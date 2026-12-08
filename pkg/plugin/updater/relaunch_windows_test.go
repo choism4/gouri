@@ -4,6 +4,7 @@ package updater
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -57,5 +58,30 @@ func TestInstallAndRelaunchRefusesUnverifiedInstaller(t *testing.T) {
 				t.Fatalf("launched %q (exited=%v) for an unverified installer", l.file, l.exited)
 			}
 		})
+	}
+}
+
+// The verified private copy is removed before the app exits for the installer.
+// Before, installWindows exited first (cleanup only ran after it returned, which a
+// real exit never does), so every update left %TEMP%\gouri-verified-update-*\update
+// behind.
+func TestInstallAndRelaunchRemovesVerifiedCopyOnWindows(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMP", tmp)
+	t.Setenv("TEMP", tmp)
+	l := captureLaunch(t)
+	var leftAtExit []string
+	exitProcess = func(int) {
+		l.exited = true
+		leftAtExit, _ = filepath.Glob(filepath.Join(tmp, "gouri-verified-update-*"))
+	}
+	if err := InstallAndRelaunch(artifact(t, exeBytes), "", signedFor(t, exeBytes)...); err != nil {
+		t.Fatalf("InstallAndRelaunch = %v", err)
+	}
+	if !l.exited {
+		t.Fatal("app did not exit after starting the installer")
+	}
+	if len(leftAtExit) != 0 {
+		t.Fatalf("verified copy still present when the app exits: %v", leftAtExit)
 	}
 }
