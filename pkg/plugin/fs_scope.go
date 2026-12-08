@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -331,4 +332,63 @@ func matchCharClass(class []rune, c rune) bool {
 		}
 	}
 	return matched != negate
+}
+
+// FSScope is a Tauri fs scope (tauri::scope::fs::Scope) built from an
+// FsScopeConfig such as app.security.assetProtocol.scope.
+type FSScope struct {
+	allow      []string
+	deny       []string
+	leadingDot bool
+}
+
+// NewFSScope expands the scope's base-directory variables with resolver (nil
+// selects Tauri semantics without an app identifier).
+func NewFSScope(cfg core.FsScopeConfig, resolver BaseDirResolver) *FSScope {
+	toRaw := func(paths []string) []json.RawMessage {
+		out := make([]json.RawMessage, 0, len(paths))
+		for _, p := range paths {
+			b, err := json.Marshal(map[string]string{"path": p})
+			if err == nil {
+				out = append(out, b)
+			}
+		}
+		return out
+	}
+	leadingDot := runtime.GOOS != "windows"
+	if cfg.RequireLiteralLeadingDot != nil {
+		leadingDot = *cfg.RequireLiteralLeadingDot
+	}
+	return &FSScope{
+		allow:      scopePathPatterns(resolver, toRaw(cfg.Allow)),
+		deny:       scopePathPatterns(resolver, toRaw(cfg.Deny)),
+		leadingDot: leadingDot,
+	}
+}
+
+// IsAllowed reports whether path is allowed: it must be absolute, free of ".."
+// components, match an allow pattern after symlink resolution, and match no
+// deny pattern (checked on the lexical and the resolved path).
+func (s *FSScope) IsAllowed(path string) bool {
+	if s == nil || !filepath.IsAbs(path) || hasParentDirComponent(path) {
+		return false
+	}
+	lexical := filepath.Clean(path)
+	resolved, err := resolvePathWithSymlinks(lexical)
+	if err != nil {
+		return false
+	}
+	for _, candidate := range []string{lexical, resolved} {
+		for _, pat := range s.deny {
+			if fsGlobMatch(pat, filepath.ToSlash(candidate), s.leadingDot) {
+				return false
+			}
+		}
+	}
+	for _, pat := range s.allow {
+		if fsGlobMatch(pat, filepath.ToSlash(resolved), s.leadingDot) {
+			return true
+		}
+	}
+	return false
 }

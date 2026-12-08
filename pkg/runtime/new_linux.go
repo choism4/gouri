@@ -23,10 +23,9 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.AssetProvider != nil {
 		lOpts = append(lOpts, linuxrt.WithAssetProvider(opts.Scheme, opts.AssetProvider))
 	}
-	if opts.ProtocolHandler != nil {
-		handlerFn := opts.ProtocolHandler
+	schemeAdapter := func(handlerFn ProtocolHandlerFunc) linuxrt.SchemeHandlerFunc {
 		asyncMode := opts.DevMode
-		lOpts = append(lOpts, linuxrt.WithSchemeHandler(opts.Scheme, linuxrt.SchemeHandlerFunc(func(task linuxrt.SchemeTask) {
+		return func(task linuxrt.SchemeTask) {
 			if task == nil {
 				return
 			}
@@ -39,7 +38,13 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 				return
 			}
 			run()
-		})))
+		}
+	}
+	if opts.ProtocolHandler != nil {
+		lOpts = append(lOpts, linuxrt.WithSchemeHandler(opts.Scheme, schemeAdapter(opts.ProtocolHandler)))
+	}
+	for scheme, fn := range opts.ExtraProtocolHandlers {
+		lOpts = append(lOpts, linuxrt.WithSchemeHandler(scheme, schemeAdapter(fn)))
 	}
 	if opts.SmokeTest {
 		lOpts = append(lOpts, linuxrt.WithSmokeTest(opts.SmokeTimeout))

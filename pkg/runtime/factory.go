@@ -56,6 +56,9 @@ type AppOptions struct {
 	Scheme          string
 	AssetProvider   core.AssetProvider
 	ProtocolHandler ProtocolHandlerFunc
+	// ExtraProtocolHandlers holds handlers for additional URI schemes (for
+	// example Tauri's "asset" protocol) registered next to Scheme.
+	ExtraProtocolHandlers map[string]ProtocolHandlerFunc
 	SmokeTest       bool
 	SmokeTimeout    time.Duration
 	DevMode         bool
@@ -116,12 +119,22 @@ func WithAssetProvider(scheme string, provider core.AssetProvider) AppOption {
 }
 
 // WithProtocolHandler registers a custom URL scheme request handler for scheme (defaults to "gouri").
+// The first handler becomes the primary scheme; handlers for further schemes
+// (such as "asset") are registered alongside it instead of replacing it.
 func WithProtocolHandler(scheme string, fn ProtocolHandlerFunc) AppOption {
 	return func(o *AppOptions) {
 		if fn == nil {
 			return
 		}
-		if trimmed := strings.TrimSpace(scheme); trimmed != "" {
+		trimmed := strings.TrimSpace(scheme)
+		if o.ProtocolHandler != nil && trimmed != "" && !strings.EqualFold(trimmed, o.Scheme) {
+			if o.ExtraProtocolHandlers == nil {
+				o.ExtraProtocolHandlers = make(map[string]ProtocolHandlerFunc)
+			}
+			o.ExtraProtocolHandlers[strings.ToLower(trimmed)] = fn
+			return
+		}
+		if trimmed != "" {
 			o.Scheme = trimmed
 		}
 		o.ProtocolHandler = fn

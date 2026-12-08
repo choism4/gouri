@@ -334,7 +334,16 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 			}
 			return resp
 		}
-		return serveLocalFileResponse(filePath, totalSize, method, reqHeaders)
+		resp := serveLocalFileResponse(filePath, totalSize, method, reqHeaders)
+		// Local files are never readable cross-origin from remote content:
+		// only the app's own origins get a CORS grant.
+		if resp.Headers != nil {
+			delete(resp.Headers, "Access-Control-Allow-Origin")
+			if origin := localCORSOrigin(reqHeaders); origin != "" {
+				resp.Headers["Access-Control-Allow-Origin"] = origin
+			}
+		}
+		return resp
 	}
 
 	if r.assets == nil {

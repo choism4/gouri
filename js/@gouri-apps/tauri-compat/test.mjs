@@ -246,9 +246,9 @@ test('Channel and convertFileSrc match Tauri v2 conventions', () => {
   win[`__gouri_cb_${channel.id}`]({ progress: 100 });
   assert.deepEqual(received, [{ progress: 50 }, { progress: 100 }]);
 
-  assert.equal(convertFileSrc('/Users/dev/my file.png'), 'gouri://localhost/Users/dev/my%20file.png');
-  assert.equal(convertFileSrc('assets\\logo.svg'), 'gouri://localhost/assets/logo.svg');
-  assert.equal(convertFileSrc('settings.html', 'asset'), 'asset://localhost/settings.html');
+  assert.equal(convertFileSrc('/Users/dev/my file.png'), 'asset://localhost/%2FUsers%2Fdev%2Fmy%20file.png');
+  assert.equal(convertFileSrc('C:\\data\\logo.svg'), 'asset://localhost/C%3A%5Cdata%5Clogo.svg');
+  assert.equal(convertFileSrc('settings.html', 'gouri'), 'gouri://localhost/settings.html');
 });
 
 test('listen(), once(), and emit() deliver Tauri-shaped Event<T> objects over gouri:// CustomEvents', async () => {
@@ -909,16 +909,13 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
   assert.deepEqual(localEvents, [{ id: 42 }]);
 });
 
-test('convertFileSrc URL format matches pkg/protocol.Router expectations for nested assets and local files', () => {
-  assert.equal(convertFileSrc('icons/logo.svg'), 'gouri://localhost/icons/logo.svg');
-  assert.equal(convertFileSrc('/logos/brand.png'), 'gouri://localhost/logos/brand.png');
-  assert.equal(convertFileSrc('images\\nested\\hero.webp'), 'gouri://localhost/images/nested/hero.webp');
-  assert.equal(
-    convertFileSrc('/tmp/allowed/media/sub dir/100% photo#1?.png'),
-    'gouri://localhost/tmp/allowed/media/sub%20dir/100%25%20photo%231%3F.png'
-  );
-  assert.equal(convertFileSrc(''), 'gouri://localhost/');
-  assert.equal(convertFileSrc('/icons/logo.svg', 'asset'), 'asset://localhost/icons/logo.svg');
+test('convertFileSrc matches @tauri-apps/api core.js (asset protocol, encodeURIComponent)', () => {
+  // Reference: tauri crates/tauri/scripts/core.js convertFileSrc.
+  const tauri = (p, proto = 'asset') => `${proto}://localhost/${encodeURIComponent(p)}`;
+  for (const p of ['icons/logo.svg', '/logos/brand.png', 'images\\nested\\hero.webp', '/tmp/allowed/media/sub dir/100% photo#1?.png', '']) {
+    assert.equal(convertFileSrc(p), tauri(p));
+    assert.equal(convertFileSrc(p, 'stream'), tauri(p, 'stream'));
+  }
 });
 
 test('pkg/ipc/bridge.js exposes __TAURI_INTERNALS__ and includes windowLabel on every IPC message', async () => {
@@ -966,7 +963,7 @@ test('pkg/ipc/bridge.js exposes __TAURI_INTERNALS__ and includes windowLabel on 
   assert.deepEqual(cbResults, [42]);
   assert.equal(
     mockWin.__TAURI_INTERNALS__.convertFileSrc('/tmp/sample file.bin'),
-    'gouri://localhost/tmp/sample%20file.bin'
+    'asset://localhost/%2Ftmp%2Fsample%20file.bin'
   );
 
   // Pre-existing __TAURI_INTERNALS__ must not be overwritten.

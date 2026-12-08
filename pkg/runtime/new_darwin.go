@@ -23,10 +23,9 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.AssetProvider != nil {
 		dOpts = append(dOpts, darwin.WithAssetProvider(opts.Scheme, opts.AssetProvider))
 	}
-	if opts.ProtocolHandler != nil {
-		handlerFn := opts.ProtocolHandler
+	schemeAdapter := func(handlerFn ProtocolHandlerFunc) darwin.SchemeHandlerFunc {
 		asyncMode := opts.DevMode
-		dOpts = append(dOpts, darwin.WithSchemeHandler(opts.Scheme, darwin.SchemeHandlerFunc(func(task darwin.SchemeTask) {
+		return func(task darwin.SchemeTask) {
 			if task == nil {
 				return
 			}
@@ -39,7 +38,13 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 				return
 			}
 			run()
-		})))
+		}
+	}
+	if opts.ProtocolHandler != nil {
+		dOpts = append(dOpts, darwin.WithSchemeHandler(opts.Scheme, schemeAdapter(opts.ProtocolHandler)))
+	}
+	for scheme, fn := range opts.ExtraProtocolHandlers {
+		dOpts = append(dOpts, darwin.WithSchemeHandler(scheme, schemeAdapter(fn)))
 	}
 	if opts.SmokeTest {
 		dOpts = append(dOpts, darwin.WithSmokeTest(opts.SmokeTimeout))

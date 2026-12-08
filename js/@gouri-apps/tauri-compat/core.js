@@ -114,20 +114,21 @@ export class Channel {
 }
 
 /**
- * Converts a local file path to a URL handled by Gouri's custom protocol.
+ * Converts a local file path to an asset protocol URL, exactly like
+ * `@tauri-apps/api/core` `convertFileSrc`: `<protocol>://localhost/<encodeURIComponent(path)>`.
+ * The default `asset` protocol only serves files when
+ * `app.security.assetProtocol.enable` is true and the path is in its scope.
  *
  * @param {string} filePath
- * @param {string} [protocol='gouri']
+ * @param {string} [protocol='asset']
  * @returns {string}
  */
-export function convertFileSrc(filePath, protocol = 'gouri') {
-  const normalized = String(filePath ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
-  const encodedPath = normalized
-    .split('/')
-    .filter((segment) => segment.length > 0)
-    .map((segment) => encodeURIComponent(segment))
-    .join('/');
-  return `${protocol}://localhost/${encodedPath}`;
+export function convertFileSrc(filePath, protocol = 'asset') {
+  const win = getWindow();
+  if (win?.__TAURI_INTERNALS__ && typeof win.__TAURI_INTERNALS__.convertFileSrc === 'function') {
+    return win.__TAURI_INTERNALS__.convertFileSrc(filePath, protocol);
+  }
+  return `${protocol}://localhost/${encodeURIComponent(filePath)}`;
 }
 
 /**

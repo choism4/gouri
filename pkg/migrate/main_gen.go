@@ -200,19 +200,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	var protoOpts []protocol.RouterOption
-	var localRoots []string
-	if homeDir, homeErr := os.UserHomeDir(); homeErr == nil && strings.TrimSpace(homeDir) != "" {
-		localRoots = append(localRoots, homeDir)
-	}
-	if tmpDir := strings.TrimSpace(os.TempDir()); tmpDir != "" {
-		localRoots = append(localRoots, tmpDir)
-	}
-	if len(localRoots) > 0 {
-		protoOpts = append(protoOpts, protocol.WithLocalFileRoot(localRoots...))
-	}
-
-	protoRouter, err := protocol.NewFromConfig(cfg, false, binaries, protoOpts...)
+	// Local files are only reachable through the asset protocol
+	// (convertFileSrc), and only when app.security.assetProtocol enables it,
+	// restricted to its scope, exactly like Tauri.
+	protoRouter, err := protocol.NewFromConfig(cfg, false, binaries)
 	if err != nil {
 		logger.Error("protocol_router_failed", "error", err.Error())
 		os.Exit(1)
@@ -231,6 +222,14 @@ func main() {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
+	}
+	if ap := cfg.App.Security.AssetProtocol; ap != nil && ap.Enable {
+		assetScope := plugin.NewFSScope(ap.Scope, plugin.NewTauriBaseDirResolver(cfg.Identifier, ""))
+		assetHandler := protocol.NewAssetHandler(assetScope)
+		opts = append(opts, gourirt.WithProtocolHandler("asset", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
+			resp := assetHandler.Handle(ctx, method, rawURL, headers, body)
+			return resp.StatusCode, resp.Headers, resp.Data
+		}))
 	}` + menuComment + `
 	if smokeMode {
 		opts = append(opts, gourirt.WithSmokeTest(timeout))

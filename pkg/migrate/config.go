@@ -46,7 +46,8 @@ type tauriConfigRaw struct {
 	App *struct {
 		Windows  []tauriWindowRaw `json:"windows"`
 		Security *struct {
-			CSP json.RawMessage `json:"csp"`
+			CSP           json.RawMessage           `json:"csp"`
+			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
 		} `json:"security"`
 	} `json:"app"`
 	Tauri *struct {
@@ -59,7 +60,8 @@ type tauriConfigRaw struct {
 		Updater  *tauriUpdaterRaw `json:"updater"`
 		Windows  []tauriWindowRaw `json:"windows"`
 		Security *struct {
-			CSP json.RawMessage `json:"csp"`
+			CSP           json.RawMessage           `json:"csp"`
+			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
 		} `json:"security"`
 	} `json:"tauri"`
 }
@@ -244,6 +246,13 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 		rawCSP = raw.Tauri.Security.CSP
 	}
 
+	var assetProtocol *core.AssetProtocolConfig
+	if raw.App != nil && raw.App.Security != nil && raw.App.Security.AssetProtocol != nil {
+		assetProtocol = raw.App.Security.AssetProtocol
+	} else if raw.Tauri != nil && raw.Tauri.Security != nil && raw.Tauri.Security.AssetProtocol != nil {
+		assetProtocol = raw.Tauri.Security.AssetProtocol
+	}
+
 	csp, cspWarnings := normalizeCSP(rawCSP)
 	warnings = append(warnings, cspWarnings...)
 
@@ -377,7 +386,8 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 		App: core.AppConfig{
 			Windows: windows,
 			Security: core.SecurityConfig{
-				CSP: csp,
+				CSP:           csp,
+				AssetProtocol: assetProtocol,
 			},
 		},
 		Bundle: core.BundleConfig{

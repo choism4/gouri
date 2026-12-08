@@ -672,8 +672,8 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 		if resp.Headers["Content-Type"] != "video/mp4" {
 			t.Fatalf("%s Content-Type = %q, want video/mp4", u, resp.Headers["Content-Type"])
 		}
-		if resp.Headers["Access-Control-Allow-Origin"] != "*" {
-			t.Fatalf("%s ACAO = %q, want *", u, resp.Headers["Access-Control-Allow-Origin"])
+		if acao, ok := resp.Headers["Access-Control-Allow-Origin"]; ok {
+			t.Fatalf("%s ACAO = %q without an Origin header, want none (local files are not world-readable)", u, acao)
 		}
 		if !bytes.Equal(resp.Data, mediaPayload) {
 			t.Fatalf("%s full payload mismatch", u)
@@ -745,8 +745,8 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 			if resp.Headers["Content-Length"] != strconv.Itoa(len(tc.wantSlice)) {
 				t.Fatalf("%s (%s) Content-Length = %q, want %d", tc.name, u, resp.Headers["Content-Length"], len(tc.wantSlice))
 			}
-			if resp.Headers["Access-Control-Allow-Origin"] != "*" {
-				t.Fatalf("%s (%s) ACAO = %q, want *", tc.name, u, resp.Headers["Access-Control-Allow-Origin"])
+			if acao, ok := resp.Headers["Access-Control-Allow-Origin"]; ok {
+				t.Fatalf("%s (%s) ACAO = %q without an Origin header, want none", tc.name, u, acao)
 			}
 			if !bytes.Equal(resp.Data, tc.wantSlice) {
 				t.Fatalf("%s (%s) body = %q, want %q", tc.name, u, string(resp.Data), string(tc.wantSlice))
@@ -809,20 +809,20 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 	}
 
 	// 6. HEAD requests return full headers (Content-Length, Accept-Ranges, Content-Range, ACAO) with empty body.
-	headLocal200 := router.Handle(context.Background(), http.MethodHead, localURLs[0], nil, nil)
+	headLocal200 := router.Handle(context.Background(), http.MethodHead, localURLs[0], map[string]string{"Origin": "gouri://localhost"}, nil)
 	if headLocal200.StatusCode != http.StatusOK ||
 		headLocal200.Headers["Accept-Ranges"] != "bytes" ||
 		headLocal200.Headers["Content-Length"] != strconv.Itoa(len(mediaPayload)) ||
-		headLocal200.Headers["Access-Control-Allow-Origin"] != "*" ||
+		headLocal200.Headers["Access-Control-Allow-Origin"] != "gouri://localhost" ||
 		len(headLocal200.Data) != 0 {
 		t.Fatalf("HEAD local 200 resp = %+v", headLocal200)
 	}
-	headLocal206 := router.Handle(context.Background(), http.MethodHead, localURLs[0], map[string]string{"Range": "bytes=8-23"}, nil)
+	headLocal206 := router.Handle(context.Background(), http.MethodHead, localURLs[0], map[string]string{"Range": "bytes=8-23", "Origin": "gouri://localhost"}, nil)
 	if headLocal206.StatusCode != http.StatusPartialContent ||
 		headLocal206.Headers["Content-Range"] != "bytes 8-23/64" ||
 		headLocal206.Headers["Content-Length"] != "16" ||
 		headLocal206.Headers["Accept-Ranges"] != "bytes" ||
-		headLocal206.Headers["Access-Control-Allow-Origin"] != "*" ||
+		headLocal206.Headers["Access-Control-Allow-Origin"] != "gouri://localhost" ||
 		len(headLocal206.Data) != 0 {
 		t.Fatalf("HEAD local 206 resp = %+v", headLocal206)
 	}
