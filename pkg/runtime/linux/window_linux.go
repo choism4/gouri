@@ -2125,33 +2125,21 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			l.gObjectUnref(ucc)
 			return nil, errors.New("linux: webkit_user_content_manager_register_script_message_handler failed")
 		}
+	}
 
-		addScript := func(src string) {
-			script := l.webkitUserScriptNew(
-				src,
-				webkitUserContentInjectTopFrame,
-				webkitUserScriptInjectAtDocumentStart,
-				0,
-				0,
-			)
-			if script != 0 {
-				l.webkitUserContentManagerAddScript(ucc, script)
-				l.webkitUserScriptUnref(script)
-			}
-		}
-		allScripts := buildWindowInitScripts(opts.Label, initScripts)
-		if policy != nil {
-			if allowedOrigins, restricted := policy.AllowedOriginsForWindow(opts.Label); restricted {
-				addScript(ipc.BuildOriginCheckedBootstrap(allowedOrigins, allScripts))
-			} else {
-				for _, src := range allScripts {
-					addScript(src)
-				}
-			}
-		} else {
-			for _, src := range allScripts {
-				addScript(src)
-			}
+	// User init scripts are installed even without IPC; only the bridge depends on it.
+	docStart := ipc.DocumentStartScripts(policy, opts.Label, ipcDisabled, buildWindowInitScripts(opts.Label, initScripts), initScripts)
+	for _, src := range docStart {
+		script := l.webkitUserScriptNew(
+			src,
+			webkitUserContentInjectTopFrame,
+			webkitUserScriptInjectAtDocumentStart,
+			0,
+			0,
+		)
+		if script != 0 {
+			l.webkitUserContentManagerAddScript(ucc, script)
+			l.webkitUserScriptUnref(script)
 		}
 	}
 

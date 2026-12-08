@@ -58,6 +58,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunMediaLoopbackChild())
 	case "main_thread":
 		os.Exit(linuxrt.RunMainThreadChild())
+	case "init_scripts_ipc_disabled":
+		os.Exit(linuxrt.RunInitScriptsIPCDisabledChild())
 	default:
 		os.Exit(m.Run())
 	}
@@ -108,6 +110,16 @@ func runLinuxChild(t *testing.T, mode string, extraEnv ...string) (string, error
 	cmd.Env = append(append(os.Environ(), "GOURI_LINUX_SMOKE_CHILD="+mode), extraEnv...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+// TestLinuxInitScriptsRunWithIPCDisabled checks that document-start init scripts
+// run in a window created with DisableIPC, as in a window with IPC.
+func TestLinuxInitScriptsRunWithIPCDisabled(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "init_scripts_ipc_disabled")
+	if err != nil || !strings.Contains(out, "INIT_SCRIPTS_OK") {
+		t.Fatalf("init scripts child failed: %v\n%s", err, out)
+	}
 }
 
 // TestLinuxQueuedWindowOpsAfterNativeDestroy covers window operations queued

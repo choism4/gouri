@@ -1554,27 +1554,11 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 
 	// Inject window label, window.ipc.postMessage, __GOURI_INTERNALS__, __TAURI_INTERNALS__,
 	// and any caller-configured init scripts (such as ipc.BridgeScript()) at document creation.
-	var initScripts []string
-	if !ipcDisabled {
-		initScripts = BuildInitScripts(w.id, extraScripts)
-		if policy != nil {
-			if allowedOrigins, restricted := policy.AllowedOriginsForWindow(w.id); restricted {
-				if sErr := wv.AddScriptToExecuteOnDocumentCreated(ipc.BuildOriginCheckedBootstrap(allowedOrigins, initScripts)); sErr != nil {
-					w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
-				}
-			} else {
-				for _, script := range initScripts {
-					if sErr := wv.AddScriptToExecuteOnDocumentCreated(script); sErr != nil {
-						w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
-					}
-				}
-			}
-		} else {
-			for _, script := range initScripts {
-				if sErr := wv.AddScriptToExecuteOnDocumentCreated(script); sErr != nil {
-					w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
-				}
-			}
+	// User init scripts are installed even without IPC; only the bridge depends on it.
+	initScripts := ipc.DocumentStartScripts(policy, w.id, ipcDisabled, BuildInitScripts(w.id, extraScripts), extraScripts)
+	for _, script := range initScripts {
+		if sErr := wv.AddScriptToExecuteOnDocumentCreated(script); sErr != nil {
+			w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
 		}
 	}
 

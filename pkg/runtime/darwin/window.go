@@ -1438,33 +1438,20 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			return nil, errors.New("alloc GouriScriptMessageHandler failed")
 		}
 		ucc.Send(objc.Sel("addScriptMessageHandler:name:"), mh, objc.NSString(gouriMessageHandlerName))
+	}
 
-		addUserScript := func(source string) {
-			script := pureobjc.ID(objc.Class("WKUserScript")).Send(objc.Sel("alloc")).Send(
-				objc.Sel("initWithSource:injectionTime:forMainFrameOnly:"),
-				objc.NSString(source),
-				wkUserScriptInjectionTimeAtDocumentStart,
-				true,
-			)
-			if script != 0 {
-				ucc.Send(objc.Sel("addUserScript:"), script)
-				objc.Release(script)
-			}
-		}
-		allScripts := buildWindowInitScripts(opts.Label, initScripts)
-
-		if policy != nil {
-			if allowedOrigins, restricted := policy.AllowedOriginsForWindow(opts.Label); restricted {
-				addUserScript(ipc.BuildOriginCheckedBootstrap(allowedOrigins, allScripts))
-			} else {
-				for _, s := range allScripts {
-					addUserScript(s)
-				}
-			}
-		} else {
-			for _, s := range allScripts {
-				addUserScript(s)
-			}
+	// User init scripts are installed even without IPC; only the bridge depends on it.
+	docStart := ipc.DocumentStartScripts(policy, opts.Label, ipcDisabled, buildWindowInitScripts(opts.Label, initScripts), initScripts)
+	for _, source := range docStart {
+		script := pureobjc.ID(objc.Class("WKUserScript")).Send(objc.Sel("alloc")).Send(
+			objc.Sel("initWithSource:injectionTime:forMainFrameOnly:"),
+			objc.NSString(source),
+			wkUserScriptInjectionTimeAtDocumentStart,
+			true,
+		)
+		if script != 0 {
+			ucc.Send(objc.Sel("addUserScript:"), script)
+			objc.Release(script)
 		}
 	}
 
