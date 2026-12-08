@@ -82,7 +82,6 @@
    "Window.prototype.setCursorPosition": "no Gouri backend command yet",
    "Window.prototype.setCursorVisible": "no Gouri backend command yet",
    "Window.prototype.setEffects": "no Gouri backend command yet",
-   "Window.prototype.setFullscreenOnMonitor": "no Gouri backend command yet",
    "Window.prototype.setIcon": "no Gouri backend command yet",
    "Window.prototype.setOverlayIcon": "no Gouri backend command yet",
    "Window.prototype.setProgressBar": "no Gouri backend command yet",
@@ -147,7 +146,7 @@
   "@tauri-apps/plugin-nfc": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-positioner": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
   "@tauri-apps/plugin-store": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
-  "@tauri-apps/plugin-stronghold": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
+  "@tauri-apps/plugin-stronghold": "requires non-stdlib crypto; the plugin is deprecated upstream in favour of OS keychain storage",
   "@tauri-apps/plugin-upload": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
   "@tauri-apps/plugin-websocket": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub"
  }

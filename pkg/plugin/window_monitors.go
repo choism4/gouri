@@ -31,6 +31,7 @@ func (p *WindowPlugin) registerMonitorCommands(b CommandBinder) {
 	b.Bind(CmdWindowPrimaryMonitor, p.handlePrimaryMonitor)
 	b.Bind(CmdWindowAvailableMonitors, p.handleAvailableMonitors)
 	b.Bind(CmdWindowMonitorFromPoint, p.handleMonitorFromPoint)
+	b.Bind(CmdWindowSetFullscreenOnMonitor, p.handleSetFullscreenOnMonitor)
 }
 
 func (p *WindowPlugin) requireMonitorController(op string) (MonitorController, error) {

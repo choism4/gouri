@@ -1679,3 +1679,19 @@ test('dpi classes serialize like @tauri-apps/api/dpi', async () => {
   assert.equal(p.width, 2.5);
   assert.deepEqual({ ...p.round() }, { type: 'Physical', width: 3, height: -3 });
 });
+
+test('setFullscreenOnMonitor sends the physical position as {x, y}', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args: JSON.parse(JSON.stringify(args)) });
+      return null;
+    },
+  });
+  const { Window } = await import('./window.js');
+  const { PhysicalPosition } = await import('./dpi.js');
+  await new Window('main').setFullscreenOnMonitor(new PhysicalPosition(2880, 0));
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:window|set_fullscreen_on_monitor', args: { label: 'main', value: { x: 2880, y: 0 } } },
+  ]);
+});
