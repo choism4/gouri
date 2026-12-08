@@ -572,8 +572,9 @@ func (a *App) dispatchMenuAction(b menuActionBinding) {
 		a.RequestExit()
 		return
 	case "close":
+		// muda's CloseWindow item calls gtk_window_close, which asks first.
 		if b.win != nil {
-			_ = b.win.Close()
+			_ = b.win.RequestClose()
 		}
 		return
 	case "minimize":
@@ -951,18 +952,26 @@ func (a *App) WindowIsVisible(label string) bool {
 	return visible
 }
 
-// CloseWindow closes the window matching label.
+// CloseWindow asks the window matching label to close, like Tauri's close():
+// GTK delivers the same delete-event as the native close button, so
+// tauri://close-requested is emitted and the OnWindowCloseRequested hook or a
+// JS onCloseRequested listener can keep the window open.
 func (a *App) CloseWindow(label string) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
 		return fmt.Errorf("window %q not found", label)
 	}
-	return w.Close()
+	return w.RequestClose()
 }
 
-// DestroyWindow force-closes the window matching label, bypassing close-requested handlers.
+// DestroyWindow closes the window matching label immediately, bypassing
+// close-requested handlers (Tauri's destroy()).
 func (a *App) DestroyWindow(label string) error {
-	return a.CloseWindow(label)
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Close()
 }
 
 // SetCloseRequestedListener tracks whether label has active JS onCloseRequested interceptors.

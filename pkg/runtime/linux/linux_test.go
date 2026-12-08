@@ -49,6 +49,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunGeometryChild())
 	case "menu_accel":
 		os.Exit(linuxrt.RunMenuAcceleratorChild())
+	case "close_requested":
+		os.Exit(linuxrt.RunCloseRequestedChild())
 	case "main_thread":
 		os.Exit(linuxrt.RunMainThreadChild())
 	default:
@@ -155,6 +157,16 @@ func TestLinuxGTKRunsOnProcessMainThread(t *testing.T) {
 	out, err := runLinuxChild(t, "main_thread")
 	if err != nil || !strings.Contains(out, "MAIN_THREAD_OK") {
 		t.Fatalf("GTK ran off the process main thread (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxCloseEmitsCloseRequested checks Tauri close semantics: close()
+// emits close-requested and can be prevented, destroy() skips the event.
+func TestLinuxCloseEmitsCloseRequested(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "close_requested")
+	if err != nil || !strings.Contains(out, "CLOSE_REQUESTED_OK") {
+		t.Fatalf("close/destroy do not follow Tauri close-requested semantics (err=%v):\n%s", err, out)
 	}
 }
 

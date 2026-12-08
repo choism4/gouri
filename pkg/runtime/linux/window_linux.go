@@ -1812,6 +1812,26 @@ func (w *Window) Close() error {
 	return nil
 }
 
+// RequestClose asks the window to close through gtk_window_close, which sends
+// the same delete-event as the window manager's close button: close-requested
+// is emitted and can be prevented. Use Close to destroy without asking.
+func (w *Window) RequestClose() error {
+	w.mu.Lock()
+	closed := w.closed || w.gtkWin == 0
+	w.mu.Unlock()
+	if closed {
+		return ErrWindowClosed
+	}
+	w.runOnMain(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
+		w.libs.gtkWindowClose(gtkWin)
+	})
+	return nil
+}
+
 func (w *Window) cleanupFromDestroySignal() {
 	w.mu.Lock()
 	if w.closed {

@@ -601,3 +601,104 @@ func RunMainThreadChild() int {
 	fmt.Println("MAIN_THREAD_OK")
 	return 0
 }
+
+// RunCloseRequestedChild is a child-process scenario for the external
+// TestMain. Tauri semantics: close() goes through close-requested exactly like
+// the native close button (a hook or JS listener can keep the window open),
+// while destroy() skips the event.
+func RunCloseRequestedChild() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	var hookCalls atomic.Int32
+	var allow atomic.Bool
+	app, err := NewApp(
+		WithSmokeTest(20*time.Second),
+		WithOnWindowCloseRequested(func(label string) bool {
+			hookCalls.Add(1)
+			return allow.Load() || label != "hooked"
+		}),
+	)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "new app:", err)
+		return 2
+	}
+	for _, label := range []string{"hooked", "listener", "keep"} {
+		if _, err := app.CreateWindow(core.WindowOptions{Label: label, Width: 200, Height: 120}); err != nil {
+			fmt.Fprintln(os.Stderr, "create window:", err)
+			return 2
+		}
+	}
+
+	failures := 0
+	fail := func(format string, args ...any) {
+		failures++
+		fmt.Printf("CLOSE_FAIL: "+format+"\n", args...)
+	}
+	settle := func() { time.Sleep(300 * time.Millisecond) }
+	waitCalls := func(n int32) {
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && hookCalls.Load() < n; time.Sleep(20 * time.Millisecond) {
+		}
+		settle()
+	}
+	waitGone := func(label string) bool {
+		for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			if !app.WindowExists(label) {
+				return true
+			}
+		}
+		return false
+	}
+
+	go func() {
+		defer app.Quit()
+		settle()
+		// close() asks first; the hook keeps the window open.
+		if err := app.CloseWindow("hooked"); err != nil {
+			fail("CloseWindow(hooked): %v", err)
+		}
+		waitCalls(1)
+		if hookCalls.Load() != 1 {
+			fail("close() did not emit close-requested to the hook (calls=%d)", hookCalls.Load())
+		}
+		if !app.WindowExists("hooked") {
+			fail("close() closed the window although the close-requested hook refused")
+		}
+		allow.Store(true)
+		_ = app.CloseWindow("hooked")
+		if !waitGone("hooked") {
+			fail("close() did not close the window once the hook allowed it")
+		}
+
+		// A JS onCloseRequested listener defers the close to the page.
+		_ = app.SetCloseRequestedListener("listener", true)
+		before := hookCalls.Load()
+		_ = app.CloseWindow("listener")
+		waitCalls(before + 1)
+		if hookCalls.Load() != before+1 {
+			fail("close() with a JS listener did not emit close-requested")
+		}
+		if !app.WindowExists("listener") {
+			fail("close() closed the window although a JS onCloseRequested listener is registered")
+		}
+		// destroy() skips close-requested.
+		before = hookCalls.Load()
+		_ = app.DestroyWindow("listener")
+		if !waitGone("listener") {
+			fail("destroy() did not close the window")
+		}
+		if hookCalls.Load() != before {
+			fail("destroy() emitted close-requested")
+		}
+	}()
+
+	if err := app.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "run:", err)
+		return 2
+	}
+	if failures > 0 {
+		return 1
+	}
+	fmt.Println("CLOSE_REQUESTED_OK")
+	return 0
+}
