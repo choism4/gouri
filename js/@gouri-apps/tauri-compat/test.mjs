@@ -1668,11 +1668,6 @@ test('plugin-opener openUrl, openPath, and revealItemInDir invoke plugin:opener|
   ]);
 });
 
-
-
-
-
-
 test('dpi classes serialize like @tauri-apps/api/dpi', async () => {
   const dpi = await import('./dpi.js');
   const win = await import('./window.js');
@@ -1897,4 +1892,28 @@ test('plugin-http fetch sends raw body + client-config header and streams the bo
   });
   const head = await httpFetch('https://a.example/', { method: 'HEAD' });
   assert.equal(head.body, null);
+});
+
+test('setShadow, setTitleBarStyle and setSimpleFullscreen send Tauri arguments; TauriEvent has the window lifecycle names', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return null;
+    },
+  });
+  const { Window } = await import('./window.js');
+  const { TauriEvent } = await import('./event.js');
+  const w = new Window('main');
+  await w.setShadow(false);
+  await w.setTitleBarStyle('overlay');
+  await w.setSimpleFullscreen(true);
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:window|set_shadow', args: { label: 'main', value: false } },
+    { cmd: 'plugin:window|set_title_bar_style', args: { label: 'main', value: 'overlay' } },
+    { cmd: 'plugin:window|set_simple_fullscreen', args: { label: 'main', value: true } },
+  ]);
+  assert.equal(TauriEvent.WINDOW_CREATED, 'tauri://window-created');
+  assert.equal(TauriEvent.WINDOW_SUSPENDED, 'tauri://suspended');
+  assert.equal(TauriEvent.WINDOW_RESUMED, 'tauri://resumed');
 });

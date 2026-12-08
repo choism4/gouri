@@ -2,6 +2,7 @@ import type { Event, EventCallback, EventName, EventTarget, UnlistenFn } from '.
 import type { DragDropEvent } from './webview.js';
 
 export type Theme = 'light' | 'dark';
+export type TitleBarStyle = 'visible' | 'transparent' | 'overlay';
 
 export interface WindowOptions {
   title?: string;
@@ -106,6 +107,9 @@ export declare class Window {
   setVisibleOnAllWorkspaces(visible: boolean): Promise<void>;
   setAlwaysOnTop(alwaysOnTop: boolean): Promise<void>;
   setDecorations(decorations: boolean): Promise<void>;
+  setShadow(enable: boolean): Promise<void>;
+  setTitleBarStyle(style: TitleBarStyle): Promise<void>;
+  setSimpleFullscreen(fullscreen: boolean): Promise<void>;
   startDragging(): Promise<void>;
   onMoved(handler: EventCallback<PhysicalPosition>): Promise<UnlistenFn>;
   onResized(handler: EventCallback<PhysicalSize>): Promise<UnlistenFn>;

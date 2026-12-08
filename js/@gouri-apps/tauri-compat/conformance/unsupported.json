@@ -29,11 +29,6 @@
    "checkPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend",
    "requestPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend"
   },
-  "@tauri-apps/api/event": {
-   "TauriEvent.WINDOW_CREATED": "Gouri does not emit this event",
-   "TauriEvent.WINDOW_RESUMED": "Gouri does not emit this event",
-   "TauriEvent.WINDOW_SUSPENDED": "Gouri does not emit this event"
-  },
   "@tauri-apps/api/menu": {
    "CheckMenuItem.prototype.setAccelerator": "no Gouri backend command yet",
    "IconMenuItem": "no Gouri backend command yet",
@@ -87,10 +82,7 @@
    "Window.prototype.setMaxSize": "no Gouri backend command yet",
    "Window.prototype.setOverlayIcon": "no Gouri backend command yet",
    "Window.prototype.setProgressBar": "no Gouri backend command yet",
-   "Window.prototype.setShadow": "no Gouri backend command yet",
-   "Window.prototype.setSimpleFullscreen": "no Gouri backend command yet",
    "Window.prototype.setSizeConstraints": "no Gouri backend command yet",
-   "Window.prototype.setTitleBarStyle": "no Gouri backend command yet",
    "Window.prototype.startResizeDragging": "no Gouri backend command yet",
    "Window.prototype.theme": "no Gouri backend command yet",
    "availableMonitors": "no Gouri backend command yet",
@@ -149,7 +141,7 @@
   "@tauri-apps/plugin-haptics": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-nfc": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-positioner": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
-  "@tauri-apps/plugin-stronghold": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
+  "@tauri-apps/plugin-stronghold": "requires non-stdlib crypto; the plugin is deprecated upstream in favour of OS keychain storage",
   "@tauri-apps/plugin-websocket": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub"
  }
 }

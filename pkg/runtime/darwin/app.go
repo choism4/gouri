@@ -309,6 +309,7 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 		}
 	}
 
+	a.emitCreated(win.id)
 	return win, nil
 }
 
