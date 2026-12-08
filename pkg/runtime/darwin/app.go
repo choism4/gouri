@@ -1115,18 +1115,29 @@ func (a *App) WindowIsVisible(label string) bool {
 	return visible
 }
 
-// CloseWindow closes the window matching label.
+// CloseWindow requests that the window matching label close, as the native
+// close button does (Tauri Window::close): tauri://close-requested is emitted
+// first, and the window stays open when OnWindowCloseRequested blocks it or a JS
+// onCloseRequested listener is active (that listener destroys the window unless
+// it called preventDefault).
 func (a *App) CloseWindow(label string) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
 		return fmt.Errorf("window %q not found", label)
+	}
+	if !w.closeRequested() {
+		return nil
 	}
 	return w.Close()
 }
 
 // DestroyWindow force-closes the window matching label, bypassing close-requested handlers.
 func (a *App) DestroyWindow(label string) error {
-	return a.CloseWindow(label)
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Close()
 }
 
 // SetCloseRequestedListener tracks whether label has active JS onCloseRequested interceptors.
