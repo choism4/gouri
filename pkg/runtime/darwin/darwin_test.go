@@ -53,6 +53,7 @@ func (s *sampleAPI) EchoRaw(raw json.RawMessage) json.RawMessage {
 }
 
 func TestBindAndBindStruct(t *testing.T) {
+	guitest.Require(t)
 	var buf bytes.Buffer
 	app, err := NewApp(WithLogger(slog.New(slog.NewJSONHandler(&buf, nil))))
 	if err != nil {
@@ -93,6 +94,7 @@ func TestBindAndBindStruct(t *testing.T) {
 }
 
 func TestConfigureAndSmokeOptionsFromEnv(t *testing.T) {
+	guitest.Require(t)
 	app, err := NewApp()
 	if err != nil {
 		t.Fatalf("NewApp() error: %v", err)
@@ -148,6 +150,7 @@ func TestComputeWindowStyleMask(t *testing.T) {
 }
 
 func TestResolveInitialURL(t *testing.T) {
+	guitest.Require(t)
 	cfgWithDevURL := core.Config{
 		ProductName: "TestApp",
 		Identifier:  "com.example.test",
@@ -433,6 +436,7 @@ func TestMultiWindowLifecycleAndEmitTo(t *testing.T) {
 }
 
 func TestWindowNSViewAndWindowIsVisibleSafeBehavior(t *testing.T) {
+	guitest.Require(t)
 	var nilApp *App
 	if got := nilApp.WindowNSView("main"); got != 0 {
 		t.Fatalf("nilApp.WindowNSView(main) = %d, want 0", got)

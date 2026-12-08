@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/migrate"
 )
 
@@ -167,7 +168,9 @@ func TestInitBuildAndRunAppBundleSmokeTest(t *testing.T) {
 	}
 
 	// 3. Execute the packaged binary in smoke-test mode.
-	if isWindowsSession0() {
+	if !guitest.Enabled() {
+		t.Log("skipping the bundled app --smoke-test run (init and build verified): " + guitest.SkipReason("it"))
+	} else if isWindowsSession0() {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (init and build verified)")
 	} else {
 		smokeStart := time.Now()
@@ -195,6 +198,7 @@ func TestInitBuildAndRunAppBundleSmokeTest(t *testing.T) {
 }
 
 func TestDevSmokeTestExampleSmokeApp(t *testing.T) {
+	guitest.Require(t)
 	if isWindowsSession0() {
 		t.Skip("skipping interactive WebView2 --smoke-test on Windows Session 0")
 	}
@@ -269,7 +273,9 @@ func TestBuildAndDevWithNonGoVendorDirectory(t *testing.T) {
 	}
 
 	// Verify gouri dev --smoke-test also succeeds cleanly with non-Go vendor/.
-	if isWindowsSession0() {
+	if !guitest.Enabled() {
+		t.Log("skipping gouri dev --smoke-test (build verified): " + guitest.SkipReason("it"))
+	} else if isWindowsSession0() {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (build verified)")
 	} else {
 		var devOut, devErr bytes.Buffer
@@ -612,6 +618,10 @@ func TestBuildAutoSyncsFrontendDistFromParentDir(t *testing.T) {
 	}
 
 	// Verify the built .app bundle boots and passes --smoke-test ignoring cfg.Build.DevURL.
+	if !guitest.Enabled() {
+		t.Log("skipping the built app --smoke-test run (asset sync and embed verified): " + guitest.SkipReason("it"))
+		return
+	}
 	if isWindowsSession0() {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (asset sync and embed verified)")
 		return
@@ -939,6 +949,10 @@ func TestBuildSyncsNestedFrontendDistSubdirectories(t *testing.T) {
 		}
 	}
 
+	if !guitest.Enabled() {
+		t.Log("skipping the built app --smoke-test run (nested embed verified): " + guitest.SkipReason("it"))
+		return
+	}
 	if isWindowsSession0() {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (nested embed verified)")
 		return
@@ -1522,7 +1536,9 @@ func TestInitDefaultsGouriRepoReplaceAndBuildsExternally(t *testing.T) {
 	}
 
 	// Verify `gouri dev --smoke-test` works cleanly on the generated app.
-	if isWindowsSession0() {
+	if !guitest.Enabled() {
+		t.Log("skipping gouri dev --smoke-test (init verified): " + guitest.SkipReason("it"))
+	} else if isWindowsSession0() {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (init verified)")
 	} else {
 		var devOut, devErr bytes.Buffer

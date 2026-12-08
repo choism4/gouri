@@ -7,12 +7,14 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	winrt "github.com/choism4/gouri/pkg/runtime/windows"
 )
 
 func TestWindowsLifecycleOptionsAndDispatch(t *testing.T) {
+	guitest.Require(t)
 	var openedURLs []string
 	var reopenArg *bool
 	closeCalled := false
@@ -95,10 +97,11 @@ func TestWindowsLifecycleOptionsAndDispatch(t *testing.T) {
 }
 
 func TestWindowsWebViewSecurityOptionsAndCOMLayout(t *testing.T) {
+	guitest.Require(t)
 	policy := &ipc.IPCPolicy{
 		Rules: []ipc.CapabilityRule{
 			{
-				Windows:        []string{"main"},
+				Windows:         []string{"main"},
 				AllowedOrigins:  []string{"gouri://*"},
 				AllowedCommands: []string{"ping"},
 			},

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
@@ -18,6 +19,7 @@ func TestExtendedWindowControllerInterfaces(t *testing.T) {
 }
 
 func TestAppLifecycleOptionsAndHandlers(t *testing.T) {
+	guitest.Require(t)
 	var closeLabel string
 	var exitCalls int
 	var reopenArg bool
