@@ -11,7 +11,7 @@
 # disposable containers (Linux under Xvfb in Docker) set.
 #
 # Environment:
-#   GATE4_MODE        blocking (default): skip e2e/gate4/known_failures.txt entries for this OS
+#   GATE4_MODE        blocking (default): skip e2e/gate4/known_failures.txt entries for this OS (or OS/arch)
 #                     known: run only those entries; fails if any of them passes (stale entry)
 #                     all: run everything
 #   GATE4_RUN         go test -run pattern (default: all scenarios)
@@ -77,10 +77,14 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) GOOS_NAME=windows ;;
   *) GOOS_NAME="$(go env GOOS)" ;;
 esac
-KNOWN="$(awk -v os="$GOOS_NAME" '$1 !~ /^#/ && NF >= 4 && ($1 == os || $1 == "*") { print $2 }' e2e/gate4/known_failures.txt | sort -u | paste -sd'|' -)"
+GOARCH_NAME="$(go env GOARCH)"
+# A known_failures.txt line applies when its first field is "*", this GOOS, or
+# this GOOS/GOARCH (for a defect seen on one architecture only).
+KNOWN_AWK='$1 !~ /^#/ && NF >= 4 && ($1 == "*" || $1 == os || $1 == os "/" arch)'
+KNOWN="$(awk -v os="$GOOS_NAME" -v arch="$GOARCH_NAME" "$KNOWN_AWK { print \$2 }" e2e/gate4/known_failures.txt | sort -u | paste -sd'|' -)"
 if [ -n "$KNOWN" ]; then
-  echo "==> [Gate 4] Known failures on $GOOS_NAME (see e2e/gate4/known_failures.txt):"
-  awk -v os="$GOOS_NAME" '$1 !~ /^#/ && NF >= 4 && ($1 == os || $1 == "*") { print "    " $0 }' e2e/gate4/known_failures.txt
+  echo "==> [Gate 4] Known failures on $GOOS_NAME/$GOARCH_NAME (see e2e/gate4/known_failures.txt):"
+  awk -v os="$GOOS_NAME" -v arch="$GOARCH_NAME" "$KNOWN_AWK { print \"    \" \$0 }" e2e/gate4/known_failures.txt
 fi
 
 RUN="${GATE4_RUN:-}"
@@ -89,7 +93,7 @@ case "${GATE4_MODE:-blocking}" in
   blocking)
     if [ -n "$KNOWN" ]; then SKIP="${SKIP:+$SKIP|}^($KNOWN)\$"; fi ;;
   known)
-    if [ -z "$KNOWN" ]; then echo "No known failures on $GOOS_NAME."; exit 0; fi
+    if [ -z "$KNOWN" ]; then echo "No known failures on $GOOS_NAME/$GOARCH_NAME."; exit 0; fi
     RUN="^($KNOWN)\$" ;;
   all) ;;
   *) echo "FAIL: unknown GATE4_MODE=${GATE4_MODE}" >&2; exit 1 ;;
@@ -133,8 +137,8 @@ for name in ${KNOWN//|/ }; do
   fi
 done
 for name in "${STALE[@]+"${STALE[@]}"}"; do
-  echo "::error title=Stale Gate 4 known failure::$name now passes on $GOOS_NAME; remove its line from e2e/gate4/known_failures.txt"
-  echo "FAIL: $name passes on $GOOS_NAME but is listed in e2e/gate4/known_failures.txt; remove the line." >&2
+  echo "::error title=Stale Gate 4 known failure::$name now passes on $GOOS_NAME/$GOARCH_NAME; remove its line from e2e/gate4/known_failures.txt"
+  echo "FAIL: $name passes on $GOOS_NAME/$GOARCH_NAME but is listed in e2e/gate4/known_failures.txt; remove the line." >&2
 done
 for name in "${MISSING[@]+"${MISSING[@]}"}"; do
   echo "FAIL: $name produced no test result (harness crashed or timed out)." >&2
@@ -142,4 +146,4 @@ done
 if [ "${#STALE[@]}" -gt 0 ] || [ "${#MISSING[@]}" -gt 0 ]; then
   exit 1
 fi
-echo "PASS: all known failures on $GOOS_NAME still fail as listed."
+echo "PASS: all known failures still fail as listed on $GOOS_NAME/$GOARCH_NAME."

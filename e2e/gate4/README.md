@@ -136,8 +136,9 @@ to OS input coordinates without trusting the runtime's window-metric getters
    over timing.
 5. **Known failures**: if the scenario exposes a runtime defect that another
    change will fix, add a line to `known_failures.txt` naming the OS, the test
-   and the GitHub PR or issue that tracks the fix. The blocking CI step skips
-   it on that OS. The known-failures step runs exactly the listed scenarios and
+   and the GitHub PR or issue that tracks the fix. Name `GOOS/GOARCH` (for
+   example `darwin/arm64`) instead of the OS when the defect reproduces on one
+   architecture only. The blocking CI step skips it on that OS. The known-failures step runs exactly the listed scenarios and
    fails when one of them passes, so the fixing PR must remove its line.
 6. **Prove it bites**: when the scenario targets a fixed regression, show it
    failing on the broken revision (`ci/expect-crash-on-tag.sh <tag>` does this
