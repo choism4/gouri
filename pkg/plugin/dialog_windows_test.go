@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -78,6 +77,19 @@ func pressDialogButton(t *testing.T, hwnd uintptr, id uintptr, done <-chan dialo
 	return dialogOutcome{}
 }
 
+// samePath compares by file identity: the runner's temp dir is reported in 8.3
+// short form (RUNNER~1) by os.TempDir but in long form by the shell dialogs.
+func samePath(t *testing.T, a, b string) bool {
+	t.Helper()
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	if errA != nil || errB != nil {
+		t.Logf("stat %q: %v; stat %q: %v", a, errA, b, errB)
+		return false
+	}
+	return os.SameFile(ia, ib)
+}
+
 func runOpenDialog(opts OpenDialogOptions) <-chan dialogOutcome {
 	done := make(chan dialogOutcome, 1)
 	go func() {
@@ -92,6 +104,7 @@ func TestWindowsDialogDirectoryPickerReturnsFolder(t *testing.T) {
 	title := uniqueDialogTitle(t)
 	done := runOpenDialog(OpenDialogOptions{Title: title, DefaultPath: dir, Directory: true})
 	hwnd := findDialogWindow(t, title)
+	t.Cleanup(func() { dlgTestPostMessageW.Call(hwnd, dlgTestWMCommand, dlgTestIDCancel, 0) })
 	out := pressDialogButton(t, hwnd, dlgTestIDOK, done)
 	if out.err != nil {
 		t.Fatalf("Open(directory) error: %v", out.err)
@@ -99,13 +112,8 @@ func TestWindowsDialogDirectoryPickerReturnsFolder(t *testing.T) {
 	if !out.ok || len(out.paths) != 1 {
 		t.Fatalf("Open(directory) = %v, %v; want one folder", out.paths, out.ok)
 	}
-	want, _ := filepath.EvalSymlinks(dir)
-	got, _ := filepath.EvalSymlinks(out.paths[0])
-	if !strings.EqualFold(filepath.Clean(got), filepath.Clean(want)) {
+	if !samePath(t, out.paths[0], dir) {
 		t.Fatalf("Open(directory) = %q, want %q", out.paths[0], dir)
-	}
-	if info, err := os.Stat(out.paths[0]); err != nil || !info.IsDir() {
-		t.Fatalf("selected path %q is not a directory (err=%v)", out.paths[0], err)
 	}
 }
 
@@ -113,6 +121,7 @@ func TestWindowsDialogDirectoryPickerCancel(t *testing.T) {
 	title := uniqueDialogTitle(t)
 	done := runOpenDialog(OpenDialogOptions{Title: title, DefaultPath: t.TempDir(), Directory: true})
 	hwnd := findDialogWindow(t, title)
+	t.Cleanup(func() { dlgTestPostMessageW.Call(hwnd, dlgTestWMCommand, dlgTestIDCancel, 0) })
 	out := pressDialogButton(t, hwnd, dlgTestIDCancel, done)
 	if out.err != nil || out.ok || len(out.paths) != 0 {
 		t.Fatalf("cancelled folder dialog = (%v, %v, %v); want (nil, false, nil)", out.paths, out.ok, out.err)
@@ -128,8 +137,9 @@ func TestWindowsDialogOpenFileReturnsPreselectedFile(t *testing.T) {
 	title := uniqueDialogTitle(t)
 	done := runOpenDialog(OpenDialogOptions{Title: title, DefaultPath: file})
 	hwnd := findDialogWindow(t, title)
+	t.Cleanup(func() { dlgTestPostMessageW.Call(hwnd, dlgTestWMCommand, dlgTestIDCancel, 0) })
 	out := pressDialogButton(t, hwnd, dlgTestIDOK, done)
-	if out.err != nil || !out.ok || len(out.paths) != 1 || !strings.EqualFold(out.paths[0], file) {
+	if out.err != nil || !out.ok || len(out.paths) != 1 || !samePath(t, out.paths[0], file) {
 		t.Fatalf("Open(file) = (%v, %v, %v); want [%s]", out.paths, out.ok, out.err, file)
 	}
 }
