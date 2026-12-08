@@ -849,6 +849,10 @@ type Window struct {
 	alwaysOnTop    bool
 	notMaximizable bool
 	notMinimizable bool
+	// cursorIcon is the CSS cursor name set by setCursorIcon ("" for the
+	// default); cursorHidden is setCursorVisible(false). Guarded by mu.
+	cursorIcon   string
+	cursorHidden bool
 	// nativeDestroyed is set on the GTK main thread by the GtkWindow "destroy"
 	// signal. After that the GtkWindow and WebKitWebView pointers are freed
 	// and must never be passed to GTK/WebKit again.

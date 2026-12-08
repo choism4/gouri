@@ -1937,3 +1937,24 @@ test('Window misc: getFocusedWindow, CloseRequestedEvent, local tauri events, re
   );
   assert.equal(calls.some((c) => c.cmd.startsWith('plugin:event|')), false);
 });
+
+test('Window cursor setters send Tauri window plugin commands', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args: JSON.parse(JSON.stringify(args)) });
+      return null;
+    },
+  });
+  const w = new Window('main');
+  await w.setCursorGrab(true);
+  await w.setCursorVisible(false);
+  await w.setCursorIcon('help');
+  await w.setCursorPosition(new LogicalPosition(10, 20));
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:window|set_cursor_grab', args: { label: 'main', value: true } },
+    { cmd: 'plugin:window|set_cursor_visible', args: { label: 'main', value: false } },
+    { cmd: 'plugin:window|set_cursor_icon', args: { label: 'main', value: 'help' } },
+    { cmd: 'plugin:window|set_cursor_position', args: { label: 'main', value: { Logical: { x: 10, y: 20 } } } },
+  ]);
+});

@@ -3,6 +3,13 @@ import type { DragDropEvent } from './webview.js';
 
 export type Theme = 'light' | 'dark';
 
+export type CursorIcon =
+  | 'default' | 'crosshair' | 'hand' | 'arrow' | 'move' | 'text' | 'wait' | 'help' | 'progress'
+  | 'notAllowed' | 'contextMenu' | 'cell' | 'verticalText' | 'alias' | 'copy' | 'noDrop'
+  | 'grab' | 'grabbing' | 'allScroll' | 'zoomIn' | 'zoomOut'
+  | 'eResize' | 'nResize' | 'neResize' | 'nwResize' | 'sResize' | 'seResize' | 'swResize' | 'wResize'
+  | 'ewResize' | 'nsResize' | 'neswResize' | 'nwseResize' | 'colResize' | 'rowResize';
+
 export interface WindowOptions {
   title?: string;
   width?: number;
@@ -114,6 +121,10 @@ export declare class Window {
   setEnabled(enabled: boolean): Promise<void>;
   setFocusable(focusable: boolean): Promise<void>;
   setAlwaysOnBottom(alwaysOnBottom: boolean): Promise<void>;
+  setCursorGrab(grab: boolean): Promise<void>;
+  setCursorVisible(visible: boolean): Promise<void>;
+  setCursorIcon(icon: CursorIcon): Promise<void>;
+  setCursorPosition(position: PositionInput): Promise<void>;
   setIgnoreCursorEvents(ignore: boolean): Promise<void>;
   setContentProtected(protected_: boolean): Promise<void>;
   setSkipTaskbar(skip: boolean): Promise<void>;
