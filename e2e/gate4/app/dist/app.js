@@ -373,6 +373,29 @@
     cursorPosition: function () {
       return T.invoke("plugin:window|cursor_position").then(function (p) { return p; });
     },
+    // @tauri-apps/api/image as the page sends it: Uint8Array arguments nested
+    // in the invoke args, the RGBA ArrayBuffer back, then Resource.close.
+    imageRoundTrip: function () {
+      var out = {};
+      var png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 224, 18, 145, 211, 0, 0, 0, 205, 0, 101, 106, 153, 132, 66, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
+      return T.invoke("plugin:image|new", { rgba: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]), width: 2, height: 1 }).then(function (rid) {
+        out.rid = rid;
+        return T.invoke("plugin:image|rgba", { rid: rid });
+      }).then(function (buf) {
+        out.rgba = Array.from(new Uint8Array(buf));
+        return T.invoke("plugin:image|size", { rid: out.rid });
+      }).then(function (size) {
+        out.size = size;
+        return T.invoke("plugin:image|from_bytes", { bytes: png.buffer });
+      }).then(function (rid) {
+        return T.invoke("plugin:image|rgba", { rid: rid });
+      }).then(function (buf) {
+        out.pngRgba = Array.from(new Uint8Array(buf));
+        return T.invoke("plugin:resources|close", { rid: out.rid });
+      }).then(function () {
+        return T.invoke("plugin:image|size", { rid: out.rid }).then(function () { out.afterClose = "resolved"; }, function (err) { out.afterClose = String(err); });
+      }).then(function () { return out; });
+    },
     clearText: function () { $("#text").value = ""; $("#paste").value = ""; return { ok: true }; }
   };
   G.listen("gate4:cmd", function (ev) {

@@ -1673,11 +1673,6 @@ test('plugin-opener openUrl, openPath, and revealItemInDir invoke plugin:opener|
   ]);
 });
 
-
-
-
-
-
 test('dpi classes serialize like @tauri-apps/api/dpi', async () => {
   const dpi = await import('./dpi.js');
   const win = await import('./window.js');
@@ -1902,4 +1897,58 @@ test('plugin-http fetch sends raw body + client-config header and streams the bo
   });
   const head = await httpFetch('https://a.example/', { method: 'HEAD' });
   assert.equal(head.body, null);
+});
+
+test('image module: Image and Resource.close invoke plugin:image|* and plugin:resources|close like @tauri-apps/api', async () => {
+  const { Image, transformImage } = await import('@gouri-apps/tauri-compat/image');
+  const { Resource } = await import('@gouri-apps/tauri-compat/core');
+  assert.equal(compatRoot.image.Image, Image);
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      switch (cmd) {
+        case 'plugin:image|new':
+          return 11;
+        case 'plugin:image|from_bytes':
+          return 12;
+        case 'plugin:image|from_path':
+          return 13;
+        case 'plugin:image|rgba':
+          return new Uint8Array([1, 2, 3, 4]).buffer;
+        case 'plugin:image|size':
+          return { width: 1, height: 1 };
+        case 'plugin:resources|close':
+          return null;
+        default:
+          throw new Error(`unexpected ${cmd}`);
+      }
+    },
+  });
+
+  const rgba = new Uint8Array([1, 2, 3, 4]);
+  const img = await Image.new(rgba, 1, 1);
+  assert.ok(img instanceof Resource);
+  assert.equal(img.rid, 11);
+  assert.deepEqual(calls.at(-1), { cmd: 'plugin:image|new', args: { rgba, width: 1, height: 1 } });
+  assert.equal((await Image.fromBytes([137, 80])).rid, 12);
+  assert.deepEqual(calls.at(-1), { cmd: 'plugin:image|from_bytes', args: { bytes: [137, 80] } });
+  assert.equal((await Image.fromPath('icon.png')).rid, 13);
+  assert.deepEqual(calls.at(-1), { cmd: 'plugin:image|from_path', args: { path: 'icon.png' } });
+
+  const pixels = await img.rgba();
+  assert.ok(pixels instanceof Uint8Array);
+  assert.deepEqual(Array.from(pixels), [1, 2, 3, 4]);
+  assert.deepEqual(calls.at(-1), { cmd: 'plugin:image|rgba', args: { rid: 11 } });
+  assert.deepEqual(await img.size(), { width: 1, height: 1 });
+  assert.deepEqual(calls.at(-1), { cmd: 'plugin:image|size', args: { rid: 11 } });
+
+  await img.close();
+  assert.deepEqual(calls.at(-1), { cmd: 'plugin:resources|close', args: { rid: 11 } });
+
+  assert.equal(transformImage(null), null);
+  assert.equal(transformImage(undefined), null);
+  assert.equal(transformImage('icon.png'), 'icon.png');
+  assert.equal(transformImage(img), 11);
+  assert.equal(transformImage(rgba), rgba);
 });

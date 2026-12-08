@@ -1,7 +1,6 @@
 {
  "exports": {
   "@tauri-apps/api": {
-   "image": "re-export of a module listed as unsupported",
    "mocks": "re-export of a module listed as unsupported"
   },
   "@tauri-apps/api/app": {
@@ -23,7 +22,6 @@
   },
   "@tauri-apps/api/core": {
    "PluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
-   "Resource": "Gouri has no shared plugin:resources table; per-plugin close commands are gated as plugin:resources|close",
    "addPluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
    "checkPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend",
    "requestPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend"
@@ -147,7 +145,6 @@
   }
  },
  "modules": {
-  "@tauri-apps/api/image": "no plugin:image backend (Image resources) in Gouri",
   "@tauri-apps/api/mocks": "test-only helper for mocking __TAURI_INTERNALS__; not shipped by the compat package",
   "@tauri-apps/plugin-barcode-scanner": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-biometric": "mobile-only plugin (Android/iOS); Gouri targets desktop",

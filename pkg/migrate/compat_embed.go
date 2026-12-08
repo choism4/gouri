@@ -73,6 +73,7 @@ func TauriCompatAliases() []CompatAlias {
 	return []CompatAlias{
 		{Module: "@tauri-apps/api/core", JSFile: "core.js", TypesFile: "core.d.ts", SubpathKey: "./core"},
 		{Module: "@tauri-apps/api/dpi", JSFile: "dpi.js", TypesFile: "dpi.d.ts", SubpathKey: "./dpi"},
+		{Module: "@tauri-apps/api/image", JSFile: "image.js", TypesFile: "image.d.ts", SubpathKey: "./image"},
 		{Module: "@tauri-apps/api/event", JSFile: "event.js", TypesFile: "event.d.ts", SubpathKey: "./event"},
 		{Module: "@tauri-apps/api/window", JSFile: "window.js", TypesFile: "window.d.ts", SubpathKey: "./window"},
 		{Module: "@tauri-apps/api/webviewWindow", JSFile: "webviewWindow.js", TypesFile: "webviewWindow.d.ts", SubpathKey: "./webviewWindow"},

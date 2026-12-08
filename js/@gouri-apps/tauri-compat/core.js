@@ -118,6 +118,48 @@ function unregisterCallback(id) {
 }
 
 /**
+ * `@tauri-apps/api/core` `Resource`: a handle to a backend resource that
+ * lives in the calling webview's resource table (an `Image`, for example).
+ * `close()` drops it from the table with `plugin:resources|close`.
+ */
+export class Resource {
+  #rid;
+
+  /** @returns {number} */
+  get rid() {
+    return this.#rid;
+  }
+
+  /** @param {number} rid */
+  constructor(rid) {
+    this.#rid = rid;
+  }
+
+  /**
+   * Destroys and cleans up this resource from memory.
+   * **You should not call any method on this object anymore and should drop
+   * any reference to it.**
+   *
+   * @returns {Promise<void>}
+   */
+  async close() {
+    return invoke('plugin:resources|close', {
+      rid: this.rid,
+    });
+  }
+}
+
+if (typeof Symbol.asyncDispose === 'symbol') {
+  Object.defineProperty(Resource.prototype, Symbol.asyncDispose, {
+    value: async function asyncDispose() {
+      await this.close();
+    },
+    writable: true,
+    configurable: true,
+  });
+}
+
+/**
  * `@tauri-apps/api/core` `Channel<T>`: the backend sends `{ message, index }`
  * messages and a final `{ end: true, index }`; messages are delivered in index
  * order and the callback is unregistered after the end message.

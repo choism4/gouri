@@ -33,6 +33,12 @@ export declare class Channel<T = unknown> {
   toJSON(): string;
 }
 
+export declare class Resource {
+  get rid(): number;
+  constructor(rid: number);
+  close(): Promise<void>;
+}
+
 export function convertFileSrc(filePath: string, protocol?: string): string;
 
 export function isTauri(): boolean;

@@ -1,5 +1,6 @@
 import * as core from './core.js';
 import * as dpi from './dpi.js';
+import * as image from './image.js';
 import * as event from './event.js';
 import * as window from './window.js';
 import * as webviewWindow from './webviewWindow.js';
@@ -28,6 +29,7 @@ export {
   core,
   dpi,
   event,
+  image,
   window,
   webviewWindow,
   webview,
