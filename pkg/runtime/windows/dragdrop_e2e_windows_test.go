@@ -37,7 +37,14 @@ var log = [];
     document.title = "dd:" + JSON.stringify(log);
   });
 });
+document.title = "ready";
 </script></body></html>`
+
+// waitDragDropPageReady waits until dragDropPage has registered its listeners.
+func waitDragDropPageReady(t *testing.T, h *e2eApp, w *Window) {
+	t.Helper()
+	waitFor(t, 10*time.Second, "drag-drop page listeners registered", func() bool { return documentTitleE2E(h, w) == "ready" })
+}
 
 type e2eDragEvent struct {
 	Name   string `json:"name"`
@@ -50,19 +57,32 @@ type e2eDragEvent struct {
 	} `json:"detail"`
 }
 
-func fileDataObject(t *testing.T, path string) uintptr {
+func fileDataObject(t *testing.T, h *e2eApp, path string) uintptr {
 	t.Helper()
-	var item uintptr
-	hr, _, _ := e2eSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(utf16Ptr(path))), 0, uintptr(unsafe.Pointer(&e2eIIDShellItem)), uintptr(unsafe.Pointer(&item)))
-	if !SucceededHRESULT(hr) || item == 0 {
-		t.Fatalf("SHCreateItemFromParsingName: HRESULT 0x%08x", uint32(hr))
-	}
-	defer comRelease(ptrFromUintptr(item))
+	// The shell objects are created, used (the IDropTarget calls) and released on
+	// the app's UI thread, a locked STA thread. A plain test goroutine can move
+	// between OS threads between calls, and a shell object used from a thread
+	// other than its own apartment fails with RPC_E_WRONG_THREAD.
 	var obj uintptr
-	if hr := dropComCall(item, 3, 0, uintptr(unsafe.Pointer(&e2eBHIDDataObj)), uintptr(unsafe.Pointer(&e2eIIDDataObject)), uintptr(unsafe.Pointer(&obj))); !SucceededHRESULT(hr) || obj == 0 {
-		t.Fatalf("IShellItem::BindToHandler(BHID_DataObject): HRESULT 0x%08x", uint32(hr))
+	var failure string
+	h.onMain(func() {
+		var item uintptr
+		hr, _, _ := e2eSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(utf16Ptr(path))), 0, uintptr(unsafe.Pointer(&e2eIIDShellItem)), uintptr(unsafe.Pointer(&item)))
+		if !SucceededHRESULT(hr) || item == 0 {
+			failure = fmt.Sprintf("SHCreateItemFromParsingName: HRESULT 0x%08x", uint32(hr))
+			return
+		}
+		defer comRelease(ptrFromUintptr(item))
+		if hr := dropComCall(item, 3, 0, uintptr(unsafe.Pointer(&e2eBHIDDataObj)), uintptr(unsafe.Pointer(&e2eIIDDataObject)), uintptr(unsafe.Pointer(&obj))); !SucceededHRESULT(hr) || obj == 0 {
+			obj = 0
+			failure = fmt.Sprintf("IShellItem::BindToHandler(BHID_DataObject): HRESULT 0x%08x", uint32(hr))
+		}
+	})
+	if failure != "" {
+		t.Fatal(failure)
 	}
-	t.Cleanup(func() { comRelease(ptrFromUintptr(obj)) })
+	// Registered after startE2EApp's cleanup, so it runs first, while the loop is up.
+	t.Cleanup(func() { h.onMain(func() { comRelease(ptrFromUintptr(obj)) }) })
 	return obj
 }
 
@@ -109,6 +129,9 @@ func TestE2EFileDropEmitsDragEvents(t *testing.T) {
 	h := startE2EApp(t)
 	w := h.openWindow(t, "drop", dragDropPage, core.WindowOptions{})
 	hwnd := w.HWND()
+	// openWindow returns once the controller exists; the page's event listeners
+	// may not be registered yet, and events emitted before then are lost.
+	waitDragDropPageReady(t, h, w)
 
 	// The WebView2 child windows' drop targets are wrapped by the runtime.
 	t.Cleanup(func() {
@@ -139,7 +162,7 @@ func TestE2EFileDropEmitsDragEvents(t *testing.T) {
 	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	obj := fileDataObject(t, file)
+	obj := fileDataObject(t, h, file)
 
 	pt := POINT{X: 30, Y: 40}
 	e2eClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&pt)))
@@ -222,7 +245,7 @@ func TestE2EDragDropDisabledLeavesDropsToWebView2(t *testing.T) {
 	w := h.openWindow(t, "nodrop", dragDropPage, core.WindowOptions{DragDropEnabled: &off})
 	// Navigation has completed (openWindow waits for the page), and that is when
 	// targets would be (re)installed.
-	waitFor(t, 10*time.Second, "page loaded", func() bool { return documentTitleE2E(h, w) == "none" })
+	waitDragDropPageReady(t, h, w)
 	if allow := allowExternalDrop(t, h, w); allow != 1 {
 		t.Fatalf("AllowExternalDrop = %d, want 1 with dragDropEnabled false", allow)
 	}
