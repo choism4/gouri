@@ -32,6 +32,7 @@ var (
 	procAccelClientToScreen     = accelTestUser32.NewProc("ClientToScreen")
 	procAccelGetClientRect      = accelTestUser32.NewProc("GetClientRect")
 	procAccelGetGUIThreadInfo   = accelTestUser32.NewProc("GetGUIThreadInfo")
+	procAccelIsChild            = accelTestUser32.NewProc("IsChild")
 )
 
 type accelKeyboardInput struct {
@@ -194,6 +195,17 @@ func clickClientCenter(t *testing.T, hwnd uintptr) {
 	}
 }
 
+func accelClassName(h uintptr) string {
+	buf := make([]uint16, 128)
+	n, _, _ := procAccelGetClassNameW.Call(h, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	return syscall.UTF16ToString(buf[:n])
+}
+
+func isDescendant(parent, h uintptr) bool {
+	r, _, _ := procAccelIsChild.Call(parent, h)
+	return r != 0
+}
+
 // threadFocus reports the focus window of the thread that owns hwnd.
 func threadFocus(hwnd uintptr) uintptr {
 	tid, _, _ := procAccelGetWindowThreadPID.Call(hwnd, 0)
@@ -210,10 +222,17 @@ func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 	bringToForeground(t, hwnd)
 
 	clickClientCenter(t, hwnd)
+	// The click must leave keyboard focus inside the WebView2 window tree (not on
+	// the parent HWND itself); which Chromium window holds it varies by version.
 	deadline := time.Now().Add(5 * time.Second)
-	for threadFocus(child) != child {
+	for {
+		f := threadFocus(child)
+		if f != 0 && f != hwnd && isDescendant(hwnd, f) {
+			t.Logf("focus after click: %#x (%s)", f, accelClassName(f))
+			break
+		}
 		if time.Now().After(deadline) {
-			t.Fatalf("WebView2 render widget %#x never took focus after a click (focus %#x)", child, threadFocus(child))
+			t.Fatalf("WebView2 never took focus after a click (focus %#x %s)", f, accelClassName(f))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
