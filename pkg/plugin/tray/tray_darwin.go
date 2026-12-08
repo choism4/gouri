@@ -16,6 +16,11 @@ const (
 	nsEventMaskLeftMouseUp     = uintptr(1 << 2)
 	nsEventMaskRightMouseUp    = uintptr(1 << 4)
 	nsEventTypeRightMouseUp    = uintptr(4)
+	nsEventModifierFlagControl = uintptr(1 << 18)
+	nsImageLeft                = uintptr(2)
+
+	// trayMaxIconHeight matches tray-icon's MAX_ICON_HEIGHT (logical points).
+	trayMaxIconHeight = 22.0
 )
 
 var (
@@ -32,6 +37,12 @@ type darwinTrayState struct {
 	icon       *TrayIcon
 	statusItem pureobjc.ID
 	target     pureobjc.ID
+	// menu is the retained NSMenu shown on click. It is deliberately not installed as
+	// NSStatusItem.menu: a status item with a permanent menu swallows every click, so
+	// no tray Click events would ever reach the app and showMenuOnLeftClick=false would
+	// be ignored. Like tray-icon, the menu is attached only for the duration of a click.
+	// Only touched on the main thread.
+	menu pureobjc.ID
 }
 
 type darwinBackend struct{}
@@ -110,7 +121,10 @@ func (b *darwinBackend) Create(icon *TrayIcon) (uintptr, error) {
 	}
 
 	if m := icon.Menu(); m != nil {
-		_ = b.SetMenu(handle, m)
+		if err := b.SetMenu(handle, m); err != nil {
+			_ = b.Remove(handle)
+			return 0, fmt.Errorf("attach tray menu: %w", err)
+		}
 	}
 	return handle, nil
 }
@@ -189,8 +203,21 @@ func (b *darwinBackend) SetMenu(handle uintptr, m *menu.Menu) error {
 			return err
 		}
 	}
+	darwinTrayMu.RLock()
+	state := darwinTrayByItem[handle]
+	darwinTrayMu.RUnlock()
+	if state == nil {
+		return fmt.Errorf("tray status item %#x is not registered", handle)
+	}
 	objc.DispatchMainSync(func() {
-		pureobjc.ID(handle).Send(objc.Sel("setMenu:"), pureobjc.ID(nsMenuHandle))
+		next := pureobjc.ID(nsMenuHandle)
+		if next != 0 {
+			objc.Retain(next)
+		}
+		if state.menu != 0 {
+			objc.Release(state.menu)
+		}
+		state.menu = next
 	})
 	return nil
 }
@@ -222,6 +249,13 @@ func (b *darwinBackend) Remove(handle uintptr) error {
 		if statusBar != 0 {
 			statusBar.Send(objc.Sel("removeStatusItem:"), pureobjc.ID(handle))
 		}
+		if button := pureobjc.ID(handle).Send(objc.Sel("button")); button != 0 {
+			button.Send(objc.Sel("setTarget:"), pureobjc.ID(0))
+		}
+		if state != nil && state.menu != 0 {
+			objc.Release(state.menu)
+			state.menu = 0
+		}
 		if state != nil && state.target != 0 {
 			objc.Release(state.target)
 		}
@@ -242,8 +276,108 @@ func applyNSButtonImageOnMain(button pureobjc.ID, data []byte, template bool) {
 	}
 	defer objc.Release(img)
 	img.Send(objc.Sel("setTemplate:"), template)
-	img.Send(objc.Sel("setSize:"), objc.NSMakeSize(18, 18))
+	w, h := trayIconSize(objc.SendSize(img, objc.Sel("size")))
+	img.Send(objc.Sel("setSize:"), objc.NSMakeSize(w, h))
 	button.Send(objc.Sel("setImage:"), img)
+	// Keep the image to the left of an optional title, as tray-icon does.
+	button.Send(objc.Sel("setImagePosition:"), nsImageLeft)
+}
+
+// trayIconSize keeps the image's aspect ratio and only scales it down when it is taller
+// than the menu bar allows (tray-icon's to_nsimage with MAX_ICON_HEIGHT).
+func trayIconSize(size objc.NSSize) (float64, float64) {
+	w, h := size.Width, size.Height
+	if w <= 0 || h <= 0 {
+		return trayMaxIconHeight, trayMaxIconHeight
+	}
+	if h > trayMaxIconHeight {
+		w /= h / trayMaxIconHeight
+		h = trayMaxIconHeight
+	}
+	return w, h
+}
+
+// handleTrayClickOnMain runs inside the status bar button's action. It reports the
+// click to the app and then, when appropriate, shows the tray menu by attaching it to
+// the status item just for one performClick: (the same approach as tray-icon).
+func handleTrayClickOnMain(state *darwinTrayState) {
+	button := state.statusItem.Send(objc.Sel("button"))
+	clickButton := "Left"
+	menuButton := "Left"
+	nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+	if nsApp != 0 {
+		if ev := nsApp.Send(objc.Sel("currentEvent")); ev != 0 {
+			if objc.SendUintptr(ev, objc.Sel("type")) == nsEventTypeRightMouseUp {
+				clickButton, menuButton = "Right", "Right"
+			} else if objc.SendUintptr(ev, objc.Sel("modifierFlags"))&nsEventModifierFlagControl != 0 {
+				// AppKit treats Control-click as a request for the contextual menu.
+				menuButton = "Right"
+			}
+		}
+	}
+
+	pos, rect := trayEventGeometryOnMain(button)
+	icon := state.icon
+	go icon.dispatchClickAt(clickButton, "Up", pos, rect)
+
+	if state.menu == 0 || button == 0 {
+		return
+	}
+	if menuButton == "Left" && !icon.ShowMenuOnLeftClick() {
+		return
+	}
+	if objc.SendUintptr(state.menu, objc.Sel("numberOfItems")) == 0 {
+		return
+	}
+	// Hold our own reference: performClick: runs the menu's tracking loop, during
+	// which the app may replace or remove the tray menu.
+	trayMenu := objc.Retain(state.menu)
+	state.statusItem.Send(objc.Sel("setMenu:"), trayMenu)
+	button.Send(objc.Sel("performClick:"), pureobjc.ID(0))
+	state.statusItem.Send(objc.Sel("setMenu:"), pureobjc.ID(0))
+	objc.Release(trayMenu)
+}
+
+// trayEventGeometryOnMain returns the cursor position and the icon rectangle in
+// physical pixels with a top-left screen origin, matching tray-icon's TrayIconEvent.
+func trayEventGeometryOnMain(button pureobjc.ID) (*Position, *Rect) {
+	if button == 0 {
+		return nil, nil
+	}
+	win := button.Send(objc.Sel("window"))
+	if win == 0 {
+		return nil, nil
+	}
+	scale := objc.SendFloat64(win, objc.Sel("backingScaleFactor"))
+	if scale <= 0 {
+		scale = 1
+	}
+	screenHeight := primaryScreenHeightOnMain()
+	frame := objc.SendRect(win, objc.Sel("frame"))
+	rect := &Rect{
+		Position: Position{
+			X: frame.Origin.X * scale,
+			Y: (screenHeight - frame.Origin.Y - frame.Size.Height) * scale,
+		},
+		Size: Size{Width: frame.Size.Width * scale, Height: frame.Size.Height * scale},
+	}
+	var pos *Position
+	if nsEventCls := pureobjc.ID(objc.Class("NSEvent")); nsEventCls != 0 {
+		loc := objc.SendPoint(nsEventCls, objc.Sel("mouseLocation"))
+		pos = &Position{X: loc.X * scale, Y: (screenHeight - loc.Y) * scale}
+	}
+	return pos, rect
+}
+
+// primaryScreenHeightOnMain returns the height of the screen holding the menu bar,
+// which anchors AppKit's bottom-left global coordinate space.
+func primaryScreenHeightOnMain() float64 {
+	screens := pureobjc.ID(objc.Class("NSScreen")).Send(objc.Sel("screens"))
+	if screens == 0 || objc.SendUintptr(screens, objc.Sel("count")) == 0 {
+		return 0
+	}
+	primary := screens.Send(objc.Sel("objectAtIndex:"), uintptr(0))
+	return objc.SendRect(primary, objc.Sel("frame")).Size.Height
 }
 
 func ensureTrayTargetClass() (pureobjc.Class, error) {
@@ -268,15 +402,7 @@ func ensureTrayTargetClass() (pureobjc.Class, error) {
 							if state == nil || state.icon == nil {
 								return
 							}
-							btn := "Left"
-							nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
-							if nsApp != 0 {
-								ev := nsApp.Send(objc.Sel("currentEvent"))
-								if ev != 0 && objc.SendUintptr(ev, objc.Sel("type")) == nsEventTypeRightMouseUp {
-									btn = "Right"
-								}
-							}
-							go state.icon.DispatchClick(btn, "Up")
+							handleTrayClickOnMain(state)
 						})
 					},
 				},

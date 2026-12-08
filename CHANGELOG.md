@@ -4,6 +4,14 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **macOS: clicking a tray or app menu item after the menu changed could crash (`pkg/plugin/menu`).** Every `append`/`insert`/`remove`/`popup`/`NativeHandle` rebuilt a new `NSMenu` and released the old one together with its click target, while `NSStatusItem`, `NSApp.mainMenu` and open popups kept the old menu whose items' weak target now pointed at freed memory. Menus are now rebuilt in place on one stable `NSMenu`/target, and `Destroy` detaches items before releasing the target.
+- **macOS: menu item updates raced with menu rebuilds (`pkg/plugin/menu`).** `setText`/`setEnabled`/`setChecked` read the native item maps off the main thread while a rebuild replaced them, which crashed under concurrent use; the lookup now runs on the main thread.
+- **Menu: popping up a `Submenu` detached its items from the installed menu (`pkg/plugin/menu`).** Later `setText`/`setEnabled`/`setChecked` calls on those items silently stopped updating the native menu.
+- **macOS: `menu.popup(at)` used screen coordinates (`pkg/plugin/menu`).** The position is now relative to the window content area like Tauri/muda, accepts `Logical`/`Physical` positions, and converts physical pixels with the window scale factor.
+- **macOS: tray icons with a menu never emitted `Click` events and ignored `showMenuOnLeftClick: false` (`pkg/plugin/tray`).** The menu was installed permanently on the `NSStatusItem`, so AppKit consumed every click. The menu is now attached only for the click that opens it (as tray-icon does), right click and Control-click always open it, and left click honours `showMenuOnLeftClick` (option and the new `plugin:tray|set_show_menu_on_left_click` command).
+- **Tray `Click` events now carry `position` and `rect`** (physical pixels, top-left origin) like Tauri's `TrayIconEvent`, and macOS tray icons keep their aspect ratio (max height 22pt) instead of being squashed to 18x18.
+
 ## [v0.4.1] - 2026-12-08
 
 ### Fixed

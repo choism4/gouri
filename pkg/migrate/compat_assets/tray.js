@@ -119,6 +119,18 @@ export class TrayIcon {
     });
   }
 
+  async setShowMenuOnLeftClick(onLeft) {
+    await invoke('plugin:tray|set_show_menu_on_left_click', {
+      rid: this.rid,
+      id: this.id,
+      onLeft: Boolean(onLeft),
+    });
+  }
+
+  async setMenuOnLeftClick(onLeft) {
+    await this.setShowMenuOnLeftClick(onLeft);
+  }
+
   async close() {
     if (typeof this._unlisten === 'function') {
       this._unlisten();

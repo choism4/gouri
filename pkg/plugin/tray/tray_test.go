@@ -256,6 +256,8 @@ func TestTrayPluginIPCCommands(t *testing.T) {
 			"tooltip":        "Status",
 			"icon":           base64.StdEncoding.EncodeToString(pngBytes),
 			"iconAsTemplate": true,
+			// Tauri >= 2.2 option name; the deprecated menuOnLeftClick is also accepted.
+			"showMenuOnLeftClick": false,
 		},
 	}).([]any)
 	trayRID := res[0].(uint64)
@@ -286,6 +288,13 @@ func TestTrayPluginIPCCommands(t *testing.T) {
 	}
 	if icon.IsIconAsTemplate() || icon.IsVisible() || icon.Menu() == nil {
 		t.Fatalf("unexpected flags/menu: tmpl=%v vis=%v menu=%v", icon.IsIconAsTemplate(), icon.IsVisible(), icon.Menu())
+	}
+	if icon.ShowMenuOnLeftClick() {
+		t.Fatal("showMenuOnLeftClick:false option was ignored")
+	}
+	invoke(CmdSetShowMenuOnLeftClick, map[string]any{"rid": trayRID, "onLeft": true})
+	if !icon.ShowMenuOnLeftClick() {
+		t.Fatal("set_show_menu_on_left_click did not enable left-click menus")
 	}
 
 	// Click emits tauri://tray-event

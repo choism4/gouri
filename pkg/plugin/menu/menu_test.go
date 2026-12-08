@@ -342,3 +342,62 @@ func TestMenuPluginIPCCommands(t *testing.T) {
 		t.Fatalf("len after remove = %d, want 2", len(afterRemove))
 	}
 }
+
+func TestPopupSubmenuKeepsItemsOwnedByInstalledMenu(t *testing.T) {
+	be := newMockBackend()
+	p := NewPlugin(WithBackend(be))
+	child := NewMenuItem(MenuItemOptions{ID: "child", Text: "Child"})
+	sub := NewSubmenu(SubmenuOptions{ID: "sub", Text: "Sub", Items: []Item{child}})
+	root := New(MenuOptions{ID: "root", Items: []Item{sub}, Backend: be})
+	p.RegisterMenu(root)
+	if _, err := root.NativeHandle(); err != nil {
+		t.Fatalf("NativeHandle: %v", err)
+	}
+
+	payload, _ := json.Marshal(map[string]any{"rid": sub.RID(), "kind": "Submenu"})
+	if _, err := p.handlePopup(context.Background(), payload); err != nil {
+		t.Fatalf("popup submenu: %v", err)
+	}
+	if got := child.ownerMenu(); got != root {
+		t.Fatalf("child owner after submenu popup = %p, want installed root menu %p", got, root)
+	}
+
+	be.mu.Lock()
+	before := len(be.updatedItems)
+	be.mu.Unlock()
+	if err := child.SetText("Renamed"); err != nil {
+		t.Fatalf("SetText: %v", err)
+	}
+	be.mu.Lock()
+	after := len(be.updatedItems)
+	be.mu.Unlock()
+	if after != before+1 {
+		t.Fatalf("SetText after submenu popup did not reach the native backend (updates %d -> %d)", before, after)
+	}
+}
+
+func TestPopupPositionAcceptsFlatAndTaggedShapes(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want PopupPosition
+	}{
+		{`{"x":10,"y":20}`, PopupPosition{X: 10, Y: 20}},
+		{`{"type":"Logical","x":10,"y":20}`, PopupPosition{X: 10, Y: 20}},
+		{`{"type":"Physical","x":30,"y":40}`, PopupPosition{X: 30, Y: 40, Physical: true}},
+		{`{"Logical":{"x":1.5,"y":2.5}}`, PopupPosition{X: 1.5, Y: 2.5}},
+		{`{"Physical":{"x":3,"y":4}}`, PopupPosition{X: 3, Y: 4, Physical: true}},
+	}
+	for _, tc := range cases {
+		var got PopupPosition
+		if err := json.Unmarshal([]byte(tc.raw), &got); err != nil {
+			t.Fatalf("unmarshal %s: %v", tc.raw, err)
+		}
+		if got != tc.want {
+			t.Fatalf("unmarshal %s = %+v, want %+v", tc.raw, got, tc.want)
+		}
+	}
+	var bad PopupPosition
+	if err := json.Unmarshal([]byte(`{"foo":1}`), &bad); err == nil {
+		t.Fatal("expected error for popup position without coordinates")
+	}
+}
