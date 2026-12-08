@@ -9,8 +9,14 @@
 (function (global) {
   "use strict";
 
-  var gouri = global.__GOURI_INTERNALS__;
-  if (!gouri || typeof gouri.invoke !== "function") {
+  // The transport is looked up on every call: an init script injected later
+  // (ipc.BridgeScript() on runtimes that do not define __GOURI__) replaces
+  // __GOURI_INTERNALS__, and native responses resolve on the current object,
+  // so a captured reference would leave every promise pending.
+  function transport() {
+    return global.__GOURI_INTERNALS__;
+  }
+  if (!transport() || typeof transport().invoke !== "function") {
     return;
   }
   var existing = global.__TAURI_INTERNALS__;
@@ -26,7 +32,8 @@
   var internals = existing && typeof existing === "object" ? existing : {};
 
   function currentLabel() {
-    if (typeof gouri.currentWindowLabel === "function") {
+    var gouri = transport();
+    if (gouri && typeof gouri.currentWindowLabel === "function") {
       return gouri.currentWindowLabel();
     }
     return typeof global.__GOURI_WINDOW_LABEL__ === "string" && global.__GOURI_WINDOW_LABEL__
@@ -137,6 +144,7 @@
     }
     var pending;
     try {
+      var gouri = transport();
       pending = options !== undefined ? gouri.invoke(cmd, payload, options) : gouri.invoke(cmd, payload);
     } catch (err) {
       return Promise.reject(rawError(err));
