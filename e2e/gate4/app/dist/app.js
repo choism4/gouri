@@ -259,7 +259,32 @@
       .catch(function (err) { obs("drag-handle.error", { message: String(err) }); });
   });
 
+  // Cross-origin frame probe: a data: URL frame has an opaque origin. It tries
+  // to call an app command through the native message handler directly; the
+  // runtime must refuse it (Tauri denies remote origins without a capability).
+  window.addEventListener("message", function (e) {
+    if (e.data && e.data.gate4Iframe) {
+      obs("iframe.loaded", { hasHandler: !!e.data.hasHandler, posted: !!e.data.posted, error: e.data.error || "" });
+    }
+  });
+
   var handlers = {
+    loadIframe: function () {
+      var src = "<!doctype html><script>" +
+        "var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gouri;" +
+        "var w = window.chrome && window.chrome.webview;" +
+        "var msg = JSON.stringify({id: 'iframe_1', cmd: 'gate4_obs', windowLabel: 'main', args: {event: 'iframe.reached', data: {}}});" +
+        "var posted = false, err = '';" +
+        "try { if (h) { h.postMessage(msg); posted = true; } else if (w) { w.postMessage(msg); posted = true; } } catch (e) { err = String(e); }" +
+        "parent.postMessage({gate4Iframe: true, hasHandler: !!(h || w), posted: posted, error: err}, '*');" +
+        "<\/script>";
+      var f = document.createElement("iframe");
+      f.id = "probe-frame";
+      f.style.cssText = "position:absolute;left:770px;top:10px;width:100px;height:60px;border:1px solid #888";
+      f.src = "data:text/html," + encodeURIComponent(src);
+      document.body.appendChild(f);
+      return { ok: true };
+    },
     rect: function (a) {
       var el = document.querySelector(a.selector);
       if (!el) { return { found: false }; }

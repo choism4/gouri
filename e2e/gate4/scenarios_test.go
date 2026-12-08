@@ -699,3 +699,19 @@ func TestCloseButtonRequestsClose(t *testing.T) {
 	})
 	a.StayAlive(time.Second)
 }
+
+// TestCrossOriginIframeCannotInvoke loads a frame with an opaque (data:) origin
+// that posts an app-command call straight to the native message handler. Like
+// Tauri, the runtime must not run commands for an origin no capability allows.
+func TestCrossOriginIframeCannotInvoke(t *testing.T) {
+	guitest.Require(t)
+	a := LaunchWithoutInput(t)
+	since := a.Mark()
+	a.Page("main", "loadIframe", nil, nil)
+	loaded := a.WaitObsSince(since, "main", "iframe.loaded", nil, 10*time.Second)
+	t.Logf("frame probe: %s", loaded)
+	if m, ok := a.ObsSeen(since, "", "iframe.reached", 3*time.Second); ok {
+		t.Fatalf("an opaque-origin frame ran the app command gate4_obs: %s", m)
+	}
+	a.StayAlive(300 * time.Millisecond)
+}

@@ -82,6 +82,7 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestTypingAfterActivationWithoutClick` | activate the window through the runtime, then type (no click into the page) | trusted `input` with the typed text reaches the focused `<input>` |
 | `TestDragRegionMovesWindow` | press on an element whose `mousedown` calls `start_dragging`, drag, release | the window's content area moves with the pointer |
 | `TestCloseButtonRequestsClose` | title-bar close button (macOS, Windows) or the window manager's `Alt+F4` (Linux) on the second window | `tauri://close-requested` reaches the listening page, the window stays until the page destroys it, main survives |
+| `TestCrossOriginIframeCannotInvoke` | none | a `data:` (opaque-origin) frame posting an app-command call straight to the native message handler does not run it |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
 ## Coordinates
