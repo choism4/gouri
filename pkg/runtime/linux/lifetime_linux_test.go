@@ -518,3 +518,60 @@ addEventListener("load", function () {
 	fmt.Println("MENU_ACCEL_OK")
 	return 0
 }
+
+// RunMainThreadChild is a child-process scenario for the external TestMain,
+// which calls it from the program's main goroutine like an application's
+// main(). The scheduler is given every chance to move that goroutine to
+// another OS thread between NewApp, CreateWindow (gtk_init) and Run
+// (gtk_main); GTK and WebKit must still run on the process main thread.
+func RunMainThreadChild() int {
+	churn := func() {
+		stop := make(chan struct{})
+		for i := 0; i < 8; i++ {
+			go func() {
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+						runtime.Gosched()
+					}
+				}
+			}()
+		}
+		for i := 0; i < 50; i++ {
+			time.Sleep(time.Millisecond)
+		}
+		close(stop)
+	}
+
+	churn()
+	app, err := NewApp(WithSmokeTest(15 * time.Second))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "new app:", err)
+		return 2
+	}
+	churn()
+	if _, err := app.CreateWindow(core.WindowOptions{Label: "tid", Width: 200, Height: 120}); err != nil {
+		fmt.Fprintln(os.Stderr, "create window:", err)
+		return 2
+	}
+	initTID := gtkMainTID.Load()
+	churn()
+	var loopTID int64
+	DispatchMainAsync(func() {
+		loopTID = currentTID()
+		app.Quit()
+	})
+	if err := app.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "run:", err)
+		return 2
+	}
+	pid := int64(os.Getpid())
+	fmt.Printf("THREADS pid=%d gtk_init=%d gtk_main=%d\n", pid, initTID, loopTID)
+	if initTID != pid || loopTID != pid {
+		return 1
+	}
+	fmt.Println("MAIN_THREAD_OK")
+	return 0
+}

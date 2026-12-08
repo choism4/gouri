@@ -49,6 +49,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunGeometryChild())
 	case "menu_accel":
 		os.Exit(linuxrt.RunMenuAcceleratorChild())
+	case "main_thread":
+		os.Exit(linuxrt.RunMainThreadChild())
 	default:
 		os.Exit(m.Run())
 	}
@@ -142,6 +144,17 @@ func TestLinuxMenuAcceleratorsAndEditRoles(t *testing.T) {
 	out, err := runLinuxChild(t, "menu_accel")
 	if err != nil || !strings.Contains(out, "MENU_ACCEL_OK") {
 		t.Fatalf("menu accelerators / edit roles are broken (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxGTKRunsOnProcessMainThread checks that gtk_init (first window) and
+// gtk_main both run on the process main thread even when the scheduler moves
+// the main goroutine around before Run.
+func TestLinuxGTKRunsOnProcessMainThread(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "main_thread")
+	if err != nil || !strings.Contains(out, "MAIN_THREAD_OK") {
+		t.Fatalf("GTK ran off the process main thread (err=%v):\n%s", err, out)
 	}
 }
 
