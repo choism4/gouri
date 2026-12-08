@@ -22,7 +22,7 @@ const (
 	defaultGouriEntryURL = "gouri://localhost/"
 )
 
-const defaultWindowsInternalsScript = `(function() {
+const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
   function postToHost(msg) {
     if (!window.chrome || !window.chrome.webview || typeof window.chrome.webview.postMessage !== "function") {
       throw new Error("ERR_IPC_UNAVAILABLE: window.chrome.webview.postMessage is not available");
@@ -70,17 +70,23 @@ const defaultWindowsInternalsScript = `(function() {
       get windowLabel() {
         return window.__GOURI_INTERNALS__.currentWindowLabel();
       },
-      invoke: function(cmd, args) {
+      decodeBinary: gouriDecodeBinary,
+      invoke: function(cmd, args, options) {
         return new Promise(function(resolve, reject) {
           const id = "gouri_" + (nextId++);
           pending.set(id, { resolve: resolve, reject: reject });
           try {
-            window.ipc.postMessage(JSON.stringify({
+            const msg = {
               id: id,
               cmd: cmd,
               windowLabel: window.__GOURI_INTERNALS__.currentWindowLabel(),
-              args: args === undefined ? null : args
-            }));
+              args: gouriEncodeArgs(args)
+            };
+            if (options && typeof options === "object" && options.headers) {
+              const hdrs = gouriNormalizeHeaders(options.headers);
+              if (hdrs) msg.headers = hdrs;
+            }
+            window.ipc.postMessage(JSON.stringify(msg));
           } catch (err) {
             pending.delete(id);
             reject(err instanceof Error ? err : new Error(String(err)));
@@ -93,7 +99,7 @@ const defaultWindowsInternalsScript = `(function() {
         if (entry) {
           pending.delete(resp.id);
           if (resp.ok) {
-            entry.resolve(resp.data === undefined ? null : resp.data);
+            entry.resolve(gouriDecodeResult(resp.data));
           } else {
             entry.reject(new Error(resp.error || "unknown error"));
           }
