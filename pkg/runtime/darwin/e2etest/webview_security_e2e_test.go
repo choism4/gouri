@@ -87,6 +87,7 @@ func runE2EWebViewSecurityChild() int {
 	var loadEvents []core.PageLoadEvent
 	var dlEvents []core.DownloadEvent
 	dlDoneCh := make(chan core.DownloadEvent, 4)
+	dlCancelReqCh := make(chan core.DownloadEvent, 4)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -149,8 +150,8 @@ setTimeout(function() {
 <html>
 <head><meta charset="utf-8"><title>WebView Security E2E</title></head>
 <body>
-<a id="dlLink" href="` + srv.URL + `/download.txt">dl</a>
-<a id="cancelLink" href="` + srv.URL + `/cancel.bin">cancel</a>
+<a id="dlLink" href="` + srv.URL + `/download.txt" download="report.txt">dl</a>
+<a id="cancelLink" href="` + srv.URL + `/cancel.bin" download="cancel.bin">cancel</a>
 <script>
 (async function() {
   const G = window.__GOURI_INTERNALS__;
@@ -192,11 +193,12 @@ setTimeout(function() {
       throw new Error("blocked navigation leaked to " + window.location.href);
     }
 
-    // Trigger allowed download & cancelled download
+    // Trigger allowed download first and wait deterministically for DownloadFinished
+    // before triggering the canceled download (avoids main-frame load races on slow CI runners).
     document.getElementById("dlLink").click();
-    await new Promise((r) => setTimeout(r, 250));
+    await G.invoke("waitAllowedDownload", {});
     document.getElementById("cancelLink").click();
-    await new Promise((r) => setTimeout(r, 150));
+    await G.invoke("waitCanceledDownload", {});
 
     await report(true, "main checks done");
   } catch (err) {
@@ -214,7 +216,7 @@ setTimeout(function() {
 				ID:              "main-cap",
 				Windows:         []string{"main"},
 				AllowedOrigins:  []string{"gouri://localhost"},
-				AllowedCommands: []string{"ping", "reportSecurity"},
+				AllowedCommands: []string{"ping", "waitAllowedDownload", "waitCanceledDownload", "reportSecurity"},
 				DeniedCommands:  []string{"secretCmd"},
 			},
 			{
@@ -252,6 +254,22 @@ setTimeout(function() {
 		ok     bool
 		reason string
 	}, 1)
+	router.Bind("waitAllowedDownload", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		select {
+		case ev := <-dlDoneCh:
+			return ev, nil
+		case <-time.After(10 * time.Second):
+			return nil, fmt.Errorf("timed out waiting for allowed download finished")
+		}
+	})
+	router.Bind("waitCanceledDownload", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		select {
+		case ev := <-dlCancelReqCh:
+			return ev, nil
+		case <-time.After(10 * time.Second):
+			return nil, fmt.Errorf("timed out waiting for canceled download request")
+		}
+	})
 	router.Bind("reportSecurity", func(ctx context.Context, args json.RawMessage) (any, error) {
 		var in struct {
 			OK     bool   `json:"ok"`
@@ -271,7 +289,7 @@ setTimeout(function() {
 	var app *darwin.App
 	app, err = darwin.NewApp(
 		darwin.WithLogger(logger),
-		darwin.WithSmokeTest(20*time.Second),
+		darwin.WithSmokeTest(30*time.Second),
 		darwin.WithSchemeHandler("gouri", handler),
 		darwin.WithUserAgent("GouriWebViewTest/0.4.0 CustomAgent"),
 		darwin.WithIPCPolicy(policy),
@@ -304,6 +322,10 @@ setTimeout(function() {
 				return core.DownloadDecision{}
 			}
 			if strings.Contains(ev.URL, "cancel.bin") || ev.SuggestedFilename == "cancel.bin" {
+				select {
+				case dlCancelReqCh <- ev:
+				default:
+				}
 				return core.DownloadDecision{Cancel: true, DestinationPath: cancelDestPath}
 			}
 			return core.DownloadDecision{DestinationPath: dlDestPath}
@@ -350,12 +372,6 @@ setTimeout(function() {
 			return
 		}
 
-		// Wait briefly for download finish callback if still flushing.
-		select {
-		case <-dlDoneCh:
-		case <-time.After(3 * time.Second):
-		}
-
 		// Spawn isolated window (DisableIPC: true) loading local HTTP page.
 		isoWin, err := app.NewWindow(core.WindowOptions{
 			Label:      "isolated",
@@ -375,7 +391,7 @@ setTimeout(function() {
 		var isoReport string
 		select {
 		case isoReport = <-handler.isolatedCh:
-		case <-time.After(5 * time.Second):
+		case <-time.After(10 * time.Second):
 			verifyErrCh <- fmt.Errorf("timed out waiting for isolated window probe")
 			return
 		}
@@ -412,7 +428,7 @@ setTimeout(function() {
 		var secReport string
 		select {
 		case secReport = <-handler.secondaryCh:
-		case <-time.After(5 * time.Second):
+		case <-time.After(10 * time.Second):
 			verifyErrCh <- fmt.Errorf("timed out waiting for secondary window probe")
 			return
 		}
