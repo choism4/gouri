@@ -62,7 +62,7 @@ func scenarioCloseRequested(app *App, _ *slog.Logger) error {
 		}
 		w := wc.(*Window)
 		page := closeRequestedPage[:len("<!doctype html><html>")] + "<head><title>" + label + "</title></head>" + closeRequestedPage[len("<!doctype html><html>"):]
-		if err := w.LoadHTML(page, "https://localhost/"); err != nil {
+		if err := w.LoadHTML(page, ""); err != nil {
 			return nil, err
 		}
 		select {
