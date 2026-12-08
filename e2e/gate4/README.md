@@ -152,8 +152,8 @@ to OS input coordinates without trusting the runtime's window-metric getters
 workflow's `runners` job. `MACOS` (currently `macos-15-intel`, because hosted
 arm64 capacity is short) runs every macOS job that gates pull requests. Pushes
 to main, the daily schedule and manual runs also run verify and Gate 4 on
-`MACOS_ARM64` (`macos-latest`) as non-blocking jobs, so `darwin/arm64` known
-failures are still checked:
+`MACOS_ARM64` (`macos-latest`). Those runs gate no PR, and a failure there turns
+them red, so `darwin/arm64` known failures are still checked:
 
 * **macOS**: `ci/macos-grant-input.sh` adds Accessibility and PostEvent rows for
   the harness binary to the TCC databases (GitHub runners have SIP disabled).
