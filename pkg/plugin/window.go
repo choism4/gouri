@@ -357,6 +357,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	p.registerFlagCommands(b)
 	p.registerSizeLimitCommands(b)
 	p.registerMonitorCommands(b)
+	p.registerAttentionCommands(b)
 	return nil
 }
 

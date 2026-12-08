@@ -39,6 +39,10 @@ export class Webview {
     return this.window.once(event, handler);
   }
 
+  _handleTauriEvent(event, handler) {
+    return this.window._handleTauriEvent(event, handler);
+  }
+
   async emit(event, payload) {
     return this.window.emit(event, payload);
   }

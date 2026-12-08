@@ -1,5 +1,4 @@
 import { invoke } from './core.js';
-import { emit } from './event.js';
 import { Window, getAllWindows, getCurrentWindow } from './window.js';
 
 const webviewWindowRegistry = new Map();
@@ -33,13 +32,9 @@ export class WebviewWindow extends Window {
     if (!skipCreateInvoke) {
       const createArgs = { ...(options ?? {}), label: this.label };
       invoke('plugin:window|create', createArgs)
-        .then(() => {
-          emit('tauri://created', { label: this.label }).catch(() => {});
-        })
-        .catch((err) => {
-          const msg = err instanceof Error ? err.message : String(err);
-          emit('tauri://error', msg).catch(() => {});
-        });
+        // Like @tauri-apps/api, delivered to this window's own listeners.
+        .then(async () => this.emit('tauri://created'))
+        .catch(async (err) => this.emit('tauri://error', err instanceof Error ? err.message : String(err)));
     }
   }
 

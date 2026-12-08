@@ -37,7 +37,10 @@ export interface ScaleFactorChanged {
   size: PhysicalSize;
 }
 
-export interface CloseRequestedEvent extends Event<unknown> {
+export declare class CloseRequestedEvent {
+  event: EventName;
+  id: number;
+  constructor(event: Event<unknown>);
   preventDefault(): void;
   isPreventDefault(): boolean;
 }
@@ -61,6 +64,8 @@ export declare class Window {
   static getByLabel(label: string): Promise<Window | null>;
   static getCurrent(): Window;
   static getAll(): Promise<Window[]>;
+  static getFocusedWindow(): Promise<Window | null>;
+  _handleTauriEvent<T>(event: string, handler: EventCallback<T>): boolean;
   listen<T = unknown>(event: EventName, handler: EventCallback<T>): Promise<UnlistenFn>;
   once<T = unknown>(event: EventName, handler: EventCallback<T>): Promise<UnlistenFn>;
   emit(event: EventName, payload?: unknown): Promise<void>;
@@ -115,6 +120,7 @@ export declare class Window {
   setVisibleOnAllWorkspaces(visible: boolean): Promise<void>;
   setAlwaysOnTop(alwaysOnTop: boolean): Promise<void>;
   setDecorations(decorations: boolean): Promise<void>;
+  requestUserAttention(requestType: UserAttentionType | null): Promise<void>;
   startDragging(): Promise<void>;
   onMoved(handler: EventCallback<PhysicalPosition>): Promise<UnlistenFn>;
   onResized(handler: EventCallback<PhysicalSize>): Promise<UnlistenFn>;

@@ -46,6 +46,7 @@ export declare class Webview {
   static getAll(): Promise<Webview[]>;
   listen<T = unknown>(event: EventName, handler: EventCallback<T>): Promise<UnlistenFn>;
   once<T = unknown>(event: EventName, handler: EventCallback<T>): Promise<UnlistenFn>;
+  _handleTauriEvent<T>(event: string, handler: EventCallback<T>): boolean;
   emit(event: EventName, payload?: unknown): Promise<void>;
   emitTo(target: EventTarget | string, event: EventName, payload?: unknown): Promise<void>;
   onDragDropEvent(handler: EventCallback<DragDropEvent>): Promise<UnlistenFn>;

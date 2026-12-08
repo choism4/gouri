@@ -51,6 +51,8 @@ import {
   Window,
   getCurrentWindow,
   getAllWindows,
+  CloseRequestedEvent,
+  UserAttentionType,
   cursorPosition,
 } from '@gouri-apps/tauri-compat/window';
 import {
@@ -879,15 +881,18 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
     calls.some((c) => c.cmd === 'plugin:window|exists' && c.args.label === 'does-not-exist')
   );
 
-  // new WebviewWindow invokes plugin:window|create and emits tauri://created
+  // new WebviewWindow invokes plugin:window|create and, like @tauri-apps/api,
+  // delivers tauri://created to its own listeners without the event plugin
+  const emitsBefore = calls.filter((c) => c.cmd.startsWith('plugin:event|')).length;
   const hubWin = new WebviewWindow('hub', { url: '/hub', title: 'Hub' });
   assert.equal(hubWin.label, 'hub');
-  let createdPayload = null;
+  let createdEvent = null;
   await hubWin.once('tauri://created', (ev) => {
-    createdPayload = ev.payload;
+    createdEvent = ev;
   });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(createdPayload, { label: 'hub' });
+  assert.deepEqual(createdEvent, { event: 'tauri://created', id: -1, payload: undefined });
+  assert.equal(calls.filter((c) => c.cmd.startsWith('plugin:event|')).length, emitsBefore);
   assert.ok(
     calls.some(
       (c) =>
@@ -932,14 +937,10 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
   );
 
   // IPC denial/errors from emit() and emitTo() propagate instead of silently falling back
-  const errWin = installMockWindow({
+  installMockWindow({
     async invoke(cmd, args) {
       if (cmd === 'plugin:window|create') {
         throw new Error('duplicate label');
-      }
-      if (cmd === 'plugin:event|emit' && args?.event === 'tauri://error') {
-        errWin.dispatchEvent(new CustomEvent(`gouri://${args.event}`, { detail: args.payload }));
-        return null;
       }
       throw new Error(`ERR_UNAUTHORIZED: denied ${cmd}`);
     },
@@ -1668,11 +1669,6 @@ test('plugin-opener openUrl, openPath, and revealItemInDir invoke plugin:opener|
   ]);
 });
 
-
-
-
-
-
 test('dpi classes serialize like @tauri-apps/api/dpi', async () => {
   const dpi = await import('./dpi.js');
   const win = await import('./window.js');
@@ -1897,4 +1893,47 @@ test('plugin-http fetch sends raw body + client-config header and streams the bo
   });
   const head = await httpFetch('https://a.example/', { method: 'HEAD' });
   assert.equal(head.body, null);
+});
+
+test('Window misc: getFocusedWindow, CloseRequestedEvent, local tauri events, requestUserAttention', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:window|list') return ['main', 'hub', 'tools'];
+      if (cmd === 'plugin:window|is_focused') return args.label === 'hub';
+      return null;
+    },
+  });
+  const focused = await Window.getFocusedWindow();
+  assert.equal(focused.label, 'hub');
+
+  const ev = new CloseRequestedEvent({ event: 'tauri://close-requested', id: 7, payload: null });
+  assert.equal(ev.event, 'tauri://close-requested');
+  assert.equal(ev.id, 7);
+  assert.equal(ev.isPreventDefault(), false);
+  ev.preventDefault();
+  assert.equal(ev.isPreventDefault(), true);
+
+  const w = new Window('hub');
+  const got = [];
+  assert.equal(w._handleTauriEvent('app:other', () => {}), false);
+  const un = await w.listen('tauri://error', (e) => got.push(e.payload));
+  await w.emit('tauri://error', 'boom');
+  un();
+  await w.emitTo('main', 'tauri://error', 'ignored');
+  assert.deepEqual(got, ['boom']);
+
+  await w.requestUserAttention(UserAttentionType.Critical);
+  await w.requestUserAttention(UserAttentionType.Informational);
+  await w.requestUserAttention(null);
+  assert.deepEqual(
+    calls.filter((c) => c.cmd === 'plugin:window|request_user_attention').map((c) => c.args),
+    [
+      { label: 'hub', value: { type: 'Critical' } },
+      { label: 'hub', value: { type: 'Informational' } },
+      { label: 'hub', value: null },
+    ]
+  );
+  assert.equal(calls.some((c) => c.cmd.startsWith('plugin:event|')), false);
 });

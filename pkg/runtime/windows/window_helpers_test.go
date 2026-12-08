@@ -126,3 +126,23 @@ func TestCallBoolCallbackSafeRecoversPanic(t *testing.T) {
 		t.Fatalf("callBoolCallbackSafe = true, want false")
 	}
 }
+
+func TestComputeFlashInfoMatchesTao(t *testing.T) {
+	cases := []struct {
+		kind         string
+		flags, count uint32
+	}{
+		{"critical", flashwAll | flashwTimerNoFG, ^uint32(0)},
+		{"informational", flashwTray | flashwTimerNoFG, 0},
+		{"", flashwStop, 0},
+	}
+	for _, c := range cases {
+		flags, count, err := ComputeFlashInfo(c.kind)
+		if err != nil || flags != c.flags || count != c.count {
+			t.Fatalf("ComputeFlashInfo(%q) = (%#x, %d, %v), want (%#x, %d)", c.kind, flags, count, err, c.flags, c.count)
+		}
+	}
+	if _, _, err := ComputeFlashInfo("loud"); err == nil {
+		t.Fatal("ComputeFlashInfo(unknown) succeeded")
+	}
+}
