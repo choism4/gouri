@@ -99,12 +99,27 @@ type Plugin struct {
 
 	mu        sync.Mutex
 	nextRID   uint32
-	resources map[uint32]*resource
+	resources map[ridKey]*resource
+}
+
+// ridKey scopes a resource id to the webview that created it, like the
+// per-webview ResourceTable upstream: another window cannot use the rid.
+type ridKey struct {
+	webview string
+	rid     uint32
+}
+
+// webviewLabel is the verified label of the calling webview.
+func webviewLabel(ctx context.Context) string {
+	if l := ipc.NativeWindowLabelFromContext(ctx); l != "" {
+		return l
+	}
+	return ipc.WindowLabelFromContext(ctx)
 }
 
 // New creates the http plugin.
 func New(opts ...Option) *Plugin {
-	p := &Plugin{resources: map[uint32]*resource{}}
+	p := &Plugin{resources: map[ridKey]*resource{}}
 	for _, o := range opts {
 		if o != nil {
 			o(p)
@@ -172,31 +187,59 @@ func (r *resource) close() {
 	}
 }
 
-func (p *Plugin) add(r *resource) uint32 {
+func (p *Plugin) add(ctx context.Context, r *resource) uint32 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.nextRID++
-	p.resources[p.nextRID] = r
+	p.resources[ridKey{webviewLabel(ctx), p.nextRID}] = r
 	return p.nextRID
 }
 
-func (p *Plugin) get(rid uint32) (*resource, error) {
+func (p *Plugin) get(ctx context.Context, rid uint32) (*resource, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	r := p.resources[rid]
+	r := p.resources[ridKey{webviewLabel(ctx), rid}]
 	if r == nil {
 		return nil, fmt.Errorf("resource id %d is invalid", rid)
 	}
 	return r, nil
 }
 
-func (p *Plugin) remove(rid uint32, r *resource) {
+func (p *Plugin) remove(ctx context.Context, rid uint32, r *resource) {
+	k := ridKey{webviewLabel(ctx), rid}
 	p.mu.Lock()
-	if p.resources[rid] == r {
-		delete(p.resources, rid)
+	if p.resources[k] == r {
+		delete(p.resources, k)
 	}
 	p.mu.Unlock()
 	r.close()
+}
+
+// CloseWebview cancels and drops every request and response of the webview
+// label. Upstream clears a webview's resource table when it navigates or is
+// destroyed; HandlePageLoad does this on navigation.
+func (p *Plugin) CloseWebview(label string) {
+	var closing []*resource
+	p.mu.Lock()
+	for k, r := range p.resources {
+		if k.webview == label {
+			closing = append(closing, r)
+			delete(p.resources, k)
+		}
+	}
+	p.mu.Unlock()
+	for _, r := range closing {
+		r.close()
+	}
+}
+
+// HandlePageLoad is a core.PageLoadHandler: when a webview starts loading a
+// page, the rids of the previous page stop being valid. Chain it into
+// core.WindowOptions.OnPageLoad.
+func (p *Plugin) HandlePageLoad(ev core.PageLoadEvent) {
+	if ev.Event == core.PageLoadStarted {
+		p.CloseWebview(ev.WindowLabel)
+	}
 }
 
 // ClientConfig is the client-config header of plugin:http|fetch.
@@ -433,6 +476,9 @@ func (p *Plugin) handleFetch(ctx context.Context, raw json.RawMessage) (any, err
 			if err != nil {
 				return nil, err
 			}
+			// Request exactly the URL the scope matched.
+			cu := *u
+			req.URL, req.Host = &cu, cu.Host
 			for k, vs := range headers {
 				if strings.EqualFold(k, "Content-Length") {
 					continue
@@ -473,7 +519,7 @@ func (p *Plugin) handleFetch(ctx context.Context, raw json.RawMessage) (any, err
 	}
 
 	rctx, cancel := context.WithCancel(context.Background())
-	rid := p.add(&resource{method: method, pending: run, ctx: rctx, cancel: cancel})
+	rid := p.add(ctx, &resource{method: method, pending: run, ctx: rctx, cancel: cancel})
 	return rid, nil
 }
 
@@ -514,26 +560,32 @@ func (p *Plugin) client(cfg *ClientConfig, sc *scope) (*nethttp.Client, error) {
 			if len(via) > maxRedir {
 				return errors.New("too many redirects")
 			}
-			if checkScope {
-				u, err := urlpattern.CanonicalURL(req.URL.String())
-				if err != nil || !sc.allowed(u) {
-					if u == nil {
-						u = req.URL
-					}
-					return &urlNotAllowedError{u}
+			// Each hop is requested at its canonical URL, the one the scope
+			// check sees, so a host such as 0x7f.1 cannot pass a deny on
+			// 127.0.0.1 and then be dialled as written.
+			u, err := urlpattern.CanonicalURL(req.URL.String())
+			if err != nil {
+				if checkScope {
+					return &urlNotAllowedError{req.URL}
 				}
+				return err
 			}
+			if checkScope && !sc.allowed(u) {
+				return &urlNotAllowedError{u}
+			}
+			req.URL = u
+			req.Host = ""
 			return nil
 		},
 	}, nil
 }
 
-func (p *Plugin) handleFetchSend(_ context.Context, raw json.RawMessage) (any, error) {
+func (p *Plugin) handleFetchSend(ctx context.Context, raw json.RawMessage) (any, error) {
 	rid, err := ridArg(raw)
 	if err != nil {
 		return nil, err
 	}
-	r, err := p.get(rid)
+	r, err := p.get(ctx, rid)
 	if err != nil {
 		return nil, err
 	}
@@ -551,12 +603,12 @@ func (p *Plugin) handleFetchSend(_ context.Context, raw json.RawMessage) (any, e
 		err = errors.New(errRequestCanceled)
 	}
 	if err != nil {
-		p.remove(rid, r)
+		p.remove(ctx, rid, r)
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 599 {
 		_ = resp.Body.Close()
-		p.remove(rid, r)
+		p.remove(ctx, rid, r)
 		return nil, fmt.Errorf("response status %d is not supported by the Fetch API", resp.StatusCode)
 	}
 	headers := make([][2]string, 0, len(resp.Header))
@@ -578,7 +630,7 @@ func (p *Plugin) handleFetchSend(_ context.Context, raw json.RawMessage) (any, e
 	}
 	if r.method == nethttp.MethodHead || resp.StatusCode == 204 || resp.StatusCode == 205 || resp.StatusCode == 304 {
 		_ = resp.Body.Close()
-		p.remove(rid, r)
+		p.remove(ctx, rid, r)
 		return out, nil
 	}
 	r.mu.Lock()
@@ -593,12 +645,12 @@ func (p *Plugin) handleFetchSend(_ context.Context, raw json.RawMessage) (any, e
 	return out, nil
 }
 
-func (p *Plugin) handleFetchReadBody(_ context.Context, raw json.RawMessage) (any, error) {
+func (p *Plugin) handleFetchReadBody(ctx context.Context, raw json.RawMessage) (any, error) {
 	rid, err := ridArg(raw)
 	if err != nil {
 		return nil, err
 	}
-	r, err := p.get(rid)
+	r, err := p.get(ctx, rid)
 	if err != nil {
 		return nil, err
 	}
@@ -619,7 +671,7 @@ func (p *Plugin) handleFetchReadBody(_ context.Context, raw json.RawMessage) (an
 		buf[n] = 0
 		return ipc.BinaryResponse(buf[:n+1]), nil
 	}
-	p.remove(rid, r)
+	p.remove(ctx, rid, r)
 	if rerr == io.EOF {
 		// A single 1 byte marks the end of the body.
 		return ipc.BinaryResponse([]byte{1}), nil
@@ -630,25 +682,25 @@ func (p *Plugin) handleFetchReadBody(_ context.Context, raw json.RawMessage) (an
 	return nil, rerr
 }
 
-func (p *Plugin) handleFetchCancel(_ context.Context, raw json.RawMessage) (any, error) {
+func (p *Plugin) handleFetchCancel(ctx context.Context, raw json.RawMessage) (any, error) {
 	rid, err := ridArg(raw)
 	if err != nil {
 		return nil, err
 	}
-	r, err := p.get(rid)
+	r, err := p.get(ctx, rid)
 	if err != nil {
 		return nil, err
 	}
-	p.remove(rid, r)
+	p.remove(ctx, rid, r)
 	return nil, nil
 }
 
-func (p *Plugin) handleFetchCancelBody(_ context.Context, raw json.RawMessage) (any, error) {
+func (p *Plugin) handleFetchCancelBody(ctx context.Context, raw json.RawMessage) (any, error) {
 	rid, err := ridArg(raw)
 	if err != nil {
 		return nil, err
 	}
-	r, err := p.get(rid)
+	r, err := p.get(ctx, rid)
 	if err != nil {
 		return nil, err
 	}
@@ -658,7 +710,7 @@ func (p *Plugin) handleFetchCancelBody(_ context.Context, raw json.RawMessage) (
 	if !isResponse {
 		return nil, fmt.Errorf("resource id %d is invalid", rid)
 	}
-	p.remove(rid, r)
+	p.remove(ctx, rid, r)
 	return nil, nil
 }
 

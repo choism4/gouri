@@ -70,6 +70,9 @@ func compile(in patternInit) (*Pattern, error) {
 	if p.protocol, err = compileComponent(in.protocol, canonicalizeProtocol, defaultOptions); err != nil {
 		return nil, err
 	}
+	if in.hostname != nil {
+		in.hostname = strp(normalizeLiteralHostname(*in.hostname))
+	}
 	hostEncode := canonicalizeHostname
 	if in.hostname != nil && hostnamePatternIsIPv6(*in.hostname) {
 		hostEncode = canonicalizeIPv6Hostname
@@ -103,6 +106,39 @@ func compile(in patternInit) (*Pattern, error) {
 		return nil, err
 	}
 	return &p, nil
+}
+
+// normalizeLiteralHostname runs the WHATWG host parser over a hostname
+// pattern that is one literal host, as the url crate does for fixed
+// hostname text: "0x7f.1" becomes "127.0.0.1" and an IPv6 address is
+// compressed, so the pattern compares with canonical URLs. Hostnames with
+// pattern syntax are left to the per-part canonicalization.
+func normalizeLiteralHostname(h string) string {
+	if h == "" {
+		return h
+	}
+	// IPv6 literals are usually written escaped ([\:\:1]) because ':' starts
+	// a named group.
+	lit := strings.NewReplacer(`\:`, ":", `\[`, "[", `\]`, "]").Replace(h)
+	if strings.HasPrefix(lit, "[") && strings.HasSuffix(lit, "]") {
+		inner := lit[1 : len(lit)-1]
+		if strings.Trim(inner, "0123456789abcdefABCDEF:.") != "" {
+			return h
+		}
+		norm, err := ParseSpecialHost(lit)
+		if err != nil {
+			return h
+		}
+		return strings.ReplaceAll(norm, ":", `\:`)
+	}
+	if strings.ContainsAny(h, `*:{}()+?\`) {
+		return h
+	}
+	norm, err := ParseSpecialHost(h)
+	if err != nil {
+		return h
+	}
+	return norm
 }
 
 func hostnamePatternIsIPv6(s string) bool {
@@ -185,13 +221,26 @@ func CanonicalURL(raw string) (*url.URL, error) {
 	if u.Opaque != "" {
 		return u, nil
 	}
-	host := strings.ToLower(u.Hostname())
-	if strings.Contains(host, "%") || strings.ContainsAny(host, " <>^|\\") {
-		return nil, fmt.Errorf("invalid host in URL %q", raw)
-	}
-	for _, r := range host {
-		if r > 0x7f {
-			return nil, fmt.Errorf("non-ASCII host in URL %q: use its punycode form", raw)
+	host := u.Hostname()
+	if isSpecialScheme(u.Scheme) && u.Scheme != "file" {
+		in := host
+		if strings.HasPrefix(u.Host, "[") {
+			in = "[" + host + "]"
+		}
+		h, err := ParseSpecialHost(in)
+		if err != nil {
+			return nil, fmt.Errorf("invalid host in URL %q: %v", raw, err)
+		}
+		host = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
+	} else {
+		host = strings.ToLower(host)
+		if strings.Contains(host, "%") || strings.ContainsAny(host, " <>^|\\") {
+			return nil, fmt.Errorf("invalid host in URL %q", raw)
+		}
+		for _, r := range host {
+			if r > 0x7f {
+				return nil, fmt.Errorf("non-ASCII host in URL %q: use its punycode form", raw)
+			}
 		}
 	}
 	port := u.Port()

@@ -1,6 +1,10 @@
 package urlpattern
 
-import "testing"
+import (
+	"net/url"
+	"strings"
+	"testing"
+)
 
 func mustScope(t *testing.T, s string) *Pattern {
 	t.Helper()
@@ -191,4 +195,76 @@ func TestCanonicalURLCannotEscapeScope(t *testing.T) {
 			t.Errorf("CanonicalURL(%q) succeeded, want an error", bad)
 		}
 	}
+}
+
+// WHATWG host parsing: every IPv4 number form and every IPv6 spelling of an
+// address reaches the same canonical host, so a deny on that host holds.
+func TestCanonicalHostsCannotBypassDeny(t *testing.T) {
+	cases := []struct{ raw, host string }{
+		{"http://127.0.0.1:8080/", "127.0.0.1:8080"},
+		{"http://0x7f.1:8080/", "127.0.0.1:8080"},
+		{"http://127.1:8080/", "127.0.0.1:8080"},
+		{"http://2130706433:8080/", "127.0.0.1:8080"},
+		{"http://0x7f000001:8080/", "127.0.0.1:8080"},
+		{"http://0177.0.0.1:8080/", "127.0.0.1:8080"},
+		{"http://0X7F.0.0.01:8080/", "127.0.0.1:8080"},
+		{"http://127.0.0.1.:8080/", "127.0.0.1:8080"},
+		{"http://127.0.1:8080/", "127.0.0.1:8080"},
+		{"http://[0:0:0:0:0:0:0:1]:8080/", "[::1]:8080"},
+		{"http://[0000:0000::0001]:8080/", "[::1]:8080"},
+		{"http://[::0:1]:8080/", "[::1]:8080"},
+		{"http://[::FFFF:127.0.0.1]:8080/", "[::ffff:7f00:1]:8080"},
+		{"ws://0x7f.1:8080/", "127.0.0.1:8080"},
+		{"http://[1:0:0:2:0:0:0:3]/", "[1:0:0:2::3]"},
+		{"http://[1:0:0:2:0:0:3:4]/", "[1::2:0:0:3:4]"},
+	}
+	deny := []*Pattern{mustScope(t, "http://127.0.0.1:*"), mustScope(t, `http://[\:\:1]:*`), mustScope(t, "ws://127.0.0.1:*"), mustScope(t, `http://[\:\:ffff\:7f00\:1]:*`)}
+	for _, tc := range cases {
+		u, err := CanonicalURL(tc.raw)
+		if err != nil {
+			t.Errorf("CanonicalURL(%q): %v", tc.raw, err)
+			continue
+		}
+		if u.Host != tc.host {
+			t.Errorf("CanonicalURL(%q).Host = %q, want %q", tc.raw, u.Host, tc.host)
+		}
+		if strings.HasPrefix(tc.host, "127.") || strings.HasPrefix(tc.host, "[::") {
+			denied := false
+			for _, d := range deny {
+				denied = denied || d.Match(u)
+			}
+			if !denied {
+				t.Errorf("%q (canonical %s) escapes the loopback deny", tc.raw, u)
+			}
+		}
+	}
+	for _, bad := range []string{"http://256.0.0.1/", "http://1.2.3.4.5/", "http://0x100000000/", "http://1.2.3.08/", "http://[1:2]/", "http://[::1%25lo]/", "http://[1.2.3.4]/"} {
+		if u, err := CanonicalURL(bad); err == nil {
+			t.Errorf("CanonicalURL(%q) = %s, want an error", bad, u)
+		}
+	}
+	// Literal hosts in a scope are parsed the same way, so a deny written in
+	// another form still matches.
+	u, _ := CanonicalURL("http://127.0.0.1/")
+	for _, pat := range []string{"http://0x7f.1", "http://2130706433", "http://127.1"} {
+		if !mustScope(t, pat).Match(u) {
+			t.Errorf("scope %q does not match %s", pat, u)
+		}
+	}
+	u6, _ := CanonicalURL("http://[::1]/")
+	if !mustScope(t, `http://[0\:0\:0\:0\:0\:0\:0\:1]`).Match(u6) {
+		t.Errorf("scope [0:0:0:0:0:0:0:1] does not match %s", u6)
+	}
+	if !mustScope(t, "http://10.0.0.*").Match(mustURL(t, "http://10.0.0.7/")) {
+		t.Error("wildcard host pattern 10.0.0.* stopped matching")
+	}
+}
+
+func mustURL(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	u, err := CanonicalURL(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
 }

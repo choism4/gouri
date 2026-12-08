@@ -340,3 +340,108 @@ func TestFetchCancel(t *testing.T) {
 		t.Fatalf("blocked read returned data after cancel: %+v", rd)
 	}
 }
+
+// Every IPv4 and IPv6 spelling of a denied host is refused before any
+// request, and redirect hops are checked and requested at the same
+// canonical URL.
+func TestFetchIPLiteralFormsCannotBypassDeny(t *testing.T) {
+	hits := 0
+	var paths []string
+	var srvURL string
+	mux := nethttp.NewServeMux()
+	mux.HandleFunc("/to-hex", func(w nethttp.ResponseWriter, req *nethttp.Request) {
+		hits++
+		port := srvURL[strings.LastIndex(srvURL, ":")+1:]
+		nethttp.Redirect(w, req, "http://0x7f.1:"+port+"/secret", 302)
+	})
+	mux.HandleFunc("/to-dots", func(w nethttp.ResponseWriter, req *nethttp.Request) {
+		w.Header().Set("Location", "/open/%2e%2e/secret")
+		w.WriteHeader(302)
+	})
+	mux.HandleFunc("/", func(w nethttp.ResponseWriter, req *nethttp.Request) {
+		hits++
+		paths = append(paths, req.URL.EscapedPath())
+		_, _ = io.WriteString(w, "secret")
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	srvURL = srv.URL
+	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+
+	deny := capability(`{"identifier":"http:default","allow":[{"url":"http://*:*"}],"deny":[{"url":"http://127.0.0.1:*"},{"url":"http://[\\:\\:1]:*"}]}`)
+	r := router(t, httpplugin.New(), deny)
+	for _, host := range []string{"127.0.0.1", "0x7f.1", "127.1", "2130706433", "0x7f000001", "0177.0.0.1", "127.0.0.1.",
+		"[0:0:0:0:0:0:0:1]", "[0000::0001]", "[::0:1]"} {
+		resp := fetch(r, clientConfig{Method: "GET", URL: "http://" + host + ":" + port + "/"}, nil)
+		if resp.OK || !strings.Contains(resp.Error, "url not allowed on the configured scope") {
+			t.Errorf("host %s: %+v", host, resp)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("a denied host reached the server %d times", hits)
+	}
+
+	// The first hop is allowed (localhost); the redirect to 0x7f.1 is the
+	// denied 127.0.0.1.
+	scoped := router(t, httpplugin.New(httpplugin.WithScopeRedirects(true)),
+		capability(`{"identifier":"http:default","allow":[{"url":"http://*:*"}],"deny":[{"url":"http://127.0.0.1:*"}]}`))
+	_, _, err := doFetch(t, scoped, clientConfig{Method: "GET", URL: "http://localhost:" + port + "/to-hex"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "url not allowed on the configured scope: http://127.0.0.1:"+port+"/secret") {
+		t.Fatalf("redirect to 0x7f.1: err = %v", err)
+	}
+	if hits != 1 {
+		t.Fatalf("server hits = %d, want only the first hop", hits)
+	}
+
+	// The hop the scope approved is the one requested: %2e%2e is resolved.
+	open := router(t, httpplugin.New(httpplugin.WithScopeRedirects(true)),
+		capability(`{"identifier":"http:default","allow":[{"url":"`+srv.URL+`/*"}]}`))
+	if _, body, err := doFetch(t, open, clientConfig{Method: "GET", URL: srv.URL + "/to-dots"}, nil); err != nil || body != "secret" {
+		t.Fatalf("redirect with dot segments: %q %v", body, err)
+	}
+	if len(paths) != 1 || paths[0] != "/secret" {
+		t.Fatalf("server saw %v, want the canonical /secret", paths)
+	}
+}
+
+// Resource ids belong to the webview that created them, like upstream's
+// per-webview ResourceTable: another window cannot send or read them, and a
+// navigation of the owner drops them.
+func TestFetchRIDsArePerWebview(t *testing.T) {
+	srv := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+		_, _ = io.WriteString(w, "private")
+	}))
+	defer srv.Close()
+	p := httpplugin.New(httpplugin.WithScope([]string{srv.URL + "/*"}, nil))
+	r := router(t, p, "")
+	in := func(label, cmd string, args any) core.InvokeResponse {
+		raw, _ := json.Marshal(args)
+		c := ipc.WithOrigin(ipc.WithNativeWindowLabel(context.Background(), label), "gouri://localhost")
+		return r.Handle(c, core.InvokeRequest{ID: "1", Cmd: cmd, Args: raw})
+	}
+
+	resp := fetch(r, clientConfig{Method: "GET", URL: srv.URL + "/"}, nil) // window "main"
+	if !resp.OK {
+		t.Fatal(resp.Error)
+	}
+	rid := resp.Data
+	if got := in("other", httpplugin.CmdFetchSend, map[string]any{"rid": rid}); got.OK || !strings.Contains(got.Error, "resource id") {
+		t.Fatalf("window other sent main's request: %+v", got)
+	}
+	send := in("main", httpplugin.CmdFetchSend, map[string]any{"rid": rid})
+	if !send.OK {
+		t.Fatal(send.Error)
+	}
+	if got := in("other", httpplugin.CmdFetchReadBody, map[string]any{"rid": rid}); got.OK {
+		t.Fatalf("window other read main's response: %+v", got)
+	}
+
+	p.HandlePageLoad(core.PageLoadEvent{WindowLabel: "main", Event: core.PageLoadFinished})
+	if got := in("main", httpplugin.CmdFetchReadBody, map[string]any{"rid": rid}); !got.OK {
+		t.Fatalf("a finished load dropped the response: %s", got.Error)
+	}
+	p.HandlePageLoad(core.PageLoadEvent{WindowLabel: "main", Event: core.PageLoadStarted})
+	if got := in("main", httpplugin.CmdFetchReadBody, map[string]any{"rid": rid}); got.OK || !strings.Contains(got.Error, "resource id") {
+		t.Fatalf("rid survived navigation: %+v", got)
+	}
+}
