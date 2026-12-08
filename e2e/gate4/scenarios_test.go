@@ -98,9 +98,6 @@ func TestFileDropFromOS(t *testing.T) {
 // tauri://drag-* event is emitted.
 func TestFileDropDragDropDisabled(t *testing.T) {
 	guitest.Require(t)
-	if runtime.GOOS == "linux" {
-		t.Skip("dragDropEnabled: false is implemented for macOS and Windows in this scenario; extend it when the Linux runtime honours the option")
-	}
 	a := LaunchWithArgs(t, "-drag-drop-disabled")
 	file := filepath.Join(a.WorkDir, "dom-dropped-file.txt")
 	if err := os.WriteFile(file, []byte("gate4 dom dropped file"), 0o644); err != nil {
@@ -119,8 +116,22 @@ func TestFileDropDragDropDisabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	drop := a.WaitObsSince(since, "main", "dropzone.drop", nil, 10*time.Second)
-	if !strings.Contains(string(drop.Data), "dom-dropped-file.txt") || !boolField(drop, "trusted") {
-		t.Fatalf("page drop lacks the file or is untrusted: %s (drag source events: %v)", drop, src.Events())
+	if !boolField(drop, "trusted") {
+		t.Fatalf("page drop is untrusted: %s (drag source events: %v)", drop, src.Events())
+	}
+	if runtime.GOOS == "linux" {
+		// WebKitGTK never exposes dropped files to the page:
+		// DataTransfer::allowsFileAccess() is false on every non-Cocoa port
+		// (https://bugs.webkit.org/show_bug.cgi?id=271957, 320301), so
+		// dataTransfer.files is empty with or without a runtime handler (wry
+		// behaves the same). What the runtime controls is that the page, not
+		// the runtime, receives the drag: a trusted drop carrying the
+		// dragged text/uri-list.
+		if !strings.Contains(string(drop.Data), `"text/uri-list"`) {
+			t.Fatalf("page drop does not carry the dragged uri-list: %s (drag source events: %v)", drop, src.Events())
+		}
+	} else if !strings.Contains(string(drop.Data), "dom-dropped-file.txt") {
+		t.Fatalf("page drop lacks the file: %s (drag source events: %v)", drop, src.Events())
 	}
 	for _, ev := range []string{"os.drag-enter", "os.drag-over", "os.drag-drop", "os.drag-leave"} {
 		if m, ok := a.ObsSeen(since, "main", ev, time.Second); ok {

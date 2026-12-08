@@ -124,7 +124,8 @@ func TestLinuxQueuedWindowOpsAfterNativeDestroy(t *testing.T) {
 
 // TestLinuxWebViewKeepsWebKitDropTargets covers file drag-and-drop wiring:
 // the web view must keep WebKit's own drop targets (in-page HTML5 drag-and-drop
-// needs HTML/text targets) and observe drags through its signals.
+// needs HTML/text targets) and observe drags through its signals only when
+// DragDropEnabled is not false.
 func TestLinuxWebViewKeepsWebKitDropTargets(t *testing.T) {
 	hasLinuxDisplayAndWebKit(t)
 	out, err := runLinuxChild(t, "drop_targets")

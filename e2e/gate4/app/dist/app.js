@@ -236,7 +236,8 @@
     dz.addEventListener(type, function (e) {
       e.preventDefault();
       var files = e.dataTransfer ? Array.prototype.map.call(e.dataTransfer.files || [], function (f) { return f.name; }) : [];
-      obs("dropzone." + type, { files: files, trusted: e.isTrusted });
+      var types = e.dataTransfer ? Array.prototype.slice.call(e.dataTransfer.types || []) : [];
+      obs("dropzone." + type, { files: files, types: types, trusted: e.isTrusted });
     });
   });
   dz.addEventListener("dragover", function (e) { e.preventDefault(); });

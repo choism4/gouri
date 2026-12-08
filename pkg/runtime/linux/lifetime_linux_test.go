@@ -217,7 +217,9 @@ func boolPtr(v bool) *bool { return &v }
 // RunDropTargetsChild is a child-process scenario for the external TestMain.
 // It checks that a created window still uses WebKitWebView's own drop target
 // list (HTML, text and URI targets), which in-page HTML5 drag-and-drop needs,
-// and that the file drag signals are wired.
+// and that the file drag signals are wired only when DragDropEnabled is on
+// (the default): with it off, WebKit keeps its drop target but the runtime
+// does not observe drags, so no tauri://drag-* event can be emitted.
 func RunDropTargetsChild() int {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -227,14 +229,7 @@ func RunDropTargetsChild() int {
 		fmt.Fprintln(os.Stderr, "new app:", err)
 		return 2
 	}
-	cw, err := app.CreateWindow(core.WindowOptions{Label: "drop", Width: 320, Height: 240})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "create window:", err)
-		return 2
-	}
-	w := cw.(*Window)
-	r := w.libs.resolved
-
+	r := app.libs.resolved
 	var (
 		getTargetList func(widget uintptr) uintptr
 		targetFind    func(list uintptr, atom uintptr, info *uint32) int32
@@ -245,21 +240,33 @@ func RunDropTargetsChild() int {
 	purego.RegisterLibFunc(&atomIntern, r.GDK, "gdk_atom_intern")
 
 	failures := 0
-	list := getTargetList(w.webView)
-	for _, target := range []string{"text/html", "text/plain", "text/uri-list"} {
-		var info uint32
-		if list == 0 || targetFind(list, atomIntern(target, 0), &info) == 0 {
-			fmt.Printf("MISSING_DROP_TARGET=%s\n", target)
-			failures++
+	for _, c := range []struct {
+		label   string
+		enabled *bool
+	}{{"drop", nil}, {"drop_on", boolPtr(true)}, {"drop_off", boolPtr(false)}} {
+		cw, err := app.CreateWindow(core.WindowOptions{Label: c.label, Width: 320, Height: 240, DragDropEnabled: c.enabled})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "create window:", err)
+			return 2
 		}
-	}
-	for _, sig := range []string{"drag-data-received", "drag-motion", "drag-leave", "drag-drop"} {
-		if !hasSignalHandler(w, sig) {
-			fmt.Printf("MISSING_DRAG_SIGNAL=%s\n", sig)
-			failures++
+		w := cw.(*Window)
+		list := getTargetList(w.webView)
+		for _, target := range []string{"text/html", "text/plain", "text/uri-list"} {
+			var info uint32
+			if list == 0 || targetFind(list, atomIntern(target, 0), &info) == 0 {
+				fmt.Printf("MISSING_DROP_TARGET=%s:%s\n", c.label, target)
+				failures++
+			}
 		}
+		wantSignals := c.enabled == nil || *c.enabled
+		for _, sig := range []string{"drag-data-received", "drag-motion", "drag-leave", "drag-drop"} {
+			if got := hasSignalHandler(w, sig); got != wantSignals {
+				fmt.Printf("DRAG_SIGNAL=%s:%s connected=%v want=%v\n", c.label, sig, got, wantSignals)
+				failures++
+			}
+		}
+		_ = w.Close()
 	}
-	_ = w.Close()
 	if failures > 0 {
 		return 1
 	}

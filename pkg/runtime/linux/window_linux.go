@@ -2329,13 +2329,19 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		l.gSignalConnectData(gtkWin, "configure-event", ensureConfigureTrampoline(), regID, 0, 0),
 		l.gSignalConnectData(gtkWin, "window-state-event", ensureWindowStateTrampoline(), regID, 0, 0),
 	)
-	// File drag-and-drop: observe WebKit's own drop target (see ensureDragDataTrampoline).
-	w.webViewSigIDs = append(w.webViewSigIDs,
-		l.gSignalConnectData(webView, "drag-data-received", ensureDragDataTrampoline(), regID, 0, 0),
-		l.gSignalConnectData(webView, "drag-motion", ensureDragMotionTrampoline(), regID, 0, 0),
-		l.gSignalConnectData(webView, "drag-leave", ensureDragLeaveTrampoline(), regID, 0, 0),
-		l.gSignalConnectData(webView, "drag-drop", ensureDragDropTrampoline(), regID, 0, 0),
-	)
+	// File drag-and-drop: observe WebKit's own drop target (see
+	// ensureDragDataTrampoline). With dragDropEnabled false the runtime does
+	// not observe drags and emits no tauri://drag-* events, like wry without a
+	// drag-drop handler; WebKit keeps its drop target, so in-page HTML5
+	// drag-and-drop and DOM file drops still work.
+	if opts.IsDragDropEnabled() {
+		w.webViewSigIDs = append(w.webViewSigIDs,
+			l.gSignalConnectData(webView, "drag-data-received", ensureDragDataTrampoline(), regID, 0, 0),
+			l.gSignalConnectData(webView, "drag-motion", ensureDragMotionTrampoline(), regID, 0, 0),
+			l.gSignalConnectData(webView, "drag-leave", ensureDragLeaveTrampoline(), regID, 0, 0),
+			l.gSignalConnectData(webView, "drag-drop", ensureDragDropTrampoline(), regID, 0, 0),
+		)
+	}
 
 	if opts.IsVisible() {
 		l.gtkWidgetShowAll(gtkWin)
