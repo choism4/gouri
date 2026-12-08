@@ -117,15 +117,6 @@ func TestTranslateProjectConfigJSON5AndPlatformOverlays(t *testing.T) {
 	}
 }
 
-func TestTranslateProjectConfigRejectsTOML(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "Tauri.toml"), "productName = \"x\"\n")
-	_, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
-	if err == nil || !strings.Contains(err.Error(), "TOML") {
-		t.Fatalf("expected a clear TOML rejection, got %v", err)
-	}
-}
-
 func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	conf := []byte(`{
   "productName": "Keys", "version": "1.0.0", "identifier": "com.example.keys",

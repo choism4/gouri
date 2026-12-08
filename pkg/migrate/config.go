@@ -142,7 +142,7 @@ func TranslateConfigWithJSON(srcTauriDir string) (core.Config, []byte, []string,
 
 // ProjectConfigOptions configures TranslateProjectConfig.
 type ProjectConfigOptions struct {
-	// SrcTauriDir is the directory holding tauri.conf.json (or tauri.conf.json5).
+	// SrcTauriDir is the directory holding tauri.conf.json (or tauri.conf.json5 / Tauri.toml).
 	SrcTauriDir string
 	// OutputDir is where gouri.conf.json will be written. When set, every relative path
 	// in the Tauri config (resolved by Tauri against SrcTauriDir) is rebased onto it.
@@ -179,6 +179,10 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 	if err != nil {
 		return res, err
 	}
+	baseValue, err := normalizeTauriConfigKeys(filepath.Base(confPath), base.Value)
+	if err != nil {
+		return res, err
+	}
 	tctx := translateContext{
 		fallbackName: filepath.Base(filepath.Dir(opts.SrcTauriDir)),
 		srcTauriDir:  opts.SrcTauriDir,
@@ -190,11 +194,11 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 	if tctx.projectRoot == "" {
 		tctx.projectRoot = filepath.Dir(opts.SrcTauriDir)
 	}
-	baseJSON, err := json.Marshal(base.Value)
+	baseJSON, err := json.Marshal(baseValue)
 	if err != nil {
 		return res, err
 	}
-	cfg, confBytes, warnings, err := translateConfig(baseJSON, base.Value, tctx)
+	cfg, confBytes, warnings, err := translateConfig(baseJSON, baseValue, tctx)
 	res.Warnings = warnings
 	if err != nil {
 		return res, err
@@ -214,14 +218,23 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 		if err != nil {
 			return res, err
 		}
-		merged, _ := core.MergePatch(base.Value, overlay.Value).(map[string]any)
+		// Tauri merges the raw values, then resolves aliases while deserializing.
+		rawMerged, _ := core.MergePatch(base.Value, overlay.Value).(map[string]any)
+		merged, err := normalizeTauriConfigKeys(filepath.Base(overlayPath), rawMerged)
+		if err != nil {
+			return res, err
+		}
+		overlayValue, err := normalizeTauriConfigKeys(filepath.Base(overlayPath), overlay.Value)
+		if err != nil {
+			return res, err
+		}
 		mergedJSON, err := json.Marshal(merged)
 		if err != nil {
 			return res, err
 		}
 		octx := tctx
 		octx.fileName = filepath.Base(overlayPath)
-		_, platBytes, platWarnings, err := translateConfig(mergedJSON, overlay.Value, octx)
+		_, platBytes, platWarnings, err := translateConfig(mergedJSON, overlayValue, octx)
 		if err != nil {
 			return res, fmt.Errorf("%s: %w", filepath.Base(overlayPath), err)
 		}
@@ -274,6 +287,14 @@ func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config
 	generic, err := decodeGenericObject(data)
 	if err != nil {
 		return core.Config{}, nil, nil, fmt.Errorf("parse tauri.conf.json: %w", err)
+	}
+	generic, err = normalizeTauriConfigKeys("tauri.conf.json", generic)
+	if err != nil {
+		return core.Config{}, nil, nil, err
+	}
+	data, err = json.Marshal(generic)
+	if err != nil {
+		return core.Config{}, nil, nil, err
 	}
 	return translateConfig(data, generic, translateContext{fallbackName: fallbackName, fileName: "tauri.conf.json"})
 }
