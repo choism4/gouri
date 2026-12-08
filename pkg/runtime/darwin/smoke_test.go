@@ -1070,6 +1070,20 @@ func runSmokeMultiWindowChild() int {
 			errCh <- fmt.Errorf("inspector missing from ListWindows: %v", app.ListWindows())
 			return
 		}
+		// The label is the NSWindow identifier, so AppKit-side plugins can find the
+		// window by label (menu popups positioned in a given window rely on it).
+		var inspectorIdentifier string
+		if inspector, ok := app.WindowByLabel("inspector"); ok {
+			objc.DispatchMainSync(func() {
+				if id := inspector.nsWindow.Send(objc.Sel("identifier")); id != 0 {
+					inspectorIdentifier = objc.GoString(id)
+				}
+			})
+		}
+		if inspectorIdentifier != "inspector" {
+			errCh <- fmt.Errorf("inspector NSWindow identifier = %q, want the label", inspectorIdentifier)
+			return
+		}
 
 		// Closing non-last windows (hub, inspector) while main stays hidden must NOT quit prematurely.
 		if err := app.CloseWindow("hub"); err != nil {
