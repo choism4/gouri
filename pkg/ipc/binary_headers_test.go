@@ -51,7 +51,7 @@ func TestHeadersAndRawBinaryIPC(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FormatChannelBinaryCallJS: %v", err)
 	}
-	if !strings.Contains(js, "__gouri_cb_7") || !strings.Contains(js, "decodeBinary") {
+	if !strings.Contains(js, "runCallback(7,") || !strings.Contains(js, "decodeBinary") {
 		t.Fatalf("unexpected channel binary JS: %s", js)
 	}
 }

@@ -168,48 +168,6 @@ const defaultInternalsScript = `(function() {
       }
     };
   }
-  if (!window.__TAURI_INTERNALS__) {
-    let cbSeq = 0;
-    window.__TAURI_INTERNALS__ = {
-      invoke: function(cmd, args, options) {
-        return window.__GOURI_INTERNALS__.invoke(cmd, args, options);
-      },
-      transformCallback: function(callback, once) {
-        do {
-          cbSeq += 1;
-        } while (Object.prototype.hasOwnProperty.call(window, "__gouri_cb_" + cbSeq));
-        const id = cbSeq;
-        const prop = "__gouri_cb_" + id;
-        Object.defineProperty(window, prop, {
-          value: function(response) {
-            if (once) {
-              delete window[prop];
-            }
-            if (typeof callback === "function") {
-              return callback(response);
-            }
-            return undefined;
-          },
-          writable: true,
-          configurable: true,
-          enumerable: false
-        });
-        return id;
-      },
-      convertFileSrc: function(filePath, protocol) {
-        const proto = protocol === undefined || protocol === null || protocol === "" ? "asset" : String(protocol);
-        return proto + "://localhost/" + encodeURIComponent(String(filePath));
-      },
-      metadata: {
-        get currentWindow() {
-          return { label: window.__GOURI_INTERNALS__.currentWindowLabel() };
-        },
-        get currentWebview() {
-          return { label: window.__GOURI_INTERNALS__.currentWindowLabel() };
-        }
-      }
-    };
-  }
 })();`
 
 var (
@@ -1165,7 +1123,7 @@ func (w *Window) tryHandleMainThreadWindowIPC(raw []byte) bool {
 	}
 	switch req.Cmd {
 	case "plugin:window|start_dragging", "__gouri_internal_start_dragging",
-		"plugin:window|toggle_maximize", "__gouri_internal_toggle_maximize":
+		"plugin:window|toggle_maximize", "plugin:window|internal_toggle_maximize", "__gouri_internal_toggle_maximize":
 	default:
 		return false
 	}
@@ -1291,7 +1249,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		}
 		labelScript := fmt.Sprintf("window.__GOURI_WINDOW_LABEL__ = %s;", sanitizeJSONForEval(labelJSON))
 		allScripts := make([]string, 0, 2+len(initScripts))
-		allScripts = append(allScripts, labelScript, defaultInternalsScript)
+		allScripts = append(allScripts, labelScript, defaultInternalsScript, ipc.TauriInternalsScript())
 		allScripts = append(allScripts, initScripts...)
 
 		if policy != nil {

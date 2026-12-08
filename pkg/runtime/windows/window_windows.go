@@ -1810,7 +1810,7 @@ func (w *Window) tryHandleMainThreadWindowIPC(raw []byte, origin, pageURL string
 	}
 	switch req.Cmd {
 	case "plugin:window|start_dragging", "__gouri_internal_start_dragging",
-		"plugin:window|toggle_maximize", "__gouri_internal_toggle_maximize":
+		"plugin:window|toggle_maximize", "plugin:window|internal_toggle_maximize", "__gouri_internal_toggle_maximize":
 	default:
 		return false
 	}

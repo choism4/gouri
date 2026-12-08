@@ -347,6 +347,7 @@ func TestRegisterAllAndRegisterAllOnRouter(t *testing.T) {
 		plugin.CmdWindowSetCloseListener,
 		plugin.CmdWindowStartDragging,
 		plugin.CmdWindowToggleMaximize,
+		plugin.CmdWindowInternalToggleMaximize,
 		plugin.CmdWindowEmitTo,
 		plugin.CmdEventEmit,
 		plugin.CmdEventEmitTo,

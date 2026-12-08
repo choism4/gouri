@@ -368,8 +368,12 @@ func TestSchemeHandlerBinaryFastPathAndLocalFiles(t *testing.T) {
 
 func TestJSBridgeParityAndJSONSafety(t *testing.T) {
 	scripts := buildWindowInitScripts("inspector", []string{ipc.BridgeScript()})
-	if len(scripts) != 3 {
-		t.Fatalf("buildWindowInitScripts len = %d, want 3", len(scripts))
+	// label, defaultInternalsScript, the shared __TAURI_INTERNALS__ script, bridge.
+	if len(scripts) != 4 {
+		t.Fatalf("buildWindowInitScripts len = %d, want 4", len(scripts))
+	}
+	if scripts[2] != ipc.TauriInternalsScript() {
+		t.Fatal("third init script is not ipc.TauriInternalsScript()")
 	}
 	if scripts[0] != `window.__GOURI_WINDOW_LABEL__ = "inspector";` {
 		t.Fatalf("label script = %q", scripts[0])
@@ -380,14 +384,14 @@ func TestJSBridgeParityAndJSONSafety(t *testing.T) {
 		"window.ipc",
 		"window.webkit.messageHandlers.gouri.postMessage",
 		"window.__GOURI_INTERNALS__",
-		"window.__TAURI_INTERNALS__",
+		"global.__TAURI_INTERNALS__ = internals",
 		"transformCallback",
 		"convertFileSrc",
 		"currentWindow",
 		"currentWebview",
 		"currentWindowLabel",
 	} {
-		if !strings.Contains(defaultInternalsScript, needle) {
+		if !strings.Contains(defaultInternalsScript+ipc.TauriInternalsScript(), needle) {
 			t.Errorf("defaultInternalsScript missing %q", needle)
 		}
 	}

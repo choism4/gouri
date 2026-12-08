@@ -160,10 +160,10 @@ func runE2EIPCStressChild() int {
 		}
 		go func() {
 			for i := 1; i <= 3; i++ {
-				_ = win.Eval(fmt.Sprintf(`window["__gouri_cb_%d"]({chunk:%d});`, args.CBID, i))
+				_ = win.Eval(fmt.Sprintf(`window.__TAURI_INTERNALS__.runCallback(%d, {chunk:%d});`, args.CBID, i))
 				time.Sleep(10 * time.Millisecond)
 			}
-			_ = win.Eval(fmt.Sprintf(`window["__gouri_cb_%d"]({once:true});`, args.OnceCBID))
+			_ = win.Eval(fmt.Sprintf(`window.__TAURI_INTERNALS__.runCallback(%d, {once:true});`, args.OnceCBID))
 		}()
 		return true, nil
 	})
@@ -299,8 +299,8 @@ func runE2EIPCStressChild() int {
       tick();
     });
     assert(chunks.join(",") === "1,2,3", "chunks=" + JSON.stringify(chunks));
-    assert(!Object.prototype.hasOwnProperty.call(window, "__gouri_cb_" + onceCbId),
-      "one-shot callback was not deleted from window");
+    assert(!window.__TAURI_INTERNALS__.callbacks.has(onceCbId),
+      "one-shot callback was not unregistered");
 
     await invoke("reportIPC", { ok: true, error: "" });
   } catch (err) {

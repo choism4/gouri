@@ -100,56 +100,6 @@ const defaultInternalsScript = `(function() {
       }
     };
   }
-  if (!window.__TAURI_INTERNALS__) {
-    let cbSeq = 0;
-    window.__TAURI_INTERNALS__ = {
-      invoke: function(cmd, args) {
-        return window.__GOURI_INTERNALS__.invoke(cmd, args);
-      },
-      transformCallback: function(callback, once) {
-        do {
-          cbSeq += 1;
-        } while (Object.prototype.hasOwnProperty.call(window, "__gouri_cb_" + cbSeq));
-        const id = cbSeq;
-        const prop = "__gouri_cb_" + id;
-        Object.defineProperty(window, prop, {
-          value: function(response) {
-            if (once) {
-              delete window[prop];
-            }
-            if (typeof callback === "function") {
-              return callback(response);
-            }
-            return undefined;
-          },
-          writable: true,
-          configurable: true,
-          enumerable: false
-        });
-        return id;
-      },
-      convertFileSrc: function(filePath, protocol) {
-        const proto = protocol === undefined || protocol === null || protocol === "" ? "asset" : String(protocol);
-        const encoded = encodeURIComponent(String(filePath));
-        // WebKitGTK cannot play media from a custom scheme; the runtime serves
-        // gouri:// and asset:// audio/video on a token-guarded loopback URL
-        // instead (see mediaLoopback), under the same scheme handler.
-        const mediaBase = window.__GOURI_MEDIA_BASE__;
-        if ((proto === "asset" || proto === "gouri") && typeof mediaBase === "string" && /\.(mp4|m4v|mov|webm|mkv|ogv|ogg|oga|opus|mp3|m4a|aac|flac|wav)$/i.test(String(filePath))) {
-          return mediaBase + proto + "/" + encoded;
-        }
-        return proto + "://localhost/" + encoded;
-      },
-      metadata: {
-        get currentWindow() {
-          return { label: window.__GOURI_INTERNALS__.currentWindowLabel() };
-        },
-        get currentWebview() {
-          return { label: window.__GOURI_INTERNALS__.currentWindowLabel() };
-        }
-      }
-    };
-  }
 })();`
 
 // buildWindowInitScripts builds the ordered list of user scripts injected at
@@ -165,7 +115,7 @@ func buildWindowInitScripts(label string, extra []string) []string {
 	}
 	scripts := make([]string, 0, 2+len(extra))
 	scripts = append(scripts, fmt.Sprintf("window.__GOURI_WINDOW_LABEL__ = %s;", labelJSON))
-	scripts = append(scripts, defaultInternalsScript)
+	scripts = append(scripts, defaultInternalsScript, ipc.TauriInternalsScript())
 	for _, s := range extra {
 		if s != "" {
 			scripts = append(scripts, s)

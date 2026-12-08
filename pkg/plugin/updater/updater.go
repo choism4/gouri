@@ -873,18 +873,25 @@ func (p *Plugin) handleCheck(ctx context.Context, payload json.RawMessage) (any,
 	return info, nil
 }
 
-func (p *Plugin) buildChannelCallback(ctx context.Context, ch *ipc.Channel[DownloadEvent]) ProgressCallback {
+// buildChannelCallback binds the onEvent channel and returns the progress
+// callback plus a close function that sends Tauri's end-of-channel message
+// (the Rust side drops the channel when the command finishes).
+func (p *Plugin) buildChannelCallback(ctx context.Context, ch *ipc.Channel[DownloadEvent]) (ProgressCallback, func()) {
 	if ch == nil || ch.ID() == 0 || p.channelResolver == nil {
-		return nil
+		return nil, func() {}
 	}
 	sender := p.channelResolver(ctx)
 	if sender == nil {
-		return nil
+		return nil, func() {}
 	}
 	ch.Bind(sender)
 	return func(ev DownloadEvent) {
-		_ = ch.Send(ev)
-	}
+			_ = ch.Send(ev)
+		}, func() {
+			if err := ch.Close(); err != nil {
+				slog.Warn("updater_channel_close_failed", "channel", ch.ID(), "error", err.Error())
+			}
+		}
 }
 
 func (p *Plugin) handleDownload(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -892,7 +899,8 @@ func (p *Plugin) handleDownload(ctx context.Context, payload json.RawMessage) (a
 	if err := decodeRequiredJSON(payload, &args, "updater download"); err != nil {
 		return nil, err
 	}
-	cb := p.buildChannelCallback(ctx, args.OnEvent)
+	cb, closeChannel := p.buildChannelCallback(ctx, args.OnEvent)
+	defer closeChannel()
 	artifactPath, err := p.Download(ctx, args.RID, args.Headers, cb)
 	if err != nil {
 		return nil, err
@@ -919,7 +927,8 @@ func (p *Plugin) handleDownloadAndInstall(ctx context.Context, payload json.RawM
 	if err := decodeRequiredJSON(payload, &args, "updater download_and_install"); err != nil {
 		return nil, err
 	}
-	cb := p.buildChannelCallback(ctx, args.OnEvent)
+	cb, closeChannel := p.buildChannelCallback(ctx, args.OnEvent)
+	defer closeChannel()
 	if err := p.DownloadAndInstall(ctx, args.RID, args.Headers, cb); err != nil {
 		return nil, err
 	}

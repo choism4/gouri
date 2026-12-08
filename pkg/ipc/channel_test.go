@@ -85,8 +85,8 @@ func TestChannelJSONAndSend(t *testing.T) {
 		t.Fatalf("expected 1 eval call, got %d", len(sent))
 	}
 	js := sent[0]
-	if !strings.Contains(js, `window["__gouri_cb_17"]`) {
-		t.Fatalf("expected callback lookup in JS: %s", js)
+	if !strings.Contains(js, `runCallback(17,{message:`) || !strings.Contains(js, `,index:0}`) {
+		t.Fatalf("expected Tauri {message, index} envelope via runCallback: %s", js)
 	}
 	if !strings.Contains(js, `"items":[]`) {
 		t.Fatalf("expected nil slice normalized to []: %s", js)
@@ -138,5 +138,44 @@ func TestChannelViaRouter(t *testing.T) {
 	}
 	if !strings.Contains(captured[2], `{"chunk":3}`) {
 		t.Fatalf("unexpected last chunk JS: %s", captured[2])
+	}
+}
+
+// Regression: channel messages were delivered as bare payloads to
+// window["__gouri_cb_<id>"], which @tauri-apps/api's Channel (expecting
+// {message, index} via __TAURI_INTERNALS__.runCallback and {end, index} on
+// drop) silently ignored.
+func TestChannelUsesTauriOrderedWireFormat(t *testing.T) {
+	var sent []string
+	ch := ipc.NewChannel[int](5, ipc.ChannelSenderFunc(func(js string) error {
+		sent = append(sent, js)
+		return nil
+	}))
+	for i := 0; i < 3; i++ {
+		if err := ch.Send(i * 10); err != nil {
+			t.Fatalf("Send: %v", err)
+		}
+	}
+	if err := ch.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := ch.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if err := ch.Send(99); err == nil {
+		t.Fatal("Send after Close succeeded")
+	}
+	want := []string{"{message:0,index:0}", "{message:10,index:1}", "{message:20,index:2}", "{end:true,index:3}"}
+	if len(sent) != len(want) {
+		t.Fatalf("sent %d scripts, want %d: %q", len(sent), len(want), sent)
+	}
+	for i, w := range want {
+		if !strings.Contains(sent[i], "window.__TAURI_INTERNALS__") || !strings.Contains(sent[i], "runCallback(5,"+w+")") {
+			t.Fatalf("script %d = %s, want runCallback(5,%s)", i, sent[i], w)
+		}
+	}
+	bin, err := ipc.FormatChannelBinaryMessageJS(5, 4, []byte{1, 2})
+	if err != nil || !strings.Contains(bin, ",index:4}") || !strings.Contains(bin, `"AQI="`) {
+		t.Fatalf("binary message = %s, %v", bin, err)
 	}
 }

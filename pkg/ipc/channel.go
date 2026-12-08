@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // ChannelPrefix is the Tauri v2 / Gouri wire prefix for IPC streaming channel tokens.
@@ -46,8 +47,16 @@ func ParseChannelID(token string) (uint64, error) {
 	return id, nil
 }
 
-// FormatChannelCallJS formats a safe JavaScript snippet that invokes
-// window["__gouri_cb_<id>"](<payload>) if the callback is registered.
+// runCallbackJS calls window.__TAURI_INTERNALS__.runCallback(id, <expr>), the
+// function Tauri uses to deliver callback and channel messages.
+func runCallbackJS(id uint64, expr string) string {
+	return fmt.Sprintf(`(function(){var t=window.__TAURI_INTERNALS__;if(t&&typeof t.runCallback==="function"){t.runCallback(%d,%s);}})();`, id, expr)
+}
+
+// FormatChannelCallJS formats a safe JavaScript snippet that passes payload to
+// the frontend callback id via window.__TAURI_INTERNALS__.runCallback (a raw
+// callback, like tauri's Channel::from_callback_fn). Channel.Send wraps
+// messages in Tauri's ordered {message, index} envelope instead.
 func FormatChannelCallJS(id uint64, payload any) (string, error) {
 	if id == 0 {
 		return "", fmt.Errorf("%s: channel ID must be positive", ErrCodeInvalidArgs)
@@ -59,11 +68,11 @@ func FormatChannelCallJS(id uint64, payload any) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: marshal channel payload: %w", ErrCodeInternal, err)
 	}
-	return fmt.Sprintf(`(function(){var cb=window["__gouri_cb_%d"];if(typeof cb==="function"){cb(%s);}})();`, id, encoded), nil
+	return runCallbackJS(id, encoded), nil
 }
 
-// FormatChannelBinaryCallJS formats a safe JavaScript snippet that decodes raw bytes
-// into an ArrayBuffer and invokes window["__gouri_cb_<id>"](buffer) if registered.
+// FormatChannelBinaryCallJS formats a safe JavaScript snippet that decodes raw
+// bytes into an ArrayBuffer and passes it to the frontend callback id.
 func FormatChannelBinaryCallJS(id uint64, data []byte) (string, error) {
 	if id == 0 {
 		return "", fmt.Errorf("%s: channel ID must be positive", ErrCodeInvalidArgs)
@@ -72,14 +81,66 @@ func FormatChannelBinaryCallJS(id uint64, data []byte) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: marshal binary channel payload: %w", ErrCodeInternal, err)
 	}
-	return fmt.Sprintf(`(function(){var cb=window["__gouri_cb_%d"];if(typeof cb==="function"){var dec=window.__GOURI_INTERNALS__&&window.__GOURI_INTERNALS__.decodeBinary;cb(typeof dec==="function"?dec(%s):%s);}})();`, id, b64JSON, b64JSON), nil
+	return runCallbackJS(id, binaryExpr(b64JSON)), nil
 }
 
-// Channel pushes typed streaming chunks to a frontend "__CHANNEL__:<id>" callback
-// registered on window["__gouri_cb_<id>"].
+func binaryExpr(b64JSON string) string {
+	return fmt.Sprintf(`(function(b){var d=window.__GOURI_INTERNALS__&&window.__GOURI_INTERNALS__.decodeBinary;if(typeof d==="function"){return d(b);}var s=atob(b),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++){u[i]=s.charCodeAt(i);}return u.buffer;})(%s)`, b64JSON)
+}
+
+// FormatChannelMessageJS formats message number index of channel id in
+// Tauri's wire format: runCallback(id, {message, index}). The frontend
+// Channel delivers messages in index order.
+func FormatChannelMessageJS(id uint64, index uint32, payload any) (string, error) {
+	if id == 0 {
+		return "", fmt.Errorf("%s: channel ID must be positive", ErrCodeInvalidArgs)
+	}
+	if payload != nil {
+		payload = NormalizeNilSlices(payload)
+	}
+	encoded, err := marshalSafeJSJSON(payload)
+	if err != nil {
+		return "", fmt.Errorf("%s: marshal channel payload: %w", ErrCodeInternal, err)
+	}
+	return runCallbackJS(id, fmt.Sprintf("{message:%s,index:%d}", encoded, index)), nil
+}
+
+// FormatChannelBinaryMessageJS is FormatChannelMessageJS for raw bytes, which
+// arrive as an ArrayBuffer like tauri's InvokeResponseBody::Raw.
+func FormatChannelBinaryMessageJS(id uint64, index uint32, data []byte) (string, error) {
+	if id == 0 {
+		return "", fmt.Errorf("%s: channel ID must be positive", ErrCodeInvalidArgs)
+	}
+	b64JSON, err := marshalSafeJSJSON(base64.StdEncoding.EncodeToString(data))
+	if err != nil {
+		return "", fmt.Errorf("%s: marshal binary channel payload: %w", ErrCodeInternal, err)
+	}
+	return runCallbackJS(id, fmt.Sprintf("{message:%s,index:%d}", binaryExpr(b64JSON), index)), nil
+}
+
+// FormatChannelEndJS formats Tauri's end-of-channel message, sent when the
+// backend drops the channel after index messages; the frontend Channel then
+// unregisters its callback.
+func FormatChannelEndJS(id uint64, index uint32) (string, error) {
+	if id == 0 {
+		return "", fmt.Errorf("%s: channel ID must be positive", ErrCodeInvalidArgs)
+	}
+	return runCallbackJS(id, fmt.Sprintf("{end:true,index:%d}", index)), nil
+}
+
+// Channel pushes typed streaming messages to a frontend "__CHANNEL__:<id>"
+// Channel in Tauri's ordered wire format ({message, index}, then {end, index}
+// on Close).
 type Channel[T any] struct {
 	id     uint64
 	sender ChannelSender
+	state  *channelState
+}
+
+type channelState struct {
+	mu     sync.Mutex
+	next   uint32
+	closed bool
 }
 
 // NewChannel constructs a typed Channel for callback ID id backed by sender.
@@ -87,6 +148,7 @@ func NewChannel[T any](id uint64, sender ChannelSender) *Channel[T] {
 	return &Channel[T]{
 		id:     id,
 		sender: sender,
+		state:  &channelState{},
 	}
 }
 
@@ -123,15 +185,29 @@ func (c *Channel[T]) Bind(sender ChannelSender) {
 	c.sender = sender
 }
 
-// FormatJS formats a single typed chunk as an executable JavaScript callback invocation.
+// FormatJS formats chunk as the channel's next message without sending it.
+// It does not advance the message index; use Send to deliver.
 func (c *Channel[T]) FormatJS(chunk T) (string, error) {
 	if c == nil || c.id == 0 {
 		return "", fmt.Errorf("%s: channel is uninitialized", ErrCodeInvalidArgs)
 	}
-	return FormatChannelCallJS(c.id, chunk)
+	st := c.stateOrInit()
+	st.mu.Lock()
+	idx := st.next
+	st.mu.Unlock()
+	return FormatChannelMessageJS(c.id, idx, chunk)
 }
 
-// Send marshals chunk and pushes it to window["__gouri_cb_<id>"] via the bound ChannelSender.
+func (c *Channel[T]) stateOrInit() *channelState {
+	if c.state == nil {
+		c.state = &channelState{}
+	}
+	return c.state
+}
+
+// Send pushes chunk as the next {message, index} message via the bound
+// ChannelSender. Messages are numbered in Send order, so the frontend
+// observes them in that order even if evaluations are reordered.
 func (c *Channel[T]) Send(chunk T) error {
 	if c == nil || c.id == 0 {
 		return fmt.Errorf("%s: channel is uninitialized", ErrCodeInvalidArgs)
@@ -139,7 +215,38 @@ func (c *Channel[T]) Send(chunk T) error {
 	if c.sender == nil {
 		return fmt.Errorf("%s: channel %d has no bound sender", ErrCodeInvalidTarget, c.id)
 	}
-	js, err := c.FormatJS(chunk)
+	st := c.stateOrInit()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.closed {
+		return fmt.Errorf("%s: channel %d is closed", ErrCodeInvalidTarget, c.id)
+	}
+	js, err := FormatChannelMessageJS(c.id, st.next, chunk)
+	if err != nil {
+		return err
+	}
+	st.next++
+	return c.sender.Eval(js)
+}
+
+// Close sends Tauri's end-of-channel message so the frontend Channel
+// unregisters its callback once every earlier message was delivered. Further
+// Sends fail. Closing twice is a no-op.
+func (c *Channel[T]) Close() error {
+	if c == nil || c.id == 0 {
+		return fmt.Errorf("%s: channel is uninitialized", ErrCodeInvalidArgs)
+	}
+	if c.sender == nil {
+		return fmt.Errorf("%s: channel %d has no bound sender", ErrCodeInvalidTarget, c.id)
+	}
+	st := c.stateOrInit()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.closed {
+		return nil
+	}
+	st.closed = true
+	js, err := FormatChannelEndJS(c.id, st.next)
 	if err != nil {
 		return err
 	}
@@ -162,6 +269,7 @@ func (c *Channel[T]) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		c.id = id
+		c.state = &channelState{}
 		return nil
 	}
 	var id uint64
@@ -169,6 +277,7 @@ func (c *Channel[T]) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("%s: channel must be \"__CHANNEL__:<id>\" or positive integer ID", ErrCodeInvalidArgs)
 	}
 	c.id = id
+	c.state = &channelState{}
 	return nil
 }
 

@@ -20,6 +20,7 @@
   #buttons a, #buttons label { border: 1px solid #888; text-align: center; line-height: 30px; background: #eee; color: #000; text-decoration: none; }
   #file-input { position: absolute; left: 10px; top: 340px; width: 200px; height: 32px; }
   #player { position: absolute; left: 220px; top: 340px; width: 240px; height: 60px; background: #000; }
+  #drag-region { left: 10px; top: 470px; width: 370px; height: 60px; background: #ddd; text-align: center; line-height: 60px; user-select: none; -webkit-user-select: none; }
   #drop-zone { left: 470px; top: 340px; width: 290px; height: 120px; background: #fee; text-align: center; line-height: 120px; }
 </style>
 </head>
@@ -48,6 +49,7 @@
   <input id="file-input" type="file">
   <video id="player" preload="none" muted></video>
   <div id="drop-zone" class="box">drop files here</div>
+  <div id="drag-region" class="box" data-tauri-drag-region>drag region</div>
   <script src="app.js"></script>
 </body>
 </html>

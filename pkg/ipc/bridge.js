@@ -2,74 +2,11 @@
   "use strict";
 
   var seq = 0;
-  var cbSeq = 0;
   var pending = new Map();
 
-  function transformCallback(callback, once) {
-    do {
-      cbSeq += 1;
-    } while (Object.prototype.hasOwnProperty.call(global, "__gouri_cb_" + cbSeq));
-    var id = cbSeq;
-    var prop = "__gouri_cb_" + id;
-    Object.defineProperty(global, prop, {
-      value: function (response) {
-        if (once) {
-          delete global[prop];
-        }
-        if (typeof callback === "function") {
-          return callback(response);
-        }
-        return undefined;
-      },
-      writable: true,
-      configurable: true,
-      enumerable: false,
-    });
-    return id;
-  }
-
-  // Mirrors tauri's core.js: `${protocol}://localhost/${encodeURIComponent(path)}`
-  // with the "asset" protocol by default (served only when
-  // app.security.assetProtocol is enabled and the path is in scope).
-  function convertFileSrc(filePath, protocol) {
-    var proto = protocol === undefined || protocol === null || protocol === "" ? "asset" : String(protocol);
-    return proto + "://localhost/" + encodeURIComponent(String(filePath));
-  }
-
-  function ensureTauriInternals(internalsObj) {
-    if (global.__TAURI_INTERNALS__) {
-      return;
-    }
-    var resolveLabel =
-      internalsObj && typeof internalsObj.currentWindowLabel === "function"
-        ? function () {
-            return internalsObj.currentWindowLabel();
-          }
-        : function () {
-            return typeof global.__GOURI_WINDOW_LABEL__ === "string" && global.__GOURI_WINDOW_LABEL__
-              ? global.__GOURI_WINDOW_LABEL__
-              : "main";
-          };
-
-    global.__TAURI_INTERNALS__ = {
-      invoke: function invoke(cmd, args, options) {
-        return internalsObj.invoke(cmd, args, options);
-      },
-      transformCallback: transformCallback,
-      convertFileSrc: convertFileSrc,
-      metadata: {
-        get currentWindow() {
-          return { label: resolveLabel() };
-        },
-        get currentWebview() {
-          return { label: resolveLabel() };
-        },
-      },
-    };
-  }
-
+  // A runtime bridge already provides the transport (and injects the shared
+  // __TAURI_INTERNALS__ script itself).
   if (global.__GOURI_INTERNALS__ && global.__GOURI__) {
-    ensureTauriInternals(global.__GOURI_INTERNALS__);
     return;
   }
 
@@ -346,99 +283,5 @@
     fetchBinary: internals.fetchBinary,
     invokeBinary: internals.invokeBinary,
   };
-  ensureTauriInternals(internals);
 
-  var NON_DRAG_SELECTOR =
-    'a, button, input, textarea, select, option, label, [role="button"], [role="link"], [role="textbox"], [contenteditable="true"], [data-tauri-drag-region="false"], [data-gouri-drag-region="false"]';
-
-  function resolveDragElement(target) {
-    if (!target) {
-      return null;
-    }
-    if (target.nodeType === 3) {
-      target = target.parentElement;
-    }
-    if (!target || typeof target.closest !== "function") {
-      return null;
-    }
-    return target;
-  }
-
-  function isWindowDragRegionEvent(e) {
-    if (!e || e.button !== 0) {
-      return false;
-    }
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) {
-      return false;
-    }
-    var el = resolveDragElement(e.target);
-    if (!el) {
-      return false;
-    }
-    if (el.closest(NON_DRAG_SELECTOR)) {
-      return false;
-    }
-    var dragEl = el.closest("[data-tauri-drag-region], [data-gouri-drag-region]");
-    if (dragEl) {
-      var tauriAttr =
-        typeof dragEl.getAttribute === "function"
-          ? dragEl.getAttribute("data-tauri-drag-region")
-          : null;
-      var gouriAttr =
-        typeof dragEl.getAttribute === "function"
-          ? dragEl.getAttribute("data-gouri-drag-region")
-          : null;
-      if (tauriAttr !== "false" && gouriAttr !== "false") {
-        return true;
-      }
-    }
-    return typeof e.clientY === "number" && e.clientY >= 0 && e.clientY <= 36;
-  }
-
-  function installWindowDragHandlers() {
-    var doc = global.document;
-    if (!doc || typeof doc.addEventListener !== "function") {
-      return;
-    }
-    if (doc.__GOURI_DRAG_INSTALLED__) {
-      return;
-    }
-    doc.__GOURI_DRAG_INSTALLED__ = true;
-
-    doc.addEventListener(
-      "mousedown",
-      function (e) {
-        if (typeof e.buttons === "number" && e.buttons !== 1) {
-          return;
-        }
-        if (typeof e.detail === "number" && e.detail > 1) {
-          return;
-        }
-        if (!isWindowDragRegionEvent(e)) {
-          return;
-        }
-        if (typeof e.preventDefault === "function") {
-          e.preventDefault();
-        }
-        internals.invoke("plugin:window|start_dragging", {}).catch(function () {});
-      },
-      false
-    );
-
-    doc.addEventListener(
-      "dblclick",
-      function (e) {
-        if (!isWindowDragRegionEvent(e)) {
-          return;
-        }
-        if (typeof e.preventDefault === "function") {
-          e.preventDefault();
-        }
-        internals.invoke("plugin:window|toggle_maximize", {}).catch(function () {});
-      },
-      false
-    );
-  }
-
-  installWindowDragHandlers();
 })(typeof window !== "undefined" ? window : globalThis);

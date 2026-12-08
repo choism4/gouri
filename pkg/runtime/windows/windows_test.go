@@ -270,7 +270,7 @@ func TestInitScriptsAndBridgeParity(t *testing.T) {
 		"window.ipc",
 		"window.webkit.messageHandlers.gouri",
 		"window.__GOURI_INTERNALS__",
-		"window.__TAURI_INTERNALS__",
+		"global.__TAURI_INTERNALS__ = internals",
 		"transformCallback",
 		"convertFileSrc",
 		"args === undefined ? null : args",
