@@ -1755,6 +1755,38 @@ class Window {
     await invoke('plugin:window|set_closable', { label: this.label, value: Boolean(closable) });
   }
 
+  async isEnabled() {
+    return Boolean(await invoke('plugin:window|is_enabled', { label: this.label }));
+  }
+
+  async setEnabled(enabled) {
+    await invoke('plugin:window|set_enabled', { label: this.label, value: Boolean(enabled) });
+  }
+
+  async setFocusable(focusable) {
+    await invoke('plugin:window|set_focusable', { label: this.label, value: Boolean(focusable) });
+  }
+
+  async setAlwaysOnBottom(alwaysOnBottom) {
+    await invoke('plugin:window|set_always_on_bottom', { label: this.label, value: Boolean(alwaysOnBottom) });
+  }
+
+  async setIgnoreCursorEvents(ignore) {
+    await invoke('plugin:window|set_ignore_cursor_events', { label: this.label, value: Boolean(ignore) });
+  }
+
+  async setContentProtected(protected_) {
+    await invoke('plugin:window|set_content_protected', { label: this.label, value: Boolean(protected_) });
+  }
+
+  async setSkipTaskbar(skip) {
+    await invoke('plugin:window|set_skip_taskbar', { label: this.label, value: Boolean(skip) });
+  }
+
+  async setVisibleOnAllWorkspaces(visible) {
+    await invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
+  }
+
   async startDragging() {
     await invoke('plugin:window|start_dragging', { label: this.label });
   }

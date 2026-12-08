@@ -126,3 +126,43 @@ func TestWindowFlagCommandsNeedFlagsController(t *testing.T) {
 		t.Fatalf("is_closable without a flags controller = %+v, want ERR_UNSUPPORTED", resp)
 	}
 }
+
+func TestWindowBehaviourFlagCommandsMatchTauri(t *testing.T) {
+	ctrl := newFlagsMock("main")
+	ctrl.flags["main"][plugin.WindowFlagEnabled] = true
+	r := ipc.NewRouter()
+	if err := plugin.NewWindowPlugin(plugin.WithWindowPluginController(ctrl)).RegisterOnRouter(r); err != nil {
+		t.Fatalf("RegisterOnRouter() error: %v", err)
+	}
+	call := func(cmd, args string) core.InvokeResponse {
+		t.Helper()
+		return r.Handle(context.Background(), core.InvokeRequest{ID: "req", Cmd: cmd, Args: json.RawMessage(args)})
+	}
+
+	setters := map[string]string{
+		plugin.CmdWindowSetEnabled:                plugin.WindowFlagEnabled,
+		plugin.CmdWindowSetFocusable:              plugin.WindowFlagFocusable,
+		plugin.CmdWindowSetAlwaysOnBottom:         plugin.WindowFlagAlwaysOnBottom,
+		plugin.CmdWindowSetIgnoreCursorEvents:     plugin.WindowFlagIgnoreCursorEvents,
+		plugin.CmdWindowSetContentProtected:       plugin.WindowFlagContentProtected,
+		plugin.CmdWindowSetSkipTaskbar:            plugin.WindowFlagSkipTaskbar,
+		plugin.CmdWindowSetVisibleOnAllWorkspaces: plugin.WindowFlagVisibleOnAllWorkspaces,
+	}
+	for cmd, flag := range setters {
+		ctrl.flags["main"][flag] = false
+		if resp := call(cmd, `{"label":"main","value":true}`); !resp.OK || !ctrl.flags["main"][flag] {
+			t.Errorf("%s(true) = %+v, %s=%v", cmd, resp, flag, ctrl.flags["main"][flag])
+		}
+	}
+	if resp := call(plugin.CmdWindowSetEnabled, `{"label":"main","value":false}`); !resp.OK {
+		t.Fatalf("set_enabled(false) = %+v", resp)
+	}
+	if resp := call(plugin.CmdWindowIsEnabled, `{"label":"main"}`); !resp.OK || resp.Data != false {
+		t.Errorf("is_enabled after set_enabled(false) = %+v, want false", resp)
+	}
+
+	ctrl.unsupported[plugin.WindowFlagContentProtected] = true
+	if resp := call(plugin.CmdWindowSetContentProtected, `{"label":"main","value":true}`); resp.OK || !strings.Contains(resp.Error, plugin.ErrCodeUnsupported) {
+		t.Errorf("set_content_protected where the platform cannot = %+v, want ERR_UNSUPPORTED", resp)
+	}
+}

@@ -53,6 +53,11 @@ type Window struct {
 	// MINIMIZABLE, MARKER_DECORATIONS); closable is the SC_CLOSE menu state.
 	chrome            WindowChrome
 	closable          bool
+	// alwaysOnBottom pins the window under others in WM_WINDOWPOSCHANGING;
+	// layeredForClickThrough records that setIgnoreCursorEvents added
+	// WS_EX_LAYERED, so turning it off removes it again.
+	alwaysOnBottom         bool
+	layeredForClickThrough bool
 	savedStyle        uint32
 	savedRect         RECT
 	hwnd              uintptr

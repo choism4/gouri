@@ -1140,6 +1140,7 @@ func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel pureobjc.ID
 		uiDelegateMu.Unlock()
 	}
 	if nsWin != 0 {
+		nonFocusableWindows.Delete(nsWin)
 		nsWin.Send(objc.Sel("setDelegate:"), pureobjc.ID(0))
 		if closeWindow {
 			nsWin.Send(objc.Sel("close"))
@@ -1697,7 +1698,8 @@ var (
 // key and main even without a title bar. Plain NSWindow returns NO from
 // canBecomeKeyWindow for borderless windows, so undecorated (custom title bar)
 // windows would never receive keyboard input. Mirrors tao's TaoWindow.
-// The overrides return constants and never message super, so they are safe on
+// Like tao, both return false for a window made unfocusable with
+// setFocusable(false). The overrides never message super, so they are safe on
 // isa-swizzled (KVO) instances.
 func ensureNSWindowClass() (pureobjc.Class, error) {
 	nsWindowClsOnce.Do(func() {
@@ -1713,14 +1715,14 @@ func ensureNSWindowClass() (pureobjc.Class, error) {
 			[]pureobjc.MethodDef{
 				{
 					Cmd: objc.Sel("canBecomeKeyWindow"),
-					Fn: func(_ pureobjc.ID, _ pureobjc.SEL) bool {
-						return true
+					Fn: func(self pureobjc.ID, _ pureobjc.SEL) bool {
+						return windowFocusable(self)
 					},
 				},
 				{
 					Cmd: objc.Sel("canBecomeMainWindow"),
-					Fn: func(_ pureobjc.ID, _ pureobjc.SEL) bool {
-						return true
+					Fn: func(self pureobjc.ID, _ pureobjc.SEL) bool {
+						return windowFocusable(self)
 					},
 				},
 			},
