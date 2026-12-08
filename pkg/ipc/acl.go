@@ -1,0 +1,359 @@
+package ipc
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"runtime"
+	"sort"
+	"strings"
+	"unicode"
+)
+
+// tauriPermissionDef is one entry of the generated upstream permission table
+// (see tauri_acl_gen.go). Allow/Deny hold fully qualified commands such as
+// "plugin:fs|read_text_file"; Set lists member permission identifiers.
+type tauriPermissionDef struct {
+	Allow      []string
+	Deny       []string
+	ScopeAllow []string
+	ScopeDeny  []string
+	Platforms  []string
+	Set        []string
+}
+
+// CommandScope carries the scope entries (raw JSON objects such as
+// {"path":"$APPDATA/**"}) that a capability attached to a command.
+type CommandScope struct {
+	Allow []json.RawMessage `json:"allow,omitempty"`
+	Deny  []json.RawMessage `json:"deny,omitempty"`
+}
+
+// IsEmpty reports whether the scope has neither allow nor deny entries.
+func (s *CommandScope) IsEmpty() bool {
+	return s == nil || (len(s.Allow) == 0 && len(s.Deny) == 0)
+}
+
+func (s *CommandScope) clone() *CommandScope {
+	if s == nil {
+		return nil
+	}
+	return &CommandScope{
+		Allow: append([]json.RawMessage(nil), s.Allow...),
+		Deny:  append([]json.RawMessage(nil), s.Deny...),
+	}
+}
+
+func (s *CommandScope) merge(o *CommandScope) {
+	if s == nil || o == nil {
+		return
+	}
+	s.Allow = append(s.Allow, o.Allow...)
+	s.Deny = append(s.Deny, o.Deny...)
+}
+
+// ScopedCommands attaches a command scope to a set of command patterns.
+type ScopedCommands struct {
+	Commands []string     `json:"commands"`
+	Scope    CommandScope `json:"scope"`
+}
+
+type commandScopeContextKey struct{}
+
+// WithCommandScope stores the ACL-resolved scope of the current command on ctx.
+func WithCommandScope(ctx context.Context, scope *CommandScope) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, commandScopeContextKey{}, scope)
+}
+
+// CommandScopeFromContext returns the ACL-resolved scope attached by the
+// Router for the current command. ok is false when the call was not resolved
+// against a Tauri capability ACL (no capability policy is active), in which
+// case plugins apply their own configured defaults. When ok is true an empty
+// scope means nothing is allowed.
+func CommandScopeFromContext(ctx context.Context) (scope *CommandScope, ok bool) {
+	if ctx == nil {
+		return nil, false
+	}
+	v, present := ctx.Value(commandScopeContextKey{}).(*CommandScope)
+	if !present {
+		return nil, false
+	}
+	if v == nil {
+		v = &CommandScope{}
+	}
+	return v, true
+}
+
+// pluginNameAliases maps Gouri-internal plugin names onto the upstream Tauri
+// plugin identifiers used in capability files.
+var pluginNameAliases = map[string]string{
+	"clipboard": "clipboard-manager",
+}
+
+// CanonicalCommand normalizes an IPC command name to the upstream Tauri form
+// used by capability permissions: plugin aliases are resolved and camelCase
+// command names are converted to snake_case ("plugin:fs|readTextFile" ->
+// "plugin:fs|read_text_file"). Non-plugin commands are returned unchanged.
+func CanonicalCommand(cmd string) string {
+	rest, ok := strings.CutPrefix(cmd, "plugin:")
+	if !ok {
+		return cmd
+	}
+	plugin, name, hasSep := strings.Cut(rest, "|")
+	if alias, found := pluginNameAliases[plugin]; found {
+		plugin = alias
+	}
+	if !hasSep {
+		return "plugin:" + plugin
+	}
+	return "plugin:" + plugin + "|" + camelToSnake(name)
+}
+
+func camelToSnake(s string) string {
+	var b strings.Builder
+	b.Grow(len(s) + 4)
+	for i, r := range s {
+		if unicode.IsUpper(r) {
+			if i > 0 {
+				b.WriteByte('_')
+			}
+			b.WriteRune(unicode.ToLower(r))
+			continue
+		}
+		if r == '-' {
+			b.WriteByte('_')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// commandMatches reports whether pattern matches cmd either literally or in
+// canonical Tauri form, so camelCase/snake_case aliases of the same command can
+// never be used to step around an allow or deny entry.
+func commandMatches(pattern, cmd string) bool {
+	if pattern == "" {
+		return false
+	}
+	if matchGlob(pattern, cmd) {
+		return true
+	}
+	return matchGlob(CanonicalCommand(pattern), CanonicalCommand(cmd))
+}
+
+func commandListMatches(patterns []string, cmd string) bool {
+	for _, p := range patterns {
+		if commandMatches(p, cmd) {
+			return true
+		}
+	}
+	return false
+}
+
+func pluginOfCommand(cmd string) string {
+	rest, ok := strings.CutPrefix(CanonicalCommand(cmd), "plugin:")
+	if !ok {
+		return ""
+	}
+	plugin, _, _ := strings.Cut(rest, "|")
+	return plugin
+}
+
+// currentTauriPlatform returns the Tauri platform name for runtime.GOOS.
+func currentTauriPlatform() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "macOS"
+	default:
+		return runtime.GOOS
+	}
+}
+
+func platformListIncludesCurrent(platforms []string) bool {
+	if len(platforms) == 0 {
+		return true
+	}
+	cur := currentTauriPlatform()
+	for _, p := range platforms {
+		if strings.EqualFold(strings.TrimSpace(p), cur) {
+			return true
+		}
+	}
+	return false
+}
+
+// resolvedPermission is the flattened result of expanding a permission
+// identifier (including nested sets) against the upstream table.
+type resolvedPermission struct {
+	allow        []string
+	deny         []string
+	scopes       []ScopedCommands
+	globalScopes map[string]*CommandScope
+	appACL       bool
+}
+
+// capabilityPermission is one entry of a capability's "permissions" array.
+type capabilityPermission struct {
+	Identifier string
+	Allow      []json.RawMessage
+	Deny       []json.RawMessage
+}
+
+func parseCapabilityPermission(raw json.RawMessage) (capabilityPermission, error) {
+	var asStr string
+	if json.Unmarshal(raw, &asStr) == nil {
+		return capabilityPermission{Identifier: strings.TrimSpace(asStr)}, nil
+	}
+	var asObj struct {
+		Identifier string            `json:"identifier"`
+		Allow      []json.RawMessage `json:"allow"`
+		Deny       []json.RawMessage `json:"deny"`
+	}
+	if err := json.Unmarshal(raw, &asObj); err != nil {
+		return capabilityPermission{}, fmt.Errorf("permission entry must be a string or an object with an identifier: %w", err)
+	}
+	return capabilityPermission{
+		Identifier: strings.TrimSpace(asObj.Identifier),
+		Allow:      asObj.Allow,
+		Deny:       asObj.Deny,
+	}, nil
+}
+
+// resolveTauriPermission expands one capability permission entry.
+func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, error) {
+	out := resolvedPermission{globalScopes: map[string]*CommandScope{}}
+	id := entry.Identifier
+	if id == "" {
+		return out, fmt.Errorf("permission identifier must not be empty")
+	}
+	extra := &CommandScope{Allow: entry.Allow, Deny: entry.Deny}
+
+	if !strings.Contains(id, ":") {
+		// Application permission (no plugin prefix). Without an app ACL
+		// manifest Gouri maps "allow-foo-bar"/"deny-foo-bar" onto the
+		// "foo_bar" command, mirroring tauri-build's autogenerated app
+		// permissions.
+		out.appACL = true
+		switch {
+		case strings.HasPrefix(id, "allow-"):
+			out.allow = []string{strings.ReplaceAll(strings.TrimPrefix(id, "allow-"), "-", "_")}
+		case strings.HasPrefix(id, "deny-"):
+			out.deny = []string{strings.ReplaceAll(strings.TrimPrefix(id, "deny-"), "-", "_")}
+		default:
+			out.allow = []string{id}
+		}
+		if !extra.IsEmpty() {
+			out.scopes = append(out.scopes, ScopedCommands{Commands: append([]string(nil), out.allow...), Scope: *extra})
+		}
+		return out, nil
+	}
+
+	visited := map[string]bool{}
+	var walk func(pid string, depth int) error
+	walk = func(pid string, depth int) error {
+		if depth > 32 {
+			return fmt.Errorf("permission set %q nests too deeply", id)
+		}
+		if visited[pid] {
+			return nil
+		}
+		visited[pid] = true
+		def, ok := tauriPermissionTable[pid]
+		if !ok {
+			return resolveUnknownPermission(pid, &out)
+		}
+		if !platformListIncludesCurrent(def.Platforms) {
+			return nil
+		}
+		for _, member := range def.Set {
+			if err := walk(member, depth+1); err != nil {
+				return err
+			}
+		}
+		out.allow = append(out.allow, def.Allow...)
+		out.deny = append(out.deny, def.Deny...)
+		scope := &CommandScope{}
+		for _, s := range def.ScopeAllow {
+			scope.Allow = append(scope.Allow, json.RawMessage(s))
+		}
+		for _, s := range def.ScopeDeny {
+			scope.Deny = append(scope.Deny, json.RawMessage(s))
+		}
+		if scope.IsEmpty() {
+			return nil
+		}
+		if len(def.Allow) == 0 && len(def.Deny) == 0 {
+			plugin, _, _ := strings.Cut(pid, ":")
+			addGlobalScope(out.globalScopes, plugin, scope)
+			return nil
+		}
+		out.scopes = append(out.scopes, ScopedCommands{Commands: append([]string(nil), def.Allow...), Scope: *scope})
+		return nil
+	}
+	if err := walk(id, 0); err != nil {
+		return out, err
+	}
+
+	if !extra.IsEmpty() {
+		// Inline allow/deny scope on an object permission applies to the
+		// commands enabled by that permission, or to the whole plugin when the
+		// referenced permission only carries scope (e.g. "fs:scope").
+		if len(out.allow) == 0 && len(out.deny) == 0 {
+			plugin, _, _ := strings.Cut(id, ":")
+			addGlobalScope(out.globalScopes, plugin, extra)
+		} else {
+			out.scopes = append(out.scopes, ScopedCommands{Commands: append([]string(nil), out.allow...), Scope: *extra})
+		}
+	}
+	return out, nil
+}
+
+// resolveUnknownPermission handles identifiers that are not part of the
+// upstream table (third-party plugins). Only the autogenerated
+// "<plugin>:allow-<cmd>" / "<plugin>:deny-<cmd>" shapes can be mapped
+// faithfully; everything else is rejected rather than widened.
+func resolveUnknownPermission(pid string, out *resolvedPermission) error {
+	plugin, action, _ := strings.Cut(pid, ":")
+	if strings.HasPrefix(plugin, "core") {
+		return fmt.Errorf("unknown core permission %q", pid)
+	}
+	if strings.Contains(action, ":") {
+		return fmt.Errorf("unknown permission %q", pid)
+	}
+	switch {
+	case strings.HasPrefix(action, "allow-"):
+		out.allow = append(out.allow, "plugin:"+plugin+"|"+strings.ReplaceAll(strings.TrimPrefix(action, "allow-"), "-", "_"))
+		return nil
+	case strings.HasPrefix(action, "deny-"):
+		out.deny = append(out.deny, "plugin:"+plugin+"|"+strings.ReplaceAll(strings.TrimPrefix(action, "deny-"), "-", "_"))
+		return nil
+	}
+	return fmt.Errorf("unknown permission %q: only <plugin>:allow-<command> and <plugin>:deny-<command> can be resolved for plugins without a bundled manifest", pid)
+}
+
+func addGlobalScope(m map[string]*CommandScope, plugin string, s *CommandScope) {
+	if s.IsEmpty() {
+		return
+	}
+	cur, ok := m[plugin]
+	if !ok {
+		m[plugin] = s.clone()
+		return
+	}
+	cur.merge(s)
+}
+
+// TauriPermissionIdentifiers returns every permission identifier known from the
+// bundled upstream Tauri manifests, sorted.
+func TauriPermissionIdentifiers() []string {
+	out := make([]string, 0, len(tauriPermissionTable))
+	for k := range tauriPermissionTable {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}

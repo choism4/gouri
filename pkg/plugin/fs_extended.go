@@ -41,12 +41,12 @@ func fileInfoFromOS(info os.FileInfo) FSFileInfo {
 	}
 }
 
-func (p *FSPlugin) handleReadFile(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleReadFile(ctx context.Context, payload json.RawMessage) (any, error) {
 	args, err := decodePathArgs(payload, "readFile")
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func decodeBinaryArg(raw json.RawMessage, b64 string) ([]byte, error) {
 	return arr, nil
 }
 
-func (p *FSPlugin) handleWriteFile(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleWriteFile(ctx context.Context, payload json.RawMessage) (any, error) {
 	trimmed := bytes.TrimSpace(payload)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs writeFile requires path and data")
@@ -109,7 +109,7 @@ func (p *FSPlugin) handleWriteFile(_ context.Context, payload json.RawMessage) (
 	if err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "fs writeFile data: %v", err)
 	}
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +158,7 @@ type renameArgs struct {
 	NewPathBaseDir *BaseDirectory `json:"newPathBaseDir,omitempty"`
 }
 
-func (p *FSPlugin) handleRename(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleRename(ctx context.Context, payload json.RawMessage) (any, error) {
 	trimmed := bytes.TrimSpace(payload)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs rename requires oldPath and newPath")
@@ -170,11 +170,11 @@ func (p *FSPlugin) handleRename(_ context.Context, payload json.RawMessage) (any
 	if args.OldPath == "" || args.NewPath == "" {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs rename requires non-empty oldPath and newPath")
 	}
-	oldResolved, err := p.resolveAndValidatePath(args.OldPath, args.OldPathBaseDir)
+	oldResolved, err := p.resolveAndValidatePath(ctx, args.OldPath, args.OldPathBaseDir)
 	if err != nil {
 		return nil, err
 	}
-	newResolved, err := p.resolveAndValidatePath(args.NewPath, args.NewPathBaseDir)
+	newResolved, err := p.resolveAndValidatePath(ctx, args.NewPath, args.NewPathBaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -184,12 +184,12 @@ func (p *FSPlugin) handleRename(_ context.Context, payload json.RawMessage) (any
 	return nil, nil
 }
 
-func (p *FSPlugin) handleStat(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleStat(ctx context.Context, payload json.RawMessage) (any, error) {
 	args, err := decodePathArgs(payload, "stat")
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -200,12 +200,12 @@ func (p *FSPlugin) handleStat(_ context.Context, payload json.RawMessage) (any, 
 	return fileInfoFromOS(info), nil
 }
 
-func (p *FSPlugin) handleLstat(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleLstat(ctx context.Context, payload json.RawMessage) (any, error) {
 	args, err := decodePathArgs(payload, "lstat")
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ type openFileArgs struct {
 	Mode      *uint32        `json:"mode,omitempty"`
 }
 
-func (p *FSPlugin) handleOpen(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleOpen(ctx context.Context, payload json.RawMessage) (any, error) {
 	trimmed := bytes.TrimSpace(payload)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs open requires path")
@@ -240,7 +240,7 @@ func (p *FSPlugin) handleOpen(_ context.Context, payload json.RawMessage) (any, 
 	if args.Path == "" {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs open requires non-empty path")
 	}
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}

@@ -1176,12 +1176,14 @@ func (w *Window) authorizeNativeIPC(raw []byte, origin, pageURL string) (core.In
 	if w.disableIPC {
 		return req, fmt.Errorf("%s: ipc permission denied: ipc disabled for window %q", ipc.ErrCodePermissionDenied, w.id)
 	}
+	var pol *ipc.IPCPolicy
 	if w.app != nil {
-		if pol := w.app.getIPCPolicy(); pol != nil && pol.IsActive() {
-			if err := pol.Authorize(w.id, origin, pageURL, req.Cmd); err != nil {
-				return req, fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
-			}
-		}
+		pol = w.app.getIPCPolicy()
+	}
+	// AuthorizeNative rejects remote (non-app) origins unless a capability
+	// trusts them explicitly, then applies the capability policy.
+	if err := pol.AuthorizeNative(w.id, origin, pageURL, req.Cmd); err != nil {
+		return req, fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
 	}
 	return req, nil
 }

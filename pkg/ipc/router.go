@@ -166,13 +166,25 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 	capChecker := r.capChecker
 	r.mu.RUnlock()
 
+	winLabel := NativeWindowLabelFromContext(ctx)
+	if winLabel == "" {
+		winLabel = WindowLabelFromContext(ctx)
+	}
+	// Remote content never reaches a handler unless a capability lists its
+	// origin explicitly; this applies with or without an active policy.
+	if err := policy.AuthorizeOrigin(winLabel, OriginFromContext(ctx), PageURLFromContext(ctx), req.Cmd); err != nil {
+		return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
+	}
 	if policy != nil && policy.IsActive() {
-		winLabel := NativeWindowLabelFromContext(ctx)
-		if winLabel == "" {
-			winLabel = WindowLabelFromContext(ctx)
-		}
-		if err := policy.Authorize(winLabel, OriginFromContext(ctx), PageURLFromContext(ctx), req.Cmd); err != nil {
+		scope, err := policy.AuthorizeScoped(winLabel, OriginFromContext(ctx), PageURLFromContext(ctx), req.Cmd)
+		if err != nil {
 			return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
+		}
+		if policy.ScopedACL {
+			if scope == nil {
+				scope = &CommandScope{}
+			}
+			ctx = WithCommandScope(ctx, scope)
 		}
 	}
 	if capChecker != nil {

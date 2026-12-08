@@ -167,6 +167,9 @@ func (p *OpenerPlugin) handleOpenURL(ctx context.Context, payload json.RawMessag
 	if err := p.validateURL(args.URL, openWith); err != nil {
 		return nil, err
 	}
+	if err := enforceOpenerURLScope(ctx, args.URL, openWith); err != nil {
+		return nil, err
+	}
 	if err := p.backend.OpenURL(ctx, args.URL, openWith); err != nil {
 		return nil, err
 	}
@@ -189,6 +192,9 @@ func (p *OpenerPlugin) handleOpenPath(ctx context.Context, payload json.RawMessa
 	openWith := firstNonEmptyOpener(args.OpenWith, args.With)
 	cleanPath, err := p.validatePath(args.Path, openWith)
 	if err != nil {
+		return nil, err
+	}
+	if err := enforceOpenerPathScope(ctx, args.Path, openWith); err != nil {
 		return nil, err
 	}
 	if err := p.backend.OpenPath(ctx, cleanPath, openWith); err != nil {

@@ -89,6 +89,11 @@ var embeddedDist embed.FS
 //go:embed gouri.conf.json
 var embeddedConfig []byte
 
+// Tauri capability files copied from src-tauri/capabilities by gouri migrate.
+//
+//go:embed all:capabilities
+var embeddedCapabilities embed.FS
+
 const smokeProbeScript = ` + "`" + `(function () {
   var proto = window.location && window.location.protocol;
   if (proto !== "gouri:" && proto !== "http:" && proto !== "https:") {
@@ -176,6 +181,20 @@ func main() {
 
 	router := ipc.NewRouter()
 	binaries := ipc.NewBinaryRegistry()
+
+	// Enforce the Tauri capabilities (ACL + scopes) exactly like the Tauri
+	// runtime would. Invalid capability files abort startup instead of
+	// silently granting or dropping permissions.
+	ipcPolicy, err := ipc.ParseTauriCapabilitiesFS(embeddedCapabilities, "capabilities")
+	if err != nil {
+		logger.Error("capabilities_invalid", "error", err.Error())
+		os.Exit(1)
+	}
+	if ipcPolicy != nil {
+		router.SetPolicy(ipcPolicy)
+	} else {
+		logger.Warn("capabilities_missing", "detail", "no capability files embedded; only app-origin IPC is allowed")
+	}
 	if err := RegisterMigratedCommands(router, &MigratedBackend{}); err != nil {
 		logger.Error("register_migrated_commands_failed", "error", err.Error())
 		os.Exit(1)
@@ -201,6 +220,7 @@ func main() {
 
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
+		gourirt.WithIPCPolicy(ipcPolicy),
 		gourirt.WithInitScript(ipc.BridgeScript()),
 		gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)),
 		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
