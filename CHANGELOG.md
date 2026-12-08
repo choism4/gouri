@@ -13,6 +13,13 @@ All notable changes to Gouri are documented in this file.
 - **Tray `Click` events now carry `position` and `rect`** (physical pixels, top-left origin) like Tauri's `TrayIconEvent`, and macOS tray icons keep their aspect ratio (max height 22pt) instead of being squashed to 18x18.
 - **macOS: global shortcuts already owned by another app registered "successfully" but never fired (`pkg/plugin/global_shortcut`).** `RegisterEventHotKey` is now called with `kEventHotKeyExclusive` like global-hotkey, and the conflict surfaces as an error wrapping `ErrShortcutAlreadyRegistered`.
 - **macOS: global shortcut `Pressed`/`Released` events could arrive out of order or duplicated (`pkg/plugin/global_shortcut`).** Each Carbon event started its own goroutine; events are now delivered in order on one goroutine, repeated presses without a release are dropped, and events that are not Gouri's are passed on with `eventNotHandledErr`.
+- **Linux: queued window operations used destroyed windows (crash).** Calls queued to the GTK thread (IPC replies, events, setters, `Close`) captured the `GtkWindow`/`WebKitWebView` pointers before queueing and used them after a window-manager close had freed them. They now re-read the live handles on the GTK thread.
+- **Linux: in-page HTML5 drag-and-drop and drag events.** The web view's WebKit drop target was replaced by a URI-only target, which broke in-page drag-and-drop; only `tauri://drag-drop` fired. WebKit's target is kept and `tauri://drag-enter`/`drag-over`/`drag-leave`/`drag-drop` are emitted like wry.
+- **Linux: window geometry in physical pixels.** Size/position getters, setters and `tauri://resize`/`tauri://move` used GTK logical units, and `InnerSize` excluded the menu bar so get/set round trips grew the window. They now follow tao (physical pixels, top-left origin, frame root origin for moves).
+- **Linux: menu accelerators and edit roles.** Accelerators were never registered and the undo/redo/cut/copy/paste/selectAll roles did nothing. Accelerators go through a per-window `GtkAccelGroup` and edit roles run WebKit editing commands, following muda.
+- **Linux: GTK ran its loop off the thread it was initialized on.** The main goroutine is now pinned to the process main thread in `init`.
+- **Linux: `close()` skipped `tauri://close-requested`.** Programmatic close now goes through the same delete-event as the close button, so hooks and `onCloseRequested` can prevent it; `destroy()` still skips the event.
+- **Linux: custom-scheme request bodies leaked a `GInputStream` per request.**
 
 ## [v0.4.1] - 2026-12-08
 
