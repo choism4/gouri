@@ -58,6 +58,9 @@ type Window struct {
 	// WS_EX_LAYERED, so turning it off removes it again.
 	alwaysOnBottom         bool
 	layeredForClickThrough bool
+	// maxWidth/maxHeight is the maximum inner size in physical pixels (0: no
+	// limit on that axis), enforced in WM_GETMINMAXINFO.
+	maxWidth, maxHeight int
 	savedStyle        uint32
 	savedRect         RECT
 	hwnd              uintptr

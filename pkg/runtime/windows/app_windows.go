@@ -1544,15 +1544,28 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			win.mu.Lock()
 			style, exStyle := win.style, win.exStyle
 			win.mu.Unlock()
-			if lParam != 0 && (minW > 0 || minH > 0) {
-				// MinTrackSize is the physical outer size for the window's current DPI.
-				outerW, outerH := computeOuterWindowSize(minW, minH, style, exStyle, AttachedMenuBar(hwnd) != 0, dpi)
+			maxW, maxH := win.maxInnerSize()
+			if lParam != 0 && (minW > 0 || minH > 0 || maxW > 0 || maxH > 0) {
+				// Track sizes are physical outer sizes for the window's current DPI.
+				hasMenu := AttachedMenuBar(hwnd) != 0
 				mmi := (*MINMAXINFO)(ptrFromUintptr(lParam))
-				if minW > 0 {
-					mmi.MinTrackSize.X = outerW
+				if minW > 0 || minH > 0 {
+					outerW, outerH := computeOuterWindowSize(minW, minH, style, exStyle, hasMenu, dpi)
+					if minW > 0 {
+						mmi.MinTrackSize.X = outerW
+					}
+					if minH > 0 {
+						mmi.MinTrackSize.Y = outerH
+					}
 				}
-				if minH > 0 {
-					mmi.MinTrackSize.Y = outerH
+				if maxW > 0 || maxH > 0 {
+					outerW, outerH := computeOuterWindowSize(maxW, maxH, style, exStyle, hasMenu, dpi)
+					if maxW > 0 {
+						mmi.MaxTrackSize.X = outerW
+					}
+					if maxH > 0 {
+						mmi.MaxTrackSize.Y = outerH
+					}
 				}
 				return 0
 			}
