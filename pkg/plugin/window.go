@@ -22,6 +22,11 @@ const (
 	CmdWindowCreate = "plugin:window|create"
 	// CmdWindowSetTitle sets the title of the window matching label.
 	CmdWindowSetTitle = "plugin:window|set_title"
+	// CmdWindowTitle returns the native title of the window matching label.
+	CmdWindowTitle = "plugin:window|title"
+	// CmdWindowCursorPosition returns the pointer position in physical screen
+	// pixels, top-left origin of the primary display (tao cursor_position).
+	CmdWindowCursorPosition = "plugin:window|cursor_position"
 	// CmdWindowShow shows the window matching label.
 	CmdWindowShow = "plugin:window|show"
 	// CmdWindowHide hides the window matching label.
@@ -160,6 +165,28 @@ type WindowPosition struct {
 	Y int `json:"y"`
 }
 
+// WindowTitleController is an optional extension for reading a window's native
+// title (NSWindow title, GetWindowTextW, gtk_window_get_title).
+// *darwin.App, *windows.App, and *linux.App implement this interface directly.
+type WindowTitleController interface {
+	WindowTitle(label string) (string, error)
+}
+
+// CursorPositionController is an optional extension for reading the pointer
+// position in physical screen pixels with a top-left origin on the primary
+// display, like tao's cursor_position. *darwin.App, *windows.App, and
+// *linux.App implement this interface directly.
+type CursorPositionController interface {
+	CursorPosition() (x, y float64, err error)
+}
+
+// CursorPosition is the physical (float) pointer position returned by
+// cursor_position, serialized like Tauri's PhysicalPosition<f64>.
+type CursorPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
 // WindowStateController is an optional extension of WindowController for minimize,
 // maximize, fullscreen, focus state, centering, resizability, and min-size control.
 // *darwin.App implements this interface directly.
@@ -291,6 +318,8 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowGetAllWindows, p.handleList)
 	b.Bind(CmdWindowCreate, p.handleCreate)
 	b.Bind(CmdWindowSetTitle, p.handleSetTitle)
+	b.Bind(CmdWindowTitle, p.handleTitle)
+	b.Bind(CmdWindowCursorPosition, p.handleCursorPosition)
 	b.Bind(CmdWindowShow, p.handleShow)
 	b.Bind(CmdWindowHide, p.handleHide)
 	b.Bind(CmdWindowSetFocus, p.handleSetFocus)
@@ -335,6 +364,8 @@ type windowLabelArgs struct {
 type windowSetTitleArgs struct {
 	Label string  `json:"label"`
 	Title *string `json:"title"`
+	// Value is the key @tauri-apps/api sends (setter!(set_title, &str)).
+	Value *string `json:"value"`
 }
 
 type windowCreateArgs struct {
@@ -488,8 +519,12 @@ func (p *WindowPlugin) handleSetTitle(_ context.Context, payload json.RawMessage
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_title options: %v", err)
 	}
-	if args.Title == nil {
-		return nil, codedErr(ErrCodeInvalidArgs, "window set_title requires \"title\"")
+	title := args.Value
+	if title == nil {
+		title = args.Title
+	}
+	if title == nil {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_title requires \"value\" (or \"title\")")
 	}
 	if p.controller == nil {
 		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
@@ -498,7 +533,7 @@ func (p *WindowPlugin) handleSetTitle(_ context.Context, payload json.RawMessage
 	if label == "" {
 		label = core.DefaultWindowLabel
 	}
-	if err := p.controller.SetWindowTitle(label, *args.Title); err != nil {
+	if err := p.controller.SetWindowTitle(label, *title); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_title %q: %v", label, err)
 	}
 	return nil, nil
@@ -987,6 +1022,49 @@ func (p *WindowPlugin) handleOuterPosition(_ context.Context, payload json.RawMe
 		return nil, codedErrf(ErrCodeNotFound, "window outer_position %q: %v", label, err)
 	}
 	return WindowPosition{X: x, Y: y}, nil
+}
+
+func (p *WindowPlugin) handleTitle(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	ctrl, ok := p.controller.(WindowTitleController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support title")
+	}
+	title, err := ctrl.WindowTitle(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window title %q: %v", label, err)
+	}
+	return title, nil
+}
+
+// handleCursorPosition answers plugin:window|cursor_position. Like Tauri, the
+// label only selects the window the command runs on; the position is global.
+func (p *WindowPlugin) handleCursorPosition(_ context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(payload)
+	if err != nil {
+		return nil, err
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	if !p.controller.WindowExists(label) {
+		return nil, codedErrf(ErrCodeNotFound, "window cursor_position %q: window not found", label)
+	}
+	ctrl, ok := p.controller.(CursorPositionController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support cursor_position")
+	}
+	x, y, err := ctrl.CursorPosition()
+	if err != nil {
+		return nil, codedErrf(ErrCodeInternal, "cursor_position: %v", err)
+	}
+	return CursorPosition{X: x, Y: y}, nil
 }
 
 func (p *WindowPlugin) handleScaleFactor(_ context.Context, payload json.RawMessage) (any, error) {

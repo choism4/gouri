@@ -148,6 +148,7 @@ func (h *harness) pageCall(id int64, label, op string, args json.RawMessage) (js
 //	minimize / unminimize / focus / fullscreen(args.on)  native window state control
 //	windows     open window labels
 //	set-position / set-size  runtime SetWindowPosition / SetWindowSize with args.x,y / args.w,h
+//	set-title    runtime SetWindowTitle with args.title (native, not through the page)
 //	open-window  a further window on the main page: args.label, args.dragDropEnabled
 //	tray-create(args.showMenuOnLeftClick) / tray-rect / tray-set-left-menu(args.on) /
 //	tray-prepend(args.id,text) / tray-check-state / shortcut-register / shortcut-unregister(args.shortcut)
@@ -213,6 +214,20 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 			return nil, g.SetWindowPosition(label, a.X, a.Y)
 		}
 		return nil, g.SetWindowSize(label, a.W, a.H)
+	case "set-title":
+		var a struct {
+			Title string `json:"title"`
+		}
+		if err := json.Unmarshal(cmd.Args, &a); err != nil {
+			return nil, err
+		}
+		t, ok := h.app.(interface {
+			SetWindowTitle(label, title string) error
+		})
+		if !ok {
+			return nil, errors.New("runtime does not implement SetWindowTitle")
+		}
+		return nil, t.SetWindowTitle(label, a.Title)
 	case "open-window":
 		var a struct {
 			Label           string `json:"label"`
