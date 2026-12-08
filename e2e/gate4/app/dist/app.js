@@ -330,6 +330,16 @@
       return { ok: true };
     },
     lastMove: function () { return lastMove || { none: true }; },
+    // Window getters through the same commands @tauri-apps/api sends.
+    windowTitle: function () {
+      return T.invoke("plugin:window|title", { label: label }).then(function (t) { return { title: t }; });
+    },
+    setTitleViaApi: function (a) {
+      return T.invoke("plugin:window|set_title", { label: label, value: a.title }).then(function () { return { ok: true }; });
+    },
+    cursorPosition: function () {
+      return T.invoke("plugin:window|cursor_position").then(function (p) { return p; });
+    },
     clearText: function () { $("#text").value = ""; $("#paste").value = ""; return { ok: true }; }
   };
   G.listen("gate4:cmd", function (ev) {
@@ -340,6 +350,10 @@
       data = fn ? fn(p.args || {}) : { error: "unknown op " + p.op };
     } catch (err) {
       data = { error: String(err) };
+    }
+    if (data && typeof data.then === "function") {
+      data.then(function (v) { reply(p.id, v); }, function (err) { reply(p.id, { error: String(err) }); });
+      return;
     }
     reply(p.id, data);
   }).then(function () {

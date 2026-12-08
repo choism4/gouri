@@ -91,6 +91,8 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestTrayHoverEnterMoveLeave` (macOS) | pointer onto, across and off the tray icon | tray `Enter`, `Move`, `Leave` |
 | `TestGlobalShortcutPressReleaseOrder` (macOS) | Ctrl+Alt+Shift+Cmd+F12 ten times | `Pressed`/`Released` strictly alternating, no duplicates |
 | `TestGlobalShortcutExtendedKeys` (macOS) | Ctrl+Alt+Shift+Cmd+F13 and +Numpad7 | each registers and fires `Pressed`, `Released` |
+| `TestWindowTitleReadsNativeTitle` | none | `title()` returns a title the runtime set natively and one set with `set_title {label, value}` |
+| `TestCursorPositionFollowsPointer` | pointer moves over two elements | `cursorPosition()` equals the pointer in physical pixels, top-left origin |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
 ## Coordinates
