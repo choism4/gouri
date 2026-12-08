@@ -138,7 +138,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	for _, want := range []string{
 		"mainBinaryName", "build.features", "app.withGlobalTauri", "app.windows[0].fullscreen",
 		"app.windows[0].create", "app.windows[0].x", "app.security.capabilities",
-		"bundle.createUpdaterArtifacts", "plugins.shell",
+		"plugins.shell",
 	} {
 		if !strings.Contains(joined, want+" is not supported") {
 			t.Errorf("missing warning for %s in:\n%s", want, joined)
@@ -291,3 +291,24 @@ func TestTauriResourceDest(t *testing.T) {
 }
 
 func boolPtr(v bool) *bool { return &v }
+
+func TestTranslateCreateUpdaterArtifacts(t *testing.T) {
+	for raw, want := range map[string]core.UpdaterArtifacts{`true`: core.UpdaterArtifactsOn, `"v1Compatible"`: core.UpdaterArtifactsV1Compatible} {
+		conf := []byte(`{"productName":"U","version":"1.0.0","identifier":"com.example.u",
+  "app":{"windows":[{"title":"U"}]},
+  "bundle":{"createUpdaterArtifacts":` + raw + `},
+  "plugins":{"updater":{"pubkey":"PUB","endpoints":["https://example.com/latest.json"]}}}`)
+		cfg, out, warnings, err := TranslateConfigBytesWithJSON(conf, "u")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Bundle.CreateUpdaterArtifacts != want || !strings.Contains(string(out), `"createUpdaterArtifacts": `+raw) {
+			t.Fatalf("%s: translated to %v\n%s", raw, cfg.Bundle.CreateUpdaterArtifacts, out)
+		}
+		for _, w := range warnings {
+			if strings.Contains(w, "createUpdaterArtifacts") {
+				t.Fatalf("createUpdaterArtifacts reported as untranslated: %s", w)
+			}
+		}
+	}
+}

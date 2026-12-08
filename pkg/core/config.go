@@ -111,8 +111,51 @@ type BundleConfig struct {
 	// ExternalBin lists sidecar binaries like Tauri's bundle.externalBin: each entry is a
 	// path without the target suffix; `gouri build` copies "<path>-<rust-target-triple>"
 	// (plus ".exe" on Windows) next to the app executable as "<name>" (Contents/MacOS on macOS).
-	ExternalBin []string           `json:"externalBin,omitempty"`
-	MacOS       *MacOSBundleConfig `json:"macOS,omitempty"`
+	ExternalBin []string `json:"externalBin,omitempty"`
+	// CreateUpdaterArtifacts mirrors Tauri's bundle.createUpdaterArtifacts: true signs the
+	// updater artifacts with minisign, "v1Compatible" also wraps installers the way the
+	// Tauri v1 updater expects. It requires plugins.updater.pubkey.
+	CreateUpdaterArtifacts UpdaterArtifacts   `json:"createUpdaterArtifacts,omitempty"`
+	MacOS                  *MacOSBundleConfig `json:"macOS,omitempty"`
+}
+
+// UpdaterArtifacts is bundle.createUpdaterArtifacts: false, true, or "v1Compatible".
+type UpdaterArtifacts uint8
+
+const (
+	// UpdaterArtifactsOff creates no updater artifacts (Tauri's default).
+	UpdaterArtifactsOff UpdaterArtifacts = iota
+	// UpdaterArtifactsOn creates and signs artifacts for the Tauri v2 updater.
+	UpdaterArtifactsOn
+	// UpdaterArtifactsV1Compatible also creates the archives the Tauri v1 updater installs.
+	UpdaterArtifactsV1Compatible
+)
+
+// UnmarshalJSON accepts a boolean or the string "v1Compatible", like Tauri.
+func (u *UpdaterArtifacts) UnmarshalJSON(data []byte) error {
+	switch strings.TrimSpace(string(data)) {
+	case "true":
+		*u = UpdaterArtifactsOn
+	case "false", "null":
+		*u = UpdaterArtifactsOff
+	case `"v1Compatible"`:
+		*u = UpdaterArtifactsV1Compatible
+	default:
+		return fmt.Errorf("bundle.createUpdaterArtifacts must be true, false, or \"v1Compatible\", got %s", data)
+	}
+	return nil
+}
+
+// MarshalJSON writes the Tauri spelling.
+func (u UpdaterArtifacts) MarshalJSON() ([]byte, error) {
+	switch u {
+	case UpdaterArtifactsOn:
+		return []byte("true"), nil
+	case UpdaterArtifactsV1Compatible:
+		return []byte(`"v1Compatible"`), nil
+	default:
+		return []byte("false"), nil
+	}
 }
 
 // BundleResource maps a source file, directory, or glob pattern to an optional destination

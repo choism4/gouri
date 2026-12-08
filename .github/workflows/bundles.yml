@@ -1,0 +1,32 @@
+name: Bundles
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  updater-interop:
+    name: Updater artifacts vs tauri-plugin-updater (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Intel macOS gates PRs like ci.yml (#67); arm64 runners are often unavailable.
+        os: [macos-15-intel, ubuntu-latest]
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Updater signing interop (Tauri CLI keys, upstream verify code, gouri build artifacts)
+        shell: bash
+        run: bash scripts/updater_interop.sh
