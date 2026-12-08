@@ -21,6 +21,11 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// Re-executed native regression child (see native_regression_test.go); the
+	// parent test calls guitest.Require before starting it.
+	if os.Getenv(nativeChildEnv) != "" {
+		os.Exit(runNativeChild(os.Getenv(nativeChildEnv)))
+	}
 	switch os.Getenv("GOURI_DARWIN_SMOKE_CHILD") {
 	case "ipc":
 		os.Exit(runSmokeIPCChild())
