@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -21,6 +22,45 @@ func platformInstaller(*Plugin) InstallerFunc {
 	return func(ctx context.Context, artifactPath string, _ UpdateInfo) error {
 		return installLinux(ctx, artifactPath, os.Getenv("APPIMAGE"))
 	}
+}
+
+// installForRelaunch installs an update for InstallAndRelaunch on Linux: the AppImage
+// at target ($APPIMAGE when empty) is replaced, or the .deb/.rpm installed, as Install
+// does. It returns what to start again: target, else $APPIMAGE, else the running
+// executable.
+func installForRelaunch(_ swapConfig, artifactPath, target string) (string, bool, error) {
+	if target == "" {
+		target = os.Getenv("APPIMAGE")
+	}
+	if err := installLinux(context.Background(), artifactPath, target); err != nil {
+		return "", true, fmt.Errorf("updater: %w", err)
+	}
+	if target == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return "", true, fmt.Errorf("updater: installed, but the executable to relaunch is unknown: %w", err)
+		}
+		target = exe
+	}
+	return target, true, nil
+}
+
+// defaultRelaunchRunner starts targetApp with the current arguments once currentPID
+// has exited, as tauri's restart does after an update.
+func defaultRelaunchRunner(targetApp string, currentPID int) error {
+	return linuxRelaunch(targetApp, currentPID, os.Args[1:])
+}
+
+// linuxRelaunch spawns a helper in a new session (so it outlives the app and its
+// terminal) that waits for pid to exit and then execs app with args.
+func linuxRelaunch(app string, pid int, args []string) error {
+	script := `pid="$1"; app="$2"; shift 2; while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done; exec "$app" "$@"`
+	cmd := exec.Command("/bin/sh", append([]string{"-c", script, "_", strconv.Itoa(pid), app}, args...)...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }
 
 // installLinux mirrors tauri-plugin-updater's Linux install. Tauri picks the installer

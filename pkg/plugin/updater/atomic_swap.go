@@ -11,10 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -27,6 +24,7 @@ type swapConfig struct {
 	renameFunc     func(oldpath, newpath string) error
 	customRename   bool
 	relaunchRunner func(targetApp string, currentPID int) error
+	windows        WindowsConfig // installer mode and arguments for InstallAndRelaunch on Windows
 
 	// The fields below are fixed in production and replaced by tests.
 	swapFunc         func(staged, target string) error
@@ -64,6 +62,14 @@ func WithRelaunchRunner(fn func(targetApp string, currentPID int) error) SwapOpt
 		if fn != nil {
 			c.relaunchRunner = fn
 		}
+	}
+}
+
+// WithInstallerWindowsConfig sets the Windows install mode and extra installer
+// arguments InstallAndRelaunch uses on Windows (see WithWindowsConfig).
+func WithInstallerWindowsConfig(cfg WindowsConfig) SwapOption {
+	return func(c *swapConfig) {
+		c.windows = cfg
 	}
 }
 
@@ -320,17 +326,45 @@ func appleScriptString(s string) string {
 	return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
 }
 
-// InstallAndRelaunch performs InstallBundle followed by scheduling a detached relaunch
-// of targetApp after the current process exits.
+// InstallAndRelaunch installs the update and makes the app start again once the
+// current process has exited.
+//
+// For a ".app" targetApp (and always on macOS) it performs InstallBundle and then
+// schedules a detached relaunch of targetApp. Otherwise it installs the way
+// tauri-plugin-updater does on the current system:
+//
+//   - Windows: the NSIS or MSI installer (optionally inside a .zip) runs with the
+//     restart switches (NSIS /R, MSI AUTOLAUNCHAPP), so the installer starts the app
+//     again with the current arguments, and the process exits. targetApp is unused.
+//   - Linux: the AppImage at targetApp ($APPIMAGE when empty) is replaced, or a .deb
+//     or .rpm is installed, and then targetApp (the running executable when empty) is
+//     started with the current arguments once this process has exited.
 func InstallAndRelaunch(archivePath, targetApp string, opts ...SwapOption) error {
+	cfg := buildSwapConfig(opts)
+	relaunchTarget := filepath.Clean(strings.TrimSpace(targetApp))
+	if !strings.HasSuffix(strings.ToLower(relaunchTarget), ".app") {
+		target, handled, err := installForRelaunch(cfg, archivePath, strings.TrimSpace(targetApp))
+		if handled {
+			if err != nil {
+				return err
+			}
+			return scheduleRelaunch(cfg, target)
+		}
+	}
 	if err := InstallBundle(archivePath, targetApp, opts...); err != nil {
 		return err
 	}
-	cfg := buildSwapConfig(opts)
-	if cfg.relaunchRunner != nil {
-		if err := cfg.relaunchRunner(filepath.Clean(targetApp), os.Getpid()); err != nil {
-			return fmt.Errorf("updater: schedule relaunch for %q: %w", targetApp, err)
-		}
+	return scheduleRelaunch(cfg, relaunchTarget)
+}
+
+// scheduleRelaunch runs the relaunch runner for target; "" means the installer
+// relaunches the app itself.
+func scheduleRelaunch(cfg swapConfig, target string) error {
+	if cfg.relaunchRunner == nil || target == "" {
+		return nil
+	}
+	if err := cfg.relaunchRunner(target, os.Getpid()); err != nil {
+		return fmt.Errorf("updater: schedule relaunch for %q: %w", target, err)
 	}
 	return nil
 }
@@ -368,25 +402,6 @@ func appBundlePathFromExecutable(exePath string) string {
 		}
 		cur = parent
 	}
-}
-
-func defaultRelaunchRunner(targetApp string, currentPID int) error {
-	if runtime.GOOS != "darwin" {
-		return fmt.Errorf("detached .app relaunch requires macOS (current OS: %s)", runtime.GOOS)
-	}
-	// Spawn a detached POSIX helper that waits for currentPID to exit and then runs `open -n <targetApp>`.
-	script := `pid="$1"; app="$2"; while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done; open -n "$app"`
-	cmd := exec.Command("/bin/sh", "-c", script, "_", strconv.Itoa(currentPID), targetApp)
-	cmd.Stdin = nil
-	cmd.Stdout = nil
-	cmd.Stderr = nil
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	if cmd.Process != nil {
-		_ = cmd.Process.Release()
-	}
-	return nil
 }
 
 func extractUpdateArchive(archivePath, destDir string) error {

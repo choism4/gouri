@@ -1,0 +1,42 @@
+//go:build windows
+
+package updater
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+// InstallAndRelaunch on Windows runs the NSIS or MSI installer with the restart
+// switches, so the installer relaunches the app, and exits, as tauri-plugin-updater
+// does. Before the fix it treated the installer as a .app archive and failed.
+func TestInstallAndRelaunchRunsWindowsInstallerWithRestart(t *testing.T) {
+	l := captureLaunch(t)
+	origArgs := os.Args
+	os.Args = []string{origArgs[0], "--flag"}
+	defer func() { os.Args = origArgs }()
+
+	if err := InstallAndRelaunch(artifact(t, exeBytes), ""); err != nil {
+		t.Fatalf("InstallAndRelaunch(NSIS) = %v", err)
+	}
+	if want := `/P /UPDATE /R /ARGS --flag`; l.params != want {
+		t.Fatalf("NSIS params = %q, want %q", l.params, want)
+	}
+	if !l.exited {
+		t.Fatal("app did not exit after starting the installer")
+	}
+
+	l = captureLaunch(t)
+	t.Setenv("SYSTEMROOT", `C:\Windows`)
+	cfg := WindowsConfig{InstallMode: WindowsInstallQuiet}
+	if err := InstallAndRelaunch(artifact(t, msiBytes), "", WithInstallerWindowsConfig(cfg)); err != nil {
+		t.Fatalf("InstallAndRelaunch(MSI) = %v", err)
+	}
+	if l.file != `C:\Windows\System32\msiexec.exe` || !strings.Contains(l.params, "/quiet") || !strings.Contains(l.params, `AUTOLAUNCHAPP=True LAUNCHAPPARGS="--flag"`) {
+		t.Fatalf("msiexec launch = %q %q", l.file, l.params)
+	}
+	if !l.exited {
+		t.Fatal("app did not exit after starting msiexec")
+	}
+}
