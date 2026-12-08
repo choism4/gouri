@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -109,6 +110,10 @@ func TestFSPluginEnforcesCapabilityScope(t *testing.T) {
 		"hidden component":    {"path": filepath.Join(appData, ".cache", "c.txt")},
 		"scope dir sibling":   {"path": appData + "-sibling/x.txt"},
 		"camelCase alias too": {"path": filepath.Join(outside, "secret.txt"), "_cmd": "plugin:fs|readTextFile"},
+	}
+	if runtime.GOOS == "windows" {
+		// Tauri's require_literal_leading_dot defaults to false on Windows.
+		delete(denied, "hidden component")
 	}
 	for name, args := range denied {
 		cmd := "plugin:fs|read_text_file"

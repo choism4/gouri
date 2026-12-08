@@ -3,6 +3,7 @@ package plugin
 import (
 	"bufio"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,6 +21,30 @@ type baseDirEnv struct {
 	getenv     func(string) string
 	tempDir    func() string
 	executable func() (string, error)
+}
+
+// join, isAbs and clean apply the target OS's path rules, so the Linux and
+// macOS layouts resolve to slash-separated paths even when simulated on a
+// Windows host (in production goos is always the host OS).
+func (e baseDirEnv) join(elem ...string) string {
+	if e.goos == "windows" {
+		return filepath.Join(elem...)
+	}
+	return path.Join(elem...)
+}
+
+func (e baseDirEnv) isAbs(p string) bool {
+	if e.goos == "windows" {
+		return filepath.IsAbs(p)
+	}
+	return strings.HasPrefix(p, "/")
+}
+
+func (e baseDirEnv) clean(p string) string {
+	if e.goos == "windows" {
+		return filepath.Clean(p)
+	}
+	return path.Clean(p)
 }
 
 func hostBaseDirEnv() baseDirEnv {
@@ -59,7 +84,7 @@ func resolveTauriBaseDir(env baseDirEnv, identifier, resourceDir string, dir Bas
 		if err != nil {
 			return "", err
 		}
-		return filepath.Join(b, identifier), nil
+		return env.join(b, identifier), nil
 	}
 	if env.home == "" && dir != BaseDirTemp && dir != BaseDirResource && dir != BaseDirExecutable {
 		return "", codedErrf(ErrCodeUnknownPath, "home directory is unknown")
@@ -88,64 +113,64 @@ func resolveTauriBaseDir(env baseDirEnv, identifier, resourceDir string, dir Bas
 			return "", codedErrf(ErrCodeUnknownPath, "app log directory requires the app identifier")
 		}
 		if env.goos == "darwin" {
-			return filepath.Join(env.home, "Library", "Logs", identifier), nil
+			return env.join(env.home, "Library", "Logs", identifier), nil
 		}
 		local, err := resolveTauriBaseDir(env, identifier, resourceDir, BaseDirLocalData)
 		if err != nil {
 			return "", err
 		}
-		return filepath.Join(local, identifier, "logs"), nil
+		return env.join(local, identifier, "logs"), nil
 	}
 
 	switch env.goos {
 	case "darwin":
 		switch dir {
 		case BaseDirAudio:
-			return filepath.Join(env.home, "Music"), nil
+			return env.join(env.home, "Music"), nil
 		case BaseDirCache:
-			return filepath.Join(env.home, "Library", "Caches"), nil
+			return env.join(env.home, "Library", "Caches"), nil
 		case BaseDirConfig, BaseDirData, BaseDirLocalData:
-			return filepath.Join(env.home, "Library", "Application Support"), nil
+			return env.join(env.home, "Library", "Application Support"), nil
 		case BaseDirDesktop:
-			return filepath.Join(env.home, "Desktop"), nil
+			return env.join(env.home, "Desktop"), nil
 		case BaseDirDocument:
-			return filepath.Join(env.home, "Documents"), nil
+			return env.join(env.home, "Documents"), nil
 		case BaseDirDownload:
-			return filepath.Join(env.home, "Downloads"), nil
+			return env.join(env.home, "Downloads"), nil
 		case BaseDirFont:
-			return filepath.Join(env.home, "Library", "Fonts"), nil
+			return env.join(env.home, "Library", "Fonts"), nil
 		case BaseDirPicture:
-			return filepath.Join(env.home, "Pictures"), nil
+			return env.join(env.home, "Pictures"), nil
 		case BaseDirPublic:
-			return filepath.Join(env.home, "Public"), nil
+			return env.join(env.home, "Public"), nil
 		case BaseDirVideo:
-			return filepath.Join(env.home, "Movies"), nil
+			return env.join(env.home, "Movies"), nil
 		}
 		return unknown()
 	case "windows":
 		roaming := env.getenv("APPDATA")
 		if roaming == "" {
-			roaming = filepath.Join(env.home, "AppData", "Roaming")
+			roaming = env.join(env.home, "AppData", "Roaming")
 		}
 		local := env.getenv("LOCALAPPDATA")
 		if local == "" {
-			local = filepath.Join(env.home, "AppData", "Local")
+			local = env.join(env.home, "AppData", "Local")
 		}
 		switch dir {
 		case BaseDirAudio:
-			return filepath.Join(env.home, "Music"), nil
+			return env.join(env.home, "Music"), nil
 		case BaseDirCache, BaseDirLocalData:
 			return local, nil
 		case BaseDirConfig, BaseDirData:
 			return roaming, nil
 		case BaseDirDesktop:
-			return filepath.Join(env.home, "Desktop"), nil
+			return env.join(env.home, "Desktop"), nil
 		case BaseDirDocument:
-			return filepath.Join(env.home, "Documents"), nil
+			return env.join(env.home, "Documents"), nil
 		case BaseDirDownload:
-			return filepath.Join(env.home, "Downloads"), nil
+			return env.join(env.home, "Downloads"), nil
 		case BaseDirPicture:
-			return filepath.Join(env.home, "Pictures"), nil
+			return env.join(env.home, "Pictures"), nil
 		case BaseDirPublic:
 			public := env.getenv("PUBLIC")
 			if public == "" {
@@ -153,19 +178,19 @@ func resolveTauriBaseDir(env baseDirEnv, identifier, resourceDir string, dir Bas
 			}
 			return public, nil
 		case BaseDirTemplate:
-			return filepath.Join(roaming, "Microsoft", "Windows", "Templates"), nil
+			return env.join(roaming, "Microsoft", "Windows", "Templates"), nil
 		case BaseDirVideo:
-			return filepath.Join(env.home, "Videos"), nil
+			return env.join(env.home, "Videos"), nil
 		}
 		return unknown()
 	default: // Linux and other XDG systems
 		xdg := func(key, fallback string) string {
-			if v := env.getenv(key); filepath.IsAbs(v) {
+			if v := env.getenv(key); env.isAbs(v) {
 				return v
 			}
-			return filepath.Join(env.home, fallback)
+			return env.join(env.home, fallback)
 		}
-		data := xdg("XDG_DATA_HOME", filepath.Join(".local", "share"))
+		data := xdg("XDG_DATA_HOME", env.join(".local", "share"))
 		switch dir {
 		case BaseDirCache:
 			return xdg("XDG_CACHE_HOME", ".cache"), nil
@@ -174,14 +199,14 @@ func resolveTauriBaseDir(env baseDirEnv, identifier, resourceDir string, dir Bas
 		case BaseDirData, BaseDirLocalData:
 			return data, nil
 		case BaseDirExecutable:
-			if v := env.getenv("XDG_BIN_HOME"); filepath.IsAbs(v) {
+			if v := env.getenv("XDG_BIN_HOME"); env.isAbs(v) {
 				return v, nil
 			}
-			return filepath.Join(env.home, ".local", "bin"), nil
+			return env.join(env.home, ".local", "bin"), nil
 		case BaseDirFont:
-			return filepath.Join(data, "fonts"), nil
+			return env.join(data, "fonts"), nil
 		case BaseDirRuntime:
-			if v := env.getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(v) {
+			if v := env.getenv("XDG_RUNTIME_DIR"); env.isAbs(v) {
 				return v, nil
 			}
 			return unknown()
@@ -210,10 +235,10 @@ func resolveTauriBaseDir(env baseDirEnv, identifier, resourceDir string, dir Bas
 // point at $HOME itself are treated as unset.
 func xdgUserDir(env baseDirEnv, key string) (string, bool) {
 	cfg := env.getenv("XDG_CONFIG_HOME")
-	if !filepath.IsAbs(cfg) {
-		cfg = filepath.Join(env.home, ".config")
+	if !env.isAbs(cfg) {
+		cfg = env.join(env.home, ".config")
 	}
-	f, err := os.Open(filepath.Join(cfg, "user-dirs.dirs"))
+	f, err := os.Open(env.join(cfg, "user-dirs.dirs"))
 	if err != nil {
 		return "", false
 	}
@@ -228,13 +253,13 @@ func xdgUserDir(env baseDirEnv, key string) (string, bool) {
 		v = strings.Trim(strings.TrimSpace(v), `"`)
 		switch {
 		case strings.HasPrefix(v, "$HOME/"):
-			v = filepath.Join(env.home, strings.TrimPrefix(v, "$HOME/"))
+			v = env.join(env.home, strings.TrimPrefix(v, "$HOME/"))
 		case v == "$HOME":
 			return "", false
-		case !filepath.IsAbs(v):
+		case !env.isAbs(v):
 			return "", false
 		}
-		if filepath.Clean(v) == filepath.Clean(env.home) {
+		if env.clean(v) == env.clean(env.home) {
 			return "", false
 		}
 		return v, true
