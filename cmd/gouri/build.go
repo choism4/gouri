@@ -37,6 +37,8 @@ type BuildReport struct {
 	IconBundled        bool     `json:"iconBundled"`
 	FrameworksBundled  []string `json:"frameworksBundled,omitempty"`
 	ResourcesBundled   []string `json:"resourcesBundled,omitempty"`
+	SidecarsBundled    []string `json:"sidecarsBundled,omitempty"`
+	WindowsResources   string   `json:"windowsResources,omitempty"`
 	SigningIdentity    string   `json:"signingIdentity,omitempty"`
 	Signed             bool     `json:"signed,omitempty"`
 	DMGPath            string   `json:"dmgPath,omitempty"`
@@ -190,6 +192,11 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		return fmt.Errorf("bundle resources: %w", err)
 	}
 
+	sidecarsBundled, err := bundleExternalBins(absDir, cfg, macOSPath, binaryName, "darwin", resolveTargetArch())
+	if err != nil {
+		return fmt.Errorf("bundle externalBin: %w", err)
+	}
+
 	plistContent, err := renderInfoPlistWithDir(absDir, cfg, binaryName, iconBundled)
 	if err != nil {
 		return fmt.Errorf("render Info.plist: %w", err)
@@ -266,6 +273,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		IconBundled:        iconBundled,
 		FrameworksBundled:  frameworksBundled,
 		ResourcesBundled:   resourcesBundled,
+		SidecarsBundled:    sidecarsBundled,
 		Signed:             signed,
 		DMGPath:            dmgPath,
 		Notarized:          notarized,
@@ -292,6 +300,9 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 	if len(resourcesBundled) > 0 {
 		fmt.Fprintf(stdout, "  Resources:  %s\n", strings.Join(resourcesBundled, ", "))
 	}
+	if len(sidecarsBundled) > 0 {
+		fmt.Fprintf(stdout, "  Sidecars:   %s\n", strings.Join(sidecarsBundled, ", "))
+	}
 	if signed {
 		fmt.Fprintf(stdout, "  Signed:  %s\n", report.SigningIdentity)
 	}
@@ -313,7 +324,13 @@ func goBuildArgs(projectDir, outputBin string, release bool) []string {
 		args = append(args, "-mod=mod")
 	}
 	if release {
-		args = append(args, "-trimpath", "-ldflags=-s -w")
+		ldflags := "-s -w"
+		if resolveTargetOS() == "windows" {
+			// GUI subsystem, like Tauri's release `windows_subsystem = "windows"`: without it
+			// every launch of the packaged app also opens a console window.
+			ldflags += " -H=windowsgui"
+		}
+		args = append(args, "-trimpath", "-ldflags="+ldflags)
 	}
 	args = append(args, "-o", outputBin, ".")
 	return args
@@ -465,10 +482,16 @@ func upsertEnv(env []string, key, value string) []string {
 }
 
 func bundleResources(appDir string, cfg core.Config, contentsDir string) ([]string, error) {
+	return bundleResourcesTo(appDir, cfg, filepath.Join(contentsDir, "Resources"))
+}
+
+// bundleResourcesTo copies bundle.resources into resourcesRoot: Contents/Resources on macOS,
+// and the executable's directory on Windows and Linux (Tauri's resource_dir there).
+func bundleResourcesTo(appDir string, cfg core.Config, resourcesRoot string) ([]string, error) {
 	if len(cfg.Bundle.Resources) == 0 {
 		return nil, nil
 	}
-	resourcesRoot := filepath.Clean(filepath.Join(contentsDir, "Resources"))
+	resourcesRoot = filepath.Clean(resourcesRoot)
 	if err := os.MkdirAll(resourcesRoot, 0o755); err != nil {
 		return nil, fmt.Errorf("create Resources dir: %w", err)
 	}

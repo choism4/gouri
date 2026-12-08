@@ -159,7 +159,7 @@ gouri dev --dir ./my-app --smoke-test
 # Launch a live window with watch-mode rebuilds
 gouri dev --dir ./my-app
 
-# Package a stripped native bundle (macOS .app, Windows .exe, Linux ELF + .desktop)
+# Package a stripped native bundle (macOS .app, Windows GUI .exe with icon/version/manifest, Linux ELF + .desktop)
 gouri build --dir ./my-app
 ```
 

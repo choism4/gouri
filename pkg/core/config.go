@@ -105,10 +105,14 @@ type UpdaterWindowsConfig struct {
 // BundleConfig configures application bundle resources such as icons, native frameworks,
 // extra resources, and platform-specific bundle metadata.
 type BundleConfig struct {
-	Icon       []string           `json:"icon,omitempty"`
-	Frameworks []string           `json:"frameworks,omitempty"`
-	Resources  BundleResources    `json:"resources,omitempty"`
-	MacOS      *MacOSBundleConfig `json:"macOS,omitempty"`
+	Icon       []string        `json:"icon,omitempty"`
+	Frameworks []string        `json:"frameworks,omitempty"`
+	Resources  BundleResources `json:"resources,omitempty"`
+	// ExternalBin lists sidecar binaries like Tauri's bundle.externalBin: each entry is a
+	// path without the target suffix; `gouri build` copies "<path>-<rust-target-triple>"
+	// (plus ".exe" on Windows) next to the app executable as "<name>" (Contents/MacOS on macOS).
+	ExternalBin []string           `json:"externalBin,omitempty"`
+	MacOS       *MacOSBundleConfig `json:"macOS,omitempty"`
 }
 
 // BundleResource maps a source file, directory, or glob pattern to an optional destination

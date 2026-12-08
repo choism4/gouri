@@ -166,7 +166,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"windows":         {Elem: tauriWindowSpec},
 		"security":        {Children: keys("csp")},
 	}},
-	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks"), map[string]*tauriKeySpec{
+	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin"), map[string]*tauriKeySpec{
 		"macOS": tauriMacOSBundleSpec,
 	})},
 	"plugins": {Children: map[string]*tauriKeySpec{
@@ -223,7 +223,6 @@ var tauriKeyHints = map[string]string{
 	"app.trayIcon":                  "configure the tray at runtime with pkg/plugin/tray",
 	"app.macOSPrivateApi":           "macOS private APIs are not enabled",
 	"app.windows[].create":          "Gouri creates every configured window at startup",
-	"bundle.externalBin":            "sidecar binaries are not bundled",
 	"bundle.createUpdaterArtifacts": "gouri build does not emit updater archives or .sig files",
 	"bundle.targets":                "gouri build emits a macOS .app (+ optional .dmg), a Windows .exe folder, or a Linux folder with a .desktop entry",
 	"bundle.fileAssociations":       "file associations are not registered",

@@ -33,13 +33,27 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, 
 	if err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
-	if err := runGoBuild(absDir, binaryPath, true); err != nil {
+	var winResources string
+	if err := withWindowsResources(absDir, cfg, resolveTargetArch(), func(summary string) error {
+		winResources = summary
+		return runGoBuild(absDir, binaryPath, true)
+	}); err != nil {
 		return err
 	}
 
 	dllsBundled, err := bundleWindowsDLLs(absDir, cfg, resolvedOut)
 	if err != nil {
 		return fmt.Errorf("bundle Windows DLLs: %w", err)
+	}
+
+	// Tauri's resource_dir on Windows is the executable's directory.
+	resourcesBundled, err := bundleResourcesTo(absDir, cfg, resolvedOut)
+	if err != nil {
+		return fmt.Errorf("bundle resources: %w", err)
+	}
+	sidecarsBundled, err := bundleExternalBins(absDir, cfg, resolvedOut, binaryName, "windows", resolveTargetArch())
+	if err != nil {
+		return fmt.Errorf("bundle externalBin: %w", err)
 	}
 
 	info, err := os.Stat(binaryPath)
@@ -57,6 +71,10 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, 
 		BuildDurationMs:    time.Since(start).Milliseconds(),
 		FrontendDistSynced: synced,
 		FrameworksBundled:  dllsBundled,
+		ResourcesBundled:   resourcesBundled,
+		SidecarsBundled:    sidecarsBundled,
+		WindowsResources:   winResources,
+		IconBundled:        strings.HasPrefix(winResources, "icon "),
 	}
 
 	if jsonOut {
@@ -68,8 +86,15 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, 
 	if synced {
 		fmt.Fprintf(stdout, "  Synced:  %s -> %s\n", syncedFrom, filepath.Join(absDir, "dist"))
 	}
+	fmt.Fprintf(stdout, "  Win32 resources: %s\n", winResources)
 	if len(dllsBundled) > 0 {
 		fmt.Fprintf(stdout, "  DLLs:    %s\n", strings.Join(dllsBundled, ", "))
+	}
+	if len(resourcesBundled) > 0 {
+		fmt.Fprintf(stdout, "  Resources: %s\n", strings.Join(resourcesBundled, ", "))
+	}
+	if len(sidecarsBundled) > 0 {
+		fmt.Fprintf(stdout, "  Sidecars:  %s\n", strings.Join(sidecarsBundled, ", "))
 	}
 	fmt.Fprintf(stdout, "  Output:  %s\n", report.BundlePath)
 	fmt.Fprintf(stdout, "  Binary:  %s (%d bytes)\n", report.BinaryPath, report.BinaryBytes)
