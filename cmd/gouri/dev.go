@@ -110,9 +110,25 @@ func (p devProject) build(binPath string) error {
 	if _, _, err := syncFrontendAssets(p.dir, cfg.Build, p.requireDist); err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
-	return withCLIOverrideFile(p.dir, cliPatch, func() error {
+	if err := withCLIOverrideFile(p.dir, cliPatch, func() error {
 		return runGoBuild(p.dir, binPath, false)
-	})
+	}); err != nil {
+		return err
+	}
+	// Like tauri dev (which copies them into target/debug), resources and sidecars sit next
+	// to the dev executable, where resolveResource and sidecar lookups find them.
+	binDir := filepath.Dir(binPath)
+	claims := outputClaims{}
+	if err := claims.claim(binPath, "the app executable"); err != nil {
+		return err
+	}
+	if _, err := bundleResourcesTo(p.dir, cfg, binDir, claims); err != nil {
+		return fmt.Errorf("copy bundle.resources for dev: %w", err)
+	}
+	if _, err := bundleExternalBins(p.dir, cfg, binDir, filepath.Base(binPath), runtime.GOOS, runtime.GOARCH, claims); err != nil {
+		return fmt.Errorf("copy externalBin for dev: %w", err)
+	}
+	return nil
 }
 
 // devFrontendSession tracks the frontend side of `gouri dev`: the beforeDevCommand process

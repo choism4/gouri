@@ -986,8 +986,9 @@ func TestPathPluginIPC(t *testing.T) {
 	}
 
 	// On Windows and Linux `gouri build` bundles resources next to the executable (Tauri's
-	// Windows resource_dir), so resolve_resource must look there.
-	for _, goos := range []string{"windows", "linux"} {
+	// Windows resource_dir), so resolve_resource must look there. The same holds on macOS
+	// for an executable outside a .app (gouri dev copies resources next to its binary).
+	for _, goos := range []string{"windows", "linux", "darwin"} {
 		exeRouter := ipc.NewRouter()
 		exePathPlugin := plugin.NewPathPlugin(plugin.WithPathGOOS(goos), plugin.WithPathExecutableResolver(func() (string, error) {
 			return filepath.FromSlash("/opt/AcmeApp/AcmeApp"), nil

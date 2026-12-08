@@ -46,12 +46,19 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, 
 		return fmt.Errorf("bundle Windows DLLs: %w", err)
 	}
 
+	claims := outputClaims{}
+	if err := claims.claim(binaryPath, "the app executable"); err != nil {
+		return err
+	}
+	if err := claims.claimAll(dllsBundled, "a bundled DLL"); err != nil {
+		return err
+	}
 	// Tauri's resource_dir on Windows is the executable's directory.
-	resourcesBundled, err := bundleResourcesTo(absDir, cfg, resolvedOut)
+	resourcesBundled, err := bundleResourcesTo(absDir, cfg, resolvedOut, claims)
 	if err != nil {
 		return fmt.Errorf("bundle resources: %w", err)
 	}
-	sidecarsBundled, err := bundleExternalBins(absDir, cfg, resolvedOut, binaryName, "windows", resolveTargetArch())
+	sidecarsBundled, err := bundleExternalBins(absDir, cfg, resolvedOut, binaryName, "windows", resolveTargetArch(), claims)
 	if err != nil {
 		return fmt.Errorf("bundle externalBin: %w", err)
 	}

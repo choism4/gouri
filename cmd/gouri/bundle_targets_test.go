@@ -256,6 +256,31 @@ func TestWindowsIconFromPNGsAndExistingSyso(t *testing.T) {
 		t.Fatalf("512px PNG must be downscaled to 256px, got %+v %v", cfg, err)
 	}
 
+	// A .syso for another architecture and a stale gouri .syso from an interrupted arm64
+	// build do not link into an amd64 exe, so gouri still embeds its own resources.
+	for _, name := range []string{"rsrc_windows_386.syso", winSysoName("arm64")} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("other"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ownSyso []byte
+	if err := withWindowsResources(dir, core.Config{ProductName: "A", Identifier: "com.example.a", Version: "1.0.0"}, "amd64", func(s string) error {
+		if strings.Contains(s, "app-provided") {
+			t.Fatalf("a 386 .syso must not count as app-provided for amd64: %q", s)
+		}
+		var err error
+		ownSyso, err = os.ReadFile(filepath.Join(dir, winSysoName("amd64")))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ownSyso) == 0 {
+		t.Fatal("gouri did not write its own .syso")
+	}
+	if _, err := os.Stat(filepath.Join(dir, winSysoName("arm64"))); !os.IsNotExist(err) {
+		t.Fatal("a stale gouri .syso for another arch must be removed")
+	}
+
 	if err := os.WriteFile(filepath.Join(dir, "rsrc_windows_amd64.syso"), []byte("user"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -271,6 +296,26 @@ func TestWindowsIconFromPNGsAndExistingSyso(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, winSysoName("amd64"))); !os.IsNotExist(err) {
 		t.Fatal("gouri must not add a second .rsrc next to an app-provided .syso")
+	}
+}
+
+func TestSysoLinksFor(t *testing.T) {
+	for name, want := range map[string]bool{
+		"rsrc.syso":                        true,
+		"rsrc_windows.syso":                true,
+		"rsrc_linux.syso":                  false,
+		"rsrc_amd64.syso":                  true,
+		"rsrc_386.syso":                    false,
+		"rsrc_windows_amd64.syso":          true,
+		"rsrc_windows_arm64.syso":          false,
+		"windows_amd64.syso":               true, // text before the first "_" is ignored: arch-only
+		"windows_386.syso":                 false,
+		"my_icon_windows_amd64.syso":       true,
+		"zz_gouri_rsrc_windows_arm64.syso": false,
+	} {
+		if got := sysoLinksFor(name, "windows", "amd64"); got != want {
+			t.Errorf("sysoLinksFor(%q) = %v, want %v", name, got, want)
+		}
 	}
 }
 
@@ -432,5 +477,110 @@ func TestBuildMacOSBundlesRealSidecarAndVerifiesSignature(t *testing.T) {
 	}
 	if out, err := exec.Command(sidecar).CombinedOutput(); err != nil || !strings.Contains(string(out), "hello") {
 		t.Fatalf("bundled sidecar does not run: %v\n%s", err, out)
+	}
+}
+
+// Resources and sidecars share the executable's directory on Windows and Linux; one that
+// would overwrite a file the build wrote (or each other) is an error, not a silent clobber.
+func TestBundleOutputCollisionsAreRejected(t *testing.T) {
+	appDir := t.TempDir()
+	out := filepath.Join(t.TempDir(), "out")
+	writeTestFile(t, filepath.Join(appDir, "assets", "loader.dll"), "resource bytes")
+	writeTestFile(t, filepath.Join(appDir, "assets", "dir", "app.desktop"), "nested")
+	writeTestFile(t, filepath.Join(appDir, "assets", "tree", "sub", "app"), "nested in a directory resource")
+	triple, err := goTargetTriple("linux", "amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(appDir, "binaries", "loader.dll-"+triple), "sidecar")
+
+	newClaims := func() outputClaims {
+		c := outputClaims{}
+		if err := c.claim(filepath.Join(out, "app"), "the app executable"); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.claim(filepath.Join(out, "app.desktop"), "the .desktop entry"); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.claimAll([]string{filepath.Join(out, "WebView2Loader.dll")}, "a bundled DLL"); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	// A file resource mapped onto a DLL the build bundled (case-insensitively).
+	cfg := core.Config{Bundle: core.BundleConfig{Resources: core.BundleResources{{Source: "assets/loader.dll", Dest: "webview2loader.DLL"}}}}
+	if _, err := bundleResourcesTo(appDir, cfg, out, newClaims()); err == nil || !strings.Contains(err.Error(), "would overwrite") {
+		t.Fatalf("expected a collision with the bundled DLL, got %v", err)
+	}
+	// A glob resource whose match lands on the .desktop entry.
+	cfg = core.Config{Bundle: core.BundleConfig{Resources: core.BundleResources{{Source: "assets/dir/*", Dest: "./"}}}}
+	if _, err := bundleResourcesTo(appDir, cfg, out, newClaims()); err == nil || !strings.Contains(err.Error(), ".desktop entry") {
+		t.Fatalf("expected a collision with the .desktop entry, got %v", err)
+	}
+	// A directory resource whose files land on the executable.
+	cfg = core.Config{Bundle: core.BundleConfig{Resources: core.BundleResources{{Source: "assets/tree/sub", Dest: "."}}}}
+	if _, err := bundleResourcesTo(appDir, cfg, filepath.Dir(out), newClaimsAt(t, filepath.Join(filepath.Dir(out), "sub"))); err == nil || !strings.Contains(err.Error(), "app executable") {
+		t.Fatalf("expected a directory resource to collide with the executable, got %v", err)
+	}
+	// A sidecar with the same name as a resource.
+	claims := newClaims()
+	cfg = core.Config{Bundle: core.BundleConfig{
+		Resources:   core.BundleResources{{Source: "assets/loader.dll", Dest: "loader.dll"}},
+		ExternalBin: []string{"binaries/loader.dll"},
+	}}
+	if _, err := bundleResourcesTo(appDir, cfg, out, claims); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bundleExternalBins(appDir, cfg, out, "app", "linux", "amd64", claims); err == nil || !strings.Contains(err.Error(), "bundle.resources") {
+		t.Fatalf("expected the sidecar to collide with the resource, got %v", err)
+	}
+}
+
+func newClaimsAt(t *testing.T, dir string) outputClaims {
+	t.Helper()
+	c := outputClaims{}
+	if err := c.claim(filepath.Join(dir, "app"), "the app executable"); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func writeTestFile(t *testing.T, p, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// gouri dev runs the app from a temp dir; like tauri dev (target/debug), resources and
+// sidecars are copied next to that binary so resolveResource and sidecars work in dev.
+func TestDevBuildCopiesResourcesAndSidecarsNextToBinary(t *testing.T) {
+	projectDir := copySmokeApp(t, "dev-res", map[string]any{
+		"bundle": map[string]any{
+			"resources":   map[string]string{"assets/model.bin": "models/model.bin"},
+			"externalBin": []string{"binaries/helper"},
+		},
+	})
+	triple, err := goTargetTriple(runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(projectDir, "assets", "model.bin"), "model")
+	writeTestFile(t, filepath.Join(projectDir, "binaries", "helper-"+triple+hostExeSuffix()), "sidecar")
+	t.Setenv("GOOS", "")
+	t.Setenv("GOARCH", "")
+	binPath := filepath.Join(t.TempDir(), "gouri-dev-app"+hostExeSuffix())
+	if err := (devProject{dir: projectDir, requireDist: true}).build(binPath); err != nil {
+		t.Fatalf("dev build: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(filepath.Dir(binPath), "models", "model.bin")); err != nil || string(got) != "model" {
+		t.Fatalf("resource not next to the dev binary: %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(binPath), "helper"+hostExeSuffix())); err != nil {
+		t.Fatalf("sidecar not next to the dev binary: %v", err)
 	}
 }

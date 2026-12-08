@@ -187,12 +187,21 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		return fmt.Errorf("bundle frameworks: %w", err)
 	}
 
-	resourcesBundled, err := bundleResources(absDir, cfg, contentsPath)
+	claims := outputClaims{}
+	if err := claims.claim(binaryPath, "the app executable"); err != nil {
+		return err
+	}
+	if iconBundled {
+		if err := claims.claim(iconFile, "the app icon"); err != nil {
+			return err
+		}
+	}
+	resourcesBundled, err := bundleResources(absDir, cfg, contentsPath, claims)
 	if err != nil {
 		return fmt.Errorf("bundle resources: %w", err)
 	}
 
-	sidecarsBundled, err := bundleExternalBins(absDir, cfg, macOSPath, binaryName, "darwin", resolveTargetArch())
+	sidecarsBundled, err := bundleExternalBins(absDir, cfg, macOSPath, binaryName, "darwin", resolveTargetArch(), claims)
 	if err != nil {
 		return fmt.Errorf("bundle externalBin: %w", err)
 	}
@@ -481,13 +490,13 @@ func upsertEnv(env []string, key, value string) []string {
 	return out
 }
 
-func bundleResources(appDir string, cfg core.Config, contentsDir string) ([]string, error) {
-	return bundleResourcesTo(appDir, cfg, filepath.Join(contentsDir, "Resources"))
+func bundleResources(appDir string, cfg core.Config, contentsDir string, claims outputClaims) ([]string, error) {
+	return bundleResourcesTo(appDir, cfg, filepath.Join(contentsDir, "Resources"), claims)
 }
 
 // bundleResourcesTo copies bundle.resources into resourcesRoot: Contents/Resources on macOS,
 // and the executable's directory on Windows and Linux (Tauri's resource_dir there).
-func bundleResourcesTo(appDir string, cfg core.Config, resourcesRoot string) ([]string, error) {
+func bundleResourcesTo(appDir string, cfg core.Config, resourcesRoot string, claims outputClaims) ([]string, error) {
 	if len(cfg.Bundle.Resources) == 0 {
 		return nil, nil
 	}
@@ -546,6 +555,9 @@ func bundleResourcesTo(appDir string, cfg core.Config, resourcesRoot string) ([]
 		for _, srcPath := range matches {
 			dstPath, err := resolveResourceDestination(appDir, resourcesRoot, srcPath, entry.Dest, isGlob)
 			if err != nil {
+				return nil, err
+			}
+			if err := claims.claimCopy(srcPath, dstPath, fmt.Sprintf("bundle.resources %q", rawSrc)); err != nil {
 				return nil, err
 			}
 			if err := copyPathPreservingSymlinks(srcPath, dstPath); err != nil {

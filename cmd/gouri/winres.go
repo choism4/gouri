@@ -503,15 +503,22 @@ func encodeWindowsSyso(resources []winResource, goarch string) ([]byte, error) {
 // says so instead of embedding a second, conflicting .rsrc section.
 func withWindowsResources(appDir string, cfg core.Config, goarch string, fn func(summary string) error) error {
 	sysoPath := filepath.Join(appDir, winSysoName(goarch))
-	if err := os.Remove(sysoPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove stale %s: %w", filepath.Base(sysoPath), err)
-	}
-	if existing, _ := filepath.Glob(filepath.Join(appDir, "*.syso")); len(existing) > 0 {
-		names := make([]string, len(existing))
-		for i, e := range existing {
-			names[i] = filepath.Base(e)
+	// Remove every leftover gouri .syso (an interrupted build for any GOARCH).
+	stale, _ := filepath.Glob(filepath.Join(appDir, "zz_gouri_rsrc_windows_*.syso"))
+	for _, p := range stale {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove stale %s: %w", filepath.Base(p), err)
 		}
-		return fn("app-provided " + strings.Join(names, ", ") + " (gouri build did not embed its own icon/version/manifest)")
+	}
+	existing, _ := filepath.Glob(filepath.Join(appDir, "*.syso"))
+	var linked []string
+	for _, e := range existing {
+		if sysoLinksFor(filepath.Base(e), "windows", goarch) {
+			linked = append(linked, filepath.Base(e))
+		}
+	}
+	if len(linked) > 0 {
+		return fn("app-provided " + strings.Join(linked, ", ") + " (gouri build did not embed its own icon/version/manifest)")
 	}
 	resources, iconSrc, err := buildWindowsResources(appDir, cfg)
 	if err != nil {
@@ -532,6 +539,39 @@ func withWindowsResources(appDir string, cfg core.Config, goarch string, fn func
 		summary = "no .ico/.png icon found; " + summary
 	}
 	return fn(summary)
+}
+
+// sysoLinksFor reports whether the Go linker would link the .syso file name for goos/goarch,
+// following the go/build file name constraints (*_GOOS, *_GOARCH, *_GOOS_GOARCH).
+func sysoLinksFor(name, goos, goarch string) bool {
+	parts := strings.Split(strings.TrimSuffix(name, ".syso"), "_")
+	n := len(parts)
+	if n >= 3 && knownGOOS[parts[n-2]] && knownGOARCH[parts[n-1]] {
+		return parts[n-2] == goos && parts[n-1] == goarch
+	}
+	if n >= 2 && knownGOOS[parts[n-1]] {
+		return parts[n-1] == goos
+	}
+	if n >= 2 && knownGOARCH[parts[n-1]] {
+		return parts[n-1] == goarch
+	}
+	return true
+}
+
+// knownGOOS and knownGOARCH are go/build's lists of recognised file name suffixes.
+var knownGOOS = setOf("aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "js",
+	"linux", "nacl", "netbsd", "openbsd", "plan9", "solaris", "wasip1", "windows", "zos")
+
+var knownGOARCH = setOf("386", "amd64", "amd64p32", "arm", "armbe", "arm64", "arm64be", "loong64", "mips",
+	"mipsle", "mips64", "mips64le", "mips64p32", "mips64p32le", "ppc", "ppc64", "ppc64le", "riscv",
+	"riscv64", "s390", "s390x", "sparc", "sparc64", "wasm")
+
+func setOf(names ...string) map[string]bool {
+	m := make(map[string]bool, len(names))
+	for _, n := range names {
+		m[n] = true
+	}
+	return m
 }
 
 func winSysoName(goarch string) string {

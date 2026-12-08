@@ -48,17 +48,32 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, st
 		return fmt.Errorf("bundle shared libraries: %w", err)
 	}
 
+	desktopPath := filepath.Join(bundlePath, binaryName+".desktop")
+	claims := outputClaims{}
+	if err := claims.claim(binaryPath, "the app executable"); err != nil {
+		return err
+	}
+	if err := claims.claim(desktopPath, "the .desktop entry"); err != nil {
+		return err
+	}
+	if iconBundled {
+		if err := claims.claim(iconFile, "the app icon"); err != nil {
+			return err
+		}
+	}
+	if err := claims.claimAll(libsBundled, "a bundled shared library"); err != nil {
+		return err
+	}
 	// Resources and sidecars sit next to the executable (Gouri's resource dir off macOS).
-	resourcesBundled, err := bundleResourcesTo(absDir, cfg, bundlePath)
+	resourcesBundled, err := bundleResourcesTo(absDir, cfg, bundlePath, claims)
 	if err != nil {
 		return fmt.Errorf("bundle resources: %w", err)
 	}
-	sidecarsBundled, err := bundleExternalBins(absDir, cfg, bundlePath, binaryName, "linux", resolveTargetArch())
+	sidecarsBundled, err := bundleExternalBins(absDir, cfg, bundlePath, binaryName, "linux", resolveTargetArch(), claims)
 	if err != nil {
 		return fmt.Errorf("bundle externalBin: %w", err)
 	}
 
-	desktopPath := filepath.Join(bundlePath, binaryName+".desktop")
 	desktopContent := renderLinuxDesktopEntry(cfg, binaryPath, iconFile)
 	if err := os.WriteFile(desktopPath, []byte(desktopContent), 0o644); err != nil {
 		return fmt.Errorf("write .desktop entry: %w", err)

@@ -14,7 +14,7 @@ import (
 // "<entry>-<rust-target-triple>" (+ ".exe" on Windows) and the bundled file is
 // "<basename(entry)>" (+ ".exe"), so tauri-plugin-shell style sidecar lookups next to the
 // main executable keep working. A missing per-target binary is an error, as in tauri build.
-func bundleExternalBins(appDir string, cfg core.Config, destDir, mainBinary, goos, goarch string) ([]string, error) {
+func bundleExternalBins(appDir string, cfg core.Config, destDir, mainBinary, goos, goarch string, claims outputClaims) ([]string, error) {
 	if len(cfg.Bundle.ExternalBin) == 0 {
 		return nil, nil
 	}
@@ -57,6 +57,9 @@ func bundleExternalBins(appDir string, cfg core.Config, destDir, mainBinary, goo
 		}
 		seen[strings.ToLower(name)] = entry
 		dst := filepath.Join(destDir, name)
+		if err := claims.claim(dst, fmt.Sprintf("externalBin %q", entry)); err != nil {
+			return nil, err
+		}
 		if err := copyRegularFile(src, dst); err != nil {
 			return nil, fmt.Errorf("copy externalBin %q: %w", entry, err)
 		}

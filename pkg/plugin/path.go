@@ -371,14 +371,12 @@ func (p *PathPlugin) resolveResourceBaseDir() (string, error) {
 		// are bundled next to the executable; `gouri build` copies bundle.resources there.
 		return binDir, nil
 	}
-	switch filepath.Base(binDir) {
-	case "MacOS":
+	// Inside a .app bundle the resources are in Contents/Resources; an executable outside a
+	// bundle (gouri dev) uses its own directory, like Tauri's resource_dir in development.
+	if filepath.Base(binDir) == "MacOS" && filepath.Base(filepath.Dir(binDir)) == "Contents" {
 		return filepath.Join(filepath.Dir(binDir), "Resources"), nil
-	case "Contents":
-		return filepath.Join(binDir, "Resources"), nil
-	default:
-		return filepath.Join(binDir, "Contents", "Resources"), nil
 	}
+	return binDir, nil
 }
 
 func decodeResolveResourcePath(payload json.RawMessage) (string, error) {
