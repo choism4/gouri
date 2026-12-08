@@ -22,7 +22,7 @@ import (
 
 const (
 	defaultGouriBaseURL  = "gouri://localhost/"
-	defaultGouriEntryURL = "gouri://localhost/index.html"
+	defaultGouriEntryURL = "gouri://localhost/"
 )
 
 // SchemeTask represents an active custom URL scheme request from WebKitGTK

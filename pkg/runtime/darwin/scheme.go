@@ -552,6 +552,11 @@ func (p *fsAssetProvider) ServeAsset(assetPath string) ([]byte, string, error) {
 	}
 	data, err := fs.ReadFile(p.fsys, clean)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) && path.Ext(clean) == "" {
+			if fallback, ferr := fs.ReadFile(p.fsys, "index.html"); ferr == nil {
+				return fallback, "text/html; charset=utf-8", nil
+			}
+		}
 		return nil, "", err
 	}
 	return data, mime.TypeByExtension(path.Ext(clean)), nil

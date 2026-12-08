@@ -19,7 +19,7 @@ import (
 
 const (
 	defaultGouriBaseURL  = "gouri://localhost/"
-	defaultGouriEntryURL = "gouri://localhost/index.html"
+	defaultGouriEntryURL = "gouri://localhost/"
 )
 
 const defaultWindowsInternalsScript = `(function() {

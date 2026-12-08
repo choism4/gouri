@@ -294,7 +294,7 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 
 const (
 	defaultGouriBaseURL  = "gouri://localhost/"
-	defaultGouriEntryURL = "gouri://localhost/index.html"
+	defaultGouriEntryURL = "gouri://localhost/"
 )
 
 // resolveInitialURL determines the initial URL to load for a newly created window.
