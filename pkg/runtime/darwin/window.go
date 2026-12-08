@@ -47,10 +47,51 @@ var ErrWindowClosed = errors.New("darwin: window is closed")
 var _ core.Window = (*Window)(nil)
 
 const defaultInternalsScript = `(function() {
+  function encodeBytesBase64(bytes) {
+    const chunkSize = 0x8000;
+    const parts = [];
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + chunkSize, bytes.length))));
+    }
+    return btoa(parts.join(""));
+  }
+  function decodeBase64ToArrayBuffer(b64) {
+    if (!b64) return new ArrayBuffer(0);
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out.buffer;
+  }
+  function normalizeHeaders(raw) {
+    if (!raw) return null;
+    const out = {};
+    let hasAny = false;
+    if (typeof Headers !== "undefined" && raw instanceof Headers) {
+      raw.forEach(function(val, key) { out[String(key)] = String(val); hasAny = true; });
+    } else if (Array.isArray(raw)) {
+      for (let i = 0; i < raw.length; i++) {
+        if (Array.isArray(raw[i]) && raw[i].length >= 2) {
+          out[String(raw[i][0])] = String(raw[i][1]);
+          hasAny = true;
+        }
+      }
+    } else if (typeof raw === "object") {
+      for (const k of Object.keys(raw)) {
+        if (raw[k] !== undefined && raw[k] !== null) {
+          out[String(k)] = String(raw[k]);
+          hasAny = true;
+        }
+      }
+    }
+    return hasAny ? out : null;
+  }
   if (!window.__GOURI_INTERNALS__) {
     const pending = new Map();
     let nextId = 1;
     window.__GOURI_INTERNALS__ = {
+      decodeBinary: decodeBase64ToArrayBuffer,
       currentWindowLabel: function() {
         return typeof window.__GOURI_WINDOW_LABEL__ === "string" && window.__GOURI_WINDOW_LABEL__
           ? window.__GOURI_WINDOW_LABEL__
@@ -59,16 +100,27 @@ const defaultInternalsScript = `(function() {
       get windowLabel() {
         return window.__GOURI_INTERNALS__.currentWindowLabel();
       },
-      invoke: function(cmd, args) {
+      invoke: function(cmd, args, options) {
         return new Promise(function(resolve, reject) {
           const id = "gouri_" + (nextId++);
           pending.set(id, { resolve: resolve, reject: reject });
-          window.webkit.messageHandlers.gouri.postMessage(JSON.stringify({
+          let encodedArgs = args === undefined ? null : args;
+          if (args instanceof ArrayBuffer) {
+            encodedArgs = { __gouri_raw_b64__: encodeBytesBase64(new Uint8Array(args)) };
+          } else if (ArrayBuffer.isView(args)) {
+            encodedArgs = { __gouri_raw_b64__: encodeBytesBase64(new Uint8Array(args.buffer, args.byteOffset, args.byteLength)) };
+          }
+          const msg = {
             id: id,
             cmd: cmd,
             windowLabel: window.__GOURI_INTERNALS__.currentWindowLabel(),
-            args: args === undefined ? null : args
-          }));
+            args: encodedArgs
+          };
+          if (options && typeof options === "object" && options.headers) {
+            const hdrs = normalizeHeaders(options.headers);
+            if (hdrs) msg.headers = hdrs;
+          }
+          window.webkit.messageHandlers.gouri.postMessage(JSON.stringify(msg));
         });
       },
       resolve: function(resp) {
@@ -77,7 +129,11 @@ const defaultInternalsScript = `(function() {
         if (entry) {
           pending.delete(resp.id);
           if (resp.ok) {
-            entry.resolve(resp.data === undefined ? null : resp.data);
+            if (resp.data && typeof resp.data === "object" && !Array.isArray(resp.data) && typeof resp.data.__gouri_binary_b64__ === "string") {
+              entry.resolve(decodeBase64ToArrayBuffer(resp.data.__gouri_binary_b64__));
+            } else {
+              entry.resolve(resp.data === undefined ? null : resp.data);
+            }
           } else {
             entry.reject(new Error(resp.error || "unknown error"));
           }
@@ -109,8 +165,8 @@ const defaultInternalsScript = `(function() {
   if (!window.__TAURI_INTERNALS__) {
     let cbSeq = 0;
     window.__TAURI_INTERNALS__ = {
-      invoke: function(cmd, args) {
-        return window.__GOURI_INTERNALS__.invoke(cmd, args);
+      invoke: function(cmd, args, options) {
+        return window.__GOURI_INTERNALS__.invoke(cmd, args, options);
       },
       transformCallback: function(callback, once) {
         do {
