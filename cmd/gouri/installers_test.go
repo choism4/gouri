@@ -256,8 +256,16 @@ func TestRenderNSIS(t *testing.T) {
 	if len(payload) != 4 {
 		t.Fatalf("payload = %+v (the portable .desktop entry must not be installed)", payload)
 	}
-	script := renderNSIS(installerTestConfig(), app, payload, `C:\out\Demo App_1.2.3_x64-setup.exe`, `C:\tmp\icon.ico`)
+	cfg := installerTestConfig()
+	cfg.Bundle.Copyright = "Line one\nLine \"two\"\t$x"
+	script, err := renderNSIS(cfg, app, payload, `C:\out\Demo App_1.2.3_x64-setup.exe`, `C:\tmp\icon.ico`, "x64")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, line := range []string{
+		// A raw line break would end the command and turn the rest into script.
+		`VIAddVersionKey "LegalCopyright" "Line one$\nLine $\"two$\"$\t$$x"`,
+		`SetShellVarContext current`,
 		`RequestExecutionLevel user`,
 		`InstallDir "$LOCALAPPDATA\${PRODUCTNAME}"`,
 		`!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Demo App"`,
@@ -267,8 +275,8 @@ func TestRenderNSIS(t *testing.T) {
 		`File "/oname=a$$b.txt" "` + filepath.Join(app.dir, "assets", "data", "a$$b.txt") + `"`, // renderNSIS escapes; buildNSIS stages sources first
 		`Delete "$INSTDIR\assets\data\a$$b.txt"`,
 		`RMDir "$INSTDIR\assets\data"`,
-		`WriteRegStr HKCU "${UNINSTKEY}" "DisplayVersion" "1.2.3"`,
-		`WriteRegStr HKCU "${UNINSTKEY}" "URLInfoAbout" "https://example.com/demo"`,
+		`WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "1.2.3"`,
+		`WriteRegStr SHCTX "${UNINSTKEY}" "URLInfoAbout" "https://example.com/demo"`,
 		`!define MUI_ICON "C:\tmp\icon.ico"`,
 		`${GetOptions} $R0 "/UPDATE" $R1`,
 		`${GetOptions} $R0 "/R" $R1`,
@@ -281,6 +289,42 @@ func TestRenderNSIS(t *testing.T) {
 	if strings.Index(script, `RMDir "$INSTDIR\assets\data"`) > strings.Index(script, `RMDir "$INSTDIR\assets"`) {
 		t.Error("RMDir order must be deepest first")
 	}
+	for _, l := range strings.Split(script, "\n") {
+		if strings.HasPrefix(l, "Line ") {
+			t.Errorf("a config value broke out onto its own script line: %q", l)
+		}
+	}
+
+	// perMachine: Program Files, HKLM (SHCTX under SetShellVarContext all), elevation.
+	cfg.Bundle.Windows = &core.WindowsBundleConfig{NSIS: &core.NSISConfig{InstallMode: core.NSISInstallPerMachine}}
+	machine, err := renderNSIS(cfg, app, payload, `C:\out\x-setup.exe`, "", "x64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`RequestExecutionLevel admin`,
+		`InstallDir "$PROGRAMFILES64\${PRODUCTNAME}"`,
+		`InstallDirRegKey HKLM "${MANUPRODUCTKEY}" ""`,
+		`SetShellVarContext all`,
+		`Function un.onInit`,
+	} {
+		if !strings.Contains(machine, line+"\n") {
+			t.Errorf("perMachine NSIS script lacks %q", line)
+		}
+	}
+	if strings.Contains(machine, "$LOCALAPPDATA") || strings.Contains(machine, "RequestExecutionLevel user") || strings.Contains(machine, "SetShellVarContext current") {
+		t.Error("perMachine script still has currentUser settings")
+	}
+	if x86, _ := renderNSIS(cfg, app, payload, `C:\out\x-setup.exe`, "", "x86"); !strings.Contains(x86, `InstallDir "$PROGRAMFILES\${PRODUCTNAME}"`) {
+		t.Error("x86 perMachine must install in $PROGRAMFILES")
+	}
+	for mode, ok := range map[string]bool{"": true, "currentUser": true, "perMachine": true, "both": false, "PerMachine": false} {
+		cfg.Bundle.Windows.NSIS.InstallMode = mode
+		_, err := renderNSIS(cfg, app, payload, "x.exe", "", "x64")
+		if (err == nil) != ok {
+			t.Errorf("installMode %q: err = %v", mode, err)
+		}
+	}
 }
 
 func TestRenderWXSAndMSIVersion(t *testing.T) {
@@ -291,7 +335,10 @@ func TestRenderWXSAndMSIVersion(t *testing.T) {
 	}
 	cfg := installerTestConfig()
 	cfg.ProductName = `Demo & "Co"`
-	src := renderWXS(cfg, app, payload, "1.2.3", "x64", "")
+	src, err := renderWXS(cfg, app, payload, "1.2.3", "x64", "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var doc struct {
 		Product struct {
 			Name        string `xml:"Name,attr"`
@@ -306,6 +353,20 @@ func TestRenderWXSAndMSIVersion(t *testing.T) {
 		doc.Product.UpgradeCode != uuidV5(uuidNamespaceDNS, cfg.ProductName+".exe.app.x64") {
 		t.Fatalf("product = %+v", doc.Product)
 	}
+	// bundle.windows.wix.upgradeCode replaces the derived GUID; braces are accepted like WiX.
+	cfg.Bundle.Windows = &core.WindowsBundleConfig{Wix: &core.WixConfig{UpgradeCode: "{2F5C1A9E-0B1D-4C7E-9F3A-6D8E2B4C1A70}"}}
+	custom, err := renderWXS(cfg, app, payload, "1.2.3", "x64", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(custom, `UpgradeCode="2F5C1A9E-0B1D-4C7E-9F3A-6D8E2B4C1A70"`) {
+		t.Error("wix.upgradeCode was not used")
+	}
+	cfg.Bundle.Windows.Wix.UpgradeCode = "not-a-guid"
+	if _, err := renderWXS(cfg, app, payload, "1.2.3", "x64", ""); err == nil {
+		t.Error("an invalid wix.upgradeCode was accepted")
+	}
+	cfg.Bundle.Windows = nil
 	if !strings.Contains(src, `Name="a$b.txt"`) {
 		t.Errorf("WiX File elements must carry the installed name:\n%s", src)
 	}
@@ -358,6 +419,23 @@ func TestResolveInstallerTargets(t *testing.T) {
 	}
 	if _, err := resolveInstallerTargets(cfg, "rpm", false, "linux"); err == nil {
 		t.Error("rpm must be rejected")
+	}
+
+	// Settings a selected format cannot honour stop the build before it compiles.
+	bad := cfg
+	bad.Bundle.Windows = &core.WindowsBundleConfig{NSIS: &core.NSISConfig{InstallMode: "both"}, Wix: &core.WixConfig{UpgradeCode: "nope"}}
+	if _, err := resolveInstallerTargets(bad, "nsis", false, "windows"); err == nil || !strings.Contains(err.Error(), "installMode") {
+		t.Errorf("nsis with installMode both: err = %v", err)
+	}
+	if _, err := resolveInstallerTargets(bad, "msi", false, "windows"); err == nil || !strings.Contains(err.Error(), "upgradeCode") {
+		t.Errorf("msi with a bad upgradeCode: err = %v", err)
+	}
+	if _, err := resolveInstallerTargets(bad, "deb", false, "linux"); err != nil {
+		t.Errorf("Windows-only settings must not affect a .deb build: %v", err)
+	}
+	bad.Bundle.Linux = &core.LinuxBundleConfig{Deb: &core.DebConfig{Depends: []string{"libfoo\nEssential: yes"}}}
+	if _, err := resolveInstallerTargets(bad, "deb", false, "linux"); err == nil || !strings.Contains(err.Error(), "depends") {
+		t.Errorf("a depends entry with a line break: err = %v", err)
 	}
 }
 

@@ -54,6 +54,8 @@ type tauriConfigRaw struct {
 		ShortDescription string                  `json:"shortDescription"`
 		LongDescription  string                  `json:"longDescription"`
 		Linux            *core.LinuxBundleConfig `json:"linux"`
+		// Only wix.upgradeCode and nsis.installMode are read; the spec reports the rest.
+		Windows *core.WindowsBundleConfig `json:"windows"`
 	} `json:"bundle"`
 	Plugins *struct {
 		Updater  *tauriUpdaterRaw  `json:"updater"`
@@ -532,6 +534,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			ShortDescription: raw.Bundle.ShortDescription,
 			LongDescription:  raw.Bundle.LongDescription,
 			Linux:            raw.Bundle.Linux,
+			Windows:          windowsBundleOrNil(raw.Bundle.Windows),
 		}
 	}
 
@@ -661,6 +664,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			ShortDescription:       bundleMeta.ShortDescription,
 			LongDescription:        bundleMeta.LongDescription,
 			Linux:                  bundleMeta.Linux,
+			Windows:                bundleMeta.Windows,
 		},
 		Plugins: pluginsCfg,
 	}
@@ -735,7 +739,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.Security = cfg.App.Security
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
-		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.Linux != nil {
+		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
 		out.Bundle = &b
 	}
@@ -1461,4 +1465,23 @@ func tauriResourceDest(src string) string {
 		return strings.Join(segs[:globAt], "/") + "/"
 	}
 	return strings.Join(segs, "/")
+}
+
+// windowsBundleOrNil drops a bundle.windows that sets none of the keys Gouri translates, so
+// a Tauri config with only (reported) untranslated Windows keys adds nothing to gouri.conf.json.
+func windowsBundleOrNil(w *core.WindowsBundleConfig) *core.WindowsBundleConfig {
+	if w == nil {
+		return nil
+	}
+	out := &core.WindowsBundleConfig{}
+	if w.Wix != nil && w.Wix.UpgradeCode != "" {
+		out.Wix = &core.WixConfig{UpgradeCode: w.Wix.UpgradeCode}
+	}
+	if w.NSIS != nil && w.NSIS.InstallMode != "" {
+		out.NSIS = &core.NSISConfig{InstallMode: w.NSIS.InstallMode}
+	}
+	if out.Wix == nil && out.NSIS == nil {
+		return nil
+	}
+	return out
 }

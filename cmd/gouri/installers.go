@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -203,8 +204,73 @@ func resolveInstallerTargets(cfg core.Config, bundlesFlag string, noBundle bool,
 			}
 		}
 	}
-	return targets.Resolve(goos), nil
+	resolved := targets.Resolve(goos)
+	if err := validateInstallerConfig(cfg, resolved); err != nil {
+		return nil, err
+	}
+	return resolved, nil
 }
+
+// validateInstallerConfig rejects installer settings the selected formats cannot honour, so
+// the build stops before compiling instead of producing an installer that ignores them.
+func validateInstallerConfig(cfg core.Config, targets []string) error {
+	if hasTarget(targets, core.BundleTargetNSIS) {
+		if _, err := nsisInstallMode(cfg); err != nil {
+			return err
+		}
+	}
+	if hasTarget(targets, core.BundleTargetMSI) {
+		if _, err := wixUpgradeCode(cfg); err != nil {
+			return err
+		}
+	}
+	if hasTarget(targets, core.BundleTargetDeb) && cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
+		deb := cfg.Bundle.Linux.Deb
+		for field, values := range map[string][]string{"depends": deb.Depends, "recommends": deb.Recommends} {
+			for _, v := range values {
+				if strings.ContainsAny(v, "\r\n") {
+					return fmt.Errorf("bundle.linux.deb.%s entry %q contains a line break, which would add fields to the package's control file", field, v)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// nsisInstallMode returns bundle.windows.nsis.installMode, defaulting to currentUser.
+func nsisInstallMode(cfg core.Config) (string, error) {
+	mode := ""
+	if cfg.Bundle.Windows != nil && cfg.Bundle.Windows.NSIS != nil {
+		mode = strings.TrimSpace(cfg.Bundle.Windows.NSIS.InstallMode)
+	}
+	switch mode {
+	case "", core.NSISInstallCurrentUser:
+		return core.NSISInstallCurrentUser, nil
+	case core.NSISInstallPerMachine:
+		return core.NSISInstallPerMachine, nil
+	case core.NSISInstallBoth:
+		return "", errors.New(`bundle.windows.nsis.installMode "both" is not supported (it needs tauri-bundler's install-mode page); use "currentUser" or "perMachine"`)
+	default:
+		return "", fmt.Errorf(`bundle.windows.nsis.installMode %q is invalid; use "currentUser" or "perMachine"`, mode)
+	}
+}
+
+// wixUpgradeCode returns bundle.windows.wix.upgradeCode without braces, or
+// the GUID tauri-bundler derives: UUID v5 (DNS namespace) of "<productName>.exe.app.x64".
+func wixUpgradeCode(cfg core.Config) (string, error) {
+	if cfg.Bundle.Windows != nil && cfg.Bundle.Windows.Wix != nil {
+		if code := strings.TrimSpace(cfg.Bundle.Windows.Wix.UpgradeCode); code != "" {
+			trimmed := strings.TrimSuffix(strings.TrimPrefix(code, "{"), "}")
+			if !guidPattern.MatchString(trimmed) {
+				return "", fmt.Errorf("bundle.windows.wix.upgradeCode %q is not a GUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)", code)
+			}
+			return trimmed, nil
+		}
+	}
+	return uuidV5(uuidNamespaceDNS, cfg.ProductName+".exe.app.x64"), nil
+}
+
+var guidPattern = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`)
 
 func hasTarget(targets []string, name string) bool {
 	for _, t := range targets {

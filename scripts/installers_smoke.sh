@@ -201,6 +201,29 @@ windows)
   if [ "$GUI" = 1 ]; then "$PF/$BIN.exe" --smoke-test; fi
   MSYS_NO_PATHCONV=1 msiexec /x "$MSIW" /qn /l*v "$(cygpath -w "$WORK/msi-remove.log")" || { cat "$WORK/msi-remove.log"; fail "msiexec /x"; }
   [ ! -e "$PF/$BIN.exe" ] || fail "MSI uninstall left files"
+
+  echo "==> NSIS perMachine: rebuild, silent install (the runner is elevated), probe, uninstall"
+  python3 - "$WORK/app/gouri.conf.json" <<'PYEOF'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+cfg["bundle"].setdefault("windows", {})["nsis"] = {"installMode": "perMachine"}
+json.dump(cfg, open(sys.argv[1], "w"), indent=2)
+PYEOF
+  (cd "$WORK/app" && TAURI_SIGNING_PRIVATE_KEY="$WORK/updater.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=smoke-pw \
+    "$WORK/gouri$EXE" build --bundles nsis >/dev/null)
+  verify_sig "$SETUP"
+  MSYS_NO_PATHCONV=1 "$SETUP" /S
+  PM="$(winenv ProgramFiles)/$PRODUCT"
+  [ -f "$PM/$BIN.exe" ] && [ -f "$PM/data/hello.txt" ] && [ -f "$PM/uninstall.exe" ] || fail "perMachine install tree: $(ls -R "$PM" 2>&1)"
+  [ ! -e "$(winenv LOCALAPPDATA)/$PRODUCT/$BIN.exe" ] || fail "perMachine installed into LOCALAPPDATA"
+  # 32-bit NSIS writes HKLM\Software through the WOW6432Node view, as tauri-bundler's does.
+  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:32 /v DisplayVersion | grep -q "$VERSION" || fail "perMachine uninstall key missing from HKLM"
+  [ -f "$(winenv ProgramData)/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "all-users Start menu shortcut missing"
+  probe_ok "$PM/$BIN.exe"
+  MSYS_NO_PATHCONV=1 "$PM/uninstall.exe" /S
+  for _ in $(seq 1 30); do [ -e "$PM/$BIN.exe" ] || break; sleep 1; done
+  [ ! -e "$PM" ] || fail "perMachine uninstall left $(ls -R "$PM")"
+  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:32 >/dev/null 2>&1 && fail "perMachine uninstall key left behind" || true
   ;;
 
 darwin)

@@ -321,7 +321,8 @@ func TestTranslateBundleTargetsAndInstallerMetadata(t *testing.T) {
   "bundle": {
     "targets": ["deb", "nsis", "dmg"], "publisher": "Example Co", "homepage": "https://example.com",
     "copyright": "(c) Example", "shortDescription": "Short", "longDescription": "Long\ntext",
-    "linux": { "deb": { "depends": ["libfoo1"], "recommends": ["bar"], "section": "utils", "priority": "optional" } }
+    "linux": { "deb": { "depends": ["libfoo1"], "recommends": ["bar"], "section": "utils", "priority": "optional" } },
+    "windows": { "wix": { "upgradeCode": "2F5C1A9E-0B1D-4C7E-9F3A-6D8E2B4C1A70" }, "nsis": { "installMode": "perMachine" } }
   }
 }`), "pkg")
 	if err != nil {
@@ -338,9 +339,22 @@ func TestTranslateBundleTargetsAndInstallerMetadata(t *testing.T) {
 		b.Linux == nil || b.Linux.Deb == nil || strings.Join(b.Linux.Deb.Depends, ",") != "libfoo1" || b.Linux.Deb.Section != "utils" {
 		t.Fatalf("bundle = %+v", b)
 	}
+	if b.Windows == nil || b.Windows.Wix == nil || b.Windows.Wix.UpgradeCode != "2F5C1A9E-0B1D-4C7E-9F3A-6D8E2B4C1A70" ||
+		b.Windows.NSIS == nil || b.Windows.NSIS.InstallMode != "perMachine" {
+		t.Fatalf("bundle.windows = %+v", b.Windows)
+	}
 	back, err := core.ParseConfig(confBytes)
-	if err != nil || strings.Join(back.Bundle.Targets, ",") != "deb,nsis,dmg" || back.Bundle.Linux.Deb.Recommends[0] != "bar" {
+	if err != nil || strings.Join(back.Bundle.Targets, ",") != "deb,nsis,dmg" || back.Bundle.Linux.Deb.Recommends[0] != "bar" ||
+		back.Bundle.Windows == nil || back.Bundle.Windows.NSIS.InstallMode != "perMachine" {
 		t.Fatalf("gouri.conf.json round trip: %v %+v", err, back.Bundle)
+	}
+	// Other bundle.windows keys are still reported, and add no empty windows object.
+	other, otherBytes, otherWarnings, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"windows":{"nsis":{"compression":"zlib"}}}}`), "pkg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.Bundle.Windows != nil || strings.Contains(string(otherBytes), `"windows": {}`) || !strings.Contains(strings.Join(otherWarnings, "\n"), "bundle.windows.nsis.compression") {
+		t.Fatalf("untranslated bundle.windows: %+v %v", other.Bundle.Windows, otherWarnings)
 	}
 	// A target Gouri does not build is an error, not a silent drop.
 	if _, _, _, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"targets":["rpm"]}}`), "pkg"); err == nil {

@@ -56,8 +56,9 @@ func nsisString(s string) string {
 }
 
 func nsisEscape(s string) string {
-	s = strings.ReplaceAll(s, "$", "$$")
-	return strings.ReplaceAll(s, `"`, `$\"`)
+	// A raw line break would end the NSIS command and start a new one from the rest of
+	// the value; NSIS spells line breaks and tabs inside strings as $\r, $\n and $\t.
+	return strings.NewReplacer("$", "$$", `"`, `$\"`, "\r", `$\r`, "\n", `$\n`, "\t", `$\t`).Replace(s)
 }
 
 // nsisInstPath is the quoted NSIS path $INSTDIR\<rel>.
@@ -67,11 +68,18 @@ func nsisInstPath(rel string) string {
 
 func winPath(rel string) string { return strings.ReplaceAll(rel, "/", `\`) }
 
-// renderNSIS renders the installer script. It follows tauri-bundler's template for the
-// default currentUser install mode: $LOCALAPPDATA\<productName>, the uninstall entry and
-// install-dir key in HKCU, a Start menu shortcut, the WebView2 runtime check, and the
-// /P (passive), /R (relaunch), /ARGS and /UPDATE switches tauri-plugin-updater passes.
-func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, iconPath string) string {
+// renderNSIS renders the installer script. It follows tauri-bundler's template: the
+// currentUser install mode (the default) installs in $LOCALAPPDATA\<productName> with the
+// uninstall entry and install-dir key in HKCU; perMachine installs in Program Files with
+// them in HKLM and asks for elevation. Both add a Start menu shortcut, check for the WebView2
+// runtime, and accept the /P (passive), /R (relaunch), /ARGS and /UPDATE switches
+// tauri-plugin-updater passes.
+func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, iconPath, arch string) (string, error) {
+	mode, err := nsisInstallMode(cfg)
+	if err != nil {
+		return "", err
+	}
+	perMachine := mode == core.NSISInstallPerMachine
 	q := winVersionQuad(cfg.Version)
 	manufacturer := installerManufacturer(cfg)
 	exe := app.binaryName
@@ -90,9 +98,19 @@ func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, 
 	w(`!define MAINEXE %s`, nsisString(exe))
 	w(`Name "${PRODUCTNAME}"`)
 	w(`OutFile %s`, nsisString(outFile))
-	w(`InstallDir "$LOCALAPPDATA\${PRODUCTNAME}"`)
-	w(`InstallDirRegKey HKCU "${MANUPRODUCTKEY}" ""`)
-	w("RequestExecutionLevel user")
+	if perMachine {
+		programFiles := "$PROGRAMFILES64"
+		if arch == "x86" {
+			programFiles = "$PROGRAMFILES"
+		}
+		w(`InstallDir "%s\${PRODUCTNAME}"`, programFiles)
+		w(`InstallDirRegKey HKLM "${MANUPRODUCTKEY}" ""`)
+		w("RequestExecutionLevel admin")
+	} else {
+		w(`InstallDir "$LOCALAPPDATA\${PRODUCTNAME}"`)
+		w(`InstallDirRegKey HKCU "${MANUPRODUCTKEY}" ""`)
+		w("RequestExecutionLevel user")
+	}
 	w(`VIProductVersion "%d.%d.%d.%d"`, q[0], q[1], q[2], q[3])
 	w(`VIAddVersionKey "ProductName" %s`, nsisString(cfg.ProductName))
 	w(`VIAddVersionKey "FileDescription" %s`, nsisString(cfg.ProductName))
@@ -118,7 +136,12 @@ func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, 
 	w("!insertmacro MUI_UNPAGE_INSTFILES")
 	w(`!insertmacro MUI_LANGUAGE "English"`)
 	w("")
+	shellContext := "current"
+	if perMachine {
+		shellContext = "all"
+	}
 	w("Function .onInit")
+	w("  SetShellVarContext %s", shellContext)
 	w("  ${GetParameters} $R0")
 	w("  ClearErrors")
 	w(`  ${GetOptions} $R0 "/P" $R1`)
@@ -130,6 +153,10 @@ func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, 
 	w("  ${IfNot} ${Errors}")
 	w("    StrCpy $UpdateMode 1")
 	w("  ${EndIf}")
+	w("FunctionEnd")
+	w("")
+	w("Function un.onInit")
+	w("  SetShellVarContext %s", shellContext)
 	w("FunctionEnd")
 	w("")
 	w("Function SkipIfPassive")
@@ -184,25 +211,25 @@ func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, 
 	}
 	w(`  SetOutPath "$INSTDIR"`)
 	w(`  WriteUninstaller "$INSTDIR\uninstall.exe"`)
-	w(`  WriteRegStr HKCU "${MANUPRODUCTKEY}" "" "$INSTDIR"`)
-	w(`  WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "${PRODUCTNAME}"`)
-	w(`  WriteRegStr HKCU "${UNINSTKEY}" "DisplayIcon" "$\"$INSTDIR\${MAINEXE}$\""`)
-	w(`  WriteRegStr HKCU "${UNINSTKEY}" "DisplayVersion" %s`, nsisString(cfg.Version))
-	w(`  WriteRegStr HKCU "${UNINSTKEY}" "Publisher" %s`, nsisString(manufacturer))
-	w(`  WriteRegStr HKCU "${UNINSTKEY}" "InstallLocation" "$\"$INSTDIR$\""`)
-	w(`  WriteRegStr HKCU "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""`)
-	w(`  WriteRegStr HKCU "${UNINSTKEY}" "QuietUninstallString" "$\"$INSTDIR\uninstall.exe$\" /S"`)
-	w(`  WriteRegStr HKCU "${UNINSTKEY}" "MainBinaryName" "${MAINEXE}"`)
-	w(`  WriteRegDWORD HKCU "${UNINSTKEY}" "NoModify" 1`)
-	w(`  WriteRegDWORD HKCU "${UNINSTKEY}" "NoRepair" 1`)
+	w(`  WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" "$INSTDIR"`)
+	w(`  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayName" "${PRODUCTNAME}"`)
+	w(`  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayIcon" "$\"$INSTDIR\${MAINEXE}$\""`)
+	w(`  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" %s`, nsisString(cfg.Version))
+	w(`  WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" %s`, nsisString(manufacturer))
+	w(`  WriteRegStr SHCTX "${UNINSTKEY}" "InstallLocation" "$\"$INSTDIR$\""`)
+	w(`  WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""`)
+	w(`  WriteRegStr SHCTX "${UNINSTKEY}" "QuietUninstallString" "$\"$INSTDIR\uninstall.exe$\" /S"`)
+	w(`  WriteRegStr SHCTX "${UNINSTKEY}" "MainBinaryName" "${MAINEXE}"`)
+	w(`  WriteRegDWORD SHCTX "${UNINSTKEY}" "NoModify" 1`)
+	w(`  WriteRegDWORD SHCTX "${UNINSTKEY}" "NoRepair" 1`)
 	if h := strings.TrimSpace(cfg.Bundle.Homepage); h != "" {
 		for _, k := range []string{"URLInfoAbout", "URLUpdateInfo", "HelpLink"} {
-			w(`  WriteRegStr HKCU "${UNINSTKEY}" "%s" %s`, k, nsisString(h))
+			w(`  WriteRegStr SHCTX "${UNINSTKEY}" "%s" %s`, k, nsisString(h))
 		}
 	}
 	w(`  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2`)
 	w(`  IntFmt $0 "0x%%08X" $0`)
-	w(`  WriteRegDWORD HKCU "${UNINSTKEY}" "EstimatedSize" "$0"`)
+	w(`  WriteRegDWORD SHCTX "${UNINSTKEY}" "EstimatedSize" "$0"`)
 	w("  ${If} $UpdateMode <> 1")
 	w(`    CreateShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINEXE}"`)
 	w("  ${EndIf}")
@@ -231,10 +258,10 @@ func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, 
 	w(`  Delete "$INSTDIR\uninstall.exe"`)
 	w(`  RMDir "$INSTDIR"`)
 	w(`  Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"`)
-	w(`  DeleteRegKey HKCU "${UNINSTKEY}"`)
-	w(`  DeleteRegKey HKCU "${MANUPRODUCTKEY}"`)
+	w(`  DeleteRegKey SHCTX "${UNINSTKEY}"`)
+	w(`  DeleteRegKey SHCTX "${MANUPRODUCTKEY}"`)
 	w("SectionEnd")
-	return b.String()
+	return b.String(), nil
 }
 
 // findWindowsTool looks for an installer toolchain executable on PATH and then in dirs.
@@ -284,8 +311,12 @@ func buildNSIS(appDir, outDir string, cfg core.Config, app builtApp, goarch stri
 		return "", err
 	}
 	outFile := filepath.Join(outDir, fmt.Sprintf("%s_%s_%s-setup.exe", cfg.ProductName, cfg.Version, arch))
+	nsi, err := renderNSIS(cfg, app, payload, outFile, icon, arch)
+	if err != nil {
+		return "", err
+	}
 	script := filepath.Join(work, "installer.nsi")
-	if err := os.WriteFile(script, []byte(renderNSIS(cfg, app, payload, outFile, icon)), 0o644); err != nil {
+	if err := os.WriteFile(script, []byte(nsi), 0o644); err != nil {
 		return "", err
 	}
 	if out, err := exec.Command(makensis, "-V2", "-INPUTCHARSET", "UTF8", script).CombinedOutput(); err != nil {
@@ -332,11 +363,14 @@ func wixAttr(s string) string {
 }
 
 // renderWXS renders a WiX v3 source like tauri-bundler's main.wxs: a per-machine install in
-// Program Files\<productName>, MajorUpgrade with the UpgradeCode tauri-bundler derives, one
-// component per file, and a Start menu shortcut.
-func renderWXS(cfg core.Config, app builtApp, payload []installEntry, version, arch, iconPath string) string {
+// Program Files\<productName>, MajorUpgrade with bundle.windows.wix.upgradeCode or the
+// UpgradeCode tauri-bundler derives, one component per file, and a Start menu shortcut.
+func renderWXS(cfg core.Config, app builtApp, payload []installEntry, version, arch, iconPath string) (string, error) {
 	manufacturer := installerManufacturer(cfg)
-	upgradeCode := uuidV5(uuidNamespaceDNS, cfg.ProductName+".exe.app.x64")
+	upgradeCode, err := wixUpgradeCode(cfg)
+	if err != nil {
+		return "", err
+	}
 	pf := "ProgramFiles64Folder"
 	if arch == "x86" {
 		pf = "ProgramFilesFolder"
@@ -427,7 +461,7 @@ func renderWXS(cfg core.Config, app builtApp, payload []installEntry, version, a
 	w(`    </Feature>`)
 	w(`  </Product>`)
 	w(`</Wix>`)
-	return b.String()
+	return b.String(), nil
 }
 
 // buildMSI writes <productName>_<version>_<arch>_en-US.msi into outDir with WiX v3
@@ -472,7 +506,11 @@ func buildMSI(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		return "", err
 	}
 	wxs := filepath.Join(work, "main.wxs")
-	if err := os.WriteFile(wxs, []byte(renderWXS(cfg, app, payload, version, arch, icon)), 0o644); err != nil {
+	src, err := renderWXS(cfg, app, payload, version, arch, icon)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(wxs, []byte(src), 0o644); err != nil {
 		return "", err
 	}
 	wixobj := filepath.Join(work, "main.wixobj")

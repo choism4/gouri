@@ -124,13 +124,39 @@ type BundleConfig struct {
 	// Publisher, Homepage, Copyright, ShortDescription and LongDescription fill installer
 	// metadata the way tauri-bundler does (deb Maintainer/Description, NSIS and MSI
 	// publisher, Add/Remove Programs links).
-	Publisher        string             `json:"publisher,omitempty"`
-	Homepage         string             `json:"homepage,omitempty"`
-	Copyright        string             `json:"copyright,omitempty"`
-	ShortDescription string             `json:"shortDescription,omitempty"`
-	LongDescription  string             `json:"longDescription,omitempty"`
-	Linux            *LinuxBundleConfig `json:"linux,omitempty"`
+	Publisher        string               `json:"publisher,omitempty"`
+	Homepage         string               `json:"homepage,omitempty"`
+	Copyright        string               `json:"copyright,omitempty"`
+	ShortDescription string               `json:"shortDescription,omitempty"`
+	LongDescription  string               `json:"longDescription,omitempty"`
+	Linux            *LinuxBundleConfig   `json:"linux,omitempty"`
+	Windows          *WindowsBundleConfig `json:"windows,omitempty"`
 }
+
+// WindowsBundleConfig is bundle.windows.
+type WindowsBundleConfig struct {
+	Wix  *WixConfig  `json:"wix,omitempty"`
+	NSIS *NSISConfig `json:"nsis,omitempty"`
+}
+
+// WixConfig is bundle.windows.wix. UpgradeCode replaces the GUID tauri-bundler derives
+// from productName, so a renamed product still upgrades its earlier MSI installs.
+type WixConfig struct {
+	UpgradeCode string `json:"upgradeCode,omitempty"`
+}
+
+// NSISConfig is bundle.windows.nsis. InstallMode is "currentUser" (the default) or
+// "perMachine"; tauri-bundler's "both" needs its install-mode page and is rejected.
+type NSISConfig struct {
+	InstallMode string `json:"installMode,omitempty"`
+}
+
+// NSIS install modes.
+const (
+	NSISInstallCurrentUser = "currentUser"
+	NSISInstallPerMachine  = "perMachine"
+	NSISInstallBoth        = "both"
+)
 
 // LinuxBundleConfig is bundle.linux.
 type LinuxBundleConfig struct {

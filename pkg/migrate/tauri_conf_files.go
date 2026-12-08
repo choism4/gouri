@@ -189,6 +189,10 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"linux": {Children: map[string]*tauriKeySpec{
 			"deb": {Children: keys("depends", "recommends", "section", "priority")},
 		}},
+		"windows": {Children: map[string]*tauriKeySpec{
+			"wix":  {Children: keys("upgradeCode")},
+			"nsis": {Children: keys("installMode")},
+		}},
 	})},
 	"plugins": {Children: map[string]*tauriKeySpec{
 		"updater":   tauriUpdaterSpec,
