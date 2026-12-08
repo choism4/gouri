@@ -54,9 +54,11 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	dmgOut := fs.Bool("dmg", false, "Package the signed .app bundle into a compressed UDZO .dmg image")
 	notarize := fs.Bool("notarize", false, "Submit the signed macOS build to Apple notarytool, staple the ticket, and verify with spctl")
 	notaryProfile := fs.String("notary-profile", "", "Keychain profile name for xcrun notarytool (defaults to GOURI_NOTARY_PROFILE)")
+	var configOverrides configFlag
+	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--dmg] [--notarize] [--notary-profile <name>] [--json]")
+		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--config <json|file>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--dmg] [--notarize] [--notary-profile <name>] [--json]")
 		fs.PrintDefaults()
 	}
 
@@ -66,6 +68,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		"sign-identity":  true,
 		"entitlements":   true,
 		"notary-profile": true,
+		"config":         true,
 	})
 	if err := fs.Parse(reordered); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -82,9 +85,22 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("resolve project dir: %w", err)
 	}
 
-	cfgPath := filepath.Join(absDir, "gouri.conf.json")
-	cfg, err := core.LoadConfig(cfgPath)
+	overrides, err := resolveConfigOverrides(configOverrides)
 	if err != nil {
+		return err
+	}
+	cfg, cliPatch, err := loadProjectConfig(absDir, resolveTargetOS(), overrides)
+	if err != nil {
+		return err
+	}
+	if cfg.Identifier == "com.tauri.dev" {
+		return fmt.Errorf("you must change the bundle identifier in %s: the default value %q is not allowed as it must be unique across applications", core.ConfigFileName, cfg.Identifier)
+	}
+	if strings.HasSuffix(cfg.Identifier, ".app") {
+		fmt.Fprintf(stderr, "gouri build: warning: identifier %q ends with \".app\", which conflicts with the macOS application bundle extension\n", cfg.Identifier)
+	}
+	// beforeBuildCommand output goes to stderr so --json keeps stdout machine-readable.
+	if err := runBlockingHook("beforeBuildCommand", absDir, cfg.Build.BeforeBuildCommand, false, stderr, stderr); err != nil {
 		return err
 	}
 
@@ -98,12 +114,36 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 
-	switch resolveTargetOS() {
-	case "windows":
-		return runWindowsBuild(absDir, resolvedOut, cfg, *jsonOut, stdout)
-	case "linux":
-		return runLinuxBuild(absDir, resolvedOut, cfg, *jsonOut, stdout)
-	}
+	return withCLIOverrideFile(absDir, cliPatch, func() error {
+		switch resolveTargetOS() {
+		case "windows":
+			return runWindowsBuild(absDir, resolvedOut, cfg, *jsonOut, stdout)
+		case "linux":
+			return runLinuxBuild(absDir, resolvedOut, cfg, *jsonOut, stdout)
+		}
+		return runMacOSBuild(absDir, resolvedOut, cfg, macOSBuildFlags{
+			jsonOut:         *jsonOut,
+			signIdentity:    *signIdentity,
+			entitlements:    *entitlements,
+			hardenedRuntime: *hardenedRuntime,
+			dmg:             *dmgOut,
+			notarize:        *notarize,
+			notaryProfile:   *notaryProfile,
+		}, stdout)
+	})
+}
+
+type macOSBuildFlags struct {
+	jsonOut         bool
+	signIdentity    string
+	entitlements    string
+	hardenedRuntime bool
+	dmg             bool
+	notarize        bool
+	notaryProfile   string
+}
+
+func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuildFlags, stdout io.Writer) error {
 
 	bundleName := sanitizeBundleName(cfg.ProductName)
 	binaryName := sanitizeBinaryName(cfg.ProductName)
@@ -118,7 +158,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	}
 
 	start := time.Now()
-	synced, syncedFrom, err := syncFrontendDist(absDir, cfg.Build.FrontendDist)
+	synced, syncedFrom, err := syncFrontendAssets(absDir, cfg.Build, true)
 	if err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
@@ -152,11 +192,11 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("write Info.plist: %w", err)
 	}
 
-	signCfg, err := resolveMacOSSignConfig(absDir, cfg, *signIdentity, *entitlements, *hardenedRuntime)
+	signCfg, err := resolveMacOSSignConfig(absDir, cfg, flags.signIdentity, flags.entitlements, flags.hardenedRuntime)
 	if err != nil {
 		return err
 	}
-	if *notarize && !signCfg.isAdHoc() {
+	if flags.notarize && !signCfg.isAdHoc() {
 		signCfg.HardenedRuntime = true
 	}
 
@@ -180,21 +220,21 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		} else if signCfg.Explicit {
 			return errors.New("codesign not found in PATH")
 		}
-		if *dmgOut {
+		if flags.dmg {
 			dmgPath = filepath.Join(resolvedOut, bundleName+".dmg")
 			if err := createDMG(bundlePath, dmgPath, cfg.ProductName, defaultReleaseCommandRunner); err != nil {
 				return err
 			}
 		}
-		if *notarize {
-			nCfg := resolveNotarizeConfig(*notaryProfile)
+		if flags.notarize {
+			nCfg := resolveNotarizeConfig(flags.notaryProfile)
 			if err := notarizeMacOSArtifact(bundlePath, dmgPath, signCfg, nCfg, defaultReleaseCommandRunner); err != nil {
 				return err
 			}
 			notarized = true
 		}
 	} else {
-		if signCfg.Explicit || *dmgOut || *notarize {
+		if signCfg.Explicit || flags.dmg || flags.notarize {
 			return fmt.Errorf("macOS code signing, DMG creation, and notarization require running on macOS (current OS: %s)", runtime.GOOS)
 		}
 	}
@@ -228,7 +268,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		report.SigningIdentity = signCfg.Identity
 	}
 
-	if *jsonOut {
+	if flags.jsonOut {
 		return encodeJSON(stdout, report)
 	}
 
@@ -977,9 +1017,70 @@ func encodeJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
+// syncFrontendAssets stages build.frontendDist (a directory or Tauri-style file list) into
+// <appDir>/dist so //go:embed all:dist embeds fresh assets. With require set (gouri build,
+// or gouri dev without a dev server) a missing frontendDist is an error, matching
+// tauri-cli's "Unable to find your web assets" check instead of embedding stale files.
+func syncFrontendAssets(appDir string, b core.BuildConfig, require bool) (synced bool, src string, err error) {
+	if len(b.FrontendDistFiles) > 0 {
+		return syncFrontendDistFiles(appDir, b.FrontendDistFiles)
+	}
+	return syncFrontendDist(appDir, b.FrontendDist, require)
+}
+
+// syncFrontendDistFiles copies each listed file into <appDir>/dist by file name, matching
+// Tauri's FrontendDist::Files, where every file is served from the asset root.
+func syncFrontendDistFiles(appDir string, files []string) (bool, string, error) {
+	dstDir := filepath.Clean(filepath.Join(appDir, "dist"))
+	tmpDst, err := os.MkdirTemp(appDir, ".gouri-dist-sync-*")
+	if err != nil {
+		return false, "", fmt.Errorf("create staging dir: %w", err)
+	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.RemoveAll(tmpDst)
+		}
+	}()
+	if err := os.Chmod(tmpDst, 0o755); err != nil {
+		return false, "", fmt.Errorf("chmod staging dir: %w", err)
+	}
+	seen := make(map[string]string, len(files))
+	for _, f := range files {
+		src := filepath.FromSlash(strings.TrimSpace(f))
+		if !filepath.IsAbs(src) {
+			src = filepath.Join(appDir, src)
+		}
+		src = filepath.Clean(src)
+		info, err := os.Stat(src)
+		if err != nil {
+			return false, "", fmt.Errorf("unable to find frontendDist file %q (which is `%s`): %w", f, src, err)
+		}
+		if !info.Mode().IsRegular() {
+			return false, "", fmt.Errorf("frontendDist file %q (which is `%s`) is not a regular file", f, src)
+		}
+		name := filepath.Base(src)
+		if prev, dup := seen[name]; dup {
+			return false, "", fmt.Errorf("frontendDist files %q and %q are both served as %q", prev, f, name)
+		}
+		seen[name] = f
+		if err := copyRegularFile(src, filepath.Join(tmpDst, name)); err != nil {
+			return false, "", fmt.Errorf("copy frontendDist file %q: %w", f, err)
+		}
+	}
+	if err := os.RemoveAll(dstDir); err != nil {
+		return false, "", fmt.Errorf("clean %q: %w", dstDir, err)
+	}
+	if err := os.Rename(tmpDst, dstDir); err != nil {
+		return false, "", fmt.Errorf("activate synced dist %q: %w", dstDir, err)
+	}
+	cleanup = false
+	return true, strings.Join(files, ", "), nil
+}
+
 // syncFrontendDist mirrors a configured build.frontendDist directory (such as "../dist")
 // into <appDir>/dist before `go build` so //go:embed all:dist embeds fresh assets.
-func syncFrontendDist(appDir, frontendDist string) (synced bool, srcDir string, err error) {
+func syncFrontendDist(appDir, frontendDist string, require bool) (synced bool, srcDir string, err error) {
 	trimmed := strings.TrimSpace(frontendDist)
 	if trimmed == "" {
 		return false, "", nil
@@ -990,18 +1091,24 @@ func syncFrontendDist(appDir, frontendDist string) (synced bool, srcDir string, 
 		srcDir = filepath.Clean(filepath.Join(appDir, trimmed))
 	}
 	dstDir := filepath.Clean(filepath.Join(appDir, "dist"))
-	if srcDir == dstDir {
-		return false, srcDir, nil
-	}
 
 	srcInfo, err := os.Stat(srcDir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			if require {
+				return false, srcDir, fmt.Errorf("unable to find your web assets, did you forget to build your web app? Your frontendDist is set to %q (which is `%s`)", trimmed, srcDir)
+			}
 			return false, srcDir, nil
 		}
 		return false, srcDir, fmt.Errorf("stat frontendDist %q: %w", srcDir, err)
 	}
 	if !srcInfo.IsDir() {
+		return false, srcDir, fmt.Errorf("frontendDist %q (which is `%s`) is not a directory; use a JSON array to list individual files", trimmed, srcDir)
+	}
+	if err := checkFrontendDistIsolated(srcDir); err != nil {
+		return false, srcDir, err
+	}
+	if srcDir == dstDir {
 		return false, srcDir, nil
 	}
 	if dstInfo, dstErr := os.Stat(dstDir); dstErr == nil && os.SameFile(srcInfo, dstInfo) {
@@ -1107,4 +1214,27 @@ func copyRegularFile(srcPath, dstPath string) error {
 		return err
 	}
 	return out.Close()
+}
+
+// checkFrontendDistIsolated ports tauri-cli's guard against embedding a frontendDist that is
+// the src-tauri folder or that contains node_modules/src-tauri (which would embed the whole
+// dependency tree or backend sources into the binary).
+func checkFrontendDistIsolated(srcDir string) error {
+	resolved := srcDir
+	if r, err := filepath.EvalSymlinks(srcDir); err == nil {
+		resolved = r
+	}
+	if filepath.Base(resolved) == "src-tauri" {
+		return errors.New("the configured frontendDist is the `src-tauri` folder; isolate your web assets in a separate folder and update build.frontendDist")
+	}
+	var nested []string
+	for _, folder := range []string{"node_modules", "src-tauri"} {
+		if info, err := os.Stat(filepath.Join(resolved, folder)); err == nil && info.IsDir() {
+			nested = append(nested, folder)
+		}
+	}
+	if len(nested) > 0 {
+		return fmt.Errorf("the configured frontendDist %q includes the %s folder(s); isolate your web assets in a separate folder and update build.frontendDist", srcDir, strings.Join(nested, ", "))
+	}
+	return nil
 }

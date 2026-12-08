@@ -86,8 +86,9 @@ import (
 //go:embed all:dist
 var embeddedDist embed.FS
 
-//go:embed gouri.conf.json
-var embeddedConfig []byte
+// gouri.conf.json plus optional gouri.<platform>.conf.json overlays (RFC 7396 merge patches).
+//go:embed gouri*.conf.json
+var embeddedConfig embed.FS
 
 // Tauri capability files copied from src-tauri/capabilities by gouri migrate.
 //
@@ -166,7 +167,7 @@ func main() {
 		defer smokeFailsafe.Stop()
 	}
 
-	cfg, err := core.ParseConfig(embeddedConfig)
+	cfg, err := core.ParseConfigFS(embeddedConfig, runtime.GOOS)
 	if err != nil {
 		logger.Error("parse_config_failed", "error", err.Error())
 		os.Exit(1)

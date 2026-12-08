@@ -1,0 +1,302 @@
+package migrate
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+func writeFile(t *testing.T, p, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestJSON5ToJSON(t *testing.T) {
+	src := `// tauri.conf.json5
+{
+  $schema: 'https://schema.tauri.app/config/2',
+  productName: "Five", /* block */
+  version: '1.0.0',
+  identifier: 'com.example.five',
+  app: {
+    windows: [{ title: 'It\'s \x41', width: 0x320, height: +600, x: .5, y: 5., }, ],
+  },
+  'build': { frontendDist: "../dist", },
+  str: "line \
+continued",
+}`
+	out, err := json5ToJSON([]byte(src))
+	if err != nil {
+		t.Fatalf("json5ToJSON: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("output is not JSON: %v\n%s", err, out)
+	}
+	win := got["app"].(map[string]any)["windows"].([]any)[0].(map[string]any)
+	if win["title"] != "It's A" || win["width"] != float64(800) || win["height"] != float64(600) || win["x"] != 0.5 || win["y"] != float64(5) {
+		t.Fatalf("window = %v", win)
+	}
+	if got["str"] != "line continued" || got["$schema"] != "https://schema.tauri.app/config/2" {
+		t.Fatalf("got %v", got)
+	}
+	for _, bad := range []string{`{a: Infinity}`, `{a: 1,,}`, `{a: 'x}`, `{/* x`} {
+		if _, err := json5ToJSON([]byte(bad)); err == nil {
+			t.Errorf("json5ToJSON(%q) = nil error, want error", bad)
+		}
+	}
+}
+
+func TestTranslateProjectConfigJSON5AndPlatformOverlays(t *testing.T) {
+	root := t.TempDir()
+	srcTauri := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(srcTauri, "tauri.conf.json5"), `{
+  productName: 'Layered',
+  version: '1.2.3',
+  identifier: 'com.example.layered',
+  build: { frontendDist: '../dist' },
+  app: { windows: [{ label: 'main', title: 'Layered', width: 1000, height: 700 }] },
+}`)
+	writeFile(t, filepath.Join(srcTauri, "tauri.macos.conf.json"), `{
+  "app": { "windows": [{ "label": "main", "title": "Layered", "width": 1000, "height": 700, "titleBarStyle": "Overlay", "hiddenTitle": true }] },
+  "bundle": { "macOS": { "minimumSystemVersion": "12.0" } }
+}`)
+	writeFile(t, filepath.Join(srcTauri, "tauri.windows.conf.json"), `{ "productName": "Layered Win" }`)
+	outDir := filepath.Join(root, "gouri-backend")
+
+	res, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: srcTauri, OutputDir: outDir, ProjectRoot: root})
+	if err != nil {
+		t.Fatalf("TranslateProjectConfig: %v", err)
+	}
+	if res.Config.ProductName != "Layered" || res.Config.Build.FrontendDist != "../dist" {
+		t.Fatalf("base config = %+v", res.Config)
+	}
+	if len(res.PlatformOverlays) != 2 {
+		t.Fatalf("overlays = %v, want macos+windows", res.PlatformOverlays)
+	}
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(outDir, core.ConfigFileName), string(res.ConfigJSON))
+	for name, data := range res.PlatformOverlays {
+		writeFile(t, filepath.Join(outDir, name), string(data))
+	}
+	mac, err := core.LoadConfigForTarget(filepath.Join(outDir, core.ConfigFileName), "darwin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := mac.App.Windows[0]; w.TitleBarStyle != "Overlay" || !w.HiddenTitle {
+		t.Fatalf("macOS window overlay lost: %+v", w)
+	}
+	if mac.Bundle.MacOS == nil || mac.Bundle.MacOS.InfoPlist == nil || mac.Bundle.MacOS.InfoPlist.Values["LSMinimumSystemVersion"] != "12.0" {
+		t.Fatalf("macOS bundle overlay lost: %+v", mac.Bundle.MacOS)
+	}
+	win, err := core.LoadConfigForTarget(filepath.Join(outDir, core.ConfigFileName), "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if win.ProductName != "Layered Win" || win.App.Windows[0].TitleBarStyle != "" {
+		t.Fatalf("windows config = %+v", win)
+	}
+	linux, err := core.LoadConfigForTarget(filepath.Join(outDir, core.ConfigFileName), "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if linux.ProductName != "Layered" {
+		t.Fatalf("linux must use the base config, got %q", linux.ProductName)
+	}
+}
+
+func TestTranslateProjectConfigRejectsTOML(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "Tauri.toml"), "productName = \"x\"\n")
+	_, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
+	if err == nil || !strings.Contains(err.Error(), "TOML") {
+		t.Fatalf("expected a clear TOML rejection, got %v", err)
+	}
+}
+
+func TestUntranslatedTauriKeysAreReported(t *testing.T) {
+	conf := []byte(`{
+  "productName": "Keys", "version": "1.0.0", "identifier": "com.example.keys",
+  "mainBinaryName": "keys-bin",
+  "build": { "frontendDist": "../dist", "beforeDevCommand": "", "features": ["x"] },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Keys", "fullscreen": true, "focus": true, "create": false, "maximized": false, "x": 10 }],
+    "security": { "csp": null, "capabilities": [{"identifier": "inline"}], "freezePrototype": false, "pattern": {"use": "brownfield"} }
+  },
+  "bundle": { "active": true, "targets": "all", "externalBin": ["bin/sidecar"], "createUpdaterArtifacts": true },
+  "plugins": { "fs": { "requireLiteralLeadingDot": false }, "shell": { "open": true } }
+}`)
+	_, _, warnings, err := TranslateConfigBytesWithJSON(conf, "keys")
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(warnings, "\n")
+	for _, want := range []string{
+		"mainBinaryName", "build.features", "app.withGlobalTauri", "app.windows[0].fullscreen",
+		"app.windows[0].create", "app.windows[0].x", "app.security.capabilities",
+		"bundle.externalBin", "bundle.createUpdaterArtifacts", "plugins.shell",
+	} {
+		if !strings.Contains(joined, want+" is not supported") {
+			t.Errorf("missing warning for %s in:\n%s", want, joined)
+		}
+	}
+	// Keys set to Tauri's defaults change nothing and are not reported.
+	for _, quiet := range []string{"app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand"} {
+		if strings.Contains(joined, quiet+" is not supported") {
+			t.Errorf("unexpected warning for default-valued %s:\n%s", quiet, joined)
+		}
+	}
+}
+
+func TestTranslateConfigTauriWindowDefaultsAndFrontendDistForms(t *testing.T) {
+	cfg, confBytes, _, err := TranslateConfigBytesWithJSON([]byte(`{
+  "productName": "Defaults", "version": "1.0.0", "identifier": "com.example.defaults",
+  "build": { "frontendDist": ["index.html", "app.js"] },
+  "app": { "windows": [{ "label": "main" }] }
+}`), "defaults")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := cfg.App.Windows[0]
+	if w.Width != 800 || w.Height != 600 || w.Title != "Tauri App" {
+		t.Fatalf("window = %+v, want Tauri defaults 800x600 \"Tauri App\"", w)
+	}
+	if !reflect.DeepEqual(cfg.Build.FrontendDistFiles, []string{"index.html", "app.js"}) {
+		t.Fatalf("frontendDist files = %v", cfg.Build.FrontendDistFiles)
+	}
+	if _, err := core.ParseConfig(confBytes); err != nil {
+		t.Fatalf("emitted gouri.conf.json does not parse: %v", err)
+	}
+
+	cfg, _, warnings, err := TranslateConfigBytesWithJSON([]byte(`{
+  "productName": "Remote", "version": "1.0.0", "identifier": "com.example.remote",
+  "build": { "frontendDist": "https://app.example.com" },
+  "app": { "windows": [{ "title": "Remote" }] }
+}`), "remote")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Build.DevURL != "https://app.example.com" || cfg.Build.FrontendDist != core.DefaultFrontendDist {
+		t.Fatalf("remote frontendDist handling = %+v", cfg.Build)
+	}
+	if !strings.Contains(strings.Join(warnings, "\n"), "remote URL") {
+		t.Fatalf("remote frontendDist must be reported, got %v", warnings)
+	}
+}
+
+func TestRunRebasesPathsHooksAndResourcesOntoOutputDir(t *testing.T) {
+	root := t.TempDir()
+	srcTauri := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(root, "package.json"), `{"name":"web"}`)
+	writeFile(t, filepath.Join(srcTauri, "src", "main.rs"), "fn main() {}\n")
+	writeFile(t, filepath.Join(srcTauri, "tauri.conf.json"), `{
+  "productName": "Rebase", "version": "1.0.0", "identifier": "com.example.rebase",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../web" }
+  },
+  "app": { "windows": [{ "title": "Rebase" }] },
+  "bundle": {
+    "icon": ["icons/icon.png"],
+    "resources": ["assets/*", "data/config.json", "../shared/lib.txt"],
+    "macOS": { "entitlements": "Entitlements.plist" }
+  }
+}`)
+	outDir := filepath.Join(root, "apps", "desktop")
+	rep, err := Run(Options{SourcePath: root, OutputDir: outDir, NoCompat: true, EmitMain: boolPtr(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := rep.Config.Build
+	if b.FrontendDist != "../../dist" {
+		t.Errorf("frontendDist = %q, want ../../dist", b.FrontendDist)
+	}
+	if b.BeforeDevCommand == nil || b.BeforeDevCommand.Script != "npm run dev" || b.BeforeDevCommand.Cwd != "../.." {
+		t.Errorf("beforeDevCommand = %+v, want cwd ../.. (Tauri runs hooks in the frontend dir)", b.BeforeDevCommand)
+	}
+	if b.BeforeBuildCommand == nil || b.BeforeBuildCommand.Cwd != "../../web" {
+		t.Errorf("beforeBuildCommand = %+v, want explicit cwd rebased to ../../web", b.BeforeBuildCommand)
+	}
+	if got := rep.Config.Bundle.Icon; len(got) != 1 || got[0] != "../../src-tauri/icons/icon.png" {
+		t.Errorf("icon = %v", got)
+	}
+	if got := rep.Config.Bundle.MacOS.Entitlements; got != "../../src-tauri/Entitlements.plist" {
+		t.Errorf("entitlements = %q", got)
+	}
+	// Sorted by source (core encodes source->dest maps in key order).
+	wantRes := core.BundleResources{
+		{Source: "../../shared/lib.txt", Dest: "_up_/shared/lib.txt"},
+		{Source: "../../src-tauri/assets/*", Dest: "assets/"},
+		{Source: "../../src-tauri/data/config.json", Dest: "data/config.json"},
+	}
+	if !reflect.DeepEqual(rep.Config.Bundle.Resources, wantRes) {
+		t.Errorf("resources = %+v\nwant %+v", rep.Config.Bundle.Resources, wantRes)
+	}
+	if _, err := core.LoadConfig(filepath.Join(outDir, core.ConfigFileName)); err != nil {
+		t.Fatalf("emitted config does not load: %v", err)
+	}
+}
+
+func TestResolveSourcePathsConfigAtProjectRoot(t *testing.T) {
+	// A single-directory app (tauri.conf.json next to index.html, no src-tauri/ and no
+	// package.json) is its own project root: output must stay inside it.
+	app := filepath.Join(t.TempDir(), "hello")
+	writeFile(t, filepath.Join(app, "tauri.conf.json"), `{"productName":"Hello","identifier":"com.example.hello","build":{"frontendDist":["index.html"]}}`)
+	writeFile(t, filepath.Join(app, "index.html"), "<h1>hi</h1>")
+	root, srcTauri, err := ResolveSourcePaths(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root != app || srcTauri != app {
+		t.Fatalf("ResolveSourcePaths = (%q, %q), want both %q", root, srcTauri, app)
+	}
+
+	// src-tauri passed directly still belongs to its parent project.
+	proj := t.TempDir()
+	writeFile(t, filepath.Join(proj, "src-tauri", "tauri.conf.json5"), `{productName: 'P', identifier: 'com.example.p'}`)
+	root, srcTauri, err = ResolveSourcePaths(filepath.Join(proj, "src-tauri"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root != proj || srcTauri != filepath.Join(proj, "src-tauri") {
+		t.Fatalf("ResolveSourcePaths(src-tauri) = (%q, %q)", root, srcTauri)
+	}
+	root, srcTauri, err = ResolveSourcePaths(proj)
+	if err != nil || root != proj || srcTauri != filepath.Join(proj, "src-tauri") {
+		t.Fatalf("ResolveSourcePaths(project with json5) = (%q, %q, %v)", root, srcTauri, err)
+	}
+}
+
+func TestTauriResourceDest(t *testing.T) {
+	cases := map[string]string{
+		"assets/*":            "assets/",
+		"*.txt":               "./",
+		"data/config.json":    "data/config.json",
+		"../shared/lib.txt":   "_up_/shared/lib.txt",
+		"locales/**/*.ftl":    "locales/",
+		`assets\windows.bin`:  "assets/windows.bin",
+		"./nested/../a/b.bin": "a/b.bin",
+	}
+	for in, want := range cases {
+		if got := tauriResourceDest(in); got != want {
+			t.Errorf("tauriResourceDest(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func boolPtr(v bool) *bool { return &v }

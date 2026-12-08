@@ -40,9 +40,19 @@ func ResolveSourcePaths(sourcePath string) (projectRoot string, srcTauriDir stri
 		return abs, candidateSrcTauri, nil
 	}
 
-	confPath := filepath.Join(abs, "tauri.conf.json")
-	if _, confErr := os.Stat(confPath); confErr == nil {
-		return filepath.Dir(abs), abs, nil
+	if hasTauriConfigFile(abs) {
+		// The config sits directly in abs. Mirror Tauri's layout detection: a src-tauri
+		// directory (or one whose parent holds the frontend package.json) belongs to the
+		// parent project; otherwise abs itself is the project root (for example a
+		// single-directory app with tauri.conf.json next to index.html).
+		parent := filepath.Dir(abs)
+		if fileExists(filepath.Join(abs, "package.json")) {
+			return abs, abs, nil
+		}
+		if filepath.Base(abs) == "src-tauri" || fileExists(filepath.Join(parent, "package.json")) {
+			return parent, abs, nil
+		}
+		return abs, abs, nil
 	}
 
 	srcDir := filepath.Join(abs, "src")
@@ -50,7 +60,44 @@ func ResolveSourcePaths(sourcePath string) (projectRoot string, srcTauriDir stri
 		return filepath.Dir(abs), abs, nil
 	}
 
-	return "", "", fmt.Errorf("could not locate src-tauri or tauri.conf.json in %q", abs)
+	return "", "", fmt.Errorf("could not locate src-tauri, tauri.conf.json, tauri.conf.json5, or Tauri.toml in %q", abs)
+}
+
+func fileExists(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && !info.IsDir()
+}
+
+// resolveFrontendDir mirrors tauri-cli's frontend dir lookup: the project root when it
+// holds package.json, else the shallowest package.json below it (skipping node_modules,
+// target, and hidden dirs), else the parent of the Tauri dir.
+func resolveFrontendDir(projectRoot, srcTauriDir string) string {
+	if fileExists(filepath.Join(projectRoot, "package.json")) {
+		return projectRoot
+	}
+	queue := []string{projectRoot}
+	for depth := 0; depth < 3 && len(queue) > 0; depth++ {
+		var next []string
+		for _, dir := range queue {
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				continue
+			}
+			for _, e := range entries {
+				name := e.Name()
+				if !e.IsDir() || name == "node_modules" || name == "target" || name == "gouri-backend" || strings.HasPrefix(name, ".") {
+					continue
+				}
+				child := filepath.Join(dir, name)
+				if fileExists(filepath.Join(child, "package.json")) {
+					return child
+				}
+				next = append(next, child)
+			}
+		}
+		queue = next
+	}
+	return filepath.Dir(srcTauriDir)
 }
 
 // Run executes the full deterministic Tauri-to-Gouri migration pipeline and writes
@@ -87,10 +134,16 @@ func Run(opts Options) (Report, error) {
 		return Report{}, fmt.Errorf("emit-main requires package name \"main\", got %q", pkgName)
 	}
 
-	cfg, confBytes, cfgWarnings, err := TranslateConfigWithJSON(srcTauriDir)
+	confRes, err := TranslateProjectConfig(ProjectConfigOptions{
+		SrcTauriDir: srcTauriDir,
+		OutputDir:   outDir,
+		FrontendDir: resolveFrontendDir(projectRoot, srcTauriDir),
+		ProjectRoot: projectRoot,
+	})
 	if err != nil {
 		return Report{}, err
 	}
+	cfg, confBytes, cfgWarnings := confRes.Config, confRes.ConfigJSON, confRes.Warnings
 
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return Report{}, fmt.Errorf("create output dir %q: %w", outDir, err)
@@ -102,6 +155,18 @@ func Run(opts Options) (Report, error) {
 		return Report{}, fmt.Errorf("write %s: %w", confOutPath, err)
 	}
 	filesWritten := []string{confOutPath}
+	overlayNames := make([]string, 0, len(confRes.PlatformOverlays))
+	for name := range confRes.PlatformOverlays {
+		overlayNames = append(overlayNames, name)
+	}
+	sort.Strings(overlayNames)
+	for _, name := range overlayNames {
+		overlayPath := filepath.Join(outDir, name)
+		if err := os.WriteFile(overlayPath, confRes.PlatformOverlays[name], 0o644); err != nil {
+			return Report{}, fmt.Errorf("write %s: %w", overlayPath, err)
+		}
+		filesWritten = append(filesWritten, overlayPath)
+	}
 
 	caps, capWarnings, err := ScanCapabilities(srcTauriDir)
 	if err != nil {

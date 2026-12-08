@@ -3,7 +3,9 @@
 package main
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"syscall"
 )
 
@@ -15,4 +17,25 @@ func terminateChildProcess(p *os.Process) {
 	if p != nil {
 		_ = p.Signal(syscall.SIGTERM)
 	}
+}
+
+// configureHookProcess puts a background hook in its own process group so stopping it
+// also stops the dev server processes it spawned (npm -> vite, etc.).
+func configureHookProcess(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+}
+
+// killHookProcessTree sends SIGTERM to the hook's whole process group.
+func killHookProcessTree(cmd *exec.Cmd) {
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM); err != nil {
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+	}
+}
+
+// shellCommand runs script through `sh -c`, like tauri-cli hooks on Unix.
+func shellCommand(ctx context.Context, script string) *exec.Cmd {
+	return exec.CommandContext(ctx, "sh", "-c", script)
 }
