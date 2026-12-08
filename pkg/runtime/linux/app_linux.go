@@ -467,8 +467,8 @@ func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem, accelGroup
 	if menuBar == 0 {
 		return 0, nil
 	}
-	setAccelerator := func(item uintptr, role, accelerator string) {
-		gtkAccel, register := gtkMenuItemAccelerator(role, accelerator)
+	setAccelerator := func(item uintptr, role, accelerator string, hasID bool) {
+		gtkAccel, register := gtkMenuItemAccelerator(role, accelerator, hasID)
 		if gtkAccel == "" || l.gtkAcceleratorParse == nil {
 			return
 		}
@@ -532,7 +532,7 @@ func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem, accelGroup
 				l.gtkWidgetSetSensitive(item, 0)
 			}
 			if len(spec.Submenu) == 0 {
-				setAccelerator(item, roleNorm, spec.Accelerator)
+				setAccelerator(item, roleNorm, spec.Accelerator, strings.TrimSpace(spec.ID) != "")
 			}
 
 			if len(spec.Submenu) > 0 {

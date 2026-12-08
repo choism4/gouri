@@ -3,6 +3,7 @@
 package linux_test
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -139,6 +140,61 @@ func TestLinuxWindowGeometryIsPhysicalPixels(t *testing.T) {
 	if err != nil || !strings.Contains(out, "GEOMETRY_OK") {
 		t.Fatalf("window geometry does not follow the physical pixel contract (err=%v):\n%s", err, out)
 	}
+}
+
+// TestLinuxWindowGeometryUnderWindowManager repeats the geometry contract on
+// a display with a decorating window manager, where the frame origin (the
+// outer position) and the client origin differ: tauri://move must carry the
+// frame origin, like tao.
+func TestLinuxWindowGeometryUnderWindowManager(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	display := startDecoratedDisplay(t)
+	out, err := runLinuxChild(t, "geometry", "GDK_SCALE=2", "DISPLAY="+display, "GOURI_EXPECT_WM_FRAME=1")
+	if err != nil || !strings.Contains(out, "GEOMETRY_OK") {
+		t.Fatalf("window geometry under a window manager is wrong (err=%v):\n%s", err, out)
+	}
+}
+
+// startDecoratedDisplay starts a private Xvfb display running openbox and
+// returns its DISPLAY value.
+func startDecoratedDisplay(t *testing.T) string {
+	t.Helper()
+	guitest.Require(t)
+	xvfb, err := exec.LookPath("Xvfb")
+	if err != nil {
+		t.Skip("Xvfb not installed")
+	}
+	openbox, err := exec.LookPath("openbox")
+	if err != nil {
+		t.Skip("openbox not installed")
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	x := exec.Command(xvfb, "-displayfd", "3", "-screen", "0", "1280x800x24", "-nolisten", "tcp")
+	x.ExtraFiles = []*os.File{w}
+	if err := x.Start(); err != nil {
+		w.Close()
+		t.Fatalf("start Xvfb: %v", err)
+	}
+	w.Close()
+	t.Cleanup(func() { _ = x.Process.Kill(); _, _ = x.Process.Wait() })
+	line, err := bufio.NewReader(r).ReadString('\n')
+	if err != nil {
+		t.Fatalf("read Xvfb display number: %v", err)
+	}
+	display := ":" + strings.TrimSpace(line)
+	wm := exec.Command(openbox)
+	wm.Env = append(os.Environ(), "DISPLAY="+display)
+	if err := wm.Start(); err != nil {
+		t.Fatalf("start openbox: %v", err)
+	}
+	t.Cleanup(func() { _ = wm.Process.Kill(); _, _ = wm.Process.Wait() })
+	// openbox needs a moment to take the display before windows map.
+	time.Sleep(time.Second)
+	return display
 }
 
 // TestLinuxMenuAcceleratorsAndEditRoles covers menu accelerators (custom

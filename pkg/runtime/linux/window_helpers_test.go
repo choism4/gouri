@@ -155,11 +155,24 @@ func TestGTKMenuItemAccelerator(t *testing.T) {
 		{"quit", "CmdOrCtrl+Q", "<Control>q", true},
 		{"quit", "", "", false},
 		{"", "", "", false},
+		{"minimize", "", "<Control>m", true},
+		{"close", "CmdOrCtrl+W", "<Control>w", true},
+		// Roles that do nothing on Linux keep their keys free (muda creates
+		// no item for them on GTK).
+		{"hide", "Cmd+H", "", false},
+		{"hideothers", "Alt+Cmd+H", "", false},
+		{"showall", "Cmd+Shift+H", "", false},
+		{"about", "CmdOrCtrl+I", "", false},
+		{"services", "Cmd+S", "", false},
 	} {
-		got, register := gtkMenuItemAccelerator(tc.role, tc.accel)
+		got, register := gtkMenuItemAccelerator(tc.role, tc.accel, tc.role == "")
 		if got != tc.want || register != tc.register {
 			t.Fatalf("gtkMenuItemAccelerator(%q, %q) = (%q, %v), want (%q, %v)", tc.role, tc.accel, got, register, tc.want, tc.register)
 		}
+	}
+	// A no-op role with an ID still reaches the menu handler, so it keeps its accelerator.
+	if got, register := gtkMenuItemAccelerator("hide", "Cmd+H", true); got != "<Control>h" || !register {
+		t.Fatalf("hide with an ID = (%q, %v), want registered", got, register)
 	}
 	for role, cmd := range map[string]string{"undo": "Undo", "redo": "Redo", "cut": "Cut", "copy": "Copy", "paste": "Paste", "selectall": "SelectAll"} {
 		if got, ok := gtkEditingCommand(role); !ok || got != cmd {

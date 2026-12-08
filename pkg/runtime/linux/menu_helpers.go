@@ -144,9 +144,11 @@ func normalizeGTKKeyName(token string) string {
 }
 
 // gtkEditingCommand maps an edit menu role to the WebKit editing command the
-// item runs on its window's web view. GTK 3 has no undo/redo key binding for
-// a web view and no action for edit menu items, so muda runs
-// webkit_web_view_execute_editing_command for all of them.
+// item runs on its window's web view. GTK 3 gives a web view no undo/redo key
+// binding and edit menu items no action of their own. muda leaves Undo and
+// Redo unsupported on Linux; Gouri runs them, like Cut/Copy/Paste/SelectAll,
+// through webkit_web_view_execute_editing_command so the roles work in the
+// page.
 func gtkEditingCommand(role string) (string, bool) {
 	switch role {
 	case "undo":
@@ -165,13 +167,28 @@ func gtkEditingCommand(role string) (string, bool) {
 	return "", false
 }
 
+// linuxMenuActionRoles are the roles dispatchMenuAction performs on Linux.
+// The rest (about, hide, hideOthers, showAll, services, ...) are macOS
+// application-menu roles with no GTK equivalent; muda creates no item for
+// them on GTK.
+var linuxMenuActionRoles = map[string]bool{
+	"quit": true, "close": true, "minimize": true, "zoom": true, "togglefullscreen": true,
+	"undo": true, "redo": true, "cut": true, "copy": true, "paste": true, "selectall": true,
+}
+
 // gtkMenuItemAccelerator returns the GTK accelerator for a menu item and
-// whether it must be registered on the window's accel group. Copy, Cut, Paste
-// and SelectAll only display their accelerator: the web view already handles
-// those keys, and a registered accelerator would re-activate the item for the
-// key sequence it sends (muda's predefined edit items do the same). Undo and
-// Redo have no web view key binding on GTK 3, so they are registered.
-func gtkMenuItemAccelerator(role, accelerator string) (gtkAccel string, register bool) {
+// whether it must be registered on the window's accel group. Items whose
+// role does nothing on Linux (and that carry no ID for the menu handler)
+// get none, so DefaultMenu's Cmd+H / Alt+Cmd+H do not swallow Ctrl+H and
+// Alt+Ctrl+H from the page. Copy, Cut, Paste and SelectAll only display
+// their accelerator: the web view already handles those keys, and a
+// registered accelerator would re-activate the item for the key sequence it
+// sends. Undo and Redo have no web view key binding on GTK 3, so they are
+// registered.
+func gtkMenuItemAccelerator(role, accelerator string, hasID bool) (gtkAccel string, register bool) {
+	if role != "" && !linuxMenuActionRoles[role] && !hasID {
+		return "", false
+	}
 	if strings.TrimSpace(accelerator) == "" {
 		switch role {
 		case "undo":

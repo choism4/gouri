@@ -218,7 +218,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-0 libwebkit2gtk-4.1-0 xvfb xauth dbus-x11
+          sudo apt-get install -y --no-install-recommends libgtk-3-0 libwebkit2gtk-4.1-0 xvfb xauth dbus-x11 openbox
 
       - name: Linux runtime tests with a real GTK main loop and WebKitGTK
         shell: bash

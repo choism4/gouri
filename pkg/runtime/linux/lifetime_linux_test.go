@@ -398,6 +398,14 @@ func RunGeometryChild() int {
 		if ix, iy := w.InnerPosition(); ix < ox || iy < oy {
 			fail("InnerPosition (%d,%d) is outside the frame origin (%d,%d)", ix, iy, ox, oy)
 		}
+		if os.Getenv("GOURI_EXPECT_WM_FRAME") == "1" {
+			// Under a decorating window manager the client origin lies inside
+			// the frame, so a move event carrying the client origin instead
+			// of the frame origin would not match (200,100) above.
+			if ix, iy := w.InnerPosition(); ix == ox && iy == oy {
+				fail("no window manager frame: InnerPosition equals OuterPosition (%d,%d)", ix, iy)
+			}
+		}
 
 		if err := w.SetMinSize(1200, 900); err != nil {
 			fail("SetMinSize: %v", err)
@@ -450,6 +458,11 @@ addEventListener("load", function () {
 });
 </script></body></html>`}),
 		WithMenu([]core.MenuItem{
+			{Label: "App", Submenu: []core.MenuItem{
+				{Role: "hide", Label: "Hide", Accelerator: "Cmd+H"},
+				{Role: "hideOthers", Label: "Hide Others", Accelerator: "Alt+Cmd+H"},
+				{Role: "about", Label: "About", Accelerator: "CmdOrCtrl+I"},
+			}},
 			{Label: "File", Submenu: []core.MenuItem{{ID: "custom.k", Label: "Custom", Accelerator: "CmdOrCtrl+Shift+K"}}},
 			{Label: "Edit", Submenu: []core.MenuItem{{Role: "undo", Label: "Undo"}, {Role: "redo", Label: "Redo"}, {Role: "copy", Label: "Copy"}}},
 		}),
@@ -462,9 +475,10 @@ addEventListener("load", function () {
 	var activate func(object uintptr, key uint32, mods uint32) int32
 	purego.RegisterLibFunc(&activate, app.libs.resolved.GTK, "gtk_accel_groups_activate")
 	const (
-		gdkShiftMask     = 1 << 0
-		gdkControlMask   = 1 << 2
-		keyC, keyK, keyZ = 0x063, 0x06b, 0x07a
+		gdkShiftMask                 = 1 << 0
+		gdkControlMask               = 1 << 2
+		gdkMod1Mask                  = 1 << 3
+		keyC, keyK, keyZ, keyH, keyI = 0x063, 0x06b, 0x07a, 0x068, 0x069
 	)
 
 	var w *Window
@@ -505,6 +519,17 @@ addEventListener("load", function () {
 				}
 			case <-time.After(3 * time.Second):
 				fail("menu handler not called for Ctrl+Shift+K")
+			}
+			// Hide, Hide Others and About do nothing on Linux; like muda (which
+			// creates no item for them), their keys must reach the page.
+			for _, k := range []struct {
+				name      string
+				key, mods uint32
+			}{{"Ctrl+H", keyH, gdkControlMask}, {"Alt+Ctrl+H", keyH, gdkControlMask | gdkMod1Mask}, {"Ctrl+I", keyI, gdkControlMask}} {
+				DispatchMainSync(func() { handled = activate(w.NativeHandle(), k.key, k.mods) })
+				if handled != 0 {
+					fail("%s was swallowed by a menu item whose role does nothing on Linux", k.name)
+				}
 			}
 			DispatchMainSync(func() { handled = activate(w.NativeHandle(), keyC, gdkControlMask) })
 			if handled != 0 {
@@ -547,43 +572,42 @@ addEventListener("load", function () {
 
 // RunMainThreadChild is a child-process scenario for the external TestMain,
 // which calls it from the program's main goroutine like an application's
-// main(). The scheduler is given every chance to move that goroutine to
-// another OS thread between NewApp, CreateWindow (gtk_init) and Run
-// (gtk_main); GTK and WebKit must still run on the process main thread.
+// main(). Before NewApp, CreateWindow (gtk_init) and Run (gtk_main) the
+// goroutine is forced off its OS thread unless it is locked to it; GTK and
+// WebKit must still run on the process main thread.
 func RunMainThreadChild() int {
-	churn := func() {
-		stop := make(chan struct{})
-		for i := 0; i < 8; i++ {
-			go func() {
-				for {
-					select {
-					case <-stop:
-						return
-					default:
-						runtime.Gosched()
-					}
-				}
-			}()
-		}
-		for i := 0; i < 50; i++ {
-			time.Sleep(time.Millisecond)
-		}
-		close(stop)
+	// evict makes the calling goroutine leave its OS thread unless it is
+	// locked to it. With one P, the goroutine started here runs on the
+	// caller's thread as soon as the caller blocks, locks that thread and
+	// parks on it for good; an unlocked caller then resumes on another
+	// thread. A caller locked to its thread keeps it, and the evictor gets a
+	// different one. This is deterministic, unlike waiting for the scheduler
+	// to migrate the goroutine.
+	evict := func() {
+		prev := runtime.GOMAXPROCS(1)
+		defer runtime.GOMAXPROCS(prev)
+		parked := make(chan struct{})
+		go func() {
+			runtime.LockOSThread()
+			close(parked)
+			select {}
+		}()
+		<-parked
 	}
 
-	churn()
+	evict()
 	app, err := NewApp(WithSmokeTest(15 * time.Second))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "new app:", err)
 		return 2
 	}
-	churn()
+	evict()
 	if _, err := app.CreateWindow(core.WindowOptions{Label: "tid", Width: 200, Height: 120}); err != nil {
 		fmt.Fprintln(os.Stderr, "create window:", err)
 		return 2
 	}
 	initTID := gtkMainTID.Load()
-	churn()
+	evict()
 	var loopTID int64
 	DispatchMainAsync(func() {
 		loopTID = currentTID()
