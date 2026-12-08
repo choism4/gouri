@@ -58,8 +58,9 @@ func findTauriPlatformConfigFile(dir, platform string) string {
 	return ""
 }
 
-// readTauriConfigFile parses a JSON or JSON5 Tauri config file. TOML is rejected with an
-// explicit error instead of being misread.
+// readTauriConfigFile parses a JSON, JSON5 or TOML Tauri config file into a generic value.
+// Keys are kept as written (as tauri-utils' parse_value does); aliases are resolved after
+// merging by normalizeTauriConfigKeys.
 func readTauriConfigFile(p string) (tauriConfigFile, error) {
 	data, err := os.ReadFile(p)
 	if err != nil {
@@ -80,7 +81,15 @@ func tauriConfigBytesToJSON(name string, data []byte) ([]byte, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	switch {
 	case strings.HasSuffix(name, ".toml"):
-		return nil, fmt.Errorf("%s: TOML Tauri configs are not supported by gouri migrate; convert it to tauri.conf.json (same keys, JSON syntax) and run gouri migrate again", name)
+		v, err := parseTOML(data)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", name, err)
+		}
+		out, err := json.Marshal(v)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", name, err)
+		}
+		return out, nil
 	case strings.HasSuffix(name, ".json5"):
 		out, err := json5ToJSON(data)
 		if err != nil {
@@ -88,6 +97,14 @@ func tauriConfigBytesToJSON(name string, data []byte) ([]byte, error) {
 		}
 		return out, nil
 	default:
+		// Like tauri-utils with config-json5 (enabled in tauri-cli), a .json file may hold
+		// valid JSON5; if that fails too, the JSON error is reported.
+		if json.Valid(data) {
+			return data, nil
+		}
+		if out, err := json5ToJSON(data); err == nil {
+			return out, nil
+		}
 		return data, nil
 	}
 }
@@ -320,4 +337,86 @@ func decodeAny(data []byte) (any, error) {
 	var v any
 	err := json.Unmarshal(data, &v)
 	return v, err
+}
+
+// tauriFreeFormKeys are config objects whose keys are user data (plugin configs, CSP
+// directives, HTTP headers, path maps) rather than Config struct fields, so serde aliases
+// never apply inside them.
+var tauriFreeFormKeys = map[string]bool{
+	"plugins":                                 true,
+	"app.security.csp":                        true,
+	"app.security.devCsp":                     true,
+	"app.security.headers":                    true,
+	"app.security.capabilities":               true,
+	"bundle.resources":                        true,
+	"bundle.macOS.files":                      true,
+	"bundle.linux.deb.files":                  true,
+	"bundle.linux.rpm.files":                  true,
+	"bundle.linux.appimage.files":             true,
+	"bundle.windows.wix.languages":            true,
+	"bundle.windows.nsis.customLanguageFiles": true,
+}
+
+// normalizeTauriConfigKeys rewrites serde alias keys (for example the kebab-case keys of a
+// Tauri.toml) to their canonical camelCase names, which is what deserializing into
+// tauri-utils' Config does. Like serde, it rejects an object that sets both an alias and
+// its canonical key.
+func normalizeTauriConfigKeys(fileName string, cfg map[string]any) (map[string]any, error) {
+	out, err := normalizeTauriValue(cfg, "")
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", fileName, err)
+	}
+	obj, _ := out.(map[string]any)
+	return obj, nil
+}
+
+func normalizeTauriValue(v any, path string) (any, error) {
+	switch x := v.(type) {
+	case map[string]any:
+		if tauriFreeFormKeys[path] {
+			return x, nil
+		}
+		out := make(map[string]any, len(x))
+		origin := make(map[string]string, len(x))
+		names := make([]string, 0, len(x))
+		for k := range x {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		for _, k := range names {
+			canonical := k
+			if c, ok := tauriConfigKeyAliases[k]; ok {
+				canonical = c
+			}
+			if prev, dup := origin[canonical]; dup {
+				return nil, fmt.Errorf("duplicate field %q: both %q and %q are set", joinTauriPath(path, canonical), prev, k)
+			}
+			origin[canonical] = k
+			child, err := normalizeTauriValue(x[k], joinTauriPath(path, canonical))
+			if err != nil {
+				return nil, err
+			}
+			out[canonical] = child
+		}
+		return out, nil
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			child, err := normalizeTauriValue(e, path+"[]")
+			if err != nil {
+				return nil, err
+			}
+			out[i] = child
+		}
+		return out, nil
+	default:
+		return v, nil
+	}
+}
+
+func joinTauriPath(path, key string) string {
+	if path == "" {
+		return key
+	}
+	return path + "." + key
 }
