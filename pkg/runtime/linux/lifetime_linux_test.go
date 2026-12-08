@@ -702,3 +702,78 @@ func RunCloseRequestedChild() int {
 	fmt.Println("CLOSE_REQUESTED_OK")
 	return 0
 }
+
+// RunSchemeBodyStreamChild is a child-process scenario for the external
+// TestMain. webkit_uri_scheme_request_get_http_body returns a GInputStream the
+// caller owns (transfer full); after a POST with a body is handled, the
+// stream must be finalized instead of leaking once per request.
+func RunSchemeBodyStreamChild() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	l, err := loadNativeLibs()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	if l.webkitURISchemeRequestGetHTTPBody == nil {
+		fmt.Println("SKIP_NO_HTTP_BODY_API")
+		return 0
+	}
+	var weakRef func(obj uintptr, notify uintptr, data uintptr)
+	purego.RegisterLibFunc(&weakRef, l.resolved.GObject, "g_object_weak_ref")
+	var streams, finalized atomic.Int32
+	notify := purego.NewCallback(func(_data, _obj uintptr) { finalized.Add(1) })
+	realGetBody := l.webkitURISchemeRequestGetHTTPBody
+	l.webkitURISchemeRequestGetHTTPBody = func(req uintptr) uintptr {
+		stream := realGetBody(req)
+		if stream != 0 {
+			streams.Add(1)
+			weakRef(stream, notify, 0)
+		}
+		return stream
+	}
+
+	var gotBody atomic.Value
+	gotBody.Store("")
+	app, err := NewApp(
+		WithSmokeTest(20*time.Second),
+		WithInitScript(ipc.BridgeScript()),
+		WithSchemeHandler("gouri", SchemeHandlerFunc(func(task SchemeTask) {
+			if strings.HasSuffix(task.URL(), "/echo") {
+				gotBody.Store(string(task.Body()))
+				_ = task.Respond(200, map[string]string{"Content-Type": "text/plain"}, []byte("ok"))
+				return
+			}
+			_ = task.Respond(200, map[string]string{"Content-Type": "text/html"}, []byte(`<!doctype html><script>
+fetch("gouri://localhost/echo", { method: "POST", body: "payload-123" })
+  .then(function () { window.__TAURI_INTERNALS__.invoke("done", {}); });
+</script>`))
+		})),
+	)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "new app:", err)
+		return 2
+	}
+	app.Bind("done", func(context.Context, json.RawMessage) (any, error) {
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			app.Quit()
+		}()
+		return nil, nil
+	})
+	if _, err := app.CreateWindow(core.WindowOptions{Label: "body", Width: 200, Height: 120, URL: "gouri://localhost/index.html"}); err != nil {
+		fmt.Fprintln(os.Stderr, "create window:", err)
+		return 2
+	}
+	if err := app.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "run:", err)
+		return 2
+	}
+	fmt.Printf("BODY=%q STREAMS=%d FINALIZED=%d\n", gotBody.Load(), streams.Load(), finalized.Load())
+	if gotBody.Load() != "payload-123" || streams.Load() == 0 || finalized.Load() != streams.Load() {
+		return 1
+	}
+	fmt.Println("SCHEME_BODY_OK")
+	return 0
+}

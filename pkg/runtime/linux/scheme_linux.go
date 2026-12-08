@@ -148,8 +148,10 @@ func newLinuxSchemeTask(rawReq uintptr) *linuxSchemeTask {
 
 	var body []byte
 	if l.webkitURISchemeRequestGetHTTPBody != nil && l.gInputStreamRead != nil {
+		// The stream is transfer full: the caller owns it and must unref it.
 		if stream := l.webkitURISchemeRequestGetHTTPBody(rawReq); stream != 0 {
 			body = readGInputStream(l, stream, maxSchemeRequestBodyBytes)
+			l.gObjectUnref(stream)
 		}
 	}
 

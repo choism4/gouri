@@ -51,6 +51,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunMenuAcceleratorChild())
 	case "close_requested":
 		os.Exit(linuxrt.RunCloseRequestedChild())
+	case "scheme_body":
+		os.Exit(linuxrt.RunSchemeBodyStreamChild())
 	case "main_thread":
 		os.Exit(linuxrt.RunMainThreadChild())
 	default:
@@ -167,6 +169,19 @@ func TestLinuxCloseEmitsCloseRequested(t *testing.T) {
 	out, err := runLinuxChild(t, "close_requested")
 	if err != nil || !strings.Contains(out, "CLOSE_REQUESTED_OK") {
 		t.Fatalf("close/destroy do not follow Tauri close-requested semantics (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxSchemeRequestBodyStreamIsReleased checks that custom-scheme POST
+// bodies reach the handler and the owned GInputStream is released.
+func TestLinuxSchemeRequestBodyStreamIsReleased(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "scheme_body")
+	if err != nil || !(strings.Contains(out, "SCHEME_BODY_OK") || strings.Contains(out, "SKIP_NO_HTTP_BODY_API")) {
+		t.Fatalf("custom-scheme request body handling is wrong (err=%v):\n%s", err, out)
+	}
+	if strings.Contains(out, "SKIP_NO_HTTP_BODY_API") {
+		t.Skip("WebKitGTK older than 2.40 has no request body API")
 	}
 }
 
