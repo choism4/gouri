@@ -115,6 +115,9 @@ type InstallVersionCheck struct {
 	AllowDowngrades bool
 	// Comparator, when set, replaces the newer-only or AllowDowngrades rule.
 	Comparator VersionComparator
+	// Info is the update as checked (manifest fields for Comparator). The comparator
+	// gets it with Version set to the version being installed.
+	Info UpdateInfo
 }
 
 // WithVersionCheck checks the signed version before installing; see
@@ -162,7 +165,12 @@ func checkInstallVersion(signature string, check InstallVersionCheck) error {
 	if cmp == nil {
 		cmp = newerOnly
 	}
-	if !cmp(check.Current, UpdateInfo{Version: version, Signature: signature}) {
+	update := check.Info
+	update.Version = version
+	if update.Signature == "" {
+		update.Signature = signature
+	}
+	if !cmp(check.Current, update) {
 		return fmt.Errorf("%s: update version %q is not accepted over running version %q (older or equal versions are refused)", ErrCodeVersionRejected, version, check.Current)
 	}
 	return nil
@@ -533,19 +541,19 @@ func scheduleRelaunch(cfg swapConfig, target string) error {
 // are the bytes verified; opts given here override them.
 func NewBundleInstaller(targetApp string, relaunch bool, opts ...SwapOption) InstallerFunc {
 	return func(ctx context.Context, artifactPath string, info UpdateInfo) error {
-		all := opts
+		var base []SwapOption
 		if ic, ok := ctx.Value(installContextKey{}).(installContext); ok && ic.publicKey != "" {
-			all = append([]SwapOption{
+			base = append(base,
 				WithMinisignPublicKey(ic.publicKey),
 				WithMinisignSignature(info.Signature),
-				WithVersionCheck(InstallVersionCheck{
-					Current:              ic.currentVersion,
-					Announced:            info.Version,
-					RequireSignedVersion: ic.requireSignedVersion,
-					Comparator:           ic.comparator,
-				}),
-			}, opts...)
+				WithVersionCheck(ic.versionCheck(info)),
+			)
+		} else if relaunch && info.Signature != "" && !strings.HasSuffix(strings.ToLower(strings.TrimSpace(targetApp)), ".app") {
+			// Windows/Linux relaunch always verifies; an embedder that gives the key in
+			// opts (downloading without the plugin's verification) needs the signature.
+			base = append(base, WithMinisignSignature(info.Signature))
 		}
+		all := append(base, opts...)
 		if relaunch {
 			return InstallAndRelaunch(artifactPath, targetApp, all...)
 		}
@@ -563,6 +571,27 @@ type installContext struct {
 }
 
 type installContextKey struct{}
+
+// versionCheck is the version rule for installing info under ic.
+func (ic installContext) versionCheck(info UpdateInfo) InstallVersionCheck {
+	return InstallVersionCheck{
+		Current:              ic.currentVersion,
+		Announced:            info.Version,
+		RequireSignedVersion: ic.requireSignedVersion,
+		Comparator:           ic.comparator,
+		Info:                 info,
+	}
+}
+
+// verifiedFromInstallContext verifies artifactPath for the built-in installers with the
+// key and version rules Plugin.Install passed in ctx, and returns a private copy of the
+// verified bytes to install. Without them it refuses.
+func verifiedFromInstallContext(ctx context.Context, artifactPath string, info UpdateInfo) (string, func(), error) {
+	ic, _ := ctx.Value(installContextKey{}).(installContext)
+	check := ic.versionCheck(info)
+	cfg := swapConfig{minisignPublicKey: ic.publicKey, minisignSignature: info.Signature, versionCheck: &check}
+	return verifiedPrivateCopy(cfg, artifactPath)
+}
 
 // CurrentAppBundlePath returns the enclosing macOS .app bundle path for the running
 // executable (e.g. "/Applications/MyApp.app"), or "" when not running inside a .app bundle.

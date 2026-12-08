@@ -47,8 +47,18 @@ var exitProcess = os.Exit
 
 func platformInstaller(p *Plugin) InstallerFunc {
 	cfg := p.windows
-	return func(_ context.Context, artifactPath string, info UpdateInfo) error {
-		return installWindows(artifactPath, info, cfg, true, os.Args[1:])
+	return func(ctx context.Context, artifactPath string, info UpdateInfo) error {
+		// Run exactly the bytes verified now, not the path reopened later; the copy is
+		// removed once the installer has started, before the app exits.
+		verified, cleanup, err := verifiedFromInstallContext(ctx, artifactPath, info)
+		if err != nil {
+			return err
+		}
+		if err := installWindows(verified, info, cfg, true, os.Args[1:], cleanup); err != nil {
+			cleanup()
+			return err
+		}
+		return nil
 	}
 }
 

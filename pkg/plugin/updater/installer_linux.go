@@ -18,8 +18,14 @@ import (
 )
 
 func platformInstaller(*Plugin) InstallerFunc {
-	return func(ctx context.Context, artifactPath string, _ UpdateInfo) error {
-		return installLinux(ctx, artifactPath, os.Getenv("APPIMAGE"))
+	return func(ctx context.Context, artifactPath string, info UpdateInfo) error {
+		// Install exactly the bytes verified now, not the path reopened later.
+		verified, cleanup, err := verifiedFromInstallContext(ctx, artifactPath, info)
+		if err != nil {
+			return err
+		}
+		defer cleanup()
+		return installLinux(ctx, verified, os.Getenv("APPIMAGE"))
 	}
 }
 
