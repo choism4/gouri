@@ -45,14 +45,49 @@ type windowsHotKeyEntry struct {
 }
 
 // windowsBackend registers hot keys on the plugin UI thread's window, so WM_HOTKEY
-// is delivered to a thread that pumps messages. Callbacks run on their own
-// goroutine, never on the UI thread.
+// is delivered to a thread that pumps messages. Callbacks run in order on one
+// dispatcher goroutine, never on the UI thread.
 type windowsBackend struct {
 	mu      sync.Mutex
 	entries map[uint32]*windowsHotKeyEntry
 	ui      *winui.Thread
 	uiErr   error
 	once    sync.Once
+
+	// Callbacks are delivered in order (Pressed before Released, as upstream
+	// global-hotkey does) by one goroutine draining this queue, so the UI thread
+	// never blocks on a handler.
+	qmu     sync.Mutex
+	queue   []func()
+	qsignal chan struct{}
+}
+
+// deliver queues fn for the ordered callback goroutine.
+func (b *windowsBackend) deliver(fn func()) {
+	b.qmu.Lock()
+	b.queue = append(b.queue, fn)
+	b.qmu.Unlock()
+	select {
+	case b.qsignal <- struct{}{}:
+	default:
+	}
+}
+
+func (b *windowsBackend) runCallbacks() {
+	for range b.qsignal {
+		for {
+			b.qmu.Lock()
+			if len(b.queue) == 0 {
+				b.qmu.Unlock()
+				break
+			}
+			fn := b.queue[0]
+			b.queue[0] = nil
+			b.queue = b.queue[1:]
+			b.qmu.Unlock()
+			fn()
+		}
+	}
 }
 
 var (
@@ -64,7 +99,9 @@ func defaultBackend() Backend {
 	sharedWinBackendOnce.Do(func() {
 		sharedWinBackend = &windowsBackend{
 			entries: make(map[uint32]*windowsHotKeyEntry),
+			qsignal: make(chan struct{}, 1),
 		}
+		go sharedWinBackend.runCallbacks()
 	})
 	return sharedWinBackend
 }
@@ -166,7 +203,8 @@ func (b *windowsBackend) onHotKey(id uint32) {
 		_, _, _ = procSetTimer.Call(b.ui.HWND(), hotKeyTimerBase+uintptr(id), releasePollMS, 0)
 	}
 	if entry.onTrigger != nil {
-		go entry.onTrigger(StatePressed)
+		cb := entry.onTrigger
+		b.deliver(func() { cb(StatePressed) })
 	}
 }
 
@@ -188,7 +226,8 @@ func (b *windowsBackend) onReleasePoll(hwnd uintptr, id uint32) bool {
 	entry.pressed = false
 	b.mu.Unlock()
 	if entry.onTrigger != nil {
-		go entry.onTrigger(StateReleased)
+		cb := entry.onTrigger
+		b.deliver(func() { cb(StateReleased) })
 	}
 	return true
 }
