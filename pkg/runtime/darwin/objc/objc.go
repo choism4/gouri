@@ -190,6 +190,13 @@ func AutoreleasePool(fn func()) {
 		return
 	}
 	_ = LoadFrameworks()
+	// Autorelease pools are per thread. Without the lock the goroutine can move
+	// to another OS thread inside fn, so objects are autoreleased into (and the
+	// pool token popped on) a thread that never pushed it, which corrupts both
+	// threads' pool stacks and crashes intermittently. LockOSThread nests, so
+	// the main thread (locked from init) stays locked afterwards.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	pool := objcAutoreleasePoolPush()
 	defer objcAutoreleasePoolPop(pool)
 	fn()
