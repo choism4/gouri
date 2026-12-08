@@ -28,6 +28,7 @@ const (
 	nsApplicationActivationPolicyAccessory = uintptr(1)
 	nsEventTypeApplicationDefined          = uintptr(15)
 	nsTerminateCancel                      = uintptr(0)
+	nsTerminateNow                         = uintptr(1)
 )
 
 func init() {
@@ -790,15 +791,38 @@ func (a *App) getOnOpenURLs() func(urls []string) {
 	return fn
 }
 
+// handleShouldTerminate answers applicationShouldTerminate: (Cmd+Q, the app
+// menu Quit item, Dock quit, logout, restart and shutdown). Like Tauri's
+// RunEvent::ExitRequested, the OnExitRequested hook may prevent the exit; only
+// an explicit prevention cancels termination. Otherwise termination proceeds so
+// system logout is never blocked, and applicationWillTerminate: runs the exit
+// teardown before AppKit ends the process.
 func (a *App) handleShouldTerminate() uintptr {
 	if cb := a.getOnExitRequested(); cb != nil {
 		allow := callBoolCallbackSafe(a.Logger(), "on_exit_requested_panic", true, cb)
 		if !allow {
+			a.Logger().Info("app_terminate_prevented")
 			return nsTerminateCancel
 		}
 	}
+	return nsTerminateNow
+}
+
+// handleWillTerminate runs from applicationWillTerminate: on the main thread.
+// AppKit exits the process after it returns, so [NSApp run] never returns to
+// Run; windows are torn down here so tauri://destroyed listeners still fire,
+// matching tao's applicationWillTerminate -> LoopDestroyed.
+func (a *App) handleWillTerminate() {
+	a.mu.RLock()
+	wins := append([]*Window(nil), a.windows...)
+	a.mu.RUnlock()
+	a.Logger().Info("app_will_terminate", "windows", len(wins))
 	a.Quit()
-	return nsTerminateCancel
+	for _, w := range wins {
+		if err := w.Close(); err != nil {
+			a.Logger().Warn("app_will_terminate_close_failed", "label", w.id, "error", err.Error())
+		}
+	}
 }
 
 func (a *App) handleReopen(hasVisibleWindows bool) bool {
@@ -1543,6 +1567,17 @@ func ensureAppDelegateClass() (pureobjc.Class, error) {
 					Cmd: objc.Sel("applicationShouldTerminateAfterLastWindowClosed:"),
 					Fn: func(_self pureobjc.ID, _cmd pureobjc.SEL, _app pureobjc.ID) bool {
 						return false
+					},
+				},
+				{
+					Cmd: objc.Sel("applicationWillTerminate:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						appDelegateMu.RLock()
+						app := appDelegateRegistry[self]
+						appDelegateMu.RUnlock()
+						if app != nil {
+							app.handleWillTerminate()
+						}
 					},
 				},
 				{

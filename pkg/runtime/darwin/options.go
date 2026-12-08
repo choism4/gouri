@@ -202,8 +202,10 @@ func WithOnWindowCloseRequested(fn func(label string) bool) Option {
 }
 
 // WithOnExitRequested registers a callback invoked from NSApplicationDelegate
-// applicationShouldTerminate:. Return false to defer termination (for example,
-// to flush async state before calling app.Quit() manually), or true to proceed.
+// applicationShouldTerminate: (Cmd+Q, app menu Quit, Dock quit, logout). Return
+// false to prevent the exit (termination is cancelled), or true to let AppKit
+// terminate the process; Run does not return in that case, so exit-time work
+// belongs in this callback or in tauri://destroyed listeners.
 func WithOnExitRequested(fn func() bool) Option {
 	return func(a *App) {
 		a.onExitRequested = fn

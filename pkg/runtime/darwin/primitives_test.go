@@ -69,20 +69,19 @@ func TestAppLifecycleOptionsAndHandlers(t *testing.T) {
 		t.Fatalf("unexpected close callback behavior: closeLabel=%q", closeLabel)
 	}
 
-	// First exit request returns false -> must NOT close quitCh
-	_ = app.handleShouldTerminate()
+	// First exit request returns false -> termination is cancelled.
+	if got := app.handleShouldTerminate(); got != nsTerminateCancel {
+		t.Fatalf("handleShouldTerminate() = %d, want NSTerminateCancel when prevented", got)
+	}
 	select {
 	case <-app.quitCh:
-		t.Fatal("expected quit to be deferred when onExitRequested returns false")
+		t.Fatal("expected no quit when onExitRequested returns false")
 	default:
 	}
 
-	// Second exit request returns true -> triggers Quit()
-	_ = app.handleShouldTerminate()
-	select {
-	case <-app.quitCh:
-	default:
-		t.Fatal("expected Quit() to run when onExitRequested returns true")
+	// Second exit request returns true -> termination proceeds (logout must not be blocked).
+	if got := app.handleShouldTerminate(); got != nsTerminateNow {
+		t.Fatalf("handleShouldTerminate() = %d, want NSTerminateNow when allowed", got)
 	}
 
 	// Reopen handler receives hasVisibleWindows
