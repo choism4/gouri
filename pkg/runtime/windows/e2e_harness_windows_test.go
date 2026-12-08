@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 )
 
 // The E2E tests in this package drive a real Win32 message loop and a real WebView2
 // runtime on an interactive desktop. They run on the windows-latest CI runner with
-// GOURI_WINDOWS_E2E=1 and are skipped elsewhere.
+// GOURI_GUI_TESTS=1 (set only by CI, see internal/guitest) and are skipped elsewhere.
 
 type e2eApp struct {
 	app    *App
@@ -43,9 +44,7 @@ func (b *syncBuffer) String() string {
 
 func requireWindowsE2E(t *testing.T) {
 	t.Helper()
-	if os.Getenv("GOURI_WINDOWS_E2E") != "1" {
-		t.Skip("set GOURI_WINDOWS_E2E=1 on an interactive Windows desktop with the WebView2 runtime")
-	}
+	guitest.Require(t)
 }
 
 // startE2EApp runs App.Run on its own locked goroutine and waits for the loop.
