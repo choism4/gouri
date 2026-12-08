@@ -24,6 +24,7 @@ import (
 
 var (
 	appBin     string
+	dragSrcBin string
 	injectOnce sync.Once
 	injector   osinput.Injector
 	injectErr  error
@@ -54,6 +55,18 @@ func runMain(m *testing.M) int {
 			fmt.Fprintln(os.Stderr, "gate4: building the harness app failed:", err)
 			return 1
 		}
+	}
+
+	dragSrcBin = filepath.Join(buildDir, "gate4-dragsource")
+	if runtime.GOOS == "windows" {
+		dragSrcBin += ".exe"
+	}
+	build := exec.Command("go", "build", "-o", dragSrcBin, "./dragsource")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	build.Stdout, build.Stderr = os.Stdout, os.Stderr
+	if err := build.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "gate4: building the drag source helper failed:", err)
+		return 1
 	}
 
 	code := m.Run()
@@ -214,6 +227,9 @@ func (a *App) shutdown() {
 		}
 	}
 	if a.t.Failed() {
+		if head := crashHead(a.stderr.String()); head != "" {
+			a.t.Logf("---- harness app crash ----\n%s", head)
+		}
 		a.t.Logf("---- harness app stderr (tail) ----\n%s", tail(a.stderr.String(), 6000))
 		a.mu.Lock()
 		var b strings.Builder
@@ -228,6 +244,22 @@ func (a *App) shutdown() {
 		a.mu.Unlock()
 		a.t.Logf("---- harness app messages (last 80) ----\n%s", b.String())
 	}
+}
+
+// crashHead returns the start of a Go runtime crash report in stderr (the
+// signal line and the first frames), which the tail alone would cut off.
+func crashHead(s string) string {
+	for _, marker := range []string{"SIGSEGV", "SIGBUS", "SIGILL", "SIGABRT", "fatal error:", "panic:", "unexpected signal"} {
+		if i := strings.Index(s, marker); i >= 0 {
+			start := strings.LastIndex(s[:i], "\n") + 1
+			end := start + 4000
+			if end > len(s) {
+				end = len(s)
+			}
+			return s[start:end]
+		}
+	}
+	return ""
 }
 
 func tail(s string, n int) string {
@@ -255,7 +287,7 @@ func (a *App) Dead() (string, bool) {
 func (a *App) AssertAlive() {
 	a.t.Helper()
 	if msg, dead := a.Dead(); dead {
-		a.t.Fatalf("%s\nstderr tail:\n%s", msg, tail(a.stderr.String(), 4000))
+		a.t.Fatalf("%s\ncrash report:\n%s", msg, crashHead(a.stderr.String()))
 	}
 }
 
@@ -616,3 +648,78 @@ func numField(m Msg, name string) float64 {
 }
 
 func jsonInto(data json.RawMessage, v any) error { return json.Unmarshal(data, v) }
+
+// DragSource is a running native file-drag source window (see ./dragsource).
+type DragSource struct {
+	X, Y  float64
+	lines chan map[string]any
+	cmd   *exec.Cmd
+	err   *lockedBuffer
+}
+
+// StartDragSource opens the helper window offering path as a file drag and
+// returns the point to press on, in OS input coordinates.
+func StartDragSource(t *testing.T, path string) *DragSource {
+	t.Helper()
+	d := &DragSource{lines: make(chan map[string]any, 32), err: &lockedBuffer{}}
+	d.cmd = exec.Command(dragSrcBin, "-file", path)
+	d.cmd.Stderr = d.err
+	out, err := d.cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.cmd.Start(); err != nil {
+		t.Fatalf("start drag source: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = d.cmd.Process.Kill()
+		_ = d.cmd.Wait()
+		if t.Failed() {
+			t.Logf("---- drag source stderr ----\n%s", d.err.String())
+		}
+	})
+	go func() {
+		sc := bufio.NewScanner(out)
+		for sc.Scan() {
+			var m map[string]any
+			if json.Unmarshal(sc.Bytes(), &m) == nil {
+				d.lines <- m
+			}
+		}
+		close(d.lines)
+	}()
+	deadline := time.After(15 * time.Second)
+	for {
+		select {
+		case m, ok := <-d.lines:
+			if !ok {
+				t.Fatalf("drag source exited before showing its window: %s", d.err.String())
+			}
+			x, okx := m["x"].(float64)
+			y, oky := m["y"].(float64)
+			if okx && oky {
+				d.X, d.Y = x, y
+				time.Sleep(500 * time.Millisecond)
+				return d
+			}
+		case <-deadline:
+			t.Fatalf("drag source window did not appear: %s", d.err.String())
+		}
+	}
+}
+
+// Events drains the helper's reported events seen so far.
+func (d *DragSource) Events() []map[string]any {
+	var out []map[string]any
+	for {
+		select {
+		case m, ok := <-d.lines:
+			if !ok {
+				return out
+			}
+			out = append(out, m)
+		default:
+			return out
+		}
+	}
+}

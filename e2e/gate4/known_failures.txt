@@ -1,0 +1,15 @@
+# Gate 4 known failures: scenarios that currently fail because of a runtime
+# defect owned by another work stream. scripts/gate4.sh excludes these from the
+# blocking run on the listed OS and runs exactly these in a tracked,
+# non-blocking CI step, so a fix shows up as soon as it lands. Remove a line in
+# the PR that fixes the defect.
+#
+# Format (whitespace separated, reason runs to end of line):
+#   GOOS     Test                             Owner    Ref                          Reason
+darwin     TestFileInputDialogCancel          Lane-1   PR#11                        WKUIDelegate lacks runOpenPanelWithParameters:, so <input type=file> opens no panel
+darwin     TestContractWindowMetrics          Lane-1   dispatch:ctx_dff9be802869    window metrics are Cocoa bottom-left logical points, not tao physical top-left
+windows    TestMenuAccelerator                Lane-3   dispatch:ctx_f1faf391f4a1    menus register no accelerator table (no TranslateAcceleratorW), CmdOrCtrl+Shift+K never fires
+linux      TestMenuAccelerator                Lane-4   dispatch:ctx_dc45b0c3f23c    GTK menu items get no GtkAccelGroup accelerators
+linux      TestKeyboardTypingAndShortcuts     Lane-4   dispatch:ctx_dc45b0c3f23c    WebKitGTK has no Undo key binding; edit roles never run webkit_web_view_execute_editing_command
+linux      TestRangeServedPlayer              Lane-4   dispatch:ctx_dc45b0c3f23c    <video> from the custom scheme fails (MEDIA_ERR_SRC_NOT_SUPPORTED) while a blob: URL of the same bytes plays
+linux      TestContractWindowMetrics          Lane-4   dispatch:ctx_dc45b0c3f23c    set_size(inner_size) shrinks the window by the menu bar height

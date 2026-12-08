@@ -10,8 +10,11 @@
 # the machine it runs on. Run it on CI or a machine you are not using.
 #
 # Environment:
+#   GATE4_MODE        blocking (default): skip e2e/gate4/known_failures.txt entries for this OS
+#                     known: run only those entries (tracked, expected to fail until fixed)
+#                     all: run everything
 #   GATE4_RUN         go test -run pattern (default: all scenarios)
-#   GATE4_SKIP        go test -skip pattern
+#   GATE4_SKIP        extra go test -skip pattern
 #   GATE4_TIMEOUT     go test timeout (default 20m)
 #   GATE4_ALLOW_SKIP  1 = skip (instead of fail) when the OS forbids synthetic input
 #   GATE4_TEST_BIN    build the test binary to this path and run it from there
@@ -62,9 +65,33 @@ fi
 echo "==> [Gate 4.1] go vet (gate4 tag)"
 go vet -tags gate4 ./e2e/gate4/...
 
+case "$(uname -s)" in
+  Darwin) GOOS_NAME=darwin ;;
+  Linux) GOOS_NAME=linux ;;
+  MINGW*|MSYS*|CYGWIN*) GOOS_NAME=windows ;;
+  *) GOOS_NAME="$(go env GOOS)" ;;
+esac
+KNOWN="$(awk -v os="$GOOS_NAME" '$1 !~ /^#/ && NF >= 4 && ($1 == os || $1 == "*") { print $2 }' e2e/gate4/known_failures.txt | sort -u | paste -sd'|' -)"
+if [ -n "$KNOWN" ]; then
+  echo "==> [Gate 4] Known failures on $GOOS_NAME (see e2e/gate4/known_failures.txt):"
+  awk -v os="$GOOS_NAME" '$1 !~ /^#/ && NF >= 4 && ($1 == os || $1 == "*") { print "    " $0 }' e2e/gate4/known_failures.txt
+fi
+
+RUN="${GATE4_RUN:-}"
+SKIP="${GATE4_SKIP:-}"
+case "${GATE4_MODE:-blocking}" in
+  blocking)
+    if [ -n "$KNOWN" ]; then SKIP="${SKIP:+$SKIP|}^($KNOWN)\$"; fi ;;
+  known)
+    if [ -z "$KNOWN" ]; then echo "No known failures on $GOOS_NAME."; exit 0; fi
+    RUN="^($KNOWN)\$" ;;
+  all) ;;
+  *) echo "FAIL: unknown GATE4_MODE=${GATE4_MODE}" >&2; exit 1 ;;
+esac
+
 ARGS=(-test.v -test.count=1 -test.timeout "${GATE4_TIMEOUT:-20m}")
-if [ -n "${GATE4_RUN:-}" ]; then ARGS+=(-test.run "$GATE4_RUN"); fi
-if [ -n "${GATE4_SKIP:-}" ]; then ARGS+=(-test.skip "$GATE4_SKIP"); fi
+if [ -n "$RUN" ]; then ARGS+=(-test.run "$RUN"); fi
+if [ -n "$SKIP" ]; then ARGS+=(-test.skip "$SKIP"); fi
 
 TEST_BIN="${GATE4_TEST_BIN:-}"
 if [ -z "$TEST_BIN" ]; then

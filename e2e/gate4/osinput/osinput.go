@@ -100,9 +100,10 @@ func Path(in Injector, b Button, x0, y0, x1, y1 float64, steps int, pause time.D
 }
 
 // DragAndDrop performs a full press-move-release gesture with pauses tuned for
-// HTML5 drag-and-drop recognition (a hold before moving and several moves over
-// the target before release).
-func DragAndDrop(in Injector, x0, y0, x1, y1 float64) error {
+// HTML5 drag-and-drop recognition. If ready is non-nil the pointer keeps
+// hovering over the target until ready reports true (or 5s pass) before the
+// button is released, so the drop lands after the page accepted the dragover.
+func DragAndDrop(in Injector, x0, y0, x1, y1 float64, ready func() bool) error {
 	if err := in.Move(x0, y0); err != nil {
 		return err
 	}
@@ -115,16 +116,25 @@ func DragAndDrop(in Injector, x0, y0, x1, y1 float64) error {
 	if err := Path(in, Left, x0, y0, x0+12, y0+6, 4, 30*time.Millisecond); err != nil {
 		return err
 	}
-	if err := Path(in, Left, x0+12, y0+6, x1, y1, 20, 25*time.Millisecond); err != nil {
+	if err := Path(in, Left, x0+12, y0+6, x1, y1, 25, 30*time.Millisecond); err != nil {
 		return err
 	}
-	for i := 0; i < 6; i++ {
+	deadline := time.Now().Add(5 * time.Second)
+	for i := 0; ; i++ {
 		dx := float64(i%2) * 2
 		if err := in.Drag(Left, x1+dx, y1); err != nil {
 			return err
 		}
 		time.Sleep(60 * time.Millisecond)
+		if i >= 6 && (ready == nil || ready() || time.Now().After(deadline)) {
+			break
+		}
 	}
+	// One more settle period so the engine processes the last dragover reply.
+	if err := in.Drag(Left, x1, y1); err != nil {
+		return err
+	}
+	time.Sleep(150 * time.Millisecond)
 	if err := in.Up(Left, x1, y1); err != nil {
 		return err
 	}

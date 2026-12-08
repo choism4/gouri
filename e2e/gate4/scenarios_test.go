@@ -23,7 +23,13 @@ func TestDragBetweenLists(t *testing.T) {
 	from := a.Locate("main", "#item-1")
 	to := a.Locate("main", "#list-b")
 	since := a.Mark()
-	if err := osinput.DragAndDrop(a.In, from.X, from.Y, to.X, to.Y); err != nil {
+	overTarget := func() bool {
+		_, ok := a.waitMsg(since, func(m Msg) bool {
+			return m.Kind == "obs" && m.Event == "dnd.dragover" && strField(m, "list") == "list-b"
+		}, 0)
+		return ok
+	}
+	if err := osinput.DragAndDrop(a.In, from.X, from.Y, to.X, to.Y, overTarget); err != nil {
 		t.Fatal(err)
 	}
 	a.AssertAlive()
@@ -41,6 +47,34 @@ func TestDragBetweenLists(t *testing.T) {
 	if !slices.Contains(st.ListB, "item-1") || slices.Contains(st.ListA, "item-1") {
 		t.Fatalf("DOM after drop: listA=%v listB=%v", st.ListA, st.ListB)
 	}
+}
+
+// TestFileDropFromOS drags a real file from another process's native drag
+// source (NSDraggingSession / GTK drag source / SHDoDragDrop) onto the window
+// and expects the runtime's tauri://drag-drop event with the file path.
+func TestFileDropFromOS(t *testing.T) {
+	a := Launch(t)
+	file := filepath.Join(a.WorkDir, "dropped-file.txt")
+	if err := os.WriteFile(file, []byte("gate4 dropped file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src := StartDragSource(t, file)
+	target := a.Locate("main", "#drop-zone")
+	since := a.Mark()
+	entered := func() bool {
+		_, ok := a.waitMsg(since, func(m Msg) bool {
+			return m.Kind == "obs" && (m.Event == "os.drag-over" || m.Event == "os.drag-enter")
+		}, 0)
+		return ok
+	}
+	if err := osinput.DragAndDrop(a.In, src.X, src.Y, target.X, target.Y, entered); err != nil {
+		t.Fatal(err)
+	}
+	drop := a.WaitObsSince(since, "main", "os.drag-drop", nil, 10*time.Second)
+	if !strings.Contains(string(drop.Data), "dropped-file.txt") {
+		t.Fatalf("drag-drop payload lacks the file path: %s (drag source events: %v)", drop, src.Events())
+	}
+	a.StayAlive(time.Second)
 }
 
 // TestMouseClicks covers single, double and right (context-menu) clicks.
@@ -166,14 +200,15 @@ func TestWheelScroll(t *testing.T) {
 	a.StayAlive(300 * time.Millisecond)
 }
 
-// TestResizeByEdgeDrag grows the window by dragging its right edge.
+// TestResizeByEdgeDrag shrinks the window by dragging its right edge inward
+// (shrinking keeps the gesture on screen on small CI displays).
 func TestResizeByEdgeDrag(t *testing.T) {
 	a := Launch(t)
 	r := a.ContentRect("main")
 	before := a.State()
 	x := r.X + r.W + edgeOffset()
 	y := r.Y + r.H/2
-	grow := 120.0
+	const shrink = 120.0
 	since := a.Mark()
 	if err := a.In.Move(x, y); err != nil {
 		t.Fatal(err)
@@ -183,18 +218,18 @@ func TestResizeByEdgeDrag(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(150 * time.Millisecond)
-	if err := osinput.Path(a.In, osinput.Left, x, y, x+grow, y, 15, 30*time.Millisecond); err != nil {
+	if err := osinput.Path(a.In, osinput.Left, x, y, x-shrink, y, 15, 30*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(150 * time.Millisecond)
-	if err := a.In.Up(osinput.Left, x+grow, y); err != nil {
+	if err := a.In.Up(osinput.Left, x-shrink, y); err != nil {
 		t.Fatal(err)
 	}
 	a.WaitObsSince(since, "main", "window.resize", func(m Msg) bool {
-		return numField(m, "innerWidth") >= before.InnerWidth+60
+		return numField(m, "innerWidth") <= before.InnerWidth-60
 	}, 5*time.Second)
-	if after := a.ContentRect("main"); after.W < r.W+60 {
-		t.Fatalf("native content width %v did not grow from %v", after.W, r.W)
+	if after := a.ContentRect("main"); after.W > r.W-60 {
+		t.Fatalf("native content width %v did not shrink from %v", after.W, r.W)
 	}
 	a.StayAlive(500 * time.Millisecond)
 }
@@ -208,7 +243,7 @@ func edgeOffset() float64 {
 	case "windows":
 		return 4 // invisible resize border right of the client area
 	default:
-		return 2 // window-manager frame border
+		return 0 // first pixel of the window manager's frame border
 	}
 }
 
@@ -324,9 +359,10 @@ func TestFileInputDialogCancel(t *testing.T) {
 }
 
 // TestScriptDialogs exercises alert/confirm/prompt. Windows (WebView2) and
-// Linux (WebKitGTK) show native modal dialogs, dismissed here with real keys.
-// macOS matches Tauri/wry, whose WKUIDelegate implements no JavaScript panels:
-// the calls return immediately with WebKit's defaults.
+// Linux (WebKitGTK, drawn inside the web view) show modal dialogs that block
+// the script until dismissed with real keys. macOS matches Tauri/wry, whose
+// WKUIDelegate implements no JavaScript panels: the calls return immediately
+// with WebKit's defaults.
 func TestScriptDialogs(t *testing.T) {
 	a := Launch(t)
 	modal := runtime.GOOS != "darwin"
@@ -337,12 +373,19 @@ func TestScriptDialogs(t *testing.T) {
 		since := a.Mark()
 		a.Click("main", btn, osinput.Left, 1)
 		a.WaitObsSince(since, "main", "dialog."+name+".open", nil, 5*time.Second)
-		if modal {
-			Eventually(t, 10*time.Second, name+" dialog to take focus", func() bool { return !a.Geometry("main").Focused })
-			time.Sleep(500 * time.Millisecond)
-			if err := answer(); err != nil {
-				t.Fatal(err)
+		closed, returned := a.ObsSeen(since, "main", "dialog."+name+".closed", 1500*time.Millisecond)
+		if !modal {
+			if !returned {
+				t.Fatalf("%s() blocked on macOS, where WKWebView without JS panel delegates returns at once", name)
 			}
+			return closed
+		}
+		if returned {
+			t.Fatalf("%s() returned without showing a modal dialog: %s", name, closed)
+		}
+		a.AssertAlive()
+		if err := answer(); err != nil {
+			t.Fatal(err)
 		}
 		return a.WaitObsSince(since, "main", "dialog."+name+".closed", nil, 10*time.Second)
 	}

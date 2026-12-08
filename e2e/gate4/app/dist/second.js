@@ -17,6 +17,10 @@
     T.invoke("plugin:window|close", { label: label })
       .catch(function (err) { obs("error.close-self", { message: String(err) }); });
   });
+  var lastMove = null;
+  window.addEventListener("mousemove", function (e) {
+    lastMove = { clientX: e.clientX, clientY: e.clientY, trusted: e.isTrusted, t: Date.now() };
+  }, true);
   function reply(id, data) { return G.invoke("gate4_reply", { id: id, data: data }); }
   G.listen("gate4:cmd", function (ev) {
     var p = ev.payload || {};
@@ -29,6 +33,8 @@
       } else {
         data = { found: false };
       }
+    } else if (p.op === "lastMove") {
+      data = lastMove || { none: true };
     } else if (p.op === "state") {
       data = { hasFocus: document.hasFocus(), href: location.href };
     } else {

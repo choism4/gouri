@@ -19,7 +19,7 @@
   window.addEventListener("unhandledrejection", function (e) { obs("page.error", { message: String(e.reason) }); });
 
   // ---- HTML5 in-page drag and drop between two lists ----------------------
-  var dragOverCount = 0;
+  var dragOverCount = {};
   document.querySelectorAll(".item").forEach(function (el) {
     el.addEventListener("dragstart", function (e) {
       e.dataTransfer.setData("text/plain", el.id);
@@ -39,9 +39,9 @@
     list.addEventListener("dragover", function (e) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
-      dragOverCount++;
-      if (dragOverCount === 1 || dragOverCount % 10 === 0) {
-        obs("dnd.dragover", { list: id, count: dragOverCount, trusted: e.isTrusted });
+      dragOverCount[id] = (dragOverCount[id] || 0) + 1;
+      if (dragOverCount[id] === 1 || dragOverCount[id] % 10 === 0) {
+        obs("dnd.dragover", { list: id, count: dragOverCount[id], trusted: e.isTrusted });
       }
     });
     list.addEventListener("drop", function (e) {
@@ -269,6 +269,19 @@
         hasFocus: document.hasFocus(), visibility: document.visibilityState,
         href: location.href, active: document.activeElement ? document.activeElement.id : ""
       };
+    },
+    playerSrc: function (a) {
+      if (a.viaBlob) {
+        fetch(a.src).then(function (r) { return r.blob(); }).then(function (b) {
+          obs("player.blob", { size: b.size, type: b.type });
+          player.src = URL.createObjectURL(b);
+          player.load();
+        }).catch(function (err) { obs("player.error", { code: -2, message: String(err) }); });
+      } else {
+        player.src = a.src;
+        player.load();
+      }
+      return { ok: true };
     },
     lastMove: function () { return lastMove || { none: true }; },
     clearText: function () { $("#text").value = ""; $("#paste").value = ""; return { ok: true }; }

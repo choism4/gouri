@@ -140,7 +140,6 @@ jobs:
         shell: bash
         env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
-          GATE4_SKIP: '^TestContract'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/gate4"
@@ -150,12 +149,13 @@ jobs:
             bash scripts/gate4.sh
           fi
 
-      - name: Gate 4 window-metrics contract (tracked; fails until runtime geometry follows tao semantics)
+      - name: Gate 4 known failures (tracked, non-blocking; see e2e/gate4/known_failures.txt)
+        if: always()
         continue-on-error: true
         shell: bash
         env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
-          GATE4_RUN: '^TestContract'
+          GATE4_MODE: known
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = "Linux" ]; then
