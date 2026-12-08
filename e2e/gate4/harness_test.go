@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/e2e/gate4/osinput"
+	"github.com/choism4/gouri/internal/guitest"
 )
 
 var (
@@ -35,6 +36,11 @@ func TestMain(m *testing.M) {
 }
 
 func runMain(m *testing.M) int {
+	if !guitest.Enabled() {
+		// Every scenario skips through guitest.Require; build nothing.
+		fmt.Println("gate4: " + guitest.SkipReason("Gate 4"))
+		return m.Run()
+	}
 	buildDir, err := os.MkdirTemp("", "gate4-build-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gate4: mkdtemp:", err)
@@ -80,6 +86,7 @@ func runMain(m *testing.M) int {
 // caller opted in with GATE4_ALLOW_SKIP=1; otherwise missing input is a failure.
 func requireInput(t *testing.T) osinput.Injector {
 	t.Helper()
+	guitest.Require(t)
 	injectOnce.Do(func() {
 		injector, injectErr = osinput.New()
 		t.Logf("osinput: %s", osinput.Diagnose())
@@ -164,6 +171,7 @@ func LaunchWithoutInput(t *testing.T) *App {
 
 func launch(t *testing.T, in osinput.Injector) *App {
 	t.Helper()
+	guitest.Require(t)
 	work := t.TempDir()
 	a := &App{t: t, In: in, WorkDir: work, stderr: &lockedBuffer{}, notify: make(chan struct{}), exited: make(chan struct{})}
 	a.cmd = exec.Command(appBin, "-workdir", work)
@@ -661,6 +669,7 @@ type DragSource struct {
 // returns the point to press on, in OS input coordinates.
 func StartDragSource(t *testing.T, path string) *DragSource {
 	t.Helper()
+	guitest.Require(t)
 	d := &DragSource{lines: make(chan map[string]any, 32), err: &lockedBuffer{}}
 	d.cmd = exec.Command(dragSrcBin, "-file", path)
 	d.cmd.Stderr = d.err

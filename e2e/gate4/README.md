@@ -26,10 +26,19 @@ GATE4_MODE=known bash scripts/gate4.sh         # only the tracked known failures
 GATE4_MODE=all bash scripts/gate4.sh           # everything
 ```
 
-> **Warning.** Gate 4 moves the real pointer and types on the real keyboard.
-> Run it on CI, in a VM, or (Linux) under Xvfb. Keystrokes are only sent after
-> the runtime reports the harness window focused, but a person using the
-> machine at the same time will still interfere with it.
+## Opt-in: `GOURI_GUI_TESTS=1`
+
+Gate 4 moves the real pointer and types on the real keyboard, so it does
+nothing unless `GOURI_GUI_TESTS=1` is set: `scripts/gate4.sh` and
+`ci/expect-crash-on-tag.sh` print `SKIP` and exit, and every scenario skips
+through `guitest.Require` (package `internal/guitest`). Only the CI workflow
+sets the variable. Do not set it on a machine someone is using; run macOS and
+Windows scenarios by pushing to CI. The one local option is Linux under Xvfb in
+a disposable container (`docker run -e GOURI_GUI_TESTS=1 ...`), where
+`scripts/gate4.sh` starts its own display.
+
+Keystrokes are only sent after the runtime reports the harness window focused,
+but anything else using the same display will still interfere.
 
 ## Layout
 
@@ -98,7 +107,7 @@ to OS input coordinates without trusting the runtime's window-metric getters
 
    ```go
    func TestXxx(t *testing.T) {
-       a := Launch(t)                         // fresh app process, focused
+       a := Launch(t)                         // skips unless GOURI_GUI_TESTS=1; fresh app process, focused
        since := a.Mark()                      // only consider newer messages
        a.Click("main", "#my-button", osinput.Left, 1)
        m := a.WaitObsSince(since, "main", "area.event", nil, 5*time.Second)
@@ -106,6 +115,11 @@ to OS input coordinates without trusting the runtime's window-metric getters
        a.StayAlive(500 * time.Millisecond)    // catch deferred crashes
    }
    ```
+
+   `Launch`, `LaunchWithoutInput` and `StartDragSource` call
+   `guitest.Require(t)`; a new helper that starts a process or creates an
+   injector must call it too (`TestGUITestsAreGuarded` in Gate 1 enforces this
+   for `osinput.New`).
 
    Use `a.In` (an `osinput.Injector`) for raw gestures: `Move`, `Down`, `Up`,
    `Drag`, `Click`, `Scroll`, `Press(key, mods)`, `Chord('k', osinput.Primary()|osinput.Shift)`,
@@ -124,7 +138,7 @@ to OS input coordinates without trusting the runtime's window-metric getters
 
 ## CI
 
-`.github/workflows/ci.yml` runs Gate 4 on `macos-latest`, `windows-latest` and
+`.github/workflows/ci.yml` sets `GOURI_GUI_TESTS=1` and runs Gate 4 on `macos-latest`, `windows-latest` and
 `ubuntu-latest`:
 
 * **macOS**: `ci/macos-grant-input.sh` adds Accessibility and PostEvent rows for

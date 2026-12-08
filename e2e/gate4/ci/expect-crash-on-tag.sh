@@ -6,6 +6,10 @@ set -euo pipefail
 TAG="${1:?usage: expect-crash-on-tag.sh <tag>}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$REPO_ROOT"
+if [ "${GOURI_GUI_TESTS:-}" != "1" ]; then
+  echo "SKIP: the Gate 4 crash check opens native windows and sends OS input; set GOURI_GUI_TESTS=1 to run it (CI sets it)."
+  exit 0
+fi
 LOG="$(mktemp)"
 restore() { git checkout HEAD -- pkg/ && git clean -fdq pkg/; }
 trap restore EXIT

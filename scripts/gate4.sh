@@ -7,7 +7,8 @@
 # page observed the expected trusted DOM events over IPC.
 #
 # WARNING: this moves the real mouse pointer and types on the real keyboard of
-# the machine it runs on. Run it on CI or a machine you are not using.
+# the machine it runs on. It skips unless GOURI_GUI_TESTS=1, which only CI and
+# disposable containers (Linux under Xvfb in Docker) set.
 #
 # Environment:
 #   GATE4_MODE        blocking (default): skip e2e/gate4/known_failures.txt entries for this OS
@@ -24,6 +25,11 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
+
+if [ "${GOURI_GUI_TESTS:-}" != "1" ]; then
+  echo "SKIP: Gate 4 opens native windows and sends OS input; set GOURI_GUI_TESTS=1 to run it (CI sets it; do not run it on a desktop someone is using)."
+  exit 0
+fi
 
 DEFAULT_MODCACHE="$(go env GOMODCACHE)"
 if [ -L "$DEFAULT_MODCACHE" ] && [ ! -e "$DEFAULT_MODCACHE" ]; then
