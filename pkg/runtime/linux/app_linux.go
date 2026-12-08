@@ -88,17 +88,15 @@ func NewApp(opts ...Option) (*App, error) {
 			opt(a)
 		}
 	}
-	a.media = newMediaLoopback(a.logger, a.defaultAssetSchemeHandler)
+	a.media = newMediaLoopback(a.logger, a.gouriSchemeHandler, DispatchMainAsync)
 	return a, nil
 }
 
-// defaultAssetSchemeHandler returns the built-in gouri:// handler, or nil when
-// the app replaced it with its own.
-func (a *App) defaultAssetSchemeHandler() *assetProviderSchemeHandler {
+// gouriSchemeHandler returns the handler registered for gouri://, or nil.
+func (a *App) gouriSchemeHandler() SchemeHandler {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	ap, _ := a.schemeHandlers["gouri"].(*assetProviderSchemeHandler)
-	return ap
+	return a.schemeHandlers["gouri"]
 }
 
 // Logger returns the structured logger configured on the App.

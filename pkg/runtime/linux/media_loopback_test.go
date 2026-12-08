@@ -1,6 +1,7 @@
 package linux
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -38,7 +39,7 @@ func newLoopbackFixture(t *testing.T) loopbackFixture {
 		t.Fatal(err)
 	}
 	h := &assetProviderSchemeHandler{localRoots: makeLocalFileRoots([]string{root})}
-	m := newMediaLoopback(nil, func() *assetProviderSchemeHandler { return h })
+	m := newMediaLoopback(nil, func() SchemeHandler { return h }, func(fn func()) { go fn() })
 	base, err := m.ensureStarted()
 	if err != nil {
 		t.Fatal(err)
@@ -157,8 +158,8 @@ func TestMediaLoopbackRejects(t *testing.T) {
 }
 
 func TestMediaLoopbackStartsOnceAndOnlyOnDemand(t *testing.T) {
-	m := newMediaLoopback(nil, func() *assetProviderSchemeHandler { return nil })
-	if m.listener != nil {
+	m := newMediaLoopback(nil, func() SchemeHandler { return nil }, func(fn func()) { go fn() })
+	if m.server != nil {
 		t.Fatal("listener opened before first use")
 	}
 	a, err := m.ensureStarted()
@@ -172,7 +173,7 @@ func TestMediaLoopbackStartsOnceAndOnlyOnDemand(t *testing.T) {
 	if len(m.token) != 64 {
 		t.Fatalf("token length %d", len(m.token))
 	}
-	other := newMediaLoopback(nil, func() *assetProviderSchemeHandler { return nil })
+	other := newMediaLoopback(nil, func() SchemeHandler { return nil }, func(fn func()) { go fn() })
 	c, err := other.ensureStarted()
 	if err != nil {
 		t.Fatal(err)
@@ -186,6 +187,51 @@ func TestMediaLoopbackStartsOnceAndOnlyOnDemand(t *testing.T) {
 	}
 }
 
+// The loopback answers through whatever gouri:// handler is registered, with
+// the request's URL (path and query) and Range, and passes on only media.
+func TestMediaLoopbackProxiesRegisteredHandler(t *testing.T) {
+	type seen struct{ url, rng string }
+	got := make(chan seen, 4)
+	h := SchemeHandlerFunc(func(task SchemeTask) {
+		got <- seen{task.URL(), task.Headers()["Range"]}
+		switch {
+		case strings.Contains(task.URL(), "/asset/clip.wav"):
+			_ = task.Respond(206, map[string]string{"Content-Type": "audio/wav", "Content-Range": "bytes 0-3/100", "Set-Cookie": "x=1"}, []byte("RIFF"))
+		case strings.Contains(task.URL(), "/page.html"):
+			_ = task.Respond(200, map[string]string{"Content-Type": "text/html"}, []byte("<secret>"))
+		case strings.Contains(task.URL(), "/fail"):
+			task.Fail(errors.New("boom"))
+		default:
+			_ = task.Respond(404, map[string]string{"Content-Type": "text/plain"}, []byte("secret 404 body"))
+		}
+	})
+	m := newMediaLoopback(nil, func() SchemeHandler { return h }, func(fn func()) { go fn() })
+	base, err := m.ensureStarted()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	f := loopbackFixture{m: m, base: base}
+
+	code, hdr, body := f.do(t, loopbackReq{url: base + "asset/clip.wav?v=2", headers: map[string]string{"Range": "bytes=0-3"}})
+	if code != 206 || body != "RIFF" || hdr.Get("Content-Range") != "bytes 0-3/100" || hdr.Get("Set-Cookie") != "" {
+		t.Fatalf("media = %d %q %v", code, body, hdr)
+	}
+	if s := <-got; s.url != "gouri://localhost/asset/clip.wav?v=2" || s.rng != "bytes=0-3" {
+		t.Fatalf("handler saw %+v", s)
+	}
+	for _, c := range []struct {
+		path string
+		want int
+	}{{"page.html", 403}, {"missing.wav", 404}, {"fail", 502}} {
+		code, _, body := f.do(t, loopbackReq{url: base + c.path})
+		<-got
+		if code != c.want || strings.Contains(body, "secret") {
+			t.Fatalf("%s = %d %q, want %d without the handler body", c.path, code, body, c.want)
+		}
+	}
+}
+
 func TestMediaBaseScriptOnlyOnAppOrigin(t *testing.T) {
 	s, err := mediaBaseScript("http://127.0.0.1:1/tok/")
 	if err != nil {
@@ -196,5 +242,41 @@ func TestMediaBaseScriptOnlyOnAppOrigin(t *testing.T) {
 	}
 	if !strings.Contains(s, `"http://127.0.0.1:1/tok/"`) {
 		t.Fatalf("script does not carry the base:\n%s", s)
+	}
+}
+
+func TestCSPAllowMediaOrigin(t *testing.T) {
+	const o = "http://127.0.0.1:4000"
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"default-src 'self' gouri: blob: data: 'unsafe-inline'; media-src 'self' gouri: blob:",
+			"default-src 'self' gouri: blob: data: 'unsafe-inline'; media-src 'self' gouri: blob: " + o},
+		{"default-src 'self' gouri:; img-src *", "default-src 'self' gouri:; img-src *; media-src 'self' gouri: " + o},
+		{"default-src 'self';", "default-src 'self'; media-src 'self' " + o},
+		{"default-src 'none'", "default-src 'none'; media-src " + o},
+		{"media-src 'none'; default-src 'self'", "media-src 'none'; default-src 'self'"},
+		{"script-src 'self'", "script-src 'self'"},
+		{"MEDIA-SRC gouri:", "MEDIA-SRC gouri: " + o},
+	}
+	for _, c := range cases {
+		if got := cspAllowMediaOrigin(c.in, o); got != c.want {
+			t.Errorf("cspAllowMediaOrigin(%q)\n got  %q\n want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestAllowLoopbackMediaOnlyOnAppOrigin(t *testing.T) {
+	origin := "http://127.0.0.1:4000"
+	mediaLoopbackOrigin.Store(&origin)
+	defer mediaLoopbackOrigin.Store(nil)
+	app := map[string]string{"content-security-policy": "media-src 'self'"}
+	allowLoopbackMedia("gouri://localhost/index.html", app)
+	if app["content-security-policy"] != "media-src 'self' "+origin {
+		t.Fatalf("app page CSP = %q", app["content-security-policy"])
+	}
+	other := map[string]string{"Content-Security-Policy": "media-src 'self'"}
+	allowLoopbackMedia("gouri://other/index.html", other)
+	if other["Content-Security-Policy"] != "media-src 'self'" {
+		t.Fatalf("non-app page CSP changed: %q", other["Content-Security-Policy"])
 	}
 }

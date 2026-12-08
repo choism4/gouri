@@ -243,6 +243,7 @@ func (t *linuxSchemeTask) Respond(statusCode int, headers map[string]string, bod
 	for k, v := range headers {
 		headersCopy[k] = v
 	}
+	allowLoopbackMedia(t.rawURL, headersCopy)
 
 	run := func() {
 		defer t.libs.gObjectUnref(t.rawReq)
@@ -351,5 +352,21 @@ func (t *linuxSchemeTask) failOnMain(msg string) {
 	t.libs.webkitURISchemeRequestFinishError(t.rawReq, gErr)
 	if gErr != 0 {
 		t.libs.gErrorFree(gErr)
+	}
+}
+
+// allowLoopbackMedia lets pages on the app origin load media from the
+// loopback server: their Content-Security-Policy header gets its origin in
+// media-src. Only gouri://localhost responses are touched, the pages that
+// receive the loopback base.
+func allowLoopbackMedia(rawURL string, headers map[string]string) {
+	origin := mediaLoopbackOrigin.Load()
+	if origin == nil || !strings.HasPrefix(rawURL, appSchemeOrigin+"/") && rawURL != appSchemeOrigin {
+		return
+	}
+	for k, v := range headers {
+		if strings.EqualFold(k, "Content-Security-Policy") {
+			headers[k] = cspAllowMediaOrigin(v, *origin)
+		}
 	}
 }

@@ -9,4 +9,3 @@
 darwin     TestFileInputDialogCancel          https://github.com/choism4/gouri/pull/11     WKUIDelegate lacks runOpenPanelWithParameters:, so <input type=file> opens no panel
 windows    TestMenuAccelerator                https://github.com/choism4/gouri/issues/31   menus register no accelerator table (no TranslateAcceleratorW), CmdOrCtrl+Shift+K never fires
 windows    TestFileDropFromOS                 https://github.com/choism4/gouri/pull/30     WebView2 consumes OS file drops (DOM drop fires) so the app never emits tauri://drag-drop
-linux      TestRangeServedPlayer              https://github.com/choism4/gouri/issues/32   upstream WebKitGTK limitation shared with Tauri: GStreamer only loads http(s) and blob: media, so <video> from the custom scheme fails

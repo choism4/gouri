@@ -2366,14 +2366,15 @@ func ensureWebProcessTermTrampoline() uintptr {
 	return webProcessTermTrampoline
 }
 
-// mediaBaseInitScript starts the media loopback when the default gouri://
-// handler serves local file roots (the only files convertFileSrc media URLs
-// can name) and returns the script that hands its base URL to the bridge.
-// When the server cannot start, convertFileSrc keeps returning gouri:// URLs
-// and the failure is logged.
+// mediaBaseInitScript starts the media loopback once a window can load
+// gouri:// pages (a gouri:// handler is registered) and returns the script
+// that hands its base URL to the page. The port and token must be known when
+// the page starts, so the server starts with the first such window rather
+// than with the first media request; apps without a gouri:// handler never
+// open it. When the server cannot start, media keeps its gouri:// URL and the
+// failure is logged.
 func (a *App) mediaBaseInitScript(schemes map[string]SchemeHandler) string {
-	ap, ok := schemes["gouri"].(*assetProviderSchemeHandler)
-	if !ok || len(ap.localRoots) == 0 || a.media == nil {
+	if schemes["gouri"] == nil || a.media == nil {
 		return ""
 	}
 	base, err := a.media.ensureStarted()
