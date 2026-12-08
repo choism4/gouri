@@ -21,17 +21,17 @@ import (
 func TestResolveLibrariesOrderPrefer41(t *testing.T) {
 	var opened []string
 	available := map[string]uintptr{
-		"libglib-2.0.so.0":            0x101,
-		"libgobject-2.0.so.0":         0x102,
-		"libgio-2.0.so.0":             0x103,
-		"libgdk-3.so.0":               0x104,
-		"libgtk-3.so.0":               0x105,
-		"libwebkit2gtk-4.1.so.0":      0x106,
+		"libglib-2.0.so.0":              0x101,
+		"libgobject-2.0.so.0":           0x102,
+		"libgio-2.0.so.0":               0x103,
+		"libgdk-3.so.0":                 0x104,
+		"libgtk-3.so.0":                 0x105,
+		"libwebkit2gtk-4.1.so.0":        0x106,
 		"libjavascriptcoregtk-4.1.so.0": 0x107,
-		"libsoup-3.0.so.0":            0x108,
-		"libwebkit2gtk-4.0.so.0":      0x206,
+		"libsoup-3.0.so.0":              0x108,
+		"libwebkit2gtk-4.0.so.0":        0x206,
 		"libjavascriptcoregtk-4.0.so.0": 0x207,
-		"libsoup-2.4.so.0":            0x208,
+		"libsoup-2.4.so.0":              0x208,
 	}
 
 	res, err := resolveLibraries(func(name string) (uintptr, error) {
@@ -398,12 +398,12 @@ func TestJSBridgeParityAndJSONSafety(t *testing.T) {
 
 	// Null vs empty slice vs NaN/Infinity safety in buildResolveJS and buildEmitJS.
 	type payloadWithFloats struct {
-		Items []string `json:"items"`
-		Good  float64  `json:"good"`
-		BadNaN float64 `json:"badNaN"`
-		PosInf float64 `json:"posInf"`
-		NegInf float64 `json:"negInf"`
-		Text  string   `json:"text"`
+		Items  []string `json:"items"`
+		Good   float64  `json:"good"`
+		BadNaN float64  `json:"badNaN"`
+		PosInf float64  `json:"posInf"`
+		NegInf float64  `json:"negInf"`
+		Text   string   `json:"text"`
 	}
 	sample := payloadWithFloats{
 		Items:  nil,
@@ -576,11 +576,11 @@ func TestBindStructMethodsDialogAndAcceleratorHelpers(t *testing.T) {
 
 	// GTK accelerator conversion.
 	for accel, want := range map[string]string{
-		"CmdOrCtrl+S":   "<Control>s",
-		"Shift+Ctrl+Z":  "<Shift><Control>z",
-		"Alt+F4":        "<Alt>F4",
-		"Cmd++":         "<Control>plus",
-		"Escape":        "Escape",
+		"CmdOrCtrl+S":  "<Control>s",
+		"Shift+Ctrl+Z": "<Shift><Control>z",
+		"Alt+F4":       "<Alt>F4",
+		"Cmd++":        "<Control>plus",
+		"Escape":       "Escape",
 	} {
 		if got := parseGTKAccelerator(accel); got != want {
 			t.Errorf("parseGTKAccelerator(%q) = %q, want %q", accel, got, want)

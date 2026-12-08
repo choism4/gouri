@@ -436,15 +436,15 @@ type ICoreWebView2_4Vtbl struct {
 	GetCookieManager                  uintptr // 66
 	GetEnvironment                    uintptr // 67
 	// ICoreWebView2_3
-	TrySuspend                           uintptr // 68
-	Resume                               uintptr // 69
-	GetIsSuspended                       uintptr // 70
-	SetVirtualHostNameToFolderMapping    uintptr // 71
-	ClearVirtualHostNameToFolderMapping  uintptr // 72
+	TrySuspend                          uintptr // 68
+	Resume                              uintptr // 69
+	GetIsSuspended                      uintptr // 70
+	SetVirtualHostNameToFolderMapping   uintptr // 71
+	ClearVirtualHostNameToFolderMapping uintptr // 72
 	// ICoreWebView2_4
-	AddFrameCreated       uintptr // 73
-	RemoveFrameCreated    uintptr // 74
-	AddDownloadStarting   uintptr // 75
+	AddFrameCreated        uintptr // 73
+	RemoveFrameCreated     uintptr // 74
+	AddDownloadStarting    uintptr // 75
 	RemoveDownloadStarting uintptr // 76
 }
 

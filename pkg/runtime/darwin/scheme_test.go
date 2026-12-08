@@ -45,7 +45,7 @@ func (m *mockSchemeTask) Fail(err error) {
 func TestAssetProviderSchemeHandlerRangeHeadAndMIME(t *testing.T) {
 	media := []byte("0123456789abcdef0123456789abcdef")
 	fsys := fstest.MapFS{
-		"clip.mp4": {Data: media},
+		"clip.mp4":  {Data: media},
 		"empty.mp4": {Data: []byte{}},
 	}
 	h := &assetProviderSchemeHandler{provider: &fsAssetProvider{fsys: fsys}}

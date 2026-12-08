@@ -36,22 +36,22 @@ type Options struct {
 
 // Report captures the deterministic output of a migration run.
 type Report struct {
-	SourcePath       string              `json:"sourcePath"`
-	SrcTauriDir      string              `json:"srcTauriDir"`
-	OutputDir        string              `json:"outputDir"`
-	PackageName      string              `json:"packageName"`
-	CompatDir        string              `json:"compatDir,omitempty"`
-	GoModPath        string              `json:"goModPath,omitempty"`
-	MainGoPath       string              `json:"mainGoPath,omitempty"`
-	GouriRepoReplace string              `json:"gouriRepoReplace,omitempty"`
-	Config           core.Config         `json:"config"`
-	Commands         []RustCommand       `json:"commands"`
-	Structs          []RustStruct        `json:"structs"`
-	Enums            []RustEnum          `json:"enums,omitempty"`
-	TypeAliases      []RustTypeAlias     `json:"typeAliases,omitempty"`
-	Capabilities     []CapabilityMapping `json:"capabilities"`
-	Menus            []MigratedMenu      `json:"menus,omitempty"`
-	NativeSignals    []string            `json:"nativeSignals,omitempty"`
+	SourcePath          string              `json:"sourcePath"`
+	SrcTauriDir         string              `json:"srcTauriDir"`
+	OutputDir           string              `json:"outputDir"`
+	PackageName         string              `json:"packageName"`
+	CompatDir           string              `json:"compatDir,omitempty"`
+	GoModPath           string              `json:"goModPath,omitempty"`
+	MainGoPath          string              `json:"mainGoPath,omitempty"`
+	GouriRepoReplace    string              `json:"gouriRepoReplace,omitempty"`
+	Config              core.Config         `json:"config"`
+	Commands            []RustCommand       `json:"commands"`
+	Structs             []RustStruct        `json:"structs"`
+	Enums               []RustEnum          `json:"enums,omitempty"`
+	TypeAliases         []RustTypeAlias     `json:"typeAliases,omitempty"`
+	Capabilities        []CapabilityMapping `json:"capabilities"`
+	Menus               []MigratedMenu      `json:"menus,omitempty"`
+	NativeSignals       []string            `json:"nativeSignals,omitempty"`
 	FilesWritten        []string            `json:"filesWritten"`
 	Warnings            []string            `json:"warnings,omitempty"`
 	SkillInstalled      bool                `json:"skillInstalled"`

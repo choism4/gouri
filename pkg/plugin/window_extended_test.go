@@ -13,53 +13,53 @@ import (
 )
 
 type extendedWindowMock struct {
-	exists     map[string]bool
-	minimized  map[string]bool
-	maximized  map[string]bool
-	fullscreen map[string]bool
-	focused    map[string]bool
-	resizable  map[string]bool
-	centered   []string
+	exists      map[string]bool
+	minimized   map[string]bool
+	maximized   map[string]bool
+	fullscreen  map[string]bool
+	focused     map[string]bool
+	resizable   map[string]bool
+	centered    []string
 	minWidth    map[string]int
 	minHeight   map[string]int
 	theme       map[string]string
 	alwaysOnTop map[string]bool
 	decorations map[string]bool
 	zoom        map[string]float64
-	innerW     int
-	innerH     int
-	outerW     int
-	outerH     int
-	innerX     int
-	innerY     int
-	outerX     int
-	outerY     int
-	scale      float64
+	innerW      int
+	innerH      int
+	outerW      int
+	outerH      int
+	innerX      int
+	innerY      int
+	outerX      int
+	outerY      int
+	scale       float64
 }
 
 func newExtendedWindowMock(labels ...string) *extendedWindowMock {
 	m := &extendedWindowMock{
-		exists:     make(map[string]bool),
-		minimized:  make(map[string]bool),
-		maximized:  make(map[string]bool),
-		fullscreen: make(map[string]bool),
-		focused:    make(map[string]bool),
-		resizable:  make(map[string]bool),
+		exists:      make(map[string]bool),
+		minimized:   make(map[string]bool),
+		maximized:   make(map[string]bool),
+		fullscreen:  make(map[string]bool),
+		focused:     make(map[string]bool),
+		resizable:   make(map[string]bool),
 		minWidth:    make(map[string]int),
 		minHeight:   make(map[string]int),
 		theme:       make(map[string]string),
 		alwaysOnTop: make(map[string]bool),
 		decorations: make(map[string]bool),
 		zoom:        make(map[string]float64),
-		innerW:     1024,
-		innerH:     768,
-		outerW:     1024,
-		outerH:     796,
-		innerX:     100,
-		innerY:     200,
-		outerX:     100,
-		outerY:     172,
-		scale:      2.0,
+		innerW:      1024,
+		innerH:      768,
+		outerW:      1024,
+		outerH:      796,
+		innerX:      100,
+		innerY:      200,
+		outerX:      100,
+		outerY:      172,
+		scale:       2.0,
 	}
 	for _, lbl := range labels {
 		m.exists[lbl] = true
@@ -76,10 +76,10 @@ func (m *extendedWindowMock) check(label string) error {
 	return nil
 }
 
-func (m *extendedWindowMock) WindowExists(label string) bool      { return m.exists[label] }
+func (m *extendedWindowMock) WindowExists(label string) bool       { return m.exists[label] }
 func (m *extendedWindowMock) SetWindowTitle(label, _ string) error { return m.check(label) }
-func (m *extendedWindowMock) ShowWindow(label string) error       { return m.check(label) }
-func (m *extendedWindowMock) HideWindow(label string) error       { return m.check(label) }
+func (m *extendedWindowMock) ShowWindow(label string) error        { return m.check(label) }
+func (m *extendedWindowMock) HideWindow(label string) error        { return m.check(label) }
 func (m *extendedWindowMock) CloseWindow(label string) error {
 	if err := m.check(label); err != nil {
 		return err

@@ -109,12 +109,12 @@ type mockApp struct {
 	}
 }
 
-func (m *mockApp) Configure(core.Config) error                        { return nil }
-func (m *mockApp) Bind(string, core.InvokeHandler)                    {}
-func (m *mockApp) BindStruct(any) error                               { return nil }
+func (m *mockApp) Configure(core.Config) error                          { return nil }
+func (m *mockApp) Bind(string, core.InvokeHandler)                      {}
+func (m *mockApp) BindStruct(any) error                                 { return nil }
 func (m *mockApp) CreateWindow(core.WindowOptions) (core.Window, error) { return nil, nil }
-func (m *mockApp) Run() error                                         { return nil }
-func (m *mockApp) Quit()                                              {}
+func (m *mockApp) Run() error                                           { return nil }
+func (m *mockApp) Quit()                                                {}
 func (m *mockApp) Emit(event string, payload any) error {
 	m.mu.Lock()
 	m.events = append(m.events, struct {

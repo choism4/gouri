@@ -11,13 +11,13 @@ import (
 )
 
 var (
-	modUser32Clipboard        = syscall.NewLazyDLL("user32.dll")
-	procOpenClipboard         = modUser32Clipboard.NewProc("OpenClipboard")
-	procCloseClipboard        = modUser32Clipboard.NewProc("CloseClipboard")
-	procEmptyClipboard        = modUser32Clipboard.NewProc("EmptyClipboard")
-	procGetClipboardData      = modUser32Clipboard.NewProc("GetClipboardData")
-	procSetClipboardData      = modUser32Clipboard.NewProc("SetClipboardData")
-	procIsClipboardFormatAvl  = modUser32Clipboard.NewProc("IsClipboardFormatAvailable")
+	modUser32Clipboard       = syscall.NewLazyDLL("user32.dll")
+	procOpenClipboard        = modUser32Clipboard.NewProc("OpenClipboard")
+	procCloseClipboard       = modUser32Clipboard.NewProc("CloseClipboard")
+	procEmptyClipboard       = modUser32Clipboard.NewProc("EmptyClipboard")
+	procGetClipboardData     = modUser32Clipboard.NewProc("GetClipboardData")
+	procSetClipboardData     = modUser32Clipboard.NewProc("SetClipboardData")
+	procIsClipboardFormatAvl = modUser32Clipboard.NewProc("IsClipboardFormatAvailable")
 
 	modKernel32Clipboard = syscall.NewLazyDLL("kernel32.dll")
 	procGlobalAlloc      = modKernel32Clipboard.NewProc("GlobalAlloc")

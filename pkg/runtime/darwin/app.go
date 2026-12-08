@@ -67,11 +67,11 @@ type App struct {
 	activationPolicy    ActivationPolicy
 	hasActivationPolicy bool
 
-	onWindowCloseRequested func(label string) bool
-	onExitRequested        func() bool
-	onReopen               func(hasVisibleWindows bool) bool
-	onOpenURLs             func(urls []string)
-	userAgent              string
+	onWindowCloseRequested       func(label string) bool
+	onExitRequested              func() bool
+	onReopen                     func(hasVisibleWindows bool) bool
+	onOpenURLs                   func(urls []string)
+	userAgent                    string
 	onNavigation                 core.NavigationHandler
 	onPageLoad                   core.PageLoadHandler
 	onDownload                   core.DownloadHandler

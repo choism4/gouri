@@ -33,23 +33,23 @@ type LibrarySpec struct {
 // ResolvedLibraries holds the opaque dlopen handles and resolved sonames for
 // the Linux GTK3 + WebKitGTK stack.
 type ResolvedLibraries struct {
-	GLib          uintptr
-	GLibName      string
-	GObject       uintptr
-	GObjectName   string
-	GIO           uintptr
-	GIOName       string
-	GDK           uintptr
-	GDKName       string
-	GTK           uintptr
-	GTKName       string
-	WebKit        uintptr
-	WebKitName    string
-	WebKitABI     WebKitABI
-	JSC           uintptr
-	JSCName       string
-	Soup          uintptr
-	SoupName      string
+	GLib        uintptr
+	GLibName    string
+	GObject     uintptr
+	GObjectName string
+	GIO         uintptr
+	GIOName     string
+	GDK         uintptr
+	GDKName     string
+	GTK         uintptr
+	GTKName     string
+	WebKit      uintptr
+	WebKitName  string
+	WebKitABI   WebKitABI
+	JSC         uintptr
+	JSCName     string
+	Soup        uintptr
+	SoupName    string
 }
 
 // CoreLibrarySpecs returns the ordered GTK3/GLib/GObject/GIO/GDK libraries

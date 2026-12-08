@@ -19,27 +19,27 @@ const (
 	winLockfileExclusiveLock   = 0x00000002
 	winLockfileFailImmediately = 0x00000001
 
-	winPipeAccessDuplex     = 0x00000003
-	winPipeTypeByte         = 0x00000000
-	winPipeReadmodeByte     = 0x00000000
-	winPipeWait             = 0x00000000
-	winPipeUnlimitedInst    = 255
-	winErrorPipeConnected   = syscall.Errno(535)
-	winErrorPipeBusy        = syscall.Errno(231)
-	winErrorFileNotFound    = syscall.Errno(2)
-	winErrorLockViolation   = syscall.Errno(33)
-	winErrorSharingViol     = syscall.Errno(32)
-	winPipeBufferSize       = 64 * 1024
+	winPipeAccessDuplex   = 0x00000003
+	winPipeTypeByte       = 0x00000000
+	winPipeReadmodeByte   = 0x00000000
+	winPipeWait           = 0x00000000
+	winPipeUnlimitedInst  = 255
+	winErrorPipeConnected = syscall.Errno(535)
+	winErrorPipeBusy      = syscall.Errno(231)
+	winErrorFileNotFound  = syscall.Errno(2)
+	winErrorLockViolation = syscall.Errno(33)
+	winErrorSharingViol   = syscall.Errno(32)
+	winPipeBufferSize     = 64 * 1024
 )
 
 var (
-	kernel32                 = syscall.NewLazyDLL("kernel32.dll")
-	procLockFileEx           = kernel32.NewProc("LockFileEx")
-	procUnlockFileEx         = kernel32.NewProc("UnlockFileEx")
-	procCreateNamedPipeW     = kernel32.NewProc("CreateNamedPipeW")
-	procConnectNamedPipe     = kernel32.NewProc("ConnectNamedPipe")
-	procDisconnectNamedPipe  = kernel32.NewProc("DisconnectNamedPipe")
-	procWaitNamedPipeW       = kernel32.NewProc("WaitNamedPipeW")
+	kernel32                = syscall.NewLazyDLL("kernel32.dll")
+	procLockFileEx          = kernel32.NewProc("LockFileEx")
+	procUnlockFileEx        = kernel32.NewProc("UnlockFileEx")
+	procCreateNamedPipeW    = kernel32.NewProc("CreateNamedPipeW")
+	procConnectNamedPipe    = kernel32.NewProc("ConnectNamedPipe")
+	procDisconnectNamedPipe = kernel32.NewProc("DisconnectNamedPipe")
+	procWaitNamedPipeW      = kernel32.NewProc("WaitNamedPipeW")
 )
 
 // Guard holds the primary instance's lockfile and Windows Named Pipe listener.

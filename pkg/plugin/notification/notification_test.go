@@ -12,10 +12,10 @@ import (
 )
 
 type mockNotificationBackend struct {
-	sent       []notification.NotificationOptions
-	granted    bool
-	reqState   notification.PermissionState
-	notifyErr  error
+	sent      []notification.NotificationOptions
+	granted   bool
+	reqState  notification.PermissionState
+	notifyErr error
 }
 
 func (m *mockNotificationBackend) Notify(_ context.Context, opts notification.NotificationOptions) error {

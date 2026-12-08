@@ -58,17 +58,17 @@ type AppOptions struct {
 	ProtocolHandler ProtocolHandlerFunc
 	// ExtraProtocolHandlers holds handlers for additional URI schemes (for
 	// example Tauri's "asset" protocol) registered next to Scheme.
-	ExtraProtocolHandlers map[string]ProtocolHandlerFunc
-	SmokeTest       bool
-	SmokeTimeout    time.Duration
-	DevMode         bool
-	MenuItems              []core.MenuItem
-	MenuHandler            func(id string)
-	OnWindowCloseRequested func(label string) bool
-	OnExitRequested        func() bool
-	OnOpenURLs             func(urls []string)
-	OnReopen               func(hasVisibleWindows bool) bool
-	UserAgent              string
+	ExtraProtocolHandlers        map[string]ProtocolHandlerFunc
+	SmokeTest                    bool
+	SmokeTimeout                 time.Duration
+	DevMode                      bool
+	MenuItems                    []core.MenuItem
+	MenuHandler                  func(id string)
+	OnWindowCloseRequested       func(label string) bool
+	OnExitRequested              func() bool
+	OnOpenURLs                   func(urls []string)
+	OnReopen                     func(hasVisibleWindows bool) bool
+	UserAgent                    string
 	OnNavigation                 core.NavigationHandler
 	OnPageLoad                   core.PageLoadHandler
 	OnDownload                   core.DownloadHandler
