@@ -142,6 +142,20 @@ func ensureDragWebViewClass() (pureobjc.Class, error) {
 					},
 				},
 				{
+					// Theme changes (system appearance or Window.SetTheme) reach every
+					// view; report them as tauri://theme-changed like tao's
+					// effectiveAppearance observer. Super is the static WKWebView class.
+					Cmd: objc.Sel("viewDidChangeEffectiveAppearance"),
+					Fn: func(self pureobjc.ID, cmd pureobjc.SEL) {
+						objc.SendSuperVoid(self, superCls, cmd)
+						objc.AutoreleasePool(func() {
+							if win := lookupDragWindow(self); win != nil {
+								win.noteEffectiveAppearanceOnMain(self)
+							}
+						})
+					},
+				},
+				{
 					Cmd: objc.Sel("draggingExited:"),
 					Fn: func(self pureobjc.ID, cmd pureobjc.SEL, sender pureobjc.ID) {
 						objc.AutoreleasePool(func() {

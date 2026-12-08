@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -206,6 +207,35 @@ type Window struct {
 	trafficLightPos  *objc.NSPoint
 	jsCloseListener  atomic.Bool
 	destroyedEmitted atomic.Bool
+	lastTheme        string // guarded by mu; last theme reported via tauri://theme-changed
+}
+
+// appearanceThemeOnMain returns "dark" or "light" for view's effective appearance.
+func appearanceThemeOnMain(view pureobjc.ID) string {
+	appearance := view.Send(objc.Sel("effectiveAppearance"))
+	if appearance == 0 {
+		return "light"
+	}
+	names := objc.NSArray(objc.NSString("NSAppearanceNameAqua"), objc.NSString("NSAppearanceNameDarkAqua"))
+	best := objc.GoString(appearance.Send(objc.Sel("bestMatchFromAppearancesWithNames:"), names))
+	if best == "NSAppearanceNameDarkAqua" {
+		return "dark"
+	}
+	return "light"
+}
+
+// noteEffectiveAppearanceOnMain emits tauri://theme-changed when the web view's
+// effective appearance switches between light and dark.
+func (w *Window) noteEffectiveAppearanceOnMain(view pureobjc.ID) {
+	theme := appearanceThemeOnMain(view)
+	w.mu.Lock()
+	if w.closed || theme == w.lastTheme {
+		w.mu.Unlock()
+		return
+	}
+	w.lastTheme = theme
+	w.mu.Unlock()
+	w.emitEvent("tauri://theme-changed", theme)
 }
 
 func (w *Window) hasUIDelegate() bool {
@@ -342,7 +372,7 @@ func (w *Window) Focus() error {
 		if w.app != nil && !w.app.smokeTest {
 			nsApp := w.app.nsApp
 			if nsApp == 0 {
-				nsApp = pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+				nsApp = sharedApplication()
 			}
 			if nsApp != 0 {
 				nsApp.Send(objc.Sel("activateIgnoringOtherApps:"), true)
@@ -408,7 +438,7 @@ func (w *Window) SetPosition(x, y int) error {
 // StartDragging initiates a native macOS window drag using the current AppKit NSEvent.
 func (w *Window) StartDragging() error {
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+		nsApp := sharedApplication()
 		if nsApp == 0 {
 			return
 		}
@@ -1198,6 +1228,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 	initScripts := append([]string(nil), a.initScripts...)
 	defaultUA := a.userAgent
+	devtools := a.devMode || isTruthy(os.Getenv("GOURI_DEV")) || strings.TrimSpace(os.Getenv("GOURI_DEV_URL")) != ""
 	a.mu.Unlock()
 
 	setSchemeSel := objc.Sel("setURLSchemeHandler:forURLScheme:")
@@ -1326,6 +1357,10 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		}
 	}
 
+	if devtools {
+		enableWebInspectorOnMain(webView)
+	}
+
 	// Retain the actual WKUserContentController owned by the instantiated WKWebView.
 	actualUCC := objc.Retain(webView.Send(objc.Sel("configuration")).Send(objc.Sel("userContentController")))
 
@@ -1345,6 +1380,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		winDelegate: winDel,
 		navDelegate: navDel,
 		uiDelegate:  uiDel,
+		lastTheme:   appearanceThemeOnMain(webView),
 	}
 
 	if mh != 0 {
@@ -1376,6 +1412,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 
 	containerView.Send(objc.Sel("addSubview:"), webView)
 	nsWin.Send(objc.Sel("setContentView:"), containerView)
+	w.lastTheme = appearanceThemeOnMain(webView)
 	nsWin.Send(objc.Sel("setTitle:"), objc.NSString(opts.Title))
 	nsWin.Send(objc.Sel("setMovable:"), true)
 	nsWin.Send(objc.Sel("setMovableByWindowBackground:"), false)
@@ -1453,6 +1490,20 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 
 	return w, nil
+}
+
+// enableWebInspectorOnMain turns on the Web Inspector in development, as Tauri
+// does for debug builds (wry: setInspectable: on macOS 13.3+ for Safari's remote
+// inspector, plus the developerExtrasEnabled preference for "Inspect Element").
+func enableWebInspectorOnMain(webView pureobjc.ID) {
+	if sel := objc.Sel("setInspectable:"); objc.RespondsToSelector(webView, sel) {
+		webView.Send(sel, true)
+	}
+	prefs := webView.Send(objc.Sel("configuration")).Send(objc.Sel("preferences"))
+	if prefs != 0 {
+		yes := pureobjc.ID(objc.Class("NSNumber")).Send(objc.Sel("numberWithBool:"), true)
+		prefs.Send(objc.Sel("setValue:forKey:"), yes, objc.NSString("developerExtrasEnabled"))
+	}
 }
 
 func computeWindowStyleMask(opts core.WindowOptions) uintptr {
@@ -1717,6 +1768,40 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							win.emitEvent("tauri://resize", map[string]int{
 								"width":  width,
 								"height": height,
+							})
+						})
+					},
+				},
+				{
+					// Moving to a display with a different scale factor (tao
+					// windowDidChangeBackingProperties: -> ScaleFactorChanged).
+					Cmd: objc.Sel("windowDidChangeBackingProperties:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win == nil {
+								return
+							}
+							nsWin, _, ok := win.liveHandlesOnMain()
+							if !ok {
+								return
+							}
+							scale := windowScaleOnMain(nsWin)
+							if notification != 0 {
+								if info := notification.Send(objc.Sel("userInfo")); info != 0 {
+									if old := info.Send(objc.Sel("objectForKey:"), objc.NSString("NSBackingPropertyOldScaleFactorKey")); old != 0 {
+										if objc.SendFloat64(old, objc.Sel("doubleValue")) == scale {
+											return // color space change only
+										}
+									}
+								}
+							}
+							width, height := windowContentSizeOnMain(nsWin)
+							win.emitEvent("tauri://scale-change", map[string]any{
+								"scaleFactor": scale,
+								"size":        map[string]int{"width": width, "height": height},
 							})
 						})
 					},

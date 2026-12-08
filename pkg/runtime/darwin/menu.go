@@ -82,7 +82,7 @@ func installMenuItemsOnMain(a *App, appName string, items []core.MenuItem) pureo
 		name = "Gouri"
 	}
 
-	nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+	nsApp := sharedApplication()
 	if nsApp == 0 {
 		return 0
 	}

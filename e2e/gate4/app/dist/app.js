@@ -74,6 +74,9 @@
     el.addEventListener("keydown", function (e) {
       obs("key.down", { target: id, key: e.key, code: e.code, trusted: e.isTrusted, mods: mods(e), composing: e.isComposing });
     });
+    el.addEventListener("keyup", function (e) {
+      obs("key.up", { target: id, key: e.key, code: e.code, trusted: e.isTrusted, mods: mods(e) });
+    });
     el.addEventListener("input", function (e) {
       obs("text.input", { target: id, value: el.value, inputType: e.inputType, data: e.data, trusted: e.isTrusted, composing: e.isComposing });
     });
