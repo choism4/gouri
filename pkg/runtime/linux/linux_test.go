@@ -96,6 +96,7 @@ func TestLinuxWebViewIPCBinaryAndSmokePass(t *testing.T) {
 // scenarios run in their own process.
 func runLinuxChild(t *testing.T, mode string, extraEnv ...string) (string, error) {
 	t.Helper()
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
