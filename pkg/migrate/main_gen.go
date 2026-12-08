@@ -230,9 +230,9 @@ func main() {
 			return resp.StatusCode, resp.Headers, resp.Data
 		}))
 	}` + menuComment + `
-	// Tauri attaches no default menu bar to Windows windows (muda menus are opt-in
-	// there); a Windows app gets a bar only when it sets one.
-	if runtime.GOOS != "windows" {
+	// Tauri adds its default menu only on macOS (the app menu every Mac app
+	// has); Linux and Windows windows get a menu bar only when the app sets one.
+	if runtime.GOOS == "darwin" {
 		opts = append(opts, gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)))
 	}
 	if smokeMode {

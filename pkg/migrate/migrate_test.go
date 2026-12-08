@@ -1011,13 +1011,16 @@ func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 			t.Fatalf("generated main.go must not contain %q", banned)
 		}
 	}
+	if strings.Contains(mainSrc, `runtime.GOOS != "windows"`) {
+		t.Errorf("generated main.go adds the default menu on Linux")
+	}
 	for _, want := range []string{
 		"protocol.NewAssetHandler(",
 		"cfg.App.Security.AssetProtocol",
 		"plugin.WithWindowController(windowController)",
 		"gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))",
-		// Tauri parity: no default menu bar on Windows windows.
-		`if runtime.GOOS != "windows" {`,
+		// Tauri parity: the default menu is macOS-only (none on Linux or Windows).
+		`if runtime.GOOS == "darwin" {`,
 		`gourirt.WithProtocolHandler("gouri",`,
 	} {
 		if !strings.Contains(mainSrc, want) {
