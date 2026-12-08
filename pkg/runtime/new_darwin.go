@@ -53,5 +53,17 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.MenuHandler != nil {
 		dOpts = append(dOpts, darwin.WithMenuHandler(opts.MenuHandler))
 	}
+	if opts.OnWindowCloseRequested != nil {
+		dOpts = append(dOpts, darwin.WithOnWindowCloseRequested(opts.OnWindowCloseRequested))
+	}
+	if opts.OnExitRequested != nil {
+		dOpts = append(dOpts, darwin.WithOnExitRequested(opts.OnExitRequested))
+	}
+	if opts.OnOpenURLs != nil {
+		dOpts = append(dOpts, darwin.WithOnOpenURLs(opts.OnOpenURLs))
+	}
+	if opts.OnReopen != nil {
+		dOpts = append(dOpts, darwin.WithOnReopen(opts.OnReopen))
+	}
 	return darwin.NewApp(dOpts...)
 }

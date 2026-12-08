@@ -58,6 +58,11 @@ type App struct {
 	menuItems   []core.MenuItem
 	menuHandler func(id string)
 
+	onWindowCloseRequested func(label string) bool
+	onExitRequested        func() bool
+	onReopen               func(hasVisibleWindows bool) bool
+	onOpenURLs             func(urls []string)
+
 	running      atomic.Bool
 	quitOnce     sync.Once
 	quitCh       chan struct{}
@@ -714,7 +719,107 @@ func (a *App) removeWindow(target *Window) int {
 	return len(a.windows)
 }
 
+// --- Lifecycle Hook Accessors & Dispatch Helpers ---
+
+func (a *App) getOnWindowCloseRequested() func(label string) bool {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowCloseRequested
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnExitRequested() func() bool {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onExitRequested
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnReopen() func(hasVisibleWindows bool) bool {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onReopen
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnOpenURLs() func(urls []string) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onOpenURLs
+	a.mu.RUnlock()
+	return fn
+}
+
+// RequestExit invokes the OnExitRequested hook (if configured) and calls Quit() when allowed.
+// Returns true if exit proceeded, or false if the hook cancelled/deferred exit.
+func (a *App) RequestExit() bool {
+	if cb := a.getOnExitRequested(); cb != nil {
+		allow := callBoolCallbackSafe(a.Logger(), "on_exit_requested_panic", true, cb)
+		if !allow {
+			return false
+		}
+	}
+	a.Quit()
+	return true
+}
+
+// HandleReopen invokes the OnReopen hook (or shows the primary window when no windows are visible).
+func (a *App) HandleReopen(hasVisibleWindows bool) bool {
+	if cb := a.getOnReopen(); cb != nil {
+		return callBoolCallbackSafe(a.Logger(), "on_reopen_panic", true, func() bool {
+			return cb(hasVisibleWindows)
+		})
+	}
+	if !hasVisibleWindows {
+		wins := a.Windows()
+		if len(wins) > 0 {
+			_ = wins[0].Show()
+		}
+	}
+	return true
+}
+
+// DispatchOpenURLs delivers incoming deep-link URLs to OnOpenURLs and emits "gouri://open-urls".
+func (a *App) DispatchOpenURLs(urls []string) {
+	if len(urls) == 0 {
+		return
+	}
+	copied := append([]string(nil), urls...)
+	if cb := a.getOnOpenURLs(); cb != nil {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					a.Logger().Error("on_open_urls_panic", "panic", fmt.Sprintf("%v", r))
+				}
+			}()
+			cb(append([]string(nil), copied...))
+		}()
+	}
+	_ = a.Emit("gouri://open-urls", copied)
+}
+
 // --- Multi-Window & plugin.FullWindowController / WindowGeometryController Methods ---
+
+// NewWindow is a cross-platform alias for CreateWindow.
+func (a *App) NewWindow(opts core.WindowOptions) (core.Window, error) {
+	return a.CreateWindow(opts)
+}
+
+// GetWindow is a cross-platform alias for WindowByLabel.
+func (a *App) GetWindow(label string) (*Window, bool) {
+	return a.WindowByLabel(label)
+}
 
 // WindowByLabel returns the active window matching label, if present.
 func (a *App) WindowByLabel(label string) (*Window, bool) {
@@ -853,6 +958,190 @@ func (a *App) ToggleMaximize(label string) error {
 		return err
 	}
 	return w.ToggleMaximize()
+}
+
+// MinimizeWindow minimizes the window matching label.
+func (a *App) MinimizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Minimize()
+}
+
+// UnminimizeWindow restores a minimized window matching label.
+func (a *App) UnminimizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Unminimize()
+}
+
+// MaximizeWindow maximizes the window matching label.
+func (a *App) MaximizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Maximize()
+}
+
+// UnmaximizeWindow restores a maximized window matching label.
+func (a *App) UnmaximizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Unmaximize()
+}
+
+// IsWindowMaximized reports whether the window matching label is currently maximized.
+func (a *App) IsWindowMaximized(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsMaximized(), nil
+}
+
+// IsWindowMinimized reports whether the window matching label is currently minimized.
+func (a *App) IsWindowMinimized(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsMinimized(), nil
+}
+
+// IsWindowFullscreen reports whether the window matching label is currently fullscreen.
+func (a *App) IsWindowFullscreen(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsFullscreen(), nil
+}
+
+// SetWindowFullscreen enters or exits borderless fullscreen mode for the window matching label.
+func (a *App) SetWindowFullscreen(label string, fullscreen bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetFullscreen(fullscreen)
+}
+
+// IsWindowFocused reports whether the window matching label currently has focus.
+func (a *App) IsWindowFocused(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsFocused(), nil
+}
+
+// WindowInnerSize returns the client area width and height of the window matching label.
+func (a *App) WindowInnerSize(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	width, height := w.InnerSize()
+	return width, height, nil
+}
+
+// WindowOuterSize returns the outer frame width and height of the window matching label.
+func (a *App) WindowOuterSize(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	width, height := w.OuterSize()
+	return width, height, nil
+}
+
+// WindowInnerPosition returns the client area screen origin (x, y) of the window matching label.
+func (a *App) WindowInnerPosition(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	x, y := w.InnerPosition()
+	return x, y, nil
+}
+
+// WindowOuterPosition returns the outer frame screen origin (x, y) of the window matching label.
+func (a *App) WindowOuterPosition(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	x, y := w.OuterPosition()
+	return x, y, nil
+}
+
+// WindowScaleFactor returns the display scale factor of the window matching label.
+func (a *App) WindowScaleFactor(label string) (float64, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, fmt.Errorf("window %q not found", label)
+	}
+	return w.ScaleFactor(), nil
+}
+
+// CenterWindow centers the window matching label on its monitor work area.
+func (a *App) CenterWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Center()
+}
+
+// SetWindowResizable enables or disables user resizing of the window matching label.
+func (a *App) SetWindowResizable(label string, resizable bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetResizable(resizable)
+}
+
+// SetWindowMinSize sets the minimum track dimensions of the window matching label.
+func (a *App) SetWindowMinSize(label string, width, height int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetMinSize(width, height)
+}
+
+// SetWindowTheme sets the Win32 DWM dark/light title bar theme ("dark", "light", or "").
+func (a *App) SetWindowTheme(label, theme string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetTheme(theme)
+}
+
+// SetWindowAlwaysOnTop sets whether the window matching label stays above normal windows.
+func (a *App) SetWindowAlwaysOnTop(label string, alwaysOnTop bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetAlwaysOnTop(alwaysOnTop)
+}
+
+// SetWindowDecorations enables or disables native title bar and frame chrome on the window matching label.
+func (a *App) SetWindowDecorations(label string, decorations bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetDecorations(decorations)
 }
 
 // PrimaryHWND returns the native HWND of the primary/first open window (0 if none).
@@ -1000,19 +1289,63 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		switch msg {
 		case WM_SIZE:
 			win.resizeWebViewToClient()
+			if width, height, emit := ParseWMSize(wParam, lParam); emit {
+				win.emitEvent("tauri://resize", map[string]int{
+					"width":  width,
+					"height": height,
+				})
+			}
+			return 0
+		case WM_MOVE:
+			win.notifyControllerMoved()
+			x, y := ParseWMMove(lParam)
+			win.emitEvent("tauri://move", map[string]int{
+				"x": x,
+				"y": y,
+			})
+			return 0
+		case WM_ACTIVATE:
+			active := (wParam & 0xFFFF) != WA_INACTIVE
+			win.handleFocusChanged(active)
+		case WM_SETFOCUS:
+			win.handleFocusChanged(true)
+		case WM_KILLFOCUS:
+			win.handleFocusChanged(false)
+		case WM_DROPFILES:
+			paths, pos := extractDropFiles(wParam)
+			if len(paths) > 0 {
+				win.emitEvent("tauri://drag-drop", DragDropPayload{
+					Paths:    paths,
+					Position: pos,
+				})
+			}
 			return 0
 		case WM_GETMINMAXINFO:
-			if lParam != 0 && (win.minWidth > 0 || win.minHeight > 0) {
+			win.mu.Lock()
+			minW, minH := win.minWidth, win.minHeight
+			win.mu.Unlock()
+			if lParam != 0 && (minW > 0 || minH > 0) {
 				mmi := (*MINMAXINFO)(ptrFromUintptr(lParam))
-				if win.minWidth > 0 {
-					mmi.MinTrackSize.X = int32(win.minWidth)
+				if minW > 0 {
+					mmi.MinTrackSize.X = int32(minW)
 				}
-				if win.minHeight > 0 {
-					mmi.MinTrackSize.Y = int32(win.minHeight)
+				if minH > 0 {
+					mmi.MinTrackSize.Y = int32(minH)
 				}
 				return 0
 			}
 		case WM_CLOSE:
+			win.emitEvent("tauri://close-requested", nil)
+			if win.app != nil {
+				if cb := win.app.getOnWindowCloseRequested(); cb != nil {
+					allow := callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
+						return cb(win.id)
+					})
+					if !allow {
+						return 0
+					}
+				}
+			}
 			_ = win.Close()
 			return 0
 		case WM_DESTROY:

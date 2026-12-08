@@ -96,6 +96,37 @@ func WithMenuHandler(fn func(id string)) Option {
 	}
 }
 
+// WithOnWindowCloseRequested registers a callback invoked from WM_CLOSE with the closing
+// window's label. Return false to prevent closing (e.g., to hide to tray), or true to allow it.
+func WithOnWindowCloseRequested(fn func(label string) bool) Option {
+	return func(a *App) {
+		a.onWindowCloseRequested = fn
+	}
+}
+
+// WithOnExitRequested registers a callback invoked before application exit is finalized.
+// Return false to defer termination, or true to proceed.
+func WithOnExitRequested(fn func() bool) Option {
+	return func(a *App) {
+		a.onExitRequested = fn
+	}
+}
+
+// WithOnOpenURLs registers a callback invoked when deep-link URLs or files are dispatched to the app.
+func WithOnOpenURLs(fn func(urls []string)) Option {
+	return func(a *App) {
+		a.onOpenURLs = fn
+	}
+}
+
+// WithOnReopen registers a callback invoked when the app is reactivated/reopened.
+// On Windows, this provides cross-platform parity with macOS Dock reopen activation.
+func WithOnReopen(fn func(hasVisibleWindows bool) bool) Option {
+	return func(a *App) {
+		a.onReopen = fn
+	}
+}
+
 // WithUserDataFolder overrides the WebView2 user data folder path.
 func WithUserDataFolder(dir string) Option {
 	return func(a *App) {

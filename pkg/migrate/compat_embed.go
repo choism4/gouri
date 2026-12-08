@@ -94,5 +94,6 @@ func TauriCompatAliases() []CompatAlias {
 		{Module: "@tauri-apps/plugin-autostart", JSFile: "plugin-autostart.js", TypesFile: "plugin-autostart.d.ts", SubpathKey: "./plugin-autostart"},
 		{Module: "@tauri-apps/plugin-window-state", JSFile: "plugin-window-state.js", TypesFile: "plugin-window-state.d.ts", SubpathKey: "./plugin-window-state"},
 		{Module: "@tauri-apps/plugin-deep-link", JSFile: "plugin-deep-link.js", TypesFile: "plugin-deep-link.d.ts", SubpathKey: "./plugin-deep-link"},
+		{Module: "@tauri-apps/plugin-sql", JSFile: "plugin-sql.js", TypesFile: "plugin-sql.d.ts", SubpathKey: "./plugin-sql"},
 	}
 }

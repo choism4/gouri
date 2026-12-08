@@ -19,6 +19,7 @@ import * as globalShortcut from './plugin-global-shortcut.js';
 import * as autostart from './plugin-autostart.js';
 import * as windowState from './plugin-window-state.js';
 import * as deepLink from './plugin-deep-link.js';
+import * as sql from './plugin-sql.js';
 
 export {
   core,
@@ -42,6 +43,7 @@ export {
   autostart,
   windowState,
   deepLink,
+  sql,
 };
 export declare const clipboardManager: typeof clipboard;
 

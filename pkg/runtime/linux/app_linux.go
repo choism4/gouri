@@ -52,6 +52,11 @@ type App struct {
 
 	menuItems   []core.MenuItem
 	menuHandler func(id string)
+
+	onWindowCloseRequested func(label string) bool
+	onExitRequested        func() bool
+	onReopen               func(hasVisibleWindows bool) bool
+	onOpenURLs             func(urls []string)
 }
 
 // NewApp creates a new Linux Gouri runtime App and dynamically loads the GTK3
@@ -498,7 +503,7 @@ func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem) (uintptr, 
 func (a *App) dispatchMenuAction(b menuActionBinding) {
 	switch b.role {
 	case "quit":
-		a.Quit()
+		a.RequestExit()
 		return
 	case "close":
 		if b.win != nil {
@@ -544,6 +549,106 @@ func (a *App) dispatchMenuAction(b menuActionBinding) {
 			a.Logger().Error("menu_event_emit_failed", "id", menuID, "error", err.Error())
 		}
 	}(b.id)
+}
+
+// --- Lifecycle Hook Accessors & Dispatch Helpers ---
+
+func (a *App) getOnWindowCloseRequested() func(label string) bool {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowCloseRequested
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnExitRequested() func() bool {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onExitRequested
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnReopen() func(hasVisibleWindows bool) bool {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onReopen
+	a.mu.RUnlock()
+	return fn
+}
+
+func (a *App) getOnOpenURLs() func(urls []string) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onOpenURLs
+	a.mu.RUnlock()
+	return fn
+}
+
+// RequestExit invokes the OnExitRequested hook (if configured) and calls Quit() when allowed.
+// Returns true if exit proceeded, or false if the hook cancelled/deferred exit.
+func (a *App) RequestExit() bool {
+	if cb := a.getOnExitRequested(); cb != nil {
+		allow := callBoolCallbackSafe(a.Logger(), "on_exit_requested_panic", true, cb)
+		if !allow {
+			return false
+		}
+	}
+	a.Quit()
+	return true
+}
+
+// HandleReopen invokes the OnReopen hook (or shows the primary window when no windows are visible).
+func (a *App) HandleReopen(hasVisibleWindows bool) bool {
+	if cb := a.getOnReopen(); cb != nil {
+		return callBoolCallbackSafe(a.Logger(), "on_reopen_panic", true, func() bool {
+			return cb(hasVisibleWindows)
+		})
+	}
+	if !hasVisibleWindows {
+		wins := a.Windows()
+		if len(wins) > 0 {
+			_ = wins[0].Show()
+		}
+	}
+	return true
+}
+
+// DispatchOpenURLs delivers incoming deep-link URLs to OnOpenURLs and emits "gouri://open-urls".
+func (a *App) DispatchOpenURLs(urls []string) {
+	if len(urls) == 0 {
+		return
+	}
+	copied := append([]string(nil), urls...)
+	if cb := a.getOnOpenURLs(); cb != nil {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					a.Logger().Error("on_open_urls_panic", "panic", fmt.Sprintf("%v", r))
+				}
+			}()
+			cb(append([]string(nil), copied...))
+		}()
+	}
+	_ = a.Emit("gouri://open-urls", copied)
+}
+
+// NewWindow is a cross-platform alias for CreateWindow.
+func (a *App) NewWindow(opts core.WindowOptions) (core.Window, error) {
+	return a.CreateWindow(opts)
+}
+
+// GetWindow is a cross-platform alias for WindowByLabel.
+func (a *App) GetWindow(label string) (*Window, bool) {
+	return a.WindowByLabel(label)
 }
 
 // WindowByLabel returns the active window matching label, if present.
@@ -696,6 +801,190 @@ func (a *App) ToggleMaximize(label string) error {
 		return err
 	}
 	return w.ToggleMaximize()
+}
+
+// MinimizeWindow minimizes/iconifies the window matching label.
+func (a *App) MinimizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Minimize()
+}
+
+// UnminimizeWindow restores/deiconifies the window matching label.
+func (a *App) UnminimizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Unminimize()
+}
+
+// MaximizeWindow maximizes the window matching label.
+func (a *App) MaximizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Maximize()
+}
+
+// UnmaximizeWindow restores a maximized window matching label.
+func (a *App) UnmaximizeWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Unmaximize()
+}
+
+// IsWindowMaximized reports whether the window matching label is currently maximized.
+func (a *App) IsWindowMaximized(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsMaximized(), nil
+}
+
+// IsWindowMinimized reports whether the window matching label is currently minimized.
+func (a *App) IsWindowMinimized(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsMinimized(), nil
+}
+
+// IsWindowFullscreen reports whether the window matching label is currently fullscreen.
+func (a *App) IsWindowFullscreen(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsFullscreen(), nil
+}
+
+// SetWindowFullscreen enters or exits GTK3 fullscreen mode for the window matching label.
+func (a *App) SetWindowFullscreen(label string, fullscreen bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetFullscreen(fullscreen)
+}
+
+// IsWindowFocused reports whether the window matching label is currently focused/active.
+func (a *App) IsWindowFocused(label string) (bool, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return false, fmt.Errorf("window %q not found", label)
+	}
+	return w.IsFocused(), nil
+}
+
+// WindowInnerSize returns the inner content width and height of the window matching label.
+func (a *App) WindowInnerSize(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	width, height := w.InnerSize()
+	return width, height, nil
+}
+
+// WindowOuterSize returns the outer window frame width and height of the window matching label.
+func (a *App) WindowOuterSize(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	width, height := w.OuterSize()
+	return width, height, nil
+}
+
+// WindowInnerPosition returns the inner content screen origin (x, y) of the window matching label.
+func (a *App) WindowInnerPosition(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	x, y := w.InnerPosition()
+	return x, y, nil
+}
+
+// WindowOuterPosition returns the outer window frame origin (x, y) of the window matching label.
+func (a *App) WindowOuterPosition(label string) (int, int, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, 0, fmt.Errorf("window %q not found", label)
+	}
+	x, y := w.OuterPosition()
+	return x, y, nil
+}
+
+// WindowScaleFactor returns the display scale factor of the window matching label.
+func (a *App) WindowScaleFactor(label string) (float64, error) {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return 0, fmt.Errorf("window %q not found", label)
+	}
+	return w.ScaleFactor(), nil
+}
+
+// CenterWindow centers the window matching label on screen.
+func (a *App) CenterWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Center()
+}
+
+// SetWindowResizable enables or disables user resizing of the window matching label.
+func (a *App) SetWindowResizable(label string, resizable bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetResizable(resizable)
+}
+
+// SetWindowMinSize sets the minimum size request of the window matching label.
+func (a *App) SetWindowMinSize(label string, width, height int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetMinSize(width, height)
+}
+
+// SetWindowTheme sets the GTK3 dark/light theme preference ("dark", "light", or "").
+func (a *App) SetWindowTheme(label, theme string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetTheme(theme)
+}
+
+// SetWindowAlwaysOnTop sets whether the window matching label stays above normal windows.
+func (a *App) SetWindowAlwaysOnTop(label string, alwaysOnTop bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetAlwaysOnTop(alwaysOnTop)
+}
+
+// SetWindowDecorations enables or disables native GTK3 window decorations on the window matching label.
+func (a *App) SetWindowDecorations(label string, decorations bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetDecorations(decorations)
 }
 
 // OpenDialog opens a native GTK3 file/directory chooser dialog.

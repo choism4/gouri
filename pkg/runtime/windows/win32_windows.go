@@ -16,6 +16,8 @@ var (
 	comdlg32DLL = syscall.NewLazyDLL("comdlg32.dll")
 	shlwapiDLL  = syscall.NewLazyDLL("shlwapi.dll")
 	advapi32DLL = syscall.NewLazyDLL("advapi32.dll")
+	shell32DLL  = syscall.NewLazyDLL("shell32.dll")
+	dwmapiDLL   = syscall.NewLazyDLL("dwmapi.dll")
 
 	procRegisterClassExW  = user32DLL.NewProc("RegisterClassExW")
 	procCreateWindowExW   = user32DLL.NewProc("CreateWindowExW")
@@ -30,6 +32,16 @@ var (
 	procIsWindow                 = user32DLL.NewProc("IsWindow")
 	procGetWindowThreadProcessId = user32DLL.NewProc("GetWindowThreadProcessId")
 	procIsZoomed                 = user32DLL.NewProc("IsZoomed")
+	procIsIconic                 = user32DLL.NewProc("IsIconic")
+	procGetForegroundWindow      = user32DLL.NewProc("GetForegroundWindow")
+	procGetWindowLongPtrW        = user32DLL.NewProc("GetWindowLongPtrW")
+	procSetWindowLongPtrW        = user32DLL.NewProc("SetWindowLongPtrW")
+	procGetWindowLongW           = user32DLL.NewProc("GetWindowLongW")
+	procSetWindowLongW           = user32DLL.NewProc("SetWindowLongW")
+	procClientToScreen           = user32DLL.NewProc("ClientToScreen")
+	procMonitorFromWindow        = user32DLL.NewProc("MonitorFromWindow")
+	procGetMonitorInfoW          = user32DLL.NewProc("GetMonitorInfoW")
+	procGetDpiForWindow          = user32DLL.NewProc("GetDpiForWindow")
 	procDestroyWindow     = user32DLL.NewProc("DestroyWindow")
 	procPostMessageW      = user32DLL.NewProc("PostMessageW")
 	procSendMessageW      = user32DLL.NewProc("SendMessageW")
@@ -65,6 +77,13 @@ var (
 	procRegOpenKeyExW    = advapi32DLL.NewProc("RegOpenKeyExW")
 	procRegQueryValueExW = advapi32DLL.NewProc("RegQueryValueExW")
 	procRegCloseKey      = advapi32DLL.NewProc("RegCloseKey")
+
+	procDragAcceptFiles = shell32DLL.NewProc("DragAcceptFiles")
+	procDragQueryFileW  = shell32DLL.NewProc("DragQueryFileW")
+	procDragQueryPoint  = shell32DLL.NewProc("DragQueryPoint")
+	procDragFinish      = shell32DLL.NewProc("DragFinish")
+
+	procDwmSetWindowAttribute = dwmapiDLL.NewProc("DwmSetWindowAttribute")
 )
 
 const (
@@ -309,4 +328,92 @@ func computeOuterWindowSize(clientW, clientH int, style, exStyle uint32) (int32,
 		uintptr(exStyle),
 	)
 	return rc.Right - rc.Left, rc.Bottom - rc.Top
+}
+
+func getWindowLongStyle(hwnd uintptr) uint32 {
+	if procGetWindowLongPtrW.Find() == nil {
+		r1, _, _ := procGetWindowLongPtrW.Call(hwnd, GWL_STYLE)
+		return uint32(r1)
+	}
+	r1, _, _ := procGetWindowLongW.Call(hwnd, GWL_STYLE)
+	return uint32(r1)
+}
+
+func setWindowLongStyle(hwnd uintptr, style uint32) {
+	if procSetWindowLongPtrW.Find() == nil {
+		_, _, _ = procSetWindowLongPtrW.Call(hwnd, GWL_STYLE, uintptr(style))
+		return
+	}
+	_, _, _ = procSetWindowLongW.Call(hwnd, GWL_STYLE, uintptr(style))
+}
+
+func getWindowMonitorInfo(hwnd uintptr) (MONITORINFO, bool) {
+	hMon, _, _ := procMonitorFromWindow.Call(hwnd, MONITOR_DEFAULTTONEAREST)
+	if hMon == 0 {
+		return MONITORINFO{}, false
+	}
+	mi := MONITORINFO{CbSize: uint32(unsafe.Sizeof(MONITORINFO{}))}
+	ok, _, _ := procGetMonitorInfoW.Call(hMon, uintptr(unsafe.Pointer(&mi)))
+	return mi, ok != 0
+}
+
+func getWindowDPI(hwnd uintptr) uint32 {
+	if hwnd == 0 || procGetDpiForWindow.Find() != nil {
+		return 96
+	}
+	dpi, _, _ := procGetDpiForWindow.Call(hwnd)
+	if dpi == 0 {
+		return 96
+	}
+	return uint32(dpi)
+}
+
+func setDwmDarkMode(hwnd uintptr, darkVal uint32) {
+	if hwnd == 0 || procDwmSetWindowAttribute.Find() != nil {
+		return
+	}
+	hr, _, _ := procDwmSetWindowAttribute.Call(
+		hwnd,
+		DWMWA_USE_IMMERSIVE_DARK_MODE,
+		uintptr(unsafe.Pointer(&darkVal)),
+		unsafe.Sizeof(darkVal),
+	)
+	if !SucceededHRESULT(hr) {
+		_, _, _ = procDwmSetWindowAttribute.Call(
+			hwnd,
+			DWMWA_USE_IMMERSIVE_DARK_MODE_PRE20H1,
+			uintptr(unsafe.Pointer(&darkVal)),
+			unsafe.Sizeof(darkVal),
+		)
+	}
+}
+
+func extractDropFiles(hDrop uintptr) ([]string, DragDropPosition) {
+	if hDrop == 0 {
+		return nil, DragDropPosition{}
+	}
+	defer procDragFinish.Call(hDrop)
+
+	var pt POINT
+	_, _, _ = procDragQueryPoint.Call(hDrop, uintptr(unsafe.Pointer(&pt)))
+
+	count, _, _ := procDragQueryFileW.Call(hDrop, 0xFFFFFFFF, 0, 0)
+	if count == 0 {
+		return nil, DragDropPosition{X: float64(pt.X), Y: float64(pt.Y)}
+	}
+	paths := make([]string, 0, int(count))
+	for i := uintptr(0); i < count; i++ {
+		nChars, _, _ := procDragQueryFileW.Call(hDrop, i, 0, 0)
+		if nChars == 0 {
+			continue
+		}
+		buf := make([]uint16, nChars+1)
+		written, _, _ := procDragQueryFileW.Call(hDrop, i, uintptr(unsafe.Pointer(&buf[0])), nChars+1)
+		if written > 0 {
+			if s := utf16SliceToString(buf[:written]); s != "" {
+				paths = append(paths, s)
+			}
+		}
+	}
+	return paths, DragDropPosition{X: float64(pt.X), Y: float64(pt.Y)}
 }

@@ -53,5 +53,17 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.MenuHandler != nil {
 		lOpts = append(lOpts, linuxrt.WithMenuHandler(opts.MenuHandler))
 	}
+	if opts.OnWindowCloseRequested != nil {
+		lOpts = append(lOpts, linuxrt.WithOnWindowCloseRequested(opts.OnWindowCloseRequested))
+	}
+	if opts.OnExitRequested != nil {
+		lOpts = append(lOpts, linuxrt.WithOnExitRequested(opts.OnExitRequested))
+	}
+	if opts.OnOpenURLs != nil {
+		lOpts = append(lOpts, linuxrt.WithOnOpenURLs(opts.OnOpenURLs))
+	}
+	if opts.OnReopen != nil {
+		lOpts = append(lOpts, linuxrt.WithOnReopen(opts.OnReopen))
+	}
 	return linuxrt.NewApp(lOpts...)
 }

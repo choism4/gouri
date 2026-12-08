@@ -83,6 +83,7 @@ const (
 	CS_VREDRAW = 0x0001
 
 	WS_OVERLAPPED       = 0x00000000
+	WS_POPUP            = 0x80000000
 	WS_CAPTION          = 0x00C00000
 	WS_SYSMENU          = 0x00080000
 	WS_THICKFRAME       = 0x00040000
@@ -101,22 +102,43 @@ const (
 	SW_SHOWMAXIMIZED  = 3
 	SW_SHOWNOACTIVATE = 4
 	SW_SHOW           = 5
+	SW_MINIMIZE       = 6
 	SW_RESTORE        = 9
 
-	SWP_NOSIZE     = 0x0001
-	SWP_NOMOVE     = 0x0002
-	SWP_NOZORDER   = 0x0004
-	SWP_NOACTIVATE = 0x0010
-	SWP_SHOWWINDOW = 0x0040
+	SWP_NOSIZE       = 0x0001
+	SWP_NOMOVE       = 0x0002
+	SWP_NOZORDER     = 0x0004
+	SWP_NOACTIVATE   = 0x0010
+	SWP_FRAMECHANGED = 0x0020
+	SWP_SHOWWINDOW   = 0x0040
 
 	WM_DESTROY       = 0x0002
+	WM_MOVE          = 0x0003
 	WM_SIZE          = 0x0005
+	WM_ACTIVATE      = 0x0006
+	WM_SETFOCUS      = 0x0007
+	WM_KILLFOCUS     = 0x0008
 	WM_CLOSE         = 0x0010
 	WM_QUIT          = 0x0012
 	WM_GETMINMAXINFO = 0x0024
 	WM_NCLBUTTONDOWN = 0x00A1
+	WM_DROPFILES     = 0x0233
 	WM_APP           = 0x8000
 	WM_APP_DISPATCH  = WM_APP + 1
+
+	WA_INACTIVE    = 0
+	SIZE_MINIMIZED = 1
+
+	GWL_STYLE = ^uintptr(15) // int32(-16)
+
+	HWND_TOP       = uintptr(0)
+	HWND_TOPMOST   = ^uintptr(0) // (HWND)-1
+	HWND_NOTOPMOST = ^uintptr(1) // (HWND)-2
+
+	MONITOR_DEFAULTTONEAREST = 2
+
+	DWMWA_USE_IMMERSIVE_DARK_MODE_PRE20H1 = 19
+	DWMWA_USE_IMMERSIVE_DARK_MODE         = 20
 
 	HTCAPTION = 2
 
@@ -157,6 +179,14 @@ type RECT struct {
 type POINT struct {
 	X int32
 	Y int32
+}
+
+// MONITORINFO matches Win32 MONITORINFO (40 bytes).
+type MONITORINFO struct {
+	CbSize    uint32
+	RcMonitor RECT
+	RcWork    RECT
+	DwFlags   uint32
 }
 
 // MINMAXINFO matches Win32 MINMAXINFO (40 bytes).

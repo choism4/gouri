@@ -131,6 +131,37 @@ func WithMenuHandler(fn func(id string)) Option {
 	}
 }
 
+// WithOnWindowCloseRequested registers a callback invoked from GTK3 delete-event with
+// the closing window's label. Return false to prevent closing (e.g., hide to tray), or true to allow it.
+func WithOnWindowCloseRequested(fn func(label string) bool) Option {
+	return func(a *App) {
+		a.onWindowCloseRequested = fn
+	}
+}
+
+// WithOnExitRequested registers a callback invoked before application exit is finalized.
+// Return false to defer termination, or true to proceed.
+func WithOnExitRequested(fn func() bool) Option {
+	return func(a *App) {
+		a.onExitRequested = fn
+	}
+}
+
+// WithOnOpenURLs registers a callback invoked when deep-link URLs or files are dispatched to the app.
+func WithOnOpenURLs(fn func(urls []string)) Option {
+	return func(a *App) {
+		a.onOpenURLs = fn
+	}
+}
+
+// WithOnReopen registers a callback invoked when the app is reactivated/reopened.
+// On Linux, this provides cross-platform parity with macOS Dock reopen activation.
+func WithOnReopen(fn func(hasVisibleWindows bool) bool) Option {
+	return func(a *App) {
+		a.onReopen = fn
+	}
+}
+
 // SmokeTestOptionsFromEnv inspects os.Args for "--smoke-test" and the environment
 // for GOURI_SMOKE_TEST=1/true/yes, returning WithSmokeTest options if enabled.
 // Optional GOURI_SMOKE_TIMEOUT overrides the default 10s watchdog duration.

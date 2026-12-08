@@ -62,6 +62,33 @@ export interface CopyFileOptions {
   toPathBaseDir?: BaseDirectoryValue;
 }
 
+export interface WatchOptions {
+  baseDir?: BaseDirectoryValue;
+  recursive?: boolean;
+  delayMs?: number;
+}
+
+export interface WatchImmediateOptions {
+  baseDir?: BaseDirectoryValue;
+  recursive?: boolean;
+}
+
+export type WatchEventKind =
+  | 'any'
+  | 'other'
+  | { create: { kind: 'any' | 'file' | 'folder' | 'other' } }
+  | { modify: { kind: 'any' | 'data' | 'metadata' | 'name' | 'other' } }
+  | { remove: { kind: 'any' | 'file' | 'folder' | 'other' } };
+
+export interface WatchEvent {
+  id?: number;
+  type: WatchEventKind;
+  paths: string[];
+  attrs?: Record<string, unknown>;
+}
+
+export type UnwatchFn = () => Promise<void>;
+
 export interface DirEntry {
   name: string;
   isDirectory: boolean;
@@ -90,3 +117,15 @@ export function copyFile(
   toPath: string,
   options?: CopyFileOptions
 ): Promise<void>;
+
+export function watch(
+  paths: string | string[],
+  cb: (event: WatchEvent) => void,
+  options?: WatchOptions
+): Promise<UnwatchFn>;
+
+export function watchImmediate(
+  paths: string | string[],
+  cb: (event: WatchEvent) => void,
+  options?: WatchImmediateOptions
+): Promise<UnwatchFn>;

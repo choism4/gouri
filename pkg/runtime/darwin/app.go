@@ -771,6 +771,16 @@ func (a *App) cleanupOnExit() {
 	})
 }
 
+// NewWindow is a cross-platform alias for CreateWindow.
+func (a *App) NewWindow(opts core.WindowOptions) (core.Window, error) {
+	return a.CreateWindow(opts)
+}
+
+// GetWindow is a cross-platform alias for WindowByLabel.
+func (a *App) GetWindow(label string) (*Window, bool) {
+	return a.WindowByLabel(label)
+}
+
 // WindowByLabel returns the active window matching label, if present.
 func (a *App) WindowByLabel(label string) (*Window, bool) {
 	if a == nil {
@@ -1108,6 +1118,24 @@ func (a *App) SetWindowTheme(label, theme string) error {
 		return fmt.Errorf("window %q not found", label)
 	}
 	return w.SetTheme(theme)
+}
+
+// SetWindowAlwaysOnTop sets whether the window matching label floats above normal windows.
+func (a *App) SetWindowAlwaysOnTop(label string, alwaysOnTop bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetAlwaysOnTop(alwaysOnTop)
+}
+
+// SetWindowDecorations toggles native window chrome/title bar for the window matching label.
+func (a *App) SetWindowDecorations(label string, decorations bool) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetDecorations(decorations)
 }
 
 func (a *App) resolveTargetWindow(sender *Window, label string) (*Window, error) {

@@ -682,6 +682,53 @@ func (w *Window) SetMinSize(width, height int) error {
 	return nil
 }
 
+const (
+	nsNormalWindowLevel   = uintptr(0)
+	nsFloatingWindowLevel = uintptr(3)
+)
+
+// SetAlwaysOnTop sets whether the native NSWindow floats above standard windows.
+func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	level := nsNormalWindowLevel
+	if alwaysOnTop {
+		level = nsFloatingWindowLevel
+	}
+	objc.DispatchMainSync(func() {
+		nsWin.Send(objc.Sel("setLevel:"), level)
+	})
+	return nil
+}
+
+// SetDecorations enables or disables native macOS title bar chrome on the NSWindow.
+func (w *Window) SetDecorations(decorations bool) error {
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	nsWin := w.nsWindow
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
+		if decorations {
+			mask |= nsWindowStyleMaskTitled
+		} else {
+			mask &^= nsWindowStyleMaskTitled
+		}
+		nsWin.Send(objc.Sel("setStyleMask:"), mask)
+	})
+	return nil
+}
+
 // SetTrafficLightPosition positions the standard macOS window buttons (close,
 // miniaturize, zoom) at custom titlebar coordinates (x, y from top-left).
 func (w *Window) SetTrafficLightPosition(x, y float64) error {

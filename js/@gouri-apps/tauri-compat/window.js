@@ -348,6 +348,18 @@ export class Window {
     await tryWindowInvoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
   }
 
+  async setResizable(resizable) {
+    await tryWindowInvoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
+  }
+
+  async setAlwaysOnTop(alwaysOnTop) {
+    await tryWindowInvoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
+  }
+
+  async setDecorations(decorations) {
+    await tryWindowInvoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
+  }
+
   async startDragging() {
     await tryWindowInvoke('plugin:window|start_dragging', { label: this.label });
   }

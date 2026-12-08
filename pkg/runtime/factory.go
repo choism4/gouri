@@ -28,8 +28,12 @@ type AppOptions struct {
 	SmokeTest       bool
 	SmokeTimeout    time.Duration
 	DevMode         bool
-	MenuItems       []core.MenuItem
-	MenuHandler     func(id string)
+	MenuItems              []core.MenuItem
+	MenuHandler            func(id string)
+	OnWindowCloseRequested func(label string) bool
+	OnExitRequested        func() bool
+	OnOpenURLs             func(urls []string)
+	OnReopen               func(hasVisibleWindows bool) bool
 }
 
 // AppOption configures a platform-native core.App created via NewApp.
@@ -115,6 +119,36 @@ func WithMenu(items []core.MenuItem) AppOption {
 func WithMenuHandler(fn func(id string)) AppOption {
 	return func(o *AppOptions) {
 		o.MenuHandler = fn
+	}
+}
+
+// WithOnWindowCloseRequested registers a callback invoked when a window close is requested.
+// Return false to cancel the close (e.g., hide to tray instead), or true to allow it.
+func WithOnWindowCloseRequested(fn func(label string) bool) AppOption {
+	return func(o *AppOptions) {
+		o.OnWindowCloseRequested = fn
+	}
+}
+
+// WithOnExitRequested registers a callback invoked when application exit is requested.
+// Return false to defer termination, or true to proceed.
+func WithOnExitRequested(fn func() bool) AppOption {
+	return func(o *AppOptions) {
+		o.OnExitRequested = fn
+	}
+}
+
+// WithOnOpenURLs registers a callback invoked when the OS opens custom URL schemes or files.
+func WithOnOpenURLs(fn func(urls []string)) AppOption {
+	return func(o *AppOptions) {
+		o.OnOpenURLs = fn
+	}
+}
+
+// WithOnReopen registers a callback invoked when the user activates/reopens the app.
+func WithOnReopen(fn func(hasVisibleWindows bool) bool) AppOption {
+	return func(o *AppOptions) {
+		o.OnReopen = fn
 	}
 }
 

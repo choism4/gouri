@@ -33,8 +33,11 @@ import {
   mkdir,
   remove,
   readDir,
+  watch,
+  watchImmediate,
   BaseDirectory,
 } from '@gouri-apps/tauri-compat/plugin-fs';
+import Database, { Database as NamedDatabase } from '@gouri-apps/tauri-compat/plugin-sql';
 import {
   writeText as writeClipboardText,
   readText as readClipboardText,
@@ -1209,6 +1212,140 @@ test('plugin-deep-link invokes get_current/register/is_registered and listens to
     ]
   );
 });
+
+test('plugin-fs watch and watchImmediate deliver channel + fallback events and unwatch cleanly', async () => {
+  const calls = [];
+  let nextId = 10;
+  const win = installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:fs|watch' || cmd === 'plugin:fs|watch_immediate') {
+        return ++nextId;
+      }
+      return null;
+    },
+  });
+
+  const received = [];
+  const unwatch = await watch('/tmp/project', (ev) => received.push(ev), {
+    recursive: true,
+    delayMs: 120,
+  });
+
+  assert.equal(calls[0].cmd, 'plugin:fs|watch');
+  assert.deepEqual(calls[0].args.paths, ['/tmp/project']);
+  assert.equal(calls[0].args.options.recursive, true);
+  assert.equal(calls[0].args.options.delayMs, 120);
+  const chan = calls[0].args.onEvent;
+  assert.ok(chan instanceof Channel);
+  assert.match(chan.toJSON(), /^__CHANNEL__:\d+$/);
+
+  // Simulate ipc.Channel callback delivery.
+  win[`__gouri_cb_${chan.id}`]({
+    id: 11,
+    type: { create: { kind: 'file' } },
+    paths: ['/tmp/project/a.txt'],
+  });
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0].paths, ['/tmp/project/a.txt']);
+
+  // Simulate fallback fs://watch-event delivery.
+  win.dispatchEvent(
+    new CustomEvent('gouri://fs://watch-event', {
+      detail: {
+        id: 11,
+        type: { modify: { kind: 'data' } },
+        paths: ['/tmp/project/a.txt'],
+      },
+    })
+  );
+  assert.equal(received.length, 2);
+
+  await unwatch();
+  assert.equal(calls[1].cmd, 'plugin:fs|unwatch');
+  assert.deepEqual(calls[1].args, { id: 11 });
+
+  // Events after unwatch must be ignored.
+  win[`__gouri_cb_${chan.id}`]({
+    id: 11,
+    type: { remove: { kind: 'file' } },
+    paths: ['/tmp/project/a.txt'],
+  });
+  assert.equal(received.length, 2);
+
+  const immEvents = [];
+  const unwatchImm = await watchImmediate(['/tmp/one', '/tmp/two'], (ev) => immEvents.push(ev), {
+    recursive: false,
+  });
+  assert.equal(calls[2].cmd, 'plugin:fs|watch_immediate');
+  assert.deepEqual(calls[2].args.paths, ['/tmp/one', '/tmp/two']);
+  await unwatchImm();
+  assert.equal(calls[3].cmd, 'plugin:fs|unwatch');
+  assert.deepEqual(calls[3].args, { id: 12 });
+});
+
+test('plugin-sql Database load, get, execute, select, and close match Tauri v2 contract', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:sql|load') return args.db;
+      if (cmd === 'plugin:sql|execute') return { rowsAffected: 1, lastInsertId: 7 };
+      if (cmd === 'plugin:sql|select') return [{ id: 7, name: 'Gouri' }];
+      if (cmd === 'plugin:sql|close') return true;
+      return null;
+    },
+  });
+
+  assert.equal(Database, NamedDatabase);
+  assert.equal(compatRoot.sql.Database, Database);
+
+  const db = await Database.load('sqlite:app.db');
+  assert.equal(db.path, 'sqlite:app.db');
+
+  const execRes = await db.execute('INSERT INTO items (name) VALUES ($1)', ['Gouri']);
+  assert.deepEqual(execRes, { rowsAffected: 1, lastInsertId: 7 });
+
+  const rows = await db.select('SELECT id, name FROM items WHERE id = $1', [7]);
+  assert.deepEqual(rows, [{ id: 7, name: 'Gouri' }]);
+
+  const syncHandle = Database.get('sqlite:app.db');
+  assert.equal(syncHandle.path, 'sqlite:app.db');
+  assert.equal(await syncHandle.close(), true);
+
+  assert.deepEqual(
+    calls.map((c) => c.cmd),
+    ['plugin:sql|load', 'plugin:sql|execute', 'plugin:sql|select', 'plugin:sql|close']
+  );
+  assert.deepEqual(calls[1].args, {
+    db: 'sqlite:app.db',
+    query: 'INSERT INTO items (name) VALUES ($1)',
+    values: ['Gouri'],
+  });
+  assert.deepEqual(calls[3].args, { db: 'sqlite:app.db' });
+});
+
+test('window chrome setters invoke set_resizable, set_always_on_top, and set_decorations', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return null;
+    },
+  });
+
+  const win = compatRoot.window.getCurrentWindow();
+  await win.setResizable(false);
+  await win.setAlwaysOnTop(true);
+  await win.setDecorations(false);
+
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:window|set_resizable', args: { label: 'main', resizable: false } },
+    { cmd: 'plugin:window|set_always_on_top', args: { label: 'main', alwaysOnTop: true } },
+    { cmd: 'plugin:window|set_decorations', args: { label: 'main', decorations: false } },
+  ]);
+});
+
 
 
 

@@ -9,6 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -31,6 +34,14 @@ const (
 	CmdFSReadDir = "plugin:fs|readDir"
 	// CmdFSCopyFile is the IPC command name for copying a file.
 	CmdFSCopyFile = "plugin:fs|copyFile"
+	// CmdFSWatch starts a debounced filesystem watcher on one or more paths.
+	CmdFSWatch = "plugin:fs|watch"
+	// CmdFSWatchImmediate starts an immediate (non-debounced) filesystem watcher.
+	CmdFSWatchImmediate = "plugin:fs|watch_immediate"
+	// CmdFSUnwatch stops an active filesystem watcher by ID.
+	CmdFSUnwatch = "plugin:fs|unwatch"
+	// EventFSWatch is the fallback event name emitted when no ipc.Channel sender is bound.
+	EventFSWatch = "fs://watch-event"
 
 	defaultFileMode = os.FileMode(0o644)
 	defaultDirMode  = os.FileMode(0o755)
@@ -91,16 +102,26 @@ func WithFSBaseDirResolver(resolver BaseDirResolver) FSOption {
 	}
 }
 
-// FSPlugin provides pure-Go filesystem read, write, and existence commands with optional path sandboxing.
+// FSPlugin provides pure-Go filesystem read, write, watch, and existence commands with optional path sandboxing.
 type FSPlugin struct {
-	rawAllowedDirs  []string
-	baseDirResolver BaseDirResolver
+	rawAllowedDirs    []string
+	baseDirResolver   BaseDirResolver
+	app               core.App
+	eventEmitter      func(event string, payload any) error
+	channelSender     ipc.ChannelSender
+	watchPollInterval time.Duration
+
+	watchMu     sync.Mutex
+	nextWatchID atomic.Uint64
+	watchers    map[uint64]*fsWatcherHandle
 }
 
 // NewFSPlugin creates an FSPlugin configured with opts.
 func NewFSPlugin(opts ...FSOption) *FSPlugin {
 	p := &FSPlugin{
-		baseDirResolver: defaultBaseDirResolver,
+		baseDirResolver:   defaultBaseDirResolver,
+		watchPollInterval: defaultWatchPollInterval,
+		watchers:          make(map[uint64]*fsWatcherHandle),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -115,15 +136,21 @@ func (p *FSPlugin) Name() string {
 	return FSPluginName
 }
 
-// Register binds plugin:fs|readTextFile, plugin:fs|writeTextFile, and plugin:fs|exists onto app.
+// Register binds all plugin:fs|* commands (including watch/unwatch) onto app.
 func (p *FSPlugin) Register(app core.App) error {
 	if app == nil {
 		return codedErr(ErrCodeInvalidArgs, "app must not be nil")
 	}
+	p.watchMu.Lock()
+	p.app = app
+	if p.eventEmitter == nil {
+		p.eventEmitter = app.Emit
+	}
+	p.watchMu.Unlock()
 	return p.registerOn(app)
 }
 
-// RegisterOnRouter binds plugin:fs|readTextFile, plugin:fs|writeTextFile, and plugin:fs|exists onto r.
+// RegisterOnRouter binds all plugin:fs|* commands onto r.
 func (p *FSPlugin) RegisterOnRouter(r *ipc.Router) error {
 	if r == nil {
 		return codedErr(ErrCodeInvalidArgs, "router must not be nil")
@@ -143,6 +170,10 @@ func (p *FSPlugin) registerOn(b CommandBinder) error {
 	b.Bind("plugin:fs|read_dir", p.handleReadDir)
 	b.Bind(CmdFSCopyFile, p.handleCopyFile)
 	b.Bind("plugin:fs|copy_file", p.handleCopyFile)
+	b.Bind(CmdFSWatch, p.handleWatch)
+	b.Bind(CmdFSWatchImmediate, p.handleWatchImmediate)
+	b.Bind("plugin:fs|watchImmediate", p.handleWatchImmediate)
+	b.Bind(CmdFSUnwatch, p.handleUnwatch)
 	return nil
 }
 

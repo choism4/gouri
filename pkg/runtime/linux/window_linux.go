@@ -31,6 +31,24 @@ var (
 	destroyTrampolineOnce sync.Once
 	destroyTrampoline     uintptr
 
+	deleteEventTrampolineOnce sync.Once
+	deleteEventTrampoline     uintptr
+
+	focusInTrampolineOnce sync.Once
+	focusInTrampoline     uintptr
+
+	focusOutTrampolineOnce sync.Once
+	focusOutTrampoline     uintptr
+
+	configureTrampolineOnce sync.Once
+	configureTrampoline     uintptr
+
+	windowStateTrampolineOnce sync.Once
+	windowStateTrampoline     uintptr
+
+	dragDataTrampolineOnce sync.Once
+	dragDataTrampoline     uintptr
+
 	menuActivateTrampolineOnce sync.Once
 	menuActivateTrampoline     uintptr
 
@@ -84,6 +102,135 @@ func ensureDestroyTrampoline() uintptr {
 		})
 	})
 	return destroyTrampoline
+}
+
+func ensureDeleteEventTrampoline() uintptr {
+	deleteEventTrampolineOnce.Do(func() {
+		deleteEventTrampoline = purego.NewCallback(func(_widget uintptr, _event uintptr, userData uintptr) uintptr {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win == nil {
+				return 0
+			}
+			win.emitEvent("tauri://close-requested", nil)
+			if win.app != nil {
+				if cb := win.app.getOnWindowCloseRequested(); cb != nil {
+					allow := callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
+						return cb(win.id)
+					})
+					if !allow {
+						return 1 // GDK_EVENT_STOP / TRUE prevents window destruction
+					}
+				}
+			}
+			return 0 // GDK_EVENT_PROPAGATE / FALSE allows normal close
+		})
+	})
+	return deleteEventTrampoline
+}
+
+func ensureFocusInTrampoline() uintptr {
+	focusInTrampolineOnce.Do(func() {
+		focusInTrampoline = purego.NewCallback(func(_widget uintptr, _event uintptr, userData uintptr) uintptr {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win != nil {
+				win.handleFocusChanged(true)
+			}
+			return 0
+		})
+	})
+	return focusInTrampoline
+}
+
+func ensureFocusOutTrampoline() uintptr {
+	focusOutTrampolineOnce.Do(func() {
+		focusOutTrampoline = purego.NewCallback(func(_widget uintptr, _event uintptr, userData uintptr) uintptr {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win != nil {
+				win.handleFocusChanged(false)
+			}
+			return 0
+		})
+	})
+	return focusOutTrampoline
+}
+
+func ensureConfigureTrampoline() uintptr {
+	configureTrampolineOnce.Do(func() {
+		configureTrampoline = purego.NewCallback(func(_widget uintptr, eventPtr uintptr, userData uintptr) uintptr {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win != nil && eventPtr != 0 {
+				ev := (*gdkEventConfigure)(ptrFromUintptr(eventPtr))
+				win.handleConfigure(int(ev.X), int(ev.Y), int(ev.Width), int(ev.Height))
+			}
+			return 0
+		})
+	})
+	return configureTrampoline
+}
+
+func ensureWindowStateTrampoline() uintptr {
+	windowStateTrampolineOnce.Do(func() {
+		windowStateTrampoline = purego.NewCallback(func(_widget uintptr, eventPtr uintptr, userData uintptr) uintptr {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win != nil && eventPtr != 0 {
+				ev := (*gdkEventWindowState)(ptrFromUintptr(eventPtr))
+				win.handleWindowState(ev.NewWindowState)
+			}
+			return 0
+		})
+	})
+	return windowStateTrampoline
+}
+
+func ensureDragDataTrampoline() uintptr {
+	dragDataTrampolineOnce.Do(func() {
+		dragDataTrampoline = purego.NewCallback(func(_widget, dragCtx, x, y, selData, _info, ts, userData uintptr) {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win == nil {
+				return
+			}
+			var paths []string
+			if selData != 0 && win.libs != nil && win.libs.gtkSelectionDataGetData != nil && win.libs.gtkSelectionDataGetLength != nil {
+				dataPtr := win.libs.gtkSelectionDataGetData(selData)
+				dataLen := win.libs.gtkSelectionDataGetLength(selData)
+				if dataPtr != nil && dataLen > 0 {
+					raw := unsafe.Slice(dataPtr, int(dataLen))
+					paths = ParseTextURIList(raw)
+				}
+			}
+			success := int32(0)
+			if len(paths) > 0 {
+				success = 1
+				win.emitEvent("tauri://drag-drop", DragDropPayload{
+					Paths: paths,
+					Position: DragDropPosition{
+						X: float64(int32(x)),
+						Y: float64(int32(y)),
+					},
+				})
+			}
+			if win.libs != nil && win.libs.gtkDragFinish != nil && dragCtx != 0 {
+				win.libs.gtkDragFinish(dragCtx, success, 0, uint32(ts))
+			}
+		})
+	})
+	return dragDataTrampoline
+}
+
+func ptrFromUintptr(addr uintptr) unsafe.Pointer {
+	return *(*unsafe.Pointer)(unsafe.Pointer(&addr))
 }
 
 func ensureMenuActivateTrampoline() uintptr {
@@ -143,16 +290,25 @@ type Window struct {
 	app  *App
 	libs *nativeLibs
 
-	mu             sync.Mutex
-	closed         bool
-	maximized      bool
-	regID          uintptr
-	gtkWin         uintptr
-	webView        uintptr
-	ucc            uintptr
-	msgSignalID    uintptr
-	destroySigID   uintptr
-	menuActionIDs  []uintptr
+	mu              sync.Mutex
+	closed          bool
+	maximized       bool
+	minimized       bool
+	fullscreen      bool
+	focused         bool
+	hasFocusState   bool
+	hasLastBounds   bool
+	lastX, lastY    int
+	lastW, lastH    int
+	regID           uintptr
+	gtkWin          uintptr
+	webView         uintptr
+	ucc             uintptr
+	msgSignalID     uintptr
+	destroySigID    uintptr
+	winSigIDs       []uintptr
+	webViewSigIDs   []uintptr
+	menuActionIDs   []uintptr
 }
 
 // ID returns the window label/identifier.
@@ -360,6 +516,534 @@ func (w *Window) ToggleMaximize() error {
 	return nil
 }
 
+// Minimize iconifies the native GtkWindow on the main thread.
+func (w *Window) Minimize() error {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	gtkWin := w.gtkWin
+	w.minimized = true
+	w.mu.Unlock()
+
+	DispatchMainSync(func() {
+		if w.libs.gtkWindowIconify != nil {
+			w.libs.gtkWindowIconify(gtkWin)
+		}
+	})
+	return nil
+}
+
+// Unminimize deiconifies the native GtkWindow on the main thread.
+func (w *Window) Unminimize() error {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	gtkWin := w.gtkWin
+	w.minimized = false
+	w.mu.Unlock()
+
+	DispatchMainSync(func() {
+		if w.libs.gtkWindowDeiconify != nil {
+			w.libs.gtkWindowDeiconify(gtkWin)
+		} else {
+			w.libs.gtkWindowPresent(gtkWin)
+		}
+	})
+	return nil
+}
+
+// Maximize maximizes the native GtkWindow on the main thread.
+func (w *Window) Maximize() error {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	gtkWin := w.gtkWin
+	w.maximized = true
+	w.mu.Unlock()
+
+	DispatchMainSync(func() {
+		w.libs.gtkWindowMaximize(gtkWin)
+	})
+	return nil
+}
+
+// Unmaximize restores a maximized GtkWindow on the main thread.
+func (w *Window) Unmaximize() error {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	gtkWin := w.gtkWin
+	w.maximized = false
+	w.mu.Unlock()
+
+	DispatchMainSync(func() {
+		w.libs.gtkWindowUnmaximize(gtkWin)
+	})
+	return nil
+}
+
+// IsMaximized reports whether the native GtkWindow is currently maximized.
+func (w *Window) IsMaximized() bool {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	gtkWin := w.gtkWin
+	fallback := w.maximized
+	w.mu.Unlock()
+
+	isMax := fallback
+	DispatchMainSync(func() {
+		if w.libs.gtkWindowIsMaximized != nil {
+			isMax = w.libs.gtkWindowIsMaximized(gtkWin) != 0
+		}
+	})
+	return isMax
+}
+
+// IsMinimized reports whether the native GtkWindow is currently iconified/minimized.
+func (w *Window) IsMinimized() bool {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	gtkWin := w.gtkWin
+	fallback := w.minimized
+	w.mu.Unlock()
+
+	isMin := fallback
+	DispatchMainSync(func() {
+		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetState != nil {
+			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
+				min, _, _ := DecodeGDKWindowState(w.libs.gdkWindowGetState(gdkWin))
+				isMin = min
+			}
+		}
+	})
+	return isMin
+}
+
+// IsFullscreen reports whether the native GtkWindow is currently fullscreen.
+func (w *Window) IsFullscreen() bool {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	gtkWin := w.gtkWin
+	fallback := w.fullscreen
+	w.mu.Unlock()
+
+	isFS := fallback
+	DispatchMainSync(func() {
+		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetState != nil {
+			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
+				_, _, fs := DecodeGDKWindowState(w.libs.gdkWindowGetState(gdkWin))
+				isFS = fs
+			}
+		}
+	})
+	return isFS
+}
+
+// SetFullscreen enters or exits native GTK3 fullscreen mode.
+func (w *Window) SetFullscreen(fullscreen bool) error {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	gtkWin := w.gtkWin
+	w.fullscreen = fullscreen
+	w.mu.Unlock()
+
+	DispatchMainSync(func() {
+		if fullscreen {
+			if w.libs.gtkWindowFullscreen != nil {
+				w.libs.gtkWindowFullscreen(gtkWin)
+			}
+		} else {
+			if w.libs.gtkWindowUnfullscreen != nil {
+				w.libs.gtkWindowUnfullscreen(gtkWin)
+			}
+		}
+	})
+	return nil
+}
+
+// IsFocused reports whether the native GtkWindow is currently active/focused.
+func (w *Window) IsFocused() bool {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	gtkWin := w.gtkWin
+	fallback := w.focused
+	w.mu.Unlock()
+
+	focused := fallback
+	DispatchMainSync(func() {
+		if w.libs.gtkWindowIsActive != nil {
+			focused = w.libs.gtkWindowIsActive(gtkWin) != 0
+		}
+	})
+	return focused
+}
+
+// InnerSize returns the content area width and height of the native GtkWindow.
+func (w *Window) InnerSize() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	gtkWin := w.gtkWin
+	wv := w.webView
+	w.mu.Unlock()
+
+	var width, height int
+	DispatchMainSync(func() {
+		if wv != 0 && w.libs.gtkWidgetGetAllocatedWidth != nil && w.libs.gtkWidgetGetAllocatedHeight != nil {
+			aw := int(w.libs.gtkWidgetGetAllocatedWidth(wv))
+			ah := int(w.libs.gtkWidgetGetAllocatedHeight(wv))
+			if aw > 0 && ah > 0 {
+				width, height = aw, ah
+				return
+			}
+		}
+		if w.libs.gtkWindowGetSize != nil {
+			var gw, gh int32
+			w.libs.gtkWindowGetSize(gtkWin, &gw, &gh)
+			width, height = int(gw), int(gh)
+		}
+	})
+	return width, height
+}
+
+// OuterSize returns the full window frame width and height of the native GtkWindow.
+func (w *Window) OuterSize() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	gtkWin := w.gtkWin
+	w.mu.Unlock()
+
+	var width, height int
+	DispatchMainSync(func() {
+		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetFrameExtents != nil {
+			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
+				var rect gdkRectangle
+				w.libs.gdkWindowGetFrameExtents(gdkWin, &rect)
+				if rect.Width > 0 && rect.Height > 0 {
+					width, height = int(rect.Width), int(rect.Height)
+					return
+				}
+			}
+		}
+		if w.libs.gtkWindowGetSize != nil {
+			var gw, gh int32
+			w.libs.gtkWindowGetSize(gtkWin, &gw, &gh)
+			width, height = int(gw), int(gh)
+		}
+	})
+	return width, height
+}
+
+// InnerPosition returns the content area origin (x, y) on screen.
+func (w *Window) InnerPosition() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	gtkWin := w.gtkWin
+	w.mu.Unlock()
+
+	var x, y int
+	DispatchMainSync(func() {
+		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetOrigin != nil {
+			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
+				var gx, gy int32
+				w.libs.gdkWindowGetOrigin(gdkWin, &gx, &gy)
+				x, y = int(gx), int(gy)
+				return
+			}
+		}
+		if w.libs.gtkWindowGetPosition != nil {
+			var gx, gy int32
+			w.libs.gtkWindowGetPosition(gtkWin, &gx, &gy)
+			x, y = int(gx), int(gy)
+		}
+	})
+	return x, y
+}
+
+// OuterPosition returns the outer window frame origin (x, y) on screen.
+func (w *Window) OuterPosition() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	gtkWin := w.gtkWin
+	w.mu.Unlock()
+
+	var x, y int
+	DispatchMainSync(func() {
+		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetFrameExtents != nil {
+			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
+				var rect gdkRectangle
+				w.libs.gdkWindowGetFrameExtents(gdkWin, &rect)
+				x, y = int(rect.X), int(rect.Y)
+				return
+			}
+		}
+		if w.libs.gtkWindowGetPosition != nil {
+			var gx, gy int32
+			w.libs.gtkWindowGetPosition(gtkWin, &gx, &gy)
+			x, y = int(gx), int(gy)
+		}
+	})
+	return x, y
+}
+
+// ScaleFactor returns the display scale factor of the native GtkWindow.
+func (w *Window) ScaleFactor() float64 {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return 1.0
+	}
+	gtkWin := w.gtkWin
+	w.mu.Unlock()
+
+	scale := 1.0
+	DispatchMainSync(func() {
+		if w.libs.gtkWidgetGetScaleFactor != nil {
+			if sf := w.libs.gtkWidgetGetScaleFactor(gtkWin); sf > 0 {
+				scale = float64(sf)
+			}
+		}
+	})
+	return scale
+}
+
+// Center centers the native GtkWindow on screen.
+func (w *Window) Center() error {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	gtkWin := w.gtkWin
+	w.mu.Unlock()
+
+	DispatchMainSync(func() {
+		w.libs.gtkWindowSetPosition(gtkWin, gtkWinPosCenter)
+	})
+	return nil
+}
+
+// SetResizable enables or disables user resizing of the native GtkWindow.
+func (w *Window) SetResizable(resizable bool) error {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	gtkWin := w.gtkWin
+	w.mu.Unlock()
+
+	DispatchMainSync(func() {
+		w.libs.gtkWindowSetResizable(gtkWin, gbool(resizable))
+	})
+	return nil
+}
+
+// SetMinSize updates the minimum size request on the native GtkWindow.
+func (w *Window) SetMinSize(width, height int) error {
+	if width < 0 || height < 0 {
+		return fmt.Errorf("linux: min size must be non-negative (%d, %d)", width, height)
+	}
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	gtkWin := w.gtkWin
+	w.mu.Unlock()
+
+	minW := int32(width)
+	minH := int32(height)
+	if minW == 0 {
+		minW = -1
+	}
+	if minH == 0 {
+		minH = -1
+	}
+	DispatchMainSync(func() {
+		w.libs.gtkWidgetSetSizeRequest(gtkWin, minW, minH)
+	})
+	return nil
+}
+
+// SetTheme sets the GTK3 dark/light theme preference ("dark", "light", or "" for system default).
+func (w *Window) SetTheme(theme string) error {
+	preferDark, isDefault, err := NormalizeWindowTheme(theme)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	w.mu.Unlock()
+
+	DispatchMainSync(func() {
+		if w.libs.gtkSettingsGetDefault == nil {
+			return
+		}
+		settings := w.libs.gtkSettingsGetDefault()
+		if settings == 0 {
+			return
+		}
+		if isDefault {
+			if w.libs.gtkSettingsResetProperty != nil {
+				w.libs.gtkSettingsResetProperty(settings, "gtk-application-prefer-dark-theme")
+			}
+			return
+		}
+		if w.libs.gObjectSetProperty != nil && w.libs.gValueInit != nil && w.libs.gValueSetBoolean != nil {
+			var gv gValue
+			w.libs.gValueInit(&gv, gTypeBoolean)
+			w.libs.gValueSetBoolean(&gv, gbool(preferDark))
+			w.libs.gObjectSetProperty(settings, "gtk-application-prefer-dark-theme", &gv)
+			if w.libs.gValueUnset != nil {
+				w.libs.gValueUnset(&gv)
+			}
+		}
+	})
+	return nil
+}
+
+// SetAlwaysOnTop sets whether the native GtkWindow stays above normal windows.
+func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	gtkWin := w.gtkWin
+	w.mu.Unlock()
+
+	DispatchMainSync(func() {
+		if w.libs.gtkWindowSetKeepAbove != nil {
+			w.libs.gtkWindowSetKeepAbove(gtkWin, gbool(alwaysOnTop))
+		}
+	})
+	return nil
+}
+
+// SetDecorations enables or disables native GTK3 window title bar/decorations.
+func (w *Window) SetDecorations(decorations bool) error {
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	gtkWin := w.gtkWin
+	w.mu.Unlock()
+
+	DispatchMainSync(func() {
+		w.libs.gtkWindowSetDecorated(gtkWin, gbool(decorations))
+	})
+	return nil
+}
+
+func (w *Window) emitEvent(event string, payload any) {
+	if w == nil {
+		return
+	}
+	js, err := buildEmitJS(event, payload)
+	if err != nil {
+		return
+	}
+	_ = w.Eval(js)
+}
+
+func (w *Window) handleFocusChanged(focused bool) {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
+	if w.hasFocusState && w.focused == focused {
+		w.mu.Unlock()
+		return
+	}
+	w.hasFocusState = true
+	w.focused = focused
+	w.mu.Unlock()
+
+	if focused {
+		w.emitEvent("tauri://focus", true)
+	} else {
+		w.emitEvent("tauri://blur", false)
+	}
+}
+
+func (w *Window) handleConfigure(x, y, width, height int) {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
+	moved := !w.hasLastBounds || w.lastX != x || w.lastY != y
+	resized := !w.hasLastBounds || w.lastW != width || w.lastH != height
+	w.hasLastBounds = true
+	w.lastX, w.lastY = x, y
+	w.lastW, w.lastH = width, height
+	w.mu.Unlock()
+
+	if moved {
+		w.emitEvent("tauri://move", map[string]int{
+			"x": x,
+			"y": y,
+		})
+	}
+	if resized && width > 0 && height > 0 {
+		w.emitEvent("tauri://resize", map[string]int{
+			"width":  width,
+			"height": height,
+		})
+	}
+}
+
+func (w *Window) handleWindowState(state uint32) {
+	min, max, fs := DecodeGDKWindowState(state)
+	w.mu.Lock()
+	if !w.closed {
+		w.minimized = min
+		w.maximized = max
+		w.fullscreen = fs
+	}
+	w.mu.Unlock()
+}
+
 // Eval evaluates JavaScript inside the window's WebKitWebView on the main thread.
 func (w *Window) Eval(js string) error {
 	w.mu.Lock()
@@ -427,15 +1111,20 @@ func (w *Window) Close() error {
 	w.closed = true
 	regID := w.regID
 	gtkWin := w.gtkWin
+	webView := w.webView
 	ucc := w.ucc
 	msgSig := w.msgSignalID
 	destroySig := w.destroySigID
+	winSigs := w.winSigIDs
+	wvSigs := w.webViewSigIDs
 	menuIDs := w.menuActionIDs
 	w.gtkWin = 0
 	w.webView = 0
 	w.ucc = 0
 	w.msgSignalID = 0
 	w.destroySigID = 0
+	w.winSigIDs = nil
+	w.webViewSigIDs = nil
 	w.menuActionIDs = nil
 	w.mu.Unlock()
 
@@ -443,7 +1132,7 @@ func (w *Window) Close() error {
 	remaining := w.app.removeWindow(w)
 
 	w.runOnMain(func() {
-		cleanupGTKWindow(w.libs, gtkWin, ucc, msgSig, destroySig, true)
+		cleanupGTKWindow(w.libs, gtkWin, webView, ucc, msgSig, destroySig, winSigs, wvSigs, true)
 	})
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
@@ -467,12 +1156,14 @@ func (w *Window) cleanupFromDestroySignal() {
 	w.ucc = 0
 	w.msgSignalID = 0
 	w.destroySigID = 0
+	w.winSigIDs = nil
+	w.webViewSigIDs = nil
 	w.menuActionIDs = nil
 	w.mu.Unlock()
 
 	cleanupWindowRegistry(regID, menuIDs)
 	remaining := w.app.removeWindow(w)
-	cleanupGTKWindow(w.libs, 0, ucc, msgSig, 0, false)
+	cleanupGTKWindow(w.libs, 0, 0, ucc, msgSig, 0, nil, nil, false)
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
 	}
@@ -493,7 +1184,7 @@ func cleanupWindowRegistry(regID uintptr, menuIDs []uintptr) {
 	}
 }
 
-func cleanupGTKWindow(l *nativeLibs, gtkWin, ucc, msgSig, destroySig uintptr, closeWin bool) {
+func cleanupGTKWindow(l *nativeLibs, gtkWin, webView, ucc, msgSig, destroySig uintptr, winSigs, wvSigs []uintptr, closeWin bool) {
 	if l == nil {
 		return
 	}
@@ -504,7 +1195,19 @@ func cleanupGTKWindow(l *nativeLibs, gtkWin, ucc, msgSig, destroySig uintptr, cl
 		l.webkitUserContentManagerUnregisterScriptMessage(ucc, gouriMessageHandlerName)
 		l.gObjectUnref(ucc)
 	}
+	if webView != 0 {
+		for _, sig := range wvSigs {
+			if sig != 0 {
+				l.gSignalHandlerDisconnect(webView, sig)
+			}
+		}
+	}
 	if gtkWin != 0 {
+		for _, sig := range winSigs {
+			if sig != 0 {
+				l.gSignalHandlerDisconnect(gtkWin, sig)
+			}
+		}
 		if destroySig != 0 {
 			l.gSignalHandlerDisconnect(gtkWin, destroySig)
 		}
@@ -783,6 +1486,22 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		0,
 		0,
 	)
+
+	// Connect window lifecycle, focus, geometry, state, and drag-and-drop signals.
+	w.winSigIDs = append(w.winSigIDs,
+		l.gSignalConnectData(gtkWin, "delete-event", ensureDeleteEventTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(gtkWin, "focus-in-event", ensureFocusInTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(gtkWin, "focus-out-event", ensureFocusOutTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(gtkWin, "configure-event", ensureConfigureTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(gtkWin, "window-state-event", ensureWindowStateTrampoline(), regID, 0, 0),
+	)
+	if l.gtkDragDestSet != nil && l.gtkDragDestAddURITargets != nil {
+		l.gtkDragDestSet(webView, gtkDestDefaultAll, 0, 0, gdkActionCopy)
+		l.gtkDragDestAddURITargets(webView)
+		w.webViewSigIDs = append(w.webViewSigIDs,
+			l.gSignalConnectData(webView, "drag-data-received", ensureDragDataTrampoline(), regID, 0, 0),
+		)
+	}
 
 	if opts.IsVisible() {
 		l.gtkWidgetShowAll(gtkWin)

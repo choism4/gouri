@@ -1,4 +1,5 @@
-import { invoke } from './core.js';
+import { Channel, invoke } from './core.js';
+import { listen } from './event.js';
 
 export const BaseDirectory = Object.freeze({
   Audio: 1,
@@ -103,4 +104,67 @@ export async function readDir(path, options) {
  */
 export async function copyFile(fromPath, toPath, options) {
   return invoke('plugin:fs|copyFile', { fromPath, toPath, ...(options ?? {}) });
+}
+
+async function startWatch(cmd, paths, cb, options = {}) {
+  const pathList = Array.isArray(paths) ? paths : [paths];
+  let watchId = 0;
+  let unwatchCalled = false;
+  const channel = new Channel((event) => {
+    if (!unwatchCalled && typeof cb === 'function') {
+      cb(event);
+    }
+  });
+
+  const unlisten = await listen('fs://watch-event', (ev) => {
+    if (unwatchCalled || typeof cb !== 'function') return;
+    const payload = ev?.payload;
+    if (payload && (watchId === 0 || payload.id === watchId)) {
+      cb(payload);
+    }
+  });
+
+  try {
+    watchId = await invoke(cmd, {
+      paths: pathList,
+      options: options ?? {},
+      onEvent: channel,
+    });
+  } catch (err) {
+    unlisten();
+    throw err;
+  }
+
+  return async () => {
+    if (unwatchCalled) return;
+    unwatchCalled = true;
+    unlisten();
+    if (watchId) {
+      await invoke('plugin:fs|unwatch', { id: watchId });
+    }
+  };
+}
+
+/**
+ * Watches one or more paths for debounced filesystem changes via Gouri's filesystem plugin.
+ *
+ * @param {string | string[]} paths
+ * @param {(event: { id?: number, type: unknown, paths: string[], attrs?: Record<string, unknown> }) => void} cb
+ * @param {{ baseDir?: number, recursive?: boolean, delayMs?: number }} [options]
+ * @returns {Promise<() => Promise<void>>}
+ */
+export async function watch(paths, cb, options) {
+  return startWatch('plugin:fs|watch', paths, cb, options);
+}
+
+/**
+ * Watches one or more paths for immediate (non-debounced) filesystem changes via Gouri's filesystem plugin.
+ *
+ * @param {string | string[]} paths
+ * @param {(event: { id?: number, type: unknown, paths: string[], attrs?: Record<string, unknown> }) => void} cb
+ * @param {{ baseDir?: number, recursive?: boolean }} [options]
+ * @returns {Promise<() => Promise<void>>}
+ */
+export async function watchImmediate(paths, cb, options) {
+  return startWatch('plugin:fs|watch_immediate', paths, cb, options);
 }

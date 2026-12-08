@@ -122,6 +122,7 @@ func TestTauriCompatAliasesMatchEmbeddedAssetsAndExports(t *testing.T) {
 		"@tauri-apps/plugin-autostart":       false,
 		"@tauri-apps/plugin-window-state":    false,
 		"@tauri-apps/plugin-deep-link":       false,
+		"@tauri-apps/plugin-sql":             false,
 	}
 
 	rootAPIIndex := -1

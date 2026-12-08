@@ -121,6 +121,11 @@
       "types": "./plugin-deep-link.d.ts",
       "import": "./plugin-deep-link.js",
       "default": "./plugin-deep-link.js"
+    },
+    "./plugin-sql": {
+      "types": "./plugin-sql.d.ts",
+      "import": "./plugin-sql.js",
+      "default": "./plugin-sql.js"
     }
   },
   "typesVersions": {
@@ -146,7 +151,8 @@
       "plugin-global-shortcut": ["./plugin-global-shortcut.d.ts"],
       "plugin-autostart": ["./plugin-autostart.d.ts"],
       "plugin-window-state": ["./plugin-window-state.d.ts"],
-      "plugin-deep-link": ["./plugin-deep-link.d.ts"]
+      "plugin-deep-link": ["./plugin-deep-link.d.ts"],
+      "plugin-sql": ["./plugin-sql.d.ts"]
     }
   },
   "scripts": {

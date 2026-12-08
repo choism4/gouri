@@ -44,6 +44,47 @@ type gdkRGBA struct {
 	Alpha float64
 }
 
+type gdkRectangle struct {
+	_      structs.HostLayout
+	X      int32
+	Y      int32
+	Width  int32
+	Height int32
+}
+
+// gdkEventConfigure matches GdkEventConfigure on 64-bit Linux.
+type gdkEventConfigure struct {
+	_         structs.HostLayout
+	Type      int32
+	_pad0     int32
+	Window    uintptr
+	SendEvent int8
+	_pad1     [3]byte
+	X         int32
+	Y         int32
+	Width     int32
+	Height    int32
+}
+
+// gdkEventWindowState matches GdkEventWindowState on 64-bit Linux.
+type gdkEventWindowState struct {
+	_              structs.HostLayout
+	Type           int32
+	_pad0          int32
+	Window         uintptr
+	SendEvent      int8
+	_pad1          [3]byte
+	ChangedMask    uint32
+	NewWindowState uint32
+}
+
+// gValue matches GLib GValue (gtype + 2x64-bit union slots = 24 bytes on 64-bit).
+type gValue struct {
+	_     structs.HostLayout
+	GType uintptr
+	Data  [2]uint64
+}
+
 type gSList struct {
 	data *byte
 	next *gSList
@@ -69,6 +110,10 @@ type nativeLibs struct {
 	gSignalHandlerDisconnect func(instance uintptr, handlerID uintptr)
 	gObjectRef               func(obj uintptr) uintptr
 	gObjectUnref             func(obj uintptr)
+	gObjectSetProperty       func(obj uintptr, propertyName string, value *gValue)
+	gValueInit               func(value *gValue, gtype uintptr) uintptr
+	gValueSetBoolean         func(value *gValue, v int32)
+	gValueUnset              func(value *gValue)
 
 	// GIO
 	gMemoryInputStreamNew         func() uintptr
@@ -81,6 +126,9 @@ type nativeLibs struct {
 	gdkDisplayGetDefaultSeat  func(display uintptr) uintptr
 	gdkSeatGetPointer         func(seat uintptr) uintptr
 	gdkDeviceGetPosition      func(device uintptr, screen *uintptr, x *int32, y *int32)
+	gdkWindowGetState         func(window uintptr) uint32
+	gdkWindowGetOrigin        func(window uintptr, x *int32, y *int32) int32
+	gdkWindowGetFrameExtents  func(window uintptr, rect *gdkRectangle)
 
 	// GTK3
 	gtkInitCheck                          func(argc uintptr, argv uintptr) int32
@@ -100,6 +148,11 @@ type nativeLibs struct {
 	gtkWindowUnmaximize                   func(window uintptr)
 	gtkWindowIsMaximized                  func(window uintptr) int32
 	gtkWindowIconify                      func(window uintptr)
+	gtkWindowDeiconify                    func(window uintptr)
+	gtkWindowIsActive                     func(window uintptr) int32
+	gtkWindowGetSize                      func(window uintptr, width *int32, height *int32)
+	gtkWindowGetPosition                  func(window uintptr, rootX *int32, rootY *int32)
+	gtkWindowSetKeepAbove                 func(window uintptr, setting int32)
 	gtkWindowFullscreen                   func(window uintptr)
 	gtkWindowUnfullscreen                 func(window uintptr)
 	gtkWindowBeginMoveDrag                func(window uintptr, button int32, rootX int32, rootY int32, ts uint32)
@@ -111,10 +164,21 @@ type nativeLibs struct {
 	gtkWidgetGetVisible                   func(widget uintptr) int32
 	gtkWidgetDestroy                      func(widget uintptr)
 	gtkWidgetSetSizeRequest               func(widget uintptr, width int32, height int32)
+	gtkWidgetGetAllocatedWidth            func(widget uintptr) int32
+	gtkWidgetGetAllocatedHeight           func(widget uintptr) int32
+	gtkWidgetGetScaleFactor               func(widget uintptr) int32
+	gtkWidgetGetWindow                    func(widget uintptr) uintptr
 	gtkWidgetGetScreen                    func(widget uintptr) uintptr
 	gtkWidgetSetVisual                    func(widget uintptr, visual uintptr)
 	gtkWidgetSetAppPaintable              func(widget uintptr, paintable int32)
 	gtkWidgetSetSensitive                 func(widget uintptr, sensitive int32)
+	gtkSettingsGetDefault                 func() uintptr
+	gtkSettingsResetProperty              func(settings uintptr, name string)
+	gtkDragDestSet                        func(widget uintptr, flags int32, targets uintptr, nTargets int32, actions int32)
+	gtkDragDestAddURITargets              func(widget uintptr)
+	gtkSelectionDataGetData               func(selData uintptr) *byte
+	gtkSelectionDataGetLength             func(selData uintptr) int32
+	gtkDragFinish                         func(ctx uintptr, success int32, del int32, ts uint32)
 	gtkContainerAdd                       func(container uintptr, widget uintptr)
 	gtkBoxNew                             func(orientation int32, spacing int32) uintptr
 	gtkBoxPackStart                       func(box uintptr, child uintptr, expand int32, fill int32, padding uint32)
@@ -299,6 +363,10 @@ func (l *nativeLibs) bindSymbols() error {
 	if err := bindRequired(&l.gObjectUnref, r.GObject, "g_object_unref"); err != nil {
 		return err
 	}
+	bindOptional(&l.gObjectSetProperty, r.GObject, "g_object_set_property")
+	bindOptional(&l.gValueInit, r.GObject, "g_value_init")
+	bindOptional(&l.gValueSetBoolean, r.GObject, "g_value_set_boolean")
+	bindOptional(&l.gValueUnset, r.GObject, "g_value_unset")
 
 	// GIO
 	if err := bindRequired(&l.gMemoryInputStreamNew, r.GIO, "g_memory_input_stream_new"); err != nil {
@@ -315,6 +383,9 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gdkDisplayGetDefaultSeat, r.GDK, "gdk_display_get_default_seat")
 	bindOptional(&l.gdkSeatGetPointer, r.GDK, "gdk_seat_get_pointer")
 	bindOptional(&l.gdkDeviceGetPosition, r.GDK, "gdk_device_get_position")
+	bindOptional(&l.gdkWindowGetState, r.GDK, "gdk_window_get_state")
+	bindOptional(&l.gdkWindowGetOrigin, r.GDK, "gdk_window_get_origin")
+	bindOptional(&l.gdkWindowGetFrameExtents, r.GDK, "gdk_window_get_frame_extents")
 
 	// GTK3 required lifecycle & widgets
 	for _, req := range []struct {
@@ -373,14 +444,30 @@ func (l *nativeLibs) bindSymbols() error {
 	// GTK3 optional helpers & menus
 	bindOptional(&l.gtkWindowIsMaximized, r.GTK, "gtk_window_is_maximized")
 	bindOptional(&l.gtkWindowIconify, r.GTK, "gtk_window_iconify")
+	bindOptional(&l.gtkWindowDeiconify, r.GTK, "gtk_window_deiconify")
+	bindOptional(&l.gtkWindowIsActive, r.GTK, "gtk_window_is_active")
+	bindOptional(&l.gtkWindowGetSize, r.GTK, "gtk_window_get_size")
+	bindOptional(&l.gtkWindowGetPosition, r.GTK, "gtk_window_get_position")
+	bindOptional(&l.gtkWindowSetKeepAbove, r.GTK, "gtk_window_set_keep_above")
 	bindOptional(&l.gtkWindowFullscreen, r.GTK, "gtk_window_fullscreen")
 	bindOptional(&l.gtkWindowUnfullscreen, r.GTK, "gtk_window_unfullscreen")
 	bindOptional(&l.gtkWindowBeginMoveDrag, r.GTK, "gtk_window_begin_move_drag")
 	bindOptional(&l.gtkGetCurrentEventTime, r.GTK, "gtk_get_current_event_time")
+	bindOptional(&l.gtkWidgetGetAllocatedWidth, r.GTK, "gtk_widget_get_allocated_width")
+	bindOptional(&l.gtkWidgetGetAllocatedHeight, r.GTK, "gtk_widget_get_allocated_height")
+	bindOptional(&l.gtkWidgetGetScaleFactor, r.GTK, "gtk_widget_get_scale_factor")
+	bindOptional(&l.gtkWidgetGetWindow, r.GTK, "gtk_widget_get_window")
 	bindOptional(&l.gtkWidgetGetScreen, r.GTK, "gtk_widget_get_screen")
 	bindOptional(&l.gtkWidgetSetVisual, r.GTK, "gtk_widget_set_visual")
 	bindOptional(&l.gtkWidgetSetAppPaintable, r.GTK, "gtk_widget_set_app_paintable")
 	bindOptional(&l.gtkWidgetSetSensitive, r.GTK, "gtk_widget_set_sensitive")
+	bindOptional(&l.gtkSettingsGetDefault, r.GTK, "gtk_settings_get_default")
+	bindOptional(&l.gtkSettingsResetProperty, r.GTK, "gtk_settings_reset_property")
+	bindOptional(&l.gtkDragDestSet, r.GTK, "gtk_drag_dest_set")
+	bindOptional(&l.gtkDragDestAddURITargets, r.GTK, "gtk_drag_dest_add_uri_targets")
+	bindOptional(&l.gtkSelectionDataGetData, r.GTK, "gtk_selection_data_get_data")
+	bindOptional(&l.gtkSelectionDataGetLength, r.GTK, "gtk_selection_data_get_length")
+	bindOptional(&l.gtkDragFinish, r.GTK, "gtk_drag_finish")
 	bindOptional(&l.gtkWidgetSetMarginTop, r.GTK, "gtk_widget_set_margin_top")
 	bindOptional(&l.gtkWidgetSetMarginBottom, r.GTK, "gtk_widget_set_margin_bottom")
 	bindOptional(&l.gtkWidgetSetMarginStart, r.GTK, "gtk_widget_set_margin_start")

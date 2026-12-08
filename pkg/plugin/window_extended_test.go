@@ -20,9 +20,11 @@ type extendedWindowMock struct {
 	focused    map[string]bool
 	resizable  map[string]bool
 	centered   []string
-	minWidth   map[string]int
-	minHeight  map[string]int
-	theme      map[string]string
+	minWidth    map[string]int
+	minHeight   map[string]int
+	theme       map[string]string
+	alwaysOnTop map[string]bool
+	decorations map[string]bool
 	innerW     int
 	innerH     int
 	outerW     int
@@ -42,9 +44,11 @@ func newExtendedWindowMock(labels ...string) *extendedWindowMock {
 		fullscreen: make(map[string]bool),
 		focused:    make(map[string]bool),
 		resizable:  make(map[string]bool),
-		minWidth:   make(map[string]int),
-		minHeight:  make(map[string]int),
-		theme:      make(map[string]string),
+		minWidth:    make(map[string]int),
+		minHeight:   make(map[string]int),
+		theme:       make(map[string]string),
+		alwaysOnTop: make(map[string]bool),
+		decorations: make(map[string]bool),
 		innerW:     1024,
 		innerH:     768,
 		outerW:     1024,
@@ -301,6 +305,26 @@ func TestWindowPluginExtendedCommands(t *testing.T) {
 	if resp := call(plugin.CmdWindowSetTheme, `{"theme":"neon"}`); resp.OK || !strings.Contains(resp.Error, plugin.ErrCodeInvalidArgs) {
 		t.Fatalf("expected ERR_INVALID_ARGS for invalid theme, got %+v", resp)
 	}
+
+	if resp := call(plugin.CmdWindowSetAlwaysOnTop, `{"alwaysOnTop":true}`); !resp.OK || !ctrl.alwaysOnTop["main"] {
+		t.Fatalf("set_always_on_top(true) = %+v, alwaysOnTop=%v", resp, ctrl.alwaysOnTop["main"])
+	}
+	if resp := call(plugin.CmdWindowSetAlwaysOnTop, `{"value":false}`); !resp.OK || ctrl.alwaysOnTop["main"] {
+		t.Fatalf("set_always_on_top(false) = %+v, alwaysOnTop=%v", resp, ctrl.alwaysOnTop["main"])
+	}
+	if resp := call(plugin.CmdWindowSetAlwaysOnTop, `{}`); resp.OK || !strings.Contains(resp.Error, plugin.ErrCodeInvalidArgs) {
+		t.Fatalf("expected ERR_INVALID_ARGS for missing alwaysOnTop bool, got %+v", resp)
+	}
+
+	if resp := call(plugin.CmdWindowSetDecorations, `{"decorations":false}`); !resp.OK || ctrl.decorations["main"] {
+		t.Fatalf("set_decorations(false) = %+v, decorations=%v", resp, ctrl.decorations["main"])
+	}
+	if resp := call(plugin.CmdWindowSetDecorations, `{"value":true}`); !resp.OK || !ctrl.decorations["main"] {
+		t.Fatalf("set_decorations(true) = %+v, decorations=%v", resp, ctrl.decorations["main"])
+	}
+	if resp := call(plugin.CmdWindowSetDecorations, `{}`); resp.OK || !strings.Contains(resp.Error, plugin.ErrCodeInvalidArgs) {
+		t.Fatalf("expected ERR_INVALID_ARGS for missing decorations bool, got %+v", resp)
+	}
 }
 
 func (m *extendedWindowMock) SetWindowTheme(label, theme string) error {
@@ -308,5 +332,21 @@ func (m *extendedWindowMock) SetWindowTheme(label, theme string) error {
 		return fmt.Errorf("window %q not found", label)
 	}
 	m.theme[label] = theme
+	return nil
+}
+
+func (m *extendedWindowMock) SetWindowAlwaysOnTop(label string, alwaysOnTop bool) error {
+	if !m.exists[label] {
+		return fmt.Errorf("window %q not found", label)
+	}
+	m.alwaysOnTop[label] = alwaysOnTop
+	return nil
+}
+
+func (m *extendedWindowMock) SetWindowDecorations(label string, decorations bool) error {
+	if !m.exists[label] {
+		return fmt.Errorf("window %q not found", label)
+	}
+	m.decorations[label] = decorations
 	return nil
 }

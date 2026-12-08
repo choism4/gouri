@@ -1001,7 +1001,7 @@
         <div>
           <div class="hero-pill">
             <span class="dot" aria-hidden="true"></span>
-            <span>v0.2.0 &middot; CGO_ENABLED=0 &middot; macOS, Windows, Linux</span>
+            <span>v0.3.0 &middot; CGO_ENABLED=0 &middot; macOS, Windows, Linux</span>
           </div>
           <h1>Ship desktop apps in Pure Go, <span class="accent">not target/.</span></h1>
           <p class="hero-sub">
@@ -1236,23 +1236,36 @@
           <article class="os-card">
             <span class="os-tag">darwin / arm64 &middot; amd64</span>
             <h3>macOS WKWebView</h3>
-            <p>Calls Cocoa, <code>AppKit</code>, <code>WKWebView</code>, and GCD queues directly through <code>ebitengine/purego</code> with <code>WKURLSchemeHandler</code> binary streaming.</p>
+            <p>Calls Cocoa, <code>AppKit</code>, <code>WKWebView</code>, and GCD directly via <code>ebitengine/purego</code> with <code>WKURLSchemeHandler</code>, Hardened Runtime signing, notarization, and DMG packaging.</p>
             <div class="os-meta">7.50 MiB stripped .app &middot; 0.63 s smoke test</div>
           </article>
 
           <article class="os-card">
             <span class="os-tag">windows / amd64 &middot; arm64</span>
             <h3>Windows WebView2</h3>
-            <p>Drives Win32 windows and Microsoft Edge <code>WebView2</code> via pure-Go <code>syscall</code> COM vtables and <code>WebResourceRequested</code> scheme interception.</p>
+            <p>Drives Win32 windows, <code>WM_DROPFILES</code> drag-drop, DWM theming, and Microsoft Edge <code>WebView2</code> via pure-Go <code>syscall</code> COM vtables and scheme interception.</p>
             <div class="os-meta">Zero MSVC / MinGW &middot; 0.80 s smoke test</div>
           </article>
 
           <article class="os-card">
             <span class="os-tag">linux / amd64 &middot; arm64</span>
             <h3>Linux WebKitGTK</h3>
-            <p>Loads <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> / <code>4.0</code> at runtime via <code>purego</code> with custom URI scheme and HTTP 206 Range streaming.</p>
+            <p>Loads <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> / <code>4.0</code> at runtime via <code>purego</code> with full window/drag-drop signals, custom URI schemes, and HTTP 206 Range streaming.</p>
             <div class="os-meta">Zero gcc / pkg-config &middot; hardware verified</div>
           </article>
+        </div>
+
+        <div class="calc-card" style="margin-top: 24px;">
+          <div class="calc-head" style="margin-bottom: 10px;">
+            <div>
+              <h3 class="calc-title">Tauri v2 Superset Parity (v0.3.0 &middot; Pure Go)</h3>
+              <p class="calc-sub">Gouri runtime core: <code>Go stdlib + ebitengine/purego</code> (1 external dependency powering 3-OS Zero-Cgo)</p>
+            </div>
+            <span class="wt-badge">0 src/ edits</span>
+          </div>
+          <p class="showcase-desc">
+            Built-in Zero-Cgo plugins and desktop primitives: <code>plugin:tray</code>, <code>plugin:menu</code>, <code>plugin:global-shortcut</code>, <code>plugin:autostart</code>, <code>plugin:window-state</code>, <code>plugin:deep-link</code>, Minisign Ed25519 + atomic <code>.app</code> <code>plugin:updater</code>, <code>plugin:fs</code> watcher (<code>watch</code>/<code>watchImmediate</code>), <code>plugin:sql</code> (Go <code>database/sql</code>), <code>plugin:os</code>, <code>plugin:notification</code>, <code>plugin:single-instance</code>, and streaming <code>ipc.Channel</code>.
+          </p>
         </div>
       </div>
     </section>

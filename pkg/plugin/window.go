@@ -78,6 +78,10 @@ const (
 	CmdWindowSetMinSize = "plugin:window|set_min_size"
 	// CmdWindowSetTheme sets the native appearance theme ("dark", "light", or system default) of the window matching label.
 	CmdWindowSetTheme = "plugin:window|set_theme"
+	// CmdWindowSetAlwaysOnTop sets whether the window matching label stays above other windows.
+	CmdWindowSetAlwaysOnTop = "plugin:window|set_always_on_top"
+	// CmdWindowSetDecorations enables or disables native title bar and window chrome for the window matching label.
+	CmdWindowSetDecorations = "plugin:window|set_decorations"
 )
 
 // WindowController abstracts multi-window lookup and lifecycle control for WindowPlugin.
@@ -179,9 +183,16 @@ type WindowOuterPositionController interface {
 }
 
 // WindowThemeController is an optional extension for setting a window's native appearance theme
-// ("dark", "light", or "" for system default). *darwin.App implements this interface directly.
+// ("dark", "light", or "" for system default). *darwin.App, *windows.App, and *linux.App implement this interface directly.
 type WindowThemeController interface {
 	SetWindowTheme(label, theme string) error
+}
+
+// WindowChromeController is an optional extension for toggling always-on-top floating level
+// and native window decorations. *darwin.App, *windows.App, and *linux.App implement this interface directly.
+type WindowChromeController interface {
+	SetWindowAlwaysOnTop(label string, alwaysOnTop bool) error
+	SetWindowDecorations(label string, decorations bool) error
 }
 
 // FullWindowController combines WindowController with all optional multi-window
@@ -284,6 +295,8 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowSetResizable, p.handleSetResizable)
 	b.Bind(CmdWindowSetMinSize, p.handleSetMinSize)
 	b.Bind(CmdWindowSetTheme, p.handleSetTheme)
+	b.Bind(CmdWindowSetAlwaysOnTop, p.handleSetAlwaysOnTop)
+	b.Bind(CmdWindowSetDecorations, p.handleSetDecorations)
 	return nil
 }
 
@@ -1005,6 +1018,76 @@ func (p *WindowPlugin) handleSetTheme(_ context.Context, payload json.RawMessage
 	}
 	if err := themeCtrl.SetWindowTheme(label, theme); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_theme %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+type windowSetAlwaysOnTopArgs struct {
+	Label       string `json:"label"`
+	AlwaysOnTop *bool  `json:"alwaysOnTop"`
+	Value       *bool  `json:"value"`
+}
+
+func (p *WindowPlugin) handleSetAlwaysOnTop(_ context.Context, payload json.RawMessage) (any, error) {
+	var args windowSetAlwaysOnTopArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_always_on_top options: %v", err)
+	}
+	valPtr := args.AlwaysOnTop
+	if valPtr == nil {
+		valPtr = args.Value
+	}
+	if valPtr == nil {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_always_on_top requires boolean \"alwaysOnTop\" or \"value\"")
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	chromeCtrl, ok := p.controller.(WindowChromeController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support set_always_on_top")
+	}
+	label := strings.TrimSpace(args.Label)
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if err := chromeCtrl.SetWindowAlwaysOnTop(label, *valPtr); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window set_always_on_top %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+type windowSetDecorationsArgs struct {
+	Label       string `json:"label"`
+	Decorations *bool  `json:"decorations"`
+	Value       *bool  `json:"value"`
+}
+
+func (p *WindowPlugin) handleSetDecorations(_ context.Context, payload json.RawMessage) (any, error) {
+	var args windowSetDecorationsArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_decorations options: %v", err)
+	}
+	valPtr := args.Decorations
+	if valPtr == nil {
+		valPtr = args.Value
+	}
+	if valPtr == nil {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_decorations requires boolean \"decorations\" or \"value\"")
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	chromeCtrl, ok := p.controller.(WindowChromeController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support set_decorations")
+	}
+	label := strings.TrimSpace(args.Label)
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if err := chromeCtrl.SetWindowDecorations(label, *valPtr); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window set_decorations %q: %v", label, err)
 	}
 	return nil, nil
 }

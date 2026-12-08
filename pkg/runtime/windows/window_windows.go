@@ -31,9 +31,15 @@ type Window struct {
 	minHeight int
 	wantVis   bool
 
-	mu             sync.Mutex
-	closed         bool
-	hwnd           uintptr
+	mu                sync.Mutex
+	closed            bool
+	focused           bool
+	hasFocusState     bool
+	fullscreen        bool
+	resizable         bool
+	savedStyle        uint32
+	savedRect         RECT
+	hwnd              uintptr
 	controller     *ICoreWebView2Controller
 	webView        *ICoreWebView2
 	msgToken       EventRegistrationToken
@@ -247,6 +253,490 @@ func (w *Window) ToggleMaximize() error {
 		}
 	})
 	return nil
+}
+
+// Minimize minimizes the Win32 window to the taskbar.
+func (w *Window) Minimize() error {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	w.app.dispatchMainSync(func() {
+		_, _, _ = procShowWindow.Call(hwnd, SW_MINIMIZE)
+	})
+	return nil
+}
+
+// Unminimize restores a minimized Win32 window.
+func (w *Window) Unminimize() error {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	w.app.dispatchMainSync(func() {
+		_, _, _ = procShowWindow.Call(hwnd, SW_RESTORE)
+	})
+	return nil
+}
+
+// Maximize maximizes the Win32 window.
+func (w *Window) Maximize() error {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	w.app.dispatchMainSync(func() {
+		_, _, _ = procShowWindow.Call(hwnd, SW_SHOWMAXIMIZED)
+	})
+	return nil
+}
+
+// Unmaximize restores a maximized Win32 window.
+func (w *Window) Unmaximize() error {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	w.app.dispatchMainSync(func() {
+		zoomed, _, _ := procIsZoomed.Call(hwnd)
+		if zoomed != 0 {
+			_, _, _ = procShowWindow.Call(hwnd, SW_RESTORE)
+		}
+	})
+	return nil
+}
+
+// IsMaximized reports whether the Win32 window is currently maximized.
+func (w *Window) IsMaximized() bool {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	var zoomed bool
+	w.app.dispatchMainSync(func() {
+		r1, _, _ := procIsZoomed.Call(hwnd)
+		zoomed = r1 != 0
+	})
+	return zoomed
+}
+
+// IsMinimized reports whether the Win32 window is currently minimized.
+func (w *Window) IsMinimized() bool {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	var iconic bool
+	w.app.dispatchMainSync(func() {
+		r1, _, _ := procIsIconic.Call(hwnd)
+		iconic = r1 != 0
+	})
+	return iconic
+}
+
+// IsFullscreen reports whether the Win32 window is currently in fullscreen mode.
+func (w *Window) IsFullscreen() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return false
+	}
+	return w.fullscreen
+}
+
+// SetFullscreen enters or exits borderless monitor fullscreen mode on Windows.
+func (w *Window) SetFullscreen(fullscreen bool) error {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	if w.fullscreen == fullscreen {
+		w.mu.Unlock()
+		return nil
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	w.app.dispatchMainSync(func() {
+		if fullscreen {
+			curStyle := getWindowLongStyle(hwnd)
+			var curRect RECT
+			_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&curRect)))
+
+			w.mu.Lock()
+			w.savedStyle = curStyle
+			w.savedRect = curRect
+			w.fullscreen = true
+			w.mu.Unlock()
+
+			borderless := (curStyle &^ uint32(WS_OVERLAPPEDWINDOW)) | WS_POPUP
+			setWindowLongStyle(hwnd, borderless)
+
+			var target RECT
+			if mi, ok := getWindowMonitorInfo(hwnd); ok {
+				target = mi.RcMonitor
+			} else {
+				cx, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
+				cy, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
+				target = RECT{Left: 0, Top: 0, Right: int32(cx), Bottom: int32(cy)}
+			}
+			_, _, _ = procSetWindowPos.Call(
+				hwnd,
+				HWND_TOP,
+				uintptr(target.Left), uintptr(target.Top),
+				uintptr(target.Right-target.Left), uintptr(target.Bottom-target.Top),
+				SWP_FRAMECHANGED|SWP_NOACTIVATE,
+			)
+		} else {
+			w.mu.Lock()
+			savedStyle := w.savedStyle
+			savedRect := w.savedRect
+			if savedStyle == 0 {
+				savedStyle = w.style
+			}
+			w.fullscreen = false
+			w.mu.Unlock()
+
+			setWindowLongStyle(hwnd, savedStyle)
+			_, _, _ = procSetWindowPos.Call(
+				hwnd,
+				0,
+				uintptr(savedRect.Left), uintptr(savedRect.Top),
+				uintptr(savedRect.Right-savedRect.Left), uintptr(savedRect.Bottom-savedRect.Top),
+				SWP_NOZORDER|SWP_FRAMECHANGED|SWP_NOACTIVATE,
+			)
+		}
+		w.resizeWebViewToClient()
+	})
+	return nil
+}
+
+// IsFocused reports whether the Win32 window is currently the active foreground window.
+func (w *Window) IsFocused() bool {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return false
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	var focused bool
+	w.app.dispatchMainSync(func() {
+		fg, _, _ := procGetForegroundWindow.Call()
+		focused = fg == hwnd
+	})
+	return focused
+}
+
+// InnerSize returns the client area width and height of the Win32 window.
+func (w *Window) InnerSize() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	var width, height int
+	w.app.dispatchMainSync(func() {
+		var rc RECT
+		if ok, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
+			width = int(rc.Right - rc.Left)
+			height = int(rc.Bottom - rc.Top)
+		}
+	})
+	return width, height
+}
+
+// OuterSize returns the full window frame width and height of the Win32 window.
+func (w *Window) OuterSize() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	var width, height int
+	w.app.dispatchMainSync(func() {
+		var rc RECT
+		if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
+			width = int(rc.Right - rc.Left)
+			height = int(rc.Bottom - rc.Top)
+		}
+	})
+	return width, height
+}
+
+// InnerPosition returns the client area origin in screen coordinates.
+func (w *Window) InnerPosition() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	var x, y int
+	w.app.dispatchMainSync(func() {
+		pt := POINT{X: 0, Y: 0}
+		if ok, _, _ := procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&pt))); ok != 0 {
+			x = int(pt.X)
+			y = int(pt.Y)
+		}
+	})
+	return x, y
+}
+
+// OuterPosition returns the outer window frame origin in screen coordinates.
+func (w *Window) OuterPosition() (int, int) {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return 0, 0
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	var x, y int
+	w.app.dispatchMainSync(func() {
+		var rc RECT
+		if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
+			x = int(rc.Left)
+			y = int(rc.Top)
+		}
+	})
+	return x, y
+}
+
+// ScaleFactor returns the display DPI scale factor for the Win32 window.
+func (w *Window) ScaleFactor() float64 {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return 1.0
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	var scale float64
+	w.app.dispatchMainSync(func() {
+		scale = ScaleFactorFromDPI(getWindowDPI(hwnd))
+	})
+	if scale <= 0 {
+		return 1.0
+	}
+	return scale
+}
+
+// Center centers the Win32 window within its monitor work area.
+func (w *Window) Center() error {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	w.app.dispatchMainSync(func() {
+		var winRC RECT
+		if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&winRC))); ok == 0 {
+			return
+		}
+		winW := winRC.Right - winRC.Left
+		winH := winRC.Bottom - winRC.Top
+		var x, y int32
+		if mi, ok := getWindowMonitorInfo(hwnd); ok {
+			x, y = ComputeCenteredPosition(mi.RcWork.Left, mi.RcWork.Top, mi.RcWork.Right, mi.RcWork.Bottom, winW, winH)
+		} else {
+			cx, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
+			cy, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
+			x, y = ComputeCenteredPosition(0, 0, int32(cx), int32(cy), winW, winH)
+		}
+		_, _, _ = procSetWindowPos.Call(
+			hwnd,
+			0,
+			uintptr(x), uintptr(y),
+			0, 0,
+			SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE,
+		)
+		w.notifyControllerMoved()
+	})
+	return nil
+}
+
+// SetResizable enables or disables user resizing of the Win32 window.
+func (w *Window) SetResizable(resizable bool) error {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	w.resizable = resizable
+	w.mu.Unlock()
+
+	w.app.dispatchMainSync(func() {
+		curStyle := getWindowLongStyle(hwnd)
+		nextStyle := ComputeNextResizableStyle(curStyle, resizable)
+		w.mu.Lock()
+		w.style = nextStyle
+		w.mu.Unlock()
+		setWindowLongStyle(hwnd, nextStyle)
+		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
+	})
+	return nil
+}
+
+// SetMinSize updates the minimum track size enforced in WM_GETMINMAXINFO.
+func (w *Window) SetMinSize(width, height int) error {
+	if width < 0 || height < 0 {
+		return fmt.Errorf("windows: min size must be non-negative (%d, %d)", width, height)
+	}
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	w.minWidth = width
+	w.minHeight = height
+	w.mu.Unlock()
+	return nil
+}
+
+// SetTheme configures the Windows DWM dark/light title bar attribute ("dark", "light", or "").
+func (w *Window) SetTheme(theme string) error {
+	darkVal, _, err := NormalizeWindowTheme(theme)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	w.app.dispatchMainSync(func() {
+		setDwmDarkMode(hwnd, darkVal)
+	})
+	return nil
+}
+
+// SetAlwaysOnTop sets whether the Win32 window stays above normal windows.
+func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	w.mu.Unlock()
+
+	zOrder := HWND_NOTOPMOST
+	if alwaysOnTop {
+		zOrder = HWND_TOPMOST
+	}
+	w.app.dispatchMainSync(func() {
+		_, _, _ = procSetWindowPos.Call(hwnd, zOrder, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)
+	})
+	return nil
+}
+
+// SetDecorations enables or disables the native Win32 title bar and window frame chrome.
+func (w *Window) SetDecorations(decorations bool) error {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	resizable := w.resizable
+	w.mu.Unlock()
+
+	w.app.dispatchMainSync(func() {
+		curStyle := getWindowLongStyle(hwnd)
+		nextStyle := ComputeNextDecorationsStyle(curStyle, decorations, resizable)
+		w.mu.Lock()
+		w.style = nextStyle
+		w.mu.Unlock()
+		setWindowLongStyle(hwnd, nextStyle)
+		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
+		w.resizeWebViewToClient()
+	})
+	return nil
+}
+
+func (w *Window) emitEvent(event string, payload any) {
+	if w == nil {
+		return
+	}
+	js, err := BuildEmitJS(event, payload)
+	if err != nil {
+		return
+	}
+	_ = w.Eval(js)
+}
+
+func (w *Window) handleFocusChanged(focused bool) {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
+	if w.hasFocusState && w.focused == focused {
+		w.mu.Unlock()
+		return
+	}
+	w.hasFocusState = true
+	w.focused = focused
+	w.mu.Unlock()
+
+	if focused {
+		w.emitEvent("tauri://focus", true)
+	} else {
+		w.emitEvent("tauri://blur", false)
+	}
+}
+
+func (w *Window) notifyControllerMoved() {
+	w.mu.Lock()
+	ctrl := w.controller
+	w.mu.Unlock()
+	if ctrl != nil {
+		ctrl.NotifyParentWindowPositionChanged()
+	}
 }
 
 // Eval evaluates JavaScript inside the window's WebView2 instance on the main thread.
@@ -516,12 +1006,15 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		minWidth:  opts.MinWidth,
 		minHeight: opts.MinHeight,
 		wantVis:   opts.IsVisible(),
+		resizable: opts.Resizable,
 		hwnd:      hwnd,
 	}
 
 	hwndRegistryMu.Lock()
 	hwndWindows[hwnd] = w
 	hwndRegistryMu.Unlock()
+
+	_, _, _ = procDragAcceptFiles.Call(hwnd, 1)
 
 	if opts.IsVisible() || a.smokeTest {
 		if a.smokeTest {
