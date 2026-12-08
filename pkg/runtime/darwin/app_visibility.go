@@ -9,6 +9,7 @@ import (
 
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 	"github.com/ebitengine/purego"
+	pureobjc "github.com/ebitengine/purego/objc"
 )
 
 // ShowApp is @tauri-apps/api/app show(): NSApp unhide: (tao), which shows
@@ -71,12 +72,14 @@ type dockState struct {
 	lastShow time.Time
 }
 
-// SetDockVisibility is setDockVisibility, as tao does it. Showing transforms
-// the process to a foreground application and records the time. Hiding is
-// ignored within dockShowTimeout of a show; otherwise every window gets
-// setCanHide:NO, so the windows stay on screen and keep focus while the app
-// becomes a UI element, and the process is transformed to a UI element (no
-// Dock icon).
+// SetDockVisibility is setDockVisibility, as tao and Tauri do it. Showing
+// transforms the process to a foreground application and records the time.
+// Hiding is ignored within dockShowTimeout of a show; otherwise every window
+// gets setCanHide:NO, so the windows stay on screen while the app becomes a
+// UI element, and the process is transformed to a UI element (no Dock icon).
+// Like tao, a failing TransformProcessType status is not an error (it is
+// logged). Like Tauri's set_dock_visibility command, the window that was
+// focused before is focused again afterwards.
 func (a *App) SetDockVisibility(visible bool) error {
 	transform, err := transformProcessType()
 	if err != nil {
@@ -85,25 +88,36 @@ func (a *App) SetDockVisibility(visible bool) error {
 	a.dock.mu.Lock()
 	defer a.dock.mu.Unlock()
 	psn := processSerialNumber{high: 0, low: kCurrentProcess}
-	var status int32
+	if !visible && !a.dock.lastShow.IsZero() && time.Since(a.dock.lastShow) < dockShowTimeout {
+		return nil
+	}
 	if visible {
 		a.dock.lastShow = time.Now()
-		objc.DispatchMainSync(func() { status = transform(&psn, kProcessTransformToForegroundApplication) })
-	} else {
-		if !a.dock.lastShow.IsZero() && time.Since(a.dock.lastShow) < dockShowTimeout {
-			return nil
-		}
-		objc.DispatchMainSync(func() {
-			windows := sharedApplication().Send(objc.Sel("windows"))
+	}
+	var status int32
+	objc.DispatchMainSync(func() {
+		app := sharedApplication()
+		focused := app.Send(objc.Sel("keyWindow"))
+		if visible {
+			status = transform(&psn, kProcessTransformToForegroundApplication)
+		} else {
+			windows := app.Send(objc.Sel("windows"))
 			count := objc.SendUintptr(windows, objc.Sel("count"))
 			for i := uintptr(0); i < count; i++ {
 				windows.Send(objc.Sel("objectAtIndex:"), i).Send(objc.Sel("setCanHide:"), false)
 			}
 			status = transform(&psn, kProcessTransformToUIElementApplication)
-		})
-	}
-	if status != 0 {
-		return fmt.Errorf("darwin: TransformProcessType(visible=%t): OSStatus %d", visible, status)
+		}
+		// retain focus (Tauri: focused_window.set_focus())
+		if focused != 0 {
+			focused.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
+			if !a.smokeTest {
+				app.Send(objc.Sel("activateIgnoringOtherApps:"), true)
+			}
+		}
+	})
+	if status != 0 && a.logger != nil {
+		a.logger.Warn("TransformProcessType failed", "visible", visible, "status", status)
 	}
 	return nil
 }

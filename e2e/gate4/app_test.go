@@ -55,6 +55,7 @@ func TestAppModuleCommands(t *testing.T) {
 		Hidden           bool `json:"hidden"`
 		ActivationPolicy int  `json:"activationPolicy"`
 		AllCanHide       bool `json:"allCanHide"`
+		HasKeyWindow     bool `json:"hasKeyWindow"`
 	}
 	state := func() appState {
 		t.Helper()
@@ -74,8 +75,13 @@ func TestAppModuleCommands(t *testing.T) {
 	Eventually(t, 5*time.Second, "hide() hides the application", func() bool { return state().Hidden })
 	mustOK("app_show", nil)
 	Eventually(t, 5*time.Second, "show() unhides the application", func() bool { return !state().Hidden })
+	focusedBefore := state().HasKeyWindow
 	mustOK("set_dock_visibility", map[string]bool{"visible": false})
 	Eventually(t, 5*time.Second, "setDockVisibility(false) makes the app an accessory", func() bool { return state().ActivationPolicy == 1 })
+	if focusedBefore {
+		// Tauri's set_dock_visibility refocuses the window that was focused.
+		Eventually(t, 5*time.Second, "the focused window is focused again after hiding the Dock icon", func() bool { return state().HasKeyWindow })
+	}
 	if state().AllCanHide {
 		t.Fatal("setDockVisibility(false) left windows that can hide; tao sets canHide NO so they stay on screen")
 	}
