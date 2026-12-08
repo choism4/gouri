@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -149,4 +150,29 @@ func TestParseConfigBundleResourcesAndMacOSInfoPlist(t *testing.T) {
 			t.Fatalf("unexpected Plugins.Updater: %+v", cfg.Plugins.Updater)
 		}
 	})
+}
+
+func TestBundleTargetsParseAndResolve(t *testing.T) {
+	base := `{"productName":"P","version":"1.0.0","identifier":"com.example.p","bundle":{"targets":`
+	for raw, want := range map[string]map[string]string{
+		`"all"`:                {"linux": "deb,appimage", "windows": "nsis,msi", "darwin": "app,dmg"},
+		`"deb"`:                {"linux": "deb", "windows": "", "darwin": ""},
+		`["NSIS","msi","deb"]`: {"linux": "deb", "windows": "nsis,msi"},
+		`["appimage","all"]`:   {"linux": "deb,appimage"},
+	} {
+		cfg, err := core.ParseConfig([]byte(base + raw + `}}`))
+		if err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		for goos, w := range want {
+			if got := strings.Join(cfg.Bundle.Targets.Resolve(goos), ","); got != w {
+				t.Errorf("%s on %s = %q, want %q", raw, goos, got, w)
+			}
+		}
+	}
+	for _, bad := range []string{`"rpm"`, `"updater"`, `["deb","pkg"]`, `42`} {
+		if _, err := core.ParseConfig([]byte(base + bad + `}}`)); err == nil {
+			t.Errorf("bundle.targets %s accepted", bad)
+		}
+	}
 }

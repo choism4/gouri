@@ -107,6 +107,12 @@ func FrameworkSearchPaths(nameOrPath, executablePath, workingDir string) []strin
 				addCandidate(filepath.Join(exeDir, sub, v))
 			}
 		}
+		// Installed Linux packages (.deb, AppImage): gouri build puts bundled libraries in
+		// <prefix>/lib/<executable name>/ next to <prefix>/bin/<executable name>.
+		exeName := filepath.Base(filepath.Clean(executablePath))
+		for _, v := range nameVariants {
+			addCandidate(filepath.Join(exeDir, "..", "lib", exeName, v))
+		}
 	}
 
 	// 2. Local development paths relative to workingDir.

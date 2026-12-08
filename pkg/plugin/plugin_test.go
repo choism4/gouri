@@ -1008,6 +1008,74 @@ func TestPathPluginIPC(t *testing.T) {
 	}
 }
 
+// An installed .deb or AppImage keeps the executable in <prefix>/bin and the resources in
+// <prefix>/lib/<productName>, and Tauri's resource_dir resolves there on Linux. The portable
+// folder layout (no such directory) keeps resolving next to the executable.
+func TestResolveResourceInstalledLinuxLayout(t *testing.T) {
+	prefix := t.TempDir()
+	exe := filepath.Join(prefix, "usr", "bin", "acme-app")
+	resDir := filepath.Join(prefix, "usr", "lib", "Acme App")
+	if err := os.MkdirAll(resDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	resolve := func(product string) core.InvokeResponse {
+		r := ipc.NewRouter()
+		p := plugin.NewPathPlugin(plugin.WithPathGOOS("linux"), plugin.WithPathProductName(product),
+			plugin.WithPathExecutableResolver(func() (string, error) { return exe, nil }))
+		if err := plugin.RegisterOnRouter(r, p); err != nil {
+			t.Fatal(err)
+		}
+		return r.Handle(context.Background(), core.InvokeRequest{ID: "r", Cmd: plugin.CmdPathResolveResource, Args: json.RawMessage(`"data/a.txt"`)})
+	}
+	if got := resolve("Acme App"); !got.OK || got.Data != filepath.Join(resDir, "data", "a.txt") {
+		t.Fatalf("installed layout resolve_resource = %+v", got)
+	}
+	if got := resolve("Other App"); !got.OK || got.Data != filepath.Join(prefix, "usr", "bin", "data", "a.txt") {
+		t.Fatalf("portable layout resolve_resource = %+v", got)
+	}
+}
+
+// resolve_directory(Resource) is what @tauri-apps/api's resourceDir() and
+// resolveResource(), and the fs and opener Resource base, go through. With the app
+// config from RegisterAllOnRouter it must find the installed Linux layout too, using
+// the running executable like a packaged app does.
+func TestResolveDirectoryResourceInstalledLinuxLayout(t *testing.T) {
+	// The resolver looks next to the running executable. The test only needs that
+	// path to create <exe>/../lib/<productName>; it never runs the binary, so it takes
+	// it from os.Args[0] (the absolute test binary path under go test).
+	exe, err := filepath.Abs(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	exeDir := filepath.Dir(exe)
+	if runtime.GOOS == "darwin" && filepath.Base(exeDir) == "MacOS" {
+		t.Fatalf("test binary %s is inside a .app; this test needs a plain executable", exe)
+	}
+	product := "Gouri Resource Layout " + strings.ReplaceAll(filepath.Base(t.TempDir()), string(filepath.Separator), "")
+	installed := filepath.Join(filepath.Dir(exeDir), "lib", product)
+	if err := os.MkdirAll(installed, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(installed) })
+
+	r := ipc.NewRouter()
+	if err := plugin.RegisterAllOnRouter(r, plugin.WithAppConfig(core.Config{ProductName: product, Identifier: "com.example.acme"})); err != nil {
+		t.Fatal(err)
+	}
+	want := exeDir
+	if runtime.GOOS == "linux" {
+		want = installed // other OSes keep their own layout
+	}
+	dir := r.Handle(context.Background(), core.InvokeRequest{ID: "d", Cmd: plugin.CmdPathResolveDirectory, Args: json.RawMessage(`{"directory":11,"path":"data/a.txt"}`)})
+	if !dir.OK || dir.Data != filepath.Join(want, "data", "a.txt") {
+		t.Fatalf("resolve_directory(Resource) = %+v, want %s", dir, filepath.Join(want, "data", "a.txt"))
+	}
+	res := r.Handle(context.Background(), core.InvokeRequest{ID: "r", Cmd: plugin.CmdPathResolveResource, Args: json.RawMessage(`"data/a.txt"`)})
+	if !res.OK || res.Data != dir.Data {
+		t.Fatalf("resolve_resource = %+v, resolve_directory(Resource) = %+v; they must agree", res, dir)
+	}
+}
+
 func TestWindowPluginIPC(t *testing.T) {
 	ctrl := newMockWindowController("main", "project-manager")
 	r := ipc.NewRouter()

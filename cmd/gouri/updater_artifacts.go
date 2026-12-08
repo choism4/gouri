@@ -38,6 +38,9 @@ type updaterFlags struct {
 type updaterArtifact struct {
 	Path      string
 	Installer string
+	// unlisted artifacts are signed but left out of latest.json: with "v1Compatible" the
+	// manifest points at the v1 archive of an installer, not the installer itself.
+	unlisted bool
 }
 
 // signedUpdaterArtifact is an updater artifact with its `.sig` file.
@@ -46,6 +49,7 @@ type signedUpdaterArtifact struct {
 	Installer string `json:"installer"`
 	SigPath   string `json:"signaturePath"`
 	signature string
+	unlisted  bool
 }
 
 // updaterReport is the updater section of the build report.
@@ -181,7 +185,7 @@ func produceUpdaterArtifacts(appDir, outDir string, cfg core.Config, flags updat
 		if err != nil {
 			return nil, err
 		}
-		rep.Artifacts = append(rep.Artifacts, signedUpdaterArtifact{Path: a.Path, Installer: a.Installer, SigPath: sigPath, signature: sig})
+		rep.Artifacts = append(rep.Artifacts, signedUpdaterArtifact{Path: a.Path, Installer: a.Installer, SigPath: sigPath, signature: sig, unlisted: a.unlisted})
 	}
 	if flags.baseURL != "" {
 		manifestPath := flags.manifestPath
@@ -235,8 +239,10 @@ func updaterArch(goarch string) (string, error) {
 }
 
 // installerPreference orders the artifact used for the plain "<os>-<arch>" key, which is
-// what an app without a known bundle type (or an older updater) looks up.
-var installerPreference = map[string]int{"app": 0, "appimage": 1, "nsis": 1, "deb": 2, "msi": 2, "rpm": 3}
+// what an app without a known bundle type (or an older updater) looks up. It follows
+// tauri-action's defaults: AppImage on Linux, MSI before NSIS on Windows
+// (updaterJsonPreferNsis: false).
+var installerPreference = map[string]int{"app": 0, "appimage": 1, "msi": 1, "nsis": 2, "deb": 2, "rpm": 3}
 
 // writeUpdaterManifest writes latest.json with "<os>-<arch>-<installer>" entries for every
 // artifact and the "<os>-<arch>" fallback, merging into an existing manifest for the same
@@ -265,7 +271,12 @@ func writeUpdaterManifest(path, version, notes, baseURL, goos, goarch string, ar
 	}
 	m.PubDate = now.UTC().Format(time.RFC3339)
 	base := strings.TrimRight(baseURL, "/")
-	sorted := append([]signedUpdaterArtifact(nil), arts...)
+	var sorted []signedUpdaterArtifact
+	for _, a := range arts {
+		if !a.unlisted {
+			sorted = append(sorted, a)
+		}
+	}
 	sort.SliceStable(sorted, func(i, j int) bool {
 		return installerPreference[sorted[i].Installer] < installerPreference[sorted[j].Installer]
 	})

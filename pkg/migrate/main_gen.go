@@ -232,7 +232,7 @@ func main() {
 		}),
 	}
 	if ap := cfg.App.Security.AssetProtocol; ap != nil && ap.Enable {
-		assetScope := plugin.NewFSScope(ap.Scope, plugin.NewTauriBaseDirResolver(cfg.Identifier, ""))
+		assetScope := plugin.NewFSScope(ap.Scope, plugin.NewTauriBaseDirResolver(cfg.Identifier, "", plugin.WithBaseDirProductName(cfg.ProductName)))
 		assetHandler := protocol.NewAssetHandler(assetScope)
 		opts = append(opts, gourirt.WithProtocolHandler("asset", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
 			resp := assetHandler.Handle(ctx, method, rawURL, headers, body)

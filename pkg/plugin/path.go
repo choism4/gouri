@@ -85,6 +85,14 @@ func WithPathBaseDirResolver(resolver BaseDirResolver) PathOption {
 	}
 }
 
+// WithPathProductName sets the product name used for the installed Linux layout: a .deb or
+// AppImage puts resources in <exe dir>/../lib/<productName>, as tauri-bundler does.
+func WithPathProductName(name string) PathOption {
+	return func(p *PathPlugin) {
+		p.productName = strings.TrimSpace(name)
+	}
+}
+
 // WithPathGOOS overrides the platform used for the default resource directory layout
 // (runtime.GOOS by default): Contents/Resources inside a macOS .app, the executable's
 // directory elsewhere.
@@ -100,6 +108,7 @@ func WithPathGOOS(goos string) PathOption {
 type PathPlugin struct {
 	resourceDir   string
 	appIdentifier string
+	productName   string
 	executableFn  func() (string, error)
 	// baseDirResolver, when set, resolves plugin:path|resolve_directory.
 	baseDirResolver BaseDirResolver
@@ -357,26 +366,16 @@ func (p *PathPlugin) resolveResourceBaseDir() (string, error) {
 	if p.resourceDir != "" {
 		return p.resourceDir, nil
 	}
-	exeFn := p.executableFn
-	if exeFn == nil {
-		exeFn = os.Executable
+	// The same rule as resolve_directory(Resource) (Tauri's resource_dir): Contents/Resources
+	// in a macOS .app, <prefix>/lib/<productName> in an installed Linux package, otherwise
+	// the executable's directory, where `gouri build` copies bundle.resources.
+	env := hostBaseDirEnv()
+	env.goos = p.goos
+	env.productName = p.productName
+	if p.executableFn != nil {
+		env.executable = p.executableFn
 	}
-	exe, err := exeFn()
-	if err != nil {
-		return "", codedErrf(ErrCodeInternal, "resolve executable for resource dir: %v", err)
-	}
-	binDir := filepath.Dir(exe)
-	if p.goos != "darwin" {
-		// Like Tauri's resource_dir on Windows (and Gouri's Linux folder layout), resources
-		// are bundled next to the executable; `gouri build` copies bundle.resources there.
-		return binDir, nil
-	}
-	// Inside a .app bundle the resources are in Contents/Resources; an executable outside a
-	// bundle (gouri dev) uses its own directory, like Tauri's resource_dir in development.
-	if filepath.Base(binDir) == "MacOS" && filepath.Base(filepath.Dir(binDir)) == "Contents" {
-		return filepath.Join(filepath.Dir(binDir), "Resources"), nil
-	}
-	return binDir, nil
+	return defaultResourceDir(env)
 }
 
 func decodeResolveResourcePath(payload json.RawMessage) (string, error) {

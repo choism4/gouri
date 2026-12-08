@@ -117,6 +117,155 @@ type BundleConfig struct {
 	// Tauri v1 updater expects. It requires plugins.updater.pubkey.
 	CreateUpdaterArtifacts UpdaterArtifacts   `json:"createUpdaterArtifacts,omitempty"`
 	MacOS                  *MacOSBundleConfig `json:"macOS,omitempty"`
+	// Targets mirrors Tauri's bundle.targets: "all" or a list of installer formats to
+	// build after the app (app, dmg, deb, appimage, nsis, msi). Formats for another OS are
+	// ignored, like tauri-bundler. Unset builds only the app bundle or folder.
+	Targets BundleTargets `json:"targets,omitempty"`
+	// Publisher, Homepage, Copyright, ShortDescription and LongDescription fill installer
+	// metadata the way tauri-bundler does (deb Maintainer/Description, NSIS and MSI
+	// publisher, Add/Remove Programs links).
+	Publisher        string               `json:"publisher,omitempty"`
+	Homepage         string               `json:"homepage,omitempty"`
+	Copyright        string               `json:"copyright,omitempty"`
+	ShortDescription string               `json:"shortDescription,omitempty"`
+	LongDescription  string               `json:"longDescription,omitempty"`
+	Linux            *LinuxBundleConfig   `json:"linux,omitempty"`
+	Windows          *WindowsBundleConfig `json:"windows,omitempty"`
+}
+
+// WindowsBundleConfig is bundle.windows.
+type WindowsBundleConfig struct {
+	Wix  *WixConfig  `json:"wix,omitempty"`
+	NSIS *NSISConfig `json:"nsis,omitempty"`
+}
+
+// WixConfig is bundle.windows.wix. UpgradeCode replaces the GUID tauri-bundler derives
+// from productName, so a renamed product still upgrades its earlier MSI installs.
+type WixConfig struct {
+	UpgradeCode string `json:"upgradeCode,omitempty"`
+}
+
+// NSISConfig is bundle.windows.nsis. InstallMode is "currentUser" (the default) or
+// "perMachine"; tauri-bundler's "both" needs its install-mode page and is rejected.
+type NSISConfig struct {
+	InstallMode string `json:"installMode,omitempty"`
+}
+
+// NSIS install modes.
+const (
+	NSISInstallCurrentUser = "currentUser"
+	NSISInstallPerMachine  = "perMachine"
+	NSISInstallBoth        = "both"
+)
+
+// LinuxBundleConfig is bundle.linux.
+type LinuxBundleConfig struct {
+	Deb *DebConfig `json:"deb,omitempty"`
+}
+
+// DebConfig is bundle.linux.deb: extra control fields for the .deb package.
+type DebConfig struct {
+	Depends    []string `json:"depends,omitempty"`
+	Recommends []string `json:"recommends,omitempty"`
+	Section    string   `json:"section,omitempty"`
+	Priority   string   `json:"priority,omitempty"`
+}
+
+// Bundle target names accepted in bundle.targets and gouri build --bundles.
+const (
+	BundleTargetApp      = "app"
+	BundleTargetDMG      = "dmg"
+	BundleTargetDeb      = "deb"
+	BundleTargetAppImage = "appimage"
+	BundleTargetNSIS     = "nsis"
+	BundleTargetMSI      = "msi"
+)
+
+// BundleTargetsForOS lists the formats "all" means on goos, in tauri-bundler's order.
+func BundleTargetsForOS(goos string) []string {
+	switch goos {
+	case "darwin":
+		return []string{BundleTargetApp, BundleTargetDMG}
+	case "windows":
+		return []string{BundleTargetNSIS, BundleTargetMSI}
+	case "linux":
+		return []string{BundleTargetDeb, BundleTargetAppImage}
+	}
+	return nil
+}
+
+// BundleTargets is bundle.targets: "all", one format name, or a list of them.
+type BundleTargets []string
+
+// ParseBundleTargets validates a comma-separated or JSON-decoded list of target names.
+func ParseBundleTargets(names []string) (BundleTargets, error) {
+	var out BundleTargets
+	seen := map[string]bool{}
+	for _, raw := range names {
+		name := strings.ToLower(strings.TrimSpace(raw))
+		switch name {
+		case "":
+			continue
+		case "all", BundleTargetApp, BundleTargetDMG, BundleTargetDeb, BundleTargetAppImage, BundleTargetNSIS, BundleTargetMSI:
+		case "rpm":
+			return nil, errors.New("bundle target \"rpm\" is not built by gouri; use \"deb\" or \"appimage\" on Linux")
+		case "updater":
+			return nil, errors.New("bundle target \"updater\" is Tauri v1 only; set bundle.createUpdaterArtifacts instead")
+		default:
+			return nil, fmt.Errorf("unknown bundle target %q (valid: all, app, dmg, deb, appimage, nsis, msi)", raw)
+		}
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	return out, nil
+}
+
+// UnmarshalJSON accepts "all", a single target name, or an array of names, like Tauri.
+func (t *BundleTargets) UnmarshalJSON(data []byte) error {
+	var one string
+	if err := json.Unmarshal(data, &one); err == nil {
+		parsed, err := ParseBundleTargets([]string{one})
+		if err != nil {
+			return fmt.Errorf("bundle.targets: %w", err)
+		}
+		*t = parsed
+		return nil
+	}
+	var list []string
+	if err := json.Unmarshal(data, &list); err != nil {
+		return fmt.Errorf("bundle.targets must be \"all\", a target name or a list of them: %w", err)
+	}
+	parsed, err := ParseBundleTargets(list)
+	if err != nil {
+		return fmt.Errorf("bundle.targets: %w", err)
+	}
+	*t = parsed
+	return nil
+}
+
+// Resolve returns the formats to build on goos: "all" expands to BundleTargetsForOS, and
+// formats that belong to another OS are dropped.
+func (t BundleTargets) Resolve(goos string) []string {
+	valid := BundleTargetsForOS(goos)
+	want := map[string]bool{}
+	for _, name := range t {
+		if name == "all" {
+			for _, v := range valid {
+				want[v] = true
+			}
+			continue
+		}
+		want[name] = true
+	}
+	var out []string
+	for _, v := range valid {
+		if want[v] {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // UpdaterArtifacts is bundle.createUpdaterArtifacts: false, true, or "v1Compatible".

@@ -133,3 +133,23 @@ func TestResolveFrameworkFromBundleAndDevPaths(t *testing.T) {
 		}
 	})
 }
+
+// A .deb or AppImage installs the executable as <prefix>/bin/<name> and gouri build puts the
+// bundled libraries in <prefix>/lib/<name>, so ResolveFramework must find them there.
+func TestResolveFrameworkFromInstalledLinuxPackage(t *testing.T) {
+	prefix := t.TempDir()
+	exe := filepath.Join(prefix, "usr", "bin", "acme-app")
+	lib := filepath.Join(prefix, "usr", "lib", "acme-app", "libnative_core.so")
+	for _, p := range []string{exe, lib} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := core.ResolveFrameworkFrom("libnative_core.so", exe, t.TempDir())
+	if err != nil || got != lib {
+		t.Fatalf("ResolveFrameworkFrom = %q, %v; want %q", got, err, lib)
+	}
+}

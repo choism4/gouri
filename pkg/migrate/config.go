@@ -46,6 +46,16 @@ type tauriConfigRaw struct {
 		// Tauri's Updater enum: a boolean or "v1Compatible"; the same JSON as core's type.
 		CreateUpdaterArtifacts core.UpdaterArtifacts `json:"createUpdaterArtifacts"`
 		MacOS                  *tauriMacOSBundleRaw  `json:"macOS"`
+		// Tauri's BundleTarget: "all", one format, or a list; validated by core.
+		Targets          core.BundleTargets      `json:"targets"`
+		Publisher        string                  `json:"publisher"`
+		Homepage         string                  `json:"homepage"`
+		Copyright        string                  `json:"copyright"`
+		ShortDescription string                  `json:"shortDescription"`
+		LongDescription  string                  `json:"longDescription"`
+		Linux            *core.LinuxBundleConfig `json:"linux"`
+		// Only wix.upgradeCode and nsis.installMode are read; the spec reports the rest.
+		Windows *core.WindowsBundleConfig `json:"windows"`
 	} `json:"bundle"`
 	Plugins *struct {
 		Updater  *tauriUpdaterRaw  `json:"updater"`
@@ -512,9 +522,20 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	bundleFrameworks := tctx.rebaseList(normalizeBundlePaths(rawFrameworks))
 	var bundleExternalBin []string
 	var updaterArtifacts core.UpdaterArtifacts
+	var bundleMeta core.BundleConfig
 	if raw.Bundle != nil {
 		bundleExternalBin = tctx.rebaseList(normalizeBundlePaths(raw.Bundle.ExternalBin))
 		updaterArtifacts = raw.Bundle.CreateUpdaterArtifacts
+		bundleMeta = core.BundleConfig{
+			Targets:          raw.Bundle.Targets,
+			Publisher:        raw.Bundle.Publisher,
+			Homepage:         raw.Bundle.Homepage,
+			Copyright:        raw.Bundle.Copyright,
+			ShortDescription: raw.Bundle.ShortDescription,
+			LongDescription:  raw.Bundle.LongDescription,
+			Linux:            raw.Bundle.Linux,
+			Windows:          windowsBundleOrNil(raw.Bundle.Windows),
+		}
 	}
 
 	var macOSCfg *core.MacOSBundleConfig
@@ -636,6 +657,14 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			ExternalBin:            bundleExternalBin,
 			CreateUpdaterArtifacts: updaterArtifacts,
 			MacOS:                  macOSCfg,
+			Targets:                bundleMeta.Targets,
+			Publisher:              bundleMeta.Publisher,
+			Homepage:               bundleMeta.Homepage,
+			Copyright:              bundleMeta.Copyright,
+			ShortDescription:       bundleMeta.ShortDescription,
+			LongDescription:        bundleMeta.LongDescription,
+			Linux:                  bundleMeta.Linux,
+			Windows:                bundleMeta.Windows,
 		},
 		Plugins: pluginsCfg,
 	}
@@ -708,7 +737,9 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
 	out.App.Security = cfg.App.Security
-	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil {
+	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
+		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
+		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
 		out.Bundle = &b
 	}
@@ -1434,4 +1465,23 @@ func tauriResourceDest(src string) string {
 		return strings.Join(segs[:globAt], "/") + "/"
 	}
 	return strings.Join(segs, "/")
+}
+
+// windowsBundleOrNil drops a bundle.windows that sets none of the keys Gouri translates, so
+// a Tauri config with only (reported) untranslated Windows keys adds nothing to gouri.conf.json.
+func windowsBundleOrNil(w *core.WindowsBundleConfig) *core.WindowsBundleConfig {
+	if w == nil {
+		return nil
+	}
+	out := &core.WindowsBundleConfig{}
+	if w.Wix != nil && w.Wix.UpgradeCode != "" {
+		out.Wix = &core.WixConfig{UpgradeCode: w.Wix.UpgradeCode}
+	}
+	if w.NSIS != nil && w.NSIS.InstallMode != "" {
+		out.NSIS = &core.NSISConfig{InstallMode: w.NSIS.InstallMode}
+	}
+	if out.Wix == nil && out.NSIS == nil {
+		return nil
+	}
+	return out
 }

@@ -1,0 +1,553 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/md5"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/xml"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/plugin/updater"
+)
+
+// newInstallerFixture lays out a built app folder the way runLinuxBuild/runWindowsBuild
+// leave it: executable, sidecar, a nested resource and a bundled library, all claimed.
+func newInstallerFixture(t *testing.T, exeName, libName string) (appDir string, app builtApp) {
+	t.Helper()
+	appDir = t.TempDir()
+	writeTestPNG(t, filepath.Join(appDir, "icons", "32x32.png"), 32)
+	writeTestPNG(t, filepath.Join(appDir, "icons", "128x128.png"), 128)
+	dir := filepath.Join(t.TempDir(), "out")
+	claims := outputClaims{}
+	add := func(rel, content, owner string, mode os.FileMode) {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		writeTestFile(t, p, content)
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := claims.claim(p, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(exeName, "main-binary", "the app executable", 0o755)
+	add("helper"+filepath.Ext(exeName), "sidecar", `externalBin "bin/helper"`, 0o755)
+	add("assets/data/a$b.txt", "resource", `bundle.resources "assets"`, 0o644)
+	add("lib/"+libName, "library", "a bundled shared library", 0o755)
+	add(exeName+".desktop", "portable entry", "the .desktop entry", 0o644)
+	return appDir, builtApp{dir: dir, binaryName: exeName, claims: claims}
+}
+
+func installerTestConfig() core.Config {
+	return core.Config{
+		ProductName: "Demo App",
+		Version:     "1.2.3",
+		Identifier:  "com.example.demo",
+		Bundle: core.BundleConfig{
+			Icon:             []string{"icons/32x32.png", "icons/128x128.png"},
+			ShortDescription: "A demo",
+			LongDescription:  "Line one\n\nLine two",
+			Homepage:         "https://example.com/demo",
+			Linux:            &core.LinuxBundleConfig{Deb: &core.DebConfig{Depends: []string{"libfoo1"}, Section: "utils"}},
+		},
+	}
+}
+
+type arMember struct {
+	name string
+	data []byte
+}
+
+func readAr(t *testing.T, data []byte) []arMember {
+	t.Helper()
+	if !bytes.HasPrefix(data, []byte("!<arch>\n")) {
+		t.Fatalf("not an ar archive")
+	}
+	var out []arMember
+	rest := data[8:]
+	for len(rest) > 0 {
+		if len(rest) < 60 || string(rest[58:60]) != "`\n" {
+			t.Fatalf("bad ar header %q", rest[:min(60, len(rest))])
+		}
+		size, err := strconv.Atoi(strings.TrimSpace(string(rest[48:58])))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, arMember{name: strings.TrimSpace(string(rest[0:16])), data: rest[60 : 60+size]})
+		rest = rest[60+size+size%2:]
+	}
+	return out
+}
+
+type tarEntry struct {
+	hdr  *tar.Header
+	data []byte
+}
+
+func readTarGz(t *testing.T, data []byte) map[string]tarEntry {
+	t.Helper()
+	gz, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(gz)
+	out := map[string]tarEntry{}
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return out
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(tr)
+		out[h.Name] = tarEntry{hdr: h, data: b}
+	}
+}
+
+// The .deb is laid out like tauri-bundler's: binaries in usr/bin, resources in
+// usr/lib/<productName> (Tauri's resource_dir for installed apps), libraries where
+// core.ResolveFramework finds them, a desktop entry and hicolor icons, plus control and
+// md5sums that match the payload.
+func TestBuildDebLayoutAndControl(t *testing.T) {
+	appDir, app := newInstallerFixture(t, "demo-app", "libx.so")
+	cfg := installerTestConfig()
+	t.Setenv("SOURCE_DATE_EPOCH", "1700000000")
+	debPath, err := buildDeb(appDir, t.TempDir(), cfg, app, "amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(debPath) != "Demo App_1.2.3_amd64.deb" {
+		t.Fatalf("deb name = %s", filepath.Base(debPath))
+	}
+	raw, err := os.ReadFile(debPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members := readAr(t, raw)
+	if len(members) != 3 || members[0].name != "debian-binary" || string(members[0].data) != "2.0\n" ||
+		members[1].name != "control.tar.gz" || members[2].name != "data.tar.gz" {
+		t.Fatalf("ar members = %v", members)
+	}
+	data := readTarGz(t, members[2].data)
+	want := map[string]int64{
+		"./usr/bin/demo-app":                                  0o755,
+		"./usr/bin/helper":                                    0o755,
+		"./usr/lib/Demo App/assets/data/a$b.txt":              0o644,
+		"./usr/lib/demo-app/libx.so":                          0o755,
+		"./usr/share/applications/demo-app.desktop":           0o644,
+		"./usr/share/icons/hicolor/32x32/apps/demo-app.png":   0o644,
+		"./usr/share/icons/hicolor/128x128/apps/demo-app.png": 0o644,
+	}
+	var files []string
+	for name, e := range data {
+		if e.hdr.Typeflag == tar.TypeReg {
+			files = append(files, name)
+		}
+		if e.hdr.Uid != 0 || e.hdr.Gid != 0 || e.hdr.ModTime.Unix() != 1700000000 {
+			t.Errorf("%s: uid/gid %d/%d mtime %d", name, e.hdr.Uid, e.hdr.Gid, e.hdr.ModTime.Unix())
+		}
+	}
+	if len(files) != len(want) {
+		t.Fatalf("data files = %v", files)
+	}
+	for name, mode := range want {
+		e, ok := data[name]
+		if !ok {
+			t.Fatalf("missing %s in %v", name, files)
+		}
+		if e.hdr.Mode != mode {
+			t.Errorf("%s mode = %o, want %o", name, e.hdr.Mode, mode)
+		}
+	}
+	for _, d := range []string{"./", "./usr/", "./usr/lib/", "./usr/lib/Demo App/assets/data/"} {
+		if e, ok := data[d]; !ok || e.hdr.Typeflag != tar.TypeDir {
+			t.Errorf("missing directory entry %s", d)
+		}
+	}
+	if string(data["./usr/lib/Demo App/assets/data/a$b.txt"].data) != "resource" {
+		t.Error("resource content changed")
+	}
+	desktop := string(data["./usr/share/applications/demo-app.desktop"].data)
+	for _, line := range []string{"Exec=demo-app\n", "Icon=demo-app\n", "Name=Demo App\n", "Comment=A demo\n", "Type=Application\n"} {
+		if !strings.Contains(desktop, line) {
+			t.Errorf("desktop entry lacks %q:\n%s", line, desktop)
+		}
+	}
+
+	control := readTarGz(t, members[1].data)
+	ctl := string(control["./control"].data)
+	for _, line := range []string{
+		"Package: demo-app\n", "Version: 1.2.3\n", "Architecture: amd64\n", "Maintainer: example\n",
+		"Section: utils\n", "Priority: optional\n", "Homepage: https://example.com/demo\n",
+		"Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libfoo1\n", "Description: A demo\n Line one\n .\n Line two\n",
+	} {
+		if !strings.Contains(ctl, line) {
+			t.Errorf("control lacks %q:\n%s", line, ctl)
+		}
+	}
+	sums := string(control["./md5sums"].data)
+	for name, e := range data {
+		if e.hdr.Typeflag != tar.TypeReg {
+			continue
+		}
+		sum := md5.Sum(e.data)
+		if !strings.Contains(sums, hex.EncodeToString(sum[:])+"  "+strings.TrimPrefix(name, "./")+"\n") {
+			t.Errorf("md5sums lacks %s:\n%s", name, sums)
+		}
+	}
+
+	// dpkg-deb (on Debian/Ubuntu hosts and CI) must accept the package.
+	if dpkg, err := exec.LookPath("dpkg-deb"); err == nil {
+		for _, args := range [][]string{{"--info", debPath}, {"--contents", debPath}} {
+			if out, err := exec.Command(dpkg, args...).CombinedOutput(); err != nil {
+				t.Fatalf("dpkg-deb %s: %v\n%s", args[0], err, out)
+			}
+		}
+		out, err := exec.Command(dpkg, "--field", debPath, "Package", "Version", "Architecture").CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "Package: demo-app") {
+			t.Fatalf("dpkg-deb --field: %v\n%s", err, out)
+		}
+	}
+}
+
+func TestLinuxInstallTreeRejectsCollisions(t *testing.T) {
+	appDir, app := newInstallerFixture(t, "demo-app", "libx.so")
+	cfg := installerTestConfig()
+	// productName equal to the binary name puts resources and libraries in one directory.
+	cfg.ProductName = "demo-app"
+	p := filepath.Join(app.dir, "libx.so")
+	writeTestFile(t, p, "clash")
+	if err := app.claims.claim(p, `bundle.resources "libx.so"`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := linuxInstallTree(appDir, cfg, app); err == nil || !strings.Contains(err.Error(), "/usr/lib/demo-app/libx.so") {
+		t.Fatalf("expected a collision error, got %v", err)
+	}
+}
+
+func TestDebPackageName(t *testing.T) {
+	for in, want := range map[string]string{
+		"Demo App": "demo-app", "MyApp": "my-app", "HTTPServer": "http-server", "app2Go": "app2-go",
+		"my_tool v2": "my-tool-v2", "Ünïcode Äpp": "ncode-pp",
+	} {
+		if got := debPackageName(in); got != want {
+			t.Errorf("debPackageName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRenderNSIS(t *testing.T) {
+	_, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
+	payload, err := windowsPayload(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(payload) != 4 {
+		t.Fatalf("payload = %+v (the portable .desktop entry must not be installed)", payload)
+	}
+	cfg := installerTestConfig()
+	cfg.Bundle.Copyright = "Line one\nLine \"two\"\t$x"
+	script, err := renderNSIS(cfg, app, payload, `C:\out\Demo App_1.2.3_x64-setup.exe`, `C:\tmp\icon.ico`, "x64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		// A raw line break would end the command and turn the rest into script.
+		`VIAddVersionKey "LegalCopyright" "Line one$\nLine $\"two$\"$\t$$x"`,
+		`SetShellVarContext current`,
+		`RequestExecutionLevel user`,
+		`InstallDir "$LOCALAPPDATA\${PRODUCTNAME}"`,
+		`!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Demo App"`,
+		`!define MANUPRODUCTKEY "Software\example\Demo App"`,
+		`VIProductVersion "1.2.3.0"`,
+		`SetOutPath "$INSTDIR\assets\data"`,
+		`File "/oname=a$$b.txt" "` + filepath.Join(app.dir, "assets", "data", "a$$b.txt") + `"`, // renderNSIS escapes; buildNSIS stages sources first
+		`Delete "$INSTDIR\assets\data\a$$b.txt"`,
+		`RMDir "$INSTDIR\assets\data"`,
+		`WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "1.2.3"`,
+		`WriteRegStr SHCTX "${UNINSTKEY}" "URLInfoAbout" "https://example.com/demo"`,
+		`!define MUI_ICON "C:\tmp\icon.ico"`,
+		`${GetOptions} $R0 "/UPDATE" $R1`,
+		`${GetOptions} $R0 "/R" $R1`,
+	} {
+		if !strings.Contains(script, line+"\n") {
+			t.Errorf("NSIS script lacks %q", line)
+		}
+	}
+	// Deeper directories are removed first.
+	if strings.Index(script, `RMDir "$INSTDIR\assets\data"`) > strings.Index(script, `RMDir "$INSTDIR\assets"`) {
+		t.Error("RMDir order must be deepest first")
+	}
+	for _, l := range strings.Split(script, "\n") {
+		if strings.HasPrefix(l, "Line ") {
+			t.Errorf("a config value broke out onto its own script line: %q", l)
+		}
+	}
+
+	// perMachine: Program Files, HKLM (SHCTX under SetShellVarContext all), elevation.
+	cfg.Bundle.Windows = &core.WindowsBundleConfig{NSIS: &core.NSISConfig{InstallMode: core.NSISInstallPerMachine}}
+	machine, err := renderNSIS(cfg, app, payload, `C:\out\x-setup.exe`, "", "x64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`RequestExecutionLevel admin`,
+		`InstallDir "$PROGRAMFILES64\${PRODUCTNAME}"`,
+		`SetShellVarContext all`,
+		`Function un.onInit`,
+		`  ReadRegStr $R9 HKLM "${MANUPRODUCTKEY}" ""`,
+	} {
+		if !strings.Contains(machine, line+"\n") {
+			t.Errorf("perMachine NSIS script lacks %q", line)
+		}
+	}
+	// 64-bit: HKLM keys go to the 64-bit view in both the installer and the uninstaller
+	// (tauri-bundler's SetContext), or they would land in WOW6432Node.
+	if n := strings.Count(machine, "  SetRegView 64\n"); n != 2 {
+		t.Errorf("perMachine x64 script has %d SetRegView 64 lines, want 2 (.onInit and un.onInit)", n)
+	}
+	if strings.Contains(machine, "InstallDirRegKey") {
+		t.Error("InstallDirRegKey reads the 32-bit view; the x64 script must read the install dir in .onInit")
+	}
+	if strings.Contains(machine, "$LOCALAPPDATA") || strings.Contains(machine, "RequestExecutionLevel user") || strings.Contains(machine, "SetShellVarContext current") {
+		t.Error("perMachine script still has currentUser settings")
+	}
+	if x86, _ := renderNSIS(cfg, app, payload, `C:\out\x-setup.exe`, "", "x86"); !strings.Contains(x86, `InstallDir "$PROGRAMFILES\${PRODUCTNAME}"`) ||
+		!strings.Contains(x86, `InstallDirRegKey HKLM "${MANUPRODUCTKEY}" ""`) || strings.Contains(x86, "SetRegView") {
+		t.Error("x86 perMachine must install in $PROGRAMFILES and keep the 32-bit registry view")
+	}
+	for mode, ok := range map[string]bool{"": true, "currentUser": true, "perMachine": true, "both": false, "PerMachine": false} {
+		cfg.Bundle.Windows.NSIS.InstallMode = mode
+		_, err := renderNSIS(cfg, app, payload, "x.exe", "", "x64")
+		if (err == nil) != ok {
+			t.Errorf("installMode %q: err = %v", mode, err)
+		}
+	}
+}
+
+func TestRenderWXSAndMSIVersion(t *testing.T) {
+	_, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
+	payload, err := windowsPayload(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := installerTestConfig()
+	cfg.ProductName = `Demo & "Co"`
+	src, err := renderWXS(cfg, app, payload, "1.2.3", "x64", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Product struct {
+			Name        string `xml:"Name,attr"`
+			UpgradeCode string `xml:"UpgradeCode,attr"`
+			Version     string `xml:"Version,attr"`
+		} `xml:"Product"`
+	}
+	if err := xml.Unmarshal([]byte(src), &doc); err != nil {
+		t.Fatalf("WiX source is not XML: %v\n%s", err, src)
+	}
+	if doc.Product.Name != cfg.ProductName || doc.Product.Version != "1.2.3" ||
+		doc.Product.UpgradeCode != uuidV5(uuidNamespaceDNS, cfg.ProductName+".exe.app.x64") {
+		t.Fatalf("product = %+v", doc.Product)
+	}
+	// bundle.windows.wix.upgradeCode replaces the derived GUID; braces are accepted like WiX.
+	cfg.Bundle.Windows = &core.WindowsBundleConfig{Wix: &core.WixConfig{UpgradeCode: "{2F5C1A9E-0B1D-4C7E-9F3A-6D8E2B4C1A70}"}}
+	custom, err := renderWXS(cfg, app, payload, "1.2.3", "x64", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(custom, `UpgradeCode="2F5C1A9E-0B1D-4C7E-9F3A-6D8E2B4C1A70"`) {
+		t.Error("wix.upgradeCode was not used")
+	}
+	cfg.Bundle.Windows.Wix.UpgradeCode = "not-a-guid"
+	if _, err := renderWXS(cfg, app, payload, "1.2.3", "x64", ""); err == nil {
+		t.Error("an invalid wix.upgradeCode was accepted")
+	}
+	cfg.Bundle.Windows = nil
+	if !strings.Contains(src, `Name="a$b.txt"`) {
+		t.Errorf("WiX File elements must carry the installed name:\n%s", src)
+	}
+	if n := strings.Count(src, "<File "); n != len(payload) {
+		t.Fatalf("%d File elements for %d payload files", n, len(payload))
+	}
+
+	for in, want := range map[string]string{"1.2.3": "1.2.3", "1.2.3-4": "1.2.3.4", "1.2.3+7": "1.2.3.7", "255.255.65535": "255.255.65535"} {
+		if got, err := msiVersion(in); err != nil || got != want {
+			t.Errorf("msiVersion(%q) = %q, %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"1.2.3-beta", "256.0.0", "1.2.3+70000", "1.2"} {
+		if _, err := msiVersion(bad); err == nil {
+			t.Errorf("msiVersion(%q) accepted", bad)
+		}
+	}
+}
+
+func TestUUIDv5(t *testing.T) {
+	// RFC 4122 v5 vector (Python's uuid docs): uuid5(NAMESPACE_DNS, "python.org").
+	if got := uuidV5(uuidNamespaceDNS, "python.org"); got != "886313e1-3b8a-5372-9b90-0c9aee199e5d" {
+		t.Fatalf("uuidV5 = %s", got)
+	}
+}
+
+func TestResolveInstallerTargets(t *testing.T) {
+	cfg := core.Config{Bundle: core.BundleConfig{Targets: core.BundleTargets{"all"}}}
+	for goos, want := range map[string]string{"linux": "deb,appimage", "windows": "nsis,msi", "darwin": "app,dmg"} {
+		got, err := resolveInstallerTargets(cfg, "", false, goos)
+		if err != nil || strings.Join(got, ",") != want {
+			t.Errorf("%s: %v %v", goos, got, err)
+		}
+	}
+	cfg.Bundle.Targets = core.BundleTargets{"deb", "nsis", "dmg"}
+	if got, _ := resolveInstallerTargets(cfg, "", false, "linux"); strings.Join(got, ",") != "deb" {
+		t.Errorf("config targets for another OS must be dropped: %v", got)
+	}
+	if got, _ := resolveInstallerTargets(cfg, "appimage", false, "linux"); strings.Join(got, ",") != "appimage" {
+		t.Errorf("--bundles must override bundle.targets: %v", got)
+	}
+	if _, err := resolveInstallerTargets(cfg, "msi", false, "linux"); err == nil {
+		t.Error("--bundles msi on linux must be an error")
+	}
+	if got, err := resolveInstallerTargets(cfg, "", true, "linux"); err != nil || len(got) != 0 {
+		t.Errorf("--no-bundle: %v %v", got, err)
+	}
+	if _, err := resolveInstallerTargets(cfg, "deb", true, "linux"); err == nil {
+		t.Error("--bundles with --no-bundle must be an error")
+	}
+	if _, err := resolveInstallerTargets(cfg, "rpm", false, "linux"); err == nil {
+		t.Error("rpm must be rejected")
+	}
+
+	// Settings a selected format cannot honour stop the build before it compiles.
+	bad := cfg
+	bad.Bundle.Windows = &core.WindowsBundleConfig{NSIS: &core.NSISConfig{InstallMode: "both"}, Wix: &core.WixConfig{UpgradeCode: "nope"}}
+	if _, err := resolveInstallerTargets(bad, "nsis", false, "windows"); err == nil || !strings.Contains(err.Error(), "installMode") {
+		t.Errorf("nsis with installMode both: err = %v", err)
+	}
+	if _, err := resolveInstallerTargets(bad, "msi", false, "windows"); err == nil || !strings.Contains(err.Error(), "upgradeCode") {
+		t.Errorf("msi with a bad upgradeCode: err = %v", err)
+	}
+	if _, err := resolveInstallerTargets(bad, "deb", false, "linux"); err != nil {
+		t.Errorf("Windows-only settings must not affect a .deb build: %v", err)
+	}
+	bad.Bundle.Linux = &core.LinuxBundleConfig{Deb: &core.DebConfig{Depends: []string{"libfoo\nEssential: yes"}}}
+	if _, err := resolveInstallerTargets(bad, "deb", false, "linux"); err == nil || !strings.Contains(err.Error(), "depends") {
+		t.Errorf("a depends entry with a line break: err = %v", err)
+	}
+}
+
+// With createUpdaterArtifacts the installer itself is the Tauri v2 updater artifact: the
+// .deb is signed and listed under linux-<arch>-deb, and Gouri's updater plugin finds it
+// and verifies its signature.
+func TestInstallersAreSignedUpdaterArtifacts(t *testing.T) {
+	pubkey := newUpdaterKeyEnv(t, "pw")
+	appDir, app := newInstallerFixture(t, "demo-app", "libx.so")
+	cfg := installerTestConfig()
+	cfg.Bundle.CreateUpdaterArtifacts = core.UpdaterArtifactsOn
+	cfg.Plugins = &core.PluginsConfig{Updater: &core.UpdaterPluginConfig{PubKey: pubkey}}
+	out := t.TempDir()
+	t.Setenv("GOARCH", "amd64")
+	built, rep, err := buildInstallers(appDir, out, cfg, app, "linux",
+		platformBuildOpts{installers: []string{core.BundleTargetDeb}, updater: updaterFlags{baseURL: "https://dl.example.com/1.2.3"}}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(built) != 1 || rep == nil || len(rep.Artifacts) != 1 || rep.Artifacts[0].SigPath != built[0]+".sig" {
+		t.Fatalf("built %v report %+v", built, rep)
+	}
+	var m updaterManifest
+	raw, err := os.ReadFile(filepath.Join(out, "latest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	entry, ok := m.Platforms["linux-x86_64-deb"]
+	if !ok || m.Platforms["linux-x86_64"] != entry || entry.URL != "https://dl.example.com/1.2.3/Demo%20App_1.2.3_amd64.deb" {
+		t.Fatalf("manifest = %s", raw)
+	}
+	if err := updater.VerifyMinisignFile(pubkey, built[0], entry.Signature); err != nil {
+		t.Fatalf("Gouri's updater rejects the .deb signature: %v", err)
+	}
+}
+
+func TestV1CompatibleListsArchiveNotInstaller(t *testing.T) {
+	dir := t.TempDir()
+	inst := filepath.Join(dir, "Demo App_1.2.3_x64-setup.exe")
+	writeTestFile(t, inst, "installer-bytes")
+	zipPath := strings.TrimSuffix(inst, ".exe") + ".nsis.zip"
+	if err := createSingleFileZip(inst, zipPath); err != nil {
+		t.Fatal(err)
+	}
+	tgz := filepath.Join(dir, "x.AppImage.tar.gz")
+	if err := createSingleFileTarGz(inst, tgz); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(tgz)
+	if e := readTarGz(t, raw); string(e[filepath.Base(inst)].data) != "installer-bytes" {
+		t.Fatalf("tar.gz entries = %v", e)
+	}
+	arts := []signedUpdaterArtifact{
+		{Path: inst, Installer: "nsis", signature: "S1", unlisted: true},
+		{Path: zipPath, Installer: "nsis", signature: "S2"},
+	}
+	manifest := filepath.Join(dir, "latest.json")
+	if err := writeUpdaterManifest(manifest, "1.2.3", "", "https://dl.example.com", "windows", "amd64", arts, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(manifest)
+	if !strings.Contains(string(data), "Demo%20App_1.2.3_x64-setup.nsis.zip") || strings.Contains(string(data), `"S1"`) {
+		t.Fatalf("v1Compatible manifest must list the archive only:\n%s", data)
+	}
+	if !strings.Contains(string(data), `"windows-x86_64-nsis"`) || !strings.Contains(string(data), `"windows-x86_64"`) {
+		t.Fatalf("manifest keys:\n%s", data)
+	}
+}
+
+func TestEncodeICORoundTrip(t *testing.T) {
+	appDir := t.TempDir()
+	writeTestPNG(t, filepath.Join(appDir, "icons", "icon.png"), 64)
+	_, images, err := loadWindowsIcon(appDir, []string{"icons/icon.png"})
+	if err != nil || len(images) == 0 {
+		t.Fatalf("load icon: %v", err)
+	}
+	back, err := parseICO(encodeICO(images))
+	if err != nil || len(back) != len(images) || !bytes.Equal(back[0].data, images[0].data) {
+		t.Fatalf("ico round trip: %v", err)
+	}
+}
+
+func TestStagePayloadUsesNeutralSourceNames(t *testing.T) {
+	_, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
+	payload, err := windowsPayload(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged, err := stagePayload(payload, filepath.Join(t.TempDir(), "payload"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, f := range staged {
+		if strings.ContainsAny(filepath.Base(f.src), "$ ") || f.rel != payload[i].rel {
+			t.Fatalf("staged %+v from %+v", f, payload[i])
+		}
+		a, _ := os.ReadFile(f.src)
+		b, _ := os.ReadFile(payload[i].src)
+		if !bytes.Equal(a, b) {
+			t.Fatalf("staged %s differs", f.rel)
+		}
+	}
+}

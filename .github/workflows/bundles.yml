@@ -30,3 +30,34 @@ jobs:
       - name: Updater signing interop (Tauri CLI keys, upstream verify code, gouri build artifacts)
         shell: bash
         run: bash scripts/updater_interop.sh
+
+  installers:
+    name: Installers built, installed and removed (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
+    env:
+      CGO_ENABLED: "0"
+      # CI only: lets the script launch the installed app with --smoke-test.
+      GOURI_GUI_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - name: Install AppImage and smoke-test tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools xvfb desktop-file-utils libwebkit2gtk-4.1-0 libgtk-3-0
+      - name: Install NSIS (Windows; WiX v3 is on the runner image)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          choco install nsis -y --no-progress
+          echo "C:\\Program Files (x86)\\NSIS" >> "$GITHUB_PATH"
+      - name: Build, install, probe and remove the installers
+        shell: bash
+        run: bash scripts/installers_smoke.sh

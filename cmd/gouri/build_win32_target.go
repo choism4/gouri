@@ -20,7 +20,8 @@ func resolveTargetOS() string {
 	return runtime.GOOS
 }
 
-func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, stdout io.Writer) error {
+func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, opts platformBuildOpts, stdout, stderr io.Writer) error {
+	jsonOut := opts.jsonOut
 	binaryName := sanitizeBinaryName(cfg.ProductName) + ".exe"
 	binaryPath := filepath.Join(resolvedOut, binaryName)
 
@@ -68,6 +69,11 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, 
 		return fmt.Errorf("stat built binary: %w", err)
 	}
 
+	installers, updRep, err := buildInstallers(absDir, resolvedOut, cfg, builtApp{dir: resolvedOut, binaryName: binaryName, claims: claims}, "windows", opts, stderr)
+	if err != nil {
+		return err
+	}
+
 	report := BuildReport{
 		ProductName:        cfg.ProductName,
 		Identifier:         cfg.Identifier,
@@ -80,6 +86,8 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, 
 		FrameworksBundled:  dllsBundled,
 		ResourcesBundled:   resourcesBundled,
 		SidecarsBundled:    sidecarsBundled,
+		Installers:         installers,
+		Updater:            updRep,
 		WindowsResources:   winResources,
 		IconBundled:        strings.HasPrefix(winResources, "icon "),
 	}
@@ -103,6 +111,10 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, 
 	if len(sidecarsBundled) > 0 {
 		fmt.Fprintf(stdout, "  Sidecars:  %s\n", strings.Join(sidecarsBundled, ", "))
 	}
+	for _, inst := range installers {
+		fmt.Fprintf(stdout, "  Installer: %s\n", inst)
+	}
+	printUpdaterReport(stdout, updRep)
 	fmt.Fprintf(stdout, "  Output:  %s\n", report.BundlePath)
 	fmt.Fprintf(stdout, "  Binary:  %s (%d bytes)\n", report.BinaryPath, report.BinaryBytes)
 	return nil

@@ -21,6 +21,9 @@ type baseDirEnv struct {
 	getenv     func(string) string
 	tempDir    func() string
 	executable func() (string, error)
+	stat       func(string) (os.FileInfo, error)
+	// productName selects Tauri's installed Linux resource layout (see defaultResourceDir).
+	productName string
 }
 
 // join, isAbs and clean apply the target OS's path rules, so the Linux and
@@ -55,7 +58,18 @@ func hostBaseDirEnv() baseDirEnv {
 		getenv:     os.Getenv,
 		tempDir:    os.TempDir,
 		executable: os.Executable,
+		stat:       os.Stat,
 	}
+}
+
+// TauriBaseDirOption configures NewTauriBaseDirResolver.
+type TauriBaseDirOption func(*baseDirEnv)
+
+// WithBaseDirProductName gives the resolver the app's productName, which Tauri's
+// resource_dir uses on Linux: a .deb or AppImage installs the executable in <prefix>/bin
+// and the resources in <prefix>/lib/<productName>.
+func WithBaseDirProductName(name string) TauriBaseDirOption {
+	return func(e *baseDirEnv) { e.productName = strings.TrimSpace(name) }
 }
 
 // NewTauriBaseDirResolver returns a BaseDirResolver that follows Tauri v2's
@@ -65,8 +79,11 @@ func hostBaseDirEnv() baseDirEnv {
 // the app directories are unknown instead of falling back to the shared base
 // directory, so app data can never land in (or be scoped to) another app's
 // directory. resourceDir overrides BaseDirResource when non-empty.
-func NewTauriBaseDirResolver(identifier, resourceDir string) BaseDirResolver {
+func NewTauriBaseDirResolver(identifier, resourceDir string, opts ...TauriBaseDirOption) BaseDirResolver {
 	env := hostBaseDirEnv()
+	for _, opt := range opts {
+		opt(&env)
+	}
 	return func(dir BaseDirectory) (string, error) {
 		return resolveTauriBaseDir(env, strings.TrimSpace(identifier), resourceDir, dir)
 	}
@@ -273,6 +290,20 @@ func defaultResourceDir(env baseDirEnv) (string, error) {
 		return "", codedErrf(ErrCodeUnknownPath, "resolve executable: %v", err)
 	}
 	binDir := filepath.Dir(exe)
+	if env.goos == "linux" && env.productName != "" {
+		// Tauri's resource_dir on Linux: a .deb installs the executable in /usr/bin and the
+		// resources in /usr/lib/<productName>, and an AppImage mirrors that under $APPDIR.
+		// Without that directory (the portable folder, gouri dev) resources sit next to the
+		// executable.
+		stat := env.stat
+		if stat == nil {
+			stat = os.Stat
+		}
+		installed := filepath.Join(binDir, "..", "lib", env.productName)
+		if info, err := stat(installed); err == nil && info.IsDir() {
+			return filepath.Clean(installed), nil
+		}
+	}
 	if env.goos == "darwin" && filepath.Base(binDir) == "MacOS" {
 		return filepath.Join(filepath.Dir(binDir), "Resources"), nil
 	}
