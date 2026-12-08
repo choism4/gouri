@@ -4,12 +4,10 @@ package plugin
 
 import (
 	"context"
-	"io"
+	"errors"
 	"net/url"
-	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -60,7 +58,7 @@ const linuxOpenFailWindow = 1500 * time.Millisecond
 // open::that_detached: the launched application must not be tied to the
 // request (no pipes it can hold open, no context-driven kill, its own
 // session). xdg-open itself usually exits within the fail window, so its exit
-// status and stderr are still reported; a launcher that keeps running (an
+// status is still reported; a launcher that keeps running (an
 // application passed as openWith) counts as launched.
 func runLinuxOpen(ctx context.Context, target, openWith, op string) error {
 	bin := "xdg-open"
@@ -77,20 +75,13 @@ func runLinuxOpen(ctx context.Context, target, openWith, op string) error {
 	if err := ctx.Err(); err != nil {
 		return codedErrf(ErrCodeInternal, "opener %s %q: %v", op, target, err)
 	}
-	errFile, err := os.CreateTemp("", "opener-stderr-*")
-	if err != nil {
-		return codedErrf(ErrCodeInternal, "opener %s: create stderr file: %v", op, err)
-	}
-	// Unlinked right away: the launcher keeps its descriptor, we keep ours to
-	// read a failure message.
-	_ = os.Remove(errFile.Name())
 	cmd := exec.Command(resolved, target)
-	cmd.Stdin = nil
-	cmd.Stdout = nil
-	cmd.Stderr = errFile
+	// Like the open crate's Stdio::null: the launched program may run for
+	// hours and must not hold any of our pipes or files. exec.Cmd opens
+	// /dev/null for nil stdio.
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
-		_ = errFile.Close()
 		return codedErrf(ErrCodeInternal, "opener %s %q: %v", op, target, err)
 	}
 	done := make(chan error, 1)
@@ -100,17 +91,11 @@ func runLinuxOpen(ctx context.Context, target, openWith, op string) error {
 	defer timer.Stop()
 	select {
 	case waitErr := <-done:
-		defer errFile.Close()
 		if waitErr == nil {
 			return nil
 		}
-		msg := ""
-		if _, err := errFile.Seek(0, io.SeekStart); err == nil {
-			raw, _ := io.ReadAll(io.LimitReader(errFile, 4096))
-			msg = strings.TrimSpace(string(raw))
-		}
-		if msg != "" {
-			return codedErrf(ErrCodeInternal, "opener %s %q: %v (%s)", op, target, waitErr, msg)
+		if meaning := xdgOpenExitMeaning(bin, waitErr); meaning != "" {
+			return codedErrf(ErrCodeInternal, "opener %s %q: %v (%s)", op, target, waitErr, meaning)
 		}
 		return codedErrf(ErrCodeInternal, "opener %s %q: %v", op, target, waitErr)
 	case <-timer.C:
@@ -118,9 +103,26 @@ func runLinuxOpen(ctx context.Context, target, openWith, op string) error {
 	}
 	// Still running: the launch went through. Keep reaping it in the
 	// background so it does not become a zombie.
-	go func() {
-		<-done
-		_ = errFile.Close()
-	}()
+	go func() { <-done }()
 	return nil
+}
+
+// xdgOpenExitMeaning explains xdg-open's documented exit codes; the launcher
+// writes no output we keep, so the status is what describes a failure.
+func xdgOpenExitMeaning(bin string, err error) string {
+	var exitErr *exec.ExitError
+	if bin != "xdg-open" || !errors.As(err, &exitErr) {
+		return ""
+	}
+	switch exitErr.ExitCode() {
+	case 1:
+		return "xdg-open: error in command line syntax"
+	case 2:
+		return "xdg-open: one of the files passed does not exist"
+	case 3:
+		return "xdg-open: a required tool could not be found"
+	case 4:
+		return "xdg-open: the action failed (no application could open the target)"
+	}
+	return ""
 }
