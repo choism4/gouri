@@ -1313,7 +1313,10 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	policy := w.app.getIPCPolicy()
 	ipcDisabled := w.disableIPC || (policy != nil && !policy.ShouldInjectBridge(w.id))
 
-	if settings, sErr := wv.GetSettings(); sErr == nil && settings != nil {
+	settings, sErr := wv.GetSettings()
+	if sErr != nil || settings == nil {
+		w.app.logger.Error("webview2_get_settings_failed", "window", w.id, "error", fmt.Sprint(sErr))
+	} else {
 		settings.PutIsScriptEnabled(true)
 		settings.PutIsWebMessageEnabled(!ipcDisabled)
 		settings.PutAreDefaultScriptDialogsEnabled(true)
