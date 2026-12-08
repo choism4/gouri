@@ -268,9 +268,9 @@ func RunDropTargetsChild() int {
 func hasSignalHandler(w *Window, signal string) bool {
 	r := w.libs.resolved
 	var (
-		signalLookup  func(name string, itype uintptr) uint32
-		typeFromInst  func(instance uintptr) uintptr
-		handlerFind   func(instance uintptr, mask int32, signalID uint32, detail uint32, closure, fn, data uintptr) uintptr
+		signalLookup func(name string, itype uintptr) uint32
+		typeFromInst func(instance uintptr) uintptr
+		handlerFind  func(instance uintptr, mask int32, signalID uint32, detail uint32, closure, fn, data uintptr) uintptr
 	)
 	purego.RegisterLibFunc(&signalLookup, r.GObject, "g_signal_lookup")
 	purego.RegisterLibFunc(&handlerFind, r.GObject, "g_signal_handler_find")
