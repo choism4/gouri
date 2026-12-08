@@ -126,9 +126,9 @@ func TestAddPendingRequiresSignedVersion(t *testing.T) {
 func TestSignedVersionParsing(t *testing.T) {
 	for comment, want := range map[string]string{
 		"timestamp:1\tfile:a.tar.gz\tversion:1.2.3": "1.2.3",
-		"version:0.1.0":                             "0.1.0",
-		"timestamp:1\tfile:version:9.9.9":           "",
-		"timestamp:1\tfile:a.tar.gz":                "",
+		"version:0.1.0":                   "0.1.0",
+		"timestamp:1\tfile:version:9.9.9": "",
+		"timestamp:1\tfile:a.tar.gz":      "",
 	} {
 		got, ok := SignedVersion(comment)
 		if got != want || ok != (want != "") {
