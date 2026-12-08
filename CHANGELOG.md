@@ -13,6 +13,14 @@ All notable changes to Gouri are documented in this file.
 - **Tray `Click` events now carry `position` and `rect`** (physical pixels, top-left origin) like Tauri's `TrayIconEvent`, and macOS tray icons keep their aspect ratio (max height 22pt) instead of being squashed to 18x18.
 - **macOS: global shortcuts already owned by another app registered "successfully" but never fired (`pkg/plugin/global_shortcut`).** `RegisterEventHotKey` is now called with `kEventHotKeyExclusive` like global-hotkey, and the conflict surfaces as an error wrapping `ErrShortcutAlreadyRegistered`.
 - **macOS: global shortcut `Pressed`/`Released` events could arrive out of order or duplicated (`pkg/plugin/global_shortcut`).** Each Carbon event started its own goroutine; events are now delivered in order on one goroutine, repeated presses without a release are dropped, and events that are not Gouri's are passed on with `eventNotHandledErr`.
+- **Windows: the process was not DPI aware (`pkg/runtime/windows`).** Windows were bitmap-stretched on scaled displays. The runtime now opts into per-monitor (V2) DPI awareness before the first window and applies `WM_DPICHANGED`'s suggested rectangle when a window moves between monitors.
+- **Windows: window geometry now follows the physical-pixel contract.** Inner/outer size and position getters, `SetSize` (inner), `SetPosition` (outer) and `SetMinSize` use physical pixels, the minimum size is converted from inner to outer with `AdjustWindowRectExForDpi`, and creation-time `WindowOptions` sizes stay logical and are scaled for the target monitor.
+- **Windows: keyboard focus never reached the web view.** Focus given to the window is now forwarded to WebView2 (`MoveFocus`), including focus held before the controller attached.
+- **Windows: `startDragging` ran a nested modal loop inside a WebView2 callback.** It now posts `WM_NCLBUTTONDOWN` with the cursor position, as tao does.
+- **Windows: large or failing custom-protocol request bodies were silently truncated.** Bodies over 64 MiB now get a 413 and read errors a 400, instead of the handler receiving partial data.
+- **Windows: COM out-parameters could be written to a moved goroutine stack.** All COM calls now force out-parameters onto the heap (`//go:uintptrescapes`), fixing lost event tokens and pointers when WebView2 calls back into Go mid-call.
+- **Windows: the window class had no icon.** Windows now use the executable's icon resource 32512 for the title bar and taskbar, falling back to the stock application icon.
+- Windows: the WebView2 status bar is disabled and wry's default `--disable-features` are passed; the ProcessFailed handler is released when a window closes during controller creation.
 
 ## [v0.4.1] - 2026-12-08
 

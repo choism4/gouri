@@ -1378,6 +1378,7 @@ func registerWin32WindowClasses() error {
 	winClassesOnce.Do(func() {
 		hInst := getModuleHandle()
 		cursor, _, _ := procLoadCursorW.Call(0, IDC_ARROW)
+		iconLarge, iconSmall := loadAppIcons(hInst)
 
 		mainClassName := utf16Ptr(gouriWindowClassName)
 		mainCls := WNDCLASSEXW{
@@ -1385,9 +1386,11 @@ func registerWin32WindowClasses() error {
 			Style:         CS_HREDRAW | CS_VREDRAW,
 			LpfnWndProc:   syscall.NewCallback(gouriWindowProc),
 			HInstance:     hInst,
+			HIcon:         iconLarge,
 			HCursor:       cursor,
 			HbrBackground: uintptr(COLOR_WINDOW + 1),
 			LpszClassName: mainClassName,
+			HIconSm:       iconSmall,
 		}
 		if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&mainCls))); atom == 0 {
 			runtime.KeepAlive(mainClassName)

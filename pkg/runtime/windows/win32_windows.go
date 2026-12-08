@@ -522,3 +522,42 @@ func extractDropFiles(hDrop uintptr) ([]string, DragDropPosition) {
 func comSyscall(fn uintptr, args ...uintptr) (r1, r2 uintptr, err syscall.Errno) {
 	return syscall.SyscallN(fn, args...)
 }
+
+var (
+	procLoadImageW = user32DLL.NewProc("LoadImageW")
+	procLoadIconW  = user32DLL.NewProc("LoadIconW")
+)
+
+const (
+	appIconResourceID = 32512 // IDI_APPLICATION slot; the bundler embeds the app icon here
+	imageIcon         = 1
+	lrShared          = 0x00008000
+	smCxIcon          = 11
+	smCyIcon          = 12
+	smCxSmIcon        = 49
+	smCySmIcon        = 50
+)
+
+// loadAppIcons returns the window class icons: the executable's icon resource
+// 32512 at the system large/small icon sizes (as tao does for Tauri-bundled exes),
+// or the stock application icon when the executable carries none.
+func loadAppIcons(hInst uintptr) (large, small uintptr) {
+	load := func(cxMetric, cyMetric uintptr) uintptr {
+		cx, _, _ := procGetSystemMetrics.Call(cxMetric)
+		cy, _, _ := procGetSystemMetrics.Call(cyMetric)
+		h, _, _ := procLoadImageW.Call(hInst, appIconResourceID, imageIcon, cx, cy, lrShared)
+		return h
+	}
+	large = load(smCxIcon, smCyIcon)
+	small = load(smCxSmIcon, smCySmIcon)
+	if large == 0 || small == 0 {
+		stock, _, _ := procLoadIconW.Call(0, appIconResourceID)
+		if large == 0 {
+			large = stock
+		}
+		if small == 0 {
+			small = stock
+		}
+	}
+	return large, small
+}
