@@ -96,6 +96,67 @@ export interface DirEntry {
   isSymlink: boolean;
 }
 
+export declare const SeekMode: {
+  readonly Start: 0;
+  readonly Current: 1;
+  readonly End: 2;
+};
+
+export type SeekModeValue = (typeof SeekMode)[keyof typeof SeekMode];
+
+export interface FileInfo {
+  isFile: boolean;
+  isDirectory: boolean;
+  isSymlink: boolean;
+  size: number;
+  mtime: Date | null;
+  atime: Date | null;
+  birthtime: Date | null;
+  readonly: boolean;
+  mode: number | null;
+}
+
+export interface RenameOptions {
+  oldPathBaseDir?: BaseDirectoryValue;
+  newPathBaseDir?: BaseDirectoryValue;
+}
+
+export interface StatOptions {
+  baseDir?: BaseDirectoryValue;
+}
+
+export interface OpenOptions {
+  read?: boolean;
+  write?: boolean;
+  append?: boolean;
+  truncate?: boolean;
+  create?: boolean;
+  createNew?: boolean;
+  mode?: number;
+  baseDir?: BaseDirectoryValue;
+}
+
+export declare class FileHandle {
+  readonly rid: number;
+  constructor(rid: number);
+  read(buffer: Uint8Array): Promise<number | null>;
+  write(data: Uint8Array): Promise<number>;
+  seek(offset: number, whence: SeekModeValue): Promise<number>;
+  stat(): Promise<FileInfo>;
+  close(): Promise<void>;
+}
+
+export function readFile(path: string, options?: ReadFileOptions): Promise<Uint8Array<ArrayBuffer>>;
+export function writeFile(
+  path: string,
+  data: Uint8Array | ArrayBuffer,
+  options?: WriteFileOptions
+): Promise<void>;
+export function rename(oldPath: string, newPath: string, options?: RenameOptions): Promise<void>;
+export function stat(path: string, options?: StatOptions): Promise<FileInfo>;
+export function lstat(path: string, options?: StatOptions): Promise<FileInfo>;
+export function open(path: string, options?: OpenOptions): Promise<FileHandle>;
+
 export function readTextFile(path: string, options?: ReadFileOptions): Promise<string>;
 
 export function writeTextFile(

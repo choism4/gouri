@@ -36,6 +36,8 @@ const (
 	CmdPathDocumentDir = "plugin:path|document_dir"
 	// CmdPathDownloadDir is the IPC command name for resolving the user's Downloads directory.
 	CmdPathDownloadDir = "plugin:path|download_dir"
+	// CmdPathRuntimeDir is the IPC command name for resolving the XDG/OS runtime directory.
+	CmdPathRuntimeDir = "plugin:path|runtime_dir"
 	// CmdPathResolveResource is the IPC command name for resolving a bundled resource path.
 	CmdPathResolveResource = "plugin:path|resolve_resource"
 )
@@ -120,6 +122,7 @@ func (p *PathPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdPathDesktopDir, p.handleDesktopDir)
 	b.Bind(CmdPathDocumentDir, p.handleDocumentDir)
 	b.Bind(CmdPathDownloadDir, p.handleDownloadDir)
+	b.Bind(CmdPathRuntimeDir, p.handleRuntimeDir)
 	b.Bind(CmdPathResolveResource, p.handleResolveResource)
 	return nil
 }
@@ -133,6 +136,13 @@ func (p *PathPlugin) handleHomeDir(_ context.Context, _ json.RawMessage) (any, e
 }
 
 func (p *PathPlugin) handleTempDir(_ context.Context, _ json.RawMessage) (any, error) {
+	return os.TempDir(), nil
+}
+
+func (p *PathPlugin) handleRuntimeDir(_ context.Context, _ json.RawMessage) (any, error) {
+	if xdg := strings.TrimSpace(os.Getenv("XDG_RUNTIME_DIR")); xdg != "" {
+		return xdg, nil
+	}
 	return os.TempDir(), nil
 }
 

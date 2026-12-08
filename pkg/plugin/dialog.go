@@ -60,10 +60,67 @@ type AskDialogOptions struct {
 
 // MessageDialogOptions configures plugin:dialog|message.
 type MessageDialogOptions struct {
-	Message string `json:"message"`
-	Title   string `json:"title,omitempty"`
-	Kind    string `json:"kind,omitempty"`
-	OKLabel string `json:"okLabel,omitempty"`
+	Message string          `json:"message"`
+	Title   string          `json:"title,omitempty"`
+	Kind    string          `json:"kind,omitempty"`
+	OKLabel string          `json:"okLabel,omitempty"`
+	Buttons json.RawMessage `json:"buttons,omitempty"`
+}
+
+// ResolveButtons returns the ordered button labels requested by MessageDialogOptions.
+func (o MessageDialogOptions) ResolveButtons() []string {
+	trimmed := bytes.TrimSpace(o.Buttons)
+	if len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		if trimmed[0] == '"' {
+			var preset string
+			if json.Unmarshal(trimmed, &preset) == nil {
+				switch preset {
+				case "Ok":
+					return []string{"Ok"}
+				case "OkCancel":
+					return []string{"Ok", "Cancel"}
+				case "YesNo":
+					return []string{"Yes", "No"}
+				case "YesNoCancel":
+					return []string{"Yes", "No", "Cancel"}
+				}
+			}
+		} else if trimmed[0] == '{' {
+			var obj struct {
+				OK     string `json:"ok"`
+				Yes    string `json:"yes"`
+				No     string `json:"no"`
+				Cancel string `json:"cancel"`
+			}
+			if json.Unmarshal(trimmed, &obj) == nil {
+				var out []string
+				if obj.OK != "" {
+					out = append(out, obj.OK)
+				}
+				if obj.Yes != "" {
+					out = append(out, obj.Yes)
+				}
+				if obj.No != "" {
+					out = append(out, obj.No)
+				}
+				if obj.Cancel != "" {
+					out = append(out, obj.Cancel)
+				}
+				if len(out) > 0 {
+					return out
+				}
+			}
+		}
+	}
+	if o.OKLabel != "" {
+		return []string{o.OKLabel}
+	}
+	return []string{"Ok"}
+}
+
+// ButtonsDialogBackend is an optional extension of AlertDialogBackend that returns the clicked button label.
+type ButtonsDialogBackend interface {
+	MessageWithButtons(ctx context.Context, opts MessageDialogOptions) (string, error)
 }
 
 // DialogBackend abstracts OS-native open/save dialog presentation for testing and platform isolation.
@@ -193,12 +250,25 @@ func (p *DialogPlugin) handleMessage(ctx context.Context, payload json.RawMessag
 	if err := decodeAlertPayload(payload, &opts, func(s string) { opts.Message = s }); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "dialog message options: %v", err)
 	}
+	hasButtons := len(bytes.TrimSpace(opts.Buttons)) > 0 && !bytes.Equal(bytes.TrimSpace(opts.Buttons), []byte("null"))
+	if hasButtons {
+		if bb, ok := p.backend.(ButtonsDialogBackend); ok {
+			return bb.MessageWithButtons(ctx, opts)
+		}
+	}
 	ab, ok := p.backend.(AlertDialogBackend)
 	if !ok {
 		return nil, codedErr(ErrCodeUnsupported, "dialog backend does not support message alerts")
 	}
 	if err := ab.Message(ctx, opts); err != nil {
 		return nil, err
+	}
+	if hasButtons {
+		buttons := opts.ResolveButtons()
+		if len(buttons) > 0 {
+			return buttons[0], nil
+		}
+		return "Ok", nil
 	}
 	return nil, nil
 }

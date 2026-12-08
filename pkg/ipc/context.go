@@ -1,13 +1,23 @@
 package ipc
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
 )
 
 type windowLabelContextKey struct{}
+type headersContextKey struct{}
+
+// BinaryResponseKey is the envelope key recognized by bridge.js to decode a base64 payload into an ArrayBuffer.
+const BinaryResponseKey = "__gouri_binary_b64__"
+
+// RawBodyKey is the envelope key emitted by bridge.js when invoke() receives an ArrayBuffer or TypedArray.
+const RawBodyKey = "__gouri_raw_b64__"
 
 // WithWindowLabel returns a derived context carrying the originating window label.
 // Blank labels normalize to core.DefaultWindowLabel.
@@ -42,4 +52,92 @@ func hasWindowLabel(ctx context.Context) bool {
 	}
 	label, ok := ctx.Value(windowLabelContextKey{}).(string)
 	return ok && strings.TrimSpace(label) != ""
+}
+
+// WithHeaders returns a derived context carrying normalized IPC request headers.
+func WithHeaders(ctx context.Context, headers map[string]string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if len(headers) == 0 {
+		return ctx
+	}
+	copied := make(map[string]string, len(headers))
+	for k, v := range headers {
+		trimmed := strings.TrimSpace(k)
+		if trimmed != "" {
+			copied[strings.ToLower(trimmed)] = v
+		}
+	}
+	if len(copied) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, headersContextKey{}, copied)
+}
+
+// HeadersFromContext returns a copy of the lowercase-keyed IPC request headers stored on ctx.
+func HeadersFromContext(ctx context.Context) map[string]string {
+	if ctx == nil {
+		return nil
+	}
+	headers, ok := ctx.Value(headersContextKey{}).(map[string]string)
+	if !ok || len(headers) == 0 {
+		return nil
+	}
+	copied := make(map[string]string, len(headers))
+	for k, v := range headers {
+		copied[k] = v
+	}
+	return copied
+}
+
+// HeaderFromContext looks up a single IPC request header case-insensitively.
+func HeaderFromContext(ctx context.Context, name string) (string, bool) {
+	if ctx == nil {
+		return "", false
+	}
+	headers, ok := ctx.Value(headersContextKey{}).(map[string]string)
+	if !ok || len(headers) == 0 {
+		return "", false
+	}
+	val, exists := headers[strings.ToLower(strings.TrimSpace(name))]
+	return val, exists
+}
+
+// BinaryResponse wraps raw bytes so bridge.js resolves the JS invoke() promise to an ArrayBuffer.
+func BinaryResponse(data []byte) map[string]string {
+	return map[string]string{
+		BinaryResponseKey: base64.StdEncoding.EncodeToString(data),
+	}
+}
+
+// DecodeRawBody extracts raw binary bytes from an invoke() payload sent as an ArrayBuffer/TypedArray
+// (encoded as {"__gouri_raw_b64__": "..."} by bridge.js) or as a JSON byte array ([0..255]).
+func DecodeRawBody(args json.RawMessage) ([]byte, bool) {
+	trimmed := bytes.TrimSpace(args)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, false
+	}
+	if trimmed[0] == '{' {
+		var envelope map[string]json.RawMessage
+		if err := json.Unmarshal(trimmed, &envelope); err == nil && len(envelope) == 1 {
+			if rawB64, ok := envelope[RawBodyKey]; ok {
+				var encoded string
+				if err := json.Unmarshal(rawB64, &encoded); err == nil {
+					decoded, err := base64.StdEncoding.DecodeString(encoded)
+					if err == nil {
+						return decoded, true
+					}
+				}
+			}
+		}
+		return nil, false
+	}
+	if trimmed[0] == '[' {
+		var vals []uint8
+		if err := json.Unmarshal(trimmed, &vals); err == nil {
+			return vals, true
+		}
+	}
+	return nil, false
 }

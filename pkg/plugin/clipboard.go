@@ -16,7 +16,14 @@ const (
 	CmdClipboardWriteText = "plugin:clipboard|writeText"
 	// CmdClipboardReadText is the IPC command name for reading UTF-8 text from the clipboard.
 	CmdClipboardReadText = "plugin:clipboard|readText"
+	// CmdClipboardWriteHTML is the IPC command name for writing HTML (and optional fallback text) to the clipboard.
+	CmdClipboardWriteHTML = "plugin:clipboard|writeHtml"
 )
+
+// ClipboardHTMLBackend is an optional extension of ClipboardBackend for writing HTML pasteboard data.
+type ClipboardHTMLBackend interface {
+	WriteHTML(ctx context.Context, html, altText string) error
+}
 
 // ClipboardBackend abstracts system pasteboard text operations.
 type ClipboardBackend interface {
@@ -81,6 +88,8 @@ func (p *ClipboardPlugin) registerOn(b CommandBinder) error {
 	}
 	b.Bind(CmdClipboardWriteText, p.handleWriteText)
 	b.Bind(CmdClipboardReadText, p.handleReadText)
+	b.Bind(CmdClipboardWriteHTML, p.handleWriteHTML)
+	b.Bind("plugin:clipboard|write_html", p.handleWriteHTML)
 	return nil
 }
 
@@ -108,6 +117,39 @@ func (p *ClipboardPlugin) handleReadText(ctx context.Context, payload json.RawMe
 		}
 	}
 	return p.backend.ReadText(ctx)
+}
+
+type writeHTMLArgs struct {
+	HTML    *string `json:"html"`
+	AltText string  `json:"altText,omitempty"`
+}
+
+func (p *ClipboardPlugin) handleWriteHTML(ctx context.Context, payload json.RawMessage) (any, error) {
+	trimmed := bytes.TrimSpace(payload)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, codedErr(ErrCodeInvalidArgs, "clipboard writeHtml requires html")
+	}
+	var args writeHTMLArgs
+	if err := json.Unmarshal(trimmed, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "clipboard writeHtml payload: %v", err)
+	}
+	if args.HTML == nil {
+		return nil, codedErr(ErrCodeInvalidArgs, "clipboard writeHtml requires \"html\" field")
+	}
+	if hb, ok := p.backend.(ClipboardHTMLBackend); ok {
+		if err := hb.WriteHTML(ctx, *args.HTML, args.AltText); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+	fallback := args.AltText
+	if fallback == "" {
+		fallback = *args.HTML
+	}
+	if err := p.backend.WriteText(ctx, fallback); err != nil {
+		return nil, err
+	}
+	return nil, nil
 }
 
 func decodeWriteTextPayload(payload json.RawMessage) (string, error) {

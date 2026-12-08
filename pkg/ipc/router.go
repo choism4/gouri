@@ -132,15 +132,19 @@ func (r *Router) HandleRaw(ctx context.Context, raw []byte) core.InvokeResponse 
 	if err := json.Unmarshal(trimmed, &req); err != nil {
 		return codedErrorResponse(req.ID, ErrCodeInvalidJSON, err.Error())
 	}
-	if !hasWindowLabel(ctx) {
-		var envelope struct {
-			WindowLabel string `json:"windowLabel"`
-		}
-		if json.Unmarshal(trimmed, &envelope) == nil {
+	var envelope struct {
+		WindowLabel string            `json:"windowLabel"`
+		Headers     map[string]string `json:"headers"`
+	}
+	if json.Unmarshal(trimmed, &envelope) == nil {
+		if !hasWindowLabel(ctx) {
 			ctx = WithWindowLabel(ctx, envelope.WindowLabel)
-		} else {
-			ctx = WithWindowLabel(ctx, "")
 		}
+		if len(envelope.Headers) > 0 {
+			ctx = WithHeaders(ctx, envelope.Headers)
+		}
+	} else if !hasWindowLabel(ctx) {
+		ctx = WithWindowLabel(ctx, "")
 	}
 	return r.Handle(ctx, req)
 }

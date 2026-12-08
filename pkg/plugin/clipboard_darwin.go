@@ -9,7 +9,10 @@ import (
 	pureobjc "github.com/ebitengine/purego/objc"
 )
 
-const nsPasteboardTypeString = "public.utf8-plain-text"
+const (
+	nsPasteboardTypeString = "public.utf8-plain-text"
+	nsPasteboardTypeHTML   = "public.html"
+)
 
 type darwinClipboardBackend struct {
 	pasteboardID pureobjc.ID
@@ -66,6 +69,31 @@ func (b *darwinClipboardBackend) WriteText(_ context.Context, text string) error
 		ret := pb.Send(objc.Sel("setString:forType:"), objc.NSString(text), objc.NSString(nsPasteboardTypeString))
 		if uint8(ret) == 0 {
 			writeErr = codedErr(ErrCodeInternal, "NSPasteboard setString:forType: returned NO")
+		}
+	})
+	return writeErr
+}
+
+func (b *darwinClipboardBackend) WriteHTML(_ context.Context, html, altText string) error {
+	if err := objc.LoadFrameworks(); err != nil {
+		return codedErrf(ErrCodeInternal, "load macOS frameworks: %v", err)
+	}
+
+	var writeErr error
+	objc.DispatchMainSync(func() {
+		pb, err := b.resolvePasteboard()
+		if err != nil {
+			writeErr = err
+			return
+		}
+		pb.Send(objc.Sel("clearContents"))
+		ret := pb.Send(objc.Sel("setString:forType:"), objc.NSString(html), objc.NSString(nsPasteboardTypeHTML))
+		if uint8(ret) == 0 {
+			writeErr = codedErr(ErrCodeInternal, "NSPasteboard setString:forType: (html) returned NO")
+			return
+		}
+		if altText != "" {
+			_ = pb.Send(objc.Sel("setString:forType:"), objc.NSString(altText), objc.NSString(nsPasteboardTypeString))
 		}
 	})
 	return writeErr

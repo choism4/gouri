@@ -161,17 +161,25 @@ func (b *darwinDialogBackend) Ask(_ context.Context, opts AskDialogOptions) (boo
 	return confirmed, nil
 }
 
-func (b *darwinDialogBackend) Message(_ context.Context, opts MessageDialogOptions) error {
+func (b *darwinDialogBackend) Message(ctx context.Context, opts MessageDialogOptions) error {
+	_, err := b.MessageWithButtons(ctx, opts)
+	return err
+}
+
+func (b *darwinDialogBackend) MessageWithButtons(_ context.Context, opts MessageDialogOptions) (string, error) {
 	if err := objc.LoadFrameworks(); err != nil {
-		return codedErrf(ErrCodeInternal, "load macOS frameworks: %v", err)
+		return "", codedErrf(ErrCodeInternal, "load macOS frameworks: %v", err)
 	}
 
-	okLabel := strings.TrimSpace(opts.OKLabel)
-	if okLabel == "" {
-		okLabel = "OK"
+	buttons := opts.ResolveButtons()
+	if len(buttons) == 0 {
+		buttons = []string{"OK"}
 	}
 
-	var alertErr error
+	var (
+		selected string
+		alertErr error
+	)
 	objc.DispatchMainSync(func() {
 		alertCls := objc.Class("NSAlert")
 		if alertCls == 0 {
@@ -185,10 +193,22 @@ func (b *darwinDialogBackend) Message(_ context.Context, opts MessageDialogOptio
 		}
 		defer objc.Release(alert)
 
-		configureNSAlert(alert, opts.Title, opts.Message, opts.Kind, okLabel)
-		_ = objc.SendUintptr(alert, objc.Sel("runModal"))
+		configureNSAlert(alert, opts.Title, opts.Message, opts.Kind, buttons...)
+		resp := objc.SendUintptr(alert, objc.Sel("runModal"))
+		if resp >= nsAlertFirstButtonReturn {
+			idx := int(resp - nsAlertFirstButtonReturn)
+			if idx >= 0 && idx < len(buttons) {
+				selected = buttons[idx]
+			}
+		}
 	})
-	return alertErr
+	if alertErr != nil {
+		return "", alertErr
+	}
+	if selected == "" {
+		selected = buttons[len(buttons)-1]
+	}
+	return selected, nil
 }
 
 func configureNSAlert(alert pureobjc.ID, title, message, kind string, buttons ...string) {

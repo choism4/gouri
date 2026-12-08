@@ -34,6 +34,28 @@ const (
 	CmdFSReadDir = "plugin:fs|readDir"
 	// CmdFSCopyFile is the IPC command name for copying a file.
 	CmdFSCopyFile = "plugin:fs|copyFile"
+	// CmdFSReadFile is the IPC command name for reading raw binary bytes from a file.
+	CmdFSReadFile = "plugin:fs|readFile"
+	// CmdFSWriteFile is the IPC command name for writing raw binary bytes to a file.
+	CmdFSWriteFile = "plugin:fs|writeFile"
+	// CmdFSRename is the IPC command name for renaming/moving a file or directory.
+	CmdFSRename = "plugin:fs|rename"
+	// CmdFSStat is the IPC command name for reading file metadata following symlinks.
+	CmdFSStat = "plugin:fs|stat"
+	// CmdFSLstat is the IPC command name for reading file metadata without following symlinks.
+	CmdFSLstat = "plugin:fs|lstat"
+	// CmdFSOpen opens a file handle and returns its resource ID.
+	CmdFSOpen = "plugin:fs|open"
+	// CmdFSRead reads bytes from an open file handle.
+	CmdFSRead = "plugin:fs|read"
+	// CmdFSWrite writes bytes to an open file handle.
+	CmdFSWrite = "plugin:fs|write"
+	// CmdFSSeek repositions the cursor of an open file handle.
+	CmdFSSeek = "plugin:fs|seek"
+	// CmdFSFstat returns metadata for an open file handle.
+	CmdFSFstat = "plugin:fs|fstat"
+	// CmdFSClose closes an open file handle.
+	CmdFSClose = "plugin:fs|close"
 	// CmdFSWatch starts a debounced filesystem watcher on one or more paths.
 	CmdFSWatch = "plugin:fs|watch"
 	// CmdFSWatchImmediate starts an immediate (non-debounced) filesystem watcher.
@@ -114,6 +136,10 @@ type FSPlugin struct {
 	watchMu     sync.Mutex
 	nextWatchID atomic.Uint64
 	watchers    map[uint64]*fsWatcherHandle
+
+	fileMu      sync.Mutex
+	nextFileRID atomic.Uint64
+	openFiles   map[uint64]*os.File
 }
 
 // NewFSPlugin creates an FSPlugin configured with opts.
@@ -163,6 +189,19 @@ func (p *FSPlugin) registerOn(b CommandBinder) error {
 	b.Bind("plugin:fs|read_text_file", p.handleReadTextFile)
 	b.Bind(CmdFSWriteTextFile, p.handleWriteTextFile)
 	b.Bind("plugin:fs|write_text_file", p.handleWriteTextFile)
+	b.Bind(CmdFSReadFile, p.handleReadFile)
+	b.Bind("plugin:fs|read_file", p.handleReadFile)
+	b.Bind(CmdFSWriteFile, p.handleWriteFile)
+	b.Bind("plugin:fs|write_file", p.handleWriteFile)
+	b.Bind(CmdFSRename, p.handleRename)
+	b.Bind(CmdFSStat, p.handleStat)
+	b.Bind(CmdFSLstat, p.handleLstat)
+	b.Bind(CmdFSOpen, p.handleOpen)
+	b.Bind(CmdFSRead, p.handleReadHandle)
+	b.Bind(CmdFSWrite, p.handleWriteHandle)
+	b.Bind(CmdFSSeek, p.handleSeekHandle)
+	b.Bind(CmdFSFstat, p.handleFstatHandle)
+	b.Bind(CmdFSClose, p.handleCloseHandle)
 	b.Bind(CmdFSExists, p.handleExists)
 	b.Bind(CmdFSMkdir, p.handleMkdir)
 	b.Bind(CmdFSRemove, p.handleRemove)

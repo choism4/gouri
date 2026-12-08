@@ -59,8 +59,8 @@
           };
 
     global.__TAURI_INTERNALS__ = {
-      invoke: function invoke(cmd, args) {
-        return internalsObj.invoke(cmd, args);
+      invoke: function invoke(cmd, args, options) {
+        return internalsObj.invoke(cmd, args, options);
       },
       transformCallback: transformCallback,
       convertFileSrc: convertFileSrc,
@@ -103,8 +103,64 @@
     return url;
   }
 
+  function encodeBytesBase64(bytes) {
+    var chunkSize = 0x8000;
+    var parts = [];
+    for (var i = 0; i < bytes.length; i += chunkSize) {
+      var sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+      parts.push(String.fromCharCode.apply(null, sub));
+    }
+    return btoa(parts.join(""));
+  }
+
+  function decodeBase64ToArrayBuffer(b64) {
+    if (!b64) {
+      return new ArrayBuffer(0);
+    }
+    var bin = atob(b64);
+    var len = bin.length;
+    var out = new Uint8Array(len);
+    for (var i = 0; i < len; i++) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out.buffer;
+  }
+
+  function normalizeHeaders(raw) {
+    if (!raw) {
+      return null;
+    }
+    var out = {};
+    var hasAny = false;
+    if (typeof Headers !== "undefined" && raw instanceof Headers) {
+      raw.forEach(function (val, key) {
+        out[String(key)] = String(val);
+        hasAny = true;
+      });
+    } else if (Array.isArray(raw)) {
+      for (var i = 0; i < raw.length; i++) {
+        var entry = raw[i];
+        if (Array.isArray(entry) && entry.length >= 2) {
+          out[String(entry[0])] = String(entry[1]);
+          hasAny = true;
+        }
+      }
+    } else if (typeof raw === "object") {
+      var keys = Object.keys(raw);
+      for (var j = 0; j < keys.length; j++) {
+        var k = keys[j];
+        if (raw[k] !== undefined && raw[k] !== null) {
+          out[String(k)] = String(raw[k]);
+          hasAny = true;
+        }
+      }
+    }
+    return hasAny ? out : null;
+  }
+
   var internals = {
     binaryBase: "gouri://localhost/binary",
+    decodeBinary: decodeBase64ToArrayBuffer,
 
     currentWindowLabel: function currentWindowLabel() {
       return typeof global.__GOURI_WINDOW_LABEL__ === "string" && global.__GOURI_WINDOW_LABEL__
@@ -116,7 +172,7 @@
       return internals.currentWindowLabel();
     },
 
-    invoke: function invoke(cmd, args) {
+    invoke: function invoke(cmd, args, options) {
       if (typeof cmd !== "string" || cmd.length === 0) {
         return Promise.reject(
           new Error("ERR_INVALID_ARGS: command must be a non-empty string")
@@ -145,8 +201,22 @@
             cmd: cmd,
             windowLabel: internals.currentWindowLabel(),
           };
-          if (args !== undefined) {
+          if (args instanceof ArrayBuffer) {
+            message.args = { __gouri_raw_b64__: encodeBytesBase64(new Uint8Array(args)) };
+          } else if (ArrayBuffer.isView(args)) {
+            message.args = {
+              __gouri_raw_b64__: encodeBytesBase64(
+                new Uint8Array(args.buffer, args.byteOffset, args.byteLength)
+              ),
+            };
+          } else if (args !== undefined) {
             message.args = args;
+          }
+          if (options && typeof options === "object" && options.headers) {
+            var hdrs = normalizeHeaders(options.headers);
+            if (hdrs) {
+              message.headers = hdrs;
+            }
           }
           webkit.messageHandlers.gouri.postMessage(JSON.stringify(message));
         } catch (err) {
@@ -166,7 +236,16 @@
       }
       pending.delete(resp.id);
       if (resp.ok) {
-        entry.resolve(resp.data === undefined ? null : resp.data);
+        if (
+          resp.data &&
+          typeof resp.data === "object" &&
+          !Array.isArray(resp.data) &&
+          typeof resp.data.__gouri_binary_b64__ === "string"
+        ) {
+          entry.resolve(decodeBase64ToArrayBuffer(resp.data.__gouri_binary_b64__));
+        } else {
+          entry.resolve(resp.data === undefined ? null : resp.data);
+        }
       } else {
         entry.reject(new Error(resp.error || "ERR_UNKNOWN: IPC call failed"));
       }

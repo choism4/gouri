@@ -17,6 +17,11 @@
       "import": "./core.js",
       "default": "./core.js"
     },
+    "./dpi": {
+      "types": "./dpi.d.ts",
+      "import": "./dpi.js",
+      "default": "./dpi.js"
+    },
     "./event": {
       "types": "./event.d.ts",
       "import": "./event.js",
@@ -131,6 +136,7 @@
   "typesVersions": {
     "*": {
       "core": ["./core.d.ts"],
+      "dpi": ["./dpi.d.ts"],
       "event": ["./event.d.ts"],
       "window": ["./window.d.ts"],
       "webviewWindow": ["./webviewWindow.d.ts"],

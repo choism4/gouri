@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -59,6 +60,19 @@ func FormatChannelCallJS(id uint64, payload any) (string, error) {
 		return "", fmt.Errorf("%s: marshal channel payload: %w", ErrCodeInternal, err)
 	}
 	return fmt.Sprintf(`(function(){var cb=window["__gouri_cb_%d"];if(typeof cb==="function"){cb(%s);}})();`, id, encoded), nil
+}
+
+// FormatChannelBinaryCallJS formats a safe JavaScript snippet that decodes raw bytes
+// into an ArrayBuffer and invokes window["__gouri_cb_<id>"](buffer) if registered.
+func FormatChannelBinaryCallJS(id uint64, data []byte) (string, error) {
+	if id == 0 {
+		return "", fmt.Errorf("%s: channel ID must be positive", ErrCodeInvalidArgs)
+	}
+	b64JSON, err := marshalSafeJSJSON(base64.StdEncoding.EncodeToString(data))
+	if err != nil {
+		return "", fmt.Errorf("%s: marshal binary channel payload: %w", ErrCodeInternal, err)
+	}
+	return fmt.Sprintf(`(function(){var cb=window["__gouri_cb_%d"];if(typeof cb==="function"){var dec=window.__GOURI_INTERNALS__&&window.__GOURI_INTERNALS__.decodeBinary;cb(typeof dec==="function"?dec(%s):%s);}})();`, id, b64JSON, b64JSON), nil
 }
 
 // Channel pushes typed streaming chunks to a frontend "__CHANNEL__:<id>" callback
