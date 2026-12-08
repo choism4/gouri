@@ -29,6 +29,21 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 
 ## Public verifiable migrations (clone & verify)
 
+### OpenPencil (`open-pencil/open-pencil`, 10.4k★ MIT open-source Figma alternative)
+
+We migrated [`open-pencil/open-pencil`](https://github.com/open-pencil/open-pencil) (57 macOS Tauri commands, Vue + CanvasKit WebGL/WASM design editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) with **0 lines changed in `src/`** and **57/57 commands ported** (including native menus via `pkg/plugin/menu`, Minisign updater via `pkg/plugin/updater`, 522 macOS system fonts, `.fig` zstd compression, and binary IPC channels):
+
+![OpenPencil running live on macOS WKWebView with Pure Go Gouri v0.3.0](docs/assets/open-pencil-gouri-live.png)
+
+| Metric (Apple M4 Pro, unthrottled 12-core) | Rust Tauri v2 | Gouri `v0.3.0` (`CGO_ENABLED=0`) | Delta |
+| --- | ---: | ---: | --- |
+| Clean release build (stripped) | `236.87 s` | **`4.01 s`** | **`59.1×` faster** |
+| Clean debug build | `56.66 s` | **`4.20 s`** | **`13.5×` faster** |
+| 1-line incremental rebuild | `3.32 s` | **`0.54 s`** | **`6.1×` faster** |
+| 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `134.5 GiB` | **`256.1 MiB`** | **`538×` less disk** |
+| Stripped release binary | `12.65 MiB` | **`8.11 MiB`** | **`1.56×` smaller** |
+| Command & UI parity | `57` commands | **`57/57` ported · `0` `src/` edits** | Zero UI rewrite |
+
 ### NeoHtop (`Abdenasser/neohtop`, 9.6k★ MIT Tauri v2 app)
 
 We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Tauri commands, SvelteKit + real-time CPU/Memory/GPU/Process telemetry) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) with **0 lines changed in `src/`** and **18/18 commands ported** (including Mach/libproc telemetry, IOKit Apple Silicon GPU stats, `NSWorkspace` native app icons, and `NSStatusBar` tray companion):
