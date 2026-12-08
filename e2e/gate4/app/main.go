@@ -413,19 +413,20 @@ func main() {
 
 	workDir := flag.String("workdir", "", "scratch directory for downloads and served files (required)")
 	dragDropDisabled := flag.Bool("drag-drop-disabled", false, "open the main window with dragDropEnabled: false")
+	withGlobalTauri := flag.Bool("with-global-tauri", false, "set app.withGlobalTauri (window.__TAURI__)")
 	flag.Parse()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if *workDir == "" {
 		logger.Error("missing_workdir")
 		os.Exit(2)
 	}
-	if err := run(*workDir, *dragDropDisabled, logger); err != nil {
+	if err := run(*workDir, *dragDropDisabled, *withGlobalTauri, logger); err != nil {
 		logger.Error("gate4_app_failed", "error", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(workDir string, dragDropDisabled bool, logger *slog.Logger) error {
+func run(workDir string, dragDropDisabled, withGlobalTauri bool, logger *slog.Logger) error {
 	workDir, err := filepath.Abs(workDir)
 	if err != nil {
 		return err
@@ -444,6 +445,13 @@ func run(workDir string, dragDropDisabled bool, logger *slog.Logger) error {
 		// Set dragDropEnabled through the JSON config, not the Go field, so the
 		// app still builds against older pkg/ trees (the v0.4.0 crash check).
 		if rawConfig, err = withDragDropDisabled(rawConfig); err != nil {
+			return err
+		}
+	}
+	if withGlobalTauri {
+		// Through the JSON config, like dragDropEnabled, so the harness still
+		// builds against older pkg/ trees.
+		if rawConfig, err = withAppKey(rawConfig, "withGlobalTauri", true); err != nil {
 			return err
 		}
 	}
@@ -651,6 +659,20 @@ func withDragDropDisabled(config []byte) ([]byte, error) {
 			win["dragDropEnabled"] = false
 		}
 	}
+	return json.Marshal(doc)
+}
+
+// withAppKey sets app.<key> in the JSON config.
+func withAppKey(config []byte, key string, value any) ([]byte, error) {
+	var doc map[string]any
+	if err := json.Unmarshal(config, &doc); err != nil {
+		return nil, fmt.Errorf("parse embedded config: %w", err)
+	}
+	app, ok := doc["app"].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("embedded config has no app object")
+	}
+	app[key] = value
 	return json.Marshal(doc)
 }
 

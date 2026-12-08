@@ -5,6 +5,7 @@ package gate4
 import (
 	"math"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -76,5 +77,53 @@ func TestCursorPositionFollowsPointer(t *testing.T) {
 			return math.Abs(got.X-wantX) <= 2 && math.Abs(got.Y-wantY) <= 2
 		})
 	}
+	a.AssertAlive()
+}
+
+// globalTauriReport is what the page's globalTauri handler returns.
+type globalTauriReport struct {
+	Present bool     `json:"present"`
+	Keys    []string `json:"keys"`
+	Plugins []string `json:"plugins"`
+	Label   string   `json:"label"`
+	Title   string   `json:"title"`
+	IsTauri bool     `json:"isTauri"`
+	Error   string   `json:"error"`
+}
+
+// TestGlobalTauriAbsentByDefault: without app.withGlobalTauri,
+// window.__TAURI__ stays undefined, as in Tauri.
+func TestGlobalTauriAbsentByDefault(t *testing.T) {
+	a := LaunchWithoutInput(t)
+	var r globalTauriReport
+	a.Page("main", "globalTauri", nil, &r)
+	if r.Present {
+		t.Fatalf("window.__TAURI__ is defined without app.withGlobalTauri: %+v", r)
+	}
+	a.AssertAlive()
+}
+
+// TestGlobalTauri launches the app with app.withGlobalTauri and uses
+// window.__TAURI__ from the page like a script without a bundler: Tauri's core
+// namespaces and the plugins are there, and calls reach the app.
+func TestGlobalTauri(t *testing.T) {
+	a := launch(t, nil, "-with-global-tauri")
+	since := a.Mark()
+	var r globalTauriReport
+	a.Page("main", "globalTauri", nil, &r)
+	if r.Error != "" || !r.Present {
+		t.Fatalf("window.__TAURI__ with app.withGlobalTauri: %+v", r)
+	}
+	want := []string{"app", "core", "dpi", "event", "menu", "path", "tray", "webview", "webviewWindow", "window"}
+	if strings.Join(r.Keys, ",") != strings.Join(want, ",") {
+		t.Errorf("Object.keys(window.__TAURI__) = %v, want %v", r.Keys, want)
+	}
+	if len(r.Plugins) != 11 {
+		t.Errorf("plugin namespaces present = %v, want all 11 checked", r.Plugins)
+	}
+	if r.Label != "main" || r.Title == "" || !r.IsTauri {
+		t.Errorf("window.__TAURI__ calls: label %q, title %q, isTauri %v", r.Label, r.Title, r.IsTauri)
+	}
+	a.WaitObsSince(since, "main", "global-tauri.invoke", nil, 5*time.Second)
 	a.AssertAlive()
 }
