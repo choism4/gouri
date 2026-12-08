@@ -36,6 +36,8 @@ type Window struct {
 	minWidth   int
 	minHeight  int
 	minLogical bool
+	// dragDropEnabled is fixed at creation (Tauri dragDropEnabled).
+	dragDropEnabled bool
 	wantVis    bool
 	userAgent  string
 	disableIPC bool
@@ -1164,6 +1166,8 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		minWidth:   opts.MinWidth,
 		minHeight:  opts.MinHeight,
 		minLogical: true,
+		// Tauri dragDropEnabled (default true): OS file drops become tauri://drag-*.
+		dragDropEnabled: opts.IsDragDropEnabled(),
 		wantVis:    opts.IsVisible(),
 		userAgent:  ua,
 		disableIPC: opts.DisableIPC,
@@ -1581,8 +1585,12 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	if aErr := attachAcceleratorForwarding(hwnd, ctrl); aErr != nil {
 		w.app.logger.Error("webview2_add_accelerator_handler_failed", "window", w.id, "error", aErr.Error())
 	}
-	if dErr := disableExternalDrop(ctrl); dErr != nil {
-		w.app.logger.Error("webview2_disable_external_drop_failed", "window", w.id, "error", dErr.Error())
+	// dragDropEnabled false (Tauri dragDropEnabled) leaves drops to WebView2, so
+	// HTML5 drag and drop of files inside the page keeps working.
+	if w.dragDropEnabled {
+		if dErr := disableExternalDrop(ctrl); dErr != nil {
+			w.app.logger.Error("webview2_disable_external_drop_failed", "window", w.id, "error", dErr.Error())
+		}
 	}
 	if dErr := w.installDropTargets(); dErr != nil {
 		w.app.logger.Error("windows_drop_target_install_failed", "window", w.id, "error", dErr.Error())

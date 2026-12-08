@@ -4,7 +4,6 @@ package windows
 
 import (
 	"fmt"
-	"os"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -15,7 +14,7 @@ import (
 // browser-process child windows that own the OLE drop target, so the parent's
 // DragAcceptFiles/WM_DROPFILES never fires. As in wry, AllowExternalDrop is turned
 // off (WebView2 then stops accepting external drops and never navigates to a
-// dropped file) and a Go IDropTarget is registered on every in-process child
+// dropped file) and a Go IDropTarget is registered on every descendant
 // window. Drags that carry files (CF_HDROP) emit tauri://drag-enter, drag-over,
 // drag-leave and drag-drop with physical client positions; other external drags
 // are refused. As with Tauri's default dragDropEnabled=true on Windows, HTML5 drag
@@ -28,6 +27,17 @@ var (
 	procReleaseStgMedium = ole32DLL.NewProc("ReleaseStgMedium")
 	procEnumChildWindows = user32DLL.NewProc("EnumChildWindows")
 	procScreenToClient   = user32DLL.NewProc("ScreenToClient")
+
+	procRegisterClipboardFormatW = user32DLL.NewProc("RegisterClipboardFormatW")
+	procGlobalLock               = kernel32DLL.NewProc("GlobalLock")
+	procGlobalUnlock             = kernel32DLL.NewProc("GlobalUnlock")
+	procGlobalSize               = kernel32DLL.NewProc("GlobalSize")
+	procILCombine                = shell32DLL.NewProc("ILCombine")
+	procILFree                   = shell32DLL.NewProc("ILFree")
+	procSHGetPathFromIDListW     = shell32DLL.NewProc("SHGetPathFromIDListW")
+
+	cfShellIDListOnce sync.Once
+	cfShellIDList     uint16
 
 	iidIUnknown    = MustParseGUID("{00000000-0000-0000-C000-000000000046}")
 	iidIDropTarget = MustParseGUID("{00000122-0000-0000-C000-000000000046}")
@@ -262,12 +272,32 @@ func dropTargetDrop(this, dataObj, keyState, pt, pdwEffect uintptr) uintptr {
 	return HRESULT_S_OK
 }
 
-// dataObjectFilePaths returns the file paths of a CF_HDROP IDataObject, or nil.
+// dataObjectFilePaths returns the file-system paths a drag carries, or nil. It
+// reads CF_HDROP and falls back to the shell's "Shell IDList Array" (CIDA), which
+// every shell data object offers (SHCreateDataObject, shell items) even when it
+// renders no CF_HDROP.
 func dataObjectFilePaths(dataObj uintptr) []string {
 	if dataObj == 0 {
 		return nil
 	}
-	fe := formatEtc{cfFormat: cfHDROP, dwAspect: dvaspectContent, lindex: -1, tymed: tymedHGlobal}
+	if paths := withHGlobalFormat(dataObj, cfHDROP, hdropPaths); len(paths) > 0 {
+		return paths
+	}
+	cfShellIDListOnce.Do(func() {
+		name, _ := syscall.UTF16PtrFromString("Shell IDList Array")
+		r, _, _ := procRegisterClipboardFormatW.Call(uintptr(unsafe.Pointer(name)))
+		cfShellIDList = uint16(r)
+	})
+	if cfShellIDList == 0 {
+		return nil
+	}
+	return withHGlobalFormat(dataObj, cfShellIDList, cidaPaths)
+}
+
+// withHGlobalFormat fetches format cf as an HGLOBAL and passes it to read; the
+// medium is released afterwards (read must not free the handle).
+func withHGlobalFormat(dataObj uintptr, cf uint16, read func(h uintptr) []string) []string {
+	fe := formatEtc{cfFormat: cf, dwAspect: dvaspectContent, lindex: -1, tymed: tymedHGlobal}
 	var med stgMedium
 	if hr := dropComCall(dataObj, slotIDataGetData, uintptr(unsafe.Pointer(&fe)), uintptr(unsafe.Pointer(&med))); !SucceededHRESULT(hr) {
 		return nil
@@ -276,28 +306,81 @@ func dataObjectFilePaths(dataObj uintptr) []string {
 	if med.tymed != tymedHGlobal || med.hGlobal == 0 {
 		return nil
 	}
-	return hdropPaths(med.hGlobal)
+	return read(med.hGlobal)
 }
 
-// installDropTargets registers the Go drop target on every in-process child window
-// of w not registered yet. It runs again after navigations, which can recreate
+// cidaPaths resolves a CIDA (folder PIDL plus relative item PIDLs) to paths.
+// Items without a file-system path (virtual shell items) are skipped.
+func cidaPaths(h uintptr) []string {
+	size, _, _ := procGlobalSize.Call(h)
+	base, _, _ := procGlobalLock.Call(h)
+	if base == 0 || size < 8 {
+		return nil
+	}
+	defer procGlobalUnlock.Call(h)
+	raw := unsafe.Slice((*byte)(ptrFromUintptr(base)), int(size))
+	u32 := func(off int) (uint32, bool) {
+		if off < 0 || off+4 > len(raw) {
+			return 0, false
+		}
+		return uint32(raw[off]) | uint32(raw[off+1])<<8 | uint32(raw[off+2])<<16 | uint32(raw[off+3])<<24, true
+	}
+	cidl, ok := u32(0)
+	if !ok || cidl == 0 || int(cidl) > (len(raw)-8)/4 {
+		return nil
+	}
+	folderOff, _ := u32(4)
+	if int(folderOff) >= len(raw) {
+		return nil
+	}
+	var paths []string
+	for i := 1; i <= int(cidl); i++ {
+		itemOff, ok := u32(4 + 4*i)
+		if !ok || int(itemOff) >= len(raw) {
+			continue
+		}
+		full, _, _ := procILCombine.Call(base+uintptr(folderOff), base+uintptr(itemOff))
+		if full == 0 {
+			continue
+		}
+		buf := make([]uint16, 32768)
+		r, _, _ := procSHGetPathFromIDListW.Call(full, uintptr(unsafe.Pointer(&buf[0])))
+		_, _, _ = procILFree.Call(full)
+		if r != 0 {
+			paths = append(paths, syscall.UTF16ToString(buf))
+		}
+	}
+	return paths
+}
+
+// installDropTargets registers the Go drop target on every descendant window of w
+// not registered yet (wry drag_drop.rs). It runs again after navigations, which can recreate
 // WebView2's child windows. Our own bookkeeping decides what is registered: the
 // "OleDropTargetInterface" window property is an OLE implementation detail and is
 // not an IDropTarget pointer that may be called. UI thread.
 func (w *Window) installDropTargets() error {
 	parent := w.HWND()
-	if parent == 0 {
+	if parent == 0 || !w.dragDropEnabled {
 		return nil
 	}
 	dropMu.Lock()
-	done := make(map[uintptr]bool, len(dropByHWND[parent]))
+	// Forget children WebView2 destroyed (OLE dropped their registration with the
+	// window): a recycled HWND value must not look registered already.
+	live := dropByHWND[parent][:0]
 	for _, r := range dropByHWND[parent] {
+		if isLiveChild(parent, r.child) {
+			live = append(live, r)
+		}
+	}
+	dropByHWND[parent] = live
+	done := make(map[uintptr]bool, len(live))
+	for _, r := range live {
 		done[r.child] = true
 	}
 	dropMu.Unlock()
 
 	var firstErr error
-	for _, child := range ownChildWindows(parent) {
+	for _, child := range childWindows(parent) {
 		if done[child] {
 			continue
 		}
@@ -318,6 +401,14 @@ func (w *Window) installDropTargets() error {
 	return firstErr
 }
 
+func isLiveChild(parent, child uintptr) bool {
+	if r, _, _ := procIsWindow.Call(child); r == 0 {
+		return false
+	}
+	r, _, _ := procIsChild.Call(parent, child)
+	return r != 0
+}
+
 var (
 	enumChildOnce sync.Once
 	enumChildCB   uintptr
@@ -325,16 +416,14 @@ var (
 	enumChildOut  []uintptr
 )
 
-// ownChildWindows lists the descendants of parent that belong to this process.
-func ownChildWindows(parent uintptr) []uintptr {
+// childWindows lists every descendant of parent, including WebView2's
+// browser-process windows (Chrome_WidgetWin_1 and below): as in wry, the target
+// is registered on all of them, because OLE finds the drop target from the window
+// under the cursor, which belongs to the browser process.
+func childWindows(parent uintptr) []uintptr {
 	enumChildOnce.Do(func() {
-		pid := uint32(os.Getpid())
 		enumChildCB = syscall.NewCallback(func(child, _ uintptr) uintptr {
-			var owner uint32
-			procGetWindowThreadProcessId.Call(child, uintptr(unsafe.Pointer(&owner)))
-			if owner == pid {
-				enumChildOut = append(enumChildOut, child)
-			}
+			enumChildOut = append(enumChildOut, child)
 			return 1
 		})
 	})
