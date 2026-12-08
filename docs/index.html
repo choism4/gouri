@@ -3,11 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="light" />
   <title>Gouri — Pure Go Desktop Runtime (Zero Cgo)</title>
   <meta name="description" content="Ship native desktop apps in Pure Go with CGO_ENABLED=0. Shared 185 MB GOCACHE across parallel worktrees, sub-second WebView --smoke-test, and native macOS, Windows, and Linux runtimes." />
   <link rel="canonical" href="https://choism4.github.io/gouri/" />
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
   <link rel="alternate icon" type="image/png" href="assets/logo.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;800&display=swap" rel="stylesheet" />
 
   <!-- Open Graph -->
   <meta property="og:type" content="website" />
@@ -27,22 +33,24 @@
 
   <style>
     :root {
-      --bg: #09090b;
-      --bg-elev: #111114;
-      --bg-soft: #18181b;
-      --border: rgba(255, 255, 255, 0.1);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --text: #fafafa;
-      --text-muted: #a1a1aa;
-      --text-dim: #71717a;
-      --accent: #10b981;
-      --accent-bright: #34d399;
-      --accent-bg: rgba(16, 185, 129, 0.12);
-      --accent-border: rgba(16, 185, 129, 0.32);
-      --radius-card: 12px;
-      --radius-ctrl: 8px;
-      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+      --bg: #FFFFFF;
+      --bg-soft: #FAFAFA;
+      --bg-sky: #F0F9FF;
+      --border: #E4E4E7;
+      --border-strong: #D4D4D8;
+      --ink: #111113;
+      --ink-muted: #52525B;
+      --ink-dim: #71717A;
+      --go-blue: #0284C7;
+      --go-blue-hover: #0369A1;
+      --go-blue-soft: #E0F2FE;
+      --rust-bar: #D97757;
+      --radius-card: 16px;
+      --radius-inner: 10px;
+      --radius-pill: 999px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif;
       --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --font-dot: "Doto", "SF Mono", ui-monospace, monospace;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -50,7 +58,7 @@
     html {
       scroll-behavior: smooth;
       background: var(--bg);
-      color: var(--text);
+      color: var(--ink);
       font-family: var(--font-sans);
       -webkit-font-smoothing: antialiased;
       overflow-x: clip;
@@ -60,11 +68,8 @@
       margin: 0;
       min-height: 100dvh;
       overflow-x: clip;
-      background:
-        radial-gradient(ellipse 68% 42% at 78% 6%, rgba(16, 185, 129, 0.11), transparent 65%),
-        radial-gradient(ellipse 52% 36% at 15% 2%, rgba(255, 255, 255, 0.03), transparent 70%),
-        var(--bg);
-      color: var(--text);
+      background: var(--bg);
+      color: var(--ink);
       line-height: 1.55;
     }
 
@@ -72,58 +77,88 @@
 
     p code, li code, .stat-desc code, .calc-sub code, .showcase-desc code {
       white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: #F4F4F5;
+      border: 1px solid #E4E4E7;
+      color: var(--ink);
     }
 
     .container {
       width: 100%;
-      max-width: 1200px;
+      max-width: 1180px;
       margin: 0 auto;
       padding: 0 24px;
     }
 
-    /* Navigation */
-    .nav-wrap {
+    /* Floating Frosted Glass Pill Navbar (yarr.computer style) */
+    .nav-dock {
       position: sticky;
-      top: 0;
-      z-index: 40;
-      height: 68px;
-      border-bottom: 1px solid var(--border);
-      background: rgba(9, 9, 11, 0.82);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      top: 16px;
+      z-index: 50;
+      display: flex;
+      justify-content: center;
+      padding: 0 16px;
+      pointer-events: none;
     }
 
-    .nav-inner {
-      height: 100%;
+    .nav-pill {
+      pointer-events: auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 20px;
+      min-height: 54px;
+      padding: 6px 7px 6px 10px;
+      border-radius: 16px;
+      border: 1px solid rgba(17, 17, 19, 0.1);
+      background: rgba(255, 255, 255, 0.78);
+      box-shadow:
+        0 10px 30px rgba(17, 17, 19, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      max-width: 100%;
     }
 
     .brand {
       display: inline-flex;
       align-items: center;
       gap: 10px;
-      font-weight: 700;
-      font-size: 18px;
-      letter-spacing: -0.02em;
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
-    .brand img {
-      width: 30px;
-      height: 30px;
-      border-radius: 7px;
-      border: 1px solid var(--border);
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .brand-wordmark {
+      font-family: var(--font-dot);
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      line-height: 1;
+      color: var(--ink);
     }
 
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 24px;
+      gap: 20px;
       font-size: 14px;
-      color: var(--text-muted);
+      font-weight: 500;
+      color: var(--ink-muted);
     }
 
     .nav-links a {
@@ -132,13 +167,7 @@
     }
 
     .nav-links a:hover {
-      color: var(--text);
-    }
-
-    .nav-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
+      color: var(--ink);
     }
 
     /* Buttons */
@@ -148,8 +177,8 @@
       justify-content: center;
       gap: 8px;
       height: 38px;
-      padding: 0 15px;
-      border-radius: var(--radius-ctrl);
+      padding: 0 16px;
+      border-radius: var(--radius-pill);
       font-size: 14px;
       font-weight: 600;
       white-space: nowrap;
@@ -163,41 +192,50 @@
     }
 
     .btn-primary {
-      background: var(--accent);
-      color: #052e16;
-      border-color: var(--accent-bright);
+      background: var(--ink);
+      color: #FFFFFF;
+      border-color: var(--ink);
     }
 
     .btn-primary:hover {
-      background: var(--accent-bright);
+      background: #27272A;
     }
 
     .btn-secondary {
-      background: var(--bg-soft);
-      color: var(--text);
+      background: #FFFFFF;
+      color: var(--ink);
       border-color: var(--border-strong);
     }
 
     .btn-secondary:hover {
-      background: #222227;
-      border-color: rgba(255, 255, 255, 0.28);
+      background: var(--bg-soft);
+      border-color: #A1A1AA;
+    }
+
+    .nav-pill .btn-primary {
+      height: 40px;
+      border-radius: 11px;
+      padding: 0 15px;
     }
 
     .btn-lg {
       height: 44px;
-      padding: 0 20px;
+      padding: 0 22px;
       font-size: 15px;
     }
 
-    /* Hero */
+    /* Bright Sky Hero */
     .hero {
-      padding: 56px 0 64px;
+      margin-top: -70px;
+      padding: 112px 0 68px;
       border-bottom: 1px solid var(--border);
+      background:
+        radial-gradient(ellipse 85% 58% at 50% 0%, #E0F2FE 0%, #F0F9FF 42%, #FFFFFF 82%);
     }
 
     .hero-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
       gap: 44px;
       align-items: center;
     }
@@ -210,68 +248,77 @@
       min-width: 0;
     }
 
-    .hero-eyebrow {
+    .hero-pill {
       display: inline-flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
       max-width: 100%;
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: var(--accent-bg);
-      border: 1px solid var(--accent-border);
-      color: var(--accent-bright);
+      padding: 5px 13px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
       font-family: var(--font-mono);
       font-size: 12px;
       font-weight: 600;
       margin-bottom: 18px;
+      box-shadow: 0 1px 3px rgba(17, 17, 19, 0.04);
+    }
+
+    .hero-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--go-blue);
+      flex-shrink: 0;
     }
 
     .hero h1 {
       margin: 0;
       font-size: clamp(34px, 4.4vw, 54px);
-      line-height: 1.06;
-      letter-spacing: -0.035em;
+      line-height: 1.05;
+      letter-spacing: -0.04em;
       font-weight: 800;
-      color: #ffffff;
+      color: var(--ink);
     }
 
     .hero h1 .accent {
-      color: var(--accent-bright);
+      color: var(--go-blue);
     }
 
     .hero-sub {
-      margin: 18px 0 26px;
+      margin: 16px 0 24px;
       font-size: 17px;
       line-height: 1.55;
-      color: var(--text-muted);
+      color: var(--ink-muted);
       max-width: 52ch;
     }
 
     /* Install Box */
     .install-box {
-      background: var(--bg-elev);
-      border: 1px solid var(--border-strong);
+      background: #FFFFFF;
+      border: 1px solid var(--border);
       border-radius: var(--radius-card);
       overflow: hidden;
-      margin-bottom: 24px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      margin-bottom: 22px;
+      box-shadow: 0 4px 16px rgba(17, 17, 19, 0.04);
     }
 
     .install-tabs {
       display: flex;
       align-items: center;
       gap: 4px;
-      padding: 8px 10px 0;
+      padding: 8px 12px 0;
       border-bottom: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--bg-soft);
     }
 
     .install-tab {
       background: transparent;
       border: none;
       border-bottom: 2px solid transparent;
-      color: var(--text-muted);
+      color: var(--ink-dim);
       font-family: var(--font-sans);
       font-size: 13px;
       font-weight: 600;
@@ -281,12 +328,12 @@
     }
 
     .install-tab:hover {
-      color: var(--text);
+      color: var(--ink);
     }
 
     .install-tab[aria-selected="true"] {
-      color: var(--accent-bright);
-      border-bottom-color: var(--accent);
+      color: var(--go-blue);
+      border-bottom-color: var(--go-blue);
     }
 
     .install-cmd-row {
@@ -304,7 +351,8 @@
       min-width: 0;
       font-family: var(--font-mono);
       font-size: 13px;
-      color: #e4e4e7;
+      font-weight: 600;
+      color: var(--ink);
       overflow-x: auto;
       white-space: nowrap;
       scrollbar-width: none;
@@ -315,21 +363,21 @@
     .copy-btn {
       flex-shrink: 0;
       height: 30px;
-      padding: 0 11px;
-      border-radius: 6px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
       border: 1px solid var(--border-strong);
       background: var(--bg-soft);
-      color: var(--text);
+      color: var(--ink);
       font-family: var(--font-mono);
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: border-color 0.15s ease, background-color 0.15s ease;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
     }
 
     .copy-btn:hover {
-      border-color: var(--accent-border);
-      background: #202026;
+      background: #F4F4F5;
+      border-color: var(--ink);
     }
 
     .hero-ctas {
@@ -339,52 +387,56 @@
       gap: 12px;
     }
 
-    /* Calculator Card */
+    /* Interactive Plunge Calculator Card (matching hero.png + build_speed.svg) */
     .calc-card {
-      background: linear-gradient(180deg, rgba(20, 20, 24, 0.96) 0%, rgba(13, 13, 16, 0.98) 100%);
-      border: 1px solid var(--border-strong);
+      background: #FFFFFF;
+      border: 1px solid var(--border);
       border-radius: var(--radius-card);
-      padding: 24px;
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.07),
-        0 24px 48px rgba(0, 0, 0, 0.45);
+      padding: 22px;
+      box-shadow: 0 8px 28px rgba(17, 17, 19, 0.05);
     }
 
     .calc-head {
       display: flex;
+      flex-wrap: wrap;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 18px;
+      gap: 10px;
+      margin-bottom: 16px;
     }
 
     .calc-title {
       margin: 0;
       font-size: 16px;
       font-weight: 700;
-      letter-spacing: -0.015em;
+      letter-spacing: -0.02em;
+      color: var(--ink);
     }
 
     .calc-sub {
       margin: 2px 0 0;
       font-size: 13px;
-      color: var(--text-muted);
+      color: var(--ink-dim);
     }
 
     .wt-badge {
       flex-shrink: 0;
-      padding: 5px 10px;
-      border-radius: var(--radius-ctrl);
-      background: var(--accent-bg);
-      border: 1px solid var(--accent-border);
-      color: var(--accent-bright);
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--go-blue-soft);
+      border: 1px solid #BAE6FD;
+      color: var(--go-blue-hover);
       font-family: var(--font-mono);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
     }
 
     .slider-block {
-      margin-bottom: 20px;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border-radius: var(--radius-inner);
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
     }
 
     .slider-labels {
@@ -393,9 +445,10 @@
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
       font-size: 13px;
-      color: var(--text-muted);
+      font-weight: 600;
+      color: var(--ink-muted);
     }
 
     .preset-pills {
@@ -404,11 +457,11 @@
     }
 
     .preset-pill {
-      padding: 2px 8px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--bg-soft);
-      color: var(--text-muted);
+      padding: 2px 9px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-strong);
+      background: #FFFFFF;
+      color: var(--ink-muted);
       font-family: var(--font-mono);
       font-size: 11px;
       font-weight: 600;
@@ -416,17 +469,17 @@
     }
 
     .preset-pill[aria-pressed="true"] {
-      background: var(--accent-bg);
-      border-color: var(--accent-border);
-      color: var(--accent-bright);
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #FFFFFF;
     }
 
     input[type="range"].wt-slider {
       width: 100%;
-      height: 8px;
+      height: 7px;
       -webkit-appearance: none;
       appearance: none;
-      background: #27272a;
+      background: #E4E4E7;
       border-radius: 999px;
       outline: none;
       cursor: pointer;
@@ -435,82 +488,36 @@
     input[type="range"].wt-slider::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 20px;
-      height: 20px;
+      width: 19px;
+      height: 19px;
       border-radius: 999px;
-      background: var(--accent-bright);
-      border: 2px solid #09090b;
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+      background: var(--ink);
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 2px 6px rgba(17, 17, 19, 0.25);
       cursor: pointer;
     }
 
     input[type="range"].wt-slider::-moz-range-thumb {
-      width: 20px;
-      height: 20px;
+      width: 19px;
+      height: 19px;
       border-radius: 999px;
-      background: var(--accent-bright);
-      border: 2px solid #09090b;
+      background: var(--ink);
+      border: 2px solid #FFFFFF;
       cursor: pointer;
     }
 
-    .chart-group {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      padding: 16px;
-      border-radius: var(--radius-ctrl);
-      background: rgba(255, 255, 255, 0.02);
+    .plunge-stage {
+      background: var(--bg-soft);
       border: 1px solid var(--border);
-      margin-bottom: 16px;
+      border-radius: var(--radius-inner);
+      padding: 12px 14px 8px;
+      margin-bottom: 14px;
     }
 
-    .chart-row-head {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 4px 10px;
-      margin-bottom: 6px;
-      font-size: 13px;
-    }
-
-    .chart-row-head strong {
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .chart-row-head .val {
-      font-family: var(--font-mono);
-      font-weight: 700;
-    }
-
-    .bar-rail {
+    .plunge-stage svg {
+      display: block;
       width: 100%;
-      height: 22px;
-      border-radius: 6px;
-      background: #18181b;
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      padding: 3px;
-    }
-
-    .bar-fill {
-      height: 100%;
-      border-radius: 4px;
-      transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .bar-fill-rust {
-      background: linear-gradient(90deg, #52525b, #71717a);
-      min-width: 10px;
-    }
-
-    .bar-fill-gouri {
-      background: linear-gradient(90deg, #059669, #34d399);
-      min-width: 5px;
-      box-shadow: 0 0 12px rgba(16, 185, 129, 0.45);
+      height: auto;
     }
 
     .calc-kpis {
@@ -521,40 +528,42 @@
 
     .kpi {
       padding: 11px 12px;
-      border-radius: var(--radius-ctrl);
+      border-radius: var(--radius-inner);
       background: var(--bg-soft);
       border: 1px solid var(--border);
     }
 
     .kpi-label {
       font-size: 11px;
-      color: var(--text-muted);
-      margin-bottom: 4px;
+      font-weight: 600;
+      color: var(--ink-dim);
+      margin-bottom: 3px;
     }
 
     .kpi-val {
       font-family: var(--font-mono);
       font-size: 14px;
-      font-weight: 700;
-      color: var(--text);
+      font-weight: 800;
+      color: var(--go-blue);
       white-space: nowrap;
-    }
-
-    .kpi-val.accent {
-      color: var(--accent-bright);
     }
 
     .kpi-cmp {
       margin-top: 2px;
       font-family: var(--font-mono);
       font-size: 11px;
-      color: var(--text-dim);
+      color: var(--ink-muted);
     }
 
     /* Sections */
     .section {
       padding: 72px 0;
       border-bottom: 1px solid var(--border);
+      background: #FFFFFF;
+    }
+
+    .section.tinted {
+      background: var(--bg-soft);
     }
 
     .section-head {
@@ -565,15 +574,16 @@
     .section-head h2 {
       margin: 0 0 10px;
       font-size: clamp(26px, 3vw, 36px);
-      line-height: 1.15;
-      letter-spacing: -0.03em;
+      line-height: 1.12;
+      letter-spacing: -0.035em;
       font-weight: 800;
+      color: var(--ink);
     }
 
     .section-head p {
       margin: 0;
       font-size: 16px;
-      color: var(--text-muted);
+      color: var(--ink-muted);
     }
 
     /* Demo proof section */
@@ -584,19 +594,49 @@
       align-items: stretch;
     }
 
-    .media-frame {
-      background: var(--bg-elev);
-      border: 1px solid var(--border-strong);
+    .window-frame {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
       border-radius: var(--radius-card);
       overflow: hidden;
-      padding: 10px;
+      box-shadow: 0 10px 30px rgba(17, 17, 19, 0.06);
+      display: flex;
+      flex-direction: column;
     }
 
-    .media-frame img {
+    .window-chrome {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-soft);
+    }
+
+    .traffic-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .traffic-dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #E4E4E7;
+      border: 1px solid #D4D4D8;
+    }
+
+    .window-title {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-dim);
+      font-weight: 600;
+    }
+
+    .window-frame img {
       display: block;
       width: 100%;
       height: auto;
-      border-radius: 8px;
     }
 
     .proof-metrics {
@@ -608,7 +648,7 @@
 
     .stat-tile {
       padding: 20px;
-      background: var(--bg-elev);
+      background: #FFFFFF;
       border: 1px solid var(--border);
       border-radius: var(--radius-card);
       flex: 1;
@@ -622,13 +662,13 @@
       font-size: 28px;
       font-weight: 800;
       letter-spacing: -0.03em;
-      color: var(--accent-bright);
+      color: var(--go-blue);
     }
 
     .stat-desc {
       margin-top: 4px;
       font-size: 14px;
-      color: var(--text-muted);
+      color: var(--ink-muted);
     }
 
     /* Public OSS Benchmarks */
@@ -639,17 +679,18 @@
     }
 
     .showcase-card {
-      background: var(--bg-elev);
-      border: 1px solid var(--border-strong);
+      background: #FFFFFF;
+      border: 1px solid var(--border);
       border-radius: var(--radius-card);
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      box-shadow: 0 4px 16px rgba(17, 17, 19, 0.03);
     }
 
     .showcase-shot {
       border-bottom: 1px solid var(--border);
-      background: #0c0c0f;
+      background: #F4F4F5;
       padding: 12px 12px 0;
     }
 
@@ -659,7 +700,9 @@
       height: 240px;
       object-fit: cover;
       object-position: top center;
-      border-radius: 8px 8px 0 0;
+      border-radius: 10px 10px 0 0;
+      border: 1px solid var(--border);
+      border-bottom: none;
     }
 
     .showcase-body {
@@ -681,26 +724,27 @@
     .showcase-top h3 {
       margin: 0;
       font-size: 20px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--ink);
     }
 
     .stars-pill {
       font-family: var(--font-mono);
       font-size: 12px;
-      font-weight: 700;
-      padding: 4px 9px;
-      border-radius: 999px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
       background: var(--bg-soft);
-      border: 1px solid var(--border-strong);
-      color: #e4e4e7;
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
       white-space: nowrap;
     }
 
     .showcase-desc {
       margin: 0;
       font-size: 14px;
-      color: var(--text-muted);
+      color: var(--ink-muted);
     }
 
     .bench-rows {
@@ -711,34 +755,35 @@
 
     .bench-cell {
       padding: 11px 12px;
-      border-radius: var(--radius-ctrl);
+      border-radius: var(--radius-inner);
       background: var(--bg-soft);
       border: 1px solid var(--border);
     }
 
     .bench-cell .lbl {
       font-size: 11px;
-      color: var(--text-muted);
+      font-weight: 600;
+      color: var(--ink-dim);
     }
 
     .bench-cell .num {
       margin-top: 2px;
       font-family: var(--font-mono);
       font-size: 14px;
-      font-weight: 700;
-      color: var(--accent-bright);
+      font-weight: 800;
+      color: var(--go-blue);
     }
 
     .bench-cell .cmp {
       margin-top: 2px;
       font-family: var(--font-mono);
       font-size: 11px;
-      color: var(--text-dim);
+      color: var(--ink-muted);
     }
 
     .showcase-links {
       margin-top: auto;
-      padding-top: 6px;
+      padding-top: 4px;
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
@@ -752,9 +797,9 @@
     }
 
     .os-card {
-      background: var(--bg-elev);
+      background: #FFFFFF;
       border: 1px solid var(--border);
-      border-top: 2px solid var(--accent);
+      border-top: 3px solid var(--go-blue);
       border-radius: var(--radius-card);
       padding: 24px;
       display: flex;
@@ -765,21 +810,22 @@
     .os-tag {
       font-family: var(--font-mono);
       font-size: 12px;
-      color: var(--accent-bright);
-      font-weight: 600;
+      color: var(--go-blue);
+      font-weight: 700;
     }
 
     .os-card h3 {
       margin: 0;
       font-size: 20px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--ink);
     }
 
     .os-card p {
       margin: 0;
       font-size: 14px;
-      color: var(--text-muted);
+      color: var(--ink-muted);
     }
 
     .os-meta {
@@ -788,37 +834,39 @@
       border-top: 1px solid var(--border);
       font-family: var(--font-mono);
       font-size: 12px;
-      color: #d4d4d8;
+      font-weight: 600;
+      color: var(--ink);
     }
 
     /* Quickstart + CTA */
     .cta-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 28px;
+      gap: 24px;
       align-items: center;
     }
 
     .terminal-card {
-      background: #0d0d10;
-      border: 1px solid var(--border-strong);
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
       border-radius: var(--radius-card);
-      padding: 20px;
+      padding: 22px;
       font-family: var(--font-mono);
       font-size: 13px;
       line-height: 1.7;
       overflow-x: auto;
+      color: var(--ink);
     }
 
-    .terminal-card .cm { color: #71717a; }
-    .terminal-card .cmd { color: #e4e4e7; }
-    .terminal-card .hi { color: #34d399; }
+    .terminal-card .cm { color: var(--ink-dim); }
+    .terminal-card .cmd { color: var(--ink); font-weight: 600; }
+    .terminal-card .hi { color: var(--go-blue); font-weight: 600; }
 
     .cta-panel {
-      padding: 28px;
+      padding: 30px;
       border-radius: var(--radius-card);
-      background: linear-gradient(145deg, rgba(16, 185, 129, 0.1), rgba(17, 17, 20, 0.96));
-      border: 1px solid var(--accent-border);
+      background: linear-gradient(155deg, var(--bg-sky) 0%, #FFFFFF 75%);
+      border: 1px solid #BAE6FD;
     }
 
     .cta-panel h2 {
@@ -826,18 +874,20 @@
       font-size: 28px;
       line-height: 1.15;
       letter-spacing: -0.03em;
+      color: var(--ink);
     }
 
     .cta-panel p {
       margin: 0 0 22px;
-      color: var(--text-muted);
+      color: var(--ink-muted);
       font-size: 15px;
     }
 
     /* Footer */
     footer {
-      padding: 28px 0 40px;
-      color: var(--text-dim);
+      padding: 28px 0 44px;
+      background: #FFFFFF;
+      color: var(--ink-dim);
       font-size: 13px;
     }
 
@@ -853,10 +903,11 @@
       display: flex;
       flex-wrap: wrap;
       gap: 20px;
+      font-weight: 500;
     }
 
     .footer-links a:hover {
-      color: var(--text);
+      color: var(--ink);
     }
 
     @media (max-width: 960px) {
@@ -870,8 +921,11 @@
       .nav-links {
         display: none;
       }
+      .nav-pill {
+        width: 100%;
+      }
       .hero {
-        padding: 36px 0 48px;
+        padding: 96px 0 48px;
       }
       .section {
         padding: 48px 0;
@@ -880,43 +934,75 @@
 
     @media (max-width: 520px) {
       .container { padding: 0 16px; }
-      .hero-eyebrow { font-size: 10.5px; padding: 4px 10px; }
+      .hero-pill { font-size: 10.5px; padding: 4px 10px; }
       .calc-kpis { grid-template-columns: 1fr; }
       .bench-rows { grid-template-columns: 1fr; }
-      .btn-secondary.nav-hide-sm { display: none; }
     }
   </style>
 </head>
 <body>
-  <header class="nav-wrap">
-    <div class="container nav-inner">
+  <div class="nav-dock">
+    <nav class="nav-pill" aria-label="Primary">
       <a href="#top" class="brand">
-        <img src="assets/logo.svg" alt="Gouri logo" width="30" height="30" />
-        <span>Gouri</span>
+        <span class="brand-icon">
+          <svg width="28" height="28" viewBox="0 0 31 31" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect width="31" height="31" rx="7" fill="#111113"/>
+            <rect x="6" y="4" width="3" height="1" fill="#FFFFFF"/>
+            <rect x="5" y="5" width="4" height="3" fill="#FFFFFF"/>
+            <rect x="6" y="5" width="1" height="1" fill="#111113"/>
+            <rect x="22" y="4" width="3" height="1" fill="#FFFFFF"/>
+            <rect x="22" y="5" width="4" height="3" fill="#FFFFFF"/>
+            <rect x="24" y="5" width="1" height="1" fill="#111113"/>
+            <rect x="11" y="4" width="9" height="1" fill="#FFFFFF"/>
+            <rect x="9" y="5" width="13" height="1" fill="#FFFFFF"/>
+            <rect x="8" y="6" width="15" height="1" fill="#FFFFFF"/>
+            <rect x="7" y="7" width="17" height="18" fill="#FFFFFF"/>
+            <rect x="8" y="25" width="15" height="1" fill="#FFFFFF"/>
+            <rect x="10" y="26" width="11" height="1" fill="#FFFFFF"/>
+            <rect x="5" y="19" width="2" height="2" fill="#FFFFFF"/>
+            <rect x="24" y="19" width="2" height="2" fill="#FFFFFF"/>
+            <rect x="9" y="8" width="4" height="6" fill="#111113"/>
+            <rect x="8" y="9" width="6" height="4" fill="#111113"/>
+            <rect x="9" y="9" width="4" height="4" fill="#FFFFFF"/>
+            <rect x="10" y="10" width="2" height="2" fill="#111113"/>
+            <rect x="18" y="8" width="4" height="6" fill="#111113"/>
+            <rect x="17" y="9" width="6" height="4" fill="#111113"/>
+            <rect x="18" y="9" width="4" height="4" fill="#FFFFFF"/>
+            <rect x="19" y="10" width="2" height="2" fill="#111113"/>
+            <rect x="14" y="14" width="3" height="2" fill="#111113"/>
+            <rect x="12" y="16" width="7" height="1" fill="#111113"/>
+            <rect x="12" y="17" width="1" height="2" fill="#111113"/>
+            <rect x="15" y="17" width="1" height="2" fill="#111113"/>
+            <rect x="18" y="17" width="1" height="2" fill="#111113"/>
+            <rect x="13" y="19" width="2" height="1" fill="#111113"/>
+            <rect x="16" y="19" width="2" height="1" fill="#111113"/>
+          </svg>
+        </span>
+        <span class="brand-wordmark">Gouri</span>
       </a>
-      <nav class="nav-links" aria-label="Primary">
+      <div class="nav-links">
         <a href="#calculator">Calculator</a>
-        <a href="#benchmarks">OSS Benchmarks</a>
+        <a href="#benchmarks">Benchmarks</a>
         <a href="#architecture">Architecture</a>
         <a href="#migrate">Migrate</a>
-      </nav>
-      <div class="nav-actions">
-        <a class="btn btn-secondary nav-hide-sm" href="https://github.com/choism4/gouri#readme">Docs</a>
-        <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-            <path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/>
-          </svg>
-          <span>Star on GitHub</span>
-        </a>
       </div>
-    </div>
-  </header>
+      <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/>
+        </svg>
+        <span>Star on GitHub</span>
+      </a>
+    </nav>
+  </div>
 
   <main id="top">
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <div class="hero-eyebrow">v0.2.0 &middot; CGO_ENABLED=0 &middot; macOS, Windows, Linux</div>
+          <div class="hero-pill">
+            <span class="dot" aria-hidden="true"></span>
+            <span>v0.2.0 &middot; CGO_ENABLED=0 &middot; macOS, Windows, Linux</span>
+          </div>
           <h1>Ship desktop apps in Pure Go, <span class="accent">not target/.</span></h1>
           <p class="hero-sub">
             Zero Cgo, one shared 185 MB GOCACHE across parallel worktrees, raw <code>gouri://</code> binary streaming, and sub-second WebView <code>--smoke-test</code>.
@@ -944,7 +1030,7 @@
           <div class="calc-head">
             <div>
               <h2 class="calc-title">Parallel Worktree Cache &amp; Build Calculator</h2>
-              <p class="calc-sub">Compare Rust Tauri per-worktree <code>target/</code> vs shared <code>GOCACHE</code></p>
+              <p class="calc-sub">Rust Tauri per-worktree <code>target/</code> vs shared <code>GOCACHE</code></p>
             </div>
             <span class="wt-badge" id="wt-count-badge">20 worktrees</span>
           </div>
@@ -962,42 +1048,51 @@
             <input id="wt-slider" class="wt-slider" type="range" min="1" max="20" value="20" />
           </div>
 
-          <div class="chart-group">
-            <div>
-              <div class="chart-row-head">
-                <strong>Rust Tauri (<code>3.7 GB &times; <span id="wt-n-label">20</span> target/</code>)</strong>
-                <span class="val" id="rust-cache-val" style="color: #d4d4d8;">74.0 GB</span>
-              </div>
-              <div class="bar-rail">
-                <div class="bar-fill bar-fill-rust" id="rust-cache-bar" style="width: 100%;"></div>
-              </div>
-            </div>
+          <div class="plunge-stage">
+            <svg viewBox="0 0 420 206" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Worktree build cache comparison chart">
+              <g stroke="#E4E4E7" stroke-width="1">
+                <line x1="16" y1="42" x2="404" y2="42"/>
+                <line x1="16" y1="86" x2="404" y2="86"/>
+                <line x1="16" y1="130" x2="404" y2="130"/>
+              </g>
+              <line x1="16" y1="174" x2="404" y2="174" stroke="#D4D4D8" stroke-width="1.5"/>
 
-            <div>
-              <div class="chart-row-head">
-                <strong>Gouri (shared <code>GOCACHE</code>)</strong>
-                <span class="val" id="gouri-cache-val" style="color: #34d399;">185 MB (<span id="cache-mult">400&times;</span> smaller)</span>
-              </div>
-              <div class="bar-rail">
-                <div class="bar-fill bar-fill-gouri" id="gouri-cache-bar" style="width: 1%;"></div>
-              </div>
-            </div>
+              <!-- Rust Tauri bar (animated height) -->
+              <text id="rust-bar-val" x="96" y="30" text-anchor="middle" font-family="'SF Mono', monospace" font-size="16" font-weight="800" fill="#52525B">74.0 GB</text>
+              <rect id="rust-bar-rect" x="56" y="42" width="80" height="132" rx="7" fill="#D97757"/>
+
+              <!-- Curved plunge arrow (tracks top of Rust bar) -->
+              <path id="plunge-curve" d="M 148 56 Q 214 76 260 132" fill="none" stroke="#111113" stroke-width="2.8" stroke-linecap="round"/>
+              <polygon id="plunge-head" points="266,141 251,134 265,125" fill="#111113"/>
+
+              <!-- Live Multiplier Callout -->
+              <text id="cache-mult" x="324" y="64" text-anchor="middle" font-family="'SF Mono', monospace" font-size="28" font-weight="800" fill="#111113" letter-spacing="-1">400&times;</text>
+              <text x="324" y="84" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#0284C7">smaller</text>
+
+              <!-- Gouri flat bar -->
+              <text x="324" y="154" text-anchor="middle" font-family="'SF Mono', monospace" font-size="18" font-weight="800" fill="#0284C7">185 MB</text>
+              <rect x="284" y="166" width="80" height="8" rx="4" fill="#0284C7"/>
+
+              <!-- X Labels -->
+              <text id="rust-x-label" x="96" y="196" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#52525B">Rust Tauri (20&times; target/)</text>
+              <text x="324" y="196" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="12.5" font-weight="800" fill="#111113">Gouri (GOCACHE)</text>
+            </svg>
           </div>
 
           <div class="calc-kpis">
             <div class="kpi">
               <div class="kpi-label">Disk saved</div>
-              <div class="kpi-val accent" id="disk-saved-val">73.8 GB</div>
+              <div class="kpi-val" id="disk-saved-val">73.8 GB</div>
               <div class="kpi-cmp" id="disk-saved-sub">at 20 worktrees</div>
             </div>
             <div class="kpi">
               <div class="kpi-label">Clean build (756-cmd)</div>
-              <div class="kpi-val accent">4.60 s</div>
+              <div class="kpi-val">4.60 s</div>
               <div class="kpi-cmp">vs 147–572 s Tauri</div>
             </div>
             <div class="kpi">
               <div class="kpi-label">Dev reload (1-line)</div>
-              <div class="kpi-val accent">0.24s &middot; 1.44s</div>
+              <div class="kpi-val">0.24s &middot; 1.44s</div>
               <div class="kpi-cmp">starter / 756-cmd</div>
             </div>
           </div>
@@ -1005,7 +1100,7 @@
       </div>
     </section>
 
-    <section class="section">
+    <section class="section tinted">
       <div class="container">
         <div class="section-head">
           <h2>Compile, boot a native WebView, and verify IPC in 0.63 s</h2>
@@ -1013,7 +1108,12 @@
         </div>
 
         <div class="proof-layout">
-          <div class="media-frame">
+          <div class="window-frame">
+            <div class="window-chrome">
+              <div class="traffic-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span class="window-title">gouri dev --smoke-test</span>
+              <span style="width: 36px;"></span>
+            </div>
             <img src="assets/demo.gif" alt="Gouri live build and --smoke-test demo" loading="lazy" />
           </div>
           <div class="proof-metrics">
@@ -1125,7 +1225,7 @@
       </div>
     </section>
 
-    <section class="section" id="architecture">
+    <section class="section tinted" id="architecture">
       <div class="container">
         <div class="section-head">
           <h2>Three operating systems. Zero Cgo.</h2>
@@ -1229,10 +1329,11 @@
 
       var slider = document.getElementById("wt-slider");
       var badge = document.getElementById("wt-count-badge");
-      var wtNLabel = document.getElementById("wt-n-label");
-      var rustVal = document.getElementById("rust-cache-val");
-      var rustBar = document.getElementById("rust-cache-bar");
-      var gouriBar = document.getElementById("gouri-cache-bar");
+      var rustBarVal = document.getElementById("rust-bar-val");
+      var rustBarRect = document.getElementById("rust-bar-rect");
+      var rustXLabel = document.getElementById("rust-x-label");
+      var plungeCurve = document.getElementById("plunge-curve");
+      var plungeHead = document.getElementById("plunge-head");
       var multEl = document.getElementById("cache-mult");
       var savedEl = document.getElementById("disk-saved-val");
       var savedSub = document.getElementById("disk-saved-sub");
@@ -1246,16 +1347,24 @@
         var savedGB = Math.max(0, rustGB - gouriGB);
 
         badge.textContent = count + (count === 1 ? " worktree" : " worktrees");
-        wtNLabel.textContent = String(count);
-        rustVal.textContent = rustGB.toFixed(1) + " GB";
-        multEl.textContent = ratio + "×";
+        rustBarVal.textContent = rustGB.toFixed(1) + " GB";
+        rustXLabel.textContent = "Rust Tauri (" + count + "\u00d7 target/)";
+        multEl.textContent = ratio + "\u00d7";
         savedEl.textContent = savedGB.toFixed(1) + " GB";
         savedSub.textContent = "at " + count + (count === 1 ? " worktree" : " worktrees");
 
-        var rustPct = (count / 20) * 100;
-        var gouriPct = Math.max(0.8, (gouriGB / 74) * 100);
-        rustBar.style.width = rustPct.toFixed(1) + "%";
-        gouriBar.style.width = gouriPct.toFixed(2) + "%";
+        var baseLineY = 174;
+        var maxH = 132;
+        var h = Math.max(10, Math.round((count / 20) * maxH));
+        var y = baseLineY - h;
+
+        rustBarRect.setAttribute("y", String(y));
+        rustBarRect.setAttribute("height", String(h));
+        rustBarVal.setAttribute("y", String(y - 10));
+
+        var startY = Math.min(148, y + 14);
+        var midY = Math.round((startY + 132) / 2) - 10;
+        plungeCurve.setAttribute("d", "M 148 " + startY + " Q 214 " + midY + " 260 132");
 
         presets.forEach(function (pill) {
           pill.setAttribute("aria-pressed", pill.getAttribute("data-wt") === String(count) ? "true" : "false");
