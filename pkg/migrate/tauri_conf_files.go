@@ -141,7 +141,7 @@ var tauriWindowSpec = &tauriKeySpec{Children: keys(
 	"label", "title", "width", "height", "minWidth", "minHeight", "resizable", "visible",
 	"titleBarStyle", "hiddenTitle", "transparent", "decorations", "alwaysOnTop", "skipTaskbar",
 	"shadow", "maximizable", "minimizable", "center", "theme", "trafficLightPosition",
-	"vibrancy", "userAgent", "disableIpc", "url",
+	"vibrancy", "userAgent", "disableIpc", "url", "dragDropEnabled",
 )}
 
 var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
@@ -180,7 +180,6 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 // not reported.
 var tauriDefaults = map[string]any{
 	"app.windows[].create":                              true,
-	"app.windows[].dragDropEnabled":                     true,
 	"app.windows[].focus":                               true,
 	"app.windows[].focusable":                           true,
 	"app.windows[].closable":                            true,

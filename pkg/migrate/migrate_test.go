@@ -1906,9 +1906,15 @@ func TestTranslateConfigPreservesDragDropEnabled(t *testing.T) {
     ]
   }
 }`)
-	cfg, confBytes, _, err := TranslateConfigBytesWithJSON(tauriConf, "fallback")
+	cfg, confBytes, warnings, err := TranslateConfigBytesWithJSON(tauriConf, "fallback")
 	if err != nil {
 		t.Fatalf("TranslateConfigBytesWithJSON: %v", err)
+	}
+	// It is translated, so it must not also be reported as dropped.
+	for _, w := range warnings {
+		if strings.Contains(w, "dragDropEnabled") {
+			t.Errorf("translated key reported as untranslated: %s", w)
+		}
 	}
 	if cfg.App.Windows[0].IsDragDropEnabled() || !cfg.App.Windows[1].IsDragDropEnabled() {
 		t.Fatalf("dragDropEnabled = (%v, %v), want (false, true)", cfg.App.Windows[0].IsDragDropEnabled(), cfg.App.Windows[1].IsDragDropEnabled())
