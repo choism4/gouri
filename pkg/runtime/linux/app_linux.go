@@ -29,6 +29,7 @@ type App struct {
 	cfg            core.Config
 	hasCfg         bool
 	logger         *slog.Logger
+	media          *mediaLoopback
 	initScripts    []string
 	router         func(ctx context.Context, raw []byte) (evalJS string, err error)
 	handlers       map[string]core.InvokeHandler
@@ -87,7 +88,17 @@ func NewApp(opts ...Option) (*App, error) {
 			opt(a)
 		}
 	}
+	a.media = newMediaLoopback(a.logger, a.defaultAssetSchemeHandler)
 	return a, nil
+}
+
+// defaultAssetSchemeHandler returns the built-in gouri:// handler, or nil when
+// the app replaced it with its own.
+func (a *App) defaultAssetSchemeHandler() *assetProviderSchemeHandler {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	ap, _ := a.schemeHandlers["gouri"].(*assetProviderSchemeHandler)
+	return ap
 }
 
 // Logger returns the structured logger configured on the App.
@@ -441,6 +452,12 @@ func (a *App) cleanupOnExit() {
 	wins := append([]*Window(nil), a.windows...)
 	a.windows = nil
 	a.mu.Unlock()
+
+	if a.media != nil {
+		if err := a.media.Close(); err != nil {
+			a.Logger().Error("media_loopback_close", "error", err)
+		}
+	}
 
 	for _, w := range wins {
 		_ = w.Close()

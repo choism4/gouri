@@ -2109,6 +2109,10 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		registerSchemeOnWebContext(l, scheme, handler)
 	}
 
+	if script := a.mediaBaseInitScript(schemes); script != "" {
+		initScripts = append([]string{script}, initScripts...)
+	}
+
 	ipcDisabled := opts.DisableIPC || (policy != nil && !policy.ShouldInjectBridge(opts.Label))
 
 	ucc := l.webkitUserContentManagerNew()
@@ -2360,4 +2364,27 @@ func ensureWebProcessTermTrampoline() uintptr {
 		})
 	})
 	return webProcessTermTrampoline
+}
+
+// mediaBaseInitScript starts the media loopback when the default gouri://
+// handler serves local file roots (the only files convertFileSrc media URLs
+// can name) and returns the script that hands its base URL to the bridge.
+// When the server cannot start, convertFileSrc keeps returning gouri:// URLs
+// and the failure is logged.
+func (a *App) mediaBaseInitScript(schemes map[string]SchemeHandler) string {
+	ap, ok := schemes["gouri"].(*assetProviderSchemeHandler)
+	if !ok || len(ap.localRoots) == 0 || a.media == nil {
+		return ""
+	}
+	base, err := a.media.ensureStarted()
+	if err != nil {
+		a.Logger().Error("media_loopback_unavailable", "error", err)
+		return ""
+	}
+	script, err := mediaBaseScript(base)
+	if err != nil {
+		a.Logger().Error("media_loopback_unavailable", "error", err)
+		return ""
+	}
+	return script
 }
