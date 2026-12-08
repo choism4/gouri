@@ -124,14 +124,32 @@ jobs:
             echo "SKIP: No macOS Aqua WindowServer session available on this runner for Gate 2 WKWebView."
           fi
 
+  # The one place that names the macOS runner for the GUI jobs (Gate 4 and the
+  # v0.4.0 canary). They run on Intel (macos-15-intel) while hosted arm64
+  # capacity is short: queued macos-latest jobs sat for hours and were cancelled
+  # with "The job was not acquired by Runner of type hosted". The verify job
+  # keeps macos-latest, so arm64 is still tested. Set GUI_MACOS back to
+  # macos-latest to return the GUI jobs to arm64.
+  runners:
+    name: Runner labels
+    runs-on: ubuntu-latest
+    outputs:
+      gui-macos: ${{ steps.pick.outputs.gui-macos }}
+    steps:
+      - id: pick
+        env:
+          GUI_MACOS: macos-15-intel
+        run: echo "gui-macos=$GUI_MACOS" >> "$GITHUB_OUTPUT"
+
   gate4:
-    name: Gate 4 real-OS-input E2E (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Gate 4 real-OS-input E2E (${{ matrix.os == 'macos' && needs.runners.outputs.gui-macos || matrix.os }})
+    needs: runners
+    runs-on: ${{ matrix.os == 'macos' && needs.runners.outputs.gui-macos || matrix.os }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [macos, ubuntu-latest, windows-latest]
 
     env:
       CGO_ENABLED: "0"
@@ -191,8 +209,9 @@ jobs:
           fi
 
   gate4-meaningful:
-    name: Gate 4 catches the v0.4.0 drag crash (macOS)
-    runs-on: macos-latest
+    name: Gate 4 catches the v0.4.0 drag crash (${{ needs.runners.outputs.gui-macos }})
+    needs: runners
+    runs-on: ${{ needs.runners.outputs.gui-macos }}
     timeout-minutes: 30
     env:
       CGO_ENABLED: "0"
