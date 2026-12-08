@@ -117,12 +117,12 @@ func (p *FSPlugin) Close() {
 	}
 }
 
-func (p *FSPlugin) handleWatch(_ context.Context, payload json.RawMessage) (any, error) {
-	return p.startWatch(payload, false)
+func (p *FSPlugin) handleWatch(ctx context.Context, payload json.RawMessage) (any, error) {
+	return p.startWatch(ctx, payload, false)
 }
 
-func (p *FSPlugin) handleWatchImmediate(_ context.Context, payload json.RawMessage) (any, error) {
-	return p.startWatch(payload, true)
+func (p *FSPlugin) handleWatchImmediate(ctx context.Context, payload json.RawMessage) (any, error) {
+	return p.startWatch(ctx, payload, true)
 }
 
 func (p *FSPlugin) handleUnwatch(_ context.Context, payload json.RawMessage) (any, error) {
@@ -164,7 +164,7 @@ func (p *FSPlugin) handleUnwatch(_ context.Context, payload json.RawMessage) (an
 	return nil, nil
 }
 
-func (p *FSPlugin) startWatch(payload json.RawMessage, immediate bool) (uint64, error) {
+func (p *FSPlugin) startWatch(ctx context.Context, payload json.RawMessage, immediate bool) (uint64, error) {
 	trimmed := bytes.TrimSpace(payload)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return 0, codedErr(ErrCodeInvalidArgs, "fs watch requires \"paths\"")
@@ -217,7 +217,7 @@ func (p *FSPlugin) startWatch(payload json.RawMessage, immediate bool) (uint64, 
 
 	resolvedRoots := make([]string, 0, len(rawPaths))
 	for _, rp := range rawPaths {
-		resolved, err := p.resolveAndValidatePath(rp, baseDir)
+		resolved, err := p.resolveAndValidatePath(ctx, rp, baseDir)
 		if err != nil {
 			return 0, err
 		}

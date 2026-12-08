@@ -205,8 +205,12 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 	if len(cfg.allowedDirs) > 0 {
 		fsOpts = append(fsOpts, WithFSAllowedDirs(cfg.allowedDirs...))
 	}
-	if cfg.baseDirResolver != nil {
-		fsOpts = append(fsOpts, WithFSBaseDirResolver(cfg.baseDirResolver))
+	baseDirResolver := cfg.baseDirResolver
+	if baseDirResolver == nil && cfg.hasAppConfig {
+		baseDirResolver = NewTauriBaseDirResolver(cfg.appConfig.Identifier, cfg.resourceDir)
+	}
+	if baseDirResolver != nil {
+		fsOpts = append(fsOpts, WithFSBaseDirResolver(baseDirResolver))
 	}
 
 	var shellOpts []ShellOption
@@ -229,6 +233,9 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 	}
 	if len(cfg.allowedDirs) > 0 {
 		openerOpts = append(openerOpts, WithOpenerPluginAllowedDirs(cfg.allowedDirs...))
+	}
+	if baseDirResolver != nil {
+		openerOpts = append(openerOpts, WithOpenerPluginBaseDirResolver(baseDirResolver))
 	}
 
 	var processOpts []ProcessOption

@@ -259,13 +259,13 @@ type FSDirEntry struct {
 	IsSymlink   bool   `json:"isSymlink"`
 }
 
-func (p *FSPlugin) handleReadTextFile(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleReadTextFile(ctx context.Context, payload json.RawMessage) (any, error) {
 	args, err := decodePathArgs(payload, "readTextFile")
 	if err != nil {
 		return nil, err
 	}
 
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +277,7 @@ func (p *FSPlugin) handleReadTextFile(_ context.Context, payload json.RawMessage
 	return string(data), nil
 }
 
-func (p *FSPlugin) handleWriteTextFile(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleWriteTextFile(ctx context.Context, payload json.RawMessage) (any, error) {
 	trimmed := bytes.TrimSpace(payload)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs writeTextFile requires path and contents")
@@ -294,7 +294,7 @@ func (p *FSPlugin) handleWriteTextFile(_ context.Context, payload json.RawMessag
 		return nil, codedErr(ErrCodeInvalidArgs, "fs writeTextFile requires \"contents\"")
 	}
 
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -310,13 +310,13 @@ func (p *FSPlugin) handleWriteTextFile(_ context.Context, payload json.RawMessag
 	return nil, nil
 }
 
-func (p *FSPlugin) handleExists(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleExists(ctx context.Context, payload json.RawMessage) (any, error) {
 	args, err := decodePathArgs(payload, "exists")
 	if err != nil {
 		return nil, err
 	}
 
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +331,7 @@ func (p *FSPlugin) handleExists(_ context.Context, payload json.RawMessage) (any
 	return nil, mapFSError("exists", args.Path, err)
 }
 
-func (p *FSPlugin) handleMkdir(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleMkdir(ctx context.Context, payload json.RawMessage) (any, error) {
 	trimmed := bytes.TrimSpace(payload)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs mkdir requires \"path\"")
@@ -348,7 +348,7 @@ func (p *FSPlugin) handleMkdir(_ context.Context, payload json.RawMessage) (any,
 		return nil, codedErr(ErrCodeInvalidArgs, "fs mkdir requires non-empty \"path\"")
 	}
 
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +368,7 @@ func (p *FSPlugin) handleMkdir(_ context.Context, payload json.RawMessage) (any,
 	return nil, nil
 }
 
-func (p *FSPlugin) handleRemove(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleRemove(ctx context.Context, payload json.RawMessage) (any, error) {
 	trimmed := bytes.TrimSpace(payload)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs remove requires \"path\"")
@@ -385,7 +385,7 @@ func (p *FSPlugin) handleRemove(_ context.Context, payload json.RawMessage) (any
 		return nil, codedErr(ErrCodeInvalidArgs, "fs remove requires non-empty \"path\"")
 	}
 
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -414,12 +414,12 @@ func (p *FSPlugin) handleRemove(_ context.Context, payload json.RawMessage) (any
 	return nil, nil
 }
 
-func (p *FSPlugin) handleReadDir(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleReadDir(ctx context.Context, payload json.RawMessage) (any, error) {
 	args, err := decodePathArgs(payload, "readDir")
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := p.resolveAndValidatePath(args.Path, args.BaseDir)
+	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -449,7 +449,7 @@ func (p *FSPlugin) handleReadDir(_ context.Context, payload json.RawMessage) (an
 	return out, nil
 }
 
-func (p *FSPlugin) handleCopyFile(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *FSPlugin) handleCopyFile(ctx context.Context, payload json.RawMessage) (any, error) {
 	trimmed := bytes.TrimSpace(payload)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs copyFile requires fromPath and toPath")
@@ -466,11 +466,11 @@ func (p *FSPlugin) handleCopyFile(_ context.Context, payload json.RawMessage) (a
 		return nil, codedErr(ErrCodeInvalidArgs, "fs copyFile requires non-empty \"toPath\"")
 	}
 
-	src, err := p.resolveAndValidatePath(args.FromPath, args.FromPathBaseDir)
+	src, err := p.resolveAndValidatePath(ctx, args.FromPath, args.FromPathBaseDir)
 	if err != nil {
 		return nil, err
 	}
-	dst, err := p.resolveAndValidatePath(args.ToPath, args.ToPathBaseDir)
+	dst, err := p.resolveAndValidatePath(ctx, args.ToPath, args.ToPathBaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -523,7 +523,7 @@ func decodePathArgs(payload json.RawMessage, op string) (fsPathArgs, error) {
 	return args, nil
 }
 
-func (p *FSPlugin) resolveAndValidatePath(rawPath string, baseDir *BaseDirectory) (string, error) {
+func (p *FSPlugin) resolveAndValidatePath(ctx context.Context, rawPath string, baseDir *BaseDirectory) (string, error) {
 	target := rawPath
 	if baseDir != nil && *baseDir != 0 {
 		resolver := p.baseDirResolver
@@ -545,6 +545,12 @@ func (p *FSPlugin) resolveAndValidatePath(rawPath string, baseDir *BaseDirectory
 	resolvedTarget, err := resolvePathWithSymlinks(absTarget)
 	if err != nil {
 		return "", codedErrf(ErrCodeInvalidArgs, "resolve path %q: %v", rawPath, err)
+	}
+
+	// Capability scopes (Tauri ACL) are enforced whenever the IPC router
+	// resolved the call against a capability policy.
+	if err := p.enforceACLScope(ctx, rawPath, filepath.Clean(absTarget), resolvedTarget); err != nil {
+		return "", err
 	}
 
 	if len(p.rawAllowedDirs) > 0 {
@@ -686,47 +692,11 @@ func mapFSError(op, rawPath string, err error) error {
 	}
 }
 
+// defaultBaseDirResolver resolves base directories with Tauri semantics and no
+// app identifier: app-specific directories are unknown until an identifier is
+// configured (see NewTauriBaseDirResolver / WithAppConfig).
 func defaultBaseDirResolver(dir BaseDirectory) (string, error) {
-	switch dir {
-	case BaseDirTemp:
-		return os.TempDir(), nil
-	case BaseDirHome:
-		return os.UserHomeDir()
-	case BaseDirConfig, BaseDirAppConfig:
-		return os.UserConfigDir()
-	case BaseDirCache, BaseDirAppCache:
-		return os.UserCacheDir()
-	case BaseDirExecutable:
-		exe, err := os.Executable()
-		if err != nil {
-			return "", err
-		}
-		return filepath.Dir(exe), nil
-	case BaseDirDocument:
-		return joinHomeSubdir("Documents")
-	case BaseDirDownload:
-		return joinHomeSubdir("Downloads")
-	case BaseDirDesktop:
-		return joinHomeSubdir("Desktop")
-	case BaseDirPicture:
-		return joinHomeSubdir("Pictures")
-	case BaseDirVideo:
-		return joinHomeSubdir("Movies")
-	case BaseDirAudio:
-		return joinHomeSubdir("Music")
-	case BaseDirPublic:
-		return joinHomeSubdir("Public")
-	case BaseDirData, BaseDirLocalData, BaseDirAppData, BaseDirAppLocalData:
-		return os.UserConfigDir()
-	case BaseDirAppLog:
-		cache, err := os.UserCacheDir()
-		if err != nil {
-			return "", err
-		}
-		return filepath.Join(cache, "logs"), nil
-	default:
-		return "", codedErrf(ErrCodeInvalidArgs, "unsupported baseDir %d", dir)
-	}
+	return resolveTauriBaseDir(hostBaseDirEnv(), "", "", dir)
 }
 
 func joinHomeSubdir(sub string) (string, error) {

@@ -208,6 +208,13 @@ func Run(opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("ensure placeholder dist: %w", distErr)
 		}
 		filesWritten = append(filesWritten, distWritten...)
+
+		capWritten, capSyncWarnings, capErr := SyncCapabilities(srcTauriDir, outDir)
+		if capErr != nil {
+			return Report{}, fmt.Errorf("sync capabilities: %w", capErr)
+		}
+		filesWritten = append(filesWritten, capWritten...)
+		warnings = append(warnings, capSyncWarnings...)
 	}
 
 	structs := scanRes.Structs
