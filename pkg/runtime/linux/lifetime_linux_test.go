@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/ebitengine/purego"
 )
 
 // staleHandleProbe wraps the GTK/WebKit entry points that window methods call
@@ -208,3 +209,81 @@ func RunQueuedAfterDestroyChild() int {
 }
 
 func boolPtr(v bool) *bool { return &v }
+
+// RunDropTargetsChild is a child-process scenario for the external TestMain.
+// It checks that a created window still uses WebKitWebView's own drop target
+// list (HTML, text and URI targets), which in-page HTML5 drag-and-drop needs,
+// and that the file drag signals are wired.
+func RunDropTargetsChild() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	app, err := NewApp(WithSmokeTest(15 * time.Second))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "new app:", err)
+		return 2
+	}
+	cw, err := app.CreateWindow(core.WindowOptions{Label: "drop", Width: 320, Height: 240})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "create window:", err)
+		return 2
+	}
+	w := cw.(*Window)
+	r := w.libs.resolved
+
+	var (
+		getTargetList func(widget uintptr) uintptr
+		targetFind    func(list uintptr, atom uintptr, info *uint32) int32
+		atomIntern    func(name string, onlyIfExists int32) uintptr
+	)
+	purego.RegisterLibFunc(&getTargetList, r.GTK, "gtk_drag_dest_get_target_list")
+	purego.RegisterLibFunc(&targetFind, r.GTK, "gtk_target_list_find")
+	purego.RegisterLibFunc(&atomIntern, r.GDK, "gdk_atom_intern")
+
+	failures := 0
+	list := getTargetList(w.webView)
+	for _, target := range []string{"text/html", "text/plain", "text/uri-list"} {
+		var info uint32
+		if list == 0 || targetFind(list, atomIntern(target, 0), &info) == 0 {
+			fmt.Printf("MISSING_DROP_TARGET=%s\n", target)
+			failures++
+		}
+	}
+	for _, sig := range []string{"drag-data-received", "drag-motion", "drag-leave", "drag-drop"} {
+		if !hasSignalHandler(w, sig) {
+			fmt.Printf("MISSING_DRAG_SIGNAL=%s\n", sig)
+			failures++
+		}
+	}
+	_ = w.Close()
+	if failures > 0 {
+		return 1
+	}
+	fmt.Println("DROP_TARGETS_OK")
+	return 0
+}
+
+// hasSignalHandler reports whether a handler with this package's trampoline is
+// connected to signal on the window's web view.
+func hasSignalHandler(w *Window, signal string) bool {
+	r := w.libs.resolved
+	var (
+		signalLookup  func(name string, itype uintptr) uint32
+		typeFromInst  func(instance uintptr) uintptr
+		handlerFind   func(instance uintptr, mask int32, signalID uint32, detail uint32, closure, fn, data uintptr) uintptr
+	)
+	purego.RegisterLibFunc(&signalLookup, r.GObject, "g_signal_lookup")
+	purego.RegisterLibFunc(&handlerFind, r.GObject, "g_signal_handler_find")
+	// G_TYPE_FROM_INSTANCE: the GTypeInstance's first field is its GTypeClass*,
+	// whose first field is the GType.
+	typeFromInst = func(instance uintptr) uintptr {
+		class := *(*uintptr)(ptrFromUintptr(instance))
+		return *(*uintptr)(ptrFromUintptr(class))
+	}
+	sigID := signalLookup(signal, typeFromInst(w.webView))
+	if sigID == 0 {
+		return false
+	}
+	const gSignalMatchID, gSignalMatchData = 1 << 0, 1 << 4
+	return handlerFind(w.webView, gSignalMatchID|gSignalMatchData, sigID, 0, 0, 0, w.regID) != 0
+}

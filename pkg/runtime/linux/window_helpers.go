@@ -15,10 +15,6 @@ const (
 	gdkWindowStateSticky     uint32 = 1 << 3
 	gdkWindowStateFullscreen uint32 = 1 << 4
 
-	// GTK drag-and-drop constants.
-	gtkDestDefaultAll int32 = 7 // GTK_DEST_DEFAULT_MOTION | HIGHLIGHT | DROP
-	gdkActionCopy     int32 = 1 << 1
-
 	// GLib G_TYPE_BOOLEAN fundamental type (5 << 2 = 20).
 	gTypeBoolean uintptr = 5 << 2
 )
@@ -33,6 +29,90 @@ type DragDropPosition struct {
 type DragDropPayload struct {
 	Paths    []string         `json:"paths"`
 	Position DragDropPosition `json:"position"`
+}
+
+// DragOverPayload is the standardized event payload emitted for tauri://drag-over events.
+type DragOverPayload struct {
+	Position DragDropPosition `json:"position"`
+}
+
+type dragControllerState int
+
+const (
+	dragStateLeft dragControllerState = iota
+	dragStateEntered
+	dragStateLeaving
+)
+
+// dragDropEvent is one tauri://drag-* event the controller wants emitted.
+type dragDropEvent struct {
+	Name    string
+	Payload any
+}
+
+// dragDropController tracks one WebKitWebView's file drag session from GTK
+// drag signals. It mirrors wry's webkitgtk drag_drop.rs: WebKit's own drop
+// target fetches the dragged data while the pointer moves, drag-data-received
+// with a uri-list starts the session (drag-enter), drag-motion reports
+// drag-over, and GTK emits drag-leave before drag-drop, so leave is only
+// reported from an idle callback when no drop followed. All methods run on the
+// GTK main thread; positions are already scaled to physical pixels.
+type dragDropController struct {
+	state    dragControllerState
+	paths    []string
+	position DragDropPosition
+}
+
+// dataReceived handles drag-data-received carrying the dragged file paths.
+func (c *dragDropController) dataReceived(paths []string) []dragDropEvent {
+	if len(paths) == 0 {
+		return nil
+	}
+	c.state = dragStateEntered
+	c.paths = append([]string(nil), paths...)
+	return []dragDropEvent{{Name: "tauri://drag-enter", Payload: DragDropPayload{Paths: append([]string(nil), paths...), Position: c.position}}}
+}
+
+// motion handles drag-motion. The return value of the GTK handler stays FALSE
+// so WebKit keeps driving its own drop target.
+func (c *dragDropController) motion(pos DragDropPosition) []dragDropEvent {
+	c.position = pos
+	if c.state != dragStateEntered {
+		return nil
+	}
+	return []dragDropEvent{{Name: "tauri://drag-over", Payload: DragOverPayload{Position: pos}}}
+}
+
+// leave handles drag-leave and reports whether an idle check must be scheduled.
+func (c *dragDropController) leave() bool {
+	if c.state == dragStateLeft {
+		return false
+	}
+	c.state = dragStateLeaving
+	return true
+}
+
+// leaveIdle runs from the idle callback scheduled by leave.
+func (c *dragDropController) leaveIdle() []dragDropEvent {
+	if c.state != dragStateLeaving {
+		return nil
+	}
+	c.state = dragStateLeft
+	c.paths = nil
+	return []dragDropEvent{{Name: "tauri://drag-leave", Payload: nil}}
+}
+
+// drop handles drag-drop. handled=true means the GTK handler must finish the
+// drop itself and return TRUE so WebKit does not navigate to the dropped file.
+func (c *dragDropController) drop(pos DragDropPosition) (handled bool, events []dragDropEvent) {
+	if c.state != dragStateLeaving || len(c.paths) == 0 {
+		return false, nil
+	}
+	paths := c.paths
+	c.paths = nil
+	c.state = dragStateLeft
+	c.position = pos
+	return true, []dragDropEvent{{Name: "tauri://drag-drop", Payload: DragDropPayload{Paths: paths, Position: pos}}}
 }
 
 // ParseTextURIList parses an RFC 2483 text/uri-list payload (as delivered by GTK3

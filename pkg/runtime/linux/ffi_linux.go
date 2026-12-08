@@ -122,6 +122,7 @@ type nativeLibs struct {
 	gFree               func(mem unsafe.Pointer)
 	gFreeSym            uintptr
 	gSListFree          func(list *gSList)
+	gStrfreev           func(strv uintptr)
 	gQuarkFromString    func(s string) uint32
 	gErrorNewLiteral    func(domain uint32, code int32, msg string) uintptr
 	gErrorFree          func(err uintptr)
@@ -152,6 +153,7 @@ type nativeLibs struct {
 	gdkWindowGetState         func(window uintptr) uint32
 	gdkWindowGetOrigin        func(window uintptr, x *int32, y *int32) int32
 	gdkWindowGetFrameExtents  func(window uintptr, rect *gdkRectangle)
+	gdkDropFinish             func(ctx uintptr, success int32, ts uint32)
 
 	// GTK3
 	gtkInitCheck                          func(argc uintptr, argv uintptr) int32
@@ -197,11 +199,7 @@ type nativeLibs struct {
 	gtkWidgetSetSensitive                 func(widget uintptr, sensitive int32)
 	gtkSettingsGetDefault                 func() uintptr
 	gtkSettingsResetProperty              func(settings uintptr, name string)
-	gtkDragDestSet                        func(widget uintptr, flags int32, targets uintptr, nTargets int32, actions int32)
-	gtkDragDestAddURITargets              func(widget uintptr)
-	gtkSelectionDataGetData               func(selData uintptr) *byte
-	gtkSelectionDataGetLength             func(selData uintptr) int32
-	gtkDragFinish                         func(ctx uintptr, success int32, del int32, ts uint32)
+	gtkSelectionDataGetURIs               func(selData uintptr) uintptr
 	gtkContainerAdd                       func(container uintptr, widget uintptr)
 	gtkBoxNew                             func(orientation int32, spacing int32) uintptr
 	gtkBoxPackStart                       func(box uintptr, child uintptr, expand int32, fill int32, padding uint32)
@@ -383,6 +381,9 @@ func (l *nativeLibs) bindSymbols() error {
 	if err := bindRequired(&l.gSListFree, r.GLib, "g_slist_free"); err != nil {
 		return err
 	}
+	if err := bindRequired(&l.gStrfreev, r.GLib, "g_strfreev"); err != nil {
+		return err
+	}
 	if err := bindRequired(&l.gQuarkFromString, r.GLib, "g_quark_from_string"); err != nil {
 		return err
 	}
@@ -431,6 +432,7 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gdkWindowGetState, r.GDK, "gdk_window_get_state")
 	bindOptional(&l.gdkWindowGetOrigin, r.GDK, "gdk_window_get_origin")
 	bindOptional(&l.gdkWindowGetFrameExtents, r.GDK, "gdk_window_get_frame_extents")
+	bindOptional(&l.gdkDropFinish, r.GDK, "gdk_drop_finish")
 
 	// GTK3 required lifecycle & widgets
 	for _, req := range []struct {
@@ -508,11 +510,7 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gtkWidgetSetSensitive, r.GTK, "gtk_widget_set_sensitive")
 	bindOptional(&l.gtkSettingsGetDefault, r.GTK, "gtk_settings_get_default")
 	bindOptional(&l.gtkSettingsResetProperty, r.GTK, "gtk_settings_reset_property")
-	bindOptional(&l.gtkDragDestSet, r.GTK, "gtk_drag_dest_set")
-	bindOptional(&l.gtkDragDestAddURITargets, r.GTK, "gtk_drag_dest_add_uri_targets")
-	bindOptional(&l.gtkSelectionDataGetData, r.GTK, "gtk_selection_data_get_data")
-	bindOptional(&l.gtkSelectionDataGetLength, r.GTK, "gtk_selection_data_get_length")
-	bindOptional(&l.gtkDragFinish, r.GTK, "gtk_drag_finish")
+	bindOptional(&l.gtkSelectionDataGetURIs, r.GTK, "gtk_selection_data_get_uris")
 	bindOptional(&l.gtkWidgetSetMarginTop, r.GTK, "gtk_widget_set_margin_top")
 	bindOptional(&l.gtkWidgetSetMarginBottom, r.GTK, "gtk_widget_set_margin_bottom")
 	bindOptional(&l.gtkWidgetSetMarginStart, r.GTK, "gtk_widget_set_margin_start")

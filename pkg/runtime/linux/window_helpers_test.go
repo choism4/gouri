@@ -55,3 +55,65 @@ func TestCallBoolCallbackSafeRecoversPanic(t *testing.T) {
 		t.Fatalf("expected false, got true")
 	}
 }
+
+func TestDragDropControllerDropSequence(t *testing.T) {
+	var c dragDropController
+	pos := func(x, y float64) DragDropPosition { return DragDropPosition{X: x, Y: y} }
+
+	if ev := c.motion(pos(1, 2)); len(ev) != 0 {
+		t.Fatalf("motion before data must not emit, got %v", ev)
+	}
+	ev := c.dataReceived([]string{"/tmp/a.txt"})
+	if len(ev) != 1 || ev[0].Name != "tauri://drag-enter" {
+		t.Fatalf("dataReceived = %v, want drag-enter", ev)
+	}
+	if p := ev[0].Payload.(DragDropPayload); p.Position != pos(1, 2) || !reflect.DeepEqual(p.Paths, []string{"/tmp/a.txt"}) {
+		t.Fatalf("drag-enter payload = %+v", p)
+	}
+	ev = c.motion(pos(3, 4))
+	if len(ev) != 1 || ev[0].Name != "tauri://drag-over" || ev[0].Payload.(DragOverPayload).Position != pos(3, 4) {
+		t.Fatalf("motion = %v, want drag-over at 3,4", ev)
+	}
+	// GTK sends drag-leave right before drag-drop.
+	if !c.leave() {
+		t.Fatalf("leave must schedule an idle check while a drag is active")
+	}
+	handled, ev := c.drop(pos(5, 6))
+	if !handled || len(ev) != 1 || ev[0].Name != "tauri://drag-drop" {
+		t.Fatalf("drop = (%v, %v), want handled drag-drop", handled, ev)
+	}
+	if p := ev[0].Payload.(DragDropPayload); p.Position != pos(5, 6) || len(p.Paths) != 1 {
+		t.Fatalf("drag-drop payload = %+v", p)
+	}
+	if ev := c.leaveIdle(); len(ev) != 0 {
+		t.Fatalf("leave idle after a drop must not emit drag-leave, got %v", ev)
+	}
+}
+
+func TestDragDropControllerLeaveWithoutDrop(t *testing.T) {
+	var c dragDropController
+	c.dataReceived([]string{"/tmp/a.txt"})
+	if !c.leave() {
+		t.Fatalf("leave must schedule an idle check")
+	}
+	ev := c.leaveIdle()
+	if len(ev) != 1 || ev[0].Name != "tauri://drag-leave" {
+		t.Fatalf("leaveIdle = %v, want drag-leave", ev)
+	}
+	if handled, ev := c.drop(DragDropPosition{}); handled || len(ev) != 0 {
+		t.Fatalf("drop after leave must be left to WebKit, got (%v, %v)", handled, ev)
+	}
+	if c.leave() {
+		t.Fatalf("leave with no active drag must not schedule anything")
+	}
+}
+
+func TestDragDropControllerIgnoresNonFileDrags(t *testing.T) {
+	var c dragDropController
+	if ev := c.dataReceived(nil); len(ev) != 0 {
+		t.Fatalf("non-file data must not start a drag session, got %v", ev)
+	}
+	if handled, _ := c.drop(DragDropPosition{}); handled {
+		t.Fatalf("drop of non-file data must be left to WebKit")
+	}
+}

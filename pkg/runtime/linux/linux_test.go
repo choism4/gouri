@@ -43,6 +43,8 @@ func TestMain(m *testing.M) {
 		os.Exit(runLinuxSmokeTimeoutChild())
 	case "queued_after_destroy":
 		os.Exit(linuxrt.RunQueuedAfterDestroyChild())
+	case "drop_targets":
+		os.Exit(linuxrt.RunDropTargetsChild())
 	default:
 		os.Exit(m.Run())
 	}
@@ -103,6 +105,17 @@ func TestLinuxQueuedWindowOpsAfterNativeDestroy(t *testing.T) {
 	out, err := runLinuxChild(t, "queued_after_destroy")
 	if err != nil || !strings.Contains(out, "STALE_NATIVE_CALLS=0") {
 		t.Fatalf("queued window ops touched destroyed native handles (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxWebViewKeepsWebKitDropTargets covers file drag-and-drop wiring:
+// the web view must keep WebKit's own drop targets (in-page HTML5 drag-and-drop
+// needs HTML/text targets) and observe drags through its signals.
+func TestLinuxWebViewKeepsWebKitDropTargets(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "drop_targets")
+	if err != nil || !strings.Contains(out, "DROP_TARGETS_OK") {
+		t.Fatalf("web view drop target wiring is wrong (err=%v):\n%s", err, out)
 	}
 }
 

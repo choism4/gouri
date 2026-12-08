@@ -50,6 +50,15 @@ var (
 	dragDataTrampolineOnce sync.Once
 	dragDataTrampoline     uintptr
 
+	dragMotionTrampolineOnce sync.Once
+	dragMotionTrampoline     uintptr
+
+	dragLeaveTrampolineOnce sync.Once
+	dragLeaveTrampoline     uintptr
+
+	dragDropTrampolineOnce sync.Once
+	dragDropTrampoline     uintptr
+
 	menuActivateTrampolineOnce sync.Once
 	menuActivateTrampoline     uintptr
 
@@ -592,41 +601,141 @@ func ensureWindowStateTrampoline() uintptr {
 	return windowStateTrampoline
 }
 
+func lookupWindowByRegID(id uintptr) *Window {
+	windowRegistryMu.RLock()
+	win := windowByID[id]
+	windowRegistryMu.RUnlock()
+	return win
+}
+
+// dragPosition converts GTK widget coordinates (logical) into the physical
+// pixel position carried by tauri://drag-* payloads.
+func (w *Window) dragPosition(x, y uintptr) DragDropPosition {
+	scale := 1.0
+	if _, wv, ok := w.liveHandles(); ok && w.libs.gtkWidgetGetScaleFactor != nil {
+		if sf := w.libs.gtkWidgetGetScaleFactor(wv); sf > 0 {
+			scale = float64(sf)
+		}
+	}
+	return DragDropPosition{X: float64(int32(uint32(x))) * scale, Y: float64(int32(uint32(y))) * scale}
+}
+
+func (w *Window) emitDragEvents(events []dragDropEvent) {
+	for _, ev := range events {
+		w.emitEvent(ev.Name, ev.Payload)
+	}
+}
+
+// selectionDataPaths returns the local file paths carried by a GtkSelectionData
+// uri-list, or nil when the drag carries something else (text, HTML, images).
+func selectionDataPaths(l *nativeLibs, selData uintptr) []string {
+	if selData == 0 || l.gtkSelectionDataGetURIs == nil {
+		return nil
+	}
+	strv := l.gtkSelectionDataGetURIs(selData)
+	if strv == 0 {
+		return nil
+	}
+	defer l.gStrfreev(strv)
+	var raw strings.Builder
+	for i := uintptr(0); ; i++ {
+		p := *(**byte)(unsafe.Add(ptrFromUintptr(strv), i*unsafe.Sizeof(uintptr(0))))
+		if p == nil {
+			break
+		}
+		raw.WriteString(cStringToGo(p))
+		raw.WriteString("\n")
+	}
+	return ParseTextURIList([]byte(raw.String()))
+}
+
+// The drag handlers below hook WebKitWebView's own drop target instead of
+// replacing it with gtk_drag_dest_set: WebKit registers its full target list
+// (HTML, text, images, URIs) and drives HTML5 drag-and-drop inside the page.
+// Replacing it limited drops to file URIs and broke in-page drag-and-drop.
 func ensureDragDataTrampoline() uintptr {
 	dragDataTrampolineOnce.Do(func() {
-		dragDataTrampoline = purego.NewCallback(func(_widget, dragCtx, x, y, selData, _info, ts, userData uintptr) {
-			windowRegistryMu.RLock()
-			win := windowByID[userData]
-			windowRegistryMu.RUnlock()
-			if win == nil {
+		dragDataTrampoline = purego.NewCallback(func(_widget, _dragCtx, _x, _y, selData, _info, _ts, userData uintptr) {
+			win := lookupWindowByRegID(userData)
+			if win == nil || win.libs == nil {
 				return
 			}
-			var paths []string
-			if selData != 0 && win.libs != nil && win.libs.gtkSelectionDataGetData != nil && win.libs.gtkSelectionDataGetLength != nil {
-				dataPtr := win.libs.gtkSelectionDataGetData(selData)
-				dataLen := win.libs.gtkSelectionDataGetLength(selData)
-				if dataPtr != nil && dataLen > 0 {
-					raw := unsafe.Slice(dataPtr, int(dataLen))
-					paths = ParseTextURIList(raw)
-				}
-			}
-			success := int32(0)
-			if len(paths) > 0 {
-				success = 1
-				win.emitEvent("tauri://drag-drop", DragDropPayload{
-					Paths: paths,
-					Position: DragDropPosition{
-						X: float64(int32(x)),
-						Y: float64(int32(y)),
-					},
-				})
-			}
-			if win.libs != nil && win.libs.gtkDragFinish != nil && dragCtx != 0 {
-				win.libs.gtkDragFinish(dragCtx, success, 0, uint32(ts))
-			}
+			paths := selectionDataPaths(win.libs, selData)
+			win.mu.Lock()
+			events := win.drag.dataReceived(paths)
+			win.mu.Unlock()
+			win.emitDragEvents(events)
 		})
 	})
 	return dragDataTrampoline
+}
+
+func ensureDragMotionTrampoline() uintptr {
+	dragMotionTrampolineOnce.Do(func() {
+		dragMotionTrampoline = purego.NewCallback(func(_widget, _dragCtx, x, y, _ts, userData uintptr) uintptr {
+			win := lookupWindowByRegID(userData)
+			if win == nil {
+				return 0
+			}
+			pos := win.dragPosition(x, y)
+			win.mu.Lock()
+			events := win.drag.motion(pos)
+			win.mu.Unlock()
+			win.emitDragEvents(events)
+			return 0 // let WebKit's drop target answer the motion
+		})
+	})
+	return dragMotionTrampoline
+}
+
+func ensureDragLeaveTrampoline() uintptr {
+	dragLeaveTrampolineOnce.Do(func() {
+		dragLeaveTrampoline = purego.NewCallback(func(_widget, _dragCtx, _ts, userData uintptr) {
+			win := lookupWindowByRegID(userData)
+			if win == nil {
+				return
+			}
+			win.mu.Lock()
+			schedule := win.drag.leave()
+			win.mu.Unlock()
+			if !schedule {
+				return
+			}
+			// GTK emits drag-leave before drag-drop; only a leave that is not
+			// followed by a drop in the same main-loop turn is a real leave.
+			DispatchMainAsync(func() {
+				win.mu.Lock()
+				events := win.drag.leaveIdle()
+				win.mu.Unlock()
+				win.emitDragEvents(events)
+			})
+		})
+	})
+	return dragLeaveTrampoline
+}
+
+func ensureDragDropTrampoline() uintptr {
+	dragDropTrampolineOnce.Do(func() {
+		dragDropTrampoline = purego.NewCallback(func(_widget, dragCtx, x, y, ts, userData uintptr) uintptr {
+			win := lookupWindowByRegID(userData)
+			if win == nil {
+				return 0
+			}
+			pos := win.dragPosition(x, y)
+			win.mu.Lock()
+			handled, events := win.drag.drop(pos)
+			win.mu.Unlock()
+			if !handled {
+				return 0
+			}
+			if dragCtx != 0 && win.libs.gdkDropFinish != nil {
+				win.libs.gdkDropFinish(dragCtx, 1, uint32(ts))
+			}
+			win.emitDragEvents(events)
+			return 1 // stop WebKit from loading the dropped file as a page
+		})
+	})
+	return dragDropTrampoline
 }
 
 func ptrFromUintptr(addr uintptr) unsafe.Pointer {
@@ -717,6 +826,8 @@ type Window struct {
 	// signal. After that the GtkWindow and WebKitWebView pointers are freed
 	// and must never be passed to GTK/WebKit again.
 	nativeDestroyed atomic.Bool
+	// drag is the file drag-and-drop session state, guarded by mu.
+	drag dragDropController
 }
 
 // liveHandles returns the native GtkWindow and WebKitWebView handles when the
@@ -2171,13 +2282,13 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		l.gSignalConnectData(gtkWin, "configure-event", ensureConfigureTrampoline(), regID, 0, 0),
 		l.gSignalConnectData(gtkWin, "window-state-event", ensureWindowStateTrampoline(), regID, 0, 0),
 	)
-	if l.gtkDragDestSet != nil && l.gtkDragDestAddURITargets != nil {
-		l.gtkDragDestSet(webView, gtkDestDefaultAll, 0, 0, gdkActionCopy)
-		l.gtkDragDestAddURITargets(webView)
-		w.webViewSigIDs = append(w.webViewSigIDs,
-			l.gSignalConnectData(webView, "drag-data-received", ensureDragDataTrampoline(), regID, 0, 0),
-		)
-	}
+	// File drag-and-drop: observe WebKit's own drop target (see ensureDragDataTrampoline).
+	w.webViewSigIDs = append(w.webViewSigIDs,
+		l.gSignalConnectData(webView, "drag-data-received", ensureDragDataTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(webView, "drag-motion", ensureDragMotionTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(webView, "drag-leave", ensureDragLeaveTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(webView, "drag-drop", ensureDragDropTrampoline(), regID, 0, 0),
+	)
 
 	if opts.IsVisible() {
 		l.gtkWidgetShowAll(gtkWin)
