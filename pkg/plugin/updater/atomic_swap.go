@@ -95,7 +95,8 @@ func buildSwapConfig(opts []SwapOption) swapConfig {
 //  2. The bundles are exchanged atomically (renamex_np RENAME_SWAP) where the file
 //     system supports it, else moved with two renames and rolled back on failure.
 //  3. If that is not permitted (e.g. /Applications owned by root), the same swap or
-//     moves run with administrator privileges after the system authentication prompt.
+//     moves (or, for a first install, the move into place) run with administrator
+//     privileges after the system authentication prompt.
 //
 // If a failed install leaves the previous app away from targetApp, it is kept as
 // "<name> (previous version).app" (next to targetApp, or in the home folder) and the
@@ -147,8 +148,18 @@ func InstallBundle(archivePath, targetApp string, opts ...SwapOption) error {
 	}
 
 	if !hadTarget {
-		if err := cfg.renameFunc(stagedApp, targetApp); err != nil {
-			return fmt.Errorf("updater: move staged bundle into %q: %w", targetApp, err)
+		moveErr := cfg.renameFunc(stagedApp, targetApp)
+		if moveErr == nil {
+			touchBundle(targetApp)
+			return nil
+		}
+		if !errors.Is(moveErr, fs.ErrPermission) {
+			return fmt.Errorf("updater: move staged bundle into %q: %w", targetApp, moveErr)
+		}
+		// A first install into a folder the user cannot write: move the bundle in
+		// with administrator privileges, as an update of an existing app does.
+		if err := cfg.privilegedRunner(privilegedNewInstallCommand(targetApp, stagedApp)); err != nil {
+			return fmt.Errorf("updater: %q is not writable (%v) and installing with administrator privileges failed: %w", targetApp, moveErr, err)
 		}
 		touchBundle(targetApp)
 		return nil
@@ -288,6 +299,14 @@ func privilegedInstallCommand(swapTool, target, staged, backup string) string {
 	t, st, b := shQuote(target), shQuote(staged), shQuote(backup)
 	return fmt.Sprintf(`case "$(%s %s %s 2>/dev/null)" in swapped) rm -rf %s;; failed) mv -f %s %s && { mv -f %s %s || { mv -f %s %s; exit 1; }; } && rm -rf %s;; *) exit 1;; esac`,
 		swapTool, st, t, st, t, b, st, t, b, t, b)
+}
+
+// privilegedNewInstallCommand is the shell command run with administrator privileges
+// to move a first install into place. It refuses when anything already exists at
+// target, since mv would then put the bundle inside it.
+func privilegedNewInstallCommand(target, staged string) string {
+	t := shQuote(target)
+	return fmt.Sprintf(`if [ -e %s ] || [ -L %s ]; then exit 1; fi; mv %s %s`, t, t, shQuote(staged), t)
 }
 
 // shQuote quotes s as a single sh word, whatever characters it holds.

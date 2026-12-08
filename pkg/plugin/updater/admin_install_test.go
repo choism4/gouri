@@ -90,6 +90,89 @@ func TestInstallBundleFallsBackToAdministratorPrivileges(t *testing.T) {
 	}
 }
 
+// A first install into a folder the user cannot write (no app there yet) must take
+// the same administrator path. Before the fix InstallBundle returned the rename's
+// "permission denied" without trying it.
+func TestInstallBundleNewAppFallsBackToAdministratorPrivileges(t *testing.T) {
+	apps := filepath.Join(t.TempDir(), "Applications")
+	if err := os.MkdirAll(apps, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	targetApp := filepath.Join(apps, "DemoApp.app")
+	archivePath := filepath.Join(t.TempDir(), "update.tar.gz")
+	createTestAppTarGz(t, archivePath, "DemoApp.app", "v2.0.0")
+	readOnlyParent(t, apps)
+
+	var commands []string
+	runAsAdmin := func(cmd string) error {
+		commands = append(commands, cmd)
+		if err := os.Chmod(apps, 0o755); err != nil {
+			return err
+		}
+		defer func() { _ = os.Chmod(apps, 0o555) }()
+		if out, err := exec.Command("/bin/sh", "-c", cmd).CombinedOutput(); err != nil {
+			return errors.New(string(out))
+		}
+		return nil
+	}
+	stageRoot := t.TempDir()
+	if err := InstallBundle(archivePath, targetApp, testSwapOptions(stageRoot, t.TempDir(), runAsAdmin)); err != nil {
+		t.Fatalf("InstallBundle of a new app into a read-only folder: %v", err)
+	}
+	if got := readPlist(t, targetApp); got != "v2.0.0" {
+		t.Fatalf("installed Info.plist = %q, want v2.0.0", got)
+	}
+	if len(commands) != 1 {
+		t.Fatalf("privileged runner called %d times, want 1", len(commands))
+	}
+	if left, _ := filepath.Glob(filepath.Join(stageRoot, ".gouri-update-stage-*")); len(left) != 0 {
+		t.Errorf("staging dir left behind: %v", left)
+	}
+
+	// A cancelled prompt reports the failure and leaves nothing behind.
+	other := filepath.Join(apps, "Other.app")
+	cancelled := errors.New("User canceled. (-128)")
+	err := InstallBundle(archivePath, other, testSwapOptions(stageRoot, t.TempDir(), func(string) error { return cancelled }))
+	if !errors.Is(err, cancelled) || !strings.Contains(err.Error(), "administrator privileges") {
+		t.Fatalf("InstallBundle error = %v, want the cancelled privileged install", err)
+	}
+	if _, err := os.Lstat(other); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cancelled install left %q behind (%v)", other, err)
+	}
+}
+
+// The command for a new app must not move the bundle into something that appeared
+// at the target in the meantime (mv would put it inside a directory).
+func TestPrivilegedNewInstallCommandRefusesExistingTarget(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the privileged install is a macOS shell command")
+	}
+	dir := t.TempDir()
+	staged := filepath.Join(dir, "stage", "App's.app")
+	target := filepath.Join(dir, "App's.app")
+	if err := os.MkdirAll(staged, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("/bin/sh", "-c", privilegedNewInstallCommand(target, staged)).Run(); err == nil {
+		t.Fatal("command succeeded with the target already present")
+	}
+	if _, err := os.Stat(filepath.Join(target, "App's.app")); err == nil {
+		t.Fatal("bundle was moved inside the existing target")
+	}
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("/bin/sh", "-c", privilegedNewInstallCommand(target, staged)).CombinedOutput(); err != nil {
+		t.Fatalf("command failed: %v: %s", err, out)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("target not installed: %v", err)
+	}
+}
+
 // A cancelled authentication prompt must leave the installed app untouched and report
 // the failure instead of claiming success.
 func TestInstallBundleAdministratorCancelKeepsCurrentApp(t *testing.T) {
