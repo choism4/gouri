@@ -262,6 +262,7 @@ func TestDarwinExtendedKeysRegisterLikeGlobalHotkey(t *testing.T) {
 // only handed to the tap callback directly, never posted to the system.
 func systemDefinedMediaKeyEvent(t *testing.T, nx uint32, down bool, modifierFlags uintptr) uintptr {
 	t.Helper()
+	loadTestCF(t)
 	state := int64(0xB)
 	if down {
 		state = 0xA
@@ -275,17 +276,85 @@ func systemDefinedMediaKeyEvent(t *testing.T, nx uint32, down bool, modifierFlag
 			uintptr(nsEventSubtypeAuxControlKB), uintptr(data1), uintptr(0xFFFFFFFFFFFFFFFF),
 		)
 		if ev != 0 {
-			// The CGEvent belongs to the NSEvent, which is autoreleased when this block's
-			// pool drains; retain the NSEvent so the CGEvent outlives the block.
-			ev.Send(objc.Sel("retain"))
-			cg = uintptr(ev.Send(objc.Sel("CGEvent")))
-			t.Cleanup(func() { objc.DispatchMainSync(func() { ev.Send(objc.Sel("release")) }) })
+			// -[NSEvent CGEvent] returns its own autoreleased CGEventRef, freed when this
+			// block's pool drains even while the NSEvent lives; take a reference to the
+			// CGEvent itself so callers can use it after the block.
+			if cg = uintptr(ev.Send(objc.Sel("CGEvent"))); cg != 0 {
+				testCFRetain(cg)
+			}
 		}
 	})
+	if cg != 0 {
+		t.Cleanup(func() { testCFRelease(cg) })
+	}
 	if cg == 0 {
 		t.Fatal("could not build a system-defined media key event")
 	}
 	return cg
+}
+
+var (
+	testCFOnce      sync.Once
+	testCFRetain    func(ref uintptr) uintptr
+	testCFRelease   func(ref uintptr)
+	testCGEventType func(event uintptr) uint32
+)
+
+func loadTestCF(t *testing.T) {
+	t.Helper()
+	testCFOnce.Do(func() {
+		cf, err := purego.Dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", purego.RTLD_GLOBAL|purego.RTLD_LAZY)
+		if err != nil {
+			return
+		}
+		cg, err := purego.Dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", purego.RTLD_GLOBAL|purego.RTLD_LAZY)
+		if err != nil {
+			return
+		}
+		purego.RegisterLibFunc(&testCFRetain, cf, "CFRetain")
+		purego.RegisterLibFunc(&testCFRelease, cf, "CFRelease")
+		purego.RegisterLibFunc(&testCGEventType, cg, "CGEventGetType")
+	})
+	if testCFRetain == nil || testCGEventType == nil {
+		t.Fatal("could not load CFRetain/CFRelease/CGEventGetType")
+	}
+}
+
+// The synthetic media-key CGEvent must stay valid after the autorelease pool it
+// was created in drains; the tap callback test hands it to eventWithCGEvent: from
+// a later block, and a dangling event there traps inside AppKit.
+func TestSystemDefinedMediaKeyEventOutlivesItsPool(t *testing.T) {
+	guitest.Require(t)
+	loadTestCF(t)
+	const shift = 1 << 17
+	events := make([]uintptr, 0, 32)
+	for i := 0; i < cap(events); i++ {
+		events = append(events, systemDefinedMediaKeyEvent(t, nxKeyTypePlay, i%2 == 0, shift))
+	}
+	for i, cg := range events {
+		var typ, subtype, nsType uintptr
+		var data1 int64
+		objc.DispatchMainSync(func() {
+			// Churn the allocator so a freed event would be reused before it is read.
+			for j := 0; j < 64; j++ {
+				objc.NSString(fmt.Sprintf("churn-%d-%d", i, j))
+			}
+			typ = uintptr(testCGEventType(cg))
+			ns := pureobjc.ID(objc.Class("NSEvent")).Send(objc.Sel("eventWithCGEvent:"), cg)
+			if ns == 0 {
+				return
+			}
+			nsType = objc.SendUintptr(ns, objc.Sel("type"))
+			subtype = objc.SendUintptr(ns, objc.Sel("subtype"))
+			data1 = int64(objc.SendUintptr(ns, objc.Sel("data1")))
+		})
+		if typ != kCGEventSystemDefined || nsType != nsEventTypeSystemDefined || int16(subtype) != nsEventSubtypeAuxControlKB {
+			t.Fatalf("event %d after its pool drained: CGEvent type %d, NSEvent type %d subtype %d; want a system-defined media key event", i, typ, nsType, subtype)
+		}
+		if nx, pressed, _ := decodeMediaKeyEvent(data1); nx != nxKeyTypePlay || pressed != (i%2 == 0) {
+			t.Fatalf("event %d decoded as key %d pressed=%v", i, nx, pressed)
+		}
+	}
 }
 
 // Media keys are matched from system-defined events with exact modifiers, matching
