@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
@@ -30,6 +31,7 @@ func TestMain(m *testing.M) {
 // child process so objc.DispatchMainSync executes on the real macOS main thread without
 // popping up a UI modal or touching the user's generalPasteboard.
 func TestDarwinNativeClipboardAndDialogs(t *testing.T) {
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)

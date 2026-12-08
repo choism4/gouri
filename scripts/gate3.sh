@@ -4,6 +4,11 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+if [ "${GOURI_GUI_TESTS:-}" != "1" ]; then
+  echo "SKIP: Gate 3 opens native windows; set GOURI_GUI_TESTS=1 to run it (CI sets it; do not run it on a desktop someone is using)."
+  exit 0
+fi
+
 # Fall back to a writable user cache if the default GOMODCACHE is a dangling symlink.
 DEFAULT_MODCACHE="$(go env GOMODCACHE)"
 if [ -L "$DEFAULT_MODCACHE" ] && [ ! -e "$DEFAULT_MODCACHE" ]; then

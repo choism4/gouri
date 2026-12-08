@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -315,6 +316,7 @@ func TestParseAccelerator(t *testing.T) {
 }
 
 func TestInstallDefaultMainMenu(t *testing.T) {
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
@@ -397,6 +399,7 @@ func runSmokeMainMenuChild() int {
 }
 
 func TestCustomMenuAndMenuEvent(t *testing.T) {
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
@@ -413,6 +416,7 @@ func TestCustomMenuAndMenuEvent(t *testing.T) {
 }
 
 func TestMultiWindowLifecycleAndEmitTo(t *testing.T) {
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)

@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Tests that open native windows or send OS input run only where this is set.
+# Only CI workflows set it; see "GUI tests" in CONTRIBUTING.md.
+env:
+  GOURI_GUI_TESTS: "1"
+
 jobs:
   verify:
     name: ${{ matrix.os }} (Go ${{ matrix.go }})
