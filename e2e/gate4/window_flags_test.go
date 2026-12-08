@@ -27,8 +27,8 @@ type windowFlags struct {
 // input. On macOS and Windows, with closable off, the title-bar close button
 // must not request a close. On Linux closable is a window-manager hint (GTK
 // deletable / MWM functions) and tao emits CloseRequested for every
-// delete-event, so the scenario checks instead that the window manager stops
-// offering close, maximize and minimize (_NET_WM_ALLOWED_ACTIONS). With
+// delete-event, so the scenario checks instead that the window's
+// _MOTIF_WM_HINTS removes close, maximize and minimize. With
 // closable back on, the same input (close button, or the window manager's
 // Alt+F4 on Linux) must request a close. It also checks that the is_*
 // getters report what the set_* commands applied.
