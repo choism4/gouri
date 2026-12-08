@@ -85,6 +85,14 @@ func WithPathBaseDirResolver(resolver BaseDirResolver) PathOption {
 	}
 }
 
+// WithPathProductName sets the product name used for the installed Linux layout: a .deb or
+// AppImage puts resources in <exe dir>/../lib/<productName>, as tauri-bundler does.
+func WithPathProductName(name string) PathOption {
+	return func(p *PathPlugin) {
+		p.productName = strings.TrimSpace(name)
+	}
+}
+
 // WithPathGOOS overrides the platform used for the default resource directory layout
 // (runtime.GOOS by default): Contents/Resources inside a macOS .app, the executable's
 // directory elsewhere.
@@ -100,6 +108,7 @@ func WithPathGOOS(goos string) PathOption {
 type PathPlugin struct {
 	resourceDir   string
 	appIdentifier string
+	productName   string
 	executableFn  func() (string, error)
 	// baseDirResolver, when set, resolves plugin:path|resolve_directory.
 	baseDirResolver BaseDirResolver
@@ -366,6 +375,14 @@ func (p *PathPlugin) resolveResourceBaseDir() (string, error) {
 		return "", codedErrf(ErrCodeInternal, "resolve executable for resource dir: %v", err)
 	}
 	binDir := filepath.Dir(exe)
+	if p.goos == "linux" && p.productName != "" {
+		// Tauri's resource_dir on Linux: a .deb installs the executable in /usr/bin and the
+		// resources in /usr/lib/<productName>, and an AppImage mirrors that under $APPDIR.
+		installed := filepath.Join(binDir, "..", "lib", p.productName)
+		if info, err := os.Stat(installed); err == nil && info.IsDir() {
+			return filepath.Clean(installed), nil
+		}
+	}
 	if p.goos != "darwin" {
 		// Like Tauri's resource_dir on Windows (and Gouri's Linux folder layout), resources
 		// are bundled next to the executable; `gouri build` copies bundle.resources there.

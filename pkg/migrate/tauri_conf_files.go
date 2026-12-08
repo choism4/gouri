@@ -183,8 +183,12 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"windows":         {Elem: tauriWindowSpec},
 		"security":        {Children: keys("csp")},
 	}},
-	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts"), map[string]*tauriKeySpec{
+	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
+		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription"), map[string]*tauriKeySpec{
 		"macOS": tauriMacOSBundleSpec,
+		"linux": {Children: map[string]*tauriKeySpec{
+			"deb": {Children: keys("depends", "recommends", "section", "priority")},
+		}},
 	})},
 	"plugins": {Children: map[string]*tauriKeySpec{
 		"updater":   tauriUpdaterSpec,
@@ -219,7 +223,6 @@ var tauriDefaults = map[string]any{
 	"app.security.assetProtocol":                        map[string]any{"enable": false, "scope": []any{}},
 	"app.security.assetProtocol.enable":                 false,
 	"bundle.active":                                     true,
-	"bundle.targets":                                    "all",
 	"bundle.macOS.dmg":                                  nil,
 	"build.windows":                                     map[string]any{"staticVCRuntime": true},
 	"build.additionalWatchFolders":                      []any{},
@@ -240,7 +243,6 @@ var tauriKeyHints = map[string]string{
 	"app.trayIcon":                 "configure the tray at runtime with pkg/plugin/tray",
 	"app.macOSPrivateApi":          "macOS private APIs are not enabled",
 	"app.windows[].create":         "Gouri creates every configured window at startup",
-	"bundle.targets":               "gouri build emits a macOS .app (+ optional .dmg), a Windows .exe folder, or a Linux folder with a .desktop entry",
 	"bundle.fileAssociations":      "file associations are not registered",
 	"mainBinaryName":               "the binary name is derived from productName",
 	"build.additionalWatchFolders": "gouri dev only watches the backend directory",

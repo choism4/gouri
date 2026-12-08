@@ -312,3 +312,38 @@ func TestTranslateCreateUpdaterArtifacts(t *testing.T) {
 		}
 	}
 }
+
+// bundle.targets and the installer metadata are honoured by gouri build, so migrate carries
+// them over instead of reporting them.
+func TestTranslateBundleTargetsAndInstallerMetadata(t *testing.T) {
+	cfg, confBytes, warnings, err := TranslateConfigBytesWithJSON([]byte(`{
+  "productName": "Pkg", "version": "1.0.0", "identifier": "com.example.pkg",
+  "bundle": {
+    "targets": ["deb", "nsis", "dmg"], "publisher": "Example Co", "homepage": "https://example.com",
+    "copyright": "(c) Example", "shortDescription": "Short", "longDescription": "Long\ntext",
+    "linux": { "deb": { "depends": ["libfoo1"], "recommends": ["bar"], "section": "utils", "priority": "optional" } }
+  }
+}`), "pkg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range warnings {
+		if strings.Contains(w, "bundle.") {
+			t.Errorf("unexpected warning: %s", w)
+		}
+	}
+	b := cfg.Bundle
+	if strings.Join(b.Targets, ",") != "deb,nsis,dmg" || b.Publisher != "Example Co" || b.Homepage != "https://example.com" ||
+		b.Copyright != "(c) Example" || b.ShortDescription != "Short" || b.LongDescription != "Long\ntext" ||
+		b.Linux == nil || b.Linux.Deb == nil || strings.Join(b.Linux.Deb.Depends, ",") != "libfoo1" || b.Linux.Deb.Section != "utils" {
+		t.Fatalf("bundle = %+v", b)
+	}
+	back, err := core.ParseConfig(confBytes)
+	if err != nil || strings.Join(back.Bundle.Targets, ",") != "deb,nsis,dmg" || back.Bundle.Linux.Deb.Recommends[0] != "bar" {
+		t.Fatalf("gouri.conf.json round trip: %v %+v", err, back.Bundle)
+	}
+	// A target Gouri does not build is an error, not a silent drop.
+	if _, _, _, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"targets":["rpm"]}}`), "pkg"); err == nil {
+		t.Fatal("bundle.targets rpm must be rejected")
+	}
+}

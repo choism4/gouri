@@ -1008,6 +1008,38 @@ func TestPathPluginIPC(t *testing.T) {
 	}
 }
 
+// An installed .deb or AppImage keeps the executable in <prefix>/bin and the resources in
+// <prefix>/lib/<productName>, and Tauri's resource_dir resolves there on Linux. The portable
+// folder layout (no such directory) keeps resolving next to the executable.
+func TestResolveResourceInstalledLinuxLayout(t *testing.T) {
+	prefix := t.TempDir()
+	exe := filepath.Join(prefix, "usr", "bin", "acme-app")
+	resDir := filepath.Join(prefix, "usr", "lib", "Acme App")
+	if err := os.MkdirAll(resDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	resolve := func(product string) core.InvokeResponse {
+		r := ipc.NewRouter()
+		p := plugin.NewPathPlugin(plugin.WithPathGOOS("linux"), plugin.WithPathProductName(product),
+			plugin.WithPathExecutableResolver(func() (string, error) { return exe, nil }))
+		if err := plugin.RegisterOnRouter(r, p); err != nil {
+			t.Fatal(err)
+		}
+		return r.Handle(context.Background(), core.InvokeRequest{ID: "r", Cmd: plugin.CmdPathResolveResource, Args: json.RawMessage(`"data/a.txt"`)})
+	}
+	if got := resolve("Acme App"); !got.OK || got.Data != filepath.Join(resDir, "data", "a.txt") {
+		t.Fatalf("installed layout resolve_resource = %+v", got)
+	}
+	if got := resolve("Other App"); !got.OK || got.Data != filepath.Join(prefix, "usr", "bin", "data", "a.txt") {
+		t.Fatalf("portable layout resolve_resource = %+v", got)
+	}
+	// RegisterAllOnRouter passes the configured productName through.
+	r := ipc.NewRouter()
+	if err := plugin.RegisterAllOnRouter(r, plugin.WithAppConfig(core.Config{ProductName: "Acme App", Identifier: "com.example.acme"})); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWindowPluginIPC(t *testing.T) {
 	ctrl := newMockWindowController("main", "project-manager")
 	r := ipc.NewRouter()

@@ -16,7 +16,8 @@ import (
 // runLinuxBuild compiles a Zero-Cgo Linux ELF binary, syncs frontendDist assets,
 // bundles any configured shared libraries (.so) and desktop icon, and writes a
 // freedesktop.org .desktop entry.
-func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, stdout io.Writer) error {
+func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, opts platformBuildOpts, stdout, stderr io.Writer) error {
+	jsonOut := opts.jsonOut
 	binaryName := sanitizeBinaryName(cfg.ProductName)
 	bundleName := sanitizeBundleName(cfg.ProductName)
 	bundlePath := filepath.Join(resolvedOut, bundleName)
@@ -84,6 +85,11 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, st
 		return fmt.Errorf("stat built binary: %w", err)
 	}
 
+	installers, updRep, err := buildInstallers(absDir, resolvedOut, cfg, builtApp{dir: bundlePath, binaryName: binaryName, claims: claims}, "linux", opts, stderr)
+	if err != nil {
+		return err
+	}
+
 	report := BuildReport{
 		ProductName:        cfg.ProductName,
 		Identifier:         cfg.Identifier,
@@ -98,6 +104,8 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, st
 		FrameworksBundled:  libsBundled,
 		ResourcesBundled:   resourcesBundled,
 		SidecarsBundled:    sidecarsBundled,
+		Installers:         installers,
+		Updater:            updRep,
 	}
 
 	if jsonOut {
@@ -121,6 +129,10 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, jsonOut bool, st
 	if len(sidecarsBundled) > 0 {
 		fmt.Fprintf(stdout, "  Sidecars:  %s\n", strings.Join(sidecarsBundled, ", "))
 	}
+	for _, inst := range installers {
+		fmt.Fprintf(stdout, "  Installer: %s\n", inst)
+	}
+	printUpdaterReport(stdout, updRep)
 	fmt.Fprintf(stdout, "  Bundle:  %s\n", report.BundlePath)
 	fmt.Fprintf(stdout, "  Binary:  %s (%d bytes)\n", report.BinaryPath, report.BinaryBytes)
 	fmt.Fprintf(stdout, "  Desktop: %s\n", desktopPath)

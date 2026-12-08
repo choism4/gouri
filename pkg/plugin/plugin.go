@@ -252,6 +252,9 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 	if cfg.resourceDir != "" {
 		pathOpts = append(pathOpts, WithPathResourceDir(cfg.resourceDir))
 	}
+	if cfg.hasAppConfig && cfg.appConfig.ProductName != "" {
+		pathOpts = append(pathOpts, WithPathProductName(cfg.appConfig.ProductName))
+	}
 	if cfg.hasAppConfig && cfg.appConfig.Identifier != "" {
 		pathOpts = append(pathOpts, WithPathAppIdentifier(cfg.appConfig.Identifier))
 	}

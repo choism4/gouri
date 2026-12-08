@@ -43,6 +43,7 @@ type BuildReport struct {
 	Signed             bool           `json:"signed,omitempty"`
 	DMGPath            string         `json:"dmgPath,omitempty"`
 	Notarized          bool           `json:"notarized,omitempty"`
+	Installers         []string       `json:"installers,omitempty"`
 	Updater            *updaterReport `json:"updater,omitempty"`
 }
 
@@ -64,11 +65,13 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&upd.baseURL, "updater-base-url", "", "URL the updater artifacts will be served from; writes latest.json with their download URLs and signatures (needs bundle.createUpdaterArtifacts)")
 	fs.StringVar(&upd.manifestPath, "updater-manifest", "", "Path of the update manifest to write or merge into (defaults to <out>/latest.json)")
 	fs.StringVar(&upd.notes, "updater-notes", "", "Release notes for the update manifest")
+	bundles := fs.String("bundles", "", "Comma-separated installers to build, overriding bundle.targets: all, app, dmg (macOS), deb, appimage (Linux), nsis, msi (Windows)")
+	noBundle := fs.Bool("no-bundle", false, "Build only the app bundle or folder, skipping bundle.targets installers")
 	var configOverrides configFlag
 	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--config <json|file>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--dmg] [--notarize] [--notary-profile <name>] [--updater-base-url <url>] [--updater-manifest <path>] [--updater-notes <text>] [--json]")
+		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--config <json|file>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--bundles <list>] [--no-bundle] [--dmg] [--notarize] [--notary-profile <name>] [--updater-base-url <url>] [--updater-manifest <path>] [--updater-notes <text>] [--json]")
 		fs.PrintDefaults()
 	}
 
@@ -82,6 +85,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		"updater-base-url": true,
 		"updater-manifest": true,
 		"updater-notes":    true,
+		"bundles":          true,
 	})
 	if err := fs.Parse(reordered); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -139,17 +143,30 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	}
 
 	return withCLIOverrideFile(absDir, cliPatch, func() error {
-		switch resolveTargetOS() {
+		goos := resolveTargetOS()
+		installers, err := resolveInstallerTargets(cfg, *bundles, *noBundle, goos)
+		if err != nil {
+			return err
+		}
+		if goos == "linux" && !*noBundle && (hasTarget(cfg.Bundle.Targets, "all") || hasTarget(strings.Split(*bundles, ","), "all")) {
+			// tauri-bundler's "all" also builds an .rpm on Linux; say so instead of dropping it.
+			fmt.Fprintln(stderr, "gouri build: note: bundle.targets \"all\" builds deb and appimage on Linux; gouri does not build rpm packages")
+		}
+		popts := platformBuildOpts{jsonOut: *jsonOut, installers: installers, updater: upd}
+		switch goos {
 		case "windows", "linux":
-			if cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff {
-				return fmt.Errorf("bundle.createUpdaterArtifacts on %s needs an installer bundle (NSIS on Windows, AppImage or .deb on Linux) for the updater to install, and gouri build does not produce one yet", resolveTargetOS())
+			if cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff && len(installers) == 0 {
+				return fmt.Errorf("bundle.createUpdaterArtifacts on %s signs the installers the updater runs; add %s to bundle.targets (or pass --bundles)", goos, strings.Join(core.BundleTargetsForOS(goos), " or "))
 			}
 		}
-		switch resolveTargetOS() {
+		switch goos {
 		case "windows":
-			return runWindowsBuild(absDir, resolvedOut, cfg, *jsonOut, stdout)
+			return runWindowsBuild(absDir, resolvedOut, cfg, popts, stdout, stderr)
 		case "linux":
-			return runLinuxBuild(absDir, resolvedOut, cfg, *jsonOut, stdout)
+			return runLinuxBuild(absDir, resolvedOut, cfg, popts, stdout, stderr)
+		}
+		if hasTarget(installers, core.BundleTargetDMG) {
+			*dmgOut = true
 		}
 		return runMacOSBuild(absDir, resolvedOut, cfg, macOSBuildFlags{
 			jsonOut:         *jsonOut,
