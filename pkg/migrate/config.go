@@ -82,8 +82,10 @@ type tauriMacOSBundleRaw struct {
 }
 
 type tauriUpdaterRaw struct {
-	PubKey    string   `json:"pubkey"`
-	Endpoints []string `json:"endpoints"`
+	PubKey               string   `json:"pubkey"`
+	Endpoints            []string `json:"endpoints"`
+	RequireSignedVersion bool     `json:"requireSignedVersion"`
+	AllowDowngrades      bool     `json:"allowDowngrades"`
 }
 
 type tauriDeepLinkRaw struct {
@@ -573,8 +575,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		if pubKey != "" || len(endpoints) > 0 {
 			pluginsCfg = &core.PluginsConfig{
 				Updater: &core.UpdaterPluginConfig{
-					PubKey:    pubKey,
-					Endpoints: endpoints,
+					PubKey:               pubKey,
+					Endpoints:            endpoints,
+					RequireSignedVersion: rawUpdater.RequireSignedVersion,
+					AllowDowngrades:      rawUpdater.AllowDowngrades,
 				},
 			}
 		}

@@ -46,9 +46,11 @@ func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, er
 		updaterOpts := []updater.Option{
 			updater.WithApp(app),
 			updater.WithConfig(updater.Config{
-				Endpoints:      cfg.Plugins.Updater.Endpoints,
-				PublicKey:      cfg.Plugins.Updater.PubKey,
-				CurrentVersion: cfg.Version,
+				Endpoints:            cfg.Plugins.Updater.Endpoints,
+				PublicKey:            cfg.Plugins.Updater.PubKey,
+				CurrentVersion:       cfg.Version,
+				RequireSignedVersion: cfg.Plugins.Updater.RequireSignedVersion,
+				AllowDowngrades:      cfg.Plugins.Updater.AllowDowngrades,
 			}),
 		}
 		if bundlePath := updater.CurrentAppBundlePath(); bundlePath != "" {

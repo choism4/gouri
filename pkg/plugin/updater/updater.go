@@ -17,7 +17,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	goruntime "runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -93,6 +92,11 @@ type Config struct {
 	Headers        map[string]string `json:"headers,omitempty"`
 	DownloadDir    string            `json:"downloadDir,omitempty"`
 	RequireSHA256  bool              `json:"requireSha256,omitempty"`
+	// RequireSignedVersion rejects signatures whose trusted comment records no version
+	// (tauri-plugin-updater's requireSignedVersion). A recorded version is always checked.
+	RequireSignedVersion bool `json:"requireSignedVersion,omitempty"`
+	// AllowDowngrades makes every check behave like check({ allowDowngrades: true }).
+	AllowDowngrades bool `json:"allowDowngrades,omitempty"`
 }
 
 // Update pairs an UpdateInfo descriptor with an optional Minisign PublicKey override
@@ -281,6 +285,12 @@ func WithConfig(cfg Config) Option {
 		if cfg.RequireSHA256 {
 			p.requireSHA256 = true
 		}
+		if cfg.RequireSignedVersion {
+			p.requireSignedVersion = true
+		}
+		if cfg.AllowDowngrades {
+			p.allowDowngrades = true
+		}
 	}
 }
 
@@ -297,10 +307,18 @@ func WithApp(app core.App) Option {
 type pendingUpdate struct {
 	info              UpdateInfo
 	publicKeyOverride string
-	artifactPath      string
-	downloaded        bool
-	verified          bool
-	installed         bool
+	// comparator is the rule the update was accepted under at check time (nil means
+	// the plugin's); Download and Install re-apply it.
+	comparator VersionComparator
+	// requireSignedVersion is forced for AddPending entries: their metadata did not come
+	// from a check, like tauri-plugin-updater's restore_update.
+	requireSignedVersion bool
+	artifactPath         string
+	downloaded           bool
+	// verified reports that the artifact's Minisign signature was checked; it is
+	// false only for downloads accepted under WithoutSignatureVerification.
+	verified  bool
+	installed bool
 }
 
 // Plugin exposes generic release checking, downloading, Minisign Ed25519 & SHA-256
@@ -317,7 +335,11 @@ type Plugin struct {
 	installer       InstallerFunc
 	requireSHA256   bool
 	allowUnsigned   bool
+	comparator      VersionComparator
 	channelResolver ChannelSenderResolver
+
+	requireSignedVersion bool
+	allowDowngrades      bool
 
 	mu      sync.Mutex
 	app     core.App
@@ -385,6 +407,9 @@ type CheckOptions struct {
 	Target    string            `json:"target,omitempty"`
 	Headers   map[string]string `json:"headers,omitempty"`
 	TimeoutMs int               `json:"timeout,omitempty"`
+	// AllowDowngrades accepts any version other than the running one instead of only
+	// newer ones, like tauri-plugin-updater's check({ allowDowngrades: true }).
+	AllowDowngrades bool `json:"allowDowngrades,omitempty"`
 }
 
 // Check queries configured endpoints for a newer release manifest.
@@ -412,6 +437,14 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 		target = p.target
 	}
 
+	if err := ValidateVersion(p.currentVersion); err != nil {
+		return nil, fmt.Errorf("%s: running version is not valid SemVer (set updater.WithCurrentVersion): %v", ErrCodeVersionRejected, err)
+	}
+	var cmp VersionComparator
+	if opts.AllowDowngrades || p.allowDowngrades {
+		cmp = differentVersion
+	}
+
 	var lastErr error
 	for _, rawEndpoint := range endpoints {
 		endpoint := expandEndpointTemplate(rawEndpoint, target, p.currentVersion)
@@ -424,7 +457,11 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 			lastErr = fmt.Errorf("manifest from %q missing version", endpoint)
 			continue
 		}
-		if CompareVersions(manifest.Version, p.currentVersion) <= 0 {
+		if err := ValidateVersion(manifest.Version); err != nil {
+			lastErr = fmt.Errorf("manifest from %q: %v", endpoint, err)
+			continue
+		}
+		if err := p.acceptVersion(cmp, UpdateInfo{Version: manifest.Version}); err != nil {
 			return nil, nil
 		}
 
@@ -455,7 +492,7 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 		}
 
 		p.mu.Lock()
-		p.pending[rid] = &pendingUpdate{info: info}
+		p.pending[rid] = &pendingUpdate{info: info, comparator: cmp}
 		p.mu.Unlock()
 
 		copied := info
@@ -498,7 +535,7 @@ func (p *Plugin) AddPending(info UpdateInfo) uint64 {
 	if p.pending == nil {
 		p.pending = make(map[uint64]*pendingUpdate)
 	}
-	p.pending[rid] = &pendingUpdate{info: info}
+	p.pending[rid] = &pendingUpdate{info: info, requireSignedVersion: true}
 	p.mu.Unlock()
 	return rid
 }
@@ -546,6 +583,11 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 	}
 	entry, err := p.getPending(rid)
 	if err != nil {
+		return "", err
+	}
+	// Re-check the version: a pending update may come from AddPending rather than
+	// Check, and an older release with a valid signature must not be installable.
+	if err := p.acceptVersion(entry.comparator, entry.info); err != nil {
 		return "", err
 	}
 	if entry.info.DownloadURL == "" {
@@ -651,6 +693,11 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 		if err := VerifyMinisignFile(pubKey, artifactPath, entry.info.Signature); err != nil {
 			return "", err
 		}
+		// The trusted comment is covered by the global signature checked above, so only
+		// now may its version be trusted.
+		if err := verifySignedVersion(entry.info.Signature, entry.info.Version, p.requireSignedVersion || entry.requireSignedVersion); err != nil {
+			return "", err
+		}
 	}
 
 	keepArtifact = true
@@ -661,7 +708,7 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 		}
 		cur.artifactPath = artifactPath
 		cur.downloaded = true
-		cur.verified = true
+		cur.verified = pubKey != ""
 	}
 	p.mu.Unlock()
 
@@ -682,6 +729,8 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	}
 	artifactPath := entry.artifactPath
 	downloaded := entry.downloaded
+	cmp := entry.comparator
+	verified := entry.verified
 	info := entry.info
 	installer := p.installer
 	p.mu.Unlock()
@@ -689,11 +738,20 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	if !downloaded || artifactPath == "" {
 		return fmt.Errorf("%s: update %d has not been downloaded yet", plugin.ErrCodeInvalidArgs, rid)
 	}
+	if err := p.acceptVersion(cmp, info); err != nil {
+		return err
+	}
 	if _, err := os.Stat(artifactPath); err != nil {
 		return fmt.Errorf("%s: downloaded artifact missing: %w", plugin.ErrCodeNotFound, err)
 	}
 	if installer == nil {
-		installer = defaultInstaller()
+		if !verified {
+			// WithoutSignatureVerification is only for embedders whose installer checks
+			// authenticity itself; the built-in installer would replace the running app
+			// with an archive nobody verified.
+			return fmt.Errorf("%s: update %q was downloaded without signature verification; the built-in installer only installs signed updates (provide updater.WithInstaller that verifies the artifact)", plugin.ErrCodeUnsupported, info.Version)
+		}
+		installer = defaultInstallerFunc()
 	}
 	if installer == nil {
 		return fmt.Errorf("%s: no update installer configured for this platform (use updater.WithInstaller)", plugin.ErrCodeUnsupported)
@@ -710,11 +768,14 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	return nil
 }
 
+// defaultInstallerFunc is defaultInstaller; tests replace it.
+var defaultInstallerFunc = defaultInstaller
+
 // defaultInstaller mirrors Tauri's macOS updater, which replaces the running .app
 // bundle in place (the app relaunches via process.relaunch()). Elsewhere, or when not
 // running from a bundle, there is no safe default and Install reports an error.
 func defaultInstaller() InstallerFunc {
-	if goruntime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" {
 		return nil
 	}
 	bundle := CurrentAppBundlePath()
@@ -1052,8 +1113,7 @@ type semverParts struct {
 
 func parseSemver(raw string) semverParts {
 	s := strings.TrimSpace(raw)
-	s = strings.TrimPrefix(s, "v")
-	s = strings.TrimPrefix(s, "V")
+	s = trimVersionPrefix(s)
 	if idx := strings.IndexByte(s, '+'); idx >= 0 {
 		s = s[:idx]
 	}
