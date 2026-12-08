@@ -355,6 +355,11 @@
         });
       });
     },
+    // Any plugin:window command for this window: {cmd, args} -> {value}.
+    windowInvoke: function (a) {
+      var args = Object.assign({ label: label }, a.args || {});
+      return T.invoke("plugin:window|" + a.cmd, args).then(function (v) { return { value: v }; });
+    },
     // Window flags through Tauri's is_* commands, read in one round trip.
     windowFlags: function () {
       var names = ["resizable", "decorated", "always_on_top", "maximizable", "minimizable", "closable", "enabled"];
