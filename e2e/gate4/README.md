@@ -65,6 +65,7 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestFileDropFromOS` | drag from another process's native drag source | `tauri://drag-drop` with the file path |
 | `TestMouseClicks` | click, double-click, right-click | trusted `click` (detail 1), `dblclick` (detail 2), `contextmenu` (button 2) |
 | `TestKeyboardTypingAndShortcuts` | typing with Shift, Cmd/Ctrl+A/C/V/Z | `Shift`+`h` keydown, selection, `copy`, `paste` with clipboard text, `historyUndo` |
+| `TestShortcutKeyUp` | `Cmd`/`Ctrl`+`A` | trusted `keyup` of the letter (AppKit drops Command-shortcut keyUp unless forwarded) |
 | `TestUnicodeTextInput` | non-ASCII text through the platform text-input path | committed `input` value, trusted |
 | `TestWheelScroll` | wheel over an overflow box | trusted `wheel`, `scrollTop` > 0 |
 | `TestResizeByEdgeDrag` | drag the window's right edge | page `resize` and native content width shrink |

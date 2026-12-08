@@ -166,6 +166,30 @@ func TestKeyboardTypingAndShortcuts(t *testing.T) {
 	a.StayAlive(500 * time.Millisecond)
 }
 
+// TestShortcutKeyUp presses Cmd/Ctrl+A and requires the trusted keyup of the
+// letter. AppKit swallows the keyUp of Command shortcuts unless the
+// application forwards it to the key window (tao's TaoApp sendEvent:), so on
+// macOS the page never saw it.
+func TestShortcutKeyUp(t *testing.T) {
+	guitest.Require(t)
+	a := Launch(t)
+	mod := osinput.Primary()
+	a.Click("main", "#text", osinput.Left, 1)
+	a.RequireFocused("main")
+
+	since := a.Mark()
+	if err := a.In.Chord('a', mod); err != nil {
+		t.Fatal(err)
+	}
+	up := a.WaitObsSince(since, "main", "key.up", func(m Msg) bool {
+		return strings.EqualFold(strField(m, "key"), "a")
+	}, 5*time.Second)
+	if !boolField(up, "trusted") {
+		t.Fatalf("shortcut keyup not trusted: %s", up)
+	}
+	a.StayAlive(500 * time.Millisecond)
+}
+
 // TestUnicodeTextInput commits non-ASCII text through the platform text-input
 // path (macOS insertText: via the event's Unicode string, Windows
 // KEYEVENTF_UNICODE, X11 keysym remap). Real IME composition sessions are not
