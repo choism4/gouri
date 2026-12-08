@@ -62,6 +62,18 @@ jobs:
             tr -d '\r' < pkg/core/interfaces.sha256 | sha256sum -c -
           fi
 
+      - name: Check gofmt (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+          if [ -n "$unformatted" ]; then
+            echo "FAIL: these files are not gofmt-formatted (run gofmt -w on them):" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+
       - name: Go vet (macOS — full repo)
         if: runner.os == 'macOS'
         shell: bash

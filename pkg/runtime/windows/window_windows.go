@@ -36,39 +36,39 @@ type Window struct {
 	userAgent  string
 	disableIPC bool
 
-	mu                sync.Mutex
-	closed            bool
-	focused           bool
-	jsCloseListener   atomic.Bool
-	destroyedEmitted  atomic.Bool
-	hasFocusState     bool
-	fullscreen        bool
-	resizable         bool
-	savedStyle        uint32
-	savedRect         RECT
-	hwnd              uintptr
-	controller        *ICoreWebView2Controller
-	webView           *ICoreWebView2
-	msgToken          EventRegistrationToken
-	resToken          EventRegistrationToken
-	navToken          EventRegistrationToken
-	navStartToken     EventRegistrationToken
-	newWinToken       EventRegistrationToken
-	dlStartToken       EventRegistrationToken
-	procFailedToken    EventRegistrationToken
-	msgHandlerPtr      uintptr
-	resHandlerPtr      uintptr
-	navHandlerPtr      uintptr
-	navStartHandlerPtr uintptr
-	newWinHandlerPtr   uintptr
-	dlStartHandlerPtr  uintptr
+	mu                   sync.Mutex
+	closed               bool
+	focused              bool
+	jsCloseListener      atomic.Bool
+	destroyedEmitted     atomic.Bool
+	hasFocusState        bool
+	fullscreen           bool
+	resizable            bool
+	savedStyle           uint32
+	savedRect            RECT
+	hwnd                 uintptr
+	controller           *ICoreWebView2Controller
+	webView              *ICoreWebView2
+	msgToken             EventRegistrationToken
+	resToken             EventRegistrationToken
+	navToken             EventRegistrationToken
+	navStartToken        EventRegistrationToken
+	newWinToken          EventRegistrationToken
+	dlStartToken         EventRegistrationToken
+	procFailedToken      EventRegistrationToken
+	msgHandlerPtr        uintptr
+	resHandlerPtr        uintptr
+	navHandlerPtr        uintptr
+	navStartHandlerPtr   uintptr
+	newWinHandlerPtr     uintptr
+	dlStartHandlerPtr    uintptr
 	procFailedHandlerPtr uintptr
-	lastNavURL        string
-	coreMenu          *coreMenuBar
-	pendingURL        string
-	pendingHTML       string
-	hasPendingHTML    bool
-	pendingEvals      []string
+	lastNavURL           string
+	coreMenu             *coreMenuBar
+	pendingURL           string
+	pendingHTML          string
+	hasPendingHTML       bool
+	pendingEvals         []string
 }
 
 // ID returns the window label/identifier.
@@ -863,23 +863,23 @@ func (w *Window) LoadHTML(html, _ string) error {
 }
 
 type windowCOMResources struct {
-	hwnd             uintptr
-	ctrl             *ICoreWebView2Controller
-	wv               *ICoreWebView2
-	msgTok           EventRegistrationToken
-	resTok           EventRegistrationToken
-	navTok           EventRegistrationToken
-	navStartTok      EventRegistrationToken
-	newWinTok        EventRegistrationToken
-	dlStartTok       EventRegistrationToken
-	procFailedTok    EventRegistrationToken
-	msgH             uintptr
-	resH             uintptr
-	navH             uintptr
-	navStartH        uintptr
-	newWinH          uintptr
-	dlStartH         uintptr
-	procFailedH      uintptr
+	hwnd          uintptr
+	ctrl          *ICoreWebView2Controller
+	wv            *ICoreWebView2
+	msgTok        EventRegistrationToken
+	resTok        EventRegistrationToken
+	navTok        EventRegistrationToken
+	navStartTok   EventRegistrationToken
+	newWinTok     EventRegistrationToken
+	dlStartTok    EventRegistrationToken
+	procFailedTok EventRegistrationToken
+	msgH          uintptr
+	resH          uintptr
+	navH          uintptr
+	navStartH     uintptr
+	newWinH       uintptr
+	dlStartH      uintptr
+	procFailedH   uintptr
 }
 
 func (w *Window) emitDestroyed() {
@@ -945,14 +945,14 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	}
 	w.closed = true
 	res = windowCOMResources{
-		hwnd:        w.hwnd,
-		ctrl:        w.controller,
-		wv:          w.webView,
-		msgTok:      w.msgToken,
-		resTok:      w.resToken,
-		navTok:      w.navToken,
-		navStartTok: w.navStartToken,
-		newWinTok:   w.newWinToken,
+		hwnd:          w.hwnd,
+		ctrl:          w.controller,
+		wv:            w.webView,
+		msgTok:        w.msgToken,
+		resTok:        w.resToken,
+		navTok:        w.navToken,
+		navStartTok:   w.navStartToken,
+		newWinTok:     w.newWinToken,
 		dlStartTok:    w.dlStartToken,
 		procFailedTok: w.procFailedToken,
 		msgH:          w.msgHandlerPtr,

@@ -17,10 +17,10 @@ var (
 )
 
 type methodSpec struct {
-	hasContext        bool
-	argTypes          []reflect.Type
-	numOut            int
-	firstReturnIsErr  bool
+	hasContext       bool
+	argTypes         []reflect.Type
+	numOut           int
+	firstReturnIsErr bool
 }
 
 type boundEntry struct {

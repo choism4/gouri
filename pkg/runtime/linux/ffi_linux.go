@@ -145,103 +145,103 @@ type nativeLibs struct {
 	gInputStreamRead              func(stream uintptr, buf unsafe.Pointer, count uintptr, cancellable uintptr, gerr uintptr) int64
 
 	// GDK3
-	gdkScreenGetRGBAVisual    func(screen uintptr) uintptr
-	gdkDisplayGetDefault      func() uintptr
-	gdkDisplayGetDefaultSeat  func(display uintptr) uintptr
-	gdkSeatGetPointer         func(seat uintptr) uintptr
-	gdkDeviceGetPosition      func(device uintptr, screen *uintptr, x *int32, y *int32)
-	gdkWindowGetState         func(window uintptr) uint32
-	gdkWindowGetOrigin        func(window uintptr, x *int32, y *int32) int32
-	gdkWindowGetFrameExtents  func(window uintptr, rect *gdkRectangle)
-	gdkDropFinish             func(ctx uintptr, success int32, ts uint32)
-	gdkWindowGetRootOrigin    func(window uintptr, x *int32, y *int32)
+	gdkScreenGetRGBAVisual   func(screen uintptr) uintptr
+	gdkDisplayGetDefault     func() uintptr
+	gdkDisplayGetDefaultSeat func(display uintptr) uintptr
+	gdkSeatGetPointer        func(seat uintptr) uintptr
+	gdkDeviceGetPosition     func(device uintptr, screen *uintptr, x *int32, y *int32)
+	gdkWindowGetState        func(window uintptr) uint32
+	gdkWindowGetOrigin       func(window uintptr, x *int32, y *int32) int32
+	gdkWindowGetFrameExtents func(window uintptr, rect *gdkRectangle)
+	gdkDropFinish            func(ctx uintptr, success int32, ts uint32)
+	gdkWindowGetRootOrigin   func(window uintptr, x *int32, y *int32)
 
 	// GTK3
-	gtkInitCheck                          func(argc uintptr, argv uintptr) int32
-	gtkMain                               func()
-	gtkMainQuit                           func()
-	gtkMainLevel                          func() uint32
-	gtkWindowNew                          func(winType int32) uintptr
-	gtkWindowSetTitle                     func(window uintptr, title string)
-	gtkWindowSetDefaultSize               func(window uintptr, width int32, height int32)
-	gtkWindowResize                       func(window uintptr, width int32, height int32)
-	gtkWindowSetResizable                 func(window uintptr, resizable int32)
-	gtkWindowSetDecorated                 func(window uintptr, decorated int32)
-	gtkWindowSetPosition                  func(window uintptr, pos int32)
-	gtkWindowMove                         func(window uintptr, x int32, y int32)
-	gtkWindowPresent                      func(window uintptr)
-	gtkWindowMaximize                     func(window uintptr)
-	gtkWindowUnmaximize                   func(window uintptr)
-	gtkWindowIsMaximized                  func(window uintptr) int32
-	gtkWindowIconify                      func(window uintptr)
-	gtkWindowDeiconify                    func(window uintptr)
-	gtkWindowIsActive                     func(window uintptr) int32
-	gtkWindowGetSize                      func(window uintptr, width *int32, height *int32)
-	gtkWindowGetPosition                  func(window uintptr, rootX *int32, rootY *int32)
-	gtkWindowSetKeepAbove                 func(window uintptr, setting int32)
-	gtkWindowFullscreen                   func(window uintptr)
-	gtkWindowUnfullscreen                 func(window uintptr)
-	gtkWindowBeginMoveDrag                func(window uintptr, button int32, rootX int32, rootY int32, ts uint32)
-	gtkWindowClose                        func(window uintptr)
-	gtkGetCurrentEventTime                func() uint32
-	gtkWidgetShowAll                      func(widget uintptr)
-	gtkWidgetShow                         func(widget uintptr)
-	gtkWidgetHide                         func(widget uintptr)
-	gtkWidgetGetVisible                   func(widget uintptr) int32
-	gtkWidgetDestroy                      func(widget uintptr)
-	gtkWidgetSetSizeRequest               func(widget uintptr, width int32, height int32)
-	gtkWidgetGetAllocatedWidth            func(widget uintptr) int32
-	gtkWidgetGetAllocatedHeight           func(widget uintptr) int32
-	gtkWidgetGetScaleFactor               func(widget uintptr) int32
-	gtkWidgetGetWindow                    func(widget uintptr) uintptr
-	gtkWidgetGetScreen                    func(widget uintptr) uintptr
-	gtkWidgetSetVisual                    func(widget uintptr, visual uintptr)
-	gtkWidgetSetAppPaintable              func(widget uintptr, paintable int32)
-	gtkWidgetSetSensitive                 func(widget uintptr, sensitive int32)
-	gtkSettingsGetDefault                 func() uintptr
-	gtkSettingsResetProperty              func(settings uintptr, name string)
-	gtkSelectionDataGetURIs               func(selData uintptr) uintptr
-	gtkContainerAdd                       func(container uintptr, widget uintptr)
-	gtkBoxNew                             func(orientation int32, spacing int32) uintptr
-	gtkBoxPackStart                       func(box uintptr, child uintptr, expand int32, fill int32, padding uint32)
-	gtkFileChooserDialogNew               func(title string, parent uintptr, action int32, firstButtonText uintptr) uintptr
-	gtkDialogNew                          func() uintptr
-	gtkDialogAddButton                    func(dialog uintptr, text string, responseID int32) uintptr
-	gtkDialogSetDefaultResponse           func(dialog uintptr, responseID int32)
-	gtkDialogGetContentArea               func(dialog uintptr) uintptr
-	gtkDialogRun                          func(dialog uintptr) int32
-	gtkLabelNew                           func(text string) uintptr
-	gtkWidgetSetMarginTop                 func(widget uintptr, margin int32)
-	gtkWidgetSetMarginBottom              func(widget uintptr, margin int32)
-	gtkWidgetSetMarginStart               func(widget uintptr, margin int32)
-	gtkWidgetSetMarginEnd                 func(widget uintptr, margin int32)
-	gtkFileChooserSetSelectMultiple       func(chooser uintptr, multiple int32)
-	gtkFileChooserSetCreateFolders        func(chooser uintptr, createFolders int32)
-	gtkFileChooserSetDoOverwriteConfirm   func(chooser uintptr, confirm int32)
-	gtkFileChooserSetCurrentFolder        func(chooser uintptr, folder string) int32
-	gtkFileChooserSetCurrentName          func(chooser uintptr, name string)
-	gtkFileChooserGetFilename             func(chooser uintptr) *byte
-	gtkFileChooserGetFilenames            func(chooser uintptr) *gSList
-	gtkFileFilterNew                      func() uintptr
-	gtkFileFilterSetName                  func(filter uintptr, name string)
-	gtkFileFilterAddPattern               func(filter uintptr, pattern string)
-	gtkFileChooserAddFilter               func(chooser uintptr, filter uintptr)
-	gtkMenuBarNew                         func() uintptr
-	gtkMenuNew                            func() uintptr
-	gtkMenuItemNewWithLabel               func(label string) uintptr
-	gtkCheckMenuItemNewWithLabel          func(label string) uintptr
-	gtkCheckMenuItemSetActive             func(item uintptr, active int32)
-	gtkWindowSetSkipTaskbarHint           func(window uintptr, setting int32)
-	gtkWindowSetSkipPagerHint             func(window uintptr, setting int32)
-	gtkSeparatorMenuItemNew               func() uintptr
-	gtkMenuItemSetSubmenu                 func(item uintptr, submenu uintptr)
-	gtkMenuShellAppend                    func(shell uintptr, child uintptr)
-	gtkAccelGroupNew                      func() uintptr
-	gtkWindowAddAccelGroup                func(window uintptr, group uintptr)
-	gtkAcceleratorParse                   func(accel string, key *uint32, mods *uint32)
-	gtkWidgetAddAccelerator               func(widget uintptr, signal string, group uintptr, key uint32, mods uint32, flags int32)
-	gtkBinGetChild                        func(bin uintptr) uintptr
-	gtkAccelLabelSetAccel                 func(label uintptr, key uint32, mods uint32)
+	gtkInitCheck                        func(argc uintptr, argv uintptr) int32
+	gtkMain                             func()
+	gtkMainQuit                         func()
+	gtkMainLevel                        func() uint32
+	gtkWindowNew                        func(winType int32) uintptr
+	gtkWindowSetTitle                   func(window uintptr, title string)
+	gtkWindowSetDefaultSize             func(window uintptr, width int32, height int32)
+	gtkWindowResize                     func(window uintptr, width int32, height int32)
+	gtkWindowSetResizable               func(window uintptr, resizable int32)
+	gtkWindowSetDecorated               func(window uintptr, decorated int32)
+	gtkWindowSetPosition                func(window uintptr, pos int32)
+	gtkWindowMove                       func(window uintptr, x int32, y int32)
+	gtkWindowPresent                    func(window uintptr)
+	gtkWindowMaximize                   func(window uintptr)
+	gtkWindowUnmaximize                 func(window uintptr)
+	gtkWindowIsMaximized                func(window uintptr) int32
+	gtkWindowIconify                    func(window uintptr)
+	gtkWindowDeiconify                  func(window uintptr)
+	gtkWindowIsActive                   func(window uintptr) int32
+	gtkWindowGetSize                    func(window uintptr, width *int32, height *int32)
+	gtkWindowGetPosition                func(window uintptr, rootX *int32, rootY *int32)
+	gtkWindowSetKeepAbove               func(window uintptr, setting int32)
+	gtkWindowFullscreen                 func(window uintptr)
+	gtkWindowUnfullscreen               func(window uintptr)
+	gtkWindowBeginMoveDrag              func(window uintptr, button int32, rootX int32, rootY int32, ts uint32)
+	gtkWindowClose                      func(window uintptr)
+	gtkGetCurrentEventTime              func() uint32
+	gtkWidgetShowAll                    func(widget uintptr)
+	gtkWidgetShow                       func(widget uintptr)
+	gtkWidgetHide                       func(widget uintptr)
+	gtkWidgetGetVisible                 func(widget uintptr) int32
+	gtkWidgetDestroy                    func(widget uintptr)
+	gtkWidgetSetSizeRequest             func(widget uintptr, width int32, height int32)
+	gtkWidgetGetAllocatedWidth          func(widget uintptr) int32
+	gtkWidgetGetAllocatedHeight         func(widget uintptr) int32
+	gtkWidgetGetScaleFactor             func(widget uintptr) int32
+	gtkWidgetGetWindow                  func(widget uintptr) uintptr
+	gtkWidgetGetScreen                  func(widget uintptr) uintptr
+	gtkWidgetSetVisual                  func(widget uintptr, visual uintptr)
+	gtkWidgetSetAppPaintable            func(widget uintptr, paintable int32)
+	gtkWidgetSetSensitive               func(widget uintptr, sensitive int32)
+	gtkSettingsGetDefault               func() uintptr
+	gtkSettingsResetProperty            func(settings uintptr, name string)
+	gtkSelectionDataGetURIs             func(selData uintptr) uintptr
+	gtkContainerAdd                     func(container uintptr, widget uintptr)
+	gtkBoxNew                           func(orientation int32, spacing int32) uintptr
+	gtkBoxPackStart                     func(box uintptr, child uintptr, expand int32, fill int32, padding uint32)
+	gtkFileChooserDialogNew             func(title string, parent uintptr, action int32, firstButtonText uintptr) uintptr
+	gtkDialogNew                        func() uintptr
+	gtkDialogAddButton                  func(dialog uintptr, text string, responseID int32) uintptr
+	gtkDialogSetDefaultResponse         func(dialog uintptr, responseID int32)
+	gtkDialogGetContentArea             func(dialog uintptr) uintptr
+	gtkDialogRun                        func(dialog uintptr) int32
+	gtkLabelNew                         func(text string) uintptr
+	gtkWidgetSetMarginTop               func(widget uintptr, margin int32)
+	gtkWidgetSetMarginBottom            func(widget uintptr, margin int32)
+	gtkWidgetSetMarginStart             func(widget uintptr, margin int32)
+	gtkWidgetSetMarginEnd               func(widget uintptr, margin int32)
+	gtkFileChooserSetSelectMultiple     func(chooser uintptr, multiple int32)
+	gtkFileChooserSetCreateFolders      func(chooser uintptr, createFolders int32)
+	gtkFileChooserSetDoOverwriteConfirm func(chooser uintptr, confirm int32)
+	gtkFileChooserSetCurrentFolder      func(chooser uintptr, folder string) int32
+	gtkFileChooserSetCurrentName        func(chooser uintptr, name string)
+	gtkFileChooserGetFilename           func(chooser uintptr) *byte
+	gtkFileChooserGetFilenames          func(chooser uintptr) *gSList
+	gtkFileFilterNew                    func() uintptr
+	gtkFileFilterSetName                func(filter uintptr, name string)
+	gtkFileFilterAddPattern             func(filter uintptr, pattern string)
+	gtkFileChooserAddFilter             func(chooser uintptr, filter uintptr)
+	gtkMenuBarNew                       func() uintptr
+	gtkMenuNew                          func() uintptr
+	gtkMenuItemNewWithLabel             func(label string) uintptr
+	gtkCheckMenuItemNewWithLabel        func(label string) uintptr
+	gtkCheckMenuItemSetActive           func(item uintptr, active int32)
+	gtkWindowSetSkipTaskbarHint         func(window uintptr, setting int32)
+	gtkWindowSetSkipPagerHint           func(window uintptr, setting int32)
+	gtkSeparatorMenuItemNew             func() uintptr
+	gtkMenuItemSetSubmenu               func(item uintptr, submenu uintptr)
+	gtkMenuShellAppend                  func(shell uintptr, child uintptr)
+	gtkAccelGroupNew                    func() uintptr
+	gtkWindowAddAccelGroup              func(window uintptr, group uintptr)
+	gtkAcceleratorParse                 func(accel string, key *uint32, mods *uint32)
+	gtkWidgetAddAccelerator             func(widget uintptr, signal string, group uintptr, key uint32, mods uint32, flags int32)
+	gtkBinGetChild                      func(bin uintptr) uintptr
+	gtkAccelLabelSetAccel               func(label uintptr, key uint32, mods uint32)
 
 	// WebKit2GTK
 	webkitWebContextGetDefault                          func() uintptr

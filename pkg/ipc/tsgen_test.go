@@ -18,15 +18,15 @@ type baseMeta struct {
 
 type dtsNode struct {
 	baseMeta
-	ID       string            `json:"id"`
-	Label    string            `json:"label,omitempty"`
-	Secret   string            `json:"-"`
-	Raw      json.RawMessage   `json:"raw"`
-	Bytes    []byte            `json:"bytes"`
-	Tags     []string          `json:"tags"`
-	Metadata map[string]int    `json:"metadata"`
-	Next     *dtsNode          `json:"next,omitempty"`
-	Extra    any               `json:"extra"`
+	ID       string          `json:"id"`
+	Label    string          `json:"label,omitempty"`
+	Secret   string          `json:"-"`
+	Raw      json.RawMessage `json:"raw"`
+	Bytes    []byte          `json:"bytes"`
+	Tags     []string        `json:"tags"`
+	Metadata map[string]int  `json:"metadata"`
+	Next     *dtsNode        `json:"next,omitempty"`
+	Extra    any             `json:"extra"`
 	unexp    string
 }
 

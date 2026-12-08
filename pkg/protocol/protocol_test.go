@@ -682,11 +682,11 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 
 	// 2. Single byte ranges (closed, open-ended, suffix, clamped, case-insensitive header).
 	rangeCases := []struct {
-		name        string
-		headerKey   string
-		headerVal   string
-		wantRange   string
-		wantSlice   []byte
+		name      string
+		headerKey string
+		headerVal string
+		wantRange string
+		wantSlice []byte
 	}{
 		{
 			name:      "closed 0-15",
