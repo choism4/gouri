@@ -1,6 +1,15 @@
 let nextCallbackId = 1;
 
 /**
+ * `@tauri-apps/api/core` `SERIALIZE_TO_IPC_FN`: an object passed (at any
+ * depth) in invoke arguments that has a method under this key is sent as
+ * that method's return value. The Gouri IPC bridges apply the same JSON
+ * replacer as Tauri, which also sends Uint8Array and ArrayBuffer values as
+ * byte arrays and Map values as plain objects.
+ */
+export const SERIALIZE_TO_IPC_FN = '__TAURI_TO_IPC_KEY__';
+
+/**
  * Returns the active window-like global object.
  * Supports browser `window` and mocked `globalThis.window` in tests.
  */

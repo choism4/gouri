@@ -64,6 +64,13 @@ function settle(p, what) {
   if (!sent.headers || sent.headers["x-test"] !== "1") fail("invoke headers not sent: " + JSON.stringify(sent.headers));
   const bin = await settle(b, "__GOURI__.invoke");
   if (!(bin instanceof ArrayBuffer) || Array.from(new Uint8Array(bin)).join(",") !== "4,5") fail("binary result not decoded to ArrayBuffer [4,5]");
+  // Nested typed arrays, Maps and SERIALIZE_TO_IPC_FN objects go through
+  // Tauri's IPC JSON replacer (built in the page's realm, as a page would).
+  const nested = vm.runInContext('({ rgba: new Uint8Array([9, 8]), buf: new Uint8Array([7]).buffer, map: new Map([["k", 1]]), res: { __TAURI_TO_IPC_KEY__() { return 5; } } })', win);
+  const c = win.__TAURI_INTERNALS__.invoke("plugin:image|new", nested);
+  const sentNested = respond("false");
+  if (JSON.stringify(sentNested.args) !== '{"rgba":[9,8],"buf":[7],"map":{"k":1},"res":5}') fail("nested args not serialized like Tauri: " + JSON.stringify(sentNested.args));
+  await settle(c, "__TAURI_INTERNALS__.invoke with nested bytes");
   // Neither __GOURI__ nor __TAURI_INTERNALS__ may hold on to a transport
   // object: calls go to whatever __GOURI_INTERNALS__ is current.
   const seen = [];

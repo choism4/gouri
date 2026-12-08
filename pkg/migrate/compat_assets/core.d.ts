@@ -1,3 +1,5 @@
+export declare const SERIALIZE_TO_IPC_FN = "__TAURI_TO_IPC_KEY__";
+
 export type InvokeArgs = Record<string, unknown>;
 
 export interface InvokeOptions {

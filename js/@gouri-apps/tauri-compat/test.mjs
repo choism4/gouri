@@ -11,6 +11,7 @@ import {
   Channel,
   convertFileSrc,
   isTauri,
+  SERIALIZE_TO_IPC_FN,
 } from '@gouri-apps/tauri-compat/core';
 import {
   listen,
@@ -964,6 +965,10 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
   await emitTo('main', 'project-opened', { id: 42 });
   unlisten();
   assert.deepEqual(localEvents, [{ id: 42 }]);
+});
+
+test('SERIALIZE_TO_IPC_FN is the key the IPC bridge replacer calls, as in @tauri-apps/api', () => {
+  assert.equal(SERIALIZE_TO_IPC_FN, '__TAURI_TO_IPC_KEY__');
 });
 
 test('convertFileSrc matches @tauri-apps/api core.js (asset protocol, encodeURIComponent)', () => {

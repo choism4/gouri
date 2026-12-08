@@ -37,6 +37,24 @@
     return btoa(parts.join(""));
   }
 
+  // gouriIpcReplacer matches ipc.IPCReplacerJS (Tauri's
+  // process-ipc-message-fn replacer).
+  function gouriIpcReplacer(_key, val) {
+    if (typeof Map !== "undefined" && val instanceof Map) {
+      return Object.fromEntries(val.entries());
+    }
+    if (val instanceof Uint8Array) {
+      return Array.from(val);
+    }
+    if (val instanceof ArrayBuffer) {
+      return Array.from(new Uint8Array(val));
+    }
+    if (typeof val === "object" && val !== null && "__TAURI_TO_IPC_KEY__" in val) {
+      return val["__TAURI_TO_IPC_KEY__"]();
+    }
+    return val;
+  }
+
   function decodeBase64ToArrayBuffer(b64) {
     if (!b64) {
       return new ArrayBuffer(0);
@@ -142,7 +160,7 @@
               message.headers = hdrs;
             }
           }
-          webkit.messageHandlers.gouri.postMessage(JSON.stringify(message));
+          webkit.messageHandlers.gouri.postMessage(JSON.stringify(message, gouriIpcReplacer));
         } catch (err) {
           pending.delete(id);
           reject(err instanceof Error ? err : new Error(String(err)));

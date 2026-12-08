@@ -390,6 +390,8 @@ func TestJSBridgeParityAndJSONSafety(t *testing.T) {
 		"currentWindow",
 		"currentWebview",
 		"currentWindowLabel",
+		"function gouriIpcReplacer",
+		"window.ipc.postMessage(JSON.stringify(msg, gouriIpcReplacer))",
 	} {
 		if !strings.Contains(defaultInternalsScript+ipc.TauriInternalsScript(), needle) {
 			t.Errorf("defaultInternalsScript missing %q", needle)

@@ -59,7 +59,7 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
               const hdrs = gouriNormalizeHeaders(options.headers);
               if (hdrs) msg.headers = hdrs;
             }
-            window.ipc.postMessage(JSON.stringify(msg));
+            window.ipc.postMessage(JSON.stringify(msg, gouriIpcReplacer));
           } catch (err) {
             pending.delete(id);
             reject(err instanceof Error ? err : new Error(String(err)));

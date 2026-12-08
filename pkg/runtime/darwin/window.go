@@ -48,7 +48,7 @@ var ErrWindowClosed = errors.New("darwin: window is closed")
 
 var _ core.Window = (*Window)(nil)
 
-const defaultInternalsScript = `(function() {
+const defaultInternalsScript = "(function() {\n" + ipc.IPCReplacerJS + `
   function encodeBytesBase64(bytes) {
     const chunkSize = 0x8000;
     const parts = [];
@@ -122,7 +122,7 @@ const defaultInternalsScript = `(function() {
             const hdrs = normalizeHeaders(options.headers);
             if (hdrs) msg.headers = hdrs;
           }
-          window.webkit.messageHandlers.gouri.postMessage(JSON.stringify(msg));
+          window.webkit.messageHandlers.gouri.postMessage(JSON.stringify(msg, gouriIpcReplacer));
         });
       },
       resolve: function(resp) {
