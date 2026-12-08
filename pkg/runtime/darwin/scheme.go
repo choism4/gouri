@@ -156,17 +156,35 @@ func (t *darwinSchemeTask) markStopped() {
 	}
 }
 
+// releaseFromRegistry unregisters t and drops the retain taken in newDarwinSchemeTask.
+// It only removes the entry if it still belongs to t: once a task is stopped and
+// released, WebKit may allocate a new task at the same address, and a late
+// response for the stale task must not unregister or over-release the new one
+// (the same hazard wry guards with per-task UUIDs).
 func (t *darwinSchemeTask) releaseFromRegistry() {
 	schemeTaskMu.Lock()
-	_, ok := schemeActiveTask[t.rawTask]
-	if ok {
+	cur, ok := schemeActiveTask[t.rawTask]
+	owned := ok && cur == t
+	if owned {
 		delete(schemeActiveTask, t.rawTask)
 	}
 	schemeTaskMu.Unlock()
 
-	if ok {
+	if owned {
 		objc.Release(t.rawTask)
 	}
+}
+
+func registerSchemeTask(t *darwinSchemeTask) {
+	schemeTaskMu.Lock()
+	schemeActiveTask[t.rawTask] = t
+	schemeTaskMu.Unlock()
+}
+
+func lookupSchemeTask(rawTask pureobjc.ID) *darwinSchemeTask {
+	schemeTaskMu.Lock()
+	defer schemeTaskMu.Unlock()
+	return schemeActiveTask[rawTask]
 }
 
 func ensureSchemeHandlerClass() (pureobjc.Class, error) {
@@ -197,9 +215,7 @@ func ensureSchemeHandlerClass() (pureobjc.Class, error) {
 							}
 
 							task := newDarwinSchemeTask(urlSchemeTask)
-							schemeTaskMu.Lock()
-							schemeActiveTask[urlSchemeTask] = task
-							schemeTaskMu.Unlock()
+							registerSchemeTask(task)
 
 							handler.StartURLSchemeTask(task)
 						})
@@ -213,9 +229,7 @@ func ensureSchemeHandlerClass() (pureobjc.Class, error) {
 							handler := schemeHandlerRegistry[self]
 							schemeHandlerMu.RUnlock()
 
-							schemeTaskMu.Lock()
-							task := schemeActiveTask[urlSchemeTask]
-							schemeTaskMu.Unlock()
+							task := lookupSchemeTask(urlSchemeTask)
 
 							if task != nil {
 								if handler != nil {
