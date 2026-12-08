@@ -260,6 +260,15 @@
       .catch(function (err) { obs("drag-handle.error", { message: String(err) }); });
   });
 
+  // Resize handle: Window.startResizeDragging('SouthEast') on mousedown.
+  $("#resize-handle").addEventListener("mousedown", function (e) {
+    if (e.button !== 0) { return; }
+    obs("resize-handle.mousedown", { trusted: e.isTrusted });
+    T.invoke("plugin:window|start_resize_dragging", { label: label, value: "SouthEast" })
+      .then(function () { obs("resize-handle.started", {}); })
+      .catch(function (err) { obs("resize-handle.error", { message: String(err) }); });
+  });
+
   // Cross-origin frame probe. probe() posts an app-command call (gate4_obs)
   // straight to the native message handler, bypassing the bridge. The main
   // frame runs it as a positive control (it must reach the app, so a change in

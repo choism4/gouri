@@ -82,6 +82,7 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestDragRegionMovesAndMaximizes` | press and drag on `data-tauri-drag-region`, double-click it | window follows the pointer (native drag started from the page), double-click maximizes |
 | `TestTypingAfterActivationWithoutClick` | activate the window through the runtime, then type (no click into the page) | trusted `input` with the typed text reaches the focused `<input>` |
 | `TestDragRegionMovesWindow` | press on an element whose `mousedown` calls `start_dragging`, drag, release | the window's content area moves with the pointer |
+| `TestStartResizeDraggingResizesWindow` | press on an element whose `mousedown` calls `start_resize_dragging('SouthEast')`, drag, release | the content area grows by the drag and keeps its origin |
 | `TestCloseButtonRequestsClose` | title-bar close button (macOS, Windows) or the window manager's `Alt+F4` (Linux) on the second window | `tauri://close-requested` reaches the listening page, the window stays until the page destroys it, main survives |
 | `TestCrossOriginIframeCannotInvoke` | none | a `data:` (opaque-origin) frame posting an app-command call straight to the native message handler does not run it |
 | `TestTrayClickEmitsClickAndOpensMenu` (macOS) | left click on the menu bar tray icon, Down/Return | tray `Click` with position and rect, and the menu opens (its item is chosen) |
