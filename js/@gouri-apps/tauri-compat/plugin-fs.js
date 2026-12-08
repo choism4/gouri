@@ -57,8 +57,7 @@ function normalizeFileInfo(raw) {
  * @param {Record<string, unknown>} [options]
  * @returns {Promise<Uint8Array>}
  */
-export async function readFile(path, options) {
-  const res = await invoke('plugin:fs|readFile', { path, ...(options ?? {}) });
+function binaryResult(res) {
   if (res instanceof ArrayBuffer) return new Uint8Array(res);
   if (res instanceof Uint8Array) return res;
   if (ArrayBuffer.isView(res)) return new Uint8Array(res.buffer, res.byteOffset, res.byteLength);
@@ -67,6 +66,19 @@ export async function readFile(path, options) {
   }
   if (Array.isArray(res)) return new Uint8Array(res);
   return new Uint8Array(0);
+}
+
+export async function readFile(path, options) {
+  return binaryResult(await invoke('plugin:fs|readFile', { path, ...(options ?? {}) }));
+}
+
+// Upstream accepts a file: URL wherever it takes a path.
+function pathArg(path) {
+  if (typeof URL !== 'undefined' && path instanceof URL) {
+    if (path.protocol !== 'file:') throw new TypeError('Must be a file URL.');
+    return path.toString();
+  }
+  return path;
 }
 
 /**
@@ -142,9 +154,74 @@ export class FileHandle {
     return normalizeFileInfo(await invoke('plugin:fs|fstat', { rid: this.rid }));
   }
 
+  async truncate(len) {
+    await invoke('plugin:fs|ftruncate', { rid: this.rid, len });
+  }
+
   async close() {
     await invoke('plugin:fs|close', { rid: this.rid });
   }
+}
+
+export async function create(path, options) {
+  const rid = await invoke('plugin:fs|create', { path: pathArg(path), ...(options ?? {}) });
+  return new FileHandle(rid);
+}
+
+export async function truncate(path, len, options) {
+  await invoke('plugin:fs|truncate', { path: pathArg(path), len, ...(options ?? {}) });
+}
+
+export async function size(path, options) {
+  return invoke('plugin:fs|size', { path: pathArg(path), ...(options ?? {}) });
+}
+
+// Lines are read lazily: the first next() opens a reader on the backend and
+// each next() fetches one line as its bytes plus a trailing done flag
+// (1 = iteration over). return() closes a reader left open by an early exit.
+export async function readTextFileLines(path, options) {
+  const pathStr = pathArg(path);
+  return {
+    path: pathStr,
+    rid: null,
+
+    async next() {
+      const decoder = new TextDecoder(options?.encoding ?? 'utf-8');
+      if (this.rid === null) {
+        this.rid = await invoke('plugin:fs|read_text_file_lines', {
+          path: pathStr,
+          ...(options ?? {}),
+          encoding: decoder.encoding,
+        });
+      }
+      let bytes;
+      try {
+        bytes = binaryResult(await invoke('plugin:fs|read_text_file_lines_next', { rid: this.rid }));
+      } catch (error) {
+        // the backend closes the reader on errors; the next call starts over
+        this.rid = null;
+        throw error;
+      }
+      if (bytes.byteLength === 0 || bytes[bytes.byteLength - 1] === 1) {
+        this.rid = null;
+        return { value: null, done: true };
+      }
+      return { value: decoder.decode(bytes.subarray(0, bytes.byteLength - 1)), done: false };
+    },
+
+    async return() {
+      if (this.rid !== null) {
+        const rid = this.rid;
+        this.rid = null;
+        await invoke('plugin:fs|close', { rid });
+      }
+      return { value: null, done: true };
+    },
+
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+  };
 }
 
 /**

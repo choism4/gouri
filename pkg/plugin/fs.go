@@ -140,6 +140,7 @@ type FSPlugin struct {
 	fileMu      sync.Mutex
 	nextFileRID atomic.Uint64
 	openFiles   map[uint64]*os.File
+	lineReaders map[uint64]*fsLineReader
 }
 
 // NewFSPlugin creates an FSPlugin configured with opts.
@@ -202,6 +203,12 @@ func (p *FSPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdFSSeek, p.handleSeekHandle)
 	b.Bind(CmdFSFstat, p.handleFstatHandle)
 	b.Bind(CmdFSClose, p.handleCloseHandle)
+	b.Bind(CmdFSCreate, p.handleCreate)
+	b.Bind(CmdFSTruncate, p.handleTruncate)
+	b.Bind(CmdFSFtruncate, p.handleFtruncate)
+	b.Bind(CmdFSSize, p.handleSize)
+	b.Bind(CmdFSReadTextFileLines, p.handleReadTextFileLines)
+	b.Bind(CmdFSReadTextFileLinesNext, p.handleReadTextFileLinesNext)
 	b.Bind(CmdFSExists, p.handleExists)
 	b.Bind(CmdFSMkdir, p.handleMkdir)
 	b.Bind(CmdFSRemove, p.handleRemove)

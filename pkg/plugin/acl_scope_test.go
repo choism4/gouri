@@ -266,3 +266,76 @@ func TestOpenerScopePairsPathWithAppAndNormalizesURLs(t *testing.T) {
 		t.Fatalf("backend saw urls=%v paths=%v", backend.urls, backend.paths)
 	}
 }
+
+// create, truncate, size and readTextFileLines resolve through the same
+// command and global fs scopes as upstream resolve_path.
+func TestFSHandleAndSizeCommandsEnforceCapabilityScope(t *testing.T) {
+	root := t.TempDir()
+	appData := filepath.Join(root, "appdata")
+	outside := filepath.Join(root, "outside")
+	for _, d := range []string{filepath.Join(appData, "private"), outside} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for p, s := range map[string]string{
+		filepath.Join(appData, "notes.txt"):          "a\nb\n",
+		filepath.Join(appData, "private", "key.txt"): "private",
+		filepath.Join(outside, "secret.txt"):         "secret",
+	} {
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scope := `"allow": [{"path": "$APPDATA/**"}]`
+	r := aclRouter(t, `{"identifier": "default", "windows": ["main"], "permissions": [
+	    {"identifier": "fs:allow-create", `+scope+`},
+	    {"identifier": "fs:allow-truncate", `+scope+`},
+	    {"identifier": "fs:allow-size", `+scope+`},
+	    {"identifier": "fs:allow-read-text-file-lines", `+scope+`},
+	    {"identifier": "fs:scope", "deny": [{"path": "$APPDATA/private/**"}]}
+	  ]}`, plugin.NewFSPlugin(plugin.WithFSBaseDirResolver(func(dir plugin.BaseDirectory) (string, error) {
+		if dir == plugin.BaseDirAppData {
+			return appData, nil
+		}
+		return "", errors.New("unsupported base dir")
+	})))
+
+	if resp, ok := invokeOK(t, r, plugin.CmdFSSize, map[string]any{"path": "notes.txt", "options": map[string]any{"baseDir": int(plugin.BaseDirAppData)}}); !ok || resp.Data != uint64(4) {
+		t.Fatalf("in-scope size (upstream payload shape): %+v", resp)
+	}
+	resp, ok := invokeOK(t, r, plugin.CmdFSReadTextFileLines, map[string]any{"path": filepath.Join(appData, "notes.txt")})
+	if !ok {
+		t.Fatalf("in-scope readTextFileLines: %+v", resp)
+	}
+	if resp, ok := invokeOK(t, r, plugin.CmdFSReadTextFileLinesNext, map[string]any{"rid": resp.Data}); !ok {
+		t.Fatalf("readTextFileLinesNext granted by allow-read-text-file-lines: %+v", resp)
+	}
+	if _, ok := invokeOK(t, r, plugin.CmdFSTruncate, map[string]any{"path": filepath.Join(appData, "notes.txt"), "len": 1}); !ok {
+		t.Fatal("in-scope truncate failed")
+	}
+	if resp, ok := invokeOK(t, r, plugin.CmdFSCreate, map[string]any{"path": filepath.Join(appData, "new.txt")}); !ok {
+		t.Fatalf("in-scope create: %+v", resp)
+	}
+
+	for _, cmd := range []string{plugin.CmdFSCreate, plugin.CmdFSTruncate, plugin.CmdFSSize, plugin.CmdFSReadTextFileLines} {
+		for name, p := range map[string]string{
+			"outside":   filepath.Join(outside, "secret.txt"),
+			"traversal": appData + "/../outside/secret.txt",
+			"denied":    filepath.Join(appData, "private", "key.txt"),
+		} {
+			if resp, ok := invokeOK(t, r, cmd, map[string]any{"path": p}); ok || !strings.Contains(resp.Error, plugin.ErrCodePermissionDenied) {
+				t.Errorf("%s %s: %+v", cmd, name, resp)
+			}
+		}
+	}
+	// ftruncate was not granted.
+	if resp, ok := invokeOK(t, r, plugin.CmdFSFtruncate, map[string]any{"rid": 1}); ok {
+		t.Fatalf("ftruncate allowed without permission: %+v", resp)
+	}
+	for p, want := range map[string]string{filepath.Join(outside, "secret.txt"): "secret", filepath.Join(appData, "private", "key.txt"): "private"} {
+		if got, _ := os.ReadFile(p); string(got) != want {
+			t.Fatalf("%s changed to %q", p, got)
+		}
+	}
+}

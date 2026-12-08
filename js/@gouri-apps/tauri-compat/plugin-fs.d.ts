@@ -5,6 +5,20 @@ export type BaseDirectoryValue = (typeof BaseDirectory)[keyof typeof BaseDirecto
 
 export interface ReadFileOptions {
   baseDir?: BaseDirectoryValue;
+  /** Text encoding for readTextFileLines. Defaults to 'utf-8'. */
+  encoding?: string;
+}
+
+export interface CreateOptions {
+  baseDir?: BaseDirectoryValue;
+}
+
+export interface TruncateOptions {
+  baseDir?: BaseDirectoryValue;
+}
+
+export interface SizeOptions {
+  baseDir?: BaseDirectoryValue;
 }
 
 export interface WriteFileOptions {
@@ -120,8 +134,17 @@ export declare class FileHandle {
   write(data: Uint8Array): Promise<number>;
   seek(offset: number, whence: SeekModeValue): Promise<number>;
   stat(): Promise<FileInfo>;
+  truncate(len?: number): Promise<void>;
   close(): Promise<void>;
 }
+
+export function create(path: string | URL, options?: CreateOptions): Promise<FileHandle>;
+export function truncate(path: string | URL, len?: number, options?: TruncateOptions): Promise<void>;
+export function size(path: string | URL, options?: SizeOptions): Promise<number>;
+export function readTextFileLines(
+  path: string | URL,
+  options?: ReadFileOptions
+): Promise<AsyncIterableIterator<string>>;
 
 export function readFile(path: string, options?: ReadFileOptions): Promise<Uint8Array<ArrayBuffer>>;
 export function writeFile(
