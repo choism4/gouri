@@ -130,7 +130,15 @@ const defaultInternalsScript = `(function() {
       },
       convertFileSrc: function(filePath, protocol) {
         const proto = protocol === undefined || protocol === null || protocol === "" ? "asset" : String(protocol);
-        return proto + "://localhost/" + encodeURIComponent(String(filePath));
+        const encoded = encodeURIComponent(String(filePath));
+        // WebKitGTK cannot play media from a custom scheme; the runtime serves
+        // gouri:// and asset:// audio/video on a token-guarded loopback URL
+        // instead (see mediaLoopback), under the same scheme handler.
+        const mediaBase = window.__GOURI_MEDIA_BASE__;
+        if ((proto === "asset" || proto === "gouri") && typeof mediaBase === "string" && /\.(mp4|m4v|mov|webm|mkv|ogv|ogg|oga|opus|mp3|m4a|aac|flac|wav)$/i.test(String(filePath))) {
+          return mediaBase + proto + "/" + encoded;
+        }
+        return proto + "://localhost/" + encoded;
       },
       metadata: {
         get currentWindow() {

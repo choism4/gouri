@@ -382,7 +382,8 @@ func run(workDir string, logger *slog.Logger) error {
 		return err
 	}
 	samplePath := filepath.Join(workDir, "sample.wav")
-	if err := os.WriteFile(samplePath, generateWAV(SampleSeconds), 0o644); err != nil {
+	sampleRate, sampleChannels := sampleFormat()
+	if err := os.WriteFile(samplePath, generateWAV(SampleSeconds, sampleRate, sampleChannels), 0o644); err != nil {
 		return err
 	}
 
@@ -531,28 +532,44 @@ func run(workDir string, logger *slog.Logger) error {
 	return nil
 }
 
-// generateWAV returns a mono 16-bit 8 kHz PCM WAV of the given duration (a quiet
-// sine sweep). It is large enough that engines fetch it with Range requests.
-func generateWAV(seconds int) []byte {
-	const rate = 8000
-	n := rate * seconds
-	buf := make([]byte, 44+2*n)
+// sampleFormat returns the PCM sample rate and channel count of the generated
+// sample. On Linux it is large (192 kHz stereo, about 46 MB for 60 s):
+// WebKitGTK's GStreamer source downloads the file progressively and serves a
+// seek from that buffer, so only a file much larger than what arrives before
+// the seek makes it send a Range request. Other engines probe with Range on
+// any size.
+func sampleFormat() (rate, channels int) {
+	if runtime.GOOS == "linux" {
+		return 192000, 2
+	}
+	return 8000, 1
+}
+
+// generateWAV returns a 16-bit PCM WAV of the given duration, rate and channel
+// count (a quiet sine sweep, the same on every channel).
+func generateWAV(seconds, rate, channels int) []byte {
+	frames := rate * seconds
+	frameBytes := 2 * channels
+	dataLen := frames * frameBytes
+	buf := make([]byte, 44+dataLen)
 	copy(buf[0:], "RIFF")
-	binary.LittleEndian.PutUint32(buf[4:], uint32(36+2*n))
+	binary.LittleEndian.PutUint32(buf[4:], uint32(36+dataLen))
 	copy(buf[8:], "WAVEfmt ")
 	binary.LittleEndian.PutUint32(buf[16:], 16)
 	binary.LittleEndian.PutUint16(buf[20:], 1) // PCM
-	binary.LittleEndian.PutUint16(buf[22:], 1) // mono
-	binary.LittleEndian.PutUint32(buf[24:], rate)
-	binary.LittleEndian.PutUint32(buf[28:], rate*2)
-	binary.LittleEndian.PutUint16(buf[32:], 2)
+	binary.LittleEndian.PutUint16(buf[22:], uint16(channels))
+	binary.LittleEndian.PutUint32(buf[24:], uint32(rate))
+	binary.LittleEndian.PutUint32(buf[28:], uint32(rate*frameBytes))
+	binary.LittleEndian.PutUint16(buf[32:], uint16(frameBytes))
 	binary.LittleEndian.PutUint16(buf[34:], 16)
 	copy(buf[36:], "data")
-	binary.LittleEndian.PutUint32(buf[40:], uint32(2*n))
-	for i := 0; i < n; i++ {
-		t := float64(i) / rate
-		v := int16(800 * math.Sin(2*math.Pi*(220+2*t)*t))
-		binary.LittleEndian.PutUint16(buf[44+2*i:], uint16(v))
+	binary.LittleEndian.PutUint32(buf[40:], uint32(dataLen))
+	for i := 0; i < frames; i++ {
+		t := float64(i) / float64(rate)
+		v := uint16(int16(800 * math.Sin(2*math.Pi*(220+2*t)*t)))
+		for c := 0; c < channels; c++ {
+			binary.LittleEndian.PutUint16(buf[44+i*frameBytes+2*c:], v)
+		}
 	}
 	return buf
 }

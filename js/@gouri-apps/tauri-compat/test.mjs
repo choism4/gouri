@@ -251,6 +251,18 @@ test('Channel and convertFileSrc match Tauri v2 conventions', () => {
   assert.equal(convertFileSrc('settings.html', 'gouri'), 'gouri://localhost/settings.html');
 });
 
+test('convertFileSrc defers to the runtime internals when they provide it', () => {
+  const win = installMockWindow({});
+  const calls = [];
+  win.__TAURI_INTERNALS__ = { ...(win.__TAURI_INTERNALS__ || {}) };
+  win.__TAURI_INTERNALS__.convertFileSrc = (filePath, protocol) => {
+    calls.push([filePath, protocol]);
+    return 'http://127.0.0.1:1/token/clip.mp4';
+  };
+  assert.equal(convertFileSrc('/media/clip.mp4'), 'http://127.0.0.1:1/token/clip.mp4');
+  assert.deepEqual(calls, [['/media/clip.mp4', 'asset']]);
+});
+
 test('listen(), once(), and emit() deliver Tauri-shaped Event<T> objects over gouri:// CustomEvents', async () => {
   installMockWindow({});
 

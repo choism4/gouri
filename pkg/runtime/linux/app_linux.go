@@ -29,6 +29,7 @@ type App struct {
 	cfg            core.Config
 	hasCfg         bool
 	logger         *slog.Logger
+	media          *mediaLoopback
 	initScripts    []string
 	router         func(ctx context.Context, raw []byte) (evalJS string, err error)
 	handlers       map[string]core.InvokeHandler
@@ -87,7 +88,15 @@ func NewApp(opts ...Option) (*App, error) {
 			opt(a)
 		}
 	}
+	a.media = newMediaLoopback(a.logger, a.schemeHandler, DispatchMainAsync)
 	return a, nil
+}
+
+// schemeHandler returns the handler registered for scheme, or nil.
+func (a *App) schemeHandler(scheme string) SchemeHandler {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.schemeHandlers[scheme]
 }
 
 // Logger returns the structured logger configured on the App.
@@ -441,6 +450,12 @@ func (a *App) cleanupOnExit() {
 	wins := append([]*Window(nil), a.windows...)
 	a.windows = nil
 	a.mu.Unlock()
+
+	if a.media != nil {
+		if err := a.media.Close(); err != nil {
+			a.Logger().Error("media_loopback_close", "error", err)
+		}
+	}
 
 	for _, w := range wins {
 		_ = w.Close()

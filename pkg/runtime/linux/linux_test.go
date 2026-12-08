@@ -54,6 +54,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunCloseRequestedChild())
 	case "scheme_body":
 		os.Exit(linuxrt.RunSchemeBodyStreamChild())
+	case "media_loopback":
+		os.Exit(linuxrt.RunMediaLoopbackChild())
 	case "main_thread":
 		os.Exit(linuxrt.RunMainThreadChild())
 	default:
@@ -240,6 +242,17 @@ func TestLinuxSchemeRequestBodyStreamIsReleased(t *testing.T) {
 	if strings.Contains(out, "SKIP_NO_HTTP_BODY_API") {
 		t.Skip("WebKitGTK older than 2.40 has no request body API")
 	}
+}
+
+// TestLinuxMediaLoopbackPlaysConvertFileSrcAudio checks that convertFileSrc
+// media under a local root loads in WebKitGTK through the loopback server.
+func TestLinuxMediaLoopbackPlaysConvertFileSrcAudio(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "media_loopback")
+	if err != nil || !strings.Contains(out, "MEDIA_LOOPBACK_OK") {
+		t.Fatalf("convertFileSrc audio did not load (err=%v):\n%s", err, out)
+	}
+	t.Log(out)
 }
 
 func TestLinuxSmokeTestTimeout(t *testing.T) {

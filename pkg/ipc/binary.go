@@ -17,6 +17,11 @@ const defaultBinaryMIMEType = "application/octet-stream"
 var _ core.AssetProvider = (*BinaryRegistry)(nil)
 
 // BinaryHandler serves raw binary payloads for high-throughput IPC without JSON/base64 overhead.
+//
+// When a runtime serves it for a gouri://binary/<name> request (macOS, Windows
+// and Linux, including Linux media fetched through the loopback), the handler
+// is called synchronously on the UI thread, so it must return quickly; do slow
+// work ahead of time or in another goroutine and return the result.
 type BinaryHandler func(ctx context.Context, query map[string]string) (data []byte, mimeType string, err error)
 
 // BinaryRegistry manages named binary endpoints and implements core.AssetProvider

@@ -2109,6 +2109,10 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		registerSchemeOnWebContext(l, scheme, handler)
 	}
 
+	if script := a.mediaBaseInitScript(schemes); script != "" {
+		initScripts = append([]string{script}, initScripts...)
+	}
+
 	ipcDisabled := opts.DisableIPC || (policy != nil && !policy.ShouldInjectBridge(opts.Label))
 
 	ucc := l.webkitUserContentManagerNew()
@@ -2360,4 +2364,28 @@ func ensureWebProcessTermTrampoline() uintptr {
 		})
 	})
 	return webProcessTermTrampoline
+}
+
+// mediaBaseInitScript starts the media loopback once a window can load
+// gouri:// pages (a gouri:// handler is registered) and returns the script
+// that hands its base URL to the page. The port and token must be known when
+// the page starts, so the server starts with the first such window rather
+// than with the first media request; apps without a gouri:// handler never
+// open it. When the server cannot start, media keeps its gouri:// URL and the
+// failure is logged.
+func (a *App) mediaBaseInitScript(schemes map[string]SchemeHandler) string {
+	if schemes["gouri"] == nil || a.media == nil {
+		return ""
+	}
+	base, err := a.media.ensureStarted()
+	if err != nil {
+		a.Logger().Error("media_loopback_unavailable", "error", err)
+		return ""
+	}
+	script, err := mediaBaseScript(base)
+	if err != nil {
+		a.Logger().Error("media_loopback_unavailable", "error", err)
+		return ""
+	}
+	return script
 }

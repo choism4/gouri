@@ -90,6 +90,10 @@ var schemeMIMETable = map[string]string{
 	".ogg":   "audio/ogg",
 	".flac":  "audio/flac",
 	".wav":   "audio/wav",
+	".oga":   "audio/ogg",
+	".opus":  "audio/ogg",
+	".ogv":   "video/ogg",
+	".mkv":   "video/x-matroska",
 }
 
 func detectSchemeMIME(assetPath, providerMIME string) string {
