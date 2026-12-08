@@ -130,6 +130,11 @@ func LoadFrameworks() error {
 		purego.RegisterFunc(&sendBoolOneUintptr, msgSendFn)
 		purego.RegisterFunc(&sendVoidOneFloat64, msgSendFn)
 
+		if err := bindMsgSendSuper(libObjc); err != nil {
+			loadErr = fmt.Errorf("dlsym objc_msgSendSuper: %w", err)
+			return
+		}
+
 		purego.RegisterLibFunc(&objcAutoreleasePoolPush, libObjc, "objc_autoreleasePoolPush")
 		purego.RegisterLibFunc(&objcAutoreleasePoolPop, libObjc, "objc_autoreleasePoolPop")
 		purego.RegisterLibFunc(&objcRetain, libObjc, "objc_retain")
