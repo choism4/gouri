@@ -56,6 +56,15 @@ func WithOpenerPluginAllowedSchemes(schemes ...string) OpenerOption {
 	}
 }
 
+// WithOpenerPluginBaseDirResolver sets how "$APPDATA"-style variables in
+// capability path scopes are resolved (defaults to Tauri semantics without an
+// app identifier).
+func WithOpenerPluginBaseDirResolver(resolver BaseDirResolver) OpenerOption {
+	return func(p *OpenerPlugin) {
+		p.baseDirResolver = resolver
+	}
+}
+
 // WithOpenerPluginAllowFileScheme controls whether file:// URLs are accepted by
 // plugin:opener|open_url. Default is false for strict scheme safety.
 func WithOpenerPluginAllowFileScheme(allow bool) OpenerOption {
@@ -81,6 +90,7 @@ type OpenerPlugin struct {
 	backend         OpenerBackend
 	allowedSchemes  map[string]bool
 	allowFileScheme bool
+	baseDirResolver BaseDirResolver
 	allowedDirs     []string
 }
 
@@ -194,7 +204,7 @@ func (p *OpenerPlugin) handleOpenPath(ctx context.Context, payload json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	if err := enforceOpenerPathScope(ctx, args.Path, openWith); err != nil {
+	if err := enforceOpenerPathScope(ctx, p.baseDirResolver, args.Path, openWith); err != nil {
 		return nil, err
 	}
 	if err := p.backend.OpenPath(ctx, cleanPath, openWith); err != nil {

@@ -70,7 +70,7 @@ func enforceOpenerURLScope(ctx context.Context, rawURL, with string) error {
 }
 
 // enforceOpenerPathScope applies the capability scope of plugin:opener|open_path.
-func enforceOpenerPathScope(ctx context.Context, path, with string) error {
+func enforceOpenerPathScope(ctx context.Context, resolver BaseDirResolver, path, with string) error {
 	scope, ok := ipc.CommandScopeFromContext(ctx)
 	if !ok {
 		return nil
@@ -86,8 +86,8 @@ func enforceOpenerPathScope(ctx context.Context, path, with string) error {
 	if err != nil {
 		return codedErrf(ErrCodeInvalidArgs, "resolve path %q: %v", path, err)
 	}
-	deny := scopePathPatterns(nil, scope.Deny)
-	allow := scopePathPatterns(nil, scope.Allow)
+	deny := scopePathPatterns(resolver, scope.Deny)
+	allow := scopePathPatterns(resolver, scope.Allow)
 	leadingDot := runtime.GOOS != "windows"
 	forbidden := false
 	for _, pat := range deny {

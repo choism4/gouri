@@ -692,47 +692,11 @@ func mapFSError(op, rawPath string, err error) error {
 	}
 }
 
+// defaultBaseDirResolver resolves base directories with Tauri semantics and no
+// app identifier: app-specific directories are unknown until an identifier is
+// configured (see NewTauriBaseDirResolver / WithAppConfig).
 func defaultBaseDirResolver(dir BaseDirectory) (string, error) {
-	switch dir {
-	case BaseDirTemp:
-		return os.TempDir(), nil
-	case BaseDirHome:
-		return os.UserHomeDir()
-	case BaseDirConfig, BaseDirAppConfig:
-		return os.UserConfigDir()
-	case BaseDirCache, BaseDirAppCache:
-		return os.UserCacheDir()
-	case BaseDirExecutable:
-		exe, err := os.Executable()
-		if err != nil {
-			return "", err
-		}
-		return filepath.Dir(exe), nil
-	case BaseDirDocument:
-		return joinHomeSubdir("Documents")
-	case BaseDirDownload:
-		return joinHomeSubdir("Downloads")
-	case BaseDirDesktop:
-		return joinHomeSubdir("Desktop")
-	case BaseDirPicture:
-		return joinHomeSubdir("Pictures")
-	case BaseDirVideo:
-		return joinHomeSubdir("Movies")
-	case BaseDirAudio:
-		return joinHomeSubdir("Music")
-	case BaseDirPublic:
-		return joinHomeSubdir("Public")
-	case BaseDirData, BaseDirLocalData, BaseDirAppData, BaseDirAppLocalData:
-		return os.UserConfigDir()
-	case BaseDirAppLog:
-		cache, err := os.UserCacheDir()
-		if err != nil {
-			return "", err
-		}
-		return filepath.Join(cache, "logs"), nil
-	default:
-		return "", codedErrf(ErrCodeInvalidArgs, "unsupported baseDir %d", dir)
-	}
+	return resolveTauriBaseDir(hostBaseDirEnv(), "", "", dir)
 }
 
 func joinHomeSubdir(sub string) (string, error) {
