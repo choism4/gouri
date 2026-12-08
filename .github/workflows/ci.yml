@@ -142,8 +142,10 @@ jobs:
       # COM calls ran on whichever OS thread the test goroutine was on. That depends
       # on the COM state earlier tests leave on Go's pooled threads, so repeat the
       # whole package in shuffled order.
+      # Runs on main pushes, the daily schedule and manual dispatch only: it adds about
+      # 4 minutes, too much for every pull request.
       - name: Windows runtime package, 20 shuffled runs (shell COM thread affinity)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
         shell: bash
         run: CGO_ENABLED=0 go test -race=false -count=20 -shuffle=on -timeout 40m ./pkg/runtime/windows/
 
