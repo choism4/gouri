@@ -60,20 +60,22 @@ func trayHandle(icon *TrayIcon) pureobjc.ID {
 	return pureobjc.ID(icon.handle)
 }
 
-// closeOpenMenuSoon dismisses a menu opened by the click after d. The main queue is
-// drained in NSEventTrackingRunLoopMode, so this runs while the menu is tracking.
+// closeOpenMenuSoon dismisses a menu opened by the click after d. The GCD main queue
+// is not reliably drained while a menu tracks, so the cancel is a run-loop perform
+// registered for NSEventTrackingRunLoopMode (and the default modes); the perform
+// retains the menu until it fires, even if the test destroys it first.
 func closeOpenMenuSoon(m *menu.Menu, d time.Duration) {
 	handle, _ := m.NativeHandle()
 	nsMenu := pureobjc.ID(handle)
-	// Keep the NSMenu alive until the timer fires, even if the test already destroyed it.
-	objc.DispatchMainSync(func() { objc.Retain(nsMenu) })
-	go func() {
-		time.Sleep(d)
-		objc.DispatchMainAsync(func() {
-			nsMenu.Send(objc.Sel("cancelTracking"))
-			objc.Release(nsMenu)
-		})
-	}()
+	objc.DispatchMainSync(func() {
+		modes := objc.NSArray(
+			objc.NSString("NSEventTrackingRunLoopMode"),
+			objc.NSString("kCFRunLoopDefaultMode"),
+			objc.NSString("NSModalPanelRunLoopMode"),
+		)
+		nsMenu.Send(objc.Sel("performSelector:withObject:afterDelay:inModes:"),
+			objc.Sel("cancelTrackingWithoutAnimation"), pureobjc.ID(0), d.Seconds(), modes)
+	})
 }
 
 // clickTrayButton presses the status bar button through AppKit (performClick:), which
