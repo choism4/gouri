@@ -192,6 +192,9 @@ type Window struct {
 	id         string
 	app        *App
 	disableIPC bool
+	// dragDropEnabled mirrors Tauri's dragDropEnabled: when false the web view
+	// keeps WebKit's own drag-and-drop and no tauri://drag-* events are emitted.
+	dragDropEnabled bool
 
 	mu               sync.Mutex
 	closed           bool
@@ -1521,18 +1524,19 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	uiDel := pureobjc.ID(uiDelCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
 
 	w := &Window{
-		id:          opts.Label,
-		app:         a,
-		disableIPC:  ipcDisabled,
-		nsWindow:    nsWin,
-		contentView: containerView,
-		webView:     webView,
-		ucc:         actualUCC,
-		msgHandler:  mh,
-		winDelegate: winDel,
-		navDelegate: navDel,
-		uiDelegate:  uiDel,
-		lastTheme:   appearanceThemeOnMain(webView),
+		id:              opts.Label,
+		app:             a,
+		disableIPC:      ipcDisabled,
+		dragDropEnabled: opts.IsDragDropEnabled(),
+		nsWindow:        nsWin,
+		contentView:     containerView,
+		webView:         webView,
+		ucc:             actualUCC,
+		msgHandler:      mh,
+		winDelegate:     winDel,
+		navDelegate:     navDel,
+		uiDelegate:      uiDel,
+		lastTheme:       appearanceThemeOnMain(webView),
 	}
 
 	if mh != 0 {

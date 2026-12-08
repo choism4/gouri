@@ -81,6 +81,44 @@ func TestFileDropFromOS(t *testing.T) {
 	a.StayAlive(time.Second)
 }
 
+// TestFileDropDragDropDisabled drops a file from another process onto a window
+// opened with dragDropEnabled: false. Like Tauri, the runtime must leave the
+// drop to the web view: the page's own drop handler sees the file and no
+// tauri://drag-* event is emitted.
+func TestFileDropDragDropDisabled(t *testing.T) {
+	guitest.Require(t)
+	if runtime.GOOS != "darwin" {
+		t.Skip("dragDropEnabled: false is implemented for macOS in this scenario; extend it when the Windows and Linux runtimes honour the option")
+	}
+	a := LaunchWithArgs(t, "-drag-drop-disabled")
+	file := filepath.Join(a.WorkDir, "dom-dropped-file.txt")
+	if err := os.WriteFile(file, []byte("gate4 dom dropped file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src := StartDragSource(t, file)
+	target := a.Locate("main", "#drop-zone")
+	since := a.Mark()
+	entered := func() bool {
+		_, ok := a.waitMsg(since, func(m Msg) bool {
+			return m.Kind == "obs" && m.Event == "dropzone.dragenter"
+		}, 0)
+		return ok
+	}
+	if err := osinput.DragAndDrop(a.In, src.X, src.Y, target.X, target.Y, entered); err != nil {
+		t.Fatal(err)
+	}
+	drop := a.WaitObsSince(since, "main", "dropzone.drop", nil, 10*time.Second)
+	if !strings.Contains(string(drop.Data), "dom-dropped-file.txt") || !boolField(drop, "trusted") {
+		t.Fatalf("page drop lacks the file or is untrusted: %s (drag source events: %v)", drop, src.Events())
+	}
+	for _, ev := range []string{"os.drag-enter", "os.drag-over", "os.drag-drop", "os.drag-leave"} {
+		if m, ok := a.ObsSeen(since, "main", ev, time.Second); ok {
+			t.Fatalf("runtime emitted %s although dragDropEnabled is false: %s", ev, m)
+		}
+	}
+	a.StayAlive(time.Second)
+}
+
 // TestMouseClicks covers single, double and right (context-menu) clicks.
 func TestMouseClicks(t *testing.T) {
 	guitest.Require(t)

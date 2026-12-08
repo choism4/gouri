@@ -163,18 +163,24 @@ func Launch(t *testing.T) *App {
 	return launch(t, requireInput(t))
 }
 
+// LaunchWithArgs is Launch with extra harness app flags (see app/main.go).
+func LaunchWithArgs(t *testing.T, args ...string) *App {
+	t.Helper()
+	return launch(t, requireInput(t), args...)
+}
+
 // LaunchWithoutInput starts the harness app for scenarios that only inspect it.
 func LaunchWithoutInput(t *testing.T) *App {
 	t.Helper()
 	return launch(t, nil)
 }
 
-func launch(t *testing.T, in osinput.Injector) *App {
+func launch(t *testing.T, in osinput.Injector, args ...string) *App {
 	t.Helper()
 	guitest.Require(t)
 	work := t.TempDir()
 	a := &App{t: t, In: in, WorkDir: work, stderr: &lockedBuffer{}, notify: make(chan struct{}), exited: make(chan struct{})}
-	a.cmd = exec.Command(appBin, "-workdir", work)
+	a.cmd = exec.Command(appBin, append([]string{"-workdir", work}, args...)...)
 	a.cmd.Stderr = a.stderr
 	stdout, err := a.cmd.StdoutPipe()
 	if err != nil {
