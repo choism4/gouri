@@ -417,3 +417,17 @@ func extractDropFiles(hDrop uintptr) ([]string, DragDropPosition) {
 	}
 	return paths, DragDropPosition{X: float64(pt.X), Y: float64(pt.Y)}
 }
+
+// comSyscall invokes a COM vtable method. Unlike syscall.SyscallN (which is only
+// //go:uintptrkeepalive), //go:uintptrescapes forces every &local passed as a
+// uintptr onto the heap, as (*syscall.Proc).Call does. That matters for COM:
+// WebView2 synchronously calls back into Go (AddRef/QueryInterface/Invoke on our
+// NewCallback-backed objects) while the out-parameter is still being filled in, and
+// a stack copy during that callback would leave the callee writing into the
+// goroutine's old, freed stack (lost event tokens / out values, memory corruption).
+//
+//go:uintptrescapes
+//go:noinline
+func comSyscall(fn uintptr, args ...uintptr) (r1, r2 uintptr, err syscall.Errno) {
+	return syscall.SyscallN(fn, args...)
+}

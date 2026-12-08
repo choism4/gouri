@@ -178,7 +178,7 @@ func (l *webView2Loader) CreateEnvironmentWithOptions(
 	if l.isInternal {
 		// CreateWebViewEnvironmentWithOptionsInternal(checkRunningInstance=1, runtimeType=0, userDataFolder, envOptions, handler)
 		userDataPtr := utf16PtrOrNil(userDataFolder)
-		r1, _, _ := syscall.SyscallN(
+		r1, _, _ := comSyscall(
 			l.createInt,
 			WebView2InternalCheckRunningInstance,
 			WebView2RuntimeTypeInstalled,
@@ -195,7 +195,7 @@ func (l *webView2Loader) CreateEnvironmentWithOptions(
 
 	browserPtr := utf16PtrOrNil(browserExecutableFolder)
 	userDataPtr := utf16PtrOrNil(userDataFolder)
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		l.createEnv,
 		uintptr(unsafe.Pointer(browserPtr)),
 		uintptr(unsafe.Pointer(userDataPtr)),
@@ -217,7 +217,7 @@ func comAddRef(obj unsafe.Pointer) uint32 {
 		return 0
 	}
 	vtbl := *(**IUnknownVtbl)(obj)
-	r1, _, _ := syscall.SyscallN(vtbl.AddRef, uintptr(obj))
+	r1, _, _ := comSyscall(vtbl.AddRef, uintptr(obj))
 	return uint32(r1)
 }
 
@@ -226,7 +226,7 @@ func comRelease(obj unsafe.Pointer) uint32 {
 		return 0
 	}
 	vtbl := *(**IUnknownVtbl)(obj)
-	r1, _, _ := syscall.SyscallN(vtbl.Release, uintptr(obj))
+	r1, _, _ := comSyscall(vtbl.Release, uintptr(obj))
 	return uint32(r1)
 }
 
@@ -234,7 +234,7 @@ func (e *ICoreWebView2Environment) AddRef() uint32  { return comAddRef(unsafe.Po
 func (e *ICoreWebView2Environment) Release() uint32 { return comRelease(unsafe.Pointer(e)) }
 
 func (e *ICoreWebView2Environment) CreateCoreWebView2Controller(parentHWND uintptr, handler uintptr) error {
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		e.Vtbl.CreateCoreWebView2Controller,
 		uintptr(unsafe.Pointer(e)),
 		parentHWND,
@@ -255,7 +255,7 @@ func (e *ICoreWebView2Environment) CreateWebResourceResponse(
 	var resp *ICoreWebView2WebResourceResponse
 	reasonPtr := utf16Ptr(reasonPhrase)
 	headersPtr := utf16Ptr(headers)
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		e.Vtbl.CreateWebResourceResponse,
 		uintptr(unsafe.Pointer(e)),
 		uintptr(unsafe.Pointer(content)),
@@ -280,7 +280,7 @@ func (c *ICoreWebView2Controller) PutIsVisible(visible bool) error {
 	if visible {
 		v = 1
 	}
-	r1, _, _ := syscall.SyscallN(c.Vtbl.PutIsVisible, uintptr(unsafe.Pointer(c)), v)
+	r1, _, _ := comSyscall(c.Vtbl.PutIsVisible, uintptr(unsafe.Pointer(c)), v)
 	if !SucceededHRESULT(r1) {
 		return fmt.Errorf("PutIsVisible failed: HRESULT 0x%08x", uint32(r1))
 	}
@@ -293,7 +293,7 @@ func (c *ICoreWebView2Controller) PutBounds(rect RECT) error {
 		// Windows ARM64 AAPCS64 passes 16-byte RECT by value in two 64-bit registers (x1, x2).
 		w1 := uintptr(uint64(uint32(rect.Left)) | (uint64(uint32(rect.Top)) << 32))
 		w2 := uintptr(uint64(uint32(rect.Right)) | (uint64(uint32(rect.Bottom)) << 32))
-		r1, _, _ = syscall.SyscallN(
+		r1, _, _ = comSyscall(
 			c.Vtbl.PutBounds,
 			uintptr(unsafe.Pointer(c)),
 			w1,
@@ -301,7 +301,7 @@ func (c *ICoreWebView2Controller) PutBounds(rect RECT) error {
 		)
 	} else {
 		// Windows x64 ABI passes 16-byte RECT by implicit pointer.
-		r1, _, _ = syscall.SyscallN(
+		r1, _, _ = comSyscall(
 			c.Vtbl.PutBounds,
 			uintptr(unsafe.Pointer(c)),
 			uintptr(unsafe.Pointer(&rect)),
@@ -314,11 +314,11 @@ func (c *ICoreWebView2Controller) PutBounds(rect RECT) error {
 }
 
 func (c *ICoreWebView2Controller) NotifyParentWindowPositionChanged() {
-	_, _, _ = syscall.SyscallN(c.Vtbl.NotifyParentWindowPositionChanged, uintptr(unsafe.Pointer(c)))
+	_, _, _ = comSyscall(c.Vtbl.NotifyParentWindowPositionChanged, uintptr(unsafe.Pointer(c)))
 }
 
 func (c *ICoreWebView2Controller) Close() error {
-	r1, _, _ := syscall.SyscallN(c.Vtbl.Close, uintptr(unsafe.Pointer(c)))
+	r1, _, _ := comSyscall(c.Vtbl.Close, uintptr(unsafe.Pointer(c)))
 	if !SucceededHRESULT(r1) {
 		return fmt.Errorf("ICoreWebView2Controller.Close failed: HRESULT 0x%08x", uint32(r1))
 	}
@@ -327,7 +327,7 @@ func (c *ICoreWebView2Controller) Close() error {
 
 func (c *ICoreWebView2Controller) GetCoreWebView2() (*ICoreWebView2, error) {
 	var wv *ICoreWebView2
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		c.Vtbl.GetCoreWebView2,
 		uintptr(unsafe.Pointer(c)),
 		uintptr(unsafe.Pointer(&wv)),
@@ -347,7 +347,7 @@ func (w *ICoreWebView2) QueryInterface4() (*ICoreWebView2_4, error) {
 	}
 	var out *ICoreWebView2_4
 	iid := IIDCoreWebView2_4
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.QueryInterface,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(unsafe.Pointer(&iid)),
@@ -364,7 +364,7 @@ func (w *ICoreWebView2) GetSource() string {
 		return ""
 	}
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(w.Vtbl.GetSource, uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(&raw)))
+	r1, _, _ := comSyscall(w.Vtbl.GetSource, uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(&raw)))
 	if !SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
@@ -373,7 +373,7 @@ func (w *ICoreWebView2) GetSource() string {
 
 func (w *ICoreWebView2) AddNavigationStarting(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.AddNavigationStarting,
 		uintptr(unsafe.Pointer(w)),
 		handler,
@@ -386,7 +386,7 @@ func (w *ICoreWebView2) AddNavigationStarting(handler uintptr) (EventRegistratio
 }
 
 func (w *ICoreWebView2) RemoveNavigationStarting(token EventRegistrationToken) {
-	_, _, _ = syscall.SyscallN(
+	_, _, _ = comSyscall(
 		w.Vtbl.RemoveNavigationStarting,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(token.Value),
@@ -395,7 +395,7 @@ func (w *ICoreWebView2) RemoveNavigationStarting(token EventRegistrationToken) {
 
 func (w *ICoreWebView2) AddNewWindowRequested(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.AddNewWindowRequested,
 		uintptr(unsafe.Pointer(w)),
 		handler,
@@ -408,7 +408,7 @@ func (w *ICoreWebView2) AddNewWindowRequested(handler uintptr) (EventRegistratio
 }
 
 func (w *ICoreWebView2) RemoveNewWindowRequested(token EventRegistrationToken) {
-	_, _, _ = syscall.SyscallN(
+	_, _, _ = comSyscall(
 		w.Vtbl.RemoveNewWindowRequested,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(token.Value),
@@ -419,7 +419,7 @@ func (w4 *ICoreWebView2_4) Release() uint32 { return comRelease(unsafe.Pointer(w
 
 func (w4 *ICoreWebView2_4) AddDownloadStarting(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w4.Vtbl.AddDownloadStarting,
 		uintptr(unsafe.Pointer(w4)),
 		handler,
@@ -432,7 +432,7 @@ func (w4 *ICoreWebView2_4) AddDownloadStarting(handler uintptr) (EventRegistrati
 }
 
 func (w4 *ICoreWebView2_4) RemoveDownloadStarting(token EventRegistrationToken) {
-	_, _, _ = syscall.SyscallN(
+	_, _, _ = comSyscall(
 		w4.Vtbl.RemoveDownloadStarting,
 		uintptr(unsafe.Pointer(w4)),
 		uintptr(token.Value),
@@ -441,7 +441,7 @@ func (w4 *ICoreWebView2_4) RemoveDownloadStarting(token EventRegistrationToken) 
 
 func (w *ICoreWebView2) GetSettings() (*ICoreWebView2Settings, error) {
 	var settings *ICoreWebView2Settings
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.GetSettings,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(unsafe.Pointer(&settings)),
@@ -454,7 +454,7 @@ func (w *ICoreWebView2) GetSettings() (*ICoreWebView2Settings, error) {
 
 func (w *ICoreWebView2) Navigate(rawURL string) error {
 	urlPtr := utf16Ptr(rawURL)
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.Navigate,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(unsafe.Pointer(urlPtr)),
@@ -468,7 +468,7 @@ func (w *ICoreWebView2) Navigate(rawURL string) error {
 
 func (w *ICoreWebView2) NavigateToString(html string) error {
 	htmlPtr := utf16Ptr(html)
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.NavigateToString,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(unsafe.Pointer(htmlPtr)),
@@ -482,7 +482,7 @@ func (w *ICoreWebView2) NavigateToString(html string) error {
 
 func (w *ICoreWebView2) AddNavigationCompleted(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.AddNavigationCompleted,
 		uintptr(unsafe.Pointer(w)),
 		handler,
@@ -495,7 +495,7 @@ func (w *ICoreWebView2) AddNavigationCompleted(handler uintptr) (EventRegistrati
 }
 
 func (w *ICoreWebView2) RemoveNavigationCompleted(token EventRegistrationToken) {
-	_, _, _ = syscall.SyscallN(
+	_, _, _ = comSyscall(
 		w.Vtbl.RemoveNavigationCompleted,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(token.Value),
@@ -504,7 +504,7 @@ func (w *ICoreWebView2) RemoveNavigationCompleted(token EventRegistrationToken) 
 
 func (w *ICoreWebView2) AddProcessFailed(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.AddProcessFailed,
 		uintptr(unsafe.Pointer(w)),
 		handler,
@@ -517,7 +517,7 @@ func (w *ICoreWebView2) AddProcessFailed(handler uintptr) (EventRegistrationToke
 }
 
 func (w *ICoreWebView2) RemoveProcessFailed(token EventRegistrationToken) {
-	_, _, _ = syscall.SyscallN(
+	_, _, _ = comSyscall(
 		w.Vtbl.RemoveProcessFailed,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(token.Value),
@@ -526,7 +526,7 @@ func (w *ICoreWebView2) RemoveProcessFailed(token EventRegistrationToken) {
 
 func (w *ICoreWebView2) AddScriptToExecuteOnDocumentCreated(js string) error {
 	jsPtr := utf16Ptr(js)
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.AddScriptToExecuteOnDocumentCreated,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(unsafe.Pointer(jsPtr)),
@@ -541,7 +541,7 @@ func (w *ICoreWebView2) AddScriptToExecuteOnDocumentCreated(js string) error {
 
 func (w *ICoreWebView2) ExecuteScript(js string) error {
 	jsPtr := utf16Ptr(js)
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.ExecuteScript,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(unsafe.Pointer(jsPtr)),
@@ -556,7 +556,7 @@ func (w *ICoreWebView2) ExecuteScript(js string) error {
 
 func (w *ICoreWebView2) AddWebMessageReceived(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.AddWebMessageReceived,
 		uintptr(unsafe.Pointer(w)),
 		handler,
@@ -569,7 +569,7 @@ func (w *ICoreWebView2) AddWebMessageReceived(handler uintptr) (EventRegistratio
 }
 
 func (w *ICoreWebView2) RemoveWebMessageReceived(token EventRegistrationToken) {
-	_, _, _ = syscall.SyscallN(
+	_, _, _ = comSyscall(
 		w.Vtbl.RemoveWebMessageReceived,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(token.Value),
@@ -578,7 +578,7 @@ func (w *ICoreWebView2) RemoveWebMessageReceived(token EventRegistrationToken) {
 
 func (w *ICoreWebView2) AddWebResourceRequested(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.AddWebResourceRequested,
 		uintptr(unsafe.Pointer(w)),
 		handler,
@@ -591,7 +591,7 @@ func (w *ICoreWebView2) AddWebResourceRequested(handler uintptr) (EventRegistrat
 }
 
 func (w *ICoreWebView2) RemoveWebResourceRequested(token EventRegistrationToken) {
-	_, _, _ = syscall.SyscallN(
+	_, _, _ = comSyscall(
 		w.Vtbl.RemoveWebResourceRequested,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(token.Value),
@@ -600,7 +600,7 @@ func (w *ICoreWebView2) RemoveWebResourceRequested(token EventRegistrationToken)
 
 func (w *ICoreWebView2) AddWebResourceRequestedFilter(uriPattern string, resourceContext uintptr) error {
 	patPtr := utf16Ptr(uriPattern)
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		w.Vtbl.AddWebResourceRequestedFilter,
 		uintptr(unsafe.Pointer(w)),
 		uintptr(unsafe.Pointer(patPtr)),
@@ -620,7 +620,7 @@ func (s *ICoreWebView2Settings) PutIsScriptEnabled(enabled bool) {
 	if enabled {
 		v = 1
 	}
-	_, _, _ = syscall.SyscallN(s.Vtbl.PutIsScriptEnabled, uintptr(unsafe.Pointer(s)), v)
+	_, _, _ = comSyscall(s.Vtbl.PutIsScriptEnabled, uintptr(unsafe.Pointer(s)), v)
 }
 
 func (s *ICoreWebView2Settings) PutIsWebMessageEnabled(enabled bool) {
@@ -628,7 +628,7 @@ func (s *ICoreWebView2Settings) PutIsWebMessageEnabled(enabled bool) {
 	if enabled {
 		v = 1
 	}
-	_, _, _ = syscall.SyscallN(s.Vtbl.PutIsWebMessageEnabled, uintptr(unsafe.Pointer(s)), v)
+	_, _, _ = comSyscall(s.Vtbl.PutIsWebMessageEnabled, uintptr(unsafe.Pointer(s)), v)
 }
 
 func (s *ICoreWebView2Settings) PutAreDefaultScriptDialogsEnabled(enabled bool) {
@@ -636,7 +636,7 @@ func (s *ICoreWebView2Settings) PutAreDefaultScriptDialogsEnabled(enabled bool) 
 	if enabled {
 		v = 1
 	}
-	_, _, _ = syscall.SyscallN(s.Vtbl.PutAreDefaultScriptDialogsEnabled, uintptr(unsafe.Pointer(s)), v)
+	_, _, _ = comSyscall(s.Vtbl.PutAreDefaultScriptDialogsEnabled, uintptr(unsafe.Pointer(s)), v)
 }
 
 func (s *ICoreWebView2Settings) PutAreDevToolsEnabled(enabled bool) {
@@ -644,7 +644,7 @@ func (s *ICoreWebView2Settings) PutAreDevToolsEnabled(enabled bool) {
 	if enabled {
 		v = 1
 	}
-	_, _, _ = syscall.SyscallN(s.Vtbl.PutAreDevToolsEnabled, uintptr(unsafe.Pointer(s)), v)
+	_, _, _ = comSyscall(s.Vtbl.PutAreDevToolsEnabled, uintptr(unsafe.Pointer(s)), v)
 }
 
 func (s *ICoreWebView2Settings) QuerySettings2() (*ICoreWebView2Settings2, error) {
@@ -653,7 +653,7 @@ func (s *ICoreWebView2Settings) QuerySettings2() (*ICoreWebView2Settings2, error
 	}
 	var s2 *ICoreWebView2Settings2
 	iid := IIDCoreWebView2Settings2
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		s.Vtbl.QueryInterface,
 		uintptr(unsafe.Pointer(s)),
 		uintptr(unsafe.Pointer(&iid)),
@@ -669,7 +669,7 @@ func (s2 *ICoreWebView2Settings2) Release() uint32 { return comRelease(unsafe.Po
 
 func (s2 *ICoreWebView2Settings2) PutUserAgent(userAgent string) error {
 	uaPtr := utf16Ptr(userAgent)
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		s2.Vtbl.PutUserAgent,
 		uintptr(unsafe.Pointer(s2)),
 		uintptr(unsafe.Pointer(uaPtr)),
@@ -686,7 +686,7 @@ func (a *ICoreWebView2WebMessageReceivedEventArgs) GetSource() string {
 		return ""
 	}
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		a.Vtbl.GetSource,
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(&raw)),
@@ -699,7 +699,7 @@ func (a *ICoreWebView2WebMessageReceivedEventArgs) GetSource() string {
 
 func (a *ICoreWebView2WebMessageReceivedEventArgs) TryGetWebMessageAsString() (string, bool) {
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		a.Vtbl.TryGetWebMessageAsString,
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(&raw)),
@@ -712,7 +712,7 @@ func (a *ICoreWebView2WebMessageReceivedEventArgs) TryGetWebMessageAsString() (s
 
 func (a *ICoreWebView2WebMessageReceivedEventArgs) GetWebMessageAsJson() (string, bool) {
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		a.Vtbl.GetWebMessageAsJson,
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(&raw)),
@@ -733,7 +733,7 @@ func (a *ICoreWebView2WebResourceRequestedEventArgs) Release() uint32 {
 
 func (a *ICoreWebView2WebResourceRequestedEventArgs) GetRequest() (*ICoreWebView2WebResourceRequest, error) {
 	var req *ICoreWebView2WebResourceRequest
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		a.Vtbl.GetRequest,
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(&req)),
@@ -745,7 +745,7 @@ func (a *ICoreWebView2WebResourceRequestedEventArgs) GetRequest() (*ICoreWebView
 }
 
 func (a *ICoreWebView2WebResourceRequestedEventArgs) PutResponse(resp *ICoreWebView2WebResourceResponse) error {
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		a.Vtbl.PutResponse,
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(resp)),
@@ -758,7 +758,7 @@ func (a *ICoreWebView2WebResourceRequestedEventArgs) PutResponse(resp *ICoreWebV
 
 func (a *ICoreWebView2WebResourceRequestedEventArgs) GetDeferral() (*ICoreWebView2Deferral, error) {
 	var def *ICoreWebView2Deferral
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		a.Vtbl.GetDeferral,
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(&def)),
@@ -773,7 +773,7 @@ func (r *ICoreWebView2WebResourceRequest) Release() uint32 { return comRelease(u
 
 func (r *ICoreWebView2WebResourceRequest) GetUri() string {
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(r.Vtbl.GetUri, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&raw)))
+	r1, _, _ := comSyscall(r.Vtbl.GetUri, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&raw)))
 	if !SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
@@ -782,7 +782,7 @@ func (r *ICoreWebView2WebResourceRequest) GetUri() string {
 
 func (r *ICoreWebView2WebResourceRequest) GetMethod() string {
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(r.Vtbl.GetMethod, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&raw)))
+	r1, _, _ := comSyscall(r.Vtbl.GetMethod, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&raw)))
 	if !SucceededHRESULT(r1) || raw == nil {
 		return "GET"
 	}
@@ -791,7 +791,7 @@ func (r *ICoreWebView2WebResourceRequest) GetMethod() string {
 
 func (r *ICoreWebView2WebResourceRequest) GetContent() *IStream {
 	var s *IStream
-	r1, _, _ := syscall.SyscallN(r.Vtbl.GetContent, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&s)))
+	r1, _, _ := comSyscall(r.Vtbl.GetContent, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&s)))
 	if !SucceededHRESULT(r1) {
 		return nil
 	}
@@ -800,7 +800,7 @@ func (r *ICoreWebView2WebResourceRequest) GetContent() *IStream {
 
 func (r *ICoreWebView2WebResourceRequest) GetHeaders() *ICoreWebView2HttpRequestHeaders {
 	var h *ICoreWebView2HttpRequestHeaders
-	r1, _, _ := syscall.SyscallN(r.Vtbl.GetHeaders, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&h)))
+	r1, _, _ := comSyscall(r.Vtbl.GetHeaders, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&h)))
 	if !SucceededHRESULT(r1) {
 		return nil
 	}
@@ -813,7 +813,7 @@ func (h *ICoreWebView2HttpRequestHeaders) Release() uint32 { return comRelease(u
 
 func (h *ICoreWebView2HttpRequestHeaders) ToMap() map[string]string {
 	var iter *ICoreWebView2HttpHeadersCollectionIterator
-	r1, _, _ := syscall.SyscallN(h.Vtbl.GetIterator, uintptr(unsafe.Pointer(h)), uintptr(unsafe.Pointer(&iter)))
+	r1, _, _ := comSyscall(h.Vtbl.GetIterator, uintptr(unsafe.Pointer(h)), uintptr(unsafe.Pointer(&iter)))
 	if !SucceededHRESULT(r1) || iter == nil {
 		return nil
 	}
@@ -822,12 +822,12 @@ func (h *ICoreWebView2HttpRequestHeaders) ToMap() map[string]string {
 	out := make(map[string]string)
 	for {
 		var hasCurrent int32
-		r1, _, _ = syscall.SyscallN(iter.Vtbl.GetHasCurrentHeader, uintptr(unsafe.Pointer(iter)), uintptr(unsafe.Pointer(&hasCurrent)))
+		r1, _, _ = comSyscall(iter.Vtbl.GetHasCurrentHeader, uintptr(unsafe.Pointer(iter)), uintptr(unsafe.Pointer(&hasCurrent)))
 		if !SucceededHRESULT(r1) || hasCurrent == 0 {
 			break
 		}
 		var namePtr, valPtr *uint16
-		r1, _, _ = syscall.SyscallN(
+		r1, _, _ = comSyscall(
 			iter.Vtbl.GetCurrentHeader,
 			uintptr(unsafe.Pointer(iter)),
 			uintptr(unsafe.Pointer(&namePtr)),
@@ -841,7 +841,7 @@ func (h *ICoreWebView2HttpRequestHeaders) ToMap() map[string]string {
 			}
 		}
 		var hasNext int32
-		r1, _, _ = syscall.SyscallN(iter.Vtbl.MoveNext, uintptr(unsafe.Pointer(iter)), uintptr(unsafe.Pointer(&hasNext)))
+		r1, _, _ = comSyscall(iter.Vtbl.MoveNext, uintptr(unsafe.Pointer(iter)), uintptr(unsafe.Pointer(&hasNext)))
 		if !SucceededHRESULT(r1) || hasNext == 0 {
 			break
 		}
@@ -861,7 +861,7 @@ func (a *ICoreWebView2NavigationCompletedEventArgs) GetIsSuccess() bool {
 		return false
 	}
 	var ok int32
-	r1, _, _ := syscall.SyscallN(a.Vtbl.GetIsSuccess, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&ok)))
+	r1, _, _ := comSyscall(a.Vtbl.GetIsSuccess, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&ok)))
 	return SucceededHRESULT(r1) && ok != 0
 }
 
@@ -870,7 +870,7 @@ func (a *ICoreWebView2NavigationCompletedEventArgs) GetWebErrorStatus() uint32 {
 		return 0
 	}
 	var status uint32
-	r1, _, _ := syscall.SyscallN(a.Vtbl.GetWebErrorStatus, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&status)))
+	r1, _, _ := comSyscall(a.Vtbl.GetWebErrorStatus, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&status)))
 	if !SucceededHRESULT(r1) {
 		return 0
 	}
@@ -882,7 +882,7 @@ func (a *ICoreWebView2NavigationCompletedEventArgs) GetNavigationId() uint64 {
 		return 0
 	}
 	var id uint64
-	r1, _, _ := syscall.SyscallN(a.Vtbl.GetNavigationId, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&id)))
+	r1, _, _ := comSyscall(a.Vtbl.GetNavigationId, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&id)))
 	if !SucceededHRESULT(r1) {
 		return 0
 	}
@@ -894,7 +894,7 @@ func (a *ICoreWebView2NavigationStartingEventArgs) GetUri() string {
 		return ""
 	}
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(a.Vtbl.GetUri, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
+	r1, _, _ := comSyscall(a.Vtbl.GetUri, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
 	if !SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
@@ -906,7 +906,7 @@ func (a *ICoreWebView2NavigationStartingEventArgs) GetIsRedirected() bool {
 		return false
 	}
 	var ok int32
-	r1, _, _ := syscall.SyscallN(a.Vtbl.GetIsRedirected, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&ok)))
+	r1, _, _ := comSyscall(a.Vtbl.GetIsRedirected, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&ok)))
 	return SucceededHRESULT(r1) && ok != 0
 }
 
@@ -918,7 +918,7 @@ func (a *ICoreWebView2NavigationStartingEventArgs) PutCancel(cancel bool) {
 	if cancel {
 		v = 1
 	}
-	_, _, _ = syscall.SyscallN(a.Vtbl.PutCancel, uintptr(unsafe.Pointer(a)), v)
+	_, _, _ = comSyscall(a.Vtbl.PutCancel, uintptr(unsafe.Pointer(a)), v)
 }
 
 func (a *ICoreWebView2NewWindowRequestedEventArgs) GetUri() string {
@@ -926,7 +926,7 @@ func (a *ICoreWebView2NewWindowRequestedEventArgs) GetUri() string {
 		return ""
 	}
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(a.Vtbl.GetUri, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
+	r1, _, _ := comSyscall(a.Vtbl.GetUri, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
 	if !SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
@@ -941,7 +941,7 @@ func (a *ICoreWebView2NewWindowRequestedEventArgs) PutHandled(handled bool) {
 	if handled {
 		v = 1
 	}
-	_, _, _ = syscall.SyscallN(a.Vtbl.PutHandled, uintptr(unsafe.Pointer(a)), v)
+	_, _, _ = comSyscall(a.Vtbl.PutHandled, uintptr(unsafe.Pointer(a)), v)
 }
 
 func (a *ICoreWebView2DownloadStartingEventArgs) GetDownloadOperation() (*ICoreWebView2DownloadOperation, error) {
@@ -949,7 +949,7 @@ func (a *ICoreWebView2DownloadStartingEventArgs) GetDownloadOperation() (*ICoreW
 		return nil, fmt.Errorf("nil DownloadStartingEventArgs")
 	}
 	var op *ICoreWebView2DownloadOperation
-	r1, _, _ := syscall.SyscallN(a.Vtbl.GetDownloadOperation, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&op)))
+	r1, _, _ := comSyscall(a.Vtbl.GetDownloadOperation, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&op)))
 	if !SucceededHRESULT(r1) || op == nil {
 		return nil, fmt.Errorf("GetDownloadOperation failed: HRESULT 0x%08x", uint32(r1))
 	}
@@ -964,7 +964,7 @@ func (a *ICoreWebView2DownloadStartingEventArgs) PutCancel(cancel bool) {
 	if cancel {
 		v = 1
 	}
-	_, _, _ = syscall.SyscallN(a.Vtbl.PutCancel, uintptr(unsafe.Pointer(a)), v)
+	_, _, _ = comSyscall(a.Vtbl.PutCancel, uintptr(unsafe.Pointer(a)), v)
 }
 
 func (a *ICoreWebView2DownloadStartingEventArgs) GetResultFilePath() string {
@@ -972,7 +972,7 @@ func (a *ICoreWebView2DownloadStartingEventArgs) GetResultFilePath() string {
 		return ""
 	}
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(a.Vtbl.GetResultFilePath, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
+	r1, _, _ := comSyscall(a.Vtbl.GetResultFilePath, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
 	if !SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
@@ -984,7 +984,7 @@ func (a *ICoreWebView2DownloadStartingEventArgs) PutResultFilePath(path string) 
 		return fmt.Errorf("nil DownloadStartingEventArgs")
 	}
 	pPtr := utf16Ptr(path)
-	r1, _, _ := syscall.SyscallN(a.Vtbl.PutResultFilePath, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(pPtr)))
+	r1, _, _ := comSyscall(a.Vtbl.PutResultFilePath, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(pPtr)))
 	runtime.KeepAlive(pPtr)
 	if !SucceededHRESULT(r1) {
 		return fmt.Errorf("PutResultFilePath failed: HRESULT 0x%08x", uint32(r1))
@@ -1000,7 +1000,7 @@ func (a *ICoreWebView2DownloadStartingEventArgs) PutHandled(handled bool) {
 	if handled {
 		v = 1
 	}
-	_, _, _ = syscall.SyscallN(a.Vtbl.PutHandled, uintptr(unsafe.Pointer(a)), v)
+	_, _, _ = comSyscall(a.Vtbl.PutHandled, uintptr(unsafe.Pointer(a)), v)
 }
 
 func (d *ICoreWebView2DownloadOperation) AddRef() uint32  { return comAddRef(unsafe.Pointer(d)) }
@@ -1008,7 +1008,7 @@ func (d *ICoreWebView2DownloadOperation) Release() uint32 { return comRelease(un
 
 func (d *ICoreWebView2DownloadOperation) AddStateChanged(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
-	r1, _, _ := syscall.SyscallN(
+	r1, _, _ := comSyscall(
 		d.Vtbl.AddStateChanged,
 		uintptr(unsafe.Pointer(d)),
 		handler,
@@ -1021,7 +1021,7 @@ func (d *ICoreWebView2DownloadOperation) AddStateChanged(handler uintptr) (Event
 }
 
 func (d *ICoreWebView2DownloadOperation) RemoveStateChanged(token EventRegistrationToken) {
-	_, _, _ = syscall.SyscallN(d.Vtbl.RemoveStateChanged, uintptr(unsafe.Pointer(d)), uintptr(token.Value))
+	_, _, _ = comSyscall(d.Vtbl.RemoveStateChanged, uintptr(unsafe.Pointer(d)), uintptr(token.Value))
 }
 
 func (d *ICoreWebView2DownloadOperation) GetUri() string {
@@ -1029,7 +1029,7 @@ func (d *ICoreWebView2DownloadOperation) GetUri() string {
 		return ""
 	}
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(d.Vtbl.GetUri, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&raw)))
+	r1, _, _ := comSyscall(d.Vtbl.GetUri, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&raw)))
 	if !SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
@@ -1041,7 +1041,7 @@ func (d *ICoreWebView2DownloadOperation) GetResultFilePath() string {
 		return ""
 	}
 	var raw *uint16
-	r1, _, _ := syscall.SyscallN(d.Vtbl.GetResultFilePath, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&raw)))
+	r1, _, _ := comSyscall(d.Vtbl.GetResultFilePath, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&raw)))
 	if !SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
@@ -1053,7 +1053,7 @@ func (d *ICoreWebView2DownloadOperation) GetState() uint32 {
 		return COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED
 	}
 	var state uint32
-	r1, _, _ := syscall.SyscallN(d.Vtbl.GetState, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&state)))
+	r1, _, _ := comSyscall(d.Vtbl.GetState, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&state)))
 	if !SucceededHRESULT(r1) {
 		return COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED
 	}
@@ -1065,7 +1065,7 @@ func (d *ICoreWebView2DownloadOperation) GetInterruptReason() uint32 {
 		return 0
 	}
 	var reason uint32
-	r1, _, _ := syscall.SyscallN(d.Vtbl.GetInterruptReason, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&reason)))
+	r1, _, _ := comSyscall(d.Vtbl.GetInterruptReason, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&reason)))
 	if !SucceededHRESULT(r1) {
 		return 0
 	}
@@ -1075,7 +1075,7 @@ func (d *ICoreWebView2DownloadOperation) GetInterruptReason() uint32 {
 func (d *ICoreWebView2Deferral) Release() uint32 { return comRelease(unsafe.Pointer(d)) }
 
 func (d *ICoreWebView2Deferral) Complete() error {
-	r1, _, _ := syscall.SyscallN(d.Vtbl.Complete, uintptr(unsafe.Pointer(d)))
+	r1, _, _ := comSyscall(d.Vtbl.Complete, uintptr(unsafe.Pointer(d)))
 	if !SucceededHRESULT(r1) {
 		return fmt.Errorf("ICoreWebView2Deferral.Complete failed: HRESULT 0x%08x", uint32(r1))
 	}
@@ -1095,7 +1095,7 @@ func (s *IStream) ReadAll(maxBytes int) []byte {
 	buf := make([]byte, 16*1024)
 	for len(out) < maxBytes {
 		var readCount uint32
-		r1, _, _ := syscall.SyscallN(
+		r1, _, _ := comSyscall(
 			s.Vtbl.Read,
 			uintptr(unsafe.Pointer(s)),
 			uintptr(unsafe.Pointer(&buf[0])),
