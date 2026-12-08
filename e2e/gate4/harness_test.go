@@ -130,6 +130,7 @@ type App struct {
 	msgs   []Msg
 	notify chan struct{}
 	nextID int64
+	calib  map[string]calibration
 
 	exited  chan struct{}
 	exitErr error
@@ -449,16 +450,83 @@ type Point struct {
 	X, Y                     float64
 	Left, Top, Right, Bottom float64
 	Factor                   float64 // input units per CSS pixel
+	CSS                      struct{ X, Y, W, H float64 }
+}
+
+// calibration maps a window's CSS viewport origin to input coordinates,
+// measured with a genuine pointer move.
+type calibration struct {
+	content Rect    // content rect when measured; a change invalidates it
+	ox, oy  float64 // input coordinates of CSS (0,0)
 }
 
 // Locate returns the on-screen box of selector in window label.
+//
+// On macOS the app measures the WKWebView frame directly through AppKit. On
+// Windows and X11 the viewport origin is calibrated by moving the real pointer
+// into the window and reading the trusted mousemove's clientX/clientY back from
+// the page, so menu bars and window chrome never skew the result.
 func (a *App) Locate(label, selector string) Point {
 	a.t.Helper()
 	var p Point
 	if err := json.Unmarshal(a.MustCall(label, "locate", map[string]any{"selector": selector}), &p); err != nil {
 		a.t.Fatal(err)
 	}
+	if runtime.GOOS == "darwin" || a.In == nil {
+		return p
+	}
+	c := a.calibrate(label)
+	f := p.Factor
+	p.Left, p.Top = c.ox+p.CSS.X*f, c.oy+p.CSS.Y*f
+	p.Right, p.Bottom = p.Left+p.CSS.W*f, p.Top+p.CSS.H*f
+	p.X, p.Y = (p.Left+p.Right)/2, (p.Top+p.Bottom)/2
 	return p
+}
+
+func (a *App) calibrate(label string) calibration {
+	a.t.Helper()
+	r := a.ContentRect(label)
+	a.mu.Lock()
+	if a.calib == nil {
+		a.calib = map[string]calibration{}
+	}
+	c, ok := a.calib[label]
+	a.mu.Unlock()
+	if ok && c.content == r {
+		return c
+	}
+	var probe Point
+	if err := json.Unmarshal(a.MustCall(label, "locate", map[string]any{"selector": "body"}), &probe); err != nil {
+		a.t.Fatal(err)
+	}
+	f := probe.Factor
+	// Aim well inside the content area, below any menu bar or toolbar.
+	sx, sy := r.X+r.W*0.53, r.Y+r.H*0.61
+	for attempt := 0; attempt < 3; attempt++ {
+		_ = a.In.Move(sx-7, sy-5)
+		time.Sleep(80 * time.Millisecond)
+		if err := a.In.Move(sx, sy); err != nil {
+			a.t.Fatalf("calibration move: %v", err)
+		}
+		time.Sleep(250 * time.Millisecond)
+		var mv struct {
+			None             bool
+			ClientX, ClientY float64
+			Trusted          bool
+		}
+		a.Page(label, "lastMove", nil, &mv)
+		if mv.None || !mv.Trusted {
+			continue
+		}
+		c = calibration{content: r, ox: sx - mv.ClientX*f, oy: sy - mv.ClientY*f}
+		a.mu.Lock()
+		a.calib[label] = c
+		a.mu.Unlock()
+		a.t.Logf("calibrated %s viewport origin at (%.0f,%.0f); runtime content origin (%.0f,%.0f)", label, c.ox, c.oy, r.X, r.Y)
+		return c
+	}
+	a.t.Fatalf("pointer calibration for %q failed: the page never saw a trusted mousemove", label)
+	return calibration{}
 }
 
 // Rect is a window content area in OS input coordinates.

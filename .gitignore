@@ -9,6 +9,7 @@
 # Build artifacts & bundles
 bin/
 dist/
+!e2e/gate4/app/dist/
 build/
 out/
 *.exe

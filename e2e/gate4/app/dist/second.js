@@ -1,0 +1,42 @@
+// Second-window page for the Gate 4 multi-window scenario.
+(function () {
+  "use strict";
+  var G = window.__GOURI__;
+  var T = window.__TAURI_INTERNALS__;
+  var label = G.currentWindowLabel();
+  function obs(event, data) {
+    return G.invoke("gate4_obs", { event: event, data: data || {} }).catch(function () {});
+  }
+  G.listen("gate4:ping", function (ev) {
+    obs("event.ping", { payload: ev.payload });
+    G.emitTo("main", "gate4:pong", { from: label, echo: ev.payload })
+      .catch(function (err) { obs("error.pong", { message: String(err) }); });
+  });
+  document.getElementById("btn-close-self").addEventListener("click", function (e) {
+    obs("btn.close-self", { trusted: e.isTrusted });
+    T.invoke("plugin:window|close", { label: label })
+      .catch(function (err) { obs("error.close-self", { message: String(err) }); });
+  });
+  function reply(id, data) { return G.invoke("gate4_reply", { id: id, data: data }); }
+  G.listen("gate4:cmd", function (ev) {
+    var p = ev.payload || {};
+    var data;
+    if (p.op === "rect") {
+      var el = document.querySelector(p.args.selector);
+      if (el) {
+        var r = el.getBoundingClientRect();
+        data = { found: true, x: r.left, y: r.top, w: r.width, h: r.height, innerW: window.innerWidth, innerH: window.innerHeight };
+      } else {
+        data = { found: false };
+      }
+    } else if (p.op === "state") {
+      data = { hasFocus: document.hasFocus(), href: location.href };
+    } else {
+      data = { error: "unknown op " + p.op };
+    }
+    reply(p.id, data);
+  }).then(function () {
+    G.emitTo("main", "gate4:broadcast", { from: label, ready: true }).catch(function () {});
+    obs("ready", { href: location.href, label: label });
+  });
+})();

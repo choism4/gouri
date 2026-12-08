@@ -300,6 +300,7 @@ func (h *harness) locate(id int64, label string, args json.RawMessage) (any, err
 	// CSS px -> input units, including device scale and page zoom.
 	f := cw / rect.InnerW
 	return map[string]any{
+		"css":    map[string]float64{"x": rect.X, "y": rect.Y, "w": rect.W, "h": rect.H},
 		"x":      cx + (rect.X+rect.W/2)*f,
 		"y":      cy + (rect.Y+rect.H/2)*f,
 		"left":   cx + rect.X*f,
