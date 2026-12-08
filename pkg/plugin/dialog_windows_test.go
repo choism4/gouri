@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+
+	"github.com/choism4/gouri/internal/guitest"
 )
 
 // These tests drive the real comdlg32 / Common Item Dialog windows on the runner
@@ -100,6 +102,7 @@ func runOpenDialog(opts OpenDialogOptions) <-chan dialogOutcome {
 }
 
 func TestWindowsDialogDirectoryPickerReturnsFolder(t *testing.T) {
+	guitest.Require(t)
 	dir := t.TempDir()
 	title := uniqueDialogTitle(t)
 	done := runOpenDialog(OpenDialogOptions{Title: title, DefaultPath: dir, Directory: true})
@@ -118,6 +121,7 @@ func TestWindowsDialogDirectoryPickerReturnsFolder(t *testing.T) {
 }
 
 func TestWindowsDialogDirectoryPickerCancel(t *testing.T) {
+	guitest.Require(t)
 	title := uniqueDialogTitle(t)
 	done := runOpenDialog(OpenDialogOptions{Title: title, DefaultPath: t.TempDir(), Directory: true})
 	hwnd := findDialogWindow(t, title)
@@ -129,6 +133,7 @@ func TestWindowsDialogDirectoryPickerCancel(t *testing.T) {
 }
 
 func TestWindowsDialogOpenFileReturnsPreselectedFile(t *testing.T) {
+	guitest.Require(t)
 	dir := t.TempDir()
 	file := filepath.Join(dir, "picked.txt")
 	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
