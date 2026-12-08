@@ -5,7 +5,6 @@ package gate4
 import (
 	"encoding/json"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 )
@@ -14,7 +13,7 @@ import (
 // getIdentifier against the config and supportsMultipleWindows. On macOS,
 // hide() and show() change NSApp's hidden state and setDockVisibility
 // switches the activation policy (read from AppKit). Elsewhere those three
-// reject with ERR_UNSUPPORTED, as Tauri documents them macOS only.
+// are macOS only and resolve without doing anything, as in Tauri.
 func TestAppModuleCommands(t *testing.T) {
 	a := LaunchWithoutInput(t)
 	type result struct {
@@ -44,8 +43,8 @@ func TestAppModuleCommands(t *testing.T) {
 			cmd  string
 			args any
 		}{{"app_hide", nil}, {"app_show", nil}, {"set_dock_visibility", map[string]bool{"visible": false}}} {
-			if r := call(c.cmd, c.args); r.OK || !strings.Contains(r.Rejected, "ERR_UNSUPPORTED") {
-				t.Fatalf("%s = %+v, want ERR_UNSUPPORTED", c.cmd, r)
+			if r := call(c.cmd, c.args); !r.OK {
+				t.Fatalf("%s = %+v, want it to resolve as in Tauri", c.cmd, r)
 			}
 		}
 		a.AssertAlive()

@@ -2,22 +2,15 @@
 
 package windows
 
-import (
-	"errors"
-	"fmt"
-)
+// ShowApp is @tauri-apps/api/app show(), which is macOS only; elsewhere
+// Tauri resolves it without doing anything, and so does Gouri, so a
+// migrated app does not start throwing.
+func (a *App) ShowApp() error { return nil }
 
-// ShowApp is @tauri-apps/api/app show(), which Tauri documents as macOS only.
-func (a *App) ShowApp() error {
-	return fmt.Errorf("showing the application is macOS only: %w", errors.ErrUnsupported)
-}
+// HideApp is @tauri-apps/api/app hide(), which is macOS only; elsewhere
+// Tauri resolves it without doing anything, and so does Gouri.
+func (a *App) HideApp() error { return nil }
 
-// HideApp is @tauri-apps/api/app hide(), which Tauri documents as macOS only.
-func (a *App) HideApp() error {
-	return fmt.Errorf("hiding the application is macOS only: %w", errors.ErrUnsupported)
-}
-
-// SetDockVisibility is setDockVisibility, which Tauri documents as macOS only.
-func (a *App) SetDockVisibility(bool) error {
-	return fmt.Errorf("dock visibility is macOS only: %w", errors.ErrUnsupported)
-}
+// SetDockVisibility is setDockVisibility, which is macOS only; elsewhere
+// Tauri resolves it without doing anything, and so does Gouri.
+func (a *App) SetDockVisibility(bool) error { return nil }
