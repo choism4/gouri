@@ -18,6 +18,7 @@ All notable changes to Gouri are documented in this file.
 - **Windows: window menus were never attached or dispatched (`pkg/plugin/menu`).** Menu bars attach on the window's thread (including windows created later for the app menu), `WM_COMMAND` is routed to menu handlers, and popups run on a message-pumping thread.
 - **Windows: menu accelerators never fired (`pkg/runtime/windows`, `pkg/plugin/menu`).** Menu items now get a per-window accelerator table applied with `TranslateAcceleratorW` in the message loop, and shortcuts pressed while WebView2 has focus are matched through the controller's `AcceleratorKeyPressed` event (muda/wry behaviour), so e.g. `CmdOrCtrl+Shift+K` triggers its item.
 - **Windows: `App.SetMenu` had no effect (`pkg/runtime/windows`).** The declarative core menu is now built as a native menu bar with role handling and routed to the menu handler.
+- **Windows: `single_instance` Guard.Close could hang forever (`pkg/plugin/single_instance`).** If the primary was shut down while it was still serving a second instance, the one-shot wake-up dial failed with `ERROR_PIPE_BUSY` and the named pipe listener blocked again in `ConnectNamedPipe`. Close now keeps waking the listener until it exits and returns an error if it has not stopped within 5 seconds.
 
 ## [v0.4.1] - 2026-12-08
 
