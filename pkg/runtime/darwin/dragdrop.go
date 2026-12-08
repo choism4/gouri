@@ -79,7 +79,7 @@ func ensureDragWebViewClass() (pureobjc.Class, error) {
 							if win == nil || len(paths) == 0 {
 								setDragActive(self, false)
 								if superInstancesRespondTo(superCls, cmd) {
-									op = pureobjc.SendSuper[uintptr](self, cmd, sender)
+									op = objc.SendSuperUintptrWithID(self, superCls, cmd, sender)
 								}
 								return
 							}
@@ -103,7 +103,7 @@ func ensureDragWebViewClass() (pureobjc.Class, error) {
 							active := isDragActive(self)
 							if win == nil || (!active && len(extractDraggedFilePaths(sender)) == 0) {
 								if superInstancesRespondTo(superCls, cmd) {
-									op = pureobjc.SendSuper[uintptr](self, cmd, sender)
+									op = objc.SendSuperUintptrWithID(self, superCls, cmd, sender)
 								}
 								return
 							}
@@ -127,7 +127,7 @@ func ensureDragWebViewClass() (pureobjc.Class, error) {
 							paths := extractDraggedFilePaths(sender)
 							if win == nil || len(paths) == 0 {
 								if superInstancesRespondTo(superCls, cmd) {
-									ok = pureobjc.SendSuper[bool](self, cmd, sender)
+									ok = objc.SendSuperBoolWithID(self, superCls, cmd, sender)
 								}
 								return
 							}
@@ -149,7 +149,7 @@ func ensureDragWebViewClass() (pureobjc.Class, error) {
 							wasActive := takeDragActive(self)
 							if win == nil || !wasActive {
 								if superInstancesRespondTo(superCls, cmd) {
-									_ = pureobjc.SendSuper[uintptr](self, cmd, sender)
+									_ = objc.SendSuperUintptrWithID(self, superCls, cmd, sender)
 								}
 								return
 							}
