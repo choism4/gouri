@@ -3,7 +3,11 @@ export declare class LogicalSize {
   width: number;
   height: number;
   constructor(width: number, height: number);
+  constructor(object: { Logical: { width: number; height: number } });
+  constructor(object: { width: number; height: number });
   toPhysical(scaleFactor: number): PhysicalSize;
+  round(): LogicalSize;
+  toJSON(): { width: number; height: number };
 }
 
 export declare class PhysicalSize {
@@ -11,7 +15,11 @@ export declare class PhysicalSize {
   width: number;
   height: number;
   constructor(width: number, height: number);
+  constructor(object: { Physical: { width: number; height: number } });
+  constructor(object: { width: number; height: number });
   toLogical(scaleFactor: number): LogicalSize;
+  round(): PhysicalSize;
+  toJSON(): { width: number; height: number };
 }
 
 export declare class LogicalPosition {
@@ -19,7 +27,11 @@ export declare class LogicalPosition {
   x: number;
   y: number;
   constructor(x: number, y: number);
+  constructor(object: { Logical: { x: number; y: number } });
+  constructor(object: { x: number; y: number });
   toPhysical(scaleFactor: number): PhysicalPosition;
+  round(): LogicalPosition;
+  toJSON(): { x: number; y: number };
 }
 
 export declare class PhysicalPosition {
@@ -27,7 +39,11 @@ export declare class PhysicalPosition {
   x: number;
   y: number;
   constructor(x: number, y: number);
+  constructor(object: { Physical: { x: number; y: number } });
+  constructor(object: { x: number; y: number });
   toLogical(scaleFactor: number): LogicalPosition;
+  round(): PhysicalPosition;
+  toJSON(): { x: number; y: number };
 }
 
 export declare class Size {
@@ -35,6 +51,7 @@ export declare class Size {
   constructor(size: LogicalSize | PhysicalSize);
   toLogical(scaleFactor: number): LogicalSize;
   toPhysical(scaleFactor: number): PhysicalSize;
+  toJSON(): { [unit: string]: { width: number; height: number } };
 }
 
 export declare class Position {
@@ -42,4 +59,5 @@ export declare class Position {
   constructor(position: LogicalPosition | PhysicalPosition);
   toLogical(scaleFactor: number): LogicalPosition;
   toPhysical(scaleFactor: number): PhysicalPosition;
+  toJSON(): { [unit: string]: { x: number; y: number } };
 }

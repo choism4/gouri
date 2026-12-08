@@ -1,5 +1,6 @@
 import { getWindow, invoke } from './core.js';
 import { emit, emitTo, listen, once, TauriEvent } from './event.js';
+import { LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Position, Size } from './dpi.js';
 
 const windowRegistry = new Map();
 
@@ -30,57 +31,7 @@ async function tryWindowInvoke(cmd, args, fallback) {
   }
 }
 
-export class LogicalPosition {
-  constructor(x, y) {
-    this.type = 'Logical';
-    this.x = Number(x ?? 0);
-    this.y = Number(y ?? 0);
-  }
-
-  toPhysical(scaleFactor) {
-    const scale = Number(scaleFactor || 1);
-    return new PhysicalPosition(Math.round(this.x * scale), Math.round(this.y * scale));
-  }
-}
-
-export class PhysicalPosition {
-  constructor(x, y) {
-    this.type = 'Physical';
-    this.x = Number(x ?? 0);
-    this.y = Number(y ?? 0);
-  }
-
-  toLogical(scaleFactor) {
-    const scale = Number(scaleFactor || 1) || 1;
-    return new LogicalPosition(this.x / scale, this.y / scale);
-  }
-}
-
-export class LogicalSize {
-  constructor(width, height) {
-    this.type = 'Logical';
-    this.width = Number(width ?? 0);
-    this.height = Number(height ?? 0);
-  }
-
-  toPhysical(scaleFactor) {
-    const scale = Number(scaleFactor || 1);
-    return new PhysicalSize(Math.round(this.width * scale), Math.round(this.height * scale));
-  }
-}
-
-export class PhysicalSize {
-  constructor(width, height) {
-    this.type = 'Physical';
-    this.width = Number(width ?? 0);
-    this.height = Number(height ?? 0);
-  }
-
-  toLogical(scaleFactor) {
-    const scale = Number(scaleFactor || 1) || 1;
-    return new LogicalSize(this.width / scale, this.height / scale);
-  }
-}
+export { LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize };
 
 function toPhysicalPosition(pos) {
   if (pos instanceof PhysicalPosition) return pos;
@@ -320,16 +271,27 @@ export class Window {
     });
   }
 
+  // Like @tauri-apps/api: the value is the tauri::Size / tauri::Position enum
+  // ({ Logical: {...} } or { Physical: {...} }) and errors reject.
   async setSize(size) {
-    await tryWindowInvoke('plugin:window|set_size', { label: this.label, size });
+    await invoke('plugin:window|set_size', {
+      label: this.label,
+      value: size instanceof Size ? size : new Size(size),
+    });
   }
 
   async setMinSize(size) {
-    await tryWindowInvoke('plugin:window|set_min_size', { label: this.label, size: size ?? null });
+    await invoke('plugin:window|set_min_size', {
+      label: this.label,
+      value: size instanceof Size ? size : size ? new Size(size) : null,
+    });
   }
 
   async setPosition(position) {
-    await tryWindowInvoke('plugin:window|set_position', { label: this.label, position });
+    await invoke('plugin:window|set_position', {
+      label: this.label,
+      value: position instanceof Position ? position : new Position(position),
+    });
   }
 
   async center() {

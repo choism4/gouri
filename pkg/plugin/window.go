@@ -546,37 +546,17 @@ func (p *WindowPlugin) handleIsVisible(_ context.Context, payload json.RawMessag
 	return visible, nil
 }
 
-type windowSetSizeArgs struct {
-	Label  string `json:"label"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
-	Size   *struct {
-		Width  int `json:"width"`
-		Height int `json:"height"`
-	} `json:"size"`
-}
-
-type windowSetPositionArgs struct {
-	Label    string `json:"label"`
-	X        int    `json:"x"`
-	Y        int    `json:"y"`
-	Position *struct {
-		X int `json:"x"`
-		Y int `json:"y"`
-	} `json:"position"`
-}
-
 func (p *WindowPlugin) handleSetSize(_ context.Context, payload json.RawMessage) (any, error) {
-	var args windowSetSizeArgs
+	var args windowDPIArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_size options: %v", err)
 	}
-	w, h := args.Width, args.Height
-	if args.Size != nil {
-		w, h = args.Size.Width, args.Size.Height
+	size, ok, err := args.pair(false)
+	if err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_size: %v", err)
 	}
-	if w <= 0 || h <= 0 {
-		return nil, codedErr(ErrCodeInvalidArgs, "window set_size requires positive width and height")
+	if !ok {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_size requires a size value")
 	}
 	if p.controller == nil {
 		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
@@ -589,6 +569,13 @@ func (p *WindowPlugin) handleSetSize(_ context.Context, payload json.RawMessage)
 	if label == "" {
 		label = core.DefaultWindowLabel
 	}
+	w, h, err := p.toPhysical("set_size", label, size)
+	if err != nil {
+		return nil, err
+	}
+	if w <= 0 || h <= 0 {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_size requires positive width and height")
+	}
 	if err := geomCtrl.SetWindowSize(label, w, h); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_size %q: %v", label, err)
 	}
@@ -596,13 +583,16 @@ func (p *WindowPlugin) handleSetSize(_ context.Context, payload json.RawMessage)
 }
 
 func (p *WindowPlugin) handleSetPosition(_ context.Context, payload json.RawMessage) (any, error) {
-	var args windowSetPositionArgs
+	var args windowDPIArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_position options: %v", err)
 	}
-	x, y := args.X, args.Y
-	if args.Position != nil {
-		x, y = args.Position.X, args.Position.Y
+	pos, ok, err := args.pair(true)
+	if err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_position: %v", err)
+	}
+	if !ok {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_position requires a position value")
 	}
 	if p.controller == nil {
 		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
@@ -614,6 +604,10 @@ func (p *WindowPlugin) handleSetPosition(_ context.Context, payload json.RawMess
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
 		label = core.DefaultWindowLabel
+	}
+	x, y, err := p.toPhysical("set_position", label, pos)
+	if err != nil {
+		return nil, err
 	}
 	if err := geomCtrl.SetWindowPosition(label, x, y); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_position %q: %v", label, err)
@@ -747,16 +741,6 @@ type windowSetResizableArgs struct {
 	Label     string `json:"label"`
 	Resizable *bool  `json:"resizable"`
 	Value     *bool  `json:"value"`
-}
-
-type windowSetMinSizeArgs struct {
-	Label  string `json:"label"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
-	Size   *struct {
-		Width  int `json:"width"`
-		Height int `json:"height"`
-	} `json:"size"`
 }
 
 func (p *WindowPlugin) requireStateController(op string) (WindowStateController, error) {
@@ -1056,16 +1040,13 @@ func (p *WindowPlugin) handleSetResizable(_ context.Context, payload json.RawMes
 }
 
 func (p *WindowPlugin) handleSetMinSize(_ context.Context, payload json.RawMessage) (any, error) {
-	var args windowSetMinSizeArgs
+	var args windowDPIArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_min_size options: %v", err)
 	}
-	w, h := args.Width, args.Height
-	if args.Size != nil {
-		w, h = args.Size.Width, args.Size.Height
-	}
-	if w < 0 || h < 0 {
-		return nil, codedErr(ErrCodeInvalidArgs, "window set_min_size requires non-negative width and height")
+	size, ok, err := args.pair(false)
+	if err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_min_size: %v", err)
 	}
 	ctrl, err := p.requireStateController("set_min_size")
 	if err != nil {
@@ -1074,6 +1055,16 @@ func (p *WindowPlugin) handleSetMinSize(_ context.Context, payload json.RawMessa
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
 		label = core.DefaultWindowLabel
+	}
+	// A null value (Tauri: Option::None) removes the constraint.
+	w, h := 0, 0
+	if ok {
+		if w, h, err = p.toPhysical("set_min_size", label, size); err != nil {
+			return nil, err
+		}
+	}
+	if w < 0 || h < 0 {
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_min_size requires non-negative width and height")
 	}
 	if err := ctrl.SetWindowMinSize(label, w, h); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_min_size %q: %v", label, err)

@@ -42,40 +42,11 @@ export interface CloseRequestedEvent extends Event<unknown> {
   isPreventDefault(): boolean;
 }
 
-export declare class LogicalPosition {
-  readonly type: 'Logical';
-  x: number;
-  y: number;
-  constructor(x: number, y: number);
-  toPhysical(scaleFactor: number): PhysicalPosition;
-}
+export { LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize } from './dpi';
+import type { LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Size, Position } from './dpi';
 
-export declare class PhysicalPosition {
-  readonly type: 'Physical';
-  x: number;
-  y: number;
-  constructor(x: number, y: number);
-  toLogical(scaleFactor: number): LogicalPosition;
-}
-
-export declare class LogicalSize {
-  readonly type: 'Logical';
-  width: number;
-  height: number;
-  constructor(width: number, height: number);
-  toPhysical(scaleFactor: number): PhysicalSize;
-}
-
-export declare class PhysicalSize {
-  readonly type: 'Physical';
-  width: number;
-  height: number;
-  constructor(width: number, height: number);
-  toLogical(scaleFactor: number): LogicalSize;
-}
-
-export type PositionInput = PhysicalPosition | LogicalPosition | { x: number; y: number };
-export type SizeInput = PhysicalSize | LogicalSize | { width: number; height: number };
+export type PositionInput = PhysicalPosition | LogicalPosition | Position;
+export type SizeInput = PhysicalSize | LogicalSize | Size;
 
 export declare class Window {
   readonly label: string;
