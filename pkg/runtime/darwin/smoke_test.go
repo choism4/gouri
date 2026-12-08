@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
@@ -259,6 +260,7 @@ func runSmokeSchemeChild() int {
 }
 
 func TestDarwinWebViewIPCRoundtrip(t *testing.T) {
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
@@ -277,6 +279,7 @@ func TestDarwinWebViewIPCRoundtrip(t *testing.T) {
 }
 
 func TestDarwinWebViewSchemeAndBindStruct(t *testing.T) {
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
@@ -295,6 +298,7 @@ func TestDarwinWebViewSchemeAndBindStruct(t *testing.T) {
 }
 
 func TestDarwinSmokeTestTimeout(t *testing.T) {
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
@@ -401,6 +405,7 @@ window.__GOURI_INTERNALS__.invoke("triggerEmit", null);
 }
 
 func TestDarwinWebViewEmitAndRouter(t *testing.T) {
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
@@ -601,6 +606,7 @@ func runSmokeWindowOptionsChild() int {
 }
 
 func TestDarwinWindowOptionsVisibilityOverlayMinSize(t *testing.T) {
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)

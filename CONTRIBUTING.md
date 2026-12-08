@@ -29,12 +29,18 @@ Every pull request must preserve Gouri's four core architectural boundaries:
 # Gate 1: Zero-Cgo check + interfaces.sha256 lock + go vet + go test ./...
 bash scripts/gate1.sh
 
-# Gate 2: Build ./examples/smoke-app + headless WebView --smoke-test (< 5s watchdog)
+# Gate 2 (CI only, see below): Build ./examples/smoke-app + headless WebView --smoke-test (< 5s watchdog)
 bash scripts/gate2.sh
 
-# Gate 3 (macOS GUI): Live window --hold 3s + System Events + screencapture
+# Gate 3 (macOS GUI, CI only): Live window --hold 3s + System Events + screencapture
 bash scripts/gate3.sh
 ```
+
+### GUI tests are CI-only
+
+Tests and scripts that open native windows or send OS input (the self-relaunching WebView tests in `pkg/runtime/*`, `pkg/protocol` and `pkg/plugin`, Gate 2 and Gate 3) take over the desktop of whoever runs them: windows steal focus, the system clipboard is overwritten, and injected clicks and keys land wherever the pointer is. They skip with a message unless `GOURI_GUI_TESTS=1` is set. Only the CI workflows set it. Locally, Gate 1 then runs everything else and Gates 2 and 3 print `SKIP`; push a branch and let CI run the GUI parts. The one local exception is a disposable display inside a container (for example Linux WebKitGTK tests under Xvfb in Docker), where you pass `-e GOURI_GUI_TESTS=1` to the container.
+
+A new GUI test calls `guitest.Require(t)` (package `internal/guitest`) before it opens anything; a helper that launches the GUI calls it itself. `TestGUITestsAreGuarded` in `internal/guitest` runs in Gate 1 and fails when a test function re-executes the test binary (`os.Executable`), creates an OS input injector (`osinput.New`) or calls `CreateWindow` with a literal options value without that call.
 
 If you modify `pkg/migrate`, `cmd/gouri`, `js/@gouri-apps/*`, or `examples/tauri-legacy-fixture`, also run:
 
@@ -54,6 +60,7 @@ bash scripts/lint_skill_pr.sh
 - [ ] `CGO_ENABLED=0` builds cleanly with zero `import "C"` or native C/C++ linker dependencies
 - [ ] `pkg/core/interfaces.go` matches `pkg/core/interfaces.sha256`
 - [ ] `bash scripts/gate1.sh` passes
-- [ ] `bash scripts/gate2.sh` passes (on desktop hosts with a display server)
+- [ ] Gate 2 passes in CI (it skips locally unless `GOURI_GUI_TESTS=1`)
+- [ ] New tests that open windows or send OS input call `guitest.Require(t)`
 - [ ] Deterministic unit/regression tests cover the change
 - [ ] All examples, skills, and docs remain generic and vendor-neutral

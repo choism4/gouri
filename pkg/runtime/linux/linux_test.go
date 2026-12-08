@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -58,6 +59,7 @@ func hasLinuxDisplayAndWebKit(t *testing.T) {
 }
 
 func TestLinuxWebViewIPCBinaryAndSmokePass(t *testing.T) {
+	guitest.Require(t)
 	hasLinuxDisplayAndWebKit(t)
 
 	exe, err := os.Executable()
@@ -76,6 +78,7 @@ func TestLinuxWebViewIPCBinaryAndSmokePass(t *testing.T) {
 }
 
 func TestLinuxSmokeTestTimeout(t *testing.T) {
+	guitest.Require(t)
 	hasLinuxDisplayAndWebKit(t)
 
 	exe, err := os.Executable()
