@@ -115,3 +115,16 @@ func (h *harness) trayRect() (x, y, w, hgt float64, err error) {
 	})
 	return x, y, w, hgt, err
 }
+
+// appState reads NSApp's hidden flag and activation policy straight from
+// AppKit (0 regular: Dock icon, 1 accessory: none).
+func (h *harness) appState() (any, error) {
+	var hidden bool
+	var policy uintptr
+	objc.DispatchMainSync(func() {
+		app := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+		hidden = objc.SendBool(app, objc.Sel("isHidden"))
+		policy = objc.SendUintptr(app, objc.Sel("activationPolicy"))
+	})
+	return map[string]any{"hidden": hidden, "activationPolicy": policy}, nil
+}
