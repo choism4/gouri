@@ -27,7 +27,7 @@ func platformInstaller(*Plugin) InstallerFunc {
 // at target ($APPIMAGE when empty) is replaced, or the .deb/.rpm installed, as Install
 // does. It returns what to start again: target, else $APPIMAGE, else the running
 // executable.
-func installForRelaunch(_ swapConfig, artifactPath, target string) (string, error) {
+func installForRelaunch(_ swapConfig, artifactPath, target string, _ func()) (string, error) {
 	if target == "" {
 		target = os.Getenv("APPIMAGE")
 	}

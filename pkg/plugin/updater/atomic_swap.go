@@ -29,6 +29,7 @@ type swapConfig struct {
 	// Linux installer artifact against before running it.
 	minisignPublicKey string
 	minisignSignature string
+	versionCheck      *InstallVersionCheck
 
 	// The fields below are fixed in production and replaced by tests.
 	swapFunc         func(staged, target string) error
@@ -95,6 +96,78 @@ func WithMinisignSignature(signature string) SwapOption {
 	}
 }
 
+// InstallVersionCheck applies Plugin.Download's version rules (#52) to a direct
+// install, checked against the version in the verified signature's trusted comment.
+// It needs WithMinisignPublicKey and WithMinisignSignature.
+type InstallVersionCheck struct {
+	// Current is the running app's version. When set, the update's version (the signed
+	// one, else Announced) must be accepted over it: newer by default, any other
+	// version with AllowDowngrades, or as Comparator decides.
+	Current string
+	// Announced is the version the update manifest claims. When set, a version recorded
+	// in the signature must match it.
+	Announced string
+	// RequireSignedVersion refuses signatures that record no version
+	// (tauri-plugin-updater's requireSignedVersion).
+	RequireSignedVersion bool
+	// AllowDowngrades accepts older versions (never the running one), like
+	// check({ allowDowngrades: true }).
+	AllowDowngrades bool
+	// Comparator, when set, replaces the newer-only or AllowDowngrades rule.
+	Comparator VersionComparator
+}
+
+// WithVersionCheck checks the signed version before installing; see
+// InstallVersionCheck. NewBundleInstaller sets it from the plugin.
+func WithVersionCheck(check InstallVersionCheck) SwapOption {
+	return func(c *swapConfig) {
+		c.versionCheck = &check
+	}
+}
+
+// checkInstallVersion applies check to a signature that has already verified.
+func checkInstallVersion(signature string, check InstallVersionCheck) error {
+	if check.Announced != "" {
+		if err := verifySignedVersion(signature, check.Announced, check.RequireSignedVersion); err != nil {
+			return err
+		}
+	}
+	sig, err := ParseMinisignSignature(signature)
+	if err != nil {
+		return err
+	}
+	version, signed := SignedVersion(sig.TrustedComment)
+	if !signed {
+		if check.RequireSignedVersion {
+			return fmt.Errorf("%s: signature records no version (re-sign the release with its version)", ErrCodeSignatureInvalid)
+		}
+		version = check.Announced
+	}
+	if check.Current == "" {
+		return nil
+	}
+	if version == "" {
+		return fmt.Errorf("%s: cannot tell whether the update is newer than %q: its signature records no version and none was announced", ErrCodeVersionRejected, check.Current)
+	}
+	if err := ValidateVersion(check.Current); err != nil {
+		return fmt.Errorf("%s: running version is not valid SemVer: %v", ErrCodeVersionRejected, err)
+	}
+	if err := ValidateVersion(version); err != nil {
+		return fmt.Errorf("%s: update version is not valid SemVer: %v", ErrCodeVersionRejected, err)
+	}
+	cmp := check.Comparator
+	if cmp == nil && check.AllowDowngrades {
+		cmp = differentVersion
+	}
+	if cmp == nil {
+		cmp = newerOnly
+	}
+	if !cmp(check.Current, UpdateInfo{Version: version, Signature: signature}) {
+		return fmt.Errorf("%s: update version %q is not accepted over running version %q (older or equal versions are refused)", ErrCodeVersionRejected, version, check.Current)
+	}
+	return nil
+}
+
 func buildSwapConfig(opts []SwapOption) swapConfig {
 	home, _ := os.UserHomeDir()
 	cfg := swapConfig{
@@ -140,6 +213,17 @@ func InstallBundle(archivePath, targetApp string, opts ...SwapOption) error {
 	}
 
 	cfg := buildSwapConfig(opts)
+	// With a key, a signature or a version check, install only the verified bytes, as
+	// the Windows and Linux installers do. Without any, the caller is responsible for
+	// the archive's authenticity (Plugin.Install verifies before calling).
+	if cfg.minisignPublicKey != "" || cfg.minisignSignature != "" || cfg.versionCheck != nil {
+		verified, cleanup, err := verifiedPrivateCopy(cfg, archivePath)
+		if err != nil {
+			return err
+		}
+		defer cleanup()
+		archivePath = verified
+	}
 	parentDir := filepath.Dir(targetApp)
 	if err := os.MkdirAll(parentDir, 0o755); err != nil {
 		return fmt.Errorf("updater: ensure target parent dir %q: %w", parentDir, err)
@@ -372,7 +456,7 @@ func InstallAndRelaunch(archivePath, targetApp string, opts ...SwapOption) error
 		if err != nil {
 			return err
 		}
-		target, err := installForRelaunch(cfg, verified, strings.TrimSpace(targetApp))
+		target, err := installForRelaunch(cfg, verified, strings.TrimSpace(targetApp), cleanup)
 		cleanup()
 		if err != nil {
 			return err
@@ -408,6 +492,11 @@ func verifiedPrivateCopy(cfg swapConfig, archivePath string) (path string, clean
 		}
 		return "", nil, fmt.Errorf("updater: refusing to install %q: %w", name, err)
 	}
+	if cfg.versionCheck != nil {
+		if err := checkInstallVersion(cfg.minisignSignature, *cfg.versionCheck); err != nil {
+			return "", nil, fmt.Errorf("updater: refusing to install %q: %w", name, err)
+		}
+	}
 	dir, err := os.MkdirTemp("", "gouri-verified-update-")
 	if err != nil {
 		return "", nil, err
@@ -437,18 +526,43 @@ func scheduleRelaunch(cfg swapConfig, target string) error {
 	return nil
 }
 
-// NewBundleInstaller returns an InstallerFunc that atomically swaps targetApp from
-// the verified update archive and optionally schedules a detached relaunch. With
-// relaunch on Windows or Linux, InstallAndRelaunch verifies the artifact again: the
-// update's signature is passed for it, and opts must include WithMinisignPublicKey.
+// NewBundleInstaller returns an InstallerFunc that installs the update archive into
+// targetApp (InstallBundle) and optionally schedules a relaunch (InstallAndRelaunch).
+// Run by Plugin.Install, it also verifies the artifact again with the plugin's public
+// key, the update's signature and the plugin's version rules, so the bytes installed
+// are the bytes verified; opts given here override them.
 func NewBundleInstaller(targetApp string, relaunch bool, opts ...SwapOption) InstallerFunc {
-	return func(_ context.Context, artifactPath string, info UpdateInfo) error {
-		if relaunch {
-			return InstallAndRelaunch(artifactPath, targetApp, append([]SwapOption{WithMinisignSignature(info.Signature)}, opts...)...)
+	return func(ctx context.Context, artifactPath string, info UpdateInfo) error {
+		all := opts
+		if ic, ok := ctx.Value(installContextKey{}).(installContext); ok && ic.publicKey != "" {
+			all = append([]SwapOption{
+				WithMinisignPublicKey(ic.publicKey),
+				WithMinisignSignature(info.Signature),
+				WithVersionCheck(InstallVersionCheck{
+					Current:              ic.currentVersion,
+					Announced:            info.Version,
+					RequireSignedVersion: ic.requireSignedVersion,
+					Comparator:           ic.comparator,
+				}),
+			}, opts...)
 		}
-		return InstallBundle(artifactPath, targetApp, opts...)
+		if relaunch {
+			return InstallAndRelaunch(artifactPath, targetApp, all...)
+		}
+		return InstallBundle(artifactPath, targetApp, all...)
 	}
 }
+
+// installContext is what Plugin.Install passes its installer through the context:
+// the key the download was verified with and the version rules it was accepted under.
+type installContext struct {
+	publicKey            string
+	currentVersion       string
+	requireSignedVersion bool
+	comparator           VersionComparator
+}
+
+type installContextKey struct{}
 
 // CurrentAppBundlePath returns the enclosing macOS .app bundle path for the running
 // executable (e.g. "/Applications/MyApp.app"), or "" when not running inside a .app bundle.
