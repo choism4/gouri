@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"bytes"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -94,6 +95,67 @@ func TestEmbeddedCompatMatchesCanonical(t *testing.T) {
 		}
 		if !bytes.Equal(got, want) {
 			t.Errorf("extracted %q is not byte-identical to canonical", name)
+		}
+	}
+}
+
+func TestTauriCompatAliasesMatchEmbeddedAssetsAndExports(t *testing.T) {
+	pkgBytes, err := fs.ReadFile(compatAssetsFS, "compat_assets/package.json")
+	if err != nil {
+		t.Fatalf("read embedded package.json: %v", err)
+	}
+	var pkg struct {
+		Exports map[string]struct {
+			Types  string `json:"types"`
+			Import string `json:"import"`
+		} `json:"exports"`
+	}
+	if err := json.Unmarshal(pkgBytes, &pkg); err != nil {
+		t.Fatalf("parse package.json: %v", err)
+	}
+
+	aliases := TauriCompatAliases()
+	required := map[string]bool{
+		"@tauri-apps/api/tray":               false,
+		"@tauri-apps/api/menu":               false,
+		"@tauri-apps/plugin-global-shortcut": false,
+		"@tauri-apps/plugin-autostart":       false,
+		"@tauri-apps/plugin-window-state":    false,
+		"@tauri-apps/plugin-deep-link":       false,
+	}
+
+	rootAPIIndex := -1
+	for i, alias := range aliases {
+		if alias.Module == "@tauri-apps/api" {
+			rootAPIIndex = i
+		} else if strings.HasPrefix(alias.Module, "@tauri-apps/api/") && rootAPIIndex >= 0 {
+			t.Errorf("subpath alias %q appears after root @tauri-apps/api", alias.Module)
+		}
+		if _, ok := required[alias.Module]; ok {
+			required[alias.Module] = true
+		}
+		if _, err := fs.Stat(compatAssetsFS, "compat_assets/"+alias.JSFile); err != nil {
+			t.Errorf("alias %q JS file %q missing from embedded compat_assets: %v", alias.Module, alias.JSFile, err)
+		}
+		if _, err := fs.Stat(compatAssetsFS, "compat_assets/"+alias.TypesFile); err != nil {
+			t.Errorf("alias %q types file %q missing from embedded compat_assets: %v", alias.Module, alias.TypesFile, err)
+		}
+		exp, ok := pkg.Exports[alias.SubpathKey]
+		if !ok {
+			t.Errorf("alias %q subpath %q missing from package.json exports", alias.Module, alias.SubpathKey)
+			continue
+		}
+		if exp.Import != "./"+alias.JSFile {
+			t.Errorf("package.json exports[%q].import = %q, want ./%s", alias.SubpathKey, exp.Import, alias.JSFile)
+		}
+		if exp.Types != "./"+alias.TypesFile {
+			t.Errorf("package.json exports[%q].types = %q, want ./%s", alias.SubpathKey, exp.Types, alias.TypesFile)
+		}
+	}
+
+	for mod, seen := range required {
+		if !seen {
+			t.Errorf("required Wave 1 alias %q missing from TauriCompatAliases()", mod)
 		}
 	}
 }

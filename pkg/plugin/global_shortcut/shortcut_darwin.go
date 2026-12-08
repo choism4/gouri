@@ -1,0 +1,239 @@
+//go:build darwin
+
+package global_shortcut
+
+import (
+	"fmt"
+	"structs"
+	"sync"
+	"unsafe"
+
+	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
+	"github.com/ebitengine/purego"
+)
+
+const (
+	carbonCmdKey     uint32 = 0x0100
+	carbonShiftKey   uint32 = 0x0200
+	carbonOptionKey  uint32 = 0x0800
+	carbonControlKey uint32 = 0x1000
+
+	kEventClassKeyboard     uint32 = 0x6B657962 // 'keyb'
+	kEventHotKeyPressed     uint32 = 5
+	kEventHotKeyReleased    uint32 = 6
+	kEventParamDirectObject uint32 = 0x2D2D2D2D // '----'
+	typeEventHotKeyID       uint32 = 0x686B6964 // 'hkid'
+
+	gouriHotKeySignature uint32 = 0x474F5552 // 'GOUR'
+)
+
+type carbonEventTypeSpec struct {
+	_          structs.HostLayout
+	EventClass uint32
+	EventKind  uint32
+}
+
+type carbonHotKeyID struct {
+	_         structs.HostLayout
+	Signature uint32
+	ID        uint32
+}
+
+var (
+	carbonOnce sync.Once
+	carbonErr  error
+
+	carbonGetAppEventTarget func() uintptr
+	carbonInstallHandler    func(target uintptr, handler uintptr, numTypes uint32, list *carbonEventTypeSpec, userData uintptr, outRef *uintptr) int32
+	carbonRegisterHotKey    func(keyCode uint32, modifiers uint32, hotKeyID uint64, target uintptr, options uint32, outRef *uintptr) int32
+	carbonUnregisterHotKey  func(hotKeyRef uintptr) int32
+	carbonGetEventParameter func(event uintptr, name uint32, desiredType uint32, outActualType *uint32, bufSize uint32, outActualSize *uint32, outData unsafe.Pointer) int32
+	carbonGetEventKind      func(event uintptr) uint32
+
+	carbonHandlerInstalled sync.Once
+	carbonHandlerErr       error
+	carbonHandlerRef       uintptr
+	carbonCallbackPtr      uintptr
+)
+
+func loadCarbon() error {
+	carbonOnce.Do(func() {
+		lib, err := purego.Dlopen("/System/Library/Frameworks/Carbon.framework/Carbon", purego.RTLD_GLOBAL|purego.RTLD_LAZY)
+		if err != nil {
+			carbonErr = fmt.Errorf("dlopen Carbon.framework: %w", err)
+			return
+		}
+		bind := func(fn any, sym string) bool {
+			addr, symErr := purego.Dlsym(lib, sym)
+			if symErr != nil {
+				carbonErr = fmt.Errorf("dlsym %s: %w", sym, symErr)
+				return false
+			}
+			purego.RegisterFunc(fn, addr)
+			return true
+		}
+		if !bind(&carbonGetAppEventTarget, "GetApplicationEventTarget") {
+			return
+		}
+		if !bind(&carbonInstallHandler, "InstallEventHandler") {
+			return
+		}
+		if !bind(&carbonRegisterHotKey, "RegisterEventHotKey") {
+			return
+		}
+		if !bind(&carbonUnregisterHotKey, "UnregisterEventHotKey") {
+			return
+		}
+		if !bind(&carbonGetEventParameter, "GetEventParameter") {
+			return
+		}
+		if !bind(&carbonGetEventKind, "GetEventKind") {
+			return
+		}
+	})
+	return carbonErr
+}
+
+type darwinHotKeyEntry struct {
+	ref       uintptr
+	onTrigger func(ShortcutState)
+}
+
+type darwinBackend struct {
+	mu      sync.RWMutex
+	entries map[uint32]*darwinHotKeyEntry
+}
+
+var (
+	sharedDarwinBackendOnce sync.Once
+	sharedDarwinBackend     *darwinBackend
+)
+
+func defaultBackend() Backend {
+	sharedDarwinBackendOnce.Do(func() {
+		sharedDarwinBackend = &darwinBackend{
+			entries: make(map[uint32]*darwinHotKeyEntry),
+		}
+	})
+	return sharedDarwinBackend
+}
+
+func (b *darwinBackend) ensureHandlerOnMain() error {
+	carbonHandlerInstalled.Do(func() {
+		if err := loadCarbon(); err != nil {
+			carbonHandlerErr = err
+			return
+		}
+		carbonCallbackPtr = purego.NewCallback(func(_nextHandler uintptr, event uintptr, _userData uintptr) int32 {
+			var hkID carbonHotKeyID
+			status := carbonGetEventParameter(
+				event,
+				kEventParamDirectObject,
+				typeEventHotKeyID,
+				nil,
+				uint32(unsafe.Sizeof(hkID)),
+				nil,
+				unsafe.Pointer(&hkID),
+			)
+			if status != 0 || hkID.Signature != gouriHotKeySignature {
+				return 0
+			}
+			kind := carbonGetEventKind(event)
+			state := StatePressed
+			if kind == kEventHotKeyReleased {
+				state = StateReleased
+			}
+			b.mu.RLock()
+			entry := b.entries[hkID.ID]
+			b.mu.RUnlock()
+			if entry != nil && entry.onTrigger != nil {
+				go entry.onTrigger(state)
+			}
+			return 0
+		})
+
+		specs := [2]carbonEventTypeSpec{
+			{EventClass: kEventClassKeyboard, EventKind: kEventHotKeyPressed},
+			{EventClass: kEventClassKeyboard, EventKind: kEventHotKeyReleased},
+		}
+		target := carbonGetAppEventTarget()
+		status := carbonInstallHandler(target, carbonCallbackPtr, uint32(len(specs)), &specs[0], 0, &carbonHandlerRef)
+		if status != 0 {
+			carbonHandlerErr = fmt.Errorf("InstallEventHandler returned OSStatus %d", status)
+		}
+	})
+	return carbonHandlerErr
+}
+
+func (b *darwinBackend) Register(id uint32, accel Accelerator, onTrigger func(state ShortcutState)) error {
+	if err := loadCarbon(); err != nil {
+		return err
+	}
+	if err := objc.LoadFrameworks(); err != nil {
+		return err
+	}
+
+	var mods uint32
+	if accel.Modifiers&ModSuper != 0 {
+		mods |= carbonCmdKey
+	}
+	if accel.Modifiers&ModShift != 0 {
+		mods |= carbonShiftKey
+	}
+	if accel.Modifiers&ModAlt != 0 {
+		mods |= carbonOptionKey
+	}
+	if accel.Modifiers&ModControl != 0 {
+		mods |= carbonControlKey
+	}
+
+	// Little-endian struct { uint32 signature; uint32 id; } packed into a single 64-bit register.
+	packedID := uint64(gouriHotKeySignature) | (uint64(id) << 32)
+
+	var regErr error
+	var hotKeyRef uintptr
+	objc.DispatchMainSync(func() {
+		if err := b.ensureHandlerOnMain(); err != nil {
+			regErr = err
+			return
+		}
+		target := carbonGetAppEventTarget()
+		status := carbonRegisterHotKey(accel.MacKeyCode, mods, packedID, target, 0, &hotKeyRef)
+		if status != 0 {
+			regErr = fmt.Errorf("RegisterEventHotKey returned OSStatus %d", status)
+			return
+		}
+	})
+	if regErr != nil {
+		return regErr
+	}
+
+	b.mu.Lock()
+	b.entries[id] = &darwinHotKeyEntry{
+		ref:       hotKeyRef,
+		onTrigger: onTrigger,
+	}
+	b.mu.Unlock()
+	return nil
+}
+
+func (b *darwinBackend) Unregister(id uint32) error {
+	b.mu.Lock()
+	entry := b.entries[id]
+	delete(b.entries, id)
+	b.mu.Unlock()
+	if entry == nil || entry.ref == 0 {
+		return nil
+	}
+	if err := loadCarbon(); err != nil {
+		return err
+	}
+	var unregErr error
+	objc.DispatchMainSync(func() {
+		status := carbonUnregisterHotKey(entry.ref)
+		if status != 0 {
+			unregErr = fmt.Errorf("UnregisterEventHotKey returned OSStatus %d", status)
+		}
+	})
+	return unregErr
+}

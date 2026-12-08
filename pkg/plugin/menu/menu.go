@@ -1,0 +1,1968 @@
+// Package menu implements Gouri's native desktop menu plugin with Tauri v2
+// compatible APIs, Zero-Cgo macOS/Windows/Linux backends, and plugin:menu|* IPC commands.
+package menu
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/plugin"
+)
+
+const (
+	// PluginName is the identifier of the menu plugin.
+	PluginName = "menu"
+
+	// EventMenuEvent is emitted onto core.App whenever a native menu item is activated.
+	EventMenuEvent = "tauri://menu-event"
+
+	// Standard Tauri v2 menu IPC commands.
+	CmdNew             = "plugin:menu|new"
+	CmdAppend          = "plugin:menu|append"
+	CmdPrepend         = "plugin:menu|prepend"
+	CmdInsert          = "plugin:menu|insert"
+	CmdRemove          = "plugin:menu|remove"
+	CmdItems           = "plugin:menu|items"
+	CmdGet             = "plugin:menu|get"
+	CmdPopup           = "plugin:menu|popup"
+	CmdSetAsAppMenu    = "plugin:menu|set_as_app_menu"
+	CmdSetAsWindowMenu = "plugin:menu|set_as_window_menu"
+	CmdText            = "plugin:menu|text"
+	CmdSetText         = "plugin:menu|set_text"
+	CmdIsEnabled       = "plugin:menu|is_enabled"
+	CmdSetEnabled      = "plugin:menu|set_enabled"
+	CmdIsChecked       = "plugin:menu|is_checked"
+	CmdSetChecked      = "plugin:menu|set_checked"
+)
+
+// ItemKind identifies the concrete kind of a menu or menu entry.
+type ItemKind string
+
+const (
+	KindMenu       ItemKind = "Menu"
+	KindSubmenu    ItemKind = "Submenu"
+	KindMenuItem   ItemKind = "MenuItem"
+	KindCheck      ItemKind = "Check"
+	KindPredefined ItemKind = "Predefined"
+)
+
+// PredefinedKind identifies a standard OS-provided menu item role.
+type PredefinedKind string
+
+const (
+	PredefinedSeparator   PredefinedKind = "Separator"
+	PredefinedQuit        PredefinedKind = "Quit"
+	PredefinedCopy        PredefinedKind = "Copy"
+	PredefinedCut         PredefinedKind = "Cut"
+	PredefinedPaste       PredefinedKind = "Paste"
+	PredefinedSelectAll   PredefinedKind = "SelectAll"
+	PredefinedUndo        PredefinedKind = "Undo"
+	PredefinedRedo        PredefinedKind = "Redo"
+	PredefinedMinimize    PredefinedKind = "Minimize"
+	PredefinedMaximize    PredefinedKind = "Maximize"
+	PredefinedCloseWindow PredefinedKind = "CloseWindow"
+	PredefinedHide        PredefinedKind = "Hide"
+	PredefinedHideOthers  PredefinedKind = "HideOthers"
+	PredefinedShowAll     PredefinedKind = "ShowAll"
+	PredefinedAbout       PredefinedKind = "About"
+	PredefinedFullscreen  PredefinedKind = "Fullscreen"
+)
+
+// Event describes a menu item activation event.
+type Event struct {
+	ID      string `json:"id"`
+	Checked *bool  `json:"checked,omitempty"`
+}
+
+// EventHandler is invoked when a menu item is clicked.
+type EventHandler func(ev Event)
+
+// PopupPosition specifies optional screen coordinates for a context menu popup.
+type PopupPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// Backend abstracts OS-native menu creation, presentation, and live updates.
+type Backend interface {
+	SyncMenu(m *Menu) (uintptr, error)
+	SetAsAppMenu(m *Menu) error
+	SetAsWindowMenu(m *Menu, windowLabel string) error
+	Popup(m *Menu, windowLabel string, pos *PopupPosition) error
+	UpdateItem(item Item) error
+	DestroyMenu(handle uintptr) error
+}
+
+// Item is implemented by all menu entries (MenuItem, CheckMenuItem, PredefinedMenuItem, Submenu).
+type Item interface {
+	ID() string
+	RID() uint64
+	Kind() ItemKind
+	Text() string
+	SetText(text string) error
+	IsEnabled() bool
+	SetEnabled(enabled bool) error
+	Accelerator() string
+	setOwner(m *Menu)
+	ownerMenu() *Menu
+}
+
+var nextRID atomic.Uint64
+
+func allocRID() uint64 {
+	return nextRID.Add(1)
+}
+
+func defaultID(prefix string, rid uint64) string {
+	return prefix + "-" + strconv.FormatUint(rid, 10)
+}
+
+// MenuItemOptions configures a MenuItem.
+type MenuItemOptions struct {
+	ID          string `json:"id,omitempty"`
+	Text        string `json:"text"`
+	Enabled     *bool  `json:"enabled,omitempty"`
+	Accelerator string `json:"accelerator,omitempty"`
+}
+
+// MenuItem represents a standard clickable menu item.
+type MenuItem struct {
+	mu          sync.RWMutex
+	rid         uint64
+	id          string
+	text        string
+	enabled     bool
+	accelerator string
+	owner       *Menu
+}
+
+// NewMenuItem creates a clickable MenuItem.
+func NewMenuItem(opts MenuItemOptions) *MenuItem {
+	rid := allocRID()
+	id := strings.TrimSpace(opts.ID)
+	if id == "" {
+		id = defaultID("item", rid)
+	}
+	enabled := true
+	if opts.Enabled != nil {
+		enabled = *opts.Enabled
+	}
+	return &MenuItem{
+		rid:         rid,
+		id:          id,
+		text:        opts.Text,
+		enabled:     enabled,
+		accelerator: strings.TrimSpace(opts.Accelerator),
+	}
+}
+
+func (i *MenuItem) ID() string     { return i.id }
+func (i *MenuItem) RID() uint64    { return i.rid }
+func (i *MenuItem) Kind() ItemKind { return KindMenuItem }
+
+func (i *MenuItem) Text() string {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	return i.text
+}
+
+func (i *MenuItem) SetText(text string) error {
+	i.mu.Lock()
+	i.text = text
+	owner := i.owner
+	i.mu.Unlock()
+	if owner != nil {
+		return owner.notifyItemUpdated(i)
+	}
+	return nil
+}
+
+func (i *MenuItem) IsEnabled() bool {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	return i.enabled
+}
+
+func (i *MenuItem) SetEnabled(enabled bool) error {
+	i.mu.Lock()
+	i.enabled = enabled
+	owner := i.owner
+	i.mu.Unlock()
+	if owner != nil {
+		return owner.notifyItemUpdated(i)
+	}
+	return nil
+}
+
+func (i *MenuItem) Accelerator() string {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	return i.accelerator
+}
+
+func (i *MenuItem) setOwner(m *Menu) {
+	i.mu.Lock()
+	i.owner = m
+	i.mu.Unlock()
+}
+
+func (i *MenuItem) ownerMenu() *Menu {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	return i.owner
+}
+
+// CheckMenuItemOptions configures a CheckMenuItem.
+type CheckMenuItemOptions struct {
+	ID          string `json:"id,omitempty"`
+	Text        string `json:"text"`
+	Enabled     *bool  `json:"enabled,omitempty"`
+	Checked     bool   `json:"checked,omitempty"`
+	Accelerator string `json:"accelerator,omitempty"`
+}
+
+// CheckMenuItem represents a toggleable checkbox menu item.
+type CheckMenuItem struct {
+	mu          sync.RWMutex
+	rid         uint64
+	id          string
+	text        string
+	enabled     bool
+	checked     bool
+	accelerator string
+	owner       *Menu
+}
+
+// NewCheckMenuItem creates a CheckMenuItem.
+func NewCheckMenuItem(opts CheckMenuItemOptions) *CheckMenuItem {
+	rid := allocRID()
+	id := strings.TrimSpace(opts.ID)
+	if id == "" {
+		id = defaultID("check", rid)
+	}
+	enabled := true
+	if opts.Enabled != nil {
+		enabled = *opts.Enabled
+	}
+	return &CheckMenuItem{
+		rid:         rid,
+		id:          id,
+		text:        opts.Text,
+		enabled:     enabled,
+		checked:     opts.Checked,
+		accelerator: strings.TrimSpace(opts.Accelerator),
+	}
+}
+
+func (c *CheckMenuItem) ID() string     { return c.id }
+func (c *CheckMenuItem) RID() uint64    { return c.rid }
+func (c *CheckMenuItem) Kind() ItemKind { return KindCheck }
+
+func (c *CheckMenuItem) Text() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.text
+}
+
+func (c *CheckMenuItem) SetText(text string) error {
+	c.mu.Lock()
+	c.text = text
+	owner := c.owner
+	c.mu.Unlock()
+	if owner != nil {
+		return owner.notifyItemUpdated(c)
+	}
+	return nil
+}
+
+func (c *CheckMenuItem) IsEnabled() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.enabled
+}
+
+func (c *CheckMenuItem) SetEnabled(enabled bool) error {
+	c.mu.Lock()
+	c.enabled = enabled
+	owner := c.owner
+	c.mu.Unlock()
+	if owner != nil {
+		return owner.notifyItemUpdated(c)
+	}
+	return nil
+}
+
+func (c *CheckMenuItem) IsChecked() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.checked
+}
+
+func (c *CheckMenuItem) SetChecked(checked bool) error {
+	c.mu.Lock()
+	c.checked = checked
+	owner := c.owner
+	c.mu.Unlock()
+	if owner != nil {
+		return owner.notifyItemUpdated(c)
+	}
+	return nil
+}
+
+func (c *CheckMenuItem) Toggle() bool {
+	c.mu.Lock()
+	c.checked = !c.checked
+	next := c.checked
+	owner := c.owner
+	c.mu.Unlock()
+	if owner != nil {
+		_ = owner.notifyItemUpdated(c)
+	}
+	return next
+}
+
+func (c *CheckMenuItem) Accelerator() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.accelerator
+}
+
+func (c *CheckMenuItem) setOwner(m *Menu) {
+	c.mu.Lock()
+	c.owner = m
+	c.mu.Unlock()
+}
+
+func (c *CheckMenuItem) ownerMenu() *Menu {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.owner
+}
+
+// PredefinedMenuItem represents a standard OS-defined menu item or separator.
+type PredefinedMenuItem struct {
+	mu         sync.RWMutex
+	rid        uint64
+	id         string
+	predefined PredefinedKind
+	text       string
+	enabled    bool
+	owner      *Menu
+}
+
+// NewPredefinedMenuItem constructs a PredefinedMenuItem for kind with optional custom text.
+func NewPredefinedMenuItem(kind PredefinedKind, text string) *PredefinedMenuItem {
+	rid := allocRID()
+	norm := normalizePredefinedKind(string(kind))
+	if norm == "" {
+		norm = PredefinedSeparator
+	}
+	label := text
+	if label == "" {
+		label = defaultPredefinedText(norm)
+	}
+	return &PredefinedMenuItem{
+		rid:        rid,
+		id:         defaultID("predefined", rid),
+		predefined: norm,
+		text:       label,
+		enabled:    true,
+	}
+}
+
+// Convenience constructors for all standard predefined menu items.
+func Separator() *PredefinedMenuItem        { return NewPredefinedMenuItem(PredefinedSeparator, "") }
+func Quit(text string) *PredefinedMenuItem  { return NewPredefinedMenuItem(PredefinedQuit, text) }
+func Copy(text string) *PredefinedMenuItem  { return NewPredefinedMenuItem(PredefinedCopy, text) }
+func Cut(text string) *PredefinedMenuItem   { return NewPredefinedMenuItem(PredefinedCut, text) }
+func Paste(text string) *PredefinedMenuItem { return NewPredefinedMenuItem(PredefinedPaste, text) }
+func SelectAll(text string) *PredefinedMenuItem {
+	return NewPredefinedMenuItem(PredefinedSelectAll, text)
+}
+func Undo(text string) *PredefinedMenuItem { return NewPredefinedMenuItem(PredefinedUndo, text) }
+func Redo(text string) *PredefinedMenuItem { return NewPredefinedMenuItem(PredefinedRedo, text) }
+func Minimize(text string) *PredefinedMenuItem {
+	return NewPredefinedMenuItem(PredefinedMinimize, text)
+}
+func Maximize(text string) *PredefinedMenuItem {
+	return NewPredefinedMenuItem(PredefinedMaximize, text)
+}
+func CloseWindow(text string) *PredefinedMenuItem {
+	return NewPredefinedMenuItem(PredefinedCloseWindow, text)
+}
+func Hide(text string) *PredefinedMenuItem  { return NewPredefinedMenuItem(PredefinedHide, text) }
+func About(text string) *PredefinedMenuItem { return NewPredefinedMenuItem(PredefinedAbout, text) }
+
+func (p *PredefinedMenuItem) ID() string                 { return p.id }
+func (p *PredefinedMenuItem) RID() uint64                { return p.rid }
+func (p *PredefinedMenuItem) Kind() ItemKind             { return KindPredefined }
+func (p *PredefinedMenuItem) Predefined() PredefinedKind { return p.predefined }
+func (p *PredefinedMenuItem) Accelerator() string        { return defaultPredefinedAccelerator(p.predefined) }
+
+func (p *PredefinedMenuItem) Text() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.text
+}
+
+func (p *PredefinedMenuItem) SetText(text string) error {
+	p.mu.Lock()
+	p.text = text
+	owner := p.owner
+	p.mu.Unlock()
+	if owner != nil {
+		return owner.notifyItemUpdated(p)
+	}
+	return nil
+}
+
+func (p *PredefinedMenuItem) IsEnabled() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.enabled
+}
+
+func (p *PredefinedMenuItem) SetEnabled(enabled bool) error {
+	p.mu.Lock()
+	p.enabled = enabled
+	owner := p.owner
+	p.mu.Unlock()
+	if owner != nil {
+		return owner.notifyItemUpdated(p)
+	}
+	return nil
+}
+
+func (p *PredefinedMenuItem) setOwner(m *Menu) {
+	p.mu.Lock()
+	p.owner = m
+	p.mu.Unlock()
+}
+
+func (p *PredefinedMenuItem) ownerMenu() *Menu {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.owner
+}
+
+// SubmenuOptions configures a Submenu.
+type SubmenuOptions struct {
+	ID      string
+	Text    string
+	Enabled *bool
+	Items   []Item
+}
+
+// Submenu represents a nested menu containing child items.
+type Submenu struct {
+	mu      sync.RWMutex
+	rid     uint64
+	id      string
+	text    string
+	enabled bool
+	items   []Item
+	owner   *Menu
+}
+
+// NewSubmenu creates a Submenu with optional child items.
+func NewSubmenu(opts SubmenuOptions) *Submenu {
+	rid := allocRID()
+	id := strings.TrimSpace(opts.ID)
+	if id == "" {
+		id = defaultID("submenu", rid)
+	}
+	enabled := true
+	if opts.Enabled != nil {
+		enabled = *opts.Enabled
+	}
+	s := &Submenu{
+		rid:     rid,
+		id:      id,
+		text:    opts.Text,
+		enabled: enabled,
+	}
+	if len(opts.Items) > 0 {
+		s.items = append([]Item(nil), opts.Items...)
+	}
+	return s
+}
+
+func (s *Submenu) ID() string          { return s.id }
+func (s *Submenu) RID() uint64         { return s.rid }
+func (s *Submenu) Kind() ItemKind      { return KindSubmenu }
+func (s *Submenu) Accelerator() string { return "" }
+
+func (s *Submenu) Text() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.text
+}
+
+func (s *Submenu) SetText(text string) error {
+	s.mu.Lock()
+	s.text = text
+	owner := s.owner
+	s.mu.Unlock()
+	if owner != nil {
+		return owner.notifyItemUpdated(s)
+	}
+	return nil
+}
+
+func (s *Submenu) IsEnabled() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.enabled
+}
+
+func (s *Submenu) SetEnabled(enabled bool) error {
+	s.mu.Lock()
+	s.enabled = enabled
+	owner := s.owner
+	s.mu.Unlock()
+	if owner != nil {
+		return owner.notifyItemUpdated(s)
+	}
+	return nil
+}
+
+func (s *Submenu) setOwner(m *Menu) {
+	s.mu.Lock()
+	s.owner = m
+	children := append([]Item(nil), s.items...)
+	s.mu.Unlock()
+	for _, child := range children {
+		if child != nil {
+			child.setOwner(m)
+		}
+	}
+}
+
+func (s *Submenu) ownerMenu() *Menu {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.owner
+}
+
+// Append appends one or more items to the end of the submenu.
+func (s *Submenu) Append(items ...Item) error {
+	s.mu.Lock()
+	owner := s.owner
+	for _, it := range items {
+		if it != nil {
+			s.items = append(s.items, it)
+		}
+	}
+	s.mu.Unlock()
+	for _, it := range items {
+		if it != nil && owner != nil {
+			it.setOwner(owner)
+		}
+	}
+	if owner != nil {
+		return owner.syncNative()
+	}
+	return nil
+}
+
+// Prepend inserts one or more items at the beginning of the submenu.
+func (s *Submenu) Prepend(items ...Item) error {
+	return s.Insert(0, items...)
+}
+
+// Insert inserts one or more items at position in the submenu.
+func (s *Submenu) Insert(position int, items ...Item) error {
+	filtered := make([]Item, 0, len(items))
+	for _, it := range items {
+		if it != nil {
+			filtered = append(filtered, it)
+		}
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	owner := s.owner
+	if position < 0 {
+		position = 0
+	}
+	if position > len(s.items) {
+		position = len(s.items)
+	}
+	next := make([]Item, 0, len(s.items)+len(filtered))
+	next = append(next, s.items[:position]...)
+	next = append(next, filtered...)
+	next = append(next, s.items[position:]...)
+	s.items = next
+	s.mu.Unlock()
+	for _, it := range filtered {
+		if owner != nil {
+			it.setOwner(owner)
+		}
+	}
+	if owner != nil {
+		return owner.syncNative()
+	}
+	return nil
+}
+
+// Remove removes an item matching target (by RID or ID) from the submenu.
+func (s *Submenu) Remove(target Item) error {
+	if target == nil {
+		return fmt.Errorf("%s: remove target must not be nil", plugin.ErrCodeInvalidArgs)
+	}
+	return s.RemoveByRIDOrID(target.RID(), target.ID())
+}
+
+// RemoveByRIDOrID removes a direct child matching rid (if > 0) or id.
+func (s *Submenu) RemoveByRIDOrID(rid uint64, id string) error {
+	s.mu.Lock()
+	owner := s.owner
+	idx := -1
+	for i, it := range s.items {
+		if (rid != 0 && it.RID() == rid) || (id != "" && it.ID() == id) {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		s.mu.Unlock()
+		return fmt.Errorf("%s: menu item not found", plugin.ErrCodeNotFound)
+	}
+	removed := s.items[idx]
+	s.items = append(s.items[:idx], s.items[idx+1:]...)
+	s.mu.Unlock()
+	removed.setOwner(nil)
+	if owner != nil {
+		return owner.syncNative()
+	}
+	return nil
+}
+
+// Items returns a snapshot copy of direct child items.
+func (s *Submenu) Items() []Item {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]Item(nil), s.items...)
+}
+
+// Get searches the submenu recursively for an item with the given ID.
+func (s *Submenu) Get(id string) Item {
+	s.mu.RLock()
+	children := append([]Item(nil), s.items...)
+	s.mu.RUnlock()
+	for _, it := range children {
+		if it.ID() == id {
+			return it
+		}
+		if sub, ok := it.(*Submenu); ok {
+			if found := sub.Get(id); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
+}
+
+// MenuOptions configures a top-level Menu.
+type MenuOptions struct {
+	ID      string
+	Items   []Item
+	Backend Backend
+}
+
+// Menu represents a top-level application, window, context, or tray menu.
+type Menu struct {
+	mu           sync.RWMutex
+	rid          uint64
+	id           string
+	items        []Item
+	backend      Backend
+	nativeHandle uintptr
+	handlers     []EventHandler
+	onEmit       func(Event)
+}
+
+// New creates a new Menu configured with opts.
+func New(opts ...MenuOptions) *Menu {
+	var cfg MenuOptions
+	if len(opts) > 0 {
+		cfg = opts[0]
+	}
+	rid := allocRID()
+	id := strings.TrimSpace(cfg.ID)
+	if id == "" {
+		id = defaultID("menu", rid)
+	}
+	b := cfg.Backend
+	if b == nil {
+		b = defaultBackend()
+	}
+	m := &Menu{
+		rid:     rid,
+		id:      id,
+		backend: b,
+	}
+	if len(cfg.Items) > 0 {
+		for _, it := range cfg.Items {
+			if it != nil {
+				it.setOwner(m)
+				m.items = append(m.items, it)
+			}
+		}
+	}
+	return m
+}
+
+// ID returns the menu identifier.
+func (m *Menu) ID() string { return m.id }
+
+// RID returns the unique resource identifier for IPC calls.
+func (m *Menu) RID() uint64 { return m.rid }
+
+// Kind returns KindMenu.
+func (m *Menu) Kind() ItemKind { return KindMenu }
+
+// OnEvent registers a Go callback invoked whenever any item inside this menu is clicked.
+func (m *Menu) OnEvent(cb EventHandler) {
+	if cb == nil {
+		return
+	}
+	m.mu.Lock()
+	m.handlers = append(m.handlers, cb)
+	m.mu.Unlock()
+}
+
+// Append appends one or more items to the end of the menu.
+func (m *Menu) Append(items ...Item) error {
+	m.mu.Lock()
+	for _, it := range items {
+		if it != nil {
+			m.items = append(m.items, it)
+		}
+	}
+	m.mu.Unlock()
+	for _, it := range items {
+		if it != nil {
+			it.setOwner(m)
+		}
+	}
+	return m.syncNativeIfBuilt()
+}
+
+// Prepend inserts one or more items at the beginning of the menu.
+func (m *Menu) Prepend(items ...Item) error {
+	return m.Insert(0, items...)
+}
+
+// Insert inserts one or more items at position in the menu.
+func (m *Menu) Insert(position int, items ...Item) error {
+	filtered := make([]Item, 0, len(items))
+	for _, it := range items {
+		if it != nil {
+			filtered = append(filtered, it)
+		}
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+	m.mu.Lock()
+	if position < 0 {
+		position = 0
+	}
+	if position > len(m.items) {
+		position = len(m.items)
+	}
+	next := make([]Item, 0, len(m.items)+len(filtered))
+	next = append(next, m.items[:position]...)
+	next = append(next, filtered...)
+	next = append(next, m.items[position:]...)
+	m.items = next
+	m.mu.Unlock()
+	for _, it := range filtered {
+		it.setOwner(m)
+	}
+	return m.syncNativeIfBuilt()
+}
+
+// Remove removes an item matching target (by RID or ID) from the menu.
+func (m *Menu) Remove(target Item) error {
+	if target == nil {
+		return fmt.Errorf("%s: remove target must not be nil", plugin.ErrCodeInvalidArgs)
+	}
+	return m.RemoveByRIDOrID(target.RID(), target.ID())
+}
+
+// RemoveByRIDOrID removes a direct child item matching rid (if > 0) or id.
+func (m *Menu) RemoveByRIDOrID(rid uint64, id string) error {
+	m.mu.Lock()
+	idx := -1
+	for i, it := range m.items {
+		if (rid != 0 && it.RID() == rid) || (id != "" && it.ID() == id) {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		m.mu.Unlock()
+		return fmt.Errorf("%s: menu item not found", plugin.ErrCodeNotFound)
+	}
+	removed := m.items[idx]
+	m.items = append(m.items[:idx], m.items[idx+1:]...)
+	m.mu.Unlock()
+	removed.setOwner(nil)
+	return m.syncNativeIfBuilt()
+}
+
+// Items returns a snapshot of the menu's top-level items.
+func (m *Menu) Items() []Item {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]Item(nil), m.items...)
+}
+
+// Get searches the menu tree recursively for an item with the given ID.
+func (m *Menu) Get(id string) Item {
+	m.mu.RLock()
+	children := append([]Item(nil), m.items...)
+	m.mu.RUnlock()
+	for _, it := range children {
+		if it.ID() == id {
+			return it
+		}
+		if sub, ok := it.(*Submenu); ok {
+			if found := sub.Get(id); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
+}
+
+// FindByRID searches the menu tree recursively for an item with the given RID.
+func (m *Menu) FindByRID(rid uint64) Item {
+	m.mu.RLock()
+	children := append([]Item(nil), m.items...)
+	m.mu.RUnlock()
+	var walk func([]Item) Item
+	walk = func(list []Item) Item {
+		for _, it := range list {
+			if it.RID() == rid {
+				return it
+			}
+			if sub, ok := it.(*Submenu); ok {
+				if found := walk(sub.Items()); found != nil {
+					return found
+				}
+			}
+		}
+		return nil
+	}
+	return walk(children)
+}
+
+// NativeHandle builds (if needed) and returns the OS-native handle (NSMenu on macOS,
+// HMENU on Windows, or opaque handle on Linux) for embedding in status bar/tray items.
+func (m *Menu) NativeHandle() (uintptr, error) {
+	if err := m.syncNative(); err != nil {
+		return 0, err
+	}
+	m.mu.RLock()
+	h := m.nativeHandle
+	m.mu.RUnlock()
+	return h, nil
+}
+
+// Popup displays this menu as a native context popup at the current cursor location.
+func (m *Menu) Popup() error {
+	return m.PopupAt("", nil)
+}
+
+// PopupAt displays this menu as a native context popup for windowLabel at optional pos.
+func (m *Menu) PopupAt(windowLabel string, pos *PopupPosition) error {
+	if err := m.syncNative(); err != nil {
+		return err
+	}
+	m.mu.RLock()
+	b := m.backend
+	m.mu.RUnlock()
+	if b == nil {
+		return fmt.Errorf("%s: menu backend not configured", plugin.ErrCodeUnsupported)
+	}
+	return b.Popup(m, windowLabel, pos)
+}
+
+// SetAsAppMenu installs this menu as the native application menu bar.
+func (m *Menu) SetAsAppMenu() error {
+	if err := m.syncNative(); err != nil {
+		return err
+	}
+	m.mu.RLock()
+	b := m.backend
+	m.mu.RUnlock()
+	if b == nil {
+		return fmt.Errorf("%s: menu backend not configured", plugin.ErrCodeUnsupported)
+	}
+	return b.SetAsAppMenu(m)
+}
+
+// SetAsWindowMenu attaches this menu to the specified window (on Windows/Linux; falls back to app menu on macOS).
+func (m *Menu) SetAsWindowMenu(windowLabel string) error {
+	if err := m.syncNative(); err != nil {
+		return err
+	}
+	m.mu.RLock()
+	b := m.backend
+	m.mu.RUnlock()
+	if b == nil {
+		return fmt.Errorf("%s: menu backend not configured", plugin.ErrCodeUnsupported)
+	}
+	return b.SetAsWindowMenu(m, windowLabel)
+}
+
+// Destroy releases any OS-native resources owned by this menu.
+func (m *Menu) Destroy() error {
+	m.mu.Lock()
+	h := m.nativeHandle
+	b := m.backend
+	m.nativeHandle = 0
+	m.mu.Unlock()
+	if h != 0 && b != nil {
+		return b.DestroyMenu(h)
+	}
+	return nil
+}
+
+// DispatchClick routes a native or programmatic item click into CheckMenuItem toggling,
+// registered OnEvent handlers, and IPC event emission.
+func (m *Menu) DispatchClick(itemID string) {
+	if strings.TrimSpace(itemID) == "" {
+		return
+	}
+	ev := Event{ID: itemID}
+	if found := m.Get(itemID); found != nil {
+		if !found.IsEnabled() {
+			return
+		}
+		if chk, ok := found.(*CheckMenuItem); ok {
+			next := chk.Toggle()
+			ev.Checked = &next
+		}
+	}
+
+	m.mu.RLock()
+	handlers := append([]EventHandler(nil), m.handlers...)
+	onEmit := m.onEmit
+	m.mu.RUnlock()
+
+	for _, h := range handlers {
+		invokeEventHandlerSafe(h, ev)
+	}
+	if onEmit != nil {
+		onEmit(ev)
+	}
+}
+
+func (m *Menu) syncNative() error {
+	m.mu.RLock()
+	b := m.backend
+	m.mu.RUnlock()
+	if b == nil {
+		return nil
+	}
+	h, err := b.SyncMenu(m)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.nativeHandle = h
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *Menu) syncNativeIfBuilt() error {
+	m.mu.RLock()
+	built := m.nativeHandle != 0
+	m.mu.RUnlock()
+	if !built {
+		return nil
+	}
+	return m.syncNative()
+}
+
+func (m *Menu) notifyItemUpdated(item Item) error {
+	m.mu.RLock()
+	b := m.backend
+	built := m.nativeHandle != 0
+	m.mu.RUnlock()
+	if !built || b == nil {
+		return nil
+	}
+	return b.UpdateItem(item)
+}
+
+func invokeEventHandlerSafe(fn EventHandler, ev Event) {
+	if fn == nil {
+		return
+	}
+	defer func() {
+		_ = recover()
+	}()
+	fn(ev)
+}
+
+// Option configures a menu Plugin instance.
+type Option func(*Plugin)
+
+// WithBackend injects a custom Backend implementation (useful for tests).
+func WithBackend(backend Backend) Option {
+	return func(p *Plugin) {
+		if backend != nil {
+			p.backend = backend
+		}
+	}
+}
+
+// WithOnEvent registers a global menu event handler on the Plugin.
+func WithOnEvent(fn EventHandler) Option {
+	return func(p *Plugin) {
+		if fn != nil {
+			p.handlers = append(p.handlers, fn)
+		}
+	}
+}
+
+// Plugin manages menu resources and exposes plugin:menu|* IPC commands.
+type Plugin struct {
+	mu       sync.RWMutex
+	app      core.App
+	backend  Backend
+	handlers []EventHandler
+	menus    map[uint64]*Menu
+	items    map[uint64]Item
+	byID     map[string]uint64
+}
+
+// NewPlugin creates a new menu Plugin configured with opts.
+func NewPlugin(opts ...Option) *Plugin {
+	p := &Plugin{
+		backend: defaultBackend(),
+		menus:   make(map[uint64]*Menu),
+		items:   make(map[uint64]Item),
+		byID:    make(map[string]uint64),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(p)
+		}
+	}
+	return p
+}
+
+// Name returns "menu".
+func (p *Plugin) Name() string {
+	return PluginName
+}
+
+// Register attaches app and binds all plugin:menu|* commands onto app.
+func (p *Plugin) Register(app core.App) error {
+	if app == nil {
+		return fmt.Errorf("%s: app must not be nil", plugin.ErrCodeInvalidArgs)
+	}
+	p.mu.Lock()
+	p.app = app
+	p.mu.Unlock()
+	return p.registerOn(app)
+}
+
+// RegisterOnRouter binds all plugin:menu|* commands onto r.
+func (p *Plugin) RegisterOnRouter(r *ipc.Router) error {
+	if r == nil {
+		return fmt.Errorf("%s: router must not be nil", plugin.ErrCodeInvalidArgs)
+	}
+	return p.registerOn(r)
+}
+
+// SetApp attaches a core.App used to emit EventMenuEvent ("tauri://menu-event").
+func (p *Plugin) SetApp(app core.App) {
+	p.mu.Lock()
+	p.app = app
+	p.mu.Unlock()
+}
+
+// OnEvent registers a global callback for all menus managed by this Plugin.
+func (p *Plugin) OnEvent(fn EventHandler) {
+	if fn == nil {
+		return
+	}
+	p.mu.Lock()
+	p.handlers = append(p.handlers, fn)
+	p.mu.Unlock()
+}
+
+// MenuByRID looks up a managed Menu by its numeric RID.
+func (p *Plugin) MenuByRID(rid uint64) (*Menu, bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	m, ok := p.menus[rid]
+	return m, ok
+}
+
+// MenuByID looks up a managed Menu by its string ID.
+func (p *Plugin) MenuByID(id string) (*Menu, bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	rid, ok := p.byID[id]
+	if !ok {
+		return nil, false
+	}
+	m, ok := p.menus[rid]
+	return m, ok
+}
+
+// RegisterMenu tracks an externally created Menu inside the Plugin registry so
+// IPC calls (including tray set_menu) can resolve it by RID or ID.
+func (p *Plugin) RegisterMenu(m *Menu) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.onEmit = p.emitMenuEvent
+	m.mu.Unlock()
+
+	p.mu.Lock()
+	p.menus[m.RID()] = m
+	p.byID[m.ID()] = m.RID()
+	p.trackItemsLocked(m.Items())
+	p.mu.Unlock()
+}
+
+func (p *Plugin) trackItemsLocked(items []Item) {
+	for _, it := range items {
+		if it == nil {
+			continue
+		}
+		p.items[it.RID()] = it
+		p.byID[it.ID()] = it.RID()
+		if sub, ok := it.(*Submenu); ok {
+			p.trackItemsLocked(sub.Items())
+		}
+	}
+}
+
+func (p *Plugin) emitMenuEvent(ev Event) {
+	p.mu.RLock()
+	app := p.app
+	handlers := append([]EventHandler(nil), p.handlers...)
+	p.mu.RUnlock()
+
+	for _, h := range handlers {
+		invokeEventHandlerSafe(h, ev)
+	}
+	if app != nil {
+		_ = app.Emit(EventMenuEvent, ev)
+	}
+}
+
+func (p *Plugin) registerOn(b plugin.CommandBinder) error {
+	b.Bind(CmdNew, p.handleNew)
+	b.Bind(CmdAppend, p.handleAppend)
+	b.Bind(CmdPrepend, p.handlePrepend)
+	b.Bind(CmdInsert, p.handleInsert)
+	b.Bind(CmdRemove, p.handleRemove)
+	b.Bind(CmdItems, p.handleItems)
+	b.Bind(CmdGet, p.handleGet)
+	b.Bind(CmdPopup, p.handlePopup)
+	b.Bind(CmdSetAsAppMenu, p.handleSetAsAppMenu)
+	b.Bind(CmdSetAsWindowMenu, p.handleSetAsWindowMenu)
+	b.Bind(CmdText, p.handleText)
+	b.Bind(CmdSetText, p.handleSetText)
+	b.Bind(CmdIsEnabled, p.handleIsEnabled)
+	b.Bind(CmdSetEnabled, p.handleSetEnabled)
+	b.Bind(CmdIsChecked, p.handleIsChecked)
+	b.Bind(CmdSetChecked, p.handleSetChecked)
+	return nil
+}
+
+type ipcNewArgs struct {
+	Kind    string          `json:"kind"`
+	Options json.RawMessage `json:"options"`
+	// Flat fallback fields when caller omits the options wrapper.
+	ID          string            `json:"id,omitempty"`
+	Text        string            `json:"text,omitempty"`
+	Enabled     *bool             `json:"enabled,omitempty"`
+	Checked     *bool             `json:"checked,omitempty"`
+	Accelerator string            `json:"accelerator,omitempty"`
+	Item        json.RawMessage   `json:"item,omitempty"`
+	Items       []json.RawMessage `json:"items,omitempty"`
+}
+
+type ipcItemSpec struct {
+	Kind        string            `json:"kind,omitempty"`
+	RID         uint64            `json:"rid,omitempty"`
+	ID          string            `json:"id,omitempty"`
+	Text        string            `json:"text,omitempty"`
+	Enabled     *bool             `json:"enabled,omitempty"`
+	Checked     *bool             `json:"checked,omitempty"`
+	Accelerator string            `json:"accelerator,omitempty"`
+	Item        json.RawMessage   `json:"item,omitempty"`
+	Items       []json.RawMessage `json:"items,omitempty"`
+}
+
+func (p *Plugin) handleNew(_ context.Context, payload json.RawMessage) (any, error) {
+	var args ipcNewArgs
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu new args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	var spec ipcItemSpec
+	if len(bytes.TrimSpace(args.Options)) > 0 && !bytes.Equal(bytes.TrimSpace(args.Options), []byte("null")) {
+		if err := json.Unmarshal(args.Options, &spec); err != nil {
+			return nil, fmt.Errorf("%s: menu new options: %v", plugin.ErrCodeInvalidArgs, err)
+		}
+	} else {
+		spec = ipcItemSpec{
+			ID:          args.ID,
+			Text:        args.Text,
+			Enabled:     args.Enabled,
+			Checked:     args.Checked,
+			Accelerator: args.Accelerator,
+			Item:        args.Item,
+			Items:       args.Items,
+		}
+	}
+
+	kind := normalizeItemKind(args.Kind)
+	if kind == "" {
+		kind = normalizeItemKind(spec.Kind)
+	}
+	if kind == "" {
+		kind = KindMenu
+	}
+
+	switch kind {
+	case KindMenu:
+		children, err := p.resolveRawItems(spec.Items)
+		if err != nil {
+			return nil, err
+		}
+		m := New(MenuOptions{
+			ID:      spec.ID,
+			Items:   children,
+			Backend: p.backend,
+		})
+		p.RegisterMenu(m)
+		return []any{m.RID(), m.ID()}, nil
+
+	case KindSubmenu:
+		children, err := p.resolveRawItems(spec.Items)
+		if err != nil {
+			return nil, err
+		}
+		sub := NewSubmenu(SubmenuOptions{
+			ID:      spec.ID,
+			Text:    spec.Text,
+			Enabled: spec.Enabled,
+			Items:   children,
+		})
+		p.trackItem(sub)
+		return []any{sub.RID(), sub.ID()}, nil
+
+	case KindMenuItem:
+		item := NewMenuItem(MenuItemOptions{
+			ID:          spec.ID,
+			Text:        spec.Text,
+			Enabled:     spec.Enabled,
+			Accelerator: spec.Accelerator,
+		})
+		p.trackItem(item)
+		return []any{item.RID(), item.ID()}, nil
+
+	case KindCheck:
+		checked := false
+		if spec.Checked != nil {
+			checked = *spec.Checked
+		}
+		item := NewCheckMenuItem(CheckMenuItemOptions{
+			ID:          spec.ID,
+			Text:        spec.Text,
+			Enabled:     spec.Enabled,
+			Checked:     checked,
+			Accelerator: spec.Accelerator,
+		})
+		p.trackItem(item)
+		return []any{item.RID(), item.ID()}, nil
+
+	case KindPredefined:
+		preKind, preText := decodePredefinedItemSpec(spec.Item, spec.Text)
+		item := NewPredefinedMenuItem(preKind, preText)
+		if spec.ID != "" {
+			item.id = spec.ID
+		}
+		if spec.Enabled != nil {
+			item.enabled = *spec.Enabled
+		}
+		p.trackItem(item)
+		return []any{item.RID(), item.ID()}, nil
+
+	default:
+		return nil, fmt.Errorf("%s: unsupported menu kind %q", plugin.ErrCodeInvalidArgs, args.Kind)
+	}
+}
+
+func (p *Plugin) trackItem(it Item) {
+	if it == nil {
+		return
+	}
+	p.mu.Lock()
+	p.items[it.RID()] = it
+	p.byID[it.ID()] = it.RID()
+	p.mu.Unlock()
+}
+
+func (p *Plugin) resolveRawItems(raws []json.RawMessage) ([]Item, error) {
+	if len(raws) == 0 {
+		return nil, nil
+	}
+	out := make([]Item, 0, len(raws))
+	for _, raw := range raws {
+		it, err := p.resolveRawItem(raw)
+		if err != nil {
+			return nil, err
+		}
+		if it != nil {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
+func (p *Plugin) resolveRawItem(raw json.RawMessage) (Item, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+	// Tauri v2 tuple form: [rid, kind]
+	if trimmed[0] == '[' {
+		var tup []json.RawMessage
+		if err := json.Unmarshal(trimmed, &tup); err != nil || len(tup) == 0 {
+			return nil, fmt.Errorf("%s: invalid item reference tuple", plugin.ErrCodeInvalidArgs)
+		}
+		var rid uint64
+		if err := json.Unmarshal(tup[0], &rid); err != nil {
+			return nil, fmt.Errorf("%s: invalid item rid in tuple: %v", plugin.ErrCodeInvalidArgs, err)
+		}
+		p.mu.RLock()
+		it, ok := p.items[rid]
+		p.mu.RUnlock()
+		if !ok {
+			return nil, fmt.Errorf("%s: menu item rid %d not found", plugin.ErrCodeNotFound, rid)
+		}
+		return it, nil
+	}
+
+	var spec ipcItemSpec
+	if err := json.Unmarshal(trimmed, &spec); err != nil {
+		return nil, fmt.Errorf("%s: invalid item spec: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	if spec.RID != 0 {
+		p.mu.RLock()
+		it, ok := p.items[spec.RID]
+		p.mu.RUnlock()
+		if ok {
+			return it, nil
+		}
+	}
+
+	// Inline item creation (Tauri v2 allows passing MenuItemOptions/SubmenuOptions/CheckMenuItemOptions/PredefinedMenuItemOptions directly).
+	switch {
+	case len(bytes.TrimSpace(spec.Item)) > 0:
+		preKind, preText := decodePredefinedItemSpec(spec.Item, spec.Text)
+		it := NewPredefinedMenuItem(preKind, preText)
+		if spec.ID != "" {
+			it.id = spec.ID
+		}
+		p.trackItem(it)
+		return it, nil
+	case len(spec.Items) > 0 || normalizeItemKind(spec.Kind) == KindSubmenu:
+		children, err := p.resolveRawItems(spec.Items)
+		if err != nil {
+			return nil, err
+		}
+		sub := NewSubmenu(SubmenuOptions{
+			ID:      spec.ID,
+			Text:    spec.Text,
+			Enabled: spec.Enabled,
+			Items:   children,
+		})
+		p.trackItem(sub)
+		return sub, nil
+	case spec.Checked != nil || normalizeItemKind(spec.Kind) == KindCheck:
+		checked := spec.Checked != nil && *spec.Checked
+		chk := NewCheckMenuItem(CheckMenuItemOptions{
+			ID:          spec.ID,
+			Text:        spec.Text,
+			Enabled:     spec.Enabled,
+			Checked:     checked,
+			Accelerator: spec.Accelerator,
+		})
+		p.trackItem(chk)
+		return chk, nil
+	default:
+		it := NewMenuItem(MenuItemOptions{
+			ID:          spec.ID,
+			Text:        spec.Text,
+			Enabled:     spec.Enabled,
+			Accelerator: spec.Accelerator,
+		})
+		p.trackItem(it)
+		return it, nil
+	}
+}
+
+type ipcContainerArgs struct {
+	RID      uint64            `json:"rid"`
+	Kind     string            `json:"kind"`
+	ID       string            `json:"id,omitempty"`
+	Items    []json.RawMessage `json:"items,omitempty"`
+	Item     json.RawMessage   `json:"item,omitempty"`
+	Position *int              `json:"position,omitempty"`
+}
+
+func (p *Plugin) lookupContainer(rid uint64, id string) (menuTarget *Menu, subTarget *Submenu, err error) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if rid == 0 && id != "" {
+		rid = p.byID[id]
+	}
+	if m, ok := p.menus[rid]; ok {
+		return m, nil, nil
+	}
+	if it, ok := p.items[rid]; ok {
+		if sub, ok := it.(*Submenu); ok {
+			return nil, sub, nil
+		}
+		return nil, nil, fmt.Errorf("%s: rid %d is not a Menu or Submenu", plugin.ErrCodeInvalidArgs, rid)
+	}
+	return nil, nil, fmt.Errorf("%s: menu container rid %d not found", plugin.ErrCodeNotFound, rid)
+}
+
+func (p *Plugin) lookupItem(rid uint64, id string) (Item, error) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if rid == 0 && id != "" {
+		rid = p.byID[id]
+	}
+	if it, ok := p.items[rid]; ok {
+		return it, nil
+	}
+	return nil, fmt.Errorf("%s: menu item rid %d not found", plugin.ErrCodeNotFound, rid)
+}
+
+func (p *Plugin) handleAppend(_ context.Context, payload json.RawMessage) (any, error) {
+	var args ipcContainerArgs
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu append args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	rawList := args.Items
+	if len(rawList) == 0 && len(bytes.TrimSpace(args.Item)) > 0 {
+		rawList = []json.RawMessage{args.Item}
+	}
+	items, err := p.resolveRawItems(rawList)
+	if err != nil {
+		return nil, err
+	}
+	if m != nil {
+		return nil, m.Append(items...)
+	}
+	return nil, sub.Append(items...)
+}
+
+func (p *Plugin) handlePrepend(_ context.Context, payload json.RawMessage) (any, error) {
+	var args ipcContainerArgs
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu prepend args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	rawList := args.Items
+	if len(rawList) == 0 && len(bytes.TrimSpace(args.Item)) > 0 {
+		rawList = []json.RawMessage{args.Item}
+	}
+	items, err := p.resolveRawItems(rawList)
+	if err != nil {
+		return nil, err
+	}
+	if m != nil {
+		return nil, m.Prepend(items...)
+	}
+	return nil, sub.Prepend(items...)
+}
+
+func (p *Plugin) handleInsert(_ context.Context, payload json.RawMessage) (any, error) {
+	var args ipcContainerArgs
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu insert args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	rawList := args.Items
+	if len(rawList) == 0 && len(bytes.TrimSpace(args.Item)) > 0 {
+		rawList = []json.RawMessage{args.Item}
+	}
+	items, err := p.resolveRawItems(rawList)
+	if err != nil {
+		return nil, err
+	}
+	pos := 0
+	if args.Position != nil {
+		pos = *args.Position
+	}
+	if m != nil {
+		return nil, m.Insert(pos, items...)
+	}
+	return nil, sub.Insert(pos, items...)
+}
+
+func (p *Plugin) handleRemove(_ context.Context, payload json.RawMessage) (any, error) {
+	var args ipcContainerArgs
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu remove args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	var targetRID uint64
+	var targetID string
+	trimmed := bytes.TrimSpace(args.Item)
+	if len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		if trimmed[0] == '[' {
+			var tup []json.RawMessage
+			if err := json.Unmarshal(trimmed, &tup); err == nil && len(tup) > 0 {
+				_ = json.Unmarshal(tup[0], &targetRID)
+			}
+		} else {
+			var ref struct {
+				RID uint64 `json:"rid"`
+				ID  string `json:"id"`
+			}
+			if err := json.Unmarshal(trimmed, &ref); err == nil {
+				targetRID = ref.RID
+				targetID = ref.ID
+			}
+		}
+	} else if args.Position != nil {
+		var list []Item
+		if m != nil {
+			list = m.Items()
+		} else {
+			list = sub.Items()
+		}
+		if *args.Position < 0 || *args.Position >= len(list) {
+			return nil, fmt.Errorf("%s: position %d out of range", plugin.ErrCodeInvalidArgs, *args.Position)
+		}
+		targetRID = list[*args.Position].RID()
+	}
+	if targetRID == 0 && targetID == "" {
+		return nil, fmt.Errorf("%s: menu remove requires \"item\" or \"position\"", plugin.ErrCodeInvalidArgs)
+	}
+	if m != nil {
+		return nil, m.RemoveByRIDOrID(targetRID, targetID)
+	}
+	return nil, sub.RemoveByRIDOrID(targetRID, targetID)
+}
+
+func (p *Plugin) handleItems(_ context.Context, payload json.RawMessage) (any, error) {
+	var args ipcContainerArgs
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu items args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	var list []Item
+	if m != nil {
+		list = m.Items()
+	} else {
+		list = sub.Items()
+	}
+	out := make([][]any, 0, len(list))
+	for _, it := range list {
+		out = append(out, []any{it.RID(), it.ID(), string(it.Kind())})
+	}
+	return out, nil
+}
+
+func (p *Plugin) handleGet(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID  uint64 `json:"rid"`
+		Kind string `json:"kind"`
+		ID   string `json:"id"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu get args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	if strings.TrimSpace(args.ID) == "" {
+		return nil, fmt.Errorf("%s: menu get requires non-empty \"id\"", plugin.ErrCodeInvalidArgs)
+	}
+	m, sub, err := p.lookupContainer(args.RID, "")
+	if err != nil {
+		return nil, err
+	}
+	var found Item
+	if m != nil {
+		found = m.Get(args.ID)
+	} else {
+		found = sub.Get(args.ID)
+	}
+	if found == nil {
+		return nil, nil
+	}
+	return []any{found.RID(), found.ID(), string(found.Kind())}, nil
+}
+
+func (p *Plugin) handlePopup(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID    uint64         `json:"rid"`
+		Kind   string         `json:"kind"`
+		ID     string         `json:"id,omitempty"`
+		Window string         `json:"window,omitempty"`
+		At     *PopupPosition `json:"at,omitempty"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu popup args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil && sub != nil {
+		// Wrap submenu temporarily to popup its items.
+		temp := New(MenuOptions{
+			ID:      sub.ID(),
+			Items:   sub.Items(),
+			Backend: p.backend,
+		})
+		temp.onEmit = p.emitMenuEvent
+		defer func() { _ = temp.Destroy() }()
+		return nil, temp.PopupAt(args.Window, args.At)
+	}
+	return nil, m.PopupAt(args.Window, args.At)
+}
+
+func (p *Plugin) handleSetAsAppMenu(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID uint64 `json:"rid"`
+		ID  string `json:"id,omitempty"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu set_as_app_menu args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	m, _, err := p.lookupContainer(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		return nil, fmt.Errorf("%s: set_as_app_menu requires a top-level Menu", plugin.ErrCodeInvalidArgs)
+	}
+	return nil, m.SetAsAppMenu()
+}
+
+func (p *Plugin) handleSetAsWindowMenu(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID    uint64 `json:"rid"`
+		ID     string `json:"id,omitempty"`
+		Window string `json:"window,omitempty"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu set_as_window_menu args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	m, _, err := p.lookupContainer(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		return nil, fmt.Errorf("%s: set_as_window_menu requires a top-level Menu", plugin.ErrCodeInvalidArgs)
+	}
+	return nil, m.SetAsWindowMenu(args.Window)
+}
+
+func (p *Plugin) handleText(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID uint64 `json:"rid"`
+		ID  string `json:"id,omitempty"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu text args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	it, err := p.lookupItem(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	return it.Text(), nil
+}
+
+func (p *Plugin) handleSetText(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID  uint64  `json:"rid"`
+		ID   string  `json:"id,omitempty"`
+		Text *string `json:"text"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu set_text args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	if args.Text == nil {
+		return nil, fmt.Errorf("%s: menu set_text requires \"text\"", plugin.ErrCodeInvalidArgs)
+	}
+	it, err := p.lookupItem(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	return nil, it.SetText(*args.Text)
+}
+
+func (p *Plugin) handleIsEnabled(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID uint64 `json:"rid"`
+		ID  string `json:"id,omitempty"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu is_enabled args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	it, err := p.lookupItem(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	return it.IsEnabled(), nil
+}
+
+func (p *Plugin) handleSetEnabled(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID     uint64 `json:"rid"`
+		ID      string `json:"id,omitempty"`
+		Enabled *bool  `json:"enabled"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu set_enabled args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	if args.Enabled == nil {
+		return nil, fmt.Errorf("%s: menu set_enabled requires boolean \"enabled\"", plugin.ErrCodeInvalidArgs)
+	}
+	it, err := p.lookupItem(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	return nil, it.SetEnabled(*args.Enabled)
+}
+
+func (p *Plugin) handleIsChecked(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID uint64 `json:"rid"`
+		ID  string `json:"id,omitempty"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu is_checked args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	it, err := p.lookupItem(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	chk, ok := it.(*CheckMenuItem)
+	if !ok {
+		return nil, fmt.Errorf("%s: item rid %d is not a CheckMenuItem", plugin.ErrCodeInvalidArgs, it.RID())
+	}
+	return chk.IsChecked(), nil
+}
+
+func (p *Plugin) handleSetChecked(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID     uint64 `json:"rid"`
+		ID      string `json:"id,omitempty"`
+		Checked *bool  `json:"checked"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu set_checked args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	if args.Checked == nil {
+		return nil, fmt.Errorf("%s: menu set_checked requires boolean \"checked\"", plugin.ErrCodeInvalidArgs)
+	}
+	it, err := p.lookupItem(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	chk, ok := it.(*CheckMenuItem)
+	if !ok {
+		return nil, fmt.Errorf("%s: item rid %d is not a CheckMenuItem", plugin.ErrCodeInvalidArgs, it.RID())
+	}
+	return nil, chk.SetChecked(*args.Checked)
+}
+
+func unmarshalOptional(payload json.RawMessage, dst any) error {
+	trimmed := bytes.TrimSpace(payload)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil
+	}
+	return json.Unmarshal(trimmed, dst)
+}
+
+func normalizeItemKind(raw string) ItemKind {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "menu":
+		return KindMenu
+	case "submenu":
+		return KindSubmenu
+	case "menuitem", "menu_item", "item":
+		return KindMenuItem
+	case "check", "checkmenuitem", "check_menu_item":
+		return KindCheck
+	case "predefined", "predefinedmenuitem", "predefined_menu_item":
+		return KindPredefined
+	default:
+		return ""
+	}
+}
+
+func normalizePredefinedKind(raw string) PredefinedKind {
+	s := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(raw), "_", ""))
+	s = strings.ReplaceAll(s, "-", "")
+	switch s {
+	case "separator":
+		return PredefinedSeparator
+	case "quit":
+		return PredefinedQuit
+	case "copy":
+		return PredefinedCopy
+	case "cut":
+		return PredefinedCut
+	case "paste":
+		return PredefinedPaste
+	case "selectall":
+		return PredefinedSelectAll
+	case "undo":
+		return PredefinedUndo
+	case "redo":
+		return PredefinedRedo
+	case "minimize":
+		return PredefinedMinimize
+	case "maximize", "zoom":
+		return PredefinedMaximize
+	case "closewindow", "close":
+		return PredefinedCloseWindow
+	case "hide":
+		return PredefinedHide
+	case "hideothers":
+		return PredefinedHideOthers
+	case "showall":
+		return PredefinedShowAll
+	case "about":
+		return PredefinedAbout
+	case "fullscreen", "togglefullscreen":
+		return PredefinedFullscreen
+	default:
+		return ""
+	}
+}
+
+func decodePredefinedItemSpec(raw json.RawMessage, fallbackText string) (PredefinedKind, string) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return PredefinedSeparator, fallbackText
+	}
+	var asStr string
+	if err := json.Unmarshal(trimmed, &asStr); err == nil {
+		return normalizePredefinedKind(asStr), fallbackText
+	}
+	// Tauri v2 object form: { "About": { "name": "..." } }
+	var asMap map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &asMap); err == nil {
+		for k := range asMap {
+			if kind := normalizePredefinedKind(k); kind != "" {
+				return kind, fallbackText
+			}
+		}
+	}
+	return PredefinedSeparator, fallbackText
+}
+
+func defaultPredefinedText(kind PredefinedKind) string {
+	switch kind {
+	case PredefinedSeparator:
+		return ""
+	case PredefinedQuit:
+		return "Quit"
+	case PredefinedCopy:
+		return "Copy"
+	case PredefinedCut:
+		return "Cut"
+	case PredefinedPaste:
+		return "Paste"
+	case PredefinedSelectAll:
+		return "Select All"
+	case PredefinedUndo:
+		return "Undo"
+	case PredefinedRedo:
+		return "Redo"
+	case PredefinedMinimize:
+		return "Minimize"
+	case PredefinedMaximize:
+		return "Maximize"
+	case PredefinedCloseWindow:
+		return "Close Window"
+	case PredefinedHide:
+		return "Hide"
+	case PredefinedHideOthers:
+		return "Hide Others"
+	case PredefinedShowAll:
+		return "Show All"
+	case PredefinedAbout:
+		return "About"
+	case PredefinedFullscreen:
+		return "Toggle Full Screen"
+	default:
+		return string(kind)
+	}
+}
+
+func defaultPredefinedAccelerator(kind PredefinedKind) string {
+	switch kind {
+	case PredefinedQuit:
+		return "CommandOrControl+Q"
+	case PredefinedCopy:
+		return "CommandOrControl+C"
+	case PredefinedCut:
+		return "CommandOrControl+X"
+	case PredefinedPaste:
+		return "CommandOrControl+V"
+	case PredefinedSelectAll:
+		return "CommandOrControl+A"
+	case PredefinedUndo:
+		return "CommandOrControl+Z"
+	case PredefinedRedo:
+		return "CommandOrControl+Shift+Z"
+	case PredefinedMinimize:
+		return "CommandOrControl+M"
+	case PredefinedCloseWindow:
+		return "CommandOrControl+W"
+	case PredefinedHide:
+		return "CommandOrControl+H"
+	default:
+		return ""
+	}
+}

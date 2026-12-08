@@ -825,6 +825,16 @@ func mapTauriPermission(perm string) (gouriPlugin string, supported bool, note s
 		return "plugin:updater|check", true, "Mapped from Tauri updater permission"
 	case "window-state":
 		return "plugin:window|*", true, "Mapped from Tauri window-state permission (window plugin commands)"
+	case "tray":
+		return "plugin:tray|*", true, "Mapped from Tauri tray permission"
+	case "menu":
+		return "plugin:menu|*", true, "Mapped from Tauri menu permission"
+	case "global-shortcut":
+		return "plugin:global-shortcut|*", true, "Mapped from Tauri global-shortcut permission"
+	case "autostart":
+		return "plugin:autostart|*", true, "Mapped from Tauri autostart permission"
+	case "deep-link":
+		return "plugin:deep-link|*", true, "Mapped from Tauri deep-link permission"
 	default:
 		return "", false, fmt.Sprintf("No built-in Gouri plugin mapping for %q; review manually", perm)
 	}

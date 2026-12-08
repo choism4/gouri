@@ -89,6 +89,39 @@ import {
 import { open as shellOpen, Command } from '@gouri-apps/tauri-compat/plugin-shell';
 import { relaunch, exit } from '@gouri-apps/tauri-compat/plugin-process';
 import { check as checkUpdate, Update } from '@gouri-apps/tauri-compat/plugin-updater';
+import { TrayIcon } from '@gouri-apps/tauri-compat/tray';
+import {
+  Menu,
+  Submenu,
+  MenuItem,
+  CheckMenuItem,
+  PredefinedMenuItem,
+} from '@gouri-apps/tauri-compat/menu';
+import {
+  register as registerShortcut,
+  registerAll as registerAllShortcuts,
+  unregister as unregisterShortcut,
+  unregisterAll as unregisterAllShortcuts,
+  isRegistered as isShortcutRegistered,
+} from '@gouri-apps/tauri-compat/plugin-global-shortcut';
+import {
+  enable as enableAutostart,
+  disable as disableAutostart,
+  isEnabled as isAutostartEnabled,
+} from '@gouri-apps/tauri-compat/plugin-autostart';
+import {
+  StateFlags,
+  saveWindowState,
+  restoreState,
+  restoreStateCurrent,
+  filename as windowStateFilename,
+} from '@gouri-apps/tauri-compat/plugin-window-state';
+import {
+  getCurrent as getCurrentDeepLink,
+  onOpenUrl as onOpenDeepLinkUrl,
+  register as registerDeepLink,
+  isRegistered as isDeepLinkRegistered,
+} from '@gouri-apps/tauri-compat/plugin-deep-link';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -118,6 +151,12 @@ test('package root and subpath exports resolve cleanly', async () => {
   assert.equal(typeof compatRoot.app.getVersion, 'function');
   assert.equal(typeof compatRoot.path.sep, 'function');
   assert.equal(typeof compatRoot.dialog.open, 'function');
+  assert.equal(typeof compatRoot.tray.TrayIcon, 'function');
+  assert.equal(typeof compatRoot.menu.Menu, 'function');
+  assert.equal(typeof compatRoot.globalShortcut.register, 'function');
+  assert.equal(typeof compatRoot.autostart.enable, 'function');
+  assert.equal(typeof compatRoot.windowState.saveWindowState, 'function');
+  assert.equal(typeof compatRoot.deepLink.getCurrent, 'function');
   assert.equal(typeof compatRoot.dialog.ask, 'function');
   assert.equal(typeof compatRoot.dialog.message, 'function');
   assert.equal(typeof compatRoot.dialog.confirm, 'function');
@@ -930,6 +969,247 @@ test('plugin-os returns injected __TAURI_OS_PLUGIN_INTERNALS__ and invokes local
   assert.equal(typeof osPlugin.platform(), 'string');
   assert.equal(typeof osPlugin.family(), 'string');
 });
+
+test('tray compat routes all plugin:tray|* IPC commands and action events', async () => {
+  const calls = [];
+  const win = installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:tray|new') return [10, args.options.id || 'tray-10'];
+      if (cmd === 'plugin:tray|get_by_id') return 10;
+      return null;
+    },
+  });
+
+  const events = [];
+  const tray = await TrayIcon.new({
+    id: 'main-tray',
+    title: 'Ready',
+    tooltip: 'App Status',
+    icon: new Uint8Array([137, 80, 78, 71]),
+    iconAsTemplate: true,
+    action: (ev) => events.push(ev),
+  });
+
+  assert.equal(tray.rid, 10);
+  assert.equal(tray.id, 'main-tray');
+
+  await tray.setTitle('Busy');
+  await tray.setTooltip('Working');
+  await tray.setIcon(new Uint8Array([1, 2, 3]));
+  await tray.setIconAsTemplate(false);
+  await tray.setMenu(new Menu(42, 'ctx'));
+  await tray.setVisible(false);
+
+  const fetched = await TrayIcon.getById('main-tray');
+  assert.equal(fetched?.rid, 10);
+
+  win.dispatchEvent(
+    new CustomEvent('gouri://tauri://tray-event', {
+      detail: { id: 'main-tray', type: 'Click', button: 'Left', buttonState: 'Up' },
+    })
+  );
+  assert.equal(events.length, 1);
+  assert.equal(events[0].button, 'Left');
+
+  await tray.close();
+  assert.deepEqual(
+    calls.map((c) => c.cmd),
+    [
+      'plugin:tray|new',
+      'plugin:tray|set_title',
+      'plugin:tray|set_tooltip',
+      'plugin:tray|set_icon',
+      'plugin:tray|set_icon_as_template',
+      'plugin:tray|set_menu',
+      'plugin:tray|set_visible',
+      'plugin:tray|get_by_id',
+      'plugin:tray|remove_by_id',
+    ]
+  );
+  assert.deepEqual(calls[5].args.menu, [42, 'Menu']);
+});
+
+test('menu compat creates Menu/Submenu/MenuItem/CheckMenuItem/PredefinedMenuItem and dispatches IPC', async () => {
+  const calls = [];
+  let nextRid = 1;
+  const win = installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:menu|new') {
+        const rid = nextRid++;
+        return [rid, args.options?.id || `auto-${rid}`];
+      }
+      if (cmd === 'plugin:menu|text') return 'Open';
+      if (cmd === 'plugin:menu|is_enabled') return true;
+      if (cmd === 'plugin:menu|is_checked') return true;
+      if (cmd === 'plugin:menu|items') return [[1, 'open', 'MenuItem']];
+      if (cmd === 'plugin:menu|get') return [2, 'wrap', 'Check'];
+      return null;
+    },
+  });
+
+  const clicked = [];
+  const item = await MenuItem.new({ id: 'open', text: 'Open', action: (id) => clicked.push(id) });
+  const check = await CheckMenuItem.new({ id: 'wrap', text: 'Word Wrap', checked: true });
+  const sep = await PredefinedMenuItem.new({ item: 'Separator' });
+  const sub = await Submenu.new({ id: 'file', text: 'File', items: [item, check, sep] });
+  const root = await Menu.new({ id: 'app', items: [sub] });
+
+  await root.append(item);
+  await root.prepend(check);
+  await root.insert(sep, 1);
+  assert.equal((await root.items()).length, 1);
+  assert.equal((await root.get('wrap')) instanceof CheckMenuItem, true);
+  await root.popup({ x: 10, y: 20 });
+  await root.setAsAppMenu();
+  await root.setAsWindowMenu('main');
+  await root.remove(sep);
+
+  assert.equal(await item.text(), 'Open');
+  await item.setText('Open...');
+  assert.equal(await item.isEnabled(), true);
+  await item.setEnabled(false);
+  assert.equal(await check.isChecked(), true);
+  await check.setChecked(false);
+
+  win.dispatchEvent(
+    new CustomEvent('gouri://tauri://menu-event', { detail: { id: 'open' } })
+  );
+  assert.deepEqual(clicked, ['open']);
+  assert.equal(calls.some((c) => c.cmd === 'plugin:menu|set_as_app_menu'), true);
+  assert.equal(calls.some((c) => c.cmd === 'plugin:menu|set_checked'), true);
+});
+
+test('plugin-global-shortcut registers, dispatches tauri://global-shortcut events, and unregisters', async () => {
+  const calls = [];
+  const win = installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:global-shortcut|is_registered') return true;
+      return null;
+    },
+  });
+
+  const received = [];
+  await registerShortcut('CommandOrControl+Shift+V', (ev) => received.push(ev));
+  await registerAllShortcuts(['Alt+Space', 'Super+K'], (ev) => received.push(ev));
+  assert.equal(await isShortcutRegistered('Alt+Space'), true);
+
+  win.dispatchEvent(
+    new CustomEvent('gouri://tauri://global-shortcut', {
+      detail: { id: 1, shortcut: 'CommandOrControl+Shift+V', state: 'Pressed' },
+    })
+  );
+  assert.equal(received.length, 1);
+  assert.equal(received[0].state, 'Pressed');
+
+  await unregisterShortcut('Alt+Space');
+  await unregisterAllShortcuts();
+  assert.deepEqual(
+    calls.map((c) => c.cmd),
+    [
+      'plugin:global-shortcut|register',
+      'plugin:global-shortcut|register_all',
+      'plugin:global-shortcut|is_registered',
+      'plugin:global-shortcut|unregister',
+      'plugin:global-shortcut|unregister_all',
+    ]
+  );
+});
+
+test('plugin-autostart invokes enable, disable, and is_enabled', async () => {
+  const calls = [];
+  let enabled = false;
+  installMockWindow({
+    async invoke(cmd) {
+      calls.push(cmd);
+      if (cmd === 'plugin:autostart|enable') enabled = true;
+      if (cmd === 'plugin:autostart|disable') enabled = false;
+      if (cmd === 'plugin:autostart|is_enabled') return enabled;
+      return null;
+    },
+  });
+
+  assert.equal(await isAutostartEnabled(), false);
+  await enableAutostart();
+  assert.equal(await isAutostartEnabled(), true);
+  await disableAutostart();
+  assert.equal(await isAutostartEnabled(), false);
+  assert.deepEqual(calls, [
+    'plugin:autostart|is_enabled',
+    'plugin:autostart|enable',
+    'plugin:autostart|is_enabled',
+    'plugin:autostart|disable',
+    'plugin:autostart|is_enabled',
+  ]);
+});
+
+test('plugin-window-state exports StateFlags and invokes save/restore/filename commands', async () => {
+  assert.equal(StateFlags.SIZE, 1);
+  assert.equal(StateFlags.POSITION, 2);
+  assert.equal(StateFlags.MAXIMIZED, 4);
+  assert.equal(StateFlags.VISIBLE, 8);
+  assert.equal(StateFlags.DECORATED, 16);
+  assert.equal(StateFlags.FULLSCREEN, 32);
+  assert.equal(StateFlags.ALL, 63);
+
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:window-state|filename') return '.window-state.json';
+      return null;
+    },
+  });
+
+  await saveWindowState(StateFlags.SIZE | StateFlags.POSITION);
+  await restoreState('main', StateFlags.ALL);
+  await restoreStateCurrent();
+  assert.equal(await windowStateFilename(), '.window-state.json');
+
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:window-state|save_window_state', args: { flags: 3 } },
+    { cmd: 'plugin:window-state|restore_state', args: { label: 'main', flags: 63 } },
+    { cmd: 'plugin:window-state|restore_state_current', args: { flags: 63 } },
+    { cmd: 'plugin:window-state|filename', args: {} },
+  ]);
+});
+
+test('plugin-deep-link invokes get_current/register/is_registered and listens to deep-link://new-url', async () => {
+  const calls = [];
+  const win = installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:deep-link|get_current') return ['myapp://open/item'];
+      if (cmd === 'plugin:deep-link|is_registered') return true;
+      return null;
+    },
+  });
+
+  assert.deepEqual(await getCurrentDeepLink(), ['myapp://open/item']);
+  await registerDeepLink('myapp');
+  assert.equal(await isDeepLinkRegistered('myapp'), true);
+
+  const urls = [];
+  const unlisten = await onOpenDeepLinkUrl((u) => urls.push(u));
+  win.dispatchEvent(
+    new CustomEvent('gouri://deep-link://new-url', {
+      detail: ['myapp://oauth/callback?code=123'],
+    })
+  );
+  unlisten();
+  assert.deepEqual(urls, [['myapp://oauth/callback?code=123']]);
+  assert.deepEqual(
+    calls.map((c) => c.cmd),
+    [
+      'plugin:deep-link|get_current',
+      'plugin:deep-link|register',
+      'plugin:deep-link|is_registered',
+    ]
+  );
+});
+
 
 
 

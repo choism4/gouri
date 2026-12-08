@@ -918,6 +918,57 @@ func TestCapabilityMappingsProcessUpdaterWindowState(t *testing.T) {
 	}
 }
 
+func TestCapabilityMappingsWave1Plugins(t *testing.T) {
+	tmpDir := t.TempDir()
+	capDir := filepath.Join(tmpDir, "capabilities")
+	if err := os.MkdirAll(capDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	capJSON := `{
+  "identifier": "default",
+  "permissions": [
+    "tray:default",
+    "menu:default",
+    "global-shortcut:allow-register",
+    "autostart:allow-enable",
+    "deep-link:default"
+  ]
+}`
+	if err := os.WriteFile(filepath.Join(capDir, "default.json"), []byte(capJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	mappings, warnings, err := ScanCapabilities(tmpDir)
+	if err != nil {
+		t.Fatalf("ScanCapabilities failed: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("unexpected warnings: %v", warnings)
+	}
+
+	got := make(map[string]CapabilityMapping, len(mappings))
+	for _, m := range mappings {
+		got[m.Permission] = m
+	}
+
+	want := map[string]string{
+		"tray:default":                   "plugin:tray|*",
+		"menu:default":                   "plugin:menu|*",
+		"global-shortcut:allow-register": "plugin:global-shortcut|*",
+		"autostart:allow-enable":         "plugin:autostart|*",
+		"deep-link:default":              "plugin:deep-link|*",
+	}
+	for perm, wantPlugin := range want {
+		m, ok := got[perm]
+		if !ok {
+			t.Fatalf("missing mapping for %q", perm)
+		}
+		if !m.Supported || m.GouriPlugin != wantPlugin {
+			t.Errorf("permission %q = %+v, want supported=%v plugin=%q", perm, m, true, wantPlugin)
+		}
+	}
+}
+
 func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {

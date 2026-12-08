@@ -110,8 +110,10 @@ const tauriCompatRoot = path.resolve(__dirname, '.gouri/tauri-compat');
 // '@tauri-apps/api/webview': path.join(tauriCompatRoot, 'webview.js'),
 // '@tauri-apps/api/app': path.join(tauriCompatRoot, 'app.js'),
 // '@tauri-apps/api/path': path.join(tauriCompatRoot, 'path.js'),
+// '@tauri-apps/api/tray': path.join(tauriCompatRoot, 'tray.js'),
+// '@tauri-apps/api/menu': path.join(tauriCompatRoot, 'menu.js'),
 // '@tauri-apps/api': path.join(tauriCompatRoot, 'index.js'),
-// '@tauri-apps/plugin-dialog' | 'plugin-fs' | 'plugin-clipboard-manager' | 'plugin-clipboard' | 'plugin-shell' | 'plugin-process' | 'plugin-updater'
+// '@tauri-apps/plugin-dialog' | 'plugin-fs' | 'plugin-clipboard-manager' | 'plugin-clipboard' | 'plugin-shell' | 'plugin-process' | 'plugin-updater' | 'plugin-notification' | 'plugin-os' | 'plugin-global-shortcut' | 'plugin-autostart' | 'plugin-window-state' | 'plugin-deep-link'
 ```
 
 Mirror the exact same subpaths to `./.gouri/tauri-compat/*.d.ts` in `tsconfig.json` `compilerOptions.paths` and `file:./.gouri/tauri-compat` in `package.json`.

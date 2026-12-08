@@ -13,6 +13,12 @@ import * as process from './plugin-process.js';
 import * as updater from './plugin-updater.js';
 import * as notification from './plugin-notification.js';
 import * as os from './plugin-os.js';
+import * as tray from './tray.js';
+import * as menu from './menu.js';
+import * as globalShortcut from './plugin-global-shortcut.js';
+import * as autostart from './plugin-autostart.js';
+import * as windowState from './plugin-window-state.js';
+import * as deepLink from './plugin-deep-link.js';
 
 export {
   core,
@@ -30,6 +36,12 @@ export {
   updater,
   notification,
   os,
+  tray,
+  menu,
+  globalShortcut,
+  autostart,
+  windowState,
+  deepLink,
 };
 export declare const clipboardManager: typeof clipboard;
 
