@@ -3,6 +3,7 @@
 package menu
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -518,20 +519,45 @@ func (b *windowsBackend) DestroyMenu(handle uintptr) error {
 		}
 	}
 	b.mu.Unlock()
+	destroy := func() error {
+		if r, _, err := procDestroyMenu.Call(handle); r == 0 {
+			return fmt.Errorf("DestroyMenu(%#x): %v", handle, err)
+		}
+		return nil
+	}
 	if ok && st.hwnd != 0 {
-		// Detach first: destroying a menu that is still a window's bar leaves the
-		// window pointing at a freed handle.
-		_ = winrt.RunOnWindowThread(st.hwnd, func() {
+		// A window bar is detached and destroyed on its window's UI thread: destroying
+		// a menu that is still a window's bar leaves the window pointing at a freed handle.
+		var destroyErr error
+		runErr := winrt.RunOnWindowThread(st.hwnd, func() {
 			if winrt.AttachedMenuBar(st.hwnd) == handle {
-				_ = winrt.SetWindowMenuBar(st.hwnd, 0)
-				_ = winrt.SetWindowAccelerators(st.hwnd, menuAccelSource, nil)
+				if err := winrt.SetWindowMenuBar(st.hwnd, 0); err != nil {
+					destroyErr = err
+					return
+				}
+				if err := winrt.SetWindowAccelerators(st.hwnd, menuAccelSource, nil); err != nil {
+					destroyErr = err
+					return
+				}
 			}
+			destroyErr = destroy()
 		})
+		if runErr == nil {
+			return destroyErr
+		}
+		if !errors.Is(runErr, winrt.ErrNotGouriWindow) {
+			return runErr
+		}
+		// The window is gone; DestroyWindow already freed its bar.
+		return nil
 	}
-	if r, _, err := procDestroyMenu.Call(handle); r == 0 {
-		return fmt.Errorf("DestroyMenu(%#x): %v", handle, err)
+	// Menus that are not a window bar (popups, unattached menus) are built and
+	// tracked on the plugin UI thread, so they are destroyed there too.
+	ui, err := winui.Shared()
+	if err != nil {
+		return err
 	}
-	return nil
+	return ui.Call(destroy)
 }
 
 func formatWinMenuLabel(text, accel string) string {

@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -115,13 +116,16 @@ func WindowHWNDs() map[string]uintptr {
 	return out
 }
 
+// ErrNotGouriWindow is returned for an HWND that is not (or no longer) a live Gouri window.
+var ErrNotGouriWindow = errors.New("not a Gouri window")
+
 // RunOnWindowThread runs fn synchronously on the UI thread that owns hwnd.
 func RunOnWindowThread(hwnd uintptr, fn func()) error {
 	hwndRegistryMu.RLock()
 	w := hwndWindows[hwnd]
 	hwndRegistryMu.RUnlock()
 	if w == nil || w.app == nil {
-		return fmt.Errorf("windows: HWND %#x is not a Gouri window", hwnd)
+		return fmt.Errorf("windows: HWND %#x: %w", hwnd, ErrNotGouriWindow)
 	}
 	w.app.dispatchMainSync(fn)
 	return nil
