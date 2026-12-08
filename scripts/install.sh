@@ -8,7 +8,7 @@ set -eu
 #
 # Environment variables:
 #   GOURI_BIN_DIR  Destination directory (default: /usr/local/bin if writable, else ~/.local/bin)
-#   GOURI_VERSION  Release tag to install (default: latest, e.g. v0.2.0)
+#   GOURI_VERSION  Release tag to install (default: latest, e.g. v0.4.1)
 
 REPO="choism4/gouri"
 VERSION="${GOURI_VERSION:-latest}"

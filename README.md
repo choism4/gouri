@@ -1,6 +1,6 @@
 # <img src="docs/assets/logo.png" alt="Gouri Logo" width="56" height="56" align="middle" />&nbsp; Gouri
 
-[![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.4.0](https://img.shields.io/badge/version-v0.4.0-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#architecture) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
+[![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.4.1](https://img.shields.io/badge/version-v0.4.1-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#architecture) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
 
 **Standalone Pure Go desktop runtime — 100× lighter than Rust Tauri.** Ship native desktop apps in pure Go, not `target/`: instant compile loops, one shared `GOCACHE` across parallel worktrees, zero Cgo, raw `gouri://` binary streaming, and agent-native `--smoke-test` verification. Try the interactive [Worktree Cache & Build Calculator](https://choism4.github.io/gouri/).
 
@@ -8,7 +8,7 @@
 
 Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `AppKit`/`WKWebView` via [`ebitengine/purego`](https://github.com/ebitengine/purego), Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`/`4.0`) via `purego`. It pulls in one external Go module and needs no Rust, Xcode, MSVC, MinGW, or gcc compiler at build time. Incremental rebuilds run in `0.240 s` on the starter app (`1.44 s` on a 756-command app), and a full `vet` + `test` + live WebView IPC check finishes in under a second (`0.960 s` on macOS, `0.80 s` live smoke test on Windows).
 
-> **Status (`v0.4.0` — 3-OS Capability Isolation, WebView Hooks & Tauri v2 Superset Parity):** Real-hardware verified across **macOS** (`arm64` Apple Silicon `WKWebView`), **Windows** (`amd64` `WebView2 158.0.4370.61`), and **Linux** (`arm64` Ubuntu `WebKitGTK 4.1`) — all `CGO_ENABLED=0` pure Go powered by `Go stdlib + ebitengine/purego` (1 external dependency), with per-window/per-origin IPC capabilities (`DisableIPC` + `IPCPolicy`), 3-OS WebView navigation/download/lifecycle hooks, auto-CSP delivery, and built-in Zero-Cgo Tauri v2 plugins.
+> **Status (`v0.4.1` — 3-OS Capability Isolation, WebView Hooks & Tauri v2 Superset Parity):** Real-hardware verified across **macOS** (`arm64` Apple Silicon `WKWebView`), **Windows** (`amd64` `WebView2 158.0.4370.61`), and **Linux** (`arm64` Ubuntu `WebKitGTK 4.1`) — all `CGO_ENABLED=0` pure Go powered by `Go stdlib + ebitengine/purego` (1 external dependency), with per-window/per-origin IPC capabilities (`DisableIPC` + `IPCPolicy`), 3-OS WebView navigation/download/lifecycle hooks, auto-CSP delivery, and built-in Zero-Cgo Tauri v2 plugins.
 
 ---
 
@@ -136,7 +136,7 @@ brew install choism4/tap/gouri
 curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
 
 # Or install directly with Go on macOS, Windows, or Linux (Zero-Cgo)
-CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.0
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1
 ```
 
 Or run directly from a local clone:

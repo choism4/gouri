@@ -4,8 +4,48 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.4.1] - 2026-12-08
+
 ### Fixed
 - **macOS: in-page drag crashed the app (`pkg/runtime/darwin`).** `GouriWKWebView` drag-and-drop overrides forwarded non-file drags (e.g. HTML5 drag of a kanban card) with `purego/objc.SendSuper`, which derives the superclass from the receiver's dynamic class. Cocoa isa-swizzles live web views into runtime subclasses, so the lookup re-entered the override and recursed until the stack overflowed (`SIGSEGV`). Overrides now call `objc_msgSendSuper` with the defining class's superclass (`WKWebView`) through the new `objc.SendSuperUintptrWithID` / `objc.SendSuperBoolWithID` helpers, covered by a dynamic-subclass regression test.
+- `gouri version` now reports the current release; the CLI version constant had stayed at `v0.2.0` since v0.2.0.
+
+## [v0.4.0] - 2026-12-08
+
+### Added
+- **Per-window and per-origin IPC capabilities (`DisableIPC` + `IPCPolicy`):** IPC isolation enforced at both bridge injection and the native message handlers on all 3 OSes, with window-label, origin/URL pattern, and command allow/deny rules.
+- **3-OS WebView hooks:** `OnNavigation` (main-frame and new-window policy), per-window `UserAgent`, `OnPageLoad` (`Started`/`Finished`/`Failed`), and `OnDownload` (`DownloadRequested` with destination override or cancel, `DownloadFinished`).
+- **Automatic CSP header delivery** on HTML asset responses from `cfg.App.Security.CSP`, including custom asset providers.
+- **`plugin:opener`** (`open_url`, `open_path`, `reveal_item_in_dir`) on all 3 OSes, with JS/TS compat and `gouri migrate` aliasing.
+- **Cross-window `event.emit()` / `emitTo()`** routed through Go `plugin:event` IPC, synchronous `onCloseRequested` `preventDefault()`, and the `tauri://destroyed` lifecycle event.
+- **Declarative `WindowOptions` and native controls:** `decorations`, `alwaysOnTop`, `skipTaskbar`, `shadow`, `maximizable`, `minimizable`, `center`, `theme`, `trafficLightPosition`, `vibrancy`, `MenuItem.Checked`, `OnWebContentProcessTerminate`, `SetOnWindowFocusChanged`, `RaiseFileDescriptorLimit`, and `single_instance.RegisterAndAcquire`.
+- Public `updater.Plugin.AddPending` / `RegisterPending`.
+- Built-in `plugin:log`, native macOS `webview.setZoom`, and `Router.SetFallback`.
+- Raw binary IPC bodies and request headers, a `dpi` compat subpath, and extended `fs`/`path`/`clipboard`/`dialog`/`notification` parity.
+
+### Changed
+- `plugin:shell|open` and `plugin:opener` restrict URLs to `http://`, `https://`, and `mailto:` by default.
+- The production entry URL defaults to `gouri://localhost/` with SPA route fallback.
+- Real `CGO_ENABLED=0` `clipboard`, `shell`, and `notification` implementations on Windows and Linux replace the remaining `ERR_UNSUPPORTED` stubs.
+
+### Fixed
+- `plugin-updater.js` no longer swallows errors silently.
+- `gouri migrate` no longer flags `tauri-build` as a native-engine dependency.
+- macOS: binary IPC decoding, raw body encoding, and headers are wired in the default internals script.
+
+## [v0.3.0] - 2026-12-08
+
+### Added
+- **3-OS runtime parity:** `WithOnWindowCloseRequested`, `WithOnExitRequested`, `WithOnReopen`, `WithOnOpenURLs`, a multi-window registry (`NewWindow`/`Windows`/`GetWindow`), native file drag-and-drop (`tauri://drag-*`), extended `plugin:window|*` methods, and `tauri://focus`/`blur`/`resize`/`move` events on macOS, Windows, and Linux.
+- **Built-in Zero-Cgo plugins:** `tray`, `menu`, `global_shortcut`, `autostart`, `window_state`, `deep_link`, `os`, `notification`, `single_instance`, `sql` (`database/sql` bridge), `fs` (`copyFile` and scoped `watch`/`watchImmediate`/`unwatch`), and `pkg/ipc.Channel` streaming.
+- **`pkg/plugin/updater`:** Pure Go BLAKE2b-512 + Minisign Ed25519 signature verification with atomic macOS `.app` bundle swap, rollback, and relaunch.
+- **`gouri build` release packaging:** `bundle.resources`, `bundle.macOS.infoPlist`, `bundle.macOS.frameworks` (versioned `.dylib` symlinks preserved), Hardened Runtime signing (`--sign-identity`, `--entitlements`, `--hardened-runtime`), `--dmg`, and `--notarize`.
+- `gouri migrate` imports `resources`, `frameworks`, `signingIdentity`, `entitlements`, `CFBundleURLTypes`, and updater `pubkey`/`endpoints` from `tauri.conf.json`.
+- macOS `SetActivationPolicy`, `SetTrafficLightPosition`, and `plugin:window|set_theme`.
+- GitHub Pages landing site and social preview.
+
+### Fixed
+- macOS: the main OS thread is locked in package `init()` to prevent a dispatch deadlock before `Run()`.
 
 ## [v0.2.0] - 2026-12-07
 
