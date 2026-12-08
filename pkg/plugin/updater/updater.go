@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -216,11 +217,15 @@ func WithInstaller(fn InstallerFunc) Option {
 	}
 }
 
-// WithoutSignatureVerification lets Download accept artifacts when no Minisign public
-// key is configured. By default, like Tauri (whose updater config requires pubkey),
-// downloads are refused without a key so an unsigned artifact is never installed.
-// Use this only when the InstallerFunc performs its own authenticity check; a
-// manifest sha256 alone comes from the same server as the artifact and proves nothing.
+// WithoutSignatureVerification is UNSAFE. It lets Download accept artifacts when no
+// Minisign public key is configured, so anyone who controls the update endpoint, its
+// DNS, or the download host can make the app install arbitrary code.
+//
+// tauri-plugin-updater has no unsigned mode: its config requires pubkey and every
+// update is signature-verified. Gouri matches that by default and refuses downloads
+// without a key. This option exists only for embedders whose InstallerFunc performs
+// its own authenticity check; a manifest sha256 alone comes from the same server as
+// the artifact and proves nothing. New logs a warning whenever it is used.
 func WithoutSignatureVerification() Option {
 	return func(p *Plugin) {
 		p.allowUnsigned = true
@@ -333,6 +338,10 @@ func New(opts ...Option) *Plugin {
 		if opt != nil {
 			opt(p)
 		}
+	}
+	if p.allowUnsigned {
+		slog.Warn("updater_signature_verification_disabled",
+			"warning", "WithoutSignatureVerification is set: updates without a Minisign signature will be accepted; the installer must verify authenticity itself")
 	}
 	return p
 }

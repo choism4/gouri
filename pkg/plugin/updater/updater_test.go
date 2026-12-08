@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -346,5 +347,21 @@ func TestInstallWithoutInstallerIsAnError(t *testing.T) {
 	err := p.Install(context.Background(), rid)
 	if err == nil || !strings.Contains(err.Error(), "ERR_UNSUPPORTED") {
 		t.Fatalf("Install without an installer = %v, want ERR_UNSUPPORTED", err)
+	}
+}
+
+func TestWithoutSignatureVerificationLogsWarning(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(prev)
+
+	updater.New(updater.WithCurrentVersion("1.0.0"))
+	if buf.Len() != 0 {
+		t.Fatalf("unexpected log output for a verifying updater: %s", buf.String())
+	}
+	updater.New(updater.WithoutSignatureVerification())
+	if out := buf.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, "updater_signature_verification_disabled") {
+		t.Fatalf("WithoutSignatureVerification did not log a warning, got %q", out)
 	}
 }
