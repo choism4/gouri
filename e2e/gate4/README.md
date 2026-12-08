@@ -84,6 +84,13 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestDragRegionMovesWindow` | press on an element whose `mousedown` calls `start_dragging`, drag, release | the window's content area moves with the pointer |
 | `TestCloseButtonRequestsClose` | title-bar close button (macOS, Windows) or the window manager's `Alt+F4` (Linux) on the second window | `tauri://close-requested` reaches the listening page, the window stays until the page destroys it, main survives |
 | `TestCrossOriginIframeCannotInvoke` | none | a `data:` (opaque-origin) frame posting an app-command call straight to the native message handler does not run it |
+| `TestTrayClickEmitsClickAndOpensMenu` (macOS) | left click on the menu bar tray icon, Down/Return | tray `Click` with position and rect, and the menu opens (its item is chosen) |
+| `TestTrayLeftClickWithoutMenuThenRightClickMenu` (macOS) | left then right click on the tray icon | `showMenuOnLeftClick=false`: left click emits `Click` only; right click emits `Click` and opens the menu |
+| `TestTrayMenuWorksAfterRebuild` (macOS) | open the tray menu after it was rebuilt, choose items | menu events delivered, process alive (crashed before #8) |
+| `TestTrayCheckItemToggles` (macOS) | choose the tray menu's check item twice | checked state toggles on, then off |
+| `TestTrayHoverEnterMoveLeave` (macOS) | pointer onto, across and off the tray icon | tray `Enter`, `Move`, `Leave` |
+| `TestGlobalShortcutPressReleaseOrder` (macOS) | Ctrl+Alt+Shift+Cmd+F12 ten times | `Pressed`/`Released` strictly alternating, no duplicates |
+| `TestGlobalShortcutExtendedKeys` (macOS) | Ctrl+Alt+Shift+Cmd+F13 and +Numpad7 | each registers and fires `Pressed`, `Released` |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
 ## Coordinates

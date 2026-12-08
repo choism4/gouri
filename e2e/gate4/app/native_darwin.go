@@ -84,3 +84,34 @@ func (h *harness) closeButton(label string) (x, y float64, err error) {
 	})
 	return x, y, err
 }
+
+// trayRect returns the app's status bar item (the tray icon) in Quartz global
+// coordinates. The status item lives in its own NSStatusBarWindow, which is one of
+// the app's windows; the harness creates at most one tray icon.
+func (h *harness) trayRect() (x, y, w, hgt float64, err error) {
+	err = errors.New("no status bar window: create the tray first")
+	objc.DispatchMainSync(func() {
+		app := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+		windows := app.Send(objc.Sel("windows"))
+		n := objc.SendUintptr(windows, objc.Sel("count"))
+		for i := uintptr(0); i < n; i++ {
+			win := windows.Send(objc.Sel("objectAtIndex:"), i)
+			cls := objc.GoString(win.Send(objc.Sel("className")))
+			if cls != "NSStatusBarWindow" {
+				continue
+			}
+			frame := objc.SendRect(win, objc.Sel("frame"))
+			if frame.Size.Width <= 0 {
+				continue
+			}
+			screens := pureobjc.ID(objc.Class("NSScreen")).Send(objc.Sel("screens"))
+			primary := screens.Send(objc.Sel("firstObject"))
+			ph := objc.SendRect(primary, objc.Sel("frame")).Size.Height
+			x, y = frame.Origin.X, ph-(frame.Origin.Y+frame.Size.Height)
+			w, hgt = frame.Size.Width, frame.Size.Height
+			err = nil
+			return
+		}
+	})
+	return x, y, w, hgt, err
+}
