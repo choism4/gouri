@@ -98,8 +98,8 @@ func TestFileDropFromOS(t *testing.T) {
 // tauri://drag-* event is emitted.
 func TestFileDropDragDropDisabled(t *testing.T) {
 	guitest.Require(t)
-	if runtime.GOOS != "darwin" {
-		t.Skip("dragDropEnabled: false is implemented for macOS in this scenario; extend it when the Windows and Linux runtimes honour the option")
+	if runtime.GOOS == "linux" {
+		t.Skip("dragDropEnabled: false is implemented for macOS and Windows in this scenario; extend it when the Linux runtime honours the option")
 	}
 	a := LaunchWithArgs(t, "-drag-drop-disabled")
 	file := filepath.Join(a.WorkDir, "dom-dropped-file.txt")
