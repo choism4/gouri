@@ -60,6 +60,8 @@ type harness struct {
 
 	pendingMu sync.Mutex
 	pending   map[int64]chan json.RawMessage
+
+	plugins pluginFixtures
 }
 
 func (h *harness) write(v any) {
@@ -147,6 +149,9 @@ func (h *harness) pageCall(id int64, label, op string, args json.RawMessage) (js
 //	windows     open window labels
 //	set-position / set-size  runtime SetWindowPosition / SetWindowSize with args.x,y / args.w,h
 //	open-window  a further window on the main page: args.label, args.dragDropEnabled
+//	tray-create(args.showMenuOnLeftClick) / tray-rect / tray-set-left-menu(args.on) /
+//	tray-prepend(args.id,text) / tray-check-state / shortcut-register / shortcut-unregister(args.shortcut)
+//	                                         tray and global-shortcut fixtures (plugins.go)
 func (h *harness) handleCommand(cmd command) (any, error) {
 	label := cmd.Label
 	if label == "" {
@@ -235,6 +240,9 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 		}()
 		return nil, nil
 	default:
+		if out, ok, err := h.pluginOp(cmd.Op, cmd.Args); ok {
+			return out, err
+		}
 		return nil, fmt.Errorf("unknown op %q", cmd.Op)
 	}
 }

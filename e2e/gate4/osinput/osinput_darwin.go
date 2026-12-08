@@ -35,6 +35,8 @@ const (
 	cgEventFlagMaskControl   = 0x00040000
 	cgEventFlagMaskAlternate = 0x00080000
 	cgEventFlagMaskCommand   = 0x00100000
+	cgEventFlagMaskNumPad    = 0x00200000
+	cgEventFlagMaskFn        = 0x00800000
 )
 
 var (
@@ -150,7 +152,11 @@ func (d *darwinInjector) post(ev uintptr) error {
 	if ev == 0 {
 		return fmt.Errorf("CGEvent creation returned NULL")
 	}
-	cgEventSetFlags(ev, d.flags())
+	return d.postWithFlags(ev, d.flags())
+}
+
+func (d *darwinInjector) postWithFlags(ev uintptr, flags uint64) error {
+	cgEventSetFlags(ev, flags)
 	cgEventPost(cgHIDEventTap, ev)
 	cfRelease(ev)
 	return nil
@@ -236,6 +242,7 @@ var macKeyCodes = map[rune]uint16{
 var macNamedKeys = map[Key]uint16{
 	KeyReturn: 36, KeyTab: 48, KeySpace: 49, KeyBackspace: 51, KeyEscape: 53,
 	KeyLeft: 123, KeyRight: 124, KeyF11: 103, KeyF4: 118,
+	KeyUp: 126, KeyDown: 125, KeyF12: 111, KeyF13: 105, KeyNumpad7: 89,
 }
 
 var macModKeys = []struct {
@@ -243,8 +250,27 @@ var macModKeys = []struct {
 	code uint16
 }{{Meta, 55}, {Shift, 56}, {Alt, 58}, {Ctrl, 59}}
 
+// keyExtraFlags are the flags a real keyboard puts on key events beyond the held
+// modifiers: function keys carry Fn, arrow keys Fn and NumericPad, keypad keys
+// NumericPad. Carbon hot keys on F-keys do not fire for key events without Fn.
+func keyExtraFlags(code uint16) uint64 {
+	switch code {
+	case 122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90:
+		return cgEventFlagMaskFn // F1-F20
+	case 123, 124, 125, 126:
+		return cgEventFlagMaskFn | cgEventFlagMaskNumPad // arrows
+	case 65, 67, 69, 71, 75, 76, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92:
+		return cgEventFlagMaskNumPad // keypad
+	}
+	return 0
+}
+
 func (d *darwinInjector) key(code uint16, down bool) error {
-	return d.post(cgEventCreateKeyboardEvent(d.src, code, down))
+	ev := cgEventCreateKeyboardEvent(d.src, code, down)
+	if ev == 0 {
+		return d.post(ev)
+	}
+	return d.postWithFlags(ev, d.flags()|keyExtraFlags(code))
 }
 
 func (d *darwinInjector) withMods(m Mod, fn func() error) error {

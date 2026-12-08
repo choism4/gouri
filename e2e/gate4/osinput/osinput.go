@@ -49,6 +49,11 @@ const (
 	KeyRight     Key = "Right"
 	KeyF11       Key = "F11"
 	KeyF4        Key = "F4"
+	KeyUp        Key = "Up"
+	KeyDown      Key = "Down"
+	KeyF12       Key = "F12"
+	KeyF13       Key = "F13"
+	KeyNumpad7   Key = "Numpad7"
 )
 
 // ErrNotPermitted reports that the OS refuses synthetic input for this process

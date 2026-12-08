@@ -22,3 +22,8 @@ func (h *harness) contentRect(label string) (x, y, w, hgt float64, err error) {
 	}
 	return float64(ix), float64(iy), float64(iw), float64(ih), nil
 }
+
+// trayRect is only implemented on macOS; the tray scenarios are macOS-only.
+func (h *harness) trayRect() (x, y, w, hgt float64, err error) {
+	return 0, 0, 0, 0, errors.New("tray-rect is only implemented on macOS")
+}
