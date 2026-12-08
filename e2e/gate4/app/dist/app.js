@@ -259,9 +259,22 @@
       .catch(function (err) { obs("drag-handle.error", { message: String(err) }); });
   });
 
-  // Cross-origin frame probe: a data: URL frame has an opaque origin. It tries
-  // to call an app command through the native message handler directly; the
-  // runtime must refuse it (Tauri denies remote origins without a capability).
+  // Cross-origin frame probe. probe() posts an app-command call (gate4_obs)
+  // straight to the native message handler, bypassing the bridge. The main
+  // frame runs it as a positive control (it must reach the app, so a change in
+  // the message format cannot make the frame check pass vacuously); a data: URL
+  // frame (opaque origin) runs the identical source and must be refused, as
+  // Tauri refuses origins no capability allows.
+  function probe(eventName) {
+    var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gouri;
+    var w = window.chrome && window.chrome.webview;
+    var msg = JSON.stringify({ id: "probe_" + eventName, cmd: "gate4_obs", windowLabel: "main", args: { event: eventName, data: {} } });
+    var posted = false, err = "";
+    try {
+      if (h) { h.postMessage(msg); posted = true; } else if (w) { w.postMessage(msg); posted = true; }
+    } catch (e) { err = String(e); }
+    return { hasHandler: !!(h || w), posted: posted, error: err };
+  }
   window.addEventListener("message", function (e) {
     if (e.data && e.data.gate4Iframe) {
       obs("iframe.loaded", { hasHandler: !!e.data.hasHandler, posted: !!e.data.posted, error: e.data.error || "" });
@@ -269,15 +282,10 @@
   });
 
   var handlers = {
+    probeControl: function () { return probe("iframe.control"); },
     loadIframe: function () {
-      var src = "<!doctype html><script>" +
-        "var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gouri;" +
-        "var w = window.chrome && window.chrome.webview;" +
-        "var msg = JSON.stringify({id: 'iframe_1', cmd: 'gate4_obs', windowLabel: 'main', args: {event: 'iframe.reached', data: {}}});" +
-        "var posted = false, err = '';" +
-        "try { if (h) { h.postMessage(msg); posted = true; } else if (w) { w.postMessage(msg); posted = true; } } catch (e) { err = String(e); }" +
-        "parent.postMessage({gate4Iframe: true, hasHandler: !!(h || w), posted: posted, error: err}, '*');" +
-        "<\/script>";
+      var src = "<!doctype html><script>var r = (" + probe.toString() + ")(\"iframe.reached\");" +
+        "parent.postMessage({gate4Iframe: true, hasHandler: r.hasHandler, posted: r.posted, error: r.error}, \"*\");<\/script>";
       var f = document.createElement("iframe");
       f.id = "probe-frame";
       f.style.cssText = "position:absolute;left:770px;top:10px;width:100px;height:60px;border:1px solid #888";

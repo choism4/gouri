@@ -703,10 +703,24 @@ func TestCloseButtonRequestsClose(t *testing.T) {
 // TestCrossOriginIframeCannotInvoke loads a frame with an opaque (data:) origin
 // that posts an app-command call straight to the native message handler. Like
 // Tauri, the runtime must not run commands for an origin no capability allows.
+// The app's own frame first posts the identical message as a positive control.
 func TestCrossOriginIframeCannotInvoke(t *testing.T) {
 	guitest.Require(t)
 	a := LaunchWithoutInput(t)
+	// Positive control: the same raw message from the app's own frame must run,
+	// otherwise the frame check below would pass for the wrong reason.
 	since := a.Mark()
+	var control struct {
+		HasHandler, Posted bool
+		Error              string
+	}
+	a.Page("main", "probeControl", nil, &control)
+	if !control.HasHandler || !control.Posted {
+		t.Fatalf("positive control could not post to the native message handler: %+v", control)
+	}
+	a.WaitObsSince(since, "", "iframe.control", nil, 5*time.Second)
+
+	since = a.Mark()
 	a.Page("main", "loadIframe", nil, nil)
 	loaded := a.WaitObsSince(since, "main", "iframe.loaded", nil, 10*time.Second)
 	t.Logf("frame probe: %s", loaded)
