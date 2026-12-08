@@ -235,6 +235,12 @@ type nativeLibs struct {
 	gtkSeparatorMenuItemNew               func() uintptr
 	gtkMenuItemSetSubmenu                 func(item uintptr, submenu uintptr)
 	gtkMenuShellAppend                    func(shell uintptr, child uintptr)
+	gtkAccelGroupNew                      func() uintptr
+	gtkWindowAddAccelGroup                func(window uintptr, group uintptr)
+	gtkAcceleratorParse                   func(accel string, key *uint32, mods *uint32)
+	gtkWidgetAddAccelerator               func(widget uintptr, signal string, group uintptr, key uint32, mods uint32, flags int32)
+	gtkBinGetChild                        func(bin uintptr) uintptr
+	gtkAccelLabelSetAccel                 func(label uintptr, key uint32, mods uint32)
 
 	// WebKit2GTK
 	webkitWebContextGetDefault                          func() uintptr
@@ -255,6 +261,7 @@ type nativeLibs struct {
 	webkitWebViewRunJavaScript                          func(wv uintptr, script string, cancellable uintptr, cb uintptr, userData uintptr)
 	webkitWebViewGetSettings                            func(wv uintptr) uintptr
 	webkitWebViewGetURI                                 func(wv uintptr) string
+	webkitWebViewExecuteEditingCommand                  func(wv uintptr, command string)
 	webkitWebViewSetBackgroundColor                     func(wv uintptr, rgba *gdkRGBA)
 	webkitSettingsSetEnableJavaScript                   func(settings uintptr, enabled int32)
 	webkitSettingsSetEnableDeveloperExtras              func(settings uintptr, enabled int32)
@@ -525,6 +532,12 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gtkSeparatorMenuItemNew, r.GTK, "gtk_separator_menu_item_new")
 	bindOptional(&l.gtkMenuItemSetSubmenu, r.GTK, "gtk_menu_item_set_submenu")
 	bindOptional(&l.gtkMenuShellAppend, r.GTK, "gtk_menu_shell_append")
+	bindOptional(&l.gtkAccelGroupNew, r.GTK, "gtk_accel_group_new")
+	bindOptional(&l.gtkWindowAddAccelGroup, r.GTK, "gtk_window_add_accel_group")
+	bindOptional(&l.gtkAcceleratorParse, r.GTK, "gtk_accelerator_parse")
+	bindOptional(&l.gtkWidgetAddAccelerator, r.GTK, "gtk_widget_add_accelerator")
+	bindOptional(&l.gtkBinGetChild, r.GTK, "gtk_bin_get_child")
+	bindOptional(&l.gtkAccelLabelSetAccel, r.GTK, "gtk_accel_label_set_accel")
 
 	// WebKit2GTK required symbols
 	for _, req := range []struct {
@@ -565,6 +578,7 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.webkitSecurityManagerRegisterURISchemeAsCORSEnabled, r.WebKit, "webkit_security_manager_register_uri_scheme_as_cors_enabled")
 	bindOptional(&l.webkitWebViewGetSettings, r.WebKit, "webkit_web_view_get_settings")
 	bindOptional(&l.webkitWebViewGetURI, r.WebKit, "webkit_web_view_get_uri")
+	bindOptional(&l.webkitWebViewExecuteEditingCommand, r.WebKit, "webkit_web_view_execute_editing_command")
 	bindOptional(&l.webkitWebViewSetBackgroundColor, r.WebKit, "webkit_web_view_set_background_color")
 	bindOptional(&l.webkitSettingsSetEnableJavaScript, r.WebKit, "webkit_settings_set_enable_javascript")
 	bindOptional(&l.webkitSettingsSetEnableDeveloperExtras, r.WebKit, "webkit_settings_set_enable_developer_extras")

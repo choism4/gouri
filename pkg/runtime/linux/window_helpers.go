@@ -16,6 +16,9 @@ const (
 	gdkWindowStateSticky     uint32 = 1 << 3
 	gdkWindowStateFullscreen uint32 = 1 << 4
 
+	// GTK_ACCEL_VISIBLE: show the accelerator in the menu item label.
+	gtkAccelVisible int32 = 1 << 0
+
 	// GLib G_TYPE_BOOLEAN fundamental type (5 << 2 = 20).
 	gTypeBoolean uintptr = 5 << 2
 )

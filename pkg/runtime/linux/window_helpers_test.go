@@ -139,3 +139,34 @@ func TestGeometryScaleConversions(t *testing.T) {
 		t.Fatalf("zero scale must fall back to 1, got %d", got)
 	}
 }
+
+func TestGTKMenuItemAccelerator(t *testing.T) {
+	for _, tc := range []struct {
+		role, accel string
+		want        string
+		register    bool
+	}{
+		{"", "CmdOrCtrl+Shift+K", "<Control><Shift>k", true},
+		{"undo", "", "<Control>z", true},
+		{"redo", "", "<Control>y", true},
+		{"copy", "", "<Control>c", false},
+		{"paste", "CmdOrCtrl+V", "<Control>v", false},
+		{"selectall", "", "<Control>a", false},
+		{"quit", "CmdOrCtrl+Q", "<Control>q", true},
+		{"quit", "", "", false},
+		{"", "", "", false},
+	} {
+		got, register := gtkMenuItemAccelerator(tc.role, tc.accel)
+		if got != tc.want || register != tc.register {
+			t.Fatalf("gtkMenuItemAccelerator(%q, %q) = (%q, %v), want (%q, %v)", tc.role, tc.accel, got, register, tc.want, tc.register)
+		}
+	}
+	for role, cmd := range map[string]string{"undo": "Undo", "redo": "Redo", "cut": "Cut", "copy": "Copy", "paste": "Paste", "selectall": "SelectAll"} {
+		if got, ok := gtkEditingCommand(role); !ok || got != cmd {
+			t.Fatalf("gtkEditingCommand(%q) = (%q, %v), want %q", role, got, ok, cmd)
+		}
+	}
+	if _, ok := gtkEditingCommand("quit"); ok {
+		t.Fatalf("quit is not an editing command")
+	}
+}

@@ -47,6 +47,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunDropTargetsChild())
 	case "geometry":
 		os.Exit(linuxrt.RunGeometryChild())
+	case "menu_accel":
+		os.Exit(linuxrt.RunMenuAcceleratorChild())
 	default:
 		os.Exit(m.Run())
 	}
@@ -129,6 +131,17 @@ func TestLinuxWindowGeometryIsPhysicalPixels(t *testing.T) {
 	out, err := runLinuxChild(t, "geometry", "GDK_SCALE=2")
 	if err != nil || !strings.Contains(out, "GEOMETRY_OK") {
 		t.Fatalf("window geometry does not follow the physical pixel contract (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxMenuAcceleratorsAndEditRoles covers menu accelerators (custom
+// items fire through the window's GtkAccelGroup) and edit roles (Undo runs
+// WebKit's editing command; Copy leaves Ctrl+C to the web view).
+func TestLinuxMenuAcceleratorsAndEditRoles(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "menu_accel")
+	if err != nil || !strings.Contains(out, "MENU_ACCEL_OK") {
+		t.Fatalf("menu accelerators / edit roles are broken (err=%v):\n%s", err, out)
 	}
 }
 

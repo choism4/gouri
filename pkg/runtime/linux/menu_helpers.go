@@ -142,3 +142,61 @@ func normalizeGTKKeyName(token string) string {
 	}
 	return t
 }
+
+// gtkEditingCommand maps an edit menu role to the WebKit editing command the
+// item runs on its window's web view. GTK 3 has no undo/redo key binding for
+// a web view and no action for edit menu items, so muda runs
+// webkit_web_view_execute_editing_command for all of them.
+func gtkEditingCommand(role string) (string, bool) {
+	switch role {
+	case "undo":
+		return "Undo", true
+	case "redo":
+		return "Redo", true
+	case "cut":
+		return "Cut", true
+	case "copy":
+		return "Copy", true
+	case "paste":
+		return "Paste", true
+	case "selectall":
+		return "SelectAll", true
+	}
+	return "", false
+}
+
+// gtkMenuItemAccelerator returns the GTK accelerator for a menu item and
+// whether it must be registered on the window's accel group. Copy, Cut, Paste
+// and SelectAll only display their accelerator: the web view already handles
+// those keys, and a registered accelerator would re-activate the item for the
+// key sequence it sends (muda's predefined edit items do the same). Undo and
+// Redo have no web view key binding on GTK 3, so they are registered.
+func gtkMenuItemAccelerator(role, accelerator string) (gtkAccel string, register bool) {
+	if strings.TrimSpace(accelerator) == "" {
+		switch role {
+		case "undo":
+			accelerator = "CmdOrCtrl+Z"
+		case "redo":
+			accelerator = "CmdOrCtrl+Y"
+		case "cut":
+			accelerator = "CmdOrCtrl+X"
+		case "copy":
+			accelerator = "CmdOrCtrl+C"
+		case "paste":
+			accelerator = "CmdOrCtrl+V"
+		case "selectall":
+			accelerator = "CmdOrCtrl+A"
+		case "minimize":
+			accelerator = "CmdOrCtrl+M"
+		}
+	}
+	gtkAccel = parseGTKAccelerator(accelerator)
+	if gtkAccel == "" {
+		return "", false
+	}
+	switch role {
+	case "cut", "copy", "paste", "selectall":
+		return gtkAccel, false
+	}
+	return gtkAccel, true
+}

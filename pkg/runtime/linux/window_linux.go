@@ -2232,7 +2232,14 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if len(menuItems) > 0 && l.gtkMenuBarNew != nil {
 		vbox := l.gtkBoxNew(gtkOrientationVertical, 0)
 		if vbox != 0 {
-			menuBar, actionIDs := a.buildGTKMenuBarOnMain(w, menuItems)
+			var accelGroup uintptr
+			if l.gtkAccelGroupNew != nil && l.gtkWindowAddAccelGroup != nil {
+				if accelGroup = l.gtkAccelGroupNew(); accelGroup != 0 {
+					l.gtkWindowAddAccelGroup(gtkWin, accelGroup)
+					l.gObjectUnref(accelGroup) // the window holds its own reference
+				}
+			}
+			menuBar, actionIDs := a.buildGTKMenuBarOnMain(w, menuItems, accelGroup)
 			w.menuActionIDs = actionIDs
 			if menuBar != 0 {
 				l.gtkBoxPackStart(vbox, menuBar, 0, 0, 0)

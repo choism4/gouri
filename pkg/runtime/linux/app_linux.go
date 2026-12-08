@@ -455,7 +455,9 @@ func (a *App) SetMenu(items []core.MenuItem) error {
 	return nil
 }
 
-func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem) (uintptr, []uintptr) {
+// buildGTKMenuBarOnMain builds the window's menu bar. Item accelerators are
+// registered on accelGroup, which the caller attaches to the GtkWindow.
+func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem, accelGroup uintptr) (uintptr, []uintptr) {
 	l := a.libs
 	if l.gtkMenuBarNew == nil || l.gtkMenuNew == nil || l.gtkMenuItemNewWithLabel == nil ||
 		l.gtkMenuItemSetSubmenu == nil || l.gtkMenuShellAppend == nil {
@@ -464,6 +466,29 @@ func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem) (uintptr, 
 	menuBar := l.gtkMenuBarNew()
 	if menuBar == 0 {
 		return 0, nil
+	}
+	setAccelerator := func(item uintptr, role, accelerator string) {
+		gtkAccel, register := gtkMenuItemAccelerator(role, accelerator)
+		if gtkAccel == "" || l.gtkAcceleratorParse == nil {
+			return
+		}
+		var key, mods uint32
+		l.gtkAcceleratorParse(gtkAccel, &key, &mods)
+		if key == 0 {
+			a.Logger().Warn("menu_accelerator_invalid", "accelerator", accelerator)
+			return
+		}
+		if register {
+			if accelGroup != 0 && l.gtkWidgetAddAccelerator != nil {
+				l.gtkWidgetAddAccelerator(item, "activate", accelGroup, key, mods, gtkAccelVisible)
+			}
+			return
+		}
+		if l.gtkBinGetChild != nil && l.gtkAccelLabelSetAccel != nil {
+			if label := l.gtkBinGetChild(item); label != 0 {
+				l.gtkAccelLabelSetAccel(label, key, mods)
+			}
+		}
 	}
 
 	var actionIDs []uintptr
@@ -505,6 +530,9 @@ func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem) (uintptr, 
 			}
 			if !spec.IsEnabled() && l.gtkWidgetSetSensitive != nil {
 				l.gtkWidgetSetSensitive(item, 0)
+			}
+			if len(spec.Submenu) == 0 {
+				setAccelerator(item, roleNorm, spec.Accelerator)
 			}
 
 			if len(spec.Submenu) > 0 {
@@ -561,6 +589,15 @@ func (a *App) dispatchMenuAction(b menuActionBinding) {
 	case "togglefullscreen":
 		if b.win != nil && b.win.gtkWin != 0 && a.libs.gtkWindowFullscreen != nil {
 			a.libs.gtkWindowFullscreen(b.win.gtkWin)
+		}
+		return
+	}
+	if cmd, ok := gtkEditingCommand(b.role); ok {
+		if b.win == nil || a.libs.webkitWebViewExecuteEditingCommand == nil {
+			return
+		}
+		if _, wv, live := b.win.liveHandles(); live && wv != 0 {
+			a.libs.webkitWebViewExecuteEditingCommand(wv, cmd)
 		}
 		return
 	}

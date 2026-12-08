@@ -3,6 +3,8 @@
 package linux
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"runtime"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/ebitengine/purego"
 )
 
@@ -384,5 +387,134 @@ func RunGeometryChild() int {
 		return 1
 	}
 	fmt.Println("GEOMETRY_OK")
+	return 0
+}
+
+type testAssets map[string]string
+
+func (m testAssets) ServeAsset(p string) ([]byte, string, error) {
+	body, ok := m[p]
+	if !ok {
+		return nil, "", os.ErrNotExist
+	}
+	return []byte(body), "text/html; charset=utf-8", nil
+}
+
+// RunMenuAcceleratorChild is a child-process scenario for the external
+// TestMain. It drives the window's accel groups the way GTK does for a key
+// press (gtk_accel_groups_activate) and checks that a custom accelerator
+// reaches the menu handler, that the Undo role undoes typing in a focused
+// input through WebKit's editing commands, and that Copy is not registered as
+// an accelerator (the web view already owns Ctrl+C).
+func RunMenuAcceleratorChild() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	menuIDs := make(chan string, 4)
+	app, err := NewApp(
+		WithSmokeTest(30*time.Second),
+		WithInitScript(ipc.BridgeScript()),
+		WithAssetProvider("gouri", testAssets{"index.html": `<!doctype html><html><body><input id="i">
+<script>
+addEventListener("load", function () {
+  var i = document.getElementById("i");
+  i.focus();
+  document.execCommand("insertText", false, "hello");
+  window.__TAURI_INTERNALS__.invoke("ready", { v: i.value });
+});
+</script></body></html>`}),
+		WithMenu([]core.MenuItem{
+			{Label: "File", Submenu: []core.MenuItem{{ID: "custom.k", Label: "Custom", Accelerator: "CmdOrCtrl+Shift+K"}}},
+			{Label: "Edit", Submenu: []core.MenuItem{{Role: "undo", Label: "Undo"}, {Role: "redo", Label: "Redo"}, {Role: "copy", Label: "Copy"}}},
+		}),
+		WithMenuHandler(func(id string) { menuIDs <- id }),
+	)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "new app:", err)
+		return 2
+	}
+	var activate func(object uintptr, key uint32, mods uint32) int32
+	purego.RegisterLibFunc(&activate, app.libs.resolved.GTK, "gtk_accel_groups_activate")
+	const (
+		gdkShiftMask     = 1 << 0
+		gdkControlMask   = 1 << 2
+		keyC, keyK, keyZ = 0x063, 0x06b, 0x07a
+	)
+
+	var w *Window
+	failures := 0
+	fail := func(format string, args ...any) {
+		failures++
+		fmt.Printf("MENU_FAIL: "+format+"\n", args...)
+	}
+	reported := make(chan string, 1)
+	app.Bind("report", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var args struct {
+			V string `json:"v"`
+		}
+		_ = json.Unmarshal(raw, &args)
+		reported <- args.V
+		return nil, nil
+	})
+	app.Bind("ready", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var args struct {
+			V string `json:"v"`
+		}
+		_ = json.Unmarshal(raw, &args)
+		go func() {
+			defer app.Quit()
+			if args.V != "hello" {
+				fail("page did not type into the input: %q", args.V)
+				return
+			}
+			var handled int32
+			DispatchMainSync(func() { handled = activate(w.NativeHandle(), keyK, gdkControlMask|gdkShiftMask) })
+			if handled == 0 {
+				fail("Ctrl+Shift+K was not handled by the window's accel groups")
+			}
+			select {
+			case id := <-menuIDs:
+				if id != "custom.k" {
+					fail("menu handler got %q, want custom.k", id)
+				}
+			case <-time.After(3 * time.Second):
+				fail("menu handler not called for Ctrl+Shift+K")
+			}
+			DispatchMainSync(func() { handled = activate(w.NativeHandle(), keyC, gdkControlMask) })
+			if handled != 0 {
+				fail("Ctrl+C must stay with the web view, but the Copy item registered it")
+			}
+			DispatchMainSync(func() { handled = activate(w.NativeHandle(), keyZ, gdkControlMask) })
+			if handled == 0 {
+				fail("Ctrl+Z was not handled by the window's accel groups")
+			}
+			time.Sleep(300 * time.Millisecond)
+			_ = w.Eval(`window.__TAURI_INTERNALS__.invoke("report", { v: document.getElementById("i").value })`)
+			select {
+			case v := <-reported:
+				if v != "" {
+					fail("Undo role left the input at %q, want it undone", v)
+				}
+			case <-time.After(5 * time.Second):
+				fail("no report from the page after Undo")
+			}
+		}()
+		return nil, nil
+	})
+
+	cw, err := app.CreateWindow(core.WindowOptions{Label: "menu", Width: 480, Height: 320, URL: "gouri://localhost/index.html"})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "create window:", err)
+		return 2
+	}
+	w = cw.(*Window)
+	if err := app.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "run:", err)
+		return 2
+	}
+	if failures > 0 {
+		return 1
+	}
+	fmt.Println("MENU_ACCEL_OK")
 	return 0
 }
