@@ -163,6 +163,9 @@
   G.listen("gate4:pong", function (ev) { obs("event.pong", { payload: ev.payload }); });
   G.listen("gate4:broadcast", function (ev) { obs("event.broadcast", { payload: ev.payload }); });
   G.listen("tauri://destroyed", function (ev) { obs("event.destroyed", { payload: ev.payload }); });
+  ["window-created", "webview-created"].forEach(function (name) {
+    G.listen("tauri://" + name, function (ev) { obs("event." + name, { label: ev.payload && ev.payload.label }); });
+  });
 
   // ---- Native menu accelerator ----------------------------------------------
   G.listen("gate4:menu", function (ev) { obs("menu.activated", { payload: ev.payload }); });
@@ -369,6 +372,11 @@
     // Any boolean set_* window command with upstream's {label, value}.
     setWindowFlag: function (a) {
       return T.invoke("plugin:window|set_" + a.flag, { label: label, value: a.value }).then(function () { return { ok: true }; });
+    },
+    // set_shadow / set_title_bar_style / set_simple_fullscreen with {label, value}.
+    chromeInvoke: function (a) {
+      return T.invoke("plugin:window|" + a.cmd, { label: label, value: a.value }).then(function () { return { ok: true }; },
+        function (err) { return { rejected: String(err && err.message || err) }; });
     },
     cursorPosition: function () {
       return T.invoke("plugin:window|cursor_position").then(function (p) { return p; });
