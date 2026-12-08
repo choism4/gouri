@@ -64,6 +64,7 @@ type Window struct {
 	dlStartHandlerPtr  uintptr
 	procFailedHandlerPtr uintptr
 	lastNavURL        string
+	coreMenu          *coreMenuBar
 	pendingURL        string
 	pendingHTML       string
 	hasPendingHTML    bool
@@ -116,7 +117,7 @@ func (w *Window) SetSize(width, height int) {
 	w.mu.Unlock()
 
 	w.app.dispatchMainAsync(func() {
-		outerW, outerH := computeOuterWindowSize(width, height, style, exStyle)
+		outerW, outerH := computeOuterWindowSize(width, height, style, exStyle, AttachedMenuBar(hwnd) != 0)
 		_, _, _ = procSetWindowPos.Call(
 			hwnd,
 			0,
@@ -980,6 +981,10 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 }
 
 func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
+	// Unsubscribe AcceleratorKeyPressed while the controller is still alive.
+	if res.hwnd != 0 {
+		releaseWindowAccelerators(res.hwnd)
+	}
 	if res.wv != nil {
 		if res.msgTok.Value != 0 {
 			res.wv.RemoveWebMessageReceived(res.msgTok)
@@ -1065,7 +1070,8 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if opts.SkipTaskbar {
 		exStyle |= WS_EX_TOOLWINDOW
 	}
-	outerW, outerH := computeOuterWindowSize(opts.Width, opts.Height, style, exStyle)
+	// The menu bar is attached after creation, which grows the frame to match.
+	outerW, outerH := computeOuterWindowSize(opts.Width, opts.Height, style, exStyle, false)
 	if outerW <= 0 {
 		outerW = int32(opts.Width)
 	}
@@ -1119,6 +1125,21 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	hwndRegistryMu.Lock()
 	hwndWindows[hwnd] = w
 	hwndRegistryMu.Unlock()
+
+	// Menu bars (App.SetMenu and plugin menus attached by the created hook) take
+	// their height out of the client area; grow the frame so the requested client
+	// size still holds, as AdjustWindowRectEx(bMenu=TRUE) would.
+	var before RECT
+	_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&before)))
+	a.applyCoreMenuOnMain(w)
+	notifyWindowCreated(hwnd, w.id)
+	var after RECT
+	_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&after)))
+	if dh := (before.Bottom - before.Top) - (after.Bottom - after.Top); dh > 0 {
+		var wr RECT
+		_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr)))
+		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(wr.Right-wr.Left), uintptr(wr.Bottom-wr.Top+dh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
+	}
 
 	if opts.IsDragDropEnabled() {
 		_, _, _ = procDragAcceptFiles.Call(hwnd, 1)
@@ -1490,8 +1511,12 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.pendingHTML = ""
 	w.hasPendingHTML = false
 	w.pendingEvals = nil
+	hwnd := w.hwnd
 	w.mu.Unlock()
 
+	if aErr := attachAcceleratorForwarding(hwnd, ctrl); aErr != nil {
+		w.app.logger.Error("webview2_add_accelerator_handler_failed", "window", w.id, "error", aErr.Error())
+	}
 	w.resizeWebViewToClient()
 	if visErr := ctrl.PutIsVisible(wantVis || w.app.smokeTest); visErr != nil {
 		w.app.logger.Error("webview2_put_visible_failed", "window", w.id, "error", visErr.Error())

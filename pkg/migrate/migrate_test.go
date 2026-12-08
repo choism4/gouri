@@ -1016,6 +1016,8 @@ func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 		"cfg.App.Security.AssetProtocol",
 		"plugin.WithWindowController(windowController)",
 		"gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))",
+		// Tauri parity: no default menu bar on Windows windows.
+		`if runtime.GOOS != "windows" {`,
 		`gourirt.WithProtocolHandler("gouri",`,
 	} {
 		if !strings.Contains(mainSrc, want) {
