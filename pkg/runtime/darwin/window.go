@@ -211,12 +211,36 @@ type Window struct {
 
 	// Fullscreen state, guarded by mu and only changed on the main thread
 	// (mirrors tao's in_fullscreen_transition / target_fullscreen / saved_style).
+	// fsSavedMask and fsSavedLevel hold the style mask and level to apply when
+	// fullscreen ends. They are the desired state, not a snapshot: SetResizable,
+	// SetDecorations and SetAlwaysOnTop update them while the window is
+	// fullscreen or animating, as tao defers resizable/decorations changes.
 	fsTransition bool
 	fsTarget     *bool
 	fsSavedMask  uintptr
 	fsHasSaved   bool
 	fsSavedLevel uintptr
 	fsLevelSaved bool
+	// fsSettled counts finished fullscreen transitions (entered, exited or failed).
+	fsSettled atomic.Uint64
+}
+
+// fullscreenDeferLocked reports whether style mask and level changes must wait
+// until fullscreen ends: the window is fullscreen, animating, or carries state
+// to restore. Caller holds w.mu.
+func (w *Window) fullscreenDeferLocked(mask uintptr) bool {
+	return mask&nsWindowStyleMaskFullScreen != 0 || w.fsTransition || w.fsHasSaved || w.fsLevelSaved
+}
+
+// deferMaskChangeLocked records set/clear bits in the mask restored when
+// fullscreen ends. Caller holds w.mu.
+func (w *Window) deferMaskChangeLocked(mask, set, clear uintptr) {
+	saved := mask &^ nsWindowStyleMaskFullScreen
+	if w.fsHasSaved {
+		saved = w.fsSavedMask
+	}
+	w.fsSavedMask = (saved | set) &^ clear
+	w.fsHasSaved = true
 }
 
 // appearanceThemeOnMain returns "dark" or "light" for view's effective appearance.
@@ -607,6 +631,7 @@ func (w *Window) fullscreenSettledOnMain(nsWin pureobjc.ID, restore bool) {
 	if hasLevel {
 		nsWin.Send(objc.Sel("setLevel:"), level)
 	}
+	w.fsSettled.Add(1)
 	if target != nil {
 		// AppKit ignores toggleFullScreen: from inside the did-enter/did-exit
 		// callbacks; apply it on the next main-queue turn (tao dispatches the
@@ -703,9 +728,21 @@ func (w *Window) Center() error {
 }
 
 // SetResizable enables or disables user resizing of the native NSWindow.
+// In fullscreen the change is applied when fullscreen ends (as tao does).
 func (w *Window) SetResizable(resizable bool) error {
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
+		w.mu.Lock()
+		if w.fullscreenDeferLocked(mask) {
+			if resizable {
+				w.deferMaskChangeLocked(mask, nsWindowStyleMaskResizable, 0)
+			} else {
+				w.deferMaskChangeLocked(mask, 0, nsWindowStyleMaskResizable)
+			}
+			w.mu.Unlock()
+			return
+		}
+		w.mu.Unlock()
 		if resizable {
 			mask |= nsWindowStyleMaskResizable
 		} else {
@@ -761,12 +798,22 @@ const (
 )
 
 // SetAlwaysOnTop sets whether the native NSWindow floats above standard windows.
+// A floating level blocks fullscreen, so while the window is fullscreen the
+// level is applied when fullscreen ends.
 func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
 	level := nsNormalWindowLevel
 	if alwaysOnTop {
 		level = nsFloatingWindowLevel
 	}
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
+		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
+		w.mu.Lock()
+		if w.fullscreenDeferLocked(mask) {
+			w.fsSavedLevel, w.fsLevelSaved = level, true
+			w.mu.Unlock()
+			return
+		}
+		w.mu.Unlock()
 		nsWin.Send(objc.Sel("setLevel:"), level)
 	})
 }
@@ -776,21 +823,17 @@ func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
 func (w *Window) SetDecorations(decorations bool) error {
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
-		if mask&nsWindowStyleMaskFullScreen != 0 {
-			w.mu.Lock()
-			saved := mask &^ nsWindowStyleMaskFullScreen
-			if w.fsHasSaved {
-				saved = w.fsSavedMask
-			}
+		w.mu.Lock()
+		if w.fullscreenDeferLocked(mask) {
 			if decorations {
-				saved |= nsWindowStyleMaskTitled
+				w.deferMaskChangeLocked(mask, nsWindowStyleMaskTitled, 0)
 			} else {
-				saved &^= nsWindowStyleMaskTitled
+				w.deferMaskChangeLocked(mask, 0, nsWindowStyleMaskTitled)
 			}
-			w.fsSavedMask, w.fsHasSaved = saved, true
 			w.mu.Unlock()
 			return
 		}
+		w.mu.Unlock()
 		if decorations {
 			mask |= nsWindowStyleMaskTitled
 		} else {
@@ -1970,6 +2013,16 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 						objc.AutoreleasePool(func() {
 							if win, nsWin := fullscreenDelegateWindow(self); win != nil {
 								win.fullscreenSettledOnMain(nsWin, true)
+							}
+						})
+					},
+				},
+				{
+					Cmd: objc.Sel("windowDidFailToExitFullScreen:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _window pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							if win, nsWin := fullscreenDelegateWindow(self); win != nil {
+								win.fullscreenSettledOnMain(nsWin, false)
 							}
 						})
 					},
