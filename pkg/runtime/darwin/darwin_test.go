@@ -147,6 +147,14 @@ func TestComputeWindowStyleMask(t *testing.T) {
 	if got := computeWindowStyleMask(core.WindowOptions{Resizable: true, TitleBarStyle: "Transparent"}); got != base|nsWindowStyleMaskResizable {
 		t.Fatalf("transparent titleBarStyle should not add FullSizeContentView, got %#x", got)
 	}
+	noDeco := false
+	if got := computeWindowStyleMask(core.WindowOptions{Resizable: true, Decorations: &noDeco}); got != nsWindowStyleMaskMiniaturizable|nsWindowStyleMaskResizable {
+		t.Fatalf("undecorated styleMask = %#x, want Miniaturizable|Resizable (%#x)", got, nsWindowStyleMaskMiniaturizable|nsWindowStyleMaskResizable)
+	}
+	noMin := false
+	if got := computeWindowStyleMask(core.WindowOptions{Decorations: &noDeco, Minimizable: &noMin}); got != 0 {
+		t.Fatalf("undecorated non-minimizable styleMask = %#x, want borderless (0)", got)
+	}
 }
 
 func TestResolveInitialURL(t *testing.T) {

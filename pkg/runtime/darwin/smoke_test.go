@@ -21,6 +21,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if name := os.Getenv(nativeChildEnv); name != "" {
+		os.Exit(runNativeChild(name))
+	}
 	switch os.Getenv("GOURI_DARWIN_SMOKE_CHILD") {
 	case "ipc":
 		os.Exit(runSmokeIPCChild())

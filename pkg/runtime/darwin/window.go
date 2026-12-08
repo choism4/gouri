@@ -286,17 +286,64 @@ func (w *Window) ID() string {
 	return w.id
 }
 
+// liveHandlesOnMain returns the window's native handles if the window is still
+// open. It must be called on the main thread: Close and the windowWillClose:
+// delegate release the handles on the main thread after marking the window closed,
+// so a handle read here stays valid until the calling main-thread closure returns.
+func (w *Window) liveHandlesOnMain() (nsWin, webView pureobjc.ID, ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.nsWindow == 0 {
+		return 0, 0, false
+	}
+	return w.nsWindow, w.webView, true
+}
+
+func (w *Window) isClosed() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.closed || w.nsWindow == 0
+}
+
+// onMainSync runs fn on the main thread with the live native handles and waits for
+// it. Handles are read on the main thread, never captured on the calling goroutine,
+// because a concurrent Close can release them between the read and the dispatch.
+func (w *Window) onMainSync(fn func(nsWin, webView pureobjc.ID)) error {
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+	err := ErrWindowClosed
+	objc.DispatchMainSync(func() {
+		nsWin, wv, ok := w.liveHandlesOnMain()
+		if !ok {
+			return
+		}
+		err = nil
+		fn(nsWin, wv)
+	})
+	return err
+}
+
+// onMainAsync is the fire-and-forget variant of onMainSync. It returns
+// ErrWindowClosed if the window was already closed when called; a close that races
+// with the queued closure makes the closure a no-op.
+func (w *Window) onMainAsync(fn func(nsWin, webView pureobjc.ID)) error {
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+	w.runOnMain(func() {
+		nsWin, wv, ok := w.liveHandlesOnMain()
+		if !ok {
+			return
+		}
+		fn(nsWin, wv)
+	})
+	return nil
+}
+
 // SetTitle updates the native NSWindow title on the main thread.
 func (w *Window) SetTitle(title string) {
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
-		return
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	w.runOnMain(func() {
+	_ = w.onMainAsync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("setTitle:"), objc.NSString(title))
 	})
 }
@@ -306,15 +353,7 @@ func (w *Window) SetSize(width, height int) {
 	if width <= 0 || height <= 0 {
 		return
 	}
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
-		return
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	w.runOnMain(func() {
+	_ = w.onMainAsync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("setContentSize:"), objc.NSMakeSize(float64(width), float64(height)))
 	})
 }
@@ -326,15 +365,7 @@ func (w *Window) Show() error {
 
 // Focus makes the native NSWindow key, orders it to front, and activates the application.
 func (w *Window) Focus() error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, wv pureobjc.ID) {
 		nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
 		if w.app != nil && !w.app.smokeTest {
 			nsApp := w.app.nsApp
@@ -346,69 +377,62 @@ func (w *Window) Focus() error {
 			}
 		}
 	})
-	return nil
 }
 
 // Hide removes the native NSWindow from the screen window list on the main thread.
 func (w *Window) Hide() error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("orderOut:"), pureobjc.ID(0))
 	})
-	return nil
 }
 
 // IsVisible reports whether the native NSWindow is currently visible on screen.
 func (w *Window) IsVisible() bool {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return false
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	var visible bool
-	objc.DispatchMainSync(func() {
+	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		visible = objc.SendBool(nsWin, objc.Sel("isVisible"))
 	})
 	return visible
 }
 
-// SetPosition moves the native NSWindow frame origin to (x, y) on the main thread.
-func (w *Window) SetPosition(x, y int) error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
+// primaryScreenHeightOnMain returns the height of the primary (menu bar) screen,
+// whose bottom-left corner is the origin of AppKit's global coordinate space.
+func primaryScreenHeightOnMain() (float64, bool) {
+	screens := pureobjc.ID(objc.Class("NSScreen")).Send(objc.Sel("screens"))
+	if screens == 0 || objc.SendUintptr(screens, objc.Sel("count")) == 0 {
+		return 0, false
 	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
+	primary := screens.Send(objc.Sel("objectAtIndex:"), uintptr(0))
+	if primary == 0 {
+		return 0, false
+	}
+	return objc.SendRect(primary, objc.Sel("frame")).Size.Height, true
+}
 
-	objc.DispatchMainSync(func() {
-		nsWin.Send(objc.Sel("setFrameOrigin:"), objc.NSMakePoint(float64(x), float64(y)))
+// topLeftYOnMain converts the bottom-left based AppKit rect r into the top-left
+// based y coordinate used by Tauri and the other Gouri runtimes.
+func topLeftYOnMain(r objc.NSRect) float64 {
+	if h, ok := primaryScreenHeightOnMain(); ok {
+		return h - (r.Origin.Y + r.Size.Height)
+	}
+	return r.Origin.Y
+}
+
+// SetPosition moves the window so its outer top-left corner is at (x, y), measured
+// from the top-left corner of the primary screen (Tauri's coordinate convention).
+func (w *Window) SetPosition(x, y int) error {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
+		topY := float64(y)
+		if h, ok := primaryScreenHeightOnMain(); ok {
+			topY = h - float64(y)
+		}
+		nsWin.Send(objc.Sel("setFrameTopLeftPoint:"), objc.NSMakePoint(float64(x), topY))
 	})
-	return nil
 }
 
 // StartDragging initiates a native macOS window drag using the current AppKit NSEvent.
 func (w *Window) StartDragging() error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
 		if nsApp == 0 {
 			return
@@ -418,105 +442,51 @@ func (w *Window) StartDragging() error {
 			nsWin.Send(objc.Sel("performWindowDragWithEvent:"), event)
 		}
 	})
-	return nil
 }
 
 // ToggleMaximize toggles the native NSWindow zoomed/maximized state on the main thread.
 func (w *Window) ToggleMaximize() error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
 	})
-	return nil
 }
 
 // Minimize miniaturizes the native NSWindow on the main thread.
 func (w *Window) Minimize() error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("miniaturize:"), pureobjc.ID(0))
 	})
-	return nil
 }
 
 // Unminimize deminiaturizes the native NSWindow on the main thread.
 func (w *Window) Unminimize() error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("deminiaturize:"), pureobjc.ID(0))
 	})
-	return nil
 }
 
 // Maximize zooms/maximizes the native NSWindow if it is not already zoomed.
 func (w *Window) Maximize() error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		if !objc.SendBool(nsWin, objc.Sel("isZoomed")) {
 			nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
 		}
 	})
-	return nil
 }
 
 // Unmaximize un-zooms the native NSWindow if it is currently zoomed.
 func (w *Window) Unmaximize() error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		if objc.SendBool(nsWin, objc.Sel("isZoomed")) {
 			nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
 		}
 	})
-	return nil
 }
 
 // IsMaximized reports whether the native NSWindow is currently zoomed/maximized.
 func (w *Window) IsMaximized() bool {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return false
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	var zoomed bool
-	objc.DispatchMainSync(func() {
+	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		zoomed = objc.SendBool(nsWin, objc.Sel("isZoomed"))
 	})
 	return zoomed
@@ -524,16 +494,8 @@ func (w *Window) IsMaximized() bool {
 
 // IsMinimized reports whether the native NSWindow is currently miniaturized.
 func (w *Window) IsMinimized() bool {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return false
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	var minimized bool
-	objc.DispatchMainSync(func() {
+	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		minimized = objc.SendBool(nsWin, objc.Sel("isMiniaturized"))
 	})
 	return minimized
@@ -541,16 +503,8 @@ func (w *Window) IsMinimized() bool {
 
 // IsFullscreen reports whether the native NSWindow is currently in macOS full screen mode.
 func (w *Window) IsFullscreen() bool {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return false
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	var fs bool
-	objc.DispatchMainSync(func() {
+	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
 		fs = (mask & nsWindowStyleMaskFullScreen) != 0
 	})
@@ -559,36 +513,19 @@ func (w *Window) IsFullscreen() bool {
 
 // SetFullscreen enters or exits macOS full screen mode if the current state differs.
 func (w *Window) SetFullscreen(fullscreen bool) error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
 		cur := (mask & nsWindowStyleMaskFullScreen) != 0
 		if cur != fullscreen {
 			nsWin.Send(objc.Sel("toggleFullScreen:"), pureobjc.ID(0))
 		}
 	})
-	return nil
 }
 
 // IsFocused reports whether the native NSWindow is currently the key window.
 func (w *Window) IsFocused() bool {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return false
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	var focused bool
-	objc.DispatchMainSync(func() {
+	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		focused = objc.SendBool(nsWin, objc.Sel("isKeyWindow"))
 	})
 	return focused
@@ -596,16 +533,8 @@ func (w *Window) IsFocused() bool {
 
 // InnerSize returns the content area width and height of the native NSWindow.
 func (w *Window) InnerSize() (int, int) {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return 0, 0
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	var width, height int
-	objc.DispatchMainSync(func() {
+	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		width, height = windowContentSizeOnMain(nsWin)
 	})
 	return width, height
@@ -613,16 +542,8 @@ func (w *Window) InnerSize() (int, int) {
 
 // OuterSize returns the full frame width and height of the native NSWindow.
 func (w *Window) OuterSize() (int, int) {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return 0, 0
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	var width, height int
-	objc.DispatchMainSync(func() {
+	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		frame := objc.SendRect(nsWin, objc.Sel("frame"))
 		width = int(math.Round(frame.Size.Width))
 		height = int(math.Round(frame.Size.Height))
@@ -630,57 +551,35 @@ func (w *Window) OuterSize() (int, int) {
 	return width, height
 }
 
-// InnerPosition returns the content area frame origin (x, y) of the native NSWindow.
+// InnerPosition returns the top-left corner (x, y) of the content area, measured
+// from the top-left corner of the primary screen.
 func (w *Window) InnerPosition() (int, int) {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return 0, 0
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	var x, y int
-	objc.DispatchMainSync(func() {
+	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		frame := objc.SendRect(nsWin, objc.Sel("frame"))
 		content := objc.SendRectWithRect(nsWin, objc.Sel("contentRectForFrameRect:"), frame)
 		x = int(math.Round(content.Origin.X))
-		y = int(math.Round(content.Origin.Y))
+		y = int(math.Round(topLeftYOnMain(content)))
 	})
 	return x, y
 }
 
-// OuterPosition returns the outer frame origin (x, y) of the native NSWindow.
+// OuterPosition returns the top-left corner (x, y) of the window frame, measured
+// from the top-left corner of the primary screen.
 func (w *Window) OuterPosition() (int, int) {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return 0, 0
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	var x, y int
-	objc.DispatchMainSync(func() {
+	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		frame := objc.SendRect(nsWin, objc.Sel("frame"))
 		x = int(math.Round(frame.Origin.X))
-		y = int(math.Round(frame.Origin.Y))
+		y = int(math.Round(topLeftYOnMain(frame)))
 	})
 	return x, y
 }
 
 // ScaleFactor returns the display backing scale factor for the native NSWindow.
 func (w *Window) ScaleFactor() float64 {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return 1.0
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	var scale float64
-	objc.DispatchMainSync(func() {
+	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		scale = objc.SendFloat64(nsWin, objc.Sel("backingScaleFactor"))
 	})
 	if scale <= 0 {
@@ -691,31 +590,14 @@ func (w *Window) ScaleFactor() float64 {
 
 // Center centers the native NSWindow on its screen.
 func (w *Window) Center() error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("center"))
 	})
-	return nil
 }
 
 // SetResizable enables or disables user resizing of the native NSWindow.
 func (w *Window) SetResizable(resizable bool) error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
 		if resizable {
 			mask |= nsWindowStyleMaskResizable
@@ -724,39 +606,33 @@ func (w *Window) SetResizable(resizable bool) error {
 		}
 		nsWin.Send(objc.Sel("setStyleMask:"), mask)
 	})
-	return nil
 }
 
 // SetTheme sets the NSWindow appearance to dark ("dark"), light ("light"), or system default ("").
 func (w *Window) SetTheme(theme string) error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	normalized := strings.ToLower(strings.TrimSpace(theme))
-	objc.DispatchMainSync(func() {
-		objc.AutoreleasePool(func() {
-			var appearance pureobjc.ID
-			switch normalized {
-			case "dark":
-				if cls := objc.Class("NSAppearance"); cls != 0 {
-					appearance = pureobjc.ID(cls).Send(objc.Sel("appearanceNamed:"), objc.NSString("NSAppearanceNameDarkAqua"))
-				}
-			case "light":
-				if cls := objc.Class("NSAppearance"); cls != 0 {
-					appearance = pureobjc.ID(cls).Send(objc.Sel("appearanceNamed:"), objc.NSString("NSAppearanceNameAqua"))
-				}
-			default:
-				appearance = 0
-			}
-			nsWin.Send(objc.Sel("setAppearance:"), appearance)
-		})
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
+		setWindowThemeOnMain(nsWin, normalized)
 	})
-	return nil
+}
+
+func setWindowThemeOnMain(nsWin pureobjc.ID, normalized string) {
+	objc.AutoreleasePool(func() {
+		var appearance pureobjc.ID
+		switch normalized {
+		case "dark":
+			if cls := objc.Class("NSAppearance"); cls != 0 {
+				appearance = pureobjc.ID(cls).Send(objc.Sel("appearanceNamed:"), objc.NSString("NSAppearanceNameDarkAqua"))
+			}
+		case "light":
+			if cls := objc.Class("NSAppearance"); cls != 0 {
+				appearance = pureobjc.ID(cls).Send(objc.Sel("appearanceNamed:"), objc.NSString("NSAppearanceNameAqua"))
+			}
+		default:
+			appearance = 0
+		}
+		nsWin.Send(objc.Sel("setAppearance:"), appearance)
+	})
 }
 
 // SetMinSize updates the minimum content area dimensions of the native NSWindow.
@@ -765,18 +641,9 @@ func (w *Window) SetMinSize(width, height int) error {
 	if width < 0 || height < 0 {
 		return fmt.Errorf("darwin: min size must be non-negative (%d, %d)", width, height)
 	}
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("setContentMinSize:"), objc.NSMakeSize(float64(width), float64(height)))
 	})
-	return nil
 }
 
 const (
@@ -786,35 +653,18 @@ const (
 
 // SetAlwaysOnTop sets whether the native NSWindow floats above standard windows.
 func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
 	level := nsNormalWindowLevel
 	if alwaysOnTop {
 		level = nsFloatingWindowLevel
 	}
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("setLevel:"), level)
 	})
-	return nil
 }
 
 // SetDecorations enables or disables native macOS title bar chrome on the NSWindow.
 func (w *Window) SetDecorations(decorations bool) error {
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	nsWin := w.nsWindow
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
 		if decorations {
 			mask |= nsWindowStyleMaskTitled
@@ -823,26 +673,23 @@ func (w *Window) SetDecorations(decorations bool) error {
 		}
 		nsWin.Send(objc.Sel("setStyleMask:"), mask)
 	})
-	return nil
 }
 
 // SetTrafficLightPosition positions the standard macOS window buttons (close,
 // miniaturize, zoom) at custom titlebar coordinates (x, y from top-left).
 func (w *Window) SetTrafficLightPosition(x, y float64) error {
+	pos := objc.NSMakePoint(x, y)
 	w.mu.Lock()
 	if w.closed || w.nsWindow == 0 {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	pos := objc.NSMakePoint(x, y)
 	w.trafficLightPos = &pos
-	nsWin := w.nsWindow
 	w.mu.Unlock()
 
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		applyTrafficLightPositionOnMain(nsWin, pos)
 	})
-	return nil
 }
 
 // SetZoom sets the WKWebView page zoom scale factor (macOS 11+ setPageZoom:).
@@ -850,21 +697,12 @@ func (w *Window) SetZoom(factor float64) error {
 	if factor <= 0 || math.IsNaN(factor) || math.IsInf(factor, 0) {
 		return fmt.Errorf("darwin: zoom factor must be positive and finite (got %v)", factor)
 	}
-	w.mu.Lock()
-	if w.closed || w.webView == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	wv := w.webView
-	w.mu.Unlock()
-
-	objc.DispatchMainSync(func() {
+	return w.onMainSync(func(_, wv pureobjc.ID) {
 		sel := objc.Sel("setPageZoom:")
-		if objc.RespondsToSelector(wv, sel) {
+		if wv != 0 && objc.RespondsToSelector(wv, sel) {
 			objc.SendVoidWithFloat64(wv, sel, factor)
 		}
 	})
-	return nil
 }
 
 func applyTrafficLightPositionOnMain(nsWin pureobjc.ID, pos objc.NSPoint) {
@@ -940,18 +778,12 @@ func (w *Window) reapplyTrafficLightPositionOnMain() {
 
 // Eval evaluates JavaScript inside the window's WKWebView on the main thread.
 func (w *Window) Eval(js string) error {
-	w.mu.Lock()
-	if w.closed || w.webView == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	wv := w.webView
-	w.mu.Unlock()
-
-	w.runOnMain(func() {
+	return w.onMainAsync(func(_, wv pureobjc.ID) {
+		if wv == 0 {
+			return
+		}
 		wv.Send(objc.Sel("evaluateJavaScript:completionHandler:"), objc.NSString(js), pureobjc.ID(0))
 	})
-	return nil
 }
 
 // LoadURL navigates the WKWebView to rawURL (supports http://, https://, gouri://, about:, file://).
@@ -962,16 +794,10 @@ func (w *Window) LoadURL(rawURL string) error {
 	if _, err := url.Parse(rawURL); err != nil {
 		return fmt.Errorf("loadURL: parse %q: %w", rawURL, err)
 	}
-
-	w.mu.Lock()
-	if w.closed || w.webView == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	wv := w.webView
-	w.mu.Unlock()
-
-	w.runOnMain(func() {
+	return w.onMainAsync(func(_, wv pureobjc.ID) {
+		if wv == 0 {
+			return
+		}
 		nsURL := objc.NSURL(rawURL)
 		if nsURL == 0 {
 			w.app.logger.Error("load_url_invalid", "window", w.id, "url", rawURL)
@@ -980,27 +806,20 @@ func (w *Window) LoadURL(rawURL string) error {
 		req := pureobjc.ID(objc.Class("NSURLRequest")).Send(objc.Sel("requestWithURL:"), nsURL)
 		wv.Send(objc.Sel("loadRequest:"), req)
 	})
-	return nil
 }
 
 // LoadHTML loads an inline HTML string into the WKWebView with an optional baseURL.
 func (w *Window) LoadHTML(html, baseURL string) error {
-	w.mu.Lock()
-	if w.closed || w.webView == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	wv := w.webView
-	w.mu.Unlock()
-
-	w.runOnMain(func() {
+	return w.onMainAsync(func(_, wv pureobjc.ID) {
+		if wv == 0 {
+			return
+		}
 		var baseNS pureobjc.ID
 		if baseURL != "" {
 			baseNS = objc.NSURL(baseURL)
 		}
 		wv.Send(objc.Sel("loadHTMLString:baseURL:"), objc.NSString(html), baseNS)
 	})
-	return nil
 }
 
 func (w *Window) emitDestroyed() {
@@ -1351,6 +1170,10 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if err != nil {
 		return nil, err
 	}
+	nsWinCls, err := ensureNSWindowClass()
+	if err != nil {
+		return nil, err
+	}
 
 	policy := a.getIPCPolicy()
 	ipcDisabled := opts.DisableIPC || (policy != nil && !policy.ShouldInjectBridge(opts.Label))
@@ -1458,7 +1281,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	styleMask := computeWindowStyleMask(opts)
 
 	rect := objc.NSMakeRect(0, 0, float64(opts.Width), float64(opts.Height))
-	nsWin := pureobjc.ID(objc.Class("NSWindow")).Send(objc.Sel("alloc")).Send(
+	nsWin := pureobjc.ID(nsWinCls).Send(objc.Sel("alloc")).Send(
 		objc.Sel("initWithContentRect:styleMask:backing:defer:"),
 		rect,
 		styleMask,
@@ -1603,7 +1426,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		}
 	}
 	if opts.Theme != "" {
-		_ = w.SetTheme(opts.Theme)
+		setWindowThemeOnMain(nsWin, strings.ToLower(strings.TrimSpace(opts.Theme)))
 	}
 	if opts.TrafficLightPosition != nil {
 		pos := objc.NSMakePoint(opts.TrafficLightPosition.X, opts.TrafficLightPosition.Y)
@@ -1642,9 +1465,11 @@ func computeWindowStyleMask(opts core.WindowOptions) uintptr {
 	var styleMask uintptr
 	if opts.HasDecorations() {
 		styleMask = nsWindowStyleMaskTitled | nsWindowStyleMaskClosable
-		if opts.IsMinimizable() {
-			styleMask |= nsWindowStyleMaskMiniaturizable
-		}
+	}
+	// Undecorated windows keep Miniaturizable (as tao does) so minimize() still
+	// works; AppKit ignores miniaturize: on windows without it.
+	if opts.IsMinimizable() {
+		styleMask |= nsWindowStyleMaskMiniaturizable
 	}
 	if opts.Resizable {
 		styleMask |= nsWindowStyleMaskResizable
@@ -1653,6 +1478,53 @@ func computeWindowStyleMask(opts core.WindowOptions) uintptr {
 		styleMask |= nsWindowStyleMaskFullSizeContentView
 	}
 	return styleMask
+}
+
+var (
+	nsWindowClsOnce sync.Once
+	nsWindowCls     pureobjc.Class
+	nsWindowClsErr  error
+)
+
+// ensureNSWindowClass registers GouriWindow, an NSWindow subclass that can become
+// key and main even without a title bar. Plain NSWindow returns NO from
+// canBecomeKeyWindow for borderless windows, so undecorated (custom title bar)
+// windows would never receive keyboard input. Mirrors tao's TaoWindow.
+// The overrides return constants and never message super, so they are safe on
+// isa-swizzled (KVO) instances.
+func ensureNSWindowClass() (pureobjc.Class, error) {
+	nsWindowClsOnce.Do(func() {
+		if err := objc.LoadFrameworks(); err != nil {
+			nsWindowClsErr = err
+			return
+		}
+		cls, err := pureobjc.RegisterClass(
+			"GouriWindow",
+			pureobjc.GetClass("NSWindow"),
+			nil,
+			nil,
+			[]pureobjc.MethodDef{
+				{
+					Cmd: objc.Sel("canBecomeKeyWindow"),
+					Fn: func(_ pureobjc.ID, _ pureobjc.SEL) bool {
+						return true
+					},
+				},
+				{
+					Cmd: objc.Sel("canBecomeMainWindow"),
+					Fn: func(_ pureobjc.ID, _ pureobjc.SEL) bool {
+						return true
+					},
+				},
+			},
+		)
+		if err != nil {
+			nsWindowClsErr = fmt.Errorf("register GouriWindow: %w", err)
+			return
+		}
+		nsWindowCls = cls
+	})
+	return nsWindowCls, nsWindowClsErr
 }
 
 func ensureMsgHandlerClass() (pureobjc.Class, error) {
@@ -1865,7 +1737,8 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							if win == nil {
 								return
 							}
-							x, y := win.InnerPosition()
+							// Tauri's Moved event carries the outer (frame) position.
+							x, y := win.OuterPosition()
 							win.emitEvent("tauri://move", map[string]int{
 								"x": x,
 								"y": y,
