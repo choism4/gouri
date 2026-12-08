@@ -3,8 +3,10 @@
 package windows
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode/utf16"
 	"unsafe"
@@ -13,7 +15,12 @@ import (
 const dialogFileBufferLen = 32768 // 64 KiB UTF-16 buffer for single/multi-select paths
 
 // OpenFileDialog presents a native Win32 Open File dialog via comdlg32.dll (GetOpenFileNameW).
+// Directory selection is delegated to the Common Item Dialog (OpenFolderDialog); a
+// failed dialog (CommDlgExtendedError != 0) is returned as an error, not a cancel.
 func OpenFileDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool, error) {
+	if opts.Directory {
+		return OpenFolderDialog(ownerHWND, opts)
+	}
 	fileBuf := make([]uint16, dialogFileBufferLen)
 	var initialDir string
 	if opts.DefaultPath != "" {
@@ -48,9 +55,19 @@ func OpenFileDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool, 
 	ofn.LpstrTitle = utf16PtrOrNil(opts.Title)
 	ofn.Flags = flags
 
-	r1, _, _ := procGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
-	if r1 == 0 {
-		return nil, false, nil
+	var ok bool
+	err := withDialogApartment(func() error {
+		r1, _, _ := procGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
+		if r1 != 0 {
+			ok = true
+			return nil
+		}
+		return commonDialogError("GetOpenFileNameW")
+	})
+	runtime.KeepAlive(filterBuf)
+	runtime.KeepAlive(fileBuf)
+	if err != nil || !ok {
+		return nil, false, err
 	}
 	paths := ParseOpenFileNameResult(fileBuf, opts.Multiple)
 	return paths, len(paths) > 0, nil
@@ -109,9 +126,19 @@ func SaveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (string, bool, er
 	ofn.LpstrDefExt = utf16PtrOrNil(defExt)
 	ofn.Flags = flags
 
-	r1, _, _ := procGetSaveFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
-	if r1 == 0 {
-		return "", false, nil
+	var ok bool
+	err := withDialogApartment(func() error {
+		r1, _, _ := procGetSaveFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
+		if r1 != 0 {
+			ok = true
+			return nil
+		}
+		return commonDialogError("GetSaveFileNameW")
+	})
+	runtime.KeepAlive(filterBuf)
+	runtime.KeepAlive(fileBuf)
+	if err != nil || !ok {
+		return "", false, err
 	}
 	selected := utf16SliceToString(fileBuf)
 	return selected, selected != "", nil
@@ -124,12 +151,15 @@ func AskDialog(ownerHWND uintptr, opts AskDialogOptions) (bool, error) {
 	if title == "" {
 		title = "Confirm"
 	}
-	r1, _, _ := procMessageBoxW.Call(
+	r1, _, callErr := procMessageBoxW.Call(
 		ownerHWND,
 		uintptr(unsafe.Pointer(utf16Ptr(opts.Message))),
 		uintptr(unsafe.Pointer(utf16Ptr(title))),
 		uintptr(flags),
 	)
+	if r1 == 0 {
+		return false, fmt.Errorf("MessageBoxW: %w", callErr)
+	}
 	return r1 == IDOK, nil
 }
 
@@ -140,11 +170,14 @@ func MessageDialog(ownerHWND uintptr, opts MessageDialogOptions) error {
 	if title == "" {
 		title = "Notice"
 	}
-	_, _, _ = procMessageBoxW.Call(
+	r1, _, callErr := procMessageBoxW.Call(
 		ownerHWND,
 		uintptr(unsafe.Pointer(utf16Ptr(opts.Message))),
 		uintptr(unsafe.Pointer(utf16Ptr(title))),
 		uintptr(flags),
 	)
+	if r1 == 0 {
+		return fmt.Errorf("MessageBoxW: %w", callErr)
+	}
 	return nil
 }
