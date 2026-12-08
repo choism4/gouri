@@ -32,6 +32,9 @@ const (
 	PermissionGranted PermissionState = "granted"
 	PermissionDenied  PermissionState = "denied"
 	PermissionDefault PermissionState = "default"
+	// PermissionPrompt means the user has not decided yet, so asking would show a
+	// prompt (Tauri's PermissionState::Prompt; the JS layer reports it as "default").
+	PermissionPrompt PermissionState = "prompt"
 )
 
 // NotificationOptions describes a notification payload.
