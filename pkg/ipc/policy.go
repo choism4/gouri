@@ -420,6 +420,8 @@ var compatCommandGates = map[string]string{
 	// Upstream FileHandle and Update are Resources closed via plugin:resources|close.
 	"plugin:fs|close":      "plugin:resources|close",
 	"plugin:updater|close": "plugin:resources|close",
+	// Upstream Store is a Resource; the compat shim closes it per plugin.
+	"plugin:store|close": "plugin:resources|close",
 	// Upstream watchImmediate() is plugin:fs|watch without a delay.
 	"plugin:fs|watch_immediate": "plugin:fs|watch",
 	// Upstream relaunch() is plugin:process|restart.
