@@ -1,0 +1,1652 @@
+{
+ "modules": {
+  "@tauri-apps/api": {
+   "app": {
+    "kind": "namespace"
+   },
+   "core": {
+    "kind": "namespace"
+   },
+   "dpi": {
+    "kind": "namespace"
+   },
+   "event": {
+    "kind": "namespace"
+   },
+   "image": {
+    "kind": "namespace"
+   },
+   "menu": {
+    "kind": "namespace"
+   },
+   "mocks": {
+    "kind": "namespace"
+   },
+   "path": {
+    "kind": "namespace"
+   },
+   "tray": {
+    "kind": "namespace"
+   },
+   "webview": {
+    "kind": "namespace"
+   },
+   "webviewWindow": {
+    "kind": "namespace"
+   },
+   "window": {
+    "kind": "namespace"
+   }
+  },
+  "@tauri-apps/api/app": {
+   "BundleType": {
+    "kind": "enum",
+    "members": [
+     "App",
+     "AppImage",
+     "Deb",
+     "Msi",
+     "Nsis",
+     "Pacman",
+     "Rpm"
+    ]
+   },
+   "defaultWindowIcon": {
+    "kind": "function"
+   },
+   "exit": {
+    "kind": "function"
+   },
+   "fetchDataStoreIdentifiers": {
+    "kind": "function"
+   },
+   "fetchProfileIdentifiers": {
+    "kind": "function"
+   },
+   "getBundleType": {
+    "kind": "function"
+   },
+   "getIdentifier": {
+    "kind": "function"
+   },
+   "getName": {
+    "kind": "function"
+   },
+   "getTauriVersion": {
+    "kind": "function"
+   },
+   "getVersion": {
+    "kind": "function"
+   },
+   "hide": {
+    "kind": "function"
+   },
+   "onBackButtonPress": {
+    "kind": "function"
+   },
+   "removeDataStore": {
+    "kind": "function"
+   },
+   "removeProfile": {
+    "kind": "function"
+   },
+   "setDockVisibility": {
+    "kind": "function"
+   },
+   "setTheme": {
+    "kind": "function"
+   },
+   "show": {
+    "kind": "function"
+   },
+   "supportsMultipleWindows": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/api/core": {
+   "Channel": {
+    "getters": [
+     "onmessage"
+    ],
+    "kind": "class",
+    "methods": [
+     "toJSON"
+    ],
+    "setters": [
+     "onmessage"
+    ],
+    "static": []
+   },
+   "PluginListener": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "unregister"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "Resource": {
+    "getters": [
+     "rid"
+    ],
+    "kind": "class",
+    "methods": [
+     "close"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "SERIALIZE_TO_IPC_FN": {
+    "kind": "const"
+   },
+   "addPluginListener": {
+    "kind": "function"
+   },
+   "checkPermissions": {
+    "kind": "function"
+   },
+   "convertFileSrc": {
+    "kind": "function"
+   },
+   "invoke": {
+    "kind": "function"
+   },
+   "isTauri": {
+    "kind": "function"
+   },
+   "requestPermissions": {
+    "kind": "function"
+   },
+   "transformCallback": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/api/dpi": {
+   "LogicalPosition": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "round",
+     "toJSON",
+     "toPhysical"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "LogicalSize": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "round",
+     "toJSON",
+     "toPhysical"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "PhysicalPosition": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "round",
+     "toJSON",
+     "toLogical"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "PhysicalSize": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "round",
+     "toJSON",
+     "toLogical"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "Position": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "toJSON",
+     "toLogical",
+     "toPhysical"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "Size": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "toJSON",
+     "toLogical",
+     "toPhysical"
+    ],
+    "setters": [],
+    "static": []
+   }
+  },
+  "@tauri-apps/api/event": {
+   "TauriEvent": {
+    "kind": "enum",
+    "members": [
+     "DRAG_DROP",
+     "DRAG_ENTER",
+     "DRAG_LEAVE",
+     "DRAG_OVER",
+     "WEBVIEW_CREATED",
+     "WINDOW_BLUR",
+     "WINDOW_CLOSE_REQUESTED",
+     "WINDOW_CREATED",
+     "WINDOW_DESTROYED",
+     "WINDOW_FOCUS",
+     "WINDOW_MOVED",
+     "WINDOW_RESIZED",
+     "WINDOW_RESUMED",
+     "WINDOW_SCALE_FACTOR_CHANGED",
+     "WINDOW_SUSPENDED",
+     "WINDOW_THEME_CHANGED"
+    ]
+   },
+   "emit": {
+    "kind": "function"
+   },
+   "emitTo": {
+    "kind": "function"
+   },
+   "listen": {
+    "kind": "function"
+   },
+   "once": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/api/image": {
+   "Image": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "rgba",
+     "size"
+    ],
+    "setters": [],
+    "static": [
+     "fromBytes",
+     "fromPath",
+     "new"
+    ]
+   },
+   "transformImage": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/api/menu": {
+   "CheckMenuItem": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "isChecked",
+     "isEnabled",
+     "setAccelerator",
+     "setChecked",
+     "setEnabled",
+     "setText",
+     "text"
+    ],
+    "setters": [],
+    "static": [
+     "new"
+    ]
+   },
+   "IconMenuItem": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "isEnabled",
+     "setAccelerator",
+     "setEnabled",
+     "setIcon",
+     "setText",
+     "text"
+    ],
+    "setters": [],
+    "static": [
+     "new"
+    ]
+   },
+   "Menu": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "get",
+     "items",
+     "popup",
+     "remove",
+     "removeAt",
+     "setAsAppMenu",
+     "setAsWindowMenu"
+    ],
+    "setters": [],
+    "static": [
+     "default",
+     "new"
+    ]
+   },
+   "MenuItem": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "isEnabled",
+     "setAccelerator",
+     "setEnabled",
+     "setText",
+     "text"
+    ],
+    "setters": [],
+    "static": [
+     "new"
+    ]
+   },
+   "NativeIcon": {
+    "kind": "enum",
+    "members": [
+     "Add",
+     "Advanced",
+     "Bluetooth",
+     "Bookmarks",
+     "Caution",
+     "ColorPanel",
+     "ColumnView",
+     "Computer",
+     "EnterFullScreen",
+     "Everyone",
+     "ExitFullScreen",
+     "FlowView",
+     "Folder",
+     "FolderBurnable",
+     "FolderSmart",
+     "FollowLinkFreestanding",
+     "FontPanel",
+     "GoLeft",
+     "GoRight",
+     "Home",
+     "IChatTheater",
+     "IconView",
+     "Info",
+     "InvalidDataFreestanding",
+     "LeftFacingTriangle",
+     "ListView",
+     "LockLocked",
+     "LockUnlocked",
+     "MenuMixedState",
+     "MenuOnState",
+     "MobileMe",
+     "MultipleDocuments",
+     "Network",
+     "Path",
+     "PreferencesGeneral",
+     "QuickLook",
+     "Refresh",
+     "RefreshFreestanding",
+     "Remove",
+     "RevealFreestanding",
+     "RightFacingTriangle",
+     "Share",
+     "Slideshow",
+     "SmartBadge",
+     "StatusAvailable",
+     "StatusNone",
+     "StatusPartiallyAvailable",
+     "StatusUnavailable",
+     "StopProgress",
+     "StopProgressFreestanding",
+     "TrashEmpty",
+     "TrashFull",
+     "User",
+     "UserAccounts",
+     "UserGroup",
+     "UserGuest"
+    ]
+   },
+   "PredefinedMenuItem": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "setText",
+     "text"
+    ],
+    "setters": [],
+    "static": [
+     "new"
+    ]
+   },
+   "Submenu": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "get",
+     "isEnabled",
+     "items",
+     "popup",
+     "remove",
+     "removeAt",
+     "setAsHelpMenuForNSApp",
+     "setAsWindowsMenuForNSApp",
+     "setEnabled",
+     "setIcon",
+     "setText",
+     "text"
+    ],
+    "setters": [],
+    "static": [
+     "new"
+    ]
+   },
+   "itemFromKind": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/api/mocks": {
+   "clearMocks": {
+    "kind": "function"
+   },
+   "mockConvertFileSrc": {
+    "kind": "function"
+   },
+   "mockIPC": {
+    "kind": "function"
+   },
+   "mockWindows": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/api/path": {
+   "BaseDirectory": {
+    "kind": "enum",
+    "members": [
+     "AppCache",
+     "AppConfig",
+     "AppData",
+     "AppLocalData",
+     "AppLog",
+     "Audio",
+     "Cache",
+     "Config",
+     "Data",
+     "Desktop",
+     "Document",
+     "Download",
+     "Executable",
+     "Font",
+     "Home",
+     "LocalData",
+     "Picture",
+     "Public",
+     "Resource",
+     "Runtime",
+     "Temp",
+     "Template",
+     "Video"
+    ]
+   },
+   "appCacheDir": {
+    "kind": "function"
+   },
+   "appConfigDir": {
+    "kind": "function"
+   },
+   "appDataDir": {
+    "kind": "function"
+   },
+   "appLocalDataDir": {
+    "kind": "function"
+   },
+   "appLogDir": {
+    "kind": "function"
+   },
+   "audioDir": {
+    "kind": "function"
+   },
+   "basename": {
+    "kind": "function"
+   },
+   "cacheDir": {
+    "kind": "function"
+   },
+   "configDir": {
+    "kind": "function"
+   },
+   "dataDir": {
+    "kind": "function"
+   },
+   "delimiter": {
+    "kind": "function"
+   },
+   "desktopDir": {
+    "kind": "function"
+   },
+   "dirname": {
+    "kind": "function"
+   },
+   "documentDir": {
+    "kind": "function"
+   },
+   "downloadDir": {
+    "kind": "function"
+   },
+   "executableDir": {
+    "kind": "function"
+   },
+   "extname": {
+    "kind": "function"
+   },
+   "fontDir": {
+    "kind": "function"
+   },
+   "homeDir": {
+    "kind": "function"
+   },
+   "isAbsolute": {
+    "kind": "function"
+   },
+   "join": {
+    "kind": "function"
+   },
+   "localDataDir": {
+    "kind": "function"
+   },
+   "normalize": {
+    "kind": "function"
+   },
+   "pictureDir": {
+    "kind": "function"
+   },
+   "publicDir": {
+    "kind": "function"
+   },
+   "resolve": {
+    "kind": "function"
+   },
+   "resolveExternalBin": {
+    "kind": "function"
+   },
+   "resolveResource": {
+    "kind": "function"
+   },
+   "resourceDir": {
+    "kind": "function"
+   },
+   "runtimeDir": {
+    "kind": "function"
+   },
+   "sep": {
+    "kind": "function"
+   },
+   "tempDir": {
+    "kind": "function"
+   },
+   "templateDir": {
+    "kind": "function"
+   },
+   "videoDir": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/api/tray": {
+   "TrayIcon": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "setIcon",
+     "setIconAsTemplate",
+     "setIconTemplated",
+     "setIconWithAsTemplate",
+     "setMenu",
+     "setMenuOnLeftClick",
+     "setNativeIcon",
+     "setShowMenuOnLeftClick",
+     "setShowMenuOnRightClick",
+     "setTempDirPath",
+     "setTitle",
+     "setTooltip",
+     "setVisible",
+     "showMenu"
+    ],
+    "setters": [],
+    "static": [
+     "getById",
+     "new",
+     "removeById"
+    ]
+   }
+  },
+  "@tauri-apps/api/webview": {
+   "Webview": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "_handleTauriEvent",
+     "clearAllBrowsingData",
+     "close",
+     "emit",
+     "emitTo",
+     "hide",
+     "listen",
+     "onDragDropEvent",
+     "once",
+     "position",
+     "reparent",
+     "setAutoResize",
+     "setBackgroundColor",
+     "setFocus",
+     "setPosition",
+     "setSize",
+     "setZoom",
+     "show",
+     "size"
+    ],
+    "setters": [],
+    "static": [
+     "getAll",
+     "getByLabel",
+     "getCurrent"
+    ]
+   },
+   "getAllWebviews": {
+    "kind": "function"
+   },
+   "getCurrentWebview": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/api/webviewWindow": {
+   "WebviewWindow": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "listen",
+     "once",
+     "setBackgroundColor"
+    ],
+    "setters": [],
+    "static": [
+     "getAll",
+     "getByLabel",
+     "getCurrent"
+    ]
+   },
+   "getAllWebviewWindows": {
+    "kind": "function"
+   },
+   "getCurrentWebviewWindow": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/api/window": {
+   "CloseRequestedEvent": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "isPreventDefault",
+     "preventDefault"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "Effect": {
+    "kind": "enum",
+    "members": [
+     "Acrylic",
+     "AppearanceBased",
+     "Blur",
+     "ContentBackground",
+     "Dark",
+     "FullScreenUI",
+     "HeaderView",
+     "HudWindow",
+     "Light",
+     "LiquidGlassClear",
+     "LiquidGlassRegular",
+     "MediumLight",
+     "Menu",
+     "Mica",
+     "Popover",
+     "Selection",
+     "Sheet",
+     "Sidebar",
+     "Tabbed",
+     "TabbedDark",
+     "TabbedLight",
+     "Titlebar",
+     "Tooltip",
+     "UltraDark",
+     "UnderPageBackground",
+     "UnderWindowBackground",
+     "WindowBackground"
+    ]
+   },
+   "EffectState": {
+    "kind": "enum",
+    "members": [
+     "Active",
+     "FollowsWindowActiveState",
+     "Inactive"
+    ]
+   },
+   "ProgressBarStatus": {
+    "kind": "enum",
+    "members": [
+     "Error",
+     "Indeterminate",
+     "None",
+     "Normal",
+     "Paused"
+    ]
+   },
+   "UserAttentionType": {
+    "kind": "enum",
+    "members": [
+     "Critical",
+     "Informational"
+    ]
+   },
+   "Window": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "_handleTauriEvent",
+     "activityName",
+     "center",
+     "clearEffects",
+     "close",
+     "destroy",
+     "emit",
+     "emitTo",
+     "hide",
+     "innerPosition",
+     "innerSize",
+     "isAlwaysOnTop",
+     "isClosable",
+     "isDecorated",
+     "isEnabled",
+     "isFocused",
+     "isFullscreen",
+     "isMaximizable",
+     "isMaximized",
+     "isMinimizable",
+     "isMinimized",
+     "isResizable",
+     "isVisible",
+     "listen",
+     "maximize",
+     "minimize",
+     "onCloseRequested",
+     "onDragDropEvent",
+     "onFocusChanged",
+     "onMoved",
+     "onResized",
+     "onScaleChanged",
+     "onThemeChanged",
+     "once",
+     "outerPosition",
+     "outerSize",
+     "requestUserAttention",
+     "scaleFactor",
+     "sceneIdentifier",
+     "setAlwaysOnBottom",
+     "setAlwaysOnTop",
+     "setBackgroundColor",
+     "setBadgeCount",
+     "setBadgeLabel",
+     "setClosable",
+     "setContentProtected",
+     "setCursorGrab",
+     "setCursorIcon",
+     "setCursorPosition",
+     "setCursorVisible",
+     "setDecorations",
+     "setEffects",
+     "setEnabled",
+     "setFocus",
+     "setFocusable",
+     "setFullscreen",
+     "setFullscreenOnMonitor",
+     "setIcon",
+     "setIgnoreCursorEvents",
+     "setMaxSize",
+     "setMaximizable",
+     "setMinSize",
+     "setMinimizable",
+     "setOverlayIcon",
+     "setPosition",
+     "setProgressBar",
+     "setResizable",
+     "setShadow",
+     "setSimpleFullscreen",
+     "setSize",
+     "setSizeConstraints",
+     "setSkipTaskbar",
+     "setTheme",
+     "setTitle",
+     "setTitleBarStyle",
+     "setVisibleOnAllWorkspaces",
+     "show",
+     "startDragging",
+     "startResizeDragging",
+     "theme",
+     "title",
+     "toggleMaximize",
+     "unmaximize",
+     "unminimize"
+    ],
+    "setters": [],
+    "static": [
+     "getAll",
+     "getByLabel",
+     "getCurrent",
+     "getFocusedWindow"
+    ]
+   },
+   "availableMonitors": {
+    "kind": "function"
+   },
+   "currentMonitor": {
+    "kind": "function"
+   },
+   "cursorPosition": {
+    "kind": "function"
+   },
+   "getAllWindows": {
+    "kind": "function"
+   },
+   "getCurrentWindow": {
+    "kind": "function"
+   },
+   "monitorFromPoint": {
+    "kind": "function"
+   },
+   "primaryMonitor": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-autostart": {
+   "disable": {
+    "kind": "function"
+   },
+   "enable": {
+    "kind": "function"
+   },
+   "isEnabled": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-barcode-scanner": {
+   "Format": {
+    "kind": "enum",
+    "members": [
+     "Aztec",
+     "Codabar",
+     "Code128",
+     "Code39",
+     "Code93",
+     "DataMatrix",
+     "EAN13",
+     "EAN8",
+     "GS1DataBar",
+     "GS1DataBarExpanded",
+     "GS1DataBarLimited",
+     "ITF",
+     "PDF417",
+     "QRCode",
+     "UPC_A",
+     "UPC_E"
+    ]
+   },
+   "cancel": {
+    "kind": "function"
+   },
+   "checkPermissions": {
+    "kind": "function"
+   },
+   "openAppSettings": {
+    "kind": "function"
+   },
+   "requestPermissions": {
+    "kind": "function"
+   },
+   "scan": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-biometric": {
+   "BiometryType": {
+    "kind": "enum",
+    "members": [
+     "FaceID",
+     "Iris",
+     "None",
+     "TouchID"
+    ]
+   },
+   "authenticate": {
+    "kind": "function"
+   },
+   "biometricCipher": {
+    "kind": "function"
+   },
+   "checkStatus": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-cli": {
+   "getMatches": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-clipboard-manager": {
+   "clear": {
+    "kind": "function"
+   },
+   "readImage": {
+    "kind": "function"
+   },
+   "readText": {
+    "kind": "function"
+   },
+   "writeHtml": {
+    "kind": "function"
+   },
+   "writeImage": {
+    "kind": "function"
+   },
+   "writeSecret": {
+    "kind": "function"
+   },
+   "writeText": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-deep-link": {
+   "getCurrent": {
+    "kind": "function"
+   },
+   "isRegistered": {
+    "kind": "function"
+   },
+   "onOpenUrl": {
+    "kind": "function"
+   },
+   "register": {
+    "kind": "function"
+   },
+   "unregister": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-dialog": {
+   "ask": {
+    "kind": "function"
+   },
+   "confirm": {
+    "kind": "function"
+   },
+   "message": {
+    "kind": "function"
+   },
+   "open": {
+    "kind": "function"
+   },
+   "save": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-fs": {
+   "FileHandle": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "read",
+     "seek",
+     "stat",
+     "truncate",
+     "write"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "SeekMode": {
+    "kind": "enum",
+    "members": [
+     "Current",
+     "End",
+     "Start"
+    ]
+   },
+   "copyFile": {
+    "kind": "function"
+   },
+   "create": {
+    "kind": "function"
+   },
+   "exists": {
+    "kind": "function"
+   },
+   "lstat": {
+    "kind": "function"
+   },
+   "mkdir": {
+    "kind": "function"
+   },
+   "open": {
+    "kind": "function"
+   },
+   "readDir": {
+    "kind": "function"
+   },
+   "readFile": {
+    "kind": "function"
+   },
+   "readTextFile": {
+    "kind": "function"
+   },
+   "readTextFileLines": {
+    "kind": "function"
+   },
+   "remove": {
+    "kind": "function"
+   },
+   "rename": {
+    "kind": "function"
+   },
+   "size": {
+    "kind": "function"
+   },
+   "startAccessingSecurityScopedResource": {
+    "kind": "function"
+   },
+   "stat": {
+    "kind": "function"
+   },
+   "stopAccessingSecurityScopedResource": {
+    "kind": "function"
+   },
+   "truncate": {
+    "kind": "function"
+   },
+   "watch": {
+    "kind": "function"
+   },
+   "watchImmediate": {
+    "kind": "function"
+   },
+   "writeFile": {
+    "kind": "function"
+   },
+   "writeTextFile": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-geolocation": {
+   "checkPermissions": {
+    "kind": "function"
+   },
+   "clearWatch": {
+    "kind": "function"
+   },
+   "getCurrentPosition": {
+    "kind": "function"
+   },
+   "requestPermissions": {
+    "kind": "function"
+   },
+   "watchPosition": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-global-shortcut": {
+   "isRegistered": {
+    "kind": "function"
+   },
+   "register": {
+    "kind": "function"
+   },
+   "unregister": {
+    "kind": "function"
+   },
+   "unregisterAll": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-haptics": {
+   "impactFeedback": {
+    "kind": "function"
+   },
+   "notificationFeedback": {
+    "kind": "function"
+   },
+   "selectionFeedback": {
+    "kind": "function"
+   },
+   "vibrate": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-http": {
+   "fetch": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-log": {
+   "LogLevel": {
+    "kind": "enum",
+    "members": [
+     "Debug",
+     "Error",
+     "Info",
+     "Trace",
+     "Warn"
+    ]
+   },
+   "attachConsole": {
+    "kind": "function"
+   },
+   "attachLogger": {
+    "kind": "function"
+   },
+   "debug": {
+    "kind": "function"
+   },
+   "error": {
+    "kind": "function"
+   },
+   "info": {
+    "kind": "function"
+   },
+   "trace": {
+    "kind": "function"
+   },
+   "warn": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-nfc": {
+   "NFCTypeNameFormat": {
+    "kind": "enum",
+    "members": [
+     "AbsoluteURI",
+     "Empty",
+     "Media",
+     "NfcExternal",
+     "NfcWellKnown",
+     "Unchanged",
+     "Unknown"
+    ]
+   },
+   "RTD_TEXT": {
+    "kind": "const"
+   },
+   "RTD_URI": {
+    "kind": "const"
+   },
+   "TechKind": {
+    "kind": "enum",
+    "members": [
+     "IsoDep",
+     "MifareClassic",
+     "MifareUltralight",
+     "Ndef",
+     "NdefFormatable",
+     "NfcA",
+     "NfcB",
+     "NfcBarcode",
+     "NfcF",
+     "NfcV"
+    ]
+   },
+   "isAvailable": {
+    "kind": "function"
+   },
+   "record": {
+    "kind": "function"
+   },
+   "scan": {
+    "kind": "function"
+   },
+   "textRecord": {
+    "kind": "function"
+   },
+   "uriRecord": {
+    "kind": "function"
+   },
+   "write": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-notification": {
+   "Importance": {
+    "kind": "enum",
+    "members": [
+     "Default",
+     "High",
+     "Low",
+     "Min",
+     "None"
+    ]
+   },
+   "Schedule": {
+    "getters": [],
+    "kind": "class",
+    "methods": [],
+    "setters": [],
+    "static": [
+     "at",
+     "every",
+     "interval"
+    ]
+   },
+   "ScheduleEvery": {
+    "kind": "enum",
+    "members": [
+     "Day",
+     "Hour",
+     "Minute",
+     "Month",
+     "Second",
+     "TwoWeeks",
+     "Week",
+     "Year"
+    ]
+   },
+   "Visibility": {
+    "kind": "enum",
+    "members": [
+     "Private",
+     "Public",
+     "Secret"
+    ]
+   },
+   "active": {
+    "kind": "function"
+   },
+   "cancel": {
+    "kind": "function"
+   },
+   "cancelAll": {
+    "kind": "function"
+   },
+   "channels": {
+    "kind": "function"
+   },
+   "createChannel": {
+    "kind": "function"
+   },
+   "isPermissionGranted": {
+    "kind": "function"
+   },
+   "onAction": {
+    "kind": "function"
+   },
+   "onNotificationReceived": {
+    "kind": "function"
+   },
+   "pending": {
+    "kind": "function"
+   },
+   "registerActionTypes": {
+    "kind": "function"
+   },
+   "removeActive": {
+    "kind": "function"
+   },
+   "removeAllActive": {
+    "kind": "function"
+   },
+   "removeChannel": {
+    "kind": "function"
+   },
+   "requestPermission": {
+    "kind": "function"
+   },
+   "sendNotification": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-opener": {
+   "openPath": {
+    "kind": "function"
+   },
+   "openUrl": {
+    "kind": "function"
+   },
+   "revealItemInDir": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-os": {
+   "arch": {
+    "kind": "function"
+   },
+   "eol": {
+    "kind": "function"
+   },
+   "exeExtension": {
+    "kind": "function"
+   },
+   "family": {
+    "kind": "function"
+   },
+   "hostname": {
+    "kind": "function"
+   },
+   "locale": {
+    "kind": "function"
+   },
+   "platform": {
+    "kind": "function"
+   },
+   "type": {
+    "kind": "function"
+   },
+   "version": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-positioner": {
+   "Position": {
+    "kind": "enum",
+    "members": [
+     "BottomCenter",
+     "BottomLeft",
+     "BottomRight",
+     "Center",
+     "LeftCenter",
+     "RightCenter",
+     "TopCenter",
+     "TopLeft",
+     "TopRight",
+     "TrayBottomCenter",
+     "TrayBottomLeft",
+     "TrayBottomRight",
+     "TrayCenter",
+     "TrayLeft",
+     "TrayRight"
+    ]
+   },
+   "handleIconState": {
+    "kind": "function"
+   },
+   "moveWindow": {
+    "kind": "function"
+   },
+   "moveWindowConstrained": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-process": {
+   "exit": {
+    "kind": "function"
+   },
+   "relaunch": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-shell": {
+   "Child": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "kill",
+     "write"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "Command": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "execute",
+     "spawn"
+    ],
+    "setters": [],
+    "static": [
+     "create",
+     "sidecar"
+    ]
+   },
+   "EventEmitter": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "addListener",
+     "emit",
+     "listenerCount",
+     "off",
+     "on",
+     "once",
+     "prependListener",
+     "prependOnceListener",
+     "removeAllListeners",
+     "removeListener"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "open": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-sql": {
+   "default": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "close",
+     "execute",
+     "select"
+    ],
+    "setters": [],
+    "static": [
+     "get",
+     "load"
+    ]
+   }
+  },
+  "@tauri-apps/plugin-store": {
+   "LazyStore": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "clear",
+     "close",
+     "delete",
+     "entries",
+     "get",
+     "has",
+     "init",
+     "keys",
+     "length",
+     "onChange",
+     "onKeyChange",
+     "reload",
+     "reset",
+     "save",
+     "set",
+     "values"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "Store": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "clear",
+     "delete",
+     "entries",
+     "get",
+     "has",
+     "keys",
+     "length",
+     "onChange",
+     "onKeyChange",
+     "reload",
+     "reset",
+     "save",
+     "set",
+     "values"
+    ],
+    "setters": [],
+    "static": [
+     "get",
+     "load"
+    ]
+   },
+   "getStore": {
+    "kind": "function"
+   },
+   "load": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-stronghold": {
+   "Client": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "getStore",
+     "getVault"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "Location": {
+    "getters": [],
+    "kind": "class",
+    "methods": [],
+    "setters": [],
+    "static": [
+     "counter",
+     "generic"
+    ]
+   },
+   "Store": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "get",
+     "insert",
+     "remove"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "Stronghold": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "createClient",
+     "loadClient",
+     "save",
+     "unload"
+    ],
+    "setters": [],
+    "static": [
+     "load"
+    ]
+   },
+   "Vault": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "insert",
+     "remove"
+    ],
+    "setters": [],
+    "static": []
+   }
+  },
+  "@tauri-apps/plugin-updater": {
+   "Update": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "close",
+     "download",
+     "downloadAndInstall",
+     "install"
+    ],
+    "setters": [],
+    "static": []
+   },
+   "check": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-upload": {
+   "HttpMethod": {
+    "kind": "enum",
+    "members": [
+     "Patch",
+     "Post",
+     "Put"
+    ]
+   },
+   "download": {
+    "kind": "function"
+   },
+   "upload": {
+    "kind": "function"
+   }
+  },
+  "@tauri-apps/plugin-websocket": {
+   "default": {
+    "getters": [],
+    "kind": "class",
+    "methods": [
+     "addListener",
+     "disconnect",
+     "send"
+    ],
+    "setters": [],
+    "static": [
+     "connect"
+    ]
+   }
+  },
+  "@tauri-apps/plugin-window-state": {
+   "StateFlags": {
+    "kind": "enum",
+    "members": [
+     "ALL",
+     "DECORATIONS",
+     "FULLSCREEN",
+     "MAXIMIZED",
+     "POSITION",
+     "SIZE",
+     "VISIBLE"
+    ]
+   },
+   "filename": {
+    "kind": "function"
+   },
+   "restoreState": {
+    "kind": "function"
+   },
+   "restoreStateCurrent": {
+    "kind": "function"
+   },
+   "saveWindowState": {
+    "kind": "function"
+   }
+  }
+ },
+ "upstream": {
+  "plugins-workspace": "dbddc283052e75d29e5221ad8df5d962171afdbd",
+  "tauri": "4d6afebc6b90d1390b136d32b4a527ef019593e4"
+ }
+}

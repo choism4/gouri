@@ -350,6 +350,10 @@ func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*
 	if effOrigin == "" && pageURL != "" {
 		effOrigin = OriginFromURL(pageURL)
 	}
+	gate, hasGate := compatCommandGates[cmd]
+	matches := func(list []string) bool {
+		return commandListMatches(list, cmd) || (hasGate && commandListMatches(list, gate))
+	}
 
 	matchedWindow := false
 	matchedOrigin := false
@@ -367,13 +371,13 @@ func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*
 			continue
 		}
 		matchedOrigin = true
-		if commandListMatches(r.DeniedCommands, cmd) {
+		if matches(r.DeniedCommands) {
 			denied = true
 		}
-		if commandListMatches(r.AllowedCommands, cmd) {
+		if matches(r.AllowedCommands) {
 			allowed = true
 			for _, sc := range r.Scopes {
-				if commandListMatches(sc.Commands, cmd) {
+				if matches(sc.Commands) {
 					scope.merge(&sc.Scope)
 				}
 			}
@@ -401,6 +405,47 @@ func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*
 		return nil, fmt.Errorf("ipc permission denied: command %q is not in allowlist for window %q (origin %q)", cmd, label, effOrigin)
 	}
 	return scope, nil
+}
+
+// compatCommandGates maps commands the @gouri-apps/tauri-compat shims (and
+// earlier vendored copies of them) invoke under a Gouri name to the upstream
+// Tauri command whose permission governs the same operation. Capabilities
+// written for Tauri can only name upstream commands, so these are authorized,
+// denied and scoped as their gate (in addition to rules naming the Gouri
+// command itself).
+var compatCommandGates = map[string]string{
+	// Upstream ask() and confirm() are plugin:dialog|message with buttons.
+	"plugin:dialog|ask":     "plugin:dialog|message",
+	"plugin:dialog|confirm": "plugin:dialog|message",
+	// Upstream FileHandle and Update are Resources closed via plugin:resources|close.
+	"plugin:fs|close":      "plugin:resources|close",
+	"plugin:updater|close": "plugin:resources|close",
+	// Upstream watchImmediate() is plugin:fs|watch without a delay.
+	"plugin:fs|watch_immediate": "plugin:fs|watch",
+	// Upstream relaunch() is plugin:process|restart.
+	"plugin:process|relaunch": "plugin:process|restart",
+	// Upstream restoreStateCurrent() is restore_state with the current label.
+	"plugin:window-state|restore_state_current": "plugin:window-state|restore_state",
+	// Upstream Window.getByLabel()/getAll() read plugin:window|get_all_windows.
+	"plugin:window|exists": "plugin:window|get_all_windows",
+	"plugin:window|list":   "plugin:window|get_all_windows",
+	// Upstream intercepts close for any webview listening to
+	// tauri://close-requested; Gouri arms that interception explicitly.
+	"plugin:window|set_close_listener": "plugin:event|listen",
+	// Directory getters of earlier compat versions; upstream resolves every
+	// BaseDirectory through plugin:path|resolve_directory.
+	"plugin:path|home_dir":           "plugin:path|resolve_directory",
+	"plugin:path|temp_dir":           "plugin:path|resolve_directory",
+	"plugin:path|video_dir":          "plugin:path|resolve_directory",
+	"plugin:path|app_data_dir":       "plugin:path|resolve_directory",
+	"plugin:path|app_config_dir":     "plugin:path|resolve_directory",
+	"plugin:path|app_cache_dir":      "plugin:path|resolve_directory",
+	"plugin:path|app_local_data_dir": "plugin:path|resolve_directory",
+	"plugin:path|desktop_dir":        "plugin:path|resolve_directory",
+	"plugin:path|document_dir":       "plugin:path|resolve_directory",
+	"plugin:path|download_dir":       "plugin:path|resolve_directory",
+	"plugin:path|runtime_dir":        "plugin:path|resolve_directory",
+	"plugin:path|resolve_resource":   "plugin:path|resolve_directory",
 }
 
 func normalizeWindowLabel(label string) string {

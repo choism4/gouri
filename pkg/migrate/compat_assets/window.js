@@ -452,3 +452,48 @@ export async function cursorPosition() {
   const res = await tryWindowInvoke('plugin:window|cursor_position', {}, { x: 0, y: 0 });
   return toPhysicalPosition(res);
 }
+
+// Enums of @tauri-apps/api/window (values as upstream; UserAttentionType is a
+// numeric TypeScript enum and keeps its reverse mapping).
+export const UserAttentionType = Object.freeze({ Critical: 1, Informational: 2, 1: 'Critical', 2: 'Informational' });
+export const ProgressBarStatus = Object.freeze({
+  None: 'none',
+  Normal: 'normal',
+  Indeterminate: 'indeterminate',
+  Paused: 'paused',
+  Error: 'error',
+});
+export const Effect = Object.freeze({
+  AppearanceBased: 'appearanceBased',
+  Light: 'light',
+  Dark: 'dark',
+  MediumLight: 'mediumLight',
+  UltraDark: 'ultraDark',
+  Titlebar: 'titlebar',
+  Selection: 'selection',
+  Menu: 'menu',
+  Popover: 'popover',
+  Sidebar: 'sidebar',
+  HeaderView: 'headerView',
+  Sheet: 'sheet',
+  WindowBackground: 'windowBackground',
+  HudWindow: 'hudWindow',
+  FullScreenUI: 'fullScreenUI',
+  Tooltip: 'tooltip',
+  ContentBackground: 'contentBackground',
+  UnderWindowBackground: 'underWindowBackground',
+  UnderPageBackground: 'underPageBackground',
+  LiquidGlassRegular: 'liquidGlassRegular',
+  LiquidGlassClear: 'liquidGlassClear',
+  Mica: 'mica',
+  Blur: 'blur',
+  Acrylic: 'acrylic',
+  Tabbed: 'tabbed',
+  TabbedDark: 'tabbedDark',
+  TabbedLight: 'tabbedLight',
+});
+export const EffectState = Object.freeze({
+  FollowsWindowActiveState: 'followsWindowActiveState',
+  Active: 'active',
+  Inactive: 'inactive',
+});

@@ -1,4 +1,5 @@
 import * as core from './core.js';
+import * as dpi from './dpi.js';
 import * as event from './event.js';
 import * as window from './window.js';
 import * as webviewWindow from './webviewWindow.js';
@@ -25,6 +26,7 @@ import * as log from './plugin-log.js';
 
 export {
   core,
+  dpi,
   event,
   window,
   webviewWindow,
