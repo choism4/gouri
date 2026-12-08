@@ -3,12 +3,17 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"debug/pe"
+	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/guitest"
@@ -131,4 +136,83 @@ func fileVersionString(t *testing.T, path, key string) string {
 		return ""
 	}
 	return syscall.UTF16ToString(unsafe.Slice(val, n))
+}
+
+// smokeRun launches exe --smoke-test and reports how long it took to print smoke.pass and
+// then to exit on its own. Nothing kills the process before the 60s safety limit.
+func smokeRun(t *testing.T, exe string) (pass, exit time.Duration) {
+	t.Helper()
+	cmd := exec.Command(exe, "--smoke-test")
+	cmd.Env = append(os.Environ(), "GOURI_SMOKE_TIMEOUT=30s")
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	passCh := make(chan time.Duration, 1)
+	go func() {
+		sc := bufio.NewScanner(stderr)
+		for sc.Scan() {
+			log.WriteString(sc.Text() + "\n")
+			if strings.Contains(sc.Text(), `"smoke.pass"`) {
+				passCh <- time.Since(start)
+			}
+		}
+		close(passCh)
+	}()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		exit = time.Since(start)
+		if err != nil {
+			t.Fatalf("%s --smoke-test: %v\n%s", exe, err, log.String())
+		}
+	case <-time.After(60 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatalf("%s --smoke-test did not exit within 60s\n%s", exe, log.String())
+	}
+	pass, ok := <-passCh
+	if !ok {
+		t.Fatalf("%s exited without smoke.pass\n%s", exe, log.String())
+	}
+	return pass, exit
+}
+
+// A gouri build exe (GUI subsystem, icon, version info, manifest) must pass --smoke-test and
+// exit on its own like a plain go build of the same app. This measures launch -> smoke.pass
+// -> exit for both, twice each, so a slowdown from the stamped resources shows up in CI.
+func TestWindowsSmokeExitTimingWithAndWithoutResources(t *testing.T) {
+	guitest.Require(t)
+	repoRoot := repoRootDir(t)
+	appDir := filepath.Join(repoRoot, "examples", "smoke-app")
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	if err := dispatch([]string{"build", "--dir", appDir, "--out", out, "--json"}, &stdout, &stderr); err != nil {
+		t.Fatalf("gouri build: %v\n%s", err, stderr.String())
+	}
+	var report BuildReport
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	plain := filepath.Join(out, "plain-console.exe")
+	build := exec.Command("go", "build", "-o", plain, ".")
+	build.Dir = appDir
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if b, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, b)
+	}
+	for _, v := range []struct{ name, exe string }{{"gouri build (windowsgui + resources)", report.BinaryPath}, {"plain go build (console, no resources)", plain}} {
+		for i := 0; i < 2; i++ {
+			pass, exit := smokeRun(t, v.exe)
+			t.Logf("%s run %d: smoke.pass after %s, exited after %s (%s after pass)", v.name, i+1, pass.Round(time.Millisecond), exit.Round(time.Millisecond), (exit - pass).Round(time.Millisecond))
+			if exit-pass > 10*time.Second {
+				t.Errorf("%s took %s to exit after smoke.pass", v.name, exit-pass)
+			}
+		}
+	}
 }
