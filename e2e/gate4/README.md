@@ -97,6 +97,7 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestIgnoreCursorEventsAndSetEnabledBlockClicks` | real clicks on the page | no click reaches the page with `setIgnoreCursorEvents(true)` or `setEnabled(false)`; the same click arrives once each is undone |
 | `TestMaxSizeAndSizeConstraintsBoundTheWindow` | none | `setMaxSize` below the window size shrinks it; clearing it lets the window grow; `setSizeConstraints({maxWidth})` caps only the width |
 | `TestMonitorsDescribeTheRealDisplays` | none | monitors have sizes, scale and an inner work area; the primary is listed and found again from its centre point; the window centre lies on `currentMonitor()` |
+| `TestSetFullscreenOnMonitorUsesThatMonitor` | none | `setFullscreenOnMonitor(monitor.position)` makes the window fullscreen on that monitor (`currentMonitor` agrees); a point on no monitor changes nothing |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
 ## Coordinates
