@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#ffffff" />
   <meta name="color-scheme" content="light" />
-  <title>Gouri — Pure Go Desktop Runtime (Zero Cgo)</title>
-  <meta name="description" content="Ship native desktop apps in Pure Go with CGO_ENABLED=0. Shared 185 MB GOCACHE across parallel worktrees, sub-second WebView --smoke-test, and native macOS, Windows, and Linux runtimes." />
+  <title>Gouri v0.3.0 — Pure Go Desktop Runtime (Zero Cgo)</title>
+  <meta name="description" content="Gouri v0.3.0: Ship native desktop apps in Pure Go with CGO_ENABLED=0 across macOS, Windows, and Linux. Up to 59.1x faster release builds, up to 708x smaller 20-worktree cache, and Tauri v2 superset parity." />
   <link rel="canonical" href="https://choism4.github.io/gouri/" />
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
   <link rel="alternate icon" type="image/png" href="assets/logo.png" />
@@ -19,16 +19,16 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Gouri" />
   <meta property="og:url" content="https://choism4.github.io/gouri/" />
-  <meta property="og:title" content="Gouri — Pure Go Desktop Runtime (Zero Cgo)" />
-  <meta property="og:description" content="400x smaller multi-worktree cache (185 MB vs 74 GB), up to 24.3x faster release builds, and zero C/Rust toolchains across macOS, Windows, and Linux." />
+  <meta property="og:title" content="Gouri v0.3.0 — Pure Go Desktop Runtime (Zero Cgo)" />
+  <meta property="og:description" content="Up to 708x smaller 20-worktree cache, up to 59.1x faster release builds, and 4 verifiable public MIT Tauri v2 migrations with 0 frontend edits across macOS, Windows, and Linux." />
   <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Gouri — Pure Go Desktop Runtime (Zero Cgo)" />
-  <meta name="twitter:description" content="Ship native desktop apps in Pure Go with CGO_ENABLED=0 across macOS, Windows, and Linux." />
+  <meta name="twitter:title" content="Gouri v0.3.0 — Pure Go Desktop Runtime (Zero Cgo)" />
+  <meta name="twitter:description" content="Pure Go desktop runtime (CGO_ENABLED=0) with 3-OS Tauri v2 superset parity across macOS WKWebView, Windows WebView2, and Linux WebKitGTK." />
   <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
 
   <style>
@@ -75,7 +75,7 @@
 
     a { color: inherit; text-decoration: none; }
 
-    p code, li code, .stat-desc code, .calc-sub code, .showcase-desc code {
+    p code, li code, .stat-desc code, .calc-sub code, .showcase-desc code, .parity-item code {
       white-space: nowrap;
       font-family: var(--font-mono);
       font-size: 0.9em;
@@ -244,6 +244,7 @@
     .proof-layout > *,
     .showcase-stack > *,
     .os-grid > *,
+    .parity-grid > *,
     .cta-grid > * {
       min-width: 0;
     }
@@ -672,6 +673,170 @@
     }
 
     /* Public OSS Benchmarks */
+    .compare-card {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 20px 22px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 16px rgba(17, 17, 19, 0.03);
+    }
+
+    .compare-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .compare-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .compare-sub {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: var(--ink-dim);
+    }
+
+    .compare-tabs {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+    }
+
+    .compare-tab {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--radius-pill);
+      color: var(--ink-muted);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 12px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .compare-tab:hover {
+      color: var(--ink);
+    }
+
+    .compare-tab[aria-selected="true"] {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-color: var(--ink);
+    }
+
+    .compare-rows {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 24px;
+    }
+
+    .compare-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px 14px;
+      border-radius: var(--radius-inner);
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+    }
+
+    .compare-row-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .compare-app {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .compare-app span {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-dim);
+      margin-left: 6px;
+    }
+
+    .compare-delta {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--go-blue);
+      white-space: nowrap;
+    }
+
+    .bar-pair {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .bar-line {
+      display: grid;
+      grid-template-columns: 64px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .bar-lbl {
+      color: var(--ink-dim);
+      font-weight: 600;
+    }
+
+    .bar-track {
+      height: 8px;
+      border-radius: 999px;
+      background: #E4E4E7;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .bar-fill.rust {
+      background: var(--rust-bar);
+    }
+
+    .bar-fill.gouri {
+      background: var(--go-blue);
+    }
+
+    .bar-val {
+      color: var(--ink);
+      font-weight: 700;
+      min-width: 78px;
+      text-align: right;
+    }
+
+    .bar-val.gouri-val {
+      color: var(--go-blue);
+    }
+
     .showcase-stack {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -689,6 +854,7 @@
     }
 
     .showcase-shot {
+      position: relative;
       border-bottom: 1px solid var(--border);
       background: #F4F4F5;
       padding: 12px 12px 0;
@@ -697,7 +863,7 @@
     .showcase-shot img {
       display: block;
       width: 100%;
-      height: 240px;
+      height: 244px;
       object-fit: cover;
       object-position: top center;
       border-radius: 10px 10px 0 0;
@@ -709,16 +875,15 @@
       padding: 22px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
       flex: 1;
     }
 
     .showcase-top {
       display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px 12px;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
     }
 
     .showcase-top h3 {
@@ -729,15 +894,33 @@
       color: var(--ink);
     }
 
+    .showcase-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
     .stars-pill {
       font-family: var(--font-mono);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
-      padding: 4px 10px;
+      padding: 3px 9px;
       border-radius: var(--radius-pill);
       background: var(--bg-soft);
       border: 1px solid var(--border);
       color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .arch-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      background: var(--go-blue-soft);
+      border: 1px solid #BAE6FD;
+      color: var(--go-blue-hover);
       white-space: nowrap;
     }
 
@@ -769,7 +952,7 @@
     .bench-cell .num {
       margin-top: 2px;
       font-family: var(--font-mono);
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 800;
       color: var(--go-blue);
     }
@@ -786,7 +969,50 @@
       padding-top: 4px;
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 10px;
+    }
+
+    .link-subtle {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-dim);
+      padding: 4px 6px;
+      transition: color 0.15s ease;
+    }
+
+    .link-subtle:hover {
+      color: var(--ink);
+    }
+
+    /* Parity Grid inside Architecture */
+    .parity-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .parity-item {
+      padding: 14px 16px;
+      border-radius: var(--radius-inner);
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+    }
+
+    .parity-item h4 {
+      margin: 0 0 6px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .parity-item p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--ink-muted);
     }
 
     /* 3-OS Architecture */
@@ -913,8 +1139,10 @@
     @media (max-width: 960px) {
       .hero-grid,
       .proof-layout,
+      .compare-rows,
       .showcase-stack,
       .os-grid,
+      .parity-grid,
       .cta-grid {
         grid-template-columns: 1fr;
       }
@@ -937,6 +1165,11 @@
       .hero-pill { font-size: 10.5px; padding: 4px 10px; }
       .calc-kpis { grid-template-columns: 1fr; }
       .bench-rows { grid-template-columns: 1fr; }
+      .compare-card { padding: 16px; }
+      .compare-tabs { border-radius: 12px; gap: 4px; width: 100%; justify-content: space-between; }
+      .compare-tab { font-size: 11px; padding: 5px 7px; flex: 1; text-align: center; }
+      .bar-line { grid-template-columns: 44px minmax(0, 1fr) 74px; gap: 6px; font-size: 11px; }
+      .bar-val { min-width: 0; }
     }
   </style>
 </head>
@@ -1012,7 +1245,7 @@
             <div class="install-tabs" role="tablist">
               <button class="install-tab" role="tab" aria-selected="true" data-cmd="brew install choism4/tap/gouri">Homebrew</button>
               <button class="install-tab" role="tab" aria-selected="false" data-cmd="curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh">curl | sh</button>
-              <button class="install-tab" role="tab" aria-selected="false" data-cmd="CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@latest">go install</button>
+              <button class="install-tab" role="tab" aria-selected="false" data-cmd="CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.3.0">go install</button>
             </div>
             <div class="install-cmd-row">
               <pre class="install-cmd" id="install-cmd-text">brew install choism4/tap/gouri</pre>
@@ -1137,38 +1370,221 @@
     <section class="section" id="benchmarks">
       <div class="container">
         <div class="section-head">
-          <h2>Verifiable public OSS migrations</h2>
-          <p>Clone and measure real open-source Tauri v2 apps migrated to 100% Pure Go (<code>CGO_ENABLED=0</code>) with zero frontend source changes.</p>
+          <h2>Public verifiable migrations (clone &amp; verify)</h2>
+          <p>4 real open-source MIT Tauri v2 apps &mdash; over 181k combined GitHub stars &mdash; migrated onto Gouri <code>v0.3.0</code> with <strong>0 lines changed in <code>src/</code></strong> and measured side by side on Apple M4 Pro (unthrottled 12-core).</p>
+        </div>
+
+        <div class="compare-card" aria-label="4-app Apple M4 Pro benchmark comparison">
+          <div class="compare-head">
+            <div>
+              <h3 class="compare-title">Apple M4 Pro Side-by-Side Comparison</h3>
+              <p class="compare-sub">Rust Tauri v2 baseline (terracotta) vs Gouri <code>v0.3.0</code> Pure Go (blue) across all 4 public MIT repos</p>
+            </div>
+            <div class="compare-tabs" role="tablist" aria-label="Benchmark metric selector">
+              <button type="button" class="compare-tab" role="tab" aria-selected="true" data-metric="cache">20-Worktree Cache</button>
+              <button type="button" class="compare-tab" role="tab" aria-selected="false" data-metric="release">Clean Release</button>
+              <button type="button" class="compare-tab" role="tab" aria-selected="false" data-metric="incr">1-Line Incremental</button>
+            </div>
+          </div>
+
+          <div class="compare-rows" id="compare-rows">
+            <div class="compare-row" data-app="cc-switch">
+              <div class="compare-row-top">
+                <div class="compare-app">CC Switch <span>160k&#9733; &middot; 373/373 cmds</span></div>
+                <div class="compare-delta" data-field="delta">708&times; smaller</div>
+              </div>
+              <div class="bar-pair">
+                <div class="bar-line">
+                  <span class="bar-lbl">Tauri</span>
+                  <div class="bar-track"><div class="bar-fill rust" style="width: 100%;"></div></div>
+                  <span class="bar-val" data-field="rust">95.1 GiB</span>
+                </div>
+                <div class="bar-line">
+                  <span class="bar-lbl">Gouri</span>
+                  <div class="bar-track"><div class="bar-fill gouri" data-field="bar" style="width: 2%;"></div></div>
+                  <span class="bar-val gouri-val" data-field="gouri">137.5 MiB</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="compare-row" data-app="open-pencil">
+              <div class="compare-row-top">
+                <div class="compare-app">OpenPencil <span>10.4k&#9733; &middot; 57/57 cmds</span></div>
+                <div class="compare-delta" data-field="delta">538&times; smaller</div>
+              </div>
+              <div class="bar-pair">
+                <div class="bar-line">
+                  <span class="bar-lbl">Tauri</span>
+                  <div class="bar-track"><div class="bar-fill rust" style="width: 100%;"></div></div>
+                  <span class="bar-val" data-field="rust">134.5 GiB</span>
+                </div>
+                <div class="bar-line">
+                  <span class="bar-lbl">Gouri</span>
+                  <div class="bar-track"><div class="bar-fill gouri" data-field="bar" style="width: 2%;"></div></div>
+                  <span class="bar-val gouri-val" data-field="gouri">256.1 MiB</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="compare-row" data-app="neohtop">
+              <div class="compare-row-top">
+                <div class="compare-app">NeoHtop <span>9.6k&#9733; &middot; 18/18 cmds</span></div>
+                <div class="compare-delta" data-field="delta">323&times; smaller</div>
+              </div>
+              <div class="bar-pair">
+                <div class="bar-line">
+                  <span class="bar-lbl">Tauri</span>
+                  <div class="bar-track"><div class="bar-fill rust" style="width: 100%;"></div></div>
+                  <span class="bar-val" data-field="rust">77.6 GiB</span>
+                </div>
+                <div class="bar-line">
+                  <span class="bar-lbl">Gouri</span>
+                  <div class="bar-track"><div class="bar-fill gouri" data-field="bar" style="width: 2%;"></div></div>
+                  <span class="bar-val gouri-val" data-field="gouri">245.9 MiB</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="compare-row" data-app="apiark">
+              <div class="compare-row-top">
+                <div class="compare-app">ApiArk <span>1.3k&#9733; &middot; 117/117 cmds</span></div>
+                <div class="compare-delta" data-field="delta">451&ndash;695&times; smaller</div>
+              </div>
+              <div class="bar-pair">
+                <div class="bar-line">
+                  <span class="bar-lbl">Tauri</span>
+                  <div class="bar-track"><div class="bar-fill rust" style="width: 100%;"></div></div>
+                  <span class="bar-val" data-field="rust">96&ndash;148 GB</span>
+                </div>
+                <div class="bar-line">
+                  <span class="bar-lbl">Gouri</span>
+                  <div class="bar-track"><div class="bar-fill gouri" data-field="bar" style="width: 2%;"></div></div>
+                  <span class="bar-val gouri-val" data-field="gouri">218 MB</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="showcase-stack">
           <article class="showcase-card">
             <div class="showcase-shot">
-              <img src="assets/neohtop-gouri-live.png" alt="NeoHtop running on Pure Go Gouri WKWebView" loading="lazy" />
+              <img src="assets/cc-switch-gouri-live.png" alt="CC Switch running live on macOS WKWebView with Gouri v0.3.0" loading="lazy" />
             </div>
             <div class="showcase-body">
               <div class="showcase-top">
-                <h3>choism4/neohtop-gouri</h3>
-                <span class="stars-pill">Abdenasser/neohtop &middot; 9.6k&#9733; MIT</span>
+                <h3>CC Switch</h3>
+                <div class="showcase-badges">
+                  <span class="stars-pill">farion1231/cc-switch &middot; 160k&#9733; MIT</span>
+                  <span class="arch-pill">Rung 2 &middot; Pure Go Shell + Zero-Tauri cdylib</span>
+                </div>
               </div>
               <p class="showcase-desc">
-                18 Tauri commands, SvelteKit UI, Mach/libproc telemetry, IOKit Apple Silicon GPU stats, and <code>NSStatusBar</code> tray — <strong>0 lines changed in <code>src/</code></strong>.
+                Claude Code / Codex / OpenCode desktop app. Pure Go <code>CGO_ENABLED=0</code> shell (<code>WKWebView</code>, <code>setZoom</code>, tray, menu, autostart, deep-link, updater, log) + Zero-Tauri C-ABI <code>cdylib</code> &mdash; <strong>373/373 commands, 0 lines changed in <code>src/</code></strong>.
               </p>
               <div class="bench-rows">
                 <div class="bench-cell">
-                  <div class="lbl">Clean release build</div>
-                  <div class="num">4.10 s (24.3&times; faster)</div>
-                  <div class="cmp">vs 99.47 s Rust Tauri</div>
+                  <div class="lbl">1-line incremental</div>
+                  <div class="num">0.445 s (46.3&times; faster)</div>
+                  <div class="cmp">vs 20.59 s Rust Tauri</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">20-worktree cache</div>
-                  <div class="num">245.9 MiB (323&times; smaller)</div>
-                  <div class="cmp">vs 77.6 GiB target/</div>
+                  <div class="num">137.5 MiB (708&times; smaller)</div>
+                  <div class="cmp">vs 95.1 GiB target/</div>
+                </div>
+                <div class="bench-cell">
+                  <div class="lbl">Clean release (Go shell)</div>
+                  <div class="num">3.55 s (49.6&times; faster)</div>
+                  <div class="cmp">vs 175.97 s (cdylib: 81.0 s)</div>
+                </div>
+                <div class="bench-cell">
+                  <div class="lbl">Combined release &amp; parity</div>
+                  <div class="num">44 MB (&minus;5 MB vs 49 MB)</div>
+                  <div class="cmp">373/373 cmds &middot; 0 src/ edits</div>
+                </div>
+              </div>
+              <div class="showcase-links">
+                <a class="btn btn-secondary" href="https://github.com/choism4/cc-switch-gouri" target="_blank" rel="noopener">View cc-switch-gouri</a>
+                <a class="link-subtle" href="https://github.com/farion1231/cc-switch" target="_blank" rel="noopener">Upstream &nearr;</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="showcase-card">
+            <div class="showcase-shot">
+              <img src="assets/open-pencil-gouri-live.png" alt="OpenPencil running live on macOS WKWebView with Pure Go Gouri v0.3.0" loading="lazy" />
+            </div>
+            <div class="showcase-body">
+              <div class="showcase-top">
+                <h3>OpenPencil</h3>
+                <div class="showcase-badges">
+                  <span class="stars-pill">open-pencil/open-pencil &middot; 10.4k&#9733; MIT</span>
+                  <span class="arch-pill">100% Pure Go &middot; CGO_ENABLED=0</span>
+                </div>
+              </div>
+              <p class="showcase-desc">
+                Open-source Figma design editor (Vue + CanvasKit WebGL/WASM). Native menus, Minisign Ed25519 updater, 522 macOS system fonts, <code>.fig</code> zstd compression &amp; binary IPC &mdash; <strong>57/57 commands, 0 lines changed in <code>src/</code></strong>.
+              </p>
+              <div class="bench-rows">
+                <div class="bench-cell">
+                  <div class="lbl">Clean release (stripped)</div>
+                  <div class="num">4.01 s (59.1&times; faster)</div>
+                  <div class="cmp">vs 236.87 s Rust Tauri</div>
+                </div>
+                <div class="bench-cell">
+                  <div class="lbl">20-worktree cache</div>
+                  <div class="num">256.1 MiB (538&times; smaller)</div>
+                  <div class="cmp">vs 134.5 GiB target/</div>
+                </div>
+                <div class="bench-cell">
+                  <div class="lbl">Stripped release binary</div>
+                  <div class="num">8.11 MiB (1.56&times; smaller)</div>
+                  <div class="cmp">vs 12.65 MiB Rust Tauri</div>
+                </div>
+                <div class="bench-cell">
+                  <div class="lbl">1-line incremental &amp; parity</div>
+                  <div class="num">0.54 s (6.1&times; faster)</div>
+                  <div class="cmp">vs 3.32 s &middot; 57/57 cmds &middot; 0 src/ edits</div>
+                </div>
+              </div>
+              <div class="showcase-links">
+                <a class="btn btn-secondary" href="https://github.com/choism4/open-pencil-gouri" target="_blank" rel="noopener">View open-pencil-gouri</a>
+                <a class="link-subtle" href="https://github.com/open-pencil/open-pencil" target="_blank" rel="noopener">Upstream &nearr;</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="showcase-card">
+            <div class="showcase-shot">
+              <img src="assets/neohtop-gouri-live.png" alt="NeoHtop running live on macOS WKWebView with Pure Go Gouri" loading="lazy" />
+            </div>
+            <div class="showcase-body">
+              <div class="showcase-top">
+                <h3>NeoHtop</h3>
+                <div class="showcase-badges">
+                  <span class="stars-pill">Abdenasser/neohtop &middot; 9.6k&#9733; MIT</span>
+                  <span class="arch-pill">100% Pure Go &middot; CGO_ENABLED=0</span>
+                </div>
+              </div>
+              <p class="showcase-desc">
+                Real-time system monitor (SvelteKit). Pure Go Mach/libproc telemetry, IOKit Apple Silicon GPU stats, <code>NSWorkspace</code> native app icons &amp; <code>NSStatusBar</code> tray &mdash; <strong>18/18 commands, 0 lines changed in <code>src/</code></strong>.
+              </p>
+              <div class="bench-rows">
+                <div class="bench-cell">
+                  <div class="lbl">Clean release (stripped)</div>
+                  <div class="num">4.10 s (24.3&times; faster)</div>
+                  <div class="cmp">vs 99.47 s Rust Tauri</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">1-line incremental</div>
                   <div class="num">0.39 s (14.3&times; faster)</div>
                   <div class="cmp">vs 5.54 s Rust Tauri</div>
+                </div>
+                <div class="bench-cell">
+                  <div class="lbl">20-worktree cache</div>
+                  <div class="num">245.9 MiB (323&times; smaller)</div>
+                  <div class="cmp">vs 77.6 GiB target/</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">Frontend &amp; commands</div>
@@ -1178,32 +1594,36 @@
               </div>
               <div class="showcase-links">
                 <a class="btn btn-secondary" href="https://github.com/choism4/neohtop-gouri" target="_blank" rel="noopener">View neohtop-gouri</a>
+                <a class="link-subtle" href="https://github.com/Abdenasser/neohtop" target="_blank" rel="noopener">Upstream &nearr;</a>
               </div>
             </div>
           </article>
 
           <article class="showcase-card">
             <div class="showcase-shot">
-              <img src="assets/apiark-gouri-live.png" alt="ApiArk running on Pure Go Gouri v0.2.0" loading="lazy" />
+              <img src="assets/apiark-gouri-live.png" alt="ApiArk running live on Pure Go Gouri WKWebView" loading="lazy" />
             </div>
             <div class="showcase-body">
               <div class="showcase-top">
-                <h3>choism4/apiark-gouri</h3>
-                <span class="stars-pill">berbicanes/apiark &middot; 1.3k&#9733; MIT</span>
+                <h3>ApiArk</h3>
+                <div class="showcase-badges">
+                  <span class="stars-pill">berbicanes/apiark &middot; 1.3k&#9733; MIT</span>
+                  <span class="arch-pill">100% Pure Go &middot; CGO_ENABLED=0</span>
+                </div>
               </div>
               <p class="showcase-desc">
-                117 Tauri commands, 16,745 LOC Rust, React 19 + Monaco Editor — all 117 commands ported to <code>CGO_ENABLED=0</code> Go with <strong>0 lines changed in <code>apps/desktop/src/</code></strong>.
+                Local-first API client (React 19 + Monaco Editor). All 117 Tauri commands ported to <code>CGO_ENABLED=0</code> Pure Go with <strong>0 lines changed in <code>src/</code></strong>.
               </p>
               <div class="bench-rows">
                 <div class="bench-cell">
-                  <div class="lbl">Clean release build</div>
+                  <div class="lbl">Clean release (stripped)</div>
                   <div class="num">10.07 s (17.3&times; faster)</div>
                   <div class="cmp">vs 173.88 s Rust Tauri</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">20-worktree cache</div>
-                  <div class="num">218 MB (451–695&times; smaller)</div>
-                  <div class="cmp">vs 96–148 GB target/</div>
+                  <div class="num">218 MB (451&ndash;695&times; smaller)</div>
+                  <div class="cmp">vs 96&ndash;148 GB target/</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">1-line incremental</div>
@@ -1218,6 +1638,7 @@
               </div>
               <div class="showcase-links">
                 <a class="btn btn-secondary" href="https://github.com/choism4/apiark-gouri" target="_blank" rel="noopener">View apiark-gouri</a>
+                <a class="link-subtle" href="https://github.com/berbicanes/apiark" target="_blank" rel="noopener">Upstream &nearr;</a>
               </div>
             </div>
           </article>
@@ -1256,16 +1677,31 @@
         </div>
 
         <div class="calc-card" style="margin-top: 24px;">
-          <div class="calc-head" style="margin-bottom: 10px;">
+          <div class="calc-head" style="margin-bottom: 4px;">
             <div>
-              <h3 class="calc-title">Tauri v2 Superset Parity (v0.3.0 &middot; Pure Go)</h3>
-              <p class="calc-sub">Gouri runtime core: <code>Go stdlib + ebitengine/purego</code> (1 external dependency powering 3-OS Zero-Cgo)</p>
+              <h3 class="calc-title">Gouri v0.3.0 &middot; 3-OS Tauri v2 Superset Parity</h3>
+              <p class="calc-sub">Gouri runtime core: <code>Go stdlib + ebitengine/purego</code> (1 external dep) &middot; real-hardware verified on macOS, Windows &amp; Linux</p>
             </div>
-            <span class="wt-badge">0 src/ edits</span>
+            <span class="wt-badge">v0.3.0 &middot; 0 src/ edits</span>
           </div>
-          <p class="showcase-desc">
-            Built-in Zero-Cgo plugins and desktop primitives: <code>plugin:tray</code>, <code>plugin:menu</code>, <code>plugin:global-shortcut</code>, <code>plugin:autostart</code>, <code>plugin:window-state</code>, <code>plugin:deep-link</code>, Minisign Ed25519 + atomic <code>.app</code> <code>plugin:updater</code>, <code>plugin:fs</code> watcher (<code>watch</code>/<code>watchImmediate</code>), <code>plugin:sql</code> (Go <code>database/sql</code>), <code>plugin:os</code>, <code>plugin:notification</code>, <code>plugin:single-instance</code>, and streaming <code>ipc.Channel</code>.
-          </p>
+          <div class="parity-grid">
+            <div class="parity-item">
+              <h4>3-OS Lifecycle, Drag-Drop &amp; Multi-Window</h4>
+              <p>Multi-window management, <code>OnWindowCloseRequested</code> / <code>OnExitRequested</code> / <code>OnOpenURLs</code> / <code>OnReopen</code>, native <code>tauri://drag-drop</code>, focus/resize/move events, <code>setZoom</code>, and full <code>plugin:window|*</code> geometry &amp; theme controls.</p>
+            </div>
+            <div class="parity-item">
+              <h4>Desktop Shell &amp; System Plugins</h4>
+              <p>Built-in Zero-Cgo <code>tray</code>, <code>menu</code>, <code>global-shortcut</code>, <code>autostart</code>, <code>window-state</code>, <code>deep-link</code>, <code>os</code>, <code>log</code>, <code>notification</code>, and <code>single-instance</code> with matching <code>@gouri-apps/tauri-compat</code> shims.</p>
+            </div>
+            <div class="parity-item">
+              <h4>Storage, Watching &amp; Binary Streaming</h4>
+              <p>Scoped <code>fs</code> with recursive/debounced/immediate file watching (<code>watch</code> / <code>watchImmediate</code>), Zero-Cgo <code>sql</code> over Go <code>database/sql</code>, typed <code>ipc.Channel&lt;T&gt;</code>, and raw <code>gouri://</code> HTTP 206 binary streaming.</p>
+            </div>
+            <div class="parity-item">
+              <h4>Signing, Auto-Update &amp; Distribution</h4>
+              <p>Built-in <code>updater</code> with Minisign Ed25519 signature verification and atomic <code>.app</code> replacement, plus <code>gouri build</code> macOS Hardened Runtime signing, notarization, and DMG packaging.</p>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -1286,8 +1722,11 @@
 
         <div class="cta-panel">
           <h2>Keep your frontend. Reclaim your disk and build loop.</h2>
-          <p>Star Gouri on GitHub to follow Zero-Cgo Pure Go desktop releases, benchmarks, and Tauri v2 compatibility updates.</p>
-          <a class="btn btn-primary btn-lg" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+          <p>Star Gouri on GitHub to follow Zero-Cgo Pure Go desktop releases, verifiable benchmarks, and Tauri v2 superset parity.</p>
+          <div class="hero-ctas">
+            <a class="btn btn-primary btn-lg" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+            <a class="btn btn-secondary btn-lg" href="https://github.com/choism4/gouri/releases" target="_blank" rel="noopener">v0.3.0 Releases</a>
+          </div>
         </div>
       </div>
     </section>
@@ -1397,6 +1836,53 @@
       });
 
       updateCalc(slider.value);
+
+      var benchData = {
+        cache: {
+          "cc-switch":   { rust: "95.1 GiB",   gouri: "137.5 MiB", delta: "708\u00d7 smaller",          pct: 2 },
+          "open-pencil": { rust: "134.5 GiB",  gouri: "256.1 MiB", delta: "538\u00d7 smaller",          pct: 2 },
+          "neohtop":     { rust: "77.6 GiB",   gouri: "245.9 MiB", delta: "323\u00d7 smaller",          pct: 2 },
+          "apiark":      { rust: "96\u2013148 GB", gouri: "218 MB", delta: "451\u2013695\u00d7 smaller", pct: 2 }
+        },
+        release: {
+          "cc-switch":   { rust: "175.97 s", gouri: "3.55 s",  delta: "49.6\u00d7 faster (shell)", pct: 2.2 },
+          "open-pencil": { rust: "236.87 s", gouri: "4.01 s",  delta: "59.1\u00d7 faster",         pct: 2 },
+          "neohtop":     { rust: "99.47 s",  gouri: "4.10 s",  delta: "24.3\u00d7 faster",         pct: 4.1 },
+          "apiark":      { rust: "173.88 s", gouri: "10.07 s", delta: "17.3\u00d7 faster",         pct: 5.8 }
+        },
+        incr: {
+          "cc-switch":   { rust: "20.59 s", gouri: "0.445 s", delta: "46.3\u00d7 faster", pct: 2.2 },
+          "open-pencil": { rust: "3.32 s",  gouri: "0.54 s",  delta: "6.1\u00d7 faster",  pct: 16.3 },
+          "neohtop":     { rust: "5.54 s",  gouri: "0.39 s",  delta: "14.3\u00d7 faster", pct: 7.0 },
+          "apiark":      { rust: "4.57 s",  gouri: "1.30 s",  delta: "3.5\u00d7 faster",  pct: 28.4 }
+        }
+      };
+
+      var compareTabs = document.querySelectorAll(".compare-tab");
+      var compareRows = document.querySelectorAll("#compare-rows .compare-row");
+
+      function updateCompare(metric) {
+        var data = benchData[metric];
+        if (!data) return;
+        compareTabs.forEach(function (t) {
+          t.setAttribute("aria-selected", t.getAttribute("data-metric") === metric ? "true" : "false");
+        });
+        compareRows.forEach(function (row) {
+          var app = row.getAttribute("data-app");
+          var item = data[app];
+          if (!item) return;
+          row.querySelector('[data-field="rust"]').textContent = item.rust;
+          row.querySelector('[data-field="gouri"]').textContent = item.gouri;
+          row.querySelector('[data-field="delta"]').textContent = item.delta;
+          row.querySelector('[data-field="bar"]').style.width = item.pct + "%";
+        });
+      }
+
+      compareTabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          updateCompare(tab.getAttribute("data-metric"));
+        });
+      });
     })();
   </script>
 </body>
