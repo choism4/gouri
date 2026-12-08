@@ -11,6 +11,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/guitest"
@@ -97,9 +98,12 @@ func documentTitleE2E(h *e2eApp, w *Window) string {
 	return title
 }
 
-// Regression: only the parent HWND called DragAcceptFiles, but WebView2's child
-// windows own the OLE drop target, so WM_DROPFILES never arrived and no
-// tauri://drag-* event was ever emitted for OS file drops.
+// TestE2EFileDropEmitsDragEvents checks the drop target's callback contract: the
+// target registered on a WebView2 child turns a CF_HDROP data object into
+// tauri://drag-enter/over/drop/leave with paths and physical client positions.
+// It calls the registered IDropTarget directly. That real OLE drags from another
+// process reach this target is Gate 4's TestFileDropFromOS (SHDoDragDrop with
+// real pointer input).
 func TestE2EFileDropEmitsDragEvents(t *testing.T) {
 	guitest.Require(t)
 	h := startE2EApp(t)
@@ -127,23 +131,9 @@ func TestE2EFileDropEmitsDragEvents(t *testing.T) {
 
 	// WebView2 must not accept external drops itself (it would navigate to the file
 	// and hide the drag from the registered target).
-	h.onMain(func() {
-		w.mu.Lock()
-		ctrl := w.controller
-		w.mu.Unlock()
-		var c4 uintptr
-		hr, _, _ := comSyscall(ctrl.Vtbl.QueryInterface, uintptr(unsafe.Pointer(ctrl)), uintptr(unsafe.Pointer(&iidController4)), uintptr(unsafe.Pointer(&c4)))
-		if !SucceededHRESULT(hr) || c4 == 0 {
-			t.Errorf("QueryInterface(Controller4): HRESULT 0x%08x", uint32(hr))
-			return
-		}
-		defer comRelease(ptrFromUintptr(c4))
-		var allow int32 = 1
-		dropComCall(c4, slotController4GetAllowExternalDrop, uintptr(unsafe.Pointer(&allow)))
-		if allow != 0 {
-			t.Errorf("AllowExternalDrop = %d, want 0", allow)
-		}
-	})
+	if allow := allowExternalDrop(t, h, w); allow != 0 {
+		t.Errorf("AllowExternalDrop = %d, want 0", allow)
+	}
 
 	file := filepath.Join(t.TempDir(), "dropped.txt")
 	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
@@ -198,6 +188,52 @@ func TestE2EFileDropEmitsDragEvents(t *testing.T) {
 	events = dragEvents(t, h, w, 5)
 	if events[3].Name != "drag-enter" || events[4].Name != "drag-leave" || events[4].Detail != nil {
 		t.Fatalf("cancelled drag events = %+v, want drag-enter then drag-leave(null)", events[3:])
+	}
+}
+
+// allowExternalDrop reads ICoreWebView2Controller4.AllowExternalDrop.
+func allowExternalDrop(t *testing.T, h *e2eApp, w *Window) int32 {
+	t.Helper()
+	allow := int32(-1)
+	h.onMain(func() {
+		w.mu.Lock()
+		ctrl := w.controller
+		w.mu.Unlock()
+		var c4 uintptr
+		hr, _, _ := comSyscall(ctrl.Vtbl.QueryInterface, uintptr(unsafe.Pointer(ctrl)), uintptr(unsafe.Pointer(&iidController4)), uintptr(unsafe.Pointer(&c4)))
+		if !SucceededHRESULT(hr) || c4 == 0 {
+			t.Errorf("QueryInterface(Controller4): HRESULT 0x%08x", uint32(hr))
+			return
+		}
+		defer comRelease(ptrFromUintptr(c4))
+		if hr := dropComCall(c4, slotController4GetAllowExternalDrop, uintptr(unsafe.Pointer(&allow))); !SucceededHRESULT(hr) {
+			t.Errorf("get_AllowExternalDrop: HRESULT 0x%08x", uint32(hr))
+		}
+	})
+	return allow
+}
+
+// dragDropEnabled false (Tauri) leaves drops to WebView2, so HTML5 drag and drop
+// of files inside the page keeps working: no Gouri target, AllowExternalDrop on.
+func TestE2EDragDropDisabledLeavesDropsToWebView2(t *testing.T) {
+	guitest.Require(t)
+	h := startE2EApp(t)
+	off := false
+	w := h.openWindow(t, "nodrop", dragDropPage, core.WindowOptions{DragDropEnabled: &off})
+	// Navigation has completed (openWindow waits for the page), and that is when
+	// targets would be (re)installed.
+	waitFor(t, 10*time.Second, "page loaded", func() bool { return documentTitleE2E(h, w) == "none" })
+	if allow := allowExternalDrop(t, h, w); allow != 1 {
+		t.Fatalf("AllowExternalDrop = %d, want 1 with dragDropEnabled false", allow)
+	}
+	var regs int
+	h.onMain(func() {
+		dropMu.Lock()
+		regs = len(dropByHWND[w.HWND()])
+		dropMu.Unlock()
+	})
+	if regs != 0 {
+		t.Fatalf("%d Gouri drop targets registered with dragDropEnabled false", regs)
 	}
 }
 
