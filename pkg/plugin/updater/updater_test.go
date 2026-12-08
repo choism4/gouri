@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -170,11 +171,15 @@ func TestUpdaterCheckDownloadVerifyInstallAndClose(t *testing.T) {
 	if evCount < 3 || firstEv != "Started" || lastEv != "Finished" {
 		t.Fatalf("unexpected progress sequence: count=%d first=%q last=%q", evCount, firstEv, lastEv)
 	}
-	if len(channelCalls) != evCount {
-		t.Fatalf("expected %d channel calls, got %d", evCount, len(channelCalls))
+	// One {message, index} per event plus Tauri's end-of-channel message.
+	if len(channelCalls) != evCount+1 {
+		t.Fatalf("expected %d channel calls, got %d", evCount+1, len(channelCalls))
 	}
-	if !strings.Contains(channelCalls[0], `window["__gouri_cb_11"]`) {
+	if !strings.Contains(channelCalls[0], `runCallback(11,{message:`) || !strings.Contains(channelCalls[0], `,index:0}`) {
 		t.Fatalf("unexpected channel JS: %s", channelCalls[0])
+	}
+	if want := fmt.Sprintf("runCallback(11,{end:true,index:%d})", evCount); !strings.Contains(channelCalls[evCount], want) {
+		t.Fatalf("last channel JS = %s, want %s", channelCalls[evCount], want)
 	}
 
 	// 4. Install succeeds on verified artifact.

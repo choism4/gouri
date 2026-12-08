@@ -167,10 +167,13 @@ func runE2ERuntimePrimitivesChild() int {
       throw new Error("expected resized inner_size 520x410, got " + JSON.stringify(resizedInner));
     }
 
-    // 2. Test ipc.Channel<T> streaming into window.__gouri_cb_<id>
+    // 2. Test ipc.Channel<T> streaming in Tauri's {message, index} format
     const channelChunks = [];
-    const cbId = T.transformCallback((chunk) => {
-      channelChunks.push(chunk);
+    const cbId = T.transformCallback((raw) => {
+      if (raw.index !== channelChunks.length) {
+        throw new Error("channel index " + raw.index + " after " + channelChunks.length + " messages");
+      }
+      channelChunks.push(raw.message);
     }, false);
     await G.invoke("streamTypedChannel", { onEvent: "__CHANNEL__:" + cbId });
     await new Promise((r) => setTimeout(r, 80));

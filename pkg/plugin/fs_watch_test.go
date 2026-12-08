@@ -221,13 +221,13 @@ func TestFSWatchDebouncedChannelAndNonRecursiveScope(t *testing.T) {
 	case <-time.After(120 * time.Millisecond):
 	}
 
-	// Writing a direct child SHOULD deliver over __gouri_cb_42.
+	// Writing a direct child SHOULD deliver over channel 42.
 	if err := os.WriteFile(filepath.Join(allowed, "top.txt"), []byte("top"), 0o644); err != nil {
 		t.Fatalf("write top: %v", err)
 	}
 	select {
 	case js := <-gotCall:
-		if !strings.Contains(js, `__gouri_cb_42`) || !strings.Contains(js, "top.txt") {
+		if !strings.Contains(js, `runCallback(42,{message:`) || !strings.Contains(js, "top.txt") {
 			t.Fatalf("unexpected channel JS payload: %s", js)
 		}
 	case <-time.After(2 * time.Second):

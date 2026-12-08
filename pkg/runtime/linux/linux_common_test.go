@@ -387,7 +387,7 @@ func TestJSBridgeParityAndJSONSafety(t *testing.T) {
 		"currentWebview",
 		"currentWindowLabel",
 	} {
-		if !strings.Contains(defaultInternalsScript, needle) {
+		if !strings.Contains(defaultInternalsScript+ipc.TauriInternalsScript(), needle) {
 			t.Errorf("defaultInternalsScript missing %q", needle)
 		}
 	}

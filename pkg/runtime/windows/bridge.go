@@ -128,54 +128,12 @@ const defaultWindowsInternalsScript = `(function() {
     };
   }
 
-  if (!window.__TAURI_INTERNALS__) {
-    let cbSeq = 0;
-    window.__TAURI_INTERNALS__ = {
-      invoke: function(cmd, args) {
-        return window.__GOURI_INTERNALS__.invoke(cmd, args);
-      },
-      transformCallback: function(callback, once) {
-        do {
-          cbSeq += 1;
-        } while (Object.prototype.hasOwnProperty.call(window, "__gouri_cb_" + cbSeq));
-        const id = cbSeq;
-        const prop = "__gouri_cb_" + id;
-        Object.defineProperty(window, prop, {
-          value: function(response) {
-            if (once) {
-              delete window[prop];
-            }
-            if (typeof callback === "function") {
-              return callback(response);
-            }
-            return undefined;
-          },
-          writable: true,
-          configurable: true,
-          enumerable: false
-        });
-        return id;
-      },
-      convertFileSrc: function(filePath, protocol) {
-        const proto = protocol === undefined || protocol === null || protocol === "" ? "asset" : String(protocol);
-        return proto + "://localhost/" + encodeURIComponent(String(filePath));
-      },
-      metadata: {
-        get currentWindow() {
-          return { label: window.__GOURI_INTERNALS__.currentWindowLabel() };
-        },
-        get currentWebview() {
-          return { label: window.__GOURI_INTERNALS__.currentWindowLabel() };
-        }
-      }
-    };
-  }
 })();`
 
 // DefaultInternalsScript returns the WebView2 bootstrap script injected via
 // AddScriptToExecuteOnDocumentCreated before user init scripts.
 func DefaultInternalsScript() string {
-	return defaultWindowsInternalsScript
+	return defaultWindowsInternalsScript + "\n" + ipc.TauriInternalsScript()
 }
 
 // BuildWindowLabelScript returns the JS statement assigning window.__GOURI_WINDOW_LABEL__.
@@ -196,7 +154,7 @@ func BuildWindowLabelScript(label string) string {
 func BuildInitScripts(label string, extra []string) []string {
 	scripts := make([]string, 0, 2+len(extra))
 	scripts = append(scripts, BuildWindowLabelScript(label))
-	scripts = append(scripts, defaultWindowsInternalsScript)
+	scripts = append(scripts, DefaultInternalsScript())
 	for _, s := range extra {
 		if s != "" {
 			scripts = append(scripts, s)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -176,9 +177,15 @@ assert.equal(window.__TAURI_INTERNALS__.metadata.currentWebview.label, "project-
 const cbValues = [];
 const cbId = window.__TAURI_INTERNALS__.transformCallback((val) => cbValues.push(val), true);
 assert.equal(typeof cbId, "number");
-window["__gouri_cb_" + cbId]({ ok: 1 });
-assert.equal(window["__gouri_cb_" + cbId], undefined);
+window.__TAURI_INTERNALS__.runCallback(cbId, { ok: 1 });
+assert.equal(window.__TAURI_INTERNALS__.callbacks.has(cbId), false);
 assert.deepEqual(cbValues, [{ ok: 1 }]);
+
+// Go ipc.Channel messages ({message, index} via runCallback) reach the callback.
+const chanMsgs = [];
+const chanId = window.__TAURI_INTERNALS__.transformCallback((m) => chanMsgs.push(m));
+vm.runInThisContext(process.env.CHANNEL_JS.replace("__ID__", String(chanId)));
+assert.deepEqual(chanMsgs, [{ message: { n: 7 }, index: 3 }]);
 assert.equal(window.__TAURI_INTERNALS__.convertFileSrc("/tmp/sub dir/clip.mp4"), "asset://localhost/%2Ftmp%2Fsub%20dir%2Fclip.mp4");
 
 const api = await import(process.env.API_URL);
@@ -280,6 +287,10 @@ window.__GOURI_INTERNALS__.resolve({ id: posted[0].id, ok: true, data: null });
 await emitToPromise;
 `
 
+		channelJS, err := ipc.FormatChannelMessageJS(424242, 3, map[string]int{"n": 7})
+		if err != nil {
+			t.Fatal(err)
+		}
 		cmd := exec.Command(nodeBin, "--input-type=module", "-e", runner)
 		cmd.Env = append(cmd.Environ(),
 			"BRIDGE_SCRIPT="+script,
@@ -289,6 +300,7 @@ await emitToPromise;
 			"RESOLVE_NIL_JS="+resolveNilJS,
 			"RESOLVE_JSON_NULL_JS="+resolveJSONNullJS,
 			"EMIT_JS="+emitJS,
+			"CHANNEL_JS="+strings.Replace(channelJS, "424242", "__ID__", 1),
 		)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("Node JS integration test failed: %v\n%s", err, string(out))
@@ -347,7 +359,11 @@ assert.equal(await p, "ok");
 		}
 	})
 
-	t.Run("window drag-region mousedown and dblclick handlers", func(t *testing.T) {
+	// Regression: every mousedown in the top 36px of any page started a window
+	// drag (and preventDefault'ed focus/selection), and drag regions ignored
+	// Tauri's "deep"/self-only/clickable rules. Mirrors
+	// crates/tauri/src/window/scripts/drag.js.
+	t.Run("window drag regions follow Tauri drag.js", func(t *testing.T) {
 		runner := `
 import assert from "node:assert/strict";
 import vm from "node:vm";
@@ -355,26 +371,19 @@ import vm from "node:vm";
 const docListeners = new Map();
 const posted = [];
 
-function makeEl({ interactive = false, dragAttr = null, gouriDragAttr = null } = {}) {
-  return {
-    nodeType: 1,
-    getAttribute(name) {
-      if (name === "data-tauri-drag-region") return dragAttr;
-      if (name === "data-gouri-drag-region") return gouriDragAttr;
-      return null;
-    },
-    closest(selector) {
-      if (interactive && selector.includes("button")) return this;
-      if ((dragAttr !== null || gouriDragAttr !== null) && selector.includes("data-tauri-drag-region") && !selector.includes('="false"')) {
-        return this;
-      }
-      if ((dragAttr === "false" || gouriDragAttr === "false") && selector.includes('="false"')) {
-        return this;
-      }
-      return null;
-    },
-  };
+class HTMLElement {
+  constructor(tagName, attrs = {}) {
+    this.tagName = tagName;
+    this.attrs = attrs;
+  }
+  getAttribute(name) {
+    return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+  }
+  hasAttribute(name) {
+    return Object.prototype.hasOwnProperty.call(this.attrs, name);
+  }
 }
+globalThis.HTMLElement = HTMLElement;
 
 const windowObj = {
   document: {
@@ -382,86 +391,85 @@ const windowObj = {
       if (!docListeners.has(type)) docListeners.set(type, []);
       docListeners.get(type).push(fn);
     },
-    dispatch(type, ev) {
-      for (const fn of docListeners.get(type) || []) fn(ev);
-    },
   },
+  addEventListener() {},
+  removeEventListener() {},
   webkit: {
     messageHandlers: {
       gouri: {
         postMessage(msg) {
-          assert.equal(typeof msg, "string");
           posted.push(JSON.parse(msg));
         },
       },
     },
   },
 };
-
 globalThis.window = windowObj;
 vm.runInThisContext(process.env.BRIDGE_SCRIPT);
+const isMac = process.env.TARGET_OS === "darwin";
 
-let prevented = false;
-// 1. Click on data-tauri-drag-region at clientY 120 -> triggers start_dragging
-windowObj.document.dispatch("mousedown", {
-  button: 0,
-  buttons: 1,
-  detail: 1,
-  clientY: 120,
-  target: makeEl({ dragAttr: "" }),
-  preventDefault() { prevented = true; },
-});
-assert.equal(prevented, true);
+function fire(type, path, extra = {}) {
+  const ev = {
+    button: 0,
+    detail: 1,
+    clientX: 5,
+    clientY: 10,
+    prevented: false,
+    composedPath: () => path,
+    preventDefault() { this.prevented = true; },
+    stopImmediatePropagation() {},
+    ...extra,
+  };
+  for (const fn of docListeners.get(type) || []) fn(ev);
+  return ev;
+}
+
+const body = new HTMLElement("BODY");
+const bar = new HTMLElement("DIV", { "data-tauri-drag-region": "" });
+const deepBar = new HTMLElement("DIV", { "data-tauri-drag-region": "deep" });
+const span = new HTMLElement("SPAN");
+const button = new HTMLElement("BUTTON");
+const tabbable = new HTMLElement("DIV", { tabindex: "0" });
+const off = new HTMLElement("DIV", { "data-tauri-drag-region": "false" });
+
+// Plain element near the top of the page: no drag, no preventDefault.
+let ev = fire("mousedown", [span, body], { clientY: 4 });
+assert.equal(posted.length, 0);
+assert.equal(ev.prevented, false);
+
+// Direct click on a bare drag region drags.
+ev = fire("mousedown", [bar, body]);
+assert.equal(ev.prevented, true);
 assert.equal(posted.length, 1);
 assert.equal(posted[0].cmd, "plugin:window|start_dragging");
 
-// 2. Click inside top 36px without drag attribute on non-interactive el -> triggers start_dragging
-windowObj.document.dispatch("mousedown", {
-  button: 0,
-  buttons: 1,
-  detail: 1,
-  clientY: 20,
-  target: makeEl({}),
-  preventDefault() {},
-});
-assert.equal(posted.length, 2);
-assert.equal(posted[1].cmd, "plugin:window|start_dragging");
-
-// 3. Click on interactive control inside top 36px -> ignored
-windowObj.document.dispatch("mousedown", {
-  button: 0,
-  buttons: 1,
-  detail: 1,
-  clientY: 16,
-  target: makeEl({ interactive: true, dragAttr: "" }),
-  preventDefault() { throw new Error("should not preventDefault interactive control"); },
-});
+// Child of a bare region does not drag; child of a "deep" region does.
+fire("mousedown", [span, bar, body]);
+assert.equal(posted.length, 1);
+fire("mousedown", [span, deepBar, body]);
 assert.equal(posted.length, 2);
 
-// 4. Click on data-tauri-drag-region="false" -> ignored
-windowObj.document.dispatch("mousedown", {
-  button: 0,
-  buttons: 1,
-  detail: 1,
-  clientY: 16,
-  target: makeEl({ dragAttr: "false" }),
-  preventDefault() {},
-});
+// Clickable elements and opt-outs block dragging.
+fire("mousedown", [button, deepBar, body]);
+fire("mousedown", [tabbable, deepBar, body]);
+fire("mousedown", [span, off, deepBar, body]);
 assert.equal(posted.length, 2);
 
-// 5. Double-click in drag region -> triggers toggle_maximize
-windowObj.document.dispatch("dblclick", {
-  button: 0,
-  buttons: 0,
-  clientY: 18,
-  target: makeEl({ dragAttr: "" }),
-  preventDefault() {},
-});
+// data-gouri-drag-region is accepted as an alias.
+fire("mousedown", [new HTMLElement("DIV", { "data-gouri-drag-region": "" }), body]);
 assert.equal(posted.length, 3);
-assert.equal(posted[2].cmd, "plugin:window|toggle_maximize");
+
+// Double click maximizes via internal_toggle_maximize (on mouseup on macOS).
+fire("mousedown", [bar, body], { detail: 2 });
+if (isMac) {
+  assert.equal(posted.length, 3);
+  fire("mouseup", [bar, body], { detail: 2 });
+}
+assert.equal(posted.length, 4);
+assert.equal(posted[3].cmd, "plugin:window|internal_toggle_maximize");
 `
 		cmd := exec.Command(nodeBin, "--input-type=module", "-e", runner)
-		cmd.Env = append(cmd.Environ(), "BRIDGE_SCRIPT="+script)
+		cmd.Env = append(cmd.Environ(), "BRIDGE_SCRIPT="+script, "TARGET_OS="+runtime.GOOS)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("Node drag handler test failed: %v\n%s", err, string(out))
 		}

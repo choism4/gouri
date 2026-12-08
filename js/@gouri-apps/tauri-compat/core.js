@@ -43,7 +43,15 @@ export async function invoke(cmd, args = {}, options) {
   const internals = getGouriInternals();
   const payload =
     args instanceof ArrayBuffer || ArrayBuffer.isView(args) ? args : (args ?? {});
-  return options !== undefined ? internals.invoke(cmd, payload, options) : internals.invoke(cmd, payload);
+  try {
+    return await (options !== undefined
+      ? internals.invoke(cmd, payload, options)
+      : internals.invoke(cmd, payload));
+  } catch (err) {
+    // Like @tauri-apps/api, reject with the command's raw error value (a
+    // string for Gouri commands), not an Error wrapper.
+    throw err instanceof Error ? err.message : err;
+  }
 }
 
 /**
@@ -87,21 +95,90 @@ export function transformCallback(callback, once = false) {
 }
 
 /**
- * Minimal `@tauri-apps/api/core` `Channel<T>` compatibility class.
+ * Removes a callback registered with {@link transformCallback}.
+ *
+ * @param {number} id
+ */
+function unregisterCallback(id) {
+  const win = getWindow();
+  if (win?.__TAURI_INTERNALS__ && typeof win.__TAURI_INTERNALS__.unregisterCallback === 'function') {
+    win.__TAURI_INTERNALS__.unregisterCallback(id);
+    return;
+  }
+  delete win[`__gouri_cb_${id}`];
+}
+
+/**
+ * `@tauri-apps/api/core` `Channel<T>`: the backend sends `{ message, index }`
+ * messages and a final `{ end: true, index }`; messages are delivered in index
+ * order and the callback is unregistered after the end message.
  *
  * @template T
  */
 export class Channel {
+  #onmessage;
+  #nextMessageIndex = 0;
+  #pendingMessages = [];
+  #messageEndIndex = undefined;
+
   /**
    * @param {(response: T) => void} [onmessage]
    */
   constructor(onmessage) {
-    /** @type {(response: T) => void} */
-    this.onmessage = typeof onmessage === 'function' ? onmessage : () => {};
+    this.#onmessage = typeof onmessage === 'function' ? onmessage : () => {};
     /** @type {number} */
-    this.id = transformCallback((message) => {
-      this.onmessage(message);
+    this.id = transformCallback((rawMessage) => {
+      const index = rawMessage.index;
+      if ('end' in rawMessage) {
+        if (index == this.#nextMessageIndex) {
+          this.#cleanupCallback();
+        } else {
+          this.#messageEndIndex = index;
+        }
+        return;
+      }
+      const message = rawMessage.message;
+      if (index == this.#nextMessageIndex) {
+        this.#deliver(message);
+        this.#nextMessageIndex += 1;
+        while (this.#nextMessageIndex in this.#pendingMessages) {
+          const pending = this.#pendingMessages[this.#nextMessageIndex];
+          this.#deliver(pending);
+          delete this.#pendingMessages[this.#nextMessageIndex];
+          this.#nextMessageIndex += 1;
+        }
+        if (this.#nextMessageIndex === this.#messageEndIndex) {
+          this.#cleanupCallback();
+        }
+      } else {
+        this.#pendingMessages[index] = message;
+      }
     }, false);
+  }
+
+  #deliver(message) {
+    try {
+      this.#onmessage(message);
+    } catch (error) {
+      // A throwing handler must not stall the channel; report it as uncaught.
+      queueMicrotask(() => {
+        throw error;
+      });
+    }
+  }
+
+  #cleanupCallback() {
+    unregisterCallback(this.id);
+  }
+
+  /** @param {(response: T) => void} handler */
+  set onmessage(handler) {
+    this.#onmessage = handler;
+  }
+
+  /** @returns {(response: T) => void} */
+  get onmessage() {
+    return this.#onmessage;
   }
 
   /**

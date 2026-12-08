@@ -242,9 +242,15 @@ test('Channel and convertFileSrc match Tauri v2 conventions', () => {
   assert.equal(typeof channel.id, 'number');
   assert.equal(channel.toJSON(), `__CHANNEL__:${channel.id}`);
 
-  win[`__gouri_cb_${channel.id}`]({ progress: 50 });
-  win[`__gouri_cb_${channel.id}`]({ progress: 100 });
+  // Tauri wire format: {message, index}; out-of-order messages are queued
+  // and delivered in index order, and {end, index} unregisters the callback.
+  const cb = win[`__gouri_cb_${channel.id}`];
+  cb({ message: { progress: 100 }, index: 1 });
+  assert.deepEqual(received, []);
+  cb({ end: true, index: 2 });
+  cb({ message: { progress: 50 }, index: 0 });
   assert.deepEqual(received, [{ progress: 50 }, { progress: 100 }]);
+  assert.equal(win[`__gouri_cb_${channel.id}`], undefined);
 
   assert.equal(convertFileSrc('/Users/dev/my file.png'), 'asset://localhost/%2FUsers%2Fdev%2Fmy%20file.png');
   assert.equal(convertFileSrc('C:\\data\\logo.svg'), 'asset://localhost/C%3A%5Cdata%5Clogo.svg');
@@ -932,7 +938,14 @@ test('convertFileSrc matches @tauri-apps/api core.js (asset protocol, encodeURIC
 
 test('pkg/ipc/bridge.js exposes __TAURI_INTERNALS__ and includes windowLabel on every IPC message', async () => {
   const vm = await import('node:vm');
-  const bridgeSrc = await fs.readFile(path.join(repoRoot, 'pkg', 'ipc', 'bridge.js'), 'utf8');
+  // ipc.BridgeScript() = bridge.js + tauri_internals.js (OS name templated).
+  const bridgeSrc =
+    (await fs.readFile(path.join(repoRoot, 'pkg', 'ipc', 'bridge.js'), 'utf8')) +
+    '\n' +
+    (await fs.readFile(path.join(repoRoot, 'pkg', 'ipc', 'tauri_internals.js'), 'utf8')).replace(
+      '__GOURI_TAURI_OS_NAME__',
+      'linux'
+    );
   const posted = [];
   const target = new EventTarget();
   const mockWin = {
@@ -971,8 +984,42 @@ test('pkg/ipc/bridge.js exposes __TAURI_INTERNALS__ and includes windowLabel on 
 
   const cbResults = [];
   const cbId = mockWin.__TAURI_INTERNALS__.transformCallback((v) => cbResults.push(v), false);
-  mockWin[`__gouri_cb_${cbId}`](42);
+  mockWin.__TAURI_INTERNALS__.runCallback(cbId, 42);
   assert.deepEqual(cbResults, [42]);
+  assert.equal(mockWin.__TAURI_INTERNALS__.callbacks.has(cbId), true);
+  mockWin.__TAURI_INTERNALS__.unregisterCallback(cbId);
+  assert.equal(mockWin.__TAURI_INTERNALS__.callbacks.has(cbId), false);
+
+  // Fields @tauri-apps/api and plugin guest-js read.
+  assert.equal(mockWin.__TAURI_INTERNALS__.metadata.currentWebview.windowLabel, 'inspector');
+  assert.deepEqual({ ...mockWin.__TAURI_INTERNALS__.plugins.path }, { sep: '/', delimiter: ':' });
+  assert.equal(typeof mockWin.__TAURI_INTERNALS__.ipc, 'function');
+  assert.equal(typeof mockWin.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener, 'function');
+  assert.equal(mockWin.isTauri, true);
+
+  // Rejections carry the raw command error (a string), like Tauri.
+  const pErr = mockWin.__TAURI_INTERNALS__.invoke('boom', {});
+  mockWin.__GOURI_INTERNALS__.resolve({ id: posted[posted.length - 1].id, ok: false, error: 'ERR_X: bad' });
+  await assert.rejects(pErr, (e) => e === 'ERR_X: bad');
+
+  // @tauri-apps/api event.listen(): plugin:event|listen with a callback id,
+  // events delivered via runCallback as {event, id, payload}.
+  const seen = [];
+  const handlerId = mockWin.__TAURI_INTERNALS__.transformCallback((ev) => seen.push(ev));
+  const postedBefore = posted.length;
+  const eventId = await mockWin.__TAURI_INTERNALS__.invoke('plugin:event|listen', {
+    event: 'sync',
+    target: { kind: 'Any' },
+    handler: handlerId,
+  });
+  assert.equal(posted.length, postedBefore);
+  mockWin.dispatchEvent(new CustomEvent('gouri://sync', { detail: { n: 1 } }));
+  assert.deepEqual(JSON.parse(JSON.stringify(seen)), [{ event: 'sync', id: eventId, payload: { n: 1 } }]);
+  mockWin.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener('sync', eventId);
+  await mockWin.__TAURI_INTERNALS__.invoke('plugin:event|unlisten', { event: 'sync', eventId });
+  mockWin.dispatchEvent(new CustomEvent('gouri://sync', { detail: { n: 2 } }));
+  assert.equal(seen.length, 1);
+  assert.equal(mockWin.__TAURI_INTERNALS__.callbacks.has(handlerId), false);
   assert.equal(
     mockWin.__TAURI_INTERNALS__.convertFileSrc('/tmp/sample file.bin'),
     'asset://localhost/%2Ftmp%2Fsample%20file.bin'
@@ -1306,9 +1353,12 @@ test('plugin-fs watch and watchImmediate deliver channel + fallback events and u
 
   // Simulate ipc.Channel callback delivery.
   win[`__gouri_cb_${chan.id}`]({
-    id: 11,
-    type: { create: { kind: 'file' } },
-    paths: ['/tmp/project/a.txt'],
+    message: {
+      id: 11,
+      type: { create: { kind: 'file' } },
+      paths: ['/tmp/project/a.txt'],
+    },
+    index: 0,
   });
   assert.equal(received.length, 1);
   assert.deepEqual(received[0].paths, ['/tmp/project/a.txt']);
@@ -1331,9 +1381,12 @@ test('plugin-fs watch and watchImmediate deliver channel + fallback events and u
 
   // Events after unwatch must be ignored.
   win[`__gouri_cb_${chan.id}`]({
-    id: 11,
-    type: { remove: { kind: 'file' } },
-    paths: ['/tmp/project/a.txt'],
+    message: {
+      id: 11,
+      type: { remove: { kind: 'file' } },
+      paths: ['/tmp/project/a.txt'],
+    },
+    index: 1,
   });
   assert.equal(received.length, 2);
 

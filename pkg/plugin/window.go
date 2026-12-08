@@ -44,6 +44,10 @@ const (
 	CmdWindowStartDragging = "plugin:window|start_dragging"
 	// CmdWindowToggleMaximize toggles maximize/zoom for the window matching label.
 	CmdWindowToggleMaximize = "plugin:window|toggle_maximize"
+	// CmdWindowInternalToggleMaximize is the command Tauri's drag-region script
+	// sends on double click (granted by core:window:default, unlike
+	// toggle_maximize).
+	CmdWindowInternalToggleMaximize = "plugin:window|internal_toggle_maximize"
 	// CmdWindowEmitTo emits an event to a specific target window (or all windows).
 	CmdWindowEmitTo = "plugin:window|emit_to"
 	// CmdWindowMinimize minimizes the window matching label.
@@ -298,6 +302,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowSetCloseListener, p.handleSetCloseListener)
 	b.Bind(CmdWindowStartDragging, p.handleStartDragging)
 	b.Bind(CmdWindowToggleMaximize, p.handleToggleMaximize)
+	b.Bind(CmdWindowInternalToggleMaximize, p.handleToggleMaximize)
 	b.Bind(CmdWindowEmitTo, p.handleEmitTo)
 	b.Bind(CmdWindowMinimize, p.handleMinimize)
 	b.Bind(CmdWindowUnminimize, p.handleUnminimize)

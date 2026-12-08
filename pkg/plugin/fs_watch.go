@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -65,13 +66,13 @@ type fsWatchOptions struct {
 }
 
 type fsWatchArgs struct {
-	Paths     []string                    `json:"paths"`
-	Path      string                      `json:"path,omitempty"`
-	Options   *fsWatchOptions             `json:"options,omitempty"`
-	BaseDir   *BaseDirectory              `json:"baseDir,omitempty"`
-	Recursive *bool                       `json:"recursive,omitempty"`
-	DelayMs   *int                        `json:"delayMs,omitempty"`
-	OnEvent   *ipc.Channel[FSWatchEvent]  `json:"onEvent,omitempty"`
+	Paths     []string                   `json:"paths"`
+	Path      string                     `json:"path,omitempty"`
+	Options   *fsWatchOptions            `json:"options,omitempty"`
+	BaseDir   *BaseDirectory             `json:"baseDir,omitempty"`
+	Recursive *bool                      `json:"recursive,omitempty"`
+	DelayMs   *int                       `json:"delayMs,omitempty"`
+	OnEvent   *ipc.Channel[FSWatchEvent] `json:"onEvent,omitempty"`
 }
 
 type fsUnwatchArgs struct {
@@ -86,10 +87,10 @@ type fsSnapshotEntry struct {
 }
 
 type fsWatcherHandle struct {
-	id        uint64
-	stopOnce  sync.Once
-	stopCh    chan struct{}
-	doneCh    chan struct{}
+	id       uint64
+	stopOnce sync.Once
+	stopCh   chan struct{}
+	doneCh   chan struct{}
 }
 
 func (h *fsWatcherHandle) stop() {
@@ -269,6 +270,7 @@ func (p *FSPlugin) runWatchLoop(
 	ch *ipc.Channel[FSWatchEvent],
 ) {
 	defer close(h.doneCh)
+	defer p.closeWatchChannel(ch)
 
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
@@ -341,6 +343,24 @@ func (p *FSPlugin) runWatchLoop(
 				debounceTmr.Reset(debounce)
 			}
 		}
+	}
+}
+
+// closeWatchChannel sends Tauri's end-of-channel message when a watcher stops,
+// so the frontend Channel unregisters its callback.
+func (p *FSPlugin) closeWatchChannel(ch *ipc.Channel[FSWatchEvent]) {
+	if ch == nil {
+		return
+	}
+	p.watchMu.Lock()
+	sender := p.channelSender
+	p.watchMu.Unlock()
+	if sender == nil {
+		return
+	}
+	ch.Bind(sender)
+	if err := ch.Close(); err != nil {
+		slog.Warn("fs_watch_channel_close_failed", "channel", ch.ID(), "error", err.Error())
 	}
 }
 

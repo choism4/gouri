@@ -1251,7 +1251,7 @@ func (a *App) handleBuiltinWindowCommand(sender *Window, req core.InvokeRequest)
 	switch req.Cmd {
 	case "plugin:window|start_dragging", "__gouri_internal_start_dragging":
 		isDrag = true
-	case "plugin:window|toggle_maximize", "__gouri_internal_toggle_maximize":
+	case "plugin:window|toggle_maximize", "plugin:window|internal_toggle_maximize", "__gouri_internal_toggle_maximize":
 		isToggleMax = true
 	default:
 		return core.InvokeResponse{}, false
