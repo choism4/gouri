@@ -2,7 +2,12 @@
 
 package global_shortcut
 
-import "sync"
+import (
+	"fmt"
+	"sync"
+
+	"github.com/choism4/gouri/pkg/plugin"
+)
 
 // LinuxHook allows wiring an X11 XGrabKey or xdg-desktop-portal GlobalShortcuts
 // implementation on Linux without Cgo.
@@ -42,15 +47,17 @@ func SetLinuxHook(hook LinuxHook) {
 func (b *linuxBackend) Register(id uint32, accel Accelerator, onTrigger func(state ShortcutState)) error {
 	b.mu.Lock()
 	hook := b.hook
+	if hook == nil {
+		b.mu.Unlock()
+		return fmt.Errorf("%s: global shortcuts on linux need a key-grab backend (X11 or the GlobalShortcuts portal); install one with global_shortcut.SetLinuxHook", plugin.ErrCodeUnsupported)
+	}
 	b.entries[id] = accel
 	b.mu.Unlock()
-	if hook != nil {
-		if err := hook.Register(id, accel, onTrigger); err != nil {
-			b.mu.Lock()
-			delete(b.entries, id)
-			b.mu.Unlock()
-			return err
-		}
+	if err := hook.Register(id, accel, onTrigger); err != nil {
+		b.mu.Lock()
+		delete(b.entries, id)
+		b.mu.Unlock()
+		return err
 	}
 	return nil
 }

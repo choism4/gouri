@@ -3,16 +3,17 @@
 package menu
 
 import (
+	"fmt"
 	"sync"
 	"sync/atomic"
+
+	"github.com/choism4/gouri/pkg/plugin"
 )
 
 type linuxBackend struct {
-	mu          sync.RWMutex
-	nextHandle  atomic.Uintptr
-	handles     map[*Menu]uintptr
-	appMenu     *Menu
-	windowMenus map[string]*Menu
+	mu         sync.RWMutex
+	nextHandle atomic.Uintptr
+	handles    map[*Menu]uintptr
 }
 
 var (
@@ -23,8 +24,7 @@ var (
 func defaultBackend() Backend {
 	sharedLinuxBackendOnce.Do(func() {
 		sharedLinuxBackend = &linuxBackend{
-			handles:     make(map[*Menu]uintptr),
-			windowMenus: make(map[string]*Menu),
+			handles: make(map[*Menu]uintptr),
 		}
 	})
 	return sharedLinuxBackend
@@ -41,22 +41,23 @@ func (b *linuxBackend) SyncMenu(m *Menu) (uintptr, error) {
 	return h, nil
 }
 
-func (b *linuxBackend) SetAsAppMenu(m *Menu) error {
-	b.mu.Lock()
-	b.appMenu = m
-	b.mu.Unlock()
-	return nil
+// errLinuxMenuDisplay is returned for operations that would show a menu: this
+// backend keeps the menu model only. On linux the window menu bar is the
+// runtime's app menu (core.MenuItem trees, built with GTK there).
+func errLinuxMenuDisplay(op string) error {
+	return fmt.Errorf("%s: menu %s is not implemented on linux; set the app menu on the runtime (core.MenuItem) instead", plugin.ErrCodeUnsupported, op)
 }
 
-func (b *linuxBackend) SetAsWindowMenu(m *Menu, windowLabel string) error {
-	b.mu.Lock()
-	b.windowMenus[windowLabel] = m
-	b.mu.Unlock()
-	return nil
+func (b *linuxBackend) SetAsAppMenu(*Menu) error {
+	return errLinuxMenuDisplay("set_as_app_menu")
 }
 
-func (b *linuxBackend) Popup(_ *Menu, _ string, _ *PopupPosition) error {
-	return nil
+func (b *linuxBackend) SetAsWindowMenu(*Menu, string) error {
+	return errLinuxMenuDisplay("set_as_window_menu")
+}
+
+func (b *linuxBackend) Popup(*Menu, string, *PopupPosition) error {
+	return errLinuxMenuDisplay("popup")
 }
 
 func (b *linuxBackend) UpdateItem(_ Item) error {

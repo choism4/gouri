@@ -3,9 +3,11 @@
 package tray
 
 import (
+	"fmt"
 	"sync"
 	"sync/atomic"
 
+	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/plugin/menu"
 )
 
@@ -68,13 +70,18 @@ func (b *linuxBackend) Create(icon *TrayIcon) (uintptr, error) {
 		visible:  icon.IsVisible(),
 	}
 	b.mu.Lock()
-	b.entries[h] = entry
 	hook := b.hook
+	if hook == nil {
+		b.mu.Unlock()
+		return 0, fmt.Errorf("%s: tray icons on linux need a StatusNotifierItem backend; install one with tray.SetLinuxHook", plugin.ErrCodeUnsupported)
+	}
+	b.entries[h] = entry
 	b.mu.Unlock()
-	if hook != nil {
-		if err := hook.OnCreate(entry.id, entry.title, entry.tooltip, entry.icon, entry.visible); err != nil {
-			return 0, err
-		}
+	if err := hook.OnCreate(entry.id, entry.title, entry.tooltip, entry.icon, entry.visible); err != nil {
+		b.mu.Lock()
+		delete(b.entries, h)
+		b.mu.Unlock()
+		return 0, err
 	}
 	return h, nil
 }
