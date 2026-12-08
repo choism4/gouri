@@ -156,6 +156,11 @@
       "types": "./plugin-http.d.ts",
       "import": "./plugin-http.js",
       "default": "./plugin-http.js"
+    },
+    "./plugin-websocket": {
+      "types": "./plugin-websocket.d.ts",
+      "import": "./plugin-websocket.js",
+      "default": "./plugin-websocket.js"
     }
   },
   "typesVersions": {
@@ -188,7 +193,8 @@
       "plugin-log": ["./plugin-log.d.ts"],
       "plugin-store": ["./plugin-store.d.ts"],
       "plugin-upload": ["./plugin-upload.d.ts"],
-      "plugin-http": ["./plugin-http.d.ts"]
+      "plugin-http": ["./plugin-http.d.ts"],
+      "plugin-websocket": ["./plugin-websocket.d.ts"]
     }
   },
   "scripts": {
