@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"time"
 	"os"
 	"fmt"
 	"sort"
@@ -142,7 +143,7 @@ func translateAccelerator(msg *MSG) bool {
 	if msg.HWnd == 0 || (msg.Message != wmKeyDown && msg.Message != wmSysKeyDown) {
 		return false
 	}
-	fmt.Fprintf(os.Stderr, "ACCELDIAG loop keydown hwnd=%#x vk=%#x\n", msg.HWnd, msg.WParam)
+	fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05.000")+" ACCELDIAG loop keydown hwnd=%#x vk=%#x\n", msg.HWnd, msg.WParam)
 	root, _, _ := procGetAncestor.Call(msg.HWnd, gaRoot)
 	if root == 0 {
 		return false
@@ -164,7 +165,7 @@ func translateAccelerator(msg *MSG) bool {
 // thread's input queue, which never sees keys typed while WebView2 (a browser
 // process window) has focus, so the async (global) state is used instead.
 func keyDown(vk uintptr) bool {
-	r, _, _ := procGetAsyncKeyState.Call(vk)
+	r, _, _ := diagGetKeyState.Call(vk)
 	return int16(r) < 0
 }
 
@@ -218,7 +219,7 @@ func attachAcceleratorForwarding(hwnd uintptr, ctrl *ICoreWebView2Controller) er
 			return HRESULT_S_OK
 		}
 		cmd, ok := matchWindowAccelerator(hwnd, uint16(vk))
-		fmt.Fprintf(os.Stderr, "ACCELDIAG akp kind=%d vk=%#x async c/s/a=%v/%v/%v match=%v cmd=%d sync c/s/a=%v/%v/%v\n", kind, vk, keyDown(vkControl), keyDown(vkShift), keyDown(vkMenu), ok, cmd, diagSync(vkControl), diagSync(vkShift), diagSync(vkMenu))
+		fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05.000")+" ACCELDIAG akp kind=%d vk=%#x async c/s/a=%v/%v/%v match=%v cmd=%d sync c/s/a=%v/%v/%v\n", kind, vk, keyDown(vkControl), keyDown(vkShift), keyDown(vkMenu), ok, cmd, diagSync(vkControl), diagSync(vkShift), diagSync(vkMenu))
 		if !ok {
 			return HRESULT_S_OK
 		}
@@ -232,7 +233,7 @@ func attachAcceleratorForwarding(hwnd uintptr, ctrl *ICoreWebView2Controller) er
 		comRelease(ptrFromUintptr(handler))
 		return fmt.Errorf("add_AcceleratorKeyPressed: HRESULT 0x%08x", uint32(hr))
 	}
-	fmt.Fprintf(os.Stderr, "ACCELDIAG attached hwnd=%#x token=%#x\n", hwnd, token.Value)
+	fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05.000")+" ACCELDIAG attached hwnd=%#x token=%#x\n", hwnd, token.Value)
 	accelMu.Lock()
 	st := accelStateLocked(hwnd)
 	st.ctrl, st.token, st.handler = ctrl, token, handler

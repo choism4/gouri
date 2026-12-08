@@ -27,4 +27,4 @@ jobs:
           go-version: "1.26"
       - name: Menu accelerator tests (three runs)
         shell: bash
-        run: CGO_ENABLED=0 go test -race=false -count=3 -v -timeout 10m -run 'Accelerator' ./pkg/plugin/menu/ 2>&1 | grep -E "ACCELDIAG|^(=== RUN|--- |    |ok|FAIL|PASS)"
+        run: CGO_ENABLED=0 go test -race=false -count=6 -v -timeout 10m -run 'Accelerator' ./pkg/plugin/menu/ 2>&1 | grep -E "ACCELDIAG|^(=== RUN|--- |    |ok|FAIL|PASS)"

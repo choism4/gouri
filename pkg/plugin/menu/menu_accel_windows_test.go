@@ -221,7 +221,9 @@ func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	f := threadFocus(child)
 	t.Logf("focus after click: %#x (%s)", f, accelClassName(f))
-
+	fg, _, _ := procAccelGetForeground.Call()
+	t.Logf("%s before chord: foreground=%#x hwnd=%#x focus=%#x (%s)", time.Now().Format("15:04:05.000"), fg, hwnd, threadFocus(child), accelClassName(threadFocus(child)))
 	pressChord(t, accelVKControl, accelVKShift, 'K')
+	t.Logf("%s chord sent", time.Now().Format("15:04:05.000"))
 	expectFired(t, fired, "custom-k")
 }

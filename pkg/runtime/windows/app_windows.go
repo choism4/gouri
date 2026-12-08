@@ -1498,14 +1498,14 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			active := (wParam & 0xFFFF) != WA_INACTIVE
 			win.handleFocusChanged(active)
 		case WM_SETFOCUS:
-			fmt.Fprintf(os.Stderr, "ACCELDIAG WM_SETFOCUS hwnd=%#x from=%#x\n", hwnd, wParam)
+			fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05.000")+" ACCELDIAG WM_SETFOCUS hwnd=%#x from=%#x\n", hwnd, wParam)
 			// The WebView2 content lives in child windows of another process; the
 			// parent receiving focus (alt-tab, taskbar click, Focus()) does not move
 			// keyboard focus into the page. Forward it like wry's parent_subclass_proc.
 			win.moveFocusToWebView()
 			win.handleFocusChanged(true)
 		case WM_KILLFOCUS:
-			fmt.Fprintf(os.Stderr, "ACCELDIAG WM_KILLFOCUS hwnd=%#x to=%#x\n", hwnd, wParam)
+			fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05.000")+" ACCELDIAG WM_KILLFOCUS hwnd=%#x to=%#x\n", hwnd, wParam)
 			// Focus moving into the window's own WebView2 children (MoveFocus on
 			// activation, a click into the page) is not a blur; leaving the window
 			// is reported by WM_ACTIVATE(WA_INACTIVE).
