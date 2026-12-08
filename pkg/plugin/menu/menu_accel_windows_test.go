@@ -8,6 +8,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/guitest"
 	winrt "github.com/choism4/gouri/pkg/runtime/windows"
 )
 
@@ -114,6 +115,7 @@ func expectFired(t *testing.T, fired <-chan string, want string) {
 }
 
 func TestWindowsMenuAcceleratorFiresWithWindowFocus(t *testing.T) {
+	guitest.Require(t)
 	win, fired := setupAcceleratorMenu(t, "accel-native")
 	hwnd := win.HWND()
 	bringToForeground(t, hwnd)
@@ -150,6 +152,7 @@ func findWebViewInputChild(t *testing.T, hwnd uintptr) uintptr {
 }
 
 func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
+	guitest.Require(t)
 	win, fired := setupAcceleratorMenu(t, "accel-webview")
 	hwnd := win.HWND()
 	child := findWebViewInputChild(t, hwnd)
