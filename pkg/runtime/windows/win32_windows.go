@@ -89,10 +89,7 @@ var (
 	procRegQueryValueExW = advapi32DLL.NewProc("RegQueryValueExW")
 	procRegCloseKey      = advapi32DLL.NewProc("RegCloseKey")
 
-	procDragAcceptFiles = shell32DLL.NewProc("DragAcceptFiles")
 	procDragQueryFileW  = shell32DLL.NewProc("DragQueryFileW")
-	procDragQueryPoint  = shell32DLL.NewProc("DragQueryPoint")
-	procDragFinish      = shell32DLL.NewProc("DragFinish")
 
 	procDwmSetWindowAttribute = dwmapiDLL.NewProc("DwmSetWindowAttribute")
 
@@ -479,19 +476,13 @@ func setDwmDarkMode(hwnd uintptr, darkVal uint32) {
 	}
 }
 
-func extractDropFiles(hDrop uintptr) ([]string, DragDropPosition) {
+// hdropPaths lists the files of an HDROP without taking ownership of it (the
+// caller frees it, e.g. with ReleaseStgMedium).
+func hdropPaths(hDrop uintptr) []string {
 	if hDrop == 0 {
-		return nil, DragDropPosition{}
+		return nil
 	}
-	defer procDragFinish.Call(hDrop)
-
-	var pt POINT
-	_, _, _ = procDragQueryPoint.Call(hDrop, uintptr(unsafe.Pointer(&pt)))
-
 	count, _, _ := procDragQueryFileW.Call(hDrop, 0xFFFFFFFF, 0, 0)
-	if count == 0 {
-		return nil, DragDropPosition{X: float64(pt.X), Y: float64(pt.Y)}
-	}
 	paths := make([]string, 0, int(count))
 	for i := uintptr(0); i < count; i++ {
 		nChars, _, _ := procDragQueryFileW.Call(hDrop, i, 0, 0)
@@ -506,7 +497,7 @@ func extractDropFiles(hDrop uintptr) ([]string, DragDropPosition) {
 			}
 		}
 	}
-	return paths, DragDropPosition{X: float64(pt.X), Y: float64(pt.Y)}
+	return paths
 }
 
 // comSyscall invokes a COM vtable method. Unlike syscall.SyscallN (which is only

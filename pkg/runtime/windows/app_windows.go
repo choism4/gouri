@@ -475,6 +475,9 @@ func (a *App) ensureMainThreadInit() error {
 		return err
 	}
 	a.comInited = comInited
+	if err := oleInitialize(); err != nil {
+		return err
+	}
 
 	if err := registerWin32WindowClasses(); err != nil {
 		return err
@@ -1513,15 +1516,6 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				}
 			}
 			win.handleFocusChanged(false)
-		case WM_DROPFILES:
-			paths, pos := extractDropFiles(wParam)
-			if len(paths) > 0 {
-				win.emitEvent("tauri://drag-drop", DragDropPayload{
-					Paths:    paths,
-					Position: pos,
-				})
-			}
-			return 0
 		case WM_GETMINMAXINFO:
 			dpi := getWindowDPI(hwnd)
 			minW, minH := win.minInnerSizeAt(dpi)
