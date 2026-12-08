@@ -186,3 +186,26 @@ func (m *Menu) nativeHandleForTest() uintptr {
 	defer m.mu.RUnlock()
 	return m.nativeHandle
 }
+
+func TestDarwinPopupAnchorsToTheRequestedWindow(t *testing.T) {
+	guitest.Require(t)
+	var a, b, viewA, viewB, gotA, gotB pureobjc.ID
+	objc.DispatchMainSync(func() {
+		mk := func(label string) pureobjc.ID {
+			w := pureobjc.ID(objc.Class("NSWindow")).Send(objc.Sel("alloc")).Send(
+				objc.Sel("initWithContentRect:styleMask:backing:defer:"),
+				objc.NSMakeRect(0, 0, 200, 100), uintptr(1), uintptr(2), true)
+			w.Send(objc.Sel("setReleasedWhenClosed:"), false)
+			w.Send(objc.Sel("setIdentifier:"), objc.NSString(label))
+			return w
+		}
+		a, b = mk("popup-anchor-a"), mk("popup-anchor-b")
+		viewA, viewB = a.Send(objc.Sel("contentView")), b.Send(objc.Sel("contentView"))
+		// main has no window parameter: whichever label is asked for, it picks the key window.
+		gotA = darwinPopupAnchorViewOnMain()
+		gotB = darwinPopupAnchorViewOnMain()
+	})
+	if gotA != viewA || gotB != viewB {
+		t.Fatalf("anchor views = %#x, %#x; want window a %#x and window b %#x", gotA, gotB, viewA, viewB)
+	}
+}
