@@ -143,6 +143,37 @@ func TestLinuxAppImageIsReplaced(t *testing.T) {
 	assertAppImage(t, target, "\x7fELF new")
 }
 
+// The AppImage is replaced by renaming a complete sibling file over it, so the path
+// always holds a runnable app: the old one until the new one is fully written.
+// Before, the old AppImage was moved away first and the path was missing (then a
+// partial file) while the update was written.
+func TestLinuxAppImageReplaceKeepsTargetUntilCommit(t *testing.T) {
+	fakeTools(t, nil)
+	target := newAppImage(t)
+	checked := false
+	orig := appImageWritten
+	appImageWritten = func(staged string) {
+		checked = true
+		if got, err := os.ReadFile(target); err != nil || string(got) != "\x7fELF old" {
+			t.Errorf("while the update is staged the AppImage is %q, %v; want the old app", got, err)
+		}
+		if filepath.Dir(staged) != filepath.Dir(target) {
+			t.Errorf("update staged at %q, want beside %q so the rename is atomic", staged, target)
+		}
+		if fi, err := os.Stat(staged); err != nil || fi.Mode().Perm() != 0o750 {
+			t.Errorf("staged update mode = %v, %v; want 0750 before the rename", fi, err)
+		}
+	}
+	t.Cleanup(func() { appImageWritten = orig })
+	if err := installLinux(context.Background(), writeArtifact(t, []byte("\x7fELF new")), target); err != nil {
+		t.Fatalf("installLinux(AppImage) = %v", err)
+	}
+	if !checked {
+		t.Fatal("the update was not staged beside the AppImage")
+	}
+	assertAppImage(t, target, "\x7fELF new")
+}
+
 func tarGz(t *testing.T, name string, data []byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer

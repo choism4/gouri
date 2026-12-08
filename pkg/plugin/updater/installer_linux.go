@@ -7,12 +7,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -21,6 +21,55 @@ func platformInstaller(*Plugin) InstallerFunc {
 	return func(ctx context.Context, artifactPath string, _ UpdateInfo) error {
 		return installLinux(ctx, artifactPath, os.Getenv("APPIMAGE"))
 	}
+}
+
+// installForRelaunch installs an update for InstallAndRelaunch on Linux: the AppImage
+// at target ($APPIMAGE when empty) is replaced, or the .deb/.rpm installed, as Install
+// does. It returns what to start again: target, else $APPIMAGE, else the running
+// executable.
+func installForRelaunch(_ swapConfig, artifactPath, target string) (string, error) {
+	if target == "" {
+		target = os.Getenv("APPIMAGE")
+	}
+	if err := installLinux(context.Background(), artifactPath, target); err != nil {
+		return "", fmt.Errorf("updater: %w", err)
+	}
+	if target == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return "", fmt.Errorf("updater: installed, but the executable to relaunch is unknown: %w", err)
+		}
+		target = exe
+	}
+	return target, nil
+}
+
+// relaunchInstallerAvailable: InstallAndRelaunch installs non-.app updates itself.
+const relaunchInstallerAvailable = true
+
+// exitProcess ends the app once its relaunch is scheduled. Tests replace it.
+var exitProcess = os.Exit
+
+// exitForRelaunch exits so the scheduled relaunch can start the new version, as the
+// Windows installer path does and as tauri's restart() does.
+func exitForRelaunch() { exitProcess(0) }
+
+// defaultRelaunchRunner starts targetApp with the current arguments once currentPID
+// has exited, as tauri's restart does after an update.
+func defaultRelaunchRunner(targetApp string, currentPID int) error {
+	return linuxRelaunch(targetApp, currentPID, os.Args[1:])
+}
+
+// linuxRelaunch spawns a helper in a new session (so it outlives the app and its
+// terminal) that waits for pid to exit and then execs app with args.
+func linuxRelaunch(app string, pid int, args []string) error {
+	script := `pid="$1"; app="$2"; shift 2; while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done; exec "$app" "$@"`
+	cmd := exec.Command("/bin/sh", append([]string{"-c", script, "_", strconv.Itoa(pid), app}, args...)...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }
 
 // installLinux mirrors tauri-plugin-updater's Linux install. Tauri picks the installer
@@ -61,8 +110,15 @@ func tmpDirLocations(appPath string) []string {
 	return locs
 }
 
-// replaceAppImage swaps the running AppImage for the update, keeping a backup in a
-// private temp dir on the same filesystem and restoring it if writing fails.
+// appImageWritten is called with the staged update once it is complete and before it
+// is renamed over the AppImage. Tests replace it.
+var appImageWritten = func(staged string) {}
+
+// replaceAppImage writes the update to a sibling of the running AppImage (so on the
+// same file system), flushes it and renames it over the AppImage. The path holds the
+// complete old app until the rename and the complete new one after it, so a crash
+// never leaves it missing or partly written; Tauri moves the old AppImage into a temp
+// dir first instead.
 func replaceAppImage(target, artifactPath string, gz bool) error {
 	info, err := os.Stat(target)
 	if err != nil {
@@ -86,35 +142,38 @@ func replaceAppImage(target, artifactPath string, gz bool) error {
 		payload = f
 	}
 
-	for _, loc := range tmpDirLocations(target) {
-		dir, err := os.MkdirTemp(loc, "gouri_current_app")
-		if err != nil {
-			continue
-		}
-		if err := os.Chmod(dir, 0o700); err != nil {
-			_ = os.RemoveAll(dir)
-			return err
-		}
-		backup := filepath.Join(dir, "current_app.AppImage")
-		if err := os.Rename(target, backup); err != nil {
-			_ = os.RemoveAll(dir)
-			if errors.Is(err, syscall.EXDEV) {
-				continue
-			}
-			return err
-		}
-		if err := writeFileFrom(target, payload, perm); err != nil {
-			_ = os.Remove(target)
-			if rerr := os.Rename(backup, target); rerr != nil {
-				return fmt.Errorf("write update: %v; restoring the previous AppImage also failed: %w", err, rerr)
-			}
-			_ = os.RemoveAll(dir)
-			return fmt.Errorf("write update: %w", err)
-		}
-		_ = os.RemoveAll(dir)
-		return nil
+	f, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".gouri-update-*")
+	if err != nil {
+		return fmt.Errorf("stage update beside %s: %w", target, err)
 	}
-	return fmt.Errorf("no temporary directory on the same filesystem as %s", target)
+	staged := f.Name()
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.Remove(staged)
+		}
+	}()
+	if _, err := io.Copy(f, payload); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("write update: %w", err)
+	}
+	if err := f.Chmod(perm); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("write update: %w", err)
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("write update: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("write update: %w", err)
+	}
+	appImageWritten(staged)
+	if err := os.Rename(staged, target); err != nil {
+		return fmt.Errorf("replace %s: %w", target, err)
+	}
+	committed = true
+	return nil
 }
 
 func appImageFromTarGz(path string) ([]byte, error) {
@@ -140,21 +199,6 @@ func appImageFromTarGz(path string) ([]byte, error) {
 			return io.ReadAll(tr)
 		}
 	}
-}
-
-func writeFileFrom(path string, r io.Reader, perm os.FileMode) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(f, r); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Chmod(path, perm)
 }
 
 // installPackage copies the package to a temp dir and installs it with privileges.

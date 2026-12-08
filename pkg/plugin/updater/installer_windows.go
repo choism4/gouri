@@ -52,6 +52,27 @@ func platformInstaller(p *Plugin) InstallerFunc {
 	}
 }
 
+// installForRelaunch runs the installer for InstallAndRelaunch on Windows with the
+// restart switches: the installer starts the app again, so there is nothing for the
+// relaunch runner to do.
+func installForRelaunch(cfg swapConfig, artifactPath, _ string) (string, error) {
+	if err := installWindows(artifactPath, UpdateInfo{}, cfg.windows, true, os.Args[1:]); err != nil {
+		return "", fmt.Errorf("updater: %w", err)
+	}
+	return "", nil
+}
+
+// relaunchInstallerAvailable: InstallAndRelaunch installs non-.app updates itself.
+const relaunchInstallerAvailable = true
+
+// exitForRelaunch does nothing: installWindows has already exited.
+func exitForRelaunch() {}
+
+// defaultRelaunchRunner is only reached for a .app target, which Windows cannot run.
+func defaultRelaunchRunner(targetApp string, _ int) error {
+	return fmt.Errorf("cannot relaunch %q: on Windows the installer relaunches the app (pass the NSIS or MSI update to InstallAndRelaunch)", targetApp)
+}
+
 // installWindows mirrors tauri-plugin-updater's Windows install: an NSIS setup .exe or
 // an .msi (optionally inside a .zip, as v1-compatible artifacts are) is launched with
 // the install-mode switches, then the app exits.
