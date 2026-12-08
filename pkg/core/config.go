@@ -249,6 +249,10 @@ type WindowOptions struct {
 	URL                  string    `json:"url,omitempty"`
 	UserAgent            string    `json:"userAgent,omitempty"`
 	DisableIPC           bool      `json:"disableIpc,omitempty"`
+	// DragDropEnabled mirrors Tauri's dragDropEnabled (default true): the runtime
+	// handles OS file drops and emits tauri://drag-* events. On Windows this
+	// disables HTML5 drag and drop inside the page; set it to false to use that.
+	DragDropEnabled *bool `json:"dragDropEnabled,omitempty"`
 }
 
 // IsVisible reports whether the window should be shown immediately upon creation.
@@ -282,6 +286,15 @@ func (w WindowOptions) IsMaximizable() bool {
 		return true
 	}
 	return *w.Maximizable
+}
+
+// IsDragDropEnabled reports whether native file drag-and-drop handling is enabled
+// (nil defaults true, as in Tauri).
+func (w WindowOptions) IsDragDropEnabled() bool {
+	if w.DragDropEnabled == nil {
+		return true
+	}
+	return *w.DragDropEnabled
 }
 
 // IsMinimizable reports whether the window minimize control is enabled (nil defaults true).

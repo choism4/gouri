@@ -1120,7 +1120,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	hwndWindows[hwnd] = w
 	hwndRegistryMu.Unlock()
 
-	_, _, _ = procDragAcceptFiles.Call(hwnd, 1)
+	if opts.IsDragDropEnabled() {
+		_, _, _ = procDragAcceptFiles.Call(hwnd, 1)
+	}
 
 	if opts.AlwaysOnTop {
 		_ = w.SetAlwaysOnTop(true)

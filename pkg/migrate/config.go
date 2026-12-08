@@ -107,6 +107,7 @@ type tauriWindowRaw struct {
 	UserAgent            string         `json:"userAgent"`
 	DisableIPC           *bool          `json:"disableIpc"`
 	URL                  string         `json:"url"`
+	DragDropEnabled      *bool          `json:"dragDropEnabled"`
 }
 
 // TranslateConfig reads src-tauri/tauri.conf.json (supporting Tauri v2 and v1 fallback
@@ -232,6 +233,7 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 			UserAgent:            strings.TrimSpace(w.UserAgent),
 			DisableIPC:           w.DisableIPC != nil && *w.DisableIPC,
 			URL:                  strings.TrimSpace(w.URL),
+			DragDropEnabled:      w.DragDropEnabled,
 		})
 	}
 
@@ -430,6 +432,7 @@ type windowConfigOut struct {
 	UserAgent            string         `json:"userAgent,omitempty"`
 	DisableIPC           *bool          `json:"disableIpc,omitempty"`
 	URL                  string         `json:"url,omitempty"`
+	DragDropEnabled      *bool          `json:"dragDropEnabled,omitempty"`
 }
 
 type configJSONOut struct {
@@ -482,6 +485,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 			Vibrancy:             w.Vibrancy,
 			UserAgent:            w.UserAgent,
 			URL:                  w.URL,
+			DragDropEnabled:      w.DragDropEnabled,
 		}
 		if w.AlwaysOnTop {
 			v := true
