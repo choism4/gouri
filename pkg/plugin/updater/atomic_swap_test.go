@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -307,5 +308,76 @@ func TestAppBundlePathFromExecutable(t *testing.T) {
 	}
 	if none := appBundlePathFromExecutable("/usr/local/bin/myapp"); none != "" {
 		t.Fatalf("expected empty bundle path for non-bundle binary, got %q", none)
+	}
+}
+
+type tarTestEntry struct {
+	name     string
+	typeflag byte
+	linkname string
+	body     string
+}
+
+func writeTarGzEntries(t *testing.T, archivePath string, entries []tarTestEntry) {
+	t.Helper()
+	f, err := os.Create(archivePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	for _, e := range entries {
+		hdr := &tar.Header{Name: e.name, Typeflag: e.typeflag, Linkname: e.linkname, Mode: 0o755}
+		if e.typeflag == tar.TypeReg {
+			hdr.Mode = 0o644
+			hdr.Size = int64(len(e.body))
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+		if e.typeflag == tar.TypeReg {
+			if _, err := tw.Write([]byte(e.body)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Each symlink below is lexically inside the staging directory, but "a" -> "." makes
+// "a/b" physically one level shallower than its name, so "a/b/l" -> "../.." resolves
+// above the staging directory and "a/b/l/escaped.txt" would be written next to the
+// installed app bundle.
+func TestInstallBundleRejectsWritesThroughSymlinkedParents(t *testing.T) {
+	root := t.TempDir()
+	targetApp := filepath.Join(root, "Apps", "Demo.app")
+	if err := os.MkdirAll(filepath.Dir(targetApp), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(root, "evil.tar.gz")
+	writeTarGzEntries(t, archive, []tarTestEntry{
+		{name: "a", typeflag: tar.TypeSymlink, linkname: "."},
+		{name: "a/b/", typeflag: tar.TypeDir},
+		{name: "a/b/l", typeflag: tar.TypeSymlink, linkname: "../.."},
+		{name: "a/b/l/escaped.txt", typeflag: tar.TypeReg, body: "pwned"},
+		{name: "Demo.app/Contents/Info.plist", typeflag: tar.TypeReg, body: "<plist/>"},
+	})
+
+	err := InstallBundle(archive, targetApp)
+	escaped := filepath.Join(filepath.Dir(targetApp), "escaped.txt")
+	if _, statErr := os.Stat(escaped); statErr == nil {
+		t.Fatalf("archive entry was written outside the staging directory to %s", escaped)
+	}
+	if err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("InstallBundle error = %v, want a symlink traversal rejection", err)
+	}
+	if _, statErr := os.Stat(targetApp); !os.IsNotExist(statErr) {
+		t.Fatalf("target bundle must not be installed from a rejected archive (stat err %v)", statErr)
 	}
 }
