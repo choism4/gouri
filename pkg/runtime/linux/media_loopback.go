@@ -220,8 +220,15 @@ func (m *mediaLoopback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.serveBuiltin(w, r, ap, schemeURL, headers)
 		return
 	}
-	// An app-registered handler runs on the GTK main thread, as WebKit calls
-	// it; its response body is the handler's own, as on the scheme.
+	m.serveOnMainThread(w, r, h, schemeURL, headers)
+}
+
+// serveOnMainThread runs h on the GTK main thread, where WebKit calls scheme
+// handlers, so app code (registered scheme handlers, BinaryRegistry handlers,
+// the app's AssetProvider) keeps the same threading through the loopback as
+// on the scheme, and as on darwin and Windows. The response is the handler's
+// own, filtered by writeLoopbackResponse.
+func (m *mediaLoopback) serveOnMainThread(w http.ResponseWriter, r *http.Request, h SchemeHandler, schemeURL string, headers map[string]string) {
 	task := newLoopbackSchemeTask(schemeURL, r.Method, headers)
 	m.dispatch(func() { h.StartURLSchemeTask(task) })
 
@@ -244,12 +251,12 @@ func (m *mediaLoopback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeLoopbackResponse(w, r, task)
 }
 
-// serveBuiltin answers for the built-in gouri:// handler, which is plain Go
-// and needs no GTK thread. Local files are resolved with the handler's own
-// resolveLocalFile (same roots, traversal and symlink checks) and streamed
-// with http.ServeContent (Range, HEAD, conditional requests) instead of being
-// read into memory; anything else (embedded assets) goes through the handler
-// on this goroutine.
+// serveBuiltin answers for the built-in gouri:// handler. Local files run no
+// app code, so they are resolved with the handler's own resolveLocalFile
+// (same roots, traversal and symlink checks) and streamed here with
+// http.ServeContent (Range, HEAD, conditional requests) instead of being read
+// into memory on the GTK thread. Anything else (binary routes, the app's
+// AssetProvider) runs app code and goes through serveOnMainThread.
 func (m *mediaLoopback) serveBuiltin(w http.ResponseWriter, r *http.Request, ap *assetProviderSchemeHandler, schemeURL string, headers map[string]string) {
 	if len(ap.localRoots) > 0 {
 		filePath, _, handled, err := ap.resolveLocalFile(schemeURL)
@@ -284,18 +291,7 @@ func (m *mediaLoopback) serveBuiltin(w http.ResponseWriter, r *http.Request, ap 
 			return
 		}
 	}
-	task := newLoopbackSchemeTask(schemeURL, r.Method, headers)
-	ap.StartURLSchemeTask(task)
-	select {
-	case <-task.done:
-	case <-r.Context().Done():
-		return
-	}
-	if task.err != nil {
-		http.Error(w, "bad gateway", http.StatusBadGateway)
-		return
-	}
-	writeLoopbackResponse(w, r, task)
+	m.serveOnMainThread(w, r, ap, schemeURL, headers)
 }
 
 func writeLoopbackError(w http.ResponseWriter, err error) {

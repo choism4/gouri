@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 type loopbackFixture struct {
@@ -328,4 +331,68 @@ func TestAllowLoopbackMediaOnlyOnAppOrigin(t *testing.T) {
 	if other["Content-Security-Policy"] != "media-src 'self'" {
 		t.Fatalf("non-app page CSP changed: %q", other["Content-Security-Policy"])
 	}
+}
+
+// App code behind the built-in handler (BinaryRegistry handlers and the
+// app's AssetProvider) runs on the GTK main thread when reached through the
+// loopback, as it does when WebKit calls the gouri:// scheme, and as darwin
+// and Windows call it on their UI thread. Only local files, which run no app
+// code, are streamed off it.
+func TestMediaLoopbackRunsAppHandlersOnMainThread(t *testing.T) {
+	var onMain atomic.Bool
+	var mainMu = make(chan struct{}, 1)
+	dispatch := func(fn func()) {
+		go func() {
+			mainMu <- struct{}{}
+			onMain.Store(true)
+			fn()
+			onMain.Store(false)
+			<-mainMu
+		}()
+	}
+	ran := make(chan string, 4)
+	binaries := ipc.NewBinaryRegistry()
+	binaries.Register("tone", func(context.Context, map[string]string) ([]byte, string, error) {
+		if !onMain.Load() {
+			ran <- "binary off main"
+		} else {
+			ran <- "binary"
+		}
+		return []byte("RIFFtone"), "audio/wav", nil
+	})
+	assets := mainCheckingAssets{onMain: &onMain, ran: ran}
+	h := &assetProviderSchemeHandler{provider: assets, binaries: binaries}
+	m := newMediaLoopback(nil, func() SchemeHandler { return h }, dispatch)
+	base, err := m.ensureStarted()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	f := loopbackFixture{m: m, base: base}
+	for _, c := range []struct{ path, want, body string }{
+		{"binary/tone?x=1", "binary", "RIFFtone"},
+		{"media/clip.ogg", "asset", "OggS"},
+	} {
+		code, _, body := f.do(t, loopbackReq{url: base + c.path})
+		if got := <-ran; got != c.want {
+			t.Fatalf("%s: %s", c.path, got)
+		}
+		if code != 200 || body != c.body {
+			t.Fatalf("%s = %d %q", c.path, code, body)
+		}
+	}
+}
+
+type mainCheckingAssets struct {
+	onMain *atomic.Bool
+	ran    chan string
+}
+
+func (a mainCheckingAssets) ServeAsset(string) ([]byte, string, error) {
+	if !a.onMain.Load() {
+		a.ran <- "asset off main"
+	} else {
+		a.ran <- "asset"
+	}
+	return []byte("OggS"), "audio/ogg", nil
 }
