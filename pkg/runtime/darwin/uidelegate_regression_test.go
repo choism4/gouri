@@ -89,7 +89,7 @@ func scenarioFileInput(app *App, _ *slog.Logger) error {
 		return err
 	}
 	w := wc.(*Window)
-	if err := w.LoadHTML(fileInputPage, "https://localhost/"); err != nil {
+	if err := w.LoadHTML(fileInputPage, ""); err != nil {
 		return err
 	}
 	select {
