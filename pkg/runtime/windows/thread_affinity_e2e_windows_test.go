@@ -20,7 +20,18 @@ import (
 // refuses to start on the wrong thread instead of hanging.
 func TestE2ERunOnWrongThreadReturnsError(t *testing.T) {
 	guitest.Require(t)
-	dir := t.TempDir()
+	// Not t.TempDir: the WebView2 browser process can still hold files in the
+	// profile when the test returns, and TempDir fails the test on cleanup.
+	dir, err := os.MkdirTemp("", "gouri-wv2-affinity-*")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	t.Cleanup(func() {
+		go func() {
+			time.Sleep(3 * time.Second)
+			_ = os.RemoveAll(dir)
+		}()
+	})
 	app, err := NewApp(WithUserDataFolder(dir))
 	if err != nil {
 		t.Fatal(err)
@@ -71,5 +82,4 @@ func TestE2ERunOnWrongThreadReturnsError(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("Run on the owning thread did not return after Quit")
 	}
-	_ = os.RemoveAll(dir)
 }
