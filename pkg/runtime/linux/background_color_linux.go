@@ -121,3 +121,12 @@ func (a *App) SetWebviewBackgroundColor(label string, rgba [4]uint8) error {
 	})
 	return err
 }
+
+// releaseBackgroundProvider drops the reference setBackgroundColor took on
+// its GtkCssProvider when the window goes away; the destroyed window's style
+// context already dropped its own. Main thread.
+func (w *Window) releaseBackgroundProvider(provider uintptr) {
+	if provider != 0 {
+		w.libs.gObjectUnref(provider)
+	}
+}

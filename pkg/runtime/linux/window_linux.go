@@ -1793,6 +1793,8 @@ func (w *Window) Close() error {
 	winSigs := w.winSigIDs
 	wvSigs := w.webViewSigIDs
 	menuIDs := w.menuActionIDs
+	bgProvider := w.bgCSSProvider
+	w.bgCSSProvider = 0
 	w.gtkWin = 0
 	w.webView = 0
 	w.ucc = 0
@@ -1812,10 +1814,12 @@ func (w *Window) Close() error {
 		if w.nativeDestroyed.Load() {
 			cleanupWindowRegistry(regID, webView, menuIDs)
 			cleanupGTKWindow(w.libs, 0, 0, ucc, 0, 0, nil, nil, false)
+			w.releaseBackgroundProvider(bgProvider)
 			return
 		}
 		cleanupGTKWindow(w.libs, gtkWin, webView, ucc, msgSig, destroySig, winSigs, wvSigs, true)
 		cleanupWindowRegistry(regID, webView, menuIDs)
+		w.releaseBackgroundProvider(bgProvider)
 	})
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
@@ -1864,6 +1868,8 @@ func (w *Window) cleanupFromDestroySignal() {
 	ucc := w.ucc
 	msgSig := w.msgSignalID
 	menuIDs := w.menuActionIDs
+	bgProvider := w.bgCSSProvider
+	w.bgCSSProvider = 0
 	w.gtkWin = 0
 	w.webView = 0
 	w.ucc = 0
@@ -1877,6 +1883,7 @@ func (w *Window) cleanupFromDestroySignal() {
 	cleanupWindowRegistry(regID, webView, menuIDs)
 	remaining := w.app.removeWindow(w)
 	cleanupGTKWindow(w.libs, 0, 0, ucc, msgSig, 0, nil, nil, false)
+	w.releaseBackgroundProvider(bgProvider)
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
 	}
