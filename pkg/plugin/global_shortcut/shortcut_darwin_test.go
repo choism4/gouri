@@ -5,6 +5,7 @@ package global_shortcut
 import (
 	"errors"
 	"fmt"
+	"github.com/choism4/gouri/internal/guitest"
 	"os"
 	"os/exec"
 	"runtime"
@@ -33,6 +34,10 @@ func init() {
 // TestMain runs NSApplication on the real macOS main thread so Carbon hotkey
 // registration and event dispatch behave as in an app.
 func TestMain(m *testing.M) {
+	if !guitest.Enabled() {
+		// No AppKit run loop without GUI tests; the tests that need it skip.
+		os.Exit(m.Run())
+	}
 	if err := objc.LoadFrameworks(); err != nil {
 		fmt.Fprintf(os.Stderr, "LoadFrameworks: %v\n", err)
 		os.Exit(1)
@@ -84,6 +89,7 @@ func TestCarbonFrameworkSymbolsLoad(t *testing.T) {
 // process owns the combination and the shortcut then never fires. global-hotkey
 // passes the flag and reports AlreadyRegistered; Gouri must report the conflict too.
 func TestDarwinShortcutHeldByAnotherProcessIsReported(t *testing.T) {
+	guitest.Require(t)
 	accel, err := ParseAccelerator(testShortcut)
 	if err != nil {
 		t.Fatal(err)
@@ -170,6 +176,7 @@ func sendHotKeyEvent(t *testing.T, id uint32, kind uint32) {
 // Each Carbon event used to start its own goroutine, so a Released handler could run
 // before the Pressed one; repeated Pressed events were also delivered unfiltered.
 func TestDarwinShortcutEventsAreOrderedAndDeduplicated(t *testing.T) {
+	guitest.Require(t)
 	loadCarbonTestSymbols(t)
 	accel, err := ParseAccelerator(testShortcut)
 	if err != nil {
