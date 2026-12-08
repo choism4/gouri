@@ -8,6 +8,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -36,6 +37,7 @@ const e2eBlankHTML = `<!doctype html><html><body><input id="field" autofocus></b
 // Regression: the process never opted into DPI awareness, so on any display above
 // 100% Windows bitmap-stretched the WebView2 surface and GetDpiForWindow reported 96.
 func TestE2EProcessIsPerMonitorDPIAware(t *testing.T) {
+	guitest.Require(t)
 	h := startE2EApp(t)
 	var awareness int
 	h.onMain(func() {
@@ -52,6 +54,7 @@ func TestE2EProcessIsPerMonitorDPIAware(t *testing.T) {
 // suggested rect, so a window dragged to a monitor with another scale kept its old
 // physical size (content and chrome mis-scaled).
 func TestE2EDPIChangedAppliesSuggestedRect(t *testing.T) {
+	guitest.Require(t)
 	h := startE2EApp(t)
 	w := h.openWindow(t, "dpi", e2eBlankHTML, core.WindowOptions{})
 	hwnd := w.HWND()
@@ -71,6 +74,7 @@ func TestE2EDPIChangedAppliesSuggestedRect(t *testing.T) {
 // ICoreWebView2Controller::MoveFocus, so after the window was (re)activated the
 // keyboard went to the empty parent instead of the page.
 func TestE2EParentFocusMovesIntoWebView(t *testing.T) {
+	guitest.Require(t)
 	h := startE2EApp(t)
 	w := h.openWindow(t, "focus", e2eBlankHTML, core.WindowOptions{})
 	hwnd := w.HWND()
@@ -105,6 +109,7 @@ func TestE2EParentFocusMovesIntoWebView(t *testing.T) {
 
 // Regression: the WebView2 status bar (hovered-link URL overlay) was left enabled.
 func TestE2EStatusBarDisabled(t *testing.T) {
+	guitest.Require(t)
 	h := startE2EApp(t)
 	w := h.openWindow(t, "status", e2eBlankHTML, core.WindowOptions{})
 	var enabled bool
@@ -140,6 +145,7 @@ func TestE2EStatusBarDisabled(t *testing.T) {
 // options are logical, every getter/setter int is physical, positions are top-left
 // screen coordinates, and get -> set round-trips are stable.
 func TestE2EWindowGeometryIsPhysicalAndRoundTrips(t *testing.T) {
+	guitest.Require(t)
 	h := startE2EApp(t)
 	w := h.openWindow(t, "size", e2eBlankHTML, core.WindowOptions{Width: 500, Height: 340, MinWidth: 200, MinHeight: 150})
 	scale := w.ScaleFactor()

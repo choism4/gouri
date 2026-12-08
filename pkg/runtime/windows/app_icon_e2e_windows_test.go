@@ -5,6 +5,7 @@ package windows
 import (
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -20,6 +21,7 @@ const (
 // The test binary embeds no icon resource, so the stock application icon must be
 // used as the fallback.
 func TestE2EWindowClassHasAppIcon(t *testing.T) {
+	guitest.Require(t)
 	h := startE2EApp(t)
 	w := h.openWindow(t, "icon", "<!doctype html><title>icon</title>", core.WindowOptions{Width: 320, Height: 200})
 	var large, small uintptr
