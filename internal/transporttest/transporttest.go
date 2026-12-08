@@ -1,0 +1,110 @@
+// Package transporttest checks, in Node, that a runtime's window init
+// scripts followed by ipc.BridgeScript() keep one working IPC transport.
+// Each runtime package calls Check from a headless unit test with its real
+// init script list and its real resolve JS builder.
+package transporttest
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+// ResolveJS returns the JavaScript a runtime evaluates to deliver an invoke
+// response {id, ok: true, data} to the page.
+type ResolveJS func(id string, data any) (string, error)
+
+const runner = `
+const fs = require("fs"); const vm = require("vm");
+const scripts = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+const resolveFor = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+function fail(msg) { console.error(msg); process.exit(2); }
+const posted = [];
+const post = (m) => posted.push(typeof m === "string" ? JSON.parse(m) : m);
+const win = { navigator: { platform: "test", userAgent: "test" },
+  document: { addEventListener() {}, readyState: "complete" },
+  addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+  chrome: { webview: { postMessage: post, addEventListener() {} } },
+  webkit: { messageHandlers: { gouri: { postMessage: post } } },
+  console, setTimeout, clearTimeout, btoa, atob, ArrayBuffer, Uint8Array };
+win.window = win; win.self = win; win.globalThis = win;
+vm.createContext(win);
+for (let i = 0; i < scripts.length - 1; i++) vm.runInContext(scripts[i], win);
+const runtimeTransport = win.__GOURI_INTERNALS__;
+if (!runtimeTransport || typeof runtimeTransport.invoke !== "function") fail("runtime defined no __GOURI_INTERNALS__ transport");
+vm.runInContext(scripts[scripts.length - 1], win); // ipc.BridgeScript()
+if (win.__GOURI_INTERNALS__ !== runtimeTransport) fail("BridgeScript replaced the runtime __GOURI_INTERNALS__ transport");
+for (const k of ["invoke", "resolve", "listen", "emit", "emitTo", "fetchBinary", "invokeBinary", "currentWindowLabel"]) {
+  if (typeof win.__GOURI_INTERNALS__[k] !== "function") fail("__GOURI_INTERNALS__." + k + " is missing");
+}
+for (const k of ["invoke", "listen", "emit", "emitTo", "fetchBinary", "invokeBinary", "currentWindowLabel"]) {
+  if (typeof win.__GOURI__[k] !== "function") fail("__GOURI__." + k + " is missing");
+}
+function respond(key) {
+  const msg = posted.shift();
+  if (!msg) fail("nothing was posted for " + key);
+  vm.runInContext(resolveFor[key].split("__ID__").join(msg.id), win);
+  return msg;
+}
+function settle(p, what) {
+  return new Promise((ok) => {
+    const timer = setTimeout(() => fail(what + ": promise never settled"), 500);
+    p.then((v) => { clearTimeout(timer); ok(v); }, (e) => fail(what + ": rejected " + e));
+  });
+}
+(async () => {
+  const a = win.__TAURI_INTERNALS__.invoke("plugin:window|is_fullscreen", { label: "main" });
+  respond("false");
+  if ((await settle(a, "__TAURI_INTERNALS__.invoke")) !== false) fail("__TAURI_INTERNALS__.invoke did not resolve false");
+  const b = win.__GOURI__.invoke("bin_cmd", new Uint8Array([1, 2, 3]), { headers: { "x-test": "1" } });
+  const sent = respond("binary");
+  if (!sent.args || sent.args.__gouri_raw_b64__ !== "AQID") fail("raw body not sent as __gouri_raw_b64__: " + JSON.stringify(sent.args));
+  if (!sent.headers || sent.headers["x-test"] !== "1") fail("invoke headers not sent: " + JSON.stringify(sent.headers));
+  const bin = await settle(b, "__GOURI__.invoke");
+  if (!(bin instanceof ArrayBuffer) || Array.from(new Uint8Array(bin)).join(",") !== "4,5") fail("binary result not decoded to ArrayBuffer [4,5]");
+})();
+`
+
+// Check runs scripts (whose last element must be ipc.BridgeScript()) in a
+// Node vm and asserts that the bridge keeps the runtime's transport and adds
+// the SDK members, that __TAURI_INTERNALS__.invoke and __GOURI__.invoke
+// settle when the runtime resolves through resolve, and that raw bodies,
+// headers and binary results use the Gouri wire format.
+func Check(t *testing.T, scripts []string, resolve ResolveJS) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("node is required in CI: %v", err)
+		}
+		t.Skipf("node not found: %v", err)
+	}
+	resolveFalse, err := resolve("__ID__", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolveBinary, err := resolve("__ID__", map[string]any{"__gouri_binary_b64__": "BAU="})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name string, v any) string {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	sp := write("scripts.json", scripts)
+	rp := write("resolve.json", map[string]string{"false": resolveFalse, "binary": resolveBinary})
+	out, err := exec.Command(node, "-e", runner, sp, rp).CombinedOutput()
+	if err != nil {
+		t.Fatalf("runtime transport check failed: %v\n%s", err, out)
+	}
+}

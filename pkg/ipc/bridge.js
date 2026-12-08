@@ -4,12 +4,6 @@
   var seq = 0;
   var pending = new Map();
 
-  // A runtime bridge already provides the transport (and injects the shared
-  // __TAURI_INTERNALS__ script itself).
-  if (global.__GOURI_INTERNALS__ && global.__GOURI__) {
-    return;
-  }
-
   function buildBinaryURL(base, name, params) {
     var cleanBase = String(base || "gouri://localhost/binary").replace(/\/+$/, "");
     var cleanName = String(name || "").replace(/^\/+/, "");
@@ -219,7 +213,7 @@
         );
       }
 
-      return internals.invoke("plugin:event|emit", {
+      return global.__GOURI_INTERNALS__.invoke("plugin:event|emit", {
         event: event,
         payload: payload === undefined ? null : payload,
       });
@@ -239,7 +233,7 @@
         targetLabel = target.label.trim();
       }
 
-      return internals.invoke("plugin:event|emit_to", {
+      return global.__GOURI_INTERNALS__.invoke("plugin:event|emit_to", {
         target: targetLabel,
         label: targetLabel,
         event: event,
@@ -273,15 +267,51 @@
     },
   };
 
-  global.__GOURI_INTERNALS__ = internals;
-  global.__GOURI__ = {
-    invoke: internals.invoke,
-    listen: internals.listen,
-    emit: internals.emit,
-    emitTo: internals.emitTo,
-    currentWindowLabel: internals.currentWindowLabel,
-    fetchBinary: internals.fetchBinary,
-    invokeBinary: internals.invokeBinary,
-  };
+  // A runtime that injected its own transport keeps it: native code resolves
+  // responses on that object (its pending map), and the shared
+  // __TAURI_INTERNALS__ script was installed on top of it. Replacing it would
+  // strand every in-flight promise, so only the SDK members it lacks are
+  // added. Without a runtime transport (a plain WKWebView host), bridge.js
+  // provides the transport itself.
+  var transport = global.__GOURI_INTERNALS__;
+  if (transport && typeof transport.invoke === "function") {
+    var sdkMembers = ["binaryBase", "decodeBinary", "listen", "emit", "emitTo", "fetchBinary", "invokeBinary"];
+    for (var m = 0; m < sdkMembers.length; m++) {
+      if (!(sdkMembers[m] in transport)) {
+        transport[sdkMembers[m]] = internals[sdkMembers[m]];
+      }
+    }
+  } else {
+    transport = internals;
+    global.__GOURI_INTERNALS__ = internals;
+  }
+  if (!global.__GOURI__) {
+    global.__GOURI__ = {
+      invoke: function invoke(cmd, args, options) {
+        if (typeof cmd !== "string" || cmd.length === 0) {
+          return Promise.reject(new Error("ERR_INVALID_ARGS: command must be a non-empty string"));
+        }
+        return transport.invoke(cmd, args, options);
+      },
+      listen: function listen(event, handler) {
+        return transport.listen(event, handler);
+      },
+      emit: function emit(event, payload) {
+        return transport.emit(event, payload);
+      },
+      emitTo: function emitTo(target, event, payload) {
+        return transport.emitTo(target, event, payload);
+      },
+      currentWindowLabel: function currentWindowLabel() {
+        return transport.currentWindowLabel();
+      },
+      fetchBinary: function fetchBinary(name, params) {
+        return transport.fetchBinary(name, params);
+      },
+      invokeBinary: function invokeBinary(name, params) {
+        return transport.invokeBinary(name, params);
+      },
+    };
+  }
 
 })(typeof window !== "undefined" ? window : globalThis);

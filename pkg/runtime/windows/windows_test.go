@@ -274,7 +274,7 @@ func TestInitScriptsAndBridgeParity(t *testing.T) {
 		"transformCallback",
 		"convertFileSrc",
 		"args === undefined ? null : args",
-		"resp.data === undefined ? null : resp.data",
+		"return data === undefined ? null : data;",
 	} {
 		if !strings.Contains(boot, token) {
 			t.Errorf("bootstrap script missing %q", token)

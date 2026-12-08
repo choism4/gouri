@@ -1048,7 +1048,7 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 				var req core.InvokeRequest
 				if json.Unmarshal(raw, &req) == nil && req.ID != "" {
 					if respBytes, mErr := json.Marshal(core.NewInvokeErrorResponse(req.ID, err)); mErr == nil {
-						evalJS = fmt.Sprintf("window.__GOURI_INTERNALS__.resolve(%s);", sanitizeJSONForEval(respBytes))
+						evalJS = resolveEvalJS(respBytes)
 					}
 				}
 			}
@@ -1089,7 +1089,7 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 		respBytes = fallback
 	}
 
-	evalJS := fmt.Sprintf("window.__GOURI_INTERNALS__.resolve(%s);", sanitizeJSONForEval(respBytes))
+	evalJS := resolveEvalJS(respBytes)
 	if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
 		w.app.logger.Error("ipc_eval_error", "window", w.id, "cmd", req.Cmd, "error", err.Error())
 	}
@@ -1107,7 +1107,7 @@ func (w *Window) resolveIPC(resp core.InvokeResponse) {
 		w.app.logger.Error("ipc_encode_error", "window", w.id, "error", err.Error())
 		return
 	}
-	evalJS := fmt.Sprintf("window.__GOURI_INTERNALS__.resolve(%s);", sanitizeJSONForEval(respBytes))
+	evalJS := resolveEvalJS(respBytes)
 	if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
 		w.app.logger.Error("ipc_eval_error", "window", w.id, "error", err.Error())
 	}
@@ -1243,14 +1243,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 				objc.Release(script)
 			}
 		}
-		labelJSON, err := json.Marshal(opts.Label)
-		if err != nil {
-			labelJSON = []byte(`"main"`)
-		}
-		labelScript := fmt.Sprintf("window.__GOURI_WINDOW_LABEL__ = %s;", sanitizeJSONForEval(labelJSON))
-		allScripts := make([]string, 0, 2+len(initScripts))
-		allScripts = append(allScripts, labelScript, defaultInternalsScript, ipc.TauriInternalsScript())
-		allScripts = append(allScripts, initScripts...)
+		allScripts := buildWindowInitScripts(opts.Label, initScripts)
 
 		if policy != nil {
 			if allowedOrigins, restricted := policy.AllowedOriginsForWindow(opts.Label); restricted {
