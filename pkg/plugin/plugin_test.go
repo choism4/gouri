@@ -103,11 +103,13 @@ type mockWindowController struct {
 	dragCalls      []string
 	toggleMaxCalls []string
 	focusCalls     []string
-	emitCalls      []struct {
+	emitCalls []struct {
 		label   string
 		event   string
 		payload any
 	}
+	destroyCalls       []string
+	closeListenerState map[string]bool
 }
 
 func newMockWindowController(labels ...string) *mockWindowController {
@@ -214,6 +216,26 @@ func (m *mockWindowController) CloseWindow(label string) error {
 	return nil
 }
 
+func (m *mockWindowController) DestroyWindow(label string) error {
+	if _, ok := m.windows[label]; !ok {
+		return errors.New("window not found")
+	}
+	m.destroyCalls = append(m.destroyCalls, label)
+	delete(m.windows, label)
+	return nil
+}
+
+func (m *mockWindowController) SetCloseRequestedListener(label string, active bool) error {
+	if _, ok := m.windows[label]; !ok {
+		return errors.New("window not found")
+	}
+	if m.closeListenerState == nil {
+		m.closeListenerState = make(map[string]bool)
+	}
+	m.closeListenerState[label] = active
+	return nil
+}
+
 func (m *mockWindowController) StartDragging(label string) error {
 	if _, ok := m.windows[label]; !ok {
 		return errors.New("window not found")
@@ -297,6 +319,9 @@ func TestRegisterAllAndRegisterAllOnRouter(t *testing.T) {
 		plugin.CmdFSWriteTextFile,
 		plugin.CmdFSExists,
 		plugin.CmdShellOpen,
+		plugin.CmdOpenerOpenURL,
+		plugin.CmdOpenerOpenPath,
+		plugin.CmdOpenerRevealItemInDir,
 		plugin.CmdProcessExit,
 		plugin.CmdProcessRelaunch,
 		plugin.CmdAppVersion,
@@ -318,9 +343,13 @@ func TestRegisterAllAndRegisterAllOnRouter(t *testing.T) {
 		plugin.CmdWindowSetFocus,
 		plugin.CmdWindowIsVisible,
 		plugin.CmdWindowClose,
+		plugin.CmdWindowDestroy,
+		plugin.CmdWindowSetCloseListener,
 		plugin.CmdWindowStartDragging,
 		plugin.CmdWindowToggleMaximize,
 		plugin.CmdWindowEmitTo,
+		plugin.CmdEventEmit,
+		plugin.CmdEventEmitTo,
 	}
 	for _, cmd := range wantCmds {
 		if app.handlers[cmd] == nil {
@@ -744,7 +773,7 @@ func TestShellPluginIPC(t *testing.T) {
 		{id: "sh_1", args: json.RawMessage(`{"path":"https://example.com/docs"}`), wantPath: "https://example.com/docs"},
 		{id: "sh_2", args: json.RawMessage(`{"path":"/tmp/video.mp4","openWith":"QuickTime Player"}`), wantPath: "/tmp/video.mp4", wantWith: "QuickTime Player"},
 		{id: "sh_3", args: json.RawMessage(`{"path":"mailto:team@example.com"}`), wantPath: "mailto:team@example.com"},
-		{id: "sh_4", args: json.RawMessage(`"file:///tmp/notes.txt"`), wantPath: "file:///tmp/notes.txt"},
+		{id: "sh_4", args: json.RawMessage(`{"path":"tel:+15551234567"}`), wantPath: "tel:+15551234567"},
 	}
 	for _, tc := range validCases {
 		resp := r.Handle(context.Background(), core.InvokeRequest{
@@ -773,6 +802,7 @@ func TestShellPluginIPC(t *testing.T) {
 		`{"path":"vbscript:msgbox(1)"}`,
 		`{"path":"https://"}`,
 		`{"path":"mailto:"}`,
+		`"file:///tmp/notes.txt"`,
 	}
 	for i, raw := range badPayloads {
 		resp := r.Handle(context.Background(), core.InvokeRequest{

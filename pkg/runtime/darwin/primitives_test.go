@@ -23,8 +23,21 @@ func TestAppLifecycleOptionsAndHandlers(t *testing.T) {
 	var reopenArg bool
 	var openedURLs []string
 
+	var focusEvents []string
+	var terminatedLabel string
+
 	app, err := NewApp(
 		WithActivationPolicy(ActivationPolicyAccessory),
+		WithOnWindowFocusChanged(func(label string, focused bool) {
+			if focused {
+				focusEvents = append(focusEvents, label+":focus")
+			} else {
+				focusEvents = append(focusEvents, label+":blur")
+			}
+		}),
+		WithOnWebContentProcessTerminate(func(label string) {
+			terminatedLabel = label
+		}),
 		WithOnWindowCloseRequested(func(label string) bool {
 			closeLabel = label
 			return false
@@ -80,6 +93,25 @@ func TestAppLifecycleOptionsAndHandlers(t *testing.T) {
 	app.handleOpenURLs(wantURLs)
 	if !reflect.DeepEqual(openedURLs, wantURLs) {
 		t.Fatalf("openedURLs = %v, want %v", openedURLs, wantURLs)
+	}
+
+	// FocusChanged & WebContentProcessTerminate callbacks
+	if fcb := app.getOnWindowFocusChanged(); fcb == nil {
+		t.Fatal("expected onWindowFocusChanged callback to be set")
+	} else {
+		fcb("main", true)
+		fcb("main", false)
+	}
+	if !reflect.DeepEqual(focusEvents, []string{"main:focus", "main:blur"}) {
+		t.Fatalf("focusEvents = %v", focusEvents)
+	}
+	if tcb := app.getOnWebContentProcessTerminate(); tcb == nil {
+		t.Fatal("expected onWebContentProcessTerminate callback to be set")
+	} else {
+		tcb("main")
+	}
+	if terminatedLabel != "main" {
+		t.Fatalf("terminatedLabel = %q, want main", terminatedLabel)
 	}
 }
 

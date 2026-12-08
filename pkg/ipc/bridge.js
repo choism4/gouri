@@ -289,10 +289,10 @@
         );
       }
 
-      var channel = "gouri://" + event;
-      var CustomEventCtor = global.CustomEvent || CustomEvent;
-      global.dispatchEvent(new CustomEventCtor(channel, { detail: payload }));
-      return Promise.resolve();
+      return internals.invoke("plugin:event|emit", {
+        event: event,
+        payload: payload === undefined ? null : payload,
+      });
     },
 
     emitTo: function emitTo(target, event, payload) {
@@ -309,11 +309,7 @@
         targetLabel = target.label.trim();
       }
 
-      if (targetLabel && targetLabel === internals.currentWindowLabel()) {
-        return internals.emit(event, payload);
-      }
-
-      return internals.invoke("plugin:window|emit_to", {
+      return internals.invoke("plugin:event|emit_to", {
         target: targetLabel,
         label: targetLabel,
         event: event,

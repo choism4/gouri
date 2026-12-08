@@ -201,6 +201,21 @@ func WithOnDownload(fn core.DownloadHandler) Option {
 	}
 }
 
+// WithOnWindowFocusChanged registers a callback invoked whenever a window gains or loses focus.
+func WithOnWindowFocusChanged(fn func(label string, focused bool)) Option {
+	return func(a *App) {
+		a.onWindowFocusChanged = fn
+	}
+}
+
+// WithOnWebContentProcessTerminate registers a recovery hook invoked when WebView2's
+// browser/renderer process fails (ICoreWebView2::add_ProcessFailed).
+func WithOnWebContentProcessTerminate(fn func(label string)) Option {
+	return func(a *App) {
+		a.onWebContentProcessTerminate = fn
+	}
+}
+
 // WithIPCPolicy configures per-window and per-origin IPC capabilities enforced by the runtime.
 func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
 	return func(a *App) {

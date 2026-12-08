@@ -706,8 +706,10 @@ func MapTauriPermissionToCommands(perm string) []string {
 			return []string{"plugin:clipboard|writeText"}
 		}
 		return []string{"plugin:clipboard|*"}
-	case "shell", "opener":
+	case "shell":
 		return []string{"plugin:shell|*"}
+	case "opener":
+		return []string{"plugin:opener|*", "plugin:shell|open"}
 	case "notification":
 		return []string{"plugin:notification|*"}
 	case "os":

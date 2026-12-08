@@ -232,6 +232,12 @@ func parseNonNegDigits(s string) (int64, bool) {
 // BuildAssetResponse constructs an HTTP 200/206/416/400/404/500 SchemeResponseData
 // with HEAD and RFC 7233 byte-Range support matching darwin's scheme handler.
 func BuildAssetResponse(provider core.AssetProvider, method, rawURL string, reqHeaders map[string]string) SchemeResponseData {
+	return BuildAssetResponseWithCSP(provider, method, rawURL, reqHeaders, "")
+}
+
+// BuildAssetResponseWithCSP constructs an asset response and attaches csp as
+// Content-Security-Policy on HTML responses when non-empty.
+func BuildAssetResponseWithCSP(provider core.AssetProvider, method, rawURL string, reqHeaders map[string]string, csp string) SchemeResponseData {
 	isHead := strings.EqualFold(method, http.MethodHead)
 	u, err := url.Parse(rawURL)
 	if err != nil || u == nil {
@@ -351,23 +357,28 @@ func BuildAssetResponse(provider core.AssetProvider, method, rawURL string, reqH
 	if !isHead {
 		respBody = data
 	}
+	headers := map[string]string{
+		"Content-Type":                mimeType,
+		"Content-Length":              strconv.FormatInt(total, 10),
+		"Accept-Ranges":               "bytes",
+		"Access-Control-Allow-Origin": "*",
+		"Cache-Control":               "no-cache",
+	}
+	if trimmedCSP := strings.TrimSpace(csp); trimmedCSP != "" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "text/html") {
+		headers["Content-Security-Policy"] = trimmedCSP
+	}
 	return SchemeResponseData{
 		StatusCode:   http.StatusOK,
 		ReasonPhrase: ReasonPhraseForStatus(http.StatusOK),
-		Headers: map[string]string{
-			"Content-Type":                mimeType,
-			"Content-Length":              strconv.FormatInt(total, 10),
-			"Accept-Ranges":               "bytes",
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               "no-cache",
-		},
-		Body: respBody,
+		Headers:      headers,
+		Body:         respBody,
 	}
 }
 
 // AssetProviderSchemeHandler adapts a core.AssetProvider into a Windows SchemeHandler.
 type AssetProviderSchemeHandler struct {
 	Provider core.AssetProvider
+	CSP      string
 }
 
 // StartURLSchemeTask implements SchemeHandler.
@@ -375,7 +386,7 @@ func (h *AssetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 	if task == nil {
 		return
 	}
-	resp := BuildAssetResponse(h.Provider, task.Method(), task.URL(), task.Headers())
+	resp := BuildAssetResponseWithCSP(h.Provider, task.Method(), task.URL(), task.Headers(), h.CSP)
 	_ = task.Respond(resp.StatusCode, resp.Headers, resp.Body)
 }
 

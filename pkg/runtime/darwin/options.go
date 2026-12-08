@@ -255,6 +255,21 @@ func WithOnDownload(fn core.DownloadHandler) Option {
 	}
 }
 
+// WithOnWindowFocusChanged registers a callback invoked when any window gains or loses key focus.
+func WithOnWindowFocusChanged(fn func(label string, focused bool)) Option {
+	return func(a *App) {
+		a.onWindowFocusChanged = fn
+	}
+}
+
+// WithOnWebContentProcessTerminate registers a recovery hook invoked when WKWebView's
+// web content process terminates abnormally (webViewWebContentProcessDidTerminate:).
+func WithOnWebContentProcessTerminate(fn func(label string)) Option {
+	return func(a *App) {
+		a.onWebContentProcessTerminate = fn
+	}
+}
+
 // WithIPCPolicy configures per-window and per-origin IPC capabilities enforced by the runtime.
 func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
 	return func(a *App) {

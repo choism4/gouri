@@ -445,6 +445,62 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 	return nil, fmt.Errorf("%s: check update failed: %w", plugin.ErrCodeInternal, lastErr)
 }
 
+// AddPending registers an externally checked update in the pending resource table
+// and returns its assigned RID so built-in plugin:updater|download, install, and
+// download_and_install commands can act on it.
+func (p *Plugin) AddPending(info UpdateInfo) uint64 {
+	if p == nil {
+		return 0
+	}
+	rid := info.RID
+	if rid == 0 {
+		rid = p.nextRID.Add(1)
+		info.RID = rid
+	} else {
+		for {
+			cur := p.nextRID.Load()
+			if cur >= rid || p.nextRID.CompareAndSwap(cur, rid) {
+				break
+			}
+		}
+	}
+	info.Available = true
+	if strings.TrimSpace(info.CurrentVersion) == "" {
+		info.CurrentVersion = p.currentVersion
+	}
+	info.DownloadURL = strings.TrimSpace(info.DownloadURL)
+	info.SHA256 = strings.ToLower(strings.TrimSpace(info.SHA256))
+	info.Signature = strings.TrimSpace(info.Signature)
+
+	p.mu.Lock()
+	if p.pending == nil {
+		p.pending = make(map[uint64]*pendingUpdate)
+	}
+	p.pending[rid] = &pendingUpdate{info: info}
+	p.mu.Unlock()
+	return rid
+}
+
+// RegisterPending registers an externally checked update via AddPending and
+// returns a copy of the registered UpdateInfo including its assigned RID.
+func (p *Plugin) RegisterPending(info UpdateInfo) *UpdateInfo {
+	if p == nil {
+		return nil
+	}
+	rid := p.AddPending(info)
+	if rid == 0 {
+		return nil
+	}
+	p.mu.Lock()
+	entry := p.pending[rid]
+	var out UpdateInfo
+	if entry != nil {
+		out = entry.info
+	}
+	p.mu.Unlock()
+	return &out
+}
+
 // CheckUpdate is a convenience wrapper around Check that returns a bound *Update
 // handle carrying the configured Minisign PublicKey.
 func (p *Plugin) CheckUpdate(ctx context.Context, opts CheckOptions) (*Update, error) {

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -143,17 +144,22 @@ const defaultInternalsScript = `(function() {
         }
       },
       emit: function(event, payload) {
-        window.dispatchEvent(new CustomEvent("gouri://" + event, { detail: payload }));
-        return Promise.resolve();
+        if (typeof event !== "string" || event.length === 0) {
+          return Promise.reject(new Error("ERR_INVALID_ARGS: event name must be a non-empty string"));
+        }
+        return window.__GOURI_INTERNALS__.invoke("plugin:event|emit", {
+          event: event,
+          payload: payload === undefined ? null : payload
+        });
       },
       emitTo: function(target, event, payload) {
+        if (typeof event !== "string" || event.length === 0) {
+          return Promise.reject(new Error("ERR_INVALID_ARGS: event name must be a non-empty string"));
+        }
         const targetLabel = typeof target === "string"
           ? target.trim()
           : (target && typeof target.label === "string" ? target.label.trim() : "");
-        if (targetLabel && targetLabel === window.__GOURI_INTERNALS__.currentWindowLabel()) {
-          return window.__GOURI_INTERNALS__.emit(event, payload);
-        }
-        return window.__GOURI_INTERNALS__.invoke("plugin:window|emit_to", {
+        return window.__GOURI_INTERNALS__.invoke("plugin:event|emit_to", {
           target: targetLabel,
           label: targetLabel,
           event: event,
@@ -240,8 +246,10 @@ type Window struct {
 	winDelegate     pureobjc.ID
 	navDelegate     pureobjc.ID
 	uiDelegate      pureobjc.ID
-	lastNavURL      string
-	trafficLightPos *objc.NSPoint
+	lastNavURL       string
+	trafficLightPos  *objc.NSPoint
+	jsCloseListener  atomic.Bool
+	destroyedEmitted atomic.Bool
 }
 
 func (w *Window) hasUIDelegate() bool {
@@ -995,8 +1003,26 @@ func (w *Window) LoadHTML(html, baseURL string) error {
 	return nil
 }
 
+func (w *Window) emitDestroyed() {
+	if w == nil || !w.destroyedEmitted.CompareAndSwap(false, true) {
+		return
+	}
+	if w.app != nil {
+		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
+	}
+}
+
 // Close removes the WKScriptMessageHandler, closes the NSWindow, and releases Objective-C resources.
 func (w *Window) Close() error {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return nil
+	}
+	w.mu.Unlock()
+
+	w.emitDestroyed()
+
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
@@ -1033,6 +1059,15 @@ func (w *Window) Close() error {
 }
 
 func (w *Window) cleanupFromDelegate() {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
+	w.mu.Unlock()
+
+	w.emitDestroyed()
+
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
@@ -1556,6 +1591,38 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		}
 	}
 
+	if opts.Shadow != nil {
+		nsWin.Send(objc.Sel("setHasShadow:"), *opts.Shadow)
+	}
+	if opts.AlwaysOnTop {
+		nsWin.Send(objc.Sel("setLevel:"), nsFloatingWindowLevel)
+	}
+	if !opts.IsMaximizable() {
+		if zoomBtn := nsWin.Send(objc.Sel("standardWindowButton:"), uintptr(2)); zoomBtn != 0 {
+			zoomBtn.Send(objc.Sel("setEnabled:"), false)
+		}
+	}
+	if opts.Theme != "" {
+		_ = w.SetTheme(opts.Theme)
+	}
+	if opts.TrafficLightPosition != nil {
+		pos := objc.NSMakePoint(opts.TrafficLightPosition.X, opts.TrafficLightPosition.Y)
+		w.trafficLightPos = &pos
+		applyTrafficLightPositionOnMain(nsWin, pos)
+	}
+	if strings.TrimSpace(opts.Vibrancy) != "" {
+		if vevCls := objc.Class("NSVisualEffectView"); vevCls != 0 {
+			vev := pureobjc.ID(vevCls).Send(objc.Sel("alloc")).Send(objc.Sel("initWithFrame:"), rect)
+			if vev != 0 {
+				vev.Send(objc.Sel("setAutoresizingMask:"), nsViewWidthSizable|nsViewHeightSizable)
+				// NSVisualEffectBlendingModeBehindWindow = 0, NSVisualEffectStateFollowsWindowActiveState = 0
+				vev.Send(objc.Sel("setBlendingMode:"), uintptr(0))
+				containerView.Send(objc.Sel("addSubview:positioned:relativeTo:"), vev, ^uintptr(0), webView) // NSWindowBelow (-1)
+				objc.Release(vev)
+			}
+		}
+	}
+
 	nsWin.Send(objc.Sel("center"))
 
 	if opts.IsVisible() {
@@ -1572,7 +1639,13 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 }
 
 func computeWindowStyleMask(opts core.WindowOptions) uintptr {
-	styleMask := nsWindowStyleMaskTitled | nsWindowStyleMaskClosable | nsWindowStyleMaskMiniaturizable
+	var styleMask uintptr
+	if opts.HasDecorations() {
+		styleMask = nsWindowStyleMaskTitled | nsWindowStyleMaskClosable
+		if opts.IsMinimizable() {
+			styleMask |= nsWindowStyleMaskMiniaturizable
+		}
+	}
 	if opts.Resizable {
 		styleMask |= nsWindowStyleMaskResizable
 	}
@@ -1691,13 +1764,20 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							if win == nil {
 								return
 							}
-							win.emitEvent("tauri://close-requested", nil)
 							if win.app != nil {
 								if cb := win.app.getOnWindowCloseRequested(); cb != nil {
 									allow = callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
 										return cb(win.id)
 									})
 								}
+							}
+							if !allow {
+								win.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
+								return
+							}
+							win.emitEvent("tauri://close-requested", nil)
+							if win.jsCloseListener.Load() {
+								allow = false
 							}
 						})
 						return allow
@@ -1725,6 +1805,13 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							winDelegateMu.RUnlock()
 							if win != nil {
 								win.emitEvent("tauri://focus", true)
+								if win.app != nil {
+									if cb := win.app.getOnWindowFocusChanged(); cb != nil {
+										callVoidCallbackSafe(win.app.Logger(), "on_window_focus_changed_panic", func() {
+											cb(win.id, true)
+										})
+									}
+								}
 							}
 						})
 					},
@@ -1738,6 +1825,13 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							winDelegateMu.RUnlock()
 							if win != nil {
 								win.emitEvent("tauri://blur", false)
+								if win.app != nil {
+									if cb := win.app.getOnWindowFocusChanged(); cb != nil {
+										callVoidCallbackSafe(win.app.Logger(), "on_window_focus_changed_panic", func() {
+											cb(win.id, false)
+										})
+									}
+								}
 							}
 						})
 					},

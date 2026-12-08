@@ -63,6 +63,7 @@ var (
 	IIDCoreWebView2WebResourceRequestedEventHandler              = MustParseGUID("{AB00B74C-15F1-4646-80E8-E76341D25D71}")
 	IIDCoreWebView2NavigationStartingEventHandler                = MustParseGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
 	IIDCoreWebView2NavigationCompletedEventHandler               = MustParseGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
+	IIDCoreWebView2ProcessFailedEventHandler                     = MustParseGUID("{79E0AEA4-990B-42D9-AA1D-0FCC2E5BC7F1}")
 	IIDCoreWebView2NewWindowRequestedEventHandler                = MustParseGUID("{D4C185FE-C81C-4989-97AF-2D3FA7AB5651}")
 	IIDCoreWebView2DownloadStartingEventHandler                  = MustParseGUID("{EFEDC989-C396-41CA-83F7-07F845A55724}")
 	IIDCoreWebView2StateChangedEventHandler                      = MustParseGUID("{81336594-7EDE-4BA9-BF71-ACF0A95B58DD}")

@@ -83,20 +83,30 @@ type tauriDeepLinkRaw struct {
 }
 
 type tauriWindowRaw struct {
-	Label         string `json:"label"`
-	Title         string `json:"title"`
-	Width         int    `json:"width"`
-	Height        int    `json:"height"`
-	MinWidth      int    `json:"minWidth"`
-	MinHeight     int    `json:"minHeight"`
-	Resizable     *bool  `json:"resizable"`
-	Visible       *bool  `json:"visible"`
-	TitleBarStyle string `json:"titleBarStyle"`
-	HiddenTitle   *bool  `json:"hiddenTitle"`
-	Transparent   *bool  `json:"transparent"`
-	UserAgent     string `json:"userAgent"`
-	DisableIPC    *bool  `json:"disableIpc"`
-	URL           string `json:"url"`
+	Label                string         `json:"label"`
+	Title                string         `json:"title"`
+	Width                int            `json:"width"`
+	Height               int            `json:"height"`
+	MinWidth             int            `json:"minWidth"`
+	MinHeight            int            `json:"minHeight"`
+	Resizable            *bool          `json:"resizable"`
+	Visible              *bool          `json:"visible"`
+	TitleBarStyle        string         `json:"titleBarStyle"`
+	HiddenTitle          *bool          `json:"hiddenTitle"`
+	Transparent          *bool          `json:"transparent"`
+	Decorations          *bool          `json:"decorations"`
+	AlwaysOnTop          *bool          `json:"alwaysOnTop"`
+	SkipTaskbar          *bool          `json:"skipTaskbar"`
+	Shadow               *bool          `json:"shadow"`
+	Maximizable          *bool          `json:"maximizable"`
+	Minimizable          *bool          `json:"minimizable"`
+	Center               *bool          `json:"center"`
+	Theme                string         `json:"theme"`
+	TrafficLightPosition *core.Position `json:"trafficLightPosition"`
+	Vibrancy             string         `json:"vibrancy"`
+	UserAgent            string         `json:"userAgent"`
+	DisableIPC           *bool          `json:"disableIpc"`
+	URL                  string         `json:"url"`
 }
 
 // TranslateConfig reads src-tauri/tauri.conf.json (supporting Tauri v2 and v1 fallback
@@ -198,20 +208,30 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 			visible = &v
 		}
 		windows = append(windows, core.WindowOptions{
-			Label:         strings.TrimSpace(w.Label),
-			Title:         strings.TrimSpace(w.Title),
-			Width:         w.Width,
-			Height:        w.Height,
-			MinWidth:      w.MinWidth,
-			MinHeight:     w.MinHeight,
-			Resizable:     resizable,
-			Visible:       visible,
-			TitleBarStyle: strings.TrimSpace(w.TitleBarStyle),
-			HiddenTitle:   w.HiddenTitle != nil && *w.HiddenTitle,
-			Transparent:   w.Transparent != nil && *w.Transparent,
-			UserAgent:     strings.TrimSpace(w.UserAgent),
-			DisableIPC:    w.DisableIPC != nil && *w.DisableIPC,
-			URL:           strings.TrimSpace(w.URL),
+			Label:                strings.TrimSpace(w.Label),
+			Title:                strings.TrimSpace(w.Title),
+			Width:                w.Width,
+			Height:               w.Height,
+			MinWidth:             w.MinWidth,
+			MinHeight:            w.MinHeight,
+			Resizable:            resizable,
+			Visible:              visible,
+			TitleBarStyle:        strings.TrimSpace(w.TitleBarStyle),
+			HiddenTitle:          w.HiddenTitle != nil && *w.HiddenTitle,
+			Transparent:          w.Transparent != nil && *w.Transparent,
+			Decorations:          w.Decorations,
+			AlwaysOnTop:          w.AlwaysOnTop != nil && *w.AlwaysOnTop,
+			SkipTaskbar:          w.SkipTaskbar != nil && *w.SkipTaskbar,
+			Shadow:               w.Shadow,
+			Maximizable:          w.Maximizable,
+			Minimizable:          w.Minimizable,
+			Center:               w.Center != nil && *w.Center,
+			Theme:                strings.TrimSpace(w.Theme),
+			TrafficLightPosition: w.TrafficLightPosition,
+			Vibrancy:             strings.TrimSpace(w.Vibrancy),
+			UserAgent:            strings.TrimSpace(w.UserAgent),
+			DisableIPC:           w.DisableIPC != nil && *w.DisableIPC,
+			URL:                  strings.TrimSpace(w.URL),
 		})
 	}
 
@@ -386,20 +406,30 @@ func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) 
 }
 
 type windowConfigOut struct {
-	Label         string `json:"label"`
-	Title         string `json:"title"`
-	Width         int    `json:"width"`
-	Height        int    `json:"height"`
-	MinWidth      int    `json:"minWidth,omitempty"`
-	MinHeight     int    `json:"minHeight,omitempty"`
-	Resizable     bool   `json:"resizable"`
-	Visible       *bool  `json:"visible,omitempty"`
-	TitleBarStyle string `json:"titleBarStyle,omitempty"`
-	HiddenTitle   *bool  `json:"hiddenTitle,omitempty"`
-	Transparent   *bool  `json:"transparent,omitempty"`
-	UserAgent     string `json:"userAgent,omitempty"`
-	DisableIPC    *bool  `json:"disableIpc,omitempty"`
-	URL           string `json:"url,omitempty"`
+	Label                string         `json:"label"`
+	Title                string         `json:"title"`
+	Width                int            `json:"width"`
+	Height               int            `json:"height"`
+	MinWidth             int            `json:"minWidth,omitempty"`
+	MinHeight            int            `json:"minHeight,omitempty"`
+	Resizable            bool           `json:"resizable"`
+	Visible              *bool          `json:"visible,omitempty"`
+	TitleBarStyle        string         `json:"titleBarStyle,omitempty"`
+	HiddenTitle          *bool          `json:"hiddenTitle,omitempty"`
+	Transparent          *bool          `json:"transparent,omitempty"`
+	Decorations          *bool          `json:"decorations,omitempty"`
+	AlwaysOnTop          *bool          `json:"alwaysOnTop,omitempty"`
+	SkipTaskbar          *bool          `json:"skipTaskbar,omitempty"`
+	Shadow               *bool          `json:"shadow,omitempty"`
+	Maximizable          *bool          `json:"maximizable,omitempty"`
+	Minimizable          *bool          `json:"minimizable,omitempty"`
+	Center               *bool          `json:"center,omitempty"`
+	Theme                string         `json:"theme,omitempty"`
+	TrafficLightPosition *core.Position `json:"trafficLightPosition,omitempty"`
+	Vibrancy             string         `json:"vibrancy,omitempty"`
+	UserAgent            string         `json:"userAgent,omitempty"`
+	DisableIPC           *bool          `json:"disableIpc,omitempty"`
+	URL                  string         `json:"url,omitempty"`
 }
 
 type configJSONOut struct {
@@ -434,17 +464,36 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.Windows = make([]windowConfigOut, len(cfg.App.Windows))
 	for i, w := range cfg.App.Windows {
 		win := windowConfigOut{
-			Label:         w.Label,
-			Title:         w.Title,
-			Width:         w.Width,
-			Height:        w.Height,
-			MinWidth:      w.MinWidth,
-			MinHeight:     w.MinHeight,
-			Resizable:     w.Resizable,
-			Visible:       w.Visible,
-			TitleBarStyle: w.TitleBarStyle,
-			UserAgent:     w.UserAgent,
-			URL:           w.URL,
+			Label:                w.Label,
+			Title:                w.Title,
+			Width:                w.Width,
+			Height:               w.Height,
+			MinWidth:             w.MinWidth,
+			MinHeight:            w.MinHeight,
+			Resizable:            w.Resizable,
+			Visible:              w.Visible,
+			TitleBarStyle:        w.TitleBarStyle,
+			Decorations:          w.Decorations,
+			Shadow:               w.Shadow,
+			Maximizable:          w.Maximizable,
+			Minimizable:          w.Minimizable,
+			Theme:                w.Theme,
+			TrafficLightPosition: w.TrafficLightPosition,
+			Vibrancy:             w.Vibrancy,
+			UserAgent:            w.UserAgent,
+			URL:                  w.URL,
+		}
+		if w.AlwaysOnTop {
+			v := true
+			win.AlwaysOnTop = &v
+		}
+		if w.SkipTaskbar {
+			v := true
+			win.SkipTaskbar = &v
+		}
+		if w.Center {
+			v := true
+			win.Center = &v
 		}
 		if w.HiddenTitle {
 			v := true
@@ -824,8 +873,10 @@ func mapTauriPermission(perm string) (gouriPlugin string, supported bool, note s
 		default:
 			return "plugin:clipboard|writeText", true, "Mapped from Tauri clipboard permission"
 		}
-	case "shell", "opener":
-		return "plugin:shell|open", true, "Mapped from Tauri shell/opener permission"
+	case "shell":
+		return "plugin:shell|open", true, "Mapped from Tauri shell permission"
+	case "opener":
+		return "plugin:opener|*", true, "Mapped from Tauri opener permission"
 	case "notification":
 		return "plugin:notification|send", true, "Mapped from Tauri notification permission"
 	case "os":

@@ -9,6 +9,7 @@ import * as dialog from './plugin-dialog.js';
 import * as fs from './plugin-fs.js';
 import * as clipboard from './plugin-clipboard.js';
 import * as shell from './plugin-shell.js';
+import * as opener from './plugin-opener.js';
 import * as process from './plugin-process.js';
 import * as updater from './plugin-updater.js';
 import * as notification from './plugin-notification.js';
@@ -34,6 +35,7 @@ export {
   fs,
   clipboard,
   shell,
+  opener,
   process,
   updater,
   notification,

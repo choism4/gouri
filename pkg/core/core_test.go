@@ -412,3 +412,37 @@ func TestMenuBuilderAndJSON(t *testing.T) {
 		t.Fatalf("unexpected DefaultMenu(\"\"): %+v", defEmpty)
 	}
 }
+
+func TestWindowOptionsAndMenuItemCheckedHelpers(t *testing.T) {
+	f := false
+	tr := true
+	wo := core.WindowOptions{
+		Label:       "main",
+		Decorations: &f,
+		AlwaysOnTop: true,
+		SkipTaskbar: true,
+		Shadow:      &f,
+		Maximizable: &f,
+		Minimizable: &f,
+		Center:      true,
+		Theme:       "dark",
+		TrafficLightPosition: &core.Position{
+			X: 12,
+			Y: 16,
+		},
+		Vibrancy:   "sidebar",
+		DisableIPC: true,
+	}
+	if wo.HasDecorations() || wo.HasShadow() || wo.IsMaximizable() || wo.IsMinimizable() {
+		t.Fatalf("expected false accessors on explicit false pointers, got %+v", wo)
+	}
+	var defWo core.WindowOptions
+	if !defWo.HasDecorations() || !defWo.HasShadow() || !defWo.IsMaximizable() || !defWo.IsMinimizable() {
+		t.Fatalf("expected nil pointer accessors to default true, got %+v", defWo)
+	}
+	checkedItem := core.MenuItem{ID: "view.sidebar", Label: "Sidebar", Checked: &tr}
+	var uncheckedItem core.MenuItem
+	if !checkedItem.IsChecked() || uncheckedItem.IsChecked() {
+		t.Fatalf("MenuItem.IsChecked mismatch: checked=%v unchecked=%v", checkedItem.IsChecked(), uncheckedItem.IsChecked())
+	}
+}

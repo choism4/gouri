@@ -77,6 +77,12 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.OnDownload != nil {
 		wOpts = append(wOpts, winrt.WithOnDownload(opts.OnDownload))
 	}
+	if opts.OnWindowFocusChanged != nil {
+		wOpts = append(wOpts, winrt.WithOnWindowFocusChanged(opts.OnWindowFocusChanged))
+	}
+	if opts.OnWebContentProcessTerminate != nil {
+		wOpts = append(wOpts, winrt.WithOnWebContentProcessTerminate(opts.OnWebContentProcessTerminate))
+	}
 	if opts.IPCPolicy != nil {
 		wOpts = append(wOpts, winrt.WithIPCPolicy(opts.IPCPolicy))
 	}

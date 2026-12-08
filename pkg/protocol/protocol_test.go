@@ -881,3 +881,33 @@ func TestDetectMIMEStandardMediaImageFontTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestRouter_NewFromConfigAutoAttachesCSPWithCustomFSAssetProvider(t *testing.T) {
+	t.Parallel()
+	const wantCSP = "default-src 'self' gouri: 'unsafe-inline'"
+	cfg := core.Config{
+		App: core.AppConfig{
+			Security: core.SecurityConfig{
+				CSP: wantCSP,
+			},
+		},
+	}
+	assets := fstest.MapFS{
+		"index.html": {Data: []byte("<html><body>hello</body></html>")},
+		"app.js":     {Data: []byte("console.log(1)")},
+	}
+
+	// Custom NewFSAssetProvider passed via WithAssetProvider without WithHeaders must still get CSP on HTML.
+	router, err := protocol.NewFromConfig(cfg, false, nil, protocol.WithAssetProvider(protocol.NewFSAssetProvider(assets)))
+	if err != nil {
+		t.Fatalf("NewFromConfig() error: %v", err)
+	}
+	htmlResp := router.HandleURL(context.Background(), "gouri://localhost/")
+	if htmlResp.Headers["Content-Security-Policy"] != wantCSP {
+		t.Fatalf("expected CSP %q on HTML response, got %q", wantCSP, htmlResp.Headers["Content-Security-Policy"])
+	}
+	jsResp := router.HandleURL(context.Background(), "gouri://localhost/app.js")
+	if got := jsResp.Headers["Content-Security-Policy"]; got != "" {
+		t.Fatalf("did not expect CSP header injected onto non-HTML asset, got %q", got)
+	}
+}

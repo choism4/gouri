@@ -72,10 +72,12 @@ type App struct {
 	onReopen               func(hasVisibleWindows bool) bool
 	onOpenURLs             func(urls []string)
 	userAgent              string
-	onNavigation           core.NavigationHandler
-	onPageLoad             core.PageLoadHandler
-	onDownload             core.DownloadHandler
-	ipcPolicy              *ipc.IPCPolicy
+	onNavigation                 core.NavigationHandler
+	onPageLoad                   core.PageLoadHandler
+	onDownload                   core.DownloadHandler
+	onWindowFocusChanged         func(label string, focused bool)
+	onWebContentProcessTerminate func(label string)
+	ipcPolicy                    *ipc.IPCPolicy
 
 	running  atomic.Bool
 	quitOnce sync.Once
@@ -131,6 +133,7 @@ func (a *App) Configure(cfg core.Config) error {
 	defer a.mu.Unlock()
 	a.cfg = cfg
 	a.hasCfg = true
+	csp := strings.TrimSpace(cfg.App.Security.CSP)
 
 	if cfg.Assets != nil {
 		_, hasGo := a.schemeHandlers["gouri"]
@@ -138,6 +141,14 @@ func (a *App) Configure(cfg core.Config) error {
 		if !hasGo && !hasObjC {
 			a.schemeHandlers["gouri"] = &assetProviderSchemeHandler{
 				provider: &fsAssetProvider{fsys: cfg.Assets},
+				csp:      csp,
+			}
+		}
+	}
+	if csp != "" {
+		for _, h := range a.schemeHandlers {
+			if ap, ok := h.(*assetProviderSchemeHandler); ok && ap.csp == "" {
+				ap.csp = csp
 			}
 		}
 	}
@@ -168,6 +179,9 @@ func (a *App) RegisterSchemeHandler(scheme string, handler SchemeHandler) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if ap, ok := handler.(*assetProviderSchemeHandler); ok && ap.csp == "" && a.hasCfg {
+		ap.csp = strings.TrimSpace(a.cfg.App.Security.CSP)
+	}
 	a.schemeHandlers[scheme] = handler
 }
 
@@ -680,6 +694,46 @@ func (a *App) getOnDownload() core.DownloadHandler {
 	return fn
 }
 
+// SetOnWindowFocusChanged registers or replaces the focus-change callback at runtime.
+func (a *App) SetOnWindowFocusChanged(fn func(label string, focused bool)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowFocusChanged = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowFocusChanged() func(label string, focused bool) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowFocusChanged
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWebContentProcessTerminate registers or replaces the renderer termination recovery hook.
+func (a *App) SetOnWebContentProcessTerminate(fn func(label string)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWebContentProcessTerminate = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWebContentProcessTerminate() func(label string) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWebContentProcessTerminate
+	a.mu.RUnlock()
+	return fn
+}
+
 func (a *App) getIPCPolicy() *ipc.IPCPolicy {
 	if a == nil {
 		return nil
@@ -785,6 +839,17 @@ func callBoolCallbackSafe(logger *slog.Logger, event string, fallback bool, fn f
 		}
 	}()
 	return fn()
+}
+
+func callVoidCallbackSafe(logger *slog.Logger, event string, fn func()) {
+	defer func() {
+		if r := recover(); r != nil {
+			if logger != nil {
+				logger.Error(event, "panic", fmt.Sprintf("%v", r))
+			}
+		}
+	}()
+	fn()
 }
 
 func (a *App) appDisplayName() string {
@@ -1027,6 +1092,21 @@ func (a *App) CloseWindow(label string) error {
 		return fmt.Errorf("window %q not found", label)
 	}
 	return w.Close()
+}
+
+// DestroyWindow force-closes the window matching label, bypassing close-requested handlers.
+func (a *App) DestroyWindow(label string) error {
+	return a.CloseWindow(label)
+}
+
+// SetCloseRequestedListener tracks whether label has active JS onCloseRequested interceptors.
+func (a *App) SetCloseRequestedListener(label string, active bool) error {
+	w, err := a.resolveTargetWindow(nil, label)
+	if err != nil {
+		return err
+	}
+	w.jsCloseListener.Store(active)
+	return nil
 }
 
 // StartDragging initiates native macOS dragging on the window matching label

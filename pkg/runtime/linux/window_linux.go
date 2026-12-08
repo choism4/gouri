@@ -62,6 +62,9 @@ var (
 	loadFailedTrampolineOnce sync.Once
 	loadFailedTrampoline     uintptr
 
+	webProcessTermTrampolineOnce sync.Once
+	webProcessTermTrampoline     uintptr
+
 	webContextDLOnce       sync.Once
 	dlStartedTrampoline    uintptr
 	dlDecideDestTrampoline uintptr
@@ -504,16 +507,21 @@ func ensureDeleteEventTrampoline() uintptr {
 			if win == nil {
 				return 0
 			}
-			win.emitEvent("tauri://close-requested", nil)
+			allow := true
 			if win.app != nil {
 				if cb := win.app.getOnWindowCloseRequested(); cb != nil {
-					allow := callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
+					allow = callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
 						return cb(win.id)
 					})
-					if !allow {
-						return 1 // GDK_EVENT_STOP / TRUE prevents window destruction
-					}
 				}
+			}
+			if !allow {
+				win.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
+				return 1 // GDK_EVENT_STOP / TRUE prevents window destruction
+			}
+			win.emitEvent("tauri://close-requested", nil)
+			if win.jsCloseListener.Load() {
+				return 1 // Defer destruction to JS onCloseRequested -> plugin:window|destroy
 			}
 			return 0 // GDK_EVENT_PROPAGATE / FALSE allows normal close
 		})
@@ -699,9 +707,11 @@ type Window struct {
 	ucc             uintptr
 	msgSignalID     uintptr
 	destroySigID    uintptr
-	winSigIDs       []uintptr
-	webViewSigIDs   []uintptr
-	menuActionIDs   []uintptr
+	winSigIDs        []uintptr
+	webViewSigIDs    []uintptr
+	menuActionIDs    []uintptr
+	jsCloseListener  atomic.Bool
+	destroyedEmitted atomic.Bool
 }
 
 // ID returns the window label/identifier.
@@ -1397,6 +1407,13 @@ func (w *Window) handleFocusChanged(focused bool) {
 	} else {
 		w.emitEvent("tauri://blur", false)
 	}
+	if w.app != nil {
+		if cb := w.app.getOnWindowFocusChanged(); cb != nil {
+			callVoidCallbackSafe(w.app.Logger(), "on_window_focus_changed_panic", func() {
+				cb(w.id, focused)
+			})
+		}
+	}
 }
 
 func (w *Window) handleConfigure(x, y, width, height int) {
@@ -1494,8 +1511,26 @@ func (w *Window) LoadHTML(html, baseURL string) error {
 	return nil
 }
 
+func (w *Window) emitDestroyed() {
+	if w == nil || !w.destroyedEmitted.CompareAndSwap(false, true) {
+		return
+	}
+	if w.app != nil {
+		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
+	}
+}
+
 // Close closes the native GtkWindow and cleans up WebKitGTK/GObject resources.
 func (w *Window) Close() error {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return nil
+	}
+	w.mu.Unlock()
+
+	w.emitDestroyed()
+
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
@@ -1534,6 +1569,15 @@ func (w *Window) Close() error {
 }
 
 func (w *Window) cleanupFromDestroySignal() {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
+	w.mu.Unlock()
+
+	w.emitDestroyed()
+
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
@@ -1901,8 +1945,19 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 
 	titleBarStyle := strings.ToLower(strings.TrimSpace(opts.TitleBarStyle))
-	if titleBarStyle == "overlay" || titleBarStyle == "transparent" || opts.HiddenTitle {
+	if !opts.HasDecorations() || titleBarStyle == "overlay" || titleBarStyle == "transparent" || opts.HiddenTitle {
 		l.gtkWindowSetDecorated(gtkWin, 0)
+	}
+	if opts.AlwaysOnTop && l.gtkWindowSetKeepAbove != nil {
+		l.gtkWindowSetKeepAbove(gtkWin, 1)
+	}
+	if opts.SkipTaskbar {
+		if l.gtkWindowSetSkipTaskbarHint != nil {
+			l.gtkWindowSetSkipTaskbarHint(gtkWin, 1)
+		}
+		if l.gtkWindowSetSkipPagerHint != nil {
+			l.gtkWindowSetSkipPagerHint(gtkWin, 1)
+		}
 	}
 
 	if opts.Transparent {
@@ -1985,6 +2040,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		l.gSignalConnectData(webView, "decide-policy", ensureDecidePolicyTrampoline(), regID, 0, 0),
 		l.gSignalConnectData(webView, "load-changed", ensureLoadChangedTrampoline(), regID, 0, 0),
 		l.gSignalConnectData(webView, "load-failed", ensureLoadFailedTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(webView, "web-process-terminated", ensureWebProcessTermTrampoline(), regID, 0, 0),
 	)
 	ensureWebContextDownloads(l)
 
@@ -2007,6 +2063,28 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if opts.IsVisible() {
 		l.gtkWidgetShowAll(gtkWin)
 	}
+	if opts.Theme != "" {
+		_ = w.SetTheme(opts.Theme)
+	}
 
 	return w, nil
+}
+
+func ensureWebProcessTermTrampoline() uintptr {
+	webProcessTermTrampolineOnce.Do(func() {
+		webProcessTermTrampoline = purego.NewCallback(func(_wv uintptr, _reason uintptr, userData uintptr) {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win == nil || win.app == nil {
+				return
+			}
+			if cb := win.app.getOnWebContentProcessTerminate(); cb != nil {
+				callVoidCallbackSafe(win.app.Logger(), "on_web_content_process_terminate_panic", func() {
+					cb(win.id)
+				})
+			}
+		})
+	})
+	return webProcessTermTrampoline
 }

@@ -163,6 +163,9 @@ test('package root and subpath exports resolve cleanly', async () => {
   assert.equal(typeof compatRoot.dialog.ask, 'function');
   assert.equal(typeof compatRoot.dialog.message, 'function');
   assert.equal(typeof compatRoot.dialog.confirm, 'function');
+  assert.equal(typeof compatRoot.opener.openUrl, 'function');
+  assert.equal(typeof compatRoot.opener.openPath, 'function');
+  assert.equal(typeof compatRoot.opener.revealItemInDir, 'function');
   assert.equal(typeof compatRoot.fs.readTextFile, 'function');
   assert.equal(typeof compatRoot.clipboard.writeText, 'function');
   assert.equal(typeof compatRoot.shell.open, 'function');
@@ -460,11 +463,14 @@ test('window subpath provides geometry types, Window IPC calls, events, and grac
   assert.equal(logSize.toPhysical(2).height, 1200);
 
   const calls = [];
-  installMockWindow({
+  const win = installMockWindow({
     windowLabel: 'main',
     async invoke(cmd, args) {
       calls.push({ cmd, args });
       switch (cmd) {
+        case 'plugin:event|emit':
+          win.dispatchEvent(new CustomEvent(`gouri://${args.event}`, { detail: args.payload }));
+          return null;
         case 'plugin:window|exists':
           return args.label === 'inspector';
         case 'plugin:window|list':
@@ -736,16 +742,23 @@ test('plugin-shell, plugin-process, and plugin-updater invoke expected IPC comma
     { cmd: 'plugin:updater|download_and_install', args: { rid: undefined } },
   ]);
 
-  // Graceful null when updater plugin is absent
+  // Graceful null when updater plugin is absent on check(), while download/install propagate errors
   installMockWindow({
-    async invoke() {
-      throw new Error('command not found: plugin:updater|check');
+    async invoke(cmd) {
+      throw new Error(`command not found: ${cmd}`);
     },
   });
   assert.equal(await checkUpdate(), null);
+
+  const failingUpdate = new Update({ available: true, version: '9.9.9', rid: 7 });
+  const failingEvents = [];
+  await assert.rejects(() => failingUpdate.download((ev) => failingEvents.push(ev.event)), /command not found/);
+  await assert.rejects(() => failingUpdate.install(), /command not found/);
+  await assert.rejects(() => failingUpdate.downloadAndInstall((ev) => failingEvents.push(ev.event)), /command not found/);
+  assert.deepEqual(failingEvents, []);
 });
 
-test('multi-window labels, WebviewWindow creation, getAllWindows list, and emitTo IPC parity', async () => {
+test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/emitTo IPC parity', async () => {
   const calls = [];
   const win = installMockWindow({
     async invoke(cmd, args) {
@@ -756,7 +769,10 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emitT
         case 'plugin:window|exists':
           return args.label === 'project-manager' || args.label === 'hub';
         case 'plugin:window|create':
-        case 'plugin:window|emit_to':
+        case 'plugin:event|emit_to':
+          return null;
+        case 'plugin:event|emit':
+          win.dispatchEvent(new CustomEvent(`gouri://${args.event}`, { detail: args.payload }));
           return null;
         default:
           return null;
@@ -814,14 +830,24 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emitT
     )
   );
 
-  // emitTo and Window.prototype.emitTo invoke plugin:window|emit_to
+  // emit and emitTo / Window.prototype.emitTo invoke plugin:event|emit and plugin:event|emit_to
+  await emit('app:broadcast', { count: 2 });
   await emitTo('main', 'project-opened', { id: 1 });
-  await curWin.emitTo('hub', 'sync-state', { ok: true });
+  await curWin.emitTo({ kind: 'Window', label: 'hub' }, 'sync-state', { ok: true });
   assert.ok(
     calls.some(
       (c) =>
-        c.cmd === 'plugin:window|emit_to' &&
+        c.cmd === 'plugin:event|emit' &&
+        c.args.event === 'app:broadcast' &&
+        c.args.payload?.count === 2
+    )
+  );
+  assert.ok(
+    calls.some(
+      (c) =>
+        c.cmd === 'plugin:event|emit_to' &&
         c.args.label === 'main' &&
+        c.args.target === 'main' &&
         c.args.event === 'project-opened' &&
         c.args.payload?.id === 1
     )
@@ -829,22 +855,30 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emitT
   assert.ok(
     calls.some(
       (c) =>
-        c.cmd === 'plugin:window|emit_to' &&
+        c.cmd === 'plugin:event|emit_to' &&
         c.args.label === 'hub' &&
+        c.args.target === 'hub' &&
         c.args.event === 'sync-state' &&
         c.args.payload?.ok === true
     )
   );
 
-  // new WebviewWindow emits tauri://error on rejection; emitTo falls back to CustomEvent without backend
-  installMockWindow({
-    async invoke(cmd) {
+  // IPC denial/errors from emit() and emitTo() propagate instead of silently falling back
+  const errWin = installMockWindow({
+    async invoke(cmd, args) {
       if (cmd === 'plugin:window|create') {
         throw new Error('duplicate label');
       }
-      throw new Error(`command not registered: ${cmd}`);
+      if (cmd === 'plugin:event|emit' && args?.event === 'tauri://error') {
+        errWin.dispatchEvent(new CustomEvent(`gouri://${args.event}`, { detail: args.payload }));
+        return null;
+      }
+      throw new Error(`ERR_UNAUTHORIZED: denied ${cmd}`);
     },
   });
+  await assert.rejects(() => emit('app:broadcast', {}), /ERR_UNAUTHORIZED/);
+  await assert.rejects(() => emitTo('hub', 'sync-state', {}), /ERR_UNAUTHORIZED/);
+
   const failingWin = new WebviewWindow('bad-hub', { url: '/bad' });
   let errPayload = null;
   await failingWin.once('tauri://error', (ev) => {
@@ -859,6 +893,8 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emitT
     ['main']
   );
 
+  // Without __GOURI_INTERNALS__, emit() and emitTo() fall back cleanly to local DOM CustomEvent
+  installMockWindow(undefined);
   const localEvents = [];
   const unlisten = await listen('project-opened', (ev) => localEvents.push(ev.payload));
   await emitTo('main', 'project-opened', { id: 42 });
@@ -1439,6 +1475,77 @@ test('plugin-log and webview.setZoom compat parity', async () => {
   unlisten();
   assert.equal(received.length, 1);
   assert.equal(received[0].message, 'warn msg');
+});
+
+test('onCloseRequested round-trip registers close listener, respects preventDefault(), and calls destroy() when allowed', async () => {
+  const calls = [];
+  const win = installMockWindow({
+    windowLabel: 'editor',
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return null;
+    },
+  });
+  win.__GOURI_WINDOW_LABEL__ = 'editor';
+
+  const editorWin = new Window('editor');
+  let allowClose = false;
+  const unlisten = await editorWin.onCloseRequested(async (ev) => {
+    await Promise.resolve();
+    if (!allowClose) {
+      ev.preventDefault();
+    }
+  });
+
+  assert.ok(
+    calls.some((c) => c.cmd === 'plugin:window|set_close_listener' && c.args.label === 'editor' && c.args.enabled === true)
+  );
+
+  // When preventDefault() is called, destroy must NOT be invoked.
+  win.dispatchEvent(new CustomEvent('gouri://tauri://close-requested', { detail: null }));
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls.some((c) => c.cmd === 'plugin:window|destroy'), false);
+
+  // Blocked by Go WithOnWindowCloseRequested -> treated as prevented even when allowClose = true.
+  allowClose = true;
+  win.dispatchEvent(new CustomEvent('gouri://tauri://close-requested', { detail: { blocked: true } }));
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls.some((c) => c.cmd === 'plugin:window|destroy'), false);
+
+  // When neither Go nor JS prevents close, destroy IS invoked.
+  win.dispatchEvent(new CustomEvent('gouri://tauri://close-requested', { detail: null }));
+  await new Promise((r) => setTimeout(r, 10));
+  assert.ok(
+    calls.some((c) => c.cmd === 'plugin:window|destroy' && c.args.label === 'editor')
+  );
+
+  unlisten();
+  assert.ok(
+    calls.some((c) => c.cmd === 'plugin:window|set_close_listener' && c.args.label === 'editor' && c.args.enabled === false)
+  );
+});
+
+test('plugin-opener openUrl, openPath, and revealItemInDir invoke plugin:opener|* commands', async () => {
+  const openerMod = await import('@gouri-apps/tauri-compat/plugin-opener');
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return null;
+    },
+  });
+
+  await openerMod.openUrl('https://gouri.dev', 'Safari');
+  await openerMod.openPath('/tmp/report.pdf', 'Preview');
+  await openerMod.revealItemInDir('/tmp/report.pdf');
+  await openerMod.revealItemInDir(['/tmp/a.txt', '/tmp/b.txt']);
+
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:opener|open_url', args: { url: 'https://gouri.dev', openWith: 'Safari' } },
+    { cmd: 'plugin:opener|open_path', args: { path: '/tmp/report.pdf', openWith: 'Preview' } },
+    { cmd: 'plugin:opener|reveal_item_in_dir', args: { path: '/tmp/report.pdf' } },
+    { cmd: 'plugin:opener|reveal_item_in_dir', args: { paths: ['/tmp/a.txt', '/tmp/b.txt'] } },
+  ]);
 });
 
 

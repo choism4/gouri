@@ -36,6 +36,10 @@ const (
 	CmdWindowSetPosition = "plugin:window|set_position"
 	// CmdWindowClose closes the window matching label.
 	CmdWindowClose = "plugin:window|close"
+	// CmdWindowDestroy force-closes the window matching label, bypassing close-requested guards.
+	CmdWindowDestroy = "plugin:window|destroy"
+	// CmdWindowSetCloseListener registers or clears JS onCloseRequested intercept tracking for label.
+	CmdWindowSetCloseListener = "plugin:window|set_close_listener"
 	// CmdWindowStartDragging initiates native dragging for the window matching label.
 	CmdWindowStartDragging = "plugin:window|start_dragging"
 	// CmdWindowToggleMaximize toggles maximize/zoom for the window matching label.
@@ -203,6 +207,14 @@ type WebviewZoomController interface {
 	SetWebviewZoom(label string, factor float64) error
 }
 
+// WindowLifecycleController is an optional extension supporting force-destroy and
+// JS onCloseRequested round-trip listener tracking. *darwin.App, *windows.App, and
+// *linux.App implement this interface directly.
+type WindowLifecycleController interface {
+	DestroyWindow(label string) error
+	SetCloseRequestedListener(label string, active bool) error
+}
+
 // FullWindowController combines WindowController with all optional multi-window
 // runtime extensions. *darwin.App satisfies FullWindowController directly.
 type FullWindowController interface {
@@ -282,6 +294,8 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowSetSize, p.handleSetSize)
 	b.Bind(CmdWindowSetPosition, p.handleSetPosition)
 	b.Bind(CmdWindowClose, p.handleClose)
+	b.Bind(CmdWindowDestroy, p.handleDestroy)
+	b.Bind(CmdWindowSetCloseListener, p.handleSetCloseListener)
 	b.Bind(CmdWindowStartDragging, p.handleStartDragging)
 	b.Bind(CmdWindowToggleMaximize, p.handleToggleMaximize)
 	b.Bind(CmdWindowEmitTo, p.handleEmitTo)
@@ -319,20 +333,30 @@ type windowSetTitleArgs struct {
 }
 
 type windowCreateArgs struct {
-	Label         string `json:"label"`
-	Title         string `json:"title"`
-	URL           string `json:"url"`
-	UserAgent     string `json:"userAgent"`
-	DisableIPC    bool   `json:"disableIpc"`
-	Width         int    `json:"width"`
-	Height        int    `json:"height"`
-	MinWidth      int    `json:"minWidth"`
-	MinHeight     int    `json:"minHeight"`
-	Visible       *bool  `json:"visible"`
-	Resizable     *bool  `json:"resizable"`
-	TitleBarStyle string `json:"titleBarStyle"`
-	HiddenTitle   bool   `json:"hiddenTitle"`
-	Transparent   bool   `json:"transparent"`
+	Label                string         `json:"label"`
+	Title                string         `json:"title"`
+	URL                  string         `json:"url"`
+	UserAgent            string         `json:"userAgent"`
+	DisableIPC           bool           `json:"disableIpc"`
+	Width                int            `json:"width"`
+	Height               int            `json:"height"`
+	MinWidth             int            `json:"minWidth"`
+	MinHeight            int            `json:"minHeight"`
+	Visible              *bool          `json:"visible"`
+	Resizable            *bool          `json:"resizable"`
+	TitleBarStyle        string         `json:"titleBarStyle"`
+	HiddenTitle          bool           `json:"hiddenTitle"`
+	Transparent          bool           `json:"transparent"`
+	Decorations          *bool          `json:"decorations"`
+	AlwaysOnTop          bool           `json:"alwaysOnTop"`
+	SkipTaskbar          bool           `json:"skipTaskbar"`
+	Shadow               *bool          `json:"shadow"`
+	Maximizable          *bool          `json:"maximizable"`
+	Minimizable          *bool          `json:"minimizable"`
+	Center               bool           `json:"center"`
+	Theme                string         `json:"theme"`
+	TrafficLightPosition *core.Position `json:"trafficLightPosition"`
+	Vibrancy             string         `json:"vibrancy"`
 }
 
 type windowEmitToArgs struct {
@@ -340,6 +364,12 @@ type windowEmitToArgs struct {
 	Label   string `json:"label"`
 	Event   string `json:"event"`
 	Payload any    `json:"payload"`
+}
+
+type windowSetCloseListenerArgs struct {
+	Label   string `json:"label"`
+	Enabled *bool  `json:"enabled"`
+	Active  *bool  `json:"active"`
 }
 
 func decodeWindowLabel(payload json.RawMessage) (string, error) {
@@ -409,20 +439,30 @@ func (p *WindowPlugin) handleCreate(_ context.Context, payload json.RawMessage) 
 	}
 
 	opts := core.WindowOptions{
-		Label:         label,
-		Title:         args.Title,
-		URL:           args.URL,
-		UserAgent:     args.UserAgent,
-		DisableIPC:    args.DisableIPC,
-		Width:         args.Width,
-		Height:        args.Height,
-		MinWidth:      args.MinWidth,
-		MinHeight:     args.MinHeight,
-		Resizable:     resizable,
-		Visible:       args.Visible,
-		TitleBarStyle: args.TitleBarStyle,
-		HiddenTitle:   args.HiddenTitle,
-		Transparent:   args.Transparent,
+		Label:                label,
+		Title:                args.Title,
+		URL:                  args.URL,
+		UserAgent:            args.UserAgent,
+		DisableIPC:           args.DisableIPC,
+		Width:                args.Width,
+		Height:               args.Height,
+		MinWidth:             args.MinWidth,
+		MinHeight:            args.MinHeight,
+		Resizable:            resizable,
+		Visible:              args.Visible,
+		TitleBarStyle:        args.TitleBarStyle,
+		HiddenTitle:          args.HiddenTitle,
+		Transparent:          args.Transparent,
+		Decorations:          args.Decorations,
+		AlwaysOnTop:          args.AlwaysOnTop,
+		SkipTaskbar:          args.SkipTaskbar,
+		Shadow:               args.Shadow,
+		Maximizable:          args.Maximizable,
+		Minimizable:          args.Minimizable,
+		Center:               args.Center,
+		Theme:                args.Theme,
+		TrafficLightPosition: args.TrafficLightPosition,
+		Vibrancy:             args.Vibrancy,
 	}
 
 	win, err := createCtrl.CreateWindow(opts)
@@ -585,6 +625,46 @@ func (p *WindowPlugin) handleClose(_ context.Context, payload json.RawMessage) (
 	return p.handleWindowAction(payload, "close", func(label string) error {
 		return p.controller.CloseWindow(label)
 	})
+}
+
+func (p *WindowPlugin) handleDestroy(_ context.Context, payload json.RawMessage) (any, error) {
+	return p.handleWindowAction(payload, "destroy", func(label string) error {
+		if lc, ok := p.controller.(WindowLifecycleController); ok {
+			return lc.DestroyWindow(label)
+		}
+		return p.controller.CloseWindow(label)
+	})
+}
+
+func (p *WindowPlugin) handleSetCloseListener(_ context.Context, payload json.RawMessage) (any, error) {
+	var args windowSetCloseListenerArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window set_close_listener options: %v", err)
+	}
+	var active bool
+	switch {
+	case args.Enabled != nil:
+		active = *args.Enabled
+	case args.Active != nil:
+		active = *args.Active
+	default:
+		return nil, codedErr(ErrCodeInvalidArgs, "window set_close_listener requires \"enabled\" boolean")
+	}
+	label := strings.TrimSpace(args.Label)
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	lc, ok := p.controller.(WindowLifecycleController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support set_close_listener")
+	}
+	if err := lc.SetCloseRequestedListener(label, active); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window set_close_listener %q: %v", label, err)
+	}
+	return nil, nil
 }
 
 func (p *WindowPlugin) handleStartDragging(_ context.Context, payload json.RawMessage) (any, error) {

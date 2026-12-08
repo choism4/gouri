@@ -237,7 +237,7 @@ For `CMD_COUNT <= 40 && RUST_LOC <= 10000 && NATIVE_CRATES == 0` (or standalone 
 - **Wire & Serialization Parity:**
   - Use `migrate.BindMigratedStruct(r, receiver, cmds)` (registers `snake_case` + `lowerCamelCase`) and `ipc.WindowLabelFromContext(ctx)` for window-scoped commands.
   - **`Vec<T>` -> non-nil `[]T`:** Initialize every non-optional Go slice with `make([]T, 0)` / `[]T{}` and **omit `,omitempty`** (`Option<Vec<T>>` -> `*[]T` with `,omitempty`). Use `json.RawMessage("null")` when explicit JSON `null` differs from `undefined`.
-  - **Built-in `pkg/plugin` Coverage:** `dialog` (`open`, `save`, `ask`, `message`, `confirm`), `fs` (`readTextFile`, `writeTextFile`, `copyFile`, `exists`), `clipboard` (`writeText`, `readText`), `shell` (`open`, `execute`, `spawn`), `os` (`platform`, `arch`, `version`, `locale`, `hostname`), `process` (`relaunch`, `exit`), `updater` (`check`, `download`, `install`, `download_and_install` with built-in Minisign Ed25519 verification + atomic `.app` swap/relaunch), `window`, `app`, `path`. Bind custom `plugin:<name>|<cmd>` explicitly via `r.Bind(...)`.
+  - **Built-in `pkg/plugin` Coverage:** `dialog` (`open`, `save`, `ask`, `message`, `confirm`), `fs` (`readTextFile`, `writeTextFile`, `copyFile`, `exists`, `watch`), `clipboard` (`writeText`, `readText`), `shell` (`open`, `execute`, `spawn`), `opener` (`openUrl`, `openPath`, `revealItemInDir`), `event` (`emit`, `emitTo` via Go IPC broadcast), `notification` (`notify`, `isPermissionGranted`, `requestPermission`), `os` (`platform`, `arch`, `version`, `locale`, `hostname`), `process` (`relaunch`, `exit`), `updater` (`check`, `download`, `install`, `download_and_install` + Go `AddPending` with Minisign Ed25519 verification), `window` (sync `onCloseRequested` `preventDefault()`, `destroy`, `tauri://destroyed`, `MenuItem.Checked`), `single_instance` (`RegisterAndAcquire`), `app`, `path`. Bind custom `plugin:<name>|<cmd>` explicitly via `r.Bind(...)`.
 
 ---
 
@@ -302,7 +302,15 @@ test -z "$(git diff --name-only src/)"
 
 3. **Critical-Path Latency Hook:** Measure `delta_ms` (P50 / P95 / P99), throughput, jitter (`stddev`), and dropped ops (`0%` target) on 1–2 primary streaming/IPC critical paths.
 
-### 3.3 Stage 4: Final App Bundle Live Launch Verification & `MIGRATION_REPORT.md`
+### 3.3 Security & Lead-Maintainer Self-Audit Gate
+
+Before shipping a migrated app, run a self-audit against these non-negotiable security and runtime invariants:
+1. **CSP & Origin Enforcement:** Verify `gouri.conf.json` sets `app.security.csp` and confirm HTML responses from the custom protocol handler include `Content-Security-Policy` headers alongside `ipc.IPCPolicy` / per-window `disableIpc` isolation for untrusted content.
+2. **Scheme & Path Safety:** Audit all external URL/path launchers (`plugin:opener|*` and `plugin:shell|open`) so only explicitly allowlisted schemes (`http://`, `https://`, `mailto:`) are accepted by default (never silently allowing `file://`), and enforce canonical directory containment for filesystem paths.
+3. **Real Lifecycle & Error Propagation:** Confirm updater `download`/`install` propagate errors (never swallowing failures into synthetic progress success), JS `onCloseRequested` `preventDefault()` cancels native close without deadlocking, and multi-window `emit`/`emitTo` traverse Go IPC so events and policy enforcement span all windows.
+4. **Static Hygiene & Zero Cgo:** Confirm zero Cgo imports (`import "C"` must never appear), zero external dependencies beyond `ebitengine/purego`, zero hardcoded secrets or local paths, and passing `CGO_ENABLED=0 go vet ./...`.
+
+### 3.4 Stage 4: Final App Bundle Live Launch Verification & `MIGRATION_REPORT.md`
 
 ```sh
 BUNDLE_OUT="$(mktemp -d)"

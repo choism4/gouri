@@ -36,16 +36,21 @@ type CommandBinder interface {
 }
 
 type config struct {
-	allowedDirs      []string
-	baseDirResolver  BaseDirResolver
-	dialogBackend    DialogBackend
-	clipboardBackend ClipboardBackend
-	shellBackend     ShellBackend
-	processBackend   ProcessBackend
-	appConfig        core.Config
-	hasAppConfig     bool
-	resourceDir      string
-	windowController WindowController
+	allowedDirs          []string
+	baseDirResolver      BaseDirResolver
+	dialogBackend        DialogBackend
+	clipboardBackend     ClipboardBackend
+	shellBackend         ShellBackend
+	shellAllowFileScheme bool
+	openerBackend        OpenerBackend
+	openerAllowedSchemes []string
+	openerAllowFile      bool
+	processBackend       ProcessBackend
+	appConfig            core.Config
+	hasAppConfig         bool
+	resourceDir          string
+	windowController     WindowController
+	eventEmitter         EventEmitter
 }
 
 // Option configures built-in plugins created via BuiltinPlugins, RegisterAll, or RegisterAllOnRouter.
@@ -98,6 +103,36 @@ func WithShellBackend(backend ShellBackend) Option {
 	}
 }
 
+// WithShellAllowFileScheme permits file:// URLs on plugin:shell|open (disabled by default).
+func WithShellAllowFileScheme(allow bool) Option {
+	return func(c *config) {
+		c.shellAllowFileScheme = allow
+	}
+}
+
+// WithOpenerBackend injects a custom OpenerBackend (useful for unit testing).
+func WithOpenerBackend(backend OpenerBackend) Option {
+	return func(c *config) {
+		if backend != nil {
+			c.openerBackend = backend
+		}
+	}
+}
+
+// WithOpenerAllowedSchemes permits extra custom URL schemes on plugin:opener|open_url.
+func WithOpenerAllowedSchemes(schemes ...string) Option {
+	return func(c *config) {
+		c.openerAllowedSchemes = append(c.openerAllowedSchemes, schemes...)
+	}
+}
+
+// WithOpenerAllowFileScheme permits file:// URLs on plugin:opener|open_url (disabled by default).
+func WithOpenerAllowFileScheme(allow bool) Option {
+	return func(c *config) {
+		c.openerAllowFile = allow
+	}
+}
+
 // WithProcessBackend injects a custom ProcessBackend (useful for safe exit/relaunch testing).
 func WithProcessBackend(backend ProcessBackend) Option {
 	return func(c *config) {
@@ -129,6 +164,15 @@ func WithWindowController(ctrl WindowController) Option {
 	return func(c *config) {
 		if ctrl != nil {
 			c.windowController = ctrl
+		}
+	}
+}
+
+// WithEventEmitter injects an EventEmitter for plugin:event|* cross-window broadcasts.
+func WithEventEmitter(emitter EventEmitter) Option {
+	return func(c *config) {
+		if emitter != nil {
+			c.eventEmitter = emitter
 		}
 	}
 }
@@ -169,6 +213,23 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 	if cfg.shellBackend != nil {
 		shellOpts = append(shellOpts, WithShellPluginBackend(cfg.shellBackend))
 	}
+	if cfg.shellAllowFileScheme {
+		shellOpts = append(shellOpts, WithShellPluginAllowFileScheme(true))
+	}
+
+	var openerOpts []OpenerOption
+	if cfg.openerBackend != nil {
+		openerOpts = append(openerOpts, WithOpenerPluginBackend(cfg.openerBackend))
+	}
+	if len(cfg.openerAllowedSchemes) > 0 {
+		openerOpts = append(openerOpts, WithOpenerPluginAllowedSchemes(cfg.openerAllowedSchemes...))
+	}
+	if cfg.openerAllowFile {
+		openerOpts = append(openerOpts, WithOpenerPluginAllowFileScheme(true))
+	}
+	if len(cfg.allowedDirs) > 0 {
+		openerOpts = append(openerOpts, WithOpenerPluginAllowedDirs(cfg.allowedDirs...))
+	}
 
 	var processOpts []ProcessOption
 	if cfg.processBackend != nil {
@@ -193,15 +254,24 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 		windowOpts = append(windowOpts, WithWindowPluginController(cfg.windowController))
 	}
 
+	var eventOpts []EventOption
+	if cfg.eventEmitter != nil {
+		eventOpts = append(eventOpts, WithEventPluginEmitter(cfg.eventEmitter))
+	} else if cfg.windowController != nil {
+		eventOpts = append(eventOpts, withEventController(cfg.windowController))
+	}
+
 	return []Plugin{
 		NewDialogPlugin(dialogOpts...),
 		NewClipboardPlugin(clipboardOpts...),
 		NewFSPlugin(fsOpts...),
 		NewShellPlugin(shellOpts...),
+		NewOpenerPlugin(openerOpts...),
 		NewProcessPlugin(processOpts...),
 		NewAppPlugin(appOpts...),
 		NewPathPlugin(pathOpts...),
 		NewWindowPlugin(windowOpts...),
+		NewEventPlugin(eventOpts...),
 		NewOSPlugin(),
 	}
 }

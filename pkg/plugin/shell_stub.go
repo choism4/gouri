@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !windows && !linux
 
 package plugin
 
@@ -11,5 +11,5 @@ func newDefaultShellBackend() ShellBackend {
 }
 
 func (b *stubShellBackend) Open(_ context.Context, _, _ string) error {
-	return codedErr(ErrCodeUnsupported, "native shell plugin is only implemented on darwin")
+	return codedErr(ErrCodeUnsupported, "native shell plugin is not supported on this platform")
 }

@@ -229,6 +229,16 @@ func (p *Plugin) Register(app core.App) error {
 	return nil
 }
 
+// RegisterAndAcquire registers app and immediately attempts to acquire the primary
+// single-instance lock in one call (avoiding the separate Register + Acquire boilerplate
+// and nil-app event drops when called before Run).
+func (p *Plugin) RegisterAndAcquire(app core.App) (bool, error) {
+	if err := p.Register(app); err != nil {
+		return false, err
+	}
+	return p.Acquire()
+}
+
 // Acquire claims the single-instance lock (or forwards arguments to the primary).
 func (p *Plugin) Acquire() (bool, error) {
 	p.mu.Lock()

@@ -103,17 +103,22 @@ const defaultWindowsInternalsScript = `(function() {
         }
       },
       emit: function(event, payload) {
-        window.dispatchEvent(new CustomEvent("gouri://" + event, { detail: payload === undefined ? null : payload }));
-        return Promise.resolve();
+        if (typeof event !== "string" || event.length === 0) {
+          return Promise.reject(new Error("ERR_INVALID_ARGS: event name must be a non-empty string"));
+        }
+        return window.__GOURI_INTERNALS__.invoke("plugin:event|emit", {
+          event: event,
+          payload: payload === undefined ? null : payload
+        });
       },
       emitTo: function(target, event, payload) {
+        if (typeof event !== "string" || event.length === 0) {
+          return Promise.reject(new Error("ERR_INVALID_ARGS: event name must be a non-empty string"));
+        }
         const targetLabel = typeof target === "string"
           ? target.trim()
           : (target && typeof target.label === "string" ? target.label.trim() : "");
-        if (targetLabel && targetLabel === window.__GOURI_INTERNALS__.currentWindowLabel()) {
-          return window.__GOURI_INTERNALS__.emit(event, payload);
-        }
-        return window.__GOURI_INTERNALS__.invoke("plugin:window|emit_to", {
+        return window.__GOURI_INTERNALS__.invoke("plugin:event|emit_to", {
           target: targetLabel,
           label: targetLabel,
           event: event,

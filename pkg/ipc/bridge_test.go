@@ -228,13 +228,25 @@ assert.equal(posted[5].windowLabel, "project-manager");
 window.__GOURI_INTERNALS__.resolve({ id: posted[5].id, ok: true, data: "from_tauri_internals" });
 assert.equal(await pTauri, "from_tauri_internals");
 
-// Test listen + FormatEmitJS + emit + unlisten
+// Test listen + FormatEmitJS + emit (IPC broadcast via plugin:event|emit) + unlisten
 const received = [];
 const unlisten = await api.listen("media:ready", (ev) => received.push(ev));
 vm.runInThisContext(process.env.EMIT_JS);
-await api.emit("media:ready", { frame: 99 });
+posted.length = 0;
+const emitPromise1 = api.emit("media:ready", { frame: 99 });
+assert.equal(posted.length, 1);
+assert.equal(posted[0].cmd, "plugin:event|emit");
+assert.deepEqual(posted[0].args, { event: "media:ready", payload: { frame: 99 } });
+window.dispatchEvent(new CustomEvent("gouri://media:ready", { detail: { frame: 99 } }));
+window.__GOURI_INTERNALS__.resolve({ id: posted[0].id, ok: true, data: null });
+await emitPromise1;
 unlisten();
-await api.emit("media:ready", { frame: 100 });
+const emitPromise2 = api.emit("media:ready", { frame: 100 });
+assert.equal(posted.length, 2);
+assert.equal(posted[1].cmd, "plugin:event|emit");
+window.dispatchEvent(new CustomEvent("gouri://media:ready", { detail: { frame: 100 } }));
+window.__GOURI_INTERNALS__.resolve({ id: posted[1].id, ok: true, data: null });
+await emitPromise2;
 assert.deepEqual(received, [
   { event: "media:ready", payload: { frame: 42 } },
   { event: "media:ready", payload: { frame: 99 } },
@@ -249,18 +261,20 @@ assert.deepEqual([...new Uint8Array(buf2)], [10, 20, 30, 40]);
 assert.equal(fetchedURLs[0], "gouri://localhost/binary/frame.rgba?width=1920&height=1080");
 assert.equal(fetchedURLs[1], "gouri://localhost/binary/lut.bin?size=32");
 
-// emitTo targeting current window falls back to local emit
+// emitTo targeting current window still routes via IPC plugin:event|emit_to (respecting IPCPolicy/DisableIPC)
 posted.length = 0;
-const localEvents = [];
-window.addEventListener("gouri://local-ping", (ev) => localEvents.push(ev.detail));
-await window.__GOURI_INTERNALS__.emitTo("project-manager", "local-ping", { ok: 1 });
-assert.deepEqual(localEvents, [{ ok: 1 }]);
-assert.equal(posted.length, 0);
+const selfEmitToPromise = window.__GOURI_INTERNALS__.emitTo("project-manager", "local-ping", { ok: 1 });
+assert.equal(posted.length, 1);
+assert.equal(posted[0].cmd, "plugin:event|emit_to");
+assert.deepEqual(posted[0].args, { target: "project-manager", label: "project-manager", event: "local-ping", payload: { ok: 1 } });
+window.__GOURI_INTERNALS__.resolve({ id: posted[0].id, ok: true, data: null });
+await selfEmitToPromise;
 
-// emitTo targeting another window invokes plugin:window|emit_to
+// emitTo targeting another window invokes plugin:event|emit_to
+posted.length = 0;
 const emitToPromise = window.__GOURI_INTERNALS__.emitTo({ kind: "Window", label: "main" }, "cross-ping", { hello: "main" });
 assert.equal(posted.length, 1);
-assert.equal(posted[0].cmd, "plugin:window|emit_to");
+assert.equal(posted[0].cmd, "plugin:event|emit_to");
 assert.deepEqual(posted[0].args, { target: "main", label: "main", event: "cross-ping", payload: { hello: "main" } });
 window.__GOURI_INTERNALS__.resolve({ id: posted[0].id, ok: true, data: null });
 await emitToPromise;

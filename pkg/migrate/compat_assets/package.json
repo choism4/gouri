@@ -77,6 +77,11 @@
       "import": "./plugin-shell.js",
       "default": "./plugin-shell.js"
     },
+    "./plugin-opener": {
+      "types": "./plugin-opener.d.ts",
+      "import": "./plugin-opener.js",
+      "default": "./plugin-opener.js"
+    },
     "./plugin-process": {
       "types": "./plugin-process.d.ts",
       "import": "./plugin-process.js",
@@ -153,6 +158,7 @@
       "plugin-clipboard": ["./plugin-clipboard.d.ts"],
       "plugin-clipboard-manager": ["./plugin-clipboard.d.ts"],
       "plugin-shell": ["./plugin-shell.d.ts"],
+      "plugin-opener": ["./plugin-opener.d.ts"],
       "plugin-process": ["./plugin-process.d.ts"],
       "plugin-updater": ["./plugin-updater.d.ts"],
       "plugin-notification": ["./plugin-notification.d.ts"],

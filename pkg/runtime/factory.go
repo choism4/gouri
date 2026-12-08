@@ -66,10 +66,12 @@ type AppOptions struct {
 	OnOpenURLs             func(urls []string)
 	OnReopen               func(hasVisibleWindows bool) bool
 	UserAgent              string
-	OnNavigation           core.NavigationHandler
-	OnPageLoad             core.PageLoadHandler
-	OnDownload             core.DownloadHandler
-	IPCPolicy              *ipc.IPCPolicy
+	OnNavigation                 core.NavigationHandler
+	OnPageLoad                   core.PageLoadHandler
+	OnDownload                   core.DownloadHandler
+	OnWindowFocusChanged         func(label string, focused bool)
+	OnWebContentProcessTerminate func(label string)
+	IPCPolicy                    *ipc.IPCPolicy
 }
 
 // AppOption configures a platform-native core.App created via NewApp.
@@ -214,6 +216,20 @@ func WithOnPageLoad(fn core.PageLoadHandler) AppOption {
 func WithOnDownload(fn core.DownloadHandler) AppOption {
 	return func(o *AppOptions) {
 		o.OnDownload = fn
+	}
+}
+
+// WithOnWindowFocusChanged registers a callback invoked whenever any window gains or loses focus.
+func WithOnWindowFocusChanged(fn func(label string, focused bool)) AppOption {
+	return func(o *AppOptions) {
+		o.OnWindowFocusChanged = fn
+	}
+}
+
+// WithOnWebContentProcessTerminate registers a recovery hook invoked when a WebView renderer/content process terminates abnormally.
+func WithOnWebContentProcessTerminate(fn func(label string)) AppOption {
+	return func(o *AppOptions) {
+		o.OnWebContentProcessTerminate = fn
 	}
 }
 

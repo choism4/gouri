@@ -217,22 +217,38 @@ type SecurityConfig struct {
 	CSP string `json:"csp,omitempty"`
 }
 
+// Position represents 2D coordinates (e.g. for trafficLightPosition).
+type Position struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
 // WindowOptions configures a native application window.
 type WindowOptions struct {
-	Label         string `json:"label"`
-	Title         string `json:"title"`
-	Width         int    `json:"width"`
-	Height        int    `json:"height"`
-	MinWidth      int    `json:"minWidth,omitempty"`
-	MinHeight     int    `json:"minHeight,omitempty"`
-	Resizable     bool   `json:"resizable"`
-	Visible       *bool  `json:"visible,omitempty"`
-	TitleBarStyle string `json:"titleBarStyle,omitempty"`
-	HiddenTitle   bool   `json:"hiddenTitle,omitempty"`
-	Transparent   bool   `json:"transparent,omitempty"`
-	URL           string `json:"url,omitempty"`
-	UserAgent     string `json:"userAgent,omitempty"`
-	DisableIPC    bool   `json:"disableIpc,omitempty"`
+	Label                string    `json:"label"`
+	Title                string    `json:"title"`
+	Width                int       `json:"width"`
+	Height               int       `json:"height"`
+	MinWidth             int       `json:"minWidth,omitempty"`
+	MinHeight            int       `json:"minHeight,omitempty"`
+	Resizable            bool      `json:"resizable"`
+	Visible              *bool     `json:"visible,omitempty"`
+	TitleBarStyle        string    `json:"titleBarStyle,omitempty"`
+	HiddenTitle          bool      `json:"hiddenTitle,omitempty"`
+	Transparent          bool      `json:"transparent,omitempty"`
+	Decorations          *bool     `json:"decorations,omitempty"`
+	AlwaysOnTop          bool      `json:"alwaysOnTop,omitempty"`
+	SkipTaskbar          bool      `json:"skipTaskbar,omitempty"`
+	Shadow               *bool     `json:"shadow,omitempty"`
+	Maximizable          *bool     `json:"maximizable,omitempty"`
+	Minimizable          *bool     `json:"minimizable,omitempty"`
+	Center               bool      `json:"center,omitempty"`
+	Theme                string    `json:"theme,omitempty"`
+	TrafficLightPosition *Position `json:"trafficLightPosition,omitempty"`
+	Vibrancy             string    `json:"vibrancy,omitempty"`
+	URL                  string    `json:"url,omitempty"`
+	UserAgent            string    `json:"userAgent,omitempty"`
+	DisableIPC           bool      `json:"disableIpc,omitempty"`
 }
 
 // IsVisible reports whether the window should be shown immediately upon creation.
@@ -242,6 +258,38 @@ func (w WindowOptions) IsVisible() bool {
 		return true
 	}
 	return *w.Visible
+}
+
+// HasDecorations reports whether native window decorations/titlebar are enabled (nil defaults true).
+func (w WindowOptions) HasDecorations() bool {
+	if w.Decorations == nil {
+		return true
+	}
+	return *w.Decorations
+}
+
+// HasShadow reports whether the native window drop shadow is enabled (nil defaults true).
+func (w WindowOptions) HasShadow() bool {
+	if w.Shadow == nil {
+		return true
+	}
+	return *w.Shadow
+}
+
+// IsMaximizable reports whether the window zoom/maximize control is enabled (nil defaults true).
+func (w WindowOptions) IsMaximizable() bool {
+	if w.Maximizable == nil {
+		return true
+	}
+	return *w.Maximizable
+}
+
+// IsMinimizable reports whether the window minimize control is enabled (nil defaults true).
+func (w WindowOptions) IsMinimizable() bool {
+	if w.Minimizable == nil {
+		return true
+	}
+	return *w.Minimizable
 }
 
 // LoadConfig reads and parses a gouri.conf.json file from disk.

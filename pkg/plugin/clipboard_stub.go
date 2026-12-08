@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !windows && !linux
 
 package plugin
 
@@ -11,9 +11,9 @@ func newDefaultClipboardBackend() ClipboardBackend {
 }
 
 func (b *stubClipboardBackend) WriteText(_ context.Context, _ string) error {
-	return codedErr(ErrCodeUnsupported, "native clipboard plugin is only implemented on darwin")
+	return codedErr(ErrCodeUnsupported, "native clipboard plugin is not supported on this platform")
 }
 
 func (b *stubClipboardBackend) ReadText(_ context.Context) (string, error) {
-	return "", codedErr(ErrCodeUnsupported, "native clipboard plugin is only implemented on darwin")
+	return "", codedErr(ErrCodeUnsupported, "native clipboard plugin is not supported on this platform")
 }

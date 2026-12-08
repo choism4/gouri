@@ -230,6 +230,10 @@ type nativeLibs struct {
 	gtkMenuBarNew                         func() uintptr
 	gtkMenuNew                            func() uintptr
 	gtkMenuItemNewWithLabel               func(label string) uintptr
+	gtkCheckMenuItemNewWithLabel          func(label string) uintptr
+	gtkCheckMenuItemSetActive             func(item uintptr, active int32)
+	gtkWindowSetSkipTaskbarHint           func(window uintptr, setting int32)
+	gtkWindowSetSkipPagerHint             func(window uintptr, setting int32)
 	gtkSeparatorMenuItemNew               func() uintptr
 	gtkMenuItemSetSubmenu                 func(item uintptr, submenu uintptr)
 	gtkMenuShellAppend                    func(shell uintptr, child uintptr)
@@ -516,6 +520,10 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gtkMenuBarNew, r.GTK, "gtk_menu_bar_new")
 	bindOptional(&l.gtkMenuNew, r.GTK, "gtk_menu_new")
 	bindOptional(&l.gtkMenuItemNewWithLabel, r.GTK, "gtk_menu_item_new_with_label")
+	bindOptional(&l.gtkCheckMenuItemNewWithLabel, r.GTK, "gtk_check_menu_item_new_with_label")
+	bindOptional(&l.gtkCheckMenuItemSetActive, r.GTK, "gtk_check_menu_item_set_active")
+	bindOptional(&l.gtkWindowSetSkipTaskbarHint, r.GTK, "gtk_window_set_skip_taskbar_hint")
+	bindOptional(&l.gtkWindowSetSkipPagerHint, r.GTK, "gtk_window_set_skip_pager_hint")
 	bindOptional(&l.gtkSeparatorMenuItemNew, r.GTK, "gtk_separator_menu_item_new")
 	bindOptional(&l.gtkMenuItemSetSubmenu, r.GTK, "gtk_menu_item_set_submenu")
 	bindOptional(&l.gtkMenuShellAppend, r.GTK, "gtk_menu_shell_append")

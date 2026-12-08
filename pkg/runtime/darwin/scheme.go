@@ -316,6 +316,7 @@ func goStringMapFromNSDictionary(dict pureobjc.ID) map[string]string {
 
 type assetProviderSchemeHandler struct {
 	provider core.AssetProvider
+	csp      string
 }
 
 var schemeMIMETable = map[string]string{
@@ -529,13 +530,17 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 	if !isHead {
 		respBody = data
 	}
-	_ = task.Respond(200, map[string]string{
+	headers := map[string]string{
 		"Content-Type":                mimeType,
 		"Content-Length":              strconv.FormatInt(total, 10),
 		"Accept-Ranges":               "bytes",
 		"Access-Control-Allow-Origin": "*",
 		"Cache-Control":               "no-cache",
-	}, respBody)
+	}
+	if h.csp != "" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "text/html") {
+		headers["Content-Security-Policy"] = h.csp
+	}
+	_ = task.Respond(200, headers, respBody)
 }
 
 func (h *assetProviderSchemeHandler) StopURLSchemeTask(SchemeTask) {}

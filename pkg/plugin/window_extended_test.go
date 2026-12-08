@@ -371,3 +371,38 @@ func (m *extendedWindowMock) SetWebviewZoom(label string, factor float64) error 
 	m.zoom[label] = factor
 	return nil
 }
+
+func TestWindowLifecycleDestroyAndCloseListenerIPC(t *testing.T) {
+	ctrl := newMockWindowController("main", "editor")
+	r := ipc.NewRouter()
+	if err := plugin.RegisterAllOnRouter(r, plugin.WithWindowController(ctrl)); err != nil {
+		t.Fatalf("RegisterAllOnRouter() error: %v", err)
+	}
+
+	resp := r.Handle(context.Background(), core.InvokeRequest{
+		ID:   "cl_on",
+		Cmd:  plugin.CmdWindowSetCloseListener,
+		Args: json.RawMessage(`{"label":"editor","enabled":true}`),
+	})
+	if !resp.OK || !ctrl.closeListenerState["editor"] {
+		t.Fatalf("set_close_listener(true) failed: %+v state=%v", resp, ctrl.closeListenerState)
+	}
+
+	respOff := r.Handle(context.Background(), core.InvokeRequest{
+		ID:   "cl_off",
+		Cmd:  plugin.CmdWindowSetCloseListener,
+		Args: json.RawMessage(`{"label":"editor","enabled":false}`),
+	})
+	if !respOff.OK || ctrl.closeListenerState["editor"] {
+		t.Fatalf("set_close_listener(false) failed: %+v state=%v", respOff, ctrl.closeListenerState)
+	}
+
+	respDestroy := r.Handle(context.Background(), core.InvokeRequest{
+		ID:   "destroy_1",
+		Cmd:  plugin.CmdWindowDestroy,
+		Args: json.RawMessage(`{"label":"editor"}`),
+	})
+	if !respDestroy.OK || len(ctrl.destroyCalls) != 1 || ctrl.destroyCalls[0] != "editor" {
+		t.Fatalf("destroy failed: %+v calls=%v", respDestroy, ctrl.destroyCalls)
+	}
+}

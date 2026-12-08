@@ -46,6 +46,7 @@ type Router struct {
 	binaries         *ipc.BinaryRegistry
 	localRoots       []localRoot
 	localAssetPrefix string
+	csp              string
 }
 
 // NewRouter constructs a Router configured with the given options.
@@ -95,8 +96,11 @@ func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, 
 		assets = NewFSAssetProvider(cfg.Assets, fsOpts...)
 	}
 
-	baseOpts := make([]RouterOption, 0, 2+len(opts))
+	baseOpts := make([]RouterOption, 0, 3+len(opts))
 	baseOpts = append(baseOpts, WithBinaryRegistry(binaries))
+	if csp := strings.TrimSpace(cfg.App.Security.CSP); csp != "" {
+		baseOpts = append(baseOpts, WithCSP(csp))
+	}
 	if assets != nil {
 		baseOpts = append(baseOpts, WithAssetProvider(assets))
 	}
@@ -108,6 +112,14 @@ func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, 
 func WithAssetProvider(provider core.AssetProvider) RouterOption {
 	return func(r *Router) {
 		r.assets = provider
+	}
+}
+
+// WithCSP configures a fallback Content-Security-Policy header automatically attached to
+// HTML responses when the underlying asset provider did not already set one.
+func WithCSP(csp string) RouterOption {
+	return func(r *Router) {
+		r.csp = strings.TrimSpace(csp)
 	}
 }
 
@@ -352,7 +364,9 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 			}
 			return resp
 		}
-		return applyMethodAndRangeToResponse(resp, method, reqHeaders)
+		out := applyMethodAndRangeToResponse(resp, method, reqHeaders)
+		attachCSPHeader(out, r.csp)
+		return out
 	default:
 		clean, err := cleanRelativePath(rawURL)
 		if err != nil {
@@ -389,8 +403,27 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 				"X-Content-Type-Options":      "nosniff",
 			},
 		}
+		attachCSPHeader(resp, r.csp)
 		return applyMethodAndRangeToResponse(resp, method, reqHeaders)
 	}
+}
+
+func attachCSPHeader(resp *SchemeResponse, csp string) {
+	if resp == nil || csp == "" {
+		return
+	}
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(resp.MimeType)), "text/html") {
+		return
+	}
+	if resp.Headers == nil {
+		resp.Headers = make(map[string]string)
+	}
+	for k := range resp.Headers {
+		if strings.EqualFold(k, "Content-Security-Policy") {
+			return
+		}
+	}
+	resp.Headers["Content-Security-Policy"] = csp
 }
 
 func (r *Router) resolveLocalAsset(rawURL string) ([]byte, string, bool, error) {

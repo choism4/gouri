@@ -9,6 +9,7 @@ type MenuItem struct {
 	Accelerator string     `json:"accelerator,omitempty"` // e.g. "CmdOrCtrl+S", "Shift+Cmd+Z", "Alt+Cmd+I"
 	Role        string     `json:"role,omitempty"`        // "about", "hide", "hideOthers", "showAll", "quit", "undo", "redo", "cut", "copy", "paste", "selectAll", "minimize", "zoom", "close", "toggleFullscreen", "separator"
 	Enabled     *bool      `json:"enabled,omitempty"`
+	Checked     *bool      `json:"checked,omitempty"`
 	Submenu     []MenuItem `json:"submenu,omitempty"`
 }
 
@@ -18,6 +19,14 @@ func (m MenuItem) IsEnabled() bool {
 		return true
 	}
 	return *m.Enabled
+}
+
+// IsChecked reports whether a checkable menu item is checked. A nil Checked pointer defaults to false.
+func (m MenuItem) IsChecked() bool {
+	if m.Checked == nil {
+		return false
+	}
+	return *m.Checked
 }
 
 // MenuBuilder provides a fluent API for constructing declarative application menus.

@@ -64,11 +64,13 @@ type App struct {
 	onReopen               func(hasVisibleWindows bool) bool
 	onOpenURLs             func(urls []string)
 
-	userAgent    string
-	onNavigation core.NavigationHandler
-	onPageLoad   core.PageLoadHandler
-	onDownload   core.DownloadHandler
-	ipcPolicy    *ipc.IPCPolicy
+	userAgent                    string
+	onNavigation                 core.NavigationHandler
+	onPageLoad                   core.PageLoadHandler
+	onDownload                   core.DownloadHandler
+	onWindowFocusChanged         func(label string, focused bool)
+	onWebContentProcessTerminate func(label string)
+	ipcPolicy                    *ipc.IPCPolicy
 
 	running      atomic.Bool
 	quitOnce     sync.Once
@@ -122,11 +124,20 @@ func (a *App) Configure(cfg core.Config) error {
 	defer a.mu.Unlock()
 	a.cfg = cfg
 	a.hasCfg = true
+	csp := strings.TrimSpace(cfg.App.Security.CSP)
 
 	if cfg.Assets != nil {
 		if _, exists := a.schemeHandlers["gouri"]; !exists {
 			a.schemeHandlers["gouri"] = &AssetProviderSchemeHandler{
 				Provider: &fsAssetProvider{fsys: cfg.Assets},
+				CSP:      csp,
+			}
+		}
+	}
+	if csp != "" {
+		for _, h := range a.schemeHandlers {
+			if ap, ok := h.(*AssetProviderSchemeHandler); ok && ap.CSP == "" {
+				ap.CSP = csp
 			}
 		}
 	}
@@ -157,6 +168,9 @@ func (a *App) RegisterSchemeHandler(scheme string, handler SchemeHandler) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if ap, ok := handler.(*AssetProviderSchemeHandler); ok && ap.CSP == "" && a.hasCfg {
+		ap.CSP = strings.TrimSpace(a.cfg.App.Security.CSP)
+	}
 	a.schemeHandlers[lower] = handler
 }
 
@@ -768,6 +782,46 @@ func (a *App) getOnOpenURLs() func(urls []string) {
 	return fn
 }
 
+// SetOnWindowFocusChanged registers or replaces the focus-change callback at runtime.
+func (a *App) SetOnWindowFocusChanged(fn func(label string, focused bool)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowFocusChanged = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowFocusChanged() func(label string, focused bool) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowFocusChanged
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWebContentProcessTerminate registers or replaces the WebView2 ProcessFailed recovery hook.
+func (a *App) SetOnWebContentProcessTerminate(fn func(label string)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWebContentProcessTerminate = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWebContentProcessTerminate() func(label string) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWebContentProcessTerminate
+	a.mu.RUnlock()
+	return fn
+}
+
 // SetIPCPolicy configures or replaces the per-window and per-origin IPC policy.
 func (a *App) SetIPCPolicy(policy *ipc.IPCPolicy) {
 	if a == nil {
@@ -1007,6 +1061,21 @@ func (a *App) CloseWindow(label string) error {
 		return fmt.Errorf("window %q not found", label)
 	}
 	return w.Close()
+}
+
+// DestroyWindow force-closes the window matching label, bypassing close-requested handlers.
+func (a *App) DestroyWindow(label string) error {
+	return a.CloseWindow(label)
+}
+
+// SetCloseRequestedListener tracks whether label has active JS onCloseRequested interceptors.
+func (a *App) SetCloseRequestedListener(label string, active bool) error {
+	w, err := a.resolveTargetWindow(nil, label)
+	if err != nil {
+		return err
+	}
+	w.jsCloseListener.Store(active)
+	return nil
 }
 
 // StartDragging initiates native Win32 caption dragging on the window matching label.
@@ -1402,16 +1471,21 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				return 0
 			}
 		case WM_CLOSE:
-			win.emitEvent("tauri://close-requested", nil)
+			allow := true
 			if win.app != nil {
 				if cb := win.app.getOnWindowCloseRequested(); cb != nil {
-					allow := callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
+					allow = callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
 						return cb(win.id)
 					})
-					if !allow {
-						return 0
-					}
 				}
+			}
+			if !allow {
+				win.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
+				return 0
+			}
+			win.emitEvent("tauri://close-requested", nil)
+			if win.jsCloseListener.Load() {
+				return 0
 			}
 			_ = win.Close()
 			return 0

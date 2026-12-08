@@ -77,6 +77,12 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.OnDownload != nil {
 		dOpts = append(dOpts, darwin.WithOnDownload(opts.OnDownload))
 	}
+	if opts.OnWindowFocusChanged != nil {
+		dOpts = append(dOpts, darwin.WithOnWindowFocusChanged(opts.OnWindowFocusChanged))
+	}
+	if opts.OnWebContentProcessTerminate != nil {
+		dOpts = append(dOpts, darwin.WithOnWebContentProcessTerminate(opts.OnWebContentProcessTerminate))
+	}
 	if opts.IPCPolicy != nil {
 		dOpts = append(dOpts, darwin.WithIPCPolicy(opts.IPCPolicy))
 	}

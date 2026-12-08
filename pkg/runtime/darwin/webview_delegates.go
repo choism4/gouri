@@ -342,6 +342,24 @@ func ensureNavDelegateClass() (pureobjc.Class, error) {
 						attachDownloadDelegate(self, download)
 					},
 				},
+				{
+					Cmd: objc.Sel("webViewWebContentProcessDidTerminate:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _wv pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							navDelegateMu.RLock()
+							win := navDelegateWindows[self]
+							navDelegateMu.RUnlock()
+							if win == nil || win.app == nil {
+								return
+							}
+							if cb := win.app.getOnWebContentProcessTerminate(); cb != nil {
+								callVoidCallbackSafe(win.app.Logger(), "on_web_content_process_terminate_panic", func() {
+									cb(win.id)
+								})
+							}
+						})
+					},
+				},
 			},
 		)
 		if err != nil {

@@ -39,6 +39,8 @@ type Window struct {
 	mu                sync.Mutex
 	closed            bool
 	focused           bool
+	jsCloseListener   atomic.Bool
+	destroyedEmitted  atomic.Bool
 	hasFocusState     bool
 	fullscreen        bool
 	resizable         bool
@@ -52,13 +54,15 @@ type Window struct {
 	navToken          EventRegistrationToken
 	navStartToken     EventRegistrationToken
 	newWinToken       EventRegistrationToken
-	dlStartToken      EventRegistrationToken
-	msgHandlerPtr     uintptr
-	resHandlerPtr     uintptr
-	navHandlerPtr     uintptr
+	dlStartToken       EventRegistrationToken
+	procFailedToken    EventRegistrationToken
+	msgHandlerPtr      uintptr
+	resHandlerPtr      uintptr
+	navHandlerPtr      uintptr
 	navStartHandlerPtr uintptr
-	newWinHandlerPtr  uintptr
-	dlStartHandlerPtr uintptr
+	newWinHandlerPtr   uintptr
+	dlStartHandlerPtr  uintptr
+	procFailedHandlerPtr uintptr
 	lastNavURL        string
 	pendingURL        string
 	pendingHTML       string
@@ -740,6 +744,13 @@ func (w *Window) handleFocusChanged(focused bool) {
 	} else {
 		w.emitEvent("tauri://blur", false)
 	}
+	if w.app != nil {
+		if cb := w.app.getOnWindowFocusChanged(); cb != nil {
+			callVoidCallbackSafe(w.app.Logger(), "on_window_focus_changed_panic", func() {
+				cb(w.id, focused)
+			})
+		}
+	}
 }
 
 func (w *Window) notifyControllerMoved() {
@@ -860,16 +871,35 @@ type windowCOMResources struct {
 	navStartTok      EventRegistrationToken
 	newWinTok        EventRegistrationToken
 	dlStartTok       EventRegistrationToken
+	procFailedTok    EventRegistrationToken
 	msgH             uintptr
 	resH             uintptr
 	navH             uintptr
 	navStartH        uintptr
 	newWinH          uintptr
 	dlStartH         uintptr
+	procFailedH      uintptr
+}
+
+func (w *Window) emitDestroyed() {
+	if w == nil || !w.destroyedEmitted.CompareAndSwap(false, true) {
+		return
+	}
+	if w.app != nil {
+		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
+	}
 }
 
 // Close closes the WebView2 controller, destroys the Win32 window, and releases COM objects.
 func (w *Window) Close() error {
+	w.mu.Lock()
+	closed := w.closed
+	w.mu.Unlock()
+	if closed {
+		return nil
+	}
+	w.emitDestroyed()
+
 	res, shouldCleanup := w.detachResources()
 	if !shouldCleanup {
 		return nil
@@ -887,6 +917,14 @@ func (w *Window) Close() error {
 }
 
 func (w *Window) cleanupFromDestroy() {
+	w.mu.Lock()
+	closed := w.closed
+	w.mu.Unlock()
+	if closed {
+		return
+	}
+	w.emitDestroyed()
+
 	res, shouldCleanup := w.detachResources()
 	if !shouldCleanup {
 		return
@@ -914,13 +952,15 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 		navTok:      w.navToken,
 		navStartTok: w.navStartToken,
 		newWinTok:   w.newWinToken,
-		dlStartTok:  w.dlStartToken,
-		msgH:        w.msgHandlerPtr,
-		resH:        w.resHandlerPtr,
-		navH:        w.navHandlerPtr,
-		navStartH:   w.navStartHandlerPtr,
-		newWinH:     w.newWinHandlerPtr,
-		dlStartH:    w.dlStartHandlerPtr,
+		dlStartTok:    w.dlStartToken,
+		procFailedTok: w.procFailedToken,
+		msgH:          w.msgHandlerPtr,
+		resH:          w.resHandlerPtr,
+		navH:          w.navHandlerPtr,
+		navStartH:     w.navStartHandlerPtr,
+		newWinH:       w.newWinHandlerPtr,
+		dlStartH:      w.dlStartHandlerPtr,
+		procFailedH:   w.procFailedHandlerPtr,
 	}
 	w.hwnd = 0
 	w.controller = nil
@@ -931,6 +971,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	w.navStartHandlerPtr = 0
 	w.newWinHandlerPtr = 0
 	w.dlStartHandlerPtr = 0
+	w.procFailedHandlerPtr = 0
 	w.pendingURL = ""
 	w.pendingHTML = ""
 	w.hasPendingHTML = false
@@ -961,6 +1002,9 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 				wv4.Release()
 			}
 		}
+		if res.procFailedTok.Value != 0 {
+			res.wv.RemoveProcessFailed(res.procFailedTok)
+		}
 		res.wv.Release()
 	}
 	if res.msgH != 0 {
@@ -980,6 +1024,9 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 	}
 	if res.dlStartH != 0 {
 		comRelease(ptrFromUintptr(res.dlStartH))
+	}
+	if res.procFailedH != 0 {
+		comRelease(ptrFromUintptr(res.procFailedH))
 	}
 	if res.ctrl != nil {
 		_ = res.ctrl.Close()
@@ -1003,9 +1050,21 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		Resizable:   opts.Resizable,
 		HiddenTitle: opts.HiddenTitle,
 	})
+	if !opts.HasDecorations() {
+		style = ComputeNextDecorationsStyle(style, false, opts.Resizable)
+	}
+	if !opts.IsMaximizable() {
+		style &^= WS_MAXIMIZEBOX
+	}
+	if !opts.IsMinimizable() {
+		style &^= WS_MINIMIZEBOX
+	}
 	screenW, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
 	screenH, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
 	exStyle, _, _ := ComputeCreateWindowParams(a.smokeTest, opts.Width, opts.Height, int(screenW), int(screenH))
+	if opts.SkipTaskbar {
+		exStyle |= WS_EX_TOOLWINDOW
+	}
 	outerW, outerH := computeOuterWindowSize(opts.Width, opts.Height, style, exStyle)
 	if outerW <= 0 {
 		outerW = int32(opts.Width)
@@ -1013,7 +1072,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if outerH <= 0 {
 		outerH = int32(opts.Height)
 	}
-	exStyle, x, y := ComputeCreateWindowParams(a.smokeTest, int(outerW), int(outerH), int(screenW), int(screenH))
+	_, x, y := ComputeCreateWindowParams(a.smokeTest, int(outerW), int(outerH), int(screenW), int(screenH))
 
 	hInst := getModuleHandle()
 	classNamePtr := utf16Ptr(gouriWindowClassName)
@@ -1062,6 +1121,13 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	hwndRegistryMu.Unlock()
 
 	_, _, _ = procDragAcceptFiles.Call(hwnd, 1)
+
+	if opts.AlwaysOnTop {
+		_ = w.SetAlwaysOnTop(true)
+	}
+	if opts.Theme != "" {
+		_ = w.SetTheme(opts.Theme)
+	}
 
 	if opts.IsVisible() || a.smokeTest {
 		if a.smokeTest {
@@ -1337,6 +1403,19 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	if nErr != nil {
 		w.app.logger.Error("webview2_add_nav_handler_failed", "window", w.id, "error", nErr.Error())
 	}
+	procFailedHandlerPtr := newProcessFailedHandler(func(_ *ICoreWebView2) {
+		if w.app != nil {
+			if cb := w.app.getOnWebContentProcessTerminate(); cb != nil {
+				callVoidCallbackSafe(w.app.Logger(), "on_web_content_process_terminate_panic", func() {
+					cb(w.id)
+				})
+			}
+		}
+	})
+	procFailedTok, pfErr := wv.AddProcessFailed(procFailedHandlerPtr)
+	if pfErr != nil {
+		w.app.logger.Error("webview2_add_process_failed_handler_failed", "window", w.id, "error", pfErr.Error())
+	}
 
 	// Inject window label, window.ipc.postMessage, __GOURI_INTERNALS__, __TAURI_INTERNALS__,
 	// and any caller-configured init scripts (such as ipc.BridgeScript()) at document creation.
@@ -1393,12 +1472,14 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.navStartToken = navStartTok
 	w.newWinToken = newWinTok
 	w.dlStartToken = dlStartTok
+	w.procFailedToken = procFailedTok
 	w.msgHandlerPtr = msgHandlerPtr
 	w.resHandlerPtr = resHandlerPtr
 	w.navHandlerPtr = navHandlerPtr
 	w.navStartHandlerPtr = navStartHandlerPtr
 	w.newWinHandlerPtr = newWinHandlerPtr
 	w.dlStartHandlerPtr = dlStartHandlerPtr
+	w.procFailedHandlerPtr = procFailedHandlerPtr
 	pendingURL := w.pendingURL
 	pendingHTML := w.pendingHTML
 	hasPendingHTML := w.hasPendingHTML

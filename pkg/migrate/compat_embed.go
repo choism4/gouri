@@ -87,6 +87,7 @@ func TauriCompatAliases() []CompatAlias {
 		{Module: "@tauri-apps/plugin-clipboard", JSFile: "plugin-clipboard.js", TypesFile: "plugin-clipboard.d.ts", SubpathKey: "./plugin-clipboard"},
 		{Module: "@tauri-apps/plugin-clipboard-manager", JSFile: "plugin-clipboard.js", TypesFile: "plugin-clipboard.d.ts", SubpathKey: "./plugin-clipboard-manager"},
 		{Module: "@tauri-apps/plugin-shell", JSFile: "plugin-shell.js", TypesFile: "plugin-shell.d.ts", SubpathKey: "./plugin-shell"},
+		{Module: "@tauri-apps/plugin-opener", JSFile: "plugin-opener.js", TypesFile: "plugin-opener.d.ts", SubpathKey: "./plugin-opener"},
 		{Module: "@tauri-apps/plugin-process", JSFile: "plugin-process.js", TypesFile: "plugin-process.d.ts", SubpathKey: "./plugin-process"},
 		{Module: "@tauri-apps/plugin-updater", JSFile: "plugin-updater.js", TypesFile: "plugin-updater.d.ts", SubpathKey: "./plugin-updater"},
 		{Module: "@tauri-apps/plugin-notification", JSFile: "plugin-notification.js", TypesFile: "plugin-notification.d.ts", SubpathKey: "./plugin-notification"},

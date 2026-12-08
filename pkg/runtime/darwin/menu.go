@@ -206,6 +206,13 @@ func installMenuItemsOnMain(a *App, appName string, items []core.MenuItem) pureo
 			if !enabled {
 				nsItem.Send(setEnabledSel, false)
 			}
+			if spec.Checked != nil {
+				state := uintptr(0)
+				if *spec.Checked {
+					state = 1
+				}
+				nsItem.Send(objc.Sel("setState:"), state)
+			}
 
 			parent.Send(addItemSel, nsItem)
 			objc.Release(nsItem)

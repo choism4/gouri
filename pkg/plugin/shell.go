@@ -41,9 +41,18 @@ func WithShellPluginBackend(backend ShellBackend) ShellOption {
 	}
 }
 
+// WithShellPluginAllowFileScheme controls whether plugin:shell|open accepts file:// URLs.
+// Default is false for strict scheme safety.
+func WithShellPluginAllowFileScheme(allow bool) ShellOption {
+	return func(p *ShellPlugin) {
+		p.allowFileScheme = allow
+	}
+}
+
 // ShellPlugin exposes safe OS open commands over Gouri IPC.
 type ShellPlugin struct {
-	backend ShellBackend
+	backend         ShellBackend
+	allowFileScheme bool
 }
 
 // NewShellPlugin creates a ShellPlugin using the platform native backend by default.
@@ -93,7 +102,7 @@ func (p *ShellPlugin) handleOpen(ctx context.Context, payload json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
-	if err := validateShellOpenArgs(opts.Path, opts.OpenWith); err != nil {
+	if err := validateShellOpenArgs(opts.Path, opts.OpenWith, p.allowFileScheme); err != nil {
 		return nil, err
 	}
 	if err := p.backend.Open(ctx, opts.Path, opts.OpenWith); err != nil {
@@ -121,7 +130,8 @@ func decodeShellOpenPayload(payload json.RawMessage) (ShellOpenOptions, error) {
 	return opts, nil
 }
 
-func validateShellOpenArgs(path, openWith string) error {
+func validateShellOpenArgs(path, openWith string, allowFileScheme ...bool) error {
+	allowFile := len(allowFileScheme) > 0 && allowFileScheme[0]
 	if strings.TrimSpace(path) == "" {
 		return codedErr(ErrCodeInvalidArgs, "shell open requires non-empty \"path\"")
 	}
@@ -152,7 +162,9 @@ func validateShellOpenArgs(path, openWith string) error {
 				return codedErrf(ErrCodeInvalidArgs, "shell open URL %q requires target", path)
 			}
 		case "file":
-			// Local file:// URLs are permitted.
+			if !allowFile {
+				return codedErrf(ErrCodeInvalidArgs, "shell open rejected %q: file:// scheme is disabled by default", path)
+			}
 		default:
 			return codedErrf(ErrCodeInvalidArgs, "shell open rejected unsupported URL scheme %q", u.Scheme)
 		}

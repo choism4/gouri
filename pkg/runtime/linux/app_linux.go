@@ -58,11 +58,13 @@ type App struct {
 	onReopen               func(hasVisibleWindows bool) bool
 	onOpenURLs             func(urls []string)
 
-	userAgent    string
-	onNavigation core.NavigationHandler
-	onPageLoad   core.PageLoadHandler
-	onDownload   core.DownloadHandler
-	ipcPolicy    *ipc.IPCPolicy
+	userAgent                    string
+	onNavigation                 core.NavigationHandler
+	onPageLoad                   core.PageLoadHandler
+	onDownload                   core.DownloadHandler
+	onWindowFocusChanged         func(label string, focused bool)
+	onWebContentProcessTerminate func(label string)
+	ipcPolicy                    *ipc.IPCPolicy
 }
 
 // NewApp creates a new Linux Gouri runtime App and dynamically loads the GTK3
@@ -109,6 +111,7 @@ func (a *App) Configure(cfg core.Config) error {
 	a.mu.Lock()
 	a.cfg = cfg
 	a.hasCfg = true
+	csp := strings.TrimSpace(cfg.App.Security.CSP)
 	if cfg.Assets != nil {
 		a.assetProvider = &fsAssetProvider{fsys: cfg.Assets}
 		if existing, has := a.schemeHandlers["gouri"]; !has {
@@ -116,9 +119,17 @@ func (a *App) Configure(cfg core.Config) error {
 				provider:   a.assetProvider,
 				binaries:   a.binaries,
 				localRoots: append([]localFileRoot(nil), a.localRoots...),
+				csp:        csp,
 			}
 		} else if ap, isDefault := existing.(*assetProviderSchemeHandler); isDefault && ap.provider == nil {
 			ap.provider = a.assetProvider
+		}
+	}
+	if csp != "" {
+		for _, h := range a.schemeHandlers {
+			if ap, isDefault := h.(*assetProviderSchemeHandler); isDefault && ap.csp == "" {
+				ap.csp = csp
+			}
 		}
 	}
 	a.mu.Unlock()
@@ -129,26 +140,39 @@ func (a *App) buildDefaultSchemeHandler(provider core.AssetProvider) SchemeHandl
 	a.mu.RLock()
 	binaries := a.binaries
 	roots := append([]localFileRoot(nil), a.localRoots...)
+	csp := ""
+	if a.hasCfg {
+		csp = strings.TrimSpace(a.cfg.App.Security.CSP)
+	}
 	a.mu.RUnlock()
 	return &assetProviderSchemeHandler{
 		provider:   provider,
 		binaries:   binaries,
 		localRoots: roots,
+		csp:        csp,
 	}
 }
 
 func (a *App) refreshDefaultSchemeHandler() {
 	a.mu.Lock()
+	csp := ""
+	if a.hasCfg {
+		csp = strings.TrimSpace(a.cfg.App.Security.CSP)
+	}
 	if h, ok := a.schemeHandlers["gouri"]; ok {
 		if ap, isDefault := h.(*assetProviderSchemeHandler); isDefault {
 			ap.binaries = a.binaries
 			ap.localRoots = append([]localFileRoot(nil), a.localRoots...)
+			if ap.csp == "" && csp != "" {
+				ap.csp = csp
+			}
 		}
 	} else if a.assetProvider != nil || a.binaries != nil || len(a.localRoots) > 0 {
 		a.schemeHandlers["gouri"] = &assetProviderSchemeHandler{
 			provider:   a.assetProvider,
 			binaries:   a.binaries,
 			localRoots: append([]localFileRoot(nil), a.localRoots...),
+			csp:        csp,
 		}
 	}
 	a.mu.Unlock()
@@ -467,7 +491,15 @@ func (a *App) buildGTKMenuBarOnMain(w *Window, items []core.MenuItem) (uintptr, 
 				continue
 			}
 
-			item := l.gtkMenuItemNewWithLabel(label)
+			var item uintptr
+			if spec.Checked != nil && l.gtkCheckMenuItemNewWithLabel != nil {
+				item = l.gtkCheckMenuItemNewWithLabel(label)
+				if item != 0 && l.gtkCheckMenuItemSetActive != nil {
+					l.gtkCheckMenuItemSetActive(item, gbool(*spec.Checked))
+				}
+			} else {
+				item = l.gtkMenuItemNewWithLabel(label)
+			}
 			if item == 0 {
 				continue
 			}
@@ -595,6 +627,46 @@ func (a *App) getOnOpenURLs() func(urls []string) {
 	}
 	a.mu.RLock()
 	fn := a.onOpenURLs
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWindowFocusChanged registers or replaces the focus-change callback at runtime.
+func (a *App) SetOnWindowFocusChanged(fn func(label string, focused bool)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowFocusChanged = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowFocusChanged() func(label string, focused bool) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowFocusChanged
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWebContentProcessTerminate registers or replaces the WebKitGTK process termination recovery hook.
+func (a *App) SetOnWebContentProcessTerminate(fn func(label string)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWebContentProcessTerminate = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWebContentProcessTerminate() func(label string) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWebContentProcessTerminate
 	a.mu.RUnlock()
 	return fn
 }
@@ -849,6 +921,21 @@ func (a *App) CloseWindow(label string) error {
 		return fmt.Errorf("window %q not found", label)
 	}
 	return w.Close()
+}
+
+// DestroyWindow force-closes the window matching label, bypassing close-requested handlers.
+func (a *App) DestroyWindow(label string) error {
+	return a.CloseWindow(label)
+}
+
+// SetCloseRequestedListener tracks whether label has active JS onCloseRequested interceptors.
+func (a *App) SetCloseRequestedListener(label string, active bool) error {
+	w, err := a.resolveTargetWindow(nil, label)
+	if err != nil {
+		return err
+	}
+	w.jsCloseListener.Store(active)
+	return nil
 }
 
 // StartDragging initiates native GTK3 dragging on the window matching label.

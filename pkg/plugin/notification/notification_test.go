@@ -119,3 +119,29 @@ func TestBuildAppleScriptEscaping(t *testing.T) {
 		t.Fatalf("BuildAppleScript =\n%s\nwant:\n%s", script, want)
 	}
 }
+
+func TestBuildWindowsToastXMLAndEncodedCommand(t *testing.T) {
+	xmlStr := notification.BuildWindowsToastXML(notification.NotificationOptions{
+		Title:    `Alert <script> & "test"`,
+		Subtitle: "CI's sub",
+		Body:     "Done\x00 & verified",
+	})
+	if strings.Contains(xmlStr, "<script>") || strings.ContainsRune(xmlStr, '\x00') {
+		t.Fatalf("unescaped XML or NUL in Windows toast payload: %s", xmlStr)
+	}
+	if !strings.Contains(xmlStr, "&lt;script&gt;") || !strings.Contains(xmlStr, "&amp;") {
+		t.Fatalf("expected XML entities in toast payload: %s", xmlStr)
+	}
+
+	ps := notification.BuildWindowsToastScript(notification.NotificationOptions{
+		Title: "Build Finished",
+		Body:  "OK",
+	})
+	if !strings.Contains(ps, "ToastNotificationManager") {
+		t.Fatalf("expected ToastNotificationManager in PowerShell script: %s", ps)
+	}
+	encoded := notification.EncodePowerShellUTF16LE(ps)
+	if len(encoded) < 20 {
+		t.Fatalf("unexpected short EncodedCommand output: %q", encoded)
+	}
+}

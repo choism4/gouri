@@ -257,6 +257,7 @@ type assetProviderSchemeHandler struct {
 	provider   core.AssetProvider
 	binaries   *ipc.BinaryRegistry
 	localRoots []localFileRoot
+	csp        string
 }
 
 func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
@@ -314,7 +315,7 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 	}
 
 	mimeType = detectSchemeMIME(assetPath, mimeType)
-	respondBytesWithRange(task, data, mimeType, "no-cache", isHead)
+	respondBytesWithRange(task, data, mimeType, "no-cache", isHead, h.csp)
 }
 
 func (h *assetProviderSchemeHandler) StopURLSchemeTask(SchemeTask) {}
@@ -496,7 +497,11 @@ func readFileSlice(filePath string, start, length int64) ([]byte, error) {
 	return buf[:n], nil
 }
 
-func respondBytesWithRange(task SchemeTask, data []byte, mimeType, cacheControl string, isHead bool) {
+func respondBytesWithRange(task SchemeTask, data []byte, mimeType, cacheControl string, isHead bool, cspOpt ...string) {
+	csp := ""
+	if len(cspOpt) > 0 {
+		csp = strings.TrimSpace(cspOpt[0])
+	}
 	total := int64(len(data))
 	if rangeHeader, hasRange := findSchemeRangeHeader(task.Headers()); hasRange {
 		start, end, ok := parseSchemeByteRange(rangeHeader, total)
@@ -524,13 +529,17 @@ func respondBytesWithRange(task SchemeTask, data []byte, mimeType, cacheControl 
 	if !isHead {
 		respBody = data
 	}
-	_ = task.Respond(http.StatusOK, map[string]string{
+	headers := map[string]string{
 		"Content-Type":                mimeType,
 		"Content-Length":              strconv.FormatInt(total, 10),
 		"Accept-Ranges":               "bytes",
 		"Access-Control-Allow-Origin": "*",
 		"Cache-Control":               cacheControl,
-	}, respBody)
+	}
+	if csp != "" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "text/html") {
+		headers["Content-Security-Policy"] = csp
+	}
+	_ = task.Respond(http.StatusOK, headers, respBody)
 }
 
 func respond416(task SchemeTask, total int64) {

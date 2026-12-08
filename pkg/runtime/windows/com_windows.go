@@ -502,6 +502,28 @@ func (w *ICoreWebView2) RemoveNavigationCompleted(token EventRegistrationToken) 
 	)
 }
 
+func (w *ICoreWebView2) AddProcessFailed(handler uintptr) (EventRegistrationToken, error) {
+	var token EventRegistrationToken
+	r1, _, _ := syscall.SyscallN(
+		w.Vtbl.AddProcessFailed,
+		uintptr(unsafe.Pointer(w)),
+		handler,
+		uintptr(unsafe.Pointer(&token)),
+	)
+	if !SucceededHRESULT(r1) {
+		return token, fmt.Errorf("AddProcessFailed failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return token, nil
+}
+
+func (w *ICoreWebView2) RemoveProcessFailed(token EventRegistrationToken) {
+	_, _, _ = syscall.SyscallN(
+		w.Vtbl.RemoveProcessFailed,
+		uintptr(unsafe.Pointer(w)),
+		uintptr(token.Value),
+	)
+}
+
 func (w *ICoreWebView2) AddScriptToExecuteOnDocumentCreated(js string) error {
 	jsPtr := utf16Ptr(js)
 	r1, _, _ := syscall.SyscallN(
@@ -1355,6 +1377,17 @@ func newNavigationCompletedHandler(fn func(sender *ICoreWebView2, args *ICoreWeb
 			args = (*ICoreWebView2NavigationCompletedEventArgs)(ptrFromUintptr(arg2))
 		}
 		fn(sender, args)
+		return HRESULT_S_OK
+	})
+}
+
+func newProcessFailedHandler(fn func(sender *ICoreWebView2)) uintptr {
+	return newCOMHandler(IIDCoreWebView2ProcessFailedEventHandler, func(arg1, _ uintptr) uintptr {
+		var sender *ICoreWebView2
+		if arg1 != 0 {
+			sender = (*ICoreWebView2)(ptrFromUintptr(arg1))
+		}
+		fn(sender)
 		return HRESULT_S_OK
 	})
 }

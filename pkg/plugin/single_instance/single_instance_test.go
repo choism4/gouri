@@ -187,3 +187,22 @@ func TestSingleInstancePluginEmitsAppEvent(t *testing.T) {
 		t.Fatalf("unexpected app events: %+v", app.events)
 	}
 }
+
+func TestSingleInstanceRegisterAndAcquire(t *testing.T) {
+	dir := t.TempDir()
+	id := "com.example.gouri.singleinstance.registeracquire"
+	app := &mockApp{}
+
+	p := single_instance.NewPlugin(id, single_instance.WithDir(dir))
+	primary, err := p.RegisterAndAcquire(app)
+	if err != nil || !primary {
+		t.Fatalf("RegisterAndAcquire() = (%v, %v), want (true, nil)", primary, err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+
+	// Calling RegisterAndAcquire again on nil app rejects cleanly.
+	pNil := single_instance.NewPlugin(id, single_instance.WithDir(dir))
+	if _, err := pNil.RegisterAndAcquire(nil); err == nil {
+		t.Fatal("expected error for RegisterAndAcquire(nil)")
+	}
+}

@@ -235,3 +235,56 @@ func mustMarshalJSON(t *testing.T, v any) json.RawMessage {
 	}
 	return b
 }
+
+func TestAddPendingAndRegisterPending(t *testing.T) {
+	payload := []byte("custom-check-update-binary")
+	sum := sha256.Sum256(payload)
+	wantSHA := hex.EncodeToString(sum[:])
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(payload)
+	}))
+	defer srv.Close()
+
+	var installedVer string
+	p := updater.New(
+		updater.WithCurrentVersion("1.0.0"),
+		updater.WithDownloadDir(t.TempDir()),
+		updater.WithInstaller(func(_ context.Context, _ string, info updater.UpdateInfo) error {
+			installedVer = info.Version
+			return nil
+		}),
+	)
+	defer p.CloseAll()
+
+	rid := p.AddPending(updater.UpdateInfo{
+		Version:     "2.1.0",
+		DownloadURL: srv.URL + "/pkg.bin",
+		SHA256:      wantSHA,
+	})
+	if rid == 0 {
+		t.Fatal("AddPending() returned zero RID")
+	}
+
+	r := ipc.NewRouter()
+	if err := p.RegisterOnRouter(r); err != nil {
+		t.Fatalf("RegisterOnRouter() error: %v", err)
+	}
+	resp := r.Handle(context.Background(), core.InvokeRequest{
+		ID:   "up_pending",
+		Cmd:  updater.CmdDownloadAndInstall,
+		Args: mustMarshalJSON(t, map[string]any{"rid": rid}),
+	})
+	if !resp.OK || installedVer != "2.1.0" {
+		t.Fatalf("download_and_install via AddPending failed: resp=%+v installedVer=%q", resp, installedVer)
+	}
+
+	reg := p.RegisterPending(updater.UpdateInfo{
+		Version:     "2.2.0",
+		DownloadURL: srv.URL + "/pkg.bin",
+		SHA256:      wantSHA,
+	})
+	if reg == nil || reg.RID <= rid || !reg.Available || reg.CurrentVersion != "1.0.0" {
+		t.Fatalf("RegisterPending() unexpected result: %+v", reg)
+	}
+}
