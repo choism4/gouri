@@ -12,7 +12,7 @@
 #
 # Environment:
 #   GATE4_MODE        blocking (default): skip e2e/gate4/known_failures.txt entries for this OS
-#                     known: run only those entries (tracked, expected to fail until fixed)
+#                     known: run only those entries; fails if any of them passes (stale entry)
 #                     all: run everything
 #   GATE4_RUN         go test -run pattern (default: all scenarios)
 #   GATE4_SKIP        extra go test -skip pattern
@@ -110,5 +110,36 @@ go test -c -tags gate4 -o "$TEST_BIN" ./e2e/gate4
 
 echo "==> [Gate 4.3] Running real-OS-input scenarios"
 cd e2e/gate4
-"$TEST_BIN" "${ARGS[@]}"
-echo "PASS: Gate 4 passed."
+if [ "${GATE4_MODE:-blocking}" != "known" ]; then
+  "$TEST_BIN" "${ARGS[@]}"
+  echo "PASS: Gate 4 passed."
+  exit 0
+fi
+
+# Known mode: every listed scenario is expected to fail. One that passes means
+# its defect is fixed and the known_failures.txt line is stale; one with no
+# result means the run itself broke. Both fail this step.
+LOG="$(mktemp)"
+set +e
+"$TEST_BIN" "${ARGS[@]}" 2>&1 | tee "$LOG"
+set -e
+STALE=()
+MISSING=()
+for name in ${KNOWN//|/ }; do
+  if grep -qE "^--- PASS: ${name} " "$LOG"; then
+    STALE+=("$name")
+  elif ! grep -qE "^--- (FAIL|SKIP): ${name} " "$LOG"; then
+    MISSING+=("$name")
+  fi
+done
+for name in "${STALE[@]+"${STALE[@]}"}"; do
+  echo "::error title=Stale Gate 4 known failure::$name now passes on $GOOS_NAME; remove its line from e2e/gate4/known_failures.txt"
+  echo "FAIL: $name passes on $GOOS_NAME but is listed in e2e/gate4/known_failures.txt; remove the line." >&2
+done
+for name in "${MISSING[@]+"${MISSING[@]}"}"; do
+  echo "FAIL: $name produced no test result (harness crashed or timed out)." >&2
+done
+if [ "${#STALE[@]}" -gt 0 ] || [ "${#MISSING[@]}" -gt 0 ]; then
+  exit 1
+fi
+echo "PASS: all known failures on $GOOS_NAME still fail as listed."

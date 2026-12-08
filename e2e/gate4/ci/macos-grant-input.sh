@@ -5,6 +5,13 @@
 # the system TCC.db writable. Never run this on a personal machine.
 set -euo pipefail
 
+# This rewrites the system TCC database and grants /bin/bash input control. It
+# only runs on a disposable GitHub-hosted runner and refuses anywhere else.
+if [ "${CI:-}" != "true" ] || [ "${GITHUB_ACTIONS:-}" != "true" ] || [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ]; then
+  echo "REFUSED: macos-grant-input.sh only runs on a GitHub-hosted CI runner (needs CI=true, GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted). It never runs on a developer Mac." >&2
+  exit 1
+fi
+
 BIN="${1:?usage: macos-grant-input.sh <absolute path of the binary that posts events>}"
 mkdir -p "$(dirname "$BIN")"
 

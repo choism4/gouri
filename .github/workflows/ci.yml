@@ -149,9 +149,8 @@ jobs:
             bash scripts/gate4.sh
           fi
 
-      - name: Gate 4 known failures (tracked, non-blocking; see e2e/gate4/known_failures.txt)
+      - name: Gate 4 known failures must still fail (a passing entry is stale; see e2e/gate4/known_failures.txt)
         if: always()
-        continue-on-error: true
         shell: bash
         env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test

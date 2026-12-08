@@ -22,7 +22,7 @@ current revision.
 ```
 bash scripts/gate4.sh                          # blocking run (skips known failures)
 GATE4_RUN='^TestDragBetweenLists$' bash scripts/gate4.sh
-GATE4_MODE=known bash scripts/gate4.sh         # only the tracked known failures
+GATE4_MODE=known bash scripts/gate4.sh         # only the known failures; fails if one passes
 GATE4_MODE=all bash scripts/gate4.sh           # everything
 ```
 
@@ -51,7 +51,7 @@ but anything else using the same display will still interfere.
 | `harness_test.go` | Driver: builds the app and helper, launches one app process per scenario, locates elements on screen, waits for observations. |
 | `scenarios_test.go` | The scenarios. |
 | `contract_test.go` | Window-metrics contract (tao semantics), no input needed. |
-| `known_failures.txt` | Scenarios currently failing because of a runtime defect owned elsewhere. |
+| `known_failures.txt` | Scenarios currently failing because of a runtime defect with an open GitHub PR or issue. |
 | `ci/` | CI helpers: macOS input permission grant, the v0.4.0 crash mutation check. |
 
 All files carry the `gate4` build tag (except the app, helper and `osinput`,
@@ -129,12 +129,14 @@ to OS input coordinates without trusting the runtime's window-metric getters
    observable outcomes (DOM state via `a.State()`, files on disk, native hooks)
    over timing.
 5. **Known failures**: if the scenario exposes a runtime defect that another
-   change will fix, add a line to `known_failures.txt` naming the OS, test,
-   owner and PR/issue. The blocking CI step skips it on that OS; the tracked
-   step keeps running it. Remove the line in the fixing PR.
+   change will fix, add a line to `known_failures.txt` naming the OS, the test
+   and the GitHub PR or issue that tracks the fix. The blocking CI step skips
+   it on that OS. The known-failures step runs exactly the listed scenarios and
+   fails when one of them passes, so the fixing PR must remove its line.
 6. **Prove it bites**: when the scenario targets a fixed regression, show it
    failing on the broken revision (`ci/expect-crash-on-tag.sh <tag>` does this
-   for crashes).
+   for crashes: it builds a temporary git worktree of HEAD with `pkg/` from the
+   tag, so your working tree is never touched).
 
 ## CI
 
@@ -143,6 +145,8 @@ to OS input coordinates without trusting the runtime's window-metric getters
 
 * **macOS**: `ci/macos-grant-input.sh` adds Accessibility and PostEvent rows for
   the harness binary to the TCC databases (GitHub runners have SIP disabled).
+  It refuses to run unless `CI=true`, `GITHUB_ACTIONS=true` and
+  `RUNNER_ENVIRONMENT=github-hosted`, so it never touches a developer Mac.
   The driver logs `CGPreflightPostEventAccess` / `AXIsProcessTrusted`. If a
   runner truly forbids input, `GATE4_ALLOW_SKIP=1` turns the hard failure into
   a skip with that reason; CI does not set it.
