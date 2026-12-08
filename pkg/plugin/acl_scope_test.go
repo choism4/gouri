@@ -213,3 +213,56 @@ func TestOpenerPluginEnforcesCapabilityScope(t *testing.T) {
 		t.Fatalf("backend saw urls=%v paths=%v", backend.urls, backend.paths)
 	}
 }
+
+// Regression (review of #12, findings 3 and 4): open_path accepted a path
+// from one allow entry and the application from another, and URL deny
+// entries were matched against the raw string ("EVIL.example", ":443").
+func TestOpenerScopePairsPathWithAppAndNormalizesURLs(t *testing.T) {
+	root := t.TempDir()
+	docs := filepath.Join(root, "docs")
+	if err := os.MkdirAll(docs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{filepath.Join(docs, "a.pdf"), filepath.Join(root, "evil.command")} {
+		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backend := &recordingOpener{}
+	op := plugin.NewOpenerPlugin(plugin.WithOpenerPluginBackend(backend))
+	rootSlash := filepath.ToSlash(root)
+	r := aclRouter(t, `{
+	  "identifier": "default",
+	  "windows": ["main"],
+	  "permissions": [
+	    {"identifier": "opener:allow-open-path", "allow": [
+	      {"path": "`+rootSlash+`/**"},
+	      {"path": "`+rootSlash+`/docs/a.pdf", "app": "Preview"}
+	    ]},
+	    {"identifier": "opener:allow-open-url",
+	     "allow": [{"url": "https://*"}],
+	     "deny": [{"url": "https://evil.example/*"}]}
+	  ]
+	}`, op)
+
+	if resp, ok := invokeOK(t, r, "plugin:opener|open_path", map[string]any{"path": filepath.Join(root, "evil.command"), "with": "Preview"}); ok {
+		t.Errorf("path from one entry + app from another allowed: %+v", resp)
+	}
+	if resp, ok := invokeOK(t, r, "plugin:opener|open_path", map[string]any{"path": filepath.Join(docs, "a.pdf"), "with": "Preview"}); !ok {
+		t.Errorf("path and app from the same entry denied: %+v", resp)
+	}
+	if resp, ok := invokeOK(t, r, "plugin:opener|open_path", map[string]any{"path": filepath.Join(root, "evil.command")}); !ok {
+		t.Errorf("default-app open of an allowed path denied: %+v", resp)
+	}
+	for _, u := range []string{"https://evil.example/x", "https://EVIL.example/x", "https://evil.example:443/x", "HTTPS://Evil.Example/x"} {
+		if resp, ok := invokeOK(t, r, "plugin:opener|open_url", map[string]any{"url": u}); ok {
+			t.Errorf("denied url %s allowed: %+v", u, resp)
+		}
+	}
+	if resp, ok := invokeOK(t, r, "plugin:opener|open_url", map[string]any{"url": "https://good.example/x"}); !ok {
+		t.Errorf("allowed url denied: %+v", resp)
+	}
+	if len(backend.urls) != 1 || len(backend.paths) != 2 {
+		t.Fatalf("backend saw urls=%v paths=%v", backend.urls, backend.paths)
+	}
+}

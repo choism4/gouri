@@ -224,11 +224,46 @@ func parseCapabilityPermission(raw json.RawMessage) (capabilityPermission, error
 }
 
 // resolveTauriPermission expands one capability permission entry.
+// validateIdentifier applies tauri-utils' acl::Identifier byte rules: ASCII
+// alphanumerics and hyphens, ':' separators, no leading/trailing hyphen
+// around a separator or at the end. In particular glob characters are
+// rejected: "allow-*" would otherwise become the command pattern "*".
+func validateIdentifier(id string) error {
+	bad := func() error {
+		return fmt.Errorf("invalid permission identifier %q: identifiers can only include ASCII alphanumerics, hyphens which are not leading or trailing, and ':' separators", id)
+	}
+	prev := byte(':')
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		alnum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		switch {
+		case c == ':':
+			if prev == ':' || prev == '-' {
+				return bad()
+			}
+		case c == '-':
+			if prev == ':' {
+				return bad()
+			}
+		case !alnum:
+			return bad()
+		}
+		prev = c
+	}
+	if prev == '-' || prev == ':' {
+		return bad()
+	}
+	return nil
+}
+
 func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, error) {
 	out := resolvedPermission{globalScopes: map[string]*CommandScope{}}
 	id := entry.Identifier
 	if id == "" {
 		return out, fmt.Errorf("permission identifier must not be empty")
+	}
+	if err := validateIdentifier(id); err != nil {
+		return out, err
 	}
 	extra := &CommandScope{Allow: entry.Allow, Deny: entry.Deny}
 

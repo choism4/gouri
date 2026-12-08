@@ -367,3 +367,73 @@ func TestGeneratedPermissionTableIntegrity(t *testing.T) {
 		}
 	}
 }
+
+// Regression (review of #12, finding 1): DefaultLocalOrigins' about:blank was
+// copied into every local capability rule and matched as a hierarchical
+// pattern with an empty host, so any about: origin (a sandboxed about:srcdoc
+// frame) passed the remote-origin gate with the window's full capability.
+func TestOpaqueOriginsDoNotInheritLocalCapability(t *testing.T) {
+	pol := mustPolicyFromCapabilities(t, map[string]string{
+		"default.json": `{"identifier":"default","windows":["main"],"permissions":["fs:allow-read-text-file",{"identifier":"fs:scope","allow":[{"path":"$HOME/**"}]}]}`,
+	})
+	for _, c := range []struct{ origin, pageURL string }{
+		{"", "about:srcdoc"},
+		{"about:srcdoc", "about:srcdoc"},
+		{"", "about:evil"},
+		{"data:", "data:text/html,x"},
+		{"null", ""},
+	} {
+		if err := pol.AuthorizeNative("main", c.origin, c.pageURL, "plugin:fs|read_text_file"); err == nil {
+			t.Errorf("opaque caller origin=%q page=%q was authorized", c.origin, c.pageURL)
+		}
+	}
+	if err := pol.AuthorizeNative("main", "about:blank", "about:blank", "plugin:fs|read_text_file"); err != nil {
+		t.Errorf("app-loaded about:blank document denied: %v", err)
+	}
+	if MatchOrigin("about:blank", "about:srcdoc", "") || !MatchOrigin("about:blank", "about:blank", "") {
+		t.Error("MatchOrigin must match opaque patterns exactly")
+	}
+	if MatchOrigin("https://*", "", "about:srcdoc") {
+		t.Error("an opaque caller matched a host pattern")
+	}
+}
+
+// Regression (review of #12, finding 2): local capability rules held a copy
+// of DefaultLocalOrigins, so narrowing IPCPolicy.LocalOrigins could not stop
+// loopback pages (any local service) from using the capability.
+func TestLocalOriginsNarrowCapabilityRules(t *testing.T) {
+	pol := mustPolicyFromCapabilities(t, map[string]string{
+		"default.json": `{"identifier":"default","windows":["main"],"permissions":["fs:allow-read-text-file"]}`,
+	})
+	if err := pol.AuthorizeNative("main", "http://localhost:9999", "http://localhost:9999/", "plugin:fs|read_text_file"); err != nil {
+		t.Fatalf("default local origins should include loopback dev servers: %v", err)
+	}
+	pol.LocalOrigins = []string{"gouri://localhost"}
+	if err := pol.AuthorizeNative("main", "http://localhost:9999", "http://localhost:9999/", "plugin:fs|read_text_file"); err == nil {
+		t.Fatal("loopback origin authorized after LocalOrigins was narrowed")
+	}
+	if err := pol.AuthorizeNative("main", "gouri://localhost", "gouri://localhost/index.html", "plugin:fs|read_text_file"); err != nil {
+		t.Fatalf("app origin denied: %v", err)
+	}
+	if origins, restricted := pol.AllowedOriginsForWindow("main"); !restricted || len(origins) != 1 || origins[0] != "gouri://localhost" {
+		t.Fatalf("AllowedOriginsForWindow = %v, %v; want the narrowed local set", origins, restricted)
+	}
+}
+
+// Regression (review of #12, non-blocking 6): glob characters in permission
+// identifiers were accepted, so the app permission "allow-*" granted the
+// command pattern "*" (every command, plugins included).
+func TestPermissionIdentifiersRejectGlobs(t *testing.T) {
+	for _, id := range []string{"allow-*", "fs:allow-*", "x:allow-?", "allow-[a]", "fs:", "-allow", "fs:-allow-read", "allow-read-"} {
+		body := `{"identifier":"x","windows":["main"],"permissions":["` + id + `"]}`
+		if _, err := ParseTauriCapabilityJSON([]byte(body)); err == nil {
+			t.Errorf("identifier %q accepted", id)
+		}
+	}
+	for _, id := range []string{"core:default", "core:window:allow-start-dragging", "fs:allow-read-text-file", "allow-my-command"} {
+		body := `{"identifier":"x","windows":["main"],"permissions":["` + id + `"]}`
+		if _, err := ParseTauriCapabilityJSON([]byte(body)); err != nil {
+			t.Errorf("identifier %q rejected: %v", id, err)
+		}
+	}
+}

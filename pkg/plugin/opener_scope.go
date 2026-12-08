@@ -3,8 +3,10 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -50,19 +52,46 @@ func (e openerScopeEntry) urlMatches(rawURL, with string) bool {
 	return e.URL != nil && matchGlobComponent(*e.URL, rawURL, false) && e.appMatches(with)
 }
 
+// normalizeScopeURL returns the URL with a lowercase scheme and host and
+// without the scheme's default port, so scope entries cannot be sidestepped
+// with "https://EVIL.example" or "https://evil.example:443". Upstream matches
+// the raw string; normalizing is strictly safer for deny entries and does not
+// widen allow entries beyond the same host.
+func normalizeScopeURL(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return rawURL
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
+		port = ""
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if port != "" {
+		host += ":" + port
+	}
+	u.Host = host
+	return u.String()
+}
+
 // enforceOpenerURLScope applies the capability scope of plugin:opener|open_url.
 func enforceOpenerURLScope(ctx context.Context, rawURL, with string) error {
 	scope, ok := ipc.CommandScopeFromContext(ctx)
 	if !ok {
 		return nil
 	}
+	normalized := normalizeScopeURL(rawURL)
 	for _, e := range decodeOpenerScope(scope.Deny) {
-		if e.urlMatches(rawURL, with) {
+		if e.urlMatches(normalized, with) || e.urlMatches(rawURL, with) {
 			return codedErrf(ErrCodePermissionDenied, "Not allowed to open url %s%s", rawURL, withSuffix(with))
 		}
 	}
 	for _, e := range decodeOpenerScope(scope.Allow) {
-		if e.urlMatches(rawURL, with) {
+		if e.urlMatches(normalized, with) {
 			return nil
 		}
 	}
@@ -86,25 +115,31 @@ func enforceOpenerPathScope(ctx context.Context, resolver BaseDirResolver, path,
 	if err != nil {
 		return codedErrf(ErrCodeInvalidArgs, "resolve path %q: %v", path, err)
 	}
-	deny := scopePathPatterns(resolver, scope.Deny)
-	allow := scopePathPatterns(resolver, scope.Allow)
+	// Deny entries block the path whatever the application (like upstream).
 	leadingDot := runtime.GOOS != "windows"
 	forbidden := false
-	for _, pat := range deny {
+	for _, pat := range scopePathPatterns(resolver, scope.Deny) {
 		if fsGlobMatch(pat, filepath.ToSlash(resolved), leadingDot) || fsGlobMatch(pat, filepath.ToSlash(filepath.Clean(abs)), leadingDot) {
 			forbidden = true
 		}
 	}
-	allowedPath := false
-	for _, pat := range allow {
-		if fsGlobMatch(pat, filepath.ToSlash(resolved), leadingDot) {
-			allowedPath = true
-		}
-	}
-	programOK := false
+	// The path and the application must be allowed by the same entry.
+	// Upstream checks them independently (any path entry + any app entry),
+	// which lets {"path": "$DOWNLOAD/**"} plus {"path": "help.pdf", "app":
+	// "Terminal"} open any download with Terminal; pairing them is stricter.
+	allowedPath, programOK := false, false
 	for _, e := range decodeOpenerScope(scope.Allow) {
-		if e.Path != nil && e.appMatches(with) {
-			programOK = true
+		if e.Path == nil || !e.appMatches(with) {
+			continue
+		}
+		raw, err := json.Marshal(map[string]string{"path": *e.Path})
+		if err != nil {
+			continue
+		}
+		for _, pat := range scopePathPatterns(resolver, []json.RawMessage{raw}) {
+			if fsGlobMatch(pat, filepath.ToSlash(resolved), leadingDot) {
+				allowedPath, programOK = true, true
+			}
 		}
 	}
 	if forbidden || !allowedPath || !programOK {

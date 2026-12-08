@@ -33,6 +33,11 @@ type CapabilityRule struct {
 	// plugin (keyed by Tauri plugin name, e.g. "fs") for callers matched by
 	// this rule.
 	GlobalScopes map[string]*CommandScope `json:"globalScopes,omitempty"`
+	// Local makes the rule match the application's own content (the
+	// policy's effective local origins, evaluated at authorization time) in
+	// addition to AllowedOrigins, like a Tauri capability with local: true.
+	// AllowedOrigins then lists remote origins only.
+	Local bool `json:"local,omitempty"`
 }
 
 // IPCPolicy enforces per-window and per-origin IPC isolation across WebView bridge
@@ -137,6 +142,20 @@ func (p *IPCPolicy) AllowsRemoteOrigin(windowLabel, origin, pageURL string) bool
 	return false
 }
 
+// ruleMatchesOrigin reports whether rule r applies to (origin, pageURL). A
+// non-Local rule without AllowedOrigins applies to every origin (hand-written
+// policies); a Local rule applies to the policy's local origins and to its
+// AllowedOrigins.
+func (p *IPCPolicy) ruleMatchesOrigin(r CapabilityRule, origin, pageURL string) bool {
+	if r.Local {
+		if p.IsLocalOrigin(origin, pageURL) {
+			return true
+		}
+		return len(r.AllowedOrigins) > 0 && MatchOriginList(r.AllowedOrigins, origin, pageURL)
+	}
+	return len(r.AllowedOrigins) == 0 || MatchOriginList(r.AllowedOrigins, origin, pageURL)
+}
+
 // AuthorizeOrigin rejects calls coming from a remote (non-local) origin unless
 // a capability rule for windowLabel explicitly allows that origin. This gate
 // applies even when no policy is configured, matching Tauri where remote
@@ -188,6 +207,7 @@ func (p *IPCPolicy) Clone() *IPCPolicy {
 				DeniedCommands:      append([]string(nil), r.DeniedCommands...),
 				AllowGlobalBridge:   r.AllowGlobalBridge,
 				DisableGlobalBridge: r.DisableGlobalBridge,
+				Local:               r.Local,
 			}
 			for _, sc := range r.Scopes {
 				cp.Rules[i].Scopes = append(cp.Rules[i].Scopes, ScopedCommands{
@@ -277,10 +297,14 @@ func (p *IPCPolicy) AllowedOriginsForWindow(windowLabel string) (origins []strin
 			continue
 		}
 		hasMatchingRule = true
-		if len(r.AllowedOrigins) == 0 {
+		if len(r.AllowedOrigins) == 0 && !r.Local {
 			return nil, false
 		}
-		for _, o := range r.AllowedOrigins {
+		ruleOrigins := r.AllowedOrigins
+		if r.Local {
+			ruleOrigins = append(append([]string(nil), p.localOrigins()...), r.AllowedOrigins...)
+		}
+		for _, o := range ruleOrigins {
 			trimmed := strings.TrimSpace(o)
 			if trimmed == "" {
 				continue
@@ -339,7 +363,7 @@ func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*
 			continue
 		}
 		matchedWindow = true
-		if len(r.AllowedOrigins) > 0 && !MatchOriginList(r.AllowedOrigins, effOrigin, pageURL) {
+		if !p.ruleMatchesOrigin(r, origin, pageURL) {
 			continue
 		}
 		matchedOrigin = true
@@ -436,6 +460,12 @@ func MatchOrigin(pattern, origin, pageURL string) bool {
 	}
 
 	patScheme := strings.ToLower(patURL.Scheme)
+	if patScheme != "file" && patURL.Host == "" {
+		// Opaque origins (about:blank, data:...) only ever match exactly;
+		// otherwise about:blank would match every about: origin, including
+		// sandboxed about:srcdoc frames.
+		return effOrigin != "" && strings.EqualFold(pat, effOrigin)
+	}
 	if patScheme == "file" {
 		if strings.EqualFold(effOrigin, "file://") {
 			if patURL.Path == "" || patURL.Path == "/" || patURL.Path == "/*" {
@@ -465,6 +495,10 @@ func MatchOrigin(pattern, origin, pageURL string) bool {
 
 	patHost := strings.ToLower(patURL.Hostname())
 	callerHost := strings.ToLower(callerURL.Hostname())
+	if callerHost == "" {
+		// Opaque callers (about:srcdoc, data:, blob:) never match a host pattern.
+		return false
+	}
 	if !matchHostPattern(patHost, callerHost) {
 		return false
 	}
@@ -703,10 +737,10 @@ func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) 
 
 	targets := normalizeCleanStrings(append(append([]string(nil), raw.Windows...), raw.Webviews...))
 
+	// Local origins are not copied into the rule: they are resolved from the
+	// policy at authorization time, so IPCPolicy.LocalOrigins can narrow them.
+	local := raw.Local == nil || *raw.Local
 	var allowedOrigins []string
-	if raw.Local == nil || *raw.Local {
-		allowedOrigins = append(allowedOrigins, DefaultLocalOrigins...)
-	}
 	if raw.Remote != nil {
 		for _, u := range raw.Remote.URLs {
 			if trimmed := strings.TrimSpace(u); trimmed != "" {
@@ -747,13 +781,14 @@ func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) 
 	// A capability without any target, without any origin, or for another
 	// platform must not match anything: leave Windows empty and drop origins
 	// so the rule can never authorize a call.
-	if len(targets) == 0 || len(allowedOrigins) == 0 || !platformListIncludesCurrent(raw.Platforms) {
+	if len(targets) == 0 || (!local && len(allowedOrigins) == 0) || !platformListIncludesCurrent(raw.Platforms) {
 		rule.Windows = nil
 		rule.AllowedOrigins = nil
 		rule.AllowGlobalBridge = false
 		return rule, appACL, nil
 	}
 	rule.Windows = targets
+	rule.Local = local
 	rule.AllowedOrigins = allowedOrigins
 	rule.AllowGlobalBridge = len(rule.AllowedCommands) > 0
 	return rule, appACL, nil

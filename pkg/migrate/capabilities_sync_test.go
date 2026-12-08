@@ -74,3 +74,57 @@ func TestSyncCapabilitiesAndMainEnforcesThem(t *testing.T) {
 		}
 	}
 }
+
+// Regression (review of #12, finding 5): re-running migrate only copied and
+// overwrote, so a capability deleted (revoked) from src-tauri/capabilities was
+// still embedded and enforced by the migrated binary.
+func TestSyncCapabilitiesRemovesRevokedCapabilities(t *testing.T) {
+	src := t.TempDir()
+	out := t.TempDir()
+	capDir := filepath.Join(src, "capabilities")
+	if err := os.MkdirAll(capDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(capDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("default.json", `{"identifier":"default","windows":["main"],"permissions":["core:default"]}`)
+	write("admin.json", `{"identifier":"admin","windows":["main"],"permissions":["fs:allow-write-file"]}`)
+	if _, _, err := SyncCapabilities(src, out); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(capDir, "admin.json")); err != nil {
+		t.Fatal(err)
+	}
+	_, warnings, err := SyncCapabilities(src, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "admin.json") {
+		t.Fatalf("revocation must be reported: %v", warnings)
+	}
+	if _, err := os.Stat(filepath.Join(out, "capabilities", "admin.json")); !os.IsNotExist(err) {
+		t.Fatalf("revoked capability still present: %v", err)
+	}
+	pol, err := ipc.ParseTauriCapabilitiesFS(os.DirFS(out), "capabilities")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pol.Authorize("main", "gouri://localhost", "", "plugin:fs|write_file"); err == nil {
+		t.Fatal("revoked fs:allow-write-file is still granted")
+	}
+
+	// Removing the whole directory revokes everything that was synced.
+	if err := os.RemoveAll(capDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := SyncCapabilities(src, out); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := capabilityFileNames(filepath.Join(out, "capabilities")); len(left) != 0 {
+		t.Fatalf("capabilities left after the source directory was removed: %v", left)
+	}
+}
