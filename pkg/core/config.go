@@ -41,6 +41,10 @@ type PluginsConfig struct {
 type UpdaterPluginConfig struct {
 	PubKey    string   `json:"pubkey,omitempty"`
 	Endpoints []string `json:"endpoints,omitempty"`
+	// RequireSignedVersion rejects update signatures that record no version.
+	RequireSignedVersion bool `json:"requireSignedVersion,omitempty"`
+	// AllowDowngrades accepts any update version other than the running one.
+	AllowDowngrades bool `json:"allowDowngrades,omitempty"`
 }
 
 // BundleConfig configures application bundle resources such as icons, native frameworks,

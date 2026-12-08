@@ -35,6 +35,60 @@ func differentVersion(current string, update UpdateInfo) bool {
 	return CompareVersions(update.Version, current) != 0
 }
 
+// WithRequireSignedVersion rejects update signatures whose trusted comment records no
+// version, like tauri-plugin-updater's requireSignedVersion. Signatures from releases
+// signed before the signer recorded versions are then refused, so re-sign those first.
+// A version that is recorded is always compared with the announced one.
+func WithRequireSignedVersion(required bool) Option {
+	return func(p *Plugin) {
+		p.requireSignedVersion = required
+	}
+}
+
+// SignedVersion returns the "version:" field of a Minisign trusted comment, which
+// signers write as tab-separated key:value pairs ("timestamp:1700000000\tfile:app.tar.gz\tversion:1.2.3").
+func SignedVersion(trustedComment string) (string, bool) {
+	for _, field := range strings.Split(trustedComment, "\t") {
+		if v, ok := strings.CutPrefix(field, "version:"); ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// verifySignedVersion binds the announced version to the signed artifact, as
+// tauri-plugin-updater's verify_signed_version does. The manifest is not signed, so
+// without this an endpoint could announce a new version for an older signed artifact.
+// Call it only after the signature (including its global signature) verified.
+func verifySignedVersion(signature, announced string, require bool) error {
+	sig, err := ParseMinisignSignature(signature)
+	if err != nil {
+		return err
+	}
+	signed, ok := SignedVersion(sig.TrustedComment)
+	if !ok {
+		if require {
+			return fmt.Errorf("%s: signature records no version; update %q cannot be bound to the signed artifact (re-sign the release with its version)", ErrCodeSignatureInvalid, announced)
+		}
+		return nil
+	}
+	match := signed == announced
+	if ValidateVersion(signed) == nil && ValidateVersion(announced) == nil {
+		match = CompareVersions(signed, announced) == 0 && buildMetadata(signed) == buildMetadata(announced)
+	}
+	if !match {
+		return fmt.Errorf("%s: artifact was signed for version %q but the update announces %q", ErrCodeSignatureInvalid, signed, announced)
+	}
+	return nil
+}
+
+func buildMetadata(v string) string {
+	if i := strings.IndexByte(v, '+'); i >= 0 {
+		return v[i+1:]
+	}
+	return ""
+}
+
 // ValidateVersion reports whether v is a SemVer 2.0.0 version. A leading "v" is
 // accepted, as tauri-plugin-updater strips it from manifest versions before parsing.
 func ValidateVersion(v string) error {
@@ -112,6 +166,9 @@ func (p *Plugin) acceptVersion(cmp VersionComparator, info UpdateInfo) error {
 	}
 	if cmp == nil {
 		cmp = p.comparator
+	}
+	if cmp == nil && p.allowDowngrades {
+		cmp = differentVersion
 	}
 	if cmp == nil {
 		cmp = newerOnly
