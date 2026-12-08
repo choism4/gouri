@@ -91,6 +91,15 @@ type UpdaterPluginConfig struct {
 	RequireSignedVersion bool `json:"requireSignedVersion,omitempty"`
 	// AllowDowngrades accepts any update version other than the running one.
 	AllowDowngrades bool `json:"allowDowngrades,omitempty"`
+	// Windows configures the Windows installer run by the updater.
+	Windows *UpdaterWindowsConfig `json:"windows,omitempty"`
+}
+
+// UpdaterWindowsConfig mirrors tauri-plugin-updater's plugins.updater.windows.
+type UpdaterWindowsConfig struct {
+	// InstallMode is "passive" (default), "basicUi" or "quiet".
+	InstallMode   string   `json:"installMode,omitempty"`
+	InstallerArgs []string `json:"installerArgs,omitempty"`
 }
 
 // BundleConfig configures application bundle resources such as icons, native frameworks,

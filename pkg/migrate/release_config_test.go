@@ -49,6 +49,7 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 			"updater": {
 				"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk=",
 				"requireSignedVersion": true,
+				"windows": {"installMode": "quiet", "installerArgs": ["/D=C:\\App"]},
 				"endpoints": [
 					"https://releases.example.com/{{target}}/{{arch}}/{{current_version}}"
 				]
@@ -124,6 +125,9 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 		t.Fatalf("Updater.PubKey = %q", parsed.Plugins.Updater.PubKey)
 	}
 	wantEndpoints := []string{"https://releases.example.com/{{target}}/{{arch}}/{{current_version}}"}
+	if w := parsed.Plugins.Updater.Windows; w == nil || w.InstallMode != "quiet" || len(w.InstallerArgs) != 1 || w.InstallerArgs[0] != `/D=C:\App` {
+		t.Fatalf("Updater.Windows = %+v", parsed.Plugins.Updater.Windows)
+	}
 	if !parsed.Plugins.Updater.RequireSignedVersion || parsed.Plugins.Updater.AllowDowngrades {
 		t.Fatalf("Updater RequireSignedVersion/AllowDowngrades = %v/%v, want true/false", parsed.Plugins.Updater.RequireSignedVersion, parsed.Plugins.Updater.AllowDowngrades)
 	}
@@ -150,6 +154,7 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 		`Endpoints:            cfg.Plugins.Updater.Endpoints`,
 		`RequireSignedVersion: cfg.Plugins.Updater.RequireSignedVersion`,
 		`AllowDowngrades:      cfg.Plugins.Updater.AllowDowngrades`,
+		`updater.WithWindowsConfig(updater.WindowsConfig{`,
 		`updater.CurrentAppBundlePath()`,
 		`updater.NewBundleInstaller(bundlePath, true)`,
 		`updaterPlugin.RegisterOnRouter(router)`,
