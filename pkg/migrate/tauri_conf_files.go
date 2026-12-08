@@ -163,7 +163,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"macOS": tauriMacOSBundleSpec,
 	})},
 	"plugins": {Children: map[string]*tauriKeySpec{
-		"updater":   {Children: keys("pubkey", "endpoints")},
+		"updater":   {Children: keys("pubkey", "endpoints", "requireSignedVersion", "allowDowngrades")},
 		"deep-link": {Children: keys("desktop")},
 	}},
 	// Tauri v1 fallbacks.
@@ -172,7 +172,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"bundle": {Children: withChildren(keys("identifier", "icon", "resources"), map[string]*tauriKeySpec{
 			"macOS": tauriMacOSBundleSpec,
 		})},
-		"updater":  {Children: keys("pubkey", "endpoints")},
+		"updater":  {Children: keys("pubkey", "endpoints", "requireSignedVersion", "allowDowngrades")},
 		"windows":  {Elem: tauriWindowSpec},
 		"security": {Children: keys("csp")},
 	}},

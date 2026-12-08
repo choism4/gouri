@@ -217,3 +217,31 @@ func TestTranslateConfigDetectsSrcTauriInfoPlistAndArrayResources(t *testing.T) 
 		t.Fatalf("on-disk InfoPlist mismatch: %+v", onDisk.Bundle.MacOS)
 	}
 }
+
+// The updater keys migrate translates must not also be reported as untranslated,
+// for the Tauri v2 plugins.updater block and the v1 tauri.updater block alike.
+func TestTranslateConfigUpdaterVersionKeysAreNotReportedAsUntranslated(t *testing.T) {
+	for name, conf := range map[string]string{
+		"v2": `{"identifier":"com.example.app","plugins":{"updater":{"pubkey":"a2V5","endpoints":["https://example.com/u"],"requireSignedVersion":true,"allowDowngrades":true}}}`,
+		"v1": `{"tauri":{"bundle":{"identifier":"com.example.app"},"updater":{"pubkey":"a2V5","endpoints":["https://example.com/u"],"requireSignedVersion":true,"allowDowngrades":true}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, confBytes, warnings, err := TranslateConfigBytesWithJSON([]byte(conf), "fallback")
+			if err != nil {
+				t.Fatalf("TranslateConfigBytesWithJSON() failed: %v", err)
+			}
+			for _, w := range warnings {
+				if strings.Contains(w, "requireSignedVersion") || strings.Contains(w, "allowDowngrades") {
+					t.Errorf("translated updater key reported as untranslated: %s", w)
+				}
+			}
+			parsed, err := core.ParseConfig(confBytes)
+			if err != nil {
+				t.Fatalf("core.ParseConfig() failed: %v", err)
+			}
+			if parsed.Plugins.Updater == nil || !parsed.Plugins.Updater.RequireSignedVersion || !parsed.Plugins.Updater.AllowDowngrades {
+				t.Fatalf("updater = %+v, want requireSignedVersion and allowDowngrades both true", parsed.Plugins.Updater)
+			}
+		})
+	}
+}
