@@ -86,6 +86,11 @@ jobs:
             exit 1
           fi
 
+      - name: Windows runtime and plugin tests (real Win32 + WebView2 on the runner desktop)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: CGO_ENABLED=0 go test -race=false -count=1 -timeout 15m ./pkg/runtime/windows/... ./pkg/plugin/...
+
       - name: Cross-compile checks (darwin/arm64, linux/amd64, windows/amd64)
         shell: bash
         run: |

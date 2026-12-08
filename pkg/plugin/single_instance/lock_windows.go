@@ -77,23 +77,12 @@ func (g *Guard) Close() error {
 	var firstErr error
 	g.closeOnce.Do(func() {
 		g.closed.Store(true)
-		// Unblock any pending ConnectNamedPipe by dialing and closing the pipe once.
-		if p, err := syscall.UTF16PtrFromString(g.pipePath); err == nil {
-			h, err := syscall.CreateFile(
-				p,
-				syscall.GENERIC_READ|syscall.GENERIC_WRITE,
-				0,
-				nil,
-				syscall.OPEN_EXISTING,
-				0,
-				0,
-			)
-			if err == nil && h != syscall.InvalidHandle {
-				_ = syscall.CloseHandle(h)
-			}
-		}
-		if g.done != nil {
-			<-g.done
+		// Wake the listener blocked in ConnectNamedPipe. A single dial is not
+		// enough: while a second instance is being served every pipe instance is
+		// busy (the dial fails with ERROR_PIPE_BUSY), and the listener then opens a
+		// fresh instance and blocks again. Keep dialing until it has exited.
+		if g.done != nil && !g.wakeListener(closeListenerTimeout) {
+			firstErr = fmt.Errorf("single_instance: named pipe listener %q did not stop within %s", g.pipePath, closeListenerTimeout)
 		}
 		if g.lockFile != nil {
 			var ov syscall.Overlapped
@@ -110,6 +99,29 @@ func (g *Guard) Close() error {
 		}
 	})
 	return firstErr
+}
+
+const closeListenerTimeout = 5 * time.Second
+
+func (g *Guard) wakeListener(timeout time.Duration) bool {
+	namePtr, err := syscall.UTF16PtrFromString(g.pipePath)
+	if err != nil {
+		return false
+	}
+	deadline := time.After(timeout)
+	for {
+		h, err := syscall.CreateFile(namePtr, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+		if err == nil {
+			_ = syscall.CloseHandle(h)
+		}
+		select {
+		case <-g.done:
+			return true
+		case <-deadline:
+			return false
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 }
 
 func acquirePlatform(identifier string, cfg config) (*Guard, bool, error) {

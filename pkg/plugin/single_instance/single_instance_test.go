@@ -206,3 +206,50 @@ func TestSingleInstanceRegisterAndAcquire(t *testing.T) {
 		t.Fatal("expected error for RegisterAndAcquire(nil)")
 	}
 }
+
+// Closing the primary while it is still serving a second instance must not hang:
+// the listener has to be woken even though the pipe/socket is busy at that moment.
+func TestSingleInstanceCloseWhileServingSecondInstance(t *testing.T) {
+	dir := t.TempDir()
+	id := "com.example.gouri.singleinstance.closebusy"
+
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	primaryGuard, primary, err := single_instance.Acquire(
+		id,
+		single_instance.WithDir(dir),
+		single_instance.WithOnSecondInstance(func([]string, string) {
+			entered <- struct{}{}
+			<-release
+		}),
+	)
+	if err != nil || !primary {
+		t.Fatalf("primary Acquire() = (%v, %v)", primary, err)
+	}
+
+	go func() {
+		_, _, _ = single_instance.Acquire(id, single_instance.WithDir(dir), single_instance.WithDialTimeout(2*time.Second))
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("second instance never reached the primary")
+	}
+
+	closed := make(chan error, 1)
+	go func() { closed <- primaryGuard.Close() }()
+	time.Sleep(100 * time.Millisecond) // Close is now racing the busy listener
+	close(release)
+
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Guard.Close() hung while a second instance was being served")
+	}
+
+	next, nextPrimary, err := single_instance.Acquire(id, single_instance.WithDir(dir))
+	if err != nil || !nextPrimary {
+		t.Fatalf("re-Acquire() after Close = (%v, %v)", nextPrimary, err)
+	}
+	_ = next.Close()
+}
