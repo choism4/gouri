@@ -72,6 +72,7 @@ func startRuntimeWindowFull(t *testing.T, label string) (*winrt.App, *winrt.Wind
 // (always 0 there), so the bar was never attached, and WM_COMMAND from a menu bar
 // was not routed anywhere, so clicks were lost.
 func TestWindowsWindowMenuAttachesAndDispatchesCommands(t *testing.T) {
+	guitest.Require(t)
 	_, hwnd := startRuntimeWindow(t, "menu-e2e")
 
 	item := NewMenuItem(MenuItemOptions{ID: "save", Text: "Save", Accelerator: "Ctrl+S"})
@@ -124,6 +125,7 @@ func TestWindowsWindowMenuAttachesAndDispatchesCommands(t *testing.T) {
 // Regression: App.SetMenu stored the declarative menu and returned nil without ever
 // building a menu bar on Windows.
 func TestWindowsCoreSetMenuBuildsBarAndRoutesHandler(t *testing.T) {
+	guitest.Require(t)
 	app, hwnd := startRuntimeWindow(t, "core-menu-e2e")
 	ids := make(chan string, 2)
 	winrt.WithMenuHandler(func(id string) { ids <- id })(app)

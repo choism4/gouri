@@ -60,6 +60,7 @@ func TestIconBitsFromImageBGRAAndMask(t *testing.T) {
 // message and the thread pumped no messages, so clicks never produced events or
 // menus. SetIcon was a no-op that reported success.
 func TestWindowsTrayRoutesCallbacksAndAppliesIcons(t *testing.T) {
+	guitest.Require(t)
 	requireWindowsE2E(t)
 	b := defaultBackend().(*windowsBackend)
 	icon, err := New(Options{ID: "e2e-tray", Tooltip: "Gouri E2E", Icon: testPNG(t, 32, 32, color.NRGBA{R: 200, A: 255}), Backend: b})
@@ -116,6 +117,7 @@ func TestWindowsTrayRoutesCallbacksAndAppliesIcons(t *testing.T) {
 // Regression: after Explorer restarts every notify icon is gone; nothing listened for
 // the "TaskbarCreated" broadcast, so the tray icon vanished for the rest of the run.
 func TestWindowsTrayReaddsIconAfterTaskbarCreated(t *testing.T) {
+	guitest.Require(t)
 	requireWindowsE2E(t)
 	b := defaultBackend().(*windowsBackend)
 	icon, err := New(Options{ID: "e2e-tray-restart", Tooltip: "restart", Backend: b})
