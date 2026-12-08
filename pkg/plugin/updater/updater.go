@@ -97,6 +97,8 @@ type Config struct {
 	RequireSignedVersion bool `json:"requireSignedVersion,omitempty"`
 	// AllowDowngrades makes every check behave like check({ allowDowngrades: true }).
 	AllowDowngrades bool `json:"allowDowngrades,omitempty"`
+	// Windows sets the installer mode and extra installer arguments.
+	Windows *WindowsConfig `json:"windows,omitempty"`
 }
 
 // Update pairs an UpdateInfo descriptor with an optional Minisign PublicKey override
@@ -291,6 +293,9 @@ func WithConfig(cfg Config) Option {
 		if cfg.AllowDowngrades {
 			p.allowDowngrades = true
 		}
+		if cfg.Windows != nil {
+			p.windows = *cfg.Windows
+		}
 	}
 }
 
@@ -340,6 +345,7 @@ type Plugin struct {
 
 	requireSignedVersion bool
 	allowDowngrades      bool
+	windows              WindowsConfig
 
 	mu      sync.Mutex
 	app     core.App
@@ -747,11 +753,11 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	if installer == nil {
 		if !verified {
 			// WithoutSignatureVerification is only for embedders whose installer checks
-			// authenticity itself; the built-in installer would replace the running app
-			// with an archive nobody verified.
+			// authenticity itself; the built-in installers (which on Windows and Linux run
+			// elevated) would install an archive nobody verified.
 			return fmt.Errorf("%s: update %q was downloaded without signature verification; the built-in installer only installs signed updates (provide updater.WithInstaller that verifies the artifact)", plugin.ErrCodeUnsupported, info.Version)
 		}
-		installer = defaultInstallerFunc()
+		installer = defaultInstallerFunc(p)
 	}
 	if installer == nil {
 		return fmt.Errorf("%s: no update installer configured for this platform (use updater.WithInstaller)", plugin.ErrCodeUnsupported)
@@ -768,15 +774,16 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	return nil
 }
 
-// defaultInstallerFunc is defaultInstaller; tests replace it.
-var defaultInstallerFunc = defaultInstaller
+// defaultInstallerFunc is (*Plugin).defaultInstaller; tests replace it.
+var defaultInstallerFunc = (*Plugin).defaultInstaller
 
-// defaultInstaller mirrors Tauri's macOS updater, which replaces the running .app
-// bundle in place (the app relaunches via process.relaunch()). Elsewhere, or when not
-// running from a bundle, there is no safe default and Install reports an error.
-func defaultInstaller() InstallerFunc {
+// defaultInstaller mirrors tauri-plugin-updater's per-platform install: on macOS the
+// running .app bundle is replaced in place (the app relaunches via process.relaunch());
+// on Windows the NSIS or MSI installer runs and the app exits; on Linux the AppImage is
+// replaced or the .deb/.rpm installed. Without one Install reports ERR_UNSUPPORTED.
+func (p *Plugin) defaultInstaller() InstallerFunc {
 	if runtime.GOOS != "darwin" {
-		return nil
+		return platformInstaller(p)
 	}
 	bundle := CurrentAppBundlePath()
 	if bundle == "" {

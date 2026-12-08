@@ -49,6 +49,7 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 			"updater": {
 				"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk=",
 				"requireSignedVersion": true,
+				"windows": {"installMode": "quiet", "installerArgs": ["/D=C:\\App"]},
 				"endpoints": [
 					"https://releases.example.com/{{target}}/{{arch}}/{{current_version}}"
 				]
@@ -124,6 +125,9 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 		t.Fatalf("Updater.PubKey = %q", parsed.Plugins.Updater.PubKey)
 	}
 	wantEndpoints := []string{"https://releases.example.com/{{target}}/{{arch}}/{{current_version}}"}
+	if w := parsed.Plugins.Updater.Windows; w == nil || w.InstallMode != "quiet" || len(w.InstallerArgs) != 1 || w.InstallerArgs[0] != `/D=C:\App` {
+		t.Fatalf("Updater.Windows = %+v", parsed.Plugins.Updater.Windows)
+	}
 	if !parsed.Plugins.Updater.RequireSignedVersion || parsed.Plugins.Updater.AllowDowngrades {
 		t.Fatalf("Updater RequireSignedVersion/AllowDowngrades = %v/%v, want true/false", parsed.Plugins.Updater.RequireSignedVersion, parsed.Plugins.Updater.AllowDowngrades)
 	}
@@ -150,6 +154,7 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 		`Endpoints:            cfg.Plugins.Updater.Endpoints`,
 		`RequireSignedVersion: cfg.Plugins.Updater.RequireSignedVersion`,
 		`AllowDowngrades:      cfg.Plugins.Updater.AllowDowngrades`,
+		`updater.WithWindowsConfig(updater.WindowsConfig{`,
 		`updater.CurrentAppBundlePath()`,
 		`updater.NewBundleInstaller(bundlePath, true)`,
 		`updaterPlugin.RegisterOnRouter(router)`,
@@ -215,5 +220,43 @@ func TestTranslateConfigDetectsSrcTauriInfoPlistAndArrayResources(t *testing.T) 
 	}
 	if onDisk.Bundle.MacOS == nil || onDisk.Bundle.MacOS.InfoPlist == nil || onDisk.Bundle.MacOS.InfoPlist.Path != "../src-tauri/Info.plist" {
 		t.Fatalf("on-disk InfoPlist mismatch: %+v", onDisk.Bundle.MacOS)
+	}
+}
+
+// Every updater key migrate translates must not also be reported as untranslated,
+// for the Tauri v2 plugins.updater block and the v1 tauri.updater block alike, while
+// a key it does not translate is still reported.
+func TestTranslateConfigUpdaterKeysAreNotReportedAsUntranslated(t *testing.T) {
+	const updater = `{"pubkey":"a2V5","endpoints":["https://example.com/u"],"requireSignedVersion":true,"allowDowngrades":true,` +
+		`"windows":{"installMode":"quiet","installerArgs":["/D=C:\\App"],"unknownWindowsKey":true}}`
+	for name, conf := range map[string]struct{ json, prefix string }{
+		"v2": {`{"identifier":"com.example.app","plugins":{"updater":` + updater + `}}`, "plugins.updater."},
+		"v1": {`{"tauri":{"bundle":{"identifier":"com.example.app"},"updater":` + updater + `}}`, "tauri.updater."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, confBytes, warnings, err := TranslateConfigBytesWithJSON([]byte(conf.json), "fallback")
+			if err != nil {
+				t.Fatalf("TranslateConfigBytesWithJSON() failed: %v", err)
+			}
+			var updaterWarnings []string
+			for _, w := range warnings {
+				if strings.Contains(w, conf.prefix) {
+					updaterWarnings = append(updaterWarnings, w)
+				}
+			}
+			want := conf.prefix + "windows.unknownWindowsKey is not supported"
+			if len(updaterWarnings) != 1 || !strings.Contains(updaterWarnings[0], want) {
+				t.Fatalf("updater warnings = %q, want only one containing %q", updaterWarnings, want)
+			}
+			parsed, err := core.ParseConfig(confBytes)
+			if err != nil {
+				t.Fatalf("core.ParseConfig() failed: %v", err)
+			}
+			u := parsed.Plugins.Updater
+			if u == nil || !u.RequireSignedVersion || !u.AllowDowngrades || u.Windows == nil ||
+				u.Windows.InstallMode != "quiet" || len(u.Windows.InstallerArgs) != 1 {
+				t.Fatalf("updater = %+v, want every key translated", u)
+			}
+		})
 	}
 }

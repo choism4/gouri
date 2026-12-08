@@ -348,7 +348,8 @@ func TestInstallWithoutInstallerIsAnError(t *testing.T) {
 	if _, err := p.Download(context.Background(), rid, nil, nil); err != nil {
 		t.Fatalf("Download: %v", err)
 	}
-	// The test binary does not run from a .app bundle, so there is no default installer.
+	// An unverified download never reaches a built-in installer (and outside a .app
+	// bundle macOS has none), so this is ERR_UNSUPPORTED on every OS.
 	err := p.Install(context.Background(), rid)
 	if err == nil || !strings.Contains(err.Error(), "ERR_UNSUPPORTED") {
 		t.Fatalf("Install without an installer = %v, want ERR_UNSUPPORTED", err)

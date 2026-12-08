@@ -19,7 +19,7 @@ func TestUnsignedDownloadIsNotInstalledByTheBuiltInInstaller(t *testing.T) {
 
 	called := false
 	prev := defaultInstallerFunc
-	defaultInstallerFunc = func() InstallerFunc {
+	defaultInstallerFunc = func(*Plugin) InstallerFunc {
 		return func(context.Context, string, UpdateInfo) error {
 			called = true
 			return nil

@@ -53,6 +53,12 @@ func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, er
 				AllowDowngrades:      cfg.Plugins.Updater.AllowDowngrades,
 			}),
 		}
+		if w := cfg.Plugins.Updater.Windows; w != nil {
+			updaterOpts = append(updaterOpts, updater.WithWindowsConfig(updater.WindowsConfig{
+				InstallMode:   updater.WindowsInstallMode(w.InstallMode),
+				InstallerArgs: w.InstallerArgs,
+			}))
+		}
 		if bundlePath := updater.CurrentAppBundlePath(); bundlePath != "" {
 			updaterOpts = append(updaterOpts, updater.WithInstaller(updater.NewBundleInstaller(bundlePath, true)))
 		}
