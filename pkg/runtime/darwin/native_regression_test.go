@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
@@ -85,6 +86,7 @@ func runNativeChild(name string) int {
 // (for example NSZombieEnabled=YES) make use-after-free deterministic.
 func runNativeScenario(t *testing.T, name string, extraEnv ...string) {
 	t.Helper()
+	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
