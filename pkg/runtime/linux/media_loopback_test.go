@@ -1,3 +1,5 @@
+//go:build linux
+
 package linux
 
 import (
@@ -6,7 +8,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -242,6 +246,51 @@ func TestMediaBaseScriptOnlyOnAppOrigin(t *testing.T) {
 	}
 	if !strings.Contains(s, `"http://127.0.0.1:1/tok/"`) {
 		t.Fatalf("script does not carry the base:\n%s", s)
+	}
+}
+
+// A full-file request (no Range, as GStreamer's first request is) for a big
+// local file must stream: bounded memory, and never on the GTK main thread
+// (dispatch is not called for the built-in handler).
+func TestMediaLoopbackStreamsLargeFilesOffMainThread(t *testing.T) {
+	root := t.TempDir()
+	const size = 512 << 20
+	f, err := os.Create(filepath.Join(root, "big.mp4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	h := &assetProviderSchemeHandler{localRoots: makeLocalFileRoots([]string{root})}
+	var dispatched atomic.Int32
+	m := newMediaLoopback(nil, func() SchemeHandler { return h }, func(fn func()) { dispatched.Add(1); go fn() })
+	base, err := m.ensureStarted()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	runtime.GC()
+	var before runtime.MemStats
+	runtime.ReadMemStats(&before)
+	resp, err := http.Get(base + strings.TrimPrefix(filepath.ToSlash(filepath.Join(root, "big.mp4")), "/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if err != nil || n != size || resp.StatusCode != 200 {
+		t.Fatalf("GET = %d, %d bytes, err %v", resp.StatusCode, n, err)
+	}
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	if grew := after.TotalAlloc - before.TotalAlloc; grew > 64<<20 {
+		t.Fatalf("serving a %d MiB file allocated %d MiB; it must stream", size>>20, grew>>20)
+	}
+	if d := dispatched.Load(); d != 0 {
+		t.Fatalf("built-in handler request was dispatched to the main thread %d times", d)
 	}
 }
 

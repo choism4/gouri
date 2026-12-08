@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -72,11 +74,12 @@ func cspAllowMediaOrigin(csp, origin string) string {
 // This server is the narrow exception. It listens on a random loopback port,
 // requires a per-launch random token as the first path segment, refuses a
 // Host other than the listener (DNS rebinding) and an Origin/Referer other
-// than the app origin when either is sent, accepts only GET/HEAD, and answers
-// by running the request through the same gouri:// SchemeHandler that WebKit
-// would call (on the GTK main thread, with the Range header), so it serves
-// exactly what the scheme serves, under the same scope and ACL checks. Only
-// audio/video responses are passed on; anything else is refused.
+// than the app origin when either is sent, and accepts only GET/HEAD. It
+// serves exactly what the gouri:// scheme serves, under the same scope and
+// ACL checks: the built-in handler's local files are resolved with its own
+// checks and streamed off the GTK thread; any other request runs through the
+// registered SchemeHandler (an app handler on the GTK main thread, as WebKit
+// calls it, with the Range header). Only audio/video is passed on.
 type mediaLoopback struct {
 	// handler returns the current gouri:// SchemeHandler, or nil.
 	handler func() SchemeHandler
@@ -213,6 +216,12 @@ func (m *mediaLoopback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			headers[k] = strings.Join(vs, ", ")
 		}
 	}
+	if ap, ok := h.(*assetProviderSchemeHandler); ok {
+		m.serveBuiltin(w, r, ap, schemeURL, headers)
+		return
+	}
+	// An app-registered handler runs on the GTK main thread, as WebKit calls
+	// it; its response body is the handler's own, as on the scheme.
 	task := newLoopbackSchemeTask(schemeURL, r.Method, headers)
 	m.dispatch(func() { h.StartURLSchemeTask(task) })
 
@@ -233,6 +242,73 @@ func (m *mediaLoopback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeLoopbackResponse(w, r, task)
+}
+
+// serveBuiltin answers for the built-in gouri:// handler, which is plain Go
+// and needs no GTK thread. Local files are resolved with the handler's own
+// resolveLocalFile (same roots, traversal and symlink checks) and streamed
+// with http.ServeContent (Range, HEAD, conditional requests) instead of being
+// read into memory; anything else (embedded assets) goes through the handler
+// on this goroutine.
+func (m *mediaLoopback) serveBuiltin(w http.ResponseWriter, r *http.Request, ap *assetProviderSchemeHandler, schemeURL string, headers map[string]string) {
+	if len(ap.localRoots) > 0 {
+		filePath, _, handled, err := ap.resolveLocalFile(schemeURL)
+		if handled {
+			if err != nil {
+				writeLoopbackError(w, err)
+				return
+			}
+			mimeType := detectSchemeMIME(filePath, "")
+			if !isMediaMIME(mimeType) {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			f, err := os.Open(filePath)
+			if err != nil {
+				writeLoopbackError(w, err)
+				return
+			}
+			defer f.Close()
+			info, err := f.Stat()
+			if err != nil {
+				writeLoopbackError(w, err)
+				return
+			}
+			hdr := w.Header()
+			hdr.Set("Content-Type", mimeType)
+			hdr.Set("Cache-Control", "no-cache")
+			hdr.Set("Access-Control-Allow-Origin", appSchemeOrigin)
+			hdr.Set("Vary", "Origin")
+			hdr.Set("X-Content-Type-Options", "nosniff")
+			http.ServeContent(w, r, "", info.ModTime(), f)
+			return
+		}
+	}
+	task := newLoopbackSchemeTask(schemeURL, r.Method, headers)
+	ap.StartURLSchemeTask(task)
+	select {
+	case <-task.done:
+	case <-r.Context().Done():
+		return
+	}
+	if task.err != nil {
+		http.Error(w, "bad gateway", http.StatusBadGateway)
+		return
+	}
+	writeLoopbackResponse(w, r, task)
+}
+
+func writeLoopbackError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		http.Error(w, "not found", http.StatusNotFound)
+	case errors.Is(err, fs.ErrPermission):
+		http.Error(w, "forbidden", http.StatusForbidden)
+	case errors.Is(err, fs.ErrInvalid):
+		http.Error(w, "bad request", http.StatusBadRequest)
+	default:
+		http.Error(w, "internal error", http.StatusInternalServerError)
+	}
 }
 
 // writeLoopbackResponse passes a handler response on: audio/video successes
