@@ -299,6 +299,10 @@ func TestDecodeICOLikeImageCrate(t *testing.T) {
 // pngHeader is a PNG with a signature, an IHDR, an empty IDAT and an IEND:
 // enough for a decoder to allocate the pixel buffer.
 func pngHeader(width, height uint32, bitDepth, colorType byte) []byte {
+	return pngHeaderInterlace(width, height, bitDepth, colorType, 0)
+}
+
+func pngHeaderInterlace(width, height uint32, bitDepth, colorType, interlace byte) []byte {
 	chunk := func(typ string, data []byte) []byte {
 		var b bytes.Buffer
 		_ = binary.Write(&b, binary.BigEndian, uint32(len(data)))
@@ -310,7 +314,7 @@ func pngHeader(width, height uint32, bitDepth, colorType byte) []byte {
 	ihdr := make([]byte, 13)
 	binary.BigEndian.PutUint32(ihdr[0:], width)
 	binary.BigEndian.PutUint32(ihdr[4:], height)
-	ihdr[8], ihdr[9] = bitDepth, colorType
+	ihdr[8], ihdr[9], ihdr[12] = bitDepth, colorType, interlace
 	out := append([]byte("\x89PNG\r\n\x1a\n"), chunk("IHDR", ihdr)...)
 	// An empty zlib stream: the decoder allocates the image when it reaches
 	// IDAT, then runs out of data.
@@ -382,5 +386,81 @@ func TestDecodeImageRefusesImagesOverTheAllocationLimit(t *testing.T) {
 	if _, err := p.table.ImageFromJS("main", json.RawMessage(`{"rgba":[0],"width":4294967295,"height":2}`)); err == nil ||
 		!strings.Contains(err.Error(), "Memory limit exceeded") {
 		t.Fatalf("JsImage rgba 4294967295x2: %v", err)
+	}
+}
+
+// jpegHeader is a JPEG with a start-of-frame of the given marker (0xC2 is
+// progressive) and component count, a start of scan, then end of image.
+func jpegHeader(sof byte, width, height uint16, components byte) []byte {
+	b := []byte{0xff, 0xd8, 0xff, sof}
+	length := 8 + 3*int(components)
+	b = append(b, byte(length>>8), byte(length), 8, byte(height>>8), byte(height), byte(width>>8), byte(width), components)
+	for c := byte(1); c <= components; c++ {
+		b = append(b, c, 0x11, 0)
+	}
+	// A DC-first start of scan over every component: image/jpeg allocates a
+	// progressive image's coefficient buffers here, before any entropy data.
+	b = append(b, 0xff, 0xda, 0, 6+2*components, components)
+	for c := byte(1); c <= components; c++ {
+		b = append(b, c, 0)
+	}
+	b = append(b, 0, 0, 0)
+	return append(b, 0xff, 0xd9)
+}
+
+// Regression: image/jpeg allocated a progressive image's coefficient buffers
+// from a 41-byte header (1.9 GB, 2.5 GB for CMYK). Tauri decodes only PNG and
+// ICO (image-png and image-ico), so every other format the image crate
+// recognizes is refused by its signature with the crate's error, and nothing
+// is decoded.
+func TestDecodeImageRefusesFormatsTauriDoesNotDecode(t *testing.T) {
+	for name, tc := range map[string]struct {
+		data   []byte
+		format string
+	}{
+		"progressive JPEG 16384x8192":      {jpegHeader(0xc2, 16384, 8192, 3), "Jpeg"},
+		"progressive CMYK JPEG 16384x8192": {jpegHeader(0xc2, 16384, 8192, 4), "Jpeg"},
+		"baseline JPEG":                    {jpegHeader(0xc0, 1, 1, 3), "Jpeg"},
+		"GIF":                              {[]byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;"), "Gif"},
+		"WebP":                             {[]byte("RIFF\x10\x00\x00\x00WEBPVP8 "), "WebP"},
+		"BMP":                              {[]byte("BM\x00\x00"), "Bmp"},
+	} {
+		var err error
+		if n := allocatedDuring(func() { _, err = DecodeImage(tc.data) }); n > 1<<20 {
+			t.Errorf("%s: allocated %d bytes", name, n)
+		}
+		want := "failed to process image: The image format " + tc.format + " is not supported"
+		if err == nil || err.Error() != want {
+			t.Errorf("%s: err = %v, want %q", name, err, want)
+		}
+	}
+	if _, err := DecodeImage([]byte("not an image")); err == nil ||
+		err.Error() != "failed to process image: The image format could not be determined" {
+		t.Fatalf("unknown bytes: %v", err)
+	}
+}
+
+// Regression: an interlaced (Adam7) 16-bit PNG under the limit by its image
+// buffer still peaked at 1.8 GB, because Go's decoder also holds the pass
+// images. Their size is counted, so a 6000x6000 16-bit interlaced PNG (288 MB
+// image + 288 MB of passes) is refused before decoding.
+func TestDecodeImageCountsInterlacePasses(t *testing.T) {
+	data := pngHeaderInterlace(6000, 6000, 16, 6, 1)
+	var err error
+	if n := allocatedDuring(func() { _, err = DecodeImage(data) }); n > 16<<20 {
+		t.Errorf("allocated %d bytes before failing", n)
+	}
+	if err == nil || !strings.Contains(err.Error(), "Memory limit exceeded") {
+		t.Fatalf("interlaced 16-bit 6000x6000: %v", err)
+	}
+	// A small interlaced PNG still decodes.
+	src := image.NewNRGBA64(image.Rect(0, 0, 3, 3))
+	src.SetNRGBA64(2, 2, color.NRGBA64{R: 0xffff, A: 0xffff})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeImage(buf.Bytes()); err != nil {
+		t.Fatalf("small PNG: %v", err)
 	}
 }

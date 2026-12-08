@@ -33,7 +33,7 @@ export class Image extends Resource {
 
   /**
    * Creates a new image using the provided bytes by inferring the file
-   * format: PNG and ICO as in Tauri, and JPEG and GIF as well.
+   * format. PNG and ICO are decoded, as in Tauri; other formats are refused.
    *
    * @param {number[] | Uint8Array | ArrayBuffer} bytes
    * @returns {Promise<Image>}

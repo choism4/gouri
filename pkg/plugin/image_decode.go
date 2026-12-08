@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	_ "image/gif"  // registered for image.Decode
-	_ "image/jpeg" // registered for image.Decode
 	"image/png"
 )
 
@@ -17,26 +15,88 @@ var (
 	icoSignature = []byte{0, 0, 1, 0}
 )
 
+// imageMagic is the image crate's MAGIC_BYTES table (guess_format): the
+// formats it recognizes by signature, with an optional mask (0 bits are
+// ignored).
+var imageMagic = []struct {
+	signature, mask []byte
+	format          string
+}{
+	{pngSignature, nil, "Png"},
+	{[]byte{0xff, 0xd8, 0xff}, nil, "Jpeg"},
+	{[]byte("GIF89a"), nil, "Gif"},
+	{[]byte("GIF87a"), nil, "Gif"},
+	{[]byte("RIFF\x00\x00\x00\x00WEBP"), []byte("\xff\xff\xff\xff\x00\x00\x00\x00"), "WebP"},
+	{[]byte("MM\x00*"), nil, "Tiff"},
+	{[]byte("II*\x00"), nil, "Tiff"},
+	{[]byte("DDS "), nil, "Dds"},
+	{[]byte("BM"), nil, "Bmp"},
+	{icoSignature, nil, "Ico"},
+	{[]byte("#?RADIANCE"), nil, "Hdr"},
+	{[]byte("\x00\x00\x00\x00ftypavif"), []byte("\xff\xff\x00\x00"), "Avif"},
+	{[]byte{0x76, 0x2f, 0x31, 0x01}, nil, "OpenExr"},
+	{[]byte("qoif"), nil, "Qoi"},
+	{[]byte("P1"), nil, "Pnm"},
+	{[]byte("P2"), nil, "Pnm"},
+	{[]byte("P3"), nil, "Pnm"},
+	{[]byte("P4"), nil, "Pnm"},
+	{[]byte("P5"), nil, "Pnm"},
+	{[]byte("P6"), nil, "Pnm"},
+	{[]byte("P7"), nil, "Pnm"},
+	{[]byte("farbfeld"), nil, "Farbfeld"},
+}
+
+// guessImageFormat is the image crate's guess_format: the first signature
+// that matches, or "".
+func guessImageFormat(data []byte) string {
+	for _, m := range imageMagic {
+		if m.mask == nil {
+			if bytes.HasPrefix(data, m.signature) {
+				return m.format
+			}
+			continue
+		}
+		if len(data) < len(m.signature) {
+			continue
+		}
+		match := true
+		for i, sig := range m.signature {
+			mask := byte(0xff)
+			if i < len(m.mask) {
+				mask = m.mask[i]
+			}
+			if data[i]&mask != sig {
+				match = false
+				break
+			}
+		}
+		if match {
+			return m.format
+		}
+	}
+	return ""
+}
+
 // DecodeImage decodes encoded image bytes into 8-bit RGBA, like Tauri's
-// Image::from_bytes (image::load_from_memory followed by into_rgba8). Tauri
-// apps decode PNG and ICO (the image-png and image-ico features); Gouri also
-// decodes JPEG and GIF, which the Go standard library reads. Errors read as
-// Tauri's "failed to process image: …".
+// Image::from_bytes (image::load_from_memory followed by into_rgba8) built
+// with Tauri's image-png and image-ico features: the format is guessed from
+// the image crate's signature table, PNG and ICO are decoded, and every other
+// recognized format fails with "The image format X is not supported".
+// Errors read as Tauri's "failed to process image: …".
 func DecodeImage(data []byte) (*Image, error) {
 	var (
 		img *Image
 		err error
 	)
-	switch {
-	case bytes.HasPrefix(data, icoSignature):
+	switch format := guessImageFormat(data); format {
+	case "Png":
+		img, err = decodePNG(data, false)
+	case "Ico":
 		img, err = decodeICO(data)
-	case bytes.HasPrefix(data, pngSignature):
-		img, err = decodeStdlib(data)
+	case "":
+		err = errors.New("The image format could not be determined")
 	default:
-		img, err = decodeStdlib(data)
-		if errors.Is(err, image.ErrFormat) {
-			err = errors.New("The image format could not be determined")
-		}
+		err = fmt.Errorf("The image format %s is not supported", format)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to process image: %w", err)
@@ -68,19 +128,17 @@ func CheckRGBASize(width, height uint32) error {
 	return checkImageAlloc(uint64(width), uint64(height), 4)
 }
 
-// decoderBytesPerPixel is how many bytes per pixel the Go decoder allocates
-// for the color model DecodeConfig reports.
-func decoderBytesPerPixel(m color.Model) uint64 {
+// pngBytesPerPixel is how many bytes per pixel Go's PNG decoder allocates
+// for the image it returns, by the color model DecodeConfig reports.
+func pngBytesPerPixel(m color.Model) uint64 {
 	switch m {
-	case color.GrayModel, color.AlphaModel:
+	case color.GrayModel:
 		return 1
-	case color.Gray16Model, color.Alpha16Model:
+	case color.Gray16Model:
 		return 2
 	case color.RGBA64Model, color.NRGBA64Model:
 		return 8
-	case color.YCbCrModel:
-		return 3
-	case color.CMYKModel, color.RGBAModel, color.NRGBAModel:
+	case color.RGBAModel, color.NRGBAModel:
 		return 4
 	}
 	if _, ok := m.(color.Palette); ok {
@@ -89,24 +147,35 @@ func decoderBytesPerPixel(m color.Model) uint64 {
 	return 8
 }
 
-// decodeStdlib reads the header with DecodeConfig, refuses images over the
-// allocation limit, and only then decodes the pixels.
-func decodeStdlib(data []byte) (*Image, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+// decodePNG reads the PNG header first and refuses, before any pixel buffer
+// exists, an image over MaxImageAlloc: its RGBA8 pixels, or what Go's decoder
+// holds while decoding. That is the image buffer, and for an interlaced
+// (Adam7) image also the pass images, which together are as large again.
+// With rgba8Only it also requires 8-bit RGBA (a PNG inside an ICO).
+func decodePNG(data []byte, rgba8Only bool) (*Image, error) {
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
 	if cfg.Width < 0 || cfg.Height < 0 {
 		return nil, errors.New("Image size exceeds limit")
 	}
+	if rgba8Only && cfg.ColorModel != color.NRGBAModel {
+		return nil, errors.New("the PNG in the ICO entry is not 8-bit RGBA")
+	}
 	w, h := uint64(cfg.Width), uint64(cfg.Height)
 	if err := checkImageAlloc(w, h, 4); err != nil {
 		return nil, err
 	}
-	if err := checkImageAlloc(w, h, decoderBytesPerPixel(cfg.ColorModel)); err != nil {
+	decoderBytes := pngBytesPerPixel(cfg.ColorModel)
+	// IHDR is the first chunk: its interlace method byte is at offset 28.
+	if len(data) > 28 && data[28] == 1 {
+		decoderBytes *= 2
+	}
+	if err := checkImageAlloc(w, h, decoderBytes); err != nil {
 		return nil, err
 	}
-	m, _, err := image.Decode(bytes.NewReader(data))
+	m, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
@@ -118,6 +187,10 @@ func decodeStdlib(data []byte) (*Image, error) {
 func imageToRGBA8(m image.Image) *Image {
 	b := m.Bounds()
 	w, h := b.Dx(), b.Dy()
+	if nrgba, ok := m.(*image.NRGBA); ok && nrgba.Stride == w*4 && len(nrgba.Pix) == w*h*4 {
+		// Already tight straight RGBA: no second buffer.
+		return &Image{RGBA: nrgba.Pix, Width: uint32(w), Height: uint32(h)}
+	}
 	out := make([]byte, 0, w*h*4)
 	if nrgba, ok := m.(*image.NRGBA); ok {
 		for y := b.Min.Y; y < b.Max.Y; y++ {
@@ -222,17 +295,7 @@ func decodeICO(data []byte) (*Image, error) {
 		if cfg.Width < 0 || cfg.Height < 0 || !best.matches(uint32(cfg.Width), uint32(cfg.Height)) {
 			return nil, fmt.Errorf("the PNG entry is %dx%d but the ICO directory says %dx%d", cfg.Width, cfg.Height, best.width, best.height)
 		}
-		if cfg.ColorModel != color.NRGBAModel {
-			return nil, errors.New("the PNG in the ICO entry is not 8-bit RGBA")
-		}
-		if err := checkImageAlloc(uint64(cfg.Width), uint64(cfg.Height), 4); err != nil {
-			return nil, err
-		}
-		m, err := png.Decode(bytes.NewReader(entry))
-		if err != nil {
-			return nil, err
-		}
-		return imageToRGBA8(m), nil
+		return decodePNG(entry, true)
 	}
 	return decodeICOBitmap(entry, best)
 }
