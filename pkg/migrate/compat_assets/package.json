@@ -141,6 +141,11 @@
       "types": "./plugin-log.d.ts",
       "import": "./plugin-log.js",
       "default": "./plugin-log.js"
+    },
+    "./plugin-http": {
+      "types": "./plugin-http.d.ts",
+      "import": "./plugin-http.js",
+      "default": "./plugin-http.js"
     }
   },
   "typesVersions": {
@@ -170,7 +175,8 @@
       "plugin-window-state": ["./plugin-window-state.d.ts"],
       "plugin-deep-link": ["./plugin-deep-link.d.ts"],
       "plugin-sql": ["./plugin-sql.d.ts"],
-      "plugin-log": ["./plugin-log.d.ts"]
+      "plugin-log": ["./plugin-log.d.ts"],
+      "plugin-http": ["./plugin-http.d.ts"]
     }
   },
   "scripts": {

@@ -166,7 +166,6 @@
   "@tauri-apps/plugin-cli": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
   "@tauri-apps/plugin-geolocation": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-haptics": "mobile-only plugin (Android/iOS); Gouri targets desktop",
-  "@tauri-apps/plugin-http": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
   "@tauri-apps/plugin-nfc": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-positioner": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
   "@tauri-apps/plugin-store": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
