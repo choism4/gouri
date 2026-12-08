@@ -85,10 +85,45 @@ type Event struct {
 // EventHandler is invoked when a menu item is clicked.
 type EventHandler func(ev Event)
 
-// PopupPosition specifies optional screen coordinates for a context menu popup.
+// PopupPosition specifies where a context menu opens, relative to the top-left corner
+// of the target window's content area (Tauri's menu.popup(at) semantics).
 type PopupPosition struct {
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
+	// Physical reports that X/Y are physical pixels rather than logical points.
+	Physical bool `json:"-"`
+}
+
+// UnmarshalJSON accepts the flat {x, y, type?} shape sent by the compat layer as well as
+// Tauri's tagged {"Logical": {x, y}} / {"Physical": {x, y}} Position enum.
+func (p *PopupPosition) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		X       *float64 `json:"x"`
+		Y       *float64 `json:"y"`
+		Type    string   `json:"type"`
+		Logical *struct {
+			X float64 `json:"x"`
+			Y float64 `json:"y"`
+		} `json:"Logical"`
+		Physical *struct {
+			X float64 `json:"x"`
+			Y float64 `json:"y"`
+		} `json:"Physical"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	switch {
+	case raw.Logical != nil:
+		*p = PopupPosition{X: raw.Logical.X, Y: raw.Logical.Y}
+	case raw.Physical != nil:
+		*p = PopupPosition{X: raw.Physical.X, Y: raw.Physical.Y, Physical: true}
+	case raw.X != nil && raw.Y != nil:
+		*p = PopupPosition{X: *raw.X, Y: *raw.Y, Physical: strings.EqualFold(raw.Type, "Physical")}
+	default:
+		return fmt.Errorf("popup position must contain x and y")
+	}
+	return nil
 }
 
 // Backend abstracts OS-native menu creation, presentation, and live updates.
@@ -1661,7 +1696,18 @@ func (p *Plugin) handlePopup(_ context.Context, payload json.RawMessage) (any, e
 			Backend: p.backend,
 		})
 		temp.onEmit = p.emitMenuEvent
-		defer func() { _ = temp.Destroy() }()
+		// New() re-parents the items onto the temporary menu; hand them back to the
+		// submenu's real owner afterwards so later setText/setEnabled/setChecked calls
+		// keep updating the installed native menu instead of the destroyed popup.
+		owner := sub.ownerMenu()
+		defer func() {
+			for _, it := range sub.Items() {
+				if it != nil {
+					it.setOwner(owner)
+				}
+			}
+			_ = temp.Destroy()
+		}()
 		return nil, temp.PopupAt(args.Window, args.At)
 	}
 	return nil, m.PopupAt(args.Window, args.At)

@@ -72,26 +72,31 @@ func (b *darwinBackend) SyncMenu(m *Menu) (uintptr, error) {
 	var buildErr error
 	objc.DispatchMainSync(func() {
 		b.mu.Lock()
-		old := b.states[m]
+		state := b.states[m]
 		b.mu.Unlock()
 
-		state, err := b.buildMenuOnMain(m)
-		if err != nil {
-			buildErr = err
-			return
+		if state == nil {
+			created, err := b.newMenuStateOnMain(m)
+			if err != nil {
+				buildErr = err
+				return
+			}
+			state = created
+			b.mu.Lock()
+			b.states[m] = state
+			b.byNS[uintptr(state.nsMenu)] = state
+			b.mu.Unlock()
+		} else {
+			// Rebuild in place. The NSMenu and its target must stay the same objects:
+			// NSStatusItem, NSApp.mainMenu and open popups keep referencing this NSMenu,
+			// and NSMenuItem.target is a weak (unretained) reference, so replacing them
+			// would leave live menus pointing at a released target.
+			state.nsMenu.Send(objc.Sel("removeAllItems"))
+			state.itemByObj = make(map[pureobjc.ID]Item)
+			state.objByRID = make(map[uint64]pureobjc.ID)
 		}
 
-		b.mu.Lock()
-		b.states[m] = state
-		b.byNS[uintptr(state.nsMenu)] = state
-		if old != nil && old.nsMenu != 0 && old.nsMenu != state.nsMenu {
-			delete(b.byNS, uintptr(old.nsMenu))
-		}
-		b.mu.Unlock()
-
-		if old != nil {
-			b.releaseStateOnMain(old)
-		}
+		populateNSMenu(state.nsMenu, m.Items(), state.target, state)
 		handle = uintptr(state.nsMenu)
 	})
 	if buildErr != nil {
@@ -135,18 +140,56 @@ func (b *darwinBackend) Popup(m *Menu, _ string, pos *PopupPosition) error {
 		if nsMenu == 0 {
 			return
 		}
-		var pt objc.NSPoint
-		if pos != nil {
-			pt = objc.NSMakePoint(pos.X, pos.Y)
-		} else {
-			nsEventCls := pureobjc.ID(objc.Class("NSEvent"))
-			if nsEventCls != 0 {
-				pt = objc.SendPoint(nsEventCls, objc.Sel("mouseLocation"))
-			}
-		}
-		nsMenu.Send(objc.Sel("popUpMenuPositioningItem:atLocation:inView:"), pureobjc.ID(0), pt, pureobjc.ID(0))
+		popUpDarwinMenuOnMain(nsMenu, pos)
 	})
 	return nil
+}
+
+// popUpDarwinMenuOnMain shows nsMenu as a context menu. Like muda, an explicit position
+// is relative to the top-left corner of the window content area (logical points), so it
+// is converted into the content view's bottom-left coordinate space. Without a position
+// the menu opens at the cursor in screen coordinates.
+func popUpDarwinMenuOnMain(nsMenu pureobjc.ID, pos *PopupPosition) {
+	if pos != nil {
+		if view := darwinPopupAnchorViewOnMain(); view != 0 {
+			bounds := objc.SendRect(view, objc.Sel("bounds"))
+			x, y := pos.X, pos.Y
+			if pos.Physical {
+				if win := view.Send(objc.Sel("window")); win != 0 {
+					if scale := objc.SendFloat64(win, objc.Sel("backingScaleFactor")); scale > 0 {
+						x, y = x/scale, y/scale
+					}
+				}
+			}
+			if !objc.SendBool(view, objc.Sel("isFlipped")) {
+				y = bounds.Size.Height - y
+			}
+			nsMenu.Send(objc.Sel("popUpMenuPositioningItem:atLocation:inView:"), pureobjc.ID(0), objc.NSMakePoint(x, y), view)
+			return
+		}
+	}
+	var pt objc.NSPoint
+	if nsEventCls := pureobjc.ID(objc.Class("NSEvent")); nsEventCls != 0 {
+		pt = objc.SendPoint(nsEventCls, objc.Sel("mouseLocation"))
+	}
+	nsMenu.Send(objc.Sel("popUpMenuPositioningItem:atLocation:inView:"), pureobjc.ID(0), pt, pureobjc.ID(0))
+}
+
+// darwinPopupAnchorViewOnMain returns the content view of the key (or main) window,
+// which is the window whose web view invoked the popup.
+func darwinPopupAnchorViewOnMain() pureobjc.ID {
+	nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+	if nsApp == 0 {
+		return 0
+	}
+	win := nsApp.Send(objc.Sel("keyWindow"))
+	if win == 0 {
+		win = nsApp.Send(objc.Sel("mainWindow"))
+	}
+	if win == 0 {
+		return 0
+	}
+	return win.Send(objc.Sel("contentView"))
 }
 
 func (b *darwinBackend) UpdateItem(item Item) error {
@@ -155,16 +198,6 @@ func (b *darwinBackend) UpdateItem(item Item) error {
 	}
 	owner := item.ownerMenu()
 	if owner == nil {
-		return nil
-	}
-	b.mu.RLock()
-	state := b.states[owner]
-	b.mu.RUnlock()
-	if state == nil {
-		return nil
-	}
-	nsItem := state.objByRID[item.RID()]
-	if nsItem == 0 {
 		return nil
 	}
 
@@ -176,9 +209,25 @@ func (b *darwinBackend) UpdateItem(item Item) error {
 		isCheck = true
 		checked = chk.IsChecked()
 	}
+	rid := item.RID()
 
+	// The state maps are rebuilt by SyncMenu on the main thread, so they are only
+	// read there as well.
 	objc.DispatchMainSync(func() {
+		b.mu.RLock()
+		state := b.states[owner]
+		b.mu.RUnlock()
+		if state == nil {
+			return
+		}
+		nsItem := state.objByRID[rid]
+		if nsItem == 0 {
+			return
+		}
 		nsItem.Send(objc.Sel("setTitle:"), objc.NSString(text))
+		if sub := nsItem.Send(objc.Sel("submenu")); sub != 0 {
+			sub.Send(objc.Sel("setTitle:"), objc.NSString(text))
+		}
 		nsItem.Send(objc.Sel("setEnabled:"), enabled)
 		if isCheck {
 			st := nsControlStateValueOff
@@ -214,7 +263,7 @@ func (b *darwinBackend) DestroyMenu(handle uintptr) error {
 	return nil
 }
 
-func (b *darwinBackend) buildMenuOnMain(m *Menu) (*darwinMenuState, error) {
+func (b *darwinBackend) newMenuStateOnMain(m *Menu) (*darwinMenuState, error) {
 	cls, err := ensurePluginMenuTargetClass()
 	if err != nil {
 		return nil, err
@@ -248,8 +297,6 @@ func (b *darwinBackend) buildMenuOnMain(m *Menu) (*darwinMenuState, error) {
 	darwinMenuMu.Lock()
 	darwinTargetMenus[target] = state
 	darwinMenuMu.Unlock()
-
-	populateNSMenu(nsMenu, m.Items(), target, state)
 	return state, nil
 }
 
@@ -378,6 +425,14 @@ func (b *darwinBackend) releaseStateOnMain(state *darwinMenuState) {
 	if state == nil {
 		return
 	}
+	if state.nsMenu != 0 {
+		// Detach every item from the target before it is released: an NSMenu that is
+		// still installed elsewhere (status item, main menu) must not keep items whose
+		// weak target points at freed memory.
+		state.nsMenu.Send(objc.Sel("removeAllItems"))
+	}
+	state.itemByObj = make(map[pureobjc.ID]Item)
+	state.objByRID = make(map[uint64]pureobjc.ID)
 	if state.target != 0 {
 		darwinMenuMu.Lock()
 		delete(darwinTargetMenus, state.target)

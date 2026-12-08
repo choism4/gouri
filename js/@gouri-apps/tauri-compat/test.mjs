@@ -1039,6 +1039,7 @@ test('tray compat routes all plugin:tray|* IPC commands and action events', asyn
   await tray.setIconAsTemplate(false);
   await tray.setMenu(new Menu(42, 'ctx'));
   await tray.setVisible(false);
+  await tray.setShowMenuOnLeftClick(false);
 
   const fetched = await TrayIcon.getById('main-tray');
   assert.equal(fetched?.rid, 10);
@@ -1062,11 +1063,13 @@ test('tray compat routes all plugin:tray|* IPC commands and action events', asyn
       'plugin:tray|set_icon_as_template',
       'plugin:tray|set_menu',
       'plugin:tray|set_visible',
+      'plugin:tray|set_show_menu_on_left_click',
       'plugin:tray|get_by_id',
       'plugin:tray|remove_by_id',
     ]
   );
   assert.deepEqual(calls[5].args.menu, [42, 'Menu']);
+  assert.deepEqual(calls[7].args, { rid: 10, id: 'main-tray', onLeft: false });
 });
 
 test('menu compat creates Menu/Submenu/MenuItem/CheckMenuItem/PredefinedMenuItem and dispatches IPC', async () => {

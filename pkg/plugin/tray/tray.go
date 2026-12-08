@@ -38,6 +38,8 @@ const (
 	CmdSetIconAsTemplate = "plugin:tray|set_icon_as_template"
 	CmdGetByID           = "plugin:tray|get_by_id"
 	CmdRemoveByID        = "plugin:tray|remove_by_id"
+	// CmdSetShowMenuOnLeftClick toggles whether a left click opens the tray menu.
+	CmdSetShowMenuOnLeftClick = "plugin:tray|set_show_menu_on_left_click"
 )
 
 // EventType describes the kind of tray icon interaction.
@@ -51,12 +53,34 @@ const (
 	EventLeave       EventType = "Leave"
 )
 
+// Position is a physical screen position (top-left origin), as in Tauri's TrayIconEvent.
+type Position struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// Size is a physical size.
+type Size struct {
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+}
+
+// Rect is the physical screen rectangle of the tray icon.
+type Rect struct {
+	Position Position `json:"position"`
+	Size     Size     `json:"size"`
+}
+
 // Event describes a tray icon interaction payload emitted as tauri://tray-event.
+// Position is the cursor position and Rect the icon bounds, both in physical pixels
+// with a top-left screen origin; they are omitted when the backend cannot provide them.
 type Event struct {
 	ID          string    `json:"id"`
 	Type        EventType `json:"type"`
 	Button      string    `json:"button,omitempty"`
 	ButtonState string    `json:"buttonState,omitempty"`
+	Position    *Position `json:"position,omitempty"`
+	Rect        *Rect     `json:"rect,omitempty"`
 }
 
 // ClickHandler is invoked when the user clicks the tray icon.
@@ -236,6 +260,25 @@ func (t *TrayIcon) SetIcon(pngBytes []byte) error {
 	return nil
 }
 
+// ShowMenuOnLeftClick reports whether a left click opens the attached menu
+// (a right click always does).
+func (t *TrayIcon) ShowMenuOnLeftClick() bool {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return t.menuOnLeftClick
+}
+
+// SetShowMenuOnLeftClick configures whether a left click opens the attached menu.
+func (t *TrayIcon) SetShowMenuOnLeftClick(enable bool) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.removed {
+		return fmt.Errorf("%s: tray icon %q has been removed", plugin.ErrCodeNotFound, t.id)
+	}
+	t.menuOnLeftClick = enable
+	return nil
+}
+
 // IsIconAsTemplate reports whether the macOS template image flag is set.
 func (t *TrayIcon) IsIconAsTemplate() bool {
 	t.mu.RLock()
@@ -349,11 +392,17 @@ func (t *TrayIcon) OnMenuItemClick(cb MenuItemClickHandler) {
 
 // DispatchClick dispatches a tray click event to Go OnClick handlers and IPC listeners.
 func (t *TrayIcon) DispatchClick(button, buttonState string) {
+	t.dispatchClickAt(button, buttonState, nil, nil)
+}
+
+func (t *TrayIcon) dispatchClickAt(button, buttonState string, pos *Position, rect *Rect) {
 	ev := Event{
 		ID:          t.id,
 		Type:        EventClick,
 		Button:      button,
 		ButtonState: buttonState,
+		Position:    pos,
+		Rect:        rect,
 	}
 	t.dispatchEvent(ev)
 }
@@ -500,6 +549,7 @@ func (p *Plugin) registerOn(b plugin.CommandBinder) error {
 	b.Bind(CmdSetIconAsTemplate, p.handleSetIconAsTemplate)
 	b.Bind(CmdGetByID, p.handleGetByID)
 	b.Bind(CmdRemoveByID, p.handleRemoveByID)
+	b.Bind(CmdSetShowMenuOnLeftClick, p.handleSetShowMenuOnLeftClick)
 	return nil
 }
 
@@ -557,7 +607,7 @@ func (p *Plugin) handleNew(_ context.Context, payload json.RawMessage) (any, err
 		Icon:            iconBytes,
 		IconAsTemplate:  opts.IconAsTemplate,
 		Menu:            resolvedMenu,
-		MenuOnLeftClick: opts.MenuOnLeftClick,
+		MenuOnLeftClick: firstBool(opts.ShowMenuOnLeftClick, opts.MenuOnLeftClick),
 		Visible:         opts.Visible,
 		Backend:         p.backend,
 	})
@@ -584,7 +634,37 @@ type ipcTrayOptions struct {
 	IconAsTemplate  bool            `json:"iconAsTemplate,omitempty"`
 	Menu            json.RawMessage `json:"menu,omitempty"`
 	MenuOnLeftClick *bool           `json:"menuOnLeftClick,omitempty"`
-	Visible         *bool           `json:"visible,omitempty"`
+	// ShowMenuOnLeftClick is the Tauri >= 2.2 name of MenuOnLeftClick.
+	ShowMenuOnLeftClick *bool `json:"showMenuOnLeftClick,omitempty"`
+	Visible             *bool `json:"visible,omitempty"`
+}
+
+func firstBool(values ...*bool) *bool {
+	for _, v := range values {
+		if v != nil {
+			return v
+		}
+	}
+	return nil
+}
+
+func (p *Plugin) handleSetShowMenuOnLeftClick(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		RID    uint64 `json:"rid"`
+		ID     string `json:"id,omitempty"`
+		OnLeft *bool  `json:"onLeft"`
+	}
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: tray set_show_menu_on_left_click args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	if args.OnLeft == nil {
+		return nil, fmt.Errorf("%s: tray set_show_menu_on_left_click requires boolean \"onLeft\"", plugin.ErrCodeInvalidArgs)
+	}
+	t, err := p.lookupTray(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	return nil, t.SetShowMenuOnLeftClick(*args.OnLeft)
 }
 
 func (p *Plugin) handleSetIcon(_ context.Context, payload json.RawMessage) (any, error) {
