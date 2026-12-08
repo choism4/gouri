@@ -4,6 +4,7 @@ package windows
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"sync"
 	"unsafe"
@@ -205,6 +206,11 @@ func attachAcceleratorForwarding(hwnd uintptr, ctrl *ICoreWebView2Controller) er
 		var kind int32
 		if hr := comVtblCall(args, slotAccelArgsKeyEventKind, uintptr(unsafe.Pointer(&kind))); !SucceededHRESULT(hr) {
 			return HRESULT_S_OK
+		}
+		{
+			var dvk uint32
+			comVtblCall(args, slotAccelArgsVirtualKey, uintptr(unsafe.Pointer(&dvk)))
+			fmt.Fprintf(os.Stderr, "ACCELDIAG kind=%d vk=%#x ctrl=%v shift=%v alt=%v\n", kind, dvk, keyDown(vkControl), keyDown(vkShift), keyDown(vkMenu))
 		}
 		if kind != keyEventKindKeyDown && kind != keyEventKindSystemKeyDown {
 			return HRESULT_S_OK
