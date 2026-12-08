@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	goruntime "runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -215,6 +216,17 @@ func WithInstaller(fn InstallerFunc) Option {
 	}
 }
 
+// WithoutSignatureVerification lets Download accept artifacts when no Minisign public
+// key is configured. By default, like Tauri (whose updater config requires pubkey),
+// downloads are refused without a key so an unsigned artifact is never installed.
+// Use this only when the InstallerFunc performs its own authenticity check; a
+// manifest sha256 alone comes from the same server as the artifact and proves nothing.
+func WithoutSignatureVerification() Option {
+	return func(p *Plugin) {
+		p.allowUnsigned = true
+	}
+}
+
 // WithRequireSHA256 enforces that release manifests MUST declare a sha256 digest
 // before a download is accepted.
 func WithRequireSHA256(required bool) Option {
@@ -299,6 +311,7 @@ type Plugin struct {
 	progressCb      ProgressCallback
 	installer       InstallerFunc
 	requireSHA256   bool
+	allowUnsigned   bool
 	channelResolver ChannelSenderResolver
 
 	mu      sync.Mutex
@@ -532,6 +545,10 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 	if p.requireSHA256 && entry.info.SHA256 == "" {
 		return "", fmt.Errorf("%s: update %d missing required sha256 digest", plugin.ErrCodeInvalidArgs, rid)
 	}
+	pubKey := firstNonEmpty(entry.publicKeyOverride, p.publicKey)
+	if pubKey == "" && !p.allowUnsigned {
+		return "", fmt.Errorf("%s: no updater public key configured (plugins.updater.pubkey); refusing to download an update that cannot be signature-verified", ErrCodeSignatureInvalid)
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, entry.info.DownloadURL, nil)
 	if err != nil {
@@ -618,7 +635,6 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 		}
 	}
 
-	pubKey := firstNonEmpty(entry.publicKeyOverride, p.publicKey)
 	if pubKey != "" {
 		if strings.TrimSpace(entry.info.Signature) == "" {
 			return "", fmt.Errorf("%s: update %q missing required minisign signature", ErrCodeSignatureInvalid, entry.info.Version)
@@ -667,10 +683,14 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	if _, err := os.Stat(artifactPath); err != nil {
 		return fmt.Errorf("%s: downloaded artifact missing: %w", plugin.ErrCodeNotFound, err)
 	}
-	if installer != nil {
-		if err := installer(ctx, artifactPath, info); err != nil {
-			return fmt.Errorf("%s: install update %q: %w", plugin.ErrCodeInternal, info.Version, err)
-		}
+	if installer == nil {
+		installer = defaultInstaller()
+	}
+	if installer == nil {
+		return fmt.Errorf("%s: no update installer configured for this platform (use updater.WithInstaller)", plugin.ErrCodeUnsupported)
+	}
+	if err := installer(ctx, artifactPath, info); err != nil {
+		return fmt.Errorf("%s: install update %q: %w", plugin.ErrCodeInternal, info.Version, err)
 	}
 
 	p.mu.Lock()
@@ -679,6 +699,20 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	}
 	p.mu.Unlock()
 	return nil
+}
+
+// defaultInstaller mirrors Tauri's macOS updater, which replaces the running .app
+// bundle in place (the app relaunches via process.relaunch()). Elsewhere, or when not
+// running from a bundle, there is no safe default and Install reports an error.
+func defaultInstaller() InstallerFunc {
+	if goruntime.GOOS != "darwin" {
+		return nil
+	}
+	bundle := CurrentAppBundlePath()
+	if bundle == "" {
+		return nil
+	}
+	return NewBundleInstaller(bundle, false)
 }
 
 // DownloadAndInstall performs Download followed by Install for rid.

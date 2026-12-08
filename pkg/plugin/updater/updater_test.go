@@ -94,6 +94,9 @@ func TestUpdaterCheckDownloadVerifyInstallAndClose(t *testing.T) {
 		updater.WithHeaders(map[string]string{"X-Test-Header": "ok"}),
 		updater.WithDownloadDir(t.TempDir()),
 		updater.WithRequireSHA256(true),
+		// This test covers streaming, checksum and IPC plumbing; signature
+		// verification is covered by the minisign tests.
+		updater.WithoutSignatureVerification(),
 		updater.WithProgressCallback(func(ev updater.DownloadEvent) {
 			progressMu.Lock()
 			progressEvents = append(progressEvents, ev)
@@ -250,6 +253,7 @@ func TestAddPendingAndRegisterPending(t *testing.T) {
 	p := updater.New(
 		updater.WithCurrentVersion("1.0.0"),
 		updater.WithDownloadDir(t.TempDir()),
+		updater.WithoutSignatureVerification(),
 		updater.WithInstaller(func(_ context.Context, _ string, info updater.UpdateInfo) error {
 			installedVer = info.Version
 			return nil
@@ -286,5 +290,61 @@ func TestAddPendingAndRegisterPending(t *testing.T) {
 	})
 	if reg == nil || reg.RID <= rid || !reg.Available || reg.CurrentVersion != "1.0.0" {
 		t.Fatalf("RegisterPending() unexpected result: %+v", reg)
+	}
+}
+
+// Tauri's updater config requires a pubkey and always verifies the signature. Gouri
+// used to skip verification silently when no key was configured, installing whatever
+// the update server returned.
+func TestDownloadRefusesUnverifiableUpdateWithoutPublicKey(t *testing.T) {
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte("tampered-payload"))
+	}))
+	defer srv.Close()
+
+	installed := false
+	p := updater.New(
+		updater.WithCurrentVersion("1.0.0"),
+		updater.WithDownloadDir(t.TempDir()),
+		updater.WithInstaller(func(context.Context, string, updater.UpdateInfo) error {
+			installed = true
+			return nil
+		}),
+	)
+	defer p.CloseAll()
+	rid := p.AddPending(updater.UpdateInfo{Version: "9.9.9", DownloadURL: srv.URL + "/pkg"})
+
+	err := p.DownloadAndInstall(context.Background(), rid, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), updater.ErrCodeSignatureInvalid) {
+		t.Fatalf("DownloadAndInstall without a public key = %v, want %s", err, updater.ErrCodeSignatureInvalid)
+	}
+	if installed || hits != 0 {
+		t.Fatalf("unverifiable update was fetched (%d requests) or installed (%v)", hits, installed)
+	}
+}
+
+// Install used to report success without doing anything when no installer was set.
+func TestInstallWithoutInstallerIsAnError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("payload"))
+	}))
+	defer srv.Close()
+
+	p := updater.New(
+		updater.WithCurrentVersion("1.0.0"),
+		updater.WithDownloadDir(t.TempDir()),
+		updater.WithoutSignatureVerification(),
+	)
+	defer p.CloseAll()
+	rid := p.AddPending(updater.UpdateInfo{Version: "2.0.0", DownloadURL: srv.URL + "/pkg"})
+	if _, err := p.Download(context.Background(), rid, nil, nil); err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	// The test binary does not run from a .app bundle, so there is no default installer.
+	err := p.Install(context.Background(), rid)
+	if err == nil || !strings.Contains(err.Error(), "ERR_UNSUPPORTED") {
+		t.Fatalf("Install without an installer = %v, want ERR_UNSUPPORTED", err)
 	}
 }

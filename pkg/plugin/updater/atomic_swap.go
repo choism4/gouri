@@ -265,6 +265,9 @@ func extractTarGz(archivePath, destDir string) error {
 		if err != nil {
 			return err
 		}
+		if err := ensureNoSymlinkInPath(cleanDest, targetPath); err != nil {
+			return err
+		}
 
 		switch hdr.Typeflag {
 		case tar.TypeDir:
@@ -325,6 +328,9 @@ func extractZip(archivePath, destDir string) error {
 		}
 		targetPath, err := safeExtractPath(cleanDest, zf.Name)
 		if err != nil {
+			return err
+		}
+		if err := ensureNoSymlinkInPath(cleanDest, targetPath); err != nil {
 			return err
 		}
 
@@ -405,6 +411,37 @@ func safeExtractPath(destRoot, entryName string) (string, error) {
 		return "", fmt.Errorf("archive entry %q escapes staging directory", entryName)
 	}
 	return target, nil
+}
+
+// ensureNoSymlinkInPath rejects an entry whose path inside destRoot runs through a
+// symlink that an earlier archive entry created. safeExtractPath and
+// validateSymlinkTarget only reason about paths lexically, but the OS follows links:
+// with "a" -> "." and "a/b/l" -> "../..", the link is lexically inside the staging
+// directory yet physically points above it, and a later "a/b/l/file" entry would be
+// written outside. The tar crate used by Tauri's updater guards this the same way
+// (unpack_in canonicalizes the parent and checks it stays under the destination).
+// A symlink as the final component is also refused, because creating a file or
+// directory there would follow it.
+func ensureNoSymlinkInPath(destRoot, targetPath string) error {
+	rel, err := filepath.Rel(destRoot, targetPath)
+	if err != nil || rel == "." {
+		return nil
+	}
+	cur := destRoot
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("archive entry %q is written through symlink %q", targetPath, cur)
+		}
+	}
+	return nil
 }
 
 func validateSymlinkTarget(destRoot, linkPath, linkTarget string) error {
