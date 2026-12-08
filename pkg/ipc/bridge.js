@@ -285,32 +285,46 @@
     transport = internals;
     global.__GOURI_INTERNALS__ = internals;
   }
+  // The facade resolves the transport on every call (like tauri_internals.js)
+  // so it can never hold a stale object.
+  function currentTransport() {
+    var t = global.__GOURI_INTERNALS__;
+    if (!t || typeof t.invoke !== "function") {
+      throw new Error("ERR_IPC_UNAVAILABLE: window.__GOURI_INTERNALS__ is not initialized");
+    }
+    return t;
+  }
+  function viaTransport(name) {
+    return function () {
+      var t;
+      try {
+        t = currentTransport();
+      } catch (err) {
+        return Promise.reject(err);
+      }
+      if (typeof t[name] !== "function") {
+        return Promise.reject(new Error("ERR_IPC_UNAVAILABLE: __GOURI_INTERNALS__." + name + " is not available"));
+      }
+      return t[name].apply(t, arguments);
+    };
+  }
   if (!global.__GOURI__) {
+    var invokeViaTransport = viaTransport("invoke");
     global.__GOURI__ = {
       invoke: function invoke(cmd, args, options) {
         if (typeof cmd !== "string" || cmd.length === 0) {
           return Promise.reject(new Error("ERR_INVALID_ARGS: command must be a non-empty string"));
         }
-        return transport.invoke(cmd, args, options);
+        return invokeViaTransport(cmd, args, options);
       },
-      listen: function listen(event, handler) {
-        return transport.listen(event, handler);
-      },
-      emit: function emit(event, payload) {
-        return transport.emit(event, payload);
-      },
-      emitTo: function emitTo(target, event, payload) {
-        return transport.emitTo(target, event, payload);
-      },
+      listen: viaTransport("listen"),
+      emit: viaTransport("emit"),
+      emitTo: viaTransport("emitTo"),
       currentWindowLabel: function currentWindowLabel() {
-        return transport.currentWindowLabel();
+        return currentTransport().currentWindowLabel();
       },
-      fetchBinary: function fetchBinary(name, params) {
-        return transport.fetchBinary(name, params);
-      },
-      invokeBinary: function invokeBinary(name, params) {
-        return transport.invokeBinary(name, params);
-      },
+      fetchBinary: viaTransport("fetchBinary"),
+      invokeBinary: viaTransport("invokeBinary"),
     };
   }
 

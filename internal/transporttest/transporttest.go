@@ -64,6 +64,16 @@ function settle(p, what) {
   if (!sent.headers || sent.headers["x-test"] !== "1") fail("invoke headers not sent: " + JSON.stringify(sent.headers));
   const bin = await settle(b, "__GOURI__.invoke");
   if (!(bin instanceof ArrayBuffer) || Array.from(new Uint8Array(bin)).join(",") !== "4,5") fail("binary result not decoded to ArrayBuffer [4,5]");
+  // Neither __GOURI__ nor __TAURI_INTERNALS__ may hold on to a transport
+  // object: calls go to whatever __GOURI_INTERNALS__ is current.
+  const seen = [];
+  const replacement = Object.assign({}, win.__GOURI_INTERNALS__, {
+    invoke: (cmd) => { seen.push(cmd); return Promise.resolve("replacement"); },
+  });
+  win.__GOURI_INTERNALS__ = replacement;
+  if ((await settle(win.__GOURI__.invoke("via_gouri"), "__GOURI__.invoke after replacement")) !== "replacement") fail("__GOURI__.invoke used a captured transport");
+  if ((await settle(win.__TAURI_INTERNALS__.invoke("via_tauri"), "__TAURI_INTERNALS__.invoke after replacement")) !== "replacement") fail("__TAURI_INTERNALS__.invoke used a captured transport");
+  if (seen.join(",") !== "via_gouri,via_tauri") fail("replacement transport saw " + seen.join(","));
 })();
 `
 
