@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/choism4/gouri/internal/guitest"
 )
 
 // TestContractWindowMetrics checks the runtime's window metrics against Tauri's
@@ -17,6 +19,7 @@ import (
 // The harness measures the content area itself (AppKit on macOS), so this test
 // is independent of the getters it checks. It needs no OS input.
 func TestContractWindowMetrics(t *testing.T) {
+	guitest.Require(t)
 	a := LaunchWithoutInput(t)
 	g := a.Geometry("main")
 	if g.Scale <= 0 {

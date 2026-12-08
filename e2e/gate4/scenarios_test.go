@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/e2e/gate4/osinput"
+	"github.com/choism4/gouri/internal/guitest"
 )
 
 // TestDragBetweenLists drags an element from one list to the other with a real
@@ -19,6 +20,7 @@ import (
 // overrides (draggingEntered:/Updated:/performDragOperation:) that crashed in
 // v0.4.0.
 func TestDragBetweenLists(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	from := a.Locate("main", "#item-1")
 	to := a.Locate("main", "#list-b")
@@ -53,6 +55,7 @@ func TestDragBetweenLists(t *testing.T) {
 // source (NSDraggingSession / GTK drag source / SHDoDragDrop) onto the window
 // and expects the runtime's tauri://drag-drop event with the file path.
 func TestFileDropFromOS(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	file := filepath.Join(a.WorkDir, "dropped-file.txt")
 	if err := os.WriteFile(file, []byte("gate4 dropped file"), 0o644); err != nil {
@@ -79,6 +82,7 @@ func TestFileDropFromOS(t *testing.T) {
 
 // TestMouseClicks covers single, double and right (context-menu) clicks.
 func TestMouseClicks(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	since := a.Mark()
 	a.Click("main", "#click-target", osinput.Left, 1)
@@ -108,6 +112,7 @@ func TestMouseClicks(t *testing.T) {
 // TestKeyboardTypingAndShortcuts types with Shift, then exercises the platform
 // select-all / copy / paste / undo shortcuts through the native key path.
 func TestKeyboardTypingAndShortcuts(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	mod := osinput.Primary()
 	a.Click("main", "#text", osinput.Left, 1)
@@ -166,6 +171,7 @@ func TestKeyboardTypingAndShortcuts(t *testing.T) {
 // KEYEVENTF_UNICODE, X11 keysym remap). Real IME composition sessions are not
 // driven; see README.
 func TestUnicodeTextInput(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	a.Click("main", "#text", osinput.Left, 1)
 	a.RequireFocused("main")
@@ -183,6 +189,7 @@ func TestUnicodeTextInput(t *testing.T) {
 
 // TestWheelScroll scrolls an overflow container with the mouse wheel.
 func TestWheelScroll(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	p := a.Locate("main", "#scroll-box")
 	since := a.Mark()
@@ -203,6 +210,7 @@ func TestWheelScroll(t *testing.T) {
 // TestResizeByEdgeDrag shrinks the window by dragging its right edge inward
 // (shrinking keeps the gesture on screen on small CI displays).
 func TestResizeByEdgeDrag(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	r := a.ContentRect("main")
 	before := a.State()
@@ -250,6 +258,7 @@ func edgeOffset() float64 {
 // TestMinimizeRestore minimizes via a real button click, restores through the
 // runtime, and proves the window still takes input afterwards.
 func TestMinimizeRestore(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	a.Click("main", "#btn-minimize", osinput.Left, 1)
 	Eventually(t, 8*time.Second, "window minimized", func() bool { return a.Geometry("main").Minimized })
@@ -265,6 +274,7 @@ func TestMinimizeRestore(t *testing.T) {
 
 // TestFullscreenToggle enters and leaves fullscreen from real button clicks.
 func TestFullscreenToggle(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	before := a.State()
 	since := a.Mark()
@@ -287,6 +297,7 @@ func TestFullscreenToggle(t *testing.T) {
 // TestSecondWindowEventsAndClose opens a second window, round-trips events
 // across windows, closes it with a real click, and checks main survives.
 func TestSecondWindowEventsAndClose(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	since := a.Mark()
 	a.Click("main", "#btn-open-second", osinput.Left, 1)
@@ -318,6 +329,7 @@ func TestSecondWindowEventsAndClose(t *testing.T) {
 
 // TestMenuAccelerator fires a custom native menu item through its key equivalent.
 func TestMenuAccelerator(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	a.Click("main", "#click-target", osinput.Left, 1)
 	a.RequireFocused("main")
@@ -336,6 +348,7 @@ func TestMenuAccelerator(t *testing.T) {
 // TestFileInputDialogCancel opens the native file chooser from <input
 // type=file> with a real click, then dismisses it with Escape.
 func TestFileInputDialogCancel(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	since := a.Mark()
 	a.Click("main", "#file-input", osinput.Left, 1)
@@ -364,6 +377,7 @@ func TestFileInputDialogCancel(t *testing.T) {
 // WKUIDelegate implements no JavaScript panels: the calls return immediately
 // with WebKit's defaults.
 func TestScriptDialogs(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	modal := runtime.GOOS != "darwin"
 
@@ -419,6 +433,7 @@ func TestScriptDialogs(t *testing.T) {
 // (OnNewWindow::Deny), the runtime asks the navigation hook, which denies it:
 // no new window opens and the page stays put.
 func TestTargetBlankLink(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	since := a.Mark()
 	a.Click("main", "#link-blank", osinput.Left, 1)
@@ -440,6 +455,7 @@ func TestTargetBlankLink(t *testing.T) {
 
 // TestBlobDownload downloads a script-generated blob via <a download>.
 func TestBlobDownload(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	since := a.Mark()
 	a.Click("main", "#btn-download", osinput.Left, 1)
@@ -459,6 +475,7 @@ func TestBlobDownload(t *testing.T) {
 // TestRangeServedPlayer points a <video> element at a custom-scheme URL served
 // from a local root with Range support and seeks within it.
 func TestRangeServedPlayer(t *testing.T) {
+	guitest.Require(t)
 	a := Launch(t)
 	since := a.Mark()
 	a.Click("main", "#btn-play", osinput.Left, 1)
