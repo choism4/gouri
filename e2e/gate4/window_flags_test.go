@@ -4,6 +4,8 @@ package gate4
 
 import (
 	"runtime"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,10 +24,14 @@ type windowFlags struct {
 }
 
 // TestSetClosableBlocksNativeClose checks Window.setClosable against real
-// input. With closable off, the native close control (the title-bar close
-// button on macOS and Windows, the window manager's Alt+F4 on Linux) must not
-// request a close. With closable back on, the same input must. It also checks
-// that the is_* getters report what the set_* commands applied.
+// input. On macOS and Windows, with closable off, the title-bar close button
+// must not request a close. On Linux closable is a window-manager hint (GTK
+// deletable / MWM functions) and tao emits CloseRequested for every
+// delete-event, so the scenario checks instead that the window manager stops
+// offering close, maximize and minimize (_NET_WM_ALLOWED_ACTIONS). With
+// closable back on, the same input (close button, or the window manager's
+// Alt+F4 on Linux) must request a close. It also checks that the is_*
+// getters report what the set_* commands applied.
 func TestSetClosableBlocksNativeClose(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
@@ -98,10 +104,25 @@ func TestSetClosableBlocksNativeClose(t *testing.T) {
 		t.Fatalf("flags after set_*(false) = %+v, want maximizable, minimizable and closable off", f)
 	}
 
-	since = a.Mark()
-	closeByInput()
-	if m, seen := a.ObsSeen(since, "second", "close.requested", 2500*time.Millisecond); seen {
-		t.Fatalf("closable=false window still requested a close from native input: %+v", m)
+	if runtime.GOOS == "linux" {
+		id := x11WindowByTitle(t, "Gate4 Second")
+		Eventually(t, 5*time.Second, "_MOTIF_WM_HINTS removes close, maximize and minimize", func() bool {
+			c, mx, mn := mwmFunctions(t, id)
+			return !c && !mx && !mn
+		})
+		set("maximizable", true)
+		set("minimizable", true)
+		set("closable", true)
+		Eventually(t, 5*time.Second, "_MOTIF_WM_HINTS allows close, maximize and minimize again", func() bool {
+			c, mx, mn := mwmFunctions(t, id)
+			return c && mx && mn
+		})
+	} else {
+		since = a.Mark()
+		closeByInput()
+		if m, seen := a.ObsSeen(since, "second", "close.requested", 2500*time.Millisecond); seen {
+			t.Fatalf("closable=false window still requested a close from native input: %+v", m)
+		}
 	}
 
 	// Positive control: the same input closes once closable is back on.
@@ -120,4 +141,42 @@ func TestSetClosableBlocksNativeClose(t *testing.T) {
 		return len(ls) == 1 && ls[0] == "main"
 	})
 	a.StayAlive(time.Second)
+}
+
+// mwmFunctions decodes the functions of window id's _MOTIF_WM_HINTS, the
+// hint GTK (gtk_window_set_deletable, gdk_window_set_functions) and tao use
+// for closable, maximizable and minimizable on X11. Window managers decide
+// whether to honour it (Openbox, for one, ignores the functions).
+func mwmFunctions(t *testing.T, id string) (closable, maximizable, minimizable bool) {
+	t.Helper()
+	const (
+		hintsFunctions = 1 << 0
+		funcAll        = 1 << 0
+		funcMinimize   = 1 << 3
+		funcMaximize   = 1 << 4
+		funcClose      = 1 << 5
+	)
+	out := x11Prop(t, id, "_MOTIF_WM_HINTS")
+	_, values, ok := strings.Cut(out, "=")
+	if !ok {
+		return true, true, true // no hint: the window manager allows everything
+	}
+	var f []uint64
+	for _, v := range strings.Split(values, ",") {
+		n, err := strconv.ParseUint(strings.TrimSpace(v), 0, 32)
+		if err != nil {
+			t.Fatalf("_MOTIF_WM_HINTS %q: %v", out, err)
+		}
+		f = append(f, n)
+	}
+	if len(f) < 2 || f[0]&hintsFunctions == 0 {
+		return true, true, true
+	}
+	has := func(bit uint64) bool {
+		if f[1]&funcAll != 0 {
+			return f[1]&bit == 0 // ALL minus the listed functions
+		}
+		return f[1]&bit != 0
+	}
+	return has(funcClose), has(funcMaximize), has(funcMinimize)
 }
