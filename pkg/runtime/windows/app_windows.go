@@ -308,12 +308,26 @@ func (a *App) resolveInitialURL(opts core.WindowOptions) string {
 	)
 }
 
+// init pins the main goroutine to the process's initial OS thread, as the darwin
+// runtime does: windows created in main() before Run, and the message loop Run
+// starts, then share one thread (Win32 window affinity, tao's main-thread rule).
+func init() {
+	runtime.LockOSThread()
+}
+
 // Run pins the calling goroutine to the OS main thread, initializes COM STA and Win32
 // windowing, opens configured windows if none have been created yet, and pumps the
 // Win32 message loop until Quit() is called or all windows close.
 func (a *App) Run() error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+
+	// Win32 delivers a window's messages only to the thread that created it. If
+	// windows were created on another thread, this loop would never see their
+	// input, timers or WM_QUIT and the app would freeze silently.
+	if tid := a.mainThreadID.Load(); tid != 0 && !a.isMainThread() {
+		return fmt.Errorf("windows: Run must be called on the OS thread that created the app's windows (thread %d, Run is on thread %d); call CreateWindow and Run from the main goroutine", tid, getCurrentThreadID())
+	}
 
 	if err := a.ensureMainThreadInit(); err != nil {
 		return err
