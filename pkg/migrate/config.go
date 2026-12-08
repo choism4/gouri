@@ -492,9 +492,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 
 	csp, cspWarnings := normalizeCSP(rawCSP)
 	warnings = append(warnings, cspWarnings...)
-	if (raw.App != nil && raw.App.WithGlobalTauri) || (raw.Build != nil && raw.Build.WithGlobalTauri) {
-		warnings = append(warnings, "app.withGlobalTauri is not supported: window.__TAURI__ is not injected, so scripts that use the global API instead of importing @tauri-apps/api (aliased to @gouri-apps/tauri-compat) will fail; switch them to module imports")
-	}
+	// app.withGlobalTauri (build.withGlobalTauri in v1) carries over: Gouri
+	// injects window.__TAURI__ the same way.
+	withGlobalTauri := (raw.App != nil && raw.App.WithGlobalTauri) || (raw.Build != nil && raw.Build.WithGlobalTauri)
 
 	var rawIcons []string
 	var rawResources core.BundleResources
@@ -644,7 +644,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		Identifier:  identifier,
 		Build:       buildCfg,
 		App: core.AppConfig{
-			Windows: windows,
+			Windows:         windows,
+			WithGlobalTauri: withGlobalTauri,
 			Security: core.SecurityConfig{
 				CSP:           csp,
 				AssetProtocol: assetProtocol,
@@ -722,8 +723,9 @@ type configJSONOut struct {
 	Identifier  string           `json:"identifier"`
 	Build       core.BuildConfig `json:"build"`
 	App         struct {
-		Windows  []windowConfigOut   `json:"windows"`
-		Security core.SecurityConfig `json:"security"`
+		Windows         []windowConfigOut   `json:"windows"`
+		Security        core.SecurityConfig `json:"security"`
+		WithGlobalTauri bool                `json:"withGlobalTauri,omitempty"`
 	} `json:"app"`
 	Bundle  *core.BundleConfig  `json:"bundle,omitempty"`
 	Plugins *core.PluginsConfig `json:"plugins,omitempty"`
@@ -737,6 +739,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
 	out.App.Security = cfg.App.Security
+	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
 		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {

@@ -175,8 +175,7 @@ var tauriUpdaterSpec = &tauriKeySpec{Children: withChildren(
 // tauriConfigSpec lists every tauri.conf.json key gouri migrate translates. Any other
 // key with a non-default value is reported as a warning so nothing is dropped silently.
 var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "productName", "version", "identifier"), map[string]*tauriKeySpec{
-	// withGlobalTauri (app in v2, build in v1) is not supported; translateConfig warns about
-	// it on its own, so the generic untranslated-key report must not repeat it.
+	// withGlobalTauri (app in v2, build in v1) is translated to gouri.conf.json app.withGlobalTauri.
 	"build": {Children: keys("devUrl", "frontendDist", "beforeDevCommand", "beforeBuildCommand", "devPath", "distDir", "withGlobalTauri")},
 	"app": {Children: map[string]*tauriKeySpec{
 		"withGlobalTauri": leafKey,
