@@ -274,12 +274,19 @@ type Position struct {
 	Y float64 `json:"y"`
 }
 
-// WindowOptions configures a native application window.
+// WindowOptions configures a native application window at creation.
+//
+// Units follow Tauri: Width, Height, MinWidth and MinHeight are logical pixels
+// (tauri.conf.json app.windows[]), scaled by the window's DPI when it is
+// created. Every runtime geometry setter and getter after creation (SetSize,
+// SetPosition, SetMinSize, InnerSize, OuterSize, InnerPosition, OuterPosition)
+// and the resize/move event payloads are physical pixels with a top-left origin.
 type WindowOptions struct {
-	Label                string    `json:"label"`
-	Title                string    `json:"title"`
-	Width                int       `json:"width"`
-	Height               int       `json:"height"`
+	Label  string `json:"label"`
+	Title  string `json:"title"`
+	Width  int    `json:"width"`  // logical inner width
+	Height int    `json:"height"` // logical inner height
+	// MinWidth/MinHeight are the logical minimum inner size.
 	MinWidth             int       `json:"minWidth,omitempty"`
 	MinHeight            int       `json:"minHeight,omitempty"`
 	Resizable            bool      `json:"resizable"`

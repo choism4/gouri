@@ -1024,7 +1024,8 @@ func (a *App) SetWindowTitle(label, title string) error {
 	return nil
 }
 
-// SetWindowSize resizes the content area of the window matching label.
+// SetWindowSize sets the inner (client) size of the window matching label, in
+// physical pixels.
 func (a *App) SetWindowSize(label string, width, height int) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1034,7 +1035,8 @@ func (a *App) SetWindowSize(label string, width, height int) error {
 	return nil
 }
 
-// SetWindowPosition moves the window matching label to (x, y).
+// SetWindowPosition moves the outer origin of the window matching label to (x, y)
+// in physical screen pixels, top-left origin.
 func (a *App) SetWindowPosition(label string, x, y int) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1202,7 +1204,8 @@ func (a *App) IsWindowFocused(label string) (bool, error) {
 	return w.IsFocused(), nil
 }
 
-// WindowInnerSize returns the client area width and height of the window matching label.
+// WindowInnerSize returns the inner (client) size of the window matching label, in
+// physical pixels.
 func (a *App) WindowInnerSize(label string) (int, int, error) {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1212,7 +1215,8 @@ func (a *App) WindowInnerSize(label string) (int, int, error) {
 	return width, height, nil
 }
 
-// WindowOuterSize returns the outer frame width and height of the window matching label.
+// WindowOuterSize returns the outer (frame) size of the window matching label, in
+// physical pixels.
 func (a *App) WindowOuterSize(label string) (int, int, error) {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1222,7 +1226,8 @@ func (a *App) WindowOuterSize(label string) (int, int, error) {
 	return width, height, nil
 }
 
-// WindowInnerPosition returns the client area screen origin (x, y) of the window matching label.
+// WindowInnerPosition returns the client area origin of the window matching label,
+// in physical screen pixels with a top-left origin.
 func (a *App) WindowInnerPosition(label string) (int, int, error) {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1232,7 +1237,8 @@ func (a *App) WindowInnerPosition(label string) (int, int, error) {
 	return x, y, nil
 }
 
-// WindowOuterPosition returns the outer frame screen origin (x, y) of the window matching label.
+// WindowOuterPosition returns the outer origin of the window matching label, in
+// physical screen pixels with a top-left origin.
 func (a *App) WindowOuterPosition(label string) (int, int, error) {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1269,7 +1275,8 @@ func (a *App) SetWindowResizable(label string, resizable bool) error {
 	return w.SetResizable(resizable)
 }
 
-// SetWindowMinSize sets the minimum track dimensions of the window matching label.
+// SetWindowMinSize sets the minimum inner (client) size of the window matching
+// label, in physical pixels.
 func (a *App) SetWindowMinSize(label string, width, height int) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1497,6 +1504,14 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			win.moveFocusToWebView()
 			win.handleFocusChanged(true)
 		case WM_KILLFOCUS:
+			// Focus moving into the window's own WebView2 children (MoveFocus on
+			// activation, a click into the page) is not a blur; leaving the window
+			// is reported by WM_ACTIVATE(WA_INACTIVE).
+			if wParam != 0 {
+				if r, _, _ := procIsChild.Call(hwnd, wParam); r != 0 {
+					break
+				}
+			}
 			win.handleFocusChanged(false)
 		case WM_DROPFILES:
 			paths, pos := extractDropFiles(wParam)
@@ -1508,14 +1523,14 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			}
 			return 0
 		case WM_GETMINMAXINFO:
+			dpi := getWindowDPI(hwnd)
+			minW, minH := win.minInnerSizeAt(dpi)
 			win.mu.Lock()
-			minW, minH := win.minWidth, win.minHeight
 			style, exStyle := win.style, win.exStyle
 			win.mu.Unlock()
 			if lParam != 0 && (minW > 0 || minH > 0) {
-				// minWidth/minHeight are the physical client size (tao min_inner_size);
-				// MinTrackSize is the physical outer size.
-				outerW, outerH := computeOuterWindowSize(minW, minH, style, exStyle, AttachedMenuBar(hwnd) != 0, getWindowDPI(hwnd))
+				// MinTrackSize is the physical outer size for the window's current DPI.
+				outerW, outerH := computeOuterWindowSize(minW, minH, style, exStyle, AttachedMenuBar(hwnd) != 0, dpi)
 				mmi := (*MINMAXINFO)(ptrFromUintptr(lParam))
 				if minW > 0 {
 					mmi.MinTrackSize.X = outerW

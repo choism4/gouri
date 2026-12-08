@@ -30,8 +30,12 @@ type Window struct {
 	app        *App
 	style      uint32
 	exStyle    uint32
+	// minWidth/minHeight is the minimum inner size. Like tao's min_inner_size it
+	// keeps the unit it was given: logical (window options) is rescaled for the
+	// window's current DPI, physical (SetMinSize) is used as is.
 	minWidth   int
 	minHeight  int
+	minLogical bool
 	wantVis    bool
 	userAgent  string
 	disableIPC bool
@@ -101,7 +105,8 @@ func (w *Window) SetTitle(title string) {
 	})
 }
 
-// SetSize resizes the Win32 window client area on the main thread.
+// SetSize sets the inner (client) size in physical pixels (tao set_inner_size with a
+// PhysicalSize). Logical sizes are converted by the caller with ScaleFactor.
 func (w *Window) SetSize(width, height int) {
 	if width <= 0 || height <= 0 {
 		return
@@ -130,7 +135,8 @@ func (w *Window) SetSize(width, height int) {
 	})
 }
 
-// SetPosition moves the Win32 window frame origin to (x, y) on the main thread.
+// SetPosition moves the outer window origin to (x, y) in physical screen pixels,
+// top-left origin of the virtual screen (tao set_outer_position).
 func (w *Window) SetPosition(x, y int) error {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -479,7 +485,7 @@ func (w *Window) IsFocused() bool {
 	return focused
 }
 
-// InnerSize returns the physical client area width and height of the Win32 window.
+// InnerSize returns the inner (client) size in physical pixels.
 func (w *Window) InnerSize() (int, int) {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -500,7 +506,7 @@ func (w *Window) InnerSize() (int, int) {
 	return width, height
 }
 
-// OuterSize returns the physical width and height of the full window rect.
+// OuterSize returns the outer (frame) size in physical pixels.
 func (w *Window) OuterSize() (int, int) {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -521,7 +527,8 @@ func (w *Window) OuterSize() (int, int) {
 	return width, height
 }
 
-// InnerPosition returns the client area origin in physical screen coordinates.
+// InnerPosition returns the client area origin in physical screen pixels, top-left
+// origin of the virtual screen.
 func (w *Window) InnerPosition() (int, int) {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -542,7 +549,8 @@ func (w *Window) InnerPosition() (int, int) {
 	return x, y
 }
 
-// OuterPosition returns the window rect origin in physical screen coordinates.
+// OuterPosition returns the outer window origin in physical screen pixels, top-left
+// origin of the virtual screen.
 func (w *Window) OuterPosition() (int, int) {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -563,7 +571,7 @@ func (w *Window) OuterPosition() (int, int) {
 	return x, y
 }
 
-// ScaleFactor returns the display DPI scale factor for the Win32 window.
+// ScaleFactor returns the window's DPI scale (physical pixels per logical pixel).
 func (w *Window) ScaleFactor() float64 {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -643,7 +651,8 @@ func (w *Window) SetResizable(resizable bool) error {
 	return nil
 }
 
-// SetMinSize updates the minimum physical client size enforced in WM_GETMINMAXINFO.
+// SetMinSize sets the minimum inner (client) size in physical pixels, enforced in
+// WM_GETMINMAXINFO (tao set_min_inner_size with a PhysicalSize).
 func (w *Window) SetMinSize(width, height int) error {
 	if width < 0 || height < 0 {
 		return fmt.Errorf("windows: min size must be non-negative (%d, %d)", width, height)
@@ -655,8 +664,19 @@ func (w *Window) SetMinSize(width, height int) error {
 	}
 	w.minWidth = width
 	w.minHeight = height
+	w.minLogical = false
 	w.mu.Unlock()
 	return nil
+}
+
+// minInnerSizeAt returns the minimum inner size in physical pixels at dpi.
+func (w *Window) minInnerSizeAt(dpi uint32) (int, int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.minLogical {
+		return LogicalToPhysical(w.minWidth, dpi), LogicalToPhysical(w.minHeight, dpi)
+	}
+	return w.minWidth, w.minHeight
 }
 
 // SetTheme configures the Windows DWM dark/light title bar attribute ("dark", "light", or "").
@@ -1139,9 +1159,10 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		app:        a,
 		style:      style,
 		exStyle:    exStyle,
-		// Option min sizes are logical (Tauri config); the window stores physical.
-		minWidth:   LogicalToPhysical(opts.MinWidth, createDPI),
-		minHeight:  LogicalToPhysical(opts.MinHeight, createDPI),
+		// Option min sizes are logical (Tauri config) and follow the window's DPI.
+		minWidth:   opts.MinWidth,
+		minHeight:  opts.MinHeight,
+		minLogical: true,
 		wantVis:    opts.IsVisible(),
 		userAgent:  ua,
 		disableIPC: opts.DisableIPC,
@@ -1156,10 +1177,6 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	// GetDpiForSystem can be stale (scale changed since sign-in) or differ from the
 	// monitor the window landed on; re-apply the logical size at the window's DPI.
 	if winDPI := getWindowDPI(hwnd); winDPI != createDPI {
-		w.mu.Lock()
-		w.minWidth = LogicalToPhysical(opts.MinWidth, winDPI)
-		w.minHeight = LogicalToPhysical(opts.MinHeight, winDPI)
-		w.mu.Unlock()
 		ow, oh := computeOuterWindowSize(LogicalToPhysical(opts.Width, winDPI), LogicalToPhysical(opts.Height, winDPI), style, exStyle, false, winDPI)
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(ow), uintptr(oh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
 	}
