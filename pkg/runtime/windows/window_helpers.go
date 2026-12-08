@@ -110,8 +110,8 @@ func callBoolCallbackSafe(logger *slog.Logger, event string, fallback bool, fn f
 }
 
 // LogicalToPhysical converts a logical (96-DPI) length into physical pixels at dpi,
-// rounding to the nearest pixel. Gouri's window API uses logical units on every OS
-// (matching AppKit points), so a per-monitor-DPI-aware Win32 host scales on input.
+// rounding to the nearest pixel. Creation-time WindowOptions sizes are logical and
+// are scaled with this; runtime getters, setters and events are physical pixels.
 func LogicalToPhysical(v int, dpi uint32) int {
 	if dpi == 0 || dpi == 96 {
 		return v
