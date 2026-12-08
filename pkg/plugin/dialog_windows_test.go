@@ -1,0 +1,135 @@
+//go:build windows
+
+package plugin
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+	"unsafe"
+)
+
+// These tests drive the real comdlg32 / Common Item Dialog windows on the runner
+// desktop: the dialog is located by its unique title and dismissed with WM_COMMAND.
+
+var (
+	dlgTestUser32       = syscall.NewLazyDLL("user32.dll")
+	dlgTestFindWindowW  = dlgTestUser32.NewProc("FindWindowW")
+	dlgTestPostMessageW = dlgTestUser32.NewProc("PostMessageW")
+	dlgTestIsWindow     = dlgTestUser32.NewProc("IsWindow")
+)
+
+const (
+	dlgTestWMCommand = 0x0111
+	dlgTestIDOK      = 1
+	dlgTestIDCancel  = 2
+)
+
+type dialogOutcome struct {
+	paths []string
+	ok    bool
+	err   error
+}
+
+func uniqueDialogTitle(t *testing.T) string {
+	t.Helper()
+	return fmt.Sprintf("gouri dialog test %s %d", t.Name(), time.Now().UnixNano())
+}
+
+func findDialogWindow(t *testing.T, title string) uintptr {
+	t.Helper()
+	ptr, err := syscall.UTF16PtrFromString(title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		hwnd, _, _ := dlgTestFindWindowW.Call(0, uintptr(unsafe.Pointer(ptr)))
+		if hwnd != 0 {
+			return hwnd
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("dialog window %q never appeared", title)
+	return 0
+}
+
+// pressDialogButton posts the command until the dialog window goes away (the Common
+// Item Dialog ignores commands that arrive before it has finished initialising).
+func pressDialogButton(t *testing.T, hwnd uintptr, id uintptr, done <-chan dialogOutcome) dialogOutcome {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if alive, _, _ := dlgTestIsWindow.Call(hwnd); alive != 0 {
+			dlgTestPostMessageW.Call(hwnd, dlgTestWMCommand, id, 0)
+		}
+		select {
+		case out := <-done:
+			return out
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	t.Fatalf("dialog did not close after WM_COMMAND %d", id)
+	return dialogOutcome{}
+}
+
+func runOpenDialog(opts OpenDialogOptions) <-chan dialogOutcome {
+	done := make(chan dialogOutcome, 1)
+	go func() {
+		paths, ok, err := newDefaultDialogBackend().Open(context.Background(), opts)
+		done <- dialogOutcome{paths: paths, ok: ok, err: err}
+	}()
+	return done
+}
+
+func TestWindowsDialogDirectoryPickerReturnsFolder(t *testing.T) {
+	dir := t.TempDir()
+	title := uniqueDialogTitle(t)
+	done := runOpenDialog(OpenDialogOptions{Title: title, DefaultPath: dir, Directory: true})
+	hwnd := findDialogWindow(t, title)
+	out := pressDialogButton(t, hwnd, dlgTestIDOK, done)
+	if out.err != nil {
+		t.Fatalf("Open(directory) error: %v", out.err)
+	}
+	if !out.ok || len(out.paths) != 1 {
+		t.Fatalf("Open(directory) = %v, %v; want one folder", out.paths, out.ok)
+	}
+	want, _ := filepath.EvalSymlinks(dir)
+	got, _ := filepath.EvalSymlinks(out.paths[0])
+	if !strings.EqualFold(filepath.Clean(got), filepath.Clean(want)) {
+		t.Fatalf("Open(directory) = %q, want %q", out.paths[0], dir)
+	}
+	if info, err := os.Stat(out.paths[0]); err != nil || !info.IsDir() {
+		t.Fatalf("selected path %q is not a directory (err=%v)", out.paths[0], err)
+	}
+}
+
+func TestWindowsDialogDirectoryPickerCancel(t *testing.T) {
+	title := uniqueDialogTitle(t)
+	done := runOpenDialog(OpenDialogOptions{Title: title, DefaultPath: t.TempDir(), Directory: true})
+	hwnd := findDialogWindow(t, title)
+	out := pressDialogButton(t, hwnd, dlgTestIDCancel, done)
+	if out.err != nil || out.ok || len(out.paths) != 0 {
+		t.Fatalf("cancelled folder dialog = (%v, %v, %v); want (nil, false, nil)", out.paths, out.ok, out.err)
+	}
+}
+
+func TestWindowsDialogOpenFileReturnsPreselectedFile(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "picked.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	title := uniqueDialogTitle(t)
+	done := runOpenDialog(OpenDialogOptions{Title: title, DefaultPath: file})
+	hwnd := findDialogWindow(t, title)
+	out := pressDialogButton(t, hwnd, dlgTestIDOK, done)
+	if out.err != nil || !out.ok || len(out.paths) != 1 || !strings.EqualFold(out.paths[0], file) {
+		t.Fatalf("Open(file) = (%v, %v, %v); want [%s]", out.paths, out.ok, out.err, file)
+	}
+}
