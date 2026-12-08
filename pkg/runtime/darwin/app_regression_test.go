@@ -69,7 +69,7 @@ func scenarioCmdKeyUp(app *App, _ *slog.Logger) error {
 		return err
 	}
 	w := wc.(*Window)
-	if err := w.LoadHTML(keyPage, "https://localhost/"); err != nil {
+	if err := w.LoadHTML(keyPage, ""); err != nil {
 		return err
 	}
 	select {
@@ -160,7 +160,7 @@ func scenarioWindowEnvEvents(app *App, _ *slog.Logger) error {
 		return err
 	}
 	w := wc.(*Window)
-	if err := w.LoadHTML(envEventsPage, "https://localhost/"); err != nil {
+	if err := w.LoadHTML(envEventsPage, ""); err != nil {
 		return err
 	}
 	select {
