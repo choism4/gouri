@@ -3,27 +3,27 @@
 package linux
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 )
 
-// SetWindowShadow is Window.setShadow, which Tauri documents as unsupported
-// on Linux: GTK leaves window shadows to the window manager.
+// SetWindowShadow is Window.setShadow. Linux has none (GTK leaves window
+// shadows to the window manager); Tauri resolves it without changing the
+// window, and so does Gouri, so a migrated app does not start throwing.
 func (a *App) SetWindowShadow(label string, _ bool) error {
 	if _, ok := a.WindowByLabel(label); !ok {
 		return fmt.Errorf("window %q not found", label)
 	}
-	return fmt.Errorf("window shadow is not supported on Linux: %w", errors.ErrUnsupported)
+	return nil
 }
 
-// SetWindowTitleBarStyle is Window.setTitleBarStyle, which Tauri documents
-// as macOS only.
+// SetWindowTitleBarStyle is Window.setTitleBarStyle, which is macOS only;
+// on Linux Tauri resolves it without changing the window, and so does Gouri.
 func (a *App) SetWindowTitleBarStyle(label, _ string) error {
 	if _, ok := a.WindowByLabel(label); !ok {
 		return fmt.Errorf("window %q not found", label)
 	}
-	return fmt.Errorf("title bar style is macOS only: %w", errors.ErrUnsupported)
+	return nil
 }
 
 // SetWindowSimpleFullscreen is Window.setSimpleFullscreen: on Linux it is

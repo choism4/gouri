@@ -37,17 +37,18 @@ func (a *App) SetWindowShadow(label string, enable bool) error {
 	})
 }
 
-// SetWindowTitleBarStyle is Window.setTitleBarStyle, applied as
-// tauri-runtime-wry does: visible = opaque title bar, transparent =
-// transparent title bar over a content view that stops below it, overlay =
-// transparent title bar with the content view under it.
+// SetWindowTitleBarStyle is Window.setTitleBarStyle, applied exactly as
+// tauri-runtime-wry does: visible = opaque title bar with FullSizeContentView
+// (wry's fix for tauri#3914; WKWebView insets the page below the bar),
+// transparent = transparent title bar over a content view that stops below
+// it, overlay = transparent title bar with the content view under it.
 func (a *App) SetWindowTitleBarStyle(label, style string) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
 		return fmt.Errorf("window %q not found", label)
 	}
 	transparent := style == "transparent" || style == "overlay"
-	fullSize := style == "overlay"
+	fullSize := style != "transparent"
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("setTitlebarAppearsTransparent:"), transparent)
 		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))

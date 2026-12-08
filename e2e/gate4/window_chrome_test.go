@@ -4,7 +4,6 @@ package gate4
 
 import (
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 )
@@ -24,11 +23,12 @@ func TestWindowCreatedEventsReachPages(t *testing.T) {
 
 // TestWindowChromeCommandsReachNativeWindow sends setShadow,
 // setTitleBarStyle and setSimpleFullscreen with @tauri-apps/api's arguments
-// and checks the native window: on macOS the overlay title bar puts the
-// content under the title bar (taller content) and simple fullscreen covers
-// the screen; elsewhere simple fullscreen is fullscreen. setShadow is
-// unsupported on Linux and setTitleBarStyle outside macOS, as in Tauri, and
-// both must say so instead of pretending to succeed.
+// and checks the native window. On macOS, overlay and visible (both with
+// FullSizeContentView, as tauri-runtime-wry applies them) give the content
+// the full window height and transparent brings back the original content
+// height; simple fullscreen covers the screen. Elsewhere simple fullscreen
+// is fullscreen, and setShadow (Linux) and setTitleBarStyle (Windows,
+// Linux) resolve without changing anything, as in Tauri.
 func TestWindowChromeCommandsReachNativeWindow(t *testing.T) {
 	a := LaunchWithoutInput(t)
 	type result struct {
@@ -51,19 +51,8 @@ func TestWindowChromeCommandsReachNativeWindow(t *testing.T) {
 			t.Fatalf("%s(%v) rejected: %s", cmd, value, r.Rejected)
 		}
 	}
-	mustUnsupported := func(cmd string, value any) {
-		t.Helper()
-		if r := send(cmd, value); r.OK || !strings.Contains(r.Rejected, "ERR_UNSUPPORTED") {
-			t.Fatalf("%s(%v) = %+v, want ERR_UNSUPPORTED", cmd, value, r)
-		}
-	}
-
-	if runtime.GOOS == "linux" {
-		mustUnsupported("set_shadow", false)
-	} else {
-		mustOK("set_shadow", false)
-		mustOK("set_shadow", true)
-	}
+	mustOK("set_shadow", false)
+	mustOK("set_shadow", true)
 
 	before := a.Geometry("main")
 	if runtime.GOOS == "darwin" {
@@ -71,12 +60,22 @@ func TestWindowChromeCommandsReachNativeWindow(t *testing.T) {
 		Eventually(t, 5*time.Second, "overlay title bar puts the content under it", func() bool {
 			return a.Geometry("main").InnerH > before.InnerH+10
 		})
+		full := a.Geometry("main").InnerH
 		mustOK("set_title_bar_style", "visible")
-		Eventually(t, 5*time.Second, "visible title bar restores the content height", func() bool {
+		a.StayAlive(300 * time.Millisecond)
+		if h := a.Geometry("main").InnerH; h != full {
+			t.Fatalf("visible content height = %d, want the full-size %d (FullSizeContentView, as wry)", h, full)
+		}
+		mustOK("set_title_bar_style", "transparent")
+		Eventually(t, 5*time.Second, "transparent title bar restores the content height", func() bool {
 			return a.Geometry("main").InnerH == before.InnerH
 		})
 	} else {
-		mustUnsupported("set_title_bar_style", "overlay")
+		mustOK("set_title_bar_style", "overlay")
+		a.StayAlive(300 * time.Millisecond)
+		if g := a.Geometry("main"); g.InnerW != before.InnerW || g.InnerH != before.InnerH {
+			t.Fatalf("set_title_bar_style changed the window outside macOS: %+v -> %+v", before, g)
+		}
 	}
 
 	mustOK("set_simple_fullscreen", true)
@@ -90,6 +89,13 @@ func TestWindowChromeCommandsReachNativeWindow(t *testing.T) {
 		return !g.Fullscreen && g.OuterW > before.OuterW && g.OuterH > before.OuterH && g.OuterX == 0
 	})
 	time.Sleep(time.Second) // let a fullscreen transition settle
+	// setShadow during fullscreen is kept for when it ends (Windows defers it
+	// while fullscreen borrows WS_POPUP) and must not disturb the window.
+	mustOK("set_shadow", false)
+	if g := a.Geometry("main"); !g.Fullscreen && runtime.GOOS != "darwin" {
+		t.Fatalf("set_shadow during fullscreen left fullscreen: %+v", g)
+	}
+	mustOK("set_shadow", true)
 	mustOK("set_simple_fullscreen", false)
 	Eventually(t, 10*time.Second, "leaving simple fullscreen restores the window", func() bool {
 		g := a.Geometry("main")

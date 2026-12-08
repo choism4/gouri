@@ -480,6 +480,11 @@ func (w *Window) SetFullscreen(fullscreen bool) error {
 				uintptr(savedRect.Right-savedRect.Left), uintptr(savedRect.Bottom-savedRect.Top),
 				SWP_NOZORDER|SWP_FRAMECHANGED|SWP_NOACTIVATE,
 			)
+			// The restored style decides the shadow again (setShadow during
+			// fullscreen was deferred).
+			if err := w.applyUndecoratedShadowOnMain(); err != nil {
+				slog.Warn("window shadow not applied", "window", w.id, "error", err)
+			}
 		}
 		w.resizeWebViewToClient()
 	})
