@@ -13,6 +13,10 @@ All notable changes to Gouri are documented in this file.
 - **Tray `Click` events now carry `position` and `rect`** (physical pixels, top-left origin) like Tauri's `TrayIconEvent`, and macOS tray icons keep their aspect ratio (max height 22pt) instead of being squashed to 18x18.
 - **macOS: global shortcuts already owned by another app registered "successfully" but never fired (`pkg/plugin/global_shortcut`).** `RegisterEventHotKey` is now called with `kEventHotKeyExclusive` like global-hotkey, and the conflict surfaces as an error wrapping `ErrShortcutAlreadyRegistered`.
 - **macOS: global shortcut `Pressed`/`Released` events could arrive out of order or duplicated (`pkg/plugin/global_shortcut`).** Each Carbon event started its own goroutine; events are now delivered in order on one goroutine, repeated presses without a release are dropped, and events that are not Gouri's are passed on with `eventNotHandledErr`.
+- **Windows: global shortcuts never fired (`pkg/plugin/global_shortcut`).** `RegisterHotKey` was bound to a thread without a message loop; shortcuts now register on a dedicated plugin UI thread and emit both `Pressed` and `Released`.
+- **Windows: tray icon clicks and menus never worked (`pkg/plugin/tray`).** Tray events are now delivered (click, double-click, enter, move, leave), the context menu opens on right click (or left click when configured), `SetIcon` returns decode and `Shell_NotifyIconW` errors, and icons are re-added after Explorer restarts (`TaskbarCreated`).
+- **Windows: window menus were never attached or dispatched (`pkg/plugin/menu`).** Menu bars attach on the window's thread (including windows created later for the app menu), `WM_COMMAND` is routed to menu handlers, and popups run on a message-pumping thread.
+- **Windows: `App.SetMenu` had no effect (`pkg/runtime/windows`).** The declarative core menu is now built as a native menu bar with role handling and routed to the menu handler.
 
 ## [v0.4.1] - 2026-12-08
 
