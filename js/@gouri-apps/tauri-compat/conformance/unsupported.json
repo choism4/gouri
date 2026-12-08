@@ -170,7 +170,6 @@
   "@tauri-apps/plugin-positioner": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
   "@tauri-apps/plugin-store": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
   "@tauri-apps/plugin-stronghold": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
-  "@tauri-apps/plugin-upload": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
-  "@tauri-apps/plugin-websocket": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub"
+  "@tauri-apps/plugin-upload": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub"
  }
 }
