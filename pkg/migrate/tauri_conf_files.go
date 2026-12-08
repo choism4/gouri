@@ -183,7 +183,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"windows":         {Elem: tauriWindowSpec},
 		"security":        {Children: keys("csp")},
 	}},
-	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin"), map[string]*tauriKeySpec{
+	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts"), map[string]*tauriKeySpec{
 		"macOS": tauriMacOSBundleSpec,
 	})},
 	"plugins": {Children: map[string]*tauriKeySpec{
@@ -231,23 +231,22 @@ var tauriDefaults = map[string]any{
 
 // tauriKeyHints explains the consequence of dropping specific Tauri keys.
 var tauriKeyHints = map[string]string{
-	"app.security.pattern":          "the isolation pattern is not implemented, so IPC messages are not routed through the isolation iframe",
-	"app.security.capabilities":     "inline capabilities are not migrated; move them into src-tauri/capabilities/*.json and map them to Gouri IPCPolicy",
-	"app.security.assetProtocol":    "the asset: protocol is not implemented; serve files through gouri:// or plugin:fs",
-	"app.security.freezePrototype":  "Object.prototype is not frozen",
-	"app.security.devCsp":           "the development CSP is not applied; app.security.csp is used in dev and production",
-	"app.security.headers":          "custom response headers are not sent",
-	"app.trayIcon":                  "configure the tray at runtime with pkg/plugin/tray",
-	"app.macOSPrivateApi":           "macOS private APIs are not enabled",
-	"app.windows[].create":          "Gouri creates every configured window at startup",
-	"bundle.createUpdaterArtifacts": "gouri build does not emit updater archives or .sig files",
-	"bundle.targets":                "gouri build emits a macOS .app (+ optional .dmg), a Windows .exe folder, or a Linux folder with a .desktop entry",
-	"bundle.fileAssociations":       "file associations are not registered",
-	"mainBinaryName":                "the binary name is derived from productName",
-	"build.additionalWatchFolders":  "gouri dev only watches the backend directory",
-	"build.beforeBundleCommand":     "gouri build has no separate bundle step",
-	"build.runner":                  "Gouri builds with the Go toolchain",
-	"build.features":                "Cargo features do not apply to the Go backend",
+	"app.security.pattern":         "the isolation pattern is not implemented, so IPC messages are not routed through the isolation iframe",
+	"app.security.capabilities":    "inline capabilities are not migrated; move them into src-tauri/capabilities/*.json and map them to Gouri IPCPolicy",
+	"app.security.assetProtocol":   "the asset: protocol is not implemented; serve files through gouri:// or plugin:fs",
+	"app.security.freezePrototype": "Object.prototype is not frozen",
+	"app.security.devCsp":          "the development CSP is not applied; app.security.csp is used in dev and production",
+	"app.security.headers":         "custom response headers are not sent",
+	"app.trayIcon":                 "configure the tray at runtime with pkg/plugin/tray",
+	"app.macOSPrivateApi":          "macOS private APIs are not enabled",
+	"app.windows[].create":         "Gouri creates every configured window at startup",
+	"bundle.targets":               "gouri build emits a macOS .app (+ optional .dmg), a Windows .exe folder, or a Linux folder with a .desktop entry",
+	"bundle.fileAssociations":      "file associations are not registered",
+	"mainBinaryName":               "the binary name is derived from productName",
+	"build.additionalWatchFolders": "gouri dev only watches the backend directory",
+	"build.beforeBundleCommand":    "gouri build has no separate bundle step",
+	"build.runner":                 "Gouri builds with the Go toolchain",
+	"build.features":               "Cargo features do not apply to the Go backend",
 }
 
 // reportUntranslatedTauriKeys walks a Tauri config and returns one warning per key that is

@@ -20,6 +20,7 @@ var subcommands = map[string]subcommandHandler{
 	"init":    RunInit,
 	"dev":     RunDev,
 	"build":   RunBuild,
+	"signer":  RunSigner,
 	"skill":   RunSkill,
 	"version": RunVersion,
 }
@@ -62,6 +63,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  init       Scaffold a new buildable Gouri desktop application")
 	fmt.Fprintln(w, "  dev        Build and run a Gouri application with watch reload or --smoke-test")
 	fmt.Fprintln(w, "  build      Compile a Zero-Cgo binary and package a native desktop bundle")
+	fmt.Fprintln(w, "  signer     Generate updater signing keys and sign files (tauri signer compatible)")
 	fmt.Fprintln(w, "  skill      Install or print the built-in tauri-to-gouri coding-agent skill")
 	fmt.Fprintln(w, "  version    Print Gouri CLI version and built-in repository path")
 }

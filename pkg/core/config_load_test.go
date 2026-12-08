@@ -216,3 +216,29 @@ func TestPluginsConfigKeepsAppDefinedPlugins(t *testing.T) {
 		t.Fatalf("expected a typo in plugins.updater to be rejected, got %v", err)
 	}
 }
+
+func TestCreateUpdaterArtifactsValues(t *testing.T) {
+	for raw, want := range map[string]UpdaterArtifacts{
+		`true`:           UpdaterArtifactsOn,
+		`false`:          UpdaterArtifactsOff,
+		`"v1Compatible"`: UpdaterArtifactsV1Compatible,
+	} {
+		cfg, err := ParseConfig([]byte(`{"productName":"U","version":"1.0.0","identifier":"com.example.u","bundle":{"createUpdaterArtifacts":` + raw + `}}`))
+		if err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		if cfg.Bundle.CreateUpdaterArtifacts != want {
+			t.Fatalf("%s: got %v, want %v", raw, cfg.Bundle.CreateUpdaterArtifacts, want)
+		}
+		out, err := json.Marshal(cfg.Bundle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want != UpdaterArtifactsOff && !strings.Contains(string(out), `"createUpdaterArtifacts":`+raw) {
+			t.Fatalf("%s: marshalled as %s", raw, out)
+		}
+	}
+	if _, err := ParseConfig([]byte(`{"productName":"U","version":"1.0.0","identifier":"com.example.u","bundle":{"createUpdaterArtifacts":"yes"}}`)); err == nil {
+		t.Fatal("expected an invalid createUpdaterArtifacts value to be rejected")
+	}
+}

@@ -43,7 +43,9 @@ type tauriConfigRaw struct {
 		Resources   core.BundleResources `json:"resources"`
 		Frameworks  []string             `json:"frameworks"`
 		ExternalBin []string             `json:"externalBin"`
-		MacOS       *tauriMacOSBundleRaw `json:"macOS"`
+		// Tauri's Updater enum: a boolean or "v1Compatible"; the same JSON as core's type.
+		CreateUpdaterArtifacts core.UpdaterArtifacts `json:"createUpdaterArtifacts"`
+		MacOS                  *tauriMacOSBundleRaw  `json:"macOS"`
 	} `json:"bundle"`
 	Plugins *struct {
 		Updater  *tauriUpdaterRaw  `json:"updater"`
@@ -509,8 +511,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	bundleResources := tctx.rebaseResources(normalizeBundleResources(rawResources))
 	bundleFrameworks := tctx.rebaseList(normalizeBundlePaths(rawFrameworks))
 	var bundleExternalBin []string
+	var updaterArtifacts core.UpdaterArtifacts
 	if raw.Bundle != nil {
 		bundleExternalBin = tctx.rebaseList(normalizeBundlePaths(raw.Bundle.ExternalBin))
+		updaterArtifacts = raw.Bundle.CreateUpdaterArtifacts
 	}
 
 	var macOSCfg *core.MacOSBundleConfig
@@ -626,11 +630,12 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			},
 		},
 		Bundle: core.BundleConfig{
-			Icon:        bundleIcons,
-			Frameworks:  bundleFrameworks,
-			Resources:   bundleResources,
-			ExternalBin: bundleExternalBin,
-			MacOS:       macOSCfg,
+			Icon:                   bundleIcons,
+			Frameworks:             bundleFrameworks,
+			Resources:              bundleResources,
+			ExternalBin:            bundleExternalBin,
+			CreateUpdaterArtifacts: updaterArtifacts,
+			MacOS:                  macOSCfg,
 		},
 		Plugins: pluginsCfg,
 	}
@@ -703,7 +708,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
 	out.App.Security = cfg.App.Security
-	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.MacOS != nil {
+	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil {
 		b := cfg.Bundle
 		out.Bundle = &b
 	}

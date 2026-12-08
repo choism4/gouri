@@ -25,24 +25,25 @@ import (
 
 // BuildReport describes the result of `gouri build`.
 type BuildReport struct {
-	ProductName        string   `json:"productName"`
-	Identifier         string   `json:"identifier"`
-	Version            string   `json:"version"`
-	BundlePath         string   `json:"bundlePath"`
-	BinaryPath         string   `json:"binaryPath"`
-	PlistPath          string   `json:"plistPath"`
-	BinaryBytes        int64    `json:"binaryBytes"`
-	BuildDurationMs    int64    `json:"buildDurationMs"`
-	FrontendDistSynced bool     `json:"frontendDistSynced"`
-	IconBundled        bool     `json:"iconBundled"`
-	FrameworksBundled  []string `json:"frameworksBundled,omitempty"`
-	ResourcesBundled   []string `json:"resourcesBundled,omitempty"`
-	SidecarsBundled    []string `json:"sidecarsBundled,omitempty"`
-	WindowsResources   string   `json:"windowsResources,omitempty"`
-	SigningIdentity    string   `json:"signingIdentity,omitempty"`
-	Signed             bool     `json:"signed,omitempty"`
-	DMGPath            string   `json:"dmgPath,omitempty"`
-	Notarized          bool     `json:"notarized,omitempty"`
+	ProductName        string         `json:"productName"`
+	Identifier         string         `json:"identifier"`
+	Version            string         `json:"version"`
+	BundlePath         string         `json:"bundlePath"`
+	BinaryPath         string         `json:"binaryPath"`
+	PlistPath          string         `json:"plistPath"`
+	BinaryBytes        int64          `json:"binaryBytes"`
+	BuildDurationMs    int64          `json:"buildDurationMs"`
+	FrontendDistSynced bool           `json:"frontendDistSynced"`
+	IconBundled        bool           `json:"iconBundled"`
+	FrameworksBundled  []string       `json:"frameworksBundled,omitempty"`
+	ResourcesBundled   []string       `json:"resourcesBundled,omitempty"`
+	SidecarsBundled    []string       `json:"sidecarsBundled,omitempty"`
+	WindowsResources   string         `json:"windowsResources,omitempty"`
+	SigningIdentity    string         `json:"signingIdentity,omitempty"`
+	Signed             bool           `json:"signed,omitempty"`
+	DMGPath            string         `json:"dmgPath,omitempty"`
+	Notarized          bool           `json:"notarized,omitempty"`
+	Updater            *updaterReport `json:"updater,omitempty"`
 }
 
 // RunBuild executes the `gouri build` subcommand.
@@ -59,21 +60,28 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	dmgOut := fs.Bool("dmg", false, "Package the signed .app bundle into a compressed UDZO .dmg image")
 	notarize := fs.Bool("notarize", false, "Submit the signed macOS build to Apple notarytool, staple the ticket, and verify with spctl")
 	notaryProfile := fs.String("notary-profile", "", "Keychain profile name for xcrun notarytool (defaults to GOURI_NOTARY_PROFILE)")
+	var upd updaterFlags
+	fs.StringVar(&upd.baseURL, "updater-base-url", "", "URL the updater artifacts will be served from; writes latest.json with their download URLs and signatures (needs bundle.createUpdaterArtifacts)")
+	fs.StringVar(&upd.manifestPath, "updater-manifest", "", "Path of the update manifest to write or merge into (defaults to <out>/latest.json)")
+	fs.StringVar(&upd.notes, "updater-notes", "", "Release notes for the update manifest")
 	var configOverrides configFlag
 	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--config <json|file>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--dmg] [--notarize] [--notary-profile <name>] [--json]")
+		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--config <json|file>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--dmg] [--notarize] [--notary-profile <name>] [--updater-base-url <url>] [--updater-manifest <path>] [--updater-notes <text>] [--json]")
 		fs.PrintDefaults()
 	}
 
 	reordered := reorderFlagsFirst(args, map[string]bool{
-		"dir":            true,
-		"out":            true,
-		"sign-identity":  true,
-		"entitlements":   true,
-		"notary-profile": true,
-		"config":         true,
+		"dir":              true,
+		"out":              true,
+		"sign-identity":    true,
+		"entitlements":     true,
+		"notary-profile":   true,
+		"config":           true,
+		"updater-base-url": true,
+		"updater-manifest": true,
+		"updater-notes":    true,
 	})
 	if err := fs.Parse(reordered); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -104,6 +112,14 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	if strings.HasSuffix(cfg.Identifier, ".app") {
 		fmt.Fprintf(stderr, "gouri build: warning: identifier %q ends with \".app\", which conflicts with the macOS application bundle extension\n", cfg.Identifier)
 	}
+	if err := checkUpdaterConfig(cfg, upd); err != nil {
+		return err
+	}
+	if upd.manifestPath != "" {
+		if upd.manifestPath, err = filepath.Abs(upd.manifestPath); err != nil {
+			return fmt.Errorf("resolve --updater-manifest: %w", err)
+		}
+	}
 	// beforeBuildCommand output goes to stderr so --json keeps stdout machine-readable.
 	hookCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err = runBlockingHook(hookCtx, "beforeBuildCommand", absDir, cfg.Build.BeforeBuildCommand, false, stderr, stderr)
@@ -124,6 +140,12 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 
 	return withCLIOverrideFile(absDir, cliPatch, func() error {
 		switch resolveTargetOS() {
+		case "windows", "linux":
+			if cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff {
+				return fmt.Errorf("bundle.createUpdaterArtifacts on %s needs an installer bundle (NSIS on Windows, AppImage or .deb on Linux) for the updater to install, and gouri build does not produce one yet", resolveTargetOS())
+			}
+		}
+		switch resolveTargetOS() {
 		case "windows":
 			return runWindowsBuild(absDir, resolvedOut, cfg, *jsonOut, stdout)
 		case "linux":
@@ -137,7 +159,8 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 			dmg:             *dmgOut,
 			notarize:        *notarize,
 			notaryProfile:   *notaryProfile,
-		}, stdout)
+			updater:         upd,
+		}, stdout, stderr)
 	})
 }
 
@@ -149,9 +172,10 @@ type macOSBuildFlags struct {
 	dmg             bool
 	notarize        bool
 	notaryProfile   string
+	updater         updaterFlags
 }
 
-func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuildFlags, stdout io.Writer) error {
+func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuildFlags, stdout, stderr io.Writer) error {
 
 	bundleName := sanitizeBundleName(cfg.ProductName)
 	binaryName := sanitizeBinaryName(cfg.ProductName)
@@ -264,6 +288,19 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 	now := time.Now()
 	_ = os.Chtimes(bundlePath, now, now)
 
+	// The macOS updater artifact is the finished (signed, notarized) .app as <App>.app.tar.gz.
+	var updRep *updaterReport
+	if cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff {
+		archive := bundlePath + ".tar.gz"
+		if err := createTarGz(bundlePath, archive); err != nil {
+			return err
+		}
+		if updRep, err = produceUpdaterArtifacts(absDir, resolvedOut, cfg, flags.updater, "darwin", resolveTargetArch(),
+			[]updaterArtifact{{Path: archive, Installer: "app"}}, stderr); err != nil {
+			return err
+		}
+	}
+
 	info, err := os.Stat(binaryPath)
 	if err != nil {
 		return fmt.Errorf("stat built binary: %w", err)
@@ -286,6 +323,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		Signed:             signed,
 		DMGPath:            dmgPath,
 		Notarized:          notarized,
+		Updater:            updRep,
 	}
 	if signed {
 		report.SigningIdentity = signCfg.Identity
@@ -321,6 +359,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 	if notarized {
 		fmt.Fprintf(stdout, "  Notarized: verified (stapled + spctl)\n")
 	}
+	printUpdaterReport(stdout, updRep)
 	fmt.Fprintf(stdout, "  Bundle:  %s\n", report.BundlePath)
 	fmt.Fprintf(stdout, "  Binary:  %s (%d bytes)\n", report.BinaryPath, report.BinaryBytes)
 	fmt.Fprintf(stdout, "  Plist:   %s\n", report.PlistPath)

@@ -33,3 +33,6 @@ node_modules/
 .vscode/
 *.swp
 *.swo
+
+# Rust reference checker build output
+tools/updater-reference/target/
