@@ -207,7 +207,7 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 	}
 	baseDirResolver := cfg.baseDirResolver
 	if baseDirResolver == nil && cfg.hasAppConfig {
-		baseDirResolver = NewTauriBaseDirResolver(cfg.appConfig.Identifier, cfg.resourceDir)
+		baseDirResolver = NewTauriBaseDirResolver(cfg.appConfig.Identifier, cfg.resourceDir, WithBaseDirProductName(cfg.appConfig.ProductName))
 	}
 	if baseDirResolver != nil {
 		fsOpts = append(fsOpts, WithFSBaseDirResolver(baseDirResolver))

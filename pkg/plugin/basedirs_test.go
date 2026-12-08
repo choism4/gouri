@@ -2,6 +2,8 @@ package plugin
 
 import (
 	"encoding/json"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -88,5 +90,47 @@ func TestScopeVariablesUseAppIdentifier(t *testing.T) {
 	}
 	if fsGlobMatch(pats[0], "/h/Library/Application Support/other.app/Cookies", true) {
 		t.Fatal("$APPDATA scope matched another application's data")
+	}
+}
+
+// Regression: #47's installed Linux layout (.deb/AppImage resources in
+// <prefix>/lib/<productName>) only reached the legacy resolve_resource, so
+// resolve_directory(Resource), resourceDir() and the fs/opener Resource base resolved
+// under /usr/bin.
+func TestTauriResourceDirInstalledLinuxLayout(t *testing.T) {
+	dirInfo, err := os.Stat(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := func(goos, product string, installed bool) baseDirEnv {
+		e := fakeEnv(goos, nil)
+		e.executable = func() (string, error) { return "/usr/bin/acme-app", nil }
+		e.productName = product
+		e.stat = func(p string) (os.FileInfo, error) {
+			if installed && filepath.ToSlash(p) == "/usr/lib/Acme App" {
+				return dirInfo, nil
+			}
+			return nil, errors.New("not found")
+		}
+		return e
+	}
+	for _, c := range []struct {
+		goos, product string
+		installed     bool
+		want          string
+	}{
+		{"linux", "Acme App", true, "/usr/lib/Acme App"},
+		{"linux", "Acme App", false, "/usr/bin"}, // portable folder or gouri dev
+		{"linux", "", true, "/usr/bin"},
+		{"windows", "Acme App", true, "/usr/bin"},
+	} {
+		got, err := resolveTauriBaseDir(env(c.goos, c.product, c.installed), "com.example.acme", "", BaseDirResource)
+		if err != nil || filepath.ToSlash(got) != c.want {
+			t.Errorf("%s product=%q installed=%v: Resource = %q, %v; want %q", c.goos, c.product, c.installed, got, err, c.want)
+		}
+	}
+	// An explicit resource directory still wins.
+	if got, _ := resolveTauriBaseDir(env("linux", "Acme App", true), "com.example.acme", "/custom", BaseDirResource); got != "/custom" {
+		t.Errorf("resourceDir override = %q", got)
 	}
 }

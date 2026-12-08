@@ -78,6 +78,14 @@ probe = '''
 		args, _ := json.Marshal(map[string]string{"path": probe})
 		resp := pr.Handle(context.Background(), core.InvokeRequest{ID: "probe", Cmd: "plugin:path|resolve_resource", Args: args})
 		p, _ := resp.Data.(string)
+		// resolve_directory(Resource) backs resourceDir()/resolveResource() in
+		// @tauri-apps/api and the fs Resource base; it must agree with resolve_resource.
+		dirArgs, _ := json.Marshal(map[string]any{"directory": 11, "path": probe})
+		dirResp := pr.Handle(context.Background(), core.InvokeRequest{ID: "probe-dir", Cmd: "plugin:path|resolve_directory", Args: dirArgs})
+		if d, _ := dirResp.Data.(string); d != p {
+			fmt.Println("resolve_directory(Resource) disagrees:", d, dirResp.Error, "vs", p)
+			os.Exit(4)
+		}
 		data, err := os.ReadFile(p)
 		if err != nil {
 			fmt.Println("resolve_resource:", resp.Error, err)

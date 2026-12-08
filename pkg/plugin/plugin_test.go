@@ -1033,10 +1033,46 @@ func TestResolveResourceInstalledLinuxLayout(t *testing.T) {
 	if got := resolve("Other App"); !got.OK || got.Data != filepath.Join(prefix, "usr", "bin", "data", "a.txt") {
 		t.Fatalf("portable layout resolve_resource = %+v", got)
 	}
-	// RegisterAllOnRouter passes the configured productName through.
-	r := ipc.NewRouter()
-	if err := plugin.RegisterAllOnRouter(r, plugin.WithAppConfig(core.Config{ProductName: "Acme App", Identifier: "com.example.acme"})); err != nil {
+}
+
+// resolve_directory(Resource) is what @tauri-apps/api's resourceDir() and
+// resolveResource(), and the fs and opener Resource base, go through. With the app
+// config from RegisterAllOnRouter it must find the installed Linux layout too, using
+// the running executable like a packaged app does.
+func TestResolveDirectoryResourceInstalledLinuxLayout(t *testing.T) {
+	// The resolver looks next to the running executable. The test only needs that
+	// path to create <exe>/../lib/<productName>; it never runs the binary, so it takes
+	// it from os.Args[0] (the absolute test binary path under go test).
+	exe, err := filepath.Abs(os.Args[0])
+	if err != nil {
 		t.Fatal(err)
+	}
+	exeDir := filepath.Dir(exe)
+	if runtime.GOOS == "darwin" && filepath.Base(exeDir) == "MacOS" {
+		t.Fatalf("test binary %s is inside a .app; this test needs a plain executable", exe)
+	}
+	product := "Gouri Resource Layout " + strings.ReplaceAll(filepath.Base(t.TempDir()), string(filepath.Separator), "")
+	installed := filepath.Join(filepath.Dir(exeDir), "lib", product)
+	if err := os.MkdirAll(installed, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(installed) })
+
+	r := ipc.NewRouter()
+	if err := plugin.RegisterAllOnRouter(r, plugin.WithAppConfig(core.Config{ProductName: product, Identifier: "com.example.acme"})); err != nil {
+		t.Fatal(err)
+	}
+	want := exeDir
+	if runtime.GOOS == "linux" {
+		want = installed // other OSes keep their own layout
+	}
+	dir := r.Handle(context.Background(), core.InvokeRequest{ID: "d", Cmd: plugin.CmdPathResolveDirectory, Args: json.RawMessage(`{"directory":11,"path":"data/a.txt"}`)})
+	if !dir.OK || dir.Data != filepath.Join(want, "data", "a.txt") {
+		t.Fatalf("resolve_directory(Resource) = %+v, want %s", dir, filepath.Join(want, "data", "a.txt"))
+	}
+	res := r.Handle(context.Background(), core.InvokeRequest{ID: "r", Cmd: plugin.CmdPathResolveResource, Args: json.RawMessage(`"data/a.txt"`)})
+	if !res.OK || res.Data != dir.Data {
+		t.Fatalf("resolve_resource = %+v, resolve_directory(Resource) = %+v; they must agree", res, dir)
 	}
 }
 
