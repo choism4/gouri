@@ -30,6 +30,12 @@ const (
 	nsTerminateCancel                      = uintptr(0)
 )
 
+func init() {
+	// Pin the main goroutine to macOS OS thread 0 before any caller code runs so
+	// AppKit/WebKit initialization and DispatchMainSync never deadlock off the main thread.
+	runtime.LockOSThread()
+}
+
 var _ core.App = (*App)(nil)
 
 var (
