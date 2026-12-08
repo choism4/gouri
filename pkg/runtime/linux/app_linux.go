@@ -88,15 +88,15 @@ func NewApp(opts ...Option) (*App, error) {
 			opt(a)
 		}
 	}
-	a.media = newMediaLoopback(a.logger, a.gouriSchemeHandler, DispatchMainAsync)
+	a.media = newMediaLoopback(a.logger, a.schemeHandler, DispatchMainAsync)
 	return a, nil
 }
 
-// gouriSchemeHandler returns the handler registered for gouri://, or nil.
-func (a *App) gouriSchemeHandler() SchemeHandler {
+// schemeHandler returns the handler registered for scheme, or nil.
+func (a *App) schemeHandler(scheme string) SchemeHandler {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return a.schemeHandlers["gouri"]
+	return a.schemeHandlers[scheme]
 }
 
 // Logger returns the structured logger configured on the App.

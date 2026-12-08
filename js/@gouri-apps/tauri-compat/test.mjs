@@ -260,7 +260,7 @@ test('convertFileSrc defers to the runtime internals when they provide it', () =
     return 'http://127.0.0.1:1/token/clip.mp4';
   };
   assert.equal(convertFileSrc('/media/clip.mp4'), 'http://127.0.0.1:1/token/clip.mp4');
-  assert.deepEqual(calls, [['/media/clip.mp4', 'gouri']]);
+  assert.deepEqual(calls, [['/media/clip.mp4', 'asset']]);
 });
 
 test('listen(), once(), and emit() deliver Tauri-shaped Event<T> objects over gouri:// CustomEvents', async () => {

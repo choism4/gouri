@@ -5,9 +5,11 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -15,6 +17,31 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
+
+// assetSchemeUnder serves Tauri's asset protocol for files under dir, the way
+// protocol.AssetHandler does (which this package cannot import): the URL
+// path minus its leading slash is the percent-decoded absolute path, and
+// anything outside the scope is 403.
+func assetSchemeUnder(dir string) SchemeHandlerFunc {
+	return func(task SchemeTask) {
+		u, err := url.Parse(task.URL())
+		if err != nil {
+			_ = task.Respond(400, nil, nil)
+			return
+		}
+		p, err := url.PathUnescape(strings.TrimPrefix(u.EscapedPath(), "/"))
+		if err != nil || !strings.HasPrefix(p, dir+"/") || strings.Contains(p, "..") {
+			_ = task.Respond(403, map[string]string{"Content-Type": "text/plain"}, nil)
+			return
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			_ = task.Respond(404, map[string]string{"Content-Type": "text/plain"}, nil)
+			return
+		}
+		_ = task.Respond(200, map[string]string{"Content-Type": "audio/wav", "Content-Length": strconv.Itoa(len(data))}, data)
+	}
+}
 
 // writeTestWAV writes one second of a 440 Hz tone as 8 kHz 16-bit mono PCM.
 func writeTestWAV(path string) error {
@@ -50,10 +77,11 @@ type mediaProbe struct {
 }
 
 // RunMediaLoopbackChild is a child-process scenario for the external
-// TestMain. A page served from gouri:// loads an <audio> element from
-// convertFileSrc(<file under a local root>) and reports whether the media
-// loaded. It also loads the same file by its gouri:// URL, which WebKitGTK
-// cannot play, to show the loopback path is what makes it work.
+// TestMain. A page served from gouri:// loads <audio> elements from
+// convertFileSrc(<file>) (Tauri's asset:// protocol, served in scope), from an asset:// src, from a gouri:// src
+// under a local root, and from gouri:// markup, and reports whether each
+// loaded. WebKitGTK cannot play any of these custom-scheme URLs by itself;
+// the loopback is what makes them work.
 func RunMediaLoopbackChild() int {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -91,9 +119,11 @@ try {
     probe(new Audio(), url),
     probe(new Audio(), "gouri://localhost" + path),
     probe(document.getElementById("markup"), null),
+    probe(new Audio(), "asset://localhost/" + encodeURIComponent(path)),
+    probe(new Audio(), "asset://localhost/" + encodeURIComponent("/etc/hostname.wav")),
   ]).then(function (r) {
     window.__TAURI_INTERNALS__.invoke("report", {
-      url: url, convert: r[0], scheme: r[1], markup: r[2],
+      url: url, convert: r[0], scheme: r[1], markup: r[2], asset: r[3], outOfScope: r[4],
       markupSrc: document.getElementById("markup").src
     });
   });
@@ -104,6 +134,7 @@ try {
 
 	var report atomic.Value
 	app, err := NewApp(
+		WithSchemeHandler("asset", assetSchemeUnder(dir)),
 		WithSmokeTest(30*time.Second),
 		WithInitScript(ipc.BridgeScript()),
 		WithAssetProvider("gouri", testAssets{"index.html": page}),
@@ -137,16 +168,22 @@ try {
 		Convert   mediaProbe `json:"convert"`
 		Scheme    mediaProbe `json:"scheme"`
 		Markup    mediaProbe `json:"markup"`
+		Asset     mediaProbe `json:"asset"`
+		OutScope  mediaProbe `json:"outOfScope"`
 	}
 	if err := json.Unmarshal([]byte(raw), &r); err != nil {
 		fmt.Fprintln(os.Stderr, "report:", err)
 		return 1
 	}
-	if len(r.URL) < 17 || r.URL[:17] != "http://127.0.0.1:" {
-		fmt.Println("FAIL convertFileSrc did not return the loopback URL:", r.URL)
+	if !strings.HasPrefix(r.URL, "http://127.0.0.1:") || !strings.Contains(r.URL, "/asset/") {
+		fmt.Println("FAIL convertFileSrc did not return the asset loopback URL:", r.URL)
 		return 1
 	}
-	for name, p := range map[string]mediaProbe{"convertFileSrc": r.Convert, "gouri:// src property": r.Scheme, "gouri:// src in markup": r.Markup} {
+	if r.OutScope.OK {
+		fmt.Println("FAIL an asset:// file outside the scope loaded through the loopback")
+		return 1
+	}
+	for name, p := range map[string]mediaProbe{"convertFileSrc": r.Convert, "gouri:// src property": r.Scheme, "gouri:// src in markup": r.Markup, "asset:// src property": r.Asset} {
 		if !p.OK || p.Duration < 0.9 || p.Duration > 1.1 {
 			fmt.Println("FAIL audio did not load via", name)
 			return 1

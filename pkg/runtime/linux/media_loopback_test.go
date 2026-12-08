@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -46,7 +47,7 @@ func newLoopbackFixture(t *testing.T) loopbackFixture {
 		t.Fatal(err)
 	}
 	h := &assetProviderSchemeHandler{localRoots: makeLocalFileRoots([]string{root})}
-	m := newMediaLoopback(nil, func() SchemeHandler { return h }, func(fn func()) { go fn() })
+	m := newMediaLoopback(nil, gouriOnly(h), func(fn func()) { go fn() })
 	base, err := m.ensureStarted()
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +88,17 @@ func (f loopbackFixture) do(t *testing.T, r loopbackReq) (int, http.Header, stri
 }
 
 func (f loopbackFixture) fileURL(name string) string {
-	return f.base + strings.TrimPrefix(filepath.ToSlash(filepath.Join(f.root, name)), "/")
+	return f.base + "gouri/" + strings.TrimPrefix(filepath.ToSlash(filepath.Join(f.root, name)), "/")
+}
+
+// gouriOnly is a loopback handler lookup with h registered for gouri:// only.
+func gouriOnly(h SchemeHandler) func(string) SchemeHandler {
+	return func(scheme string) SchemeHandler {
+		if scheme == "gouri" {
+			return h
+		}
+		return nil
+	}
 }
 
 var fromApp = map[string]string{"Referer": "gouri://localhost/index.html"}
@@ -123,7 +134,7 @@ func TestMediaLoopbackServesMediaWithRange(t *testing.T) {
 		t.Fatalf("GET without Origin/Referer = %d %q", code, body)
 	}
 	// Percent-encoded names, as convertFileSrc produces them.
-	code, _, body = f.do(t, loopbackReq{url: f.base + strings.TrimPrefix(filepath.ToSlash(f.root), "/") + "/my%20song.mp3", headers: fromApp})
+	code, _, body = f.do(t, loopbackReq{url: f.base + "gouri/" + strings.TrimPrefix(filepath.ToSlash(f.root), "/") + "/my%20song.mp3", headers: fromApp})
 	if code != 200 || body != "ID3data" {
 		t.Fatalf("encoded name = %d %q", code, body)
 	}
@@ -148,7 +159,10 @@ func TestMediaLoopbackRejects(t *testing.T) {
 		{"not media", loopbackReq{url: f.fileURL("notes.txt"), headers: fromApp}, 403},
 		{"symlink out of root", loopbackReq{url: f.fileURL("link.mp4"), headers: fromApp}, 403},
 		{"traversal", loopbackReq{url: f.fileURL("x") + "/../../outside/leak.mp4", headers: fromApp}, 400},
-		{"outside every root", loopbackReq{url: f.base + "etc/passwd.mp4", headers: fromApp}, 404},
+		{"outside every root", loopbackReq{url: f.base + "gouri/etc/passwd.mp4", headers: fromApp}, 404},
+		{"no scheme segment", loopbackReq{url: f.base + "clip.mp4", headers: fromApp}, 404},
+		{"scheme not fronted", loopbackReq{url: f.base + "file/" + strings.TrimPrefix(filepath.ToSlash(filepath.Join(f.root, "clip.mp4")), "/"), headers: fromApp}, 404},
+		{"scheme without a handler", loopbackReq{url: f.base + "asset/" + url.PathEscape(filepath.Join(f.root, "clip.mp4")), headers: fromApp}, 404},
 		{"missing file", loopbackReq{url: f.fileURL("gone.mp4"), headers: fromApp}, 404},
 	}
 	for _, c := range cases {
@@ -165,7 +179,7 @@ func TestMediaLoopbackRejects(t *testing.T) {
 }
 
 func TestMediaLoopbackStartsOnceAndOnlyOnDemand(t *testing.T) {
-	m := newMediaLoopback(nil, func() SchemeHandler { return nil }, func(fn func()) { go fn() })
+	m := newMediaLoopback(nil, gouriOnly(nil), func(fn func()) { go fn() })
 	if m.server != nil {
 		t.Fatal("listener opened before first use")
 	}
@@ -180,7 +194,7 @@ func TestMediaLoopbackStartsOnceAndOnlyOnDemand(t *testing.T) {
 	if len(m.token) != 64 {
 		t.Fatalf("token length %d", len(m.token))
 	}
-	other := newMediaLoopback(nil, func() SchemeHandler { return nil }, func(fn func()) { go fn() })
+	other := newMediaLoopback(nil, gouriOnly(nil), func(fn func()) { go fn() })
 	c, err := other.ensureStarted()
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +226,7 @@ func TestMediaLoopbackProxiesRegisteredHandler(t *testing.T) {
 			_ = task.Respond(404, map[string]string{"Content-Type": "text/plain"}, []byte("secret 404 body"))
 		}
 	})
-	m := newMediaLoopback(nil, func() SchemeHandler { return h }, func(fn func()) { go fn() })
+	m := newMediaLoopback(nil, gouriOnly(h), func(fn func()) { go fn() })
 	base, err := m.ensureStarted()
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +234,7 @@ func TestMediaLoopbackProxiesRegisteredHandler(t *testing.T) {
 	defer m.Close()
 	f := loopbackFixture{m: m, base: base}
 
-	code, hdr, body := f.do(t, loopbackReq{url: base + "asset/clip.wav?v=2", headers: map[string]string{"Range": "bytes=0-3"}})
+	code, hdr, body := f.do(t, loopbackReq{url: base + "gouri/asset/clip.wav?v=2", headers: map[string]string{"Range": "bytes=0-3"}})
 	if code != 206 || body != "RIFF" || hdr.Get("Content-Range") != "bytes 0-3/100" || hdr.Get("Set-Cookie") != "" {
 		t.Fatalf("media = %d %q %v", code, body, hdr)
 	}
@@ -231,7 +245,7 @@ func TestMediaLoopbackProxiesRegisteredHandler(t *testing.T) {
 		path string
 		want int
 	}{{"page.html", 403}, {"missing.wav", 404}, {"fail", 502}} {
-		code, _, body := f.do(t, loopbackReq{url: base + c.path})
+		code, _, body := f.do(t, loopbackReq{url: base + "gouri/" + c.path})
 		<-got
 		if code != c.want || strings.Contains(body, "secret") {
 			t.Fatalf("%s = %d %q, want %d without the handler body", c.path, code, body, c.want)
@@ -246,6 +260,9 @@ func TestMediaBaseScriptOnlyOnAppOrigin(t *testing.T) {
 	}
 	if !strings.Contains(s, `location.protocol !== "gouri:"`) || !strings.Contains(s, `location.host !== "localhost"`) {
 		t.Fatalf("script does not gate on the app origin:\n%s", s)
+	}
+	if !strings.Contains(s, `["gouri", "asset"]`) {
+		t.Fatalf("script does not rewrite both gouri:// and asset:// media:\n%s", s)
 	}
 	if !strings.Contains(s, `"http://127.0.0.1:1/tok/"`) {
 		t.Fatalf("script does not carry the base:\n%s", s)
@@ -268,7 +285,7 @@ func TestMediaLoopbackStreamsLargeFilesOffMainThread(t *testing.T) {
 	f.Close()
 	h := &assetProviderSchemeHandler{localRoots: makeLocalFileRoots([]string{root})}
 	var dispatched atomic.Int32
-	m := newMediaLoopback(nil, func() SchemeHandler { return h }, func(fn func()) { dispatched.Add(1); go fn() })
+	m := newMediaLoopback(nil, gouriOnly(h), func(fn func()) { dispatched.Add(1); go fn() })
 	base, err := m.ensureStarted()
 	if err != nil {
 		t.Fatal(err)
@@ -278,7 +295,7 @@ func TestMediaLoopbackStreamsLargeFilesOffMainThread(t *testing.T) {
 	runtime.GC()
 	var before runtime.MemStats
 	runtime.ReadMemStats(&before)
-	resp, err := http.Get(base + strings.TrimPrefix(filepath.ToSlash(filepath.Join(root, "big.mp4")), "/"))
+	resp, err := http.Get(base + "gouri/" + strings.TrimPrefix(filepath.ToSlash(filepath.Join(root, "big.mp4")), "/"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +379,7 @@ func TestMediaLoopbackRunsAppHandlersOnMainThread(t *testing.T) {
 	})
 	assets := mainCheckingAssets{onMain: &onMain, ran: ran}
 	h := &assetProviderSchemeHandler{provider: assets, binaries: binaries}
-	m := newMediaLoopback(nil, func() SchemeHandler { return h }, dispatch)
+	m := newMediaLoopback(nil, gouriOnly(h), dispatch)
 	base, err := m.ensureStarted()
 	if err != nil {
 		t.Fatal(err)
@@ -373,7 +390,7 @@ func TestMediaLoopbackRunsAppHandlersOnMainThread(t *testing.T) {
 		{"binary/tone?x=1", "binary", "RIFFtone"},
 		{"media/clip.ogg", "asset", "OggS"},
 	} {
-		code, _, body := f.do(t, loopbackReq{url: base + c.path})
+		code, _, body := f.do(t, loopbackReq{url: base + "gouri/" + c.path})
 		if got := <-ran; got != c.want {
 			t.Fatalf("%s: %s", c.path, got)
 		}
@@ -395,4 +412,49 @@ func (a mainCheckingAssets) ServeAsset(string) ([]byte, string, error) {
 		a.ran <- "asset"
 	}
 	return []byte("OggS"), "audio/ogg", nil
+}
+
+// asset:// URLs (Tauri's convertFileSrc, an encodeURIComponent'd absolute
+// path) reach the app's asset handler with the path encoding intact, so the
+// handler's scope check sees the same URL as on the scheme.
+func TestMediaLoopbackFrontsAssetScheme(t *testing.T) {
+	got := make(chan string, 2)
+	asset := SchemeHandlerFunc(func(task SchemeTask) {
+		got <- task.URL()
+		if strings.Contains(task.URL(), "denied") {
+			_ = task.Respond(403, map[string]string{"Content-Type": "text/plain"}, []byte("secret"))
+			return
+		}
+		_ = task.Respond(200, map[string]string{"Content-Type": "audio/wav"}, []byte("RIFF"))
+	})
+	m := newMediaLoopback(nil, func(scheme string) SchemeHandler {
+		if scheme == "asset" {
+			return asset
+		}
+		return nil
+	}, func(fn func()) { go fn() })
+	base, err := m.ensureStarted()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	f := loopbackFixture{m: m, base: base}
+
+	encoded := url.PathEscape("/home/user/My Music/tone.wav")
+	encoded = strings.ReplaceAll(encoded, "/", "%2F")
+	code, _, body := f.do(t, loopbackReq{url: base + "asset/" + encoded})
+	if code != 200 || body != "RIFF" {
+		t.Fatalf("asset GET = %d %q", code, body)
+	}
+	if u := <-got; u != "asset://localhost/"+encoded {
+		t.Fatalf("asset handler saw %q, want asset://localhost/%s", u, encoded)
+	}
+	code, _, body = f.do(t, loopbackReq{url: base + "asset/denied.wav"})
+	<-got
+	if code != 403 || strings.Contains(body, "secret") {
+		t.Fatalf("out-of-scope asset = %d %q", code, body)
+	}
+	if code, _, _ := f.do(t, loopbackReq{url: base + "gouri/clip.wav"}); code != 404 {
+		t.Fatalf("gouri:// without a handler = %d, want 404", code)
+	}
 }

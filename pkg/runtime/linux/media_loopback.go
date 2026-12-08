@@ -22,6 +22,12 @@ import (
 // appSchemeOrigin is the origin of pages served by the gouri:// handler.
 const appSchemeOrigin = "gouri://localhost"
 
+// mediaLoopbackSchemes are the schemes whose localhost URLs the loopback
+// fronts: the app's own gouri:// and Tauri's asset:// (convertFileSrc). A
+// loopback path is <token>/<scheme>/<path>, standing for
+// <scheme>://localhost/<path>.
+var mediaLoopbackSchemes = map[string]bool{"gouri": true, "asset": true}
+
 // mediaLoopbackOrigin is the running loopback's origin (http://127.0.0.1:<port>),
 // or empty. The WebKit web context and its scheme handlers are process-wide,
 // so this is too; gouri://localhost responses add it to their CSP media-src.
@@ -67,7 +73,8 @@ func cspAllowMediaOrigin(csp, origin string) string {
 	return strings.TrimRight(strings.TrimSpace(csp), ";") + "; " + directive
 }
 
-// mediaLoopback serves gouri:// media to WebKitGTK over http://127.0.0.1.
+// mediaLoopback serves gouri:// and asset:// media to WebKitGTK over
+// http://127.0.0.1.
 //
 // WebKitGTK plays <video>/<audio> through GStreamer, whose WebKit source only
 // loads http(s) and blob URLs, so media under the custom scheme never plays.
@@ -75,14 +82,15 @@ func cspAllowMediaOrigin(csp, origin string) string {
 // requires a per-launch random token as the first path segment, refuses a
 // Host other than the listener (DNS rebinding) and an Origin/Referer other
 // than the app origin when either is sent, and accepts only GET/HEAD. It
-// serves exactly what the gouri:// scheme serves, under the same scope and
-// ACL checks: the built-in handler's local files are resolved with its own
-// checks and streamed off the GTK thread; any other request runs through the
-// registered SchemeHandler (an app handler on the GTK main thread, as WebKit
-// calls it, with the Range header). Only audio/video is passed on.
+// serves exactly what the scheme serves, under the same scope and ACL checks
+// (for asset://, the app's assetProtocol scope): the built-in gouri://
+// handler's local files are resolved with its own checks and streamed off
+// the GTK thread; any other request runs through the scheme's registered
+// SchemeHandler on the GTK main thread, as WebKit calls it, with the Range
+// header. Only audio/video is passed on.
 type mediaLoopback struct {
-	// handler returns the current gouri:// SchemeHandler, or nil.
-	handler func() SchemeHandler
+	// handler returns the SchemeHandler registered for scheme, or nil.
+	handler func(scheme string) SchemeHandler
 	// dispatch runs fn on the GTK main thread.
 	dispatch func(fn func())
 	logger   *slog.Logger
@@ -98,7 +106,7 @@ type mediaLoopback struct {
 	host     string // 127.0.0.1:<port>
 }
 
-func newMediaLoopback(logger *slog.Logger, handler func() SchemeHandler, dispatch func(func())) *mediaLoopback {
+func newMediaLoopback(logger *slog.Logger, handler func(scheme string) SchemeHandler, dispatch func(func())) *mediaLoopback {
 	return &mediaLoopback{logger: logger, handler: handler, dispatch: dispatch, timeout: 30 * time.Second}
 }
 
@@ -200,13 +208,18 @@ func (m *mediaLoopback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	h := m.handler()
+	scheme, rest, _ := strings.Cut(rest, "/")
+	if !mediaLoopbackSchemes[scheme] {
+		http.NotFound(w, r)
+		return
+	}
+	h := m.handler(scheme)
 	if h == nil {
 		http.NotFound(w, r)
 		return
 	}
 
-	schemeURL := appSchemeOrigin + "/" + rest
+	schemeURL := scheme + "://localhost/" + rest
 	if r.URL.RawQuery != "" {
 		schemeURL += "?" + r.URL.RawQuery
 	}
@@ -216,7 +229,7 @@ func (m *mediaLoopback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			headers[k] = strings.Join(vs, ", ")
 		}
 	}
-	if ap, ok := h.(*assetProviderSchemeHandler); ok {
+	if ap, ok := h.(*assetProviderSchemeHandler); ok && scheme == "gouri" {
 		m.serveBuiltin(w, r, ap, schemeURL, headers)
 		return
 	}
@@ -411,8 +424,9 @@ func (t *loopbackSchemeTask) Fail(err error) {
 // mediaBaseScript runs at document start on pages served from the app origin
 // only, so a top frame that navigated to a remote site never sees the token.
 // It hands the loopback base to convertFileSrc and points <video>, <audio>
-// and <source> elements whose src resolves to gouri://localhost/ at the
-// loopback, whether the src is set by property, setAttribute or markup.
+// and <source> elements whose src resolves to gouri://localhost/ or
+// asset://localhost/ at the loopback (<base><scheme>/<path>), whether the src
+// is set by property, setAttribute or markup.
 func mediaBaseScript(base string) (string, error) {
 	baseJSON, err := marshalSafeJSON(base)
 	if err != nil {
@@ -421,12 +435,16 @@ func mediaBaseScript(base string) (string, error) {
 	return fmt.Sprintf(`(function() {
   if (location.protocol !== "gouri:" || location.host !== "localhost") { return; }
   var base = %s;
-  var prefix = "gouri://localhost/";
+  var schemes = ["gouri", "asset"];
   Object.defineProperty(window, "__GOURI_MEDIA_BASE__", { value: base, writable: false, configurable: false, enumerable: false });
   function rewrite(value) {
     var abs;
     try { abs = new URL(String(value), document.baseURI).href; } catch (e) { return value; }
-    return abs.indexOf(prefix) === 0 ? base + abs.slice(prefix.length) : value;
+    for (var i = 0; i < schemes.length; i++) {
+      var prefix = schemes[i] + "://localhost/";
+      if (abs.indexOf(prefix) === 0) { return base + schemes[i] + "/" + abs.slice(prefix.length); }
+    }
+    return value;
   }
   function isMedia(el) {
     return el instanceof HTMLMediaElement || el instanceof HTMLSourceElement;
