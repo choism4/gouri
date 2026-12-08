@@ -409,20 +409,31 @@ type windowSetCloseListenerArgs struct {
 	Active  *bool  `json:"active"`
 }
 
-func decodeWindowLabel(payload json.RawMessage) (string, error) {
+// callerWindowLabel is the label a window command targets when the payload
+// names none. Like Tauri, that is the window whose webview sent the command:
+// the runtime-verified label when the runtime recorded one, else the label
+// the IPC envelope carried, else core.DefaultWindowLabel.
+func callerWindowLabel(ctx context.Context) string {
+	if label := strings.TrimSpace(ipc.NativeWindowLabelFromContext(ctx)); label != "" {
+		return label
+	}
+	return ipc.WindowLabelFromContext(ctx)
+}
+
+func decodeWindowLabel(ctx context.Context, payload json.RawMessage) (string, error) {
 	var args windowLabelArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return "", codedErrf(ErrCodeInvalidArgs, "window label options: %v", err)
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	return label, nil
 }
 
-func (p *WindowPlugin) handleExists(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleExists(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +443,7 @@ func (p *WindowPlugin) handleExists(_ context.Context, payload json.RawMessage) 
 	return p.controller.WindowExists(label), nil
 }
 
-func (p *WindowPlugin) handleList(_ context.Context, _ json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleList(ctx context.Context, _ json.RawMessage) (any, error) {
 	if p.controller == nil {
 		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
 	}
@@ -447,7 +458,7 @@ func (p *WindowPlugin) handleList(_ context.Context, _ json.RawMessage) (any, er
 	return labels, nil
 }
 
-func (p *WindowPlugin) handleCreate(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleCreate(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowCreateArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window create options: %v", err)
@@ -514,7 +525,7 @@ func (p *WindowPlugin) handleCreate(_ context.Context, payload json.RawMessage) 
 	return map[string]string{"label": createdLabel}, nil
 }
 
-func (p *WindowPlugin) handleSetTitle(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleSetTitle(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowSetTitleArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_title options: %v", err)
@@ -531,7 +542,7 @@ func (p *WindowPlugin) handleSetTitle(_ context.Context, payload json.RawMessage
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	if err := p.controller.SetWindowTitle(label, *title); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_title %q: %v", label, err)
@@ -539,20 +550,20 @@ func (p *WindowPlugin) handleSetTitle(_ context.Context, payload json.RawMessage
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleShow(_ context.Context, payload json.RawMessage) (any, error) {
-	return p.handleWindowAction(payload, "show", func(label string) error {
+func (p *WindowPlugin) handleShow(ctx context.Context, payload json.RawMessage) (any, error) {
+	return p.handleWindowAction(ctx, payload, "show", func(label string) error {
 		return p.controller.ShowWindow(label)
 	})
 }
 
-func (p *WindowPlugin) handleHide(_ context.Context, payload json.RawMessage) (any, error) {
-	return p.handleWindowAction(payload, "hide", func(label string) error {
+func (p *WindowPlugin) handleHide(ctx context.Context, payload json.RawMessage) (any, error) {
+	return p.handleWindowAction(ctx, payload, "hide", func(label string) error {
 		return p.controller.HideWindow(label)
 	})
 }
 
-func (p *WindowPlugin) handleSetFocus(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleSetFocus(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -569,8 +580,8 @@ func (p *WindowPlugin) handleSetFocus(_ context.Context, payload json.RawMessage
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleIsVisible(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleIsVisible(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -588,7 +599,7 @@ func (p *WindowPlugin) handleIsVisible(_ context.Context, payload json.RawMessag
 	return visible, nil
 }
 
-func (p *WindowPlugin) handleSetSize(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleSetSize(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowDPIArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_size options: %v", err)
@@ -609,7 +620,7 @@ func (p *WindowPlugin) handleSetSize(_ context.Context, payload json.RawMessage)
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	w, h, err := p.toPhysical("set_size", label, size)
 	if err != nil {
@@ -624,7 +635,7 @@ func (p *WindowPlugin) handleSetSize(_ context.Context, payload json.RawMessage)
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleSetPosition(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleSetPosition(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowDPIArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_position options: %v", err)
@@ -645,7 +656,7 @@ func (p *WindowPlugin) handleSetPosition(_ context.Context, payload json.RawMess
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	x, y, err := p.toPhysical("set_position", label, pos)
 	if err != nil {
@@ -657,14 +668,14 @@ func (p *WindowPlugin) handleSetPosition(_ context.Context, payload json.RawMess
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleClose(_ context.Context, payload json.RawMessage) (any, error) {
-	return p.handleWindowAction(payload, "close", func(label string) error {
+func (p *WindowPlugin) handleClose(ctx context.Context, payload json.RawMessage) (any, error) {
+	return p.handleWindowAction(ctx, payload, "close", func(label string) error {
 		return p.controller.CloseWindow(label)
 	})
 }
 
-func (p *WindowPlugin) handleDestroy(_ context.Context, payload json.RawMessage) (any, error) {
-	return p.handleWindowAction(payload, "destroy", func(label string) error {
+func (p *WindowPlugin) handleDestroy(ctx context.Context, payload json.RawMessage) (any, error) {
+	return p.handleWindowAction(ctx, payload, "destroy", func(label string) error {
 		if lc, ok := p.controller.(WindowLifecycleController); ok {
 			return lc.DestroyWindow(label)
 		}
@@ -672,7 +683,7 @@ func (p *WindowPlugin) handleDestroy(_ context.Context, payload json.RawMessage)
 	})
 }
 
-func (p *WindowPlugin) handleSetCloseListener(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleSetCloseListener(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowSetCloseListenerArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_close_listener options: %v", err)
@@ -688,7 +699,7 @@ func (p *WindowPlugin) handleSetCloseListener(_ context.Context, payload json.Ra
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	if p.controller == nil {
 		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
@@ -703,19 +714,19 @@ func (p *WindowPlugin) handleSetCloseListener(_ context.Context, payload json.Ra
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleStartDragging(_ context.Context, payload json.RawMessage) (any, error) {
-	return p.handleWindowDragAction(payload, "start_dragging", func(ctrl WindowDragController, label string) error {
+func (p *WindowPlugin) handleStartDragging(ctx context.Context, payload json.RawMessage) (any, error) {
+	return p.handleWindowDragAction(ctx, payload, "start_dragging", func(ctrl WindowDragController, label string) error {
 		return ctrl.StartDragging(label)
 	})
 }
 
-func (p *WindowPlugin) handleToggleMaximize(_ context.Context, payload json.RawMessage) (any, error) {
-	return p.handleWindowDragAction(payload, "toggle_maximize", func(ctrl WindowDragController, label string) error {
+func (p *WindowPlugin) handleToggleMaximize(ctx context.Context, payload json.RawMessage) (any, error) {
+	return p.handleWindowDragAction(ctx, payload, "toggle_maximize", func(ctrl WindowDragController, label string) error {
 		return ctrl.ToggleMaximize(label)
 	})
 }
 
-func (p *WindowPlugin) handleEmitTo(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleEmitTo(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowEmitToArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window emit_to options: %v", err)
@@ -741,8 +752,8 @@ func (p *WindowPlugin) handleEmitTo(_ context.Context, payload json.RawMessage) 
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleWindowDragAction(payload json.RawMessage, op string, fn func(ctrl WindowDragController, label string) error) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleWindowDragAction(ctx context.Context, payload json.RawMessage, op string, fn func(ctrl WindowDragController, label string) error) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -759,8 +770,8 @@ func (p *WindowPlugin) handleWindowDragAction(payload json.RawMessage, op string
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleWindowAction(payload json.RawMessage, op string, fn func(label string) error) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleWindowAction(ctx context.Context, payload json.RawMessage, op string, fn func(label string) error) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -807,8 +818,8 @@ func (p *WindowPlugin) requireMetricsController(op string) (WindowMetricsControl
 	return ctrl, nil
 }
 
-func (p *WindowPlugin) handleMinimize(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleMinimize(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -822,8 +833,8 @@ func (p *WindowPlugin) handleMinimize(_ context.Context, payload json.RawMessage
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleUnminimize(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleUnminimize(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -837,8 +848,8 @@ func (p *WindowPlugin) handleUnminimize(_ context.Context, payload json.RawMessa
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleMaximize(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleMaximize(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -852,8 +863,8 @@ func (p *WindowPlugin) handleMaximize(_ context.Context, payload json.RawMessage
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleUnmaximize(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleUnmaximize(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -867,8 +878,8 @@ func (p *WindowPlugin) handleUnmaximize(_ context.Context, payload json.RawMessa
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleIsMaximized(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleIsMaximized(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -883,8 +894,8 @@ func (p *WindowPlugin) handleIsMaximized(_ context.Context, payload json.RawMess
 	return v, nil
 }
 
-func (p *WindowPlugin) handleIsMinimized(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleIsMinimized(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -899,8 +910,8 @@ func (p *WindowPlugin) handleIsMinimized(_ context.Context, payload json.RawMess
 	return v, nil
 }
 
-func (p *WindowPlugin) handleIsFullscreen(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleIsFullscreen(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -915,7 +926,7 @@ func (p *WindowPlugin) handleIsFullscreen(_ context.Context, payload json.RawMes
 	return v, nil
 }
 
-func (p *WindowPlugin) handleSetFullscreen(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleSetFullscreen(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowSetFullscreenArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_fullscreen options: %v", err)
@@ -933,7 +944,7 @@ func (p *WindowPlugin) handleSetFullscreen(_ context.Context, payload json.RawMe
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	if err := ctrl.SetWindowFullscreen(label, *valPtr); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_fullscreen %q: %v", label, err)
@@ -941,8 +952,8 @@ func (p *WindowPlugin) handleSetFullscreen(_ context.Context, payload json.RawMe
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleIsFocused(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleIsFocused(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -957,8 +968,8 @@ func (p *WindowPlugin) handleIsFocused(_ context.Context, payload json.RawMessag
 	return v, nil
 }
 
-func (p *WindowPlugin) handleInnerSize(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleInnerSize(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -973,8 +984,8 @@ func (p *WindowPlugin) handleInnerSize(_ context.Context, payload json.RawMessag
 	return WindowSize{Width: w, Height: h}, nil
 }
 
-func (p *WindowPlugin) handleOuterSize(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleOuterSize(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -989,8 +1000,8 @@ func (p *WindowPlugin) handleOuterSize(_ context.Context, payload json.RawMessag
 	return WindowSize{Width: w, Height: h}, nil
 }
 
-func (p *WindowPlugin) handleInnerPosition(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleInnerPosition(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -1005,8 +1016,8 @@ func (p *WindowPlugin) handleInnerPosition(_ context.Context, payload json.RawMe
 	return WindowPosition{X: x, Y: y}, nil
 }
 
-func (p *WindowPlugin) handleOuterPosition(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleOuterPosition(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -1024,8 +1035,8 @@ func (p *WindowPlugin) handleOuterPosition(_ context.Context, payload json.RawMe
 	return WindowPosition{X: x, Y: y}, nil
 }
 
-func (p *WindowPlugin) handleTitle(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleTitle(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -1045,8 +1056,8 @@ func (p *WindowPlugin) handleTitle(_ context.Context, payload json.RawMessage) (
 
 // handleCursorPosition answers plugin:window|cursor_position. Like Tauri, the
 // label only selects the window the command runs on; the position is global.
-func (p *WindowPlugin) handleCursorPosition(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleCursorPosition(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -1067,8 +1078,8 @@ func (p *WindowPlugin) handleCursorPosition(_ context.Context, payload json.RawM
 	return CursorPosition{X: x, Y: y}, nil
 }
 
-func (p *WindowPlugin) handleScaleFactor(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleScaleFactor(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -1083,8 +1094,8 @@ func (p *WindowPlugin) handleScaleFactor(_ context.Context, payload json.RawMess
 	return scale, nil
 }
 
-func (p *WindowPlugin) handleCenter(_ context.Context, payload json.RawMessage) (any, error) {
-	label, err := decodeWindowLabel(payload)
+func (p *WindowPlugin) handleCenter(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -1098,7 +1109,7 @@ func (p *WindowPlugin) handleCenter(_ context.Context, payload json.RawMessage) 
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleSetResizable(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleSetResizable(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowSetResizableArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_resizable options: %v", err)
@@ -1116,7 +1127,7 @@ func (p *WindowPlugin) handleSetResizable(_ context.Context, payload json.RawMes
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	if err := ctrl.SetWindowResizable(label, *valPtr); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_resizable %q: %v", label, err)
@@ -1124,7 +1135,7 @@ func (p *WindowPlugin) handleSetResizable(_ context.Context, payload json.RawMes
 	return nil, nil
 }
 
-func (p *WindowPlugin) handleSetMinSize(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleSetMinSize(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowDPIArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_min_size options: %v", err)
@@ -1139,7 +1150,7 @@ func (p *WindowPlugin) handleSetMinSize(_ context.Context, payload json.RawMessa
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	// A null value (Tauri: Option::None) removes the constraint.
 	w, h := 0, 0
@@ -1158,18 +1169,25 @@ func (p *WindowPlugin) handleSetMinSize(_ context.Context, payload json.RawMessa
 }
 
 type windowSetThemeArgs struct {
-	Label string  `json:"label"`
+	Label string `json:"label"`
+	// Value is the key upstream @tauri-apps/api sends; Theme is the older
+	// Gouri key. Value wins when both are present.
+	Value *string `json:"value"`
 	Theme *string `json:"theme"`
 }
 
-func (p *WindowPlugin) handleSetTheme(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleSetTheme(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowSetThemeArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_theme options: %v", err)
 	}
+	themePtr := args.Value
+	if themePtr == nil {
+		themePtr = args.Theme
+	}
 	theme := ""
-	if args.Theme != nil {
-		theme = strings.ToLower(strings.TrimSpace(*args.Theme))
+	if themePtr != nil {
+		theme = strings.ToLower(strings.TrimSpace(*themePtr))
 		if theme != "" && theme != "dark" && theme != "light" {
 			return nil, codedErrf(ErrCodeInvalidArgs, "window set_theme invalid theme %q (want \"dark\", \"light\", or null)", theme)
 		}
@@ -1183,7 +1201,7 @@ func (p *WindowPlugin) handleSetTheme(_ context.Context, payload json.RawMessage
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	if err := themeCtrl.SetWindowTheme(label, theme); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_theme %q: %v", label, err)
@@ -1197,7 +1215,7 @@ type windowSetAlwaysOnTopArgs struct {
 	Value       *bool  `json:"value"`
 }
 
-func (p *WindowPlugin) handleSetAlwaysOnTop(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleSetAlwaysOnTop(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowSetAlwaysOnTopArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_always_on_top options: %v", err)
@@ -1218,7 +1236,7 @@ func (p *WindowPlugin) handleSetAlwaysOnTop(_ context.Context, payload json.RawM
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	if err := chromeCtrl.SetWindowAlwaysOnTop(label, *valPtr); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_always_on_top %q: %v", label, err)
@@ -1232,7 +1250,7 @@ type windowSetDecorationsArgs struct {
 	Value       *bool  `json:"value"`
 }
 
-func (p *WindowPlugin) handleSetDecorations(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleSetDecorations(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args windowSetDecorationsArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window set_decorations options: %v", err)
@@ -1253,7 +1271,7 @@ func (p *WindowPlugin) handleSetDecorations(_ context.Context, payload json.RawM
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	if err := chromeCtrl.SetWindowDecorations(label, *valPtr); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_decorations %q: %v", label, err)
@@ -1288,10 +1306,7 @@ func (p *WindowPlugin) handleSetWebviewZoom(ctx context.Context, payload json.Ra
 	}
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		label = strings.TrimSpace(ipc.WindowLabelFromContext(ctx))
-	}
-	if label == "" {
-		label = core.DefaultWindowLabel
+		label = callerWindowLabel(ctx)
 	}
 	if err := zoomCtrl.SetWebviewZoom(label, *valPtr); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "webview set_webview_zoom %q: %v", label, err)
