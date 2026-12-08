@@ -148,6 +148,13 @@ var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
 	"frameworks", "signingIdentity", "entitlements", "hardenedRuntime", "infoPlist", "minimumSystemVersion",
 )}
 
+// tauriUpdaterSpec is the updater plugin block, read from plugins.updater (v2) and
+// tauri.updater (v1) alike.
+var tauriUpdaterSpec = &tauriKeySpec{Children: withChildren(
+	keys("pubkey", "endpoints", "requireSignedVersion", "allowDowngrades"),
+	map[string]*tauriKeySpec{"windows": {Children: keys("installMode", "installerArgs")}},
+)}
+
 // tauriConfigSpec lists every tauri.conf.json key gouri migrate translates. Any other
 // key with a non-default value is reported as a warning so nothing is dropped silently.
 var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "productName", "version", "identifier"), map[string]*tauriKeySpec{
@@ -163,7 +170,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"macOS": tauriMacOSBundleSpec,
 	})},
 	"plugins": {Children: map[string]*tauriKeySpec{
-		"updater":   {Children: keys("pubkey", "endpoints")},
+		"updater":   tauriUpdaterSpec,
 		"deep-link": {Children: keys("desktop")},
 	}},
 	// Tauri v1 fallbacks.
@@ -172,7 +179,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"bundle": {Children: withChildren(keys("identifier", "icon", "resources"), map[string]*tauriKeySpec{
 			"macOS": tauriMacOSBundleSpec,
 		})},
-		"updater":  {Children: keys("pubkey", "endpoints")},
+		"updater":  tauriUpdaterSpec,
 		"windows":  {Elem: tauriWindowSpec},
 		"security": {Children: keys("csp")},
 	}},
