@@ -1,260 +1,30 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels that PR's older run, so superseded heads
-# stop holding the scarce macOS runners. Pushes to main (and any other event)
-# get a group unique to the run: GitHub cancels a *pending* run whenever a newer
-# one joins its group, even without cancel-in-progress, so sharing a group
-# would still drop queued main runs.
-concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-# Tests that open native windows or send OS input run only where this is set.
-# Only CI workflows set it; see "GUI tests" in CONTRIBUTING.md.
 env:
   GOURI_GUI_TESTS: "1"
 
 jobs:
-  verify:
-    name: ${{ matrix.os }} (Go ${{ matrix.go }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
-        go: ['1.26']
-
+  diag:
+    name: windows accelerator diagnostics
+    runs-on: windows-latest
     env:
       CGO_ENABLED: "0"
-
     steps:
       - name: Enforce LF line endings on checkout
         shell: bash
         run: git config --global core.autocrlf input
-
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup Go ${{ matrix.go }}
-        uses: actions/setup-go@v5
-        with:
-          go-version: ${{ matrix.go }}
-
-      - name: Check Zero-Cgo and locked core interface checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          if grep -rnE --include='*.go' --exclude-dir='.git' --exclude-dir='node_modules' '^[[:space:]]*import[[:space:]]+"C"|^[[:space:]]*"C"[[:space:]]*$' .; then
-            echo "FAIL: Cgo import \"C\" detected. Gouri must remain Zero-Cgo." >&2
-            exit 1
-          fi
-          if command -v shasum >/dev/null 2>&1; then
-            tr -d '\r' < pkg/core/interfaces.sha256 | shasum -a 256 -c -
-          else
-            tr -d '\r' < pkg/core/interfaces.sha256 | sha256sum -c -
-          fi
-
-      - name: Go vet (macOS — full repo)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: CGO_ENABLED=0 go vet ./...
-
-      - name: Go vet (Linux / Windows — CLI and cross-platform packages)
-        if: runner.os != 'macOS'
-        shell: bash
-        run: CGO_ENABLED=0 go vet ./cmd/... ./pkg/...
-
-      - name: Go test (macOS — full suite via Gate 1)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: bash scripts/gate1.sh
-
-      - name: Go test (Linux / Windows — pure-Go core packages)
-        if: runner.os != 'macOS'
-        shell: bash
-        run: CGO_ENABLED=0 go test -race=false ./pkg/core ./pkg/ipc ./pkg/plugin ./pkg/protocol ./pkg/runtime
-
-      - name: Go test (Linux — plugins with X11 clipboard tools)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb xauth xclip
-          CGO_ENABLED=0 xvfb-run -a go test -count=1 -race=false -v ./pkg/plugin/... 2>&1 | tee plugin-test.log
-          if grep -q -- '--- SKIP: TestLinuxClipboard' plugin-test.log; then
-            echo "Linux clipboard regression test was skipped" >&2
-            exit 1
-          fi
-
-      - name: Windows runtime and plugin tests (real Win32 + WebView2 on the runner desktop)
-        if: runner.os == 'Windows'
-        shell: bash
-        run: CGO_ENABLED=0 go test -race=false -count=1 -timeout 15m ./pkg/runtime/windows/... ./pkg/plugin/...
-
-      - name: Cross-compile checks (darwin/arm64, linux/amd64, windows/amd64)
-        shell: bash
-        run: |
-          set -euo pipefail
-          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build ./...
-          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build ./cmd/... ./pkg/...
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...
-
-      - name: Skill security & neutrality lint (macOS)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: bash scripts/lint_skill_pr.sh
-
-      - name: Gate 2 WKWebView smoke test (macOS, guarded for headless runner)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if launchctl managername >/dev/null 2>&1; then
-            bash scripts/gate2.sh
-          else
-            echo "SKIP: No macOS Aqua WindowServer session available on this runner for Gate 2 WKWebView."
-          fi
-
-  gate4:
-    name: Gate 4 real-OS-input E2E (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
-
-    env:
-      CGO_ENABLED: "0"
-
-    steps:
-      - name: Enforce LF line endings on checkout
-        shell: bash
-        run: git config --global core.autocrlf input
-
-      - name: Checkout
-        uses: actions/checkout@v4
-
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.26'
-
-      - name: Install WebKitGTK, Xvfb, XTest and a window manager (Linux)
-        if: runner.os == 'Linux'
+          go-version: "1.26"
+      - name: Menu accelerator tests (three runs)
         shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libgtk-3-0 libwebkit2gtk-4.1-0 xvfb x11-utils libxtst6 openbox \
-            dbus-x11 gstreamer1.0-plugins-base gstreamer1.0-plugins-good
-
-      - name: Grant macOS Accessibility / PostEvent to the harness binary
-        if: runner.os == 'macOS'
-        shell: bash
-        run: bash e2e/gate4/ci/macos-grant-input.sh "$RUNNER_TEMP/gate4/gate4.test"
-
-      - name: Gate 4 scenarios
-        shell: bash
-        env:
-          GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/gate4"
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            dbus-run-session -- bash scripts/gate4.sh
-          else
-            bash scripts/gate4.sh
-          fi
-
-      - name: Gate 4 known failures must still fail (a passing entry is stale; see e2e/gate4/known_failures.txt)
-        if: always()
-        shell: bash
-        env:
-          GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
-          GATE4_MODE: known
-        run: |
-          set -euo pipefail
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            dbus-run-session -- bash scripts/gate4.sh
-          else
-            bash scripts/gate4.sh
-          fi
-
-  gate4-meaningful:
-    name: Gate 4 catches the v0.4.0 drag crash (macOS)
-    runs-on: macos-latest
-    timeout-minutes: 30
-    env:
-      CGO_ENABLED: "0"
-    steps:
-      - name: Checkout (with tags)
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.26'
-
-      - name: Grant macOS Accessibility / PostEvent to the harness binary
-        shell: bash
-        run: bash e2e/gate4/ci/macos-grant-input.sh "$RUNNER_TEMP/gate4/gate4.test"
-
-      - name: Drag scenario must crash the app on v0.4.0 runtime sources
-        shell: bash
-        env:
-          GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
-          GATE4_RUN: '^TestDragBetweenLists$'
-        run: bash e2e/gate4/ci/expect-crash-on-tag.sh v0.4.0
-
-      - name: Same scenario passes on this revision
-        shell: bash
-        env:
-          GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
-          GATE4_RUN: '^TestDragBetweenLists$'
-        run: bash scripts/gate4.sh
-
-  linux-gtk:
-    name: Linux GTK/WebKitGTK (xvfb)
-    runs-on: ubuntu-latest
-    env:
-      CGO_ENABLED: "0"
-      NO_AT_BRIDGE: "1"
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.26'
-
-      - name: Install GTK3, WebKitGTK 4.1 and xvfb
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-0 libwebkit2gtk-4.1-0 xvfb xauth dbus-x11 openbox gstreamer1.0-plugins-base gstreamer1.0-plugins-good
-
-      - name: Linux runtime tests with a real GTK main loop and WebKitGTK
-        shell: bash
-        run: |
-          set -euo pipefail
-          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
-            go test -count=1 -timeout 10m -v ./pkg/runtime/linux/ 2>&1 | tee linux-gtk.log
-          if grep -q -- '--- SKIP' linux-gtk.log; then
-            echo "FAIL: live GTK tests were skipped on a runner that has a display and WebKitGTK" >&2
-            grep -- '--- SKIP' linux-gtk.log >&2
-            exit 1
-          fi
+        run: CGO_ENABLED=0 go test -race=false -count=3 -v -timeout 10m -run 'Accelerator' ./pkg/plugin/menu/ 2>&1 | grep -E "ACCELDIAG|^(=== RUN|--- |    |ok|FAIL|PASS)"

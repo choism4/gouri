@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"os"
 	"fmt"
 	"sort"
 	"sync"
@@ -141,6 +142,7 @@ func translateAccelerator(msg *MSG) bool {
 	if msg.HWnd == 0 || (msg.Message != wmKeyDown && msg.Message != wmSysKeyDown) {
 		return false
 	}
+	fmt.Fprintf(os.Stderr, "ACCELDIAG loop keydown hwnd=%#x vk=%#x\n", msg.HWnd, msg.WParam)
 	root, _, _ := procGetAncestor.Call(msg.HWnd, gaRoot)
 	if root == 0 {
 		return false
@@ -216,6 +218,7 @@ func attachAcceleratorForwarding(hwnd uintptr, ctrl *ICoreWebView2Controller) er
 			return HRESULT_S_OK
 		}
 		cmd, ok := matchWindowAccelerator(hwnd, uint16(vk))
+		fmt.Fprintf(os.Stderr, "ACCELDIAG akp kind=%d vk=%#x async c/s/a=%v/%v/%v match=%v cmd=%d\n", kind, vk, keyDown(vkControl), keyDown(vkShift), keyDown(vkMenu), ok, cmd)
 		if !ok {
 			return HRESULT_S_OK
 		}
@@ -229,6 +232,7 @@ func attachAcceleratorForwarding(hwnd uintptr, ctrl *ICoreWebView2Controller) er
 		comRelease(ptrFromUintptr(handler))
 		return fmt.Errorf("add_AcceleratorKeyPressed: HRESULT 0x%08x", uint32(hr))
 	}
+	fmt.Fprintf(os.Stderr, "ACCELDIAG attached hwnd=%#x token=%#x\n", hwnd, token.Value)
 	accelMu.Lock()
 	st := accelStateLocked(hwnd)
 	st.ctrl, st.token, st.handler = ctrl, token, handler
