@@ -144,6 +144,9 @@ func TestInstallBundleNewAppFallsBackToAdministratorPrivileges(t *testing.T) {
 // The command for a new app must not move the bundle into something that appeared
 // at the target in the meantime (mv would put it inside a directory).
 func TestPrivilegedNewInstallCommandRefusesExistingTarget(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the privileged install is a macOS shell command")
+	}
 	dir := t.TempDir()
 	staged := filepath.Join(dir, "stage", "App's.app")
 	target := filepath.Join(dir, "App's.app")
