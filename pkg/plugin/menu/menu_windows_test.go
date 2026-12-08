@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 
@@ -54,7 +55,8 @@ func startRuntimeWindowFull(t *testing.T, label string) (*winrt.App, *winrt.Wind
 		select {
 		case <-runErr:
 		case <-time.After(15 * time.Second):
-			t.Error("App.Run did not return")
+			buf := make([]byte, 1<<20)
+			t.Errorf("App.Run did not return; goroutines:\n%s", buf[:runtime.Stack(buf, true)])
 		}
 		go func() { time.Sleep(3 * time.Second); _ = os.RemoveAll(dir) }()
 	})
