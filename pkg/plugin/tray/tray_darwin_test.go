@@ -83,13 +83,23 @@ func closeOpenMenuSoon(m *menu.Menu, d time.Duration) {
 	})
 }
 
-// clickTrayButton presses the status bar button through AppKit (performClick:), which
-// takes the same target/action path as a mouse click on the menu bar icon.
-func clickTrayButton(item pureobjc.ID) time.Duration {
+// trayTarget returns the GouriTrayTarget view laid over the icon's status bar button.
+func trayTarget(t *testing.T, icon *TrayIcon) pureobjc.ID {
+	t.Helper()
+	darwinTrayMu.RLock()
+	state := darwinTrayByItem[uintptr(trayHandle(icon))]
+	darwinTrayMu.RUnlock()
+	if state == nil || state.target == 0 {
+		t.Fatal("tray has no target view")
+	}
+	return state.target
+}
+
+// sendMouse delivers one mouse event selector to the target view, as AppKit does for a
+// click that lands on it, and returns how long it took (a shown menu tracks inside).
+func sendMouse(target pureobjc.ID, sel string) time.Duration {
 	start := time.Now()
-	objc.DispatchMainSync(func() {
-		item.Send(objc.Sel("button")).Send(objc.Sel("performClick:"), pureobjc.ID(0))
-	})
+	objc.DispatchMainSync(func() { target.Send(objc.Sel(sel), pureobjc.ID(0)) })
 	return time.Since(start)
 }
 
@@ -104,32 +114,55 @@ func waitTrayEvent(t *testing.T, events <-chan Event) Event {
 	return Event{}
 }
 
-// Before the fix the menu was installed permanently with -[NSStatusItem setMenu:], so
-// AppKit opened it on every click and the button action (and therefore every tray
-// Click event) never fired while a menu was attached.
-func TestDarwinTrayClickWithMenuStillEmitsClickEvent(t *testing.T) {
+// Like tray-icon, mouse events land on a view laid over the status bar button, so
+// both buttons report Click with Down and then Up. Before, the button's action fired
+// only on left mouse-up: a right click on the menu bar icon emitted nothing and no
+// click ever reported Down.
+func TestDarwinTrayClicksReportDownAndUpForBothButtons(t *testing.T) {
 	guitest.Require(t)
 	icon, m, events := newDarwinTestTray(t, false)
 	item := trayHandle(icon)
+	target := trayTarget(t, icon)
 
-	var installed pureobjc.ID
-	objc.DispatchMainSync(func() { installed = item.Send(objc.Sel("menu")) })
+	var installed, superview, button pureobjc.ID
+	var frame, bounds objc.NSRect
+	objc.DispatchMainSync(func() {
+		installed = item.Send(objc.Sel("menu"))
+		button = item.Send(objc.Sel("button"))
+		superview = target.Send(objc.Sel("superview"))
+		frame, bounds = objc.SendRect(target, objc.Sel("frame")), objc.SendRect(button, objc.Sel("bounds"))
+	})
 	if installed != 0 {
 		t.Fatal("NSStatusItem.menu is set permanently; clicks would never reach the tray target")
 	}
+	if superview != button || frame != bounds {
+		t.Fatalf("target view is not laid over the button: superview %#x (button %#x), frame %+v, button bounds %+v", superview, button, frame, bounds)
+	}
 
-	time.Sleep(300 * time.Millisecond)          // let the menu bar lay out the new status item
-	closeOpenMenuSoon(m, 1500*time.Millisecond) // only matters if a menu wrongly opens
-	elapsed := clickTrayButton(item)
-	ev := waitTrayEvent(t, events)
-	if ev.Type != EventClick || ev.Button != "Left" || ev.ButtonState != "Up" {
-		t.Fatalf("tray event = %+v, want Left/Up Click", ev)
-	}
-	if ev.Rect == nil || ev.Rect.Size.Width <= 0 || ev.Rect.Size.Height <= 0 || ev.Position == nil {
-		t.Fatalf("tray event lacks position/rect: %+v pos=%+v rect=%+v", ev, ev.Position, ev.Rect)
-	}
-	if elapsed > time.Second {
-		t.Fatalf("left click opened the menu although showMenuOnLeftClick=false (click took %v)", elapsed)
+	time.Sleep(300 * time.Millisecond) // let the menu bar lay out the new status item
+	for _, step := range []struct {
+		sel, button, state string
+		menu               bool
+	}{
+		{"mouseDown:", "Left", "Down", false},
+		{"mouseUp:", "Left", "Up", false},
+		{"rightMouseDown:", "Right", "Down", true},
+		{"rightMouseUp:", "Right", "Up", false},
+	} {
+		if step.menu {
+			closeOpenMenuSoon(m, 400*time.Millisecond)
+		}
+		elapsed := sendMouse(target, step.sel)
+		ev := waitTrayEvent(t, events)
+		if ev.Type != EventClick || ev.Button != step.button || ev.ButtonState != step.state {
+			t.Fatalf("%s: event = %+v, want %s/%s Click", step.sel, ev, step.button, step.state)
+		}
+		if ev.Rect == nil || ev.Rect.Size.Width <= 0 || ev.Position == nil {
+			t.Fatalf("%s: event lacks position/rect: pos=%+v rect=%+v", step.sel, ev.Position, ev.Rect)
+		}
+		if opened := elapsed >= 300*time.Millisecond; opened != step.menu {
+			t.Fatalf("%s: menu opened = %v (took %v), want %v", step.sel, opened, elapsed, step.menu)
+		}
 	}
 }
 
@@ -137,13 +170,13 @@ func TestDarwinTrayLeftClickOpensMenuWhenEnabled(t *testing.T) {
 	guitest.Require(t)
 	icon, m, events := newDarwinTestTray(t, true)
 	item := trayHandle(icon)
+	target := trayTarget(t, icon)
 
 	closeOpenMenuSoon(m, 400*time.Millisecond)
-	elapsed := clickTrayButton(item)
-	t.Logf("left click with menu took %v", elapsed)
+	elapsed := sendMouse(target, "mouseDown:")
 	waitTrayEvent(t, events)
 	if elapsed < 300*time.Millisecond {
-		t.Fatalf("left click returned after %v; the tray menu did not open", elapsed)
+		t.Fatalf("left press returned after %v; the tray menu did not open", elapsed)
 	}
 	var installed pureobjc.ID
 	objc.DispatchMainSync(func() { installed = item.Send(objc.Sel("menu")) })
@@ -155,12 +188,66 @@ func TestDarwinTrayLeftClickOpensMenuWhenEnabled(t *testing.T) {
 		t.Fatalf("SetShowMenuOnLeftClick: %v", err)
 	}
 	closeOpenMenuSoon(m, 1500*time.Millisecond)
-	elapsed = clickTrayButton(item)
-	t.Logf("left click without menu took %v", elapsed)
+	elapsed = sendMouse(target, "mouseDown:")
 	if elapsed > time.Second {
-		t.Fatalf("menu opened after SetShowMenuOnLeftClick(false) (click took %v)", elapsed)
+		t.Fatalf("menu opened after SetShowMenuOnLeftClick(false) (press took %v)", elapsed)
 	}
 	waitTrayEvent(t, events)
+	// Without a menu the press highlights the button until the release, as in tray-icon.
+	var highlighted bool
+	objc.DispatchMainSync(func() {
+		highlighted = objc.SendBool(item.Send(objc.Sel("button")), objc.Sel("isHighlighted"))
+	})
+	if !highlighted {
+		t.Error("button not highlighted while pressed")
+	}
+	sendMouse(target, "mouseUp:")
+	waitTrayEvent(t, events)
+	objc.DispatchMainSync(func() {
+		highlighted = objc.SendBool(item.Send(objc.Sel("button")), objc.Sel("isHighlighted"))
+	})
+	if highlighted {
+		t.Error("button still highlighted after the release")
+	}
+}
+
+// Assistive apps press the button itself; like tray-icon that opens the menu when it
+// opens on left click and reports no Click.
+func TestDarwinTrayAccessibilityPressOpensMenu(t *testing.T) {
+	guitest.Require(t)
+	icon, m, events := newDarwinTestTray(t, true)
+	item := trayHandle(icon)
+	closeOpenMenuSoon(m, 400*time.Millisecond)
+	start := time.Now()
+	objc.DispatchMainSync(func() {
+		item.Send(objc.Sel("button")).Send(objc.Sel("performClick:"), pureobjc.ID(0))
+	})
+	if elapsed := time.Since(start); elapsed < 300*time.Millisecond {
+		t.Fatalf("accessibility press returned after %v; the menu did not open", elapsed)
+	}
+	select {
+	case ev := <-events:
+		t.Fatalf("accessibility press reported %+v, want no Click", ev)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// The button grows with its title; the target view must follow it.
+func TestDarwinTrayTargetFollowsButtonSize(t *testing.T) {
+	guitest.Require(t)
+	icon, _, _ := newDarwinTestTray(t, false)
+	target := trayTarget(t, icon)
+	if err := icon.SetTitle("A much longer tray title"); err != nil {
+		t.Fatal(err)
+	}
+	var frame, bounds objc.NSRect
+	objc.DispatchMainSync(func() {
+		frame = objc.SendRect(target, objc.Sel("frame"))
+		bounds = objc.SendRect(trayHandle(icon).Send(objc.Sel("button")), objc.Sel("bounds"))
+	})
+	if frame != bounds || frame.Size.Width <= 0 {
+		t.Fatalf("target frame %+v does not cover button bounds %+v after SetTitle", frame, bounds)
+	}
 }
 
 func TestTrayIconSizeKeepsAspectRatio(t *testing.T) {
@@ -188,25 +275,25 @@ func TestDarwinTrayHoverEmitsEnterMoveLeave(t *testing.T) {
 	icon, _, clicks := newDarwinTestTray(t, true)
 	events := make(chan Event, 8)
 	icon.OnEvent(func(ev Event) { events <- ev })
-	item := trayHandle(icon)
+	target := trayTarget(t, icon)
 	time.Sleep(300 * time.Millisecond) // let the status bar lay out the button
 
 	var owner pureobjc.ID
 	var options uintptr
 	objc.DispatchMainSync(func() {
-		areas := item.Send(objc.Sel("button")).Send(objc.Sel("trackingAreas"))
+		areas := target.Send(objc.Sel("trackingAreas"))
 		n := objc.SendUintptr(areas, objc.Sel("count"))
 		for i := uintptr(0); i < n; i++ {
 			area := areas.Send(objc.Sel("objectAtIndex:"), i)
 			o := area.Send(objc.Sel("owner"))
-			if o == 0 || !objc.SendBoolWithUintptr(o, objc.Sel("respondsToSelector:"), uintptr(objc.Sel("gouriTrayIconClicked:"))) {
+			if o == 0 || !objc.SendBoolWithUintptr(o, objc.Sel("respondsToSelector:"), uintptr(objc.Sel("rightMouseDown:"))) {
 				continue
 			}
 			owner, options = o, objc.SendUintptr(area, objc.Sel("options"))
 		}
 	})
 	if owner == 0 {
-		t.Fatal("status bar button has no tracking area owned by the tray target")
+		t.Fatal("tray target view has no tracking area it owns")
 	}
 	want := nsTrackingMouseEnteredAndExited | nsTrackingMouseMoved | nsTrackingActiveAlways | nsTrackingInVisibleRect
 	if options&want != want {

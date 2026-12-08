@@ -13,10 +13,9 @@ import (
 
 const (
 	nsVariableStatusItemLength = float64(-1.0)
-	nsEventMaskLeftMouseUp     = uintptr(1 << 2)
-	nsEventMaskRightMouseUp    = uintptr(1 << 4)
-	nsEventTypeRightMouseUp    = uintptr(4)
 	nsEventModifierFlagControl = uintptr(1 << 18)
+	// NSViewWidthSizable | NSViewHeightSizable: the target view follows the button.
+	nsViewSizable = uintptr(2 | 16)
 
 	// NSTrackingArea options used by tray-icon for Enter/Move/Leave events.
 	nsTrackingMouseEnteredAndExited = uintptr(0x01)
@@ -42,15 +41,17 @@ var (
 type darwinTrayState struct {
 	icon       *TrayIcon
 	statusItem pureobjc.ID
-	target     pureobjc.ID
+	// target is the GouriTrayTarget view laid over the status bar button, as tray-icon
+	// does: mouse events land on it, so both buttons report Down and Up.
+	target pureobjc.ID
 	// menu is the retained NSMenu shown on click. It is deliberately not installed as
 	// NSStatusItem.menu: a status item with a permanent menu swallows every click, so
 	// no tray Click events would ever reach the app and showMenuOnLeftClick=false would
 	// be ignored. Like tray-icon, the menu is attached only for the duration of a click.
 	// Only touched on the main thread.
 	menu pureobjc.ID
-	// trackingArea is the retained NSTrackingArea on the status bar button that
-	// reports Enter/Move/Leave to target. Only touched on the main thread.
+	// trackingArea is the retained NSTrackingArea on target that reports
+	// Enter/Move/Leave. Only touched on the main thread.
 	trackingArea pureobjc.ID
 }
 
@@ -95,7 +96,14 @@ func (b *darwinBackend) Create(icon *TrayIcon) (uintptr, error) {
 			createErr = err
 			return
 		}
-		target := pureobjc.ID(cls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+		button := statusItem.Send(objc.Sel("button"))
+		if button == 0 {
+			statusBar.Send(objc.Sel("removeStatusItem:"), statusItem)
+			objc.Release(statusItem)
+			createErr = fmt.Errorf("NSStatusItem has no button")
+			return
+		}
+		target := pureobjc.ID(cls).Send(objc.Sel("alloc")).Send(objc.Sel("initWithFrame:"), objc.SendRect(button, objc.Sel("bounds")))
 
 		state := &darwinTrayState{
 			icon:       icon,
@@ -107,22 +115,24 @@ func (b *darwinBackend) Create(icon *TrayIcon) (uintptr, error) {
 		darwinTrayByItem[uintptr(statusItem)] = state
 		darwinTrayMu.Unlock()
 
-		button := statusItem.Send(objc.Sel("button"))
-		if button != 0 {
-			if icon.Title() != "" {
-				button.Send(objc.Sel("setTitle:"), objc.NSString(icon.Title()))
-			}
-			if icon.Tooltip() != "" {
-				button.Send(objc.Sel("setToolTip:"), objc.NSString(icon.Tooltip()))
-			}
-			if data := icon.Icon(); len(data) > 0 {
-				applyNSButtonImageOnMain(button, data, icon.IsIconAsTemplate())
-			}
-			button.Send(objc.Sel("setTarget:"), target)
-			button.Send(objc.Sel("setAction:"), objc.Sel("gouriTrayIconClicked:"))
-			button.Send(objc.Sel("sendActionOn:"), nsEventMaskLeftMouseUp|nsEventMaskRightMouseUp)
-			state.trackingArea = installTrayTrackingAreaOnMain(button, target)
+		if icon.Title() != "" {
+			button.Send(objc.Sel("setTitle:"), objc.NSString(icon.Title()))
 		}
+		if icon.Tooltip() != "" {
+			button.Send(objc.Sel("setToolTip:"), objc.NSString(icon.Tooltip()))
+		}
+		if data := icon.Icon(); len(data) > 0 {
+			applyNSButtonImageOnMain(button, data, icon.IsIconAsTemplate())
+		}
+		target.Send(objc.Sel("setWantsLayer:"), true)
+		target.Send(objc.Sel("setAutoresizingMask:"), nsViewSizable)
+		button.Send(objc.Sel("addSubview:"), target)
+		fitTrayTargetOnMain(state)
+		// Mouse clicks land on the target view, but VoiceOver and other assistive apps
+		// press the button itself, which only runs its action (as in tray-icon).
+		button.Send(objc.Sel("setTarget:"), target)
+		button.Send(objc.Sel("setAction:"), objc.Sel("gouriTrayAccessibilityPress:"))
+		state.trackingArea = installTrayTrackingAreaOnMain(target)
 		statusItem.Send(objc.Sel("setVisible:"), icon.IsVisible())
 		handle = uintptr(statusItem)
 	})
@@ -148,6 +158,7 @@ func (b *darwinBackend) SetTitle(handle uintptr, title string) error {
 		if button != 0 {
 			button.Send(objc.Sel("setTitle:"), objc.NSString(title))
 		}
+		fitTrayTargetForItemOnMain(handle)
 	})
 	return nil
 }
@@ -177,9 +188,10 @@ func (b *darwinBackend) SetIcon(handle uintptr, pngBytes []byte, template bool) 
 		}
 		if len(data) == 0 {
 			button.Send(objc.Sel("setImage:"), pureobjc.ID(0))
-			return
+		} else {
+			applyNSButtonImageOnMain(button, data, template)
 		}
-		applyNSButtonImageOnMain(button, data, template)
+		fitTrayTargetForItemOnMain(handle)
 	})
 	return nil
 }
@@ -261,10 +273,13 @@ func (b *darwinBackend) Remove(handle uintptr) error {
 		}
 		if button := pureobjc.ID(handle).Send(objc.Sel("button")); button != 0 {
 			button.Send(objc.Sel("setTarget:"), pureobjc.ID(0))
-			if state != nil && state.trackingArea != 0 {
+		}
+		if state != nil && state.target != 0 {
+			if state.trackingArea != 0 {
 				// The tracking area's owner is weak; detach it before the target goes.
-				button.Send(objc.Sel("removeTrackingArea:"), state.trackingArea)
+				state.target.Send(objc.Sel("removeTrackingArea:"), state.trackingArea)
 			}
+			state.target.Send(objc.Sel("removeFromSuperview"))
 		}
 		if state != nil && state.trackingArea != 0 {
 			objc.Release(state.trackingArea)
@@ -315,37 +330,56 @@ func trayIconSize(size objc.NSSize) (float64, float64) {
 	return w, h
 }
 
-// handleTrayClickOnMain runs inside the status bar button's action. It reports the
-// click to the app and then, when appropriate, shows the tray menu by attaching it to
-// the status item just for one performClick: (the same approach as tray-icon).
-func handleTrayClickOnMain(state *darwinTrayState) {
-	button := state.statusItem.Send(objc.Sel("button"))
-	clickButton := "Left"
-	menuButton := "Left"
-	nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
-	if nsApp != 0 {
-		if ev := nsApp.Send(objc.Sel("currentEvent")); ev != 0 {
-			if objc.SendUintptr(ev, objc.Sel("type")) == nsEventTypeRightMouseUp {
-				clickButton, menuButton = "Right", "Right"
-			} else if objc.SendUintptr(ev, objc.Sel("modifierFlags"))&nsEventModifierFlagControl != 0 {
-				// AppKit treats Control-click as a request for the contextual menu.
-				menuButton = "Right"
-			}
-		}
+// fitTrayTargetOnMain sizes the target view to the button, which changes size with
+// its title and image (tray-icon's update_dimensions).
+func fitTrayTargetOnMain(state *darwinTrayState) {
+	if state == nil || state.target == 0 {
+		return
 	}
+	if button := state.statusItem.Send(objc.Sel("button")); button != 0 {
+		state.target.Send(objc.Sel("setFrame:"), objc.SendRect(button, objc.Sel("bounds")))
+	}
+}
 
-	pos, rect := trayEventGeometryOnMain(button)
+func fitTrayTargetForItemOnMain(handle uintptr) {
+	darwinTrayMu.RLock()
+	state := darwinTrayByItem[handle]
+	darwinTrayMu.RUnlock()
+	fitTrayTargetOnMain(state)
+}
+
+// handleTrayMouseOnMain handles one mouse event on the target view the way
+// tray-icon's TrayTarget does: report Click with the button and Down/Up state, and on
+// a press either show the tray menu or highlight the button.
+func handleTrayMouseOnMain(state *darwinTrayState, event pureobjc.ID, button, buttonState string) {
+	nsButton := state.statusItem.Send(objc.Sel("button"))
+	if buttonState == "Up" && button == "Left" && nsButton != 0 {
+		nsButton.Send(objc.Sel("highlight:"), false)
+	}
+	pos, rect := trayEventGeometryOnMain(nsButton)
 	icon := state.icon
-	icon.enqueueEvent(icon.clickEvent(clickButton, "Up", pos, rect))
+	icon.enqueueEvent(icon.clickEvent(button, buttonState, pos, rect))
+	if buttonState != "Down" || button == "Middle" {
+		return
+	}
+	menuButton := button
+	if button == "Left" && event != 0 && objc.SendUintptr(event, objc.Sel("modifierFlags"))&nsEventModifierFlagControl != 0 {
+		// AppKit treats Control-click as a request for the contextual menu.
+		menuButton = "Right"
+	}
+	wantsMenu := menuButton == "Right" || icon.ShowMenuOnLeftClick()
+	if !(wantsMenu && showTrayMenuOnMain(state)) && nsButton != 0 {
+		nsButton.Send(objc.Sel("highlight:"), true)
+	}
+}
 
-	if state.menu == 0 || button == 0 {
-		return
-	}
-	if menuButton == "Left" && !icon.ShowMenuOnLeftClick() {
-		return
-	}
-	if objc.SendUintptr(state.menu, objc.Sel("numberOfItems")) == 0 {
-		return
+// showTrayMenuOnMain opens the tray menu under the icon by attaching it to the status
+// item just for one performClick: (tray-icon's show_tray_menu) and reports whether
+// there was a menu to show.
+func showTrayMenuOnMain(state *darwinTrayState) bool {
+	button := state.statusItem.Send(objc.Sel("button"))
+	if state.menu == 0 || button == 0 || objc.SendUintptr(state.menu, objc.Sel("numberOfItems")) == 0 {
+		return false
 	}
 	// Hold our own reference: performClick: runs the menu's tracking loop, during
 	// which the app may replace or remove the tray menu.
@@ -354,14 +388,15 @@ func handleTrayClickOnMain(state *darwinTrayState) {
 	button.Send(objc.Sel("performClick:"), pureobjc.ID(0))
 	state.statusItem.Send(objc.Sel("setMenu:"), pureobjc.ID(0))
 	objc.Release(trayMenu)
+	return true
 }
 
 // installTrayTrackingAreaOnMain adds the NSTrackingArea that makes AppKit send
-// mouseEntered:/mouseMoved:/mouseExited: for the status bar button to target, with the
-// same options as tray-icon. The returned area is retained.
-func installTrayTrackingAreaOnMain(button, target pureobjc.ID) pureobjc.ID {
+// mouseEntered:/mouseMoved:/mouseExited: to the target view, with the same options as
+// tray-icon. The returned area is retained.
+func installTrayTrackingAreaOnMain(target pureobjc.ID) pureobjc.ID {
 	cls := pureobjc.ID(objc.Class("NSTrackingArea"))
-	if cls == 0 || button == 0 {
+	if cls == 0 || target == 0 {
 		return 0
 	}
 	opts := nsTrackingMouseEnteredAndExited | nsTrackingMouseMoved | nsTrackingActiveAlways | nsTrackingInVisibleRect
@@ -373,7 +408,7 @@ func installTrayTrackingAreaOnMain(button, target pureobjc.ID) pureobjc.ID {
 	if area == 0 {
 		return 0
 	}
-	button.Send(objc.Sel("addTrackingArea:"), area)
+	target.Send(objc.Sel("addTrackingArea:"), area)
 	return area
 }
 
@@ -425,6 +460,16 @@ func primaryScreenHeightOnMain() float64 {
 	return objc.SendRect(primary, objc.Sel("frame")).Size.Height
 }
 
+func trayStateForTarget(self pureobjc.ID) *darwinTrayState {
+	darwinTrayMu.RLock()
+	state := darwinTrayByTgt[self]
+	darwinTrayMu.RUnlock()
+	if state == nil || state.icon == nil {
+		return nil
+	}
+	return state
+}
+
 // trayPointerMethod builds a GouriTrayTarget method that forwards one NSTrackingArea
 // callback as a tray pointer event.
 func trayPointerMethod(sel string, kind EventType) pureobjc.MethodDef {
@@ -432,13 +477,29 @@ func trayPointerMethod(sel string, kind EventType) pureobjc.MethodDef {
 		Cmd: objc.Sel(sel),
 		Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _event pureobjc.ID) {
 			objc.AutoreleasePool(func() {
-				darwinTrayMu.RLock()
-				state := darwinTrayByTgt[self]
-				darwinTrayMu.RUnlock()
-				if state == nil || state.icon == nil {
+				if state := trayStateForTarget(self); state != nil {
+					handleTrayPointerOnMain(state, kind)
+				}
+			})
+		},
+	}
+}
+
+// trayMouseMethod builds a GouriTrayTarget mouse handler. For otherMouseDown:/Up:
+// only button number 2 (middle) is reported, as in tray-icon.
+func trayMouseMethod(sel, button, buttonState string) pureobjc.MethodDef {
+	return pureobjc.MethodDef{
+		Cmd: objc.Sel(sel),
+		Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, event pureobjc.ID) {
+			objc.AutoreleasePool(func() {
+				state := trayStateForTarget(self)
+				if state == nil {
 					return
 				}
-				handleTrayPointerOnMain(state, kind)
+				if button == "Middle" && (event == 0 || objc.SendUintptr(event, objc.Sel("buttonNumber")) != 2) {
+					return
+				}
+				handleTrayMouseOnMain(state, event, button, buttonState)
 			})
 		},
 	}
@@ -452,21 +513,24 @@ func ensureTrayTargetClass() (pureobjc.Class, error) {
 		}
 		cls, err := pureobjc.RegisterClass(
 			"GouriTrayTarget",
-			pureobjc.GetClass("NSObject"),
+			pureobjc.GetClass("NSView"),
 			nil,
 			nil,
 			[]pureobjc.MethodDef{
+				trayMouseMethod("mouseDown:", "Left", "Down"),
+				trayMouseMethod("mouseUp:", "Left", "Up"),
+				trayMouseMethod("rightMouseDown:", "Right", "Down"),
+				trayMouseMethod("rightMouseUp:", "Right", "Up"),
+				trayMouseMethod("otherMouseDown:", "Middle", "Down"),
+				trayMouseMethod("otherMouseUp:", "Middle", "Up"),
 				{
-					Cmd: objc.Sel("gouriTrayIconClicked:"),
+					// The button's action, run only by assistive apps pressing it.
+					Cmd: objc.Sel("gouriTrayAccessibilityPress:"),
 					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _sender pureobjc.ID) {
 						objc.AutoreleasePool(func() {
-							darwinTrayMu.RLock()
-							state := darwinTrayByTgt[self]
-							darwinTrayMu.RUnlock()
-							if state == nil || state.icon == nil {
-								return
+							if state := trayStateForTarget(self); state != nil && state.icon.ShowMenuOnLeftClick() {
+								showTrayMenuOnMain(state)
 							}
-							handleTrayClickOnMain(state)
 						})
 					},
 				},
