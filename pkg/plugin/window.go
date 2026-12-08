@@ -357,6 +357,7 @@ type windowCreateArgs struct {
 	Theme                string         `json:"theme"`
 	TrafficLightPosition *core.Position `json:"trafficLightPosition"`
 	Vibrancy             string         `json:"vibrancy"`
+	DragDropEnabled      *bool          `json:"dragDropEnabled"`
 }
 
 type windowEmitToArgs struct {
@@ -463,6 +464,7 @@ func (p *WindowPlugin) handleCreate(_ context.Context, payload json.RawMessage) 
 		Theme:                args.Theme,
 		TrafficLightPosition: args.TrafficLightPosition,
 		Vibrancy:             args.Vibrancy,
+		DragDropEnabled:      args.DragDropEnabled,
 	}
 
 	win, err := createCtrl.CreateWindow(opts)

@@ -1880,3 +1880,38 @@ func TestMigrateRunBareDefaults(t *testing.T) {
 		t.Fatalf("expected no main.go for customlib package")
 	}
 }
+
+func TestTranslateConfigPreservesDragDropEnabled(t *testing.T) {
+	tauriConf := []byte(`{
+  "productName": "DropApp",
+  "version": "1.0.0",
+  "identifier": "com.example.drop",
+  "app": {
+    "windows": [
+      { "label": "main", "url": "index.html", "dragDropEnabled": false },
+      { "label": "other", "url": "index.html" }
+    ]
+  }
+}`)
+	cfg, confBytes, _, err := TranslateConfigBytesWithJSON(tauriConf, "fallback")
+	if err != nil {
+		t.Fatalf("TranslateConfigBytesWithJSON: %v", err)
+	}
+	if cfg.App.Windows[0].IsDragDropEnabled() || !cfg.App.Windows[1].IsDragDropEnabled() {
+		t.Fatalf("dragDropEnabled = (%v, %v), want (false, true)", cfg.App.Windows[0].IsDragDropEnabled(), cfg.App.Windows[1].IsDragDropEnabled())
+	}
+	var decoded struct {
+		App struct {
+			Windows []map[string]any `json:"windows"`
+		} `json:"app"`
+	}
+	if err := json.Unmarshal(confBytes, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := decoded.App.Windows[0]["dragDropEnabled"]; !ok || v != false {
+		t.Fatalf("gouri.conf.json main window dragDropEnabled = %v (present %v), want false", v, ok)
+	}
+	if _, ok := decoded.App.Windows[1]["dragDropEnabled"]; ok {
+		t.Fatal("unset dragDropEnabled must stay unset in gouri.conf.json")
+	}
+}

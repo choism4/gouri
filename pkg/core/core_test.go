@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -444,5 +445,26 @@ func TestWindowOptionsAndMenuItemCheckedHelpers(t *testing.T) {
 	var uncheckedItem core.MenuItem
 	if !checkedItem.IsChecked() || uncheckedItem.IsChecked() {
 		t.Fatalf("MenuItem.IsChecked mismatch: checked=%v unchecked=%v", checkedItem.IsChecked(), uncheckedItem.IsChecked())
+	}
+}
+
+func TestWindowOptionsDragDropEnabledDefaultsTrue(t *testing.T) {
+	var def core.WindowOptions
+	if !def.IsDragDropEnabled() {
+		t.Fatal("dragDropEnabled must default to true (Tauri default)")
+	}
+	var parsed core.WindowOptions
+	if err := json.Unmarshal([]byte(`{"label":"main","dragDropEnabled":false}`), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if parsed.IsDragDropEnabled() {
+		t.Fatal(`"dragDropEnabled": false was not honoured`)
+	}
+	out, err := json.Marshal(parsed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"dragDropEnabled":false`) {
+		t.Fatalf("marshalled options %s lack dragDropEnabled", out)
 	}
 }
