@@ -36,6 +36,8 @@ type Window struct {
 	minWidth   int
 	minHeight  int
 	minLogical bool
+	// dragDropEnabled is fixed at creation (Tauri dragDropEnabled).
+	dragDropEnabled bool
 	wantVis    bool
 	userAgent  string
 	disableIPC bool
@@ -1022,9 +1024,10 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 }
 
 func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
-	// Unsubscribe AcceleratorKeyPressed while the controller is still alive.
 	if res.hwnd != 0 {
+		// Unsubscribe AcceleratorKeyPressed while the controller is still alive.
 		releaseWindowAccelerators(res.hwnd)
+		releaseDropTargets(res.hwnd)
 	}
 	if res.wv != nil {
 		if res.msgTok.Value != 0 {
@@ -1163,6 +1166,8 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		minWidth:   opts.MinWidth,
 		minHeight:  opts.MinHeight,
 		minLogical: true,
+		// Tauri dragDropEnabled (default true): OS file drops become tauri://drag-*.
+		dragDropEnabled: opts.IsDragDropEnabled(),
 		wantVis:    opts.IsVisible(),
 		userAgent:  ua,
 		disableIPC: opts.DisableIPC,
@@ -1194,10 +1199,6 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		var wr RECT
 		_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr)))
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(wr.Right-wr.Left), uintptr(wr.Bottom-wr.Top+dh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
-	}
-
-	if opts.IsDragDropEnabled() {
-		_, _, _ = procDragAcceptFiles.Call(hwnd, 1)
 	}
 
 	if opts.AlwaysOnTop {
@@ -1443,6 +1444,10 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	}
 
 	navHandlerPtr := newNavigationCompletedHandler(func(_ *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs) {
+		// Navigations can recreate WebView2's child windows (and their drop targets).
+		if dErr := w.installDropTargets(); dErr != nil {
+			w.app.logger.Error("windows_drop_target_install_failed", "window", w.id, "error", dErr.Error())
+		}
 		isSuccess := args.GetIsSuccess()
 		errStatus := args.GetWebErrorStatus()
 		navID := args.GetNavigationId()
@@ -1579,6 +1584,16 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 
 	if aErr := attachAcceleratorForwarding(hwnd, ctrl); aErr != nil {
 		w.app.logger.Error("webview2_add_accelerator_handler_failed", "window", w.id, "error", aErr.Error())
+	}
+	// dragDropEnabled false (Tauri dragDropEnabled) leaves drops to WebView2, so
+	// HTML5 drag and drop of files inside the page keeps working.
+	if w.dragDropEnabled {
+		if dErr := disableExternalDrop(ctrl); dErr != nil {
+			w.app.logger.Error("webview2_disable_external_drop_failed", "window", w.id, "error", dErr.Error())
+		}
+	}
+	if dErr := w.installDropTargets(); dErr != nil {
+		w.app.logger.Error("windows_drop_target_install_failed", "window", w.id, "error", dErr.Error())
 	}
 	w.resizeWebViewToClient()
 	if visErr := ctrl.PutIsVisible(wantVis || w.app.smokeTest); visErr != nil {

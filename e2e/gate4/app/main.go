@@ -27,6 +27,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -145,6 +146,7 @@ func (h *harness) pageCall(id int64, label, op string, args json.RawMessage) (js
 //	minimize / unminimize / focus / fullscreen(args.on)  native window state control
 //	windows     open window labels
 //	set-position / set-size  runtime SetWindowPosition / SetWindowSize with args.x,y / args.w,h
+//	open-window  a further window on the main page: args.label, args.dragDropEnabled
 func (h *harness) handleCommand(cmd command) (any, error) {
 	label := cmd.Label
 	if label == "" {
@@ -206,6 +208,26 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 			return nil, g.SetWindowPosition(label, a.X, a.Y)
 		}
 		return nil, g.SetWindowSize(label, a.W, a.H)
+	case "open-window":
+		var a struct {
+			Label           string `json:"label"`
+			DragDropEnabled bool   `json:"dragDropEnabled"`
+		}
+		if err := json.Unmarshal(cmd.Args, &a); err != nil {
+			return nil, err
+		}
+		if a.Label == "" {
+			return nil, errors.New("open-window: label is required")
+		}
+		opts := core.WindowOptions{
+			Label: a.Label, Title: "Gate4 " + a.Label, URL: "index.html",
+			Width: 900, Height: 640, Resizable: true,
+		}
+		if err := setDragDropEnabled(&opts, a.DragDropEnabled); err != nil {
+			return nil, err
+		}
+		_, err := h.app.CreateWindow(opts)
+		return nil, err
 	case "quit":
 		go func() {
 			time.Sleep(50 * time.Millisecond)
@@ -607,4 +629,17 @@ func withDragDropDisabled(config []byte) ([]byte, error) {
 		}
 	}
 	return json.Marshal(doc)
+}
+
+// setDragDropEnabled sets WindowOptions.DragDropEnabled by name. The v0.4.0
+// crash canary builds this harness against v0.4.0's pkg/, which predates the
+// field, so a struct literal would stop the harness from compiling there; on such
+// sources open-window reports the option as unsupported instead.
+func setDragDropEnabled(opts *core.WindowOptions, enabled bool) error {
+	f := reflect.ValueOf(opts).Elem().FieldByName("DragDropEnabled")
+	if !f.IsValid() || f.Type() != reflect.TypeOf((*bool)(nil)) {
+		return errors.New("open-window: this runtime has no WindowOptions.DragDropEnabled")
+	}
+	f.Set(reflect.ValueOf(&enabled))
+	return nil
 }
