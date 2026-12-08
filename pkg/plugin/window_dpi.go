@@ -125,17 +125,26 @@ func (p *WindowPlugin) toPhysical(op, label string, pair dpiPair) (int, int, err
 		a, b := pair.physical(1)
 		return a, b, nil
 	}
-	metrics, ok := p.controller.(WindowMetricsController)
-	if !ok {
-		return 0, 0, codedErr(ErrCodeUnsupported, "window controller cannot convert logical pixels for "+op+" (no scale factor)")
-	}
-	scale, err := metrics.WindowScaleFactor(label)
+	scale, err := p.scaleFactor(op, label)
 	if err != nil {
-		return 0, 0, codedErrf(ErrCodeNotFound, "window %s %q scale factor: %v", op, label, err)
-	}
-	if scale <= 0 || math.IsNaN(scale) || math.IsInf(scale, 0) {
-		return 0, 0, codedErrf(ErrCodeInternal, "window %s %q: invalid scale factor %v", op, label, scale)
+		return 0, 0, err
 	}
 	a, b := pair.physical(scale)
 	return a, b, nil
+}
+
+// scaleFactor returns the window's scale factor for converting logical pixels.
+func (p *WindowPlugin) scaleFactor(op, label string) (float64, error) {
+	metrics, ok := p.controller.(WindowMetricsController)
+	if !ok {
+		return 0, codedErr(ErrCodeUnsupported, "window controller cannot convert logical pixels for "+op+" (no scale factor)")
+	}
+	scale, err := metrics.WindowScaleFactor(label)
+	if err != nil {
+		return 0, codedErrf(ErrCodeNotFound, "window %s %q scale factor: %v", op, label, err)
+	}
+	if scale <= 0 || math.IsNaN(scale) || math.IsInf(scale, 0) {
+		return 0, codedErrf(ErrCodeInternal, "window %s %q: invalid scale factor %v", op, label, scale)
+	}
+	return scale, nil
 }
