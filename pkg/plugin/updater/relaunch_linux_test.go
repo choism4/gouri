@@ -17,19 +17,76 @@ import (
 // archive and failed with "unsupported archive format".
 func TestInstallAndRelaunchReplacesAppImageThenRelaunches(t *testing.T) {
 	fakeTools(t, nil)
+	exits := captureExit(t)
 	target := newAppImage(t)
 	var gotApp string
 	var gotPID int
-	err := InstallAndRelaunch(writeArtifact(t, []byte("\x7fELF new")), target, WithRelaunchRunner(func(app string, pid int) error {
+	data := []byte("\x7fELF new")
+	err := InstallAndRelaunch(writeArtifact(t, data), target, append(signedFor(t, data), WithRelaunchRunner(func(app string, pid int) error {
+		if *exits != 0 {
+			t.Error("the app exited before its relaunch was scheduled")
+		}
 		gotApp, gotPID = app, pid
 		return nil
-	}))
+	}))...)
 	if err != nil {
 		t.Fatalf("InstallAndRelaunch(AppImage) = %v", err)
 	}
 	assertAppImage(t, target, "\x7fELF new")
 	if gotApp != target || gotPID != os.Getpid() {
 		t.Fatalf("relaunch runner got (%q, %d), want (%q, %d)", gotApp, gotPID, target, os.Getpid())
+	}
+	// As on Windows (and as tauri's restart does), the app exits so the relaunch
+	// happens; before, the helper waited for a caller that kept running.
+	if *exits != 1 {
+		t.Fatalf("app exited %d times after scheduling the relaunch, want 1", *exits)
+	}
+}
+
+// captureExit replaces the process exit and counts calls.
+func captureExit(t *testing.T) *int {
+	t.Helper()
+	n := new(int)
+	orig := exitProcess
+	exitProcess = func(int) { *n++ }
+	t.Cleanup(func() { exitProcess = orig })
+	return n
+}
+
+// InstallAndRelaunch runs pkexec/sudo (root) installers and replaces the app, so it
+// must refuse an archive whose minisign signature it cannot verify, before anything
+// runs, as Plugin.Install does. Before the fix it installed any file it was given.
+func TestInstallAndRelaunchRefusesUnverifiedArchive(t *testing.T) {
+	for name, opts := range unverifiedCases(t, debBytes) {
+		t.Run(name, func(t *testing.T) {
+			logs := fakeTools(t, map[string]string{"pkexec": recordAndSucceed})
+			exits := captureExit(t)
+			target := newAppImage(t)
+			relaunched := false
+			err := InstallAndRelaunch(writeArtifact(t, debBytes), target, append(opts, WithRelaunchRunner(func(string, int) error {
+				relaunched = true
+				return nil
+			}))...)
+			if err == nil || !strings.Contains(err.Error(), ErrCodeSignatureInvalid) {
+				t.Fatalf("InstallAndRelaunch(unverified .deb) = %v, want %s", err, ErrCodeSignatureInvalid)
+			}
+			if _, statErr := os.Stat(filepath.Join(logs, "pkexec.args")); statErr == nil {
+				t.Fatal("pkexec ran an unverified package")
+			}
+			if relaunched || *exits != 0 {
+				t.Fatalf("relaunched=%v exits=%d after a refused install", relaunched, *exits)
+			}
+			assertAppImage(t, target, "\x7fELF old")
+		})
+	}
+	// The same package, correctly signed, is installed.
+	logs := fakeTools(t, map[string]string{"pkexec": recordAndSucceed})
+	captureExit(t)
+	if err := InstallAndRelaunch(writeArtifact(t, debBytes), newAppImage(t), append(signedFor(t, debBytes), WithRelaunchRunner(func(string, int) error { return nil }))...); err != nil {
+		t.Fatalf("InstallAndRelaunch(signed .deb) = %v", err)
+	}
+	if got := readLog(t, filepath.Join(logs, "pkexec.pkg")); got != strings.TrimSpace(string(debBytes)) {
+		t.Fatalf("pkexec installed %q, want the verified package", got)
 	}
 }
 
@@ -39,10 +96,12 @@ func TestInstallAndRelaunchDefaultsToRunningAppImage(t *testing.T) {
 	target := newAppImage(t)
 	t.Setenv("APPIMAGE", target)
 	var gotApp string
-	err := InstallAndRelaunch(writeArtifact(t, tarGz(t, "App_2.0.0_amd64.AppImage", []byte("\x7fELF v2"))), "", WithRelaunchRunner(func(app string, _ int) error {
+	captureExit(t)
+	data := tarGz(t, "App_2.0.0_amd64.AppImage", []byte("\x7fELF v2"))
+	err := InstallAndRelaunch(writeArtifact(t, data), "", append(signedFor(t, data), WithRelaunchRunner(func(app string, _ int) error {
 		gotApp = app
 		return nil
-	}))
+	}))...)
 	if err != nil {
 		t.Fatalf("InstallAndRelaunch(AppImage.tar.gz) = %v", err)
 	}
@@ -56,12 +115,14 @@ func TestInstallAndRelaunchDefaultsToRunningAppImage(t *testing.T) {
 func TestInstallAndRelaunchDoesNotRelaunchAfterFailedInstall(t *testing.T) {
 	fakeTools(t, nil)
 	target := newAppImage(t)
+	exits := captureExit(t)
 	called := false
-	err := InstallAndRelaunch(writeArtifact(t, tarGz(t, "README", []byte("x"))), target, WithRelaunchRunner(func(string, int) error {
+	data := tarGz(t, "README", []byte("x"))
+	err := InstallAndRelaunch(writeArtifact(t, data), target, append(signedFor(t, data), WithRelaunchRunner(func(string, int) error {
 		called = true
 		return nil
-	}))
-	if err == nil || called {
+	}))...)
+	if err == nil || called || *exits != 0 {
 		t.Fatalf("InstallAndRelaunch = %v, relaunched = %v; want an error and no relaunch", err, called)
 	}
 	assertAppImage(t, target, "\x7fELF old")

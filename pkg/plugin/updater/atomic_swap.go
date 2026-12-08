@@ -25,6 +25,10 @@ type swapConfig struct {
 	customRename   bool
 	relaunchRunner func(targetApp string, currentPID int) error
 	windows        WindowsConfig // installer mode and arguments for InstallAndRelaunch on Windows
+	// minisign public key and signature InstallAndRelaunch verifies a Windows or
+	// Linux installer artifact against before running it.
+	minisignPublicKey string
+	minisignSignature string
 
 	// The fields below are fixed in production and replaced by tests.
 	swapFunc         func(staged, target string) error
@@ -70,6 +74,24 @@ func WithRelaunchRunner(fn func(targetApp string, currentPID int) error) SwapOpt
 func WithInstallerWindowsConfig(cfg WindowsConfig) SwapOption {
 	return func(c *swapConfig) {
 		c.windows = cfg
+	}
+}
+
+// WithMinisignPublicKey sets the minisign public key (the updater "pubkey", in any
+// form ParseMinisignPublicKey accepts) InstallAndRelaunch verifies Windows and Linux
+// installer artifacts with.
+func WithMinisignPublicKey(publicKey string) SwapOption {
+	return func(c *swapConfig) {
+		c.minisignPublicKey = publicKey
+	}
+}
+
+// WithMinisignSignature sets the artifact's minisign signature (the "signature" of
+// the update manifest) for InstallAndRelaunch on Windows and Linux.
+// NewBundleInstaller sets it from the update it installs.
+func WithMinisignSignature(signature string) SwapOption {
+	return func(c *swapConfig) {
+		c.minisignSignature = signature
 	}
 }
 
@@ -331,30 +353,76 @@ func appleScriptString(s string) string {
 //
 // For a ".app" targetApp (and always on macOS) it performs InstallBundle and then
 // schedules a detached relaunch of targetApp. Otherwise it installs the way
-// tauri-plugin-updater does on the current system:
+// tauri-plugin-updater does on the current system, and like Tauri (and Plugin.Install)
+// only an artifact whose minisign signature verifies: pass WithMinisignPublicKey and
+// WithMinisignSignature. The archive is read once, verified, and the verified bytes
+// are what gets installed. Then:
 //
 //   - Windows: the NSIS or MSI installer (optionally inside a .zip) runs with the
 //     restart switches (NSIS /R, MSI AUTOLAUNCHAPP), so the installer starts the app
 //     again with the current arguments, and the process exits. targetApp is unused.
 //   - Linux: the AppImage at targetApp ($APPIMAGE when empty) is replaced, or a .deb
-//     or .rpm is installed, and then targetApp (the running executable when empty) is
-//     started with the current arguments once this process has exited.
+//     or .rpm is installed; then targetApp (the running executable when empty) is
+//     scheduled to start with the current arguments and the process exits.
 func InstallAndRelaunch(archivePath, targetApp string, opts ...SwapOption) error {
 	cfg := buildSwapConfig(opts)
 	relaunchTarget := filepath.Clean(strings.TrimSpace(targetApp))
-	if !strings.HasSuffix(strings.ToLower(relaunchTarget), ".app") {
-		target, handled, err := installForRelaunch(cfg, archivePath, strings.TrimSpace(targetApp))
-		if handled {
-			if err != nil {
-				return err
-			}
-			return scheduleRelaunch(cfg, target)
+	if relaunchInstallerAvailable && !strings.HasSuffix(strings.ToLower(relaunchTarget), ".app") {
+		verified, cleanup, err := verifiedPrivateCopy(cfg, archivePath)
+		if err != nil {
+			return err
 		}
+		target, err := installForRelaunch(cfg, verified, strings.TrimSpace(targetApp))
+		cleanup()
+		if err != nil {
+			return err
+		}
+		if err := scheduleRelaunch(cfg, target); err != nil {
+			return err
+		}
+		exitForRelaunch()
+		return nil
 	}
 	if err := InstallBundle(archivePath, targetApp, opts...); err != nil {
 		return err
 	}
 	return scheduleRelaunch(cfg, relaunchTarget)
+}
+
+// verifiedPrivateCopy reads archivePath once, verifies those bytes against the
+// configured minisign key and signature, and writes them to a new private temp dir,
+// so the file installed is the one verified even if archivePath changes afterwards.
+// cleanup removes the copy.
+func verifiedPrivateCopy(cfg swapConfig, archivePath string) (path string, cleanup func(), err error) {
+	name := filepath.Base(archivePath)
+	if strings.TrimSpace(cfg.minisignPublicKey) == "" || strings.TrimSpace(cfg.minisignSignature) == "" {
+		return "", nil, fmt.Errorf("%s: updater: refusing to install %q without verifying it: pass WithMinisignPublicKey and WithMinisignSignature (the installer runs with elevated privileges)", ErrCodeSignatureInvalid, name)
+	}
+	data, err := os.ReadFile(archivePath)
+	if err != nil {
+		return "", nil, fmt.Errorf("updater: read update %q: %w", archivePath, err)
+	}
+	if err := VerifyMinisign(cfg.minisignPublicKey, data, cfg.minisignSignature); err != nil {
+		if !strings.Contains(err.Error(), ErrCodeSignatureInvalid) {
+			err = fmt.Errorf("%s: %w", ErrCodeSignatureInvalid, err)
+		}
+		return "", nil, fmt.Errorf("updater: refusing to install %q: %w", name, err)
+	}
+	dir, err := os.MkdirTemp("", "gouri-verified-update-")
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup = func() { _ = os.RemoveAll(dir) }
+	if err := os.Chmod(dir, 0o700); err != nil {
+		cleanup()
+		return "", nil, err
+	}
+	path = filepath.Join(dir, "update")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		cleanup()
+		return "", nil, err
+	}
+	return path, cleanup, nil
 }
 
 // scheduleRelaunch runs the relaunch runner for target; "" means the installer
@@ -370,11 +438,13 @@ func scheduleRelaunch(cfg swapConfig, target string) error {
 }
 
 // NewBundleInstaller returns an InstallerFunc that atomically swaps targetApp from
-// the verified update archive and optionally schedules a detached relaunch.
+// the verified update archive and optionally schedules a detached relaunch. With
+// relaunch on Windows or Linux, InstallAndRelaunch verifies the artifact again: the
+// update's signature is passed for it, and opts must include WithMinisignPublicKey.
 func NewBundleInstaller(targetApp string, relaunch bool, opts ...SwapOption) InstallerFunc {
-	return func(_ context.Context, artifactPath string, _ UpdateInfo) error {
+	return func(_ context.Context, artifactPath string, info UpdateInfo) error {
 		if relaunch {
-			return InstallAndRelaunch(artifactPath, targetApp, opts...)
+			return InstallAndRelaunch(artifactPath, targetApp, append([]SwapOption{WithMinisignSignature(info.Signature)}, opts...)...)
 		}
 		return InstallBundle(artifactPath, targetApp, opts...)
 	}

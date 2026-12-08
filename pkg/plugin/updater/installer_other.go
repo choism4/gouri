@@ -3,6 +3,7 @@
 package updater
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"runtime"
@@ -13,8 +14,15 @@ import (
 // defaultInstaller; other systems need updater.WithInstaller.
 func platformInstaller(*Plugin) InstallerFunc { return nil }
 
-// installForRelaunch leaves InstallAndRelaunch to the .app bundle install.
-func installForRelaunch(swapConfig, string, string) (string, bool, error) { return "", false, nil }
+// relaunchInstallerAvailable is false: InstallAndRelaunch always does the .app
+// bundle install here.
+const relaunchInstallerAvailable = false
+
+func installForRelaunch(swapConfig, string, string) (string, error) {
+	return "", errors.New("updater: no installer for this system")
+}
+
+func exitForRelaunch() {}
 
 // defaultRelaunchRunner starts targetApp with `open -n` once currentPID has exited.
 func defaultRelaunchRunner(targetApp string, currentPID int) error {

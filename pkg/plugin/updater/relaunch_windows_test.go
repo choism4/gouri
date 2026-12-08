@@ -17,7 +17,7 @@ func TestInstallAndRelaunchRunsWindowsInstallerWithRestart(t *testing.T) {
 	os.Args = []string{origArgs[0], "--flag"}
 	defer func() { os.Args = origArgs }()
 
-	if err := InstallAndRelaunch(artifact(t, exeBytes), ""); err != nil {
+	if err := InstallAndRelaunch(artifact(t, exeBytes), "", signedFor(t, exeBytes)...); err != nil {
 		t.Fatalf("InstallAndRelaunch(NSIS) = %v", err)
 	}
 	if want := `/P /UPDATE /R /ARGS --flag`; l.params != want {
@@ -30,7 +30,7 @@ func TestInstallAndRelaunchRunsWindowsInstallerWithRestart(t *testing.T) {
 	l = captureLaunch(t)
 	t.Setenv("SYSTEMROOT", `C:\Windows`)
 	cfg := WindowsConfig{InstallMode: WindowsInstallQuiet}
-	if err := InstallAndRelaunch(artifact(t, msiBytes), "", WithInstallerWindowsConfig(cfg)); err != nil {
+	if err := InstallAndRelaunch(artifact(t, msiBytes), "", append(signedFor(t, msiBytes), WithInstallerWindowsConfig(cfg))...); err != nil {
 		t.Fatalf("InstallAndRelaunch(MSI) = %v", err)
 	}
 	if l.file != `C:\Windows\System32\msiexec.exe` || !strings.Contains(l.params, "/quiet") || !strings.Contains(l.params, `AUTOLAUNCHAPP=True LAUNCHAPPARGS="--flag"`) {
@@ -38,5 +38,24 @@ func TestInstallAndRelaunchRunsWindowsInstallerWithRestart(t *testing.T) {
 	}
 	if !l.exited {
 		t.Fatal("app did not exit after starting msiexec")
+	}
+}
+
+// InstallAndRelaunch starts an installer that raises the UAC prompt and runs as
+// administrator, so it must refuse an archive whose minisign signature it cannot
+// verify, before ShellExecuteW, as Plugin.Install does. Before the fix it ran any
+// file it was given.
+func TestInstallAndRelaunchRefusesUnverifiedInstaller(t *testing.T) {
+	for name, opts := range unverifiedCases(t, exeBytes) {
+		t.Run(name, func(t *testing.T) {
+			l := captureLaunch(t)
+			err := InstallAndRelaunch(artifact(t, exeBytes), "", opts...)
+			if err == nil || !strings.Contains(err.Error(), ErrCodeSignatureInvalid) {
+				t.Fatalf("InstallAndRelaunch(unverified setup) = %v, want %s", err, ErrCodeSignatureInvalid)
+			}
+			if l.file != "" || l.exited {
+				t.Fatalf("launched %q (exited=%v) for an unverified installer", l.file, l.exited)
+			}
+		})
 	}
 }

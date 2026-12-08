@@ -55,12 +55,18 @@ func platformInstaller(p *Plugin) InstallerFunc {
 // installForRelaunch runs the installer for InstallAndRelaunch on Windows with the
 // restart switches: the installer starts the app again, so there is nothing for the
 // relaunch runner to do.
-func installForRelaunch(cfg swapConfig, artifactPath, _ string) (string, bool, error) {
+func installForRelaunch(cfg swapConfig, artifactPath, _ string) (string, error) {
 	if err := installWindows(artifactPath, UpdateInfo{}, cfg.windows, true, os.Args[1:]); err != nil {
-		return "", true, fmt.Errorf("updater: %w", err)
+		return "", fmt.Errorf("updater: %w", err)
 	}
-	return "", true, nil
+	return "", nil
 }
+
+// relaunchInstallerAvailable: InstallAndRelaunch installs non-.app updates itself.
+const relaunchInstallerAvailable = true
+
+// exitForRelaunch does nothing: installWindows has already exited.
+func exitForRelaunch() {}
 
 // defaultRelaunchRunner is only reached for a .app target, which Windows cannot run.
 func defaultRelaunchRunner(targetApp string, _ int) error {
