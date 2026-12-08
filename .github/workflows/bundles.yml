@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     env:
       CGO_ENABLED: "0"
       # CI only: lets the script launch the installed app with --smoke-test.
