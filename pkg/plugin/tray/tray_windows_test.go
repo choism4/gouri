@@ -7,19 +7,17 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"os"
 	"testing"
 	"time"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/runtime/windows/winui"
 )
 
 func requireWindowsE2E(t *testing.T) {
 	t.Helper()
-	if os.Getenv("GOURI_WINDOWS_E2E") != "1" {
-		t.Skip("set GOURI_WINDOWS_E2E=1 on an interactive Windows desktop")
-	}
+	guitest.Require(t)
 }
 
 func testPNG(t *testing.T, w, h int, c color.NRGBA) []byte {

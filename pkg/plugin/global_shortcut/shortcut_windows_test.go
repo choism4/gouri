@@ -3,11 +3,12 @@
 package global_shortcut
 
 import (
-	"os"
 	"syscall"
 	"testing"
 	"time"
 	"unsafe"
+
+	"github.com/choism4/gouri/internal/guitest"
 )
 
 var procSendInput = syscall.NewLazyDLL("user32.dll").NewProc("SendInput")
@@ -53,9 +54,7 @@ func sendKeys(t *testing.T, vks []uint16, up bool) {
 // pumps, and DispatchWMHotKey had no caller, so no global shortcut ever fired.
 // This test presses the chord with real injected keyboard input.
 func TestWindowsGlobalShortcutFiresOnRealKeyInput(t *testing.T) {
-	if os.Getenv("GOURI_WINDOWS_E2E") != "1" {
-		t.Skip("set GOURI_WINDOWS_E2E=1 on an interactive Windows desktop")
-	}
+	guitest.Require(t)
 	if unsafe.Sizeof(keyboardInput{}) != 40 && unsafe.Sizeof(uintptr(0)) == 8 {
 		t.Fatalf("sizeof(INPUT) = %d, want 40", unsafe.Sizeof(keyboardInput{}))
 	}

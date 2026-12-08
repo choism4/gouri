@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 	winrt "github.com/choism4/gouri/pkg/runtime/windows"
 )
@@ -25,9 +26,7 @@ func startRuntimeWindow(t *testing.T, label string) (*winrt.App, uintptr) {
 
 func startRuntimeWindowFull(t *testing.T, label string) (*winrt.App, *winrt.Window) {
 	t.Helper()
-	if os.Getenv("GOURI_WINDOWS_E2E") != "1" {
-		t.Skip("set GOURI_WINDOWS_E2E=1 on an interactive Windows desktop with the WebView2 runtime")
-	}
+	guitest.Require(t)
 	dir, err := os.MkdirTemp("", "gouri-menu-e2e-*")
 	if err != nil {
 		t.Fatal(err)
