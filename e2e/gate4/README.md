@@ -99,6 +99,7 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestIgnoreCursorEventsAndSetEnabledBlockClicks` | real clicks on the page | no click reaches the page with `setIgnoreCursorEvents(true)` or `setEnabled(false)`; the same click arrives once each is undone |
 | `TestMaxSizeAndSizeConstraintsBoundTheWindow` | none | `setMaxSize` below the window size shrinks it; clearing it lets the window grow; `setSizeConstraints({maxWidth})` caps only the width |
 | `TestMonitorsDescribeTheRealDisplays` | none | monitors have sizes, scale and an inner work area; the primary is listed and found again from its centre point; the window centre lies on `currentMonitor()` |
+| `TestThemeFollowsSetThemeAndReportsChanges` | none | native `theme()` reports `setTheme`'s forced theme both ways and `onThemeChanged` fires with it; `setTheme(null)` returns to the system theme |
 | `TestRequestUserAttentionReachesTheDesktop` | none | `requestUserAttention` Critical, Informational and null run through the native backends; on Linux the X11 `WM_HINTS` urgency bit is set by both types and cleared by null |
 | `TestSetCursorPositionAndGrabMoveTheRealPointer` | moves the real pointer | `setCursorPosition` lands at inner position + offset by native `cursorPosition`; on Windows and X11 `setCursorGrab(true)` stops a warp at the window edge and releasing it does not; `setCursorIcon`/`setCursorVisible` accepted natively |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
