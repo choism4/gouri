@@ -1004,10 +1004,16 @@ func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 		t.Fatalf("generated main.go is not gofmt-formatted")
 	}
 	mainSrc := string(mainBytes)
+	// Local files must only be reachable through the scoped asset protocol;
+	// serving $HOME and the temp dir over gouri:// exposed every user file.
+	for _, banned := range []string{"protocol.WithLocalFileRoot(", "os.UserHomeDir()"} {
+		if strings.Contains(mainSrc, banned) {
+			t.Fatalf("generated main.go must not contain %q", banned)
+		}
+	}
 	for _, want := range []string{
-		"protocol.WithLocalFileRoot(",
-		"os.UserHomeDir()",
-		"os.TempDir()",
+		"protocol.NewAssetHandler(",
+		"cfg.App.Security.AssetProtocol",
 		"plugin.WithWindowController(windowController)",
 		"gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))",
 		`gourirt.WithProtocolHandler("gouri",`,
@@ -1393,9 +1399,7 @@ mod tests {
 		`"Save" (id: "file.save", accelerator: "CmdOrCtrl+S")`,
 		`Submenu "Edit" [id="edit_menu"]`,
 		`"Find" (id: "edit.find", accelerator: "CmdOrCtrl+F")`,
-		`protocol.WithLocalFileRoot(`,
-		`os.UserHomeDir()`,
-		`os.TempDir()`,
+		`protocol.NewAssetHandler(`,
 		`plugin.WithWindowController(windowController)`,
 		`gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))`,
 	} {

@@ -197,10 +197,8 @@ const defaultInternalsScript = `(function() {
         return id;
       },
       convertFileSrc: function(filePath, protocol) {
-        const proto = protocol || "gouri";
-        const normalized = String(filePath == null ? "" : filePath).replace(/\\/g, "/").replace(/^\/+/, "");
-        const encoded = normalized.split("/").filter(Boolean).map(encodeURIComponent).join("/");
-        return proto + "://localhost/" + encoded;
+        const proto = protocol === undefined || protocol === null || protocol === "" ? "asset" : String(protocol);
+        return proto + "://localhost/" + encodeURIComponent(String(filePath));
       },
       metadata: {
         get currentWindow() {

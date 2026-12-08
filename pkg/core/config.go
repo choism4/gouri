@@ -215,6 +215,57 @@ type AppConfig struct {
 // SecurityConfig defines webview content security settings.
 type SecurityConfig struct {
 	CSP string `json:"csp,omitempty"`
+	// AssetProtocol mirrors Tauri's app.security.assetProtocol: the asset://
+	// protocol (convertFileSrc) is disabled unless Enable is true, and then
+	// only serves files allowed by Scope.
+	AssetProtocol *AssetProtocolConfig `json:"assetProtocol,omitempty"`
+}
+
+// AssetProtocolConfig configures the asset:// protocol used by convertFileSrc.
+type AssetProtocolConfig struct {
+	Enable bool          `json:"enable"`
+	Scope  FsScopeConfig `json:"scope"`
+}
+
+// FsScopeConfig is Tauri's FsScope: either a list of allowed path globs or an
+// object with allow/deny lists and requireLiteralLeadingDot. Paths may start
+// with base-directory variables such as $APPDATA or $HOME.
+type FsScopeConfig struct {
+	Allow                    []string `json:"allow,omitempty"`
+	Deny                     []string `json:"deny,omitempty"`
+	RequireLiteralLeadingDot *bool    `json:"requireLiteralLeadingDot,omitempty"`
+}
+
+// UnmarshalJSON accepts both FsScope shapes (array of paths or object).
+func (s *FsScopeConfig) UnmarshalJSON(data []byte) error {
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "" || trimmed == "null" {
+		*s = FsScopeConfig{}
+		return nil
+	}
+	if strings.HasPrefix(trimmed, "[") {
+		var allow []string
+		if err := json.Unmarshal(data, &allow); err != nil {
+			return fmt.Errorf("fs scope array: %w", err)
+		}
+		*s = FsScopeConfig{Allow: allow}
+		return nil
+	}
+	var obj struct {
+		Allow                     []string `json:"allow"`
+		Deny                      []string `json:"deny"`
+		RequireLiteralLeadingDot  *bool    `json:"requireLiteralLeadingDot"`
+		RequireLiteralLeadingDot2 *bool    `json:"require-literal-leading-dot"`
+	}
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return fmt.Errorf("fs scope object: %w", err)
+	}
+	lead := obj.RequireLiteralLeadingDot
+	if lead == nil {
+		lead = obj.RequireLiteralLeadingDot2
+	}
+	*s = FsScopeConfig{Allow: obj.Allow, Deny: obj.Deny, RequireLiteralLeadingDot: lead}
+	return nil
 }
 
 // Position represents 2D coordinates (e.g. for trafficLightPosition).

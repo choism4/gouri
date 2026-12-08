@@ -28,19 +28,12 @@
     return id;
   }
 
+  // Mirrors tauri's core.js: `${protocol}://localhost/${encodeURIComponent(path)}`
+  // with the "asset" protocol by default (served only when
+  // app.security.assetProtocol is enabled and the path is in scope).
   function convertFileSrc(filePath, protocol) {
-    var proto = protocol || "gouri";
-    var normalized = String(filePath == null ? "" : filePath)
-      .replace(/\\/g, "/")
-      .replace(/^\/+/, "");
-    var parts = normalized.split("/");
-    var encoded = [];
-    for (var i = 0; i < parts.length; i++) {
-      if (parts[i].length > 0) {
-        encoded.push(encodeURIComponent(parts[i]));
-      }
-    }
-    return proto + "://localhost/" + encoded.join("/");
+    var proto = protocol === undefined || protocol === null || protocol === "" ? "asset" : String(protocol);
+    return proto + "://localhost/" + encodeURIComponent(String(filePath));
   }
 
   function ensureTauriInternals(internalsObj) {

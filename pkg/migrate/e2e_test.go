@@ -204,7 +204,7 @@ const { invoke, isTauri, convertFileSrc } = await import(coreUrl);
 const { listen } = await import(eventUrl);
 
 assert.equal(isTauri(), true, "isTauri() must be true when __GOURI_INTERNALS__ is initialized");
-assert.equal(convertFileSrc("/assets/logo.png"), "gouri://localhost/assets/logo.png");
+assert.equal(convertFileSrc("/assets/logo.png"), "asset://localhost/%2Fassets%2Flogo.png");
 
 // Verify @tauri-apps/api/event listen() receives Go-formatted CustomEvent dispatch.
 let receivedReady = null;

@@ -23,10 +23,9 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.AssetProvider != nil {
 		wOpts = append(wOpts, winrt.WithAssetProvider(opts.Scheme, opts.AssetProvider))
 	}
-	if opts.ProtocolHandler != nil {
-		handlerFn := opts.ProtocolHandler
+	schemeAdapter := func(handlerFn ProtocolHandlerFunc) winrt.SchemeHandlerFunc {
 		asyncMode := opts.DevMode
-		wOpts = append(wOpts, winrt.WithSchemeHandler(opts.Scheme, winrt.SchemeHandlerFunc(func(task winrt.SchemeTask) {
+		return func(task winrt.SchemeTask) {
 			if task == nil {
 				return
 			}
@@ -39,7 +38,13 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 				return
 			}
 			run()
-		})))
+		}
+	}
+	if opts.ProtocolHandler != nil {
+		wOpts = append(wOpts, winrt.WithSchemeHandler(opts.Scheme, schemeAdapter(opts.ProtocolHandler)))
+	}
+	for scheme, fn := range opts.ExtraProtocolHandlers {
+		wOpts = append(wOpts, winrt.WithSchemeHandler(scheme, schemeAdapter(fn)))
 	}
 	if opts.SmokeTest {
 		wOpts = append(wOpts, winrt.WithSmokeTest(opts.SmokeTimeout))

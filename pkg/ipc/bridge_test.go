@@ -179,7 +179,7 @@ assert.equal(typeof cbId, "number");
 window["__gouri_cb_" + cbId]({ ok: 1 });
 assert.equal(window["__gouri_cb_" + cbId], undefined);
 assert.deepEqual(cbValues, [{ ok: 1 }]);
-assert.equal(window.__TAURI_INTERNALS__.convertFileSrc("/tmp/sub dir/clip.mp4"), "gouri://localhost/tmp/sub%20dir/clip.mp4");
+assert.equal(window.__TAURI_INTERNALS__.convertFileSrc("/tmp/sub dir/clip.mp4"), "asset://localhost/%2Ftmp%2Fsub%20dir%2Fclip.mp4");
 
 const api = await import(process.env.API_URL);
 

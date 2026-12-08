@@ -531,7 +531,8 @@ func runE2EProtocolMediaSecurityChild() int {
     const headRes = await fetch(wavURL, { method: "HEAD" });
     assert(headRes.status === 200, "HEAD status=" + headRes.status);
     assert(headRes.headers.get("Accept-Ranges") === "bytes", "missing Accept-Ranges");
-    assert(headRes.headers.get("Access-Control-Allow-Origin") === "*", "missing CORS header");
+    // The page (gouri://) and asset:// are cross-origin: reaching this point
+    // proves the handler granted CORS to the app origin.
     const headBuf = await headRes.arrayBuffer();
     assert(headBuf.byteLength === 0, "HEAD body should be empty, got " + headBuf.byteLength);
 
@@ -545,8 +546,10 @@ func runE2EProtocolMediaSecurityChild() int {
     const r416 = await fetch(wavURL, { headers: { Range: "bytes=9999999-10000000" } });
     assert(r416.status === 416, "invalid range expected 416, got " + r416.status);
 
-    // 4. Path traversal & symlink escape security: must reject outside WithLocalFileRoot
+    // 4. Path traversal & symlink escape security: must reject outside the asset scope
     for (const badURL of [
+      "asset://localhost/%%2Fetc%%2Fhosts",
+      "asset://localhost/" + encodeURIComponent(%q),
       "gouri://localhost/%%2e%%2e%%2fetc%%2fpasswd",
       "gouri://localhost/../../System/Library/CoreServices/SystemVersion.plist",
       "gouri://localhost/asset/etc/passwd",
@@ -554,6 +557,12 @@ func runE2EProtocolMediaSecurityChild() int {
       escapeURL
     ]) {
       const badRes = await fetch(badURL);
+      if (badRes.status === 200 && badURL.startsWith("gouri:")) {
+        // SPA fallback is fine; leaking a host file is not.
+        const fallbackTxt = await badRes.text();
+        assert(fallbackTxt.includes("<audio id=\"aud\""), "traversal URL " + badURL + " leaked a host file");
+        continue;
+      }
       assert(badRes.status === 400 || badRes.status === 403 || badRes.status === 404,
         "traversal URL " + badURL + " unexpectedly returned " + badRes.status);
     }
@@ -582,7 +591,7 @@ func runE2EProtocolMediaSecurityChild() int {
   }
 })();
 </script>
-</body></html>`, pngPath, wavPath, escapeLink)
+</body></html>`, pngPath, wavPath, escapeLink, tmpDir+"/../"+filepath.Base(tmpDir)+"/tone sample.wav")
 
 	assetsFS := fstest.MapFS{
 		"index.html":           {Data: []byte(indexHTML)},
@@ -591,8 +600,8 @@ func runE2EProtocolMediaSecurityChild() int {
 
 	protoRouter := protocol.NewRouter(
 		protocol.WithAssetProvider(protocol.NewFSAssetProvider(assetsFS, protocol.WithSPAFallback(true))),
-		protocol.WithLocalFileRoot(tmpDir),
 	)
+	assetHandler := protocol.NewAssetHandler(plugin.NewFSScope(core.FsScopeConfig{Allow: []string{filepath.ToSlash(tmpDir) + "/**"}}, nil))
 	if travResp := protoRouter.HandleURL(context.Background(), "gouri://localhost/../../etc/passwd"); travResp.StatusCode != 400 && travResp.StatusCode != 403 {
 		logger.Error("direct_traversal_not_rejected", "status", travResp.StatusCode)
 		return 1
@@ -632,6 +641,12 @@ func runE2EProtocolMediaSecurityChild() int {
 		logger.Error("attach_darwin_failed", "error", err.Error())
 		return 1
 	}
+	app.RegisterSchemeHandler("asset", darwin.SchemeHandlerFunc(func(task darwin.SchemeTask) {
+		go func() {
+			resp := assetHandler.Handle(context.Background(), task.Method(), task.URL(), task.Headers(), task.Body())
+			_ = task.Respond(resp.StatusCode, resp.Headers, resp.Data)
+		}()
+	}))
 	if _, err := app.CreateWindow(core.WindowOptions{
 		Label:  "main",
 		Title:  "E2E Protocol & Media",
