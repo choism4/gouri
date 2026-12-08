@@ -20,7 +20,7 @@ var (
 	procDestroyAcceleratorTable = user32DLL.NewProc("DestroyAcceleratorTable")
 	procTranslateAcceleratorW   = user32DLL.NewProc("TranslateAcceleratorW")
 	procGetAncestor             = user32DLL.NewProc("GetAncestor")
-	procGetAsyncKeyState        = user32DLL.NewProc("GetAsyncKeyState")
+	procGetKeyState             = user32DLL.NewProc("GetKeyState")
 	procGetMenuState            = user32DLL.NewProc("GetMenuState")
 
 	iidAcceleratorKeyPressedEventHandler = MustParseGUID("{B29C7E28-FA79-41A8-8E44-65811C76DCB2}")
@@ -158,11 +158,14 @@ func translateAccelerator(msg *MSG) bool {
 	return r != 0
 }
 
-// keyDown reports the global state of a modifier. GetKeyState reads this UI
-// thread's input queue, which never sees keys typed while WebView2 (a browser
-// process window) has focus, so the async (global) state is used instead.
+// keyDown reports whether a modifier was down when the key event being handled
+// was generated. WebView2 raises AcceleratorKeyPressed with the UI thread's key
+// state synchronized to that event, so GetKeyState is read here, as Microsoft's
+// WebView2 sample does. The event reaches the UI thread after a round trip to
+// the browser process; by then a quick chord has been released, and the async
+// (current) state would report its modifiers up.
 func keyDown(vk uintptr) bool {
-	r, _, _ := procGetAsyncKeyState.Call(vk)
+	r, _, _ := procGetKeyState.Call(vk)
 	return int16(r) < 0
 }
 
