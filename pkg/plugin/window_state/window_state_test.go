@@ -276,3 +276,65 @@ func TestWindowStateAtomicSaveRestoreAndIPC(t *testing.T) {
 		t.Fatalf("unexpected full restore for main: %+v", m)
 	}
 }
+
+// Files written by v0.4.1 stored logical points without a units marker; geometry
+// is now physical, so restoring them unscaled would shrink windows on HiDPI
+// screens (half size at 2x).
+func TestWindowStateRestoresLegacyLogicalFileAtPhysicalSize(t *testing.T) {
+	dir := t.TempDir()
+	legacy := `{"main":{"width":800,"height":600,"x":100,"y":50,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}}`
+	if err := os.WriteFile(filepath.Join(dir, DefaultFilename), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctrl := newFakeWindowController()
+	ctrl.wins[core.DefaultWindowLabel] = &fakeWin{width: 10, height: 10, visible: true, decorated: true}
+	p := New(WithDir(dir), WithWindowController(ctrl))
+	if err := p.RestoreState(core.DefaultWindowLabel, FlagSize|FlagPosition); err != nil {
+		t.Fatalf("RestoreState: %v", err)
+	}
+	w := ctrl.wins[core.DefaultWindowLabel]
+	if w.width != 1600 || w.height != 1200 || w.x != 200 || w.y != 100 {
+		t.Fatalf("restored %dx%d at (%d,%d), want 1600x1200 at (200,100)", w.width, w.height, w.x, w.y)
+	}
+}
+
+// Physical entries restore unchanged, and saving migrates legacy entries even
+// for fields the save flags do not refresh.
+func TestWindowStateSaveMigratesLegacyEntriesToPhysical(t *testing.T) {
+	dir := t.TempDir()
+	legacy := `{"main":{"width":800,"height":600,"x":100,"y":50,"prev_x":10,"prev_y":20,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}}`
+	path := filepath.Join(dir, DefaultFilename)
+	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctrl := newFakeWindowController()
+	ctrl.wins[core.DefaultWindowLabel] = &fakeWin{width: 300, height: 200, x: 7, y: 9, maximized: true, visible: true, decorated: true}
+	p := New(WithDir(dir), WithWindowController(ctrl))
+	if err := p.SaveWindowState(FlagMaximized); err != nil {
+		t.Fatalf("SaveWindowState: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string]WindowState
+	if err := json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	got := saved[core.DefaultWindowLabel]
+	want := WindowState{Width: 1600, Height: 1200, X: 200, Y: 100, PrevX: 20, PrevY: 40, Maximized: true, Visible: true, Decorated: true, Units: UnitsPhysical}
+	if got != want {
+		t.Fatalf("saved %+v, want %+v", got, want)
+	}
+
+	// A second plugin instance restores the migrated (physical) entry unscaled.
+	ctrl.wins[core.DefaultWindowLabel] = &fakeWin{visible: true, decorated: true}
+	p2 := New(WithDir(dir), WithWindowController(ctrl))
+	if err := p2.RestoreState(core.DefaultWindowLabel, FlagSize|FlagPosition); err != nil {
+		t.Fatalf("RestoreState: %v", err)
+	}
+	w := ctrl.wins[core.DefaultWindowLabel]
+	if w.width != 1600 || w.height != 1200 || w.x != 200 || w.y != 100 {
+		t.Fatalf("restored %dx%d at (%d,%d), want 1600x1200 at (200,100)", w.width, w.height, w.x, w.y)
+	}
+}

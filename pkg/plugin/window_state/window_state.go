@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +48,14 @@ const (
 	FlagAll        StateFlags = FlagSize | FlagPosition | FlagMaximized | FlagVisible | FlagDecorated | FlagFullscreen
 )
 
+// UnitsPhysical marks a WindowState whose geometry is in physical pixels.
+const UnitsPhysical = "physical"
+
 // WindowState represents the persisted geometry and visibility flags for a single window.
+//
+// Geometry is in physical pixels, as in Tauri's plugin-window-state. Files written
+// before Units existed (Gouri v0.4.1 and earlier) stored logical points; such
+// entries are scaled by the window's scale factor when restored or re-saved.
 type WindowState struct {
 	Width      int  `json:"width"`
 	Height     int  `json:"height"`
@@ -59,6 +67,37 @@ type WindowState struct {
 	Visible    bool `json:"visible"`
 	Decorated  bool `json:"decorated"`
 	Fullscreen bool `json:"fullscreen"`
+	// Units is UnitsPhysical for entries written by this version. An empty value
+	// marks a legacy entry whose geometry is logical.
+	Units string `json:"units,omitempty"`
+}
+
+// toPhysical converts a legacy (logical) entry to physical pixels using scale,
+// rounding like Rust's f64::round. Physical entries are returned unchanged.
+func (st WindowState) toPhysical(scale float64) WindowState {
+	if st.Units == UnitsPhysical {
+		return st
+	}
+	if scale <= 0 {
+		scale = 1
+	}
+	conv := func(v int) int { return int(math.Round(float64(v) * scale)) }
+	st.Width, st.Height = conv(st.Width), conv(st.Height)
+	st.X, st.Y = conv(st.X), conv(st.Y)
+	st.PrevX, st.PrevY = conv(st.PrevX), conv(st.PrevY)
+	st.Units = UnitsPhysical
+	return st
+}
+
+// windowScale returns the scale factor of label, or 1 when the controller cannot
+// report one.
+func windowScale(ctrl plugin.WindowController, label string) float64 {
+	if metrics, ok := ctrl.(plugin.WindowMetricsController); ok {
+		if scale, err := metrics.WindowScaleFactor(label); err == nil && scale > 0 {
+			return scale
+		}
+	}
+	return 1
 }
 
 // WindowDecorationsController is an optional extension of plugin.WindowController
@@ -254,11 +293,17 @@ func (p *Plugin) SaveWindowState(flags StateFlags) error {
 		if _, denied := p.denylist[label]; denied {
 			continue
 		}
-		cur := p.states[label]
+		cur, existed := p.states[label]
 		if cur.Width == 0 && cur.Height == 0 && !cur.Decorated {
 			cur.Decorated = true
 			cur.Visible = true
 		}
+		if existed {
+			// Fields not refreshed by flags keep their stored values, so a legacy
+			// entry is converted before it is re-marked as physical.
+			cur = cur.toPhysical(windowScale(ctrl, label))
+		}
+		cur.Units = UnitsPhysical
 
 		if flags&FlagSize != 0 {
 			if metrics, ok := ctrl.(plugin.WindowMetricsController); ok {
@@ -348,6 +393,7 @@ func (p *Plugin) RestoreState(label string, flags StateFlags) error {
 	if !exists {
 		return nil
 	}
+	st = st.toPhysical(windowScale(ctrl, target))
 
 	if flags&FlagDecorated != 0 {
 		if decCtrl, ok := ctrl.(WindowDecorationsController); ok {
