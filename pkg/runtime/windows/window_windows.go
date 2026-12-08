@@ -197,7 +197,11 @@ func (w *Window) Focus() error {
 			_, _, _ = procShowWindow.Call(hwnd, SW_SHOWNOACTIVATE)
 		} else {
 			_, _, _ = procShowWindow.Call(hwnd, SW_SHOW)
-			_, _, _ = procSetForegroundWin.Call(hwnd)
+			// tao set_focus: only a window that is not already in front
+			// is forced, through force_window_active.
+			if fg, _, _ := procGetForegroundWindow.Call(); fg != hwnd {
+				forceWindowActive(hwnd)
+			}
 			_, _, _ = procSetFocus.Call(hwnd)
 		}
 		_, _, _ = procUpdateWindow.Call(hwnd)
