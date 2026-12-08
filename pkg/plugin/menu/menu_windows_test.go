@@ -1,0 +1,136 @@
+//go:build windows
+
+package menu
+
+import (
+	"io"
+	"log/slog"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/pkg/core"
+	winrt "github.com/choism4/gouri/pkg/runtime/windows"
+)
+
+var procSendMessageW = user32DLL.NewProc("SendMessageW")
+
+const wmCommand = 0x0111
+
+func startRuntimeWindow(t *testing.T, label string) (*winrt.App, uintptr) {
+	t.Helper()
+	if os.Getenv("GOURI_WINDOWS_E2E") != "1" {
+		t.Skip("set GOURI_WINDOWS_E2E=1 on an interactive Windows desktop with the WebView2 runtime")
+	}
+	dir, err := os.MkdirTemp("", "gouri-menu-e2e-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := winrt.NewApp(winrt.WithLogger(slog.New(slog.NewJSONHandler(io.Discard, nil))), winrt.WithUserDataFolder(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runErr := make(chan error, 1)
+	go func() { runErr <- app.Run() }()
+	deadline := time.Now().Add(10 * time.Second)
+	var win core.Window
+	for {
+		win, err = app.CreateWindow(core.WindowOptions{Label: label, Width: 400, Height: 300})
+		if err == nil || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("CreateWindow: %v", err)
+	}
+	t.Cleanup(func() {
+		app.Quit()
+		select {
+		case <-runErr:
+		case <-time.After(15 * time.Second):
+			t.Error("App.Run did not return")
+		}
+		go func() { time.Sleep(3 * time.Second); _ = os.RemoveAll(dir) }()
+	})
+	return app, win.(*winrt.Window).HWND()
+}
+
+// Regression: SetAsWindowMenu used GetActiveWindow() on the IPC goroutine's thread
+// (always 0 there), so the bar was never attached, and WM_COMMAND from a menu bar
+// was not routed anywhere, so clicks were lost.
+func TestWindowsWindowMenuAttachesAndDispatchesCommands(t *testing.T) {
+	_, hwnd := startRuntimeWindow(t, "menu-e2e")
+
+	item := NewMenuItem(MenuItemOptions{ID: "save", Text: "Save", Accelerator: "Ctrl+S"})
+	file := NewSubmenu(SubmenuOptions{Text: "File", Items: []Item{item}})
+	m := New(MenuOptions{Items: []Item{file}})
+	clicks := make(chan string, 4)
+	m.OnEvent(func(ev Event) { clicks <- ev.ID })
+
+	if err := m.SetAsWindowMenu("menu-e2e"); err != nil {
+		t.Fatalf("SetAsWindowMenu: %v", err)
+	}
+	bar := winrt.AttachedMenuBar(hwnd)
+	if bar == 0 {
+		t.Fatal("no menu bar attached to the window")
+	}
+	b := sharedWindowsBackend()
+	b.mu.RLock()
+	st := b.byHWND[hwnd]
+	b.mu.RUnlock()
+	if st == nil || st.hMenu != bar {
+		t.Fatalf("backend does not track the attached bar (state=%v bar=%#x)", st, bar)
+	}
+	cmd, ok := st.ridToCmd[item.RID()]
+	if !ok {
+		t.Fatal("menu item has no command ID")
+	}
+
+	// What the system sends when the user picks the item from the bar.
+	_ = winrt.RunOnWindowThread(hwnd, func() {
+		_, _, _ = procSendMessageW.Call(hwnd, wmCommand, cmd, 0)
+	})
+	select {
+	case id := <-clicks:
+		if id != "save" {
+			t.Fatalf("clicked id = %q, want save", id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("menu bar command was not dispatched to the menu")
+	}
+
+	// Live updates reach the attached bar.
+	if err := item.SetEnabled(false); err != nil {
+		t.Fatalf("SetEnabled: %v", err)
+	}
+	if err := m.SetAsWindowMenu("missing-window"); err == nil {
+		t.Fatal("SetAsWindowMenu on an unknown window reported success")
+	}
+}
+
+// Regression: App.SetMenu stored the declarative menu and returned nil without ever
+// building a menu bar on Windows.
+func TestWindowsCoreSetMenuBuildsBarAndRoutesHandler(t *testing.T) {
+	app, hwnd := startRuntimeWindow(t, "core-menu-e2e")
+	ids := make(chan string, 2)
+	winrt.WithMenuHandler(func(id string) { ids <- id })(app)
+	if err := app.SetMenu([]core.MenuItem{{Label: "App", Submenu: []core.MenuItem{{ID: "about", Label: "About"}}}}); err != nil {
+		t.Fatalf("SetMenu: %v", err)
+	}
+	if winrt.AttachedMenuBar(hwnd) == 0 {
+		t.Fatal("App.SetMenu attached no menu bar")
+	}
+	const firstCoreCmd = 0x8000
+	_ = winrt.RunOnWindowThread(hwnd, func() {
+		_, _, _ = procSendMessageW.Call(hwnd, wmCommand, firstCoreCmd, 0)
+	})
+	select {
+	case id := <-ids:
+		if id != "about" {
+			t.Fatalf("menu handler id = %q, want about", id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("core menu command did not reach the menu handler")
+	}
+}

@@ -215,6 +215,11 @@ func (a *App) SetMenu(items []core.MenuItem) error {
 	a.mu.Lock()
 	a.menuItems = append([]core.MenuItem(nil), items...)
 	a.mu.Unlock()
+	// Existing windows get the new bar now; windows created later get it at creation.
+	for _, w := range a.Windows() {
+		w := w
+		a.dispatchMainSync(func() { a.applyCoreMenuOnMain(w) })
+	}
 	return nil
 }
 
@@ -1489,7 +1494,23 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			}
 			_ = win.Close()
 			return 0
+		case WM_COMMAND:
+			// Menu-bar selection: HIWORD(wParam) == 0 and no control handle.
+			if (wParam>>16)&0xFFFF == 0 && lParam == 0 {
+				cmdID := uint16(wParam & 0xFFFF)
+				if win.app != nil && win.app.handleCoreMenuCommand(win, hwnd, cmdID) {
+					return 0
+				}
+				if dispatchMenuCommand(hwnd, cmdID) {
+					return 0
+				}
+			}
 		case WM_DESTROY:
+			// The attached menu bar is destroyed with the window.
+			win.mu.Lock()
+			win.coreMenu = nil
+			win.mu.Unlock()
+			notifyWindowDestroyed(hwnd, win.id)
 			win.cleanupFromDestroy()
 			return 0
 		}
