@@ -67,7 +67,6 @@
   "@tauri-apps/api/window": {
    "Window.prototype.activityName": "mobile-only (Android activity / iOS scene)",
    "Window.prototype.clearEffects": "no Gouri backend command yet",
-   "Window.prototype.onThemeChanged": "no Gouri backend command yet",
    "Window.prototype.sceneIdentifier": "mobile-only (Android activity / iOS scene)",
    "Window.prototype.setBackgroundColor": "no Gouri backend command yet",
    "Window.prototype.setBadgeCount": "no Gouri backend command yet",
@@ -79,8 +78,7 @@
    "Window.prototype.setProgressBar": "no Gouri backend command yet",
    "Window.prototype.setShadow": "no Gouri backend command yet",
    "Window.prototype.setSimpleFullscreen": "no Gouri backend command yet",
-   "Window.prototype.setTitleBarStyle": "no Gouri backend command yet",
-   "Window.prototype.theme": "no Gouri backend command yet"
+   "Window.prototype.setTitleBarStyle": "no Gouri backend command yet"
   },
   "@tauri-apps/plugin-clipboard-manager": {
    "readImage": "no Gouri backend command yet",

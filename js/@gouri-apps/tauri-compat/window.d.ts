@@ -109,6 +109,7 @@ export declare class Window {
   outerSize(): Promise<PhysicalSize>;
   innerSize(): Promise<PhysicalSize>;
   scaleFactor(): Promise<number>;
+  theme(): Promise<Theme | null>;
   setTheme(theme?: Theme | null): Promise<void>;
   setResizable(resizable: boolean): Promise<void>;
   isResizable(): Promise<boolean>;
@@ -142,6 +143,7 @@ export declare class Window {
   onCloseRequested(handler: (event: CloseRequestedEvent) => void | Promise<void>): Promise<UnlistenFn>;
   onFocusChanged(handler: EventCallback<boolean>): Promise<UnlistenFn>;
   onScaleChanged(handler: EventCallback<ScaleFactorChanged>): Promise<UnlistenFn>;
+  onThemeChanged(handler: EventCallback<Theme>): Promise<UnlistenFn>;
   onDragDropEvent(handler: EventCallback<DragDropEvent>): Promise<UnlistenFn>;
 }
 

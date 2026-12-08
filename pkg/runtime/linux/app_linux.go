@@ -25,6 +25,12 @@ var _ core.App = (*App)(nil)
 // via Zero-Cgo github.com/ebitengine/purego dynamic loading.
 type App struct {
 	mu             sync.RWMutex
+	// themeMu guards explicitTheme (set_theme's "dark"/"light", "" to follow
+	// the system; GTK's dark preference is application-wide) and
+	// themeSubscribed (the portal SettingChanged subscription).
+	themeMu         sync.Mutex
+	explicitTheme   string
+	themeSubscribed bool
 	libs           *nativeLibs
 	cfg            core.Config
 	hasCfg         bool

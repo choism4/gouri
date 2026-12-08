@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"path/filepath"
 	"runtime"
@@ -61,6 +62,9 @@ type Window struct {
 	// maxWidth/maxHeight is the maximum inner size in physical pixels (0: no
 	// limit on that axis), enforced in WM_GETMINMAXINFO.
 	maxWidth, maxHeight int
+	// explicitTheme is set_theme's "dark"/"light" ("" follows the system);
+	// lastTheme is the effective theme last applied, for theme-changed.
+	explicitTheme, lastTheme string
 	// cursorIcon is the IDC_* cursor set by setCursorIcon (0: none) and
 	// cursorHidden hides the client-area cursor; both apply in WM_SETCURSOR.
 	// cursorGrabbed asks for the ClipCursor grab, cursorClipped records that
@@ -689,7 +693,7 @@ func (w *Window) minInnerSizeAt(dpi uint32) (int, int) {
 
 // SetTheme configures the Windows DWM dark/light title bar attribute ("dark", "light", or "").
 func (w *Window) SetTheme(theme string) error {
-	darkVal, _, err := NormalizeWindowTheme(theme)
+	_, normalized, err := NormalizeWindowTheme(theme)
 	if err != nil {
 		return err
 	}
@@ -698,12 +702,10 @@ func (w *Window) SetTheme(theme string) error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	hwnd := w.hwnd
+	// "" follows the system theme, as tao's set_theme(None) does.
+	w.explicitTheme = normalized
 	w.mu.Unlock()
-
-	w.app.dispatchMainSync(func() {
-		setDwmDarkMode(hwnd, darkVal)
-	})
+	w.applyTheme()
 	return nil
 }
 
@@ -1223,8 +1225,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if opts.AlwaysOnTop {
 		_ = w.SetAlwaysOnTop(true)
 	}
-	if opts.Theme != "" {
-		_ = w.SetTheme(opts.Theme)
+	// Apply the configured theme, or the system's when none is set (tao).
+	if err := w.SetTheme(opts.Theme); err != nil {
+		slog.Warn("windows: window theme", "theme", opts.Theme, "error", err)
 	}
 
 	if opts.IsVisible() || a.smokeTest {

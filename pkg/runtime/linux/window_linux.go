@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"path/filepath"
 	"runtime"
@@ -853,6 +854,9 @@ type Window struct {
 	// default); cursorHidden is setCursorVisible(false). Guarded by mu.
 	cursorIcon   string
 	cursorHidden bool
+	// lastTheme is the theme last reported to this window, for
+	// tauri://theme-changed. Guarded by mu.
+	lastTheme string
 	// nativeDestroyed is set on the GTK main thread by the GtkWindow "destroy"
 	// signal. After that the GtkWindow and WebKitWebView pointers are freed
 	// and must never be passed to GTK/WebKit again.
@@ -1532,43 +1536,29 @@ func (w *Window) SetMinSize(width, height int) error {
 	return nil
 }
 
-// SetTheme sets the GTK3 dark/light theme preference ("dark", "light", or "" for system default).
+// SetTheme sets GTK's application-wide dark preference to theme ("dark",
+// "light"), or follows the desktop portal's color scheme for "" (tao).
+// Every window whose theme changes gets tauri://theme-changed.
 func (w *Window) SetTheme(theme string) error {
 	preferDark, isDefault, err := NormalizeWindowTheme(theme)
 	if err != nil {
 		return err
 	}
-	w.mu.Lock()
-	if w.closed || w.gtkWin == 0 {
-		w.mu.Unlock()
+	if _, _, ok := w.liveHandles(); !ok {
 		return ErrWindowClosed
 	}
-	w.mu.Unlock()
-
-	DispatchMainSync(func() {
-		if w.libs.gtkSettingsGetDefault == nil {
-			return
-		}
-		settings := w.libs.gtkSettingsGetDefault()
-		if settings == 0 {
-			return
-		}
-		if isDefault {
-			if w.libs.gtkSettingsResetProperty != nil {
-				w.libs.gtkSettingsResetProperty(settings, "gtk-application-prefer-dark-theme")
-			}
-			return
-		}
-		if w.libs.gObjectSetProperty != nil && w.libs.gValueInit != nil && w.libs.gValueSetBoolean != nil {
-			var gv gValue
-			w.libs.gValueInit(&gv, gTypeBoolean)
-			w.libs.gValueSetBoolean(&gv, gbool(preferDark))
-			w.libs.gObjectSetProperty(settings, "gtk-application-prefer-dark-theme", &gv)
-			if w.libs.gValueUnset != nil {
-				w.libs.gValueUnset(&gv)
-			}
-		}
-	})
+	explicit := "light"
+	if isDefault {
+		explicit = ""
+	} else if preferDark {
+		explicit = "dark"
+	}
+	a := w.app
+	a.themeMu.Lock()
+	a.explicitTheme = explicit
+	a.themeMu.Unlock()
+	effective := a.effectiveTheme()
+	DispatchMainSync(func() { a.applyThemeOnMain(effective) })
 	return nil
 }
 
@@ -2356,8 +2346,15 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		l.gtkWidgetShowAll(gtkWin)
 	}
 	if opts.Theme != "" {
-		_ = w.SetTheme(opts.Theme)
+		if err := w.SetTheme(opts.Theme); err != nil {
+			slog.Warn("linux: window theme", "theme", opts.Theme, "error", err)
+		}
 	}
+	// The window is not registered yet, so record its starting theme here.
+	w.mu.Lock()
+	w.lastTheme = a.effectiveTheme()
+	w.mu.Unlock()
+	DispatchMainSync(a.subscribePortalTheme)
 
 	return w, nil
 }

@@ -1960,3 +1960,26 @@ test('Window cursor setters and startResizeDragging send Tauri window plugin com
     { cmd: 'plugin:window|start_resize_dragging', args: { label: 'main', value: 'SouthEast' } },
   ]);
 });
+
+test('Window.theme invokes plugin:window|theme and onThemeChanged listens to tauri://theme-changed', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:window|theme') return 'dark';
+      return null;
+    },
+  });
+  const w = new Window('main');
+  assert.equal(await w.theme(), 'dark');
+  assert.deepEqual(calls[0], { cmd: 'plugin:window|theme', args: { label: 'main' } });
+
+  // Without IPC, emit delivers locally, as the other window event helpers are tested.
+  installMockWindow(undefined);
+  const themes = [];
+  const un = await new Window('main').onThemeChanged((ev) => themes.push(ev.payload));
+  await emit(TauriEvent.WINDOW_THEME_CHANGED, 'light');
+  un();
+  await emit(TauriEvent.WINDOW_THEME_CHANGED, 'dark');
+  assert.deepEqual(themes, ['light']);
+});

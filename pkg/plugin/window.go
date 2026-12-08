@@ -360,6 +360,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	p.registerAttentionCommands(b)
 	p.registerCursorCommands(b)
 	p.registerResizeDragCommands(b)
+	p.registerThemeCommands(b)
 	return nil
 }
 

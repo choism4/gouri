@@ -1523,6 +1523,8 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			active := (wParam & 0xFFFF) != WA_INACTIVE
 			win.handleFocusChanged(active)
 			win.followCursorGrab()
+		case wmSettingChange:
+			win.handleSettingChange(lParam)
 		case wmSetCursor:
 			if win.handleSetCursor(lParam) {
 				return 1
