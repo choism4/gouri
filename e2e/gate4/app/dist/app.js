@@ -357,7 +357,7 @@
     },
     // Window flags through Tauri's is_* commands, read in one round trip.
     windowFlags: function () {
-      var names = ["resizable", "decorated", "always_on_top", "maximizable", "minimizable", "closable"];
+      var names = ["resizable", "decorated", "always_on_top", "maximizable", "minimizable", "closable", "enabled"];
       return Promise.all(names.map(function (n) {
         return T.invoke("plugin:window|is_" + n, { label: label });
       })).then(function (vals) {
@@ -366,7 +366,7 @@
         return out;
       });
     },
-    // set_maximizable / set_minimizable / set_closable with upstream's {label, value}.
+    // Any boolean set_* window command with upstream's {label, value}.
     setWindowFlag: function (a) {
       return T.invoke("plugin:window|set_" + a.flag, { label: label, value: a.value }).then(function () { return { ok: true }; });
     },

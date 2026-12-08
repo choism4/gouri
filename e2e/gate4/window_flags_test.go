@@ -20,6 +20,7 @@ type windowFlags struct {
 	Maximizable bool   `json:"maximizable"`
 	Minimizable bool   `json:"minimizable"`
 	Closable    bool   `json:"closable"`
+	Enabled     bool   `json:"enabled"`
 	Error       string `json:"error"`
 }
 
@@ -179,4 +180,65 @@ func mwmFunctions(t *testing.T, id string) (closable, maximizable, minimizable b
 		return f[1]&bit != 0
 	}
 	return has(funcClose), has(funcMaximize), has(funcMinimize)
+}
+
+// TestIgnoreCursorEventsAndSetEnabledBlockClicks clicks the page with a real
+// mouse while setIgnoreCursorEvents(true), then while setEnabled(false), is in
+// force: neither click may reach the page. Undoing each must let the same
+// click through again.
+func TestIgnoreCursorEventsAndSetEnabledBlockClicks(t *testing.T) {
+	guitest.Require(t)
+	a := Launch(t)
+	p := a.Locate("main", "#click-target")
+	click := func() {
+		t.Helper()
+		if err := a.In.Click(osinput.Left, p.X, p.Y, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := func(flag string, value bool) {
+		t.Helper()
+		var out struct {
+			OK    bool   `json:"ok"`
+			Error string `json:"error"`
+		}
+		a.Page("main", "setWindowFlag", map[string]any{"flag": flag, "value": value}, &out)
+		if !out.OK {
+			t.Fatalf("set_%s(%v) rejected: %s", flag, value, out.Error)
+		}
+	}
+	clickArrives := func() {
+		t.Helper()
+		a.Foreground("main")
+		since := a.Mark()
+		click()
+		a.WaitObsSince(since, "main", "mouse.click", nil, 5*time.Second)
+	}
+
+	clickArrives()
+
+	for _, c := range []struct {
+		flag           string
+		block, unblock bool
+	}{
+		{"ignore_cursor_events", true, false},
+		{"enabled", false, true},
+	} {
+		set(c.flag, c.block)
+		if c.flag == "enabled" {
+			var f windowFlags
+			a.Page("main", "windowFlags", nil, &f)
+			if f.Error != "" || f.Enabled {
+				t.Fatalf("is_enabled after set_enabled(false) = %+v, want false", f)
+			}
+		}
+		since := a.Mark()
+		click()
+		if m, seen := a.ObsSeen(since, "main", "mouse.click", 2500*time.Millisecond); seen {
+			t.Fatalf("set_%s(%v): a real click still reached the page: %+v", c.flag, c.block, m)
+		}
+		set(c.flag, c.unblock)
+		clickArrives()
+	}
+	a.StayAlive(500 * time.Millisecond)
 }
