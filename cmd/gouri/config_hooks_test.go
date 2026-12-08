@@ -343,21 +343,56 @@ func TestStartDevFrontendInterruptStopsBackgroundHook(t *testing.T) {
 	}
 }
 
+// Interrupting a blocking hook stops its children too, not just the shell. On Unix the
+// grandchild's pid is checked; on Windows a surviving child keeps the hook's working
+// directory busy, so t.TempDir cleanup fails.
 func TestRunBlockingHookInterrupt(t *testing.T) {
-	script := "sleep 30"
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "child.pid")
+	script := "sleep 30 & echo $! > " + shellQuoteForTest(pidFile) + "; wait"
 	if runtime.GOOS == "windows" {
 		script = "ping -n 30 127.0.0.1 >NUL"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go func() {
+		// Cancel once the child is running (Unix) or after a short delay (Windows).
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(pidFile); err == nil || runtime.GOOS == "windows" {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		time.Sleep(300 * time.Millisecond)
+		cancel()
+	}()
 	start := time.Now()
 	var out bytes.Buffer
-	err := runBlockingHook(ctx, "beforeBuildCommand", t.TempDir(), &core.HookCommand{Script: script}, false, &out, &out)
+	err := runBlockingHook(ctx, "beforeBuildCommand", dir, &core.HookCommand{Script: script}, false, &out, &out)
 	if err == nil || !strings.Contains(err.Error(), "interrupted") {
 		t.Fatalf("expected an interrupted error, got %v", err)
 	}
 	if time.Since(start) > 10*time.Second {
 		t.Fatalf("interrupting the hook took %s", time.Since(start))
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("the hook did not start its child: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 100 && processAlive(pid); i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if processAlive(pid) {
+		_ = syscallKill(pid)
+		t.Fatalf("the hook's child %d survived the interrupt", pid)
 	}
 }
 

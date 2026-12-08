@@ -12,3 +12,8 @@ func isWindowsSession0() bool {
 func processAlive(pid int) bool {
 	return syscall.Kill(pid, 0) == nil
 }
+
+// syscallKill cleans up a process a test expected to be gone.
+func syscallKill(pid int) error {
+	return syscall.Kill(pid, syscall.SIGKILL)
+}

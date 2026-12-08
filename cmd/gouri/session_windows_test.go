@@ -20,3 +20,6 @@ func isWindowsSession0() bool {
 
 // processAlive is only used by Unix process-group checks.
 func processAlive(int) bool { return false }
+
+// syscallKill is unused on Windows, where the interrupt test checks the working directory.
+func syscallKill(int) error { return nil }

@@ -105,7 +105,7 @@ jobs:
       - name: Go test (Linux / Windows — CLI hooks, config and build outputs)
         if: runner.os != 'macOS'
         shell: bash
-        run: CGO_ENABLED=0 go test -race=false ./pkg/migrate ./cmd/gouri -run 'Hook|DevServer|DevFrontend|BeforeBuild|FrontendDist|ConfigOverride|GoTargetTriple|PlatformConfigOverlays|TranslateProjectConfig|Untranslated|JSON5|ResolveSourcePaths|TauriResourceDest|ValidateIdentifier'
+        run: CGO_ENABLED=0 go test -race=false ./pkg/migrate ./cmd/gouri -run 'Hook|DevServer|DevFrontend|BeforeBuild|MissingFrontendDist|FrontendDistForms|ConfigOverride|GoTargetTriple|PlatformConfigOverlays|TranslateProjectConfig|Untranslated|JSON5|ResolveSourcePaths|TauriResourceDest|ValidateIdentifier'
 
       - name: Cross-compile checks (darwin/arm64, linux/amd64, windows/amd64)
         shell: bash

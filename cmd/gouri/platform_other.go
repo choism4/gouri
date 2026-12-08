@@ -25,6 +25,18 @@ func configureHookProcess(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
 
+// configureBlockingHook runs a blocking hook in its own process group and makes cancelling
+// it (gouri receiving SIGINT or SIGTERM) signal that whole group. Killing only `sh` would
+// leave npm, node or any other child running. Stdin stays /dev/null, so a hook outside the
+// terminal's foreground group never blocks on a terminal read.
+func configureBlockingHook(cmd *exec.Cmd) {
+	configureHookProcess(cmd)
+	cmd.Cancel = func() error {
+		killHookProcessTree(cmd)
+		return nil
+	}
+}
+
 // killHookProcessTree sends SIGTERM to the hook's whole process group.
 func killHookProcessTree(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Process == nil {

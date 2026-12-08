@@ -132,8 +132,8 @@ func hookCommand(ctx context.Context, appDir string, hook *core.HookCommand, deb
 }
 
 // runBlockingHook runs a hook to completion, failing on a non-zero exit like tauri-cli.
-// Cancelling ctx (Ctrl-C) kills the hook; it stays in the terminal's process group, so a
-// terminal Ctrl-C reaches it directly as well.
+// Cancelling ctx (Ctrl-C, SIGTERM) stops the hook's whole process tree: its process group
+// on Unix, taskkill /T on Windows.
 func runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCommand, debug bool, stdout, stderr io.Writer) error {
 	if hook.IsEmpty() {
 		return nil
@@ -144,6 +144,7 @@ func runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCo
 	}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	configureBlockingHook(cmd)
 	cmd.WaitDelay = 3 * time.Second
 	fmt.Fprintf(stdout, "gouri: running %s `%s`\n", name, hook.Script)
 	if err := cmd.Run(); err != nil {

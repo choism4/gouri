@@ -22,6 +22,15 @@ func terminateChildProcess(p *os.Process) {
 
 func configureHookProcess(*exec.Cmd) {}
 
+// configureBlockingHook makes cancelling a blocking hook (Ctrl-C during gouri build) stop
+// its whole tree: killing only cmd.exe would leave npm/node (or any child) running.
+func configureBlockingHook(cmd *exec.Cmd) {
+	cmd.Cancel = func() error {
+		killHookProcessTree(cmd)
+		return nil
+	}
+}
+
 // killHookProcessTree stops the hook and every descendant (cmd.exe -> npm -> node), like
 // tauri-cli's Kill-Tree on Windows.
 func killHookProcessTree(cmd *exec.Cmd) {
