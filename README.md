@@ -29,6 +29,21 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 
 ## Public verifiable migrations (clone & verify)
 
+### CC Switch (`farion1231/cc-switch`, 160k★ MIT — Claude Code / Codex / OpenCode Desktop App)
+
+We migrated [`farion1231/cc-switch`](https://github.com/farion1231/cc-switch) (`433k` LOC Rust, `373` Tauri commands) onto Gouri `v0.3.0` in [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri) using Gouri's **Rung 2 hybrid architecture** (100% Pure Go `CGO_ENABLED=0` desktop shell for `WKWebView`/`window`/`webview.setZoom`/`tray`/`menu`/`autostart`/`deep-link`/`updater`/`log` + a Zero-Tauri/Zero-WRY/Zero-TAO/Zero-WebKit C-ABI domain `cdylib` loaded via `purego.Dlopen`) with **0 lines changed in `src/` or `src-tauri/`** and **373/373 commands ported**:
+
+![CC Switch running live on macOS WKWebView with Gouri v0.3.0](docs/assets/cc-switch-gouri-live.png)
+
+| Metric (Apple M4 Pro, unthrottled 12-core) | Rust Tauri v2 (`src-tauri/`) | Gouri `v0.3.0` Go Shell (`CGO_ENABLED=0`) | Delta |
+| --- | ---: | ---: | --- |
+| Clean release build (Go shell; one-time Zero-Tauri `cdylib`: `81.0 s`) | `175.97 s` | **`3.55 s`** | **`49.6×` faster** |
+| Clean debug build | `96.53 s` | **`3.74 s`** | **`25.8×` faster** |
+| 1-line incremental rebuild (median of 3) | `20.59 s` | **`0.445 s`** | **`46.3×` faster** |
+| 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `95.1 GiB` | **`137.5 MiB`** | **`708×` less disk** |
+| Combined release artifact (`49 MB` vs `17 MB` Go + `27 MB` `cdylib`) | `49 MB` | **`44 MB`** | `-5 MB` combined |
+| Command & UI parity | `373` commands | **`373/373` ported · `0` `src/` edits** | Zero UI rewrite |
+
 ### OpenPencil (`open-pencil/open-pencil`, 10.4k★ MIT open-source Figma alternative)
 
 We migrated [`open-pencil/open-pencil`](https://github.com/open-pencil/open-pencil) (57 macOS Tauri commands, Vue + CanvasKit WebGL/WASM design editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) with **0 lines changed in `src/`** and **57/57 commands ported** (including native menus via `pkg/plugin/menu`, Minisign updater via `pkg/plugin/updater`, 522 macOS system fonts, `.fig` zstd compression, and binary IPC channels):
