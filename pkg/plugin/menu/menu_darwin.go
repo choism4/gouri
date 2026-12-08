@@ -37,6 +37,9 @@ type darwinMenuState struct {
 	target    pureobjc.ID
 	itemByObj map[pureobjc.ID]Item
 	objByRID  map[uint64]pureobjc.ID
+	// nsAppRoles maps an NSApplication submenu role to the submenu RID that holds it.
+	// Rebuilds recreate submenu NSMenus, so the role is re-applied after each one.
+	nsAppRoles map[NSAppMenuRole]uint64
 }
 
 type darwinBackend struct {
@@ -97,6 +100,7 @@ func (b *darwinBackend) SyncMenu(m *Menu) (uintptr, error) {
 		}
 
 		populateNSMenu(state.nsMenu, m.Items(), state.target, state)
+		applyNSAppRolesOnMain(state)
 		handle = uintptr(state.nsMenu)
 	})
 	if buildErr != nil {
@@ -240,6 +244,66 @@ func (b *darwinBackend) UpdateItem(item Item) error {
 	return nil
 }
 
+func (b *darwinBackend) SetSubmenuNSAppRole(owner *Menu, sub *Submenu, role NSAppMenuRole) error {
+	if owner == nil || sub == nil {
+		return fmt.Errorf("submenu and owner menu must not be nil")
+	}
+	if role != NSAppWindowsMenu && role != NSAppHelpMenu {
+		return fmt.Errorf("unknown NSApplication menu role %q", role)
+	}
+	if _, err := b.SyncMenu(owner); err != nil {
+		return err
+	}
+	var setErr error
+	objc.DispatchMainSync(func() {
+		b.mu.RLock()
+		state := b.states[owner]
+		b.mu.RUnlock()
+		if state == nil {
+			setErr = fmt.Errorf("menu %q has no native state", owner.ID())
+			return
+		}
+		if state.objByRID[sub.RID()] == 0 {
+			setErr = fmt.Errorf("submenu %q is not part of menu %q", sub.ID(), owner.ID())
+			return
+		}
+		if state.nsAppRoles == nil {
+			state.nsAppRoles = make(map[NSAppMenuRole]uint64)
+		}
+		state.nsAppRoles[role] = sub.RID()
+		applyNSAppRolesOnMain(state)
+	})
+	return setErr
+}
+
+// applyNSAppRolesOnMain points NSApp.windowsMenu / helpMenu at the current NSMenu of
+// the submenus that hold those roles.
+func applyNSAppRolesOnMain(state *darwinMenuState) {
+	if len(state.nsAppRoles) == 0 {
+		return
+	}
+	nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+	if nsApp == 0 {
+		return
+	}
+	for role, rid := range state.nsAppRoles {
+		item := state.objByRID[rid]
+		if item == 0 {
+			continue
+		}
+		sub := item.Send(objc.Sel("submenu"))
+		if sub == 0 {
+			continue
+		}
+		switch role {
+		case NSAppWindowsMenu:
+			nsApp.Send(objc.Sel("setWindowsMenu:"), sub)
+		case NSAppHelpMenu:
+			nsApp.Send(objc.Sel("setHelpMenu:"), sub)
+		}
+	}
+}
+
 func (b *darwinBackend) DestroyMenu(handle uintptr) error {
 	if handle == 0 {
 		return nil
@@ -346,6 +410,18 @@ func populateNSMenu(parent pureobjc.ID, items []Item, target pureobjc.ID, state 
 				nsItem.Send(setModMaskSel, modMask)
 			}
 			nsItem.Send(setEnabledSel, v.IsEnabled())
+			if v.Predefined() == PredefinedServices {
+				// Like muda: give AppKit an empty menu to fill with the system services.
+				services := menuCls.Send(allocSel).Send(initTitleSel, objc.NSString(v.Text()))
+				if services != 0 {
+					nsItem.Send(setSubmenuSel, services)
+					nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+					if nsApp != 0 {
+						nsApp.Send(objc.Sel("setServicesMenu:"), services)
+					}
+					objc.Release(services)
+				}
+			}
 			parent.Send(addItemSel, nsItem)
 			state.objByRID[v.RID()] = nsItem
 			objc.Release(nsItem)
@@ -602,6 +678,8 @@ func darwinPredefinedSelector(kind PredefinedKind) string {
 		return "performClose:"
 	case PredefinedFullscreen:
 		return "toggleFullScreen:"
+	case PredefinedBringAllToFront:
+		return "arrangeInFront:"
 	default:
 		return ""
 	}

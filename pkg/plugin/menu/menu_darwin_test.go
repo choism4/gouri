@@ -186,3 +186,85 @@ func (m *Menu) nativeHandleForTest() uintptr {
 	defer m.mu.RUnlock()
 	return m.nativeHandle
 }
+
+// Services, BringAllToFront and Submenu.SetAsNSAppMenu must wire the menu into
+// NSApplication the way muda does: the Services item owns NSApp.servicesMenu, Bring All
+// to Front sends arrangeInFront:, and the Window/Help submenus become NSApp.windowsMenu
+// and NSApp.helpMenu, including after the menu is rebuilt.
+func TestDarwinServicesWindowAndHelpMenusAreWiredIntoNSApp(t *testing.T) {
+	guitest.Require(t)
+	window := NewSubmenu(SubmenuOptions{ID: "window", Text: "Window", Items: []Item{
+		NewPredefinedMenuItem(PredefinedMinimize, ""),
+		NewPredefinedMenuItem(PredefinedBringAllToFront, ""),
+	}})
+	help := NewSubmenu(SubmenuOptions{ID: "help", Text: "Help", Items: []Item{
+		NewMenuItem(MenuItemOptions{ID: "docs", Text: "Docs"}),
+	}})
+	app := NewSubmenu(SubmenuOptions{ID: "app", Text: "App", Items: []Item{
+		NewPredefinedMenuItem(PredefinedServices, ""),
+	}})
+	m := New(MenuOptions{ID: "nsapp-roles", Items: []Item{app, window, help}})
+	defer func() { _ = m.Destroy() }()
+
+	if _, err := m.NativeHandle(); err != nil {
+		t.Fatalf("NativeHandle: %v", err)
+	}
+	if err := window.SetAsNSAppMenu(NSAppWindowsMenu); err != nil {
+		t.Fatalf("SetAsNSAppMenu(windows): %v", err)
+	}
+	if err := help.SetAsNSAppMenu(NSAppHelpMenu); err != nil {
+		t.Fatalf("SetAsNSAppMenu(help): %v", err)
+	}
+
+	check := func(stage string) {
+		t.Helper()
+		handle, err := m.NativeHandle()
+		if err != nil {
+			t.Fatalf("%s: NativeHandle: %v", stage, err)
+		}
+		objc.DispatchMainSync(func() {
+			root := pureobjc.ID(handle)
+			nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+			submenuTitled := func(parent pureobjc.ID, title string) pureobjc.ID {
+				item := parent.Send(objc.Sel("itemWithTitle:"), objc.NSString(title))
+				if item == 0 {
+					return 0
+				}
+				return item.Send(objc.Sel("submenu"))
+			}
+			windowMenu := submenuTitled(root, "Window")
+			helpMenu := submenuTitled(root, "Help")
+			appMenu := submenuTitled(root, "App")
+			if windowMenu == 0 || helpMenu == 0 || appMenu == 0 {
+				t.Errorf("%s: missing native submenus window=%#x help=%#x app=%#x", stage, windowMenu, helpMenu, appMenu)
+				return
+			}
+			if got := nsApp.Send(objc.Sel("windowsMenu")); got != windowMenu {
+				t.Errorf("%s: NSApp.windowsMenu = %#x, want Window submenu %#x", stage, got, windowMenu)
+			}
+			if got := nsApp.Send(objc.Sel("helpMenu")); got != helpMenu {
+				t.Errorf("%s: NSApp.helpMenu = %#x, want Help submenu %#x", stage, got, helpMenu)
+			}
+			services := submenuTitled(appMenu, "Services")
+			if services == 0 {
+				t.Errorf("%s: Services item has no submenu", stage)
+			} else if got := nsApp.Send(objc.Sel("servicesMenu")); got != services {
+				t.Errorf("%s: NSApp.servicesMenu = %#x, want Services submenu %#x", stage, got, services)
+			}
+			front := windowMenu.Send(objc.Sel("itemWithTitle:"), objc.NSString("Bring All to Front"))
+			if front == 0 {
+				t.Errorf("%s: Bring All to Front item missing", stage)
+				return
+			}
+			if got, want := uintptr(front.Send(objc.Sel("action"))), uintptr(objc.Sel("arrangeInFront:")); got != want {
+				t.Errorf("%s: Bring All to Front action = %#x, want arrangeInFront: %#x", stage, got, want)
+			}
+		})
+	}
+
+	check("initial")
+	if err := help.Append(NewMenuItem(MenuItemOptions{ID: "about-help", Text: "About Help"})); err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+	check("after rebuild")
+}

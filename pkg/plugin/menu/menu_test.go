@@ -401,3 +401,70 @@ func TestPopupPositionAcceptsFlatAndTaggedShapes(t *testing.T) {
 		t.Fatal("expected error for popup position without coordinates")
 	}
 }
+
+type nsAppRoleBackend struct {
+	*mockBackend
+	roles map[NSAppMenuRole]string
+}
+
+func (b *nsAppRoleBackend) SetSubmenuNSAppRole(_ *Menu, sub *Submenu, role NSAppMenuRole) error {
+	b.roles[role] = sub.ID()
+	return nil
+}
+
+// muda/Tauri expose Submenu.setAsWindowsMenuForNSApp / setAsHelpMenuForNSApp and the
+// Services and BringAllToFront predefined items; Gouri had none of them.
+func TestPredefinedServicesBringAllToFrontAndNSAppSubmenuCommands(t *testing.T) {
+	if got := normalizePredefinedKind("Services"); got != PredefinedServices {
+		t.Fatalf("normalizePredefinedKind(Services) = %q", got)
+	}
+	if got := normalizePredefinedKind("BringAllToFront"); got != PredefinedBringAllToFront {
+		t.Fatalf("normalizePredefinedKind(BringAllToFront) = %q", got)
+	}
+	if got := defaultPredefinedText(PredefinedBringAllToFront); got != "Bring All to Front" {
+		t.Fatalf("BringAllToFront text = %q", got)
+	}
+
+	be := &nsAppRoleBackend{mockBackend: newMockBackend(), roles: map[NSAppMenuRole]string{}}
+	app := newMockApp()
+	p := NewPlugin(WithBackend(be))
+	if err := p.Register(app); err != nil {
+		t.Fatal(err)
+	}
+	win := NewSubmenu(SubmenuOptions{ID: "window", Text: "Window", Items: []Item{
+		NewPredefinedMenuItem(PredefinedBringAllToFront, ""),
+	}})
+	help := NewSubmenu(SubmenuOptions{ID: "help", Text: "Help"})
+	root := New(MenuOptions{ID: "app", Items: []Item{win, help}, Backend: be})
+	p.RegisterMenu(root)
+
+	for cmd, sub := range map[string]*Submenu{CmdSetAsWindowsMenuForNSApp: win, CmdSetAsHelpMenuForNSApp: help} {
+		raw, _ := json.Marshal(map[string]any{"rid": sub.RID()})
+		resp := app.router.Handle(context.Background(), core.InvokeRequest{ID: "1", Cmd: cmd, Args: raw})
+		if !resp.OK {
+			t.Fatalf("%s failed: %s", cmd, resp.Error)
+		}
+	}
+	if be.roles[NSAppWindowsMenu] != "window" || be.roles[NSAppHelpMenu] != "help" {
+		t.Fatalf("NSApp roles = %v, want windows=window help=help", be.roles)
+	}
+
+	raw, _ := json.Marshal(map[string]any{"rid": root.RID()})
+	if resp := app.router.Handle(context.Background(), core.InvokeRequest{ID: "2", Cmd: CmdSetAsWindowsMenuForNSApp, Args: raw}); resp.OK {
+		t.Fatal("set_as_windows_menu_for_nsapp on a top-level Menu must be rejected")
+	}
+}
+
+// muda's default accelerators for these predefined items (predefined.rs).
+func TestPredefinedAcceleratorsMatchMuda(t *testing.T) {
+	cases := map[PredefinedKind]string{
+		PredefinedHideOthers: "CommandOrControl+Alt+H",
+		PredefinedFullscreen: "Control+Super+F",
+		PredefinedHide:       "CommandOrControl+H",
+	}
+	for kind, want := range cases {
+		if got := defaultPredefinedAccelerator(kind); got != want {
+			t.Fatalf("accelerator(%s) = %q, want %q", kind, got, want)
+		}
+	}
+}
