@@ -195,8 +195,9 @@ windows)
   probe_ok "$INST/$BIN.exe"
   if [ "$GUI" = 1 ]; then "$INST/$BIN.exe" --smoke-test; fi
   MSYS_NO_PATHCONV=1 "$INST/uninstall.exe" /S
-  # The uninstaller copies itself to %TEMP% and returns before it finishes.
-  for _ in $(seq 1 30); do [ -e "$INST/$BIN.exe" ] || break; sleep 1; done
+  # The uninstaller copies itself to %TEMP% and returns before it finishes; removing
+  # the (by then empty) install directory is its last step, so wait for the directory.
+  for _ in $(seq 1 60); do [ -e "$INST" ] || break; sleep 1; done
   [ ! -e "$INST" ] || fail "NSIS uninstall left $(ls -R "$INST")"
   MSYS_NO_PATHCONV=1 reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" >/dev/null 2>&1 && fail "uninstall key left behind" || true
 
@@ -232,7 +233,7 @@ PYEOF
   [ -f "$(winenv ProgramData)/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "all-users Start menu shortcut missing"
   probe_ok "$PM/$BIN.exe"
   MSYS_NO_PATHCONV=1 "$PM/uninstall.exe" /S
-  for _ in $(seq 1 30); do [ -e "$PM/$BIN.exe" ] || break; sleep 1; done
+  for _ in $(seq 1 60); do [ -e "$PM" ] || break; sleep 1; done
   [ ! -e "$PM" ] || fail "perMachine uninstall left $(ls -R "$PM")"
   MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 >/dev/null 2>&1 && fail "perMachine uninstall key left behind" || true
   ;;
