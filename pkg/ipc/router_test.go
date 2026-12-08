@@ -242,4 +242,50 @@ func TestFormatJS(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("SetFallback dispatches unknown commands while registered handlers take precedence", func(t *testing.T) {
+		r := ipc.NewRouter()
+		r.Bind("native_cmd", func(_ context.Context, _ json.RawMessage) (any, error) {
+			return "native", nil
+		})
+		r.SetFallback(func(ctx context.Context, cmd string, args json.RawMessage) (any, error) {
+			if cmd == "boom" {
+				panic("fallback panic")
+			}
+			return map[string]any{
+				"cmd":    cmd,
+				"window": ipc.WindowLabelFromContext(ctx),
+				"args":   string(args),
+			}, nil
+		})
+
+		resp := r.Handle(context.Background(), core.InvokeRequest{ID: "1", Cmd: "native_cmd"})
+		if !resp.OK || resp.Data != "native" {
+			t.Fatalf("expected native handler precedence, got %+v", resp)
+		}
+
+		resp = r.Handle(ipc.WithWindowLabel(context.Background(), "main"), core.InvokeRequest{
+			ID:   "2",
+			Cmd:  "domain_cmd",
+			Args: json.RawMessage(`{"x":1}`),
+		})
+		if !resp.OK {
+			t.Fatalf("expected fallback success, got %+v", resp)
+		}
+		m, ok := resp.Data.(map[string]any)
+		if !ok || m["cmd"] != "domain_cmd" || m["window"] != "main" {
+			t.Fatalf("unexpected fallback data: %+v", resp.Data)
+		}
+
+		resp = r.Handle(context.Background(), core.InvokeRequest{ID: "3", Cmd: "boom"})
+		if resp.OK || !strings.Contains(resp.Error, ipc.ErrCodeHandlerPanic) {
+			t.Fatalf("expected recovered panic error, got %+v", resp)
+		}
+
+		r.SetFallback(nil)
+		resp = r.Handle(context.Background(), core.InvokeRequest{ID: "4", Cmd: "domain_cmd"})
+		if resp.OK || !strings.Contains(resp.Error, ipc.ErrCodeUnknownCommand) {
+			t.Fatalf("expected unknown command after clearing fallback, got %+v", resp)
+		}
+	})
 }

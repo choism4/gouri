@@ -82,6 +82,8 @@ const (
 	CmdWindowSetAlwaysOnTop = "plugin:window|set_always_on_top"
 	// CmdWindowSetDecorations enables or disables native title bar and window chrome for the window matching label.
 	CmdWindowSetDecorations = "plugin:window|set_decorations"
+	// CmdWebviewSetZoom sets the webview page zoom scale factor for the window matching label.
+	CmdWebviewSetZoom = "plugin:webview|set_webview_zoom"
 )
 
 // WindowController abstracts multi-window lookup and lifecycle control for WindowPlugin.
@@ -195,6 +197,12 @@ type WindowChromeController interface {
 	SetWindowDecorations(label string, decorations bool) error
 }
 
+// WebviewZoomController is an optional extension for adjusting the native webview zoom factor.
+// *darwin.App implements this interface directly via WKWebView setPageZoom:.
+type WebviewZoomController interface {
+	SetWebviewZoom(label string, factor float64) error
+}
+
 // FullWindowController combines WindowController with all optional multi-window
 // runtime extensions. *darwin.App satisfies FullWindowController directly.
 type FullWindowController interface {
@@ -297,6 +305,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowSetTheme, p.handleSetTheme)
 	b.Bind(CmdWindowSetAlwaysOnTop, p.handleSetAlwaysOnTop)
 	b.Bind(CmdWindowSetDecorations, p.handleSetDecorations)
+	b.Bind(CmdWebviewSetZoom, p.handleSetWebviewZoom)
 	return nil
 }
 
@@ -1088,6 +1097,44 @@ func (p *WindowPlugin) handleSetDecorations(_ context.Context, payload json.RawM
 	}
 	if err := chromeCtrl.SetWindowDecorations(label, *valPtr); err != nil {
 		return nil, codedErrf(ErrCodeNotFound, "window set_decorations %q: %v", label, err)
+	}
+	return nil, nil
+}
+
+type webviewSetZoomArgs struct {
+	Label       string   `json:"label"`
+	Value       *float64 `json:"value"`
+	ScaleFactor *float64 `json:"scaleFactor"`
+}
+
+func (p *WindowPlugin) handleSetWebviewZoom(ctx context.Context, payload json.RawMessage) (any, error) {
+	var args webviewSetZoomArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "webview set_webview_zoom options: %v", err)
+	}
+	valPtr := args.Value
+	if valPtr == nil {
+		valPtr = args.ScaleFactor
+	}
+	if valPtr == nil || *valPtr <= 0 {
+		return nil, codedErr(ErrCodeInvalidArgs, "webview set_webview_zoom requires positive numeric \"value\" or \"scaleFactor\"")
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	zoomCtrl, ok := p.controller.(WebviewZoomController)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support set_webview_zoom")
+	}
+	label := strings.TrimSpace(args.Label)
+	if label == "" {
+		label = strings.TrimSpace(ipc.WindowLabelFromContext(ctx))
+	}
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if err := zoomCtrl.SetWebviewZoom(label, *valPtr); err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "webview set_webview_zoom %q: %v", label, err)
 	}
 	return nil, nil
 }

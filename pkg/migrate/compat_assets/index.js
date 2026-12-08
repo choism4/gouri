@@ -20,6 +20,7 @@ import * as autostart from './plugin-autostart.js';
 import * as windowState from './plugin-window-state.js';
 import * as deepLink from './plugin-deep-link.js';
 import * as sql from './plugin-sql.js';
+import * as log from './plugin-log.js';
 
 export {
   core,
@@ -44,6 +45,7 @@ export {
   windowState,
   deepLink,
   sql,
+  log,
 };
 export const clipboardManager = clipboard;
 

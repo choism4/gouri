@@ -25,6 +25,7 @@ type extendedWindowMock struct {
 	theme       map[string]string
 	alwaysOnTop map[string]bool
 	decorations map[string]bool
+	zoom        map[string]float64
 	innerW     int
 	innerH     int
 	outerW     int
@@ -49,6 +50,7 @@ func newExtendedWindowMock(labels ...string) *extendedWindowMock {
 		theme:       make(map[string]string),
 		alwaysOnTop: make(map[string]bool),
 		decorations: make(map[string]bool),
+		zoom:        make(map[string]float64),
 		innerW:     1024,
 		innerH:     768,
 		outerW:     1024,
@@ -325,6 +327,17 @@ func TestWindowPluginExtendedCommands(t *testing.T) {
 	if resp := call(plugin.CmdWindowSetDecorations, `{}`); resp.OK || !strings.Contains(resp.Error, plugin.ErrCodeInvalidArgs) {
 		t.Fatalf("expected ERR_INVALID_ARGS for missing decorations bool, got %+v", resp)
 	}
+
+	// Webview zoom
+	if resp := call(plugin.CmdWebviewSetZoom, `{"value":1.25}`); !resp.OK || ctrl.zoom["main"] != 1.25 {
+		t.Fatalf("set_webview_zoom(1.25) = %+v, zoom=%v", resp, ctrl.zoom["main"])
+	}
+	if resp := call(plugin.CmdWebviewSetZoom, `{"scaleFactor":0.9}`); !resp.OK || ctrl.zoom["main"] != 0.9 {
+		t.Fatalf("set_webview_zoom(0.9) = %+v, zoom=%v", resp, ctrl.zoom["main"])
+	}
+	if resp := call(plugin.CmdWebviewSetZoom, `{"value":0}`); resp.OK || !strings.Contains(resp.Error, plugin.ErrCodeInvalidArgs) {
+		t.Fatalf("expected ERR_INVALID_ARGS for non-positive zoom, got %+v", resp)
+	}
 }
 
 func (m *extendedWindowMock) SetWindowTheme(label, theme string) error {
@@ -348,5 +361,13 @@ func (m *extendedWindowMock) SetWindowDecorations(label string, decorations bool
 		return fmt.Errorf("window %q not found", label)
 	}
 	m.decorations[label] = decorations
+	return nil
+}
+
+func (m *extendedWindowMock) SetWebviewZoom(label string, factor float64) error {
+	if !m.exists[label] {
+		return fmt.Errorf("window %q not found", label)
+	}
+	m.zoom[label] = factor
 	return nil
 }

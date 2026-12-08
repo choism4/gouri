@@ -1138,6 +1138,15 @@ func (a *App) SetWindowDecorations(label string, decorations bool) error {
 	return w.SetDecorations(decorations)
 }
 
+// SetWebviewZoom sets the WKWebView page zoom scale factor for the window matching label.
+func (a *App) SetWebviewZoom(label string, factor float64) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetZoom(factor)
+}
+
 func (a *App) resolveTargetWindow(sender *Window, label string) (*Window, error) {
 	trimmed := strings.TrimSpace(label)
 	if trimmed != "" {

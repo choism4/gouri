@@ -23,10 +23,16 @@ const (
 	ErrCodeInternal       = "ERR_INTERNAL"
 )
 
+// FallbackHandler handles IPC commands that have no explicitly registered handler on a Router.
+// This enables dynamic dispatchers and Rung 2 native bridges to handle app-specific commands
+// while keeping registered Go plugin handlers higher priority.
+type FallbackHandler func(ctx context.Context, cmd string, args json.RawMessage) (any, error)
+
 // Router routes JSON-RPC style IPC commands to registered Go handlers.
 type Router struct {
 	mu       sync.RWMutex
 	handlers map[string]core.InvokeHandler
+	fallback FallbackHandler
 }
 
 // NewRouter creates an initialized thread-safe IPC Router.
@@ -57,6 +63,17 @@ func (r *Router) Unbind(command string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.handlers, command)
+}
+
+// SetFallback registers an optional fallback handler invoked when no exact command handler is bound.
+// Passing nil clears the fallback handler.
+func (r *Router) SetFallback(handler FallbackHandler) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.fallback = handler
 }
 
 // Has reports whether a command is currently registered on the router.
@@ -99,10 +116,16 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 
 	r.mu.RLock()
 	handler, ok := r.handlers[req.Cmd]
+	fallback := r.fallback
 	r.mu.RUnlock()
 
 	if !ok || handler == nil {
-		return codedErrorResponse(req.ID, ErrCodeUnknownCommand, fmt.Sprintf("unknown command %q", req.Cmd))
+		if fallback == nil {
+			return codedErrorResponse(req.ID, ErrCodeUnknownCommand, fmt.Sprintf("unknown command %q", req.Cmd))
+		}
+		handler = func(c context.Context, args json.RawMessage) (any, error) {
+			return fallback(c, req.Cmd, args)
+		}
 	}
 
 	defer func() {

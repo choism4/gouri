@@ -72,6 +72,7 @@ type CompatAlias struct {
 func TauriCompatAliases() []CompatAlias {
 	return []CompatAlias{
 		{Module: "@tauri-apps/api/core", JSFile: "core.js", TypesFile: "core.d.ts", SubpathKey: "./core"},
+		{Module: "@tauri-apps/api/dpi", JSFile: "dpi.js", TypesFile: "dpi.d.ts", SubpathKey: "./dpi"},
 		{Module: "@tauri-apps/api/event", JSFile: "event.js", TypesFile: "event.d.ts", SubpathKey: "./event"},
 		{Module: "@tauri-apps/api/window", JSFile: "window.js", TypesFile: "window.d.ts", SubpathKey: "./window"},
 		{Module: "@tauri-apps/api/webviewWindow", JSFile: "webviewWindow.js", TypesFile: "webviewWindow.d.ts", SubpathKey: "./webviewWindow"},
@@ -95,5 +96,6 @@ func TauriCompatAliases() []CompatAlias {
 		{Module: "@tauri-apps/plugin-window-state", JSFile: "plugin-window-state.js", TypesFile: "plugin-window-state.d.ts", SubpathKey: "./plugin-window-state"},
 		{Module: "@tauri-apps/plugin-deep-link", JSFile: "plugin-deep-link.js", TypesFile: "plugin-deep-link.d.ts", SubpathKey: "./plugin-deep-link"},
 		{Module: "@tauri-apps/plugin-sql", JSFile: "plugin-sql.js", TypesFile: "plugin-sql.d.ts", SubpathKey: "./plugin-sql"},
+		{Module: "@tauri-apps/plugin-log", JSFile: "plugin-log.js", TypesFile: "plugin-log.d.ts", SubpathKey: "./plugin-log"},
 	}
 }

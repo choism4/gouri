@@ -804,6 +804,28 @@ func (w *Window) SetTrafficLightPosition(x, y float64) error {
 	return nil
 }
 
+// SetZoom sets the WKWebView page zoom scale factor (macOS 11+ setPageZoom:).
+func (w *Window) SetZoom(factor float64) error {
+	if factor <= 0 || math.IsNaN(factor) || math.IsInf(factor, 0) {
+		return fmt.Errorf("darwin: zoom factor must be positive and finite (got %v)", factor)
+	}
+	w.mu.Lock()
+	if w.closed || w.webView == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	wv := w.webView
+	w.mu.Unlock()
+
+	objc.DispatchMainSync(func() {
+		sel := objc.Sel("setPageZoom:")
+		if objc.RespondsToSelector(wv, sel) {
+			objc.SendVoidWithFloat64(wv, sel, factor)
+		}
+	})
+	return nil
+}
+
 func applyTrafficLightPositionOnMain(nsWin pureobjc.ID, pos objc.NSPoint) {
 	if nsWin == 0 {
 		return

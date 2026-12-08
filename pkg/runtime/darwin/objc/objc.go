@@ -82,6 +82,7 @@ var (
 	sendBoolOneClass   func(pureobjc.ID, pureobjc.SEL, pureobjc.Class) bool
 	sendBoolOneSEL     func(pureobjc.ID, pureobjc.SEL, pureobjc.SEL) bool
 	sendBoolOneUintptr func(pureobjc.ID, pureobjc.SEL, uintptr) bool
+	sendVoidOneFloat64 func(pureobjc.ID, pureobjc.SEL, float64)
 
 	selCache sync.Map // map[string]pureobjc.SEL
 )
@@ -127,6 +128,7 @@ func LoadFrameworks() error {
 		purego.RegisterFunc(&sendBoolOneClass, msgSendFn)
 		purego.RegisterFunc(&sendBoolOneSEL, msgSendFn)
 		purego.RegisterFunc(&sendBoolOneUintptr, msgSendFn)
+		purego.RegisterFunc(&sendVoidOneFloat64, msgSendFn)
 
 		purego.RegisterLibFunc(&objcAutoreleasePoolPush, libObjc, "objc_autoreleasePoolPush")
 		purego.RegisterLibFunc(&objcAutoreleasePoolPop, libObjc, "objc_autoreleasePoolPop")
@@ -422,6 +424,15 @@ func SendFloat64(id pureobjc.ID, sel pureobjc.SEL) float64 {
 	}
 	_ = LoadFrameworks()
 	return sendFloat64NoArgs(id, sel)
+}
+
+// SendVoidWithFloat64 sends a one-CGFloat/double-argument Objective-C message with no return value.
+func SendVoidWithFloat64(id pureobjc.ID, sel pureobjc.SEL, arg float64) {
+	if id == 0 {
+		return
+	}
+	_ = LoadFrameworks()
+	sendVoidOneFloat64(id, sel, arg)
 }
 
 // SendPoint sends a no-argument Objective-C message returning NSPoint/CGPoint.
