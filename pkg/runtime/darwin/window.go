@@ -348,14 +348,30 @@ func (w *Window) SetTitle(title string) {
 	})
 }
 
-// SetSize resizes the native NSWindow content area on the main thread.
+// SetSize resizes the content area to width x height physical pixels, converted
+// with the window's current backing scale factor (tao set_inner_size).
 func (w *Window) SetSize(width, height int) {
 	if width <= 0 || height <= 0 {
 		return
 	}
 	_ = w.onMainAsync(func(nsWin, _ pureobjc.ID) {
-		nsWin.Send(objc.Sel("setContentSize:"), objc.NSMakeSize(float64(width), float64(height)))
+		scale := windowScaleOnMain(nsWin)
+		nsWin.Send(objc.Sel("setContentSize:"), objc.NSMakeSize(float64(width)/scale, float64(height)/scale))
 	})
+}
+
+// windowScaleOnMain returns the window's backing scale factor (1 if unknown).
+func windowScaleOnMain(nsWin pureobjc.ID) float64 {
+	if scale := objc.SendFloat64(nsWin, objc.Sel("backingScaleFactor")); scale > 0 {
+		return scale
+	}
+	return 1
+}
+
+// toPhysical converts a logical (point) value to physical pixels like dpi's
+// LogicalUnit::to_physical (round half away from zero).
+func toPhysical(v, scale float64) int {
+	return int(math.Round(v * scale))
 }
 
 // Show makes the native NSWindow visible and brings it to the front on the main thread.
@@ -418,15 +434,18 @@ func topLeftYOnMain(r objc.NSRect) float64 {
 	return r.Origin.Y
 }
 
-// SetPosition moves the window so its outer top-left corner is at (x, y), measured
-// from the top-left corner of the primary screen (Tauri's coordinate convention).
+// SetPosition moves the window so its outer top-left corner is at (x, y) physical
+// pixels, measured from the top-left corner of the primary screen and converted
+// with the window's current scale factor (tao set_outer_position).
 func (w *Window) SetPosition(x, y int) error {
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		topY := float64(y)
+		scale := windowScaleOnMain(nsWin)
+		lx, ly := float64(x)/scale, float64(y)/scale
+		topY := ly
 		if h, ok := primaryScreenHeightOnMain(); ok {
-			topY = h - float64(y)
+			topY = h - ly
 		}
-		nsWin.Send(objc.Sel("setFrameTopLeftPoint:"), objc.NSMakePoint(float64(x), topY))
+		nsWin.Send(objc.Sel("setFrameTopLeftPoint:"), objc.NSMakePoint(lx, topY))
 	})
 }
 
@@ -531,7 +550,7 @@ func (w *Window) IsFocused() bool {
 	return focused
 }
 
-// InnerSize returns the content area width and height of the native NSWindow.
+// InnerSize returns the content area size in physical pixels (tao inner_size).
 func (w *Window) InnerSize() (int, int) {
 	var width, height int
 	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
@@ -540,40 +559,49 @@ func (w *Window) InnerSize() (int, int) {
 	return width, height
 }
 
-// OuterSize returns the full frame width and height of the native NSWindow.
+// OuterSize returns the window frame size in physical pixels (tao outer_size).
 func (w *Window) OuterSize() (int, int) {
 	var width, height int
 	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		frame := objc.SendRect(nsWin, objc.Sel("frame"))
-		width = int(math.Round(frame.Size.Width))
-		height = int(math.Round(frame.Size.Height))
+		scale := windowScaleOnMain(nsWin)
+		width = toPhysical(frame.Size.Width, scale)
+		height = toPhysical(frame.Size.Height, scale)
 	})
 	return width, height
 }
 
-// InnerPosition returns the top-left corner (x, y) of the content area, measured
-// from the top-left corner of the primary screen.
+// InnerPosition returns the top-left corner of the content area in physical
+// pixels, measured from the top-left corner of the primary screen.
 func (w *Window) InnerPosition() (int, int) {
 	var x, y int
 	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		frame := objc.SendRect(nsWin, objc.Sel("frame"))
-		content := objc.SendRectWithRect(nsWin, objc.Sel("contentRectForFrameRect:"), frame)
-		x = int(math.Round(content.Origin.X))
-		y = int(math.Round(topLeftYOnMain(content)))
+		x, y = windowInnerPositionOnMain(nsWin)
 	})
 	return x, y
 }
 
-// OuterPosition returns the top-left corner (x, y) of the window frame, measured
-// from the top-left corner of the primary screen.
+// OuterPosition returns the top-left corner of the window frame in physical
+// pixels, measured from the top-left corner of the primary screen.
 func (w *Window) OuterPosition() (int, int) {
 	var x, y int
 	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		frame := objc.SendRect(nsWin, objc.Sel("frame"))
-		x = int(math.Round(frame.Origin.X))
-		y = int(math.Round(topLeftYOnMain(frame)))
+		x, y = windowOuterPositionOnMain(nsWin)
 	})
 	return x, y
+}
+
+func windowOuterPositionOnMain(nsWin pureobjc.ID) (int, int) {
+	frame := objc.SendRect(nsWin, objc.Sel("frame"))
+	scale := windowScaleOnMain(nsWin)
+	return toPhysical(frame.Origin.X, scale), toPhysical(topLeftYOnMain(frame), scale)
+}
+
+func windowInnerPositionOnMain(nsWin pureobjc.ID) (int, int) {
+	frame := objc.SendRect(nsWin, objc.Sel("frame"))
+	content := objc.SendRectWithRect(nsWin, objc.Sel("contentRectForFrameRect:"), frame)
+	scale := windowScaleOnMain(nsWin)
+	return toPhysical(content.Origin.X, scale), toPhysical(topLeftYOnMain(content), scale)
 }
 
 // ScaleFactor returns the display backing scale factor for the native NSWindow.
@@ -635,14 +663,16 @@ func setWindowThemeOnMain(nsWin pureobjc.ID, normalized string) {
 	})
 }
 
-// SetMinSize updates the minimum content area dimensions of the native NSWindow.
+// SetMinSize sets the minimum content area size in physical pixels, converted with
+// the window's current scale factor (tao set_min_inner_size).
 // Passing 0, 0 removes any minimum size constraint.
 func (w *Window) SetMinSize(width, height int) error {
 	if width < 0 || height < 0 {
 		return fmt.Errorf("darwin: min size must be non-negative (%d, %d)", width, height)
 	}
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		nsWin.Send(objc.Sel("setContentMinSize:"), objc.NSMakeSize(float64(width), float64(height)))
+		scale := windowScaleOnMain(nsWin)
+		nsWin.Send(objc.Sel("setContentMinSize:"), objc.NSMakeSize(float64(width)/scale, float64(height)/scale))
 	})
 }
 
@@ -750,7 +780,8 @@ func windowContentSizeOnMain(nsWin pureobjc.ID) (int, int) {
 	}
 	frame := objc.SendRect(nsWin, objc.Sel("frame"))
 	content := objc.SendRectWithRect(nsWin, objc.Sel("contentRectForFrameRect:"), frame)
-	return int(math.Round(content.Size.Width)), int(math.Round(content.Size.Height))
+	scale := windowScaleOnMain(nsWin)
+	return toPhysical(content.Size.Width, scale), toPhysical(content.Size.Height, scale)
 }
 
 func (w *Window) emitEvent(event string, payload any) {
