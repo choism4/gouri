@@ -152,9 +152,26 @@ bash benchmarks/repro/bench.sh
 
 Results print as a Markdown table and save to `benchmarks/repro/last_run.json` (gitignored).
 
-### 3. Public reproducible migration: ApiArk (1.3k★ MIT Tauri v2 app)
+### 3. Public reproducible migrations (clone & verify)
 
-To verify Gouri on a public open-source app anyone can clone, we migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (117 Tauri commands, 16,745 LOC Rust, 758 Cargo packages, React 19 + Monaco Editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) with **0 lines changed in `apps/desktop/src/`** and **117/117 commands ported**:
+#### NeoHtop (`Abdenasser/neohtop`, 9.6k★ MIT Tauri v2 app)
+
+We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Tauri commands, 514 Cargo packages, SvelteKit + real-time CPU/Memory/GPU/Process telemetry) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) with **0 lines changed in `src/`** and **18/18 commands ported** (including Mach/libproc telemetry, IOKit Apple Silicon GPU stats, `NSWorkspace` native app icons, and `NSStatusBar` tray companion):
+
+![NeoHtop running live on macOS WKWebView with Pure Go Gouri](docs/assets/neohtop-gouri-live.png)
+
+| Metric (Apple M4 Pro, unthrottled 12-core) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | Delta |
+| --- | ---: | ---: | --- |
+| Clean release build (stripped) | `99.47 s` | **`4.10 s`** | **`24.3×` faster** |
+| Clean debug build | `37.36 s` | **`4.36 s`** | **`8.6×` faster** |
+| 1-line incremental rebuild | `5.54 s` | **`0.39 s`** | **`14.3×` faster** |
+| 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `77.6 GiB` | **`245.9 MiB`** | **`323×` less disk** |
+| External dependencies | `514` Cargo pkgs | **`2` Go modules** | **`257×` fewer** |
+| Frontend `src/` diff | — | **`0` files, `0` lines** | Zero UI rewrite |
+
+#### ApiArk (`berbicanes/apiark`, 1.3k★ MIT Tauri v2 app)
+
+We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (117 Tauri commands, 16,745 LOC Rust, 758 Cargo packages, React 19 + Monaco Editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) with **0 lines changed in `apps/desktop/src/`** and **117/117 commands ported**:
 
 ![ApiArk running on Gouri v0.2.0 Pure Go](docs/assets/apiark-gouri-live.png)
 
