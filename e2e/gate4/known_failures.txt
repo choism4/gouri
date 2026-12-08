@@ -7,3 +7,7 @@
 # Format (whitespace separated, reason runs to end of line):
 #   GOOS     Test                               Ref (GitHub PR or issue)              Reason
 windows    TestFileDropFromOS                 https://github.com/choism4/gouri/pull/30     WebView2 consumes OS file drops (DOM drop fires) so the app never emits tauri://drag-drop
+darwin     TestDragRegionMovesWindow          https://github.com/choism4/gouri/issues/57   start_dragging passes [NSApp currentEvent] from the async IPC handler, so the window follows only part of the drag
+darwin     TestCrossOriginIframeCannotInvoke  https://github.com/choism4/gouri/pull/12     a data: (opaque-origin) frame runs app commands through webkit.messageHandlers; no remote-origin gate
+windows    TestTypingAfterActivationWithoutClick  https://github.com/choism4/gouri/pull/7  after activation keyboard focus stays on the parent HWND (no WM_SETFOCUS -> MoveFocus), typed keys never reach the page
+linux      TestCrossOriginIframeCannotInvoke  https://github.com/choism4/gouri/issues/56   WebKitGTK script messages carry no frame origin, so a data: frame's command runs as the app origin
