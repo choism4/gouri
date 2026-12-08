@@ -445,3 +445,62 @@ func TestFetchRIDsArePerWebview(t *testing.T) {
 		t.Fatalf("rid survived navigation: %+v", got)
 	}
 }
+
+// localhost. and IPv4-mapped IPv6 reach loopback like localhost and
+// 127.0.0.1; upstream lets them past a deny, Gouri does not.
+func TestFetchLoopbackAliasesCannotBypassDeny(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, _ *nethttp.Request) { hits++ }))
+	defer srv.Close()
+	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+	r := router(t, httpplugin.New(), capability(`{"identifier":"http:default","allow":[{"url":"http://*:*"}],"deny":[{"url":"http://localhost:*"},{"url":"http://127.0.0.1:*"}]}`))
+	for _, host := range []string{"localhost.", "LOCALHOST..", "[::ffff:7f00:1]", "[::ffff:127.0.0.1]", "[0:0:0:0:0:ffff:7f00:1]"} {
+		resp := fetch(r, clientConfig{Method: "GET", URL: "http://" + host + ":" + port + "/"}, nil)
+		if resp.OK || !strings.Contains(resp.Error, "url not allowed on the configured scope") {
+			t.Errorf("host %s: %+v", host, resp)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("a denied loopback alias reached the server %d times", hits)
+	}
+}
+
+type resetApp struct {
+	core.App
+	listeners []func(string)
+	bound     map[string]core.InvokeHandler
+}
+
+func (a *resetApp) Bind(cmd string, h core.InvokeHandler) { a.bound[cmd] = h }
+func (a *resetApp) AddWebviewResetListener(fn func(label string)) {
+	a.listeners = append(a.listeners, fn)
+}
+
+// Register on a Gouri runtime subscribes to webview resets, so rids are
+// dropped on navigation and window destruction without host wiring.
+func TestFetchRegisterFollowsRuntimeWebviewResets(t *testing.T) {
+	srv := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, _ *nethttp.Request) { _, _ = io.WriteString(w, "x") }))
+	defer srv.Close()
+	app := &resetApp{bound: map[string]core.InvokeHandler{}}
+	p := httpplugin.New(httpplugin.WithScope([]string{srv.URL + "/*"}, nil))
+	if err := p.Register(app); err != nil {
+		t.Fatal(err)
+	}
+	if len(app.listeners) != 1 {
+		t.Fatalf("Register added %d webview reset listeners, want 1", len(app.listeners))
+	}
+	r := router(t, p, "")
+	resp := fetch(r, clientConfig{Method: "GET", URL: srv.URL + "/"}, nil)
+	if !resp.OK {
+		t.Fatal(resp.Error)
+	}
+	app.listeners[0]("other")
+	if got := call(r, httpplugin.CmdFetchSend, map[string]any{"rid": resp.Data}); !got.OK {
+		t.Fatalf("a reset of another webview dropped main's rid: %s", got.Error)
+	}
+	resp = fetch(r, clientConfig{Method: "GET", URL: srv.URL + "/"}, nil)
+	app.listeners[0]("main")
+	if got := call(r, httpplugin.CmdFetchSend, map[string]any{"rid": resp.Data}); got.OK || !strings.Contains(got.Error, "resource id") {
+		t.Fatalf("rid survived the reset of its webview: %+v", got)
+	}
+}

@@ -14,6 +14,11 @@ import (
 // addresses in any number form become dotted decimal, IPv6 addresses are
 // compressed, and domains are lowercased. A scope check and the request
 // must both use the result, or 0x7f.1 would pass a deny on 127.0.0.1.
+//
+// Two rules go beyond WHATWG (and so beyond upstream), because both forms
+// reach the same peer as the plain one: a domain loses its trailing dots
+// ("localhost." is "localhost"), and an IPv4-mapped IPv6 address becomes
+// the IPv4 address ("[::ffff:7f00:1]" is "127.0.0.1").
 
 var errInvalidHost = errors.New("invalid host")
 
@@ -37,6 +42,10 @@ func ParseSpecialHost(input string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if a := netip.AddrFrom16(addr); a.Is4In6() {
+			v4 := a.Unmap().As4()
+			return fmt.Sprintf("%d.%d.%d.%d", v4[0], v4[1], v4[2], v4[3]), nil
+		}
 		return "[" + serializeIPv6(addr) + "]", nil
 	}
 	if input == "" {
@@ -58,6 +67,11 @@ func ParseSpecialHost(input string) (string, error) {
 			return "", err
 		}
 		return fmt.Sprintf("%d.%d.%d.%d", byte(v>>24), byte(v>>16), byte(v>>8), byte(v)), nil
+	}
+	if trimmed := strings.TrimRight(domain, "."); trimmed != "" {
+		domain = trimmed
+	} else {
+		return "", fmt.Errorf("%w: %q", errInvalidHost, input)
 	}
 	return domain, nil
 }

@@ -24,6 +24,9 @@ var _ core.App = (*App)(nil)
 // App implements core.App using Linux GTK3 (GtkWindow) and WebKitGTK (WebKitWebView)
 // via Zero-Cgo github.com/ebitengine/purego dynamic loading.
 type App struct {
+	// webviewReset holds plugin listeners for per-webview state (see
+	// ipc.WebviewResetRegistrar).
+	webviewReset   ipc.WebviewResetListeners
 	mu             sync.RWMutex
 	libs           *nativeLibs
 	cfg            core.Config
@@ -761,7 +764,28 @@ func (a *App) getOnPageLoad() core.PageLoadHandler {
 	a.mu.RLock()
 	fn := a.onPageLoad
 	a.mu.RUnlock()
-	return fn
+	if a.webviewReset.Empty() {
+		return fn
+	}
+	// A page load that starts drops the previous page's per-webview state.
+	return func(ev core.PageLoadEvent) {
+		if ev.Event == core.PageLoadStarted {
+			a.webviewReset.Notify(ev.WindowLabel)
+		}
+		if fn != nil {
+			fn(ev)
+		}
+	}
+}
+
+// AddWebviewResetListener implements ipc.WebviewResetRegistrar: fn runs
+// with the window label when its webview starts loading a page and when the
+// window is destroyed.
+func (a *App) AddWebviewResetListener(fn func(label string)) {
+	if a == nil {
+		return
+	}
+	a.webviewReset.Add(fn)
 }
 
 func (a *App) getOnDownload() core.DownloadHandler {
@@ -1348,6 +1372,9 @@ func (a *App) handleBuiltinDialogCommand(ctx context.Context, sender *Window, re
 }
 
 func (a *App) removeWindow(w *Window) int {
+	if w != nil {
+		defer a.webviewReset.Notify(w.id)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for i, existing := range a.windows {

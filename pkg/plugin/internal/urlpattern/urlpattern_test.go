@@ -213,7 +213,7 @@ func TestCanonicalHostsCannotBypassDeny(t *testing.T) {
 		{"http://[0:0:0:0:0:0:0:1]:8080/", "[::1]:8080"},
 		{"http://[0000:0000::0001]:8080/", "[::1]:8080"},
 		{"http://[::0:1]:8080/", "[::1]:8080"},
-		{"http://[::FFFF:127.0.0.1]:8080/", "[::ffff:7f00:1]:8080"},
+		{"http://[::FFFF:127.0.0.1]:8080/", "127.0.0.1:8080"},
 		{"ws://0x7f.1:8080/", "127.0.0.1:8080"},
 		{"http://[1:0:0:2:0:0:0:3]/", "[1:0:0:2::3]"},
 		{"http://[1:0:0:2:0:0:3:4]/", "[1::2:0:0:3:4]"},
@@ -267,4 +267,50 @@ func mustURL(t *testing.T, raw string) *url.URL {
 		t.Fatal(err)
 	}
 	return u
+}
+
+// Beyond WHATWG (and upstream): a trailing dot and an IPv4-mapped IPv6
+// address reach the same peer as the plain host, so they canonicalize to it
+// and a deny on localhost or 127.0.0.1 holds.
+func TestCanonicalHostsStricterThanUpstream(t *testing.T) {
+	cases := []struct{ raw, host string }{
+		{"http://localhost./", "localhost"},
+		{"http://LOCALHOST..:8080/", "localhost:8080"},
+		{"https://example.com./x", "example.com"},
+		{"http://[::ffff:7f00:1]/", "127.0.0.1"},
+		{"http://[::ffff:127.0.0.1]:9/", "127.0.0.1:9"},
+		{"http://[0:0:0:0:0:ffff:7f00:1]/", "127.0.0.1"},
+		{"ws://localhost.:9/", "localhost:9"},
+		{"ws://[::ffff:7f00:1]:9/", "127.0.0.1:9"},
+	}
+	deny := []*Pattern{mustScope(t, "http://localhost:*"), mustScope(t, "http://127.0.0.1:*"), mustScope(t, "https://example.com/*"),
+		mustScope(t, "ws://localhost:*"), mustScope(t, "ws://127.0.0.1:*")}
+	for _, tc := range cases {
+		u, err := CanonicalURL(tc.raw)
+		if err != nil {
+			t.Errorf("CanonicalURL(%q): %v", tc.raw, err)
+			continue
+		}
+		if u.Host != tc.host {
+			t.Errorf("CanonicalURL(%q).Host = %q, want %q", tc.raw, u.Host, tc.host)
+		}
+		denied := false
+		for _, d := range deny {
+			denied = denied || d.Match(u)
+		}
+		if !denied {
+			t.Errorf("%q (canonical %s) escapes the deny", tc.raw, u)
+		}
+	}
+	for _, bad := range []string{"http://./", "http://.../"} {
+		if u, err := CanonicalURL(bad); err == nil {
+			t.Errorf("CanonicalURL(%q) = %s, want an error", bad, u)
+		}
+	}
+	// The same rules apply to literal scope hosts.
+	for pat, raw := range map[string]string{"http://localhost.": "http://localhost/", `http://[\:\:ffff\:7f00\:1]`: "http://127.0.0.1/", "http://[::ffff:7f00:1]": "http://127.0.0.1/"} {
+		if !mustScope(t, pat).Match(mustURL(t, raw)) {
+			t.Errorf("scope %q does not match %s", pat, raw)
+		}
+	}
 }

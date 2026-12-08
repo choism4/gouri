@@ -40,6 +40,9 @@ var (
 
 // App implements core.App using Win32 windows and Microsoft Edge WebView2 (Zero-Cgo).
 type App struct {
+	// webviewReset holds plugin listeners for per-webview state (see
+	// ipc.WebviewResetRegistrar).
+	webviewReset            ipc.WebviewResetListeners
 	mu                      sync.RWMutex
 	cfg                     core.Config
 	hasCfg                  bool
@@ -756,6 +759,9 @@ func (a *App) lookupSchemeHandler(scheme string) SchemeHandler {
 }
 
 func (a *App) removeWindow(target *Window) int {
+	if target != nil {
+		defer a.webviewReset.Notify(target.id)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	out := a.windows[:0]
@@ -887,7 +893,28 @@ func (a *App) getOnPageLoad() core.PageLoadHandler {
 	a.mu.RLock()
 	fn := a.onPageLoad
 	a.mu.RUnlock()
-	return fn
+	if a.webviewReset.Empty() {
+		return fn
+	}
+	// A page load that starts drops the previous page's per-webview state.
+	return func(ev core.PageLoadEvent) {
+		if ev.Event == core.PageLoadStarted {
+			a.webviewReset.Notify(ev.WindowLabel)
+		}
+		if fn != nil {
+			fn(ev)
+		}
+	}
+}
+
+// AddWebviewResetListener implements ipc.WebviewResetRegistrar: fn runs
+// with the window label when its webview starts loading a page and when the
+// window is destroyed.
+func (a *App) AddWebviewResetListener(fn func(label string)) {
+	if a == nil {
+		return
+	}
+	a.webviewReset.Add(fn)
 }
 
 func (a *App) getOnDownload() core.DownloadHandler {

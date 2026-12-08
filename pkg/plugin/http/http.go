@@ -140,10 +140,17 @@ func (p *Plugin) Register(app core.App) error {
 		return fmt.Errorf("%s: app must not be nil", plugin.ErrCodeInvalidArgs)
 	}
 	p.registerOn(app)
+	// Gouri runtimes report page loads and destroyed windows, so rids follow
+	// the webview lifecycle like upstream's per-webview resource table.
+	if reg, ok := app.(ipc.WebviewResetRegistrar); ok {
+		reg.AddWebviewResetListener(p.CloseWebview)
+	}
 	return nil
 }
 
-// RegisterOnRouter binds the plugin:http|* commands on r.
+// RegisterOnRouter binds the plugin:http|* commands on r. A router has no
+// webview lifecycle: call HandlePageLoad from the app's OnPageLoad and
+// CloseWebview when a window closes, or rids outlive their page.
 func (p *Plugin) RegisterOnRouter(r *ipc.Router) error {
 	if r == nil {
 		return fmt.Errorf("%s: router must not be nil", plugin.ErrCodeInvalidArgs)
@@ -217,7 +224,8 @@ func (p *Plugin) remove(ctx context.Context, rid uint32, r *resource) {
 
 // CloseWebview cancels and drops every request and response of the webview
 // label. Upstream clears a webview's resource table when it navigates or is
-// destroyed; HandlePageLoad does this on navigation.
+// destroyed. Register(app) on a Gouri runtime calls it for both; with
+// RegisterOnRouter the host must call it (and HandlePageLoad) itself.
 func (p *Plugin) CloseWebview(label string) {
 	var closing []*resource
 	p.mu.Lock()

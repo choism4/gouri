@@ -448,3 +448,23 @@ func TestWebSocketIPLiteralFormsCannotBypassDeny(t *testing.T) {
 		t.Fatalf("a denied host reached the server: %v", srv.uris)
 	}
 }
+
+// localhost. and IPv4-mapped IPv6 are refused by a localhost/127.0.0.1 deny.
+func TestWebSocketLoopbackAliasesCannotBypassDeny(t *testing.T) {
+	srv := newServer(t, echo(t))
+	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+	s := newSink()
+	r := router(t, websocket.New(websocket.WithWindowEval(s.eval)), `{"identifier":"default","windows":["main"],"permissions":[
+	  {"identifier":"websocket:default","allow":[{"url":"ws://*:*"}],"deny":[{"url":"ws://localhost:*"},{"url":"ws://127.0.0.1:*"}]}]}`)
+	for _, host := range []string{"localhost.", "[::ffff:7f00:1]", "[::ffff:127.0.0.1]"} {
+		u := "ws://" + host + ":" + port + "/"
+		if resp := call(r, websocket.CmdConnect, map[string]any{"url": u, "onMessage": "__CHANNEL__:1"}); resp.OK || !strings.Contains(resp.Error, "url not allowed") {
+			t.Errorf("connect(%s) = %+v, want url not allowed", u, resp)
+		}
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if len(srv.uris) != 0 {
+		t.Fatalf("a denied loopback alias reached the server: %v", srv.uris)
+	}
+}
