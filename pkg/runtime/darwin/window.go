@@ -1003,6 +1003,28 @@ func (w *Window) emitDestroyed() {
 	}
 }
 
+// closeRequested runs the close-requested flow shared by the native close
+// button and App.CloseWindow (Tauri on_close_requested): the Go
+// OnWindowCloseRequested hook may block the close, tauri://close-requested is
+// emitted, and an active JS onCloseRequested listener takes over (it calls
+// destroy unless preventDefault was used). It reports whether the window may
+// close now.
+func (w *Window) closeRequested() bool {
+	if w.app != nil {
+		if cb := w.app.getOnWindowCloseRequested(); cb != nil {
+			allow := callBoolCallbackSafe(w.app.Logger(), "on_window_close_requested_panic", true, func() bool {
+				return cb(w.id)
+			})
+			if !allow {
+				w.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
+				return false
+			}
+		}
+	}
+	w.emitEvent("tauri://close-requested", nil)
+	return !w.jsCloseListener.Load()
+}
+
 // Close removes the WKScriptMessageHandler, closes the NSWindow, and releases Objective-C resources.
 func (w *Window) Close() error {
 	w.mu.Lock()
@@ -1851,21 +1873,7 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							if win == nil {
 								return
 							}
-							if win.app != nil {
-								if cb := win.app.getOnWindowCloseRequested(); cb != nil {
-									allow = callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
-										return cb(win.id)
-									})
-								}
-							}
-							if !allow {
-								win.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
-								return
-							}
-							win.emitEvent("tauri://close-requested", nil)
-							if win.jsCloseListener.Load() {
-								allow = false
-							}
+							allow = win.closeRequested()
 						})
 						return allow
 					},

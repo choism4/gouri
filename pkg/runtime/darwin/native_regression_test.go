@@ -41,8 +41,11 @@ func runNativeChild(name string) int {
 	defer runtime.UnlockOSThread()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
-	if name == "quit_before_run" {
+	switch name {
+	case "quit_before_run":
 		return runQuitBeforeRunChild(logger)
+	case "terminate":
+		return runTerminateChild(logger)
 	}
 	fn := nativeScenarios[name]
 	if fn == nil {
