@@ -407,6 +407,34 @@ func handleWKNavigationFailure(self, wv, errID pureobjc.ID) {
 	})
 }
 
+// openPanelRequest describes a file chooser request from <input type="file">.
+type openPanelRequest struct {
+	AllowsMultipleSelection bool
+	AllowsDirectories       bool
+	ParentWindow            pureobjc.ID
+}
+
+const nsModalResponseOK = 1
+
+// runOpenPanelOnMain presents a modal NSOpenPanel and returns the chosen NSURLs as
+// an NSArray, or 0 when the user cancels. It is a variable so tests can replace
+// the modal UI while still exercising WebKit's real file input path.
+var runOpenPanelOnMain = func(req openPanelRequest) pureobjc.ID {
+	// +[NSOpenPanel openPanel] returns nil when AppKit cannot reach the panel
+	// service (e.g. the app bundle was replaced while running); cancel then.
+	panel := pureobjc.ID(objc.Class("NSOpenPanel")).Send(objc.Sel("openPanel"))
+	if panel == 0 {
+		return 0
+	}
+	panel.Send(objc.Sel("setCanChooseFiles:"), true)
+	panel.Send(objc.Sel("setAllowsMultipleSelection:"), req.AllowsMultipleSelection)
+	panel.Send(objc.Sel("setCanChooseDirectories:"), req.AllowsDirectories)
+	if pureobjc.Send[int](panel, objc.Sel("runModal")) != nsModalResponseOK {
+		return 0
+	}
+	return panel.Send(objc.Sel("URLs"))
+}
+
 func callPageLoadSafe(app *App, cb core.PageLoadHandler, ev core.PageLoadEvent) {
 	defer func() {
 		if r := recover(); r != nil && app != nil {
@@ -442,6 +470,26 @@ func ensureUIDelegateClass() (pureobjc.Class, error) {
 			protocols,
 			nil,
 			[]pureobjc.MethodDef{
+				{
+					// <input type="file"> does nothing in WKWebView on macOS unless the UI
+					// delegate presents a panel (wry wry_web_view_ui_delegate.rs
+					// run_file_upload_panel).
+					Cmd: objc.Sel("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:"),
+					Fn: func(_self pureobjc.ID, _cmd pureobjc.SEL, wv pureobjc.ID, params pureobjc.ID, _frame pureobjc.ID, completionHandler pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							var urls pureobjc.ID
+							defer func() { invokeObjCBlock(completionHandler, uintptr(urls)) }()
+							req := openPanelRequest{
+								AllowsMultipleSelection: objc.RespondsToSelector(params, objc.Sel("allowsMultipleSelection")) && objc.SendBool(params, objc.Sel("allowsMultipleSelection")),
+								AllowsDirectories:       objc.RespondsToSelector(params, objc.Sel("allowsDirectories")) && objc.SendBool(params, objc.Sel("allowsDirectories")),
+							}
+							if wv != 0 {
+								req.ParentWindow = wv.Send(objc.Sel("window"))
+							}
+							urls = runOpenPanelOnMain(req)
+						})
+					},
+				},
 				{
 					Cmd: objc.Sel("webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:"),
 					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _wv pureobjc.ID, _cfg pureobjc.ID, navAction pureobjc.ID, _features pureobjc.ID) pureobjc.ID {
@@ -665,11 +713,32 @@ func defaultDownloadDestination(suggested string) string {
 	if base == "" || base == "." || base == "/" || base == ".." {
 		base = "download"
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || strings.TrimSpace(home) == "" {
-		return filepath.Join(os.TempDir(), base)
+	dir := os.TempDir()
+	if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+		dir = filepath.Join(home, "Downloads")
 	}
-	return filepath.Join(home, "Downloads", base)
+	return uniqueDownloadPath(dir, base)
+}
+
+// uniqueDownloadPath returns dir/base, or "name (n).ext" if that file exists.
+// WKDownload fails instead of overwriting an existing destination, so a second
+// download of the same file would otherwise always fail. Mirrors wry
+// download.rs (which follows WebView2's numbering).
+func uniqueDownloadPath(dir, base string) string {
+	candidate := filepath.Join(dir, base)
+	if _, err := os.Lstat(candidate); err != nil {
+		return candidate
+	}
+	stem, ext := base, ""
+	if i := strings.Index(base, "."); i > 0 {
+		stem, ext = base[:i], base[i:]
+	}
+	for n := 1; ; n++ {
+		candidate = filepath.Join(dir, fmt.Sprintf("%s (%d)%s", stem, n, ext))
+		if _, err := os.Lstat(candidate); err != nil {
+			return candidate
+		}
+	}
 }
 
 func extractScriptMessageCallerInfo(message pureobjc.ID) (origin string, pageURL string) {
