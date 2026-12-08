@@ -70,6 +70,8 @@ func (w *Window) Flag(flag string) (bool, error) {
 			w.mu.Lock()
 			v = !w.notMaximizable
 			w.mu.Unlock()
+		case windowFlagEnabled:
+			v = enabledOnMain(nsWin)
 		default:
 			flagErr = fmt.Errorf("darwin: unknown window flag %q", flag)
 		}
@@ -97,6 +99,11 @@ func (w *Window) SetFlag(flag string, value bool) error {
 	case windowFlagClosable:
 		return w.setStyleMaskBit(nsWindowStyleMaskClosable, value)
 	default:
+		if isBehaviourFlag(flag) {
+			return w.onMainSync(func(nsWin, _ pureobjc.ID) {
+				w.setBehaviourFlagOnMain(nsWin, flag, value)
+			})
+		}
 		return fmt.Errorf("darwin: window flag %q has no setter", flag)
 	}
 }

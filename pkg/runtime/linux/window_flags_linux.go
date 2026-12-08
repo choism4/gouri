@@ -126,6 +126,8 @@ func (w *Window) Flag(flag string) (bool, error) {
 		return maximizable, nil
 	case windowFlagMinimizable:
 		return minimizable, nil
+	case windowFlagEnabled:
+		return w.enabled()
 	}
 	syms := w.libs.windowFlags()
 	var get func(uintptr) int32
@@ -208,6 +210,9 @@ func (w *Window) SetFlag(flag string, value bool) error {
 		})
 		return err
 	default:
+		if isBehaviourFlag(flag) {
+			return w.setBehaviourFlag(flag, value)
+		}
 		return fmt.Errorf("linux: window flag %q has no setter", flag)
 	}
 }

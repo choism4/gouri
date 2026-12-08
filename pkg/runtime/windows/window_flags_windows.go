@@ -112,6 +112,8 @@ func (w *Window) Flag(flag string) (bool, error) {
 		return chrome.Minimizable, nil
 	case windowFlagClosable:
 		return closable, nil
+	case windowFlagEnabled:
+		return w.enabled(hwnd), nil
 	case windowFlagAlwaysOnTop:
 		var top bool
 		w.app.dispatchMainSync(func() {
@@ -146,6 +148,9 @@ func (w *Window) SetFlag(flag string, value bool) error {
 		}
 		return nil
 	default:
+		if isBehaviourFlag(flag) {
+			return w.setBehaviourFlag(flag, value)
+		}
 		return fmt.Errorf("windows: window flag %q has no setter", flag)
 	}
 }

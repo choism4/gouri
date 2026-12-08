@@ -96,6 +96,14 @@ export declare class Window {
   setMaximizable(maximizable: boolean): Promise<void>;
   setMinimizable(minimizable: boolean): Promise<void>;
   setClosable(closable: boolean): Promise<void>;
+  isEnabled(): Promise<boolean>;
+  setEnabled(enabled: boolean): Promise<void>;
+  setFocusable(focusable: boolean): Promise<void>;
+  setAlwaysOnBottom(alwaysOnBottom: boolean): Promise<void>;
+  setIgnoreCursorEvents(ignore: boolean): Promise<void>;
+  setContentProtected(protected_: boolean): Promise<void>;
+  setSkipTaskbar(skip: boolean): Promise<void>;
+  setVisibleOnAllWorkspaces(visible: boolean): Promise<void>;
   setAlwaysOnTop(alwaysOnTop: boolean): Promise<void>;
   setDecorations(decorations: boolean): Promise<void>;
   startDragging(): Promise<void>;
