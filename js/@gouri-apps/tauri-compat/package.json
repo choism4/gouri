@@ -151,6 +151,11 @@
       "types": "./plugin-upload.d.ts",
       "import": "./plugin-upload.js",
       "default": "./plugin-upload.js"
+    },
+    "./plugin-http": {
+      "types": "./plugin-http.d.ts",
+      "import": "./plugin-http.js",
+      "default": "./plugin-http.js"
     }
   },
   "typesVersions": {
@@ -182,7 +187,8 @@
       "plugin-sql": ["./plugin-sql.d.ts"],
       "plugin-log": ["./plugin-log.d.ts"],
       "plugin-store": ["./plugin-store.d.ts"],
-      "plugin-upload": ["./plugin-upload.d.ts"]
+      "plugin-upload": ["./plugin-upload.d.ts"],
+      "plugin-http": ["./plugin-http.d.ts"]
     }
   },
   "scripts": {
