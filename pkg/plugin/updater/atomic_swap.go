@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // SwapOption configures atomic .app bundle installation and relaunch behavior.
@@ -23,7 +25,15 @@ type SwapOption func(*swapConfig)
 type swapConfig struct {
 	backupSuffix   string
 	renameFunc     func(oldpath, newpath string) error
+	customRename   bool
 	relaunchRunner func(targetApp string, currentPID int) error
+
+	// The fields below are fixed in production and replaced by tests.
+	swapFunc         func(staged, target string) error
+	privilegedRunner func(shellCommand string) error
+	swapTool         string   // shell words that swap argv[1] and argv[2], printing swapped/failed
+	tempDirs         []string // preferred staging roots, before the target's parent
+	homeDir          string
 }
 
 // WithBackupSuffix overrides the backup suffix appended to targetApp during atomic swap.
@@ -36,12 +46,14 @@ func WithBackupSuffix(suffix string) SwapOption {
 	}
 }
 
-// WithRenameFunc injects a custom rename function (defaults to os.Rename).
-// Primarily useful for testing rollback paths cleanly.
+// WithRenameFunc injects a custom rename function (defaults to os.Rename). It replaces
+// the whole move strategy: the atomic swap is skipped and the bundle is moved with two
+// renames. Primarily useful for testing rollback paths cleanly.
 func WithRenameFunc(fn func(oldpath, newpath string) error) SwapOption {
 	return func(c *swapConfig) {
 		if fn != nil {
 			c.renameFunc = fn
+			c.customRename = true
 		}
 	}
 }
@@ -56,10 +68,16 @@ func WithRelaunchRunner(fn func(targetApp string, currentPID int) error) SwapOpt
 }
 
 func buildSwapConfig(opts []SwapOption) swapConfig {
+	home, _ := os.UserHomeDir()
 	cfg := swapConfig{
-		backupSuffix:   fmt.Sprintf(".bak.%d", os.Getpid()),
-		renameFunc:     os.Rename,
-		relaunchRunner: defaultRelaunchRunner,
+		backupSuffix:     fmt.Sprintf(".bak.%d", os.Getpid()),
+		renameFunc:       os.Rename,
+		relaunchRunner:   defaultRelaunchRunner,
+		swapFunc:         swapPaths,
+		privilegedRunner: runPrivilegedShell,
+		swapTool:         "/usr/bin/osascript -l JavaScript -e " + shQuote(swapBundleJXA),
+		tempDirs:         []string{os.TempDir()},
+		homeDir:          home,
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -70,12 +88,18 @@ func buildSwapConfig(opts []SwapOption) swapConfig {
 }
 
 // InstallBundle extracts an update archive (.tar.gz or .zip) containing a macOS .app
-// bundle into a staging directory on the same filesystem as targetApp, then performs
-// an atomic swap with automatic rollback on failure:
+// bundle and puts it in place of targetApp the way the Tauri updater does:
 //
-//  1. targetApp -> targetApp.bak.<pid>
-//  2. staged.app -> targetApp
-//  3. on error: restore backup cleanly; on success: remove backup.
+//  1. The archive is staged on the same volume as targetApp (the system temp dir when it
+//     is there, otherwise next to targetApp), so the bundle can be moved with renames.
+//  2. The bundles are exchanged atomically (renamex_np RENAME_SWAP) where the file
+//     system supports it, else moved with two renames and rolled back on failure.
+//  3. If that is not permitted (e.g. /Applications owned by root), the same swap or
+//     moves run with administrator privileges after the system authentication prompt.
+//
+// If a failed install leaves the previous app away from targetApp, it is kept as
+// "<name> (previous version).app" (next to targetApp, or in the home folder) and the
+// error says where.
 func InstallBundle(archivePath, targetApp string, opts ...SwapOption) error {
 	archivePath = filepath.Clean(strings.TrimSpace(archivePath))
 	targetApp = filepath.Clean(strings.TrimSpace(targetApp))
@@ -92,52 +116,189 @@ func InstallBundle(archivePath, targetApp string, opts ...SwapOption) error {
 		return fmt.Errorf("updater: ensure target parent dir %q: %w", parentDir, err)
 	}
 
-	// Stage on the exact same parent directory/filesystem so os.Rename is atomic.
-	stagingDir, err := os.MkdirTemp(parentDir, ".gouri-update-stage-*")
-	if err != nil {
-		return fmt.Errorf("updater: create same-fs staging dir: %w", err)
+	hadTarget := false
+	if _, err := os.Lstat(targetApp); err == nil {
+		hadTarget = true
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("updater: stat target bundle %q: %w", targetApp, err)
 	}
-	defer os.RemoveAll(stagingDir)
+
+	stagingRoot, err := chooseStagingRoot(targetApp, hadTarget, cfg.tempDirs)
+	if err != nil {
+		return err
+	}
+	stagingDir, err := os.MkdirTemp(stagingRoot, ".gouri-update-stage-*")
+	if err != nil {
+		return fmt.Errorf("updater: create staging dir on the target's volume: %w", err)
+	}
+	keepStaging := false
+	defer func() {
+		if !keepStaging {
+			_ = os.RemoveAll(stagingDir)
+		}
+	}()
 
 	if err := extractUpdateArchive(archivePath, stagingDir); err != nil {
 		return fmt.Errorf("updater: extract update archive %q: %w", archivePath, err)
 	}
-
 	stagedApp, err := findExtractedAppBundle(stagingDir)
 	if err != nil {
 		return fmt.Errorf("updater: locate .app bundle in archive: %w", err)
 	}
 
-	backupPath := targetApp + cfg.backupSuffix
-	if _, err := os.Lstat(backupPath); err == nil {
-		if rmErr := os.RemoveAll(backupPath); rmErr != nil {
-			return fmt.Errorf("updater: clean stale backup %q: %w", backupPath, rmErr)
+	if !hadTarget {
+		if err := cfg.renameFunc(stagedApp, targetApp); err != nil {
+			return fmt.Errorf("updater: move staged bundle into %q: %w", targetApp, err)
+		}
+		touchBundle(targetApp)
+		return nil
+	}
+
+	var moveErr error
+	if !cfg.customRename {
+		moveErr = cfg.swapFunc(stagedApp, targetApp)
+		if moveErr == nil {
+			// stagedApp now holds the previous app; the deferred cleanup removes it.
+			touchBundle(targetApp)
+			return nil
+		}
+	}
+	if cfg.customRename || !errors.Is(moveErr, fs.ErrPermission) {
+		moveErr = replaceBundle(cfg, targetApp, stagedApp, targetApp+cfg.backupSuffix)
+		if moveErr == nil {
+			touchBundle(targetApp)
+			return nil
+		}
+		if !errors.Is(moveErr, fs.ErrPermission) {
+			return moveErr
 		}
 	}
 
-	hadTarget := false
-	if _, err := os.Lstat(targetApp); err == nil {
-		hadTarget = true
-		if err := cfg.renameFunc(targetApp, backupPath); err != nil {
-			return fmt.Errorf("updater: move existing bundle to backup %q: %w", backupPath, err)
+	// Not permitted: repeat the swap (or the moves) with administrator privileges. The
+	// previous app is only deleted once the new one is in place.
+	backup := filepath.Join(stagingDir, "previous-"+filepath.Base(targetApp))
+	cmd := privilegedInstallCommand(cfg.swapTool, targetApp, stagedApp, backup)
+	if err := cfg.privilegedRunner(cmd); err != nil {
+		if kept := keepBackupIfNotRestored(targetApp, backup, cfg.homeDir); kept != "" {
+			keepStaging = kept == backup
+			return fmt.Errorf("updater: installing %q with administrator privileges failed (%v); the previous app was not restored and is kept at %q", targetApp, err, kept)
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("updater: stat target bundle %q: %w", targetApp, err)
+		return fmt.Errorf("updater: %q is not writable (%v) and installing with administrator privileges failed: %w", targetApp, moveErr, err)
 	}
-
-	if err := cfg.renameFunc(stagedApp, targetApp); err != nil {
-		if hadTarget {
-			if restoreErr := os.Rename(backupPath, targetApp); restoreErr != nil {
-				return fmt.Errorf("updater: swap staged bundle into %q failed (%w); rollback from %q also failed: %v", targetApp, err, backupPath, restoreErr)
-			}
-		}
-		return fmt.Errorf("updater: swap staged bundle into %q failed (rolled back): %w", targetApp, err)
-	}
-
-	if hadTarget {
-		_ = os.RemoveAll(backupPath)
-	}
+	touchBundle(targetApp)
 	return nil
+}
+
+// replaceBundle moves staged into target with two renames, keeping target at backup
+// until the second rename has succeeded and restoring it if it fails.
+func replaceBundle(cfg swapConfig, target, staged, backup string) error {
+	if _, err := os.Lstat(backup); err == nil {
+		if rmErr := os.RemoveAll(backup); rmErr != nil {
+			return fmt.Errorf("updater: clean stale backup %q: %w", backup, rmErr)
+		}
+	}
+	if err := cfg.renameFunc(target, backup); err != nil {
+		return fmt.Errorf("updater: move existing bundle to backup %q: %w", backup, err)
+	}
+	if err := cfg.renameFunc(staged, target); err != nil {
+		if restoreErr := os.Rename(backup, target); restoreErr != nil {
+			return fmt.Errorf("updater: swap staged bundle into %q failed (%w); rollback from %q also failed: %v", target, err, backup, restoreErr)
+		}
+		return fmt.Errorf("updater: swap staged bundle into %q failed (rolled back): %w", target, err)
+	}
+	_ = os.RemoveAll(backup)
+	return nil
+}
+
+// chooseStagingRoot picks where to extract the update: the first of tempDirs on the
+// same volume as targetApp, else targetApp's parent. Renames only work within one
+// volume, so it refuses rather than fail after the current app has been moved away.
+func chooseStagingRoot(targetApp string, hadTarget bool, tempDirs []string) (string, error) {
+	parent := filepath.Dir(targetApp)
+	ref := parent
+	if hadTarget {
+		ref = targetApp
+	}
+	dev, ok := deviceOf(ref, !hadTarget)
+	if !ok {
+		return "", fmt.Errorf("updater: cannot read the volume of %q", ref)
+	}
+	for _, dir := range append(append([]string(nil), tempDirs...), parent) {
+		if dir == "" {
+			continue
+		}
+		if d, ok := deviceOf(dir, true); ok && d == dev {
+			return dir, nil
+		}
+	}
+	return "", fmt.Errorf("updater: no staging directory on the same volume as %q", targetApp)
+}
+
+// touchBundle updates the bundle's modification time so Launch Services and Finder
+// pick up the new version, as the Tauri updater does with touch(1).
+func touchBundle(path string) {
+	now := time.Now()
+	_ = os.Chtimes(path, now, now)
+}
+
+// keepBackupIfNotRestored returns where the previous app is when a failed install left
+// it away from target ("" when target exists or there is no backup). backup usually sits
+// in the system temp dir, which macOS empties on its own, so it is moved next to target,
+// or into fallbackDir, as "<name> (previous version).app". If neither works, backup is
+// returned and must be kept.
+func keepBackupIfNotRestored(target, backup, fallbackDir string) string {
+	if _, err := os.Lstat(target); err == nil {
+		return ""
+	}
+	if _, err := os.Lstat(backup); err != nil {
+		return ""
+	}
+	ext := filepath.Ext(target)
+	name := strings.TrimSuffix(filepath.Base(target), ext) + " (previous version)" + ext
+	for _, dir := range []string{filepath.Dir(target), fallbackDir} {
+		if dir == "" {
+			continue
+		}
+		kept := filepath.Join(dir, name)
+		// rename replaces an empty directory, so never move onto anything already there.
+		if _, err := os.Lstat(kept); err == nil {
+			continue
+		}
+		if os.Rename(backup, kept) == nil {
+			return kept
+		}
+	}
+	return backup
+}
+
+// swapBundleJXA exchanges argv[0] and argv[1] like swapPaths, for the privileged
+// install: the shell has no command for the swap, but osascript running JavaScript for
+// Automation can call renamex_np (2 is RENAME_SWAP). It prints "swapped" or "failed",
+// so a swap that did not happen can be told from an osascript failure.
+const swapBundleJXA = `function run(argv) {
+  ObjC.import("stdio");
+  return $.renamex_np(argv[0], argv[1], 2) === 0 ? "swapped" : "failed";
+}`
+
+// privilegedInstallCommand is the shell command run with administrator privileges: the
+// swap where the file system supports it, else the moves of replaceBundle, deleting the
+// previous app only once the new one is in place. The moves only run once the swap is
+// known not to have happened, since after a swap they would put the previous app back.
+func privilegedInstallCommand(swapTool, target, staged, backup string) string {
+	t, st, b := shQuote(target), shQuote(staged), shQuote(backup)
+	return fmt.Sprintf(`case "$(%s %s %s 2>/dev/null)" in swapped) rm -rf %s;; failed) mv -f %s %s && { mv -f %s %s || { mv -f %s %s; exit 1; }; } && rm -rf %s;; *) exit 1;; esac`,
+		swapTool, st, t, st, t, b, st, t, b, t, b)
+}
+
+// shQuote quotes s as a single sh word, whatever characters it holds.
+func shQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// appleScriptString quotes s as an AppleScript string literal.
+func appleScriptString(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
 }
 
 // InstallAndRelaunch performs InstallBundle followed by scheduling a detached relaunch
