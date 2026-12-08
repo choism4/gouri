@@ -48,9 +48,11 @@
       });
       return;
     } else if (p.op === "destroy") {
-      T.invoke("plugin:window|destroy", { label: label })
-        .catch(function (err) { obs("error.destroy", { message: String(err) }); });
-      data = { ok: true };
+      // Reply first: once the window is destroyed its page can no longer answer.
+      reply(p.id, { ok: true }).then(function () {
+        return T.invoke("plugin:window|destroy", { label: label });
+      }).catch(function (err) { obs("error.destroy", { message: String(err) }); });
+      return;
     } else if (p.op === "state") {
       data = { hasFocus: document.hasFocus(), href: location.href };
     } else {

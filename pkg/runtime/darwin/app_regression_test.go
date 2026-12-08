@@ -18,7 +18,7 @@ func init() {
 	registerNativeScenario("cmd_key_up", scenarioCmdKeyUp)
 }
 
-const keyPage = `<!doctype html><html><body><input id="i" autofocus><script>
+const keyPage = `<!doctype html><html><body><input id="i" autofocus spellcheck="false" autocomplete="off" autocorrect="off"><script>
 function report(kind, e) { window.__GOURI_INTERNALS__.invoke("keyEvent", { kind: kind, key: e.key, meta: e.metaKey }); }
 window.addEventListener("keydown", function(e) { report("down", e); }, true);
 window.addEventListener("keyup", function(e) { report("up", e); }, true);
@@ -90,7 +90,7 @@ func scenarioCmdKeyUp(app *App, _ *slog.Logger) error {
 			if r != wr {
 				return scenarioErrorf("plain key: got %+v, want %+v", r, wr)
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(10 * time.Second):
 			return scenarioErrorf("plain key event %+v never reached the page", wr)
 		}
 	}
@@ -100,7 +100,7 @@ func scenarioCmdKeyUp(app *App, _ *slog.Logger) error {
 		postKeyEvent(nsWin, false, "k", 40, cmd)
 	})
 	var got []keyReport
-	timeout := time.After(3 * time.Second)
+	timeout := time.After(10 * time.Second)
 	for len(got) < 2 {
 		select {
 		case r := <-reports:

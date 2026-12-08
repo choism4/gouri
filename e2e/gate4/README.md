@@ -149,10 +149,12 @@ to OS input coordinates without trusting the runtime's window-metric getters
 ## CI
 
 `.github/workflows/ci.yml` sets `GOURI_GUI_TESTS=1` and runs Gate 4 on macOS,
-`windows-latest` and `ubuntu-latest`. The macOS runner for Gate 4 and the
-v0.4.0 canary is named once, in the workflow's `runners` job (currently
-`macos-15-intel`, because hosted arm64 capacity is short; the `verify` job
-keeps `macos-latest` for arm64 coverage):
+`windows-latest` and `ubuntu-latest`. The macOS runners are named once, in the
+workflow's `runners` job. `MACOS` (currently `macos-15-intel`, because hosted
+arm64 capacity is short) runs every macOS job that gates pull requests. Pushes
+to main, the daily schedule and manual runs also run verify and Gate 4 on
+`MACOS_ARM64` (`macos-latest`). Those runs gate no PR, and a failure there turns
+them red, so `darwin/arm64` known failures are still checked:
 
 * **macOS**: `ci/macos-grant-input.sh` adds Accessibility and PostEvent rows for
   the harness binary to the TCC databases (GitHub runners have SIP disabled).
