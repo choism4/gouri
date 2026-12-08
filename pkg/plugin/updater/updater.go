@@ -17,7 +17,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	goruntime "runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -316,8 +315,10 @@ type pendingUpdate struct {
 	requireSignedVersion bool
 	artifactPath         string
 	downloaded           bool
-	verified             bool
-	installed            bool
+	// verified reports that the artifact's Minisign signature was checked; it is
+	// false only for downloads accepted under WithoutSignatureVerification.
+	verified  bool
+	installed bool
 }
 
 // Plugin exposes generic release checking, downloading, Minisign Ed25519 & SHA-256
@@ -707,7 +708,7 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 		}
 		cur.artifactPath = artifactPath
 		cur.downloaded = true
-		cur.verified = true
+		cur.verified = pubKey != ""
 	}
 	p.mu.Unlock()
 
@@ -729,6 +730,7 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	artifactPath := entry.artifactPath
 	downloaded := entry.downloaded
 	cmp := entry.comparator
+	verified := entry.verified
 	info := entry.info
 	installer := p.installer
 	p.mu.Unlock()
@@ -743,7 +745,13 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 		return fmt.Errorf("%s: downloaded artifact missing: %w", plugin.ErrCodeNotFound, err)
 	}
 	if installer == nil {
-		installer = defaultInstaller()
+		if !verified {
+			// WithoutSignatureVerification is only for embedders whose installer checks
+			// authenticity itself; the built-in installer would replace the running app
+			// with an archive nobody verified.
+			return fmt.Errorf("%s: update %q was downloaded without signature verification; the built-in installer only installs signed updates (provide updater.WithInstaller that verifies the artifact)", plugin.ErrCodeUnsupported, info.Version)
+		}
+		installer = defaultInstallerFunc()
 	}
 	if installer == nil {
 		return fmt.Errorf("%s: no update installer configured for this platform (use updater.WithInstaller)", plugin.ErrCodeUnsupported)
@@ -760,11 +768,14 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	return nil
 }
 
+// defaultInstallerFunc is defaultInstaller; tests replace it.
+var defaultInstallerFunc = defaultInstaller
+
 // defaultInstaller mirrors Tauri's macOS updater, which replaces the running .app
 // bundle in place (the app relaunches via process.relaunch()). Elsewhere, or when not
 // running from a bundle, there is no safe default and Install reports an error.
 func defaultInstaller() InstallerFunc {
-	if goruntime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" {
 		return nil
 	}
 	bundle := CurrentAppBundlePath()
