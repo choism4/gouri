@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#ffffff" />
   <meta name="color-scheme" content="light" />
-  <title>Gouri v0.3.0 — Pure Go Desktop Runtime (Zero Cgo)</title>
-  <meta name="description" content="Gouri v0.3.0: Ship native desktop apps in Pure Go with CGO_ENABLED=0 across macOS, Windows, and Linux. Up to 59.1x faster release builds, up to 708x smaller 20-worktree cache, and Tauri v2 superset parity." />
+  <title>Gouri v0.4.0 — Pure Go Desktop Runtime (Zero Cgo)</title>
+  <meta name="description" content="Gouri v0.4.0: Ship native desktop apps in Pure Go with CGO_ENABLED=0 across macOS, Windows, and Linux. Per-window/per-origin IPC capabilities, 3-OS WebView hooks, auto-CSP, and up to 59.1x faster release builds." />
   <link rel="canonical" href="https://choism4.github.io/gouri/" />
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
   <link rel="alternate icon" type="image/png" href="assets/logo.png" />
@@ -19,16 +19,16 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Gouri" />
   <meta property="og:url" content="https://choism4.github.io/gouri/" />
-  <meta property="og:title" content="Gouri v0.3.0 — Pure Go Desktop Runtime (Zero Cgo)" />
-  <meta property="og:description" content="Up to 708x smaller 20-worktree cache, up to 59.1x faster release builds, and 4 verifiable public MIT Tauri v2 migrations with 0 frontend edits across macOS, Windows, and Linux." />
+  <meta property="og:title" content="Gouri v0.4.0 — Pure Go Desktop Runtime (Zero Cgo)" />
+  <meta property="og:description" content="Per-window IPC capability isolation, 3-OS WebView hooks, up to 708x smaller 20-worktree cache, and 4 public MIT showcases upgraded to v0.4.0 across macOS, Windows, and Linux." />
   <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Gouri v0.3.0 — Pure Go Desktop Runtime (Zero Cgo)" />
-  <meta name="twitter:description" content="Pure Go desktop runtime (CGO_ENABLED=0) with 3-OS Tauri v2 superset parity across macOS WKWebView, Windows WebView2, and Linux WebKitGTK." />
+  <meta name="twitter:title" content="Gouri v0.4.0 — Pure Go Desktop Runtime (Zero Cgo)" />
+  <meta name="twitter:description" content="Pure Go desktop runtime (CGO_ENABLED=0) v0.4.0 with per-window IPC capabilities, 3-OS WebView hooks, auto-CSP, and Tauri v2 superset parity." />
   <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
 
   <style>
@@ -973,6 +973,33 @@
       gap: 10px;
     }
 
+    .showcase-v040-note {
+      margin-top: 24px;
+      padding: 18px 22px;
+      border-radius: var(--radius-card);
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--go-blue);
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--ink-muted);
+    }
+
+    .showcase-v040-note strong {
+      color: var(--ink);
+    }
+
+    .showcase-v040-note code {
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+
     .link-subtle {
       font-family: var(--font-mono);
       font-size: 12px;
@@ -1234,18 +1261,18 @@
         <div>
           <div class="hero-pill">
             <span class="dot" aria-hidden="true"></span>
-            <span>v0.3.0 &middot; CGO_ENABLED=0 &middot; macOS, Windows, Linux</span>
+            <span>v0.4.0 &middot; CGO_ENABLED=0 &middot; macOS, Windows, Linux</span>
           </div>
           <h1>Ship desktop apps in Pure Go, <span class="accent">not target/.</span></h1>
           <p class="hero-sub">
-            Zero Cgo, one shared 185 MB GOCACHE across parallel worktrees, raw <code>gouri://</code> binary streaming, and sub-second WebView <code>--smoke-test</code>.
+            Zero Cgo, one shared 185 MB GOCACHE across parallel worktrees, per-window IPC capabilities, raw <code>gouri://</code> binary streaming, and sub-second WebView <code>--smoke-test</code>.
           </p>
 
           <div class="install-box" aria-label="Install Gouri">
             <div class="install-tabs" role="tablist">
               <button class="install-tab" role="tab" aria-selected="true" data-cmd="brew install choism4/tap/gouri">Homebrew</button>
               <button class="install-tab" role="tab" aria-selected="false" data-cmd="curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh">curl | sh</button>
-              <button class="install-tab" role="tab" aria-selected="false" data-cmd="CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.3.0">go install</button>
+              <button class="install-tab" role="tab" aria-selected="false" data-cmd="CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.0">go install</button>
             </div>
             <div class="install-cmd-row">
               <pre class="install-cmd" id="install-cmd-text">brew install choism4/tap/gouri</pre>
@@ -1371,14 +1398,14 @@
       <div class="container">
         <div class="section-head">
           <h2>Public verifiable migrations (clone &amp; verify)</h2>
-          <p>4 real open-source MIT Tauri v2 apps &mdash; over 181k combined GitHub stars &mdash; migrated onto Gouri <code>v0.3.0</code> with <strong>0 lines changed in <code>src/</code></strong> and measured side by side on Apple M4 Pro (unthrottled 12-core).</p>
+          <p>4 real open-source MIT Tauri v2 apps &mdash; over 181k combined GitHub stars &mdash; migrated with <strong>0 lines changed in <code>src/</code></strong>, measured on Apple M4 Pro (unthrottled 12-core), and upgraded to Gouri <code>v0.4.0</code> with 3-OS <code>CGO_ENABLED=0</code> compilation and per-window capability boundaries verified.</p>
         </div>
 
         <div class="compare-card" aria-label="4-app Apple M4 Pro benchmark comparison">
           <div class="compare-head">
             <div>
               <h3 class="compare-title">Apple M4 Pro Side-by-Side Comparison</h3>
-              <p class="compare-sub">Rust Tauri v2 baseline (terracotta) vs Gouri <code>v0.3.0</code> Pure Go (blue) across all 4 public MIT repos</p>
+              <p class="compare-sub">Rust Tauri v2 baseline (terracotta) vs Gouri Pure Go (blue) across all 4 public MIT repos (upgraded to <code>v0.4.0</code>)</p>
             </div>
             <div class="compare-tabs" role="tablist" aria-label="Benchmark metric selector">
               <button type="button" class="compare-tab" role="tab" aria-selected="true" data-metric="cache">20-Worktree Cache</button>
@@ -1469,7 +1496,7 @@
         <div class="showcase-stack">
           <article class="showcase-card">
             <div class="showcase-shot">
-              <img src="assets/cc-switch-gouri-live.png" alt="CC Switch running live on macOS WKWebView with Gouri v0.3.0" loading="lazy" />
+              <img src="assets/cc-switch-gouri-live.png" alt="CC Switch running live on macOS WKWebView with Gouri" loading="lazy" />
             </div>
             <div class="showcase-body">
               <div class="showcase-top">
@@ -1477,6 +1504,7 @@
                 <div class="showcase-badges">
                   <span class="stars-pill">farion1231/cc-switch &middot; 160k&#9733; MIT</span>
                   <span class="arch-pill">Rung 2 &middot; Pure Go Shell + Zero-Tauri cdylib</span>
+                  <span class="arch-pill">v0.4.0 &middot; 3-OS + Capabilities</span>
                 </div>
               </div>
               <p class="showcase-desc">
@@ -1513,7 +1541,7 @@
 
           <article class="showcase-card">
             <div class="showcase-shot">
-              <img src="assets/open-pencil-gouri-live.png" alt="OpenPencil running live on macOS WKWebView with Pure Go Gouri v0.3.0" loading="lazy" />
+              <img src="assets/open-pencil-gouri-live.png" alt="OpenPencil running live on macOS WKWebView with Pure Go Gouri" loading="lazy" />
             </div>
             <div class="showcase-body">
               <div class="showcase-top">
@@ -1521,6 +1549,7 @@
                 <div class="showcase-badges">
                   <span class="stars-pill">open-pencil/open-pencil &middot; 10.4k&#9733; MIT</span>
                   <span class="arch-pill">100% Pure Go &middot; CGO_ENABLED=0</span>
+                  <span class="arch-pill">v0.4.0 &middot; 3-OS + Capabilities</span>
                 </div>
               </div>
               <p class="showcase-desc">
@@ -1565,6 +1594,7 @@
                 <div class="showcase-badges">
                   <span class="stars-pill">Abdenasser/neohtop &middot; 9.6k&#9733; MIT</span>
                   <span class="arch-pill">100% Pure Go &middot; CGO_ENABLED=0</span>
+                  <span class="arch-pill">v0.4.0 &middot; 3-OS + Capabilities</span>
                 </div>
               </div>
               <p class="showcase-desc">
@@ -1609,6 +1639,7 @@
                 <div class="showcase-badges">
                   <span class="stars-pill">berbicanes/apiark &middot; 1.3k&#9733; MIT</span>
                   <span class="arch-pill">100% Pure Go &middot; CGO_ENABLED=0</span>
+                  <span class="arch-pill">v0.4.0 &middot; 3-OS + Capabilities</span>
                 </div>
               </div>
               <p class="showcase-desc">
@@ -1642,6 +1673,11 @@
               </div>
             </div>
           </article>
+        </div>
+
+        <div class="showcase-v040-note">
+          <strong>All 4 public MIT showcases upgraded to Gouri <code>v0.4.0</code>:</strong>
+          <code>cc-switch-gouri</code> (160k&#9733;), <code>open-pencil-gouri</code> (10.4k&#9733;), <code>neohtop-gouri</code> (9.6k&#9733;), and <code>apiark-gouri</code> (1.3k&#9733;) are upgraded to <code>v0.4.0</code> with <strong>3-OS <code>CGO_ENABLED=0</code> compilation</strong> (<code>darwin</code>, <code>windows</code>, <code>linux</code>) and <strong>per-window capability boundaries</strong> (<code>DisableIPC</code> + <code>IPCPolicy</code>) verified. Build and cache timings above reflect Apple M4 Pro measurements.
         </div>
       </div>
     </section>
@@ -1679,27 +1715,35 @@
         <div class="calc-card" style="margin-top: 24px;">
           <div class="calc-head" style="margin-bottom: 4px;">
             <div>
-              <h3 class="calc-title">Gouri v0.3.0 &middot; 3-OS Tauri v2 Superset Parity</h3>
+              <h3 class="calc-title">Gouri v0.4.0 &middot; 3-OS Capabilities, WebView Hooks &amp; Tauri v2 Parity</h3>
               <p class="calc-sub">Gouri runtime core: <code>Go stdlib + ebitengine/purego</code> (1 external dep) &middot; real-hardware verified on macOS, Windows &amp; Linux</p>
             </div>
-            <span class="wt-badge">v0.3.0 &middot; 0 src/ edits</span>
+            <span class="wt-badge">v0.4.0 &middot; 0 src/ edits</span>
           </div>
           <div class="parity-grid">
             <div class="parity-item">
-              <h4>3-OS Lifecycle, Drag-Drop &amp; Multi-Window</h4>
-              <p>Multi-window management, <code>OnWindowCloseRequested</code> / <code>OnExitRequested</code> / <code>OnOpenURLs</code> / <code>OnReopen</code>, native <code>tauri://drag-drop</code>, focus/resize/move events, <code>setZoom</code>, and full <code>plugin:window|*</code> geometry &amp; theme controls.</p>
+              <h4>Per-Window &amp; Per-Origin IPC Capabilities &amp; Auto-CSP</h4>
+              <p>Isolate external windows with <code>DisableIPC</code> and fail-closed <code>IPCPolicy</code> (window globs, <code>AllowedOrigins</code>, <code>AllowedCommands</code>, <code>DeniedCommands</code>, <code>DefaultDeny</code>) at bridge injection and <code>Router</code> dispatch, plus automatic <code>Content-Security-Policy</code> headers from <code>app.security.csp</code> on <code>gouri://</code> assets.</p>
             </div>
             <div class="parity-item">
-              <h4>Desktop Shell &amp; System Plugins</h4>
-              <p>Built-in Zero-Cgo <code>tray</code>, <code>menu</code>, <code>global-shortcut</code>, <code>autostart</code>, <code>window-state</code>, <code>deep-link</code>, <code>os</code>, <code>log</code>, <code>notification</code>, and <code>single-instance</code> with matching <code>@gouri-apps/tauri-compat</code> shims.</p>
+              <h4>3-OS WebView Hooks (Navigation, UA, PageLoad, Download)</h4>
+              <p>Uniform <code>OnNavigation</code>, per-app and per-window custom <code>UserAgent</code>, <code>OnPageLoad</code> (<code>started</code>/<code>finished</code>/<code>failed</code>), and <code>OnDownload</code> interception/destination hooks across <code>WKWebView</code>, <code>WebView2</code>, and <code>WebKitGTK</code>.</p>
             </div>
             <div class="parity-item">
-              <h4>Storage, Watching &amp; Binary Streaming</h4>
-              <p>Scoped <code>fs</code> with recursive/debounced/immediate file watching (<code>watch</code> / <code>watchImmediate</code>), Zero-Cgo <code>sql</code> over Go <code>database/sql</code>, typed <code>ipc.Channel&lt;T&gt;</code>, and raw <code>gouri://</code> HTTP 206 binary streaming.</p>
+              <h4>Cross-Window <code>event.emit()</code> &amp; Sync Close Guard</h4>
+              <p>Broadcast events across all windows with <code>event.emit()</code> / <code>emitTo()</code> via <code>plugin:event|*</code>, and intercept window close synchronously with <code>onCloseRequested</code> <code>preventDefault()</code> wired to <code>OnWindowCloseRequested</code> alongside <code>OnExitRequested</code> and <code>tauri://drag-drop</code>.</p>
             </div>
             <div class="parity-item">
-              <h4>Signing, Auto-Update &amp; Distribution</h4>
-              <p>Built-in <code>updater</code> with Minisign Ed25519 signature verification and atomic <code>.app</code> replacement, plus <code>gouri build</code> macOS Hardened Runtime signing, notarization, and DMG packaging.</p>
+              <h4>Declarative <code>WindowOptions</code>, Vibrancy &amp; Menu Checkmarks</h4>
+              <p>Configure <code>Vibrancy</code>, <code>TrafficLightPosition</code>, <code>Decorations</code>, <code>Shadow</code>, <code>Maximizable</code>, <code>Minimizable</code>, <code>Center</code>, <code>Theme</code>, <code>AlwaysOnTop</code>, and <code>SkipTaskbar</code> declaratively, plus <code>MenuItem.Checked</code> checkmarks, <code>tray</code>, and <code>global-shortcut</code>.</p>
+            </div>
+            <div class="parity-item">
+              <h4>Real 3-OS Opener, Clipboard, Shell &amp; Notification</h4>
+              <p>Built-in <code>@tauri-apps/plugin-opener</code> (<code>openUrl</code>, <code>openPath</code>, <code>revealItemInDir</code>), real 3-OS <code>clipboard</code> (<code>NSPasteboard</code>, Win32 <code>user32.dll</code>, Wayland/X11), <code>shell</code> (<code>open</code>, <code>ShellExecuteW</code>, <code>xdg-open</code>), and native <code>notification</code> (macOS, Windows Toast, Linux <code>notify-send</code>/D-Bus).</p>
+            </div>
+            <div class="parity-item">
+              <h4>Storage, Watching, Streaming &amp; Auto-Update</h4>
+              <p>Scoped <code>fs</code> with recursive/debounced/immediate file watching, Zero-Cgo <code>sql</code> (<code>database/sql</code>), typed <code>ipc.Channel&lt;T&gt;</code>, raw <code>gouri://</code> HTTP 206 binary streaming, Minisign Ed25519 <code>updater</code>, and Hardened Runtime signing/notarization/DMG.</p>
             </div>
           </div>
         </div>
@@ -1725,7 +1769,7 @@
           <p>Star Gouri on GitHub to follow Zero-Cgo Pure Go desktop releases, verifiable benchmarks, and Tauri v2 superset parity.</p>
           <div class="hero-ctas">
             <a class="btn btn-primary btn-lg" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
-            <a class="btn btn-secondary btn-lg" href="https://github.com/choism4/gouri/releases" target="_blank" rel="noopener">v0.3.0 Releases</a>
+            <a class="btn btn-secondary btn-lg" href="https://github.com/choism4/gouri/releases" target="_blank" rel="noopener">v0.4.0 Releases</a>
           </div>
         </div>
       </div>
