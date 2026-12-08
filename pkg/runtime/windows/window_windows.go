@@ -1390,7 +1390,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 
 	// Register custom scheme filters (gouri://* and any user-registered schemes).
 	w.app.mu.RLock()
-	extraScripts := append([]string(nil), w.app.initScripts...)
+	extraScripts := ipc.PrependGlobalTauri(w.app.cfg.App.WithGlobalTauri, w.app.initScripts)
 	schemes := make([]string, 0, len(w.app.schemeHandlers)+1)
 	seenScheme := make(map[string]struct{})
 	for s := range w.app.schemeHandlers {
