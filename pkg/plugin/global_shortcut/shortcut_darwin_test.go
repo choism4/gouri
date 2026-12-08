@@ -5,7 +5,6 @@ package global_shortcut
 import (
 	"errors"
 	"fmt"
-	"github.com/choism4/gouri/internal/guitest"
 	"os"
 	"os/exec"
 	"runtime"
@@ -15,6 +14,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 	"github.com/ebitengine/purego"
 	pureobjc "github.com/ebitengine/purego/objc"
@@ -223,5 +223,147 @@ func TestDarwinShortcutEventsAreOrderedAndDeduplicated(t *testing.T) {
 	case s := <-got:
 		t.Fatalf("unexpected extra event %s", s)
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// F13-F20, the numpad and the volume keys have Carbon key codes and must register;
+// F21 and up have none on macOS and must be refused, not reported as registered.
+func TestDarwinExtendedKeysRegisterLikeGlobalHotkey(t *testing.T) {
+	guitest.Require(t)
+	loadCarbonTestSymbols(t)
+	b := defaultBackend().(*darwinBackend)
+	const prefix = "Control+Alt+Shift+Super+"
+	for i, key := range []string{"F13", "F17", "F20", "Numpad7", "NumpadEnter", "Insert"} {
+		accel, err := ParseAccelerator(prefix + key)
+		if err != nil {
+			t.Fatalf("ParseAccelerator(%s): %v", key, err)
+		}
+		id := uint32(40 + i)
+		if err := b.Register(id, accel, func(ShortcutState) {}); err != nil {
+			t.Errorf("Register(%s): %v", key, err)
+			continue
+		}
+		if err := b.Unregister(id); err != nil {
+			t.Errorf("Unregister(%s): %v", key, err)
+		}
+	}
+	accel, err := ParseAccelerator(prefix + "F21")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Register(60, accel, func(ShortcutState) {}); err == nil || !strings.Contains(err.Error(), "macOS") {
+		_ = b.Unregister(60)
+		t.Fatalf("Register(F21) error = %v, want a macOS unsupported-key error", err)
+	}
+}
+
+// systemDefinedMediaKeyEvent builds the CGEvent macOS posts for a media key
+// (NSEventTypeSystemDefined, subtype 8, data1 = NX_KEYTYPE<<16 | state<<8). It is
+// only handed to the tap callback directly, never posted to the system.
+func systemDefinedMediaKeyEvent(t *testing.T, nx uint32, down bool, modifierFlags uintptr) uintptr {
+	t.Helper()
+	state := int64(0xB)
+	if down {
+		state = 0xA
+	}
+	data1 := int64(nx)<<16 | state<<8
+	var cg uintptr
+	objc.DispatchMainSync(func() {
+		ev := pureobjc.ID(objc.Class("NSEvent")).Send(
+			objc.Sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"),
+			uintptr(nsEventTypeSystemDefined), objc.NSPoint{}, modifierFlags, float64(0), uintptr(0), pureobjc.ID(0),
+			uintptr(nsEventSubtypeAuxControlKB), uintptr(data1), uintptr(0xFFFFFFFFFFFFFFFF),
+		)
+		if ev != 0 {
+			cg = uintptr(ev.Send(objc.Sel("CGEvent")))
+		}
+	})
+	if cg == 0 {
+		t.Fatal("could not build a system-defined media key event")
+	}
+	return cg
+}
+
+// Media keys are matched from system-defined events with exact modifiers, matching
+// events are swallowed, repeats are dropped, and other events pass through, as in
+// global-hotkey's media_key_event_callback.
+func TestDarwinMediaKeyEventsAreMatchedAndSwallowed(t *testing.T) {
+	guitest.Require(t)
+	if err := loadQuartz(); err != nil {
+		t.Fatalf("loadQuartz: %v", err)
+	}
+	accel, err := ParseAccelerator("Shift+MediaPlayPause")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newDarwinBackend()
+	got := make(chan ShortcutState, 8)
+	b.media = map[uint32]*darwinMediaEntry{
+		1: {mods: accel.Modifiers, nxKeyType: accel.MacMediaKey, entry: &darwinHotKeyEntry{onTrigger: func(s ShortcutState) { got <- s }}},
+	}
+	const shift = 1 << 17
+	handle := func(ev uintptr) (out uintptr) {
+		objc.DispatchMainSync(func() { out = b.handleMediaTapEventOnMain(kCGEventSystemDefined, ev) })
+		return out
+	}
+
+	if ev := systemDefinedMediaKeyEvent(t, nxKeyTypePlay, true, shift); handle(ev) != 0 {
+		t.Error("matching play/pause press was not swallowed")
+	}
+	if ev := systemDefinedMediaKeyEvent(t, nxKeyTypePlay, false, shift); handle(ev) != 0 {
+		t.Error("matching play/pause release was not swallowed")
+	}
+	if ev := systemDefinedMediaKeyEvent(t, nxKeyTypePlay, true, 0); handle(ev) != ev {
+		t.Error("play/pause without Shift was swallowed; modifiers must match exactly")
+	}
+	if ev := systemDefinedMediaKeyEvent(t, nxKeyTypeNext, true, shift); handle(ev) != ev {
+		t.Error("an unregistered media key was swallowed")
+	}
+	for i, want := range []ShortcutState{StatePressed, StateReleased} {
+		select {
+		case s := <-got:
+			if s != want {
+				t.Fatalf("event %d = %s, want %s", i, s, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("timed out waiting for media key event %d", i)
+		}
+	}
+	select {
+	case s := <-got:
+		t.Fatalf("unexpected extra media key event %s", s)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// Registering a media key either installs the event tap or fails with a clear error
+// when macOS refuses it (no Accessibility permission); it must never report success
+// without a tap.
+func TestDarwinMediaKeyRegistrationNeedsATap(t *testing.T) {
+	guitest.Require(t)
+	accel, err := ParseAccelerator("Control+Alt+Shift+Super+MediaTrackNext")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newDarwinBackend()
+	err = b.Register(1, accel, func(ShortcutState) {})
+	var tap uintptr
+	objc.DispatchMainSync(func() { tap = b.mediaTap })
+	if err != nil {
+		if !strings.Contains(err.Error(), "Accessibility") || tap != 0 {
+			t.Fatalf("Register(media key) = %v with tap %#x, want the permission error and no tap", err, tap)
+		}
+		t.Logf("event tap refused on this runner: %v", err)
+		return
+	}
+	if tap == 0 {
+		t.Fatal("Register(media key) succeeded without an event tap")
+	}
+	if err := b.Unregister(1); err != nil {
+		t.Fatalf("Unregister: %v", err)
+	}
+	objc.DispatchMainSync(func() { tap = b.mediaTap })
+	if tap != 0 {
+		t.Fatal("event tap still installed after the last media key was unregistered")
 	}
 }

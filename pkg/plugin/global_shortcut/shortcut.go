@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -69,10 +68,17 @@ type Accelerator struct {
 	Canonical string
 	Modifiers Modifiers
 	Key       string
-	// Platform-independent key codes computed by ParseAccelerator.
-	MacKeyCode uint32
-	WinVKCode  uint32
-	LinuxKey   string
+	// Platform key codes computed by ParseAccelerator. A key that a platform cannot
+	// register as a global hotkey (as in global-hotkey) has HasMacKeyCode false /
+	// WinVKCode 0, and registration on that platform fails.
+	MacKeyCode    uint32
+	HasMacKeyCode bool
+	// MacMediaKey is the NX_KEYTYPE of a media key (play/pause, next, previous, fast
+	// forward, rewind). macOS cannot register these with Carbon; they are matched from
+	// system-defined events instead, like global-hotkey does. Zero for other keys.
+	MacMediaKey uint32
+	WinVKCode   uint32
+	LinuxKey    string
 }
 
 // ParseAccelerator parses a Tauri v2 shortcut string (e.g. "CommandOrControl+Shift+V",
@@ -114,7 +120,7 @@ func ParseAcceleratorForOS(raw, targetOS string) (Accelerator, error) {
 			continue
 		}
 		switch t {
-		case "cmdorctrl", "commandorcontrol":
+		case "cmdorctrl", "commandorcontrol", "commandorctrl", "cmdorcontrol":
 			if targetOS == "darwin" {
 				mods |= ModSuper
 			} else {
@@ -133,7 +139,7 @@ func ParseAcceleratorForOS(raw, targetOS string) (Accelerator, error) {
 		}
 	}
 
-	keyName, macCode, winCode, ok := lookupKeyCode(keyToken)
+	key, ok := lookupKey(keyToken)
 	if !ok {
 		return Accelerator{}, fmt.Errorf("%s: unsupported shortcut key %q in %q", plugin.ErrCodeInvalidArgs, keyToken, raw)
 	}
@@ -151,16 +157,24 @@ func ParseAcceleratorForOS(raw, targetOS string) (Accelerator, error) {
 	if mods&ModSuper != 0 {
 		canonicalParts = append(canonicalParts, "Super")
 	}
-	canonicalParts = append(canonicalParts, keyName)
+	canonicalParts = append(canonicalParts, key.name)
+
+	winVK := key.winVK
+	if key.name == "Pause" && mods&ModControl != 0 {
+		// Windows reports Ctrl+Pause as Break (VK_CANCEL); global-hotkey registers that.
+		winVK = vkCancel
+	}
 
 	return Accelerator{
-		Raw:        trimmed,
-		Canonical:  strings.Join(canonicalParts, "+"),
-		Modifiers:  mods,
-		Key:        keyName,
-		MacKeyCode: macCode,
-		WinVKCode:  winCode,
-		LinuxKey:   keyName,
+		Raw:           trimmed,
+		Canonical:     strings.Join(canonicalParts, "+"),
+		Modifiers:     mods,
+		Key:           key.name,
+		MacKeyCode:    uint32(max(key.mac, 0)),
+		HasMacKeyCode: key.mac >= 0,
+		MacMediaKey:   key.macMedia,
+		WinVKCode:     winVK,
+		LinuxKey:      key.name,
 	}, nil
 }
 
@@ -489,105 +503,4 @@ func unmarshalOptional(payload json.RawMessage, dst any) error {
 		return nil
 	}
 	return json.Unmarshal(trimmed, dst)
-}
-
-type keyMapping struct {
-	name    string
-	macCode uint32
-	winVK   uint32
-}
-
-var keyTable = map[string]keyMapping{
-	"a": {"A", 0x00, 0x41}, "keya": {"A", 0x00, 0x41},
-	"s": {"S", 0x01, 0x53}, "keys": {"S", 0x01, 0x53},
-	"d": {"D", 0x02, 0x44}, "keyd": {"D", 0x02, 0x44},
-	"f": {"F", 0x03, 0x46}, "keyf": {"F", 0x03, 0x46},
-	"h": {"H", 0x04, 0x48}, "keyh": {"H", 0x04, 0x48},
-	"g": {"G", 0x05, 0x47}, "keyg": {"G", 0x05, 0x47},
-	"z": {"Z", 0x06, 0x5A}, "keyz": {"Z", 0x06, 0x5A},
-	"x": {"X", 0x07, 0x58}, "keyx": {"X", 0x07, 0x58},
-	"c": {"C", 0x08, 0x43}, "keyc": {"C", 0x08, 0x43},
-	"v": {"V", 0x09, 0x56}, "keyv": {"V", 0x09, 0x56},
-	"b": {"B", 0x0B, 0x42}, "keyb": {"B", 0x0B, 0x42},
-	"q": {"Q", 0x0C, 0x51}, "keyq": {"Q", 0x0C, 0x51},
-	"w": {"W", 0x0D, 0x57}, "keyw": {"W", 0x0D, 0x57},
-	"e": {"E", 0x0E, 0x45}, "keye": {"E", 0x0E, 0x45},
-	"r": {"R", 0x0F, 0x52}, "keyr": {"R", 0x0F, 0x52},
-	"y": {"Y", 0x10, 0x59}, "keyy": {"Y", 0x10, 0x59},
-	"t": {"T", 0x11, 0x54}, "keyt": {"T", 0x11, 0x54},
-	"1": {"1", 0x12, 0x31}, "digit1": {"1", 0x12, 0x31},
-	"2": {"2", 0x13, 0x32}, "digit2": {"2", 0x13, 0x32},
-	"3": {"3", 0x14, 0x33}, "digit3": {"3", 0x14, 0x33},
-	"4": {"4", 0x15, 0x34}, "digit4": {"4", 0x15, 0x34},
-	"6": {"6", 0x16, 0x36}, "digit6": {"6", 0x16, 0x36},
-	"5": {"5", 0x17, 0x35}, "digit5": {"5", 0x17, 0x35},
-	"=": {"Equal", 0x18, 0xBB}, "equal": {"Equal", 0x18, 0xBB}, "+": {"Equal", 0x18, 0xBB}, "plus": {"Equal", 0x18, 0xBB},
-	"9": {"9", 0x19, 0x39}, "digit9": {"9", 0x19, 0x39},
-	"7": {"7", 0x1A, 0x37}, "digit7": {"7", 0x1A, 0x37},
-	"-": {"Minus", 0x1B, 0xBD}, "minus": {"Minus", 0x1B, 0xBD},
-	"8": {"8", 0x1C, 0x38}, "digit8": {"8", 0x1C, 0x38},
-	"0": {"0", 0x1D, 0x30}, "digit0": {"0", 0x1D, 0x30},
-	"]": {"BracketRight", 0x1E, 0xDD}, "bracketright": {"BracketRight", 0x1E, 0xDD},
-	"o": {"O", 0x1F, 0x4F}, "keyo": {"O", 0x1F, 0x4F},
-	"u": {"U", 0x20, 0x55}, "keyu": {"U", 0x20, 0x55},
-	"[": {"BracketLeft", 0x21, 0xDB}, "bracketleft": {"BracketLeft", 0x21, 0xDB},
-	"i": {"I", 0x22, 0x49}, "keyi": {"I", 0x22, 0x49},
-	"p": {"P", 0x23, 0x50}, "keyp": {"P", 0x23, 0x50},
-	"enter": {"Enter", 0x24, 0x0D}, "return": {"Enter", 0x24, 0x0D},
-	"l": {"L", 0x25, 0x4C}, "keyl": {"L", 0x25, 0x4C},
-	"j": {"J", 0x26, 0x4A}, "keyj": {"J", 0x26, 0x4A},
-	"'": {"Quote", 0x27, 0xDE}, "quote": {"Quote", 0x27, 0xDE},
-	"k": {"K", 0x28, 0x4B}, "keyk": {"K", 0x28, 0x4B},
-	";": {"Semicolon", 0x29, 0xBA}, "semicolon": {"Semicolon", 0x29, 0xBA},
-	"\\": {"Backslash", 0x2A, 0xDC}, "backslash": {"Backslash", 0x2A, 0xDC},
-	",": {"Comma", 0x2B, 0xBC}, "comma": {"Comma", 0x2B, 0xBC},
-	"/": {"Slash", 0x2C, 0xBF}, "slash": {"Slash", 0x2C, 0xBF},
-	"n": {"N", 0x2D, 0x4E}, "keyn": {"N", 0x2D, 0x4E},
-	"m": {"M", 0x2E, 0x4D}, "keym": {"M", 0x2E, 0x4D},
-	".": {"Period", 0x2F, 0xBE}, "period": {"Period", 0x2F, 0xBE},
-	"tab":   {"Tab", 0x30, 0x09},
-	"space": {"Space", 0x31, 0x20},
-	"`":     {"Backquote", 0x32, 0xC0}, "backquote": {"Backquote", 0x32, 0xC0},
-	"backspace": {"Backspace", 0x33, 0x08},
-	"escape":    {"Escape", 0x35, 0x1B}, "esc": {"Escape", 0x35, 0x1B},
-	"delete": {"Delete", 0x75, 0x2E}, "del": {"Delete", 0x75, 0x2E},
-	"home":     {"Home", 0x73, 0x24},
-	"end":      {"End", 0x77, 0x23},
-	"pageup":   {"PageUp", 0x74, 0x21},
-	"pagedown": {"PageDown", 0x79, 0x22},
-	"left":     {"ArrowLeft", 0x7B, 0x25}, "arrowleft": {"ArrowLeft", 0x7B, 0x25},
-	"right": {"ArrowRight", 0x7C, 0x27}, "arrowright": {"ArrowRight", 0x7C, 0x27},
-	"down": {"ArrowDown", 0x7D, 0x28}, "arrowdown": {"ArrowDown", 0x7D, 0x28},
-	"up": {"ArrowUp", 0x7E, 0x26}, "arrowup": {"ArrowUp", 0x7E, 0x26},
-}
-
-var macFunctionKeys = [12]uint32{
-	0x7A, // F1
-	0x78, // F2
-	0x63, // F3
-	0x76, // F4
-	0x60, // F5
-	0x61, // F6
-	0x62, // F7
-	0x64, // F8
-	0x65, // F9
-	0x6D, // F10
-	0x67, // F11
-	0x6F, // F12
-}
-
-func lookupKeyCode(token string) (name string, macCode uint32, winVK uint32, ok bool) {
-	lower := strings.ToLower(strings.TrimSpace(token))
-	if lower == "" {
-		return "", 0, 0, false
-	}
-	if m, exists := keyTable[lower]; exists {
-		return m.name, m.macCode, m.winVK, true
-	}
-	if strings.HasPrefix(lower, "f") && len(lower) >= 2 && len(lower) <= 3 {
-		if n, err := strconv.Atoi(lower[1:]); err == nil && n >= 1 && n <= 12 {
-			return "F" + strconv.Itoa(n), macFunctionKeys[n-1], uint32(0x70 + n - 1), true
-		}
-	}
-	return "", 0, 0, false
 }

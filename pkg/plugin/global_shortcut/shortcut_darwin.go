@@ -124,6 +124,12 @@ type darwinBackend struct {
 	// Released handler before the matching Pressed one.
 	events     chan darwinHotKeyEvent
 	eventsOnce sync.Once
+
+	// media holds media-key shortcuts, matched by the event tap (see
+	// shortcut_media_darwin.go). mediaTap/mediaTapSource are main-thread only.
+	media          map[uint32]*darwinMediaEntry
+	mediaTap       uintptr
+	mediaTapSource uintptr
 }
 
 var (
@@ -186,17 +192,22 @@ func (b *darwinBackend) handleHotKeyEventOnMain(event uintptr) int32 {
 	if entry == nil {
 		return carbonEventNotHandledErr
 	}
+	b.deliverOnMain(entry, state)
+	return carbonNoErr
+}
+
+// deliverOnMain queues a press/release for entry, dropping a duplicate press (or
+// release) that arrives without the opposite transition.
+func (b *darwinBackend) deliverOnMain(entry *darwinHotKeyEntry, state ShortcutState) {
 	pressed := state == StatePressed
 	if entry.pressed == pressed {
-		// Duplicate press (or release) without the opposite transition.
-		return carbonNoErr
+		return
 	}
 	entry.pressed = pressed
 	if entry.onTrigger != nil {
 		b.startEventLoop()
 		b.events <- darwinHotKeyEvent{onTrigger: entry.onTrigger, state: state}
 	}
-	return carbonNoErr
 }
 
 func (b *darwinBackend) ensureHandlerOnMain() error {
@@ -223,6 +234,13 @@ func (b *darwinBackend) ensureHandlerOnMain() error {
 }
 
 func (b *darwinBackend) Register(id uint32, accel Accelerator, onTrigger func(state ShortcutState)) error {
+	if accel.MacMediaKey != 0 {
+		return b.registerMediaKey(id, accel, onTrigger)
+	}
+	if !accel.HasMacKeyCode {
+		// global-hotkey has no macOS key code for these either and refuses them.
+		return fmt.Errorf("%s cannot be registered as a global shortcut on macOS", accel.Canonical)
+	}
 	if err := loadCarbon(); err != nil {
 		return err
 	}
@@ -286,6 +304,9 @@ func (b *darwinBackend) Register(id uint32, accel Accelerator, onTrigger func(st
 }
 
 func (b *darwinBackend) Unregister(id uint32) error {
+	if b.unregisterMediaKey(id) {
+		return nil
+	}
 	b.mu.Lock()
 	entry := b.entries[id]
 	delete(b.entries, id)
