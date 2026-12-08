@@ -35,6 +35,22 @@
       }
     } else if (p.op === "lastMove") {
       data = lastMove || { none: true };
+    } else if (p.op === "armClose") {
+      // Like onCloseRequested: listen, then tell the runtime JS intercepts close.
+      G.listen("tauri://close-requested", function (e) {
+        obs("close.requested", { payload: e.payload === undefined ? null : e.payload });
+      }).then(function () {
+        return T.invoke("plugin:window|set_close_listener", { label: label, enabled: true });
+      }).then(function () {
+        reply(p.id, { armed: true });
+      }).catch(function (err) {
+        reply(p.id, { armed: false, error: String(err) });
+      });
+      return;
+    } else if (p.op === "destroy") {
+      T.invoke("plugin:window|destroy", { label: label })
+        .catch(function (err) { obs("error.destroy", { message: String(err) }); });
+      data = { ok: true };
     } else if (p.op === "state") {
       data = { hasFocus: document.hasFocus(), href: location.href };
     } else {

@@ -166,6 +166,12 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 		return h.geometry(label)
 	case "content-rect":
 		return h.contentRectReply(label)
+	case "close-button":
+		x, y, err := h.closeButton(label)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]float64{"x": x, "y": y}, nil
 	case "minimize":
 		return nil, h.state().MinimizeWindow(label)
 	case "unminimize":

@@ -79,6 +79,10 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestBlobDownload` | click a button creating `<a download href=blob:>` | download hook requested + finished, file content on disk |
 | `TestRangeServedPlayer` | click a button loading `<video src="asset/sample.wav">` | metadata (60 s), seek, at least one `206` with `Content-Range` from the scheme |
 | `TestDragRegionMovesAndMaximizes` | press and drag on `data-tauri-drag-region`, double-click it | window follows the pointer (native drag started from the page), double-click maximizes |
+| `TestTypingAfterActivationWithoutClick` | activate the window through the runtime, then type (no click into the page) | trusted `input` with the typed text reaches the focused `<input>` |
+| `TestDragRegionMovesWindow` | press on an element whose `mousedown` calls `start_dragging`, drag, release | the window's content area moves with the pointer |
+| `TestCloseButtonRequestsClose` | title-bar close button (macOS, Windows) or the window manager's `Alt+F4` (Linux) on the second window | `tauri://close-requested` reaches the listening page, the window stays until the page destroys it, main survives |
+| `TestCrossOriginIframeCannotInvoke` | none | a `data:` (opaque-origin) frame posting an app-command call straight to the native message handler does not run it |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
 ## Coordinates
@@ -132,8 +136,9 @@ to OS input coordinates without trusting the runtime's window-metric getters
    over timing.
 5. **Known failures**: if the scenario exposes a runtime defect that another
    change will fix, add a line to `known_failures.txt` naming the OS, the test
-   and the GitHub PR or issue that tracks the fix. The blocking CI step skips
-   it on that OS. The known-failures step runs exactly the listed scenarios and
+   and the GitHub PR or issue that tracks the fix. Name `GOOS/GOARCH` (for
+   example `darwin/arm64`) instead of the OS when the defect reproduces on one
+   architecture only. The blocking CI step skips it on that OS. The known-failures step runs exactly the listed scenarios and
    fails when one of them passes, so the fixing PR must remove its line.
 6. **Prove it bites**: when the scenario targets a fixed regression, show it
    failing on the broken revision (`ci/expect-crash-on-tag.sh <tag>` does this

@@ -48,6 +48,7 @@ const (
 	KeyLeft      Key = "Left"
 	KeyRight     Key = "Right"
 	KeyF11       Key = "F11"
+	KeyF4        Key = "F4"
 )
 
 // ErrNotPermitted reports that the OS refuses synthetic input for this process
