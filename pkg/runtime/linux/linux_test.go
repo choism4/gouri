@@ -41,6 +41,8 @@ func TestMain(m *testing.M) {
 		os.Exit(runLinuxSmokeIPCBinaryChild())
 	case "timeout":
 		os.Exit(runLinuxSmokeTimeoutChild())
+	case "queued_after_destroy":
+		os.Exit(linuxrt.RunQueuedAfterDestroyChild())
 	default:
 		os.Exit(m.Run())
 	}
@@ -74,6 +76,33 @@ func TestLinuxWebViewIPCBinaryAndSmokePass(t *testing.T) {
 	}
 	if !strings.Contains(string(out), `"smoke.pass"`) {
 		t.Fatalf("expected smoke.pass JSON in output, got:\n%s", string(out))
+	}
+}
+
+// runLinuxChild re-executes the test binary in child mode and returns its
+// combined output; GTK must own the process main thread, so live GTK
+// scenarios run in their own process.
+func runLinuxChild(t *testing.T, mode string) (string, error) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable() error: %v", err)
+	}
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), "GOURI_LINUX_SMOKE_CHILD="+mode)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// TestLinuxQueuedWindowOpsAfterNativeDestroy covers window operations queued
+// from a goroutine (IPC responses, events, setters, Close) that run on the GTK
+// main thread after the window manager already destroyed the GtkWindow. They
+// must not touch the freed GtkWindow / WebKitWebView.
+func TestLinuxQueuedWindowOpsAfterNativeDestroy(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "queued_after_destroy")
+	if err != nil || !strings.Contains(out, "STALE_NATIVE_CALLS=0") {
+		t.Fatalf("queued window ops touched destroyed native handles (err=%v):\n%s", err, out)
 	}
 }
 

@@ -491,6 +491,7 @@ func ensureDestroyTrampoline() uintptr {
 			win := windowByID[userData]
 			windowRegistryMu.RUnlock()
 			if win != nil {
+				win.nativeDestroyed.Store(true)
 				win.cleanupFromDestroySignal()
 			}
 		})
@@ -691,27 +692,45 @@ type Window struct {
 	userAgent  string
 	disableIPC bool
 
-	mu              sync.Mutex
-	closed          bool
-	maximized       bool
-	minimized       bool
-	fullscreen      bool
-	focused         bool
-	hasFocusState   bool
-	hasLastBounds   bool
-	lastX, lastY    int
-	lastW, lastH    int
-	regID           uintptr
-	gtkWin          uintptr
-	webView         uintptr
-	ucc             uintptr
-	msgSignalID     uintptr
-	destroySigID    uintptr
+	mu               sync.Mutex
+	closed           bool
+	maximized        bool
+	minimized        bool
+	fullscreen       bool
+	focused          bool
+	hasFocusState    bool
+	hasLastBounds    bool
+	lastX, lastY     int
+	lastW, lastH     int
+	regID            uintptr
+	gtkWin           uintptr
+	webView          uintptr
+	ucc              uintptr
+	msgSignalID      uintptr
+	destroySigID     uintptr
 	winSigIDs        []uintptr
 	webViewSigIDs    []uintptr
 	menuActionIDs    []uintptr
 	jsCloseListener  atomic.Bool
 	destroyedEmitted atomic.Bool
+	// nativeDestroyed is set on the GTK main thread by the GtkWindow "destroy"
+	// signal. After that the GtkWindow and WebKitWebView pointers are freed
+	// and must never be passed to GTK/WebKit again.
+	nativeDestroyed atomic.Bool
+}
+
+// liveHandles returns the native GtkWindow and WebKitWebView handles when the
+// window is still open. Closures dispatched to the GTK main thread must call it
+// when they run instead of using handles captured at dispatch time: the window
+// manager (or Close) can destroy the window between dispatch and execution,
+// and the captured pointers then refer to freed GObjects.
+func (w *Window) liveHandles() (gtkWin, webView uintptr, ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.nativeDestroyed.Load() || w.gtkWin == 0 {
+		return 0, 0, false
+	}
+	return w.gtkWin, w.webView, true
 }
 
 // ID returns the window label/identifier.
@@ -736,10 +755,13 @@ func (w *Window) SetTitle(title string) {
 		w.mu.Unlock()
 		return
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	w.runOnMain(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWindowSetTitle(gtkWin, title)
 	})
 }
@@ -754,10 +776,13 @@ func (w *Window) SetSize(width, height int) {
 		w.mu.Unlock()
 		return
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	w.runOnMain(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWindowResize(gtkWin, int32(width), int32(height))
 	})
 }
@@ -769,10 +794,13 @@ func (w *Window) Show() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWidgetShowAll(gtkWin)
 		if w.app == nil || !w.app.smokeTest {
 			w.libs.gtkWindowPresent(gtkWin)
@@ -788,10 +816,13 @@ func (w *Window) Focus() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWidgetShowAll(gtkWin)
 		w.libs.gtkWindowPresent(gtkWin)
 	})
@@ -805,10 +836,13 @@ func (w *Window) Hide() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWidgetHide(gtkWin)
 	})
 	return nil
@@ -821,11 +855,14 @@ func (w *Window) IsVisible() bool {
 		w.mu.Unlock()
 		return false
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	var visible bool
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		visible = w.libs.gtkWidgetGetVisible(gtkWin) != 0
 	})
 	return visible
@@ -838,10 +875,13 @@ func (w *Window) SetPosition(x, y int) error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWindowMove(gtkWin, int32(x), int32(y))
 	})
 	return nil
@@ -855,10 +895,13 @@ func (w *Window) StartDragging() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWindowBeginMoveDrag == nil {
 			return
 		}
@@ -892,10 +935,13 @@ func (w *Window) ToggleMaximize() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		isMax := false
 		if w.libs.gtkWindowIsMaximized != nil {
 			isMax = w.libs.gtkWindowIsMaximized(gtkWin) != 0
@@ -926,11 +972,14 @@ func (w *Window) Minimize() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.minimized = true
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWindowIconify != nil {
 			w.libs.gtkWindowIconify(gtkWin)
 		}
@@ -945,11 +994,14 @@ func (w *Window) Unminimize() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.minimized = false
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWindowDeiconify != nil {
 			w.libs.gtkWindowDeiconify(gtkWin)
 		} else {
@@ -966,11 +1018,14 @@ func (w *Window) Maximize() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.maximized = true
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWindowMaximize(gtkWin)
 	})
 	return nil
@@ -983,11 +1038,14 @@ func (w *Window) Unmaximize() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.maximized = false
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWindowUnmaximize(gtkWin)
 	})
 	return nil
@@ -1000,12 +1058,15 @@ func (w *Window) IsMaximized() bool {
 		w.mu.Unlock()
 		return false
 	}
-	gtkWin := w.gtkWin
 	fallback := w.maximized
 	w.mu.Unlock()
 
 	isMax := fallback
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWindowIsMaximized != nil {
 			isMax = w.libs.gtkWindowIsMaximized(gtkWin) != 0
 		}
@@ -1020,12 +1081,15 @@ func (w *Window) IsMinimized() bool {
 		w.mu.Unlock()
 		return false
 	}
-	gtkWin := w.gtkWin
 	fallback := w.minimized
 	w.mu.Unlock()
 
 	isMin := fallback
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetState != nil {
 			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
 				min, _, _ := DecodeGDKWindowState(w.libs.gdkWindowGetState(gdkWin))
@@ -1043,12 +1107,15 @@ func (w *Window) IsFullscreen() bool {
 		w.mu.Unlock()
 		return false
 	}
-	gtkWin := w.gtkWin
 	fallback := w.fullscreen
 	w.mu.Unlock()
 
 	isFS := fallback
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetState != nil {
 			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
 				_, _, fs := DecodeGDKWindowState(w.libs.gdkWindowGetState(gdkWin))
@@ -1066,11 +1133,14 @@ func (w *Window) SetFullscreen(fullscreen bool) error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.fullscreen = fullscreen
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if fullscreen {
 			if w.libs.gtkWindowFullscreen != nil {
 				w.libs.gtkWindowFullscreen(gtkWin)
@@ -1091,12 +1161,15 @@ func (w *Window) IsFocused() bool {
 		w.mu.Unlock()
 		return false
 	}
-	gtkWin := w.gtkWin
 	fallback := w.focused
 	w.mu.Unlock()
 
 	focused := fallback
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWindowIsActive != nil {
 			focused = w.libs.gtkWindowIsActive(gtkWin) != 0
 		}
@@ -1111,12 +1184,14 @@ func (w *Window) InnerSize() (int, int) {
 		w.mu.Unlock()
 		return 0, 0
 	}
-	gtkWin := w.gtkWin
-	wv := w.webView
 	w.mu.Unlock()
 
 	var width, height int
 	DispatchMainSync(func() {
+		gtkWin, wv, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if wv != 0 && w.libs.gtkWidgetGetAllocatedWidth != nil && w.libs.gtkWidgetGetAllocatedHeight != nil {
 			aw := int(w.libs.gtkWidgetGetAllocatedWidth(wv))
 			ah := int(w.libs.gtkWidgetGetAllocatedHeight(wv))
@@ -1141,11 +1216,14 @@ func (w *Window) OuterSize() (int, int) {
 		w.mu.Unlock()
 		return 0, 0
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	var width, height int
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetFrameExtents != nil {
 			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
 				var rect gdkRectangle
@@ -1172,11 +1250,14 @@ func (w *Window) InnerPosition() (int, int) {
 		w.mu.Unlock()
 		return 0, 0
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	var x, y int
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetOrigin != nil {
 			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
 				var gx, gy int32
@@ -1201,11 +1282,14 @@ func (w *Window) OuterPosition() (int, int) {
 		w.mu.Unlock()
 		return 0, 0
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	var x, y int
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWidgetGetWindow != nil && w.libs.gdkWindowGetFrameExtents != nil {
 			if gdkWin := w.libs.gtkWidgetGetWindow(gtkWin); gdkWin != 0 {
 				var rect gdkRectangle
@@ -1230,11 +1314,14 @@ func (w *Window) ScaleFactor() float64 {
 		w.mu.Unlock()
 		return 1.0
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	scale := 1.0
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWidgetGetScaleFactor != nil {
 			if sf := w.libs.gtkWidgetGetScaleFactor(gtkWin); sf > 0 {
 				scale = float64(sf)
@@ -1251,10 +1338,13 @@ func (w *Window) Center() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWindowSetPosition(gtkWin, gtkWinPosCenter)
 	})
 	return nil
@@ -1267,10 +1357,13 @@ func (w *Window) SetResizable(resizable bool) error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWindowSetResizable(gtkWin, gbool(resizable))
 	})
 	return nil
@@ -1286,7 +1379,6 @@ func (w *Window) SetMinSize(width, height int) error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	minW := int32(width)
@@ -1298,6 +1390,10 @@ func (w *Window) SetMinSize(width, height int) error {
 		minH = -1
 	}
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWidgetSetSizeRequest(gtkWin, minW, minH)
 	})
 	return nil
@@ -1350,10 +1446,13 @@ func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		if w.libs.gtkWindowSetKeepAbove != nil {
 			w.libs.gtkWindowSetKeepAbove(gtkWin, gbool(alwaysOnTop))
 		}
@@ -1368,10 +1467,13 @@ func (w *Window) SetDecorations(decorations bool) error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	gtkWin := w.gtkWin
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.gtkWindowSetDecorated(gtkWin, gbool(decorations))
 	})
 	return nil
@@ -1461,10 +1563,13 @@ func (w *Window) Eval(js string) error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	wv := w.webView
 	w.mu.Unlock()
 
 	w.runOnMain(func() {
+		_, wv, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.evalJS(wv, js)
 	})
 	return nil
@@ -1484,10 +1589,13 @@ func (w *Window) LoadURL(rawURL string) error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	wv := w.webView
 	w.mu.Unlock()
 
 	w.runOnMain(func() {
+		_, wv, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		w.libs.webkitWebViewLoadURI(wv, rawURL)
 	})
 	return nil
@@ -1500,10 +1608,13 @@ func (w *Window) LoadHTML(html, baseURL string) error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	wv := w.webView
 	w.mu.Unlock()
 
 	w.runOnMain(func() {
+		_, wv, ok := w.liveHandles()
+		if !ok {
+			return
+		}
 		basePtr, keep := goStringToCBytes(baseURL)
 		w.libs.webkitWebViewLoadHTML(wv, html, basePtr)
 		runtime.KeepAlive(keep)
@@ -1556,11 +1667,19 @@ func (w *Window) Close() error {
 	w.menuActionIDs = nil
 	w.mu.Unlock()
 
-	cleanupWindowRegistry(regID, webView, menuIDs)
 	remaining := w.app.removeWindow(w)
 
 	w.runOnMain(func() {
+		// The registry entry stays until this runs on the main thread so a
+		// window-manager destroy that wins the race still reaches the destroy
+		// trampoline and marks the native handles as gone.
+		if w.nativeDestroyed.Load() {
+			cleanupWindowRegistry(regID, webView, menuIDs)
+			cleanupGTKWindow(w.libs, 0, 0, ucc, 0, 0, nil, nil, false)
+			return
+		}
 		cleanupGTKWindow(w.libs, gtkWin, webView, ucc, msgSig, destroySig, winSigs, wvSigs, true)
+		cleanupWindowRegistry(regID, webView, menuIDs)
 	})
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
