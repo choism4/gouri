@@ -1325,6 +1325,11 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 	// Prevent Cocoa from releasing nsWin on close since Window owns a +1 reference.
 	nsWin.Send(objc.Sel("setReleasedWhenClosed:"), false)
+	// The window label doubles as the NSWindow identifier so AppKit-side plugins (for
+	// example a menu popup aimed at a specific window) can find the window by label.
+	if opts.Label != "" {
+		nsWin.Send(objc.Sel("setIdentifier:"), objc.NSString(opts.Label))
+	}
 
 	containerView := pureobjc.ID(objc.Class("NSView")).Send(objc.Sel("alloc")).Send(
 		objc.Sel("initWithFrame:"),

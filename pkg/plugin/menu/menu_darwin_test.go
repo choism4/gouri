@@ -268,3 +268,32 @@ func TestDarwinServicesWindowAndHelpMenusAreWiredIntoNSApp(t *testing.T) {
 	}
 	check("after rebuild")
 }
+
+// menu.popup(at, window) must position the menu in the window it names, like muda,
+// not in whichever window happens to be key. The runtime sets the window label as the
+// NSWindow identifier; these windows are never ordered on screen.
+func TestDarwinPopupAnchorsToTheRequestedWindow(t *testing.T) {
+	guitest.Require(t)
+	var a, b, viewA, viewB, gotA, gotB pureobjc.ID
+	objc.DispatchMainSync(func() {
+		mk := func(label string) pureobjc.ID {
+			w := pureobjc.ID(objc.Class("NSWindow")).Send(objc.Sel("alloc")).Send(
+				objc.Sel("initWithContentRect:styleMask:backing:defer:"),
+				objc.NSMakeRect(0, 0, 200, 100), uintptr(1), uintptr(2), true)
+			w.Send(objc.Sel("setReleasedWhenClosed:"), false)
+			w.Send(objc.Sel("setIdentifier:"), objc.NSString(label))
+			return w
+		}
+		a, b = mk("popup-anchor-a"), mk("popup-anchor-b")
+		viewA, viewB = a.Send(objc.Sel("contentView")), b.Send(objc.Sel("contentView"))
+		gotA = darwinPopupAnchorViewOnMain("popup-anchor-a")
+		gotB = darwinPopupAnchorViewOnMain("popup-anchor-b")
+	})
+	defer objc.DispatchMainSync(func() {
+		objc.Release(a)
+		objc.Release(b)
+	})
+	if gotA != viewA || gotB != viewB {
+		t.Fatalf("anchor views = %#x, %#x; want window a %#x and window b %#x", gotA, gotB, viewA, viewB)
+	}
+}

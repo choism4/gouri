@@ -131,7 +131,7 @@ func (b *darwinBackend) SetAsWindowMenu(m *Menu, _ string) error {
 	return b.SetAsAppMenu(m)
 }
 
-func (b *darwinBackend) Popup(m *Menu, _ string, pos *PopupPosition) error {
+func (b *darwinBackend) Popup(m *Menu, windowLabel string, pos *PopupPosition) error {
 	if err := objc.LoadFrameworks(); err != nil {
 		return err
 	}
@@ -144,7 +144,7 @@ func (b *darwinBackend) Popup(m *Menu, _ string, pos *PopupPosition) error {
 		if nsMenu == 0 {
 			return
 		}
-		popUpDarwinMenuOnMain(nsMenu, pos)
+		popUpDarwinMenuOnMain(nsMenu, windowLabel, pos)
 	})
 	return nil
 }
@@ -153,9 +153,9 @@ func (b *darwinBackend) Popup(m *Menu, _ string, pos *PopupPosition) error {
 // is relative to the top-left corner of the window content area (logical points), so it
 // is converted into the content view's bottom-left coordinate space. Without a position
 // the menu opens at the cursor in screen coordinates.
-func popUpDarwinMenuOnMain(nsMenu pureobjc.ID, pos *PopupPosition) {
+func popUpDarwinMenuOnMain(nsMenu pureobjc.ID, windowLabel string, pos *PopupPosition) {
 	if pos != nil {
-		if view := darwinPopupAnchorViewOnMain(); view != 0 {
+		if view := darwinPopupAnchorViewOnMain(windowLabel); view != 0 {
 			bounds := objc.SendRect(view, objc.Sel("bounds"))
 			x, y := pos.X, pos.Y
 			if pos.Physical {
@@ -179,14 +179,22 @@ func popUpDarwinMenuOnMain(nsMenu pureobjc.ID, pos *PopupPosition) {
 	nsMenu.Send(objc.Sel("popUpMenuPositioningItem:atLocation:inView:"), pureobjc.ID(0), pt, pureobjc.ID(0))
 }
 
-// darwinPopupAnchorViewOnMain returns the content view of the key (or main) window,
-// which is the window whose web view invoked the popup.
-func darwinPopupAnchorViewOnMain() pureobjc.ID {
+// darwinPopupAnchorViewOnMain returns the content view of the window the popup is for,
+// as muda does: the window labelled windowLabel (the runtime sets the label as the
+// NSWindow identifier), else the key or main window, which is normally the window whose
+// web view invoked the popup.
+func darwinPopupAnchorViewOnMain(windowLabel string) pureobjc.ID {
 	nsApp := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
 	if nsApp == 0 {
 		return 0
 	}
-	win := nsApp.Send(objc.Sel("keyWindow"))
+	var win pureobjc.ID
+	if windowLabel != "" {
+		win = darwinWindowWithIdentifierOnMain(nsApp, windowLabel)
+	}
+	if win == 0 {
+		win = nsApp.Send(objc.Sel("keyWindow"))
+	}
 	if win == 0 {
 		win = nsApp.Send(objc.Sel("mainWindow"))
 	}
@@ -194,6 +202,22 @@ func darwinPopupAnchorViewOnMain() pureobjc.ID {
 		return 0
 	}
 	return win.Send(objc.Sel("contentView"))
+}
+
+// darwinWindowWithIdentifierOnMain returns the app window whose identifier is label.
+func darwinWindowWithIdentifierOnMain(nsApp pureobjc.ID, label string) pureobjc.ID {
+	windows := nsApp.Send(objc.Sel("windows"))
+	if windows == 0 {
+		return 0
+	}
+	n := objc.SendUintptr(windows, objc.Sel("count"))
+	for i := uintptr(0); i < n; i++ {
+		win := windows.Send(objc.Sel("objectAtIndex:"), i)
+		if id := win.Send(objc.Sel("identifier")); id != 0 && objc.GoString(id) == label {
+			return win
+		}
+	}
+	return 0
 }
 
 func (b *darwinBackend) UpdateItem(item Item) error {
