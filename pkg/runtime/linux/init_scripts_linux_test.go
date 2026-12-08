@@ -11,10 +11,13 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
-// initRanAssets serves a page whose first script requests "report-<label>-<type>"
-// with the type of window.initRan, so the test can read it without IPC.
+// initRanAssets serves a page whose first script requests "report-<label>-<value>"
+// with the type of window.initRan and which IPC globals (__TAURI_INTERNALS__,
+// __GOURI_INTERNALS__, __GOURI__, isTauri) exist as 1/0 flags, so the test can read
+// them without IPC.
 type initRanAssets struct {
 	mu      sync.Mutex
 	reports map[string]string
@@ -23,7 +26,7 @@ type initRanAssets struct {
 func (r *initRanAssets) ServeAsset(p string) ([]byte, string, error) {
 	if p == "index.html" {
 		return []byte(`<!doctype html><html><head><script>
-new Image().src = "report-" + new URLSearchParams(location.search).get("w") + "-" + (typeof window.initRan);
+new Image().src = "report-" + new URLSearchParams(location.search).get("w") + "-" + (typeof window.initRan) + "_" + ["__TAURI_INTERNALS__", "__GOURI_INTERNALS__", "__GOURI__", "isTauri"].map(function (k) { return k in window ? "1" : "0"; }).join("");
 </script></head><body></body></html>`), "text/html; charset=utf-8", nil
 	}
 	if rest, ok := strings.CutPrefix(p, "report-"); ok {
@@ -55,6 +58,8 @@ func RunInitScriptsIPCDisabledChild() int {
 	assets := &initRanAssets{reports: map[string]string{}}
 	app, err := NewApp(
 		WithSmokeTest(30*time.Second),
+		// Real apps install the bridge as a user init script; it must stay out without IPC.
+		WithInitScript(ipc.BridgeScript()),
 		WithInitScript("window.initRan = true"),
 		WithAssetProvider("gouri", assets),
 	)
@@ -92,9 +97,9 @@ func RunInitScriptsIPCDisabledChild() int {
 			if !ok {
 				failures++
 				fmt.Printf("INIT_FAIL: window %q never reported typeof window.initRan\n", label)
-			} else if got != "boolean" {
+			} else if want := map[string]string{"ipcon": "boolean_1111", "ipcoff": "boolean_0000"}[label]; got != want {
 				failures++
-				fmt.Printf("INIT_FAIL: window %q: typeof window.initRan = %q at document start, want \"boolean\"\n", label, got)
+				fmt.Printf("INIT_FAIL: window %q at document start: %q, want %q (typeof window.initRan, then __TAURI_INTERNALS__ __GOURI_INTERNALS__ __GOURI__ isTauri present)\n", label, got, want)
 			}
 		}
 	}()

@@ -11,22 +11,32 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 func init() {
 	registerNativeScenario("init_scripts_ipc_disabled", scenarioInitScriptsIPCDisabled)
 }
 
-// reportAssets serves a page whose first script requests "report-<value>" with the
-// type of window.initRan, so the test can read it without IPC.
+// reportAssets serves a page whose first script requests "report-<label>-<value>" with
+// the type of window.initRan and which IPC globals (__TAURI_INTERNALS__,
+// __GOURI_INTERNALS__, __GOURI__, isTauri) exist as 1/0 flags, so the test can read
+// them without IPC.
 type reportAssets struct {
 	mu      sync.Mutex
 	reports map[string]string // window label -> reported value
 }
 
 const initRanPage = `<!doctype html><html><head><script>
-new Image().src = "report-" + new URLSearchParams(location.search).get("w") + "-" + (typeof window.initRan);
+new Image().src = "report-" + new URLSearchParams(location.search).get("w") + "-" + (typeof window.initRan) + "_" + ["__TAURI_INTERNALS__", "__GOURI_INTERNALS__", "__GOURI__", "isTauri"].map(function (k) { return k in window ? "1" : "0"; }).join("");
 </script></head><body></body></html>`
+
+// Expected reports: the init script ran in both windows; the IPC globals exist only
+// in the window with IPC.
+const (
+	initRanWithIPC    = "boolean_1111"
+	initRanWithoutIPC = "boolean_0000"
+)
 
 func (r *reportAssets) ServeAsset(p string) ([]byte, string, error) {
 	p = strings.TrimPrefix(p, "/")
@@ -58,7 +68,8 @@ func scenarioInitScriptsIPCDisabled(app *App, _ *slog.Logger) error {
 	assets := &reportAssets{reports: map[string]string{}}
 	app.RegisterSchemeHandler("gouri", &assetProviderSchemeHandler{provider: assets})
 	app.mu.Lock()
-	app.initScripts = append(app.initScripts, "window.initRan = true")
+	// Real apps install the bridge as a user init script; it must stay out without IPC.
+	app.initScripts = append(app.initScripts, ipc.BridgeScript(), "window.initRan = true")
 	app.mu.Unlock()
 
 	hidden := false
@@ -77,12 +88,12 @@ func scenarioInitScriptsIPCDisabled(app *App, _ *slog.Logger) error {
 			return err
 		}
 	}
-	for _, label := range []string{"ipcon", "ipcoff"} {
+	for label, want := range map[string]string{"ipcon": initRanWithIPC, "ipcoff": initRanWithoutIPC} {
 		if !waitFor(20*time.Second, func() bool { _, ok := assets.get(label); return ok }) {
 			return scenarioErrorf("window %q never reported typeof window.initRan", label)
 		}
-		if got, _ := assets.get(label); got != "boolean" {
-			return scenarioErrorf("window %q: typeof window.initRan = %q at document start, want \"boolean\"", label, got)
+		if got, _ := assets.get(label); got != want {
+			return scenarioErrorf("window %q at document start: %q, want %q (typeof window.initRan, then __TAURI_INTERNALS__ __GOURI_INTERNALS__ __GOURI__ isTauri present)", label, got, want)
 		}
 	}
 	return nil
