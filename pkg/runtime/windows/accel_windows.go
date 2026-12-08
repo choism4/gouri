@@ -218,7 +218,7 @@ func attachAcceleratorForwarding(hwnd uintptr, ctrl *ICoreWebView2Controller) er
 			return HRESULT_S_OK
 		}
 		cmd, ok := matchWindowAccelerator(hwnd, uint16(vk))
-		fmt.Fprintf(os.Stderr, "ACCELDIAG akp kind=%d vk=%#x async c/s/a=%v/%v/%v match=%v cmd=%d\n", kind, vk, keyDown(vkControl), keyDown(vkShift), keyDown(vkMenu), ok, cmd)
+		fmt.Fprintf(os.Stderr, "ACCELDIAG akp kind=%d vk=%#x async c/s/a=%v/%v/%v match=%v cmd=%d sync c/s/a=%v/%v/%v\n", kind, vk, keyDown(vkControl), keyDown(vkShift), keyDown(vkMenu), ok, cmd, diagSync(vkControl), diagSync(vkShift), diagSync(vkMenu))
 		if !ok {
 			return HRESULT_S_OK
 		}
@@ -267,4 +267,11 @@ func comVtblCall(obj uintptr, slot int, args ...uintptr) uintptr {
 	fn := *(*uintptr)(ptrFromUintptr(vtbl + uintptr(slot)*unsafe.Sizeof(uintptr(0))))
 	r1, _, _ := comSyscall(fn, append([]uintptr{obj}, args...)...)
 	return r1
+}
+
+var diagGetKeyState = user32DLL.NewProc("GetKeyState")
+
+func diagSync(vk uintptr) bool {
+	r, _, _ := diagGetKeyState.Call(vk)
+	return int16(r) < 0
 }
