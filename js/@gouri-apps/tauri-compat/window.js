@@ -318,6 +318,42 @@ export class Window {
     await invoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
   }
 
+  async isResizable() {
+    return Boolean(await invoke('plugin:window|is_resizable', { label: this.label }));
+  }
+
+  async isDecorated() {
+    return Boolean(await invoke('plugin:window|is_decorated', { label: this.label }));
+  }
+
+  async isAlwaysOnTop() {
+    return Boolean(await invoke('plugin:window|is_always_on_top', { label: this.label }));
+  }
+
+  async isMaximizable() {
+    return Boolean(await invoke('plugin:window|is_maximizable', { label: this.label }));
+  }
+
+  async isMinimizable() {
+    return Boolean(await invoke('plugin:window|is_minimizable', { label: this.label }));
+  }
+
+  async isClosable() {
+    return Boolean(await invoke('plugin:window|is_closable', { label: this.label }));
+  }
+
+  async setMaximizable(maximizable) {
+    await invoke('plugin:window|set_maximizable', { label: this.label, value: Boolean(maximizable) });
+  }
+
+  async setMinimizable(minimizable) {
+    await invoke('plugin:window|set_minimizable', { label: this.label, value: Boolean(minimizable) });
+  }
+
+  async setClosable(closable) {
+    await invoke('plugin:window|set_closable', { label: this.label, value: Boolean(closable) });
+  }
+
   async startDragging() {
     await invoke('plugin:window|start_dragging', { label: this.label });
   }

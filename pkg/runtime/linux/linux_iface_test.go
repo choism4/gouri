@@ -28,6 +28,7 @@ func TestLinuxCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.WindowOuterPositionController = (*linuxrt.App)(nil)
 	var _ plugin.WindowThemeController = (*linuxrt.App)(nil)
 	var _ plugin.WindowChromeController = (*linuxrt.App)(nil)
+	var _ plugin.WindowFlagsController = (*linuxrt.App)(nil)
 	var _ plugin.FullWindowController = (*linuxrt.App)(nil)
 }
 
