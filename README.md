@@ -31,7 +31,7 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 
 ### NeoHtop (`Abdenasser/neohtop`, 9.6k★ MIT Tauri v2 app)
 
-We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Tauri commands, 514 Cargo packages, SvelteKit + real-time CPU/Memory/GPU/Process telemetry) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) with **0 lines changed in `src/`** and **18/18 commands ported** (including Mach/libproc telemetry, IOKit Apple Silicon GPU stats, `NSWorkspace` native app icons, and `NSStatusBar` tray companion):
+We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Tauri commands, SvelteKit + real-time CPU/Memory/GPU/Process telemetry) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) with **0 lines changed in `src/`** and **18/18 commands ported** (including Mach/libproc telemetry, IOKit Apple Silicon GPU stats, `NSWorkspace` native app icons, and `NSStatusBar` tray companion):
 
 ![NeoHtop running live on macOS WKWebView with Pure Go Gouri](docs/assets/neohtop-gouri-live.png)
 
@@ -41,12 +41,11 @@ We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Ta
 | Clean debug build | `37.36 s` | **`4.36 s`** | **`8.6×` faster** |
 | 1-line incremental rebuild | `5.54 s` | **`0.39 s`** | **`14.3×` faster** |
 | 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `77.6 GiB` | **`245.9 MiB`** | **`323×` less disk** |
-| External dependencies | `514` Cargo pkgs | **`2` Go modules** | **`257×` fewer** |
-| Frontend `src/` diff | — | **`0` files, `0` lines** | Zero UI rewrite |
+| Command & UI parity | `18` commands | **`18/18` ported · `0` `src/` edits** | Zero UI rewrite |
 
 ### ApiArk (`berbicanes/apiark`, 1.3k★ MIT Tauri v2 app)
 
-We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (117 Tauri commands, 16,745 LOC Rust, 758 Cargo packages, React 19 + Monaco Editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) with **0 lines changed in `apps/desktop/src/`** and **117/117 commands ported**:
+We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (117 Tauri commands, 16,745 LOC Rust, React 19 + Monaco Editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) with **0 lines changed in `apps/desktop/src/`** and **117/117 commands ported**:
 
 ![ApiArk running on Gouri v0.2.0 Pure Go](docs/assets/apiark-gouri-live.png)
 
@@ -56,8 +55,7 @@ We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (11
 | Clean debug build | `48.02 s` | **`9.79 s`** | **`4.9×` faster** |
 | 1-line incremental rebuild | `4.57 s` | **`1.30 s`** | **`3.5×` faster** |
 | 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `96–148 GB` | **`218 MB`** | **`451–695×` less disk** |
-| External dependencies | `758` Cargo pkgs | **`18` Go modules** | **`42.1×` fewer** |
-| Frontend `apps/desktop/src/` diff | — | **`0` files, `0` lines** | Zero UI rewrite |
+| Command & UI parity | `117` commands | **`117/117` ported · `0` `apps/desktop/src/` edits** | Zero UI rewrite |
 
 ---
 
@@ -69,7 +67,7 @@ We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (11
 | **Shared build cache (20 worktrees)** | **`185 MB`** shared `GOCACHE` | Shared Go + Cgo cache (~300–600 MB) | **`~74 GB`** (per-worktree `target/`) | Per-worktree `node_modules` |
 | **Clean build (starter app)** | **`3.44 s`** (fresh `GOCACHE`) | `5–15 s` (Cgo + headers) | `45–180 s` (`cargo tauri build`) | `10–45 s` (bundler) |
 | **Dev reload (1-line edit)** | **`0.24 s`** starter · **`1.44 s`** (756-cmd) | `1–4 s` (Cgo relink) | `2–12 s` starter · `44–53 s` (756-cmd) | `0.5–3 s` (JS rebuild) |
-| **External backend dependencies** | **`1` Go module** (`ebitengine/purego`) | `~40–80` Go modules + C/ObjC | `300–500+` Cargo crates | `100–400+` npm packages |
+| **Runtime core dependencies** | **Stdlib + `1` Go module** (`ebitengine/purego`) | ~40–80 Go modules + C/ObjC | 300–500+ Cargo crates | 100–400+ npm packages |
 | **Starter bundle size (macOS `.app`)** | **`7.50 MiB`** stripped `.app` | `8–15 MiB` | `3–10 MiB` | `120–200+ MiB` |
 | **Built-in agent `--smoke-test`** | **Yes** (`0.63 s` macOS · `0.80 s` Win · `xvfb-run` Linux) | No (external WebDriver) | No (`tauri-driver` / WebDriver) | No (Playwright / external) |
 | **Tauri v2 frontend compatibility** | **Yes** (`@tauri-apps/api` zero-change shim) | No (Wails JS runtime) | Native (`@tauri-apps/api`) | No (Electron preload/IPC) |
@@ -151,7 +149,7 @@ bash scripts/gate3.sh
 
 ### 1. Real 756-command desktop app
 
-Measured side by side on Apple M4 Pro migrating the same 756-command desktop app (`951` Cargo packages vs. `2` Go modules, Go 1.26, `CGO_ENABLED=0`):
+Measured side by side on Apple M4 Pro comparing the same 756-command desktop app on Rust Tauri v2 vs. Pure Go Gouri (Go 1.26, `CGO_ENABLED=0`):
 
 | Metric | Rust Tauri v2 | Gouri (Pure Go) | Difference |
 | --- | --- | --- | --- |
@@ -170,7 +168,7 @@ Measured on Apple M4 Pro (12 cores, 24 GiB RAM, macOS `arm64`, `go1.26.0`, `CGO_
 | Verify loop (compile + WebView + IPC) | **0.631 s** (`Gate 2`) / **0.960 s** (`Gate 1+2`) | 5–20 s | 3–12 s |
 | Stripped `.app` bundle | **7.50 MiB** (`7,862,472` B) | **3–10 MiB** | 120–200+ MiB |
 | Host process RSS (macOS) | **115.03 MiB** *(in-process AppKit/WebKit)* | **8–20 MiB** | 150–300+ MiB |
-| External dependencies | **1 Go module** (`ebitengine/purego`) | 300–500+ Cargo crates | 100–400+ npm pkgs |
+| Runtime core dependencies | **Stdlib + 1 Go module** (`ebitengine/purego`) | 300–500+ Cargo crates | 100–400+ npm pkgs |
 | 1 MiB `gouri://` fetch (`WKWebView`) | **1.00 ms** (`ArrayBuffer`) | — | — |
 | 4 MiB `pkg/protocol` router | **6.917 µs** median | — | — |
 | Cross-compile (`CGO_ENABLED=0`) | `linux/amd64` **93.8 ms** · `windows/amd64` **96.8 ms** | Target linker/SDK | Target packager |

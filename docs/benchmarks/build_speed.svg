@@ -38,7 +38,7 @@
 
   <!-- SECTION A: Before -> After Time Reduction (Linear Proportional Plunge Cards) -->
   <rect x="32" y="80" width="1056" height="306" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
-  <text x="52" y="108" class="f-sans" font-size="14.5" font-weight="700" fill="#111113">A. Real Speedup: Rust Tauri → Gouri (Linear Scale · 951 Cargo Packages → 2 Go Modules)</text>
+  <text x="52" y="108" class="f-sans" font-size="14.5" font-weight="700" fill="#111113">A. Real Speedup: Rust Tauri → Gouri (Linear Scale · Same 756-Command Desktop App)</text>
   <text x="1068" y="108" text-anchor="end" class="f-mono" font-size="11.5" fill="#71717A">lower bar = faster build</text>
 
   <!-- CARD 1: Clean Build (756-cmd) -->
