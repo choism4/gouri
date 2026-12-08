@@ -177,3 +177,70 @@ func TestTrayIconSizeKeepsAspectRatio(t *testing.T) {
 		}
 	}
 }
+
+// Tauri emits TrayIconEvent::Enter/Move/Leave on macOS (tray-icon installs an
+// NSTrackingArea on the status bar button). Before the fix the button had no tracking
+// area and the target had no mouseEntered:/mouseMoved:/mouseExited: handlers, so these
+// events were never emitted. The test checks the tracking area AppKit will use and then
+// sends the three callbacks the way AppKit does, without moving the real pointer.
+func TestDarwinTrayHoverEmitsEnterMoveLeave(t *testing.T) {
+	guitest.Require(t)
+	icon, _, clicks := newDarwinTestTray(t, true)
+	events := make(chan Event, 8)
+	icon.OnEvent(func(ev Event) { events <- ev })
+	item := trayHandle(icon)
+	time.Sleep(300 * time.Millisecond) // let the status bar lay out the button
+
+	var owner pureobjc.ID
+	var options uintptr
+	objc.DispatchMainSync(func() {
+		areas := item.Send(objc.Sel("button")).Send(objc.Sel("trackingAreas"))
+		n := objc.SendUintptr(areas, objc.Sel("count"))
+		for i := uintptr(0); i < n; i++ {
+			area := areas.Send(objc.Sel("objectAtIndex:"), i)
+			o := area.Send(objc.Sel("owner"))
+			if o == 0 || !objc.SendBoolWithUintptr(o, objc.Sel("respondsToSelector:"), uintptr(objc.Sel("gouriTrayIconClicked:"))) {
+				continue
+			}
+			owner, options = o, objc.SendUintptr(area, objc.Sel("options"))
+		}
+	})
+	if owner == 0 {
+		t.Fatal("status bar button has no tracking area owned by the tray target")
+	}
+	want := nsTrackingMouseEnteredAndExited | nsTrackingMouseMoved | nsTrackingActiveAlways | nsTrackingInVisibleRect
+	if options&want != want {
+		t.Fatalf("tracking area options = %#x, want %#x set", options, want)
+	}
+
+	for _, step := range []struct {
+		sel  string
+		want EventType
+	}{{"mouseEntered:", EventEnter}, {"mouseMoved:", EventMove}, {"mouseExited:", EventLeave}} {
+		objc.DispatchMainSync(func() {
+			if !objc.SendBoolWithUintptr(owner, objc.Sel("respondsToSelector:"), uintptr(objc.Sel(step.sel))) {
+				t.Errorf("tray target does not implement %s", step.sel)
+				return
+			}
+			owner.Send(objc.Sel(step.sel), pureobjc.ID(0))
+		})
+		if t.Failed() {
+			return
+		}
+		ev := waitTrayEvent(t, events)
+		if ev.Type != step.want || ev.ID != icon.ID() {
+			t.Fatalf("%s: event = %+v, want type %s for %q", step.sel, ev, step.want, icon.ID())
+		}
+		if ev.Button != "" || ev.ButtonState != "" {
+			t.Errorf("%s: pointer event carries button %q/%q, want none", step.sel, ev.Button, ev.ButtonState)
+		}
+		if ev.Rect == nil || ev.Rect.Size.Width <= 0 || ev.Rect.Size.Height <= 0 || ev.Position == nil {
+			t.Errorf("%s: event geometry = position %v rect %v, want both set", step.sel, ev.Position, ev.Rect)
+		}
+	}
+	select {
+	case ev := <-clicks:
+		t.Fatalf("OnClick received a pointer event: %+v", ev)
+	case <-time.After(200 * time.Millisecond):
+	}
+}

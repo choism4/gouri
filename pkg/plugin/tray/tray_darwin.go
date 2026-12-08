@@ -17,7 +17,13 @@ const (
 	nsEventMaskRightMouseUp    = uintptr(1 << 4)
 	nsEventTypeRightMouseUp    = uintptr(4)
 	nsEventModifierFlagControl = uintptr(1 << 18)
-	nsImageLeft                = uintptr(2)
+
+	// NSTrackingArea options used by tray-icon for Enter/Move/Leave events.
+	nsTrackingMouseEnteredAndExited = uintptr(0x01)
+	nsTrackingMouseMoved            = uintptr(0x02)
+	nsTrackingActiveAlways          = uintptr(0x80)
+	nsTrackingInVisibleRect         = uintptr(0x200)
+	nsImageLeft                     = uintptr(2)
 
 	// trayMaxIconHeight matches tray-icon's MAX_ICON_HEIGHT (logical points).
 	trayMaxIconHeight = 22.0
@@ -43,6 +49,9 @@ type darwinTrayState struct {
 	// be ignored. Like tray-icon, the menu is attached only for the duration of a click.
 	// Only touched on the main thread.
 	menu pureobjc.ID
+	// trackingArea is the retained NSTrackingArea on the status bar button that
+	// reports Enter/Move/Leave to target. Only touched on the main thread.
+	trackingArea pureobjc.ID
 }
 
 type darwinBackend struct{}
@@ -112,6 +121,7 @@ func (b *darwinBackend) Create(icon *TrayIcon) (uintptr, error) {
 			button.Send(objc.Sel("setTarget:"), target)
 			button.Send(objc.Sel("setAction:"), objc.Sel("gouriTrayIconClicked:"))
 			button.Send(objc.Sel("sendActionOn:"), nsEventMaskLeftMouseUp|nsEventMaskRightMouseUp)
+			state.trackingArea = installTrayTrackingAreaOnMain(button, target)
 		}
 		statusItem.Send(objc.Sel("setVisible:"), icon.IsVisible())
 		handle = uintptr(statusItem)
@@ -251,6 +261,14 @@ func (b *darwinBackend) Remove(handle uintptr) error {
 		}
 		if button := pureobjc.ID(handle).Send(objc.Sel("button")); button != 0 {
 			button.Send(objc.Sel("setTarget:"), pureobjc.ID(0))
+			if state != nil && state.trackingArea != 0 {
+				// The tracking area's owner is weak; detach it before the target goes.
+				button.Send(objc.Sel("removeTrackingArea:"), state.trackingArea)
+			}
+		}
+		if state != nil && state.trackingArea != 0 {
+			objc.Release(state.trackingArea)
+			state.trackingArea = 0
 		}
 		if state != nil && state.menu != 0 {
 			objc.Release(state.menu)
@@ -318,7 +336,7 @@ func handleTrayClickOnMain(state *darwinTrayState) {
 
 	pos, rect := trayEventGeometryOnMain(button)
 	icon := state.icon
-	go icon.dispatchClickAt(clickButton, "Up", pos, rect)
+	icon.enqueueEvent(icon.clickEvent(clickButton, "Up", pos, rect))
 
 	if state.menu == 0 || button == 0 {
 		return
@@ -336,6 +354,33 @@ func handleTrayClickOnMain(state *darwinTrayState) {
 	button.Send(objc.Sel("performClick:"), pureobjc.ID(0))
 	state.statusItem.Send(objc.Sel("setMenu:"), pureobjc.ID(0))
 	objc.Release(trayMenu)
+}
+
+// installTrayTrackingAreaOnMain adds the NSTrackingArea that makes AppKit send
+// mouseEntered:/mouseMoved:/mouseExited: for the status bar button to target, with the
+// same options as tray-icon. The returned area is retained.
+func installTrayTrackingAreaOnMain(button, target pureobjc.ID) pureobjc.ID {
+	cls := pureobjc.ID(objc.Class("NSTrackingArea"))
+	if cls == 0 || button == 0 {
+		return 0
+	}
+	opts := nsTrackingMouseEnteredAndExited | nsTrackingMouseMoved | nsTrackingActiveAlways | nsTrackingInVisibleRect
+	// NSTrackingInVisibleRect makes AppKit ignore the rect and track the visible bounds.
+	area := cls.Send(objc.Sel("alloc")).Send(
+		objc.Sel("initWithRect:options:owner:userInfo:"),
+		objc.NSRect{}, opts, target, pureobjc.ID(0),
+	)
+	if area == 0 {
+		return 0
+	}
+	button.Send(objc.Sel("addTrackingArea:"), area)
+	return area
+}
+
+// handleTrayPointerOnMain reports an Enter/Move/Leave tracking event for the icon.
+func handleTrayPointerOnMain(state *darwinTrayState, kind EventType) {
+	pos, rect := trayEventGeometryOnMain(state.statusItem.Send(objc.Sel("button")))
+	state.icon.enqueueEvent(state.icon.pointerEvent(kind, pos, rect))
 }
 
 // trayEventGeometryOnMain returns the cursor position and the icon rectangle in
@@ -380,6 +425,25 @@ func primaryScreenHeightOnMain() float64 {
 	return objc.SendRect(primary, objc.Sel("frame")).Size.Height
 }
 
+// trayPointerMethod builds a GouriTrayTarget method that forwards one NSTrackingArea
+// callback as a tray pointer event.
+func trayPointerMethod(sel string, kind EventType) pureobjc.MethodDef {
+	return pureobjc.MethodDef{
+		Cmd: objc.Sel(sel),
+		Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _event pureobjc.ID) {
+			objc.AutoreleasePool(func() {
+				darwinTrayMu.RLock()
+				state := darwinTrayByTgt[self]
+				darwinTrayMu.RUnlock()
+				if state == nil || state.icon == nil {
+					return
+				}
+				handleTrayPointerOnMain(state, kind)
+			})
+		},
+	}
+}
+
 func ensureTrayTargetClass() (pureobjc.Class, error) {
 	trayTargetOnce.Do(func() {
 		if err := objc.LoadFrameworks(); err != nil {
@@ -406,6 +470,9 @@ func ensureTrayTargetClass() (pureobjc.Class, error) {
 						})
 					},
 				},
+				trayPointerMethod("mouseEntered:", EventEnter),
+				trayPointerMethod("mouseMoved:", EventMove),
+				trayPointerMethod("mouseExited:", EventLeave),
 			},
 		)
 		if err != nil {

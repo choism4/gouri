@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -313,5 +316,102 @@ func TestTrayPluginIPCCommands(t *testing.T) {
 	invoke(CmdRemoveByID, map[string]any{"id": "app-tray"})
 	if got := invoke(CmdGetByID, map[string]any{"id": "app-tray"}); got != nil {
 		t.Fatalf("expected nil after remove, got %v", got)
+	}
+}
+
+// Enter/Move/Leave are serialized like Tauri's TrayIconEvent: id, type, position and
+// rect, with no button fields.
+func TestPointerEventsSerializeLikeTauri(t *testing.T) {
+	icon, err := New(Options{ID: "hover", Backend: newMockTrayBackend()})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	var got []Event
+	icon.OnEvent(func(ev Event) { got = append(got, ev) })
+	rect := &Rect{Position: Position{X: 100, Y: 0}, Size: Size{Width: 44, Height: 44}}
+	for _, kind := range []EventType{EventEnter, EventMove, EventLeave} {
+		icon.dispatchEvent(icon.pointerEvent(kind, &Position{X: 110, Y: 20}, rect))
+	}
+	if len(got) != 3 || got[0].Type != EventEnter || got[1].Type != EventMove || got[2].Type != EventLeave {
+		t.Fatalf("events = %+v, want Enter, Move, Leave", got)
+	}
+	raw, err := json.Marshal(got[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m["button"]; ok {
+		t.Errorf("Enter payload has a button field: %s", raw)
+	}
+	if m["id"] != "hover" || m["type"] != "Enter" || m["position"] == nil || m["rect"] == nil {
+		t.Errorf("Enter payload = %s, want id, type, position and rect", raw)
+	}
+}
+
+// OnClick handlers get only clicks; OnEvent handlers and IPC listeners get every event,
+// like Tauri where on_tray_icon_event and the JS action see Enter/Move/Leave too.
+func TestHoverEventsDoNotReachClickHandlers(t *testing.T) {
+	icon, err := New(Options{ID: "split", Backend: newMockTrayBackend()})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	var clicks, all, emitted []EventType
+	icon.OnClick(func(ev Event) { clicks = append(clicks, ev.Type) })
+	icon.OnEvent(func(ev Event) { all = append(all, ev.Type) })
+	icon.mu.Lock()
+	icon.onEmit = func(ev Event) { emitted = append(emitted, ev.Type) }
+	icon.mu.Unlock()
+	for _, ev := range []Event{
+		icon.pointerEvent(EventEnter, nil, nil),
+		icon.clickEvent("Left", "Up", nil, nil),
+		icon.pointerEvent(EventMove, nil, nil),
+		icon.pointerEvent(EventLeave, nil, nil),
+	} {
+		icon.dispatchEvent(ev)
+	}
+	if len(clicks) != 1 || clicks[0] != EventClick {
+		t.Fatalf("OnClick got %v, want only the Click", clicks)
+	}
+	want := []EventType{EventEnter, EventClick, EventMove, EventLeave}
+	if fmt.Sprint(all) != fmt.Sprint(want) || fmt.Sprint(emitted) != fmt.Sprint(want) {
+		t.Fatalf("OnEvent got %v, IPC got %v, want %v for both", all, emitted, want)
+	}
+}
+
+// Native events are handed over without blocking the main thread but must reach the
+// handlers in the order the OS reported them (one goroutine per event reordered them).
+func TestQueuedEventsKeepTheirOrder(t *testing.T) {
+	icon, err := New(Options{ID: "order", Backend: newMockTrayBackend()})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	const n = 2000
+	done := make(chan struct{})
+	var got []float64
+	icon.OnEvent(func(ev Event) {
+		got = append(got, ev.Position.X)
+		if len(got) == n {
+			close(done)
+		}
+	})
+	kinds := []EventType{EventEnter, EventMove, EventMove, EventLeave}
+	for i := 0; i < n; i++ {
+		if i%50 == 0 {
+			runtime.Gosched()
+		}
+		icon.enqueueEvent(icon.pointerEvent(kinds[i%len(kinds)], &Position{X: float64(i)}, nil))
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("got %d of %d events", len(got), n)
+	}
+	for i, x := range got {
+		if x != float64(i) {
+			t.Fatalf("event %d delivered as #%d; events were reordered", int(x), i)
+		}
 	}
 }

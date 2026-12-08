@@ -133,8 +133,15 @@ type TrayIcon struct {
 	handle          uintptr
 
 	clickHandlers    []ClickHandler
+	eventHandlers    []func(Event)
 	menuItemHandlers []MenuItemClickHandler
 	onEmit           func(Event)
+
+	// queue holds native events not yet delivered; queueRunning is set while one
+	// goroutine drains it, so handlers see events one at a time in arrival order.
+	queueMu      sync.Mutex
+	queue        []Event
+	queueRunning bool
 }
 
 // New creates and registers a new native TrayIcon configured with opts.
@@ -370,7 +377,19 @@ func (t *TrayIcon) Remove() error {
 	return nil
 }
 
-// OnClick registers a callback invoked when the tray icon is clicked.
+// OnEvent registers a callback for every tray icon event (Click, DoubleClick, Enter,
+// Move, Leave), like Tauri's on_tray_icon_event.
+func (t *TrayIcon) OnEvent(cb func(ev Event)) {
+	if cb == nil {
+		return
+	}
+	t.mu.Lock()
+	t.eventHandlers = append(t.eventHandlers, cb)
+	t.mu.Unlock()
+}
+
+// OnClick registers a callback invoked when the tray icon is clicked or double-clicked.
+// Pointer events (Enter, Move, Leave) go only to OnEvent handlers and IPC listeners.
 func (t *TrayIcon) OnClick(cb ClickHandler) {
 	if cb == nil {
 		return
@@ -396,28 +415,68 @@ func (t *TrayIcon) DispatchClick(button, buttonState string) {
 }
 
 func (t *TrayIcon) dispatchClickAt(button, buttonState string, pos *Position, rect *Rect) {
-	ev := Event{
-		ID:          t.id,
-		Type:        EventClick,
-		Button:      button,
-		ButtonState: buttonState,
-		Position:    pos,
-		Rect:        rect,
+	t.dispatchEvent(t.clickEvent(button, buttonState, pos, rect))
+}
+
+// clickEvent builds a Click event at pos within the icon rect.
+func (t *TrayIcon) clickEvent(button, buttonState string, pos *Position, rect *Rect) Event {
+	return Event{ID: t.id, Type: EventClick, Button: button, ButtonState: buttonState, Position: pos, Rect: rect}
+}
+
+// pointerEvent builds an Enter, Move or Leave event (Tauri's TrayIconEvent variants
+// that carry no button).
+func (t *TrayIcon) pointerEvent(kind EventType, pos *Position, rect *Rect) Event {
+	return Event{ID: t.id, Type: kind, Position: pos, Rect: rect}
+}
+
+// enqueueEvent hands a native event to the handlers without blocking the caller (the
+// main thread). Events are delivered one at a time in the order they were enqueued.
+func (t *TrayIcon) enqueueEvent(ev Event) {
+	t.queueMu.Lock()
+	t.queue = append(t.queue, ev)
+	if t.queueRunning {
+		t.queueMu.Unlock()
+		return
 	}
-	t.dispatchEvent(ev)
+	t.queueRunning = true
+	t.queueMu.Unlock()
+	go func() {
+		for {
+			t.queueMu.Lock()
+			if len(t.queue) == 0 {
+				t.queueRunning = false
+				t.queueMu.Unlock()
+				return
+			}
+			next := t.queue[0]
+			t.queue = t.queue[1:]
+			t.queueMu.Unlock()
+			t.dispatchEvent(next)
+		}
+	}()
 }
 
 func (t *TrayIcon) dispatchEvent(ev Event) {
 	t.mu.RLock()
-	handlers := append([]ClickHandler(nil), t.clickHandlers...)
+	var clicks []ClickHandler
+	if ev.Type == EventClick || ev.Type == EventDoubleClick {
+		clicks = append(clicks, t.clickHandlers...)
+	}
+	all := append(([]func(Event))(nil), t.eventHandlers...)
 	onEmit := t.onEmit
 	t.mu.RUnlock()
 
-	for _, h := range handlers {
-		func(fn ClickHandler) {
+	for _, h := range clicks {
+		func() {
 			defer func() { _ = recover() }()
-			fn(ev)
-		}(h)
+			h(ev)
+		}()
+	}
+	for _, h := range all {
+		func() {
+			defer func() { _ = recover() }()
+			h(ev)
+		}()
 	}
 	if onEmit != nil {
 		onEmit(ev)
