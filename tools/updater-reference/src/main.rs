@@ -205,11 +205,11 @@ fn run() -> Result<String> {
     let mut out = String::new();
     for target in &targets {
         let (url, signature) = (release.download_url(target)?, release.signature(target)?);
-        let file_name = url
-            .path_segments()
-            .and_then(|mut s| s.next_back())
-            .unwrap_or_default()
-            .to_string();
+        let file_name = percent_decode(
+            url.path_segments()
+                .and_then(|mut s| s.next_back())
+                .unwrap_or_default(),
+        )?;
         let artifact = std::path::Path::new(&args[5]);
         if artifact.file_name().and_then(|n| n.to_str()) != Some(file_name.as_str()) {
             return Err(format!("{target}: url {url} does not name {}", artifact.display()));
@@ -221,6 +221,24 @@ fn run() -> Result<String> {
     }
     let _ = (&release.notes, &release.pub_date);
     Ok(out)
+}
+
+/// Decodes %XX escapes in a URL path segment (the artifact name in the manifest URL).
+fn percent_decode(segment: &str) -> Result<String> {
+    let bytes = segment.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).map_err(|e| e.to_string())?;
+            out.push(u8::from_str_radix(hex, 16).map_err(|e| format!("bad escape in {segment}: {e}"))?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|e| e.to_string())
 }
 
 fn main() {
