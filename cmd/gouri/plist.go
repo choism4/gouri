@@ -57,7 +57,17 @@ func renderInfoPlistWithDir(appDir string, cfg core.Config, executableName strin
 		if override.Path != "" {
 			srcPath := filepath.Clean(filepath.FromSlash(override.Path))
 			if !filepath.IsAbs(srcPath) && appDir != "" {
-				srcPath = filepath.Clean(filepath.Join(appDir, srcPath))
+				primary := filepath.Clean(filepath.Join(appDir, srcPath))
+				if _, statErr := os.Stat(primary); statErr == nil {
+					srcPath = primary
+				} else {
+					fallback := filepath.Clean(filepath.Join(appDir, "..", "src-tauri", srcPath))
+					if _, fbErr := os.Stat(fallback); fbErr == nil {
+						srcPath = fallback
+					} else {
+						srcPath = primary
+					}
+				}
 			}
 			raw, err := os.ReadFile(srcPath)
 			if err != nil {

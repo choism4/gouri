@@ -108,4 +108,45 @@ func TestParseConfigBundleResourcesAndMacOSInfoPlist(t *testing.T) {
 			t.Fatal("expected error for numeric bundle.macOS.infoPlist")
 		}
 	})
+
+	t.Run("macOS frameworks signing and plugins updater config", func(t *testing.T) {
+		raw := []byte(`{
+			"productName": "ReleaseApp",
+			"identifier": "com.example.release",
+			"version": "2.0.0",
+			"bundle": {
+				"macOS": {
+					"frameworks": ["frameworks/libcore.dylib", "frameworks/Engine.framework"],
+					"signingIdentity": "Developer ID Application: Example Inc (TEAM123)",
+					"entitlements": "Entitlements.plist",
+					"hardenedRuntime": true
+				}
+			},
+			"plugins": {
+				"updater": {
+					"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk=",
+					"endpoints": ["https://releases.example.com/latest.json"]
+				}
+			}
+		}`)
+		cfg, err := core.ParseConfig(raw)
+		if err != nil {
+			t.Fatalf("ParseConfig() error: %v", err)
+		}
+		if cfg.Bundle.MacOS == nil {
+			t.Fatal("expected Bundle.MacOS to be set")
+		}
+		if len(cfg.Bundle.MacOS.Frameworks) != 2 || cfg.Bundle.MacOS.Frameworks[0] != "frameworks/libcore.dylib" {
+			t.Fatalf("unexpected MacOS.Frameworks: %v", cfg.Bundle.MacOS.Frameworks)
+		}
+		if cfg.Bundle.MacOS.SigningIdentity != "Developer ID Application: Example Inc (TEAM123)" || cfg.Bundle.MacOS.Entitlements != "Entitlements.plist" || !cfg.Bundle.MacOS.HardenedRuntime {
+			t.Fatalf("unexpected MacOS signing config: %+v", cfg.Bundle.MacOS)
+		}
+		if cfg.Plugins == nil || cfg.Plugins.Updater == nil {
+			t.Fatal("expected Plugins.Updater to be populated")
+		}
+		if cfg.Plugins.Updater.PubKey == "" || len(cfg.Plugins.Updater.Endpoints) != 1 {
+			t.Fatalf("unexpected Plugins.Updater: %+v", cfg.Plugins.Updater)
+		}
+	})
 }

@@ -7,13 +7,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/choism4/gouri/pkg/core"
 )
 
 // GenerateMainGo returns a gofmt-formatted, bootable package main entrypoint
 // that embeds dist/ and gouri.conf.json, wires migrated commands and built-in
 // plugins, and supports --smoke-test verification.
 func GenerateMainGo() ([]byte, error) {
-	return GenerateMainGoWithMenus(nil)
+	return GenerateMainGoWithConfig(core.Config{}, nil)
 }
 
 // GenerateMainGoWithMenus returns a gofmt-formatted, bootable package main
@@ -21,10 +23,43 @@ func GenerateMainGo() ([]byte, error) {
 // Rust menus ready to wire into gourirt.WithMenu(...) alongside
 // plugin.WithWindowController(windowController).
 func GenerateMainGoWithMenus(menus []MigratedMenu) ([]byte, error) {
+	return GenerateMainGoWithConfig(core.Config{}, menus)
+}
+
+// GenerateMainGoWithConfig returns a gofmt-formatted, bootable package main
+// entrypoint incorporating discovered Rust menus and migrated plugin configs
+// (such as plugins.updater with Minisign verification and atomic bundle swap).
+func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, error) {
 	menuComment := formatMenuGuidanceComments(menus)
 	windowControllerComment := ""
 	if len(menus) > 0 {
 		windowControllerComment = "\n\t// Multi-window lifecycle and event routing use the native window controller."
+	}
+
+	hasUpdater := cfg.Plugins != nil && cfg.Plugins.Updater != nil
+	updaterImport := ""
+	updaterBlock := ""
+	if hasUpdater {
+		updaterImport = "\n\t\"github.com/choism4/gouri/pkg/plugin/updater\""
+		updaterBlock = `
+	if cfg.Plugins != nil && cfg.Plugins.Updater != nil {
+		updaterOpts := []updater.Option{
+			updater.WithApp(app),
+			updater.WithConfig(updater.Config{
+				Endpoints:      cfg.Plugins.Updater.Endpoints,
+				PublicKey:      cfg.Plugins.Updater.PubKey,
+				CurrentVersion: cfg.Version,
+			}),
+		}
+		if bundlePath := updater.CurrentAppBundlePath(); bundlePath != "" {
+			updaterOpts = append(updaterOpts, updater.WithInstaller(updater.NewBundleInstaller(bundlePath, true)))
+		}
+		updaterPlugin := updater.New(updaterOpts...)
+		if err := updaterPlugin.RegisterOnRouter(router); err != nil {
+			logger.Error("register_updater_failed", "error", err.Error())
+			os.Exit(1)
+		}
+	}`
 	}
 	rawSrcHead := `package main
 
@@ -43,7 +78,7 @@ import (
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
-	"github.com/choism4/gouri/pkg/plugin"
+	"github.com/choism4/gouri/pkg/plugin"` + updaterImport + `
 	"github.com/choism4/gouri/pkg/protocol"
 	gourirt "github.com/choism4/gouri/pkg/runtime"
 )
@@ -196,7 +231,7 @@ func main() {
 	if err := plugin.RegisterAllOnRouter(router, plugin.WithAppConfig(cfg), plugin.WithWindowController(windowController)); err != nil {
 		logger.Error("register_plugins_failed", "error", err.Error())
 		os.Exit(1)
-	}
+	}` + updaterBlock + `
 
 	var smokePassed atomic.Bool
 	if smokeMode {
@@ -335,6 +370,12 @@ func EnsureMainGo(outDir string) (mainGoPath string, written []string, err error
 // EnsureMainGoWithMenus writes <outDir>/main.go if it does not already exist,
 // embedding menu guidance comments for any discovered Rust menus.
 func EnsureMainGoWithMenus(outDir string, menus []MigratedMenu) (mainGoPath string, written []string, err error) {
+	return EnsureMainGoWithConfig(outDir, core.Config{}, menus)
+}
+
+// EnsureMainGoWithConfig writes <outDir>/main.go if it does not already exist,
+// embedding menu guidance comments and migrated plugin wiring (such as updater).
+func EnsureMainGoWithConfig(outDir string, cfg core.Config, menus []MigratedMenu) (mainGoPath string, written []string, err error) {
 	mainGoPath = filepath.Join(outDir, "main.go")
 	if _, statErr := os.Stat(mainGoPath); statErr == nil {
 		return mainGoPath, nil, nil
@@ -342,7 +383,7 @@ func EnsureMainGoWithMenus(outDir string, menus []MigratedMenu) (mainGoPath stri
 		return "", nil, fmt.Errorf("stat %s: %w", mainGoPath, statErr)
 	}
 
-	src, err := GenerateMainGoWithMenus(menus)
+	src, err := GenerateMainGoWithConfig(cfg, menus)
 	if err != nil {
 		return "", nil, err
 	}

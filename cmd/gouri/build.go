@@ -34,6 +34,10 @@ type BuildReport struct {
 	IconBundled        bool     `json:"iconBundled"`
 	FrameworksBundled  []string `json:"frameworksBundled,omitempty"`
 	ResourcesBundled   []string `json:"resourcesBundled,omitempty"`
+	SigningIdentity    string   `json:"signingIdentity,omitempty"`
+	Signed             bool     `json:"signed,omitempty"`
+	DMGPath            string   `json:"dmgPath,omitempty"`
+	Notarized          bool     `json:"notarized,omitempty"`
 }
 
 // RunBuild executes the `gouri build` subcommand.
@@ -44,15 +48,24 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	dir := fs.String("dir", ".", "Path to the Gouri application directory")
 	outDir := fs.String("out", "", "Output directory for the .app bundle (defaults to <dir>/build)")
 	jsonOut := fs.Bool("json", false, "Emit structured JSON build report to stdout")
+	signIdentity := fs.String("sign-identity", "", "macOS codesign identity (overrides bundle.macOS.signingIdentity and GOURI_CODESIGN_IDENTITY)")
+	entitlements := fs.String("entitlements", "", "Path to macOS entitlements plist for codesign")
+	hardenedRuntime := fs.Bool("hardened-runtime", false, "Enable macOS Hardened Runtime (--options runtime --timestamp) when signing with a non-ad-hoc identity")
+	dmgOut := fs.Bool("dmg", false, "Package the signed .app bundle into a compressed UDZO .dmg image")
+	notarize := fs.Bool("notarize", false, "Submit the signed macOS build to Apple notarytool, staple the ticket, and verify with spctl")
+	notaryProfile := fs.String("notary-profile", "", "Keychain profile name for xcrun notarytool (defaults to GOURI_NOTARY_PROFILE)")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--json]")
+		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--dmg] [--notarize] [--notary-profile <name>] [--json]")
 		fs.PrintDefaults()
 	}
 
 	reordered := reorderFlagsFirst(args, map[string]bool{
-		"dir": true,
-		"out": true,
+		"dir":            true,
+		"out":            true,
+		"sign-identity":  true,
+		"entitlements":   true,
+		"notary-profile": true,
 	})
 	if err := fs.Parse(reordered); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -139,6 +152,53 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("write Info.plist: %w", err)
 	}
 
+	signCfg, err := resolveMacOSSignConfig(absDir, cfg, *signIdentity, *entitlements, *hardenedRuntime)
+	if err != nil {
+		return err
+	}
+	if *notarize && !signCfg.isAdHoc() {
+		signCfg.HardenedRuntime = true
+	}
+
+	signed := false
+	var dmgPath string
+	notarized := false
+
+	if runtime.GOOS == "darwin" {
+		if len(frameworksBundled) > 0 {
+			if _, lookErr := exec.LookPath("install_name_tool"); lookErr == nil {
+				if err := ensureFrameworksRpath(binaryPath, defaultReleaseCommandRunner); err != nil {
+					return err
+				}
+			}
+		}
+		if _, lookErr := exec.LookPath("codesign"); lookErr == nil {
+			if err := signMacOSBundle(bundlePath, signCfg, defaultReleaseCommandRunner); err != nil {
+				return err
+			}
+			signed = true
+		} else if signCfg.Explicit {
+			return errors.New("codesign not found in PATH")
+		}
+		if *dmgOut {
+			dmgPath = filepath.Join(resolvedOut, bundleName+".dmg")
+			if err := createDMG(bundlePath, dmgPath, cfg.ProductName, defaultReleaseCommandRunner); err != nil {
+				return err
+			}
+		}
+		if *notarize {
+			nCfg := resolveNotarizeConfig(*notaryProfile)
+			if err := notarizeMacOSArtifact(bundlePath, dmgPath, signCfg, nCfg, defaultReleaseCommandRunner); err != nil {
+				return err
+			}
+			notarized = true
+		}
+	} else {
+		if signCfg.Explicit || *dmgOut || *notarize {
+			return fmt.Errorf("macOS code signing, DMG creation, and notarization require running on macOS (current OS: %s)", runtime.GOOS)
+		}
+	}
+
 	now := time.Now()
 	_ = os.Chtimes(bundlePath, now, now)
 
@@ -160,6 +220,12 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		IconBundled:        iconBundled,
 		FrameworksBundled:  frameworksBundled,
 		ResourcesBundled:   resourcesBundled,
+		Signed:             signed,
+		DMGPath:            dmgPath,
+		Notarized:          notarized,
+	}
+	if signed {
+		report.SigningIdentity = signCfg.Identity
 	}
 
 	if *jsonOut {
@@ -179,6 +245,15 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	}
 	if len(resourcesBundled) > 0 {
 		fmt.Fprintf(stdout, "  Resources:  %s\n", strings.Join(resourcesBundled, ", "))
+	}
+	if signed {
+		fmt.Fprintf(stdout, "  Signed:  %s\n", report.SigningIdentity)
+	}
+	if dmgPath != "" {
+		fmt.Fprintf(stdout, "  DMG:     %s\n", dmgPath)
+	}
+	if notarized {
+		fmt.Fprintf(stdout, "  Notarized: verified (stapled + spctl)\n")
 	}
 	fmt.Fprintf(stdout, "  Bundle:  %s\n", report.BundlePath)
 	fmt.Fprintf(stdout, "  Binary:  %s (%d bytes)\n", report.BinaryPath, report.BinaryBytes)
@@ -372,6 +447,12 @@ func bundleResources(appDir string, cfg core.Config, contentsDir string) ([]stri
 			if err != nil {
 				return nil, fmt.Errorf("invalid resource glob %q: %w", rawSrc, err)
 			}
+			if len(found) == 0 && !filepath.IsAbs(nativeSrc) {
+				fallbackGlob := filepath.Clean(filepath.Join(appDir, "..", "src-tauri", nativeSrc))
+				if fbFound, fbErr := filepath.Glob(fallbackGlob); fbErr == nil && len(fbFound) > 0 {
+					found = fbFound
+				}
+			}
 			if len(found) == 0 {
 				return nil, fmt.Errorf("resource glob %q matched no files", rawSrc)
 			}
@@ -379,7 +460,16 @@ func bundleResources(appDir string, cfg core.Config, contentsDir string) ([]stri
 			matches = found
 		} else {
 			if _, err := os.Lstat(resolvedSrc); err != nil {
-				return nil, fmt.Errorf("stat resource %q: %w", resolvedSrc, err)
+				if !filepath.IsAbs(nativeSrc) {
+					fallbackPath := filepath.Clean(filepath.Join(appDir, "..", "src-tauri", nativeSrc))
+					if _, fbErr := os.Lstat(fallbackPath); fbErr == nil {
+						resolvedSrc = fallbackPath
+					} else {
+						return nil, fmt.Errorf("stat resource %q: %w", resolvedSrc, err)
+					}
+				} else {
+					return nil, fmt.Errorf("stat resource %q: %w", resolvedSrc, err)
+				}
 			}
 			matches = []string{resolvedSrc}
 		}
@@ -627,49 +717,127 @@ func generateICNSFromPNG(srcPNG, dstICNS string) error {
 }
 
 func bundleFrameworks(appDir string, cfg core.Config, contentsDir string) ([]string, error) {
-	var sources []string
+	type frameworkSource struct {
+		src   string
+		isDir bool
+	}
+
+	var sources []frameworkSource
 	seenNames := make(map[string]struct{})
 
-	addSource := func(src string, explicit bool) error {
-		info, err := os.Stat(src)
+	var addSource func(src string, explicit bool) error
+	addSource = func(src string, explicit bool) error {
+		linfo, err := os.Lstat(src)
 		if err != nil {
 			if explicit {
 				return fmt.Errorf("stat framework %q: %w", src, err)
 			}
 			return nil
 		}
-		if !info.Mode().IsRegular() {
+		isSymlink := linfo.Mode()&os.ModeSymlink != 0
+		if !isSymlink && linfo.IsDir() {
+			// .framework bundle directories (or explicit non-dylib bundles) are copied recursively.
+			base := filepath.Base(src)
+			if _, dup := seenNames[base]; dup {
+				return nil
+			}
+			seenNames[base] = struct{}{}
+			sources = append(sources, frameworkSource{src: src, isDir: true})
+			return nil
+		}
+
+		// For symlinks, also check that the target resolves (unless explicit symlink to sibling).
+		if isSymlink {
+			if linkTarget, linkErr := os.Readlink(src); linkErr == nil && !filepath.IsAbs(linkTarget) {
+				sibling := filepath.Clean(filepath.Join(filepath.Dir(src), linkTarget))
+				if filepath.Dir(sibling) == filepath.Dir(src) {
+					if _, sErr := os.Lstat(sibling); sErr == nil {
+						_ = addSource(sibling, false)
+					}
+				}
+			}
+		} else if !linfo.Mode().IsRegular() {
 			if explicit {
-				return fmt.Errorf("framework %q is not a regular file", src)
+				return fmt.Errorf("framework %q is not a regular file, symlink, or bundle directory", src)
 			}
 			return nil
 		}
+
 		base := filepath.Base(src)
 		if _, dup := seenNames[base]; dup {
 			return nil
 		}
 		seenNames[base] = struct{}{}
-		sources = append(sources, src)
+		sources = append(sources, frameworkSource{src: src, isDir: false})
 		return nil
 	}
 
-	for _, raw := range cfg.Bundle.Frameworks {
+	configured := make([]string, 0, len(cfg.Bundle.Frameworks))
+	configured = append(configured, cfg.Bundle.Frameworks...)
+	if cfg.Bundle.MacOS != nil && len(cfg.Bundle.MacOS.Frameworks) > 0 {
+		configured = append(configured, cfg.Bundle.MacOS.Frameworks...)
+	}
+
+	for _, raw := range configured {
 		trimmed := strings.TrimSpace(raw)
 		if trimmed == "" {
 			continue
 		}
-		src := filepath.Clean(filepath.FromSlash(trimmed))
-		if !filepath.IsAbs(src) {
-			src = filepath.Clean(filepath.Join(appDir, src))
+		native := filepath.FromSlash(trimmed)
+		isGlob := strings.ContainsAny(trimmed, "*?[")
+		if isGlob {
+			pattern := native
+			if !filepath.IsAbs(pattern) {
+				pattern = filepath.Join(appDir, pattern)
+			}
+			found, err := filepath.Glob(filepath.Clean(pattern))
+			if err != nil {
+				return nil, fmt.Errorf("invalid framework glob %q: %w", trimmed, err)
+			}
+			if len(found) == 0 && !filepath.IsAbs(native) {
+				fbPattern := filepath.Clean(filepath.Join(appDir, "..", "src-tauri", native))
+				if fbFound, fbErr := filepath.Glob(fbPattern); fbErr == nil {
+					found = fbFound
+				}
+			}
+			if len(found) == 0 {
+				return nil, fmt.Errorf("framework glob %q matched no files", trimmed)
+			}
+			sort.Strings(found)
+			for _, m := range found {
+				if err := addSource(m, true); err != nil {
+					return nil, err
+				}
+			}
+			continue
 		}
-		if info, statErr := os.Stat(src); statErr == nil && info.IsDir() {
+
+		src := filepath.Clean(native)
+		if !filepath.IsAbs(src) {
+			primary := filepath.Clean(filepath.Join(appDir, src))
+			if _, err := os.Lstat(primary); err == nil {
+				src = primary
+			} else {
+				fallback := filepath.Clean(filepath.Join(appDir, "..", "src-tauri", src))
+				if _, fbErr := os.Lstat(fallback); fbErr == nil {
+					src = fallback
+				} else {
+					src = primary
+				}
+			}
+		}
+
+		linfo, lerr := os.Lstat(src)
+		if lerr == nil && linfo.IsDir() && !strings.HasSuffix(strings.ToLower(src), ".framework") {
 			entries, readErr := os.ReadDir(src)
 			if readErr != nil {
 				return nil, fmt.Errorf("read frameworks dir %q: %w", src, readErr)
 			}
 			for _, entry := range entries {
-				if strings.EqualFold(filepath.Ext(entry.Name()), ".dylib") {
-					if err := addSource(filepath.Join(src, entry.Name()), false); err != nil {
+				name := entry.Name()
+				lower := strings.ToLower(name)
+				if strings.HasSuffix(lower, ".dylib") || strings.HasSuffix(lower, ".framework") || strings.HasSuffix(lower, ".so") {
+					if err := addSource(filepath.Join(src, name), false); err != nil {
 						return nil, err
 					}
 				}
@@ -695,8 +863,9 @@ func bundleFrameworks(appDir string, cfg core.Config, contentsDir string) ([]str
 			return nil, fmt.Errorf("read frameworks dir %q: %w", searchDir, err)
 		}
 		for _, entry := range entries {
-			if strings.EqualFold(filepath.Ext(entry.Name()), ".dylib") {
-				if err := addSource(filepath.Join(searchDir, entry.Name()), false); err != nil {
+			name := entry.Name()
+			if strings.EqualFold(filepath.Ext(name), ".dylib") {
+				if err := addSource(filepath.Join(searchDir, name), false); err != nil {
 					return nil, err
 				}
 			}
@@ -706,9 +875,11 @@ func bundleFrameworks(appDir string, cfg core.Config, contentsDir string) ([]str
 	frameworksDir := filepath.Join(contentsDir, "Frameworks")
 	if existing, err := os.ReadDir(frameworksDir); err == nil {
 		for _, entry := range existing {
-			if strings.EqualFold(filepath.Ext(entry.Name()), ".dylib") {
-				if _, keep := seenNames[entry.Name()]; !keep {
-					_ = os.Remove(filepath.Join(frameworksDir, entry.Name()))
+			name := entry.Name()
+			lower := strings.ToLower(name)
+			if strings.HasSuffix(lower, ".dylib") || strings.HasSuffix(lower, ".framework") {
+				if _, keep := seenNames[name]; !keep {
+					_ = os.RemoveAll(filepath.Join(frameworksDir, name))
 				}
 			}
 		}
@@ -723,13 +894,23 @@ func bundleFrameworks(appDir string, cfg core.Config, contentsDir string) ([]str
 	}
 
 	bundled := make([]string, 0, len(sources))
-	for _, src := range sources {
+	for _, item := range sources {
+		src := item.src
 		dst := filepath.Join(frameworksDir, filepath.Base(src))
 		linfo, err := os.Lstat(src)
 		if err != nil {
 			return nil, fmt.Errorf("lstat framework %q: %w", src, err)
 		}
-		_ = os.Remove(dst)
+		_ = os.RemoveAll(dst)
+
+		if item.isDir {
+			if err := copyPathPreservingSymlinks(src, dst); err != nil {
+				return nil, fmt.Errorf("copy framework bundle %q: %w", src, err)
+			}
+			bundled = append(bundled, dst)
+			continue
+		}
+
 		if linfo.Mode()&os.ModeSymlink != 0 {
 			linkTarget, err := os.Readlink(src)
 			if err != nil {
@@ -739,6 +920,13 @@ func bundleFrameworks(appDir string, cfg core.Config, contentsDir string) ([]str
 			if _, ok := seenNames[relTarget]; ok {
 				if err := os.Symlink(relTarget, dst); err != nil {
 					return nil, fmt.Errorf("symlink framework %q -> %q: %w", dst, relTarget, err)
+				}
+				bundled = append(bundled, dst)
+				continue
+			}
+			if !filepath.IsAbs(linkTarget) && !strings.Contains(linkTarget, string(filepath.Separator)) {
+				if err := os.Symlink(linkTarget, dst); err != nil {
+					return nil, fmt.Errorf("symlink framework %q -> %q: %w", dst, linkTarget, err)
 				}
 				bundled = append(bundled, dst)
 				continue

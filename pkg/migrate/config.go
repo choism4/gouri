@@ -34,8 +34,15 @@ type tauriConfigRaw struct {
 		DistDir      string `json:"distDir"`
 	} `json:"build"`
 	Bundle *struct {
-		Icon []string `json:"icon"`
+		Icon       []string             `json:"icon"`
+		Resources  core.BundleResources `json:"resources"`
+		Frameworks []string             `json:"frameworks"`
+		MacOS      *tauriMacOSBundleRaw `json:"macOS"`
 	} `json:"bundle"`
+	Plugins *struct {
+		Updater  *tauriUpdaterRaw  `json:"updater"`
+		DeepLink *tauriDeepLinkRaw `json:"deep-link"`
+	} `json:"plugins"`
 	App *struct {
 		Windows  []tauriWindowRaw `json:"windows"`
 		Security *struct {
@@ -44,14 +51,35 @@ type tauriConfigRaw struct {
 	} `json:"app"`
 	Tauri *struct {
 		Bundle *struct {
-			Identifier string   `json:"identifier"`
-			Icon       []string `json:"icon"`
+			Identifier string               `json:"identifier"`
+			Icon       []string             `json:"icon"`
+			Resources  core.BundleResources `json:"resources"`
+			MacOS      *tauriMacOSBundleRaw `json:"macOS"`
 		} `json:"bundle"`
+		Updater  *tauriUpdaterRaw `json:"updater"`
 		Windows  []tauriWindowRaw `json:"windows"`
 		Security *struct {
 			CSP json.RawMessage `json:"csp"`
 		} `json:"security"`
 	} `json:"tauri"`
+}
+
+type tauriMacOSBundleRaw struct {
+	Frameworks           []string              `json:"frameworks"`
+	SigningIdentity      string                `json:"signingIdentity"`
+	Entitlements         string                `json:"entitlements"`
+	HardenedRuntime      *bool                 `json:"hardenedRuntime"`
+	InfoPlist            *core.InfoPlistConfig `json:"infoPlist"`
+	MinimumSystemVersion string                `json:"minimumSystemVersion"`
+}
+
+type tauriUpdaterRaw struct {
+	PubKey    string   `json:"pubkey"`
+	Endpoints []string `json:"endpoints"`
+}
+
+type tauriDeepLinkRaw struct {
+	Desktop json.RawMessage `json:"desktop"`
 }
 
 type tauriWindowRaw struct {
@@ -86,7 +114,7 @@ func TranslateConfigWithJSON(srcTauriDir string) (core.Config, []byte, []string,
 	if err != nil {
 		return core.Config{}, nil, nil, fmt.Errorf("read tauri.conf.json: %w", err)
 	}
-	return TranslateConfigBytesWithJSON(data, filepath.Base(filepath.Dir(srcTauriDir)))
+	return translateConfigBytesWithDir(data, filepath.Base(filepath.Dir(srcTauriDir)), srcTauriDir)
 }
 
 // TranslateConfigBytes parses Tauri configuration JSON bytes into a validated core.Config.
@@ -98,6 +126,10 @@ func TranslateConfigBytes(data []byte, fallbackName string) (core.Config, []stri
 // TranslateConfigBytesWithJSON parses Tauri configuration JSON bytes into a validated
 // core.Config and formatted gouri.conf.json bytes preserving optional window metadata.
 func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config, []byte, []string, error) {
+	return translateConfigBytesWithDir(data, fallbackName, "")
+}
+
+func translateConfigBytesWithDir(data []byte, fallbackName, srcTauriDir string) (core.Config, []byte, []string, error) {
 	var raw tauriConfigRaw
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return core.Config{}, nil, nil, fmt.Errorf("parse tauri.conf.json: %w", err)
@@ -190,12 +222,125 @@ func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config
 	warnings = append(warnings, cspWarnings...)
 
 	var rawIcons []string
-	if raw.Bundle != nil && len(raw.Bundle.Icon) > 0 {
+	var rawResources core.BundleResources
+	var rawFrameworks []string
+	var rawMacOS *tauriMacOSBundleRaw
+	if raw.Bundle != nil {
 		rawIcons = raw.Bundle.Icon
-	} else if raw.Tauri != nil && raw.Tauri.Bundle != nil && len(raw.Tauri.Bundle.Icon) > 0 {
-		rawIcons = raw.Tauri.Bundle.Icon
+		rawResources = raw.Bundle.Resources
+		rawFrameworks = raw.Bundle.Frameworks
+		rawMacOS = raw.Bundle.MacOS
+	}
+	if raw.Tauri != nil && raw.Tauri.Bundle != nil {
+		if len(rawIcons) == 0 {
+			rawIcons = raw.Tauri.Bundle.Icon
+		}
+		if len(rawResources) == 0 {
+			rawResources = raw.Tauri.Bundle.Resources
+		}
+		if rawMacOS == nil {
+			rawMacOS = raw.Tauri.Bundle.MacOS
+		}
 	}
 	bundleIcons := normalizeBundleIcons(rawIcons)
+	bundleResources := normalizeBundleResources(rawResources)
+	bundleFrameworks := normalizeBundlePaths(rawFrameworks)
+
+	var macOSCfg *core.MacOSBundleConfig
+	ensureMacOS := func() *core.MacOSBundleConfig {
+		if macOSCfg == nil {
+			macOSCfg = &core.MacOSBundleConfig{}
+		}
+		return macOSCfg
+	}
+	if rawMacOS != nil {
+		if fws := normalizeBundlePaths(rawMacOS.Frameworks); len(fws) > 0 {
+			ensureMacOS().Frameworks = fws
+		}
+		if id := strings.TrimSpace(rawMacOS.SigningIdentity); id != "" {
+			ensureMacOS().SigningIdentity = id
+		}
+		if ent := normalizeBundleSinglePath(rawMacOS.Entitlements); ent != "" {
+			ensureMacOS().Entitlements = ent
+		}
+		if rawMacOS.HardenedRuntime != nil {
+			if *rawMacOS.HardenedRuntime {
+				ensureMacOS().HardenedRuntime = true
+			}
+		} else if macOSCfg != nil && macOSCfg.SigningIdentity != "" && macOSCfg.SigningIdentity != "-" {
+			macOSCfg.HardenedRuntime = true
+		}
+		if rawMacOS.InfoPlist != nil && (rawMacOS.InfoPlist.Path != "" || len(rawMacOS.InfoPlist.Values) > 0) {
+			ip := &core.InfoPlistConfig{
+				Path: normalizeBundleSinglePath(rawMacOS.InfoPlist.Path),
+			}
+			if len(rawMacOS.InfoPlist.Values) > 0 {
+				ip.Values = clonePlistMap(rawMacOS.InfoPlist.Values)
+			}
+			ensureMacOS().InfoPlist = ip
+		}
+		if minVer := strings.TrimSpace(rawMacOS.MinimumSystemVersion); minVer != "" {
+			m := ensureMacOS()
+			if m.InfoPlist == nil {
+				m.InfoPlist = &core.InfoPlistConfig{Values: map[string]any{}}
+			}
+			if m.InfoPlist.Path == "" {
+				if m.InfoPlist.Values == nil {
+					m.InfoPlist.Values = map[string]any{}
+				}
+				if _, exists := m.InfoPlist.Values["LSMinimumSystemVersion"]; !exists {
+					m.InfoPlist.Values["LSMinimumSystemVersion"] = minVer
+				}
+			}
+		}
+	}
+
+	// Auto-detect src-tauri/Info.plist when bundle.macOS.infoPlist was not explicitly specified.
+	if srcTauriDir != "" && (macOSCfg == nil || macOSCfg.InfoPlist == nil) {
+		if info, statErr := os.Stat(filepath.Join(srcTauriDir, "Info.plist")); statErr == nil && !info.IsDir() {
+			ensureMacOS().InfoPlist = &core.InfoPlistConfig{Path: "Info.plist"}
+		}
+	}
+
+	// Translate plugins.deep-link desktop schemes into macOS CFBundleURLTypes.
+	if raw.Plugins != nil && raw.Plugins.DeepLink != nil {
+		schemes := extractDeepLinkSchemes(raw.Plugins.DeepLink.Desktop)
+		if len(schemes) > 0 {
+			m := ensureMacOS()
+			if m.InfoPlist == nil {
+				m.InfoPlist = &core.InfoPlistConfig{Values: map[string]any{}}
+			}
+			if m.InfoPlist.Path == "" {
+				if m.InfoPlist.Values == nil {
+					m.InfoPlist.Values = map[string]any{}
+				}
+				mergeCFBundleURLTypes(m.InfoPlist.Values, identifier, schemes)
+			} else {
+				warnings = append(warnings, fmt.Sprintf("plugins.deep-link schemes (%s) detected alongside external infoPlist %q; ensure CFBundleURLTypes includes these schemes", strings.Join(schemes, ", "), m.InfoPlist.Path))
+			}
+		}
+	}
+
+	// Translate plugins.updater (Tauri v2 or v1 fallback) into plugins.updater.
+	var pluginsCfg *core.PluginsConfig
+	var rawUpdater *tauriUpdaterRaw
+	if raw.Plugins != nil && raw.Plugins.Updater != nil {
+		rawUpdater = raw.Plugins.Updater
+	} else if raw.Tauri != nil && raw.Tauri.Updater != nil {
+		rawUpdater = raw.Tauri.Updater
+	}
+	if rawUpdater != nil {
+		pubKey := strings.TrimSpace(rawUpdater.PubKey)
+		endpoints := normalizeStringList(rawUpdater.Endpoints)
+		if pubKey != "" || len(endpoints) > 0 {
+			pluginsCfg = &core.PluginsConfig{
+				Updater: &core.UpdaterPluginConfig{
+					PubKey:    pubKey,
+					Endpoints: endpoints,
+				},
+			}
+		}
+	}
 
 	cfg := core.Config{
 		Schema:      defaultSchemaURL,
@@ -210,8 +355,12 @@ func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config
 			},
 		},
 		Bundle: core.BundleConfig{
-			Icon: bundleIcons,
+			Icon:       bundleIcons,
+			Frameworks: bundleFrameworks,
+			Resources:  bundleResources,
+			MacOS:      macOSCfg,
 		},
+		Plugins: pluginsCfg,
 	}
 
 	// Validate and apply core defaults cleanly.
@@ -257,7 +406,8 @@ type configJSONOut struct {
 		Windows  []windowConfigOut   `json:"windows"`
 		Security core.SecurityConfig `json:"security"`
 	} `json:"app"`
-	Bundle *core.BundleConfig `json:"bundle,omitempty"`
+	Bundle  *core.BundleConfig  `json:"bundle,omitempty"`
+	Plugins *core.PluginsConfig `json:"plugins,omitempty"`
 }
 
 func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw) ([]byte, error) {
@@ -268,9 +418,12 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
 	out.App.Security = cfg.App.Security
-	if len(cfg.Bundle.Icon) > 0 {
+	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || cfg.Bundle.MacOS != nil {
 		b := cfg.Bundle
 		out.Bundle = &b
+	}
+	if cfg.Plugins != nil {
+		out.Plugins = cfg.Plugins
 	}
 	out.App.Windows = make([]windowConfigOut, len(cfg.App.Windows))
 	for i, w := range cfg.App.Windows {
@@ -678,19 +831,18 @@ func mapTauriPermission(perm string) (gouriPlugin string, supported bool, note s
 }
 
 func normalizeBundleIcons(icons []string) []string {
-	if len(icons) == 0 {
+	return normalizeBundlePaths(icons)
+}
+
+func normalizeBundlePaths(paths []string) []string {
+	if len(paths) == 0 {
 		return nil
 	}
-	seen := make(map[string]struct{}, len(icons))
-	out := make([]string, 0, len(icons))
-	for _, raw := range icons {
-		p := strings.TrimSpace(raw)
+	seen := make(map[string]struct{}, len(paths))
+	out := make([]string, 0, len(paths))
+	for _, raw := range paths {
+		p := normalizeBundleSinglePath(raw)
 		if p == "" {
-			continue
-		}
-		p = strings.ReplaceAll(p, "\\", "/")
-		p = path.Clean(p)
-		if p == "" || p == "." {
 			continue
 		}
 		if _, dup := seen[p]; dup {
@@ -703,6 +855,132 @@ func normalizeBundleIcons(icons []string) []string {
 		return nil
 	}
 	return out
+}
+
+func normalizeBundleSinglePath(raw string) string {
+	p := strings.TrimSpace(raw)
+	if p == "" {
+		return ""
+	}
+	p = strings.ReplaceAll(p, "\\", "/")
+	p = path.Clean(p)
+	if p == "" || p == "." {
+		return ""
+	}
+	return p
+}
+
+func normalizeBundleResources(resources core.BundleResources) core.BundleResources {
+	if len(resources) == 0 {
+		return nil
+	}
+	out := make(core.BundleResources, 0, len(resources))
+	for _, r := range resources {
+		src := normalizeBundleSinglePath(r.Source)
+		if src == "" {
+			continue
+		}
+		dest := strings.TrimSpace(strings.ReplaceAll(r.Dest, "\\", "/"))
+		out = append(out, core.BundleResource{
+			Source: src,
+			Dest:   dest,
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func normalizeStringList(items []string) []string {
+	if len(items) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(items))
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		trimmed := strings.TrimSpace(item)
+		if trimmed == "" {
+			continue
+		}
+		if _, dup := seen[trimmed]; dup {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func clonePlistMap(src map[string]any) map[string]any {
+	out := make(map[string]any, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
+}
+
+func extractDeepLinkSchemes(raw json.RawMessage) []string {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return nil
+	}
+
+	var schemes []string
+	addSchemesFromObj := func(obj map[string]any) {
+		rawSchemes, ok := obj["schemes"]
+		if !ok || rawSchemes == nil {
+			return
+		}
+		switch v := rawSchemes.(type) {
+		case string:
+			if s := strings.TrimSpace(v); s != "" {
+				schemes = append(schemes, s)
+			}
+		case []any:
+			for _, item := range v {
+				if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+					schemes = append(schemes, strings.TrimSpace(s))
+				}
+			}
+		}
+	}
+
+	var singleObj map[string]any
+	if err := json.Unmarshal(raw, &singleObj); err == nil {
+		addSchemesFromObj(singleObj)
+		return normalizeStringList(schemes)
+	}
+	var list []map[string]any
+	if err := json.Unmarshal(raw, &list); err == nil {
+		for _, obj := range list {
+			addSchemesFromObj(obj)
+		}
+		return normalizeStringList(schemes)
+	}
+	return nil
+}
+
+func mergeCFBundleURLTypes(values map[string]any, identifier string, schemes []string) {
+	if len(schemes) == 0 {
+		return
+	}
+	urlSchemes := make([]any, len(schemes))
+	for i, s := range schemes {
+		urlSchemes[i] = s
+	}
+	newEntry := map[string]any{
+		"CFBundleURLName":    identifier,
+		"CFBundleURLSchemes": urlSchemes,
+	}
+	if existing, ok := values["CFBundleURLTypes"].([]any); ok && len(existing) > 0 {
+		values["CFBundleURLTypes"] = append(existing, newEntry)
+		return
+	}
+	values["CFBundleURLTypes"] = []any{newEntry}
 }
 
 func firstNonEmpty(values ...string) string {

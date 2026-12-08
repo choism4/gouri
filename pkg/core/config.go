@@ -21,14 +21,26 @@ const (
 
 // Config defines the application configuration loaded from gouri.conf.json.
 type Config struct {
-	Schema      string       `json:"$schema,omitempty"`
-	ProductName string       `json:"productName"`
-	Version     string       `json:"version"`
-	Identifier  string       `json:"identifier"`
-	Build       BuildConfig  `json:"build"`
-	App         AppConfig    `json:"app"`
-	Bundle      BundleConfig `json:"bundle,omitempty"`
-	Assets      fs.FS        `json:"-"`
+	Schema      string         `json:"$schema,omitempty"`
+	ProductName string         `json:"productName"`
+	Version     string         `json:"version"`
+	Identifier  string         `json:"identifier"`
+	Build       BuildConfig    `json:"build"`
+	App         AppConfig      `json:"app"`
+	Bundle      BundleConfig   `json:"bundle,omitempty"`
+	Plugins     *PluginsConfig `json:"plugins,omitempty"`
+	Assets      fs.FS          `json:"-"`
+}
+
+// PluginsConfig configures built-in Gouri plugins declared in gouri.conf.json.
+type PluginsConfig struct {
+	Updater *UpdaterPluginConfig `json:"updater,omitempty"`
+}
+
+// UpdaterPluginConfig configures the built-in application auto-updater plugin.
+type UpdaterPluginConfig struct {
+	PubKey    string   `json:"pubkey,omitempty"`
+	Endpoints []string `json:"endpoints,omitempty"`
 }
 
 // BundleConfig configures application bundle resources such as icons, native frameworks,
@@ -128,9 +140,14 @@ func (r BundleResources) MarshalJSON() ([]byte, error) {
 	return json.Marshal(mapping)
 }
 
-// MacOSBundleConfig configures macOS-specific .app bundle overrides.
+// MacOSBundleConfig configures macOS-specific .app bundle overrides, native frameworks,
+// and code-signing settings.
 type MacOSBundleConfig struct {
-	InfoPlist *InfoPlistConfig `json:"infoPlist,omitempty"`
+	InfoPlist       *InfoPlistConfig `json:"infoPlist,omitempty"`
+	Frameworks      []string         `json:"frameworks,omitempty"`
+	SigningIdentity string           `json:"signingIdentity,omitempty"`
+	Entitlements    string           `json:"entitlements,omitempty"`
+	HardenedRuntime bool             `json:"hardenedRuntime,omitempty"`
 }
 
 // InfoPlistConfig represents custom Info.plist overrides specified either as a file path

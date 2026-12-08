@@ -195,7 +195,7 @@ func Run(opts Options) (Report, error) {
 	var mainGoPath string
 	if shouldEmitMain {
 		var mainWritten []string
-		mainGoPath, mainWritten, err = EnsureMainGoWithMenus(outDir, scanRes.Menus)
+		mainGoPath, mainWritten, err = EnsureMainGoWithConfig(outDir, cfg, scanRes.Menus)
 		if err != nil {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}

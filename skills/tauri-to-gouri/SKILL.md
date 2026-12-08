@@ -20,7 +20,7 @@ Execute **Step 0 -> Stage 1 -> Stage 2 -> Stage 3 -> Stage 4** end-to-end from a
 | **Stage 1: Auto Triage & Aliases** | Scan `#[tauri::command]` count, Rust LOC, `Cargo.lock`, native/FFI crates; wire `./.gouri/tauri-compat` aliases in `package.json`, `vite.config.ts`, `tsconfig.json` | `PONYTAIL_PLAN.json` emitted; triage route chosen (`Pure Go` vs mandatory `Rung 2 cdylib`) |
 | **Stage 2: Full Backend Port / Rung 2 Bridge** | Port via Rungs 0/1/3 OR build & wire the Rung 2 `cdylib` + `purego.Dlopen` bridge in the **same run**; enforce `serde` / null-slice / `null` parity | `not_yet_ported = 0`; `TODO(gouri-migrate) = 0`; `TestDifferential`, `go vet`, `tsc`, `vite build` exit `0` |
 | **Stage 3: Populated-Data E2E Self-Heal** | Launch built `.app` `WKWebView`, verify cold-start auth parity AND populated real-data screens across all primary views, inspect screenshots, loop until clean | `0` broken `<img>`, `0` broken `<video>`/`<audio>` + verified `currentTime` advance, `0` JS/console errors/warnings, `0` error boundaries/toasts |
-| **Stage 4: Live Bundle & Report** | Run `gouri build`, verify `Contents/Frameworks/*.dylib`, `dist/`, `AppIcon.icns`, `--smoke-test`, live `.app` PID + window screenshot, emit `MIGRATION_REPORT.md` | Standalone `.app` launches with live PID & healthy window; `MIGRATION_REPORT.md` emitted |
+| **Stage 4: Live Bundle & Report** | Run `gouri build` (inside-out signing + `codesign --verify --deep --strict`, optional `--dmg` / `--notarize`), verify `Contents/Frameworks/` symlinks, `Resources/`, `AppIcon.icns`, `--smoke-test`, live `.app` PID + window screenshot, emit `MIGRATION_REPORT.md` | Standalone signed `.app` launches with live PID & healthy window; zero deferred release/updater/framework items; `MIGRATION_REPORT.md` emitted |
 
 ### Non-Negotiable Completion Covenants
 
@@ -30,7 +30,7 @@ Execute **Step 0 -> Stage 1 -> Stage 2 -> Stage 3 -> Stage 4** end-to-end from a
 4. **Strict Zero-Cgo (`CGO_ENABLED=0`):** Never use `import "C"`. Use Go stdlib, `purego`, `os/exec`, and Gouri `pkg/*`.
 5. **100% Vendor-Neutral Coordination:** Never hardcode vendor-, model-, or harness-specific tooling. Coordinate workers via POSIX Bash, `git worktree`, `gouri-backend/PONYTAIL_PLAN.json`, and disjoint domain files.
 6. **No Fake Auth / Cold-Start Entry Parity:** Never seed `auth_*`, `get_session`, `get_cached_identity`, `get_me`, or `get_current_user` with dummy users or tokens. Clean launch must return the exact unauthenticated state (`null` / unauthenticated) so real OAuth, login gates, Keychain, and loopback callbacks run identically. Preserve `tauri.conf.json` `visible` flags and custom `NSMenu` parity via `darwin.WithMenu(...)` / `app.SetMenu(...)` when the original app defines menus.
-7. **No Feature-Disabling Stubs:** Never return fake `available: false`, `supported: false`, `enabled: false`, empty capability maps, or `"not available yet"` for features enabled in `src-tauri/`. Port both availability logic and underlying execution pipelines.
+7. **No Feature-Disabling Stubs or Release Deferrals:** Never return fake `available: false`, `supported: false`, `enabled: false`, empty capability maps, or `"not available yet"` for features enabled in `src-tauri/`. Port availability logic, execution pipelines, auto-updater verification/swap, native frameworks, and signing/packaging config in the **same run** so zero release-critical items are deferred.
 
 ---
 
@@ -84,9 +84,18 @@ grep -rnE "invoke(<[^>]+>)?\(['\"][^'\"]+['\"]" src/ 2>/dev/null || true
 - **Pure Go (`Rung 1` / `Rung 3`):** `CMD_COUNT <= 40` AND `RUST_LOC <= 10000` AND `NATIVE_CRATES == 0`.
 - **Rung 2 `cdylib` + `purego.Dlopen` Bridge (MANDATORY):** `CMD_COUNT > 40` OR `RUST_LOC > 10000` OR `NATIVE_CRATES > 0`.
 
-### 1.2 Config (`gouri.conf.json`) & Frontend Aliases
+### 1.2 Config (`gouri.conf.json`), Release Metadata & Frontend Aliases
 
-Verify `gouri-backend/gouri.conf.json` preserves `productName`, `version`, `identifier`, `build.{devUrl,frontendDist}`, `app.windows[]` (`label`, `title`, `width`, `height`, `minWidth`, `minHeight`, `resizable`, `visible`, `titleBarStyle`, `hiddenTitle`, `url`), and `app.security.csp` containing `gouri:` across `default-src`/`img-src`/`media-src`/`connect-src`. `gouri build` auto-syncs `../dist` and ignores `devUrl` in production/`--smoke-test` unless `GOURI_DEV=1` or `GOURI_DEV_URL` is set.
+Verify `gouri-backend/gouri.conf.json` preserves:
+- Core & windows: `productName`, `version`, `identifier`, `build.{devUrl,frontendDist}`, `app.windows[]` (`label`, `title`, `width`, `height`, `minWidth`, `minHeight`, `resizable`, `visible`, `titleBarStyle`, `hiddenTitle`, `url`), and `app.security.csp` containing `gouri:` across `default-src`/`img-src`/`media-src`/`connect-src`.
+- Bundle & release cutover (auto-imported by `gouri migrate` from `tauri.conf.json` + `src-tauri/Info.plist`):
+  - `bundle.resources` (files, directories, globs -> `Contents/Resources/`)
+  - `bundle.macOS.frameworks` (`.dylib`s, versioned symlinks, `.framework` bundles -> `Contents/Frameworks/` preserving symlinks)
+  - `bundle.macOS.signingIdentity`, `bundle.macOS.entitlements`, `bundle.macOS.hardenedRuntime`
+  - `bundle.macOS.infoPlist` (including `CFBundleURLTypes` imported from `plugins.deep-link`)
+- Updater (auto-imported by `gouri migrate`): `plugins.updater.{pubkey,endpoints}` wired directly in `main.go` into `pkg/plugin/updater` (`updater.WithConfig` + `updater.NewBundleInstaller(updater.CurrentAppBundlePath(), true)`) for built-in Minisign Ed25519 signature verification (`"Ed"` / `"ED"`) and atomic same-filesystem `.app` bundle swap with rollback & detached relaunch.
+
+`gouri build` auto-syncs `../dist`, ignores `devUrl` in production/`--smoke-test` unless `GOURI_DEV=1` or `GOURI_DEV_URL` is set, adds `@executable_path/../Frameworks` rpath when frameworks are present, signs nested frameworks inside-out before the outer `.app`, and verifies via `codesign --verify --deep --strict`.
 
 Wire `./.gouri/tauri-compat` in `package.json`, `vite.config.ts` (specific subpaths **before** root `@tauri-apps/api`), and `tsconfig.json`:
 
@@ -146,7 +155,7 @@ Execute this exact 5-step generic embedding technique:
    - `bridge_init(config_json) -> i32` (creates Tokio runtime, builds `tauri::Builder`, calls `app.run_gouri_setup()`, stores `AppHandle<Wry>` + `invoke_handler` in `OnceLock`)
    - `bridge_invoke_window(window_label, cmd, args_json) -> *mut c_char` (runs `InvokeRequest` + returns `{"ok":true,"data":...}` or `{"ok":false,"error":"..."}`)
    - `bridge_free(ptr)`
-   Compile with `cargo build --release --manifest-path src-tauri/Cargo.toml`, copy the compiled `.dylib` (plus any sibling native `.dylib`/`.framework` dependencies, preserving versioned `.dylib` symlinks in `Contents/Frameworks/`—do not dereference—so `dyld` loads a single instance of each native library) into `gouri-backend/frameworks/` and bundle into `Contents/Frameworks/` in `.app`. Load from Zero-Cgo Go via `core.ResolveFramework` + `purego.Dlopen`:
+   Compile with `cargo build --release --manifest-path src-tauri/Cargo.toml`, copy the compiled `.dylib` (plus any sibling native `.dylib`/`.framework` dependencies, preserving versioned `.dylib` symlinks in `Contents/Frameworks/`—do not dereference—so `dyld` loads a single instance of each native library) into `gouri-backend/frameworks/` and list them under `bundle.macOS.frameworks` in `gouri.conf.json` so `gouri build` bundles them into `Contents/Frameworks/` and signs them inside-out. Load from Zero-Cgo Go via `core.ResolveFramework` + `purego.Dlopen`:
 
 ```go
 // gouri-backend/bridge_darwin.go (CGO_ENABLED=0)
@@ -225,7 +234,7 @@ For `CMD_COUNT <= 40 && RUST_LOC <= 10000 && NATIVE_CRATES == 0` (or standalone 
 - **Wire & Serialization Parity:**
   - Use `migrate.BindMigratedStruct(r, receiver, cmds)` (registers `snake_case` + `lowerCamelCase`) and `ipc.WindowLabelFromContext(ctx)` for window-scoped commands.
   - **`Vec<T>` -> non-nil `[]T`:** Initialize every non-optional Go slice with `make([]T, 0)` / `[]T{}` and **omit `,omitempty`** (`Option<Vec<T>>` -> `*[]T` with `,omitempty`). Use `json.RawMessage("null")` when explicit JSON `null` differs from `undefined`.
-  - **Built-in `pkg/plugin` Coverage:** `dialog` (`open`, `save`, `ask`, `message`, `confirm`), `fs` (`readTextFile`, `writeTextFile`, `exists`), `clipboard` (`writeText`, `readText`), `shell` (`open`, `execute`, `spawn`), `process` (`relaunch`, `exit`), `updater` (`check`, `download_and_install`), `window`, `app`, `path`. Bind custom `plugin:<name>|<cmd>` explicitly via `r.Bind(...)`.
+  - **Built-in `pkg/plugin` Coverage:** `dialog` (`open`, `save`, `ask`, `message`, `confirm`), `fs` (`readTextFile`, `writeTextFile`, `copyFile`, `exists`), `clipboard` (`writeText`, `readText`), `shell` (`open`, `execute`, `spawn`), `os` (`platform`, `arch`, `version`, `locale`, `hostname`), `process` (`relaunch`, `exit`), `updater` (`check`, `download`, `install`, `download_and_install` with built-in Minisign Ed25519 verification + atomic `.app` swap/relaunch), `window`, `app`, `path`. Bind custom `plugin:<name>|<cmd>` explicitly via `r.Bind(...)`.
 
 ---
 
@@ -295,8 +304,11 @@ test -z "$(git diff --name-only src/)"
 ```sh
 BUNDLE_OUT="$(mktemp -d)"
 gouri build --dir ./gouri-backend --out "${BUNDLE_OUT}" --json
+# For signed release distribution (Developer ID + Hardened Runtime + DMG + Apple notarization):
+# gouri build --dir ./gouri-backend --out "${BUNDLE_OUT}" --hardened-runtime --dmg --notarize --notary-profile "<profile>" --json
 APP_BUNDLE="$(find "${BUNDLE_OUT}" -maxdepth 1 -name '*.app' | head -n 1)"
 test -d "${APP_BUNDLE}/Contents/MacOS"
+codesign --verify --deep --strict "${APP_BUNDLE}"
 ls -la "${APP_BUNDLE}/Contents/Frameworks" "${APP_BUNDLE}/Contents/Resources" 2>/dev/null || true
 (cd ./gouri-backend && CGO_ENABLED=0 go vet ./...)
 test -z "$(git diff --name-only src/)"

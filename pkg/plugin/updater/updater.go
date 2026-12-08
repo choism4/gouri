@@ -78,7 +78,43 @@ type UpdateInfo struct {
 	Body           string         `json:"body,omitempty"`
 	DownloadURL    string         `json:"downloadUrl,omitempty"`
 	SHA256         string         `json:"sha256,omitempty"`
+	Signature      string         `json:"signature,omitempty"`
 	RawJSON        map[string]any `json:"rawJson,omitempty"`
+}
+
+// Config configures the updater Plugin from structured configuration (such as gouri.conf.json).
+type Config struct {
+	Endpoints      []string          `json:"endpoints,omitempty"`
+	PublicKey      string            `json:"pubkey,omitempty"`
+	CurrentVersion string            `json:"currentVersion,omitempty"`
+	Target         string            `json:"target,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	DownloadDir    string            `json:"downloadDir,omitempty"`
+	RequireSHA256  bool              `json:"requireSha256,omitempty"`
+}
+
+// Update pairs an UpdateInfo descriptor with an optional Minisign PublicKey override
+// for direct Go callers performing verified DownloadAndInstall workflows.
+type Update struct {
+	UpdateInfo
+	PublicKey string `json:"-"`
+	plugin    *Plugin
+}
+
+// DownloadAndInstall downloads, verifies (Minisign signature when PublicKey is set plus
+// optional SHA-256), and installs this Update.
+func (u *Update) DownloadAndInstall(ctx context.Context, headers map[string]string, onEvent ProgressCallback) error {
+	if u == nil || u.plugin == nil {
+		return fmt.Errorf("%s: update is not bound to an updater plugin", plugin.ErrCodeInvalidArgs)
+	}
+	if pub := strings.TrimSpace(u.PublicKey); pub != "" {
+		u.plugin.mu.Lock()
+		if entry, ok := u.plugin.pending[u.RID]; ok {
+			entry.publicKeyOverride = pub
+		}
+		u.plugin.mu.Unlock()
+	}
+	return u.plugin.DownloadAndInstall(ctx, u.RID, headers, onEvent)
 }
 
 // DownloadEventData carries progress metadata for a DownloadEvent.
@@ -195,18 +231,66 @@ func WithChannelSenderResolver(resolver ChannelSenderResolver) Option {
 	}
 }
 
-type pendingUpdate struct {
-	info         UpdateInfo
-	artifactPath string
-	downloaded   bool
-	verified     bool
-	installed    bool
+// WithPublicKey configures a Tauri-compatible Minisign Ed25519 public key used to
+// cryptographically verify downloaded update artifacts before installation.
+func WithPublicKey(pubkey string) Option {
+	return func(p *Plugin) {
+		p.publicKey = strings.TrimSpace(pubkey)
+	}
 }
 
-// Plugin exposes generic release checking, downloading, SHA-256 verification, and
-// installation both from Go and over Gouri IPC (plugin:updater|*).
+// WithConfig applies a structured Config (e.g., from gouri.conf.json plugins.updater)
+// to the updater Plugin.
+func WithConfig(cfg Config) Option {
+	return func(p *Plugin) {
+		if len(cfg.Endpoints) > 0 {
+			WithEndpoints(cfg.Endpoints...)(p)
+		}
+		if strings.TrimSpace(cfg.PublicKey) != "" {
+			WithPublicKey(cfg.PublicKey)(p)
+		}
+		if strings.TrimSpace(cfg.CurrentVersion) != "" {
+			WithCurrentVersion(cfg.CurrentVersion)(p)
+		}
+		if strings.TrimSpace(cfg.Target) != "" {
+			WithTarget(cfg.Target)(p)
+		}
+		if len(cfg.Headers) > 0 {
+			WithHeaders(cfg.Headers)(p)
+		}
+		if strings.TrimSpace(cfg.DownloadDir) != "" {
+			WithDownloadDir(cfg.DownloadDir)(p)
+		}
+		if cfg.RequireSHA256 {
+			p.requireSHA256 = true
+		}
+	}
+}
+
+// WithApp attaches a core.App for emitting download progress events when registering
+// commands on an ipc.Router via RegisterOnRouter.
+func WithApp(app core.App) Option {
+	return func(p *Plugin) {
+		if app != nil {
+			p.app = app
+		}
+	}
+}
+
+type pendingUpdate struct {
+	info              UpdateInfo
+	publicKeyOverride string
+	artifactPath      string
+	downloaded        bool
+	verified          bool
+	installed         bool
+}
+
+// Plugin exposes generic release checking, downloading, Minisign Ed25519 & SHA-256
+// verification, and installation both from Go and over Gouri IPC (plugin:updater|*).
 type Plugin struct {
 	endpoints       []string
+	publicKey       string
 	currentVersion  string
 	target          string
 	httpClient      *http.Client
@@ -307,7 +391,8 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 	}
 
 	var lastErr error
-	for _, endpoint := range endpoints {
+	for _, rawEndpoint := range endpoints {
+		endpoint := expandEndpointTemplate(rawEndpoint, target, p.currentVersion)
 		rawBytes, manifest, err := p.fetchManifest(ctx, endpoint, opts.Headers)
 		if err != nil {
 			lastErr = err
@@ -321,7 +406,7 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 			return nil, nil
 		}
 
-		dlURL, shaHex, err := resolvePlatformArtifact(manifest, target)
+		dlURL, shaHex, signature, err := resolvePlatformArtifact(manifest, target)
 		if err != nil {
 			lastErr = err
 			continue
@@ -343,6 +428,7 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 			Body:           manifest.Notes,
 			DownloadURL:    dlURL,
 			SHA256:         strings.ToLower(strings.TrimSpace(shaHex)),
+			Signature:      strings.TrimSpace(signature),
 			RawJSON:        rawMap,
 		}
 
@@ -357,6 +443,20 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 		return nil, nil
 	}
 	return nil, fmt.Errorf("%s: check update failed: %w", plugin.ErrCodeInternal, lastErr)
+}
+
+// CheckUpdate is a convenience wrapper around Check that returns a bound *Update
+// handle carrying the configured Minisign PublicKey.
+func (p *Plugin) CheckUpdate(ctx context.Context, opts CheckOptions) (*Update, error) {
+	info, err := p.Check(ctx, opts)
+	if err != nil || info == nil {
+		return nil, err
+	}
+	return &Update{
+		UpdateInfo: *info,
+		PublicKey:  p.publicKey,
+		plugin:     p,
+	}, nil
 }
 
 // Download streams the update artifact for rid to disk, verifies its SHA-256 checksum
@@ -459,6 +559,16 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 	if expected := strings.ToLower(strings.TrimSpace(entry.info.SHA256)); expected != "" {
 		if actualSHA != expected {
 			return "", fmt.Errorf("%s: expected sha256 %s, got %s", ErrCodeChecksumMismatch, expected, actualSHA)
+		}
+	}
+
+	pubKey := firstNonEmpty(entry.publicKeyOverride, p.publicKey)
+	if pubKey != "" {
+		if strings.TrimSpace(entry.info.Signature) == "" {
+			return "", fmt.Errorf("%s: update %q missing required minisign signature", ErrCodeSignatureInvalid, entry.info.Version)
+		}
+		if err := VerifyMinisignFile(pubKey, artifactPath, entry.info.Signature); err != nil {
+			return "", err
 		}
 	}
 
@@ -754,7 +864,7 @@ func DefaultTarget() string {
 	return runtime.GOOS + "-" + arch
 }
 
-func resolvePlatformArtifact(m Manifest, overrideTarget string) (url string, shaHex string, err error) {
+func resolvePlatformArtifact(m Manifest, overrideTarget string) (url string, shaHex string, signature string, err error) {
 	if len(m.Platforms) > 0 {
 		candidates := []string{}
 		if overrideTarget != "" {
@@ -764,14 +874,32 @@ func resolvePlatformArtifact(m Manifest, overrideTarget string) (url string, sha
 		}
 		for _, key := range candidates {
 			if art, ok := m.Platforms[key]; ok && strings.TrimSpace(art.URL) != "" {
-				return strings.TrimSpace(art.URL), strings.TrimSpace(art.SHA256), nil
+				return strings.TrimSpace(art.URL), strings.TrimSpace(art.SHA256), firstNonEmpty(art.Signature, m.Signature), nil
 			}
 		}
 	}
 	if strings.TrimSpace(m.URL) != "" {
-		return strings.TrimSpace(m.URL), strings.TrimSpace(m.SHA256), nil
+		return strings.TrimSpace(m.URL), strings.TrimSpace(m.SHA256), strings.TrimSpace(m.Signature), nil
 	}
-	return "", "", fmt.Errorf("manifest version %q has no download URL for target %q", m.Version, firstNonEmpty(overrideTarget, DefaultTarget()))
+	return "", "", "", fmt.Errorf("manifest version %q has no download URL for target %q", m.Version, firstNonEmpty(overrideTarget, DefaultTarget()))
+}
+
+func expandEndpointTemplate(endpoint, overrideTarget, currentVersion string) string {
+	if !strings.Contains(endpoint, "{{") {
+		return endpoint
+	}
+	fullTarget := firstNonEmpty(overrideTarget, DefaultTarget())
+	targetOS, targetArch, ok := strings.Cut(fullTarget, "-")
+	if !ok {
+		targetOS = runtime.GOOS
+		_, targetArch, _ = strings.Cut(DefaultTarget(), "-")
+	}
+	r := strings.NewReplacer(
+		"{{target}}", targetOS,
+		"{{arch}}", targetArch,
+		"{{current_version}}", strings.TrimSpace(currentVersion),
+	)
+	return r.Replace(endpoint)
 }
 
 func firstNonEmpty(values ...string) string {
