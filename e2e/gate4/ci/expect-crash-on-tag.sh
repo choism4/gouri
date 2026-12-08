@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mutation check for Gate 4: in a temporary git worktree of HEAD, swap in the
-# runtime sources (pkg/) of an older release that is known to crash, run the
+# runtime sources (pkg/, replaced wholesale) of an older release that is known to crash, run the
 # selected scenario(s), and require that the harness reports the app process
 # dying. The caller's working tree is never modified; the worktree is removed
 # afterwards.
@@ -24,6 +24,9 @@ cleanup() {
 trap cleanup EXIT
 
 git worktree add --quiet --detach "$TREE" HEAD
+# Replace pkg/ wholesale: an overlay would keep files added after $TAG, which
+# reference symbols the old sources lack and stop the harness from compiling.
+rm -rf "$TREE/pkg"
 git -C "$TREE" checkout --quiet "$TAG" -- pkg/
 echo "==> temporary worktree at HEAD with pkg/ from $TAG; running ${GATE4_RUN:-all scenarios}"
 set +e
