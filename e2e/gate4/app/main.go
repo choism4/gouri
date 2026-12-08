@@ -27,6 +27,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -218,11 +219,14 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 		if a.Label == "" {
 			return nil, errors.New("open-window: label is required")
 		}
-		dd := a.DragDropEnabled
-		_, err := h.app.CreateWindow(core.WindowOptions{
+		opts := core.WindowOptions{
 			Label: a.Label, Title: "Gate4 " + a.Label, URL: "index.html",
-			Width: 900, Height: 640, Resizable: true, DragDropEnabled: &dd,
-		})
+			Width: 900, Height: 640, Resizable: true,
+		}
+		if err := setDragDropEnabled(&opts, a.DragDropEnabled); err != nil {
+			return nil, err
+		}
+		_, err := h.app.CreateWindow(opts)
 		return nil, err
 	case "quit":
 		go func() {
@@ -625,4 +629,17 @@ func withDragDropDisabled(config []byte) ([]byte, error) {
 		}
 	}
 	return json.Marshal(doc)
+}
+
+// setDragDropEnabled sets WindowOptions.DragDropEnabled by name. The v0.4.0
+// crash canary builds this harness against v0.4.0's pkg/, which predates the
+// field, so a struct literal would stop the harness from compiling there; on such
+// sources open-window reports the option as unsupported instead.
+func setDragDropEnabled(opts *core.WindowOptions, enabled bool) error {
+	f := reflect.ValueOf(opts).Elem().FieldByName("DragDropEnabled")
+	if !f.IsValid() || f.Type() != reflect.TypeOf((*bool)(nil)) {
+		return errors.New("open-window: this runtime has no WindowOptions.DragDropEnabled")
+	}
+	f.Set(reflect.ValueOf(&enabled))
+	return nil
 }
