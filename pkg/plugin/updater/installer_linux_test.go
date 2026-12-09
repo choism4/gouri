@@ -238,3 +238,60 @@ func TestInstallUsesBuiltInLinuxInstaller(t *testing.T) {
 		t.Fatalf("pkexec args = %q", args)
 	}
 }
+
+// pluginWithDownload returns a plugin whose pending update (signed for version 2.0.0)
+// has been downloaded and verified, and the downloaded file's path.
+func pluginWithDownload(t *testing.T, data []byte) (*Plugin, uint64, string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }))
+	t.Cleanup(srv.Close)
+	kp := generateTestMinisignKeypair(t, [8]byte{5, 5, 5, 5, 5, 5, 5, 5})
+	p := New(WithCurrentVersion("1.0.0"), WithDownloadDir(t.TempDir()), WithPublicKey(kp.tauriBase64PubKey()))
+	t.Cleanup(p.CloseAll)
+	rid := p.AddPending(UpdateInfo{Version: "2.0.0", DownloadURL: srv.URL, Signature: signedWith(kp, data, "2.0.0")})
+	path, err := p.Download(context.Background(), rid, nil, nil)
+	if err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	return p, rid, path
+}
+
+// The built-in Linux installer installs the bytes Install verified, not whatever the
+// downloaded path holds by then. Before, it reopened the file by path, so a package
+// swapped after Download was installed as root.
+func TestBuiltInLinuxInstallerInstallsVerifiedBytes(t *testing.T) {
+	logs := fakeTools(t, map[string]string{"pkexec": recordAndSucceed})
+	t.Setenv("APPIMAGE", "")
+	p, rid, path := pluginWithDownload(t, debBytes)
+	swapped := append(append([]byte(nil), debBytes...), []byte("swapped")...)
+	if err := os.WriteFile(path, swapped, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Install(context.Background(), rid); err == nil || !strings.Contains(err.Error(), ErrCodeSignatureInvalid) {
+		t.Fatalf("Install(swapped .deb) = %v, want %s", err, ErrCodeSignatureInvalid)
+	}
+	if _, err := os.Stat(filepath.Join(logs, "pkexec.args")); err == nil {
+		t.Fatal("pkexec ran a package that no longer matches the verified download")
+	}
+
+	target := newAppImage(t)
+	t.Setenv("APPIMAGE", target)
+	p, rid, path = pluginWithDownload(t, []byte("\x7fELF v2"))
+	if err := os.WriteFile(path, []byte("\x7fELF evil"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Install(context.Background(), rid); err == nil {
+		t.Fatal("Install(swapped AppImage) succeeded")
+	}
+	assertAppImage(t, target, "\x7fELF old")
+	if err := os.WriteFile(path, []byte("\x7fELF v2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Install(context.Background(), rid); err != nil {
+		t.Fatalf("Install(verified AppImage) = %v", err)
+	}
+	assertAppImage(t, target, "\x7fELF v2")
+	if left, _ := filepath.Glob(filepath.Join(os.TempDir(), "gouri-verified-update-*")); len(left) != 0 {
+		t.Errorf("verified copies left behind: %v", left)
+	}
+}

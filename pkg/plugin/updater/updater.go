@@ -467,7 +467,18 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 			lastErr = fmt.Errorf("manifest from %q: %v", endpoint, err)
 			continue
 		}
-		if err := p.acceptVersion(cmp, UpdateInfo{Version: manifest.Version}); err != nil {
+		var rawMap map[string]any
+		_ = json.Unmarshal(rawBytes, &rawMap)
+		// The comparator sees the release as tauri-plugin-updater's version_comparator
+		// does (version, notes, date, raw manifest), and gets the same fields again at
+		// download and install time.
+		if err := p.acceptVersion(cmp, UpdateInfo{
+			CurrentVersion: p.currentVersion,
+			Version:        manifest.Version,
+			Date:           manifest.PubDate,
+			Body:           manifest.Notes,
+			RawJSON:        rawMap,
+		}); err != nil {
 			return nil, nil
 		}
 
@@ -479,9 +490,6 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 		if p.requireSHA256 && strings.TrimSpace(shaHex) == "" {
 			return nil, fmt.Errorf("%s: manifest for version %q missing required sha256", plugin.ErrCodeInvalidArgs, manifest.Version)
 		}
-
-		var rawMap map[string]any
-		_ = json.Unmarshal(rawBytes, &rawMap)
 
 		rid := p.nextRID.Add(1)
 		info := UpdateInfo{

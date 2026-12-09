@@ -3,6 +3,7 @@
 package updater
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -174,4 +175,21 @@ func TestLinuxDefaultRelaunchRunnerStartsAppAfterExit(t *testing.T) {
 	if strings.TrimSpace(string(mySID)) == fields[1] {
 		t.Fatalf("app runs in the updater's session %s; it must be detached", fields[1])
 	}
+}
+
+// An embedder that downloads without the plugin's verification and gives the key only
+// to NewBundleInstaller still gets the update's signature passed on relaunch, as it did
+// before #86. Since #86 the signature came only with the plugin's context key, so this
+// install was refused as unverified.
+func TestNewBundleInstallerRelaunchPassesSignatureWithoutContext(t *testing.T) {
+	fakeTools(t, nil)
+	captureExit(t)
+	target := newAppImage(t)
+	data := []byte("\x7fELF new")
+	kp := generateTestMinisignKeypair(t, [8]byte{3, 3, 3, 3, 3, 3, 3, 3})
+	install := NewBundleInstaller(target, true, WithMinisignPublicKey(kp.tauriBase64PubKey()), WithRelaunchRunner(func(string, int) error { return nil }))
+	if err := install(context.Background(), writeArtifact(t, data), UpdateInfo{Version: "2.0.0", Signature: signedWith(kp, data, "2.0.0")}); err != nil {
+		t.Fatalf("NewBundleInstaller(relaunch) without the plugin context = %v", err)
+	}
+	assertAppImage(t, target, "\x7fELF new")
 }

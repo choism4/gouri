@@ -3,6 +3,9 @@
 package updater
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,6 +83,55 @@ func TestInstallAndRelaunchRemovesVerifiedCopyOnWindows(t *testing.T) {
 	}
 	if !l.exited {
 		t.Fatal("app did not exit after starting the installer")
+	}
+	if len(leftAtExit) != 0 {
+		t.Fatalf("verified copy still present when the app exits: %v", leftAtExit)
+	}
+}
+
+// The built-in Windows installer runs the bytes Install verified, not whatever the
+// downloaded path holds by then. Before, it reopened the file by path, so a setup
+// swapped after Download was started with the UAC prompt.
+func TestBuiltInWindowsInstallerRunsVerifiedBytes(t *testing.T) {
+	data := exeBytes
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }))
+	defer srv.Close()
+	kp := generateTestMinisignKeypair(t, [8]byte{5, 5, 5, 5, 5, 5, 5, 5})
+	p := New(WithCurrentVersion("1.0.0"), WithDownloadDir(t.TempDir()), WithPublicKey(kp.tauriBase64PubKey()))
+	defer p.CloseAll()
+	rid := p.AddPending(UpdateInfo{Version: "2.0.0", DownloadURL: srv.URL, Signature: signedWith(kp, data, "2.0.0")})
+	path, err := p.Download(context.Background(), rid, nil, nil)
+	if err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	if err := os.WriteFile(path, []byte("MZ\x90\x00 evil"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l := captureLaunch(t)
+	if err := p.Install(context.Background(), rid); err == nil || !strings.Contains(err.Error(), ErrCodeSignatureInvalid) {
+		t.Fatalf("Install(swapped setup) = %v, want %s", err, ErrCodeSignatureInvalid)
+	}
+	if l.file != "" || l.exited {
+		t.Fatalf("launched %q (exited=%v) for a setup that no longer matches the download", l.file, l.exited)
+	}
+
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	t.Setenv("TMP", tmp)
+	t.Setenv("TEMP", tmp)
+	l = captureLaunch(t)
+	var leftAtExit []string
+	exitProcess = func(int) {
+		l.exited = true
+		leftAtExit, _ = filepath.Glob(filepath.Join(tmp, "gouri-verified-update-*"))
+	}
+	if err := p.Install(context.Background(), rid); err != nil {
+		t.Fatalf("Install(verified setup) = %v", err)
+	}
+	if got, _ := os.ReadFile(l.file); string(got) != string(data) || !l.exited {
+		t.Fatalf("launched %q holding %q (exited=%v), want the verified setup", l.file, got, l.exited)
 	}
 	if len(leftAtExit) != 0 {
 		t.Fatalf("verified copy still present when the app exits: %v", leftAtExit)
