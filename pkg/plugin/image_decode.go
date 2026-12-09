@@ -128,16 +128,71 @@ func CheckRGBASize(width, height uint32) error {
 	return checkImageAlloc(uint64(width), uint64(height), 4)
 }
 
-// pngDecodeBytesPerPixel bounds what decoding one PNG pixel can hold: Go's
-// decoder may return an 8-byte-per-pixel image whatever IHDR says
-// (DecodeConfig does not see tRNS, which turns Gray16 into NRGBA64), an
-// interlaced (Adam7) image also holds pass images as large again, and the
-// RGBA8 result takes 4 more bytes.
-func pngDecodeBytesPerPixel(interlaced bool) uint64 {
-	if interlaced {
-		return 8*2 + 4
+// pngHasTRNS reports whether a tRNS chunk comes before the image data. It
+// only walks chunk headers; DecodeConfig has already validated IHDR.
+func pngHasTRNS(data []byte) bool {
+	for off := len(pngSignature); off+8 <= len(data); {
+		length := uint64(binary.BigEndian.Uint32(data[off : off+4]))
+		switch string(data[off+4 : off+8]) {
+		case "tRNS":
+			return true
+		case "IDAT", "IEND":
+			return false
+		}
+		next := uint64(off) + 12 + length
+		if next > uint64(len(data)) {
+			return false
+		}
+		off = int(next)
 	}
-	return 8 + 4
+	return false
+}
+
+// pngDecodeBytesPerPixel is what decoding one pixel of this PNG holds at
+// most, read from IHDR and the presence of tRNS (which DecodeConfig does not
+// report). It covers Go's decoder image (image/png reader.go: Gray, Gray16,
+// RGBA, RGBA64, NRGBA, NRGBA64 or Paletted), the Adam7 pass images, which
+// together are as large again, and the RGBA8 result, which is free when the
+// decoder image is already straight 8-bit RGBA (imageToRGBA8 reuses it).
+func pngDecodeBytesPerPixel(bitDepth, colorType byte, trns, interlaced bool) uint64 {
+	var native uint64
+	reuse := false
+	switch colorType {
+	case 0: // gray
+		switch {
+		case bitDepth == 16 && trns:
+			native = 8 // NRGBA64
+		case bitDepth == 16:
+			native = 2 // Gray16
+		case trns:
+			native, reuse = 4, true // NRGBA
+		default:
+			native = 1 // Gray
+		}
+	case 2: // truecolor: NRGBA with tRNS, otherwise opaque RGBA
+		if bitDepth == 16 {
+			native = 8
+		} else {
+			native, reuse = 4, true
+		}
+	case 3: // palette
+		native = 1
+	case 4, 6: // gray+alpha, truecolor+alpha
+		if bitDepth == 16 {
+			native = 8
+		} else {
+			native, reuse = 4, true
+		}
+	default:
+		native = 8
+	}
+	if interlaced {
+		native *= 2
+	}
+	if !reuse {
+		native += 4
+	}
+	return native
 }
 
 // pngRowBytes is the size of each of the Go decoder's two scanline buffers
@@ -171,8 +226,8 @@ func checkPNGAlloc(width, height, bytesPerPixel uint64, bitDepth, colorType byte
 }
 
 // decodePNG reads the PNG header first and refuses, before any pixel buffer
-// exists, an image whose worst-case decode (pngDecodeBytesPerPixel) would
-// exceed MaxImageAlloc. With rgba8Only it also requires 8-bit RGBA (a PNG
+// exists, an image whose decode (pngDecodeBytesPerPixel) would exceed
+// MaxImageAlloc. With rgba8Only it also requires 8-bit RGBA (a PNG
 // inside an ICO).
 func decodePNG(data []byte, rgba8Only bool) (*Image, error) {
 	cfg, err := png.DecodeConfig(bytes.NewReader(data))
@@ -185,9 +240,10 @@ func decodePNG(data []byte, rgba8Only bool) (*Image, error) {
 	if rgba8Only && cfg.ColorModel != color.NRGBAModel {
 		return nil, errors.New("the PNG in the ICO entry is not 8-bit RGBA")
 	}
-	// IHDR is the first chunk: its interlace method byte is at offset 28.
-	interlaced := len(data) > 28 && data[28] == 1
-	if err := checkPNGAlloc(uint64(cfg.Width), uint64(cfg.Height), pngDecodeBytesPerPixel(interlaced), data[24], data[25]); err != nil {
+	// IHDR is the first chunk (DecodeConfig checked it): bit depth at offset
+	// 24, colour type at 25 and interlace method at 28.
+	bpp := pngDecodeBytesPerPixel(data[24], data[25], pngHasTRNS(data), data[28] == 1)
+	if err := checkPNGAlloc(uint64(cfg.Width), uint64(cfg.Height), bpp, data[24], data[25]); err != nil {
 		return nil, err
 	}
 	m, err := png.Decode(bytes.NewReader(data))
@@ -198,28 +254,107 @@ func decodePNG(data []byte, rgba8Only bool) (*Image, error) {
 }
 
 // imageToRGBA8 converts m to non-premultiplied 8-bit RGBA. 16-bit channels
-// round to 8 bits as the image crate does ((v+128)/257).
+// round to 8 bits as the image crate does ((v+128)/257). A tight NRGBA, or a
+// tight opaque RGBA, is returned without a copy; the other image types the
+// PNG decoder returns are converted from their pixel bytes, without boxing
+// each pixel through At.
 func imageToRGBA8(m image.Image) *Image {
 	b := m.Bounds()
 	w, h := b.Dx(), b.Dy()
-	if nrgba, ok := m.(*image.NRGBA); ok && nrgba.Stride == w*4 && len(nrgba.Pix) == w*h*4 {
-		// Already tight straight RGBA: no second buffer.
-		return &Image{RGBA: nrgba.Pix, Width: uint32(w), Height: uint32(h)}
-	}
-	out := make([]byte, 0, w*h*4)
-	if nrgba, ok := m.(*image.NRGBA); ok {
-		for y := b.Min.Y; y < b.Max.Y; y++ {
-			i := nrgba.PixOffset(b.Min.X, y)
-			out = append(out, nrgba.Pix[i:i+w*4]...)
+	result := func(pix []byte) *Image { return &Image{RGBA: pix, Width: uint32(w), Height: uint32(h)} }
+	switch m := m.(type) {
+	case *image.NRGBA:
+		if m.Stride == w*4 && len(m.Pix) == w*h*4 {
+			return result(m.Pix)
 		}
-		return &Image{RGBA: out, Width: uint32(w), Height: uint32(h)}
+	case *image.RGBA:
+		if m.Stride == w*4 && len(m.Pix) == w*h*4 && opaqueRGBA(m.Pix) {
+			return result(m.Pix)
+		}
+	}
+	out := make([]byte, w*h*4)
+	o := 0
+	var table *[256][4]byte
+	if p, ok := m.(*image.Paletted); ok {
+		table = paletteRGBA8(p.Palette)
 	}
 	for y := b.Min.Y; y < b.Max.Y; y++ {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			out = appendNRGBA8(out, m.At(x, y))
+		switch m := m.(type) {
+		case *image.NRGBA:
+			i := m.PixOffset(b.Min.X, y)
+			o += copy(out[o:], m.Pix[i:i+w*4])
+		case *image.Gray:
+			row := m.Pix[m.PixOffset(b.Min.X, y):][:w]
+			for _, v := range row {
+				out[o], out[o+1], out[o+2], out[o+3] = v, v, v, 0xff
+				o += 4
+			}
+		case *image.Gray16:
+			row := m.Pix[m.PixOffset(b.Min.X, y):][:w*2]
+			for i := 0; i < len(row); i += 2 {
+				v := round16(uint16(row[i])<<8 | uint16(row[i+1]))
+				out[o], out[o+1], out[o+2], out[o+3] = v, v, v, 0xff
+				o += 4
+			}
+		case *image.NRGBA64:
+			row := m.Pix[m.PixOffset(b.Min.X, y):][:w*8]
+			for i := 0; i < len(row); i += 2 {
+				out[o] = round16(uint16(row[i])<<8 | uint16(row[i+1]))
+				o++
+			}
+		case *image.Paletted:
+			row := m.Pix[m.PixOffset(b.Min.X, y):][:w]
+			for _, idx := range row {
+				copy(out[o:o+4], table[idx][:])
+				o += 4
+			}
+		case *image.RGBA64:
+			row := m.Pix[m.PixOffset(b.Min.X, y):][:w*8]
+			for i := 0; i < len(row); i += 8 {
+				c := color.RGBA64{
+					R: uint16(row[i])<<8 | uint16(row[i+1]),
+					G: uint16(row[i+2])<<8 | uint16(row[i+3]),
+					B: uint16(row[i+4])<<8 | uint16(row[i+5]),
+					A: uint16(row[i+6])<<8 | uint16(row[i+7]),
+				}
+				if c.A == 0xffff {
+					out[o], out[o+1], out[o+2], out[o+3] = round16(c.R), round16(c.G), round16(c.B), 0xff
+				} else {
+					appendNRGBA8(out[o:o:o+4], c)
+				}
+				o += 4
+			}
+		default:
+			for x := b.Min.X; x < b.Max.X; x++ {
+				appendNRGBA8(out[o:o:o+4], m.At(x, y))
+				o += 4
+			}
 		}
 	}
-	return &Image{RGBA: out, Width: uint32(w), Height: uint32(h)}
+	return result(out)
+}
+
+// opaqueRGBA reports whether every alpha byte of tight RGBA pixels is 0xff,
+// in which case premultiplied and straight RGBA are the same bytes.
+func opaqueRGBA(pix []byte) bool {
+	for i := 3; i < len(pix); i += 4 {
+		if pix[i] != 0xff {
+			return false
+		}
+	}
+	return true
+}
+
+// paletteRGBA8 converts a palette to straight RGBA8 once. image/png extends
+// a decoded image's palette to cover every index its pixels use (opaque
+// black past the PLTE entries, as libpng does), so every pixel's index is in
+// the table; the unused tail stays zero.
+func paletteRGBA8(p color.Palette) *[256][4]byte {
+	var table [256][4]byte
+	for i := 0; i < len(p) && i < 256; i++ {
+		appendNRGBA8(table[i][:0], p[i])
+	}
+	return &table
 }
 
 func round16(v uint16) byte { return byte((uint32(v) + 128) / 257) }

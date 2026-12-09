@@ -475,14 +475,14 @@ func TestDecodeImageCountsInterlacePasses(t *testing.T) {
 
 // Regression: DecodeConfig does not see tRNS, so a Gray16 PNG with tRNS was
 // budgeted at 2 bytes per pixel while Go decodes it into NRGBA64 (an 82-byte
-// 16384x8192 file allocated 1 GiB, 2.5 GB once filled). Every PNG is now
-// budgeted at the worst case: 8 bytes per pixel to decode (doubled when
-// interlaced) plus 4 for the RGBA8 result.
-func TestDecodeImageBudgetsPNGAtTheDecoderWorstCase(t *testing.T) {
+// 16384x8192 file allocated 1 GiB, 2.5 GB once filled). The budget reads
+// tRNS itself: Gray16+tRNS is 8+4 bytes per pixel, Gray8+tRNS decodes to
+// NRGBA and is 4 (no copy), so both are refused just past 512 MiB.
+func TestDecodeImageBudgetsTRNSFromTheChunks(t *testing.T) {
 	for name, data := range map[string][]byte{
 		"Gray16+tRNS 16384x8192": pngHeaderChunks(16384, 8192, 16, 0, 0, []byte{0, 0}),
-		"Gray8+tRNS 16384x8192":  pngHeaderChunks(16384, 8192, 8, 0, 0, []byte{0, 0}),
-		"Gray8+tRNS 7000x7000":   pngHeaderChunks(7000, 7000, 8, 0, 0, []byte{0, 0}),
+		"Gray8+tRNS 16384x8193":  pngHeaderChunks(16384, 8193, 8, 0, 0, []byte{0, 0}),
+		"Gray8+tRNS 12000x12000": pngHeaderChunks(12000, 12000, 8, 0, 0, []byte{0, 0}),
 	} {
 		if len(data) > 82 {
 			t.Fatalf("%s: crafted PNG is %d bytes", name, len(data))
@@ -495,21 +495,118 @@ func TestDecodeImageBudgetsPNGAtTheDecoderWorstCase(t *testing.T) {
 			t.Errorf("%s: err = %v, want the memory limit error", name, err)
 		}
 	}
-	// The bound: 12 bytes per pixel, 20 interlaced, within 512 MiB.
-	if pngDecodeBytesPerPixel(false) != 12 || pngDecodeBytesPerPixel(true) != 20 {
-		t.Fatalf("budget = %d/%d bytes per pixel", pngDecodeBytesPerPixel(false), pngDecodeBytesPerPixel(true))
+}
+
+// The budget is exact per colour type, so PNGs the image crate decodes under
+// its 512 MiB limit are not refused for Go's worst case.
+func TestPNGDecodeBudgetIsExactPerColourType(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		depth, colorType byte
+		trns, interlaced bool
+		want             uint64
+	}{
+		{"Gray8", 8, 0, false, false, 1 + 4},
+		{"Gray4", 4, 0, false, false, 1 + 4},
+		{"Gray8+tRNS", 8, 0, true, false, 4},
+		{"Gray16", 16, 0, false, false, 2 + 4},
+		{"Gray16+tRNS", 16, 0, true, false, 8 + 4},
+		{"RGB8", 8, 2, false, false, 4},
+		{"RGB8+tRNS", 8, 2, true, false, 4},
+		{"RGB16", 16, 2, false, false, 8 + 4},
+		{"Palette8", 8, 3, false, false, 1 + 4},
+		{"GrayAlpha8", 8, 4, false, false, 4},
+		{"GrayAlpha16", 16, 4, false, false, 8 + 4},
+		{"RGBA8", 8, 6, false, false, 4},
+		{"RGBA16", 16, 6, false, false, 8 + 4},
+		{"RGBA8 interlaced", 8, 6, false, true, 8},
+		{"RGBA16 interlaced", 16, 6, false, true, 16 + 4},
+		{"Gray16+tRNS interlaced", 16, 0, true, true, 16 + 4},
+	} {
+		if got := pngDecodeBytesPerPixel(tc.depth, tc.colorType, tc.trns, tc.interlaced); got != tc.want {
+			t.Errorf("%s: %d bytes per pixel, want %d", tc.name, got, tc.want)
+		}
+	}
+	// 8192x8192 RGBA8 (256 MiB) and the largest square RGBA8 the image
+	// crate accepts both fit.
+	for _, side := range []uint64{8192, 11585} {
+		if err := checkImageAlloc(side, side, pngDecodeBytesPerPixel(8, 6, false, false)); err != nil {
+			t.Errorf("RGBA8 %dx%d refused: %v", side, side, err)
+		}
+	}
+	if !pngHasTRNS(pngHeaderChunks(1, 1, 8, 0, 0, []byte{0, 0})) || pngHasTRNS(pngHeader(1, 1, 8, 0)) {
+		t.Fatal("pngHasTRNS misreads the chunks")
+	}
+}
+
+// imageToRGBA8 converts every image type the PNG decoder returns from the
+// pixel bytes exactly as the per-pixel At path does.
+func TestImageToRGBA8FastPathsMatchAt(t *testing.T) {
+	r := image.Rect(0, 0, 5, 3)
+	fill := func(set func(x, y int, i int)) {
+		i := 0
+		for y := 0; y < 3; y++ {
+			for x := 0; x < 5; x++ {
+				set(x, y, i)
+				i++
+			}
+		}
+	}
+	gray := image.NewGray(r)
+	fill(func(x, y, i int) { gray.SetGray(x, y, color.Gray{Y: uint8(i * 17)}) })
+	gray16 := image.NewGray16(r)
+	fill(func(x, y, i int) { gray16.SetGray16(x, y, color.Gray16{Y: uint16(i*4369 + 128)}) })
+	nrgba64 := image.NewNRGBA64(r)
+	fill(func(x, y, i int) {
+		nrgba64.SetNRGBA64(x, y, color.NRGBA64{R: uint16(i * 4000), G: 0x807f, B: 0x8080, A: uint16(i * 4369)})
+	})
+	rgba64 := image.NewRGBA64(r)
+	fill(func(x, y, i int) {
+		a := uint16(0xffff)
+		if i%2 == 1 {
+			a = 0x8000
+		}
+		rgba64.SetRGBA64(x, y, color.RGBA64{R: uint16(i * 1000 % int(a)), G: a / 2, B: 0, A: a})
+	})
+	paletted := image.NewPaletted(r, color.Palette{color.NRGBA{R: 1, G: 2, B: 3, A: 4}, color.RGBA{R: 9, A: 0xff}, color.NRGBA64{R: 0xffff, A: 0x8080}})
+	fill(func(x, y, i int) { paletted.SetColorIndex(x, y, uint8(i%3)) })
+	translucent := image.NewRGBA(r)
+	fill(func(x, y, i int) { translucent.SetRGBA(x, y, color.RGBA{R: 50, G: 40, B: 30, A: uint8(100 + i)}) })
+	opaque := image.NewRGBA(r)
+	fill(func(x, y, i int) { opaque.SetRGBA(x, y, color.RGBA{R: uint8(i), G: 7, B: 9, A: 0xff}) })
+	sub := image.NewNRGBA(image.Rect(0, 0, 8, 8)).SubImage(image.Rect(1, 2, 6, 5)).(*image.NRGBA)
+	fill(func(x, y, i int) { sub.SetNRGBA(x+1, y+2, color.NRGBA{R: uint8(i), A: 200}) })
+
+	for name, m := range map[string]image.Image{
+		"Gray": gray, "Gray16": gray16, "NRGBA64": nrgba64, "RGBA64": rgba64,
+		"Paletted": paletted, "translucent RGBA": translucent, "opaque RGBA": opaque, "NRGBA sub-image": sub,
+	} {
+		var want []byte
+		b := m.Bounds()
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				want = appendNRGBA8(want, m.At(x, y))
+			}
+		}
+		got := imageToRGBA8(m)
+		if !bytes.Equal(got.RGBA, want) || got.Width != 5 || got.Height != 3 {
+			t.Errorf("%s: got %v, want %v", name, got.RGBA, want)
+		}
 	}
 }
 
 // Regression: the budget left out the decoder's two full-width scanline
 // buffers. A 44739242x1 RGBA16 PNG fits 12 B/px but its rows add 2 x 358 MB
-// (1 GB allocated in all); the same in RGBA8 through an ICO adds 2 x 179 MB.
-// Pixel buffers plus 2*(1+rowBytes) must fit 512 MiB.
+// (1 GB allocated in all), and a 134217728x1 RGBA8 one (directly or in an
+// ICO) fills 512 MiB at 4 B/px and its rows add 1 GiB. Pixel buffers plus
+// 2*(1+rowBytes) must fit 512 MiB.
 func TestDecodeImageBudgetsScanlineBuffers(t *testing.T) {
-	const wide = 44739242 // the widest one-row image under 12 B/px
+	const wide = 44739242 // the widest one-row RGBA16 image under 12 B/px
 	for name, data := range map[string][]byte{
-		"RGBA16 44739242x1":        pngHeader(wide, 1, 16, 6),
-		"RGBA8 44739242x1 via ICO": icoFile(icoTestEntry{0, 1, 32, pngHeader(wide, 1, 8, 6)}),
+		"RGBA16 44739242x1": pngHeader(wide, 1, 16, 6),
+		// 4 B/px fills 512 MiB exactly; the rows add 1 GiB.
+		"RGBA8 134217728x1":         pngHeader(1<<27, 1, 8, 6),
+		"RGBA8 134217728x1 via ICO": icoFile(icoTestEntry{0, 1, 32, pngHeader(1<<27, 1, 8, 6)}),
 	} {
 		var err error
 		if n := allocatedDuring(func() { _, err = DecodeImage(data) }); n > 16<<20 {
