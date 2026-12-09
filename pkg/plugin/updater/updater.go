@@ -455,6 +455,11 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 	for _, rawEndpoint := range endpoints {
 		endpoint := expandEndpointTemplate(rawEndpoint, target, p.currentVersion)
 		rawBytes, manifest, err := p.fetchManifest(ctx, endpoint, opts.Headers)
+		if errors.Is(err, errNoUpdate) {
+			// Like tauri-plugin-updater, 204 No Content answers "no update" for the
+			// whole check: later endpoints are not consulted.
+			return nil, nil
+		}
 		if err != nil {
 			lastErr = err
 			continue
@@ -874,6 +879,10 @@ func (p *Plugin) getPending(rid uint64) (pendingUpdate, error) {
 	return cp, nil
 }
 
+// errNoUpdate reports that an endpoint answered 204 No Content, which means the
+// running version is current and the check ends without trying other endpoints.
+var errNoUpdate = errors.New("update endpoint returned 204 No Content")
+
 func (p *Plugin) fetchManifest(ctx context.Context, endpoint string, extraHeaders map[string]string) ([]byte, Manifest, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -889,7 +898,7 @@ func (p *Plugin) fetchManifest(ctx context.Context, endpoint string, extraHeader
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusNoContent {
-		return nil, Manifest{}, nil
+		return nil, Manifest{}, errNoUpdate
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, Manifest{}, fmt.Errorf("endpoint %q returned HTTP %d", endpoint, resp.StatusCode)
