@@ -1,3 +1,5 @@
+export declare const SERIALIZE_TO_IPC_FN = "__TAURI_TO_IPC_KEY__";
+
 export type InvokeArgs = Record<string, unknown>;
 
 export interface InvokeOptions {
@@ -29,6 +31,12 @@ export declare class Channel<T = unknown> {
   onmessage: (response: T) => void;
   constructor(onmessage?: (response: T) => void);
   toJSON(): string;
+}
+
+export declare class Resource {
+  get rid(): number;
+  constructor(rid: number);
+  close(): Promise<void>;
 }
 
 export function convertFileSrc(filePath: string, protocol?: string): string;

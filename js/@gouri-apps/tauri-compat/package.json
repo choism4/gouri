@@ -22,6 +22,11 @@
       "import": "./dpi.js",
       "default": "./dpi.js"
     },
+    "./image": {
+      "types": "./image.d.ts",
+      "import": "./image.js",
+      "default": "./image.js"
+    },
     "./event": {
       "types": "./event.d.ts",
       "import": "./event.js",

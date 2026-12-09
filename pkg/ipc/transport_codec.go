@@ -7,7 +7,7 @@ package ipc
 // {__gouri_binary_b64__} result is decoded back to an ArrayBuffer. It is
 // spliced into a runtime's internals IIFE so every runtime transport encodes
 // the same way bridge.js does.
-const TransportCodecJS = `
+const TransportCodecJS = IPCReplacerJS + `
   function gouriEncodeBytesBase64(bytes) {
     const chunkSize = 0x8000;
     const parts = [];
@@ -62,5 +62,30 @@ const TransportCodecJS = `
       return gouriDecodeBinary(data.__gouri_binary_b64__);
     }
     return data === undefined ? null : data;
+  }
+`
+
+// IPCReplacerJS declares gouriIpcReplacer, the JSON.stringify replacer every
+// Gouri transport applies to an invoke message. It is Tauri's
+// process-ipc-message-fn replacer: a Map becomes a plain object, a
+// Uint8Array or ArrayBuffer nested anywhere in the arguments becomes an
+// array of byte values, and an object carrying __TAURI_TO_IPC_KEY__ (the
+// SERIALIZE_TO_IPC_FN of @tauri-apps/api/core) is replaced by what that
+// method returns. bridge.js carries the same function.
+const IPCReplacerJS = `
+  function gouriIpcReplacer(_key, val) {
+    if (typeof Map !== "undefined" && val instanceof Map) {
+      return Object.fromEntries(val.entries());
+    }
+    if (val instanceof Uint8Array) {
+      return Array.from(val);
+    }
+    if (val instanceof ArrayBuffer) {
+      return Array.from(new Uint8Array(val));
+    }
+    if (typeof val === "object" && val !== null && "__TAURI_TO_IPC_KEY__" in val) {
+      return val["__TAURI_TO_IPC_KEY__"]();
+    }
+    return val;
   }
 `

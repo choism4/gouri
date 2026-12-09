@@ -36,6 +36,7 @@ type CommandBinder interface {
 }
 
 type config struct {
+	resources            *ResourceTable
 	allowedDirs          []string
 	baseDirResolver      BaseDirResolver
 	dialogBackend        DialogBackend
@@ -130,6 +131,17 @@ func WithOpenerAllowedSchemes(schemes ...string) Option {
 func WithOpenerAllowFileScheme(allow bool) Option {
 	return func(c *config) {
 		c.openerAllowFile = allow
+	}
+}
+
+// WithResourceTable makes the built-in plugins share table, the per-webview
+// resource table behind plugin:resources|close and the plugin:image commands.
+// Without it BuiltinPlugins creates one.
+func WithResourceTable(table *ResourceTable) Option {
+	return func(c *config) {
+		if table != nil {
+			c.resources = table
+		}
 	}
 }
 
@@ -274,6 +286,14 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 		eventOpts = append(eventOpts, withEventController(cfg.windowController))
 	}
 
+	resources := cfg.resources
+	if resources == nil {
+		resources = NewResourceTable()
+	}
+	if cfg.windowController != nil {
+		resources.setWindowExists(cfg.windowController.WindowExists)
+	}
+
 	return []Plugin{
 		NewDialogPlugin(dialogOpts...),
 		NewClipboardPlugin(clipboardOpts...),
@@ -286,6 +306,8 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 		NewWindowPlugin(windowOpts...),
 		NewEventPlugin(eventOpts...),
 		NewOSPlugin(),
+		NewResourcesPlugin(resources),
+		NewImagePlugin(resources),
 	}
 }
 
