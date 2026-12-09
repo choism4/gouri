@@ -12,4 +12,4 @@ Run `bash scripts/gate1.sh` and `bash scripts/gate2.sh` before requesting review
 - [ ] **`bash scripts/gate1.sh`** — PASS (`go vet` clean, all Go unit tests pass)
 - [ ] **`bash scripts/gate2.sh`** — PASS (`examples/smoke-app --smoke-test` emits `smoke.pass`, `pong: hello`, `1048576` binary bytes)
 - [ ] **Regression tests added:** Deterministic unit/integration tests cover new or fixed behavior
-- [ ] **Conditional checks (if applicable):** `node --test js/@gouri-apps/tauri-compat/test.mjs` / `tsc --noEmit` / `bash scripts/lint_skill_pr.sh`
+- [ ] **Conditional checks (if applicable):** `node --test js/@gouri-apps/tauri-compat/tests/*.test.mjs` / `tsc --noEmit` / `bash scripts/lint_skill_pr.sh`

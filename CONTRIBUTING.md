@@ -22,7 +22,7 @@ Every pull request must preserve Gouri's four core architectural boundaries:
 ## Development Workflow
 
 1. Fork the repository and create a focused branch (`fix/<issue>-<slug>` or `feat/<slug>`).
-2. Write a deterministic failing test first (`_test.go` or `js/@gouri-apps/tauri-compat/test.mjs`) before modifying implementation code.
+2. Write a deterministic failing test first (`_test.go` or `js/@gouri-apps/tauri-compat/tests/<module>.test.mjs`) before modifying implementation code.
 3. Run the verification gates in order before opening a pull request:
 
 ```sh
@@ -45,7 +45,7 @@ A new GUI test calls `guitest.Require(t)` (package `internal/guitest`) before it
 If you modify `pkg/migrate`, `cmd/gouri`, `js/@gouri-apps/*`, or `examples/tauri-legacy-fixture`, also run:
 
 ```sh
-node --test js/@gouri-apps/tauri-compat/test.mjs
+node --test js/@gouri-apps/tauri-compat/tests/*.test.mjs
 npx -y -p typescript tsc --noEmit -p examples/tauri-legacy-fixture/tsconfig.json
 ```
 
