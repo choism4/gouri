@@ -84,7 +84,13 @@ type fsSnapshotEntry struct {
 	isDir   bool
 	size    int64
 	modTime int64
+	// file is the device and inode from lstat where the platform reports
+	// them (zero otherwise). A file replaced by another of the same size
+	// within one timestamp tick changes only this.
+	file fsFileIno
 }
+
+type fsFileIno struct{ dev, ino uint64 }
 
 type fsWatcherHandle struct {
 	id       uint64
@@ -392,6 +398,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 				isDir:   false,
 				size:    info.Size(),
 				modTime: info.ModTime().UnixNano(),
+				file:    fileInoOf(info),
 			}
 			continue
 		}
@@ -414,6 +421,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 					isDir:   fi.IsDir(),
 					size:    fi.Size(),
 					modTime: fi.ModTime().UnixNano(),
+					file:    fileInoOf(fi),
 				}
 			}
 			continue
@@ -440,6 +448,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 				isDir:   fi.IsDir(),
 				size:    fi.Size(),
 				modTime: fi.ModTime().UnixNano(),
+				file:    fileInoOf(fi),
 			}
 			return nil
 		})
@@ -482,7 +491,8 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 			added = append(added, p)
 			continue
 		}
-		if currMeta.isDir != prevMeta.isDir || currMeta.size != prevMeta.size || currMeta.modTime != prevMeta.modTime {
+		replaced := currMeta.file != (fsFileIno{}) && prevMeta.file != (fsFileIno{}) && currMeta.file != prevMeta.file
+		if replaced || currMeta.isDir != prevMeta.isDir || currMeta.size != prevMeta.size || currMeta.modTime != prevMeta.modTime {
 			if !currMeta.isDir {
 				modified = append(modified, p)
 			}
