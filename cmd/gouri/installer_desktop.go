@@ -76,4 +76,3 @@ func installedDesktopEntry(appDir string, cfg core.Config, binaryName, templateP
 	}
 	return out, nil
 }
-
