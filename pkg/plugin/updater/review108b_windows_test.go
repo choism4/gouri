@@ -216,3 +216,67 @@ func mustSID(t *testing.T) string {
 	}
 	return s
 }
+
+// Diagnostic: given the staging dir's file ID, can a filtered same-user token open it
+// by ID with WRITE_DAC while it is unlocked (no name, outer not listable)? And how do
+// the IDs of a fresh outer/staging pair relate to records the attacker just freed?
+func TestReview108bOpenByIDDiag(t *testing.T) {
+	tmp := t.TempDir()
+	tok := filteredUserToken(t)
+	user := mustSID(t)
+	outerSD, f1, _ := securityDescriptor(outerDirSDDL(user))
+	defer f1()
+	dirSD, f2, _ := securityDescriptor(stagingDirSDDL(user))
+	defer f2()
+	pv, _ := syscall.UTF16PtrFromString(tmp)
+	vol, _ := syscall.CreateFile(pv, 0, 7, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	defer syscall.CloseHandle(vol)
+	var freed []uint64
+	asFilteredUser(tok, func() {
+		for i := 0; i < 8; i++ {
+			p := filepath.Join(tmp, "probe"+string(rune('a'+i)))
+			f, err := os.Create(p)
+			if err != nil {
+				continue
+			}
+			id, _ := rvFileID(syscall.Handle(f.Fd()))
+			f.Close()
+			_ = os.Remove(p)
+			freed = append(freed, id)
+		}
+	})
+	outer := filepath.Join(tmp, "gouri-diag-outer")
+	oh, err := createDir(outer, outerSD, fileTraverse|readControl|synchronize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(oh)
+	dir := filepath.Join(outer, "0123456789abcdef0123456789abcdef")
+	dh, err := createDir(dir, dirSD, stagingDirAccess)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(dh)
+	oid, _ := rvFileID(oh)
+	did, _ := rvFileID(dh)
+	for _, id := range freed {
+		t.Logf("freed rec=%d seq=%d", id&0xFFFFFFFFFFFF, id>>48)
+	}
+	t.Logf("outer rec=%d seq=%d; staging rec=%d seq=%d", oid&0xFFFFFFFFFFFF, oid>>48, did&0xFFFFFFFFFFFF, did>>48)
+	asFilteredUser(tok, func() {
+		h, err := rvOpenByID(vol, did, 0x00040000|0x00020000|0x00100000)
+		t.Logf("filtered user OpenFileById(staging, WRITE_DAC) err=%v", err)
+		if err == nil {
+			t.Logf("  name via handle: %s", rvFinalPath(h))
+			syscall.CloseHandle(h)
+		}
+		h, err = rvOpenByID(vol, oid, 0x1)
+		t.Logf("filtered user OpenFileById(outer, LIST) err=%v", err)
+		if err == nil {
+			syscall.CloseHandle(h)
+		}
+	})
+	_ = syscall.CloseHandle(dh)
+	_ = os.Remove(dir)
+	t.Error("review probe: see log")
+}
