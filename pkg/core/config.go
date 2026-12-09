@@ -129,7 +129,7 @@ type BundleConfig struct {
 	Copyright        string `json:"copyright,omitempty"`
 	ShortDescription string `json:"shortDescription,omitempty"`
 	LongDescription  string `json:"longDescription,omitempty"`
-	// LicenseFile is bundle.licenseFile, shown on the NSIS installer's license page.
+	// LicenseFile is bundle.licenseFile, shown on the Windows installers' license page.
 	LicenseFile string               `json:"licenseFile,omitempty"`
 	Linux       *LinuxBundleConfig   `json:"linux,omitempty"`
 	Windows     *WindowsBundleConfig `json:"windows,omitempty"`
@@ -142,7 +142,7 @@ type WindowsBundleConfig struct {
 	// WebviewInstallMode is how the installers make sure the WebView2 runtime is
 	// present; unset is {"type": "downloadBootstrapper", "silent": true}, like Tauri.
 	WebviewInstallMode *WebviewInstallMode `json:"webviewInstallMode,omitempty"`
-	// MinimumWebview2Version makes the NSIS installer update an older WebView2 runtime.
+	// MinimumWebview2Version makes the installers update an older WebView2 runtime.
 	MinimumWebview2Version string `json:"minimumWebview2Version,omitempty"`
 	// AllowDowngrades lets an installer replace a newer installed version; unset is true.
 	AllowDowngrades *bool `json:"allowDowngrades,omitempty"`
