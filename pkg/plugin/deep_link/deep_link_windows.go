@@ -17,14 +17,16 @@ var (
 	procRegSetValueExW   = advapi32DLL.NewProc("RegSetValueExW")
 	procRegQueryValueExW = advapi32DLL.NewProc("RegQueryValueExW")
 	procRegCloseKey      = advapi32DLL.NewProc("RegCloseKey")
+	procRegDeleteTreeW   = advapi32DLL.NewProc("RegDeleteTreeW")
 )
 
 const (
-	hkeyCurrentUser uintptr = 0x80000001
-	keySetValue     uintptr = 0x0002
-	keyRead         uintptr = 0x20019
-	regSZ           uintptr = 1
-	errFileNotFound uintptr = 2
+	hkeyCurrentUser  uintptr = 0x80000001
+	hkeyLocalMachine uintptr = 0x80000002
+	keySetValue      uintptr = 0x0002
+	keyRead          uintptr = 0x20019
+	regSZ            uintptr = 1
+	errFileNotFound  uintptr = 2
 )
 
 type windowsBackend struct{}
@@ -162,4 +164,48 @@ func regReadSZ(subKey, valueName string) (string, bool) {
 		}
 	}
 	return string(utf16.Decode(buf)), true
+}
+
+// Unregister removes Software\Classes\<scheme> like upstream: under HKLM
+// when that key exists (an NSIS per-machine install registers it there,
+// and removing it needs admin rights) and under HKCU, where Register writes.
+// A scheme that is not registered is not an error.
+func (b *windowsBackend) Unregister(scheme string, _ RegistrationConfig) error {
+	subKey := `Software\Classes\` + scheme
+	for _, root := range []struct {
+		key  uintptr
+		name string
+	}{{hkeyLocalMachine, "HKEY_LOCAL_MACHINE"}, {hkeyCurrentUser, "HKEY_CURRENT_USER"}} {
+		if !regKeyOpens(root.key, subKey) {
+			continue
+		}
+		p, err := syscall.UTF16PtrFromString(subKey)
+		if err != nil {
+			return err
+		}
+		if r1, _, _ := procRegDeleteTreeW.Call(root.key, uintptr(unsafe.Pointer(p))); r1 != 0 && r1 != errFileNotFound {
+			return fmt.Errorf("RegDeleteTreeW(%s\\%s) failed with code %d", root.name, subKey, r1)
+		}
+		// RegDeleteTreeW deletes the subkeys and values; the key itself
+		// goes with RegDeleteKeyW.
+		if r1, _, _ := procRegDeleteKeyW.Call(root.key, uintptr(unsafe.Pointer(p))); r1 != 0 && r1 != errFileNotFound {
+			return fmt.Errorf("RegDeleteKeyW(%s\\%s) failed with code %d", root.name, subKey, r1)
+		}
+	}
+	return nil
+}
+
+var procRegDeleteKeyW = advapi32DLL.NewProc("RegDeleteKeyW")
+
+func regKeyOpens(root uintptr, subKey string) bool {
+	p, err := syscall.UTF16PtrFromString(subKey)
+	if err != nil {
+		return false
+	}
+	var h uintptr
+	if r1, _, _ := procRegOpenKeyExW.Call(root, uintptr(unsafe.Pointer(p)), 0, keyRead, uintptr(unsafe.Pointer(&h))); r1 != 0 || h == 0 {
+		return false
+	}
+	procRegCloseKey.Call(h)
+	return true
 }
