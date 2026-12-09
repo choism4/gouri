@@ -224,6 +224,14 @@ func validateInstallerConfig(cfg core.Config, targets []string) error {
 			return err
 		}
 	}
+	if hasTarget(targets, core.BundleTargetRpm) {
+		if _, err := rpmArch(resolveTargetArch()); err != nil {
+			return err
+		}
+		if err := validateRpmConfig(cfg); err != nil {
+			return err
+		}
+	}
 	if hasTarget(targets, core.BundleTargetDeb) && cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
 		deb := cfg.Bundle.Linux.Deb
 		for field, values := range map[string][]string{"depends": deb.Depends, "recommends": deb.Recommends} {
@@ -305,6 +313,8 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 		switch target {
 		case core.BundleTargetDeb:
 			p, err = buildDeb(appDir, outDir, cfg, app, goarch)
+		case core.BundleTargetRpm:
+			p, err = buildRpm(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetAppImage:
 			p, err = buildAppImage(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetNSIS:

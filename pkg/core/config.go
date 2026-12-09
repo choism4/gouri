@@ -118,19 +118,21 @@ type BundleConfig struct {
 	CreateUpdaterArtifacts UpdaterArtifacts   `json:"createUpdaterArtifacts,omitempty"`
 	MacOS                  *MacOSBundleConfig `json:"macOS,omitempty"`
 	// Targets mirrors Tauri's bundle.targets: "all" or a list of installer formats to
-	// build after the app (app, dmg, deb, appimage, nsis, msi). Formats for another OS are
+	// build after the app (app, dmg, deb, rpm, appimage, nsis, msi). Formats for another OS are
 	// ignored, like tauri-bundler. Unset builds only the app bundle or folder.
 	Targets BundleTargets `json:"targets,omitempty"`
 	// Publisher, Homepage, Copyright, ShortDescription and LongDescription fill installer
 	// metadata the way tauri-bundler does (deb Maintainer/Description, NSIS and MSI
 	// publisher, Add/Remove Programs links).
-	Publisher        string               `json:"publisher,omitempty"`
-	Homepage         string               `json:"homepage,omitempty"`
-	Copyright        string               `json:"copyright,omitempty"`
-	ShortDescription string               `json:"shortDescription,omitempty"`
-	LongDescription  string               `json:"longDescription,omitempty"`
-	Linux            *LinuxBundleConfig   `json:"linux,omitempty"`
-	Windows          *WindowsBundleConfig `json:"windows,omitempty"`
+	Publisher        string `json:"publisher,omitempty"`
+	Homepage         string `json:"homepage,omitempty"`
+	Copyright        string `json:"copyright,omitempty"`
+	ShortDescription string `json:"shortDescription,omitempty"`
+	LongDescription  string `json:"longDescription,omitempty"`
+	// License is bundle.license, the package's license identifier (the RPM License tag).
+	License string               `json:"license,omitempty"`
+	Linux   *LinuxBundleConfig   `json:"linux,omitempty"`
+	Windows *WindowsBundleConfig `json:"windows,omitempty"`
 }
 
 // WindowsBundleConfig is bundle.windows.
@@ -161,7 +163,53 @@ const (
 // LinuxBundleConfig is bundle.linux.
 type LinuxBundleConfig struct {
 	Deb *DebConfig `json:"deb,omitempty"`
+	Rpm *RpmConfig `json:"rpm,omitempty"`
 }
+
+// RpmConfig is bundle.linux.rpm, with tauri-utils' RpmConfig fields. Paths are relative to
+// the app directory. Depends, Recommends, Provides, Conflicts and Obsoletes entries are a
+// package name, "name op version" (op is one of = < > <= >=) or an rpm rich dependency in
+// parentheses.
+type RpmConfig struct {
+	Depends    []string `json:"depends,omitempty"`
+	Recommends []string `json:"recommends,omitempty"`
+	Provides   []string `json:"provides,omitempty"`
+	Conflicts  []string `json:"conflicts,omitempty"`
+	Obsoletes  []string `json:"obsoletes,omitempty"`
+	// Release is the RPM release; empty means "1".
+	Release string `json:"release,omitempty"`
+	Epoch   uint32 `json:"epoch,omitempty"`
+	// Files maps an absolute path in the package to a file or directory in the app; a
+	// directory is copied recursively.
+	Files map[string]string `json:"files,omitempty"`
+	// DesktopTemplate is a handlebars template for the .desktop entry (tauri-bundler's
+	// main.desktop variables: categories, comment, exec, exec_arg, icon, name, mime_type,
+	// long_description).
+	DesktopTemplate   string `json:"desktopTemplate,omitempty"`
+	PreInstallScript  string `json:"preInstallScript,omitempty"`
+	PostInstallScript string `json:"postInstallScript,omitempty"`
+	PreRemoveScript   string `json:"preRemoveScript,omitempty"`
+	PostRemoveScript  string `json:"postRemoveScript,omitempty"`
+	// Compression of the payload; unset is gzip level 6, like tauri-bundler.
+	Compression *RpmCompression `json:"compression,omitempty"`
+}
+
+// RpmCompression is tauri-utils' RpmCompression: {"type": "gzip"|"zstd"|"xz"|"bzip2",
+// "level": n} or {"type": "none"}. A level outside the algorithm's range is clamped, like
+// tauri-bundler; an omitted level uses the algorithm's default.
+type RpmCompression struct {
+	Type  string `json:"type"`
+	Level *int   `json:"level,omitempty"`
+}
+
+// RPM payload compression types.
+const (
+	RpmCompressionGzip  = "gzip"
+	RpmCompressionZstd  = "zstd"
+	RpmCompressionXz    = "xz"
+	RpmCompressionBzip2 = "bzip2"
+	RpmCompressionNone  = "none"
+)
 
 // DebConfig is bundle.linux.deb: extra control fields for the .deb package.
 type DebConfig struct {
@@ -169,6 +217,9 @@ type DebConfig struct {
 	Recommends []string `json:"recommends,omitempty"`
 	Section    string   `json:"section,omitempty"`
 	Priority   string   `json:"priority,omitempty"`
+	// DesktopTemplate is a handlebars template for the .desktop entry of the .deb and the
+	// AppImage, like tauri-bundler's (see RpmConfig.DesktopTemplate).
+	DesktopTemplate string `json:"desktopTemplate,omitempty"`
 }
 
 // Bundle target names accepted in bundle.targets and gouri build --bundles.
@@ -176,6 +227,7 @@ const (
 	BundleTargetApp      = "app"
 	BundleTargetDMG      = "dmg"
 	BundleTargetDeb      = "deb"
+	BundleTargetRpm      = "rpm"
 	BundleTargetAppImage = "appimage"
 	BundleTargetNSIS     = "nsis"
 	BundleTargetMSI      = "msi"
@@ -189,7 +241,7 @@ func BundleTargetsForOS(goos string) []string {
 	case "windows":
 		return []string{BundleTargetNSIS, BundleTargetMSI}
 	case "linux":
-		return []string{BundleTargetDeb, BundleTargetAppImage}
+		return []string{BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage}
 	}
 	return nil
 }
@@ -206,13 +258,11 @@ func ParseBundleTargets(names []string) (BundleTargets, error) {
 		switch name {
 		case "":
 			continue
-		case "all", BundleTargetApp, BundleTargetDMG, BundleTargetDeb, BundleTargetAppImage, BundleTargetNSIS, BundleTargetMSI:
-		case "rpm":
-			return nil, errors.New("bundle target \"rpm\" is not built by gouri; use \"deb\" or \"appimage\" on Linux")
+		case "all", BundleTargetApp, BundleTargetDMG, BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage, BundleTargetNSIS, BundleTargetMSI:
 		case "updater":
 			return nil, errors.New("bundle target \"updater\" is Tauri v1 only; set bundle.createUpdaterArtifacts instead")
 		default:
-			return nil, fmt.Errorf("unknown bundle target %q (valid: all, app, dmg, deb, appimage, nsis, msi)", raw)
+			return nil, fmt.Errorf("unknown bundle target %q (valid: all, app, dmg, deb, rpm, appimage, nsis, msi)", raw)
 		}
 		if !seen[name] {
 			seen[name] = true

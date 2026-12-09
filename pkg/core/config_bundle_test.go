@@ -155,10 +155,10 @@ func TestParseConfigBundleResourcesAndMacOSInfoPlist(t *testing.T) {
 func TestBundleTargetsParseAndResolve(t *testing.T) {
 	base := `{"productName":"P","version":"1.0.0","identifier":"com.example.p","bundle":{"targets":`
 	for raw, want := range map[string]map[string]string{
-		`"all"`:                {"linux": "deb,appimage", "windows": "nsis,msi", "darwin": "app,dmg"},
+		`"all"`:                {"linux": "deb,rpm,appimage", "windows": "nsis,msi", "darwin": "app,dmg"},
 		`"deb"`:                {"linux": "deb", "windows": "", "darwin": ""},
 		`["NSIS","msi","deb"]`: {"linux": "deb", "windows": "nsis,msi"},
-		`["appimage","all"]`:   {"linux": "deb,appimage"},
+		`["appimage","all"]`:   {"linux": "deb,rpm,appimage"},
 	} {
 		cfg, err := core.ParseConfig([]byte(base + raw + `}}`))
 		if err != nil {
@@ -170,7 +170,7 @@ func TestBundleTargetsParseAndResolve(t *testing.T) {
 			}
 		}
 	}
-	for _, bad := range []string{`"rpm"`, `"updater"`, `["deb","pkg"]`, `42`} {
+	for _, bad := range []string{`"updater"`, `["deb","pkg"]`, `42`} {
 		if _, err := core.ParseConfig([]byte(base + bad + `}}`)); err == nil {
 			t.Errorf("bundle.targets %s accepted", bad)
 		}

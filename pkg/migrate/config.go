@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -53,6 +54,7 @@ type tauriConfigRaw struct {
 		Copyright        string                  `json:"copyright"`
 		ShortDescription string                  `json:"shortDescription"`
 		LongDescription  string                  `json:"longDescription"`
+		License          string                  `json:"license"`
 		Linux            *core.LinuxBundleConfig `json:"linux"`
 		// Only wix.upgradeCode and nsis.installMode are read; the spec reports the rest.
 		Windows *core.WindowsBundleConfig `json:"windows"`
@@ -533,7 +535,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Copyright:        raw.Bundle.Copyright,
 			ShortDescription: raw.Bundle.ShortDescription,
 			LongDescription:  raw.Bundle.LongDescription,
-			Linux:            raw.Bundle.Linux,
+			License:          raw.Bundle.License,
+			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
 			Windows:          windowsBundleOrNil(raw.Bundle.Windows),
 		}
 	}
@@ -664,6 +667,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Copyright:              bundleMeta.Copyright,
 			ShortDescription:       bundleMeta.ShortDescription,
 			LongDescription:        bundleMeta.LongDescription,
+			License:                bundleMeta.License,
 			Linux:                  bundleMeta.Linux,
 			Windows:                bundleMeta.Windows,
 		},
@@ -742,7 +746,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
-		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
+		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.License != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
 		out.Bundle = &b
 	}
@@ -1468,6 +1472,43 @@ func tauriResourceDest(src string) string {
 		return strings.Join(segs[:globAt], "/") + "/"
 	}
 	return strings.Join(segs, "/")
+}
+
+// linuxBundleOrNil rebases the paths of bundle.linux.deb and bundle.linux.rpm (Tauri
+// resolves them against src-tauri) onto the gouri.conf.json directory, and drops a
+// bundle.linux that sets none of the keys Gouri translates.
+func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.LinuxBundleConfig {
+	if l == nil {
+		return nil
+	}
+	out := &core.LinuxBundleConfig{}
+	if l.Deb != nil {
+		deb := *l.Deb
+		deb.DesktopTemplate = c.rebase(deb.DesktopTemplate)
+		if len(deb.Depends) > 0 || len(deb.Recommends) > 0 || deb.Section != "" || deb.Priority != "" || deb.DesktopTemplate != "" {
+			out.Deb = &deb
+		}
+	}
+	if l.Rpm != nil {
+		rpm := *l.Rpm
+		for _, p := range []*string{&rpm.DesktopTemplate, &rpm.PreInstallScript, &rpm.PostInstallScript, &rpm.PreRemoveScript, &rpm.PostRemoveScript} {
+			*p = c.rebase(*p)
+		}
+		if len(rpm.Files) > 0 {
+			files := make(map[string]string, len(rpm.Files))
+			for dest, src := range rpm.Files {
+				files[dest] = c.rebase(src)
+			}
+			rpm.Files = files
+		}
+		if !reflect.DeepEqual(rpm, core.RpmConfig{}) {
+			out.Rpm = &rpm
+		}
+	}
+	if out.Deb == nil && out.Rpm == nil {
+		return nil
+	}
+	return out
 }
 
 // windowsBundleOrNil drops a bundle.windows that sets none of the keys Gouri translates, so
