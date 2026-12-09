@@ -71,3 +71,15 @@ func TestRender(t *testing.T) {
 		}
 	}
 }
+
+func TestSafeStringSkipsEscape(t *testing.T) {
+	esc := WithEscape(func(s string) string { return strings.ReplaceAll(s, "$", "$$") })
+	safe := WithHelper("safe", func(p []any, _ map[string]any) (any, error) { return SafeString(Stringify(p[0])), nil })
+	plain := WithHelper("plain", func(p []any, _ map[string]any) (any, error) { return Stringify(p[0]), nil })
+	got, err := Render("{{safe v}} {{plain v}} {{#with (safe v) as |s|}}{{s}}{{/with}} {{#if (safe e)}}x{{else}}empty{{/if}}",
+		map[string]any{"v": "a$b", "e": ""}, esc, safe, plain)
+	// A SafeString passed on (here through a block param) is again an ordinary string.
+	if want := "a$b a$$b a$$b empty"; err != nil || got != want {
+		t.Fatalf("Render = %q, %v; want %q", got, err, want)
+	}
+}

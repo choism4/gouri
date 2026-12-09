@@ -26,6 +26,11 @@ import (
 // named ones. Its result is rendered (and escaped in a double-stash) like a value.
 type Helper func(params []any, hash map[string]any) (any, error)
 
+// SafeString is helper output a double-stash writes without escaping, like a
+// handlebars-rust helper writing to its output or a Handlebars.js SafeString. Used as a
+// subexpression argument it is an ordinary string.
+type SafeString string
+
 // Template is a parsed template.
 type Template struct {
 	root    []node
@@ -698,7 +703,7 @@ func (t *Template) renderNodes(b *strings.Builder, nodes []node, f *frame) error
 			return err
 		}
 		s := stringify(v)
-		if !n.triple {
+		if _, safe := v.(SafeString); !safe && !n.triple {
 			s = t.escape(s)
 		}
 		b.WriteString(s)
@@ -713,14 +718,14 @@ func (t *Template) renderBlock(b *strings.Builder, n node, f *frame) error {
 	if n.expr.kind == exprCall {
 		name = n.expr.name
 		for _, p := range n.expr.params {
-			v, err := t.eval(p, f)
+			v, err := t.evalArg(p, f)
 			if err != nil {
 				return err
 			}
 			params = append(params, v)
 		}
 		for k, p := range n.expr.hash {
-			v, err := t.eval(p, f)
+			v, err := t.evalArg(p, f)
 			if err != nil {
 				return err
 			}
@@ -855,6 +860,16 @@ func isBuiltinBlock(name string) bool {
 	return false
 }
 
+// evalArg evaluates a helper or block argument. Like a handlebars-rust subexpression,
+// whose output is captured as a string value, a SafeString argument is an ordinary string.
+func (t *Template) evalArg(e *expr, f *frame) (any, error) {
+	v, err := t.eval(e, f)
+	if s, ok := v.(SafeString); ok {
+		return string(s), err
+	}
+	return v, err
+}
+
 // eval evaluates e. A lone name that is a registered helper calls it without arguments.
 func (t *Template) eval(e *expr, f *frame) (any, error) {
 	switch e.kind {
@@ -877,7 +892,7 @@ func (t *Template) eval(e *expr, f *frame) (any, error) {
 func (t *Template) call(e *expr, f *frame) (any, error) {
 	var params []any
 	for _, p := range e.params {
-		v, err := t.eval(p, f)
+		v, err := t.evalArg(p, f)
 		if err != nil {
 			return nil, err
 		}
@@ -885,7 +900,7 @@ func (t *Template) call(e *expr, f *frame) (any, error) {
 	}
 	hash := map[string]any{}
 	for k, p := range e.hash {
-		v, err := t.eval(p, f)
+		v, err := t.evalArg(p, f)
 		if err != nil {
 			return nil, err
 		}
@@ -998,6 +1013,8 @@ func stringify(v any) string {
 		return ""
 	case string:
 		return c
+	case SafeString:
+		return string(c)
 	case bool:
 		return strconv.FormatBool(c)
 	case json.Number:
