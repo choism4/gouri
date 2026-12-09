@@ -1661,6 +1661,27 @@ class Window {
     });
   }
 
+  async setMaxSize(size) {
+    await invoke('plugin:window|set_max_size', {
+      label: this.label,
+      value: size instanceof Size ? size : size ? new Size(size) : null,
+    });
+  }
+
+  async setSizeConstraints(constraints) {
+    // Upstream sends each axis as { Logical: n }, or null when unset or 0.
+    const logical = (pixel) => (pixel ? { Logical: pixel } : null);
+    await invoke('plugin:window|set_size_constraints', {
+      label: this.label,
+      value: {
+        minWidth: logical(constraints?.minWidth),
+        minHeight: logical(constraints?.minHeight),
+        maxWidth: logical(constraints?.maxWidth),
+        maxHeight: logical(constraints?.maxHeight),
+      },
+    });
+  }
+
   async setPosition(position) {
     await invoke('plugin:window|set_position', {
       label: this.label,
