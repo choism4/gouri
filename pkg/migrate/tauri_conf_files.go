@@ -183,15 +183,17 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"security":        {Children: keys("csp")},
 	}},
 	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
-		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription"), map[string]*tauriKeySpec{
+		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "licenseFile"), map[string]*tauriKeySpec{
 		"macOS": tauriMacOSBundleSpec,
 		"linux": {Children: map[string]*tauriKeySpec{
 			"deb": {Children: keys("depends", "recommends", "section", "priority")},
 		}},
-		"windows": {Children: map[string]*tauriKeySpec{
-			"wix":  {Children: keys("upgradeCode")},
+		"windows": {Children: withChildren(keys("webviewInstallMode", "minimumWebview2Version", "allowDowngrades"), map[string]*tauriKeySpec{
+			"wix": {Children: keys("upgradeCode", "version", "language", "template", "fragmentPaths", "componentGroupRefs",
+				"componentRefs", "featureGroupRefs", "featureRefs", "mergeRefs", "enableElevatedUpdateTask", "bannerPath",
+				"dialogImagePath", "fipsCompliant")},
 			"nsis": {Children: keys("installMode")},
-		}},
+		})},
 	})},
 	"plugins": {Children: map[string]*tauriKeySpec{
 		"updater":   tauriUpdaterSpec,

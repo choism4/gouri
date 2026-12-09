@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -54,7 +55,8 @@ type tauriConfigRaw struct {
 		ShortDescription string                  `json:"shortDescription"`
 		LongDescription  string                  `json:"longDescription"`
 		Linux            *core.LinuxBundleConfig `json:"linux"`
-		// Only wix.upgradeCode and nsis.installMode are read; the spec reports the rest.
+		LicenseFile      string                  `json:"licenseFile"`
+		// The keys tauriConfigSpec lists are read; the spec reports the rest.
 		Windows *core.WindowsBundleConfig `json:"windows"`
 	} `json:"bundle"`
 	Plugins *struct {
@@ -534,7 +536,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			ShortDescription: raw.Bundle.ShortDescription,
 			LongDescription:  raw.Bundle.LongDescription,
 			Linux:            raw.Bundle.Linux,
-			Windows:          windowsBundleOrNil(raw.Bundle.Windows),
+			LicenseFile:      tctx.rebase(raw.Bundle.LicenseFile),
+			Windows:          tctx.windowsBundleOrNil(raw.Bundle.Windows),
 		}
 	}
 
@@ -666,6 +669,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			LongDescription:        bundleMeta.LongDescription,
 			Linux:                  bundleMeta.Linux,
 			Windows:                bundleMeta.Windows,
+			LicenseFile:            bundleMeta.LicenseFile,
 		},
 		Plugins: pluginsCfg,
 	}
@@ -742,7 +746,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
-		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
+		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil || cfg.Bundle.LicenseFile != "" {
 		b := cfg.Bundle
 		out.Bundle = &b
 	}
@@ -1470,20 +1474,41 @@ func tauriResourceDest(src string) string {
 	return strings.Join(segs, "/")
 }
 
-// windowsBundleOrNil drops a bundle.windows that sets none of the keys Gouri translates, so
-// a Tauri config with only (reported) untranslated Windows keys adds nothing to gouri.conf.json.
-func windowsBundleOrNil(w *core.WindowsBundleConfig) *core.WindowsBundleConfig {
+// windowsBundleOrNil translates bundle.windows, rebasing its paths, and drops it when it
+// sets none of the keys Gouri translates, so a Tauri config with only (reported)
+// untranslated Windows keys adds nothing to gouri.conf.json.
+func (c translateContext) windowsBundleOrNil(w *core.WindowsBundleConfig) *core.WindowsBundleConfig {
 	if w == nil {
 		return nil
 	}
-	out := &core.WindowsBundleConfig{}
-	if w.Wix != nil && w.Wix.UpgradeCode != "" {
-		out.Wix = &core.WixConfig{UpgradeCode: w.Wix.UpgradeCode}
+	out := &core.WindowsBundleConfig{
+		MinimumWebview2Version: w.MinimumWebview2Version,
+		AllowDowngrades:        w.AllowDowngrades,
+	}
+	if m := w.WebviewInstallMode; m != nil {
+		cp := *m
+		if cp.Path != "" {
+			cp.Path = c.rebase(cp.Path)
+		}
+		out.WebviewInstallMode = &cp
+	}
+	if w.Wix != nil {
+		x := *w.Wix
+		for _, p := range []*string{&x.Template, &x.BannerPath, &x.DialogImagePath} {
+			*p = c.rebase(*p)
+		}
+		if len(x.FragmentPaths) > 0 {
+			x.FragmentPaths = c.rebaseList(x.FragmentPaths)
+		}
+		x.Language = x.Language.WithLocalePaths(c.rebase)
+		if !reflect.ValueOf(x).IsZero() {
+			out.Wix = &x
+		}
 	}
 	if w.NSIS != nil && w.NSIS.InstallMode != "" {
 		out.NSIS = &core.NSISConfig{InstallMode: w.NSIS.InstallMode}
 	}
-	if out.Wix == nil && out.NSIS == nil {
+	if reflect.ValueOf(*out).IsZero() {
 		return nil
 	}
 	return out
