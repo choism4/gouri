@@ -182,9 +182,9 @@ type RpmConfig struct {
 	// Files maps an absolute path in the package to a file or directory in the app; a
 	// directory is copied recursively.
 	Files map[string]string `json:"files,omitempty"`
-	// DesktopTemplate is a handlebars template for the .desktop entry (tauri-bundler's
-	// main.desktop variables: categories, comment, exec, exec_arg, icon, name, mime_type,
-	// long_description).
+	// DesktopTemplate is a handlebars template for the .desktop entry, rendered with
+	// tauri-bundler's main.desktop variables (categories, comment, exec, exec_arg, icon,
+	// name, mime_type, long_description).
 	DesktopTemplate   string `json:"desktopTemplate,omitempty"`
 	PreInstallScript  string `json:"preInstallScript,omitempty"`
 	PostInstallScript string `json:"postInstallScript,omitempty"`

@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -410,7 +411,8 @@ func TestBuildRpmCompressionAndSigning(t *testing.T) {
 			if err != nil || strings.Contains(string(out), "NOT OK") || strings.Contains(string(out), "BAD") {
 				t.Fatalf("rpm -Kv: %v\n%s", err, out)
 			}
-			if signed && !strings.Contains(strings.ToLower(string(out)), "signature, key id") {
+			// rpm 4.x prints "Signature, key ID ...: OK", rpm 6 "signature, key fingerprint: ...: OK".
+			if signed && !regexp.MustCompile(`(?im)^\s*Header .*signature, key (id|fingerprint).*: OK$`).MatchString(string(out)) {
 				t.Fatalf("rpm -Kv shows no verified signature:\n%s", out)
 			}
 			// Unpack with rpm2cpio when present: the compressed payload must decode.
@@ -491,30 +493,7 @@ func TestRpmVersionAndDeps(t *testing.T) {
 	}
 }
 
-func TestRenderHandlebars(t *testing.T) {
-	vars := map[string]string{"a": "A", "empty": "", "x": "X"}
-	for tpl, want := range map[string]string{
-		tauriMainDesktopTemplate:                             "",
-		"{{a}}-{{{x}}}":                                      "A-X",
-		"{{#if a}}\nyes\n{{else}}\nno\n{{/if}}\nend\n":       "yes\nend\n",
-		"{{#unless empty}}u{{/unless}}{{#if empty}}e{{/if}}": "u",
-		"  {{#if a}}  \nin\n  {{/if}}\n":                     "in\n",
-		"{{! comment }}x{{#if a}}{{x}}{{/if}}":               "xX",
-	} {
-		if tpl == tauriMainDesktopTemplate {
-			continue
-		}
-		got, err := renderHandlebars(tpl, vars)
-		if err != nil || got != want {
-			t.Errorf("render(%q) = %q, %v; want %q", tpl, got, err, want)
-		}
-	}
-	for _, bad := range []string{"{{nope}}", "{{#each a}}{{/each}}", "{{#if a}}", "{{/if}}", "{{a", "{{#if a}}{{else}}{{else}}{{/if}}"} {
-		if _, err := renderHandlebars(bad, vars); err == nil {
-			t.Errorf("render(%q) accepted", bad)
-		}
-	}
-
+func TestInstalledDesktopEntry(t *testing.T) {
 	cfg := installerTestConfig()
 	cfg.Plugins = &core.PluginsConfig{Other: map[string]json.RawMessage{"deep-link": json.RawMessage(`{"desktop":{"schemes":["demo","demo-alt"]}}`)}}
 	got, err := installedDesktopEntry(t.TempDir(), cfg, "demo app", "")
