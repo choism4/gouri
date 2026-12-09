@@ -31,6 +31,26 @@ export declare class Channel<T = unknown> {
   toJSON(): string;
 }
 
+export declare class PluginListener {
+  plugin: string;
+  event: string;
+  channelId: number;
+  constructor(plugin: string, event: string, channelId: number);
+  unregister(): Promise<void>;
+}
+
+export function addPluginListener<T>(
+  plugin: string,
+  event: string,
+  cb: (payload: T) => void
+): Promise<PluginListener>;
+
+export type PermissionState = 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale';
+
+export function checkPermissions<T>(plugin: string): Promise<T>;
+
+export function requestPermissions<T>(plugin: string): Promise<T>;
+
 export function convertFileSrc(filePath: string, protocol?: string): string;
 
 export function isTauri(): boolean;

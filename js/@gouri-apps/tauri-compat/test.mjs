@@ -1801,3 +1801,41 @@ test('plugin-upload sends upstream args with a progress Channel and Map headers 
   win[`__gouri_cb_${cbId}`]({ message: p, index: 0 });
   assert.deepEqual(seen, [p]);
 });
+
+test('core checkPermissions, requestPermissions and addPluginListener invoke the plugin commands like @tauri-apps/api', async () => {
+  const { checkPermissions, requestPermissions, addPluginListener, PluginListener } = await import('@gouri-apps/tauri-compat/core');
+  const calls = [];
+  let registerFails = false;
+  const win = installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args: JSON.parse(JSON.stringify(args ?? {})) });
+      if (cmd === 'plugin:scanner|check_permissions') return { camera: 'prompt' };
+      if (cmd === 'plugin:scanner|request_permissions') return { camera: 'granted' };
+      if (cmd === 'plugin:scanner|register_listener' && registerFails) throw new Error('command register_listener not found');
+      if (cmd === 'plugin:none|check_permissions') throw new Error('plugin none not found');
+      return null;
+    },
+  });
+  assert.deepEqual(await checkPermissions('scanner'), { camera: 'prompt' });
+  assert.deepEqual(await requestPermissions('scanner'), { camera: 'granted' });
+  await assert.rejects(checkPermissions('none'), /plugin none not found/);
+
+  const seen = [];
+  calls.length = 0;
+  const listener = await addPluginListener('scanner', 'scan', (p) => seen.push(p));
+  assert.ok(listener instanceof PluginListener);
+  assert.deepEqual([listener.plugin, listener.event], ['scanner', 'scan']);
+  assert.deepEqual(calls, [{ cmd: 'plugin:scanner|register_listener', args: { event: 'scan', handler: `__CHANNEL__:${listener.channelId}` } }]);
+  win[`__gouri_cb_${listener.channelId}`]({ message: { value: 'x' }, index: 0 });
+  assert.deepEqual(seen, [{ value: 'x' }]);
+  calls.length = 0;
+  await listener.unregister();
+  assert.deepEqual(calls, [{ cmd: 'plugin:scanner|remove_listener', args: { event: 'scan', channelId: listener.channelId } }]);
+
+  // Older plugins register the camelCase command; upstream retries with it.
+  registerFails = true;
+  calls.length = 0;
+  const legacy = await addPluginListener('scanner', 'scan', () => {});
+  assert.deepEqual(calls.map((c) => c.cmd), ['plugin:scanner|register_listener', 'plugin:scanner|registerListener']);
+  assert.equal(calls[1].args.handler, `__CHANNEL__:${legacy.channelId}`);
+});

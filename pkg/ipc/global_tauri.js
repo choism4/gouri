@@ -208,6 +208,82 @@ class Channel {
 }
 
 /**
+ * `@tauri-apps/api/core` `PluginListener`: a listener registered with
+ * {@link addPluginListener}. `unregister()` calls the plugin's
+ * `remove_listener` command.
+ */
+class PluginListener {
+  /**
+   * @param {string} plugin
+   * @param {string} event
+   * @param {number} channelId
+   */
+  constructor(plugin, event, channelId) {
+    /** @type {string} */
+    this.plugin = plugin;
+    /** @type {string} */
+    this.event = event;
+    /** @type {number} */
+    this.channelId = channelId;
+  }
+
+  /** @returns {Promise<void>} */
+  async unregister() {
+    return invoke(`plugin:${this.plugin}|remove_listener`, {
+      event: this.event,
+      channelId: this.channelId,
+    });
+  }
+}
+
+/**
+ * `@tauri-apps/api/core` `addPluginListener`: registers `cb` for a plugin
+ * event through the plugin's `register_listener` command, retrying with the
+ * camelCase `registerListener` as upstream does. A plugin without either
+ * command rejects, as it does in Tauri on desktop.
+ *
+ * @template T
+ * @param {string} plugin
+ * @param {string} event
+ * @param {(payload: T) => void} cb
+ * @returns {Promise<PluginListener>}
+ */
+async function addPluginListener(plugin, event, cb) {
+  const handler = new Channel(cb);
+  try {
+    await invoke(`plugin:${plugin}|register_listener`, { event, handler });
+    return new PluginListener(plugin, event, handler.id);
+  } catch {
+    await invoke(`plugin:${plugin}|registerListener`, { event, handler });
+    return new PluginListener(plugin, event, handler.id);
+  }
+}
+
+/**
+ * `@tauri-apps/api/core` `checkPermissions`: the plugin's
+ * `check_permissions` command.
+ *
+ * @template T
+ * @param {string} plugin
+ * @returns {Promise<T>}
+ */
+async function checkPermissions(plugin) {
+  return invoke(`plugin:${plugin}|check_permissions`);
+}
+
+/**
+ * `@tauri-apps/api/core` `requestPermissions`: the plugin's
+ * `request_permissions` command.
+ *
+ * @template T
+ * @param {string} plugin
+ * @returns {Promise<T>}
+ */
+async function requestPermissions(plugin) {
+  return invoke(`plugin:${plugin}|request_permissions`);
+}
+
+/**
  * Converts a local file path to an asset protocol URL, exactly like
  * `@tauri-apps/api/core` `convertFileSrc`: `<protocol>://localhost/<encodeURIComponent(path)>`.
  * The default `asset` protocol only serves files when
@@ -236,11 +312,15 @@ function isTauri() {
 }
     return __ns({
       "Channel": function () { return Channel; },
+      "PluginListener": function () { return PluginListener; },
+      "addPluginListener": function () { return addPluginListener; },
+      "checkPermissions": function () { return checkPermissions; },
       "convertFileSrc": function () { return convertFileSrc; },
       "getGouriInternals": function () { return getGouriInternals; },
       "getWindow": function () { return getWindow; },
       "invoke": function () { return invoke; },
       "isTauri": function () { return isTauri; },
+      "requestPermissions": function () { return requestPermissions; },
       "transformCallback": function () { return transformCallback; },
     });
   })();
