@@ -1141,6 +1141,7 @@ func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel pureobjc.ID
 	}
 	if nsWin != 0 {
 		nonFocusableWindows.Delete(nsWin)
+		releaseHiddenCursorOnMain(nsWin)
 		nsWin.Send(objc.Sel("setDelegate:"), pureobjc.ID(0))
 		if closeWindow {
 			nsWin.Send(objc.Sel("close"))

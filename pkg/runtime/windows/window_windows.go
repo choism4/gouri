@@ -61,6 +61,13 @@ type Window struct {
 	// maxWidth/maxHeight is the maximum inner size in physical pixels (0: no
 	// limit on that axis), enforced in WM_GETMINMAXINFO.
 	maxWidth, maxHeight int
+	// cursorIcon is the IDC_* cursor set by setCursorIcon (0: none) and
+	// cursorHidden hides the client-area cursor; both apply in WM_SETCURSOR.
+	// cursorGrabbed asks for the ClipCursor grab, cursorClipped records that
+	// this window's clip is active.
+	cursorIcon                  uintptr
+	cursorHidden                bool
+	cursorGrabbed, cursorClipped bool
 	savedStyle        uint32
 	savedRect         RECT
 	hwnd              uintptr

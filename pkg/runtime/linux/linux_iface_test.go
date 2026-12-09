@@ -32,6 +32,7 @@ func TestLinuxCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.WindowMaxSizeController = (*linuxrt.App)(nil)
 	var _ plugin.MonitorController = (*linuxrt.App)(nil)
 	var _ plugin.WindowAttentionController = (*linuxrt.App)(nil)
+	var _ plugin.WindowCursorController = (*linuxrt.App)(nil)
 	var _ plugin.FullWindowController = (*linuxrt.App)(nil)
 }
 

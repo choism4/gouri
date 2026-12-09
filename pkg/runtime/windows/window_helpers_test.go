@@ -146,3 +146,28 @@ func TestComputeFlashInfoMatchesTao(t *testing.T) {
 		t.Fatal("ComputeFlashInfo(unknown) succeeded")
 	}
 }
+
+func TestCursorResourceMatchesTao(t *testing.T) {
+	for _, icon := range []string{
+		"default", "crosshair", "hand", "arrow", "move", "text", "wait", "help", "progress",
+		"notAllowed", "contextMenu", "cell", "verticalText", "alias", "copy", "noDrop",
+		"grab", "grabbing", "allScroll", "zoomIn", "zoomOut",
+		"eResize", "nResize", "neResize", "nwResize", "sResize", "seResize", "swResize", "wResize",
+		"ewResize", "nsResize", "neswResize", "nwseResize", "colResize", "rowResize",
+	} {
+		if _, ok := CursorResource(icon); !ok {
+			t.Fatalf("CursorResource(%q) has no cursor", icon)
+		}
+	}
+	for icon, want := range map[string]uintptr{
+		"hand": idcHand, "grabbing": idcSizeAll, "colResize": idcSizeWE, "swResize": idcSizeNESW,
+		"seResize": idcSizeNWSE, "progress": idcAppStarting, "zoomIn": IDC_ARROW,
+	} {
+		if got, _ := CursorResource(icon); got != want {
+			t.Fatalf("CursorResource(%q) = %d, want %d", icon, got, want)
+		}
+	}
+	if _, ok := CursorResource("pointer"); ok {
+		t.Fatal("CursorResource accepted a name that is not a Tauri CursorIcon")
+	}
+}

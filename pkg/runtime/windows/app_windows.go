@@ -1483,6 +1483,7 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		switch msg {
 		case WM_SIZE:
 			win.resizeWebViewToClient()
+			win.followCursorGrab()
 			if width, height, emit := ParseWMSize(wParam, lParam); emit {
 				win.emitEvent("tauri://resize", map[string]int{
 					"width":  width,
@@ -1492,6 +1493,7 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			return 0
 		case WM_MOVE:
 			win.notifyControllerMoved()
+			win.followCursorGrab()
 			x, y := ParseWMMove(lParam)
 			win.emitEvent("tauri://move", map[string]int{
 				"x": x,
@@ -1520,6 +1522,11 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		case WM_ACTIVATE:
 			active := (wParam & 0xFFFF) != WA_INACTIVE
 			win.handleFocusChanged(active)
+			win.followCursorGrab()
+		case wmSetCursor:
+			if win.handleSetCursor(lParam) {
+				return 1
+			}
 		case WM_SETFOCUS:
 			// The WebView2 content lives in child windows of another process; the
 			// parent receiving focus (alt-tab, taskbar click, Focus()) does not move

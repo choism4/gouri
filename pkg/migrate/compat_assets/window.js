@@ -452,6 +452,25 @@ export class Window {
     await invoke('plugin:window|set_always_on_bottom', { label: this.label, value: Boolean(alwaysOnBottom) });
   }
 
+  async setCursorGrab(grab) {
+    await invoke('plugin:window|set_cursor_grab', { label: this.label, value: grab });
+  }
+
+  async setCursorVisible(visible) {
+    await invoke('plugin:window|set_cursor_visible', { label: this.label, value: visible });
+  }
+
+  async setCursorIcon(icon) {
+    await invoke('plugin:window|set_cursor_icon', { label: this.label, value: icon });
+  }
+
+  async setCursorPosition(position) {
+    await invoke('plugin:window|set_cursor_position', {
+      label: this.label,
+      value: position instanceof Position ? position : new Position(position),
+    });
+  }
+
   async setIgnoreCursorEvents(ignore) {
     await invoke('plugin:window|set_ignore_cursor_events', { label: this.label, value: Boolean(ignore) });
   }
