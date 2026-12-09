@@ -23,7 +23,7 @@ type linuxImageTool struct {
 
 func resolveLinuxImageTools() []linuxImageTool {
 	var out []linuxImageTool
-	for _, t := range resolveLinuxClipboardTools() {
+	for _, t := range linuxClipboardTools() {
 		switch t.readCmd {
 		case "wl-paste":
 			out = append(out, linuxImageTool{
