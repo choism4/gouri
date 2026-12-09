@@ -7,12 +7,15 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -551,20 +554,29 @@ func (b *Builder) build() (*Store, uint32, error) {
 		}
 	}
 
+	var replaced *Store
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if b.createNew {
 		if old, ok := p.byPath[path]; ok {
+			replaced = p.byRID[old]
 			delete(p.byRID, old)
 			delete(p.byPath, path)
 		}
 	} else if rid, ok := p.byPath[path]; ok && p.byRID[rid] != nil {
+		p.mu.Unlock()
 		return p.byRID[rid], rid, nil
 	}
 	p.nextRID++
 	rid := p.nextRID
 	p.byRID[rid] = s
 	p.byPath[path] = rid
+	p.mu.Unlock()
+	// Upstream takes the old store out of the resource table, and its Drop
+	// applies a pending auto-save. Flush it now, before the new store is
+	// handed out, so its debounce cannot fire later and overwrite the file.
+	if replaced != nil {
+		replaced.flushPendingAutoSave()
+	}
 	return s, rid, nil
 }
 
@@ -841,8 +853,109 @@ func (s *Store) write() error {
 	return writeFile(s.path, data, 0o644)
 }
 
-// writeFile is os.WriteFile; tests replace it to observe writes.
-var writeFile = os.WriteFile
+// writeFile writes the store file; tests replace it to observe writes.
+var writeFile = writeFileAtomic
+
+// syncFile flushes a written file to disk; tests replace it to fail a write.
+var syncFile = (*os.File).Sync
+
+// writeFileAtomic replaces path with data in one step: a temp file in the
+// same directory is written, synced and renamed over path, so a crash or a
+// failed write leaves the previous store, never a torn one. Upstream uses
+// fs::write, which truncates first. Otherwise it behaves like fs::write and
+// os.WriteFile: a new file gets perm masked by the process umask (the temp
+// file is created with it), an existing file keeps its exact mode, and an
+// existing file that cannot be opened for writing (read-only) is an error
+// and stays as it is.
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	keepMode := os.FileMode(0)
+	if fi, err := os.Stat(path); err == nil {
+		existing, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		_ = existing.Close()
+		keepMode = fi.Mode().Perm()
+	}
+	f, tmp, err := createTempExcl(dir, "."+filepath.Base(path)+".tmp-", perm)
+	if err != nil {
+		return err
+	}
+	done := false
+	defer func() {
+		if !done {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := syncFile(f); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if keepMode != 0 {
+		if err := os.Chmod(tmp, keepMode); err != nil {
+			return err
+		}
+	}
+	if err := renameReplacing(tmp, path); err != nil {
+		return err
+	}
+	done = true
+	syncDir(dir)
+	return nil
+}
+
+// createTempExcl creates a new file named prefix+random in dir with perm
+// (masked by the umask, unlike os.CreateTemp's 0600 plus a chmod).
+func createTempExcl(dir, prefix string, perm os.FileMode) (*os.File, string, error) {
+	for i := 0; ; i++ {
+		var b [8]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return nil, "", err
+		}
+		name := filepath.Join(dir, prefix+hex.EncodeToString(b[:]))
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		if err == nil {
+			return f, name, nil
+		}
+		if !os.IsExist(err) || i >= 10 {
+			return nil, "", err
+		}
+	}
+}
+
+// renameReplacing renames over an existing file. On Windows another process
+// (an indexer, an antivirus scan) briefly holding the target open makes the
+// rename fail with an access or sharing error, so it is retried for a while.
+func renameReplacing(from, to string) error {
+	err := os.Rename(from, to)
+	if runtime.GOOS != "windows" {
+		return err
+	}
+	for delay := 5 * time.Millisecond; err != nil && delay < time.Second; delay *= 2 {
+		time.Sleep(delay)
+		err = os.Rename(from, to)
+	}
+	return err
+}
+
+// syncDir makes the rename durable where directories can be synced.
+func syncDir(dir string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+}
 
 func (s *Store) triggerAutoSave() {
 	if s.autoSaveOff {

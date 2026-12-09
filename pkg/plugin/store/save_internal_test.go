@@ -1,8 +1,14 @@
 package store
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -77,5 +83,143 @@ func TestSaveAllLeavesNoPendingWrite(t *testing.T) {
 	time.Sleep(150 * time.Millisecond)
 	if _, err := os.Stat(filepath.Join(dir, "sub")); !os.IsNotExist(err) {
 		t.Fatalf("a write after SaveAll recreated the store: %v", err)
+	}
+}
+
+// createNew replaces the store at a path. Like upstream (resources.take
+// drops the old Store, whose Drop applies the pending auto-save), the old
+// store's pending debounce is flushed then and there, and its timer can no
+// longer fire and rewrite the file later.
+func TestCreateNewFlushesAndCancelsOldStore(t *testing.T) {
+	dir := t.TempDir()
+	p := New(WithAppDataDir(dir))
+	old, err := p.Builder("s.json").AutoSave(50 * time.Millisecond).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Set("old", 1)
+	fresh, err := p.Builder("s.json").AutoSave(50 * time.Millisecond).CreateNew().Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh == old || p.Store("s.json") != fresh {
+		t.Fatal("createNew did not replace the store")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "s.json"))
+	if err != nil || !strings.Contains(string(data), `"old"`) {
+		t.Fatalf("the old store's pending save was not flushed by createNew: %q, %v", data, err)
+	}
+	if err := os.Remove(filepath.Join(dir, "s.json")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(150 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(dir, "s.json")); !os.IsNotExist(err) {
+		t.Fatalf("an orphaned auto-save of the replaced store rewrote the file: %v", err)
+	}
+}
+
+// A save replaces the file in one step: a reader sees the old or the new
+// contents, never an empty or half-written file, and a failed write leaves
+// the previous file and no temp file behind.
+func TestSaveIsAtomic(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a reader holding the file open blocks the rename on Windows; covered by the failure case below")
+	}
+	dir := t.TempDir()
+	s, err := New(WithAppDataDir(dir)).Builder("big.json").DisableAutoSave().Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := strings.Repeat("x", 256<<10)
+	path := filepath.Join(dir, "big.json")
+	s.Set("v", big+"0")
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	torn := make(chan string, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				close(torn)
+				return
+			default:
+			}
+			data, err := os.ReadFile(path)
+			if err != nil || !json.Valid(data) {
+				torn <- fmt.Sprintf("%d bytes, %v", len(data), err)
+				close(torn)
+				return
+			}
+		}
+	}()
+	for i := 1; i < 20; i++ {
+		s.Set("v", big+strconv.Itoa(i))
+		if err := s.Save(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(stop)
+	if msg, ok := <-torn; ok {
+		t.Fatalf("a reader saw a torn store file: %s", msg)
+	}
+}
+
+func TestFailedSaveKeepsPreviousFile(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(WithAppDataDir(dir)).Builder("s.json").DisableAutoSave().Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Set("k", "first")
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	orig := syncFile
+	syncFile = func(*os.File) error { return errors.New("disk full") }
+	t.Cleanup(func() { syncFile = orig })
+	s.Set("k", "second")
+	if err := s.Save(); err == nil {
+		t.Fatal("Save succeeded although the write failed")
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "s.json"))
+	if !strings.Contains(string(data), "first") {
+		t.Fatalf("a failed save damaged the previous file: %q", data)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("temp files left behind: %v", entries)
+	}
+}
+
+// Like upstream fs::write, saving over a read-only store file fails and
+// leaves it alone instead of replacing it.
+func TestSaveRefusesReadOnlyFile(t *testing.T) {
+	if runtime.GOOS != "windows" && os.Geteuid() == 0 {
+		t.Skip("root writes read-only files")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ro.json")
+	if err := os.WriteFile(path, []byte(`{"k":"keep"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	s, err := New(WithAppDataDir(dir)).Builder("ro.json").DisableAutoSave().Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Set("k", "new")
+	if err := s.Save(); err == nil || !os.IsPermission(err) {
+		t.Fatalf("Save over a read-only file = %v, want a permission error", err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != `{"k":"keep"}` {
+		t.Fatalf("read-only store replaced: %q", got)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Fatalf("temp files left behind: %v", entries)
 	}
 }
