@@ -192,3 +192,34 @@ func TestFailedSaveKeepsPreviousFile(t *testing.T) {
 		t.Fatalf("temp files left behind: %v", entries)
 	}
 }
+
+// Like upstream fs::write, saving over a read-only store file fails and
+// leaves it alone instead of replacing it.
+func TestSaveRefusesReadOnlyFile(t *testing.T) {
+	if runtime.GOOS != "windows" && os.Geteuid() == 0 {
+		t.Skip("root writes read-only files")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ro.json")
+	if err := os.WriteFile(path, []byte(`{"k":"keep"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	s, err := New(WithAppDataDir(dir)).Builder("ro.json").DisableAutoSave().Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Set("k", "new")
+	if err := s.Save(); err == nil || !os.IsPermission(err) {
+		t.Fatalf("Save over a read-only file = %v, want a permission error", err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != `{"k":"keep"}` {
+		t.Fatalf("read-only store replaced: %q", got)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Fatalf("temp files left behind: %v", entries)
+	}
+}

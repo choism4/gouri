@@ -7,6 +7,8 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -860,17 +862,26 @@ var syncFile = (*os.File).Sync
 // writeFileAtomic replaces path with data in one step: a temp file in the
 // same directory is written, synced and renamed over path, so a crash or a
 // failed write leaves the previous store, never a torn one. Upstream uses
-// fs::write, which truncates first. An existing file keeps its mode.
+// fs::write, which truncates first. Otherwise it behaves like fs::write and
+// os.WriteFile: a new file gets perm masked by the process umask (the temp
+// file is created with it), an existing file keeps its exact mode, and an
+// existing file that cannot be opened for writing (read-only) is an error
+// and stays as it is.
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(path)
+	keepMode := os.FileMode(0)
 	if fi, err := os.Stat(path); err == nil {
-		perm = fi.Mode().Perm()
+		existing, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		_ = existing.Close()
+		keepMode = fi.Mode().Perm()
 	}
-	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	f, tmp, err := createTempExcl(dir, "."+filepath.Base(path)+".tmp-", perm)
 	if err != nil {
 		return err
 	}
-	tmp := f.Name()
 	done := false
 	defer func() {
 		if !done {
@@ -888,8 +899,10 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, perm); err != nil {
-		return err
+	if keepMode != 0 {
+		if err := os.Chmod(tmp, keepMode); err != nil {
+			return err
+		}
 	}
 	if err := renameReplacing(tmp, path); err != nil {
 		return err
@@ -897,6 +910,25 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	done = true
 	syncDir(dir)
 	return nil
+}
+
+// createTempExcl creates a new file named prefix+random in dir with perm
+// (masked by the umask, unlike os.CreateTemp's 0600 plus a chmod).
+func createTempExcl(dir, prefix string, perm os.FileMode) (*os.File, string, error) {
+	for i := 0; ; i++ {
+		var b [8]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return nil, "", err
+		}
+		name := filepath.Join(dir, prefix+hex.EncodeToString(b[:]))
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		if err == nil {
+			return f, name, nil
+		}
+		if !os.IsExist(err) || i >= 10 {
+			return nil, "", err
+		}
+	}
 }
 
 // renameReplacing renames over an existing file. On Windows another process
