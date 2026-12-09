@@ -35,16 +35,15 @@ func TestDragBetweenLists(t *testing.T) {
 	}
 	from := a.Locate(label, "#item-1")
 	to := a.Locate(label, "#list-b")
-	since := a.Mark()
-	overTarget := func() bool {
+	// A drop counts as reached too, so a drop is never retried.
+	overTarget := func(since int) bool {
 		_, ok := a.waitMsg(since, func(m Msg) bool {
-			return m.Kind == "obs" && m.Label == label && m.Event == "dnd.dragover" && strField(m, "list") == "list-b"
+			return m.Kind == "obs" && m.Label == label && (m.Event == "dnd.dragover" && strField(m, "list") == "list-b" || m.Event == "dnd.drop")
 		}, 0)
 		return ok
 	}
-	if err := osinput.DragAndDrop(a.In, from.X, from.Y, to.X, to.Y, overTarget); err != nil {
-		t.Fatal(err)
-	}
+	a.RequireFocused(label)
+	since := a.Drag(label, "drag #item-1 to #list-b", from.X, from.Y, to.X, to.Y, overTarget, func() { a.Foreground(label) })
 	a.AssertAlive()
 	start := a.WaitObsSince(since, label, "dnd.dragstart", nil, 10*time.Second)
 	if !boolField(start, "trusted") {
@@ -75,17 +74,18 @@ func TestFileDropFromOS(t *testing.T) {
 	}
 	src := StartDragSource(t, file)
 	target := a.Locate("main", "#drop-zone")
-	since := a.Mark()
-	entered := func() bool {
+	// A drop counts as reached too, so a drop is never retried.
+	entered := func(since int) bool {
 		_, ok := a.waitMsg(since, func(m Msg) bool {
-			return m.Kind == "obs" && (m.Event == "os.drag-over" || m.Event == "os.drag-enter")
+			return m.Kind == "obs" && (m.Event == "os.drag-over" || m.Event == "os.drag-enter" || m.Event == "os.drag-drop")
 		}, 0)
 		return ok
 	}
-	if err := osinput.DragAndDrop(a.In, src.X, src.Y, target.X, target.Y, entered); err != nil {
-		t.Fatal(err)
+	since := a.Drag("main", "file drag from the drag source to #drop-zone", src.X, src.Y, target.X, target.Y, entered, src.settle(a))
+	drop, ok := a.ObsSeen(since, "main", "os.drag-drop", 10*time.Second)
+	if !ok {
+		t.Fatalf("the drag entered the window but no os.drag-drop arrived (drag source events: %v); %s", src.Events(), a.InputState("main"))
 	}
-	drop := a.WaitObsSince(since, "main", "os.drag-drop", nil, 10*time.Second)
 	if !strings.Contains(string(drop.Data), "dropped-file.txt") {
 		t.Fatalf("drag-drop payload lacks the file path: %s (drag source events: %v)", drop, src.Events())
 	}
@@ -105,17 +105,18 @@ func TestFileDropDragDropDisabled(t *testing.T) {
 	}
 	src := StartDragSource(t, file)
 	target := a.Locate("main", "#drop-zone")
-	since := a.Mark()
-	entered := func() bool {
+	// A drop counts as reached too, so a drop is never retried.
+	entered := func(since int) bool {
 		_, ok := a.waitMsg(since, func(m Msg) bool {
-			return m.Kind == "obs" && m.Event == "dropzone.dragenter"
+			return m.Kind == "obs" && (m.Event == "dropzone.dragenter" || m.Event == "dropzone.drop")
 		}, 0)
 		return ok
 	}
-	if err := osinput.DragAndDrop(a.In, src.X, src.Y, target.X, target.Y, entered); err != nil {
-		t.Fatal(err)
+	since := a.Drag("main", "file drag from the drag source to #drop-zone", src.X, src.Y, target.X, target.Y, entered, src.settle(a))
+	drop, ok := a.ObsSeen(since, "main", "dropzone.drop", 10*time.Second)
+	if !ok {
+		t.Fatalf("the drag entered the page but no drop arrived (drag source events: %v); %s", src.Events(), a.InputState("main"))
 	}
-	drop := a.WaitObsSince(since, "main", "dropzone.drop", nil, 10*time.Second)
 	if !boolField(drop, "trusted") {
 		t.Fatalf("page drop is untrusted: %s (drag source events: %v)", drop, src.Events())
 	}
@@ -190,6 +191,7 @@ func TestKeyboardTypingAndShortcuts(t *testing.T) {
 		t.Fatalf("Shift+h keydown: %s", shiftH)
 	}
 
+	a.RequireFocused("main")
 	since = a.Mark()
 	if err := a.In.Chord('a', mod); err != nil {
 		t.Fatal(err)
@@ -198,6 +200,7 @@ func TestKeyboardTypingAndShortcuts(t *testing.T) {
 		return numField(m, "start") == 0 && numField(m, "end") == float64(len(typed))
 	}, 5*time.Second)
 
+	a.RequireFocused("main")
 	since = a.Mark()
 	if err := a.In.Chord('c', mod); err != nil {
 		t.Fatal(err)
@@ -205,6 +208,7 @@ func TestKeyboardTypingAndShortcuts(t *testing.T) {
 	a.WaitObsSince(since, "main", "clip.copy", nil, 5*time.Second)
 
 	a.Click("main", "#paste", osinput.Left, 1)
+	a.RequireFocused("main")
 	since = a.Mark()
 	if err := a.In.Chord('v', mod); err != nil {
 		t.Fatal(err)
@@ -217,6 +221,7 @@ func TestKeyboardTypingAndShortcuts(t *testing.T) {
 		return strField(m, "target") == "paste" && strField(m, "value") == typed
 	}, 5*time.Second)
 
+	a.RequireFocused("main")
 	since = a.Mark()
 	if err := a.In.Chord('z', mod); err != nil {
 		t.Fatal(err)
@@ -345,15 +350,14 @@ func edgeOffset() float64 {
 func TestMinimizeRestore(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
-	a.Click("main", "#btn-minimize", osinput.Left, 1)
+	a.RequireFocused("main")
+	a.ClickFor("main", "#btn-minimize", "btn.minimize")
 	Eventually(t, 8*time.Second, "window minimized", func() bool { return a.Geometry("main").Minimized })
 	a.AssertAlive()
 	a.MustCall("main", "unminimize", nil)
 	Eventually(t, 8*time.Second, "window restored", func() bool { return !a.Geometry("main").Minimized })
 	a.Foreground("main")
-	since := a.Mark()
-	a.Click("main", "#click-target", osinput.Left, 1)
-	a.WaitObsSince(since, "main", "mouse.click", nil, 5*time.Second)
+	a.ClickFor("main", "#click-target", "mouse.click")
 	a.StayAlive(300 * time.Millisecond)
 }
 
@@ -362,8 +366,9 @@ func TestFullscreenToggle(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
 	before := a.State()
+	a.RequireFocused("main")
 	since := a.Mark()
-	a.Click("main", "#btn-fullscreen", osinput.Left, 1)
+	a.ClickFor("main", "#btn-fullscreen", "btn.fullscreen")
 	Eventually(t, 10*time.Second, "fullscreen on", func() bool { return a.Geometry("main").Fullscreen })
 	a.WaitObsSince(since, "main", "window.resize", func(m Msg) bool {
 		return numField(m, "innerWidth") > before.InnerWidth
@@ -371,7 +376,7 @@ func TestFullscreenToggle(t *testing.T) {
 	time.Sleep(1500 * time.Millisecond) // let the transition animation settle
 	a.Foreground("main")
 	since = a.Mark()
-	a.Click("main", "#btn-fullscreen", osinput.Left, 1)
+	a.ClickFor("main", "#btn-fullscreen", "btn.fullscreen")
 	Eventually(t, 10*time.Second, "fullscreen off", func() bool { return !a.Geometry("main").Fullscreen })
 	a.WaitObsSince(since, "main", "window.resize", func(m Msg) bool {
 		return near(numField(m, "innerWidth"), before.InnerWidth, 2)

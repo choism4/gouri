@@ -589,30 +589,35 @@ func (a *App) ContentRect(label string) Rect {
 	return r
 }
 
-// Foreground focuses window label through the runtime and waits until the OS
-// reports it focused; keystrokes are never sent to an unfocused window.
+// Foreground focuses window label through the runtime and waits until both
+// the OS and the page (document.hasFocus) report it focused; keystrokes are
+// never sent to an unfocused window.
 func (a *App) Foreground(label string) {
 	a.t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		a.MustCall(label, "focus", nil)
-		if a.Geometry(label).Focused {
+		if a.focused(label) {
 			time.Sleep(200 * time.Millisecond)
 			return
 		}
 		if time.Now().After(deadline) {
-			a.t.Fatalf("window %q never became focused; refusing to inject keyboard input into another application", label)
+			a.t.Fatalf("window %q never became focused; refusing to inject keyboard input into another application; %s", label, a.InputState(label))
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
 }
 
-// RequireFocused fails if window label is not the focused window.
+// RequireFocused makes sure window label has OS and page focus before input
+// is injected. Focus lost since the scenario began (another window came up
+// on the runner) is logged as a retry and restored once with Foreground.
 func (a *App) RequireFocused(label string) {
 	a.t.Helper()
-	if !a.Geometry(label).Focused {
-		a.Foreground(label)
+	if a.focused(label) {
+		return
 	}
+	a.retryLog(label, "input to window "+label, "focus was lost before the input")
+	a.Foreground(label)
 }
 
 // Click clicks selector in window label with genuine OS input.

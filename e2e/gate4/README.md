@@ -97,6 +97,33 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestIgnoreCursorEventsAndSetEnabledBlockClicks` | real clicks on the page | no click reaches the page with `setIgnoreCursorEvents(true)` or `setEnabled(false)`; the same click arrives once each is undone |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
+## Focus and retries
+
+Keyboard input goes only to a window that both the OS and its page
+(`document.hasFocus()`) report focused: `Foreground` waits for both, and
+`RequireFocused` restores focus once if another window took it on the runner.
+
+A scenario retries once, and only when the harness shows the input never
+reached the target:
+
+- `Drag`: the target never saw the drag enter (`osinput.ErrDragNotEntered`),
+  checked once more after the button is released; a drop always counts as
+  reached.
+- `ClickFor`: no press reached the page at all (no document-level
+  `page.pointerdown`). A press without the element's click event fails.
+- `RequireFocused`: focus was lost before keyboard input.
+
+Each attempt takes its own mark, so an observation the first attempt caused
+cannot make the second count as reached; `Drag` returns the mark of the
+attempt that entered, and the caller checks the drop from it. The retry rules
+have unit tests with fake targets (`retry_test.go`, `osinput_test.go`) that
+`scripts/gate4.sh` runs before the scenarios.
+
+A wrong payload, path list or position, or a missing drop after the drag
+entered, is never retried: those are runtime defects. Every retry prints a
+`gate4 retry:` line with its reason, the native focus and geometry, and the
+page's `hasFocus` and visibility, so a rising retry rate shows in the log.
+
 ## Coordinates
 
 Element positions come from the page (`getBoundingClientRect`) and are mapped
