@@ -293,7 +293,8 @@ func TestFSHandleAndSizeCommandsEnforceCapabilityScope(t *testing.T) {
 	    {"identifier": "fs:allow-truncate", `+scope+`},
 	    {"identifier": "fs:allow-size", `+scope+`},
 	    {"identifier": "fs:allow-read-text-file-lines", `+scope+`},
-	    {"identifier": "fs:scope", "deny": [{"path": "$APPDATA/private/**"}]}
+	    {"identifier": "fs:scope", "deny": [{"path": "$APPDATA/private/**"}]},
+	    "core:resources:allow-close"
 	  ]}`, plugin.NewFSPlugin(plugin.WithFSBaseDirResolver(func(dir plugin.BaseDirectory) (string, error) {
 		if dir == plugin.BaseDirAppData {
 			return appData, nil
@@ -308,14 +309,23 @@ func TestFSHandleAndSizeCommandsEnforceCapabilityScope(t *testing.T) {
 	if !ok {
 		t.Fatalf("in-scope readTextFileLines: %+v", resp)
 	}
-	if resp, ok := invokeOK(t, r, plugin.CmdFSReadTextFileLinesNext, map[string]any{"rid": resp.Data}); !ok {
+	lines := resp.Data
+	if resp, ok := invokeOK(t, r, plugin.CmdFSReadTextFileLinesNext, map[string]any{"rid": lines}); !ok {
 		t.Fatalf("readTextFileLinesNext granted by allow-read-text-file-lines: %+v", resp)
+	}
+	// Open files cannot be removed on Windows: close what the test opens.
+	if resp, ok := invokeOK(t, r, plugin.CmdFSClose, map[string]any{"rid": lines}); !ok {
+		t.Fatalf("close the line reader: %+v", resp)
 	}
 	if _, ok := invokeOK(t, r, plugin.CmdFSTruncate, map[string]any{"path": filepath.Join(appData, "notes.txt"), "len": 1}); !ok {
 		t.Fatal("in-scope truncate failed")
 	}
-	if resp, ok := invokeOK(t, r, plugin.CmdFSCreate, map[string]any{"path": filepath.Join(appData, "new.txt")}); !ok {
+	resp, ok = invokeOK(t, r, plugin.CmdFSCreate, map[string]any{"path": filepath.Join(appData, "new.txt")})
+	if !ok {
 		t.Fatalf("in-scope create: %+v", resp)
+	}
+	if resp, ok := invokeOK(t, r, plugin.CmdFSClose, map[string]any{"rid": resp.Data}); !ok {
+		t.Fatalf("close the created file: %+v", resp)
 	}
 
 	for _, cmd := range []string{plugin.CmdFSCreate, plugin.CmdFSTruncate, plugin.CmdFSSize, plugin.CmdFSReadTextFileLines} {
