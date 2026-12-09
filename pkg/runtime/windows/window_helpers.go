@@ -40,27 +40,35 @@ func ParseWMMove(lParam uintptr) (x, y int) {
 	return x, y
 }
 
-// ComputeNextResizableStyle updates Win32 window style flags to enable or disable resizing.
-func ComputeNextResizableStyle(style uint32, resizable bool) uint32 {
-	if resizable {
-		return style | WS_THICKFRAME | WS_MAXIMIZEBOX
-	}
-	return style &^ (WS_THICKFRAME | WS_MAXIMIZEBOX)
+// WindowChrome holds the window flags that decide the Win32 frame style, as
+// tao's WindowFlags do: each flag is independent, so a fixed-size window can
+// still be maximizable.
+type WindowChrome struct {
+	Decorated   bool
+	Resizable   bool
+	Maximizable bool
+	Minimizable bool
 }
 
-// ComputeNextDecorationsStyle updates Win32 window style flags to enable or disable native window chrome.
-func ComputeNextDecorationsStyle(style uint32, decorations bool, resizable bool) uint32 {
+// ComputeChromeStyle returns style with the frame bits set from c. A decorated
+// window gets a caption and system menu, plus a sizing border and minimize /
+// maximize boxes per flag. An undecorated window is a borderless popup.
+func ComputeChromeStyle(style uint32, c WindowChrome) uint32 {
 	chromeMask := uint32(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME)
-	if decorations {
-		next := (style &^ WS_POPUP) | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
-		if resizable {
-			next |= WS_THICKFRAME | WS_MAXIMIZEBOX
-		} else {
-			next &^= (WS_THICKFRAME | WS_MAXIMIZEBOX)
-		}
-		return next
+	if !c.Decorated {
+		return (style &^ chromeMask) | WS_POPUP
 	}
-	return (style &^ chromeMask) | WS_POPUP
+	next := (style &^ (WS_POPUP | chromeMask)) | WS_CAPTION | WS_SYSMENU
+	if c.Resizable {
+		next |= WS_THICKFRAME
+	}
+	if c.Maximizable {
+		next |= WS_MAXIMIZEBOX
+	}
+	if c.Minimizable {
+		next |= WS_MINIMIZEBOX
+	}
+	return next
 }
 
 // ComputeCenteredPosition computes the top-left coordinates to center a (winW x winH) window

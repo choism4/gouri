@@ -844,6 +844,11 @@ type Window struct {
 	menuActionIDs    []uintptr
 	jsCloseListener  atomic.Bool
 	destroyedEmitted atomic.Bool
+	// alwaysOnTop, notMaximizable and notMinimizable track flags GTK cannot
+	// read back (tao keeps the same state). Guarded by mu.
+	alwaysOnTop    bool
+	notMaximizable bool
+	notMinimizable bool
 	// nativeDestroyed is set on the GTK main thread by the GtkWindow "destroy"
 	// signal. After that the GtkWindow and WebKitWebView pointers are freed
 	// and must never be passed to GTK/WebKit again.
@@ -1579,6 +1584,9 @@ func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
 		}
 		if w.libs.gtkWindowSetKeepAbove != nil {
 			w.libs.gtkWindowSetKeepAbove(gtkWin, gbool(alwaysOnTop))
+			w.mu.Lock()
+			w.alwaysOnTop = alwaysOnTop
+			w.mu.Unlock()
 		}
 	})
 	return nil
@@ -2250,6 +2258,15 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		gtkWin:     gtkWin,
 		webView:    webView,
 		ucc:        ucc,
+
+		alwaysOnTop:    opts.AlwaysOnTop,
+		notMaximizable: !opts.IsMaximizable(),
+		notMinimizable: !opts.IsMinimizable(),
+	}
+	if !opts.IsMaximizable() || !opts.IsMinimizable() {
+		if err := w.applyWMFunctionsOnMain(gtkWin, opts.IsMaximizable(), opts.IsMinimizable()); err != nil {
+			a.Logger().Warn("window_wm_functions_unsupported", "label", opts.Label, "error", err)
+		}
 	}
 
 	if len(menuItems) > 0 && l.gtkMenuBarNew != nil {

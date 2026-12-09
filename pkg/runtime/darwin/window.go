@@ -211,6 +211,9 @@ type Window struct {
 	jsCloseListener  atomic.Bool
 	destroyedEmitted atomic.Bool
 	lastTheme        string // guarded by mu; last theme reported via tauri://theme-changed
+	// notMaximizable mirrors tao's maximizable ivar for windows without a zoom
+	// button (undecorated). Guarded by mu.
+	notMaximizable bool
 
 	// Fullscreen state, guarded by mu and only changed on the main thread
 	// (mirrors tao's in_fullscreen_transition / target_fullscreen / saved_style).
@@ -1610,6 +1613,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		nsWin.Send(objc.Sel("setLevel:"), nsFloatingWindowLevel)
 	}
 	if !opts.IsMaximizable() {
+		w.notMaximizable = true
 		if zoomBtn := nsWin.Send(objc.Sel("standardWindowButton:"), uintptr(2)); zoomBtn != 0 {
 			zoomBtn.Send(objc.Sel("setEnabled:"), false)
 		}
