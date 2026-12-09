@@ -125,3 +125,82 @@ func queryDefaultHandler(scheme, fileName string) (bool, error) {
 	first, _, _ := strings.Cut(stdout.String(), "\n")
 	return strings.TrimSpace(first) == fileName, nil
 }
+
+// Unregister undoes Register, like upstream unregister on Linux: our entry
+// for x-scheme-handler/<scheme> is dropped from the user's mimeapps.list
+// first (so a failed cache refresh cannot leave the default behind), the
+// handler .desktop file is removed, and the MIME cache is refreshed when the
+// file was there or the cache still names it. Gouri writes one handler file
+// per scheme, so removing the scheme from its MimeType is removing the file.
+// An explicit ApplicationsDir is a sandbox, as in Register: only the file
+// there is removed.
+func (b *linuxBackend) Unregister(scheme string, cfg RegistrationConfig) error {
+	dir, fileName, err := desktopHandlerFile(scheme, cfg)
+	if err != nil {
+		return err
+	}
+	mime := "x-scheme-handler/" + scheme
+	sandbox := cfg.ApplicationsDir != ""
+	if !sandbox {
+		configDir, err := userConfigDir()
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(configDir, "mimeapps.list")
+		switch raw, err := os.ReadFile(path); {
+		case err == nil:
+			if updated, changed := removeMimeappsAssociation(string(raw), mime, fileName); changed {
+				if err := os.WriteFile(path, []byte(updated), 0o644); err != nil {
+					return fmt.Errorf("write %s: %w", path, err)
+				}
+			}
+		case !os.IsNotExist(err):
+			return fmt.Errorf("read %s: %w", path, err)
+		}
+	}
+
+	removed := false
+	switch err := os.Remove(filepath.Join(dir, fileName)); {
+	case err == nil:
+		removed = true
+	case !os.IsNotExist(err):
+		return fmt.Errorf("remove desktop handler: %w", err)
+	}
+	if sandbox {
+		return nil
+	}
+	if removed || mimeCacheNames(filepath.Join(dir, "mimeinfo.cache"), mime, fileName) {
+		return updateDesktopDatabase(dir)
+	}
+	return nil
+}
+
+// userConfigDir is $XDG_CONFIG_HOME, else ~/.config (dirs::config_dir).
+func userConfigDir() (string, error) {
+	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" && filepath.IsAbs(xdg) {
+		return xdg, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve home directory: %w", err)
+	}
+	return filepath.Join(home, ".config"), nil
+}
+
+// mimeCacheNames reports whether a mimeinfo.cache maps mime to fileName.
+func mimeCacheNames(cachePath, mime, fileName string) bool {
+	raw, err := os.ReadFile(cachePath)
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if key, value, ok := strings.Cut(line, "="); ok && key == mime {
+			for _, e := range strings.Split(value, ";") {
+				if e == fileName {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}

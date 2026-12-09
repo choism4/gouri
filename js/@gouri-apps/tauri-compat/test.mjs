@@ -1771,3 +1771,16 @@ test('plugin-store Store/LazyStore invoke the upstream commands and filter store
     ]
   );
 });
+
+test('plugin-deep-link unregister invokes the upstream command', async () => {
+  const { unregister } = await import('@gouri-apps/tauri-compat/plugin-deep-link');
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return null;
+    },
+  });
+  assert.equal(await unregister('my-scheme'), null);
+  assert.deepEqual(calls, [{ cmd: 'plugin:deep-link|unregister', args: { protocol: 'my-scheme' } }]);
+});
