@@ -1668,11 +1668,6 @@ test('plugin-opener openUrl, openPath, and revealItemInDir invoke plugin:opener|
   ]);
 });
 
-
-
-
-
-
 test('dpi classes serialize like @tauri-apps/api/dpi', async () => {
   const dpi = await import('./dpi.js');
   const win = await import('./window.js');
@@ -1897,4 +1892,36 @@ test('plugin-http fetch sends raw body + client-config header and streams the bo
   });
   const head = await httpFetch('https://a.example/', { method: 'HEAD' });
   assert.equal(head.body, null);
+});
+
+test('app getIdentifier, show, hide, setDockVisibility, supportsMultipleWindows and exit send Tauri commands; getVersion does not invent a version', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:app|identifier') return 'com.example.app';
+      if (cmd === 'plugin:app|supports_multiple_windows') return true;
+      if (cmd === 'plugin:app|version') throw new Error('ERR_INTERNAL: no version');
+      return null;
+    },
+  });
+  const app = await import('./app.js');
+  assert.equal(await app.getIdentifier(), 'com.example.app');
+  await app.show();
+  await app.hide();
+  await app.setDockVisibility(false);
+  assert.equal(await app.supportsMultipleWindows(), true);
+  await app.exit();
+  await app.exit(4);
+  assert.deepEqual(calls.map((c) => [c.cmd, c.args]), [
+    ['plugin:app|identifier', {}],
+    ['plugin:app|app_show', {}],
+    ['plugin:app|app_hide', {}],
+    ['plugin:app|set_dock_visibility', { visible: false }],
+    ['plugin:app|supports_multiple_windows', {}],
+    ['plugin:app|exit', { code: 0 }],
+    ['plugin:app|exit', { code: 4 }],
+  ]);
+  assert.equal(app.BundleType.AppImage, 'appimage');
+  await assert.rejects(() => app.getVersion(), /no version/);
 });

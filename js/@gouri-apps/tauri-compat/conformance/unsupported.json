@@ -5,21 +5,14 @@
    "mocks": "re-export of a module listed as unsupported"
   },
   "@tauri-apps/api/app": {
-   "BundleType": "no Gouri backend command yet",
    "defaultWindowIcon": "no Gouri backend command yet",
-   "exit": "no Gouri backend command yet",
    "fetchDataStoreIdentifiers": "no Gouri backend command yet",
    "fetchProfileIdentifiers": "no Gouri backend command yet",
    "getBundleType": "no Gouri backend command yet",
-   "getIdentifier": "no Gouri backend command yet",
-   "hide": "no Gouri backend command yet",
    "onBackButtonPress": "Android-only",
    "removeDataStore": "no Gouri backend command yet",
    "removeProfile": "no Gouri backend command yet",
-   "setDockVisibility": "no Gouri backend command yet",
-   "setTheme": "no Gouri backend command yet",
-   "show": "no Gouri backend command yet",
-   "supportsMultipleWindows": "no Gouri backend command yet"
+   "setTheme": "no Gouri backend command yet"
   },
   "@tauri-apps/api/core": {
    "PluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
@@ -149,7 +142,7 @@
   "@tauri-apps/plugin-haptics": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-nfc": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-positioner": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
-  "@tauri-apps/plugin-stronghold": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
+  "@tauri-apps/plugin-stronghold": "requires non-stdlib crypto; the plugin is deprecated upstream in favour of OS keychain storage",
   "@tauri-apps/plugin-websocket": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub"
  }
 }

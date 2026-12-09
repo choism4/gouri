@@ -50,6 +50,7 @@ var (
 
 // App implements core.App using macOS Cocoa (NSApplication/NSWindow) and WebKit (WKWebView).
 type App struct {
+	dock               dockState // setDockVisibility (app_visibility.go)
 	mu                 sync.RWMutex
 	cfg                core.Config
 	hasCfg             bool

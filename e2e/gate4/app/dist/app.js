@@ -370,6 +370,11 @@
     setWindowFlag: function (a) {
       return T.invoke("plugin:window|set_" + a.flag, { label: label, value: a.value }).then(function () { return { ok: true }; });
     },
+    // @tauri-apps/api/app commands with their arguments.
+    appInvoke: function (a) {
+      return T.invoke("plugin:app|" + a.cmd, a.args || {}).then(function (v) { return { ok: true, value: v }; },
+        function (err) { return { rejected: String(err && err.message || err) }; });
+    },
     cursorPosition: function () {
       return T.invoke("plugin:window|cursor_position").then(function (p) { return p; });
     },

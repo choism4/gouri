@@ -149,6 +149,7 @@ func (h *harness) pageCall(id int64, label, op string, args json.RawMessage) (js
 //	windows     open window labels
 //	set-position / set-size  runtime SetWindowPosition / SetWindowSize with args.x,y / args.w,h
 //	set-title    runtime SetWindowTitle with args.title (native, not through the page)
+//	app-state    macOS NSApp isHidden and activationPolicy, read from AppKit
 //	open-window  a further window on the main page: args.label, args.dragDropEnabled
 //	tray-create(args.showMenuOnLeftClick) / tray-rect / tray-set-left-menu(args.on) /
 //	tray-prepend(args.id,text) / tray-check-state / shortcut-register / shortcut-unregister(args.shortcut)
@@ -172,6 +173,8 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 		return h.pageCall(cmd.ID, label, a.Op, a.Args)
 	case "geometry":
 		return h.geometry(label)
+	case "app-state":
+		return h.appState()
 	case "content-rect":
 		return h.contentRectReply(label)
 	case "close-button":

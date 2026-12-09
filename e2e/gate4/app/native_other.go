@@ -27,3 +27,9 @@ func (h *harness) contentRect(label string) (x, y, w, hgt float64, err error) {
 func (h *harness) trayRect() (x, y, w, hgt float64, err error) {
 	return 0, 0, 0, 0, errors.New("tray-rect is only implemented on macOS")
 }
+
+// appState is only implemented on macOS, where show, hide and Dock
+// visibility exist.
+func (h *harness) appState() (any, error) {
+	return nil, errors.New("app-state is only implemented on macOS")
+}
