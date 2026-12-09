@@ -36,9 +36,18 @@ import (
 //     entry takes the owner's implicit rights away). Its handle shares reading only,
 //     so from creation on nobody else can hold write or delete access to it (it
 //     cannot be renamed and replaced).
-//   - Inside it, the staging directory gets a 128-bit random name nobody else can
-//     learn: the outer directory cannot be listed or watched. It is created the same
-//     way, writable by the user, and held from creation.
+//   - Inside it, the staging directory gets a 128-bit random name, so it cannot be
+//     found by listing (the outer directory cannot be listed or watched). It is
+//     created the same way, writable by the user, and held from creation. Its
+//     creation handle is granted the owner's implicit WRITE_DAC, and uses it at once
+//     to add an OWNER RIGHTS entry, so no other handle can get WRITE_DAC. That
+//     matters because a directory can also be opened by its NTFS file ID, without
+//     its name, and file IDs are predictable (freed records are reused with the next
+//     sequence number). An OWNER RIGHTS entry given at creation would also keep
+//     WRITE_DAC from the creation handle, so this is a separate call: between it and
+//     NtCreateFile a process that predicted the ID can still get WRITE_DAC. That gap
+//     is a few microseconds and cannot be closed without a SID only this process
+//     has, which normal tokens do not offer.
 //   - Each file is created with its final DACL (read, execute and delete for the
 //     user) and written through the handle that created it, which shares nothing.
 //   - The staging directory's DACL is then replaced through its creation handle with
@@ -50,6 +59,9 @@ import (
 //   - Right before launch, verify reads every file through its held handle and
 //     compares its SHA-256 with the bytes that were verified, and checks that each
 //     directory holds exactly the staged entries.
+//
+// This is defense in depth: a process of the same user can also open this process
+// and change its memory, which no file layout prevents.
 //
 // SYSTEM and Administrators may read and execute, for the elevated installer and
 // msiexec's service. The user keeps delete rights so the directories can be removed
@@ -83,10 +95,18 @@ func outerDirSDDL(user string) string {
 	return "D:P(A;;" + outerDirRights + ";;;" + user + ")(A;;" + outerDirRights + ";;;OW)(A;;FRFX;;;SY)(A;;FRFX;;;BA)"
 }
 
-// stagingDirSDDL leaves the owner's implicit WRITE_DAC in place (no OWNER RIGHTS
-// entry), so the creation handle can lock it; nobody else knows its name until then.
+// stagingDirSDDL is the staging directory's DACL at creation. It has no OWNER RIGHTS
+// entry, so the owner's implicit WRITE_DAC is granted to the creation handle (NTFS
+// silently leaves WRITE_DAC out of a creation handle when the new DACL denies it).
+// filledDirSDDL replaces it through that handle at once: with OWNER RIGHTS, nobody
+// else can get WRITE_DAC, while the creation handle keeps the access it was granted
+// and locks the directory once it is filled.
 func stagingDirSDDL(user string) string {
 	return "D:P(A;;" + userDirRights + ";;;" + user + ")(A;;FRFX;;;SY)(A;;FRFX;;;BA)"
+}
+
+func filledDirSDDL(user string) string {
+	return "D:P(A;;" + userDirRights + ";;;" + user + ")(A;;" + userDirRights + ";;;OW)(A;;FRFX;;;SY)(A;;FRFX;;;BA)"
 }
 
 func lockedDirSDDL(user string) string {
@@ -192,6 +212,24 @@ func createDir(path string, sd uintptr, access uint32) (syscall.Handle, error) {
 	return h, nil
 }
 
+// stagingSDs are the security descriptors a staging directory goes through.
+type stagingSDs struct{ create, filling uintptr }
+
+// createStagingDir creates a staging directory (see stagingDirSDDL) and returns its
+// creation handle, which alone can change its DACL from then on.
+func createStagingDir(path string, sds stagingSDs) (syscall.Handle, error) {
+	h, err := createDir(path, sds.create, stagingDirAccess)
+	if err != nil {
+		return 0, err
+	}
+	if r, _, e := procSetKernelObjectSecurity.Call(uintptr(h), daclSecurityInformation|protectedDACLSecurityInformation, sds.filling); r == 0 {
+		_ = syscall.CloseHandle(h)
+		_ = os.Remove(path)
+		return 0, fmt.Errorf("drop owner rights on %s: %w", path, e)
+	}
+	return h, nil
+}
+
 // stagedEntry is a file (data) or directory (dir) to stage, by slash-free relative
 // path components.
 type stagedEntry struct {
@@ -231,6 +269,12 @@ func stage(prefix string, entries []stagedEntry) (_ *staging, err error) {
 		return nil, err
 	}
 	defer freeDir()
+	fillingSD, freeFilling, err := securityDescriptor(filledDirSDDL(user))
+	if err != nil {
+		return nil, err
+	}
+	defer freeFilling()
+	sds := stagingSDs{create: dirSD, filling: fillingSD}
 	fileSD, freeFile, err := securityDescriptor(stagedFileSDDL(user))
 	if err != nil {
 		return nil, err
@@ -269,7 +313,7 @@ func stage(prefix string, entries []stagedEntry) (_ *staging, err error) {
 		return nil, err
 	}
 	s.dir = filepath.Join(s.outer, hex.EncodeToString(secret[:]))
-	h, err := createDir(s.dir, dirSD, stagingDirAccess)
+	h, err := createStagingDir(s.dir, sds)
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +338,7 @@ func stage(prefix string, entries []stagedEntry) (_ *staging, err error) {
 		path := filepath.Join(s.dir, rel)
 		s.children[parent] = append(s.children[parent], base)
 		if e.dir {
-			h, err := createDir(path, dirSD, stagingDirAccess)
+			h, err := createStagingDir(path, sds)
 			if err != nil {
 				return nil, err
 			}

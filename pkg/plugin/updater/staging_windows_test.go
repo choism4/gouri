@@ -158,3 +158,66 @@ func zipOf(t *testing.T, files map[string][]byte) []byte {
 	}
 	return buf.Bytes()
 }
+
+// Once createStagingDir returns, no other handle can get WRITE_DAC to the staging
+// directory, not even one opened by file ID (no name needed), while its creation
+// handle can still lock it.
+func TestStagingDirRefusesWriteDACByFileID(t *testing.T) {
+	tok := filteredUserToken(t)
+	user, err := currentUserSID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	create, free1, err := securityDescriptor(stagingDirSDDL(user))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer free1()
+	filling, free2, err := securityDescriptor(filledDirSDDL(user))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer free2()
+	locked, free3, err := securityDescriptor(lockedDirSDDL(user))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer free3()
+	tmp := t.TempDir()
+	dir := filepath.Join(tmp, "staging")
+	h, err := createStagingDir(dir, stagingSDs{create: create, filling: filling})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = syscall.CloseHandle(h); _ = os.Remove(dir) }()
+	pd, _ := syscall.UTF16PtrFromString(dir)
+	attrs, err := syscall.CreateFile(pd, 0x80, 7, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS, 0) // FILE_READ_ATTRIBUTES
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := fidFileID(attrs)
+	_ = syscall.CloseHandle(attrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv, _ := syscall.UTF16PtrFromString(tmp)
+	vol, err := syscall.CreateFile(pv, 0, 7, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(vol)
+	asFilteredUser(tok, func() {
+		for name, access := range map[string]uint32{"WRITE_DAC": testWriteDAC, "WRITE_OWNER": testWriteOwner} {
+			if h2, err := fidOpenByID(vol, id, access); err == nil {
+				_ = syscall.CloseHandle(h2)
+				t.Errorf("opened the staging directory by file ID with %s", name)
+			}
+			if err := openForTest(dir, access); err == nil {
+				t.Errorf("opened the staging directory by path with %s", name)
+			}
+		}
+	})
+	if r, _, e := procSetKernelObjectSecurity.Call(uintptr(h), daclSecurityInformation|protectedDACLSecurityInformation, locked); r == 0 {
+		t.Fatalf("the creation handle cannot lock the directory: %v", e)
+	}
+}
