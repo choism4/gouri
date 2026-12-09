@@ -125,13 +125,8 @@
    "unregister": "no Gouri backend command yet"
   },
   "@tauri-apps/plugin-fs": {
-   "FileHandle.prototype.truncate": "no Gouri backend command yet",
-   "create": "no Gouri backend command yet",
-   "readTextFileLines": "no Gouri backend command yet",
-   "size": "no Gouri backend command yet",
    "startAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented",
-   "stopAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented",
-   "truncate": "no Gouri backend command yet"
+   "stopAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented"
   },
   "@tauri-apps/plugin-notification": {
    "Importance": "no Gouri backend command yet",

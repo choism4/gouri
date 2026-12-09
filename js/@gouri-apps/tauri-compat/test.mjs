@@ -1771,3 +1771,65 @@ test('plugin-store Store/LazyStore invoke the upstream commands and filter store
     ]
   );
 });
+
+test('plugin-fs create, truncate, size and readTextFileLines use the upstream commands', async () => {
+  const { create, truncate, size, readTextFileLines, FileHandle } = await import('@gouri-apps/tauri-compat/plugin-fs');
+  const calls = [];
+  const utf16 = (s) => Array.from(new TextEncoder().encode(s)).flatMap((b) => [b, 0]);
+  let queue = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      switch (cmd) {
+        case 'plugin:fs|create': return 5;
+        case 'plugin:fs|size': return 42;
+        case 'plugin:fs|read_text_file_lines': return 9;
+        case 'plugin:fs|read_text_file_lines_next': return queue.shift();
+        default: return null;
+      }
+    },
+  });
+
+  const fh = await create('out.txt', { baseDir: 4 });
+  assert.ok(fh instanceof FileHandle);
+  assert.equal(fh.rid, 5);
+  await fh.truncate(3);
+  await fh.truncate();
+  await truncate(new URL('file:///tmp/t.txt'), 7, { baseDir: 4 });
+  assert.equal(await size('dir'), 42);
+  await assert.rejects(size(new URL('https://example.com/x')), /Must be a file URL/);
+  assert.deepEqual(calls.slice(0, 5).map((c) => [c.cmd, c.args]), [
+    ['plugin:fs|create', { path: 'out.txt', baseDir: 4 }],
+    ['plugin:fs|ftruncate', { rid: 5, len: 3 }],
+    ['plugin:fs|ftruncate', { rid: 5, len: undefined }],
+    ['plugin:fs|truncate', { path: 'file:///tmp/t.txt', len: 7, baseDir: 4 }],
+    ['plugin:fs|size', { path: 'dir' }],
+  ]);
+
+  // Each next() returns the line bytes plus a done flag; the iterator
+  // restarts after the end, and every response shape decodes.
+  calls.length = 0;
+  queue = [new Uint8Array([104, 105, 0]).buffer, [0xc3, 0xa9, 0], { __gouri_binary_b64__: 'AQ==' }];
+  const lines = [];
+  for await (const line of await readTextFileLines('a.txt')) lines.push(line);
+  assert.deepEqual(lines, ['hi', 'é']);
+  assert.deepEqual(calls[0], { cmd: 'plugin:fs|read_text_file_lines', args: { path: 'a.txt', encoding: 'utf-8' } });
+  assert.deepEqual(calls.slice(1).map((c) => c.args), [{ rid: 9 }, { rid: 9 }, { rid: 9 }]);
+
+  // The normalized encoding label is sent, and lines decode with it.
+  calls.length = 0;
+  queue = [[...utf16('ab'), 0], [1]];
+  const it = await readTextFileLines('w.txt', { encoding: 'UTF-16LE', baseDir: 2 });
+  assert.deepEqual(await it.next(), { value: 'ab', done: false });
+  assert.deepEqual(await it.next(), { value: null, done: true });
+  assert.deepEqual(calls[0].args, { path: 'w.txt', encoding: 'utf-16le', baseDir: 2 });
+
+  // break closes the reader on the backend.
+  calls.length = 0;
+  queue = [[120, 0], [121, 0]];
+  for await (const line of await readTextFileLines('b.txt')) {
+    assert.equal(line, 'x');
+    break;
+  }
+  assert.deepEqual(calls.at(-1), { cmd: 'plugin:fs|close', args: { rid: 9 } });
+});

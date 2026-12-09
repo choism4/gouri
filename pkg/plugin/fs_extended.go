@@ -413,6 +413,9 @@ func (p *FSPlugin) handleCloseHandle(_ context.Context, payload json.RawMessage)
 	if err := json.Unmarshal(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "fs close payload: %v", err)
 	}
+	if p.closeLineReader(args.RID) {
+		return nil, nil
+	}
 	p.fileMu.Lock()
 	f, ok := p.openFiles[args.RID]
 	delete(p.openFiles, args.RID)
