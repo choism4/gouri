@@ -574,7 +574,7 @@ func TestDevBuildCopiesResourcesAndSidecarsNextToBinary(t *testing.T) {
 	t.Setenv("GOOS", "")
 	t.Setenv("GOARCH", "")
 	binPath := filepath.Join(t.TempDir(), "gouri-dev-app"+hostExeSuffix())
-	if err := (devProject{dir: projectDir, requireDist: true}).build(binPath); err != nil {
+	if _, err := (devProject{dir: projectDir, requireDist: true}).build(binPath); err != nil {
 		t.Fatalf("dev build: %v", err)
 	}
 	if got, err := os.ReadFile(filepath.Join(filepath.Dir(binPath), "models", "model.bin")); err != nil || string(got) != "model" {
