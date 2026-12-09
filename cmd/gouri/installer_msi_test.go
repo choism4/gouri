@@ -1,0 +1,264 @@
+package main
+
+import (
+	"encoding/json"
+	"encoding/xml"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+func TestRenderMSITemplate(t *testing.T) {
+	appDir, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
+	writeTestFile(t, filepath.Join(appDir, "LICENSE"), "Terms {1} \\ ü\nLine 2")
+	writeTestFile(t, filepath.Join(appDir, "ko.wxl"), `<WixLocalization Culture="ko-kr" xmlns="http://schemas.microsoft.com/wix/2006/localization"><String Id="LaunchApp">실행</String></WixLocalization>`)
+	cfg := installerTestConfig()
+	cfg.ProductName = `Demo & "Co"`
+	cfg.Version = "1.2.3+7"
+	cfg.Bundle.LicenseFile = "LICENSE"
+	var lang core.WixLanguage
+	if err := json.Unmarshal([]byte(`{"ko-KR":{"localePath":"ko.wxl"},"en-US":{}}`), &lang); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Bundle.Windows = &core.WindowsBundleConfig{
+		AllowDowngrades:        new(bool),
+		MinimumWebview2Version: "110.0.1531.0",
+		Wix: &core.WixConfig{
+			UpgradeCode: "{2F5C1A9E-0B1D-4C7E-9F3A-6D8E2B4C1A70}", Language: lang,
+			ComponentRefs: []string{"Extra"}, FeatureRefs: []string{"MoreFeature"}, EnableElevatedUpdateTask: true,
+		},
+	}
+	cfg.Plugins = &core.PluginsConfig{Other: map[string]json.RawMessage{"deep-link": json.RawMessage(`{"desktop":{"schemes":["demo"]}}`)}}
+	opts, err := resolveMSIOptions(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.version != "1.2.3.7" || len(opts.languages) != 2 || opts.languages[0].Language != "en-US" || opts.languages[1].LocalePath != "ko.wxl" {
+		t.Fatalf("options = %+v", opts)
+	}
+	work := t.TempDir()
+	tpl, d, err := msiTemplateData(appDir, work, cfg, app, "x64", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := renderMSITemplate(tpl, d, work, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Product struct {
+			Name        string `xml:"Name,attr"`
+			UpgradeCode string `xml:"UpgradeCode,attr"`
+			Version     string `xml:"Version,attr"`
+			Language    string `xml:"Language,attr"`
+		} `xml:"Product"`
+	}
+	if err := xml.Unmarshal([]byte(src), &doc); err != nil {
+		t.Fatalf("WiX source is not XML: %v\n%s", err, src)
+	}
+	if doc.Product.Name != cfg.ProductName || doc.Product.Version != "1.2.3.7" || doc.Product.Language != "!(loc.TauriLanguage)" ||
+		doc.Product.UpgradeCode != "2f5c1a9e-0b1d-4c7e-9f3a-6d8e2b4c1a70" {
+		t.Fatalf("product = %+v", doc.Product)
+	}
+	for _, want := range []string{
+		`DowngradeErrorMessage="!(loc.DowngradeErrorMessage)"`,
+		`<WixVariable Id="WixUILicenseRtf" Value="` + filepath.Join(work, "LICENSE.rtf") + `" />`,
+		`<Property Id="ARPURLINFOABOUT" Value="https://example.com/demo"/>`,
+		`<RegistryKey Root="HKLM" Key="Software\Classes\demo">`,
+		`Name="a$b.txt"`,
+		`<Directory Id="I`,
+		`<ComponentRef Id="Extra"/>`,
+		`<FeatureRef Id="MoreFeature"/>`,
+		`<Property Id="MINIMUM_WEBVIEW2_VERSION" Value="110.0.1531.0" />`,
+		`-ArgumentList (&apos;/silent&apos;, &apos;/install&apos;)`,
+		`<File Id="UpdateTask" Source="update.xml"`,
+		`<File Id="Path" Source="` + filepath.Join(work, "main", "Demo App.exe") + `"`,
+		`<File Id="Bin_helper.exe" Source="` + filepath.Join(work, "bin", "helper.exe") + `"`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("main.wxs lacks %q", want)
+		}
+	}
+	// Every resource and library has a component, referenced from the feature.
+	if n, refs := strings.Count(src, `<File Id="PathFile_`), len(d.data["resource_file_ids"].([]string)); n != 2 || refs != 2 {
+		t.Errorf("%d resource File elements, %d ids; want 2 (the data file and lib\\x.dll)", n, refs)
+	}
+	for _, f := range []string{"update.xml", "install-task.ps1", "uninstall-task.ps1", "LICENSE.rtf", "icon.ico"} {
+		if _, err := os.Stat(filepath.Join(work, f)); err != nil {
+			t.Errorf("work dir lacks %s", f)
+		}
+	}
+	task, _ := os.ReadFile(filepath.Join(work, "update.xml"))
+	if !strings.Contains(string(task), `\Update Demo &amp; &quot;Co&quot; - Skip UAC`) || !strings.Contains(string(task), "/passive /promptrestart") {
+		t.Errorf("update.xml:\n%s", task)
+	}
+	rtf, _ := os.ReadFile(filepath.Join(work, "LICENSE.rtf"))
+	if !strings.Contains(string(rtf), `Terms \{1\} \\ \u252?\par Line 2`) {
+		t.Errorf("LICENSE.rtf:\n%s", rtf)
+	}
+
+	table, err := wixLanguageTable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ko, err := wixLocale(appDir, opts.languages[1], table["ko-KR"], cfg.ProductName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ko, `<String Id="TauriLanguage">1042</String>`) || !strings.Contains(ko, `<String Id="TauriCodepage">949</String>`) ||
+		strings.Count(ko, `Id="LaunchApp"`) != 1 || !strings.Contains(ko, "실행") || !strings.Contains(ko, "A newer version of Demo &amp; &quot;Co&quot;") {
+		t.Errorf("ko-KR locale:\n%s", ko)
+	}
+	en, err := wixLocale(appDir, opts.languages[0], table["en-US"], "Demo")
+	if err != nil || !strings.Contains(en, `Culture="en-us"`) || !strings.Contains(en, `<String Id="LaunchApp">Launch Demo</String>`) {
+		t.Errorf("en-US locale: %v\n%s", err, en)
+	}
+	// light keeps ICE validation: no -sval or -sice.
+	args := strings.Join(msiLightArgs([]string{"WixUIExtension.dll"}, "ko-KR", "out.msi", []string{"main.wixobj"}), " ")
+	if args != "-nologo -ext WixUIExtension.dll -o out.msi -cultures:ko-kr;en-US -loc locale.wxl main.wixobj" {
+		t.Errorf("light args = %s", args)
+	}
+
+	for name, mutate := range map[string]func(w *core.WixConfig){
+		"unknown language": func(w *core.WixConfig) { w.Language = core.NewWixLanguage(core.WixLanguageEntry{Language: "xx-XX"}) },
+		"bad version":      func(w *core.WixConfig) { w.Version = "1.2.70000" },
+		"bad upgradeCode":  func(w *core.WixConfig) { w.UpgradeCode = "nope" },
+	} {
+		c := cfg
+		w := *cfg.Bundle.Windows
+		x := *w.Wix
+		mutate(&x)
+		w.Wix = &x
+		c.Bundle.Windows = &w
+		if _, err := resolveMSIOptions(c); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func TestWixLanguageForms(t *testing.T) {
+	for in, want := range map[string]string{
+		`"de-DE"`:           "de-DE:",
+		`["en-US","fr-FR"]`: "en-US:,fr-FR:",
+		`{"ja-JP":{"localePath":"j.wxl"},"en-US":{}}`: "en-US:,ja-JP:j.wxl",
+	} {
+		var l core.WixLanguage
+		if err := json.Unmarshal([]byte(in), &l); err != nil {
+			t.Fatalf("%s: %v", in, err)
+		}
+		var got []string
+		for _, e := range l.Entries() {
+			got = append(got, e.Language+":"+e.LocalePath)
+		}
+		if strings.Join(got, ",") != want {
+			t.Errorf("%s: entries %v, want %s", in, got, want)
+		}
+		out, err := json.Marshal(l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var back core.WixLanguage
+		if err := json.Unmarshal(out, &back); err != nil || len(back.Entries()) != len(l.Entries()) {
+			t.Errorf("%s: round trip %s: %v", in, out, err)
+		}
+	}
+	var unset core.WixLanguage
+	if e := unset.Entries(); len(e) != 1 || e[0].Language != "en-US" {
+		t.Errorf("default language = %v", e)
+	}
+	for _, bad := range []string{`42`, `{"en-US":{"localePth":"x.wxl"}}`} {
+		if err := json.Unmarshal([]byte(bad), &unset); err == nil {
+			t.Errorf("%s was accepted as wix.language", bad)
+		}
+	}
+}
+
+func TestMSIVersion(t *testing.T) {
+	for in, want := range map[string]string{"1.2.3": "1.2.3", "1.2.3-4": "1.2.3.4", "1.2.3+7": "1.2.3.7", "255.255.65535": "255.255.65535"} {
+		if got, err := msiVersion(in); err != nil || got != want {
+			t.Errorf("msiVersion(%q) = %q, %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"1.2.3-beta", "256.0.0", "1.2.3+70000", "1.2"} {
+		if _, err := msiVersion(bad); err == nil {
+			t.Errorf("msiVersion(%q) accepted", bad)
+		}
+	}
+	for v, ok := range map[string]bool{"1.2.3": true, "1.2.3.4": true, "1.2": false, "256.0.0": false, "1.2.3.65536": false, "1.2.x": false} {
+		if (validateWixVersion(v) == nil) != ok {
+			t.Errorf("validateWixVersion(%q) ok = %v", v, !ok)
+		}
+	}
+	if got := wixIdentifier("9-my app.exe"); got != "_9_myapp.exe" {
+		t.Errorf("wixIdentifier = %q", got)
+	}
+}
+
+// TestBuildMSIAllOptions builds MSIs with WiX v3 (light's ICE validation on) for two
+// languages with a license, WixUI bitmaps, a fragment using a WiX extension, component and
+// feature refs, the elevated update task and a deep link. It needs WiX (the Windows
+// installer CI job has it); GOURI_REQUIRE_WIX=1 turns a missing toolset into a failure.
+func TestBuildMSIAllOptions(t *testing.T) {
+	if _, _, err := findWix(); err != nil {
+		if os.Getenv("GOURI_REQUIRE_WIX") != "" {
+			t.Fatal(err)
+		}
+		t.Skip(err)
+	}
+	appDir, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
+	writeTestFile(t, filepath.Join(appDir, "LICENSE.txt"), "Terms ü {x}")
+	writeTestBMP(t, filepath.Join(appDir, "banner.bmp"), 493, 58)
+	writeTestBMP(t, filepath.Join(appDir, "dialog.bmp"), 493, 312)
+	writeTestFile(t, filepath.Join(appDir, "extra.wxs"), `<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="Extra" Guid="6E1A4F3C-2B7D-4E8A-9C1F-0D2E3B4A5C6D" Win64="yes">
+        <RegistryValue Root="HKMU" Key="Software\GouriTest\Extra" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
+        <util:RemoveFolderEx On="uninstall" Property="EXTRADIR"/>
+      </Component>
+    </DirectoryRef>
+    <Property Id="EXTRADIR" Value="unused"/>
+  </Fragment>
+</Wix>
+`)
+	writeTestFile(t, filepath.Join(appDir, "ko.wxl"), `<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="ko-kr" xmlns="http://schemas.microsoft.com/wix/2006/localization"><String Id="LaunchApp">실행</String></WixLocalization>`)
+	cfg := installerTestConfig()
+	cfg.Version = "1.2.3+9"
+	cfg.Bundle.LicenseFile = "LICENSE.txt"
+	cfg.Plugins = &core.PluginsConfig{Other: map[string]json.RawMessage{"deep-link": json.RawMessage(`{"desktop":{"schemes":["demo-app"]}}`)}}
+	var lang core.WixLanguage
+	if err := json.Unmarshal([]byte(`{"en-US":{},"ko-KR":{"localePath":"ko.wxl"}}`), &lang); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Bundle.Windows = &core.WindowsBundleConfig{
+		AllowDowngrades:        new(bool),
+		MinimumWebview2Version: "110.0.1531.0",
+		Wix: &core.WixConfig{
+			Language: lang, BannerPath: "banner.bmp", DialogImagePath: "dialog.bmp",
+			FragmentPaths: []string{"extra.wxs"}, ComponentRefs: []string{"Extra"}, EnableElevatedUpdateTask: true,
+		},
+	}
+	out := t.TempDir()
+	paths, err := buildMSI(appDir, out, cfg, app, "amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range paths {
+		names = append(names, filepath.Base(p))
+		if b, err := os.ReadFile(p); err != nil || len(b) < 8 || string(b[:8]) != "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" {
+			t.Errorf("%s is not an MSI (OLE compound file): %v", p, err)
+		}
+	}
+	if strings.Join(names, ",") != "Demo App_1.2.3+9_x64_en-US.msi,Demo App_1.2.3+9_x64_ko-KR.msi" {
+		t.Errorf("MSIs = %v", names)
+	}
+	if entries, _ := os.ReadDir(out); len(entries) != 2 {
+		t.Errorf("output dir has %d entries, want the two MSIs (work dir removed)", len(entries))
+	}
+}

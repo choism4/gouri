@@ -237,6 +237,45 @@ PYEOF
   for _ in $(seq 1 60); do [ -e "$PM" ] || break; sleep 1; done
   [ ! -e "$PM" ] || fail "perMachine uninstall left $(ls -R "$PM")"
   MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 >/dev/null 2>&1 && fail "perMachine uninstall key left behind" || true
+
+  echo "==> MSI bundle.windows.wix.language [en-US, ko-KR]: one MSI per language (ICE-validated), install ko-KR"
+  python3 - "$WORK/app/gouri.conf.json" <<'PYEOF'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+cfg["bundle"].setdefault("windows", {})["wix"] = {"language": ["en-US", "ko-KR"]}
+json.dump(cfg, open(sys.argv[1], "w"), indent=2)
+PYEOF
+  rm -f "$OUT"/*.msi
+  (cd "$WORK/app" && TAURI_SIGNING_PRIVATE_KEY="$WORK/updater.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=smoke-pw \
+    "$WORK/gouri$EXE" build --bundles msi >/dev/null)
+  KO="$OUT/${PRODUCT}_${VERSION}_${WINARCH}_ko-KR.msi"
+  [ -f "$MSI" ] && [ -f "$KO" ] || fail "per-language MSIs missing: $(ls "$OUT")"
+  verify_sig "$KO"
+  # msi_property MSI NAME: a Property table value, read through the Windows Installer COM
+  # API (it has no type library, so every call goes through InvokeMember).
+  cat > "$WORK/msi-property.ps1" <<'PSEOF'
+param([string]$Path, [string]$Name)
+$ErrorActionPreference = 'Stop'
+function Call($o, $m, $kind, $a) { $o.GetType().InvokeMember($m, $kind, $null, $o, $a) }
+$i = New-Object -ComObject WindowsInstaller.Installer
+$db = Call $i 'OpenDatabase' 'InvokeMethod' @($Path, 0)
+$v = Call $db 'OpenView' 'InvokeMethod' @("SELECT Value FROM Property WHERE Property='$Name'")
+Call $v 'Execute' 'InvokeMethod' $null | Out-Null
+$r = Call $v 'Fetch' 'InvokeMethod' $null
+if ($r -eq $null) { exit 1 }
+Write-Output (Call $r 'StringData' 'GetProperty' @(1))
+PSEOF
+  msi_property() {
+    MSYS_NO_PATHCONV=1 powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$WORK/msi-property.ps1")" -Path "$(cygpath -w "$1")" -Name "$2" | tr -d '\r'
+  }
+  [ "$(msi_property "$MSI" ProductLanguage)" = 1033 ] || fail "en-US MSI ProductLanguage: $(msi_property "$MSI" ProductLanguage)"
+  [ "$(msi_property "$KO" ProductLanguage)" = 1042 ] || fail "ko-KR MSI ProductLanguage: $(msi_property "$KO" ProductLanguage)"
+  KOW="$(cygpath -w "$KO")"
+  MSYS_NO_PATHCONV=1 msiexec /i "$KOW" /qn /l*v "$(cygpath -w "$WORK/msi-ko-install.log")" || { cat "$WORK/msi-ko-install.log"; fail "msiexec /i ko-KR"; }
+  [ -f "$PF/$BIN.exe" ] && [ -f "$PF/data/hello.txt" ] || fail "ko-KR MSI install tree: $(ls -R "$PF" 2>&1)"
+  probe_ok "$PF/$BIN.exe"
+  MSYS_NO_PATHCONV=1 msiexec /x "$KOW" /qn /l*v "$(cygpath -w "$WORK/msi-ko-remove.log")" || { cat "$WORK/msi-ko-remove.log"; fail "msiexec /x ko-KR"; }
+  [ ! -e "$PF/$BIN.exe" ] || fail "ko-KR MSI uninstall left files"
   ;;
 
 darwin)

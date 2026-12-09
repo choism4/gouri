@@ -124,25 +124,178 @@ type BundleConfig struct {
 	// Publisher, Homepage, Copyright, ShortDescription and LongDescription fill installer
 	// metadata the way tauri-bundler does (deb Maintainer/Description, NSIS and MSI
 	// publisher, Add/Remove Programs links).
-	Publisher        string               `json:"publisher,omitempty"`
-	Homepage         string               `json:"homepage,omitempty"`
-	Copyright        string               `json:"copyright,omitempty"`
-	ShortDescription string               `json:"shortDescription,omitempty"`
-	LongDescription  string               `json:"longDescription,omitempty"`
-	Linux            *LinuxBundleConfig   `json:"linux,omitempty"`
-	Windows          *WindowsBundleConfig `json:"windows,omitempty"`
+	Publisher        string `json:"publisher,omitempty"`
+	Homepage         string `json:"homepage,omitempty"`
+	Copyright        string `json:"copyright,omitempty"`
+	ShortDescription string `json:"shortDescription,omitempty"`
+	LongDescription  string `json:"longDescription,omitempty"`
+	// LicenseFile is bundle.licenseFile, shown on the Windows installers' license page.
+	LicenseFile string               `json:"licenseFile,omitempty"`
+	Linux       *LinuxBundleConfig   `json:"linux,omitempty"`
+	Windows     *WindowsBundleConfig `json:"windows,omitempty"`
 }
 
 // WindowsBundleConfig is bundle.windows.
 type WindowsBundleConfig struct {
 	Wix  *WixConfig  `json:"wix,omitempty"`
 	NSIS *NSISConfig `json:"nsis,omitempty"`
+	// WebviewInstallMode is how the installers make sure the WebView2 runtime is
+	// present; unset is {"type": "downloadBootstrapper", "silent": true}, like Tauri.
+	WebviewInstallMode *WebviewInstallMode `json:"webviewInstallMode,omitempty"`
+	// MinimumWebview2Version makes the installers update an older WebView2 runtime.
+	MinimumWebview2Version string `json:"minimumWebview2Version,omitempty"`
+	// AllowDowngrades lets an installer replace a newer installed version; unset is true.
+	AllowDowngrades *bool `json:"allowDowngrades,omitempty"`
 }
+
+// WebviewInstallMode is tauri-utils' WebviewInstallMode: {"type": "skip"},
+// {"type": "downloadBootstrapper"|"embedBootstrapper"|"offlineInstaller", "silent": b}.
+// tauri-bundler's {"type": "fixedRuntime", "path": ...} is rejected by gouri build.
+type WebviewInstallMode struct {
+	Type   string `json:"type"`
+	Silent *bool  `json:"silent,omitempty"`
+	Path   string `json:"path,omitempty"`
+}
+
+// WebView2 install modes.
+const (
+	WebviewInstallSkip                 = "skip"
+	WebviewInstallDownloadBootstrapper = "downloadBootstrapper"
+	WebviewInstallEmbedBootstrapper    = "embedBootstrapper"
+	WebviewInstallOfflineInstaller     = "offlineInstaller"
+	WebviewInstallFixedRuntime         = "fixedRuntime"
+)
 
 // WixConfig is bundle.windows.wix. UpgradeCode replaces the GUID tauri-bundler derives
 // from productName, so a renamed product still upgrades its earlier MSI installs.
 type WixConfig struct {
 	UpgradeCode string `json:"upgradeCode,omitempty"`
+	// Version overrides the MSI ProductVersion (major.minor.patch[.build]).
+	Version string `json:"version,omitempty"`
+	// Language is the MSI language or languages; one MSI is built per language.
+	Language WixLanguage `json:"language,omitzero"`
+	// Template is a custom handlebars main.wxs using tauri-bundler's variables.
+	Template string `json:"template,omitempty"`
+	// FragmentPaths are extra .wxs sources compiled and linked into the MSI.
+	FragmentPaths      []string `json:"fragmentPaths,omitempty"`
+	ComponentGroupRefs []string `json:"componentGroupRefs,omitempty"`
+	ComponentRefs      []string `json:"componentRefs,omitempty"`
+	FeatureGroupRefs   []string `json:"featureGroupRefs,omitempty"`
+	FeatureRefs        []string `json:"featureRefs,omitempty"`
+	MergeRefs          []string `json:"mergeRefs,omitempty"`
+	// EnableElevatedUpdateTask installs tauri-bundler's "Update <productName> - Skip UAC"
+	// scheduled task.
+	EnableElevatedUpdateTask bool `json:"enableElevatedUpdateTask,omitempty"`
+	// BannerPath (493x58) and DialogImagePath (493x312) are WixUI bitmaps.
+	BannerPath      string `json:"bannerPath,omitempty"`
+	DialogImagePath string `json:"dialogImagePath,omitempty"`
+	FipsCompliant   bool   `json:"fipsCompliant,omitempty"`
+}
+
+// WixLanguage is tauri-utils' WixLanguage: a language ("en-US", the default), a list of
+// languages, or a map of language to {"localePath": "<.wxl file>"}.
+type WixLanguage struct {
+	entries []WixLanguageEntry
+	form    int // 0 one, 1 list, 2 map
+}
+
+// WixLanguageEntry is one MSI language and its optional localization file.
+type WixLanguageEntry struct {
+	Language   string
+	LocalePath string
+}
+
+// NewWixLanguage returns the list form of WixLanguage.
+func NewWixLanguage(entries ...WixLanguageEntry) WixLanguage {
+	form := 1
+	for _, e := range entries {
+		if e.LocalePath != "" {
+			form = 2
+		}
+	}
+	return WixLanguage{entries: entries, form: form}
+}
+
+// Entries returns the languages to build, en-US when none is set; the map form is sorted.
+func (l WixLanguage) Entries() []WixLanguageEntry {
+	if len(l.entries) == 0 {
+		return []WixLanguageEntry{{Language: "en-US"}}
+	}
+	return append([]WixLanguageEntry(nil), l.entries...)
+}
+
+// IsZero reports an unset language, for omitempty.
+func (l WixLanguage) IsZero() bool { return len(l.entries) == 0 }
+
+// UnmarshalJSON accepts the string, list and map forms.
+func (l *WixLanguage) UnmarshalJSON(data []byte) error {
+	var one string
+	if err := json.Unmarshal(data, &one); err == nil {
+		*l = WixLanguage{entries: []WixLanguageEntry{{Language: one}}}
+		return nil
+	}
+	var list []string
+	if err := json.Unmarshal(data, &list); err == nil {
+		*l = WixLanguage{form: 1}
+		for _, s := range list {
+			l.entries = append(l.entries, WixLanguageEntry{Language: s})
+		}
+		return nil
+	}
+	var m map[string]struct {
+		LocalePath *string `json:"localePath"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&m); err != nil {
+		return errors.New(`bundle.windows.wix.language must be a language, a list of languages or a map of language to {"localePath": ...}`)
+	}
+	*l = WixLanguage{form: 2}
+	for lang, c := range m {
+		e := WixLanguageEntry{Language: lang}
+		if c.LocalePath != nil {
+			e.LocalePath = *c.LocalePath
+		}
+		l.entries = append(l.entries, e)
+	}
+	sort.Slice(l.entries, func(i, j int) bool { return l.entries[i].Language < l.entries[j].Language })
+	return nil
+}
+
+// MarshalJSON writes the form the language was given in.
+func (l WixLanguage) MarshalJSON() ([]byte, error) {
+	switch {
+	case len(l.entries) == 0:
+		return []byte(`null`), nil
+	case l.form == 0 && len(l.entries) == 1:
+		return json.Marshal(l.entries[0].Language)
+	case l.form == 2:
+		m := map[string]map[string]string{}
+		for _, e := range l.entries {
+			c := map[string]string{}
+			if e.LocalePath != "" {
+				c["localePath"] = e.LocalePath
+			}
+			m[e.Language] = c
+		}
+		return json.Marshal(m)
+	}
+	list := make([]string, len(l.entries))
+	for i, e := range l.entries {
+		list[i] = e.Language
+	}
+	return json.Marshal(list)
+}
+
+// WithLocalePaths returns l with each locale path mapped by f (gouri migrate rebases them).
+func (l WixLanguage) WithLocalePaths(f func(string) string) WixLanguage {
+	out := WixLanguage{form: l.form, entries: append([]WixLanguageEntry(nil), l.entries...)}
+	for i := range out.entries {
+		if out.entries[i].LocalePath != "" {
+			out.entries[i].LocalePath = f(out.entries[i].LocalePath)
+		}
+	}
+	return out
 }
 
 // NSISConfig is bundle.windows.nsis. InstallMode is "currentUser" (the default) or
