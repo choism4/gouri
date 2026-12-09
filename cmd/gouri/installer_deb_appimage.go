@@ -566,7 +566,19 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 			return "", err
 		}
 	}
-	if err := os.Symlink("usr/bin/"+app.binaryName, filepath.Join(appDirRoot, "AppRun")); err != nil {
+	var opts appImageBundleOptions
+	if cfg.Bundle.Linux != nil && cfg.Bundle.Linux.AppImage != nil {
+		ai := cfg.Bundle.Linux.AppImage
+		opts.mediaFramework = ai.BundleMediaFramework
+		if err := copyAppImageFiles(appDir, appDirRoot, ai.Files); err != nil {
+			return "", err
+		}
+	}
+	hook, err := bundleAppImageLibraries(appDirRoot, goarch, "/", opts, os.Stderr)
+	if err != nil {
+		return "", fmt.Errorf("bundle GTK and WebKitGTK into the AppImage: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(appDirRoot, "AppRun"), []byte(appImageAppRun(hook, app.binaryName)), 0o755); err != nil {
 		return "", err
 	}
 
