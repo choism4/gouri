@@ -138,20 +138,32 @@ func writeWinClipboardText(text string, secret bool) error {
 	}
 	ownMem = false // System now owns hMem until next EmptyClipboard.
 	if secret {
-		name, _ := syscall.UTF16PtrFromString("ExcludeClipboardContentFromMonitorProcessing")
-		format, _, regErr := procRegisterClipboardFmtW.Call(uintptr(unsafe.Pointer(name)))
-		if format == 0 {
-			return codedErrf(ErrCodeInternal, "clipboard RegisterClipboardFormatW: %v", regErr)
-		}
-		// arboard places a zero DWORD in the format; any data marks it.
-		marker, err := winGlobalBytes(make([]byte, 4))
-		if err != nil {
+		if err := markWinClipboardSecret(); err != nil {
+			// The text is on the clipboard unmarked, where clipboard history
+			// and monitors would record it: take it off again.
+			_, _, _ = procEmptyClipboard.Call()
 			return err
 		}
-		if r1, _, setErr := procSetClipboardData.Call(format, marker); r1 == 0 {
-			_, _, _ = procGlobalFree.Call(marker)
-			return codedErrf(ErrCodeInternal, "clipboard SetClipboardData (exclusion): %v", setErr)
-		}
+	}
+	return nil
+}
+
+// markWinClipboardSecret adds the ExcludeClipboardContentFromMonitorProcessing
+// format to the open clipboard, as arboard's exclude_from_monitoring does.
+func markWinClipboardSecret() error {
+	name, _ := syscall.UTF16PtrFromString("ExcludeClipboardContentFromMonitorProcessing")
+	format, _, regErr := procRegisterClipboardFmtW.Call(uintptr(unsafe.Pointer(name)))
+	if format == 0 {
+		return codedErrf(ErrCodeInternal, "clipboard RegisterClipboardFormatW: %v", regErr)
+	}
+	// arboard places a zero DWORD in the format; any data marks it.
+	marker, err := winGlobalBytes(make([]byte, 4))
+	if err != nil {
+		return err
+	}
+	if r1, _, setErr := procSetClipboardData.Call(format, marker); r1 == 0 {
+		_, _, _ = procGlobalFree.Call(marker)
+		return codedErrf(ErrCodeInternal, "clipboard SetClipboardData (exclusion): %v", setErr)
 	}
 	return nil
 }

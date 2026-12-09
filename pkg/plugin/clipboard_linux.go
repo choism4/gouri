@@ -29,117 +29,131 @@ type linuxClipboardTool struct {
 	// arboard adds for exclude_from_history; nil means the tool offers a
 	// single target only.
 	secretArg []string
+	// wayland tools need a Wayland session; the others an X11 display.
+	wayland bool
 }
 
-func resolveLinuxClipboardTools() []linuxClipboardTool {
-	wayland := []linuxClipboardTool{
-		{
-			writeCmd:  "wl-copy",
-			readCmd:   "wl-paste",
-			readArg:   []string{"--no-newline"},
-			clearArg:  []string{"--clear"},
-			secretArg: []string{"--sensitive"},
-		},
+var (
+	wlClipboardTool = linuxClipboardTool{
+		writeCmd: "wl-copy",
+		readCmd:  "wl-paste",
+		readArg:  []string{"--no-newline"},
+		clearArg: []string{"--clear"},
+		// wl-clipboard 2.3.0 and newer; older ones reject the flag and the
+		// text is written without the hint.
+		secretArg: []string{"--sensitive"},
+		wayland:   true,
 	}
-	x11 := []linuxClipboardTool{
-		{
-			writeCmd: "xclip",
-			writeArg: []string{"-selection", "clipboard"},
-			readCmd:  "xclip",
-			readArg:  []string{"-selection", "clipboard", "-o"},
-		},
-		{
-			writeCmd: "xsel",
-			writeArg: []string{"--clipboard", "--input"},
-			readCmd:  "xsel",
-			readArg:  []string{"--clipboard", "--output"},
-			clearArg: []string{"--clipboard", "--clear"},
-		},
+	xclipTool = linuxClipboardTool{
+		writeCmd: "xclip",
+		writeArg: []string{"-selection", "clipboard"},
+		readCmd:  "xclip",
+		readArg:  []string{"-selection", "clipboard", "-o"},
 	}
-	if strings.TrimSpace(os.Getenv("WAYLAND_DISPLAY")) != "" {
-		return append(wayland, x11...)
+	xselTool = linuxClipboardTool{
+		writeCmd: "xsel",
+		writeArg: []string{"--clipboard", "--input"},
+		readCmd:  "xsel",
+		readArg:  []string{"--clipboard", "--output"},
+		clearArg: []string{"--clipboard", "--clear"},
 	}
-	return append(x11, wayland...)
+)
+
+// linuxClipboardTools returns the tools that can reach the session's
+// clipboard, preferred first: wl-clipboard on Wayland, then the X11 tools
+// when XWayland offers a DISPLAY; only the X11 tools on an X11 session,
+// where wl-copy cannot connect. Without either variable every tool is tried.
+func linuxClipboardTools() []linuxClipboardTool {
+	wayland := strings.TrimSpace(os.Getenv("WAYLAND_DISPLAY")) != ""
+	x11 := strings.TrimSpace(os.Getenv("DISPLAY")) != ""
+	var tools []linuxClipboardTool
+	if wayland || !x11 {
+		tools = append(tools, wlClipboardTool)
+	}
+	if x11 || !wayland {
+		tools = append(tools, xclipTool, xselTool)
+	}
+	return tools
 }
+
+var errNoLinuxClipboardTool = codedErr(ErrCodeUnsupported, "clipboard requires wl-copy, xclip, or xsel installed on linux")
+
+// eachLinuxClipboardTool calls try with each installed tool of the session
+// in order until one succeeds, and returns the last error otherwise.
+func eachLinuxClipboardTool(cmd func(linuxClipboardTool) string, keep func(linuxClipboardTool) bool, try func(bin string, tool linuxClipboardTool) error) error {
+	err := errNoLinuxClipboardTool
+	for _, tool := range linuxClipboardTools() {
+		if keep != nil && !keep(tool) {
+			continue
+		}
+		bin, lookErr := exec.LookPath(cmd(tool))
+		if lookErr != nil {
+			continue
+		}
+		if err = try(bin, tool); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func writerOf(t linuxClipboardTool) string { return t.writeCmd }
 
 func (b *linuxClipboardBackend) WriteText(ctx context.Context, text string) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	for _, tool := range resolveLinuxClipboardTools() {
-		bin, err := exec.LookPath(tool.writeCmd)
-		if err != nil {
-			continue
-		}
+	return eachLinuxClipboardTool(writerOf, nil, func(bin string, tool linuxClipboardTool) error {
 		return runLinuxClipboardWrite(ctx, bin, tool, text)
-	}
-	return codedErr(ErrCodeUnsupported, "clipboard requires wl-copy, xclip, or xsel installed on linux")
+	})
 }
 
-// Clear empties the clipboard with the first tool that can (wl-copy
-// --clear, xsel --clear); xclip can only own the selection, so it is left
-// holding empty text.
+// Clear empties the clipboard with the first tool of the session that can
+// (wl-copy --clear, xsel --clear). When none can or all fail, a tool that
+// can only own the selection (xclip) is left holding empty text.
 func (b *linuxClipboardBackend) Clear(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	var fallback *linuxClipboardTool
-	var fallbackBin string
-	for _, tool := range resolveLinuxClipboardTools() {
-		bin, err := exec.LookPath(tool.writeCmd)
-		if err != nil {
-			continue
-		}
-		if tool.clearArg != nil {
-			t := tool
-			t.writeArg = tool.clearArg
-			return runLinuxClipboardWrite(ctx, bin, t, "")
-		}
-		if fallback == nil {
-			t := tool
-			fallback, fallbackBin = &t, bin
-		}
+	err := eachLinuxClipboardTool(writerOf, func(t linuxClipboardTool) bool { return t.clearArg != nil }, func(bin string, tool linuxClipboardTool) error {
+		tool.writeArg = tool.clearArg
+		return runLinuxClipboardWrite(ctx, bin, tool, "")
+	})
+	if err == nil {
+		return nil
 	}
-	if fallback != nil {
-		return runLinuxClipboardWrite(ctx, fallbackBin, *fallback, "")
-	}
-	return codedErr(ErrCodeUnsupported, "clipboard requires wl-copy, xclip, or xsel installed on linux")
+	return b.WriteText(ctx, "")
 }
 
-// WriteSecret writes text marked for clipboard managers to skip. wl-copy
-// --sensitive offers the x-kde-passwordManagerHint target like arboard. The
-// X11 tools offer one target only, so there the text is written without
-// the hint, and a wl-copy without --sensitive retries without it.
+// WriteSecret writes text the way arboard's exclude_from_history does:
+// offering the x-kde-passwordManagerHint target beside it, which clipboard
+// managers honour as a request not to record it. The hint is advisory, so
+// like arboard WriteSecret never fails where the text itself can be
+// written. It degrades to plain text where no tool can offer a second
+// target: on X11 (xclip and xsel offer a single target) and with
+// wl-clipboard older than 2.3.0, which has no --sensitive.
 func (b *linuxClipboardBackend) WriteSecret(ctx context.Context, text string) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	for _, tool := range resolveLinuxClipboardTools() {
-		bin, err := exec.LookPath(tool.writeCmd)
-		if err != nil {
-			continue
-		}
+	return eachLinuxClipboardTool(writerOf, nil, func(bin string, tool linuxClipboardTool) error {
 		if tool.secretArg != nil {
-			t := tool
-			t.writeArg = append(append([]string{}, tool.writeArg...), tool.secretArg...)
-			if err := runLinuxClipboardWrite(ctx, bin, t, text); err == nil {
+			hinted := tool
+			hinted.writeArg = append(append([]string{}, tool.writeArg...), tool.secretArg...)
+			if runLinuxClipboardWrite(ctx, bin, hinted, text) == nil {
 				return nil
 			}
 		}
 		return runLinuxClipboardWrite(ctx, bin, tool, text)
-	}
-	return codedErr(ErrCodeUnsupported, "clipboard requires wl-copy, xclip, or xsel installed on linux")
+	})
 }
 
 func (b *linuxClipboardBackend) ReadText(ctx context.Context) (string, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	for _, tool := range resolveLinuxClipboardTools() {
-		bin, err := exec.LookPath(tool.readCmd)
-		if err != nil {
-			continue
-		}
+	var out string
+	err := eachLinuxClipboardTool(func(t linuxClipboardTool) string { return t.readCmd }, nil, func(bin string, tool linuxClipboardTool) error {
 		var stdout, stderr bytes.Buffer
 		cmd := exec.CommandContext(ctx, bin, tool.readArg...)
 		cmd.Stdout = &stdout
@@ -150,13 +164,18 @@ func (b *linuxClipboardBackend) ReadText(ctx context.Context) (string, error) {
 			if strings.Contains(errMsg, "nothing is copied") ||
 				strings.Contains(errMsg, "clipboard is empty") ||
 				strings.Contains(errMsg, "target string not available") {
-				return "", nil
+				out = ""
+				return nil
 			}
-			return "", codedErrf(ErrCodeInternal, "clipboard %s: %v (%s)", tool.readCmd, runErr, strings.TrimSpace(stderr.String()))
+			return codedErrf(ErrCodeInternal, "clipboard %s: %v (%s)", tool.readCmd, runErr, strings.TrimSpace(stderr.String()))
 		}
-		return stdout.String(), nil
+		out = stdout.String()
+		return nil
+	})
+	if err == errNoLinuxClipboardTool {
+		return "", codedErr(ErrCodeUnsupported, "clipboard requires wl-paste, xclip, or xsel installed on linux")
 	}
-	return "", codedErr(ErrCodeUnsupported, "clipboard requires wl-paste, xclip, or xsel installed on linux")
+	return out, err
 }
 
 // runLinuxClipboardWrite runs a clipboard writer. xclip and wl-copy fork a
