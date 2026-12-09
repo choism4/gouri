@@ -133,6 +133,7 @@ import {
 } from '@gouri-apps/tauri-compat/plugin-store';
 
 import { upload, download, HttpMethod } from '@gouri-apps/tauri-compat/plugin-upload';
+import { fetch as httpFetch } from '@gouri-apps/tauri-compat/plugin-http';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -1816,4 +1817,84 @@ test('plugin-clipboard-manager clear and writeSecret invoke the upstream command
     { cmd: 'plugin:clipboard-manager|clear', args: {} },
     { cmd: 'plugin:clipboard-manager|write_secret', args: { text: 'hunter2' } },
   ]);
+});
+
+test('plugin-http fetch sends raw body + client-config header and streams the body through fetch_read_body', async () => {
+  const calls = [];
+  const chunks = [new Uint8Array([104, 105, 0]), new Uint8Array([33, 0]), new Uint8Array([1])];
+  installMockWindow({
+    async invoke(cmd, args, options) {
+      calls.push({ cmd, args, options });
+      switch (cmd) {
+        case 'plugin:http|fetch': return 41;
+        case 'plugin:http|fetch_send':
+          return { status: 201, statusText: 'Created', url: 'https://api.example.com/x', headers: [['content-type', 'text/plain'], ['set-cookie', 'a=1']], rid: 41 };
+        case 'plugin:http|fetch_read_body': return chunks.shift().buffer;
+        default: return null;
+      }
+    },
+  });
+
+  const res = await httpFetch('https://api.example.com/x', {
+    method: 'POST',
+    body: 'payload',
+    headers: { 'X-Test': '1' },
+    maxRedirections: 3,
+    connectTimeout: 500,
+  });
+  assert.equal(res.status, 201);
+  assert.equal(res.statusText, 'Created');
+  assert.equal(res.url, 'https://api.example.com/x');
+  assert.equal(res.headers.get('set-cookie'), 'a=1');
+  assert.equal(await res.text(), 'hi!');
+
+  const first = calls[0];
+  assert.equal(first.cmd, 'plugin:http|fetch');
+  assert.ok(first.args instanceof Uint8Array);
+  assert.equal(new TextDecoder().decode(first.args), 'payload');
+  const cfg = JSON.parse(decodeURIComponent(first.options.headers['client-config']));
+  assert.equal(cfg.method, 'POST');
+  assert.equal(cfg.url, 'https://api.example.com/x');
+  assert.equal(cfg.maxRedirections, 3);
+  assert.equal(cfg.connectTimeout, 500);
+  assert.deepEqual(Object.fromEntries(cfg.headers), { 'x-test': '1', 'content-type': 'text/plain;charset=UTF-8' });
+  assert.deepEqual(calls.map((c) => c.cmd), [
+    'plugin:http|fetch',
+    'plugin:http|fetch_send',
+    'plugin:http|fetch_read_body',
+    'plugin:http|fetch_read_body',
+    'plugin:http|fetch_read_body',
+  ]);
+
+  // An aborted signal cancels the pending request.
+  calls.length = 0;
+  const ctrl = new AbortController();
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:http|fetch') return 7;
+      if (cmd === 'plugin:http|fetch_send') {
+        ctrl.abort();
+        throw 'Request canceled';
+      }
+      return null;
+    },
+  });
+  await assert.rejects(() => httpFetch('https://api.example.com/y', { signal: ctrl.signal }), /Request cancelled/);
+  assert.deepEqual(calls.map((c) => [c.cmd, c.args?.rid]), [
+    ['plugin:http|fetch', undefined],
+    ['plugin:http|fetch_send', 7],
+    ['plugin:http|fetch_cancel', 7],
+  ]);
+
+  // HEAD has no body stream.
+  installMockWindow({
+    async invoke(cmd) {
+      if (cmd === 'plugin:http|fetch') return 9;
+      if (cmd === 'plugin:http|fetch_send') return { status: 200, statusText: 'OK', url: 'https://a.example/', headers: [], rid: 9 };
+      throw new Error('unexpected ' + cmd);
+    },
+  });
+  const head = await httpFetch('https://a.example/', { method: 'HEAD' });
+  assert.equal(head.body, null);
 });
