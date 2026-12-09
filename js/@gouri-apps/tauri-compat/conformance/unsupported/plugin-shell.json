@@ -1,0 +1,7 @@
+{
+ "module": "@tauri-apps/plugin-shell",
+ "exports": {
+  "Command.sidecar": "Gouri has no sidecar (externalBin) support",
+  "EventEmitter": "no Gouri backend command yet"
+ }
+}

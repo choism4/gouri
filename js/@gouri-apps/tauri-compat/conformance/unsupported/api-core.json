@@ -1,0 +1,11 @@
+{
+ "module": "@tauri-apps/api/core",
+ "exports": {
+  "PluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
+  "Resource": "Gouri has no shared plugin:resources table; per-plugin close commands are gated as plugin:resources|close",
+  "SERIALIZE_TO_IPC_FN": "compat serializes IPC args with toJSON only",
+  "addPluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
+  "checkPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend",
+  "requestPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend"
+ }
+}

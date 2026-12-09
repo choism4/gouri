@@ -1,0 +1,6 @@
+{
+ "module": "@tauri-apps/plugin-deep-link",
+ "exports": {
+  "unregister": "no Gouri backend command yet"
+ }
+}

@@ -1,0 +1,4 @@
+{
+ "module": "@tauri-apps/api/mocks",
+ "unsupported": "test-only helper for mocking __TAURI_INTERNALS__; not shipped by the compat package"
+}

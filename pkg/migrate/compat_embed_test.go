@@ -51,6 +51,9 @@ func TestEmbeddedCompatMatchesCanonical(t *testing.T) {
 		if entry.IsDir() {
 			t.Fatalf("unexpected directory %q in compat_assets", entry.Name())
 		}
+		if strings.HasSuffix(entry.Name(), ".go") {
+			continue // the compatassets package that embeds the files
+		}
 		diskSet[entry.Name()] = true
 		want, ok := canonicalFiles[entry.Name()]
 		if !ok {
@@ -71,7 +74,7 @@ func TestEmbeddedCompatMatchesCanonical(t *testing.T) {
 	}
 
 	// Verify embedded FS and ExtractCompatShim match canonical 1:1.
-	fsEntries, err := fs.ReadDir(compatAssetsFS, "compat_assets")
+	fsEntries, err := fs.ReadDir(compatAssetsFS, ".")
 	if err != nil {
 		t.Fatalf("fs.ReadDir(compatAssetsFS): %v", err)
 	}
@@ -100,7 +103,7 @@ func TestEmbeddedCompatMatchesCanonical(t *testing.T) {
 }
 
 func TestTauriCompatAliasesMatchEmbeddedAssetsAndExports(t *testing.T) {
-	pkgBytes, err := fs.ReadFile(compatAssetsFS, "compat_assets/package.json")
+	pkgBytes, err := fs.ReadFile(compatAssetsFS, "package.json")
 	if err != nil {
 		t.Fatalf("read embedded package.json: %v", err)
 	}
@@ -135,10 +138,10 @@ func TestTauriCompatAliasesMatchEmbeddedAssetsAndExports(t *testing.T) {
 		if _, ok := required[alias.Module]; ok {
 			required[alias.Module] = true
 		}
-		if _, err := fs.Stat(compatAssetsFS, "compat_assets/"+alias.JSFile); err != nil {
+		if _, err := fs.Stat(compatAssetsFS, alias.JSFile); err != nil {
 			t.Errorf("alias %q JS file %q missing from embedded compat_assets: %v", alias.Module, alias.JSFile, err)
 		}
-		if _, err := fs.Stat(compatAssetsFS, "compat_assets/"+alias.TypesFile); err != nil {
+		if _, err := fs.Stat(compatAssetsFS, alias.TypesFile); err != nil {
 			t.Errorf("alias %q types file %q missing from embedded compat_assets: %v", alias.Module, alias.TypesFile, err)
 		}
 		exp, ok := pkg.Exports[alias.SubpathKey]

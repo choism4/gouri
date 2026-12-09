@@ -1,0 +1,4 @@
+{
+ "module": "@tauri-apps/api/image",
+ "unsupported": "no plugin:image backend (Image resources) in Gouri"
+}

@@ -101,9 +101,9 @@ Map the symptom to its package(s) and apply the corresponding `area/*` label:
      ```sh
      CGO_ENABLED=0 go test -v ./<pkg-path> -run <TestRegressionName>
      ```
-   - **Tauri JS compatibility layer:** Add a failing case in `js/@gouri-apps/tauri-compat/test.mjs` and confirm it fails:
+   - **Tauri JS compatibility layer:** Add a failing case in `js/@gouri-apps/tauri-compat/tests/<module>.test.mjs` and confirm it fails:
      ```sh
-     node --test js/@gouri-apps/tauri-compat/test.mjs
+     node --test js/@gouri-apps/tauri-compat/tests/*.test.mjs
      ```
    - **End-to-end runtime / WebView:** Reproduce cleanly via a targeted test in `pkg/runtime/darwin/smoke_test.go`, `pkg/protocol/darwin_protocol_test.go`, or `examples/smoke-app` before touching runtime code.
 3. Record the exact failing test name and error output; only proceed to fixing once the red state is verified.
@@ -150,7 +150,7 @@ Run every gate sequentially before creating a PR. Do **not** skip or reorder gat
 
 4. **Conditional JS / TypeScript Checks** (mandatory whenever `pkg/migrate`, `cmd/gouri`, `js/@gouri-apps/*`, or `examples/tauri-legacy-fixture` are touched):
    ```sh
-   node --test js/@gouri-apps/tauri-compat/test.mjs
+   node --test js/@gouri-apps/tauri-compat/tests/*.test.mjs
    npx -y -p typescript tsc --noEmit -p examples/tauri-legacy-fixture/tsconfig.json
    ```
 
@@ -165,7 +165,7 @@ Run every gate sequentially before creating a PR. Do **not** skip or reorder gat
 - Minimal change in `<pkg/path>` preserving Zero-Cgo (`CGO_ENABLED=0`) and `pkg/core/interfaces.go` contract lock.
 
 ## Reproduction (Red -> Green)
-- Added regression test: `<TestName>` in `<path/to/file_test.go or test.mjs>`
+- Added regression test: `<TestName>` in `<path/to/file_test.go or tests/<module>.test.mjs>`
 - Confirmed failure before fix; passes after fix.
 
 ## Verification Gates
@@ -173,7 +173,7 @@ Run every gate sequentially before creating a PR. Do **not** skip or reorder gat
 - [x] `bash scripts/gate1.sh` — PASS (`interfaces.sha256` valid, `go vet` clean, all Go tests pass)
 - [x] `bash scripts/gate2.sh` — PASS (`smoke-app --smoke-test` passed in `<X.XX>s`: JSON `ping`, `1048576` bytes binary `gouri://`, plugin check)
 - [x] `bash scripts/gate3.sh` — PASS (`smoke-app --hold 3s`, `osascript`/`screencapture` `/tmp/gouri-gate3.png`, clean exit)
-- [ ] Conditional JS/TS checks (`node --test js/@gouri-apps/tauri-compat/test.mjs`, `tsc --noEmit -p examples/tauri-legacy-fixture/tsconfig.json`) — <PASS or N/A if untouched>
+- [ ] Conditional JS/TS checks (`node --test js/@gouri-apps/tauri-compat/tests/*.test.mjs`, `tsc --noEmit -p examples/tauri-legacy-fixture/tsconfig.json`) — <PASS or N/A if untouched>
 ```
 
 ---
@@ -216,7 +216,7 @@ bash scripts/gate3.sh
 If `pkg/migrate`, `cmd/gouri`, `js/@gouri-apps/*`, or `examples/tauri-legacy-fixture` are modified in the diff, also run:
 
 ```sh
-node --test js/@gouri-apps/tauri-compat/test.mjs
+node --test js/@gouri-apps/tauri-compat/tests/*.test.mjs
 npx -y -p typescript tsc --noEmit -p examples/tauri-legacy-fixture/tsconfig.json
 ```
 

@@ -1,0 +1,6 @@
+{
+ "module": "@tauri-apps/api/webviewWindow",
+ "exports": {
+  "WebviewWindow.prototype.setBackgroundColor": "no Gouri backend command yet"
+ }
+}

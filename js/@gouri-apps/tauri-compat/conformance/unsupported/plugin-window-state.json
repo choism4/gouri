@@ -1,0 +1,6 @@
+{
+ "module": "@tauri-apps/plugin-window-state",
+ "exports": {
+  "StateFlags.DECORATIONS": "owned by the window-state lane; DECORATIONS flag not implemented in pkg/plugin/window_state"
+ }
+}

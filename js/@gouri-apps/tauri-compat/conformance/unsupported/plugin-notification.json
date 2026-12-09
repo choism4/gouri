@@ -1,0 +1,20 @@
+{
+ "module": "@tauri-apps/plugin-notification",
+ "exports": {
+  "Importance": "no Gouri backend command yet",
+  "Schedule": "no Gouri backend command yet",
+  "ScheduleEvery": "no Gouri backend command yet",
+  "Visibility": "no Gouri backend command yet",
+  "active": "no Gouri backend command yet",
+  "cancel": "no Gouri backend command yet",
+  "cancelAll": "no Gouri backend command yet",
+  "channels": "no Gouri backend command yet",
+  "createChannel": "no Gouri backend command yet",
+  "onNotificationReceived": "no Gouri backend command yet",
+  "pending": "no Gouri backend command yet",
+  "registerActionTypes": "no Gouri backend command yet",
+  "removeActive": "no Gouri backend command yet",
+  "removeAllActive": "no Gouri backend command yet",
+  "removeChannel": "no Gouri backend command yet"
+ }
+}

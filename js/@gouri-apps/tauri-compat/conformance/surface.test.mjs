@@ -6,9 +6,11 @@
 // must exist in the compat module the alias table maps it to, with the same
 // kind (function, class with its methods/accessors/statics, enum with its
 // members, const). Modules with no compat implementation and individual
-// exports Gouri does not provide must be named in unsupported.json with a
-// reason; an entry there that the compat module does provide is stale and
-// fails too, so the list only ever shrinks.
+// exports Gouri does not provide must be named, with a reason, in
+// unsupported/<slug>.json, one file per upstream module (the slug is the
+// module name without @tauri-apps/, with / as -). An entry there that the
+// compat module does provide is stale and fails too, so the lists only ever
+// shrink.
 //
 // The alias table (upstream module -> compat file) is passed in by the Go
 // test (pkg/migrate TestTauriAPISurfaceConformance) via GOURI_COMPAT_ALIASES
@@ -23,7 +25,29 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const compatDir = path.dirname(here);
 const surface = JSON.parse(fs.readFileSync(path.join(here, 'tauri-api-surface.json'), 'utf8'));
-const unsupported = JSON.parse(fs.readFileSync(path.join(here, 'unsupported.json'), 'utf8'));
+const unsupportedFileOf = (moduleName) => `unsupported/${moduleName.replace('@tauri-apps/', '').replaceAll('/', '-')}.json`;
+// One file per module keeps two changes to different modules from touching
+// the same file.
+const unsupported = { modules: {}, exports: {} };
+for (const name of fs.readdirSync(path.join(here, 'unsupported')).sort()) {
+  const rel = `unsupported/${name}`;
+  const entry = JSON.parse(fs.readFileSync(path.join(here, rel), 'utf8'));
+  const keys = Object.keys(entry).sort().join(',');
+  if (typeof entry.module !== 'string' || (keys !== 'module,unsupported' && keys !== 'exports,module')) {
+    throw new Error(`${rel} must be {"module", "unsupported": reason} or {"module", "exports": {...}}`);
+  }
+  if (unsupportedFileOf(entry.module) !== rel) {
+    throw new Error(`${rel} names ${entry.module}; its file must be ${unsupportedFileOf(entry.module)}`);
+  }
+  if ('unsupported' in entry) {
+    unsupported.modules[entry.module] = entry.unsupported;
+  } else {
+    if (Object.keys(entry.exports).length === 0) {
+      throw new Error(`${rel} lists no exports; delete the file instead`);
+    }
+    unsupported.exports[entry.module] = entry.exports;
+  }
+}
 
 const aliasEnv = process.env.GOURI_COMPAT_ALIASES;
 if (!aliasEnv) {
@@ -94,7 +118,7 @@ function checkExport(name, spec, value) {
   return problems;
 }
 
-// Expands an export spec into the individual member ids that unsupported.json
+// Expands an export spec into the individual member ids that unsupported/*.json
 // may name: "Name", "Name.prototype.method", "Name.static", "Enum.Member".
 function memberIds(name, spec) {
   const ids = [name];
@@ -116,10 +140,10 @@ for (const [moduleName, exports] of Object.entries(surface.modules)) {
     const skipModule = unsupported.modules[moduleName];
     const file = aliases[moduleName];
     if (skipModule) {
-      assert.equal(file, undefined, `${moduleName} is listed as unsupported (${skipModule}) but has a compat alias to ${file}; remove it from unsupported.json`);
+      assert.equal(file, undefined, `${moduleName} is listed as unsupported (${skipModule}) but has a compat alias to ${file}; remove it from ${unsupportedFileOf(moduleName)}`);
       return;
     }
-    assert.ok(file, `${moduleName} has no compat alias and is not listed in unsupported.json`);
+    assert.ok(file, `${moduleName} has no compat alias and is not listed in ${unsupportedFileOf(moduleName)}`);
     const mod = await import(pathToFileURL(path.join(compatDir, file)).href);
     const allowed = unsupported.exports[moduleName] ?? {};
     const problems = [];
@@ -133,12 +157,12 @@ for (const [moduleName, exports] of Object.entries(surface.modules)) {
       }
     }
     for (const id of Object.keys(allowed)) {
-      assert.ok(known.has(id), `unsupported.json names ${moduleName} ${id}, which upstream does not export`);
+      assert.ok(known.has(id), `${unsupportedFileOf(moduleName)} names ${moduleName} ${id}, which upstream does not export`);
       const [name, ...rest] = id.split('.');
       const spec = exports[name];
       const value = mod[name];
       const stillMissing = checkExport(name, spec, value).some((p) => problemId(p) === id || (rest.length === 0 && problemId(p) === name));
-      assert.ok(stillMissing, `${moduleName} ${id} is listed as unsupported but the compat module provides it; remove it from unsupported.json`);
+      assert.ok(stillMissing, `${moduleName} ${id} is listed as unsupported but the compat module provides it; remove it from ${unsupportedFileOf(moduleName)}`);
     }
     assert.deepEqual(problems, [], `${moduleName} (${file}) diverges from upstream:\n  ${problems.join('\n  ')}`);
   });
@@ -148,4 +172,9 @@ test('every compat alias targets a module the upstream surface lists', () => {
   const extra = Object.keys(aliases).filter((m) => !(m in surface.modules));
   // @tauri-apps/plugin-clipboard is a legacy v1-era name kept for migrated imports.
   assert.deepEqual(extra.filter((m) => m !== '@tauri-apps/plugin-clipboard'), []);
+});
+
+test('every unsupported/*.json file names a module the upstream surface lists', () => {
+  const listed = [...Object.keys(unsupported.modules), ...Object.keys(unsupported.exports)];
+  assert.deepEqual(listed.filter((m) => !(m in surface.modules)), []);
 });

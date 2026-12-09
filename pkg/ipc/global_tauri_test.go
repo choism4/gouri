@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"unsafe"
 
 	"github.com/choism4/gouri/internal/jsbundle"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -19,25 +20,28 @@ func bundleGlobalTauri(t *testing.T) string {
 	for _, n := range ipc.GlobalTauriNamespaces {
 		ns = append(ns, jsbundle.Namespace{Key: n.Key, Module: n.Module, Plugin: n.Plugin})
 	}
-	out, err := jsbundle.Bundle(compatDir, ns)
+	out, err := jsbundle.Bundle(os.DirFS(compatDir), ns)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return out
 }
 
-// The embedded window.__TAURI__ script must be the bundle of the current
-// compat sources, so the global API never drifts from the module API.
-func TestGlobalTauriScriptIsGenerated(t *testing.T) {
+// window.__TAURI__ is the bundle of the canonical compat sources (the
+// embedded copy is kept identical by pkg/migrate), it is the same on every
+// call, and bundling is deterministic, so every process builds the same
+// script.
+func TestGlobalTauriScriptIsTheCompatBundle(t *testing.T) {
 	want := bundleGlobalTauri(t)
-	if os.Getenv("GOURI_UPDATE_GLOBAL_TAURI") == "1" {
-		if err := os.WriteFile(filepath.Join(".", "global_tauri.js"), []byte(want), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		t.Skip("rewrote global_tauri.js; rebuild to embed it")
+	if got := ipc.GlobalTauriScript(); got != want {
+		t.Fatal("window.__TAURI__ differs from the bundle of js/@gouri-apps/tauri-compat; is pkg/migrate/compat_assets out of sync?")
 	}
-	if ipc.GlobalTauriScript() != want {
-		t.Fatal("pkg/ipc/global_tauri.js is stale; regenerate with GOURI_UPDATE_GLOBAL_TAURI=1 go test -run TestGlobalTauriScriptIsGenerated ./pkg/ipc")
+	if again := bundleGlobalTauri(t); again != want {
+		t.Fatal("bundling the compat sources twice gave different scripts")
+	}
+	first := ipc.GlobalTauriScript()
+	if second := ipc.GlobalTauriScript(); unsafe.StringData(first) != unsafe.StringData(second) {
+		t.Fatal("GlobalTauriScript rebuilt the script instead of reusing it")
 	}
 }
 

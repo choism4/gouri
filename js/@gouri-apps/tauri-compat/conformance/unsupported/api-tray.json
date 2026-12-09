@@ -1,0 +1,11 @@
+{
+ "module": "@tauri-apps/api/tray",
+ "exports": {
+  "TrayIcon.prototype.setIconTemplated": "no Gouri backend command yet",
+  "TrayIcon.prototype.setIconWithAsTemplate": "no Gouri backend command yet",
+  "TrayIcon.prototype.setNativeIcon": "no Gouri backend command yet",
+  "TrayIcon.prototype.setShowMenuOnRightClick": "no Gouri backend command yet",
+  "TrayIcon.prototype.setTempDirPath": "no Gouri backend command yet",
+  "TrayIcon.prototype.showMenu": "no Gouri backend command yet"
+ }
+}

@@ -12,7 +12,7 @@ import (
 // (js/@gouri-apps/tauri-compat/conformance/surface.test.mjs) against the
 // compat modules that TauriCompatAliases maps each upstream module to. It
 // fails on any upstream export that is missing or has a different kind,
-// unless conformance/unsupported.json names it with a reason.
+// unless conformance/unsupported/<slug>.json names it with a reason.
 func TestTauriAPISurfaceConformance(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

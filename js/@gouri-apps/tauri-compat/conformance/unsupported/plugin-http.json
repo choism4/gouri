@@ -1,0 +1,4 @@
+{
+ "module": "@tauri-apps/plugin-http",
+ "unsupported": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub"
+}

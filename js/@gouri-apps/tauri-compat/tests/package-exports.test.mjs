@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import * as compatRoot from '@gouri-apps/tauri-compat';
+import { TauriEvent } from '@gouri-apps/tauri-compat/event';
+import { writeText as writeClipboardText } from '@gouri-apps/tauri-compat/plugin-clipboard';
+import * as clipboardManager from '@gouri-apps/tauri-compat/plugin-clipboard-manager';
+
+test('package root and subpath exports resolve cleanly', async () => {
+  assert.equal(typeof compatRoot.invoke, 'function');
+  assert.equal(typeof compatRoot.listen, 'function');
+  assert.equal(typeof compatRoot.core.invoke, 'function');
+  assert.equal(typeof compatRoot.event.emit, 'function');
+  assert.equal(typeof compatRoot.window.getCurrentWindow, 'function');
+  assert.equal(typeof compatRoot.webviewWindow.getCurrentWebviewWindow, 'function');
+  assert.equal(typeof compatRoot.webview.getCurrentWebview, 'function');
+  assert.equal(typeof compatRoot.app.getVersion, 'function');
+  assert.equal(typeof compatRoot.path.sep, 'function');
+  assert.equal(typeof compatRoot.dialog.open, 'function');
+  assert.equal(typeof compatRoot.tray.TrayIcon, 'function');
+  assert.equal(typeof compatRoot.menu.Menu, 'function');
+  assert.equal(typeof compatRoot.globalShortcut.register, 'function');
+  assert.equal(typeof compatRoot.autostart.enable, 'function');
+  assert.equal(typeof compatRoot.windowState.saveWindowState, 'function');
+  assert.equal(typeof compatRoot.deepLink.getCurrent, 'function');
+  assert.equal(typeof compatRoot.dialog.ask, 'function');
+  assert.equal(typeof compatRoot.dialog.message, 'function');
+  assert.equal(typeof compatRoot.dialog.confirm, 'function');
+  assert.equal(typeof compatRoot.opener.openUrl, 'function');
+  assert.equal(typeof compatRoot.opener.openPath, 'function');
+  assert.equal(typeof compatRoot.opener.revealItemInDir, 'function');
+  assert.equal(typeof compatRoot.fs.readTextFile, 'function');
+  assert.equal(typeof compatRoot.clipboard.writeText, 'function');
+  assert.equal(typeof compatRoot.shell.open, 'function');
+  assert.equal(typeof compatRoot.process.relaunch, 'function');
+  assert.equal(typeof compatRoot.updater.check, 'function');
+  assert.equal(compatRoot.TauriEvent, TauriEvent);
+  assert.equal(typeof clipboardManager.writeText, 'function');
+  assert.equal(typeof clipboardManager.readText, 'function');
+  assert.equal(clipboardManager.writeText, writeClipboardText);
+});
