@@ -183,10 +183,12 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"security":        {Children: keys("csp")},
 	}},
 	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
-		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription"), map[string]*tauriKeySpec{
+		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license"), map[string]*tauriKeySpec{
 		"macOS": tauriMacOSBundleSpec,
 		"linux": {Children: map[string]*tauriKeySpec{
-			"deb": {Children: keys("depends", "recommends", "section", "priority")},
+			"deb": {Children: keys("depends", "recommends", "section", "priority", "desktopTemplate")},
+			"rpm": {Children: keys("depends", "recommends", "provides", "conflicts", "obsoletes", "release", "epoch", "files",
+				"desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript", "compression")},
 		}},
 		"windows": {Children: map[string]*tauriKeySpec{
 			"wix":  {Children: keys("upgradeCode")},

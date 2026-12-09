@@ -65,7 +65,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&upd.baseURL, "updater-base-url", "", "URL the updater artifacts will be served from; writes latest.json with their download URLs and signatures (needs bundle.createUpdaterArtifacts)")
 	fs.StringVar(&upd.manifestPath, "updater-manifest", "", "Path of the update manifest to write or merge into (defaults to <out>/latest.json)")
 	fs.StringVar(&upd.notes, "updater-notes", "", "Release notes for the update manifest")
-	bundles := fs.String("bundles", "", "Comma-separated installers to build, overriding bundle.targets: all, app, dmg (macOS), deb, appimage (Linux), nsis, msi (Windows)")
+	bundles := fs.String("bundles", "", "Comma-separated installers to build, overriding bundle.targets: all, app, dmg (macOS), deb, rpm, appimage (Linux), nsis, msi (Windows)")
 	noBundle := fs.Bool("no-bundle", false, "Build only the app bundle or folder, skipping bundle.targets installers")
 	var configOverrides configFlag
 	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
@@ -147,10 +147,6 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		installers, err := resolveInstallerTargets(cfg, *bundles, *noBundle, goos)
 		if err != nil {
 			return err
-		}
-		if goos == "linux" && !*noBundle && (hasTarget(cfg.Bundle.Targets, "all") || hasTarget(strings.Split(*bundles, ","), "all")) {
-			// tauri-bundler's "all" also builds an .rpm on Linux; say so instead of dropping it.
-			fmt.Fprintln(stderr, "gouri build: note: bundle.targets \"all\" builds deb and appimage on Linux; gouri does not build rpm packages")
 		}
 		popts := platformBuildOpts{jsonOut: *jsonOut, installers: installers, updater: upd}
 		switch goos {
