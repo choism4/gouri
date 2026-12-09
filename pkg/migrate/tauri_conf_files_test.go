@@ -206,7 +206,19 @@ func TestRunRebasesPathsHooksAndResourcesOntoOutputDir(t *testing.T) {
   "bundle": {
     "icon": ["icons/icon.png"],
     "resources": ["assets/*", "data/config.json", "../shared/lib.txt"],
-    "macOS": { "entitlements": "Entitlements.plist" }
+    "macOS": { "entitlements": "Entitlements.plist" },
+    "licenseFile": "LICENSE",
+    "windows": {
+      "allowDowngrades": false,
+      "minimumWebview2Version": "110.0.1531.0",
+      "webviewInstallMode": { "type": "embedBootstrapper", "silent": false },
+      "nsis": {
+        "installMode": "both", "languages": ["English", "Korean"], "displayLanguageSelector": true,
+        "customLanguageFiles": { "Korean": "nsis/ko.nsh" }, "compression": "bzip2", "startMenuFolder": "Tools",
+        "installerHooks": "nsis/hooks.nsh", "headerImage": "nsis/header.bmp", "installerIcon": "icons/setup.ico",
+        "template": "nsis/installer.nsi", "installerTarget": "x86-unicode"
+      }
+    }
   }
 }`)
 	outDir := filepath.Join(root, "apps", "desktop")
@@ -229,6 +241,23 @@ func TestRunRebasesPathsHooksAndResourcesOntoOutputDir(t *testing.T) {
 	}
 	if got := rep.Config.Bundle.MacOS.Entitlements; got != "../../src-tauri/Entitlements.plist" {
 		t.Errorf("entitlements = %q", got)
+	}
+	if got := rep.Config.Bundle.LicenseFile; got != "../../src-tauri/LICENSE" {
+		t.Errorf("licenseFile = %q", got)
+	}
+	if w := rep.Config.Bundle.Windows; w == nil || w.AllowDowngrades == nil || *w.AllowDowngrades || w.MinimumWebview2Version != "110.0.1531.0" ||
+		w.WebviewInstallMode == nil || w.WebviewInstallMode.Type != "embedBootstrapper" || w.WebviewInstallMode.Silent == nil || *w.WebviewInstallMode.Silent {
+		t.Errorf("bundle.windows = %+v", w)
+	} else if n := w.NSIS; n == nil || n.InstallMode != "both" || strings.Join(n.Languages, ",") != "English,Korean" || !n.DisplayLanguageSelector ||
+		n.CustomLanguageFiles["Korean"] != "../../src-tauri/nsis/ko.nsh" || n.Compression != "bzip2" || n.StartMenuFolder != "Tools" ||
+		n.InstallerHooks != "../../src-tauri/nsis/hooks.nsh" || n.HeaderImage != "../../src-tauri/nsis/header.bmp" ||
+		n.InstallerIcon != "../../src-tauri/icons/setup.ico" || n.Template != "../../src-tauri/nsis/installer.nsi" || n.InstallerTarget != "x86-unicode" {
+		t.Errorf("bundle.windows.nsis = %+v", n)
+	}
+	for _, w := range rep.Warnings {
+		if strings.Contains(w, "bundle.") {
+			t.Errorf("unexpected warning: %s", w)
+		}
 	}
 	// Sorted by source (core encodes source->dest maps in key order).
 	wantRes := core.BundleResources{
@@ -350,11 +379,11 @@ func TestTranslateBundleTargetsAndInstallerMetadata(t *testing.T) {
 		t.Fatalf("gouri.conf.json round trip: %v %+v", err, back.Bundle)
 	}
 	// Other bundle.windows keys are still reported, and add no empty windows object.
-	other, otherBytes, otherWarnings, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"windows":{"nsis":{"compression":"zlib"}}}}`), "pkg")
+	other, otherBytes, otherWarnings, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"windows":{"timestampUrl":"http://timestamp.example"}}}`), "pkg")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other.Bundle.Windows != nil || strings.Contains(string(otherBytes), `"windows": {}`) || !strings.Contains(strings.Join(otherWarnings, "\n"), "bundle.windows.nsis.compression") {
+	if other.Bundle.Windows != nil || strings.Contains(string(otherBytes), `"windows": {}`) || !strings.Contains(strings.Join(otherWarnings, "\n"), "bundle.windows.timestampUrl") {
 		t.Fatalf("untranslated bundle.windows: %+v %v", other.Bundle.Windows, otherWarnings)
 	}
 	// A target Gouri does not build is an error, not a silent drop.

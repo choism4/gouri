@@ -124,20 +124,47 @@ type BundleConfig struct {
 	// Publisher, Homepage, Copyright, ShortDescription and LongDescription fill installer
 	// metadata the way tauri-bundler does (deb Maintainer/Description, NSIS and MSI
 	// publisher, Add/Remove Programs links).
-	Publisher        string               `json:"publisher,omitempty"`
-	Homepage         string               `json:"homepage,omitempty"`
-	Copyright        string               `json:"copyright,omitempty"`
-	ShortDescription string               `json:"shortDescription,omitempty"`
-	LongDescription  string               `json:"longDescription,omitempty"`
-	Linux            *LinuxBundleConfig   `json:"linux,omitempty"`
-	Windows          *WindowsBundleConfig `json:"windows,omitempty"`
+	Publisher        string `json:"publisher,omitempty"`
+	Homepage         string `json:"homepage,omitempty"`
+	Copyright        string `json:"copyright,omitempty"`
+	ShortDescription string `json:"shortDescription,omitempty"`
+	LongDescription  string `json:"longDescription,omitempty"`
+	// LicenseFile is bundle.licenseFile, shown on the NSIS installer's license page.
+	LicenseFile string               `json:"licenseFile,omitempty"`
+	Linux       *LinuxBundleConfig   `json:"linux,omitempty"`
+	Windows     *WindowsBundleConfig `json:"windows,omitempty"`
 }
 
 // WindowsBundleConfig is bundle.windows.
 type WindowsBundleConfig struct {
 	Wix  *WixConfig  `json:"wix,omitempty"`
 	NSIS *NSISConfig `json:"nsis,omitempty"`
+	// WebviewInstallMode is how the installers make sure the WebView2 runtime is
+	// present; unset is {"type": "downloadBootstrapper", "silent": true}, like Tauri.
+	WebviewInstallMode *WebviewInstallMode `json:"webviewInstallMode,omitempty"`
+	// MinimumWebview2Version makes the NSIS installer update an older WebView2 runtime.
+	MinimumWebview2Version string `json:"minimumWebview2Version,omitempty"`
+	// AllowDowngrades lets an installer replace a newer installed version; unset is true.
+	AllowDowngrades *bool `json:"allowDowngrades,omitempty"`
 }
+
+// WebviewInstallMode is tauri-utils' WebviewInstallMode: {"type": "skip"},
+// {"type": "downloadBootstrapper"|"embedBootstrapper"|"offlineInstaller", "silent": b}.
+// tauri-bundler's {"type": "fixedRuntime", "path": ...} is rejected by gouri build.
+type WebviewInstallMode struct {
+	Type   string `json:"type"`
+	Silent *bool  `json:"silent,omitempty"`
+	Path   string `json:"path,omitempty"`
+}
+
+// WebView2 install modes.
+const (
+	WebviewInstallSkip                 = "skip"
+	WebviewInstallDownloadBootstrapper = "downloadBootstrapper"
+	WebviewInstallEmbedBootstrapper    = "embedBootstrapper"
+	WebviewInstallOfflineInstaller     = "offlineInstaller"
+	WebviewInstallFixedRuntime         = "fixedRuntime"
+)
 
 // WixConfig is bundle.windows.wix. UpgradeCode replaces the GUID tauri-bundler derives
 // from productName, so a renamed product still upgrades its earlier MSI installs.
@@ -145,10 +172,36 @@ type WixConfig struct {
 	UpgradeCode string `json:"upgradeCode,omitempty"`
 }
 
-// NSISConfig is bundle.windows.nsis. InstallMode is "currentUser" (the default) or
-// "perMachine"; tauri-bundler's "both" needs its install-mode page and is rejected.
+// NSISConfig is bundle.windows.nsis, with tauri-utils' NsisConfig fields. gouri build
+// renders tauri-bundler's installer.nsi (or Template) with them; paths are relative to the
+// app directory.
 type NSISConfig struct {
+	// Template is a custom handlebars .nsi template using tauri-bundler's variables.
+	Template string `json:"template,omitempty"`
+	// InstallerTarget is "x86-unicode" (the default), "x86-ansi" or "amd64-unicode".
+	InstallerTarget        string `json:"installerTarget,omitempty"`
+	HeaderImage            string `json:"headerImage,omitempty"`
+	SidebarImage           string `json:"sidebarImage,omitempty"`
+	InstallerIcon          string `json:"installerIcon,omitempty"`
+	UninstallerIcon        string `json:"uninstallerIcon,omitempty"`
+	UninstallerHeaderImage string `json:"uninstallerHeaderImage,omitempty"`
+	// InstallMode is "currentUser" (the default), "perMachine" or "both" (the user picks
+	// on an install-mode page; silent installs take /ALLUSERS or /CURRENTUSER).
 	InstallMode string `json:"installMode,omitempty"`
+	// Languages are NSIS language names; unset is ["English"].
+	Languages []string `json:"languages,omitempty"`
+	// CustomLanguageFiles maps a language to an .nsh file with tauri-bundler's messages.
+	CustomLanguageFiles     map[string]string `json:"customLanguageFiles,omitempty"`
+	DisplayLanguageSelector bool              `json:"displayLanguageSelector,omitempty"`
+	// Compression is "lzma" (the default), "zlib", "bzip2" or "none".
+	Compression     string `json:"compression,omitempty"`
+	StartMenuFolder string `json:"startMenuFolder,omitempty"`
+	// InstallerHooks is an .nsh file defining NSIS_HOOK_PREINSTALL, NSIS_HOOK_POSTINSTALL,
+	// NSIS_HOOK_PREUNINSTALL, NSIS_HOOK_POSTUNINSTALL or NSIS_HOOK_PREFINISHPAGE macros.
+	InstallerHooks string `json:"installerHooks,omitempty"`
+	// MinimumWebview2Version is the deprecated spelling of
+	// bundle.windows.minimumWebview2Version.
+	MinimumWebview2Version string `json:"minimumWebview2Version,omitempty"`
 }
 
 // NSIS install modes.

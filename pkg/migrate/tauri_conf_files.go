@@ -183,15 +183,17 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"security":        {Children: keys("csp")},
 	}},
 	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
-		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription"), map[string]*tauriKeySpec{
+		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "licenseFile"), map[string]*tauriKeySpec{
 		"macOS": tauriMacOSBundleSpec,
 		"linux": {Children: map[string]*tauriKeySpec{
 			"deb": {Children: keys("depends", "recommends", "section", "priority")},
 		}},
-		"windows": {Children: map[string]*tauriKeySpec{
-			"wix":  {Children: keys("upgradeCode")},
-			"nsis": {Children: keys("installMode")},
-		}},
+		"windows": {Children: withChildren(keys("webviewInstallMode", "minimumWebview2Version", "allowDowngrades"), map[string]*tauriKeySpec{
+			"wix": {Children: keys("upgradeCode")},
+			"nsis": {Children: keys("template", "installerTarget", "headerImage", "sidebarImage", "installerIcon", "uninstallerIcon",
+				"uninstallerHeaderImage", "installMode", "languages", "customLanguageFiles", "displayLanguageSelector", "compression",
+				"startMenuFolder", "installerHooks", "minimumWebview2Version")},
+		})},
 	})},
 	"plugins": {Children: map[string]*tauriKeySpec{
 		"updater":   tauriUpdaterSpec,
