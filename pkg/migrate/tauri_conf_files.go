@@ -186,7 +186,8 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription"), map[string]*tauriKeySpec{
 		"macOS": tauriMacOSBundleSpec,
 		"linux": {Children: map[string]*tauriKeySpec{
-			"deb": {Children: keys("depends", "recommends", "section", "priority")},
+			"deb":      {Children: keys("depends", "recommends", "section", "priority")},
+			"appimage": {Children: keys("bundleMediaFramework", "files")},
 		}},
 		"windows": {Children: map[string]*tauriKeySpec{
 			"wix":  {Children: keys("upgradeCode")},

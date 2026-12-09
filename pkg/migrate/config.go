@@ -664,7 +664,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Copyright:              bundleMeta.Copyright,
 			ShortDescription:       bundleMeta.ShortDescription,
 			LongDescription:        bundleMeta.LongDescription,
-			Linux:                  bundleMeta.Linux,
+			Linux:                  tctx.rebaseLinuxBundle(bundleMeta.Linux),
 			Windows:                bundleMeta.Windows,
 		},
 		Plugins: pluginsCfg,
@@ -1468,6 +1468,22 @@ func tauriResourceDest(src string) string {
 		return strings.Join(segs[:globAt], "/") + "/"
 	}
 	return strings.Join(segs, "/")
+}
+
+// rebaseLinuxBundle rebases bundle.linux.appimage.files sources, which Tauri resolves
+// from src-tauri, onto the Gouri app directory.
+func (c translateContext) rebaseLinuxBundle(l *core.LinuxBundleConfig) *core.LinuxBundleConfig {
+	if l == nil || l.AppImage == nil || len(l.AppImage.Files) == 0 {
+		return l
+	}
+	out := *l
+	ai := *l.AppImage
+	ai.Files = make(map[string]string, len(l.AppImage.Files))
+	for dst, src := range l.AppImage.Files {
+		ai.Files[dst] = c.rebase(src)
+	}
+	out.AppImage = &ai
+	return &out
 }
 
 // windowsBundleOrNil drops a bundle.windows that sets none of the keys Gouri translates, so

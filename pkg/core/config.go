@@ -160,7 +160,18 @@ const (
 
 // LinuxBundleConfig is bundle.linux.
 type LinuxBundleConfig struct {
-	Deb *DebConfig `json:"deb,omitempty"`
+	Deb      *DebConfig      `json:"deb,omitempty"`
+	AppImage *AppImageConfig `json:"appimage,omitempty"`
+}
+
+// AppImageConfig is bundle.linux.appimage. The AppImage always carries the build host's
+// GTK 3 and WebKitGTK, like tauri-bundler.
+type AppImageConfig struct {
+	// BundleMediaFramework also bundles GStreamer and its plugins, for audio and video.
+	BundleMediaFramework bool `json:"bundleMediaFramework,omitempty"`
+	// Files maps a path inside the AppImage to a file or directory, relative to the app
+	// directory, copied there.
+	Files map[string]string `json:"files,omitempty"`
 }
 
 // DebConfig is bundle.linux.deb: extra control fields for the .deb package.

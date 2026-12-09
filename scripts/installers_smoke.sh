@@ -62,6 +62,8 @@ b["resources"] = {"res/hello.txt": "data/hello.txt"}
 b["createUpdaterArtifacts"] = True
 b["publisher"] = "Example Co"
 b["shortDescription"] = "Installer smoke test"
+# bundle.linux.appimage.files: an extra file placed in the AppImage (Tauri semantics).
+b.setdefault("linux", {})["appimage"] = {"files": {"/usr/share/inst-demo/extra.txt": "res/hello.txt"}}
 cfg.setdefault("plugins", {})["updater"] = {"pubkey": pubkey, "endpoints": ["https://dl.example.com/latest.json"]}
 json.dump(cfg, open(path, "w"), indent=2)
 
@@ -169,13 +171,28 @@ linux)
 
   echo "==> AppImage: extract, run extracted, extract-and-run"
   (cd "$WORK" && "$APPIMAGE" --appimage-extract >/dev/null)
-  for f in AppRun "$BIN.desktop" "usr/bin/$BIN" "usr/lib/$PRODUCT/data/hello.txt"; do
+  for f in AppRun "$BIN.desktop" "usr/bin/$BIN" "usr/lib/$PRODUCT/data/hello.txt" usr/share/inst-demo/extra.txt \
+    usr/lib/libgtk-3.so.0 usr/lib/libwebkit2gtk-4.1.so.0 usr/lib/gtk-3.0 usr/share/glib-2.0/schemas; do
     [ -e "$WORK/squashfs-root/$f" ] || fail "AppImage lacks $f"
   done
+  ls "$WORK"/squashfs-root/usr/lib/*/webkit2gtk-4.1/WebKitWebProcess >/dev/null || fail "AppImage lacks WebKitWebProcess"
+  echo "   AppImage carries $(find "$WORK/squashfs-root/usr/lib" -name '*.so*' | wc -l) libraries, $(du -sh "$APPIMAGE" | cut -f1)"
   probe_ok "$WORK/squashfs-root/AppRun"
   case "$PROBE_DIR" in "$WORK/squashfs-root/usr/lib/$PRODUCT/data/hello.txt") ;; *) fail "AppImage resource_dir: $PROBE_DIR" ;; esac
   APPIMAGE_EXTRACT_AND_RUN=1 probe_ok "$APPIMAGE"
   if [ "$GUI" = 1 ]; then APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a "$APPIMAGE" --smoke-test; fi
+  if [ "$GUI" = 1 ] && [ -n "${GOURI_APPIMAGE_CLEAN_IMAGE:-}" ]; then
+    # An AppImage runs on distributions with the build host's glibc or newer (as Tauri's
+    # does), so "host-release" means the official image of the build host's own release.
+    if [ "$GOURI_APPIMAGE_CLEAN_IMAGE" = host-release ]; then
+      GOURI_APPIMAGE_CLEAN_IMAGE="$(. /etc/os-release && echo "$ID:$VERSION_ID")"
+    fi
+    echo "==> AppImage: launch in a clean $GOURI_APPIMAGE_CLEAN_IMAGE container without GTK or WebKitGTK"
+    cp "$APPIMAGE" "$WORK/clean.AppImage"
+    docker run --rm -v "$WORK:/w:ro" -v "$REPO_ROOT/scripts/appimage_clean_launch.sh:/launch.sh:ro" \
+      -v "$REPO_ROOT/cmd/gouri/appimage_excludelist.txt:/excludelist:ro" -e GOURI_SMOKE_TIMEOUT \
+      "$GOURI_APPIMAGE_CLEAN_IMAGE" bash /launch.sh /w/clean.AppImage /excludelist
+  fi
   ;;
 
 windows)
