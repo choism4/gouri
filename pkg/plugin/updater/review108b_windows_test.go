@@ -295,3 +295,50 @@ func TestReview108bOpenByIDDiag(t *testing.T) {
 	_ = os.Remove(dir)
 	t.Error("review probe: see log")
 }
+
+// Does a FILE_ADD_FILE handle opened before the lock (the drop-then-lock design still
+// grants the user ADD_FILE until the lock) let a relative NtCreateFile add a child after it?
+func TestReview108bAddFileHandleAfterLock(t *testing.T) {
+	user := mustSID(t)
+	tok := filteredUserToken(t)
+	plain, f1, _ := securityDescriptor(stagingDirSDDL(user))
+	defer f1()
+	owSD, f2, _ := securityDescriptor("D:P(A;;" + userDirRights + ";;;" + user + ")(A;;" + userDirRights + ";;;OW)(A;;FRFX;;;SY)(A;;FRFX;;;BA)")
+	defer f2()
+	locked, f3, _ := securityDescriptor(lockedDirSDDL(user))
+	defer f3()
+	dir := filepath.Join(t.TempDir(), "addfile")
+	h, err := createDir(dir, plain, stagingDirAccess)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(h)
+	rvSetKernelObjSec.Call(uintptr(h), daclSecurityInformation|protectedDACLSecurityInformation, owSD)
+	var ah syscall.Handle
+	asFilteredUser(tok, func() {
+		p, _ := syscall.UTF16PtrFromString(dir)
+		ah, err = syscall.CreateFile(p, 0x2|0x20|0x00100000, 7, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS, 0)
+		t.Logf("pre-lock ADD_FILE open: err=%v", err)
+	})
+	r, _, _ := rvSetKernelObjSec.Call(uintptr(h), daclSecurityInformation|protectedDACLSecurityInformation, locked)
+	t.Logf("lock ok=%v", r != 0)
+	asFilteredUser(tok, func() {
+		nt, _ := syscall.UTF16FromString("version.dll")
+		name := unicodeString{Length: uint16(2 * (len(nt) - 1)), MaximumLength: uint16(2 * len(nt)), Buffer: &nt[0]}
+		oa := objectAttributes{RootDirectory: ah, ObjectName: &name, Attributes: objCaseInsensitive}
+		oa.Length = uint32(unsafe.Sizeof(oa))
+		var fh syscall.Handle
+		var iosb ioStatusBlock
+		st, _, _ := procNtCreateFile.Call(uintptr(unsafe.Pointer(&fh)), syscall.GENERIC_WRITE|0x00100000, uintptr(unsafe.Pointer(&oa)), uintptr(unsafe.Pointer(&iosb)), 0, syscall.FILE_ATTRIBUTE_NORMAL, 0, fileCreate, fileSyncIONonAlert|0x40, 0, 0)
+		t.Logf("relative create through pre-lock ADD_FILE handle after lock: status=%#x", st)
+		if st == 0 {
+			syscall.CloseHandle(fh)
+		}
+		werr := os.WriteFile(filepath.Join(dir, "by-path.dll"), []byte("x"), 0o600)
+		t.Logf("create by path after lock: %v", werr)
+	})
+	if ah != 0 {
+		syscall.CloseHandle(ah)
+	}
+	t.Error("review probe: see log")
+}
