@@ -22,10 +22,8 @@
    "supportsMultipleWindows": "no Gouri backend command yet"
   },
   "@tauri-apps/api/core": {
-   "PluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
    "Resource": "Gouri has no shared plugin:resources table; per-plugin close commands are gated as plugin:resources|close",
    "SERIALIZE_TO_IPC_FN": "compat serializes IPC args with toJSON only",
-   "addPluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
    "checkPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend",
    "requestPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend"
   },
@@ -132,23 +130,6 @@
    "startAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented",
    "stopAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented",
    "truncate": "no Gouri backend command yet"
-  },
-  "@tauri-apps/plugin-notification": {
-   "Importance": "no Gouri backend command yet",
-   "Schedule": "no Gouri backend command yet",
-   "ScheduleEvery": "no Gouri backend command yet",
-   "Visibility": "no Gouri backend command yet",
-   "active": "no Gouri backend command yet",
-   "cancel": "no Gouri backend command yet",
-   "cancelAll": "no Gouri backend command yet",
-   "channels": "no Gouri backend command yet",
-   "createChannel": "no Gouri backend command yet",
-   "onNotificationReceived": "no Gouri backend command yet",
-   "pending": "no Gouri backend command yet",
-   "registerActionTypes": "no Gouri backend command yet",
-   "removeActive": "no Gouri backend command yet",
-   "removeAllActive": "no Gouri backend command yet",
-   "removeChannel": "no Gouri backend command yet"
   },
   "@tauri-apps/plugin-shell": {
    "Command.sidecar": "Gouri has no sidecar (externalBin) support",
