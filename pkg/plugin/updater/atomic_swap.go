@@ -515,8 +515,9 @@ func verifiedPrivateCopy(cfg swapConfig, archivePath string) (path string, clean
 		cleanup()
 		return "", nil, err
 	}
-	// On Windows no process of the user can change the copy from here on.
-	if err := lockDir(dir); err != nil {
+	// On Windows no process of the user can change the copy from here on; it stays
+	// deletable so cleanup can remove it.
+	if err := lockDir(dir, true); err != nil {
 		cleanup()
 		return "", nil, err
 	}

@@ -144,7 +144,9 @@ func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, res
 		return fmt.Errorf("update artifact is %s, not an NSIS .exe, .msi or .zip", kind)
 	}
 
-	if err := lockDir(dir); err != nil {
+	// Not even deletable: with delete rights a file can be renamed, and one extracted
+	// file could replace another. The directory stays behind if the launch fails.
+	if err := lockDir(dir, false); err != nil {
 		return err
 	}
 

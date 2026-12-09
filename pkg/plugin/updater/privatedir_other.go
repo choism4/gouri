@@ -18,4 +18,4 @@ func privateDir(prefix string) (string, error) {
 }
 
 // lockDir is a no-op: the 0700 directory already keeps other users out.
-func lockDir(string) error { return nil }
+func lockDir(string, bool) error { return nil }
