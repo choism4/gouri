@@ -520,7 +520,7 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 				matchedRemoved[oldPath] = true
 				matchedAdded[newPath] = true
 				events = append(events, FSWatchEvent{
-					Type:  map[string]any{"modify": map[string]any{"kind": "name"}},
+					Type:  map[string]any{"modify": map[string]any{"kind": "rename", "mode": "both"}},
 					Paths: []string{oldPath, newPath},
 				})
 				break
@@ -544,7 +544,7 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 
 	for _, p := range modified {
 		events = append(events, FSWatchEvent{
-			Type:  map[string]any{"modify": map[string]any{"kind": "data"}},
+			Type:  map[string]any{"modify": map[string]any{"kind": "data", "mode": "any"}},
 			Paths: []string{p},
 		})
 	}

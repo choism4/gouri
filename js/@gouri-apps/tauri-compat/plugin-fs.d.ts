@@ -52,10 +52,46 @@ export interface WatchImmediateOptions {
 
 export type WatchEventKind =
   | 'any'
-  | 'other'
-  | { create: { kind: 'any' | 'file' | 'folder' | 'other' } }
-  | { modify: { kind: 'any' | 'data' | 'metadata' | 'name' | 'other' } }
-  | { remove: { kind: 'any' | 'file' | 'folder' | 'other' } };
+  | { access: WatchEventKindAccess }
+  | { create: WatchEventKindCreate }
+  | { modify: WatchEventKindModify }
+  | { remove: WatchEventKindRemove }
+  | 'other';
+
+export type WatchEventKindAccess =
+  | { kind: 'any' }
+  | { kind: 'close'; mode: 'any' | 'execute' | 'read' | 'write' | 'other' }
+  | { kind: 'open'; mode: 'any' | 'execute' | 'read' | 'write' | 'other' }
+  | { kind: 'other' };
+
+export type WatchEventKindCreate =
+  | { kind: 'any' }
+  | { kind: 'file' }
+  | { kind: 'folder' }
+  | { kind: 'other' };
+
+export type WatchEventKindModify =
+  | { kind: 'any' }
+  | { kind: 'data'; mode: 'any' | 'size' | 'content' | 'other' }
+  | {
+      kind: 'metadata';
+      mode:
+        | 'any'
+        | 'access-time'
+        | 'write-time'
+        | 'permissions'
+        | 'ownership'
+        | 'extended'
+        | 'other';
+    }
+  | { kind: 'rename'; mode: 'any' | 'to' | 'from' | 'both' | 'other' }
+  | { kind: 'other' };
+
+export type WatchEventKindRemove =
+  | { kind: 'any' }
+  | { kind: 'file' }
+  | { kind: 'folder' }
+  | { kind: 'other' };
 
 export interface WatchEvent {
   id?: number;

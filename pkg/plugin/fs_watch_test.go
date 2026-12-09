@@ -116,7 +116,7 @@ func TestFSWatchImmediateLifecycleEvents(t *testing.T) {
 		t.Fatalf("write modify: %v", err)
 	}
 	waitForEvent(t, evCh, 5*time.Second, func(ev plugin.FSWatchEvent) bool {
-		return strings.Contains(watchEventKind(ev), `"data"`) &&
+		return watchEventKind(ev) == `{"modify":{"kind":"data","mode":"any"}}` &&
 			len(ev.Paths) == 1 && strings.HasSuffix(ev.Paths[0], "note.txt")
 	})
 	drainUntilQuiet(t, evCh, 150*time.Millisecond, 5*time.Second)
@@ -127,7 +127,8 @@ func TestFSWatchImmediateLifecycleEvents(t *testing.T) {
 		t.Fatalf("rename: %v", err)
 	}
 	waitForEvent(t, evCh, 5*time.Second, func(ev plugin.FSWatchEvent) bool {
-		return strings.Contains(watchEventKind(ev), `"name"`) && len(ev.Paths) == 2
+		return watchEventKind(ev) == `{"modify":{"kind":"rename","mode":"both"}}` && len(ev.Paths) == 2 &&
+			strings.HasSuffix(ev.Paths[0], "note.txt") && strings.HasSuffix(ev.Paths[1], "note-renamed.txt")
 	})
 
 	// 4. Remove file.
