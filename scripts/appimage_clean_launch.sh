@@ -45,7 +45,7 @@ apt-get install -y -qq --no-install-recommends xvfb xauth fonts-dejavu-core font
   libgl1 libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri libgbm1 libdrm2 libharfbuzz0b libfreetype6 libfontconfig1 \
   libx11-6 libx11-xcb1 libxcb1 libxext6 libxrender1 libxi6 libxfixes3 libxdamage1 libxcomposite1 libxrandr2 \
   libxcursor1 libxinerama1 libxkbcommon0 libwayland-client0 libwayland-egl1 libwayland-cursor0 libasound2t64 \
-  libexpat1 libgpg-error0 libuuid1 >/dev/null
+  libexpat1 libfribidi0 libgpg-error0 libuuid1 >/dev/null
 no_gtk_webkit
 missing="$(missing_libs)"
 [ -z "$missing" ] || fail "libraries still missing on the desktop base: $missing"
