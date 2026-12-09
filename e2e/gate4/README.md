@@ -96,6 +96,25 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestSetClosableBlocksNativeClose` | close button click (macOS, Windows) or Alt+F4 (Linux) on a second window | with `setClosable(false)` no close is requested (macOS, Windows) or `_MOTIF_WM_HINTS` removes close, maximize and minimize (Linux: a window-manager hint, and tao emits every close request); after `setClosable(true)` the same input requests one; `is*()` getters match the `set*()` calls |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
+## Focus and retries
+
+Keyboard input goes only to a window that both the OS and its page
+(`document.hasFocus()`) report focused: `Foreground` waits for both, and
+`RequireFocused` restores focus once if another window took it on the runner.
+
+A scenario retries once, and only when the harness shows the input never
+reached the target:
+
+- `Drag`: the target never saw the drag enter (`osinput.ErrDragNotEntered`);
+  a drop always counts as reached.
+- `ClickFor`: the element's click handler never reported its event.
+- `RequireFocused`: focus was lost before keyboard input.
+
+A wrong payload, path list or position, or a missing drop after the drag
+entered, is never retried: those are runtime defects. Every retry prints a
+`gate4 retry:` line with its reason, the native focus and geometry, and the
+page's `hasFocus` and visibility, so a rising retry rate shows in the log.
+
 ## Coordinates
 
 Element positions come from the page (`getBoundingClientRect`) and are mapped

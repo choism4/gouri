@@ -105,10 +105,16 @@ func Path(in Injector, b Button, x0, y0, x1, y1 float64, steps int, pause time.D
 	return nil
 }
 
+// ErrDragNotEntered reports that DragAndDrop's ready condition never held: the
+// target never saw the drag, so the input did not reach it.
+var ErrDragNotEntered = errors.New("osinput: the drag never reached the target")
+
 // DragAndDrop performs a full press-move-release gesture with pauses tuned for
 // HTML5 drag-and-drop recognition. If ready is non-nil the pointer keeps
 // hovering over the target until ready reports true (or 5s pass) before the
-// button is released, so the drop lands after the page accepted the dragover.
+// button is released, so the drop lands after the page accepted the dragover;
+// when it never does, the gesture still completes and ErrDragNotEntered is
+// returned.
 func DragAndDrop(in Injector, x0, y0, x1, y1 float64, ready func() bool) error {
 	if err := in.Move(x0, y0); err != nil {
 		return err
@@ -126,13 +132,17 @@ func DragAndDrop(in Injector, x0, y0, x1, y1 float64, ready func() bool) error {
 		return err
 	}
 	deadline := time.Now().Add(5 * time.Second)
+	entered := ready == nil
 	for i := 0; ; i++ {
 		dx := float64(i%2) * 2
 		if err := in.Drag(Left, x1+dx, y1); err != nil {
 			return err
 		}
 		time.Sleep(60 * time.Millisecond)
-		if i >= 6 && (ready == nil || ready() || time.Now().After(deadline)) {
+		if i >= 6 && !entered {
+			entered = ready()
+		}
+		if i >= 6 && (entered || time.Now().After(deadline)) {
 			break
 		}
 	}
@@ -145,5 +155,8 @@ func DragAndDrop(in Injector, x0, y0, x1, y1 float64, ready func() bool) error {
 		return err
 	}
 	time.Sleep(200 * time.Millisecond)
+	if !entered {
+		return ErrDragNotEntered
+	}
 	return nil
 }
