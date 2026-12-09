@@ -75,15 +75,19 @@ func (a *App) retryLog(label, what, reason string) {
 // taken just before the attempt that reached the target; callers wait for
 // the drop and check it from that mark. entered(since) reports whether the
 // target saw the drag after since, and must hold once a drop arrived, so a
-// drop never counts as unreached. Only when the drag never entered the target
-// (the input did not reach it) is the gesture logged and retried once, after
-// prepare re-raises whatever the drag starts from. Anything the target does
-// wrong after the drag entered is left to the caller's checks.
-func (a *App) Drag(label, what string, x0, y0, x1, y1 float64, entered func(since int) bool, prepare func()) int {
+// drop never counts as unreached. started(since), when not nil, reports
+// whether the page saw the gesture begin (the press or dragstart): then the
+// input reached the page, and a drag that never entered fails instead of
+// being retried. Only when nothing reached the target is the gesture logged
+// and retried once, after prepare re-raises whatever the drag starts from.
+// Anything the target does wrong after the drag entered is left to the
+// caller's checks.
+func (a *App) Drag(label, what string, x0, y0, x1, y1 float64, entered, started func(since int) bool, prepare func()) int {
 	a.t.Helper()
 	since, err := dragWithRetry(a.Mark,
 		func(ready func() bool) error { return osinput.DragAndDrop(a.In, x0, y0, x1, y1, ready) },
-		entered,
+		entered, started,
+		func() { a.quiet(label) },
 		func(reason string) {
 			a.retryLog(label, what, reason)
 			if prepare != nil {
@@ -97,12 +101,33 @@ func (a *App) Drag(label, what string, x0, y0, x1, y1 float64, entered func(sinc
 	return since
 }
 
+// quietGap is how long window label must send nothing before a retry takes its
+// mark, so that a late observation of the first attempt lands before the
+// mark (where the first attempt's checks see it) and not in the retry's.
+const (
+	quietGap     = time.Second
+	quietGapWait = 5 * time.Second
+)
+
+// quiet waits until window label has sent no message for quietGap, or
+// quietGapWait passed.
+func (a *App) quiet(label string) {
+	deadline := time.Now().Add(quietGapWait)
+	for time.Now().Before(deadline) {
+		if _, ok := a.waitMsg(a.Mark(), func(m Msg) bool { return m.Label == label }, quietGap); !ok {
+			return
+		}
+	}
+}
+
 // dragWithRetry runs drag up to twice. Each attempt takes its own mark, and
-// its ready predicate only looks after that mark, so an observation the
-// first attempt caused can never make the second one count as reached. Only
-// osinput.ErrDragNotEntered on the first attempt leads to retry(reason) and
-// a second attempt; it returns the mark of the attempt that entered.
-func dragWithRetry(mark func() int, drag func(ready func() bool) error, entered func(since int) bool, retry func(reason string)) (int, error) {
+// its ready predicate only looks after that mark. After an unreached first
+// attempt it waits for quiet, then looks at the first attempt again: an enter
+// that arrived late means the drag did reach the target (its mark is
+// returned), and a gesture the page saw start (started) means the input
+// arrived, which fails without a retry. Only otherwise does retry(reason)
+// run and a second attempt follow.
+func dragWithRetry(mark func() int, drag func(ready func() bool) error, entered, started func(since int) bool, quiet func(), retry func(reason string)) (int, error) {
 	for attempt := 1; ; attempt++ {
 		since := mark()
 		err := drag(func() bool { return entered(since) })
@@ -111,6 +136,13 @@ func dragWithRetry(mark func() int, drag func(ready func() bool) error, entered 
 		}
 		if !errors.Is(err, osinput.ErrDragNotEntered) {
 			return 0, err
+		}
+		quiet()
+		if entered(since) {
+			return since, nil
+		}
+		if started != nil && started(since) {
+			return 0, fmt.Errorf("the page saw the drag start but it never entered the target")
 		}
 		if attempt == 2 {
 			return 0, fmt.Errorf("the drag never entered the target in 2 attempts")
@@ -149,6 +181,7 @@ func (a *App) ClickFor(label, selector, event string) Msg {
 			_, ok := a.ObsSeen(since, label, "page.pointerdown", 0)
 			return ok
 		},
+		func() { a.quiet(label) },
 		func(reason string) {
 			a.retryLog(label, what, reason)
 			a.Foreground(label)
@@ -162,14 +195,19 @@ func (a *App) ClickFor(label, selector, event string) Msg {
 // clickWithRetry runs click up to twice, each attempt with its own mark.
 // seen(since) waits for the expected observation after since; pressed(since)
 // reports whether any press reached the page after since. A press without the
-// observation fails at once; only a click that never reached the page leads to
-// retry(reason) and a second attempt.
-func clickWithRetry(mark func() int, click func(), seen func(since int) (Msg, bool), pressed func(since int) bool, retry func(reason string)) (Msg, error) {
+// observation fails at once. A click that seems unreached is looked at again
+// after quiet, so a late press counts for the attempt that caused it; only a
+// click that still never reached the page leads to retry(reason) and a second
+// attempt.
+func clickWithRetry(mark func() int, click func(), seen func(since int) (Msg, bool), pressed func(since int) bool, quiet func(), retry func(reason string)) (Msg, error) {
 	for attempt := 1; ; attempt++ {
 		since := mark()
 		click()
 		if m, ok := seen(since); ok {
 			return m, nil
+		}
+		if !pressed(since) {
+			quiet()
 		}
 		if pressed(since) {
 			return Msg{}, fmt.Errorf("the press reached the page but its click was never reported")
