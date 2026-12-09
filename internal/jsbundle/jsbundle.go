@@ -11,14 +11,13 @@
 //	export default expr;
 //
 // Anything else that starts with "import" or "export" in column 0 is an
-// error, so a new module form fails the generator instead of being bundled
-// wrongly. Import cycles are errors too.
+// error, so a new module form fails the bundle (and the pkg/ipc tests)
+// instead of being bundled wrongly. Import cycles are errors too.
 package jsbundle
 
 import (
 	"fmt"
 	"io/fs"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -39,15 +38,6 @@ type module struct {
 	body    []string
 	exports map[string]string // exported name -> JS expression
 }
-
-var (
-	reImportNamed = regexp.MustCompile(`^import\s*\{([^}]*)\}\s*from\s*'\./([A-Za-z0-9_.-]+\.js)';\s*$`)
-	reImportStar  = regexp.MustCompile(`^import\s*\*\s*as\s+([A-Za-z_$][\w$]*)\s+from\s*'\./([A-Za-z0-9_.-]+\.js)';\s*$`)
-	reExportDecl  = regexp.MustCompile(`^export\s+((?:async\s+)?function\*?|class|const|let)\s+([A-Za-z_$][\w$]*)`)
-	reExportFrom  = regexp.MustCompile(`^\}\s*from\s*'\./([A-Za-z0-9_.-]+\.js)';\s*$`)
-	reExportDef   = regexp.MustCompile(`^export\s+default\s+(.+?);?\s*$`)
-	reIdent       = regexp.MustCompile(`^[A-Za-z_$][\w$]*$`)
-)
 
 // Bundle reads the namespaces' modules (and their imports) from fsys and
 // returns the classic script that defines window.__TAURI__. The output depends
@@ -155,17 +145,17 @@ func parseModule(fsys fs.FS, name string) (*module, error) {
 		line := strings.TrimRight(lines[i], " \t")
 		switch {
 		case strings.HasPrefix(line, "import"):
-			if g := reImportStar.FindStringSubmatch(line); g != nil {
-				addDep(g[2])
-				m.body = append(m.body, fmt.Sprintf("const %s = __m[%q];", g[1], g[2]))
+			if local, dep, ok := matchImportStar(line); ok {
+				addDep(dep)
+				m.body = append(m.body, fmt.Sprintf("const %s = __m[%q];", local, dep))
 				continue
 			}
-			if g := reImportNamed.FindStringSubmatch(line); g != nil {
-				specs, err := parseSpecifiers(g[1])
+			if list, dep, ok := matchImportNamed(line); ok {
+				specs, err := parseSpecifiers(list)
 				if err != nil {
 					return nil, fmt.Errorf("jsbundle: %s:%d: %w", name, i+1, err)
 				}
-				addDep(g[2])
+				addDep(dep)
 				parts := make([]string, 0, len(specs))
 				for _, s := range specs {
 					if s.local == s.remote {
@@ -174,19 +164,19 @@ func parseModule(fsys fs.FS, name string) (*module, error) {
 						parts = append(parts, s.remote+": "+s.local)
 					}
 				}
-				m.body = append(m.body, fmt.Sprintf("const { %s } = __m[%q];", strings.Join(parts, ", "), g[2]))
+				m.body = append(m.body, fmt.Sprintf("const { %s } = __m[%q];", strings.Join(parts, ", "), dep))
 				continue
 			}
 			return nil, fmt.Errorf("jsbundle: %s:%d: unsupported import form: %s", name, i+1, line)
 		case strings.HasPrefix(line, "export"):
-			if g := reExportDecl.FindStringSubmatch(line); g != nil {
-				m.exports[g[2]] = g[2]
+			if name, ok := matchExportDecl(line); ok {
+				m.exports[name] = name
 				m.body = append(m.body, strings.TrimPrefix(line, "export "))
 				continue
 			}
-			if g := reExportDef.FindStringSubmatch(line); g != nil && !strings.HasPrefix(line, "export default function") && !strings.HasPrefix(line, "export default class") {
+			if expr, ok := matchExportDefault(line); ok && !strings.HasPrefix(line, "export default function") && !strings.HasPrefix(line, "export default class") {
 				m.exports["default"] = "__default"
-				m.body = append(m.body, "const __default = "+strings.TrimSuffix(g[1], ";")+";")
+				m.body = append(m.body, "const __default = "+strings.TrimSuffix(expr, ";")+";")
 				continue
 			}
 			if strings.HasPrefix(line, "export {") {
@@ -206,10 +196,10 @@ func parseModule(fsys fs.FS, name string) (*module, error) {
 					return nil, fmt.Errorf("jsbundle: %s:%d: %w", name, i+1, err)
 				}
 				rest := strings.TrimSpace(text[closeIdx:])
-				if g := reExportFrom.FindStringSubmatch(rest); g != nil {
-					addDep(g[1])
+				if dep, ok := matchExportFrom(rest); ok {
+					addDep(dep)
 					for _, s := range specs {
-						m.exports[s.local] = fmt.Sprintf("__m[%q][%q]", g[1], s.remote)
+						m.exports[s.local] = fmt.Sprintf("__m[%q][%q]", dep, s.remote)
 					}
 					continue
 				}
@@ -245,13 +235,207 @@ func parseSpecifiers(list string) ([]specifier, error) {
 		}
 		fields := strings.Fields(part)
 		switch {
-		case len(fields) == 1 && reIdent.MatchString(fields[0]):
+		case len(fields) == 1 && isIdent(fields[0]):
 			out = append(out, specifier{remote: fields[0], local: fields[0]})
-		case len(fields) == 3 && fields[1] == "as" && reIdent.MatchString(fields[0]) && reIdent.MatchString(fields[2]):
+		case len(fields) == 3 && fields[1] == "as" && isIdent(fields[0]) && isIdent(fields[2]):
 			out = append(out, specifier{remote: fields[0], local: fields[2]})
 		default:
 			return nil, fmt.Errorf("unsupported specifier %q", part)
 		}
 	}
 	return out, nil
+}
+
+// The matchers below recognise the module forms listed in the package comment
+// with plain string scanning; the package avoids regexp so that apps embedding
+// the bundler do not link it. Whitespace is JS's ASCII set as \s matches it
+// in RE2: tab, newline, form feed, carriage return and space.
+
+// matchImportNamed matches: import { list } from './dep.js';
+func matchImportNamed(line string) (list, dep string, ok bool) {
+	sc := scanner{line}
+	if !sc.lit("import") {
+		return "", "", false
+	}
+	sc.spaces()
+	if !sc.lit("{") {
+		return "", "", false
+	}
+	end := strings.IndexByte(sc.s, '}')
+	if end < 0 {
+		return "", "", false
+	}
+	list = sc.s[:end]
+	sc.s = sc.s[end+1:]
+	sc.spaces()
+	if !sc.lit("from") {
+		return "", "", false
+	}
+	sc.spaces()
+	dep, ok = sc.modulePath()
+	if !ok || !sc.statementEnd() {
+		return "", "", false
+	}
+	return list, dep, true
+}
+
+// matchImportStar matches: import * as local from './dep.js';
+func matchImportStar(line string) (local, dep string, ok bool) {
+	sc := scanner{line}
+	if !sc.lit("import") {
+		return "", "", false
+	}
+	sc.spaces()
+	if !sc.lit("*") {
+		return "", "", false
+	}
+	sc.spaces()
+	if !sc.lit("as") || sc.spaces() == 0 {
+		return "", "", false
+	}
+	if local, ok = sc.ident(); !ok || sc.spaces() == 0 || !sc.lit("from") {
+		return "", "", false
+	}
+	sc.spaces()
+	dep, ok = sc.modulePath()
+	if !ok || !sc.statementEnd() {
+		return "", "", false
+	}
+	return local, dep, true
+}
+
+// matchExportDecl matches the start of: export function|async function|
+// function*|class|const|let name.
+func matchExportDecl(line string) (name string, ok bool) {
+	sc := scanner{line}
+	if !sc.lit("export") || sc.spaces() == 0 {
+		return "", false
+	}
+	switch {
+	case sc.lit("async"):
+		if sc.spaces() == 0 || !sc.lit("function") {
+			return "", false
+		}
+		sc.lit("*")
+	case sc.lit("function"):
+		sc.lit("*")
+	case sc.lit("class"), sc.lit("const"), sc.lit("let"):
+	default:
+		return "", false
+	}
+	if sc.spaces() == 0 {
+		return "", false
+	}
+	return sc.ident()
+}
+
+// matchExportDefault matches: export default expr; and returns expr without
+// the trailing semicolon.
+func matchExportDefault(line string) (expr string, ok bool) {
+	sc := scanner{line}
+	if !sc.lit("export") || sc.spaces() == 0 || !sc.lit("default") || sc.spaces() == 0 {
+		return "", false
+	}
+	expr = strings.TrimRight(sc.s, jsSpace)
+	if len(expr) > 1 && strings.HasSuffix(expr, ";") {
+		expr = expr[:len(expr)-1]
+	}
+	return expr, expr != ""
+}
+
+// matchExportFrom matches the tail of an export list: } from './dep.js';
+func matchExportFrom(rest string) (dep string, ok bool) {
+	sc := scanner{rest}
+	if !sc.lit("}") {
+		return "", false
+	}
+	sc.spaces()
+	if !sc.lit("from") {
+		return "", false
+	}
+	sc.spaces()
+	dep, ok = sc.modulePath()
+	if !ok || !sc.statementEnd() {
+		return "", false
+	}
+	return dep, true
+}
+
+const jsSpace = "\t\n\f\r "
+
+type scanner struct{ s string }
+
+// lit consumes p if the input starts with it.
+func (sc *scanner) lit(p string) bool {
+	if !strings.HasPrefix(sc.s, p) {
+		return false
+	}
+	sc.s = sc.s[len(p):]
+	return true
+}
+
+// spaces consumes whitespace and returns how much.
+func (sc *scanner) spaces() int {
+	n := len(sc.s) - len(strings.TrimLeft(sc.s, jsSpace))
+	sc.s = sc.s[n:]
+	return n
+}
+
+// ident consumes an identifier: [A-Za-z_$][A-Za-z0-9_$]*.
+func (sc *scanner) ident() (string, bool) {
+	n := 0
+	for n < len(sc.s) && (isIdentStart(sc.s[n]) || n > 0 && sc.s[n] >= '0' && sc.s[n] <= '9') {
+		n++
+	}
+	if n == 0 {
+		return "", false
+	}
+	id := sc.s[:n]
+	sc.s = sc.s[n:]
+	return id, true
+}
+
+// modulePath consumes './name.js' and returns name.js; name uses
+// [A-Za-z0-9_.-].
+func (sc *scanner) modulePath() (string, bool) {
+	if !sc.lit("'./") {
+		return "", false
+	}
+	n := 0
+	for n < len(sc.s) && isPathByte(sc.s[n]) {
+		n++
+	}
+	p := sc.s[:n]
+	if len(p) <= len(".js") || !strings.HasSuffix(p, ".js") {
+		return "", false
+	}
+	sc.s = sc.s[n:]
+	if !sc.lit("'") {
+		return "", false
+	}
+	return p, true
+}
+
+// statementEnd consumes ';' and trailing whitespace and reports whether that
+// was the rest of the line.
+func (sc *scanner) statementEnd() bool {
+	if !sc.lit(";") {
+		return false
+	}
+	sc.spaces()
+	return sc.s == ""
+}
+
+func isIdent(s string) bool {
+	sc := scanner{s}
+	_, ok := sc.ident()
+	return ok && sc.s == ""
+}
+
+func isIdentStart(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' || c == '$'
+}
+
+func isPathByte(c byte) bool {
+	return isIdentStart(c) && c != '$' || c >= '0' && c <= '9' || c == '.' || c == '-'
 }
