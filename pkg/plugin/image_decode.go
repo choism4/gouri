@@ -140,6 +140,36 @@ func pngDecodeBytesPerPixel(interlaced bool) uint64 {
 	return 8 + 4
 }
 
+// pngRowBytes is the size of each of the Go decoder's two scanline buffers
+// (cr and pr in image/png reader.go): a filter byte plus the row's bits.
+func pngRowBytes(bitDepth, colorType byte, width uint64) uint64 {
+	channels := uint64(1) // gray, palette
+	switch colorType {
+	case 2:
+		channels = 3
+	case 4:
+		channels = 2
+	case 6:
+		channels = 4
+	}
+	return 1 + (uint64(bitDepth)*channels*width+7)/8
+}
+
+// checkPNGAlloc refuses a PNG whose pixel buffers (bytesPerPixel per pixel)
+// plus the decoder's two full-width scanline buffers would exceed
+// MaxImageAlloc. A very wide one-row image is all scanline buffer. The math
+// cannot overflow: the pixel term is bounded first, and the width is at most
+// 2^32 with at most 64 bits per pixel.
+func checkPNGAlloc(width, height, bytesPerPixel uint64, bitDepth, colorType byte) error {
+	if err := checkImageAlloc(width, height, bytesPerPixel); err != nil {
+		return err
+	}
+	if width*height*bytesPerPixel+2*pngRowBytes(bitDepth, colorType, width) > MaxImageAlloc {
+		return errImageMemoryLimit
+	}
+	return nil
+}
+
 // decodePNG reads the PNG header first and refuses, before any pixel buffer
 // exists, an image whose worst-case decode (pngDecodeBytesPerPixel) would
 // exceed MaxImageAlloc. With rgba8Only it also requires 8-bit RGBA (a PNG
@@ -157,7 +187,7 @@ func decodePNG(data []byte, rgba8Only bool) (*Image, error) {
 	}
 	// IHDR is the first chunk: its interlace method byte is at offset 28.
 	interlaced := len(data) > 28 && data[28] == 1
-	if err := checkImageAlloc(uint64(cfg.Width), uint64(cfg.Height), pngDecodeBytesPerPixel(interlaced)); err != nil {
+	if err := checkPNGAlloc(uint64(cfg.Width), uint64(cfg.Height), pngDecodeBytesPerPixel(interlaced), data[24], data[25]); err != nil {
 		return nil, err
 	}
 	m, err := png.Decode(bytes.NewReader(data))

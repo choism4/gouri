@@ -500,3 +500,29 @@ func TestDecodeImageBudgetsPNGAtTheDecoderWorstCase(t *testing.T) {
 		t.Fatalf("budget = %d/%d bytes per pixel", pngDecodeBytesPerPixel(false), pngDecodeBytesPerPixel(true))
 	}
 }
+
+// Regression: the budget left out the decoder's two full-width scanline
+// buffers. A 44739242x1 RGBA16 PNG fits 12 B/px but its rows add 2 x 358 MB
+// (1 GB allocated in all); the same in RGBA8 through an ICO adds 2 x 179 MB.
+// Pixel buffers plus 2*(1+rowBytes) must fit 512 MiB.
+func TestDecodeImageBudgetsScanlineBuffers(t *testing.T) {
+	const wide = 44739242 // the widest one-row image under 12 B/px
+	for name, data := range map[string][]byte{
+		"RGBA16 44739242x1":        pngHeader(wide, 1, 16, 6),
+		"RGBA8 44739242x1 via ICO": icoFile(icoTestEntry{0, 1, 32, pngHeader(wide, 1, 8, 6)}),
+	} {
+		var err error
+		if n := allocatedDuring(func() { _, err = DecodeImage(data) }); n > 16<<20 {
+			t.Errorf("%s: allocated %d bytes before failing", name, n)
+		}
+		if err == nil || !strings.Contains(err.Error(), "failed to process image: Memory limit exceeded") {
+			t.Errorf("%s: err = %v, want the memory limit error", name, err)
+		}
+	}
+	if got := pngRowBytes(16, 6, wide); got != 1+8*wide {
+		t.Fatalf("RGBA16 row = %d bytes", got)
+	}
+	if got := pngRowBytes(1, 0, 9); got != 3 {
+		t.Fatalf("1-bit gray 9 px row = %d bytes, want 3", got)
+	}
+}
