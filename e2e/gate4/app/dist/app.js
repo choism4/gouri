@@ -60,6 +60,11 @@
   }
 
   // ---- Mouse: click, double-click, context menu ---------------------------
+  // Any press that reaches the page, whatever its target. The harness uses it
+  // to tell input that never arrived from a click handler that never ran.
+  document.addEventListener("pointerdown", function (e) {
+    obs("page.pointerdown", { button: e.button, trusted: e.isTrusted, target: e.target && e.target.id || "" });
+  }, true);
   var ct = $("#click-target");
   ["mousedown", "mouseup", "click", "dblclick", "contextmenu", "auxclick"].forEach(function (type) {
     ct.addEventListener(type, function (e) {

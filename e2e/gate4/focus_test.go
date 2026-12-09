@@ -71,30 +71,51 @@ func (a *App) retryLog(label, what, reason string) {
 	a.t.Logf("gate4 retry: %s: %s; %s", what, reason, a.InputState(label))
 }
 
-// Drag performs osinput.DragAndDrop toward window label, whose page reports
-// entered once it sees the drag. Only when the drag never entered the target
+// Drag performs osinput.DragAndDrop toward window label and returns the mark
+// taken just before the attempt that reached the target; callers wait for
+// the drop and check it from that mark. entered(since) reports whether the
+// target saw the drag after since, and must hold once a drop arrived, so a
+// drop never counts as unreached. Only when the drag never entered the target
 // (the input did not reach it) is the gesture logged and retried once, after
-// prepare re-raises whatever the drag starts from. entered must also hold
-// once a drop arrived, so a drop never counts as unreached. Anything the
-// target does wrong after the drag entered is left to the caller's checks.
-func (a *App) Drag(label, what string, x0, y0, x1, y1 float64, entered func() bool, prepare func()) {
+// prepare re-raises whatever the drag starts from. Anything the target does
+// wrong after the drag entered is left to the caller's checks.
+func (a *App) Drag(label, what string, x0, y0, x1, y1 float64, entered func(since int) bool, prepare func()) int {
 	a.t.Helper()
+	since, err := dragWithRetry(a.Mark,
+		func(ready func() bool) error { return osinput.DragAndDrop(a.In, x0, y0, x1, y1, ready) },
+		entered,
+		func(reason string) {
+			a.retryLog(label, what, reason)
+			if prepare != nil {
+				prepare()
+			}
+			time.Sleep(300 * time.Millisecond)
+		})
+	if err != nil {
+		a.t.Fatalf("%s: %v; %s", what, err, a.InputState(label))
+	}
+	return since
+}
+
+// dragWithRetry runs drag up to twice. Each attempt takes its own mark, and
+// its ready predicate only looks after that mark, so an observation the
+// first attempt caused can never make the second one count as reached. Only
+// osinput.ErrDragNotEntered on the first attempt leads to retry(reason) and
+// a second attempt; it returns the mark of the attempt that entered.
+func dragWithRetry(mark func() int, drag func(ready func() bool) error, entered func(since int) bool, retry func(reason string)) (int, error) {
 	for attempt := 1; ; attempt++ {
-		err := osinput.DragAndDrop(a.In, x0, y0, x1, y1, entered)
+		since := mark()
+		err := drag(func() bool { return entered(since) })
 		if err == nil {
-			return
+			return since, nil
 		}
 		if !errors.Is(err, osinput.ErrDragNotEntered) {
-			a.t.Fatalf("%s: %v", what, err)
+			return 0, err
 		}
 		if attempt == 2 {
-			a.t.Fatalf("%s: the drag never entered window %q in 2 attempts; %s", what, label, a.InputState(label))
+			return 0, fmt.Errorf("the drag never entered the target in 2 attempts")
 		}
-		a.retryLog(label, what, "the drag never entered the target")
-		if prepare != nil {
-			prepare()
-		}
-		time.Sleep(300 * time.Millisecond)
+		retry("the drag never entered the target")
 	}
 }
 
@@ -112,23 +133,50 @@ func (d *DragSource) settle(a *App) func() {
 }
 
 // ClickFor clicks selector in window label with genuine OS input and waits for
-// event, the observation the element's click handler sends. Only when event
-// never arrives, meaning the click did not reach the page, is it logged and
-// retried once after Foreground(label). What the handler does afterwards is
-// left to the caller's checks.
+// event, the observation the element's click handler sends. When event does
+// not arrive, the page's document-level page.pointerdown observation decides:
+// if any press reached the page, the input arrived and the missing event is a
+// failure, never retried. Only when no press reached the page is the click
+// logged and retried once after Foreground(label). What the handler does
+// afterwards is left to the caller's checks.
 func (a *App) ClickFor(label, selector, event string) Msg {
 	a.t.Helper()
+	what := "click " + selector
+	m, err := clickWithRetry(a.Mark,
+		func() { a.Click(label, selector, osinput.Left, 1) },
+		func(since int) (Msg, bool) { return a.ObsSeen(since, label, event, 5*time.Second) },
+		func(since int) bool {
+			_, ok := a.ObsSeen(since, label, "page.pointerdown", 0)
+			return ok
+		},
+		func(reason string) {
+			a.retryLog(label, what, reason)
+			a.Foreground(label)
+		})
+	if err != nil {
+		a.t.Fatalf("%s: %v; %s", what, err, a.InputState(label))
+	}
+	return m
+}
+
+// clickWithRetry runs click up to twice, each attempt with its own mark.
+// seen(since) waits for the expected observation after since; pressed(since)
+// reports whether any press reached the page after since. A press without the
+// observation fails at once; only a click that never reached the page leads to
+// retry(reason) and a second attempt.
+func clickWithRetry(mark func() int, click func(), seen func(since int) (Msg, bool), pressed func(since int) bool, retry func(reason string)) (Msg, error) {
 	for attempt := 1; ; attempt++ {
-		since := a.Mark()
-		a.Click(label, selector, osinput.Left, 1)
-		if m, ok := a.ObsSeen(since, label, event, 5*time.Second); ok {
-			return m
+		since := mark()
+		click()
+		if m, ok := seen(since); ok {
+			return m, nil
 		}
-		what := "click " + selector
+		if pressed(since) {
+			return Msg{}, fmt.Errorf("the press reached the page but its click was never reported")
+		}
 		if attempt == 2 {
-			a.t.Fatalf("%s: the page never reported %q in 2 attempts; %s", what, event, a.InputState(label))
+			return Msg{}, fmt.Errorf("no press reached the page in 2 attempts")
 		}
-		a.retryLog(label, what, "the page never reported "+event)
-		a.Foreground(label)
+		retry("no press reached the page")
 	}
 }

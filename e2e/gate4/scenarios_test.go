@@ -35,16 +35,15 @@ func TestDragBetweenLists(t *testing.T) {
 	}
 	from := a.Locate(label, "#item-1")
 	to := a.Locate(label, "#list-b")
-	since := a.Mark()
 	// A drop counts as reached too, so a drop is never retried.
-	overTarget := func() bool {
+	overTarget := func(since int) bool {
 		_, ok := a.waitMsg(since, func(m Msg) bool {
 			return m.Kind == "obs" && m.Label == label && (m.Event == "dnd.dragover" && strField(m, "list") == "list-b" || m.Event == "dnd.drop")
 		}, 0)
 		return ok
 	}
 	a.RequireFocused(label)
-	a.Drag(label, "drag #item-1 to #list-b", from.X, from.Y, to.X, to.Y, overTarget, func() { a.Foreground(label) })
+	since := a.Drag(label, "drag #item-1 to #list-b", from.X, from.Y, to.X, to.Y, overTarget, func() { a.Foreground(label) })
 	a.AssertAlive()
 	start := a.WaitObsSince(since, label, "dnd.dragstart", nil, 10*time.Second)
 	if !boolField(start, "trusted") {
@@ -75,15 +74,14 @@ func TestFileDropFromOS(t *testing.T) {
 	}
 	src := StartDragSource(t, file)
 	target := a.Locate("main", "#drop-zone")
-	since := a.Mark()
 	// A drop counts as reached too, so a drop is never retried.
-	entered := func() bool {
+	entered := func(since int) bool {
 		_, ok := a.waitMsg(since, func(m Msg) bool {
 			return m.Kind == "obs" && (m.Event == "os.drag-over" || m.Event == "os.drag-enter" || m.Event == "os.drag-drop")
 		}, 0)
 		return ok
 	}
-	a.Drag("main", "file drag from the drag source to #drop-zone", src.X, src.Y, target.X, target.Y, entered, src.settle(a))
+	since := a.Drag("main", "file drag from the drag source to #drop-zone", src.X, src.Y, target.X, target.Y, entered, src.settle(a))
 	drop, ok := a.ObsSeen(since, "main", "os.drag-drop", 10*time.Second)
 	if !ok {
 		t.Fatalf("the drag entered the window but no os.drag-drop arrived (drag source events: %v); %s", src.Events(), a.InputState("main"))
@@ -107,15 +105,14 @@ func TestFileDropDragDropDisabled(t *testing.T) {
 	}
 	src := StartDragSource(t, file)
 	target := a.Locate("main", "#drop-zone")
-	since := a.Mark()
 	// A drop counts as reached too, so a drop is never retried.
-	entered := func() bool {
+	entered := func(since int) bool {
 		_, ok := a.waitMsg(since, func(m Msg) bool {
 			return m.Kind == "obs" && (m.Event == "dropzone.dragenter" || m.Event == "dropzone.drop")
 		}, 0)
 		return ok
 	}
-	a.Drag("main", "file drag from the drag source to #drop-zone", src.X, src.Y, target.X, target.Y, entered, src.settle(a))
+	since := a.Drag("main", "file drag from the drag source to #drop-zone", src.X, src.Y, target.X, target.Y, entered, src.settle(a))
 	drop, ok := a.ObsSeen(since, "main", "dropzone.drop", 10*time.Second)
 	if !ok {
 		t.Fatalf("the drag entered the page but no drop arrived (drag source events: %v); %s", src.Events(), a.InputState("main"))

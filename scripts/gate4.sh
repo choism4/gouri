@@ -109,6 +109,10 @@ if [ -z "$TEST_BIN" ]; then
 fi
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) case "$TEST_BIN" in *.exe) ;; *) TEST_BIN="$TEST_BIN.exe" ;; esac ;; esac
 
+echo "==> [Gate 4.1] Harness unit tests (fakes only, no OS input)"
+GOURI_GUI_TESTS= go test -count=1 ./e2e/gate4/osinput
+GOURI_GUI_TESTS= go test -count=1 -tags gate4 -run '^TestRetry' ./e2e/gate4
+
 echo "==> [Gate 4.2] Building harness test binary: $TEST_BIN"
 go test -c -tags gate4 -o "$TEST_BIN" ./e2e/gate4
 

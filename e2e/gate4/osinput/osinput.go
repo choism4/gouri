@@ -112,9 +112,9 @@ var ErrDragNotEntered = errors.New("osinput: the drag never reached the target")
 // DragAndDrop performs a full press-move-release gesture with pauses tuned for
 // HTML5 drag-and-drop recognition. If ready is non-nil the pointer keeps
 // hovering over the target until ready reports true (or 5s pass) before the
-// button is released, so the drop lands after the page accepted the dragover;
-// when it never does, the gesture still completes and ErrDragNotEntered is
-// returned.
+// button is released, so the drop lands after the page accepted the dragover.
+// The gesture always completes; ready is checked once more after the release,
+// and ErrDragNotEntered is returned only if it still does not hold.
 func DragAndDrop(in Injector, x0, y0, x1, y1 float64, ready func() bool) error {
 	if err := in.Move(x0, y0); err != nil {
 		return err
@@ -155,6 +155,11 @@ func DragAndDrop(in Injector, x0, y0, x1, y1 float64, ready func() bool) error {
 		return err
 	}
 	time.Sleep(200 * time.Millisecond)
+	// The enter can land while the button is released; a drag that reached the
+	// target then must not be reported as unreached.
+	if !entered {
+		entered = ready()
+	}
 	if !entered {
 		return ErrDragNotEntered
 	}
