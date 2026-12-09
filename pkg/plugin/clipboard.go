@@ -73,7 +73,8 @@ func WithClipboardPluginBackend(backend ClipboardBackend) ClipboardOption {
 
 // ClipboardPlugin exposes native clipboard read/write commands over Gouri IPC.
 type ClipboardPlugin struct {
-	backend ClipboardBackend
+	backend   ClipboardBackend
+	resources *ResourceTable
 }
 
 // NewClipboardPlugin creates a ClipboardPlugin using the platform native backend by default.
@@ -120,6 +121,7 @@ func (p *ClipboardPlugin) registerOn(b CommandBinder) error {
 	b.Bind("plugin:clipboard|write_html", p.handleWriteHTML)
 	b.Bind(CmdClipboardClear, p.handleClear)
 	b.Bind(CmdClipboardWriteSecret, p.handleWriteSecret)
+	p.registerImageOn(b)
 	return nil
 }
 

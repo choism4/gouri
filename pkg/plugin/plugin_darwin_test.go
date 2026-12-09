@@ -3,7 +3,9 @@
 package plugin
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
@@ -145,6 +148,14 @@ func verifyDarwinPluginsFromBackground() error {
 		if got != want {
 			return fmt.Errorf("pasteboard roundtrip = %q, want %q", got, want)
 		}
+	}
+
+	// 1a. Images: writeImage puts an NSImage on the pasteboard, readImage
+	// returns an Image rid whose rgba() is the same pixels (alpha kept, not
+	// premultiplied); a PNG-only pasteboard is read too, and a pasteboard
+	// without an image rejects like arboard's ContentNotAvailable.
+	if err := verifyDarwinClipboardImages(r, pbBackend); err != nil {
+		return err
 	}
 
 	// 1b. An empty pasteboard, or one holding only non-text data, must make readText
@@ -289,5 +300,61 @@ func verifyDarwinPluginsFromBackground() error {
 		return panelErr
 	}
 
+	return nil
+}
+
+func verifyDarwinClipboardImages(r *ipc.Router, pb *darwinClipboardBackend) error {
+	call := func(cmd, args string) core.InvokeResponse {
+		return r.HandleRaw(context.Background(), []byte(`{"id":"img","cmd":"`+cmd+`","args":`+args+`}`))
+	}
+	rgbaOfRID := func(rid any) ([]byte, error) {
+		resp := call("plugin:image|rgba", fmt.Sprintf(`{"rid":%v}`, rid))
+		if !resp.OK {
+			return nil, fmt.Errorf("image rgba: %s", resp.Error)
+		}
+		m, ok := resp.Data.(map[string]string)
+		if !ok {
+			return nil, fmt.Errorf("image rgba returned %T", resp.Data)
+		}
+		return base64.StdEncoding.DecodeString(m[ipc.BinaryResponseKey])
+	}
+	want := []byte{255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 128, 10, 20, 30, 255}
+	if resp := call(CmdClipboardWriteImage, `{"image":{"rgba":[255,0,0,255,0,255,0,255,0,0,255,128,10,20,30,255],"width":2,"height":2}}`); !resp.OK {
+		return fmt.Errorf("writeImage: %s", resp.Error)
+	}
+	resp := call(CmdClipboardReadImage, `{}`)
+	if !resp.OK {
+		return fmt.Errorf("readImage after writeImage: %s", resp.Error)
+	}
+	got, err := rgbaOfRID(resp.Data)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(got, want) {
+		return fmt.Errorf("pasteboard image round trip = %v, want %v", got, want)
+	}
+
+	pngData, err := encodeImagePNG(&Image{RGBA: want, Width: 2, Height: 2})
+	if err != nil {
+		return err
+	}
+	objc.DispatchMainSync(func() {
+		pb.pasteboardID.Send(objc.Sel("clearContents"))
+		pb.pasteboardID.Send(objc.Sel("setData:forType:"), objc.NSData(pngData), objc.NSString(nsPasteboardTypePNG))
+	})
+	if resp = call(CmdClipboardReadImage, `{}`); !resp.OK {
+		return fmt.Errorf("readImage of a PNG-only pasteboard: %s", resp.Error)
+	}
+	if got, err = rgbaOfRID(resp.Data); err != nil || !bytes.Equal(got, want) {
+		return fmt.Errorf("PNG-only pasteboard image = %v (%v), want %v", got, err, want)
+	}
+
+	objc.DispatchMainSync(func() {
+		pb.pasteboardID.Send(objc.Sel("clearContents"))
+		pb.pasteboardID.Send(objc.Sel("setString:forType:"), objc.NSString("text"), objc.NSString(nsPasteboardTypeString))
+	})
+	if resp = call(CmdClipboardReadImage, `{}`); resp.OK || !strings.Contains(resp.Error, ClipboardContentNotAvailableMessage) {
+		return fmt.Errorf("readImage of a text pasteboard = %+v, want %q", resp, ClipboardContentNotAvailableMessage)
+	}
 	return nil
 }
