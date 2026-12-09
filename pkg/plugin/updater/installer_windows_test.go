@@ -23,6 +23,7 @@ func captureLaunch(t *testing.T) *launch {
 	origExec, origExit := shellExecute, exitProcess
 	shellExecute = func(file, params string) error {
 		l.file, l.params = file, params
+		cleanupStaged(t, file, params)
 		return nil
 	}
 	exitProcess = func(int) { l.exited = true }
@@ -46,7 +47,7 @@ var (
 
 func TestWindowsNSISUpdateRunsSetupThenExits(t *testing.T) {
 	l := captureLaunch(t)
-	err := installWindows(artifact(t, exeBytes), UpdateInfo{Version: "2.0.0"}, WindowsConfig{}, true, []string{"--flag", "some space"})
+	err := installWindows(exeBytes, UpdateInfo{Version: "2.0.0"}, WindowsConfig{}, true, []string{"--flag", "some space"})
 	if err != nil {
 		t.Fatalf("installWindows(.exe) = %v", err)
 	}
@@ -67,7 +68,7 @@ func TestWindowsNSISUpdateRunsSetupThenExits(t *testing.T) {
 func TestWindowsMSIUpdateRunsMsiexec(t *testing.T) {
 	l := captureLaunch(t)
 	t.Setenv("SYSTEMROOT", `C:\Windows`)
-	err := installWindows(artifact(t, msiBytes), UpdateInfo{Version: "2.0.0"}, WindowsConfig{InstallMode: WindowsInstallQuiet, InstallerArgs: []string{"X=1"}}, true, nil)
+	err := installWindows(msiBytes, UpdateInfo{Version: "2.0.0"}, WindowsConfig{InstallMode: WindowsInstallQuiet, InstallerArgs: []string{"X=1"}}, true, nil)
 	if err != nil {
 		t.Fatalf("installWindows(.msi) = %v", err)
 	}
@@ -89,7 +90,7 @@ func TestWindowsZippedInstallerIsExtracted(t *testing.T) {
 	w, _ := zw.Create("App_2.0.0_x64-setup.exe")
 	_, _ = w.Write(exeBytes)
 	_ = zw.Close()
-	if err := installWindows(artifact(t, buf.Bytes()), UpdateInfo{Version: "2.0.0"}, WindowsConfig{}, false, nil); err != nil {
+	if err := installWindows(buf.Bytes(), UpdateInfo{Version: "2.0.0"}, WindowsConfig{}, false, nil); err != nil {
 		t.Fatalf("installWindows(.zip) = %v", err)
 	}
 	if filepath.Base(l.file) != "App_2.0.0_x64-setup.exe" || l.params != "/P /UPDATE" {
@@ -99,10 +100,10 @@ func TestWindowsZippedInstallerIsExtracted(t *testing.T) {
 
 func TestWindowsRejectsUnknownArtifactAndMode(t *testing.T) {
 	l := captureLaunch(t)
-	if err := installWindows(artifact(t, []byte("payload")), UpdateInfo{Version: "2.0.0"}, WindowsConfig{}, true, nil); err == nil {
+	if err := installWindows([]byte("payload"), UpdateInfo{Version: "2.0.0"}, WindowsConfig{}, true, nil); err == nil {
 		t.Fatal("non-installer payload accepted")
 	}
-	if err := installWindows(artifact(t, exeBytes), UpdateInfo{Version: "2.0.0"}, WindowsConfig{InstallMode: "silent"}, true, nil); err == nil {
+	if err := installWindows(exeBytes, UpdateInfo{Version: "2.0.0"}, WindowsConfig{InstallMode: "silent"}, true, nil); err == nil {
 		t.Fatal(`installMode "silent" accepted`)
 	}
 	if l.file != "" || l.exited {
