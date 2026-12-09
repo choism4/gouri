@@ -43,6 +43,12 @@ export class WebviewWindow extends Window {
     }
   }
 
+  // Like @tauri-apps/api: the window background, then the webview's.
+  async setBackgroundColor(color) {
+    await invoke('plugin:window|set_background_color', { label: this.label, value: color });
+    await invoke('plugin:webview|set_webview_background_color', { label: this.label, value: color });
+  }
+
   static getCurrent() {
     return ensureWebviewWindow(getCurrentWindow());
   }

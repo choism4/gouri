@@ -1538,6 +1538,10 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			win.handleFocusChanged(false)
 		case wmWindowPosChanging:
 			win.keepAtBottom(lParam)
+		case wmEraseBkgnd:
+			if win.eraseBackground(wParam) {
+				return 1
+			}
 		case WM_GETMINMAXINFO:
 			dpi := getWindowDPI(hwnd)
 			minW, minH := win.minInnerSizeAt(dpi)

@@ -1668,11 +1668,6 @@ test('plugin-opener openUrl, openPath, and revealItemInDir invoke plugin:opener|
   ]);
 });
 
-
-
-
-
-
 test('dpi classes serialize like @tauri-apps/api/dpi', async () => {
   const dpi = await import('./dpi.js');
   const win = await import('./window.js');
@@ -1897,4 +1892,27 @@ test('plugin-http fetch sends raw body + client-config header and streams the bo
   });
   const head = await httpFetch('https://a.example/', { method: 'HEAD' });
   assert.equal(head.body, null);
+});
+
+test('setBackgroundColor on Window, Webview and WebviewWindow sends Tauri commands', async () => {
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return null;
+    },
+  });
+  await new Window('main').setBackgroundColor('#ff0000');
+  await new Webview(new Window('main'), 'main').setBackgroundColor(null);
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:window|set_background_color', args: { label: 'main', value: '#ff0000' } },
+    { cmd: 'plugin:webview|set_webview_background_color', args: { label: 'main', value: null } },
+  ]);
+  const ww = WebviewWindow.getCurrent();
+  calls.length = 0;
+  await ww.setBackgroundColor([1, 2, 3]);
+  assert.deepEqual(calls, [
+    { cmd: 'plugin:window|set_background_color', args: { label: ww.label, value: [1, 2, 3] } },
+    { cmd: 'plugin:webview|set_webview_background_color', args: { label: ww.label, value: [1, 2, 3] } },
+  ]);
 });

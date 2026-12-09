@@ -1,5 +1,6 @@
 import type { EventCallback, EventName, EventTarget, UnlistenFn } from './event.js';
 import {
+  type Color,
   PhysicalPosition,
   PhysicalSize,
   type PositionInput,
@@ -55,6 +56,7 @@ export declare class Webview {
   setSize(size: SizeInput): Promise<void>;
   close(): Promise<void>;
   clearAllBrowsingData(): Promise<void>;
+  setBackgroundColor(color: Color | null): Promise<void>;
   setZoom(scaleFactor: number): Promise<void>;
 }
 

@@ -1703,6 +1703,10 @@ class Window {
     );
   }
 
+  async setBackgroundColor(color) {
+    await invoke('plugin:window|set_background_color', { label: this.label, value: color });
+  }
+
   async setTheme(theme) {
     await invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
   }
@@ -2036,6 +2040,10 @@ class Webview {
     }
   }
 
+  async setBackgroundColor(color) {
+    await invoke('plugin:webview|set_webview_background_color', { label: this.label, value: color });
+  }
+
   async setZoom(scaleFactor) {
     await invoke('plugin:webview|set_webview_zoom', {
       label: this.label,
@@ -2103,6 +2111,12 @@ class WebviewWindow extends Window {
           emit('tauri://error', msg).catch(() => {});
         });
     }
+  }
+
+  // Like @tauri-apps/api: the window background, then the webview's.
+  async setBackgroundColor(color) {
+    await invoke('plugin:window|set_background_color', { label: this.label, value: color });
+    await invoke('plugin:webview|set_webview_background_color', { label: this.label, value: color });
   }
 
   static getCurrent() {

@@ -58,12 +58,8 @@
    "Webview.prototype.hide": "no Gouri backend command yet",
    "Webview.prototype.reparent": "no Gouri backend command yet",
    "Webview.prototype.setAutoResize": "no Gouri backend command yet",
-   "Webview.prototype.setBackgroundColor": "no Gouri backend command yet",
    "Webview.prototype.setFocus": "no Gouri backend command yet",
    "Webview.prototype.show": "no Gouri backend command yet"
-  },
-  "@tauri-apps/api/webviewWindow": {
-   "WebviewWindow.prototype.setBackgroundColor": "no Gouri backend command yet"
   },
   "@tauri-apps/api/window": {
    "CloseRequestedEvent": "no Gouri backend command yet",
@@ -74,7 +70,6 @@
    "Window.prototype.onThemeChanged": "no Gouri backend command yet",
    "Window.prototype.requestUserAttention": "no Gouri backend command yet",
    "Window.prototype.sceneIdentifier": "mobile-only (Android activity / iOS scene)",
-   "Window.prototype.setBackgroundColor": "no Gouri backend command yet",
    "Window.prototype.setBadgeCount": "no Gouri backend command yet",
    "Window.prototype.setBadgeLabel": "no Gouri backend command yet",
    "Window.prototype.setCursorGrab": "no Gouri backend command yet",
@@ -149,7 +144,7 @@
   "@tauri-apps/plugin-haptics": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-nfc": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-positioner": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
-  "@tauri-apps/plugin-stronghold": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
+  "@tauri-apps/plugin-stronghold": "requires non-stdlib crypto; the plugin is deprecated upstream in favour of OS keychain storage",
   "@tauri-apps/plugin-websocket": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub"
  }
 }

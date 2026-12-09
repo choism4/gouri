@@ -62,6 +62,10 @@ type Window struct {
 	savedRect         RECT
 	hwnd              uintptr
 	controller        *ICoreWebView2Controller
+	// bgColor is setBackgroundColor's colour, painted on WM_ERASEBKGND
+	// while bgColorSet.
+	bgColor    [4]uint8
+	bgColorSet bool
 	webView           *ICoreWebView2
 	msgToken          EventRegistrationToken
 	resToken          EventRegistrationToken

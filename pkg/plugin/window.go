@@ -355,6 +355,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowSetDecorations, p.handleSetDecorations)
 	b.Bind(CmdWebviewSetZoom, p.handleSetWebviewZoom)
 	p.registerFlagCommands(b)
+	p.registerBackgroundColorCommands(b)
 	return nil
 }
 
