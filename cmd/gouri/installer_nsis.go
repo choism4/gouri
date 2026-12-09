@@ -3,14 +3,11 @@ package main
 import (
 	"archive/zip"
 	"bytes"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"net/http"
 	"os"
 	"os/exec"
 	"path"
@@ -19,7 +16,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/choism4/gouri/internal/hbs"
 	"github.com/choism4/gouri/pkg/core"
@@ -44,15 +40,6 @@ var nsisTauriUtilsDLLSHA = map[string]string{
 	"x86-unicode":   "fc918620b9b0cf5166bf2d341e961c60a10b27161f668225e6bff41e5371a8b9",
 	"x86-ansi":      "f4987cf181a1b52dcdce0fc0ce5e1674bee9b6d10bda9bfd69e136b36d517014",
 	"amd64-unicode": "5dc24f5ceb783d7e90bfbe62548cfbb059b1cb9ad7618cbdbfa28fa5d3b992d6",
-}
-
-// WebView2 download links tauri-bundler uses (the offline installer per architecture).
-const webview2BootstrapperURL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
-
-var webview2OfflineInstallerURL = map[string]string{
-	"x64":   "https://go.microsoft.com/fwlink/?linkid=2124701",
-	"x86":   "https://go.microsoft.com/fwlink/?linkid=2099617",
-	"arm64": "https://go.microsoft.com/fwlink/?linkid=2099616",
 }
 
 // nsisOptions is bundle.windows.nsis resolved and validated.
@@ -81,23 +68,6 @@ func nsisInstallMode(cfg core.Config) (string, error) {
 		return mode, nil
 	}
 	return "", fmt.Errorf(`bundle.windows.nsis.installMode %q is invalid; use "currentUser", "perMachine" or "both"`, mode)
-}
-
-// webviewInstallMode resolves bundle.windows.webviewInstallMode (Tauri's default is
-// downloadBootstrapper, silent).
-func webviewInstallMode(cfg core.Config) (string, bool, error) {
-	if cfg.Bundle.Windows == nil || cfg.Bundle.Windows.WebviewInstallMode == nil {
-		return core.WebviewInstallDownloadBootstrapper, true, nil
-	}
-	m := cfg.Bundle.Windows.WebviewInstallMode
-	silent := m.Silent == nil || *m.Silent
-	switch m.Type {
-	case core.WebviewInstallSkip, core.WebviewInstallDownloadBootstrapper, core.WebviewInstallEmbedBootstrapper, core.WebviewInstallOfflineInstaller:
-		return m.Type, silent, nil
-	case core.WebviewInstallFixedRuntime:
-		return "", false, errors.New(`bundle.windows.webviewInstallMode "fixedRuntime" is not supported by gouri build yet; use "downloadBootstrapper", "embedBootstrapper", "offlineInstaller" or "skip"`)
-	}
-	return "", false, fmt.Errorf("bundle.windows.webviewInstallMode.type %q is invalid (skip, downloadBootstrapper, embedBootstrapper, offlineInstaller)", m.Type)
 }
 
 func resolveNSISOptions(cfg core.Config) (nsisOptions, error) {
@@ -297,62 +267,6 @@ func nsisTauriUtilsDir(target, work string) (string, error) {
 		return dir, os.WriteFile(filepath.Join(dir, "nsis_tauri_utils.dll"), dll, 0o644)
 	}
 	return "", fmt.Errorf("nsis_tauri_utils.zip has no %s", name)
-}
-
-func sha256Hex(b []byte) string {
-	s := sha256.Sum256(b)
-	return hex.EncodeToString(s[:])
-}
-
-func httpGetLimited(url string, limit int64) ([]byte, error) {
-	client := &http.Client{Timeout: 5 * time.Minute}
-	resp, err := client.Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GET %s: HTTP %s", url, resp.Status)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("GET %s: more than %d bytes", url, limit)
-	}
-	return data, nil
-}
-
-// webview2Download fetches a WebView2 installer for the embedBootstrapper and
-// offlineInstaller modes (GOURI_WEBVIEW2_BOOTSTRAPPER / GOURI_WEBVIEW2_OFFLINE_INSTALLER
-// point at local copies), caching it like tauri-bundler.
-func webview2Download(envVar, url, cacheName string) (string, error) {
-	if p := strings.TrimSpace(os.Getenv(envVar)); p != "" {
-		if _, err := os.Stat(p); err != nil {
-			return "", fmt.Errorf("%s: %w", envVar, err)
-		}
-		return p, nil
-	}
-	cacheDir, err := os.UserCacheDir()
-	if err != nil {
-		return "", fmt.Errorf("no cache directory for the WebView2 installer (set %s): %w", envVar, err)
-	}
-	p := filepath.Join(cacheDir, "gouri", "webview2", cacheName)
-	if info, err := os.Stat(p); err == nil && info.Size() > 0 {
-		return p, nil
-	}
-	data, err := httpGetLimited(url, 512<<20)
-	if err != nil {
-		return "", fmt.Errorf("download the WebView2 installer (set %s to a local copy): %w", envVar, err)
-	}
-	if !bytes.HasPrefix(data, []byte("MZ")) {
-		return "", fmt.Errorf("%s did not return a Windows executable", url)
-	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return "", err
-	}
-	return p, os.WriteFile(p, data, 0o644)
 }
 
 // copyIntoWork copies a configured file (relative to appDir) into the NSIS work
