@@ -18,6 +18,14 @@ const (
 	WindowFlagMaximizable = "maximizable"
 	WindowFlagMinimizable = "minimizable"
 	WindowFlagClosable    = "closable"
+
+	WindowFlagEnabled                = "enabled"
+	WindowFlagFocusable              = "focusable"
+	WindowFlagAlwaysOnBottom         = "alwaysOnBottom"
+	WindowFlagIgnoreCursorEvents     = "ignoreCursorEvents"
+	WindowFlagContentProtected       = "contentProtected"
+	WindowFlagSkipTaskbar            = "skipTaskbar"
+	WindowFlagVisibleOnAllWorkspaces = "visibleOnAllWorkspaces"
 )
 
 // Window flag commands, matching Tauri's window plugin.
@@ -31,6 +39,15 @@ const (
 	CmdWindowSetMaximizable = "plugin:window|set_maximizable"
 	CmdWindowSetMinimizable = "plugin:window|set_minimizable"
 	CmdWindowSetClosable    = "plugin:window|set_closable"
+
+	CmdWindowIsEnabled                 = "plugin:window|is_enabled"
+	CmdWindowSetEnabled                = "plugin:window|set_enabled"
+	CmdWindowSetFocusable              = "plugin:window|set_focusable"
+	CmdWindowSetAlwaysOnBottom         = "plugin:window|set_always_on_bottom"
+	CmdWindowSetIgnoreCursorEvents     = "plugin:window|set_ignore_cursor_events"
+	CmdWindowSetContentProtected       = "plugin:window|set_content_protected"
+	CmdWindowSetSkipTaskbar            = "plugin:window|set_skip_taskbar"
+	CmdWindowSetVisibleOnAllWorkspaces = "plugin:window|set_visible_on_all_workspaces"
 )
 
 // WindowFlagsController is an optional extension that reads and writes
@@ -53,6 +70,7 @@ var windowFlagGetters = []struct {
 	{CmdWindowIsMaximizable, "is_maximizable", WindowFlagMaximizable},
 	{CmdWindowIsMinimizable, "is_minimizable", WindowFlagMinimizable},
 	{CmdWindowIsClosable, "is_closable", WindowFlagClosable},
+	{CmdWindowIsEnabled, "is_enabled", WindowFlagEnabled},
 }
 
 var windowFlagSetters = []struct {
@@ -63,6 +81,13 @@ var windowFlagSetters = []struct {
 	{CmdWindowSetMaximizable, "set_maximizable", WindowFlagMaximizable},
 	{CmdWindowSetMinimizable, "set_minimizable", WindowFlagMinimizable},
 	{CmdWindowSetClosable, "set_closable", WindowFlagClosable},
+	{CmdWindowSetEnabled, "set_enabled", WindowFlagEnabled},
+	{CmdWindowSetFocusable, "set_focusable", WindowFlagFocusable},
+	{CmdWindowSetAlwaysOnBottom, "set_always_on_bottom", WindowFlagAlwaysOnBottom},
+	{CmdWindowSetIgnoreCursorEvents, "set_ignore_cursor_events", WindowFlagIgnoreCursorEvents},
+	{CmdWindowSetContentProtected, "set_content_protected", WindowFlagContentProtected},
+	{CmdWindowSetSkipTaskbar, "set_skip_taskbar", WindowFlagSkipTaskbar},
+	{CmdWindowSetVisibleOnAllWorkspaces, "set_visible_on_all_workspaces", WindowFlagVisibleOnAllWorkspaces},
 }
 
 func (p *WindowPlugin) registerFlagCommands(b CommandBinder) {
