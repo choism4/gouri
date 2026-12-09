@@ -171,3 +171,21 @@ func TestCursorResourceMatchesTao(t *testing.T) {
 		t.Fatal("CursorResource accepted a name that is not a Tauri CursorIcon")
 	}
 }
+
+func TestResizeHitTestMatchesTao(t *testing.T) {
+	want := map[string]uintptr{
+		"East": htRight, "North": htTop, "NorthEast": htTopRight, "NorthWest": htTopLeft,
+		"South": htBottom, "SouthEast": htBottomRight, "SouthWest": htBottomLeft, "West": htLeft,
+	}
+	for d, ht := range want {
+		if got, ok := ResizeHitTest(d); !ok || got != ht {
+			t.Fatalf("ResizeHitTest(%q) = %d, %v; want %d", d, got, ok, ht)
+		}
+	}
+	if htBottomRight != 17 || htLeft != 10 {
+		t.Fatal("hit-test codes differ from winuser.h")
+	}
+	if _, ok := ResizeHitTest("Up"); ok {
+		t.Fatal("ResizeHitTest accepted an unknown direction")
+	}
+}

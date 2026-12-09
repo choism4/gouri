@@ -80,7 +80,6 @@
    "Window.prototype.setShadow": "no Gouri backend command yet",
    "Window.prototype.setSimpleFullscreen": "no Gouri backend command yet",
    "Window.prototype.setTitleBarStyle": "no Gouri backend command yet",
-   "Window.prototype.startResizeDragging": "no Gouri backend command yet",
    "Window.prototype.theme": "no Gouri backend command yet"
   },
   "@tauri-apps/plugin-clipboard-manager": {

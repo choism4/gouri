@@ -359,6 +359,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	p.registerMonitorCommands(b)
 	p.registerAttentionCommands(b)
 	p.registerCursorCommands(b)
+	p.registerResizeDragCommands(b)
 	return nil
 }
 

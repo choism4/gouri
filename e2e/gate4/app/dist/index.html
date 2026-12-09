@@ -22,6 +22,7 @@
   #player { position: absolute; left: 220px; top: 340px; width: 240px; height: 60px; background: #000; }
   #drag-region { left: 10px; top: 470px; width: 370px; height: 60px; background: #ddd; text-align: center; line-height: 60px; user-select: none; -webkit-user-select: none; }
   #drag-handle { left: 390px; top: 470px; width: 370px; height: 60px; background: #ddf; text-align: center; line-height: 60px; user-select: none; -webkit-user-select: none; cursor: move; }
+  #resize-handle { left: 780px; top: 540px; width: 100px; height: 60px; background: #dfd; text-align: center; line-height: 60px; user-select: none; -webkit-user-select: none; cursor: nwse-resize; }
   #drop-zone { left: 470px; top: 340px; width: 290px; height: 120px; background: #fee; text-align: center; line-height: 120px; }
 </style>
 </head>
@@ -52,6 +53,7 @@
   <div id="drop-zone" class="box">drop files here</div>
   <div id="drag-region" class="box" data-tauri-drag-region>drag region</div>
   <div id="drag-handle" class="box">drag to move the window</div>
+  <div id="resize-handle" class="box">resize</div>
   <script src="app.js"></script>
 </body>
 </html>
