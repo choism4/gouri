@@ -21,12 +21,13 @@ type GlobalTauriNamespace struct {
 
 // GlobalTauriNamespaces lists window.__TAURI__'s properties in Tauri v2's
 // layout: bundle.global.js's core modules and the api-iife.js property of each
-// plugin Gouri ships. @tauri-apps/api/image and /mocks have no Gouri module.
+// plugin Gouri ships. @tauri-apps/api/mocks has no Gouri module.
 var GlobalTauriNamespaces = []GlobalTauriNamespace{
 	{Key: "app", Module: "app.js"},
 	{Key: "core", Module: "core.js"},
 	{Key: "dpi", Module: "dpi.js"},
 	{Key: "event", Module: "event.js"},
+	{Key: "image", Module: "image.js"},
 	{Key: "menu", Module: "menu.js"},
 	{Key: "path", Module: "path.js"},
 	{Key: "tray", Module: "tray.js"},

@@ -97,6 +97,7 @@ for (const n of namespaces) {
 // Shared module instances, like one bundle: fs re-exports path's BaseDirectory.
 assert.equal(T.fs.BaseDirectory, T.path.BaseDirectory);
 assert.equal(T.window.Window, Object.getPrototypeOf(T.webviewWindow.WebviewWindow));
+assert.equal(typeof T.image.Image.fromBytes, 'function');
 
 // Calls go through the IPC transport at call time.
 await T.core.invoke("my_command", { a: 1 });

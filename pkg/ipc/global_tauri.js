@@ -18,6 +18,15 @@
 let nextCallbackId = 1;
 
 /**
+ * `@tauri-apps/api/core` `SERIALIZE_TO_IPC_FN`: an object passed (at any
+ * depth) in invoke arguments that has a method under this key is sent as
+ * that method's return value. The Gouri IPC bridges apply the same JSON
+ * replacer as Tauri, which also sends Uint8Array and ArrayBuffer values as
+ * byte arrays and Map values as plain objects.
+ */
+const SERIALIZE_TO_IPC_FN = '__TAURI_TO_IPC_KEY__';
+
+/**
  * Returns the active window-like global object.
  * Supports browser `window` and mocked `globalThis.window` in tests.
  */
@@ -123,6 +132,48 @@ function unregisterCallback(id) {
     return;
   }
   delete win[`__gouri_cb_${id}`];
+}
+
+/**
+ * `@tauri-apps/api/core` `Resource`: a handle to a backend resource that
+ * lives in the calling webview's resource table (an `Image`, for example).
+ * `close()` drops it from the table with `plugin:resources|close`.
+ */
+class Resource {
+  #rid;
+
+  /** @returns {number} */
+  get rid() {
+    return this.#rid;
+  }
+
+  /** @param {number} rid */
+  constructor(rid) {
+    this.#rid = rid;
+  }
+
+  /**
+   * Destroys and cleans up this resource from memory.
+   * **You should not call any method on this object anymore and should drop
+   * any reference to it.**
+   *
+   * @returns {Promise<void>}
+   */
+  async close() {
+    return invoke('plugin:resources|close', {
+      rid: this.rid,
+    });
+  }
+}
+
+if (typeof Symbol.asyncDispose === 'symbol') {
+  Object.defineProperty(Resource.prototype, Symbol.asyncDispose, {
+    value: async function asyncDispose() {
+      await this.close();
+    },
+    writable: true,
+    configurable: true,
+  });
 }
 
 /**
@@ -236,6 +287,8 @@ function isTauri() {
 }
     return __ns({
       "Channel": function () { return Channel; },
+      "Resource": function () { return Resource; },
+      "SERIALIZE_TO_IPC_FN": function () { return SERIALIZE_TO_IPC_FN; },
       "convertFileSrc": function () { return convertFileSrc; },
       "getGouriInternals": function () { return getGouriInternals; },
       "getWindow": function () { return getWindow; },
@@ -638,6 +691,111 @@ async function emitTo(target, event, payload) {
       "emitTo": function () { return emitTo; },
       "listen": function () { return listen; },
       "once": function () { return once; },
+    });
+  })();
+  __m["image.js"] = (function () {
+const { Resource, invoke } = __m["core.js"];
+
+/**
+ * `@tauri-apps/api/image` `Image`: RGBA pixels kept in the calling webview's
+ * resource table on the backend (`plugin:image|*`).
+ */
+class Image extends Resource {
+  /**
+   * Creates an Image from a resource ID. For internal use only.
+   *
+   * @param {number} rid
+   */
+  constructor(rid) {
+    super(rid);
+  }
+
+  /**
+   * Creates a new Image using RGBA data, in row-major order from top to
+   * bottom, and with specified width and height.
+   *
+   * @param {number[] | Uint8Array | ArrayBuffer} rgba
+   * @param {number} width
+   * @param {number} height
+   * @returns {Promise<Image>}
+   */
+  static async new(rgba, width, height) {
+    return invoke('plugin:image|new', {
+      rgba,
+      width,
+      height,
+    }).then((rid) => new Image(rid));
+  }
+
+  /**
+   * Creates a new image using the provided bytes by inferring the file
+   * format. PNG and ICO are decoded, as in Tauri; other formats are refused.
+   *
+   * @param {number[] | Uint8Array | ArrayBuffer} bytes
+   * @returns {Promise<Image>}
+   */
+  static async fromBytes(bytes) {
+    return invoke('plugin:image|from_bytes', {
+      bytes,
+    }).then((rid) => new Image(rid));
+  }
+
+  /**
+   * Creates a new image using the provided path, decoded like
+   * {@link Image.fromBytes}.
+   *
+   * @param {string} path
+   * @returns {Promise<Image>}
+   */
+  static async fromPath(path) {
+    return invoke('plugin:image|from_path', { path }).then((rid) => new Image(rid));
+  }
+
+  /**
+   * Returns the RGBA data for this image, in row-major order from top to
+   * bottom.
+   *
+   * @returns {Promise<Uint8Array>}
+   */
+  async rgba() {
+    return invoke('plugin:image|rgba', {
+      rid: this.rid,
+    }).then((buffer) => new Uint8Array(buffer));
+  }
+
+  /**
+   * Returns the size of this image.
+   *
+   * @returns {Promise<{ width: number, height: number }>}
+   */
+  async size() {
+    return invoke('plugin:image|size', { rid: this.rid });
+  }
+}
+
+/**
+ * Transforms image from various types into a type acceptable by Rust (the
+ * `JsImage` argument of menu, tray and clipboard commands).
+ *
+ * @template T
+ * @param {string | Uint8Array | ArrayBuffer | number[] | Image | null | undefined} image
+ * @returns {T}
+ */
+function transformImage(image) {
+  const ret =
+    image == null
+      ? null
+      : typeof image === 'string'
+        ? image
+        : image instanceof Image
+          ? image.rid
+          : image;
+
+  return ret;
+}
+    return __ns({
+      "Image": function () { return Image; },
+      "transformImage": function () { return transformImage; },
     });
   })();
   __m["menu.js"] = (function () {
@@ -3462,6 +3620,7 @@ async function filename() {
   tauri["core"] = __m["core.js"];
   tauri["dpi"] = __m["dpi.js"];
   tauri["event"] = __m["event.js"];
+  tauri["image"] = __m["image.js"];
   tauri["menu"] = __m["menu.js"];
   tauri["path"] = __m["path.js"];
   tauri["tray"] = __m["tray.js"];

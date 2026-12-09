@@ -114,7 +114,7 @@ func TestGlobalTauri(t *testing.T) {
 	if r.Error != "" || !r.Present {
 		t.Fatalf("window.__TAURI__ with app.withGlobalTauri: %+v", r)
 	}
-	want := []string{"app", "core", "dpi", "event", "menu", "path", "tray", "webview", "webviewWindow", "window"}
+	want := []string{"app", "core", "dpi", "event", "image", "menu", "path", "tray", "webview", "webviewWindow", "window"}
 	if strings.Join(r.Keys, ",") != strings.Join(want, ",") {
 		t.Errorf("Object.keys(window.__TAURI__) = %v, want %v", r.Keys, want)
 	}
