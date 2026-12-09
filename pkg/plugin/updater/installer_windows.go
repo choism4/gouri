@@ -97,7 +97,10 @@ func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, res
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp("", "gouri-"+sanitizeFileName(info.Version)+"-updater-")
+	// The installer runs elevated after the UAC prompt, so it is prepared in a
+	// directory only this user can access and locked read-only before launch: no
+	// process of the user can swap the bytes UAC runs (%TEMP% would let it).
+	dir, err := privateDir("gouri-" + sanitizeFileName(info.Version) + "-updater-")
 	if err != nil {
 		return err
 	}
@@ -139,6 +142,10 @@ func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, res
 		}
 	default:
 		return fmt.Errorf("update artifact is %s, not an NSIS .exe, .msi or .zip", kind)
+	}
+
+	if err := lockDir(dir); err != nil {
+		return err
 	}
 
 	file, params := installer, ""

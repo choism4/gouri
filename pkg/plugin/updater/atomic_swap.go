@@ -505,17 +505,18 @@ func verifiedPrivateCopy(cfg swapConfig, archivePath string) (path string, clean
 			return "", nil, fmt.Errorf("updater: refusing to install %q: %w", name, err)
 		}
 	}
-	dir, err := os.MkdirTemp("", "gouri-verified-update-")
+	dir, err := privateDir("gouri-verified-update-")
 	if err != nil {
 		return "", nil, err
 	}
 	cleanup = func() { _ = os.RemoveAll(dir) }
-	if err := os.Chmod(dir, 0o700); err != nil {
+	path = filepath.Join(dir, "update")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		cleanup()
 		return "", nil, err
 	}
-	path = filepath.Join(dir, "update")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	// On Windows no process of the user can change the copy from here on.
+	if err := lockDir(dir); err != nil {
 		cleanup()
 		return "", nil, err
 	}
