@@ -144,11 +144,18 @@ func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, res
 		return fmt.Errorf("update artifact is %s, not an NSIS .exe, .msi or .zip", kind)
 	}
 
-	// Not even deletable: with delete rights a file can be renamed, and one extracted
-	// file could replace another. The directory stays behind if the launch fails.
-	if err := lockDir(dir, false); err != nil {
+	if err := lockDir(dir); err != nil {
 		return err
 	}
+	// The user keeps delete rights so the directory can be removed if the launch
+	// fails, and with them a file could be renamed (one extracted file over another).
+	// Holding every file open without delete sharing closes that until this process
+	// exits, after the installer has started.
+	release, err := holdFiles(dir)
+	if err != nil {
+		return err
+	}
+	defer release()
 
 	file, params := installer, ""
 	if strings.EqualFold(filepath.Ext(installer), ".msi") {

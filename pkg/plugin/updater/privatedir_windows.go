@@ -32,22 +32,16 @@ const (
 // and an over-the-shoulder administrator can run it; nobody else has access.
 //
 // writableSDDL is set when the directory is created, before anything is written:
-// the current user has full control. lockedSDDL replaces it once the contents are
-// written: the current user may only read and execute, plus delete when deletable
-// (so the directory can be cleaned up), and no process of that user can change a
-// file or add one. Without delete a file cannot be renamed either, so one extracted
-// file cannot be renamed over another. The OW (OWNER RIGHTS) entry takes away the
-// owner's implicit right to rewrite the DACL.
+// the current user has full control. lockedSDDL replaces it once the installer is
+// written: the current user may only read, execute and delete (to clean up), so no
+// process of that user can change a file or add one. The OW (OWNER RIGHTS) entry
+// takes away the owner's implicit right to rewrite the DACL.
 func writableSDDL(user string) string {
 	return "D:P(A;OICI;FA;;;" + user + ")(A;OICI;FRFX;;;SY)(A;OICI;FRFX;;;BA)"
 }
 
-func lockedSDDL(user string, deletable bool) string {
-	userRights := "FRFX"
-	if deletable {
-		userRights += "SD"
-	}
-	return "D:P(A;OICI;" + userRights + ";;;" + user + ")(A;OICI;FRFX;;;OW)(A;OICI;FRFX;;;SY)(A;OICI;FRFX;;;BA)"
+func lockedSDDL(user string) string {
+	return "D:P(A;OICI;FRFXSD;;;" + user + ")(A;OICI;FRFX;;;OW)(A;OICI;FRFX;;;SY)(A;OICI;FRFX;;;BA)"
 }
 
 func currentUserSID() (string, error) {
@@ -110,12 +104,12 @@ func privateDir(prefix string) (string, error) {
 
 // lockDir makes dir and everything in it read-only for the current user (see
 // lockedSDDL), files first, then dir itself.
-func lockDir(dir string, deletable bool) error {
+func lockDir(dir string) error {
 	user, err := currentUserSID()
 	if err != nil {
 		return err
 	}
-	sd, free, err := securityDescriptor(lockedSDDL(user, deletable))
+	sd, free, err := securityDescriptor(lockedSDDL(user))
 	if err != nil {
 		return err
 	}
@@ -140,4 +134,36 @@ func lockDir(dir string, deletable bool) error {
 		}
 	}
 	return nil
+}
+
+// holdFiles opens every file under dir for reading and shares it for reading only,
+// so while the handles are open no process can write, rename or delete those files
+// even with delete rights. release closes them.
+func holdFiles(dir string) (release func(), err error) {
+	var handles []syscall.Handle
+	release = func() {
+		for _, h := range handles {
+			_ = syscall.CloseHandle(h)
+		}
+	}
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		p, err := syscall.UTF16PtrFromString(path)
+		if err != nil {
+			return err
+		}
+		h, err := syscall.CreateFile(p, syscall.GENERIC_READ, syscall.FILE_SHARE_READ, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+		if err != nil {
+			return fmt.Errorf("hold %s: %w", path, err)
+		}
+		handles = append(handles, h)
+		return nil
+	})
+	if err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
 }

@@ -18,4 +18,7 @@ func privateDir(prefix string) (string, error) {
 }
 
 // lockDir is a no-op: the 0700 directory already keeps other users out.
-func lockDir(string, bool) error { return nil }
+func lockDir(string) error { return nil }
+
+// holdFiles is a no-op outside Windows.
+func holdFiles(string) (func(), error) { return func() {}, nil }
