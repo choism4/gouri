@@ -650,6 +650,9 @@ type Store struct {
 
 	saveMu    sync.Mutex
 	saveTimer *time.Timer
+	// writeMu serializes writes of the store file (lock order: saveMu, then
+	// writeMu).
+	writeMu sync.Mutex
 }
 
 // Path returns the absolute file path of the store.
@@ -815,7 +818,13 @@ func (s *Store) Save() error {
 		s.saveTimer.Stop()
 		s.saveTimer = nil
 	}
+	// Taken before saveMu is released: an auto-save that already claimed its
+	// timer holds writeMu, so Save waits for it instead of writing the file
+	// at the same time, and one that has not claimed it will find its timer
+	// gone and not write at all.
+	s.writeMu.Lock()
 	s.saveMu.Unlock()
+	defer s.writeMu.Unlock()
 	return s.write()
 }
 
@@ -829,8 +838,11 @@ func (s *Store) write() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(s.path, data, 0o644)
+	return writeFile(s.path, data, 0o644)
 }
+
+// writeFile is os.WriteFile; tests replace it to observe writes.
+var writeFile = os.WriteFile
 
 func (s *Store) triggerAutoSave() {
 	if s.autoSaveOff {
@@ -854,7 +866,9 @@ func (s *Store) triggerAutoSave() {
 			return
 		}
 		s.saveTimer = nil
+		s.writeMu.Lock()
 		s.saveMu.Unlock()
+		defer s.writeMu.Unlock()
 		_ = s.write()
 	})
 	s.saveTimer = t

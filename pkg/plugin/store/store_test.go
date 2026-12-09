@@ -59,6 +59,10 @@ func newRouter(t *testing.T, p *store.Plugin, capability string) *ipc.Router {
 	if err := p.RegisterOnRouter(r); err != nil {
 		t.Fatal(err)
 	}
+	// Flush pending auto-saves before the test's app data dir is removed; a
+	// debounce firing during that removal recreates the store file (seen as
+	// "The directory is not empty" on Windows).
+	t.Cleanup(func() { _ = p.SaveAll() })
 	return r
 }
 
