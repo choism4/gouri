@@ -262,3 +262,28 @@ func TestBuildMSIAllOptions(t *testing.T) {
 		t.Errorf("output dir has %d entries, want the two MSIs (work dir removed)", len(entries))
 	}
 }
+
+func TestMSIWithoutAppIconUsesTheExecutable(t *testing.T) {
+	appDir, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
+	cfg := installerTestConfig()
+	cfg.Bundle.Icon = nil
+	if err := os.RemoveAll(filepath.Join(appDir, "icons")); err != nil {
+		t.Fatal(err)
+	}
+	opts, err := resolveMSIOptions(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := t.TempDir()
+	tpl, d, err := msiTemplateData(appDir, work, cfg, app, "x64", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := renderMSITemplate(tpl, d, work, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `<Icon Id="ProductIcon" SourceFile="` + filepath.Join(work, "main", "Demo App.exe") + `"/>`; !strings.Contains(src, want) {
+		t.Errorf("main.wxs lacks %q", want)
+	}
+}

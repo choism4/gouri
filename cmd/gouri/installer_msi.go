@@ -571,9 +571,6 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 	if err != nil {
 		return "", d, err
 	}
-	if icon == "" {
-		return "", d, errors.New("the MSI installer needs an app icon: add a .png or .ico to bundle.icon (or icons/icon.png)")
-	}
 	data["icon_path"] = icon
 
 	// Payload: the executable and the sidecars next to it keep their names (the template's
@@ -639,6 +636,12 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 		return "", d, fmt.Errorf("the app executable %s is missing from the build", app.binaryName)
 	}
 	data["main_binary_path"] = d.mainBinary
+	if icon == "" {
+		// tauri-bundler requires a .ico; an app without an icon gets the executable as the
+		// Icon source (WiX accepts an .exe), so shortcuts and Add/Remove Programs show the
+		// icon the executable carries, or Windows' default one.
+		data["icon_path"] = d.mainBinary
+	}
 	var ids []string
 	data["resources"] = root.render("", &ids, idFor, "")
 	data["resource_file_ids"] = ids
