@@ -33,6 +33,7 @@ type behaviourLibs struct {
 	gtkWindowSetAcceptFocus          func(window uintptr, setting int32)
 	gtkWindowSetKeepBelow            func(window uintptr, setting int32)
 	gtkWindowStick                   func(window uintptr)
+	gtkWindowSetUrgencyHint          func(window uintptr, setting int32)
 	gtkWindowUnstick                 func(window uintptr)
 	gtkWidgetInputShapeCombineRegion func(widget, region uintptr)
 	cairoRegionCreateRectangle       func(rect *cairoRectangleInt) uintptr
@@ -55,6 +56,7 @@ func (l *nativeLibs) behaviour() *behaviourLibs {
 		bindOptional(&behaviourSyms.gtkWindowSetAcceptFocus, r.GTK, "gtk_window_set_accept_focus")
 		bindOptional(&behaviourSyms.gtkWindowSetKeepBelow, r.GTK, "gtk_window_set_keep_below")
 		bindOptional(&behaviourSyms.gtkWindowStick, r.GTK, "gtk_window_stick")
+		bindOptional(&behaviourSyms.gtkWindowSetUrgencyHint, r.GTK, "gtk_window_set_urgency_hint")
 		bindOptional(&behaviourSyms.gtkWindowUnstick, r.GTK, "gtk_window_unstick")
 		bindOptional(&behaviourSyms.gtkWidgetInputShapeCombineRegion, r.GTK, "gtk_widget_input_shape_combine_region")
 		bindOptional(&behaviourSyms.cairoRegionCreateRectangle, r.GDK, "cairo_region_create_rectangle")

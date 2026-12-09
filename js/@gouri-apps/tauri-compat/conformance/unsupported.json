@@ -54,7 +54,6 @@
    "TrayIcon.prototype.showMenu": "no Gouri backend command yet"
   },
   "@tauri-apps/api/webview": {
-   "Webview.prototype._handleTauriEvent": "no Gouri backend command yet",
    "Webview.prototype.hide": "no Gouri backend command yet",
    "Webview.prototype.reparent": "no Gouri backend command yet",
    "Webview.prototype.setAutoResize": "no Gouri backend command yet",
@@ -66,13 +65,9 @@
    "WebviewWindow.prototype.setBackgroundColor": "no Gouri backend command yet"
   },
   "@tauri-apps/api/window": {
-   "CloseRequestedEvent": "no Gouri backend command yet",
-   "Window.getFocusedWindow": "no Gouri backend command yet",
-   "Window.prototype._handleTauriEvent": "no Gouri backend command yet",
    "Window.prototype.activityName": "mobile-only (Android activity / iOS scene)",
    "Window.prototype.clearEffects": "no Gouri backend command yet",
    "Window.prototype.onThemeChanged": "no Gouri backend command yet",
-   "Window.prototype.requestUserAttention": "no Gouri backend command yet",
    "Window.prototype.sceneIdentifier": "mobile-only (Android activity / iOS scene)",
    "Window.prototype.setBackgroundColor": "no Gouri backend command yet",
    "Window.prototype.setBadgeCount": "no Gouri backend command yet",

@@ -61,9 +61,30 @@ function normalizeDragDropEvent(eventType, ev) {
   return { ...ev, payload: normalized };
 }
 
+// Events Window delivers itself instead of through the event plugin, as
+// @tauri-apps/api does (WebviewWindow emits them once creation settles).
+const localTauriEvents = ['tauri://created', 'tauri://error'];
+
+export class CloseRequestedEvent {
+  constructor(event) {
+    this.event = event.event;
+    this.id = event.id;
+    this._preventDefault = false;
+  }
+
+  preventDefault() {
+    this._preventDefault = true;
+  }
+
+  isPreventDefault() {
+    return this._preventDefault;
+  }
+}
+
 export class Window {
   constructor(label, options = {}) {
     this.label = label || 'main';
+    this.listeners = Object.create(null);
     const doc = typeof document !== 'undefined' ? document : undefined;
     this._title = options?.title ? String(options.title) : (doc?.title || 'Gouri');
     this._visible = options?.visible !== undefined ? Boolean(options.visible) : true;
@@ -105,19 +126,68 @@ export class Window {
     });
   }
 
+  static async getFocusedWindow() {
+    for (const w of await getAllWindows()) {
+      if (await w.isFocused()) {
+        return w;
+      }
+    }
+    return null;
+  }
+
+  _localUnlisten(event, handler) {
+    return () => {
+      const listeners = this.listeners[event];
+      const i = listeners.indexOf(handler);
+      if (i >= 0) listeners.splice(i, 1);
+    };
+  }
+
   async listen(event, handler) {
+    if (this._handleTauriEvent(event, handler)) {
+      return this._localUnlisten(event, handler);
+    }
     return listen(event, handler, { target: { kind: 'Window', label: this.label } });
   }
 
   async once(event, handler) {
+    if (this._handleTauriEvent(event, handler)) {
+      return this._localUnlisten(event, handler);
+    }
     return once(event, handler, { target: { kind: 'Window', label: this.label } });
   }
 
+  _emitLocal(event, payload) {
+    for (const handler of this.listeners[event] || []) {
+      handler({ event, id: -1, payload });
+    }
+  }
+
   async emit(event, payload) {
+    if (localTauriEvents.includes(event)) {
+      this._emitLocal(event, payload);
+      return;
+    }
     return emit(event, payload);
   }
 
+  _handleTauriEvent(event, handler) {
+    if (localTauriEvents.includes(event)) {
+      if (!(event in this.listeners)) {
+        this.listeners[event] = [handler];
+      } else {
+        this.listeners[event].push(handler);
+      }
+      return true;
+    }
+    return false;
+  }
+
   async emitTo(target, event, payload) {
+    if (localTauriEvents.includes(event)) {
+      this._emitLocal(event, payload);
+      return;
+    }
     return emitTo(target, event, payload);
   }
 
@@ -170,21 +240,12 @@ export class Window {
     if (ev?.payload && typeof ev.payload === 'object' && ev.payload.blocked === true) {
       return true;
     }
-    let prevented = false;
-    const closeEvent = {
-      ...ev,
-      preventDefault() {
-        prevented = true;
-      },
-      isPreventDefault() {
-        return prevented;
-      },
-    };
+    const closeEvent = new CloseRequestedEvent(ev);
     const handlers = [...this._closeListeners];
     for (const fn of handlers) {
       await fn(closeEvent);
     }
-    return prevented;
+    return closeEvent.isPreventDefault();
   }
 
   async minimize() {
@@ -405,6 +466,14 @@ export class Window {
 
   async setVisibleOnAllWorkspaces(visible) {
     await invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
+  }
+
+  async requestUserAttention(requestType) {
+    let requestType_ = null;
+    if (requestType) {
+      requestType_ = { type: requestType === UserAttentionType.Critical ? 'Critical' : 'Informational' };
+    }
+    await invoke('plugin:window|request_user_attention', { label: this.label, value: requestType_ });
   }
 
   async startDragging() {
