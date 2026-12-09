@@ -134,6 +134,7 @@ import {
 
 import { upload, download, HttpMethod } from '@gouri-apps/tauri-compat/plugin-upload';
 import { fetch as httpFetch } from '@gouri-apps/tauri-compat/plugin-http';
+import WebSocket from '@gouri-apps/tauri-compat/plugin-websocket';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -1897,4 +1898,41 @@ test('plugin-http fetch sends raw body + client-config header and streams the bo
   });
   const head = await httpFetch('https://a.example/', { method: 'HEAD' });
   assert.equal(head.body, null);
+});
+
+test('plugin-websocket connect passes a Channel and header pairs, fans messages out to listeners, and sends upstream message shapes', async () => {
+  const calls = [];
+  const win = installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args: JSON.parse(JSON.stringify(args)) });
+      if (cmd === 'plugin:websocket|connect') return 77;
+      return null;
+    },
+  });
+  const ws = await WebSocket.connect('wss://echo.example/socket', { headers: { Authorization: 'Bearer t' }, maxMessageSize: 'none' });
+  assert.equal(ws.id, 77);
+  const connectArgs = calls[0].args;
+  assert.equal(connectArgs.url, 'wss://echo.example/socket');
+  assert.match(connectArgs.onMessage, /^__CHANNEL__:\d+$/);
+  assert.deepEqual(connectArgs.config, { headers: [['authorization', 'Bearer t']], maxMessageSize: 'none' });
+
+  const seen = [];
+  const un = ws.addListener((m) => seen.push(m));
+  const cbId = Number(connectArgs.onMessage.split(':')[1]);
+  win[`__gouri_cb_${cbId}`]({ message: { type: 'Text', data: 'hi' }, index: 0 });
+  un();
+  win[`__gouri_cb_${cbId}`]({ message: { type: 'Text', data: 'ignored' }, index: 1 });
+  assert.deepEqual(seen, [{ type: 'Text', data: 'hi' }]);
+
+  await ws.send('hello');
+  await ws.send([1, 2]);
+  await ws.send({ type: 'Ping', data: [] });
+  await ws.disconnect();
+  await assert.rejects(() => ws.send(42), /invalid `message` type/);
+  assert.deepEqual(calls.slice(1).map((c) => c.args), [
+    { id: 77, message: { type: 'Text', data: 'hello' } },
+    { id: 77, message: { type: 'Binary', data: [1, 2] } },
+    { id: 77, message: { type: 'Ping', data: [] } },
+    { id: 77, message: { type: 'Close', data: { code: 1000, reason: 'Disconnected by client' } } },
+  ]);
 });
