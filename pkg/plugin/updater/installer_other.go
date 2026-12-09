@@ -18,7 +18,7 @@ func platformInstaller(*Plugin) InstallerFunc { return nil }
 // bundle install here.
 const relaunchInstallerAvailable = false
 
-func installForRelaunch(swapConfig, string, string, func()) (string, error) {
+func installForRelaunch(swapConfig, []byte, string) (string, error) {
 	return "", errors.New("updater: no installer for this system")
 }
 

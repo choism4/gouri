@@ -3,10 +3,14 @@
 package updater
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -48,25 +52,21 @@ var exitProcess = os.Exit
 func platformInstaller(p *Plugin) InstallerFunc {
 	cfg := p.windows
 	return func(ctx context.Context, artifactPath string, info UpdateInfo) error {
-		// Run exactly the bytes verified now, not the path reopened later; the copy is
-		// removed once the installer has started, before the app exits.
-		verified, cleanup, err := verifiedFromInstallContext(ctx, artifactPath, info)
+		// Run exactly the bytes verified now: they are staged from memory, never
+		// read back from a path.
+		verified, err := verifiedBytesFromInstallContext(ctx, artifactPath, info)
 		if err != nil {
 			return err
 		}
-		if err := installWindows(verified, info, cfg, true, os.Args[1:], cleanup); err != nil {
-			cleanup()
-			return err
-		}
-		return nil
+		return installWindows(verified, info, cfg, true, os.Args[1:])
 	}
 }
 
 // installForRelaunch runs the installer for InstallAndRelaunch on Windows with the
 // restart switches: the installer starts the app again, so there is nothing for the
 // relaunch runner to do.
-func installForRelaunch(cfg swapConfig, artifactPath, _ string, cleanup func()) (string, error) {
-	if err := installWindows(artifactPath, UpdateInfo{}, cfg.windows, true, os.Args[1:], cleanup); err != nil {
+func installForRelaunch(cfg swapConfig, verified []byte, _ string) (string, error) {
+	if err := installWindows(verified, UpdateInfo{}, cfg.windows, true, os.Args[1:]); err != nil {
 		return "", fmt.Errorf("updater: %w", err)
 	}
 	return "", nil
@@ -84,78 +84,35 @@ func defaultRelaunchRunner(targetApp string, _ int) error {
 }
 
 // installWindows mirrors tauri-plugin-updater's Windows install: an NSIS setup .exe or
-// an .msi (optionally inside a .zip, as v1-compatible artifacts are) is launched with
-// the install-mode switches, then the app exits.
+// an .msi (optionally inside a .zip, as v1-compatible artifacts are) given as its
+// verified bytes is launched with the install-mode switches, then the app exits.
 //
-// beforeExit runs once the installer has started, just before the app exits (the
-// installer works from its own copy, so the artifact can go).
-func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, restart bool, currentArgs []string, beforeExit ...func()) (err error) {
+// The installer runs elevated after the UAC prompt, so it is staged (see stage) where
+// no process of this user can change it or add files beside it, and rechecked against
+// the verified bytes through held handles right before launch. %TEMP% would let any
+// process of the user swap it.
+//
+// beforeExit runs once the installer has started, just before the app exits.
+func installWindows(verified []byte, info UpdateInfo, cfg WindowsConfig, restart bool, currentArgs []string, beforeExit ...func()) (err error) {
 	if err := cfg.InstallMode.validate(); err != nil {
 		return err
 	}
-	kind, err := sniffArtifact(artifactPath)
+	entries, installer, err := installerEntries(verified)
 	if err != nil {
 		return err
 	}
-	// The installer runs elevated after the UAC prompt, so it is prepared in a
-	// directory only this user can access and locked read-only before launch: no
-	// process of the user can swap the bytes UAC runs (%TEMP% would let it).
-	dir, err := privateDir("gouri-" + sanitizeFileName(info.Version) + "-updater-")
+	staged, err := stage("gouri-"+sanitizeFileName(info.Version)+"-updater-", entries)
 	if err != nil {
 		return err
 	}
-	// The installer keeps running after the app exits, so the directory stays on success.
+	// The installer keeps running after the app exits, so the directory stays on
+	// success, and the holds last until the process ends.
 	defer func() {
 		if err != nil {
-			_ = os.RemoveAll(dir)
+			staged.remove()
 		}
 	}()
-	var installer string
-	switch kind {
-	case artifactExe, artifactMSI:
-		ext := ".exe"
-		if kind == artifactMSI {
-			ext = ".msi"
-		}
-		// ShellExecute picks the handler by extension, and the download has none.
-		installer = filepath.Join(dir, "installer"+ext)
-		if err := copyFile(artifactPath, installer); err != nil {
-			return err
-		}
-	case artifactZip:
-		if err := extractZip(artifactPath, dir); err != nil {
-			return fmt.Errorf("extract update archive: %w", err)
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return err
-		}
-		for _, e := range entries {
-			ext := strings.ToLower(filepath.Ext(e.Name()))
-			if !e.IsDir() && (ext == ".exe" || ext == ".msi") {
-				installer = filepath.Join(dir, e.Name())
-				break
-			}
-		}
-		if installer == "" {
-			return fmt.Errorf("update archive contains no .exe or .msi installer")
-		}
-	default:
-		return fmt.Errorf("update artifact is %s, not an NSIS .exe, .msi or .zip", kind)
-	}
-
-	if err := lockDir(dir); err != nil {
-		return err
-	}
-	// The user keeps delete rights so the directory can be removed if the launch
-	// fails, and with them a file could be renamed (one extracted file over another).
-	// Holding every file open without delete sharing closes that until this process
-	// exits, after the installer has started.
-	release, err := holdFiles(dir)
-	if err != nil {
-		return err
-	}
-	defer release()
+	installer = filepath.Join(staged.dir, installer)
 
 	file, params := installer, ""
 	if strings.EqualFold(filepath.Ext(installer), ".msi") {
@@ -167,6 +124,9 @@ func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, res
 	} else {
 		params = nsisParameters(cfg.InstallMode, restart, currentArgs, cfg.InstallerArgs)
 	}
+	if err := staged.verify(); err != nil {
+		return err
+	}
 	if err := shellExecute(file, params); err != nil {
 		return err
 	}
@@ -176,7 +136,105 @@ func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, res
 		}
 	}
 	exitProcess(0)
+	// Only reached when exitProcess is replaced (tests).
+	staged.release()
 	return nil
+}
+
+// installerEntries returns what to stage for an update artifact and the relative
+// path of the installer to launch: the .exe or .msi itself, or the contents of a .zip
+// (whose first top-level .exe or .msi by name is the installer).
+func installerEntries(data []byte) ([]stagedEntry, string, error) {
+	switch kind := sniffBytes(data); kind {
+	case artifactExe:
+		// ShellExecute picks the handler by extension, and the download has none.
+		return []stagedEntry{{rel: "installer.exe", data: data}}, "installer.exe", nil
+	case artifactMSI:
+		return []stagedEntry{{rel: "installer.msi", data: data}}, "installer.msi", nil
+	case artifactZip:
+		entries, installer, err := zipEntries(data)
+		if err != nil {
+			return nil, "", fmt.Errorf("extract update archive: %w", err)
+		}
+		if installer == "" {
+			return nil, "", fmt.Errorf("update archive contains no .exe or .msi installer")
+		}
+		return entries, installer, nil
+	default:
+		return nil, "", fmt.Errorf("update artifact is %s, not an NSIS .exe, .msi or .zip", kind)
+	}
+}
+
+// zipEntries lists a .zip's directories (parents first) and files, refusing paths
+// that escape it, links and duplicates.
+func zipEntries(data []byte) ([]stagedEntry, string, error) {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, "", fmt.Errorf("open zip archive: %w", err)
+	}
+	const root = `C:\root`
+	dirs := map[string]bool{}
+	var files []stagedEntry
+	seen := map[string]bool{}
+	addDir := func(rel string) {
+		for ; rel != "." && rel != ""; rel = filepath.Dir(rel) {
+			dirs[rel] = true
+		}
+	}
+	for _, zf := range zr.File {
+		if zf.Name == "" || zf.Name == "." || zf.Name == "./" {
+			continue
+		}
+		target, err := safeExtractPath(root, zf.Name)
+		if err != nil {
+			return nil, "", err
+		}
+		rel, _ := filepath.Rel(root, target)
+		if rel == "." {
+			continue
+		}
+		if zf.FileInfo().IsDir() {
+			addDir(rel)
+			continue
+		}
+		if zf.Mode()&os.ModeSymlink != 0 {
+			return nil, "", fmt.Errorf("archive entry %q is a link", zf.Name)
+		}
+		key := strings.ToLower(rel)
+		if seen[key] {
+			return nil, "", fmt.Errorf("archive entry %q appears twice", zf.Name)
+		}
+		seen[key] = true
+		addDir(filepath.Dir(rel))
+		rc, err := zf.Open()
+		if err != nil {
+			return nil, "", err
+		}
+		b, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			return nil, "", err
+		}
+		files = append(files, stagedEntry{rel: rel, data: b})
+	}
+	var entries []stagedEntry
+	for d := range dirs {
+		if seen[strings.ToLower(d)] {
+			return nil, "", fmt.Errorf("archive entry %q is both a file and a directory", d)
+		}
+		entries = append(entries, stagedEntry{rel: d, dir: true})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].rel < entries[j].rel }) // parents sort before children
+	entries = append(entries, files...)
+
+	installer := ""
+	for _, f := range files {
+		ext := strings.ToLower(filepath.Ext(f.rel))
+		if !strings.ContainsRune(f.rel, filepath.Separator) && (ext == ".exe" || ext == ".msi") && (installer == "" || f.rel < installer) {
+			installer = f.rel
+		}
+	}
+	return entries, installer, nil
 }
 
 func sanitizeFileName(s string) string {

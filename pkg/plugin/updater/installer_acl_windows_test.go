@@ -56,6 +56,7 @@ func TestWindowsInstallerIsLockedBeforeLaunch(t *testing.T) {
 			var installer string
 			var lockedAtLaunch []string
 			shellExecute = func(file, params string) error {
+				cleanupStaged(t, file, params)
 				installer = file
 				if name == "msi" {
 					installer = msiPathFromParams(t, params)
@@ -82,7 +83,7 @@ func TestWindowsInstallerIsLockedBeforeLaunch(t *testing.T) {
 				}
 				return nil
 			}
-			if err := installWindows(artifact(t, data), UpdateInfo{Version: "2.0.0"}, WindowsConfig{}, true, nil); err != nil {
+			if err := installWindows(data, UpdateInfo{Version: "2.0.0"}, WindowsConfig{}, true, nil); err != nil {
 				t.Fatalf("installWindows = %v", err)
 			}
 			if !l.exited || installer == "" {

@@ -460,12 +460,11 @@ func InstallAndRelaunch(archivePath, targetApp string, opts ...SwapOption) error
 	cfg := buildSwapConfig(opts)
 	relaunchTarget := filepath.Clean(strings.TrimSpace(targetApp))
 	if relaunchInstallerAvailable && !strings.HasSuffix(strings.ToLower(relaunchTarget), ".app") {
-		verified, cleanup, err := verifiedPrivateCopy(cfg, archivePath)
+		verified, err := verifiedBytes(cfg, archivePath)
 		if err != nil {
 			return err
 		}
-		target, err := installForRelaunch(cfg, verified, strings.TrimSpace(targetApp), cleanup)
-		cleanup()
+		target, err := installForRelaunch(cfg, verified, strings.TrimSpace(targetApp))
 		if err != nil {
 			return err
 		}
@@ -481,46 +480,40 @@ func InstallAndRelaunch(archivePath, targetApp string, opts ...SwapOption) error
 	return scheduleRelaunch(cfg, relaunchTarget)
 }
 
-// verifiedPrivateCopy reads archivePath once, verifies those bytes against the
-// configured minisign key and signature, and writes them to a new private temp dir,
-// so the file installed is the one verified even if archivePath changes afterwards.
-// cleanup removes the copy.
+// verifiedPrivateCopy reads archivePath once, verifies those bytes (verifiedBytes)
+// and writes them to a new private temp dir, so the file installed is the one
+// verified even if archivePath changes afterwards. cleanup removes the copy.
 func verifiedPrivateCopy(cfg swapConfig, archivePath string) (path string, cleanup func(), err error) {
+	data, err := verifiedBytes(cfg, archivePath)
+	if err != nil {
+		return "", nil, err
+	}
+	return writePrivateCopy(data)
+}
+
+// verifiedBytes reads archivePath once and verifies those bytes against the
+// configured minisign key and signature (and version check), returning them.
+func verifiedBytes(cfg swapConfig, archivePath string) ([]byte, error) {
 	name := filepath.Base(archivePath)
 	if strings.TrimSpace(cfg.minisignPublicKey) == "" || strings.TrimSpace(cfg.minisignSignature) == "" {
-		return "", nil, fmt.Errorf("%s: updater: refusing to install %q without verifying it: pass WithMinisignPublicKey and WithMinisignSignature (the installer runs with elevated privileges)", ErrCodeSignatureInvalid, name)
+		return nil, fmt.Errorf("%s: updater: refusing to install %q without verifying it: pass WithMinisignPublicKey and WithMinisignSignature (the installer runs with elevated privileges)", ErrCodeSignatureInvalid, name)
 	}
 	data, err := os.ReadFile(archivePath)
 	if err != nil {
-		return "", nil, fmt.Errorf("updater: read update %q: %w", archivePath, err)
+		return nil, fmt.Errorf("updater: read update %q: %w", archivePath, err)
 	}
 	if err := VerifyMinisign(cfg.minisignPublicKey, data, cfg.minisignSignature); err != nil {
 		if !strings.Contains(err.Error(), ErrCodeSignatureInvalid) {
 			err = fmt.Errorf("%s: %w", ErrCodeSignatureInvalid, err)
 		}
-		return "", nil, fmt.Errorf("updater: refusing to install %q: %w", name, err)
+		return nil, fmt.Errorf("updater: refusing to install %q: %w", name, err)
 	}
 	if cfg.versionCheck != nil {
 		if err := checkInstallVersion(cfg.minisignSignature, *cfg.versionCheck); err != nil {
-			return "", nil, fmt.Errorf("updater: refusing to install %q: %w", name, err)
+			return nil, fmt.Errorf("updater: refusing to install %q: %w", name, err)
 		}
 	}
-	dir, err := privateDir("gouri-verified-update-")
-	if err != nil {
-		return "", nil, err
-	}
-	cleanup = func() { _ = os.RemoveAll(dir) }
-	path = filepath.Join(dir, "update")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		cleanup()
-		return "", nil, err
-	}
-	// On Windows no process of the user can change the copy from here on.
-	if err := lockDir(dir); err != nil {
-		cleanup()
-		return "", nil, err
-	}
-	return path, cleanup, nil
+	return data, nil
 }
 
 // scheduleRelaunch runs the relaunch runner for target; "" means the installer
@@ -588,10 +581,19 @@ func (ic installContext) versionCheck(info UpdateInfo) InstallVersionCheck {
 // key and version rules Plugin.Install passed in ctx, and returns a private copy of the
 // verified bytes to install. Without them it refuses.
 func verifiedFromInstallContext(ctx context.Context, artifactPath string, info UpdateInfo) (string, func(), error) {
+	return verifiedPrivateCopy(installContextConfig(ctx, info), artifactPath)
+}
+
+// verifiedBytesFromInstallContext is verifiedFromInstallContext returning the
+// verified bytes themselves.
+func verifiedBytesFromInstallContext(ctx context.Context, artifactPath string, info UpdateInfo) ([]byte, error) {
+	return verifiedBytes(installContextConfig(ctx, info), artifactPath)
+}
+
+func installContextConfig(ctx context.Context, info UpdateInfo) swapConfig {
 	ic, _ := ctx.Value(installContextKey{}).(installContext)
 	check := ic.versionCheck(info)
-	cfg := swapConfig{minisignPublicKey: ic.publicKey, minisignSignature: info.Signature, versionCheck: &check}
-	return verifiedPrivateCopy(cfg, artifactPath)
+	return swapConfig{minisignPublicKey: ic.publicKey, minisignSignature: info.Signature, versionCheck: &check}
 }
 
 // CurrentAppBundlePath returns the enclosing macOS .app bundle path for the running
