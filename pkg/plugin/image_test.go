@@ -303,6 +303,11 @@ func pngHeader(width, height uint32, bitDepth, colorType byte) []byte {
 }
 
 func pngHeaderInterlace(width, height uint32, bitDepth, colorType, interlace byte) []byte {
+	return pngHeaderChunks(width, height, bitDepth, colorType, interlace, nil)
+}
+
+// pngHeaderChunks is pngHeaderInterlace with a tRNS chunk when trns is set.
+func pngHeaderChunks(width, height uint32, bitDepth, colorType, interlace byte, trns []byte) []byte {
 	chunk := func(typ string, data []byte) []byte {
 		var b bytes.Buffer
 		_ = binary.Write(&b, binary.BigEndian, uint32(len(data)))
@@ -316,6 +321,9 @@ func pngHeaderInterlace(width, height uint32, bitDepth, colorType, interlace byt
 	binary.BigEndian.PutUint32(ihdr[4:], height)
 	ihdr[8], ihdr[9], ihdr[12] = bitDepth, colorType, interlace
 	out := append([]byte("\x89PNG\r\n\x1a\n"), chunk("IHDR", ihdr)...)
+	if trns != nil {
+		out = append(out, chunk("tRNS", trns)...)
+	}
 	// An empty zlib stream: the decoder allocates the image when it reaches
 	// IDAT, then runs out of data.
 	out = append(out, chunk("IDAT", []byte{0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01})...)
@@ -462,5 +470,33 @@ func TestDecodeImageCountsInterlacePasses(t *testing.T) {
 	}
 	if _, err := DecodeImage(buf.Bytes()); err != nil {
 		t.Fatalf("small PNG: %v", err)
+	}
+}
+
+// Regression: DecodeConfig does not see tRNS, so a Gray16 PNG with tRNS was
+// budgeted at 2 bytes per pixel while Go decodes it into NRGBA64 (an 82-byte
+// 16384x8192 file allocated 1 GiB, 2.5 GB once filled). Every PNG is now
+// budgeted at the worst case: 8 bytes per pixel to decode (doubled when
+// interlaced) plus 4 for the RGBA8 result.
+func TestDecodeImageBudgetsPNGAtTheDecoderWorstCase(t *testing.T) {
+	for name, data := range map[string][]byte{
+		"Gray16+tRNS 16384x8192": pngHeaderChunks(16384, 8192, 16, 0, 0, []byte{0, 0}),
+		"Gray8+tRNS 16384x8192":  pngHeaderChunks(16384, 8192, 8, 0, 0, []byte{0, 0}),
+		"Gray8+tRNS 7000x7000":   pngHeaderChunks(7000, 7000, 8, 0, 0, []byte{0, 0}),
+	} {
+		if len(data) > 82 {
+			t.Fatalf("%s: crafted PNG is %d bytes", name, len(data))
+		}
+		var err error
+		if n := allocatedDuring(func() { _, err = DecodeImage(data) }); n > 16<<20 {
+			t.Errorf("%s: allocated %d bytes before failing", name, n)
+		}
+		if err == nil || !strings.Contains(err.Error(), "failed to process image: Memory limit exceeded") {
+			t.Errorf("%s: err = %v, want the memory limit error", name, err)
+		}
+	}
+	// The bound: 12 bytes per pixel, 20 interlaced, within 512 MiB.
+	if pngDecodeBytesPerPixel(false) != 12 || pngDecodeBytesPerPixel(true) != 20 {
+		t.Fatalf("budget = %d/%d bytes per pixel", pngDecodeBytesPerPixel(false), pngDecodeBytesPerPixel(true))
 	}
 }

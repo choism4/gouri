@@ -128,30 +128,22 @@ func CheckRGBASize(width, height uint32) error {
 	return checkImageAlloc(uint64(width), uint64(height), 4)
 }
 
-// pngBytesPerPixel is how many bytes per pixel Go's PNG decoder allocates
-// for the image it returns, by the color model DecodeConfig reports.
-func pngBytesPerPixel(m color.Model) uint64 {
-	switch m {
-	case color.GrayModel:
-		return 1
-	case color.Gray16Model:
-		return 2
-	case color.RGBA64Model, color.NRGBA64Model:
-		return 8
-	case color.RGBAModel, color.NRGBAModel:
-		return 4
+// pngDecodeBytesPerPixel bounds what decoding one PNG pixel can hold: Go's
+// decoder may return an 8-byte-per-pixel image whatever IHDR says
+// (DecodeConfig does not see tRNS, which turns Gray16 into NRGBA64), an
+// interlaced (Adam7) image also holds pass images as large again, and the
+// RGBA8 result takes 4 more bytes.
+func pngDecodeBytesPerPixel(interlaced bool) uint64 {
+	if interlaced {
+		return 8*2 + 4
 	}
-	if _, ok := m.(color.Palette); ok {
-		return 1
-	}
-	return 8
+	return 8 + 4
 }
 
 // decodePNG reads the PNG header first and refuses, before any pixel buffer
-// exists, an image over MaxImageAlloc: its RGBA8 pixels, or what Go's decoder
-// holds while decoding. That is the image buffer, and for an interlaced
-// (Adam7) image also the pass images, which together are as large again.
-// With rgba8Only it also requires 8-bit RGBA (a PNG inside an ICO).
+// exists, an image whose worst-case decode (pngDecodeBytesPerPixel) would
+// exceed MaxImageAlloc. With rgba8Only it also requires 8-bit RGBA (a PNG
+// inside an ICO).
 func decodePNG(data []byte, rgba8Only bool) (*Image, error) {
 	cfg, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -163,16 +155,9 @@ func decodePNG(data []byte, rgba8Only bool) (*Image, error) {
 	if rgba8Only && cfg.ColorModel != color.NRGBAModel {
 		return nil, errors.New("the PNG in the ICO entry is not 8-bit RGBA")
 	}
-	w, h := uint64(cfg.Width), uint64(cfg.Height)
-	if err := checkImageAlloc(w, h, 4); err != nil {
-		return nil, err
-	}
-	decoderBytes := pngBytesPerPixel(cfg.ColorModel)
 	// IHDR is the first chunk: its interlace method byte is at offset 28.
-	if len(data) > 28 && data[28] == 1 {
-		decoderBytes *= 2
-	}
-	if err := checkImageAlloc(w, h, decoderBytes); err != nil {
+	interlaced := len(data) > 28 && data[28] == 1
+	if err := checkImageAlloc(uint64(cfg.Width), uint64(cfg.Height), pngDecodeBytesPerPixel(interlaced)); err != nil {
 		return nil, err
 	}
 	m, err := png.Decode(bytes.NewReader(data))
