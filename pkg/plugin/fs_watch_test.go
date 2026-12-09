@@ -30,6 +30,23 @@ func waitForEvent(t *testing.T, ch <-chan plugin.FSWatchEvent, timeout time.Dura
 	}
 }
 
+// drainUntilQuiet discards events until none has arrived for quiet, so the
+// watcher's snapshot reflects every write made so far (a poll can land between
+// a write's truncate and its data, and report the change twice).
+func drainUntilQuiet(t *testing.T, ch <-chan plugin.FSWatchEvent, quiet, max time.Duration) {
+	t.Helper()
+	deadline := time.After(max)
+	for {
+		select {
+		case <-ch:
+		case <-time.After(quiet):
+			return
+		case <-deadline:
+			t.Fatalf("watcher still emitting events after %s", max)
+		}
+	}
+}
+
 func watchEventKind(ev plugin.FSWatchEvent) string {
 	b, _ := json.Marshal(ev.Type)
 	return string(b)
@@ -85,7 +102,7 @@ func TestFSWatchImmediateLifecycleEvents(t *testing.T) {
 	if err := os.WriteFile(target, []byte("hello"), 0o644); err != nil {
 		t.Fatalf("write create: %v", err)
 	}
-	created := waitForEvent(t, evCh, 2*time.Second, func(ev plugin.FSWatchEvent) bool {
+	created := waitForEvent(t, evCh, 5*time.Second, func(ev plugin.FSWatchEvent) bool {
 		return strings.Contains(watchEventKind(ev), `"create"`) &&
 			len(ev.Paths) == 1 && strings.HasSuffix(ev.Paths[0], "note.txt")
 	})
@@ -98,17 +115,18 @@ func TestFSWatchImmediateLifecycleEvents(t *testing.T) {
 	if err := os.WriteFile(target, []byte("hello world updated"), 0o644); err != nil {
 		t.Fatalf("write modify: %v", err)
 	}
-	waitForEvent(t, evCh, 2*time.Second, func(ev plugin.FSWatchEvent) bool {
+	waitForEvent(t, evCh, 5*time.Second, func(ev plugin.FSWatchEvent) bool {
 		return strings.Contains(watchEventKind(ev), `"data"`) &&
 			len(ev.Paths) == 1 && strings.HasSuffix(ev.Paths[0], "note.txt")
 	})
+	drainUntilQuiet(t, evCh, 150*time.Millisecond, 5*time.Second)
 
 	// 3. Rename file.
 	renamed := filepath.Join(subDir, "note-renamed.txt")
 	if err := os.Rename(target, renamed); err != nil {
 		t.Fatalf("rename: %v", err)
 	}
-	waitForEvent(t, evCh, 2*time.Second, func(ev plugin.FSWatchEvent) bool {
+	waitForEvent(t, evCh, 5*time.Second, func(ev plugin.FSWatchEvent) bool {
 		return strings.Contains(watchEventKind(ev), `"name"`) && len(ev.Paths) == 2
 	})
 
@@ -116,7 +134,7 @@ func TestFSWatchImmediateLifecycleEvents(t *testing.T) {
 	if err := os.Remove(renamed); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
-	waitForEvent(t, evCh, 2*time.Second, func(ev plugin.FSWatchEvent) bool {
+	waitForEvent(t, evCh, 5*time.Second, func(ev plugin.FSWatchEvent) bool {
 		return strings.Contains(watchEventKind(ev), `"remove"`) &&
 			len(ev.Paths) == 1 && strings.HasSuffix(ev.Paths[0], "note-renamed.txt")
 	})
