@@ -1918,6 +1918,38 @@ async function cursorPosition() {
 
 // Enums of @tauri-apps/api/window (values as upstream; UserAttentionType is a
 // numeric TypeScript enum and keeps its reverse mapping).
+function mapMonitor(m) {
+  return m === null || m === undefined
+    ? null
+    : {
+        name: m.name,
+        scaleFactor: m.scaleFactor,
+        position: new PhysicalPosition(m.position),
+        size: new PhysicalSize(m.size),
+        workArea: {
+          position: new PhysicalPosition(m.workArea.position),
+          size: new PhysicalSize(m.workArea.size),
+        },
+      };
+}
+
+async function currentMonitor() {
+  return mapMonitor(await invoke('plugin:window|current_monitor'));
+}
+
+async function primaryMonitor() {
+  return mapMonitor(await invoke('plugin:window|primary_monitor'));
+}
+
+async function monitorFromPoint(x, y) {
+  return mapMonitor(await invoke('plugin:window|monitor_from_point', { x, y }));
+}
+
+async function availableMonitors() {
+  const ms = await invoke('plugin:window|available_monitors');
+  return ms.map(mapMonitor);
+}
+
 const UserAttentionType = Object.freeze({ Critical: 1, Informational: 2, 1: 'Critical', 2: 'Informational' });
 const ProgressBarStatus = Object.freeze({
   None: 'none',
@@ -1970,9 +2002,13 @@ const EffectState = Object.freeze({
       "ProgressBarStatus": function () { return ProgressBarStatus; },
       "UserAttentionType": function () { return UserAttentionType; },
       "Window": function () { return Window; },
+      "availableMonitors": function () { return availableMonitors; },
+      "currentMonitor": function () { return currentMonitor; },
       "cursorPosition": function () { return cursorPosition; },
       "getAllWindows": function () { return getAllWindows; },
       "getCurrentWindow": function () { return getCurrentWindow; },
+      "monitorFromPoint": function () { return monitorFromPoint; },
+      "primaryMonitor": function () { return primaryMonitor; },
     });
   })();
   __m["webview.js"] = (function () {

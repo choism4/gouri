@@ -96,6 +96,7 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestSetClosableBlocksNativeClose` | close button click (macOS, Windows) or Alt+F4 (Linux) on a second window | with `setClosable(false)` no close is requested (macOS, Windows) or `_MOTIF_WM_HINTS` removes close, maximize and minimize (Linux: a window-manager hint, and tao emits every close request); after `setClosable(true)` the same input requests one; `is*()` getters match the `set*()` calls |
 | `TestIgnoreCursorEventsAndSetEnabledBlockClicks` | real clicks on the page | no click reaches the page with `setIgnoreCursorEvents(true)` or `setEnabled(false)`; the same click arrives once each is undone |
 | `TestMaxSizeAndSizeConstraintsBoundTheWindow` | none | `setMaxSize` below the window size shrinks it; clearing it lets the window grow; `setSizeConstraints({maxWidth})` caps only the width |
+| `TestMonitorsDescribeTheRealDisplays` | none | monitors have sizes, scale and an inner work area; the primary is listed and found again from its centre point; the window centre lies on `currentMonitor()` |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
 ## Coordinates
