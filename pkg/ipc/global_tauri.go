@@ -1,14 +1,12 @@
 package ipc
 
-import _ "embed"
+import (
+	"fmt"
+	"sync"
 
-// global_tauri.js is generated from js/@gouri-apps/tauri-compat by
-// internal/jsbundle; regenerate it with
-//
-//	GOURI_UPDATE_GLOBAL_TAURI=1 go test -run TestGlobalTauriScriptIsGenerated ./pkg/ipc
-//
-//go:embed global_tauri.js
-var globalTauriScript string
+	"github.com/choism4/gouri/internal/jsbundle"
+	compatassets "github.com/choism4/gouri/pkg/migrate/compat_assets"
+)
 
 // GlobalTauriNamespace is one property of window.__TAURI__: Key is upstream's
 // name, Module the compat module behind it. Plugin namespaces are defined like
@@ -54,8 +52,34 @@ var GlobalTauriNamespaces = []GlobalTauriNamespace{
 // app.withGlobalTauri is true, the way Tauri injects bundle.global.js and the
 // plugins' api-iife.js: at document start, in the main frame only, after the
 // IPC internals. It only reads __TAURI_INTERNALS__ when an API is called.
+//
+// The script is bundled from the embedded compat modules the first time it is
+// needed and reused for the rest of the process, so it is never out of date
+// with them and never merged by hand. The embedded modules always bundle (the
+// pkg/ipc tests build the same script); if they ever did not, that is a build
+// defect and GlobalTauriScript panics with the bundler's error.
 func GlobalTauriScript() string {
-	return globalTauriScript
+	globalTauri.once.Do(func() {
+		globalTauri.script, globalTauri.err = bundleGlobalTauri()
+	})
+	if globalTauri.err != nil {
+		panic(fmt.Sprintf("ipc: bundling window.__TAURI__ from the embedded compat modules: %v", globalTauri.err))
+	}
+	return globalTauri.script
+}
+
+var globalTauri struct {
+	once   sync.Once
+	script string
+	err    error
+}
+
+func bundleGlobalTauri() (string, error) {
+	ns := make([]jsbundle.Namespace, 0, len(GlobalTauriNamespaces))
+	for _, n := range GlobalTauriNamespaces {
+		ns = append(ns, jsbundle.Namespace{Key: n.Key, Module: n.Module, Plugin: n.Plugin})
+	}
+	return jsbundle.Bundle(compatassets.Modules, ns)
 }
 
 // PrependGlobalTauri returns a copy of initScripts with GlobalTauriScript in

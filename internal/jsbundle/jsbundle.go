@@ -17,8 +17,7 @@ package jsbundle
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"regexp"
 	"sort"
 	"strings"
@@ -50,9 +49,10 @@ var (
 	reIdent       = regexp.MustCompile(`^[A-Za-z_$][\w$]*$`)
 )
 
-// Bundle reads the namespaces' modules (and their imports) from dir and returns
-// the classic script that defines window.__TAURI__.
-func Bundle(dir string, namespaces []Namespace) (string, error) {
+// Bundle reads the namespaces' modules (and their imports) from fsys and
+// returns the classic script that defines window.__TAURI__. The output depends
+// only on the module sources and namespaces.
+func Bundle(fsys fs.FS, namespaces []Namespace) (string, error) {
 	mods := map[string]*module{}
 	var order []string
 	state := map[string]int{} // 0 unseen, 1 visiting, 2 done
@@ -65,7 +65,7 @@ func Bundle(dir string, namespaces []Namespace) (string, error) {
 			return nil
 		}
 		state[name] = 1
-		m, err := parseModule(dir, name)
+		m, err := parseModule(fsys, name)
 		if err != nil {
 			return err
 		}
@@ -137,8 +137,8 @@ func Bundle(dir string, namespaces []Namespace) (string, error) {
 	return b.String(), nil
 }
 
-func parseModule(dir, name string) (*module, error) {
-	raw, err := os.ReadFile(filepath.Join(dir, name))
+func parseModule(fsys fs.FS, name string) (*module, error) {
+	raw, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		return nil, fmt.Errorf("jsbundle: %w", err)
 	}

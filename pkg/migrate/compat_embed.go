@@ -1,17 +1,17 @@
 package migrate
 
 import (
-	"embed"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	compatassets "github.com/choism4/gouri/pkg/migrate/compat_assets"
 )
 
-//go:embed compat_assets/*
-var compatAssetsFS embed.FS
+var compatAssetsFS = compatassets.Files
 
 // ExtractCompatShim writes all embedded @gouri-apps/tauri-compat runtime and
 // TypeScript declaration files into destDir and returns the written paths.
@@ -25,7 +25,7 @@ func ExtractCompatShim(destDir string) ([]string, error) {
 		return nil, fmt.Errorf("create compat dir %q: %w", trimmed, err)
 	}
 
-	entries, err := fs.ReadDir(compatAssetsFS, "compat_assets")
+	entries, err := fs.ReadDir(compatAssetsFS, ".")
 	if err != nil {
 		return nil, fmt.Errorf("read embedded compat assets: %w", err)
 	}
@@ -41,7 +41,7 @@ func ExtractCompatShim(destDir string) ([]string, error) {
 
 	written := make([]string, 0, len(names))
 	for _, name := range names {
-		data, err := fs.ReadFile(compatAssetsFS, "compat_assets/"+name)
+		data, err := fs.ReadFile(compatAssetsFS, name)
 		if err != nil {
 			return nil, fmt.Errorf("read embedded compat asset %q: %w", name, err)
 		}
