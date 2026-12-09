@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -12,23 +11,6 @@ import (
 
 	"github.com/choism4/gouri/pkg/core"
 )
-
-// writeTestBMP writes a w x h 24-bit BMP, the format NSIS's MUI header and sidebar take.
-func writeTestBMP(t *testing.T, p string, w, h int) {
-	t.Helper()
-	row := (w*3 + 3) &^ 3
-	var b bytes.Buffer
-	b.WriteString("BM")
-	for _, v := range []any{uint32(54 + row*h), uint32(0), uint32(54), uint32(40), int32(w), int32(h), uint16(1), uint16(24), uint32(0), uint32(row * h), int32(2835), int32(2835), uint32(0), uint32(0)} {
-		if err := binary.Write(&b, binary.LittleEndian, v); err != nil {
-			t.Fatal(err)
-		}
-	}
-	b.Write(bytes.Repeat([]byte{0x80}, row*h))
-	if err := os.WriteFile(p, b.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // TestBuildNSISAllOptions compiles tauri-bundler's template with every NSIS option set,
 // for each install mode. It needs makensis (the Windows and Linux installer CI jobs install
