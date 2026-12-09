@@ -1,0 +1,4 @@
+{
+ "module": "@tauri-apps/plugin-haptics",
+ "unsupported": "mobile-only plugin (Android/iOS); Gouri targets desktop"
+}

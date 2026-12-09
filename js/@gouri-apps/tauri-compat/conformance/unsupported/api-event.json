@@ -1,0 +1,8 @@
+{
+ "module": "@tauri-apps/api/event",
+ "exports": {
+  "TauriEvent.WINDOW_CREATED": "Gouri does not emit this event",
+  "TauriEvent.WINDOW_RESUMED": "Gouri does not emit this event",
+  "TauriEvent.WINDOW_SUSPENDED": "Gouri does not emit this event"
+ }
+}

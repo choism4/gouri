@@ -1,0 +1,7 @@
+{
+ "module": "@tauri-apps/api",
+ "exports": {
+  "image": "re-export of a module listed as unsupported",
+  "mocks": "re-export of a module listed as unsupported"
+ }
+}

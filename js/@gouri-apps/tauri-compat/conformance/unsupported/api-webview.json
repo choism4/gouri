@@ -1,0 +1,12 @@
+{
+ "module": "@tauri-apps/api/webview",
+ "exports": {
+  "Webview.prototype._handleTauriEvent": "no Gouri backend command yet",
+  "Webview.prototype.hide": "no Gouri backend command yet",
+  "Webview.prototype.reparent": "no Gouri backend command yet",
+  "Webview.prototype.setAutoResize": "no Gouri backend command yet",
+  "Webview.prototype.setBackgroundColor": "no Gouri backend command yet",
+  "Webview.prototype.setFocus": "no Gouri backend command yet",
+  "Webview.prototype.show": "no Gouri backend command yet"
+ }
+}

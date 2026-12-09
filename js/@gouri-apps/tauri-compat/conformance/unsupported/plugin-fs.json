@@ -1,0 +1,12 @@
+{
+ "module": "@tauri-apps/plugin-fs",
+ "exports": {
+  "FileHandle.prototype.truncate": "no Gouri backend command yet",
+  "create": "no Gouri backend command yet",
+  "readTextFileLines": "no Gouri backend command yet",
+  "size": "no Gouri backend command yet",
+  "startAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented",
+  "stopAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented",
+  "truncate": "no Gouri backend command yet"
+ }
+}

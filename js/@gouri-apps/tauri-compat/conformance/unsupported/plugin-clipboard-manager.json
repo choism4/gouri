@@ -1,0 +1,7 @@
+{
+ "module": "@tauri-apps/plugin-clipboard-manager",
+ "exports": {
+  "readImage": "no Gouri backend command yet",
+  "writeImage": "no Gouri backend command yet"
+ }
+}

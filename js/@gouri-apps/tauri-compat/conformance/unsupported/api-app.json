@@ -1,0 +1,20 @@
+{
+ "module": "@tauri-apps/api/app",
+ "exports": {
+  "BundleType": "no Gouri backend command yet",
+  "defaultWindowIcon": "no Gouri backend command yet",
+  "exit": "no Gouri backend command yet",
+  "fetchDataStoreIdentifiers": "no Gouri backend command yet",
+  "fetchProfileIdentifiers": "no Gouri backend command yet",
+  "getBundleType": "no Gouri backend command yet",
+  "getIdentifier": "no Gouri backend command yet",
+  "hide": "no Gouri backend command yet",
+  "onBackButtonPress": "Android-only",
+  "removeDataStore": "no Gouri backend command yet",
+  "removeProfile": "no Gouri backend command yet",
+  "setDockVisibility": "no Gouri backend command yet",
+  "setTheme": "no Gouri backend command yet",
+  "show": "no Gouri backend command yet",
+  "supportsMultipleWindows": "no Gouri backend command yet"
+ }
+}

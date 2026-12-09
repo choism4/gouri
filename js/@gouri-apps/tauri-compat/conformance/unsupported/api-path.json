@@ -1,0 +1,6 @@
+{
+ "module": "@tauri-apps/api/path",
+ "exports": {
+  "resolveExternalBin": "Gouri has no sidecar (externalBin) support"
+ }
+}
