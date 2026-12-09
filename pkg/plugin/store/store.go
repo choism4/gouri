@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -551,20 +552,29 @@ func (b *Builder) build() (*Store, uint32, error) {
 		}
 	}
 
+	var replaced *Store
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if b.createNew {
 		if old, ok := p.byPath[path]; ok {
+			replaced = p.byRID[old]
 			delete(p.byRID, old)
 			delete(p.byPath, path)
 		}
 	} else if rid, ok := p.byPath[path]; ok && p.byRID[rid] != nil {
+		p.mu.Unlock()
 		return p.byRID[rid], rid, nil
 	}
 	p.nextRID++
 	rid := p.nextRID
 	p.byRID[rid] = s
 	p.byPath[path] = rid
+	p.mu.Unlock()
+	// Upstream takes the old store out of the resource table, and its Drop
+	// applies a pending auto-save. Flush it now, before the new store is
+	// handed out, so its debounce cannot fire later and overwrite the file.
+	if replaced != nil {
+		replaced.flushPendingAutoSave()
+	}
 	return s, rid, nil
 }
 
@@ -841,8 +851,79 @@ func (s *Store) write() error {
 	return writeFile(s.path, data, 0o644)
 }
 
-// writeFile is os.WriteFile; tests replace it to observe writes.
-var writeFile = os.WriteFile
+// writeFile writes the store file; tests replace it to observe writes.
+var writeFile = writeFileAtomic
+
+// syncFile flushes a written file to disk; tests replace it to fail a write.
+var syncFile = (*os.File).Sync
+
+// writeFileAtomic replaces path with data in one step: a temp file in the
+// same directory is written, synced and renamed over path, so a crash or a
+// failed write leaves the previous store, never a torn one. Upstream uses
+// fs::write, which truncates first. An existing file keeps its mode.
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	if fi, err := os.Stat(path); err == nil {
+		perm = fi.Mode().Perm()
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	done := false
+	defer func() {
+		if !done {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := syncFile(f); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, perm); err != nil {
+		return err
+	}
+	if err := renameReplacing(tmp, path); err != nil {
+		return err
+	}
+	done = true
+	syncDir(dir)
+	return nil
+}
+
+// renameReplacing renames over an existing file. On Windows another process
+// (an indexer, an antivirus scan) briefly holding the target open makes the
+// rename fail with an access or sharing error, so it is retried for a while.
+func renameReplacing(from, to string) error {
+	err := os.Rename(from, to)
+	if runtime.GOOS != "windows" {
+		return err
+	}
+	for delay := 5 * time.Millisecond; err != nil && delay < time.Second; delay *= 2 {
+		time.Sleep(delay)
+		err = os.Rename(from, to)
+	}
+	return err
+}
+
+// syncDir makes the rename durable where directories can be synced.
+func syncDir(dir string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+}
 
 func (s *Store) triggerAutoSave() {
 	if s.autoSaveOff {
