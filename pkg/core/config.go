@@ -585,6 +585,10 @@ func (h *HookCommand) IsEmpty() bool {
 type AppConfig struct {
 	Windows  []WindowOptions `json:"windows"`
 	Security SecurityConfig  `json:"security"`
+	// WithGlobalTauri mirrors Tauri's app.withGlobalTauri: every window's main
+	// frame gets window.__TAURI__ (the @tauri-apps/api modules and the
+	// plugins' APIs) at document start.
+	WithGlobalTauri bool `json:"withGlobalTauri,omitempty"`
 }
 
 // SecurityConfig defines webview content security settings.

@@ -18,12 +18,22 @@ func cfgJSON(extra string) []byte {
 	return []byte(strings.Replace(minimalConfig, "%s", extra, 1))
 }
 
+func TestParseConfigAcceptsWithGlobalTauri(t *testing.T) {
+	cfg, err := ParseConfig(cfgJSON(`"app":{"withGlobalTauri":true}`))
+	if err != nil {
+		t.Fatalf("app.withGlobalTauri must be accepted: %v", err)
+	}
+	if !cfg.App.WithGlobalTauri {
+		t.Fatal("app.withGlobalTauri did not decode")
+	}
+}
+
 func TestParseConfigRejectsUnknownKeysWithPath(t *testing.T) {
-	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","fullscreen":true}],"withGlobalTauri":true},"bundle":{"fileAssociations":[{"ext":["x"]}]}`))
+	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","fullscreen":true}],"macOSPrivateApi":true},"bundle":{"fileAssociations":[{"ext":["x"]}]}`))
 	if err == nil {
 		t.Fatal("expected unknown keys to be rejected, got nil error")
 	}
-	for _, want := range []string{"app.windows[0].fullscreen", "app.withGlobalTauri", "bundle.fileAssociations"} {
+	for _, want := range []string{"app.windows[0].fullscreen", "app.macOSPrivateApi", "bundle.fileAssociations"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not name %q", err, want)
 		}

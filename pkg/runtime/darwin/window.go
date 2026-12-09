@@ -1403,7 +1403,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	for k, v := range a.objcSchemeHandlers {
 		objcSchemes[k] = v
 	}
-	initScripts := append([]string(nil), a.initScripts...)
+	initScripts := ipc.PrependGlobalTauri(a.cfg.App.WithGlobalTauri, a.initScripts)
 	defaultUA := a.userAgent
 	devtools := a.devMode || isTruthy(os.Getenv("GOURI_DEV")) || strings.TrimSpace(os.Getenv("GOURI_DEV_URL")) != ""
 	a.mu.Unlock()

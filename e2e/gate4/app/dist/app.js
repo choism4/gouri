@@ -337,6 +337,24 @@
     setTitleViaApi: function (a) {
       return T.invoke("plugin:window|set_title", { label: label, value: a.title }).then(function () { return { ok: true }; });
     },
+    // window.__TAURI__ (app.withGlobalTauri): its shape and two calls through it.
+    globalTauri: function () {
+      var g = window.__TAURI__;
+      if (!g) { return { present: false }; }
+      var plugins = ["fs", "dialog", "shell", "opener", "os", "process", "clipboardManager", "notification", "globalShortcut", "updater", "log"];
+      return g.window.getCurrentWindow().title().then(function (title) {
+        return g.core.invoke("gate4_obs", { event: "global-tauri.invoke", data: { ok: true } }).then(function () {
+          return {
+            present: true,
+            keys: Object.keys(g).sort(),
+            plugins: plugins.filter(function (p) { return !!g[p]; }),
+            label: g.window.getCurrentWindow().label,
+            title: title,
+            isTauri: g.core.isTauri()
+          };
+        });
+      });
+    },
     cursorPosition: function () {
       return T.invoke("plugin:window|cursor_position").then(function (p) { return p; });
     },

@@ -2097,7 +2097,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	for k, v := range a.schemeHandlers {
 		schemes[k] = v
 	}
-	initScripts := append([]string(nil), a.initScripts...)
+	initScripts := ipc.PrependGlobalTauri(a.cfg.App.WithGlobalTauri, a.initScripts)
 	menuItems := cloneMenuItems(a.menuItems)
 	smokeTest := a.smokeTest
 	devMode := a.devMode
