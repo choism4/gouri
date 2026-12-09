@@ -1553,10 +1553,95 @@ test('dpi, binary invoke headers, extended fs, runtimeDir, writeHtml, and notifi
 
   const actions = [];
   const listener = await notifMod.onAction((ev) => actions.push(ev));
-  win.dispatchEvent(new CustomEvent('gouri://plugin:notification|action', { detail: { actionId: 'tap', notification: { id: 9 } } }));
+  const reg = calls.find((c) => c.cmd === 'plugin:notification|register_listener');
+  assert.equal(reg.args.event, 'actionPerformed');
+  win[`__gouri_cb_${reg.args.handler.id}`]({ message: { actionId: 'tap', inputValue: null, notification: { id: 9 } }, index: 0 });
   await listener.unregister();
+  assert.deepEqual(calls.at(-1), {
+    cmd: 'plugin:notification|remove_listener',
+    args: { event: 'actionPerformed', channelId: reg.args.handler.id },
+    options: undefined,
+  });
   assert.equal(actions.length, 1);
   assert.equal(actions[0].actionId, 'tap');
+});
+
+test('notification scheduling, active list, channels and listeners match upstream', async () => {
+  const notif = await import('./plugin-notification.js');
+  const core = await import('./core.js');
+  const calls = [];
+  const win = installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:notification|get_pending') return [{ id: 1, title: 't', schedule: { every: { interval: 'day', count: 1, allowWhileIdle: false } } }];
+      if (cmd === 'plugin:notification|get_active') return [{ id: 2, groupSummary: false, data: {}, extra: {}, attachments: [] }];
+      if (cmd === 'plugin:notification|list_channels') return [{ id: 'c', name: 'C' }];
+      return null;
+    },
+  });
+
+  // The pure values of upstream's guest-js.
+  assert.equal(notif.ScheduleEvery.TwoWeeks, 'twoWeeks');
+  assert.equal(notif.Importance.High, 4);
+  assert.equal(notif.Importance[4], 'High');
+  assert.equal(notif.Visibility.Secret, -1);
+  assert.equal(notif.Visibility[-1], 'Secret');
+  const date = new Date(Date.UTC(2030, 0, 2, 3, 4, 5));
+  assert.deepEqual(notif.Schedule.at(date), { at: { date, repeating: false, allowWhileIdle: false }, interval: undefined, every: undefined });
+  assert.deepEqual(notif.Schedule.interval({ hour: 9 }, true), { at: undefined, interval: { interval: { hour: 9 }, allowWhileIdle: true }, every: undefined });
+  assert.deepEqual(notif.Schedule.every(notif.ScheduleEvery.Day, 2), { at: undefined, interval: undefined, every: { interval: 'day', count: 2, allowWhileIdle: false } });
+  // A Schedule crosses IPC as JSON: the Date becomes an ISO string, undefined variants drop.
+  assert.equal(JSON.stringify(notif.Schedule.at(date)), '{"at":{"date":"2030-01-02T03:04:05.000Z","repeating":false,"allowWhileIdle":false}}');
+
+  await notif.sendNotification({ id: 1, title: 't', schedule: notif.Schedule.every('day', 1) });
+  await notif.registerActionTypes([{ id: 'x', actions: [{ id: 'a', title: 'A' }] }]);
+  assert.equal((await notif.pending())[0].id, 1);
+  await notif.cancel([1]);
+  await notif.cancelAll();
+  assert.equal((await notif.active())[0].id, 2);
+  await notif.removeActive([{ id: 2 }]);
+  await notif.removeAllActive();
+  await notif.createChannel({ id: 'c', name: 'C', importance: notif.Importance.High });
+  await notif.removeChannel('c');
+  assert.deepEqual(await notif.channels(), [{ id: 'c', name: 'C' }]);
+  const received = [];
+  const l = await notif.onNotificationReceived((n) => received.push(n));
+  assert.ok(l instanceof core.PluginListener);
+  assert.equal(l.event, 'notification');
+  win[`__gouri_cb_${l.channelId}`]({ message: { id: 1, title: 't' }, index: 0 });
+  assert.deepEqual(received, [{ id: 1, title: 't' }]);
+
+  assert.deepEqual(
+    calls.map((c) => [c.cmd, c.args]).slice(0, 12),
+    [
+      ['plugin:notification|notify', { id: 1, title: 't', schedule: { at: undefined, interval: undefined, every: { interval: 'day', count: 1, allowWhileIdle: false } } }],
+      ['plugin:notification|register_action_types', { types: [{ id: 'x', actions: [{ id: 'a', title: 'A' }] }] }],
+      ['plugin:notification|get_pending', {}],
+      ['plugin:notification|cancel', { notifications: [1] }],
+      ['plugin:notification|cancel', {}],
+      ['plugin:notification|get_active', {}],
+      ['plugin:notification|remove_active', { notifications: [{ id: 2 }] }],
+      ['plugin:notification|remove_active', {}],
+      ['plugin:notification|create_channel', { id: 'c', name: 'C', importance: 4 }],
+      ['plugin:notification|delete_channel', { id: 'c' }],
+      ['plugin:notification|list_channels', {}],
+      ['plugin:notification|register_listener', { event: 'notification', handler: calls[11].args.handler }],
+    ],
+  );
+  assert.equal(calls[11].args.handler.toJSON(), `__CHANNEL__:${l.channelId}`);
+
+  // addPluginListener falls back to the camelCase command, as upstream does.
+  const tried = [];
+  installMockWindow({
+    async invoke(cmd) {
+      tried.push(cmd);
+      if (cmd === 'plugin:x|register_listener') throw new Error('unknown command');
+      return null;
+    },
+  });
+  const fallback = await core.addPluginListener('x', 'e', () => {});
+  assert.deepEqual(tried, ['plugin:x|register_listener', 'plugin:x|registerListener']);
+  assert.equal(fallback.plugin, 'x');
 });
 
 test('plugin-log and webview.setZoom compat parity', async () => {

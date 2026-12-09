@@ -191,6 +191,54 @@ export class Channel {
 }
 
 /**
+ * `@tauri-apps/api/core` `PluginListener`: a listener registered with
+ * {@link addPluginListener}. `unregister()` asks the plugin to stop sending
+ * events to it.
+ */
+export class PluginListener {
+  /**
+   * @param {string} plugin
+   * @param {string} event
+   * @param {number} channelId
+   */
+  constructor(plugin, event, channelId) {
+    this.plugin = plugin;
+    this.event = event;
+    this.channelId = channelId;
+  }
+
+  /** @returns {Promise<void>} */
+  async unregister() {
+    return invoke(`plugin:${this.plugin}|remove_listener`, {
+      event: this.event,
+      channelId: this.channelId,
+    });
+  }
+}
+
+/**
+ * `@tauri-apps/api/core` `addPluginListener`: registers `cb` for `event` of
+ * `plugin` through the plugin's `register_listener` command (and, like
+ * upstream, `registerListener` when that fails).
+ *
+ * @template T
+ * @param {string} plugin
+ * @param {string} event
+ * @param {(payload: T) => void} cb
+ * @returns {Promise<PluginListener>}
+ */
+export async function addPluginListener(plugin, event, cb) {
+  const handler = new Channel(cb);
+  try {
+    await invoke(`plugin:${plugin}|register_listener`, { event, handler });
+    return new PluginListener(plugin, event, handler.id);
+  } catch {
+    await invoke(`plugin:${plugin}|registerListener`, { event, handler });
+    return new PluginListener(plugin, event, handler.id);
+  }
+}
+
+/**
  * Converts a local file path to an asset protocol URL, exactly like
  * `@tauri-apps/api/core` `convertFileSrc`: `<protocol>://localhost/<encodeURIComponent(path)>`.
  * The default `asset` protocol only serves files when
