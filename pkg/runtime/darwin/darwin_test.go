@@ -35,6 +35,7 @@ func TestCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.WindowAttentionController = (*App)(nil)
 	var _ plugin.WindowCursorController = (*App)(nil)
 	var _ plugin.WindowResizeDragController = (*App)(nil)
+	var _ plugin.WindowThemeGetter = (*App)(nil)
 	var _ plugin.WindowCreateController = (*App)(nil)
 	var _ plugin.WindowFocusController = (*App)(nil)
 	var _ plugin.WindowVisibilityController = (*App)(nil)

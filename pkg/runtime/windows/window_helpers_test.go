@@ -189,3 +189,24 @@ func TestResizeHitTestMatchesTao(t *testing.T) {
 		t.Fatal("ResizeHitTest accepted an unknown direction")
 	}
 }
+
+func TestResolveThemeMatchesTao(t *testing.T) {
+	cases := []struct {
+		explicit string
+		light    uint32
+		have, hc bool
+		want     string
+	}{
+		{"dark", 1, true, false, "dark"},
+		{"light", 0, true, false, "light"},
+		{"", 0, true, false, "dark"},
+		{"", 1, true, false, "light"},
+		{"", 0, false, false, "light"},
+		{"", 0, true, true, "light"},
+	}
+	for _, c := range cases {
+		if got := ResolveTheme(c.explicit, c.light, c.have, c.hc); got != c.want {
+			t.Fatalf("ResolveTheme(%+v) = %q, want %q", c, got, c.want)
+		}
+	}
+}

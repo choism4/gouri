@@ -260,6 +260,9 @@
       .catch(function (err) { obs("drag-handle.error", { message: String(err) }); });
   });
 
+  // Window.onThemeChanged.
+  G.listen("tauri://theme-changed", function (ev) { obs("theme-changed", { theme: ev.payload }); });
+
   // Resize handle: Window.startResizeDragging('SouthEast') on mousedown.
   $("#resize-handle").addEventListener("mousedown", function (e) {
     if (e.button !== 0) { return; }

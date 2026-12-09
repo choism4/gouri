@@ -1785,6 +1785,10 @@ class Window {
     );
   }
 
+  async theme() {
+    return invoke('plugin:window|theme', { label: this.label });
+  }
+
   async setTheme(theme) {
     await invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
   }
@@ -1983,6 +1987,10 @@ class Window {
 
   async onScaleChanged(handler) {
     return this.listen(TauriEvent.WINDOW_SCALE_FACTOR_CHANGED, handler);
+  }
+
+  async onThemeChanged(handler) {
+    return this.listen(TauriEvent.WINDOW_THEME_CHANGED, handler);
   }
 
   async onDragDropEvent(handler) {
