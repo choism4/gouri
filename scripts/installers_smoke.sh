@@ -179,6 +179,40 @@ linux)
   ;;
 
 windows)
+  # nsis_cycle FLAG INSTDIR HIVE SHORTCUTROOT: silent install (with FLAG), check the tree,
+  # registry and Start menu shortcut, probe, silent uninstall and check nothing is left.
+  nsis_cycle() {
+    local flag="$1" inst="$2" hive="$3" smroot="$4" key view=""
+    key="$hive\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT"
+    # Like tauri-bundler's, the x64 installer writes HKLM in the 64-bit view (SetRegView 64);
+    # nothing may land in WOW6432Node, or Apps & features lists the app twice.
+    [ "$hive" = HKLM ] && view=/reg:64
+    # MSYS_NO_PATHCONV keeps Git Bash from turning /S, /v, /i ... into paths.
+    MSYS_NO_PATHCONV=1 "$SETUP" /S $flag
+    [ -f "$inst/$BIN.exe" ] && [ -f "$inst/data/hello.txt" ] && [ -f "$inst/uninstall.exe" ] || fail "NSIS $flag install tree: $(ls -R "$inst" 2>&1)"
+    MSYS_NO_PATHCONV=1 reg query "$key" $view /v DisplayVersion | grep -q "$VERSION" || fail "NSIS $flag uninstall key missing from $hive"
+    if [ "$hive" = HKLM ]; then
+      MSYS_NO_PATHCONV=1 reg query "$key" /reg:32 >/dev/null 2>&1 && fail "NSIS $flag uninstall key written to WOW6432Node" || true
+      [ ! -e "$(winenv LOCALAPPDATA)/$PRODUCT/$BIN.exe" ] || fail "NSIS $flag per-machine install went to LOCALAPPDATA"
+    else
+      MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 >/dev/null 2>&1 && fail "NSIS $flag per-user install wrote HKLM" || true
+    fi
+    [ -f "$smroot/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "NSIS $flag Start menu shortcut missing"
+    probe_ok "$inst/$BIN.exe"
+    if [ "$GUI" = 1 ]; then "$inst/$BIN.exe" --smoke-test; fi
+    MSYS_NO_PATHCONV=1 "$inst/uninstall.exe" /S
+    # The uninstaller copies itself to %TEMP% and returns before it finishes; tauri-bundler's
+    # removes the install directory before the shortcuts and registry keys, so wait for all.
+    for _ in $(seq 1 90); do
+      if [ ! -e "$inst" ] && [ ! -e "$smroot/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] &&
+        ! MSYS_NO_PATHCONV=1 reg query "$key" $view >/dev/null 2>&1; then break; fi
+      sleep 1
+    done
+    [ ! -e "$inst" ] || fail "NSIS $flag uninstall left $(ls -R "$inst")"
+    [ ! -e "$smroot/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "NSIS $flag uninstall left the Start menu shortcut"
+    MSYS_NO_PATHCONV=1 reg query "$key" $view >/dev/null 2>&1 && fail "NSIS $flag uninstall key left behind" || true
+  }
+
   SETUP="$OUT/${PRODUCT}_${VERSION}_${WINARCH}-setup.exe"
   MSI="$OUT/${PRODUCT}_${VERSION}_${WINARCH}_en-US.msi"
   [ -f "$SETUP" ] && [ -f "$MSI" ] || fail "installers missing: $(ls "$OUT")"
@@ -186,21 +220,7 @@ windows)
   verify_sig "$SETUP"
 
   echo "==> NSIS: silent install, probe, registry, silent uninstall"
-  # MSYS_NO_PATHCONV keeps Git Bash from turning /S, /v, /i ... into paths.
-  MSYS_NO_PATHCONV=1 "$SETUP" /S
-  INST="$(winenv LOCALAPPDATA)/$PRODUCT"
-  [ -f "$INST/$BIN.exe" ] && [ -f "$INST/data/hello.txt" ] && [ -f "$INST/uninstall.exe" ] || fail "NSIS install tree: $(ls -R "$INST" 2>&1)"
-  MSYS_NO_PATHCONV=1 reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /v DisplayVersion | grep -q "$VERSION" || fail "uninstall key missing"
-  [ -f "$(winenv APPDATA)/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "Start menu shortcut missing"
-  probe_ok "$INST/$BIN.exe"
-  if [ "$GUI" = 1 ]; then "$INST/$BIN.exe" --smoke-test; fi
-  MSYS_NO_PATHCONV=1 "$INST/uninstall.exe" /S
-  # The uninstaller copies itself to %TEMP% and returns before it finishes. Removing the
-  # (by then empty) install directory is its last step, after the shortcut and the
-  # registry keys, so the directory being gone means the uninstall has finished.
-  for _ in $(seq 1 60); do [ -e "$INST" ] || break; sleep 1; done
-  [ ! -e "$INST" ] || fail "NSIS uninstall left $(ls -R "$INST")"
-  MSYS_NO_PATHCONV=1 reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" >/dev/null 2>&1 && fail "uninstall key left behind" || true
+  nsis_cycle "" "$(winenv LOCALAPPDATA)/$PRODUCT" HKCU "$(winenv APPDATA)"
 
   echo "==> MSI: quiet install, probe, quiet uninstall"
   MSIW="$(cygpath -w "$MSI")"
@@ -212,31 +232,26 @@ windows)
   MSYS_NO_PATHCONV=1 msiexec /x "$MSIW" /qn /l*v "$(cygpath -w "$WORK/msi-remove.log")" || { cat "$WORK/msi-remove.log"; fail "msiexec /x"; }
   [ ! -e "$PF/$BIN.exe" ] || fail "MSI uninstall left files"
 
-  echo "==> NSIS perMachine: rebuild, silent install (the runner is elevated), probe, uninstall"
-  python3 - "$WORK/app/gouri.conf.json" <<'PYEOF'
+  for mode in perMachine both; do
+    echo "==> NSIS installMode $mode: rebuild, silent installs, probe, uninstall"
+    python3 - "$WORK/app/gouri.conf.json" "$mode" <<'PYEOF'
 import json, sys
 cfg = json.load(open(sys.argv[1]))
-cfg["bundle"].setdefault("windows", {})["nsis"] = {"installMode": "perMachine"}
+cfg["bundle"].setdefault("windows", {})["nsis"] = {"installMode": sys.argv[2]}
 json.dump(cfg, open(sys.argv[1], "w"), indent=2)
 PYEOF
-  (cd "$WORK/app" && TAURI_SIGNING_PRIVATE_KEY="$WORK/updater.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=smoke-pw \
-    "$WORK/gouri$EXE" build --bundles nsis >/dev/null)
-  verify_sig "$SETUP"
-  MSYS_NO_PATHCONV=1 "$SETUP" /S
-  PM="$(winenv ProgramFiles)/$PRODUCT"
-  [ -f "$PM/$BIN.exe" ] && [ -f "$PM/data/hello.txt" ] && [ -f "$PM/uninstall.exe" ] || fail "perMachine install tree: $(ls -R "$PM" 2>&1)"
-  [ ! -e "$(winenv LOCALAPPDATA)/$PRODUCT/$BIN.exe" ] || fail "perMachine installed into LOCALAPPDATA"
-  # Like tauri-bundler's, the x64 installer writes HKLM in the 64-bit view (SetRegView 64);
-  # nothing may land in WOW6432Node, or Apps & features lists the app twice.
-  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 /v DisplayVersion | grep -q "$VERSION" || fail "perMachine uninstall key missing from the 64-bit HKLM view"
-  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:32 >/dev/null 2>&1 && fail "perMachine uninstall key written to WOW6432Node" || true
-  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Example Co\\$PRODUCT" /reg:64 /ve | grep -qi "Program Files" || fail "perMachine install-dir key missing from the 64-bit HKLM view"
-  [ -f "$(winenv ProgramData)/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "all-users Start menu shortcut missing"
-  probe_ok "$PM/$BIN.exe"
-  MSYS_NO_PATHCONV=1 "$PM/uninstall.exe" /S
-  for _ in $(seq 1 60); do [ -e "$PM" ] || break; sleep 1; done
-  [ ! -e "$PM" ] || fail "perMachine uninstall left $(ls -R "$PM")"
-  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 >/dev/null 2>&1 && fail "perMachine uninstall key left behind" || true
+    (cd "$WORK/app" && TAURI_SIGNING_PRIVATE_KEY="$WORK/updater.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=smoke-pw \
+      "$WORK/gouri$EXE" build --bundles nsis >/dev/null)
+    verify_sig "$SETUP"
+    if [ "$mode" = perMachine ]; then
+      nsis_cycle "" "$(winenv ProgramFiles)/$PRODUCT" HKLM "$(winenv ProgramData)"
+    else
+      # installMode both: the install-mode page's choice, made on the command line.
+      # NSIS's MultiUser.nsh installs per-user into FOLDERID_UserProgramFiles.
+      nsis_cycle /CURRENTUSER "$(winenv LOCALAPPDATA)/Programs/$PRODUCT" HKCU "$(winenv APPDATA)"
+      nsis_cycle /ALLUSERS "$(winenv ProgramFiles)/$PRODUCT" HKLM "$(winenv ProgramData)"
+    fi
+  done
   ;;
 
 darwin)

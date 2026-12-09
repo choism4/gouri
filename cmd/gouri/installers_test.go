@@ -248,7 +248,7 @@ func TestDebPackageName(t *testing.T) {
 }
 
 func TestRenderNSIS(t *testing.T) {
-	_, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
+	appDir, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
 	payload, err := windowsPayload(app)
 	if err != nil {
 		t.Fatal(err)
@@ -256,90 +256,140 @@ func TestRenderNSIS(t *testing.T) {
 	if len(payload) != 4 {
 		t.Fatalf("payload = %+v (the portable .desktop entry must not be installed)", payload)
 	}
+	writeTestFile(t, filepath.Join(appDir, "LICENSE"), "MIT")
+	writeTestFile(t, filepath.Join(appDir, "hooks.nsh"), "!macro NSIS_HOOK_PREINSTALL\n!macroend\n")
+	writeTestFile(t, filepath.Join(appDir, "Custom.nsh"), "LangString x ${LANG_KOREAN} y")
 	cfg := installerTestConfig()
+	cfg.Version = "1.2.3+42"
 	cfg.Bundle.Copyright = "Line one\nLine \"two\"\t$x"
-	script, err := renderNSIS(cfg, app, payload, `C:\out\Demo App_1.2.3_x64-setup.exe`, `C:\tmp\icon.ico`, "x64")
+	cfg.Bundle.LicenseFile = "LICENSE"
+	cfg.Bundle.Windows = &core.WindowsBundleConfig{
+		AllowDowngrades: new(bool),
+		NSIS: &core.NSISConfig{
+			InstallMode:             core.NSISInstallBoth,
+			Languages:               []string{"English", "Korean", "Persian"},
+			CustomLanguageFiles:     map[string]string{"Korean": "Custom.nsh"},
+			DisplayLanguageSelector: true,
+			Compression:             "zlib",
+			StartMenuFolder:         "Demo Tools",
+			InstallerHooks:          "hooks.nsh",
+			MinimumWebview2Version:  "110.0.1531.0",
+		},
+	}
+	cfg.Plugins = &core.PluginsConfig{Other: map[string]json.RawMessage{"deep-link": json.RawMessage(`{"desktop":{"schemes":["demo"]}}`)}}
+	opts, err := resolveNSISOptions(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := t.TempDir()
+	var warn strings.Builder
+	data, err := nsisTemplateData(appDir, work, cfg, app, "x64", opts, &warn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data["additional_plugins_paths"] = []string{`C:\plugins`}
+	tpl, err := nsisTemplateFS.ReadFile("nsis_template/installer.nsi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, err := renderNSISTemplate(string(tpl), data)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, line := range []string{
 		// A raw line break would end the command and turn the rest into script.
-		`VIAddVersionKey "LegalCopyright" "Line one$\nLine $\"two$\"$\t$$x"`,
-		`SetShellVarContext current`,
-		`RequestExecutionLevel user`,
-		`InstallDir "$LOCALAPPDATA\${PRODUCTNAME}"`,
-		`!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Demo App"`,
-		`!define MANUPRODUCTKEY "Software\example\Demo App"`,
-		`VIProductVersion "1.2.3.0"`,
-		`SetOutPath "$INSTDIR\assets\data"`,
-		`File "/oname=a$$b.txt" "` + filepath.Join(app.dir, "assets", "data", "a$$b.txt") + `"`, // renderNSIS escapes; buildNSIS stages sources first
-		`Delete "$INSTDIR\assets\data\a$$b.txt"`,
-		`RMDir "$INSTDIR\assets\data"`,
-		`WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "1.2.3"`,
-		`WriteRegStr SHCTX "${UNINSTKEY}" "URLInfoAbout" "https://example.com/demo"`,
-		`!define MUI_ICON "C:\tmp\icon.ico"`,
-		`${GetOptions} $R0 "/UPDATE" $R1`,
-		`${GetOptions} $R0 "/R" $R1`,
+		`!define COPYRIGHT "Line one$\nLine $\"two$\"$\t$$x"`,
+		`!define VERSIONWITHBUILD "1.2.3.42"`,
+		`!define INSTALLMODE "both"`,
+		`!define ALLOWDOWNGRADES "false"`,
+		`!define MAINBINARYNAME "Demo App"`,
+		`!define MAINBINARYSRCPATH "main\Demo App.exe"`,
+		`!define STARTMENUFOLDER "Demo Tools"`,
+		`!define MINIMUMWEBVIEW2VERSION "110.0.1531.0"`,
+		`!define INSTALLWEBVIEW2MODE "downloadBootstrapper"`,
+		`!define WEBVIEW2INSTALLERARGS "/silent"`,
+		`SetCompressor /SOLID "zlib"`,
+		`!insertmacro MUI_LANGUAGE "Korean"`,
+		`!insertmacro MUI_LANGUAGE "Farsi"`,
+		`!include "Korean_custom.nsh"`,
+		`!include "English.nsh"`,
+		`!include "Farsi.nsh"`,
+		`!include "` + filepath.Join(appDir, "hooks.nsh") + `"`,
+		`!addplugindir "C:\plugins"`,
+		`!define LICENSE "license_file"`,
+		`!define INSTALLERICON "icon.ico"`,
+		`File /a "/oname=assets\data\a$$b.txt" "payload\0001.bin"`,
+		`File /a "/oname=helper.exe" "payload\0002.bin"`,
+		`WriteRegStr SHCTX "Software\Classes\demo" "URL Protocol" ""`,
 	} {
-		if !strings.Contains(script, line+"\n") {
+		if !strings.Contains(script, line) {
 			t.Errorf("NSIS script lacks %q", line)
 		}
 	}
-	// Removing the install directory is the uninstaller's last step: callers wait for it
-	// to disappear to know a silent uninstall has finished.
-	uninstall := script[strings.Index(script, `Section "Uninstall"`):]
-	uninstall = strings.TrimSpace(uninstall[:strings.Index(uninstall, "SectionEnd")])
-	if lines := strings.Split(uninstall, "\n"); strings.TrimSpace(lines[len(lines)-1]) != `RMDir "$INSTDIR"` {
-		t.Errorf("the Uninstall section must end with RMDir \"$INSTDIR\", got %q", lines[len(lines)-1])
-	}
-	// Deeper directories are removed first.
-	if strings.Index(script, `RMDir "$INSTDIR\assets\data"`) > strings.Index(script, `RMDir "$INSTDIR\assets"`) {
-		t.Error("RMDir order must be deepest first")
+	if testing.Verbose() {
+		t.Log(script)
 	}
 	for _, l := range strings.Split(script, "\n") {
 		if strings.HasPrefix(l, "Line ") {
 			t.Errorf("a config value broke out onto its own script line: %q", l)
 		}
 	}
-
-	// perMachine: Program Files, HKLM (SHCTX under SetShellVarContext all), elevation.
-	cfg.Bundle.Windows = &core.WindowsBundleConfig{NSIS: &core.NSISConfig{InstallMode: core.NSISInstallPerMachine}}
-	machine, err := renderNSIS(cfg, app, payload, `C:\out\x-setup.exe`, "", "x64")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range []string{
-		`RequestExecutionLevel admin`,
-		`InstallDir "$PROGRAMFILES64\${PRODUCTNAME}"`,
-		`SetShellVarContext all`,
-		`Function un.onInit`,
-		`  ReadRegStr $R9 HKLM "${MANUPRODUCTKEY}" ""`,
-	} {
-		if !strings.Contains(machine, line+"\n") {
-			t.Errorf("perMachine NSIS script lacks %q", line)
+	for _, f := range []string{"license_file", "Korean_custom.nsh", "English.nsh", "Farsi.nsh", "utils.nsh", "FileAssociation.nsh", "icon.ico", `main/Demo App.exe`} {
+		b, err := os.ReadFile(filepath.Join(work, filepath.FromSlash(f)))
+		if err != nil {
+			t.Errorf("work dir lacks %s: %v", f, err)
+			continue
+		}
+		if strings.HasSuffix(f, ".nsh") || f == "license_file" {
+			if !bytes.HasPrefix(b, []byte{0xef, 0xbb, 0xbf}) {
+				t.Errorf("%s is written without a UTF-8 BOM", f)
+			}
 		}
 	}
-	// 64-bit: HKLM keys go to the 64-bit view in both the installer and the uninstaller
-	// (tauri-bundler's SetContext), or they would land in WOW6432Node.
-	if n := strings.Count(machine, "  SetRegView 64\n"); n != 2 {
-		t.Errorf("perMachine x64 script has %d SetRegView 64 lines, want 2 (.onInit and un.onInit)", n)
+	if warn.Len() != 0 {
+		t.Errorf("unexpected warnings: %s", warn.String())
 	}
-	if strings.Contains(machine, "InstallDirRegKey") {
-		t.Error("InstallDirRegKey reads the 32-bit view; the x64 script must read the install dir in .onInit")
+	if got := data["resources_ancestors"].([]string); strings.Join(got, ",") != `assets\data,assets,lib` {
+		t.Errorf("resources_ancestors = %q, want deepest first", got)
 	}
-	if strings.Contains(machine, "$LOCALAPPDATA") || strings.Contains(machine, "RequestExecutionLevel user") || strings.Contains(machine, "SetShellVarContext current") {
-		t.Error("perMachine script still has currentUser settings")
-	}
-	if x86, _ := renderNSIS(cfg, app, payload, `C:\out\x-setup.exe`, "", "x86"); !strings.Contains(x86, `InstallDir "$PROGRAMFILES\${PRODUCTNAME}"`) ||
-		!strings.Contains(x86, `InstallDirRegKey HKLM "${MANUPRODUCTKEY}" ""`) || strings.Contains(x86, "SetRegView") {
-		t.Error("x86 perMachine must install in $PROGRAMFILES and keep the 32-bit registry view")
-	}
-	for mode, ok := range map[string]bool{"": true, "currentUser": true, "perMachine": true, "both": false, "PerMachine": false} {
+
+	for mode, ok := range map[string]bool{"": true, "currentUser": true, "perMachine": true, "both": true, "PerMachine": false} {
 		cfg.Bundle.Windows.NSIS.InstallMode = mode
-		_, err := renderNSIS(cfg, app, payload, "x.exe", "", "x64")
-		if (err == nil) != ok {
+		if _, err := resolveNSISOptions(cfg); (err == nil) != ok {
 			t.Errorf("installMode %q: err = %v", mode, err)
 		}
+	}
+	cfg.Bundle.Windows.NSIS.InstallMode = ""
+	for name, mutate := range map[string]func(c *core.Config){
+		"installerTarget":     func(c *core.Config) { c.Bundle.Windows.NSIS.InstallerTarget = "arm64" },
+		"compression":         func(c *core.Config) { c.Bundle.Windows.NSIS.Compression = "zstd" },
+		"language":            func(c *core.Config) { c.Bundle.Windows.NSIS.Languages = []string{"Eng lish"} },
+		"customLanguageFiles": func(c *core.Config) { c.Bundle.Windows.NSIS.CustomLanguageFiles = map[string]string{"German": "x.nsh"} },
+		"fixedRuntime": func(c *core.Config) {
+			c.Bundle.Windows.WebviewInstallMode = &core.WebviewInstallMode{Type: core.WebviewInstallFixedRuntime}
+		},
+		"version": func(c *core.Config) { c.Version = "1.2" },
+	} {
+		c := cfg
+		w := *cfg.Bundle.Windows
+		n := *w.NSIS
+		w.NSIS = &n
+		c.Bundle.Windows = &w
+		mutate(&c)
+		if _, err := resolveNSISOptions(c); err == nil {
+			t.Errorf("%s: invalid setting accepted", name)
+		}
+	}
+}
+
+func TestNSISVersionAndEscape(t *testing.T) {
+	for in, want := range map[string]string{"1.2.3": "1.2.3.0", "1.2.3+7": "1.2.3.7", "1.2.3-beta.1+abc": "1.2.3.0", "0.1.0-rc": "0.1.0.0"} {
+		if got, err := nsisVersionWithBuild(in); err != nil || got != want {
+			t.Errorf("nsisVersionWithBuild(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	if got, want := nsisEscape("a\"$`\n\t\r"), "a$\\\"$$$\\`$\\n$\\t$\\r"; got != want {
+		t.Errorf("nsisEscape = %q, want %q", got, want)
 	}
 }
 
@@ -410,7 +460,7 @@ func TestUUIDv5(t *testing.T) {
 }
 
 func TestResolveInstallerTargets(t *testing.T) {
-	cfg := core.Config{Bundle: core.BundleConfig{Targets: core.BundleTargets{"all"}}}
+	cfg := core.Config{ProductName: "Demo App", Version: "1.2.3", Bundle: core.BundleConfig{Targets: core.BundleTargets{"all"}}}
 	for goos, want := range map[string]string{"linux": "deb,appimage", "windows": "nsis,msi", "darwin": "app,dmg"} {
 		got, err := resolveInstallerTargets(cfg, "", false, goos)
 		if err != nil || strings.Join(got, ",") != want {
@@ -439,9 +489,9 @@ func TestResolveInstallerTargets(t *testing.T) {
 
 	// Settings a selected format cannot honour stop the build before it compiles.
 	bad := cfg
-	bad.Bundle.Windows = &core.WindowsBundleConfig{NSIS: &core.NSISConfig{InstallMode: "both"}, Wix: &core.WixConfig{UpgradeCode: "nope"}}
+	bad.Bundle.Windows = &core.WindowsBundleConfig{NSIS: &core.NSISConfig{InstallMode: "allUsers"}, Wix: &core.WixConfig{UpgradeCode: "nope"}}
 	if _, err := resolveInstallerTargets(bad, "nsis", false, "windows"); err == nil || !strings.Contains(err.Error(), "installMode") {
-		t.Errorf("nsis with installMode both: err = %v", err)
+		t.Errorf("nsis with an unknown installMode: err = %v", err)
 	}
 	if _, err := resolveInstallerTargets(bad, "msi", false, "windows"); err == nil || !strings.Contains(err.Error(), "upgradeCode") {
 		t.Errorf("msi with a bad upgradeCode: err = %v", err)
