@@ -399,6 +399,14 @@ func (p *FSPlugin) takeConsistentWatchSnapshot(roots []string, recursive bool) m
 
 const maxTornSnapshotRetakes = 3
 
+// lstatListedEntry stats a path its directory listing returned. It asks the
+// file system rather than DirEntry.Info: on Windows Info returns the
+// metadata the listing cached, so an entry renamed since the listing would
+// still look present and the scan would not know it was torn.
+func lstatListedEntry(path string) (fs.FileInfo, error) {
+	return os.Lstat(path)
+}
+
 // watchSnapshotBeforeStat runs between a directory listing and the stat of
 // each listed entry; tests use it to rename an entry in that gap.
 var watchSnapshotBeforeStat = func(string) {}
@@ -442,7 +450,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) (snap map[s
 					continue
 				}
 				watchSnapshotBeforeStat(child)
-				fi, err := entry.Info()
+				fi, err := lstatListedEntry(child)
 				if err != nil {
 					torn = torn || errors.Is(err, fs.ErrNotExist)
 					continue
@@ -472,7 +480,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) (snap map[s
 				return nil
 			}
 			watchSnapshotBeforeStat(path)
-			fi, err := d.Info()
+			fi, err := lstatListedEntry(path)
 			if err != nil {
 				torn = torn || errors.Is(err, fs.ErrNotExist)
 				return nil
