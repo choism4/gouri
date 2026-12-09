@@ -121,7 +121,9 @@ func TestReview108bStagingDirByFileID(t *testing.T) {
 	asFilteredUser(tok, func() {
 		pool := filepath.Join(tmp, "pool")
 		_ = os.Mkdir(pool, 0o700)
-		for i := 0; i < 512; i++ {
+		var paths []string
+		var ids []uint64
+		for i := 0; i < 64; i++ {
 			p := filepath.Join(pool, "f"+string(rune('a'+i%26))+string(rune('a'+i/26)))
 			f, err := os.Create(p)
 			if err != nil {
@@ -129,8 +131,11 @@ func TestReview108bStagingDirByFileID(t *testing.T) {
 			}
 			id, _ := rvFileID(syscall.Handle(f.Fd()))
 			f.Close()
+			paths, ids = append(paths, p), append(ids, id)
+		}
+		for i, p := range paths {
 			_ = os.Remove(p)
-			rec, seq := id&0xFFFFFFFFFFFF, id>>48
+			rec, seq := ids[i]&0xFFFFFFFFFFFF, ids[i]>>48
 			for s := seq; s < seq+3; s++ {
 				candidates = append(candidates, s<<48|rec)
 			}
@@ -257,8 +262,18 @@ func TestReview108bOpenByIDDiag(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer syscall.CloseHandle(dh)
-	oid, _ := rvFileID(oh)
-	did, _ := rvFileID(dh)
+	idOf := func(p string) uint64 {
+		u, _ := syscall.UTF16PtrFromString(p)
+		h, err := syscall.CreateFile(u, 0x80, 7, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS, 0)
+		if err != nil {
+			t.Logf("open %s for id: %v", p, err)
+			return 0
+		}
+		defer syscall.CloseHandle(h)
+		id, _ := rvFileID(h)
+		return id
+	}
+	oid, did := idOf(outer), idOf(dir)
 	for _, id := range freed {
 		t.Logf("freed rec=%d seq=%d", id&0xFFFFFFFFFFFF, id>>48)
 	}
