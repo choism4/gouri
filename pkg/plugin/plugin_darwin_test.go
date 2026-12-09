@@ -166,6 +166,35 @@ func verifyDarwinPluginsFromBackground() error {
 		}
 	}
 
+	// 1c. writeSecret marks the item with org.nspasteboard.ConcealedType like
+	// arboard's exclude_from_history, and clear empties the pasteboard.
+	if resp := r.HandleRaw(context.Background(), []byte(`{"id":"s","cmd":"plugin:clipboard-manager|write_secret","args":{"text":"hunter2"}}`)); !resp.OK {
+		return fmt.Errorf("writeSecret failed: %s", resp.Error)
+	}
+	if resp := r.HandleRaw(context.Background(), []byte(`{"id":"r_s","cmd":"plugin:clipboard|readText","args":{}}`)); !resp.OK || resp.Data != "hunter2" {
+		return fmt.Errorf("readText after writeSecret = %+v", resp)
+	}
+	concealed := false
+	objc.DispatchMainSync(func() {
+		types := pbBackend.pasteboardID.Send(objc.Sel("types"))
+		concealed = types != 0 && uint8(types.Send(objc.Sel("containsObject:"), objc.NSString(nsPasteboardTypeConcealed))) != 0
+	})
+	if !concealed {
+		return fmt.Errorf("writeSecret did not add %s", nsPasteboardTypeConcealed)
+	}
+	if resp := r.HandleRaw(context.Background(), []byte(`{"id":"c","cmd":"plugin:clipboard-manager|clear","args":{}}`)); !resp.OK {
+		return fmt.Errorf("clear failed: %s", resp.Error)
+	}
+	var count uintptr
+	objc.DispatchMainSync(func() {
+		if items := pbBackend.pasteboardID.Send(objc.Sel("pasteboardItems")); items != 0 {
+			count = objc.SendUintptr(items, objc.Sel("count"))
+		}
+	})
+	if count != 0 {
+		return fmt.Errorf("pasteboard has %d items after clear", count)
+	}
+
 	// 2. Verify NSOpenPanel and NSSavePanel Objective-C classes, selectors, and instantiation
 	// on the main thread via DispatchMainSync without blocking on runModal.
 	var panelErr error

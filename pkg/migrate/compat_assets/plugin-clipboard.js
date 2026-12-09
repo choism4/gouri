@@ -29,3 +29,23 @@ export async function readText() {
 export async function writeHtml(html, altText) {
   return invoke('plugin:clipboard|writeHtml', { html, altText: altText ?? '' });
 }
+
+/**
+ * Clears the system clipboard.
+ *
+ * @returns {Promise<void>}
+ */
+export async function clear() {
+  return invoke('plugin:clipboard-manager|clear', {});
+}
+
+/**
+ * Writes text marked as a secret: clipboard history and clipboard managers
+ * skip it where the platform supports that.
+ *
+ * @param {string} text
+ * @returns {Promise<void>}
+ */
+export async function writeSecret(text) {
+  return invoke('plugin:clipboard-manager|write_secret', { text });
+}

@@ -12,6 +12,9 @@ import (
 const (
 	nsPasteboardTypeString = "public.utf8-plain-text"
 	nsPasteboardTypeHTML   = "public.html"
+	// nsPasteboardTypeConcealed is the nspasteboard.org marker clipboard
+	// managers honour; arboard's exclude_from_history sets it.
+	nsPasteboardTypeConcealed = "org.nspasteboard.ConcealedType"
 )
 
 type darwinClipboardBackend struct {
@@ -69,6 +72,48 @@ func (b *darwinClipboardBackend) WriteText(_ context.Context, text string) error
 		ret := pb.Send(objc.Sel("setString:forType:"), objc.NSString(text), objc.NSString(nsPasteboardTypeString))
 		if uint8(ret) == 0 {
 			writeErr = codedErr(ErrCodeInternal, "NSPasteboard setString:forType: returned NO")
+		}
+	})
+	return writeErr
+}
+
+// Clear empties the pasteboard (arboard clear: clearContents).
+func (b *darwinClipboardBackend) Clear(_ context.Context) error {
+	if err := objc.LoadFrameworks(); err != nil {
+		return codedErrf(ErrCodeInternal, "load macOS frameworks: %v", err)
+	}
+	var clearErr error
+	objc.DispatchMainSync(func() {
+		pb, err := b.resolvePasteboard()
+		if err != nil {
+			clearErr = err
+			return
+		}
+		pb.Send(objc.Sel("clearContents"))
+	})
+	return clearErr
+}
+
+// WriteSecret writes text plus an empty org.nspasteboard.ConcealedType
+// entry, like arboard's set().exclude_from_history().text().
+func (b *darwinClipboardBackend) WriteSecret(_ context.Context, text string) error {
+	if err := objc.LoadFrameworks(); err != nil {
+		return codedErrf(ErrCodeInternal, "load macOS frameworks: %v", err)
+	}
+	var writeErr error
+	objc.DispatchMainSync(func() {
+		pb, err := b.resolvePasteboard()
+		if err != nil {
+			writeErr = err
+			return
+		}
+		pb.Send(objc.Sel("clearContents"))
+		if uint8(pb.Send(objc.Sel("setString:forType:"), objc.NSString(text), objc.NSString(nsPasteboardTypeString))) == 0 {
+			writeErr = codedErr(ErrCodeInternal, "NSPasteboard setString:forType: returned NO")
+			return
+		}
+		if uint8(pb.Send(objc.Sel("setString:forType:"), objc.NSString(""), objc.NSString(nsPasteboardTypeConcealed))) == 0 {
+			writeErr = codedErr(ErrCodeInternal, "NSPasteboard setString:forType: (concealed) returned NO")
 		}
 	})
 	return writeErr
