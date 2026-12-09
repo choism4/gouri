@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -236,7 +237,7 @@ func (p *FSPlugin) startWatch(ctx context.Context, payload json.RawMessage, imme
 
 	// Capture initial baseline snapshot synchronously before returning watch ID
 	// so mutations immediately after watch() returns are reliably observed.
-	baseline := p.takeWatchSnapshot(resolvedRoots, recursive)
+	baseline := p.takeConsistentWatchSnapshot(resolvedRoots, recursive)
 
 	id := p.nextWatchID.Add(1)
 	var ch *ipc.Channel[FSWatchEvent]
@@ -322,7 +323,7 @@ func (p *FSPlugin) runWatchLoop(
 			debounceCh = nil
 			flushPending()
 		case <-ticker.C:
-			curr := p.takeWatchSnapshot(roots, recursive)
+			curr := p.takeConsistentWatchSnapshot(roots, recursive)
 			events := diffWatchSnapshots(prev, curr)
 			prev = curr
 			if len(events) == 0 {
@@ -386,8 +387,35 @@ func (p *FSPlugin) deliverWatchEvent(ch *ipc.Channel[FSWatchEvent], ev FSWatchEv
 	}
 }
 
-func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]fsSnapshotEntry {
-	snap := make(map[string]fsSnapshotEntry)
+// takeConsistentWatchSnapshot retakes a snapshot that a concurrent rename or
+// removal tore (an entry listed by its directory vanished before it could be
+// stat'ed), so a rename is not split into a remove in one scan and a create
+// in the next. After maxTornSnapshotRetakes it uses the last snapshot.
+func (p *FSPlugin) takeConsistentWatchSnapshot(roots []string, recursive bool) map[string]fsSnapshotEntry {
+	return retakeTornSnapshot(func() (map[string]fsSnapshotEntry, bool) {
+		return p.takeWatchSnapshot(roots, recursive)
+	})
+}
+
+const maxTornSnapshotRetakes = 3
+
+// watchSnapshotBeforeStat runs between a directory listing and the stat of
+// each listed entry; tests use it to rename an entry in that gap.
+var watchSnapshotBeforeStat = func(string) {}
+
+func retakeTornSnapshot(take func() (map[string]fsSnapshotEntry, bool)) map[string]fsSnapshotEntry {
+	for attempt := 0; ; attempt++ {
+		snap, torn := take()
+		if !torn || attempt == maxTornSnapshotRetakes {
+			return snap
+		}
+	}
+}
+
+// takeWatchSnapshot lists roots and reports whether an entry vanished between
+// its directory listing and its stat.
+func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) (snap map[string]fsSnapshotEntry, torn bool) {
+	snap = make(map[string]fsSnapshotEntry)
 	for _, root := range roots {
 		info, err := os.Stat(root)
 		if err != nil {
@@ -413,8 +441,10 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 				if !p.isWithinAllowedDirs(child) {
 					continue
 				}
+				watchSnapshotBeforeStat(child)
 				fi, err := entry.Info()
 				if err != nil {
+					torn = torn || errors.Is(err, fs.ErrNotExist)
 					continue
 				}
 				snap[child] = fsSnapshotEntry{
@@ -429,6 +459,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
+				torn = torn || (path != root && errors.Is(walkErr, fs.ErrNotExist))
 				return nil
 			}
 			if path == root {
@@ -440,8 +471,10 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 				}
 				return nil
 			}
+			watchSnapshotBeforeStat(path)
 			fi, err := d.Info()
 			if err != nil {
+				torn = torn || errors.Is(err, fs.ErrNotExist)
 				return nil
 			}
 			snap[path] = fsSnapshotEntry{
@@ -453,7 +486,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 			return nil
 		})
 	}
-	return snap
+	return snap, torn
 }
 
 func (p *FSPlugin) isWithinAllowedDirs(absPath string) bool {
