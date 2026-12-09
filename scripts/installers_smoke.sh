@@ -182,6 +182,11 @@ linux)
   APPIMAGE_EXTRACT_AND_RUN=1 probe_ok "$APPIMAGE"
   if [ "$GUI" = 1 ]; then APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a "$APPIMAGE" --smoke-test; fi
   if [ "$GUI" = 1 ] && [ -n "${GOURI_APPIMAGE_CLEAN_IMAGE:-}" ]; then
+    # An AppImage runs on distributions with the build host's glibc or newer (as Tauri's
+    # does), so "host-release" means the official image of the build host's own release.
+    if [ "$GOURI_APPIMAGE_CLEAN_IMAGE" = host-release ]; then
+      GOURI_APPIMAGE_CLEAN_IMAGE="$(. /etc/os-release && echo "$ID:$VERSION_ID")"
+    fi
     echo "==> AppImage: launch in a clean $GOURI_APPIMAGE_CLEAN_IMAGE container without GTK or WebKitGTK"
     cp "$APPIMAGE" "$WORK/clean.AppImage"
     docker run --rm -v "$WORK:/w:ro" -v "$REPO_ROOT/scripts/appimage_clean_launch.sh:/launch.sh:ro" \

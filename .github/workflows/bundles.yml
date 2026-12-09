@@ -76,8 +76,9 @@ jobs:
       CGO_ENABLED: "0"
       # CI only: lets the script launch the installed app with --smoke-test.
       GOURI_GUI_TESTS: "1"
-      # Linux: the AppImage is also launched in this image, which has no GTK or WebKitGTK.
-      GOURI_APPIMAGE_CLEAN_IMAGE: ubuntu:24.04
+      # Linux: the AppImage is also launched in a clean container of the runner's own
+      # release (ubuntu:<version>), which has no GTK or WebKitGTK.
+      GOURI_APPIMAGE_CLEAN_IMAGE: host-release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
