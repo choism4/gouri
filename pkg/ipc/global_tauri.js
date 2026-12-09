@@ -2795,6 +2795,233 @@ async function isRegistered(shortcut) {
       "unregisterAll": function () { return unregisterAll; },
     });
   })();
+  __m["plugin-http.js"] = (function () {
+const { invoke } = __m["core.js"];
+
+/**
+ * `@tauri-apps/plugin-http` for Gouri: `fetch()` runs in the Go backend,
+ * limited to the URLs the capability's http scope allows.
+ */
+
+const ERROR_REQUEST_CANCELLED = 'Request cancelled';
+
+const bodyFinalizer =
+  typeof FinalizationRegistry !== 'undefined' && typeof WeakRef !== 'undefined'
+    ? new FinalizationRegistry((dropBody) => {
+        void dropBody();
+      })
+    : undefined;
+
+async function readRequestBody(request) {
+  const signal = request.signal;
+  if (signal.aborted) {
+    throw new Error(ERROR_REQUEST_CANCELLED);
+  }
+  if (request.body === null) {
+    return new ArrayBuffer(0);
+  }
+  const reader = request.body.getReader();
+  const abort = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    const body = new ReadableStream({
+      async pull(controller) {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+    });
+    return await new Response(body).arrayBuffer();
+  } catch (error) {
+    abort();
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', abort);
+    reader.releaseLock();
+  }
+}
+
+function patchResponse(response, url, headers) {
+  Object.defineProperty(response, 'url', { value: url, writable: false });
+  Object.defineProperty(response, 'headers', { value: new Headers(headers), writable: false });
+  Object.defineProperty(response, 'clone', {
+    value: function () {
+      return patchResponse(Response.prototype.clone.call(this), url, headers);
+    },
+  });
+  return response;
+}
+
+/**
+ * Fetch a resource from the network. Same signature as the browser fetch,
+ * plus the client options `maxRedirections`, `connectTimeout`, `proxy` and
+ * `danger`.
+ *
+ * @param {URL | Request | string} input
+ * @param {RequestInit & import('./plugin-http.js').ClientOptions} [init]
+ * @returns {Promise<Response>}
+ */
+async function fetch(input, init) {
+  const maxRedirections = init?.maxRedirections;
+  const connectTimeout = init?.connectTimeout;
+  const proxy = init?.proxy;
+  const danger = init?.danger;
+
+  if (init) {
+    delete init.maxRedirections;
+    delete init.connectTimeout;
+    delete init.proxy;
+    delete init.danger;
+  }
+
+  const headers = init?.headers
+    ? init.headers instanceof Headers
+      ? init.headers
+      : new Headers(init.headers)
+    : new Headers();
+
+  const req = new Request(input, init);
+  const signal = req.signal;
+  const buffer = await readRequestBody(req);
+
+  for (const [key, value] of req.headers) {
+    if (!headers.get(key)) {
+      headers.set(key, value);
+    }
+  }
+
+  const headersArray =
+    headers instanceof Headers
+      ? Array.from(headers.entries())
+      : Array.isArray(headers)
+        ? headers
+        : Object.entries(headers);
+
+  const mappedHeaders = headersArray.map(([name, val]) => [
+    name,
+    typeof val === 'string' ? val : val.toString(),
+  ]);
+
+  if (signal.aborted) {
+    throw new Error(ERROR_REQUEST_CANCELLED);
+  }
+
+  const clientConfig = {
+    method: req.method,
+    url: req.url,
+    headers: mappedHeaders,
+    maxRedirections,
+    connectTimeout,
+    proxy,
+    danger,
+  };
+
+  const rid = await invoke('plugin:http|fetch', new Uint8Array(buffer), {
+    headers: {
+      'client-config': encodeURIComponent(JSON.stringify(clientConfig)),
+    },
+  });
+
+  let requestCancelled = false;
+  const abortRequest = () => {
+    if (requestCancelled) return;
+    requestCancelled = true;
+    void invoke('plugin:http|fetch_cancel', { rid }).catch(() => {});
+  };
+
+  if (signal.aborted) {
+    abortRequest();
+    throw new Error(ERROR_REQUEST_CANCELLED);
+  }
+
+  let response;
+  try {
+    signal.addEventListener('abort', abortRequest, { once: true });
+    response = await invoke('plugin:http|fetch_send', { rid });
+  } catch (error) {
+    if (signal.aborted) {
+      throw Object.assign(new Error(ERROR_REQUEST_CANCELLED), { cause: error });
+    }
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', abortRequest);
+  }
+
+  if (signal.aborted) {
+    abortRequest();
+    throw new Error(ERROR_REQUEST_CANCELLED);
+  }
+
+  const { status, statusText, url, headers: responseHeaders, rid: responseRid } = response;
+
+  let bodyController;
+  const finalizerToken = {};
+  let bodyClosed = false;
+  const finishBody = () => {
+    bodyClosed = true;
+    bodyFinalizer?.unregister(finalizerToken);
+    signal.removeEventListener('abort', abortBody);
+    bodyController = undefined;
+  };
+  const dropBody = () => {
+    if (bodyClosed) return Promise.resolve();
+    finishBody();
+    return invoke('plugin:http|fetch_cancel_body', { rid: responseRid }).catch(() => {});
+  };
+  const abortBody = () => {
+    bodyController?.deref()?.error(ERROR_REQUEST_CANCELLED);
+    void dropBody();
+  };
+
+  const readChunk = async (controller) => {
+    try {
+      const data = await invoke('plugin:http|fetch_read_body', { rid: responseRid });
+      if (bodyClosed) return;
+      const dataUint8 = new Uint8Array(data);
+      const lastByte = dataUint8[dataUint8.byteLength - 1];
+      const actualData = dataUint8.slice(0, dataUint8.byteLength - 1);
+      if (lastByte === 1) {
+        finishBody();
+        controller.close();
+        return;
+      }
+      controller.enqueue(actualData);
+    } catch (error) {
+      if (bodyClosed) return;
+      controller.error(error);
+      void dropBody();
+    }
+  };
+
+  const source = {
+    start: (controller) => {
+      bodyController = bodyFinalizer ? new WeakRef(controller) : { deref: () => controller };
+      signal.addEventListener('abort', abortBody, { once: true });
+    },
+    pull: (controller) => readChunk(controller),
+    cancel: () => dropBody(),
+  };
+
+  try {
+    const body =
+      req.method === 'HEAD' || [101, 103, 204, 205, 304].includes(status)
+        ? null
+        : new ReadableStream(source);
+    if (body !== null) {
+      bodyFinalizer?.register(source, dropBody, finalizerToken);
+    }
+    return patchResponse(new Response(body, { status, statusText }), url, responseHeaders);
+  } catch (error) {
+    void dropBody();
+    throw error;
+  }
+}
+    return __ns({
+      "fetch": function () { return fetch; },
+    });
+  })();
   __m["plugin-log.js"] = (function () {
 const { invoke } = __m["core.js"];
 const { listen } = __m["event.js"];
@@ -3318,6 +3545,239 @@ const __default = Database;
       "default": function () { return __default; },
     });
   })();
+  __m["plugin-store.js"] = (function () {
+const { invoke } = __m["core.js"];
+const { listen } = __m["event.js"];
+
+/**
+ * `@tauri-apps/plugin-store` for Gouri. A store is a JSON file inside the app
+ * data directory, held by the backend as a resource id.
+ */
+
+/**
+ * Creates a store or loads an existing one at `path` (relative to the app
+ * data directory). A store already loaded at that path is returned.
+ *
+ * @param {string} path
+ * @param {import('./plugin-store.js').StoreOptions} [options]
+ * @returns {Promise<Store>}
+ */
+async function load(path, options) {
+  return await Store.load(path, options);
+}
+
+/**
+ * Returns the already loaded store at `path`, or null.
+ *
+ * @param {string} path
+ * @returns {Promise<Store | null>}
+ */
+async function getStore(path) {
+  return await Store.get(path);
+}
+
+/**
+ * A store that is loaded on first use.
+ */
+class LazyStore {
+  #path;
+  #options;
+  #store;
+
+  /**
+   * @param {string} path
+   * @param {import('./plugin-store.js').StoreOptions} [options]
+   */
+  constructor(path, options) {
+    this.#path = path;
+    this.#options = options;
+  }
+
+  #get() {
+    if (!this.#store) {
+      this.#store = load(this.#path, this.#options);
+    }
+    return this.#store;
+  }
+
+  async init() {
+    await this.#get();
+  }
+
+  async set(key, value) {
+    return (await this.#get()).set(key, value);
+  }
+
+  async get(key) {
+    return (await this.#get()).get(key);
+  }
+
+  async has(key) {
+    return (await this.#get()).has(key);
+  }
+
+  async delete(key) {
+    return (await this.#get()).delete(key);
+  }
+
+  async clear() {
+    await (await this.#get()).clear();
+  }
+
+  async reset() {
+    await (await this.#get()).reset();
+  }
+
+  async keys() {
+    return (await this.#get()).keys();
+  }
+
+  async values() {
+    return (await this.#get()).values();
+  }
+
+  async entries() {
+    return (await this.#get()).entries();
+  }
+
+  async length() {
+    return (await this.#get()).length();
+  }
+
+  async reload(options) {
+    await (await this.#get()).reload(options);
+  }
+
+  async save() {
+    await (await this.#get()).save();
+  }
+
+  async onKeyChange(key, cb) {
+    return (await this.#get()).onKeyChange(key, cb);
+  }
+
+  async onChange(cb) {
+    return (await this.#get()).onChange(cb);
+  }
+
+  async close() {
+    if (this.#store) {
+      await (await this.#store).close();
+    }
+  }
+}
+
+/**
+ * A loaded key-value store (an upstream `Resource`).
+ */
+class Store {
+  #rid;
+
+  /** @param {number} rid */
+  constructor(rid) {
+    this.#rid = rid;
+  }
+
+  /** @returns {number} */
+  get rid() {
+    return this.#rid;
+  }
+
+  /**
+   * @param {string} path
+   * @param {import('./plugin-store.js').StoreOptions} [options]
+   */
+  static async load(path, options) {
+    const rid = await invoke('plugin:store|load', { path, options });
+    return new Store(rid);
+  }
+
+  /** @param {string} path */
+  static async get(path) {
+    const rid = await invoke('plugin:store|get_store', { path });
+    return rid ? new Store(rid) : null;
+  }
+
+  async set(key, value) {
+    await invoke('plugin:store|set', { rid: this.#rid, key, value });
+  }
+
+  async get(key) {
+    const [value, exists] = await invoke('plugin:store|get', { rid: this.#rid, key });
+    return exists ? value : undefined;
+  }
+
+  async has(key) {
+    return await invoke('plugin:store|has', { rid: this.#rid, key });
+  }
+
+  async delete(key) {
+    return await invoke('plugin:store|delete', { rid: this.#rid, key });
+  }
+
+  async clear() {
+    await invoke('plugin:store|clear', { rid: this.#rid });
+  }
+
+  async reset() {
+    await invoke('plugin:store|reset', { rid: this.#rid });
+  }
+
+  async keys() {
+    return await invoke('plugin:store|keys', { rid: this.#rid });
+  }
+
+  async values() {
+    return await invoke('plugin:store|values', { rid: this.#rid });
+  }
+
+  async entries() {
+    return await invoke('plugin:store|entries', { rid: this.#rid });
+  }
+
+  async length() {
+    return await invoke('plugin:store|length', { rid: this.#rid });
+  }
+
+  /** @param {{ ignoreDefaults?: boolean }} [options] */
+  async reload(options) {
+    await invoke('plugin:store|reload', { rid: this.#rid, ...options });
+  }
+
+  async save() {
+    await invoke('plugin:store|save', { rid: this.#rid });
+  }
+
+  async onKeyChange(key, cb) {
+    return await listen('store://change', (event) => {
+      const p = event.payload;
+      if (p && p.resourceId === this.#rid && p.key === key) {
+        cb(p.exists ? p.value : undefined);
+      }
+    });
+  }
+
+  async onChange(cb) {
+    return await listen('store://change', (event) => {
+      const p = event.payload;
+      if (p && p.resourceId === this.#rid) {
+        cb(p.key, p.exists ? p.value : undefined);
+      }
+    });
+  }
+
+  /** Closes the store resource (upstream `Resource.close`). */
+  async close() {
+    await invoke('plugin:store|close', { rid: this.#rid });
+  }
+}
+    return __ns({
+      "LazyStore": function () { return LazyStore; },
+      "Store": function () { return Store; },
+      "getStore": function () { return getStore; },
+      "load": function () { return load; },
+    });
+  })();
   __m["plugin-updater.js"] = (function () {
 const { invoke } = __m["core.js"];
 
@@ -3392,6 +3852,86 @@ async function check(options) {
     return __ns({
       "Update": function () { return Update; },
       "check": function () { return check; },
+    });
+  })();
+  __m["plugin-upload.js"] = (function () {
+const { invoke, Channel } = __m["core.js"];
+
+/**
+ * `@tauri-apps/plugin-upload` for Gouri: transfers run in the Go backend and
+ * progress arrives through an IPC Channel.
+ */
+
+/** @enum {string} */
+const HttpMethod = Object.freeze({
+  Post: 'POST',
+  Put: 'PUT',
+  Patch: 'PATCH',
+});
+
+function randomId() {
+  const ids = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(ids);
+  return ids[0];
+}
+
+/**
+ * JSON drops Map entries, so a Map of headers is sent as a plain object.
+ * @param {Record<string, string> | Map<string, string> | undefined} headers
+ */
+function headersObject(headers) {
+  if (headers instanceof Map) return Object.fromEntries(headers);
+  return headers ?? {};
+}
+
+/** @param {((p: import('./plugin-upload.js').ProgressPayload) => void) | undefined} handler */
+function progressChannel(handler) {
+  const onProgress = new Channel();
+  if (handler) onProgress.onmessage = handler;
+  return onProgress;
+}
+
+/**
+ * @param {string} url
+ * @param {string} filePath
+ * @param {(p: import('./plugin-upload.js').ProgressPayload) => void} [progressHandler]
+ * @param {Record<string, string> | Map<string, string>} [headers]
+ * @param {string} [method]
+ * @returns {Promise<string>}
+ */
+async function upload(url, filePath, progressHandler, headers, method) {
+  return await invoke('plugin:upload|upload', {
+    id: randomId(),
+    url,
+    filePath,
+    headers: headersObject(headers),
+    method: method ?? HttpMethod.Post,
+    onProgress: progressChannel(progressHandler),
+  });
+}
+
+/**
+ * @param {string} url
+ * @param {string} filePath
+ * @param {(p: import('./plugin-upload.js').ProgressPayload) => void} [progressHandler]
+ * @param {Record<string, string> | Map<string, string>} [headers]
+ * @param {string} [body]
+ * @returns {Promise<void>}
+ */
+async function download(url, filePath, progressHandler, headers, body) {
+  await invoke('plugin:upload|download', {
+    id: randomId(),
+    url,
+    filePath,
+    headers: headersObject(headers),
+    onProgress: progressChannel(progressHandler),
+    body,
+  });
+}
+    return __ns({
+      "HttpMethod": function () { return HttpMethod; },
+      "download": function () { return download; },
+      "upload": function () { return upload; },
     });
   })();
   __m["plugin-window-state.js"] = (function () {
@@ -3488,6 +4028,9 @@ async function filename() {
     Object.defineProperty(window.__TAURI__, "globalShortcut", { value: __m["plugin-global-shortcut.js"] });
   }
   if ("__TAURI__" in window) {
+    Object.defineProperty(window.__TAURI__, "http", { value: __m["plugin-http.js"] });
+  }
+  if ("__TAURI__" in window) {
     Object.defineProperty(window.__TAURI__, "log", { value: __m["plugin-log.js"] });
   }
   if ("__TAURI__" in window) {
@@ -3509,7 +4052,13 @@ async function filename() {
     Object.defineProperty(window.__TAURI__, "sql", { value: __m["plugin-sql.js"] });
   }
   if ("__TAURI__" in window) {
+    Object.defineProperty(window.__TAURI__, "store", { value: __m["plugin-store.js"] });
+  }
+  if ("__TAURI__" in window) {
     Object.defineProperty(window.__TAURI__, "updater", { value: __m["plugin-updater.js"] });
+  }
+  if ("__TAURI__" in window) {
+    Object.defineProperty(window.__TAURI__, "upload", { value: __m["plugin-upload.js"] });
   }
   if ("__TAURI__" in window) {
     Object.defineProperty(window.__TAURI__, "windowState", { value: __m["plugin-window-state.js"] });

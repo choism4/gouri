@@ -39,6 +39,7 @@ var GlobalTauriNamespaces = []GlobalTauriNamespace{
 	{Key: "dialog", Module: "plugin-dialog.js", Plugin: true},
 	{Key: "fs", Module: "plugin-fs.js", Plugin: true},
 	{Key: "globalShortcut", Module: "plugin-global-shortcut.js", Plugin: true},
+	{Key: "http", Module: "plugin-http.js", Plugin: true},
 	{Key: "log", Module: "plugin-log.js", Plugin: true},
 	{Key: "notification", Module: "plugin-notification.js", Plugin: true},
 	{Key: "opener", Module: "plugin-opener.js", Plugin: true},
@@ -46,7 +47,9 @@ var GlobalTauriNamespaces = []GlobalTauriNamespace{
 	{Key: "process", Module: "plugin-process.js", Plugin: true},
 	{Key: "shell", Module: "plugin-shell.js", Plugin: true},
 	{Key: "sql", Module: "plugin-sql.js", Plugin: true},
+	{Key: "store", Module: "plugin-store.js", Plugin: true},
 	{Key: "updater", Module: "plugin-updater.js", Plugin: true},
+	{Key: "upload", Module: "plugin-upload.js", Plugin: true},
 	{Key: "windowState", Module: "plugin-window-state.js", Plugin: true},
 }
 
