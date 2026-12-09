@@ -278,10 +278,12 @@ func renderNSIS(cfg core.Config, app builtApp, payload []installEntry, outFile, 
 		w(`  RMDir %s`, nsisInstPath(d))
 	}
 	w(`  Delete "$INSTDIR\uninstall.exe"`)
-	w(`  RMDir "$INSTDIR"`)
 	w(`  Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"`)
 	w(`  DeleteRegKey SHCTX "${UNINSTKEY}"`)
 	w(`  DeleteRegKey SHCTX "${MANUPRODUCTKEY}"`)
+	// Last, so a silent uninstall (which returns before it finishes) is complete once the
+	// install directory is gone.
+	w(`  RMDir "$INSTDIR"`)
 	w("SectionEnd")
 	return b.String(), nil
 }

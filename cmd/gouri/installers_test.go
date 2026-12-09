@@ -285,6 +285,13 @@ func TestRenderNSIS(t *testing.T) {
 			t.Errorf("NSIS script lacks %q", line)
 		}
 	}
+	// Removing the install directory is the uninstaller's last step: callers wait for it
+	// to disappear to know a silent uninstall has finished.
+	uninstall := script[strings.Index(script, `Section "Uninstall"`):]
+	uninstall = strings.TrimSpace(uninstall[:strings.Index(uninstall, "SectionEnd")])
+	if lines := strings.Split(uninstall, "\n"); strings.TrimSpace(lines[len(lines)-1]) != `RMDir "$INSTDIR"` {
+		t.Errorf("the Uninstall section must end with RMDir \"$INSTDIR\", got %q", lines[len(lines)-1])
+	}
 	// Deeper directories are removed first.
 	if strings.Index(script, `RMDir "$INSTDIR\assets\data"`) > strings.Index(script, `RMDir "$INSTDIR\assets"`) {
 		t.Error("RMDir order must be deepest first")

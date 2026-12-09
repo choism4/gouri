@@ -195,8 +195,9 @@ windows)
   probe_ok "$INST/$BIN.exe"
   if [ "$GUI" = 1 ]; then "$INST/$BIN.exe" --smoke-test; fi
   MSYS_NO_PATHCONV=1 "$INST/uninstall.exe" /S
-  # The uninstaller copies itself to %TEMP% and returns before it finishes; removing
-  # the (by then empty) install directory is its last step, so wait for the directory.
+  # The uninstaller copies itself to %TEMP% and returns before it finishes. Removing the
+  # (by then empty) install directory is its last step, after the shortcut and the
+  # registry keys, so the directory being gone means the uninstall has finished.
   for _ in $(seq 1 60); do [ -e "$INST" ] || break; sleep 1; done
   [ ! -e "$INST" ] || fail "NSIS uninstall left $(ls -R "$INST")"
   MSYS_NO_PATHCONV=1 reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" >/dev/null 2>&1 && fail "uninstall key left behind" || true

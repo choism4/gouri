@@ -4,19 +4,52 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Daily run on main: also exercises the arm64 macOS legs (see the runners job).
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # Like ci.yml's runners job: MACOS (Intel while hosted arm64 capacity is short) gates
+  # pull requests; pushes to main, the daily schedule and manual runs add MACOS_ARM64,
+  # so the updater interop check and the macOS installers keep arm64 coverage. Those
+  # runs gate no PR, and an arm64 failure turns the run red.
+  runners:
+    name: Runner labels
+    runs-on: ubuntu-latest
+    outputs:
+      interop: ${{ steps.pick.outputs.interop }}
+      installers: ${{ steps.pick.outputs.installers }}
+    steps:
+      - id: pick
+        env:
+          MACOS: macos-15-intel
+          MACOS_ARM64: macos-latest
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          interop="\"$MACOS\", \"ubuntu-latest\""
+          installers="\"ubuntu-latest\", \"windows-latest\", \"$MACOS\""
+          if [ "$EVENT" != "pull_request" ] && [ "$MACOS_ARM64" != "$MACOS" ]; then
+            interop="$interop, \"$MACOS_ARM64\""
+            installers="$installers, \"$MACOS_ARM64\""
+          fi
+          {
+            echo "interop=[$interop]"
+            echo "installers=[$installers]"
+          } | tee -a "$GITHUB_OUTPUT"
+
   updater-interop:
     name: Updater artifacts vs tauri-plugin-updater (${{ matrix.os }})
+    needs: runners
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # Intel macOS gates PRs like ci.yml (#67); arm64 runners are often unavailable.
-        os: [macos-15-intel, ubuntu-latest]
+        os: ${{ fromJSON(needs.runners.outputs.interop) }}
     env:
       CGO_ENABLED: "0"
     steps:
@@ -33,11 +66,12 @@ jobs:
 
   installers:
     name: Installers built, installed and removed (${{ matrix.os }})
+    needs: runners
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15-intel]
+        os: ${{ fromJSON(needs.runners.outputs.installers) }}
     env:
       CGO_ENABLED: "0"
       # CI only: lets the script launch the installed app with --smoke-test.
