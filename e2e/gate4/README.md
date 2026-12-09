@@ -95,6 +95,8 @@ which build everywhere), so `go test ./...` never moves your pointer.
 | `TestCursorPositionFollowsPointer` | pointer moves over two elements | `cursorPosition()` equals the pointer in physical pixels, top-left origin |
 | `TestSetClosableBlocksNativeClose` | close button click (macOS, Windows) or Alt+F4 (Linux) on a second window | with `setClosable(false)` no close is requested (macOS, Windows) or `_MOTIF_WM_HINTS` removes close, maximize and minimize (Linux: a window-manager hint, and tao emits every close request); after `setClosable(true)` the same input requests one; `is*()` getters match the `set*()` calls |
 | `TestIgnoreCursorEventsAndSetEnabledBlockClicks` | real clicks on the page | no click reaches the page with `setIgnoreCursorEvents(true)` or `setEnabled(false)`; the same click arrives once each is undone |
+| `TestWindowCreatedEventsReachPages` | none | a window opened through the Go API sends `tauri://webview-created` and `tauri://window-created` with its label to the open page |
+| `TestWindowChromeCommandsReachNativeWindow` | none | macOS: `setTitleBarStyle('overlay')` and `'visible'` give the content the full window height (FullSizeContentView, as tauri-runtime-wry) and `'transparent'` restores it; `setSimpleFullscreen` covers the screen without a new Space (macOS) or is fullscreen (Windows, Linux) and restores the window; `setShadow` (Linux) and `setTitleBarStyle` (Windows, Linux) resolve without changing the window, as in Tauri |
 | `TestContractWindowMetrics` | none | `inner_position`/`inner_size` are physical pixels, top-left origin; get->set round trips are stable |
 
 ## Coordinates

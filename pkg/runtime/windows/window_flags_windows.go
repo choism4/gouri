@@ -4,6 +4,7 @@ package windows
 
 import (
 	"fmt"
+	"log/slog"
 )
 
 // Window flag names of plugin.WindowFlagsController.
@@ -61,6 +62,10 @@ func (w *Window) setChrome(update func(c *WindowChrome)) error {
 		setWindowLongStyle(hwnd, next)
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
 		applyClosable(hwnd, closable)
+		// Decorations decide whether setShadow's DWM shadow applies.
+		if err := w.applyUndecoratedShadowOnMain(); err != nil {
+			slog.Warn("window shadow not applied", "window", w.id, "error", err)
+		}
 		w.resizeWebViewToClient()
 	})
 	return nil

@@ -35,6 +35,9 @@ func TestCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.WindowVisibilityController = (*App)(nil)
 	var _ plugin.WindowEventController = (*App)(nil)
 	var _ plugin.FullWindowController = (*App)(nil)
+	var _ plugin.WindowShadowController = (*App)(nil)
+	var _ plugin.WindowTitleBarStyleController = (*App)(nil)
+	var _ plugin.WindowSimpleFullscreenController = (*App)(nil)
 }
 
 type sampleAPI struct{}

@@ -30,6 +30,9 @@ func TestLinuxCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.WindowChromeController = (*linuxrt.App)(nil)
 	var _ plugin.WindowFlagsController = (*linuxrt.App)(nil)
 	var _ plugin.FullWindowController = (*linuxrt.App)(nil)
+	var _ plugin.WindowShadowController = (*linuxrt.App)(nil)
+	var _ plugin.WindowTitleBarStyleController = (*linuxrt.App)(nil)
+	var _ plugin.WindowSimpleFullscreenController = (*linuxrt.App)(nil)
 }
 
 func TestLinuxLifecycleOptionsAndHelpers(t *testing.T) {

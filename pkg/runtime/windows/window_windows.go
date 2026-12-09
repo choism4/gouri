@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"path/filepath"
 	"runtime"
@@ -26,10 +27,10 @@ var _ core.Window = (*Window)(nil)
 
 // Window implements core.Window backed by a Win32 HWND + WebView2 controller.
 type Window struct {
-	id         string
-	app        *App
-	style      uint32
-	exStyle    uint32
+	id      string
+	app     *App
+	style   uint32
+	exStyle uint32
 	// minWidth/minHeight is the minimum inner size. Like tao's min_inner_size it
 	// keeps the unit it was given: logical (window options) is rescaled for the
 	// window's current DPI, physical (SetMinSize) is used as is.
@@ -38,53 +39,55 @@ type Window struct {
 	minLogical bool
 	// dragDropEnabled is fixed at creation (Tauri dragDropEnabled).
 	dragDropEnabled bool
-	wantVis    bool
-	userAgent  string
-	disableIPC bool
+	wantVis         bool
+	userAgent       string
+	disableIPC      bool
 
-	mu                sync.Mutex
-	closed            bool
-	focused           bool
-	jsCloseListener   atomic.Bool
-	destroyedEmitted  atomic.Bool
-	hasFocusState     bool
-	fullscreen        bool
+	mu               sync.Mutex
+	closed           bool
+	focused          bool
+	jsCloseListener  atomic.Bool
+	destroyedEmitted atomic.Bool
+	hasFocusState    bool
+	fullscreen       bool
 	// chrome holds the frame flags (tao WindowFlags RESIZABLE, MAXIMIZABLE,
 	// MINIMIZABLE, MARKER_DECORATIONS); closable is the SC_CLOSE menu state.
-	chrome            WindowChrome
-	closable          bool
+	chrome   WindowChrome
+	closable bool
 	// alwaysOnBottom pins the window under others in WM_WINDOWPOSCHANGING;
 	// layeredForClickThrough records that setIgnoreCursorEvents added
 	// WS_EX_LAYERED, so turning it off removes it again.
 	alwaysOnBottom         bool
 	layeredForClickThrough bool
-	savedStyle        uint32
-	savedRect         RECT
-	hwnd              uintptr
-	controller        *ICoreWebView2Controller
-	webView           *ICoreWebView2
-	msgToken          EventRegistrationToken
-	resToken          EventRegistrationToken
-	navToken          EventRegistrationToken
-	navStartToken     EventRegistrationToken
-	newWinToken       EventRegistrationToken
-	dlStartToken       EventRegistrationToken
-	procFailedToken    EventRegistrationToken
-	closeReqToken      EventRegistrationToken
-	msgHandlerPtr      uintptr
-	resHandlerPtr      uintptr
-	navHandlerPtr      uintptr
-	navStartHandlerPtr uintptr
-	newWinHandlerPtr   uintptr
-	dlStartHandlerPtr  uintptr
+	// shadow is Window.setShadow / the shadow option; it applies while undecorated.
+	shadow               bool
+	savedStyle           uint32
+	savedRect            RECT
+	hwnd                 uintptr
+	controller           *ICoreWebView2Controller
+	webView              *ICoreWebView2
+	msgToken             EventRegistrationToken
+	resToken             EventRegistrationToken
+	navToken             EventRegistrationToken
+	navStartToken        EventRegistrationToken
+	newWinToken          EventRegistrationToken
+	dlStartToken         EventRegistrationToken
+	procFailedToken      EventRegistrationToken
+	closeReqToken        EventRegistrationToken
+	msgHandlerPtr        uintptr
+	resHandlerPtr        uintptr
+	navHandlerPtr        uintptr
+	navStartHandlerPtr   uintptr
+	newWinHandlerPtr     uintptr
+	dlStartHandlerPtr    uintptr
 	procFailedHandlerPtr uintptr
 	closeReqHandlerPtr   uintptr
-	lastNavURL        string
-	coreMenu          *coreMenuBar
-	pendingURL        string
-	pendingHTML       string
-	hasPendingHTML    bool
-	pendingEvals      []string
+	lastNavURL           string
+	coreMenu             *coreMenuBar
+	pendingURL           string
+	pendingHTML          string
+	hasPendingHTML       bool
+	pendingEvals         []string
 }
 
 // ID returns the window label/identifier.
@@ -477,6 +480,11 @@ func (w *Window) SetFullscreen(fullscreen bool) error {
 				uintptr(savedRect.Right-savedRect.Left), uintptr(savedRect.Bottom-savedRect.Top),
 				SWP_NOZORDER|SWP_FRAMECHANGED|SWP_NOACTIVATE,
 			)
+			// The restored style decides the shadow again (setShadow during
+			// fullscreen was deferred).
+			if err := w.applyUndecoratedShadowOnMain(); err != nil {
+				slog.Warn("window shadow not applied", "window", w.id, "error", err)
+			}
 		}
 		w.resizeWebViewToClient()
 	})
@@ -905,25 +913,25 @@ func (w *Window) LoadHTML(html, _ string) error {
 }
 
 type windowCOMResources struct {
-	hwnd             uintptr
-	ctrl             *ICoreWebView2Controller
-	wv               *ICoreWebView2
-	msgTok           EventRegistrationToken
-	resTok           EventRegistrationToken
-	navTok           EventRegistrationToken
-	navStartTok      EventRegistrationToken
-	newWinTok        EventRegistrationToken
-	dlStartTok       EventRegistrationToken
-	procFailedTok    EventRegistrationToken
-	closeReqTok      EventRegistrationToken
-	msgH             uintptr
-	resH             uintptr
-	navH             uintptr
-	navStartH        uintptr
-	newWinH          uintptr
-	dlStartH         uintptr
-	procFailedH      uintptr
-	closeReqH        uintptr
+	hwnd          uintptr
+	ctrl          *ICoreWebView2Controller
+	wv            *ICoreWebView2
+	msgTok        EventRegistrationToken
+	resTok        EventRegistrationToken
+	navTok        EventRegistrationToken
+	navStartTok   EventRegistrationToken
+	newWinTok     EventRegistrationToken
+	dlStartTok    EventRegistrationToken
+	procFailedTok EventRegistrationToken
+	closeReqTok   EventRegistrationToken
+	msgH          uintptr
+	resH          uintptr
+	navH          uintptr
+	navStartH     uintptr
+	newWinH       uintptr
+	dlStartH      uintptr
+	procFailedH   uintptr
+	closeReqH     uintptr
 }
 
 func (w *Window) emitDestroyed() {
@@ -989,14 +997,14 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	}
 	w.closed = true
 	res = windowCOMResources{
-		hwnd:        w.hwnd,
-		ctrl:        w.controller,
-		wv:          w.webView,
-		msgTok:      w.msgToken,
-		resTok:      w.resToken,
-		navTok:      w.navToken,
-		navStartTok: w.navStartToken,
-		newWinTok:   w.newWinToken,
+		hwnd:          w.hwnd,
+		ctrl:          w.controller,
+		wv:            w.webView,
+		msgTok:        w.msgToken,
+		resTok:        w.resToken,
+		navTok:        w.navToken,
+		navStartTok:   w.navStartToken,
+		newWinTok:     w.newWinToken,
 		dlStartTok:    w.dlStartToken,
 		procFailedTok: w.procFailedToken,
 		closeReqTok:   w.closeReqToken,
@@ -1166,22 +1174,23 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 
 	w := &Window{
-		id:         opts.Label,
-		app:        a,
-		style:      style,
-		exStyle:    exStyle,
+		id:      opts.Label,
+		app:     a,
+		style:   style,
+		exStyle: exStyle,
 		// Option min sizes are logical (Tauri config) and follow the window's DPI.
 		minWidth:   opts.MinWidth,
 		minHeight:  opts.MinHeight,
 		minLogical: true,
 		// Tauri dragDropEnabled (default true): OS file drops become tauri://drag-*.
 		dragDropEnabled: opts.IsDragDropEnabled(),
-		wantVis:    opts.IsVisible(),
-		userAgent:  ua,
-		disableIPC: opts.DisableIPC,
-		chrome:     chrome,
-		closable:   true,
-		hwnd:       hwnd,
+		wantVis:         opts.IsVisible(),
+		userAgent:       ua,
+		disableIPC:      opts.DisableIPC,
+		chrome:          chrome,
+		closable:        true,
+		shadow:          opts.HasShadow(),
+		hwnd:            hwnd,
 	}
 
 	hwndRegistryMu.Lock()
@@ -1215,6 +1224,11 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 	if opts.Theme != "" {
 		_ = w.SetTheme(opts.Theme)
+	}
+	if !opts.HasDecorations() {
+		if err := w.applyUndecoratedShadowOnMain(); err != nil {
+			slog.Warn("window shadow not applied", "window", w.id, "error", err)
+		}
 	}
 
 	if opts.IsVisible() || a.smokeTest {
@@ -1540,13 +1554,13 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	if w.closed {
 		w.mu.Unlock()
 		cleanupWin32AndCOM(windowCOMResources{
-			ctrl:        ctrl,
-			wv:          wv,
-			msgTok:      msgTok,
-			resTok:      resTok,
-			navTok:      navTok,
-			navStartTok: navStartTok,
-			newWinTok:   newWinTok,
+			ctrl:          ctrl,
+			wv:            wv,
+			msgTok:        msgTok,
+			resTok:        resTok,
+			navTok:        navTok,
+			navStartTok:   navStartTok,
+			newWinTok:     newWinTok,
 			dlStartTok:    dlStartTok,
 			procFailedTok: procFailedTok,
 			closeReqTok:   closeReqTok,

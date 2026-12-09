@@ -229,6 +229,8 @@ type Window struct {
 	fsLevelSaved bool
 	// fsSettled counts finished fullscreen transitions (entered, exited or failed).
 	fsSettled atomic.Uint64
+	// simpleFS is the state set_simple_fullscreen saved (guarded by mu).
+	simpleFS simpleFullscreenState
 }
 
 // fullscreenDeferLocked reports whether style mask and level changes must wait

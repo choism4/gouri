@@ -449,6 +449,9 @@ const TauriEvent = Object.freeze({
   WINDOW_BLUR: 'tauri://blur',
   WINDOW_SCALE_FACTOR_CHANGED: 'tauri://scale-change',
   WINDOW_THEME_CHANGED: 'tauri://theme-changed',
+  WINDOW_CREATED: 'tauri://window-created',
+  WINDOW_SUSPENDED: 'tauri://suspended',
+  WINDOW_RESUMED: 'tauri://resumed',
   WEBVIEW_CREATED: 'tauri://webview-created',
   DRAG_ENTER: 'tauri://drag-enter',
   DRAG_OVER: 'tauri://drag-over',
@@ -1785,6 +1788,18 @@ class Window {
 
   async setVisibleOnAllWorkspaces(visible) {
     await invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
+  }
+
+  async setShadow(enable) {
+    await invoke('plugin:window|set_shadow', { label: this.label, value: enable });
+  }
+
+  async setTitleBarStyle(style) {
+    await invoke('plugin:window|set_title_bar_style', { label: this.label, value: style });
+  }
+
+  async setSimpleFullscreen(fullscreen) {
+    await invoke('plugin:window|set_simple_fullscreen', { label: this.label, value: fullscreen });
   }
 
   async startDragging() {

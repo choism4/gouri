@@ -386,6 +386,18 @@ export class Window {
     await invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
   }
 
+  async setShadow(enable) {
+    await invoke('plugin:window|set_shadow', { label: this.label, value: enable });
+  }
+
+  async setTitleBarStyle(style) {
+    await invoke('plugin:window|set_title_bar_style', { label: this.label, value: style });
+  }
+
+  async setSimpleFullscreen(fullscreen) {
+    await invoke('plugin:window|set_simple_fullscreen', { label: this.label, value: fullscreen });
+  }
+
   async startDragging() {
     await invoke('plugin:window|start_dragging', { label: this.label });
   }
