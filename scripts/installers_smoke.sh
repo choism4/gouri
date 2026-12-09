@@ -247,7 +247,8 @@ PYEOF
       nsis_cycle "" "$(winenv ProgramFiles)/$PRODUCT" HKLM "$(winenv ProgramData)"
     else
       # installMode both: the install-mode page's choice, made on the command line.
-      nsis_cycle /CURRENTUSER "$(winenv LOCALAPPDATA)/$PRODUCT" HKCU "$(winenv APPDATA)"
+      # NSIS's MultiUser.nsh installs per-user into FOLDERID_UserProgramFiles.
+      nsis_cycle /CURRENTUSER "$(winenv LOCALAPPDATA)/Programs/$PRODUCT" HKCU "$(winenv APPDATA)"
       nsis_cycle /ALLUSERS "$(winenv ProgramFiles)/$PRODUCT" HKLM "$(winenv ProgramData)"
     fi
   done
