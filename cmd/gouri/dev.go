@@ -248,11 +248,14 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 	var child *exec.Cmd
 	var childDone chan error
 
-	watch := newDevWatcher(absDir)
+	watch, err := newDevWatcher(absDir, stderr)
+	if err != nil {
+		return fmt.Errorf("scan watch files: %w", err)
+	}
 	startApp := func() error {
 		staged, err := proj.build(binPath)
-		// What the build wrote is output, not a source change; only a change made after
-		// the poll that started it (including one during the build) rebuilds.
+		// What the build wrote is output, not a source change; a source edit made after
+		// the poll that started it (including one during the build) still rebuilds.
 		if ignoreErr := watch.ignoreOutputs(staged); ignoreErr != nil && err == nil {
 			err = fmt.Errorf("scan watch files: %w", ignoreErr)
 		}
@@ -314,8 +317,7 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 		case <-ticker.C:
 			changed, pollErr := watch.poll()
 			if pollErr != nil {
-				fmt.Fprintf(stderr, "gouri dev: scan watch files: %v\n", pollErr)
-				continue
+				continue // the watcher logged it, once while it lasts
 			}
 			if !changed {
 				continue
@@ -369,66 +371,133 @@ type fileStamp struct {
 	size        int64
 }
 
-// devWatcher polls the project for source changes. Directories a build stages (the copy
-// of frontendDist in <app>/dist) are excluded, like tauri dev, which never rebuilds for
-// its own output: otherwise every rebuild re-stages them and triggers the next one.
+// devWatcher polls the project for source changes. Directories the latest build staged
+// (the copy of frontendDist in <app>/dist) are excluded, like tauri dev, which never
+// rebuilds for its own output: otherwise every rebuild re-stages them and triggers the
+// next one.
 type devWatcher struct {
 	root   string
+	warn   io.Writer
 	ignore map[string]bool
 	prev   map[string]fileStamp
+	// reported holds the scan problems already logged, so each is logged once while it lasts.
+	reported map[string]bool
 }
 
-func newDevWatcher(root string) *devWatcher {
-	return &devWatcher{root: root, ignore: map[string]bool{}}
+// newDevWatcher takes the baseline before the first build, so an edit made while that
+// build runs still triggers a rebuild.
+func newDevWatcher(root string, warn io.Writer) (*devWatcher, error) {
+	w := &devWatcher{root: root, warn: warn, ignore: map[string]bool{}, reported: map[string]bool{}}
+	snap, err := w.snapshot(root)
+	if err != nil {
+		return nil, err
+	}
+	w.prev = snap
+	return w, nil
 }
 
-// ignoreOutputs records the directories a build just staged; on the first build it also
-// takes the baseline the next poll compares against.
+// ignoreOutputs makes the directories a build just staged the ignore set, replacing the
+// previous build's, so switching frontendDist mid-session does not keep hiding a directory
+// that is now a source. Changing the set is not itself a change.
 func (w *devWatcher) ignoreOutputs(staged []string) error {
+	next := make(map[string]bool, len(staged))
 	for _, dir := range staged {
-		dir = filepath.Clean(dir)
+		next[filepath.Clean(dir)] = true
+	}
+	for dir := range next {
 		if w.ignore[dir] {
 			continue
 		}
-		w.ignore[dir] = true
-		// Forget what an earlier poll saw there, so newly ignoring it is not a change.
 		for p := range w.prev {
-			if rel, err := filepath.Rel(dir, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			if isWithinDir(dir, p) {
 				delete(w.prev, p)
 			}
 		}
 	}
-	if w.prev == nil {
-		snap, err := snapshotWatchFiles(w.root, w.ignore)
+	old := w.ignore
+	w.ignore = next
+	for dir := range old {
+		if next[dir] {
+			continue
+		}
+		// Watched again from now on: its current files are the baseline.
+		snap, err := w.snapshot(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
-		w.prev = snap
+		for p, st := range snap {
+			w.prev[p] = st
+		}
 	}
 	return nil
 }
 
-// poll reports whether a watched source file changed since the last poll that saw one.
+// poll reports whether a watched source file changed since the last poll that saw one. A
+// failure to scan the project is logged once while it lasts and returned.
 func (w *devWatcher) poll() (bool, error) {
-	cur, err := snapshotWatchFiles(w.root, w.ignore)
+	cur, err := w.snapshot(w.root)
 	if err != nil {
+		if !w.reported[w.root] {
+			fmt.Fprintf(w.warn, "gouri dev: scan watch files: %v\n", err)
+			w.reported[w.root] = true
+		}
 		return false, err
 	}
-	if w.prev != nil && snapshotsEqual(w.prev, cur) {
+	delete(w.reported, w.root)
+	if snapshotsEqual(w.prev, cur) {
 		return false, nil
 	}
 	w.prev = cur
 	return true, nil
 }
 
-func snapshotWatchFiles(root string, ignore map[string]bool) (map[string]fileStamp, error) {
+// snapshot scans dir, skipping the ignore set. A subdirectory it cannot read is skipped and
+// reported once until it becomes readable again; an error on dir itself is returned.
+func (w *devWatcher) snapshot(dir string) (map[string]fileStamp, error) {
+	unreadable := map[string]error{}
+	stamps, err := snapshotWatchFiles(dir, w.ignore, unreadable)
+	for p, uerr := range unreadable {
+		if !w.reported[p] {
+			fmt.Fprintf(w.warn, "gouri dev: not watching %s: %v\n", p, uerr)
+		}
+	}
+	for p := range w.reported {
+		// The root's own scan error is tracked by poll.
+		if _, still := unreadable[p]; !still && p != w.root && isWithinDir(dir, p) {
+			delete(w.reported, p)
+		}
+	}
+	for p := range unreadable {
+		w.reported[p] = true
+	}
+	return stamps, err
+}
+
+func isWithinDir(dir, p string) bool {
+	rel, err := filepath.Rel(dir, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// snapshotWatchFiles stamps the watched files under root. Subdirectories that cannot be
+// read are recorded in unreadable and skipped.
+func snapshotWatchFiles(root string, ignore map[string]bool, unreadable map[string]error) (map[string]fileStamp, error) {
 	stamps := make(map[string]fileStamp)
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
-			if path != root && errors.Is(walkErr, fs.ErrNotExist) {
+			if path == root {
+				return walkErr
+			}
+			if errors.Is(walkErr, fs.ErrNotExist) {
 				return nil // removed while walking
 			}
-			return walkErr
+			unreadable[path] = walkErr
+			if d != nil && d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		name := d.Name()
 		if d.IsDir() {
@@ -446,7 +515,8 @@ func snapshotWatchFiles(root string, ignore map[string]bool) (map[string]fileSta
 			return nil // removed while walking
 		}
 		if err != nil {
-			return err
+			unreadable[path] = err
+			return nil
 		}
 		stamps[path] = fileStamp{
 			modUnixNano: info.ModTime().UnixNano(),
