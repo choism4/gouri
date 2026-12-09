@@ -1952,3 +1952,33 @@ test('image module: Image and Resource.close invoke plugin:image|* and plugin:re
   assert.equal(transformImage(img), 11);
   assert.equal(transformImage(rgba), rgba);
 });
+
+test('plugin-clipboard-manager readImage and writeImage use the upstream commands and Image resources', async () => {
+  const { readImage, writeImage } = await import('@gouri-apps/tauri-compat/plugin-clipboard-manager');
+  const { Image } = await import('@gouri-apps/tauri-compat/image');
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      if (cmd === 'plugin:clipboard-manager|read_image') return 41;
+      if (cmd === 'plugin:image|size') return { width: 2, height: 1 };
+      return null;
+    },
+  });
+  const img = await readImage();
+  assert.ok(img instanceof Image);
+  assert.equal(img.rid, 41);
+  assert.deepEqual(await img.size(), { width: 2, height: 1 });
+  await writeImage(img);
+  await writeImage('icon.png');
+  await writeImage([137, 80, 78, 71]);
+  assert.deepEqual(
+    calls.map((c) => [c.cmd, c.args]).filter(([cmd]) => cmd !== 'plugin:image|size'),
+    [
+      ['plugin:clipboard-manager|read_image', {}],
+      ['plugin:clipboard-manager|write_image', { image: 41 }],
+      ['plugin:clipboard-manager|write_image', { image: 'icon.png' }],
+      ['plugin:clipboard-manager|write_image', { image: [137, 80, 78, 71] }],
+    ]
+  );
+});

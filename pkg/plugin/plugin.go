@@ -296,7 +296,7 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 
 	return []Plugin{
 		NewDialogPlugin(dialogOpts...),
-		NewClipboardPlugin(clipboardOpts...),
+		NewClipboardPlugin(append(clipboardOpts, WithClipboardResourceTable(resources))...),
 		NewFSPlugin(fsOpts...),
 		NewShellPlugin(shellOpts...),
 		NewOpenerPlugin(openerOpts...),
