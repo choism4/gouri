@@ -17,8 +17,8 @@ Maintainers are responsible for:
 - Triaging issues and security reports.
 - Upholding the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-Current maintainers: [VERIFY: list names/handles and areas of
-ownership].
+Current maintainer: [@choism4](https://github.com/choism4) (all areas,
+until platform owners are appointed).
 
 ### Contributors
 
@@ -57,8 +57,8 @@ reserved for security reports and conduct matters.
 1. Start with an issue: a bug report with reproduction steps, a
    migration report, or a benchmark others can rerun. Concrete
    evidence is the most valuable first contribution.
-2. Look for issues labeled `good first issue` [VERIFY: label exists
-   and is populated].
+2. Look for issues labeled `good first issue` when available; if none
+   are open, a migration or benchmark report is a good first step.
 3. For code changes, keep pull requests focused, include tests or
    verification steps, and make sure `CGO_ENABLED=0` builds pass.
 4. Sustained, high-quality contributions — especially owning a
@@ -78,15 +78,16 @@ reserved for security reports and conduct matters.
 - Releases ship when verification passes, not on a fixed schedule.
   Release notes state what was verified, on which platforms, and any
   known limitations.
-- Supported versions for security fixes: [VERIFY: define policy,
-  e.g. latest release only until 1.0].
+- Supported versions for security fixes are defined in
+  [SECURITY.md](SECURITY.md). Note: that table still lists the
+  `v0.2.x`/`v0.1.x` lines and needs updating for current releases.
 
 ## Security
 
 Please do not report security vulnerabilities in public issues.
 Follow the disclosure process in [SECURITY.md](SECURITY.md)
-[VERIFY: link and contact once published]. The security model itself
-is documented in [SECURITY-MODEL.md](SECURITY-MODEL.md).
+(GitHub Security Advisories preferred). The security model itself
+is documented in [docs/security-model.md](docs/security-model.md).
 
 ## Changes to this document
 

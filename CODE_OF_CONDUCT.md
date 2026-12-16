@@ -72,5 +72,6 @@ Enforcement guidelines, adapted from the Contributor Covenant:
 
 This document is adapted from the
 [Contributor Covenant](https://www.contributor-covenant.org),
-version 2.1 [VERIFY: confirm version and license attribution before
-publishing].
+version 2.1, available at
+https://www.contributor-covenant.org/version/2/1/code_of_conduct.html
+under the Creative Commons Attribution 4.0 International license.

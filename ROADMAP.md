@@ -35,16 +35,17 @@ not when a calendar says so. Nothing below is a release promise.
 
 | Platform | WebView | Status |
 | --- | --- | --- |
-| macOS | WKWebView | Supported [VERIFY: minimum macOS version] |
-| Windows | WebView2 | Supported [VERIFY: minimum Windows / WebView2 runtime version] |
-| Linux | WebKitGTK | Supported [VERIFY: supported WebKitGTK versions and distributions] |
+| macOS | WKWebView | Supported (bundles default to `LSMinimumSystemVersion` 12.0; older versions not tested) |
+| Windows | WebView2 | Supported (minimum Windows/WebView2 version not yet documented) |
+| Linux | WebKitGTK | Supported (WebKitGTK 4.1 preferred, 4.0 fallback; Ubuntu tested, other distros not yet) |
 
 Current focus for Tier 1:
 
 - Stability of the core runtime, IPC, and plugin surface.
 - Tauri v2 migration coverage and compatibility reporting.
 - Packaging, signing, notarization, and updater flows per OS
-  [VERIFY: current state per OS].
+  (today: DMG/deb/AppImage/NSIS/MSI installers, macOS codesign +
+  notarization flags, signed updater artifacts; rpm not built).
 - A published WebView support matrix documenting engine versions and
   known per-platform limitations.
 - Reproducible benchmarks of the edit–verify loop (clean build,
@@ -63,17 +64,17 @@ Honest prerequisites and unknowns:
 - **iOS.** Go programs on iOS face App Store and toolchain constraints
   (code signing, no arbitrary JIT, restricted dynamic loading). Whether
   the zero-Cgo approach can reach WKWebView APIs on iOS without Cgo is
-  an open question [VERIFY]. A spike must demonstrate: build, sign,
+  an open, untested question. A spike must demonstrate: build, sign,
   install on a real device, boot a WebView, and round-trip IPC.
 - **Android.** Similar unknowns around how Go code is packaged and
   loaded, how the Android WebView is driven from Go without Cgo, and
   how the app lifecycle (pause/resume, process death) maps onto
-  Gouri's runtime model [VERIFY].
+  Gouri's runtime model is likewise untested.
 - **Web.** "Web support" could mean compiling the Go backend to
   WebAssembly and running the frontend in a browser tab, but that
   changes the security and IPC model fundamentally (no native window,
   no OS capabilities). The intended semantics must be decided before
-  any implementation [VERIFY: design decision needed].
+  any implementation; that design decision has not been made yet.
 - **Shared work.** Mobile and web require the portable core (IPC,
   protocol, plugin contracts) to be cleanly separated from desktop
   platform adapters. That separation is a prerequisite, not an
@@ -93,8 +94,7 @@ Honest prerequisites and unknowns:
   cannot conjure one; bundling a browser engine would contradict the
   project's size and loop-speed goals.
 - Embedded targets add constraints on memory, storage, display
-  servers, and update mechanisms that have not been evaluated
-  [VERIFY].
+  servers, and update mechanisms that have not been evaluated yet.
 - Tier 3 work is expected to be community-driven: a platform moves up
   when a contributor is willing to own its adapter and its
   verification, not merely request it.
@@ -142,8 +142,7 @@ Honest prerequisites and unknowns:
 - Decisions that trade off the guiding principles above (especially
   zero Cgo and loop speed) require explicit written rationale in the
   repository.
-- See [GOVERNANCE.md](GOVERNANCE.md) for roles and process
-  [VERIFY: link target once governance doc is published].
+- See [GOVERNANCE.md](GOVERNANCE.md) for roles and process.
 
 ## How to influence this roadmap
 
