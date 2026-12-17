@@ -46,6 +46,34 @@ func (f SchemeHandlerFunc) StartURLSchemeTask(task SchemeTask) {
 // StopURLSchemeTask implements SchemeHandler.
 func (f SchemeHandlerFunc) StopURLSchemeTask(SchemeTask) {}
 
+// ResolveCustomScheme resolves the registered custom scheme name for rawURL.
+// It matches both direct custom-scheme URLs (<scheme>://...) and the Tauri/Wry
+// Windows virtual-host convention (http(s)://<scheme>.localhost/...) when no
+// explicit port is specified.
+func ResolveCustomScheme(rawURL string, hasScheme func(string) bool) (string, bool) {
+	if hasScheme == nil {
+		return "", false
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u == nil {
+		return "", false
+	}
+	scheme := strings.ToLower(strings.TrimSpace(u.Scheme))
+	if scheme != "" && hasScheme(scheme) {
+		return scheme, true
+	}
+	if (scheme == "http" || scheme == "https") && u.Port() == "" {
+		host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+		if strings.HasSuffix(host, ".localhost") {
+			cand := strings.TrimSuffix(host, ".localhost")
+			if cand != "" && !strings.Contains(cand, ".") && hasScheme(cand) {
+				return cand, true
+			}
+		}
+	}
+	return "", false
+}
+
 // SchemeResponseData holds a fully computed HTTP response ready for WebView2's
 // CreateWebResourceResponse.
 type SchemeResponseData struct {

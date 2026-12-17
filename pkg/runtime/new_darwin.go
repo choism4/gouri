@@ -105,6 +105,7 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.OnWebContentProcessTerminate != nil {
 		dOpts = append(dOpts, darwin.WithOnWebContentProcessTerminate(opts.OnWebContentProcessTerminate))
 	}
+	_ = opts.DirectComposition // Windows-only; no-op on darwin.
 	if opts.IPCPolicy != nil {
 		dOpts = append(dOpts, darwin.WithIPCPolicy(opts.IPCPolicy))
 	}

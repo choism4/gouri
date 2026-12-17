@@ -87,6 +87,7 @@ type AppOptions struct {
 	OnWindowLiveResize           func(label string, resizing bool)
 	OnWindowDPIChanged           func(label string, scaleFactor float64)
 	OnWebContentProcessTerminate func(label string)
+	DirectComposition            bool
 	IPCPolicy                    *ipc.IPCPolicy
 }
 
@@ -314,6 +315,15 @@ func WithWindowLifecycleHooks(hooks core.WindowLifecycleHooks) AppOption {
 func WithOnWebContentProcessTerminate(fn func(label string)) AppOption {
 	return func(o *AppOptions) {
 		o.OnWebContentProcessTerminate = fn
+	}
+}
+
+// WithDirectComposition enables DirectComposition visual hosting on Windows so
+// callers can layer native swapchain visuals behind or above the WebView2 visual
+// tree. On macOS and Linux this option is a no-op.
+func WithDirectComposition(enabled bool) AppOption {
+	return func(o *AppOptions) {
+		o.DirectComposition = enabled
 	}
 }
 

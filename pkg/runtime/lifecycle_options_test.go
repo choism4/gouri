@@ -54,3 +54,20 @@ func TestLifecycleAppOptionsPopulateConfig(t *testing.T) {
 		t.Fatal("expected WithWindowLifecycleHooks to populate all hooks")
 	}
 }
+
+func TestWithDirectCompositionOption(t *testing.T) {
+	t.Parallel()
+
+	var cfg AppOptions
+	if cfg.DirectComposition {
+		t.Fatal("DirectComposition should default to false")
+	}
+	WithDirectComposition(true)(&cfg)
+	if !cfg.DirectComposition {
+		t.Fatal("WithDirectComposition(true) did not enable DirectComposition")
+	}
+	WithDirectComposition(false)(&cfg)
+	if cfg.DirectComposition {
+		t.Fatal("WithDirectComposition(false) did not disable DirectComposition")
+	}
+}

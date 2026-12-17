@@ -81,16 +81,19 @@ type Window struct {
 	navStartToken     EventRegistrationToken
 	newWinToken       EventRegistrationToken
 	dlStartToken       EventRegistrationToken
-	procFailedToken    EventRegistrationToken
-	closeReqToken      EventRegistrationToken
-	msgHandlerPtr      uintptr
-	resHandlerPtr      uintptr
-	navHandlerPtr      uintptr
-	navStartHandlerPtr uintptr
-	newWinHandlerPtr   uintptr
-	dlStartHandlerPtr  uintptr
+	procFailedToken      EventRegistrationToken
+	closeReqToken        EventRegistrationToken
+	cursorToken          EventRegistrationToken
+	msgHandlerPtr        uintptr
+	resHandlerPtr        uintptr
+	navHandlerPtr        uintptr
+	navStartHandlerPtr   uintptr
+	newWinHandlerPtr     uintptr
+	dlStartHandlerPtr    uintptr
 	procFailedHandlerPtr uintptr
 	closeReqHandlerPtr   uintptr
+	cursorHandlerPtr     uintptr
+	trackingMouse        bool
 	lastNavURL        string
 	coreMenu          *coreMenuBar
 	pendingURL        string
@@ -1109,6 +1112,7 @@ type windowCOMResources struct {
 	dlStartTok       EventRegistrationToken
 	procFailedTok    EventRegistrationToken
 	closeReqTok      EventRegistrationToken
+	cursorTok        EventRegistrationToken
 	msgH             uintptr
 	resH             uintptr
 	navH             uintptr
@@ -1117,6 +1121,7 @@ type windowCOMResources struct {
 	dlStartH         uintptr
 	procFailedH      uintptr
 	closeReqH        uintptr
+	cursorH          uintptr
 }
 
 func (w *Window) emitDestroyed() {
@@ -1203,6 +1208,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 		dlStartTok:    w.dlStartToken,
 		procFailedTok: w.procFailedToken,
 		closeReqTok:   w.closeReqToken,
+		cursorTok:     w.cursorToken,
 		msgH:          w.msgHandlerPtr,
 		resH:          w.resHandlerPtr,
 		navH:          w.navHandlerPtr,
@@ -1211,6 +1217,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 		dlStartH:      w.dlStartHandlerPtr,
 		procFailedH:   w.procFailedHandlerPtr,
 		closeReqH:     w.closeReqHandlerPtr,
+		cursorH:       w.cursorHandlerPtr,
 	}
 	w.hwnd = 0
 	w.controller = nil
@@ -1220,6 +1227,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	w.dcompRootVisual = nil
 	w.dcompWebVisual = nil
 	w.webView = nil
+	w.cursorToken = EventRegistrationToken{}
 	w.msgHandlerPtr = 0
 	w.resHandlerPtr = 0
 	w.navHandlerPtr = 0
@@ -1228,6 +1236,8 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	w.dlStartHandlerPtr = 0
 	w.procFailedHandlerPtr = 0
 	w.closeReqHandlerPtr = 0
+	w.cursorHandlerPtr = 0
+	w.trackingMouse = false
 	w.pendingURL = ""
 	w.pendingHTML = ""
 	w.hasPendingHTML = false
@@ -1296,8 +1306,14 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 		comRelease(ptrFromUintptr(res.closeReqH))
 	}
 	if res.compCtrl != nil {
+		if res.cursorTok.Value != 0 {
+			res.compCtrl.RemoveCursorChanged(res.cursorTok)
+		}
 		_ = res.compCtrl.PutRootVisualTarget(0)
 		res.compCtrl.Release()
+	}
+	if res.cursorH != 0 {
+		comRelease(ptrFromUintptr(res.cursorH))
 	}
 	if res.ctrl != nil {
 		_ = res.ctrl.Close()
@@ -1511,6 +1527,12 @@ func (w *Window) initWebView2ControllerOnMain(env *ICoreWebView2Environment) {
 
 	handler := newControllerCompletedHandler(func(hr uintptr, ctrl *ICoreWebView2Controller) {
 		if !SucceededHRESULT(hr) || ctrl == nil {
+			w.mu.Lock()
+			closed := w.closed
+			w.mu.Unlock()
+			if IsHarmlessControllerAbort(hr, closed) {
+				return
+			}
 			sessID, hasSess := getCurrentSessionID()
 			err := fmt.Errorf("windows: CreateCoreWebView2Controller callback failed: HRESULT 0x%08x (hwnd=0x%x isWindow=%v isVisible=%v hwndTid=%d curTid=%d session=%d)",
 				uint32(hr), hwnd, isValidWindow(hwnd), isWindowVisible(hwnd), getWindowThreadID(hwnd), getCurrentThreadID(), sessID)
@@ -1602,6 +1624,12 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 			rootVis.Release()
 			target.Release()
 			dev.Release()
+			w.mu.Lock()
+			closed := w.closed
+			w.mu.Unlock()
+			if IsHarmlessControllerAbort(hr, closed) {
+				return
+			}
 			w.app.logger.Warn("webview2_composition_controller_failed", "window", w.id, "hresult", fmt.Sprintf("0x%08x", uint32(hr)))
 			// Fall back to standard HWND-hosted controller.
 			w.mu.Lock()
@@ -1618,14 +1646,45 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 			dev.Release()
 			return
 		}
+		w.mu.Lock()
+		if w.closed {
+			w.mu.Unlock()
+			_ = ctrl.Close()
+			ctrl.Release()
+			wvVis.Release()
+			rootVis.Release()
+			target.Release()
+			dev.Release()
+			return
+		}
+		w.mu.Unlock()
+
 		compCtrl.AddRef()
 		if pErr := compCtrl.PutRootVisualTarget(uintptr(unsafe.Pointer(wvVis))); pErr != nil {
 			w.app.logger.Error("webview2_put_root_visual_failed", "window", w.id, "error", pErr.Error())
 		}
 		_ = dev.Commit()
+
+		cursorHandlerPtr := newCOMHandler(IIDCoreWebView2CursorChangedEventHandler, func(_, _ uintptr) uintptr {
+			w.syncCompositionCursorOnMain()
+			return HRESULT_S_OK
+		})
+		cursorTok, curErr := compCtrl.AddCursorChanged(cursorHandlerPtr)
+		if curErr != nil {
+			comRelease(ptrFromUintptr(cursorHandlerPtr))
+			cursorHandlerPtr = 0
+			cursorTok = EventRegistrationToken{}
+		}
+
 		w.mu.Lock()
 		if w.closed {
 			w.mu.Unlock()
+			if cursorTok.Value != 0 {
+				compCtrl.RemoveCursorChanged(cursorTok)
+			}
+			if cursorHandlerPtr != 0 {
+				comRelease(ptrFromUintptr(cursorHandlerPtr))
+			}
 			_ = compCtrl.PutRootVisualTarget(0)
 			compCtrl.Release()
 			_ = ctrl.Close()
@@ -1637,6 +1696,8 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 			return
 		}
 		w.compController = compCtrl
+		w.cursorToken = cursorTok
+		w.cursorHandlerPtr = cursorHandlerPtr
 		w.dcompDevice = dev
 		w.dcompTarget = target
 		w.dcompRootVisual = rootVis
@@ -1651,10 +1712,115 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 		rootVis.Release()
 		target.Release()
 		dev.Release()
+		w.mu.Lock()
+		closed := w.closed
+		w.mu.Unlock()
+		if closed || strings.Contains(strings.ToLower(err.Error()), "0x80004004") {
+			return true
+		}
 		w.app.logger.Warn("webview2_create_composition_controller_failed", "window", w.id, "error", err.Error())
 		return false
 	}
 	return true
+}
+
+func (w *Window) getCompositionController() *ICoreWebView2CompositionController {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return nil
+	}
+	return w.compController
+}
+
+func (w *Window) handleCompositionMouseMessage(hwnd, msg, wParam, lParam uintptr) (uintptr, bool) {
+	compCtrl := w.getCompositionController()
+	if compCtrl == nil {
+		return 0, false
+	}
+	ev, ok := TranslateWin32MouseMessage(msg, wParam, lParam)
+	if !ok {
+		return 0, false
+	}
+	if ev.IsMouseMove {
+		w.mu.Lock()
+		tracking := w.trackingMouse
+		if !tracking {
+			w.trackingMouse = true
+		}
+		w.mu.Unlock()
+		if !tracking {
+			tme := TRACKMOUSEEVENT{
+				CbSize:    uint32(unsafe.Sizeof(TRACKMOUSEEVENT{})),
+				DwFlags:   TME_LEAVE,
+				HwndTrack: hwnd,
+			}
+			_, _, _ = procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
+		}
+	} else if ev.IsMouseLeave {
+		w.mu.Lock()
+		w.trackingMouse = false
+		w.mu.Unlock()
+	}
+	if ev.IsScreenCoords {
+		_, _, _ = procScreenToClient.Call(hwnd, uintptr(unsafe.Pointer(&ev.Point)))
+	}
+	if ev.IsButtonDown {
+		_, _, _ = procSetCapture.Call(hwnd)
+	}
+	_ = compCtrl.SendMouseInput(ev.Kind, ev.VirtualKeys, ev.MouseData, ev.Point)
+	if ev.IsButtonUp && ev.VirtualKeys&coreWebView2MouseButtonsMask == 0 {
+		if captured, _, _ := procGetCapture.Call(); captured == hwnd {
+			_, _, _ = procReleaseCapture.Call()
+		}
+	}
+	return ev.RetVal, true
+}
+
+func (w *Window) handleCompositionSetCursor(hwnd, lParam uintptr) bool {
+	if uint16(lParam&0xFFFF) != HTCLIENT {
+		return false
+	}
+	compCtrl := w.getCompositionController()
+	if compCtrl == nil {
+		return false
+	}
+	hCursor, err := compCtrl.GetCursor()
+	if err != nil || hCursor == 0 {
+		return false
+	}
+	_, _, _ = procSetCursor.Call(hCursor)
+	return true
+}
+
+func (w *Window) syncCompositionCursorOnMain() {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 || w.compController == nil {
+		w.mu.Unlock()
+		return
+	}
+	hwnd := w.hwnd
+	compCtrl := w.compController
+	w.mu.Unlock()
+
+	hCursor, err := compCtrl.GetCursor()
+	if err != nil || hCursor == 0 {
+		return
+	}
+	var pt POINT
+	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt))); ok == 0 {
+		return
+	}
+	if ok, _, _ := procScreenToClient.Call(hwnd, uintptr(unsafe.Pointer(&pt))); ok == 0 {
+		return
+	}
+	var rc RECT
+	if ok, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok == 0 {
+		return
+	}
+	if pt.X >= rc.Left && pt.X < rc.Right && pt.Y >= rc.Top && pt.Y < rc.Bottom {
+		_, _, _ = procSetCursor.Call(hCursor)
+	}
 }
 
 func (w *Window) applyController2BackgroundColorOnMain(ctrl *ICoreWebView2Controller) {
@@ -2548,12 +2714,14 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	defer req.Release()
 
 	rawURL := req.GetUri()
-	u, parseErr := url.Parse(rawURL)
-	if parseErr != nil || u == nil {
+	scheme, ok := ResolveCustomScheme(rawURL, func(s string) bool {
+		return w.app.lookupSchemeHandler(s) != nil
+	})
+	if !ok {
 		return
 	}
 
-	handler := w.app.lookupSchemeHandler(u.Scheme)
+	handler := w.app.lookupSchemeHandler(scheme)
 	if handler == nil {
 		return
 	}

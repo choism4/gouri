@@ -235,6 +235,8 @@ func OpenNativeBridge(libName string, app *darwin.App, winOps chan<- windowOp) (
 
 In your Go IPC router / catch-all handler, read `label := ipc.WindowLabelFromContext(ctx)` and call `bridge_invoke_window(label, cmd, argsJSON)`. Wire `app.SetMenu(...)` in `main.go` to match the original Rust menu tree (`core.DefaultMenu` or custom `[]core.MenuItem` + `darwin.WithMenuHandler`), and set `os.Setenv("GOURI_BRIDGE", "1")` before calling `bridge_init`.
 
+> **Unix Signal Stack Safety (`purego.Dlopen`):** When loading an external native library via `purego.Dlopen` on Unix, any asynchronous process signal handler installed by the library or its dependencies (such as `SIGCHLD`, `SIGPIPE`, or `SIGUSR1`) must set `SA_ONSTACK` in `sa_flags`. Because Go goroutines run on small dynamically grown stacks, receiving an asynchronous signal on a non-`SA_ONSTACK` handler can cause the Go runtime to abort (`non-Go code set up signal handler without SA_ONSTACK flag`). Ensure embedded native libraries register signal handlers with `SA_ONSTACK` or avoid replacing process-wide signal handlers.
+
 ### 2.2 Pure Go Shard Porting (`Rung 1` / `Rung 3` Path)
 
 For `CMD_COUNT <= 40 && RUST_LOC <= 10000 && NATIVE_CRATES == 0` (or standalone Rung 1/3 commands):

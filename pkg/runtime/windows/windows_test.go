@@ -820,12 +820,25 @@ func TestController2AndDirectCompositionVTableLayout(t *testing.T) {
 		t.Fatalf("Environment3.CreateCoreWebView2CompositionController slot = %d, want 9", got)
 	}
 
-	// ICoreWebView2CompositionController slots: GetRootVisualTarget = 3, PutRootVisualTarget = 4.
-	if got := unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.GetRootVisualTarget) / ptrSize; got != 3 {
-		t.Fatalf("CompositionController.GetRootVisualTarget slot = %d, want 3", got)
+	// ICoreWebView2CompositionController slots: 3..10.
+	compChecks := []struct {
+		name string
+		off  uintptr
+		slot uintptr
+	}{
+		{"GetRootVisualTarget", unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.GetRootVisualTarget), 3},
+		{"PutRootVisualTarget", unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.PutRootVisualTarget), 4},
+		{"SendMouseInput", unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.SendMouseInput), 5},
+		{"SendPointerInput", unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.SendPointerInput), 6},
+		{"GetCursor", unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.GetCursor), 7},
+		{"GetSystemCursorId", unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.GetSystemCursorId), 8},
+		{"AddCursorChanged", unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.AddCursorChanged), 9},
+		{"RemoveCursorChanged", unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.RemoveCursorChanged), 10},
 	}
-	if got := unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.PutRootVisualTarget) / ptrSize; got != 4 {
-		t.Fatalf("CompositionController.PutRootVisualTarget slot = %d, want 4", got)
+	for _, c := range compChecks {
+		if got := c.off / ptrSize; got != c.slot {
+			t.Fatalf("CompositionController.%s slot = %d, want %d", c.name, got, c.slot)
+		}
 	}
 
 	// IDCompositionDevice slots: Commit = 3, CreateTargetForHwnd = 6, CreateVisual = 7.
@@ -864,6 +877,7 @@ func TestController2AndDirectCompositionVTableLayout(t *testing.T) {
 		IIDCoreWebView2Environment3,
 		IIDCoreWebView2CompositionController,
 		IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler,
+		IIDCoreWebView2CursorChangedEventHandler,
 		IIDDCompositionDevice,
 		IIDDCompositionTarget,
 		IIDDCompositionVisual,
@@ -884,5 +898,199 @@ func TestWinSchemeTaskWindowLabel(t *testing.T) {
 	task := &mockWinSchemeTask{windowLabel: "secondary"}
 	if got := task.WindowLabel(); got != "secondary" {
 		t.Fatalf("WindowLabel() = %q, want %q", got, "secondary")
+	}
+}
+
+func TestDefaultAllowedOriginsCrossScheme(t *testing.T) {
+	contains := func(list []string, target string) bool {
+		for _, item := range list {
+			if item == target {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Non-gouri custom scheme must automatically permit gouri://* cross-origin fetch().
+	assetOrigins := DefaultAllowedOriginsForScheme("asset")
+	for _, want := range []string{"asset://*", "gouri://*", "http://*", "https://*"} {
+		if !contains(assetOrigins, want) {
+			t.Errorf("DefaultAllowedOriginsForScheme(asset) = %v, missing %q", assetOrigins, want)
+		}
+	}
+	if assetOrigins[0] != "asset://*" {
+		t.Errorf("first origin for asset = %q, want %q", assetOrigins[0], "asset://*")
+	}
+
+	// Multiple registered custom schemes must cross-allow each other without duplicates.
+	customOrigins := DefaultAllowedOriginsForScheme("custom", "gouri", "asset", "datax", "http", "CUSTOM", "")
+	wantAll := []string{"custom://*", "gouri://*", "http://*", "https://*", "asset://*", "datax://*"}
+	if len(customOrigins) != len(wantAll) {
+		t.Fatalf("DefaultAllowedOriginsForScheme(custom, ...) = %v, want %v", customOrigins, wantAll)
+	}
+	for i, want := range wantAll {
+		if customOrigins[i] != want {
+			t.Errorf("customOrigins[%d] = %q, want %q", i, customOrigins[i], want)
+		}
+	}
+
+	// Empty scheme defaults to gouri.
+	defOrigins := DefaultAllowedOriginsForScheme("")
+	if len(defOrigins) < 3 || defOrigins[0] != "gouri://*" {
+		t.Fatalf("DefaultAllowedOriginsForScheme('') = %v, want gouri://* first", defOrigins)
+	}
+}
+
+func TestCompositionMouseInputTranslationAndPacking(t *testing.T) {
+	if unsafe.Sizeof(uintptr(0)) == 8 {
+		if got := unsafe.Sizeof(TRACKMOUSEEVENT{}); got != 24 {
+			t.Fatalf("sizeof(TRACKMOUSEEVENT) on 64-bit = %d, want 24", got)
+		}
+	}
+
+	// Positive and negative POINT packing must not sign-extend X into Y.
+	pPos := POINT{X: 320, Y: 240}
+	if packed := pPos.Pack64(); uint32(packed) != 320 || uint32(packed>>32) != 240 {
+		t.Fatalf("POINT{320,240}.Pack64() = 0x%016x", packed)
+	}
+	pNeg := POINT{X: -12, Y: -34}
+	packedNeg := pNeg.Pack64()
+	if gotX, gotY := int32(uint32(packedNeg)), int32(uint32(packedNeg>>32)); gotX != -12 || gotY != -34 {
+		t.Fatalf("POINT{-12,-34}.Pack64() unpacked to (%d, %d), want (-12, -34)", gotX, gotY)
+	}
+
+	// WM_MOUSEMOVE with negative drag coordinates and Shift+Ctrl+LButton virtual keys.
+	vkeys := uintptr(COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON |
+		COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT |
+		COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_CONTROL)
+	ev, ok := TranslateWin32MouseMessage(WM_MOUSEMOVE, vkeys, MakePointsLParam(-15, 220))
+	if !ok || ev.Kind != COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE || !ev.IsMouseMove ||
+		ev.VirtualKeys != uint32(vkeys) || ev.Point != (POINT{X: -15, Y: 220}) || ev.IsScreenCoords {
+		t.Fatalf("WM_MOUSEMOVE translated to (%+v, %v)", ev, ok)
+	}
+
+	// Button down / up / double-click mappings.
+	buttonCases := []struct {
+		msg      uintptr
+		wantKind uint32
+		down     bool
+		up       bool
+	}{
+		{WM_LBUTTONDOWN, COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOWN, true, false},
+		{WM_LBUTTONUP, COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_UP, false, true},
+		{WM_LBUTTONDBLCLK, COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOUBLE_CLICK, false, false},
+		{WM_RBUTTONDOWN, COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOWN, true, false},
+		{WM_RBUTTONUP, COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_UP, false, true},
+		{WM_RBUTTONDBLCLK, COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOUBLE_CLICK, false, false},
+		{WM_MBUTTONDOWN, COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOWN, true, false},
+		{WM_MBUTTONUP, COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_UP, false, true},
+		{WM_MBUTTONDBLCLK, COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOUBLE_CLICK, false, false},
+	}
+	for _, tc := range buttonCases {
+		got, ok := TranslateWin32MouseMessage(tc.msg, uintptr(COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON), MakePointsLParam(100, 50))
+		if !ok || got.Kind != tc.wantKind || got.IsButtonDown != tc.down || got.IsButtonUp != tc.up ||
+			got.Point != (POINT{X: 100, Y: 50}) || got.RetVal != 0 {
+			t.Errorf("msg 0x%x => (%+v, %v), want kind=0x%x down=%v up=%v", tc.msg, got, ok, tc.wantKind, tc.down, tc.up)
+		}
+	}
+
+	// XBUTTON messages populate mouseData with XBUTTON1/XBUTTON2 and return TRUE (1).
+	xWParam := uintptr(2<<16) | uintptr(COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON2)
+	xEv, ok := TranslateWin32MouseMessage(WM_XBUTTONDOWN, xWParam, MakePointsLParam(42, 84))
+	if !ok || xEv.Kind != COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOWN || xEv.MouseData != 2 || !xEv.IsButtonDown || xEv.RetVal != 1 {
+		t.Fatalf("WM_XBUTTONDOWN => (%+v, %v)", xEv, ok)
+	}
+
+	// WM_MOUSEWHEEL preserves signed negative delta (-120) and flags screen coordinates.
+	negDelta := int16(-120)
+	wheelWParam := (uintptr(uint16(negDelta)) << 16) | uintptr(COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_CONTROL)
+	wEv, ok := TranslateWin32MouseMessage(WM_MOUSEWHEEL, wheelWParam, MakePointsLParam(500, 300))
+	if !ok || wEv.Kind != COREWEBVIEW2_MOUSE_EVENT_KIND_WHEEL || !wEv.IsScreenCoords ||
+		int32(wEv.MouseData) != -120 || wEv.VirtualKeys != COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_CONTROL ||
+		wEv.Point != (POINT{X: 500, Y: 300}) {
+		t.Fatalf("WM_MOUSEWHEEL(-120) => (%+v, %v)", wEv, ok)
+	}
+
+	// WM_MOUSEHWHEEL preserves positive delta (+120) and flags screen coordinates.
+	hWheelWParam := uintptr(uint16(120)) << 16
+	hwEv, ok := TranslateWin32MouseMessage(WM_MOUSEHWHEEL, hWheelWParam, MakePointsLParam(64, 96))
+	if !ok || hwEv.Kind != COREWEBVIEW2_MOUSE_EVENT_KIND_HORIZONTAL_WHEEL || !hwEv.IsScreenCoords || int32(hwEv.MouseData) != 120 {
+		t.Fatalf("WM_MOUSEHWHEEL(+120) => (%+v, %v)", hwEv, ok)
+	}
+
+	// WM_MOUSELEAVE produces LEAVE with zero keys/point.
+	lEv, ok := TranslateWin32MouseMessage(WM_MOUSELEAVE, 0, 0)
+	if !ok || lEv.Kind != COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE || !lEv.IsMouseLeave || lEv.Point != (POINT{}) {
+		t.Fatalf("WM_MOUSELEAVE => (%+v, %v)", lEv, ok)
+	}
+
+	// Non-mouse messages are ignored.
+	if _, ok := TranslateWin32MouseMessage(WM_SIZE, 0, 0); ok {
+		t.Fatal("WM_SIZE unexpectedly matched mouse translator")
+	}
+	if _, ok := TranslateWin32MouseMessage(WM_SETCURSOR, 0, HTCLIENT); ok {
+		t.Fatal("WM_SETCURSOR unexpectedly matched mouse translator")
+	}
+}
+
+func TestResolveCustomSchemeVirtualHostRouting(t *testing.T) {
+	registered := map[string]bool{
+		"gouri":  true,
+		"asset":  true,
+		"custom": true,
+	}
+	has := func(s string) bool { return registered[s] }
+
+	cases := []struct {
+		rawURL     string
+		wantScheme string
+		wantOK     bool
+	}{
+		{"gouri://localhost/index.html", "gouri", true},
+		{"asset://localhost/%2Ftmp%2Ffile.bin", "asset", true},
+		{"custom://localhost/items/1?k=v", "custom", true},
+		{"http://gouri.localhost/index.html", "gouri", true},
+		{"https://gouri.localhost/app.js", "gouri", true},
+		{"http://asset.localhost/%2Ftmp%2Ffile.bin", "asset", true},
+		{"https://asset.localhost/%2Ftmp%2Ffile.bin", "asset", true},
+		{"HTTP://CUSTOM.LOCALHOST/api/v1?x=1", "custom", true},
+		// Explicit port must not hijack dev servers.
+		{"http://custom.localhost:5173/index.html", "", false},
+		// Unregistered virtual-host scheme must not be intercepted.
+		{"http://unknown.localhost/index.html", "", false},
+		// Multi-label subdomains must not match.
+		{"http://sub.custom.localhost/index.html", "", false},
+		// Standard localhost and remote hosts must not match.
+		{"http://localhost/index.html", "", false},
+		{"http://localhost:5173/", "", false},
+		{"https://example.com/custom.localhost", "", false},
+		{"", "", false},
+	}
+	for _, tc := range cases {
+		got, ok := ResolveCustomScheme(tc.rawURL, has)
+		if ok != tc.wantOK || got != tc.wantScheme {
+			t.Errorf("ResolveCustomScheme(%q) = (%q, %v), want (%q, %v)", tc.rawURL, got, ok, tc.wantScheme, tc.wantOK)
+		}
+	}
+	if got, ok := ResolveCustomScheme("http://custom.localhost/x", nil); ok || got != "" {
+		t.Fatalf("ResolveCustomScheme with nil lookup = (%q, %v), want ('', false)", got, ok)
+	}
+}
+
+func TestIsHarmlessControllerAbort(t *testing.T) {
+	if !IsHarmlessControllerAbort(HRESULT_E_ABORT, false) {
+		t.Fatal("E_ABORT must be treated as harmless even before windowClosed flag is observed")
+	}
+	if !IsHarmlessControllerAbort(HRESULT_E_ABORT, true) {
+		t.Fatal("E_ABORT on closed window must be treated as harmless")
+	}
+	if !IsHarmlessControllerAbort(HRESULT_E_FAIL, true) {
+		t.Fatal("any failure after windowClosed=true must be treated as harmless")
+	}
+	if IsHarmlessControllerAbort(HRESULT_E_FAIL, false) {
+		t.Fatal("E_FAIL on open window must not be treated as harmless")
+	}
+	if IsHarmlessControllerAbort(HRESULT_E_INVALIDARG, false) {
+		t.Fatal("E_INVALIDARG on open window must not be treated as harmless")
 	}
 }

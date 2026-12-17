@@ -60,6 +60,7 @@ var (
 	IIDCoreWebView2Controller2                                                = MustParseGUID("{C979903E-D4CA-4228-92EB-47EE3FA96EAB}")
 	IIDCoreWebView2CompositionController                                      = MustParseGUID("{3DF9B733-B9AE-4A15-86B4-EB9EE9826469}")
 	IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler    = MustParseGUID("{02FAB84B-1428-4FB7-AD45-1B2E64736184}")
+	IIDCoreWebView2CursorChangedEventHandler                                  = MustParseGUID("{9DA43CCC-26E1-4DAD-B56C-D8961C94C571}")
 	IIDDCompositionDevice                                                     = MustParseGUID("{C37EA93A-E7AA-450D-B16F-9746CB0407F3}")
 	IIDDCompositionTarget                                                     = MustParseGUID("{EACDD04C-117E-4E17-88F4-D1B12B0E3D89}")
 	IIDDCompositionVisual                                                     = MustParseGUID("{4D93059D-097B-4651-9A60-F0F25116E2F3}")
@@ -85,6 +86,7 @@ const (
 	HRESULT_S_FALSE              uintptr = 0x00000001
 	HRESULT_E_NOINTERFACE        uintptr = 0x80004002
 	HRESULT_E_POINTER            uintptr = 0x80004003
+	HRESULT_E_ABORT              uintptr = 0x80004004
 	HRESULT_E_FAIL               uintptr = 0x80004005
 	HRESULT_E_INVALIDARG         uintptr = 0x80070057
 	HRESULT_CO_E_ALREADYINIT     uintptr = 0x800401F0
@@ -96,12 +98,55 @@ const (
 	COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS uint32 = 0
 	COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED uint32 = 1
 	COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED   uint32 = 2
+
+	// COREWEBVIEW2_MOUSE_EVENT_KIND values from WebView2.h.
+	COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE                       uint32 = 0x0200
+	COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOWN           uint32 = 0x0201
+	COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_UP             uint32 = 0x0202
+	COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOUBLE_CLICK   uint32 = 0x0203
+	COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOWN          uint32 = 0x0204
+	COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_UP            uint32 = 0x0205
+	COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOUBLE_CLICK  uint32 = 0x0206
+	COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOWN         uint32 = 0x0207
+	COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_UP           uint32 = 0x0208
+	COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOUBLE_CLICK uint32 = 0x0209
+	COREWEBVIEW2_MOUSE_EVENT_KIND_WHEEL                      uint32 = 0x020A
+	COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOWN              uint32 = 0x020B
+	COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_UP                uint32 = 0x020C
+	COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOUBLE_CLICK      uint32 = 0x020D
+	COREWEBVIEW2_MOUSE_EVENT_KIND_HORIZONTAL_WHEEL           uint32 = 0x020E
+	COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE                      uint32 = 0x02A3
+
+	// COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS bitmask values from WebView2.h (matching Win32 MK_*).
+	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE          uint32 = 0x0000
+	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON   uint32 = 0x0001
+	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_RIGHT_BUTTON  uint32 = 0x0002
+	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT         uint32 = 0x0004
+	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_CONTROL       uint32 = 0x0008
+	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_MIDDLE_BUTTON uint32 = 0x0010
+	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON1     uint32 = 0x0020
+	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON2     uint32 = 0x0040
+	coreWebView2MouseVirtualKeysMask                    uint32 = 0x007F
+	coreWebView2MouseButtonsMask                        uint32 = COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON |
+		COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_RIGHT_BUTTON |
+		COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_MIDDLE_BUTTON |
+		COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON1 |
+		COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON2
+
+	// COREWEBVIEW2_POINTER_EVENT_KIND values from WebView2.h.
+	COREWEBVIEW2_POINTER_EVENT_KIND_UPDATE   uint32 = 0x0245
+	COREWEBVIEW2_POINTER_EVENT_KIND_DOWN     uint32 = 0x0246
+	COREWEBVIEW2_POINTER_EVENT_KIND_UP       uint32 = 0x0247
+	COREWEBVIEW2_POINTER_EVENT_KIND_ENTER    uint32 = 0x0249
+	COREWEBVIEW2_POINTER_EVENT_KIND_LEAVE    uint32 = 0x024A
+	COREWEBVIEW2_POINTER_EVENT_KIND_ACTIVATE uint32 = 0x024B
 )
 
 // Win32 windowing, message loop, and dialog constants.
 const (
 	CS_HREDRAW = 0x0002
 	CS_VREDRAW = 0x0001
+	CS_DBLCLKS = 0x0008
 
 	WS_OVERLAPPED       = 0x00000000
 	WS_POPUP            = 0x80000000
@@ -144,11 +189,28 @@ const (
 	WM_KILLFOCUS     = 0x0008
 	WM_CLOSE         = 0x0010
 	WM_QUIT          = 0x0012
+	WM_SETCURSOR     = 0x0020
 	WM_GETMINMAXINFO = 0x0024
 	WM_NCLBUTTONDOWN = 0x00A1
+	WM_MOUSEMOVE     = 0x0200
+	WM_LBUTTONDOWN   = 0x0201
+	WM_LBUTTONUP     = 0x0202
+	WM_LBUTTONDBLCLK = 0x0203
+	WM_RBUTTONDOWN   = 0x0204
+	WM_RBUTTONUP     = 0x0205
+	WM_RBUTTONDBLCLK = 0x0206
+	WM_MBUTTONDOWN   = 0x0207
+	WM_MBUTTONUP     = 0x0208
+	WM_MBUTTONDBLCLK = 0x0209
+	WM_MOUSEWHEEL    = 0x020A
+	WM_XBUTTONDOWN   = 0x020B
+	WM_XBUTTONUP     = 0x020C
+	WM_XBUTTONDBLCLK = 0x020D
+	WM_MOUSEHWHEEL   = 0x020E
 	WM_ENTERSIZEMOVE = 0x0231
 	WM_EXITSIZEMOVE  = 0x0232
 	WM_DROPFILES     = 0x0233
+	WM_MOUSELEAVE    = 0x02A3
 	WM_DPICHANGED    = 0x02E0
 	WM_APP           = 0x8000
 	WM_APP_DISPATCH  = WM_APP + 1
@@ -171,7 +233,9 @@ const (
 	DWMWA_USE_IMMERSIVE_DARK_MODE_PRE20H1 = 19
 	DWMWA_USE_IMMERSIVE_DARK_MODE         = 20
 
+	HTCLIENT  = 1
 	HTCAPTION = 2
+	TME_LEAVE = 0x00000002
 
 	IDC_ARROW      = 32512
 	COLOR_WINDOW   = 5
@@ -210,6 +274,20 @@ type RECT struct {
 type POINT struct {
 	X int32
 	Y int32
+}
+
+// Pack64 encodes p as the 64-bit by-value register representation passed to
+// COM methods taking POINT by value (such as SendMouseInput) on x64 and arm64.
+func (p POINT) Pack64() uint64 {
+	return uint64(uint32(p.X)) | (uint64(uint32(p.Y)) << 32)
+}
+
+// TRACKMOUSEEVENT matches Win32 TRACKMOUSEEVENT (24 bytes on 64-bit Windows).
+type TRACKMOUSEEVENT struct {
+	CbSize      uint32
+	DwFlags     uint32
+	HwndTrack   uintptr
+	DwHoverTime uint32
 }
 
 // MONITORINFO matches Win32 MONITORINFO (40 bytes).
@@ -911,14 +989,147 @@ func isFourPartVersion(s string) bool {
 // DefaultAllowedOriginsForScheme returns valid WebView2 origin patterns for
 // ICoreWebView2CustomSchemeRegistration::GetAllowedOrigins. Bare "*" is avoided
 // because WebView2 origin validation expects explicit "scheme://host" patterns.
-func DefaultAllowedOriginsForScheme(scheme string) []string {
+// It always allows the target scheme, gouri://*, http://*, https://*, and any
+// additional registered custom schemes so cross-scheme CORS fetch() calls
+// between gouri://localhost and other custom schemes are permitted by WebView2.
+func DefaultAllowedOriginsForScheme(scheme string, extraSchemes ...string) []string {
 	s := strings.ToLower(strings.TrimSpace(scheme))
 	if s == "" {
 		s = "gouri"
 	}
-	return []string{
-		s + "://*",
-		"http://*",
-		"https://*",
+	seen := make(map[string]struct{}, 4+len(extraSchemes))
+	out := make([]string, 0, 4+len(extraSchemes))
+	addSchemeOrigin := func(name string) {
+		n := strings.ToLower(strings.TrimSpace(name))
+		if n == "" || strings.Contains(n, "://") {
+			return
+		}
+		origin := n + "://*"
+		if _, dup := seen[origin]; dup {
+			return
+		}
+		seen[origin] = struct{}{}
+		out = append(out, origin)
 	}
+	addSchemeOrigin(s)
+	addSchemeOrigin("gouri")
+	addSchemeOrigin("http")
+	addSchemeOrigin("https")
+	for _, extra := range extraSchemes {
+		addSchemeOrigin(extra)
+	}
+	return out
+}
+
+// MouseInputEvent describes a translated Win32 mouse message ready for
+// ICoreWebView2CompositionController::SendMouseInput.
+type MouseInputEvent struct {
+	Kind           uint32
+	VirtualKeys    uint32
+	MouseData      uint32
+	Point          POINT
+	IsScreenCoords bool
+	IsButtonDown   bool
+	IsButtonUp     bool
+	IsMouseMove    bool
+	IsMouseLeave   bool
+	RetVal         uintptr
+}
+
+// TranslateWin32MouseMessage maps a Win32 mouse window message into a
+// MouseInputEvent for DirectComposition WebView2 input forwarding.
+func TranslateWin32MouseMessage(msg, wParam, lParam uintptr) (MouseInputEvent, bool) {
+	pointFromLParam := func(lp uintptr) POINT {
+		return POINT{
+			X: int32(int16(uint16(lp & 0xFFFF))),
+			Y: int32(int16(uint16((lp >> 16) & 0xFFFF))),
+		}
+	}
+	vkeys := uint32(wParam) & coreWebView2MouseVirtualKeysMask
+
+	switch msg {
+	case WM_MOUSEMOVE:
+		return MouseInputEvent{
+			Kind:        COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE,
+			VirtualKeys: vkeys,
+			Point:       pointFromLParam(lParam),
+			IsMouseMove: true,
+		}, true
+	case WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN:
+		return MouseInputEvent{
+			Kind:         uint32(msg),
+			VirtualKeys:  vkeys,
+			Point:        pointFromLParam(lParam),
+			IsButtonDown: true,
+		}, true
+	case WM_LBUTTONUP, WM_RBUTTONUP, WM_MBUTTONUP:
+		return MouseInputEvent{
+			Kind:        uint32(msg),
+			VirtualKeys: vkeys,
+			Point:       pointFromLParam(lParam),
+			IsButtonUp:  true,
+		}, true
+	case WM_LBUTTONDBLCLK, WM_RBUTTONDBLCLK, WM_MBUTTONDBLCLK:
+		return MouseInputEvent{
+			Kind:        uint32(msg),
+			VirtualKeys: vkeys,
+			Point:       pointFromLParam(lParam),
+		}, true
+	case WM_XBUTTONDOWN:
+		return MouseInputEvent{
+			Kind:         COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOWN,
+			VirtualKeys:  vkeys,
+			MouseData:    uint32(uint16((wParam >> 16) & 0xFFFF)),
+			Point:        pointFromLParam(lParam),
+			IsButtonDown: true,
+			RetVal:       1,
+		}, true
+	case WM_XBUTTONUP:
+		return MouseInputEvent{
+			Kind:        COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_UP,
+			VirtualKeys: vkeys,
+			MouseData:   uint32(uint16((wParam >> 16) & 0xFFFF)),
+			Point:       pointFromLParam(lParam),
+			IsButtonUp:  true,
+			RetVal:      1,
+		}, true
+	case WM_XBUTTONDBLCLK:
+		return MouseInputEvent{
+			Kind:        COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOUBLE_CLICK,
+			VirtualKeys: vkeys,
+			MouseData:   uint32(uint16((wParam >> 16) & 0xFFFF)),
+			Point:       pointFromLParam(lParam),
+			RetVal:      1,
+		}, true
+	case WM_MOUSEWHEEL:
+		return MouseInputEvent{
+			Kind:           COREWEBVIEW2_MOUSE_EVENT_KIND_WHEEL,
+			VirtualKeys:    vkeys,
+			MouseData:      uint32(int32(int16(uint16((wParam >> 16) & 0xFFFF)))),
+			Point:          pointFromLParam(lParam),
+			IsScreenCoords: true,
+		}, true
+	case WM_MOUSEHWHEEL:
+		return MouseInputEvent{
+			Kind:           COREWEBVIEW2_MOUSE_EVENT_KIND_HORIZONTAL_WHEEL,
+			VirtualKeys:    vkeys,
+			MouseData:      uint32(int32(int16(uint16((wParam >> 16) & 0xFFFF)))),
+			Point:          pointFromLParam(lParam),
+			IsScreenCoords: true,
+		}, true
+	case WM_MOUSELEAVE:
+		return MouseInputEvent{
+			Kind:         COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE,
+			IsMouseLeave: true,
+		}, true
+	default:
+		return MouseInputEvent{}, false
+	}
+}
+
+// IsHarmlessControllerAbort reports whether a failed WebView2 controller creation
+// HRESULT represents an expected cancellation (E_ABORT or a window already closed)
+// rather than an actionable runtime error.
+func IsHarmlessControllerAbort(hr uintptr, windowClosed bool) bool {
+	return windowClosed || uint32(hr) == uint32(HRESULT_E_ABORT)
 }
