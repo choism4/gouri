@@ -17,6 +17,13 @@ const (
 	DefaultWindowLabel  = "main"
 	DefaultWindowWidth  = 1024
 	DefaultWindowHeight = 768
+
+	// Mobile defaults applied by ParseConfig when a mobile platform section is
+	// present but leaves the field unset. `gouri mobile init` writes these
+	// values explicitly into gouri.conf.json.
+	DefaultIOSMinimumVersion = "15.0"
+	DefaultAndroidMinSDK     = 24
+	DefaultAndroidTargetSDK  = 35
 )
 
 // Config defines the application configuration loaded from gouri.conf.json.
@@ -29,7 +36,38 @@ type Config struct {
 	App         AppConfig      `json:"app"`
 	Bundle      BundleConfig   `json:"bundle,omitempty"`
 	Plugins     *PluginsConfig `json:"plugins,omitempty"`
-	Assets      fs.FS          `json:"-"`
+	// Mobile declares the mobile targets scaffolded by `gouri mobile init`
+	// under mobile/ios and mobile/android. Nil means desktop-only.
+	Mobile *MobileConfig `json:"mobile,omitempty"`
+	Assets fs.FS         `json:"-"`
+}
+
+// MobileConfig is the top-level "mobile" section of gouri.conf.json. Each
+// non-nil platform section means that platform has been scaffolded (or is
+// being targeted); a present-but-empty section is rejected by ParseConfig.
+type MobileConfig struct {
+	IOS     *IOSMobileConfig     `json:"ios,omitempty"`
+	Android *AndroidMobileConfig `json:"android,omitempty"`
+}
+
+// IOSMobileConfig is mobile.ios.
+type IOSMobileConfig struct {
+	// MinimumVersion is the iOS deployment target ("15.0"); empty defaults to
+	// DefaultIOSMinimumVersion in ParseConfig.
+	MinimumVersion string `json:"minimumVersion,omitempty"`
+	// DevelopmentTeam is the Apple Developer team ID used for code signing.
+	// Empty means unsigned/simulator builds only.
+	DevelopmentTeam string `json:"developmentTeam,omitempty"`
+}
+
+// AndroidMobileConfig is mobile.android.
+type AndroidMobileConfig struct {
+	// MinSDK is the Android minSdkVersion; zero defaults to
+	// DefaultAndroidMinSDK in ParseConfig.
+	MinSDK int `json:"minSdk,omitempty"`
+	// TargetSDK is the Android targetSdkVersion; zero defaults to
+	// DefaultAndroidTargetSDK in ParseConfig.
+	TargetSDK int `json:"targetSdk,omitempty"`
 }
 
 // PluginsConfig configures built-in Gouri plugins declared in gouri.conf.json.
@@ -670,20 +708,20 @@ type WindowOptions struct {
 	Width  int    `json:"width"`  // logical inner width
 	Height int    `json:"height"` // logical inner height
 	// MinWidth/MinHeight are the logical minimum inner size.
-	MinWidth             int       `json:"minWidth,omitempty"`
-	MinHeight            int       `json:"minHeight,omitempty"`
-	Resizable            bool      `json:"resizable"`
-	Visible              *bool     `json:"visible,omitempty"`
-	TitleBarStyle        string    `json:"titleBarStyle,omitempty"`
-	HiddenTitle          bool      `json:"hiddenTitle,omitempty"`
-	Transparent          bool      `json:"transparent,omitempty"`
+	MinWidth      int    `json:"minWidth,omitempty"`
+	MinHeight     int    `json:"minHeight,omitempty"`
+	Resizable     bool   `json:"resizable"`
+	Visible       *bool  `json:"visible,omitempty"`
+	TitleBarStyle string `json:"titleBarStyle,omitempty"`
+	HiddenTitle   bool   `json:"hiddenTitle,omitempty"`
+	Transparent   bool   `json:"transparent,omitempty"`
 	// BackgroundColor sets an optional hex RGBA window/webview backdrop color
 	// (e.g. "#111111" or "#111111ff"). When combined with Transparent=true on macOS,
 	// the window stays non-opaque with a transparent webview while painting this
 	// solid backdrop behind hosted native child views.
-	BackgroundColor      string    `json:"backgroundColor,omitempty"`
-	Fullscreen           bool      `json:"fullscreen,omitempty"`
-	AcceptFirstMouse     bool      `json:"acceptFirstMouse,omitempty"`
+	BackgroundColor  string `json:"backgroundColor,omitempty"`
+	Fullscreen       bool   `json:"fullscreen,omitempty"`
+	AcceptFirstMouse bool   `json:"acceptFirstMouse,omitempty"`
 	// BackgroundThrottling mirrors Tauri's backgroundThrottling policy:
 	// "disabled", "suspend", or "throttle".
 	BackgroundThrottling string    `json:"backgroundThrottling,omitempty"`
@@ -868,5 +906,69 @@ func ParseConfig(data []byte) (Config, error) {
 		}
 	}
 
+	if err := validateMobileConfig(cfg.Mobile); err != nil {
+		return Config{}, err
+	}
+
 	return cfg, nil
+}
+
+// validateMobileConfig applies mobile defaults in place and rejects a mobile
+// section that declares no platform or carries malformed platform values.
+func validateMobileConfig(m *MobileConfig) error {
+	if m == nil {
+		return nil
+	}
+	if m.IOS == nil && m.Android == nil {
+		return errors.New("config: mobile must declare at least one of \"ios\" or \"android\" (run `gouri mobile init` or remove the mobile section)")
+	}
+	if ios := m.IOS; ios != nil {
+		ios.MinimumVersion = strings.TrimSpace(ios.MinimumVersion)
+		if ios.MinimumVersion == "" {
+			ios.MinimumVersion = DefaultIOSMinimumVersion
+		}
+		if !isDottedVersion(ios.MinimumVersion) {
+			return fmt.Errorf("config: mobile.ios.minimumVersion %q must be a dotted version such as %q", ios.MinimumVersion, DefaultIOSMinimumVersion)
+		}
+		ios.DevelopmentTeam = strings.TrimSpace(ios.DevelopmentTeam)
+		for _, r := range ios.DevelopmentTeam {
+			if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
+				return fmt.Errorf("config: mobile.ios.developmentTeam %q must contain only alphanumeric characters", ios.DevelopmentTeam)
+			}
+		}
+	}
+	if android := m.Android; android != nil {
+		if android.MinSDK == 0 {
+			android.MinSDK = DefaultAndroidMinSDK
+		}
+		if android.TargetSDK == 0 {
+			android.TargetSDK = DefaultAndroidTargetSDK
+		}
+		if android.MinSDK < 1 {
+			return fmt.Errorf("config: mobile.android.minSdk must be positive, got %d", android.MinSDK)
+		}
+		if android.TargetSDK < android.MinSDK {
+			return fmt.Errorf("config: mobile.android.targetSdk %d must not be lower than minSdk %d", android.TargetSDK, android.MinSDK)
+		}
+	}
+	return nil
+}
+
+// isDottedVersion reports whether v is 1-3 dot-separated numeric components.
+func isDottedVersion(v string) bool {
+	parts := strings.Split(v, ".")
+	if len(parts) == 0 || len(parts) > 3 {
+		return false
+	}
+	for _, part := range parts {
+		if part == "" {
+			return false
+		}
+		for _, r := range part {
+			if r < '0' || r > '9' {
+				return false
+			}
+		}
+	}
+	return true
 }
