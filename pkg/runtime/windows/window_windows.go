@@ -2527,6 +2527,13 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 		}
 	}()
 
+	var respStore *ipc.ResponseStore
+	if w.app != nil && w.app.ipcResponses != nil &&
+		ipc.CanUseIPCResponseScheme(ipc.OriginFromContext(ctx), ipc.PageURLFromContext(ctx)) {
+		respStore = w.app.ipcResponses
+		ctx = ipc.WithResponseStore(ctx, respStore)
+	}
+
 	if router := w.app.getRouter(); router != nil {
 		evalJS, err := router(ctx, raw)
 		if err != nil {
@@ -2541,6 +2548,7 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 			}
 		}
 		if evalJS != "" {
+			evalJS = ipc.MaybeOffloadResolveJS(evalJS, respStore)
 			if evalErr := w.Eval(evalJS); evalErr != nil && !errors.Is(evalErr, ErrWindowClosed) {
 				w.app.logger.Error("ipc_eval_error", "window", w.id, "error", evalErr.Error())
 			}
@@ -2569,14 +2577,18 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 		resp = core.NewInvokeErrorResponse(req.ID, fmt.Errorf("unknown command %q", req.Cmd))
 	}
 
-	w.resolveIPC(resp)
+	w.resolveIPCWithStore(resp, respStore)
 }
 
 func (w *Window) resolveIPC(resp core.InvokeResponse) {
+	w.resolveIPCWithStore(resp, nil)
+}
+
+func (w *Window) resolveIPCWithStore(resp core.InvokeResponse, store *ipc.ResponseStore) {
 	if resp.ID == "" {
 		return
 	}
-	evalJS, err := BuildResolveJS(resp)
+	evalJS, err := BuildResolveJSWithStore(resp, store)
 	if err != nil {
 		w.app.logger.Error("ipc_encode_error", "window", w.id, "error", err.Error())
 		if fallbackJS, fErr := BuildResolveJS(core.NewInvokeErrorResponse(resp.ID, err)); fErr == nil {
@@ -2714,6 +2726,29 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	defer req.Release()
 
 	rawURL := req.GetUri()
+	if w.app != nil && w.app.ipcResponses != nil && ipc.IsIPCResponseURL(rawURL) {
+		method := req.GetMethod()
+		status, hdrs, respBody, handled := w.app.ipcResponses.ServeHTTPResponse(method, rawURL)
+		if handled {
+			deferral, defErr := args.GetDeferral()
+			if defErr != nil {
+				w.app.logger.Error("webview2_get_deferral_failed", "url", rawURL, "error", defErr.Error())
+				return
+			}
+			args.AddRef()
+			task := &webView2SchemeTask{
+				app:         w.app,
+				env:         env,
+				args:        args,
+				deferral:    deferral,
+				windowLabel: w.id,
+				rawURL:      rawURL,
+				method:      method,
+			}
+			_ = task.Respond(status, hdrs, respBody)
+			return
+		}
+	}
 	scheme, ok := ResolveCustomScheme(rawURL, func(s string) bool {
 		return w.app.lookupSchemeHandler(s) != nil
 	})

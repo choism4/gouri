@@ -44,6 +44,7 @@ type localRoot struct {
 type Router struct {
 	assets           core.AssetProvider
 	binaries         *ipc.BinaryRegistry
+	ipcResponses     *ipc.ResponseStore
 	localRoots       []localRoot
 	localAssetPrefix string
 	csp              string
@@ -133,6 +134,14 @@ func WithBinaryRegistry(binaries *ipc.BinaryRegistry) RouterOption {
 	}
 }
 
+// WithIPCResponseStore mounts an *ipc.ResponseStore to serve one-shot large
+// IPC responses on gouri://__ipc_res__/<token> and /__ipc_res__/<token>.
+func WithIPCResponseStore(store *ipc.ResponseStore) RouterOption {
+	return func(r *Router) {
+		r.ipcResponses = store
+	}
+}
+
 // WithBinaryHandler registers a dynamic binary endpoint on the router's BinaryRegistry.
 func WithBinaryHandler(name string, handler ipc.BinaryHandler) RouterOption {
 	return func(r *Router) {
@@ -199,6 +208,14 @@ func (r *Router) Binaries() *ipc.BinaryRegistry {
 		return nil
 	}
 	return r.binaries
+}
+
+// IPCResponses returns the mounted IPC ResponseStore, or nil if unset.
+func (r *Router) IPCResponses() *ipc.ResponseStore {
+	if r == nil {
+		return nil
+	}
+	return r.ipcResponses
 }
 
 // Assets returns the mounted fallback AssetProvider.
@@ -318,6 +335,17 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 	}
 	if r == nil {
 		return textResponse(http.StatusInternalServerError, "protocol router is nil")
+	}
+
+	if r.ipcResponses != nil {
+		if status, hdrs, body, handled := r.ipcResponses.ServeHTTPResponse(method, rawURL); handled {
+			return &SchemeResponse{
+				Data:       body,
+				MimeType:   hdrs["Content-Type"],
+				StatusCode: status,
+				Headers:    hdrs,
+			}
+		}
 	}
 
 	name, query, isBinary, parseErr := parseBinaryRoute(rawURL)
@@ -686,6 +714,9 @@ func (r *Router) handleBinary(ctx context.Context, method, name string, query ma
 
 func (r *Router) isAsyncAsset(rawURL string) bool {
 	if r == nil {
+		return false
+	}
+	if ipc.IsIPCResponseURL(rawURL) {
 		return false
 	}
 	if _, _, isBinary, err := parseBinaryRoute(rawURL); err == nil && isBinary {

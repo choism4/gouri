@@ -12,8 +12,9 @@ import (
 )
 
 var (
-	contextType = reflect.TypeOf((*context.Context)(nil)).Elem()
-	errorType   = reflect.TypeOf((*error)(nil)).Elem()
+	contextType    = reflect.TypeOf((*context.Context)(nil)).Elem()
+	errorType      = reflect.TypeOf((*error)(nil)).Elem()
+	rawMessageType = reflect.TypeOf(json.RawMessage(nil))
 )
 
 type methodSpec struct {
@@ -222,6 +223,11 @@ func isEmptyJSONContainer(raw []byte) bool {
 }
 
 func unmarshalSingleArg(targetType reflect.Type, raw []byte) (reflect.Value, error) {
+	if targetType == rawMessageType && json.Valid(raw) {
+		copied := make(json.RawMessage, len(raw))
+		copy(copied, raw)
+		return reflect.ValueOf(copied), nil
+	}
 	ptr := reflect.New(targetType)
 	directErr := json.Unmarshal(raw, ptr.Interface())
 	if directErr == nil {

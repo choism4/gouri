@@ -179,3 +179,86 @@ func TestChannelUsesTauriOrderedWireFormat(t *testing.T) {
 		t.Fatalf("binary message = %s, %v", bin, err)
 	}
 }
+
+func TestChannelEmitterAndSendChannelHelpers(t *testing.T) {
+	var scripts []string
+	sender := ipc.ChannelSenderFunc(func(js string) error {
+		scripts = append(scripts, js)
+		return nil
+	})
+
+	// SendChannel, SendChannelRaw, and SendChannelBinary.
+	if err := ipc.SendChannel(nil, 7, "x"); err == nil {
+		t.Fatal("expected error for nil sender")
+	}
+	if err := ipc.SendChannel(sender, 0, "x"); err == nil {
+		t.Fatal("expected error for zero channel ID")
+	}
+	if err := ipc.SendChannel(sender, 7, map[string]any{"step": 1, "tags": ([]string)(nil)}); err != nil {
+		t.Fatalf("SendChannel: %v", err)
+	}
+	if err := ipc.SendChannelRaw(sender, 7, []byte(`{"raw":true,"note":"a`+"\u2028"+`b"}`)); err != nil {
+		t.Fatalf("SendChannelRaw: %v", err)
+	}
+	if err := ipc.SendChannelBinary(sender, 7, []byte{9, 8, 7}); err != nil {
+		t.Fatalf("SendChannelBinary: %v", err)
+	}
+	if len(scripts) != 3 {
+		t.Fatalf("expected 3 SendChannel scripts, got %d", len(scripts))
+	}
+	if !strings.Contains(scripts[0], `"tags":[]`) {
+		t.Fatalf("expected nil slice normalized in SendChannel: %s", scripts[0])
+	}
+	if !strings.Contains(scripts[1], `{"raw":true,"note":"a\u2028b"}`) {
+		t.Fatalf("expected raw JSON pass-through with U+2028 escaped: %s", scripts[1])
+	}
+	if !strings.Contains(scripts[2], `"CQgH"`) {
+		t.Fatalf("expected base64 binary payload: %s", scripts[2])
+	}
+
+	// ChannelEmitter ordered streaming + SendRaw + SendBinary + Close cleanup.
+	scripts = nil
+	em, err := ipc.ParseChannelEmitter(sender, "__CHANNEL__:42")
+	if err != nil {
+		t.Fatalf("ParseChannelEmitter: %v", err)
+	}
+	if em.ID() != 42 || em.Token() != "__CHANNEL__:42" {
+		t.Fatalf("unexpected emitter metadata: id=%d token=%q", em.ID(), em.Token())
+	}
+	if err := em.Send(map[string]int{"n": 1}); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if err := em.SendRaw([]byte(`{"n":2}`)); err != nil {
+		t.Fatalf("SendRaw: %v", err)
+	}
+	if err := em.SendBinary([]byte{1, 2}); err != nil {
+		t.Fatalf("SendBinary: %v", err)
+	}
+	if err := em.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := em.Close(); err != nil {
+		t.Fatalf("second Close should be no-op: %v", err)
+	}
+	if err := em.Send("after-close"); err == nil {
+		t.Fatal("expected error on Send after Close")
+	}
+	if err := em.SendBinary([]byte{3}); err == nil {
+		t.Fatal("expected error on SendBinary after Close")
+	}
+
+	if len(scripts) != 4 {
+		t.Fatalf("expected 4 ordered scripts, got %d: %q", len(scripts), scripts)
+	}
+	wantSub := []string{
+		`runCallback(42,{message:{"n":1},index:0})`,
+		`runCallback(42,{message:{"n":2},index:1})`,
+		`,index:2})`,
+		`runCallback(42,{end:true,index:3})`,
+	}
+	for i, sub := range wantSub {
+		if !strings.Contains(scripts[i], sub) {
+			t.Fatalf("script[%d] = %s, want substring %s", i, scripts[i], sub)
+		}
+	}
+}

@@ -52,52 +52,12 @@ var (
 	_ core.WindowReloader       = (*Window)(nil)
 )
 
-const defaultInternalsScript = `(function() {
-  function encodeBytesBase64(bytes) {
-    const chunkSize = 0x8000;
-    const parts = [];
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + chunkSize, bytes.length))));
-    }
-    return btoa(parts.join(""));
-  }
-  function decodeBase64ToArrayBuffer(b64) {
-    if (!b64) return new ArrayBuffer(0);
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) {
-      out[i] = bin.charCodeAt(i);
-    }
-    return out.buffer;
-  }
-  function normalizeHeaders(raw) {
-    if (!raw) return null;
-    const out = {};
-    let hasAny = false;
-    if (typeof Headers !== "undefined" && raw instanceof Headers) {
-      raw.forEach(function(val, key) { out[String(key)] = String(val); hasAny = true; });
-    } else if (Array.isArray(raw)) {
-      for (let i = 0; i < raw.length; i++) {
-        if (Array.isArray(raw[i]) && raw[i].length >= 2) {
-          out[String(raw[i][0])] = String(raw[i][1]);
-          hasAny = true;
-        }
-      }
-    } else if (typeof raw === "object") {
-      for (const k of Object.keys(raw)) {
-        if (raw[k] !== undefined && raw[k] !== null) {
-          out[String(k)] = String(raw[k]);
-          hasAny = true;
-        }
-      }
-    }
-    return hasAny ? out : null;
-  }
+const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
   if (!window.__GOURI_INTERNALS__) {
     const pending = new Map();
     let nextId = 1;
     window.__GOURI_INTERNALS__ = {
-      decodeBinary: decodeBase64ToArrayBuffer,
+      decodeBinary: gouriDecodeBinary,
       currentWindowLabel: function() {
         return typeof window.__GOURI_WINDOW_LABEL__ === "string" && window.__GOURI_WINDOW_LABEL__
           ? window.__GOURI_WINDOW_LABEL__
@@ -110,20 +70,14 @@ const defaultInternalsScript = `(function() {
         return new Promise(function(resolve, reject) {
           const id = "gouri_" + (nextId++);
           pending.set(id, { resolve: resolve, reject: reject });
-          let encodedArgs = args === undefined ? null : args;
-          if (args instanceof ArrayBuffer) {
-            encodedArgs = { __gouri_raw_b64__: encodeBytesBase64(new Uint8Array(args)) };
-          } else if (ArrayBuffer.isView(args)) {
-            encodedArgs = { __gouri_raw_b64__: encodeBytesBase64(new Uint8Array(args.buffer, args.byteOffset, args.byteLength)) };
-          }
           const msg = {
             id: id,
             cmd: cmd,
             windowLabel: window.__GOURI_INTERNALS__.currentWindowLabel(),
-            args: encodedArgs
+            args: gouriEncodeArgs(args)
           };
           if (options && typeof options === "object" && options.headers) {
-            const hdrs = normalizeHeaders(options.headers);
+            const hdrs = gouriNormalizeHeaders(options.headers);
             if (hdrs) msg.headers = hdrs;
           }
           window.webkit.messageHandlers.gouri.postMessage(JSON.stringify(msg));
@@ -135,11 +89,7 @@ const defaultInternalsScript = `(function() {
         if (entry) {
           pending.delete(resp.id);
           if (resp.ok) {
-            if (resp.data && typeof resp.data === "object" && !Array.isArray(resp.data) && typeof resp.data.__gouri_binary_b64__ === "string") {
-              entry.resolve(decodeBase64ToArrayBuffer(resp.data.__gouri_binary_b64__));
-            } else {
-              entry.resolve(resp.data === undefined ? null : resp.data);
-            }
+            entry.resolve(gouriDecodeResult(resp.data));
           } else {
             entry.reject(new Error(resp.error || "unknown error"));
           }
@@ -147,6 +97,9 @@ const defaultInternalsScript = `(function() {
         if (typeof window.__GOURI_INTERNALS__.onResolve === "function") {
           window.__GOURI_INTERNALS__.onResolve(resp);
         }
+      },
+      fetchResponse: function(id, token) {
+        gouriFetchIPCResponse(pending, id, token);
       },
       emit: function(event, payload) {
         if (typeof event !== "string" || event.length === 0) {
@@ -170,6 +123,14 @@ const defaultInternalsScript = `(function() {
           event: event,
           payload: payload === undefined ? null : payload
         });
+      }
+    };
+  }
+  if (typeof window.__gouri_ipc_fetch !== "function") {
+    window.__gouri_ipc_fetch = function(id, token) {
+      const t = window.__GOURI_INTERNALS__;
+      if (t && typeof t.fetchResponse === "function") {
+        return t.fetchResponse(id, token);
       }
     };
   }
@@ -198,8 +159,9 @@ type Window struct {
 	disableIPC bool
 	// dragDropEnabled mirrors Tauri's dragDropEnabled: when false the web view
 	// keeps WebKit's own drag-and-drop and no tauri://drag-* events are emitted.
-	dragDropEnabled  bool
-	acceptFirstMouse bool
+	dragDropEnabled      bool
+	acceptFirstMouse     bool
+	hasIPCResponseScheme bool
 
 	mu               sync.Mutex
 	closed           bool
@@ -1355,6 +1317,13 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 		}
 	}()
 
+	var respStore *ipc.ResponseStore
+	if w.hasIPCResponseScheme && w.app != nil && w.app.ipcResponses != nil &&
+		ipc.CanUseIPCResponseScheme(ipc.OriginFromContext(ctx), ipc.PageURLFromContext(ctx)) {
+		respStore = w.app.ipcResponses
+		ctx = ipc.WithResponseStore(ctx, respStore)
+	}
+
 	if router := w.app.getRouter(); router != nil {
 		evalJS, err := router(ctx, raw)
 		if err != nil {
@@ -1369,6 +1338,7 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 			}
 		}
 		if evalJS != "" {
+			evalJS = ipc.MaybeOffloadResolveJS(evalJS, respStore)
 			if evalErr := w.Eval(evalJS); evalErr != nil && !errors.Is(evalErr, ErrWindowClosed) {
 				w.app.logger.Error("ipc_eval_error", "window", w.id, "error", evalErr.Error())
 			}
@@ -1397,14 +1367,13 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 		resp = core.NewInvokeErrorResponse(req.ID, fmt.Errorf("unknown command %q", req.Cmd))
 	}
 
-	respBytes, err := json.Marshal(resp)
+	evalJS, err := ipc.FormatResolveJSWithStore(resp, respStore)
 	if err != nil {
 		w.app.logger.Error("ipc_encode_error", "window", w.id, "cmd", req.Cmd, "error", err.Error())
 		fallback, _ := json.Marshal(core.NewInvokeErrorResponse(req.ID, err))
-		respBytes = fallback
+		evalJS = resolveEvalJS(fallback)
 	}
 
-	evalJS := resolveEvalJS(respBytes)
 	if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
 		w.app.logger.Error("ipc_eval_error", "window", w.id, "cmd", req.Cmd, "error", err.Error())
 	}
@@ -1517,6 +1486,15 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	highRefreshRate := a.highRefreshRate
 	devtools := a.devMode || isTruthy(os.Getenv("GOURI_DEV")) || strings.TrimSpace(os.Getenv("GOURI_DEV_URL")) != ""
 	a.mu.Unlock()
+
+	hasIPCResponseScheme := false
+	if _, overridden := objcSchemes["gouri"]; !overridden && a.ipcResponses != nil {
+		goSchemes["gouri"] = &ipcResponseSchemeHandler{
+			store: a.ipcResponses,
+			next:  goSchemes["gouri"],
+		}
+		hasIPCResponseScheme = true
+	}
 
 	setSchemeSel := objc.Sel("setURLSchemeHandler:forURLScheme:")
 	for scheme, handler := range goSchemes {
@@ -1647,11 +1625,12 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	uiDel := pureobjc.ID(uiDelCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
 
 	w := &Window{
-		id:               opts.Label,
-		app:              a,
-		disableIPC:       ipcDisabled,
-		dragDropEnabled:  opts.IsDragDropEnabled(),
-		acceptFirstMouse: opts.AcceptFirstMouse,
+		id:                   opts.Label,
+		app:                  a,
+		disableIPC:           ipcDisabled,
+		dragDropEnabled:      opts.IsDragDropEnabled(),
+		acceptFirstMouse:     opts.AcceptFirstMouse,
+		hasIPCResponseScheme: hasIPCResponseScheme,
 		nsWindow:         nsWin,
 		contentView:      containerView,
 		webView:          webView,

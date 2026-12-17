@@ -63,4 +63,79 @@ const TransportCodecJS = `
     }
     return data === undefined ? null : data;
   }
+  function gouriBuildIPCResURL(token) {
+    const internals = window.__GOURI_INTERNALS__;
+    if (internals && typeof internals.ipcResBase === "string" && internals.ipcResBase.length > 0) {
+      return internals.ipcResBase.replace(/\/+$/, "") + "/" + encodeURIComponent(token);
+    }
+    const loc = typeof window !== "undefined" ? window.location : null;
+    if (loc) {
+      if (loc.protocol === "gouri:" && loc.host) {
+        return "gouri://" + loc.host + "/__ipc_res__/" + encodeURIComponent(token);
+      }
+      if (
+        (loc.protocol === "http:" || loc.protocol === "https:") &&
+        typeof loc.hostname === "string" &&
+        loc.hostname.toLowerCase() === "gouri.localhost"
+      ) {
+        return loc.origin + "/__ipc_res__/" + encodeURIComponent(token);
+      }
+    }
+    return "gouri://__ipc_res__/" + encodeURIComponent(token);
+  }
+  function gouriFetchIPCResponse(pending, id, token) {
+    if (typeof id !== "string" || !id) return;
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    const fetchFn = typeof window !== "undefined" && typeof window.fetch === "function"
+      ? window.fetch.bind(window)
+      : (typeof fetch === "function" ? fetch : null);
+    if (!fetchFn) {
+      entry.reject(new Error("ERR_IPC_UNAVAILABLE: global fetch API is not available"));
+      return;
+    }
+    const url = gouriBuildIPCResURL(token);
+    fetchFn(url).then(function(res) {
+      if (!res || !res.ok) {
+        throw new Error("ERR_IPC_FETCH: HTTP " + (res ? res.status : 0));
+      }
+      const getHdr = res.headers && typeof res.headers.get === "function"
+        ? function(name) { return res.headers.get(name); }
+        : function() { return null; };
+      const ipcStatus = getHdr("X-Gouri-IPC-Status");
+      if (ipcStatus === "err") {
+        return res.text().then(function(msg) {
+          throw new Error(msg || "ERR_UNKNOWN: IPC call failed");
+        });
+      }
+      if (getHdr("X-Gouri-IPC-Envelope") === "1") {
+        return res.json().then(function(env) {
+          if (!env || !env.ok) {
+            throw new Error((env && env.error) || "ERR_UNKNOWN: IPC call failed");
+          }
+          return gouriDecodeResult(env.data);
+        });
+      }
+      const ct = String(getHdr("Content-Type") || "").toLowerCase();
+      if (ct.indexOf("application/json") !== -1) {
+        return res.json().then(function(val) {
+          return gouriDecodeResult(val);
+        });
+      }
+      return res.arrayBuffer();
+    }).then(function(val) {
+      const resolved = val === undefined ? null : val;
+      entry.resolve(resolved);
+      if (window.__GOURI_INTERNALS__ && typeof window.__GOURI_INTERNALS__.onResolve === "function") {
+        window.__GOURI_INTERNALS__.onResolve({ id: id, ok: true, data: resolved });
+      }
+    }, function(err) {
+      const e = err instanceof Error ? err : new Error(String(err));
+      entry.reject(e);
+      if (window.__GOURI_INTERNALS__ && typeof window.__GOURI_INTERNALS__.onResolve === "function") {
+        window.__GOURI_INTERNALS__.onResolve({ id: id, ok: false, error: e.message });
+      }
+    });
+  }
 `

@@ -83,6 +83,7 @@ type App struct {
 	onWebContentProcessTerminate func(label string)
 	useDirectComposition         bool
 	ipcPolicy                    *ipc.IPCPolicy
+	ipcResponses                 *ipc.ResponseStore
 
 	running      atomic.Bool
 	quitOnce     sync.Once
@@ -111,6 +112,7 @@ func NewApp(opts ...Option) (*App, error) {
 		logger:         slog.New(slog.NewJSONHandler(os.Stderr, nil)),
 		handlers:       make(map[string]core.InvokeHandler),
 		schemeHandlers: make(map[string]SchemeHandler),
+		ipcResponses:   ipc.NewResponseStore(),
 		quitCh:         make(chan struct{}),
 	}
 	a.dispatcher = newWinMainDispatcher(a.postDispatchWakeup)

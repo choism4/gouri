@@ -91,6 +91,7 @@ type App struct {
 	onWebContentProcessTerminate func(label string)
 	highRefreshRate              bool
 	ipcPolicy                    *ipc.IPCPolicy
+	ipcResponses                 *ipc.ResponseStore
 
 	running  atomic.Bool
 	quitOnce sync.Once
@@ -122,6 +123,7 @@ func NewApp(opts ...Option) (*App, error) {
 		handlers:           make(map[string]core.InvokeHandler),
 		schemeHandlers:     make(map[string]SchemeHandler),
 		objcSchemeHandlers: make(map[string]pureobjc.ID),
+		ipcResponses:       ipc.NewResponseStore(),
 		quitCh:             make(chan struct{}),
 	}
 	for _, opt := range opts {

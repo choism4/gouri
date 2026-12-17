@@ -24,10 +24,28 @@ function fail(msg) { console.error(msg); process.exit(2); }
 const posted = [];
 const post = (m) => posted.push(typeof m === "string" ? JSON.parse(m) : m);
 const win = { navigator: { platform: "test", userAgent: "test" },
+  location: { protocol: "gouri:", host: "localhost", hostname: "localhost", origin: "gouri://localhost" },
   document: { addEventListener() {}, readyState: "complete" },
   addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
   chrome: { webview: { postMessage: post, addEventListener() {} } },
   webkit: { messageHandlers: { gouri: { postMessage: post } } },
+  fetch(url) {
+    if (url === "gouri://localhost/__ipc_res__/tok_json") {
+      return Promise.resolve({
+        ok: true, status: 200,
+        headers: { get(k) { return k.toLowerCase() === "content-type" ? "application/json; charset=utf-8" : (k.toLowerCase() === "x-gouri-ipc-status" ? "ok" : null); } },
+        json() { return Promise.resolve({ big: true, items: [1, 2, 3] }); },
+      });
+    }
+    if (url === "gouri://localhost/__ipc_res__/tok_bin") {
+      return Promise.resolve({
+        ok: true, status: 200,
+        headers: { get(k) { return k.toLowerCase() === "content-type" ? "application/octet-stream" : (k.toLowerCase() === "x-gouri-ipc-status" ? "ok" : null); } },
+        arrayBuffer() { return Promise.resolve(new Uint8Array([7, 8, 9]).buffer); },
+      });
+    }
+    return Promise.resolve({ ok: false, status: 404, headers: { get() { return null; } } });
+  },
   console, setTimeout, clearTimeout, btoa, atob, ArrayBuffer, Uint8Array };
 win.window = win; win.self = win; win.globalThis = win;
 vm.createContext(win);
@@ -36,9 +54,10 @@ const runtimeTransport = win.__GOURI_INTERNALS__;
 if (!runtimeTransport || typeof runtimeTransport.invoke !== "function") fail("runtime defined no __GOURI_INTERNALS__ transport");
 vm.runInContext(scripts[scripts.length - 1], win); // ipc.BridgeScript()
 if (win.__GOURI_INTERNALS__ !== runtimeTransport) fail("BridgeScript replaced the runtime __GOURI_INTERNALS__ transport");
-for (const k of ["invoke", "resolve", "listen", "emit", "emitTo", "fetchBinary", "invokeBinary", "currentWindowLabel"]) {
+for (const k of ["invoke", "resolve", "fetchResponse", "listen", "emit", "emitTo", "fetchBinary", "invokeBinary", "currentWindowLabel"]) {
   if (typeof win.__GOURI_INTERNALS__[k] !== "function") fail("__GOURI_INTERNALS__." + k + " is missing");
 }
+if (typeof win.__gouri_ipc_fetch !== "function") fail("window.__gouri_ipc_fetch is missing");
 for (const k of ["invoke", "listen", "emit", "emitTo", "fetchBinary", "invokeBinary", "currentWindowLabel"]) {
   if (typeof win.__GOURI__[k] !== "function") fail("__GOURI__." + k + " is missing");
 }
@@ -64,6 +83,17 @@ function settle(p, what) {
   if (!sent.headers || sent.headers["x-test"] !== "1") fail("invoke headers not sent: " + JSON.stringify(sent.headers));
   const bin = await settle(b, "__GOURI__.invoke");
   if (!(bin instanceof ArrayBuffer) || Array.from(new Uint8Array(bin)).join(",") !== "4,5") fail("binary result not decoded to ArrayBuffer [4,5]");
+  // Large-payload fast-path via window.__gouri_ipc_fetch(id, token).
+  const bigP = win.__GOURI__.invoke("large_cmd");
+  const bigMsg = posted.shift();
+  vm.runInContext("window.__gouri_ipc_fetch(" + JSON.stringify(bigMsg.id) + ", \"tok_json\");", win);
+  const bigVal = await settle(bigP, "__gouri_ipc_fetch json");
+  if (!bigVal || bigVal.big !== true || bigVal.items.join(",") !== "1,2,3") fail("__gouri_ipc_fetch json mismatch: " + JSON.stringify(bigVal));
+  const rawBinP = win.__GOURI__.invoke("raw_bin_cmd");
+  const rawBinMsg = posted.shift();
+  vm.runInContext("window.__gouri_ipc_fetch(" + JSON.stringify(rawBinMsg.id) + ", \"tok_bin\");", win);
+  const rawBinVal = await settle(rawBinP, "__gouri_ipc_fetch binary");
+  if (!(rawBinVal instanceof ArrayBuffer) || Array.from(new Uint8Array(rawBinVal)).join(",") !== "7,8,9") fail("__gouri_ipc_fetch binary mismatch");
   // Neither __GOURI__ nor __TAURI_INTERNALS__ may hold on to a transport
   // object: calls go to whatever __GOURI_INTERNALS__ is current.
   const seen = [];

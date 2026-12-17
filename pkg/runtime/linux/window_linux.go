@@ -2170,6 +2170,13 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 		}
 	}()
 
+	var respStore *ipc.ResponseStore
+	if w.app != nil && w.app.ipcResponses != nil &&
+		ipc.CanUseIPCResponseScheme(ipc.OriginFromContext(ctx), ipc.PageURLFromContext(ctx)) {
+		respStore = w.app.ipcResponses
+		ctx = ipc.WithResponseStore(ctx, respStore)
+	}
+
 	if router := w.app.getRouter(); router != nil {
 		evalJS, err := router(ctx, raw)
 		if err != nil {
@@ -2184,6 +2191,7 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 			}
 		}
 		if evalJS != "" {
+			evalJS = ipc.MaybeOffloadResolveJS(evalJS, respStore)
 			if evalErr := w.Eval(evalJS); evalErr != nil && !errors.Is(evalErr, ErrWindowClosed) {
 				w.app.logger.Error("ipc_eval_error", "window", w.id, "error", evalErr.Error())
 			}
@@ -2214,14 +2222,18 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 		resp = core.NewInvokeErrorResponse(req.ID, fmt.Errorf("unknown command %q", req.Cmd))
 	}
 
-	w.resolveIPC(resp)
+	w.resolveIPCWithStore(resp, respStore)
 }
 
 func (w *Window) resolveIPC(resp core.InvokeResponse) {
+	w.resolveIPCWithStore(resp, nil)
+}
+
+func (w *Window) resolveIPCWithStore(resp core.InvokeResponse, store *ipc.ResponseStore) {
 	if resp.ID == "" {
 		return
 	}
-	evalJS, err := buildResolveJS(resp)
+	evalJS, err := buildResolveJSWithStore(resp, store)
 	if err != nil {
 		w.app.logger.Error("ipc_encode_error", "window", w.id, "error", err.Error())
 		fallback, fErr := buildResolveJS(core.NewInvokeErrorResponse(resp.ID, err))
@@ -2276,7 +2288,13 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	a.mu.RUnlock()
 
 	for scheme, handler := range schemes {
+		if scheme == "gouri" && a.ipcResponses != nil {
+			handler = &ipcResponseSchemeHandler{store: a.ipcResponses, next: handler}
+		}
 		registerSchemeOnWebContext(l, scheme, handler)
+	}
+	if _, hasGouri := schemes["gouri"]; !hasGouri && a.ipcResponses != nil {
+		registerSchemeOnWebContext(l, "gouri", &ipcResponseSchemeHandler{store: a.ipcResponses})
 	}
 
 	if script := a.mediaBaseInitScript(schemes); script != "" {

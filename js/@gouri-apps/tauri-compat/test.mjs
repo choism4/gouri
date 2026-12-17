@@ -276,6 +276,56 @@ test('Channel and convertFileSrc match Tauri v2 conventions', () => {
   assert.equal(convertFileSrc('settings.html', 'gouri'), 'gouri://localhost/settings.html');
 });
 
+test('Channel registers via __TAURI_INTERNALS__.transformCallback, receives streamed & raw chunks, and cleans up', () => {
+  const win = installMockWindow({});
+  const callbacks = new Map();
+  let nextId = 100;
+  win.__TAURI_INTERNALS__ = {
+    transformCallback(cb, once = false) {
+      const id = nextId++;
+      callbacks.set(id, (data) => {
+        if (once) callbacks.delete(id);
+        return cb && cb(data);
+      });
+      return id;
+    },
+    unregisterCallback(id) {
+      callbacks.delete(id);
+    },
+    runCallback(id, data) {
+      const fn = callbacks.get(id);
+      if (fn) fn(data);
+    },
+  };
+
+  const received = [];
+  const ch = new Channel();
+  ch.onmessage = (chunk) => received.push(chunk);
+
+  assert.equal(ch.id, 100);
+  assert.equal(ch.toJSON(), '__CHANNEL__:100');
+  assert.equal(JSON.stringify({ stream: ch }), '{"stream":"__CHANNEL__:100"}');
+  assert.equal(callbacks.has(100), true);
+
+  // Ordered Tauri v2 wire envelopes via runCallback.
+  win.__TAURI_INTERNALS__.runCallback(ch.id, { message: { seq: 1 }, index: 1 });
+  assert.deepEqual(received, []);
+  win.__TAURI_INTERNALS__.runCallback(ch.id, { message: { seq: 0 }, index: 0 });
+  assert.deepEqual(received, [{ seq: 0 }, { seq: 1 }]);
+
+  // End-of-stream unregisters the callback cleanly.
+  win.__TAURI_INTERNALS__.runCallback(ch.id, { end: true, index: 2 });
+  assert.equal(callbacks.has(100), false);
+
+  // Direct unindexed payloads (SendChannel / native bridge raw chunks) also deliver safely.
+  const rawReceived = [];
+  const rawCh = new Channel((chunk) => rawReceived.push(chunk));
+  win.__TAURI_INTERNALS__.runCallback(rawCh.id, { pct: 25 });
+  win.__TAURI_INTERNALS__.runCallback(rawCh.id, 'ready');
+  win.__TAURI_INTERNALS__.runCallback(rawCh.id, null);
+  assert.deepEqual(rawReceived, [{ pct: 25 }, 'ready', null]);
+});
+
 test('convertFileSrc defers to the runtime internals when they provide it', () => {
   const win = installMockWindow({});
   const calls = [];
