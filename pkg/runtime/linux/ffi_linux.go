@@ -207,6 +207,7 @@ type nativeLibs struct {
 	gtkWidgetGetScaleFactor               func(widget uintptr) int32
 	gtkWidgetGetWindow                    func(widget uintptr) uintptr
 	gtkWidgetRealize                      func(widget uintptr)
+	gtkWidgetGrabFocus                    func(widget uintptr)
 	gtkWidgetTranslateCoordinates         func(srcWidget uintptr, destWidget uintptr, srcX int32, srcY int32, destX *int32, destY *int32) int32
 	gtkWidgetGetScreen                    func(widget uintptr) uintptr
 	gtkWidgetSetVisual                    func(widget uintptr, visual uintptr)
@@ -542,6 +543,7 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gtkWidgetGetScaleFactor, r.GTK, "gtk_widget_get_scale_factor")
 	bindOptional(&l.gtkWidgetGetWindow, r.GTK, "gtk_widget_get_window")
 	bindOptional(&l.gtkWidgetRealize, r.GTK, "gtk_widget_realize")
+	bindOptional(&l.gtkWidgetGrabFocus, r.GTK, "gtk_widget_grab_focus")
 	bindOptional(&l.gtkWidgetTranslateCoordinates, r.GTK, "gtk_widget_translate_coordinates")
 	bindOptional(&l.gtkWidgetGetScreen, r.GTK, "gtk_widget_get_screen")
 	bindOptional(&l.gtkWidgetSetVisual, r.GTK, "gtk_widget_set_visual")

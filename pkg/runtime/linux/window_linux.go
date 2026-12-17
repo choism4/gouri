@@ -1082,12 +1082,15 @@ func (w *Window) Focus() error {
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
-		gtkWin, _, ok := w.liveHandles()
+		gtkWin, wv, ok := w.liveHandles()
 		if !ok {
 			return
 		}
 		w.libs.gtkWidgetShowAll(gtkWin)
 		w.libs.gtkWindowPresent(gtkWin)
+		if wv != 0 && w.libs.gtkWidgetGrabFocus != nil {
+			w.libs.gtkWidgetGrabFocus(wv)
+		}
 	})
 	return nil
 }

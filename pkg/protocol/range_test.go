@@ -81,13 +81,19 @@ func TestServeLocalFileRangeCapsAndFullBodyFallback(t *testing.T) {
 		t.Fatal("oversized GET data mismatch")
 	}
 
-	// 3. HEAD on oversized file still returns 200 OK with full Content-Length and empty body.
+	// 3. Default RangeConfig serves non-ranged GET as 200 OK with full body (RFC 9110).
+	resp = protocol.ServeLocalFileRange(filePath, int64(len(payload)), http.MethodGet, nil, protocol.DefaultRangeConfig())
+	if resp.StatusCode != http.StatusOK || len(resp.Data) != len(payload) || resp.Headers["Content-Length"] != "1024" {
+		t.Fatalf("default non-ranged GET mismatch: status=%d len=%d headers=%+v", resp.StatusCode, len(resp.Data), resp.Headers)
+	}
+
+	// 4. HEAD on oversized file still returns 200 OK with full Content-Length and empty body.
 	resp = protocol.ServeLocalFileRange(filePath, int64(len(payload)), http.MethodHead, nil, cfg)
 	if resp.StatusCode != http.StatusOK || len(resp.Data) != 0 || resp.Headers["Content-Length"] != "1024" {
 		t.Fatalf("HEAD response mismatch: status=%d len=%d headers=%+v", resp.StatusCode, len(resp.Data), resp.Headers)
 	}
 
-	// 4. Router.WithRangeConfig and AssetHandler.WithRangeConfig honor custom caps.
+	// 5. Router.WithRangeConfig and AssetHandler.WithRangeConfig honor custom caps.
 	router := protocol.NewRouter(
 		protocol.WithLocalFileRoot(dir),
 		protocol.WithRangeConfig(cfg),

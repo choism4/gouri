@@ -20,16 +20,18 @@ const (
 	// ranges into a response buffer.
 	DefaultRangeReadBuffer int = 256 << 10 // 256 KiB
 
-	// DefaultMaxFullBodyBytes is the maximum file size served in full on a
-	// non-ranged GET request. Larger files automatically return a bounded
-	// 206 Partial Content response starting at byte 0 so range-aware clients
-	// can stream them without loading the entire file into RAM.
-	DefaultMaxFullBodyBytes int64 = 16 << 20 // 16 MiB
+	// DefaultMaxFullBodyBytes is 0 (disabled by default) so non-ranged GET
+	// requests comply with RFC 9110 and return 200 OK with the full body.
+	// Callers that explicitly want oversized non-ranged GETs converted to a
+	// bounded 206 Partial Content response can set RangeConfig.MaxFullBodyBytes > 0.
+	DefaultMaxFullBodyBytes int64 = 0
 )
 
 // RangeConfig tunes byte-range streaming caps and read buffering for local
-// file responses. Zero values select the package defaults; negative values on
-// MaxChunkBytes or MaxFullBodyBytes disable the respective cap.
+// file responses. Zero values select the package defaults (2 MiB max chunk for
+// ranged requests, 256 KiB read buffer, and no forced 206 cap on non-ranged
+// GET requests); negative values on MaxChunkBytes or MaxFullBodyBytes disable
+// the respective cap.
 type RangeConfig struct {
 	MaxChunkBytes    int64
 	ReadBufferBytes  int
@@ -51,9 +53,6 @@ func (c RangeConfig) normalized() RangeConfig {
 	}
 	if c.ReadBufferBytes <= 0 {
 		c.ReadBufferBytes = DefaultRangeReadBuffer
-	}
-	if c.MaxFullBodyBytes == 0 {
-		c.MaxFullBodyBytes = DefaultMaxFullBodyBytes
 	}
 	return c
 }
