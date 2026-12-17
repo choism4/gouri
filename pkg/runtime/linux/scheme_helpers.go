@@ -254,8 +254,10 @@ func hasUnsafePathTokens(raw string) bool {
 }
 
 type ipcResponseSchemeHandler struct {
-	store *ipc.ResponseStore
-	next  SchemeHandler
+	store  *ipc.ResponseStore
+	direct func(task SchemeTask) bool
+	stop   func(task SchemeTask)
+	next   SchemeHandler
 }
 
 func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
@@ -268,6 +270,9 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 			return
 		}
 	}
+	if h.direct != nil && h.direct(task) {
+		return
+	}
 	if h.next != nil {
 		h.next.StartURLSchemeTask(task)
 		return
@@ -276,6 +281,9 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 }
 
 func (h *ipcResponseSchemeHandler) StopURLSchemeTask(task SchemeTask) {
+	if h.stop != nil {
+		h.stop(task)
+	}
 	if h.next != nil {
 		h.next.StopURLSchemeTask(task)
 	}

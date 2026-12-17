@@ -21,6 +21,9 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.Router != nil {
 		dOpts = append(dOpts, darwin.WithRouter(opts.Router))
 	}
+	if opts.DirectIPCHandler != nil {
+		dOpts = append(dOpts, darwin.WithDirectIPCHandler(opts.DirectIPCHandler))
+	}
 	if opts.AssetProvider != nil {
 		dOpts = append(dOpts, darwin.WithAssetProvider(opts.Scheme, opts.AssetProvider))
 	}

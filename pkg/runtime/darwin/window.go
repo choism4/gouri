@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -67,21 +68,33 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
         return window.__GOURI_INTERNALS__.currentWindowLabel();
       },
       invoke: function(cmd, args, options) {
-        return new Promise(function(resolve, reject) {
-          const id = "gouri_" + (nextId++);
-          pending.set(id, { resolve: resolve, reject: reject });
-          const msg = {
-            id: id,
-            cmd: cmd,
-            windowLabel: window.__GOURI_INTERNALS__.currentWindowLabel(),
-            args: gouriEncodeArgs(args)
-          };
-          if (options && typeof options === "object" && options.headers) {
-            const hdrs = gouriNormalizeHeaders(options.headers);
-            if (hdrs) msg.headers = hdrs;
-          }
-          window.webkit.messageHandlers.gouri.postMessage(JSON.stringify(msg));
-        });
+        if (typeof cmd !== "string" || cmd.length === 0) {
+          return Promise.reject(new Error("ERR_INVALID_ARGS: command must be a non-empty string"));
+        }
+        const id = "gouri_" + (nextId++);
+        const windowLabel = window.__GOURI_INTERNALS__.currentWindowLabel();
+        const postFallback = function() {
+          return new Promise(function(resolve, reject) {
+            pending.set(id, { resolve: resolve, reject: reject });
+            try {
+              const msg = {
+                id: id,
+                cmd: cmd,
+                windowLabel: windowLabel,
+                args: gouriEncodeArgs(args)
+              };
+              if (options && typeof options === "object" && options.headers) {
+                const hdrs = gouriNormalizeHeaders(options.headers);
+                if (hdrs) msg.headers = hdrs;
+              }
+              window.webkit.messageHandlers.gouri.postMessage(JSON.stringify(msg));
+            } catch (err) {
+              pending.delete(id);
+              reject(err instanceof Error ? err : new Error(String(err)));
+            }
+          });
+        };
+        return gouriDirectInvoke(cmd, args, options, id, windowLabel, postFallback);
       },
       resolve: function(resp) {
         if (!resp || !resp.id) return;
@@ -1324,6 +1337,37 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 		ctx = ipc.WithResponseStore(ctx, respStore)
 	}
 
+	if directIPC := w.app.getDirectIPC(); directIPC != nil {
+		var envelope struct {
+			ID      string            `json:"id"`
+			Cmd     string            `json:"cmd"`
+			Args    json.RawMessage   `json:"args,omitempty"`
+			Headers map[string]string `json:"headers"`
+		}
+		if err := json.Unmarshal(raw, &envelope); err != nil {
+			w.app.logger.Error("ipc_decode_error", "window", w.id, "error", err.Error())
+			return
+		}
+		if len(envelope.Headers) > 0 {
+			ctx = ipc.WithHeaders(ctx, envelope.Headers)
+		}
+		resp := directIPC(ctx, core.InvokeRequest{
+			ID:   envelope.ID,
+			Cmd:  envelope.Cmd,
+			Args: envelope.Args,
+		})
+		evalJS, err := ipc.FormatResolveJSWithStore(resp, respStore)
+		if err != nil {
+			w.app.logger.Error("ipc_encode_error", "window", w.id, "cmd", envelope.Cmd, "error", err.Error())
+			fallback, _ := json.Marshal(core.NewInvokeErrorResponse(envelope.ID, err))
+			evalJS = resolveEvalJS(fallback)
+		}
+		if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
+			w.app.logger.Error("ipc_eval_error", "window", w.id, "cmd", envelope.Cmd, "error", err.Error())
+		}
+		return
+	}
+
 	if router := w.app.getRouter(); router != nil {
 		evalJS, err := router(ctx, raw)
 		if err != nil {
@@ -1377,6 +1421,183 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 	if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
 		w.app.logger.Error("ipc_eval_error", "window", w.id, "cmd", req.Cmd, "error", err.Error())
 	}
+}
+
+func (w *Window) authorizeDirectIPC(cmd, origin, pageURL string) error {
+	if w.disableIPC {
+		return fmt.Errorf("%s: ipc permission denied: ipc disabled for window %q", ipc.ErrCodePermissionDenied, w.id)
+	}
+	var pol *ipc.IPCPolicy
+	if w.app != nil {
+		pol = w.app.getIPCPolicy()
+	}
+	if err := pol.AuthorizeNative(w.id, origin, pageURL, cmd); err != nil {
+		return fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
+	}
+	return nil
+}
+
+func (w *Window) handleDirectIPCRequest(ctx context.Context, method, rawURL string, reqHeaders map[string]string, reqBody []byte, origin, pageURL string) (statusCode int, headers map[string]string, body []byte) {
+	defer func() {
+		if r := recover(); r != nil {
+			if w.app != nil {
+				w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
+			}
+			statusCode, headers, body = ipc.FormatDirectIPCError(method, fmt.Sprintf("%s: handler panic: %v", ipc.ErrCodeHandlerPanic, r))
+		}
+	}()
+
+	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodPost) && !strings.EqualFold(method, http.MethodHead) {
+		return ipc.FormatDirectIPCError(method, fmt.Sprintf("%s: method %s not allowed", ipc.ErrCodeInvalidArgs, method))
+	}
+
+	parsed, _, parseErr := ipc.ParseDirectIPCRequest(method, rawURL, reqHeaders, reqBody)
+	if parseErr != nil {
+		return ipc.FormatDirectIPCError(method, parseErr.Error())
+	}
+
+	if authErr := w.authorizeDirectIPC(parsed.Cmd, origin, pageURL); authErr != nil {
+		if w.app != nil {
+			w.app.Logger().Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", parsed.Cmd, "error", authErr.Error())
+		}
+		return ipc.FormatDirectIPCError(method, authErr.Error())
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx = ipc.WithNativeWindowLabel(ctx, w.id)
+	if origin != "" {
+		ctx = ipc.WithOrigin(ctx, origin)
+	}
+	if pageURL != "" {
+		ctx = ipc.WithPageURL(ctx, pageURL)
+	}
+	return w.app.dispatchDirectIPC(ctx, w, method, parsed)
+}
+
+func (a *App) handleDirectIPCRequest(ctx context.Context, winLabel, method, rawURL string, reqHeaders map[string]string, reqBody []byte, origin, pageURL string) (statusCode int, headers map[string]string, body []byte) {
+	defer func() {
+		if r := recover(); r != nil {
+			if a != nil && a.logger != nil {
+				a.logger.Error("ipc_panic", "window", winLabel, "panic", fmt.Sprintf("%v", r))
+			}
+			statusCode, headers, body = ipc.FormatDirectIPCError(method, fmt.Sprintf("%s: handler panic: %v", ipc.ErrCodeHandlerPanic, r))
+		}
+	}()
+
+	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodPost) && !strings.EqualFold(method, http.MethodHead) {
+		return ipc.FormatDirectIPCError(method, fmt.Sprintf("%s: method %s not allowed", ipc.ErrCodeInvalidArgs, method))
+	}
+
+	parsed, _, parseErr := ipc.ParseDirectIPCRequest(method, rawURL, reqHeaders, reqBody)
+	if parseErr != nil {
+		return ipc.FormatDirectIPCError(method, parseErr.Error())
+	}
+
+	label := strings.TrimSpace(winLabel)
+	if label == "" {
+		label = parsed.WindowLabel
+	}
+	if label == "" {
+		label = core.DefaultWindowLabel
+	}
+	if pol := a.getIPCPolicy(); pol != nil {
+		if err := pol.AuthorizeNative(label, origin, pageURL, parsed.Cmd); err != nil {
+			return ipc.FormatDirectIPCError(method, fmt.Sprintf("%s: %v", ipc.ErrCodePermissionDenied, err))
+		}
+	} else {
+		var nilPol *ipc.IPCPolicy
+		if err := nilPol.AuthorizeNative(label, origin, pageURL, parsed.Cmd); err != nil {
+			return ipc.FormatDirectIPCError(method, fmt.Sprintf("%s: %v", ipc.ErrCodePermissionDenied, err))
+		}
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if winLabel != "" {
+		ctx = ipc.WithNativeWindowLabel(ctx, winLabel)
+	} else {
+		ctx = ipc.WithWindowLabel(ctx, label)
+	}
+	if origin != "" {
+		ctx = ipc.WithOrigin(ctx, origin)
+	}
+	if pageURL != "" {
+		ctx = ipc.WithPageURL(ctx, pageURL)
+	}
+	return a.dispatchDirectIPC(ctx, nil, method, parsed)
+}
+
+func (a *App) dispatchDirectIPC(ctx context.Context, w *Window, method string, parsed ipc.DirectIPCRequest) (int, map[string]string, []byte) {
+	req := core.InvokeRequest{
+		ID:   parsed.ID,
+		Cmd:  parsed.Cmd,
+		Args: parsed.Args,
+	}
+
+	if directIPC := a.getDirectIPC(); directIPC != nil {
+		resp := directIPC(ctx, req)
+		entry, encErr := ipc.EncodeDirectResponseEntry(resp)
+		if encErr != nil {
+			return ipc.FormatDirectIPCError(method, encErr.Error())
+		}
+		return ipc.FormatDirectIPCResponse(method, entry)
+	}
+
+	if router := a.getRouter(); router != nil {
+		var capture func() (ipc.ResponseEntry, bool)
+		ctx, capture = ipc.WithDirectResponseCapture(ctx)
+		if a.ipcResponses != nil {
+			ctx = ipc.WithResponseStore(ctx, a.ipcResponses)
+		}
+		winLabel := ipc.WindowLabelFromContext(ctx)
+		raw := ipc.BuildRawRequestEnvelope(req.ID, req.Cmd, req.Args, winLabel)
+		evalJS, err := router(ctx, raw)
+		if entry, captured := capture(); captured {
+			return ipc.FormatDirectIPCResponse(method, entry)
+		}
+		if err != nil {
+			a.logger.Error("ipc_router_error", "window", winLabel, "error", err.Error())
+			return ipc.FormatDirectIPCError(method, err.Error())
+		}
+		if evalJS != "" {
+			if entry, ok := ipc.DecodeEvalJSResponse(evalJS, a.ipcResponses); ok {
+				return ipc.FormatDirectIPCResponse(method, entry)
+			}
+			return ipc.FormatDirectIPCError(method, ipc.ErrCodeInternal+": unsupported router response on direct IPC")
+		}
+		return ipc.FormatDirectIPCResponse(method, ipc.ResponseEntry{
+			Data:        []byte("null"),
+			ContentType: "application/json; charset=utf-8",
+			OK:          true,
+		})
+	}
+
+	var resp core.InvokeResponse
+	if handler := a.lookupHandler(req.Cmd); handler != nil {
+		data, err := invokeWithRecover(ctx, handler, req.Args)
+		if err != nil {
+			resp = core.NewInvokeErrorResponse(req.ID, err)
+		} else {
+			resp = core.NewInvokeResponse(req.ID, ipc.NormalizeNilSlices(data))
+		}
+	} else if w != nil {
+		if handledResp, handled := a.handleBuiltinWindowCommand(w, req); handled {
+			resp = handledResp
+		} else {
+			resp = core.NewInvokeErrorResponse(req.ID, fmt.Errorf("unknown command %q", req.Cmd))
+		}
+	} else {
+		resp = core.NewInvokeErrorResponse(req.ID, fmt.Errorf("unknown command %q", req.Cmd))
+	}
+
+	entry, encErr := ipc.EncodeDirectResponseEntry(resp)
+	if encErr != nil {
+		return ipc.FormatDirectIPCError(method, encErr.Error())
+	}
+	return ipc.FormatDirectIPCResponse(method, entry)
 }
 
 func (w *Window) resolveIPC(resp core.InvokeResponse) {
@@ -1490,6 +1711,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	hasIPCResponseScheme := false
 	if _, overridden := objcSchemes["gouri"]; !overridden && a.ipcResponses != nil {
 		goSchemes["gouri"] = &ipcResponseSchemeHandler{
+			app:   a,
 			store: a.ipcResponses,
 			next:  goSchemes["gouri"],
 		}

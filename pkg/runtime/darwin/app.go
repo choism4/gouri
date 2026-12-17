@@ -63,6 +63,7 @@ type App struct {
 	logger             *slog.Logger
 	initScripts        []string
 	router             func(ctx context.Context, raw []byte) (evalJS string, err error)
+	directIPC          ipc.DirectIPCHandler
 	handlers           map[string]core.InvokeHandler
 	schemeHandlers     map[string]SchemeHandler
 	objcSchemeHandlers map[string]pureobjc.ID
@@ -1679,6 +1680,13 @@ func (a *App) getRouter() func(ctx context.Context, raw []byte) (string, error) 
 	r := a.router
 	a.mu.RUnlock()
 	return r
+}
+
+func (a *App) getDirectIPC() ipc.DirectIPCHandler {
+	a.mu.RLock()
+	h := a.directIPC
+	a.mu.RUnlock()
+	return h
 }
 
 var (

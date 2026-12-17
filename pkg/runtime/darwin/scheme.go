@@ -3,10 +3,12 @@
 package darwin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"mime"
+	"net/http"
 	"net/url"
 	"path"
 	"strconv"
@@ -38,6 +40,8 @@ type darwinSchemeTask struct {
 	headers     map[string]string
 	body        []byte
 	windowLabel string
+	win         *Window
+	pageURL     string
 
 	mu      sync.Mutex
 	stopped bool
@@ -71,6 +75,14 @@ func (t *darwinSchemeTask) Body() []byte {
 func (t *darwinSchemeTask) Raw() pureobjc.ID { return t.rawTask }
 
 func (t *darwinSchemeTask) Respond(statusCode int, headers map[string]string, body []byte) error {
+	return t.respond(statusCode, headers, body, !objc.IsMainThread())
+}
+
+func (t *darwinSchemeTask) respondOwned(statusCode int, headers map[string]string, body []byte) error {
+	return t.respond(statusCode, headers, body, false)
+}
+
+func (t *darwinSchemeTask) respond(statusCode int, headers map[string]string, body []byte, copyBody bool) error {
 	t.mu.Lock()
 	if t.stopped || t.done {
 		t.mu.Unlock()
@@ -79,7 +91,10 @@ func (t *darwinSchemeTask) Respond(statusCode int, headers map[string]string, bo
 	t.done = true
 	t.mu.Unlock()
 
-	bodyCopy := append([]byte(nil), body...)
+	payload := body
+	if copyBody && len(body) > 0 {
+		payload = append([]byte(nil), body...)
+	}
 	headersCopy := make(map[string]string, len(headers))
 	for k, v := range headers {
 		headersCopy[k] = v
@@ -98,8 +113,8 @@ func (t *darwinSchemeTask) Respond(statusCode int, headers map[string]string, bo
 		nsURL := objc.NSURL(t.rawURL)
 		resp := objc.NSHTTPURLResponse(nsURL, statusCode, headersCopy)
 		t.rawTask.Send(objc.Sel("didReceiveResponse:"), resp)
-		if len(bodyCopy) > 0 {
-			t.rawTask.Send(objc.Sel("didReceiveData:"), objc.NSData(bodyCopy))
+		if len(payload) > 0 {
+			t.rawTask.Send(objc.Sel("didReceiveData:"), objc.NSData(payload))
 		}
 		t.rawTask.Send(objc.Sel("didFinish"))
 	}
@@ -216,12 +231,22 @@ func ensureSchemeHandlerClass() (pureobjc.Class, error) {
 								return
 							}
 
-							var winLabel string
-							if win := lookupDragWindow(webView); win != nil {
-								winLabel = win.id
+							var win *Window
+							var winLabel, pageURL string
+							if w := lookupDragWindow(webView); w != nil {
+								win = w
+								winLabel = w.id
+								if nsURL := webView.Send(objc.Sel("URL")); nsURL != 0 {
+									pageURL = objc.GoString(nsURL.Send(objc.Sel("absoluteString")))
+								}
+								if pageURL == "" {
+									pageURL = w.getLastNavURL()
+								}
 							}
 
 							task := newDarwinSchemeTask(urlSchemeTask, winLabel)
+							task.win = win
+							task.pageURL = pageURL
 							registerSchemeTask(task)
 
 							handler.StartURLSchemeTask(task)
@@ -337,20 +362,103 @@ func goStringMapFromNSDictionary(dict pureobjc.ID) map[string]string {
 }
 
 type ipcResponseSchemeHandler struct {
-	store *ipc.ResponseStore
-	next  SchemeHandler
+	app     *App
+	store   *ipc.ResponseStore
+	next    SchemeHandler
+	mu      sync.Mutex
+	cancels map[pureobjc.ID]context.CancelFunc
 }
 
 func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 	if task == nil {
 		return
 	}
+	method := task.Method()
+	rawURL := task.URL()
+
 	if h.store != nil {
-		if status, headers, body, handled := h.store.ServeHTTPResponse(task.Method(), task.URL()); handled {
-			_ = task.Respond(status, headers, body)
+		if status, headers, body, handled := h.store.ServeHTTPResponse(method, rawURL); handled {
+			if dt, ok := task.(*darwinSchemeTask); ok {
+				_ = dt.respondOwned(status, headers, body)
+			} else {
+				_ = task.Respond(status, headers, body)
+			}
 			return
 		}
 	}
+
+	if h.app != nil && ipc.IsDirectIPCURL(rawURL) {
+		if strings.EqualFold(method, http.MethodOptions) {
+			status, headers, body := ipc.FormatDirectIPCOptions()
+			_ = task.Respond(status, headers, body)
+			return
+		}
+
+		headers := task.Headers()
+		var body []byte
+		if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead) {
+			body = task.Body()
+		}
+		var win *Window
+		var pageURL string
+		var dt *darwinSchemeTask
+		if concrete, ok := task.(*darwinSchemeTask); ok {
+			dt = concrete
+			win = concrete.win
+			pageURL = concrete.pageURL
+		}
+		winLabel := task.WindowLabel()
+		if win == nil && winLabel != "" {
+			if w, found := h.app.WindowByLabel(winLabel); found {
+				win = w
+				if pageURL == "" {
+					pageURL = w.getLastNavURL()
+				}
+			}
+		}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		rawID := task.Raw()
+		if rawID != 0 {
+			h.mu.Lock()
+			if h.cancels == nil {
+				h.cancels = make(map[pureobjc.ID]context.CancelFunc)
+			}
+			h.cancels[rawID] = cancel
+			h.mu.Unlock()
+		}
+
+		go func() {
+			defer func() {
+				cancel()
+				if rawID != 0 {
+					h.mu.Lock()
+					delete(h.cancels, rawID)
+					h.mu.Unlock()
+				}
+			}()
+
+			origin, effPageURL := ipc.ResolveSchemeCallerOrigin(headers, pageURL)
+			var status int
+			var respHeaders map[string]string
+			var respBody []byte
+			if win != nil {
+				status, respHeaders, respBody = win.handleDirectIPCRequest(ctx, method, rawURL, headers, body, origin, effPageURL)
+			} else {
+				status, respHeaders, respBody = h.app.handleDirectIPCRequest(ctx, winLabel, method, rawURL, headers, body, origin, effPageURL)
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			if dt != nil {
+				_ = dt.respondOwned(status, respHeaders, respBody)
+			} else {
+				_ = task.Respond(status, respHeaders, respBody)
+			}
+		}()
+		return
+	}
+
 	if h.next != nil {
 		h.next.StartURLSchemeTask(task)
 		return
@@ -364,6 +472,17 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 }
 
 func (h *ipcResponseSchemeHandler) StopURLSchemeTask(task SchemeTask) {
+	if task != nil {
+		if rawID := task.Raw(); rawID != 0 {
+			h.mu.Lock()
+			cancel := h.cancels[rawID]
+			delete(h.cancels, rawID)
+			h.mu.Unlock()
+			if cancel != nil {
+				cancel()
+			}
+		}
+	}
 	if h.next != nil {
 		h.next.StopURLSchemeTask(task)
 	}

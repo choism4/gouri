@@ -82,6 +82,178 @@
     return hasAny ? out : null;
   }
 
+  var DIRECT_IPC_MAX_URL = 4096;
+
+  function isMainThreadOnlyCmd(cmd) {
+    return (
+      cmd === "plugin:window|start_dragging" ||
+      cmd === "__gouri_internal_start_dragging" ||
+      cmd === "plugin:window|toggle_maximize" ||
+      cmd === "plugin:window|internal_toggle_maximize" ||
+      cmd === "__gouri_internal_toggle_maximize"
+    );
+  }
+
+  function resolveDirectIPCBase() {
+    var cur = global.__GOURI_INTERNALS__;
+    if (cur && cur.directIPC === false) {
+      return null;
+    }
+    if (cur && typeof cur.ipcBase === "string") {
+      return cur.ipcBase.length > 0 ? cur.ipcBase.replace(/\/+$/, "") : null;
+    }
+    var loc = global.location;
+    if (!loc) {
+      return null;
+    }
+    if (loc.protocol === "gouri:" && loc.host) {
+      return "gouri://" + loc.host + "/__ipc__";
+    }
+    if (
+      (loc.protocol === "http:" || loc.protocol === "https:") &&
+      typeof loc.hostname === "string"
+    ) {
+      var host = loc.hostname.toLowerCase();
+      if (host === "gouri.localhost") {
+        return loc.origin + "/__ipc__";
+      }
+      if (
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host === "[::1]" ||
+        host === "::1"
+      ) {
+        return "gouri://__ipc__";
+      }
+    }
+    return null;
+  }
+
+  function buildDirectIPCURL(cmd, args, options, id, windowLabel) {
+    if (typeof cmd !== "string" || cmd.length === 0) {
+      return null;
+    }
+    if (isMainThreadOnlyCmd(cmd)) {
+      return null;
+    }
+    if (args instanceof ArrayBuffer || ArrayBuffer.isView(args)) {
+      return null;
+    }
+    if (options && typeof options === "object" && (options.headers || options.signal)) {
+      return null;
+    }
+    var base = resolveDirectIPCBase();
+    if (!base) {
+      return null;
+    }
+    var url = base + "/" + encodeURIComponent(cmd);
+    var sep = "?";
+    if (id) {
+      url += sep + "id=" + encodeURIComponent(id);
+      sep = "&";
+    }
+    if (windowLabel) {
+      url += sep + "w=" + encodeURIComponent(windowLabel);
+      sep = "&";
+    }
+    if (args !== undefined) {
+      var jsonArgs;
+      try {
+        jsonArgs = JSON.stringify(args);
+      } catch (_) {
+        return null;
+      }
+      if (jsonArgs !== undefined) {
+        url += sep + "a=" + encodeURIComponent(jsonArgs);
+      }
+    }
+    if (url.length > DIRECT_IPC_MAX_URL) {
+      return null;
+    }
+    return url;
+  }
+
+  function parseIPCResponse(res) {
+    var getHdr = res && res.headers && typeof res.headers.get === "function"
+      ? function (name) { return res.headers.get(name); }
+      : function () { return null; };
+    if (getHdr("X-Gouri-IPC-Status") === "err") {
+      return res.text().then(function (msg) {
+        throw new Error(msg || "ERR_UNKNOWN: IPC call failed");
+      });
+    }
+    if (!res || !res.ok) {
+      throw new Error("ERR_IPC_FETCH: HTTP " + (res ? res.status : 0));
+    }
+    if (getHdr("X-Gouri-IPC-Envelope") === "1") {
+      return res.json().then(function (env) {
+        if (!env || !env.ok) {
+          throw new Error((env && env.error) || "ERR_UNKNOWN: IPC call failed");
+        }
+        return decodeResult(env.data);
+      });
+    }
+    if (getHdr("X-Gouri-IPC-Binary") === "1") {
+      return res.arrayBuffer();
+    }
+    var ct = String(getHdr("Content-Type") || "").toLowerCase();
+    if (ct.indexOf("application/json") !== -1) {
+      return res.json().then(function (val) {
+        return decodeResult(val);
+      });
+    }
+    return res.arrayBuffer();
+  }
+
+  function invokeDirectFetch(cmd, args, options, id, windowLabel, fallbackFn) {
+    var url = buildDirectIPCURL(cmd, args, options, id, windowLabel);
+    if (!url) {
+      return fallbackFn();
+    }
+    var fetchFn = typeof global.fetch === "function"
+      ? global.fetch.bind(global)
+      : (typeof fetch === "function" ? fetch : null);
+    if (!fetchFn) {
+      return fallbackFn();
+    }
+    var fetchPromise;
+    try {
+      fetchPromise = fetchFn(url);
+    } catch (_) {
+      return fallbackFn();
+    }
+    return fetchPromise.then(function (res) {
+      var getHdr = res && res.headers && typeof res.headers.get === "function"
+        ? function (name) { return res.headers.get(name); }
+        : function () { return null; };
+      if (!getHdr("X-Gouri-IPC-Status")) {
+        return { __gouriFallback__: true };
+      }
+      return parseIPCResponse(res).then(function (val) {
+        var resolved = val === undefined ? null : val;
+        var cur = global.__GOURI_INTERNALS__;
+        if (cur && typeof cur.onResolve === "function") {
+          cur.onResolve({ id: id, ok: true, data: resolved });
+        }
+        return { __gouriFallback__: false, value: resolved };
+      }, function (err) {
+        var e = err instanceof Error ? err : new Error(String(err));
+        var cur = global.__GOURI_INTERNALS__;
+        if (cur && typeof cur.onResolve === "function") {
+          cur.onResolve({ id: id, ok: false, error: e.message });
+        }
+        throw e;
+      });
+    }, function () {
+      return { __gouriFallback__: true };
+    }).then(function (outcome) {
+      if (outcome && outcome.__gouriFallback__) {
+        return fallbackFn();
+      }
+      return outcome.value;
+    });
+  }
+
   function buildIPCResURL(token) {
     var cur = global.__GOURI_INTERNALS__;
     if (cur && typeof cur.ipcResBase === "string" && cur.ipcResBase.length > 0) {
@@ -136,51 +308,56 @@
         );
       }
 
-      var webkit = global.webkit;
-      var postMessage =
-        webkit &&
-        webkit.messageHandlers &&
-        webkit.messageHandlers.gouri &&
-        webkit.messageHandlers.gouri.postMessage;
-
-      if (typeof postMessage !== "function") {
-        return Promise.reject(
-          new Error("ERR_IPC_UNAVAILABLE: window.webkit.messageHandlers.gouri is not available")
-        );
-      }
-
       var id = "req_" + (++seq);
-      return new Promise(function (resolve, reject) {
-        pending.set(id, { resolve: resolve, reject: reject });
-        try {
-          var message = {
-            id: id,
-            cmd: cmd,
-            windowLabel: internals.currentWindowLabel(),
-          };
-          if (args instanceof ArrayBuffer) {
-            message.args = { __gouri_raw_b64__: encodeBytesBase64(new Uint8Array(args)) };
-          } else if (ArrayBuffer.isView(args)) {
-            message.args = {
-              __gouri_raw_b64__: encodeBytesBase64(
-                new Uint8Array(args.buffer, args.byteOffset, args.byteLength)
-              ),
-            };
-          } else if (args !== undefined) {
-            message.args = args;
-          }
-          if (options && typeof options === "object" && options.headers) {
-            var hdrs = normalizeHeaders(options.headers);
-            if (hdrs) {
-              message.headers = hdrs;
-            }
-          }
-          webkit.messageHandlers.gouri.postMessage(JSON.stringify(message));
-        } catch (err) {
-          pending.delete(id);
-          reject(err instanceof Error ? err : new Error(String(err)));
+      var windowLabel = internals.currentWindowLabel();
+      var postFallback = function () {
+        var webkit = global.webkit;
+        var postMessage =
+          webkit &&
+          webkit.messageHandlers &&
+          webkit.messageHandlers.gouri &&
+          webkit.messageHandlers.gouri.postMessage;
+
+        if (typeof postMessage !== "function") {
+          return Promise.reject(
+            new Error("ERR_IPC_UNAVAILABLE: window.webkit.messageHandlers.gouri is not available")
+          );
         }
-      });
+
+        return new Promise(function (resolve, reject) {
+          pending.set(id, { resolve: resolve, reject: reject });
+          try {
+            var message = {
+              id: id,
+              cmd: cmd,
+              windowLabel: windowLabel,
+            };
+            if (args instanceof ArrayBuffer) {
+              message.args = { __gouri_raw_b64__: encodeBytesBase64(new Uint8Array(args)) };
+            } else if (ArrayBuffer.isView(args)) {
+              message.args = {
+                __gouri_raw_b64__: encodeBytesBase64(
+                  new Uint8Array(args.buffer, args.byteOffset, args.byteLength)
+                ),
+              };
+            } else if (args !== undefined) {
+              message.args = args;
+            }
+            if (options && typeof options === "object" && options.headers) {
+              var hdrs = normalizeHeaders(options.headers);
+              if (hdrs) {
+                message.headers = hdrs;
+              }
+            }
+            webkit.messageHandlers.gouri.postMessage(JSON.stringify(message));
+          } catch (err) {
+            pending.delete(id);
+            reject(err instanceof Error ? err : new Error(String(err)));
+          }
+        });
+      };
+
+      return invokeDirectFetch(cmd, args, options, id, windowLabel, postFallback);
     },
 
     resolve: function resolve(resp) {
@@ -217,32 +394,7 @@
       }
       var url = buildIPCResURL(token);
       fetchFn(url).then(function (res) {
-        if (!res || !res.ok) {
-          throw new Error("ERR_IPC_FETCH: HTTP " + (res ? res.status : 0));
-        }
-        var getHdr = res.headers && typeof res.headers.get === "function"
-          ? function (name) { return res.headers.get(name); }
-          : function () { return null; };
-        if (getHdr("X-Gouri-IPC-Status") === "err") {
-          return res.text().then(function (msg) {
-            throw new Error(msg || "ERR_UNKNOWN: IPC call failed");
-          });
-        }
-        if (getHdr("X-Gouri-IPC-Envelope") === "1") {
-          return res.json().then(function (env) {
-            if (!env || !env.ok) {
-              throw new Error((env && env.error) || "ERR_UNKNOWN: IPC call failed");
-            }
-            return decodeResult(env.data);
-          });
-        }
-        var ct = String(getHdr("Content-Type") || "").toLowerCase();
-        if (ct.indexOf("application/json") !== -1) {
-          return res.json().then(function (val) {
-            return decodeResult(val);
-          });
-        }
-        return res.arrayBuffer();
+        return parseIPCResponse(res);
       }).then(function (val) {
         var resolved = val === undefined ? null : val;
         entry.resolve(resolved);
