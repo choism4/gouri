@@ -78,6 +78,7 @@ type App struct {
 	onWebContentProcessTerminate func(label string)
 	ipcPolicy                    *ipc.IPCPolicy
 	ipcResponses                 *ipc.ResponseStore
+	directInflight               *ipc.DirectInflightTracker
 }
 
 // NewApp creates a new Linux Gouri runtime App and dynamically loads the GTK3
@@ -94,6 +95,7 @@ func NewApp(opts ...Option) (*App, error) {
 		handlers:       make(map[string]core.InvokeHandler),
 		schemeHandlers: make(map[string]SchemeHandler),
 		ipcResponses:   ipc.NewResponseStore(),
+		directInflight: ipc.NewDirectInflightTracker(ipc.DefaultDirectInflightGrace),
 		quitCh:         make(chan struct{}),
 	}
 	for _, opt := range opts {

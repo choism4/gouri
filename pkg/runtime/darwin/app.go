@@ -93,6 +93,7 @@ type App struct {
 	highRefreshRate              bool
 	ipcPolicy                    *ipc.IPCPolicy
 	ipcResponses                 *ipc.ResponseStore
+	directInflight               *ipc.DirectInflightTracker
 
 	running  atomic.Bool
 	quitOnce sync.Once
@@ -125,6 +126,7 @@ func NewApp(opts ...Option) (*App, error) {
 		schemeHandlers:     make(map[string]SchemeHandler),
 		objcSchemeHandlers: make(map[string]pureobjc.ID),
 		ipcResponses:       ipc.NewResponseStore(),
+		directInflight:     ipc.NewDirectInflightTracker(ipc.DefaultDirectInflightGrace),
 		quitCh:             make(chan struct{}),
 	}
 	for _, opt := range opts {

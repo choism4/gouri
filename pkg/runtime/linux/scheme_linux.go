@@ -294,9 +294,14 @@ func (t *linuxSchemeTask) respond(statusCode int, headers map[string]string, bod
 	return nil
 }
 
+type linuxDirectTaskHandle struct {
+	cancel context.CancelFunc
+	call   *ipc.DirectInflightCall
+}
+
 func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
 	var cancelMu sync.Mutex
-	cancels := make(map[uintptr]context.CancelFunc)
+	cancels := make(map[uintptr]linuxDirectTaskHandle)
 	return &ipcResponseSchemeHandler{
 		store: a.ipcResponses,
 		direct: func(task SchemeTask) bool {
@@ -335,10 +340,19 @@ func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
 			}
 
 			ctx, cancel := context.WithCancel(context.Background())
+			var inflightCall *ipc.DirectInflightCall
+			if a.directInflight != nil && win != nil {
+				if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
+					inflightCall = a.directInflight.Begin(win.id, reqIDMeta, cmdMeta, cancel)
+				}
+			}
 			rawID := task.Raw()
 			if rawID != 0 {
 				cancelMu.Lock()
-				cancels[rawID] = cancel
+				cancels[rawID] = linuxDirectTaskHandle{
+					cancel: cancel,
+					call:   inflightCall,
+				}
 				cancelMu.Unlock()
 			}
 
@@ -353,17 +367,22 @@ func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
 				}()
 
 				origin, effPageURL := ipc.ResolveSchemeCallerOrigin(headers, pageURL)
-				var status int
-				var respHdrs map[string]string
-				var respBody []byte
+				var entry ipc.ResponseEntry
 				if win != nil {
-					status, respHdrs, respBody = win.handleDirectIPCRequest(ctx, method, rawURL, headers, body, origin, effPageURL)
+					entry = win.handleDirectIPCEntry(ctx, method, rawURL, headers, body, origin, effPageURL)
 				} else {
-					status, respHdrs, respBody = a.handleDirectIPCRequest(ctx, winLabel, method, rawURL, headers, body, origin, effPageURL)
+					entry = a.handleDirectIPCEntry(ctx, winLabel, method, rawURL, headers, body, origin, effPageURL)
+				}
+				if inflightCall != nil {
+					if !a.directInflight.Complete(inflightCall, entry) {
+						task.Fail(context.Canceled)
+						return
+					}
 				}
 				if ctx.Err() != nil {
 					return
 				}
+				status, respHdrs, respBody := ipc.FormatDirectIPCResponse(method, entry)
 				if lt != nil {
 					_ = lt.respondOwned(status, respHdrs, respBody)
 				} else {
@@ -378,11 +397,15 @@ func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
 			}
 			if rawID := task.Raw(); rawID != 0 {
 				cancelMu.Lock()
-				cancel := cancels[rawID]
+				handle, ok := cancels[rawID]
 				delete(cancels, rawID)
 				cancelMu.Unlock()
-				if cancel != nil {
-					cancel()
+				if ok {
+					if handle.call != nil && a != nil && a.directInflight != nil {
+						a.directInflight.Abort(handle.call)
+					} else if handle.cancel != nil {
+						handle.cancel()
+					}
 				}
 			}
 		},

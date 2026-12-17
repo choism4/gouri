@@ -85,6 +85,7 @@ type App struct {
 	useDirectComposition         bool
 	ipcPolicy                    *ipc.IPCPolicy
 	ipcResponses                 *ipc.ResponseStore
+	directInflight               *ipc.DirectInflightTracker
 
 	running      atomic.Bool
 	quitOnce     sync.Once
@@ -114,6 +115,7 @@ func NewApp(opts ...Option) (*App, error) {
 		handlers:       make(map[string]core.InvokeHandler),
 		schemeHandlers: make(map[string]SchemeHandler),
 		ipcResponses:   ipc.NewResponseStore(),
+		directInflight: ipc.NewDirectInflightTracker(ipc.DefaultDirectInflightGrace),
 		quitCh:         make(chan struct{}),
 	}
 	a.dispatcher = newWinMainDispatcher(a.postDispatchWakeup)

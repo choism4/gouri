@@ -361,12 +361,17 @@ func goStringMapFromNSDictionary(dict pureobjc.ID) map[string]string {
 	return out
 }
 
+type directSchemeTaskHandle struct {
+	cancel context.CancelFunc
+	call   *ipc.DirectInflightCall
+}
+
 type ipcResponseSchemeHandler struct {
 	app     *App
 	store   *ipc.ResponseStore
 	next    SchemeHandler
 	mu      sync.Mutex
-	cancels map[pureobjc.ID]context.CancelFunc
+	cancels map[pureobjc.ID]directSchemeTaskHandle
 }
 
 func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
@@ -418,13 +423,22 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 		}
 
 		ctx, cancel := context.WithCancel(context.Background())
+		var inflightCall *ipc.DirectInflightCall
+		if h.app.directInflight != nil && win != nil {
+			if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
+				inflightCall = h.app.directInflight.Begin(win.id, reqIDMeta, cmdMeta, cancel)
+			}
+		}
 		rawID := task.Raw()
 		if rawID != 0 {
 			h.mu.Lock()
 			if h.cancels == nil {
-				h.cancels = make(map[pureobjc.ID]context.CancelFunc)
+				h.cancels = make(map[pureobjc.ID]directSchemeTaskHandle)
 			}
-			h.cancels[rawID] = cancel
+			h.cancels[rawID] = directSchemeTaskHandle{
+				cancel: cancel,
+				call:   inflightCall,
+			}
 			h.mu.Unlock()
 		}
 
@@ -439,17 +453,22 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 			}()
 
 			origin, effPageURL := ipc.ResolveSchemeCallerOrigin(headers, pageURL)
-			var status int
-			var respHeaders map[string]string
-			var respBody []byte
+			var entry ipc.ResponseEntry
 			if win != nil {
-				status, respHeaders, respBody = win.handleDirectIPCRequest(ctx, method, rawURL, headers, body, origin, effPageURL)
+				entry = win.handleDirectIPCEntry(ctx, method, rawURL, headers, body, origin, effPageURL)
 			} else {
-				status, respHeaders, respBody = h.app.handleDirectIPCRequest(ctx, winLabel, method, rawURL, headers, body, origin, effPageURL)
+				entry = h.app.handleDirectIPCEntry(ctx, winLabel, method, rawURL, headers, body, origin, effPageURL)
+			}
+			if inflightCall != nil {
+				if !h.app.directInflight.Complete(inflightCall, entry) {
+					task.Fail(context.Canceled)
+					return
+				}
 			}
 			if ctx.Err() != nil {
 				return
 			}
+			status, respHeaders, respBody := ipc.FormatDirectIPCResponse(method, entry)
 			if dt != nil {
 				_ = dt.respondOwned(status, respHeaders, respBody)
 			} else {
@@ -475,11 +494,15 @@ func (h *ipcResponseSchemeHandler) StopURLSchemeTask(task SchemeTask) {
 	if task != nil {
 		if rawID := task.Raw(); rawID != 0 {
 			h.mu.Lock()
-			cancel := h.cancels[rawID]
+			handle, ok := h.cancels[rawID]
 			delete(h.cancels, rawID)
 			h.mu.Unlock()
-			if cancel != nil {
-				cancel()
+			if ok {
+				if handle.call != nil && h.app != nil && h.app.directInflight != nil {
+					h.app.directInflight.Abort(handle.call)
+				} else if handle.cancel != nil {
+					handle.cancel()
+				}
 			}
 		}
 	}
