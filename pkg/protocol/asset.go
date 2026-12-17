@@ -24,12 +24,21 @@ type AssetScope interface {
 // ".." components or not allowed by the scope get 403, like
 // tauri::protocol::asset.
 type AssetHandler struct {
-	scope AssetScope
+	scope    AssetScope
+	rangeCfg RangeConfig
 }
 
 // NewAssetHandler returns an asset protocol handler restricted to scope.
 func NewAssetHandler(scope AssetScope) *AssetHandler {
 	return &AssetHandler{scope: scope}
+}
+
+// WithRangeConfig configures byte-range chunk caps and read buffering on h.
+func (h *AssetHandler) WithRangeConfig(cfg RangeConfig) *AssetHandler {
+	if h != nil {
+		h.rangeCfg = cfg
+	}
+	return h
 }
 
 // Handle serves one asset protocol request (GET/HEAD with Range support).
@@ -78,7 +87,7 @@ func (h *AssetHandler) handle(method, rawURL string, reqHeaders map[string]strin
 	if !info.Mode().IsRegular() {
 		return textResponse(http.StatusNotFound, "")
 	}
-	return serveLocalFileResponse(path, info.Size(), method, reqHeaders)
+	return ServeLocalFileRange(path, info.Size(), method, reqHeaders, h.rangeCfg)
 }
 
 // assetPathFromURL extracts the file path of an asset protocol URL. Both the

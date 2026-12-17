@@ -116,12 +116,13 @@ func registerSchemeOnWebContext(l *nativeLibs, scheme string, handler SchemeHand
 }
 
 type linuxSchemeTask struct {
-	libs    *nativeLibs
-	rawReq  uintptr
-	rawURL  string
-	method  string
-	headers map[string]string
-	body    []byte
+	libs        *nativeLibs
+	rawReq      uintptr
+	rawURL      string
+	method      string
+	headers     map[string]string
+	body        []byte
+	windowLabel string
 
 	mu   sync.Mutex
 	done bool
@@ -136,6 +137,17 @@ func newLinuxSchemeTask(rawReq uintptr) *linuxSchemeTask {
 	if l.webkitURISchemeRequestGetHTTPMethod != nil {
 		if m := strings.TrimSpace(l.webkitURISchemeRequestGetHTTPMethod(rawReq)); m != "" {
 			method = m
+		}
+	}
+
+	var windowLabel string
+	if l.webkitURISchemeRequestGetWebView != nil {
+		if wv := l.webkitURISchemeRequestGetWebView(rawReq); wv != 0 {
+			windowRegistryMu.RLock()
+			if win := windowByWebView[wv]; win != nil {
+				windowLabel = win.id
+			}
+			windowRegistryMu.RUnlock()
 		}
 	}
 
@@ -156,12 +168,13 @@ func newLinuxSchemeTask(rawReq uintptr) *linuxSchemeTask {
 	}
 
 	return &linuxSchemeTask{
-		libs:    l,
-		rawReq:  rawReq,
-		rawURL:  rawURL,
-		method:  method,
-		headers: headers,
-		body:    body,
+		libs:        l,
+		rawReq:      rawReq,
+		rawURL:      rawURL,
+		method:      method,
+		headers:     headers,
+		body:        body,
+		windowLabel: windowLabel,
 	}
 }
 
@@ -205,9 +218,10 @@ func readGInputStream(l *nativeLibs, stream uintptr, maxBytes int) []byte {
 	return out
 }
 
-func (t *linuxSchemeTask) URL() string    { return t.rawURL }
-func (t *linuxSchemeTask) Method() string { return t.method }
-func (t *linuxSchemeTask) Raw() uintptr   { return t.rawReq }
+func (t *linuxSchemeTask) URL() string         { return t.rawURL }
+func (t *linuxSchemeTask) Method() string      { return t.method }
+func (t *linuxSchemeTask) WindowLabel() string { return t.windowLabel }
+func (t *linuxSchemeTask) Raw() uintptr        { return t.rawReq }
 
 func (t *linuxSchemeTask) Headers() map[string]string {
 	if len(t.headers) == 0 {

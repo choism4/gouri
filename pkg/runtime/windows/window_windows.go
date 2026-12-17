@@ -22,7 +22,11 @@ import (
 // ErrWindowClosed is returned when operating on a closed Window.
 var ErrWindowClosed = errors.New("windows: window is closed")
 
-var _ core.Window = (*Window)(nil)
+var (
+	_ core.Window               = (*Window)(nil)
+	_ core.NativeWindowProvider = (*Window)(nil)
+	_ core.WindowReloader       = (*Window)(nil)
+)
 
 // Window implements core.Window backed by a Win32 HWND + WebView2 controller.
 type Window struct {
@@ -37,10 +41,13 @@ type Window struct {
 	minHeight  int
 	minLogical bool
 	// dragDropEnabled is fixed at creation (Tauri dragDropEnabled).
-	dragDropEnabled bool
-	wantVis    bool
-	userAgent  string
-	disableIPC bool
+	dragDropEnabled      bool
+	transparent          bool
+	backgroundColor      string
+	useDirectComposition bool
+	wantVis              bool
+	userAgent            string
+	disableIPC           bool
 
 	mu                sync.Mutex
 	closed            bool
@@ -62,6 +69,11 @@ type Window struct {
 	savedRect         RECT
 	hwnd              uintptr
 	controller        *ICoreWebView2Controller
+	compController    *ICoreWebView2CompositionController
+	dcompDevice       *IDCompositionDevice
+	dcompTarget       *IDCompositionTarget
+	dcompRootVisual   *IDCompositionVisual
+	dcompWebVisual    *IDCompositionVisual
 	webView           *ICoreWebView2
 	msgToken          EventRegistrationToken
 	resToken          EventRegistrationToken
@@ -100,6 +112,182 @@ func (w *Window) HWND() uintptr {
 		return 0
 	}
 	return w.hwnd
+}
+
+// NativeHandle implements core.NativeWindowProvider, returning the top-level HWND (0 if closed).
+func (w *Window) NativeHandle() uintptr {
+	return w.HWND()
+}
+
+// WebViewHWND returns the WebView2 child host HWND (Chrome_WidgetWin_0) when
+// present under the top-level window, falling back to the top-level HWND.
+func (w *Window) WebViewHWND() uintptr {
+	hwnd := w.HWND()
+	if hwnd == 0 {
+		return 0
+	}
+	var child uintptr
+	w.app.dispatchMainSync(func() {
+		cls := utf16Ptr("Chrome_WidgetWin_0")
+		child, _, _ = procFindWindowExW.Call(hwnd, 0, uintptr(unsafe.Pointer(cls)), 0)
+		runtime.KeepAlive(cls)
+	})
+	if child != 0 {
+		return child
+	}
+	return hwnd
+}
+
+// AttachChildView reparents childHWND into this window and sets its Z-order
+// above or below sibling child windows (with WS_CLIPSIBLINGS enabled).
+func (w *Window) AttachChildView(childHWND uintptr, zOrder core.NativeZOrder) error {
+	if childHWND == 0 {
+		return errors.New("windows: child HWND must not be zero")
+	}
+	hwnd := w.HWND()
+	if hwnd == 0 {
+		return ErrWindowClosed
+	}
+	w.app.dispatchMainSync(func() {
+		style := getWindowLongStyle(childHWND)
+		if style&WS_CLIPSIBLINGS == 0 {
+			setWindowLongStyle(childHWND, style|WS_CLIPSIBLINGS)
+		}
+		_, _, _ = procSetParent.Call(childHWND, hwnd)
+		insertAfter := HWND_TOP
+		if zOrder == core.NativeZOrderBelow {
+			insertAfter = HWND_BOTTOM
+		}
+		_, _, _ = procSetWindowPos.Call(childHWND, insertAfter, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_FRAMECHANGED)
+	})
+	return nil
+}
+
+// DetachChildView detaches childHWND from this window on the UI main thread.
+func (w *Window) DetachChildView(childHWND uintptr) error {
+	if childHWND == 0 {
+		return errors.New("windows: child HWND must not be zero")
+	}
+	if w.HWND() == 0 {
+		return ErrWindowClosed
+	}
+	w.app.dispatchMainSync(func() {
+		_, _, _ = procSetParent.Call(childHWND, 0)
+	})
+	return nil
+}
+
+// CompositionDevice returns the IDCompositionDevice* (as uintptr) if DirectComposition is active.
+func (w *Window) CompositionDevice() uintptr {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.dcompDevice == nil {
+		return 0
+	}
+	return uintptr(unsafe.Pointer(w.dcompDevice))
+}
+
+// CompositionRootVisual returns the root IDCompositionVisual* (as uintptr) if DirectComposition is active.
+func (w *Window) CompositionRootVisual() uintptr {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.dcompRootVisual == nil {
+		return 0
+	}
+	return uintptr(unsafe.Pointer(w.dcompRootVisual))
+}
+
+// CompositionWebViewVisual returns the WebView2 IDCompositionVisual* (as uintptr) if DirectComposition is active.
+func (w *Window) CompositionWebViewVisual() uintptr {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.dcompWebVisual == nil {
+		return 0
+	}
+	return uintptr(unsafe.Pointer(w.dcompWebVisual))
+}
+
+// AttachCompositionVisual inserts a caller-owned IDCompositionVisual* below or above
+// the WebView2 visual in this window's DirectComposition tree and commits the device.
+func (w *Window) AttachCompositionVisual(visual uintptr, zOrder core.NativeZOrder) error {
+	if visual == 0 {
+		return errors.New("windows: composition visual must not be zero")
+	}
+	var opErr error
+	w.app.dispatchMainSync(func() {
+		w.mu.Lock()
+		root := w.dcompRootVisual
+		wvVis := w.dcompWebVisual
+		dev := w.dcompDevice
+		closed := w.closed
+		w.mu.Unlock()
+		if closed {
+			opErr = ErrWindowClosed
+			return
+		}
+		if root == nil || dev == nil {
+			opErr = errors.New("windows: DirectComposition is not active on this window")
+			return
+		}
+		insertAbove := zOrder != core.NativeZOrderBelow
+		var ref uintptr
+		if wvVis != nil {
+			ref = uintptr(unsafe.Pointer(wvVis))
+		}
+		if err := root.AddVisual(visual, insertAbove, ref); err != nil {
+			opErr = err
+			return
+		}
+		opErr = dev.Commit()
+	})
+	return opErr
+}
+
+// CommitComposition commits pending DirectComposition visual tree changes.
+func (w *Window) CommitComposition() error {
+	var opErr error
+	w.app.dispatchMainSync(func() {
+		w.mu.Lock()
+		dev := w.dcompDevice
+		closed := w.closed
+		w.mu.Unlock()
+		if closed {
+			opErr = ErrWindowClosed
+			return
+		}
+		if dev == nil {
+			opErr = errors.New("windows: DirectComposition is not active on this window")
+			return
+		}
+		opErr = dev.Commit()
+	})
+	return opErr
+}
+
+// Reload reloads the active document inside WebView2.
+func (w *Window) Reload() error {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	wv := w.webView
+	w.mu.Unlock()
+	if wv == nil {
+		return nil
+	}
+	w.app.dispatchMainAsync(func() {
+		w.mu.Lock()
+		if w.closed || w.webView != wv {
+			w.mu.Unlock()
+			return
+		}
+		w.mu.Unlock()
+		if err := wv.Reload(); err != nil {
+			w.app.logger.Error("webview2_reload_failed", "window", w.id, "error", err.Error())
+		}
+	})
+	return nil
 }
 
 // SetTitle updates the Win32 window title on the main thread.
@@ -907,6 +1095,11 @@ func (w *Window) LoadHTML(html, _ string) error {
 type windowCOMResources struct {
 	hwnd             uintptr
 	ctrl             *ICoreWebView2Controller
+	compCtrl         *ICoreWebView2CompositionController
+	dcompDevice      *IDCompositionDevice
+	dcompTarget      *IDCompositionTarget
+	dcompRootVisual  *IDCompositionVisual
+	dcompWebVisual   *IDCompositionVisual
 	wv               *ICoreWebView2
 	msgTok           EventRegistrationToken
 	resTok           EventRegistrationToken
@@ -931,6 +1124,11 @@ func (w *Window) emitDestroyed() {
 		return
 	}
 	if w.app != nil {
+		if cb := w.app.getOnWindowDestroyed(); cb != nil {
+			callVoidCallbackSafe(w.app.Logger(), "on_window_destroyed_panic", func() {
+				cb(w.id)
+			})
+		}
 		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
 	}
 }
@@ -989,9 +1187,14 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	}
 	w.closed = true
 	res = windowCOMResources{
-		hwnd:        w.hwnd,
-		ctrl:        w.controller,
-		wv:          w.webView,
+		hwnd:            w.hwnd,
+		ctrl:            w.controller,
+		compCtrl:        w.compController,
+		dcompDevice:     w.dcompDevice,
+		dcompTarget:     w.dcompTarget,
+		dcompRootVisual: w.dcompRootVisual,
+		dcompWebVisual:  w.dcompWebVisual,
+		wv:              w.webView,
 		msgTok:      w.msgToken,
 		resTok:      w.resToken,
 		navTok:      w.navToken,
@@ -1011,6 +1214,11 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	}
 	w.hwnd = 0
 	w.controller = nil
+	w.compController = nil
+	w.dcompDevice = nil
+	w.dcompTarget = nil
+	w.dcompRootVisual = nil
+	w.dcompWebVisual = nil
 	w.webView = nil
 	w.msgHandlerPtr = 0
 	w.resHandlerPtr = 0
@@ -1087,9 +1295,25 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 	if res.closeReqH != 0 {
 		comRelease(ptrFromUintptr(res.closeReqH))
 	}
+	if res.compCtrl != nil {
+		_ = res.compCtrl.PutRootVisualTarget(0)
+		res.compCtrl.Release()
+	}
 	if res.ctrl != nil {
 		_ = res.ctrl.Close()
 		res.ctrl.Release()
+	}
+	if res.dcompWebVisual != nil {
+		res.dcompWebVisual.Release()
+	}
+	if res.dcompRootVisual != nil {
+		res.dcompRootVisual.Release()
+	}
+	if res.dcompTarget != nil {
+		res.dcompTarget.Release()
+	}
+	if res.dcompDevice != nil {
+		res.dcompDevice.Release()
 	}
 	if res.hwnd != 0 {
 		hwndRegistryMu.Lock()
@@ -1115,7 +1339,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		Maximizable: opts.IsMaximizable(),
 		Minimizable: opts.IsMinimizable(),
 	}
-	style = ComputeChromeStyle(style, chrome)
+	style = ComputeChromeStyle(style, chrome) | WS_CLIPCHILDREN
 	screenW, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
 	screenH, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
 	exStyle, _, _ := ComputeCreateWindowParams(a.smokeTest, opts.Width, opts.Height, int(screenW), int(screenH))
@@ -1175,13 +1399,16 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		minHeight:  opts.MinHeight,
 		minLogical: true,
 		// Tauri dragDropEnabled (default true): OS file drops become tauri://drag-*.
-		dragDropEnabled: opts.IsDragDropEnabled(),
-		wantVis:    opts.IsVisible(),
-		userAgent:  ua,
-		disableIPC: opts.DisableIPC,
-		chrome:     chrome,
-		closable:   true,
-		hwnd:       hwnd,
+		dragDropEnabled:      opts.IsDragDropEnabled(),
+		transparent:          opts.Transparent,
+		backgroundColor:      strings.TrimSpace(opts.BackgroundColor),
+		useDirectComposition: a.useDirectComposition,
+		wantVis:              opts.IsVisible(),
+		userAgent:            ua,
+		disableIPC:           opts.DisableIPC,
+		chrome:               chrome,
+		closable:             true,
+		hwnd:                 hwnd,
 	}
 
 	hwndRegistryMu.Lock()
@@ -1224,6 +1451,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			_, _, _ = procShowWindow.Call(hwnd, SW_SHOWNORMAL)
 		}
 		_, _, _ = procUpdateWindow.Call(hwnd)
+		if opts.Fullscreen {
+			_ = w.SetFullscreen(true)
+		}
 	}
 
 	a.ensureWebView2EnvironmentOnMain(func(env *ICoreWebView2Environment, err error) {
@@ -1273,6 +1503,12 @@ func (w *Window) initWebView2ControllerOnMain(env *ICoreWebView2Environment) {
 		)
 	}
 
+	if w.useDirectComposition {
+		if w.tryInitDirectCompositionControllerOnMain(env, hwnd) {
+			return
+		}
+	}
+
 	handler := newControllerCompletedHandler(func(hr uintptr, ctrl *ICoreWebView2Controller) {
 		if !SucceededHRESULT(hr) || ctrl == nil {
 			sessID, hasSess := getCurrentSessionID()
@@ -1311,6 +1547,141 @@ func (w *Window) initWebView2ControllerOnMain(env *ICoreWebView2Environment) {
 			w.app.setRunErr(err)
 			w.app.Quit()
 		}
+	}
+}
+
+func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Environment, hwnd uintptr) bool {
+	env3, err := env.QueryInterface3()
+	if err != nil || env3 == nil {
+		return false
+	}
+	defer env3.Release()
+
+	dev, err := createDCompositionDevice()
+	if err != nil {
+		w.app.logger.Warn("windows_dcomp_unavailable", "window", w.id, "error", err.Error())
+		return false
+	}
+	target, err := dev.CreateTargetForHwnd(hwnd, true)
+	if err != nil {
+		dev.Release()
+		w.app.logger.Warn("windows_dcomp_target_failed", "window", w.id, "error", err.Error())
+		return false
+	}
+	rootVis, err := dev.CreateVisual()
+	if err != nil {
+		target.Release()
+		dev.Release()
+		return false
+	}
+	wvVis, err := dev.CreateVisual()
+	if err != nil {
+		rootVis.Release()
+		target.Release()
+		dev.Release()
+		return false
+	}
+	if err := rootVis.AddVisual(uintptr(unsafe.Pointer(wvVis)), true, 0); err != nil {
+		wvVis.Release()
+		rootVis.Release()
+		target.Release()
+		dev.Release()
+		return false
+	}
+	if err := target.SetRoot(rootVis); err != nil {
+		wvVis.Release()
+		rootVis.Release()
+		target.Release()
+		dev.Release()
+		return false
+	}
+
+	handler := newCompositionControllerCompletedHandler(func(hr uintptr, compCtrl *ICoreWebView2CompositionController) {
+		if !SucceededHRESULT(hr) || compCtrl == nil {
+			wvVis.Release()
+			rootVis.Release()
+			target.Release()
+			dev.Release()
+			w.app.logger.Warn("webview2_composition_controller_failed", "window", w.id, "hresult", fmt.Sprintf("0x%08x", uint32(hr)))
+			// Fall back to standard HWND-hosted controller.
+			w.mu.Lock()
+			w.useDirectComposition = false
+			w.mu.Unlock()
+			w.initWebView2ControllerOnMain(env)
+			return
+		}
+		ctrl, qErr := compCtrl.QueryController()
+		if qErr != nil || ctrl == nil {
+			wvVis.Release()
+			rootVis.Release()
+			target.Release()
+			dev.Release()
+			return
+		}
+		compCtrl.AddRef()
+		if pErr := compCtrl.PutRootVisualTarget(uintptr(unsafe.Pointer(wvVis))); pErr != nil {
+			w.app.logger.Error("webview2_put_root_visual_failed", "window", w.id, "error", pErr.Error())
+		}
+		_ = dev.Commit()
+		w.mu.Lock()
+		if w.closed {
+			w.mu.Unlock()
+			_ = compCtrl.PutRootVisualTarget(0)
+			compCtrl.Release()
+			_ = ctrl.Close()
+			ctrl.Release()
+			wvVis.Release()
+			rootVis.Release()
+			target.Release()
+			dev.Release()
+			return
+		}
+		w.compController = compCtrl
+		w.dcompDevice = dev
+		w.dcompTarget = target
+		w.dcompRootVisual = rootVis
+		w.dcompWebVisual = wvVis
+		w.mu.Unlock()
+		w.attachControllerOnMain(env, ctrl)
+	})
+	defer comRelease(ptrFromUintptr(handler))
+
+	if err := env3.CreateCoreWebView2CompositionController(hwnd, handler); err != nil {
+		wvVis.Release()
+		rootVis.Release()
+		target.Release()
+		dev.Release()
+		w.app.logger.Warn("webview2_create_composition_controller_failed", "window", w.id, "error", err.Error())
+		return false
+	}
+	return true
+}
+
+func (w *Window) applyController2BackgroundColorOnMain(ctrl *ICoreWebView2Controller) {
+	if ctrl == nil {
+		return
+	}
+	var bg COREWEBVIEW2_COLOR
+	apply := false
+	if w.transparent {
+		bg = COREWEBVIEW2_COLOR{A: 0, R: 0, G: 0, B: 0}
+		apply = true
+	} else if w.backgroundColor != "" {
+		if parsed, ok := WebView2ColorFromHex(w.backgroundColor); ok {
+			bg = parsed
+			apply = true
+		}
+	}
+	if !apply {
+		return
+	}
+	ctrl2, err := ctrl.QueryInterface2()
+	if err != nil || ctrl2 == nil {
+		return
+	}
+	defer ctrl2.Release()
+	if err := ctrl2.PutDefaultBackgroundColor(bg); err != nil {
+		w.app.logger.Warn("webview2_put_default_background_color_failed", "window", w.id, "error", err.Error())
 	}
 }
 
@@ -1603,6 +1974,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	if dErr := w.installDropTargets(); dErr != nil {
 		w.app.logger.Error("windows_drop_target_install_failed", "window", w.id, "error", dErr.Error())
 	}
+	w.applyController2BackgroundColorOnMain(ctrl)
 	w.resizeWebViewToClient()
 	if visErr := ctrl.PutIsVisible(wantVis || w.app.smokeTest); visErr != nil {
 		w.app.logger.Error("webview2_put_visible_failed", "window", w.id, "error", visErr.Error())
@@ -2064,10 +2436,11 @@ func invokeWithRecover(ctx context.Context, handler core.InvokeHandler, args jso
 // --- WebView2 WebResourceRequested -> Custom Scheme & Range Streaming ---
 
 type webView2SchemeTask struct {
-	app      *App
-	env      *ICoreWebView2Environment
-	args     *ICoreWebView2WebResourceRequestedEventArgs
-	deferral *ICoreWebView2Deferral
+	app         *App
+	env         *ICoreWebView2Environment
+	args        *ICoreWebView2WebResourceRequestedEventArgs
+	deferral    *ICoreWebView2Deferral
+	windowLabel string
 
 	rawURL  string
 	method  string
@@ -2078,8 +2451,9 @@ type webView2SchemeTask struct {
 	done bool
 }
 
-func (t *webView2SchemeTask) URL() string    { return t.rawURL }
-func (t *webView2SchemeTask) Method() string { return t.method }
+func (t *webView2SchemeTask) URL() string         { return t.rawURL }
+func (t *webView2SchemeTask) Method() string      { return t.method }
+func (t *webView2SchemeTask) WindowLabel() string { return t.windowLabel }
 
 func (t *webView2SchemeTask) Headers() map[string]string {
 	if len(t.headers) == 0 {
@@ -2208,14 +2582,15 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	args.AddRef()
 
 	task := &webView2SchemeTask{
-		app:      w.app,
-		env:      env,
-		args:     args,
-		deferral: deferral,
-		rawURL:   rawURL,
-		method:   method,
-		headers:  headers,
-		body:     body,
+		app:         w.app,
+		env:         env,
+		args:        args,
+		deferral:    deferral,
+		windowLabel: w.id,
+		rawURL:      rawURL,
+		method:      method,
+		headers:     headers,
+		body:        body,
 	}
 	if bodyErr != nil {
 		// Never hand the handler a truncated body: answer the request ourselves.

@@ -64,6 +64,7 @@ type tauriConfigRaw struct {
 	App *struct {
 		Windows         []tauriWindowRaw `json:"windows"`
 		WithGlobalTauri bool             `json:"withGlobalTauri"`
+		MacOSPrivateApi bool             `json:"macOSPrivateApi"`
 		Security        *struct {
 			CSP           json.RawMessage           `json:"csp"`
 			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
@@ -132,6 +133,10 @@ type tauriWindowRaw struct {
 	DisableIPC           *bool          `json:"disableIpc"`
 	URL                  string         `json:"url"`
 	DragDropEnabled      *bool          `json:"dragDropEnabled"`
+	BackgroundColor      string         `json:"backgroundColor"`
+	Fullscreen           *bool          `json:"fullscreen"`
+	AcceptFirstMouse     *bool          `json:"acceptFirstMouse"`
+	BackgroundThrottling string         `json:"backgroundThrottling"`
 }
 
 // TranslateConfig reads the Tauri config in srcTauriDir (supporting Tauri v2 and v1 fallback
@@ -473,6 +478,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			DisableIPC:           w.DisableIPC != nil && *w.DisableIPC,
 			URL:                  strings.TrimSpace(w.URL),
 			DragDropEnabled:      w.DragDropEnabled,
+			BackgroundColor:      strings.TrimSpace(w.BackgroundColor),
+			Fullscreen:           w.Fullscreen != nil && *w.Fullscreen,
+			AcceptFirstMouse:     w.AcceptFirstMouse != nil && *w.AcceptFirstMouse,
+			BackgroundThrottling: strings.TrimSpace(w.BackgroundThrottling),
 		})
 	}
 
@@ -495,6 +504,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	// app.withGlobalTauri (build.withGlobalTauri in v1) carries over: Gouri
 	// injects window.__TAURI__ the same way.
 	withGlobalTauri := (raw.App != nil && raw.App.WithGlobalTauri) || (raw.Build != nil && raw.Build.WithGlobalTauri)
+	macOSPrivateApi := raw.App != nil && raw.App.MacOSPrivateApi
 
 	var rawIcons []string
 	var rawResources core.BundleResources
@@ -646,6 +656,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		App: core.AppConfig{
 			Windows:         windows,
 			WithGlobalTauri: withGlobalTauri,
+			MacOSPrivateApi: macOSPrivateApi,
 			Security: core.SecurityConfig{
 				CSP:           csp,
 				AssetProtocol: assetProtocol,
@@ -714,6 +725,10 @@ type windowConfigOut struct {
 	DisableIPC           *bool          `json:"disableIpc,omitempty"`
 	URL                  string         `json:"url,omitempty"`
 	DragDropEnabled      *bool          `json:"dragDropEnabled,omitempty"`
+	BackgroundColor      string         `json:"backgroundColor,omitempty"`
+	Fullscreen           *bool          `json:"fullscreen,omitempty"`
+	AcceptFirstMouse     *bool          `json:"acceptFirstMouse,omitempty"`
+	BackgroundThrottling string         `json:"backgroundThrottling,omitempty"`
 }
 
 type configJSONOut struct {
@@ -726,6 +741,7 @@ type configJSONOut struct {
 		Windows         []windowConfigOut   `json:"windows"`
 		Security        core.SecurityConfig `json:"security"`
 		WithGlobalTauri bool                `json:"withGlobalTauri,omitempty"`
+		MacOSPrivateApi bool                `json:"macOSPrivateApi,omitempty"`
 	} `json:"app"`
 	Bundle  *core.BundleConfig  `json:"bundle,omitempty"`
 	Plugins *core.PluginsConfig `json:"plugins,omitempty"`
@@ -740,6 +756,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Build = cfg.Build
 	out.App.Security = cfg.App.Security
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
+	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
 		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
@@ -771,6 +788,16 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 			UserAgent:            w.UserAgent,
 			URL:                  w.URL,
 			DragDropEnabled:      w.DragDropEnabled,
+			BackgroundColor:      w.BackgroundColor,
+			BackgroundThrottling: w.BackgroundThrottling,
+		}
+		if w.Fullscreen {
+			v := true
+			win.Fullscreen = &v
+		}
+		if w.AcceptFirstMouse {
+			v := true
+			win.AcceptFirstMouse = &v
 		}
 		if w.AlwaysOnTop {
 			v := true

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/choism4/gouri/pkg/ipc"
 	linuxrt "github.com/choism4/gouri/pkg/runtime/linux"
 )
 
@@ -53,15 +54,19 @@ func (a *linuxSchemeAdapter) StartURLSchemeTask(task linuxrt.SchemeTask) {
 	method := task.Method()
 	headers := task.Headers()
 	body := task.Body()
+	baseCtx := context.Background()
+	if label := task.WindowLabel(); label != "" {
+		baseCtx = ipc.WithWindowLabel(baseCtx, label)
+	}
 
 	if !a.router.isAsyncAsset(rawURL) {
-		resp := a.router.Handle(context.Background(), method, rawURL, headers, body)
+		resp := a.router.Handle(baseCtx, method, rawURL, headers, body)
 		_ = task.Respond(resp.StatusCode, resp.Headers, resp.Data)
 		return
 	}
 
 	go func() {
-		resp := a.router.Handle(context.Background(), method, rawURL, headers, body)
+		resp := a.router.Handle(baseCtx, method, rawURL, headers, body)
 		_ = task.Respond(resp.StatusCode, resp.Headers, resp.Data)
 	}()
 }

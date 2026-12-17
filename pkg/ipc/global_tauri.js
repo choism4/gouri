@@ -1895,6 +1895,54 @@ async function cursorPosition() {
   return toPhysicalPosition(res);
 }
 
+function normalizeMonitor(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const position = toPhysicalPosition(raw.position);
+  const size = toPhysicalSize(raw.size);
+  const workAreaRaw = raw.workArea && typeof raw.workArea === 'object' ? raw.workArea : {};
+  const workArea = {
+    position: toPhysicalPosition(workAreaRaw.position ?? raw.position),
+    size: toPhysicalSize(workAreaRaw.size ?? raw.size),
+  };
+  return {
+    name: raw.name ?? null,
+    size,
+    position,
+    workArea,
+    scaleFactor: Number(raw.scaleFactor ?? 1),
+  };
+}
+
+async function currentMonitor() {
+  const res = await invoke('plugin:window|current_monitor', {
+    label: getCurrentWindow().label,
+  });
+  return normalizeMonitor(res);
+}
+
+async function primaryMonitor() {
+  const res = await invoke('plugin:window|primary_monitor', {});
+  return normalizeMonitor(res);
+}
+
+async function availableMonitors() {
+  const res = await invoke('plugin:window|available_monitors', {});
+  if (!Array.isArray(res)) {
+    return [];
+  }
+  return res.map(normalizeMonitor).filter((m) => m !== null);
+}
+
+async function monitorFromPoint(x, y) {
+  const res = await invoke('plugin:window|monitor_from_point', {
+    x: Number(x),
+    y: Number(y),
+  });
+  return normalizeMonitor(res);
+}
+
 // Enums of @tauri-apps/api/window (values as upstream; UserAttentionType is a
 // numeric TypeScript enum and keeps its reverse mapping).
 const UserAttentionType = Object.freeze({ Critical: 1, Informational: 2, 1: 'Critical', 2: 'Informational' });
@@ -1949,9 +1997,13 @@ const EffectState = Object.freeze({
       "ProgressBarStatus": function () { return ProgressBarStatus; },
       "UserAttentionType": function () { return UserAttentionType; },
       "Window": function () { return Window; },
+      "availableMonitors": function () { return availableMonitors; },
+      "currentMonitor": function () { return currentMonitor; },
       "cursorPosition": function () { return cursorPosition; },
       "getAllWindows": function () { return getAllWindows; },
       "getCurrentWindow": function () { return getCurrentWindow; },
+      "monitorFromPoint": function () { return monitorFromPoint; },
+      "primaryMonitor": function () { return primaryMonitor; },
     });
   })();
   __m["webview.js"] = (function () {

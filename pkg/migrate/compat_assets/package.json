@@ -52,6 +52,11 @@
       "import": "./path.js",
       "default": "./path.js"
     },
+    "./mocks": {
+      "types": "./mocks.d.ts",
+      "import": "./mocks.js",
+      "default": "./mocks.js"
+    },
     "./plugin-dialog": {
       "types": "./plugin-dialog.d.ts",
       "import": "./plugin-dialog.js",
@@ -168,6 +173,7 @@
       "webview": ["./webview.d.ts"],
       "app": ["./app.d.ts"],
       "path": ["./path.d.ts"],
+      "mocks": ["./mocks.d.ts"],
       "plugin-dialog": ["./plugin-dialog.d.ts"],
       "plugin-fs": ["./plugin-fs.d.ts"],
       "plugin-clipboard": ["./plugin-clipboard.d.ts"],

@@ -138,6 +138,7 @@ type nativeLibs struct {
 	gValueInit               func(value *gValue, gtype uintptr) uintptr
 	gValueSetBoolean         func(value *gValue, v int32)
 	gValueUnset              func(value *gValue)
+	gTypeCheckInstanceIsA    func(instance uintptr, ifaceType uintptr) int32
 
 	// GIO
 	gMemoryInputStreamNew         func() uintptr
@@ -145,16 +146,27 @@ type nativeLibs struct {
 	gInputStreamRead              func(stream uintptr, buf unsafe.Pointer, count uintptr, cancellable uintptr, gerr uintptr) int64
 
 	// GDK3
-	gdkScreenGetRGBAVisual    func(screen uintptr) uintptr
-	gdkDisplayGetDefault      func() uintptr
-	gdkDisplayGetDefaultSeat  func(display uintptr) uintptr
-	gdkSeatGetPointer         func(seat uintptr) uintptr
-	gdkDeviceGetPosition      func(device uintptr, screen *uintptr, x *int32, y *int32)
-	gdkWindowGetState         func(window uintptr) uint32
-	gdkWindowGetOrigin        func(window uintptr, x *int32, y *int32) int32
-	gdkWindowGetFrameExtents  func(window uintptr, rect *gdkRectangle)
-	gdkDropFinish             func(ctx uintptr, success int32, ts uint32)
-	gdkWindowGetRootOrigin    func(window uintptr, x *int32, y *int32)
+	gdkScreenGetRGBAVisual         func(screen uintptr) uintptr
+	gdkDisplayGetDefault           func() uintptr
+	gdkDisplayGetDefaultSeat       func(display uintptr) uintptr
+	gdkSeatGetPointer              func(seat uintptr) uintptr
+	gdkDeviceGetPosition           func(device uintptr, screen *uintptr, x *int32, y *int32)
+	gdkWindowGetState              func(window uintptr) uint32
+	gdkWindowGetOrigin             func(window uintptr, x *int32, y *int32) int32
+	gdkWindowGetFrameExtents       func(window uintptr, rect *gdkRectangle)
+	gdkDropFinish                  func(ctx uintptr, success int32, ts uint32)
+	gdkWindowGetRootOrigin         func(window uintptr, x *int32, y *int32)
+	gdkX11WindowGetXid             func(window uintptr) uintptr
+	gdkX11WindowGetType            func() uintptr
+	gdkDisplayGetNMonitors         func(display uintptr) int32
+	gdkDisplayGetMonitor           func(display uintptr, monitorNum int32) uintptr
+	gdkDisplayGetPrimaryMonitor    func(display uintptr) uintptr
+	gdkDisplayGetMonitorAtWindow   func(display uintptr, window uintptr) uintptr
+	gdkDisplayGetMonitorAtPoint    func(display uintptr, x int32, y int32) uintptr
+	gdkMonitorGetGeometry          func(monitor uintptr, geometry *gdkRectangle)
+	gdkMonitorGetWorkarea          func(monitor uintptr, workarea *gdkRectangle)
+	gdkMonitorGetScaleFactor       func(monitor uintptr) int32
+	gdkMonitorGetModel             func(monitor uintptr) *byte
 
 	// GTK3
 	gtkInitCheck                          func(argc uintptr, argv uintptr) int32
@@ -194,6 +206,8 @@ type nativeLibs struct {
 	gtkWidgetGetAllocatedHeight           func(widget uintptr) int32
 	gtkWidgetGetScaleFactor               func(widget uintptr) int32
 	gtkWidgetGetWindow                    func(widget uintptr) uintptr
+	gtkWidgetRealize                      func(widget uintptr)
+	gtkWidgetTranslateCoordinates         func(srcWidget uintptr, destWidget uintptr, srcX int32, srcY int32, destX *int32, destY *int32) int32
 	gtkWidgetGetScreen                    func(widget uintptr) uintptr
 	gtkWidgetSetVisual                    func(widget uintptr, visual uintptr)
 	gtkWidgetSetAppPaintable              func(widget uintptr, paintable int32)
@@ -262,6 +276,7 @@ type nativeLibs struct {
 	webkitWebViewRunJavaScript                          func(wv uintptr, script string, cancellable uintptr, cb uintptr, userData uintptr)
 	webkitWebViewGetSettings                            func(wv uintptr) uintptr
 	webkitWebViewGetURI                                 func(wv uintptr) string
+	webkitWebViewReload                                 func(wv uintptr)
 	webkitWebViewExecuteEditingCommand                  func(wv uintptr, command string)
 	webkitWebViewSetBackgroundColor                     func(wv uintptr, rgba *gdkRGBA)
 	webkitSettingsSetEnableJavaScript                   func(settings uintptr, enabled int32)
@@ -287,6 +302,7 @@ type nativeLibs struct {
 	webkitURIResponseGetSuggestedFilename               func(resp uintptr) string
 	webkitJavascriptResultGetJSValue                    func(jsRes uintptr) uintptr
 	webkitURISchemeRequestGetURI                        func(req uintptr) string
+	webkitURISchemeRequestGetWebView                    func(req uintptr) uintptr
 	webkitURISchemeRequestGetHTTPMethod                 func(req uintptr) string
 	webkitURISchemeRequestGetHTTPHeaders                func(req uintptr) uintptr
 	webkitURISchemeRequestGetHTTPBody                   func(req uintptr) uintptr
@@ -421,6 +437,7 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gValueInit, r.GObject, "g_value_init")
 	bindOptional(&l.gValueSetBoolean, r.GObject, "g_value_set_boolean")
 	bindOptional(&l.gValueUnset, r.GObject, "g_value_unset")
+	bindOptional(&l.gTypeCheckInstanceIsA, r.GObject, "g_type_check_instance_is_a")
 
 	// GIO
 	if err := bindRequired(&l.gMemoryInputStreamNew, r.GIO, "g_memory_input_stream_new"); err != nil {
@@ -442,6 +459,17 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gdkWindowGetFrameExtents, r.GDK, "gdk_window_get_frame_extents")
 	bindOptional(&l.gdkDropFinish, r.GDK, "gdk_drop_finish")
 	bindOptional(&l.gdkWindowGetRootOrigin, r.GDK, "gdk_window_get_root_origin")
+	bindOptional(&l.gdkX11WindowGetXid, r.GDK, "gdk_x11_window_get_xid")
+	bindOptional(&l.gdkX11WindowGetType, r.GDK, "gdk_x11_window_get_type")
+	bindOptional(&l.gdkDisplayGetNMonitors, r.GDK, "gdk_display_get_n_monitors")
+	bindOptional(&l.gdkDisplayGetMonitor, r.GDK, "gdk_display_get_monitor")
+	bindOptional(&l.gdkDisplayGetPrimaryMonitor, r.GDK, "gdk_display_get_primary_monitor")
+	bindOptional(&l.gdkDisplayGetMonitorAtWindow, r.GDK, "gdk_display_get_monitor_at_window")
+	bindOptional(&l.gdkDisplayGetMonitorAtPoint, r.GDK, "gdk_display_get_monitor_at_point")
+	bindOptional(&l.gdkMonitorGetGeometry, r.GDK, "gdk_monitor_get_geometry")
+	bindOptional(&l.gdkMonitorGetWorkarea, r.GDK, "gdk_monitor_get_workarea")
+	bindOptional(&l.gdkMonitorGetScaleFactor, r.GDK, "gdk_monitor_get_scale_factor")
+	bindOptional(&l.gdkMonitorGetModel, r.GDK, "gdk_monitor_get_model")
 
 	// GTK3 required lifecycle & widgets
 	for _, req := range []struct {
@@ -513,6 +541,8 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.gtkWidgetGetAllocatedHeight, r.GTK, "gtk_widget_get_allocated_height")
 	bindOptional(&l.gtkWidgetGetScaleFactor, r.GTK, "gtk_widget_get_scale_factor")
 	bindOptional(&l.gtkWidgetGetWindow, r.GTK, "gtk_widget_get_window")
+	bindOptional(&l.gtkWidgetRealize, r.GTK, "gtk_widget_realize")
+	bindOptional(&l.gtkWidgetTranslateCoordinates, r.GTK, "gtk_widget_translate_coordinates")
 	bindOptional(&l.gtkWidgetGetScreen, r.GTK, "gtk_widget_get_screen")
 	bindOptional(&l.gtkWidgetSetVisual, r.GTK, "gtk_widget_set_visual")
 	bindOptional(&l.gtkWidgetSetAppPaintable, r.GTK, "gtk_widget_set_app_paintable")
@@ -580,6 +610,7 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.webkitSecurityManagerRegisterURISchemeAsCORSEnabled, r.WebKit, "webkit_security_manager_register_uri_scheme_as_cors_enabled")
 	bindOptional(&l.webkitWebViewGetSettings, r.WebKit, "webkit_web_view_get_settings")
 	bindOptional(&l.webkitWebViewGetURI, r.WebKit, "webkit_web_view_get_uri")
+	bindOptional(&l.webkitWebViewReload, r.WebKit, "webkit_web_view_reload")
 	bindOptional(&l.webkitWebViewExecuteEditingCommand, r.WebKit, "webkit_web_view_execute_editing_command")
 	bindOptional(&l.webkitWebViewSetBackgroundColor, r.WebKit, "webkit_web_view_set_background_color")
 	bindOptional(&l.webkitSettingsSetEnableJavaScript, r.WebKit, "webkit_settings_set_enable_javascript")
@@ -603,6 +634,7 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.webkitDownloadSetAllowOverwrite, r.WebKit, "webkit_download_set_allow_overwrite")
 	bindOptional(&l.webkitDownloadCancel, r.WebKit, "webkit_download_cancel")
 	bindOptional(&l.webkitURIResponseGetSuggestedFilename, r.WebKit, "webkit_uri_response_get_suggested_filename")
+	bindOptional(&l.webkitURISchemeRequestGetWebView, r.WebKit, "webkit_uri_scheme_request_get_web_view")
 	bindOptional(&l.webkitURISchemeRequestGetHTTPMethod, r.WebKit, "webkit_uri_scheme_request_get_http_method")
 	bindOptional(&l.webkitURISchemeRequestGetHTTPHeaders, r.WebKit, "webkit_uri_scheme_request_get_http_headers")
 	bindOptional(&l.webkitURISchemeRequestGetHTTPBody, r.WebKit, "webkit_uri_scheme_request_get_http_body")

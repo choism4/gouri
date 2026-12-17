@@ -124,7 +124,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
   "build": { "frontendDist": "../dist", "beforeDevCommand": "", "features": ["x"] },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "Keys", "fullscreen": true, "focus": true, "create": false, "maximized": false, "x": 10 }],
+    "windows": [{ "title": "Keys", "tabbingIdentifier": "group", "focus": true, "create": false, "maximized": false, "x": 10 }],
     "security": { "csp": null, "capabilities": [{"identifier": "inline"}], "freezePrototype": false, "pattern": {"use": "brownfield"} }
   },
   "bundle": { "active": true, "targets": "all", "externalBin": ["bin/sidecar"], "createUpdaterArtifacts": true },
@@ -136,7 +136,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	}
 	joined := strings.Join(warnings, "\n")
 	for _, want := range []string{
-		"mainBinaryName", "build.features", "app.windows[0].fullscreen",
+		"mainBinaryName", "build.features", "app.windows[0].tabbingIdentifier",
 		"app.windows[0].create", "app.windows[0].x", "app.security.capabilities",
 		"plugins.shell",
 	} {

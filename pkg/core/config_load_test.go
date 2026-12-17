@@ -29,11 +29,11 @@ func TestParseConfigAcceptsWithGlobalTauri(t *testing.T) {
 }
 
 func TestParseConfigRejectsUnknownKeysWithPath(t *testing.T) {
-	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","fullscreen":true}],"macOSPrivateApi":true},"bundle":{"fileAssociations":[{"ext":["x"]}]}`))
+	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","tabbingIdentifier":"g"}],"enableGTKAppId":true},"bundle":{"fileAssociations":[{"ext":["x"]}]}`))
 	if err == nil {
 		t.Fatal("expected unknown keys to be rejected, got nil error")
 	}
-	for _, want := range []string{"app.windows[0].fullscreen", "app.macOSPrivateApi", "bundle.fileAssociations"} {
+	for _, want := range []string{"app.windows[0].tabbingIdentifier", "app.enableGTKAppId", "bundle.fileAssociations"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not name %q", err, want)
 		}
@@ -153,7 +153,7 @@ func TestLoadConfigForTargetAppliesPlatformOverlay(t *testing.T) {
 		t.Fatalf("macOS overlay leaked into the windows config: %+v", win)
 	}
 
-	if err := os.WriteFile(filepath.Join(dir, "gouri.linux.conf.json"), []byte(`{"app":{"windows":[{"fullscreen":true}]}}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "gouri.linux.conf.json"), []byte(`{"app":{"windows":[{"tabbingIdentifier":"g"}]}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LoadConfigForTarget(filepath.Join(dir, ConfigFileName), "linux"); err == nil || !strings.Contains(err.Error(), "gouri.linux.conf.json") {

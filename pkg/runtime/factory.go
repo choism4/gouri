@@ -11,18 +11,24 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
-// Re-export WebView navigation, lifecycle, and download hook types for caller ergonomics.
+// Re-export WebView navigation, lifecycle, download, native, and monitor types for caller ergonomics.
 type (
-	NavigationType    = core.NavigationType
-	NavigationRequest = core.NavigationRequest
-	NavigationHandler = core.NavigationHandler
-	PageLoadEventType = core.PageLoadEventType
-	PageLoadEvent     = core.PageLoadEvent
-	PageLoadHandler   = core.PageLoadHandler
-	DownloadKind      = core.DownloadKind
-	DownloadEvent     = core.DownloadEvent
-	DownloadDecision  = core.DownloadDecision
-	DownloadHandler   = core.DownloadHandler
+	NavigationType       = core.NavigationType
+	NavigationRequest    = core.NavigationRequest
+	NavigationHandler    = core.NavigationHandler
+	PageLoadEventType    = core.PageLoadEventType
+	PageLoadEvent        = core.PageLoadEvent
+	PageLoadHandler      = core.PageLoadHandler
+	DownloadKind         = core.DownloadKind
+	DownloadEvent        = core.DownloadEvent
+	DownloadDecision     = core.DownloadDecision
+	DownloadHandler      = core.DownloadHandler
+	WindowLifecycleHooks = core.WindowLifecycleHooks
+	NativeZOrder         = core.NativeZOrder
+	MonitorInfo          = core.MonitorInfo
+	MonitorWorkArea      = core.MonitorWorkArea
+	MonitorPosition      = core.MonitorPosition
+	MonitorSize          = core.MonitorSize
 )
 
 const (
@@ -39,6 +45,9 @@ const (
 
 	DownloadRequested = core.DownloadRequested
 	DownloadFinished  = core.DownloadFinished
+
+	NativeZOrderAbove = core.NativeZOrderAbove
+	NativeZOrderBelow = core.NativeZOrderBelow
 )
 
 // ErrUnsupportedPlatform is returned by NewApp on operating systems without a native runtime backend.
@@ -73,6 +82,10 @@ type AppOptions struct {
 	OnPageLoad                   core.PageLoadHandler
 	OnDownload                   core.DownloadHandler
 	OnWindowFocusChanged         func(label string, focused bool)
+	OnWindowResized              func(label string, width, height int)
+	OnWindowDestroyed            func(label string)
+	OnWindowLiveResize           func(label string, resizing bool)
+	OnWindowDPIChanged           func(label string, scaleFactor float64)
 	OnWebContentProcessTerminate func(label string)
 	IPCPolicy                    *ipc.IPCPolicy
 }
@@ -236,6 +249,64 @@ func WithOnDownload(fn core.DownloadHandler) AppOption {
 func WithOnWindowFocusChanged(fn func(label string, focused bool)) AppOption {
 	return func(o *AppOptions) {
 		o.OnWindowFocusChanged = fn
+	}
+}
+
+// WithOnWindowResized registers a callback invoked whenever any window's inner size changes.
+func WithOnWindowResized(fn func(label string, width, height int)) AppOption {
+	return func(o *AppOptions) {
+		o.OnWindowResized = fn
+	}
+}
+
+// WithOnWindowDestroyed registers a callback invoked once when any window is destroyed.
+func WithOnWindowDestroyed(fn func(label string)) AppOption {
+	return func(o *AppOptions) {
+		o.OnWindowDestroyed = fn
+	}
+}
+
+// WithOnWindowLiveResize registers a callback invoked when interactive window resizing starts or ends.
+func WithOnWindowLiveResize(fn func(label string, resizing bool)) AppOption {
+	return func(o *AppOptions) {
+		o.OnWindowLiveResize = fn
+	}
+}
+
+// WithOnWindowDPIChanged registers a callback invoked when a window's display scale factor changes.
+func WithOnWindowDPIChanged(fn func(label string, scaleFactor float64)) AppOption {
+	return func(o *AppOptions) {
+		o.OnWindowDPIChanged = fn
+	}
+}
+
+// WithWindowLifecycleHooks installs a batch of cross-platform window and application lifecycle callbacks.
+func WithWindowLifecycleHooks(hooks core.WindowLifecycleHooks) AppOption {
+	return func(o *AppOptions) {
+		if hooks.OnResized != nil {
+			o.OnWindowResized = hooks.OnResized
+		}
+		if hooks.OnFocused != nil {
+			o.OnWindowFocusChanged = hooks.OnFocused
+		}
+		if hooks.OnCloseRequested != nil {
+			o.OnWindowCloseRequested = hooks.OnCloseRequested
+		}
+		if hooks.OnDestroyed != nil {
+			o.OnWindowDestroyed = hooks.OnDestroyed
+		}
+		if hooks.OnLiveResize != nil {
+			o.OnWindowLiveResize = hooks.OnLiveResize
+		}
+		if hooks.OnDPIChanged != nil {
+			o.OnWindowDPIChanged = hooks.OnDPIChanged
+		}
+		if hooks.OnExitRequested != nil {
+			o.OnExitRequested = hooks.OnExitRequested
+		}
+		if hooks.OnReopen != nil {
+			o.OnReopen = hooks.OnReopen
+		}
 	}
 }
 

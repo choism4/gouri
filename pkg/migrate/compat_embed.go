@@ -81,6 +81,7 @@ func TauriCompatAliases() []CompatAlias {
 		{Module: "@tauri-apps/api/path", JSFile: "path.js", TypesFile: "path.d.ts", SubpathKey: "./path"},
 		{Module: "@tauri-apps/api/tray", JSFile: "tray.js", TypesFile: "tray.d.ts", SubpathKey: "./tray"},
 		{Module: "@tauri-apps/api/menu", JSFile: "menu.js", TypesFile: "menu.d.ts", SubpathKey: "./menu"},
+		{Module: "@tauri-apps/api/mocks", JSFile: "mocks.js", TypesFile: "mocks.d.ts", SubpathKey: "./mocks"},
 		{Module: "@tauri-apps/api", JSFile: "index.js", TypesFile: "index.d.ts", SubpathKey: "."},
 		{Module: "@tauri-apps/plugin-dialog", JSFile: "plugin-dialog.js", TypesFile: "plugin-dialog.d.ts", SubpathKey: "./plugin-dialog"},
 		{Module: "@tauri-apps/plugin-fs", JSFile: "plugin-fs.js", TypesFile: "plugin-fs.d.ts", SubpathKey: "./plugin-fs"},

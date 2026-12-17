@@ -208,6 +208,50 @@ func WithOnWindowFocusChanged(fn func(label string, focused bool)) Option {
 	}
 }
 
+// WithOnWindowResized registers a callback invoked when any window's client size changes.
+func WithOnWindowResized(fn func(label string, width, height int)) Option {
+	return func(a *App) {
+		a.onWindowResized = fn
+	}
+}
+
+// WithOnWindowDestroyed registers a callback invoked once when any window is destroyed.
+func WithOnWindowDestroyed(fn func(label string)) Option {
+	return func(a *App) {
+		a.onWindowDestroyed = fn
+	}
+}
+
+// WithOnWindowLiveResize registers a callback invoked on WM_ENTERSIZEMOVE / WM_EXITSIZEMOVE.
+func WithOnWindowLiveResize(fn func(label string, resizing bool)) Option {
+	return func(a *App) {
+		a.onWindowLiveResize = fn
+	}
+}
+
+// WithOnWindowDPIChanged registers a callback invoked on WM_DPICHANGED with the new scale factor.
+func WithOnWindowDPIChanged(fn func(label string, scaleFactor float64)) Option {
+	return func(a *App) {
+		a.onWindowDPIChanged = fn
+	}
+}
+
+// WithWindowLifecycleHooks installs a batch of cross-platform window and application lifecycle callbacks.
+func WithWindowLifecycleHooks(hooks core.WindowLifecycleHooks) Option {
+	return func(a *App) {
+		a.SetWindowLifecycleHooks(hooks)
+	}
+}
+
+// WithDirectComposition enables DirectComposition visual hosting via
+// ICoreWebView2Environment3::CreateCoreWebView2CompositionController so callers
+// can layer native swapchain visuals behind or above the WebView2 visual tree.
+func WithDirectComposition(enabled bool) Option {
+	return func(a *App) {
+		a.useDirectComposition = enabled
+	}
+}
+
 // WithOnWebContentProcessTerminate registers a recovery hook invoked when WebView2's
 // browser/renderer process fails (ICoreWebView2::add_ProcessFailed).
 func WithOnWebContentProcessTerminate(fn func(label string)) Option {

@@ -12,10 +12,11 @@ import (
 )
 
 type mockSchemeTask struct {
-	url     string
-	method  string
-	headers map[string]string
-	body    []byte
+	url         string
+	method      string
+	headers     map[string]string
+	body        []byte
+	windowLabel string
 
 	statusCode  int
 	respHeaders map[string]string
@@ -28,6 +29,7 @@ func (m *mockSchemeTask) URL() string                { return m.url }
 func (m *mockSchemeTask) Method() string             { return m.method }
 func (m *mockSchemeTask) Headers() map[string]string { return m.headers }
 func (m *mockSchemeTask) Body() []byte               { return m.body }
+func (m *mockSchemeTask) WindowLabel() string        { return m.windowLabel }
 func (m *mockSchemeTask) Raw() pureobjc.ID           { return 0 }
 
 func (m *mockSchemeTask) Respond(statusCode int, headers map[string]string, body []byte) error {

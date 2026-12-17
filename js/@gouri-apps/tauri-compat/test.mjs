@@ -52,7 +52,17 @@ import {
   getCurrentWindow,
   getAllWindows,
   cursorPosition,
+  currentMonitor,
+  primaryMonitor,
+  availableMonitors,
+  monitorFromPoint,
 } from '@gouri-apps/tauri-compat/window';
+import {
+  mockIPC,
+  mockWindows,
+  mockConvertFileSrc,
+  clearMocks,
+} from '@gouri-apps/tauri-compat/mocks';
 import {
   WebviewWindow,
   getCurrentWebviewWindow,
@@ -1897,4 +1907,120 @@ test('plugin-http fetch sends raw body + client-config header and streams the bo
   });
   const head = await httpFetch('https://a.example/', { method: 'HEAD' });
   assert.equal(head.body, null);
+});
+
+test('window monitor helpers invoke plugin:window|* monitor commands and normalize DPI geometry', async () => {
+  const calls = [];
+  const sampleMonitor = {
+    name: 'Display 1',
+    size: { width: 2560, height: 1440 },
+    position: { x: 0, y: 0 },
+    workArea: {
+      position: { x: 0, y: 38 },
+      size: { width: 2560, height: 1402 },
+    },
+    scaleFactor: 2,
+  };
+  installMockWindow({
+    currentWindowLabel: () => 'editor',
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      switch (cmd) {
+        case 'plugin:window|current_monitor':
+          return sampleMonitor;
+        case 'plugin:window|primary_monitor':
+          return sampleMonitor;
+        case 'plugin:window|available_monitors':
+          return [sampleMonitor];
+        case 'plugin:window|monitor_from_point':
+          return args.x >= 0 ? sampleMonitor : null;
+        default:
+          return null;
+      }
+    },
+  });
+  globalThis.window.__GOURI_WINDOW_LABEL__ = 'editor';
+
+  const cur = await currentMonitor();
+  assert.ok(cur);
+  assert.equal(cur.name, 'Display 1');
+  assert.equal(cur.scaleFactor, 2);
+  assert.ok(cur.size instanceof PhysicalSize);
+  assert.ok(cur.position instanceof PhysicalPosition);
+  assert.ok(cur.workArea.position instanceof PhysicalPosition);
+  assert.ok(cur.workArea.size instanceof PhysicalSize);
+  assert.equal(cur.workArea.size.height, 1402);
+
+  const prim = await primaryMonitor();
+  assert.equal(prim.size.width, 2560);
+
+  const all = await availableMonitors();
+  assert.equal(all.length, 1);
+  assert.ok(all[0].size instanceof PhysicalSize);
+
+  const hit = await monitorFromPoint(100, 200);
+  assert.equal(hit.name, 'Display 1');
+  const miss = await monitorFromPoint(-500, -500);
+  assert.equal(miss, null);
+
+  assert.deepEqual(
+    calls.map((c) => c.cmd),
+    [
+      'plugin:window|current_monitor',
+      'plugin:window|primary_monitor',
+      'plugin:window|available_monitors',
+      'plugin:window|monitor_from_point',
+      'plugin:window|monitor_from_point',
+    ]
+  );
+  assert.deepEqual(calls[0].args, { label: 'editor' });
+  assert.deepEqual(calls[3].args, { x: 100, y: 200 });
+});
+
+test('mocks subpath implements mockIPC, mockWindows, mockConvertFileSrc, and clearMocks', async () => {
+  assert.equal(typeof compatRoot.mocks.mockIPC, 'function');
+  assert.equal(typeof compatRoot.mocks.mockWindows, 'function');
+  assert.equal(typeof compatRoot.mocks.mockConvertFileSrc, 'function');
+  assert.equal(typeof compatRoot.mocks.clearMocks, 'function');
+
+  const target = new EventTarget();
+  globalThis.window = {
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    dispatchEvent: target.dispatchEvent.bind(target),
+  };
+
+  try {
+    mockWindows('main', 'secondary');
+    assert.equal(getCurrentWindow().label, 'main');
+    assert.equal(globalThis.window.__TAURI_INTERNALS__.metadata.windows.length, 2);
+
+    mockConvertFileSrc('windows');
+    assert.equal(convertFileSrc('C:\\demo\\file.txt'), 'http://asset.localhost/C%3A%5Cdemo%5Cfile.txt');
+    mockConvertFileSrc('macos');
+    assert.equal(convertFileSrc('/tmp/file.txt'), 'asset://localhost/%2Ftmp%2Ffile.txt');
+
+    const received = [];
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === 'echo') return { echoed: args.msg };
+        return null;
+      },
+      { shouldMockEvents: true }
+    );
+    assert.equal(isTauri(), true);
+    assert.deepEqual(await invoke('echo', { msg: 'hello' }), { echoed: 'hello' });
+
+    const unlisten = await listen('ping', (ev) => received.push(ev.payload));
+    await emit('ping', { ok: true });
+    unlisten();
+    assert.deepEqual(received, [{ ok: true }]);
+
+    clearMocks();
+    assert.equal(isTauri(), false);
+    assert.equal(globalThis.window.__TAURI_INTERNALS__, undefined);
+    assert.equal(globalThis.window.__GOURI_INTERNALS__, undefined);
+  } finally {
+    clearMocks();
+  }
 });

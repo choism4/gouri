@@ -233,6 +233,39 @@ func comRelease(obj unsafe.Pointer) uint32 {
 func (e *ICoreWebView2Environment) AddRef() uint32  { return comAddRef(unsafe.Pointer(e)) }
 func (e *ICoreWebView2Environment) Release() uint32 { return comRelease(unsafe.Pointer(e)) }
 
+func (e *ICoreWebView2Environment) QueryInterface3() (*ICoreWebView2Environment3, error) {
+	if e == nil {
+		return nil, errors.New("nil ICoreWebView2Environment")
+	}
+	var out *ICoreWebView2Environment3
+	iid := IIDCoreWebView2Environment3
+	r1, _, _ := comSyscall(
+		e.Vtbl.QueryInterface,
+		uintptr(unsafe.Pointer(e)),
+		uintptr(unsafe.Pointer(&iid)),
+		uintptr(unsafe.Pointer(&out)),
+	)
+	if !SucceededHRESULT(r1) || out == nil {
+		return nil, fmt.Errorf("QueryInterface(ICoreWebView2Environment3) failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return out, nil
+}
+
+func (e3 *ICoreWebView2Environment3) Release() uint32 { return comRelease(unsafe.Pointer(e3)) }
+
+func (e3 *ICoreWebView2Environment3) CreateCoreWebView2CompositionController(parentHWND uintptr, handler uintptr) error {
+	r1, _, _ := comSyscall(
+		e3.Vtbl.CreateCoreWebView2CompositionController,
+		uintptr(unsafe.Pointer(e3)),
+		parentHWND,
+		handler,
+	)
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("CreateCoreWebView2CompositionController failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
 func (e *ICoreWebView2Environment) CreateCoreWebView2Controller(parentHWND uintptr, handler uintptr) error {
 	r1, _, _ := comSyscall(
 		e.Vtbl.CreateCoreWebView2Controller,
@@ -274,6 +307,200 @@ func (e *ICoreWebView2Environment) CreateWebResourceResponse(
 
 func (c *ICoreWebView2Controller) AddRef() uint32  { return comAddRef(unsafe.Pointer(c)) }
 func (c *ICoreWebView2Controller) Release() uint32 { return comRelease(unsafe.Pointer(c)) }
+
+func (c *ICoreWebView2Controller) QueryInterface2() (*ICoreWebView2Controller2, error) {
+	if c == nil {
+		return nil, errors.New("nil ICoreWebView2Controller")
+	}
+	var out *ICoreWebView2Controller2
+	iid := IIDCoreWebView2Controller2
+	r1, _, _ := comSyscall(
+		c.Vtbl.QueryInterface,
+		uintptr(unsafe.Pointer(c)),
+		uintptr(unsafe.Pointer(&iid)),
+		uintptr(unsafe.Pointer(&out)),
+	)
+	if !SucceededHRESULT(r1) || out == nil {
+		return nil, fmt.Errorf("QueryInterface(ICoreWebView2Controller2) failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return out, nil
+}
+
+func (c2 *ICoreWebView2Controller2) Release() uint32 { return comRelease(unsafe.Pointer(c2)) }
+
+func (c2 *ICoreWebView2Controller2) GetDefaultBackgroundColor() (COREWEBVIEW2_COLOR, error) {
+	var out COREWEBVIEW2_COLOR
+	r1, _, _ := comSyscall(
+		c2.Vtbl.GetDefaultBackgroundColor,
+		uintptr(unsafe.Pointer(c2)),
+		uintptr(unsafe.Pointer(&out)),
+	)
+	if !SucceededHRESULT(r1) {
+		return out, fmt.Errorf("GetDefaultBackgroundColor failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return out, nil
+}
+
+func (c2 *ICoreWebView2Controller2) PutDefaultBackgroundColor(color COREWEBVIEW2_COLOR) error {
+	r1, _, _ := comSyscall(
+		c2.Vtbl.PutDefaultBackgroundColor,
+		uintptr(unsafe.Pointer(c2)),
+		color.Pack(),
+	)
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("PutDefaultBackgroundColor failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func (cc *ICoreWebView2CompositionController) AddRef() uint32  { return comAddRef(unsafe.Pointer(cc)) }
+func (cc *ICoreWebView2CompositionController) Release() uint32 { return comRelease(unsafe.Pointer(cc)) }
+
+func (cc *ICoreWebView2CompositionController) QueryController() (*ICoreWebView2Controller, error) {
+	if cc == nil {
+		return nil, errors.New("nil ICoreWebView2CompositionController")
+	}
+	var out *ICoreWebView2Controller
+	iid := IIDCoreWebView2Controller
+	r1, _, _ := comSyscall(
+		cc.Vtbl.QueryInterface,
+		uintptr(unsafe.Pointer(cc)),
+		uintptr(unsafe.Pointer(&iid)),
+		uintptr(unsafe.Pointer(&out)),
+	)
+	if !SucceededHRESULT(r1) || out == nil {
+		return nil, fmt.Errorf("QueryInterface(ICoreWebView2Controller) failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return out, nil
+}
+
+func (cc *ICoreWebView2CompositionController) PutRootVisualTarget(visual uintptr) error {
+	r1, _, _ := comSyscall(
+		cc.Vtbl.PutRootVisualTarget,
+		uintptr(unsafe.Pointer(cc)),
+		visual,
+	)
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("PutRootVisualTarget failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func newCompositionControllerCompletedHandler(fn func(hr uintptr, ctrl *ICoreWebView2CompositionController)) uintptr {
+	return newCOMHandler(IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler, func(arg1, arg2 uintptr) uintptr {
+		if fn != nil {
+			var ctrl *ICoreWebView2CompositionController
+			if arg2 != 0 {
+				ctrl = (*ICoreWebView2CompositionController)(ptrFromUintptr(arg2))
+			}
+			fn(arg1, ctrl)
+		}
+		return HRESULT_S_OK
+	})
+}
+
+func (d *IDCompositionDevice) AddRef() uint32  { return comAddRef(unsafe.Pointer(d)) }
+func (d *IDCompositionDevice) Release() uint32 { return comRelease(unsafe.Pointer(d)) }
+
+func (d *IDCompositionDevice) Commit() error {
+	r1, _, _ := comSyscall(d.Vtbl.Commit, uintptr(unsafe.Pointer(d)))
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("IDCompositionDevice.Commit failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func (d *IDCompositionDevice) CreateTargetForHwnd(hwnd uintptr, topMost bool) (*IDCompositionTarget, error) {
+	var tm uintptr
+	if topMost {
+		tm = 1
+	}
+	var target *IDCompositionTarget
+	r1, _, _ := comSyscall(
+		d.Vtbl.CreateTargetForHwnd,
+		uintptr(unsafe.Pointer(d)),
+		hwnd,
+		tm,
+		uintptr(unsafe.Pointer(&target)),
+	)
+	if !SucceededHRESULT(r1) || target == nil {
+		return nil, fmt.Errorf("IDCompositionDevice.CreateTargetForHwnd failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return target, nil
+}
+
+func (d *IDCompositionDevice) CreateVisual() (*IDCompositionVisual, error) {
+	var visual *IDCompositionVisual
+	r1, _, _ := comSyscall(
+		d.Vtbl.CreateVisual,
+		uintptr(unsafe.Pointer(d)),
+		uintptr(unsafe.Pointer(&visual)),
+	)
+	if !SucceededHRESULT(r1) || visual == nil {
+		return nil, fmt.Errorf("IDCompositionDevice.CreateVisual failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return visual, nil
+}
+
+func (t *IDCompositionTarget) AddRef() uint32  { return comAddRef(unsafe.Pointer(t)) }
+func (t *IDCompositionTarget) Release() uint32 { return comRelease(unsafe.Pointer(t)) }
+
+func (t *IDCompositionTarget) SetRoot(visual *IDCompositionVisual) error {
+	r1, _, _ := comSyscall(
+		t.Vtbl.SetRoot,
+		uintptr(unsafe.Pointer(t)),
+		uintptr(unsafe.Pointer(visual)),
+	)
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("IDCompositionTarget.SetRoot failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func (v *IDCompositionVisual) AddRef() uint32  { return comAddRef(unsafe.Pointer(v)) }
+func (v *IDCompositionVisual) Release() uint32 { return comRelease(unsafe.Pointer(v)) }
+
+func (v *IDCompositionVisual) SetContent(content uintptr) error {
+	r1, _, _ := comSyscall(v.Vtbl.SetContent, uintptr(unsafe.Pointer(v)), content)
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("IDCompositionVisual.SetContent failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func (v *IDCompositionVisual) AddVisual(child uintptr, insertAbove bool, refVisual uintptr) error {
+	var above uintptr
+	if insertAbove {
+		above = 1
+	}
+	r1, _, _ := comSyscall(
+		v.Vtbl.AddVisual,
+		uintptr(unsafe.Pointer(v)),
+		child,
+		above,
+		refVisual,
+	)
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("IDCompositionVisual.AddVisual failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func (v *IDCompositionVisual) RemoveVisual(child uintptr) error {
+	r1, _, _ := comSyscall(v.Vtbl.RemoveVisual, uintptr(unsafe.Pointer(v)), child)
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("IDCompositionVisual.RemoveVisual failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func (v *IDCompositionVisual) RemoveAllVisuals() error {
+	r1, _, _ := comSyscall(v.Vtbl.RemoveAllVisuals, uintptr(unsafe.Pointer(v)))
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("IDCompositionVisual.RemoveAllVisuals failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
 
 func (c *ICoreWebView2Controller) PutIsVisible(visible bool) error {
 	var v uintptr
@@ -476,6 +703,14 @@ func (w *ICoreWebView2) Navigate(rawURL string) error {
 	runtime.KeepAlive(urlPtr)
 	if !SucceededHRESULT(r1) {
 		return fmt.Errorf("Navigate(%q) failed: HRESULT 0x%08x", rawURL, uint32(r1))
+	}
+	return nil
+}
+
+func (w *ICoreWebView2) Reload() error {
+	r1, _, _ := comSyscall(w.Vtbl.Reload, uintptr(unsafe.Pointer(w)))
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("Reload failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
 }

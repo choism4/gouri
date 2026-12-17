@@ -142,6 +142,18 @@ func ensureDragWebViewClass() (pureobjc.Class, error) {
 					},
 				},
 				{
+					Cmd: objc.Sel("acceptsFirstMouse:"),
+					Fn: func(self pureobjc.ID, cmd pureobjc.SEL, event pureobjc.ID) bool {
+						if win := lookupDragWindow(self); win != nil && win.acceptFirstMouse {
+							return true
+						}
+						if superInstancesRespondTo(superCls, cmd) {
+							return objc.SendSuperBoolWithID(self, superCls, cmd, event)
+						}
+						return false
+					},
+				},
+				{
 					// Theme changes (system appearance or Window.SetTheme) reach every
 					// view; report them as tauri://theme-changed like tao's
 					// effectiveAppearance observer. Super is the static WKWebView class.

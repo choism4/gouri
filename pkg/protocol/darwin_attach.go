@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/runtime/darwin"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
@@ -60,14 +61,18 @@ func (a *darwinSchemeAdapter) StartURLSchemeTask(task darwin.SchemeTask) {
 	method := task.Method()
 	headers := task.Headers()
 	body := task.Body()
+	baseCtx := context.Background()
+	if label := task.WindowLabel(); label != "" {
+		baseCtx = ipc.WithWindowLabel(baseCtx, label)
+	}
 
 	if !a.router.isAsyncAsset(rawURL) {
-		resp := a.router.Handle(context.Background(), method, rawURL, headers, body)
+		resp := a.router.Handle(baseCtx, method, rawURL, headers, body)
 		_ = task.Respond(resp.StatusCode, resp.Headers, resp.Data)
 		return
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(baseCtx)
 	rawID := task.Raw()
 	a.mu.Lock()
 	a.cancels[rawID] = cancel

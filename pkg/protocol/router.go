@@ -47,6 +47,7 @@ type Router struct {
 	localRoots       []localRoot
 	localAssetPrefix string
 	csp              string
+	rangeCfg         RangeConfig
 }
 
 // NewRouter constructs a Router configured with the given options.
@@ -181,6 +182,14 @@ func WithLocalAssetPrefix(prefix string) RouterOption {
 		if cleaned != "" && !hasUnsafePathTokens(cleaned) {
 			r.localAssetPrefix = cleaned
 		}
+	}
+}
+
+// WithRangeConfig configures byte-range chunk caps and read buffering for
+// local file responses served by the router.
+func WithRangeConfig(cfg RangeConfig) RouterOption {
+	return func(r *Router) {
+		r.rangeCfg = cfg
 	}
 }
 
@@ -334,7 +343,7 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 			}
 			return resp
 		}
-		resp := serveLocalFileResponse(filePath, totalSize, method, reqHeaders)
+		resp := ServeLocalFileRange(filePath, totalSize, method, reqHeaders, r.rangeCfg)
 		// Local files are never readable cross-origin from remote content:
 		// only the app's own origins get a CORS grant.
 		if resp.Headers != nil {
@@ -604,85 +613,8 @@ func detectLocalFileMIME(realPath string) string {
 	return DetectMIME(realPath, buf[:n])
 }
 
-func readLocalFileRange(realPath string, start, length int64) ([]byte, error) {
-	if length <= 0 {
-		return []byte{}, nil
-	}
-	f, err := os.Open(realPath)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-
-	if _, err := f.Seek(start, io.SeekStart); err != nil {
-		return nil, err
-	}
-	buf := make([]byte, length)
-	n, err := io.ReadFull(f, buf)
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
-		return nil, err
-	}
-	return buf[:n], nil
-}
-
 func serveLocalFileResponse(filePath string, totalSize int64, method string, reqHeaders map[string]string) *SchemeResponse {
-	mimeType := detectLocalFileMIME(filePath)
-
-	if rangeHeader, hasRange := findRangeHeader(reqHeaders); hasRange {
-		start, end, ok := parseByteRange(rangeHeader, totalSize)
-		if !ok {
-			return rangeUnsatisfiableResponse(totalSize)
-		}
-		chunkLen := end - start + 1
-		var data []byte
-		if !strings.EqualFold(method, http.MethodHead) {
-			var err error
-			data, err = readLocalFileRange(filePath, start, chunkLen)
-			if err != nil {
-				return errorResponse(err)
-			}
-			chunkLen = int64(len(data))
-			end = start + chunkLen - 1
-		}
-		return &SchemeResponse{
-			Data:       data,
-			MimeType:   mimeType,
-			StatusCode: http.StatusPartialContent,
-			Headers: map[string]string{
-				"Content-Type":                mimeType,
-				"Accept-Ranges":               "bytes",
-				"Content-Range":               fmt.Sprintf("bytes %d-%d/%d", start, end, totalSize),
-				"Content-Length":              strconv.FormatInt(chunkLen, 10),
-				"Access-Control-Allow-Origin": "*",
-				"Cache-Control":               defaultCacheControl,
-				"X-Content-Type-Options":      "nosniff",
-			},
-		}
-	}
-
-	var data []byte
-	if !strings.EqualFold(method, http.MethodHead) {
-		var err error
-		data, err = os.ReadFile(filePath)
-		if err != nil {
-			return errorResponse(err)
-		}
-		totalSize = int64(len(data))
-	}
-
-	return &SchemeResponse{
-		Data:       data,
-		MimeType:   mimeType,
-		StatusCode: http.StatusOK,
-		Headers: map[string]string{
-			"Content-Type":                mimeType,
-			"Accept-Ranges":               "bytes",
-			"Content-Length":              strconv.FormatInt(totalSize, 10),
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               defaultCacheControl,
-			"X-Content-Type-Options":      "nosniff",
-		},
-	}
+	return ServeLocalFileRange(filePath, totalSize, method, reqHeaders, DefaultRangeConfig())
 }
 
 func cleanRelToAbsPath(cleanRel string) string {
