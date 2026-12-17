@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/ebitengine/purego"
 )
 
@@ -123,6 +125,8 @@ type linuxSchemeTask struct {
 	headers     map[string]string
 	body        []byte
 	windowLabel string
+	win         *Window
+	pageURL     string
 
 	mu   sync.Mutex
 	done bool
@@ -140,14 +144,19 @@ func newLinuxSchemeTask(rawReq uintptr) *linuxSchemeTask {
 		}
 	}
 
-	var windowLabel string
+	var win *Window
+	var windowLabel, pageURL string
 	if l.webkitURISchemeRequestGetWebView != nil {
 		if wv := l.webkitURISchemeRequestGetWebView(rawReq); wv != 0 {
 			windowRegistryMu.RLock()
-			if win := windowByWebView[wv]; win != nil {
+			win = windowByWebView[wv]
+			windowRegistryMu.RUnlock()
+			if win != nil {
 				windowLabel = win.id
 			}
-			windowRegistryMu.RUnlock()
+			if l.webkitWebViewGetURI != nil {
+				pageURL = l.webkitWebViewGetURI(wv)
+			}
 		}
 	}
 
@@ -175,6 +184,8 @@ func newLinuxSchemeTask(rawReq uintptr) *linuxSchemeTask {
 		headers:     headers,
 		body:        body,
 		windowLabel: windowLabel,
+		win:         win,
+		pageURL:     pageURL,
 	}
 }
 
@@ -244,6 +255,14 @@ func (t *linuxSchemeTask) Body() []byte {
 }
 
 func (t *linuxSchemeTask) Respond(statusCode int, headers map[string]string, body []byte) error {
+	return t.respond(statusCode, headers, body, !(IsMainThread() || !gtkLoopRunning.Load()))
+}
+
+func (t *linuxSchemeTask) respondOwned(statusCode int, headers map[string]string, body []byte) error {
+	return t.respond(statusCode, headers, body, false)
+}
+
+func (t *linuxSchemeTask) respond(statusCode int, headers map[string]string, body []byte, copyBody bool) error {
 	t.mu.Lock()
 	if t.done {
 		t.mu.Unlock()
@@ -252,7 +271,10 @@ func (t *linuxSchemeTask) Respond(statusCode int, headers map[string]string, bod
 	t.done = true
 	t.mu.Unlock()
 
-	bodyCopy := append([]byte(nil), body...)
+	payload := body
+	if copyBody && len(body) > 0 {
+		payload = append([]byte(nil), body...)
+	}
 	headersCopy := make(map[string]string, len(headers))
 	for k, v := range headers {
 		headersCopy[k] = v
@@ -261,7 +283,7 @@ func (t *linuxSchemeTask) Respond(statusCode int, headers map[string]string, bod
 
 	run := func() {
 		defer t.libs.gObjectUnref(t.rawReq)
-		t.finishOnMain(statusCode, headersCopy, bodyCopy)
+		t.finishOnMain(statusCode, headersCopy, payload)
 	}
 
 	if IsMainThread() || !gtkLoopRunning.Load() {
@@ -270,6 +292,125 @@ func (t *linuxSchemeTask) Respond(statusCode int, headers map[string]string, bod
 		DispatchMainAsync(run)
 	}
 	return nil
+}
+
+type linuxDirectTaskHandle struct {
+	cancel context.CancelFunc
+	call   *ipc.DirectInflightCall
+}
+
+func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
+	var cancelMu sync.Mutex
+	cancels := make(map[uintptr]linuxDirectTaskHandle)
+	return &ipcResponseSchemeHandler{
+		store: a.ipcResponses,
+		direct: func(task SchemeTask) bool {
+			if task == nil || a == nil {
+				return false
+			}
+			rawURL := task.URL()
+			if !ipc.IsDirectIPCURL(rawURL) {
+				return false
+			}
+			method := task.Method()
+			if strings.EqualFold(method, http.MethodOptions) {
+				status, hdrs, body := ipc.FormatDirectIPCOptions()
+				_ = task.Respond(status, hdrs, body)
+				return true
+			}
+
+			headers := task.Headers()
+			var body []byte
+			if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead) {
+				body = task.Body()
+			}
+			var win *Window
+			var pageURL string
+			var lt *linuxSchemeTask
+			if concrete, ok := task.(*linuxSchemeTask); ok {
+				lt = concrete
+				win = concrete.win
+				pageURL = concrete.pageURL
+			}
+			winLabel := task.WindowLabel()
+			if win == nil && winLabel != "" {
+				if w, found := a.WindowByLabel(winLabel); found {
+					win = w
+				}
+			}
+
+			ctx, cancel := context.WithCancel(context.Background())
+			var inflightCall *ipc.DirectInflightCall
+			if a.directInflight != nil && win != nil {
+				if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
+					inflightCall = a.directInflight.Begin(win.id, reqIDMeta, cmdMeta, cancel)
+				}
+			}
+			rawID := task.Raw()
+			if rawID != 0 {
+				cancelMu.Lock()
+				cancels[rawID] = linuxDirectTaskHandle{
+					cancel: cancel,
+					call:   inflightCall,
+				}
+				cancelMu.Unlock()
+			}
+
+			go func() {
+				defer func() {
+					cancel()
+					if rawID != 0 {
+						cancelMu.Lock()
+						delete(cancels, rawID)
+						cancelMu.Unlock()
+					}
+				}()
+
+				origin, effPageURL := ipc.ResolveSchemeCallerOrigin(headers, pageURL)
+				var entry ipc.ResponseEntry
+				if win != nil {
+					entry = win.handleDirectIPCEntry(ctx, method, rawURL, headers, body, origin, effPageURL)
+				} else {
+					entry = a.handleDirectIPCEntry(ctx, winLabel, method, rawURL, headers, body, origin, effPageURL)
+				}
+				if inflightCall != nil {
+					if !a.directInflight.Complete(inflightCall, entry) {
+						task.Fail(context.Canceled)
+						return
+					}
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				status, respHdrs, respBody := ipc.FormatDirectIPCResponse(method, entry)
+				if lt != nil {
+					_ = lt.respondOwned(status, respHdrs, respBody)
+				} else {
+					_ = task.Respond(status, respHdrs, respBody)
+				}
+			}()
+			return true
+		},
+		stop: func(task SchemeTask) {
+			if task == nil {
+				return
+			}
+			if rawID := task.Raw(); rawID != 0 {
+				cancelMu.Lock()
+				handle, ok := cancels[rawID]
+				delete(cancels, rawID)
+				cancelMu.Unlock()
+				if ok {
+					if handle.call != nil && a != nil && a.directInflight != nil {
+						a.directInflight.Abort(handle.call)
+					} else if handle.cancel != nil {
+						handle.cancel()
+					}
+				}
+			}
+		},
+		next: next,
+	}
 }
 
 func (t *linuxSchemeTask) finishOnMain(statusCode int, headers map[string]string, body []byte) {

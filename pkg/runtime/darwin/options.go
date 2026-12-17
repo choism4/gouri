@@ -122,6 +122,23 @@ func WithRouter(fn func(ctx context.Context, raw []byte) (evalJS string, err err
 	}
 }
 
+// WithDirectIPCHandler installs a direct IPC handler invoked on both the
+// single-hop /__ipc__/<cmd> custom-scheme fast-path and postMessage fallbacks
+// with zero intermediate JSON envelope serialization.
+func WithDirectIPCHandler(fn ipc.DirectIPCHandler) Option {
+	return func(a *App) {
+		a.directIPC = fn
+	}
+}
+
+// WithRawIPCHandler installs a pre-encoded raw-byte IPC handler invoked on both
+// the single-hop /__ipc__/<cmd> custom-scheme fast-path and postMessage fallbacks.
+func WithRawIPCHandler(fn ipc.RawIPCHandler) Option {
+	return func(a *App) {
+		a.directIPC = ipc.NewDirectIPCHandlerFromRaw(fn)
+	}
+}
+
 // WithAssetProvider registers a core.AssetProvider for the specified URL scheme
 // (e.g., "gouri") using an internal WKURLSchemeHandler bridge.
 func WithAssetProvider(scheme string, provider core.AssetProvider) Option {

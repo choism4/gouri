@@ -38,6 +38,7 @@ type App struct {
 	media          *mediaLoopback
 	initScripts    []string
 	router         func(ctx context.Context, raw []byte) (evalJS string, err error)
+	directIPC      ipc.DirectIPCHandler
 	handlers       map[string]core.InvokeHandler
 	schemeHandlers map[string]SchemeHandler
 	assetProvider  core.AssetProvider
@@ -77,6 +78,7 @@ type App struct {
 	onWebContentProcessTerminate func(label string)
 	ipcPolicy                    *ipc.IPCPolicy
 	ipcResponses                 *ipc.ResponseStore
+	directInflight               *ipc.DirectInflightTracker
 }
 
 // NewApp creates a new Linux Gouri runtime App and dynamically loads the GTK3
@@ -93,6 +95,7 @@ func NewApp(opts ...Option) (*App, error) {
 		handlers:       make(map[string]core.InvokeHandler),
 		schemeHandlers: make(map[string]SchemeHandler),
 		ipcResponses:   ipc.NewResponseStore(),
+		directInflight: ipc.NewDirectInflightTracker(ipc.DefaultDirectInflightGrace),
 		quitCh:         make(chan struct{}),
 	}
 	for _, opt := range opts {
@@ -1642,4 +1645,11 @@ func (a *App) getRouter() func(ctx context.Context, raw []byte) (string, error) 
 	r := a.router
 	a.mu.RUnlock()
 	return r
+}
+
+func (a *App) getDirectIPC() ipc.DirectIPCHandler {
+	a.mu.RLock()
+	h := a.directIPC
+	a.mu.RUnlock()
+	return h
 }

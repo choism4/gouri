@@ -22,6 +22,7 @@ const scripts = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
 const resolveFor = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 function fail(msg) { console.error(msg); process.exit(2); }
 const posted = [];
+const fetched = [];
 const post = (m) => posted.push(typeof m === "string" ? JSON.parse(m) : m);
 const win = { navigator: { platform: "test", userAgent: "test" },
   location: { protocol: "gouri:", host: "localhost", hostname: "localhost", origin: "gouri://localhost" },
@@ -29,7 +30,29 @@ const win = { navigator: { platform: "test", userAgent: "test" },
   addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
   chrome: { webview: { postMessage: post, addEventListener() {} } },
   webkit: { messageHandlers: { gouri: { postMessage: post } } },
-  fetch(url) {
+  fetch(url, init) {
+    fetched.push({ url, init });
+    if (url.startsWith("gouri://localhost/__ipc__/direct_json")) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        headers: { get(k) { const l = k.toLowerCase(); return l === "content-type" ? "application/json; charset=utf-8" : (l === "x-gouri-ipc-status" ? "ok" : null); } },
+        json() { return Promise.resolve({ hop: 1, fast: true }); },
+      });
+    }
+    if (url.startsWith("gouri://localhost/__ipc__/direct_bin")) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        headers: { get(k) { const l = k.toLowerCase(); return l === "content-type" ? "application/octet-stream" : (l === "x-gouri-ipc-status" ? "ok" : (l === "x-gouri-ipc-binary" ? "1" : null)); } },
+        arrayBuffer() { return Promise.resolve(new Uint8Array([1, 3, 5]).buffer); },
+      });
+    }
+    if (url.startsWith("gouri://localhost/__ipc__/direct_err")) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        headers: { get(k) { const l = k.toLowerCase(); return l === "content-type" ? "text/plain; charset=utf-8" : (l === "x-gouri-ipc-status" ? "err" : null); } },
+        text() { return Promise.resolve("ERR_PERMISSION_DENIED: denied"); },
+      });
+    }
     if (url === "gouri://localhost/__ipc_res__/tok_json") {
       return Promise.resolve({
         ok: true, status: 200,
@@ -74,15 +97,34 @@ function settle(p, what) {
   });
 }
 (async () => {
-  const a = win.__TAURI_INTERNALS__.invoke("plugin:window|is_fullscreen", { label: "main" });
-  respond("false");
-  if ((await settle(a, "__TAURI_INTERNALS__.invoke")) !== false) fail("__TAURI_INTERNALS__.invoke did not resolve false");
+  // Single-hop direct custom-scheme fetch IPC (zero postMessage, zero custom headers).
+  const dj = await settle(win.__GOURI__.invoke("direct_json", { q: 1 }), "direct_json");
+  if (!dj || dj.hop !== 1 || dj.fast !== true) fail("direct_json mismatch: " + JSON.stringify(dj));
+  if (posted.length !== 0) fail("direct_json unexpectedly used postMessage");
+  if (fetched[0].init !== undefined) fail("direct_json sent fetch init options (would risk CORS preflight)");
+
+  const db = await settle(win.__GOURI__.invoke("direct_bin"), "direct_bin");
+  if (!(db instanceof ArrayBuffer) || Array.from(new Uint8Array(db)).join(",") !== "1,3,5") fail("direct_bin mismatch");
+  if (posted.length !== 0) fail("direct_bin unexpectedly used postMessage");
+
+  let errMsg = "";
+  try { await win.__GOURI__.invoke("direct_err"); } catch (e) { errMsg = e && e.message ? e.message : String(e); }
+  if (!errMsg.includes("ERR_PERMISSION_DENIED")) fail("direct_err did not reject with expected error: " + errMsg);
+  if (posted.length !== 0) fail("direct_err unexpectedly fell back to postMessage");
+
+  // Binary args + custom headers automatically use postMessage path.
   const b = win.__GOURI__.invoke("bin_cmd", new Uint8Array([1, 2, 3]), { headers: { "x-test": "1" } });
   const sent = respond("binary");
   if (!sent.args || sent.args.__gouri_raw_b64__ !== "AQID") fail("raw body not sent as __gouri_raw_b64__: " + JSON.stringify(sent.args));
   if (!sent.headers || sent.headers["x-test"] !== "1") fail("invoke headers not sent: " + JSON.stringify(sent.headers));
   const bin = await settle(b, "__GOURI__.invoke");
   if (!(bin instanceof ArrayBuffer) || Array.from(new Uint8Array(bin)).join(",") !== "4,5") fail("binary result not decoded to ArrayBuffer [4,5]");
+
+  // postMessage + ResponseStore fallback when directIPC is disabled (or args > 4 KiB).
+  win.__GOURI_INTERNALS__.directIPC = false;
+  const a = win.__TAURI_INTERNALS__.invoke("plugin:window|is_fullscreen", { label: "main" });
+  respond("false");
+  if ((await settle(a, "__TAURI_INTERNALS__.invoke")) !== false) fail("__TAURI_INTERNALS__.invoke did not resolve false");
   // Large-payload fast-path via window.__gouri_ipc_fetch(id, token).
   const bigP = win.__GOURI__.invoke("large_cmd");
   const bigMsg = posted.shift();
@@ -94,6 +136,7 @@ function settle(p, what) {
   vm.runInContext("window.__gouri_ipc_fetch(" + JSON.stringify(rawBinMsg.id) + ", \"tok_bin\");", win);
   const rawBinVal = await settle(rawBinP, "__gouri_ipc_fetch binary");
   if (!(rawBinVal instanceof ArrayBuffer) || Array.from(new Uint8Array(rawBinVal)).join(",") !== "7,8,9") fail("__gouri_ipc_fetch binary mismatch");
+  delete win.__GOURI_INTERNALS__.directIPC;
   // Neither __GOURI__ nor __TAURI_INTERNALS__ may hold on to a transport
   // object: calls go to whatever __GOURI_INTERNALS__ is current.
   const seen = [];

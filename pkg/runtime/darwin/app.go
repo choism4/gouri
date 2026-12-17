@@ -63,6 +63,7 @@ type App struct {
 	logger             *slog.Logger
 	initScripts        []string
 	router             func(ctx context.Context, raw []byte) (evalJS string, err error)
+	directIPC          ipc.DirectIPCHandler
 	handlers           map[string]core.InvokeHandler
 	schemeHandlers     map[string]SchemeHandler
 	objcSchemeHandlers map[string]pureobjc.ID
@@ -92,6 +93,7 @@ type App struct {
 	highRefreshRate              bool
 	ipcPolicy                    *ipc.IPCPolicy
 	ipcResponses                 *ipc.ResponseStore
+	directInflight               *ipc.DirectInflightTracker
 
 	running  atomic.Bool
 	quitOnce sync.Once
@@ -124,6 +126,7 @@ func NewApp(opts ...Option) (*App, error) {
 		schemeHandlers:     make(map[string]SchemeHandler),
 		objcSchemeHandlers: make(map[string]pureobjc.ID),
 		ipcResponses:       ipc.NewResponseStore(),
+		directInflight:     ipc.NewDirectInflightTracker(ipc.DefaultDirectInflightGrace),
 		quitCh:             make(chan struct{}),
 	}
 	for _, opt := range opts {
@@ -1679,6 +1682,13 @@ func (a *App) getRouter() func(ctx context.Context, raw []byte) (string, error) 
 	r := a.router
 	a.mu.RUnlock()
 	return r
+}
+
+func (a *App) getDirectIPC() ipc.DirectIPCHandler {
+	a.mu.RLock()
+	h := a.directIPC
+	a.mu.RUnlock()
+	return h
 }
 
 var (

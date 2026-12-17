@@ -3,6 +3,7 @@ package protocol_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -941,5 +942,59 @@ func TestRouter_IPCResponseStoreOneShot(t *testing.T) {
 	replay := router.HandleURL(context.Background(), "gouri://localhost/__ipc_res__/"+tok)
 	if replay.StatusCode != http.StatusNotFound {
 		t.Fatalf("replay HandleURL status = %d, want 404", replay.StatusCode)
+	}
+}
+
+func TestRouter_DirectIPCHandlerAndRawIPC(t *testing.T) {
+	t.Parallel()
+
+	ipcRouter := ipc.NewRouter()
+	ipcRouter.SetPolicy(&ipc.IPCPolicy{
+		Rules: []ipc.CapabilityRule{
+			{
+				ID:              "main-direct",
+				Windows:         []string{"main"},
+				AllowedOrigins:  []string{"gouri://localhost"},
+				AllowedCommands: []string{"echo_raw", "bin_cmd"},
+				DeniedCommands:  []string{"blocked_cmd"},
+			},
+		},
+	})
+	ipcRouter.Bind("echo_raw", func(ctx context.Context, args json.RawMessage) (any, error) {
+		return json.RawMessage(`{"ok":true,"echo":` + string(args) + `}`), nil
+	})
+	ipcRouter.Bind("bin_cmd", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		return ipc.NewRawBinary([]byte{1, 2, 3, 4}, "application/octet-stream"), nil
+	})
+	ipcRouter.Bind("blocked_cmd", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		return "secret", nil
+	})
+
+	pRouter := protocol.NewRouter(protocol.WithIPCRouter(ipcRouter))
+	ctx := ipc.WithNativeWindowLabel(context.Background(), "main")
+	ctx = ipc.WithOrigin(ctx, "gouri://localhost")
+	ctx = ipc.WithPageURL(ctx, "gouri://localhost/")
+
+	resp := pRouter.HandleURL(ctx, "gouri://localhost/__ipc__/echo_raw?id=r1&w=main&a=%7B%22n%22%3A7%7D")
+	if resp.StatusCode != http.StatusOK || resp.Headers[ipc.HeaderIPCStatus] != "ok" || string(resp.Data) != `{"ok":true,"echo":{"n":7}}` {
+		t.Fatalf("echo_raw response mismatch: status=%d hdrs=%+v body=%q", resp.StatusCode, resp.Headers, string(resp.Data))
+	}
+
+	binResp := pRouter.HandleURL(ctx, "http://gouri.localhost/__ipc__/bin_cmd")
+	if binResp.StatusCode != http.StatusOK || binResp.Headers[ipc.HeaderIPCBinary] != "1" || !bytes.Equal(binResp.Data, []byte{1, 2, 3, 4}) {
+		t.Fatalf("bin_cmd response mismatch: status=%d hdrs=%+v body=%x", binResp.StatusCode, binResp.Headers, binResp.Data)
+	}
+
+	denied := pRouter.HandleURL(ctx, "gouri://localhost/__ipc__/blocked_cmd")
+	if denied.Headers[ipc.HeaderIPCStatus] != "err" || !strings.Contains(string(denied.Data), ipc.ErrCodePermissionDenied) {
+		t.Fatalf("blocked_cmd expected ERR_PERMISSION_DENIED, got hdrs=%+v body=%q", denied.Headers, string(denied.Data))
+	}
+
+	rawRouter := protocol.NewRouter(protocol.WithRawIPCHandler(func(_ context.Context, cmd string, _ json.RawMessage) ipc.RawIPCResponse {
+		return ipc.RawIPCResponse{OK: true, Data: []byte(`{"cmd":"` + cmd + `"}`)}
+	}))
+	rawResp := rawRouter.HandleURL(ctx, "gouri://__ipc__/ping")
+	if rawResp.StatusCode != http.StatusOK || rawResp.Headers[ipc.HeaderIPCStatus] != "ok" || string(rawResp.Data) != `{"cmd":"ping"}` {
+		t.Fatalf("WithRawIPCHandler mismatch: status=%d hdrs=%+v body=%q", rawResp.StatusCode, rawResp.Headers, string(rawResp.Data))
 	}
 }

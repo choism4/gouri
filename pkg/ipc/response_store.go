@@ -317,7 +317,7 @@ func (s *ResponseStore) ServeHTTPResponse(method, rawURL string) (statusCode int
 			"Access-Control-Allow-Origin":   "*",
 			"Access-Control-Allow-Methods":  "GET, OPTIONS",
 			"Access-Control-Allow-Headers":  "*",
-			"Access-Control-Expose-Headers": HeaderIPCStatus + ", " + HeaderIPCEnvelope,
+			"Access-Control-Expose-Headers": directIPCExposeHeaders,
 		}, nil, true
 	}
 	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead) {
@@ -362,8 +362,11 @@ func (s *ResponseStore) ServeHTTPResponse(method, rawURL string) (statusCode int
 		"Content-Length":                strconv.Itoa(len(entry.Data)),
 		"Cache-Control":                 "no-store",
 		"Access-Control-Allow-Origin":   "*",
-		"Access-Control-Expose-Headers": HeaderIPCStatus + ", " + HeaderIPCEnvelope,
+		"Access-Control-Expose-Headers": directIPCExposeHeaders,
 		HeaderIPCStatus:                 ipcStatus,
+	}
+	if entry.IsBinary {
+		hdrs[HeaderIPCBinary] = "1"
 	}
 	if entry.IsEnvelope {
 		hdrs[HeaderIPCEnvelope] = "1"
@@ -543,10 +546,20 @@ func FormatFetchResolveJS(id, token string) string {
 	return b.String()
 }
 
-// FormatResolveJSContext formats resp using the ResponseStore attached to ctx
-// (if any) for large or raw-binary payloads, automatically falling back to
-// inline JS when no store is attached or the payload is small.
+// FormatResolveJSContext formats resp using the direct custom-scheme capture
+// sink (when invoked on the single-hop /__ipc__/<cmd> fast-path) or the
+// ResponseStore attached to ctx for large/binary payloads, automatically
+// falling back to inline JS when neither is attached or the payload is small.
 func FormatResolveJSContext(ctx context.Context, resp core.InvokeResponse) (string, error) {
+	if sink := directResponseSinkFromContext(ctx); sink != nil {
+		entry, err := EncodeDirectResponseEntry(resp)
+		if err != nil {
+			return "", err
+		}
+		sink.entry = entry
+		sink.set = true
+		return "", nil
+	}
 	return FormatResolveJSWithStore(resp, ResponseStoreFromContext(ctx))
 }
 

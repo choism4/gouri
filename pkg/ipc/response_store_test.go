@@ -396,6 +396,8 @@ globalThis.window = windowObj;
 vm.runInThisContext(process.env.BRIDGE_SCRIPT);
 
 assert.equal(typeof window.__gouri_ipc_fetch, "function");
+// Exercise the ResponseStore fallback path explicitly (used for >4 KiB args or hosts without /__ipc__/).
+window.__GOURI_INTERNALS__.directIPC = false;
 
 // 1. Large JSON on gouri://localhost -> same-origin URL.
 const p1 = window.__GOURI_INTERNALS__.invoke("large_json");

@@ -21,6 +21,9 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.Router != nil {
 		wOpts = append(wOpts, winrt.WithRouter(opts.Router))
 	}
+	if opts.DirectIPCHandler != nil {
+		wOpts = append(wOpts, winrt.WithDirectIPCHandler(opts.DirectIPCHandler))
+	}
 	if opts.AssetProvider != nil {
 		wOpts = append(wOpts, winrt.WithAssetProvider(opts.Scheme, opts.AssetProvider))
 	}

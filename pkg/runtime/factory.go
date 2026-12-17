@@ -60,9 +60,10 @@ type ProtocolHandlerFunc func(ctx context.Context, method, rawURL string, header
 // AppOptions holds platform-neutral configuration passed to NewApp.
 type AppOptions struct {
 	Logger          *slog.Logger
-	InitScripts     []string
-	Router          func(ctx context.Context, raw []byte) (evalJS string, err error)
-	Scheme          string
+	InitScripts      []string
+	Router           func(ctx context.Context, raw []byte) (evalJS string, err error)
+	DirectIPCHandler ipc.DirectIPCHandler
+	Scheme           string
 	AssetProvider   core.AssetProvider
 	ProtocolHandler ProtocolHandlerFunc
 	// ExtraProtocolHandlers holds handlers for additional URI schemes (for
@@ -116,6 +117,23 @@ func WithInitScript(js string) AppOption {
 func WithRouter(fn func(ctx context.Context, raw []byte) (evalJS string, err error)) AppOption {
 	return func(o *AppOptions) {
 		o.Router = fn
+	}
+}
+
+// WithDirectIPCHandler installs a direct IPC handler invoked on both the
+// single-hop /__ipc__/<cmd> custom-scheme fast-path and postMessage fallbacks
+// with zero intermediate JSON envelope serialization.
+func WithDirectIPCHandler(fn ipc.DirectIPCHandler) AppOption {
+	return func(o *AppOptions) {
+		o.DirectIPCHandler = fn
+	}
+}
+
+// WithRawIPCHandler installs a pre-encoded raw-byte IPC handler invoked on both
+// the single-hop /__ipc__/<cmd> custom-scheme fast-path and postMessage fallbacks.
+func WithRawIPCHandler(fn ipc.RawIPCHandler) AppOption {
+	return func(o *AppOptions) {
+		o.DirectIPCHandler = ipc.NewDirectIPCHandlerFromRaw(fn)
 	}
 }
 

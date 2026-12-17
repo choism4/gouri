@@ -45,6 +45,7 @@ type Router struct {
 	assets           core.AssetProvider
 	binaries         *ipc.BinaryRegistry
 	ipcResponses     *ipc.ResponseStore
+	directIPC        ipc.DirectIPCHandler
 	localRoots       []localRoot
 	localAssetPrefix string
 	csp              string
@@ -139,6 +140,32 @@ func WithBinaryRegistry(binaries *ipc.BinaryRegistry) RouterOption {
 func WithIPCResponseStore(store *ipc.ResponseStore) RouterOption {
 	return func(r *Router) {
 		r.ipcResponses = store
+	}
+}
+
+// WithDirectIPCHandler mounts a direct single-hop IPC handler on
+// gouri://__ipc__/<cmd> and /__ipc__/<cmd>.
+func WithDirectIPCHandler(handler ipc.DirectIPCHandler) RouterOption {
+	return func(r *Router) {
+		r.directIPC = handler
+	}
+}
+
+// WithRawIPCHandler mounts a pre-encoded raw-byte IPC handler on
+// gouri://__ipc__/<cmd> and /__ipc__/<cmd> with zero intermediate marshaling.
+func WithRawIPCHandler(handler ipc.RawIPCHandler) RouterOption {
+	return func(r *Router) {
+		r.directIPC = ipc.NewDirectIPCHandlerFromRaw(handler)
+	}
+}
+
+// WithIPCRouter mounts an *ipc.Router to serve single-hop direct IPC requests
+// on gouri://__ipc__/<cmd> and /__ipc__/<cmd>.
+func WithIPCRouter(router *ipc.Router) RouterOption {
+	return func(r *Router) {
+		if router != nil {
+			r.directIPC = router.DirectIPCHandler()
+		}
 	}
 }
 
@@ -339,6 +366,17 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 
 	if r.ipcResponses != nil {
 		if status, hdrs, body, handled := r.ipcResponses.ServeHTTPResponse(method, rawURL); handled {
+			return &SchemeResponse{
+				Data:       body,
+				MimeType:   hdrs["Content-Type"],
+				StatusCode: status,
+				Headers:    hdrs,
+			}
+		}
+	}
+
+	if r.directIPC != nil {
+		if status, hdrs, body, handled := ipc.ServeDirectIPCHTTP(ctx, r.directIPC, method, rawURL, reqHeaders, reqBody); handled {
 			return &SchemeResponse{
 				Data:       body,
 				MimeType:   hdrs["Content-Type"],
@@ -718,6 +756,9 @@ func (r *Router) isAsyncAsset(rawURL string) bool {
 	}
 	if ipc.IsIPCResponseURL(rawURL) {
 		return false
+	}
+	if r.directIPC != nil && ipc.IsDirectIPCURL(rawURL) {
+		return true
 	}
 	if _, _, isBinary, err := parseBinaryRoute(rawURL); err == nil && isBinary {
 		return false

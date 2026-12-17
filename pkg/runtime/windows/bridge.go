@@ -72,26 +72,33 @@ const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS +
       },
       decodeBinary: gouriDecodeBinary,
       invoke: function(cmd, args, options) {
-        return new Promise(function(resolve, reject) {
-          const id = "gouri_" + (nextId++);
-          pending.set(id, { resolve: resolve, reject: reject });
-          try {
-            const msg = {
-              id: id,
-              cmd: cmd,
-              windowLabel: window.__GOURI_INTERNALS__.currentWindowLabel(),
-              args: gouriEncodeArgs(args)
-            };
-            if (options && typeof options === "object" && options.headers) {
-              const hdrs = gouriNormalizeHeaders(options.headers);
-              if (hdrs) msg.headers = hdrs;
+        if (typeof cmd !== "string" || cmd.length === 0) {
+          return Promise.reject(new Error("ERR_INVALID_ARGS: command must be a non-empty string"));
+        }
+        const id = "gouri_" + (nextId++);
+        const windowLabel = window.__GOURI_INTERNALS__.currentWindowLabel();
+        const postFallback = function() {
+          return new Promise(function(resolve, reject) {
+            pending.set(id, { resolve: resolve, reject: reject });
+            try {
+              const msg = {
+                id: id,
+                cmd: cmd,
+                windowLabel: windowLabel,
+                args: gouriEncodeArgs(args)
+              };
+              if (options && typeof options === "object" && options.headers) {
+                const hdrs = gouriNormalizeHeaders(options.headers);
+                if (hdrs) msg.headers = hdrs;
+              }
+              window.ipc.postMessage(JSON.stringify(msg));
+            } catch (err) {
+              pending.delete(id);
+              reject(err instanceof Error ? err : new Error(String(err)));
             }
-            window.ipc.postMessage(JSON.stringify(msg));
-          } catch (err) {
-            pending.delete(id);
-            reject(err instanceof Error ? err : new Error(String(err)));
-          }
-        });
+          });
+        };
+        return gouriDirectInvoke(cmd, args, options, id, windowLabel, postFallback);
       },
       resolve: function(resp) {
         if (!resp || !resp.id) return;

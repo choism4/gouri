@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -1147,6 +1149,9 @@ func (w *Window) Close() error {
 		return nil
 	}
 	w.emitDestroyed()
+	if w.app != nil && w.app.directInflight != nil {
+		w.app.directInflight.CancelWindow(w.id)
+	}
 
 	res, shouldCleanup := w.detachResources()
 	if !shouldCleanup {
@@ -1172,6 +1177,9 @@ func (w *Window) cleanupFromDestroy() {
 		return
 	}
 	w.emitDestroyed()
+	if w.app != nil && w.app.directInflight != nil {
+		w.app.directInflight.CancelWindow(w.id)
+	}
 
 	res, shouldCleanup := w.detachResources()
 	if !shouldCleanup {
@@ -2534,6 +2542,47 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 		ctx = ipc.WithResponseStore(ctx, respStore)
 	}
 
+	if w.app != nil && w.app.directInflight != nil && w.app.directInflight.HasActive() {
+		var meta struct {
+			ID  string `json:"id"`
+			Cmd string `json:"cmd"`
+		}
+		if json.Unmarshal(raw, &meta) == nil && meta.ID != "" && meta.Cmd != "" {
+			if inflight, claimed := w.app.directInflight.Claim(w.id, meta.ID, meta.Cmd); claimed {
+				if entry, ok := inflight.Wait(ctx); ok {
+					evalJS := ipc.FormatResolveEntryJSWithStore(meta.ID, entry, respStore)
+					if evalErr := w.Eval(evalJS); evalErr != nil && !errors.Is(evalErr, ErrWindowClosed) {
+						w.app.logger.Error("ipc_eval_error", "window", w.id, "cmd", meta.Cmd, "error", evalErr.Error())
+					}
+				}
+				return
+			}
+		}
+	}
+
+	if directIPC := w.app.getDirectIPC(); directIPC != nil {
+		var envelope struct {
+			ID      string            `json:"id"`
+			Cmd     string            `json:"cmd"`
+			Args    json.RawMessage   `json:"args,omitempty"`
+			Headers map[string]string `json:"headers"`
+		}
+		if err := json.Unmarshal(raw, &envelope); err != nil {
+			w.app.logger.Error("ipc_decode_error", "window", w.id, "error", err.Error())
+			return
+		}
+		if len(envelope.Headers) > 0 {
+			ctx = ipc.WithHeaders(ctx, envelope.Headers)
+		}
+		resp := directIPC(ctx, core.InvokeRequest{
+			ID:   envelope.ID,
+			Cmd:  envelope.Cmd,
+			Args: envelope.Args,
+		})
+		w.resolveIPCWithStore(resp, respStore)
+		return
+	}
+
 	if router := w.app.getRouter(); router != nil {
 		evalJS, err := router(ctx, raw)
 		if err != nil {
@@ -2578,6 +2627,154 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 	}
 
 	w.resolveIPCWithStore(resp, respStore)
+}
+
+func encodeWindowsDirectEntry(resp core.InvokeResponse) (ipc.ResponseEntry, error) {
+	entry, err := ipc.EncodeDirectResponseEntry(resp)
+	if err == nil {
+		return entry, nil
+	}
+	var unsupported *json.UnsupportedValueError
+	if resp.OK && resp.Data != nil && errors.As(err, &unsupported) {
+		norm := SanitizeJSONValue(resp.Data)
+		resp.Data = replaceNonFiniteToJSONTree(reflect.ValueOf(norm), make(map[uintptr]bool))
+		return ipc.EncodeDirectResponseEntry(resp)
+	}
+	return ipc.ResponseEntry{}, err
+}
+
+func (w *Window) authorizeDirectIPC(cmd, origin, pageURL string) error {
+	if w.disableIPC {
+		return fmt.Errorf("%s: ipc permission denied: ipc disabled for window %q", ipc.ErrCodePermissionDenied, w.id)
+	}
+	var pol *ipc.IPCPolicy
+	if w.app != nil {
+		pol = w.app.getIPCPolicy()
+	}
+	if err := pol.AuthorizeNative(w.id, origin, pageURL, cmd); err != nil {
+		return fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
+	}
+	return nil
+}
+
+func directErrorEntry(errMsg string) ipc.ResponseEntry {
+	if errMsg == "" {
+		errMsg = "ERR_UNKNOWN: IPC call failed"
+	}
+	return ipc.ResponseEntry{
+		Data:        []byte(errMsg),
+		ContentType: "text/plain; charset=utf-8",
+		OK:          false,
+	}
+}
+
+func (w *Window) handleDirectIPCEntry(ctx context.Context, method, rawURL string, reqHeaders map[string]string, reqBody []byte, origin, pageURL string) (entry ipc.ResponseEntry) {
+	defer func() {
+		if r := recover(); r != nil {
+			if w.app != nil {
+				w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
+			}
+			entry = directErrorEntry(fmt.Sprintf("%s: handler panic: %v", ipc.ErrCodeHandlerPanic, r))
+		}
+	}()
+
+	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodPost) && !strings.EqualFold(method, http.MethodHead) {
+		return directErrorEntry(fmt.Sprintf("%s: method %s not allowed", ipc.ErrCodeInvalidArgs, method))
+	}
+
+	parsed, _, parseErr := ipc.ParseDirectIPCRequest(method, rawURL, reqHeaders, reqBody)
+	if parseErr != nil {
+		return directErrorEntry(parseErr.Error())
+	}
+
+	if authErr := w.authorizeDirectIPC(parsed.Cmd, origin, pageURL); authErr != nil {
+		if w.app != nil {
+			w.app.Logger().Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", parsed.Cmd, "error", authErr.Error())
+		}
+		return directErrorEntry(authErr.Error())
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx = ipc.WithNativeWindowLabel(ctx, w.id)
+	if origin != "" {
+		ctx = ipc.WithOrigin(ctx, origin)
+	}
+	if pageURL != "" {
+		ctx = ipc.WithPageURL(ctx, pageURL)
+	}
+	return w.app.dispatchDirectIPCEntry(ctx, w, parsed)
+}
+
+func (a *App) dispatchDirectIPCEntry(ctx context.Context, w *Window, parsed ipc.DirectIPCRequest) ipc.ResponseEntry {
+	req := core.InvokeRequest{
+		ID:   parsed.ID,
+		Cmd:  parsed.Cmd,
+		Args: parsed.Args,
+	}
+
+	if directIPC := a.getDirectIPC(); directIPC != nil {
+		resp := directIPC(ctx, req)
+		entry, encErr := encodeWindowsDirectEntry(resp)
+		if encErr != nil {
+			return directErrorEntry(encErr.Error())
+		}
+		return entry
+	}
+
+	if router := a.getRouter(); router != nil {
+		var capture func() (ipc.ResponseEntry, bool)
+		ctx, capture = ipc.WithDirectResponseCapture(ctx)
+		if a.ipcResponses != nil {
+			ctx = ipc.WithResponseStore(ctx, a.ipcResponses)
+		}
+		winLabel := ipc.WindowLabelFromContext(ctx)
+		raw := ipc.BuildRawRequestEnvelope(req.ID, req.Cmd, req.Args, winLabel)
+		evalJS, err := router(ctx, raw)
+		if entry, captured := capture(); captured {
+			return entry
+		}
+		if err != nil {
+			a.logger.Error("ipc_router_error", "window", winLabel, "error", err.Error())
+			return directErrorEntry(err.Error())
+		}
+		if evalJS != "" {
+			if entry, ok := ipc.DecodeEvalJSResponse(evalJS, a.ipcResponses); ok {
+				return entry
+			}
+			return directErrorEntry(ipc.ErrCodeInternal + ": unsupported router response on direct IPC")
+		}
+		return ipc.ResponseEntry{
+			Data:        []byte("null"),
+			ContentType: "application/json; charset=utf-8",
+			OK:          true,
+		}
+	}
+
+	var resp core.InvokeResponse
+	if handler := a.lookupHandler(req.Cmd); handler != nil {
+		data, err := invokeWithRecover(ctx, handler, req.Args)
+		if err != nil {
+			resp = core.NewInvokeErrorResponse(req.ID, err)
+		} else {
+			resp = core.NewInvokeResponse(req.ID, SanitizeJSONValue(data))
+		}
+	} else if w != nil {
+		if handledResp, handled := a.handleBuiltinWindowCommand(w, req); handled {
+			resp = handledResp
+		} else {
+			resp = core.NewInvokeErrorResponse(req.ID, fmt.Errorf("unknown command %q", req.Cmd))
+		}
+	} else {
+		resp = core.NewInvokeErrorResponse(req.ID, fmt.Errorf("unknown command %q", req.Cmd))
+	}
+
+	entry, encErr := encodeWindowsDirectEntry(resp)
+	if encErr != nil {
+		return directErrorEntry(encErr.Error())
+	}
+	return entry
 }
 
 func (w *Window) resolveIPC(resp core.InvokeResponse) {
@@ -2654,6 +2851,14 @@ func (t *webView2SchemeTask) Body() []byte {
 }
 
 func (t *webView2SchemeTask) Respond(statusCode int, headers map[string]string, body []byte) error {
+	return t.respond(statusCode, headers, body, true)
+}
+
+func (t *webView2SchemeTask) respondOwned(statusCode int, headers map[string]string, body []byte) error {
+	return t.respond(statusCode, headers, body, false)
+}
+
+func (t *webView2SchemeTask) respond(statusCode int, headers map[string]string, body []byte, copyBody bool) error {
 	t.mu.Lock()
 	if t.done {
 		t.mu.Unlock()
@@ -2662,7 +2867,10 @@ func (t *webView2SchemeTask) Respond(statusCode int, headers map[string]string, 
 	t.done = true
 	t.mu.Unlock()
 
-	bodyCopy := append([]byte(nil), body...)
+	payload := body
+	if copyBody && len(body) > 0 {
+		payload = append([]byte(nil), body...)
+	}
 	headerStr := FormatWebView2Headers(headers)
 	reason := ReasonPhraseForStatus(statusCode)
 
@@ -2678,8 +2886,8 @@ func (t *webView2SchemeTask) Respond(statusCode int, headers map[string]string, 
 		}()
 
 		var stream *IStream
-		if len(bodyCopy) > 0 {
-			stream = shCreateMemStream(bodyCopy)
+		if len(payload) > 0 {
+			stream = shCreateMemStream(payload)
 		}
 		if stream != nil {
 			defer stream.Release()
@@ -2696,7 +2904,7 @@ func (t *webView2SchemeTask) Respond(statusCode int, headers map[string]string, 
 			return
 		}
 		if t.app.traceLifecycle() {
-			t.app.logger.Info("webview2_resource_responded", "url", t.rawURL, "status", statusCode, "bytes", len(bodyCopy))
+			t.app.logger.Info("webview2_resource_responded", "url", t.rawURL, "status", statusCode, "bytes", len(payload))
 		}
 	}
 
@@ -2745,9 +2953,79 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 				rawURL:      rawURL,
 				method:      method,
 			}
-			_ = task.Respond(status, hdrs, respBody)
+			_ = task.respondOwned(status, hdrs, respBody)
 			return
 		}
+	}
+	if w.app != nil && ipc.IsDirectIPCURL(rawURL) {
+		method := req.GetMethod()
+		var headers map[string]string
+		if hdrs := req.GetHeaders(); hdrs != nil {
+			headers = hdrs.ToMap()
+			hdrs.Release()
+		}
+		var body []byte
+		var bodyErr error
+		if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead) && !strings.EqualFold(method, http.MethodOptions) {
+			if content := req.GetContent(); content != nil {
+				body, bodyErr = content.ReadAll(DefaultMaxRequestBodyBytes)
+				content.Release()
+			}
+		}
+		var pageURL string
+		w.mu.Lock()
+		wv := w.webView
+		w.mu.Unlock()
+		if wv != nil {
+			pageURL = wv.GetSource()
+		}
+
+		deferral, defErr := args.GetDeferral()
+		if defErr != nil {
+			w.app.logger.Error("webview2_get_deferral_failed", "url", rawURL, "error", defErr.Error())
+			return
+		}
+		args.AddRef()
+		task := &webView2SchemeTask{
+			app:         w.app,
+			env:         env,
+			args:        args,
+			deferral:    deferral,
+			windowLabel: w.id,
+			rawURL:      rawURL,
+			method:      method,
+			headers:     headers,
+			body:        body,
+		}
+		if strings.EqualFold(method, http.MethodOptions) {
+			status, respHdrs, respBody := ipc.FormatDirectIPCOptions()
+			_ = task.respondOwned(status, respHdrs, respBody)
+			return
+		}
+		if bodyErr != nil {
+			status, respHdrs, respBody := ipc.FormatDirectIPCError(method, ipc.ErrCodeInvalidArgs+": "+bodyErr.Error())
+			_ = task.respondOwned(status, respHdrs, respBody)
+			return
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		var inflightCall *ipc.DirectInflightCall
+		if w.app.directInflight != nil {
+			if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
+				inflightCall = w.app.directInflight.Begin(w.id, reqIDMeta, cmdMeta, cancel)
+			}
+		}
+		go func() {
+			defer cancel()
+			origin, effPageURL := ipc.ResolveSchemeCallerOrigin(headers, pageURL)
+			entry := w.handleDirectIPCEntry(ctx, method, rawURL, headers, body, origin, effPageURL)
+			if inflightCall != nil && !w.app.directInflight.Complete(inflightCall, entry) {
+				task.Fail(context.Canceled)
+				return
+			}
+			status, respHdrs, respBody := ipc.FormatDirectIPCResponse(method, entry)
+			_ = task.respondOwned(status, respHdrs, respBody)
+		}()
+		return
 	}
 	scheme, ok := ResolveCustomScheme(rawURL, func(s string) bool {
 		return w.app.lookupSchemeHandler(s) != nil
