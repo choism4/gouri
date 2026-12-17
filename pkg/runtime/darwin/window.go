@@ -46,7 +46,11 @@ const (
 // ErrWindowClosed is returned when operating on a closed Window.
 var ErrWindowClosed = errors.New("darwin: window is closed")
 
-var _ core.Window = (*Window)(nil)
+var (
+	_ core.Window               = (*Window)(nil)
+	_ core.NativeWindowProvider = (*Window)(nil)
+	_ core.WindowReloader       = (*Window)(nil)
+)
 
 const defaultInternalsScript = `(function() {
   function encodeBytesBase64(bytes) {
@@ -194,7 +198,8 @@ type Window struct {
 	disableIPC bool
 	// dragDropEnabled mirrors Tauri's dragDropEnabled: when false the web view
 	// keeps WebKit's own drag-and-drop and no tauri://drag-* events are emitted.
-	dragDropEnabled bool
+	dragDropEnabled  bool
+	acceptFirstMouse bool
 
 	mu               sync.Mutex
 	closed           bool
@@ -206,6 +211,7 @@ type Window struct {
 	winDelegate      pureobjc.ID
 	navDelegate      pureobjc.ID
 	uiDelegate       pureobjc.ID
+	bgActivityToken  pureobjc.ID
 	lastNavURL       string
 	trafficLightPos  *objc.NSPoint
 	jsCloseListener  atomic.Bool
@@ -309,6 +315,86 @@ func (w *Window) getLastNavURL() string {
 // ID returns the window label/identifier.
 func (w *Window) ID() string {
 	return w.id
+}
+
+// NativeHandle returns the container NSView* pointer as uintptr (0 if closed).
+func (w *Window) NativeHandle() uintptr {
+	return w.NSView()
+}
+
+// NSView returns the container NSView* pointer as uintptr (0 if closed).
+func (w *Window) NSView() uintptr {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return 0
+	}
+	return uintptr(w.contentView)
+}
+
+// NSWindow returns the native NSWindow* pointer as uintptr (0 if closed).
+func (w *Window) NSWindow() uintptr {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return 0
+	}
+	return uintptr(w.nsWindow)
+}
+
+// WKWebView returns the native WKWebView* pointer as uintptr (0 if closed).
+func (w *Window) WKWebView() uintptr {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return 0
+	}
+	return uintptr(w.webView)
+}
+
+// AttachChildView attaches childNSView to the window's container NSView positioned
+// below (core.NativeZOrderBelow) or above (core.NativeZOrderAbove) the WKWebView.
+func (w *Window) AttachChildView(childNSView uintptr, zOrder core.NativeZOrder) error {
+	if childNSView == 0 {
+		return errors.New("darwin: child NSView handle must not be zero")
+	}
+	return w.onMainSync(func(_, wv pureobjc.ID) {
+		w.mu.Lock()
+		cv := w.contentView
+		w.mu.Unlock()
+		if cv == 0 || wv == 0 {
+			return
+		}
+		// Ensure layer-backed compositing so CALayer sublayer order mirrors NSView
+		// subview order when hosting native child surfaces below or above WKWebView.
+		cv.Send(objc.Sel("setWantsLayer:"), true)
+		child := pureobjc.ID(childNSView)
+		pos := uintptr(1) // NSWindowAbove
+		if zOrder == core.NativeZOrderBelow {
+			pos = ^uintptr(0) // NSWindowBelow (-1)
+		}
+		cv.Send(objc.Sel("addSubview:positioned:relativeTo:"), child, pos, wv)
+	})
+}
+
+// DetachChildView removes childNSView from its superview on the main thread.
+func (w *Window) DetachChildView(childNSView uintptr) error {
+	if childNSView == 0 {
+		return errors.New("darwin: child NSView handle must not be zero")
+	}
+	return w.onMainSync(func(_, _ pureobjc.ID) {
+		pureobjc.ID(childNSView).Send(objc.Sel("removeFromSuperview"))
+	})
+}
+
+// Reload reloads the active document in the WKWebView.
+func (w *Window) Reload() error {
+	return w.onMainAsync(func(_, wv pureobjc.ID) {
+		if wv == 0 {
+			return
+		}
+		wv.Send(objc.Sel("reload"))
+	})
 }
 
 // liveHandlesOnMain returns the window's native handles if the window is still
@@ -1002,6 +1088,11 @@ func (w *Window) emitDestroyed() {
 		return
 	}
 	if w.app != nil {
+		if cb := w.app.getOnWindowDestroyed(); cb != nil {
+			callVoidCallbackSafe(w.app.Logger(), "on_window_destroyed_panic", func() {
+				cb(w.id)
+			})
+		}
 		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
 	}
 }
@@ -1053,6 +1144,7 @@ func (w *Window) Close() error {
 	del := w.winDelegate
 	navDel := w.navDelegate
 	uiDel := w.uiDelegate
+	bgAct := w.bgActivityToken
 	w.nsWindow = 0
 	w.contentView = 0
 	w.webView = 0
@@ -1061,12 +1153,13 @@ func (w *Window) Close() error {
 	w.winDelegate = 0
 	w.navDelegate = 0
 	w.uiDelegate = 0
+	w.bgActivityToken = 0
 	w.mu.Unlock()
 
 	remaining := w.app.removeWindow(w)
 
 	w.runOnMain(func() {
-		cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, true)
+		cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, bgAct, true)
 	})
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
@@ -1098,6 +1191,7 @@ func (w *Window) cleanupFromDelegate() {
 	del := w.winDelegate
 	navDel := w.navDelegate
 	uiDel := w.uiDelegate
+	bgAct := w.bgActivityToken
 	w.nsWindow = 0
 	w.contentView = 0
 	w.webView = 0
@@ -1106,16 +1200,26 @@ func (w *Window) cleanupFromDelegate() {
 	w.winDelegate = 0
 	w.navDelegate = 0
 	w.uiDelegate = 0
+	w.bgActivityToken = 0
 	w.mu.Unlock()
 
 	remaining := w.app.removeWindow(w)
-	cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, false)
+	cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, bgAct, false)
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
 	}
 }
 
-func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel pureobjc.ID, closeWindow bool) {
+func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, bgAct pureobjc.ID, closeWindow bool) {
+	if bgAct != 0 {
+		if procInfoCls := objc.Class("NSProcessInfo"); procInfoCls != 0 {
+			procInfo := pureobjc.ID(procInfoCls).Send(objc.Sel("processInfo"))
+			if procInfo != 0 && objc.RespondsToSelector(procInfo, objc.Sel("endActivity:")) {
+				procInfo.Send(objc.Sel("endActivity:"), bgAct)
+			}
+		}
+		objc.Release(bgAct)
+	}
 	if ucc != 0 {
 		ucc.Send(objc.Sel("removeScriptMessageHandlerForName:"), objc.NSString(gouriMessageHandlerName))
 	}
@@ -1409,6 +1513,8 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 	initScripts := ipc.PrependGlobalTauri(a.cfg.App.WithGlobalTauri, a.initScripts)
 	defaultUA := a.userAgent
+	macPrivateAPI := a.cfg.App.MacOSPrivateApi
+	highRefreshRate := a.highRefreshRate
 	devtools := a.devMode || isTruthy(os.Getenv("GOURI_DEV")) || strings.TrimSpace(os.Getenv("GOURI_DEV_URL")) != ""
 	a.mu.Unlock()
 
@@ -1521,6 +1627,17 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if devtools {
 		enableWebInspectorOnMain(webView)
 	}
+	bgPolicy := strings.ToLower(strings.TrimSpace(opts.BackgroundThrottling))
+	if bgPolicy == "disabled" && macPrivateAPI {
+		disableWebKitBackgroundThrottlingOnMain(webView)
+	}
+	if highRefreshRate {
+		disableWebKit60FPSCapOnMain(webView)
+	}
+	var bgActivity pureobjc.ID
+	if bgPolicy == "disabled" {
+		bgActivity = beginNonThrottledActivityOnMain("Window backgroundThrottling=disabled")
+	}
 
 	// Retain the actual WKUserContentController owned by the instantiated WKWebView.
 	actualUCC := objc.Retain(webView.Send(objc.Sel("configuration")).Send(objc.Sel("userContentController")))
@@ -1530,19 +1647,21 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	uiDel := pureobjc.ID(uiDelCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
 
 	w := &Window{
-		id:              opts.Label,
-		app:             a,
-		disableIPC:      ipcDisabled,
-		dragDropEnabled: opts.IsDragDropEnabled(),
-		nsWindow:        nsWin,
-		contentView:     containerView,
-		webView:         webView,
-		ucc:             actualUCC,
-		msgHandler:      mh,
-		winDelegate:     winDel,
-		navDelegate:     navDel,
-		uiDelegate:      uiDel,
-		lastTheme:       appearanceThemeOnMain(webView),
+		id:               opts.Label,
+		app:              a,
+		disableIPC:       ipcDisabled,
+		dragDropEnabled:  opts.IsDragDropEnabled(),
+		acceptFirstMouse: opts.AcceptFirstMouse,
+		nsWindow:         nsWin,
+		contentView:      containerView,
+		webView:          webView,
+		ucc:              actualUCC,
+		msgHandler:       mh,
+		winDelegate:      winDel,
+		navDelegate:      navDel,
+		uiDelegate:       uiDel,
+		bgActivityToken:  bgActivity,
+		lastTheme:        appearanceThemeOnMain(webView),
 	}
 
 	if mh != 0 {
@@ -1591,9 +1710,14 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		nsWin.Send(objc.Sel("setTitleVisibility:"), nsWindowTitleHidden)
 	}
 
+	bgColorID, bgAlpha, hasBGColor := resolveNSBackgroundColorOnMain(opts.BackgroundColor)
 	if opts.Transparent {
 		nsWin.Send(objc.Sel("setOpaque:"), false)
-		if nsColorCls := objc.Class("NSColor"); nsColorCls != 0 {
+		if hasBGColor && bgColorID != 0 {
+			// Non-opaque window with an explicit solid or translucent backdrop color
+			// (e.g. dark backdrop behind transparent WKWebView + Below-Z child views).
+			nsWin.Send(objc.Sel("setBackgroundColor:"), bgColorID)
+		} else if nsColorCls := objc.Class("NSColor"); nsColorCls != 0 {
 			clearColor := pureobjc.ID(nsColorCls).Send(objc.Sel("clearColor"))
 			if clearColor != 0 {
 				nsWin.Send(objc.Sel("setBackgroundColor:"), clearColor)
@@ -1605,6 +1729,11 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 				webView.Send(objc.Sel("setValue:forKey:"), noNum, objc.NSString("drawsBackground"))
 			}
 		}
+	} else if hasBGColor && bgColorID != 0 {
+		if bgAlpha < 255 {
+			nsWin.Send(objc.Sel("setOpaque:"), false)
+		}
+		nsWin.Send(objc.Sel("setBackgroundColor:"), bgColorID)
 	}
 
 	if opts.Shadow != nil {
@@ -1650,9 +1779,93 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		} else {
 			nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
 		}
+		if opts.Fullscreen {
+			w.setFullscreenOnMain(nsWin, true)
+		}
 	}
 
 	return w, nil
+}
+
+func resolveNSBackgroundColorOnMain(raw string) (pureobjc.ID, uint8, bool) {
+	if strings.TrimSpace(raw) == "" {
+		return 0, 0, false
+	}
+	r, g, b, a, ok := core.ParseHexColor(raw)
+	if !ok {
+		return 0, 0, false
+	}
+	color := objc.NSColorSRGB(float64(r)/255.0, float64(g)/255.0, float64(b)/255.0, float64(a)/255.0)
+	if color == 0 {
+		return 0, 0, false
+	}
+	return color, a, true
+}
+
+const nsActivityUserInitiatedAllowingIdleSystemSleep = uintptr(0x00FFFFFF)
+
+func beginNonThrottledActivityOnMain(reason string) pureobjc.ID {
+	procInfoCls := objc.Class("NSProcessInfo")
+	if procInfoCls == 0 {
+		return 0
+	}
+	procInfo := pureobjc.ID(procInfoCls).Send(objc.Sel("processInfo"))
+	sel := objc.Sel("beginActivityWithOptions:reason:")
+	if procInfo == 0 || !objc.RespondsToSelector(procInfo, sel) {
+		return 0
+	}
+	token := procInfo.Send(sel, nsActivityUserInitiatedAllowingIdleSystemSleep, objc.NSString(reason))
+	if token == 0 {
+		return 0
+	}
+	return objc.Retain(token)
+}
+
+func disableWebKitBackgroundThrottlingOnMain(webView pureobjc.ID) {
+	prefs := webView.Send(objc.Sel("configuration")).Send(objc.Sel("preferences"))
+	if prefs == 0 {
+		return
+	}
+	for _, selName := range []string{
+		"_setPageVisibilityBasedProcessSuppressionEnabled:",
+		"_setHiddenPageDOMTimerThrottlingEnabled:",
+		"_setHiddenPageDOMTimerThrottlingAutoIncreases:",
+	} {
+		sel := objc.Sel(selName)
+		if objc.RespondsToSelector(prefs, sel) {
+			prefs.Send(sel, false)
+		}
+	}
+}
+
+func disableWebKit60FPSCapOnMain(webView pureobjc.ID) {
+	prefs := webView.Send(objc.Sel("configuration")).Send(objc.Sel("preferences"))
+	prefsCls := objc.Class("WKPreferences")
+	if prefs == 0 || prefsCls == 0 {
+		return
+	}
+	featuresSel := objc.Sel("_features")
+	setEnabledSel := objc.Sel("_setEnabled:forFeature:")
+	if !objc.RespondsToSelector(pureobjc.ID(prefsCls), featuresSel) || !objc.RespondsToSelector(prefs, setEnabledSel) {
+		return
+	}
+	features := pureobjc.ID(prefsCls).Send(featuresSel)
+	if features == 0 {
+		return
+	}
+	count := objc.SendUintptr(features, objc.Sel("count"))
+	objAtSel := objc.Sel("objectAtIndex:")
+	keySel := objc.Sel("key")
+	for i := uintptr(0); i < count; i++ {
+		feat := features.Send(objAtSel, i)
+		if feat == 0 || !objc.RespondsToSelector(feat, keySel) {
+			continue
+		}
+		if objc.GoString(feat.Send(keySel)) == "PreferPageRenderingUpdatesNear60FPSEnabled" {
+			prefs.Send(setEnabledSel, false, feat)
+			return
+		}
+	}
 }
 
 // enableWebInspectorOnMain turns on the Web Inspector in development, as Tauri
@@ -1933,6 +2146,47 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 								"width":  width,
 								"height": height,
 							})
+							if win.app != nil {
+								if cb := win.app.getOnWindowResized(); cb != nil {
+									callVoidCallbackSafe(win.app.Logger(), "on_window_resized_panic", func() {
+										cb(win.id, width, height)
+									})
+								}
+							}
+						})
+					},
+				},
+				{
+					Cmd: objc.Sel("windowWillStartLiveResize:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win != nil && win.app != nil {
+								if cb := win.app.getOnWindowLiveResize(); cb != nil {
+									callVoidCallbackSafe(win.app.Logger(), "on_window_live_resize_panic", func() {
+										cb(win.id, true)
+									})
+								}
+							}
+						})
+					},
+				},
+				{
+					Cmd: objc.Sel("windowDidEndLiveResize:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win != nil && win.app != nil {
+								if cb := win.app.getOnWindowLiveResize(); cb != nil {
+									callVoidCallbackSafe(win.app.Logger(), "on_window_live_resize_panic", func() {
+										cb(win.id, false)
+									})
+								}
+							}
 						})
 					},
 				},
@@ -1967,6 +2221,13 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 								"scaleFactor": scale,
 								"size":        map[string]int{"width": width, "height": height},
 							})
+							if win.app != nil {
+								if cb := win.app.getOnWindowDPIChanged(); cb != nil {
+									callVoidCallbackSafe(win.app.Logger(), "on_window_dpi_changed_panic", func() {
+										cb(win.id, scale)
+									})
+								}
+							}
 						})
 					},
 				},
@@ -2039,6 +2300,13 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 								"width":  width,
 								"height": height,
 							})
+							if win.app != nil {
+								if cb := win.app.getOnWindowResized(); cb != nil {
+									callVoidCallbackSafe(win.app.Logger(), "on_window_resized_panic", func() {
+										cb(win.id, width, height)
+									})
+								}
+							}
 						})
 					},
 				},
@@ -2057,6 +2325,13 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 								"width":  width,
 								"height": height,
 							})
+							if win.app != nil {
+								if cb := win.app.getOnWindowResized(); cb != nil {
+									callVoidCallbackSafe(win.app.Logger(), "on_window_resized_panic", func() {
+										cb(win.id, width, height)
+									})
+								}
+							}
 						})
 					},
 				},

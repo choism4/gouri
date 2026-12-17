@@ -83,6 +83,7 @@ var (
 	sendBoolOneSEL     func(pureobjc.ID, pureobjc.SEL, pureobjc.SEL) bool
 	sendBoolOneUintptr func(pureobjc.ID, pureobjc.SEL, uintptr) bool
 	sendVoidOneFloat64 func(pureobjc.ID, pureobjc.SEL, float64)
+	sendIDFourFloat64  func(pureobjc.ID, pureobjc.SEL, float64, float64, float64, float64) pureobjc.ID
 
 	selCache sync.Map // map[string]pureobjc.SEL
 )
@@ -129,6 +130,7 @@ func LoadFrameworks() error {
 		purego.RegisterFunc(&sendBoolOneSEL, msgSendFn)
 		purego.RegisterFunc(&sendBoolOneUintptr, msgSendFn)
 		purego.RegisterFunc(&sendVoidOneFloat64, msgSendFn)
+		purego.RegisterFunc(&sendIDFourFloat64, msgSendFn)
 
 		if err := bindMsgSendSuper(libObjc); err != nil {
 			loadErr = fmt.Errorf("dlsym objc_msgSendSuper: %w", err)
@@ -490,4 +492,14 @@ func SendRectWithRect(id pureobjc.ID, sel pureobjc.SEL, r NSRect) NSRect {
 	}
 	_ = LoadFrameworks()
 	return pureobjc.Send[NSRect](id, sel, r)
+}
+
+// NSColorSRGB creates an autoreleased NSColor using sRGB components in [0, 1].
+func NSColorSRGB(r, g, b, a float64) pureobjc.ID {
+	_ = LoadFrameworks()
+	cls := Class("NSColor")
+	if cls == 0 || sendIDFourFloat64 == nil {
+		return 0
+	}
+	return sendIDFourFloat64(pureobjc.ID(cls), Sel("colorWithSRGBRed:green:blue:alpha:"), r, g, b, a)
 }

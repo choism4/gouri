@@ -6,6 +6,7 @@ import * as webviewWindow from './webviewWindow.js';
 import * as webview from './webview.js';
 import * as app from './app.js';
 import * as path from './path.js';
+import * as mocks from './mocks.js';
 import * as dialog from './plugin-dialog.js';
 import * as fs from './plugin-fs.js';
 import * as clipboard from './plugin-clipboard.js';
@@ -33,6 +34,7 @@ export {
   webview,
   app,
   path,
+  mocks,
   dialog,
   fs,
   clipboard,

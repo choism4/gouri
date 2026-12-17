@@ -31,20 +31,21 @@ var (
 )
 
 type darwinSchemeTask struct {
-	rawTask pureobjc.ID
-	rawURL  string
-	method  string
-	headers map[string]string
-	body    []byte
+	rawTask     pureobjc.ID
+	rawURL      string
+	method      string
+	headers     map[string]string
+	body        []byte
+	windowLabel string
 
 	mu      sync.Mutex
 	stopped bool
 	done    bool
 }
 
-func (t *darwinSchemeTask) URL() string { return t.rawURL }
-
-func (t *darwinSchemeTask) Method() string { return t.method }
+func (t *darwinSchemeTask) URL() string         { return t.rawURL }
+func (t *darwinSchemeTask) Method() string      { return t.method }
+func (t *darwinSchemeTask) WindowLabel() string { return t.windowLabel }
 
 func (t *darwinSchemeTask) Headers() map[string]string {
 	if len(t.headers) == 0 {
@@ -205,7 +206,7 @@ func ensureSchemeHandlerClass() (pureobjc.Class, error) {
 			[]pureobjc.MethodDef{
 				{
 					Cmd: objc.Sel("webView:startURLSchemeTask:"),
-					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _webView pureobjc.ID, urlSchemeTask pureobjc.ID) {
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, webView pureobjc.ID, urlSchemeTask pureobjc.ID) {
 						objc.AutoreleasePool(func() {
 							schemeHandlerMu.RLock()
 							handler := schemeHandlerRegistry[self]
@@ -214,7 +215,12 @@ func ensureSchemeHandlerClass() (pureobjc.Class, error) {
 								return
 							}
 
-							task := newDarwinSchemeTask(urlSchemeTask)
+							var winLabel string
+							if win := lookupDragWindow(webView); win != nil {
+								winLabel = win.id
+							}
+
+							task := newDarwinSchemeTask(urlSchemeTask, winLabel)
 							registerSchemeTask(task)
 
 							handler.StartURLSchemeTask(task)
@@ -276,7 +282,7 @@ func releaseObjCSchemeHandler(inst pureobjc.ID) {
 	objc.Release(inst)
 }
 
-func newDarwinSchemeTask(rawTask pureobjc.ID) *darwinSchemeTask {
+func newDarwinSchemeTask(rawTask pureobjc.ID, windowLabel string) *darwinSchemeTask {
 	objc.Retain(rawTask)
 
 	req := rawTask.Send(objc.Sel("request"))
@@ -300,11 +306,12 @@ func newDarwinSchemeTask(rawTask pureobjc.ID) *darwinSchemeTask {
 	}
 
 	return &darwinSchemeTask{
-		rawTask: rawTask,
-		rawURL:  rawURL,
-		method:  method,
-		headers: headers,
-		body:    body,
+		rawTask:     rawTask,
+		rawURL:      rawURL,
+		method:      method,
+		headers:     headers,
+		body:        body,
+		windowLabel: windowLabel,
 	}
 }
 

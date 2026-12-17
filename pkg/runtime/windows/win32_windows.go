@@ -20,6 +20,7 @@ var (
 	shell32DLL  = syscall.NewLazyDLL("shell32.dll")
 	shcoreDLL   = syscall.NewLazyDLL("shcore.dll")
 	dwmapiDLL   = syscall.NewLazyDLL("dwmapi.dll")
+	dcompDLL    = syscall.NewLazyDLL("dcomp.dll")
 
 	procRegisterClassExW  = user32DLL.NewProc("RegisterClassExW")
 	procCreateWindowExW   = user32DLL.NewProc("CreateWindowExW")
@@ -42,7 +43,11 @@ var (
 	procSetWindowLongW           = user32DLL.NewProc("SetWindowLongW")
 	procClientToScreen           = user32DLL.NewProc("ClientToScreen")
 	procMonitorFromWindow        = user32DLL.NewProc("MonitorFromWindow")
+	procMonitorFromPoint         = user32DLL.NewProc("MonitorFromPoint")
+	procEnumDisplayMonitors      = user32DLL.NewProc("EnumDisplayMonitors")
 	procGetMonitorInfoW          = user32DLL.NewProc("GetMonitorInfoW")
+	procSetParent                = user32DLL.NewProc("SetParent")
+	procFindWindowExW            = user32DLL.NewProc("FindWindowExW")
 	procGetDpiForWindow          = user32DLL.NewProc("GetDpiForWindow")
 	procGetDpiForSystem          = user32DLL.NewProc("GetDpiForSystem")
 	procAdjustWindowRectExForDpi = user32DLL.NewProc("AdjustWindowRectExForDpi")
@@ -94,6 +99,9 @@ var (
 	procDwmSetWindowAttribute = dwmapiDLL.NewProc("DwmSetWindowAttribute")
 
 	procSetProcessDpiAwareness = shcoreDLL.NewProc("SetProcessDpiAwareness")
+	procGetDpiForMonitor       = shcoreDLL.NewProc("GetDpiForMonitor")
+
+	procDCompositionCreateDevice = dcompDLL.NewProc("DCompositionCreateDevice")
 )
 
 const (
@@ -532,6 +540,39 @@ const (
 // loadAppIcons returns the window class icons: the executable's icon resource
 // 32512 at the system large/small icon sizes (as tao does for Tauri-bundled exes),
 // or the stock application icon when the executable carries none.
+func createDCompositionDevice() (*IDCompositionDevice, error) {
+	if err := procDCompositionCreateDevice.Find(); err != nil {
+		return nil, fmt.Errorf("dcomp.dll DCompositionCreateDevice unavailable: %w", err)
+	}
+	iid := IIDDCompositionDevice
+	var dev *IDCompositionDevice
+	hr, _, _ := procDCompositionCreateDevice.Call(
+		0, // nullptr DXGI device -> system default desktop composition device
+		uintptr(unsafe.Pointer(&iid)),
+		uintptr(unsafe.Pointer(&dev)),
+	)
+	if !SucceededHRESULT(hr) || dev == nil {
+		return nil, fmt.Errorf("DCompositionCreateDevice failed: HRESULT 0x%08x", uint32(hr))
+	}
+	return dev, nil
+}
+
+func getMonitorDPI(hMon uintptr) uint32 {
+	if hMon != 0 && procGetDpiForMonitor.Find() == nil {
+		var dpiX, dpiY uint32
+		hr, _, _ := procGetDpiForMonitor.Call(
+			hMon,
+			MDT_EFFECTIVE_DPI,
+			uintptr(unsafe.Pointer(&dpiX)),
+			uintptr(unsafe.Pointer(&dpiY)),
+		)
+		if SucceededHRESULT(hr) && dpiX > 0 {
+			return dpiX
+		}
+	}
+	return getSystemDPI()
+}
+
 func loadAppIcons(hInst uintptr) (large, small uintptr) {
 	load := func(cxMetric, cyMetric uintptr) uintptr {
 		cx, _, _ := procGetSystemMetrics.Call(cxMetric)

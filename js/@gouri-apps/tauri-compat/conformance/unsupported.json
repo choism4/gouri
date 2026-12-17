@@ -1,8 +1,7 @@
 {
  "exports": {
   "@tauri-apps/api": {
-   "image": "re-export of a module listed as unsupported",
-   "mocks": "re-export of a module listed as unsupported"
+   "image": "re-export of a module listed as unsupported"
   },
   "@tauri-apps/api/app": {
    "BundleType": "no Gouri backend command yet",
@@ -92,11 +91,7 @@
    "Window.prototype.setSizeConstraints": "no Gouri backend command yet",
    "Window.prototype.setTitleBarStyle": "no Gouri backend command yet",
    "Window.prototype.startResizeDragging": "no Gouri backend command yet",
-   "Window.prototype.theme": "no Gouri backend command yet",
-   "availableMonitors": "no Gouri backend command yet",
-   "currentMonitor": "no Gouri backend command yet",
-   "monitorFromPoint": "no Gouri backend command yet",
-   "primaryMonitor": "no Gouri backend command yet"
+   "Window.prototype.theme": "no Gouri backend command yet"
   },
   "@tauri-apps/plugin-clipboard-manager": {
    "readImage": "no Gouri backend command yet",
@@ -141,7 +136,6 @@
  },
  "modules": {
   "@tauri-apps/api/image": "no plugin:image backend (Image resources) in Gouri",
-  "@tauri-apps/api/mocks": "test-only helper for mocking __TAURI_INTERNALS__; not shipped by the compat package",
   "@tauri-apps/plugin-barcode-scanner": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-biometric": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-cli": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",

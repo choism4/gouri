@@ -396,6 +396,7 @@ func (t *loopbackSchemeTask) URL() string                { return t.url }
 func (t *loopbackSchemeTask) Method() string             { return t.method }
 func (t *loopbackSchemeTask) Headers() map[string]string { return t.reqHeaders }
 func (t *loopbackSchemeTask) Body() []byte               { return nil }
+func (t *loopbackSchemeTask) WindowLabel() string        { return "" }
 func (t *loopbackSchemeTask) Raw() uintptr               { return 0 }
 
 func (t *loopbackSchemeTask) Respond(statusCode int, headers map[string]string, body []byte) error {

@@ -19,7 +19,13 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
-var _ core.App = (*App)(nil)
+var (
+	_ core.App                       = (*App)(nil)
+	_ core.NativeWindowController    = (*App)(nil)
+	_ core.MainThreadDispatcher      = (*App)(nil)
+	_ core.WindowLifecycleHookSetter = (*App)(nil)
+	_ core.MonitorProvider           = (*App)(nil)
+)
 
 // App implements core.App using Linux GTK3 (GtkWindow) and WebKitGTK (WebKitWebView)
 // via Zero-Cgo github.com/ebitengine/purego dynamic loading.
@@ -64,6 +70,10 @@ type App struct {
 	onPageLoad                   core.PageLoadHandler
 	onDownload                   core.DownloadHandler
 	onWindowFocusChanged         func(label string, focused bool)
+	onWindowResized              func(label string, width, height int)
+	onWindowDestroyed            func(label string)
+	onWindowLiveResize           func(label string, resizing bool)
+	onWindowDPIChanged           func(label string, scaleFactor float64)
 	onWebContentProcessTerminate func(label string)
 	ipcPolicy                    *ipc.IPCPolicy
 }
@@ -684,6 +694,46 @@ func (a *App) getOnOpenURLs() func(urls []string) {
 	return fn
 }
 
+// SetOnWindowCloseRequested registers or replaces the window close interception callback.
+func (a *App) SetOnWindowCloseRequested(fn func(label string) bool) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowCloseRequested = fn
+	a.mu.Unlock()
+}
+
+// SetOnExitRequested registers or replaces the application quit interception callback.
+func (a *App) SetOnExitRequested(fn func() bool) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onExitRequested = fn
+	a.mu.Unlock()
+}
+
+// SetOnReopen registers or replaces the reactivation/reopen callback.
+func (a *App) SetOnReopen(fn func(hasVisibleWindows bool) bool) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onReopen = fn
+	a.mu.Unlock()
+}
+
+// SetOnOpenURLs registers or replaces the deep-link URL open callback.
+func (a *App) SetOnOpenURLs(fn func(urls []string)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onOpenURLs = fn
+	a.mu.Unlock()
+}
+
 // SetOnWindowFocusChanged registers or replaces the focus-change callback at runtime.
 func (a *App) SetOnWindowFocusChanged(fn func(label string, focused bool)) {
 	if a == nil {
@@ -702,6 +752,135 @@ func (a *App) getOnWindowFocusChanged() func(label string, focused bool) {
 	fn := a.onWindowFocusChanged
 	a.mu.RUnlock()
 	return fn
+}
+
+// SetOnWindowResized registers or replaces the resize callback at runtime.
+func (a *App) SetOnWindowResized(fn func(label string, width, height int)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowResized = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowResized() func(label string, width, height int) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowResized
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWindowDestroyed registers or replaces the window-destroyed callback at runtime.
+func (a *App) SetOnWindowDestroyed(fn func(label string)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowDestroyed = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowDestroyed() func(label string) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowDestroyed
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWindowLiveResize registers or replaces the live-resize start/end callback at runtime.
+func (a *App) SetOnWindowLiveResize(fn func(label string, resizing bool)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowLiveResize = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowLiveResize() func(label string, resizing bool) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowLiveResize
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWindowDPIChanged registers or replaces the scale-factor-change callback at runtime.
+func (a *App) SetOnWindowDPIChanged(fn func(label string, scaleFactor float64)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowDPIChanged = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowDPIChanged() func(label string, scaleFactor float64) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowDPIChanged
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetWindowLifecycleHooks installs a batch of cross-platform lifecycle callbacks.
+func (a *App) SetWindowLifecycleHooks(hooks core.WindowLifecycleHooks) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	if hooks.OnResized != nil {
+		a.onWindowResized = hooks.OnResized
+	}
+	if hooks.OnFocused != nil {
+		a.onWindowFocusChanged = hooks.OnFocused
+	}
+	if hooks.OnCloseRequested != nil {
+		a.onWindowCloseRequested = hooks.OnCloseRequested
+	}
+	if hooks.OnDestroyed != nil {
+		a.onWindowDestroyed = hooks.OnDestroyed
+	}
+	if hooks.OnLiveResize != nil {
+		a.onWindowLiveResize = hooks.OnLiveResize
+	}
+	if hooks.OnDPIChanged != nil {
+		a.onWindowDPIChanged = hooks.OnDPIChanged
+	}
+	if hooks.OnExitRequested != nil {
+		a.onExitRequested = hooks.OnExitRequested
+	}
+	if hooks.OnReopen != nil {
+		a.onReopen = hooks.OnReopen
+	}
+	a.mu.Unlock()
+}
+
+// DispatchMainAsync schedules fn to execute asynchronously on the GTK main loop.
+func (a *App) DispatchMainAsync(fn func()) {
+	if fn == nil {
+		return
+	}
+	DispatchMainAsync(fn)
+}
+
+// DispatchMainSync executes fn synchronously on the GTK main loop.
+func (a *App) DispatchMainSync(fn func()) {
+	if fn == nil {
+		return
+	}
+	DispatchMainSync(fn)
 }
 
 // SetOnWebContentProcessTerminate registers or replaces the WebKitGTK process termination recovery hook.
@@ -965,6 +1144,96 @@ func (a *App) WindowIsVisible(label string) bool {
 		return false
 	}
 	return visible
+}
+
+// WindowXID returns the realized X11 Window XID for the window matching label,
+// or 0 on non-X11 backends (such as Wayland), nil apps, unknown labels, or closed windows.
+func (a *App) WindowXID(label string) uintptr {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.XID()
+}
+
+// WindowWebViewOffset returns the WebKitWebView origin relative to the toplevel
+// GtkWindow (for example, offset below a GTK menu bar) and the window's scale factor.
+func (a *App) WindowWebViewOffset(label string) (x, y int, scale float64) {
+	if a == nil {
+		return 0, 0, 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0, 0, 0
+	}
+	return w.WebViewOffset()
+}
+
+// WindowNativeHandle implements core.NativeWindowController, returning the X11
+// Window XID when running on X11, or the toplevel GtkWindow* pointer otherwise.
+func (a *App) WindowNativeHandle(label string) uintptr {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	if xid := w.XID(); xid != 0 {
+		return xid
+	}
+	return w.NativeHandle()
+}
+
+// WindowWebViewHandle implements core.NativeWindowController, returning the
+// WebKitWebView* pointer (GtkWidget*) for label, or 0 if not found or closed.
+func (a *App) WindowWebViewHandle(label string) uintptr {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.WebViewHandle()
+}
+
+// WindowToplevelHandle implements core.NativeWindowController, returning the
+// toplevel GtkWindow* pointer for label, or 0 if not found or closed.
+func (a *App) WindowToplevelHandle(label string) uintptr {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.NativeHandle()
+}
+
+// WindowBackingScale implements core.NativeWindowController, returning the
+// display scale factor for label (0 if not found or closed).
+func (a *App) WindowBackingScale(label string) float64 {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.ScaleFactor()
+}
+
+// ReloadWindow reloads the active document in the window matching label.
+func (a *App) ReloadWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Reload()
 }
 
 // CloseWindow asks the window matching label to close, like Tauri's close():

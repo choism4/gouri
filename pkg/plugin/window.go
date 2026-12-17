@@ -95,6 +95,14 @@ const (
 	CmdWindowSetAlwaysOnTop = "plugin:window|set_always_on_top"
 	// CmdWindowSetDecorations enables or disables native title bar and window chrome for the window matching label.
 	CmdWindowSetDecorations = "plugin:window|set_decorations"
+	// CmdWindowCurrentMonitor returns the display monitor containing the window matching label.
+	CmdWindowCurrentMonitor = "plugin:window|current_monitor"
+	// CmdWindowPrimaryMonitor returns the system's primary display monitor.
+	CmdWindowPrimaryMonitor = "plugin:window|primary_monitor"
+	// CmdWindowAvailableMonitors returns all connected display monitors.
+	CmdWindowAvailableMonitors = "plugin:window|available_monitors"
+	// CmdWindowMonitorFromPoint returns the display monitor containing physical coordinates (x, y).
+	CmdWindowMonitorFromPoint = "plugin:window|monitor_from_point"
 	// CmdWebviewSetZoom sets the webview page zoom scale factor for the window matching label.
 	CmdWebviewSetZoom = "plugin:webview|set_webview_zoom"
 )
@@ -246,6 +254,11 @@ type WindowLifecycleController interface {
 	SetCloseRequestedListener(label string, active bool) error
 }
 
+// WindowMonitorController is an optional extension for querying display monitor
+// geometry and scale factors. *darwin.App, *windows.App, and *linux.App
+// implement core.MonitorProvider directly.
+type WindowMonitorController = core.MonitorProvider
+
 // FullWindowController combines WindowController with all optional multi-window
 // runtime extensions. *darwin.App satisfies FullWindowController directly.
 type FullWindowController interface {
@@ -353,6 +366,10 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowSetTheme, p.handleSetTheme)
 	b.Bind(CmdWindowSetAlwaysOnTop, p.handleSetAlwaysOnTop)
 	b.Bind(CmdWindowSetDecorations, p.handleSetDecorations)
+	b.Bind(CmdWindowCurrentMonitor, p.handleCurrentMonitor)
+	b.Bind(CmdWindowPrimaryMonitor, p.handlePrimaryMonitor)
+	b.Bind(CmdWindowAvailableMonitors, p.handleAvailableMonitors)
+	b.Bind(CmdWindowMonitorFromPoint, p.handleMonitorFromPoint)
 	b.Bind(CmdWebviewSetZoom, p.handleSetWebviewZoom)
 	p.registerFlagCommands(b)
 	return nil
@@ -1313,4 +1330,82 @@ func (p *WindowPlugin) handleSetWebviewZoom(ctx context.Context, payload json.Ra
 		return nil, codedErrf(ErrCodeNotFound, "webview set_webview_zoom %q: %v", label, err)
 	}
 	return nil, nil
+}
+
+func (p *WindowPlugin) requireMonitorController(op string) (WindowMonitorController, error) {
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	ctrl, ok := p.controller.(WindowMonitorController)
+	if !ok {
+		return nil, codedErrf(ErrCodeUnsupported, "window controller does not support %s", op)
+	}
+	return ctrl, nil
+}
+
+func (p *WindowPlugin) handleCurrentMonitor(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	ctrl, err := p.requireMonitorController("current_monitor")
+	if err != nil {
+		return nil, err
+	}
+	mon, err := ctrl.CurrentMonitor(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window current_monitor %q: %v", label, err)
+	}
+	return mon, nil
+}
+
+func (p *WindowPlugin) handlePrimaryMonitor(_ context.Context, _ json.RawMessage) (any, error) {
+	ctrl, err := p.requireMonitorController("primary_monitor")
+	if err != nil {
+		return nil, err
+	}
+	mon, err := ctrl.PrimaryMonitor()
+	if err != nil {
+		return nil, codedErrf(ErrCodeInternal, "window primary_monitor: %v", err)
+	}
+	return mon, nil
+}
+
+func (p *WindowPlugin) handleAvailableMonitors(_ context.Context, _ json.RawMessage) (any, error) {
+	ctrl, err := p.requireMonitorController("available_monitors")
+	if err != nil {
+		return nil, err
+	}
+	monitors, err := ctrl.AvailableMonitors()
+	if err != nil {
+		return nil, codedErrf(ErrCodeInternal, "window available_monitors: %v", err)
+	}
+	if monitors == nil {
+		return []core.MonitorInfo{}, nil
+	}
+	return monitors, nil
+}
+
+type windowMonitorFromPointArgs struct {
+	X *float64 `json:"x"`
+	Y *float64 `json:"y"`
+}
+
+func (p *WindowPlugin) handleMonitorFromPoint(_ context.Context, payload json.RawMessage) (any, error) {
+	var args windowMonitorFromPointArgs
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "window monitor_from_point options: %v", err)
+	}
+	if args.X == nil || args.Y == nil {
+		return nil, codedErr(ErrCodeInvalidArgs, "window monitor_from_point requires numeric \"x\" and \"y\"")
+	}
+	ctrl, err := p.requireMonitorController("monitor_from_point")
+	if err != nil {
+		return nil, err
+	}
+	mon, err := ctrl.MonitorFromPoint(*args.X, *args.Y)
+	if err != nil {
+		return nil, codedErrf(ErrCodeInternal, "window monitor_from_point: %v", err)
+	}
+	return mon, nil
 }

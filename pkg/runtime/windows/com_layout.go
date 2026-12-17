@@ -4,6 +4,8 @@ package windows
 import (
 	"fmt"
 	"strings"
+
+	"github.com/choism4/gouri/pkg/core"
 )
 
 // GUID represents a 128-bit COM interface/class identifier with exact Win32 binary layout (16 bytes).
@@ -49,11 +51,18 @@ func MustParseGUID(s string) GUID {
 // Standard COM and Microsoft Edge WebView2 interface identifiers (IIDs) from WebView2.h.
 var (
 	IIDUnknown                                                   = MustParseGUID("{00000000-0000-0000-C000-000000000046}")
-	IIDCoreWebView2Environment                                   = MustParseGUID("{B96D755E-0319-4E92-A296-23436F46A1FC}")
-	IIDCoreWebView2EnvironmentOptions                            = MustParseGUID("{2FDE08A8-1E9A-4766-8C05-95A9CEB9D1C5}")
-	IIDCoreWebView2EnvironmentOptions4                           = MustParseGUID("{AC52D13F-0D38-475A-9DCA-876580D6793E}")
-	IIDCoreWebView2CustomSchemeRegistration                      = MustParseGUID("{D60AC92C-37A6-4B26-A39E-95CFE59047BB}")
-	IIDCoreWebView2Controller                                    = MustParseGUID("{4D00C0D1-9434-4EB6-8078-8697A560334F}")
+	IIDCoreWebView2Environment                                                = MustParseGUID("{B96D755E-0319-4E92-A296-23436F46A1FC}")
+	IIDCoreWebView2Environment3                                               = MustParseGUID("{80A22AE3-BE7C-4CE2-AFE1-5A50056CDEEB}")
+	IIDCoreWebView2EnvironmentOptions                                         = MustParseGUID("{2FDE08A8-1E9A-4766-8C05-95A9CEB9D1C5}")
+	IIDCoreWebView2EnvironmentOptions4                                        = MustParseGUID("{AC52D13F-0D38-475A-9DCA-876580D6793E}")
+	IIDCoreWebView2CustomSchemeRegistration                                   = MustParseGUID("{D60AC92C-37A6-4B26-A39E-95CFE59047BB}")
+	IIDCoreWebView2Controller                                                 = MustParseGUID("{4D00C0D1-9434-4EB6-8078-8697A560334F}")
+	IIDCoreWebView2Controller2                                                = MustParseGUID("{C979903E-D4CA-4228-92EB-47EE3FA96EAB}")
+	IIDCoreWebView2CompositionController                                      = MustParseGUID("{3DF9B733-B9AE-4A15-86B4-EB9EE9826469}")
+	IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler    = MustParseGUID("{02FAB84B-1428-4FB7-AD45-1B2E64736184}")
+	IIDDCompositionDevice                                                     = MustParseGUID("{C37EA93A-E7AA-450D-B16F-9746CB0407F3}")
+	IIDDCompositionTarget                                                     = MustParseGUID("{EACDD04C-117E-4E17-88F4-D1B12B0E3D89}")
+	IIDDCompositionVisual                                                     = MustParseGUID("{4D93059D-097B-4651-9A60-F0F25116E2F3}")
 	IIDCoreWebView2                                              = MustParseGUID("{76ECEACB-0462-4D94-AC83-423A6793775E}")
 	IIDCoreWebView2_4                                            = MustParseGUID("{20D02D59-6DF2-42DC-BD06-F98A694B1302}")
 	IIDCoreWebView2Settings2                                     = MustParseGUID("{EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}")
@@ -96,6 +105,9 @@ const (
 
 	WS_OVERLAPPED       = 0x00000000
 	WS_POPUP            = 0x80000000
+	WS_CHILD            = 0x40000000
+	WS_CLIPSIBLINGS     = 0x04000000
+	WS_CLIPCHILDREN     = 0x02000000
 	WS_CAPTION          = 0x00C00000
 	WS_SYSMENU          = 0x00080000
 	WS_THICKFRAME       = 0x00040000
@@ -134,6 +146,8 @@ const (
 	WM_QUIT          = 0x0012
 	WM_GETMINMAXINFO = 0x0024
 	WM_NCLBUTTONDOWN = 0x00A1
+	WM_ENTERSIZEMOVE = 0x0231
+	WM_EXITSIZEMOVE  = 0x0232
 	WM_DROPFILES     = 0x0233
 	WM_DPICHANGED    = 0x02E0
 	WM_APP           = 0x8000
@@ -145,10 +159,14 @@ const (
 	GWL_STYLE = ^uintptr(15) // int32(-16)
 
 	HWND_TOP       = uintptr(0)
+	HWND_BOTTOM    = uintptr(1)
 	HWND_TOPMOST   = ^uintptr(0) // (HWND)-1
 	HWND_NOTOPMOST = ^uintptr(1) // (HWND)-2
 
 	MONITOR_DEFAULTTONEAREST = 2
+	MONITOR_DEFAULTTONULL    = 0
+	MONITORINFOF_PRIMARY     = 1
+	MDT_EFFECTIVE_DPI        = 0
 
 	DWMWA_USE_IMMERSIVE_DARK_MODE_PRE20H1 = 19
 	DWMWA_USE_IMMERSIVE_DARK_MODE         = 20
@@ -200,6 +218,36 @@ type MONITORINFO struct {
 	RcMonitor RECT
 	RcWork    RECT
 	DwFlags   uint32
+}
+
+// MONITORINFOEXW matches Win32 MONITORINFOEXW (104 bytes).
+type MONITORINFOEXW struct {
+	MONITORINFO
+	SzDevice [32]uint16
+}
+
+// COREWEBVIEW2_COLOR matches WebView2.h COREWEBVIEW2_COLOR (4 bytes, A-R-G-B order).
+type COREWEBVIEW2_COLOR struct {
+	A uint8
+	R uint8
+	G uint8
+	B uint8
+}
+
+// Pack encodes c as the 32-bit by-value register representation passed to
+// ICoreWebView2Controller2::put_DefaultBackgroundColor on x64 and arm64.
+func (c COREWEBVIEW2_COLOR) Pack() uintptr {
+	return uintptr(c.A) | uintptr(c.R)<<8 | uintptr(c.G)<<16 | uintptr(c.B)<<24
+}
+
+// WebView2ColorFromHex parses a CSS hex color (#RGB/#RGBA/#RRGGBB/#RRGGBBAA)
+// into a COREWEBVIEW2_COLOR.
+func WebView2ColorFromHex(raw string) (COREWEBVIEW2_COLOR, bool) {
+	r, g, b, a, ok := core.ParseHexColor(raw)
+	if !ok {
+		return COREWEBVIEW2_COLOR{}, false
+	}
+	return COREWEBVIEW2_COLOR{A: a, R: r, G: g, B: b}, true
 }
 
 // MINMAXINFO matches Win32 MINMAXINFO (40 bytes).
@@ -303,6 +351,17 @@ type ICoreWebView2EnvironmentVtbl struct {
 	RemoveNewBrowserVersionAvailable uintptr
 }
 
+// ICoreWebView2Environment3Vtbl extends ICoreWebView2Environment through
+// ICoreWebView2Environment3 in WebView2.h (11 slots).
+type ICoreWebView2Environment3Vtbl struct {
+	ICoreWebView2EnvironmentVtbl
+	// ICoreWebView2Environment2
+	CreateWebResourceRequest uintptr // 8
+	// ICoreWebView2Environment3
+	CreateCoreWebView2CompositionController uintptr // 9
+	CreateCoreWebView2PointerInfo           uintptr // 10
+}
+
 // ICoreWebView2EnvironmentOptionsVtbl matches ICoreWebView2EnvironmentOptions in WebView2.h (11 slots).
 type ICoreWebView2EnvironmentOptionsVtbl struct {
 	IUnknownVtbl
@@ -361,6 +420,64 @@ type ICoreWebView2ControllerVtbl struct {
 	NotifyParentWindowPositionChanged uintptr
 	Close                             uintptr
 	GetCoreWebView2                   uintptr
+}
+
+// ICoreWebView2Controller2Vtbl extends ICoreWebView2Controller in WebView2.h (28 slots).
+type ICoreWebView2Controller2Vtbl struct {
+	ICoreWebView2ControllerVtbl
+	GetDefaultBackgroundColor uintptr // 26
+	PutDefaultBackgroundColor uintptr // 27
+}
+
+// ICoreWebView2CompositionControllerVtbl matches ICoreWebView2CompositionController in WebView2.h (11 slots).
+type ICoreWebView2CompositionControllerVtbl struct {
+	IUnknownVtbl
+	GetRootVisualTarget uintptr // 3
+	PutRootVisualTarget uintptr // 4
+	SendMouseInput      uintptr // 5
+	SendPointerInput    uintptr // 6
+	GetCursor           uintptr // 7
+	GetSystemCursorId   uintptr // 8
+	AddCursorChanged    uintptr // 9
+	RemoveCursorChanged uintptr // 10
+}
+
+// IDCompositionDeviceVtbl matches IDCompositionDevice in dcomp.h (slots 0..7).
+type IDCompositionDeviceVtbl struct {
+	IUnknownVtbl
+	Commit                  uintptr // 3
+	WaitForCommitCompletion uintptr // 4
+	GetFrameStatistics      uintptr // 5
+	CreateTargetForHwnd     uintptr // 6
+	CreateVisual            uintptr // 7
+}
+
+// IDCompositionTargetVtbl matches IDCompositionTarget in dcomp.h (4 slots).
+type IDCompositionTargetVtbl struct {
+	IUnknownVtbl
+	SetRoot uintptr // 3
+}
+
+// IDCompositionVisualVtbl matches IDCompositionVisual in dcomp.h (slots 0..19).
+type IDCompositionVisualVtbl struct {
+	IUnknownVtbl
+	SetOffsetX1                uintptr // 3
+	SetOffsetX2                uintptr // 4
+	SetOffsetY1                uintptr // 5
+	SetOffsetY2                uintptr // 6
+	SetTransform1              uintptr // 7
+	SetTransform2              uintptr // 8
+	SetTransformParent         uintptr // 9
+	SetEffect                  uintptr // 10
+	SetBitmapInterpolationMode uintptr // 11
+	SetBorderMode              uintptr // 12
+	SetClip1                   uintptr // 13
+	SetClip2                   uintptr // 14
+	SetContent                 uintptr // 15
+	AddVisual                  uintptr // 16
+	RemoveVisual               uintptr // 17
+	RemoveAllVisuals           uintptr // 18
+	SetCompositeMode           uintptr // 19
 }
 
 // ICoreWebView2Vtbl matches ICoreWebView2 in WebView2.h (61 slots through RemoveWindowCloseRequested).
@@ -618,9 +735,15 @@ type ICoreWebView2DeferralVtbl struct {
 
 // COM interface handle wrapper structs (each begins with a pointer to its Vtbl).
 type (
-	ICoreWebView2Environment                 struct{ Vtbl *ICoreWebView2EnvironmentVtbl }
-	ICoreWebView2Controller                  struct{ Vtbl *ICoreWebView2ControllerVtbl }
-	ICoreWebView2                            struct{ Vtbl *ICoreWebView2Vtbl }
+	ICoreWebView2Environment           struct{ Vtbl *ICoreWebView2EnvironmentVtbl }
+	ICoreWebView2Environment3          struct{ Vtbl *ICoreWebView2Environment3Vtbl }
+	ICoreWebView2Controller            struct{ Vtbl *ICoreWebView2ControllerVtbl }
+	ICoreWebView2Controller2           struct{ Vtbl *ICoreWebView2Controller2Vtbl }
+	ICoreWebView2CompositionController struct{ Vtbl *ICoreWebView2CompositionControllerVtbl }
+	IDCompositionDevice                struct{ Vtbl *IDCompositionDeviceVtbl }
+	IDCompositionTarget                struct{ Vtbl *IDCompositionTargetVtbl }
+	IDCompositionVisual                struct{ Vtbl *IDCompositionVisualVtbl }
+	ICoreWebView2                      struct{ Vtbl *ICoreWebView2Vtbl }
 	ICoreWebView2_4                          struct{ Vtbl *ICoreWebView2_4Vtbl }
 	ICoreWebView2Settings                    struct{ Vtbl *ICoreWebView2SettingsVtbl }
 	ICoreWebView2Settings2                   struct{ Vtbl *ICoreWebView2Settings2Vtbl }

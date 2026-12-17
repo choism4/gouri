@@ -23,6 +23,7 @@ type SchemeTask interface {
 	Method() string
 	Headers() map[string]string
 	Body() []byte
+	WindowLabel() string
 	Respond(statusCode int, headers map[string]string, body []byte) error
 	Fail(err error)
 }

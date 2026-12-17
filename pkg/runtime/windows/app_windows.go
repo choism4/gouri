@@ -22,7 +22,14 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
-var _ core.App = (*App)(nil)
+var (
+	_ core.App                       = (*App)(nil)
+	_ core.NativeWindowController    = (*App)(nil)
+	_ core.NativeChildHost           = (*App)(nil)
+	_ core.MainThreadDispatcher      = (*App)(nil)
+	_ core.WindowLifecycleHookSetter = (*App)(nil)
+	_ core.MonitorProvider           = (*App)(nil)
+)
 
 const (
 	gouriWindowClassName   = "GouriWin32WindowClass"
@@ -69,7 +76,12 @@ type App struct {
 	onPageLoad                   core.PageLoadHandler
 	onDownload                   core.DownloadHandler
 	onWindowFocusChanged         func(label string, focused bool)
+	onWindowResized              func(label string, width, height int)
+	onWindowDestroyed            func(label string)
+	onWindowLiveResize           func(label string, resizing bool)
+	onWindowDPIChanged           func(label string, scaleFactor float64)
 	onWebContentProcessTerminate func(label string)
+	useDirectComposition         bool
 	ipcPolicy                    *ipc.IPCPolicy
 
 	running      atomic.Bool
@@ -459,6 +471,22 @@ func (a *App) dispatchMainSync(fn func()) {
 	a.dispatcher.DispatchSync(fn)
 }
 
+// DispatchMainAsync schedules fn to execute asynchronously on the Win32 UI main thread.
+func (a *App) DispatchMainAsync(fn func()) {
+	if a == nil {
+		return
+	}
+	a.dispatchMainAsync(fn)
+}
+
+// DispatchMainSync executes fn synchronously on the Win32 UI main thread.
+func (a *App) DispatchMainSync(fn func()) {
+	if a == nil {
+		return
+	}
+	a.dispatchMainSync(fn)
+}
+
 func (a *App) ensureMainThreadInit() error {
 	a.initMu.Lock()
 	defer a.initMu.Unlock()
@@ -810,6 +838,46 @@ func (a *App) getOnOpenURLs() func(urls []string) {
 	return fn
 }
 
+// SetOnWindowCloseRequested registers or replaces the window close interception callback.
+func (a *App) SetOnWindowCloseRequested(fn func(label string) bool) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowCloseRequested = fn
+	a.mu.Unlock()
+}
+
+// SetOnExitRequested registers or replaces the application quit interception callback.
+func (a *App) SetOnExitRequested(fn func() bool) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onExitRequested = fn
+	a.mu.Unlock()
+}
+
+// SetOnReopen registers or replaces the app reactivation/reopen callback.
+func (a *App) SetOnReopen(fn func(hasVisibleWindows bool) bool) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onReopen = fn
+	a.mu.Unlock()
+}
+
+// SetOnOpenURLs registers or replaces the deep-link URL open callback.
+func (a *App) SetOnOpenURLs(fn func(urls []string)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onOpenURLs = fn
+	a.mu.Unlock()
+}
+
 // SetOnWindowFocusChanged registers or replaces the focus-change callback at runtime.
 func (a *App) SetOnWindowFocusChanged(fn func(label string, focused bool)) {
 	if a == nil {
@@ -828,6 +896,119 @@ func (a *App) getOnWindowFocusChanged() func(label string, focused bool) {
 	fn := a.onWindowFocusChanged
 	a.mu.RUnlock()
 	return fn
+}
+
+// SetOnWindowResized registers or replaces the resize callback at runtime.
+func (a *App) SetOnWindowResized(fn func(label string, width, height int)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowResized = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowResized() func(label string, width, height int) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowResized
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWindowDestroyed registers or replaces the window-destroyed callback at runtime.
+func (a *App) SetOnWindowDestroyed(fn func(label string)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowDestroyed = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowDestroyed() func(label string) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowDestroyed
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWindowLiveResize registers or replaces the live-resize start/end callback at runtime.
+func (a *App) SetOnWindowLiveResize(fn func(label string, resizing bool)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowLiveResize = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowLiveResize() func(label string, resizing bool) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowLiveResize
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWindowDPIChanged registers or replaces the DPI-change callback at runtime.
+func (a *App) SetOnWindowDPIChanged(fn func(label string, scaleFactor float64)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowDPIChanged = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowDPIChanged() func(label string, scaleFactor float64) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowDPIChanged
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetWindowLifecycleHooks installs a batch of cross-platform lifecycle callbacks.
+func (a *App) SetWindowLifecycleHooks(hooks core.WindowLifecycleHooks) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	if hooks.OnResized != nil {
+		a.onWindowResized = hooks.OnResized
+	}
+	if hooks.OnFocused != nil {
+		a.onWindowFocusChanged = hooks.OnFocused
+	}
+	if hooks.OnCloseRequested != nil {
+		a.onWindowCloseRequested = hooks.OnCloseRequested
+	}
+	if hooks.OnDestroyed != nil {
+		a.onWindowDestroyed = hooks.OnDestroyed
+	}
+	if hooks.OnLiveResize != nil {
+		a.onWindowLiveResize = hooks.OnLiveResize
+	}
+	if hooks.OnDPIChanged != nil {
+		a.onWindowDPIChanged = hooks.OnDPIChanged
+	}
+	if hooks.OnExitRequested != nil {
+		a.onExitRequested = hooks.OnExitRequested
+	}
+	if hooks.OnReopen != nil {
+		a.onReopen = hooks.OnReopen
+	}
+	a.mu.Unlock()
 }
 
 // SetOnWebContentProcessTerminate registers or replaces the WebView2 ProcessFailed recovery hook.
@@ -1335,6 +1516,157 @@ func (a *App) SetWindowDecorations(label string, decorations bool) error {
 	return w.SetDecorations(decorations)
 }
 
+// WindowHWND returns the top-level Win32 HWND for the window matching label (0 if not found or closed).
+func (a *App) WindowHWND(label string) uintptr {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.HWND()
+}
+
+// WindowWebViewHWND returns the WebView2 host child HWND (or top-level HWND before
+// WebView2 creates its child surface) for the window matching label.
+func (a *App) WindowWebViewHWND(label string) uintptr {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.WebViewHWND()
+}
+
+// WindowIsVisible reports whether the window matching label is currently visible,
+// returning false safely for nil apps, unknown labels, or closed windows.
+func (a *App) WindowIsVisible(label string) bool {
+	if a == nil {
+		return false
+	}
+	visible, err := a.IsWindowVisible(label)
+	if err != nil {
+		return false
+	}
+	return visible
+}
+
+// WindowDPIScale returns the DPI scale factor of the window matching label (0 if not found).
+func (a *App) WindowDPIScale(label string) float64 {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.ScaleFactor()
+}
+
+// WindowNativeHandle implements core.NativeWindowController, returning the top-level HWND for label.
+func (a *App) WindowNativeHandle(label string) uintptr {
+	return a.WindowHWND(label)
+}
+
+// WindowWebViewHandle implements core.NativeWindowController, returning the WebView2 child HWND for label.
+func (a *App) WindowWebViewHandle(label string) uintptr {
+	return a.WindowWebViewHWND(label)
+}
+
+// WindowToplevelHandle implements core.NativeWindowController, returning the top-level HWND for label.
+func (a *App) WindowToplevelHandle(label string) uintptr {
+	return a.WindowHWND(label)
+}
+
+// WindowBackingScale implements core.NativeWindowController, returning the DPI scale factor for label.
+func (a *App) WindowBackingScale(label string) float64 {
+	return a.WindowDPIScale(label)
+}
+
+// AttachNativeChildView reparents a caller-owned child HWND into the window matching label
+// and orders it above or below sibling child windows.
+func (a *App) AttachNativeChildView(label string, childHWND uintptr, zOrder core.NativeZOrder) error {
+	if a == nil {
+		return errors.New("windows: app is nil")
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.AttachChildView(childHWND, zOrder)
+}
+
+// DetachNativeChildView unparents a previously attached child HWND from the window matching label.
+func (a *App) DetachNativeChildView(label string, childHWND uintptr) error {
+	if a == nil {
+		return errors.New("windows: app is nil")
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.DetachChildView(childHWND)
+}
+
+// WindowCompositionDevice returns the IDCompositionDevice* (as uintptr) for label when
+// DirectComposition hosting is active, or 0 otherwise.
+func (a *App) WindowCompositionDevice(label string) uintptr {
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.CompositionDevice()
+}
+
+// WindowCompositionRootVisual returns the root IDCompositionVisual* (as uintptr) for label, or 0.
+func (a *App) WindowCompositionRootVisual(label string) uintptr {
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.CompositionRootVisual()
+}
+
+// WindowCompositionWebViewVisual returns the WebView2 IDCompositionVisual* (as uintptr) for label, or 0.
+func (a *App) WindowCompositionWebViewVisual(label string) uintptr {
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.CompositionWebViewVisual()
+}
+
+// AttachCompositionVisual inserts a caller-owned IDCompositionVisual* below or above
+// the WebView2 visual in the window's DirectComposition visual tree.
+func (a *App) AttachCompositionVisual(label string, visual uintptr, zOrder core.NativeZOrder) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.AttachCompositionVisual(visual, zOrder)
+}
+
+// CommitComposition commits pending DirectComposition visual tree changes for label.
+func (a *App) CommitComposition(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.CommitComposition()
+}
+
+// ReloadWindow reloads the active document in the window matching label.
+func (a *App) ReloadWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Reload()
+}
+
 // PrimaryHWND returns the native HWND of the primary/first open window (0 if none).
 func (a *App) PrimaryHWND() uintptr {
 	if a == nil {
@@ -1488,8 +1820,31 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 					"width":  width,
 					"height": height,
 				})
+				if win.app != nil {
+					if cb := win.app.getOnWindowResized(); cb != nil {
+						callVoidCallbackSafe(win.app.Logger(), "on_window_resized_panic", func() {
+							cb(win.id, width, height)
+						})
+					}
+				}
 			}
 			return 0
+		case WM_ENTERSIZEMOVE:
+			if win.app != nil {
+				if cb := win.app.getOnWindowLiveResize(); cb != nil {
+					callVoidCallbackSafe(win.app.Logger(), "on_window_live_resize_panic", func() {
+						cb(win.id, true)
+					})
+				}
+			}
+		case WM_EXITSIZEMOVE:
+			if win.app != nil {
+				if cb := win.app.getOnWindowLiveResize(); cb != nil {
+					callVoidCallbackSafe(win.app.Logger(), "on_window_live_resize_panic", func() {
+						cb(win.id, false)
+					})
+				}
+			}
 		case WM_MOVE:
 			win.notifyControllerMoved()
 			x, y := ParseWMMove(lParam)
@@ -1513,9 +1868,17 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				)
 			}
 			win.resizeWebViewToClient()
+			scale := ScaleFactorFromDPI(ParseWMDPIChanged(wParam))
 			win.emitEvent("tauri://scale-change", map[string]any{
-				"scaleFactor": ScaleFactorFromDPI(ParseWMDPIChanged(wParam)),
+				"scaleFactor": scale,
 			})
+			if win.app != nil {
+				if cb := win.app.getOnWindowDPIChanged(); cb != nil {
+					callVoidCallbackSafe(win.app.Logger(), "on_window_dpi_changed_panic", func() {
+						cb(win.id, scale)
+					})
+				}
+			}
 			return 0
 		case WM_ACTIVATE:
 			active := (wParam & 0xFFFF) != WA_INACTIVE

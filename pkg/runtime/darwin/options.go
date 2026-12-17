@@ -55,6 +55,7 @@ type SchemeTask interface {
 	Method() string
 	Headers() map[string]string
 	Body() []byte
+	WindowLabel() string
 	Respond(statusCode int, headers map[string]string, body []byte) error
 	Fail(err error)
 	Raw() pureobjc.ID
@@ -261,6 +262,49 @@ func WithOnDownload(fn core.DownloadHandler) Option {
 func WithOnWindowFocusChanged(fn func(label string, focused bool)) Option {
 	return func(a *App) {
 		a.onWindowFocusChanged = fn
+	}
+}
+
+// WithOnWindowResized registers a callback invoked when any window's content size changes.
+func WithOnWindowResized(fn func(label string, width, height int)) Option {
+	return func(a *App) {
+		a.onWindowResized = fn
+	}
+}
+
+// WithOnWindowDestroyed registers a callback invoked once when any window is destroyed.
+func WithOnWindowDestroyed(fn func(label string)) Option {
+	return func(a *App) {
+		a.onWindowDestroyed = fn
+	}
+}
+
+// WithOnWindowLiveResize registers a callback invoked when interactive window resizing starts or ends.
+func WithOnWindowLiveResize(fn func(label string, resizing bool)) Option {
+	return func(a *App) {
+		a.onWindowLiveResize = fn
+	}
+}
+
+// WithOnWindowDPIChanged registers a callback invoked when a window's backing scale factor changes.
+func WithOnWindowDPIChanged(fn func(label string, scaleFactor float64)) Option {
+	return func(a *App) {
+		a.onWindowDPIChanged = fn
+	}
+}
+
+// WithWindowLifecycleHooks installs a batch of cross-platform window and application lifecycle callbacks.
+func WithWindowLifecycleHooks(hooks core.WindowLifecycleHooks) Option {
+	return func(a *App) {
+		a.SetWindowLifecycleHooks(hooks)
+	}
+}
+
+// WithHighRefreshRate opts WKWebView out of WebKit's near-60fps rendering cap
+// on high-refresh-rate displays when supported.
+func WithHighRefreshRate(enabled bool) Option {
+	return func(a *App) {
+		a.highRefreshRate = enabled
 	}
 }
 

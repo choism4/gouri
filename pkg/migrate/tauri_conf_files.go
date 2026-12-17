@@ -159,6 +159,7 @@ var tauriWindowSpec = &tauriKeySpec{Children: keys(
 	"titleBarStyle", "hiddenTitle", "transparent", "decorations", "alwaysOnTop", "skipTaskbar",
 	"shadow", "maximizable", "minimizable", "center", "theme", "trafficLightPosition",
 	"vibrancy", "userAgent", "disableIpc", "url", "dragDropEnabled",
+	"backgroundColor", "fullscreen", "acceptFirstMouse", "backgroundThrottling",
 )}
 
 var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
@@ -179,6 +180,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 	"build": {Children: keys("devUrl", "frontendDist", "beforeDevCommand", "beforeBuildCommand", "devPath", "distDir", "withGlobalTauri")},
 	"app": {Children: map[string]*tauriKeySpec{
 		"withGlobalTauri": leafKey,
+		"macOSPrivateApi": leafKey,
 		"windows":         {Elem: tauriWindowSpec},
 		"security":        {Children: keys("csp")},
 	}},
@@ -244,7 +246,6 @@ var tauriKeyHints = map[string]string{
 	"app.security.devCsp":          "the development CSP is not applied; app.security.csp is used in dev and production",
 	"app.security.headers":         "custom response headers are not sent",
 	"app.trayIcon":                 "configure the tray at runtime with pkg/plugin/tray",
-	"app.macOSPrivateApi":          "macOS private APIs are not enabled",
 	"app.windows[].create":         "Gouri creates every configured window at startup",
 	"bundle.fileAssociations":      "file associations are not registered",
 	"mainBinaryName":               "the binary name is derived from productName",

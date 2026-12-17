@@ -589,6 +589,10 @@ type AppConfig struct {
 	// frame gets window.__TAURI__ (the @tauri-apps/api modules and the
 	// plugins' APIs) at document start.
 	WithGlobalTauri bool `json:"withGlobalTauri,omitempty"`
+	// MacOSPrivateApi mirrors Tauri's app.macOSPrivateApi, opting into macOS
+	// private AppKit/WebKit runtime hooks (such as webview background suppression
+	// and display refresh-rate preferences) when available.
+	MacOSPrivateApi bool `json:"macOSPrivateApi,omitempty"`
 }
 
 // SecurityConfig defines webview content security settings.
@@ -673,6 +677,16 @@ type WindowOptions struct {
 	TitleBarStyle        string    `json:"titleBarStyle,omitempty"`
 	HiddenTitle          bool      `json:"hiddenTitle,omitempty"`
 	Transparent          bool      `json:"transparent,omitempty"`
+	// BackgroundColor sets an optional hex RGBA window/webview backdrop color
+	// (e.g. "#111111" or "#111111ff"). When combined with Transparent=true on macOS,
+	// the window stays non-opaque with a transparent webview while painting this
+	// solid backdrop behind hosted native child views.
+	BackgroundColor      string    `json:"backgroundColor,omitempty"`
+	Fullscreen           bool      `json:"fullscreen,omitempty"`
+	AcceptFirstMouse     bool      `json:"acceptFirstMouse,omitempty"`
+	// BackgroundThrottling mirrors Tauri's backgroundThrottling policy:
+	// "disabled", "suspend", or "throttle".
+	BackgroundThrottling string    `json:"backgroundThrottling,omitempty"`
 	Decorations          *bool     `json:"decorations,omitempty"`
 	AlwaysOnTop          bool      `json:"alwaysOnTop,omitempty"`
 	SkipTaskbar          bool      `json:"skipTaskbar,omitempty"`
@@ -837,6 +851,20 @@ func ParseConfig(data []byte) (Config, error) {
 		}
 		if w.MinHeight < 0 {
 			return Config{}, fmt.Errorf("config: window %q minHeight must be non-negative, got %d", w.Label, w.MinHeight)
+		}
+		if bc := strings.TrimSpace(w.BackgroundColor); bc != "" {
+			if _, _, _, _, ok := ParseHexColor(bc); !ok {
+				return Config{}, fmt.Errorf("config: window %q backgroundColor %q must be #RGB, #RGBA, #RRGGBB, or #RRGGBBAA", w.Label, w.BackgroundColor)
+			}
+			w.BackgroundColor = bc
+		}
+		if bt := strings.ToLower(strings.TrimSpace(w.BackgroundThrottling)); bt != "" {
+			switch bt {
+			case "disabled", "suspend", "throttle":
+				w.BackgroundThrottling = bt
+			default:
+				return Config{}, fmt.Errorf("config: window %q backgroundThrottling %q must be \"disabled\", \"suspend\", or \"throttle\"", w.Label, w.BackgroundThrottling)
+			}
 		}
 	}
 

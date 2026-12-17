@@ -32,8 +32,10 @@ const (
 	winLangEnUS          = 0x0409
 )
 
-// winAppManifest is tauri-build's windows-app-manifest.xml: it opts into Common Controls v6,
-// which TaskDialog-based message boxes and themed native controls require.
+// winAppManifest embeds Common Controls v6, Windows 8/8.1/10/11 compatibility
+// GUIDs (required for WS_EX_LAYERED on child HWNDs and modern DWM/DirectComposition
+// behavior), PerMonitorV2 DPI awareness, long-path awareness, and UTF-8 activeCodePage
+// (so ANSI-path native DLLs handle non-ASCII user directories on Windows 10 1903+).
 const winAppManifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <dependency>
@@ -48,6 +50,24 @@ const winAppManifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
       />
     </dependentAssembly>
   </dependency>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10 and Windows 11 -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+      <!-- Windows 8.1 -->
+      <supportedOS Id="{1f676c76-80e1-4239-95bb-83d0f6d0da78}"/>
+      <!-- Windows 8 -->
+      <supportedOS Id="{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}"/>
+    </application>
+  </compatibility>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
 </assembly>
 `
 

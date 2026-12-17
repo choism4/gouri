@@ -23,7 +23,11 @@ import (
 // ErrWindowClosed is returned when operating on a closed Window.
 var ErrWindowClosed = errors.New("linux: window is closed")
 
-var _ core.Window = (*Window)(nil)
+var (
+	_ core.Window               = (*Window)(nil)
+	_ core.NativeWindowProvider = (*Window)(nil)
+	_ core.WindowReloader       = (*Window)(nil)
+)
 
 var (
 	scriptMsgTrampolineOnce sync.Once
@@ -46,6 +50,9 @@ var (
 
 	windowStateTrampolineOnce sync.Once
 	windowStateTrampoline     uintptr
+
+	scaleFactorTrampolineOnce sync.Once
+	scaleFactorTrampoline     uintptr
 
 	dragDataTrampolineOnce sync.Once
 	dragDataTrampoline     uintptr
@@ -623,6 +630,22 @@ func ensureWindowStateTrampoline() uintptr {
 	return windowStateTrampoline
 }
 
+func ensureScaleFactorTrampoline() uintptr {
+	scaleFactorTrampolineOnce.Do(func() {
+		scaleFactorTrampoline = purego.NewCallback(func(widget uintptr, _pspec uintptr, userData uintptr) {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win == nil {
+				return
+			}
+			scale := win.scaleOnMain(widget)
+			win.handleScaleChanged(scale)
+		})
+	})
+	return scaleFactorTrampoline
+}
+
 func lookupWindowByRegID(id uintptr) *Window {
 	windowRegistryMu.RLock()
 	win := windowByID[id]
@@ -833,6 +856,7 @@ type Window struct {
 	hasLastBounds    bool
 	lastX, lastY     int
 	lastW, lastH     int
+	lastScale        float64
 	regID            uintptr
 	gtkWin           uintptr
 	webView          uintptr
@@ -884,6 +908,105 @@ func (w *Window) NativeHandle() uintptr {
 		return 0
 	}
 	return w.gtkWin
+}
+
+// WebViewHandle returns the underlying WebKitWebView pointer (GtkWidget*) as uintptr (0 if closed).
+func (w *Window) WebViewHandle() uintptr {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return 0
+	}
+	return w.webView
+}
+
+// XID realizes the GtkWindow if needed and returns its X11 Window XID on X11
+// sessions, or 0 on Wayland / headless / closed windows.
+func (w *Window) XID() uintptr {
+	if w == nil || w.libs == nil {
+		return 0
+	}
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return 0
+	}
+	w.mu.Unlock()
+
+	var xid uintptr
+	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok || w.libs.gtkWidgetGetWindow == nil || w.libs.gdkX11WindowGetXid == nil {
+			return
+		}
+		gdkWin := w.libs.gtkWidgetGetWindow(gtkWin)
+		if gdkWin == 0 && w.libs.gtkWidgetRealize != nil {
+			w.libs.gtkWidgetRealize(gtkWin)
+			gdkWin = w.libs.gtkWidgetGetWindow(gtkWin)
+		}
+		if gdkWin == 0 {
+			return
+		}
+		// Guard against calling gdk_x11_window_get_xid on a Wayland GdkWindow.
+		if w.libs.gdkX11WindowGetType != nil && w.libs.gTypeCheckInstanceIsA != nil {
+			x11Type := w.libs.gdkX11WindowGetType()
+			if x11Type != 0 && w.libs.gTypeCheckInstanceIsA(gdkWin, x11Type) == 0 {
+				return
+			}
+		}
+		xid = w.libs.gdkX11WindowGetXid(gdkWin)
+	})
+	return xid
+}
+
+// WebViewOffset returns the WebKitWebView origin relative to the toplevel GtkWindow
+// (e.g., y-offset below a GTK menu bar) and the window's backing scale factor.
+func (w *Window) WebViewOffset() (x, y int, scale float64) {
+	if w == nil || w.libs == nil {
+		return 0, 0, 1.0
+	}
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 || w.webView == 0 {
+		w.mu.Unlock()
+		return 0, 0, 1.0
+	}
+	w.mu.Unlock()
+
+	scale = 1.0
+	DispatchMainSync(func() {
+		gtkWin, wv, ok := w.liveHandles()
+		if !ok {
+			return
+		}
+		scale = w.scaleOnMain(gtkWin)
+		if wv != 0 && w.libs.gtkWidgetTranslateCoordinates != nil {
+			var dx, dy int32
+			if w.libs.gtkWidgetTranslateCoordinates(wv, gtkWin, 0, 0, &dx, &dy) != 0 {
+				x = int(dx)
+				y = int(dy)
+			}
+		}
+	})
+	return x, y, scale
+}
+
+// Reload reloads the active document inside WebKitWebView.
+func (w *Window) Reload() error {
+	w.mu.Lock()
+	if w.closed || w.webView == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	w.mu.Unlock()
+
+	w.runOnMain(func() {
+		_, wv, ok := w.liveHandles()
+		if !ok || w.libs.webkitWebViewReload == nil {
+			return
+		}
+		w.libs.webkitWebViewReload(wv)
+	})
+	return nil
 }
 
 // SetTitle updates the native GtkWindow title on the main thread.
@@ -959,12 +1082,15 @@ func (w *Window) Focus() error {
 	w.mu.Unlock()
 
 	DispatchMainSync(func() {
-		gtkWin, _, ok := w.liveHandles()
+		gtkWin, wv, ok := w.liveHandles()
 		if !ok {
 			return
 		}
 		w.libs.gtkWidgetShowAll(gtkWin)
 		w.libs.gtkWindowPresent(gtkWin)
+		if wv != 0 && w.libs.gtkWidgetGrabFocus != nil {
+			w.libs.gtkWidgetGrabFocus(wv)
+		}
 	})
 	return nil
 }
@@ -1675,6 +1801,37 @@ func (w *Window) handleConfigure(x, y, width, height int) {
 			"width":  width,
 			"height": height,
 		})
+		if w.app != nil {
+			if cb := w.app.getOnWindowResized(); cb != nil {
+				callVoidCallbackSafe(w.app.Logger(), "on_window_resized_panic", func() {
+					cb(w.id, width, height)
+				})
+			}
+		}
+	}
+}
+
+func (w *Window) handleScaleChanged(scale float64) {
+	if scale <= 0 {
+		return
+	}
+	w.mu.Lock()
+	if w.closed || w.lastScale == scale {
+		w.mu.Unlock()
+		return
+	}
+	w.lastScale = scale
+	w.mu.Unlock()
+
+	w.emitEvent("tauri://scale-change", map[string]any{
+		"scaleFactor": scale,
+	})
+	if w.app != nil {
+		if cb := w.app.getOnWindowDPIChanged(); cb != nil {
+			callVoidCallbackSafe(w.app.Logger(), "on_window_dpi_changed_panic", func() {
+				cb(w.id, scale)
+			})
+		}
 	}
 }
 
@@ -1760,6 +1917,11 @@ func (w *Window) emitDestroyed() {
 		return
 	}
 	if w.app != nil {
+		if cb := w.app.getOnWindowDestroyed(); cb != nil {
+			callVoidCallbackSafe(w.app.Logger(), "on_window_destroyed_panic", func() {
+				cb(w.id)
+			})
+		}
 		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
 	}
 }
@@ -2241,6 +2403,16 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			clear := gdkRGBA{Red: 0, Green: 0, Blue: 0, Alpha: 0}
 			l.webkitWebViewSetBackgroundColor(webView, &clear)
 		}
+	} else if bc := strings.TrimSpace(opts.BackgroundColor); bc != "" && l.webkitWebViewSetBackgroundColor != nil {
+		if r, g, b, a, ok := core.ParseHexColor(bc); ok {
+			rgba := gdkRGBA{
+				Red:   float64(r) / 255.0,
+				Green: float64(g) / 255.0,
+				Blue:  float64(b) / 255.0,
+				Alpha: float64(a) / 255.0,
+			}
+			l.webkitWebViewSetBackgroundColor(webView, &rgba)
+		}
 	}
 
 	regID := windowNextID.Add(1)
@@ -2333,6 +2505,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		l.gSignalConnectData(gtkWin, "focus-out-event", ensureFocusOutTrampoline(), regID, 0, 0),
 		l.gSignalConnectData(gtkWin, "configure-event", ensureConfigureTrampoline(), regID, 0, 0),
 		l.gSignalConnectData(gtkWin, "window-state-event", ensureWindowStateTrampoline(), regID, 0, 0),
+		l.gSignalConnectData(gtkWin, "notify::scale-factor", ensureScaleFactorTrampoline(), regID, 0, 0),
 	)
 	// File drag-and-drop: observe WebKit's own drop target (see
 	// ensureDragDataTrampoline). With dragDropEnabled false the runtime does
@@ -2350,6 +2523,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 
 	if opts.IsVisible() {
 		l.gtkWidgetShowAll(gtkWin)
+		if opts.Fullscreen && l.gtkWindowFullscreen != nil {
+			l.gtkWindowFullscreen(gtkWin)
+		}
 	}
 	if opts.Theme != "" {
 		_ = w.SetTheme(opts.Theme)

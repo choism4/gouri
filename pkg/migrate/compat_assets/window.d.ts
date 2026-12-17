@@ -159,6 +159,24 @@ export declare enum Effect {
   TabbedDark = 'tabbedDark',
   TabbedLight = 'tabbedLight',
 }
+export interface WorkArea {
+  position: PhysicalPosition;
+  size: PhysicalSize;
+}
+
+export interface Monitor {
+  name: string | null;
+  size: PhysicalSize;
+  position: PhysicalPosition;
+  workArea: WorkArea;
+  scaleFactor: number;
+}
+
+export declare function currentMonitor(): Promise<Monitor | null>;
+export declare function primaryMonitor(): Promise<Monitor | null>;
+export declare function availableMonitors(): Promise<Monitor[]>;
+export declare function monitorFromPoint(x: number, y: number): Promise<Monitor | null>;
+
 export declare enum EffectState {
   FollowsWindowActiveState = 'followsWindowActiveState',
   Active = 'active',

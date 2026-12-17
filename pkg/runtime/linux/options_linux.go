@@ -228,6 +228,41 @@ func WithOnWindowFocusChanged(fn func(label string, focused bool)) Option {
 	}
 }
 
+// WithOnWindowResized registers a callback invoked when any window's size changes.
+func WithOnWindowResized(fn func(label string, width, height int)) Option {
+	return func(a *App) {
+		a.onWindowResized = fn
+	}
+}
+
+// WithOnWindowDestroyed registers a callback invoked once when any window is destroyed.
+func WithOnWindowDestroyed(fn func(label string)) Option {
+	return func(a *App) {
+		a.onWindowDestroyed = fn
+	}
+}
+
+// WithOnWindowLiveResize registers a callback invoked on interactive resize transitions.
+func WithOnWindowLiveResize(fn func(label string, resizing bool)) Option {
+	return func(a *App) {
+		a.onWindowLiveResize = fn
+	}
+}
+
+// WithOnWindowDPIChanged registers a callback invoked when a window's display scale factor changes.
+func WithOnWindowDPIChanged(fn func(label string, scaleFactor float64)) Option {
+	return func(a *App) {
+		a.onWindowDPIChanged = fn
+	}
+}
+
+// WithWindowLifecycleHooks installs a batch of cross-platform window and application lifecycle callbacks.
+func WithWindowLifecycleHooks(hooks core.WindowLifecycleHooks) Option {
+	return func(a *App) {
+		a.SetWindowLifecycleHooks(hooks)
+	}
+}
+
 // WithOnWebContentProcessTerminate registers a recovery hook invoked when WebKitGTK's
 // web process terminates abnormally (web-process-terminated signal).
 func WithOnWebContentProcessTerminate(fn func(label string)) Option {

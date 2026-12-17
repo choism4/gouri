@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/runtime/darwin"
 )
 
@@ -30,7 +31,11 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 				return
 			}
 			run := func() {
-				status, headers, body := handlerFn(context.Background(), task.Method(), task.URL(), task.Headers(), task.Body())
+				ctx := context.Background()
+				if label := task.WindowLabel(); label != "" {
+					ctx = ipc.WithWindowLabel(ctx, label)
+				}
+				status, headers, body := handlerFn(ctx, task.Method(), task.URL(), task.Headers(), task.Body())
 				_ = task.Respond(status, headers, body)
 			}
 			if asyncMode {
@@ -84,6 +89,18 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	}
 	if opts.OnWindowFocusChanged != nil {
 		dOpts = append(dOpts, darwin.WithOnWindowFocusChanged(opts.OnWindowFocusChanged))
+	}
+	if opts.OnWindowResized != nil {
+		dOpts = append(dOpts, darwin.WithOnWindowResized(opts.OnWindowResized))
+	}
+	if opts.OnWindowDestroyed != nil {
+		dOpts = append(dOpts, darwin.WithOnWindowDestroyed(opts.OnWindowDestroyed))
+	}
+	if opts.OnWindowLiveResize != nil {
+		dOpts = append(dOpts, darwin.WithOnWindowLiveResize(opts.OnWindowLiveResize))
+	}
+	if opts.OnWindowDPIChanged != nil {
+		dOpts = append(dOpts, darwin.WithOnWindowDPIChanged(opts.OnWindowDPIChanged))
 	}
 	if opts.OnWebContentProcessTerminate != nil {
 		dOpts = append(dOpts, darwin.WithOnWebContentProcessTerminate(opts.OnWebContentProcessTerminate))

@@ -116,7 +116,7 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 
 	err := ErrWindowClosed
 	DispatchMainSync(func() {
-		gtkWin, _, ok := w.liveHandles()
+		gtkWin, wv, ok := w.liveHandles()
 		if !ok {
 			return
 		}
@@ -124,6 +124,13 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 		switch flag {
 		case windowFlagEnabled:
 			syms.gtkWidgetSetSensitive(gtkWin, gbool(value))
+			// GTK clears the toplevel's focus widget when a window becomes
+			// insensitive and does not restore it automatically on re-enable.
+			// Restore WebView widget focus when re-enabling an active window.
+			if value && wv != 0 && w.libs.gtkWidgetGrabFocus != nil &&
+				w.libs.gtkWindowIsActive != nil && w.libs.gtkWindowIsActive(gtkWin) != 0 {
+				w.libs.gtkWidgetGrabFocus(wv)
+			}
 		case windowFlagFocusable:
 			syms.gtkWindowSetAcceptFocus(gtkWin, gbool(value))
 		case windowFlagAlwaysOnBottom:

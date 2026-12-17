@@ -494,6 +494,54 @@ export async function cursorPosition() {
   return toPhysicalPosition(res);
 }
 
+function normalizeMonitor(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const position = toPhysicalPosition(raw.position);
+  const size = toPhysicalSize(raw.size);
+  const workAreaRaw = raw.workArea && typeof raw.workArea === 'object' ? raw.workArea : {};
+  const workArea = {
+    position: toPhysicalPosition(workAreaRaw.position ?? raw.position),
+    size: toPhysicalSize(workAreaRaw.size ?? raw.size),
+  };
+  return {
+    name: raw.name ?? null,
+    size,
+    position,
+    workArea,
+    scaleFactor: Number(raw.scaleFactor ?? 1),
+  };
+}
+
+export async function currentMonitor() {
+  const res = await invoke('plugin:window|current_monitor', {
+    label: getCurrentWindow().label,
+  });
+  return normalizeMonitor(res);
+}
+
+export async function primaryMonitor() {
+  const res = await invoke('plugin:window|primary_monitor', {});
+  return normalizeMonitor(res);
+}
+
+export async function availableMonitors() {
+  const res = await invoke('plugin:window|available_monitors', {});
+  if (!Array.isArray(res)) {
+    return [];
+  }
+  return res.map(normalizeMonitor).filter((m) => m !== null);
+}
+
+export async function monitorFromPoint(x, y) {
+  const res = await invoke('plugin:window|monitor_from_point', {
+    x: Number(x),
+    y: Number(y),
+  });
+  return normalizeMonitor(res);
+}
+
 // Enums of @tauri-apps/api/window (values as upstream; UserAttentionType is a
 // numeric TypeScript enum and keeps its reverse mapping).
 export const UserAttentionType = Object.freeze({ Critical: 1, Informational: 2, 1: 'Critical', 2: 'Informational' });

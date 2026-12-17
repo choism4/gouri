@@ -37,7 +37,14 @@ func init() {
 	runtime.LockOSThread()
 }
 
-var _ core.App = (*App)(nil)
+var (
+	_ core.App                       = (*App)(nil)
+	_ core.NativeWindowController    = (*App)(nil)
+	_ core.NativeChildHost           = (*App)(nil)
+	_ core.MainThreadDispatcher      = (*App)(nil)
+	_ core.WindowLifecycleHookSetter = (*App)(nil)
+	_ core.MonitorProvider           = (*App)(nil)
+)
 
 var (
 	appDelegateOnce sync.Once
@@ -77,7 +84,12 @@ type App struct {
 	onPageLoad                   core.PageLoadHandler
 	onDownload                   core.DownloadHandler
 	onWindowFocusChanged         func(label string, focused bool)
+	onWindowResized              func(label string, width, height int)
+	onWindowDestroyed            func(label string)
+	onWindowLiveResize           func(label string, resizing bool)
+	onWindowDPIChanged           func(label string, scaleFactor float64)
 	onWebContentProcessTerminate func(label string)
+	highRefreshRate              bool
 	ipcPolicy                    *ipc.IPCPolicy
 
 	running  atomic.Bool
@@ -721,6 +733,136 @@ func (a *App) getOnWindowFocusChanged() func(label string, focused bool) {
 	return fn
 }
 
+// SetOnWindowResized registers or replaces the resize callback at runtime.
+func (a *App) SetOnWindowResized(fn func(label string, width, height int)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowResized = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowResized() func(label string, width, height int) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowResized
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWindowDestroyed registers or replaces the window-destroyed callback at runtime.
+func (a *App) SetOnWindowDestroyed(fn func(label string)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowDestroyed = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowDestroyed() func(label string) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowDestroyed
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWindowLiveResize registers or replaces the live-resize start/end callback at runtime.
+func (a *App) SetOnWindowLiveResize(fn func(label string, resizing bool)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowLiveResize = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowLiveResize() func(label string, resizing bool) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowLiveResize
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetOnWindowDPIChanged registers or replaces the backing-scale-change callback at runtime.
+func (a *App) SetOnWindowDPIChanged(fn func(label string, scaleFactor float64)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.onWindowDPIChanged = fn
+	a.mu.Unlock()
+}
+
+func (a *App) getOnWindowDPIChanged() func(label string, scaleFactor float64) {
+	if a == nil {
+		return nil
+	}
+	a.mu.RLock()
+	fn := a.onWindowDPIChanged
+	a.mu.RUnlock()
+	return fn
+}
+
+// SetWindowLifecycleHooks installs a batch of cross-platform lifecycle callbacks.
+// Non-nil fields replace the corresponding hooks; nil fields leave existing hooks untouched.
+func (a *App) SetWindowLifecycleHooks(hooks core.WindowLifecycleHooks) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	if hooks.OnResized != nil {
+		a.onWindowResized = hooks.OnResized
+	}
+	if hooks.OnFocused != nil {
+		a.onWindowFocusChanged = hooks.OnFocused
+	}
+	if hooks.OnCloseRequested != nil {
+		a.onWindowCloseRequested = hooks.OnCloseRequested
+	}
+	if hooks.OnDestroyed != nil {
+		a.onWindowDestroyed = hooks.OnDestroyed
+	}
+	if hooks.OnLiveResize != nil {
+		a.onWindowLiveResize = hooks.OnLiveResize
+	}
+	if hooks.OnDPIChanged != nil {
+		a.onWindowDPIChanged = hooks.OnDPIChanged
+	}
+	if hooks.OnExitRequested != nil {
+		a.onExitRequested = hooks.OnExitRequested
+	}
+	if hooks.OnReopen != nil {
+		a.onReopen = hooks.OnReopen
+	}
+	a.mu.Unlock()
+}
+
+// DispatchMainAsync schedules fn to execute asynchronously on the macOS main thread.
+func (a *App) DispatchMainAsync(fn func()) {
+	if fn == nil {
+		return
+	}
+	objc.DispatchMainAsync(fn)
+}
+
+// DispatchMainSync executes fn synchronously on the macOS main thread.
+func (a *App) DispatchMainSync(fn func()) {
+	if fn == nil {
+		return
+	}
+	objc.DispatchMainSync(fn)
+}
+
 // SetOnWebContentProcessTerminate registers or replaces the renderer termination recovery hook.
 func (a *App) SetOnWebContentProcessTerminate(fn func(label string)) {
 	if a == nil {
@@ -1094,12 +1236,99 @@ func (a *App) WindowNSView(label string) uintptr {
 	if !ok || w == nil {
 		return 0
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.closed {
+	return w.NSView()
+}
+
+// WindowWKWebView returns the native WKWebView pointer (as uintptr) for the
+// window matching label, or 0 if not found or closed.
+func (a *App) WindowWKWebView(label string) uintptr {
+	if a == nil {
 		return 0
 	}
-	return uintptr(w.contentView)
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.WKWebView()
+}
+
+// WindowNSWindow returns the native NSWindow pointer (as uintptr) for the
+// window matching label, or 0 if not found or closed.
+func (a *App) WindowNSWindow(label string) uintptr {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.NSWindow()
+}
+
+// WindowNativeHandle implements core.NativeWindowController, returning the
+// container NSView* handle for label (0 if not found or closed).
+func (a *App) WindowNativeHandle(label string) uintptr {
+	return a.WindowNSView(label)
+}
+
+// WindowWebViewHandle implements core.NativeWindowController, returning the
+// WKWebView* handle for label (0 if not found or closed).
+func (a *App) WindowWebViewHandle(label string) uintptr {
+	return a.WindowWKWebView(label)
+}
+
+// WindowToplevelHandle implements core.NativeWindowController, returning the
+// NSWindow* handle for label (0 if not found or closed).
+func (a *App) WindowToplevelHandle(label string) uintptr {
+	return a.WindowNSWindow(label)
+}
+
+// WindowBackingScale implements core.NativeWindowController, returning the
+// backing scale factor for label (0 if not found or closed).
+func (a *App) WindowBackingScale(label string) float64 {
+	if a == nil {
+		return 0
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.ScaleFactor()
+}
+
+// AttachNativeChildView attaches a caller-owned NSView* to the window's container
+// view positioned either below (core.NativeZOrderBelow) or above
+// (core.NativeZOrderAbove) its WKWebView.
+func (a *App) AttachNativeChildView(label string, childNSView uintptr, zOrder core.NativeZOrder) error {
+	if a == nil {
+		return errors.New("darwin: app is nil")
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.AttachChildView(childNSView, zOrder)
+}
+
+// DetachNativeChildView removes a previously attached NSView* from its superview.
+func (a *App) DetachNativeChildView(label string, childNSView uintptr) error {
+	if a == nil {
+		return errors.New("darwin: app is nil")
+	}
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.DetachChildView(childNSView)
+}
+
+// ReloadWindow reloads the active document in the window matching label.
+func (a *App) ReloadWindow(label string) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok || w == nil {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Reload()
 }
 
 // WindowIsVisible reports whether the window matching label is currently visible,

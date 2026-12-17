@@ -426,10 +426,11 @@ func (s *sampleWinAPI) Greet(_ context.Context, args struct {
 func (s *sampleWinAPI) Fail() error { return errors.New("boom") }
 
 type mockWinSchemeTask struct {
-	url     string
-	method  string
-	headers map[string]string
-	body    []byte
+	url         string
+	method      string
+	headers     map[string]string
+	body        []byte
+	windowLabel string
 
 	statusCode  int
 	respHeaders map[string]string
@@ -441,6 +442,7 @@ func (m *mockWinSchemeTask) URL() string                { return m.url }
 func (m *mockWinSchemeTask) Method() string             { return m.method }
 func (m *mockWinSchemeTask) Headers() map[string]string { return m.headers }
 func (m *mockWinSchemeTask) Body() []byte               { return m.body }
+func (m *mockWinSchemeTask) WindowLabel() string        { return m.windowLabel }
 func (m *mockWinSchemeTask) Fail(error)                 {}
 func (m *mockWinSchemeTask) Respond(status int, headers map[string]string, body []byte) error {
 	m.responded = true
@@ -764,5 +766,123 @@ func TestCreateEnvironmentArgPackingAndRuntimeVersion(t *testing.T) {
 		if x < 0 || y < 0 {
 			t.Errorf("ComputeCreateWindowParams(smoke=%v) pos = (%d, %d), want non-negative coordinates", smoke, x, y)
 		}
+	}
+}
+
+func TestWebView2ColorPackingAndHexConversion(t *testing.T) {
+	c := COREWEBVIEW2_COLOR{A: 0x80, R: 0x11, G: 0x22, B: 0x33}
+	want := uintptr(0x33221180)
+	if got := c.Pack(); got != want {
+		t.Fatalf("COREWEBVIEW2_COLOR.Pack() = 0x%08x, want 0x%08x", got, want)
+	}
+
+	transparent := COREWEBVIEW2_COLOR{A: 0, R: 0, G: 0, B: 0}
+	if transparent.Pack() != 0 {
+		t.Fatalf("transparent color pack = 0x%x, want 0", transparent.Pack())
+	}
+
+	cases := []struct {
+		hex  string
+		want COREWEBVIEW2_COLOR
+		ok   bool
+	}{
+		{"#141416", COREWEBVIEW2_COLOR{A: 0xff, R: 0x14, G: 0x14, B: 0x16}, true},
+		{"#14141680", COREWEBVIEW2_COLOR{A: 0x80, R: 0x14, G: 0x14, B: 0x16}, true},
+		{"#abc", COREWEBVIEW2_COLOR{A: 0xff, R: 0xaa, G: 0xbb, B: 0xcc}, true},
+		{"#abcd", COREWEBVIEW2_COLOR{A: 0xdd, R: 0xaa, G: 0xbb, B: 0xcc}, true},
+		{"invalid", COREWEBVIEW2_COLOR{}, false},
+	}
+	for _, tc := range cases {
+		got, ok := WebView2ColorFromHex(tc.hex)
+		if ok != tc.ok {
+			t.Errorf("WebView2ColorFromHex(%q) ok = %v, want %v", tc.hex, ok, tc.ok)
+			continue
+		}
+		if ok && got != tc.want {
+			t.Errorf("WebView2ColorFromHex(%q) = %+v, want %+v", tc.hex, got, tc.want)
+		}
+	}
+}
+
+func TestController2AndDirectCompositionVTableLayout(t *testing.T) {
+	ptrSize := unsafe.Sizeof(uintptr(0))
+
+	// ICoreWebView2Controller2 slots: GetDefaultBackgroundColor = 26, PutDefaultBackgroundColor = 27.
+	if got := unsafe.Offsetof(ICoreWebView2Controller2Vtbl{}.GetDefaultBackgroundColor) / ptrSize; got != 26 {
+		t.Fatalf("Controller2.GetDefaultBackgroundColor slot = %d, want 26", got)
+	}
+	if got := unsafe.Offsetof(ICoreWebView2Controller2Vtbl{}.PutDefaultBackgroundColor) / ptrSize; got != 27 {
+		t.Fatalf("Controller2.PutDefaultBackgroundColor slot = %d, want 27", got)
+	}
+
+	// ICoreWebView2Environment3 slot: CreateCoreWebView2CompositionController = 9.
+	if got := unsafe.Offsetof(ICoreWebView2Environment3Vtbl{}.CreateCoreWebView2CompositionController) / ptrSize; got != 9 {
+		t.Fatalf("Environment3.CreateCoreWebView2CompositionController slot = %d, want 9", got)
+	}
+
+	// ICoreWebView2CompositionController slots: GetRootVisualTarget = 3, PutRootVisualTarget = 4.
+	if got := unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.GetRootVisualTarget) / ptrSize; got != 3 {
+		t.Fatalf("CompositionController.GetRootVisualTarget slot = %d, want 3", got)
+	}
+	if got := unsafe.Offsetof(ICoreWebView2CompositionControllerVtbl{}.PutRootVisualTarget) / ptrSize; got != 4 {
+		t.Fatalf("CompositionController.PutRootVisualTarget slot = %d, want 4", got)
+	}
+
+	// IDCompositionDevice slots: Commit = 3, CreateTargetForHwnd = 6, CreateVisual = 7.
+	if got := unsafe.Offsetof(IDCompositionDeviceVtbl{}.Commit) / ptrSize; got != 3 {
+		t.Fatalf("IDCompositionDevice.Commit slot = %d, want 3", got)
+	}
+	if got := unsafe.Offsetof(IDCompositionDeviceVtbl{}.CreateTargetForHwnd) / ptrSize; got != 6 {
+		t.Fatalf("IDCompositionDevice.CreateTargetForHwnd slot = %d, want 6", got)
+	}
+	if got := unsafe.Offsetof(IDCompositionDeviceVtbl{}.CreateVisual) / ptrSize; got != 7 {
+		t.Fatalf("IDCompositionDevice.CreateVisual slot = %d, want 7", got)
+	}
+
+	// IDCompositionTarget slot: SetRoot = 3.
+	if got := unsafe.Offsetof(IDCompositionTargetVtbl{}.SetRoot) / ptrSize; got != 3 {
+		t.Fatalf("IDCompositionTarget.SetRoot slot = %d, want 3", got)
+	}
+
+	// IDCompositionVisual slots: SetContent = 15, AddVisual = 16, RemoveVisual = 17, RemoveAllVisuals = 18.
+	if got := unsafe.Offsetof(IDCompositionVisualVtbl{}.SetContent) / ptrSize; got != 15 {
+		t.Fatalf("IDCompositionVisual.SetContent slot = %d, want 15", got)
+	}
+	if got := unsafe.Offsetof(IDCompositionVisualVtbl{}.AddVisual) / ptrSize; got != 16 {
+		t.Fatalf("IDCompositionVisual.AddVisual slot = %d, want 16", got)
+	}
+	if got := unsafe.Offsetof(IDCompositionVisualVtbl{}.RemoveVisual) / ptrSize; got != 17 {
+		t.Fatalf("IDCompositionVisual.RemoveVisual slot = %d, want 17", got)
+	}
+	if got := unsafe.Offsetof(IDCompositionVisualVtbl{}.RemoveAllVisuals) / ptrSize; got != 18 {
+		t.Fatalf("IDCompositionVisual.RemoveAllVisuals slot = %d, want 18", got)
+	}
+
+	// Ensure all new IIDs are non-zero and mutually distinct.
+	iids := []GUID{
+		IIDCoreWebView2Controller2,
+		IIDCoreWebView2Environment3,
+		IIDCoreWebView2CompositionController,
+		IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler,
+		IIDDCompositionDevice,
+		IIDDCompositionTarget,
+		IIDDCompositionVisual,
+	}
+	seen := make(map[GUID]bool, len(iids))
+	for i, g := range iids {
+		if g == (GUID{}) {
+			t.Fatalf("IID[%d] is zero", i)
+		}
+		if seen[g] {
+			t.Fatalf("IID[%d] duplicates another IID: %+v", i, g)
+		}
+		seen[g] = true
+	}
+}
+
+func TestWinSchemeTaskWindowLabel(t *testing.T) {
+	task := &mockWinSchemeTask{windowLabel: "secondary"}
+	if got := task.WindowLabel(); got != "secondary" {
+		t.Fatalf("WindowLabel() = %q, want %q", got, "secondary")
 	}
 }

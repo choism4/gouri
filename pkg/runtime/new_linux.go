@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	linuxrt "github.com/choism4/gouri/pkg/runtime/linux"
 )
 
@@ -30,7 +31,11 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 				return
 			}
 			run := func() {
-				status, headers, body := handlerFn(context.Background(), task.Method(), task.URL(), task.Headers(), task.Body())
+				ctx := context.Background()
+				if label := task.WindowLabel(); label != "" {
+					ctx = ipc.WithWindowLabel(ctx, label)
+				}
+				status, headers, body := handlerFn(ctx, task.Method(), task.URL(), task.Headers(), task.Body())
 				_ = task.Respond(status, headers, body)
 			}
 			if asyncMode {
@@ -84,6 +89,18 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	}
 	if opts.OnWindowFocusChanged != nil {
 		lOpts = append(lOpts, linuxrt.WithOnWindowFocusChanged(opts.OnWindowFocusChanged))
+	}
+	if opts.OnWindowResized != nil {
+		lOpts = append(lOpts, linuxrt.WithOnWindowResized(opts.OnWindowResized))
+	}
+	if opts.OnWindowDestroyed != nil {
+		lOpts = append(lOpts, linuxrt.WithOnWindowDestroyed(opts.OnWindowDestroyed))
+	}
+	if opts.OnWindowLiveResize != nil {
+		lOpts = append(lOpts, linuxrt.WithOnWindowLiveResize(opts.OnWindowLiveResize))
+	}
+	if opts.OnWindowDPIChanged != nil {
+		lOpts = append(lOpts, linuxrt.WithOnWindowDPIChanged(opts.OnWindowDPIChanged))
 	}
 	if opts.OnWebContentProcessTerminate != nil {
 		lOpts = append(lOpts, linuxrt.WithOnWebContentProcessTerminate(opts.OnWebContentProcessTerminate))
