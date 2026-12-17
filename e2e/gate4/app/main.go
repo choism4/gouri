@@ -492,7 +492,7 @@ func run(workDir string, dragDropDisabled, withGlobalTauri bool, logger *slog.Lo
 			}
 		}),
 		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
-			return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, raw))
+			return ipc.FormatResolveJS(router.HandleRaw(ctx, raw))
 		}),
 		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
