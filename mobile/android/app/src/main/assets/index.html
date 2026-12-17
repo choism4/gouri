@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gouri Android</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    #log { white-space: pre-wrap; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <h1>Gouri Android</h1>
+  <p>Invoke round-trip through the Go core child process:</p>
+  <button id="ping">invoke("ping")</button>
+  <pre id="log"></pre>
+  <script>
+    var log = document.getElementById("log");
+    function line(s) { log.textContent += s + "\n"; }
+
+    // The host injects the bridge in onPageStarted, which can land after
+    // this script runs. Wait for it instead of assuming document-start
+    // injection (see MainActivity.kt). With androidx.webkit
+    // addDocumentStartJavaScript this wait becomes unnecessary.
+    function whenBridgeReady(cb) {
+      if (window.__GOURI_INTERNALS__) return cb();
+      var started = Date.now();
+      var timer = setInterval(function () {
+        if (window.__GOURI_INTERNALS__) {
+          clearInterval(timer);
+          cb();
+        } else if (Date.now() - started > 5000) {
+          clearInterval(timer);
+          line("bridge never arrived: is the Go core running?");
+        }
+      }, 20);
+    }
+
+    whenBridgeReady(function () {
+      line("bridge ready");
+      document.getElementById("ping").addEventListener("click", function () {
+        window.__GOURI_INTERNALS__.invoke("ping", { msg: "hello" }).then(
+          function (result) { line("ping -> " + JSON.stringify(result)); },
+          function (err) { line("ping failed: " + err.message); }
+        );
+      });
+      // Auto-run once so a smoke check needs no tap.
+      document.getElementById("ping").click();
+    });
+  </script>
+</body>
+</html>

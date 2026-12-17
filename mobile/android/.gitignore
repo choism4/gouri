@@ -1,0 +1,6 @@
+.gradle/
+build/
+app/build/
+local.properties
+# Built Go cores: regenerate with ./build-go.sh, never commit.
+app/src/main/jniLibs/
