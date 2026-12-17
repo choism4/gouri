@@ -386,6 +386,115 @@ func (cc *ICoreWebView2CompositionController) PutRootVisualTarget(visual uintptr
 	return nil
 }
 
+func (cc *ICoreWebView2CompositionController) SendMouseInput(eventKind, virtualKeys, mouseData uint32, point POINT) error {
+	if cc == nil {
+		return errors.New("nil ICoreWebView2CompositionController")
+	}
+	var r1 uintptr
+	if unsafe.Sizeof(uintptr(0)) == 4 {
+		// 32-bit x86 stdcall pushes 8-byte POINT as two 32-bit words (X, Y).
+		r1, _, _ = comSyscall(
+			cc.Vtbl.SendMouseInput,
+			uintptr(unsafe.Pointer(cc)),
+			uintptr(eventKind),
+			uintptr(virtualKeys),
+			uintptr(mouseData),
+			uintptr(uint32(point.X)),
+			uintptr(uint32(point.Y)),
+		)
+	} else {
+		// 64-bit Windows (x64 and arm64) passes 8-byte POINT by value in one 64-bit slot.
+		r1, _, _ = comSyscall(
+			cc.Vtbl.SendMouseInput,
+			uintptr(unsafe.Pointer(cc)),
+			uintptr(eventKind),
+			uintptr(virtualKeys),
+			uintptr(mouseData),
+			uintptr(point.Pack64()),
+		)
+	}
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("SendMouseInput failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func (cc *ICoreWebView2CompositionController) SendPointerInput(eventKind uint32, pointerInfo uintptr) error {
+	if cc == nil {
+		return errors.New("nil ICoreWebView2CompositionController")
+	}
+	r1, _, _ := comSyscall(
+		cc.Vtbl.SendPointerInput,
+		uintptr(unsafe.Pointer(cc)),
+		uintptr(eventKind),
+		pointerInfo,
+	)
+	if !SucceededHRESULT(r1) {
+		return fmt.Errorf("SendPointerInput failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return nil
+}
+
+func (cc *ICoreWebView2CompositionController) GetCursor() (uintptr, error) {
+	if cc == nil {
+		return 0, errors.New("nil ICoreWebView2CompositionController")
+	}
+	var hCursor uintptr
+	r1, _, _ := comSyscall(
+		cc.Vtbl.GetCursor,
+		uintptr(unsafe.Pointer(cc)),
+		uintptr(unsafe.Pointer(&hCursor)),
+	)
+	if !SucceededHRESULT(r1) {
+		return 0, fmt.Errorf("GetCursor failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return hCursor, nil
+}
+
+func (cc *ICoreWebView2CompositionController) GetSystemCursorId() (uint32, error) {
+	if cc == nil {
+		return 0, errors.New("nil ICoreWebView2CompositionController")
+	}
+	var id uint32
+	r1, _, _ := comSyscall(
+		cc.Vtbl.GetSystemCursorId,
+		uintptr(unsafe.Pointer(cc)),
+		uintptr(unsafe.Pointer(&id)),
+	)
+	if !SucceededHRESULT(r1) {
+		return 0, fmt.Errorf("GetSystemCursorId failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return id, nil
+}
+
+func (cc *ICoreWebView2CompositionController) AddCursorChanged(handler uintptr) (EventRegistrationToken, error) {
+	var token EventRegistrationToken
+	if cc == nil {
+		return token, errors.New("nil ICoreWebView2CompositionController")
+	}
+	r1, _, _ := comSyscall(
+		cc.Vtbl.AddCursorChanged,
+		uintptr(unsafe.Pointer(cc)),
+		handler,
+		uintptr(unsafe.Pointer(&token)),
+	)
+	if !SucceededHRESULT(r1) {
+		return token, fmt.Errorf("AddCursorChanged failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return token, nil
+}
+
+func (cc *ICoreWebView2CompositionController) RemoveCursorChanged(token EventRegistrationToken) {
+	if cc == nil {
+		return
+	}
+	_, _, _ = comSyscall(
+		cc.Vtbl.RemoveCursorChanged,
+		uintptr(unsafe.Pointer(cc)),
+		uintptr(token.Value),
+	)
+}
+
 func newCompositionControllerCompletedHandler(fn func(hr uintptr, ctrl *ICoreWebView2CompositionController)) uintptr {
 	return newCOMHandler(IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler, func(arg1, arg2 uintptr) uintptr {
 		if fn != nil {
@@ -1693,7 +1802,7 @@ func newProcessFailedHandler(fn func(sender *ICoreWebView2)) uintptr {
 
 // --- ICoreWebView2CustomSchemeRegistration COM Implementation ---
 
-func newCustomSchemeRegistrationCOM(scheme string) uintptr {
+func newCustomSchemeRegistrationCOM(scheme string, allSchemes ...string) uintptr {
 	initCOMVtables()
 	id := comNextID.Add(1)
 	raw := coTaskMemAlloc(unsafe.Sizeof(unmanagedCOMStub{}))
@@ -1706,7 +1815,7 @@ func newCustomSchemeRegistrationCOM(scheme string) uintptr {
 		schemeName:     scheme,
 		treatAsSecure:  true,
 		hasAuthority:   true,
-		allowedOrigins: DefaultAllowedOriginsForScheme(scheme),
+		allowedOrigins: DefaultAllowedOriginsForScheme(scheme, allSchemes...),
 	}
 	entry.refCount.Store(1)
 
@@ -1899,8 +2008,9 @@ func newEnvOptionsCOM(schemes []string, additionalArgs, targetVersion string) ui
 	stub.id = id
 
 	seen := make(map[string]struct{})
-	var regs []uintptr
-	addScheme := func(s string) {
+	normalized := make([]string, 0, len(schemes)+1)
+	extras := make([]string, 0, len(schemes))
+	addName := func(s string, isPrimary bool) {
 		lower := strings.ToLower(strings.TrimSpace(s))
 		if lower == "" {
 			return
@@ -1909,11 +2019,22 @@ func newEnvOptionsCOM(schemes []string, additionalArgs, targetVersion string) ui
 			return
 		}
 		seen[lower] = struct{}{}
-		regs = append(regs, newCustomSchemeRegistrationCOM(lower))
+		if isPrimary {
+			normalized = append(normalized, lower)
+		} else {
+			extras = append(extras, lower)
+		}
 	}
-	addScheme("gouri")
+	addName("gouri", true)
 	for _, s := range schemes {
-		addScheme(s)
+		addName(s, false)
+	}
+	sort.Strings(extras)
+	normalized = append(normalized, extras...)
+
+	regs := make([]uintptr, 0, len(normalized))
+	for _, s := range normalized {
+		regs = append(regs, newCustomSchemeRegistrationCOM(s, normalized...))
 	}
 
 	resolvedTargetVersion := strings.TrimSpace(targetVersion)

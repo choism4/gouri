@@ -105,6 +105,7 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.OnWebContentProcessTerminate != nil {
 		lOpts = append(lOpts, linuxrt.WithOnWebContentProcessTerminate(opts.OnWebContentProcessTerminate))
 	}
+	_ = opts.DirectComposition // Windows-only; no-op on linux.
 	if opts.IPCPolicy != nil {
 		lOpts = append(lOpts, linuxrt.WithIPCPolicy(opts.IPCPolicy))
 	}

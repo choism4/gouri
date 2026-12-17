@@ -1759,7 +1759,7 @@ func registerWin32WindowClasses() error {
 		mainClassName := utf16Ptr(gouriWindowClassName)
 		mainCls := WNDCLASSEXW{
 			CbSize:        uint32(unsafe.Sizeof(WNDCLASSEXW{})),
-			Style:         CS_HREDRAW | CS_VREDRAW,
+			Style:         CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
 			LpfnWndProc:   syscall.NewCallback(gouriWindowProc),
 			HInstance:     hInst,
 			HIcon:         iconLarge,
@@ -1901,6 +1901,19 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			win.handleFocusChanged(false)
 		case wmWindowPosChanging:
 			win.keepAtBottom(lParam)
+		case WM_SETCURSOR:
+			if win.handleCompositionSetCursor(hwnd, lParam) {
+				return 1
+			}
+		case WM_MOUSEMOVE,
+			WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK,
+			WM_RBUTTONDOWN, WM_RBUTTONUP, WM_RBUTTONDBLCLK,
+			WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MBUTTONDBLCLK,
+			WM_XBUTTONDOWN, WM_XBUTTONUP, WM_XBUTTONDBLCLK,
+			WM_MOUSEWHEEL, WM_MOUSEHWHEEL, WM_MOUSELEAVE:
+			if ret, handled := win.handleCompositionMouseMessage(hwnd, msg, wParam, lParam); handled {
+				return ret
+			}
 		case WM_GETMINMAXINFO:
 			dpi := getWindowDPI(hwnd)
 			minW, minH := win.minInnerSizeAt(dpi)
