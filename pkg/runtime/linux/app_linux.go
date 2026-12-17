@@ -76,6 +76,7 @@ type App struct {
 	onWindowDPIChanged           func(label string, scaleFactor float64)
 	onWebContentProcessTerminate func(label string)
 	ipcPolicy                    *ipc.IPCPolicy
+	ipcResponses                 *ipc.ResponseStore
 }
 
 // NewApp creates a new Linux Gouri runtime App and dynamically loads the GTK3
@@ -91,6 +92,7 @@ func NewApp(opts ...Option) (*App, error) {
 		logger:         slog.New(slog.NewJSONHandler(os.Stderr, nil)),
 		handlers:       make(map[string]core.InvokeHandler),
 		schemeHandlers: make(map[string]SchemeHandler),
+		ipcResponses:   ipc.NewResponseStore(),
 		quitCh:         make(chan struct{}),
 	}
 	for _, opt := range opts {

@@ -253,6 +253,34 @@ func hasUnsafePathTokens(raw string) bool {
 	return false
 }
 
+type ipcResponseSchemeHandler struct {
+	store *ipc.ResponseStore
+	next  SchemeHandler
+}
+
+func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
+	if task == nil {
+		return
+	}
+	if h.store != nil {
+		if status, headers, body, handled := h.store.ServeHTTPResponse(task.Method(), task.URL()); handled {
+			_ = task.Respond(status, headers, body)
+			return
+		}
+	}
+	if h.next != nil {
+		h.next.StartURLSchemeTask(task)
+		return
+	}
+	respondText(task, http.StatusNotFound, "not found", strings.EqualFold(task.Method(), http.MethodHead))
+}
+
+func (h *ipcResponseSchemeHandler) StopURLSchemeTask(task SchemeTask) {
+	if h.next != nil {
+		h.next.StopURLSchemeTask(task)
+	}
+}
+
 // assetProviderSchemeHandler serves gouri:// custom scheme requests supporting:
 //  1. Binary fast-path routes (gouri://localhost/binary/<name> and gouri://binary/<name>)
 //  2. Local file root serving (with symlink containment & path traversal rejection)

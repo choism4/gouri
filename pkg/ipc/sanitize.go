@@ -23,22 +23,26 @@ type sanitizeVisitKey struct {
 // time.Time and json.RawMessage — with an initialized empty slice (`make([]T, 0)`).
 // This guarantees encoding/json emits `[]` instead of `null`, matching Rust Vec<T>.
 func NormalizeNilSlices(v any) any {
-	if v == nil {
-		return nil
+	switch v.(type) {
+	case nil, json.RawMessage, *json.RawMessage, RawBinary, *RawBinary, []byte, string, bool,
+		int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64, uintptr,
+		float32, float64:
+		return v
 	}
 	rv := reflect.ValueOf(v)
 	if !rv.IsValid() {
 		return nil
 	}
-	visited := make(map[sanitizeVisitKey]reflect.Value)
-	out := normalizeValue(rv, visited)
+	var visited map[sanitizeVisitKey]reflect.Value
+	out := normalizeValue(rv, &visited)
 	if !out.IsValid() {
 		return nil
 	}
 	return out.Interface()
 }
 
-func normalizeValue(rv reflect.Value, visited map[sanitizeVisitKey]reflect.Value) reflect.Value {
+func normalizeValue(rv reflect.Value, visited *map[sanitizeVisitKey]reflect.Value) reflect.Value {
 	if !rv.IsValid() {
 		return rv
 	}
@@ -63,11 +67,15 @@ func normalizeValue(rv reflect.Value, visited map[sanitizeVisitKey]reflect.Value
 			return rv
 		}
 		key := sanitizeVisitKey{ptr: rv.Pointer(), typ: rv.Type()}
-		if cached, ok := visited[key]; ok {
-			return cached
+		if *visited != nil {
+			if cached, ok := (*visited)[key]; ok {
+				return cached
+			}
+		} else {
+			*visited = make(map[sanitizeVisitKey]reflect.Value, 4)
 		}
 		dst := reflect.New(rv.Type().Elem())
-		visited[key] = dst
+		(*visited)[key] = dst
 		normElem := normalizeValue(rv.Elem(), visited)
 		if normElem.IsValid() && normElem.Type().AssignableTo(dst.Elem().Type()) {
 			dst.Elem().Set(normElem)
@@ -104,11 +112,15 @@ func normalizeValue(rv reflect.Value, visited map[sanitizeVisitKey]reflect.Value
 			return rv
 		}
 		key := sanitizeVisitKey{ptr: rv.Pointer(), typ: rv.Type(), ln: ln}
-		if cached, ok := visited[key]; ok {
-			return cached
+		if *visited != nil {
+			if cached, ok := (*visited)[key]; ok {
+				return cached
+			}
+		} else {
+			*visited = make(map[sanitizeVisitKey]reflect.Value, 4)
 		}
 		dst := reflect.MakeSlice(rv.Type(), ln, ln)
-		visited[key] = dst
+		(*visited)[key] = dst
 		for i := 0; i < ln; i++ {
 			normElem := normalizeValue(rv.Index(i), visited)
 			if normElem.IsValid() && normElem.Type().AssignableTo(dst.Index(i).Type()) {
@@ -142,11 +154,15 @@ func normalizeValue(rv reflect.Value, visited map[sanitizeVisitKey]reflect.Value
 			return rv
 		}
 		key := sanitizeVisitKey{ptr: rv.Pointer(), typ: rv.Type()}
-		if cached, ok := visited[key]; ok {
-			return cached
+		if *visited != nil {
+			if cached, ok := (*visited)[key]; ok {
+				return cached
+			}
+		} else {
+			*visited = make(map[sanitizeVisitKey]reflect.Value, 4)
 		}
 		dst := reflect.MakeMapWithSize(rv.Type(), rv.Len())
-		visited[key] = dst
+		(*visited)[key] = dst
 		iter := rv.MapRange()
 		for iter.Next() {
 			normVal := normalizeValue(iter.Value(), visited)

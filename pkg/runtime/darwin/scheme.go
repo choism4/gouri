@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
@@ -333,6 +334,39 @@ func goStringMapFromNSDictionary(dict pureobjc.ID) map[string]string {
 		out[objc.GoString(kID)] = objc.GoString(vID)
 	}
 	return out
+}
+
+type ipcResponseSchemeHandler struct {
+	store *ipc.ResponseStore
+	next  SchemeHandler
+}
+
+func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
+	if task == nil {
+		return
+	}
+	if h.store != nil {
+		if status, headers, body, handled := h.store.ServeHTTPResponse(task.Method(), task.URL()); handled {
+			_ = task.Respond(status, headers, body)
+			return
+		}
+	}
+	if h.next != nil {
+		h.next.StartURLSchemeTask(task)
+		return
+	}
+	_ = task.Respond(404, map[string]string{
+		"Content-Type":                "text/plain; charset=utf-8",
+		"Content-Length":              "9",
+		"Cache-Control":               "no-store",
+		"Access-Control-Allow-Origin": "*",
+	}, []byte("not found"))
+}
+
+func (h *ipcResponseSchemeHandler) StopURLSchemeTask(task SchemeTask) {
+	if h.next != nil {
+		h.next.StopURLSchemeTask(task)
+	}
 }
 
 type assetProviderSchemeHandler struct {

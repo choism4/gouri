@@ -81,6 +81,9 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
           window.__GOURI_INTERNALS__.onResolve(resp);
         }
       },
+      fetchResponse: function(id, token) {
+        gouriFetchIPCResponse(pending, id, token);
+      },
       emit: function(event, payload) {
         if (typeof event !== "string" || event.length === 0) {
           return Promise.reject(new Error("ERR_INVALID_ARGS: event name must be a non-empty string"));
@@ -103,6 +106,14 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
           event: event,
           payload: payload === undefined ? null : payload
         });
+      }
+    };
+  }
+  if (typeof window.__gouri_ipc_fetch !== "function") {
+    window.__gouri_ipc_fetch = function(id, token) {
+      const t = window.__GOURI_INTERNALS__;
+      if (t && typeof t.fetchResponse === "function") {
+        return t.fetchResponse(id, token);
       }
     };
   }
@@ -154,14 +165,23 @@ func buildEmitJS(event string, payload any) (string, error) {
 // buildResolveJS formats a safe window.__GOURI_INTERNALS__.resolve(...) call
 // for resp, preserving null vs undefined semantics and sanitizing NaN/Infinity.
 func buildResolveJS(resp core.InvokeResponse) (string, error) {
-	if resp.OK && resp.Data != nil {
-		resp.Data = ipc.NormalizeNilSlices(resp.Data)
+	return buildResolveJSWithStore(resp, nil)
+}
+
+func buildResolveJSWithStore(resp core.InvokeResponse, store *ipc.ResponseStore) (string, error) {
+	js, err := ipc.FormatResolveJSWithStore(resp, store)
+	if err == nil {
+		return js, nil
 	}
-	encoded, err := marshalSafeJSON(resp)
-	if err != nil {
-		return "", fmt.Errorf("resolve: marshal invoke response: %w", err)
+	var unsupported *json.UnsupportedValueError
+	if resp.OK && resp.Data != nil && errors.As(err, &unsupported) {
+		resp.Data = sanitizeNonFiniteJSON(ipc.NormalizeNilSlices(resp.Data))
+		js, err = ipc.FormatResolveJSWithStore(resp, store)
+		if err == nil {
+			return js, nil
+		}
 	}
-	return fmt.Sprintf("window.__GOURI_INTERNALS__.resolve(%s);", encoded), nil
+	return "", fmt.Errorf("resolve: marshal invoke response: %w", err)
 }
 
 // sanitizeJSONForEval escapes JS line/paragraph separators (U+2028, U+2029)

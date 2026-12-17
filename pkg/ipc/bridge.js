@@ -82,6 +82,39 @@
     return hasAny ? out : null;
   }
 
+  function buildIPCResURL(token) {
+    var cur = global.__GOURI_INTERNALS__;
+    if (cur && typeof cur.ipcResBase === "string" && cur.ipcResBase.length > 0) {
+      return cur.ipcResBase.replace(/\/+$/, "") + "/" + encodeURIComponent(token);
+    }
+    var loc = global.location;
+    if (loc) {
+      if (loc.protocol === "gouri:" && loc.host) {
+        return "gouri://" + loc.host + "/__ipc_res__/" + encodeURIComponent(token);
+      }
+      if (
+        (loc.protocol === "http:" || loc.protocol === "https:") &&
+        typeof loc.hostname === "string" &&
+        loc.hostname.toLowerCase() === "gouri.localhost"
+      ) {
+        return loc.origin + "/__ipc_res__/" + encodeURIComponent(token);
+      }
+    }
+    return "gouri://__ipc_res__/" + encodeURIComponent(token);
+  }
+
+  function decodeResult(data) {
+    if (
+      data &&
+      typeof data === "object" &&
+      !Array.isArray(data) &&
+      typeof data.__gouri_binary_b64__ === "string"
+    ) {
+      return decodeBase64ToArrayBuffer(data.__gouri_binary_b64__);
+    }
+    return data === undefined ? null : data;
+  }
+
   var internals = {
     binaryBase: "gouri://localhost/binary",
     decodeBinary: decodeBase64ToArrayBuffer,
@@ -160,19 +193,71 @@
       }
       pending.delete(resp.id);
       if (resp.ok) {
-        if (
-          resp.data &&
-          typeof resp.data === "object" &&
-          !Array.isArray(resp.data) &&
-          typeof resp.data.__gouri_binary_b64__ === "string"
-        ) {
-          entry.resolve(decodeBase64ToArrayBuffer(resp.data.__gouri_binary_b64__));
-        } else {
-          entry.resolve(resp.data === undefined ? null : resp.data);
-        }
+        entry.resolve(decodeResult(resp.data));
       } else {
         entry.reject(new Error(resp.error || "ERR_UNKNOWN: IPC call failed"));
       }
+    },
+
+    fetchResponse: function fetchResponse(id, token) {
+      if (typeof id !== "string" || !id) {
+        return;
+      }
+      var entry = pending.get(id);
+      if (!entry) {
+        return;
+      }
+      pending.delete(id);
+      var fetchFn = typeof global.fetch === "function"
+        ? global.fetch.bind(global)
+        : (typeof fetch === "function" ? fetch : null);
+      if (!fetchFn) {
+        entry.reject(new Error("ERR_IPC_UNAVAILABLE: global fetch API is not available"));
+        return;
+      }
+      var url = buildIPCResURL(token);
+      fetchFn(url).then(function (res) {
+        if (!res || !res.ok) {
+          throw new Error("ERR_IPC_FETCH: HTTP " + (res ? res.status : 0));
+        }
+        var getHdr = res.headers && typeof res.headers.get === "function"
+          ? function (name) { return res.headers.get(name); }
+          : function () { return null; };
+        if (getHdr("X-Gouri-IPC-Status") === "err") {
+          return res.text().then(function (msg) {
+            throw new Error(msg || "ERR_UNKNOWN: IPC call failed");
+          });
+        }
+        if (getHdr("X-Gouri-IPC-Envelope") === "1") {
+          return res.json().then(function (env) {
+            if (!env || !env.ok) {
+              throw new Error((env && env.error) || "ERR_UNKNOWN: IPC call failed");
+            }
+            return decodeResult(env.data);
+          });
+        }
+        var ct = String(getHdr("Content-Type") || "").toLowerCase();
+        if (ct.indexOf("application/json") !== -1) {
+          return res.json().then(function (val) {
+            return decodeResult(val);
+          });
+        }
+        return res.arrayBuffer();
+      }).then(function (val) {
+        var resolved = val === undefined ? null : val;
+        entry.resolve(resolved);
+        var cur = global.__GOURI_INTERNALS__;
+        if (cur && typeof cur.onResolve === "function") {
+          cur.onResolve({ id: id, ok: true, data: resolved });
+        }
+      }, function (err) {
+        var e = err instanceof Error ? err : new Error(String(err));
+        entry.reject(e);
+        var cur = global.__GOURI_INTERNALS__;
+        if (cur && typeof cur.onResolve === "function") {
+          cur.onResolve({ id: id, ok: false, error: e.message });
+        }
+      });
     },
 
     listen: function listen(event, handler) {
@@ -275,7 +360,7 @@
   // provides the transport itself.
   var transport = global.__GOURI_INTERNALS__;
   if (transport && typeof transport.invoke === "function") {
-    var sdkMembers = ["binaryBase", "decodeBinary", "listen", "emit", "emitTo", "fetchBinary", "invokeBinary"];
+    var sdkMembers = ["binaryBase", "decodeBinary", "fetchResponse", "listen", "emit", "emitTo", "fetchBinary", "invokeBinary"];
     for (var m = 0; m < sdkMembers.length; m++) {
       if (!(sdkMembers[m] in transport)) {
         transport[sdkMembers[m]] = internals[sdkMembers[m]];
@@ -284,6 +369,14 @@
   } else {
     transport = internals;
     global.__GOURI_INTERNALS__ = internals;
+  }
+  if (typeof global.__gouri_ipc_fetch !== "function") {
+    global.__gouri_ipc_fetch = function __gouri_ipc_fetch(id, token) {
+      var t = global.__GOURI_INTERNALS__;
+      if (t && typeof t.fetchResponse === "function") {
+        return t.fetchResponse(id, token);
+      }
+    };
   }
   // The facade resolves the transport on every call (like tauri_internals.js)
   // so it can never hold a stale object.

@@ -911,3 +911,35 @@ func TestRouter_NewFromConfigAutoAttachesCSPWithCustomFSAssetProvider(t *testing
 		t.Fatalf("did not expect CSP header injected onto non-HTML asset, got %q", got)
 	}
 }
+
+func TestRouter_IPCResponseStoreOneShot(t *testing.T) {
+	t.Parallel()
+	store := ipc.NewResponseStore()
+	router := protocol.NewRouter(protocol.WithIPCResponseStore(store))
+	if router.IPCResponses() != store {
+		t.Fatal("IPCResponses() did not return configured store")
+	}
+
+	tok, ok := store.Put(ipc.ResponseEntry{
+		Data:        []byte(`{"items":[1,2,3]}`),
+		ContentType: "application/json; charset=utf-8",
+		OK:          true,
+	})
+	if !ok {
+		t.Fatal("store.Put failed")
+	}
+
+	resp := router.HandleURL(context.Background(), "gouri://__ipc_res__/"+tok)
+	if resp.StatusCode != http.StatusOK || string(resp.Data) != `{"items":[1,2,3]}` {
+		t.Fatalf("first HandleURL = (%d, %q), want (200, JSON)", resp.StatusCode, string(resp.Data))
+	}
+	if resp.Headers["Cache-Control"] != "no-store" || resp.Headers["Access-Control-Allow-Origin"] != "*" {
+		t.Fatalf("unexpected headers: %+v", resp.Headers)
+	}
+
+	// One-shot: second fetch returns 404.
+	replay := router.HandleURL(context.Background(), "gouri://localhost/__ipc_res__/"+tok)
+	if replay.StatusCode != http.StatusNotFound {
+		t.Fatalf("replay HandleURL status = %d, want 404", replay.StatusCode)
+	}
+}

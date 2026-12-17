@@ -128,6 +128,159 @@ func FormatChannelEndJS(id uint64, index uint32) (string, error) {
 	return runCallbackJS(id, fmt.Sprintf("{end:true,index:%d}", index)), nil
 }
 
+// SendChannel pushes a single JSON-encoded payload (or json.RawMessage passed
+// straight through) to a frontend callback/Channel ID via win.Eval.
+// For ordered multi-chunk streams with end-of-stream cleanup, prefer
+// ChannelEmitter or Channel[T].
+func SendChannel(win ChannelSender, channelID uint64, payload any) error {
+	if win == nil {
+		return fmt.Errorf("%s: channel sender is nil", ErrCodeInvalidTarget)
+	}
+	js, err := FormatChannelCallJS(channelID, payload)
+	if err != nil {
+		return err
+	}
+	return win.Eval(js)
+}
+
+// SendChannelRaw pushes pre-encoded raw JSON bytes directly to a frontend
+// callback/Channel ID without redundant JSON unmarshal/re-marshal.
+func SendChannelRaw(win ChannelSender, channelID uint64, rawJSON []byte) error {
+	return SendChannel(win, channelID, json.RawMessage(rawJSON))
+}
+
+// SendChannelBinary pushes raw binary bytes as an ArrayBuffer to a frontend
+// callback/Channel ID via win.Eval.
+func SendChannelBinary(win ChannelSender, channelID uint64, data []byte) error {
+	if win == nil {
+		return fmt.Errorf("%s: channel sender is nil", ErrCodeInvalidTarget)
+	}
+	js, err := FormatChannelBinaryCallJS(channelID, data)
+	if err != nil {
+		return err
+	}
+	return win.Eval(js)
+}
+
+// ChannelEmitter pushes untyped JSON, raw JSON, or binary chunks to a frontend
+// Tauri v2 Channel<T> in ordered {message, index} wire format, with Close()
+// emitting {end:true, index} so the frontend callback unregisters cleanly.
+// Ideal for dynamic handlers and native bridges that stream heterogeneous or
+// pre-serialized JSON chunks without a fixed Go generic type.
+type ChannelEmitter struct {
+	id     uint64
+	sender ChannelSender
+	mu     sync.Mutex
+	next   uint32
+	closed bool
+}
+
+// NewChannelEmitter constructs a ChannelEmitter bound to win and channelID.
+func NewChannelEmitter(win ChannelSender, channelID uint64) *ChannelEmitter {
+	return &ChannelEmitter{
+		id:     channelID,
+		sender: win,
+	}
+}
+
+// ParseChannelEmitter parses a "__CHANNEL__:<id>" wire token and returns a
+// ChannelEmitter bound to win.
+func ParseChannelEmitter(win ChannelSender, token string) (*ChannelEmitter, error) {
+	id, err := ParseChannelID(token)
+	if err != nil {
+		return nil, err
+	}
+	return NewChannelEmitter(win, id), nil
+}
+
+// ID returns the numeric frontend callback identifier.
+func (e *ChannelEmitter) ID() uint64 {
+	if e == nil {
+		return 0
+	}
+	return e.id
+}
+
+// Token returns the wire token representation ("__CHANNEL__:<id>").
+func (e *ChannelEmitter) Token() string {
+	if e == nil || e.id == 0 {
+		return ""
+	}
+	return ChannelPrefix + strconv.FormatUint(e.id, 10)
+}
+
+// Send pushes payload (including json.RawMessage passed straight through) as
+// the next ordered {message, index} chunk.
+func (e *ChannelEmitter) Send(payload any) error {
+	if e == nil || e.id == 0 {
+		return fmt.Errorf("%s: channel emitter is uninitialized", ErrCodeInvalidArgs)
+	}
+	if e.sender == nil {
+		return fmt.Errorf("%s: channel %d has no bound sender", ErrCodeInvalidTarget, e.id)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return fmt.Errorf("%s: channel %d is closed", ErrCodeInvalidTarget, e.id)
+	}
+	js, err := FormatChannelMessageJS(e.id, e.next, payload)
+	if err != nil {
+		return err
+	}
+	e.next++
+	return e.sender.Eval(js)
+}
+
+// SendRaw pushes pre-encoded raw JSON bytes as the next ordered {message, index}
+// chunk without redundant JSON unmarshal/re-marshal.
+func (e *ChannelEmitter) SendRaw(rawJSON []byte) error {
+	return e.Send(json.RawMessage(rawJSON))
+}
+
+// SendBinary pushes raw binary bytes as an ArrayBuffer in the next ordered
+// {message, index} chunk.
+func (e *ChannelEmitter) SendBinary(data []byte) error {
+	if e == nil || e.id == 0 {
+		return fmt.Errorf("%s: channel emitter is uninitialized", ErrCodeInvalidArgs)
+	}
+	if e.sender == nil {
+		return fmt.Errorf("%s: channel %d has no bound sender", ErrCodeInvalidTarget, e.id)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return fmt.Errorf("%s: channel %d is closed", ErrCodeInvalidTarget, e.id)
+	}
+	js, err := FormatChannelBinaryMessageJS(e.id, e.next, data)
+	if err != nil {
+		return err
+	}
+	e.next++
+	return e.sender.Eval(js)
+}
+
+// Close sends Tauri's end-of-channel marker ({end:true, index}) so the frontend
+// Channel unregisters its callback. Closing twice is a no-op; subsequent Sends fail.
+func (e *ChannelEmitter) Close() error {
+	if e == nil || e.id == 0 {
+		return fmt.Errorf("%s: channel emitter is uninitialized", ErrCodeInvalidArgs)
+	}
+	if e.sender == nil {
+		return fmt.Errorf("%s: channel %d has no bound sender", ErrCodeInvalidTarget, e.id)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return nil
+	}
+	e.closed = true
+	js, err := FormatChannelEndJS(e.id, e.next)
+	if err != nil {
+		return err
+	}
+	return e.sender.Eval(js)
+}
+
 // Channel pushes typed streaming messages to a frontend "__CHANNEL__:<id>"
 // Channel in Tauri's ordered wire format ({message, index}, then {end, index}
 // on Close).

@@ -225,38 +225,33 @@ func (r *Router) HandleRaw(ctx context.Context, raw []byte) core.InvokeResponse 
 		return codedErrorResponse("", ErrCodeInvalidJSON, "empty request payload")
 	}
 
-	var req core.InvokeRequest
-	if err := json.Unmarshal(trimmed, &req); err != nil {
-		return codedErrorResponse(req.ID, ErrCodeInvalidJSON, err.Error())
-	}
 	var envelope struct {
+		ID          string            `json:"id"`
+		Cmd         string            `json:"cmd"`
+		Args        json.RawMessage   `json:"args,omitempty"`
 		WindowLabel string            `json:"windowLabel"`
 		Headers     map[string]string `json:"headers"`
 	}
-	if json.Unmarshal(trimmed, &envelope) == nil {
-		if NativeWindowLabelFromContext(ctx) == "" && !hasWindowLabel(ctx) {
-			ctx = WithWindowLabel(ctx, envelope.WindowLabel)
-		}
-		if len(envelope.Headers) > 0 {
-			ctx = WithHeaders(ctx, envelope.Headers)
-		}
-	} else if NativeWindowLabelFromContext(ctx) == "" && !hasWindowLabel(ctx) {
-		ctx = WithWindowLabel(ctx, "")
+	if err := json.Unmarshal(trimmed, &envelope); err != nil {
+		return codedErrorResponse(envelope.ID, ErrCodeInvalidJSON, err.Error())
 	}
-	return r.Handle(ctx, req)
+	if NativeWindowLabelFromContext(ctx) == "" && !hasWindowLabel(ctx) {
+		ctx = WithWindowLabel(ctx, envelope.WindowLabel)
+	}
+	if len(envelope.Headers) > 0 {
+		ctx = WithHeaders(ctx, envelope.Headers)
+	}
+	return r.Handle(ctx, core.InvokeRequest{
+		ID:   envelope.ID,
+		Cmd:  envelope.Cmd,
+		Args: envelope.Args,
+	})
 }
 
 // FormatResolveJS formats an InvokeResponse into a safe JavaScript call to
 // window.__GOURI_INTERNALS__.resolve(...), escaping U+2028/U+2029 line terminators.
 func FormatResolveJS(resp core.InvokeResponse) (string, error) {
-	if resp.OK && resp.Data != nil {
-		resp.Data = NormalizeNilSlices(resp.Data)
-	}
-	encoded, err := marshalSafeJSJSON(resp)
-	if err != nil {
-		return "", fmt.Errorf("%s: marshal invoke response: %w", ErrCodeInternal, err)
-	}
-	return fmt.Sprintf("window.__GOURI_INTERNALS__.resolve(%s);", encoded), nil
+	return FormatResolveJSWithStore(resp, nil)
 }
 
 // FormatEmitJS formats an event name and payload into a safe CustomEvent dispatch snippet.
@@ -275,7 +270,14 @@ func FormatEmitJS(event string, payload any) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: marshal event payload: %w", ErrCodeInternal, err)
 	}
-	return fmt.Sprintf("window.dispatchEvent(new CustomEvent(%s, { detail: %s }));", eventNameJSON, payloadJSON), nil
+	var sb strings.Builder
+	sb.Grow(len("window.dispatchEvent(new CustomEvent(, { detail:  }));") + len(eventNameJSON) + len(payloadJSON))
+	sb.WriteString("window.dispatchEvent(new CustomEvent(")
+	sb.WriteString(eventNameJSON)
+	sb.WriteString(", { detail: ")
+	sb.WriteString(payloadJSON)
+	sb.WriteString(" }));")
+	return sb.String(), nil
 }
 
 func codedErrorResponse(id, code, msg string) core.InvokeResponse {
@@ -287,13 +289,26 @@ func codedErrorResponse(id, code, msg string) core.InvokeResponse {
 }
 
 func marshalSafeJSJSON(v any) (string, error) {
+	if raw, ok := unwrapRawMessage(v); ok {
+		trimmed := bytes.TrimSpace(raw)
+		if len(trimmed) == 0 {
+			return "null", nil
+		}
+		if !json.Valid(trimmed) {
+			_, err := json.Marshal(raw)
+			return "", err
+		}
+		var sb strings.Builder
+		sb.Grow(len(trimmed))
+		writeJSSafeBytes(&sb, trimmed)
+		return sb.String(), nil
+	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		return "", err
 	}
-	s := string(b)
-	// Ensure JS line/paragraph separators never appear unescaped in evaluated JS strings.
-	s = strings.ReplaceAll(s, "\u2028", `\u2028`)
-	s = strings.ReplaceAll(s, "\u2029", `\u2029`)
-	return s, nil
+	var sb strings.Builder
+	sb.Grow(len(b))
+	writeJSSafeBytes(&sb, b)
+	return sb.String(), nil
 }

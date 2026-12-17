@@ -145,6 +145,15 @@ class Channel {
     this.#onmessage = typeof onmessage === 'function' ? onmessage : () => {};
     /** @type {number} */
     this.id = transformCallback((rawMessage) => {
+      const isEnvelope =
+        rawMessage !== null &&
+        typeof rawMessage === 'object' &&
+        typeof rawMessage.index === 'number' &&
+        ('end' in rawMessage || 'message' in rawMessage);
+      if (!isEnvelope) {
+        this.#deliver(rawMessage);
+        return;
+      }
       const index = rawMessage.index;
       if ('end' in rawMessage) {
         if (index == this.#nextMessageIndex) {

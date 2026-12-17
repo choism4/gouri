@@ -108,6 +108,9 @@ const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS +
           window.__GOURI_INTERNALS__.onResolve(resp);
         }
       },
+      fetchResponse: function(id, token) {
+        gouriFetchIPCResponse(pending, id, token);
+      },
       emit: function(event, payload) {
         if (typeof event !== "string" || event.length === 0) {
           return Promise.reject(new Error("ERR_INVALID_ARGS: event name must be a non-empty string"));
@@ -130,6 +133,14 @@ const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS +
           event: event,
           payload: payload === undefined ? null : payload
         });
+      }
+    };
+  }
+  if (typeof window.__gouri_ipc_fetch !== "function") {
+    window.__gouri_ipc_fetch = function(id, token) {
+      const t = window.__GOURI_INTERNALS__;
+      if (t && typeof t.fetchResponse === "function") {
+        return t.fetchResponse(id, token);
       }
     };
   }
@@ -192,14 +203,27 @@ func BuildEmitJS(event string, payload any) (string, error) {
 // BuildResolveJS formats an InvokeResponse resolution snippet for WebView2 ExecuteScript,
 // matching darwin's exact null/undefined, nil-slice, and NaN/Infinity JSON safety semantics.
 func BuildResolveJS(resp core.InvokeResponse) (string, error) {
-	if resp.OK && resp.Data != nil {
-		resp.Data = SanitizeJSONValue(resp.Data)
+	return BuildResolveJSWithStore(resp, nil)
+}
+
+// BuildResolveJSWithStore formats an InvokeResponse for WebView2 ExecuteScript,
+// offloading large or binary responses to store when provided and sanitizing
+// non-finite IEEE-754 floats to JSON null.
+func BuildResolveJSWithStore(resp core.InvokeResponse, store *ipc.ResponseStore) (string, error) {
+	js, err := ipc.FormatResolveJSWithStore(resp, store)
+	if err == nil {
+		return js, nil
 	}
-	respBytes, err := SafeMarshalJSON(resp)
-	if err != nil {
-		return "", fmt.Errorf("resolve: marshal response: %w", err)
+	var unsupported *json.UnsupportedValueError
+	if resp.OK && resp.Data != nil && errors.As(err, &unsupported) {
+		norm := SanitizeJSONValue(resp.Data)
+		resp.Data = replaceNonFiniteToJSONTree(reflect.ValueOf(norm), make(map[uintptr]bool))
+		js, err = ipc.FormatResolveJSWithStore(resp, store)
+		if err == nil {
+			return js, nil
+		}
 	}
-	return fmt.Sprintf("window.__GOURI_INTERNALS__.resolve(%s);", sanitizeJSONForEval(respBytes)), nil
+	return "", fmt.Errorf("resolve: marshal response: %w", err)
 }
 
 var (
