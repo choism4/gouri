@@ -3,11 +3,11 @@
 package notification
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -69,6 +69,11 @@ func WithBackend(backend Backend) Option {
 // Plugin exposes plugin:notification|* commands over Gouri IPC.
 type Plugin struct {
 	backend Backend
+	resolve ChannelSenderResolver
+
+	st        *state
+	now       func() time.Time
+	afterFunc func(time.Duration, func()) timer
 }
 
 // New creates a new notification Plugin configured with opts.
@@ -76,6 +81,7 @@ func New(opts ...Option) *Plugin {
 	p := &Plugin{
 		backend: defaultBackend(),
 	}
+	p.initState()
 	for _, opt := range opts {
 		if opt != nil {
 			opt(p)
@@ -109,6 +115,7 @@ func (p *Plugin) registerOn(b plugin.CommandBinder) error {
 	b.Bind(CmdNotify, p.handleNotify)
 	b.Bind(CmdIsPermissionGranted, p.handleIsPermissionGranted)
 	b.Bind(CmdRequestPermission, p.handleRequestPermission)
+	p.registerExtendedOn(b)
 	return nil
 }
 
@@ -137,29 +144,6 @@ func (p *Plugin) RequestPermission(ctx context.Context) (PermissionState, error)
 		return PermissionDenied, fmt.Errorf("%s: notification backend is not configured", plugin.ErrCodeUnsupported)
 	}
 	return p.backend.RequestPermission(ctx)
-}
-
-func (p *Plugin) handleNotify(ctx context.Context, payload json.RawMessage) (any, error) {
-	trimmed := bytes.TrimSpace(payload)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		return nil, fmt.Errorf("%s: notification requires options payload", plugin.ErrCodeInvalidArgs)
-	}
-
-	var envelope struct {
-		Options *NotificationOptions `json:"options"`
-		NotificationOptions
-	}
-	if err := json.Unmarshal(trimmed, &envelope); err != nil {
-		return nil, fmt.Errorf("%s: notification options: %v", plugin.ErrCodeInvalidArgs, err)
-	}
-	opts := envelope.NotificationOptions
-	if envelope.Options != nil {
-		opts = *envelope.Options
-	}
-	if err := p.Notify(ctx, opts); err != nil {
-		return nil, err
-	}
-	return nil, nil
 }
 
 func (p *Plugin) handleIsPermissionGranted(ctx context.Context, _ json.RawMessage) (any, error) {
