@@ -28,7 +28,7 @@ wherever they appear, and tiers are never averaged together.
 | --- | --- | --- |
 | **A. Repro script** | `benchmarks/repro/bench.sh` on `examples/smoke-app` (macOS) / `cmd/gouri` (non-macOS) | Yes — clone and run, <10 s on the reference machine |
 | **B. Public showcases** | Per-app migrations with public repos: CC Switch, OpenPencil, NeoHtop, ApiArk (all at gouri v0.4.0) | Yes — clone the showcase repo and rebuild; numbers are per-app |
-| **C. Headline app** | The 756-command production desktop app behind "185 MB vs ~74 GB" | No — the app is not public. Conditions are stated, but the measurement cannot be rerun externally [VERIFY: publish an anonymized equivalent or downgrade the claim] |
+| **C. Headline app** | The 756-command production desktop app behind "185 MB vs ~74 GB" | No — the app is not public. Conditions are stated transparently, and the measurement remains labeled Tier C (non-public) until replaced by a public reproducible equivalent |
 | **D. Reference ranges** | Tauri/Electron/Wails figures taken from typical public ranges | No — explicitly labeled "reference", never "measured" |
 
 Tier D numbers must never be quoted without the word "reference". Tier C
@@ -90,10 +90,14 @@ and timestamp.
 
 - **Single run, no median.** Each metric is measured once. The published
   starter numbers used 3-run medians via `scripts/benchmark/run.sh`;
-  `bench.sh` does not. [VERIFY: add repeat/median support, e.g. `RUNS=3`]
+  `bench.sh` does not (tracked in
+  [#134](https://github.com/choism4/gouri/issues/134) for adding `RUNS=3`
+  repeat/median support).
 - **No worktree-multiplication measurement.** The headline disk claim
-  (Tier B/C) has no corresponding script yet. [VERIFY: add a 20-worktree
-  protocol — see below]
+  (Tier B/C) has no corresponding script yet (tracked in
+  [#134](https://github.com/choism4/gouri/issues/134) for adding a
+  reproducible 20-worktree cache script — see the working draft protocol
+  below).
 - **No competitor measurement.** Tauri/Electron columns are Tier D
   reference ranges, not same-machine runs.
 - **Smoke test is macOS-only in the script**, although `--smoke-test`
@@ -117,7 +121,7 @@ Ratios ("400× smaller") must be computable from the two numbers printed
 next to them. If a ratio needs a number from another section, it is
 misleading and must be rewritten.
 
-## Proposed: 20-worktree protocol [VERIFY]
+## Working draft protocol: 20-worktree cache measurement
 
 To make the headline disk claim Tier A, a script should:
 
@@ -135,7 +139,7 @@ To make the headline disk claim Tier A, a script should:
 Until this exists, the 20-worktree figures remain Tier B/C: checkable per
 showcase repo, not by one command.
 
-## Proposed: same-machine competitor protocol [VERIFY]
+## Working draft protocol: same-machine competitor comparison
 
 Reference ranges invite the (fair) cherry-picking accusation. A same-machine
 Tauri run should use: the same frontend, `create-tauri-app` defaults plus
