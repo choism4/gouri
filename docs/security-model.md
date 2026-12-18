@@ -1,0 +1,143 @@
+# Security Model
+
+This document describes what Gouri protects, how, and — just as
+importantly — what it does not protect. If you find a gap between this
+document and the implementation, that gap is a bug: please report it
+through the process in [../SECURITY.md](../SECURITY.md) (GitHub
+Security Advisories preferred; see that file for the email fallback).
+
+## Architecture in brief
+
+- Gouri applications run a Go backend (`CGO_ENABLED=0`, no Cgo) and a
+  web frontend inside the operating system's native WebView:
+  WKWebView on macOS, WebView2 on Windows, WebKitGTK on Linux.
+- The frontend talks to the Go backend over IPC. IPC is the security
+  boundary: anything reachable through it is reachable by whatever
+  content is loaded in that window.
+- Frontend assets are served over the custom `gouri://` protocol
+    rather than from the filesystem directly. The app origin is
+  `gouri://localhost` (also reachable as `http(s)://gouri.localhost`
+  where the platform requires it); Tauri's `asset://` protocol is
+  disabled unless `app.security.assetProtocol.enable` is set, and then
+  only serves files inside its configured scope.
+
+## Threat model
+
+Gouri's security features are designed against these threats:
+
+1. **Untrusted or compromised web content** in a window (for example,
+   a window showing remote content, or a frontend dependency that was
+   compromised) attempting to reach native capabilities it should not
+   have.
+2. **Over-privileged windows**: a secondary window (settings, help,
+   external link viewer) inheriting the full native API surface of the
+   main window.
+3. **Content injection**: injected scripts or resources executing in
+   the app's origin.
+4. **Malicious or compromised update endpoints** serving arbitrary
+   code to installed applications.
+
+Out of scope (see "What is not protected" below): a compromised
+operating system, a malicious application author, and vulnerabilities
+in the OS WebView engines themselves.
+
+## IPC capabilities: `IPCPolicy` and `DisableIPC`
+
+IPC access is controlled per window and per origin:
+
+- **`DisableIPC`** removes IPC from a window entirely. Use it for any
+  window that displays content the app does not fully control.
+- **`IPCPolicy`** allows finer-grained rules: which windows and which
+  origins may invoke which commands, with deny rules taking precedence
+    and a fail-closed default available (`DefaultDeny`). Rules are
+  `CapabilityRule` values (`windows`, `allowedOrigins`,
+  `allowedCommands`, `deniedCommands`, plus command scopes); when rules
+  are non-empty or `DefaultDeny` is set, a window/origin must match a
+  rule permitting the command.
+- Enforcement happens both where the bridge is injected into the
+  WebView and where commands are dispatched in Go, so removing or
+    tampering with the injected bridge does not grant access.
+
+**Guidance:** treat every IPC command as a public API exposed to the
+web content in that window. Validate arguments in Go, scope commands
+to the minimum capability needed, and default new windows to
+`DisableIPC` or a restrictive policy.
+
+## Content Security Policy
+
+Gouri delivers a Content-Security-Policy automatically for assets
+served over `gouri://` when one is configured via
+`app.security.csp` in `gouri.conf.json`. There is no built-in default
+policy: if you do not set one, no CSP header is added, so setting a
+restrictive policy is on you. A restrictive CSP limits
+where scripts, styles, and network requests may originate, reducing
+the impact of content injection.
+
+**Guidance:** keep the policy as restrictive as your frontend allows.
+If you must relax it (for example, to load remote resources), prefer
+narrow allowances over wildcards, and never enable inline script
+execution casually. The policy string is passed through as
+  configured, so any relaxation you write is exactly what ships.
+
+## The `gouri://` protocol
+
+Application assets are served through the `gouri://` custom scheme,
+including binary payloads and range requests, without exposing the
+  local filesystem as a web origin. Request paths are cleaned and
+  traversal or outside-root paths are rejected; asset serving is
+  confined to the bundled asset root (and, for `asset://`, to the
+  configured scope).
+
+**Guidance:** anything placed in your bundled assets is readable by
+the frontend. Do not bundle secrets, tokens, or private keys in
+frontend assets.
+
+## Updates: signatures are mandatory
+
+The built-in updater verifies update artifacts with Minisign
+(Ed25519) signatures:
+
+- An update is refused unless a public key is configured
+  (`plugins.updater.pubkey`, or `updater.WithPublicKey` in Go) and the
+  signature verifies.
+- There is an explicit unsafe opt-in to skip signature verification
+  (`updater.WithoutSignatureVerification()`). It exists for embedders whose installer verifies
+  authenticity itself. Enabling it means anyone who controls the
+  update endpoint — or the network path to it — can ship arbitrary
+    code to your users. Gouri logs a warning when this opt-in is set.
+- Protect your signing key accordingly: it is, in effect, code
+  execution on every installed copy of your app. Keep it offline or
+    in a secrets manager. A documented key-rotation procedure does not
+  exist yet; plan for the possibility that rotating means shipping a
+  new build with the new public key.
+
+## What is not protected
+
+Honesty about limits matters more than a long feature list:
+
+- **The Go backend is fully trusted.** IPC policy constrains web
+  content, not your own Go code. A vulnerability in a command handler
+  is a vulnerability in your app.
+- **WebView engine vulnerabilities** (in WKWebView, WebView2, or
+  WebKitGTK) are the OS vendor's to fix. Gouri inherits both their
+  patches and their bugs. Keep the OS and WebView runtime updated.
+- **Local attackers** with access to the user's account or machine
+  are out of scope. Gouri does not sandbox your app from the user
+  running it.
+- **Frontend supply chain.** A compromised npm dependency runs with
+  whatever IPC access its window has. `IPCPolicy` limits the blast
+  radius; it does not make untrusted code safe.
+- **Data at rest.** Gouri does not encrypt your app's files or
+  database for you; no built-in storage plugin offers encryption
+  today. Use OS keychain/credential storage for secrets.
+- **Side channels and fingerprinting** between windows or origins are
+  not addressed beyond the IPC and CSP controls above.
+
+## Reporting
+
+Report vulnerabilities privately via
+[../SECURITY.md](../SECURITY.md) — GitHub Security Advisories
+preferred, email fallback listed there. Please include reproduction
+steps and the affected platform and version. We aim to acknowledge
+reports within 48 hours and coordinate a fix before public
+disclosure.

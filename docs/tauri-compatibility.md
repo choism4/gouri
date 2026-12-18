@@ -1,0 +1,133 @@
+# Tauri v2 API Compatibility
+
+> Statuses are conservative. **Partial** means a built-in implementation
+> exists but full Tauri v2 API parity (every function, option, event, and
+> error shape) has not been fully audited. The compat layer ships a
+> conformance surface list (`js/@gouri-apps/tauri-compat/conformance/`),
+> including an explicit unsupported-exports list; do not read
+> "Implemented" as "bug-for-bug identical".
+> Last reviewed against gouri `v0.4.1` (2026-12-16).
+
+Gouri ships a Tauri v2 compatibility layer (`@gouri-apps/tauri-compat`) so an
+existing Tauri v2 frontend can keep its `@tauri-apps/*` imports — via build
+aliases — while the Rust backend is replaced by a Pure Go backend generated
+by `gouri migrate`. Migrated showcases report **0 lines changed in the
+frontend `src/`**. This page tracks how far that compatibility actually goes.
+
+## Status key
+
+| Status | Meaning |
+|---|---|
+| Implemented | Built-in gouri equivalent exists and is exercised by migrated apps/tests |
+| Partial | Built-in equivalent exists; parity depth not yet fully audited |
+| Not yet | No built-in equivalent; migration will warn and you must replace or stub it |
+
+## Core API (`@tauri-apps/api`)
+
+| Tauri v2 area | gouri status | Notes |
+|---|---|---|
+| `core.invoke` (commands) | Implemented | Go bindings generated from Rust `#[tauri::command]` signatures by `gouri migrate`; IPC router with per-window/per-origin capability policy (`DisableIPC`, `IPCPolicy`) |
+| `core.Channel` | Implemented | Typed `ipc.Channel<T>` streaming |
+| `core.Resource` | Partial | No shared `plugin:resources` table; per-plugin close commands are gated as `plugin:resources|close` (per conformance unsupported list) |
+| `event` (emit/listen, emitTo) | Implemented | Cross-window `event.emit()` / `emitTo()` broadcast |
+| `window` / `webviewWindow` | Partial | Declarative `WindowOptions` (vibrancy, decorations, theme, always-on-top, transparency, user agent, …), `onCloseRequested` preventDefault, drag-drop events; audit remaining window APIs per OS |
+| `webview` | Partial | `OnNavigation`, `OnPageLoad`, `OnDownload`, per-window user agent on all 3 OSes; audit zoom/find/print etc. |
+| `app` | Partial | Several exports have no backend command yet (`getIdentifier`, `show`, `hide`, `setDockVisibility`, `supportsMultipleWindows`, `exit`, bundle-type and data-store helpers, per conformance unsupported list) |
+| `menu` / `tray` | Partial | Native menus with checked/enabled state, tray companion; audit full menu API (submenus, predefined items, accelerators) per OS |
+| `path` | Partial | Built-in path plugin; audit coverage of every Tauri path helper |
+| `image` | Not yet | Listed as unsupported in `conformance/unsupported.json` (no `plugin:image` backend for `Image` resources in Gouri) |
+| `dpi` | Partial | Logical/physical size & position types; audit scale-factor behavior per OS |
+
+## Official plugins (`@tauri-apps/plugin-*`)
+
+| Plugin | gouri status | Notes |
+|---|---|---|
+| `plugin-opener` | Implemented | `openUrl`/`openPath`/`revealItemInDir` with scheme validation |
+| `plugin-fs` | Partial | Scoped fs, recursive/debounced/immediate watch; audit full fs API surface |
+| `plugin-dialog` | Partial | Built-in dialog plugin; audit message/ask/confirm/open/save option parity per OS |
+| `plugin-clipboard-manager` | Partial | Real 3-OS clipboard (NSPasteboard / Win32 / Wayland+X11 tools); audit image/secret variants |
+| `plugin-shell` | Partial | `open` plus `execute`/`spawn`/`kill`/`stdin_write` in the compat layer; permission scopes are enforced through the capability ACL, parity depth not yet fully audited |
+| `plugin-notification` | Partial | macOS native, Windows toast, Linux freedesktop; audit scheduling/channels/actions depth |
+| `plugin-global-shortcut` | Partial | Built-in; audit Wayland limitations explicitly |
+| `plugin-autostart` | Partial | Built-in; audit per-OS registration mechanism |
+| `plugin-window-state` | Partial | Built-in; audit saved-state coverage |
+| `plugin-deep-link` | Partial | Built-in incl. unregister; audit scheme registration per OS/installer |
+| `plugin-single-instance` | Partial | Built-in; audit argv/cwd forwarding semantics |
+| `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
+| `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
+| `plugin-sql` | Partial | Zero-Cgo over Go `database/sql`; the only bundled driver is a built-in in-memory driver (`gouri_memory`) — real databases are bring-your-own `database/sql` driver |
+| `plugin-http` | Partial | Fetch-compatible client with URLPattern scopes; audit streaming/redirect/cookie behavior |
+| `plugin-websocket` | Not yet | No Gouri backend plugin (listed in `conformance/unsupported.json`; imports fail at build time instead of resolving to a stub) |
+| `plugin-upload` | Partial | Upload/download with progress; audit resume/cancel behavior |
+| `plugin-log` | Partial | Built-in log plugin; audit targets/levels parity |
+| `plugin-os` | Partial | Built-in; audit field coverage |
+| `plugin-process` | Partial | Exit/relaunch; audit per-OS relaunch behavior |
+| `plugin-cli` | Not yet | No Gouri backend plugin (listed in `conformance/unsupported.json`; imports fail at build time instead of resolving to a stub) |
+| `plugin-notification` (mobile channels etc.) | Not yet | Mobile-only surfaces wait for mobile targets |
+| Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`, `plugin-haptics`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
+| Community plugins (Rust crates) | Not yet | Rust plugin code does not run in gouri; the JS API may be shimmed only if a Go equivalent is written. This is the biggest ecosystem gap vs Tauri today. |
+
+## Configuration compatibility
+
+- `gouri migrate` reads `tauri.conf.json` / `tauri.conf.json5` plus
+  per-platform `tauri.<platform>.conf.json` overlays and generates
+  `gouri.conf.json`, Go bindings, and a bootable backend.
+- **Unimplemented keys are not silently dropped:** `gouri migrate` prints a
+  warning for every Tauri config key gouri does not implement, so you see
+    exactly what needs manual attention before you ship. A published
+  list of recognized vs warned keys does not exist yet, and warnings
+  cannot currently be promoted to CI errors.
+- Capabilities/permissions: Tauri capability files are scanned during
+  migration, synced into the migrated app, and enforced through
+  gouri's per-window/per-origin `IPCPolicy` with command scopes
+  (allow/deny scope entries attached to granted commands). If no
+  capabilities directory exists, migration warns that only the
+  remote-origin gate is enforced until capabilities are added. A
+  permission-by-permission mapping table has not been published yet.
+- `beforeDevCommand` / `beforeBuildCommand` and `devUrl` waiting are
+  honored by `gouri dev` / `gouri build`; `--config` merge patches are
+  supported.
+
+## Known incompatibilities (read before migrating)
+
+1. **Rust backend code does not carry over.** Commands are re-implemented in
+   Go (bindings are generated; bodies are yours to port, or an agent skill —
+   `/tauri-to-gouri` — can drive the port). Domain logic in Rust crates must
+   be rewritten in Go or kept behind a separate native library you load
+   yourself; the latter is a hybrid architecture, not Pure Go, and should
+   be described as such.
+2. **Community Rust plugins don't run.** Only the built-in plugins above
+   have Go equivalents. Anything else needs a Go reimplementation.
+3. **Mobile targets don't exist yet.** iOS/Android Tauri apps cannot migrate
+   to gouri today.
+4. **Error shapes and edge semantics may differ.** Where Tauri returns
+   specific error strings/codes, gouri's compat layer aims to match, but
+      this has not been exhaustively audited per plugin.
+5. **Binary payloads:** gouri streams raw bytes over the `gouri://` scheme
+   (HTTP 206 Range, no JSON/base64). Code that assumed Tauri's IPC payload
+      encoding for large data should be re-checked; exact compat
+   behavior for `invoke` with binary args/returns is not yet fully
+   documented.
+6. **Bundler/installer parity is in progress.** Current targets are
+   app/DMG (macOS), `.deb`/AppImage (Linux), and NSIS/WiX-MSI
+   (Windows), each installed and removed in CI on its OS; rpm is not
+   built. Option-for-option parity with `tauri-bundler` is not yet
+   claimed.
+7. **npm packages:** `@gouri-apps/api` and `@gouri-apps/tauri-compat` are
+   currently consumed from the repo/generated `.gouri/tauri-compat`
+      directory; public npm publication is pending. This line will be
+   updated with the version-sync policy when packages are published.
+
+## How migration surfaces gaps
+
+`gouri migrate ./your-tauri-app` will:
+
+1. Scan config, capabilities, and Rust command signatures.
+2. Generate the Go backend and compat shims.
+3. **Warn on every unimplemented config key** (above).
+4. Leave you a bootable app you can verify immediately with
+   `gouri dev --dir ./gouri-backend --smoke-test` — a real WebView boot +
+   IPC check, structured JSON result, non-zero exit on failure.
+
+If a warning names something your app depends on, that is a real gap, not a
+formality — check this page, then file an issue with the warning text.
