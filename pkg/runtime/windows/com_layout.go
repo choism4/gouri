@@ -160,8 +160,9 @@ const (
 	WS_VISIBLE          = 0x10000000
 	WS_OVERLAPPEDWINDOW = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
 
-	WS_EX_TOOLWINDOW = 0x00000080
-	WS_EX_NOACTIVATE = 0x08000000
+	WS_EX_TOOLWINDOW          = 0x00000080
+	WS_EX_NOREDIRECTIONBITMAP = 0x00200000
+	WS_EX_NOACTIVATE          = 0x08000000
 
 	CW_USEDEFAULT = ^uintptr(0x7fffffff) // int32(-2147483648)
 
@@ -188,8 +189,12 @@ const (
 	WM_KILLFOCUS     = 0x0008
 	WM_CLOSE         = 0x0010
 	WM_QUIT          = 0x0012
+	WM_ERASEBKGND    = 0x0014
+	WM_SETTINGCHANGE = 0x001A
 	WM_SETCURSOR     = 0x0020
 	WM_GETMINMAXINFO = 0x0024
+	WM_NCCALCSIZE    = 0x0083
+	WM_NCHITTEST     = 0x0084
 	WM_NCLBUTTONDOWN = 0x00A1
 	WM_MOUSEMOVE     = 0x0200
 	WM_LBUTTONDOWN   = 0x0201
@@ -231,16 +236,41 @@ const (
 
 	DWMWA_USE_IMMERSIVE_DARK_MODE_PRE20H1 = 19
 	DWMWA_USE_IMMERSIVE_DARK_MODE         = 20
+	DWMWA_WINDOW_CORNER_PREFERENCE        = 33
 
-	HTCLIENT  = 1
-	HTCAPTION = 2
-	TME_LEAVE = 0x00000002
+	DWMWCP_DEFAULT    = 0
+	DWMWCP_DONOTROUND = 1
+	DWMWCP_ROUND      = 2
+	DWMWCP_ROUNDSMALL = 3
 
-	IDC_ARROW      = 32512
-	COLOR_WINDOW   = 5
-	HWND_MESSAGE   = ^uintptr(2) // (HWND)-3
-	SM_CXSCREEN    = 0
-	SM_CYSCREEN    = 1
+	HTCLIENT      = 1
+	HTCAPTION     = 2
+	HTLEFT        = 10
+	HTRIGHT       = 11
+	HTTOP         = 12
+	HTTOPLEFT     = 13
+	HTTOPRIGHT    = 14
+	HTBOTTOM      = 15
+	HTBOTTOMLEFT  = 16
+	HTBOTTOMRIGHT = 17
+	TME_LEAVE     = 0x00000002
+
+	IDC_ARROW         = 32512
+	COLOR_WINDOW      = 5
+	HWND_MESSAGE      = ^uintptr(2) // (HWND)-3
+	SM_CXSCREEN       = 0
+	SM_CYSCREEN       = 1
+	SM_CXFRAME        = 32
+	SM_CYFRAME        = 33
+	SM_CXPADDEDBORDER = 92
+
+	ABM_GETAUTOHIDEBAR = 0x00000007
+	ABE_LEFT           = 0
+	ABE_TOP            = 1
+	ABE_RIGHT          = 2
+	ABE_BOTTOM         = 3
+
+	RRF_RT_REG_DWORD = 0x00000010
 	MB_OK          = 0x00000000
 	MB_OKCANCEL    = 0x00000001
 	MB_ICONERROR   = 0x00000010
@@ -334,6 +364,30 @@ type MINMAXINFO struct {
 	MaxPosition  POINT
 	MinTrackSize POINT
 	MaxTrackSize POINT
+}
+
+// MARGINS matches Win32 DWM MARGINS (16 bytes).
+type MARGINS struct {
+	CxLeftWidth    int32
+	CxRightWidth   int32
+	CyTopHeight    int32
+	CyBottomHeight int32
+}
+
+// NCCALCSIZE_PARAMS matches Win32 NCCALCSIZE_PARAMS (56 bytes on 64-bit Windows).
+type NCCALCSIZE_PARAMS struct {
+	Rgrc  [3]RECT
+	Lppos uintptr
+}
+
+// APPBARDATA matches Win32 Shell APPBARDATA (48 bytes on 64-bit Windows).
+type APPBARDATA struct {
+	CbSize           uint32
+	HWnd             uintptr
+	UCallbackMessage uint32
+	UEdge            uint32
+	Rc               RECT
+	LParam           uintptr
 }
 
 // MSG matches Win32 MSG (48 bytes on 64-bit Windows).

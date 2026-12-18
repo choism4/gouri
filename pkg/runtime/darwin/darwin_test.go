@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"os/exec"
 	"runtime"
@@ -155,6 +156,86 @@ func TestComputeWindowStyleMask(t *testing.T) {
 	noMin := false
 	if got := computeWindowStyleMask(core.WindowOptions{Decorations: &noDeco, Minimizable: &noMin}); got != 0 {
 		t.Fatalf("undecorated non-minimizable styleMask = %#x, want borderless (0)", got)
+	}
+}
+
+func TestComputeTrafficLightLayout(t *testing.T) {
+	winFrame := objc.NSMakeRect(100, 100, 1280, 800)
+	tbFrame := objc.NSMakeRect(0, 772, 1280, 28)
+	closeFrame := objc.NSMakeRect(7, 8, 12, 14)
+
+	cases := []struct {
+		name        string
+		pos         objc.NSPoint
+		spacing     float64
+		wantHeight  float64
+		wantOriginY float64
+		wantButtonX [3]float64
+	}{
+		{
+			name:        "tall_titlebar_19_32",
+			pos:         objc.NSMakePoint(19, 32),
+			spacing:     20,
+			wantHeight:  46,  // 14 + 32
+			wantOriginY: 754, // 800 - 46
+			wantButtonX: [3]float64{19, 39, 59},
+		},
+		{
+			name:        "compact_titlebar_19_18",
+			pos:         objc.NSMakePoint(19, 18),
+			spacing:     20,
+			wantHeight:  32,  // 14 + 18
+			wantOriginY: 768, // 800 - 32
+			wantButtonX: [3]float64{19, 39, 59},
+		},
+		{
+			name:        "fallback_spacing_when_nonpositive",
+			pos:         objc.NSMakePoint(12, 24),
+			spacing:     0,
+			wantHeight:  38,  // 14 + 24
+			wantOriginY: 762, // 800 - 38
+			wantButtonX: [3]float64{12, 32, 52},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := computeTrafficLightLayout(winFrame, tbFrame, closeFrame, tc.spacing, tc.pos)
+			if got.TitleBarFrame.Size.Height != tc.wantHeight {
+				t.Fatalf("TitleBarFrame.Size.Height = %v, want %v", got.TitleBarFrame.Size.Height, tc.wantHeight)
+			}
+			if got.TitleBarFrame.Origin.Y != tc.wantOriginY {
+				t.Fatalf("TitleBarFrame.Origin.Y = %v, want %v", got.TitleBarFrame.Origin.Y, tc.wantOriginY)
+			}
+			if got.TitleBarFrame.Origin.X != tbFrame.Origin.X || got.TitleBarFrame.Size.Width != tbFrame.Size.Width {
+				t.Fatalf("TitleBarFrame horizontal bounds mutated: got (x=%v, w=%v), want (x=%v, w=%v)",
+					got.TitleBarFrame.Origin.X, got.TitleBarFrame.Size.Width, tbFrame.Origin.X, tbFrame.Size.Width)
+			}
+			if got.ButtonX != tc.wantButtonX {
+				t.Fatalf("ButtonX = %v, want %v", got.ButtonX, tc.wantButtonX)
+			}
+		})
+	}
+}
+
+func TestNormalizeRGBAFloatAndMethodSignatures(t *testing.T) {
+	// Compile-time signature parity checks for additive chrome/background methods.
+	var _ func(*Window, float64, float64, float64, float64) error = (*Window).SetBackgroundColor
+	var _ func(*Window, string) error = (*Window).SetTitleBarStyle
+
+	got, err := normalizeRGBAFloat(-0.2, 0.5, 1.5, 0.75)
+	if err != nil {
+		t.Fatalf("normalizeRGBAFloat valid error: %v", err)
+	}
+	want := [4]float64{0, 0.5, 1, 0.75}
+	if got != want {
+		t.Fatalf("normalizeRGBAFloat = %v, want %v", got, want)
+	}
+	if _, err := normalizeRGBAFloat(math.NaN(), 0, 0, 1); err == nil {
+		t.Fatalf("expected error for NaN")
+	}
+	if _, err := normalizeRGBAFloat(0, 0, math.Inf(-1), 1); err == nil {
+		t.Fatalf("expected error for -Inf")
 	}
 }
 

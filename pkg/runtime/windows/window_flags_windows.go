@@ -59,6 +59,7 @@ func (w *Window) setChrome(update func(c *WindowChrome)) error {
 		w.style = next
 		w.mu.Unlock()
 		setWindowLongStyle(hwnd, next)
+		w.applyDwmChromeOnMain(hwnd, chrome)
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
 		applyClosable(hwnd, closable)
 		w.resizeWebViewToClient()

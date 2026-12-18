@@ -1587,6 +1587,16 @@ func (a *App) SetWindowDecorations(label string, decorations bool) error {
 	return w.SetDecorations(decorations)
 }
 
+// SetWindowBackgroundColor sets the native backdrop color on the window matching label
+// using normalized sRGB RGBA channels in [0, 1].
+func (a *App) SetWindowBackgroundColor(label string, r, g, b, aVal float64) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetBackgroundColor(r, g, b, aVal)
+}
+
 // SetWebviewZoom sets the WKWebView page zoom scale factor for the window matching label.
 func (a *App) SetWebviewZoom(label string, factor float64) error {
 	w, ok := a.WindowByLabel(label)

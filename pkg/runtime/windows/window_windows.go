@@ -45,6 +45,7 @@ type Window struct {
 	// dragDropEnabled is fixed at creation (Tauri dragDropEnabled).
 	dragDropEnabled      bool
 	transparent          bool
+	shadow               bool
 	backgroundColor      string
 	useDirectComposition bool
 	wantVis              bool
@@ -58,6 +59,10 @@ type Window struct {
 	destroyedEmitted  atomic.Bool
 	hasFocusState     bool
 	fullscreen        bool
+	theme             string // "", "dark", or "light" ("" follows OS dark mode)
+	darkMode          bool
+	hasCustomBG       bool
+	bgColor           COREWEBVIEW2_COLOR
 	// chrome holds the frame flags (tao WindowFlags RESIZABLE, MAXIMIZABLE,
 	// MINIMIZABLE, MARKER_DECORATIONS); closable is the SC_CLOSE menu state.
 	chrome            WindowChrome
@@ -324,11 +329,12 @@ func (w *Window) SetSize(width, height int) {
 	hwnd := w.hwnd
 	style := w.style
 	exStyle := w.exStyle
+	decorated := w.chrome.Decorated
 	w.mu.Unlock()
 
 	w.app.dispatchMainAsync(func() {
 		// width/height are the physical client size (tao set_inner_size semantics).
-		outerW, outerH := computeOuterWindowSize(width, height, style, exStyle, AttachedMenuBar(hwnd) != 0, getWindowDPI(hwnd))
+		outerW, outerH := computeWindowOuterSize(width, height, style, exStyle, decorated, AttachedMenuBar(hwnd) != 0, getWindowDPI(hwnd))
 		_, _, _ = procSetWindowPos.Call(
 			hwnd,
 			0,
@@ -660,9 +666,11 @@ func (w *Window) SetFullscreen(fullscreen bool) error {
 				savedStyle = w.style
 			}
 			w.fullscreen = false
+			chrome := w.chrome
 			w.mu.Unlock()
 
 			setWindowLongStyle(hwnd, savedStyle)
+			w.applyDwmChromeOnMain(hwnd, chrome)
 			_, _, _ = procSetWindowPos.Call(
 				hwnd,
 				0,
@@ -870,9 +878,10 @@ func (w *Window) minInnerSizeAt(dpi uint32) (int, int) {
 	return w.minWidth, w.minHeight
 }
 
-// SetTheme configures the Windows DWM dark/light title bar attribute ("dark", "light", or "").
+// SetTheme configures the Windows DWM dark/light title bar attribute ("dark", "light", "auto", "system", or "").
+// When theme is empty/"auto"/"system", the window tracks the OS dark mode setting dynamically.
 func (w *Window) SetTheme(theme string) error {
-	darkVal, _, err := NormalizeWindowTheme(theme)
+	darkVal, norm, err := NormalizeWindowTheme(theme)
 	if err != nil {
 		return err
 	}
@@ -882,12 +891,101 @@ func (w *Window) SetTheme(theme string) error {
 		return ErrWindowClosed
 	}
 	hwnd := w.hwnd
+	w.theme = norm
+	w.darkMode = darkVal != 0
+	redrawBG := !w.hasCustomBG && !w.transparent
 	w.mu.Unlock()
 
 	w.app.dispatchMainSync(func() {
 		setDwmDarkMode(hwnd, darkVal)
+		if redrawBG {
+			_, _, _ = procInvalidateRect.Call(hwnd, 0, 1)
+		}
 	})
 	return nil
+}
+
+// refreshAutoThemeOnMain updates DWM dark mode and backdrop painting when the
+// Windows OS light/dark preference changes and this window uses auto theme.
+func (w *Window) refreshAutoThemeOnMain(hwnd uintptr) {
+	w.mu.Lock()
+	if w.closed || w.hwnd != hwnd || w.theme != "" {
+		w.mu.Unlock()
+		return
+	}
+	dark := querySystemDarkMode()
+	changed := dark != w.darkMode
+	w.darkMode = dark
+	redrawBG := !w.hasCustomBG && !w.transparent
+	decorated := w.chrome.Decorated
+	w.mu.Unlock()
+
+	var darkVal uint32
+	if dark {
+		darkVal = 1
+	}
+	setDwmDarkMode(hwnd, darkVal)
+	if redrawBG {
+		_, _, _ = procInvalidateRect.Call(hwnd, 0, 1)
+	}
+	if changed {
+		if decorated {
+			_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
+		}
+		themeName := "light"
+		if dark {
+			themeName = "dark"
+		}
+		w.emitEvent("tauri://theme-changed", themeName)
+	}
+}
+
+// SetBackgroundColor sets the native HWND erase backdrop color and WebView2
+// default background color using normalized sRGB RGBA channels in [0, 1].
+func (w *Window) SetBackgroundColor(r, g, b, a float64) error {
+	color, err := WebView2ColorFromRGBA(r, g, b, a)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	w.hasCustomBG = true
+	w.bgColor = color
+	ctrl := w.controller
+	w.mu.Unlock()
+
+	w.app.dispatchMainSync(func() {
+		if ctrl != nil {
+			w.applyController2BackgroundColorOnMain(ctrl)
+		}
+		_, _, _ = procInvalidateRect.Call(hwnd, 0, 1)
+		_, _, _ = procUpdateWindow.Call(hwnd)
+	})
+	return nil
+}
+
+// applyDwmChromeOnMain applies DWM frame margins and Windows 11 rounded corners
+// for undecorated windows while preserving DirectComposition / WS_EX_NOREDIRECTIONBITMAP
+// visuals, and resets them when native decorations are restored.
+func (w *Window) applyDwmChromeOnMain(hwnd uintptr, chrome WindowChrome) {
+	if hwnd == 0 {
+		return
+	}
+	if !chrome.Decorated {
+		if w.shadow && !w.transparent && (w.exStyle&WS_EX_NOREDIRECTIONBITMAP) == 0 {
+			setDwmFrameMargins(hwnd, MARGINS{CyBottomHeight: 1})
+		} else {
+			setDwmFrameMargins(hwnd, MARGINS{})
+		}
+		setDwmCornerPreference(hwnd, DWMWCP_ROUND)
+		return
+	}
+	setDwmFrameMargins(hwnd, MARGINS{})
+	setDwmCornerPreference(hwnd, DWMWCP_DEFAULT)
 }
 
 // SetAlwaysOnTop sets whether the Win32 window stays above normal windows.
@@ -1376,7 +1474,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	createDPI := getSystemDPI()
 	physW := LogicalToPhysical(opts.Width, createDPI)
 	physH := LogicalToPhysical(opts.Height, createDPI)
-	outerW, outerH := computeOuterWindowSize(physW, physH, style, exStyle, false, createDPI)
+	outerW, outerH := computeWindowOuterSize(physW, physH, style, exStyle, chrome.Decorated, false, createDPI)
 	if outerW <= 0 {
 		outerW = int32(physW)
 	}
@@ -1413,6 +1511,23 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		ua = strings.TrimSpace(a.getUserAgent())
 	}
 
+	darkVal, normTheme, themeErr := NormalizeWindowTheme(opts.Theme)
+	if themeErr != nil {
+		darkVal, normTheme = 0, ""
+		if querySystemDarkMode() {
+			darkVal = 1
+		}
+	}
+	rawBG := strings.TrimSpace(opts.BackgroundColor)
+	var parsedBG COREWEBVIEW2_COLOR
+	hasCustomBG := false
+	if rawBG != "" {
+		if c, ok := WebView2ColorFromHex(rawBG); ok {
+			parsedBG = c
+			hasCustomBG = true
+		}
+	}
+
 	w := &Window{
 		id:         opts.Label,
 		app:        a,
@@ -1425,11 +1540,16 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		// Tauri dragDropEnabled (default true): OS file drops become tauri://drag-*.
 		dragDropEnabled:      opts.IsDragDropEnabled(),
 		transparent:          opts.Transparent,
-		backgroundColor:      strings.TrimSpace(opts.BackgroundColor),
+		shadow:               opts.HasShadow(),
+		backgroundColor:      rawBG,
 		useDirectComposition: a.useDirectComposition,
 		wantVis:              opts.IsVisible(),
 		userAgent:            ua,
 		disableIPC:           opts.DisableIPC,
+		theme:                normTheme,
+		darkMode:             darkVal != 0,
+		hasCustomBG:          hasCustomBG,
+		bgColor:              parsedBG,
 		chrome:               chrome,
 		closable:             true,
 		hwnd:                 hwnd,
@@ -1439,10 +1559,16 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	hwndWindows[hwnd] = w
 	hwndRegistryMu.Unlock()
 
+	setDwmDarkMode(hwnd, darkVal)
+	if !chrome.Decorated {
+		w.applyDwmChromeOnMain(hwnd, chrome)
+		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
+	}
+
 	// GetDpiForSystem can be stale (scale changed since sign-in) or differ from the
 	// monitor the window landed on; re-apply the logical size at the window's DPI.
 	if winDPI := getWindowDPI(hwnd); winDPI != createDPI {
-		ow, oh := computeOuterWindowSize(LogicalToPhysical(opts.Width, winDPI), LogicalToPhysical(opts.Height, winDPI), style, exStyle, false, winDPI)
+		ow, oh := computeWindowOuterSize(LogicalToPhysical(opts.Width, winDPI), LogicalToPhysical(opts.Height, winDPI), style, exStyle, chrome.Decorated, false, winDPI)
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(ow), uintptr(oh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
 	}
 
@@ -1463,9 +1589,6 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 
 	if opts.AlwaysOnTop {
 		_ = w.SetAlwaysOnTop(true)
-	}
-	if opts.Theme != "" {
-		_ = w.SetTheme(opts.Theme)
 	}
 
 	if opts.IsVisible() || a.smokeTest {
@@ -1835,10 +1958,18 @@ func (w *Window) applyController2BackgroundColorOnMain(ctrl *ICoreWebView2Contro
 	if ctrl == nil {
 		return
 	}
+	w.mu.Lock()
+	hasCustomBG := w.hasCustomBG
+	customBG := w.bgColor
+	w.mu.Unlock()
+
 	var bg COREWEBVIEW2_COLOR
 	apply := false
 	if w.transparent {
 		bg = COREWEBVIEW2_COLOR{A: 0, R: 0, G: 0, B: 0}
+		apply = true
+	} else if hasCustomBG {
+		bg = customBG
 		apply = true
 	} else if w.backgroundColor != "" {
 		if parsed, ok := WebView2ColorFromHex(w.backgroundColor); ok {
