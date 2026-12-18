@@ -68,13 +68,15 @@ reserved for security reports and conduct matters.
 
 ## Releases and versioning
 
-- Gouri follows [Semantic Versioning](https://semver.org)
-  [VERIFY: confirm policy, especially pre-1.0 semantics].
-- Before 1.0, minor releases may contain breaking changes; each such
-  change is called out in the release notes with migration guidance
-  [VERIFY].
-- The Go runtime and the published JS/TS packages are versioned
-  together [VERIFY: confirm once packages are published].
+- Gouri follows [Semantic Versioning 2.0.0](https://semver.org).
+- Before 1.0, minor releases (`0.x.0`) may contain breaking changes;
+  each such change is called out in the release notes with migration
+  guidance.
+- Lockstep versioning between the Go runtime and the JS/TS packages is
+  deferred until the `@gouri-apps/*` npm packages are formally
+  published; until then, compat shims ship from the repository and
+  generated `.gouri/tauri-compat` directory alongside the matching
+  runtime commit.
 - Releases ship when verification passes, not on a fixed schedule.
   Release notes state what was verified, on which platforms, and any
   known limitations.

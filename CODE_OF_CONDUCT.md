@@ -48,14 +48,15 @@ the project in public.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior
-may be reported to the project maintainers at
-**[VERIFY: enforcement contact email]**.
+may be reported to the project maintainer at `jkya02@gmail.com` with
+`[Gouri Conduct]` in the subject line (the same private maintainer
+contact listed in [SECURITY.md](SECURITY.md)).
 
 Reports will be reviewed promptly and fairly. Maintainers will respect
-the privacy and security of the reporter. Maintainers who do not
-follow or enforce this code in good faith may face repercussions as
-determined by the project's leadership [VERIFY: who reviews reports
-about a maintainer].
+the privacy and security of the reporter. Currently, Gouri has a single
+maintainer (`@choism4`); once additional maintainers join the project,
+reports concerning a maintainer will be escalated to and reviewed by
+co-maintainers without the named maintainer's involvement.
 
 Enforcement guidelines, adapted from the Contributor Covenant:
 
