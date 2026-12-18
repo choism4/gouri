@@ -48,6 +48,13 @@ import type { LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Size
 export type PositionInput = PhysicalPosition | LogicalPosition | Position;
 export type SizeInput = PhysicalSize | LogicalSize | Size;
 
+export interface WindowSizeConstraints {
+  minWidth?: number;
+  minHeight?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+}
+
 export declare class Window {
   readonly label: string;
   constructor(label: string, options?: WindowOptions);
@@ -78,6 +85,8 @@ export declare class Window {
   setFocus(): Promise<void>;
   setSize(size: SizeInput): Promise<void>;
   setMinSize(size: SizeInput | null | undefined): Promise<void>;
+  setMaxSize(size: SizeInput | null | undefined): Promise<void>;
+  setSizeConstraints(constraints: WindowSizeConstraints | null | undefined): Promise<void>;
   setPosition(position: PositionInput): Promise<void>;
   center(): Promise<void>;
   outerPosition(): Promise<PhysicalPosition>;

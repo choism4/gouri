@@ -372,6 +372,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowMonitorFromPoint, p.handleMonitorFromPoint)
 	b.Bind(CmdWebviewSetZoom, p.handleSetWebviewZoom)
 	p.registerFlagCommands(b)
+	p.registerSizeLimitCommands(b)
 	return nil
 }
 
