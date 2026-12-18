@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="light" />
+  <title>Gouri AI Agent Testing — --smoke-test &amp; Git Worktrees</title>
+  <meta name="description" content="Automate desktop UI and IPC checks for AI coding agents and CI using gouri dev --smoke-test JSON output and lock-free parallel git worktrees on GOCACHE." />
+  <link rel="canonical" href="https://choism4.github.io/gouri/agent-testing/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <link rel="alternate icon" type="image/png" href="../assets/logo.png" />
+  <link rel="alternate" type="text/plain" href="https://choism4.github.io/gouri/llms.txt" title="LLMs.txt" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../seo.css" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Gouri" />
+  <meta property="og:url" content="https://choism4.github.io/gouri/agent-testing/" />
+  <meta property="og:title" content="Gouri AI Agent Testing — --smoke-test &amp; Git Worktrees" />
+  <meta property="og:description" content="How AI coding agents and CI pipelines verify real OS WebViews in under a second using gouri dev --smoke-test and lock-free parallel git worktrees." />
+  <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Gouri AI Agent Testing — --smoke-test &amp; Git Worktrees" />
+  <meta name="twitter:description" content="Sub-second native WebView smoke tests with structured JSON telemetry and 400x smaller parallel worktree caches." />
+  <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Gouri",
+            "item": "https://choism4.github.io/gouri/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "AI Agent & CI Verification",
+            "item": "https://choism4.github.io/gouri/agent-testing/"
+          }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "Gouri AI Agent Testing — --smoke-test & Git Worktrees",
+        "description": "Automate desktop UI and IPC checks for AI coding agents and CI using gouri dev --smoke-test JSON output and lock-free parallel git worktrees on GOCACHE.",
+        "url": "https://choism4.github.io/gouri/agent-testing/",
+        "datePublished": "2026-12-18",
+        "dateModified": "2026-12-18",
+        "author": {
+          "@type": "Organization",
+          "name": "Gouri Project",
+          "url": "https://github.com/choism4/gouri"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Gouri Project",
+          "url": "https://choism4.github.io/gouri/"
+        },
+        "mainEntityOfPage": "https://choism4.github.io/gouri/agent-testing/"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <div class="nav-dock">
+    <nav class="nav-pill" aria-label="Primary">
+      <a href="../" class="brand">
+        <span class="brand-icon"><img src="../assets/logo.svg" alt="Gouri logo" /></span>
+        <span class="brand-wordmark">Gouri</span>
+      </a>
+      <div class="nav-links">
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../compare/wails/">vs Wails</a>
+        <a href="../compare/electron/">vs Electron</a>
+        <a href="../migrate-from-tauri/">Migrate</a>
+        <a href="../architecture/">Architecture</a>
+        <a href="./" aria-current="page">Agent CI</a>
+        <a href="../faq/">FAQ</a>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+    </nav>
+  </div>
+
+  <header class="doc-hero">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../">Gouri</a>
+        <span class="sep">/</span>
+        <span aria-current="page">AI Agent &amp; CI Verification</span>
+      </nav>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Agent-Native Verification &middot; --smoke-test + Lock-Free Worktrees</span></div>
+      <h1>AI Agent &amp; CI Verification for Desktop Apps</h1>
+      <p class="doc-lead">Desktop apps are notoriously hard for autonomous coding agents and CI runners to verify: builds are slow, WebViews block indefinitely, and parallel git worktrees blow up disk quotas. Gouri solves both halves with <code>gouri dev --smoke-test</code> and a lock-free shared <code>GOCACHE</code>.</p>
+    </div>
+  </header>
+
+  <main class="doc-body">
+    <div class="container">
+      <section class="tldr-box" aria-label="Direct Answer">
+        <div class="tldr-label">TL;DR &middot; Direct Answer</div>
+        <p><code>gouri dev --smoke-test</code> compiles your app with <code>CGO_ENABLED=0</code>, boots a real OS WebView (<code>WKWebView</code>, <code>WebView2</code>, or <code>WebKitGTK</code> under <code>xvfb-run</code>), runs JSON IPC and raw <code>gouri://</code> binary + HTTP 206 checks, prints <code>{"event":"smoke.pass",...}</code> to stdout, and exits <code>0</code> in <strong>0.631 s</strong> on macOS (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>) and <strong>0.80 s</strong> on Windows <code>WebView2</code>.</p>
+        <p>Because Go's <code>GOCACHE</code> is content-addressed and lock-free, 20 parallel agent worktrees share one <code>185 MB</code> cache instead of duplicating <code>74 GB</code> of Rust <code>target/</code> folders (measured on the 756-command desktop app, Apple M4 Pro).</p>
+      </section>
+
+      <h2>How <code>gouri dev --smoke-test</code> Works</h2>
+      <p>Instead of wiring external WebDriver or Playwright harnesses just to confirm an app still boots and speaks IPC after an edit, Gouri builds deterministic smoke verification into the CLI:</p>
+<pre><code>$ gouri dev --dir ./my-app --smoke-test
+{"event":"smoke.pass","ipc":"pong: hello","binaryBytes":1048576}</code></pre>
+      <ol>
+        <li><strong>Incremental Pure-Go compile:</strong> Compiles the app with <code>CGO_ENABLED=0</code> against the shared <code>GOCACHE</code> (<code>0.240 s</code> warm starter rebuild on Apple M4 Pro, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>; <code>1.44 s</code> on the 756-command desktop app).</li>
+        <li><strong>Real OS WebView boot:</strong> Instantiates an actual <code>WKWebView</code> (macOS), Edge <code>WebView2</code> (Windows), or <code>WebKitGTK 4.1</code>/<code>4.0</code> (Linux) window and loads the application entry point over <code>gouri://</code>.</li>
+        <li><strong>End-to-end IPC &amp; binary transfer check:</strong> Executes a JS-to-Go JSON round-trip and fetches a 1 MiB binary payload over <code>gouri://*/binary/*</code> (with RFC 7233 HTTP 206 Range verification).</li>
+        <li><strong>Structured JSON telemetry &amp; clean exit:</strong> Emits a single machine-parseable JSON line containing <code>"event":"smoke.pass"</code>, the <code>ipc</code> response, and verified <code>binaryBytes</code>, then shuts down cleanly with exit code <code>0</code>.</li>
+      </ol>
+
+      <h2>Multi-Gate Verification Loop Timing</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Verification Stage</th>
+              <th>What It Checks</th>
+              <th class="highlight">Measured Wall Time</th>
+              <th>Provenance</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Gate 1 (<code>scripts/gate1.sh</code>)</strong></td>
+              <td>Zero-Cgo guard + <code>interfaces.sha256</code> checksum + <code>go vet</code> + <code>go test ./...</code></td>
+              <td class="highlight"><span class="num-go">0.329 s</span></td>
+              <td><code>examples/smoke-app</code>, Apple M4 Pro, <code>v0.1.0-bootstrap, 2026-12-06</code> (pending re-measurement)</td>
+            </tr>
+            <tr>
+              <td><strong>Gate 2 (<code>--smoke-test</code>, macOS)</strong></td>
+              <td>Compile + live <code>WKWebView</code> + JSON IPC + 1 MiB <code>gouri://</code> binary pass</td>
+              <td class="highlight"><span class="num-go">0.631 s</span></td>
+              <td><code>examples/smoke-app</code>, Apple M4 Pro, <code>v0.1.0-bootstrap, 2026-12-06</code> (pending re-measurement)</td>
+            </tr>
+            <tr>
+              <td><strong>Gate 1 + Gate 2 Combined</strong></td>
+              <td>Full static invariants + unit tests + live native WebView pass</td>
+              <td class="highlight"><span class="num-go">0.960 s</span></td>
+              <td><code>examples/smoke-app</code>, Apple M4 Pro, <code>v0.1.0-bootstrap, 2026-12-06</code> (pending re-measurement)</td>
+            </tr>
+            <tr>
+              <td><strong>Windows Live <code>--smoke-test</code></strong></td>
+              <td>Compile + live Win32 / <code>WebView2 158.0.4370.61</code> IPC smoke pass</td>
+              <td class="highlight"><span class="num-go">0.80 s</span></td>
+              <td>Windows <code>amd64</code> hardware verification</td>
+            </tr>
+            <tr>
+              <td><strong>Linux Headless CI</strong></td>
+              <td><code>dbus-run-session -- xvfb-run -a</code> + <code>WebKitGTK 4.1</code> runtime tests</td>
+              <td class="highlight">Runs in GitHub Actions</td>
+              <td>Ubuntu runner with <code>libgtk-3-0</code> + <code>libwebkit2gtk-4.1-0</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Lock-Free Parallel Git Worktrees</h2>
+      <p>When a developer or fleet of AI agents opens 10&ndash;20 parallel git worktrees on the same desktop repository, build-cache architecture becomes the primary bottleneck:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Application (Apple M4 Pro, 12-Core)</th>
+              <th>Rust Tauri (20&times; <code>target/</code>)</th>
+              <th class="highlight">Gouri (Shared <code>GOCACHE</code>)</th>
+              <th>Disk Reduction</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>756-command desktop app</strong></td>
+              <td><span class="num-rust">74 GB</span> (<code>~3.7 GB &times; 20</code>)</td>
+              <td class="highlight"><span class="num-go">185 MB</span></td>
+              <td><code>400&times;</code> smaller</td>
+            </tr>
+            <tr>
+              <td><strong>CC Switch</strong> (Rung 2 Hybrid: Go shell + zero-Tauri <code>cdylib</code>)</td>
+              <td><span class="num-rust">95.1 GiB</span></td>
+              <td class="highlight"><span class="num-go">137.5 MiB</span></td>
+              <td><code>708&times;</code> smaller</td>
+            </tr>
+            <tr>
+              <td><strong>OpenPencil</strong> (100% Pure Go)</td>
+              <td><span class="num-rust">134.5 GiB</span></td>
+              <td class="highlight"><span class="num-go">256.1 MiB</span></td>
+              <td><code>538&times;</code> smaller</td>
+            </tr>
+            <tr>
+              <td><strong>NeoHtop</strong> (100% Pure Go)</td>
+              <td><span class="num-rust">77.6 GiB</span></td>
+              <td class="highlight"><span class="num-go">245.9 MiB</span></td>
+              <td><code>323&times;</code> smaller</td>
+            </tr>
+            <tr>
+              <td><strong>ApiArk</strong> (100% Pure Go)</td>
+              <td><span class="num-rust">96&ndash;148 GiB</span></td>
+              <td class="highlight"><span class="num-go">218 MiB</span></td>
+              <td><code>451&ndash;695&times;</code> smaller</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="provenance-caption">Each app's shared GOCACHE footprint reflects its own Go package graph; 185 MB vs 74 GB specifically cites the 756-command desktop app on Apple M4 Pro.</p>
+
+      <h2>CI Integration Example (GitHub Actions)</h2>
+<pre><code># Pure-Go cross-compile &amp; headless Linux WebKitGTK check
+env:
+  CGO_ENABLED: "0"
+steps:
+  - run: CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build ./...
+  - run: CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build ./cmd/... ./pkg/...
+  - run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...
+  - name: Linux headless WebKitGTK smoke check
+    run: dbus-run-session -- xvfb-run -a gouri dev --dir ./my-app --smoke-test</code></pre>
+
+      <h2>Honest Scope &amp; Tradeoffs</h2>
+      <div class="callout tradeoff">
+        <p><strong>What <code>--smoke-test</code> replaces &mdash; and what it does not:</strong> <code>--smoke-test</code> gives you a sub-second deterministic pass/fail signal for compilation, native WebView startup, JSON IPC, and binary streaming. For pixel-level visual assertions or multi-step mouse/keyboard drag scenarios, pair it with end-to-end OS input suites (like Gouri's own Gate 4 harness in CI) rather than relying solely on a smoke check.</p>
+      </div>
+    </div>
+  </main>
+
+  <section class="related-band">
+    <div class="container">
+      <h2>Related Gouri Guides</h2>
+      <div class="related-grid">
+        <a class="related-card" href="../compare/tauri/">
+          <span class="r-title">Gouri vs Rust Tauri v2 &rarr;</span>
+          <span class="r-desc">Full worktree cache math, build speeds, binary size nuances, and honest tradeoffs.</span>
+        </a>
+        <a class="related-card" href="../architecture/">
+          <span class="r-title">Zero-Cgo 3-OS Architecture &rarr;</span>
+          <span class="r-desc">How Gouri drives WKWebView, WebView2, and WebKitGTK without C compilers.</span>
+        </a>
+        <a class="related-card" href="../migrate-from-tauri/">
+          <span class="r-title">Migrate from Tauri v2 &rarr;</span>
+          <span class="r-desc">Install the built-in tauri-to-gouri agent skill or run gouri migrate directly.</span>
+        </a>
+      </div>
+      <div class="cta-strip">
+        <div>
+          <h3>Reproduce Gouri's benchmarks locally in &lt; 10 seconds</h3>
+          <p>Clone the repository and run <code>bash benchmarks/repro/bench.sh</code> on your own machine.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+          <a class="btn btn-secondary" href="../llms.txt">Read llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Gouri &middot; MIT License &middot; Pure Go (<code>CGO_ENABLED=0</code>)</span>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../compare/wails/">vs Wails</a>
+        <a href="../architecture/">Architecture</a>
+        <a href="../faq/">FAQ</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="https://github.com/choism4/gouri" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

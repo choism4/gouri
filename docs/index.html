@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#ffffff" />
   <meta name="color-scheme" content="light" />
-  <title>Gouri v0.4.1 — Pure Go Desktop Runtime (Zero Cgo)</title>
-  <meta name="description" content="Gouri v0.4.1: Ship native desktop apps in Pure Go with CGO_ENABLED=0 across macOS, Windows, and Linux. Per-window/per-origin IPC capabilities, 3-OS WebView hooks, auto-CSP, and up to 59.1x faster release builds." />
+  <title>Gouri — Pure Go Desktop Runtime (Zero Cgo) | Tauri Alt</title>
+  <meta name="description" content="Gouri v0.4.1 is a Pure Go (CGO_ENABLED=0) desktop runtime for macOS, Windows, and Linux with shared GOCACHE, Tauri v2 compat, and sub-second --smoke-test." />
   <link rel="canonical" href="https://choism4.github.io/gouri/" />
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
   <link rel="alternate icon" type="image/png" href="assets/logo.png" />
+  <link rel="alternate" type="text/plain" href="llms.txt" title="LLMs.txt" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,17 +20,93 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Gouri" />
   <meta property="og:url" content="https://choism4.github.io/gouri/" />
-  <meta property="og:title" content="Gouri v0.4.1 — Pure Go Desktop Runtime (Zero Cgo)" />
-  <meta property="og:description" content="Per-window IPC capability isolation, 3-OS WebView hooks, up to 708x smaller 20-worktree cache, and 4 public MIT showcases upgraded to v0.4.0 across macOS, Windows, and Linux." />
+  <meta property="og:title" content="Gouri — Pure Go Desktop Runtime (Zero Cgo) | Tauri Alt" />
+  <meta property="og:description" content="Gouri v0.4.1 (desktop parity since v0.4.0): Pure Go CGO_ENABLED=0 desktop runtime for macOS, Windows, and Linux with shared GOCACHE, Tauri v2 compat, and --smoke-test." />
   <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Gouri v0.4.1 — Pure Go Desktop Runtime (Zero Cgo)" />
-  <meta name="twitter:description" content="Pure Go desktop runtime (CGO_ENABLED=0) v0.4.0 with per-window IPC capabilities, 3-OS WebView hooks, auto-CSP, and Tauri v2 superset parity." />
+  <meta name="twitter:title" content="Gouri — Pure Go Desktop Runtime (Zero Cgo) | Tauri Alt" />
+  <meta name="twitter:description" content="Gouri v0.4.1 (desktop parity since v0.4.0): Pure Go CGO_ENABLED=0 desktop runtime with per-window IPCPolicy, auto-CSP, and Tauri v2 compatibility." />
   <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "Gouri",
+        "url": "https://choism4.github.io/gouri/",
+        "description": "Pure Go (CGO_ENABLED=0) desktop application runtime for macOS, Windows, and Linux with drop-in Tauri v2 compatibility."
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "Gouri",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "macOS, Windows, Linux",
+        "softwareVersion": "v0.4.1",
+        "license": "https://opensource.org/licenses/MIT",
+        "programmingLanguage": "Go",
+        "url": "https://choism4.github.io/gouri/",
+        "codeRepository": "https://github.com/choism4/gouri",
+        "description": "MIT-licensed Pure Go (CGO_ENABLED=0) desktop runtime binding macOS WKWebView, Windows WebView2, and Linux WebKitGTK with a single external dependency (ebitengine/purego), lock-free shared GOCACHE, raw gouri:// HTTP 206 streaming, and built-in --smoke-test verification.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does Gouri run native OS WebViews with CGO_ENABLED=0?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Gouri loads native OS frameworks dynamically at runtime with a single external Go module (ebitengine/purego): AppKit and WKWebView on macOS via purego + objc bridge, Win32 and Edge WebView2 on Windows via pure-Go syscall COM vtables, and GTK3 and WebKitGTK 4.1 or 4.0 on Linux via purego.Dlopen — requiring zero Xcode, MSVC, MinGW, or gcc at build time."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Gouri reduce 20-worktree build caches from 74 GB to 185 MB?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "On a 756-command desktop app measured on Apple M4 Pro, 20 parallel Rust Tauri git worktrees duplicate ~3.7 GB target/ directories (74 GB total), whereas Go's content-addressed GOCACHE is shared lock-free across all 20 worktrees (185 MB). Per-app showcase footprints vary by dependency graph, ranging from 137.5 MiB to 256.1 MiB on Gouri vs 77.6 GiB to 148 GiB on Rust Tauri."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Are all 4 public MIT showcases 100% Pure Go?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "OpenPencil, NeoHtop, and ApiArk are 100% Pure Go end-to-end. CC Switch (433k LOC Rust, 373 commands) uses Gouri's Rung 2 hybrid architecture: a 100% Pure Go CGO_ENABLED=0 desktop shell paired with a zero-Tauri C-ABI domain cdylib loaded via purego.Dlopen (one-time cdylib build: 81.0 s on Apple M4 Pro)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where do Rust Tauri v2 and Wails still win over Gouri?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Rust Tauri v2 wins on iOS and Android mobile targets, 3-6 MiB minimal binaries and Brotli-compressed embedded assets (for example, ApiArk Rust is 21.7 MB vs Gouri 48.4 MB with uncompressed go:embed), lower pre-WebKit idle host RSS (8-20 MiB vs 115.03 MiB macOS starter host RSS after WKWebView boots), and zero-GC CPU or DSP loops. Both Tauri v2 and Wails v2 also have years of production mileage and larger third-party ecosystems."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I migrate an existing Tauri v2 app without rewriting my frontend?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Running gouri migrate ./your-tauri-app generates a Pure Go backend and .gouri/tauri-compat shims for @tauri-apps/* APIs. Pointing Vite and TypeScript aliases at ./.gouri/tauri-compat let all 4 public MIT showcases migrate with 0 lines edited in src/."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 
   <style>
     :root {
@@ -1163,6 +1240,119 @@
       color: var(--ink);
     }
 
+    /* Documentation Hub & FAQ Cards */
+    .hub-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .hub-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 20px;
+      border-radius: var(--radius-card);
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .hub-card:hover {
+      border-color: var(--go-blue);
+      transform: translateY(-1px);
+    }
+
+    .hub-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--go-blue);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .hub-card h3 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .hub-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+
+    .faq-home-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    details.faq-home-item {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      background: #FFFFFF;
+      overflow: hidden;
+    }
+
+    details.faq-home-item[open] {
+      border-color: var(--border-strong);
+      background: var(--bg-soft);
+    }
+
+    details.faq-home-item summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 18px 22px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    details.faq-home-item summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.faq-home-item summary::after {
+      content: "+";
+      font-family: var(--font-mono);
+      font-size: 18px;
+      color: var(--go-blue);
+      flex-shrink: 0;
+    }
+
+    details.faq-home-item[open] summary::after {
+      content: "\2212";
+    }
+
+    .faq-home-body {
+      padding: 0 22px 18px;
+      font-size: 14.5px;
+      line-height: 1.6;
+      color: var(--ink-muted);
+    }
+
+    .faq-home-body p {
+      margin: 0;
+    }
+
+    .provenance-note {
+      margin-top: 16px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-dim);
+      line-height: 1.55;
+    }
+
     @media (max-width: 960px) {
       .hero-grid,
       .proof-layout,
@@ -1170,6 +1360,7 @@
       .showcase-stack,
       .os-grid,
       .parity-grid,
+      .hub-grid,
       .cta-grid {
         grid-template-columns: 1fr;
       }
@@ -1243,8 +1434,10 @@
       <div class="nav-links">
         <a href="#calculator">Calculator</a>
         <a href="#benchmarks">Benchmarks</a>
-        <a href="#architecture">Architecture</a>
-        <a href="#migrate">Migrate</a>
+        <a href="compare/tauri/">Compare</a>
+        <a href="migrate-from-tauri/">Migrate</a>
+        <a href="architecture/">Architecture</a>
+        <a href="faq/">FAQ</a>
       </div>
       <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -1265,7 +1458,7 @@
           </div>
           <h1>Ship desktop apps in Pure Go, <span class="accent">not target/.</span></h1>
           <p class="hero-sub">
-            Zero Cgo, one shared 185 MB GOCACHE across parallel worktrees, per-window IPC capabilities, raw <code>gouri://</code> binary streaming, and sub-second WebView <code>--smoke-test</code>.
+            Zero Cgo (<code>CGO_ENABLED=0</code>), one shared 185 MB <code>GOCACHE</code> across 20 parallel worktrees (756-command desktop app, Apple M4 Pro), per-window IPC capabilities, raw <code>gouri://</code> binary streaming, and sub-second WebView <code>--smoke-test</code>.
           </p>
 
           <div class="install-box" aria-label="Install Gouri">
@@ -1290,7 +1483,7 @@
           <div class="calc-head">
             <div>
               <h2 class="calc-title">Parallel Worktree Cache &amp; Build Calculator</h2>
-              <p class="calc-sub">Rust Tauri per-worktree <code>target/</code> vs shared <code>GOCACHE</code></p>
+              <p class="calc-sub">756-command desktop app (Apple M4 Pro): Rust <code>target/</code> vs shared <code>GOCACHE</code></p>
             </div>
             <span class="wt-badge" id="wt-count-badge">20 worktrees</span>
           </div>
@@ -1379,11 +1572,11 @@
           <div class="proof-metrics">
             <div class="stat-tile">
               <div class="stat-num">0.240 s</div>
-              <div class="stat-desc">Starter incremental rebuild on warm <code>GOCACHE</code> (<code>1.44 s</code> on a 756-cmd app)</div>
+              <div class="stat-desc">Starter incremental rebuild on warm <code>GOCACHE</code> (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap</code>, measured 2026-12-06, pending re-measurement; <code>1.44 s</code> on 756-cmd app)</div>
             </div>
             <div class="stat-tile">
               <div class="stat-num">0.631 s</div>
-              <div class="stat-desc">Live <code>WKWebView</code> compile + JSON + 1 MiB binary <code>gouri://</code> smoke pass</div>
+              <div class="stat-desc">Live <code>WKWebView</code> compile + JSON + 1 MiB binary <code>gouri://</code> smoke pass (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap</code>, measured 2026-12-06, pending re-measurement; <code>0.80 s</code> Windows <code>WebView2</code>)</div>
             </div>
             <div class="stat-tile">
               <div class="stat-num">1 module</div>
@@ -1398,7 +1591,7 @@
       <div class="container">
         <div class="section-head">
           <h2>Public verifiable migrations (clone &amp; verify)</h2>
-          <p>4 real open-source MIT Tauri v2 apps &mdash; over 181k combined GitHub stars &mdash; migrated with <strong>0 lines changed in <code>src/</code></strong>, measured on Apple M4 Pro (unthrottled 12-core), and upgraded to Gouri <code>v0.4.0</code> with 3-OS <code>CGO_ENABLED=0</code> compilation and per-window capability boundaries verified.</p>
+          <p>4 real open-source MIT Tauri v2 apps &mdash; over 181k combined GitHub stars &mdash; migrated with <strong>0 lines changed in <code>src/</code></strong>, measured on Apple M4 Pro (unthrottled 12-core), and upgraded to Gouri <code>v0.4.0</code> with 3-OS <code>CGO_ENABLED=0</code> compilation and per-window capability boundaries verified. <strong>Architecture note upfront:</strong> CC Switch uses Gouri's Rung 2 hybrid mode (Pure Go <code>CGO_ENABLED=0</code> shell + zero-Tauri C-ABI <code>cdylib</code> loaded via <code>purego.Dlopen</code>; one-time <code>cdylib</code> build <code>81.0 s</code>), while OpenPencil, NeoHtop, and ApiArk are <strong>100% Pure Go</strong> end-to-end.</p>
         </div>
 
         <div class="compare-card" aria-label="4-app Apple M4 Pro benchmark comparison">
@@ -1481,12 +1674,12 @@
                 <div class="bar-line">
                   <span class="bar-lbl">Tauri</span>
                   <div class="bar-track"><div class="bar-fill rust" style="width: 100%;"></div></div>
-                  <span class="bar-val" data-field="rust">96&ndash;148 GB</span>
+                  <span class="bar-val" data-field="rust">96&ndash;148 GiB</span>
                 </div>
                 <div class="bar-line">
                   <span class="bar-lbl">Gouri</span>
                   <div class="bar-track"><div class="bar-fill gouri" data-field="bar" style="width: 2%;"></div></div>
-                  <span class="bar-val gouri-val" data-field="gouri">218 MB</span>
+                  <span class="bar-val gouri-val" data-field="gouri">218 MiB</span>
                 </div>
               </div>
             </div>
@@ -1643,7 +1836,7 @@
                 </div>
               </div>
               <p class="showcase-desc">
-                Local-first API client (React 19 + Monaco Editor). All 117 Tauri commands ported to <code>CGO_ENABLED=0</code> Pure Go with <strong>0 lines changed in <code>src/</code></strong>.
+                Local-first API client (React 19 + Monaco Editor). All 117 Tauri commands ported to <code>CGO_ENABLED=0</code> Pure Go with <strong>0 lines changed in <code>src/</code></strong>. Honest binary tradeoff: Rust Tauri's Brotli asset packing yields <code>21.7 MB</code> vs Gouri's <code>48.4 MB</code> (uncompressed <code>go:embed</code>).
               </p>
               <div class="bench-rows">
                 <div class="bench-cell">
@@ -1653,8 +1846,8 @@
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">20-worktree cache</div>
-                  <div class="num">218 MB (451&ndash;695&times; smaller)</div>
-                  <div class="cmp">vs 96&ndash;148 GB target/</div>
+                  <div class="num">218 MiB (451&ndash;695&times; smaller)</div>
+                  <div class="cmp">vs 96&ndash;148 GiB target/</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">1-line incremental</div>
@@ -1676,8 +1869,7 @@
         </div>
 
         <div class="showcase-v040-note">
-          <strong>All 4 public MIT showcases upgraded to Gouri <code>v0.4.0</code>:</strong>
-          <code>cc-switch-gouri</code> (160k&#9733;), <code>open-pencil-gouri</code> (10.4k&#9733;), <code>neohtop-gouri</code> (9.6k&#9733;), and <code>apiark-gouri</code> (1.3k&#9733;) are upgraded to <code>v0.4.0</code> with <strong>3-OS <code>CGO_ENABLED=0</code> compilation</strong> (<code>darwin</code>, <code>windows</code>, <code>linux</code>) and <strong>per-window capability boundaries</strong> (<code>DisableIPC</code> + <code>IPCPolicy</code>) verified. Build and cache timings above reflect Apple M4 Pro measurements.
+          <strong>Provenance &amp; Honest Tradeoffs:</strong> All 4 showcases above are upgraded to Gouri <code>v0.4.0</code> with 3-OS <code>CGO_ENABLED=0</code> compilation and per-window capability boundaries verified on Apple M4 Pro (12-core). Per-app shared <code>GOCACHE</code> footprints vary by codebase (<code>137.5&ndash;256.1 MiB</code> vs <code>185 MB</code> on the 756-command desktop app). <strong>Where Rust Tauri v2 &amp; Wails win today:</strong> iOS/Android mobile support (Tauri v2), years of third-party plugin ecosystem maturity, <code>3&ndash;6 MiB</code> minimal binaries and Brotli-compressed embedded assets (e.g., ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code>), lower pre-WebKit idle host RSS (<code>8&ndash;20 MiB</code> vs <code>115.03 MiB</code> macOS starter host RSS after <code>WKWebView</code> boots), and zero-GC CPU/DSP loops. See <a href="compare/tauri/" style="color: var(--go-blue); text-decoration: underline;">Gouri vs Rust Tauri v2</a> for the full comparison.
         </div>
       </div>
     </section>
@@ -1694,7 +1886,7 @@
             <span class="os-tag">darwin / arm64 &middot; amd64</span>
             <h3>macOS WKWebView</h3>
             <p>Calls Cocoa, <code>AppKit</code>, <code>WKWebView</code>, and GCD directly via <code>ebitengine/purego</code> with <code>WKURLSchemeHandler</code>, Hardened Runtime signing, notarization, and DMG packaging.</p>
-            <div class="os-meta">7.50 MiB stripped .app &middot; 0.63 s smoke test</div>
+            <div class="os-meta">7.50 MiB .app &middot; 0.631 s smoke (v0.1.0-bootstrap, 2026-12-06)</div>
           </article>
 
           <article class="os-card">
@@ -1750,7 +1942,99 @@
       </div>
     </section>
 
-    <section class="section" id="migrate">
+    <section class="section tinted" id="guides">
+      <div class="container">
+        <div class="section-head">
+          <h2>Documentation &amp; Comparison Hub</h2>
+          <p>Deep-dive technical guides covering framework comparisons, Tauri v2 migration, Zero-Cgo internals, AI agent CI loops, and 15 developer Q&amp;As.</p>
+        </div>
+        <div class="hub-grid">
+          <a class="hub-card" href="compare/tauri/">
+            <span class="hub-tag">Compare</span>
+            <h3>Gouri vs Rust Tauri v2</h3>
+            <p>Worktree cache math, build loops, Brotli vs <code>go:embed</code> binary sizes, mobile support, and honest tradeoffs.</p>
+          </a>
+          <a class="hub-card" href="compare/wails/">
+            <span class="hub-tag">Compare</span>
+            <h3>Gouri vs Wails v2 &amp; v3</h3>
+            <p>Day-one <code>CGO_ENABLED=0</code> across 3 OSes, Tauri v2 shims, <code>gouri://</code> HTTP 206 streaming, and maturity.</p>
+          </a>
+          <a class="hub-card" href="compare/electron/">
+            <span class="hub-tag">Compare</span>
+            <h3>Gouri vs Electron</h3>
+            <p>OS native WebViews vs bundled Chromium + Node.js, <code>7.50 MiB</code> vs <code>120&ndash;200+ MiB</code> bundles, and browser parity.</p>
+          </a>
+          <a class="hub-card" href="migrate-from-tauri/">
+            <span class="hub-tag">How-To Guide</span>
+            <h3>Migrate from Tauri v2 in 10 Minutes</h3>
+            <p>Step-by-step <code>gouri migrate</code>, <code>@gouri-apps/tauri-compat</code>, Vite/TS aliases, and 4 public MIT blueprints.</p>
+          </a>
+          <a class="hub-card" href="architecture/">
+            <span class="hub-tag">Internals</span>
+            <h3>Zero-Cgo 3-OS Architecture</h3>
+            <p><code>purego</code> AppKit/WKWebView, Windows <code>syscall</code> COM WebView2, Linux WebKitGTK, <code>gouri://</code>, and <code>IPCPolicy</code>.</p>
+          </a>
+          <a class="hub-card" href="agent-testing/">
+            <span class="hub-tag">Agent &amp; CI</span>
+            <h3>AI Agent &amp; CI Verification</h3>
+            <p>Structured <code>--smoke-test</code> JSON telemetry and lock-free parallel git worktrees sharing one <code>GOCACHE</code>.</p>
+          </a>
+          <a class="hub-card" href="faq/">
+            <span class="hub-tag">Reference</span>
+            <h3>Technical FAQ (15 Q&amp;As)</h3>
+            <p>Linux <code>.so</code> and Windows WebView2 runtime requirements, warm Rust builds, CC Switch hybrid mode, and licensing.</p>
+          </a>
+          <a class="hub-card" href="llms.txt">
+            <span class="hub-tag">AI Indexing</span>
+            <h3>llms.txt &amp; llms-full.txt</h3>
+            <p>Machine-readable Markdown index and full single-file corpus for coding agents and AI search engines.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="container">
+        <div class="section-head">
+          <h2>Frequently Asked Questions</h2>
+          <p>Quick engineering answers &mdash; or browse all <a href="faq/" style="color: var(--go-blue); text-decoration: underline;">15 technical Q&amp;As on the FAQ page</a>.</p>
+        </div>
+        <div class="faq-home-list">
+          <details class="faq-home-item" open>
+            <summary>How does Gouri run native OS WebViews with <code>CGO_ENABLED=0</code>?</summary>
+            <div class="faq-home-body">
+              <p>Gouri loads native OS frameworks dynamically at runtime with a single external Go module (<code>ebitengine/purego</code>): AppKit and <code>WKWebView</code> on macOS via <code>purego</code> + objc bridge, Win32 and Edge <code>WebView2</code> on Windows via pure-Go <code>syscall</code> COM vtables, and GTK3 and <code>WebKitGTK 4.1</code> or <code>4.0</code> on Linux via <code>purego.Dlopen</code> &mdash; requiring zero Xcode, MSVC, MinGW, or gcc at build time.</p>
+            </div>
+          </details>
+          <details class="faq-home-item">
+            <summary>How does Gouri reduce 20-worktree build caches from 74 GB to 185 MB?</summary>
+            <div class="faq-home-body">
+              <p>On a 756-command desktop app measured on Apple M4 Pro, 20 parallel Rust Tauri git worktrees duplicate <code>~3.7 GB</code> <code>target/</code> directories (<code>74 GB</code> total), whereas Go's content-addressed <code>GOCACHE</code> is shared lock-free across all 20 worktrees (<code>185 MB</code>). Per-app showcase footprints vary by dependency graph, ranging from <code>137.5 MiB</code> to <code>256.1 MiB</code> on Gouri vs <code>77.6 GiB</code> to <code>148 GiB</code> on Rust Tauri.</p>
+            </div>
+          </details>
+          <details class="faq-home-item">
+            <summary>Are all 4 public MIT showcases 100% Pure Go?</summary>
+            <div class="faq-home-body">
+              <p>OpenPencil, NeoHtop, and ApiArk are 100% Pure Go end-to-end. CC Switch (<code>433k</code> LOC Rust, 373 commands) uses Gouri's Rung 2 hybrid architecture: a 100% Pure Go <code>CGO_ENABLED=0</code> desktop shell paired with a zero-Tauri C-ABI domain <code>cdylib</code> loaded via <code>purego.Dlopen</code> (one-time <code>cdylib</code> build: <code>81.0 s</code> on Apple M4 Pro).</p>
+            </div>
+          </details>
+          <details class="faq-home-item">
+            <summary>Where do Rust Tauri v2 and Wails still win over Gouri?</summary>
+            <div class="faq-home-body">
+              <p>Rust Tauri v2 wins on iOS and Android mobile targets, <code>3&ndash;6 MiB</code> minimal binaries and Brotli-compressed embedded assets (for example, ApiArk Rust is <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> with uncompressed <code>go:embed</code>), lower pre-WebKit idle host RSS (<code>8&ndash;20 MiB</code> vs <code>115.03 MiB</code> macOS starter host RSS after <code>WKWebView</code> boots), and zero-GC CPU or DSP loops. Both Tauri v2 and Wails v2 also have years of production mileage and larger third-party ecosystems.</p>
+            </div>
+          </details>
+          <details class="faq-home-item">
+            <summary>Can I migrate an existing Tauri v2 app without rewriting my frontend?</summary>
+            <div class="faq-home-body">
+              <p>Yes. Running <code>gouri migrate ./your-tauri-app</code> generates a Pure Go backend and <code>.gouri/tauri-compat</code> shims for <code>@tauri-apps/*</code> APIs. Pointing Vite and TypeScript aliases at <code>./.gouri/tauri-compat</code> let all 4 public MIT showcases migrate with <code>0</code> lines edited in <code>src/</code>.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="section tinted" id="migrate">
       <div class="container cta-grid">
         <div class="terminal-card" aria-label="Migration CLI commands">
           <div class="cm"># Scan tauri.conf.json, capabilities &amp; #[tauri::command]</div>
@@ -1780,9 +2064,15 @@
     <div class="container footer-inner">
       <span>Gouri &middot; MIT License &middot; Pure Go (<code>CGO_ENABLED=0</code>)</span>
       <div class="footer-links">
+        <a href="compare/tauri/">vs Tauri</a>
+        <a href="compare/wails/">vs Wails</a>
+        <a href="compare/electron/">vs Electron</a>
+        <a href="migrate-from-tauri/">Migrate</a>
+        <a href="architecture/">Architecture</a>
+        <a href="agent-testing/">Agent CI</a>
+        <a href="faq/">FAQ</a>
+        <a href="llms.txt">llms.txt</a>
         <a href="https://github.com/choism4/gouri" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/choism4/gouri/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
-        <a href="https://github.com/choism4/gouri/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
         <a href="https://pkg.go.dev/github.com/choism4/gouri" target="_blank" rel="noopener">pkg.go.dev</a>
       </div>
     </div>
@@ -1886,7 +2176,7 @@
           "cc-switch":   { rust: "95.1 GiB",   gouri: "137.5 MiB", delta: "708\u00d7 smaller",          pct: 2 },
           "open-pencil": { rust: "134.5 GiB",  gouri: "256.1 MiB", delta: "538\u00d7 smaller",          pct: 2 },
           "neohtop":     { rust: "77.6 GiB",   gouri: "245.9 MiB", delta: "323\u00d7 smaller",          pct: 2 },
-          "apiark":      { rust: "96\u2013148 GB", gouri: "218 MB", delta: "451\u2013695\u00d7 smaller", pct: 2 }
+          "apiark":      { rust: "96\u2013148 GiB", gouri: "218 MiB", delta: "451\u2013695\u00d7 smaller", pct: 2 }
         },
         release: {
           "cc-switch":   { rust: "175.97 s", gouri: "3.55 s",  delta: "49.6\u00d7 faster (shell)", pct: 2.2 },
