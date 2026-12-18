@@ -1528,6 +1528,16 @@ func (a *App) SetWindowDecorations(label string, decorations bool) error {
 	return w.SetDecorations(decorations)
 }
 
+// SetWindowBackgroundColor sets the native backdrop color on the window matching label
+// using normalized sRGB RGBA channels in [0, 1].
+func (a *App) SetWindowBackgroundColor(label string, r, g, b, aVal float64) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetBackgroundColor(r, g, b, aVal)
+}
+
 // WindowHWND returns the top-level Win32 HWND for the window matching label (0 if not found or closed).
 func (a *App) WindowHWND(label string) uintptr {
 	if a == nil {
@@ -1776,7 +1786,7 @@ func registerWin32WindowClasses() error {
 			HInstance:     hInst,
 			HIcon:         iconLarge,
 			HCursor:       cursor,
-			HbrBackground: uintptr(COLOR_WINDOW + 1),
+			HbrBackground: 0,
 			LpszClassName: mainClassName,
 			HIconSm:       iconSmall,
 		}
@@ -1926,15 +1936,80 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			if ret, handled := win.handleCompositionMouseMessage(hwnd, msg, wParam, lParam); handled {
 				return ret
 			}
+		case WM_NCCALCSIZE:
+			win.mu.Lock()
+			decorated := win.chrome.Decorated
+			fullscreen := win.fullscreen
+			win.mu.Unlock()
+			if !decorated {
+				if fullscreen || lParam == 0 {
+					return 0
+				}
+				var clientRect *RECT
+				if wParam == 0 {
+					clientRect = (*RECT)(ptrFromUintptr(lParam))
+				} else {
+					clientRect = &(*NCCALCSIZE_PARAMS)(ptrFromUintptr(lParam)).Rgrc[0]
+				}
+				if zoomed, _, _ := procIsZoomed.Call(hwnd); zoomed != 0 {
+					if mi, ok := getMonitorInfoForRectOrWindow(clientRect, hwnd); ok {
+						*clientRect = AdjustMaximizedUndecoratedRect(mi.RcWork, queryAutoHideTaskbarEdges())
+					}
+				}
+				return 0
+			}
+		case WM_NCHITTEST:
+			win.mu.Lock()
+			decorated := win.chrome.Decorated
+			resizable := win.chrome.Resizable
+			fullscreen := win.fullscreen
+			win.mu.Unlock()
+			if !decorated && resizable && !fullscreen {
+				if zoomed, _, _ := procIsZoomed.Call(hwnd); zoomed == 0 {
+					var rc RECT
+					if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
+						cx, cy := ParseWMMove(lParam)
+						dpi := getWindowDPI(hwnd)
+						pad := getSystemMetricsForDPI(SM_CXPADDEDBORDER, dpi)
+						borderX := getSystemMetricsForDPI(SM_CXFRAME, dpi) + pad
+						borderY := getSystemMetricsForDPI(SM_CYFRAME, dpi) + pad
+						if hit, matched := HitTestUndecoratedBorder(rc, int32(cx), int32(cy), borderX, borderY); matched {
+							return hit
+						}
+					}
+				}
+			}
+		case WM_ERASEBKGND:
+			win.mu.Lock()
+			transparent := win.transparent
+			hasCustomBG := win.hasCustomBG
+			customBG := win.bgColor
+			darkMode := win.darkMode
+			win.mu.Unlock()
+			if colorRef, paint := ResolveEraseBackground(transparent, hasCustomBG, customBG, darkMode); paint && wParam != 0 {
+				var rc RECT
+				if ok, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
+					brush, _, _ := procCreateSolidBrush.Call(uintptr(colorRef))
+					if brush != 0 {
+						_, _, _ = procFillRect.Call(wParam, uintptr(unsafe.Pointer(&rc)), brush)
+						_, _, _ = procDeleteObject.Call(brush)
+					}
+				}
+			}
+			return 1
+		case WM_SETTINGCHANGE:
+			if lParam == 0 || IsThemeSettingChange(utf16PtrToString((*uint16)(ptrFromUintptr(lParam)))) {
+				win.refreshAutoThemeOnMain(hwnd)
+			}
 		case WM_GETMINMAXINFO:
 			dpi := getWindowDPI(hwnd)
 			minW, minH := win.minInnerSizeAt(dpi)
 			win.mu.Lock()
-			style, exStyle := win.style, win.exStyle
+			style, exStyle, decorated := win.style, win.exStyle, win.chrome.Decorated
 			win.mu.Unlock()
 			if lParam != 0 && (minW > 0 || minH > 0) {
 				// MinTrackSize is the physical outer size for the window's current DPI.
-				outerW, outerH := computeOuterWindowSize(minW, minH, style, exStyle, AttachedMenuBar(hwnd) != 0, dpi)
+				outerW, outerH := computeWindowOuterSize(minW, minH, style, exStyle, decorated, AttachedMenuBar(hwnd) != 0, dpi)
 				mmi := (*MINMAXINFO)(ptrFromUintptr(lParam))
 				if minW > 0 {
 					mmi.MinTrackSize.X = outerW

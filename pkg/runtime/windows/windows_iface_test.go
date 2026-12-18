@@ -28,4 +28,6 @@ func TestWindowsCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.WindowChromeController = (*winrt.App)(nil)
 	var _ plugin.WindowFlagsController = (*winrt.App)(nil)
 	var _ plugin.FullWindowController = (*winrt.App)(nil)
+	var _ func(*winrt.Window, float64, float64, float64, float64) error = (*winrt.Window).SetBackgroundColor
+	var _ func(*winrt.App, string, float64, float64, float64, float64) error = (*winrt.App).SetWindowBackgroundColor
 }

@@ -4,6 +4,7 @@ package windows
 
 import (
 	"fmt"
+	"runtime"
 	"sync"
 	"syscall"
 	"unicode/utf16"
@@ -12,6 +13,7 @@ import (
 
 var (
 	user32DLL   = syscall.NewLazyDLL("user32.dll")
+	gdi32DLL    = syscall.NewLazyDLL("gdi32.dll")
 	kernel32DLL = syscall.NewLazyDLL("kernel32.dll")
 	ole32DLL    = syscall.NewLazyDLL("ole32.dll")
 	comdlg32DLL = syscall.NewLazyDLL("comdlg32.dll")
@@ -47,6 +49,7 @@ var (
 	procGetCapture               = user32DLL.NewProc("GetCapture")
 	procTrackMouseEvent          = user32DLL.NewProc("TrackMouseEvent")
 	procMonitorFromWindow        = user32DLL.NewProc("MonitorFromWindow")
+	procMonitorFromRect          = user32DLL.NewProc("MonitorFromRect")
 	procMonitorFromPoint         = user32DLL.NewProc("MonitorFromPoint")
 	procEnumDisplayMonitors      = user32DLL.NewProc("EnumDisplayMonitors")
 	procGetMonitorInfoW          = user32DLL.NewProc("GetMonitorInfoW")
@@ -70,9 +73,15 @@ var (
 	procTranslateMessage  = user32DLL.NewProc("TranslateMessage")
 	procDispatchMessageW  = user32DLL.NewProc("DispatchMessageW")
 	procDefWindowProcW    = user32DLL.NewProc("DefWindowProcW")
-	procLoadCursorW       = user32DLL.NewProc("LoadCursorW")
-	procGetSystemMetrics  = user32DLL.NewProc("GetSystemMetrics")
-	procSetForegroundWin  = user32DLL.NewProc("SetForegroundWindow")
+	procLoadCursorW          = user32DLL.NewProc("LoadCursorW")
+	procGetSystemMetrics     = user32DLL.NewProc("GetSystemMetrics")
+	procGetSystemMetricsForDpi = user32DLL.NewProc("GetSystemMetricsForDpi")
+	procFillRect             = user32DLL.NewProc("FillRect")
+	procInvalidateRect       = user32DLL.NewProc("InvalidateRect")
+	procSetForegroundWin     = user32DLL.NewProc("SetForegroundWindow")
+
+	procCreateSolidBrush = gdi32DLL.NewProc("CreateSolidBrush")
+	procDeleteObject     = gdi32DLL.NewProc("DeleteObject")
 	procSetFocus          = user32DLL.NewProc("SetFocus")
 	procReleaseCapture    = user32DLL.NewProc("ReleaseCapture")
 	procMessageBoxW       = user32DLL.NewProc("MessageBoxW")
@@ -96,11 +105,14 @@ var (
 
 	procRegOpenKeyExW    = advapi32DLL.NewProc("RegOpenKeyExW")
 	procRegQueryValueExW = advapi32DLL.NewProc("RegQueryValueExW")
+	procRegGetValueW     = advapi32DLL.NewProc("RegGetValueW")
 	procRegCloseKey      = advapi32DLL.NewProc("RegCloseKey")
 
 	procDragQueryFileW  = shell32DLL.NewProc("DragQueryFileW")
+	procSHAppBarMessage = shell32DLL.NewProc("SHAppBarMessage")
 
-	procDwmSetWindowAttribute = dwmapiDLL.NewProc("DwmSetWindowAttribute")
+	procDwmSetWindowAttribute       = dwmapiDLL.NewProc("DwmSetWindowAttribute")
+	procDwmExtendFrameIntoClientArea = dwmapiDLL.NewProc("DwmExtendFrameIntoClientArea")
 
 	procSetProcessDpiAwareness = shcoreDLL.NewProc("SetProcessDpiAwareness")
 	procGetDpiForMonitor       = shcoreDLL.NewProc("GetDpiForMonitor")
@@ -466,6 +478,113 @@ func getWindowDPI(hwnd uintptr) uint32 {
 		return 96
 	}
 	return uint32(dpi)
+}
+
+func init() {
+	querySystemDarkMode = queryWindowsAppsUseDarkTheme
+}
+
+// queryWindowsAppsUseDarkTheme queries
+// HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme
+// via advapi32.dll RegGetValueW. Returns true when AppsUseLightTheme == 0
+// (dark mode enabled), defaulting cleanly to false if the key/value is absent.
+func queryWindowsAppsUseDarkTheme() bool {
+	if procRegGetValueW.Find() != nil {
+		return false
+	}
+	subKey := utf16Ptr(`Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`)
+	valueName := utf16Ptr("AppsUseLightTheme")
+	var data uint32
+	dataSize := uint32(unsafe.Sizeof(data))
+	status, _, _ := procRegGetValueW.Call(
+		hkeyCurrentUser,
+		uintptr(unsafe.Pointer(subKey)),
+		uintptr(unsafe.Pointer(valueName)),
+		uintptr(RRF_RT_REG_DWORD),
+		0,
+		uintptr(unsafe.Pointer(&data)),
+		uintptr(unsafe.Pointer(&dataSize)),
+	)
+	runtime.KeepAlive(subKey)
+	runtime.KeepAlive(valueName)
+	if status != 0 {
+		return false
+	}
+	return data == 0
+}
+
+// computeWindowOuterSize converts a physical client size into the physical outer
+// window size. For undecorated windows, WM_NCCALCSIZE removes the non-client
+// frame so outer size equals client size directly (matching tao).
+func computeWindowOuterSize(clientW, clientH int, style, exStyle uint32, decorated, hasMenu bool, dpi uint32) (int32, int32) {
+	if !decorated {
+		return int32(clientW), int32(clientH)
+	}
+	return computeOuterWindowSize(clientW, clientH, style, exStyle, hasMenu, dpi)
+}
+
+func getSystemMetricsForDPI(index, dpi uint32) int32 {
+	if dpi != 0 && procGetSystemMetricsForDpi.Find() == nil {
+		v, _, _ := procGetSystemMetricsForDpi.Call(uintptr(index), uintptr(dpi))
+		return int32(v)
+	}
+	v, _, _ := procGetSystemMetrics.Call(uintptr(index))
+	return int32(v)
+}
+
+func getMonitorInfoForRectOrWindow(rc *RECT, hwnd uintptr) (MONITORINFO, bool) {
+	var hMon uintptr
+	if rc != nil && procMonitorFromRect.Find() == nil {
+		hMon, _, _ = procMonitorFromRect.Call(uintptr(unsafe.Pointer(rc)), MONITOR_DEFAULTTONULL)
+	}
+	if hMon == 0 && hwnd != 0 {
+		hMon, _, _ = procMonitorFromWindow.Call(hwnd, MONITOR_DEFAULTTONEAREST)
+	}
+	if hMon == 0 {
+		return MONITORINFO{}, false
+	}
+	mi := MONITORINFO{CbSize: uint32(unsafe.Sizeof(MONITORINFO{}))}
+	ok, _, _ := procGetMonitorInfoW.Call(hMon, uintptr(unsafe.Pointer(&mi)))
+	return mi, ok != 0
+}
+
+func queryAutoHideTaskbarEdges() AutoHideTaskbarEdges {
+	if procSHAppBarMessage.Find() != nil {
+		return AutoHideTaskbarEdges{}
+	}
+	hasEdge := func(edge uint32) bool {
+		data := APPBARDATA{
+			CbSize: uint32(unsafe.Sizeof(APPBARDATA{})),
+			UEdge:  edge,
+		}
+		r1, _, _ := procSHAppBarMessage.Call(ABM_GETAUTOHIDEBAR, uintptr(unsafe.Pointer(&data)))
+		return r1 != 0
+	}
+	return AutoHideTaskbarEdges{
+		Left:   hasEdge(ABE_LEFT),
+		Top:    hasEdge(ABE_TOP),
+		Right:  hasEdge(ABE_RIGHT),
+		Bottom: hasEdge(ABE_BOTTOM),
+	}
+}
+
+func setDwmFrameMargins(hwnd uintptr, margins MARGINS) {
+	if hwnd == 0 || procDwmExtendFrameIntoClientArea.Find() != nil {
+		return
+	}
+	_, _, _ = procDwmExtendFrameIntoClientArea.Call(hwnd, uintptr(unsafe.Pointer(&margins)))
+}
+
+func setDwmCornerPreference(hwnd uintptr, pref uint32) {
+	if hwnd == 0 || procDwmSetWindowAttribute.Find() != nil {
+		return
+	}
+	_, _, _ = procDwmSetWindowAttribute.Call(
+		hwnd,
+		DWMWA_WINDOW_CORNER_PREFERENCE,
+		uintptr(unsafe.Pointer(&pref)),
+		unsafe.Sizeof(pref),
+	)
 }
 
 func setDwmDarkMode(hwnd uintptr, darkVal uint32) {

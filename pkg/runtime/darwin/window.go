@@ -175,6 +175,7 @@ type Window struct {
 	dragDropEnabled      bool
 	acceptFirstMouse     bool
 	hasIPCResponseScheme bool
+	transparent          bool
 
 	mu               sync.Mutex
 	closed           bool
@@ -189,6 +190,8 @@ type Window struct {
 	bgActivityToken  pureobjc.ID
 	lastNavURL       string
 	trafficLightPos  *objc.NSPoint
+	hasCustomBG      bool
+	bgColor          [4]float64
 	jsCloseListener  atomic.Bool
 	destroyedEmitted atomic.Bool
 	lastTheme        string // guarded by mu; last theme reported via tauri://theme-changed
@@ -431,6 +434,8 @@ func (w *Window) onMainAsync(fn func(nsWin, webView pureobjc.ID)) error {
 func (w *Window) SetTitle(title string) {
 	_ = w.onMainAsync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("setTitle:"), objc.NSString(title))
+		// AppKit resets standard window buttons after title updates (tao set_title).
+		w.reapplyTrafficLightPositionOnMain()
 	})
 }
 
@@ -469,6 +474,7 @@ func (w *Window) Show() error {
 func (w *Window) Focus() error {
 	return w.onMainSync(func(nsWin, wv pureobjc.ID) {
 		nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
+		w.reapplyTrafficLightPositionOnMain()
 		if w.app != nil && !w.app.smokeTest {
 			nsApp := w.app.nsApp
 			if nsApp == 0 {
@@ -567,6 +573,7 @@ func (w *Window) Minimize() error {
 func (w *Window) Unminimize() error {
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		nsWin.Send(objc.Sel("deminiaturize:"), pureobjc.ID(0))
+		w.reapplyTrafficLightPositionOnMain()
 	})
 }
 
@@ -824,6 +831,68 @@ func (w *Window) SetTheme(theme string) error {
 	normalized := strings.ToLower(strings.TrimSpace(theme))
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		setWindowThemeOnMain(nsWin, normalized)
+		w.mu.Lock()
+		hasCustomBG := w.hasCustomBG
+		bg := w.bgColor
+		transparent := w.transparent
+		w.mu.Unlock()
+		if hasCustomBG {
+			applyNSBackgroundColorOnMain(nsWin, bg[0], bg[1], bg[2], bg[3], transparent)
+		}
+		w.reapplyTrafficLightPositionOnMain()
+	})
+}
+
+func normalizeRGBAFloat(r, g, b, a float64) ([4]float64, error) {
+	vals := [4]float64{r, g, b, a}
+	for i, ch := range vals {
+		if math.IsNaN(ch) || math.IsInf(ch, 0) {
+			return [4]float64{}, fmt.Errorf("darwin: background color channels must be finite (got %v, %v, %v, %v)", r, g, b, a)
+		}
+		if ch < 0 {
+			vals[i] = 0
+		} else if ch > 1 {
+			vals[i] = 1
+		}
+	}
+	return vals, nil
+}
+
+func applyNSBackgroundColorOnMain(nsWin pureobjc.ID, r, g, b, a float64, transparent bool) {
+	if nsWin == 0 {
+		return
+	}
+	objc.AutoreleasePool(func() {
+		color := objc.NSColorSRGB(r, g, b, a)
+		if color == 0 {
+			return
+		}
+		if a < 1.0 || transparent {
+			nsWin.Send(objc.Sel("setOpaque:"), false)
+		}
+		nsWin.Send(objc.Sel("setBackgroundColor:"), color)
+	})
+}
+
+// SetBackgroundColor sets the NSWindow native backdrop color using normalized
+// sRGB RGBA channels in [0, 1] on the main thread.
+func (w *Window) SetBackgroundColor(r, g, b, a float64) error {
+	rgba, err := normalizeRGBAFloat(r, g, b, a)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	if w.closed || w.nsWindow == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	w.hasCustomBG = true
+	w.bgColor = rgba
+	transparent := w.transparent
+	w.mu.Unlock()
+
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
+		applyNSBackgroundColorOnMain(nsWin, rgba[0], rgba[1], rgba[2], rgba[3], transparent)
 	})
 }
 
@@ -907,6 +976,43 @@ func (w *Window) SetDecorations(decorations bool) error {
 			mask &^= nsWindowStyleMaskTitled
 		}
 		nsWin.Send(objc.Sel("setStyleMask:"), mask)
+		w.reapplyTrafficLightPositionOnMain()
+	})
+}
+
+// SetTitleBarStyle configures the macOS title bar appearance ("visible",
+// "transparent", or "overlay") and preserves any configured traffic light inset.
+func (w *Window) SetTitleBarStyle(style string) error {
+	normalized := strings.ToLower(strings.TrimSpace(style))
+	switch normalized {
+	case "", "visible", "transparent", "overlay":
+	default:
+		return fmt.Errorf("darwin: invalid titleBarStyle %q (want \"visible\", \"transparent\", or \"overlay\")", style)
+	}
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
+		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
+		overlay := normalized == "overlay"
+		transparentBar := overlay || normalized == "transparent"
+		w.mu.Lock()
+		deferred := w.fullscreenDeferLocked(mask)
+		if deferred {
+			if overlay {
+				w.deferMaskChangeLocked(mask, nsWindowStyleMaskFullSizeContentView, 0)
+			} else {
+				w.deferMaskChangeLocked(mask, 0, nsWindowStyleMaskFullSizeContentView)
+			}
+		}
+		w.mu.Unlock()
+		if !deferred {
+			if overlay {
+				mask |= nsWindowStyleMaskFullSizeContentView
+			} else {
+				mask &^= nsWindowStyleMaskFullSizeContentView
+			}
+			nsWin.Send(objc.Sel("setStyleMask:"), mask)
+		}
+		nsWin.Send(objc.Sel("setTitlebarAppearsTransparent:"), transparentBar)
+		w.reapplyTrafficLightPositionOnMain()
 	})
 }
 
@@ -940,6 +1046,36 @@ func (w *Window) SetZoom(factor float64) error {
 	})
 }
 
+// trafficLightLayout holds the NSTitlebarContainerView frame and horizontal
+// origins for the three standard macOS window buttons (close, miniaturize, zoom).
+type trafficLightLayout struct {
+	TitleBarFrame objc.NSRect
+	ButtonX       [3]float64
+}
+
+// computeTrafficLightLayout mirrors upstream tao's inset_traffic_lights:
+// resize NSTitlebarContainerView to height (closeHeight + pos.Y) pinned to the
+// top of the window (origin.y = windowHeight - titleBarHeight) so AppKit
+// vertically centers the buttons inside it, and position each button's origin.x
+// at pos.X + i*spacing.
+func computeTrafficLightLayout(windowFrame, titleBarFrame, closeFrame objc.NSRect, spacing float64, pos objc.NSPoint) trafficLightLayout {
+	if spacing <= 0 {
+		spacing = 20.0
+	}
+	titleBarHeight := closeFrame.Size.Height + pos.Y
+	nextTitleBar := titleBarFrame
+	nextTitleBar.Size.Height = titleBarHeight
+	nextTitleBar.Origin.Y = windowFrame.Size.Height - titleBarHeight
+	return trafficLightLayout{
+		TitleBarFrame: nextTitleBar,
+		ButtonX: [3]float64{
+			pos.X,
+			pos.X + spacing,
+			pos.X + 2*spacing,
+		},
+	}
+}
+
 func applyTrafficLightPositionOnMain(nsWin pureobjc.ID, pos objc.NSPoint) {
 	if nsWin == 0 {
 		return
@@ -952,30 +1088,41 @@ func applyTrafficLightPositionOnMain(nsWin pureobjc.ID, pos objc.NSPoint) {
 		return
 	}
 
-	closeFrame := objc.SendRect(closeBtn, objc.Sel("frame"))
+	frameSel := objc.Sel("frame")
+	closeFrame := objc.SendRect(closeBtn, frameSel)
 	spacing := 20.0
 	if minBtn != 0 {
-		minFrame := objc.SendRect(minBtn, objc.Sel("frame"))
+		minFrame := objc.SendRect(minBtn, frameSel)
 		if diff := minFrame.Origin.X - closeFrame.Origin.X; diff > 0 {
 			spacing = diff
 		}
 	}
 
-	originY := pos.Y
-	if superview := closeBtn.Send(objc.Sel("superview")); superview != 0 {
-		if !objc.SendBool(superview, objc.Sel("isFlipped")) {
-			svBounds := objc.SendRect(superview, objc.Sel("bounds"))
-			originY = svBounds.Size.Height - pos.Y - closeFrame.Size.Height
-		}
+	superviewSel := objc.Sel("superview")
+	var titleBarContainer pureobjc.ID
+	if titleBarView := closeBtn.Send(superviewSel); titleBarView != 0 {
+		titleBarContainer = titleBarView.Send(superviewSel)
 	}
 
-	buttons := []pureobjc.ID{closeBtn, minBtn, zoomBtn}
+	var layout trafficLightLayout
+	if titleBarContainer != 0 {
+		windowFrame := objc.SendRect(nsWin, frameSel)
+		titleBarFrame := objc.SendRect(titleBarContainer, frameSel)
+		layout = computeTrafficLightLayout(windowFrame, titleBarFrame, closeFrame, spacing, pos)
+		titleBarContainer.Send(objc.Sel("setFrame:"), layout.TitleBarFrame)
+	} else {
+		layout = computeTrafficLightLayout(objc.NSRect{}, objc.NSRect{}, closeFrame, spacing, pos)
+	}
+
+	buttons := [3]pureobjc.ID{closeBtn, minBtn, zoomBtn}
 	setOriginSel := objc.Sel("setFrameOrigin:")
 	for i, btn := range buttons {
 		if btn == 0 {
 			continue
 		}
-		btn.Send(setOriginSel, objc.NSMakePoint(pos.X+float64(i)*spacing, originY))
+		btnFrame := objc.SendRect(btn, frameSel)
+		btnFrame.Origin.X = layout.ButtonX[i]
+		btn.Send(setOriginSel, btnFrame.Origin)
 	}
 }
 
@@ -1888,6 +2035,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		dragDropEnabled:      opts.IsDragDropEnabled(),
 		acceptFirstMouse:     opts.AcceptFirstMouse,
 		hasIPCResponseScheme: hasIPCResponseScheme,
+		transparent:          opts.Transparent,
 		nsWindow:         nsWin,
 		contentView:      containerView,
 		webView:          webView,
@@ -1947,6 +2095,12 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 
 	bgColorID, bgAlpha, hasBGColor := resolveNSBackgroundColorOnMain(opts.BackgroundColor)
+	if hasBGColor {
+		if r8, g8, b8, a8, ok := core.ParseHexColor(opts.BackgroundColor); ok {
+			w.hasCustomBG = true
+			w.bgColor = [4]float64{float64(r8) / 255.0, float64(g8) / 255.0, float64(b8) / 255.0, float64(a8) / 255.0}
+		}
+	}
 	if opts.Transparent {
 		nsWin.Send(objc.Sel("setOpaque:"), false)
 		if hasBGColor && bgColorID != 0 {
@@ -2015,6 +2169,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		} else {
 			nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
 		}
+		w.reapplyTrafficLightPositionOnMain()
 		if opts.Fullscreen {
 			w.setFullscreenOnMain(nsWin, true)
 		}
@@ -2334,6 +2489,7 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							win := delegateWindows[self]
 							winDelegateMu.RUnlock()
 							if win != nil {
+								win.reapplyTrafficLightPositionOnMain()
 								win.emitEvent("tauri://focus", true)
 								if win.app != nil {
 									if cb := win.app.getOnWindowFocusChanged(); cb != nil {
@@ -2416,12 +2572,29 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							winDelegateMu.RLock()
 							win := delegateWindows[self]
 							winDelegateMu.RUnlock()
-							if win != nil && win.app != nil {
+							if win == nil {
+								return
+							}
+							win.reapplyTrafficLightPositionOnMain()
+							if win.app != nil {
 								if cb := win.app.getOnWindowLiveResize(); cb != nil {
 									callVoidCallbackSafe(win.app.Logger(), "on_window_live_resize_panic", func() {
 										cb(win.id, false)
 									})
 								}
+							}
+						})
+					},
+				},
+				{
+					Cmd: objc.Sel("windowDidDeminiaturize:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _notification pureobjc.ID) {
+						objc.AutoreleasePool(func() {
+							winDelegateMu.RLock()
+							win := delegateWindows[self]
+							winDelegateMu.RUnlock()
+							if win != nil {
+								win.reapplyTrafficLightPositionOnMain()
 							}
 						})
 					},
