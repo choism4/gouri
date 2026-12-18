@@ -1,0 +1,69 @@
+name: Migration report
+description: You ported a Tauri v2 app to Gouri (or ran the quickstart) — tell us where you got stuck, or that it worked
+title: "[Migration]: "
+labels: ["migration-report", "triage/needs-repro"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying Gouri on a real app. A migration report is a
+        contribution even if you never write a line of code: it shows which
+        Tauri APIs, plugins, and docs need work first. You do not need to
+        share private code — describe the shape of the problem.
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: How did it go?
+      options:
+        - It worked — app ported and running
+        - It mostly worked — running with gaps or workarounds
+        - I got stuck — could not finish the port
+        - Quickstart only — no app ported yet
+    validations:
+      required: true
+  - type: textarea
+    id: app
+    attributes:
+      label: The app
+      description: What kind of app, roughly how large (commands, windows, plugins used), and a link if it is open source.
+      placeholder: |
+        Tauri v2 app, ~40 commands, uses plugin:fs, plugin:dialog, plugin:updater.
+        Repo (if public): https://github.com/...
+    validations:
+      required: true
+  - type: textarea
+    id: stuck
+    attributes:
+      label: Where did you get stuck?
+      description: Missing Tauri API or plugin, different behavior, confusing error, failed build — paste the exact error if you have one. Write "nowhere" if it just worked.
+    validations:
+      required: true
+  - type: textarea
+    id: numbers
+    attributes:
+      label: Build numbers (optional, very welcome)
+      description: Clean/incremental build time and cache or binary size before vs after. Always include the conditions — app, machine, OS — so the numbers stay honest.
+      placeholder: |
+        Clean build: 9m 38s (Tauri) -> 15s (Gouri), same app, M4 Pro, macOS.
+        Conditions: ...
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS (arm64)
+        - macOS (amd64)
+        - Windows (amd64)
+        - Windows (arm64)
+        - Linux (amd64)
+        - Linux (arm64)
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Gouri, Tauri, and Go versions
+      description: Output of `gouri version` and `go version`, plus the Tauri version you came from.
+      placeholder: "gouri v0.4.1 / tauri 2.x / go1.26.0"
+    validations:
+      required: true
