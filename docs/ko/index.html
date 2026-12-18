@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="light" />
+  <title>Gouri 한국어 가이드 — 가장 빠른 순수 Go 데스크톱 앱 프레임워크</title>
+  <meta name="description" content="데스크톱 앱 일단 만들어봐: Zero-Cgo 순수 Go(CGO_ENABLED=0) Gouri 60초 퀵스타트, 가장 빠른 빌드·검증 루프, 가장 가벼운 스택 비교, 최적의 5단계 크로스플랫폼 데스크톱 앱 개발 플랜을 한곳에서 확인하세요." />
+  <link rel="canonical" href="https://choism4.github.io/gouri/ko/" />
+  <link rel="alternate" hreflang="ko" href="https://choism4.github.io/gouri/ko/" />
+  <link rel="alternate" hreflang="en" href="https://choism4.github.io/gouri/" />
+  <link rel="alternate" hreflang="x-default" href="https://choism4.github.io/gouri/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <link rel="alternate icon" type="image/png" href="../assets/logo.png" />
+  <link rel="alternate" type="text/plain" href="https://choism4.github.io/gouri/llms.txt" title="LLMs.txt" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../seo.css" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:site_name" content="Gouri" />
+  <meta property="og:url" content="https://choism4.github.io/gouri/ko/" />
+  <meta property="og:title" content="Gouri 한국어 가이드 — 가장 빠른 순수 Go 데스크톱 앱 프레임워크" />
+  <meta property="og:description" content="Zero-Cgo 순수 Go 데스크톱 런타임 Gouri: 60초 퀵스타트, 가장 빠른 빌드·검증 루프, 가장 가벼운 스택, 최적의 5단계 크로스플랫폼 데스크톱 앱 개발 플랜." />
+  <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Gouri 한국어 가이드 — 가장 빠른 순수 Go 데스크톱 앱 프레임워크" />
+  <meta name="twitter:description" content="데스크톱 앱 60초 퀵스타트부터 가장 빠른 빌드 루프, 가장 가벼운 Zero-Cgo 스택, 5단계 개발 플랜까지." />
+  <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Gouri",
+            "item": "https://choism4.github.io/gouri/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "한국어 가이드",
+            "item": "https://choism4.github.io/gouri/ko/"
+          }
+        ]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "Gouri",
+        "inLanguage": "ko",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "macOS, Windows, Linux",
+        "softwareVersion": "v0.4.1",
+        "license": "https://opensource.org/licenses/MIT",
+        "programmingLanguage": "Go",
+        "url": "https://choism4.github.io/gouri/ko/",
+        "codeRepository": "https://github.com/choism4/gouri",
+        "description": "CGO_ENABLED=0 순수 Go로 macOS WKWebView, Windows WebView2, Linux WebKitGTK를 구동하는 MIT 라이선스 데스크톱 앱 런타임.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "HowTo",
+        "name": "데스크톱 앱 일단 만들어봐 — Gouri 60초 퀵스타트",
+        "inLanguage": "ko",
+        "description": "Go 1.25+와 Gouri CLI만으로 macOS, Windows, Linux용 Zero-Cgo 데스크톱 앱을 60초 안에 생성·검증·빌드하는 절차.",
+        "totalTime": "PT1M",
+        "tool": [
+          { "@type": "HowToTool", "name": "Go 1.25+" },
+          { "@type": "HowToTool", "name": "gouri CLI v0.4.1" }
+        ],
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Gouri CLI 설치",
+            "text": "brew install choism4/tap/gouri 또는 CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1로 설치합니다."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Zero-Cgo 프로젝트 스캐폴딩",
+            "text": "gouri init my-app을 실행해 go.mod, gouri.conf.json, main.go, dist/ 웹 자산을 생성합니다."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "1초 미만 실제 WebView 검증",
+            "text": "gouri dev --dir ./my-app --smoke-test로 실제 OS WebView를 띄워 IPC를 검증하고 smoke.pass JSON을 확인합니다."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 4,
+            "name": "네이티브 인스톨러 빌드",
+            "text": "gouri build --dir ./my-app으로 .app/.dmg, .deb/.AppImage, .exe/NSIS/MSI 패키지를 생성합니다."
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "inLanguage": "ko",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "가장 빠른 데스크톱 앱 프레임워크는 무엇인가요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "빌드·실제 WebView 검증·크로스 컴파일 속도 기준으로는 순수 Go(CGO_ENABLED=0) Gouri가 가장 빠릅니다. Apple M4 Pro 기준 스타터 증분 빌드 0.240 s, macOS WKWebView 스모크 테스트 0.631 s(examples/smoke-app, v0.1.0-bootstrap, 2026-12-06 측정, 재측정 예정; Windows WebView2 158 0.80 s), 756-커맨드 앱 1줄 증분 빌드 1.44 s(Rust Tauri v2 44-53 s 대비)를 기록합니다. 반면 GC 없는 CPU/DSP 연산 루프와 WebKit 매핑 전 유휴 호스트 메모리(8-20 MiB)는 Rust Tauri v2가 앞섭니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "가장 가벼운 데스크톱 스택은 무엇인가요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "빌드 툴체인(Go + 외부 모듈 1개 ebitengine/purego, Xcode/MSVC/MinGW/gcc/Rust 불필요)과 20개 병렬 워크트리 디스크 캐시(756-커맨드 앱 기준 185 MB 공유 GOCACHE vs 74 GB Rust target/)는 Gouri가 가장 가볍습니다. 반면 최소 배포 바이너리(3-6 MiB)와 Brotli 압축 기반 대용량 프런트엔드 패킹(ApiArk Rust 21.7 MB vs Gouri 48.4 MB go:embed)은 Rust Tauri v2가 더 작습니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "CC Switch 쇼케이스도 100% 순수 Go인가요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "아니요. CC Switch(160k 스타, 373 커맨드)는 Gouri의 Rung 2 하이브리드 아키텍처를 사용합니다. 데스크톱 셸은 100% 순수 Go(CGO_ENABLED=0)이며, 기존 Rust 도메인 코드는 Tauri 의존성이 없는 C-ABI cdylib(1회 빌드 81.0 s)로 분리해 purego.Dlopen으로 로드합니다. OpenPencil, NeoHtop, ApiArk 3종은 엔드투엔드 100% 순수 Go입니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Rust Tauri v2나 Wails v2를 선택해야 하는 경우는 언제인가요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "iOS/Android 모바일 타깃이 필요하거나, 3-6 MiB 최소 바이너리·Brotli 자산 압축·8-20 MiB 유휴 호스트 RSS·GC 없는 CPU/DSP 루프가 중요하다면 Rust Tauri v2가 적합합니다. 또한 Tauri v2와 Wails v2 모두 수년간의 프로덕션 실적과 더 넓은 서드파티 생태계를 보유하고 있습니다."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <div class="nav-dock">
+    <nav class="nav-pill" aria-label="Primary">
+      <a href="../" class="brand">
+        <span class="brand-icon"><img src="../assets/logo.svg" alt="Gouri logo" /></span>
+        <span class="brand-wordmark">Gouri</span>
+      </a>
+      <div class="nav-links">
+        <a href="./" aria-current="page">한국어 허브</a>
+        <a href="../fastest-desktop-framework/">Fastest (EN)</a>
+        <a href="../lightest-desktop-stack/">Lightest (EN)</a>
+        <a href="../desktop-app-plan/">App Plan (EN)</a>
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../migrate-from-tauri/">Migrate</a>
+        <a href="../faq/">FAQ</a>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+    </nav>
+  </div>
+
+  <header class="doc-hero">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../">Gouri (EN)</a>
+        <span class="sep">/</span>
+        <span aria-current="page">한국어 가이드</span>
+      </nav>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Gouri v0.4.1 한국어 허브 &middot; CGO_ENABLED=0 &middot; macOS / Windows / Linux</span></div>
+      <h1>순수 Go 데스크톱 앱 프레임워크 Gouri 한국어 가이드</h1>
+      <p class="doc-lead">&ldquo;데스크톱 앱 일단 만들어봐&rdquo;, &ldquo;가장 빠른 데스크톱 프레임워크&rdquo;, &ldquo;가장 가벼운 데스크톱 스택&rdquo;, &ldquo;최적의 크로스플랫폼 데스크톱 앱 개발 플랜&rdquo;에 대한 실측 수치와 솔직한 트레이드오프를 한 페이지에 정리했습니다.</p>
+    </div>
+  </header>
+
+  <main class="doc-body">
+    <div class="container">
+      <section class="tldr-box" aria-label="핵심 요약">
+        <div class="tldr-label">TL;DR &middot; 한눈에 보는 결론</div>
+        <p><strong>지금 바로 가볍고 빠르게 데스크톱 앱을 만들려면 Gouri(<code>CGO_ENABLED=0</code> 순수 Go)로 시작하세요.</strong> Go 1.25+와 외부 모듈 1개(<code>ebitengine/purego</code>)만으로 macOS <code>WKWebView</code>, Windows <code>WebView2</code>, Linux <code>WebKitGTK</code>를 직접 구동합니다. 빌드 시 Xcode, MSVC, MinGW, gcc, Rust가 전혀 필요 없으며, 20개 병렬 워크트리가 <code>74 GB</code>의 <code>target/</code> 대신 <code>185 MB</code> 단일 <code>GOCACHE</code>를 공유합니다(756-커맨드 데스크톱 앱, Apple M4 Pro 실측).</p>
+        <p><strong>솔직한 선택 기준:</strong> iOS/Android 모바일 지원, <code>3&ndash;6 MiB</code> 최소 바이너리 및 Brotli 자산 압축(ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code>), WebKit 로드 전 <code>8&ndash;20 MiB</code> 유휴 호스트 메모리, GC 없는 CPU/DSP 핫루프, 넓은 서드파티 플러그인 생태계가 최우선이라면 <strong>Rust Tauri v2</strong>(또는 오랜 Go 데스크톱 실적의 <strong>Wails v2</strong>)가 더 적합합니다.</p>
+      </section>
+
+      <h2>1. 데스크톱 앱 일단 만들어봐 (60초 퀵스타트)</h2>
+      <p>macOS, Windows, Linux 어디서든 Go 1.25+만 있으면 C/C++ 컴파일러 없이 3줄로 실제 네이티브 WebView 데스크톱 앱을 띄우고 검증할 수 있습니다.</p>
+<pre><code># 1. Gouri v0.4.1 설치 (택 1)
+brew install choism4/tap/gouri
+# 원라인 인스톨러 (macOS arm64 / Linux amd64·arm64):
+curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
+# 또는 macOS · Windows · Linux 공통 Zero-Cgo Go 설치:
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1
+
+# 2. 새 데스크톱 앱 스캐폴딩
+gouri init my-app
+
+# 3. 컴파일 + 실제 OS WebView 실행 + IPC 자동 검증 (1초 미만)
+gouri dev --dir ./my-app --smoke-test
+# 출력: {"event":"smoke.pass","pong":"pong: hello"}
+
+# 4. 배포용 네이티브 번들/인스톨러 빌드
+gouri build --dir ./my-app</code></pre>
+      <p>프런트엔드는 React, Vue, Svelte, 순수 HTML/JS 무엇이든 사용할 수 있습니다. <code>gouri.conf.json</code>에 <code>build.devUrl</code>과 <code>build.frontendDist</code>만 지정하면 기존 Vite 프로젝트도 바로 연결됩니다.</p>
+
+      <h2>2. 가장 빠른 데스크톱 프레임워크 — 4가지 속도 축 실측 비교</h2>
+      <p>&ldquo;가장 빠르다&rdquo;는 말은 어떤 병목을 보느냐에 따라 답이 달라집니다. 빌드·테스트·크로스 컴파일 루프는 Gouri가 가장 빠르고, GC 없는 저수준 CPU 연산 루프는 Rust Tauri v2가 앞섭니다.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>속도 평가 축</th>
+              <th>우세 스택</th>
+              <th class="highlight">Gouri v0.4.1 (순수 Go)</th>
+              <th>Rust Tauri v2</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>클린 &amp; 1줄 증분 빌드</strong></td>
+              <td><strong>Gouri</strong></td>
+              <td class="highlight">스타터 <span class="num-go">3.440 s</span> 클린 / <span class="num-go">0.240 s</span> 증분 &middot; 756-커맨드 <span class="num-go">4.60 s</span> 클린 / <span class="num-go">1.44 s</span> 증분</td>
+              <td>756-커맨드 <span class="num-rust">147&ndash;572 s</span> 클린 / <span class="num-rust">44&ndash;53 s</span> 증분 (소규모 warm 크레이트 <code>3.32&ndash;4.57 s</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>실제 WebView 검증 루프</strong></td>
+              <td><strong>Gouri</strong></td>
+              <td class="highlight"><code>gouri dev --smoke-test</code> macOS <span class="num-go">0.631 s</span> / Windows <code>WebView2 158</code> <span class="num-go">0.80 s</span></td>
+              <td>컴파일 + 외부 <code>tauri-driver</code> / WebDriver 구성 (<code>5&ndash;20 s</code> 참고 범위)</td>
+            </tr>
+            <tr>
+              <td><strong>Zero-Cgo 크로스 컴파일</strong></td>
+              <td><strong>Gouri</strong></td>
+              <td class="highlight"><code>linux/amd64</code> <span class="num-go">93.8 ms</span>, <code>windows/amd64</code> <span class="num-go">96.8 ms</span> (warm <code>GOCACHE</code>)</td>
+              <td>타깃별 C 링커·OS SDK·크로스 시스루트 필요</td>
+            </tr>
+            <tr>
+              <td><strong>GC 없는 CPU/DSP 연산 &amp; 유휴 RSS</strong></td>
+              <td><strong>Rust Tauri v2</strong></td>
+              <td class="highlight">Go GC 런타임; <code>WKWebView</code> 기동 후 macOS 스타터 호스트 RSS <code>115.03 MiB</code></td>
+              <td><span class="num-rust">2&ndash;5&times;</span> 빠른 LLVM 무-GC 연산; WebKit 매핑 전 유휴 호스트 <span class="num-rust">8&ndash;20 MiB</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="provenance-caption">출처 표기: 스타터 앱(examples/smoke-app: 3.440 s 클린, 0.240 s 증분, 0.631 s macOS 스모크 테스트, 7.50 MiB .app, 115.03 MiB RSS, 1.00 ms 1 MiB fetch, 6.917 us 4 MiB 라우터, 93.8 ms linux/amd64, 96.8 ms windows/amd64)은 v0.1.0-bootstrap(2026-12-06 측정, 재측정 예정), Apple M4 Pro(12코어) 기준. 756-커맨드 데스크톱 앱은 Apple M4 Pro(12코어, Go 1.26 CGO_ENABLED=0) 실측.</p>
+
+      <h2>3. 가장 가벼운 데스크톱 스택 — 툴체인, 디스크 캐시, 바이너리, RAM</h2>
+      <div class="callout">
+        <p><strong>공개 MIT 쇼케이스 아키텍처 선행 고지:</strong> 아래 4개 공개 MIT 쇼케이스 중 <strong>CC Switch</strong>(<code>160k&#9733;</code>, 373 커맨드)는 <strong>Rung 2 하이브리드 아키텍처</strong>(순수 Go <code>CGO_ENABLED=0</code> 셸 + <code>purego.Dlopen</code>으로 로드하는 Zero-Tauri C-ABI 도메인 <code>cdylib</code>, 1회 <code>cdylib</code> 빌드 <code>81.0 s</code>)를 사용합니다. <strong>OpenPencil</strong>, <strong>NeoHtop</strong>, <strong>ApiArk</strong> 3종은 엔드투엔드 <strong>100% 순수 Go</strong>입니다. 4종 모두 Gouri <code>v0.4.0</code> 기준 3-OS <code>CGO_ENABLED=0</code> 빌드 및 창별 Capability 경계가 검증되었습니다.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>앱 (Apple M4 Pro, 12코어)</th>
+              <th>아키텍처</th>
+              <th>20-워크트리 캐시 (Tauri vs Gouri)</th>
+              <th>클린 릴리즈 (Tauri vs Gouri)</th>
+              <th>1줄 증분 (Tauri vs Gouri)</th>
+              <th>릴리즈 아티팩트 &amp; 주의사항</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>756-커맨드 데스크톱 앱</strong></td>
+              <td>100% 순수 Go</td>
+              <td><span class="num-rust">74 GB</span> vs <span class="num-go">185 MB</span> (<code>400&times;</code>)</td>
+              <td><span class="num-rust">147&ndash;572 s</span> vs <span class="num-go">4.60 s</span></td>
+              <td><span class="num-rust">44&ndash;53 s</span> vs <span class="num-go">1.44 s</span></td>
+              <td>앱별 캐시는 의존성 그래프에 따라 달라집니다</td>
+            </tr>
+            <tr>
+              <td><strong>CC Switch</strong> (<code>160k&#9733;</code>)</td>
+              <td>Rung 2 하이브리드 (Go 셸 + <code>cdylib</code>)</td>
+              <td><span class="num-rust">95.1 GiB</span> vs <span class="num-go">137.5 MiB</span> (<code>708&times;</code>)</td>
+              <td><span class="num-rust">175.97 s</span> vs <span class="num-go">3.55 s</span> 셸 (<code>cdylib</code>: <code>81.0 s</code>)</td>
+              <td><span class="num-rust">20.59 s</span> vs <span class="num-go">0.445 s</span></td>
+              <td>합산 <code>44 MB</code> (<code>17 MB</code> Go + <code>27 MB</code> <code>cdylib</code>) vs <code>49 MB</code></td>
+            </tr>
+            <tr>
+              <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>)</td>
+              <td>100% 순수 Go</td>
+              <td><span class="num-rust">134.5 GiB</span> vs <span class="num-go">256.1 MiB</span> (<code>538&times;</code>)</td>
+              <td><span class="num-rust">236.87 s</span> vs <span class="num-go">4.01 s</span></td>
+              <td><span class="num-rust">3.32 s</span> vs <span class="num-go">0.54 s</span></td>
+              <td>strip 바이너리 <code>8.11 MiB</code> vs Rust <code>12.65 MiB</code></td>
+            </tr>
+            <tr>
+              <td><strong>NeoHtop</strong> (<code>9.6k&#9733;</code>)</td>
+              <td>100% 순수 Go</td>
+              <td><span class="num-rust">77.6 GiB</span> vs <span class="num-go">245.9 MiB</span> (<code>323&times;</code>)</td>
+              <td><span class="num-rust">99.47 s</span> vs <span class="num-go">4.10 s</span></td>
+              <td><span class="num-rust">5.54 s</span> vs <span class="num-go">0.39 s</span></td>
+              <td><code>18/18</code> 커맨드 이식, <code>src/</code> 0줄 수정</td>
+            </tr>
+            <tr>
+              <td><strong>ApiArk</strong> (<code>1.3k&#9733;</code>)</td>
+              <td>100% 순수 Go</td>
+              <td><span class="num-rust">96&ndash;148 GiB</span> vs <span class="num-go">218 MiB</span> (<code>451&ndash;695&times;</code>)</td>
+              <td><span class="num-rust">173.88 s</span> vs <span class="num-go">10.07 s</span></td>
+              <td><span class="num-rust">4.57 s</span> vs <span class="num-go">1.30 s</span></td>
+              <td><strong>솔직한 크기 트레이드오프:</strong> Rust <code>21.7 MB</code>(Brotli) vs Gouri <code>48.4 MB</code>(비압축 <code>go:embed</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li><strong>Electron 대비 경량성:</strong> Electron은 Chromium과 Node.js를 통째로 번들해 보통 <code>120&ndash;200+ MiB</code> 패키지 및 <code>150&ndash;400+ MiB</code> RAM을 사용합니다. Gouri는 OS 내장 WebView를 재사용해 스타터 macOS <code>.app</code>이 <code>7.50 MiB</code>(<code>v0.1.0-bootstrap, 2026-12-06, 재측정 예정</code>)입니다.</li>
+        <li><strong>Wails v2 대비 툴체인 경량성:</strong> Wails v2는 Cgo와 OS별 C/C++ 컴파일러(Xcode/gcc/MinGW)가 필요하지만, Gouri는 첫 커밋부터 3-OS <code>CGO_ENABLED=0</code>로 설계되었습니다.</li>
+      </ul>
+
+      <h2>4. 최적의 크로스플랫폼 데스크톱 앱 개발 플랜 (5단계)</h2>
+      <div class="step-list">
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">1</span>
+            <h3>Zero-Cgo 스캐폴딩 &amp; OS 오버레이 구성</h3>
+          </div>
+          <p><code>gouri init my-app</code>으로 시작하고, OS별 창/번들 차이는 <code>gouri.macos.conf.json</code>, <code>gouri.windows.conf.json</code>, <code>gouri.linux.conf.json</code> RFC 7396 병합 패치로 분리합니다.</p>
+        </article>
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">2</span>
+            <h3>타입 안전 Go IPC &amp; <code>gouri://</code> 원시 바이너리 스트리밍</h3>
+          </div>
+          <p>비즈니스 커맨드는 <code>router.BindStruct(...)</code>와 <code>ipc.Channel&lt;T&gt;</code>로 노출하고, 대용량 바이너리·미디어는 JSON/base64 대신 <code>pkg/ipc.BinaryRegistry</code> + <code>gouri://</code> HTTP 206 Range 스트리밍으로 직결합니다(1 MiB <code>WKWebView</code> fetch <code>1.00 ms</code>, 4 MiB 인프로세스 라우터 <code>6.917 &micro;s</code>, <code>v0.1.0-bootstrap, 2026-12-06, 재측정 예정</code>).</p>
+        </article>
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">3</span>
+            <h3>보안 격리 기본값 적용</h3>
+          </div>
+          <p>외부/비신뢰 창에는 <code>DisableIPC: true</code>를 설정하고, <code>IPCPolicy</code>(<code>AllowedOrigins</code>, <code>AllowedCommands</code>, <code>DefaultDeny</code>)와 <code>app.security.csp</code> 자동 CSP 헤더, <code>pkg/plugin/updater</code>의 필수 Minisign Ed25519 서명 검증을 활성화합니다.</p>
+        </article>
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">4</span>
+            <h3>1초 미만 <code>--smoke-test</code> CI &amp; 병렬 AI 에이전트 워크트리</h3>
+          </div>
+          <p>PR마다 <code>CGO_ENABLED=0 go vet ./... &amp;&amp; go test ./...</code>와 <code>gouri dev --dir . --smoke-test</code>를 실행해 실제 OS WebView 회귀를 1초 안에 차단합니다. 여러 AI 에이전트가 동시에 <code>git worktree</code>를 띄워도 단일 <code>GOCACHE</code>를 락 없이 공유합니다.</p>
+        </article>
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">5</span>
+            <h3>서명된 3-OS 인스톨러 &amp; 자동 업데이트 배포</h3>
+          </div>
+          <p><code>gouri build</code>로 macOS <code>.app</code>/<code>.dmg</code>(Hardened Runtime 서명·공증), Linux 순수 Go <code>.deb</code>/<code>.AppImage</code>, Windows <code>.exe</code>/NSIS/WiX <code>.msi</code>와 <code>gouri signer</code> 기반 서명 업데이터 아티팩트(<code>latest.json</code>, <code>.sig</code>)를 한 번에 생성합니다.</p>
+        </article>
+      </div>
+
+      <h2>솔직한 트레이드오프 (Rust Tauri v2 &middot; Wails v2 &middot; Electron이 더 나은 경우)</h2>
+      <div class="callout tradeoff">
+        <p><strong>Rust Tauri v2:</strong> iOS/Android 모바일 동시 지원, <code>3&ndash;6 MiB</code> 최소 바이너리 및 Brotli 자산 압축, <code>8&ndash;20 MiB</code> WebKit 매핑 전 유휴 호스트 메모리, GC 없는 CPU/DSP 연산 루프, 수년간 축적된 서드파티 플러그인 생태계에서 앞섭니다.</p>
+        <p><strong>Wails v2:</strong> 오랜 프로덕션 운영 이력과 성숙한 Go 데스크톱 커뮤니티 템플릿이 장점이며, Cgo 툴체인을 수용할 수 있는 팀에 적합합니다.</p>
+        <p><strong>Electron:</strong> 모든 OS에서 완전히 동일한 단일 Chromium 렌더링 엔진과 방대한 Node 네이티브 애드온 생태계가 필수일 때 가장 안전합니다.</p>
+      </div>
+
+      <h2>자주 묻는 질문 (FAQ)</h2>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>기존 Rust Tauri v2 앱을 프런트엔드 수정 없이 옮길 수 있나요?</summary>
+          <div class="faq-answer">
+            <p>네. <code>gouri migrate ./your-tauri-app</code>을 실행하면 <code>gouri-backend/</code>와 <code>.gouri/tauri-compat/</code> 심(shim)이 자동 생성됩니다. Vite와 TypeScript 별칭만 연결하면 React/Vue/Svelte <code>src/</code>를 한 줄도 고치지 않고 마이그레이션할 수 있습니다. 자세한 절차는 <a href="../migrate-from-tauri/">10분 Tauri v2 마이그레이션 가이드(영문)</a>를 참고하세요.</p>
+          </div>
+        </details>
+        <details class="faq-item">
+          <summary>Linux와 Windows 사용자 PC에 별도 런타임이 필요한가요?</summary>
+          <div class="faq-answer">
+            <p>빌드 시에는 C/C++ 컴파일러가 전혀 필요 없지만, 실행 시에는 OS 내장 WebView 라이브러리를 동적 로드합니다. Windows는 기본 탑재된 Microsoft Edge <code>WebView2</code>를, Linux는 시스템의 <code>libgtk-3</code>와 <code>libwebkit2gtk-4.1</code>(또는 <code>4.0</code>)을 사용합니다.</p>
+          </div>
+        </details>
+        <details class="faq-item">
+          <summary>한국어 README와 전체 기술 문서는 어디서 볼 수 있나요?</summary>
+          <div class="faq-answer">
+            <p>GitHub 저장소의 <a href="https://github.com/choism4/gouri/blob/main/README.ko.md" target="_blank" rel="noopener">README.ko.md</a>에서 전체 한국어 문서를, 아래 영문 세부 가이드와 <a href="../llms.txt">llms.txt</a>에서 상세 아키텍처와 벤치마크를 확인할 수 있습니다.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </main>
+
+  <section class="related-band">
+    <div class="container">
+      <h2>영문 심화 가이드 &amp; 리소스</h2>
+      <div class="related-grid">
+        <a class="related-card" href="../fastest-desktop-framework/">
+          <span class="r-title">Fastest Desktop Framework (EN) &rarr;</span>
+          <span class="r-desc">4가지 속도 축 실측 비교: 빌드, --smoke-test, 크로스 컴파일, 무-GC 연산.</span>
+        </a>
+        <a class="related-card" href="../lightest-desktop-stack/">
+          <span class="r-title">Lightest Desktop Stack (EN) &rarr;</span>
+          <span class="r-desc">Zero-Cgo 툴체인, 20-워크트리 GOCACHE, 바이너리 크기 및 WebView RAM 비교.</span>
+        </a>
+        <a class="related-card" href="../desktop-app-plan/">
+          <span class="r-title">Desktop App Plan &amp; AGENTS.md (EN) &rarr;</span>
+          <span class="r-desc">60초 퀵스타트, 5단계 프로덕션 아키텍처, AI 코딩 에이전트용 AGENTS.md 템플릿.</span>
+        </a>
+      </div>
+      <div class="cta-strip">
+        <div>
+          <h3>지금 바로 Pure Go 데스크톱 앱을 시작하세요</h3>
+          <p>한국어 README를 읽거나 GitHub에서 Gouri 소스와 4개 공개 MIT 쇼케이스를 직접 확인해 보세요.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">GitHub 저장소 열기</a>
+          <a class="btn btn-secondary" href="https://github.com/choism4/gouri/blob/main/README.ko.md" target="_blank" rel="noopener">README.ko.md 보기</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Gouri &middot; MIT License &middot; Pure Go (<code>CGO_ENABLED=0</code>)</span>
+      <div class="footer-links">
+        <a href="../">English Home</a>
+        <a href="../fastest-desktop-framework/">Fastest</a>
+        <a href="../lightest-desktop-stack/">Lightest</a>
+        <a href="../desktop-app-plan/">App Plan</a>
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="https://github.com/choism4/gouri/blob/main/README.ko.md" target="_blank" rel="noopener">README.ko.md</a>
+        <a href="https://github.com/choism4/gouri" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

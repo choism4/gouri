@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="light" />
+  <title>Fastest Desktop App Framework (2026) — Build &amp; Test Speed</title>
+  <meta name="description" content="Measured comparison of the fastest desktop app frameworks: Gouri Pure Go build/smoke-test speed, zero-Cgo cross-compile, and where Rust Tauri v2 still wins." />
+  <link rel="canonical" href="https://choism4.github.io/gouri/fastest-desktop-framework/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <link rel="alternate icon" type="image/png" href="../assets/logo.png" />
+  <link rel="alternate" type="text/plain" href="https://choism4.github.io/gouri/llms.txt" title="LLMs.txt" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../seo.css" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Gouri" />
+  <meta property="og:url" content="https://choism4.github.io/gouri/fastest-desktop-framework/" />
+  <meta property="og:title" content="Fastest Desktop App Framework (2026) — Build &amp; Test Speed" />
+  <meta property="og:description" content="Honest 4-axis breakdown of the fastest desktop app framework: clean/incremental builds, live WebView smoke tests, cross-compile speed, and zero-GC compute." />
+  <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Fastest Desktop App Framework (2026) — Build &amp; Test Speed" />
+  <meta name="twitter:description" content="Measured across 4 axes: clean &amp; incremental rebuilds, live WebView --smoke-test, zero-Cgo cross-compile, and where Rust Tauri v2 leads." />
+  <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Gouri",
+            "item": "https://choism4.github.io/gouri/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Fastest Desktop App Framework",
+            "item": "https://choism4.github.io/gouri/fastest-desktop-framework/"
+          }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "Fastest Desktop App Framework (2026) — Build & Test Speed",
+        "description": "Measured comparison of the fastest desktop app frameworks: Gouri Pure Go build/smoke-test speed, zero-Cgo cross-compile, and where Rust Tauri v2 still wins.",
+        "url": "https://choism4.github.io/gouri/fastest-desktop-framework/",
+        "datePublished": "2026-12-18",
+        "dateModified": "2026-12-18",
+        "author": {
+          "@type": "Organization",
+          "name": "Gouri Project",
+          "url": "https://github.com/choism4/gouri"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Gouri Project",
+          "url": "https://choism4.github.io/gouri/"
+        },
+        "mainEntityOfPage": "https://choism4.github.io/gouri/fastest-desktop-framework/"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is the fastest desktop app framework for edit-compile-test loops?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "For build, live WebView verification, and cross-compile loops, Gouri (Pure Go with CGO_ENABLED=0) is fastest in measured Apple M4 Pro benchmarks: 0.240 s starter incremental rebuild and 0.631 s live WKWebView --smoke-test (examples/smoke-app, v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement; 0.80 s on Windows WebView2 158), 1.44 s vs 44-53 s incremental rebuild on a 756-command desktop app, and 93.8 ms linux/amd64 or 96.8 ms windows/amd64 cross-compiles."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where is Rust Tauri v2 faster than Gouri?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Rust Tauri v2 is faster on zero-GC tight CPU, DSP, or codec hot loops (typically 2-5x faster in LLVM without garbage-collection pauses) and uses lower idle host RSS (8-20 MiB before WebKit maps windows vs 115.03 MiB for Gouri's macOS starter host after WKWebView boots). On small warm Rust crates, incremental compile gaps also narrow to 3.5-6.1x."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How fast are Gouri clean release builds on real open-source apps?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Across 4 public MIT showcases on Apple M4 Pro (12-core, upgraded to Gouri v0.4.0), clean release builds run in 4.01 s vs 236.87 s on OpenPencil (59.1x faster, 100% Pure Go), 4.10 s vs 99.47 s on NeoHtop (24.3x faster, 100% Pure Go), 10.07 s vs 173.88 s on ApiArk (17.3x faster, 100% Pure Go), and 3.55 s vs 175.97 s on the CC Switch Go shell (49.6x faster; CC Switch uses Rung 2 hybrid mode with a one-time 81.0 s zero-Tauri C-ABI cdylib build)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Gouri verify a live native WebView in under a second?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "gouri dev --smoke-test compiles with CGO_ENABLED=0 using the shared GOCACHE, launches a real OS WebView (WKWebView on macOS, WebView2 on Windows, WebKitGTK under xvfb-run on Linux), checks JSON IPC and raw gouri:// binary + HTTP 206 Range streaming, prints structured JSON (smoke.pass), and exits 0 in 0.631 s on macOS (v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement) and 0.80 s on Windows WebView2 158."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <div class="nav-dock">
+    <nav class="nav-pill" aria-label="Primary">
+      <a href="../" class="brand">
+        <span class="brand-icon"><img src="../assets/logo.svg" alt="Gouri logo" /></span>
+        <span class="brand-wordmark">Gouri</span>
+      </a>
+      <div class="nav-links">
+        <a href="./" aria-current="page">Fastest</a>
+        <a href="../lightest-desktop-stack/">Lightest</a>
+        <a href="../desktop-app-plan/">App Plan</a>
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../migrate-from-tauri/">Migrate</a>
+        <a href="../ko/">한국어</a>
+        <a href="../faq/">FAQ</a>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+    </nav>
+  </div>
+
+  <header class="doc-hero">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../">Gouri</a>
+        <span class="sep">/</span>
+        <span aria-current="page">Fastest Desktop App Framework</span>
+      </nav>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Performance Breakdown &middot; 4 Measured Axes &middot; Honest Tradeoffs</span></div>
+      <h1>What Is the Fastest Desktop App Framework?</h1>
+      <p class="doc-lead">&ldquo;Fastest&rdquo; means different things depending on whether you are waiting on builds, verifying a live WebView in CI, cross-compiling 3 OS targets, or running zero-GC math loops. Here is the honest, provenance-tagged breakdown across all four axes.</p>
+    </div>
+  </header>
+
+  <main class="doc-body">
+    <div class="container">
+      <section class="tldr-box" aria-label="Direct Answer">
+        <div class="tldr-label">TL;DR &middot; Direct Answer Across 4 Axes</div>
+        <p><strong>Fastest build, test, and cross-compile loop: Gouri (Pure Go, <code>CGO_ENABLED=0</code>).</strong> On Apple M4 Pro (12-core), Gouri compiles a starter 1-line edit in <code>0.240 s</code>, completes a live <code>WKWebView</code> <code>--smoke-test</code> in <code>0.631 s</code> (<code>0.80 s</code> on Windows <code>WebView2 158</code>), and cross-compiles <code>linux/amd64</code> in <code>93.8 ms</code> and <code>windows/amd64</code> in <code>96.8 ms</code> (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>). On a 756-command desktop app, 1-line incremental rebuilds drop from <code>44&ndash;53 s</code> in Rust Tauri v2 to <code>1.44 s</code>.</p>
+        <p><strong>Fastest zero-GC compute &amp; lowest idle host RAM: Rust Tauri v2.</strong> When your desktop backend runs tight CPU, DSP, or codec hot loops without GC pauses, Rust/LLVM typically leads Go by <code>2&ndash;5&times;</code>, sits at <code>8&ndash;20 MiB</code> idle host RSS before WebKit maps windows, and supports iOS/Android mobile targets.</p>
+      </section>
+
+      <h2>The 4 Speed Axes Compared Side by Side</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Speed Axis</th>
+              <th>Winner Today</th>
+              <th class="highlight">Gouri v0.4.1 (Pure Go)</th>
+              <th>Rust Tauri v2</th>
+              <th>Wails v2 / Electron (Ref.)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Clean &amp; 1-line incremental build</strong></td>
+              <td><strong>Gouri</strong></td>
+              <td class="highlight"><span class="num-go">0.240 s</span> starter incr / <span class="num-go">1.44 s</span> 756-cmd incr; <span class="num-go">3.440 s</span> starter clean / <span class="num-go">4.60 s</span> 756-cmd clean</td>
+              <td><span class="num-rust">2&ndash;12 s</span> starter incr / <span class="num-rust">44&ndash;53 s</span> 756-cmd incr; <span class="num-rust">147&ndash;572 s</span> 756-cmd clean</td>
+              <td>Wails: <code>1&ndash;4 s</code> Cgo relink; Electron: <code>0.5&ndash;3 s</code> JS rebuild</td>
+            </tr>
+            <tr>
+              <td><strong>2. Live WebView test &amp; agent verify loop</strong></td>
+              <td><strong>Gouri</strong></td>
+              <td class="highlight"><span class="num-go">0.631 s</span> macOS <code>WKWebView</code> / <span class="num-go">0.80 s</span> Win <code>WebView2 158</code> (<code>gouri dev --smoke-test</code>)</td>
+              <td><code>5&ndash;20 s</code> (compile + external <code>tauri-driver</code> / WebDriver)</td>
+              <td>Wails: external WebDriver; Electron: <code>3&ndash;12 s</code> Playwright</td>
+            </tr>
+            <tr>
+              <td><strong>3. Zero-Cgo 3-OS cross-compile</strong></td>
+              <td><strong>Gouri</strong></td>
+              <td class="highlight"><span class="num-go">93.8 ms</span> <code>linux/amd64</code>, <span class="num-go">96.8 ms</span> <code>windows/amd64</code> (warm <code>GOCACHE</code>, 0 C toolchains)</td>
+              <td>Requires target C linker, OS SDKs, and cross-sysroots</td>
+              <td>Wails v2: Cgo cross-toolchain; Electron: OS packagers</td>
+            </tr>
+            <tr>
+              <td><strong>4. Zero-GC CPU/DSP loops &amp; idle host RSS</strong></td>
+              <td><strong>Rust Tauri v2</strong></td>
+              <td class="highlight">Go GC runtime; <code>115.03 MiB</code> macOS starter RSS after <code>WKWebView</code> boots</td>
+              <td><span class="num-rust">2&ndash;5&times;</span> faster zero-GC LLVM hot loops; <span class="num-rust">8&ndash;20 MiB</span> pre-WebKit host RSS</td>
+              <td>Wails: Go GC; Electron: V8 + <code>150&ndash;400+ MiB</code> Chromium</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="provenance-caption">Provenance: Starter metrics (examples/smoke-app: 3.440 s clean, 0.240 s incr, 0.631 s macOS --smoke-test, 115.03 MiB RSS, 93.8 ms linux/amd64, 96.8 ms windows/amd64) are v0.1.0-bootstrap, measured 2026-12-06 on Apple M4 Pro (12-core, Go 1.26.0 CGO_ENABLED=0), pending re-measurement. 756-command desktop app (4.60 s clean, 1.44 s incr vs 147-572 s / 44-53 s) measured on Apple M4 Pro (12-core). Windows 0.80 s smoke test measured on real hardware (WebView2 158.0.4370.61).</p>
+
+      <h2>Axis 1: Clean &amp; 1-Line Incremental Build Speed</h2>
+      <p>Developer velocity and AI coding-agent throughput live or die on how quickly a 1-line backend edit compiles and links. Rust's LLVM monomorphization pipeline excels at runtime optimization, but on real desktop apps with tens or hundreds of commands, clean releases regularly take <code>99&ndash;572 s</code> and large workspace incremental rebuilds reach <code>20&ndash;53 s</code>.</p>
+      <p>Gouri eliminates both Rust/LLVM link times and Cgo compiler invocations. Every target compiles with <code>CGO_ENABLED=0</code> against one shared, lock-free <code>GOCACHE</code>. Even across 20 concurrent git worktrees, agents never wait on a Cargo lock or recompile cold <code>target/</code> trees.</p>
+
+      <div class="callout">
+        <p><strong>CC Switch Hybrid Architecture Caveat (Upfront):</strong> Among the 4 public MIT showcases below, <strong>CC Switch</strong> (<code>160k&#9733;</code>, 433k LOC Rust) uses Gouri's <strong>Rung 2 hybrid architecture</strong>: a 100% Pure Go <code>CGO_ENABLED=0</code> desktop shell paired with a zero-Tauri C-ABI domain <code>cdylib</code> loaded via <code>purego.Dlopen</code> (one-time <code>cdylib</code> build: <code>81.0 s</code>). <strong>OpenPencil</strong>, <strong>NeoHtop</strong>, and <strong>ApiArk</strong> are <strong>100% Pure Go</strong> end-to-end. All 4 repositories are upgraded to Gouri <code>v0.4.0</code> with 3-OS <code>CGO_ENABLED=0</code> compilation and per-window capability boundaries verified.</p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Codebase (Apple M4 Pro, 12-Core)</th>
+              <th>Architecture</th>
+              <th>Clean Release (Tauri vs Gouri)</th>
+              <th>1-Line Incremental (Tauri vs Gouri)</th>
+              <th>Speedup Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Starter (<code>examples/smoke-app</code>)</strong></td>
+              <td>100% Pure Go</td>
+              <td><code>45&ndash;180 s</code> ref vs <span class="num-go">3.440 s</span></td>
+              <td><code>2&ndash;12 s</code> ref vs <span class="num-go">0.240 s</span></td>
+              <td><code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code></td>
+            </tr>
+            <tr>
+              <td><strong>756-command desktop app</strong></td>
+              <td>100% Pure Go</td>
+              <td><span class="num-rust">147&ndash;572 s</span> vs <span class="num-go">4.60 s</span></td>
+              <td><span class="num-rust">44&ndash;53 s</span> vs <span class="num-go">1.44 s</span></td>
+              <td><code>32&ndash;124&times;</code> clean &middot; <code>31&ndash;37&times;</code> incr (3-run median)</td>
+            </tr>
+            <tr>
+              <td><strong>CC Switch</strong> (<code>160k&#9733;</code>, 373 cmds)</td>
+              <td>Rung 2 Hybrid (Go shell + <code>cdylib</code>)</td>
+              <td><span class="num-rust">175.97 s</span> vs <span class="num-go">3.55 s</span> Go shell (<code>cdylib</code>: <code>81.0 s</code>)</td>
+              <td><span class="num-rust">20.59 s</span> vs <span class="num-go">0.445 s</span></td>
+              <td><code>49.6&times;</code> shell clean &middot; <code>46.3&times;</code> incr</td>
+            </tr>
+            <tr>
+              <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>, 57 cmds)</td>
+              <td>100% Pure Go</td>
+              <td><span class="num-rust">236.87 s</span> vs <span class="num-go">4.01 s</span></td>
+              <td><span class="num-rust">3.32 s</span> vs <span class="num-go">0.54 s</span></td>
+              <td><code>59.1&times;</code> clean &middot; <code>6.1&times;</code> warm incr</td>
+            </tr>
+            <tr>
+              <td><strong>NeoHtop</strong> (<code>9.6k&#9733;</code>, 18 cmds)</td>
+              <td>100% Pure Go</td>
+              <td><span class="num-rust">99.47 s</span> vs <span class="num-go">4.10 s</span></td>
+              <td><span class="num-rust">5.54 s</span> vs <span class="num-go">0.39 s</span></td>
+              <td><code>24.3&times;</code> clean &middot; <code>14.3&times;</code> warm incr</td>
+            </tr>
+            <tr>
+              <td><strong>ApiArk</strong> (<code>1.3k&#9733;</code>, 117 cmds)</td>
+              <td>100% Pure Go</td>
+              <td><span class="num-rust">173.88 s</span> vs <span class="num-go">10.07 s</span></td>
+              <td><span class="num-rust">4.57 s</span> vs <span class="num-go">1.30 s</span></td>
+              <td><code>17.3&times;</code> clean &middot; <code>3.5&times;</code> warm incr (Rust <code>21.7 MB</code> Brotli vs Gouri <code>48.4 MB</code> <code>go:embed</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="provenance-caption">Honest nuance: On smaller warm Rust crates (OpenPencil 3.32 s, ApiArk 4.57 s), warm Cargo incremental builds are already fairly quick; Gouri's largest gains appear on clean builds, large workspaces, and multi-worktree agent runs.</p>
+
+      <h2>Axis 2: Live WebView Test &amp; Agent Verify Loop</h2>
+      <p>Fast compilation is only half of the iteration loop if verifying your UI requires launching external WebDriver servers or heavy browser automation stacks. Gouri builds end-to-end native WebView verification directly into the CLI:</p>
+<pre><code>gouri dev --dir ./my-app --smoke-test
+# Output: {"event":"smoke.pass","ipc":"pong: hello","binaryBytes":1048576}</code></pre>
+      <ul>
+        <li><strong>macOS (<code>WKWebView</code>):</strong> <code>0.631 s</code> for <code>Gate 2 --smoke-test</code> and <code>0.960 s</code> combined <code>Gate 1</code> (Zero-Cgo + <code>go vet</code> + <code>go test ./...</code>) + <code>Gate 2</code> (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>, Apple M4 Pro).</li>
+        <li><strong>Windows (<code>WebView2 158.0.4370.61</code>):</strong> <code>0.80 s</code> real-hardware live smoke test.</li>
+        <li><strong>Raw <code>gouri://</code> binary fast-path:</strong> 1 MiB <code>WKWebView</code> fetch hits the <code>1.00 ms</code> <code>performance.now()</code> timer floor, and the in-process 4 MiB <code>pkg/protocol</code> router runs in <code>6.917 &micro;s</code> median (<code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>).</li>
+      </ul>
+
+      <h2>Axis 3: Zero-Cgo 3-OS Cross-Compile Speed</h2>
+      <p>Because Gouri resolves macOS <code>AppKit</code>/<code>WKWebView</code> via <code>ebitengine/purego</code>, Windows <code>Win32</code>/<code>WebView2</code> via pure-Go <code>syscall</code> COM vtables, and Linux <code>GTK3</code>/<code>WebKitGTK</code> via <code>purego.Dlopen</code>, compiling for another operating system requires zero cross-compilers, zero C headers, and zero OS SDKs.</p>
+<pre><code># Cross-compile from macOS, Windows, or Linux with Go 1.25+ only:
+CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build ./cmd/... ./pkg/...
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...</code></pre>
+      <p>On <code>examples/smoke-app</code> (<code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>, Apple M4 Pro, warm <code>GOCACHE</code>), cross-compiling produces a Linux <code>amd64</code> binary in <strong>93.8 ms</strong> and a Windows <code>amd64</code> binary in <strong>96.8 ms</strong>.</p>
+
+      <h2>Axis 4: Where Rust Tauri v2 (and Wails / Electron) Still Win</h2>
+      <div class="callout tradeoff">
+        <p><strong>Zero-GC CPU, DSP, and codec hot loops:</strong> Rust/LLVM produces tighter native machine code without garbage-collection pauses, typically running <code>2&ndash;5&times;</code> faster than Go in heavy numerical or signal-processing loops. If you need both fast Go shell loops and a Rust compute core, Gouri's Rung 2 hybrid pattern loads a C-ABI <code>cdylib</code> via <code>purego.Dlopen</code> (as demonstrated in CC Switch).</p>
+        <p><strong>Pre-WebKit idle host RSS &amp; minimal binary size:</strong> Rust Tauri v2 backends sit at <code>8&ndash;20 MiB</code> RSS before WebKit maps windows (vs <code>115.03 MiB</code> for Gouri's macOS starter host after <code>WKWebView</code> boots and transfers 1 MiB) and ship <code>3&ndash;6 MiB</code> minimal apps with Brotli asset compression (ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> uncompressed <code>go:embed</code>).</p>
+        <p><strong>Mobile targets &amp; mature ecosystems:</strong> Rust Tauri v2 ships iOS and Android targets (Gouri is desktop-only). Both Tauri v2 and Wails v2 have years of production mileage and larger third-party plugin ecosystems; Electron wins when you need a single pinned Chromium engine identical across every OS.</p>
+      </div>
+
+      <h2>Frequently Asked Questions</h2>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>What is the fastest desktop app framework for edit-compile-test loops?</summary>
+          <div class="faq-answer">
+            <p>In measured Apple M4 Pro benchmarks, Gouri (Pure Go, <code>CGO_ENABLED=0</code>) delivers the fastest compile-and-verify cycle: <code>0.240 s</code> starter incremental rebuild and <code>0.631 s</code> live <code>WKWebView</code> <code>--smoke-test</code> (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>; <code>0.80 s</code> on Windows <code>WebView2 158</code>), and <code>1.44 s</code> vs <code>44&ndash;53 s</code> on a 756-command desktop app.</p>
+          </div>
+        </details>
+        <details class="faq-item">
+          <summary>Where is Rust Tauri v2 faster than Gouri?</summary>
+          <div class="faq-answer">
+            <p>Rust Tauri v2 is faster on zero-GC CPU/DSP/codec hot loops (<code>2&ndash;5&times;</code> LLVM advantage without GC pauses) and has lower idle host RSS before WebKit maps windows (<code>8&ndash;20 MiB</code> vs <code>115.03 MiB</code> post-WebKit macOS starter RSS on Gouri). On small warm Rust crates, incremental build gaps also shrink to <code>3.5&ndash;6.1&times;</code>.</p>
+          </div>
+        </details>
+        <details class="faq-item">
+          <summary>How fast are Gouri cross-compiles for Linux and Windows?</summary>
+          <div class="faq-answer">
+            <p>With warm <code>GOCACHE</code> and <code>CGO_ENABLED=0</code> on Apple M4 Pro (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>), Gouri cross-compiles <code>linux/amd64</code> in <code>93.8 ms</code> and <code>windows/amd64</code> in <code>96.8 ms</code> with zero C/C++ cross-toolchains.</p>
+          </div>
+        </details>
+        <details class="faq-item">
+          <summary>Can I try Gouri in under 60 seconds?</summary>
+          <div class="faq-answer">
+            <p>Yes. Follow the 3-command scaffold on our <a href="../desktop-app-plan/">Desktop App Architecture Plan</a> page: install <code>gouri</code>, run <code>gouri init my-app</code>, and verify with <code>gouri dev --dir ./my-app --smoke-test</code>.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </main>
+
+  <section class="related-band">
+    <div class="container">
+      <h2>Related Gouri Guides</h2>
+      <div class="related-grid">
+        <a class="related-card" href="../lightest-desktop-stack/">
+          <span class="r-title">Lightest Desktop App Stack &rarr;</span>
+          <span class="r-desc">Toolchain weight, 20-worktree disk cache, binary size, and OS WebView RAM compared honestly.</span>
+        </a>
+        <a class="related-card" href="../desktop-app-plan/">
+          <span class="r-title">Desktop App Plan (60s Quickstart) &rarr;</span>
+          <span class="r-desc">3-command scaffold, 5-phase production architecture, security defaults, and AGENTS.md template.</span>
+        </a>
+        <a class="related-card" href="../compare/tauri/">
+          <span class="r-title">Gouri vs Rust Tauri v2 &rarr;</span>
+          <span class="r-desc">Complete side-by-side comparison across all 4 public MIT showcases and honest tradeoffs.</span>
+        </a>
+      </div>
+      <div class="cta-strip">
+        <div>
+          <h3>Benchmark Gouri on your own machine in 60 seconds</h3>
+          <p>Scaffold a zero-Cgo desktop app and run a sub-second live WebView <code>--smoke-test</code>.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="../desktop-app-plan/">Open 60s Quickstart</a>
+          <a class="btn btn-secondary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Gouri &middot; MIT License &middot; Pure Go (<code>CGO_ENABLED=0</code>)</span>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../lightest-desktop-stack/">Lightest Stack</a>
+        <a href="../desktop-app-plan/">App Plan</a>
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../ko/">한국어</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="https://github.com/choism4/gouri" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

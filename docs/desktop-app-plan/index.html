@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="light" />
+  <title>Desktop App Architecture Plan — Build Fast in 60 Seconds</title>
+  <meta name="description" content="Build a cross-platform desktop app in 60 seconds with Pure Go Gouri: 3-command quickstart, 5-phase architecture plan, security defaults, and AGENTS.md guide." />
+  <link rel="canonical" href="https://choism4.github.io/gouri/desktop-app-plan/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <link rel="alternate icon" type="image/png" href="../assets/logo.png" />
+  <link rel="alternate" type="text/plain" href="https://choism4.github.io/gouri/llms.txt" title="LLMs.txt" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../seo.css" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Gouri" />
+  <meta property="og:url" content="https://choism4.github.io/gouri/desktop-app-plan/" />
+  <meta property="og:title" content="Desktop App Architecture Plan — Build Fast in 60 Seconds" />
+  <meta property="og:description" content="Optimal cross-platform desktop app architecture plan with Pure Go Gouri: 3-command quickstart, 5 production phases, security isolation, and AGENTS.md starter." />
+  <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Desktop App Architecture Plan — Build Fast in 60 Seconds" />
+  <meta name="twitter:description" content="3-command 60-second quickstart, 5-phase Zero-Cgo desktop architecture plan, and AGENTS.md / CLAUDE.md starter snippet." />
+  <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Gouri",
+            "item": "https://choism4.github.io/gouri/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Desktop App Architecture Plan",
+            "item": "https://choism4.github.io/gouri/desktop-app-plan/"
+          }
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "name": "How to Build a Cross-Platform Desktop App in 60 Seconds with Gouri",
+        "description": "Scaffold, verify against a real OS WebView, and build a cross-platform Pure Go (CGO_ENABLED=0) desktop application for macOS, Windows, and Linux.",
+        "totalTime": "PT1M",
+        "tool": [
+          { "@type": "HowToTool", "name": "Go 1.25+" },
+          { "@type": "HowToTool", "name": "gouri CLI v0.4.1" }
+        ],
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Install the Gouri CLI",
+            "text": "Install Gouri v0.4.1 with Homebrew (brew install choism4/tap/gouri), the installer script, or CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Scaffold a Zero-Cgo app",
+            "text": "Run gouri init my-app to generate go.mod, gouri.conf.json, main.go, and embedded dist/ web assets."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Run a live native WebView smoke test",
+            "text": "Run gouri dev --dir ./my-app --smoke-test to compile with CGO_ENABLED=0, boot a real OS WebView, verify IPC, emit smoke.pass JSON, and exit 0."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 4,
+            "name": "Package native installers",
+            "text": "Run gouri build --dir ./my-app to produce native bundles and installers (.app/.dmg, .deb/.AppImage, .exe/NSIS/MSI)."
+          }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "Desktop App Architecture Plan — Build Fast in 60 Seconds",
+        "description": "Build a cross-platform desktop app in 60 seconds with Pure Go Gouri: 3-command quickstart, 5-phase architecture plan, security defaults, and AGENTS.md guide.",
+        "url": "https://choism4.github.io/gouri/desktop-app-plan/",
+        "datePublished": "2026-12-18",
+        "dateModified": "2026-12-18",
+        "author": {
+          "@type": "Organization",
+          "name": "Gouri Project",
+          "url": "https://github.com/choism4/gouri"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Gouri Project",
+          "url": "https://choism4.github.io/gouri/"
+        },
+        "mainEntityOfPage": "https://choism4.github.io/gouri/desktop-app-plan/"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <div class="nav-dock">
+    <nav class="nav-pill" aria-label="Primary">
+      <a href="../" class="brand">
+        <span class="brand-icon"><img src="../assets/logo.svg" alt="Gouri logo" /></span>
+        <span class="brand-wordmark">Gouri</span>
+      </a>
+      <div class="nav-links">
+        <a href="../fastest-desktop-framework/">Fastest</a>
+        <a href="../lightest-desktop-stack/">Lightest</a>
+        <a href="./" aria-current="page">App Plan</a>
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../architecture/">Architecture</a>
+        <a href="../ko/">한국어</a>
+        <a href="../faq/">FAQ</a>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+    </nav>
+  </div>
+
+  <header class="doc-hero">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../">Gouri</a>
+        <span class="sep">/</span>
+        <span aria-current="page">Desktop App Architecture Plan</span>
+      </nav>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Action Guide &middot; 60-Second Quickstart &middot; 5-Phase Blueprint</span></div>
+      <h1>Optimal Cross-Platform Desktop App Architecture Plan</h1>
+      <p class="doc-lead">Go from zero to a verified native WebView desktop app in 60 seconds with Pure Go (<code>CGO_ENABLED=0</code>), then scale cleanly through typed IPC, binary streaming, capability isolation, sub-second CI, and signed 3-OS installers.</p>
+    </div>
+  </header>
+
+  <main class="doc-body">
+    <div class="container">
+      <section class="tldr-box" aria-label="Direct Answer">
+        <div class="tldr-label">TL;DR &middot; Build a Desktop App in 60 Seconds</div>
+        <p><strong>Stack:</strong> Pure Go 1.25+ backend (<code>CGO_ENABLED=0</code>, <code>Go stdlib + ebitengine/purego</code>) + any web frontend (React, Vue, Svelte, or vanilla HTML/JS) rendered inside native OS WebViews (macOS <code>WKWebView</code>, Windows <code>WebView2</code>, Linux <code>WebKitGTK</code>).</p>
+        <p><strong>Workflow:</strong> Install <code>gouri</code> &rarr; <code>gouri init my-app</code> &rarr; <code>gouri dev --dir ./my-app --smoke-test</code> (live WebView verification in <code>0.631 s</code> macOS [<code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>] / <code>0.80 s</code> Windows <code>WebView2 158</code>) &rarr; <code>gouri build --dir ./my-app</code>.</p>
+      </section>
+
+      <h2>Copy-Paste 60-Second Quickstart</h2>
+      <p>Pick one install method (macOS, Windows, or Linux &mdash; Go 1.25+ only, zero Xcode/MSVC/MinGW/gcc/Rust required to build):</p>
+<pre><code># 1. Install Gouri v0.4.1 (pick one)
+brew install choism4/tap/gouri
+# or installer script (macOS arm64 / Linux amd64 &amp; arm64, with go install fallback):
+curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
+# or pure Go on macOS, Windows, or Linux:
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1
+
+# 2. Scaffold a Zero-Cgo desktop app
+gouri init my-app
+
+# 3. Compile, boot a real native WebView, and verify IPC end-to-end
+gouri dev --dir ./my-app --smoke-test
+# Output: {"event":"smoke.pass","pong":"pong: hello"}
+
+# 4. Package a stripped native desktop bundle
+gouri build --dir ./my-app</code></pre>
+      <p><code>gouri init my-app</code> generates <code>go.mod</code>, <code>gouri.conf.json</code>, <code>main.go</code> (with embedded <code>dist/</code>, <code>gouri://</code> protocol routing, built-in OS plugins, and <code>--smoke-test</code> wiring), plus starter <code>dist/index.html</code> and <code>dist/app.js</code>. Swap <code>dist/</code> with Vite, React, Vue, or Svelte by setting <code>build.devUrl</code>, <code>build.frontendDist</code>, <code>build.beforeDevCommand</code>, and <code>build.beforeBuildCommand</code> in <code>gouri.conf.json</code>.</p>
+
+      <h2>5-Phase Production Architecture Plan</h2>
+      <div class="step-list">
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">1</span>
+            <h3>Zero-Cgo Scaffold &amp; Platform Overlays</h3>
+          </div>
+          <p>Keep the entire Go module strictly <code>CGO_ENABLED=0</code> with <code>github.com/ebitengine/purego</code> as the single external runtime core dependency. Embed frontend assets via <code>//go:embed all:dist</code> and keep platform-specific window or bundle differences in RFC 7396 merge overlays (<code>gouri.macos.conf.json</code>, <code>gouri.windows.conf.json</code>, <code>gouri.linux.conf.json</code>) loaded automatically by <code>core.ParseConfigFS</code>.</p>
+          <p>Cross-compile check from any OS takes milliseconds with warm <code>GOCACHE</code> (<code>93.8 ms</code> <code>linux/amd64</code>, <code>96.8 ms</code> <code>windows/amd64</code> on <code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>).</p>
+        </article>
+
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">2</span>
+            <h3>Typed Go IPC (<code>BindStruct</code> + <code>ipc.Channel&lt;T&gt;</code>) &amp; <code>gouri://</code> Binary Streaming</h3>
+          </div>
+          <p>Expose structured backend services via <code>router.BindStruct(&amp;MyService{})</code> and push incremental backend-to-frontend streams via typed <code>ipc.Channel&lt;T&gt;</code>. Keep raw binary payloads off JSON/base64 completely: register byte buffers or file streams in <code>pkg/ipc.BinaryRegistry</code> and serve them over native <code>gouri://localhost/binary/&lt;id&gt;</code> with RFC 7233 HTTP 206 Range support across macOS, Windows, and Linux.</p>
+          <p>Starter fast-path benchmark (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>, Apple M4 Pro): 1 MiB <code>WKWebView</code> <code>gouri://</code> fetch hits the <code>1.00 ms</code> <code>performance.now()</code> floor; 4 MiB in-process <code>pkg/protocol</code> routing runs in <code>6.917 &micro;s</code> median.</p>
+        </article>
+
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">3</span>
+            <h3>Defense-in-Depth Security Isolation</h3>
+          </div>
+          <p>Lock down window privileges before adding network or external-content views:</p>
+          <ul>
+            <li><strong>Per-window <code>DisableIPC</code>:</strong> Remove the JS-to-Go bridge completely from untrusted or OAuth/external windows.</li>
+            <li><strong>Fail-closed <code>IPCPolicy</code>:</strong> Define ordered <code>CapabilityRule</code> rules matching window globs, <code>AllowedOrigins</code>, <code>AllowedCommands</code>, <code>DeniedCommands</code>, and <code>DefaultDeny</code>, enforced at both WebView injection and Go <code>Router</code> dispatch.</li>
+            <li><strong>Auto-CSP:</strong> Configure <code>app.security.csp</code> in <code>gouri.conf.json</code> so every <code>gouri://</code> asset response carries a <code>Content-Security-Policy</code> header automatically.</li>
+            <li><strong>Mandatory Minisign Ed25519 updater:</strong> Configure <code>plugins.updater.pubkey</code> (or <code>updater.WithPublicKey</code>) with <code>gouri signer</code> keys (format-compatible with <code>tauri signer</code>). Unsigned updates are refused by default.</li>
+          </ul>
+        </article>
+
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">4</span>
+            <h3>Sub-Second <code>--smoke-test</code> CI &amp; Lock-Free Parallel Worktrees</h3>
+          </div>
+          <p>Wire every PR and coding-agent task to two fast gates: <code>CGO_ENABLED=0 go vet ./... &amp;&amp; CGO_ENABLED=0 go test ./...</code> plus <code>gouri dev --dir . --smoke-test</code> (runs under <code>xvfb-run</code> on Linux CI). Because Go's <code>GOCACHE</code> is content-addressed and lock-free, 20 parallel agent worktrees share one <code>185 MB</code> cache instead of <code>74 GB</code> of Rust <code>target/</code> directories (756-command desktop app, Apple M4 Pro; per-app showcase caches range <code>137.5&ndash;256.1 MiB</code> vs <code>77.6&ndash;148 GiB</code>).</p>
+        </article>
+
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">5</span>
+            <h3>Signed 3-OS Installers &amp; Updater Artifacts</h3>
+          </div>
+          <p>Declare <code>bundle.targets</code> and <code>bundle.createUpdaterArtifacts</code> in <code>gouri.conf.json</code>, then build native packages with <code>gouri build</code>:</p>
+          <ul>
+            <li><strong>macOS:</strong> Stripped <code>.app</code>, inside-out codesigning, Hardened Runtime, Apple notarization, <code>.dmg</code>, and signed <code>.app.tar.gz</code> + <code>latest.json</code>.</li>
+            <li><strong>Windows:</strong> Native GUI <code>.exe</code> with embedded icons/manifest, NSIS <code>-setup.exe</code>, and WiX <code>.msi</code>.</li>
+            <li><strong>Linux:</strong> Stripped ELF binary, pure-Go <code>.deb</code>, and <code>.AppImage</code> (end users need system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> or <code>4.0</code>).</li>
+          </ul>
+        </article>
+      </div>
+
+      <h2>Copy-Paste <code>AGENTS.md</code> / <code>CLAUDE.md</code> Starter for Coding Agents</h2>
+      <p>Drop this block into your new project's <code>AGENTS.md</code> or <code>CLAUDE.md</code> so AI coding agents follow Gouri's Zero-Cgo, security, and verification invariants automatically (or use Gouri's greenfield skill at <code>skills/gouri-desktop-app/SKILL.md</code>):</p>
+<pre><code>## Desktop App Engineering Rules (Gouri Pure Go)
+- Runtime: Gouri v0.4.1 (`CGO_ENABLED=0`, Go 1.25+, `ebitengine/purego` only).
+- NEVER introduce Cgo (`import "C"` or `CGO_ENABLED=1`).
+- Expose backend commands via `router.BindStruct(...)` and stream events via `ipc.Channel[T]`.
+- Keep raw binary payloads off JSON/base64: register bytes in `pkg/ipc.BinaryRegistry`
+  and serve over `gouri://localhost/binary/&lt;id&gt;` (HTTP 206 Range supported).
+- Security defaults: keep `app.security.csp` set in `gouri.conf.json`, set `DisableIPC: true`
+  on untrusted/external windows, enforce fail-closed `IPCPolicy`, and never disable
+  Minisign Ed25519 signature verification in `pkg/plugin/updater`.
+- Verification gate before every commit:
+  1. `CGO_ENABLED=0 go vet ./... &amp;&amp; CGO_ENABLED=0 go test ./...`
+  2. `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./...`
+  3. `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...`
+  4. `gouri dev --dir . --smoke-test` (must emit `"event":"smoke.pass"` and exit 0)</code></pre>
+
+      <h2>When to Pick a Different Stack (Honest Decision Check)</h2>
+      <div class="callout tradeoff">
+        <p><strong>Choose Rust Tauri v2 instead</strong> if you need iOS/Android mobile targets from the same codebase, require <code>3&ndash;6 MiB</code> minimal binaries or Brotli-compressed embedded frontends (e.g., ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> uncompressed <code>go:embed</code>), depend on third-party Rust Tauri plugins, need <code>8&ndash;20 MiB</code> pre-WebKit idle host RSS, or run zero-GC CPU/DSP loops.</p>
+        <p><strong>Choose Wails v2 instead</strong> if your Go team prefers years of Wails production history and community templates and does not mind Cgo/Xcode/gcc toolchains. <strong>Choose Electron instead</strong> if you need one pinned Chromium engine identical on every OS version regardless of bundle size (<code>120&ndash;200+ MiB</code>) or RAM.</p>
+      </div>
+    </div>
+  </main>
+
+  <section class="related-band">
+    <div class="container">
+      <h2>Related Gouri Guides</h2>
+      <div class="related-grid">
+        <a class="related-card" href="../fastest-desktop-framework/">
+          <span class="r-title">Fastest Desktop App Framework &rarr;</span>
+          <span class="r-desc">Measured build, smoke-test, cross-compile, and compute benchmarks across 4 axes.</span>
+        </a>
+        <a class="related-card" href="../lightest-desktop-stack/">
+          <span class="r-title">Lightest Desktop App Stack &rarr;</span>
+          <span class="r-desc">Toolchain weight, 20-worktree GOCACHE vs target/, binary size, and OS WebView RAM.</span>
+        </a>
+        <a class="related-card" href="../migrate-from-tauri/">
+          <span class="r-title">Migrate from Tauri v2 in 10 Minutes &rarr;</span>
+          <span class="r-desc">Already have a Tauri v2 app? Port it to Gouri with 0 lines edited in src/.</span>
+        </a>
+      </div>
+      <div class="cta-strip">
+        <div>
+          <h3>Ready to build your desktop app?</h3>
+          <p>Grab the CLI, inspect the greenfield coding-agent skill, or read the full LLM corpus.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+          <a class="btn btn-secondary" href="../llms.txt">Read llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Gouri &middot; MIT License &middot; Pure Go (<code>CGO_ENABLED=0</code>)</span>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../fastest-desktop-framework/">Fastest</a>
+        <a href="../lightest-desktop-stack/">Lightest</a>
+        <a href="../architecture/">Architecture</a>
+        <a href="../agent-testing/">Agent CI</a>
+        <a href="../ko/">한국어</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="https://github.com/choism4/gouri" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
