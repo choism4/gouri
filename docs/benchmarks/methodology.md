@@ -53,7 +53,7 @@ tradeoffs"):
 | 137.5 MiB vs 95.1 GiB (20 worktrees) | CC Switch showcase (Tier B) | Hybrid: Pure Go shell + domain cdylib — always state this caveat |
 | 256.1 MiB vs 134.5 GiB | OpenPencil showcase (Tier B) | 100% Pure Go |
 | 245.9 MiB vs 77.6 GiB | NeoHtop showcase (Tier B) | 100% Pure Go |
-| 218 MB vs 96–148 GB | ApiArk showcase (Tier B) | Units as originally recorded [VERIFY: confirm GiB/MiB relabeling] |
+| 218 MiB vs 96–148 GiB | ApiArk showcase (Tier B) | 100% Pure Go; binary units (`MiB`/`GiB`, consistent with the `451–695×` ratio and the READMEs/docs site) |
 | 3.440 s clean / 0.240 s incremental / 0.631 s verify | `examples/smoke-app` (Tier A) | **v0.1.0-bootstrap, measured 2026-12-06** — re-measurement on the current release is pending; do not quote as current-version performance |
 
 The showcase rows explain why the disk numbers differ across the README:
