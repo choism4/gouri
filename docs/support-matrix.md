@@ -95,7 +95,7 @@ it does not hide them:
   ship to; there is no bundled, pinned engine like Electron's.
 - **macOS / WKWebView**
   - Web platform features are gated by the user's macOS version.
-    - WKWebView restrictions (media autoplay policies,
+  - WKWebView restrictions (media autoplay policies,
     WebRTC/camera/microphone permission flow, service worker support,
     custom-scheme constraints) apply as on any WKWebView app; a
     gouri-specific tested list has not been documented yet.
@@ -104,22 +104,22 @@ it does not hide them:
     (8–20 MiB before WebKit maps windows). See Benchmarks.
 - **Windows / WebView2**
   - Depends on the separately installed/updated WebView2 runtime (above).
-    - WebView2 restrictions (custom scheme handling, download UI,
+  - WebView2 restrictions (custom scheme handling, download UI,
     permission prompts, print support) apply as on any WebView2 app;
     a gouri-specific tested list has not been documented yet.
 - **Linux / WebKitGTK**
   - Depends on distro-provided GTK3/WebKitGTK versions (above); very old
     distros may ship WebKitGTK too old for modern frontends.
-    - WebKitGTK restrictions apply: hardware-acceleration/DMABUF
+  - WebKitGTK restrictions apply: hardware-acceleration/DMABUF
     renderer issues on some GPU/driver combos, Wayland quirks, and
     media codec availability depending on installed GStreamer
     plugins. Note WebKitGTK cannot play `<video>`/`<audio>` from a
     custom scheme, so gouri serves Linux media through a token-guarded
-    loopback HTTP server (see the security model).
+    loopback HTTP server (see [security-model.md](security-model.md)).
 - **All platforms**
   - No bundled Chromium: if you need pixel-identical rendering everywhere,
     a native-WebView runtime (gouri, Tauri, Wails) is the wrong tool.
-    - DevTools/inspector: on macOS the WebView is inspectable in dev
+  - DevTools/inspector: on macOS the WebView is inspectable in dev
     mode (`setInspectable:`, macOS 13.3+, for Safari remote
     inspection); on Windows DevTools are enabled in the WebView2
     settings; Linux inspector availability is not yet documented.

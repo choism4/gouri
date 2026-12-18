@@ -35,7 +35,7 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 | `app` | Partial | Several exports have no backend command yet (`getIdentifier`, `show`, `hide`, `setDockVisibility`, `supportsMultipleWindows`, `exit`, bundle-type and data-store helpers, per conformance unsupported list) |
 | `menu` / `tray` | Partial | Native menus with checked/enabled state, tray companion; audit full menu API (submenus, predefined items, accelerators) per OS |
 | `path` | Partial | Built-in path plugin; audit coverage of every Tauri path helper |
-| `image` | Partial | Listed as unsupported re-export in the conformance list; format/perf parity not yet audited |
+| `image` | Not yet | Listed as unsupported in `conformance/unsupported.json` (no `plugin:image` backend for `Image` resources in Gouri) |
 | `dpi` | Partial | Logical/physical size & position types; audit scale-factor behavior per OS |
 
 ## Official plugins (`@tauri-apps/plugin-*`)
@@ -57,12 +57,12 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 | `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
 | `plugin-sql` | Partial | Zero-Cgo over Go `database/sql`; the only bundled driver is a built-in in-memory driver (`gouri_memory`) — real databases are bring-your-own `database/sql` driver |
 | `plugin-http` | Partial | Fetch-compatible client with URLPattern scopes; audit streaming/redirect/cookie behavior |
-| `plugin-websocket` | Partial | Built-in client; audit binary/close semantics |
+| `plugin-websocket` | Not yet | No Gouri backend plugin (listed in `conformance/unsupported.json`; imports fail at build time instead of resolving to a stub) |
 | `plugin-upload` | Partial | Upload/download with progress; audit resume/cancel behavior |
 | `plugin-log` | Partial | Built-in log plugin; audit targets/levels parity |
 | `plugin-os` | Partial | Built-in; audit field coverage |
 | `plugin-process` | Partial | Exit/relaunch; audit per-OS relaunch behavior |
-| `plugin-cli` | Partial | `getMatches`-compatible; audit schema coverage |
+| `plugin-cli` | Not yet | No Gouri backend plugin (listed in `conformance/unsupported.json`; imports fail at build time instead of resolving to a stub) |
 | `plugin-notification` (mobile channels etc.) | Not yet | Mobile-only surfaces wait for mobile targets |
 | Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`, `plugin-haptics`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
 | Community plugins (Rust crates) | Not yet | Rust plugin code does not run in gouri; the JS API may be shimmed only if a Go equivalent is written. This is the biggest ecosystem gap vs Tauri today. |
