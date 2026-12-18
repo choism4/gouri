@@ -1,6 +1,5 @@
 //go:build darwin
 
-// Package darwin implements the Zero-Cgo macOS AppKit and WebKit runtime for Gouri.
 package darwin
 
 import (

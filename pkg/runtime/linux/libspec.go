@@ -1,5 +1,3 @@
-// Package linux implements the Zero-Cgo Linux GTK3 and WebKitGTK runtime for Gouri
-// using github.com/ebitengine/purego.
 package linux
 
 import (

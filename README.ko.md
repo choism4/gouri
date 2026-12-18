@@ -1,0 +1,299 @@
+# <img src="docs/assets/logo.png" alt="Gouri Logo" width="56" height="56" align="middle" />&nbsp; Gouri
+
+[English](README.md) · **한국어** · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [공식 웹사이트](https://choism4.github.io/gouri/)
+
+[![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.4.1](https://img.shields.io/badge/version-v0.4.1-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#아키텍처) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
+
+**독립형 순수 Go 데스크톱 앱 프레임워크 (zero cgo 웹뷰) — Rust Tauri 대안 Go 런타임으로 캐시 부담을 100× 이상 줄입니다.** 비대한 `target/` 디렉터리 대신 순수 Go(`CGO_ENABLED=0`)로 네이티브 데스크톱 앱을 배포하세요: 1초 미만의 증분 컴파일 루프, 병렬 워크트리 간 단일 `GOCACHE` 공유, 완전한 Zero-Cgo, `gouri://` 바이너리 스트리밍, 에이전트 네이티브 `--smoke-test` 실 웹뷰 검증까지 기본 제공합니다. 인터랙티브 [Worktree 캐시 & 빌드 계산기](https://choism4.github.io/gouri/)도 직접 확인해 보세요.
+
+![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
+
+Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티브 WebView를 직접 호출합니다: macOS는 [`ebitengine/purego`](https://github.com/ebitengine/purego) 기반 `AppKit`/`WKWebView`, Windows는 순수 Go `syscall` COM vtable 기반 `Win32`/`WebView2`, Linux는 `purego` 기반 `GTK3`/`WebKitGTK`(`4.1`/`4.0`). 외부 Go 모듈 의존성은 단 1개뿐이며 빌드 시 Rust, Xcode, MSVC, MinGW, gcc 컴파일러가 전혀 필요하지 않습니다. Apple M4 Pro(warm `GOCACHE`) 기준 스타터 앱(`examples/smoke-app`, `v0.1.0-bootstrap` · 2026-12-06 측정 · 재측정 예정 — 아래 벤치마크 참조)의 증분 리빌드는 `0.240 s`, 756개 커맨드 앱은 `1.44 s`가 걸리며, `vet` + `test` + 실제 WebView IPC 검증 전체 루프가 1초 이내(macOS `0.960 s`, Windows 라이브 스모크 테스트 `0.80 s`)에 완료됩니다.
+
+> **현재 상태 (`v0.4.1` — `v0.4.0`부터 3-OS Capability 격리, WebView 훅 및 Tauri v2 데스크톱 슈퍼셋 호환 달성):** **macOS**(`arm64` Apple Silicon `WKWebView`), **Windows**(`amd64` `WebView2 158.0.4370.61`), **Linux**(`arm64` Ubuntu `WebKitGTK 4.1`) 실제 하드웨어에서 검증 완료 — 모두 `CGO_ENABLED=0` 순수 Go(`Go stdlib + ebitengine/purego`, 외부 의존성 1개)로 구동되며, 창/오리진별 IPC 권한 격리(`DisableIPC` + `IPCPolicy`), 3-OS 공통 WebView 네비게이션/다운로드/라이프사이클 훅, 자동 CSP 전달, Zero-Cgo 내장 Tauri v2 플러그인을 제공합니다.
+
+---
+
+## 왜 Gouri인가?
+
+![Gouri Hero Demo](docs/assets/demo.gif)
+
+1. **하나의 `GOCACHE`, Rust·C 툴체인 제로.** macOS `AppKit`/`WKWebView`(`purego`), Windows `Win32`/`WebView2`(순수 Go `syscall` COM vtable), Linux `GTK3`/`WebKitGTK`(`purego`)를 `CGO_ENABLED=0`로 바인딩하여 빌드 시 Xcode, MSVC, MinGW, gcc가 전혀 필요 없습니다. 20개의 병렬 에이전트 워크트리가 `74 GB`의 `target/` 디렉터리를 복제하는 대신 `185 MB`짜리 단일 `GOCACHE`를 공유합니다(756-커맨드 데스크톱 앱, Apple M4 Pro 실측; 아래 공개 쇼케이스 수치는 각 앱의 규모에 따라 다르게 측정됩니다).
+2. **실제 WebView 검증을 1초 미만으로.** `gouri dev --smoke-test`는 앱을 컴파일하고 실제 네이티브 WebView(`WKWebView`, `WebView2`, `WebKitGTK`)를 띄운 뒤 JSON IPC, `gouri://` 바이너리 + HTTP 206 Range, 플러그인 동작을 확인하고 구조화된 JSON(`"smoke.pass"`)을 출력한 다음 종료 코드 `0`으로 종료합니다(macOS **0.631 s** [`v0.1.0-bootstrap`, 2026-12-06, 재측정 예정], Windows **0.80 s**).
+3. **`gouri://` 커스텀 스킴 기반 원시 바이너리 스트리밍.** `pkg/ipc.BinaryRegistry`가 네이티브 커스텀 스킴 핸들러(`WKURLSchemeHandler`, `WebView2` `WebResourceRequested`, `WebKitGTK` URI 스킴)를 통해 `[]byte` 페이로드를 JSON/base64 오버헤드 없이 곧장 프런트엔드 `ArrayBuffer`로 스트리밍하며 RFC 7233 HTTP 206 Range도 지원합니다. macOS에서 1 MiB WebView fetch는 `performance.now()` 타이머 하한인 **1.00 ms**에 도달하고, 인프로세스 `pkg/protocol` 라우팅은 4 MiB를 중앙값 **6.917 µs**로 처리합니다.
+4. **Rust Tauri에서 오셨나요? 프런트엔드는 한 줄도 고치지 마세요.** `gouri migrate`가 `tauri.conf.json`, capabilities, Rust `#[tauri::command]` 시그니처를 분석해 `gouri.conf.json`, Go 바인딩, 바로 실행 가능한 `package main` 백엔드를 생성하고, `@gouri-apps/tauri-compat`이 `@tauri-apps/*` API를 호환 심(shim)으로 연결합니다. 웹 UI 재작성 없이 빠르게 마이그레이션할 수 있습니다.
+
+![Gouri Build and Agent Verification Speed](docs/benchmarks/build_speed.svg)
+
+![Gouri Artifact Footprint, Memory, and Binary Protocol](docs/benchmarks/binary_size_and_loop.svg)
+
+---
+
+## 공개 검증 가능 마이그레이션 쇼케이스 (클론 & 직접 검증)
+
+> **공개 MIT 쇼케이스 4종 모두 Gouri `v0.4.0` 업그레이드 완료:** [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)(`160k★`), [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)(`10.4k★`), [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)(`9.6k★`), [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)(`1.3k★`) 모두 **3-OS `CGO_ENABLED=0` 컴파일**(`darwin`, `windows`, `linux`)과 **창별 Capability 경계**(`DisableIPC` + `IPCPolicy`)를 검증했습니다. 각 쇼케이스 표의 빌드 시간과 캐시 용량은 Apple M4 Pro(언스로틀 12코어)에서 해당 앱별로 측정한 수치이며, 756-커맨드 헤드라인 수치나 다른 앱 수치와 동일하지 않습니다.
+
+### CC Switch (`farion1231/cc-switch`, 160k★ MIT — Claude Code / Codex / OpenCode 데스크톱 앱)
+
+> **아키텍처 안내 (선행 고지):** CC Switch는 4개 쇼케이스 중 유일하게 엔드투엔드 100% 순수 Go가 아닌 하이브리드 구성입니다. 데스크톱 셸(WebView, 창, 트레이, 메뉴, 자동 실행, 딥링크, 업데이터, 로그)은 `CGO_ENABLED=0` 순수 Go로 구현했고, 도메인 로직은 Tauri 의존성이 없는 C-ABI `cdylib`로 분리해 `purego.Dlopen`으로 로드합니다(`cdylib`는 1회 빌드 `81.0 s`). 나머지 3개 쇼케이스(`OpenPencil`, `NeoHtop`, `ApiArk`)는 100% 순수 Go입니다. 규모가 큰 네이티브 도메인 코드를 가진 실제 앱이 선택하는 현실적인 Rung 2 하이브리드 마이그레이션 경로를 투명하게 보여드리기 위해 공개하며, 아래 표의 개발 루프 수치는 매일 반복 수정하는 Go 데스크톱 셸 기준입니다.
+
+[`farion1231/cc-switch`](https://github.com/farion1231/cc-switch)(Rust `433k` LOC, `373`개 Tauri 커맨드)를 Gouri의 **Rung 2 하이브리드 아키텍처**(`WKWebView`/`window`/`webview.setZoom`/`tray`/`menu`/`autostart`/`deep-link`/`updater`/`log`를 담당하는 100% 순수 Go `CGO_ENABLED=0` 데스크톱 셸 + `purego.Dlopen`으로 로드하는 Zero-Tauri/Zero-WRY/Zero-TAO/Zero-WebKit C-ABI 도메인 `cdylib`)로 [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)(`v0.4.0` 업그레이드 완료)에 포팅했으며, **`src/` 및 `src-tauri/` 0줄 수정**과 **373/373 커맨드 이식**을 완료했습니다(`v0.4.0` 기준 3-OS `CGO_ENABLED=0` 컴파일 및 창별 Capability 경계 검증 완료):
+
+![CC Switch running live on macOS WKWebView with Gouri](docs/assets/cc-switch-gouri-live.png)
+
+| 지표 (Apple M4 Pro, 언스로틀 12코어) | Rust Tauri v2 (`src-tauri/`) | Gouri Go 셸 (`CGO_ENABLED=0`) | 차이 |
+| --- | ---: | ---: | --- |
+| 클린 릴리즈 빌드 (Go 셸; 1회성 Zero-Tauri `cdylib`: `81.0 s`) | `175.97 s` | **`3.55 s`** | **`49.6×` 빠름** |
+| 클린 디버그 빌드 | `96.53 s` | **`3.74 s`** | **`25.8×` 빠름** |
+| 1줄 수정 증분 리빌드 (3회 중앙값) | `20.59 s` | **`0.445 s`** | **`46.3×` 빠름** |
+| 20-워크트리 캐시 (`20 × target/` vs 공유 `GOCACHE`) | `95.1 GiB` | **`137.5 MiB`** | **`708×` 디스크 절감** |
+| 합산 릴리즈 아티팩트 (`49 MB` vs `17 MB` Go + `27 MB` `cdylib`) | `49 MB` | **`44 MB`** | 합산 `-5 MB` |
+| 커맨드 & UI 호환성 | `373` 커맨드 | **`373/373` 포팅 · `src/` 수정 `0`** | UI 재작성 제로 |
+
+### OpenPencil (`open-pencil/open-pencil`, 10.4k★ MIT 오픈소스 Figma 대안)
+
+[`open-pencil/open-pencil`](https://github.com/open-pencil/open-pencil)(57개 macOS Tauri 커맨드, Vue + CanvasKit WebGL/WASM 디자인 에디터)을 100% 순수 Go(`CGO_ENABLED=0`)로 [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)(`v0.4.0` 업그레이드, 3-OS `CGO_ENABLED=0` 컴파일 및 창별 Capability 경계 검증 완료)에 마이그레이션했습니다. **`src/` 0줄 수정**으로 **57/57 커맨드 포팅**(`pkg/plugin/menu` 네이티브 메뉴, `pkg/plugin/updater` Minisign 업데이터, macOS 시스템 폰트 522종, `.fig` zstd 압축, 바이너리 IPC 채널 포함):
+
+![OpenPencil running live on macOS WKWebView with Pure Go Gouri](docs/assets/open-pencil-gouri-live.png)
+
+| 지표 (Apple M4 Pro, 언스로틀 12코어) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | 차이 |
+| --- | ---: | ---: | --- |
+| 클린 릴리즈 빌드 (strip 적용) | `236.87 s` | **`4.01 s`** | **`59.1×` 빠름** |
+| 클린 디버그 빌드 | `56.66 s` | **`4.20 s`** | **`13.5×` 빠름** |
+| 1줄 수정 증분 리빌드 | `3.32 s` | **`0.54 s`** | **`6.1×` 빠름** |
+| 20-워크트리 캐시 (`20 × target/` vs 공유 `GOCACHE`) | `134.5 GiB` | **`256.1 MiB`** | **`538×` 디스크 절감** |
+| strip 적용 릴리즈 바이너리 | `12.65 MiB` | **`8.11 MiB`** | **`1.56×` 경량** |
+| 커맨드 & UI 호환성 | `57` 커맨드 | **`57/57` 포팅 · `src/` 수정 `0`** | UI 재작성 제로 |
+
+### NeoHtop (`Abdenasser/neohtop`, 9.6k★ MIT Tauri v2 앱)
+
+[`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop)(18개 Tauri 커맨드, SvelteKit + 실시간 CPU/메모리/GPU/프로세스 모니터링)을 100% 순수 Go(`CGO_ENABLED=0`)로 [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)(`v0.4.0` 업그레이드, 3-OS `CGO_ENABLED=0` 컴파일 및 창별 Capability 경계 검증 완료)에 마이그레이션했습니다. **`src/` 0줄 수정**으로 **18/18 커맨드 포팅**(Mach/libproc 텔레메트리, IOKit Apple Silicon GPU 통계, `NSWorkspace` 네이티브 앱 아이콘, `NSStatusBar` 트레이 컴패니언 포함):
+
+![NeoHtop running live on macOS WKWebView with Pure Go Gouri](docs/assets/neohtop-gouri-live.png)
+
+| 지표 (Apple M4 Pro, 언스로틀 12코어) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | 차이 |
+| --- | ---: | ---: | --- |
+| 클린 릴리즈 빌드 (strip 적용) | `99.47 s` | **`4.10 s`** | **`24.3×` 빠름** |
+| 클린 디버그 빌드 | `37.36 s` | **`4.36 s`** | **`8.6×` 빠름** |
+| 1줄 수정 증분 리빌드 | `5.54 s` | **`0.39 s`** | **`14.3×` 빠름** |
+| 20-워크트리 캐시 (`20 × target/` vs 공유 `GOCACHE`) | `77.6 GiB` | **`245.9 MiB`** | **`323×` 디스크 절감** |
+| 커맨드 & UI 호환성 | `18` 커맨드 | **`18/18` 포팅 · `src/` 수정 `0`** | UI 재작성 제로 |
+
+### ApiArk (`berbicanes/apiark`, 1.3k★ MIT Tauri v2 앱)
+
+[`berbicanes/apiark`](https://github.com/berbicanes/apiark)(117개 Tauri 커맨드, Rust 16,745 LOC, React 19 + Monaco Editor) 역시 100% 순수 Go(`CGO_ENABLED=0`)로 [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)(`v0.4.0` 업그레이드, 3-OS `CGO_ENABLED=0` 컴파일 및 창별 Capability 경계 검증 완료)에 마이그레이션했습니다. **`apps/desktop/src/` 0줄 수정**으로 **117/117 커맨드 포팅**:
+
+![ApiArk running on Pure Go Gouri WKWebView](docs/assets/apiark-gouri-live.png)
+
+| 지표 (Apple M4 Pro, 언스로틀 12코어) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | 차이 |
+| --- | ---: | ---: | --- |
+| 클린 릴리즈 빌드 (strip 적용) | `173.88 s` | **`10.07 s`** | **`17.3×` 빠름** |
+| 클린 디버그 빌드 | `48.02 s` | **`9.79 s`** | **`4.9×` 빠름** |
+| 1줄 수정 증분 리빌드 | `4.57 s` | **`1.30 s`** | **`3.5×` 빠름** |
+| 20-워크트리 캐시 (`20 × target/` vs 공유 `GOCACHE`) | `96–148 GiB` | **`218 MiB`** | **`451–695×` 디스크 절감** |
+| 커맨드 & UI 호환성 | `117` 커맨드 | **`117/117` 포팅 · `apps/desktop/src/` 수정 `0`** | UI 재작성 제로 |
+
+> **공개 MIT 쇼케이스 4종 모두 `v0.4.0` 검증 완료:** CC Switch(`160k★`), OpenPencil(`10.4k★`), NeoHtop(`9.6k★`), ApiArk(`1.3k★`) 모두 Gouri `v0.4.0`으로 업그레이드되었으며 **3-OS `CGO_ENABLED=0` 컴파일**(`darwin`, `windows`, `linux`)과 **창별 Capability 경계**(`DisableIPC` + `IPCPolicy`)를 검증했습니다. 위 빌드 및 캐시 수치는 모두 Apple M4 Pro 실측 기준입니다.
+
+---
+
+## Wails v2, Rust Tauri v2, Electron과의 비교
+
+| 비교 항목 | Gouri (순수 Go / Zero-Cgo) | Wails v2 (Go + Cgo) | Rust Tauri v2 | Electron |
+| --- | --- | --- | --- | --- |
+| **Cgo / 네이티브 컴파일러 필요 여부** | **불필요** (`CGO_ENABLED=0` — Xcode/MSVC/MinGW/gcc 불필요) | 필요 (Cgo + Xcode / gcc / MinGW) | 필요 (Rust + Cargo + C 링커) | 불필요 (Node + Chromium) |
+| **공유 빌드 캐시 (20 워크트리, 756-커맨드 앱, Apple M4 Pro)** | **`185 MB`** 공유 `GOCACHE` | 공유 Go + Cgo 캐시 (약 300–600 MB, 참고 범위) | **`~74 GB`** (워크트리별 `target/`) | 워크트리별 `node_modules` |
+| **클린 빌드 (스타터 `examples/smoke-app`)** | **`3.44 s`** (빈 `GOCACHE`, `v0.1.0-bootstrap`, 2026-12-06, 재측정 예정) | `5–15 s` (Cgo + 헤더) | `45–180 s` (`cargo tauri build`) | `10–45 s` (번들러) |
+| **개발 리로드 (1줄 수정)** | **`0.24 s`** 스타터(`v0.1.0-bootstrap`) · **`1.44 s`** (756-커맨드) | `1–4 s` (Cgo 재링크) | `2–12 s` 스타터 · `44–53 s` (756-커맨드) | `0.5–3 s` (JS 리빌드) |
+| **런타임 코어** | **`Go stdlib + ebitengine/purego`** (외부 의존성 `1`개, 3-OS Zero-Cgo) | Go + Cgo 네이티브 OS 바인딩 | Rust `wry` / `tao` 런타임 | Chromium + Node.js 런타임 |
+| **스타터 번들 크기 (macOS `.app`)** | **`7.50 MiB`** strip `.app` (`v0.1.0-bootstrap`, 2026-12-06, 재측정 예정) | `8–15 MiB` | `3–10 MiB` | `120–200+ MiB` |
+| **내장 에이전트 `--smoke-test`** | **지원** (macOS `0.63 s` [`v0.1.0-bootstrap`] · Windows `0.80 s` · Linux `xvfb-run`) | 미내장 (외부 WebDriver) | 미내장 (`tauri-driver` / WebDriver) | 미내장 (Playwright 등 외부 도구) |
+| **Tauri v2 프런트엔드 호환성** | **지원** (`@tauri-apps/api` + 공식 플러그인 심, `src/` 0줄 수정) | 미지원 (Wails JS 런타임) | 네이티브 (`@tauri-apps/api`) | 미지원 (Electron preload/IPC) |
+| **데스크톱 & 플러그인 호환성 (`v0.4.0`부터; 현재 `v0.4.1`)** | **데스크톱 풀 슈퍼셋** (창/오리진별 `IPCPolicy` + `DisableIPC`, 자동 CSP, 3-OS `OnNavigation`/`UserAgent`/`OnPageLoad`/`OnDownload`, 창 간 `event.emit()`, `opener`, `tray`, `menu` 체크마크, `vibrancy`, 단축키, `autostart`, `window-state`, `deep-link`, `updater`, `fs` watch, `sql`, `os`, 실제 3-OS `clipboard`/`shell`/`notification`, `single-instance`, `ipc.Channel`, Hardened Runtime/공증/DMG) | 핵심 데스크톱 + 메뉴/다이얼로그 | 공식 + 커뮤니티 플러그인 생태계 | 데스크톱 전반 + Node 생태계 |
+| **크로스 플랫폼 런타임 (`v0.4.0`부터; 현재 `v0.4.1`)** | **macOS, Windows, Linux** (3-OS 실기 검증 완료, `CGO_ENABLED=0`) | 성숙 (macOS, Windows, Linux) | 성숙 (macOS, Windows, Linux, iOS, Android) | 성숙 (macOS, Windows, Linux) |
+
+> **솔직한 트레이드오프:** Rust Tauri v2와 Wails v2는 수년간의 프로덕션 검증과 더 넓은 서드파티 플러그인 생태계를 갖추고 있으며, Tauri v2는 iOS/Android 모바일까지 지원합니다. Gouri `v0.4.1`(`v0.4.0`부터 데스크톱 기능 동등성 달성)은 C/C++ 빌드 툴체인 없이 `CGO_ENABLED=0`로 macOS(`WKWebView`), Windows(`WebView2`), Linux(`WebKitGTK 4.1`) 실기 검증 백엔드와 창/오리진별 IPC 권한 격리, 3-OS WebView 훅, 내장 Tauri v2 데스크톱 플러그인을 제공합니다. Zero-Cgo 빌드, 1초 미만 컴파일/검증 루프, 병렬 에이전트 워크트리의 단일 `GOCACHE` 공유, 또는 Tauri v2에서의 순수 Go 마이그레이션 경로가 필요하다면 Gouri가 최적입니다.
+
+### 새 기능 및 Tauri v2 데스크톱 슈퍼셋 호환 (`v0.4.0`부터; 현재 릴리즈 `v0.4.1`, 전체 `CGO_ENABLED=0`)
+
+모든 내장 데스크톱 프리미티브는 `CGO_ENABLED=0`로 컴파일되며 대응하는 `@gouri-apps/tauri-compat` JS/TS 바인딩을 함께 제공합니다(마이그레이션한 `src/` 수정 `0`줄):
+
+- **창/오리진별 IPC 권한 격리(`DisableIPC` + `IPCPolicy`) 및 자동 CSP:** `WindowOptions.DisableIPC`와 fail-closed `IPCPolicy`(`DisableIPCWindows`, `Windows`·`AllowedOrigins`·`AllowedCommands`·`DeniedCommands`·`DefaultDeny`를 매칭하는 `CapabilityRule`)를 WebView 브리지 주입과 `Router` 디스패치 양쪽에서 강제해 외부/비신뢰 창을 격리하며, `gouri://` 에셋 응답에 `app.security.csp` 기반 `Content-Security-Policy` 헤더를 자동 주입합니다.
+- **3-OS 공통 WebView 훅 & 동기 닫기 가드:** `WKWebView`, `WebView2`, `WebKitGTK` 전반에서 일관된 `OnNavigation`, `UserAgent`(앱/창 단위), `OnPageLoad`(`started`/`finished`/`failed`), `OnDownload`(가로채기 + 커스텀 `DestinationPath` + 완료 콜백)를 제공하며, 동기 `onCloseRequested`의 `preventDefault()`를 `OnWindowCloseRequested`에 연결하고 `plugin:event|*` 기반 창 간 `event.emit()` / `emitTo()` 브로드캐스트를 지원합니다.
+- **선언적 `WindowOptions`, Vibrancy 및 메뉴 체크마크:** 선언적 `WindowOptions`(`Vibrancy`, `TrafficLightPosition`, `Decorations`, `Shadow`, `Maximizable`, `Minimizable`, `Center`, `Theme`, `AlwaysOnTop`, `SkipTaskbar`, `TitleBarStyle`, `HiddenTitle`, `Transparent`, `UserAgent`, `DisableIPC`), `MenuItem.Checked` / `Enabled` 상태, `OnExitRequested` / `OnOpenURLs` / `OnReopen`, 네이티브 `tauri://drag-drop`, `plugin:window|*` 제어를 제공합니다.
+- **실제 3-OS 데스크톱 플러그인(`@tauri-apps/plugin-opener`, 클립보드, 셸, 알림):** 스킴 검증이 포함된 Zero-Cgo `@tauri-apps/plugin-opener`(`openUrl`, `openPath`, `revealItemInDir`), 실제 3-OS `clipboard`(`NSPasteboard`, Win32 `user32.dll` Unicode 클립보드, Linux Wayland `wl-copy`/`wl-paste` 및 X11 `xclip`/`xsel`), `shell`(`open`, `ShellExecuteW`, `xdg-open`), `notification`(macOS 네이티브, Windows PowerShell Toast, Linux `notify-send` / `gdbus` `org.freedesktop.Notifications`)과 함께 `tray`, `menu`, `global-shortcut`, `autostart`, `window-state`, `deep-link`, `os`, `log`, `single-instance`를 기본 내장합니다.
+- **스토리지, 파일 감시, 스트리밍 & 자동 업데이트:** 타입 안전 `ipc.Channel<T>` 스트리밍, 원시 `gouri://` 바이너리 + RFC 7233 HTTP 206 Range 스트리밍, 스코프 제한 및 재귀/디바운스/즉시 감시(`watch`, `watchImmediate`, `unwatch`)를 갖춘 `plugin:fs`, `database/sql` 기반 Zero-Cgo `plugin:sql`, Minisign Ed25519 검증 `plugin:updater`, `bundle.targets` 기반 `gouri build` 인스톨러(`.dmg`, 순수 Go `.deb`, `.AppImage`, NSIS `-setup.exe`, WiX `.msi` — 각 OS CI에서 설치 및 제거까지 실증), 업데이터 아티팩트(`bundle.createUpdaterArtifacts`: 서명된 `.app.tar.gz` 또는 인스톨러, `.sig`, `latest.json` — CI에서 `tauri-plugin-updater` 자체 코드로 검증), `tauri signer`와 호환되는 `gouri signer` 키 도구, macOS Hardened Runtime 서명·공증·DMG 패키징을 지원합니다.
+  - **업데이터 서명 검증은 필수입니다.** `tauri-plugin-updater`와 마찬가지로 `pkg/plugin/updater`는 Minisign 공개 키(`plugins.updater.pubkey` 또는 `updater.WithPublicKey`)가 설정되지 않으면 업데이트 다운로드를 거부합니다. `updater.WithoutSignatureVerification()`은 인스톨러가 자체적으로 무결성을 검증하는 임베딩 환경만을 위한 명시적 **unsafe** 옵트인이며, 그렇지 않은 경우 업데이트 엔드포인트를 장악한 공격자가 임의 코드를 배포할 수 있으므로 설정 시 시작 로그에 경고를 출력합니다.
+
+---
+
+## 30초 퀵스타트
+
+macOS, Windows, Linux에서 Go 1.25+만 설치하면 바로 시작할 수 있습니다. 빌드 시 Xcode, MSVC, MinGW, gcc 컴파일러가 필요 없습니다(Linux는 런타임에 시스템 `libgtk-3`와 `libwebkit2gtk-4.1`/`4.0`을 동적 로드하며, Windows는 Microsoft Edge WebView2를 동적 로드합니다).
+
+### 1. `gouri` 설치
+
+```sh
+# Homebrew (macOS)
+brew install choism4/tap/gouri
+
+# 원라인 인스톨러 (macOS arm64, Linux amd64/arm64 사전 빌드 바이너리 + go install 폴백)
+curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
+
+# 또는 macOS, Windows, Linux에서 Go로 직접 Zero-Cgo 설치
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1
+```
+
+또는 로컬 클론에서 바로 실행할 수 있습니다:
+
+```sh
+git clone https://github.com/choism4/gouri
+cd gouri
+```
+
+### 2. 앱 생성, 검증 및 패키징
+
+```sh
+# 독립형 순수 Go 데스크톱 앱 스캐폴딩
+gouri init my-app
+
+# 빌드 + 실제 네이티브 WebView 부팅 + IPC 스모크 체크 (warm 기준 1초 미만)
+gouri dev --dir ./my-app --smoke-test
+
+# 파일 변경 감시 리빌드와 함께 라이브 창 실행
+gouri dev --dir ./my-app
+
+# strip 적용 네이티브 번들 패키징 (macOS .app, 아이콘/버전/매니페스트 포함 Windows GUI .exe, Linux ELF + .desktop)
+gouri build --dir ./my-app
+```
+
+### 3. Rust Tauri에서 마이그레이션하기
+
+```sh
+# gouri-backend/ (main.go, go.mod, gouri.conf.json, Go 바인딩) + .gouri/tauri-compat/ 생성
+gouri migrate ./your-tauri-app
+
+# 자율 마이그레이션용 내장 코딩 에이전트 스킬 설치
+gouri skill install
+# 이후 코딩 에이전트에서 실행: /tauri-to-gouri ./your-tauri-app
+```
+
+`gouri migrate`는 `tauri.conf.json` 또는 `tauri.conf.json5`와 `tauri.<platform>.conf.json` 오버레이를 읽고, Gouri가 구현하지 않은 모든 Tauri 설정 키에 대해 경고를 출력합니다. `gouri dev`와 `gouri build`는 마이그레이션된 `beforeDevCommand`/`beforeBuildCommand`를 실행하며(`tauri dev`처럼 `devUrl` 대기 지원) `--config <json|file>` 병합 패치도 받습니다.
+
+프런트엔드 별칭을 수동 연결할 때는 `vite.config.ts`와 `tsconfig.json`에서 `@tauri-apps/api`, `@tauri-apps/api/core`, `@tauri-apps/api/event`, `@tauri-apps/plugin-opener`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs`, `@tauri-apps/plugin-clipboard-manager`를 `./.gouri/tauri-compat`으로 연결한 뒤 `gouri dev --dir ./gouri-backend --smoke-test`와 `gouri build --dir ./gouri-backend`를 실행하세요.
+
+### 4. 검증 게이트 (레포 체크아웃)
+
+```sh
+# Gate 1: Zero-Cgo 검사 + interfaces.sha256 체크섬 잠금 + go vet + go test ./... (0.329 s)
+bash scripts/gate1.sh
+
+# Gate 2: ./examples/smoke-app 빌드 + 헤드리스 WKWebView --smoke-test (0.631 s)
+bash scripts/gate2.sh
+
+# Gate 3: 라이브 창 --hold 3s + System Events + screencapture 검증
+bash scripts/gate3.sh
+```
+
+---
+
+## 벤치마크와 솔직한 트레이드오프
+
+단위 기준: 원본 측정이 이진 단위인 항목은 `MiB`/`GiB`로 표기하고, 756-커맨드 헤드라인 캐시 수치는 최초 측정 방식 그대로 십진 `MB`/`GB`로 표기합니다. 아래 모든 수치에는 대상 앱, 측정 머신, 측정 버전 또는 날짜를 함께 명시합니다.
+
+### 1. 실전 756-커맨드 데스크톱 앱
+
+Apple M4 Pro에서 동일한 756-커맨드 데스크톱 앱을 Rust Tauri v2와 순수 Go Gouri(Go 1.26, `CGO_ENABLED=0`)로 나란히 측정:
+
+| 지표 | Rust Tauri v2 | Gouri (순수 Go) | 차이 |
+| --- | --- | --- | --- |
+| 빌드 캐시 (20 워크트리) | `74 GB` (`~3.7 GB × 20`) | **`185 MB`** 공유 `GOCACHE` | **`400×` 절감** |
+| 클린 빌드 | `147–572 s` *(opt-level 0/1)* | **`4.60 s`** *(3회 중앙값)* | **`32–124×` 빠름** |
+| 개발 리로드 (1줄 수정) | `44–53 s` *(증분)* | **`1.44 s`** *(3회 중앙값)* | **`31–37×` 빠름** |
+
+### 2. 최소 스타터 앱 (`examples/smoke-app`)
+
+Apple M4 Pro(12코어, 24 GiB RAM, macOS `arm64`, `go1.26.0`, `CGO_ENABLED=0`)에서 Gouri **`v0.1.0-bootstrap`(2026-12-06 측정)** 기준으로 측정해 [`docs/benchmarks/results.json`](docs/benchmarks/results.json)에 기록한 수치입니다. 이 스타터 수치는 현재 `v0.4.1` 릴리즈 이전 측정값이며 **재측정 예정(pending re-measurement)** 이므로 인용하는 모든 곳에 측정 버전을 명시합니다. Tauri와 Electron 열은 동일 머신 실측이 아닌 공개 참고 범위입니다.
+
+| 지표 | Gouri `v0.1.0-bootstrap` (2026-12-06 측정 · 재측정 예정) | Tauri v2 (참고 범위) | Electron (참고 범위) |
+| --- | --- | --- | --- |
+| 클린 빌드 | **3.440 s** (빈 `GOCACHE`, `-s -w`) | 45–180 s (`cargo tauri build`) | 10–45 s (번들러) |
+| 증분 빌드 (1줄 수정) | **0.240 s** (warm `GOCACHE`) | 2–12 s (`rustc` 증분 + 링크) | 0.5–3 s (JS 리빌드) |
+| 검증 루프 (컴파일 + WebView + IPC) | **0.631 s** (`Gate 2`) / **0.960 s** (`Gate 1+2`) | 5–20 s | 3–12 s |
+| strip 적용 `.app` 번들 | **7.50 MiB** (`7,862,472` B) | **3–10 MiB** | 120–200+ MiB |
+| 호스트 프로세스 RSS (macOS) | **115.03 MiB** *(인프로세스 AppKit/WebKit)* | **8–20 MiB** | 150–300+ MiB |
+| 런타임 코어 | **`Go stdlib + ebitengine/purego`** (외부 의존성 `1`개) | Rust `wry` + `tao` | Chromium + Node.js |
+| 1 MiB `gouri://` fetch (`WKWebView`) | **1.00 ms** (`ArrayBuffer`) | — | — |
+| 4 MiB `pkg/protocol` 라우터 | **6.917 µs** 중앙값 | — | — |
+| 크로스 컴파일 (`CGO_ENABLED=0`) | `linux/amd64` **93.8 ms** · `windows/amd64` **96.8 ms** | 타깃 링커/SDK 필요 | 타깃 패키저 필요 |
+
+`gouri build`의 strip 적용 `.app` 패키징 시간은 내부 빌드 **206 ms**(전체 벽시계 시간 **233.4 ms**, `v0.1.0-bootstrap` · 2026-12-06 측정 · 재측정 예정)입니다.
+
+### 로컬에서 직접 재현 (< 10초)
+
+클린 빌드 시간, 1줄 증분 리빌드, `GOCACHE` 크기, strip 적용 바이너리 및 `.app` 번들 크기, `gouri dev --smoke-test` 실행 시간, `CGO_ENABLED=0` 크로스 컴파일 시간(`linux/amd64`, `windows/amd64`)을 본인 머신에서 바로 검증할 수 있습니다:
+
+```sh
+git clone https://github.com/choism4/gouri && cd gouri
+bash benchmarks/repro/bench.sh
+```
+
+결과는 Markdown 표로 출력되며 `benchmarks/repro/last_run.json`(gitignore 대상)에 저장됩니다.
+
+### 현재 Rust Tauri v2와 Wails v2가 앞서는 영역
+
+1. **모바일 타깃 & 생태계 성숙도 (Tauri v2 / Wails v2).** Tauri v2는 데스크톱과 함께 iOS·Android 모바일까지 지원하며, Tauri v2와 Wails v2 모두 수년간의 프로덕션 실적과 폭넓은 커뮤니티 플러그인 생태계를 보유하고 있습니다.
+2. **더 작은 최소 바이너리 크기 (Tauri).** 최소 구성 Tauri v2 앱은 보통 **3–6 MiB** 수준이며, Gouri의 strip 적용 macOS `.app`은 Go 런타임·GC·리플렉션 메타데이터 때문에 **7.50 MiB**(`v0.1.0-bootstrap`, 2026-12-06, 재측정 예정)입니다.
+3. **더 낮은 유휴 호스트 RSS (Tauri).** WebKit이 창을 매핑하기 전 Rust 백엔드 RSS는 **8–20 MiB**입니다. 반면 Gouri의 macOS 호스트 프로세스는 `WKWebView` 부팅 및 1 MiB 전송 후 **115.03 MiB** RSS를 기록합니다(Cocoa/AppKit/WebKit 프레임워크와 백킹 스토어가 Go 힙과 같은 프로세스 내에 상주).
+4. **Zero-GC CPU 집약적 Rust 플러그인 & 빡빡한 P99 루프 (Tauri).** 무거운 수치 연산, DSP, 코덱 루프에서는 GC 정지가 없는 LLVM 네이티브 코드가 보통 **2–5×** 앞섭니다.
+
+---
+
+## 아키텍처
+
+```text
+gouri/
+├── cmd/gouri/                    # CLI: init, dev (--smoke-test / watch), build, migrate, signer, skill
+├── pkg/
+│   ├── core/                     # 잠금 핵심 계약(interfaces.go + interfaces.sha256) 및 설정
+│   ├── runtime/                  # 플랫폼 중립 App 팩토리 및 메인 스레드 디스패처
+│   │   ├── darwin/               # 순수 Go macOS AppKit & WKWebView 런타임 (purego + objc/)
+│   │   ├── windows/              # 순수 Go Windows Win32 & WebView2 런타임 (syscall COM vtables)
+│   │   └── linux/                # 순수 Go Linux GTK3 & WebKitGTK 4.1/4.0 런타임 (purego)
+│   ├── ipc/                      # Router, IPCPolicy 권한 격리, BindStruct 리플렉션, Channel<T>, BinaryRegistry, bridge.js, .d.ts 생성
+│   ├── protocol/                 # gouri:// 커스텀 스킴 라우터, 자동 CSP 전달, FSAssetProvider, DevProxyProvider
+│   ├── plugin/                   # Zero-Cgo 플러그인: window, event, opener, fs (+watch), sql, dialog, clipboard, shell, path, app, process, os, tray, menu, global-shortcut, autostart, window-state, deep-link, notification, single-instance, updater
+│   ├── minisign/                 # tauri signer 호환 순수 Go Minisign Ed25519 키 및 서명
+│   └── migrate/                  # Tauri v2 설정, capability, Rust 커맨드 스캐너/Go 코드 생성기
+├── js/
+│   ├── @gouri-apps/api/          # 네이티브 Gouri JS/TS IPC, 이벤트, 바이너리 SDK
+│   └── @gouri-apps/tauri-compat/ # 드롭인 @tauri-apps/* 호환 심
+├── examples/smoke-app/           # 엔드투엔드 순수 Go 레퍼런스 앱 (macOS, Windows, Linux)
+├── skills/                       # 내장 tauri-to-gouri 및 gouri-maintainer 에이전트 스킬
+└── scripts/                      # gate1.sh, gate2.sh, gate3.sh, install.sh, benchmark/run.sh
+```
+
+| 대상 플랫폼 | 컴파일 (`CGO_ENABLED=0`) | 네이티브 런타임 (`v0.4.0`부터; 현재 `v0.4.1`) |
+| --- | --- | --- |
+| macOS (`arm64` Apple Silicon) | 검증 완료 (`3.440 s` 클린 / `0.240 s` 증분, 스타터 `v0.1.0-bootstrap`, 2026-12-06, 재측정 예정) | **실제 하드웨어 검증 완료** (`AppKit` + `WKWebView` via `purego`) |
+| Windows (`amd64`, `arm64`) | 검증 완료 (MSVC/MinGW 불필요) | **실제 하드웨어 검증 완료** (`Win32` + `WebView2 158` via 순수 Go `syscall` COM; `0.80 s` 스모크 테스트) |
+| Linux (`amd64`, `arm64`) | 검증 완료 (gcc/`pkg-config` 불필요) | **실제 하드웨어 검증 완료** (`GTK3` + `WebKitGTK 4.1`/`4.0` via `purego`; HTTP 206 Range 검증 완료) |
+
+---
+
+## 기여 및 보안
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md) 및 [인터랙티브 랜딩 페이지](https://choism4.github.io/gouri/)를 참고하세요. [`scripts/gate1.sh`](scripts/gate1.sh)와 [`skills/gouri-maintainer/SKILL.md`](skills/gouri-maintainer/SKILL.md)는 다음 네 가지 불변 규칙을 강제합니다:
+
+1. **Zero Cgo (`CGO_ENABLED=0`).** `import "C"`나 네이티브 C/C++ 빌드 의존성을 금지합니다.
+2. **핵심 계약 잠금.** [`pkg/core/interfaces.go`](pkg/core/interfaces.go)는 항상 [`pkg/core/interfaces.sha256`](pkg/core/interfaces.sha256)과 일치해야 합니다.
+3. **바이너리 페이로드는 JSON 제외.** 원시 바이트는 `pkg/ipc.BinaryRegistry`와 `gouri://*/binary/*`로만 전송합니다.
+4. **코어 플러그인 최소화.** 내장 플러그인은 OS 프리미티브에 집중하고, 도메인 로직은 `BindStruct` 서비스나 외부 `plugin.Plugin` 패키지로 분리합니다.
+
+---
+
+## Star 히스토리
+
+[![Star History Chart](https://api.star-history.com/svg?repos=choism4/gouri&type=Date)](https://www.star-history.com/#choism4/gouri&Date)
+
+Gouri가 디스크 공간이나 빌드 시간을 아껴주었다면 [GitHub](https://github.com/choism4/gouri)에서 ⭐로 응원해 주세요!
