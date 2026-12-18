@@ -8,6 +8,9 @@
   <title>Gouri — Pure Go Desktop Runtime (Zero Cgo) | Tauri Alt</title>
   <meta name="description" content="Gouri v0.4.1 is a Pure Go (CGO_ENABLED=0) desktop runtime for macOS, Windows, and Linux with shared GOCACHE, Tauri v2 compat, and sub-second --smoke-test." />
   <link rel="canonical" href="https://choism4.github.io/gouri/" />
+  <link rel="alternate" hreflang="en" href="https://choism4.github.io/gouri/" />
+  <link rel="alternate" hreflang="ko" href="https://choism4.github.io/gouri/ko/" />
+  <link rel="alternate" hreflang="x-default" href="https://choism4.github.io/gouri/" />
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
   <link rel="alternate icon" type="image/png" href="assets/logo.png" />
   <link rel="alternate" type="text/plain" href="llms.txt" title="LLMs.txt" />
@@ -1434,9 +1437,10 @@
       <div class="nav-links">
         <a href="#calculator">Calculator</a>
         <a href="#benchmarks">Benchmarks</a>
+        <a href="desktop-app-plan/">Quickstart Plan</a>
         <a href="compare/tauri/">Compare</a>
         <a href="migrate-from-tauri/">Migrate</a>
-        <a href="architecture/">Architecture</a>
+        <a href="ko/">한국어</a>
         <a href="faq/">FAQ</a>
       </div>
       <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">
@@ -1949,6 +1953,26 @@
           <p>Deep-dive technical guides covering framework comparisons, Tauri v2 migration, Zero-Cgo internals, AI agent CI loops, and 15 developer Q&amp;As.</p>
         </div>
         <div class="hub-grid">
+          <a class="hub-card" href="fastest-desktop-framework/">
+            <span class="hub-tag">Speed Guide</span>
+            <h3>Fastest Desktop App Framework</h3>
+            <p>4-axis speed breakdown: clean/incremental builds, <code>--smoke-test</code>, zero-Cgo cross-compile, and where Rust wins.</p>
+          </a>
+          <a class="hub-card" href="lightest-desktop-stack/">
+            <span class="hub-tag">Footprint Guide</span>
+            <h3>Lightest Desktop App Stack</h3>
+            <p>Zero-Cgo toolchain weight, 20-worktree <code>GOCACHE</code> vs <code>target/</code>, binary size, and OS WebView RAM.</p>
+          </a>
+          <a class="hub-card" href="desktop-app-plan/">
+            <span class="hub-tag">60s Quickstart</span>
+            <h3>Desktop App Architecture Plan</h3>
+            <p>3-command scaffold, 5-phase production blueprint, security defaults, and copy-paste <code>AGENTS.md</code> starter.</p>
+          </a>
+          <a class="hub-card" href="ko/">
+            <span class="hub-tag">한국어 허브</span>
+            <h3>Gouri 한국어 가이드</h3>
+            <p>데스크톱 앱 60초 퀵스타트, 가장 빠른 프레임워크·가장 가벼운 스택 비교, 5단계 개발 플랜.</p>
+          </a>
           <a class="hub-card" href="compare/tauri/">
             <span class="hub-tag">Compare</span>
             <h3>Gouri vs Rust Tauri v2</h3>
@@ -2064,6 +2088,10 @@
     <div class="container footer-inner">
       <span>Gouri &middot; MIT License &middot; Pure Go (<code>CGO_ENABLED=0</code>)</span>
       <div class="footer-links">
+        <a href="fastest-desktop-framework/">Fastest</a>
+        <a href="lightest-desktop-stack/">Lightest</a>
+        <a href="desktop-app-plan/">App Plan</a>
+        <a href="ko/">한국어</a>
         <a href="compare/tauri/">vs Tauri</a>
         <a href="compare/wails/">vs Wails</a>
         <a href="compare/electron/">vs Electron</a>

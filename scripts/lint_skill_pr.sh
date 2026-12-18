@@ -9,6 +9,8 @@ DEFAULT_FILES=(
   ".claude/skills/tauri-to-gouri/SKILL.md"
   "skills/gouri-maintainer/SKILL.md"
   ".claude/skills/gouri-maintainer/SKILL.md"
+  "skills/gouri-desktop-app/SKILL.md"
+  ".claude/skills/gouri-desktop-app/SKILL.md"
 )
 
 CHECK_PARITY=0

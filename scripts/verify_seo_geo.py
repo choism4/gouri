@@ -4,7 +4,7 @@
 Uses Python 3 standard library only. Verifies:
 - Required crawlability & AI indexing assets (robots.txt, sitemap.xml, llms.txt, llms-full.txt, seo.css)
 - Bidirectional sitemap.xml <-> HTML canonical URL alignment
-- HTML structure (balanced tags, <html lang="en">, single <h1>)
+- HTML structure (balanced tags, expected <html lang>, single <h1>)
 - Unique <title> (<= 65 chars) and unique <meta name="description"> (120-160 chars)
 - Canonical, Open Graph, and Twitter Card metadata
 - Valid JSON-LD in every <script type="application/ld+json">
@@ -335,8 +335,11 @@ def main() -> int:
         for err in parser.tag_errors:
             errors.append(f"{rel}: {err}")
 
-        if parser.html_lang != "en":
-            errors.append(f'{rel}: expected <html lang="en">, got {parser.html_lang!r}')
+        expected_lang = "ko" if rel.as_posix() == "docs/ko/index.html" else "en"
+        if parser.html_lang != expected_lang:
+            errors.append(
+                f'{rel}: expected <html lang="{expected_lang}">, got {parser.html_lang!r}'
+            )
 
         if parser.h1_count != 1:
             errors.append(f"{rel}: expected exactly 1 <h1>, found {parser.h1_count}")
