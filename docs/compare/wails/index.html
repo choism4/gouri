@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="light" />
+  <title>Gouri vs Wails v2 &amp; v3 — Zero-Cgo Go Desktop Comparison</title>
+  <meta name="description" content="Compare Gouri vs Wails v2 and Wails v3: day-one CGO_ENABLED=0 across 3 OSes, Tauri v2 compatibility, gouri:// binary streaming, and --smoke-test." />
+  <link rel="canonical" href="https://choism4.github.io/gouri/compare/wails/" />
+  <link rel="icon" type="image/svg+xml" href="../../assets/logo.svg" />
+  <link rel="alternate icon" type="image/png" href="../../assets/logo.png" />
+  <link rel="alternate" type="text/plain" href="https://choism4.github.io/gouri/llms.txt" title="LLMs.txt" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../seo.css" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Gouri" />
+  <meta property="og:url" content="https://choism4.github.io/gouri/compare/wails/" />
+  <meta property="og:title" content="Gouri vs Wails v2 &amp; v3 — Zero-Cgo Go Desktop Comparison" />
+  <meta property="og:description" content="How Gouri's strict CGO_ENABLED=0 architecture compares to Wails v2 (Cgo) and Wails v3 (experimental WAILS_PUREGO=1) across cross-compilation, IPC, and testing." />
+  <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Gouri vs Wails v2 &amp; v3 — Zero-Cgo Go Desktop Comparison" />
+  <meta name="twitter:description" content="Compare Gouri vs Wails v2 and Wails v3 across CGO_ENABLED=0 cross-compilation, Tauri v2 shims, gouri:// binary streaming, and maturity." />
+  <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Gouri",
+            "item": "https://choism4.github.io/gouri/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Gouri vs Wails v2 & v3",
+            "item": "https://choism4.github.io/gouri/compare/wails/"
+          }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "Gouri vs Wails v2 & v3 — Zero-Cgo Go Desktop Comparison",
+        "description": "Compare Gouri vs Wails v2 and Wails v3: day-one CGO_ENABLED=0 across 3 OSes, Tauri v2 compatibility, gouri:// binary streaming, and --smoke-test.",
+        "url": "https://choism4.github.io/gouri/compare/wails/",
+        "datePublished": "2026-12-18",
+        "dateModified": "2026-12-18",
+        "author": {
+          "@type": "Organization",
+          "name": "Gouri Project",
+          "url": "https://github.com/choism4/gouri"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Gouri Project",
+          "url": "https://choism4.github.io/gouri/"
+        },
+        "mainEntityOfPage": "https://choism4.github.io/gouri/compare/wails/"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <div class="nav-dock">
+    <nav class="nav-pill" aria-label="Primary">
+      <a href="../../" class="brand">
+        <span class="brand-icon"><img src="../../assets/logo.svg" alt="Gouri logo" /></span>
+        <span class="brand-wordmark">Gouri</span>
+      </a>
+      <div class="nav-links">
+        <a href="../tauri/">vs Tauri</a>
+        <a href="./" aria-current="page">vs Wails</a>
+        <a href="../electron/">vs Electron</a>
+        <a href="../../migrate-from-tauri/">Migrate</a>
+        <a href="../../architecture/">Architecture</a>
+        <a href="../../agent-testing/">Agent CI</a>
+        <a href="../../faq/">FAQ</a>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+    </nav>
+  </div>
+
+  <header class="doc-hero">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../../">Gouri</a>
+        <span class="sep">/</span>
+        <span>Compare</span>
+        <span class="sep">/</span>
+        <span aria-current="page">Wails v2 &amp; v3</span>
+      </nav>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Go Desktop Frameworks &middot; Gouri v0.4.1 vs Wails v2 &amp; v3</span></div>
+      <h1>Gouri vs Wails v2 &amp; Wails v3</h1>
+      <p class="doc-lead">Both Gouri and Wails let Go developers build native WebView desktop apps without Electron. The architectural divide comes down to strict day-one <code>CGO_ENABLED=0</code> across all 3 OSes, Tauri v2 frontend compatibility, raw <code>gouri://</code> HTTP 206 streaming, built-in <code>--smoke-test</code>, and framework maturity.</p>
+    </div>
+  </header>
+
+  <main class="doc-body">
+    <div class="container">
+      <section class="tldr-box" aria-label="Direct Answer">
+        <div class="tldr-label">TL;DR &middot; Direct Answer</div>
+        <p><strong>Choose Gouri</strong> if you want CI-enforced <code>CGO_ENABLED=0</code> builds across macOS, Windows, and Linux today (zero Xcode, gcc, MinGW, or MSVC), drop-in Tauri v2 migration via <code>@gouri-apps/tauri-compat</code>, raw <code>gouri://</code> binary + HTTP 206 Range streaming, per-window/per-origin <code>IPCPolicy</code> capabilities, and built-in sub-second <code>gouri dev --smoke-test</code> verification.</p>
+        <p><strong>Choose Wails v2</strong> if you prioritize years of production battle-testing, a larger Go desktop community, mature templates, and do not mind Cgo toolchains (or are already adopting Wails v3's evolving multi-window APIs).</p>
+      </section>
+
+      <h2>Feature &amp; Architecture Comparison</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th class="highlight">Gouri v0.4.1</th>
+              <th>Wails v2</th>
+              <th>Wails v3 (Alpha)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Zero-Cgo (<code>CGO_ENABLED=0</code>)</strong></td>
+              <td class="highlight"><strong>Day-one invariant</strong> across macOS, Windows, Linux (CI-gated)</td>
+              <td>No (requires Cgo + Xcode / gcc / MinGW)</td>
+              <td>Experimental <code>WAILS_PUREGO=1</code> opt-in; Cgo default on macOS/Linux</td>
+            </tr>
+            <tr>
+              <td><strong>Cross-Compilation Speed</strong></td>
+              <td class="highlight"><span class="num-go">93.8 ms</span> <code>linux/amd64</code>, <span class="num-go">96.8 ms</span> <code>windows/amd64</code> (no C cross-compiler)</td>
+              <td>Requires OS-specific C cross-compilers / SDK headers</td>
+              <td>Depends on purego coverage vs Cgo targets</td>
+            </tr>
+            <tr>
+              <td><strong>External Runtime Deps</strong></td>
+              <td class="highlight"><strong>1 module</strong> (<code>ebitengine/purego</code>)</td>
+              <td>Multiple Go + Cgo native bindings</td>
+              <td>Multiple Go + platform runtime packages</td>
+            </tr>
+            <tr>
+              <td><strong>Tauri v2 Frontend Compatibility</strong></td>
+              <td class="highlight"><strong>Yes</strong> (<code>gouri migrate</code> + <code>@gouri-apps/tauri-compat</code>, 0 <code>src/</code> edits)</td>
+              <td>No (Wails-specific JS runtime)</td>
+              <td>No (Wails v3 JS bindings)</td>
+            </tr>
+            <tr>
+              <td><strong>Raw Binary &amp; HTTP 206 Streaming</strong></td>
+              <td class="highlight"><strong>Built-in</strong> <code>gouri://</code> + <code>BinaryRegistry</code> + RFC 7233 206 Range</td>
+              <td>Custom <code>AssetServer</code> handler</td>
+              <td>Custom <code>AssetServer</code> middleware</td>
+            </tr>
+            <tr>
+              <td><strong>Per-Window IPC Capabilities</strong></td>
+              <td class="highlight"><code>DisableIPC</code> + fail-closed <code>IPCPolicy</code> + auto-CSP</td>
+              <td>Global runtime bindings</td>
+              <td>Service-scoped bindings</td>
+            </tr>
+            <tr>
+              <td><strong>Built-in Agent <code>--smoke-test</code></strong></td>
+              <td class="highlight"><strong>Yes</strong> (<code>0.631 s</code> macOS / <code>0.80 s</code> Win JSON pass)</td>
+              <td>No (external WebDriver)</td>
+              <td>No (external WebDriver)</td>
+            </tr>
+            <tr>
+              <td><strong>Production Maturity</strong></td>
+              <td class="highlight">Younger (<code>v0.4.1</code>, 4 public MIT showcases verified)</td>
+              <td><strong>High</strong> (years of production apps &amp; community docs)</td>
+              <td>Pre-stable / actively evolving</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="provenance-caption">Provenance: Gouri cross-compile timings (93.8 ms linux/amd64, 96.8 ms windows/amd64) and macOS starter smoke test (0.631 s) are from examples/smoke-app (v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement, Apple M4 Pro 12-core, Go 1.26.0). Windows smoke test (0.80 s) measured on Windows WebView2 158.0.4370.61.</p>
+
+      <h2>Why Day-One <code>CGO_ENABLED=0</code> Matters in Practice</h2>
+      <p>With Cgo enabled (Wails v2), every developer laptop and CI runner must install and maintain platform C toolchains: Xcode Command Line Tools on macOS, <code>gcc</code> and <code>libwebkit2gtk-dev</code> headers on Linux, and MinGW or MSVC on Windows. Cross-compiling a Windows or Linux binary from a macOS laptop typically breaks or requires Dockerized C cross-compilers, and Cgo adds per-build relink overhead (typically <code>1&ndash;4 s</code> on Wails v2).</p>
+      <p>While Wails v3 has introduced an experimental <code>WAILS_PUREGO=1</code> flag, Gouri was built from its first commit around strict <code>CGO_ENABLED=0</code>. Every commit in Gouri's CI runs <code>scripts/gate1.sh</code> to reject any Cgo bridge code and cross-compiles <code>darwin/arm64</code>, <code>linux/amd64</code>, and <code>windows/amd64</code> in a single pure-Go step. On macOS, <code>ebitengine/purego</code> calls <code>AppKit</code> and <code>WKWebView</code> directly; on Windows, pure-Go <code>syscall</code> drives Win32 and Edge <code>WebView2</code> COM vtables; on Linux, <code>purego.Dlopen</code> loads system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code>/<code>4.0</code> at runtime.</p>
+
+      <h2>Drop-In Tauri v2 Compatibility vs Wails Bindings</h2>
+      <p>If you are migrating an existing Tauri v2 application (or want to reuse frontend code written against <code>@tauri-apps/api</code> and official Tauri plugins), Wails requires rewriting frontend IPC calls to Wails' generated runtime. Gouri ships <code>gouri migrate</code> and <code>@gouri-apps/tauri-compat</code>, letting teams move 4 public MIT Tauri v2 apps &mdash; <strong>CC Switch</strong> (Rung 2 hybrid Go shell + zero-Tauri <code>cdylib</code>, 373 cmds), <strong>OpenPencil</strong> (100% Pure Go, 57 cmds), <strong>NeoHtop</strong> (100% Pure Go, 18 cmds), and <strong>ApiArk</strong> (100% Pure Go, 117 cmds) &mdash; with <strong>zero lines edited in <code>src/</code></strong>.</p>
+      <p>For greenfield Go apps, Gouri also offers native Go reflection bindings (<code>BindStruct</code> with automatic <code>.d.ts</code> generation) and <code>@gouri-apps/api</code>, plus built-in Zero-Cgo plugins covering <code>opener</code>, <code>fs</code> (with recursive/debounced watch), <code>sql</code>, <code>dialog</code>, <code>clipboard</code>, <code>shell</code>, <code>tray</code>, <code>menu</code>, <code>global-shortcut</code>, <code>autostart</code>, <code>deep-link</code>, <code>notification</code>, <code>single-instance</code>, and Minisign Ed25519 <code>updater</code>.</p>
+
+      <h2>Binary Fast-Path &amp; Agent Verification</h2>
+      <ul>
+        <li><strong><code>gouri://</code> binary streaming + HTTP 206 Range:</strong> <code>pkg/ipc.BinaryRegistry</code> serves raw <code>[]byte</code> slices directly into browser <code>ArrayBuffer</code>s over native custom scheme handlers (<code>1.00 ms</code> 1 MiB <code>WKWebView</code> fetch hitting the <code>performance.now()</code> floor; <code>6.917 &mu;s</code> median for 4 MiB in-process <code>pkg/protocol</code> routing on <code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>).</li>
+        <li><strong>Built-in <code>--smoke-test</code>:</strong> Instead of wiring Selenium or Playwright against a desktop WebView, <code>gouri dev --smoke-test</code> compiles, boots a real OS WebView, verifies JSON IPC and <code>gouri://</code> binary transfers, outputs structured <code>{"event":"smoke.pass",...}</code> JSON, and exits <code>0</code> in <code>0.631 s</code> (macOS) or <code>0.80 s</code> (Windows).</li>
+      </ul>
+
+      <h2>Honest Tradeoff: Where Wails Wins Today</h2>
+      <div class="callout tradeoff">
+        <p><strong>Ecosystem &amp; production battle-testing:</strong> Wails v2 has years of production deployments, extensive community tutorials, third-party starter templates, and predictable stability for teams that already have Cgo toolchains configured in CI. Gouri (<code>v0.4.1</code>) is newer; while all 3 OS backends are real-hardware verified and 4 public MIT showcases run on <code>v0.4.0</code>, its community ecosystem is still growing.</p>
+      </div>
+    </div>
+  </main>
+
+  <section class="related-band">
+    <div class="container">
+      <h2>Related Gouri Guides</h2>
+      <div class="related-grid">
+        <a class="related-card" href="../tauri/">
+          <span class="r-title">Gouri vs Rust Tauri v2 &rarr;</span>
+          <span class="r-desc">Worktree cache math, release size nuances, and 4 public MIT showcase benchmarks.</span>
+        </a>
+        <a class="related-card" href="../../architecture/">
+          <span class="r-title">Zero-Cgo 3-OS Architecture &rarr;</span>
+          <span class="r-desc">How purego AppKit, Windows syscall COM, and Linux purego.Dlopen work without Cgo.</span>
+        </a>
+        <a class="related-card" href="../../faq/">
+          <span class="r-title">Gouri Technical FAQ &rarr;</span>
+          <span class="r-desc">15 canonical answers on Linux .so runtimes, WebView2, binary sizes, and security.</span>
+        </a>
+      </div>
+      <div class="cta-strip">
+        <div>
+          <h3>Ship Pure Go desktop apps with zero Cgo</h3>
+          <p>Install <code>gouri</code> with one Go command and run your first <code>--smoke-test</code> in under a minute.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+          <a class="btn btn-secondary" href="../../llms.txt">Read llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Gouri &middot; MIT License &middot; Pure Go (<code>CGO_ENABLED=0</code>)</span>
+      <div class="footer-links">
+        <a href="../../">Home</a>
+        <a href="../tauri/">vs Tauri</a>
+        <a href="../electron/">vs Electron</a>
+        <a href="../../migrate-from-tauri/">Migrate</a>
+        <a href="../../faq/">FAQ</a>
+        <a href="../../llms.txt">llms.txt</a>
+        <a href="https://github.com/choism4/gouri" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

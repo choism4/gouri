@@ -1,0 +1,42 @@
+# Gouri — Pure Go Desktop Runtime (Zero Cgo)
+# https://choism4.github.io/gouri/
+# AI & LLM knowledge index: https://choism4.github.io/gouri/llms.txt
+# Full single-file corpus:  https://choism4.github.io/gouri/llms-full.txt
+
+User-agent: *
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
+Sitemap: https://choism4.github.io/gouri/sitemap.xml

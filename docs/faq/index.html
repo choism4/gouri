@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="light" />
+  <title>Gouri FAQ — Pure Go Zero-Cgo Desktop Runtime Questions</title>
+  <meta name="description" content="Answers to 15 developer questions on Gouri: CGO_ENABLED=0 internals, Linux/Windows runtimes, binary size, CC Switch hybrid mode, mobile, and security." />
+  <link rel="canonical" href="https://choism4.github.io/gouri/faq/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <link rel="alternate icon" type="image/png" href="../assets/logo.png" />
+  <link rel="alternate" type="text/plain" href="https://choism4.github.io/gouri/llms.txt" title="LLMs.txt" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../seo.css" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Gouri" />
+  <meta property="og:url" content="https://choism4.github.io/gouri/faq/" />
+  <meta property="og:title" content="Gouri FAQ — Pure Go Zero-Cgo Desktop Runtime Questions" />
+  <meta property="og:description" content="15 canonical technical Q&amp;As covering Gouri's Zero-Cgo 3-OS architecture, runtime requirements, release binary sizes, CC Switch hybrid mode, and tradeoffs." />
+  <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Gouri FAQ — Pure Go Zero-Cgo Desktop Runtime Questions" />
+  <meta name="twitter:description" content="15 technical Q&amp;As on Gouri: CGO_ENABLED=0, Linux .so and Windows WebView2 runtimes, binary size, hybrid cdylib mode, and security." />
+  <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Gouri",
+            "item": "https://choism4.github.io/gouri/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FAQ",
+            "item": "https://choism4.github.io/gouri/faq/"
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does Gouri drive native OS WebViews with CGO_ENABLED=0?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Gouri resolves native OS libraries dynamically at runtime without Cgo: on macOS it uses ebitengine/purego and an Objective-C bridge for AppKit and WKWebView; on Windows it uses pure-Go syscall and hand-built COM vtables for Win32 and Edge WebView2; on Linux it uses purego.Dlopen to call system libgtk-3 and libwebkit2gtk-4.1 or 4.0."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Gouri require external runtime libraries on Linux?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes at runtime, not at compile time. Linux end-user machines need system libgtk-3 and libwebkit2gtk-4.1 (or 4.0), which Gouri loads via purego.Dlopen. Compiling or cross-compiling a Linux binary requires zero gcc, headers, or pkg-config."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Gouri require Microsoft Edge WebView2 on Windows?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes at runtime. Gouri loads the Windows Edge WebView2 runtime (preinstalled on Windows 11 and widely deployed on Windows 10) dynamically using pure-Go syscall COM vtables. Building Windows .exe, .msi, or NSIS installers requires zero MSVC or MinGW."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why is Gouri's ApiArk release executable larger than Rust Tauri's (48.4 MB vs 21.7 MB)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Rust Tauri v2 Brotli-compresses embedded frontend assets such as ApiArk's Monaco Editor bundle, producing a 21.7 MB binary. Gouri currently embeds assets uncompressed via go:embed alongside the Go runtime, resulting in 48.4 MB for ApiArk. On apps with smaller frontends and heavy Rust crate graphs like OpenPencil, Gouri's stripped binary is smaller (8.11 MiB vs 12.65 MiB)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Gouri compare to warm Rust incremental rebuilds?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "On smaller Rust codebases, warm incremental Cargo builds are already reasonably fast (3.32 s on OpenPencil, 4.57 s on ApiArk on Apple M4 Pro), where Gouri is 3.5x to 6.1x faster (0.54 s and 1.30 s). On large Rust workspaces (373 to 756 commands), Gouri's incremental advantage grows to 31x to 46x (0.445 s vs 20.59 s on CC Switch; 1.44 s vs 44 to 53 s on the 756-command desktop app)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is the CC Switch showcase 100% Pure Go?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. CC Switch (433k LOC Rust, 373 commands) uses Gouri's Rung 2 hybrid architecture: a 100% Pure Go CGO_ENABLED=0 desktop shell (WKWebView, tray, menu, autostart, deep-link, updater, log) that loads a zero-Tauri C-ABI domain cdylib via purego.Dlopen (one-time cdylib build: 81.0 s on Apple M4 Pro). The other three showcases (OpenPencil, NeoHtop, and ApiArk) are 100% Pure Go end-to-end."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Gouri support iOS or Android?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Gouri targets desktop operating systems only (macOS, Windows, and Linux). If you need iOS and Android alongside desktop from one codebase, choose Rust Tauri v2."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why is Gouri's macOS host RSS 115.03 MiB compared to 8–20 MiB for a Rust backend?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Gouri's starter RSS measurement (115.03 MiB on examples/smoke-app, v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement) is taken after WKWebView boots and transfers a 1 MiB binary payload, when Cocoa, AppKit, and WebKit backing stores reside in-process alongside Go's heap. Rust's 8-20 MiB figure reflects a backend measured before WebKit maps windows."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why do 20-worktree cache numbers differ between the 756-command app and the 4 showcases?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Each app's Go and Rust dependency graph has a different compiled footprint. The headline 185 MB shared GOCACHE vs 74 GB target/ (400x smaller) is measured on the 756-command desktop app on Apple M4 Pro. Across the 4 public MIT showcases on Apple M4 Pro, Gouri's shared GOCACHE ranges from 137.5 MiB to 256.1 MiB versus 77.6 GiB to 148 GiB for 20 Rust target/ directories."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Gouri enforce security boundaries across multiple windows?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Gouri provides WindowOptions.DisableIPC to remove the IPC bridge completely from untrusted windows, fail-closed IPCPolicy rules matching window globs, AllowedOrigins, AllowedCommands, DeniedCommands, and DefaultDeny at both WebView injection and Go Router dispatch, plus automatic Content-Security-Policy headers from app.security.csp on gouri:// assets."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Are auto-updater signatures mandatory in Gouri?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. pkg/plugin/updater requires a configured Minisign Ed25519 public key (plugins.updater.pubkey or updater.WithPublicKey) and refuses unsigned updates by default. gouri signer keys are interchangeable with tauri signer, and CI verifies artifacts against tauri-plugin-updater."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What flags cross-compile Gouri apps for macOS, Windows, and Linux?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Use standard Go environment variables with CGO_ENABLED=0: CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./..., CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./cmd/... ./pkg/..., and CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/.... No OS-specific C cross-compiler or SDK is required."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I migrate from Tauri v2 without editing my React, Vue, or Svelte frontend?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Running gouri migrate ./your-tauri-app generates gouri-backend/ and .gouri/tauri-compat/. Aliasing @tauri-apps/* to ./.gouri/tauri-compat in vite.config.ts and tsconfig.json allows all 4 public MIT showcases (CC Switch, OpenPencil, NeoHtop, ApiArk) to run on Gouri with zero lines edited in src/."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does gouri:// binary streaming avoid JSON and base64 overhead?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Go services register raw []byte payloads in pkg/ipc.BinaryRegistry. The WebView fetches gouri://*/binary/* directly into a JavaScript ArrayBuffer through each OS WebView's custom scheme handler with RFC 7233 HTTP 206 Range support, avoiding JSON serialization and base64 inflation."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What license is Gouri released under?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Gouri is open-source under the MIT License, with a single external runtime dependency: github.com/ebitengine/purego (Apache-2.0)."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <div class="nav-dock">
+    <nav class="nav-pill" aria-label="Primary">
+      <a href="../" class="brand">
+        <span class="brand-icon"><img src="../assets/logo.svg" alt="Gouri logo" /></span>
+        <span class="brand-wordmark">Gouri</span>
+      </a>
+      <div class="nav-links">
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../compare/wails/">vs Wails</a>
+        <a href="../compare/electron/">vs Electron</a>
+        <a href="../migrate-from-tauri/">Migrate</a>
+        <a href="../architecture/">Architecture</a>
+        <a href="../agent-testing/">Agent CI</a>
+        <a href="./" aria-current="page">FAQ</a>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+    </nav>
+  </div>
+
+  <header class="doc-hero">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../">Gouri</a>
+        <span class="sep">/</span>
+        <span aria-current="page">FAQ</span>
+      </nav>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Frequently Asked Questions &middot; 15 Technical Q&amp;As</span></div>
+      <h1>Gouri Technical FAQ</h1>
+      <p class="doc-lead">Direct, provenance-backed answers to the 15 most common engineering questions about Gouri's Zero-Cgo internals, runtime prerequisites, binary size nuances, CC Switch hybrid mode, mobile scope, and security boundaries.</p>
+    </div>
+  </header>
+
+  <main class="doc-body">
+    <div class="container">
+      <section class="tldr-box" aria-label="Direct Answer">
+        <div class="tldr-label">TL;DR &middot; Direct Answer</div>
+        <p>Gouri (<code>v0.4.1</code>, MIT License) is a Pure Go (<code>CGO_ENABLED=0</code>) desktop runtime for macOS, Windows, and Linux with one external Go module (<code>ebitengine/purego</code>). It requires zero C/C++ compilers at build time, relies on each OS's system WebView at runtime, supports drop-in Tauri v2 frontend migration, and states its tradeoffs openly &mdash; including desktop-only scope, uncompressed <code>go:embed</code> binary sizes, and hybrid <code>cdylib</code> usage on CC Switch.</p>
+      </section>
+
+      <h2>15 Canonical Developer Q&amp;As</h2>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>1. How does Gouri drive native OS WebViews with <code>CGO_ENABLED=0</code>?</summary>
+          <div class="faq-answer">
+            <p>Gouri resolves native OS symbols dynamically at runtime without Cgo: on macOS it uses <code>ebitengine/purego</code> and an internal Objective-C bridge for <code>AppKit</code> and <code>WKWebView</code>; on Windows it uses pure-Go <code>syscall</code> and hand-built COM vtables for Win32 and Edge <code>WebView2</code>; on Linux it uses <code>purego.Dlopen</code> to call system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> (or <code>4.0</code>).</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>2. Does Gouri require external runtime libraries on Linux?</summary>
+          <div class="faq-answer">
+            <p><strong>Yes at runtime, not at build time.</strong> Linux end-user machines must have system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> (or <code>4.0</code>) installed, which Gouri loads dynamically via <code>purego.Dlopen</code>. Compiling or cross-compiling a Linux binary from macOS, Windows, or Linux requires zero <code>gcc</code>, C headers, or <code>pkg-config</code>.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>3. Does Gouri require Microsoft Edge WebView2 on Windows?</summary>
+          <div class="faq-answer">
+            <p><strong>Yes at runtime.</strong> Gouri loads Microsoft Edge <code>WebView2</code> (preinstalled on Windows 11 and standard on modern Windows 10 systems) dynamically via pure-Go <code>syscall</code> COM vtables. Building Windows <code>.exe</code>, <code>.msi</code>, or NSIS installers requires zero MSVC or MinGW.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>4. Why is Gouri's ApiArk release executable larger than Rust Tauri's (<code>48.4 MB</code> vs <code>21.7 MB</code>)?</summary>
+          <div class="faq-answer">
+            <p>Rust Tauri v2 Brotli-compresses embedded frontend assets (such as ApiArk's Monaco Editor bundle), yielding a <code>21.7 MB</code> executable. Gouri currently embeds assets uncompressed via <code>go:embed</code> alongside the Go runtime, producing <code>48.4 MB</code> for ApiArk. Conversely, on apps with smaller frontend bundles and heavy Rust crate graphs like <strong>OpenPencil</strong>, Gouri's stripped binary is smaller (<code>8.11 MiB</code> vs <code>12.65 MiB</code> Rust).</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>5. How does Gouri compare to warm Rust incremental rebuilds?</summary>
+          <div class="faq-answer">
+            <p>On smaller Rust codebases, warm incremental Cargo builds are already fairly fast (<code>3.32 s</code> on OpenPencil, <code>4.57 s</code> on ApiArk on Apple M4 Pro), where Gouri leads by <code>3.5&ndash;6.1&times;</code> (<code>0.54 s</code> and <code>1.30 s</code>). On large multi-hundred-command workspaces, Gouri's incremental advantage widens to <code>31&ndash;46&times;</code> (<code>0.445 s</code> vs <code>20.59 s</code> on CC Switch; <code>1.44 s</code> vs <code>44&ndash;53 s</code> on the 756-command desktop app).</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>6. Is the CC Switch showcase 100% Pure Go?</summary>
+          <div class="faq-answer">
+            <p><strong>No &mdash; and we state this upfront.</strong> CC Switch (<code>433k</code> LOC Rust, 373 commands) uses Gouri's <strong>Rung 2 hybrid architecture</strong>: a 100% Pure Go <code>CGO_ENABLED=0</code> desktop shell (<code>WKWebView</code>, tray, menu, autostart, deep-link, updater, log) loading a zero-Tauri C-ABI domain <code>cdylib</code> via <code>purego.Dlopen</code> (one-time <code>cdylib</code> build: <code>81.0 s</code> on Apple M4 Pro). The other three showcases (<strong>OpenPencil</strong>, <strong>NeoHtop</strong>, and <strong>ApiArk</strong>) are 100% Pure Go end-to-end.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>7. Does Gouri support iOS or Android?</summary>
+          <div class="faq-answer">
+            <p><strong>No.</strong> Gouri targets desktop operating systems only (macOS, Windows, and Linux). If your roadmap requires iOS and Android targets alongside desktop from a single codebase, choose Rust Tauri v2.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>8. Why is Gouri's macOS host RSS <code>115.03 MiB</code> compared to <code>8&ndash;20 MiB</code> for a Rust backend?</summary>
+          <div class="faq-answer">
+            <p>Gouri's starter RSS measurement (<code>115.03 MiB</code> on <code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>) is captured after <code>WKWebView</code> boots and transfers a 1 MiB binary payload, when Cocoa, AppKit, and WebKit framework backing stores reside in-process alongside Go's heap. Rust's <code>8&ndash;20 MiB</code> figure reflects a Rust backend measured before WebKit maps windows.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>9. Why do 20-worktree cache numbers differ between the 756-command app and the 4 showcases?</summary>
+          <div class="faq-answer">
+            <p>Each application's Go and Rust dependency graph has its own compiled cache footprint. The headline <code>185 MB</code> shared <code>GOCACHE</code> vs <code>74 GB</code> <code>target/</code> (<code>400&times;</code> smaller) applies specifically to the <strong>756-command desktop app</strong> on Apple M4 Pro. Across the 4 public MIT showcases on Apple M4 Pro, Gouri's shared <code>GOCACHE</code> ranges from <code>137.5 MiB</code> (CC Switch) to <code>256.1 MiB</code> (OpenPencil), compared to <code>77.6 GiB</code>&ndash;<code>148 GiB</code> for 20 Rust <code>target/</code> directories.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>10. How does Gouri enforce security boundaries across multiple windows?</summary>
+          <div class="faq-answer">
+            <p>Gouri supports <code>WindowOptions.DisableIPC</code> to strip the IPC bridge completely from untrusted windows, plus fail-closed <code>IPCPolicy</code> rules matching window globs, <code>AllowedOrigins</code>, <code>AllowedCommands</code>, <code>DeniedCommands</code>, and <code>DefaultDeny</code> enforced at both WebView injection and Go <code>Router</code> dispatch. Declaring <code>app.security.csp</code> also attaches automatic <code>Content-Security-Policy</code> headers on <code>gouri://</code> responses.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>11. Are auto-updater signatures mandatory in Gouri?</summary>
+          <div class="faq-answer">
+            <p><strong>Yes.</strong> Like <code>tauri-plugin-updater</code>, <code>pkg/plugin/updater</code> refuses to download an update unless a Minisign Ed25519 public key is configured (<code>plugins.updater.pubkey</code> or <code>updater.WithPublicKey</code>). <code>gouri signer</code> keys are interchangeable with <code>tauri signer</code>, and CI validates updater artifacts against <code>tauri-plugin-updater</code>. <code>updater.WithoutSignatureVerification()</code> is an explicit, startup-logged unsafe opt-in.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>12. What flags cross-compile Gouri apps for macOS, Windows, and Linux?</summary>
+          <div class="faq-answer">
+            <p>Set <code>CGO_ENABLED=0</code> with standard Go target flags: <code>CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./...</code>, <code>CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./cmd/... ./pkg/...</code>, and <code>CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...</code>. No OS-specific C cross-compiler or SDK is needed.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>13. Can I migrate from Tauri v2 without editing my React, Vue, or Svelte frontend?</summary>
+          <div class="faq-answer">
+            <p><strong>Yes.</strong> Running <code>gouri migrate ./your-tauri-app</code> generates <code>gouri-backend/</code> and <code>.gouri/tauri-compat/</code>. Aliasing <code>@tauri-apps/*</code> to <code>./.gouri/tauri-compat</code> in <code>vite.config.ts</code> and <code>tsconfig.json</code> allowed all 4 public MIT showcases (CC Switch, OpenPencil, NeoHtop, ApiArk) to migrate with <strong>0 lines changed in <code>src/</code></strong>.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>14. How does <code>gouri://</code> binary streaming avoid JSON and base64 overhead?</summary>
+          <div class="faq-answer">
+            <p>Go handlers register raw <code>[]byte</code> slices in <code>pkg/ipc.BinaryRegistry</code>. The frontend fetches <code>gouri://*/binary/*</code> directly into an <code>ArrayBuffer</code> via each OS WebView's native custom scheme handler with RFC 7233 HTTP 206 Range support &mdash; skipping JSON serialization and base64 inflation.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>15. What license is Gouri released under?</summary>
+          <div class="faq-answer">
+            <p>Gouri is open-source under the <strong>MIT License</strong> (<code>https://github.com/choism4/gouri/blob/main/LICENSE</code>), with <code>github.com/ebitengine/purego</code> (Apache-2.0) as its sole external runtime dependency.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </main>
+
+  <section class="related-band">
+    <div class="container">
+      <h2>Related Gouri Guides</h2>
+      <div class="related-grid">
+        <a class="related-card" href="../compare/tauri/">
+          <span class="r-title">Gouri vs Rust Tauri v2 &rarr;</span>
+          <span class="r-desc">Full side-by-side comparison across caches, speeds, binary sizes, and tradeoffs.</span>
+        </a>
+        <a class="related-card" href="../architecture/">
+          <span class="r-title">Zero-Cgo 3-OS Architecture &rarr;</span>
+          <span class="r-desc">Deep dive into WKWebView, WebView2, WebKitGTK, gouri://, and IPCPolicy.</span>
+        </a>
+        <a class="related-card" href="../migrate-from-tauri/">
+          <span class="r-title">Migrate from Tauri v2 &rarr;</span>
+          <span class="r-desc">Step-by-step 10-minute migration guide with gouri migrate and Vite/TS aliases.</span>
+        </a>
+      </div>
+      <div class="cta-strip">
+        <div>
+          <h3>Still have a question or want to benchmark your own app?</h3>
+          <p>Open a GitHub Discussion or read our single-file LLM knowledge corpus.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+          <a class="btn btn-secondary" href="../llms-full.txt">Read llms-full.txt</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Gouri &middot; MIT License &middot; Pure Go (<code>CGO_ENABLED=0</code>)</span>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../compare/wails/">vs Wails</a>
+        <a href="../compare/electron/">vs Electron</a>
+        <a href="../architecture/">Architecture</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="https://github.com/choism4/gouri" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

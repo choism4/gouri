@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="light" />
+  <title>Migrate from Tauri v2 to Gouri in 10 Minutes (Pure Go)</title>
+  <meta name="description" content="Migrate a Rust Tauri v2 desktop app to Pure Go Gouri in 10 minutes with gouri migrate and @gouri-apps/tauri-compat without editing your frontend UI." />
+  <link rel="canonical" href="https://choism4.github.io/gouri/migrate-from-tauri/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <link rel="alternate icon" type="image/png" href="../assets/logo.png" />
+  <link rel="alternate" type="text/plain" href="https://choism4.github.io/gouri/llms.txt" title="LLMs.txt" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../seo.css" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Gouri" />
+  <meta property="og:url" content="https://choism4.github.io/gouri/migrate-from-tauri/" />
+  <meta property="og:title" content="Migrate from Tauri v2 to Gouri in 10 Minutes (Pure Go)" />
+  <meta property="og:description" content="Step-by-step Tauri v2 to Pure Go Gouri migration guide using gouri migrate, @gouri-apps/tauri-compat, Vite/TS aliases, and 4 public MIT showcase blueprints." />
+  <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Migrate from Tauri v2 to Gouri in 10 Minutes (Pure Go)" />
+  <meta name="twitter:description" content="Move your Rust Tauri v2 desktop app onto Pure Go Gouri (CGO_ENABLED=0) with zero edits to src/." />
+  <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Gouri",
+            "item": "https://choism4.github.io/gouri/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Migrate from Tauri v2",
+            "item": "https://choism4.github.io/gouri/migrate-from-tauri/"
+          }
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "name": "How to Migrate a Rust Tauri v2 Desktop App to Pure Go Gouri",
+        "description": "Migrate an existing Rust Tauri v2 desktop application to Pure Go Gouri (CGO_ENABLED=0) using gouri migrate and @gouri-apps/tauri-compat with zero changes to frontend src/ files.",
+        "totalTime": "PT10M",
+        "tool": [
+          { "@type": "HowToTool", "name": "Go 1.25+" },
+          { "@type": "HowToTool", "name": "gouri CLI v0.4.1" }
+        ],
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Install the Gouri CLI",
+            "text": "Install gouri v0.4.1 via Homebrew (brew install choism4/tap/gouri) or Go (CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1)."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Run gouri migrate on your Tauri v2 repo",
+            "text": "Run gouri migrate ./your-tauri-app to parse tauri.conf.json or tauri.conf.json5, platform overlays, capabilities, and Rust #[tauri::command] signatures, generating gouri-backend/ and .gouri/tauri-compat/."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Alias @tauri-apps/* to .gouri/tauri-compat",
+            "text": "Point @tauri-apps/api and @tauri-apps/plugin-* imports to ./.gouri/tauri-compat in vite.config.ts and tsconfig.json so your frontend src/ stays untouched."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 4,
+            "name": "Port command handlers (Pure Go or Rung 2 Hybrid)",
+            "text": "Implement command logic in Go BindStruct services (100% Pure Go like OpenPencil, NeoHtop, ApiArk) or load a zero-Tauri C-ABI cdylib via purego.Dlopen for large Rust cores (Rung 2 Hybrid like CC Switch)."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 5,
+            "name": "Verify with --smoke-test and package with gouri build",
+            "text": "Run gouri dev --dir ./gouri-backend --smoke-test to boot a live OS WebView and verify IPC, then run gouri build --dir ./gouri-backend to package native installers."
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <div class="nav-dock">
+    <nav class="nav-pill" aria-label="Primary">
+      <a href="../" class="brand">
+        <span class="brand-icon"><img src="../assets/logo.svg" alt="Gouri logo" /></span>
+        <span class="brand-wordmark">Gouri</span>
+      </a>
+      <div class="nav-links">
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../compare/wails/">vs Wails</a>
+        <a href="../compare/electron/">vs Electron</a>
+        <a href="./" aria-current="page">Migrate</a>
+        <a href="../architecture/">Architecture</a>
+        <a href="../agent-testing/">Agent CI</a>
+        <a href="../faq/">FAQ</a>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+    </nav>
+  </div>
+
+  <header class="doc-hero">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../">Gouri</a>
+        <span class="sep">/</span>
+        <span aria-current="page">Migrate from Tauri v2</span>
+      </nav>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>How-To Guide &middot; 10-Minute Migration &middot; 0 src/ Edits</span></div>
+      <h1>Migrate from Tauri v2 to Gouri in 10 Minutes</h1>
+      <p class="doc-lead">Keep your React, Vue, or Svelte frontend untouched. <code>gouri migrate</code> translates your Tauri v2 config, capabilities, and <code>#[tauri::command]</code> signatures into a <code>CGO_ENABLED=0</code> Pure Go backend plus <code>@gouri-apps/tauri-compat</code> shims.</p>
+    </div>
+  </header>
+
+  <main class="doc-body">
+    <div class="container">
+      <section class="tldr-box" aria-label="Direct Answer">
+        <div class="tldr-label">TL;DR &middot; Direct Answer</div>
+        <p>Run <code>gouri migrate ./your-tauri-app</code> to generate <code>gouri-backend/</code> (<code>main.go</code>, <code>go.mod</code>, <code>gouri.conf.json</code>, Go command stubs) and <code>.gouri/tauri-compat/</code>. Alias <code>@tauri-apps/*</code> in <code>vite.config.ts</code> and <code>tsconfig.json</code>, port your command logic (100% Pure Go or Rung 2 Hybrid <code>cdylib</code>), and verify with <code>gouri dev --dir ./gouri-backend --smoke-test</code>.</p>
+        <p>All 4 public MIT showcases &mdash; <strong>CC Switch</strong> (Rung 2 Hybrid, 373 cmds), <strong>OpenPencil</strong> (Pure Go, 57 cmds), <strong>NeoHtop</strong> (Pure Go, 18 cmds), and <strong>ApiArk</strong> (Pure Go, 117 cmds) &mdash; migrated with <strong>0 lines changed in <code>src/</code></strong>.</p>
+      </section>
+
+      <h2>Step-by-Step Migration Workflow</h2>
+      <div class="step-list">
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">1</span>
+            <h3>Install the Gouri CLI (<code>v0.4.1</code>)</h3>
+          </div>
+          <p>Requires Go 1.25+ on macOS, Windows, or Linux. No Xcode, MSVC, MinGW, or gcc compiler is needed at build time.</p>
+<pre><code># macOS Homebrew
+brew install choism4/tap/gouri
+
+# Any OS (macOS, Windows, Linux — Zero-Cgo)
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1</code></pre>
+        </article>
+
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">2</span>
+            <h3>Scan your Tauri v2 app with <code>gouri migrate</code></h3>
+          </div>
+          <p><code>gouri migrate</code> parses <code>tauri.conf.json</code> or <code>tauri.conf.json5</code>, merges <code>tauri.&lt;platform&gt;.conf.json</code> overlays, maps capabilities into Gouri's <code>IPCPolicy</code>, scans Rust <code>#[tauri::command]</code> functions, and scaffolds a bootable Pure Go project alongside your existing <code>src-tauri/</code> directory (non-destructively).</p>
+<pre><code>gouri migrate ./your-tauri-app
+
+# Optional: install the built-in coding-agent migration skill
+gouri skill install
+# Then run in your coding agent: /tauri-to-gouri ./your-tauri-app</code></pre>
+        </article>
+
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">3</span>
+            <h3>Wire Vite and TypeScript aliases (Zero <code>src/</code> edits)</h3>
+          </div>
+          <p>Point your frontend bundler and TypeScript resolver from <code>@tauri-apps/*</code> to the generated <code>./.gouri/tauri-compat</code> shim directory. Your React, Vue, or Svelte components continue calling <code>invoke()</code>, <code>listen()</code>, <code>emit()</code>, and official plugin modules without editing a single line under <code>src/</code>.</p>
+<pre><code>// vite.config.ts
+import path from "node:path";
+
+const compat = path.resolve(__dirname, ".gouri/tauri-compat");
+
+export default {
+  resolve: {
+    alias: {
+      "@tauri-apps/api/core": path.join(compat, "api/core.ts"),
+      "@tauri-apps/api/event": path.join(compat, "api/event.ts"),
+      "@tauri-apps/api": path.join(compat, "api/index.ts"),
+      "@tauri-apps/plugin-opener": path.join(compat, "plugin-opener.ts"),
+      "@tauri-apps/plugin-dialog": path.join(compat, "plugin-dialog.ts"),
+      "@tauri-apps/plugin-fs": path.join(compat, "plugin-fs.ts"),
+      "@tauri-apps/plugin-clipboard-manager": path.join(compat, "plugin-clipboard.ts")
+    }
+  }
+};</code></pre>
+<pre><code>// tsconfig.json (compilerOptions.paths)
+{
+  "compilerOptions": {
+    "paths": {
+      "@tauri-apps/api": ["./.gouri/tauri-compat/api/index.ts"],
+      "@tauri-apps/api/*": ["./.gouri/tauri-compat/api/*"],
+      "@tauri-apps/plugin-*": ["./.gouri/tauri-compat/plugin-*.ts"]
+    }
+  }
+}</code></pre>
+        </article>
+
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">4</span>
+            <h3>Choose Rung 1 (100% Pure Go) or Rung 2 (Hybrid <code>cdylib</code>)</h3>
+          </div>
+          <p>Most Tauri v2 apps (up to ~150 commands) port cleanly to <strong>100% Pure Go</strong> using <code>ipc.BindStruct</code> and Gouri's built-in Zero-Cgo plugins (<code>opener</code>, <code>fs</code> + watch, <code>sql</code>, <code>dialog</code>, <code>clipboard</code>, <code>shell</code>, <code>tray</code>, <code>menu</code>, <code>autostart</code>, <code>deep-link</code>, <code>notification</code>, <code>updater</code>, <code>window-state</code>, <code>single-instance</code>).</p>
+          <p>For massive Rust codebases (hundreds of thousands of LOC), Gouri supports a <strong>Rung 2 Hybrid Architecture</strong>: replace the entire desktop shell (WebView, windowing, tray, menu, updater, capabilities) with Pure Go (<code>CGO_ENABLED=0</code>) while compiling only the pure-logic Rust domain into a zero-Tauri/zero-WRY/zero-TAO/zero-WebKit C-ABI <code>cdylib</code> loaded via <code>purego.Dlopen</code>.</p>
+        </article>
+
+        <article class="step-card">
+          <div class="step-header">
+            <span class="step-num">5</span>
+            <h3>Verify with <code>--smoke-test</code> and package with <code>gouri build</code></h3>
+          </div>
+          <p><code>gouri dev</code> and <code>gouri build</code> honor migrated <code>beforeDevCommand</code> and <code>beforeBuildCommand</code> hooks, wait on <code>devUrl</code> like <code>tauri dev</code>, and support <code>--config &lt;json|file&gt;</code> overrides.</p>
+<pre><code># Build + boot real native WebView + verify JSON IPC &amp; gouri:// binary streaming
+gouri dev --dir ./gouri-backend --smoke-test
+# Output: {"event":"smoke.pass","ipc":"pong: hello","binaryBytes":1048576}
+
+# Package native installers (.app/.dmg, Windows .exe/.msi/NSIS, Linux .deb/.AppImage)
+gouri build --dir ./gouri-backend</code></pre>
+        </article>
+      </div>
+
+      <h2>What <code>gouri migrate</code> Explicitly Warns About</h2>
+      <p>Gouri prefers transparent diagnostics over silent drops. During migration, <code>gouri migrate</code> prints explicit warnings for every Tauri v2 configuration key or feature it does not implement:</p>
+      <ul>
+        <li><strong>Mobile keys (<code>ios</code>, <code>android</code>):</strong> Gouri is desktop-only (macOS, Windows, Linux) and warns when mobile bundle keys are present.</li>
+        <li><strong>Unsupported Tauri bundle or updater extensions:</strong> Custom platform-specific bundler flags that do not map to Gouri's <code>bundle.targets</code> (<code>.dmg</code>, pure-Go <code>.deb</code>, <code>.AppImage</code>, NSIS <code>-setup.exe</code>, WiX <code>.msi</code>) are reported so you can review them.</li>
+        <li><strong>Third-party community Rust plugins:</strong> Official desktop plugins map to Gouri's built-in Zero-Cgo plugins, while niche third-party Rust crates must either be rewritten in Go or kept behind a Rung 2 C-ABI <code>cdylib</code>.</li>
+        <li><strong>Updater signing keys:</strong> <code>pkg/plugin/updater</code> enforces mandatory Minisign Ed25519 signature verification (<code>plugins.updater.pubkey</code>); existing <code>tauri signer</code> keys are format-compatible with <code>gouri signer</code>.</li>
+      </ul>
+
+      <h2>4 Public MIT Showcases You Can Clone &amp; Inspect</h2>
+      <div class="callout">
+        <p><strong>Upfront Architecture Distinction:</strong> <strong>CC Switch</strong> uses Gouri's <strong>Rung 2 Hybrid</strong> architecture (Pure Go <code>CGO_ENABLED=0</code> shell + zero-Tauri C-ABI domain <code>cdylib</code> loaded via <code>purego.Dlopen</code>; one-time <code>cdylib</code> build <code>81.0 s</code>). <strong>OpenPencil</strong>, <strong>NeoHtop</strong>, and <strong>ApiArk</strong> are <strong>100% Pure Go</strong> end-to-end. All 4 repositories are upgraded to Gouri <code>v0.4.0</code> with 3-OS <code>CGO_ENABLED=0</code> compilation and per-window capability boundaries verified.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Showcase (Apple M4 Pro, 12-Core)</th>
+              <th>Mode</th>
+              <th>Commands &amp; UI Edits</th>
+              <th>Clean Release</th>
+              <th>20-Worktree Cache</th>
+              <th>Repository</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>CC Switch</strong> (<code>160k&#9733;</code>)</td>
+              <td>Rung 2 Hybrid (Go shell + <code>cdylib</code>)</td>
+              <td><code>373/373</code> &middot; <code>0</code> <code>src/</code> edits</td>
+              <td><span class="num-go">3.55 s</span> Go shell vs <code>175.97 s</code> (<code>cdylib</code>: <code>81.0 s</code>)</td>
+              <td><span class="num-go">137.5 MiB</span> vs <code>95.1 GiB</code> (<code>708&times;</code>)</td>
+              <td><a href="https://github.com/choism4/cc-switch-gouri" target="_blank" rel="noopener">cc-switch-gouri</a></td>
+            </tr>
+            <tr>
+              <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>)</td>
+              <td>100% Pure Go</td>
+              <td><code>57/57</code> &middot; <code>0</code> <code>src/</code> edits</td>
+              <td><span class="num-go">4.01 s</span> vs <code>236.87 s</code> (<code>59.1&times;</code>)</td>
+              <td><span class="num-go">256.1 MiB</span> vs <code>134.5 GiB</code> (<code>538&times;</code>)</td>
+              <td><a href="https://github.com/choism4/open-pencil-gouri" target="_blank" rel="noopener">open-pencil-gouri</a></td>
+            </tr>
+            <tr>
+              <td><strong>NeoHtop</strong> (<code>9.6k&#9733;</code>)</td>
+              <td>100% Pure Go</td>
+              <td><code>18/18</code> &middot; <code>0</code> <code>src/</code> edits</td>
+              <td><span class="num-go">4.10 s</span> vs <code>99.47 s</code> (<code>24.3&times;</code>)</td>
+              <td><span class="num-go">245.9 MiB</span> vs <code>77.6 GiB</code> (<code>323&times;</code>)</td>
+              <td><a href="https://github.com/choism4/neohtop-gouri" target="_blank" rel="noopener">neohtop-gouri</a></td>
+            </tr>
+            <tr>
+              <td><strong>ApiArk</strong> (<code>1.3k&#9733;</code>)</td>
+              <td>100% Pure Go</td>
+              <td><code>117/117</code> &middot; <code>0</code> <code>src/</code> edits</td>
+              <td><span class="num-go">10.07 s</span> vs <code>173.88 s</code> (<code>17.3&times;</code>)</td>
+              <td><span class="num-go">218 MiB</span> vs <code>96&ndash;148 GiB</code> (<code>451&ndash;695&times;</code>)</td>
+              <td><a href="https://github.com/choism4/apiark-gouri" target="_blank" rel="noopener">apiark-gouri</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="provenance-caption">Note on release executable size: ApiArk Rust produces a 21.7 MB executable using Brotli asset compression, whereas ApiArk Gouri produces a 48.4 MB executable using uncompressed go:embed assets. OpenPencil Gouri is 8.11 MiB stripped vs 12.65 MiB Rust.</p>
+    </div>
+  </main>
+
+  <section class="related-band">
+    <div class="container">
+      <h2>Related Gouri Guides</h2>
+      <div class="related-grid">
+        <a class="related-card" href="../compare/tauri/">
+          <span class="r-title">Gouri vs Rust Tauri v2 &rarr;</span>
+          <span class="r-desc">Full benchmark breakdown, release size tradeoffs, and when to stay on Rust Tauri v2.</span>
+        </a>
+        <a class="related-card" href="../architecture/">
+          <span class="r-title">Zero-Cgo 3-OS Architecture &rarr;</span>
+          <span class="r-desc">Inspect IPCPolicy capabilities, auto-CSP, gouri:// HTTP 206, and 3-OS WebView bindings.</span>
+        </a>
+        <a class="related-card" href="../agent-testing/">
+          <span class="r-title">AI Agent &amp; CI Verification &rarr;</span>
+          <span class="r-desc">Wire gouri dev --smoke-test into CI and parallel git worktree workflows.</span>
+        </a>
+      </div>
+      <div class="cta-strip">
+        <div>
+          <h3>Start your migration in one command</h3>
+          <p>Run <code>gouri migrate ./your-tauri-app</code> without touching your existing <code>src-tauri/</code> folder.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+          <a class="btn btn-secondary" href="../llms.txt">Read llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Gouri &middot; MIT License &middot; Pure Go (<code>CGO_ENABLED=0</code>)</span>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../compare/wails/">vs Wails</a>
+        <a href="../architecture/">Architecture</a>
+        <a href="../faq/">FAQ</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="https://github.com/choism4/gouri" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

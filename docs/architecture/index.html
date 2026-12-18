@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="light" />
+  <title>Gouri Architecture — Zero-Cgo 3-OS WebView &amp; Security</title>
+  <meta name="description" content="Deep dive into Gouri's Zero-Cgo 3-OS WebView internals: purego AppKit/WKWebView, Windows syscall COM WebView2, Linux WebKitGTK, gouri://, and IPCPolicy." />
+  <link rel="canonical" href="https://choism4.github.io/gouri/architecture/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <link rel="alternate icon" type="image/png" href="../assets/logo.png" />
+  <link rel="alternate" type="text/plain" href="https://choism4.github.io/gouri/llms.txt" title="LLMs.txt" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../seo.css" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Gouri" />
+  <meta property="og:url" content="https://choism4.github.io/gouri/architecture/" />
+  <meta property="og:title" content="Gouri Architecture — Zero-Cgo 3-OS WebView &amp; Security" />
+  <meta property="og:description" content="How Gouri binds macOS WKWebView, Windows WebView2, and Linux WebKitGTK with CGO_ENABLED=0, streams binary data via gouri:// HTTP 206, and enforces IPCPolicy." />
+  <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Gouri Architecture — Zero-Cgo 3-OS WebView &amp; Security" />
+  <meta name="twitter:description" content="Zero-Cgo 3-OS WebView internals, gouri:// binary streaming + HTTP 206 Range, IPCPolicy capabilities, auto-CSP, and Minisign updater security." />
+  <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Gouri",
+            "item": "https://choism4.github.io/gouri/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Architecture",
+            "item": "https://choism4.github.io/gouri/architecture/"
+          }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "Gouri Architecture — Zero-Cgo 3-OS WebView & Security",
+        "description": "Deep dive into Gouri's Zero-Cgo 3-OS WebView internals: purego AppKit/WKWebView, Windows syscall COM WebView2, Linux WebKitGTK, gouri://, and IPCPolicy.",
+        "url": "https://choism4.github.io/gouri/architecture/",
+        "datePublished": "2026-12-18",
+        "dateModified": "2026-12-18",
+        "author": {
+          "@type": "Organization",
+          "name": "Gouri Project",
+          "url": "https://github.com/choism4/gouri"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Gouri Project",
+          "url": "https://choism4.github.io/gouri/"
+        },
+        "mainEntityOfPage": "https://choism4.github.io/gouri/architecture/"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <div class="nav-dock">
+    <nav class="nav-pill" aria-label="Primary">
+      <a href="../" class="brand">
+        <span class="brand-icon"><img src="../assets/logo.svg" alt="Gouri logo" /></span>
+        <span class="brand-wordmark">Gouri</span>
+      </a>
+      <div class="nav-links">
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../compare/wails/">vs Wails</a>
+        <a href="../compare/electron/">vs Electron</a>
+        <a href="../migrate-from-tauri/">Migrate</a>
+        <a href="./" aria-current="page">Architecture</a>
+        <a href="../agent-testing/">Agent CI</a>
+        <a href="../faq/">FAQ</a>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+    </nav>
+  </div>
+
+  <header class="doc-hero">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../">Gouri</a>
+        <span class="sep">/</span>
+        <span aria-current="page">Architecture</span>
+      </nav>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Internals &amp; Security &middot; Go stdlib + ebitengine/purego</span></div>
+      <h1>Zero-Cgo 3-OS Architecture &amp; Security Model</h1>
+      <p class="doc-lead">Gouri drives macOS <code>WKWebView</code>, Windows Edge <code>WebView2</code>, and Linux <code>WebKitGTK</code> directly from Pure Go with <code>CGO_ENABLED=0</code>, a single external module (<code>ebitengine/purego</code>), raw <code>gouri://</code> HTTP 206 streaming, and defense-in-depth IPC capabilities.</p>
+    </div>
+  </header>
+
+  <main class="doc-body">
+    <div class="container">
+      <section class="tldr-box" aria-label="Direct Answer">
+        <div class="tldr-label">TL;DR &middot; Direct Answer</div>
+        <p>Gouri eliminates Cgo by resolving native OS symbols dynamically at runtime: <code>ebitengine/purego</code> + an Objective-C runtime bridge on macOS (<code>AppKit</code>/<code>WKWebView</code>), pure-Go <code>syscall</code> COM vtables on Windows (<code>Win32</code>/<code>WebView2</code>), and <code>purego.Dlopen</code> on Linux (<code>libgtk-3</code>/<code>libwebkit2gtk-4.1</code> or <code>4.0</code>).</p>
+        <p>Binary payloads bypass JSON via <code>gouri://</code> custom scheme handlers with RFC 7233 HTTP 206 Range support, untrusted windows are isolated via <code>DisableIPC</code> + fail-closed <code>IPCPolicy</code> + auto-CSP, and auto-updates require Minisign Ed25519 signatures by default.</p>
+      </section>
+
+      <h2>Three-OS Zero-Cgo Runtime Backends</h2>
+      <div class="card-grid three">
+        <article class="info-card accent-top">
+          <span class="card-tag">DARWIN &middot; ARM64 / AMD64</span>
+          <h3>macOS AppKit + WKWebView</h3>
+          <p><code>pkg/runtime/darwin/</code> uses <code>ebitengine/purego</code> and an internal <code>objc/</code> bridge to send Objective-C messages directly to <code>AppKit</code>, <code>WebKit</code>, and GCD. Custom schemes bind via <code>WKURLSchemeHandler</code>; packaging supports Hardened Runtime signing, notarization, and <code>.dmg</code>.</p>
+        </article>
+        <article class="info-card accent-top">
+          <span class="card-tag">WINDOWS &middot; AMD64 / ARM64</span>
+          <h3>Windows Win32 + WebView2</h3>
+          <p><code>pkg/runtime/windows/</code> drives <code>user32.dll</code>, <code>shell32.dll</code>, <code>dwmapi.dll</code>, and Microsoft Edge <code>WebView2</code> via pure-Go <code>syscall</code> and hand-constructed COM vtables. Custom schemes intercept <code>WebResourceRequested</code>; real-hardware verified on <code>WebView2 158.0.4370.61</code>.</p>
+        </article>
+        <article class="info-card accent-top">
+          <span class="card-tag">LINUX &middot; AMD64 / ARM64</span>
+          <h3>Linux GTK3 + WebKitGTK</h3>
+          <p><code>pkg/runtime/linux/</code> opens <code>libgtk-3.so.0</code> and <code>libwebkit2gtk-4.1.so.0</code> (falling back to <code>4.0</code>) dynamically at runtime via <code>purego.Dlopen</code>. Zero <code>gcc</code> or <code>pkg-config</code> at compile time; supports URI schemes, HTTP 206 Range, and Wayland/X11 clipboards.</p>
+        </article>
+      </div>
+
+      <h2>Four Repository Invariants Enforced by CI</h2>
+      <p>Every commit in Gouri runs <code>scripts/gate1.sh</code> to verify four structural invariants:</p>
+      <ol>
+        <li><strong>Strict Zero Cgo (<code>CGO_ENABLED=0</code>):</strong> CI greps every <code>.go</code> file and fails immediately if any Cgo bridge code is introduced. Cross-compilation for <code>darwin/arm64</code>, <code>linux/amd64</code>, and <code>windows/amd64</code> runs in pure Go (<code>93.8 ms</code> Linux, <code>96.8 ms</code> Windows on <code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>).</li>
+        <li><strong>Locked core interfaces:</strong> <code>pkg/core/interfaces.go</code> is verified against <code>pkg/core/interfaces.sha256</code> so runtime backends, plugins, and IPC routers share a stable, audited contract.</li>
+        <li><strong>Binary data stays off JSON:</strong> Large binary buffers flow over <code>pkg/ipc.BinaryRegistry</code> and <code>gouri://*/binary/*</code> instead of base64 JSON encoding.</li>
+        <li><strong>Minimal core plugins:</strong> Built-in plugins remain focused on OS primitives (<code>window</code>, <code>event</code>, <code>opener</code>, <code>fs</code> + watch, <code>sql</code>, <code>dialog</code>, <code>clipboard</code>, <code>shell</code>, <code>tray</code>, <code>menu</code>, <code>global-shortcut</code>, <code>autostart</code>, <code>window-state</code>, <code>deep-link</code>, <code>notification</code>, <code>single-instance</code>, <code>updater</code>); application domain logic belongs in <code>BindStruct</code> services.</li>
+      </ol>
+
+      <h2><code>gouri://</code> Custom Scheme &amp; HTTP 206 Range Streaming</h2>
+      <p>Traditional WebView bridges serialize binary blobs into base64 strings inside JSON messages, inflating memory by 33%+ and burning CPU on both sides. Gouri's <code>pkg/protocol</code> and <code>pkg/ipc.BinaryRegistry</code> route raw <code>[]byte</code> slices directly through each OS WebView's native custom scheme handler (<code>WKURLSchemeHandler</code>, <code>WebResourceRequested</code>, WebKitGTK URI scheme) straight into a JavaScript <code>ArrayBuffer</code>.</p>
+      <ul>
+        <li><strong>RFC 7233 HTTP 206 Range support:</strong> Clients can seek arbitrary byte ranges across large files and media payloads on macOS, Windows, and Linux.</li>
+        <li><strong>Starter measurements (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>, Apple M4 Pro 12-core):</strong> A 1 MiB <code>WKWebView</code> fetch over <code>gouri://</code> hits the <strong>1.00 ms</strong> <code>performance.now()</code> timer floor; in-process <code>pkg/protocol.Router.HandleURL</code> handles a 4 MiB payload in <strong>6.917 &mu;s</strong> median.</li>
+        <li><strong>Typed streaming channels:</strong> For incremental structured events or chunks from Go to JS, <code>ipc.Channel&lt;T&gt;</code> provides typed streaming alongside <code>gouri://</code> binary routes.</li>
+      </ul>
+
+      <h2>Defense-in-Depth Security Model (<code>v0.4.0+</code>)</h2>
+      <div class="card-grid">
+        <article class="info-card">
+          <h3>Per-Window <code>DisableIPC</code> &amp; Fail-Closed <code>IPCPolicy</code></h3>
+          <p>Windows hosting external or untrusted content can set <code>WindowOptions.DisableIPC</code> to suppress bridge injection completely. For granular control, <code>IPCPolicy</code> evaluates <code>DisableIPCWindows</code> and ordered <code>CapabilityRule</code> rules matching <code>Windows</code> globs, <code>AllowedOrigins</code>, <code>AllowedCommands</code>, <code>DeniedCommands</code>, and <code>DefaultDeny</code> at both WebView injection and Go <code>Router</code> dispatch.</p>
+        </article>
+        <article class="info-card">
+          <h3>Automatic CSP Delivery</h3>
+          <p>Declaring <code>app.security.csp</code> in <code>gouri.conf.json</code> causes <code>pkg/protocol</code> to attach <code>Content-Security-Policy</code> headers automatically on every <code>gouri://</code> asset response, preventing inline script or unauthorized origin execution.</p>
+        </article>
+        <article class="info-card">
+          <h3>3-OS WebView Hooks &amp; Sync Close Guard</h3>
+          <p>Control navigation and downloads uniformly across <code>WKWebView</code>, <code>WebView2</code>, and <code>WebKitGTK</code> via <code>OnNavigation</code>, per-app/per-window <code>UserAgent</code>, <code>OnPageLoad</code> (<code>started</code>/<code>finished</code>/<code>failed</code>), <code>OnDownload</code> (custom <code>DestinationPath</code> + completion callbacks), and synchronous <code>onCloseRequested</code> <code>preventDefault()</code>.</p>
+        </article>
+        <article class="info-card">
+          <h3>Mandatory Minisign Ed25519 Updater Signatures</h3>
+          <p><code>pkg/plugin/updater</code> refuses to download or install updates unless a Minisign Ed25519 public key is configured (<code>plugins.updater.pubkey</code> or <code>updater.WithPublicKey</code>). <code>gouri signer</code> keys are interchangeable with <code>tauri signer</code>, and CI validates updater artifacts against <code>tauri-plugin-updater</code>. <code>updater.WithoutSignatureVerification()</code> is an explicit, startup-logged unsafe opt-in.</p>
+        </article>
+      </div>
+
+      <h2>Cross-Compile Commands (From Any Host OS)</h2>
+<pre><code># macOS arm64 (no Xcode required)
+CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build ./...
+
+# Linux amd64 (no gcc or pkg-config required)
+CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build ./cmd/... ./pkg/...
+
+# Windows amd64 (no MSVC or MinGW required)
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...</code></pre>
+    </div>
+  </main>
+
+  <section class="related-band">
+    <div class="container">
+      <h2>Related Gouri Guides</h2>
+      <div class="related-grid">
+        <a class="related-card" href="../agent-testing/">
+          <span class="r-title">AI Agent &amp; CI Verification &rarr;</span>
+          <span class="r-desc">See how --smoke-test verifies live native WebViews and JSON/binary IPC in under 1 second.</span>
+        </a>
+        <a class="related-card" href="../migrate-from-tauri/">
+          <span class="r-title">Migrate from Tauri v2 &rarr;</span>
+          <span class="r-desc">Translate Tauri v2 capabilities and commands to Gouri IPCPolicy in 10 minutes.</span>
+        </a>
+        <a class="related-card" href="../faq/">
+          <span class="r-title">Gouri Technical FAQ &rarr;</span>
+          <span class="r-desc">15 developer Q&amp;As on runtime libraries, RSS memory, hybrid cdylib mode, and security.</span>
+        </a>
+      </div>
+      <div class="cta-strip">
+        <div>
+          <h3>Inspect the Go APIs directly on pkg.go.dev</h3>
+          <p>Browse <code>pkg/core</code>, <code>pkg/ipc</code>, <code>pkg/protocol</code>, <code>pkg/runtime</code>, and <code>pkg/plugin</code>.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="https://github.com/choism4/gouri" target="_blank" rel="noopener">Star on GitHub</a>
+          <a class="btn btn-secondary" href="https://pkg.go.dev/github.com/choism4/gouri" target="_blank" rel="noopener">pkg.go.dev</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Gouri &middot; MIT License &middot; Pure Go (<code>CGO_ENABLED=0</code>)</span>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../compare/tauri/">vs Tauri</a>
+        <a href="../compare/wails/">vs Wails</a>
+        <a href="../agent-testing/">Agent CI</a>
+        <a href="../faq/">FAQ</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="https://github.com/choism4/gouri" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
