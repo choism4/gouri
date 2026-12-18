@@ -1,5 +1,3 @@
-// Package plugin implements Gouri's built-in native plugins (dialog, clipboard, fs,
-// shell, process, app, path, window) with Tauri-compatible IPC command names and Zero-Cgo macOS implementations.
 package plugin
 
 import (

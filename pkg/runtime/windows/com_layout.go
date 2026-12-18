@@ -1,4 +1,3 @@
-// Package windows implements the Zero-Cgo Windows Win32 and WebView2 runtime for Gouri.
 package windows
 
 import (
