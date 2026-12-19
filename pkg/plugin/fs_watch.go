@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -84,7 +85,13 @@ type fsSnapshotEntry struct {
 	isDir   bool
 	size    int64
 	modTime int64
+	// file is the device and inode from lstat where the platform reports
+	// them (zero otherwise). A file replaced by another of the same size
+	// within one timestamp tick changes only this.
+	file fsFileIno
 }
+
+type fsFileIno struct{ dev, ino uint64 }
 
 type fsWatcherHandle struct {
 	id       uint64
@@ -230,7 +237,7 @@ func (p *FSPlugin) startWatch(ctx context.Context, payload json.RawMessage, imme
 
 	// Capture initial baseline snapshot synchronously before returning watch ID
 	// so mutations immediately after watch() returns are reliably observed.
-	baseline := p.takeWatchSnapshot(resolvedRoots, recursive)
+	baseline := p.takeConsistentWatchSnapshot(resolvedRoots, recursive)
 
 	id := p.nextWatchID.Add(1)
 	var ch *ipc.Channel[FSWatchEvent]
@@ -316,7 +323,7 @@ func (p *FSPlugin) runWatchLoop(
 			debounceCh = nil
 			flushPending()
 		case <-ticker.C:
-			curr := p.takeWatchSnapshot(roots, recursive)
+			curr := p.takeConsistentWatchSnapshot(roots, recursive)
 			events := diffWatchSnapshots(prev, curr)
 			prev = curr
 			if len(events) == 0 {
@@ -380,8 +387,43 @@ func (p *FSPlugin) deliverWatchEvent(ch *ipc.Channel[FSWatchEvent], ev FSWatchEv
 	}
 }
 
-func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]fsSnapshotEntry {
-	snap := make(map[string]fsSnapshotEntry)
+// takeConsistentWatchSnapshot retakes a snapshot that a concurrent rename or
+// removal tore (an entry listed by its directory vanished before it could be
+// stat'ed), so a rename is not split into a remove in one scan and a create
+// in the next. After maxTornSnapshotRetakes it uses the last snapshot.
+func (p *FSPlugin) takeConsistentWatchSnapshot(roots []string, recursive bool) map[string]fsSnapshotEntry {
+	return retakeTornSnapshot(func() (map[string]fsSnapshotEntry, bool) {
+		return p.takeWatchSnapshot(roots, recursive)
+	})
+}
+
+const maxTornSnapshotRetakes = 3
+
+// lstatListedEntry stats a path its directory listing returned. It asks the
+// file system rather than DirEntry.Info: on Windows Info returns the
+// metadata the listing cached, so an entry renamed since the listing would
+// still look present and the scan would not know it was torn.
+func lstatListedEntry(path string) (fs.FileInfo, error) {
+	return os.Lstat(path)
+}
+
+// watchSnapshotBeforeStat runs between a directory listing and the stat of
+// each listed entry; tests use it to rename an entry in that gap.
+var watchSnapshotBeforeStat = func(string) {}
+
+func retakeTornSnapshot(take func() (map[string]fsSnapshotEntry, bool)) map[string]fsSnapshotEntry {
+	for attempt := 0; ; attempt++ {
+		snap, torn := take()
+		if !torn || attempt == maxTornSnapshotRetakes {
+			return snap
+		}
+	}
+}
+
+// takeWatchSnapshot lists roots and reports whether an entry vanished between
+// its directory listing and its stat.
+func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) (snap map[string]fsSnapshotEntry, torn bool) {
+	snap = make(map[string]fsSnapshotEntry)
 	for _, root := range roots {
 		info, err := os.Stat(root)
 		if err != nil {
@@ -392,6 +434,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 				isDir:   false,
 				size:    info.Size(),
 				modTime: info.ModTime().UnixNano(),
+				file:    fileInoOf(info),
 			}
 			continue
 		}
@@ -406,14 +449,17 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 				if !p.isWithinAllowedDirs(child) {
 					continue
 				}
-				fi, err := entry.Info()
+				watchSnapshotBeforeStat(child)
+				fi, err := lstatListedEntry(child)
 				if err != nil {
+					torn = torn || errors.Is(err, fs.ErrNotExist)
 					continue
 				}
 				snap[child] = fsSnapshotEntry{
 					isDir:   fi.IsDir(),
 					size:    fi.Size(),
 					modTime: fi.ModTime().UnixNano(),
+					file:    fileInoOf(fi),
 				}
 			}
 			continue
@@ -421,6 +467,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
+				torn = torn || (path != root && errors.Is(walkErr, fs.ErrNotExist))
 				return nil
 			}
 			if path == root {
@@ -432,19 +479,22 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 				}
 				return nil
 			}
-			fi, err := d.Info()
+			watchSnapshotBeforeStat(path)
+			fi, err := lstatListedEntry(path)
 			if err != nil {
+				torn = torn || errors.Is(err, fs.ErrNotExist)
 				return nil
 			}
 			snap[path] = fsSnapshotEntry{
 				isDir:   fi.IsDir(),
 				size:    fi.Size(),
 				modTime: fi.ModTime().UnixNano(),
+				file:    fileInoOf(fi),
 			}
 			return nil
 		})
 	}
-	return snap
+	return snap, torn
 }
 
 func (p *FSPlugin) isWithinAllowedDirs(absPath string) bool {
@@ -482,7 +532,8 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 			added = append(added, p)
 			continue
 		}
-		if currMeta.isDir != prevMeta.isDir || currMeta.size != prevMeta.size || currMeta.modTime != prevMeta.modTime {
+		replaced := currMeta.file != (fsFileIno{}) && prevMeta.file != (fsFileIno{}) && currMeta.file != prevMeta.file
+		if replaced || currMeta.isDir != prevMeta.isDir || currMeta.size != prevMeta.size || currMeta.modTime != prevMeta.modTime {
 			if !currMeta.isDir {
 				modified = append(modified, p)
 			}
@@ -520,7 +571,7 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 				matchedRemoved[oldPath] = true
 				matchedAdded[newPath] = true
 				events = append(events, FSWatchEvent{
-					Type:  map[string]any{"modify": map[string]any{"kind": "name"}},
+					Type:  map[string]any{"modify": map[string]any{"kind": "rename", "mode": "both"}},
 					Paths: []string{oldPath, newPath},
 				})
 				break
@@ -544,7 +595,7 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 
 	for _, p := range modified {
 		events = append(events, FSWatchEvent{
-			Type:  map[string]any{"modify": map[string]any{"kind": "data"}},
+			Type:  map[string]any{"modify": map[string]any{"kind": "data", "mode": "any"}},
 			Paths: []string{p},
 		})
 	}
