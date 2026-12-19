@@ -265,6 +265,7 @@ var (
 	infoPlistType       = reflect.TypeOf(InfoPlistConfig{})
 	pluginsConfigType   = reflect.TypeOf(PluginsConfig{})
 	configType          = reflect.TypeOf(Config{})
+	wixLanguageType     = reflect.TypeOf(WixLanguage{}) // validated by its UnmarshalJSON
 )
 
 // checkUnknownConfigKeys rejects keys Gouri does not implement, reporting every unknown
@@ -292,7 +293,7 @@ func collectUnknownKeys(v any, t reflect.Type, path string, out *[]string) {
 		t = buildConfigWireType
 	case hookCommandType:
 		t = hookCommandObjType
-	case rawMessageType, bundleResourcesType, infoPlistType:
+	case rawMessageType, bundleResourcesType, infoPlistType, wixLanguageType:
 		return
 	}
 	switch t.Kind() {
