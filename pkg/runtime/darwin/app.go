@@ -74,6 +74,7 @@ type App struct {
 	devMode             bool
 	activationPolicy    ActivationPolicy
 	hasActivationPolicy bool
+	appIcon             []byte
 
 	onWindowCloseRequested func(label string) bool
 	onExitRequested        func() bool
@@ -170,6 +171,19 @@ func (a *App) Configure(cfg core.Config) error {
 		}
 	}
 	return nil
+}
+
+// AppIdentifier returns the trimmed application identifier from Configure, or "" if unset.
+func (a *App) AppIdentifier() string {
+	if a == nil {
+		return ""
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if !a.hasCfg {
+		return ""
+	}
+	return strings.TrimSpace(a.cfg.Identifier)
 }
 
 // Bind registers an IPC invoke handler for command.
@@ -538,6 +552,7 @@ func (a *App) ensureNSAppOnMain() {
 	hasPolicy := a.hasActivationPolicy
 	policy := uintptr(a.activationPolicy)
 	smokeTest := a.smokeTest
+	appIcon := append([]byte(nil), a.appIcon...)
 	a.mu.RUnlock()
 
 	if !hasPolicy {
@@ -549,6 +564,56 @@ func (a *App) ensureNSAppOnMain() {
 	}
 	nsApp.Send(objc.Sel("setActivationPolicy:"), policy)
 	a.nsApp = nsApp
+	if len(appIcon) > 0 {
+		_ = applyAppIconOnMain(nsApp, appIcon)
+	}
+}
+
+// SetAppIcon sets the macOS Dock and Application Switcher icon via
+// NSApplication.setApplicationIconImage: using an NSImage decoded from pngBytes
+// (PNG or any image format accepted by NSImage initWithData:). Passing an empty
+// slice clears the override back to the default icon. Safe to call from any
+// goroutine (dispatches to the AppKit main thread).
+func (a *App) SetAppIcon(pngBytes []byte) error {
+	if a == nil {
+		return errors.New("darwin: app is nil")
+	}
+	data := append([]byte(nil), pngBytes...)
+	a.mu.Lock()
+	a.appIcon = data
+	a.mu.Unlock()
+
+	var opErr error
+	objc.DispatchMainSync(func() {
+		a.ensureNSAppOnMain()
+		opErr = applyAppIconOnMain(a.nsApp, data)
+	})
+	return opErr
+}
+
+func applyAppIconOnMain(nsApp pureobjc.ID, data []byte) error {
+	if nsApp == 0 {
+		return errors.New("darwin: NSApplication unavailable")
+	}
+	if len(data) == 0 {
+		nsApp.Send(objc.Sel("setApplicationIconImage:"), pureobjc.ID(0))
+		return nil
+	}
+	imgCls := pureobjc.ID(objc.Class("NSImage"))
+	if imgCls == 0 {
+		return errors.New("darwin: AppKit NSImage class unavailable")
+	}
+	nsData := objc.NSData(data)
+	if nsData == 0 {
+		return errors.New("darwin: failed to allocate NSData for app icon")
+	}
+	img := imgCls.Send(objc.Sel("alloc")).Send(objc.Sel("initWithData:"), nsData)
+	if img == 0 {
+		return errors.New("darwin: NSImage initWithData: failed")
+	}
+	defer objc.Release(img)
+	nsApp.Send(objc.Sel("setApplicationIconImage:"), img)
+	return nil
 }
 
 // SetActivationPolicy updates the macOS NSApplicationActivationPolicy at runtime.

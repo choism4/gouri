@@ -30,4 +30,11 @@ func TestWindowsCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.FullWindowController = (*winrt.App)(nil)
 	var _ func(*winrt.Window, float64, float64, float64, float64) error = (*winrt.Window).SetBackgroundColor
 	var _ func(*winrt.App, string, float64, float64, float64, float64) error = (*winrt.App).SetWindowBackgroundColor
+	var _ func(*winrt.App) string = (*winrt.App).AppIdentifier
+	var _ func(*winrt.App, []byte) error = (*winrt.App).SetAppIcon
+	var _ func(*winrt.App, string, []byte, int, int) error = (*winrt.App).SetWindowIcon
+	var _ func(*winrt.App, string, []byte) error = (*winrt.App).SetWindowIconBytes
+	var _ func(*winrt.Window, []byte, int, int) error = (*winrt.Window).SetIcon
+	var _ func(*winrt.Window, []byte) error = (*winrt.Window).SetIconBytes
+	var _ func([]byte) winrt.Option = winrt.WithIcon
 }

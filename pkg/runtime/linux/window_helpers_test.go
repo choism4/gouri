@@ -1,8 +1,12 @@
 package linux
 
 import (
+	"bytes"
+	"image/png"
 	"reflect"
 	"testing"
+
+	"github.com/choism4/gouri/pkg/core"
 )
 
 func TestParseTextURIList(t *testing.T) {
@@ -181,5 +185,37 @@ func TestGTKMenuItemAccelerator(t *testing.T) {
 	}
 	if _, ok := gtkEditingCommand("quit"); ok {
 		t.Fatalf("quit is not an editing command")
+	}
+}
+
+func TestResolveLinuxAppIdentityAndEncodeIconRGBAToPNG(t *testing.T) {
+	prg, name := ResolveLinuxAppIdentity(core.Config{
+		Identifier:  "  com.example.linux-app  ",
+		ProductName: "  Linux Sample  ",
+	})
+	if prg != "com.example.linux-app" || name != "Linux Sample" {
+		t.Fatalf("ResolveLinuxAppIdentity = (%q, %q), want (com.example.linux-app, Linux Sample)", prg, name)
+	}
+
+	rgba := []byte{
+		0xFF, 0x00, 0x00, 0xFF,
+		0x00, 0xFF, 0x00, 0x80,
+		0x00, 0x00, 0xFF, 0xFF,
+		0x10, 0x20, 0x30, 0x00,
+	}
+	pngBytes, err := EncodeIconRGBAToPNG(rgba, 2, 2)
+	if err != nil {
+		t.Fatalf("EncodeIconRGBAToPNG() error: %v", err)
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(pngBytes))
+	if err != nil || cfg.Width != 2 || cfg.Height != 2 {
+		t.Fatalf("encoded PNG config = (%+v, %v), want 2x2", cfg, err)
+	}
+
+	if _, err := EncodeIconRGBAToPNG(rgba, 0, 2); err == nil {
+		t.Fatalf("EncodeIconRGBAToPNG(0x2) expected error")
+	}
+	if _, err := EncodeIconRGBAToPNG(rgba[:8], 2, 2); err == nil {
+		t.Fatalf("EncodeIconRGBAToPNG(short buffer) expected error")
 	}
 }

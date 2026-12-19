@@ -140,8 +140,83 @@ func TestBuildWindowsToastXMLAndEncodedCommand(t *testing.T) {
 	if !strings.Contains(ps, "ToastNotificationManager") {
 		t.Fatalf("expected ToastNotificationManager in PowerShell script: %s", ps)
 	}
+	if !strings.Contains(ps, `WindowsPowerShell\v1.0\powershell.exe`) {
+		t.Fatalf("expected default PowerShell AUMID fallback when unset: %s", ps)
+	}
 	encoded := notification.EncodePowerShellUTF16LE(ps)
 	if len(encoded) < 20 {
 		t.Fatalf("unexpected short EncodedCommand output: %q", encoded)
+	}
+}
+
+func TestBuildWindowsToastScriptWithAppID(t *testing.T) {
+	ps := notification.BuildWindowsToastScriptWithAppID(notification.NotificationOptions{
+		Title: "Update Ready",
+		Body:  "Version 2.0 is available",
+	}, "com.example.desktop-app")
+	if !strings.Contains(ps, `CreateToastNotifier('com.example.desktop-app')`) {
+		t.Fatalf("expected configured AUMID in PowerShell script:\n%s", ps)
+	}
+	if strings.Contains(ps, "powershell.exe") {
+		t.Fatalf("configured AUMID should replace hardcoded PowerShell AUMID:\n%s", ps)
+	}
+
+	// Single quotes and control chars must be sanitized/escaped safely.
+	psEscaped := notification.BuildWindowsToastScriptWithAppID(notification.NotificationOptions{
+		Title: "Alert",
+	}, "com.example.o'app\r\n")
+	if !strings.Contains(psEscaped, `CreateToastNotifier('com.example.o''app')`) {
+		t.Fatalf("expected escaped AUMID in PowerShell script:\n%s", psEscaped)
+	}
+
+	// Empty or whitespace identifier falls back to default PowerShell AUMID.
+	if got := notification.ResolveWindowsAppUserModelID("   "); !strings.Contains(got, "powershell.exe") {
+		t.Fatalf("ResolveWindowsAppUserModelID(whitespace) = %q, want PowerShell fallback", got)
+	}
+}
+
+type identifierAwareMockBackend struct {
+	mockNotificationBackend
+	identifier string
+}
+
+func (m *identifierAwareMockBackend) SetIdentifier(id string) {
+	m.identifier = id
+}
+
+type fakeAppWithIdentifier struct {
+	id string
+}
+
+func (f *fakeAppWithIdentifier) Configure(core.Config) error     { return nil }
+func (f *fakeAppWithIdentifier) Bind(string, core.InvokeHandler) {}
+func (f *fakeAppWithIdentifier) BindStruct(any) error            { return nil }
+func (f *fakeAppWithIdentifier) Emit(string, any) error          { return nil }
+func (f *fakeAppWithIdentifier) CreateWindow(core.WindowOptions) (core.Window, error) {
+	return nil, nil
+}
+func (f *fakeAppWithIdentifier) Run() error            { return nil }
+func (f *fakeAppWithIdentifier) Quit()                 {}
+func (f *fakeAppWithIdentifier) AppIdentifier() string { return f.id }
+
+func TestNotificationPluginIdentifierPropagation(t *testing.T) {
+	// Explicit WithIdentifier wins over app.AppIdentifier().
+	b1 := &identifierAwareMockBackend{}
+	p1 := notification.New(notification.WithBackend(b1), notification.WithIdentifier("com.example.explicit"))
+	if err := p1.Register(&fakeAppWithIdentifier{id: "com.example.from-app"}); err != nil {
+		t.Fatalf("Register() error: %v", err)
+	}
+	if b1.identifier != "com.example.explicit" {
+		t.Fatalf("explicit identifier = %q, want com.example.explicit", b1.identifier)
+	}
+
+	// Without WithIdentifier, Register(app) picks up app.AppIdentifier().
+	b2 := &identifierAwareMockBackend{}
+	p2 := notification.New(notification.WithBackend(b2))
+	if err := p2.Register(&fakeAppWithIdentifier{id: "com.example.from-app"}); err != nil {
+		t.Fatalf("Register() error: %v", err)
+	}
+	if b2.identifier != "com.example.from-app" {
+		t.Fatalf("app identifier = %q, want com.example.from-app", b2.identifier)
 	}
 }

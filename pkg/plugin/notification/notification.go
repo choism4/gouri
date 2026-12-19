@@ -66,9 +66,26 @@ func WithBackend(backend Backend) Option {
 	}
 }
 
+// WithIdentifier configures the application identifier used as the Windows
+// Toast AppUserModelID (AUMID) when dispatching notifications.
+func WithIdentifier(identifier string) Option {
+	return func(p *Plugin) {
+		p.identifier = strings.TrimSpace(identifier)
+	}
+}
+
+type appIdentifierProvider interface {
+	AppIdentifier() string
+}
+
+type identifierAwareBackend interface {
+	SetIdentifier(identifier string)
+}
+
 // Plugin exposes plugin:notification|* commands over Gouri IPC.
 type Plugin struct {
-	backend Backend
+	backend    Backend
+	identifier string
 }
 
 // New creates a new notification Plugin configured with opts.
@@ -79,6 +96,11 @@ func New(opts ...Option) *Plugin {
 	for _, opt := range opts {
 		if opt != nil {
 			opt(p)
+		}
+	}
+	if p.identifier != "" {
+		if b, ok := p.backend.(identifierAwareBackend); ok {
+			b.SetIdentifier(p.identifier)
 		}
 	}
 	return p
@@ -93,6 +115,16 @@ func (p *Plugin) Name() string {
 func (p *Plugin) Register(app core.App) error {
 	if app == nil {
 		return fmt.Errorf("%s: app must not be nil", plugin.ErrCodeInvalidArgs)
+	}
+	if p.identifier == "" {
+		if prov, ok := app.(appIdentifierProvider); ok {
+			if id := strings.TrimSpace(prov.AppIdentifier()); id != "" {
+				p.identifier = id
+				if b, ok := p.backend.(identifierAwareBackend); ok {
+					b.SetIdentifier(id)
+				}
+			}
+		}
 	}
 	return p.registerOn(app)
 }

@@ -1,11 +1,16 @@
 package linux
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/png"
 	"log/slog"
 	"math"
 	"net/url"
 	"strings"
+
+	"github.com/choism4/gouri/pkg/core"
 )
 
 const (
@@ -198,4 +203,37 @@ func callBoolCallbackSafe(logger *slog.Logger, event string, fallback bool, fn f
 		}
 	}()
 	return fn()
+}
+
+// ResolveLinuxAppIdentity returns the normalized GLib prgname (identifier) and
+// human-readable application name (productName) applied on Linux startup via
+// g_set_prgname / g_set_application_name.
+func ResolveLinuxAppIdentity(cfg core.Config) (prgname, appName string) {
+	return strings.TrimSpace(cfg.Identifier), strings.TrimSpace(cfg.ProductName)
+}
+
+// EncodeIconRGBAToPNG validates tightly-packed 32-bit top-down RGBA pixel bytes
+// and encodes them as PNG bytes suitable for gdk_pixbuf_loader.
+func EncodeIconRGBAToPNG(rgba []byte, width, height int) ([]byte, error) {
+	if width <= 0 || height <= 0 {
+		return nil, fmt.Errorf("linux: icon dimensions must be positive (got %dx%d)", width, height)
+	}
+	pixelCount := int64(width) * int64(height)
+	if pixelCount <= 0 || pixelCount > (1<<24) {
+		return nil, fmt.Errorf("linux: icon dimensions out of range (%dx%d)", width, height)
+	}
+	wantBytes := pixelCount * 4
+	if int64(len(rgba)) != wantBytes {
+		return nil, fmt.Errorf("linux: icon RGBA buffer length %d does not match %dx%d*4 (%d)", len(rgba), width, height, wantBytes)
+	}
+	img := &image.NRGBA{
+		Pix:    rgba,
+		Stride: width * 4,
+		Rect:   image.Rect(0, 0, width, height),
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, fmt.Errorf("linux: encode icon PNG: %w", err)
+	}
+	return buf.Bytes(), nil
 }

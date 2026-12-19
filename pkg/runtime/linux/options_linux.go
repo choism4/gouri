@@ -295,6 +295,16 @@ func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
 	}
 }
 
+// WithIcon configures a default runtime window icon (encoded PNG or other format
+// supported by gdk_pixbuf_loader) applied to newly created GTK windows via
+// gtk_window_set_icon.
+func WithIcon(pngBytes []byte) Option {
+	copied := append([]byte(nil), pngBytes...)
+	return func(a *App) {
+		a.defaultIcon = copied
+	}
+}
+
 // SmokeTestOptionsFromEnv inspects os.Args for "--smoke-test" and the environment
 // for GOURI_SMOKE_TEST=1/true/yes, returning WithSmokeTest options if enabled.
 // Optional GOURI_SMOKE_TIMEOUT overrides the default 10s watchdog duration.

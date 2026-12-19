@@ -36,6 +36,9 @@ func TestCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.WindowVisibilityController = (*App)(nil)
 	var _ plugin.WindowEventController = (*App)(nil)
 	var _ plugin.FullWindowController = (*App)(nil)
+	var _ func(*App, []byte) error = (*App).SetAppIcon
+	var _ func(*App) string = (*App).AppIdentifier
+	var _ func([]byte) Option = WithIcon
 }
 
 type sampleAPI struct{}
@@ -637,4 +640,28 @@ func TestExtractScriptMessageBodyValueRejectsInvalidJSON(t *testing.T) {
 			t.Fatalf("top-level NSNull = %q, want nil", string(got))
 		}
 	})
+}
+
+func TestAppIconOptionAndIdentifierHeadless(t *testing.T) {
+	var nilApp *App
+	if err := nilApp.SetAppIcon([]byte{1, 2, 3}); err == nil {
+		t.Fatalf("(*App)(nil).SetAppIcon expected error")
+	}
+	if got := nilApp.AppIdentifier(); got != "" {
+		t.Fatalf("(*App)(nil).AppIdentifier() = %q, want empty", got)
+	}
+
+	raw := []byte{0x89, 'P', 'N', 'G'}
+	var app App
+	WithIcon(raw)(&app)
+	raw[0] = 0x00 // mutating caller slice must not affect stored copy
+	if len(app.appIcon) != 4 || app.appIcon[0] != 0x89 {
+		t.Fatalf("WithIcon did not defensively copy bytes: %x", app.appIcon)
+	}
+	if err := app.Configure(core.Config{ProductName: "Demo", Identifier: "  com.example.demo  "}); err != nil {
+		t.Fatalf("Configure() error: %v", err)
+	}
+	if got := app.AppIdentifier(); got != "com.example.demo" {
+		t.Fatalf("AppIdentifier() = %q, want com.example.demo", got)
+	}
 }

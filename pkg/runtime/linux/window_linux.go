@@ -1738,6 +1738,67 @@ func (w *Window) SetDecorations(decorations bool) error {
 	return nil
 }
 
+// SetIcon sets the native GTK3 window icon from tightly-packed 32-bit top-down
+// RGBA pixel data via gdk_pixbuf_loader and gtk_window_set_icon. Passing
+// (nil, 0, 0) clears the window icon.
+func (w *Window) SetIcon(rgba []byte, width, height int) error {
+	if w == nil {
+		return ErrWindowClosed
+	}
+	if len(rgba) == 0 && width == 0 && height == 0 {
+		return w.SetIconBytes(nil)
+	}
+	pngBytes, err := EncodeIconRGBAToPNG(rgba, width, height)
+	if err != nil {
+		return err
+	}
+	return w.SetIconBytes(pngBytes)
+}
+
+// SetIconBytes decodes encoded image bytes (such as PNG) with gdk_pixbuf_loader
+// and applies the resulting GdkPixbuf to the GtkWindow via gtk_window_set_icon.
+// Passing an empty slice clears the window icon.
+func (w *Window) SetIconBytes(data []byte) error {
+	if w == nil {
+		return ErrWindowClosed
+	}
+	w.mu.Lock()
+	if w.closed || w.gtkWin == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	w.mu.Unlock()
+
+	copied := append([]byte(nil), data...)
+	var opErr error
+	DispatchMainSync(func() {
+		gtkWin, _, ok := w.liveHandles()
+		if !ok {
+			opErr = ErrWindowClosed
+			return
+		}
+		opErr = applyGTKWindowIconOnMain(w.libs, gtkWin, copied)
+	})
+	return opErr
+}
+
+func applyGTKWindowIconOnMain(l *nativeLibs, gtkWin uintptr, data []byte) error {
+	if l == nil || l.gtkWindowSetIcon == nil {
+		return errors.New("linux: gtk_window_set_icon unavailable")
+	}
+	if len(data) == 0 {
+		l.gtkWindowSetIcon(gtkWin, 0)
+		return nil
+	}
+	pixbuf, err := l.pixbufFromBytes(data)
+	if err != nil {
+		return err
+	}
+	l.gtkWindowSetIcon(gtkWin, pixbuf)
+	l.gObjectUnref(pixbuf)
+	return nil
+}
+
 func (w *Window) emitEvent(event string, payload any) {
 	if w == nil {
 		return
@@ -2520,6 +2581,7 @@ func (w *Window) tryHandleMainThreadWindowIPC(raw []byte, origin, pageURL string
 }
 
 func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
+	a.applyAppIdentity()
 	l := a.libs
 	if err := ensureGTKInitialized(l); err != nil {
 		return nil, err
@@ -2536,6 +2598,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	devMode := a.devMode
 	defaultUA := a.userAgent
 	policy := a.ipcPolicy
+	defaultIcon := append([]byte(nil), a.defaultIcon...)
 	a.mu.RUnlock()
 
 	for scheme, handler := range schemes {
@@ -2625,6 +2688,11 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 
 	l.gtkWindowSetTitle(gtkWin, opts.Title)
+	if len(defaultIcon) > 0 {
+		if err := applyGTKWindowIconOnMain(l, gtkWin, defaultIcon); err != nil {
+			a.logger.Warn("window_icon_apply_failed", "window", opts.Label, "error", err.Error())
+		}
+	}
 	l.gtkWindowSetDefaultSize(gtkWin, int32(opts.Width), int32(opts.Height))
 	l.gtkWindowSetResizable(gtkWin, gbool(opts.Resizable))
 	l.gtkWindowSetPosition(gtkWin, gtkWinPosCenter)

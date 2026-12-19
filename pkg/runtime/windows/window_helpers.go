@@ -1,7 +1,13 @@
 package windows
 
 import (
+	"bytes"
+	"encoding/binary"
+	"errors"
 	"fmt"
+	"image"
+	"image/draw"
+	_ "image/png"
 	"log/slog"
 	"math"
 	"strings"
@@ -305,4 +311,147 @@ func ParseWMDPIChanged(wParam uintptr) uint32 {
 // for WM_NC* mouse messages (low word X, high word Y, each a signed 16-bit value).
 func MakePointsLParam(x, y int32) uintptr {
 	return uintptr(uint32(uint16(int16(x))) | uint32(uint16(int16(y)))<<16)
+}
+
+// NormalizeAppUserModelID trims whitespace from an application identifier before
+// passing it to SetCurrentProcessExplicitAppUserModelID. Returns "" when unset.
+func NormalizeAppUserModelID(identifier string) string {
+	return strings.TrimSpace(identifier)
+}
+
+// ValidateIconRGBA checks that (rgba, width, height) describes a valid tightly-packed
+// 32-bit RGBA bitmap buffer (4 bytes per pixel).
+func ValidateIconRGBA(rgba []byte, width, height int) error {
+	if width <= 0 || height <= 0 {
+		return fmt.Errorf("windows: icon dimensions must be positive (got %dx%d)", width, height)
+	}
+	pixelCount := int64(width) * int64(height)
+	if pixelCount <= 0 || pixelCount > (1<<24) {
+		return fmt.Errorf("windows: icon dimensions out of range (%dx%d)", width, height)
+	}
+	wantBytes := pixelCount * 4
+	if int64(len(rgba)) != wantBytes {
+		return fmt.Errorf("windows: icon RGBA buffer length %d does not match %dx%d*4 (%d)", len(rgba), width, height, wantBytes)
+	}
+	return nil
+}
+
+// BuildWin32IconBuffers converts tightly-packed top-down RGBA bytes into Win32
+// 32-bpp top-down color bytes (B, G, R, A byte order) and a 1-bpp WORD-aligned
+// AND mask marking fully transparent pixels (alpha == 0).
+func BuildWin32IconBuffers(rgba []byte, width, height int) (colorBits []byte, andMask []byte, err error) {
+	if err := ValidateIconRGBA(rgba, width, height); err != nil {
+		return nil, nil, err
+	}
+	colorBits = make([]byte, len(rgba))
+	stride := ((width + 15) / 16) * 2
+	andMask = make([]byte, stride*height)
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			off := (y*width + x) * 4
+			r, g, b, a := rgba[off], rgba[off+1], rgba[off+2], rgba[off+3]
+			colorBits[off] = b
+			colorBits[off+1] = g
+			colorBits[off+2] = r
+			colorBits[off+3] = a
+			if a == 0 {
+				andMask[y*stride+x/8] |= 0x80 >> uint(x%8)
+			}
+		}
+	}
+	return colorBits, andMask, nil
+}
+
+// DecodeIconRGBA decodes PNG (or PNG-payload ICO) bytes into tightly-packed
+// top-down straight-alpha RGBA bytes and pixel dimensions.
+func DecodeIconRGBA(data []byte) (rgba []byte, width, height int, err error) {
+	if len(data) == 0 {
+		return nil, 0, 0, errors.New("windows: icon data is empty")
+	}
+	if pngPayload, ok := extractLargestPNGFromICO(data); ok {
+		data = pngPayload
+	}
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("windows: decode icon image: %w", err)
+	}
+	bounds := img.Bounds()
+	width, height = bounds.Dx(), bounds.Dy()
+	if width <= 0 || height <= 0 {
+		return nil, 0, 0, fmt.Errorf("windows: decoded icon has invalid dimensions %dx%d", width, height)
+	}
+	nrgba := image.NewNRGBA(image.Rect(0, 0, width, height))
+	draw.Draw(nrgba, nrgba.Bounds(), img, bounds.Min, draw.Src)
+	return nrgba.Pix, width, height, nil
+}
+
+// extractLargestPNGFromICO inspects an ICO container and returns the largest
+// PNG-encoded icon entry payload, if any.
+func extractLargestPNGFromICO(data []byte) ([]byte, bool) {
+	if len(data) < 6 {
+		return nil, false
+	}
+	if binary.LittleEndian.Uint16(data[0:2]) != 0 || binary.LittleEndian.Uint16(data[2:4]) != 1 {
+		return nil, false
+	}
+	count := int(binary.LittleEndian.Uint16(data[4:6]))
+	if count == 0 || len(data) < 6+16*count {
+		return nil, false
+	}
+	pngSig := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
+	var best []byte
+	bestArea := -1
+	for i := 0; i < count; i++ {
+		e := data[6+16*i : 6+16*(i+1)]
+		size := binary.LittleEndian.Uint32(e[8:12])
+		off := binary.LittleEndian.Uint32(e[12:16])
+		if uint64(off)+uint64(size) > uint64(len(data)) {
+			continue
+		}
+		payload := data[off : off+size]
+		if !bytes.HasPrefix(payload, pngSig) {
+			continue
+		}
+		w := int(e[0])
+		if w == 0 {
+			w = 256
+		}
+		h := int(e[1])
+		if h == 0 {
+			h = 256
+		}
+		if area := w * h; area > bestArea {
+			bestArea = area
+			best = payload
+		}
+	}
+	return best, len(best) > 0
+}
+
+// WMSetIconArgs returns the (wParam, lParam) pairs sent to WM_SETICON for a
+// window icon handle (hIcon == 0 clears the per-window override so Win32 falls
+// back to the registered window class icon).
+func WMSetIconArgs(hIcon uintptr) [2][2]uintptr {
+	return [2][2]uintptr{
+		{ICON_BIG, hIcon},
+		{ICON_SMALL, hIcon},
+	}
+}
+
+// ComputeFullscreenStyle strips overlapped frame bits and WS_MAXIMIZE from
+// curStyle and adds WS_POPUP so maximized-to-fullscreen transitions do not leave
+// stale maximized state active (matching tao window.rs).
+func ComputeFullscreenStyle(curStyle uint32) uint32 {
+	return (curStyle &^ uint32(WS_OVERLAPPEDWINDOW|WS_MAXIMIZE)) | WS_POPUP
+}
+
+// RestoreStyleAfterFullscreen returns the window style to apply before restoring
+// placement on fullscreen exit. When hasSavedPlacement is true, WS_MAXIMIZE is
+// cleared so SetWindowPlacement performs the maximize transition cleanly if the
+// saved placement had ShowCmd == SW_SHOWMAXIMIZED.
+func RestoreStyleAfterFullscreen(savedStyle uint32, hasSavedPlacement bool) uint32 {
+	if hasSavedPlacement {
+		return savedStyle &^ uint32(WS_MAXIMIZE)
+	}
+	return savedStyle
 }

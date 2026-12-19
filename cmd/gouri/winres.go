@@ -332,8 +332,8 @@ func versionBlock(key string, value []byte, valueLen uint16, textType bool, chil
 }
 
 // buildVersionInfo encodes the RT_VERSION resource tauri-build writes: FILEVERSION and
-// PRODUCTVERSION from version, plus FileVersion, ProductVersion, ProductName, CompanyName,
-// and FileDescription strings.
+// PRODUCTVERSION from version, plus CompanyName, FileDescription, FileVersion,
+// InternalName, OriginalFilename, ProductName, ProductVersion, and optional LegalCopyright.
 func buildVersionInfo(cfg core.Config) []byte {
 	q := winVersionQuad(cfg.Version)
 	ms := uint32(q[0])<<16 | uint32(q[1])
@@ -348,12 +348,22 @@ func buildVersionInfo(cfg core.Config) []byte {
 	} {
 		_ = binary.Write(&fixed, binary.LittleEndian, v)
 	}
+	binaryStem := resolveMainBinaryName(cfg)
+	companyName := strings.TrimSpace(cfg.Bundle.Publisher)
+	if companyName == "" {
+		companyName = winCompanyName(cfg.Identifier)
+	}
 	strs := [][2]string{
-		{"CompanyName", winCompanyName(cfg.Identifier)},
+		{"CompanyName", companyName},
 		{"FileDescription", cfg.ProductName},
 		{"FileVersion", cfg.Version},
+		{"InternalName", binaryStem},
+		{"OriginalFilename", binaryStem + ".exe"},
 		{"ProductName", cfg.ProductName},
 		{"ProductVersion", cfg.Version},
+	}
+	if copyright := strings.TrimSpace(cfg.Bundle.Copyright); copyright != "" {
+		strs = append(strs, [2]string{"LegalCopyright", copyright})
 	}
 	var strBlocks [][]byte
 	for _, kv := range strs {

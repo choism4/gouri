@@ -195,7 +195,7 @@ type macOSBuildFlags struct {
 func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuildFlags, stdout, stderr io.Writer) error {
 
 	bundleName := sanitizeBundleName(cfg.ProductName)
-	binaryName := sanitizeBinaryName(cfg.ProductName)
+	binaryName := resolveMainBinaryName(cfg)
 	bundlePath := filepath.Join(resolvedOut, bundleName+".app")
 	contentsPath := filepath.Join(bundlePath, "Contents")
 	macOSPath := filepath.Join(contentsPath, "MacOS")
@@ -1089,6 +1089,16 @@ func sanitizeBundleName(name string) string {
 		return "GouriApp"
 	}
 	return trimmed
+}
+
+func resolveMainBinaryName(cfg core.Config) string {
+	if custom := strings.TrimSpace(cfg.MainBinaryName); custom != "" {
+		if len(custom) > 4 && strings.EqualFold(custom[len(custom)-4:], ".exe") {
+			custom = custom[:len(custom)-4]
+		}
+		return sanitizeBinaryName(custom)
+	}
+	return sanitizeBinaryName(cfg.ProductName)
 }
 
 func sanitizeBinaryName(name string) string {

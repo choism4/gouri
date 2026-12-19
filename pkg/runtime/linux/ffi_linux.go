@@ -5,6 +5,7 @@ package linux
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"structs"
 	"sync"
 	"unsafe"
@@ -128,6 +129,8 @@ type nativeLibs struct {
 	gErrorFree          func(err uintptr)
 	gMainContextDefault func() uintptr
 	gMainContextIsOwner func(ctx uintptr) int32
+	gSetPrgname         func(prgname string)
+	gSetApplicationName func(appName string)
 
 	// GObject
 	gSignalConnectData       func(instance uintptr, signal string, handler uintptr, data uintptr, destroy uintptr, flags int32) uintptr
@@ -175,6 +178,8 @@ type nativeLibs struct {
 	gtkMainLevel                          func() uint32
 	gtkWindowNew                          func(winType int32) uintptr
 	gtkWindowSetTitle                     func(window uintptr, title string)
+	gtkWindowSetIcon                      func(window uintptr, icon uintptr)
+	gtkWindowSetDefaultIcon               func(icon uintptr)
 	gtkWindowSetDefaultSize               func(window uintptr, width int32, height int32)
 	gtkWindowResize                       func(window uintptr, width int32, height int32)
 	gtkWindowSetResizable                 func(window uintptr, resizable int32)
@@ -322,6 +327,12 @@ type nativeLibs struct {
 	jscValueIsArray  func(val uintptr) int32
 	jscValueToJSON   func(val uintptr, indent uint32) *byte
 
+	// GdkPixbuf
+	gdkPixbufLoaderNew       func() uintptr
+	gdkPixbufLoaderWrite     func(loader uintptr, buf unsafe.Pointer, count uintptr, gerr *uintptr) int32
+	gdkPixbufLoaderClose     func(loader uintptr, gerr *uintptr) int32
+	gdkPixbufLoaderGetPixbuf func(loader uintptr) uintptr
+
 	// libsoup
 	soupMessageHeadersNew     func(hdrType int32) uintptr
 	soupMessageHeadersAppend  func(hdrs uintptr, name string, value string)
@@ -420,6 +431,8 @@ func (l *nativeLibs) bindSymbols() error {
 	}
 	bindOptional(&l.gMainContextDefault, r.GLib, "g_main_context_default")
 	bindOptional(&l.gMainContextIsOwner, r.GLib, "g_main_context_is_owner")
+	bindOptional(&l.gSetPrgname, r.GLib, "g_set_prgname")
+	bindOptional(&l.gSetApplicationName, r.GLib, "g_set_application_name")
 
 	// GObject
 	if err := bindRequired(&l.gSignalConnectData, r.GObject, "g_signal_connect_data"); err != nil {
@@ -528,6 +541,8 @@ func (l *nativeLibs) bindSymbols() error {
 
 	// GTK3 optional helpers & menus
 	bindOptional(&l.gtkWindowIsMaximized, r.GTK, "gtk_window_is_maximized")
+	bindOptional(&l.gtkWindowSetIcon, r.GTK, "gtk_window_set_icon")
+	bindOptional(&l.gtkWindowSetDefaultIcon, r.GTK, "gtk_window_set_default_icon")
 	bindOptional(&l.gtkWindowIconify, r.GTK, "gtk_window_iconify")
 	bindOptional(&l.gtkWindowDeiconify, r.GTK, "gtk_window_deiconify")
 	bindOptional(&l.gtkWindowIsActive, r.GTK, "gtk_window_is_active")
@@ -657,6 +672,25 @@ func (l *nativeLibs) bindSymbols() error {
 	bindOptional(&l.jscValueIsArray, r.JSC, "jsc_value_is_array")
 	bindOptional(&l.jscValueToJSON, r.JSC, "jsc_value_to_json")
 
+	// GdkPixbuf (prefer explicit handle, fall back to GDK/GTK handles via RTLD_GLOBAL).
+	for _, h := range []uintptr{r.GdkPixbuf, r.GDK, r.GTK} {
+		if h == 0 {
+			continue
+		}
+		if l.gdkPixbufLoaderNew == nil {
+			bindOptional(&l.gdkPixbufLoaderNew, h, "gdk_pixbuf_loader_new")
+		}
+		if l.gdkPixbufLoaderWrite == nil {
+			bindOptional(&l.gdkPixbufLoaderWrite, h, "gdk_pixbuf_loader_write")
+		}
+		if l.gdkPixbufLoaderClose == nil {
+			bindOptional(&l.gdkPixbufLoaderClose, h, "gdk_pixbuf_loader_close")
+		}
+		if l.gdkPixbufLoaderGetPixbuf == nil {
+			bindOptional(&l.gdkPixbufLoaderGetPixbuf, h, "gdk_pixbuf_loader_get_pixbuf")
+		}
+	}
+
 	// libsoup (prefer explicit ABI-matched soup handle, fall back to WebKit handle via RTLD_GLOBAL).
 	soupHandle := r.Soup
 	if soupHandle == 0 {
@@ -705,6 +739,64 @@ func goStringToCBytes(s string) (*byte, []byte) {
 	buf := make([]byte, len(s)+1)
 	copy(buf, s)
 	return &buf[0], buf
+}
+
+func (l *nativeLibs) pixbufFromBytes(data []byte) (uintptr, error) {
+	if len(data) == 0 {
+		return 0, errors.New("linux: icon data is empty")
+	}
+	if l == nil || l.gdkPixbufLoaderNew == nil || l.gdkPixbufLoaderWrite == nil ||
+		l.gdkPixbufLoaderClose == nil || l.gdkPixbufLoaderGetPixbuf == nil {
+		return 0, errors.New("linux: gdk_pixbuf_loader symbols unavailable")
+	}
+	loader := l.gdkPixbufLoaderNew()
+	if loader == 0 {
+		return 0, errors.New("linux: gdk_pixbuf_loader_new returned nil")
+	}
+	defer l.gObjectUnref(loader)
+
+	var gerr uintptr
+	ok := l.gdkPixbufLoaderWrite(loader, unsafe.Pointer(&data[0]), uintptr(len(data)), &gerr)
+	runtime.KeepAlive(data)
+	if ok == 0 {
+		msg := l.consumeGError(gerr)
+		var closeErr uintptr
+		_ = l.gdkPixbufLoaderClose(loader, &closeErr)
+		if closeErr != 0 {
+			l.gErrorFree(closeErr)
+		}
+		if msg != "" {
+			return 0, fmt.Errorf("linux: gdk_pixbuf_loader_write failed: %s", msg)
+		}
+		return 0, errors.New("linux: gdk_pixbuf_loader_write failed")
+	}
+	if l.gdkPixbufLoaderClose(loader, &gerr) == 0 {
+		msg := l.consumeGError(gerr)
+		if msg != "" {
+			return 0, fmt.Errorf("linux: gdk_pixbuf_loader_close failed: %s", msg)
+		}
+		return 0, errors.New("linux: gdk_pixbuf_loader_close failed")
+	}
+	pixbuf := l.gdkPixbufLoaderGetPixbuf(loader)
+	if pixbuf == 0 {
+		return 0, errors.New("linux: gdk_pixbuf_loader_get_pixbuf returned nil")
+	}
+	// gdk_pixbuf_loader_get_pixbuf returns a borrowed ref owned by loader; take a ref
+	// before defer unrefs loader so the caller holds an owned GdkPixbuf reference.
+	l.gObjectRef(pixbuf)
+	return pixbuf, nil
+}
+
+func (l *nativeLibs) consumeGError(gerr uintptr) string {
+	if gerr == 0 {
+		return ""
+	}
+	defer l.gErrorFree(gerr)
+	e := (*gErrorStruct)(ptrFromUintptr(gerr))
+	if e == nil || e.Message == nil {
+		return ""
+	}
+	return cStringToGo(e.Message)
 }
 
 func gbool(v bool) int32 {

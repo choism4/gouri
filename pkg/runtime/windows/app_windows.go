@@ -83,6 +83,8 @@ type App struct {
 	onWindowDPIChanged           func(label string, scaleFactor float64)
 	onWebContentProcessTerminate func(label string)
 	useDirectComposition         bool
+	defaultIcon                  []byte
+	appliedAUMID                 string
 	ipcPolicy                    *ipc.IPCPolicy
 	ipcResponses                 *ipc.ResponseStore
 	directInflight               *ipc.DirectInflightTracker
@@ -138,7 +140,6 @@ func (a *App) Logger() *slog.Logger {
 // Configure applies application configuration, including optional embedded fs.FS assets.
 func (a *App) Configure(cfg core.Config) error {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	a.cfg = cfg
 	a.hasCfg = true
 	csp := strings.TrimSpace(cfg.App.Security.CSP)
@@ -158,7 +159,41 @@ func (a *App) Configure(cfg core.Config) error {
 			}
 		}
 	}
+	a.mu.Unlock()
+	a.applyAppUserModelID()
 	return nil
+}
+
+// AppIdentifier returns the trimmed application identifier from Configure, or "" if unset.
+func (a *App) AppIdentifier() string {
+	if a == nil {
+		return ""
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if !a.hasCfg {
+		return ""
+	}
+	return NormalizeAppUserModelID(a.cfg.Identifier)
+}
+
+func (a *App) applyAppUserModelID() {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	var id string
+	if a.hasCfg {
+		id = NormalizeAppUserModelID(a.cfg.Identifier)
+	}
+	if id == "" || id == a.appliedAUMID {
+		a.mu.Unlock()
+		return
+	}
+	a.appliedAUMID = id
+	a.mu.Unlock()
+
+	setProcessAppUserModelID(id)
 }
 
 // Bind registers an IPC invoke handler for command.
@@ -500,8 +535,9 @@ func (a *App) ensureMainThreadInit() error {
 	}
 	a.mainThreadID.Store(getCurrentThreadID())
 
-	// Must precede the first HWND: awareness is fixed once a window exists.
+	// Must precede the first HWND: awareness and AUMID are fixed once UI is created.
 	enableProcessDPIAwareness()
+	a.applyAppUserModelID()
 
 	comInited, err := coInitializeSTA()
 	if err != nil {
@@ -1536,6 +1572,68 @@ func (a *App) SetWindowBackgroundColor(label string, r, g, b, aVal float64) erro
 		return fmt.Errorf("window %q not found", label)
 	}
 	return w.SetBackgroundColor(r, g, b, aVal)
+}
+
+// SetAppIcon sets the default runtime window icon (encoded PNG or ICO bytes) for
+// future windows and applies it to all currently open windows via WM_SETICON.
+// Passing an empty slice clears the runtime override so windows revert to the
+// executable's embedded class icon (resource 32512).
+func (a *App) SetAppIcon(data []byte) error {
+	if a == nil {
+		return errors.New("windows: app is nil")
+	}
+	var rgba []byte
+	var width, height int
+	if len(data) > 0 {
+		var err error
+		rgba, width, height, err = DecodeIconRGBA(data)
+		if err != nil {
+			return err
+		}
+	}
+	copied := append([]byte(nil), data...)
+	a.mu.Lock()
+	a.defaultIcon = copied
+	wins := append([]*Window(nil), a.windows...)
+	a.mu.Unlock()
+
+	var firstErr error
+	for _, w := range wins {
+		if w == nil {
+			continue
+		}
+		var err error
+		if len(copied) == 0 {
+			err = w.SetIcon(nil, 0, 0)
+		} else {
+			err = w.SetIcon(rgba, width, height)
+		}
+		if err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+// SetWindowIcon sets the runtime icon of the window matching label from tightly-packed
+// 32-bit RGBA pixel data via WM_SETICON (ICON_BIG and ICON_SMALL). Passing nil, 0, 0
+// clears the runtime override so Win32 falls back to the registered window class icon.
+func (a *App) SetWindowIcon(label string, rgba []byte, width, height int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetIcon(rgba, width, height)
+}
+
+// SetWindowIconBytes decodes encoded PNG or ICO bytes and sets the runtime icon of
+// the window matching label via WM_SETICON. Passing an empty slice clears the override.
+func (a *App) SetWindowIconBytes(label string, data []byte) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetIconBytes(data)
 }
 
 // WindowHWND returns the top-level Win32 HWND for the window matching label (0 if not found or closed).

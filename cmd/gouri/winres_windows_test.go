@@ -49,10 +49,14 @@ func TestWindowsResourcesLoadInTheRealLoader(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "main.go"), "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"probe-ran-with-piped-stdout\") }\n")
 	writeTestPNG(t, filepath.Join(dir, "icons", "icon.png"), 256)
 	cfg := core.Config{
-		ProductName: "Probe App",
-		Version:     "3.4.5",
-		Identifier:  "com.example.probe",
-		Bundle:      core.BundleConfig{Icon: []string{"icons/icon.png"}},
+		ProductName:    "Probe App",
+		MainBinaryName: "probe-app",
+		Version:        "3.4.5",
+		Identifier:     "com.example.probe",
+		Bundle: core.BundleConfig{
+			Icon:      []string{"icons/icon.png"},
+			Copyright: "Copyright 2026 Example",
+		},
 	}
 	t.Setenv("GOOS", "windows")
 	exe := filepath.Join(dir, "out", "Probe App.exe")
@@ -92,7 +96,15 @@ func TestWindowsResourcesLoadInTheRealLoader(t *testing.T) {
 	}
 
 	// 2. GetFileVersionInfo reads the version resource.
-	for key, want := range map[string]string{"ProductName": "Probe App", "FileVersion": "3.4.5", "ProductVersion": "3.4.5", "FileDescription": "Probe App"} {
+	for key, want := range map[string]string{
+		"ProductName":      "Probe App",
+		"FileVersion":      "3.4.5",
+		"ProductVersion":   "3.4.5",
+		"FileDescription":  "Probe App",
+		"OriginalFilename": "probe-app.exe",
+		"InternalName":     "probe-app",
+		"LegalCopyright":   "Copyright 2026 Example",
+	} {
 		if got := fileVersionString(t, exe, key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}

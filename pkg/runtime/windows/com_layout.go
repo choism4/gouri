@@ -73,7 +73,10 @@ var (
 	IIDCoreWebView2NavigationStartingEventHandler                = MustParseGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
 	IIDCoreWebView2NavigationCompletedEventHandler               = MustParseGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
 	IIDCoreWebView2WindowCloseRequestedEventHandler              = MustParseGUID("{5C19E9E0-092F-486B-AFFA-CA8231913039}")
+	IIDCoreWebView2ContainsFullScreenElementChangedEventHandler  = MustParseGUID("{E45D98B1-AFEF-45BE-8BAF-6C7728867F73}")
 	IIDCoreWebView2ProcessFailedEventHandler                     = MustParseGUID("{79E0AEA4-990B-42D9-AA1D-0FCC2E5BC7F1}")
+	CLSIDTaskbarList                                             = MustParseGUID("{56FDF344-FD6D-11D0-958A-006097C9A090}")
+	IIDTaskbarList2                                              = MustParseGUID("{602D4995-B13A-429B-A66E-1935E44F4317}")
 	IIDCoreWebView2NewWindowRequestedEventHandler                = MustParseGUID("{D4C185FE-C81C-4989-97AF-2D3FA7AB5651}")
 	IIDCoreWebView2DownloadStartingEventHandler                  = MustParseGUID("{EFEDC989-C396-41CA-83F7-07F845A55724}")
 	IIDCoreWebView2StateChangedEventHandler                      = MustParseGUID("{81336594-7EDE-4BA9-BF71-ACF0A95B58DD}")
@@ -91,6 +94,7 @@ const (
 	HRESULT_CO_E_ALREADYINIT     uintptr = 0x800401F0
 	HRESULT_RPC_E_CHANGED_MODE   uintptr = 0x80010106
 	COINIT_APARTMENTTHREADED     uintptr = 0x2
+	CLSCTX_INPROC_SERVER         uintptr = 0x1
 	COREWEBVIEW2_RESOURCE_ALL    uintptr = 0
 	COREWEBVIEW2_MOVE_FOCUS_PROG uintptr = 0
 
@@ -158,6 +162,7 @@ const (
 	WS_MINIMIZEBOX      = 0x00020000
 	WS_MAXIMIZEBOX      = 0x00010000
 	WS_VISIBLE          = 0x10000000
+	WS_MAXIMIZE         = 0x01000000
 	WS_OVERLAPPEDWINDOW = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
 
 	WS_EX_TOOLWINDOW          = 0x00000080
@@ -193,6 +198,7 @@ const (
 	WM_SETTINGCHANGE = 0x001A
 	WM_SETCURSOR     = 0x0020
 	WM_GETMINMAXINFO = 0x0024
+	WM_SETICON       = 0x0080
 	WM_NCCALCSIZE    = 0x0083
 	WM_NCHITTEST     = 0x0084
 	WM_NCLBUTTONDOWN = 0x00A1
@@ -221,6 +227,12 @@ const (
 
 	WA_INACTIVE    = 0
 	SIZE_MINIMIZED = 1
+
+	ICON_SMALL = 0
+	ICON_BIG   = 1
+
+	BI_RGB         = 0
+	DIB_RGB_COLORS = 0
 
 	GWL_STYLE = ^uintptr(15) // int32(-16)
 
@@ -303,6 +315,62 @@ type RECT struct {
 type POINT struct {
 	X int32
 	Y int32
+}
+
+// ICONINFO matches Win32 ICONINFO for CreateIconIndirect.
+type ICONINFO struct {
+	FIcon    int32
+	XHotspot uint32
+	YHotspot uint32
+	HbmMask  uintptr
+	HbmColor uintptr
+}
+
+// BITMAPINFOHEADER matches Win32 BITMAPINFOHEADER (40 bytes).
+type BITMAPINFOHEADER struct {
+	BiSize          uint32
+	BiWidth         int32
+	BiHeight        int32
+	BiPlanes        uint16
+	BiBitCount      uint16
+	BiCompression   uint32
+	BiSizeImage     uint32
+	BiXPelsPerMeter int32
+	BiYPelsPerMeter int32
+	BiClrUsed       uint32
+	BiClrImportant  uint32
+}
+
+// BITMAPINFO matches Win32 BITMAPINFO with a single trailing RGBQUAD slot.
+type BITMAPINFO struct {
+	BmiHeader BITMAPINFOHEADER
+	BmiColors [1]uint32
+}
+
+// WINDOWPLACEMENT matches Win32 WINDOWPLACEMENT (44 bytes).
+type WINDOWPLACEMENT struct {
+	Length           uint32
+	Flags            uint32
+	ShowCmd          uint32
+	PtMinPosition    POINT
+	PtMaxPosition    POINT
+	RcNormalPosition RECT
+}
+
+// ITaskbarList2Vtbl matches ShObjIdl_core.h ITaskbarList2 (9 vtable slots).
+type ITaskbarList2Vtbl struct {
+	IUnknownVtbl
+	HrInit               uintptr // 3
+	AddTab               uintptr // 4
+	DeleteTab            uintptr // 5
+	ActivateTab          uintptr // 6
+	SetActiveAlt         uintptr // 7
+	MarkFullscreenWindow uintptr // 8
+}
+
+// ITaskbarList2 is a COM wrapper pointer for Windows Shell ITaskbarList2.
+type ITaskbarList2 struct {
+	Vtbl *ITaskbarList2Vtbl
 }
 
 // Pack64 encodes p as the 64-bit by-value register representation passed to

@@ -32,12 +32,42 @@ func BuildWindowsToastXML(opts NotificationOptions) string {
 	return b.String()
 }
 
+// ResolveWindowsAppUserModelID returns the normalized Windows AppUserModelID
+// from identifier when set, falling back to PowerShell's AUMID only when empty.
+func ResolveWindowsAppUserModelID(identifier string) string {
+	cleaned := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, identifier))
+	if cleaned == "" {
+		return defaultWindowsAppUserModelID
+	}
+	return cleaned
+}
+
+func escapePowerShellSingleQuoted(s string) string {
+	return strings.ReplaceAll(s, "'", "''")
+}
+
 // BuildWindowsToastScript returns a self-contained PowerShell WinRT script
 // that displays opts as a native Windows Toast notification using strict Base64
-// XML transport (preventing PowerShell interpolation/injection).
+// XML transport (preventing PowerShell interpolation/injection). It falls back
+// to the default PowerShell AppUserModelID; use BuildWindowsToastScriptWithAppID
+// to attribute notifications to the app's configured Identifier.
 func BuildWindowsToastScript(opts NotificationOptions) string {
+	return BuildWindowsToastScriptWithAppID(opts, "")
+}
+
+// BuildWindowsToastScriptWithAppID returns a self-contained PowerShell WinRT
+// script displaying opts as a Windows Toast notification attributed to
+// appUserModelID when non-empty (falling back to the default PowerShell AUMID
+// only when empty).
+func BuildWindowsToastScriptWithAppID(opts NotificationOptions, appUserModelID string) string {
 	toastXML := BuildWindowsToastXML(opts)
 	xmlB64 := base64.StdEncoding.EncodeToString([]byte(toastXML))
+	aumid := escapePowerShellSingleQuoted(ResolveWindowsAppUserModelID(appUserModelID))
 	return fmt.Sprintf(`$ErrorActionPreference = 'Stop'
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
@@ -46,7 +76,7 @@ $doc = New-Object Windows.Data.Xml.Dom.XmlDocument
 $doc.LoadXml($xmlText)
 $toast = New-Object Windows.UI.Notifications.ToastNotification $doc
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('%s').Show($toast)
-`, xmlB64, defaultWindowsAppUserModelID)
+`, xmlB64, aumid)
 }
 
 // EncodePowerShellUTF16LE encodes script as Base64 UTF-16LE for `-EncodedCommand`.

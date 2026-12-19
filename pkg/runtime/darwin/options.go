@@ -340,6 +340,16 @@ func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
 	}
 }
 
+// WithIcon configures an application icon (PNG or any image format supported by
+// NSImage initWithData:) applied via NSApplication.setApplicationIconImage: on startup.
+// Useful for unbundled `go run` / `gouri dev` sessions.
+func WithIcon(pngBytes []byte) Option {
+	copied := append([]byte(nil), pngBytes...)
+	return func(a *App) {
+		a.appIcon = copied
+	}
+}
+
 // SmokeTestOptionsFromEnv inspects os.Args for "--smoke-test" and the environment
 // for GOURI_SMOKE_TEST=1/true/yes, returning WithSmokeTest options if enabled.
 // Optional GOURI_SMOKE_TIMEOUT overrides the default 10s watchdog duration.
