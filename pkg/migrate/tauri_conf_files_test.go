@@ -362,3 +362,27 @@ func TestTranslateBundleTargetsAndInstallerMetadata(t *testing.T) {
 		t.Fatal("bundle.targets rpm must be rejected")
 	}
 }
+
+// bundle.linux.appimage (bundleMediaFramework, files) carries over; other AppImage keys
+// are still reported.
+func TestTranslateAppImageBundleConfig(t *testing.T) {
+	cfg, confBytes, warnings, err := TranslateConfigBytesWithJSON([]byte(`{
+  "productName": "Pkg", "version": "1.0.0", "identifier": "com.example.pkg",
+  "bundle": { "linux": { "appimage": { "bundleMediaFramework": true, "files": { "/usr/share/pkg/readme.txt": "readme.txt" }, "bundleXdgOpen": true } } }
+}`), "pkg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ai := cfg.Bundle.Linux.AppImage
+	if ai == nil || !ai.BundleMediaFramework || ai.Files["/usr/share/pkg/readme.txt"] != "readme.txt" {
+		t.Fatalf("bundle.linux.appimage = %+v", ai)
+	}
+	joined := strings.Join(warnings, "\n")
+	if !strings.Contains(joined, "bundle.linux.appimage.bundleXdgOpen") || strings.Contains(joined, "bundleMediaFramework") || strings.Contains(joined, "appimage.files") {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	back, err := core.ParseConfig(confBytes)
+	if err != nil || back.Bundle.Linux == nil || back.Bundle.Linux.AppImage == nil || !back.Bundle.Linux.AppImage.BundleMediaFramework {
+		t.Fatalf("gouri.conf.json round trip: %v %+v", err, back.Bundle.Linux)
+	}
+}
