@@ -215,7 +215,7 @@ func resolveInstallerTargets(cfg core.Config, bundlesFlag string, noBundle bool,
 // the build stops before compiling instead of producing an installer that ignores them.
 func validateInstallerConfig(cfg core.Config, targets []string) error {
 	if hasTarget(targets, core.BundleTargetNSIS) {
-		if _, err := nsisInstallMode(cfg); err != nil {
+		if _, err := resolveNSISOptions(cfg); err != nil {
 			return err
 		}
 	}
@@ -235,24 +235,6 @@ func validateInstallerConfig(cfg core.Config, targets []string) error {
 		}
 	}
 	return nil
-}
-
-// nsisInstallMode returns bundle.windows.nsis.installMode, defaulting to currentUser.
-func nsisInstallMode(cfg core.Config) (string, error) {
-	mode := ""
-	if cfg.Bundle.Windows != nil && cfg.Bundle.Windows.NSIS != nil {
-		mode = strings.TrimSpace(cfg.Bundle.Windows.NSIS.InstallMode)
-	}
-	switch mode {
-	case "", core.NSISInstallCurrentUser:
-		return core.NSISInstallCurrentUser, nil
-	case core.NSISInstallPerMachine:
-		return core.NSISInstallPerMachine, nil
-	case core.NSISInstallBoth:
-		return "", errors.New(`bundle.windows.nsis.installMode "both" is not supported (it needs tauri-bundler's install-mode page); use "currentUser" or "perMachine"`)
-	default:
-		return "", fmt.Errorf(`bundle.windows.nsis.installMode %q is invalid; use "currentUser" or "perMachine"`, mode)
-	}
 }
 
 // wixUpgradeCode returns bundle.windows.wix.upgradeCode without braces, or
@@ -308,7 +290,7 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 		case core.BundleTargetAppImage:
 			p, err = buildAppImage(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetNSIS:
-			p, err = buildNSIS(appDir, outDir, cfg, app, goarch)
+			p, err = buildNSIS(appDir, outDir, cfg, app, goarch, stderr)
 		case core.BundleTargetMSI:
 			p, err = buildMSI(appDir, outDir, cfg, app, goarch)
 		default:
