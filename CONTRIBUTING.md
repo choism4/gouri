@@ -2,6 +2,27 @@
 
 Thanks for helping make Gouri the standard Zero-Cgo (`CGO_ENABLED=0`) Pure Go desktop runtime.
 
+## Start here: port an app, report where you got stuck
+
+The most valuable contribution right now is not code. It is evidence from
+real apps.
+
+1. **Port a Tauri v2 app** (yours, or any open-source one) using the
+   migration path in the README ("Coming from Rust Tauri?"), or just run the
+   30-second quickstart on your machine.
+2. **Open a migration report**:
+   https://github.com/choism4/gouri/issues/new?template=migration_report.yml
+   Tell us where you got stuck — a missing Tauri API, a plugin that behaves
+   differently, a confusing error, a build that failed. "It worked" reports
+   count too, especially with build times before/after and the conditions
+   you measured them under (app, machine, OS, versions).
+3. That report becomes a parity issue or a docs fix. You do not need to fix
+   it yourself, and you do not need to share private code — the shape of
+   the problem is enough.
+
+Prefer writing code? Issue #3 (additional Tauri v2 plugin bindings) is
+labelled `good first issue` and is scoped for first-time contributors.
+
 ## Non-Negotiable Invariants
 
 Every pull request must preserve Gouri's four core architectural boundaries:
