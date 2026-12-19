@@ -37,10 +37,11 @@ type linuxTreeFile struct {
 
 // linuxInstallTree lays out a built Linux app the way tauri-bundler's deb and AppImage do:
 // the executable and sidecars in usr/bin, bundle.resources in usr/lib/<productName> (Tauri's
-// resource_dir for installed apps), the desktop entry in usr/share/applications and the PNG
-// icons in usr/share/icons/hicolor. Gouri's bundled shared libraries go to
-// usr/lib/<binary name>, where core.ResolveFramework looks for them.
-func linuxInstallTree(appDir string, cfg core.Config, app builtApp) ([]linuxTreeFile, error) {
+// resource_dir for installed apps), the desktop entry in usr/share/applications (named
+// <productName>.desktop, rendered from desktopTemplate when set) and the PNG icons in
+// usr/share/icons/hicolor. Gouri's bundled shared libraries go to usr/lib/<binary name>,
+// where core.ResolveFramework looks for them.
+func linuxInstallTree(appDir string, cfg core.Config, app builtApp, desktopTemplate string) ([]linuxTreeFile, error) {
 	var files []linuxTreeFile
 	add := func(f linuxTreeFile) { files = append(files, f) }
 
@@ -81,11 +82,11 @@ func linuxInstallTree(appDir string, cfg core.Config, app builtApp) ([]linuxTree
 	for _, ic := range icons {
 		add(linuxTreeFile{rel: "usr/share/icons/hicolor/" + ic.sizeDir + "/apps/" + app.binaryName + ".png", src: ic.path, mode: 0o644})
 	}
-	add(linuxTreeFile{
-		rel:  "usr/share/applications/" + app.binaryName + ".desktop",
-		data: []byte(renderInstalledDesktopEntry(cfg, app.binaryName, len(icons) > 0)),
-		mode: 0o644,
-	})
+	desktop, err := installedDesktopEntry(appDir, cfg, app.binaryName, desktopTemplate)
+	if err != nil {
+		return nil, err
+	}
+	add(linuxTreeFile{rel: linuxDesktopFileRel(cfg), data: []byte(desktop), mode: 0o644})
 
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -146,24 +147,18 @@ func linuxHicolorIcons(appDir string, cfg core.Config) ([]hicolorIcon, error) {
 	return out, nil
 }
 
-// renderInstalledDesktopEntry renders tauri-bundler's main.desktop template for a packaged
-// app: Exec and Icon are names looked up on PATH and in the icon theme.
-func renderInstalledDesktopEntry(cfg core.Config, binaryName string, hasIcon bool) string {
-	var b strings.Builder
-	b.WriteString("[Desktop Entry]\n")
-	b.WriteString("Categories=Utility;\n")
-	if c := strings.TrimSpace(cfg.Bundle.ShortDescription); c != "" {
-		fmt.Fprintf(&b, "Comment=%s\n", desktopEscapeString(c))
+// linuxDesktopFileRel is where tauri-bundler's generate_desktop_file puts the entry.
+func linuxDesktopFileRel(cfg core.Config) string {
+	return "usr/share/applications/" + cfg.ProductName + ".desktop"
+}
+
+// debDesktopTemplate is bundle.linux.deb.desktopTemplate; tauri-bundler builds the AppImage
+// from the .deb tree, so it applies to both.
+func debDesktopTemplate(cfg core.Config) string {
+	if cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
+		return cfg.Bundle.Linux.Deb.DesktopTemplate
 	}
-	fmt.Fprintf(&b, "Exec=%s\n", desktopQuoteExecArg(binaryName))
-	fmt.Fprintf(&b, "StartupWMClass=%s\n", desktopEscapeString(binaryName))
-	if hasIcon {
-		fmt.Fprintf(&b, "Icon=%s\n", desktopEscapeString(binaryName))
-	}
-	fmt.Fprintf(&b, "Name=%s\n", desktopEscapeString(cfg.ProductName))
-	b.WriteString("Terminal=false\n")
-	b.WriteString("Type=Application\n")
-	return b.String()
+	return ""
 }
 
 func (f linuxTreeFile) open() (io.ReadCloser, int64, error) {
@@ -368,7 +363,7 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	if err != nil {
 		return "", err
 	}
-	files, err := linuxInstallTree(appDir, cfg, app)
+	files, err := linuxInstallTree(appDir, cfg, app, debDesktopTemplate(cfg))
 	if err != nil {
 		return "", err
 	}
@@ -511,7 +506,7 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 	if err != nil {
 		return "", errors.New("building an AppImage needs mksquashfs (install squashfs-tools)")
 	}
-	files, err := linuxInstallTree(appDir, cfg, app)
+	files, err := linuxInstallTree(appDir, cfg, app, debDesktopTemplate(cfg))
 	if err != nil {
 		return "", err
 	}
@@ -554,8 +549,8 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 			largest = ic
 		}
 	}
-	desktopName := app.binaryName + ".desktop"
-	if err := copyRegularFile(filepath.Join(appDirRoot, "usr", "share", "applications", desktopName), filepath.Join(appDirRoot, desktopName)); err != nil {
+	desktopRel := linuxDesktopFileRel(cfg)
+	if err := copyRegularFile(filepath.Join(appDirRoot, filepath.FromSlash(desktopRel)), filepath.Join(appDirRoot, path.Base(desktopRel))); err != nil {
 		return "", err
 	}
 	if largest.path != "" {

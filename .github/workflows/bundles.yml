@@ -85,7 +85,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y squashfs-tools xvfb desktop-file-utils libwebkit2gtk-4.1-0 libgtk-3-0
+          sudo apt-get install -y squashfs-tools xvfb desktop-file-utils libwebkit2gtk-4.1-0 libgtk-3-0 rpm gnupg zstd xz-utils bzip2
+      - name: .rpm writer against rpm itself (every compression, gpg signing)
+        if: runner.os == 'Linux'
+        run: go test ./cmd/gouri -run 'TestBuildRpm' -count=1 -v
       - name: Install NSIS (Windows; WiX v3 is on the runner image)
         if: runner.os == 'Windows'
         shell: bash
