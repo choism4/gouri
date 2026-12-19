@@ -902,6 +902,68 @@ func newWindowCloseRequestedHandler(fn func()) uintptr {
 	})
 }
 
+func (w *ICoreWebView2) AddContainsFullScreenElementChanged(handler uintptr) (EventRegistrationToken, error) {
+	var token EventRegistrationToken
+	r1, _, _ := comSyscall(w.Vtbl.AddContainsFullScreenElementChanged, uintptr(unsafe.Pointer(w)), handler, uintptr(unsafe.Pointer(&token)))
+	if !SucceededHRESULT(r1) {
+		return token, fmt.Errorf("AddContainsFullScreenElementChanged failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return token, nil
+}
+
+func (w *ICoreWebView2) RemoveContainsFullScreenElementChanged(token EventRegistrationToken) {
+	_, _, _ = comSyscall(w.Vtbl.RemoveContainsFullScreenElementChanged, uintptr(unsafe.Pointer(w)), uintptr(token.Value))
+}
+
+func (w *ICoreWebView2) GetContainsFullScreenElement() (bool, error) {
+	var val int32
+	r1, _, _ := comSyscall(w.Vtbl.GetContainsFullScreenElement, uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(&val)))
+	if !SucceededHRESULT(r1) {
+		return false, fmt.Errorf("GetContainsFullScreenElement failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return val != 0, nil
+}
+
+func newContainsFullScreenElementChangedHandler(fn func(sender *ICoreWebView2)) uintptr {
+	return newCOMHandler(IIDCoreWebView2ContainsFullScreenElementChangedEventHandler, func(sender, _ uintptr) uintptr {
+		if fn != nil {
+			var wv *ICoreWebView2
+			if sender != 0 {
+				wv = (*ICoreWebView2)(ptrFromUintptr(sender))
+			}
+			fn(wv)
+		}
+		return HRESULT_S_OK
+	})
+}
+
+func (t *ITaskbarList2) Release() {
+	if t == nil || t.Vtbl == nil {
+		return
+	}
+	_, _, _ = comSyscall(t.Vtbl.Release, uintptr(unsafe.Pointer(t)))
+}
+
+func (t *ITaskbarList2) HrInit() uintptr {
+	if t == nil || t.Vtbl == nil {
+		return HRESULT_E_POINTER
+	}
+	r1, _, _ := comSyscall(t.Vtbl.HrInit, uintptr(unsafe.Pointer(t)))
+	return r1
+}
+
+func (t *ITaskbarList2) MarkFullscreenWindow(hwnd uintptr, fullscreen bool) uintptr {
+	if t == nil || t.Vtbl == nil {
+		return HRESULT_E_POINTER
+	}
+	var flag uintptr
+	if fullscreen {
+		flag = 1
+	}
+	r1, _, _ := comSyscall(t.Vtbl.MarkFullscreenWindow, uintptr(unsafe.Pointer(t)), hwnd, flag)
+	return r1
+}
+
 func (w *ICoreWebView2) AddScriptToExecuteOnDocumentCreated(js string) error {
 	jsPtr := utf16Ptr(js)
 	r1, _, _ := comSyscall(

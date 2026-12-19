@@ -30,9 +30,11 @@ var (
 	procUpdateWindow      = user32DLL.NewProc("UpdateWindow")
 	procSetWindowTextW    = user32DLL.NewProc("SetWindowTextW")
 	procSetWindowPos      = user32DLL.NewProc("SetWindowPos")
-	procGetClientRect     = user32DLL.NewProc("GetClientRect")
-	procGetWindowRect     = user32DLL.NewProc("GetWindowRect")
-	procAdjustWindowRectE = user32DLL.NewProc("AdjustWindowRectEx")
+	procGetClientRect            = user32DLL.NewProc("GetClientRect")
+	procGetWindowRect            = user32DLL.NewProc("GetWindowRect")
+	procGetWindowPlacement       = user32DLL.NewProc("GetWindowPlacement")
+	procSetWindowPlacement       = user32DLL.NewProc("SetWindowPlacement")
+	procAdjustWindowRectE        = user32DLL.NewProc("AdjustWindowRectEx")
 	procIsWindowVisible          = user32DLL.NewProc("IsWindowVisible")
 	procIsWindow                 = user32DLL.NewProc("IsWindow")
 	procGetWindowThreadProcessId = user32DLL.NewProc("GetWindowThreadProcessId")
@@ -81,6 +83,8 @@ var (
 	procSetForegroundWin     = user32DLL.NewProc("SetForegroundWindow")
 
 	procCreateSolidBrush = gdi32DLL.NewProc("CreateSolidBrush")
+	procCreateDIBSection = gdi32DLL.NewProc("CreateDIBSection")
+	procCreateBitmap     = gdi32DLL.NewProc("CreateBitmap")
 	procDeleteObject     = gdi32DLL.NewProc("DeleteObject")
 	procSetFocus          = user32DLL.NewProc("SetFocus")
 	procReleaseCapture    = user32DLL.NewProc("ReleaseCapture")
@@ -108,8 +112,10 @@ var (
 	procRegGetValueW     = advapi32DLL.NewProc("RegGetValueW")
 	procRegCloseKey      = advapi32DLL.NewProc("RegCloseKey")
 
-	procDragQueryFileW  = shell32DLL.NewProc("DragQueryFileW")
-	procSHAppBarMessage = shell32DLL.NewProc("SHAppBarMessage")
+	procDragQueryFileW                          = shell32DLL.NewProc("DragQueryFileW")
+	procSHAppBarMessage                         = shell32DLL.NewProc("SHAppBarMessage")
+	procSetCurrentProcessExplicitAppUserModelID = shell32DLL.NewProc("SetCurrentProcessExplicitAppUserModelID")
+	procGetCurrentProcessExplicitAppUserModelID = shell32DLL.NewProc("GetCurrentProcessExplicitAppUserModelID")
 
 	procDwmSetWindowAttribute       = dwmapiDLL.NewProc("DwmSetWindowAttribute")
 	procDwmExtendFrameIntoClientArea = dwmapiDLL.NewProc("DwmExtendFrameIntoClientArea")
@@ -646,8 +652,10 @@ func comSyscall(fn uintptr, args ...uintptr) (r1, r2 uintptr, err syscall.Errno)
 }
 
 var (
-	procLoadImageW = user32DLL.NewProc("LoadImageW")
-	procLoadIconW  = user32DLL.NewProc("LoadIconW")
+	procLoadImageW         = user32DLL.NewProc("LoadImageW")
+	procLoadIconW          = user32DLL.NewProc("LoadIconW")
+	procCreateIconIndirect = user32DLL.NewProc("CreateIconIndirect")
+	procDestroyIcon        = user32DLL.NewProc("DestroyIcon")
 )
 
 const (
@@ -715,4 +723,158 @@ func loadAppIcons(hInst uintptr) (large, small uintptr) {
 		}
 	}
 	return large, small
+}
+
+// setProcessAppUserModelID applies the application identifier as the Windows
+// process AppUserModelID via shell32.dll (non-fatal best-effort when non-empty).
+func setProcessAppUserModelID(identifier string) {
+	id := NormalizeAppUserModelID(identifier)
+	if id == "" || procSetCurrentProcessExplicitAppUserModelID.Find() != nil {
+		return
+	}
+	p := utf16Ptr(id)
+	_, _, _ = procSetCurrentProcessExplicitAppUserModelID.Call(uintptr(unsafe.Pointer(p)))
+	runtime.KeepAlive(p)
+}
+
+// getProcessAppUserModelID queries the process's current explicit AppUserModelID
+// via shell32.dll, returning ("", false) when unset or unavailable.
+func getProcessAppUserModelID() (string, bool) {
+	if procGetCurrentProcessExplicitAppUserModelID.Find() != nil {
+		return "", false
+	}
+	var raw *uint16
+	hr, _, _ := procGetCurrentProcessExplicitAppUserModelID.Call(uintptr(unsafe.Pointer(&raw)))
+	if !SucceededHRESULT(hr) || raw == nil {
+		return "", false
+	}
+	return takeCOMString(raw), true
+}
+
+// createHICONFromRGBA builds a Win32 HICON from tightly-packed top-down 32-bit
+// RGBA pixel data via CreateDIBSection + CreateBitmap + CreateIconIndirect.
+func createHICONFromRGBA(rgba []byte, width, height int) (uintptr, error) {
+	colorBits, andMask, err := BuildWin32IconBuffers(rgba, width, height)
+	if err != nil {
+		return 0, err
+	}
+
+	bmi := BITMAPINFO{
+		BmiHeader: BITMAPINFOHEADER{
+			BiSize:        uint32(unsafe.Sizeof(BITMAPINFOHEADER{})),
+			BiWidth:       int32(width),
+			BiHeight:      -int32(height), // negative = top-down DIB
+			BiPlanes:      1,
+			BiBitCount:    32,
+			BiCompression: BI_RGB,
+			BiSizeImage:   uint32(len(colorBits)),
+		},
+	}
+
+	var dibBits unsafe.Pointer
+	hbmColor, _, callErr := procCreateDIBSection.Call(
+		0,
+		uintptr(unsafe.Pointer(&bmi)),
+		DIB_RGB_COLORS,
+		uintptr(unsafe.Pointer(&dibBits)),
+		0,
+		0,
+	)
+	if hbmColor == 0 || dibBits == nil {
+		if hbmColor != 0 {
+			_, _, _ = procDeleteObject.Call(hbmColor)
+		}
+		return 0, fmt.Errorf("windows: CreateDIBSection(%dx%d): %v", width, height, callErr)
+	}
+	defer procDeleteObject.Call(hbmColor)
+
+	dst := unsafe.Slice((*byte)(dibBits), len(colorBits))
+	copy(dst, colorBits)
+
+	var maskPtr uintptr
+	if len(andMask) > 0 {
+		maskPtr = uintptr(unsafe.Pointer(&andMask[0]))
+	}
+	hbmMask, _, maskErr := procCreateBitmap.Call(
+		uintptr(width),
+		uintptr(height),
+		1,
+		1,
+		maskPtr,
+	)
+	runtime.KeepAlive(andMask)
+	if hbmMask == 0 {
+		return 0, fmt.Errorf("windows: CreateBitmap(%dx%d): %v", width, height, maskErr)
+	}
+	defer procDeleteObject.Call(hbmMask)
+
+	ii := ICONINFO{
+		FIcon:    1,
+		HbmMask:  hbmMask,
+		HbmColor: hbmColor,
+	}
+	hIcon, _, iconErr := procCreateIconIndirect.Call(uintptr(unsafe.Pointer(&ii)))
+	if hIcon == 0 {
+		return 0, fmt.Errorf("windows: CreateIconIndirect(%dx%d): %v", width, height, iconErr)
+	}
+	return hIcon, nil
+}
+
+func destroyHICON(hIcon uintptr) {
+	if hIcon != 0 {
+		_, _, _ = procDestroyIcon.Call(hIcon)
+	}
+}
+
+func setWindowIconHandlesOnMain(hwnd, hIcon uintptr) {
+	if hwnd == 0 {
+		return
+	}
+	for _, pair := range WMSetIconArgs(hIcon) {
+		_, _, _ = procSendMessageW.Call(hwnd, WM_SETICON, pair[0], pair[1])
+	}
+}
+
+func getWindowPlacement(hwnd uintptr) (WINDOWPLACEMENT, bool) {
+	if hwnd == 0 || procGetWindowPlacement.Find() != nil {
+		return WINDOWPLACEMENT{}, false
+	}
+	wp := WINDOWPLACEMENT{Length: uint32(unsafe.Sizeof(WINDOWPLACEMENT{}))}
+	ok, _, _ := procGetWindowPlacement.Call(hwnd, uintptr(unsafe.Pointer(&wp)))
+	return wp, ok != 0
+}
+
+func setWindowPlacement(hwnd uintptr, wp *WINDOWPLACEMENT) bool {
+	if hwnd == 0 || wp == nil || procSetWindowPlacement.Find() != nil {
+		return false
+	}
+	wp.Length = uint32(unsafe.Sizeof(WINDOWPLACEMENT{}))
+	ok, _, _ := procSetWindowPlacement.Call(hwnd, uintptr(unsafe.Pointer(wp)))
+	return ok != 0
+}
+
+// markTaskbarFullscreenWindow notifies the Windows shell taskbar of a window's
+// fullscreen state via ITaskbarList2::MarkFullscreenWindow (non-fatal best-effort).
+func markTaskbarFullscreenWindow(hwnd uintptr, fullscreen bool) {
+	if hwnd == 0 || procCoCreateInstance.Find() != nil {
+		return
+	}
+	clsid := CLSIDTaskbarList
+	iid := IIDTaskbarList2
+	var taskbar *ITaskbarList2
+	hr, _, _ := procCoCreateInstance.Call(
+		uintptr(unsafe.Pointer(&clsid)),
+		0,
+		CLSCTX_INPROC_SERVER,
+		uintptr(unsafe.Pointer(&iid)),
+		uintptr(unsafe.Pointer(&taskbar)),
+	)
+	if !SucceededHRESULT(hr) || taskbar == nil {
+		return
+	}
+	defer taskbar.Release()
+	if !SucceededHRESULT(taskbar.HrInit()) {
+		return
+	}
+	_ = taskbar.MarkFullscreenWindow(hwnd, fullscreen)
 }

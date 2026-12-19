@@ -1,6 +1,11 @@
 package windows
 
 import (
+	"bytes"
+	"encoding/binary"
+	"image"
+	"image/color"
+	"image/png"
 	"math"
 	"testing"
 	"unsafe"
@@ -283,5 +288,189 @@ func TestCallBoolCallbackSafeRecoversPanic(t *testing.T) {
 	})
 	if got {
 		t.Fatalf("callBoolCallbackSafe = true, want false")
+	}
+}
+
+func TestNormalizeAppUserModelID(t *testing.T) {
+	if got := NormalizeAppUserModelID(""); got != "" {
+		t.Fatalf("NormalizeAppUserModelID(\"\") = %q, want empty", got)
+	}
+	if got := NormalizeAppUserModelID("   \t\n  "); got != "" {
+		t.Fatalf("NormalizeAppUserModelID(whitespace) = %q, want empty", got)
+	}
+	if got := NormalizeAppUserModelID("  com.example.desktop-app  "); got != "com.example.desktop-app" {
+		t.Fatalf("NormalizeAppUserModelID = %q, want com.example.desktop-app", got)
+	}
+}
+
+func TestValidateAndBuildWin32IconBuffers(t *testing.T) {
+	// 2x2 image: pixel (0,0) opaque red, (1,0) transparent, (0,1) green, (1,1) semi-transparent blue
+	rgba := []byte{
+		0xFF, 0x00, 0x00, 0xFF, // (0,0) R=255,G=0,B=0,A=255
+		0x11, 0x22, 0x33, 0x00, // (1,0) A=0 -> mask bit set
+		0x00, 0xEE, 0x10, 0xFF, // (0,1)
+		0x10, 0x20, 0xFE, 0x80, // (1,1)
+	}
+	colorBits, andMask, err := BuildWin32IconBuffers(rgba, 2, 2)
+	if err != nil {
+		t.Fatalf("BuildWin32IconBuffers() error: %v", err)
+	}
+	if len(colorBits) != len(rgba) {
+		t.Fatalf("colorBits len = %d, want %d", len(colorBits), len(rgba))
+	}
+	// Pixel (0,0): B=0, G=0, R=255, A=255
+	if colorBits[0] != 0x00 || colorBits[1] != 0x00 || colorBits[2] != 0xFF || colorBits[3] != 0xFF {
+		t.Fatalf("pixel (0,0) = %x, want 0000ffff", colorBits[0:4])
+	}
+	// Pixel (1,1): B=0xFE, G=0x20, R=0x10, A=0x80
+	if colorBits[12] != 0xFE || colorBits[13] != 0x20 || colorBits[14] != 0x10 || colorBits[15] != 0x80 {
+		t.Fatalf("pixel (1,1) = %x, want fe201080", colorBits[12:16])
+	}
+	// Row 0 stride is 2 bytes (WORD-aligned): bit 0 (x=0) clear, bit 1 (x=1) set -> 0x40.
+	if len(andMask) != 4 || andMask[0] != 0x40 || andMask[2] != 0x00 {
+		t.Fatalf("andMask = %x, want 40000000", andMask)
+	}
+
+	if _, _, err := BuildWin32IconBuffers(rgba, 0, 2); err == nil {
+		t.Fatalf("expected error for zero width")
+	}
+	if _, _, err := BuildWin32IconBuffers(rgba[:12], 2, 2); err == nil {
+		t.Fatalf("expected error for truncated RGBA buffer")
+	}
+}
+
+func TestDecodeIconRGBAAndWMSetIconArgs(t *testing.T) {
+	makePNG := func(size int, c color.NRGBA) []byte {
+		img := image.NewNRGBA(image.Rect(0, 0, size, size))
+		for y := 0; y < size; y++ {
+			for x := 0; x < size; x++ {
+				img.SetNRGBA(x, y, c)
+			}
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+
+	png16 := makePNG(16, color.NRGBA{R: 10, G: 20, B: 30, A: 255})
+	rgba, w, h, err := DecodeIconRGBA(png16)
+	if err != nil {
+		t.Fatalf("DecodeIconRGBA(png) error: %v", err)
+	}
+	if w != 16 || h != 16 || len(rgba) != 16*16*4 {
+		t.Fatalf("decoded png = (%dx%d, %d bytes), want 16x16, 1024", w, h, len(rgba))
+	}
+	if rgba[0] != 10 || rgba[1] != 20 || rgba[2] != 30 || rgba[3] != 255 {
+		t.Fatalf("first pixel = %v, want [10 20 30 255]", rgba[:4])
+	}
+
+	// Build an ICO container with 16x16 and 32x32 PNG entries; decoder picks largest (32x32).
+	png32 := makePNG(32, color.NRGBA{R: 99, G: 88, B: 77, A: 255})
+	var ico bytes.Buffer
+	_ = binary.Write(&ico, binary.LittleEndian, [3]uint16{0, 1, 2})
+	off1 := uint32(6 + 16*2)
+	off2 := off1 + uint32(len(png16))
+	ico.Write([]byte{16, 16, 0, 0})
+	_ = binary.Write(&ico, binary.LittleEndian, uint16(1))
+	_ = binary.Write(&ico, binary.LittleEndian, uint16(32))
+	_ = binary.Write(&ico, binary.LittleEndian, uint32(len(png16)))
+	_ = binary.Write(&ico, binary.LittleEndian, off1)
+	ico.Write([]byte{32, 32, 0, 0})
+	_ = binary.Write(&ico, binary.LittleEndian, uint16(1))
+	_ = binary.Write(&ico, binary.LittleEndian, uint16(32))
+	_ = binary.Write(&ico, binary.LittleEndian, uint32(len(png32)))
+	_ = binary.Write(&ico, binary.LittleEndian, off2)
+	ico.Write(png16)
+	ico.Write(png32)
+
+	rgba, w, h, err = DecodeIconRGBA(ico.Bytes())
+	if err != nil {
+		t.Fatalf("DecodeIconRGBA(ico) error: %v", err)
+	}
+	if w != 32 || h != 32 || rgba[0] != 99 || rgba[1] != 88 || rgba[2] != 77 {
+		t.Fatalf("decoded ico = (%dx%d, first=%v), want 32x32 [99 88 77 255]", w, h, rgba[:4])
+	}
+
+	if _, _, _, err := DecodeIconRGBA(nil); err == nil {
+		t.Fatalf("DecodeIconRGBA(nil) expected error")
+	}
+	if _, _, _, err := DecodeIconRGBA([]byte("not-an-image")); err == nil {
+		t.Fatalf("DecodeIconRGBA(corrupt) expected error")
+	}
+
+	args := WMSetIconArgs(0xCAFE)
+	if args[0] != [2]uintptr{ICON_BIG, 0xCAFE} || args[1] != [2]uintptr{ICON_SMALL, 0xCAFE} {
+		t.Fatalf("WMSetIconArgs(0xCAFE) = %#v", args)
+	}
+	clearArgs := WMSetIconArgs(0)
+	if clearArgs[0] != [2]uintptr{ICON_BIG, 0} || clearArgs[1] != [2]uintptr{ICON_SMALL, 0} {
+		t.Fatalf("WMSetIconArgs(0) = %#v", clearArgs)
+	}
+}
+
+func TestComputeAndRestoreFullscreenStyle(t *testing.T) {
+	maximized := uint32(WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN | WS_MAXIMIZE)
+	fs := ComputeFullscreenStyle(maximized)
+	if fs&WS_POPUP == 0 {
+		t.Fatalf("fullscreen style missing WS_POPUP: 0x%08x", fs)
+	}
+	if fs&WS_MAXIMIZE != 0 {
+		t.Fatalf("fullscreen style must strip WS_MAXIMIZE: 0x%08x", fs)
+	}
+	if fs&WS_OVERLAPPEDWINDOW != 0 {
+		t.Fatalf("fullscreen style must strip WS_OVERLAPPEDWINDOW: 0x%08x", fs)
+	}
+	if fs&WS_VISIBLE == 0 || fs&WS_CLIPCHILDREN == 0 {
+		t.Fatalf("fullscreen style lost visibility/clip flags: 0x%08x", fs)
+	}
+
+	// Restoring with saved WINDOWPLACEMENT clears WS_MAXIMIZE so SetWindowPlacement re-maximizes cleanly.
+	restoredWithWP := RestoreStyleAfterFullscreen(maximized, true)
+	if restoredWithWP&WS_MAXIMIZE != 0 {
+		t.Fatalf("RestoreStyleAfterFullscreen(true) kept WS_MAXIMIZE: 0x%08x", restoredWithWP)
+	}
+	if restoredWithWP&WS_OVERLAPPEDWINDOW != WS_OVERLAPPEDWINDOW {
+		t.Fatalf("RestoreStyleAfterFullscreen(true) lost chrome bits: 0x%08x", restoredWithWP)
+	}
+
+	// Fallback restore without saved WINDOWPLACEMENT preserves savedStyle unchanged.
+	if got := RestoreStyleAfterFullscreen(maximized, false); got != maximized {
+		t.Fatalf("RestoreStyleAfterFullscreen(false) = 0x%08x, want 0x%08x", got, maximized)
+	}
+}
+
+func TestWin32FullscreenAndIconStructLayouts(t *testing.T) {
+	if sz := unsafe.Sizeof(WINDOWPLACEMENT{}); sz != 44 {
+		t.Fatalf("sizeof(WINDOWPLACEMENT) = %d, want 44", sz)
+	}
+	if sz := unsafe.Sizeof(BITMAPINFOHEADER{}); sz != 40 {
+		t.Fatalf("sizeof(BITMAPINFOHEADER) = %d, want 40", sz)
+	}
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	if got := unsafe.Offsetof(ITaskbarList2Vtbl{}.HrInit) / ptrSize; got != 3 {
+		t.Fatalf("ITaskbarList2Vtbl.HrInit slot = %d, want 3", got)
+	}
+	if got := unsafe.Offsetof(ITaskbarList2Vtbl{}.MarkFullscreenWindow) / ptrSize; got != 8 {
+		t.Fatalf("ITaskbarList2Vtbl.MarkFullscreenWindow slot = %d, want 8", got)
+	}
+	if got := unsafe.Offsetof(ICoreWebView2Vtbl{}.AddContainsFullScreenElementChanged) / ptrSize; got != 52 {
+		t.Fatalf("AddContainsFullScreenElementChanged slot = %d, want 52", got)
+	}
+	if got := unsafe.Offsetof(ICoreWebView2Vtbl{}.RemoveContainsFullScreenElementChanged) / ptrSize; got != 53 {
+		t.Fatalf("RemoveContainsFullScreenElementChanged slot = %d, want 53", got)
+	}
+	if got := unsafe.Offsetof(ICoreWebView2Vtbl{}.GetContainsFullScreenElement) / ptrSize; got != 54 {
+		t.Fatalf("GetContainsFullScreenElement slot = %d, want 54", got)
+	}
+	if got := IIDCoreWebView2ContainsFullScreenElementChangedEventHandler.String(); got != "{E45D98B1-AFEF-45BE-8BAF-6C7728867F73}" {
+		t.Fatalf("IIDCoreWebView2ContainsFullScreenElementChangedEventHandler = %s", got)
+	}
+	if got := CLSIDTaskbarList.String(); got != "{56FDF344-FD6D-11D0-958A-006097C9A090}" {
+		t.Fatalf("CLSIDTaskbarList = %s", got)
+	}
+	if got := IIDTaskbarList2.String(); got != "{602D4995-B13A-429B-A66E-1935E44F4317}" {
+		t.Fatalf("IIDTaskbarList2 = %s", got)
 	}
 }

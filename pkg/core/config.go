@@ -21,15 +21,16 @@ const (
 
 // Config defines the application configuration loaded from gouri.conf.json.
 type Config struct {
-	Schema      string         `json:"$schema,omitempty"`
-	ProductName string         `json:"productName"`
-	Version     string         `json:"version"`
-	Identifier  string         `json:"identifier"`
-	Build       BuildConfig    `json:"build"`
-	App         AppConfig      `json:"app"`
-	Bundle      BundleConfig   `json:"bundle,omitempty"`
-	Plugins     *PluginsConfig `json:"plugins,omitempty"`
-	Assets      fs.FS          `json:"-"`
+	Schema         string         `json:"$schema,omitempty"`
+	ProductName    string         `json:"productName"`
+	MainBinaryName string         `json:"mainBinaryName,omitempty"`
+	Version        string         `json:"version"`
+	Identifier     string         `json:"identifier"`
+	Build          BuildConfig    `json:"build"`
+	App            AppConfig      `json:"app"`
+	Bundle         BundleConfig   `json:"bundle,omitempty"`
+	Plugins        *PluginsConfig `json:"plugins,omitempty"`
+	Assets         fs.FS          `json:"-"`
 }
 
 // PluginsConfig configures built-in Gouri plugins declared in gouri.conf.json.
@@ -777,6 +778,7 @@ func ParseConfig(data []byte) (Config, error) {
 	if cfg.ProductName == "" {
 		return Config{}, errors.New("config: productName is required")
 	}
+	cfg.MainBinaryName = strings.TrimSpace(cfg.MainBinaryName)
 
 	cfg.Identifier = strings.TrimSpace(cfg.Identifier)
 	if cfg.Identifier == "" {

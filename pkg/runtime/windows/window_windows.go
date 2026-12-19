@@ -74,7 +74,10 @@ type Window struct {
 	layeredForClickThrough bool
 	savedStyle        uint32
 	savedRect         RECT
+	savedPlacement    WINDOWPLACEMENT
+	hasSavedPlacement bool
 	hwnd              uintptr
+	customIcon        uintptr
 	controller        *ICoreWebView2Controller
 	compController    *ICoreWebView2CompositionController
 	dcompDevice       *IDCompositionDevice
@@ -90,6 +93,7 @@ type Window struct {
 	dlStartToken       EventRegistrationToken
 	procFailedToken      EventRegistrationToken
 	closeReqToken        EventRegistrationToken
+	fullScreenToken      EventRegistrationToken
 	cursorToken          EventRegistrationToken
 	msgHandlerPtr        uintptr
 	resHandlerPtr        uintptr
@@ -99,6 +103,7 @@ type Window struct {
 	dlStartHandlerPtr    uintptr
 	procFailedHandlerPtr uintptr
 	closeReqHandlerPtr   uintptr
+	fullScreenHandlerPtr uintptr
 	cursorHandlerPtr     uintptr
 	trackingMouse        bool
 	lastNavURL        string
@@ -633,15 +638,19 @@ func (w *Window) SetFullscreen(fullscreen bool) error {
 			curStyle := getWindowLongStyle(hwnd)
 			var curRect RECT
 			_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&curRect)))
+			savedPlacement, hasSavedPlacement := getWindowPlacement(hwnd)
 
 			w.mu.Lock()
 			w.savedStyle = curStyle
 			w.savedRect = curRect
+			w.savedPlacement = savedPlacement
+			w.hasSavedPlacement = hasSavedPlacement
 			w.fullscreen = true
 			w.mu.Unlock()
 
-			borderless := (curStyle &^ uint32(WS_OVERLAPPEDWINDOW)) | WS_POPUP
-			setWindowLongStyle(hwnd, borderless)
+			setWindowLongStyle(hwnd, ComputeFullscreenStyle(curStyle))
+			setDwmFrameMargins(hwnd, MARGINS{})
+			setDwmCornerPreference(hwnd, DWMWCP_DONOTROUND)
 
 			var target RECT
 			if mi, ok := getWindowMonitorInfo(hwnd); ok {
@@ -658,26 +667,40 @@ func (w *Window) SetFullscreen(fullscreen bool) error {
 				uintptr(target.Right-target.Left), uintptr(target.Bottom-target.Top),
 				SWP_FRAMECHANGED|SWP_NOACTIVATE,
 			)
+			markTaskbarFullscreenWindow(hwnd, true)
 		} else {
 			w.mu.Lock()
 			savedStyle := w.savedStyle
 			savedRect := w.savedRect
+			savedPlacement := w.savedPlacement
+			hasSavedPlacement := w.hasSavedPlacement
 			if savedStyle == 0 {
 				savedStyle = w.style
 			}
 			w.fullscreen = false
+			w.hasSavedPlacement = false
 			chrome := w.chrome
 			w.mu.Unlock()
 
-			setWindowLongStyle(hwnd, savedStyle)
+			setWindowLongStyle(hwnd, RestoreStyleAfterFullscreen(savedStyle, hasSavedPlacement))
 			w.applyDwmChromeOnMain(hwnd, chrome)
-			_, _, _ = procSetWindowPos.Call(
-				hwnd,
-				0,
-				uintptr(savedRect.Left), uintptr(savedRect.Top),
-				uintptr(savedRect.Right-savedRect.Left), uintptr(savedRect.Bottom-savedRect.Top),
-				SWP_NOZORDER|SWP_FRAMECHANGED|SWP_NOACTIVATE,
-			)
+			if hasSavedPlacement && setWindowPlacement(hwnd, &savedPlacement) {
+				_, _, _ = procSetWindowPos.Call(
+					hwnd,
+					0,
+					0, 0, 0, 0,
+					SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_FRAMECHANGED|SWP_NOACTIVATE,
+				)
+			} else {
+				_, _, _ = procSetWindowPos.Call(
+					hwnd,
+					0,
+					uintptr(savedRect.Left), uintptr(savedRect.Top),
+					uintptr(savedRect.Right-savedRect.Left), uintptr(savedRect.Bottom-savedRect.Top),
+					SWP_NOZORDER|SWP_FRAMECHANGED|SWP_NOACTIVATE,
+				)
+			}
+			markTaskbarFullscreenWindow(hwnd, false)
 		}
 		w.resizeWebViewToClient()
 	})
@@ -968,6 +991,103 @@ func (w *Window) SetBackgroundColor(r, g, b, a float64) error {
 	return nil
 }
 
+// SetIcon sets the runtime window icon from tightly-packed 32-bit top-down RGBA
+// pixel data via CreateIconIndirect and WM_SETICON (ICON_BIG and ICON_SMALL).
+// Passing (nil, 0, 0) clears the runtime override so Win32 reverts to the window
+// class icon (resource 32512).
+func (w *Window) SetIcon(rgba []byte, width, height int) error {
+	if w == nil {
+		return ErrWindowClosed
+	}
+	clearIcon := len(rgba) == 0 && width == 0 && height == 0
+	if !clearIcon {
+		if err := ValidateIconRGBA(rgba, width, height); err != nil {
+			return err
+		}
+	}
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	w.mu.Unlock()
+
+	var copied []byte
+	if !clearIcon {
+		copied = append([]byte(nil), rgba...)
+	}
+
+	var opErr error
+	w.app.dispatchMainSync(func() {
+		if clearIcon {
+			opErr = w.applyIconHandleOnMain(0)
+			return
+		}
+		opErr = w.applyIconRGBAOnMain(copied, width, height)
+	})
+	return opErr
+}
+
+// SetIconBytes decodes encoded PNG or ICO bytes and applies the resulting icon
+// to the window via WM_SETICON. Passing an empty slice clears the runtime override.
+func (w *Window) SetIconBytes(data []byte) error {
+	if len(data) == 0 {
+		return w.SetIcon(nil, 0, 0)
+	}
+	rgba, width, height, err := DecodeIconRGBA(data)
+	if err != nil {
+		return err
+	}
+	return w.SetIcon(rgba, width, height)
+}
+
+func (w *Window) applyIconBytesOnMain(data []byte) error {
+	if len(data) == 0 {
+		return w.applyIconHandleOnMain(0)
+	}
+	rgba, width, height, err := DecodeIconRGBA(data)
+	if err != nil {
+		return err
+	}
+	return w.applyIconRGBAOnMain(rgba, width, height)
+}
+
+func (w *Window) applyIconRGBAOnMain(rgba []byte, width, height int) error {
+	w.mu.Lock()
+	closed := w.closed || w.hwnd == 0
+	w.mu.Unlock()
+	if closed {
+		return ErrWindowClosed
+	}
+	hIcon, err := createHICONFromRGBA(rgba, width, height)
+	if err != nil {
+		return err
+	}
+	if err := w.applyIconHandleOnMain(hIcon); err != nil {
+		destroyHICON(hIcon)
+		return err
+	}
+	return nil
+}
+
+func (w *Window) applyIconHandleOnMain(hIcon uintptr) error {
+	w.mu.Lock()
+	if w.closed || w.hwnd == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	hwnd := w.hwnd
+	oldIcon := w.customIcon
+	w.customIcon = hIcon
+	w.mu.Unlock()
+
+	setWindowIconHandlesOnMain(hwnd, hIcon)
+	if oldIcon != 0 && oldIcon != hIcon {
+		destroyHICON(oldIcon)
+	}
+	return nil
+}
+
 // applyDwmChromeOnMain applies DWM frame margins and Windows 11 rounded corners
 // for undecorated windows while preserving DirectComposition / WS_EX_NOREDIRECTIONBITMAP
 // visuals, and resets them when native decorations are restored.
@@ -1197,6 +1317,7 @@ func (w *Window) LoadHTML(html, _ string) error {
 
 type windowCOMResources struct {
 	hwnd             uintptr
+	customIcon       uintptr
 	ctrl             *ICoreWebView2Controller
 	compCtrl         *ICoreWebView2CompositionController
 	dcompDevice      *IDCompositionDevice
@@ -1212,6 +1333,7 @@ type windowCOMResources struct {
 	dlStartTok       EventRegistrationToken
 	procFailedTok    EventRegistrationToken
 	closeReqTok      EventRegistrationToken
+	fullScreenTok    EventRegistrationToken
 	cursorTok        EventRegistrationToken
 	msgH             uintptr
 	resH             uintptr
@@ -1221,6 +1343,7 @@ type windowCOMResources struct {
 	dlStartH         uintptr
 	procFailedH      uintptr
 	closeReqH        uintptr
+	fullScreenH      uintptr
 	cursorH          uintptr
 }
 
@@ -1299,6 +1422,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	w.closed = true
 	res = windowCOMResources{
 		hwnd:            w.hwnd,
+		customIcon:      w.customIcon,
 		ctrl:            w.controller,
 		compCtrl:        w.compController,
 		dcompDevice:     w.dcompDevice,
@@ -1314,6 +1438,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 		dlStartTok:    w.dlStartToken,
 		procFailedTok: w.procFailedToken,
 		closeReqTok:   w.closeReqToken,
+		fullScreenTok: w.fullScreenToken,
 		cursorTok:     w.cursorToken,
 		msgH:          w.msgHandlerPtr,
 		resH:          w.resHandlerPtr,
@@ -1323,9 +1448,11 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 		dlStartH:      w.dlStartHandlerPtr,
 		procFailedH:   w.procFailedHandlerPtr,
 		closeReqH:     w.closeReqHandlerPtr,
+		fullScreenH:   w.fullScreenHandlerPtr,
 		cursorH:       w.cursorHandlerPtr,
 	}
 	w.hwnd = 0
+	w.customIcon = 0
 	w.controller = nil
 	w.compController = nil
 	w.dcompDevice = nil
@@ -1342,6 +1469,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	w.dlStartHandlerPtr = 0
 	w.procFailedHandlerPtr = 0
 	w.closeReqHandlerPtr = 0
+	w.fullScreenHandlerPtr = 0
 	w.cursorHandlerPtr = 0
 	w.trackingMouse = false
 	w.pendingURL = ""
@@ -1385,6 +1513,9 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 		if res.closeReqTok.Value != 0 {
 			res.wv.RemoveWindowCloseRequested(res.closeReqTok)
 		}
+		if res.fullScreenTok.Value != 0 {
+			res.wv.RemoveContainsFullScreenElementChanged(res.fullScreenTok)
+		}
 		res.wv.Release()
 	}
 	if res.msgH != 0 {
@@ -1410,6 +1541,9 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 	}
 	if res.closeReqH != 0 {
 		comRelease(ptrFromUintptr(res.closeReqH))
+	}
+	if res.fullScreenH != 0 {
+		comRelease(ptrFromUintptr(res.fullScreenH))
 	}
 	if res.compCtrl != nil {
 		if res.cursorTok.Value != 0 {
@@ -1444,6 +1578,9 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 		if destroyHWND {
 			_, _, _ = procDestroyWindow.Call(res.hwnd)
 		}
+	}
+	if res.customIcon != 0 {
+		destroyHICON(res.customIcon)
 	}
 }
 
@@ -1560,6 +1697,14 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	hwndRegistryMu.Unlock()
 
 	setDwmDarkMode(hwnd, darkVal)
+	a.mu.RLock()
+	defaultIcon := append([]byte(nil), a.defaultIcon...)
+	a.mu.RUnlock()
+	if len(defaultIcon) > 0 {
+		if err := w.applyIconBytesOnMain(defaultIcon); err != nil {
+			a.logger.Warn("window_icon_apply_failed", "window", w.id, "error", err.Error())
+		}
+	}
 	if !chrome.Decorated {
 		w.applyDwmChromeOnMain(hwnd, chrome)
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
@@ -2197,6 +2342,26 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	if crErr != nil {
 		w.app.logger.Error("webview2_add_window_close_requested_failed", "window", w.id, "error", crErr.Error())
 	}
+	fullScreenHandlerPtr := newContainsFullScreenElementChangedHandler(func(sender *ICoreWebView2) {
+		if w == nil || w.app == nil || sender == nil {
+			return
+		}
+		w.mu.Lock()
+		closed := w.closed || w.hwnd == 0
+		w.mu.Unlock()
+		if closed {
+			return
+		}
+		contains, err := sender.GetContainsFullScreenElement()
+		if err != nil {
+			return
+		}
+		_ = w.SetFullscreen(contains)
+	})
+	fullScreenTok, fsErr := wv.AddContainsFullScreenElementChanged(fullScreenHandlerPtr)
+	if fsErr != nil {
+		w.app.logger.Error("webview2_add_contains_fullscreen_element_changed_failed", "window", w.id, "error", fsErr.Error())
+	}
 	procFailedTok, pfErr := wv.AddProcessFailed(procFailedHandlerPtr)
 	if pfErr != nil {
 		w.app.logger.Error("webview2_add_process_failed_handler_failed", "window", w.id, "error", pfErr.Error())
@@ -2226,6 +2391,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 			dlStartTok:    dlStartTok,
 			procFailedTok: procFailedTok,
 			closeReqTok:   closeReqTok,
+			fullScreenTok: fullScreenTok,
 			msgH:          msgHandlerPtr,
 			resH:          resHandlerPtr,
 			navH:          navHandlerPtr,
@@ -2234,6 +2400,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 			dlStartH:      dlStartHandlerPtr,
 			procFailedH:   procFailedHandlerPtr,
 			closeReqH:     closeReqHandlerPtr,
+			fullScreenH:   fullScreenHandlerPtr,
 		}, false)
 		return
 	}
@@ -2247,6 +2414,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.dlStartToken = dlStartTok
 	w.procFailedToken = procFailedTok
 	w.closeReqToken = closeReqTok
+	w.fullScreenToken = fullScreenTok
 	w.msgHandlerPtr = msgHandlerPtr
 	w.resHandlerPtr = resHandlerPtr
 	w.navHandlerPtr = navHandlerPtr
@@ -2255,6 +2423,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.dlStartHandlerPtr = dlStartHandlerPtr
 	w.procFailedHandlerPtr = procFailedHandlerPtr
 	w.closeReqHandlerPtr = closeReqHandlerPtr
+	w.fullScreenHandlerPtr = fullScreenHandlerPtr
 	pendingURL := w.pendingURL
 	pendingHTML := w.pendingHTML
 	hasPendingHTML := w.hasPendingHTML

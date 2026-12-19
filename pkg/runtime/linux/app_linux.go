@@ -76,6 +76,9 @@ type App struct {
 	onWindowLiveResize           func(label string, resizing bool)
 	onWindowDPIChanged           func(label string, scaleFactor float64)
 	onWebContentProcessTerminate func(label string)
+	defaultIcon                  []byte
+	appliedPrgname               string
+	appliedAppName               string
 	ipcPolicy                    *ipc.IPCPolicy
 	ipcResponses                 *ipc.ResponseStore
 	directInflight               *ipc.DirectInflightTracker
@@ -157,7 +160,50 @@ func (a *App) Configure(cfg core.Config) error {
 		}
 	}
 	a.mu.Unlock()
+	a.applyAppIdentity()
 	return nil
+}
+
+// AppIdentifier returns the trimmed application identifier from Configure, or "" if unset.
+func (a *App) AppIdentifier() string {
+	if a == nil {
+		return ""
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if !a.hasCfg {
+		return ""
+	}
+	return strings.TrimSpace(a.cfg.Identifier)
+}
+
+func (a *App) applyAppIdentity() {
+	if a == nil || a.libs == nil {
+		return
+	}
+	a.mu.Lock()
+	if !a.hasCfg {
+		a.mu.Unlock()
+		return
+	}
+	prgname, appName := ResolveLinuxAppIdentity(a.cfg)
+	setPrg := prgname != "" && prgname != a.appliedPrgname
+	setApp := appName != "" && appName != a.appliedAppName
+	if setPrg {
+		a.appliedPrgname = prgname
+	}
+	if setApp {
+		a.appliedAppName = appName
+	}
+	l := a.libs
+	a.mu.Unlock()
+
+	if setPrg && l.gSetPrgname != nil {
+		l.gSetPrgname(prgname)
+	}
+	if setApp && l.gSetApplicationName != nil {
+		l.gSetApplicationName(appName)
+	}
 }
 
 func (a *App) buildDefaultSchemeHandler(provider core.AssetProvider) SchemeHandler {
@@ -371,6 +417,10 @@ func ensureGTKInitialized(l *nativeLibs) error {
 func (a *App) Run() error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+
+	// Set GLib prgname / application_name before gtk_init_check so X11 WM_CLASS
+	// and Wayland xdg_toplevel app_id match the configured identifier.
+	a.applyAppIdentity()
 
 	if err := ensureGTKInitialized(a.libs); err != nil {
 		return err
@@ -1473,6 +1523,72 @@ func (a *App) SetWindowDecorations(label string, decorations bool) error {
 		return fmt.Errorf("window %q not found", label)
 	}
 	return w.SetDecorations(decorations)
+}
+
+// SetAppIcon sets the default runtime icon (encoded PNG or other gdk_pixbuf_loader
+// format) for future windows and applies it to all currently open GTK windows.
+// Passing an empty slice clears the runtime icon.
+func (a *App) SetAppIcon(pngBytes []byte) error {
+	if a == nil {
+		return errors.New("linux: app is nil")
+	}
+	copied := append([]byte(nil), pngBytes...)
+	a.mu.Lock()
+	a.defaultIcon = copied
+	wins := append([]*Window(nil), a.windows...)
+	l := a.libs
+	a.mu.Unlock()
+
+	if l != nil && l.gtkWindowSetDefaultIcon != nil && gtkInitialized {
+		var defaultErr error
+		DispatchMainSync(func() {
+			if len(copied) == 0 {
+				l.gtkWindowSetDefaultIcon(0)
+				return
+			}
+			pixbuf, err := l.pixbufFromBytes(copied)
+			if err != nil {
+				defaultErr = err
+				return
+			}
+			l.gtkWindowSetDefaultIcon(pixbuf)
+			l.gObjectUnref(pixbuf)
+		})
+		if defaultErr != nil {
+			return defaultErr
+		}
+	}
+
+	var firstErr error
+	for _, w := range wins {
+		if w == nil {
+			continue
+		}
+		if err := w.SetIconBytes(copied); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+// SetWindowIcon sets the GTK window icon for label from tightly-packed 32-bit RGBA
+// pixel data via gdk_pixbuf_loader and gtk_window_set_icon. Passing (nil, 0, 0) clears it.
+func (a *App) SetWindowIcon(label string, rgba []byte, width, height int) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetIcon(rgba, width, height)
+}
+
+// SetWindowIconBytes sets the GTK window icon for label from encoded image bytes
+// (e.g. PNG) via gdk_pixbuf_loader and gtk_window_set_icon. Passing empty clears it.
+func (a *App) SetWindowIconBytes(label string, data []byte) error {
+	w, ok := a.WindowByLabel(label)
+	if !ok {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.SetIconBytes(data)
 }
 
 // OpenDialog opens a native GTK3 file/directory chooser dialog.

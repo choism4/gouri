@@ -39,6 +39,8 @@ type ResolvedLibraries struct {
 	GIOName       string
 	GDK           uintptr
 	GDKName       string
+	GdkPixbuf     uintptr
+	GdkPixbufName string
 	GTK           uintptr
 	GTKName       string
 	WebKit        uintptr
@@ -69,6 +71,11 @@ func CoreLibrarySpecs() []LibrarySpec {
 		{
 			Name:       "gdk",
 			Candidates: []string{"libgdk-3.so.0", "libgdk-3.so"},
+		},
+		{
+			Name:       "gdk_pixbuf",
+			Candidates: []string{"libgdk_pixbuf-2.0.so.0", "libgdk_pixbuf-2.0.so"},
+			Optional:   true,
 		},
 		{
 			Name:       "gtk",
@@ -150,6 +157,8 @@ func resolveLibraries(openFn dlopenFunc) (*ResolvedLibraries, error) {
 			res.GIO, res.GIOName = h, name
 		case "gdk":
 			res.GDK, res.GDKName = h, name
+		case "gdk_pixbuf":
+			res.GdkPixbuf, res.GdkPixbufName = h, name
 		case "gtk":
 			res.GTK, res.GTKName = h, name
 		}

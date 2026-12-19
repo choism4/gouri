@@ -284,6 +284,16 @@ func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
 	}
 }
 
+// WithIcon sets a default runtime window icon (encoded PNG or ICO bytes) applied
+// via WM_SETICON to newly created windows. When omitted or empty, windows retain
+// the executable's embedded icon resource (32512) loaded onto the window class.
+func WithIcon(data []byte) Option {
+	copied := append([]byte(nil), data...)
+	return func(a *App) {
+		a.defaultIcon = copied
+	}
+}
+
 // SmokeTestOptionsFromEnv inspects os.Args for "--smoke-test" and the environment
 // for GOURI_SMOKE_TEST=1/true/yes, returning WithSmokeTest options if enabled.
 func SmokeTestOptionsFromEnv() []Option {

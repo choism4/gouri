@@ -18,7 +18,7 @@ import (
 // freedesktop.org .desktop entry.
 func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, opts platformBuildOpts, stdout, stderr io.Writer) error {
 	jsonOut := opts.jsonOut
-	binaryName := sanitizeBinaryName(cfg.ProductName)
+	binaryName := resolveMainBinaryName(cfg)
 	bundleName := sanitizeBundleName(cfg.ProductName)
 	bundlePath := filepath.Join(resolvedOut, bundleName)
 	binaryPath := filepath.Join(bundlePath, binaryName)

@@ -22,7 +22,7 @@ func resolveTargetOS() string {
 
 func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, opts platformBuildOpts, stdout, stderr io.Writer) error {
 	jsonOut := opts.jsonOut
-	binaryName := sanitizeBinaryName(cfg.ProductName) + ".exe"
+	binaryName := resolveMainBinaryName(cfg) + ".exe"
 	binaryPath := filepath.Join(resolvedOut, binaryName)
 
 	if err := os.MkdirAll(resolvedOut, 0o755); err != nil {

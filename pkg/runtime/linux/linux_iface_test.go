@@ -30,6 +30,13 @@ func TestLinuxCompileTimeInterfaces(t *testing.T) {
 	var _ plugin.WindowChromeController = (*linuxrt.App)(nil)
 	var _ plugin.WindowFlagsController = (*linuxrt.App)(nil)
 	var _ plugin.FullWindowController = (*linuxrt.App)(nil)
+	var _ func(*linuxrt.App) string = (*linuxrt.App).AppIdentifier
+	var _ func(*linuxrt.App, []byte) error = (*linuxrt.App).SetAppIcon
+	var _ func(*linuxrt.App, string, []byte, int, int) error = (*linuxrt.App).SetWindowIcon
+	var _ func(*linuxrt.App, string, []byte) error = (*linuxrt.App).SetWindowIconBytes
+	var _ func(*linuxrt.Window, []byte, int, int) error = (*linuxrt.Window).SetIcon
+	var _ func(*linuxrt.Window, []byte) error = (*linuxrt.Window).SetIconBytes
+	var _ func([]byte) linuxrt.Option = linuxrt.WithIcon
 }
 
 func TestLinuxLifecycleOptionsAndHelpers(t *testing.T) {
@@ -94,6 +101,8 @@ func TestLinuxLifecycleOptionsAndHelpers(t *testing.T) {
 		{"SetWindowTheme", func() error { return app.SetWindowTheme("missing", "dark") }},
 		{"SetWindowAlwaysOnTop", func() error { return app.SetWindowAlwaysOnTop("missing", true) }},
 		{"SetWindowDecorations", func() error { return app.SetWindowDecorations("missing", false) }},
+		{"SetWindowIcon", func() error { return app.SetWindowIcon("missing", make([]byte, 4), 1, 1) }},
+		{"SetWindowIconBytes", func() error { return app.SetWindowIconBytes("missing", nil) }},
 	} {
 		if err := tc.fn(); err == nil {
 			t.Errorf("%s(missing) = nil, want error", tc.name)

@@ -100,7 +100,9 @@ type devProject struct {
 
 // build stages frontend assets and compiles the app with the current config layers.
 func (p devProject) build(binPath string) error {
-	cfg, cliPatch, err := loadProjectConfig(p.dir, runtime.GOOS, p.overrides)
+	targetOS := resolveTargetOS()
+	targetArch := resolveTargetArch()
+	cfg, cliPatch, err := loadProjectConfig(p.dir, targetOS, p.overrides)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return runGoBuild(p.dir, binPath, false)
@@ -110,9 +112,17 @@ func (p devProject) build(binPath string) error {
 	if _, _, err := syncFrontendAssets(p.dir, cfg.Build, p.requireDist); err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
-	if err := withCLIOverrideFile(p.dir, cliPatch, func() error {
+	compile := func() error {
 		return runGoBuild(p.dir, binPath, false)
-	}); err != nil {
+	}
+	if targetOS == "windows" {
+		compile = func() error {
+			return withWindowsResources(p.dir, cfg, targetArch, func(string) error {
+				return runGoBuild(p.dir, binPath, false)
+			})
+		}
+	}
+	if err := withCLIOverrideFile(p.dir, cliPatch, compile); err != nil {
 		return err
 	}
 	// Like tauri dev (which copies them into target/debug), resources and sidecars sit next
@@ -125,7 +135,7 @@ func (p devProject) build(binPath string) error {
 	if _, err := bundleResourcesTo(p.dir, cfg, binDir, claims); err != nil {
 		return fmt.Errorf("copy bundle.resources for dev: %w", err)
 	}
-	if _, err := bundleExternalBins(p.dir, cfg, binDir, filepath.Base(binPath), runtime.GOOS, runtime.GOARCH, claims); err != nil {
+	if _, err := bundleExternalBins(p.dir, cfg, binDir, filepath.Base(binPath), targetOS, targetArch, claims); err != nil {
 		return fmt.Errorf("copy externalBin for dev: %w", err)
 	}
 	return nil
