@@ -1,7 +1,7 @@
 name: Migration report
 description: You ported a Tauri v2 app to Gouri (or ran the quickstart) — tell us where you got stuck, or that it worked
 title: "[Migration]: "
-labels: ["migration-report", "triage/needs-repro"]
+labels: ["triage/needs-repro"]
 body:
   - type: markdown
     attributes:
