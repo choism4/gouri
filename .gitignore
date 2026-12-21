@@ -22,6 +22,8 @@ coverage.*
 
 # Local benchmark outputs
 benchmarks/repro/last_run.json
+benchmarks/repro/worktree_last_run.json
+benchmarks/repro/tauri_worktree_last_run.json
 
 # Frontend / Node
 node_modules/

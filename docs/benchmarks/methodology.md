@@ -26,7 +26,7 @@ wherever they appear, and tiers are never averaged together.
 
 | Tier | What it is | Reproducible by a stranger? |
 | --- | --- | --- |
-| **A. Repro script** | `benchmarks/repro/bench.sh` on `examples/smoke-app` (macOS) / `cmd/gouri` (non-macOS) | Yes — clone and run, <10 s on the reference machine |
+| **A. Repro script** | `benchmarks/repro/bench.sh` on `examples/smoke-app` (macOS) / `cmd/gouri` (non-macOS); `benchmarks/repro/worktree-cache.sh` (gouri side) and `benchmarks/repro/tauri-worktree-cache.sh` (Tauri side) for the worktree disk claim | Yes — clone and run; `bench.sh` <10 s on the reference machine at the default `RUNS=1` |
 | **B. Public showcases** | Per-app migrations with public repos: CC Switch, OpenPencil, NeoHtop, ApiArk (all at gouri v0.4.0) | Yes — clone the showcase repo and rebuild; numbers are per-app |
 | **C. Headline app** | The 756-command production desktop app behind "185 MB vs ~74 GB" | No — the app is not public. Conditions are stated transparently, and the measurement remains labeled Tier C (non-public) until replaced by a public reproducible equivalent |
 | **D. Reference ranges** | Tauri/Electron/Wails figures taken from typical public ranges | No — explicitly labeled "reference", never "measured" |
@@ -86,18 +86,30 @@ Results print as a Markdown table and save to
 `benchmarks/repro/last_run.json` (gitignored) with host, toolchain, commit,
 and timestamp.
 
+`RUNS` repeats every timed metric: `RUNS=3 bash benchmarks/repro/bench.sh`
+reports medians in the table and `metrics.*`, with every raw value plus
+min/max under `runs.*` in the JSON. Clean builds get a fresh `GOCACHE` per
+run; the incremental runs reuse the last clean run's cache and change the
+1-line marker each time; cross-compiles stay warm-cache as noted above.
+Sizes (binary, bundle) are measured once. The default `RUNS=1` is a quick
+check — numbers intended for publication should use `RUNS=3` or more and
+say so.
+
 ### Known limitations of the script
 
-- **Single run, no median.** Each metric is measured once. The published
-  starter numbers used 3-run medians via `scripts/benchmark/run.sh`;
-  `bench.sh` does not (tracked in
-  [#134](https://github.com/choism4/gouri/issues/134) for adding `RUNS=3`
-  repeat/median support).
-- **No worktree-multiplication measurement.** The headline disk claim
-  (Tier B/C) has no corresponding script yet (tracked in
-  [#134](https://github.com/choism4/gouri/issues/134) for adding a
-  reproducible 20-worktree cache script — see the working draft protocol
-  below).
+- **Default is a single run.** `bench.sh` defaults to `RUNS=1` for speed;
+  a single run is not a publishable number. Use `RUNS=3` (median + range)
+  for anything quoted externally, as the published starter numbers did.
+- **Worktree scripts measure one side each.**
+  `benchmarks/repro/worktree-cache.sh` automates the shared-`GOCACHE`
+  half (sequential growth per worktree plus a concurrent phase);
+  `benchmarks/repro/tauri-worktree-cache.sh` automates the Tauri half
+  (`cargo build` once per worktree of the same app, per-worktree
+  `target/` summed; frontend build and `node_modules` excluded, so the
+  Tauri disk figure is a lower bound). The headline ratio is Tier A
+  only once both scripts have run on the same machine for the same app;
+  until then it pairs a Tier A gouri figure with Tier B/C Tauri
+  figures.
 - **No competitor measurement.** Tauri/Electron columns are Tier D
   reference ranges, not same-machine runs.
 - **Smoke test is macOS-only in the script**, although `--smoke-test`
@@ -121,23 +133,47 @@ Ratios ("400× smaller") must be computable from the two numbers printed
 next to them. If a ratio needs a number from another section, it is
 misleading and must be rewritten.
 
-## Working draft protocol: 20-worktree cache measurement
+## 20-worktree cache measurement
 
-To make the headline disk claim Tier A, a script should:
+`benchmarks/repro/worktree-cache.sh` implements the gouri side:
+`WORKTREES=20` (default) git worktrees of this repo at `HEAD` — plain
+copies if there is no git checkout, recorded as `mode` in the JSON — each
+building `TARGET` (default `./cmd/gouri`, `CGO_ENABLED=0`, no GUI launch)
+once against one fresh shared `GOCACHE`, sequentially and then
+concurrently (`PARALLEL` caps concurrency). It reports per-worktree build
+times, cache size after each worktree, growth after worktree #1, and the
+concurrent phase's wall time and final cache size, saving
+`benchmarks/repro/worktree_last_run.json` (gitignored). `TMPDIR`,
+`GOCACHE`, and `GOTMPDIR` are honoured as base locations when set; the
+fresh caches are created under `GOCACHE` if given, never measuring or
+polluting an existing cache.
 
-1. Create 20 git worktrees of the same app at the same commit.
-2. Build each worktree once (debug profile for Tauri, default for gouri),
-   with `sccache`/shared `CARGO_TARGET_DIR` **off** for the baseline and
-   reported separately if enabled — workarounds are a different claim.
-3. Report: sum of per-worktree `target/` (Tauri) vs the single shared
-   `GOCACHE` after building all 20 (gouri), plus wall time for worktree
-   #20's first build in both setups.
-4. Record whether `node_modules` is shared or duplicated; frontend
-   dependencies are identical in both stacks and must be excluded or
-   counted symmetrically.
+`benchmarks/repro/tauri-worktree-cache.sh` implements the Tauri side:
+`APP_DIR=/path/to/app WORKTREES=20` creates 20 worktrees of the same
+app at the same commit (plain copies if no git checkout, recorded as
+`mode`), runs `cargo build` once in each (debug profile by default,
+`CARGO_PROFILE=release` for release), and sums the per-worktree
+`target/` directories, saving `tauri_worktree_last_run.json`
+(gitignored). `PHASE=concurrent` builds them in parallel and records
+wall time. Baseline rules, enforced or recorded by the script:
 
-Until this exists, the 20-worktree figures remain Tier B/C: checkable per
-showcase repo, not by one command.
+1. `sccache`/shared `CARGO_TARGET_DIR` **off** for the baseline. An
+   active `RUSTC_WRAPPER` is recorded in the JSON; `SHARED_TARGET=1`
+   runs the shared-`target/` workaround as an explicit control (disk
+   stops multiplying, Cargo's file lock serializes the builds) and
+   must be reported separately — workarounds are a different claim.
+2. Compare the summed `target/` against the single shared `GOCACHE`
+   above, plus wall time for worktree #20's first build in both
+   setups, from the same machine.
+3. `node_modules` is excluded on both sides (copies skip it; the gouri
+   script builds a Go package only). Frontend dependencies are
+   identical in both stacks and must stay excluded or be counted
+   symmetrically. The frontend build itself is also excluded, so the
+   Tauri figure is a lower bound.
+
+Until both scripts have run on the same machine for the same app,
+quote the ratio as Tier A (gouri) vs Tier B/C (Tauri), never as a
+single-tier measurement.
 
 ## Working draft protocol: same-machine competitor comparison
 
@@ -150,9 +186,13 @@ just medians.
 
 ## Submitting your own run
 
-Run `bash benchmarks/repro/bench.sh`, then open an issue or PR with:
+Run `RUNS=3 bash benchmarks/repro/bench.sh` (and optionally
+`bash benchmarks/repro/worktree-cache.sh`; for the Tauri side,
+`APP_DIR=... bash benchmarks/repro/tauri-worktree-cache.sh`), then open
+an issue or PR with:
 
-- the contents of `benchmarks/repro/last_run.json`,
+- the contents of `benchmarks/repro/last_run.json` (and
+  `worktree_last_run.json` / `tauri_worktree_last_run.json` if you ran them),
 - machine model, RAM, OS version, Go version (already in the JSON),
 - anything unusual: thermal throttling, Rosetta/VM, antivirus, slow disk.
 
