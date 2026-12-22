@@ -201,6 +201,8 @@ bash scripts/gate3.sh
 
 Units: binary units (`MiB`/`GiB`) are used where the underlying measurement was binary; the 756-command headline cache figures are reported in decimal `MB`/`GB` as originally measured. Every figure below names its app, machine, and measurement version or date.
 
+How these numbers are measured, what they do and do not prove, and the reporting rules behind them: [`docs/benchmarks/methodology.md`](docs/benchmarks/methodology.md).
+
 ### 1. Real 756-command desktop app
 
 Measured side by side on Apple M4 Pro comparing the same 756-command desktop app on Rust Tauri v2 vs. Pure Go Gouri (Go 1.26, `CGO_ENABLED=0`):
@@ -238,7 +240,7 @@ git clone https://github.com/choism4/gouri && cd gouri
 bash benchmarks/repro/bench.sh
 ```
 
-Results print as a Markdown table and save to `benchmarks/repro/last_run.json` (gitignored).
+Results print as a Markdown table and save to `benchmarks/repro/last_run.json` (gitignored). Single-run results are a quick check, not a publishable figure — see the [benchmark methodology](docs/benchmarks/methodology.md) for evidence tiers and reporting rules.
 
 ### Where Rust Tauri v2 and Wails v2 win today
 
