@@ -1,0 +1,118 @@
+name: Mobile iOS init
+
+on:
+  pull_request:
+    paths:
+      - 'internal/port/tauricli/mobile/ios/**'
+      - '.github/workflows/mobile-ios-init.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Same concurrency rule as ci.yml: only pull_request runs cancel superseded heads.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  xcodegen-sim-build:
+    name: iOS init XcodeGen simulator build
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - name: Ensure xcodegen is installed
+        run: command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Generate project with ios.Init + real XcodeGen and compile for simulator
+        run: |
+          set -euo pipefail
+          WORK="$(mktemp -d)"
+          cat > internal/port/tauricli/mobile/ios/ci_gen_tmp_test.go <<'EOF'
+          package ios
+
+          import (
+          	"os"
+          	"os/exec"
+          	"path/filepath"
+          	"testing"
+
+          	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+          	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
+          )
+
+          type realRunner struct{}
+
+          func (realRunner) Run(cmd cmutil.Command) (cmutil.CommandOutput, error) {
+          	c := exec.Command(cmd.Program, cmd.Args...)
+          	if cmd.Dir != "" {
+          		c.Dir = cmd.Dir
+          	}
+          	if cmd.InheritStdio {
+          		c.Stdout = os.Stdout
+          		c.Stderr = os.Stderr
+          	}
+          	err := c.Run()
+          	return cmutil.CheckExitCode(cmd, cmutil.CommandOutput{}, err)
+          }
+
+          func TestCIGenerateForSimulator(t *testing.T) {
+          	root := os.Getenv("IOS_INIT_CI_ROOT")
+          	if root == "" {
+          		t.Skip("IOS_INIT_CI_ROOT unset")
+          	}
+          	stubSrc := filepath.Join(root, "stub_start_app.c")
+          	if err := os.WriteFile(stubSrc, []byte("void start_app(void) {}\n"), 0o644); err != nil {
+          		t.Fatal(err)
+          	}
+          	// Pre-create stub archive path script invoked by the Go build phase.
+          	scriptPath := filepath.Join(root, "build_stub.sh")
+          	script := "#!/bin/sh\nset -eu\n" +
+          		"mkdir -p \"${SRCROOT}/Externals/${ARCHS}/${CONFIGURATION}\"\n" +
+          		"xcrun --sdk iphonesimulator clang -arch \"${ARCHS}\" -c \"" + stubSrc + "\" -o \"${TMPDIR:-/tmp}/stub_start_app.o\"\n" +
+          		"ar rcs \"${SRCROOT}/Externals/${ARCHS}/${CONFIGURATION}/libapp.a\" \"${TMPDIR:-/tmp}/stub_start_app.o\"\n"
+          	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
+          		t.Fatal(err)
+          	}
+          	stylized := "Demo App"
+          	a, err := app.FromRaw(root, app.Raw{
+          		Name:         "demo-app",
+          		StylizedName: &stylized,
+          		Identifier:   "com.example.demo-app",
+          	})
+          	if err != nil {
+          		t.Fatal(err)
+          	}
+          	ver := "1.0.0"
+          	if err := Init(InitCommandOptions{
+          		App:                a,
+          		TauriConfig:        TauriConfig{Version: &ver},
+          		TauriDir:           root,
+          		Runner:             realRunner{},
+          		Wrapper:            cmutil.DefaultTextWrapper(),
+          		GOOS:               "darwin",
+          		GOARCH:             "arm64",
+          		DeviceCtlAvailable: true,
+          		CI:                 true,
+          		SkipTargetsInstall: true,
+          		BuildPhaseMode:     BuildPhaseGoCArchive,
+          		Binary:             scriptPath,
+          		BuildArgs:          []string{"--"},
+          	}); err != nil {
+          		t.Fatal(err)
+          	}
+          }
+          EOF
+          trap 'rm -f internal/port/tauricli/mobile/ios/ci_gen_tmp_test.go; rm -rf "$WORK"' EXIT
+          IOS_INIT_CI_ROOT="$WORK" CGO_ENABLED=0 go test -v -run TestCIGenerateForSimulator ./internal/port/tauricli/mobile/ios
+          xcodebuild \
+            -project "$WORK/gen/apple/demo-app.xcodeproj" \
+            -scheme demo-app_iOS \
+            -sdk iphonesimulator \
+            -configuration debug \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
