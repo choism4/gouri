@@ -10,10 +10,14 @@ import (
 	"log/slog"
 	"os"
 	"os/user"
-	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/rustpath"
 )
+
+// paths are those of macOS and iOS, also where the tests run on another system.
+const paths = rustpath.Unix
 
 // navigationDownloadAction is the download action handler.
 func navigationDownloadAction(this *wryNavigationDelegateIvars, download ID) {
@@ -40,7 +44,7 @@ func downloadPolicy(this *wryDownloadDelegateIvars, download ID, suggestedFilena
 		return nil
 	}
 	directory := downloadDir()
-	destination := pushPath(directory, suggestedFilename)
+	destination := paths.Join(directory, suggestedFilename)
 
 	base, ext := suggestedFilename, ""
 	if i := strings.IndexByte(suggestedFilename, '.'); i >= 0 {
@@ -49,7 +53,7 @@ func downloadPolicy(this *wryDownloadDelegateIvars, download ID, suggestedFilena
 
 	// WebView2 does not overwrite files but appends numbers
 	for counter := 1; exists(destination); counter++ {
-		destination = pushPath(filepath.Dir(destination), base+" ("+strconv.Itoa(counter)+")"+ext)
+		paths.SetFileName(&destination, base+" ("+strconv.Itoa(counter)+")"+ext)
 	}
 
 	if this.started == nil {
@@ -66,14 +70,6 @@ func exists(path string) bool {
 	return err == nil
 }
 
-// pushPath is PathBuf::push: an absolute name replaces the directory.
-func pushPath(directory, name string) string {
-	if filepath.IsAbs(name) || directory == "" {
-		return name
-	}
-	return strings.TrimSuffix(directory, "/") + "/" + name
-}
-
 // downloadDir is dirs::download_dir, or the current directory if there is no home.
 func downloadDir() string {
 	home := os.Getenv("HOME")
@@ -83,7 +79,7 @@ func downloadDir() string {
 		}
 	}
 	if home != "" {
-		return pushPath(home, "Downloads")
+		return paths.Join(home, "Downloads")
 	}
 	directory, _ := os.Getwd()
 	return directory
