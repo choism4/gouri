@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauri/resources"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
 type fakeStateWebview struct {
@@ -17,6 +19,26 @@ func (f fakeStateWebview) Eval(string) error                            { return
 func (f fakeStateWebview) ChannelQueue() *ipc.ChannelDataIpcQueue       { return nil }
 func (f fakeStateWebview) ChannelInterceptor() ipc.ChannelInterceptorFn { return nil }
 func (f fakeStateWebview) StateManager() any                            { return f.sm }
+
+type fakeManagerWebview struct {
+	fakeStateWebview
+	mgr *AppManager
+}
+
+func (f fakeManagerWebview) manager() *AppManager { return f.mgr }
+
+// Satisfy the remaining Manager methods unused by StateFromCommand.
+func (fakeManagerWebview) GetWebviewWindow(string) *WebviewWindow    { return nil }
+func (fakeManagerWebview) WebviewWindows() map[string]*WebviewWindow { return nil }
+func (fakeManagerWebview) GetFocusedWindow() *Window                 { return nil }
+func (fakeManagerWebview) PackageInfo() *tauriutils.PackageInfo      { return nil }
+func (fakeManagerWebview) AppHandle() *AppHandle                     { return nil }
+func (fakeManagerWebview) ResourcesTable() *resources.ResourceTable  { return nil }
+func (fakeManagerWebview) Config() *tauriutils.Config                { return nil }
+func (fakeManagerWebview) GetWindow(string) *Window                  { return nil }
+func (fakeManagerWebview) GetWebview(string) *Webview                { return nil }
+func (fakeManagerWebview) Windows() map[string]*Window               { return nil }
+func (fakeManagerWebview) Webviews() map[string]*Webview             { return nil }
 
 func TestStateFromCommand(t *testing.T) {
 	sm := NewStateManager()
@@ -52,6 +74,15 @@ func TestStateFromCommand(t *testing.T) {
 	*st.Get() = "updated"
 	if got := *GetState[string](sm).Get(); got != "updated" {
 		t.Fatalf("shared cell not updated: got %q", got)
+	}
+
+	// Webview implementing Manager resolves through TryState directly.
+	mgr := &AppManager{state: NewStateManager()}
+	SetState[int](mgr.state, 42)
+	mmsg := ipc.NewInvokeMessage(fakeManagerWebview{mgr: mgr}, "my_cmd", ipc.NewInvokeBodyJSON(json.RawMessage(`{}`)), nil)
+	mst, merr := StateFromCommand[int](ipc.CommandItem{Name: "my_cmd", Key: "num", Message: &mmsg})
+	if merr != nil || *mst.Get() != 42 {
+		t.Fatalf("Manager webview got (%v, %v), want (42, nil)", mst.Get(), merr)
 	}
 
 	// Nil message returns the same unmanaged error message.

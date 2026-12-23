@@ -8,6 +8,7 @@ type enableFake struct {
 		hwnd    HWND
 		enabled bool
 	}
+	onCall func()
 }
 
 func (f *enableFake) EnableWindow(hwnd HWND, enabled bool) bool {
@@ -15,6 +16,9 @@ func (f *enableFake) EnableWindow(hwnd HWND, enabled bool) bool {
 		hwnd    HWND
 		enabled bool
 	}{hwnd, enabled})
+	if f.onCall != nil {
+		f.onCall()
+	}
 	return true
 }
 
@@ -31,9 +35,24 @@ func TestWindowSetEnable(t *testing.T) {
 		t.Fatalf("unexpected EnableWindow calls: %+v", f.calls)
 	}
 
-	w.OnNCDestroy()
+	// Window must remain held during EnableWindow (OnNCDestroy defers release until SetEnable returns).
+	releasedInside := false
+	f.onCall = func() {
+		w.OnDestroyMsg()
+		w.OnNCDestroy()
+		releasedInside = w.life.released
+	}
 	w.SetEnable(false)
-	if len(f.calls) != 2 {
+	if releasedInside {
+		t.Fatal("window released before EnableWindow returned")
+	}
+	if !w.life.released {
+		t.Fatal("window should be released after SetEnable returns")
+	}
+
+	f.onCall = nil
+	w.SetEnable(false)
+	if len(f.calls) != 3 {
 		t.Fatalf("destroyed window should not call EnableWindow: %+v", f.calls)
 	}
 }

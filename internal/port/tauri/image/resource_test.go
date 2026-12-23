@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"math"
+	"strings"
 	"syscall"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/muda"
+	"github.com/choism4/gouri/internal/port/tauri/taurierr"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/trayicon"
 )
@@ -26,11 +28,12 @@ type fakeWinIconSys struct {
 	nextDC        uintptr
 	colorBits     []byte
 	maskBits      []byte
+	dibW, dibH    []int32
 	dibLinesColor uint32
 	dibLinesMask  uint32
 	dibFailOn     int
 	dibCall       int
-	lastErr       error
+	dibErr        error
 
 	destroyedIcons []uintptr
 	deletedObjects []uintptr
@@ -102,31 +105,31 @@ func (f *fakeWinIconSys) CreateCompatibleDC() uintptr {
 	return dc
 }
 
-func (f *fakeWinIconSys) GetDIBits(_, hbm uintptr, lines uint32, dst []byte, _, height int32) uint32 {
+func (f *fakeWinIconSys) GetDIBits(_, hbm uintptr, lines uint32, dst []byte, width, height int32) (uint32, error) {
 	f.dibCall++
+	f.dibW = append(f.dibW, width)
+	f.dibH = append(f.dibH, height)
 	if height >= 0 {
 		panic("expected negative biHeight for top-down DIB")
 	}
 	if f.dibFailOn > 0 && f.dibCall == f.dibFailOn {
-		return 0
+		return 0, f.dibErr
 	}
 	if hbm == f.info.hbmColor {
 		copy(dst, f.colorBits)
 		if f.dibLinesColor != 0 {
-			return f.dibLinesColor
+			return f.dibLinesColor, f.dibErr
 		}
-		return lines
+		return lines, nil
 	}
 	copy(dst, f.maskBits)
 	if f.dibLinesMask != 0 {
-		return f.dibLinesMask
+		return f.dibLinesMask, f.dibErr
 	}
-	return lines
+	return lines, nil
 }
 
 func (f *fakeWinIconSys) DeleteDC(hdc uintptr) {
-	// Simulate DeleteDC clearing thread last error; readBGRA must capture it first.
-	f.lastErr = nil
 	f.deletedDCs = append(f.deletedDCs, hdc)
 	delete(f.openDCs, hdc)
 }
@@ -135,8 +138,6 @@ func (f *fakeWinIconSys) DeleteObject(obj uintptr) {
 	f.deletedObjects = append(f.deletedObjects, obj)
 	delete(f.openObjects, obj)
 }
-
-func (f *fakeWinIconSys) LastError() error { return f.lastErr }
 
 func (f *fakeWinIconSys) assertNoLeaks(t *testing.T) {
 	t.Helper()
@@ -152,21 +153,46 @@ func installIconSys(t *testing.T, f *fakeWinIconSys) {
 	t.Cleanup(func() { iconSys = prev })
 }
 
-func TestFromIconResourceSuccessAndSwap(t *testing.T) {
+func TestEncodeResourceNameHasNULTerminator(t *testing.T) {
+	got := encodeResourceName("icon")
+	want := []uint16{'i', 'c', 'o', 'n', 0}
+	if len(got) != len(want) {
+		t.Fatalf("len = %d, want %d (%v)", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got[%d] = %d, want %d", i, got[i], want[i])
+		}
+	}
+}
+
+func TestFromIconResourceSuccessNonSquareAndSwap(t *testing.T) {
 	f := newFakeWinIconSys()
-	// 1x1 BGRA pixel: B=10, G=20, R=30, A=200 -> RGBA: 30, 20, 10, 200.
-	f.colorBits = []byte{10, 20, 30, 200}
+	// 3x2 BGRA pixels with distinct values so width/height swaps are caught.
+	f.colorBits = []byte{
+		10, 20, 30, 200, 11, 21, 31, 201, 12, 22, 32, 202,
+		13, 23, 33, 203, 14, 24, 34, 204, 15, 25, 35, 205,
+	}
 	installIconSys(t, f)
 
-	img, err := FromIconResource(IconResourceFromName("app_icon"), 1, 1)
+	img, err := FromIconResource(IconResourceFromName("app_icon"), 3, 2)
 	if err != nil {
 		t.Fatalf("FromIconResource: %v", err)
 	}
 	f.assertNoLeaks(t)
-	if !f.loadRes.isName || f.loadRes.name != "app_icon" || f.loadW != 1 || f.loadH != 1 {
+	if !f.loadRes.isName || f.loadRes.name != "app_icon" || f.loadW != 3 || f.loadH != 2 {
 		t.Fatalf("unexpected load args: res=%+v size=%dx%d", f.loadRes, f.loadW, f.loadH)
 	}
-	want := []byte{30, 20, 10, 200}
+	if len(f.dibW) != 1 || f.dibW[0] != 3 || f.dibH[0] != -2 {
+		t.Fatalf("GetDIBits size = %v x %v, want [3] x [-2]", f.dibW, f.dibH)
+	}
+	if img.Width() != 3 || img.Height() != 2 {
+		t.Fatalf("Image dims = %dx%d, want 3x2", img.Width(), img.Height())
+	}
+	want := []byte{
+		30, 20, 10, 200, 31, 21, 11, 201, 32, 22, 12, 202,
+		33, 23, 13, 203, 34, 24, 14, 204, 35, 25, 15, 205,
+	}
 	if !bytes.Equal(img.RGBA(), want) {
 		t.Fatalf("RGBA = %v, want %v", img.RGBA(), want)
 	}
@@ -174,7 +200,6 @@ func TestFromIconResourceSuccessAndSwap(t *testing.T) {
 
 func TestFromIconResourceAlphaMaskRecovery(t *testing.T) {
 	f := newFakeWinIconSys()
-	// 2x1 BGRA with all-zero alpha: opaque pixel (mask=0), transparent pixel (mask=255).
 	f.colorBits = []byte{1, 2, 3, 0, 4, 5, 6, 0}
 	f.maskBits = []byte{0, 0, 0, 0, 255, 255, 255, 0}
 	installIconSys(t, f)
@@ -192,9 +217,21 @@ func TestFromIconResourceAlphaMaskRecovery(t *testing.T) {
 		t.Fatalf("RGBA = %v, want %v", img.RGBA(), want)
 	}
 
-	// FromAppIconResource passes WINDOWS_APP_ICON_RESOURCE_ID and (size, size).
-	f.colorBits = []byte{9, 8, 7, 255}
+	// Failing mask read must return an error and release all handles.
 	f.dibCall = 0
+	f.dibFailOn = 2
+	f.dibErr = syscall.Errno(87)
+	_, err = FromIconResource(IconResourceFromID(tauriutils.WindowsAppIconResourceID), 2, 1)
+	if err == nil || !strings.HasPrefix(err.Error(), "Can not load Image from icon resources: ") || !strings.Contains(err.Error(), "(0x80070057)") {
+		t.Fatalf("mask read error = %v, want Can not load Image from icon resources: ... (0x80070057)", err)
+	}
+	f.assertNoLeaks(t)
+
+	// FromAppIconResource passes WINDOWS_APP_ICON_RESOURCE_ID and (size, size).
+	f.dibCall = 0
+	f.dibFailOn = 0
+	f.dibErr = nil
+	f.colorBits = []byte{9, 8, 7, 255}
 	appImg, err := FromAppIconResource(1)
 	if err != nil {
 		t.Fatalf("FromAppIconResource: %v", err)
@@ -208,15 +245,27 @@ func TestFromIconResourceAlphaMaskRecovery(t *testing.T) {
 	}
 }
 
-func TestFromIconResourceReleasesHandlesOnEveryError(t *testing.T) {
-	t.Run("invalid dimensions", func(t *testing.T) {
+func TestFromIconResourceErrorsAndHandleReleases(t *testing.T) {
+	t.Run("invalid dimensions and literal HRESULT", func(t *testing.T) {
 		f := newFakeWinIconSys()
 		installIconSys(t, f)
-		if _, err := FromIconResource(IconResourceFromID(1), 0, 16); err == nil {
-			t.Fatal("expected error for width 0")
-		}
-		if _, err := FromIconResource(IconResourceFromID(1), math.MaxInt32+1, 16); err == nil {
-			t.Fatal("expected error for width > i32::MAX")
+		for _, tc := range []struct {
+			w, h uint32
+		}{
+			{0, 16},
+			{16, 0},
+			{math.MaxInt32 + 1, 16},
+			{16, math.MaxInt32 + 1},
+		} {
+			_, err := FromIconResource(IconResourceFromID(1), tc.w, tc.h)
+			want := "Can not load Image from icon resources: width and height must be between 1 and i32::MAX (0x80070057)"
+			if err == nil || err.Error() != want {
+				t.Fatalf("(%d,%d): got %v, want %q", tc.w, tc.h, err, want)
+			}
+			var te *taurierr.Error
+			if !errors.As(err, &te) || te.Kind != taurierr.ErrKindImageFromResource {
+				t.Fatalf("expected taurierr.ErrKindImageFromResource, got %T %v", err, err)
+			}
 		}
 		f.assertNoLeaks(t)
 	})
@@ -225,71 +274,90 @@ func TestFromIconResourceReleasesHandlesOnEveryError(t *testing.T) {
 		f := newFakeWinIconSys()
 		f.moduleErr = errors.New("no module")
 		installIconSys(t, f)
-		if _, err := FromIconResource(IconResourceFromID(1), 1, 1); err == nil {
-			t.Fatal("expected error")
+		_, err := FromIconResource(IconResourceFromID(1), 1, 1)
+		want := "Can not load Image from icon resources: no module (0x80004005)"
+		if err == nil || err.Error() != want {
+			t.Fatalf("got %v, want %q", err, want)
 		}
 		f.assertNoLeaks(t)
 	})
 
 	t.Run("GetIconInfo failure destroys HICON", func(t *testing.T) {
 		f := newFakeWinIconSys()
-		f.infoErr = errors.New("bad icon")
+		f.infoErr = syscall.Errno(87)
 		installIconSys(t, f)
-		if _, err := FromIconResource(IconResourceFromID(1), 1, 1); err == nil {
-			t.Fatal("expected error")
+		_, err := FromIconResource(IconResourceFromID(1), 1, 1)
+		if err == nil || !strings.HasPrefix(err.Error(), "Can not load Image from icon resources: ") || !strings.Contains(err.Error(), "(0x80070057)") {
+			t.Fatalf("got %v, want 0x80070057", err)
 		}
 		f.assertNoLeaks(t)
 	})
 
-	t.Run("monochrome icon destroys HICON and mask", func(t *testing.T) {
+	t.Run("monochrome icon destroys HICON and mask with 0x80070032", func(t *testing.T) {
 		f := newFakeWinIconSys()
 		f.info = winIconInfo{hbmMask: 0x201, hbmColor: 0}
 		installIconSys(t, f)
 		_, err := FromIconResource(IconResourceFromID(1), 1, 1)
-		var re ResourceError
-		if !errors.As(err, &re) || re.Code != hresultFromWin32(winErrNotSupported) {
-			t.Fatalf("expected ERROR_NOT_SUPPORTED ResourceError, got %v", err)
+		want := "Can not load Image from icon resources: monochrome icons are not supported (0x80070032)"
+		if err == nil || err.Error() != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+		var re *ResourceError
+		if !errors.As(err, &re) || re.Code != 0x80070032 {
+			t.Fatalf("expected HRESULT 0x80070032, got %v", err)
 		}
 		f.assertNoLeaks(t)
 	})
 
-	t.Run("GetDIBits failure captures LastError before DeleteDC", func(t *testing.T) {
+	t.Run("GetDIBits returns errno directly from Call", func(t *testing.T) {
 		f := newFakeWinIconSys()
 		f.colorBits = []byte{0, 0, 0, 0}
 		f.dibFailOn = 1
-		sentinel := syscall.Errno(14)
-		f.lastErr = sentinel
+		sentinel := syscall.Errno(87)
+		f.dibErr = sentinel
 		installIconSys(t, f)
 		_, err := FromIconResource(IconResourceFromID(1), 1, 1)
 		if !errors.Is(err, sentinel) {
-			t.Fatalf("expected errno 14 captured before DeleteDC, got %v", err)
+			t.Fatalf("expected errno 87, got %v", err)
+		}
+		if !strings.HasPrefix(err.Error(), "Can not load Image from icon resources: ") || !strings.Contains(err.Error(), "(0x80070057)") {
+			t.Fatalf("got %q, want (0x80070057)", err.Error())
 		}
 		f.assertNoLeaks(t)
 	})
 
-	t.Run("GetDIBits zero LastError falls back to E_FAIL", func(t *testing.T) {
+	t.Run("GetDIBits partial scan lines with zero errno falls back to E_FAIL", func(t *testing.T) {
 		f := newFakeWinIconSys()
-		f.colorBits = []byte{0, 0, 0, 0}
-		f.dibFailOn = 1
-		f.lastErr = syscall.Errno(0)
+		f.colorBits = make([]byte, 2*2*4)
+		f.dibLinesColor = 1
+		f.dibErr = syscall.Errno(0)
 		installIconSys(t, f)
-		_, err := FromIconResource(IconResourceFromID(1), 1, 1)
-		var re ResourceError
-		if !errors.As(err, &re) || re.Code != winEFail {
-			t.Fatalf("expected E_FAIL fallback, got %v", err)
+		_, err := FromIconResource(IconResourceFromID(1), 2, 2)
+		want := "Can not load Image from icon resources: GetDIBits copied 1 of 2 scan lines (0x80004005)"
+		if err == nil || err.Error() != want {
+			t.Fatalf("got %v, want %q", err, want)
 		}
 		f.assertNoLeaks(t)
 	})
 
-	t.Run("DefaultWindowIconFromAppIconResource metric fallback and error", func(t *testing.T) {
+	t.Run("DefaultWindowIconFromAppIconResource distinct metrics and fallback", func(t *testing.T) {
 		f := newFakeWinIconSys()
+		f.smCX, f.smCY = 2, 3
+		f.colorBits = make([]byte, 2*3*4)
+		f.maskBits = make([]byte, 2*3*4)
+		installIconSys(t, f)
+		img, ok := DefaultWindowIconFromAppIconResource()
+		if !ok || img.Width() != 2 || img.Height() != 3 {
+			t.Fatalf("got ok=%v %dx%d, want true 2x3", ok, img.Width(), img.Height())
+		}
+		f.assertNoLeaks(t)
+
 		f.smCX, f.smCY = 0, -1
 		f.colorBits = make([]byte, 32*32*4)
 		f.maskBits = make([]byte, 32*32*4)
-		installIconSys(t, f)
-		img, ok := DefaultWindowIconFromAppIconResource()
+		img, ok = DefaultWindowIconFromAppIconResource()
 		if !ok || img.Width() != 32 || img.Height() != 32 {
-			t.Fatalf("got ok=%v %dx%d, want true 32x32", ok, img.Width(), img.Height())
+			t.Fatalf("fallback got ok=%v %dx%d, want true 32x32", ok, img.Width(), img.Height())
 		}
 		f.assertNoLeaks(t)
 
@@ -342,7 +410,9 @@ func (b *fakeTrayIconBackend) IconFromRGBA(rgba []byte, w, h uint32) (trayicon.P
 }
 
 func TestImageToMudaAndTrayIcon(t *testing.T) {
-	img := New([]byte{1, 2, 3, 255}, 1, 1)
+	// Non-square 2x1 image catches width/height swaps.
+	pixels := []byte{1, 2, 3, 255, 4, 5, 6, 255}
+	img := New(pixels, 2, 1)
 
 	mb := &fakeMudaIconBackend{}
 	mi, err := ToMudaIcon(mb, img)
@@ -350,7 +420,7 @@ func TestImageToMudaAndTrayIcon(t *testing.T) {
 		t.Fatalf("ToMudaIcon: %v", err)
 	}
 	mi.Close()
-	if mb.gotW != 1 || mb.gotH != 1 || !bytes.Equal(mb.gotRGBA, []byte{1, 2, 3, 255}) {
+	if mb.gotW != 2 || mb.gotH != 1 || !bytes.Equal(mb.gotRGBA, pixels) {
 		t.Fatalf("muda backend got %dx%d %v", mb.gotW, mb.gotH, mb.gotRGBA)
 	}
 
@@ -360,15 +430,27 @@ func TestImageToMudaAndTrayIcon(t *testing.T) {
 		t.Fatalf("ToTrayIcon: %v", err)
 	}
 	ti.Close()
-	if tb.gotW != 1 || tb.gotH != 1 || !bytes.Equal(tb.gotRGBA, []byte{1, 2, 3, 255}) {
+	if tb.gotW != 2 || tb.gotH != 1 || !bytes.Equal(tb.gotRGBA, pixels) {
 		t.Fatalf("tray backend got %dx%d %v", tb.gotW, tb.gotH, tb.gotRGBA)
 	}
 
+	// Size mismatch text.
 	bad := New([]byte{1, 2, 3}, 1, 1)
-	if _, err := ToMudaIcon(mb, bad); err == nil {
-		t.Fatal("expected size error for ToMudaIcon")
+	wantSizeErr := "invalid icon: RGBA buffer has 3 bytes but a 1x1 image needs 4"
+	if _, err := ToMudaIcon(mb, bad); err == nil || err.Error() != wantSizeErr {
+		t.Fatalf("ToMudaIcon size error = %v, want %q", err, wantSizeErr)
 	}
-	if _, err := ToTrayIcon(tb, bad); err == nil {
-		t.Fatal("expected size error for ToTrayIcon")
+	if _, err := ToTrayIcon(tb, bad); err == nil || err.Error() != wantSizeErr {
+		t.Fatalf("ToTrayIcon size error = %v, want %q", err, wantSizeErr)
+	}
+
+	// Backend rejection error must propagate.
+	mb.err = muda.BadIconOsError{Err: muda.OsError{Message: "muda refused"}}
+	if _, err := ToMudaIcon(mb, img); err == nil || !strings.Contains(err.Error(), "muda refused") {
+		t.Fatalf("ToMudaIcon backend error = %v", err)
+	}
+	tb.err = trayicon.BadIconOsError{Err: trayicon.OsError{Message: "tray refused"}}
+	if _, err := ToTrayIcon(tb, img); err == nil || !strings.Contains(err.Error(), "tray refused") {
+		t.Fatalf("ToTrayIcon backend error = %v", err)
 	}
 }

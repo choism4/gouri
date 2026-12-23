@@ -12,12 +12,14 @@
 package image
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"syscall"
 	"unicode/utf16"
 
+	"github.com/choism4/gouri/internal/port/tauri/taurierr"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
@@ -61,6 +63,9 @@ type winIconInfo struct {
 
 // winIconSys isolates every Windows API call used by FromIconResource and
 // DefaultWindowIconFromAppIconResource.
+//
+// GetDIBits returns the error from the third result of its own syscall.Call
+// because Go resets GetLastError before every system call.
 type winIconSys interface {
 	GetSystemMetrics(index int32) int32
 	GetModuleHandle() (uintptr, error)
@@ -68,30 +73,27 @@ type winIconSys interface {
 	DestroyIcon(hicon uintptr)
 	GetIconInfo(hicon uintptr) (winIconInfo, error)
 	CreateCompatibleDC() uintptr
-	GetDIBits(hdc, hbm uintptr, lines uint32, dst []byte, width, height int32) uint32
+	GetDIBits(hdc, hbm uintptr, lines uint32, dst []byte, width, height int32) (uint32, error)
 	DeleteDC(hdc uintptr)
 	DeleteObject(obj uintptr)
-	LastError() error
 }
 
 // iconSys is installed by resource_windows.go on Windows and by fakes in tests.
 var iconSys winIconSys
 
-// ResourceError is returned when loading an icon resource fails.
+// ResourceError mirrors windows::core::Error as the cause inside
+// taurierr.Error{Kind: taurierr.ErrKindImageFromResource}.
 type ResourceError struct {
 	Code    uint32
 	Message string
 	Err     error
 }
 
-func (e ResourceError) Error() string {
-	if e.Err != nil {
-		return fmt.Sprintf("failed to load icon resource: %s", e.Err.Error())
-	}
-	return fmt.Sprintf("failed to load icon resource: %s (code %#x)", e.Message, e.Code)
+func (e *ResourceError) Error() string {
+	return fmt.Sprintf("%s (0x%08X)", e.Message, e.Code)
 }
 
-func (e ResourceError) Unwrap() error { return e.Err }
+func (e *ResourceError) Unwrap() error { return e.Err }
 
 func hresultFromWin32(code uint32) uint32 {
 	if code == 0 {
@@ -100,20 +102,56 @@ func hresultFromWin32(code uint32) uint32 {
 	return (code & 0x0000FFFF) | (7 << 16) | 0x80000000
 }
 
-// resourceError mirrors resource_error (src/image/mod.rs:139).
-func resourceError(code uint32, message string) error {
-	return ResourceError{Code: hresultFromWin32(code), Message: message}
+func wrapImageResourceCause(err error) error {
+	var re *ResourceError
+	if errors.As(err, &re) {
+		return &taurierr.Error{Kind: taurierr.ErrKindImageFromResource, Cause: re}
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) && errno != 0 {
+		return &taurierr.Error{
+			Kind: taurierr.ErrKindImageFromResource,
+			Cause: &ResourceError{
+				Code:    hresultFromWin32(uint32(errno)),
+				Message: err.Error(),
+				Err:     err,
+			},
+		}
+	}
+	return &taurierr.Error{
+		Kind: taurierr.ErrKindImageFromResource,
+		Cause: &ResourceError{
+			Code:    winEFail,
+			Message: err.Error(),
+			Err:     err,
+		},
+	}
 }
 
-// lastErrorOr mirrors last_error_or (src/image/mod.rs:146).
-func lastErrorOr(sys winIconSys, message string) error {
-	if err := sys.LastError(); err != nil {
-		if errno, ok := err.(syscall.Errno); ok && errno == 0 {
-			return ResourceError{Code: winEFail, Message: message}
-		}
-		return ResourceError{Err: err}
+// resourceError mirrors resource_error (src/image/mod.rs:139).
+func resourceError(code uint32, message string) error {
+	return &taurierr.Error{
+		Kind:  taurierr.ErrKindImageFromResource,
+		Cause: &ResourceError{Code: hresultFromWin32(code), Message: message},
 	}
-	return ResourceError{Code: winEFail, Message: message}
+}
+
+// lastErrorOr mirrors last_error_or (src/image/mod.rs:146), using the error
+// captured directly from the failing GDI Call rather than a separate GetLastError.
+func lastErrorOr(lastErr error, message string) error {
+	if lastErr != nil {
+		if errno, ok := lastErr.(syscall.Errno); ok && errno == 0 {
+			return &taurierr.Error{
+				Kind:  taurierr.ErrKindImageFromResource,
+				Cause: &ResourceError{Code: winEFail, Message: message},
+			}
+		}
+		return wrapImageResourceCause(lastErr)
+	}
+	return &taurierr.Error{
+		Kind:  taurierr.ErrKindImageFromResource,
+		Cause: &ResourceError{Code: winEFail, Message: message},
+	}
 }
 
 // encodeResourceName encodes a UTF-16 NUL-terminated resource name for LoadImageW.
@@ -122,7 +160,7 @@ func encodeResourceName(name string) []uint16 {
 }
 
 // readBGRA mirrors read_bgra (src/image/mod.rs:96). It always releases hdc
-// via DeleteDC and captures LastError before DeleteDC can overwrite it.
+// via DeleteDC and uses the error returned by GetDIBits itself.
 func readBGRA(sys winIconSys, hbm uintptr, width, height int32) ([]byte, error) {
 	if width <= 0 || height <= 0 {
 		return nil, resourceError(winErrInvalidParameter, "image size overflows usize")
@@ -139,15 +177,10 @@ func readBGRA(sys winIconSys, hbm uintptr, width, height int32) ([]byte, error) 
 	bgra := make([]byte, int(imageBytes))
 
 	hdc := sys.CreateCompatibleDC()
-	scanLines := sys.GetDIBits(hdc, hbm, uint32(height), bgra, width, -height)
-	var err error
-	if scanLines != uint32(height) {
-		// Capture the error before DeleteDC can overwrite it.
-		err = lastErrorOr(sys, fmt.Sprintf("GetDIBits copied %d of %d scan lines", scanLines, height))
-	}
+	scanLines, lastErr := sys.GetDIBits(hdc, hbm, uint32(height), bgra, width, -height)
 	sys.DeleteDC(hdc)
-	if err != nil {
-		return nil, err
+	if scanLines != uint32(height) {
+		return nil, lastErrorOr(lastErr, fmt.Sprintf("GetDIBits copied %d of %d scan lines", scanLines, height))
 	}
 	return bgra, nil
 }
@@ -195,17 +228,17 @@ func fromIconResourceWithSys(sys winIconSys, resource IconResource, width, heigh
 
 	module, err := sys.GetModuleHandle()
 	if err != nil {
-		return Image{}, ResourceError{Err: err}
+		return Image{}, wrapImageResourceCause(err)
 	}
 	hicon, err := sys.LoadImageIcon(module, resource, widthI32, heightI32, winLRDefaultColor)
 	if err != nil {
-		return Image{}, ResourceError{Err: err}
+		return Image{}, wrapImageResourceCause(err)
 	}
 	defer sys.DestroyIcon(hicon)
 
 	info, err := sys.GetIconInfo(hicon)
 	if err != nil {
-		return Image{}, ResourceError{Err: err}
+		return Image{}, wrapImageResourceCause(err)
 	}
 	if info.hbmMask != 0 {
 		defer sys.DeleteObject(info.hbmMask)

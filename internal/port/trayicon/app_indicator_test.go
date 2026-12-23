@@ -51,6 +51,16 @@ func TestTrayIconAppIndicator(t *testing.T) {
 		t.Fatalf("got (%#x, %v, %v), want (0xDEAD, true, nil)", ptr, ok, err)
 	}
 
+	// Shared borrows may nest: AppIndicator must succeed under WithPlatform.
+	if err := tray.WithPlatform(func(PlatformTrayIcon) {
+		p, has, serr := tray.AppIndicator()
+		if serr != nil || !has || p != 0xDEAD {
+			t.Fatalf("under WithPlatform got (%#x, %v, %v), want (0xDEAD, true, nil)", p, has, serr)
+		}
+	}); err != nil {
+		t.Fatalf("WithPlatform: %v", err)
+	}
+
 	if err := tray.WithPlatformMut(func(PlatformTrayIcon) {
 		if _, _, berr := tray.AppIndicator(); !errors.Is(berr, ErrBusy) {
 			t.Fatalf("expected ErrBusy under mutable borrow, got %v", berr)

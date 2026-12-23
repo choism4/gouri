@@ -30,7 +30,6 @@ var (
 	procIconDeleteDC           = iconGdi32.NewProc("DeleteDC")
 	procIconDeleteObject       = iconGdi32.NewProc("DeleteObject")
 	procIconGetModuleHandleW   = iconKernel32.NewProc("GetModuleHandleW")
-	procIconGetLastError       = iconKernel32.NewProc("GetLastError")
 )
 
 type nativeWinIconSys struct{}
@@ -52,23 +51,30 @@ func (nativeWinIconSys) GetModuleHandle() (uintptr, error) {
 }
 
 func (nativeWinIconSys) LoadImageIcon(module uintptr, resource IconResource, width, height int32, flags uint32) (uintptr, error) {
-	var id uintptr
-	var wide []uint16
+	var r uintptr
+	var lastErr error
 	if resource.isName {
-		wide = encodeResourceName(resource.name)
-		id = uintptr(unsafe.Pointer(&wide[0]))
+		wide := encodeResourceName(resource.name)
+		// Convert &wide[0] directly inside the Call argument list.
+		r, _, lastErr = procIconLoadImageW.Call(
+			module,
+			uintptr(unsafe.Pointer(&wide[0])),
+			uintptr(winImageIcon),
+			uintptr(uint32(width)),
+			uintptr(uint32(height)),
+			uintptr(flags),
+		)
+		runtime.KeepAlive(wide)
 	} else {
-		id = uintptr(resource.id)
+		r, _, lastErr = procIconLoadImageW.Call(
+			module,
+			uintptr(resource.id),
+			uintptr(winImageIcon),
+			uintptr(uint32(width)),
+			uintptr(uint32(height)),
+			uintptr(flags),
+		)
 	}
-	r, _, lastErr := procIconLoadImageW.Call(
-		module,
-		id,
-		uintptr(winImageIcon),
-		uintptr(uint32(width)),
-		uintptr(uint32(height)),
-		uintptr(flags),
-	)
-	runtime.KeepAlive(wide)
 	if r == 0 {
 		if lastErr != nil && lastErr != syscall.Errno(0) {
 			return 0, lastErr
@@ -103,7 +109,7 @@ func (nativeWinIconSys) CreateCompatibleDC() uintptr {
 	return r
 }
 
-func (nativeWinIconSys) GetDIBits(hdc, hbm uintptr, lines uint32, dst []byte, width, height int32) uint32 {
+func (nativeWinIconSys) GetDIBits(hdc, hbm uintptr, lines uint32, dst []byte, width, height int32) (uint32, error) {
 	// BITMAPINFOHEADER (40 bytes) + 1 RGBQUAD (4 bytes) = 44 bytes.
 	var bmi [44]byte
 	binary.LittleEndian.PutUint32(bmi[0:4], 40)
@@ -116,7 +122,7 @@ func (nativeWinIconSys) GetDIBits(hdc, hbm uintptr, lines uint32, dst []byte, wi
 	if len(dst) > 0 {
 		dstPtr = uintptr(unsafe.Pointer(&dst[0]))
 	}
-	r, _, _ := procIconGetDIBits.Call(
+	r, _, lastErr := procIconGetDIBits.Call(
 		hdc,
 		hbm,
 		0,
@@ -126,7 +132,10 @@ func (nativeWinIconSys) GetDIBits(hdc, hbm uintptr, lines uint32, dst []byte, wi
 		uintptr(winDIBRGBColors),
 	)
 	runtime.KeepAlive(dst)
-	return uint32(r)
+	if errno, ok := lastErr.(syscall.Errno); ok && errno == 0 {
+		lastErr = nil
+	}
+	return uint32(r), lastErr
 }
 
 func (nativeWinIconSys) DeleteDC(hdc uintptr) {
@@ -135,12 +144,4 @@ func (nativeWinIconSys) DeleteDC(hdc uintptr) {
 
 func (nativeWinIconSys) DeleteObject(obj uintptr) {
 	_, _, _ = procIconDeleteObject.Call(obj)
-}
-
-func (nativeWinIconSys) LastError() error {
-	r, _, _ := procIconGetLastError.Call()
-	if r == 0 {
-		return nil
-	}
-	return syscall.Errno(r)
 }
