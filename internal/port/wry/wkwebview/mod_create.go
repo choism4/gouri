@@ -83,6 +83,7 @@ type creation struct {
 	platform   *wry.PlatformSpecificWebViewAttributes
 	isChild    bool
 	config     ID
+	webview    ID // allocated, and not initialized before newWebView; owned until then
 	osMajor    int
 	osMinor    int
 }
@@ -95,6 +96,12 @@ func (c *creation) open() error {
 		return ErrWindowClosed
 	}
 	return nil
+}
+
+// initWebView is initWithFrame:configuration: for the web view that newNSView has allocated. The result is
+// owned by the caller, or 0; the allocation is used up in both cases.
+func (c *creation) initWebView(frame NSRect) ID {
+	return sys.InitWryWebView(take(&c.webview), frame, c.config)
 }
 
 // nsWindow is ns_view.window().unwrap(). The window is owned by the caller.
@@ -167,7 +174,7 @@ func newWithHandle(delegates Delegates, window wry.HasWindowHandle, attributes *
 func (c *creation) newNSView(delegates Delegates, given ID) (_ *InnerWebView, err error) {
 	attributes, platform := c.attributes, c.platform
 
-	w := &InnerWebView{isChild: c.isChild}
+	w := &InnerWebView{&innerWebView{isChild: c.isChild}}
 	if attributes.ID != nil {
 		w.id = *attributes.ID
 	} else {
@@ -223,16 +230,16 @@ func (c *creation) newNSView(delegates Delegates, given ID) (_ *InnerWebView, er
 				continue
 			}
 		}
-		if err := checkURLScheme(config, name); err != nil {
-			return nil, err
-		}
 		handler := createURLSchemeHandler(w.id, len(state.protocols))
 		if handler == 0 {
 			return nil, fmt.Errorf("%w: WKURLSchemeHandler", ErrNativeObject)
 		}
 		state.protocols = append(state.protocols, attributes.CustomProtocols[name])
-		sys.ConfigurationSetURLSchemeHandler(config, handler, name)
+		registered := sys.ConfigurationSetURLSchemeHandler(config, handler, name)
 		sys.Release(handler)
+		if !registered {
+			return nil, wry.URLSchemeRegisterError{Scheme: name}
+		}
 	}
 	webviewStates[w.id] = state
 	w.state = state
@@ -240,11 +247,32 @@ func (c *creation) newNSView(delegates Delegates, given ID) (_ *InnerWebView, er
 	// WebView and manager. The controller and the preferences are asked of the configuration before
 	// the web view copies it: WebKit makes them on the first use, and a copy made before that
 	// would get others.
-	w.manager = sys.ConfigurationUserContentController(config)
+	if w.manager = sys.ConfigurationUserContentController(config); w.manager == 0 {
+		return nil, fmt.Errorf("%w: WKUserContentController", ErrNativeObject)
+	}
+	ivars := &WryWebViewIvars{
+		IsChild:          c.isChild,
+		DragDropHandler:  attributes.DragDropHandler,
+		acceptFirstMouse: attributes.AcceptFirstMouse,
+		delegates:        delegates,
+	}
+	if ivars.DragDropHandler == nil {
+		ivars.DragDropHandler = func(wry.DragDropEvent) bool { return false }
+	}
+	if c.webview = allocObject(webviews, ivars, sys.AllocWryWebView); c.webview == 0 {
+		return nil, fmt.Errorf("%w: WryWebView", ErrNativeObject)
+	}
+	defer func() {
+		if c.webview != 0 {
+			// An error before init. WebKit crashes in the dealloc of a web view that was never initialized, so
+			// it is initialized to be released. Upstream panics in these cases.
+			sys.Release(c.initWebView(NSRect{}))
+		}
+	}()
 	preferences := sys.ConfigurationPreferences(config)
 	defer sys.Release(preferences)
-	if w.manager == 0 || preferences == 0 {
-		return nil, fmt.Errorf("%w: WKUserContentController or WKPreferences", ErrNativeObject)
+	if preferences == 0 {
+		return nil, fmt.Errorf("%w: WKPreferences", ErrNativeObject)
 	}
 
 	half.configure(c)
@@ -279,17 +307,7 @@ func (c *creation) newNSView(delegates Delegates, given ID) (_ *InnerWebView, er
 		sys.SetBoolForKey(preferences, "fullScreenEnabled", true)
 	}
 
-	// new_ns_view makes the object before it sets the configuration up, which nothing can see.
-	ivars := &WryWebViewIvars{
-		IsChild:          c.isChild,
-		DragDropHandler:  attributes.DragDropHandler,
-		acceptFirstMouse: attributes.AcceptFirstMouse,
-		delegates:        delegates,
-	}
-	if ivars.DragDropHandler == nil {
-		ivars.DragDropHandler = func(wry.DragDropEvent) bool { return false }
-	}
-	if w.webview, err = half.newWebView(c, ivars); err != nil {
+	if w.webview, err = half.newWebView(c); err != nil {
 		return nil, err
 	}
 	webview := w.webview

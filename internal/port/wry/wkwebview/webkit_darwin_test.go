@@ -4,6 +4,7 @@ package wkwebview
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -45,17 +46,67 @@ func TestNativeClasses(t *testing.T) {
 	}
 }
 
-// TestNativeURLSchemes compares checkURLScheme with what WebKit serves itself. That WebKit raises an
-// exception for the refused ones cannot be tested here: it would end the test.
-func TestNativeURLSchemes(t *testing.T) {
-	for scheme, handles := range map[string]bool{
-		"tauri": false, "asset": false, "ipc": false, "http": true, "https": true, "file": true, "about": true,
-		"data": true, "blob": true, "HTTP": true,
-	} {
-		if got := sys.HandlesURLScheme(scheme); got != handles {
-			t.Errorf("HandlesURLScheme(%q) = %v", scheme, got)
-		}
+// TestNativeExceptions makes the real WebKit raise the exceptions that upstream catches. An exception that got
+// through would end the program. WebKit ends it too if a configuration is made away from the main thread, so this
+// is a child process. It has no window and no web view.
+func TestNativeExceptions(t *testing.T) {
+	guitest.Require(t) // it opens no window, but starts this binary again
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
+	cmd := exec.Command(exe, "-test.run=^$")
+	cmd.Env = append(os.Environ(), childVariable+"=exceptions")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+func exceptionsChild() error {
+	var errs []error
+	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+	sys.AutoreleasePool(func() {
+		config := sys.NewConfiguration()
+		defer sys.Release(config)
+		handler := createURLSchemeHandler("exceptions", 0)
+		defer sys.Release(handler)
+		for _, c := range []struct {
+			scheme string
+			ok     bool
+		}{
+			{"tauri", true}, {"tauri", false}, {"TAURI", false}, {"asset+a.b-1", true},
+			{"http", false}, {"HTTPS", false}, {"file", false}, {"about", false}, {"data", false}, {"blob", false},
+			{"", false}, {"1a", false}, {"a_b", false}, {"a b", false}, {"é", false}, {"-a", false},
+		} {
+			if ok := sys.ConfigurationSetURLSchemeHandler(config, handler, c.scheme); ok != c.ok {
+				fail("scheme %q: %v", c.scheme, ok)
+			}
+		}
+
+		// The first handler is not ours, as in a configuration that the application brings.
+		controller := sys.ConfigurationUserContentController(config)
+		defer sys.Release(controller)
+		if !sys.ControllerAddScriptMessageHandler(controller, handler, "ipc") {
+			fail("the first message handler is refused")
+		}
+		sys.AutoreleasePool(func() {
+			delegate := newWryWebViewDelegate(controller, func(wry.Request[string]) {})
+			if delegate == 0 {
+				fail("no delegate")
+			}
+			sys.Release(delegate)
+		})
+		if len(messageDelegates) != 0 {
+			fail("the delegate was refused and is still retained")
+		}
+		sys.ControllerRemoveScriptMessageHandler(controller, "ipc")
+
+		// An object that is no task refuses the messages of one, and so does a task that WebKit has stopped.
+		if sys.TaskDidReceiveResponse(handler, 0) || sys.TaskDidReceiveData(handler, nil) || sys.TaskDidFinish(handler) {
+			fail("a message has been answered")
+		}
+	})
+	return errors.Join(errs...)
 }
 
 func TestNativeVersion(t *testing.T) {
@@ -220,7 +271,7 @@ func runLoopChild() error {
 
 const childVariable = "GOURI_WRY_WKWEBVIEW_CHILD"
 
-var children = map[string]func() error{"runloop": runLoopChild}
+var children = map[string]func() error{"runloop": runLoopChild, "exceptions": exceptionsChild}
 
 func init() {
 	if os.Getenv(childVariable) != "" {

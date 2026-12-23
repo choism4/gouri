@@ -51,13 +51,37 @@ returns a `Retained`, which is dropped at once.
 - **One rule keeps everything alive during a call.** `InnerWebView.enter` holds the web view while a method
   runs, and `enterObject` holds the object while one of its callbacks runs. So the application may close the web view
   from inside any of them, and the last reference is given back on the way out.
+- **Go values can be copied, a `Retained` cannot.** So `InnerWebView` has one private pointer to everything it owns,
+  as `Owned` has. All copies are the same web view, and `Close` on any of them closes it for all.
 - **There is one `Close`.** It is the only place that gives back what `InnerWebView` holds, it is also what a
   constructor calls that fails half way, and only its first call does anything.
 - **A responder owns nothing native.** Go cannot see that an application has dropped one, so what it holds
   upstream would never come back. The task is held by a registry on the main thread instead. It leaves the registry
   when it is answered, when WebKit stops it, and when its web view is closed; after that, a responder finds nothing
-  and does nothing.
+  and does nothing. An answer uses the responder up, so the task is given back also if the answer cannot be sent. If it
+  came on another thread and cannot be handed to the main one, the next call for a task on the main thread does that.
+- **The task is in the registry before anything is asked of it**, so a stop is noticed while the request is still being
+  read. Each function that sends it messages has a reference to it and to its URL of its own until it returns.
 - **A scheme handler belongs to the configuration alone.** The reference of `new` is given back.
+
+- **The web view is allocated before the preferences are read**, as upstream, and initialized after the configuration is
+  complete. WebKit crashes if a web view is released in between. So a constructor that fails there initializes it first.
+
+## Exceptions
+
+An Objective-C exception cannot be unwound through a Go frame, and `recover` does not see it. `objc.Try` is the
+boundary: it runs the message in an `NSInvocationOperation`, which catches the exception in Foundation and keeps it. It is
+used where upstream calls `objc2::exception::catch`:
+
+| Message | When WebKit raises | What happens then, as upstream |
+|---|---|---|
+| `setURLSchemeHandler:forURLScheme:` | invalid scheme, one of its own, or one with a handler | the constructor returns `URLSchemeRegisterError` |
+| `addScriptMessageHandler:name:` | the controller has a handler `ipc`, also one that the application added | the old handler stays, the new web view gets no messages |
+| `didReceiveResponse:`, `didReceiveData:`, `didFinish` | the task was stopped | the answer ends there |
+
+There is no way to ask a controller whether it has a handler of some name, so this cannot be refused before the message.
+`evaluateJavaScript:` has a result that `NSJSONSerialization` may raise for; that is asked before, with
+`isValidJSONObject:`.
 
 ## An answer that comes late
 
@@ -73,9 +97,8 @@ that pointer. A new task at the same address is another pointer.
 | stopped between the response, the data and the end | checked before each message | checked before each message |
 | on another thread | sent on that thread; an exception from WebKit is caught | handed to the main thread and checked there |
 
-The last line is a departure. A Go program without cgo cannot catch an Objective-C exception, and WebKit raises one
-for a message to a stopped task. Stopping happens on the main thread, so there the check and the message cannot be
-separated. The application sees one difference: `Respond` returns before the answer is sent if it is called on
+The last line is a departure. Stopping happens on the main thread, so there the check and the message cannot be
+separated, and nothing is released on another thread. The application sees one difference: `Respond` returns before the answer is sent if it is called on
 another thread.
 
 ## Where the application can run inside a call

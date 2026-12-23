@@ -40,12 +40,10 @@ type webkit interface {
 	NewConfiguration() ID
 	ConfigurationWebsiteDataStore(config ID) ID
 	ConfigurationSetWebsiteDataStore(config, store ID)
-	// HandlesURLScheme says whether WebKit serves the scheme itself.
-	HandlesURLScheme(scheme string) bool
 	ConfigurationURLSchemeHandler(config ID, scheme string) ID
-	// ConfigurationSetURLSchemeHandler retains handler. WebKit raises an exception, which
-	// ends the program, if the scheme is not a valid one or has a handler.
-	ConfigurationSetURLSchemeHandler(config, handler ID, scheme string)
+	// ConfigurationSetURLSchemeHandler retains handler. It is false if WebKit raises an exception: the
+	// scheme is not a valid one, WebKit serves it itself, or it has a handler.
+	ConfigurationSetURLSchemeHandler(config, handler ID, scheme string) bool
 	ConfigurationUserContentController(config ID) ID
 	ConfigurationPreferences(config ID) ID
 	// ConfigurationDisallowContentJavaScript is
@@ -77,9 +75,9 @@ type webkit interface {
 	CookieWithProperties([]cookieProperty) ID
 
 	ControllerAddUserScriptAtDocumentStart(controller ID, source string, forMainFrameOnly bool)
-	// ControllerAddScriptMessageHandler retains handler. WebKit raises an exception, which
-	// ends the program, if the name is taken.
-	ControllerAddScriptMessageHandler(controller, handler ID, name string)
+	// ControllerAddScriptMessageHandler retains handler. It is false if WebKit raises an exception: the
+	// name is taken, also by a handler that this package does not know of.
+	ControllerAddScriptMessageHandler(controller, handler ID, name string) bool
 	ControllerRemoveScriptMessageHandler(controller ID, name string)
 
 	WebViewSetHidden(webview ID, on bool)
@@ -132,11 +130,11 @@ type webkit interface {
 	StreamClose(stream ID)
 
 	TaskRequest(task ID) ID
-	// The three messages that answer a task. WebKit raises an exception, which ends the
-	// program, if the task has been stopped or they come in another order.
-	TaskDidReceiveResponse(task, response ID)
-	TaskDidReceiveData(task ID, data []byte)
-	TaskDidFinish(task ID)
+	// The three messages that answer a task. They are false if WebKit raises an exception, as it
+	// does if the task has been stopped or they come in another order.
+	TaskDidReceiveResponse(task, response ID) bool
+	TaskDidReceiveData(task ID, data []byte) bool
+	TaskDidFinish(task ID) bool
 	// NewHTTPURLResponse is 0 if it cannot be made. headers may be nil.
 	NewHTTPURLResponse(url ID, status int, version string, headers map[string]string) ID
 

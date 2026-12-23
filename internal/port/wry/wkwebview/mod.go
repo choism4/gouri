@@ -82,7 +82,12 @@ func (p *PendingScripts) Take() []string {
 // InnerWebView is the InnerWebView of upstream. All methods but ID are for the main thread and
 // return wry.NotMainThreadError elsewhere, which Rust does not compile. After Close they return
 // ErrWebViewClosed.
-type InnerWebView struct {
+//
+// Copies of the value are the same web view: what it owns is behind one pointer, so it is given back once.
+// Rust forbids the copy. The zero value is a closed web view.
+type InnerWebView struct{ *innerWebView }
+
+type innerWebView struct {
 	id string
 	// These are retained, or 0.
 	webview, manager, dataStore, nsView ID
@@ -115,7 +120,7 @@ func (w *InnerWebView) enter(fn func(webview ID) error) (err error) {
 	if !sys.IsMainThread() {
 		return wry.NotMainThreadError{}
 	}
-	if w.closed {
+	if w.innerWebView == nil || w.closed {
 		return ErrWebViewClosed
 	}
 	webview := sys.Retain(w.webview)
@@ -144,7 +149,12 @@ func (w *InnerWebView) RawWebView() any {
 func (w *InnerWebView) Manager() any { return w.owned(func(ID) ID { return sys.Retain(w.manager) }) }
 
 // ID is id.
-func (w *InnerWebView) ID() wry.WebViewID { return w.id }
+func (w *InnerWebView) ID() wry.WebViewID {
+	if w.innerWebView == nil {
+		return ""
+	}
+	return w.id
+}
 
 // URL is url.
 func (w *InnerWebView) URL() (url string, err error) {
@@ -358,7 +368,7 @@ func (w *InnerWebView) Close() error {
 }
 
 func (w *InnerWebView) close() {
-	if w.closed {
+	if w.innerWebView == nil || w.closed {
 		return
 	}
 	w.closed = true

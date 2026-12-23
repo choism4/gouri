@@ -94,24 +94,33 @@ func TestCookies(t *testing.T) {
 	f.jar = []nativeCookie{
 		{Name: "exact", Domain: "example.com"}, {Name: "dotted", Domain: ".example.com"}, {Name: "sub", Domain: "a.example.com"},
 		{Name: "secure", Domain: "example.com", Secure: true}, {Name: "local", Domain: "localhost", Secure: true},
-		{Name: "ip", Domain: "127.0.0.1"}, {Name: "v6", Domain: "[::1]"},
+		{Name: "ip", Domain: "127.0.0.1"}, {Name: "v6", Domain: "[::1]"}, {Name: "idn", Domain: "xn--bcher-kva.example"},
+		{Name: "short", Domain: "127.1"}, {Name: "root", Domain: "example.com."}, {Name: "empty", Domain: ""},
 	}
 	all, err := v.Cookies()
 	if err != nil || len(all) != len(f.jar) {
 		t.Fatalf("%v, %v", all, err)
 	}
 	for url, want := range map[string]string{
-		"https://example.com/x": "exact dotted secure",
-		"HTTPS://Example.COM":   "exact dotted secure",
-		"http://example.com":    "exact dotted",
-		"https://a.example.com": "sub",
-		"http://localhost:1420": "local",
-		"https://localhost":     "local",
-		"tauri://localhost":     "", // an upstream quirk: a secure cookie needs http or https
-		"http://127.0.0.1":      "", // an upstream quirk: an address is no domain
-		"http://[::1]/":         "",
-		"data:text/plain,x":     "",
-		"tauri://127.0.0.1/":    "ip",
+		"https://example.com/x":            "exact dotted secure",
+		"HTTPS://Example.COM":              "exact dotted secure",
+		"http://example.com":               "exact dotted",
+		"https://a.example.com":            "sub",
+		"http://localhost:1420":            "local",
+		"https://localhost":                "local",
+		"tauri://localhost":                "", // an upstream quirk: a secure cookie needs http or https
+		"http://127.0.0.1":                 "", // an upstream quirk: an address is no domain
+		"http://[::1]/":                    "",
+		"data:text/plain,x":                "",
+		"tauri://127.0.0.1/":               "ip",
+		"https://127.1/":                   "", // the same address
+		"https://0x7f000001/":              "",
+		"https://b\u00fccher.example/":     "idn",
+		"https://BU\u0308CHER.example/":    "idn",
+		"https://example.com./":            "root",
+		"https://%65xample.com/":           "exact dotted secure",
+		"https://user:p@example.com:8443/": "exact dotted secure",
+		"file:///x":                        "",
 	} {
 		cookies, err := v.CookiesForURL(url)
 		var names []string
@@ -122,7 +131,7 @@ func TestCookies(t *testing.T) {
 			t.Errorf("%s: %q, %v", url, got, err)
 		}
 	}
-	for _, url := range []string{"", "/x", "http://a b"} {
+	for _, url := range []string{"", "/x", "http://a b", "https://", "https://a<b/", "https://1.2.3.256/", "https://[::1/", "https://a:99999/"} {
 		if _, err := v.CookiesForURL(url); !errors.As(err, new(wry.URLParseError)) {
 			t.Errorf("%q: %v", url, err)
 		}
@@ -134,6 +143,29 @@ func TestCookies(t *testing.T) {
 	f.fail["CookieWithProperties"] = true
 	if err := v.SetCookie(&wry.Cookie{}); !errors.Is(err, ErrNativeObject) {
 		t.Error(err)
+	}
+}
+
+// TestCookiesHoldTheStore closes the web view while the loop runs. The call has a reference of its own to the
+// store, and does not count on WebKit to have one.
+func TestCookiesHoldTheStore(t *testing.T) {
+	f := newFake(t)
+	v, _, _ := f.webview(func(o *options) { o.Incognito = true })
+	store := v.dataStore
+	inside := 0
+	f.onCall = func(_ int, name string) {
+		if name == "StoreGetAllCookies" {
+			f.onCall = nil
+			webview := v.webview
+			v.Close()
+			inside = f.o(store).refs
+			if f.o(f.o(webview).config).store == store {
+				inside-- // that of the web view, which the call holds too
+			}
+		}
+	}
+	if _, err := v.Cookies(); err != nil || inside != 1 || f.o(store).refs != 0 {
+		t.Errorf("%d references inside, %d after, %v", inside, f.o(store).refs, err)
 	}
 }
 

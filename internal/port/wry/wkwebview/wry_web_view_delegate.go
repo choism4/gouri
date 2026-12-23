@@ -20,12 +20,6 @@ type wryWebViewDelegateIvars struct {
 	ipcHandler func(wry.Request[string])
 }
 
-// ipcControllers are the controllers that have a message handler of this package. Not in
-// upstream, which catches the exception WebKit raises when it adds a second one. The handler
-// retains the controller, so its address cannot be used again while it is in here. A handler
-// that the application added to a controller of its own is not known.
-var ipcControllers = map[ID]bool{}
-
 // messageDidReceive is userContentController:didReceiveScriptMessage:.
 //
 // Upstream quirk: a message ends at its first NUL character.
@@ -66,16 +60,14 @@ func newWryWebViewDelegate(controller ID, ipcHandler func(wry.Request[string])) 
 	ivars := &wryWebViewDelegateIvars{controller: sys.Retain(controller), ipcHandler: ipcHandler}
 	delegate := newObject(messageDelegates, ivars, sys.AllocWryWebViewDelegate, sys.InitObject,
 		func() { sys.Release(controller) })
-	if delegate != 0 && !ipcControllers[controller] {
-		ipcControllers[controller] = true
-		// this will increase the retain count of the delegate
-		sys.ControllerAddScriptMessageHandler(controller, delegate, ipcMessageHandlerName)
+	// this will increase the retain count of the delegate
+	if delegate != 0 && !sys.ControllerAddScriptMessageHandler(controller, delegate, ipcMessageHandlerName) {
+		slog.Warn("wry: the content controller has a message handler named ipc already, which stays")
 	}
 	return delegate
 }
 
 // removeIPCHandler takes the handler off the controller, which releases it.
 func removeIPCHandler(controller ID) {
-	delete(ipcControllers, controller)
 	sys.ControllerRemoveScriptMessageHandler(controller, ipcMessageHandlerName)
 }

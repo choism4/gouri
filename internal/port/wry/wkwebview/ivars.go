@@ -26,13 +26,21 @@ var (
 // owns what is in state, which dealloc drops, also if init fails. Only if there is no object at
 // all, unused has to do that.
 func newObject[S any](m map[ID]*S, state *S, alloc func() ID, init func(ID) ID, unused func()) ID {
-	self := alloc()
+	self := allocObject(m, state, alloc)
 	if self == 0 {
 		unused()
 		return 0
 	}
-	m[self] = state
 	return init(self)
+}
+
+// allocObject is alloc and set_ivars. It returns an owned object that init has to be called on, or 0.
+func allocObject[S any](m map[ID]*S, state *S, alloc func() ID) ID {
+	self := alloc()
+	if self != 0 {
+		m[self] = state
+	}
+	return self
 }
 
 // enterObject runs a callback of the object self, which stays alive until it returns, in an

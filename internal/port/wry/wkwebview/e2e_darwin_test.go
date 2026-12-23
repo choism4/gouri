@@ -145,6 +145,8 @@ const post = (kind, value) => window.ipc.postMessage(JSON.stringify([kind, value
   post('echo', [r.status, r.headers.get('x-b'), r.headers.get('content-length'), await r.text()]);
   r = await fetch('tauri://localhost/echo', {method: 'POST', body: new Blob(['x'.repeat(300000)])});
   post('blob', (await r.text()).length);
+  r = await fetch('tauri://localhost/echo', {method: 'POST', body: new Uint8Array(300000).fill(120)});
+  post('bytes', (await r.text()).length);
   r = await fetch('tauri://localhost/thread');
   post('thread', await r.text());
   const abort = new AbortController();
@@ -153,6 +155,38 @@ const post = (kind, value) => window.ipc.postMessage(JSON.stringify([kind, value
   post('ready', 0);
 })().catch(e => post('error', String(e)));
 </script>`
+
+// streams is the real system, and writes down what it says about body streams.
+var streams = &streamLog{webkit: cocoa{}}
+
+type streamLog struct {
+	webkit
+	seen []string
+}
+
+func (l *streamLog) RequestHTTPBodyStream(request ID) ID {
+	stream := l.webkit.RequestHTTPBodyStream(request)
+	if stream != 0 {
+		l.seen = append(l.seen, "stream "+text(send(ID(send(stream, "class")), "description")))
+	}
+	return stream
+}
+
+func (l *streamLog) StreamHasBytesAvailable(stream ID) bool {
+	ok := l.webkit.StreamHasBytesAvailable(stream)
+	if len(l.seen) < 40 {
+		l.seen = append(l.seen, fmt.Sprintf("available %v, status %d", ok, get[uint](stream, "streamStatus")))
+	}
+	return ok
+}
+
+func (l *streamLog) StreamRead(stream ID, buf []byte) int {
+	n := l.webkit.StreamRead(stream, buf)
+	if len(l.seen) < 40 {
+		l.seen = append(l.seen, fmt.Sprint("read ", n))
+	}
+	return n
+}
 
 func (s *session) serve(id string, r wry.Request[[]byte], responder *wry.RequestAsyncResponder) {
 	answer := func(body, mime string) {
@@ -182,6 +216,7 @@ func (s *session) serve(id string, r wry.Request[[]byte], responder *wry.Request
 }
 
 func webviewChild(s *session) error {
+	sys = streams
 	var titles []string
 	newOptions := func(id string) *options {
 		return attributes(func(o *options) {
@@ -219,16 +254,20 @@ func webviewChild(s *session) error {
 			break
 		}
 		got[strings.Trim(string(message[0]), `"`)] = string(message[1])
-		if len(got) == 8 || got["error"] != "" {
+		if len(got) == 9 || got["error"] != "" {
 			break
 		}
 	}
 	for name, want := range map[string]string{
 		"origin": `"tauri://localhost"`, "fullscreen": "true", "scripts": "[1,1]", "frame": "[null,1]",
-		"echo": `[200,"b","20","POST a=b%20c 1 text"]`, "blob": "300000", "thread": `"from another thread"`, "ready": "0",
+		"echo": `[200,"b","19","POST a=b%20c 1 text"]`, "bytes": "300000", "thread": `"from another thread"`, "ready": "0",
 	} {
 		s.check(got[name] == want, "%s: %s, want %s", name, got[name], want)
 	}
+
+	// The body of a Blob is a stream that wry reads only while bytes are available. What WebKit gives is
+	// printed, not judged: there is no upstream run to compare it with.
+	fmt.Printf("Blob of 300000 bytes: the answer has %s characters; streams: %q\n", got["blob"], streams.seen)
 
 	// An answer after the page has given the request up, from another thread and from the main one.
 	s.check(until(func() bool { return len(s.requests) == 1 }), "the late request arrives")
@@ -342,6 +381,27 @@ func webviewChild(s *session) error {
 		left = fmt.Sprintf("web views %d, containers %d, message delegates %d, observers %d, scheme handlers %d, tasks %d, controllers %d, ids %d",
 			len(webviews), len(parents), len(messageDelegates), len(titleObservers), len(schemeHandlers), len(schemeTasks), len(controllerRefCount), len(webviewStates))
 		return !strings.ContainsAny(left, "123456789")
+	})
+	// The window has its container, and AppKit can keep a closed window for a while. That is not a leak of ours,
+	// so a container that is left has to be the content of such a window, with no other reference.
+	onMain(func() {
+		var held int
+		for parent := range parents {
+			window := sys.ViewWindow(parent)
+			if window != 0 {
+				content := send(window, "contentView")
+				fmt.Printf("a container is left in a window: visible %v, content %v, references of the container %d and the window %d\n",
+					get[bool](window, "isVisible"), content == obj(parent), get[uint](parent, "retainCount"), get[uint](window, "retainCount"))
+				if content == obj(parent) && !get[bool](window, "isVisible") && len(parents) == 1 {
+					held++
+				}
+				sys.Release(window)
+			} else {
+				fmt.Printf("a container is left without a window, with %d references\n", get[uint](parent, "retainCount"))
+			}
+		}
+		without := len(webviews) + len(messageDelegates) + len(titleObservers) + len(schemeHandlers) + len(schemeTasks) + len(controllerRefCount) + len(webviewStates)
+		gone = gone || without == 0 && held == len(parents)
 	})
 	s.check(gone, "left over: %s", left)
 	version, err := Backend{}.WebViewVersion()

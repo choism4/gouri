@@ -12,6 +12,7 @@ package wkwebview
 
 import (
 	"errors"
+	"log/slog"
 	"sync"
 	"unsafe"
 
@@ -36,6 +37,16 @@ func obj(id ID) objcID { return objcID(id) }
 // send sends a message whose result, if it has one, is an object that is not owned.
 func send(to ID, sel string, args ...any) objcID {
 	return pureobjc.Send[objcID](obj(to), objc.Sel(sel), args...)
+}
+
+// try sends a message that WebKit may answer with an exception, and says whether it did not. It is
+// objc2::exception::catch.
+func try(to ID, sel string, args ...objcID) bool {
+	err := objc.Try(obj(to), sel, args...)
+	if err != nil {
+		slog.Debug("wry: an exception was caught", "selector", sel, "err", err)
+	}
+	return err == nil
 }
 
 func get[T any](to ID, sel string, args ...any) T {
@@ -198,14 +209,11 @@ func (cocoa) ConfigurationWebsiteDataStore(config ID) ID {
 func (cocoa) ConfigurationSetWebsiteDataStore(config, store ID) {
 	send(config, "setWebsiteDataStore:", obj(store))
 }
-func (cocoa) HandlesURLScheme(scheme string) bool {
-	return get[bool](class("WKWebView"), "handlesURLScheme:", objc.NSString(scheme))
-}
 func (cocoa) ConfigurationURLSchemeHandler(config ID, scheme string) ID {
 	return retained(send(config, "urlSchemeHandlerForURLScheme:", objc.NSString(scheme)))
 }
-func (cocoa) ConfigurationSetURLSchemeHandler(config, handler ID, scheme string) {
-	send(config, "setURLSchemeHandler:forURLScheme:", obj(handler), objc.NSString(scheme))
+func (cocoa) ConfigurationSetURLSchemeHandler(config, handler ID, scheme string) bool {
+	return try(config, "setURLSchemeHandler:forURLScheme:", obj(handler), objc.NSString(scheme))
 }
 func (cocoa) ConfigurationUserContentController(config ID) ID {
 	return retained(send(config, "userContentController"))
@@ -358,8 +366,8 @@ func (cocoa) ControllerAddUserScriptAtDocumentStart(controller ID, source string
 	defer objc.Release(script)
 	send(controller, "addUserScript:", script)
 }
-func (cocoa) ControllerAddScriptMessageHandler(controller, handler ID, name string) {
-	send(controller, "addScriptMessageHandler:name:", obj(handler), objc.NSString(name))
+func (cocoa) ControllerAddScriptMessageHandler(controller, handler ID, name string) bool {
+	return try(controller, "addScriptMessageHandler:name:", obj(handler), objc.NSString(name))
 }
 func (cocoa) ControllerRemoveScriptMessageHandler(controller ID, name string) {
 	send(controller, "removeScriptMessageHandlerForName:", objc.NSString(name))
@@ -457,13 +465,13 @@ func (cocoa) StreamRead(stream ID, buf []byte) int {
 func (cocoa) StreamClose(stream ID) { send(stream, "close") }
 
 func (cocoa) TaskRequest(task ID) ID { return retained(send(task, "request")) }
-func (cocoa) TaskDidReceiveResponse(task, response ID) {
-	send(task, "didReceiveResponse:", obj(response))
+func (cocoa) TaskDidReceiveResponse(task, response ID) bool {
+	return try(task, "didReceiveResponse:", obj(response))
 }
-func (cocoa) TaskDidReceiveData(task ID, data []byte) {
-	send(task, "didReceiveData:", objc.NSData(data))
+func (cocoa) TaskDidReceiveData(task ID, data []byte) bool {
+	return try(task, "didReceiveData:", objc.NSData(data))
 }
-func (cocoa) TaskDidFinish(task ID) { send(task, "didFinish") }
+func (cocoa) TaskDidFinish(task ID) bool { return try(task, "didFinish") }
 func (cocoa) NewHTTPURLResponse(url ID, status int, version string, headers map[string]string) ID {
 	var fields objcID
 	if headers != nil {
