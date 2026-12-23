@@ -35,3 +35,9 @@ jobs:
           set -euo pipefail
           OUT="$RUNNER_TEMP/scope-oracle-out"
           PART2_ORACLE_DIR="$OUT" CGO_ENABLED=0 go test -v -count=1 ./internal/port/tauri/scope/...
+
+      - name: Run unmodified tauri-utils 2.10.4 via/../select probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --release --manifest-path port/reference/via-win-probe/Cargo.toml

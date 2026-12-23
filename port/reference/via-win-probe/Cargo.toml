@@ -1,0 +1,7 @@
+[package]
+name = "via-win-probe"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tauri-utils = { version = "=2.10.4", features = ["resources"] }
