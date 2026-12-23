@@ -60,7 +60,7 @@ func TestSVGInputReturnsUnsupportedError(t *testing.T) {
 		t.Fatal(err)
 	}
 	outDir := filepath.Join(t.TempDir(), "icons")
-	err := Run(Options{Input: svgPath, Output: outDir}, outDir, nil)
+	err := Run(Options{Input: svgPath, Output: outDir, IOSColor: "#fff"}, outDir, nil)
 	if !errors.Is(err, ErrSVGUnsupported) {
 		t.Fatalf("expected ErrSVGUnsupported, got %v", err)
 	}
@@ -172,12 +172,13 @@ func TestFullGenerationAndManifestAndCustomPNG(t *testing.T) {
 		"android_bg": "bg.png",
 		"android_fg": "fg.png",
 		"android_monochrome": "mc.png",
-		"android_fg_scale": 70
+		"android_fg_scale": 50
 	}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	mOut := filepath.Join(root, "manifest-icons")
-	if err := Run(Options{Input: manifestPath, Output: mOut}, mOut, nil); err != nil {
+	// Pass a conflicting non-default IOSColor to verify manifest.bg_color takes precedence (M09).
+	if err := Run(Options{Input: manifestPath, Output: mOut, IOSColor: "#ff0000"}, mOut, nil); err != nil {
 		t.Fatalf("Run manifest: %v", err)
 	}
 	xmlBytes, err := os.ReadFile(filepath.Join(mOut, "android", "mipmap-anydpi-v26", "ic_launcher.xml"))
@@ -187,16 +188,47 @@ func TestFullGenerationAndManifestAndCustomPNG(t *testing.T) {
 	if !strings.Contains(string(xmlBytes), "@mipmap/ic_launcher_background") || !strings.Contains(string(xmlBytes), "@mipmap/ic_launcher_monochrome") {
 		t.Fatalf("unexpected manifest launcher XML:\n%s", xmlBytes)
 	}
+	// Verify manifest.bg_color (#445566) overrode --ios-color (#ff0000) (M09) and alpha was composited out (M12).
+	// app-icon.png is {20, 120, 220, 200} over #445566 -> {30, 112, 194, 255} (over #ff0000 would be R=70).
+	iosIcon := decodeNRGBA(t, "manifest-ios-20", mustReadFile(t, filepath.Join(mOut, "ios", "AppIcon-20x20@1x.png")))
+	gotCorner := iosIcon.NRGBAAt(0, 0)
+	if gotCorner.A != 255 || absDiff(gotCorner.R, 30) > 2 || absDiff(gotCorner.G, 112) > 2 || absDiff(gotCorner.B, 194) > 2 {
+		t.Fatalf("expected iOS icon composited over manifest #445566 -> {30,112,194,255} (not #ff0000), got %+v", gotCorner)
+	}
+	// Verify android_fg_scale: 50 leaves android_bg blue visible at (6, 24) on mdpi (M20).
+	mdpiLauncher := decodeNRGBA(t, "manifest-mdpi", mustReadFile(t, filepath.Join(mOut, "android", "mipmap-mdpi", "ic_launcher.png")))
+	scaledEdge := mdpiLauncher.NRGBAAt(6, 24)
+	if scaledEdge.B < 60 || scaledEdge.R > 40 {
+		t.Fatalf("expected android_bg blue visible due to android_fg_scale=50, got %+v", scaledEdge)
+	}
+
+	// Verify manifest without android_bg falls back to @color/ic_launcher_background (M24).
+	noBGManifest := filepath.Join(root, "manifest-nobg.json")
+	if err := os.WriteFile(noBGManifest, []byte(`{"default":"app-icon.png","bg_color":"#223344"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	noBGOut := filepath.Join(root, "manifest-nobg-icons")
+	if err := Run(Options{Input: noBGManifest, Output: noBGOut, IOSColor: "#fff"}, noBGOut, nil); err != nil {
+		t.Fatalf("Run manifest no bg: %v", err)
+	}
+	noBGXML := string(mustReadFile(t, filepath.Join(noBGOut, "android", "mipmap-anydpi-v26", "ic_launcher.xml")))
+	if !strings.Contains(noBGXML, "@color/ic_launcher_background") {
+		t.Fatalf("expected @color/ic_launcher_background fallback in XML:\n%s", noBGXML)
+	}
+	noBGColorXML := string(mustReadFile(t, filepath.Join(noBGOut, "android", "values", "ic_launcher_background.xml")))
+	if !strings.Contains(noBGColorXML, "#223344") {
+		t.Fatalf("expected #223344 in ic_launcher_background.xml:\n%s", noBGColorXML)
+	}
 
 	// 3. Non-square rejected without --fit; accepted with --fit cover.
 	rectPath := filepath.Join(root, "rect.png")
 	savePNG(t, rectPath, solidRect(64, 32, color.NRGBA{255, 0, 0, 255}))
 	const wantNonSquareErr = "Source image must be square; pass `--fit cover` or `--fit contain` to convert a non-square source"
-	if err := Run(Options{Input: rectPath, Output: filepath.Join(root, "bad")}, "", nil); err == nil || err.Error() != wantNonSquareErr {
+	if err := Run(Options{Input: rectPath, Output: filepath.Join(root, "bad"), IOSColor: "#fff"}, "", nil); err == nil || err.Error() != wantNonSquareErr {
 		t.Fatalf("expected non-square error %q, got %v", wantNonSquareErr, err)
 	}
 	customOut := filepath.Join(root, "custom-icons")
-	if err := Run(Options{Input: rectPath, Output: customOut, Fit: FitCover, PNG: []uint32{16, 64}}, customOut, nil); err != nil {
+	if err := Run(Options{Input: rectPath, Output: customOut, IOSColor: "#fff", Fit: FitCover, PNG: []uint32{16, 64}}, customOut, nil); err != nil {
 		t.Fatalf("Run custom png: %v", err)
 	}
 	entries, err := os.ReadDir(customOut)
@@ -205,9 +237,52 @@ func TestFullGenerationAndManifestAndCustomPNG(t *testing.T) {
 	}
 
 	// 4. Rejects size 0.
-	if err := Run(Options{Input: src, Output: customOut, PNG: []uint32{0}}, customOut, nil); err == nil {
+	if err := Run(Options{Input: src, Output: customOut, IOSColor: "#fff", PNG: []uint32{0}}, customOut, nil); err == nil {
 		t.Fatal("expected size 0 error")
 	}
+
+	// 5. Verify all 12 expected ICNS ostypes are present including ic10 (M25).
+	icnsChunks := parseICNSOrdered(t, "default-icns", icnsBytes)
+	gotOSTypes := make(map[string]bool, len(icnsChunks))
+	for _, c := range icnsChunks {
+		gotOSTypes[c.ostype] = true
+	}
+	for _, want := range []string{"is32", "s8mk", "il32", "l8mk", "ic07", "ic08", "ic09", "ic10", "ic11", "ic12", "ic13", "ic14"} {
+		if !gotOSTypes[want] {
+			t.Fatalf("missing ICNS ostype %q (got %v)", want, gotOSTypes)
+		}
+	}
+
+	// 6. Verify iOS icon composites transparent corners onto iosColor (M12).
+	transPath := filepath.Join(root, "trans.png")
+	savePNG(t, transPath, image.NewNRGBA(image.Rect(0, 0, 64, 64)))
+	transOut := filepath.Join(root, "trans-icons")
+	if err := Run(Options{Input: transPath, Output: transOut, IOSColor: "#112233"}, transOut, nil); err != nil {
+		t.Fatalf("Run transparent: %v", err)
+	}
+	transIOS := decodeNRGBA(t, "trans-ios", mustReadFile(t, filepath.Join(transOut, "ios", "AppIcon-20x20@1x.png")))
+	if got := transIOS.NRGBAAt(0, 0); got != (color.NRGBA{0x11, 0x22, 0x33, 0xff}) {
+		t.Fatalf("expected iOS background {17,34,51,255}, got %+v", got)
+	}
+
+	// 7. Verify Android mdpi regular radius (0.0833 -> 4px, M10) and round margin (0.04 -> 2px, M23).
+	mdpiReg := decodeNRGBA(t, "mdpi-reg", mustReadFile(t, filepath.Join(outDir, "android", "mipmap-mdpi", "ic_launcher.png")))
+	if mdpiReg.NRGBAAt(3, 24).A != 0 {
+		t.Fatalf("expected mdpi regular (3,24) transparent for margin=radius=4 (0.0833), got %+v", mdpiReg.NRGBAAt(3, 24))
+	}
+	mdpiRnd := decodeNRGBA(t, "mdpi-rnd", mustReadFile(t, filepath.Join(outDir, "android", "mipmap-mdpi", "ic_launcher_round.png")))
+	if mdpiRnd.NRGBAAt(3, 24).A == 0 {
+		t.Fatalf("expected mdpi round (3,24) opaque for margin=2 (0.04), got %+v", mdpiRnd.NRGBAAt(3, 24))
+	}
+}
+
+func mustReadFile(t *testing.T, p string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 func TestResizeLanczosPremulContentBoundsAndRoundMask(t *testing.T) {
@@ -265,13 +340,45 @@ func TestResizeLanczosPremulContentBoundsAndRoundMask(t *testing.T) {
 		t.Fatalf("expected centered pixel opaque, got %+v", asset.NRGBAAt(16, 16))
 	}
 
-	// applyRoundMask zeroes out corners outside radius.
-	masked := applyRoundMask(solidRect(64, 64, color.NRGBA{10, 20, 30, 255}), 64, 0, 16)
+	// Verify floatToUint8Trunc truncates instead of rounding (M04).
+	if got := floatToUint8Trunc(10.9); got != 10 {
+		t.Fatalf("floatToUint8Trunc(10.9) = %d, want 10", got)
+	}
+
+	// Verify horizontalSample -> verticalSample axis order (M08).
+	asym := image.NewNRGBA(image.Rect(0, 0, 8, 4))
+	for y := 0; y < 4; y++ {
+		for x := 0; x < 8; x++ {
+			asym.SetNRGBA(x, y, color.NRGBA{uint8(x * 32), uint8(y * 64), uint8((x ^ y) * 20), 255})
+		}
+	}
+	hv := resizeImageRaw(asym, 4, 8)
+	vh := horizontalSample(verticalSample(asym, 8), 4)
+	if slices.Equal(hv.Pix, vh.Pix) {
+		t.Fatal("expected asymmetric resize to distinguish H->V vs V->H axis order")
+	}
+	wantHV := verticalSample(horizontalSample(asym, 4), 8)
+	if !slices.Equal(hv.Pix, wantHV.Pix) {
+		t.Fatal("resizeImageRaw did not apply horizontalSample then verticalSample")
+	}
+
+	// applyRoundMask zeroes out corners outside radius, keeps exact boundary pixel inside corner branch (M05).
+	masked := applyRoundMask(solidRect(64, 64, color.NRGBA{10, 20, 30, 255}), 64, 0, 5)
 	if masked.NRGBAAt(0, 0).A != 0 {
 		t.Fatalf("expected corner (0,0) masked out, got %+v", masked.NRGBAAt(0, 0))
 	}
+	// (2,1) is in the top-left corner quadrant (x<5, y<5) with (-3)^2+(-4)^2 == 5^2.
+	if masked.NRGBAAt(2, 1).A != 255 {
+		t.Fatalf("expected exact radius boundary (2,1) opaque (<= r^2), got %+v", masked.NRGBAAt(2, 1))
+	}
 	if masked.NRGBAAt(32, 32).A != 255 {
 		t.Fatalf("expected center (32,32) opaque, got %+v", masked.NRGBAAt(32, 32))
+	}
+
+	// applyRoundMask keeps upstream non-premultiplied Lanczos3 resize (M06).
+	roundEdge := applyRoundMask(edge, 8, 0, 0)
+	if roundEdge.NRGBAAt(4, 4).G <= 10 {
+		t.Fatalf("expected applyRoundMask to use non-premultiplied resize (matching upstream), got %+v", roundEdge.NRGBAAt(4, 4))
 	}
 }
 
@@ -296,7 +403,10 @@ func TestICOBMPChannelsAndANDMask(t *testing.T) {
 		}
 	}
 	bmp := encodeICOBMP(img)
-	decoded := decodeICOBMP(t, "test16", bmp, 16, 16)
+	decoded, andMask, hdr := decodeICOBMP(t, "test16", bmp, 16, 16)
+	if hdr.sizeImage != uint32(16*16*4+len(andMask)) {
+		t.Fatalf("BMP biSizeImage = %d, want %d", hdr.sizeImage, 16*16*4+len(andMask))
+	}
 	top := decoded.NRGBAAt(2, 2)
 	if top.R != 255 || top.G != 0 || top.B != 0 || top.A != 255 {
 		t.Fatalf("BMP top pixel = %+v, want {255,0,0,255}", top)
@@ -305,15 +415,12 @@ func TestICOBMPChannelsAndANDMask(t *testing.T) {
 	if bot.A != 0 {
 		t.Fatalf("BMP bottom pixel alpha = %d, want 0", bot.A)
 	}
-	// Check 1-bpp AND mask (stored bottom-up after 40-byte header + 16*16*4 XOR data).
-	andOff := 40 + 16*16*4
-	// Bottom row (y=15, transparent) is the first AND mask row -> bits should be 1.
-	if bmp[andOff] != 0xff {
-		t.Fatalf("expected transparent bottom row AND mask 0xff, got 0x%02x", bmp[andOff])
+	// Check 1-bpp AND mask (stored bottom-up: y=15 transparent -> 0xff, y=0 opaque -> 0x00).
+	if andMask[0] != 0xff {
+		t.Fatalf("expected transparent bottom row AND mask 0xff, got 0x%02x", andMask[0])
 	}
-	// Top row (y=0, opaque) is the last AND mask row -> bits should be 0.
-	if bmp[andOff+15*4] != 0x00 {
-		t.Fatalf("expected opaque top row AND mask 0x00, got 0x%02x", bmp[andOff+15*4])
+	if andMask[15*4] != 0x00 {
+		t.Fatalf("expected opaque top row AND mask 0x00, got 0x%02x", andMask[15*4])
 	}
 }
 
@@ -355,5 +462,83 @@ func TestICNSPackBitsRoundTripAndSVGSourceStub(t *testing.T) {
 	}
 	if _, err := svgSrc.resizeExact(64); !errors.Is(err, ErrSVGUnsupported) {
 		t.Fatalf("SVGSource.resizeExact err = %v, want ErrSVGUnsupported", err)
+	}
+
+	// B3: empty IOSColor must error like upstream instead of defaulting to #fff.
+	root := t.TempDir()
+	src := filepath.Join(root, "app-icon.png")
+	savePNG(t, src, solidRect(16, 16, color.NRGBA{255, 0, 0, 255}))
+	if err := Run(Options{Input: src, Output: filepath.Join(root, "out"), IOSColor: ""}, "", nil); err == nil || !strings.Contains(err.Error(), "failed to parse color : invalid RGBA color") {
+		t.Fatalf("expected empty ios-color error, got %v", err)
+	}
+
+	// B4: strict CSS Color 4 parser checks.
+	for _, bad := range []string{
+		"",
+		"rgb (0, 0, 0)",
+		"rgb(1_00, 0, 0)",
+		"rgb(0x1p2, 0, 0)",
+		"rgb(100%, 0, 0)",
+		"rgb(100%, 50, 0)",
+		"rgb(10. , 0, 0)",
+		"rgb(nan, 0, 0)",
+		"rgb(inf, 0, 0)",
+		"rgb(none, 0, 0)",
+	} {
+		if c, err := parseBGColor(bad); err == nil {
+			t.Errorf("parseBGColor(%q) unexpectedly succeeded with %+v", bad, c)
+		}
+	}
+	for _, tc := range []struct {
+		in   string
+		want string
+	}{
+		{"hwb(none none none / none)", "#00FF0000"},
+		{"rgb(255 none 0 / 50%)", "#80FF0000"},
+		{"hsl(120grad 100% 50%)", "#33FF00"},
+		{"hsl(-120deg 100% 50%)", "#0000FF"},
+		{"hsl(0.5turn 100% 50%)", "#00FFFF"},
+		{"hsl(none 100% 50%)", "#FF0000"},
+		{"rgb(100%, 0%, 50%)", "#FF0080"},
+	} {
+		c, err := parseBGColor(tc.in)
+		if err != nil {
+			t.Errorf("parseBGColor(%q) failed: %v", tc.in, err)
+			continue
+		}
+		if got := androidColor(c); got != tc.want {
+			t.Errorf("androidColor(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	// B5: dotfile extension check matches Rust Path::extension().
+	if got := rustPathExt(".svg"); got != "" {
+		t.Errorf("rustPathExt(.svg) = %q, want empty", got)
+	}
+	if got := rustPathExt(".json"); got != "" {
+		t.Errorf("rustPathExt(.json) = %q, want empty", got)
+	}
+	if got := rustPathExt(".config.json"); got != "json" {
+		t.Errorf("rustPathExt(.config.json) = %q, want json", got)
+	}
+	if got := rustPathExt("foo."); got != "" {
+		t.Errorf("rustPathExt(foo.) = %q, want empty", got)
+	}
+	if _, err := readSource(filepath.Join(root, ".svg")); err == nil || err.Error() != "Error loading image" {
+		t.Errorf("readSource(.svg) = %v, want Error loading image", err)
+	}
+}
+
+func TestStrictPackBitsRejectsTrailingBytes(t *testing.T) {
+	img := solidRect(16, 16, color.NRGBA{10, 20, 30, 255})
+	rgb, _ := encodeICNSRGBWithMask(img)
+	if _, err := decodePackBitsStream(rgb, 3*16*16); err != nil {
+		t.Fatalf("valid PackBits stream rejected: %v", err)
+	}
+	if _, err := decodePackBitsStream(append(slices.Clone(rgb), 0x00), 3*16*16); err == nil {
+		t.Fatal("expected trailing byte in PackBits stream to fail")
+	}
+	if _, err := decodePackBitsStream(make([]byte, 3*16*16), 3*16*16); err == nil {
+		t.Fatal("expected raw uncompressed bytes to be rejected by strict PackBits decoder")
 	}
 }

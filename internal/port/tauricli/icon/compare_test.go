@@ -154,14 +154,26 @@ func diffNRGBA(t *testing.T, label string, ref, got *image.NRGBA) int {
 	return maxDiff
 }
 
+type icoBMPHeader struct {
+	sizeImage     uint32
+	xPelsPerMeter int32
+	yPelsPerMeter int32
+	clrUsed       uint32
+	clrImportant  uint32
+}
+
 type parsedICOEntry struct {
-	width    int
-	height   int
-	planes   uint16
-	bitCount uint16
-	kind     string
-	img      *image.NRGBA
-	rawLen   int
+	width      int
+	height     int
+	colorCount byte
+	reserved   byte
+	planes     uint16
+	bitCount   uint16
+	kind       string
+	img        *image.NRGBA
+	andMask    []byte
+	bmpHeader  icoBMPHeader
+	rawLen     int
 }
 
 func parseICOEntries(t *testing.T, label string, raw []byte) []parsedICOEntry {
@@ -187,6 +199,8 @@ func parseICOEntries(t *testing.T, label string, raw []byte) []parsedICOEntry {
 		if h == 0 {
 			h = 256
 		}
+		colorCount := raw[off+2]
+		reserved := raw[off+3]
 		planes := binary.LittleEndian.Uint16(raw[off+4 : off+6])
 		bitCount := binary.LittleEndian.Uint16(raw[off+6 : off+8])
 		size := int(binary.LittleEndian.Uint32(raw[off+8 : off+12]))
@@ -196,25 +210,27 @@ func parseICOEntries(t *testing.T, label string, raw []byte) []parsedICOEntry {
 		}
 		payload := raw[imgOff : imgOff+size]
 		entry := parsedICOEntry{
-			width:    w,
-			height:   h,
-			planes:   planes,
-			bitCount: bitCount,
-			rawLen:   size,
+			width:      w,
+			height:     h,
+			colorCount: colorCount,
+			reserved:   reserved,
+			planes:     planes,
+			bitCount:   bitCount,
+			rawLen:     size,
 		}
 		if len(payload) >= 8 && string(payload[:8]) == "\x89PNG\r\n\x1a\n" {
 			entry.kind = "png"
 			entry.img = decodeNRGBA(t, fmt.Sprintf("%s[%d:%dx%d:png]", label, i, w, h), payload)
 		} else {
 			entry.kind = "bmp"
-			entry.img = decodeICOBMP(t, fmt.Sprintf("%s[%d:%dx%d:bmp]", label, i, w, h), payload, w, h)
+			entry.img, entry.andMask, entry.bmpHeader = decodeICOBMP(t, fmt.Sprintf("%s[%d:%dx%d:bmp]", label, i, w, h), payload, w, h)
 		}
 		out = append(out, entry)
 	}
 	return out
 }
 
-func decodeICOBMP(t *testing.T, label string, data []byte, expectW, expectH int) *image.NRGBA {
+func decodeICOBMP(t *testing.T, label string, data []byte, expectW, expectH int) (*image.NRGBA, []byte, icoBMPHeader) {
 	t.Helper()
 	if len(data) < 40 {
 		t.Fatalf("%s: truncated BITMAPINFOHEADER (%d bytes)", label, len(data))
@@ -225,15 +241,24 @@ func decodeICOBMP(t *testing.T, label string, data []byte, expectW, expectH int)
 	biPlanes := binary.LittleEndian.Uint16(data[12:14])
 	biBits := binary.LittleEndian.Uint16(data[14:16])
 	biComp := binary.LittleEndian.Uint32(data[16:20])
+	hdr := icoBMPHeader{
+		sizeImage:     binary.LittleEndian.Uint32(data[20:24]),
+		xPelsPerMeter: int32(binary.LittleEndian.Uint32(data[24:28])),
+		yPelsPerMeter: int32(binary.LittleEndian.Uint32(data[28:32])),
+		clrUsed:       binary.LittleEndian.Uint32(data[32:36]),
+		clrImportant:  binary.LittleEndian.Uint32(data[36:40]),
+	}
 	if biSize != 40 || biW != expectW || biH != expectH*2 || biPlanes != 1 || biBits != 32 || biComp != 0 {
 		t.Fatalf("%s: unexpected BMP header size=%d w=%d h=%d planes=%d bits=%d comp=%d", label, biSize, biW, biH, biPlanes, biBits, biComp)
 	}
 	xorNeed := expectW * expectH * 4
-	if len(data) < 40+xorNeed {
-		t.Fatalf("%s: truncated BMP pixel data (%d < %d)", label, len(data), 40+xorNeed)
+	andRowBytes := ((expectW + 31) / 32) * 4
+	andNeed := andRowBytes * expectH
+	if len(data) != 40+xorNeed+andNeed {
+		t.Fatalf("%s: BMP payload len=%d, want %d (40 + %d XOR + %d AND)", label, len(data), 40+xorNeed+andNeed, xorNeed, andNeed)
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, expectW, expectH))
-	pix := data[40:]
+	pix := data[40 : 40+xorNeed]
 	for y := 0; y < expectH; y++ {
 		srcY := expectH - 1 - y
 		for x := 0; x < expectW; x++ {
@@ -245,7 +270,8 @@ func decodeICOBMP(t *testing.T, label string, data []byte, expectW, expectH int)
 			img.Pix[do+3] = pix[so+3] // A
 		}
 	}
-	return img
+	andMask := slices.Clone(data[40+xorNeed:])
+	return img, andMask, hdr
 }
 
 func compareICO(t *testing.T, label string, refRaw, gotRaw []byte, anyDiff *bool) {
@@ -259,12 +285,22 @@ func compareICO(t *testing.T, label string, refRaw, gotRaw []byte, anyDiff *bool
 	}
 	for i := range refEntries {
 		re, ge := refEntries[i], gotEntries[i]
-		if re.width != ge.width || re.height != ge.height || re.kind != ge.kind || re.planes != ge.planes || re.bitCount != ge.bitCount {
-			t.Errorf("%s[%d]: ICO entry header mismatch ref={%dx%d kind=%s planes=%d bits=%d} got={%dx%d kind=%s planes=%d bits=%d}",
-				label, i, re.width, re.height, re.kind, re.planes, re.bitCount,
-				ge.width, ge.height, ge.kind, ge.planes, ge.bitCount)
+		if re.width != ge.width || re.height != ge.height || re.kind != ge.kind ||
+			re.colorCount != ge.colorCount || re.reserved != ge.reserved ||
+			re.planes != ge.planes || re.bitCount != ge.bitCount {
+			t.Errorf("%s[%d]: ICO entry header mismatch ref={%dx%d kind=%s colors=%d res=%d planes=%d bits=%d} got={%dx%d kind=%s colors=%d res=%d planes=%d bits=%d}",
+				label, i, re.width, re.height, re.kind, re.colorCount, re.reserved, re.planes, re.bitCount,
+				ge.width, ge.height, ge.kind, ge.colorCount, ge.reserved, ge.planes, ge.bitCount)
 			*anyDiff = true
 			continue
+		}
+		if re.kind == "bmp" && re.bmpHeader != ge.bmpHeader {
+			t.Errorf("%s[%d]: ICO BMP header mismatch ref=%+v got=%+v", label, i, re.bmpHeader, ge.bmpHeader)
+			*anyDiff = true
+		}
+		if re.kind == "bmp" && !bytes.Equal(re.andMask, ge.andMask) {
+			t.Errorf("%s[%d]: ICO AND mask mismatch (%d bytes)", label, i, len(re.andMask))
+			*anyDiff = true
 		}
 		if d := diffNRGBA(t, fmt.Sprintf("%s[%d:%dx%d:%s]", label, i, re.width, re.height, re.kind), re.img, ge.img); d > 0 {
 			*anyDiff = true
@@ -299,29 +335,12 @@ func parseICNSOrdered(t *testing.T, label string, raw []byte) []rawICNSChunk {
 	return out
 }
 
-func decodeICNSPackBits(data []byte, n int) ([]byte, error) {
-	if len(data) == 3*n {
-		return data, nil
-	}
-	if len(data) == 4*n {
-		out := make([]byte, 0, 3*n)
-		for i := 0; i < n; i++ {
-			out = append(out, data[i*4+1], data[i*4+2], data[i*4+3])
-		}
-		return out, nil
-	}
-	// Some encoders prefix il32/is32 PackBits streams with 4 zero bytes.
-	if len(data) > 4 && bytes.Equal(data[:4], []byte{0, 0, 0, 0}) {
-		if decoded, err := decodePackBitsStream(data[4:], 3*n); err == nil {
-			return decoded, nil
-		}
-	}
-	return decodePackBitsStream(data, 3*n)
-}
-
+// decodePackBitsStream strictly decodes Apple ICNS PackBits-compressed RGB
+// channels with no fallback formats and rejects any trailing bytes.
 func decodePackBitsStream(data []byte, want int) ([]byte, error) {
 	out := make([]byte, 0, want)
-	for i := 0; i < len(data) && len(out) < want; {
+	i := 0
+	for i < len(data) && len(out) < want {
 		b := data[i]
 		i++
 		if b < 128 {
@@ -343,6 +362,9 @@ func decodePackBitsStream(data []byte, want int) ([]byte, error) {
 			}
 		}
 	}
+	if i != len(data) {
+		return nil, fmt.Errorf("packbits trailing bytes: consumed %d of %d", i, len(data))
+	}
 	if len(out) != want {
 		return nil, fmt.Errorf("packbits decoded %d bytes, want %d", len(out), want)
 	}
@@ -352,9 +374,9 @@ func decodePackBitsStream(data []byte, want int) ([]byte, error) {
 func decodeICNSRGBMask(t *testing.T, label string, dim int, rgbRaw, maskRaw []byte) *image.NRGBA {
 	t.Helper()
 	n := dim * dim
-	rgb, err := decodeICNSPackBits(rgbRaw, n)
+	rgb, err := decodePackBitsStream(rgbRaw, 3*n)
 	if err != nil {
-		t.Fatalf("%s: failed to decode ICNS RGB (%d bytes): %v", label, len(rgbRaw), err)
+		t.Fatalf("%s: failed to decode ICNS PackBits RGB (%d bytes): %v", label, len(rgbRaw), err)
 	}
 	if len(maskRaw) != n {
 		t.Fatalf("%s: ICNS mask len=%d want=%d", label, len(maskRaw), n)
@@ -373,6 +395,9 @@ func decodeICNSRGBMask(t *testing.T, label string, dim int, rgbRaw, maskRaw []by
 	return img
 }
 
+// compareICNS compares ICNS chunks as a sorted ostype multiset because upstream
+// tauri-cli 2.12.6 reads helpers/icns.json into a HashMap (randomized insertion
+// order), whereas Go sorts keys deterministically.
 func compareICNS(t *testing.T, label string, refRaw, gotRaw []byte, anyDiff *bool) {
 	t.Helper()
 	refChunks := parseICNSOrdered(t, label+":ref", refRaw)
@@ -389,10 +414,6 @@ func compareICNS(t *testing.T, label string, refRaw, gotRaw []byte, anyDiff *boo
 		gotOrder[i] = c.ostype
 		gotMap[c.ostype] = c.data
 	}
-	if !slices.Equal(refOrder, gotOrder) {
-		t.Errorf("%s: ICNS entry order mismatch:\nREF: %v\nGOT: %v", label, refOrder, gotOrder)
-		*anyDiff = true
-	}
 	refSorted := slices.Clone(refOrder)
 	gotSorted := slices.Clone(gotOrder)
 	sort.Strings(refSorted)
@@ -400,8 +421,13 @@ func compareICNS(t *testing.T, label string, refRaw, gotRaw []byte, anyDiff *boo
 	if !slices.Equal(refSorted, gotSorted) {
 		t.Errorf("%s: ICNS ostype set mismatch ref=%v got=%v", label, refSorted, gotSorted)
 		*anyDiff = true
+	} else {
+		t.Logf("ICNS %s ostype set matches (%d chunks); refOrder=%v gotOrder=%v", label, len(refSorted), refOrder, gotOrder)
 	}
+
+	handled := map[string]bool{}
 	for _, typ := range []string{"ic07", "ic08", "ic09", "ic10", "ic11", "ic12", "ic13", "ic14"} {
+		handled[typ] = true
 		rb, ok1 := refMap[typ]
 		gb, ok2 := gotMap[typ]
 		if !ok1 || !ok2 {
@@ -409,13 +435,9 @@ func compareICNS(t *testing.T, label string, refRaw, gotRaw []byte, anyDiff *boo
 		}
 		refIsPNG := len(rb) >= 8 && string(rb[:8]) == "\x89PNG\r\n\x1a\n"
 		gotIsPNG := len(gb) >= 8 && string(gb[:8]) == "\x89PNG\r\n\x1a\n"
-		if refIsPNG != gotIsPNG {
-			t.Errorf("%s:%s kind mismatch refPNG=%v gotPNG=%v", label, typ, refIsPNG, gotIsPNG)
+		if !refIsPNG || !gotIsPNG {
+			t.Errorf("%s:%s expected PNG chunk in both ref and got (refPNG=%v len=%d, gotPNG=%v len=%d)", label, typ, refIsPNG, len(rb), gotIsPNG, len(gb))
 			*anyDiff = true
-			continue
-		}
-		if !refIsPNG {
-			t.Logf("SKIP %s:%s (upstream chunk is non-PNG, len=%d)", label, typ, len(rb))
 			continue
 		}
 		refImg := decodeNRGBA(t, fmt.Sprintf("%s:%s", label, typ), rb)
@@ -431,6 +453,8 @@ func compareICNS(t *testing.T, label string, refRaw, gotRaw []byte, anyDiff *boo
 		{"is32", "s8mk", 16},
 		{"il32", "l8mk", 32},
 	} {
+		handled[pair.rgb] = true
+		handled[pair.mask] = true
 		rr, ok1 := refMap[pair.rgb]
 		rm, ok2 := refMap[pair.mask]
 		gr, ok3 := gotMap[pair.rgb]
@@ -442,6 +466,36 @@ func compareICNS(t *testing.T, label string, refRaw, gotRaw []byte, anyDiff *boo
 		gotImg := decodeICNSRGBMask(t, fmt.Sprintf("%s:%s+%s:got", label, pair.rgb, pair.mask), pair.dim, gr, gm)
 		if d := diffNRGBA(t, fmt.Sprintf("%s:%s+%s", label, pair.rgb, pair.mask), refImg, gotImg); d > 0 {
 			*anyDiff = true
+		}
+	}
+	// Compare any remaining chunk kinds byte-by-byte instead of skipping them.
+	allKeys := map[string]bool{}
+	for k := range refMap {
+		if !handled[k] {
+			allKeys[k] = true
+		}
+	}
+	for k := range gotMap {
+		if !handled[k] {
+			allKeys[k] = true
+		}
+	}
+	var extra []string
+	for k := range allKeys {
+		extra = append(extra, k)
+	}
+	sort.Strings(extra)
+	for _, k := range extra {
+		rb, ok1 := refMap[k]
+		gb, ok2 := gotMap[k]
+		if !ok1 || !ok2 {
+			t.Errorf("%s:%s missing in one side (ref=%v got=%v)", label, k, ok1, ok2)
+			*anyDiff = true
+		} else if !bytes.Equal(rb, gb) {
+			t.Errorf("%s:%s raw chunk mismatch (ref=%d bytes got=%d bytes)", label, k, len(rb), len(gb))
+			*anyDiff = true
+		} else {
+			t.Logf("EXACT %s:%s (%d bytes)", label, k, len(rb))
 		}
 	}
 }

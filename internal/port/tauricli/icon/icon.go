@@ -238,13 +238,27 @@ func toNRGBA(img image.Image) *image.NRGBA {
 	return dst
 }
 
+// rustPathExt mirrors std::path::Path::extension(): dotfiles with no second
+// dot (e.g. ".svg", ".json") and trailing dots return "".
+func rustPathExt(path string) string {
+	base := filepath.Base(path)
+	if base == "." || base == ".." {
+		return ""
+	}
+	dot := strings.LastIndexByte(base, '.')
+	if dot <= 0 || dot == len(base)-1 {
+		return ""
+	}
+	return base[dot+1:]
+}
+
 // readSource mirrors src/icon.rs::read_source.
 func readSource(path string) (Source, error) {
-	ext := filepath.Ext(path)
+	ext := rustPathExt(path)
 	if ext == "" {
 		return nil, errors.New("Error loading image")
 	}
-	if ext == ".svg" {
+	if ext == "svg" {
 		return nil, fmt.Errorf("%s: %w", path, ErrSVGUnsupported)
 	}
 	f, err := os.Open(path)
@@ -307,7 +321,7 @@ func Run(opts Options, defaultOutDir string, logInfo func(action, msg string)) e
 	}
 
 	var manifest *Manifest
-	if filepath.Ext(opts.Input) == ".json" {
+	if rustPathExt(opts.Input) == "json" {
 		m, err := parseManifest(opts.Input)
 		if err != nil {
 			return err
@@ -316,9 +330,6 @@ func Run(opts Options, defaultOutDir string, logInfo func(action, msg string)) e
 	}
 
 	bgColorStr := opts.IOSColor
-	if bgColorStr == "" {
-		bgColorStr = "#fff"
-	}
 	if manifest != nil && manifest.BGColor != nil {
 		bgColorStr = *manifest.BGColor
 	}

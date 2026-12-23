@@ -96,7 +96,7 @@ func parseHexColor(s string) (color.NRGBA, bool) {
 	}
 }
 
-func splitColorArgs(inner string) ([]string, string, bool) {
+func splitColorArgs(inner string) (channels []string, alpha string, hasComma bool, ok bool) {
 	inner = strings.TrimSpace(inner)
 	if strings.Contains(inner, ",") {
 		parts := strings.Split(inner, ",")
@@ -104,41 +104,78 @@ func splitColorArgs(inner string) ([]string, string, bool) {
 			parts[i] = strings.TrimSpace(parts[i])
 		}
 		if len(parts) == 3 {
-			return parts, "", true
+			return parts, "", true, true
 		}
 		if len(parts) == 4 {
-			return parts[:3], parts[3], true
+			return parts[:3], parts[3], true, true
 		}
-		return nil, "", false
+		return nil, "", true, false
 	}
-	var alpha string
 	if main, a, hasSlash := strings.Cut(inner, "/"); hasSlash {
 		if strings.Contains(a, "/") {
-			return nil, "", false
+			return nil, "", false, false
 		}
 		inner = strings.TrimSpace(main)
 		alpha = strings.TrimSpace(a)
 		if alpha == "" {
-			return nil, "", false
+			return nil, "", false, false
 		}
 	}
 	parts := strings.Fields(inner)
 	if len(parts) != 3 {
-		return nil, "", false
+		return nil, "", false, false
 	}
-	return parts, alpha, true
+	return parts, alpha, false, true
 }
 
-func parseAlpha(s string) (float64, bool) {
+// parseCSSNumber strictly accepts CSS <number> tokens, rejecting Go's
+// underscore separators, hex floats, NaN, and Inf.
+func parseCSSNumber(s string) (float64, bool) {
 	if s == "" {
-		return 1, true
+		return 0, false
 	}
-	if strings.HasSuffix(s, "%") {
-		v, err := strconv.ParseFloat(strings.TrimSuffix(s, "%"), 64)
-		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+	i := 0
+	if s[i] == '+' || s[i] == '-' {
+		i++
+		if i == len(s) {
 			return 0, false
 		}
-		return v / 100.0, true
+	}
+	intDigits := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		intDigits++
+		i++
+	}
+	fracDigits := 0
+	if i < len(s) && s[i] == '.' {
+		i++
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			fracDigits++
+			i++
+		}
+		if fracDigits == 0 {
+			return 0, false
+		}
+	}
+	if intDigits == 0 && fracDigits == 0 {
+		return 0, false
+	}
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		if i < len(s) && (s[i] == '+' || s[i] == '-') {
+			i++
+		}
+		expDigits := 0
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			expDigits++
+			i++
+		}
+		if expDigits == 0 {
+			return 0, false
+		}
+	}
+	if i != len(s) {
+		return 0, false
 	}
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
@@ -147,33 +184,59 @@ func parseAlpha(s string) (float64, bool) {
 	return v, true
 }
 
-func parseRGBComponent(s string) (float64, bool) {
+func parseAlpha(s string, allowNone bool) (float64, bool) {
+	if s == "" {
+		return 1, true
+	}
+	if allowNone && s == "none" {
+		return 0, true
+	}
 	if strings.HasSuffix(s, "%") {
-		v, err := strconv.ParseFloat(strings.TrimSuffix(s, "%"), 64)
-		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		v, ok := parseCSSNumber(strings.TrimSuffix(s, "%"))
+		if !ok {
 			return 0, false
 		}
 		return v / 100.0, true
 	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
-		return 0, false
-	}
-	return v / 255.0, true
+	return parseCSSNumber(s)
 }
 
-func parsePercent(s string) (float64, bool) {
+func parseRGBComponent(s string, allowNone bool) (val float64, isPercent bool, ok bool) {
+	if allowNone && s == "none" {
+		return 0, false, true
+	}
+	if strings.HasSuffix(s, "%") {
+		v, ok := parseCSSNumber(strings.TrimSuffix(s, "%"))
+		if !ok {
+			return 0, true, false
+		}
+		return v / 100.0, true, true
+	}
+	v, ok := parseCSSNumber(s)
+	if !ok {
+		return 0, false, false
+	}
+	return v / 255.0, false, true
+}
+
+func parsePercent(s string, allowNone bool) (float64, bool) {
+	if allowNone && s == "none" {
+		return 0, true
+	}
 	if !strings.HasSuffix(s, "%") {
 		return 0, false
 	}
-	v, err := strconv.ParseFloat(strings.TrimSuffix(s, "%"), 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+	v, ok := parseCSSNumber(strings.TrimSuffix(s, "%"))
+	if !ok {
 		return 0, false
 	}
 	return v / 100.0, true
 }
 
-func parseAngleDegrees(s string) (float64, bool) {
+func parseAngleDegrees(s string, allowNone bool) (float64, bool) {
+	if allowNone && s == "none" {
+		return 0, true
+	}
 	scale := 1.0
 	switch {
 	case strings.HasSuffix(s, "deg"):
@@ -188,8 +251,8 @@ func parseAngleDegrees(s string) (float64, bool) {
 		s = strings.TrimSuffix(s, "turn")
 		scale = 360.0
 	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+	v, ok := parseCSSNumber(s)
+	if !ok {
 		return 0, false
 	}
 	deg := math.Mod(v*scale, 360.0)
@@ -261,41 +324,47 @@ func parseBGColor(raw string) (color.NRGBA, error) {
 	}
 	open := strings.IndexByte(s, '(')
 	if open > 0 && strings.HasSuffix(s, ")") {
-		fn := strings.TrimSpace(s[:open])
+		// CSS forbids whitespace between function name and '('.
+		fn := s[:open]
 		inner := s[open+1 : len(s)-1]
-		channels, alphaStr, ok := splitColorArgs(inner)
+		channels, alphaStr, hasComma, ok := splitColorArgs(inner)
 		if !ok {
 			return invalid()
 		}
-		a, ok := parseAlpha(alphaStr)
+		allowNone := !hasComma
+		a, ok := parseAlpha(alphaStr, allowNone)
 		if !ok {
 			return invalid()
 		}
 		switch fn {
 		case "rgb", "rgba":
-			r, ok1 := parseRGBComponent(channels[0])
-			g, ok2 := parseRGBComponent(channels[1])
-			b, ok3 := parseRGBComponent(channels[2])
+			r, p1, ok1 := parseRGBComponent(channels[0], allowNone)
+			g, p2, ok2 := parseRGBComponent(channels[1], allowNone)
+			b, p3, ok3 := parseRGBComponent(channels[2], allowNone)
 			if !ok1 || !ok2 || !ok3 {
+				return invalid()
+			}
+			// Legacy comma syntax forbids mixing numbers and percentages.
+			if hasComma && !(p1 == p2 && p2 == p3) {
 				return invalid()
 			}
 			return color.NRGBA{R: unitToByte(r), G: unitToByte(g), B: unitToByte(b), A: unitToByte(a)}, nil
 		case "hsl", "hsla":
-			h, ok1 := parseAngleDegrees(channels[0])
-			sat, ok2 := parsePercent(channels[1])
-			lit, ok3 := parsePercent(channels[2])
+			h, ok1 := parseAngleDegrees(channels[0], allowNone)
+			sat, ok2 := parsePercent(channels[1], allowNone)
+			lit, ok3 := parsePercent(channels[2], allowNone)
 			if !ok1 || !ok2 || !ok3 {
 				return invalid()
 			}
 			r, g, b := hslToRGB(h, sat, lit)
 			return color.NRGBA{R: unitToByte(r), G: unitToByte(g), B: unitToByte(b), A: unitToByte(a)}, nil
 		case "hwb":
-			if strings.Contains(inner, ",") {
+			if hasComma {
 				return invalid()
 			}
-			h, ok1 := parseAngleDegrees(channels[0])
-			w, ok2 := parsePercent(channels[1])
-			bl, ok3 := parsePercent(channels[2])
+			h, ok1 := parseAngleDegrees(channels[0], true)
+			w, ok2 := parsePercent(channels[1], true)
+			bl, ok3 := parsePercent(channels[2], true)
 			if !ok1 || !ok2 || !ok3 {
 				return invalid()
 			}
