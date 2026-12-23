@@ -31,4 +31,24 @@ fn main() {
         files[2].1.to_string_lossy().replace('\\', "/"),
     );
     fs::write(out_dir.join("platform_mods.rs"), platform_mods).expect("write platform_mods.rs");
+
+    // Copy entire functions, including signatures and comments. The receiver
+    // substitutes for the Objective-C class so this path never opens a window.
+    let source = root.join("src/platform_impl/macos/view.rs");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let view = fs::read_to_string(source).unwrap();
+    let mut code = String::new();
+    for name in ["is_arrow_key", "is_corporate_character", "update_potentially_stale_modifiers",
+        "key_down", "key_up", "flags_changed", "has_marked_text", "marked_range",
+        "set_marked_text", "unmark_text", "insert_text", "do_command_by_selector"] {
+        if name == "key_down" { code.push_str("impl ScriptView {\n"); }
+        let line = view.lines().find(|s| s.trim_start().starts_with(&format!("fn {name}("))).unwrap();
+        let end = format!("\n{}}}", &line[..line.len() - line.trim_start().len()]);
+        let start = view.find(line).unwrap();
+        let len = view[start..].find(&end).unwrap() + end.len();
+        code.push_str(&view[start..start+len]);
+        code.push('\n');
+    }
+    code.push_str("}\n");
+    fs::write(out_dir.join("script_view.rs"), code).unwrap();
 }

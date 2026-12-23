@@ -1,0 +1,21 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+47	macos,windows,linux,ios,android	method	SafePathBuf::new	af63a23eda4b	translated	unit		internal/port/tauri/path/mod.go#NewSafePathBuf	not yet wired into runtime or independently checked
+57	macos,windows,linux,ios,android	method	SafePathBuf::display	e9df402e5242	translated	unit		internal/port/tauri/path/mod.go#SafePathBuf.String	not yet wired into runtime or independently checked
+62	macos,windows,linux,ios,android	impl	<SafePathBuf as AsRef<Path>>	1e697200c221	not-applicable	read			Rust trait impl header
+63	macos,windows,linux,ios,android	method	<SafePathBuf as AsRef<Path>>::as_ref	9ddaef8c293c	not-applicable	read			Rust borrowing trait; Go uses SafePathBuf.String
+68	macos,windows,linux,ios,android	impl	<SafePathBuf as FromStr>	ecc8a637221a	not-applicable	read			Rust trait impl header
+71	macos,windows,linux,ios,android	method	<SafePathBuf as FromStr>::from_str	7da60f15df32	not-applicable	read			covered by NewSafePathBuf
+76	macos,windows,linux,ios,android	impl	<PathBuf as From<SafePathBuf>>	92eff69c2e05	not-applicable	read			Rust trait impl header
+77	macos,windows,linux,ios,android	method	<PathBuf as From<SafePathBuf>>::from	42f0ef4d3351	not-applicable	read			Go uses SafePathBuf.String
+82	macos,windows,linux,ios,android	impl	<SafePathBuf as Deserialize>	cc0a0880f588	not-applicable	read			Rust trait impl header
+83	macos,windows,linux,ios,android	method	<SafePathBuf as Deserialize>::deserialize	f910f7cfc5f3	translated	unit		internal/port/tauri/path/mod.go#SafePathBuf.UnmarshalJSON	not yet wired into runtime or independently checked
+185	macos,windows,linux,ios,android	method	BaseDirectory::variable	f53d9fd53fe0	translated	unit		internal/port/tauri/path/mod.go#BaseDirectory.Variable	not yet wired into runtime or independently checked
+220	macos,windows,linux,ios,android	method	BaseDirectory::from_variable	069de2729a76	translated	unit		internal/port/tauri/path/mod.go#BaseDirectoryFromVariable	not yet wired into runtime or independently checked
+273	macos,windows,linux,ios,android	method	PathResolver::resolve	69d3f5824d66	translated	unit		internal/port/tauri/path/mod.go#PathResolver.Resolve	not yet wired into runtime or independently checked
+290	macos,windows,linux,ios,android	method	PathResolver::parse	c30e445f2a04	translated	unit		internal/port/tauri/path/mod.go#PathResolver.Parse	not yet wired into runtime or independently checked
+316	macos,windows,linux,ios,android	fn	resolve_path	7fbd7912f55e	translated	unit		internal/port/tauri/path/mod.go#PathResolver.resolvePath	not yet wired into runtime or independently checked
+387	macos,windows,linux,ios,android	method	AppDirectory::root_override_subdirectory	abc4a0aa592e	translated	unit		internal/port/tauri/path/mod.go#AppDirectory.rootOverrideSubdirectory	not yet wired into runtime or independently checked
+398	macos,windows,linux,ios,android	method	PathResolver::app_dir	d4ba2a686a36	translated	unit		internal/port/tauri/path/mod.go#PathResolver.appDir	not yet wired into runtime or independently checked
+410	macos,windows,linux,ios,android	method	PathResolver::app_directory_override	aa78dec4da7a	translated	unit		internal/port/tauri/path/mod.go#PathResolver.appDirectoryOverride	not yet wired into runtime or independently checked
+446	macos,windows,linux,ios,android	method	PathResolver::resolve_override_path	2a796f3f9c9c	translated	unit		internal/port/tauri/path/mod.go#PathResolver.resolveOverridePath	not yet wired into runtime or independently checked
+507	macos,windows,linux,ios,android	fn	normalize	212e84d4f564	translated	unit		internal/port/tauri/path/plugin.go#normalizeKeepParent	not yet wired into runtime or independently checked

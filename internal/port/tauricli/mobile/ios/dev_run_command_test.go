@@ -720,6 +720,21 @@ func TestOptionsEndBeforeASlowBuild(t *testing.T) {
 	}
 }
 
+// A secret name is left out, it does not stop the command.
+func TestDevVariablesWithSecretNames(t *testing.T) {
+	policy := newSigningPolicy(BuildDeps{})
+	policy.observe("KEYCHAIN_PASSWORD", "PRIVATE_MARKER")
+	env, err := policy.publishedEnv(map[string]string{
+		"KEYCHAIN_PASSWORD": "PRIVATE_MARKER", "TAURI_SIGNING_PRIVATE_KEY": "PRIVATE_MARKER", "TAURI_DEV_HOST": "192.0.2.1",
+	})
+	if err != nil || !slices.Contains(env, "TAURI_DEV_HOST=192.0.2.1") || strings.Contains(strings.Join(env, "\n"), "PRIVATE_MARKER") {
+		t.Errorf("%v %v", env, err)
+	}
+	if _, err := policy.publishedEnv(map[string]string{"TAURI_NOTE": "PRIVATE_MARKER"}); err == nil {
+		t.Error("private value published")
+	}
+}
+
 func TestErrorsOfPartsAreCleaned(t *testing.T) {
 	w := newWorld(t)
 	leak := errors.New("cannot use PRIVATE_MARKER")
