@@ -139,7 +139,8 @@ func TestEventMapNonuserToStaticAndClone(t *testing.T) {
 			DeviceId: DeviceIdDummy(func() PlatformDeviceId { return fakeDeviceId(0) }),
 			Event: KeyEvent{
 				Text:             &text,
-				PlatformSpecific: fakeKeyEventExtra{text: "\x01", has: true, key: "a"},
+				LogicalKey:       KeyFromString("a"),
+				PlatformSpecific: fakeKeyEventExtra{text: "\x01", has: true, key: KeyFromString("a")},
 			},
 		},
 	}
@@ -180,23 +181,23 @@ func TestKeyEventExtrasAndMobileFallback(t *testing.T) {
 	// Desktop: delegates to PlatformSpecific.
 	ke := KeyEvent{
 		Text:             &text,
-		LogicalKey:       "A",
-		PlatformSpecific: fakeKeyEventExtra{text: "\x01", has: true, key: "a"},
+		LogicalKey:       KeyFromString("A"),
+		PlatformSpecific: fakeKeyEventExtra{text: "\x01", has: true, key: KeyFromString("a")},
 	}
 	if got, ok := ke.TextWithAllModifiers(); !ok || got != "\x01" {
 		t.Errorf("desktop TextWithAllModifiers() = (%q, %v)", got, ok)
 	}
-	if got := ke.KeyWithoutModifiers(); got != "a" {
-		t.Errorf("desktop KeyWithoutModifiers() = %v, want a", got)
+	if got := ke.KeyWithoutModifiers(); got == nil || !got.Equal(KeyFromString("a")) {
+		t.Errorf("desktop KeyWithoutModifiers() = %v, want Character(\"a\")", got)
 	}
 
 	// iOS/Android fallback (event.rs:827, 832): nil PlatformSpecific returns Text / LogicalKey.
-	mobile := KeyEvent{Text: &text, LogicalKey: "A"}
+	mobile := KeyEvent{Text: &text, LogicalKey: KeyFromString("A")}
 	if got, ok := mobile.TextWithAllModifiers(); !ok || got != "A" {
 		t.Errorf("mobile TextWithAllModifiers() = (%q, %v), want (A, true)", got, ok)
 	}
-	if got := mobile.KeyWithoutModifiers(); got != "A" {
-		t.Errorf("mobile KeyWithoutModifiers() = %v, want A", got)
+	if got := mobile.KeyWithoutModifiers(); got == nil || !got.Equal(KeyFromString("A")) {
+		t.Errorf("mobile KeyWithoutModifiers() = %v, want Character(\"A\")", got)
 	}
 
 	var empty KeyEvent

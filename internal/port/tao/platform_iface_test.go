@@ -40,7 +40,7 @@ func (id extDeviceId) String() string { return "ext-dev" }
 type extKeyExtra struct{}
 
 func (extKeyExtra) TextWithAllModifiers() (string, bool) { return "\x01", true }
-func (extKeyExtra) KeyWithoutModifiers() tao.Key         { return "a" }
+func (extKeyExtra) KeyWithoutModifiers() tao.Key         { return tao.KeyFromString("a") }
 
 type extIcon struct{ closed bool }
 

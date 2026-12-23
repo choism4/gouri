@@ -8,8 +8,6 @@
 // - Event::SceneRequested is iOS-only and references objc2 types; not translated.
 // - Generic user event type T is dropped per port/ARCHITECTURE.md; EventUser
 //   holds any until the runtime message type replaces it.
-// - KeyCode, Key, KeyLocation and ModifiersState are minimal placeholders
-//   until tao/src/keyboard.rs is translated in its own slice.
 // - url::Url is represented by net/url.URL pointer.
 //
 // Equality note: do not compare Event, WindowEvent, KeyEvent, StartCause or
@@ -27,20 +25,6 @@ import (
 
 	"github.com/choism4/gouri/internal/port/dpi"
 )
-
-// Placeholder types for items declared in tao/src/keyboard.rs (not in slice 3).
-
-// KeyCode is a placeholder for tao::keyboard::KeyCode.
-type KeyCode int
-
-// Key is a placeholder for tao::keyboard::Key.
-type Key any
-
-// KeyLocation is a placeholder for tao::keyboard::KeyLocation.
-type KeyLocation int
-
-// ModifiersState is a placeholder for tao::keyboard::ModifiersState.
-type ModifiersState uint32
 
 // PlatformDeviceId is the platform_impl::DeviceId interface consumed by
 // DeviceId.
@@ -493,6 +477,10 @@ func (e WindowEventKeyboardInput) CloneStatic() (WindowEvent, bool) {
 		s := *e.Event.Text
 		cp.Event.Text = &s
 	}
+	if dead, ok := e.Event.LogicalKey.(KeyDead); ok && dead.Char != nil {
+		ch := *dead.Char
+		cp.Event.LogicalKey = KeyDead{Char: &ch}
+	}
 	return cp, true
 }
 func (e WindowEventKeyboardInput) ToStatic() (WindowEvent, bool) { return e, true }
@@ -793,11 +781,16 @@ type KeyEvent struct {
 
 // Equal reports value equality matching upstream PartialEq.
 func (e KeyEvent) Equal(o KeyEvent) bool {
-	if e.PhysicalKey != o.PhysicalKey ||
-		!reflect.DeepEqual(e.LogicalKey, o.LogicalKey) ||
+	if !e.PhysicalKey.Equal(o.PhysicalKey) ||
 		e.Location != o.Location ||
 		e.State != o.State ||
 		e.Repeat != o.Repeat {
+		return false
+	}
+	if (e.LogicalKey == nil) != (o.LogicalKey == nil) {
+		return false
+	}
+	if e.LogicalKey != nil && !e.LogicalKey.Equal(o.LogicalKey) {
 		return false
 	}
 	if (e.Text == nil) != (o.Text == nil) {
