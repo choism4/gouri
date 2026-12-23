@@ -11,13 +11,18 @@ if [ -L "$DEFAULT_MODCACHE" ] && [ ! -e "$DEFAULT_MODCACHE" ]; then
 fi
 
 echo "==> [Gate 1.1] Checking for forbidden Cgo imports (\"C\")..."
-# Only the mobile sample can export Go symbols to JNI and Swift.
-test "$(head -n 1 mobile/bridge.go | tr -d '\r')" = '//go:build android || ios'
-if grep -rlE --include='*.go' --exclude-dir='.git' --exclude-dir='node_modules' '^[[:space:]]*import[[:space:]]+"C"|^[[:space:]]*"C"[[:space:]]*$' . | grep -vxF './mobile/bridge.go'; then
-  echo "FAIL: Cgo import \"C\" detected. Only the mobile ABI bridge may use cgo." >&2
-  exit 1
-fi
-echo "PASS: No cgo imports outside the tagged mobile bridge."
+# Ask the Go loader which files can participate, including cgo-only packages.
+# No compiler runs and mobile samples need not exist.
+targets=$(go tool dist list | grep -E '^(darwin|windows|linux)/')
+for target in $targets; do
+  native=$(GOOS=${target%/*} GOARCH=${target#*/} CGO_ENABLED=1 go list -f     '{{if or .CgoFiles .CFiles .CXXFiles .MFiles .HFiles .FFiles .SFiles .SwigFiles .SwigCXXFiles .SysoFiles}}{{.ImportPath}} {{.CgoFiles}} {{.CFiles}} {{.CXXFiles}} {{.MFiles}} {{.HFiles}} {{.FFiles}} {{.SFiles}} {{.SwigFiles}} {{.SwigCXXFiles}} {{.SysoFiles}}{{end}}' ./...)
+  if [[ -n $native ]]; then
+    echo "FAIL: native code in desktop module for $target" >&2
+    echo "$native" >&2
+    exit 1
+  fi
+done
+echo "PASS: No native files selected on desktop."
 if [[ ${1:-} == --cgo-only ]]; then
   exit 0
 fi

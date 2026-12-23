@@ -12,7 +12,12 @@ import "github.com/ebitengine/purego"
 var callback = purego.NewCallback(func(v uintptr) uintptr { return v + 1 })
 
 //export Probe
-func Probe(op *C.char) *C.char {
+func Probe(op *C.char) (result *C.char) {
+	defer func() {
+		if recover() != nil {
+			result = C.CString("invalid")
+		}
+	}()
 	s := C.GoString(op)
 	switch s {
 	case "page":

@@ -28,6 +28,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
+      - if: matrix.platform == 'android'
+        run: |
+          python3 ownership.py
+          python3 -m unittest test_compare
+          bash test-gate.sh
       - run: mkdir results && rustup update stable && rustup default stable
       - uses: actions/setup-java@v4
         if: matrix.platform == 'android'

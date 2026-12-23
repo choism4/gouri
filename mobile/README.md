@@ -9,8 +9,7 @@ See [the port sequence](PLAN.md) for the work needed to replace the fixture.
 
 Use an Android shared library and a static archive in the iOS application. The native host
 owns the UI thread in both cases. Keep cgo in the mobile entry package. Desktop builds
-continue to use CGO_ENABLED=0. The repository check permits only the explicitly mobile-tagged
-bridge.go to import C.
+continue to use CGO_ENABLED=0. Gate 1 lists the module with cgo enabled for every Go desktop target and rejects native files.
 
 These are headless results with Go 1.26.0, purego 0.11.3, NDK 28.2.13676358 and Apple SDK
 26.0. The negative probes built an empty main package with cgo disabled. The positive builds
@@ -54,6 +53,8 @@ Swift link. Do not combine device and simulator arm64 in a single fat archive.
 
 ## Reproduce from this directory
 
+Compared with Tauri, install Go instead of Rust. Android still needs the NDK and iOS still needs Xcode. Only arm64-v8a and x86_64 are supported here. armeabi-v7a and x86 are excluded. Android builds set and verify 16 KiB ELF LOAD alignment. A 16 KiB device remains untested.
+
 For Android use Go, JDK 17, Gradle 8.11.1, an Android SDK with platform 35 and NDK clang.
 Set ANDROID_HOME and ANDROID_NDK_HOME. For iOS use macOS, full Xcode with the matching
 device and simulator SDKs, clang and Swift. These commands only build. Local Apple
@@ -91,7 +92,7 @@ for work posted back to that same thread.
 is process-wide. Go treats synchronous faults, SIGPIPE and preemption (SIGURG) specially
 and normally leaves other asynchronous handlers alone. Preserve existing handlers and
 alternate stacks as described in [os/signal](https://pkg.go.dev/os/signal#hdr-Non_Go_programs_that_call_Go_code).
-The probe installs no signal handlers. Chaining with crash reporters, background execution
+The Go runtime installs handlers even though the probe registers none itself. Chaining with crash reporters, background execution
 limits, memory pressure, process death and restoration need separate tests.
 
 ## What the comparison checks
@@ -111,8 +112,7 @@ JSON frames. This does not exercise the production Tauri IPC wire format, ACLs, 
 arbitrary origins or concurrent requests. Never load untrusted pages into this host.
 
 compare.py checks both traces for tall and wide hello/42 reports, pause, resume and a new
-successful report in order. It allows duplicate notifications and different initial resume
-behavior. Logs and screenshots are uploaded per platform. Android handles configuration
+successful report in order. It compares normalized transitions and requires a final landscape report. It permits a transient portrait after resume and one initial Go resume. tao ndk_glue.rs suppresses the first resume per activity ID, while the fixture logs every onResume. Logs and screenshots are uploaded per platform. Android handles configuration
 changes in place. iOS uses application callbacks in the probe. A rotation pass says nothing
 about full activity recreation or scene restoration. Emulator and simulator runs cannot
 establish physical-device behavior or store readiness.
