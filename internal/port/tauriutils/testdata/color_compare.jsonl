@@ -1,0 +1,40 @@
+{"case":"hex3","color":[255,0,170,255],"error":null,"input":"\"#f0a\"","ok":true,"target":"bg"}
+{"case":"hex6","color":[17,34,51,255],"error":null,"input":"\"#112233\"","ok":true,"target":"bg"}
+{"case":"hex8","color":[17,34,51,68],"error":null,"input":"\"#11223344\"","ok":true,"target":"bg"}
+{"case":"hex_no_hash","color":[255,0,170,255],"error":null,"input":"\"ff00aa\"","ok":true,"target":"bg"}
+{"case":"hex_trimmed","color":[170,187,204,255],"error":null,"input":"\" #abc \"","ok":true,"target":"bg"}
+{"case":"hex_bad_char","color":null,"error":"Invalid hex color, must only contain hexadecimal digits, for example: #fff, #ffffff, or #ffffffff","input":"\"#zzzzzz\"","ok":false,"target":"bg"}
+{"case":"hex_bad_len","color":null,"error":"Invalid hex color length, must be either 3, 6 or 8, for example: #fff, #ffffff, or #ffffffff","input":"\"#1234\"","ok":false,"target":"bg"}
+{"case":"hex_empty","color":null,"error":"Invalid hex color length, must be either 3, 6 or 8, for example: #fff, #ffffff, or #ffffffff","input":"\"\"","ok":false,"target":"bg"}
+{"case":"arr_rgb","color":[1,2,3,255],"error":null,"input":"[1,2,3]","ok":true,"target":"bg"}
+{"case":"arr_rgba","color":[1,2,3,4],"error":null,"input":"[1,2,3,4]","ok":true,"target":"bg"}
+{"case":"arr_len2","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"[1,2]","ok":false,"target":"bg"}
+{"case":"arr_len5","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"[1,2,3,4,5]","ok":false,"target":"bg"}
+{"case":"arr_overflow","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"[256,0,0]","ok":false,"target":"bg"}
+{"case":"arr_negative","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"[-1,0,0]","ok":false,"target":"bg"}
+{"case":"arr_float","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"[1.5,0,0]","ok":false,"target":"bg"}
+{"case":"arr_neg_zero","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"[-0,0,0]","ok":false,"target":"bg"}
+{"case":"arr_string","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"[\"1\",0,0]","ok":false,"target":"bg"}
+{"case":"arr_null_elem","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"[1,2,null]","ok":false,"target":"bg"}
+{"case":"obj_rgb","color":[1,2,3,255],"error":null,"input":"{\"red\":1,\"green\":2,\"blue\":3}","ok":true,"target":"bg"}
+{"case":"obj_rgba","color":[10,20,30,40],"error":null,"input":"{\"red\":10,\"green\":20,\"blue\":30,\"alpha\":40}","ok":true,"target":"bg"}
+{"case":"obj_extra_field","color":[1,2,3,255],"error":null,"input":"{\"red\":1,\"green\":2,\"blue\":3,\"extra\":99}","ok":true,"target":"bg"}
+{"case":"obj_dup_key","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{\"red\":1,\"red\":2,\"green\":3,\"blue\":4}","ok":false,"target":"bg"}
+{"case":"obj_dup_key_alpha","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{\"red\":1,\"green\":2,\"blue\":3,\"alpha\":4,\"alpha\":5}","ok":false,"target":"bg"}
+{"case":"obj_missing_blue","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{\"red\":1,\"green\":2}","ok":false,"target":"bg"}
+{"case":"obj_alpha_null","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{\"red\":1,\"green\":2,\"blue\":3,\"alpha\":null}","ok":false,"target":"bg"}
+{"case":"obj_overflow","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{\"red\":256,\"green\":2,\"blue\":3}","ok":false,"target":"bg"}
+{"case":"obj_negative","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{\"red\":-1,\"green\":2,\"blue\":3}","ok":false,"target":"bg"}
+{"case":"obj_float","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{\"red\":1.5,\"green\":2,\"blue\":3}","ok":false,"target":"bg"}
+{"case":"obj_neg_zero","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{\"red\":-0,\"green\":2,\"blue\":3}","ok":false,"target":"bg"}
+{"case":"obj_wrong_case","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{\"Red\":1,\"green\":2,\"blue\":3}","ok":false,"target":"bg"}
+{"case":"obj_empty","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{}","ok":false,"target":"bg"}
+{"case":"top_null","color":null,"error":null,"input":"null","ok":true,"target":"bg"}
+{"case":"top_int","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"123","ok":false,"target":"bg"}
+{"case":"top_bool","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"true","ok":false,"target":"bg"}
+{"case":"eff_obj_rgb","color":[5,6,7,255],"error":null,"input":"{\"red\":5,\"green\":6,\"blue\":7}","ok":true,"target":"eff"}
+{"case":"eff_obj_rgba","color":[5,6,7,8],"error":null,"input":"{\"red\":5,\"green\":6,\"blue\":7,\"alpha\":8}","ok":true,"target":"eff"}
+{"case":"eff_obj_dup_key","color":null,"error":"data did not match any variant of untagged enum InnerColor","input":"{\"red\":1,\"red\":2,\"green\":3,\"blue\":4}","ok":false,"target":"eff"}
+{"case":"eff_hex3","color":[0,255,0,255],"error":null,"input":"\"#0f0\"","ok":true,"target":"eff"}
+{"case":"eff_arr_rgb","color":[7,8,9,255],"error":null,"input":"[7,8,9]","ok":true,"target":"eff"}
+{"case":"eff_null","color":null,"error":null,"input":"null","ok":true,"target":"eff"}
