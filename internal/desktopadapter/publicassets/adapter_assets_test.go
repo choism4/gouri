@@ -1,4 +1,4 @@
-package tauri_test
+package publicassets_test
 
 import (
 	"bytes"
@@ -22,11 +22,11 @@ import (
 
 	d "github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/desktopadapter/publicassets"
-	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
 	port "github.com/choism4/gouri/internal/port/tauri/protocol"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -46,7 +46,7 @@ func connectedApp(t *testing.T, cfg core.Config, opts publicassets.Options) (map
 		t.Fatal(e)
 	}
 	ctx := &tauri.Context{Config: app.Config, PackageInfo: app.Package}
-	b, e := publicassets.Connect(opts)(tauri.AdapterBuilderForTest(), ctx, app)
+	b, e := publicassets.Connect(opts)(tauri.AdapterBuilderForTest(&runtimetest.Fake{}), ctx, app)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -110,13 +110,13 @@ func sameResponse(t *testing.T, got http.Response[[]byte], want *protocol.Scheme
 }
 
 func TestAdapterAssets(t *testing.T) {
-	guitest.Headless(t, "only in-memory resources and the shared fake runtime")
+
 	var rows []struct {
 		Method, Path, Body, Inner string
 		Status                    int
 		Headers                   map[string]string
 	}
-	data, e := os.ReadFile("../../desktopadapter/testdata/assets/requests.json")
+	data, e := os.ReadFile("../testdata/assets/requests.json")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -154,7 +154,7 @@ func TestAdapterAssets(t *testing.T) {
 }
 
 func TestAdapterScopedAssets(t *testing.T) {
-	guitest.Headless(t, "temporary files and pending protocol callbacks only")
+
 	dir := t.TempDir()
 	for _, name := range []string{"movie.txt", "private.txt", ".hidden"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("abcdefgh"), 0600); err != nil {
@@ -213,7 +213,7 @@ func (fakeUpstream) RoundTrip(r *stdhttp.Request) (*stdhttp.Response, error) {
 }
 
 func TestAdapterProxy(t *testing.T) {
-	guitest.Headless(t, "fake HTTP transport and in-memory webview")
+
 	proxy, e := protocol.NewDevProxyProvider("http://example.invalid/app/", protocol.WithHTTPClient(&stdhttp.Client{Transport: fakeUpstream{}}))
 	if e != nil {
 		t.Fatal(e)
@@ -238,7 +238,7 @@ func TestAdapterProxy(t *testing.T) {
 }
 
 func TestAdapterCustomSchemes(t *testing.T) {
-	guitest.Headless(t, "only the shared runtime fake and local scheme handlers")
+
 	cfg := core.Config{Assets: fstest.MapFS{"index.html": {Data: []byte("configured")}}}
 	custom := func(ctx context.Context, m, u string, h map[string]string, b []byte) (int, map[string]string, []byte) {
 		return 202, map[string]string{"X-User": "handler"}, []byte(ipc.WindowLabelFromContext(ctx) + ":" + u)
@@ -257,7 +257,7 @@ func TestAdapterCustomSchemes(t *testing.T) {
 }
 
 func TestAdapterFirstPage(t *testing.T) {
-	guitest.Headless(t, "only pending handlers and fake runtime objects")
+
 	h := func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
 		return 200, nil, nil
 	}
@@ -299,7 +299,7 @@ func (f desktopFiles) ServeAsset(name string) ([]byte, string, error) {
 	return data, mime.TypeByExtension(path.Ext(name)), e
 }
 func TestAdapterConfiguredFiles(t *testing.T) {
-	guitest.Headless(t, "compare in-memory responses without a webview")
+
 	files := fstest.MapFS{"index.html": {Data: []byte("home")}, "plain": {Data: []byte("hello")}, ".unknown": {Data: []byte("world")}, "folder/index.html": {Data: []byte("nested")}}
 	cfg := core.Config{Assets: files}
 	cfg.App.Security.CSP = "default-src 'self'"
@@ -326,7 +326,7 @@ type testParser struct{ called bool }
 
 func (p *testParser) Parse(s string) (string, error) { p.called = true; return s, nil }
 func TestAdapterHandlerOrder(t *testing.T) {
-	guitest.Headless(t, "check main-thread scheduling with pending handlers on a fake loop")
+
 	cfg := core.Config{Assets: fstest.MapFS{"index.html": {Data: []byte("other")}}}
 	cfg.App.Security.AssetProtocol = &core.AssetProtocolConfig{Enable: true, Scope: core.FsScopeConfig{Allow: []string{t.TempDir()}}}
 	parser := new(testParser)
@@ -370,7 +370,7 @@ func TestAdapterHandlerOrder(t *testing.T) {
 }
 
 func TestAdapterDevMode(t *testing.T) {
-	guitest.Headless(t, "only synthetic requests to a pending view")
+
 	hold := make(chan struct{})
 	defer close(hold)
 	entered := make(chan struct{}, 2)
@@ -393,7 +393,7 @@ func TestAdapterDevMode(t *testing.T) {
 }
 
 func TestAdapterOwnerQueue(t *testing.T) {
-	guitest.Headless(t, "the fake dispatches callbacks in a single loop turn")
+
 	var calls int // deliberately not protected by a lock, like a synchronous app handler
 	h := func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
 		calls++
@@ -416,5 +416,29 @@ func TestAdapterOwnerQueue(t *testing.T) {
 	}
 	if calls != 8 || len(replies) != 8 {
 		t.Fatalf("calls %d replies %d", calls, len(replies))
+	}
+}
+
+func TestAdapterSchemePrecedence(t *testing.T) {
+	handler := func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
+		return 202, nil, []byte("handler")
+	}
+	cfg := core.Config{Assets: fstest.MapFS{"index.html": {Data: []byte("home")}, "dir/index.html": {Data: []byte("nested")}}}
+	_, c, _ := connected(t, cfg, publicassets.Options{})
+	if data, ok := c.Assets.Get(tauriutils.NewAssetKey("dir")); ok || data != nil {
+		t.Fatal("directory returned as a static file")
+	}
+	for _, o := range []publicassets.Options{{Handler: handler}, {Scheme: "demo", Handler: handler, Extra: map[string]d.SchemeHandler{"gouri": handler}}} {
+		handlers, c, _ := connected(t, cfg, o)
+		if c.Assets != nil {
+			t.Fatal("implicit assets registered beside an explicit gouri handler")
+		}
+		if r := request(t, handlers["gouri"], "GET", "gouri://localhost/", nil); r.Status.Uint16() != 202 || string(r.Body) != "handler" {
+			t.Fatal("configured assets took precedence")
+		}
+	}
+	o := publicassets.Options{Scheme: "demo", Handler: handler, Extra: map[string]d.SchemeHandler{"demo": handler}}
+	if _, err := publicassets.Connect(o)(tauri.AdapterBuilderForTest(&runtimetest.Fake{}), &tauri.Context{}, d.Application{}); err == nil || err.Error() != `duplicate URI scheme "demo"` {
+		t.Fatalf("duplicate primary: %v", err)
 	}
 }

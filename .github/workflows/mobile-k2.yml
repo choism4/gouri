@@ -1,16 +1,18 @@
 name: Mobile K2 (tauri Android Kotlin + K1 combined build)
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths: ['internal/port/tauri/**', 'internal/port/wry/**', 'mobile/K1.md', 'mobile/K2.md', '.gitattributes', '.github/workflows/mobile-k2.yml']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: mobile-k2-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   k2-verify:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
