@@ -818,7 +818,7 @@ func TestMenuTrayRecording(t *testing.T) {
 						step = func() { r.command(command, arguments) }
 					}
 					_, name, _ := strings.Cut(strings.Fields(line)[0], "|")
-					if where == "main thread" && !menuCommands[name].async { // that one never runs there
+					if where == "main thread" && !slices.Contains([]string{"popup", "set_as_app_menu", "set_as_window_menu"}, name) { // those never run there
 						r.main.do(step)
 					} else {
 						step()

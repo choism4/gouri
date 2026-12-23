@@ -576,6 +576,126 @@ func TestApplicationMenu(t *testing.T) {
 	s.end()
 }
 
+// What was to install or remove the menu when the event loop ended gives up the menu without doing it.
+func TestApplicationMenuQueuedAtTheEnd(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
+	for _, install := range []bool{true, false} {
+		t.Run(fmt.Sprint(install), func(t *testing.T) {
+			s := newMenuApp(t, muda.TargetOSMacOS)
+			menu := need[*Menu](t)(NewMenu(s.app))
+			s.menus.take()
+			s.main.hold(true)
+			if err := s.app.AppHandle().nativeAppMenu(menu, install); err != nil {
+				t.Fatal(err)
+			}
+			menu.Close()
+			s.main.end()
+			s.app.manager().jobs.end() // as Run and RunReturn do
+			if n := menu.inner.refs.Load(); n != 0 {
+				t.Errorf("%d owners are left", n)
+			}
+			if out := s.menus.take(); strings.Contains(out, "application") {
+				t.Error(out)
+			}
+		})
+	}
+}
+
+// Exactly three commands are async functions upstream. They leave the caller, here the main thread, at once
+// and come back to it later; every other command has answered when the handler returns.
+func TestAsyncCommands(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
+	saveWindowGOOS(t, "darwin")
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	async := []string{"popup", "set_as_app_menu", "set_as_window_menu"}
+	for plugin, commands := range map[string]map[string]command{"menu": menuCommands, "tray": trayCommands} {
+		for name := range commands {
+			for _, arguments := range []string{`{}`, `{"rid":4000000,"kind":"Menu"}`} {
+				answer := make(chan ipc.InvokeResponse, 1)
+				responder := func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
+					if later := !s.main.here(); later != (plugin == "menu" && slices.Contains(async, name)) {
+						t.Errorf("%s|%s %s: answered from another goroutine: %t", plugin, name, arguments, later)
+					}
+					answer <- r
+				}
+				s.main.do(func() {
+					commandHandler(commands)(ipc.Invoke{
+						Message:  ipc.NewInvokeMessage(s.view, name, ipc.NewInvokeBodyJSON(json.RawMessage(arguments)), nil),
+						Resolver: ipc.NewInvokeResolver(s.view, responder, name, 0, 1),
+					})
+				})
+				<-answer
+			}
+		}
+	}
+	s.end()
+}
+
+type testReference struct {
+	number uintptr
+	log    *[]string
+}
+
+func (r testReference) Get() uintptr { return r.number }
+func (r testReference) Release()     { *r.log = append(*r.log, fmt.Sprint("release ", r.number)) }
+
+// gtkAnswers is the window of a runtime for GTK.
+type gtkAnswers struct {
+	rt.WindowDispatch
+	window, box       any
+	windowErr, boxErr error
+	log               *[]string
+}
+
+func (d gtkAnswers) GTKWindow() (any, error) {
+	*d.log = append(*d.log, "window")
+	return d.window, d.windowErr
+}
+
+func (d gtkAnswers) DefaultVBox() (any, error) {
+	*d.log = append(*d.log, "box")
+	return d.box, d.boxErr
+}
+
+// Only what puts a menu bar into the window asks for its box, and every reference is released once.
+func TestLendGTK(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
+	s := newMenuApp(t, muda.TargetOSLinux)
+	w := s.app.GetWindow("main")
+	before := w.detached.Dispatcher
+	var log []string
+	window, box := testReference{7, &log}, testReference{8, &log}
+	use := func(p uintptr) error { log = append(log, fmt.Sprint("use ", p)); return errHeadless }
+	popup := func() error { return lendGTKWindow(w, true, use) }
+	hide := func() error { return lendGTKWindow(w, false, use) }
+	bar := func() error { return lendGTKBox(w, func(a, b uintptr) error { return errors.Join(use(a), use(b)) }) }
+	for _, tc := range []struct {
+		name string
+		call func() error
+		d    gtkAnswers
+		want string
+		err  error
+	}{
+		{"popup", popup, gtkAnswers{window: window, boxErr: errMoved}, "window,use 7,release 7", errHeadless},
+		{"popup without a window", popup, gtkAnswers{windowErr: errMoved}, "window", nil},
+		{"popup with a number", popup, gtkAnswers{window: uintptr(7)}, "window", errors.ErrUnsupported},
+		{"popup with an empty reference", popup, gtkAnswers{window: testReference{0, &log}}, "window,release 0", errors.ErrUnsupported},
+		{"hide", hide, gtkAnswers{window: window, boxErr: errMoved}, "window,use 7,release 7", errHeadless},
+		{"hide without a window", hide, gtkAnswers{windowErr: errMoved}, "window", errMoved},
+		{"menu bar", bar, gtkAnswers{window: window, box: box}, "window,box,use 7,use 8,release 8,release 7", errHeadless},
+		{"menu bar without a box", bar, gtkAnswers{window: window, boxErr: errMoved}, "window,box,release 7", errMoved},
+	} {
+		log = nil
+		tc.d.WindowDispatch, tc.d.log = before, &log
+		w.detached.Dispatcher = tc.d
+		if err := tc.call(); !errors.Is(err, tc.err) || strings.Join(log, ",") != tc.want {
+			t.Errorf("%s: %v, %v", tc.name, err, log)
+		}
+	}
+	w.detached.Dispatcher = before
+	s.end()
+}
+
 var channelIndex = regexp.MustCompile(`message: (.*?), index: (\d+)`)
 
 // A menu event goes to the channel of its item until that is replaced or the item is released.

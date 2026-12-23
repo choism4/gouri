@@ -70,7 +70,7 @@ func newAppManager(ctx *Context, o *applicationOptions) (*AppManager, error) {
 	m.Tray.listeners = o.hooks.tray
 	m.Menu.windows = make(map[string]func(*Window, MenuEvent))
 	m.Menu.stash = make(map[string]*Menu)
-	m.Tray.handlers = make(map[string]func(*TrayIcon, TrayIconEvent))
+	m.Tray.handlers = make(map[string]*trayListener)
 	return m, nil
 }
 

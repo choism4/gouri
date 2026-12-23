@@ -12,7 +12,6 @@ import (
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/muda/platform_impl/gtk"
-	"github.com/choism4/gouri/internal/port/sys/gobject"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
@@ -36,67 +35,41 @@ func newMenuSystem(h *AppHandle) (menuSystem, error) {
 
 func (gtkMenus) targetOS() muda.TargetOS { return muda.TargetOSLinux }
 
-// gtkPointer is the number of a GObject of the runtime, 0 for none.
+// gtkPointer is the number of a GObject that the runtime lends while it makes a window, 0 for none.
 func gtkPointer(v any) uintptr {
 	p, _ := v.(uintptr)
 	return p
 }
 
-// withWindow gives back the references of its own that the runtime hands out.
 func (gtkMenus) withWindow(w *Window, f func(rt.RawWindow) error) error {
-	g, err := gobject.Load()
-	if err != nil {
-		return err
-	}
-	var raw rt.RawWindow
-	defer func() {
-		for _, v := range []any{raw.DefaultVBox, raw.GTKWindow} {
-			if p := gtkPointer(v); p != 0 {
-				g.Unref(p)
-			}
-		}
-	}()
-	if raw.GTKWindow, err = w.GTKWindow(); err != nil {
-		return err
-	}
-	if raw.DefaultVBox, err = w.DefaultVBox(); err != nil {
-		return err
-	}
-	return f(raw)
+	return lendGTKBox(w, func(window, box uintptr) error { return f(rt.RawWindow{GTKWindow: window, DefaultVBox: box}) })
 }
 
-func (s gtkMenus) popup(menu muda.ContextMenu, w *Window, position dpi.Position) error {
-	var found bool
-	err := s.with(w, func(p uintptr) (err error) {
-		found = true
-		_, err = gtk.ShowContext(menu, p, position)
+func (gtkMenus) popup(menu muda.ContextMenu, w *Window, position dpi.Position) error {
+	return lendGTKWindow(w, true, func(p uintptr) error {
+		_, err := gtk.ShowContext(menu, p, position)
 		return err
 	})
-	return popupError(found, err)
 }
 
 func (gtkMenus) initForWindow(menu *muda.Menu, w rt.RawWindow, _ muda.MenuTheme) error {
 	return gtk.InitForWindow(menu, gtkPointer(w.GTKWindow), gtkPointer(w.DefaultVBox))
 }
 
-func (s gtkMenus) with(w *Window, f func(uintptr) error) error {
-	return s.withWindow(w, func(raw rt.RawWindow) error { return f(gtkPointer(raw.GTKWindow)) })
+func (gtkMenus) removeForWindow(menu *muda.Menu, w *Window) error {
+	return lendGTKWindow(w, false, func(p uintptr) error { return gtk.RemoveForWindow(menu, p) })
 }
 
-func (s gtkMenus) removeForWindow(menu *muda.Menu, w *Window) error {
-	return s.with(w, func(p uintptr) error { return gtk.RemoveForWindow(menu, p) })
+func (gtkMenus) hideForWindow(menu *muda.Menu, w *Window) error {
+	return lendGTKWindow(w, false, func(p uintptr) error { return gtk.SetVisible(menu, p, false) })
 }
 
-func (s gtkMenus) hideForWindow(menu *muda.Menu, w *Window) error {
-	return s.with(w, func(p uintptr) error { return gtk.SetVisible(menu, p, false) })
+func (gtkMenus) showForWindow(menu *muda.Menu, w *Window) error {
+	return lendGTKWindow(w, false, func(p uintptr) error { return gtk.SetVisible(menu, p, true) })
 }
 
-func (s gtkMenus) showForWindow(menu *muda.Menu, w *Window) error {
-	return s.with(w, func(p uintptr) error { return gtk.SetVisible(menu, p, true) })
-}
-
-func (s gtkMenus) isVisibleOnWindow(menu *muda.Menu, w *Window) (visible bool) {
-	_ = s.with(w, func(p uintptr) error {
+func (gtkMenus) isVisibleOnWindow(menu *muda.Menu, w *Window) (visible bool) {
+	_ = lendGTKWindow(w, false, func(p uintptr) error {
 		visible = gtk.Visible(menu, p)
 		return nil
 	})

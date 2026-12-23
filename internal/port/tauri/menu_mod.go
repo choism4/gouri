@@ -879,6 +879,52 @@ func (n *NativeIcon) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// gtkReference is a GTK object of the runtime that belongs to the caller. Both methods are for the main
+// thread.
+type gtkReference interface {
+	Get() uintptr
+	Release()
+}
+
+// lendGTK gives f the object that v, an answer of Window.GTKWindow or Window.DefaultVBox, refers to, and
+// releases it afterwards.
+func lendGTK(v any, f func(uintptr) error) error {
+	r, ok := v.(gtkReference)
+	if !ok {
+		return errors.ErrUnsupported
+	}
+	defer r.Release()
+	p := r.Get()
+	if p == 0 {
+		return errors.ErrUnsupported
+	}
+	return f(p)
+}
+
+// lendGTKWindow asks for the window only, as upstream does except where it puts a menu bar into the box.
+// popup is true if a window without a native handle is no error.
+func lendGTKWindow(w *Window, popup bool, f func(uintptr) error) error {
+	v, err := w.GTKWindow()
+	if err != nil {
+		if popup {
+			return nil
+		}
+		return err
+	}
+	return lendGTK(v, f)
+}
+
+// lendGTKBox gives f the window and its box.
+func lendGTKBox(w *Window, f func(window, box uintptr) error) error {
+	return lendGTKWindow(w, false, func(window uintptr) error {
+		v, err := w.DefaultVBox()
+		if err != nil {
+			return err
+		}
+		return lendGTK(v, func(box uintptr) error { return f(window, box) })
+	})
+}
+
 // popupError leaves out that the window has no native handle, as upstream does.
 func popupError(found bool, err error) error {
 	if !found {

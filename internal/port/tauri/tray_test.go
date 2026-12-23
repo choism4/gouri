@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/choism4/gouri/internal/guitest"
@@ -320,5 +322,87 @@ func TestTrayChannels(t *testing.T) {
 		t.Error("made with a menu that is not there")
 	}
 	check("no tray icon", "runCallback(7, & end: true")
+	s.end()
+}
+
+// Two commands that make the same tray icon at once: the channel that is left gets the events, and only the
+// others have ended.
+func TestTrayChannelsAtOnce(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	m := &s.app.manager().Tray
+	const listeners = 4
+	for range 500 {
+		var ended [listeners]atomic.Int64
+		var wait sync.WaitGroup
+		start := make(chan struct{})
+		called := -1
+		for i := range listeners {
+			wait.Go(func() {
+				<-start
+				m.Register("t", 0, func(*TrayIcon, TrayIconEvent) { called = i }, func() { ended[i].Add(1) })
+			})
+		}
+		close(start)
+		wait.Wait()
+		m.mu.Lock()
+		left := m.handlers["t"]
+		m.mu.Unlock()
+		left.f(nil, TrayIconEvent{})
+		for i := range ended {
+			if n := ended[i].Load(); (i == called) != (n == 0) || n > 1 {
+				t.Fatalf("listener %d is left, and %d was released %d times", called, i, n)
+			}
+		}
+	}
+	m.mu.Lock()
+	m.icons = nil
+	m.mu.Unlock()
+	s.end()
+}
+
+// A listener that is replaced during its call is released after it.
+func TestTrayListenerReplacedDuringItsCall(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	var got []string
+	b := NewTrayIconBuilderWithID("t")
+	b.setListener(func(tray *TrayIcon, _ TrayIconEvent) {
+		tray.OnTrayIconEvent(func(*TrayIcon, TrayIconEvent) { got = append(got, "second") })
+		got = append(got, "first")
+	}, func() { got = append(got, "released") })
+	need[*TrayIcon](t)(b.Build(s.app)).Close()
+	for range 2 {
+		s.main.do(func() {
+			s.app.dispatch(rt.RunEventUserEvent{Event: TrayIconEvent{Type: TrayIconEventLeave, ID: "t"}}, nil)
+		})
+	}
+	if want := []string{"first", "released", "second"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+	s.end()
+}
+
+// The listeners outlive the tray icon: a new one with the id has them again.
+func TestTrayListenerOutlivesItsIcon(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	var got []string
+	send := func() {
+		s.main.do(func() {
+			s.app.dispatch(rt.RunEventUserEvent{Event: MenuEvent{ID: "x"}}, nil)
+			s.app.dispatch(rt.RunEventUserEvent{Event: TrayIconEvent{Type: TrayIconEventLeave, ID: "t"}}, nil)
+		})
+	}
+	b := NewTrayIconBuilderWithID("t").OnMenuEvent(func(_ *AppHandle, e MenuEvent) { got = append(got, "menu "+e.ID) })
+	b.setListener(func(tray *TrayIcon, _ TrayIconEvent) { got = append(got, "tray "+tray.ID()) }, func() { got = append(got, "released") })
+	need[*TrayIcon](t)(b.Build(s.app)).Close()
+	s.app.RemoveTrayByID("t").Close()
+	send()
+	need[*TrayIcon](t)(NewTrayIconBuilderWithID("t").Build(s.app)).Close()
+	send()
+	if want := []string{"menu x", "menu x", "tray t"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
 	s.end()
 }

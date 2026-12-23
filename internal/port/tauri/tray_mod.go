@@ -9,7 +9,6 @@ package tauri
 import (
 	"errors"
 	"slices"
-	"sync"
 	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -395,33 +394,8 @@ func (t *TrayIcon) register(onMenuEvent func(*AppHandle, MenuEvent), onTrayIconE
 	owner := t.Clone()
 	owner.registered = true
 	rid := h.ResourcesTable().Add(owner)
-	_ = h.manager().Tray.Register(t.inner.id, rid, onTrayIconEvent)
-	if onTrayIconEvent != nil {
-		setTrayListenerDrop(h, t.inner.id, drop)
-	}
+	h.manager().Tray.Register(t.inner.id, rid, onTrayIconEvent, drop)
 	return rid
-}
-
-// trayListenerDrops releases what the listener of a tray icon holds when another one takes its place, as
-// the drop of the closure upstream.
-type trayListenerDrops struct {
-	mu   *sync.Mutex
-	byID map[string]func()
-}
-
-func setTrayListenerDrop(h *AppHandle, id string, drop func()) {
-	Manage(h, trayListenerDrops{new(sync.Mutex), map[string]func(){}}) // keeps the first
-	d := ManagedState[trayListenerDrops](h).Get()
-	d.mu.Lock()
-	old := d.byID[id]
-	delete(d.byID, id)
-	if drop != nil {
-		d.byID[id] = drop
-	}
-	d.mu.Unlock()
-	if old != nil {
-		old()
-	}
 }
 
 // AppHandle returns the application this tray icon belongs to.
@@ -432,11 +406,7 @@ func (t *TrayIcon) OnMenuEvent(f func(*AppHandle, MenuEvent)) { t.inner.app.OnMe
 
 // OnTrayIconEvent registers a handler for this tray icon events, in place of the one before.
 func (t *TrayIcon) OnTrayIconEvent(f func(*TrayIcon, TrayIconEvent)) {
-	m := &t.inner.app.manager().Tray
-	m.mu.Lock()
-	m.handlers[t.inner.id] = f
-	m.mu.Unlock()
-	setTrayListenerDrop(t.inner.app, t.inner.id, nil)
+	t.inner.app.manager().Tray.setListener(t.inner.id, f, nil)
 }
 
 // ID returns the id associated with this tray icon.
