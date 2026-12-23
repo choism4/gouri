@@ -516,6 +516,15 @@ the pinned source only.
 | Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `keycode_from_scancode` maps 12 keys (`Again`, `Props`, `Undo`, `Select`, `Copy`, `Open`, `Paste`, `Find`, `Cut`, `Help`, `WakeUp`, `Eject`) that `keycode_to_scancode` omits | source | `TestLinuxKeycodeRoundtripAndTruncation` |
+| Windows: a `window.ipc` message of a frame does not reach the application | source | `TestNativeMessageSources` |
+| Windows: a page load counts as finished also when the navigation failed or was refused, with the address of the page that stays | source | `TestSimpleEvents`, `TestNativePageEvents` |
+| Windows: a custom protocol is asked for an address that the navigation handler refuses | source | `TestNativePageEvents` |
+| Windows: when a custom protocol request cannot be read, the page gets a 400 whose headers are the text of the error | source | `TestProtocolRequestFailures` |
+| Windows: with the clipboard enabled, every page may read it, but the permission handler is asked too and its answer is the last one | source | `TestPermissions` |
+| Windows: the result of a script that throws is an empty string, and there is no answer at all when the script could not be run | source | `TestEval`, `TestNativeEval` |
+| Windows: loading an address with headers does nothing, without an error, when the request cannot be made | source | `TestLoadURLWithHeaders` |
+| Windows: a refused download is reported as completed without success | source | `TestNativeDownload` |
+| Windows: entering with dragged files does not free their list, dropping them does | source | `TestDrops` |
 | Tauri matches a command denial by origin alone, even when the window and webview labels differ | source | `TestDeniedOnOrigin` |
 | Tauri caches a global scope by object type across plugins until a new global scope arrives | source | `TestAddCapabilityAssignsFreshScopeIDs` |
 | The isolation message path turns decrypted bytes into a JSON array. The custom protocol keeps them as bytes | source | `TestMessageHandler`, `TestParseInvokeRequestIsolation` |
@@ -565,6 +574,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
 | Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
 | Windows: the data for the subclass of the parent is released when a second attach replaces it or the system refuses the subclass | It is leaked. Read in the source | `TestResizingInterruptedAnywhere`, `TestNativeResizing` |
+| iOS (`tauricli/mobile/ios`): in Go build mode (`BuildPhaseGoCArchive`), `project.yml` omits `fileGroups: [../../src]` when `<root>/src` does not exist; when `<root>/src` exists (and always in `BuildPhaseUpstreamRust`), `fileGroups` is emitted verbatim | `tauri-cli` unconditionally emits `fileGroups: [{{join file-groups}}]` pointing at `<root>/src`. Go projects without a `src/` directory fail XcodeGen 2.49.1 validation (`Spec validation error: Invalid file group "../../src"`), seen in PR #229 run `51344772032`. XcodeGen `fileGroups` is a flat list of paths with no `excludes` filter, so emitting `../..` would expose build output, `gen/`, `node_modules/`, and secrets; `go-sources.xcfilelist` lists the Go build inputs instead | `TestDepartureMissingSrcFileGroups` |
 
 ## What stays and what goes
 
