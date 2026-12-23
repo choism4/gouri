@@ -2,7 +2,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 52	macos	impl	<CursorState as Default>	dec0af0abcaa	translated	unit		internal/port/tao/platform_impl/macos/view.go#newView	The runtime does not use it yet.
 53	macos	method	<CursorState as Default>::default	e44381c724c1	translated	unit		internal/port/tao/platform_impl/macos/view.go#newView	The runtime does not use it yet.
 85	macos	method	ViewState::get_scale_factor	ee87abd25adf	translated	unit		internal/port/tao/platform_impl/macos/view.go#ViewState.scaleFactor	The runtime does not use it yet.
-90	macos	fn	new_view	2db892281bc3	translated	unit		internal/port/tao/platform_impl/macos/view.go#newView	The runtime does not use it yet.
+90	macos	fn	new_view	2db892281bc3	translated	unit		internal/port/tao/platform_impl/macos/view.go#newView	The runtime does not use it yet. The marked text and the keyboard state that upstream initializes here come with slice M5.
 111	macos	block	new_view::addObserver_selector_name_object	e41a4b118819	translated	unit		internal/port/tao/platform_impl/macos/view.go#newView@ViewObserveFrameChanges	The runtime does not use it yet.
 121	macos	fn	set_ime_position	47d2f5049146	translated	unit		internal/port/tao/platform_impl/macos/view.go#ViewState.setImePosition	The runtime does not use it yet.
 133	macos	fn	is_arrow_key	a4177223a5ee	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.

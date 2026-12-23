@@ -3,6 +3,7 @@ package macos
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -378,8 +379,8 @@ var creations = map[string]func(*fake, *tao.WindowAttributes, *PlatformSpecificW
 	},
 }
 
-// TestCloseInsideCreation closes the window inside every call that creation makes, as the
-// user can. The native window is known to AppKit before the Window exists.
+// TestCloseInsideCreation closes the window inside every call that creation makes. AppKit
+// knows the native window before it has a delegate, and before the Window exists.
 func TestCloseInsideCreation(t *testing.T) {
 	for name, change := range creations {
 		t.Run(name, func(t *testing.T) {
@@ -396,13 +397,13 @@ func TestCloseInsideCreation(t *testing.T) {
 								f.fail["fullscreen"] = false
 							}
 						}
-						// The delegate watches from here on; before, nobody can close the window.
-						if i == at && len(delegates) == 1 {
-							for id, d := range delegates {
-								if window := d.nsWindow; f.objects[id] != nil && f.objects[window].delegate != 0 {
-									closed = true
-									f.WindowClose(window)
-								}
+						if i != at || !contains(f.log, "WindowSetReleasedWhenClosed") {
+							return // not a window yet
+						}
+						for id := range windows {
+							if o := f.objects[id]; !o.closed && o.refs > 0 {
+								closed = true
+								f.WindowClose(id)
 							}
 						}
 					}
@@ -412,6 +413,12 @@ func TestCloseInsideCreation(t *testing.T) {
 					}
 					if err != nil && !closed {
 						t.Errorf("NewWindow: %v", err)
+					}
+					if w == nil && contains(f.log, "WindowClose", "WindowMakeKeyAndOrderFront") {
+						t.Error("shown after it was closed")
+					}
+					if !contains(f.log, "WindowSetDelegate") && len(f.events()) > 0 {
+						t.Errorf("the application heard of a window it never had: %v", f.events())
 					}
 					f.drain()
 					n = f.calls
@@ -428,5 +435,482 @@ func TestCloseInsideCreation(t *testing.T) {
 				run(at)
 			}
 		})
+	}
+}
+
+// closeNatively closes the window as AppKit or another owner of it can, without the Window.
+func (f *fake) closeNatively(w *Window) {
+	f.AutoreleasePool(func() { f.WindowClose(ID(w.id)) })
+}
+
+// inside runs fn once, inside the first call that begins with name.
+func (f *fake) inside(name string, fn func()) (ran *bool) {
+	ran = new(bool)
+	f.onCall = func(_ int, call string) {
+		if !*ran && strings.HasPrefix(call, name) {
+			*ran = true
+			fn()
+		}
+	}
+	f.t.Cleanup(func() {
+		if !*ran {
+			f.t.Errorf("%s was not called", name)
+		}
+	})
+	return ran
+}
+
+// TestCopies: copies of a Window, and of an event that owns the window, share one reference.
+func TestCopies(t *testing.T) {
+	f := newFake(t)
+	w := f.window()
+	c := *w
+	c.SetTitle("copy")
+	equal(t, "title", w.Title(), "copy")
+	w.Close()
+	c.SetTitle("closed")
+	if err := c.SetFullscreen(nil); !errors.Is(err, ErrWindowClosed) {
+		t.Error(err)
+	}
+	c.Close()
+	(&Window{}).Close()
+
+	var queued []EventWrapper
+	appState = keep{&queued}
+	w = f.window()
+	f.monitors[0].scale = 3
+	queued = nil
+	f.callDelegate(ID(w.id), delegateWindowDidChangeBackingProperties)
+	w.Close()
+	p := queued[0].(*DpiChangedProxy)
+	q := *p
+	equal(t, "window", q.NsWindow(), ID(w.id))
+	q.Close()
+	equal(t, "window", p.NsWindow(), 0)
+	for _, e := range queued {
+		e.Close()
+	}
+	(&DpiChangedProxy{}).Close()
+}
+
+// TestClosedByAppKit: a window that AppKit has closed is closed for its Window too. Nothing
+// brings it back, and closing it again only releases it.
+func TestClosedByAppKit(t *testing.T) {
+	f := newFake(t)
+	w := f.window()
+	view := f.native(w).content
+	f.closeNatively(w)
+	for name, op := range operations {
+		if name[0] < 'a' && name != "Close" {
+			op(f, w)
+		}
+	}
+	f.drain()
+	equal(t, "visible", f.native(w).visible, false)
+	viewDrawRect(view)
+	equal(t, "redraws", appState.(*application).redraw, 0)
+	equal(t, "key", windowCanBecomeKey(ID(w.id)) || windowCanBecomeMain(ID(w.id)), false)
+	f.since()
+	w.Close()
+	if log := f.since(); contains(log, "WindowClose") {
+		t.Errorf("closed twice: %v", log)
+	}
+	equal(t, "last event", f.events()[len(f.events())-1], "Destroyed")
+}
+
+// TestNothingAfterDestroyed sends every message of AppKit while Destroyed is delivered, and
+// again to what a queued block keeps alive after that.
+func TestNothingAfterDestroyed(t *testing.T) {
+	for name, op := range operations {
+		if name[0] < 'a' {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			w := f.window()
+			w.SetMaximized(true) // keeps the delegate and the view
+			n := f.native(w)
+			delegate, view := n.delegate, n.content
+			send := func() {
+				n.delegate, n.content = delegate, view // they are gone from the window
+				op(f, w)
+				n.delegate = 0
+			}
+			f.inside("event Destroyed", send)
+			w.Close()
+			f.onCall = nil
+			f.since()
+			send()
+			if log := f.since(); contains(log, "View") || contains(log, "WindowPerformWindowDrag") {
+				t.Errorf("the closed window got %v", log)
+			}
+			f.drain()
+			if log := f.since(); contains(log, "WindowToggleFullScreen") {
+				t.Error("fullscreen on a closed window")
+			}
+			equal(t, "last event", f.events()[len(f.events())-1], "Destroyed")
+			equal(t, "redraws", appState.(*application).redraw, 0)
+		})
+	}
+}
+
+// TestLateFailureToEnter: AppKit reports the failure after the window has been closed.
+func TestLateFailureToEnter(t *testing.T) {
+	f := newFake(t)
+	w := f.window(func(a *tao.WindowAttributes) { a.Fullscreen = borderless(nil) })
+	d := f.native(w).delegate
+	f.step()
+	w.SetMaximized(true)
+	w.Close()
+	f.since()
+	delegateWindowDidFailToEnterFullScreen(d)
+	if log := f.since(); len(log) != 0 {
+		t.Errorf("the closed window got %v", log)
+	}
+}
+
+// TestCloseWithTwoWindows: closing one window leaves what waits for the other.
+func TestCloseWithTwoWindows(t *testing.T) {
+	f := newFake(t)
+	a, b := f.window(), f.window()
+	defer b.Close()
+	a.SetMaximized(true)
+	b.SetMaximized(true)
+	a.Close()
+	f.drain()
+	equal(t, "the other is maximized", b.IsMaximized(), true)
+}
+
+// TestInsideLimits: the application answers an event of a size limit. Both limits are set all
+// the same, and what it asked for comes after them, as in upstream.
+func TestInsideLimits(t *testing.T) {
+	size := func(w, h float64) dpi.Size { return dpi.LogicalSize{Width: w, Height: h} }
+	for name, c := range map[string]struct {
+		inside   string
+		op       func(*Window)
+		min, max NSSize
+		want     dpi.PhysicalSize
+	}{
+		"size at the first resize": {"event Resized", func(w *Window) { w.SetInnerSize(size(800, 700)) },
+			NSSize{700, 528}, NSSize{900, 878}, dpi.PhysicalSize{Width: 1600, Height: 1400}},
+		"size at the frame": {"WindowSetFrameDisplay", func(w *Window) { w.SetInnerSize(size(800, 700)) },
+			NSSize{700, 528}, NSSize{900, 878}, dpi.PhysicalSize{Width: 1600, Height: 1400}},
+		"size at the limit": {"WindowSetMinSize", func(w *Window) { w.SetInnerSize(size(800, 700)) },
+			NSSize{700, 528}, NSSize{900, 878}, dpi.PhysicalSize{Width: 1600, Height: 1400}},
+		"size below the limit": {"WindowSetMinSize", func(w *Window) { w.SetInnerSize(size(100, 90)) },
+			NSSize{700, 528}, NSSize{900, 878}, dpi.PhysicalSize{Width: 200, Height: 180}},
+		"minimum": {"event Resized", func(w *Window) { w.SetMinInnerSize(size(950, 510)) },
+			NSSize{950, 538}, NSSize{900, 878}, dpi.PhysicalSize{Width: 1900, Height: 1020}},
+		"maximum": {"event Resized", func(w *Window) { w.SetMaxInnerSize(size(650, 860)) },
+			NSSize{700, 528}, NSSize{650, 888}, dpi.PhysicalSize{Width: 1300, Height: 1000}},
+		"minimum, then size": {"event Resized", func(w *Window) { w.SetMinInnerSize(size(950, 510)); w.SetInnerSize(size(300, 200)) },
+			NSSize{950, 538}, NSSize{900, 878}, dpi.PhysicalSize{Width: 600, Height: 400}},
+		"size, then minimum": {"event Resized", func(w *Window) { w.SetInnerSize(size(300, 200)); w.SetMinInnerSize(size(310, 100)) },
+			NSSize{310, 128}, NSSize{900, 878}, dpi.PhysicalSize{Width: 620, Height: 400}},
+		"position": {"event Resized", func(w *Window) { w.SetOuterPosition(dpi.LogicalPosition{X: 10, Y: 20}) },
+			NSSize{700, 528}, NSSize{900, 878}, dpi.PhysicalSize{Width: 1400, Height: 1000}},
+		"zoom": {"event Resized", func(w *Window) { w.SetMaximized(true) },
+			NSSize{700, 528}, NSSize{900, 878}, dpi.PhysicalSize{Width: 1400, Height: 1000}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			w := f.window()
+			defer w.Close()
+			f.inside(c.inside, func() { c.op(w) })
+			w.SetInnerSizeConstraints(constraints(700, 500, 900, 850))
+			equal(t, "min", f.native(w).min, c.min)
+			equal(t, "max", f.native(w).max, c.max)
+			equal(t, "size", w.InnerSize(), c.want)
+			if name == "position" {
+				position, _ := w.OuterPosition()
+				equal(t, "position", position, dpi.PhysicalPosition{X: 20, Y: 40})
+			}
+		})
+	}
+}
+
+// TestSizeInsideSimpleFullscreen: the size that the application asks for on the way stays.
+func TestSizeInsideSimpleFullscreen(t *testing.T) {
+	f := newFake(t)
+	w := f.window()
+	defer w.Close()
+	f.inside("AppSetPresentationOptions", func() { w.SetInnerSize(dpi.LogicalSize{Width: 300, Height: 200}) })
+	w.SetSimpleFullscreen(true)
+	equal(t, "size", f.native(w).frame.Size, NSSize{300, 228})
+	f.onCall = nil
+	w.SetSimpleFullscreen(false)
+}
+
+// TestSimpleFullscreenWithoutScreen: upstream panics. Nothing changes here, and other windows
+// keep the menu bar.
+func TestSimpleFullscreenWithoutScreen(t *testing.T) {
+	f := newFake(t)
+	w := f.window()
+	defer w.Close()
+	before := *f.native(w)
+	for _, m := range f.monitors {
+		m.gone = true
+	}
+	f.since()
+	equal(t, "entered", w.SetSimpleFullscreen(true), false)
+	equal(t, "state", w.SimpleFullscreen(), false)
+	equal(t, "style", f.native(w).style, before.style)
+	equal(t, "options", f.options, 0)
+	if err := w.SetFullscreen(borderless(nil)); err != nil || w.Fullscreen() != nil {
+		t.Error("native fullscreen without a screen", err)
+	}
+	if log := f.since(); contains(log, "WindowSet") || contains(log, "AppSet") {
+		t.Errorf("something changed: %v", log)
+	}
+	f.drain()
+}
+
+func TestSimpleFullscreenClosedInside(t *testing.T) {
+	f := newFake(t)
+	f.options = NSApplicationPresentationHideDock
+	w := f.window()
+	f.inside("WindowSetStyleMask", w.Close)
+	w.SetSimpleFullscreen(true)
+	equal(t, "options", f.options, NSApplicationPresentationHideDock)
+}
+
+// TestRefusedFullscreen: every step that can be refused leaves all as it was, and works when
+// it is tried again.
+func TestRefusedFullscreen(t *testing.T) {
+	start := map[string]func(*fake, *Window){
+		"none": func(*fake, *Window) {}, "borderless": states["borderless"], "exclusive": states["exclusive"],
+	}
+	target := map[string]func(*fake) *tao.Fullscreen{
+		"none":                 func(*fake) *tao.Fullscreen { return nil },
+		"borderless elsewhere": func(*fake) *tao.Fullscreen { return borderless(ptr(tao.NewMonitorHandle(MonitorHandle{2}))) },
+		"exclusive elsewhere":  func(f *fake) *tao.Fullscreen { return f.exclusive(2) },
+	}
+	for from, enter := range start {
+		for to, make := range target {
+			for _, refused := range []string{"ExecAsync", "DisplayCapture", "DisplaySetMode", "DisplayRelease"} {
+				t.Run(from+"/"+to+"/"+refused, func(t *testing.T) {
+					f := newFake(t)
+					w := f.window()
+					defer w.Close()
+					enter(f, w)
+					fullscreen := make(f)
+					defer closeFullscreen(fullscreen)
+					type picture struct {
+						window   object
+						options  NSApplicationPresentationOptions
+						state    string
+						captured string
+						queued   int
+					}
+					look := func() picture {
+						state := w.Fullscreen()
+						defer closeFullscreen(state)
+						p := picture{*f.native(w), f.options, fmt.Sprintf("none=%v exclusive=%v", state == nil, state.IsExclusive()), fmt.Sprint(f.captured), 0}
+						p.window.buttons, p.window.normal = nil, nil
+						return p
+					}
+					before := look()
+					f.fail[refused] = true
+					err := w.SetFullscreen(fullscreen)
+					if err == nil {
+						f.fail[refused] = false
+						f.drain()
+						return // this change does not need it
+					}
+					f.drain()
+					if after := look(); !reflect.DeepEqual(after, before) {
+						t.Errorf("before %+v\nafter  %+v", before, after)
+					}
+					f.fail[refused] = false
+					if err := w.SetFullscreen(fullscreen); err != nil {
+						t.Fatal("tried again:", err)
+					}
+					f.drain()
+					equal(t, "native fullscreen", f.native(w).fullscreen, fullscreen != nil)
+				})
+			}
+		}
+	}
+}
+
+// TestInterruptedCapture: a window closed at any point of a change to an exclusive mode gives
+// back the display it was taking, and only that.
+func TestInterruptedCapture(t *testing.T) {
+	for _, call := range []string{"DisplayCapture", "DisplaySetMode", "DisplayFade 0.6", "DisplayReleaseFadeReservation"} {
+		for _, from := range []string{"normal", "borderless", "exclusive"} {
+			t.Run(from+"/"+call, func(t *testing.T) {
+				f := newFake(t)
+				w := f.window()
+				states[from](f, w)
+				mode := f.exclusive(2)
+				defer mode.Exclusive.Close()
+				name, _, fade := strings.Cut(call, " ")
+				n := 0
+				f.onCall = func(_ int, c string) {
+					if c == name {
+						if n++; n == 1 && !fade || n == 2 {
+							f.onCall = nil
+							w.Close()
+						}
+					}
+				}
+				if err := w.SetFullscreen(mode); !errors.Is(err, ErrWindowClosed) {
+					t.Errorf("SetFullscreen returned %v", err)
+				}
+				equal(t, "the new display", f.captured[2], false)
+				equal(t, "the old display", f.captured[1], from == "exclusive")
+				f.since()
+				f.drain()
+				if log := f.since(); contains(log, "WindowToggleFullScreen") {
+					t.Error("toggled")
+				}
+			})
+		}
+	}
+}
+
+// TestInterruptedModeChange: the display that a complete session holds is not given back when
+// the window is closed inside the change to another mode of it, as when it is closed later.
+func TestInterruptedModeChange(t *testing.T) {
+	for _, call := range []string{"DisplaySetMode", "DisplayReleaseFadeReservation"} {
+		f := newFake(t)
+		w := f.window()
+		f.enterExclusive(w)
+		f.drain()
+		modes := MonitorHandle{1}.VideoModes()
+		f.inside(call, w.Close)
+		if err := w.SetFullscreen(&tao.Fullscreen{Exclusive: &modes[1]}); !errors.Is(err, ErrWindowClosed) {
+			t.Error(err)
+		}
+		equal(t, "captured", f.captured[1], true)
+		for i := range modes {
+			modes[i].Close()
+		}
+	}
+}
+
+// TestRefusedFullscreenKeepsANewerPosition: the application moves the window on the way.
+func TestRefusedFullscreenKeepsANewerPosition(t *testing.T) {
+	f := newFake(t)
+	w := f.window()
+	defer w.Close()
+	mode := f.exclusive(2)
+	defer mode.Exclusive.Close()
+	f.fail["DisplaySetMode"] = true
+	f.inside("DisplayCapture", func() { w.SetOuterPosition(dpi.LogicalPosition{X: 10, Y: 20}) })
+	if w.SetFullscreen(mode) == nil {
+		t.Error("no error")
+	}
+	equal(t, "origin", f.native(w).frame.Origin, NSPoint{10, 900 - 20 - 428})
+}
+
+// TestClosedBeforeItHasAView: the window is closed at the first call that can do so.
+func TestClosedBeforeItHasAView(t *testing.T) {
+	for _, viewFails := range []bool{false, true} {
+		f := newFake(t)
+		parent := f.window()
+		f.fail["Init view"] = viewFails
+		p := DefaultPlatformSpecificWindowBuilderAttributes()
+		p.Parent = parent.NSWindow()
+		f.inside("WindowSetTitle", func() {
+			for id := range windows {
+				if id != p.Parent {
+					f.WindowClose(id)
+				}
+			}
+		})
+		f.since()
+		w, err := NewWindow(attributes(), p)
+		if w != nil || err == nil || !viewFails && !errors.Is(err, ErrWindowClosed) {
+			t.Errorf("NewWindow returned %v, %v", w, err)
+		}
+		if log := f.since(); contains(log, "WindowAddChildWindow") || contains(log, "WindowSetDelegate") {
+			t.Errorf("the closed window was attached: %v", log)
+		}
+		f.onCall = nil
+		parent.Close()
+	}
+}
+
+// TestMonitorOnOtherThread: a monitor asks for its screen on the main thread, wherever it is
+// used or printed.
+func TestMonitorOnOtherThread(t *testing.T) {
+	f := newFake(t)
+	w := f.window()
+	monitor := w.AvailableMonitors()[0]
+	f.threads = true
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		equal(t, "scale", monitor.ScaleFactor(), 2)
+		equal(t, "size", monitor.Size(), dpi.PhysicalSize{Width: 2880, Height: 1800})
+		equal(t, "position", monitor.Position(), dpi.PhysicalPosition{})
+		if s := fmt.Sprint(monitor); !strings.Contains(s, "scale_factor: 2") {
+			t.Error(s)
+		}
+	}()
+	for {
+		select {
+		case <-done:
+			f.threads = false
+			f.fail["RunOnMain"] = true
+			equal(t, "scale without a main thread", monitor.ScaleFactor(), 1)
+			f.fail["RunOnMain"] = false
+			w.Close()
+			return
+		default:
+			f.drain()
+		}
+	}
+}
+
+// TestZoomedWithoutTitleBar: less than one point of difference to the screen counts.
+func TestZoomedWithoutTitleBar(t *testing.T) {
+	f := newFake(t)
+	w := f.window(func(a *tao.WindowAttributes) { a.Decorations = false })
+	defer w.Close()
+	full := f.visibleFrame(f.monitors[0])
+	for _, c := range []struct {
+		width, height float64
+		want          bool
+	}{{0, 0, true}, {0.5, 0, true}, {0, 0.5, true}, {1, 0, false}, {0, 1, false}, {50, 0, false}, {0, 50, false}, {-1, 0, false}} {
+		frame := full
+		frame.Size.Width -= c.width
+		frame.Size.Height -= c.height
+		f.setFrame(ID(w.id), frame)
+		equal(t, fmt.Sprintf("%v less", NSSize{c.width, c.height}), w.IsMaximized(), c.want)
+	}
+}
+
+// TestResizedComesBeforeMoved: AppKit tells of a new origin and size at once with one message.
+func TestResizedComesBeforeMoved(t *testing.T) {
+	f := newFake(t)
+	w := f.window()
+	defer w.Close()
+	appState.(*application).events = nil
+	frame := f.native(w).frame
+	frame.Origin.X += 10
+	frame.Size.Width += 20
+	f.setFrame(ID(w.id), frame)
+	var names []string
+	for _, e := range f.events() {
+		name, _, _ := strings.Cut(e, "{")
+		names = append(names, name)
+	}
+	equal(t, "events", strings.Join(names, " "), "Resized Moved")
+}
+
+// TestMirroredScreens: two screens can have one UUID. The first counts, and no reference is
+// left of the other.
+func TestMirroredScreens(t *testing.T) {
+	f := newFake(t)
+	f.monitors[1].uuid = f.monitors[0].uuid
+	for _, id := range []uint32{1, 2} {
+		screen := MonitorHandle{id}.nsScreen()
+		equal(t, "screen", screen, f.monitors[0].screen)
+		equal(t, "references", f.objects[screen].refs, 2)
+		equal(t, "references of the other", f.objects[f.monitors[1].screen].refs, 1)
+		f.Release(screen)
+		equal(t, "scale", MonitorHandle{id}.ScaleFactor(), 2)
 	}
 }

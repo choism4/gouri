@@ -26,19 +26,18 @@ func (StaticEvent) Close() {}
 // DpiChangedProxy is EventProxy::DpiChangedProxy. It is not an event yet, as the
 // application may answer it with another size.
 type DpiChangedProxy struct {
-	NsWindow      ID // owned
+	window        *ownedRef // shared by the copies
 	SuggestedSize dpi.LogicalSize
 	ScaleFactor   float64
 }
 
-// Close releases the window. It is for the main thread.
-func (p *DpiChangedProxy) Close() {
-	window := p.NsWindow
-	p.NsWindow = 0
-	if window != 0 {
-		sys.Release(window)
-	}
-}
+// NsWindow is alive until the event, or a copy of it, is closed, and 0 after that. It is for
+// the main thread.
+func (p *DpiChangedProxy) NsWindow() ID { return p.window.get() }
+
+// Close releases the window. Calling it again, or on a copy, does nothing. It is for the main
+// thread.
+func (p *DpiChangedProxy) Close() { sys.Release(p.window.take()) }
 
 // AppState is what this package needs from app_state.rs. All methods are called on the
 // main thread, from inside native callbacks and window methods. An implementation may

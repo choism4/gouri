@@ -37,6 +37,24 @@ type WindowState struct {
 
 	focusable   bool
 	maximizable bool
+
+	// closed is not in upstream, where the application cannot run inside an operation. It is
+	// the one place that says that the window is closed, for the window, its delegate and its
+	// view. It is set just before the last event of the window, or, if it has no delegate yet,
+	// at the end of close, and is never reset. Nothing may show or attach the window after
+	// that, or tell the application anything more.
+	closed bool
+}
+
+// windowClose handles close. Upstream does not override it. It is here for a window that is
+// closed before it has a delegate, which would tell.
+func windowClose(self ID) {
+	if w, ok := windows[self]; ok {
+		defer func() { w.closed = true }()
+	}
+	sys.Retain(self)
+	defer sys.Release(self)
+	sys.WindowSuperClose(self)
 }
 
 // windowSetStyleMask handles setStyleMask:.
@@ -53,22 +71,22 @@ func windowSetStyleMask(self ID, mask NSWindowStyleMask) {
 // windowCanBecomeMain handles canBecomeMainWindow.
 func windowCanBecomeMain(self ID) bool {
 	w, ok := windows[self]
-	return ok && w.focusable
+	return ok && w.focusable && !w.closed
 }
 
 // windowCanBecomeKey handles canBecomeKeyWindow.
 func windowCanBecomeKey(self ID) bool {
 	w, ok := windows[self]
-	return ok && w.focusable
+	return ok && w.focusable && !w.closed
 }
 
 // windowSendEvent handles sendEvent:.
 func windowSendEvent(self, event ID) {
-	enterWindow(self, "sendEvent:", func(*WindowState) {
+	enterWindow(self, "sendEvent:", func(w *WindowState) {
 		if sys.EventType(event) == NSEventTypeLeftMouseDown {
 			// When WKWebView is set on NSWindow, movable_by_window_background
 			// requires explicitly starting the window drag on a left mouse down.
-			if sys.WindowIsMovableByWindowBackground(self) {
+			if sys.WindowIsMovableByWindowBackground(self) && !w.closed {
 				sys.WindowPerformWindowDrag(self, event)
 			}
 		}
@@ -77,9 +95,10 @@ func windowSendEvent(self, event ID) {
 }
 
 // Window owns the delegate, and through it the native window. Its methods work on every
-// thread: they run on the main thread and wait for it.
+// thread: they run on the main thread and wait for it. Copies share the delegate, so that
+// closing one closes all.
 type Window struct {
-	delegate ID // retained, 0 once closed; main thread only
+	delegate *ownedRef
 	id       Id
 }
 
@@ -106,19 +125,21 @@ func NewWindow(attributes tao.WindowAttributes, plAttribs PlatformSpecificWindow
 	if err != nil {
 		return nil, err
 	}
-	return &Window{delegate: delegate, id: id}, nil
+	return &Window{delegate: &ownedRef{delegate}, id: id}, nil
 }
 
 // onMain is MainThreadBound::get_on_main. The delegate, and with it everything it owns,
-// stays alive until fn has returned, also if the window is closed from inside.
+// stays alive until fn has returned, also if the window is closed from inside. fn does not run
+// for a closed window, whoever closed it.
 func (w *Window) onMain(fn func(*WindowDelegate)) error {
 	err := ErrWindowClosed
 	if gone := sys.RunOnMain(func() {
-		if w.delegate == 0 {
+		self := w.delegate.get()
+		if self == 0 || delegates[self].closed() {
 			return
 		}
 		err = nil
-		self := sys.Retain(w.delegate)
+		sys.Retain(self)
 		defer sys.Release(self)
 		fn(delegates[self])
 	}); gone != nil {
@@ -130,15 +151,14 @@ func (w *Window) onMain(fn func(*WindowDelegate)) error {
 // call is for methods without a result, which do nothing if they cannot run.
 func (w *Window) call(fn func(*WindowDelegate)) { _ = w.onMain(fn) }
 
-// Close is Drop for Window. It closes the native window and drops the delegate. Calling it
-// again does nothing.
+// Close is Drop for Window. It closes the native window, unless AppKit has done so, and drops
+// the delegate. Calling it again does nothing.
 func (w *Window) Close() {
 	if err := sys.RunOnMain(func() {
-		self := w.delegate
+		self := w.delegate.take()
 		if self == 0 {
 			return
 		}
-		w.delegate = 0
 		defer sys.Release(self)
 		sys.AutoreleasePool(delegates[self].close)
 	}); err != nil {
@@ -362,7 +382,9 @@ func (w *Window) IsDecorated() (v bool) {
 // the video mode in it is cloned. The native window follows later, from the main loop.
 //
 // Where upstream panics, the state stays as it was and an error is returned: the monitor
-// is gone, or the display cannot be captured or switched.
+// is gone, or the display cannot be captured, switched or released. The same if the change
+// cannot be queued. If the application closes the window inside, the result is
+// ErrWindowClosed.
 func (w *Window) SetFullscreen(fullscreen *tao.Fullscreen) error {
 	own, err := cloneFullscreen(fullscreen)
 	if err != nil {
@@ -463,6 +485,8 @@ func (w *Window) SimpleFullscreen() (v bool) {
 	return v
 }
 
+// SetSimpleFullscreen returns whether it did anything. It does not for a window that is on no
+// screen, where upstream panics.
 func (w *Window) SetSimpleFullscreen(fullscreen bool) (v bool) {
 	w.call(func(d *WindowDelegate) { v = d.setSimpleFullscreen(fullscreen) })
 	return v

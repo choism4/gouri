@@ -42,6 +42,7 @@ type appkit interface {
 	// TaoWindow's calls to super.
 	WindowSuperSetStyleMask(window ID, mask NSWindowStyleMask)
 	WindowSuperSendEvent(window, event ID)
+	WindowSuperClose(window ID)
 
 	WindowSetReleasedWhenClosed(window ID, on bool)
 	WindowSetTitle(window ID, title string)

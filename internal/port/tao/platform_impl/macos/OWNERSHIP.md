@@ -5,7 +5,7 @@ translation was written. "Main" is the main thread.
 
 | Object | Retained by | Released by | Thread |
 |---|---|---|---|
-| **Delegate** (`TaoWindowDelegate`) | `Window.delegate`, a `Retained` in a `MainThreadBound` | `Drop for Window`: first `close`, then the field | main, handed over if the caller is elsewhere |
+| **Delegate** (`TaoWindowDelegate`) | `Window.delegate`, a `Retained` in a `MainThreadBound`; in Go a cell that copies of a `Window` share | `Drop for Window`: first `close`, then the field | main, handed over if the caller is elsewhere |
 | | each block queued by `toggle_full_screen_async` and `set_maximized_async` | the block, after it has run | main |
 | | `performSelectorOnMainThread:` between the two halves of the theme change | Foundation, after the call | main |
 | | **not** by the window: `NSWindow.delegate` is weak, and `windowWillClose:` sets it to nil | | |
@@ -21,7 +21,7 @@ translation was written. "Main" is the main thread.
 | **Input context** | `State.input_context`, an `IdRef` from `alloc`/`init` | the state | main |
 | **Shared state** (`State`, `ViewState`, `WindowState`) | the Objective-C object, as its ivars | `dealloc`, fields in order of declaration | main |
 | **Display** (`MonitorHandle`) | nobody: it is a number, and the display can go away at any time | | any |
-| **Screen** (`NSScreen`) | the function that asked for it | the same function, on return | main |
+| **Screen** (`NSScreen`) | the function that asked for it | the same function, on return | main; `MonitorHandle` hands its question over if the caller is elsewhere |
 | **Display mode** (`CGDisplayMode`) | each `NativeDisplayMode`; `Clone` retains | `Drop` of each | any |
 | | `State.fullscreen` and `State.target_fullscreen`, inside `Fullscreen::Exclusive` | when the field is replaced, and with the state | main |
 | **Buttons, screens, colours, strings, events** | the function that asked for them (`Retained` from a getter) | the same function, on return | main |
@@ -37,8 +37,14 @@ translation was written. "Main" is the main thread.
   delegate owns the state, and the state owns the window, the view and the input context, so nothing a method
   uses can go away under it. Rust needs no such reference: there an application cannot drop the window from
   inside a method, because events are buffered while one runs.
-- **`State.closed` says the window has been closed.** A method that goes on after a native call looks at it
-  before it shows, moves or attaches anything. A held reference is safe to call, but may be to a closed window.
+- **`WindowState.closed` says the window has been closed**, by the application or by AppKit, for the window,
+  its delegate and its view. `windowWillClose:` sets it just before `Destroyed`. A window can be closed before
+  it has a delegate; then `close` sets it, which the class overrides for that. After that no method of `Window`
+  runs, no callback of the delegate or the view does anything, and `Window.Close` only gives back the delegate.
+  A method that goes on after a native call looks at it before it shows, moves or attaches anything. A held
+  reference is safe to call, but may be to a closed window.
+- **A reference that a Go value can be copied with is in a cell** (`ownedRef`) that the copies share: the
+  delegate in `Window`, the window in `DpiChangedProxy`. The first release empties it for all of them.
 - **A queued block owns a reference** and gives it back when it has run. If it could not be queued, the
   reference is released at once.
 - **`Fullscreen` follows the rule for closable handles.** The caller keeps the one it passes in,
@@ -51,10 +57,12 @@ others. Upstream collects the events and runs the application later. `AppState` 
 once, so each operation has to stand three things:
 
 - **The window is closed.** What the operation does after that must not show the window again, capture a display
-  or queue anything. A display captured by the operation that was cut short is given back.
+  or queue anything. What the operation that was cut short has taken is given back: a display it captured, and
+  the presentation options. A fullscreen session that was complete before stays as upstream leaves it.
 - **The same operation is called again.** `setFullscreen` keeps the later wish and applies it when the first is
-  done. Size limits and simple fullscreen stop, and leave the later call its result. In all cases the outcome
-  is that of upstream, where the later call runs after the first.
+  done, and so do the size limits with a later limit. A size that is asked for inside a limit or simple
+  fullscreen stays; both limits are set all the same. Simple fullscreen stops, and leaves the later call its
+  result. In all cases the outcome is that of upstream, where the later call runs after the first.
 - **It panics.** The panic is logged and does not pass through AppKit.
 
 `Destroyed` is the last event of a window, also when it is closed inside the callback that made another.
@@ -64,5 +72,8 @@ once, so each operation has to stand three things:
 - A block that waits in the main queue does nothing if the window was closed before it ran, and closing cancels
   a delayed `toggleFullScreen:`. Upstream sends these messages to the closed window,
   which puts it back on the screen in fullscreen. See Departures in port/ARCHITECTURE.md.
-- A failed system call is an error, not a panic, and changes no state. A display is given back if its mode
-  cannot be set.
+- A failed system call is an error, not a panic, and changes no state: a display that was captured is given
+  back, a window that was moved to it is moved back, and the call can be made again. The queued toggle comes
+  first for that, which nobody can see, since it never runs at once.
+- `SetSimpleFullscreen` returns false for a window that is on no screen, before it changes anything.
+- `VideoModes` leaves out a mode whose pixel encoding it does not know. Upstream panics.

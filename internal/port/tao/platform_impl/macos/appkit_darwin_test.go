@@ -3,6 +3,8 @@
 package macos
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
 	pureobjc "github.com/ebitengine/purego/objc"
@@ -17,14 +19,39 @@ func TestNativeClasses(t *testing.T) {
 	if c.err != nil {
 		t.Fatal(c.err)
 	}
-	for class, methods := range map[pureobjc.Class][]string{
-		c.window:   {"setStyleMask:", "sendEvent:", "canBecomeKeyWindow", "initWithContentRect:styleMask:backing:defer:", "dealloc"},
-		c.view:     {"drawRect:", "resetCursorRects", "frameDidChange:"},
-		c.delegate: {"windowWillClose:", "window:willUseFullScreenPresentationOptions:", "performDragOperation:"},
+	// Every name that AppKit or this package calls. AppKit does not complain about a missing
+	// one: it asks first, or runs the method of the superclass.
+	for _, class := range []struct {
+		class   pureobjc.Class
+		super   string
+		methods []string
+	}{
+		{c.window, "NSWindow", []string{
+			"canBecomeKeyWindow", "canBecomeMainWindow", "close", "dealloc", "sendEvent:", "setStyleMask:",
+		}},
+		{c.view, "NSView", []string{
+			"acceptsFirstResponder", "attributedSubstringForProposedRange:actualRange:", "characterIndexForPoint:",
+			"dealloc", "doCommandBySelector:", "drawRect:", "firstRectForCharacterRange:actualRange:", "frameDidChange:",
+			"hasMarkedText", "insertText:replacementRange:", "markedRange", "resetCursorRects", "selectedRange",
+			"setMarkedText:selectedRange:replacementRange:", "unmarkText", "validAttributesForMarkedText",
+			"viewDidMoveToWindow",
+		}},
+		{c.delegate, "NSObject", []string{
+			"clearIsCheckingZoomedIn", "concludeDragOperation:", "dealloc", "draggingEntered:", "draggingExited:",
+			"effectiveAppearanceDidChange:", "effectiveAppearanceDidChangedOnMainThread:", "markIsCheckingZoomedIn",
+			"performDragOperation:", "prepareForDragOperation:", "window:willUseFullScreenPresentationOptions:",
+			"windowDidBecomeKey:", "windowDidChangeBackingProperties:", "windowDidEnterFullScreen:",
+			"windowDidExitFullScreen:", "windowDidFailToEnterFullScreen:", "windowDidMove:", "windowDidResignKey:",
+			"windowDidResize:", "windowShouldClose:", "windowWillClose:", "windowWillEnterFullScreen:",
+			"windowWillExitFullScreen:",
+		}},
 	} {
-		for _, method := range methods {
-			if !get[bool](ID(class), "instancesRespondToSelector:", objc.Sel(method)) {
-				t.Errorf("class %#x does not respond to %s", class, method)
+		for _, method := range class.methods {
+			sel := objc.Sel(method)
+			own := get[uintptr](ID(class.class), "instanceMethodForSelector:", sel)
+			if !get[bool](ID(class.class), "instancesRespondToSelector:", sel) ||
+				own == get[uintptr](ID(objc.Class(class.super)), "instanceMethodForSelector:", sel) {
+				t.Errorf("the subclass of %s has no %s of its own", class.super, method)
 			}
 		}
 	}
@@ -40,40 +67,49 @@ func TestNativeClasses(t *testing.T) {
 	}
 }
 
-// TestNativeMonitors reads the displays of this computer. It changes nothing.
+// TestNativeMonitors reads the displays of this computer. It changes nothing. A child does it
+// on its main thread, since a monitor asks for its screen there and tests have no loop on it.
 func TestNativeMonitors(t *testing.T) {
+	out, _ := runChild(t, "monitors")
+	t.Logf("%s", out)
+}
+
+func monitorsChild() (err error) {
+	failf := func(format string, args ...any) { err = errors.Join(err, fmt.Errorf(format, args...)) }
 	monitors := availableMonitors()
 	if len(monitors) == 0 {
-		t.Skip("no display")
+		fmt.Println("no display")
+		return nil
 	}
 	if !primaryMonitor().Equal(monitors[0]) {
-		t.Errorf("the first display is not the main one: %v", monitors)
+		failf("the first display is not the main one: %v", monitors)
 	}
 	for _, m := range monitors {
 		size, scale := m.Size(), m.ScaleFactor()
 		if size.Width == 0 || size.Height == 0 || scale < 1 {
-			t.Errorf("size %v, scale %v", size, scale)
+			failf("size %v, scale %v", size, scale)
 		}
 		if _, ok := sys.DisplayUUID(m.id); !ok {
-			t.Error("no UUID")
+			failf("no UUID")
 		}
 		at := sys.DisplayBounds(m.id).Origin
 		if found, ok := monitorFromPoint(at.X, at.Y); !ok || !found.Equal(m) {
-			t.Errorf("monitorFromPoint(%v) is %v, %v", at, found, ok)
+			failf("monitorFromPoint(%v) is %v, %v", at, found, ok)
 		}
 		modes := m.VideoModes()
 		if len(modes) == 0 {
-			t.Error("no video modes")
+			failf("no video modes")
 		}
 		for i := range modes {
 			mode := modes[i].Inner().(*VideoMode)
 			if mode.size.Width == 0 || mode.bitDepth == 0 || mode.refreshRate == 0 {
-				t.Errorf("video mode %v", mode)
+				failf("video mode %v", mode)
 			}
 			modes[i].Close()
 		}
-		t.Logf("scale %v, %d video modes", scale, len(modes))
+		fmt.Printf("scale %v, %d video modes\n", scale, len(modes))
 	}
+	return err
 }
 
 func TestNativeValues(t *testing.T) {

@@ -106,6 +106,7 @@ var classes = sync.OnceValue(func() (c struct {
 		method("setStyleMask:", func(self id, _ sel, mask uint) { windowSetStyleMask(ID(self), NSWindowStyleMask(mask)) }),
 		method("canBecomeMainWindow", func(self id, _ sel) bool { return windowCanBecomeMain(ID(self)) }),
 		method("canBecomeKeyWindow", func(self id, _ sel) bool { return windowCanBecomeKey(ID(self)) }),
+		method("close", func(self id, _ sel) { windowClose(ID(self)) }),
 		method("sendEvent:", func(self id, _ sel, event id) { windowSendEvent(ID(self), ID(event)) }),
 	)
 	// These come from a key, from the emoji palette or from dictation. Slice M5 handles them.
@@ -195,6 +196,10 @@ func (cocoa) WindowSuperSetStyleMask(window ID, mask NSWindowStyleMask) {
 
 func (cocoa) WindowSuperSendEvent(window, event ID) {
 	objc.SendSuperUintptrWithID(obj(window), objc.Class("NSWindow"), objc.Sel("sendEvent:"), obj(event))
+}
+
+func (cocoa) WindowSuperClose(window ID) {
+	objc.SendSuperVoid(obj(window), objc.Class("NSWindow"), objc.Sel("close"))
 }
 
 // These are one message each.

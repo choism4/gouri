@@ -35,5 +35,5 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 216	macos	method	MonitorHandle::size	ab6914eb2c52	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Size	The runtime does not use it yet.
 225	macos	method	MonitorHandle::position	99989e95b192	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Position	The runtime does not use it yet.
 233	macos	method	MonitorHandle::scale_factor	46931df6518d	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.ScaleFactor	The runtime does not use it yet.
-241	macos	method	MonitorHandle::video_modes	23ba2b788412	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.VideoModes	The runtime does not use it yet.
+241	macos	method	MonitorHandle::video_modes	23ba2b788412	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.VideoModes	The runtime does not use it yet. A mode with an unknown pixel encoding is logged and left out; upstream panics.
 314	macos	method	MonitorHandle::ns_screen	32bda4946dfa	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.nsScreen	The runtime does not use it yet. The code in use: Gouri starts from NSScreen and keeps no display id.

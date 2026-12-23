@@ -21,7 +21,7 @@ import (
 )
 
 // The tests in this file show windows, so they run on CI only, in a child process whose
-// main thread runs the loop of AppKit.
+// main thread runs the loop of AppKit. The child monitors shows nothing and has no loop.
 
 const (
 	childVariable = "GOURI_TAO_MACOS_CHILD"
@@ -38,6 +38,13 @@ func TestMain(m *testing.M) {
 	children := map[string]func() error{"window": windowChild, "scenarios": scenariosChild}
 	if child, ok := children[os.Getenv(childVariable)]; ok {
 		runApplication(child)
+	}
+	if os.Getenv(childVariable) == "monitors" {
+		if err := monitorsChild(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
@@ -235,7 +242,7 @@ func TestE2EMatchesTauri(t *testing.T) {
 	}
 	want := strings.Split(strings.TrimSpace(string(recorded)), "\n")
 	got := strings.Split(strings.TrimSpace(out), "\n")
-	different := 0
+	different, departed := 0, 0
 	for i := range max(len(want), len(got)) {
 		line := func(lines []string) string {
 			if i < len(lines) {
@@ -243,12 +250,20 @@ func TestE2EMatchesTauri(t *testing.T) {
 			}
 			return "(none)"
 		}
-		if line(want) != line(got) {
+		if line(want) == line(got) {
+			continue
+		}
+		if departs(line(want), line(got)) {
+			departed++
+		} else {
 			different++
 			t.Errorf("line %d\ntauri: %s\ngouri: %s", i+1, line(want), line(got))
 		}
 	}
-	t.Logf("%d lines, %d different", len(want), different)
+	t.Logf("%d lines, %d different, %d as expected of the departure", len(want), different, departed)
+	if departed != len(departures) {
+		t.Errorf("%d of the %d lines of the departure are different", departed, len(departures))
+	}
 }
 
 func scenariosChild() error {
