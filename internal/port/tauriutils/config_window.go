@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	porturl "github.com/choism4/gouri/internal/port/url"
 )
 
@@ -558,12 +559,29 @@ var windowKeys = map[string]string{
 	"general-autofill-enabled":               "generalAutofillEnabled",
 }
 
+// DecodeWindowConfig parses a JSON object into a typed WindowConfig using
+// serde-compatible field validation (including unknown-field rejection).
+func DecodeWindowConfig(data []byte) (WindowConfig, error) {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return WindowConfig{}, err
+	}
+	switch x := v.(type) {
+	case *serdejson.Object:
+		return decodeWindowConfig(x)
+	case []any:
+		return WindowConfig{}, fmt.Errorf("invalid length %d, expected struct WindowConfig with 63 elements", len(x))
+	default:
+		return WindowConfig{}, fmt.Errorf("invalid type: %s, expected struct WindowConfig", serdeTypeName(v))
+	}
+}
+
 func decodeWindowConfig(v any) (WindowConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return WindowConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, windowKeys, "WindowConfig fields", true)
+	fm, err := serdeMatchFields(m, windowKeys, "`label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`", true)
 	if err != nil {
 		return WindowConfig{}, err
 	}

@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-17	macos,windows,linux,ios,android	fn	normalize_path	bde3328fea80	translated	unit		internal/port/tauri/path/plugin.go#normalizePath	not yet wired into runtime or independently checked
-47	macos,windows,linux,ios,android	fn	normalize_path_no_absolute	af3ad05d585e	translated	unit		internal/port/tauri/path/plugin.go#normalizePathNoAbsolute	not yet wired into runtime or independently checked
-88	macos,windows,linux,ios,android	fn	resolve_directory	5f7f5330df91	translated	unit		internal/port/tauri/path/plugin.go#ResolveDirectory	not yet wired into runtime or independently checked
-98	macos,windows,linux,ios,android	fn	resolve	bb5c7f96482c	translated	unit		internal/port/tauri/path/plugin.go#Resolve	not yet wired into runtime or independently checked
-113	macos,windows,linux,ios,android	fn	normalize	f973dcfdbd16	translated	unit		internal/port/tauri/path/plugin.go#NormalizeForOS	preserves upstream trailing-sep quirk; not yet wired
-134	macos,windows,linux,ios,android	fn	join	b22205e3e191	translated	unit		internal/port/tauri/path/plugin.go#JoinForOS	not yet wired into runtime or independently checked
-159	macos,windows,linux,ios,android	fn	dirname	8a506736bd9d	translated	unit		internal/port/tauri/path/plugin.go#DirnameForOS	not yet wired into runtime or independently checked
-167	macos,windows,linux,ios,android	fn	extname	3c5b041946a1	translated	unit		internal/port/tauri/path/plugin.go#Extname	not yet wired into runtime or independently checked
-179	macos,windows,linux,ios,android	fn	basename	8ee04e7caf67	translated	unit		internal/port/tauri/path/plugin.go#Basename	not yet wired into runtime or independently checked
-195	macos,windows,linux,ios,android	fn	is_absolute	899349c56d7e	translated	unit		internal/port/tauri/path/plugin.go#IsAbsoluteForOS	not yet wired into runtime or independently checked
-207	macos,windows,linux,ios,android	fn	init	e4f4b7224734	missing	read			plugin IPC registration awaits runtime plugin layer; InitScript helper provided
+17	macos,windows,linux,ios,android	fn	normalize_path	bde3328fea80	translated	unit		internal/port/tauri/path/plugin.go#normalizePath	not yet wired into App.Build or independently checked
+47	macos,windows,linux,ios,android	fn	normalize_path_no_absolute	af3ad05d585e	translated	unit		internal/port/tauri/path/plugin.go#normalizePathNoAbsolute	not yet wired into App.Build or independently checked
+88	macos,windows,linux,ios,android	fn	resolve_directory	5f7f5330df91	translated	unit		internal/port/tauri/path/plugin.go#ResolveDirectory	wired via path_plugin.go with wireBaseDirectory and wirePathBuf; awaiting App.Build wiring
+98	macos,windows,linux,ios,android	fn	resolve	bb5c7f96482c	translated	unit		internal/port/tauri/path/plugin.go#Resolve	wired via path_plugin.go and matched against tauri 2.12.7 mock runtime; awaiting App.Build wiring
+113	macos,windows,linux,ios,android	fn	normalize	f973dcfdbd16	translated	unit		internal/port/tauri/path/plugin.go#NormalizeForOS	wired via path_plugin.go; preserves upstream trailing-sep quirk; awaiting App.Build wiring
+134	macos,windows,linux,ios,android	fn	join	b22205e3e191	translated	unit		internal/port/tauri/path/plugin.go#JoinForOS	wired via path_plugin.go and matched against tauri 2.12.7 mock runtime; awaiting App.Build wiring
+159	macos,windows,linux,ios,android	fn	dirname	8a506736bd9d	translated	unit		internal/port/tauri/path/plugin.go#DirnameForOS	wired via path_plugin.go and matched against tauri 2.12.7 mock runtime; awaiting App.Build wiring
+167	macos,windows,linux,ios,android	fn	extname	3c5b041946a1	translated	unit		internal/port/tauri/path/plugin.go#Extname	wired via path_plugin.go and matched against tauri 2.12.7 mock runtime; awaiting App.Build wiring
+179	macos,windows,linux,ios,android	fn	basename	8ee04e7caf67	translated	unit		internal/port/tauri/path/plugin.go#Basename	wired via path_plugin.go with wireBorrowedStr; awaiting App.Build wiring
+195	macos,windows,linux,ios,android	fn	is_absolute	899349c56d7e	translated	unit		internal/port/tauri/path/plugin.go#IsAbsoluteForOS	wired via path_plugin.go and matched against tauri 2.12.7 mock runtime; awaiting App.Build wiring
+207	macos,windows,linux,ios,android	fn	init	e4f4b7224734	translated	unit		internal/port/tauri/path_plugin.go#pathPlugin	registers all 8 core:path commands and renders exact 293-byte init.js; awaiting App.Build wiring
 253	macos,windows,linux,ios,android	test	tests::basename	7c3cb41da7be	not-applicable	read			upstream unit test; covered by internal/port/tauri/path/path_test.go
 287	macos,windows,linux,ios,android	test	tests::join	0cb61283d960	not-applicable	read			upstream unit test; covered by internal/port/tauri/path/path_test.go
 310	macos,windows,linux,ios,android	test	tests::normalize	fe7b4d8d09af	not-applicable	read			upstream unit test; covered by internal/port/tauri/path/path_test.go
