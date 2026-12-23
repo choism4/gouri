@@ -187,23 +187,20 @@ func (s *WindowState) Fullscreen() *Fullscreen {
 //
 // A hook can also close the window. Then nothing more is applied. On a window that has
 // already been closed, this does nothing.
+//
+// f runs under the lock, as upstream. It may only edit the flags it is given: anything
+// that takes the lock again would wait for ever. If f panics, or the window is closed
+// or destroyed while it runs, the flags stay as they were.
 func (s *WindowState) SetWindowFlags(window HWND, f func(*WindowFlags)) {
 	if !s.life.begin() {
 		return
 	}
 	defer s.life.end()
 
-	s.mu.Lock()
-	oldFlags := s.windowFlags
-	f(&s.windowFlags)
-	newFlags := s.windowFlags
-	extra := s.extraStyle
-	if oldFlags.mask() != newFlags.mask() {
-		s.flagChanges++
+	oldFlags, newFlags, extra, change, ok := s.editFlags(f)
+	if !ok {
+		return
 	}
-	change := s.flagChanges
-	s.mu.Unlock()
-
 	oldFlags.applyDiff(window, newFlags, extra, s.life.open)
 	for {
 		s.mu.Lock()
@@ -216,6 +213,22 @@ func (s *WindowState) SetWindowFlags(window HWND, f func(*WindowFlags)) {
 		newFlags.applyDiff(window, current, extra, s.life.open)
 		newFlags = current
 	}
+}
+
+// editFlags stores what f makes of the flags, unless the window has ended by then.
+func (s *WindowState) editFlags(f func(*WindowFlags)) (oldFlags, newFlags WindowFlags, extra uint32, change uint64, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	oldFlags, newFlags = s.windowFlags, s.windowFlags
+	f(&newFlags)
+	if !s.life.open() {
+		return 0, 0, 0, 0, false
+	}
+	s.windowFlags = newFlags
+	if oldFlags.mask() != newFlags.mask() {
+		s.flagChanges++
+	}
+	return oldFlags, newFlags, s.extraStyle, s.flagChanges, true
 }
 
 // SetWindowFlagsInPlace changes the flags without touching the native window.

@@ -99,6 +99,14 @@ func (l *lifetime) open() bool {
 	return !l.closeRequested && !l.destroyed
 }
 
+// isDestroyed reports whether the native window is gone and its handle is free for
+// another one.
+func (l *lifetime) isDestroyed() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.destroyed
+}
+
 func (l *lifetime) requestClose() { l.update(func() { l.closeRequested = true }) }
 
 // finishDestroy records that the native window is gone.
@@ -148,7 +156,11 @@ func (w *Window) Dispatch(handle func()) bool {
 }
 
 // OnDestroyMsg handles DestroyMsgID. The window procedure must return 0.
-func (w *Window) OnDestroyMsg() { sys.DestroyWindow(w.hwnd) }
+func (w *Window) OnDestroyMsg() {
+	if !w.life.isDestroyed() {
+		sys.DestroyWindow(w.hwnd)
+	}
+}
 
 // OnNCDestroy handles WM_NCDESTROY, the last message a window gets. The window
 // procedure must return 0.

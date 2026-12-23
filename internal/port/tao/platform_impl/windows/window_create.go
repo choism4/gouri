@@ -465,13 +465,17 @@ func InitWindow(
 		return nil, createErr
 	}
 
-	if opts.AllowDarkModeForWindow != nil {
-		opts.AllowDarkModeForWindow(handle, true)
-	}
-
 	window := initData.Window
 	if window == nil {
 		return nil, errors.New("the window procedure did not pass WM_NCCREATE to InitData")
+	}
+	// The end of CreateWindowExW and TakePanicError can have closed the window.
+	if window.isClosed() {
+		return nil, ErrWindowClosed
+	}
+
+	if opts.AllowDarkModeForWindow != nil {
+		opts.AllowDarkModeForWindow(handle, true)
 	}
 
 	// Need to set FULLSCREEN or MAXIMIZED after CreateWindowExW because if the
@@ -518,7 +522,10 @@ func (g *creationGuard) end() {
 	case g.returned && g.data.Window == nil:
 		// The window procedure let the creation succeed although OnNCCreate failed or
 		// was not called. Nobody would answer DestroyMsgID. This is the owning thread.
-		sys.DestroyWindow(g.handle)
+		// If the window is gone already, the handle can belong to another one.
+		if w == nil || !w.life.isDestroyed() {
+			sys.DestroyWindow(g.handle)
+		}
 		if w != nil {
 			w.life.finishDestroy()
 		}

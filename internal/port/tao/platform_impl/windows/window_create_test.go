@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -64,6 +65,7 @@ type w1Fake struct {
 	adjOK         bool
 	adjDelta      RECT
 	createErr     error // CreateWindowExW fails after WM_NCCREATE
+	unreported    bool  // WM_NCDESTROY of a failed creation does not reach the Window
 	leaveWinNil   bool  // WM_NCCREATE does not reach InitData
 	onSetIcon     func(iconType uintptr, hicon HICON)
 	onDwmBlur     func()
@@ -90,7 +92,13 @@ type w1Fake struct {
 type fakeHWND struct {
 	win   *Window // set by Attach
 	icons [2]HICON
+	// stranger is a window of somebody else that got the number of a destroyed one.
+	stranger bool
 }
+
+// reuseHWND makes Windows give the number of every destroyed window to a stranger at
+// once, and to the next window that is created.
+var reuseHWND bool
 
 type postedMsg struct {
 	hwnd HWND
@@ -138,11 +146,38 @@ func (f *w1Fake) icon(h HICON) (*fakeWinIcon, tao.Icon) {
 // handle can belong to another one.
 func (f *w1Fake) exists(h HWND, call string) bool {
 	f.t.Helper()
-	if f.windows[h] == nil {
+	if f.alive(h) == nil {
 		f.t.Errorf("%s for the destroyed window %#x", call, h)
 		return false
 	}
 	return true
+}
+
+// alive returns the window of the test with the number h, nil if there is none.
+func (f *w1Fake) alive(h HWND) *fakeHWND {
+	if w := f.windows[h]; w != nil && !w.stranger {
+		return w
+	}
+	return nil
+}
+
+// left counts the windows of the test.
+func (f *w1Fake) left() (n int) {
+	for h := range f.windows {
+		if f.alive(h) != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// gone ends a window. What is queued for it is lost, as in Windows.
+func (f *w1Fake) gone(h HWND) {
+	delete(f.windows, h)
+	f.queue = slices.DeleteFunc(f.queue, func(m postedMsg) bool { return m.hwnd == h })
+	if reuseHWND {
+		f.windows[h] = &fakeHWND{stranger: true}
+	}
 }
 
 func (f *w1Fake) deliver(call string) {
@@ -156,7 +191,7 @@ func (f *w1Fake) drain() {
 	for len(f.queue) > 0 {
 		m := f.queue[0]
 		f.queue = f.queue[1:]
-		if w := f.windows[m.hwnd]; w != nil && w.win != nil && m.msg == destroyMsg {
+		if w := f.alive(m.hwnd); w != nil && w.win != nil && m.msg == destroyMsg {
 			w.win.Dispatch(w.win.OnDestroyMsg)
 		}
 	}
@@ -167,7 +202,7 @@ func (f *w1Fake) destroy(w *Window) {
 	f.t.Helper()
 	w.Close()
 	f.drain()
-	if f.windows[w.hwnd] != nil {
+	if f.alive(w.hwnd) != nil {
 		f.t.Errorf("window %#x still exists", w.hwnd)
 	}
 	if !w.life.released {
@@ -177,13 +212,12 @@ func (f *w1Fake) destroy(w *Window) {
 
 func (f *w1Fake) DestroyWindow(h HWND) bool {
 	f.log("DestroyWindow")
-	w := f.windows[h]
-	if w == nil {
+	if !f.exists(h, "DestroyWindow") {
 		return false
 	}
-	gone := func() { delete(f.windows, h) }
-	if w.win == nil || !w.win.Dispatch(func() { w.win.OnNCDestroy(); gone() }) {
-		gone()
+	w := f.windows[h]
+	if w.win == nil || f.unreported || !w.win.Dispatch(func() { w.win.OnNCDestroy(); f.gone(h) }) {
+		f.gone(h)
 	}
 	return true
 }
@@ -436,7 +470,7 @@ func (f *w1Fake) CreateWindowEx(exStyle uint32, class []uint16, title []uint16, 
 	}
 
 	hwnd := testWindow
-	for f.windows[hwnd] != nil {
+	for f.alive(hwnd) != nil {
 		hwnd++
 	}
 	native := &fakeHWND{}
@@ -445,20 +479,22 @@ func (f *w1Fake) CreateWindowEx(exStyle uint32, class []uint16, title []uint16, 
 		return hwnd, nil
 	}
 	ok, _ := initData.OnNCCreate(hwnd)
+	fail := func(err error) (HWND, error) {
+		if f.windows[hwnd] == native {
+			f.DestroyWindow(hwnd)
+		}
+		return 0, err
+	}
 	if f.createErr != nil {
-		f.DestroyWindow(hwnd)
-		return 0, f.createErr
+		return fail(f.createErr)
 	}
 	if ok || f.dropped {
 		ok = initData.OnCreate() == nil
 	}
-	if !ok && !f.dropped {
-		f.DestroyWindow(hwnd)
-		return 0, errNative
+	if !ok && !f.dropped || f.windows[hwnd] != native {
+		return fail(errNative)
 	}
-	if f.windows[hwnd] == nil {
-		return 0, errNative
-	}
+	f.deliver("CreateWindowEx")
 	return hwnd, nil
 }
 func (f *w1Fake) RegisterTouchWindow(_ HWND, flags uint32) bool {

@@ -464,7 +464,7 @@ func TestReleaseWaitsForTheOutermostMessage(t *testing.T) {
 			t.Error("a handler's Close must be posted at once: no method is running")
 		}
 		w.Dispatch(func() { f.drain() }) // a nested message loop
-		if f.windows[w.hwnd] != nil || raw.closed.Load() != 0 {
+		if f.alive(w.hwnd) != nil || raw.closed.Load() != 0 {
 			t.Error("want the window gone and its icon still there")
 		}
 	})
@@ -580,8 +580,8 @@ func newCreation(t *testing.T, f *w1Fake) *creation {
 func (c *creation) check(t *testing.T, f *w1Fake) {
 	t.Helper()
 	f.drain()
-	if len(f.windows) != 0 {
-		t.Errorf("%d windows left", len(f.windows))
+	if f.left() != 0 {
+		t.Errorf("%d windows left", f.left())
 	}
 	for i, raw := range c.raws {
 		c.icons[i].Close()
@@ -602,7 +602,7 @@ type otherMode struct {
 func (m *otherMode) Close() { m.closed++ }
 
 // creationSteps are the callbacks of a creation in order, besides the native calls.
-var creationSteps = []string{"Attach", "OnCreateWindowData", "OnRegisterWindow", "AllowDarkMode"}
+var creationSteps = []string{"Attach", "OnCreateWindowData", "OnRegisterWindow", "TakePanicError", "AllowDarkMode"}
 
 // hook calls at at every step.
 func (c *creation) hook(f *w1Fake, at func(step string) error) InitOptions {
@@ -612,6 +612,7 @@ func (c *creation) hook(f *w1Fake, at func(step string) error) InitOptions {
 		Attach:                 func(w *Window) { f.attach(w); _ = at("Attach") },
 		OnCreateWindowData:     func(*Window) error { return at("OnCreateWindowData") },
 		OnRegisterWindow:       func(HWND) { _ = at("OnRegisterWindow") },
+		TakePanicError:         func() any { _ = at("TakePanicError"); return nil },
 		AllowDarkModeForWindow: func(HWND, bool) { _ = at("AllowDarkMode") },
 	}
 }
@@ -639,7 +640,8 @@ func TestCreationEndsAtEveryStep(t *testing.T) {
 			seen := forEachStep(t, func(t *testing.T, f *w1Fake, c *creation, at int, step *string) bool {
 				n := 0
 				w, err := InitWindow(c.attrs, c.pl, testW1Hooks(f), c.hook(f, func(call string) error {
-					if n > at {
+					// A panic caught elsewhere counts more than the close.
+					if n > at && call != "TakePanicError" {
 						t.Errorf("%s follows the close", call)
 					}
 					if n == at {
@@ -671,7 +673,7 @@ func TestCreationEndsAtEveryStep(t *testing.T) {
 				c.check(t, f)
 				return true
 			})
-			for _, step := range append(creationSteps, "SkipTaskbar", "DwmEnableBlurBehindWindow", "ChangeDisplaySettingsEx", "Taskbar", "ForceActive") {
+			for _, step := range append(creationSteps, "CreateWindowEx", "SkipTaskbar", "DwmEnableBlurBehindWindow", "ChangeDisplaySettingsEx", "Taskbar", "ForceActive") {
 				if !strings.Contains(strings.Join(seen, " "), step) {
 					t.Errorf("%s was not reached: %v", step, seen)
 				}
@@ -743,7 +745,23 @@ func TestCreationFailures(t *testing.T) {
 			f.onDwmBlur = func() { f.win.Close() }
 		}, ErrWindowClosed, []string{"DeleteObject(0xabc)", "PostMessage(0xc099,0,0)", "DestroyWindow"}},
 		{"InitData is never called", func(f *w1Fake, _ *creation, _ *InitOptions) { f.leaveWinNil = true },
-			nil, []string{"AllowDarkMode", "DestroyWindow"}},
+			nil, []string{"CreateWindowEx(816x639@-2147483648,-2147483648)", "DestroyWindow"}},
+		{"CreateWindowExW, and WM_NCDESTROY never arrives", func(f *w1Fake, _ *creation, _ *InitOptions) {
+			f.createErr, f.unreported = errNative, true
+		}, errNative, []string{"EnableNonClientDpiScaling", "DestroyWindow"}},
+		{"WM_NCCREATE, error dropped, and the window destroyed meanwhile", func(f *w1Fake, _ *creation, o *InitOptions) {
+			f.dropped = true
+			o.OnCreateWindowData = func(*Window) error { return errData }
+			f.onMessage = func(call string) {
+				if call == "CreateWindowEx" {
+					f.DestroyWindow(f.win.hwnd)
+				}
+			}
+		}, errData, []string{"EnableNonClientDpiScaling", "DestroyWindow"}},
+		{"WM_NCCREATE, error dropped, and the window closed meanwhile", func(f *w1Fake, _ *creation, o *InitOptions) {
+			f.dropped = true
+			o.OnCreateWindowData = func(w *Window) error { w.Close(); return errData }
+		}, errData, []string{"EnableNonClientDpiScaling", "DestroyWindow"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := installW1Fake(t)
@@ -769,7 +787,7 @@ func TestCreationFailures(t *testing.T) {
 			c := newCreation(t, f)
 			opts := f.options()
 			f.createErr = native
-			opts.TakePanicError = func() any { return "caught" }
+			opts.TakePanicError = func() any { f.win.Close(); return "caught" }
 			func() {
 				defer func() {
 					if r := recover(); r != "caught" {
@@ -899,4 +917,104 @@ func TestCallsOfTitleAndFocus(t *testing.T) {
 	w.SetFocus()
 	wantCalls(t, "focus", f.take(), "SetForegroundWindow")
 	f.destroy(w)
+}
+
+// The edit of the flags runs under the state lock and can end the window or panic.
+func TestFlagEditEndsTheWindow(t *testing.T) {
+	for how, end := range closers {
+		t.Run(how, func(t *testing.T) {
+			f := installW1Fake(t)
+			w := f.open()
+			before := w.state.WindowFlags()
+			w.state.SetWindowFlags(w.hwnd, func(flags *WindowFlags) {
+				flags.Set(AlwaysOnTop, true)
+				flags.Set(Visible, false)
+				end(f, w)
+				f.take()
+			})
+			if how == "closed" {
+				wantCalls(t, "after the close", f.take(), "PostMessage(0xc099,0,0)")
+			} else {
+				wantCalls(t, "after the destruction", f.take())
+			}
+			if got := w.state.WindowFlags(); got != before {
+				t.Errorf("flags %#x, want the old %#x", got, before)
+			}
+			f.destroy(w)
+		})
+	}
+	t.Run("panic", func(t *testing.T) {
+		f := installW1Fake(t)
+		w := f.open()
+		before := w.state.WindowFlags()
+		func() {
+			defer func() {
+				if r := recover(); r != "edit" {
+					t.Errorf("panic %v", r)
+				}
+			}()
+			w.state.SetWindowFlags(w.hwnd, func(flags *WindowFlags) { flags.Set(Visible, false); panic("edit") })
+		}()
+		if !w.state.mu.TryLock() {
+			t.Fatal("the state is still locked")
+		}
+		w.state.mu.Unlock()
+		if got := w.state.WindowFlags(); got != before {
+			t.Errorf("flags %#x, want the old %#x", got, before)
+		}
+		wantCalls(t, "after the panic", f.take())
+		f.destroy(w)
+	})
+}
+
+// Windows gives the number of a destroyed window to another one. Nothing that is still
+// done with the old Window may reach the new one.
+func TestReusedHandle(t *testing.T) {
+	reuseHWND = true
+	defer func() { reuseHWND = false }()
+	for name, test := range map[string]func(*testing.T){
+		"GettersAfterAClose":          TestGettersAfterAClose,
+		"CloseTwiceAndThroughACopy":   TestCloseTwiceAndThroughACopy,
+		"DestroyedByWindows":          TestDestroyedByWindows,
+		"IconsLiveAsLongAsTheWindow":  TestIconsLiveAsLongAsTheWindow,
+		"IconSetDuringWMSetIcon":      TestIconSetDuringWMSetIcon,
+		"IconSetAndClosed":            TestIconSetAndClosedDuringWMSetIcon,
+		"CreationOwnsItsInputs":       TestCreationDoesNotReadTheCallersValuesAgain,
+		"NothingFollowsAClose":        TestNothingFollowsAClose,
+		"OperationsAfterAClose":       TestOperationsAfterAClose,
+		"CloseWhileWorkIsQueued":      TestCloseWhileWorkIsQueued,
+		"FullscreenSupersededClosed":  TestFullscreenSupersededAndClosed,
+		"ReleaseWaitsForTheOutermost": TestReleaseWaitsForTheOutermostMessage,
+		"CreationEndsAtEveryStep":     TestCreationEndsAtEveryStep,
+		"CreationPanicsAtEveryStep":   TestCreationPanicsAtEveryStep,
+		"CreationFailures":            TestCreationFailures,
+		"FlagEditEndsTheWindow":       TestFlagEditEndsTheWindow,
+	} {
+		t.Run(name, test)
+	}
+	t.Run("a second Window", func(t *testing.T) {
+		f := installW1Fake(t)
+		first := f.open()
+		f.destroy(first)
+		second := f.open()
+		if second.hwnd != first.hwnd {
+			t.Fatalf("handles %#x and %#x, want the same", first.hwnd, second.hwnd)
+		}
+		f.take()
+		before := snapshot(second)
+		for _, op := range operations(t, f) {
+			_ = op.run(first)
+		}
+		first.Close()
+		first.OnDestroyMsg()
+		first.OnNCDestroy()
+		if first.Dispatch(func() { t.Error("a message of the new window reached the old Window") }) {
+			t.Error("Dispatch of a destroyed window returned true")
+		}
+		wantCalls(t, "for the new window", f.take())
+		if got := snapshot(second); got != before || second.isClosed() || second.life.released {
+			t.Errorf("the new window changed from\n%s to\n%s", before, got)
+		}
+		f.destroy(second)
+	})
 }
