@@ -11,8 +11,8 @@ be replaced; nobody claims that it behaves the same.
 
 | crate | os | entries | ported | translated | covered | divergent | missing | not-applicable | unreviewed |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| tao | macos | 649 | 0 | 0 | 73 | 94 | 227 | 255 | 0 |
-| tao | windows | 562 | 30 | 35 | 70 | 106 | 146 | 116 | 59 |
+| tao | macos | 649 | 0 | 12 | 73 | 94 | 215 | 255 | 0 |
+| tao | windows | 562 | 30 | 182 | 32 | 76 | 128 | 114 | 0 |
 | tao | linux | 279 | 0 | 0 | 0 | 1 | 0 | 0 | 278 |
 | tao | shared | 225 | 0 | 194 | 0 | 0 | 0 | 24 | 7 |
 | wry | macos | 189 | 0 | 17 | 35 | 39 | 58 | 40 | 0 |
@@ -35,7 +35,7 @@ be replaced; nobody claims that it behaves the same.
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1780 | 0 | 0 | 10 | 6 | 0 | 0 | 1764 |
-| **total** | | **5899** | **30** | **365** | **273** | **439** | **603** | **670** | **3519** |
+| **total** | | **5899** | **30** | **524** | **235** | **409** | **573** | **668** | **3460** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 
@@ -43,7 +43,7 @@ be replaced; nobody claims that it behaves the same.
 
 | crate | os | entries | ported | translated | covered | divergent | missing | not-applicable | unreviewed |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| tao | ios | 406 | 0 | 0 | 0 | 0 | 0 | 0 | 406 |
+| tao | ios | 406 | 0 | 2 | 0 | 0 | 0 | 0 | 404 |
 | tao | android | 164 | 0 | 0 | 0 | 0 | 0 | 0 | 164 |
 | tao | ios+android | 2 | 0 | 2 | 0 | 0 | 0 | 0 | 0 |
 | wry | ios | 97 | 0 | 2 | 0 | 0 | 0 | 1 | 94 |
@@ -54,4 +54,4 @@ be replaced; nobody claims that it behaves the same.
 | tauri | ios | 33 | 0 | 0 | 0 | 0 | 0 | 0 | 33 |
 | tauri | android | 33 | 0 | 0 | 0 | 0 | 0 | 0 | 33 |
 | tauri | ios+android | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
-| **total** | | **906** | **0** | **8** | **0** | **0** | **0** | **1** | **897** |
+| **total** | | **906** | **0** | **10** | **0** | **0** | **0** | **1** | **895** |

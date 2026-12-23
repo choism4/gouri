@@ -193,7 +193,8 @@
         })
         .then(function (m) { out.currentMonitor = m; return attempt(function () { return W.availableMonitors(); }); })
         .then(function (m) { out.monitorCount = Array.isArray(m) ? m.length : m; return attempt(function () { return W.cursorPosition(); }); })
-        .then(function (c) { out.cursor = c; return out; });
+        // The driver waits for this many observations and does not compare them.
+        .then(function (c) { out.cursor = c; out.observed = { doc: doc, seq: seq }; return out; });
     },
     focus: function (a) { $(a.selector).focus(); return true; },
     select: function (a) { $(a.selector).select(); return true; },

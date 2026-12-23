@@ -17,6 +17,8 @@ import (
 const (
 	testWindow  HWND   = 0x100
 	retainMsg   uint32 = 0xC001
+	themeMsg    uint32 = 0xC055
+	destroyMsg  uint32 = 0xC099
 	leftMonitor        = MonitorHandle(1)
 	sideMonitor        = MonitorHandle(2)
 )
@@ -122,8 +124,10 @@ func (f *fakeUser32) MonitorFromRect(r RECT, _ uint32) MonitorHandle {
 func (f *fakeUser32) MonitorFromWindow(HWND, uint32) MonitorHandle {
 	return f.MonitorFromRect(f.rect, 0)
 }
-func (f *fakeUser32) PeekMessageNoRemove()                { run(&f.onPeek) }
-func (f *fakeUser32) RegisterWindowMessage(string) uint32 { return retainMsg }
+func (f *fakeUser32) PeekMessageNoRemove() { run(&f.onPeek) }
+func (f *fakeUser32) RegisterWindowMessage(name string) uint32 {
+	return map[string]uint32{"Tao::SetRetainMaximized": retainMsg, "Tao::DestroyMsg": destroyMsg, "Tao::ChangeTheme": themeMsg}[name]
+}
 func (f *fakeUser32) SendMessage(_ HWND, msg uint32, wParam, _ uintptr) {
 	if msg == retainMsg {
 		f.log("Retain(%d)", wParam)
@@ -180,6 +184,58 @@ func (f *fakeUser32) ShowWindow(_ HWND, cmd int32) {
 		f.size(0)
 	}
 }
+
+func (f *fakeUser32) SetProcessDpiAwarenessContext(uintptr) (bool, bool) { return false, false }
+func (f *fakeUser32) SetProcessDpiAwareness(int32) (int32, bool)         { return 0, false }
+func (f *fakeUser32) SetProcessDPIAware() (bool, bool)                   { return false, false }
+func (f *fakeUser32) EnableNonClientDpiScaling(HWND) (bool, bool)        { return false, false }
+func (f *fakeUser32) HasGetDpiForMonitor() bool                          { return false }
+func (f *fakeUser32) GetDpiForMonitor(MonitorHandle, int32) (uint32, uint32, bool, bool) {
+	return 0, 0, false, false
+}
+func (f *fakeUser32) GetDpiForWindow(HWND) (uint32, bool)                { return 96, true }
+func (f *fakeUser32) IsProcessDPIAware() bool                            { return false }
+func (f *fakeUser32) GetDC(HWND) HDC                                     { return 0 }
+func (f *fakeUser32) GetDeviceCaps(HDC, int32) int32                     { return 96 }
+func (f *fakeUser32) ReleaseDC(HWND, HDC) int32                          { return 1 }
+func (f *fakeUser32) GetSystemMetricsForDPI(int32, uint32) (int32, bool) { return 0, false }
+func (f *fakeUser32) HasAdjustWindowRectExForDPI() bool                  { return false }
+func (f *fakeUser32) AdjustWindowRectExForDPI(r RECT, _ uint32, _ bool, _ uint32, _ uint32) (RECT, bool) {
+	return r, true
+}
+func (f *fakeUser32) AdjustWindowRectEx(r RECT, _ uint32, _ bool, _ uint32) (RECT, error) {
+	return r, nil
+}
+func (f *fakeUser32) GetWindowsBuildVersion() uint32                  { return 22621 }
+func (f *fakeUser32) EnumDisplayMonitors(fn func(MonitorHandle) bool) {}
+func (f *fakeUser32) MonitorFromPoint(POINT, uint32) MonitorHandle    { return leftMonitor }
+func (f *fakeUser32) EnumDisplaySettingsEx([]uint16, uint32, uint32) (DEVMODEW, bool) {
+	return DEVMODEW{}, false
+}
+func (f *fakeUser32) GetWindowLong(HWND, int32) uint32            { return 0 }
+func (f *fakeUser32) GetMenu(HWND) HMENU                          { return 0 }
+func (f *fakeUser32) IsWindowVisible(HWND) bool                   { return false }
+func (f *fakeUser32) GetWindowTextLength(HWND) int32              { return 0 }
+func (f *fakeUser32) GetWindowText(HWND, []uint16) int32          { return 0 }
+func (f *fakeUser32) SetWindowText(HWND, []uint16) bool           { return true }
+func (f *fakeUser32) RedrawWindow(HWND, uint32) bool              { return true }
+func (f *fakeUser32) InvalidateRect(HWND, bool) bool              { return true }
+func (f *fakeUser32) UpdateWindow(HWND) bool                      { return true }
+func (f *fakeUser32) SetWindowDisplayAffinity(HWND, uint32) bool  { return true }
+func (f *fakeUser32) GetInstanceHandle() HINSTANCE                { return 0x400000 }
+func (f *fakeUser32) RegisterClassEx(*WNDCLASSEXW, []uint16) bool { return true }
+func (f *fakeUser32) CreateWindowEx(uint32, []uint16, []uint16, uint32, int32, int32, int32, int32, HWND, HMENU, HINSTANCE, *InitData) (HWND, error) {
+	return testWindow, nil
+}
+func (f *fakeUser32) DestroyWindow(HWND) bool                               { return true }
+func (f *fakeUser32) RegisterTouchWindow(HWND, uint32) bool                 { return true }
+func (f *fakeUser32) CreateRectRgn(int32, int32, int32, int32) HRGN         { return 0 }
+func (f *fakeUser32) DeleteObject(uintptr) bool                             { return true }
+func (f *fakeUser32) DwmEnableBlurBehindWindow(HWND, *DWM_BLURBEHIND) int32 { return 0 }
+func (f *fakeUser32) SetForegroundWindow(HWND) bool                         { return true }
+func (f *fakeUser32) MapVirtualKey(uint32, uint32) uint32                   { return 0 }
+func (f *fakeUser32) SendInput([]INPUT) uint32                              { return 2 }
+func (f *fakeUser32) PostMessage(HWND, uint32, uintptr, uintptr) bool       { return true }
 
 const (
 	normalFlags = MarkerDecorations | Resizable | Minimizable | Maximizable | Closable | Focusable | OnTaskbar

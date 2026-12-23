@@ -1,0 +1,11 @@
+name: {{app.name}}
+team: {{apple.development-team~}} {{! optional team }}
+bundleIdPrefix: {{app.identifier}}
+{{~#each ios-frameworks}}
+  - {{this}}
+{{/each~}}
+{{! targets below }}
+targets:
+  archs: {{#each ["arm64","x86_64"]}}{{this}} {{/each}}
+  cond: {{#if [1]}}yes{{/if}}
+end: {{app.stylized-name}}

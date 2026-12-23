@@ -4,12 +4,11 @@ package windows
 
 import (
 	"fmt"
-	"math"
 	"runtime"
 	"strings"
 	"unsafe"
 
-	"github.com/choism4/gouri/internal/port/tao"
+	"github.com/choism4/gouri/internal/port/dpi"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 	taowin "github.com/choism4/gouri/internal/port/tao/platform_impl/windows"
 	"github.com/choism4/gouri/pkg/core"
@@ -71,11 +70,15 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	// The menu bar is attached after creation, which grows the frame to match.
 	createDPI := syswin32.GetSystemDPI()
 	position, positioned := opts.Position()
-	posX, posY := cwUseDefault, cwUseDefault
+	var posX, posY int32
 	if positioned {
-		if p, dpi, ok := a.initialPositionOnMain(position, flags, opts.HasShadow()); ok {
-			posX, posY, createDPI = p.X, p.Y, dpi
+		place := flags
+		place.Set(taowin.MarkerUndecoratedShadow, opts.HasShadow())
+		monitor, px, py, err := taowin.SelectInitialMonitorAndPosition(dpi.LogicalPosition{X: position.X, Y: position.Y}, place)
+		if err != nil {
+			return nil, fmt.Errorf("windows: position of window %q: %w", opts.Label, err)
 		}
+		posX, posY, createDPI = px, py, monitor.DPI()
 	}
 	physW := LogicalToPhysical(opts.Width, createDPI)
 	physH := LogicalToPhysical(opts.Height, createDPI)
@@ -261,34 +264,6 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	})
 
 	return w, nil
-}
-
-// cwUseDefault is CW_USEDEFAULT: Windows picks the position.
-const cwUseDefault = int32(-0x80000000)
-
-// initialPositionOnMain finds the monitor a logical position is on and converts
-// the position with its scale factor. UI thread.
-func (a *App) initialPositionOnMain(position core.Position, flags taowin.WindowFlags, shadow bool) (tao.PhysicalPosition, uint32, bool) {
-	infos, err := a.AvailableMonitors()
-	if err != nil {
-		return tao.PhysicalPosition{}, 0, false
-	}
-	monitors := make([]taowin.MonitorArea, 0, len(infos))
-	for _, m := range infos {
-		monitors = append(monitors, taowin.MonitorArea{
-			DPI:      uint32(math.Round(m.ScaleFactor * 96)),
-			Position: tao.PhysicalPosition{X: int32(m.Position.X), Y: int32(m.Position.Y)},
-			Size:     tao.PhysicalSize{Width: uint32(m.Size.Width), Height: uint32(m.Size.Height)},
-		})
-	}
-	flags.Set(taowin.MarkerUndecoratedShadow, shadow)
-	return taowin.InitialPosition(tao.LogicalPosition{X: position.X, Y: position.Y}, flags, monitors, frameThickness)
-}
-
-// frameThickness is tao util.rs get_frame_thickness.
-func frameThickness(dpi uint32) int32 {
-	const smCxSizeFrame, smCxPaddedBorder = 32, 92
-	return syswin32.GetSystemMetricsForDPI(smCxSizeFrame, dpi) + syswin32.GetSystemMetricsForDPI(smCxPaddedBorder, dpi)
 }
 
 // abandonOnMain destroys a window whose creation failed. Nobody has heard of it, so

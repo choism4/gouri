@@ -1,10 +1,8 @@
 package oracle
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"os"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -18,9 +16,11 @@ import (
 type Rule struct {
 	ID string `json:"id"`
 	OS string `json:"os"` // GOOS, or "*"
-	// At lists "scenario/step"; "*" matches any run of characters.
+	// At lists "scenario/step", or is "*". Within a name "*" matches any
+	// characters, but it never reaches beyond the "/".
 	At []string `json:"at"`
-	// Keys are fact keys ("native.main.class"), event fields
+	// Keys may contain "*" for one member name: it matches neither a member of
+	// that member nor an event field. Keys are fact keys ("native.main.class"), event fields
 	// ("events.<stream>.<event>:<field>") or, for the event kinds,
 	// "<stream>.<event>".
 	Keys []string `json:"keys"`
@@ -36,7 +36,7 @@ type Rule struct {
 	Values    [][]any   `json:"values,omitempty"`
 	Sequences [][]Event `json:"sequences,omitempty"`
 	// Before names an event of the same stream that all events of a sequence
-	// must precede (kind "sequences").
+	// must precede, so it has to be there if one of them is (kind "sequences").
 	Before string `json:"before,omitempty"`
 	// Max is the largest number of occurrences that is still normal (kinds
 	// "burst" and "settled"). For "sequences", identical events in a row count as
@@ -65,8 +65,8 @@ const (
 	// KindUnordered compares when an event fired relative to its own kind only,
 	// not to other events. For events of two independent sources in one stream.
 	KindUnordered = "unordered"
-	// KindBurst folds a run of repeated events to the first position, the last
-	// payload and whether it fired once or repeatedly. Payloads in between must
+	// KindBurst folds a run of repeated events to one at the first position with
+	// the first and the last payload and whether it fired once or repeatedly. Payloads in between must
 	// lie between the first and the last one.
 	KindBurst = "burst"
 	// KindSettled keeps only the last payload of an event in a step, wherever it
@@ -79,18 +79,13 @@ type Rules struct {
 	List []*Rule
 }
 
-func pattern(p string) *regexp.Regexp {
+// pattern compiles p, in which "*" stands for any characters but separators.
+func pattern(p, separators string) *regexp.Regexp {
 	parts := strings.Split(p, "*")
 	for i := range parts {
 		parts[i] = regexp.QuoteMeta(parts[i])
 	}
-	return regexp.MustCompile("^" + strings.Join(parts, ".*") + "$")
-}
-
-func decodeStrict(data []byte, v any) error {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	return dec.Decode(v)
+	return regexp.MustCompile("^" + strings.Join(parts, "[^"+regexp.QuoteMeta(separators)+"]*") + "$")
 }
 
 // literal turns a value of a list file into a trace value.
@@ -105,7 +100,7 @@ func literal(v any) any {
 // or give no reason.
 func ParseRules(data []byte, goos string) (*Rules, error) {
 	var list []*Rule
-	if err := decodeStrict(data, &list); err != nil {
+	if err := decode(data, &list, true); err != nil {
 		return nil, fmt.Errorf("allowed differences: %w", err)
 	}
 	seen := map[string]bool{}
@@ -115,14 +110,26 @@ func ParseRules(data []byte, goos string) (*Rules, error) {
 			return nil, fmt.Errorf("allowed differences: missing or duplicate id %q", r.ID)
 		}
 		seen[r.ID] = true
+		r.Tauri, r.Gouri = numbers(r.Tauri), numbers(r.Gouri)
+		for _, tuple := range r.Values {
+			numbers(tuple)
+		}
+		for _, seq := range r.Sequences {
+			for _, e := range seq {
+				numbers(e.Data)
+			}
+		}
 		if err := r.check(); err != nil {
 			return nil, fmt.Errorf("%s: %w", r.ID, err)
 		}
 		for _, k := range r.Keys {
-			r.re = append(r.re, pattern(k))
+			r.re = append(r.re, pattern(k, ".:>"))
 		}
 		for _, a := range r.At {
-			r.at = append(r.at, pattern(a))
+			if a == "*" {
+				a = "*/*"
+			}
+			r.at = append(r.at, pattern(a, "/"))
 		}
 		if r.OS == "*" || r.OS == goos {
 			out.List = append(out.List, r)
@@ -211,15 +218,6 @@ func (r *Rule) check() error {
 	return nil
 }
 
-// LoadRules is ParseRules for a file.
-func LoadRules(path, goos string) (*Rules, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRules(data, goos)
-}
-
 func (r *Rule) applies(place string) bool {
 	return slices.ContainsFunc(r.at, func(re *regexp.Regexp) bool { return re.MatchString(place) })
 }
@@ -240,10 +238,11 @@ func (r *Rules) of(kind, place string) []*Rule {
 }
 
 // Unused lists rules for this OS that allowed nothing, so they can be removed.
-func (r *Rules) Unused() []string {
+// places are the steps that were compared; nothing is concluded about others.
+func (r *Rules) Unused(places []string) []string {
 	var out []string
 	for _, rule := range r.List {
-		if !rule.used {
+		if !rule.used && slices.ContainsFunc(places, rule.applies) {
 			out = append(out, rule.ID)
 		}
 	}
@@ -338,10 +337,10 @@ func (r *Rules) dropObserved(place string, a, b view, diffs []Diff) []Diff {
 // loosen brings both sides of a stream into the form the event rules compare.
 func (r *Rules) loosen(place, stream string, want, got []Event) (a, b []Event) {
 	for _, rule := range r.of(KindSequences, place) {
-		restA, okA := rule.takeSequence(stream, want)
-		restB, okB := rule.takeSequence(stream, got)
+		restA, takenA, okA := rule.takeSequence(stream, want)
+		restB, takenB, okB := rule.takeSequence(stream, got)
 		if okA && okB {
-			rule.used = true
+			rule.used = rule.used || takenA != takenB
 			want, got = restA, restB
 		}
 	}
@@ -349,8 +348,8 @@ func (r *Rules) loosen(place, stream string, want, got []Event) (a, b []Event) {
 }
 
 // takeSequence removes the events a "sequences" rule is about, if together they
-// are one of the observed sequences.
-func (r *Rule) takeSequence(stream string, events []Event) (rest []Event, ok bool) {
+// are one of the observed sequences. what is that sequence as text.
+func (r *Rule) takeSequence(stream string, events []Event) (rest []Event, what string, ok bool) {
 	var taken []Event
 	passed, repeats := false, 1
 	for _, e := range events {
@@ -359,7 +358,7 @@ func (r *Rule) takeSequence(stream string, events []Event) (rest []Event, ok boo
 		}
 		if slices.Contains(r.Keys, stream+"."+e.Name) {
 			if passed {
-				return events, false
+				return events, "", false
 			}
 			if n := len(taken); n > 0 && repeats < r.Max && taken[n-1].Name == e.Name && shown(taken[n-1]) == shown(e) {
 				repeats++
@@ -378,12 +377,15 @@ func (r *Rule) takeSequence(stream string, events []Event) (rest []Event, ok boo
 		}
 		return b.String()
 	}
+	if r.Before != "" && len(taken) > 0 && !passed {
+		return events, "", false // nothing came that they could precede
+	}
 	for _, seq := range r.Sequences {
 		if key(seq) == key(taken) {
-			return rest, true
+			return rest, key(seq), true
 		}
 	}
-	return events, false
+	return events, "", false
 }
 
 func (r *Rules) forEvent(kind, place, name string) *Rule {
@@ -448,9 +450,9 @@ func (r *Rules) fold(place, stream string, events []Event) []Event {
 }
 
 // foldBursts collapses, between two other events, all occurrences of a burst
-// event into its first position with its last payload. How many intermediate
-// sizes a drag reports depends on timing; that it reported, where it ended and
-// that it went there without leaving the way do not.
+// event into its first position with its first and its last payload. How many
+// intermediate sizes a drag reports depends on timing; that it reported, where
+// it began and ended and that it went there without leaving the way do not.
 func (r *Rules) foldBursts(place, stream string, events []Event) []Event {
 	var out []Event
 	type run struct {
@@ -474,6 +476,9 @@ func (r *Rules) foldBursts(place, stream string, events []Event) []Event {
 		b.n++
 		b.steps = append(b.steps, e)
 		folded := e.with("fired", often(b.n, rule.Max))
+		for k, v := range b.steps[0].Data {
+			folded.Data["~first."+k] = v
+		}
 		if b.n > 1 {
 			rule.used = true
 			if stray := strayField(b.steps); stray != "" {
@@ -554,7 +559,8 @@ type KnownMatch struct {
 	// then not reported as stale.
 	Flaky bool `json:"flaky,omitempty"`
 
-	hit []bool // per At
+	hit      []bool // per At
+	hitValue []bool // per Values
 }
 
 type knownList []*Known
@@ -562,7 +568,7 @@ type knownList []*Known
 // ParseKnown reads known_differences.json for goos.
 func ParseKnown(data []byte, goos string) (knownList, error) {
 	var list []*Known
-	if err := decodeStrict(data, &list); err != nil {
+	if err := decode(data, &list, true); err != nil {
 		return nil, fmt.Errorf("known differences: %w", err)
 	}
 	seen := map[string]bool{}
@@ -594,7 +600,7 @@ func ParseKnown(data []byte, goos string) (knownList, error) {
 					return nil, fmt.Errorf("%s: %s: %q is not a place", k.ID, m.Key, a)
 				}
 			}
-			m.hit = make([]bool, len(m.At))
+			m.hit, m.hitValue = make([]bool, len(m.At)), make([]bool, len(m.Values))
 		}
 		if k.OS == goos {
 			out = append(out, k)
@@ -616,7 +622,8 @@ func (m *KnownMatch) matches(d Diff) bool {
 	if m.Delta != nil {
 		a, errA := strconv.ParseFloat(d.Tauri, 64)
 		b, errB := strconv.ParseFloat(d.Gouri, 64)
-		return errA == nil && errB == nil && b-a == *m.Delta
+		exact := math.Abs(a) < 1<<53 && math.Abs(b) < 1<<53
+		return errA == nil && errB == nil && exact && b-a == *m.Delta
 	}
 	return slices.Contains(m.Values, [2]string{d.Tauri, d.Gouri})
 }
@@ -639,22 +646,37 @@ func (l knownList) hit(d Diff) {
 		for _, m := range k.Match {
 			if k.ID == d.Known && m.matches(d) {
 				m.hit[m.place(d)] = true
+				if i := slices.Index(m.Values, [2]string{d.Tauri, d.Gouri}); i >= 0 {
+					m.hitValue[i] = true
+				}
 			}
 		}
 	}
 }
 
-// stale lists every place of every match that no longer shows. compared says
-// which scenarios were judged; nothing is concluded about the others.
+// stale lists every place and every value of every match that no longer shows.
+// compared says which scenarios were judged, and everything whether that is all
+// there are; nothing is concluded about the others.
 func (l knownList) stale(compared map[string]bool, everything bool) []string {
 	var out []string
 	for _, k := range l {
 		for _, m := range k.Match {
+			if m.Flaky {
+				continue
+			}
+			all, some := true, false
 			for i, a := range m.At {
 				scenario, _, _ := strings.Cut(a, "/")
 				judged := compared[scenario] || (a == "*" && everything)
-				if !m.hit[i] && !m.Flaky && judged {
+				if !m.hit[i] && judged {
 					out = append(out, fmt.Sprintf("%s: %s at %s", k.ID, m.Key, a))
+				}
+				all, some = all && judged, some || m.hit[i]
+			}
+			for i, v := range m.Values {
+				// Without any hit the places above already say it.
+				if !m.hitValue[i] && all && some {
+					out = append(out, fmt.Sprintf("%s: %s with tauri=%s gouri=%s", k.ID, m.Key, v[0], v[1]))
 				}
 			}
 		}
