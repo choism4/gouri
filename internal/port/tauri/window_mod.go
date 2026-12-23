@@ -120,15 +120,6 @@ type windowMenuHooks interface {
 // windowGOOS mirrors cfg(target_os) checks; tests may temporarily override it.
 var windowGOOS = runtime.GOOS
 
-func isDesktopOS(osName string) bool {
-	switch osName {
-	case "windows", "darwin", "linux", "dragonfly", "freebsd", "netbsd", "openbsd":
-		return true
-	default:
-		return false
-	}
-}
-
 // Package-level indirections over AppManager methods so unit tests can exercise
 // ownership cleanup on every buildWithWebview path without editing manager_*.go.
 var (
