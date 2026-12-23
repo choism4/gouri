@@ -45,9 +45,13 @@
   {"name": "tauri-cli", "version": "2.12.6", "sha256": "f3d46d3a7c79ed2dd199dc691eed0f7d1ae7d8d7516ea2ba74fe7d9ede286a7b",
    "paths": [
      "src/build.rs",
+     "src/helpers/plist.rs",
      "src/mobile/android/build.rs",
+     "src/mobile/ios/build.rs",
      "src/mobile/ios/mod.rs",
-     "src/mobile/ios/project.rs"
+     "src/mobile/ios/project.rs",
+     "src/mobile/ios/xcode_script.rs",
+     "src/mobile/mod.rs"
    ],
    "dead": ["src/main.rs"]}
 ]
