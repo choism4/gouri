@@ -3,8 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Translated from tao 0.37.3, src/platform_impl/macos/event.rs: EventWrapper and
-// EventProxy. What app_state.rs does with them comes with the event loop (slice M2); until
-// then it is behind the AppState interface.
+// Event dispatch translated from src/platform_impl/macos/app_state.rs.
 
 package macos
 
@@ -64,3 +63,168 @@ func SetAppState(s AppState) { appState = s }
 // SetProgressIndicator is set_progress_indicator of progress_bar.rs, which draws in the
 // Dock and is not translated yet. It is set like AppState.
 var SetProgressIndicator = func(tao.ProgressBarState) {}
+
+type handler struct {
+	ready, inCallback bool
+	flow, prev        tao.ControlFlow
+	start             tao.Instant
+	callback          tao.EventHandler
+	events            []EventWrapper
+	redraw            []tao.WindowId
+}
+
+func (s *loopState) dispatch(e tao.Event) {
+	if s.callback == nil || s.firstPanic != nil {
+		return
+	}
+	flow := s.flow
+	s.callback(e, &s.root, &flow)
+	if _, sticky := s.flow.(tao.ControlFlowExitWithCode); !sticky {
+		s.flow = flow
+	}
+}
+func (s *loopState) batch(f func()) {
+	s.inCallback = true
+	defer func() { s.inCallback = false }()
+	f()
+}
+func (s *loopState) exit() int32 {
+	s.batch(func() { s.dispatch(tao.EventLoopDestroyed{}) })
+	s.callback = nil
+	if exit, ok := s.flow.(tao.ControlFlowExitWithCode); ok {
+		return exit.Code
+	}
+	return 0
+}
+func (s *loopState) launched() {
+	s.native.activate(s.aux.policy, s.aux.ignore)
+	if !s.aux.visible {
+		s.dock(false)
+	}
+	s.ready = true
+	s.native.arm(timerStart)
+	s.batch(func() { s.dispatch(tao.EventNewEvents{Cause: tao.StartCauseInit{}}) })
+}
+func (s *loopState) wakeup() {
+	if s.firstPanic != nil || !s.ready || s.inCallback {
+		return
+	}
+	s.prev = s.flow
+	var cause tao.StartCause = tao.StartCausePoll{}
+	switch c := s.flow.(type) {
+	case tao.ControlFlowWait:
+		cause = tao.StartCauseWaitCancelled{Start: s.start}
+	case tao.ControlFlowWaitUntil:
+		if tao.InstantNow().Compare(c.Instant) >= 0 {
+			cause = tao.StartCauseResumeTimeReached{Start: s.start, RequestedResume: c.Instant}
+		} else {
+			cause = tao.StartCauseWaitCancelled{Start: s.start, RequestedResume: &c.Instant}
+		}
+	}
+	s.batch(func() { s.dispatch(tao.EventNewEvents{Cause: cause}) })
+}
+func (s *loopState) QueueRedraw(id tao.WindowId) {
+	for _, v := range s.redraw {
+		if id == v {
+			s.native.wake()
+			return
+		}
+	}
+	s.redraw = append(s.redraw, id)
+	s.native.wake()
+}
+func (s *loopState) HandleRedraw(id tao.WindowId) {
+	defer s.stopAppOnPanic()
+	if s.inCallback {
+		s.QueueRedraw(id)
+		return
+	}
+	s.batch(func() { s.dispatch(tao.EventRedrawRequested{WindowId: id}) })
+}
+func (s *loopState) QueueEvent(e EventWrapper) {
+	if !isMainThread() {
+		panic("Event queued from different thread")
+	}
+	if s.closed {
+		e.Close()
+		return
+	}
+	s.events = append(s.events, e)
+}
+func (s *loopState) QueueEvents(events []EventWrapper) {
+	if !isMainThread() {
+		panic("Events queued from different thread")
+	}
+	for _, e := range events {
+		s.QueueEvent(e)
+	}
+}
+func (s *loopState) deliver(w EventWrapper) {
+	defer w.Close()
+	switch e := w.(type) {
+	case StaticEvent:
+		s.dispatch(e.Event)
+	case *DpiChangedProxy:
+		window := e.NsWindow()
+		if window == 0 {
+			return
+		}
+		old := orZero(e.SuggestedSize.ToPhysicalU32(e.ScaleFactor))
+		size := old
+		s.dispatch(tao.EventWindow{WindowId: tao.NewWindowId(getWindowId(window)), Event: tao.WindowEventScaleFactorChanged{ScaleFactor: e.ScaleFactor, NewInnerSize: &size}})
+		if size != old {
+			logical := orZero(size.ToLogicalF64(e.ScaleFactor))
+			sys.WindowSetContentSize(window, NSSize{Width: logical.Width, Height: logical.Height})
+		}
+	}
+}
+func (s *loopState) drain() {
+	for {
+		e, ok := s.queue.pop()
+		if !ok {
+			break
+		}
+		s.dispatch(tao.EventUser{Event: e})
+	}
+	pending := s.events
+	s.events = nil
+	defer func() {
+		for _, e := range pending {
+			e.Close()
+		}
+	}()
+	for len(pending) > 0 {
+		w := pending[0]
+		pending = pending[1:]
+		s.deliver(w)
+	}
+	s.dispatch(tao.EventMainEventsCleared{})
+	ids := s.redraw
+	s.redraw = nil
+	for _, id := range ids {
+		s.dispatch(tao.EventRedrawRequested{WindowId: id})
+	}
+	s.dispatch(tao.EventRedrawEventsCleared{})
+}
+func (s *loopState) cleared() {
+	if s.firstPanic != nil || !s.ready || s.inCallback {
+		return
+	}
+	s.batch(s.drain)
+	_, exit := s.flow.(tao.ControlFlowExitWithCode)
+	if exit {
+		sys.AutoreleasePool(s.native.stopAndPost)
+	}
+	s.start = tao.InstantNow()
+	if _, wasExit := s.prev.(tao.ControlFlowExitWithCode); wasExit || exit || s.prev.Equal(s.flow) {
+		return
+	}
+	switch c := s.flow.(type) {
+	case tao.ControlFlowWait:
+		s.native.arm(timerStop)
+	case tao.ControlFlowPoll:
+		s.native.arm(timerStart)
+	case tao.ControlFlowWaitUntil:
+		s.startAt(c.Instant)
+	}
+}
