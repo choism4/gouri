@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/toml"
@@ -55,13 +54,17 @@ func ParsePluginIosFramework(s string) (PluginIosFramework, error) {
 // If Cargo.toml exists in directory, parses [package].name; otherwise uses
 // the directory base name. Strips a leading "tauri-plugin-" prefix if present.
 func InferPluginName(directory string) (string, error) {
-	resolvedDir, err := resolvePathThroughOS(directory)
+	resolvedDir, err := resolveDirectory(directory, false)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			return "", fmt.Errorf("failed to resolve directory %s: %w", directory, err)
 		}
-		resolvedDir = directory
+		return strings.TrimPrefix(rustFileName(directory), "tauri-plugin-"), nil
 	}
+	return inferPluginName(resolvedDir, directory)
+}
+
+func inferPluginName(resolvedDir, directory string) (string, error) {
 	cargoTOMLPath := rustPathJoin(resolvedDir, "Cargo.toml")
 	var name string
 	if _, err := os.Stat(cargoTOMLPath); err == nil {
@@ -84,15 +87,17 @@ func InferPluginName(directory string) (string, error) {
 
 // rustFileName mirrors Path::file_name().unwrap_or_default().to_string_lossy().
 func rustFileName(p string) string {
-	cleaned := filepath.Clean(p)
-	if cleaned == "." || cleaned == string(filepath.Separator) {
-		return ""
+	for p != "." {
+		parent, name, ok := splitLastComponentNoClean(p)
+		if !ok || name == ".." {
+			return ""
+		}
+		if name != "." {
+			return name
+		}
+		p = parent
 	}
-	vol := filepath.VolumeName(cleaned)
-	if cleaned == vol+string(filepath.Separator) || cleaned == vol {
-		return ""
-	}
-	return filepath.Base(cleaned)
+	return ""
 }
 
 // parseCargoPackageName extracts package.name from a Cargo.toml string using

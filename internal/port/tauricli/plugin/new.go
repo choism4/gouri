@@ -75,15 +75,8 @@ func New(options NewOptions) (InitResult, error) {
 	} else {
 		rawTarget = joinPath(cwd, "tauri-plugin-"+options.PluginName)
 	}
-	target, err := resolvePathThroughOS(rawTarget)
-	if err != nil {
-		return InitResult{}, fmt.Errorf("failed to resolve crate directory %s: %w", rawTarget, err)
-	}
-	if err := os.MkdirAll(target, 0o755); err != nil {
-		return InitResult{}, fmt.Errorf("failed to create crate directory %s: %w", target, err)
-	}
-	options.Directory = &target
-	return Init(options.toInitOptions())
+	options.Directory = &rawTarget
+	return initPlugin(options.toInitOptions(), true)
 }
 
 // joinPath mirrors Rust's Path::join without cleaning intermediate components

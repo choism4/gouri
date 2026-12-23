@@ -214,7 +214,12 @@ func TestNewAndInitVariantsAndSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	cargo := string(cargoBytes)
-	if !strings.Contains(cargo, `{  path = "../../local-tauri/crates/tauri" }`) {
+	wantDep := `{  path = "../../local-tauri/crates/tauri" }`
+	if runtime.GOOS == "windows" {
+		// Path::join inserts backslashes but preserves the input's slashes.
+		wantDep = `{  path = "..\\../local-tauri\\crates/tauri" }`
+	}
+	if !strings.Contains(cargo, wantDep) {
 		t.Fatalf("unexpected tauri_dep in Cargo.toml:\n%s", cargo)
 	}
 	if !strings.Contains(cargo, `Tauri Programme within The Commons Conservancy`) {
@@ -730,17 +735,12 @@ func TestPluginTemplatesGitAttributesNoCRLF(t *testing.T) {
 }
 
 func TestSymlinkBridgeDotDotTargetAndSkipResult(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink directory privilege varies on Windows runners")
-	}
 	cwd := t.TempDir()
 	realInner := filepath.Join(cwd, "real", "inner")
 	if err := os.MkdirAll(realInner, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(realInner, filepath.Join(cwd, "bridge")); err != nil {
-		t.Fatal(err)
-	}
+	linkDirectory(t, realInner, filepath.Join(cwd, "bridge"))
 	decoyDir := filepath.Join(cwd, "out9")
 	if err := os.MkdirAll(decoyDir, 0o755); err != nil {
 		t.Fatal(err)

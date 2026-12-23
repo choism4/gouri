@@ -54,7 +54,7 @@ func IOSInit(options IOSInitOptions) error {
 		pluginName = *options.PluginName
 	}
 
-	outDir, err := resolvePathThroughOS(options.OutDir)
+	outDir, err := resolveDirectory(options.OutDir, true)
 	if err != nil {
 		return fmt.Errorf("failed to resolve output directory %s: %w", options.OutDir, err)
 	}

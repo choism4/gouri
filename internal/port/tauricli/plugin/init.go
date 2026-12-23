@@ -116,16 +116,20 @@ type InitResult struct {
 // unwritten. To recover from an incomplete tree, remove the partial directory
 // and rerun Init or New.
 func Init(options InitOptions) (InitResult, error) {
+	return initPlugin(options, false)
+}
+
+func initPlugin(options InitOptions, create bool) (InitResult, error) {
 	options.load()
 
-	templateTargetPath, err := resolvePathThroughOS(options.Directory)
+	templateTargetPath, err := resolveDirectory(options.Directory, create)
 	if err != nil {
 		return InitResult{}, fmt.Errorf("failed to resolve target directory %s: %w", options.Directory, err)
 	}
 
 	var pluginName string
 	if options.PluginName == nil {
-		inferred, err := InferPluginName(templateTargetPath)
+		inferred, err := inferPluginName(templateTargetPath, options.Directory)
 		if err != nil {
 			return InitResult{}, err
 		}
@@ -392,79 +396,60 @@ func isASCIIDigit(c byte) bool {
 	return c >= '0' && c <= '9'
 }
 
-// resolvePathThroughOS resolves p through the operating system before any
-// lexical cleaning so intermediate symlinks followed by ".." (such as
-// "bridge/../out9") map to the same directory the OS kernel opens. If p does
-// not yet exist, it walks back one trailing component at a time until an
-// existing prefix can be resolved with filepath.EvalSymlinks, then reattaches
-// the missing suffix components without collapsing "..".
-func resolvePathThroughOS(p string) (string, error) {
+// resolveDirectory returns an existing directory before any template path is
+// joined to it. Init and name lookup must never create missing directories.
+// New and the mobile generators create each missing component in order:
+// after creating "missing" in "missing/../bridge/../out", bridge can be an
+// existing link. Cleaning the remaining text would skip it.
+func resolveDirectory(p string, create bool) (string, error) {
 	if p == "" {
-		wd, err := os.Getwd()
+		var err error
+		p, err = os.Getwd()
 		if err != nil {
 			return "", err
 		}
-		p = wd
 	}
 	var tail []string
-	cur := p
-	for {
-		resolved, err := filepath.EvalSymlinks(cur)
-		if err == nil {
-			for i := len(tail) - 1; i >= 0; i-- {
-				resolved = rustPathJoin(resolved, tail[i])
-			}
-			return resolved, nil
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return "", err
-		}
-		parent, name, ok := splitLastComponentNoClean(cur)
-		if !ok {
+	dir, err := filepath.EvalSymlinks(p)
+	for create && errors.Is(err, os.ErrNotExist) {
+		parent, name, ok := splitLastComponentNoClean(p)
+		if !ok || parent == p {
 			return "", err
 		}
 		tail = append(tail, name)
-		cur = parent
+		p = parent
+		dir, err = filepath.EvalSymlinks(p)
 	}
+	if err != nil {
+		return "", err
+	}
+	for i := len(tail) - 1; i >= 0; i-- {
+		next := rustPathJoin(dir, tail[i])
+		if tail[i] != "." && tail[i] != ".." {
+			if err := os.Mkdir(next, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+				return "", err
+			}
+		}
+		dir, err = filepath.EvalSymlinks(next)
+		if err != nil {
+			return "", err
+		}
+	}
+	return dir, nil
 }
 
 func splitLastComponentNoClean(p string) (parent, name string, ok bool) {
-	isSep := func(c byte) bool {
-		return c == '/' || (filepath.Separator == '\\' && c == '\\')
-	}
 	vol := filepath.VolumeName(p)
 	end := len(p)
-	for end > len(vol) && isSep(p[end-1]) {
+	for end > len(vol) && os.IsPathSeparator(p[end-1]) {
 		end--
 	}
 	if end <= len(vol) {
 		return "", "", false
 	}
-	sepIdx := -1
-	for i := end - 1; i >= len(vol); i-- {
-		if isSep(p[i]) {
-			sepIdx = i
-			break
-		}
-	}
-	if sepIdx < 0 {
-		if vol != "" {
-			return vol, p[len(vol):end], true
-		}
-		return ".", p[:end], true
-	}
-	name = p[sepIdx+1 : end]
-	if name == "" {
-		return "", "", false
-	}
-	pEnd := sepIdx
-	for pEnd > len(vol) && isSep(p[pEnd-1]) {
-		pEnd--
-	}
-	if pEnd <= len(vol) {
-		parent = p[:sepIdx+1]
-	} else {
-		parent = p[:pEnd]
+	parent, name = filepath.Split(p[:end])
+	if parent == "" {
+		parent = "."
 	}
 	return parent, name, true
 }
@@ -484,14 +469,14 @@ func rustPathJoin(base, rel string) string {
 
 func rustPathJoinForOS(base, rel string, isWindows bool) string {
 	if isWindows {
-		if isWindowsFullAbs(rel) {
+		if hasWindowsDrive(rel) || isWindowsUNC(rel) {
 			return rel
 		}
 		if len(rel) > 0 && (rel[0] == '\\' || rel[0] == '/') {
 			if hasWindowsDrive(base) {
 				return base[:2] + rel
 			}
-			return rel
+			return filepath.VolumeName(base) + rel
 		}
 		if base == "" {
 			return rel
@@ -521,10 +506,7 @@ func hasWindowsDrive(p string) bool {
 	return len(p) >= 2 && isASCIIAlpha(p[0]) && p[1] == ':'
 }
 
-func isWindowsFullAbs(p string) bool {
-	if len(p) >= 3 && hasWindowsDrive(p) && (p[2] == '\\' || p[2] == '/') {
-		return true
-	}
+func isWindowsUNC(p string) bool {
 	if len(p) >= 2 && (p[0] == '\\' || p[0] == '/') && (p[1] == '\\' || p[1] == '/') {
 		return true
 	}

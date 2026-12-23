@@ -7,6 +7,7 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -54,19 +55,23 @@ func AndroidInit(options AndroidInitOptions) error {
 		pluginName = *options.PluginName
 	}
 
-	outDir, err := resolvePathThroughOS(options.OutDir)
-	if err != nil {
-		return fmt.Errorf("failed to resolve output directory %s: %w", options.OutDir, err)
-	}
-	if _, err := os.Lstat(filepath.Join(outDir, "android")); err == nil {
-		return fmt.Errorf("Android folder already exists")
-	} else if !os.IsNotExist(err) {
+	// Check an existing target before prompting, but don't create a missing
+	// one until the user accepts. Creating parents can reveal an existing
+	// android folder beyond a previously missing component and "..".
+	outDir, err := androidTarget(options.OutDir, false)
+	missing := errors.Is(err, os.ErrNotExist)
+	if err != nil && !missing {
 		return err
 	}
-
 	pluginID, err := PromptAndroidPackageID(pluginName, options.PromptInput)
 	if err != nil {
 		return err
+	}
+	if missing {
+		outDir, err = androidTarget(options.OutDir, true)
+		if err != nil {
+			return err
+		}
 	}
 
 	// Upstream android.rs uses Handlebars::new() with default HTML escaping.
@@ -138,4 +143,17 @@ func AndroidInit(options AndroidInitOptions) error {
 		_, _ = fmt.Fprintf(options.Out, "Your plugin's init function under src/lib.rs must initialize the Android plugin:\n%s\n", initFn)
 	}
 	return nil
+}
+
+func androidTarget(path string, create bool) (string, error) {
+	dir, err := resolveDirectory(path, create)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve output directory %s: %w", path, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "android")); err == nil {
+		return "", fmt.Errorf("Android folder already exists")
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	return dir, nil
 }
