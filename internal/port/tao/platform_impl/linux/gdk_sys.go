@@ -147,3 +147,12 @@ type linuxKeySys interface {
 
 // gdkKeySys is installed by gdk_sys_linux.go on Linux desktop and by fakes in tests.
 var gdkKeySys linuxKeySys
+
+// UnrefPixbuf releases an owned GdkPixbuf handle returned by PlatformIcon.ToPixbuf.
+// Passing 0 is a no-op.
+func UnrefPixbuf(pixbuf uintptr) {
+	if pixbuf == 0 || gdkKeySys == nil {
+		return
+	}
+	gdkKeySys.GObjectUnref(pixbuf)
+}

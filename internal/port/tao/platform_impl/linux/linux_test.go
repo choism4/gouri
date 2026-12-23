@@ -175,6 +175,15 @@ func TestLinuxKeycodeRoundtripAndTruncation(t *testing.T) {
 	if sc, ok := KeyCodeToScancode(tao.NewKeyCodeUnidentified(tao.NativeKeyCodeWindows{Code: 0x1E})); ok || sc != 0 {
 		t.Fatalf("Windows native keycode got (%#x, %v), want (0, false)", sc, ok)
 	}
+	// Pointer form of NativeKeyCodeGtk (non-nil and nil).
+	gtkPtr := &tao.NativeKeyCodeGtk{Code: 0x26}
+	if sc, ok := KeyCodeToScancode(tao.NewKeyCodeUnidentified(gtkPtr)); !ok || sc != 0x26 {
+		t.Fatalf("*NativeKeyCodeGtk(0x26) got (%#x, %v), want (0x26, true)", sc, ok)
+	}
+	var nilGtk *tao.NativeKeyCodeGtk
+	if sc, ok := KeyCodeToScancode(tao.NewKeyCodeUnidentified(nilGtk)); ok || sc != 0 {
+		t.Fatalf("nil *NativeKeyCodeGtk got (%#x, %v), want (0, false)", sc, ok)
+	}
 	if sc, ok := KeyCodeToScancode(tao.NewKeyCode(tao.KeyCodeKind(999))); ok || sc != 0 {
 		t.Fatalf("unknown keycode kind got (%#x, %v), want (0, false)", sc, ok)
 	}
@@ -339,4 +348,58 @@ func TestLinuxIconFromRGBAAndToPixbuf(t *testing.T) {
 	if pb != 0xBEEF || f.lastRGBA[0] != 1 || f.lastStride != 8 {
 		t.Fatalf("ToPixbuf mismatch: pb=%#x rgba0=%d stride=%d", pb, f.lastRGBA[0], f.lastStride)
 	}
+	UnrefPixbuf(0) // no-op
+	UnrefPixbuf(pb)
+	if len(f.unrefs) != 1 || f.unrefs[0] != 0xBEEF {
+		t.Fatalf("UnrefPixbuf calls = %v, want [0xBEEF]", f.unrefs)
+	}
+
+	// Reject zero dimensions, non-divisible-by-4, short buffer, overflow, and bad stride.
+	if _, err := FromRGBA(nil, 0, 2); err == nil {
+		t.Fatal("expected error for zero width")
+	}
+	if _, err := FromRGBA(nil, 2, 0); err == nil {
+		t.Fatal("expected error for zero height")
+	}
+	if _, err := FromRGBA([]byte{1, 2, 3}, 1, 1); err == nil {
+		t.Fatal("expected error for non-divisible-by-4 RGBA length")
+	}
+	if _, err := FromRGBA([]byte{1, 2, 3, 255}, 3, 3); err == nil {
+		t.Fatal("expected error for short 1-pixel buffer on 3x3 icon")
+	}
+	if _, err := FromRGBA(make([]byte, 4), 1<<31, 1); err == nil {
+		t.Fatal("expected error for width > MaxInt32")
+	}
+	if _, err := FromRGBA(make([]byte, 4), 0x10000, 0x10000); err == nil {
+		t.Fatal("expected error for pixelCount overflow")
+	}
+	// Stride shorter than width*4 or larger than buffer requires.
+	if pb := (PlatformIcon{raw: make([]byte, 36), width: 3, height: 3, rowStride: 8}).ToPixbuf(); pb != 0 {
+		t.Fatalf("ToPixbuf accepted stride < width*4: %#x", pb)
+	}
+	if pb := (PlatformIcon{raw: make([]byte, 36), width: 3, height: 3, rowStride: 16}).ToPixbuf(); pb != 0 {
+		t.Fatalf("ToPixbuf accepted buffer shorter than stride requires: %#x", pb)
+	}
+	if pb := (PlatformIcon{raw: []byte{1, 2, 3, 255}, width: 3, height: 3, rowStride: 12}).ToPixbuf(); pb != 0 {
+		t.Fatalf("ToPixbuf accepted short 4-byte buffer for 3x3 icon: %#x", pb)
+	}
+	if pb := (PlatformIcon{}).ToPixbuf(); pb != 0 {
+		t.Fatalf("ToPixbuf accepted zero PlatformIcon: %#x", pb)
+	}
+	// Stride larger than tightly packed width*4 returned by GdkPixbufCalculateRowstride.
+	paddedSys := &paddedStrideFakeSys{fakeLinuxSys: fakeLinuxSys{nextPixbuf: 0xDEAD}, stride: 16}
+	installFakeLinuxSys(t, &paddedSys.fakeLinuxSys)
+	gdkKeySys = paddedSys
+	if _, err := FromRGBA(make([]byte, 3*3*4), 3, 3); err == nil {
+		t.Fatal("FromRGBA accepted 36-byte buffer when rowstride=16 requires 44 bytes")
+	}
+}
+
+type paddedStrideFakeSys struct {
+	fakeLinuxSys
+	stride int32
+}
+
+func (p *paddedStrideFakeSys) GdkPixbufCalculateRowstride(int32, bool, int32, int32, int32) int32 {
+	return p.stride
 }

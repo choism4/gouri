@@ -313,8 +313,13 @@ func KeyCodeToScancode(code tao.KeyCode) (uint32, bool) {
 	case tao.KeyCodeKindAudioVolumeUp:
 		return 0x007B, true
 	case tao.KeyCodeKindUnidentified:
-		if gtk, ok := code.Native().(tao.NativeKeyCodeGtk); ok {
+		switch gtk := code.Native().(type) {
+		case tao.NativeKeyCodeGtk:
 			return uint32(gtk.Code), true
+		case *tao.NativeKeyCodeGtk:
+			if gtk != nil {
+				return uint32(gtk.Code), true
+			}
 		}
 		return 0, false
 	default:

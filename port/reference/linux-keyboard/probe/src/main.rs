@@ -260,6 +260,22 @@ fn apply_layout(layout: &str, variant: Option<&str>) {
     while gtk::events_pending() {
         gtk::main_iteration();
     }
+    // Read back the applied XKB layout and variant from the server before recording.
+    let q = Command::new("setxkbmap").arg("-query").output().expect("run setxkbmap -query");
+    assert!(q.status.success(), "setxkbmap -query failed: {}", q.status);
+    let text = String::from_utf8_lossy(&q.stdout);
+    let mut got_layout = String::new();
+    let mut got_variant = String::new();
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("layout:") {
+            got_layout = rest.trim().to_string();
+        } else if let Some(rest) = line.strip_prefix("variant:") {
+            got_variant = rest.trim().to_string();
+        }
+    }
+    let want_variant = variant.unwrap_or("");
+    assert_eq!(got_layout, layout, "applied XKB layout mismatch for {layout}: query={text}");
+    assert_eq!(got_variant, want_variant, "applied XKB variant mismatch for {layout}/{want_variant}: query={text}");
 }
 
 fn main() {
