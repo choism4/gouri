@@ -23,6 +23,7 @@ import (
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
+	jni "github.com/choism4/gouri/internal/port/wry/android"
 )
 
 //go:embed scripts/*.js
@@ -161,6 +162,9 @@ func (m *AppManager) PrepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		return e
 	}
 	m.prepareHooks(p)
+	if runtime.GOOS == "android" {
+		p.WithOnWebviewCreated(androidWebviewCreated)
+	}
 	if a.DataDirectory == nil && (runtime.GOOS == "linux" || runtime.GOOS == "windows") {
 		dir, e := owner.AppHandle().Path().AppLocalDataDir()
 		if e == nil {
@@ -334,11 +338,14 @@ func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) 
 	if e != nil {
 		return nil, e
 	}
-	m.publishWebview(v)
+	if err := m.publishWebview(v); err != nil {
+		m.OnWebviewClose(v.Label())
+		return nil, err
+	}
 	return v, nil
 }
 
-func (m *AppManager) publishWebview(w *Webview) {
+func (m *AppManager) publishWebview(w *Webview) error {
 	w.Dispatcher().OnWebviewEvent(func(e WebviewEvent) {
 		if v, ok := e.(rt.WebviewEventDragDrop); ok {
 			name, data := m.dragPayload(v.Event)
@@ -360,7 +367,13 @@ func (m *AppManager) publishWebview(w *Webview) {
 			}
 		}
 	})
+	if runtime.GOOS == "ios" {
+		if err := iosWebviewCreated(w, w.AppHandle().iosBridge()); err != nil {
+			return err
+		}
+	}
 	_ = w.Emit("tauri://webview-created", map[string]string{"label": w.Label()})
+	return nil
 }
 
 const marker = `
@@ -397,4 +410,37 @@ func (m *AppManager) EvalScriptAll(s string) error {
 func isLocalNetworkURL(u *url.URL) bool {
 	host, ok := u.Host()
 	return ok && (host.Kind == url.HostIPv4 || host.Kind == url.HostIPv6 || host.Kind == url.HostDomain && host.Domain == "localhost")
+}
+
+func androidWebviewCreated(ctx rt.CreationContext) error {
+	c, err := borrowAndroid(ctx.Env, ctx.Activity, ctx.Webview)
+	if err != nil {
+		return err
+	}
+	return c.managerCall("onWebViewCreated", "(Landroid/webkit/WebView;)V", jni.Arg{Object: c.view})
+}
+
+func iosWebviewCreated(w *Webview, bridge IOSBridge) error {
+	if bridge == nil {
+		return MissingSliceError{"iOS on_webview_created"}
+	}
+	done := make(chan error, 1)
+	if err := w.WithWebview(func(v PlatformWebview) {
+		err := bridge.OnWebviewCreated(v.Inner, v.ViewController)
+		if err != nil {
+			slog.Error("iOS on_webview_created failed", "error", err)
+		}
+		done <- err
+	}); err != nil {
+		return err
+	}
+	// WithWebview may enqueue this callback on the same UI loop. As in
+	// Rust, attaching must not wait for that queue to run. A queued native
+	// error is reported by the callback, an inline error also reaches the caller.
+	select {
+	case err := <-done:
+		return err
+	default:
+		return nil
+	}
 }

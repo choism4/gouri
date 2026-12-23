@@ -1,9 +1,9 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-70	ios	macro	ios_plugin_binding!	4d0d80e89d82	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-141	android	macro	android_binding!	7d0d5d8fe3cd	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-170	android	fn	android_binding!::handlePluginResponse	e98c6d6bb044	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-182	android	fn	android_binding!::sendChannelData	428e31ba80ec	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-253	ios	fn	log_stdout	d313a9653f90	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+70	ios	macro	ios_plugin_binding!	4d0d80e89d82	translated	read		internal/port/tauri/lib.go#IOSPluginBinding	Internal bridge. Native scheduling still needs device verification.
+141	android	macro	android_binding!	7d0d5d8fe3cd	translated	read		internal/port/tauri/plugin_mobile.go#HandleAndroidPluginResponse	The Android host exports the PluginManager JNI methods alongside the existing Wry and Tao bindings. No JVM references escape.
+170	android	fn	android_binding!::handlePluginResponse	e98c6d6bb044	translated	read		internal/port/tauri/plugin_mobile.go#HandleAndroidPluginResponse	The Android host exports the PluginManager JNI methods alongside the existing Wry and Tao bindings. No JVM references escape.
+182	android	fn	android_binding!::sendChannelData	428e31ba80ec	translated	read		internal/port/tauri/plugin_mobile.go#SendChannelData	The Android host exports the PluginManager JNI methods alongside the existing Wry and Tao bindings. No JVM references escape.
+253	ios	fn	log_stdout	d313a9653f90	translated	read		internal/port/tauri/lib.go#LogStdout	Internal bridge. Native scheduling still needs device verification.
 277	macos,windows,linux,ios,android	impl	<W as Runtime>	14e27458a9c5	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 278	macos,windows,linux,ios,android	impl	<R as RuntimeHandle>	4cfe4cc4193b	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 308	macos,windows,linux,ios,android	macro	tauri_build_context!	dfb3c828d17f	not-applicable	read			Rust compile-time or feature-specific wrapper. Runtime selection in Go is explicit.
@@ -68,8 +68,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1089	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::manager_owned	2154aabc7c08	translated	read		internal/port/tauri/lib.go#managerRef.manager	Internal only. Pending independent review and runtime integration.
 1090	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::runtime	09165c080844	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
 1091	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::managed_app_handle	4f812f72568f	translated	read		internal/port/tauri/lib.go#managerRef.AppHandle	Internal only. Pending independent review and runtime integration.
-1093	android	trait-fn	sealed::trait ManagerBase::activity_name	40f091f80e0d	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-1095	ios	trait-fn	sealed::trait ManagerBase::scene_identifier	a437585dcfa8	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1093	android	trait-fn	sealed::trait ManagerBase::activity_name	40f091f80e0d	translated	read		internal/port/tauri/lib.go#managerRef.ActivityName	The application has no parent identifier. Window-backed managers inherit the dispatcher result unless explicitly overridden.
+1095	ios	trait-fn	sealed::trait ManagerBase::scene_identifier	a437585dcfa8	translated	read		internal/port/tauri/lib.go#managerRef.SceneIdentifier	The application has no parent identifier. Window-backed managers inherit the dispatcher result unless explicitly overridden.
 1102	macos,windows,linux	impl	<UnsafeSend as Send>	9e1bd5083cc3	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 1106	macos,windows,linux	method	UnsafeSend::take	7f507dedba44	not-applicable	read			Rust compile-time or feature-specific wrapper. Runtime selection in Go is explicit.
 1112	macos,windows,linux	macro	run_main_thread!	f4435777cfed	missing	read			Blocking dispatch belongs with the menu and window adapters.

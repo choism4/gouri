@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -533,18 +534,7 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			return
 		}
 		if runtime.GOOS == "android" || runtime.GOOS == "ios" {
-			var args map[string]any
-			if !req.Body.Raw && json.Unmarshal(req.Body.Data, &args) == nil {
-				for _, val := range args {
-					if s, ok := val.(string); ok {
-						if id, e := ipc.ParseJavaScriptChannelID(s); e == nil {
-							ch := id.ChannelOn(w)
-							ch.Close()
-						}
-					}
-				}
-			}
-			_ = resolver.Reject(MissingSliceError{"plugin/mobile.rs run_command"}.Error())
+			w.invokeMobile(runtime.GOOS, plugin, cmd, body, resolver)
 			return
 		}
 	} else if w.manager().RunInvokeHandler(call) {
@@ -660,3 +650,57 @@ func (w *Webview) ClearAllBrowsingData() error {
 }
 func (w *Webview) ActivityName() (string, error)    { return w.Window().ActivityName() }
 func (w *Webview) SceneIdentifier() (string, error) { return w.Window().SceneIdentifier() }
+
+// heck splits before an uppercase run and before its final upper-case
+// letter when followed by a lowercase letter. Digits preserve word mode.
+func mobileCommand(s string) string {
+	var b strings.Builder
+	for _, word := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }) {
+		chars := []rune(word)
+		start := 0
+		upper, lower := false, false
+		for i, r := range chars {
+			if i > start && unicode.IsUpper(r) && (lower || upper && i+1 < len(chars) && unicode.IsLower(chars[i+1])) {
+				writeMobileWord(&b, chars[start:i])
+				start = i
+			}
+			if unicode.IsUpper(r) || unicode.IsLower(r) {
+				upper = unicode.IsUpper(r)
+				lower = !upper
+			}
+		}
+		writeMobileWord(&b, chars[start:])
+	}
+	return b.String()
+}
+func writeMobileWord(b *strings.Builder, word []rune) {
+	if b.Len() > 0 {
+		b.WriteRune(unicode.ToUpper(word[0]))
+		word = word[1:]
+	}
+	b.WriteString(strings.ToLower(string(word)))
+}
+
+func (w *Webview) invokeMobile(os, plugin, cmd string, body ipc.InvokeBody, resolver ipc.InvokeResolver) {
+	var args map[string]any
+	if body.Kind != ipc.InvokeBodyRaw && json.Unmarshal(body.JSON, &args) == nil {
+		for _, val := range args {
+			if s, ok := val.(string); ok {
+				if id, e := ipc.ParseJavaScriptChannelID(s); e == nil {
+					ch := id.ChannelOn(w)
+					ch.Close()
+				}
+			}
+		}
+	}
+	h := PluginHandle{plugin, w.AppHandle()}
+	if err := h.runCommand(os, mobileCommand(cmd), body.IntoJSON(), func(ok bool, data json.RawMessage) {
+		if ok {
+			_ = resolver.ResolveAny(data)
+		} else {
+			_ = resolver.Reject(data)
+		}
+	}); err != nil {
+		_ = resolver.Reject(err.Error())
+	}
+}

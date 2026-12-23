@@ -48,6 +48,7 @@ type OSEnv struct {
 
 // PathResolver mirrors tauri::path::PathResolver (desktop.rs).
 type PathResolver struct {
+	Android     AndroidPlugin
 	Identifier  string
 	ProductName string
 	Override    *AppDirectoriesOverride
@@ -270,6 +271,9 @@ func req(v string, ok bool) (string, error) {
 
 // FileName mirrors PathResolver::file_name (desktop.rs).
 func (r *PathResolver) FileName(p string) (string, bool) {
+	if r.effectiveGOOS() == "android" {
+		return r.androidFileName(p)
+	}
 	return rustFileName(p, r.effectiveGOOS())
 }
 
@@ -282,6 +286,9 @@ func (r *PathResolver) macAppSupport() (string, bool) {
 }
 
 func (r *PathResolver) AudioDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getAudioDir")
+	}
 	switch r.effectiveGOOS() {
 	case "darwin":
 		h, ok := r.homeDirRaw()
@@ -297,6 +304,9 @@ func (r *PathResolver) AudioDir() (string, error) {
 }
 
 func (r *PathResolver) CacheDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getExternalCacheDir")
+	}
 	switch r.effectiveGOOS() {
 	case "darwin":
 		h, ok := r.homeDirRaw()
@@ -312,6 +322,9 @@ func (r *PathResolver) CacheDir() (string, error) {
 }
 
 func (r *PathResolver) ConfigDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getConfigDir")
+	}
 	switch r.effectiveGOOS() {
 	case "darwin":
 		return req(r.macAppSupport())
@@ -323,6 +336,9 @@ func (r *PathResolver) ConfigDir() (string, error) {
 }
 
 func (r *PathResolver) DataDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getDataDir")
+	}
 	switch r.effectiveGOOS() {
 	case "darwin":
 		return req(r.macAppSupport())
@@ -334,6 +350,9 @@ func (r *PathResolver) DataDir() (string, error) {
 }
 
 func (r *PathResolver) LocalDataDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getDataDir")
+	}
 	switch r.effectiveGOOS() {
 	case "darwin":
 		return req(r.macAppSupport())
@@ -360,6 +379,9 @@ func (r *PathResolver) DesktopDir() (string, error) {
 }
 
 func (r *PathResolver) DocumentDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getDocumentDir")
+	}
 	switch r.effectiveGOOS() {
 	case "darwin":
 		h, ok := r.homeDirRaw()
@@ -375,6 +397,9 @@ func (r *PathResolver) DocumentDir() (string, error) {
 }
 
 func (r *PathResolver) DownloadDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getDownloadDir")
+	}
 	switch r.effectiveGOOS() {
 	case "darwin":
 		h, ok := r.homeDirRaw()
@@ -418,10 +443,16 @@ func (r *PathResolver) FontDir() (string, error) {
 }
 
 func (r *PathResolver) HomeDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getHomeDir")
+	}
 	return req(r.homeDirRaw())
 }
 
 func (r *PathResolver) PictureDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getPictureDir")
+	}
 	switch r.effectiveGOOS() {
 	case "darwin":
 		h, ok := r.homeDirRaw()
@@ -437,6 +468,9 @@ func (r *PathResolver) PictureDir() (string, error) {
 }
 
 func (r *PathResolver) PublicDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getPublicDir")
+	}
 	switch r.effectiveGOOS() {
 	case "darwin":
 		h, ok := r.homeDirRaw()
@@ -472,6 +506,9 @@ func (r *PathResolver) TemplateDir() (string, error) {
 }
 
 func (r *PathResolver) VideoDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getVideoDir")
+	}
 	switch r.effectiveGOOS() {
 	case "darwin":
 		h, ok := r.homeDirRaw()
@@ -487,6 +524,9 @@ func (r *PathResolver) VideoDir() (string, error) {
 }
 
 func (r *PathResolver) ResourceDir() (string, error) {
+	if r.effectiveGOOS() == "android" {
+		return r.callResolve("getResourcesDir")
+	}
 	bin := r.Env.CurrentBinary
 	if bin == nil {
 		bin = os.Executable
@@ -512,6 +552,9 @@ func (r *PathResolver) ResourceDir() (string, error) {
 
 func (r *PathResolver) AppConfigDir() (string, error) {
 	return r.appDir(AppDirectoryConfig, func() (string, error) {
+		if r.effectiveGOOS() == "android" {
+			return r.callResolve("getConfigDir")
+		}
 		d, err := r.ConfigDir()
 		if err != nil {
 			return "", err
@@ -522,6 +565,9 @@ func (r *PathResolver) AppConfigDir() (string, error) {
 
 func (r *PathResolver) AppDataDir() (string, error) {
 	return r.appDir(AppDirectoryData, func() (string, error) {
+		if r.effectiveGOOS() == "android" {
+			return r.callResolve("getDataDir")
+		}
 		d, err := r.DataDir()
 		if err != nil {
 			return "", err
@@ -532,6 +578,9 @@ func (r *PathResolver) AppDataDir() (string, error) {
 
 func (r *PathResolver) AppLocalDataDir() (string, error) {
 	return r.appDir(AppDirectoryLocalData, func() (string, error) {
+		if r.effectiveGOOS() == "android" {
+			return r.callResolve("getDataDir")
+		}
 		d, err := r.LocalDataDir()
 		if err != nil {
 			return "", err
@@ -542,6 +591,9 @@ func (r *PathResolver) AppLocalDataDir() (string, error) {
 
 func (r *PathResolver) AppCacheDir() (string, error) {
 	return r.appDir(AppDirectoryCache, func() (string, error) {
+		if r.effectiveGOOS() == "android" {
+			return r.callResolve("getCacheDir")
+		}
 		d, err := r.CacheDir()
 		if err != nil {
 			return "", err
@@ -552,6 +604,13 @@ func (r *PathResolver) AppCacheDir() (string, error) {
 
 func (r *PathResolver) AppLogDir() (string, error) {
 	return r.appDir(AppDirectoryLog, func() (string, error) {
+		if r.effectiveGOOS() == "android" {
+			v, err := r.callResolve("getConfigDir")
+			if err != nil {
+				return "", err
+			}
+			return rustPathPush(v, "logs", "android"), nil
+		}
 		if r.effectiveGOOS() == "darwin" {
 			h, ok := r.homeDirRaw()
 			if !ok {

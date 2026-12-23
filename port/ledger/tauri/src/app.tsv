@@ -46,8 +46,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 658	macos	method	AppHandle::set_activation_policy	fc868cd7eedf	translated	read		internal/port/tauri/app.go#AppHandle.SetActivationPolicy	Internal only. Pending independent review and runtime integration.
 678	macos	method	AppHandle::set_dock_visibility	d87f48574e26	translated	read		internal/port/tauri/app.go#AppHandle.SetDockVisibility	Internal only. Pending independent review and runtime integration.
 692	macos,windows,linux,ios,android	method	AppHandle::set_device_event_filter	df11df4ddd2f	translated	read		internal/port/tauri/app.go#AppHandle.SetDeviceEventFilter	Internal only. Pending independent review and runtime integration.
-698	ios	method	AppHandle::supports_multiple_windows	718368432360	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-700	ios	handler	AppHandle::supports_multiple_windows::run_on_main_thread	d9adae55c11b	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+698	ios	method	AppHandle::supports_multiple_windows	718368432360	translated	read		internal/port/tauri/app.go#managerRef.SupportsMultipleWindows	Internal bridge. Native scheduling still needs device verification.
+700	ios	handler	AppHandle::supports_multiple_windows::run_on_main_thread	d9adae55c11b	translated	read		internal/port/tauri/app.go#managerRef.SupportsMultipleWindows	Internal bridge. Native scheduling still needs device verification.
 709	macos,windows,linux,ios,android	impl	<AppHandle as Manager<R>>	ce5c7c834dbd	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 710	macos,windows,linux,ios,android	method	<AppHandle as Manager<R>>::resources_table	c557c2570b25	translated	read		internal/port/tauri/lib.go#managerRef.ResourcesTable	Internal only. Pending independent review and runtime integration.
 715	macos,windows,linux,ios,android	impl	<AppHandle as ManagerBase<R>>	5fc99e1d5bf9	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
@@ -55,8 +55,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 720	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::manager_owned	25e74d4038da	translated	read		internal/port/tauri/lib.go#managerRef.manager	Internal only. Pending independent review and runtime integration.
 724	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::runtime	7f9f571a3281	translated	read		internal/port/tauri/app.go#AppHandle.RuntimeHandle	Internal only. Pending independent review and runtime integration.
 728	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::managed_app_handle	4fa3179518b0	translated	read		internal/port/tauri/lib.go#managerRef.AppHandle	Internal only. Pending independent review and runtime integration.
-733	android	method	<AppHandle as ManagerBase<R>>::activity_name	102dce3054f9	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-738	ios	method	<AppHandle as ManagerBase<R>>::scene_identifier	7a946066fe34	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+733	android	method	<AppHandle as ManagerBase<R>>::activity_name	102dce3054f9	translated	read		internal/port/tauri/lib.go#managerRef.ActivityName	The application has no parent identifier. Window-backed managers inherit the dispatcher result unless explicitly overridden.
+738	ios	method	<AppHandle as ManagerBase<R>>::scene_identifier	7a946066fe34	translated	read		internal/port/tauri/lib.go#managerRef.SceneIdentifier	The application has no parent identifier. Window-backed managers inherit the dispatcher result unless explicitly overridden.
 755	macos,windows,linux,ios,android	impl	<App as fmt::Debug>	008dc5176c33	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 756	macos,windows,linux,ios,android	method	<App as fmt::Debug>::fmt	c740d2671026	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 765	macos,windows,linux,ios,android	impl	<App as Manager<R>>	aba0c437c38a	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
@@ -66,8 +66,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 776	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::manager_owned	25e74d4038da	translated	read		internal/port/tauri/lib.go#managerRef.manager	Internal only. Pending independent review and runtime integration.
 780	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::runtime	d3af4f30034a	translated	read		internal/port/tauri/app.go#AppHandle.RuntimeHandle	Internal only. Pending independent review and runtime integration.
 788	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::managed_app_handle	5f14342b18e4	translated	read		internal/port/tauri/lib.go#managerRef.AppHandle	Internal only. Pending independent review and runtime integration.
-793	android	method	<App as ManagerBase<R>>::activity_name	102dce3054f9	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-798	ios	method	<App as ManagerBase<R>>::scene_identifier	7a946066fe34	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+793	android	method	<App as ManagerBase<R>>::activity_name	102dce3054f9	translated	read		internal/port/tauri/lib.go#managerRef.ActivityName	The application has no parent identifier. Window-backed managers inherit the dispatcher result unless explicitly overridden.
+798	ios	method	<App as ManagerBase<R>>::scene_identifier	7a946066fe34	translated	read		internal/port/tauri/lib.go#managerRef.SceneIdentifier	The application has no parent identifier. Window-backed managers inherit the dispatcher result unless explicitly overridden.
 811	macos,windows,linux,ios,android	method	App::wry_plugin	7d6da7a5aa72	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
 821	macos,windows,linux,ios,android	macro	shared_app_impl!	d1bd2494d834	not-applicable	read			Rust compile-time or feature-specific wrapper. Runtime selection in Go is explicit.
 1250	macos,windows,linux	method	App::on_menu_event	fb809ba311fe	translated	read		internal/port/tauri/app.go#managerRef.OnMenuEvent	Internal only. Pending independent review and runtime integration.
@@ -96,8 +96,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1250	macos,windows,linux,ios,android	method	App::cleanup_before_exit	5fae01828d50	translated	unit		internal/port/tauri/app.go#managerRef.CleanupBeforeExit	Explicit resource close replaces dropping the Rust owners. No public caller yet.
 1250	macos,windows,linux,ios,android	method	App::invoke_key	95c5f22fa95e	translated	read		internal/port/tauri/app.go#App.InvokeKey	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux	method	App::supports_multiple_windows	cdcf96d964cc	translated	read		internal/port/tauri/app.go#managerRef.SupportsMultipleWindows	Internal only. Pending independent review and runtime integration.
-1250	android	method	App::supports_multiple_windows#2	751bf7eedf68	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-1250	android	handler	App::supports_multiple_windows::run_on_android_context	f0913305bdb6	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1250	android	method	App::supports_multiple_windows#2	751bf7eedf68	translated	unit		internal/port/tauri/app.go#AppHandle.androidMultipleWindows	Internal bridge. Native scheduling still needs device verification.
+1250	android	handler	App::supports_multiple_windows::run_on_android_context	f0913305bdb6	translated	unit		internal/port/tauri/app.go#AppHandle.androidMultipleWindows	Internal bridge. Native scheduling still needs device verification.
 1250	macos,windows,linux,ios,android	impl	<App as Listener<R>>	b45101475c45	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 1250	macos,windows,linux,ios,android	method	<App as Listener<R>>::listen	caa650470b96	translated	read		internal/port/tauri/lib.go#managerRef.Listen	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux,ios,android	method	<App as Listener<R>>::once	faf44843290d	translated	read		internal/port/tauri/lib.go#managerRef.Once	Internal only. Pending independent review and runtime integration.
@@ -128,9 +128,9 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1251	macos	method	AppHandle::hide	8f5ce82c575e	translated	read		internal/port/tauri/app.go#AppHandle.Hide	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux,ios,android	method	AppHandle::cleanup_before_exit	5fae01828d50	translated	unit		internal/port/tauri/app.go#managerRef.CleanupBeforeExit	Explicit resource close replaces dropping the Rust owners. No public caller yet.
 1251	macos,windows,linux,ios,android	method	AppHandle::invoke_key	95c5f22fa95e	translated	read		internal/port/tauri/manager_mod.go#AppManager.InvokeKey	Internal only. Pending independent review and runtime integration.
-1251	macos,windows,linux	method	AppHandle::supports_multiple_windows#2	cdcf96d964cc	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-1251	android	method	AppHandle::supports_multiple_windows#3	751bf7eedf68	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-1251	android	handler	AppHandle::supports_multiple_windows::run_on_android_context	f0913305bdb6	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1251	macos,windows,linux	method	AppHandle::supports_multiple_windows#2	cdcf96d964cc	translated	read		internal/port/tauri/app.go#managerRef.SupportsMultipleWindows	Internal bridge. Native scheduling still needs device verification.
+1251	android	method	AppHandle::supports_multiple_windows#3	751bf7eedf68	translated	unit		internal/port/tauri/app.go#AppHandle.androidMultipleWindows	Internal bridge. Native scheduling still needs device verification.
+1251	android	handler	AppHandle::supports_multiple_windows::run_on_android_context	f0913305bdb6	translated	unit		internal/port/tauri/app.go#AppHandle.androidMultipleWindows	Internal bridge. Native scheduling still needs device verification.
 1251	macos,windows,linux,ios,android	impl	<AppHandle as Listener<R>>	909c7ae06430	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 1251	macos,windows,linux,ios,android	method	<AppHandle as Listener<R>>::listen	caa650470b96	translated	read		internal/port/tauri/lib.go#managerRef.Listen	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux,ios,android	method	<AppHandle as Listener<R>>::once	faf44843290d	translated	read		internal/port/tauri/lib.go#managerRef.Once	Internal only. Pending independent review and runtime integration.
@@ -139,7 +139,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1258	macos,windows,linux,ios,android	method	App::register_core_plugins	a7794c6e4d05	translated	read		internal/port/tauri/app.go#Builder.Build	Internal setup sequence. Native event routing and command factories depend on adjacent slices.
 1274	macos,windows,linux,ios,android	method	App::run_on_main_thread	c1963db16df5	translated	read		internal/port/tauri/app.go#App.RunOnMainThread	Internal only. Pending independent review and runtime integration.
 1279	macos,windows,linux,ios,android	method	App::handle	b5f4caf13a96	translated	read		internal/port/tauri/app.go#App.Handle	Internal only. Pending independent review and runtime integration.
-1285	ios	method	App::supports_multiple_windows#3	2c6fd6881d6c	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1285	ios	method	App::supports_multiple_windows#3	2c6fd6881d6c	translated	read		internal/port/tauri/app.go#App.SupportsMultipleWindows	Internal bridge. Native scheduling still needs device verification.
 1304	macos	method	App::set_activation_policy	881fe42ae616	translated	read		internal/port/tauri/app.go#App.SetActivationPolicy	Internal only. Pending independent review and runtime integration.
 1325	macos	method	App::set_dock_visibility	b9ccd2aea3b6	translated	read		internal/port/tauri/app.go#App.SetDockVisibility	Internal only. Pending independent review and runtime integration.
 1354	macos,windows,linux,ios,android	method	App::set_device_event_filter	16c93f82415a	translated	read		internal/port/tauri/app.go#App.SetDeviceEventFilter	Internal only. Pending independent review and runtime integration.

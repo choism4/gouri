@@ -29,6 +29,7 @@ func (e MissingSliceError) Error() string {
 }
 
 type Context struct {
+	IOS           IOSBridge
 	AppIcon       []byte
 	SetAppIcon    func([]byte) error
 	AssetProtocol *protocol.AssetOptions
@@ -273,6 +274,7 @@ func (r managerRef) Path() *path.PathResolver {
 		product = *cfg.ProductName
 	}
 	resolver := path.NewPathResolver(cfg.Identifier, product)
+	resolver.Android = PluginHandle{"path", r.app}
 	if o := cfg.App.AppDirectoriesOverride; o != nil {
 		if o.IsDirectories {
 			v := o.Directories
@@ -297,3 +299,19 @@ func (r managerRef) AssetProtocolScope() protocol.AssetScope {
 	}
 	return nil
 }
+
+// IOSPluginBinding is the generated Swift initializer. The returned object
+// follows the initializer's ownership convention, as in ios_plugin_binding!.
+type IOSPluginBinding func() uintptr
+
+func LogStdout() error {
+	if nativeIOS == nil {
+		return MissingSliceError{"iOS log_stdout"}
+	}
+	return nativeIOS.LogStdout()
+}
+
+// The application has no originating activity or scene. Empty means None.
+// Window and webview managers override these with their dispatcher methods.
+func (r managerRef) ActivityName() (string, error)    { return "", nil }
+func (r managerRef) SceneIdentifier() (string, error) { return "", nil }

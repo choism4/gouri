@@ -1321,6 +1321,9 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 		s.menu = nil
 		windowCloseMenu(m)
 	}()
+	if s.setterErr == nil && s.rtBuilder != nil {
+		s.setterErr = s.inheritMobileOwner(windowGOOS)
+	}
 	if s.setterErr != nil {
 		if s.rtBuilder != nil {
 			s.rtBuilder.Close()
@@ -1493,4 +1496,36 @@ func (e *EffectsBuilder) Build() tauriutils.WindowEffectsConfig {
 		return *c
 	}
 	return tauriutils.WindowEffectsConfig{}
+}
+
+// App and AppHandle return None. A window-backed manager provides Some,
+// including an empty identifier and errors from its dispatcher.
+func (s *windowBuilderState) inheritMobileOwner(os string) error {
+	switch s.manager.(type) {
+	case *App, *AppHandle:
+		return nil
+	}
+	switch os {
+	case "android":
+		if !s.createdByActivityNameSet {
+			if owner, ok := s.manager.(interface{ ActivityName() (string, error) }); ok {
+				name, err := owner.ActivityName()
+				if err != nil {
+					return err
+				}
+				s.rtBuilder = s.rtBuilder.CreatedByActivityName(name)
+			}
+		}
+	case "ios":
+		if !s.requestedBySceneIDSet {
+			if owner, ok := s.manager.(interface{ SceneIdentifier() (string, error) }); ok {
+				id, err := owner.SceneIdentifier()
+				if err != nil {
+					return err
+				}
+				s.rtBuilder = s.rtBuilder.RequestedBySceneIdentifier(id)
+			}
+		}
+	}
+	return nil
 }

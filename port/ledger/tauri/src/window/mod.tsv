@@ -84,8 +84,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1076	macos,windows,linux,ios,android	method	<Window as ManagerBase<R>>::manager_owned	25e74d4038da	translated	unit		internal/port/tauri/lib.go#managerRef.manager	translated against tauriruntime fake; not yet independently reviewed
 1080	macos,windows,linux,ios,android	method	<Window as ManagerBase<R>>::runtime	3eb1751f6e00	translated	unit		internal/port/tauri/window_mod.go#Window.Dispatcher	translated against tauriruntime fake; not yet independently reviewed
 1084	macos,windows,linux,ios,android	method	<Window as ManagerBase<R>>::managed_app_handle	c5fea134cca1	translated	unit		internal/port/tauri/lib.go#managerRef.AppHandle	translated against tauriruntime fake; not yet independently reviewed
-1089	android	method	<Window as ManagerBase<R>>::activity_name	007ce4913603	missing	read			deferred mobile ManagerBase hook
-1094	ios	method	<Window as ManagerBase<R>>::scene_identifier	f84ae9a0de8a	missing	read			deferred mobile ManagerBase hook
+1089	android	method	<Window as ManagerBase<R>>::activity_name	007ce4913603	translated	read		internal/port/tauri/window_mod.go#Window.ActivityName	The application has no parent identifier. Window-backed managers inherit the dispatcher result unless explicitly overridden.
+1094	ios	method	<Window as ManagerBase<R>>::scene_identifier	f84ae9a0de8a	translated	read		internal/port/tauri/window_mod.go#Window.SceneIdentifier	The application has no parent identifier. Window-backed managers inherit the dispatcher result unless explicitly overridden.
 1099	macos,windows,linux,ios,android	impl	<Window as CommandArg<,R>>	2cb2584e5bb0	not-applicable	read			Rust trait impl header
 1101	macos,windows,linux,ios,android	method	<Window as CommandArg<,R>>::from_command	c19393f362e1	translated	unit		internal/port/tauri/window_plugin.go#windowFromInvoke	translated against tauriruntime fake; not yet independently reviewed
 1109	macos,windows,linux,ios,android	method	Window::new	c23594880050	translated	unit		internal/port/tauri/window_mod.go#newWindow	translated against tauriruntime fake; not yet independently reviewed
