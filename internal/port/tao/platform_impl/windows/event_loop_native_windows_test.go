@@ -171,10 +171,15 @@ func TestNativePriorityBoost(t *testing.T) {
 	if !disabled() {
 		t.Fatal("the priority boost is on")
 	}
-	withNativeLoop(t, func(*nativeSys, *EventLoop) {
+	withNativeLoop(t, func(n *nativeSys, l *EventLoop) {
 		if disabled() {
 			t.Error("the priority boost is off")
 		}
+		runNative(l, func(_ tao.Event, cf *tao.ControlFlow) {
+			if n.painted > 0 || n.noScreen {
+				*cf = tao.ControlFlowExit
+			}
+		})
 	})
 }
 

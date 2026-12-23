@@ -22,7 +22,6 @@ type state struct {
 // What only Windows has. native is what Win32 says about a window, and systemStates are the steps that the
 // system or a user begins.
 var (
-	mainHWND     uintptr // set before the loop runs, 0 elsewhere
 	native       func(hwnd uintptr) object
 	systemStates func(main, other uintptr) []state
 	closeAsUser  func(hwnd uintptr) error

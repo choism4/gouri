@@ -50,7 +50,9 @@ func createWindow(windowID tauriruntime.WindowID, webviewID WebviewID, eventLoop
 	initialPosition, isFullscreen := attributes.Position, attributes.Fullscreen != nil
 	if (system == OSMacOS || system == OSLinux) && isFullscreen && initialPosition != nil {
 		// The window gets fullscreen on the monitor that it was placed on.
-		if monitor, ok := findMonitorForPosition(eventLoop.AvailableMonitors(), initialPosition); ok {
+		monitors := eventLoop.AvailableMonitors()
+		defer closeGTKMonitors(monitors...)
+		if monitor, ok := findMonitorForPosition(monitors, initialPosition); ok {
 			attributes.Fullscreen = &tao.Fullscreen{Monitor: &monitor}
 		}
 	}
@@ -100,8 +102,13 @@ func createWindow(windowID tauriruntime.WindowID, webviewID WebviewID, eventLoop
 func (c *Context) placeWindow(eventLoop tao.EventLoopWindowTarget, builder *WindowBuilderWrapper) error {
 	attributes := &builder.inner.Window
 	monitor, ok := eventLoop.PrimaryMonitor()
+	if ok {
+		defer closeGTKMonitors(monitor)
+	}
 	if attributes.Position != nil {
-		monitor, ok = findMonitorForPosition(eventLoop.AvailableMonitors(), attributes.Position)
+		monitors := eventLoop.AvailableMonitors()
+		defer closeGTKMonitors(monitors...)
+		monitor, ok = findMonitorForPosition(monitors, attributes.Position)
 	}
 	if !ok {
 		return nil
@@ -224,6 +231,12 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 	key := newWebContextKey(attributes.DataDirectory)
 	webContext := c.openWebContext(key, attributes.DataDirectory, label, automationEnabled)
 
+	if _, gtk := c.system.(gtkDocumentSource); system == OSLinux && gtk {
+		if err := checkGTKContext(webContext.Inner.OS()); err != nil {
+			delete(webContext.ReferencedByWebviews, label)
+			return nil, tauriruntime.CreateWebviewError{Err: err}
+		}
+	}
 	builder := wry.NewWebViewBuilderWithWebContextAndDefaults(webContext.Inner, c.debugAssertions).
 		WithID(label).
 		WithFocused(attributes.Focus).
@@ -371,16 +384,21 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		builder.WithTrafficLightInset(positionToWry(attributes.TrafficLightPosition))
 	}
 
-	// create_ipc_handler.
-	if handler := pending.IpcHandler; handler != nil {
-		builder.WithIPCHandler(func(request http.Request[string]) {
-			handler(tauriruntime.DetachedWebview{Label: label, Dispatcher: WryWebviewDispatcher{windowID, id, c}}, request)
-		})
-	} else {
-		builder.WithIPCHandler(func(http.Request[string]) {})
+	// create_ipc_handler. WebKitGTK reports the committed page on both
+	// routes. The sender is per view even when protocols share a context.
+	var sender *gtkSender
+	if system == OSLinux {
+		sender = newGTKSender(c.system, label, attributes.InitializationScripts)
 	}
+	handler := pending.IpcHandler
+	builder.WithIPCHandler(func(request http.Request[string]) {
+		if sender.receive(request.Extensions, request.Body) || handler == nil {
+			return
+		}
+		handler(tauriruntime.DetachedWebview{Label: label, Dispatcher: WryWebviewDispatcher{windowID, id, c}}, request)
+	})
 	for _, script := range attributes.InitializationScripts {
-		builder.WithInitializationScriptForMainOnly(script.Script, script.ForMainFrameOnly)
+		builder.WithInitializationScriptForMainOnly(sender.script(script), script.ForMainFrameOnly)
 	}
 	for scheme, protocol := range pending.UriSchemeProtocols {
 		if system == OSLinux {
@@ -391,6 +409,9 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 			webContext.RegisteredCustomProtocols[scheme] = struct{}{}
 		}
 		builder.WithAsynchronousCustomProtocol(scheme, func(webviewID wry.WebViewID, request http.Request[[]byte], responder *wry.RequestAsyncResponder) {
+			if system == OSLinux {
+				webContext.gtkSenders[webviewID].attach(request.Extensions)
+			}
 			protocol(webviewID, request, responder.Respond)
 		})
 	}
@@ -428,6 +449,12 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		}
 	}()
 
+	if system == OSLinux {
+		if webContext.gtkSenders == nil {
+			webContext.gtkSenders = make(map[string]*gtkSender)
+		}
+		webContext.gtkSenders[label] = sender
+	}
 	if resize := c.system.ResizeHandler(); resize != nil && kind == webviewKindWindowContent {
 		switch {
 		case system == OSLinux:
@@ -443,12 +470,15 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		})
 	}
 
-	if automationEnabled {
+	// Linux keeps contexts even after the last view and needs the actual key
+	// to detach the sender from the context that owns its protocol.
+	if automationEnabled && system != OSLinux {
 		key = webContextKey{}
 	}
 	created = true
 	return &webviewWrapper{
 		WebView:               webview,
+		gtkSender:             sender,
 		label:                 label,
 		id:                    id,
 		refs:                  1,
