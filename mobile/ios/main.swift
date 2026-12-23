@@ -65,7 +65,9 @@ class Host: UIResponder, UIApplicationDelegate, WKURLSchemeHandler, WKScriptMess
         guard message.frameInfo.isMainFrame, let body = message.body as? String else { return }
         let reply = probe(body)
         if reply.hasPrefix("{") {
-            message.webView?.evaluateJavaScript("receive(\(reply))")
+            for frame in reply.split(separator: "\n") {
+                message.webView?.evaluateJavaScript("receive(\(frame))")
+            }
         } else {
             record(reply)
         }

@@ -14,7 +14,7 @@ async function start(){
  })
  let pulse
  if(api) await api.event.listen("pulse",e=>pulse=e.payload)
- else window.receive=data=>{if(data.event==="pulse") pulse=data.payload; window.reply(data.result)}
+ else window.receive=data=>{if(data.event==="pulse") pulse=data.payload; else window.reply(data.result)}
  async function run(){
    pulse=null
    const result=await send("echo",{value:"hello"})

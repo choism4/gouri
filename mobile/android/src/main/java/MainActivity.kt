@@ -29,7 +29,11 @@ class MainActivity : Activity() {
         Ipc(view) { message ->
             val reply = probe(message)
             if (reply.startsWith("{")) {
-                runOnUiThread { if (!isDestroyed) view.evaluateJavascript("receive($reply)", null) }
+                runOnUiThread {
+                    if (!isDestroyed) reply.lineSequence().forEach {
+                        view.evaluateJavascript("receive($it)", null)
+                    }
+                }
             } else Log.i("Probe", reply)
         }
         setContentView(view)

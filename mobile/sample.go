@@ -17,7 +17,8 @@ func invoke(raw string) string {
 	switch req.Cmd {
 	case "echo":
 		if req.Value == "hello" {
-			return `{"result":"hello","event":"pulse","payload":42}`
+			return `{"result":"hello"}
+{"event":"pulse","payload":42}`
 		}
 	case "report":
 		if req.Value == "hello/42 tall" || req.Value == "hello/42 wide" {

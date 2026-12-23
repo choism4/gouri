@@ -41,7 +41,7 @@ jobs:
       - if: matrix.platform == 'android'
         run: |
           echo "NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'platforms;android-37'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'platforms;android-37.0'
           bash build.sh android arm64
           bash build.sh android amd64
           gradle -p android assembleDebug
