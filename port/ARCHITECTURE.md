@@ -133,6 +133,23 @@ call that can send a message, call a delegate or run a nested loop:
 - A slice has a test that closes the window from inside each operation it adds
   (`TestE2EHookClosesWindow`, `TestDarwinHookClosesWindow`).
 
+**RefCell in the runtime.** tauri-runtime-wry keeps its windows in a `RefCell` and borrows it for a whole
+message, native calls included. If the system calls back into the application meanwhile, and the application
+into the runtime, Rust panics. `tauriruntimewry` does not refuse such a call with `ErrBusy` as the menu types
+do (see Panics), because a command of the runtime has no way to report that, and a real application gets
+there: a resize handler that sets the title is enough. Instead:
+
+- A message takes what it needs out of the store (`sharedWindow`, `webviewWrapper`, a snapshot of the
+  listeners), and no lock and no other claim is held while tao, wry or the application run.
+- A call from inside runs at once and sees the state of that moment.
+- After a native call the message looks the window or web view up again before it writes to the store. If it
+  is gone or has moved, that is the newer state, and the message ends.
+
+So the same calls come in the same order wherever upstream does not panic, and where it does, the call goes
+through. This also covers the mutexes that upstream holds over such calls and that would hang: the one of the
+web contexts while a web view is made, the one of the plugins during an event, and the window ID of a web view
+that is moved. The one lock that is left, of the message queue, is never held over a call.
+
 ### Threads and the event loop
 
 - AppKit, Win32 windows, WebView2 and GTK objects belong to one thread. The runtime locks it in
@@ -464,6 +481,12 @@ the pinned source only.
 | macOS: `set_icon` of a tray icon shows an icon that is no template, also after `set_icon_as_template(true)`. Hiding and showing the tray icon makes it a template again | tray-icon | `TestScriptsMatchUpstream`, script 3 |
 | macOS: when the event handler closes or hides the tray icon during a click, the click goes on and opens the menu from the status item that was removed | tray-icon | `TestScriptsMatchUpstream` |
 | macOS: a right click on a tray icon without a menu leaves the button highlighted, because only the release of the left button ends that | tray-icon | `TestScriptsMatchUpstream` |
+| The first window, web view and event listener have the ID 0, and the map from the IDs of tao to those of the runtime never loses an entry | source | `TestOneWindowFromInitToExit` |
+| Each `run_iteration` ends with `RunEvent::Exit`, and except on macOS each begins with `RunEvent::Ready` | source | `TestRunIteration`, `TestReadyOfEveryIteration` |
+| A window with its own web view gives out that web view with the label of the window, whatever label the web view was given. The events have the right one | source | `runtimetest`, rule `Create` |
+| Only the first web context of a process can be automated, and that one is never dropped | source | `TestAutomation` |
+| Linux: a web context registers a custom scheme once, so the handler of the first web view answers for later ones | source | `TestProtocolsOnLinux` |
+| Windows: with several web views in a window, the focus goes to the one that had it last, and `is_focused` is true while the window has it or one of them | source | `TestFocusOnWindows` |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
@@ -479,6 +502,10 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
 | Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
 | Windows: the data for the subclass of the parent is released when a second attach replaces it or the system refuses the subclass | It is leaked. Read in the source | `TestResizingInterruptedAnywhere`, `TestNativeResizing` |
+| A call into the runtime from inside a native call goes through | Mostly a panic, because the windows are borrowed, or a deadlock; see "RefCell in the runtime". Read in the source | `TestCallsFromInsideNativeCalls`, `TestWebviewClosedInsideItsOwnCall`, `TestReparentOffTheMainThread` |
+| When the loop has ended, the runtime closes its windows, and every later call fails | The windows live as long as any handle or dispatcher, and calls on the main thread go on to them. Go has no such count. Read in the source | `TestDropOrderAtTheEnd`, `TestOneWindowFromInitToExit` |
+| `NewWindowResponse::Create` with a window that is gone or has no web view denies the new page | tauri-runtime-wry panics in the callback of the system. Read in the source | `TestWebviewHandlers` |
+| A plugin that is added during an event gets the next one | The list of plugins is locked during the event, so the thread waits for itself. Read in the source | `TestPluginAddedDuringAnEvent` |
 
 ## What stays and what goes
 
