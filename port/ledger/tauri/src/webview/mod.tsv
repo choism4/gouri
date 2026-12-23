@@ -105,7 +105,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 2129	ios,android	fn	Webview::on_message::load_channels	b38d194e0c16	translated	read		internal/port/tauri/webview_mod.go#Webview.invoke	Channel loading translated. Native mobile plugin execution awaits the mobile bridge.
 2173	macos,windows,linux,ios,android	method	Webview::eval	e3bc04c4c733	translated	read		internal/port/tauri/webview_mod.go#Webview.Eval	Internal only, awaiting independent review.
 2185	macos,windows,linux,ios,android	method	Webview::eval_with_callback	392e25253cf9	translated	read		internal/port/tauri/webview_mod.go#Webview.EvalWithCallback	Internal only, awaiting independent review.
-2198	macos,windows,linux,ios,android	method	Webview::listen_js	8648f35fa9fd	translated	read		internal/port/tauri/webview_mod.go#Webview.ListenJS	Internal only, awaiting independent review.
+2198	macos,windows,linux,ios,android	method	Webview::listen_js	8648f35fa9fd	translated	unit		internal/port/tauri/webview_mod.go#Webview.ListenJS	TestDocumentChangesDuringListen. Reject stale registrations after navigation or close to prevent delivery to another document.
 2222	macos,windows,linux,ios,android	method	Webview::unlisten_js	83b2072de71d	translated	read		internal/port/tauri/webview_mod.go#Webview.UnlistenJS	Internal only, awaiting independent review.
 2230	macos,windows,linux,ios,android	method	Webview::emit_js	ecc7e53a7188	translated	read		internal/port/tauri/webview_mod.go#Webview.EmitJS	Internal only, awaiting independent review.
 2265	macos,windows,linux,ios,android	method	Webview::open_devtools	beaa822287ed	translated	read		internal/port/tauri/webview_mod.go#Webview.OpenDevtools	Internal only, awaiting independent review.

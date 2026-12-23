@@ -18,7 +18,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 236	macos,windows,linux,ios,android	method	Listeners::emit	2193be6d0515	translated	unit		internal/port/tauri/event/listener.go#Listeners.Emit	covered by TestEventSequencesMatchUpstreamFixture
 240	macos,windows,linux,ios,android	method	Listeners::listen_js	8c92077259bb	translated	unit		internal/port/tauri/event/listener.go#Listeners.ListenJS	covered by TestEventSequencesMatchUpstreamFixture
 257	macos,windows,linux,ios,android	method	Listeners::unlisten_js	bf142e38c9f6	translated	unit		internal/port/tauri/event/listener.go#Listeners.UnlistenJS	leaves empty webview entry
-273	macos,windows,linux,ios,android	method	Listeners::remove_webview_js_listeners	7fc9c42a3499	translated	unit		internal/port/tauri/event/listener.go#Listeners.removeWebviewJSListeners	covered by TestRemoveWebviewAndWindowListeners
+273	macos,windows,linux,ios,android	method	Listeners::remove_webview_js_listeners	7fc9c42a3499	translated	unit		internal/port/tauri/event/listener.go#Listeners.RemoveWebviewJSListeners	covered by TestRemoveWebviewAndWindowListeners
 283	macos,windows,linux,ios,android	method	Listeners::remove_webview_listeners	58728fc5d144	translated	unit		internal/port/tauri/event/listener.go#Listeners.RemoveWebviewListeners	covered by TestRemoveWebviewAndWindowListeners
 289	macos,windows,linux,ios,android	method	Listeners::remove_window_listeners	6ab6c96f7284	translated	unit		internal/port/tauri/event/listener.go#Listeners.RemoveWindowListeners	removes Window and WebviewWindow
 294	macos,windows,linux,ios,android	method	Listeners::has_js_listener	c310ce5a2e28	translated	unit		internal/port/tauri/event/listener.go#Listeners.HasJSListener	covered by TestEventSequencesMatchUpstreamFixture

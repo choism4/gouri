@@ -39,7 +39,17 @@ type glass struct {
 	panes []*pane
 	pages []*page
 
+	focus map[string][2]func() // of the webviews on Windows, by label
+
 	pageErr error
+}
+
+func (g *glass) AddFocusListeners(w *wry.WebView, got, lost func()) (gotErr, lostErr error) {
+	if g.focus == nil {
+		g.focus = map[string][2]func(){}
+	}
+	g.focus[w.ID()] = [2]func(){got, lost}
+	return nil, nil
 }
 
 func (g *glass) Windows() tao.PlatformWindowBackend { return g }

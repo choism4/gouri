@@ -243,5 +243,6 @@ func (memoryContexts) SetAllowsAutomation(bool)         {}
 
 type memoryWebview struct{ wry.InnerWebView }
 
-func (memoryWebview) Close() error { return nil }
-func (memoryWebview) ID() string   { return "" }
+func (memoryWebview) Close() error                    { return nil }
+func (memoryWebview) ID() string                      { return "" }
+func (memoryWebview) Eval(string, func(string)) error { return nil }
