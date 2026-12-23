@@ -105,7 +105,9 @@ Android uses an API 35 x86-64 emulator. iOS uses an arm64 simulator and XCTest. 
 shares the same virtual device.
 
 Android intercepts http://tauri.localhost/ locally, as WebView maps a custom scheme to
-a virtual HTTP origin. WebKit handles tauri://localhost/ directly. The page invokes echo,
+a virtual HTTP origin. Both Android hosts evaluate 6 * 7 and must receive 42.
+The Go host also probes a same-origin child and a sandboxed child. See
+[A4](A4.md) for the sender checks and WebView requirements. WebKit handles tauri://localhost/ directly. The page invokes echo,
 receives a separate pulse event and reports the observed pair with viewport orientation.
 Tauri uses its global API, event listener and Rust Emitter. Go uses the fixture's sequential
 JSON frames. This does not exercise the production Tauri IPC wire format, ACLs, plugins,
@@ -120,8 +122,8 @@ establish physical-device behavior or store readiness.
 ## Attribution
 
 * Android Ipc.kt adapts [wry 0.57.4](https://crates.io/crates/wry/0.57.4)
-  src/android/kotlin/Ipc.kt to a plain WebView and a dispatcher. MainActivity.kt adapts
-  WryActivity and RustWebViewClient lifecycle and interception. See [wry licenses](licenses/wry).
+  src/android/kotlin/Ipc.kt to require provider-verified senders. MainActivity.kt uses
+  the K1 WryActivity and RustWebViewClient. See [wry licenses](licenses/wry).
 * Logger.swift comes from tauri 2.12.7 mobile/ios-api/Sources/Tauri with trailing
   whitespace removed. LaunchScreen.storyboard and the reference icon come from
   tauri-cli 2.12.6 templates/mobile (Android mipmap-mdpi/ic_launcher.png).
