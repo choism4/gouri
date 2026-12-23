@@ -5,6 +5,7 @@ package plugin
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"syscall"
 	"time"
 	"unsafe"
@@ -42,6 +43,23 @@ func winPtrFromUintptr(addr uintptr) unsafe.Pointer {
 	return *(*unsafe.Pointer)(unsafe.Pointer(&addr))
 }
 
+// openWinClipboard opens the clipboard and returns the function that closes it.
+//
+// The clipboard belongs to the thread that opened it: on another one, EmptyClipboard and
+// SetClipboardData fail, and CloseClipboard leaves it open, so that no program can use it.
+// The goroutine therefore stays on its thread until the clipboard is closed.
+func openWinClipboard() (closeClipboard func(), err error) {
+	runtime.LockOSThread()
+	if err := openWinClipboardWithRetry(); err != nil {
+		runtime.UnlockOSThread()
+		return nil, err
+	}
+	return func() {
+		_, _, _ = procCloseClipboard.Call()
+		runtime.UnlockOSThread()
+	}, nil
+}
+
 func openWinClipboardWithRetry() error {
 	var lastErr error
 	for i := 0; i < 10; i++ {
@@ -72,10 +90,11 @@ func (b *windowsClipboardBackend) WriteSecret(_ context.Context, text string) er
 
 // Clear empties the clipboard (arboard clear: EmptyClipboard).
 func (b *windowsClipboardBackend) Clear(_ context.Context) error {
-	if err := openWinClipboardWithRetry(); err != nil {
+	closeClipboard, err := openWinClipboard()
+	if err != nil {
 		return codedErrf(ErrCodeInternal, "clipboard OpenClipboard: %v", err)
 	}
-	defer func() { _, _, _ = procCloseClipboard.Call() }()
+	defer closeClipboard()
 	if r1, _, empErr := procEmptyClipboard.Call(); r1 == 0 {
 		return codedErrf(ErrCodeInternal, "clipboard EmptyClipboard: %v", empErr)
 	}
@@ -125,10 +144,11 @@ func writeWinClipboardText(text string, secret bool) error {
 	copy(dst, u16)
 	_, _, _ = procGlobalUnlock.Call(hMem)
 
-	if err := openWinClipboardWithRetry(); err != nil {
+	closeClipboard, err := openWinClipboard()
+	if err != nil {
 		return codedErrf(ErrCodeInternal, "clipboard OpenClipboard: %v", err)
 	}
-	defer func() { _, _, _ = procCloseClipboard.Call() }()
+	defer closeClipboard()
 
 	if r1, _, empErr := procEmptyClipboard.Call(); r1 == 0 {
 		return codedErrf(ErrCodeInternal, "clipboard EmptyClipboard: %v", empErr)
@@ -173,10 +193,11 @@ func (b *windowsClipboardBackend) ReadText(_ context.Context) (string, error) {
 	if avl == 0 {
 		return "", nil
 	}
-	if err := openWinClipboardWithRetry(); err != nil {
+	closeClipboard, err := openWinClipboard()
+	if err != nil {
 		return "", codedErrf(ErrCodeInternal, "clipboard OpenClipboard: %v", err)
 	}
-	defer func() { _, _, _ = procCloseClipboard.Call() }()
+	defer closeClipboard()
 
 	hMem, _, getErr := procGetClipboardData.Call(cfUnicodeText)
 	if hMem == 0 {

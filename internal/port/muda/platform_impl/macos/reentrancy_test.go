@@ -556,3 +556,62 @@ func TestClickWhileBorrowed(t *testing.T) {
 	c.Close()
 	m.Close()
 }
+
+// TestPanicDuringSetter: a panic comes out of every native step of every setter, of an item with several
+// native copies. Nothing is held for good, no borrow stays, and the next call works. Left out are the calls
+// that make a string or an image before, because no code of the application runs in those.
+func TestPanicDuringSetter(t *testing.T) {
+	slogDiscard(t)
+	for name, create := range map[string]func(f *fakeAppKit) muda.IsMenuItem{
+		"normal":  func(f *fakeAppKit) muda.IsMenuItem { return item(f, "i") },
+		"check":   func(f *fakeAppKit) muda.IsMenuItem { return muda.NewCheckMenuItem(f, "i", true, false, nil) },
+		"icon":    func(f *fakeAppKit) muda.IsMenuItem { return muda.NewIconMenuItem(f, "i", true, nil, nil) },
+		"submenu": func(f *fakeAppKit) muda.IsMenuItem { return submenu(f, "i") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := func(op, at int) (steps, operations int) {
+				f := newFake(t) // which counts at the end of the test
+				i := create(f)
+				icon := made(muda.IconFromRGBA(f.b, make([]byte, 4), 1, 1))
+				a, b := newMenu(f), newMenu(f)
+				must(t, a.Append(i))
+				must(t, b.Append(i))
+				setters := itemSetters(i, 0, &icon)
+				f.during = func(call string) {
+					if !strings.HasPrefix(call, "item") && !strings.HasPrefix(call, "menu") {
+						return
+					}
+					if steps++; steps == at {
+						panic(call)
+					}
+				}
+				func() {
+					defer func() {
+						if r := recover(); (r != nil) != (at > 0) {
+							t.Errorf("setter %d, step %d: recovered %v", op, at, r)
+						}
+					}()
+					must(t, setters[op]())
+				}()
+				f.during = nil
+				for _, set := range itemSetters(i, 1, &icon) {
+					must(t, set())
+				}
+				if shown := copies(f, i); len(shown) != 2 || shown[0] != shown[1] {
+					t.Errorf("setter %d, step %d: the copies show %q", op, at, shown)
+				}
+				for _, o := range []interface{ Close() }{a, b, i.(interface{ Close() }), &icon} {
+					o.Close()
+				}
+				return steps, len(setters)
+			}
+			_, operations := run(0, 0)
+			for op := range operations {
+				steps, _ := run(op, 0)
+				for at := 1; at <= steps; at++ {
+					run(op, at)
+				}
+			}
+		})
+	}
+}

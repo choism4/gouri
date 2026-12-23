@@ -1,0 +1,16 @@
+# Records what the published tray-icon crate does on macOS, for the Go tests. See src/main.rs.
+[package]
+name = "tray-icon-macos-reference"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tray-icon = { version = "=0.25.1", default-features = false, features = ["serde"] }
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
+png = "0.18"
+serde_json = "1"
+
+[workspace]

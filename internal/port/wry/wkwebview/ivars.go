@@ -15,11 +15,15 @@ import (
 
 // The ivars of the live objects. Main thread only.
 var (
-	webviews         = map[ID]*WryWebViewIvars{}
-	parents          = map[ID]*wryWebViewParentIvars{}
-	messageDelegates = map[ID]*wryWebViewDelegateIvars{}
-	titleObservers   = map[ID]*documentTitleChangedObserverIvars{}
-	schemeHandlers   = map[ID]*urlSchemeHandlerIvars{}
+	webviews            = map[ID]*wryWebViewIvars{}
+	parents             = map[ID]*wryWebViewParentIvars{}
+	messageDelegates    = map[ID]*wryWebViewDelegateIvars{}
+	titleObservers      = map[ID]*documentTitleChangedObserverIvars{}
+	schemeHandlers      = map[ID]*urlSchemeHandlerIvars{}
+	navigationDelegates = map[ID]*wryNavigationDelegateIvars{}
+	downloadDelegates   = map[ID]*wryDownloadDelegateIvars{}
+	uiDelegates         = map[ID]*wryWebViewUIDelegateIvars{}
+	windowDelegates     = map[ID]*wryNSWindowDelegateIvars{}
 )
 
 // newObject is alloc, set_ivars and init. It returns an owned reference, or 0. The object
@@ -69,6 +73,13 @@ func deallocObject(self ID) {
 	delete(webviews, self)
 	delete(parents, self)
 	delete(schemeHandlers, self)
+	delete(downloadDelegates, self)
+	delete(uiDelegates, self)
+	delete(windowDelegates, self)
+	if d, ok := navigationDelegates[self]; ok {
+		delete(navigationDelegates, self)
+		d.drop()
+	}
 	if d, ok := messageDelegates[self]; ok {
 		delete(messageDelegates, self)
 		sys.Release(d.controller)
