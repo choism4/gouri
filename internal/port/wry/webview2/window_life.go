@@ -29,6 +29,8 @@ type windowLife struct {
 
 	// slot is the reference data of the parent subclass on this window, or 0.
 	slot uintptr
+
+	dispatcher *dispatcher // of a container, see dispatcherOf
 }
 
 var (
@@ -71,6 +73,9 @@ func windowDestroyed(sys Sys, hwnd HWND) {
 	if life != nil {
 		// WM_DESTROY has done this, unless somebody kept the message.
 		dropSubclassEntry(life.slot)
+		if life.dispatcher != nil {
+			life.dispatcher.end()
+		}
 	}
 }
 
@@ -137,8 +142,9 @@ func containerLife(sys Sys, parent, hwnd HWND, ownClass bool) *windowLife {
 }
 
 // destroy destroys the window, unless that has happened.
-func (l *windowLife) destroy() {
-	if !l.gone {
-		_ = l.sys.DestroyWindow(l.hwnd)
+func (l *windowLife) destroy() error {
+	if l.gone {
+		return nil
 	}
+	return l.sys.DestroyWindow(l.hwnd)
 }

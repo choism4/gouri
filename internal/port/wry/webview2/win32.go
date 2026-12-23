@@ -170,6 +170,10 @@ type Environment interface {
 	COMObject
 	AsEnvironment10() (Environment10, bool)
 	CreateCoreWebView2Controller(hwnd HWND, completed ControllerCompleted) error
+	AsEnvironment9() (Environment9, error)
+	// CreateWebResourceResponse gives WebView2 a stream with a copy of the content
+	// (SHCreateMemStream), or none if it is empty or the stream cannot be made.
+	CreateWebResourceResponse(content []byte, statusCode int32, reasonPhrase, headers string) (WebResourceResponse, error)
 }
 
 // Environment10 is ICoreWebView2Environment10.
@@ -205,6 +209,8 @@ type Controller interface {
 	SetIsVisible(visible bool) error
 	MoveFocus(reason int32) error
 	NotifyParentWindowPositionChanged() error
+	SetZoomFactor(factor float64) error
+	AsController4() (Controller4, error)
 }
 
 // Controller2 is ICoreWebView2Controller2.
@@ -222,6 +228,7 @@ type WebView2 interface {
 	OpenDevToolsWindow() error
 	AsWebView13() (WebView13, error)
 	AsWebView19() (WebView19, error)
+	EventsWebView2
 }
 
 // WebView13 is ICoreWebView2_13.
@@ -240,6 +247,8 @@ type WebView19 interface {
 type Profile interface {
 	COMObject
 	SetPreferredColorScheme(scheme int32) error
+	AsProfile2() (Profile2, error)
+	AsProfile7() (Profile7, error)
 }
 
 // Settings is ICoreWebView2Settings.
@@ -353,4 +362,6 @@ type Sys interface {
 	GetDeviceCaps(hdc HDC, index int32) int32
 
 	OsVersion() OsVersion
+
+	HandlersSys
 }
