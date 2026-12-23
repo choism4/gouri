@@ -467,9 +467,13 @@ func TestCollectPathComponentsVerbatimRules(t *testing.T) {
 		{`\\?\D:\tree\allow\a.txt..`, `\\?\D:\tree\allow\a.txt..`},
 		{`\\?\D:\tree\allow\miss.. `, `\\?\D:\tree\allow\miss.. `},
 		{`\\?\D:\tree\allow\..double`, `\\?\D:\tree\allow\..double`},
-		// Forward slashes are NOT separators inside verbatim paths.
-		{`\\?\C:\a/b\..\c`, `\\?\C:\c`},
-		{`\\?\C:\a/..\b`, `\\?\C:\a/..\b`},
+		// Outer verbatim Components keeps '/' inside a Normal chunk, then
+		// PathBuf::_push (path.rs:1373) re-parses each chunk without a verbatim
+		// prefix so '/' splits inside the chunk and '..' collapses (confirmed on rustc 1.100.1).
+		{`\\?\C:\a/b\..\c`, `\\?\C:\a\c`},
+		{`\\?\C:\a/..\b`, `\\?\C:\b`},
+		{`\\?\D:\tree\allow/..\secret\key.pem`, `\\?\D:\tree\secret\key.pem`},
+		{`\\?\D:\tree\allow/sub\..\a.txt`, `\\?\D:\tree\allow\a.txt`},
 		// Verbatim UNC collapses Normal + ParentDir; stops at share root.
 		{`\\?\UNC\server\share\a\..\b`, `\\?\UNC\server\share\b`},
 		{`\\?\UNC\server\share\..`, `\\?\UNC\server\share\`},

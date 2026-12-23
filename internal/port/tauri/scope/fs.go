@@ -566,7 +566,9 @@ func escapedPatternWith(p, appendStr string, isWindows bool) (*glob.Pattern, err
 //
 // On Windows verbatim paths (\\?\..., \\?\X:, \\?\UNC\server\share — NOT \\.\
 // DeviceNS, NOT //?/, NOT plain X: or \\server\share):
-//   - Only '\' is a separator (forward slashes stay inside Normal components).
+//   - Outer Components splits on '\' only (is_verbatim_sep); PathBuf::_push
+//     (path.rs:1373) then re-parses each chunk via path.components() without a
+//     verbatim prefix, so '/' also splits inside a chunk and triggers '.'/'..'/RootDir.
 //   - '.' (CurDir) is removed.
 //   - '..' (ParentDir) pops the previous Normal component if present; otherwise
 //     it is dropped (never pushed).
@@ -614,19 +616,38 @@ func collectWindowsPathComponents(raw string) string {
 	}
 	prefix, isVerbatim, hasRoot, rest := splitWindowsPrefixVerbatim(raw)
 	if isVerbatim {
-		// In verbatim paths only '\' is a separator (is_verbatim_sep).
+		// Outer Components splits on '\' only (is_verbatim_sep), yielding each
+		// chunk as a Component::Normal; then PathBuf::_push (path.rs:1373)
+		// re-parses each chunk via path.components() without a verbatim prefix,
+		// so both '\' and '/' act as separators inside the chunk.
 		parts := strings.Split(rest, `\`)
 		var kept []string
-		for _, seg := range parts {
-			switch seg {
-			case "", ".":
+		for _, chunk := range parts {
+			if chunk == "" || chunk == "." {
 				continue
-			case "..":
+			}
+			if chunk == ".." {
 				if len(kept) > 0 {
 					kept = kept[:len(kept)-1]
 				}
-			default:
-				kept = append(kept, seg)
+				continue
+			}
+			if strings.HasPrefix(chunk, "/") {
+				// Inner Component::RootDir triggers buf.truncate(1); buf.push(RootDir).
+				kept = kept[:0]
+				hasRoot = true
+			}
+			for _, seg := range strings.Split(chunk, "/") {
+				switch seg {
+				case "", ".":
+					continue
+				case "..":
+					if len(kept) > 0 {
+						kept = kept[:len(kept)-1]
+					}
+				default:
+					kept = append(kept, seg)
+				}
 			}
 		}
 		var b strings.Builder
