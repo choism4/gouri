@@ -4,13 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
+	"mime"
 	stdhttp "net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -26,9 +31,15 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/protocol"
+	"github.com/choism4/gouri/pkg/runtime/windows"
 )
 
 func connected(t *testing.T, cfg core.Config, opts publicassets.Options) (map[string]rt.UriSchemeProtocolHandler, *tauri.Context, *tauri.AppManager) {
+	t.Helper()
+	h, c, a := connectedApp(t, cfg, opts)
+	return h, c, tauri.AdapterManagerForTest(a)
+}
+func connectedApp(t *testing.T, cfg core.Config, opts publicassets.Options) (map[string]rt.UriSchemeProtocolHandler, *tauri.Context, *tauri.App) {
 	t.Helper()
 	app, e := d.ConvertConfig(cfg, d.Settings{})
 	if e != nil {
@@ -58,7 +69,7 @@ func connected(t *testing.T, cfg core.Config, opts publicassets.Options) (map[st
 	if p.URL != "gouri://localhost/" {
 		t.Fatal(p.URL)
 	}
-	return p.UriSchemeProtocols, ctx, tauri.AdapterManagerForTest(a)
+	return p.UriSchemeProtocols, ctx, a
 }
 
 func request(t *testing.T, h rt.UriSchemeProtocolHandler, m, u string, headers map[string]string) http.Response[[]byte] {
@@ -272,5 +283,138 @@ func TestAdapterFirstPage(t *testing.T) {
 				t.Fatalf("registration %t, no first page %t, error %v", registered, w.NoFirstPage, e)
 			}
 		})
+	}
+}
+
+// desktopFiles reproduces the desktop fsAssetProvider with the macOS
+// extensionless route fallback. The response builder is the runtime's own.
+type desktopFiles struct{ fstest.MapFS }
+
+func (f desktopFiles) ServeAsset(name string) ([]byte, string, error) {
+	data, e := fs.ReadFile(f.MapFS, name)
+	if errors.Is(e, fs.ErrNotExist) && path.Ext(name) == "" {
+		data, e = fs.ReadFile(f.MapFS, "index.html")
+		return data, "text/html; charset=utf-8", e
+	}
+	return data, mime.TypeByExtension(path.Ext(name)), e
+}
+func TestAdapterConfiguredFiles(t *testing.T) {
+	guitest.Headless(t, "compare in-memory responses without a webview")
+	files := fstest.MapFS{"index.html": {Data: []byte("home")}, "plain": {Data: []byte("hello")}, ".unknown": {Data: []byte("world")}, "folder/index.html": {Data: []byte("nested")}}
+	cfg := core.Config{Assets: files}
+	cfg.App.Security.CSP = "default-src 'self'"
+	handlers, _, _ := connected(t, cfg, publicassets.Options{})
+	for _, name := range []string{"", "settings", "plain", ".unknown", "index.html", "missing.js"} {
+		for _, m := range []string{"GET", "HEAD"} {
+			for _, h := range []map[string]string{nil, {"Range": "bytes=0-2"}} {
+				u := "gouri://localhost/" + name
+				want := windows.BuildAssetResponseWithCSP(desktopFiles{files}, m, u, h, cfg.App.Security.CSP)
+				got := request(t, handlers["gouri"], m, u, h)
+				sameResponse(t, got, &protocol.SchemeResponse{StatusCode: want.StatusCode, Data: want.Body, Headers: want.Headers})
+			}
+		}
+	}
+	for name, code := range map[string]int{"folder": 200, "../bad": 400, "a%5Cb": 400} {
+		got := request(t, handlers["gouri"], "GET", "gouri://localhost/"+name, nil)
+		if int(got.Status.Uint16()) != code || code == 200 && string(got.Body) != "nested" {
+			t.Errorf("%s status %d", name, got.Status.Uint16())
+		}
+	}
+}
+
+type testParser struct{ called bool }
+
+func (p *testParser) Parse(s string) (string, error) { p.called = true; return s, nil }
+func TestAdapterHandlerOrder(t *testing.T) {
+	guitest.Headless(t, "check main-thread scheduling with pending handlers on a fake loop")
+	cfg := core.Config{Assets: fstest.MapFS{"index.html": {Data: []byte("other")}}}
+	cfg.App.Security.AssetProtocol = &core.AssetProtocolConfig{Enable: true, Scope: core.FsScopeConfig{Allow: []string{t.TempDir()}}}
+	parser := new(testParser)
+	custom := func(c context.Context, _, _ string, _ map[string]string, _ []byte) (int, map[string]string, []byte) {
+		if ipc.WindowLabelFromContext(c) != "owner" {
+			return 400, nil, nil
+		}
+		return 202, nil, []byte("custom")
+	}
+	opts := publicassets.Options{Scheme: "demo", Handler: custom, Provider: protocol.NewFSAssetProvider(fstest.MapFS{}), Extra: map[string]d.SchemeHandler{" GOURI ": custom, "asset": custom}, Parser: parser, RequestContext: func(view string) (context.Context, error) {
+		if view != "main" {
+			return nil, errors.New("view")
+		}
+		return ipc.WithWindowLabel(context.Background(), "owner"), nil
+	}}
+	handlers, _, _ := connected(t, cfg, opts)
+	if !parser.called {
+		t.Fatal("missing parser")
+	}
+	for _, name := range []string{"demo", "gouri", "asset"} {
+		req, err := http.BuildRequest(http.NewRequestBuilder().URI(name+"://localhost/"), []byte(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan bool, 1)
+		handlers[name]("main", req, func(r http.Response[[]byte]) { done <- r.Status.Uint16() == 202 && string(r.Body) == "custom" })
+		select {
+		case ok := <-done:
+			if !ok {
+				t.Fatal(name)
+			}
+		default:
+			t.Fatal("owner call did not run synchronously")
+		}
+	}
+	opts.Provider = nil
+	_, c, _ := connected(t, cfg, opts)
+	if c.Assets != nil {
+		t.Fatal("implicit assets installed beside explicit gouri handler")
+	}
+}
+
+func TestAdapterDevMode(t *testing.T) {
+	guitest.Headless(t, "only synthetic requests to a pending view")
+	hold := make(chan struct{})
+	defer close(hold)
+	entered := make(chan struct{}, 2)
+	h := func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
+		entered <- struct{}{}
+		<-hold
+		return 200, nil, nil
+	}
+	handlers, _, _ := connected(t, core.Config{}, publicassets.Options{DevMode: true, Handler: h})
+	for range 2 {
+		go handlers["gouri"]("main", http.NewRequest([]byte(nil)), func(http.Response[[]byte]) {})
+	}
+	for range 2 {
+		select {
+		case <-entered:
+		case <-time.After(2 * time.Second):
+			t.Fatal("requests did not run concurrently")
+		}
+	}
+}
+
+func TestAdapterOwnerQueue(t *testing.T) {
+	guitest.Headless(t, "the fake dispatches callbacks in a single loop turn")
+	var calls int // deliberately not protected by a lock, like a synchronous app handler
+	h := func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
+		calls++
+		return 200, nil, nil
+	}
+	handlers, _, a := connectedApp(t, core.Config{}, publicassets.Options{Handler: h})
+	var wg sync.WaitGroup
+	replies := make(chan struct{}, 8)
+	for range 8 {
+		wg.Go(func() {
+			handlers["gouri"]("main", http.NewRequest([]byte(nil)), func(http.Response[[]byte]) { replies <- struct{}{} })
+		})
+	}
+	wg.Wait()
+	if calls != 0 {
+		t.Fatal("handler ran off owner")
+	}
+	if e := a.RunIteration(func(*tauri.AppHandle, tauri.RunEvent) {}); e != nil {
+		t.Fatal(e)
+	}
+	if calls != 8 || len(replies) != 8 {
+		t.Fatalf("calls %d replies %d", calls, len(replies))
 	}
 }

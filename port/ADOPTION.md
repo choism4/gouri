@@ -235,6 +235,20 @@ and DisableGlobalBridge. Test the document-start decision again on navigation.
 
 ## Compatibility decisions and open questions
 
+For implicit `Config.Assets`, keep the macOS extensionless route fallback on
+all three desktops. Windows and Linux previously returned a missing-file
+response on these routes. A directory with its own index uses that index,
+as in Tauri. The public router still rejects invalid path components before
+lookup. Explicit handlers override implicit assets. Keep desktop binary MIME
+defaults for unknown dot files and extensionless files, and desktop headers
+on full and partial responses. Explicit providers retain their own metadata.
+
+Outside development mode the owner thread serializes public handlers. A
+stopped page load has no corresponding cancellation event in this runtime.
+Window shutdown still cancels the owner's request context. Step 8 connects
+`gouri://localhost/__ipc__/` and `/__ipc_res__/` before asset lookup.
+
+
 The [published desktop feature list](../README.md) promises zero-cgo builds, per-window
 and per-origin capabilities, automatic CSP, webview hooks on all three systems, cross-window
 events and desktop plugins. Treat those as release gates. The default dimensions and

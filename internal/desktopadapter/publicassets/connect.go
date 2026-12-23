@@ -6,8 +6,11 @@ package publicassets
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"maps"
+	"mime"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 
@@ -19,6 +22,7 @@ import (
 )
 
 type Options struct {
+	DevMode  bool
 	Scheme   string
 	Provider core.AssetProvider
 	Handler  desktopadapter.SchemeHandler
@@ -82,7 +86,7 @@ func adapt(f route) desktopadapter.SchemeHandler {
 }
 
 func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes, error) {
-	s := desktopadapter.Schemes{Handlers: map[string]desktopadapter.SchemeHandler{}, Parser: o.Parser, RequestContext: o.RequestContext}
+	s := desktopadapter.Schemes{DevMode: o.DevMode, Handlers: map[string]desktopadapter.SchemeHandler{}, Parser: o.Parser, RequestContext: o.RequestContext}
 	s.Asset = func(scope interface{ IsAllowed(string) bool }) desktopadapter.SchemeHandler {
 		return adapt(protocol.NewAssetHandler(scope).WithRangeConfig(o.Range).Handle)
 	}
@@ -93,8 +97,13 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 	}
 	opts = append(opts, protocol.WithRangeConfig(o.Range))
 	var configured core.AssetProvider
-	if app.Assets != nil {
-		configured = protocol.NewFSAssetProvider(app.Assets)
+	if app.Assets != nil && !(name == "gouri" && o.Handler != nil) {
+		configured = configuredFiles{protocol.NewFSAssetProvider(app.Assets, protocol.WithSPAFallback(true))}
+		for k := range o.Extra {
+			if strings.EqualFold(strings.TrimSpace(k), "gouri") {
+				configured = nil
+			}
+		}
 	}
 	p := o.Provider
 	if p == nil && name == "gouri" {
@@ -112,19 +121,25 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 	if o.Handler != nil {
 		s.Handlers[name] = o.Handler
 	} else if o.hasPrimary() || (name == "gouri" && configured != nil) {
-		s.Handlers[name] = adapt(r.Handle)
+		if len(o.RouterOptions) == 0 {
+			s.Handlers[name] = routerHandler(r)
+		} else {
+			s.Handlers[name] = adapt(r.Handle)
+		}
 	}
 	if name != "gouri" && configured != nil {
-		s.Handlers["gouri"] = adapt(protocol.NewRouter(append(opts, protocol.WithAssetProvider(configured))...).Handle)
+		s.Handlers["gouri"] = routerHandler(protocol.NewRouter(append(opts, protocol.WithAssetProvider(configured))...))
 	}
 	if provider, ok := r.Assets().(core.FSAssetProvider); ok {
 		s.Static = provider
-		if f, ok := provider.(*protocol.FSAssetProvider); ok {
+		if f, ok := provider.(configuredFiles); ok {
+			s.Static = exactFS{f.FSAssetProvider}
+		} else if f, ok := provider.(*protocol.FSAssetProvider); ok {
 			s.Static = exactFS{f}
 		}
 	} else if o.Provider == nil && r.Assets() == nil {
 		if configured != nil {
-			s.Static = exactFS{configured.(*protocol.FSAssetProvider)}
+			s.Static = exactFS{configured.(configuredFiles).FSAssetProvider}
 		}
 	}
 	for k, v := range o.Extra {
@@ -142,4 +157,43 @@ type exactFS struct{ *protocol.FSAssetProvider }
 
 func (f exactFS) ServeAsset(key string) ([]byte, string, error) {
 	return f.FSAssetProvider.ServeAsset((&url.URL{Path: key}).EscapedPath())
+}
+
+// configuredFiles applies desktop defaults only to Config.Assets. Explicit
+// providers keep complete control of their own MIME and cache metadata.
+type configuredFiles struct{ *protocol.FSAssetProvider }
+
+func (f configuredFiles) ServeAsset(name string) ([]byte, string, error) {
+	key := (&url.URL{Path: name}).EscapedPath()
+	body, typ, err := f.FSAssetProvider.ServeAsset(key)
+	if err == nil {
+		if info, e := fs.Stat(f.FS(), name); e == nil && info.Mode().IsRegular() {
+			ext := path.Ext(name)
+			if ext == "" || (strings.HasPrefix(path.Base(name), ".") && mime.TypeByExtension(ext) == "") {
+				typ = "application/octet-stream"
+			}
+		}
+	}
+	return body, typ, err
+}
+
+func routerHandler(r *protocol.Router) desktopadapter.SchemeHandler {
+	h := adapt(r.Handle)
+	if _, ok := r.Assets().(configuredFiles); !ok {
+		return h
+	}
+	return func(c context.Context, m, u string, fields map[string]string, b []byte) (int, map[string]string, []byte) {
+		status, headers, data := h(c, m, u, fields, b)
+		// Only the implicit desktop provider uses this header set.
+		if status == 404 {
+			delete(headers, "Cache-Control")
+		}
+		if status == 200 || status == 206 {
+			delete(headers, "X-Content-Type-Options")
+			if status == 206 {
+				delete(headers, "Content-Security-Policy")
+			}
+		}
+		return status, headers, data
+	}
 }

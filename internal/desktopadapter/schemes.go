@@ -23,6 +23,7 @@ type SchemeHandler func(context.Context, string, string, map[string]string, []by
 // Schemes is one connection for Options.Connect. Public routing is supplied
 // by publicassets so desktopadapter does not import a native runtime.
 type Schemes struct {
+	DevMode  bool
 	Handlers map[string]SchemeHandler
 	Static   core.FSAssetProvider
 	Parser   scope.PathParser
@@ -59,7 +60,15 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 	}
 	for _, name := range slices.Sorted(maps.Keys(handlers)) {
 		var err error
-		b, err = b.RegisterURISchemeProtocol(name, AdaptScheme(handlers[name], s.RequestContext))
+		handler := handlers[name]
+		if s.DevMode {
+			b, err = b.RegisterURISchemeProtocol(name, AdaptScheme(handler, s.RequestContext))
+		} else {
+			b, err = b.RegisterAsynchronousURISchemeProtocol(name, func(owner tauri.URISchemeContext, r http.Request[[]byte], reply tauri.URISchemeResponder) {
+				dispatch := adaptScheme(handler, s.RequestContext, owner.AppHandle().RunOnMainThread)
+				dispatch(owner.WebviewLabel(), r, func(res http.Response[[]byte]) { _ = reply.Respond(res) })
+			})
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -86,6 +95,11 @@ func validScheme(s string) bool {
 // AdaptScheme binds the view identity before handing work to a goroutine.
 // A failed handler still completes the native request exactly once.
 func AdaptScheme(h SchemeHandler, lookup func(string) (context.Context, error)) rt.UriSchemeProtocolHandler {
+	return adaptScheme(h, lookup, func(f func()) error { go f(); return nil })
+}
+
+// Bind before scheduling, and check again when the owner receives the task.
+func adaptScheme(h SchemeHandler, lookup func(string) (context.Context, error), schedule func(func()) error) rt.UriSchemeProtocolHandler {
 	return func(label string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
 		ctx := requestContext(label, lookup)
 		if ctx == nil || ctx.Err() != nil {
@@ -102,9 +116,13 @@ func AdaptScheme(h SchemeHandler, lookup func(string) (context.Context, error)) 
 			headers[name] = string(v.Value.Bytes())
 		}
 		method, uri, data := r.Method.String(), r.URI.String(), slices.Clone(r.Body)
-		go func() {
+		run := func() {
 			out := failure(500)
 			defer func() { _ = recover(); reply(out) }()
+			if ctx.Err() != nil {
+				out = failure(403)
+				return
+			}
 			status, fields, body := h(ctx, method, uri, headers, data)
 			if ctx.Err() != nil {
 				out = failure(403)
@@ -120,7 +138,10 @@ func AdaptScheme(h SchemeHandler, lookup func(string) (context.Context, error)) 
 			if res, err := http.BuildResponse(b, slices.Clone(body)); err == nil {
 				out = res
 			}
-		}()
+		}
+		if err := schedule(run); err != nil {
+			reply(failure(500))
+		}
 	}
 }
 
