@@ -50,4 +50,5 @@ cat results/recreation.log
 grep -qx released-ok results/recreation.log
 test "$(grep -cx thread-ok results/recreation.log)" = 6
 test "$(grep -cx panic-ok results/recreation.log)" = 6
-test "$(grep -cx resume results/recreation.log)" = 5
+test "$(grep -cx resume results/recreation.log)" = 6
+test "$(grep -cx concurrent-destroy-ok results/recreation.log)" = 1

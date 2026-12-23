@@ -45,6 +45,7 @@ ENTRY(onWindowFocusChanged)(JNIEnv *e, jclass c, jobject a, jboolean focus) {
 EMPTY(testPanic)
 EMPTY(testReleased)
 OBJECT(testThread)
+OBJECT(testCreate)
 static void *worker(void *vm) { return (void *)(intptr_t)ExerciseWorker(vm); }
 int exerciseThread(JavaVM *vm) {
     pthread_t thread;

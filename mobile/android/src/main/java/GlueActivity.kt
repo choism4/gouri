@@ -8,6 +8,8 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 object Rust {
     init { System.loadLibrary("probe") }
@@ -22,6 +24,7 @@ object Rust {
     @JvmStatic external fun onLowMemory()
     @JvmStatic external fun onNewIntent(intent: Intent)
     @JvmStatic external fun testThread(activity: GlueActivity)
+    @JvmStatic external fun testCreate(activity: GlueActivity)
     @JvmStatic external fun testPanic()
     @JvmStatic external fun testReleased()
 }
@@ -42,6 +45,7 @@ open class GlueActivity : Activity() {
         state.putInt("__wryActivityId", id)
     }
 
+    open fun setupForTest(): Int = id
     fun getAppClass(name: String): Class<*> = Class.forName(name)
     fun startActivity(cls: Class<*>): Int {
         val next = kotlin.random.Random.nextInt()
@@ -66,6 +70,16 @@ open class GlueActivity : Activity() {
 class ExerciseActivity : GlueActivity() {
     private var round = 0
     private var started = false
+    private val returned = CountDownLatch(1)
+    // Called by the JNI worker after CreateActivity returns. Read the
+    // registration immediately, then await lifecycle callbacks off the UI thread.
+    fun finishChildForTest(): Int {
+        val child = checkNotNull(ChildActivity.registered)
+        check(child.resumed.await(10, TimeUnit.SECONDS))
+        runOnUiThread { child.finish() }
+        check(child.destroyed.await(10, TimeUnit.SECONDS))
+        return child.id
+    }
     fun throwForTest(): Int = throw IllegalArgumentException("expected")
 
     override fun onCreate(state: Bundle?) {
@@ -80,7 +94,10 @@ class ExerciseActivity : GlueActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (started) return
+        if (started) {
+            returned.countDown()
+            return
+        }
         started = true
         Thread {
             Rust.testThread(this)
@@ -91,6 +108,10 @@ class ExerciseActivity : GlueActivity() {
                 check(e.message == "Go callback panic")
                 Log.i("A1", "panic-ok")
             }
+            if (round == 5) {
+                Rust.testCreate(this)
+                check(returned.await(10, TimeUnit.SECONDS))
+            }
             runOnUiThread { if (round < 5) recreate() else finish() }
         }.start()
     }
@@ -98,5 +119,31 @@ class ExerciseActivity : GlueActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (isFinishing) Rust.testReleased()
+    }
+}
+
+// A minimal activity registration in place of the future wry proxy.
+class ChildActivity : GlueActivity() {
+    companion object {
+        @Volatile var registered: ChildActivity? = null
+    }
+    val resumed = CountDownLatch(1)
+    val destroyed = CountDownLatch(1)
+
+    override fun setupForTest(): Int {
+        check(registered == null)
+        registered = this
+        return id
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed.countDown()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        registered = null
+        destroyed.countDown()
     }
 }

@@ -36,7 +36,8 @@ type Hooks interface {
 
 type AndroidContext struct {
 	Name              string
-	WindowCreated     bool
+	WindowCreated     bool // tao always inserts false and never sets it
+	setupDone         bool
 	activity, manager Ref
 	resumed           bool
 }
@@ -74,17 +75,25 @@ func (g *Glue) OnCreate(e Env, id ActivityID, name string, app, activity, manage
 	}
 	g.mu.Lock()
 	old := g.contexts[id]
-	g.contexts[id] = AndroidContext{Name: name, activity: owned[0], manager: owned[1], resumed: old.resumed, WindowCreated: old.WindowCreated}
+	g.contexts[id] = AndroidContext{Name: name, activity: owned[0], manager: owned[1], resumed: old.resumed}
 	owned = owned[2:]
 	if g.application == 0 {
 		g.application = owned[0]
 		owned = nil
 	}
-	ready := g.pending[id]
-	delete(g.pending, id)
 	g.mu.Unlock()
 	old.release(e)
 	g.hooks.Setup(id, activity)
+	// Android serializes lifecycle calls on the UI thread. Workers can arrive
+	// before, during or after Setup. Publish completion and take the waiter
+	// in the same critical section used to register it.
+	g.mu.Lock()
+	c := g.contexts[id]
+	c.setupDone = true
+	g.contexts[id] = c
+	ready := g.pending[id]
+	delete(g.pending, id)
+	g.mu.Unlock()
 	if ready != nil {
 		close(ready)
 	}
@@ -130,20 +139,15 @@ func (g *Glue) OnLowMemory()           { g.hooks.Lifecycle(0, "low-memory") }
 func (g *Glue) OnNewIntent(intent Ref) { g.hooks.Intent(intent) }
 
 func (g *Glue) OnDestroy(e Env, id ActivityID, changing bool) {
+	if changing {
+		return
+	}
+	g.hooks.Lifecycle(id, "destroy")
 	g.mu.Lock()
 	c := g.contexts[id]
-	if changing && c.activity != 0 {
-		saved := c
-		saved.activity, saved.manager = 0, 0
-		g.contexts[id] = saved
-	} else {
-		delete(g.contexts, id)
-	}
+	delete(g.contexts, id)
 	g.mu.Unlock()
 	c.release(e)
-	if !changing {
-		g.hooks.Lifecycle(id, "destroy")
-	}
 }
 
 func (g *Glue) firstContext(unused bool) (ActivityID, AndroidContext, bool) {
@@ -161,14 +165,6 @@ func (g *Glue) firstContext(unused bool) (ActivityID, AndroidContext, bool) {
 func (g *Glue) MainAndroidContext() (ActivityID, AndroidContext, bool) { return g.firstContext(false) }
 func (g *Glue) NextAvailableActivity() (ActivityID, AndroidContext, bool) {
 	return g.firstContext(true)
-}
-func (g *Glue) MarkWindowCreated(id ActivityID) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if c, ok := g.contexts[id]; ok {
-		c.WindowCreated = true
-		g.contexts[id] = c
-	}
 }
 func (g *Glue) ActivityWindowManager(e Env, id ActivityID) (Ref, error) {
 	g.mu.Lock()
@@ -203,7 +199,7 @@ func (g *Glue) CreateActivity(e Env, parent ActivityID, name string) (ActivityID
 	}
 	ready := make(chan struct{})
 	g.mu.Lock()
-	if g.contexts[id].activity != 0 {
+	if g.contexts[id].setupDone {
 		g.mu.Unlock()
 		return id, nil
 	}

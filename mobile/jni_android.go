@@ -175,9 +175,23 @@ func logLine(tag, line string) {
 // Fixture hooks. A2 supplies the real looper and intent handler.
 type hooks struct{}
 
-func (hooks) First()                    {}
-func (hooks) Setup(a.ActivityID, a.Ref) {}
-func (hooks) Intent(a.Ref)              {}
+func (hooks) First() {}
+func (hooks) Setup(id a.ActivityID, activity a.Ref) {
+	err := withEnv(javaVM.Load(), func(e env, attached bool) error {
+		got, err := e.integer(activity, "setupForTest", "()I", 0)
+		if err != nil {
+			return err
+		}
+		if attached || got != id {
+			return errors.New("wrong setup thread or ID")
+		}
+		return nil
+	})
+	if err != nil {
+		panic(err)
+	}
+}
+func (hooks) Intent(a.Ref) {}
 func (hooks) Lifecycle(_ a.ActivityID, kind string) {
 	if kind == "resume" || kind == "pause" {
 		logLine("Probe", kind)
@@ -214,6 +228,8 @@ func (e env) dispatch(op string, r a.Ref, focus bool) error {
 		return err
 	}
 	switch op {
+	case "testCreate":
+		return e.testCreate(id, r)
 	case "onCreate":
 		return e.create(id, r)
 	case "onStart":
@@ -332,5 +348,44 @@ func (e env) testThread(r a.Ref) error {
 		return errors.New("native thread failed")
 	}
 	logLine("A1", "thread-ok")
+	return nil
+}
+
+// Hold a local copy across final destroy on the UI thread. The parent's
+// manager must also remain available throughout the child's lifetime.
+func (e env) testCreate(parent a.ActivityID, r a.Ref) error {
+	child, err := glue.CreateActivity(e, parent, "ChildActivity")
+	if err != nil {
+		return err
+	}
+	if _, err := glue.ActivityWindowManager(e, parent); err != nil {
+		return err
+	}
+	manager, err := glue.ActivityWindowManager(e, child)
+	if err != nil {
+		return err
+	}
+	before, err := e.integer(manager, "hashCode", "()I", 0)
+	if err != nil {
+		return err
+	}
+	got, err := e.integer(r, "finishChildForTest", "()I", 0)
+	if err != nil {
+		return err
+	}
+	if got != child || globals.Load() != 3 {
+		return errors.New("wrong child ID or global count after destroy")
+	}
+	if _, err := glue.ActivityWindowManager(e, child); err == nil {
+		return errors.New("child still registered")
+	}
+	after, err := e.integer(manager, "hashCode", "()I", 0)
+	if err != nil {
+		return err
+	}
+	if before != after {
+		return errors.New("local manager changed during destroy")
+	}
+	logLine("A1", "concurrent-destroy-ok")
 	return nil
 }

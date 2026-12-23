@@ -53,7 +53,7 @@ func TestResumeAndRecreation(t *testing.T) {
 	g.OnFirstActivityCreate()
 	g.OnFirstActivityCreate()
 	for n := 0; n < 100; n++ {
-		if err := g.OnCreate(f, 1, "main", Ref(100+n), 2, 3, 0); err != nil {
+		if err := g.OnCreate(f, 1, "main", Ref(100+n), Ref(200+n), Ref(300+n), 0); err != nil {
 			t.Fatal(err)
 		}
 		if len(f.live) != 3 {
@@ -68,7 +68,11 @@ func TestResumeAndRecreation(t *testing.T) {
 		}
 		g.OnPause(1)
 		g.OnDestroy(f, 1, n != 99)
-		if _, err := g.MainWindowManager(f); err == nil || len(f.live) != 1 {
+		if n != 99 {
+			if got, err := g.MainWindowManager(f); err != nil || got != Ref(300+n) || len(f.live) != 3 {
+				t.Fatal("lost rotating activity", got, err, f.live)
+			}
+		} else if _, err := g.MainWindowManager(f); err == nil || len(f.live) != 1 {
 			t.Fatal("retained dead activity")
 		}
 	}
@@ -95,7 +99,6 @@ func TestRollbackAndReentrantCreate(t *testing.T) {
 	if err := g.OnCreate(f, 1, "main", 1, 2, 3, 9); err != nil {
 		t.Fatal(err)
 	}
-	g.MarkWindowCreated(1)
 	f.launch = func() {
 		if err := g.OnCreate(f, 2, "Next", 4, 5, 6, 0); err != nil {
 			t.Fatal(err)
@@ -104,7 +107,7 @@ func TestRollbackAndReentrantCreate(t *testing.T) {
 	if id, err := g.CreateActivity(f, 1, "Next"); err != nil || id != 2 {
 		t.Fatal(id, err)
 	}
-	if id, _, ok := g.NextAvailableActivity(); !ok || id != 2 {
+	if id, _, ok := g.NextAvailableActivity(); !ok || id != 1 {
 		t.Fatal(id)
 	}
 	if id, _, ok := g.MainAndroidContext(); !ok || id != 1 {
