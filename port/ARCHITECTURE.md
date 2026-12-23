@@ -259,6 +259,9 @@ generic operations. Registry snapshots copy maps, retaining the same handle poin
 Never hold a registry lock while entering a dispatcher, plugin, script or user closure.
 Use pointer identity when checking if a webview is still registered after label reuse.
 
+Judge a request by the committed address of the sending webview. A started navigation
+does not change that address. Refuse a direct request missing Origin or the invoke key.
+
 App owns the main-thread Runtime. AppHandle.RuntimeType supplies the associated constructors
 of R and AppHandle.RuntimeHandle supplies the cross-thread operations described above.
 Window construction calls AppManager.PrepareWindow on the pending value, then

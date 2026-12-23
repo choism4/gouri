@@ -11,6 +11,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
@@ -21,11 +22,15 @@ func (e MissingSliceError) Error() string {
 }
 
 type Context struct {
-	Config       tauriutils.Config
-	PackageInfo  tauriutils.PackageInfo
-	ConfigParent *string
-	Authority    *ipc.RuntimeAuthority
-	Pattern      Pattern
+	Config        tauriutils.Config
+	PackageInfo   tauriutils.PackageInfo
+	ConfigParent  *string
+	Authority     *ipc.RuntimeAuthority
+	Pattern       Pattern
+	Dev           bool
+	DefaultIcon   *rt.Icon
+	GlobalScripts []string
+	SetupAssets   func(*App) error
 }
 type Manager interface {
 	manager() *AppManager
@@ -81,10 +86,26 @@ func (r managerRef) Once(name string, cb func(event.Event)) (event.EventId, erro
 func (r managerRef) Unlisten(id event.EventId)           { r.manager().listeners.Unlisten(id) }
 func (r managerRef) Emit(name string, payload any) error { return r.EmitFilter(name, payload, nil) }
 func (r managerRef) EmitTo(target event.EventTarget, name string, payload any) error {
-	return MissingSliceError{"manager/mod.rs emit_to"}
+	if target.Kind == event.TargetAny {
+		return r.Emit(name, payload)
+	}
+	return r.EmitFilter(name, payload, func(c event.EventTarget) bool {
+		if target.Kind == event.TargetApp || c.Kind == event.TargetApp || c.Kind == event.TargetAny {
+			return target == c
+		}
+		return target.Label == c.Label && (target.Kind == event.TargetAnyLabel || c.Kind == event.TargetAnyLabel || target.Kind == c.Kind)
+	})
 }
 func (r managerRef) EmitFilter(name string, payload any, filter func(event.EventTarget) bool) error {
-	return MissingSliceError{"manager/mod.rs emit_filter"}
+	n, err := event.NewEventName(name)
+	if err != nil {
+		return err
+	}
+	args, err := event.NewEmitArgs(n, payload)
+	if err != nil {
+		return err
+	}
+	return r.manager().emit(args, filter)
 }
 
 var (
