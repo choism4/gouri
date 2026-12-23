@@ -383,6 +383,23 @@ func compareLayoutsAndMessages(t *testing.T, layoutPath, msgPath string) (layout
 		stub.hkl = l.hkl
 		cache := NewLayoutCache()
 		_, goLayout := cache.GetCurrentLayout()
+		// Same-layout reuse: second lookup without Clear returns the exact cached entry.
+		_, goLayoutReuse := cache.GetCurrentLayout()
+		if goLayoutReuse != goLayout {
+			diffs++
+			t.Errorf("LAYOUT_REUSE %s: expected same cached pointer on second GetCurrentLayout", klid)
+		}
+		var deadCount, ligCount int
+		for _, u := range l.uni {
+			if u.len1 < 0 {
+				deadCount++
+			} else if u.len1 > 1 {
+				ligCount++
+			}
+		}
+		if deadCount > 0 || ligCount > 0 {
+			t.Logf("layout %s: %d dead-key UNI entries, %d multi-unit ligature UNI entries", klid, deadCount, ligCount)
+		}
 		layoutRows++
 		if goLayout.HasAltGraph != l.hasAltG {
 			diffs++

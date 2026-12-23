@@ -39,10 +39,21 @@ fn main() {
     }
     fs::write(out_dir.join("tao_paths.rs"), generated).expect("write tao_paths.rs");
 
-    // Emit one #[path = ...] module shim per file so upstream sources stay unedited.
-    for (name, path) in &files {
-        let escaped = strip_verbatim(path);
-        let shim = format!("#[path = {:?}]\nmod inner;\npub use inner::*;\n", escaped);
-        fs::write(out_dir.join(name), shim).expect("write shim");
-    }
+    // Emit root_keyboard.rs shim and a sibling platform_mods.rs so that
+    // keyboard_layout.rs's `use super::keyboard::ExScancode;` resolves directly
+    // against unedited upstream sources.
+    let root_kb = strip_verbatim(&files[0].1);
+    fs::write(
+        out_dir.join("root_keyboard.rs"),
+        format!("#[path = {:?}]\nmod inner;\npub use inner::*;\n", root_kb),
+    )
+    .expect("write root_keyboard.rs");
+
+    let platform_mods = format!(
+        "#[path = {:?}]\npub mod keycode;\n#[path = {:?}]\npub mod keyboard_layout;\n#[path = {:?}]\npub mod keyboard;\n",
+        strip_verbatim(&files[1].1),
+        strip_verbatim(&files[2].1),
+        strip_verbatim(&files[3].1),
+    );
+    fs::write(out_dir.join("platform_mods.rs"), platform_mods).expect("write platform_mods.rs");
 }

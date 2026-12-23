@@ -22,8 +22,8 @@ use windows::{
             Input::KeyboardAndMouse::{
                 ActivateKeyboardLayout, GetAsyncKeyState, GetKeyState, GetKeyboardLayout,
                 GetKeyboardLayoutList, GetKeyboardState, LoadKeyboardLayoutW, MapVirtualKeyExW,
-                SetKeyboardState, ToUnicodeEx, UnloadKeyboardLayout, HKL,
-                KEYBOARD_LAYOUT_FLAGS, MAPVK_VK_TO_VSC_EX, MAPVK_VSC_TO_VK_EX, VIRTUAL_KEY,
+                SetKeyboardState, ToUnicodeEx, UnloadKeyboardLayout, ACTIVATE_KEYBOARD_LAYOUT_FLAGS,
+                HKL, MAPVK_VK_TO_VSC_EX, MAPVK_VSC_TO_VK_EX, VIRTUAL_KEY,
                 VK_ADD, VK_CAPITAL, VK_CONTROL, VK_DECIMAL, VK_DIVIDE, VK_F4, VK_LCONTROL,
                 VK_LMENU, VK_LSHIFT, VK_MENU, VK_MULTIPLY, VK_NUMLOCK, VK_NUMPAD0, VK_NUMPAD1,
                 VK_NUMPAD2, VK_NUMPAD3, VK_NUMPAD4, VK_NUMPAD5, VK_NUMPAD6, VK_NUMPAD7,
@@ -68,7 +68,7 @@ mod event {
 }
 
 #[path = ""]
-mod generated_keyboard {
+pub mod generated_keyboard {
     include!(concat!(env!("OUT_DIR"), "/root_keyboard.rs"));
 }
 pub use generated_keyboard as keyboard;
@@ -93,20 +93,7 @@ mod platform_impl {
             }
         }
 
-        #[path = ""]
-        pub mod keycode {
-            include!(concat!(env!("OUT_DIR"), "/win_keycode.rs"));
-        }
-
-        #[path = ""]
-        pub mod keyboard_layout {
-            include!(concat!(env!("OUT_DIR"), "/win_keyboard_layout.rs"));
-        }
-
-        #[path = ""]
-        pub mod keyboard {
-            include!(concat!(env!("OUT_DIR"), "/win_keyboard.rs"));
-        }
+        include!(concat!(env!("OUT_DIR"), "/platform_mods.rs"));
     }
 
     pub use self::platform::keycode::{keycode_from_scancode, keycode_to_scancode};
@@ -185,7 +172,7 @@ impl LoadedLayouts {
         let wide: Vec<u16> = klid.encode_utf16().chain(std::iter::once(0)).collect();
         // KLF_NOTELLSHELL = 0x00000080: avoid notifying shell / global activation.
         const KLF_NOTELLSHELL: u32 = 0x0000_0080;
-        let hkl = unsafe { LoadKeyboardLayoutW(PCWSTR(wide.as_ptr()), KEYBOARD_LAYOUT_FLAGS(KLF_NOTELLSHELL)) }.ok()?;
+        let hkl = unsafe { LoadKeyboardLayoutW(PCWSTR(wide.as_ptr()), ACTIVATE_KEYBOARD_LAYOUT_FLAGS(KLF_NOTELLSHELL)) }.ok()?;
         if hkl.0.is_null() {
             return None;
         }
@@ -199,7 +186,7 @@ impl LoadedLayouts {
 impl Drop for LoadedLayouts {
     fn drop(&mut self) {
         unsafe {
-            let _ = ActivateKeyboardLayout(self.original, KEYBOARD_LAYOUT_FLAGS(0));
+            let _ = ActivateKeyboardLayout(self.original, ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0));
             for hkl in self.loaded_to_unload.drain(..) {
                 if hkl.0 != self.original.0 {
                     let _ = UnloadKeyboardLayout(hkl);
@@ -321,7 +308,7 @@ fn run_layout_mode(out_path: &PathBuf) {
             continue;
         };
         unsafe {
-            let _ = ActivateKeyboardLayout(hkl, KEYBOARD_LAYOUT_FLAGS(0));
+            let _ = ActivateKeyboardLayout(hkl, ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0));
         }
         let hkl_val = hkl.0 as usize;
 
@@ -343,6 +330,8 @@ fn run_layout_mode(out_path: &PathBuf) {
         }
 
         // Record raw ToUnicodeEx responses for every modifier (0..15) and mapped VK (plus numpad VKs).
+        let mut dead_uni_count = 0usize;
+        let mut ligature_uni_count = 0usize;
         let mut ks = [0u8; 256];
         for mod_bits in 0u8..16 {
             let mods = WindowsModifiers::from_bits_truncate(mod_bits);
@@ -355,6 +344,7 @@ fn run_layout_mode(out_path: &PathBuf) {
                 let mut buf = [0u16; 8];
                 let len1 = unsafe { ToUnicodeEx(vk as u32, sc, &ks, &mut buf, 0, Some(hkl)) };
                 if len1 < 0 {
+                    dead_uni_count += 1;
                     let mut buf2 = [0u16; 8];
                     let len2 = unsafe { ToUnicodeEx(vk as u32, sc, &ks, &mut buf2, 0, Some(hkl)) };
                     let h = if len2 > 0 {
@@ -370,6 +360,9 @@ fn run_layout_mode(out_path: &PathBuf) {
                     }
                     writeln!(w, "UNI\t{klid}\t{mod_bits}\t{vk}\t{sc:#06x}\t{len1}\t{len2}\t{h}").unwrap();
                 } else {
+                    if len1 > 1 {
+                        ligature_uni_count += 1;
+                    }
                     let h = if len1 > 0 {
                         hex_u16s(&buf[..(len1 as usize).min(buf.len())])
                     } else {
@@ -379,6 +372,7 @@ fn run_layout_mode(out_path: &PathBuf) {
                 }
             }
         }
+        writeln!(w, "LAYOUT_STATS\t{klid}\tdead={dead_uni_count}\tligature={ligature_uni_count}").unwrap();
 
         // Compute tao's own LayoutCache output for this real layout.
         // Drain any lingering dead key first before prepare_layout runs.
@@ -391,6 +385,11 @@ fn run_layout_mode(out_path: &PathBuf) {
         cache.layouts.clear();
         let (got_hkl, layout) = cache.get_current_layout();
         assert_eq!(got_hkl.0, hkl.0, "ActivateKeyboardLayout did not switch thread layout for {klid}");
+        let layout_ptr = layout as *const _;
+        let (got_hkl2, layout2) = cache.get_current_layout();
+        assert_eq!(got_hkl2.0, got_hkl.0, "same-layout reuse returned different HKL for {klid}");
+        assert_eq!(layout2 as *const _, layout_ptr, "same-layout reuse did not return cached entry for {klid}");
+        let (_, layout) = cache.get_current_layout();
         writeln!(w, "LAYOUT_META\t{name}\t{klid}\t{hkl_val:#x}\t{}", layout.has_alt_graph).unwrap();
 
         // Record keycode_to_scancode for key Korean/non-Korean difference.
@@ -653,6 +652,38 @@ fn build_sequences() -> Vec<Seq> {
         ],
     });
 
+    // 11. Extended grapheme clusters from PR 163 review: thumbs-up skin tone & a+ZWJ+b.
+    seqs.push(Seq {
+        id: "us_grapheme_emoji_and_zwj",
+        klid: "00000409",
+        kbd_state: [0; 256],
+        steps: vec![
+            MsgStep { msg: WM_KEYDOWN, wparam: b'A' as usize, lparam: make_lparam(0x1E, false, false, false).0 },
+            MsgStep { msg: WM_CHAR, wparam: 0xD83D, lparam: 0 },
+            MsgStep { msg: WM_CHAR, wparam: 0xDC4D, lparam: 0 },
+            MsgStep { msg: WM_CHAR, wparam: 0xD83C, lparam: 0 },
+            MsgStep { msg: WM_CHAR, wparam: 0xDFFD, lparam: 0 },
+            MsgStep { msg: WM_KEYDOWN, wparam: b'A' as usize, lparam: make_lparam(0x1E, false, false, false).0 },
+            MsgStep { msg: WM_CHAR, wparam: b'a' as usize, lparam: 0 },
+            MsgStep { msg: WM_CHAR, wparam: 0x200D, lparam: 0 },
+            MsgStep { msg: WM_CHAR, wparam: b'b' as usize, lparam: 0 },
+        ],
+    });
+
+    // 12. System key messages (normal WM_SYSKEYDOWN, WM_SYSCHAR, WM_SYSDEADCHAR, WM_SYSKEYUP).
+    seqs.push(Seq {
+        id: "de_syskey_sequence",
+        klid: "00000407",
+        kbd_state: alt_down,
+        steps: vec![
+            MsgStep { msg: WM_SYSKEYDOWN, wparam: b'A' as usize, lparam: make_lparam(0x1E, false, false, false).0 },
+            MsgStep { msg: WM_SYSCHAR, wparam: b'a' as usize, lparam: 0 },
+            MsgStep { msg: WM_SYSKEYUP, wparam: b'A' as usize, lparam: make_lparam(0x1E, false, true, true).0 },
+            MsgStep { msg: WM_SYSKEYDOWN, wparam: VK_OEM_3.0 as usize, lparam: make_lparam(0x29, false, false, false).0 },
+            MsgStep { msg: WM_SYSDEADCHAR, wparam: '^' as usize, lparam: 0 },
+        ],
+    });
+
     seqs
 }
 
@@ -669,7 +700,7 @@ fn run_messages_mode(out_path: &PathBuf) {
             continue;
         };
         unsafe {
-            let _ = ActivateKeyboardLayout(hkl, KEYBOARD_LAYOUT_FLAGS(0));
+            let _ = ActivateKeyboardLayout(hkl, ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0));
             let _ = SetKeyboardState(&seq.kbd_state);
             // Clear any queued messages from prior sequence.
             let mut drain = MSG::default();
