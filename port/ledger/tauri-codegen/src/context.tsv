@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+47	macos,windows,linux,ios,android	fn	inject_script_hashes	8eaade6b2646	translated	unit		internal/port/tauricodegen/context.go#injectScriptHashes	not called by runtime yet
+68	macos,windows,linux,ios,android	fn	map_core_assets	79e2e59f95c6	translated	unit		internal/port/tauricodegen/context.go#mapCoreAssets	not called by runtime yet
+94	macos,windows,linux,ios,android	fn	map_isolation	7117b57d84c5	translated	unit		internal/port/tauricodegen/context.go#mapIsolation	not called by runtime yet
+134	macos,windows,linux,ios,android	fn	context_codegen	0984ec986528	translated	unit		internal/port/tauricodegen/context.go#GenerateContext	not called by runtime yet; Config is an interface pending PR 191, returns errors instead of panicking, omits Mach-O embed_plist linking
+458	macos,windows,linux,ios,android	fn	context_codegen::inner	cc01765dd4e3	not-applicable	read			rust-analyzer compile-time and 8 MiB stack wrapper (tauri#14457); Go goroutine stacks grow dynamically
+462	macos,windows,linux,ios,android	handler	context_codegen::inner::spawn	b4478ad3eb1a	not-applicable	read			8 MiB thread spawn wrapper for context_codegen (tauri#14457); Go goroutine stacks grow dynamically
+479	macos,windows,linux,ios,android	fn	find_icon	823cad81ad09	translated	unit		internal/port/tauricodegen/context.go#findIcon	not called by runtime yet
