@@ -54,6 +54,7 @@ func newMainThread(t testing.TB) *mainThread {
 	m.wake = sync.NewCond(&m.mu)
 	id := make(chan string)
 	go func() {
+		runtime.LockOSThread() // native menus belong to a thread
 		id <- goroutineID()
 		defer close(m.gone)
 		m.mu.Lock()

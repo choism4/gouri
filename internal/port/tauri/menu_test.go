@@ -21,6 +21,7 @@ import (
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauri/resources"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
@@ -704,6 +705,28 @@ func TestNewRejectsInvalidInputWithoutPanicking(t *testing.T) {
 		if newItem(kind, `{"icon": {"rgba": [1, 2, 3], "width": 100, "height": 100}}`) == nil {
 			t.Error(kind, " takes an invalid icon")
 		}
+	}
+	s.end()
+}
+
+func TestMenuResourceNames(t *testing.T) {
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	a := newAllItems(t, s.app)
+	tray := need[*TrayIcon](t)(NewTrayIconBuilder().Build(s.app))
+	var got []string
+	for _, r := range []resources.Resource{a.menu, a.sub, a.item, a.check, a.icon, a.sep, tray} {
+		got = append(got, r.ResourceName())
+		r.Close()
+	}
+	want := []string{
+		"tauri::menu::Menu", "tauri::menu::Submenu", "tauri::menu::MenuItem", "tauri::menu::CheckMenuItem",
+		"tauri::menu::IconMenuItem", "tauri::menu::PredefinedMenuItem", "tauri::tray::TrayIcon",
+	}
+	if !slices.Equal(got, want) {
+		t.Error(got)
+	}
+	if NativeIconUserGuest.String() != "UserGuest" || NativeIcon(200).String() != "NativeIcon(200)" || ref(NativeIcon(200)).inner() != nil {
+		t.Error("the names of the native icons")
 	}
 	s.end()
 }

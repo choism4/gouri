@@ -105,8 +105,6 @@ type MenuEvent struct {
 	ID string `json:"id"`
 }
 
-func menuEventFrom(e muda.MenuEvent) MenuEvent { return MenuEvent{ID: e.Id.Value} }
-
 // menuSystem is what the target system adds to muda. The tests put their own into the state.
 type menuSystem interface {
 	muda.PlatformBackend
