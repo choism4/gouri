@@ -91,7 +91,16 @@ func (g RuntimeGuard) isOwn(page PageCall) bool { return g.isLocal(g.caller(page
 // application's own pages, and to other pages that a capability allows to
 // listen, as in Tauri. page is nil before the window shows one.
 func (g RuntimeGuard) MayReceiveEvents(page *PageCall) bool {
-	return page != nil && (g.isOwn(*page) || g.Authorize(*page, "plugin:event|listen") == nil)
+	const listen = "plugin:event|listen"
+	if page == nil || g.isOwn(*page) {
+		return page != nil
+	}
+	if g.Authorize(*page, listen) != nil {
+		return false
+	}
+	// A policy on the router must allow it as well.
+	reached, err := g.askRouter(*page, listen)
+	return !reached || err == nil
 }
 
 // Authorize decides whether the page may call cmd.

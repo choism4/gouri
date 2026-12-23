@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
+	"testing/fstest"
 
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -50,6 +52,8 @@ func TestNestedRouterUsesThePolicyOfTheOuterOne(t *testing.T) {
 		{"inner is stricter", nil, AllowAll(), removePolicy(t), map[string]bool{guardedCmd: true, ungranted: false, "redirect": false, "own_command": true}},
 		{"inner has the window disabled", nil, removePolicy(t), &IPCPolicy{DisableIPCWindows: []string{"main"}},
 			map[string]bool{guardedCmd: false, "own_command": false}},
+		{"outer is stricter than the runtime", AllowAll(), removePolicy(t), nil, map[string]bool{guardedCmd: true, ungranted: false, "redirect": false, "own_command": true}},
+		{"outer is stricter than runtime and inner", AllowAll(), removePolicy(t), AllowAll(), map[string]bool{guardedCmd: true, ungranted: false, "redirect": false, "own_command": true}},
 		{"runtime is stricter than outer", removePolicy(t), AllowAll(), nil, map[string]bool{guardedCmd: true, ungranted: false, "redirect": false}},
 	} {
 		for cmd, want := range tc.want {
@@ -79,6 +83,55 @@ func TestNestedRouterStillRefusesOtherSites(t *testing.T) {
 			_ = deliver(g, other, cmd)
 			if len(ran) > 0 {
 				t.Errorf("%s: %s ran for a page of another site", path, cmd)
+			}
+		}
+	}
+}
+
+// Two policies must both allow, and the limits of both apply.
+func TestTwoPoliciesKeepTheLimitsOfBoth(t *testing.T) {
+	limits := func(allow, deny string) *IPCPolicy {
+		p, err := ParseTauriCapabilitiesFS(fstest.MapFS{"c.json": {Data: []byte(
+			`{"identifier":"c","windows":["main"],"permissions":[{"identifier":"fs:allow-remove","allow":[` + allow + `],"deny":[` + deny + `]}]}`)}}, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	handwritten := &IPCPolicy{Rules: []CapabilityRule{{ID: "h", Windows: []string{"*"}, Local: true, AllowedCommands: []string{"*"}}}}
+	files := func() *IPCPolicy { return limits(`{"path":"$APPDATA/**"}`, `{"path":"$APPDATA/secret"}`) }
+	only := `allow [{"path":"$APPDATA/**"}] deny [{"path":"$APPDATA/secret"}]`
+	for _, tc := range []struct {
+		name            string
+		runtime, router *IPCPolicy
+		want            string
+	}{
+		{"runtime only", files(), nil, only},
+		{"router only", nil, files(), only},
+		{"router allows all", files(), AllowAll(), only},
+		{"runtime allows all", AllowAll(), files(), only},
+		{"handwritten router policy", files(), handwritten, only},
+		{"handwritten runtime policy", handwritten, files(), only},
+		{"the same files twice", files(), files(), `allow [{"path":"$APPDATA/**"}] deny [{"path":"$APPDATA/secret"} {"path":"$APPDATA/secret"}]`},
+		{"different files", limits(`{"path":"$HOME/a"},{"path":"$HOME/b"}`, ""), limits(`{ "path": "$HOME/b" },{"path":"$HOME/c"}`, `{"path":"$HOME/x"}`), `allow [{"path":"$HOME/b"}] deny [{"path":"$HOME/x"}]`},
+		{"one allows no path", files(), limits("", ""), `allow [] deny [{"path":"$APPDATA/secret"}]`},
+		{"no limits at all", AllowAll(), handwritten, "none"},
+	} {
+		got := "the command did not run"
+		r := NewRouter()
+		r.SetPolicy(tc.router)
+		r.Bind(guardedCmd, func(ctx context.Context, _ json.RawMessage) (any, error) {
+			got = "none"
+			if scope, ok := CommandScopeFromContext(ctx); ok {
+				got = fmt.Sprintf("allow %s deny %s", scope.Allow, scope.Deny)
+			}
+			return nil, nil
+		})
+		for path, g := range handlerPaths(r) {
+			g.Policy = tc.runtime
+			_ = deliver(g, PageCall{Window: "main", Origin: ownPage, PageURL: ownPage + "/"}, guardedCmd)
+			if got != tc.want {
+				t.Errorf("%s, %s: %s, want %s", tc.name, path, got, tc.want)
 			}
 		}
 	}

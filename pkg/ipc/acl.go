@@ -44,6 +44,32 @@ func (s *CommandScope) clone() *CommandScope {
 	}
 }
 
+// intersect returns the limits of two policies together. Every deny entry
+// counts. An allow entry counts if both have it; the plugins alone know how to
+// compare two different entries, so a policy pair that shares none allows
+// nothing.
+func (s *CommandScope) intersect(o *CommandScope) *CommandScope {
+	entry := func(raw json.RawMessage) string {
+		var v any
+		if json.Unmarshal(raw, &v) != nil {
+			return string(raw)
+		}
+		b, _ := json.Marshal(v)
+		return string(b)
+	}
+	both := make(map[string]bool, len(o.Allow))
+	for _, raw := range o.Allow {
+		both[entry(raw)] = true
+	}
+	out := &CommandScope{Deny: append(append([]json.RawMessage(nil), s.Deny...), o.Deny...)}
+	for _, raw := range s.Allow {
+		if both[entry(raw)] {
+			out.Allow = append(out.Allow, raw)
+		}
+	}
+	return out
+}
+
 func (s *CommandScope) merge(o *CommandScope) {
 	if s == nil || o == nil {
 		return

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -32,9 +33,46 @@ func (c caller) effectiveOrigin() string {
 
 type runtimeCallKey struct{}
 
-// outerPolicyKey carries the policy that allowed a call to the routers its
+// outerPoliciesKey carries the policies that allowed a call to the routers its
 // handler passes the call on to.
-type outerPolicyKey struct{}
+type outerPoliciesKey struct{}
+
+// authorizeAll asks every policy that applies to a call: the runtime's, those
+// of the routers that passed the call on, and own, the one of the router. All
+// must allow, and the limits of all apply. policies are the ones that decided;
+// scope is nil if none of them comes from capability files.
+func authorizeAll(ctx context.Context, c caller, own *IPCPolicy, cmd string) (policies []*IPCPolicy, scope *CommandScope, err error) {
+	outer, _ := ctx.Value(outerPoliciesKey{}).([]*IPCPolicy)
+	for _, p := range append(append([]*IPCPolicy{runtimeCallFrom(ctx).policy}, outer...), own) {
+		if p.decides() && !slices.Contains(policies, p) {
+			policies = append(policies, p)
+		}
+	}
+	if len(policies) == 0 || (!own.decides() && own.IsWindowDisabled(c.window)) {
+		// A policy without rules can still disable a window. Without any policy
+		// core commands are refused, and the error says how to add one.
+		_, err = own.authorizeCall(c, cmd)
+		return policies, nil, err
+	}
+	for _, p := range policies {
+		s, err := p.authorizeCall(c, cmd)
+		if err != nil {
+			return policies, nil, err
+		}
+		if !p.ScopedACL {
+			continue
+		}
+		if s == nil {
+			s = &CommandScope{}
+		}
+		if scope == nil {
+			scope = s
+		} else {
+			scope = scope.intersect(s)
+		}
+	}
+	return policies, scope, nil
+}
 
 // runtimeCall is what the runtime tells the router about one call.
 type runtimeCall struct {

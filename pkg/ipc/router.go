@@ -189,41 +189,24 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 	call := runtimeCallFrom(ctx)
 	if call.probe != nil {
 		// The runtime asks for the decision about a command; nothing runs.
-		_, err := policy.authorizeCall(c, call.probe.cmd)
+		_, _, err := authorizeAll(ctx, c, policy, call.probe.cmd)
 		call.probe.reached, call.probe.err = true, err
 		return core.NewInvokeResponse(req.ID, nil)
 	}
-	inherited := call.policy
-	if !inherited.decides() {
-		inherited, _ = ctx.Value(outerPolicyKey{}).(*IPCPolicy)
-	}
-	if !policy.decides() && inherited.decides() {
-		// This router has no policy: the one of the runtime, or of the router
-		// that passed the call on, decides here too, so its command scopes
-		// reach the plugins.
-		if policy.IsWindowDisabled(c.window) {
-			_, err := policy.authorizeCommand(c, req.Cmd)
-			return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
-		}
-		policy = inherited
-	}
 	// Remote content never reaches a handler unless a capability lists its
 	// origin explicitly; this applies with or without a policy.
-	scope, err := policy.authorizeCall(c, req.Cmd)
+	policies, scope, err := authorizeAll(ctx, c, policy, req.Cmd)
 	if err != nil {
-		if !policy.decides() {
+		if len(policies) == 0 {
 			slog.Default().Warn("ipc_permission_denied", "window", c.window, "cmd", req.Cmd, "error", err.Error())
 		}
 		return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
 	}
-	if policy != nil && policy.ScopedACL {
-		if scope == nil {
-			scope = &CommandScope{}
-		}
+	if scope != nil {
 		ctx = WithCommandScope(ctx, scope)
 	}
-	if policy.decides() {
-		ctx = context.WithValue(ctx, outerPolicyKey{}, policy)
+	if len(policies) > 0 {
+		ctx = context.WithValue(ctx, outerPoliciesKey{}, policies)
 	}
 	if capChecker != nil {
 		if err := capChecker(ctx, req.Cmd); err != nil {
