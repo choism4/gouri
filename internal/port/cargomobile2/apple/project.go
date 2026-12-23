@@ -182,10 +182,12 @@ func Gen(opts GenOptions) error {
 	}
 
 	dest := opts.Config.ProjectDir()
-	relPrefix := util.RelativizePathForOS(opts.Config.App().RootDir(), dest, opts.GOOS)
-	sourceDirs := []string{util.PrefixPathForOS(relPrefix, "src", opts.GOOS)}
+	// RootDir and dest are real host filesystem paths, so relativize/prefix with host OS rules
+	// (opts.GOOS may simulate another target OS in tests such as Windows running GOOS="darwin").
+	relPrefix := util.RelativizePath(opts.Config.App().RootDir(), dest)
+	sourceDirs := []string{util.PrefixPath(relPrefix, "src")}
 	if opts.SubmodulePath != nil {
-		sourceDirs = append(sourceDirs, util.PrefixPathForOS(relPrefix, *opts.SubmodulePath, opts.GOOS))
+		sourceDirs = append(sourceDirs, util.PrefixPath(relPrefix, *opts.SubmodulePath))
 	}
 
 	src := opts.TemplateDir
