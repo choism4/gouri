@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-7	linux	fn	keycode_to_scancode	0c1b08f217ce	unreviewed				
-160	linux	fn	keycode_from_scancode	2a01b14f3625	unreviewed				
+7	linux	fn	keycode_to_scancode	0c1b08f217ce	translated	unit		internal/port/tao/platform_impl/linux/keycode.go#KeyCodeToScancode	Translated and unit tested; runtime does not call it yet.
+160	linux	fn	keycode_from_scancode	2a01b14f3625	translated	unit		internal/port/tao/platform_impl/linux/keycode.go#KeyCodeFromScancode	Translated and unit tested; runtime does not call it yet.

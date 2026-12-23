@@ -1,0 +1,9 @@
+[package]
+name = "tao-linux-keyboard-probe"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+bitflags = "2"
+gtk = "0.18"
+log = "0.4"

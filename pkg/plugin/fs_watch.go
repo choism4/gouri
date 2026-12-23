@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -80,10 +81,30 @@ type fsUnwatchArgs struct {
 	RID uint64 `json:"rid"`
 }
 
+// fileIdentity tells files apart, whatever their name and content. The number of a deleted
+// file can be given to the next new one at once, so the creation time belongs to it, unless
+// the file system never does that.
+type fileIdentity struct {
+	volume, file uint64
+	born         int64 // 0 if it is not known or unique is set
+	unique       bool  // the number is never given to another file
+	failed       bool  // the system did not answer, so the rest is not all there may be
+}
+
+// known reports whether the system told enough to tell this file from all others.
+func (id fileIdentity) known() bool { return id.file != 0 && (id.born != 0 || id.unique) }
+
 type fsSnapshotEntry struct {
 	isDir   bool
 	size    int64
 	modTime int64
+	// Not set for folders.
+	id   fileIdentity
+	info os.FileInfo // what id was read for
+}
+
+func (e fsSnapshotEntry) sameContent(o fsSnapshotEntry) bool {
+	return e.size == o.size && e.modTime == o.modTime
 }
 
 type fsWatcherHandle struct {
@@ -230,7 +251,7 @@ func (p *FSPlugin) startWatch(ctx context.Context, payload json.RawMessage, imme
 
 	// Capture initial baseline snapshot synchronously before returning watch ID
 	// so mutations immediately after watch() returns are reliably observed.
-	baseline := p.takeWatchSnapshot(resolvedRoots, recursive)
+	baseline := p.takeWatchSnapshot(resolvedRoots, recursive, nil)
 
 	id := p.nextWatchID.Add(1)
 	var ch *ipc.Channel[FSWatchEvent]
@@ -316,7 +337,7 @@ func (p *FSPlugin) runWatchLoop(
 			debounceCh = nil
 			flushPending()
 		case <-ticker.C:
-			curr := p.takeWatchSnapshot(roots, recursive)
+			curr := p.takeWatchSnapshot(roots, recursive, prev)
 			events := diffWatchSnapshots(prev, curr)
 			prev = curr
 			if len(events) == 0 {
@@ -380,19 +401,72 @@ func (p *FSPlugin) deliverWatchEvent(ch *ipc.Channel[FSWatchEvent], ev FSWatchEv
 	}
 }
 
-func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]fsSnapshotEntry {
-	snap := make(map[string]fsSnapshotEntry)
+// takeWatchSnapshot scans roots. prev is the snapshot before it, if any.
+//
+// A file that is renamed after its folder was listed and before it is looked at is in the
+// scan under neither name, and would be reported as removed now and created later. So a
+// scan is repeated when something it listed is gone. In a folder where that keeps
+// happening the last scan has to do.
+func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool, prev map[string]fsSnapshotEntry) map[string]fsSnapshotEntry {
+	const attempts = 3
+	var snap map[string]fsSnapshotEntry
+	for i := 0; i < attempts; i++ {
+		var complete bool
+		if snap, complete = p.scanWatchRoots(roots, recursive, prev); complete {
+			break
+		}
+	}
+	return snap
+}
+
+// scanWatchRoots makes one scan. It is not complete if an entry was gone when its turn
+// came. An atomic save can put another file under a name and keep its size and time, so
+// equal ones never stand for an equal identity.
+func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool, prev map[string]fsSnapshotEntry) (snap map[string]fsSnapshotEntry, complete bool) {
+	snap = make(map[string]fsSnapshotEntry)
+	complete = true
+	var ids fileIdentifier
+	put := func(path string, fi os.FileInfo) {
+		e := fsSnapshotEntry{isDir: fi.IsDir(), size: fi.Size(), modTime: fi.ModTime().UnixNano()}
+		if !e.isDir {
+			if p.beforeWatchIdentify != nil {
+				p.beforeWatchIdentify(path)
+			}
+			id, err := ids.identify(path, fi, prev[path])
+			if err != nil {
+				complete = false
+				return
+			}
+			e.id, e.info = id, fi
+		}
+		snap[path] = e
+	}
+	// add looks at one listed entry and reports whether it is in scope.
+	add := func(path string, d fs.DirEntry) bool {
+		if p.beforeWatchStat != nil {
+			p.beforeWatchStat(path)
+		}
+		fi, err := d.Info()
+		if err != nil {
+			complete = complete && !errors.Is(err, fs.ErrNotExist)
+			return true
+		}
+		if !p.isWithinAllowedDirs(path) {
+			if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+				complete = false // gone, so its scope cannot be told
+			}
+			return false
+		}
+		put(path, fi)
+		return true
+	}
 	for _, root := range roots {
 		info, err := os.Stat(root)
 		if err != nil {
 			continue
 		}
 		if !info.IsDir() {
-			snap[root] = fsSnapshotEntry{
-				isDir:   false,
-				size:    info.Size(),
-				modTime: info.ModTime().UnixNano(),
-			}
+			put(root, info)
 			continue
 		}
 
@@ -402,49 +476,28 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 				continue
 			}
 			for _, entry := range entries {
-				child := filepath.Join(root, entry.Name())
-				if !p.isWithinAllowedDirs(child) {
-					continue
-				}
-				fi, err := entry.Info()
-				if err != nil {
-					continue
-				}
-				snap[child] = fsSnapshotEntry{
-					isDir:   fi.IsDir(),
-					size:    fi.Size(),
-					modTime: fi.ModTime().UnixNano(),
-				}
+				add(filepath.Join(root, entry.Name()), entry)
 			}
 			continue
 		}
 
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
+				if path != root && errors.Is(walkErr, fs.ErrNotExist) {
+					complete = false
+				}
 				return nil
 			}
 			if path == root {
 				return nil
 			}
-			if !p.isWithinAllowedDirs(path) {
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			fi, err := d.Info()
-			if err != nil {
-				return nil
-			}
-			snap[path] = fsSnapshotEntry{
-				isDir:   fi.IsDir(),
-				size:    fi.Size(),
-				modTime: fi.ModTime().UnixNano(),
+			if !add(path, d) && d.IsDir() {
+				return filepath.SkipDir
 			}
 			return nil
 		})
 	}
-	return snap
+	return snap, complete
 }
 
 func (p *FSPlugin) isWithinAllowedDirs(absPath string) bool {
@@ -482,10 +535,9 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 			added = append(added, p)
 			continue
 		}
-		if currMeta.isDir != prevMeta.isDir || currMeta.size != prevMeta.size || currMeta.modTime != prevMeta.modTime {
-			if !currMeta.isDir {
-				modified = append(modified, p)
-			}
+		replaced := currMeta.id.known() && prevMeta.id.known() && currMeta.id != prevMeta.id
+		if !currMeta.isDir && (prevMeta.isDir || replaced || !currMeta.sameContent(prevMeta)) {
+			modified = append(modified, p)
 		}
 	}
 	for p := range prev {
@@ -496,37 +548,63 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 
 	sort.Strings(added)
 	sort.Strings(removed)
-	sort.Strings(modified)
 
-	// Pair single-scan renames: removed + added entry with matching type, size, and modTime.
+	// A removed and an added file are a rename if they are the same file, even if its
+	// content changed in the same interval. Known identities decide that alone. If neither is
+	// known, or one could not be read this time, equal size and time have to do, as long as no
+	// other file fits as well.
 	matchedRemoved := make(map[string]bool)
 	matchedAdded := make(map[string]bool)
 	var events []FSWatchEvent
 
-	for _, oldPath := range removed {
-		oldMeta := prev[oldPath]
-		if oldMeta.isDir {
-			continue
+	candidates := func(paths []string, matched map[string]bool, snap map[string]fsSnapshotEntry, fits func(fsSnapshotEntry) bool) (out []string) {
+		for _, path := range paths {
+			if e := snap[path]; !e.isDir && !matched[path] && fits(e) {
+				out = append(out, path)
+			}
 		}
-		for _, newPath := range added {
-			if matchedAdded[newPath] {
+		return out
+	}
+	pairRenames := func(same func(a, b fsSnapshotEntry) bool) {
+		for _, oldPath := range removed {
+			before := prev[oldPath]
+			if before.isDir {
 				continue
 			}
-			newMeta := curr[newPath]
-			if newMeta.isDir {
+			fit := candidates(added, matchedAdded, curr, func(e fsSnapshotEntry) bool { return same(before, e) })
+			if len(fit) != 1 {
 				continue
 			}
-			if oldMeta.size == newMeta.size && oldMeta.modTime == newMeta.modTime {
-				matchedRemoved[oldPath] = true
-				matchedAdded[newPath] = true
-				events = append(events, FSWatchEvent{
-					Type:  map[string]any{"modify": map[string]any{"kind": "name"}},
-					Paths: []string{oldPath, newPath},
-				})
-				break
+			newPath := fit[0]
+			after := curr[newPath]
+			if len(candidates(removed, matchedRemoved, prev, func(e fsSnapshotEntry) bool { return same(e, after) })) != 1 {
+				continue
+			}
+			matchedRemoved[oldPath] = true
+			matchedAdded[newPath] = true
+			events = append(events, FSWatchEvent{
+				Type:  map[string]any{"modify": map[string]any{"kind": "name"}},
+				Paths: []string{oldPath, newPath},
+			})
+			if !before.sameContent(after) {
+				// As upstream: the rename first, then the change under the new name.
+				modified = append(modified, newPath)
 			}
 		}
 	}
+	pairRenames(func(a, b fsSnapshotEntry) bool { return a.id.known() && a.id == b.id })
+	pairRenames(func(a, b fsSnapshotEntry) bool {
+		if a.id.known() && b.id.known() || !a.sameContent(b) {
+			return false
+		}
+		// A file number without a creation time still says that two files differ.
+		sameNumber := a.id.volume == b.id.volume && a.id.file == b.id.file
+		if a.id.failed || b.id.failed {
+			return sameNumber || a.id.file == 0 || b.id.file == 0
+		}
+		return !a.id.known() && !b.id.known() && sameNumber
+	})
+	sort.Strings(modified)
 
 	for _, p := range added {
 		if matchedAdded[p] {

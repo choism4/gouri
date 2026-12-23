@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-25	macos	selector	TaoApp::[sendEvent:]	134585916383	divergent	read		pkg/runtime/darwin/app.go#ensureApplicationClass@sendEvent:	Same Command key-up fix, but Gouri prefers the event's own window and reports no device events.
+25	macos	selector	TaoApp::[sendEvent:]	134585916383	divergent	read		pkg/runtime/darwin/app_delegate.go#ensureApplicationClass@sendEvent:	Same Command key-up fix, but Gouri prefers the event's own window and reports no device events.
 49	macos	fn	maybe_dispatch_device_event	394754f5f1b3	missing	read			No device events (raw mouse motion and buttons).
 52	macos	branch	maybe_dispatch_device_event::on NSEventType::MouseMoved	bb3ca390e9d6	missing	read			No device events (raw mouse motion and buttons).
 53	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDragged	bb3ca390e9d6	missing	read			No device events (raw mouse motion and buttons).
