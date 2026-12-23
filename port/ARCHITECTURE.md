@@ -469,3 +469,4 @@ Outside a function-by-function translation:
 | Generic user events | one runtime, one type | the runtime's message type |
 | raw-window-handle traits | an interface between Rust crates | `NativeHandle` |
 | Linked frameworks | no linker without cgo | `purego.Dlopen` at start, with an error when a symbol is missing |
+| `regex-automata` 10 MiB NFA size and `regex-syntax` nesting limits in `globset` | Go does not link `regex-automata` | `internal/port/gitignore` enforces nesting depth `<= 248` and a conservative estimated NFA budget `<= 10 MiB` (280 bytes/class, 32 bytes/other instruction), failing closed at `Builder.Build()` with an empty matcher; Go may refuse earlier than Rust, never later |
