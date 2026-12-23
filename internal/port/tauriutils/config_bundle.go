@@ -1066,9 +1066,9 @@ func decodeWixLanguage(v any) (WixLanguage, error) {
 		}
 	}
 	if obj, ok := asRawObject(v); ok {
-		loc := make(map[string]WixLanguageConfig, len(obj.pairs))
+		loc := make(map[string]WixLanguageConfig, len(obj.Pairs))
 		okAll := true
-		for _, kv := range obj.pairs {
+		for _, kv := range obj.Pairs {
 			cfg, err := decodeWixLanguageConfig(kv.Val)
 			if err != nil {
 				okAll = false

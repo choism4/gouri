@@ -193,7 +193,8 @@ func (NativeResizeSys) SetWindowRgn(hwnd, rgn uintptr) bool {
 func (NativeResizeSys) DeleteObject(object uintptr) { _, _, _ = win32.ProcDeleteObject.Call(object) }
 
 // WindowDPI is hwnd_dpi for Windows 10 1607 and later, the first systems Go runs on. The
-// full function belongs to util.go, the translation of src/util.rs, which replaces this one.
+// full function is UtilResolver.HwndDPI in util.go, which can replace this one once UtilSys has
+// an implementation for Windows.
 func (NativeResizeSys) WindowDPI(hwnd uintptr) uint32 {
 	r, _, _ := win32.ProcGetDpiForWindow.Call(hwnd)
 	if uint32(r) == 0 {

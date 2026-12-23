@@ -21,7 +21,6 @@ import (
 	"math"
 	"net/url"
 	"reflect"
-	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 )
@@ -278,8 +277,8 @@ type StartCause interface {
 
 // StartCauseResumeTimeReached is StartCause::ResumeTimeReached.
 type StartCauseResumeTimeReached struct {
-	Start           time.Time
-	RequestedResume time.Time
+	Start           Instant
+	RequestedResume Instant
 }
 
 func (StartCauseResumeTimeReached) isStartCause() {}
@@ -290,8 +289,8 @@ func (s StartCauseResumeTimeReached) Equal(other StartCause) bool {
 
 // StartCauseWaitCancelled is StartCause::WaitCancelled.
 type StartCauseWaitCancelled struct {
-	Start           time.Time
-	RequestedResume *time.Time
+	Start           Instant
+	RequestedResume *Instant
 }
 
 func (StartCauseWaitCancelled) isStartCause() {}
