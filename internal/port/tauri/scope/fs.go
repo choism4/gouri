@@ -63,6 +63,7 @@ type pendingAction struct {
 }
 
 // Scope is a mutable filesystem access scope matching tauri::scope::fs::Scope.
+// Scope contains mutexes and must not be copied after first use; pass *Scope.
 type Scope struct {
 	allowedMu   sync.Mutex
 	allowed     map[string]*glob.Pattern
@@ -83,7 +84,10 @@ type Scope struct {
 // New creates a new Scope from config using parser (matching Scope::new).
 // If parser returns an error for a configured path, that path is skipped,
 // matching `if let Ok(path) = manager.path().parse(path)`.
-// A nil parser passes paths through unchanged.
+// A nil parser treats config entries as already pre-parsed strings and passes
+// them through verbatim: it does NOT expand base directory variables (such as
+// $APPDATA) or strip ParentDir components as tauri::path::PathResolver::parse
+// (src/path/mod.rs:290) does.
 func New(parser PathParser, config FsScopeConfig) (*Scope, error) {
 	return newForOS(parser, config, runtime.GOOS == "windows")
 }
@@ -158,13 +162,16 @@ func (s *Scope) String() string {
 	return fmt.Sprintf("Scope{allowed_patterns: %v, forbidden_patterns: %v}", s.AllowedPatternStrings(), s.ForbiddenPatternStrings())
 }
 
-// AllowedPatterns returns a copy of the allowed patterns.
+// AllowedPatterns returns independent clones of the allowed patterns so
+// callers cannot mutate live scope state (matching Rust HashSet::clone).
 func (s *Scope) AllowedPatterns() []*glob.Pattern {
 	s.allowedMu.Lock()
 	defer s.allowedMu.Unlock()
 	out := make([]*glob.Pattern, 0, len(s.allowed))
 	for _, p := range s.allowed {
-		out = append(out, p)
+		if cloned, err := glob.New(p.AsStr()); err == nil {
+			out = append(out, cloned)
+		}
 	}
 	return out
 }
@@ -181,13 +188,16 @@ func (s *Scope) AllowedPatternStrings() []string {
 	return out
 }
 
-// ForbiddenPatterns returns a copy of the forbidden patterns.
+// ForbiddenPatterns returns independent clones of the forbidden patterns so
+// callers cannot mutate live scope state (matching Rust HashSet::clone).
 func (s *Scope) ForbiddenPatterns() []*glob.Pattern {
 	s.forbiddenMu.Lock()
 	defer s.forbiddenMu.Unlock()
 	out := make([]*glob.Pattern, 0, len(s.forbidden))
 	for _, p := range s.forbidden {
-		out = append(out, p)
+		if cloned, err := glob.New(p.AsStr()); err == nil {
+			out = append(out, cloned)
+		}
 	}
 	return out
 }
@@ -259,14 +269,18 @@ func (s *Scope) emit(ev Event) {
 		return
 	}
 
-	s.listenersMu.Lock()
-	for _, fn := range s.listeners {
-		if fn != nil {
-			fn(ev)
+	func() {
+		s.listenersMu.Lock()
+		defer func() {
+			s.emitting.Store(false)
+			s.listenersMu.Unlock()
+		}()
+		for _, fn := range s.listeners {
+			if fn != nil {
+				fn(ev)
+			}
 		}
-	}
-	s.emitting.Store(false)
-	s.listenersMu.Unlock()
+	}()
 
 	s.pendingMu.Lock()
 	pending := s.pending

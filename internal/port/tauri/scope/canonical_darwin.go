@@ -9,31 +9,60 @@ package scope
 import (
 	"bytes"
 	"path/filepath"
+	"strings"
+	"sync"
 	"syscall"
-	"unsafe"
+
+	"github.com/ebitengine/purego"
 )
 
 const darwinPathMax = 1024 // MAXPATHLEN
 
-// canonicalizeUnixPath matches Rust std::fs::canonicalize on Darwin (realpath):
-// resolves symlinks AND recovers canonical on-disk casing on case-insensitive APFS/HFS+.
-func canonicalizeUnixPath(path string) (string, error) {
-	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_CLOEXEC, 0)
-	if err == nil {
-		defer syscall.Close(fd)
-		var buf [darwinPathMax]byte
-		_, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), uintptr(syscall.F_GETPATH), uintptr(unsafe.Pointer(&buf[0])))
-		if errno == 0 {
-			if end := bytes.IndexByte(buf[:], 0); end >= 0 {
-				return string(buf[:end]), nil
-			}
+var (
+	realpathOnce sync.Once
+	realpathFn   func(path string, resolved *byte) uintptr
+	realpathErr  error
+)
+
+func loadRealpath() {
+	lib, err := purego.Dlopen("/usr/lib/libSystem.B.dylib", purego.RTLD_LAZY|purego.RTLD_LOCAL)
+	if err != nil {
+		realpathErr = err
+		return
+	}
+	sym, err := purego.Dlsym(lib, "realpath$DARWIN_EXTSN")
+	if err != nil {
+		sym, err = purego.Dlsym(lib, "realpath")
+		if err != nil {
+			realpathErr = err
+			return
 		}
 	}
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", err
+	purego.RegisterFunc(&realpathFn, sym)
+}
+
+// canonicalizeUnixPath matches Rust std::fs::canonicalize on Darwin by calling
+// libSystem's realpath via purego without opening the target file for reading.
+// This avoids blocking on named pipes (FIFOs) without a writer and preserves
+// canonical APFS/HFS+ on-disk casing even for unreadable files.
+func canonicalizeUnixPath(path string) (string, error) {
+	if strings.IndexByte(path, 0) >= 0 {
+		return "", syscall.EINVAL
 	}
-	return filepath.Abs(real)
+	realpathOnce.Do(loadRealpath)
+	if realpathErr != nil {
+		return "", realpathErr
+	}
+	buf := make([]byte, darwinPathMax)
+	ret := realpathFn(path, &buf[0])
+	if ret == 0 {
+		return "", syscall.ENOENT
+	}
+	end := bytes.IndexByte(buf, 0)
+	if end < 0 {
+		return "", syscall.ENAMETOOLONG
+	}
+	return string(buf[:end]), nil
 }
 
 func canonicalizeWindowsPath(path string) (string, error) {
