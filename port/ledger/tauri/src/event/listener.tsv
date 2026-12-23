@@ -25,9 +25,9 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 309	macos,windows,linux,ios,android	method	Listeners::emit_js_filter	3f35936b2f93	translated	unit		internal/port/tauri/event/listener.go#Listeners.EmitJSFilter	defers jsMu unlock (safe on panic) and drops before WebviewEmitter.EmitJS; filter must not re-enter same Listeners
 343	macos,windows,linux,ios,android	method	Listeners::emit_js	53bd671ba05b	translated	unit		internal/port/tauri/event/listener.go#Listeners.EmitJS	covered by TestEventSequencesMatchUpstreamFixture
 356	macos,windows,linux,ios,android	fn	match_any_or_filter	6fc3a33d1c87	translated	unit		internal/port/tauri/event/listener.go#matchAnyOrFilter	TargetAny always matches even with filter
-379	macos,windows,linux,ios,android	test	test::listeners_check_key	11cc6b6a0ee5	unreviewed				proptest not ported verbatim; covered by 250-seq fixture
-395	macos,windows,linux,ios,android	test	test::listeners_check_fn	208457a89c20	unreviewed				proptest not ported verbatim; covered by 250-seq fixture
-420	macos,windows,linux,ios,android	test	test::check_on_event	42c3c107081e	unreviewed				proptest not ported verbatim; covered by 250-seq fixture
+379	macos,windows,linux,ios,android	test	test::listeners_check_key	11cc6b6a0ee5	translated	unit		internal/port/tauri/event/fixture_test.go#TestEventSequencesMatchUpstreamFixture	proptest not ported verbatim; covered by 250-seq fixture
+395	macos,windows,linux,ios,android	test	test::listeners_check_fn	208457a89c20	translated	unit		internal/port/tauri/event/fixture_test.go#TestEventSequencesMatchUpstreamFixture	proptest not ported verbatim; covered by 250-seq fixture
+420	macos,windows,linux,ios,android	test	test::check_on_event	42c3c107081e	translated	unit		internal/port/tauri/event/fixture_test.go#TestEventSequencesMatchUpstreamFixture	proptest not ported verbatim; covered by 250-seq fixture
 437	macos,windows,linux,ios,android	test	test::event_no_deadlocks	88b17b1d60a4	translated	unit		internal/port/tauri/event/event_test.go#TestEventNoDeadlocksAndOnceGuard	ported upstream test
 453	macos,windows,linux,ios,android	test	test::once_survives_a_replayed_queued_emit	c16fb90dbca5	translated	unit		internal/port/tauri/event/event_test.go#TestEventNoDeadlocksAndOnceGuard	ported upstream test
 490	macos,windows,linux,ios,android	test	test::listeners_removed_on_webview_close	a1b89e6171fc	translated	unit		internal/port/tauri/event/event_test.go#TestRemoveWebviewAndWindowListeners	ported upstream test

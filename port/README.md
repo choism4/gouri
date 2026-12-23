@@ -75,7 +75,11 @@ go run ./tools/portledger summary          # write SUMMARY.md locally (ignored b
 `check` fails when an upstream entry has no row, a row has no upstream entry, a row names a Go
 file, symbol or token that does not exist, the upstream source of a row is not the one it was
 reviewed for, or a reviewed row has no evidence. A `ported` row must point into `internal/port`, name a
-checker and have no note; a `translated` row must point into `internal/port` too. With a profile from
+checker and have no note; a `translated` row must point into `internal/port` too. A row whose `go`
+column references `pkg/` without `internal/port/` is refused, except for the temporary per-file
+shrinking caps in `tools/portledger/ledger.go` (`legacyPkgCap`: `tauri-runtime-wry/src/lib.rs`
+for PR 239 and the five `tao` macOS files for PR 227); those caps may only go down, and an entry
+must be removed once it reaches zero. With a profile from
 `go test -coverpkg=./internal/port/... -coverprofile=cover.out ./internal/port/...` it also fails when no
 test runs the `internal/port` code a `unit` row names, as CI does. `check` cannot tell
 whether a review is right, nor whether the checker is really somebody else.

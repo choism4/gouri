@@ -243,10 +243,14 @@ func (f *fakeUser32) RegisterTouchWindow(HWND, uint32) bool                 { re
 func (f *fakeUser32) CreateRectRgn(int32, int32, int32, int32) HRGN         { return 0 }
 func (f *fakeUser32) DeleteObject(uintptr) bool                             { return true }
 func (f *fakeUser32) DwmEnableBlurBehindWindow(HWND, *DWM_BLURBEHIND) int32 { return 0 }
-func (f *fakeUser32) SetForegroundWindow(HWND) bool                         { return true }
-func (f *fakeUser32) MapVirtualKey(uint32, uint32) uint32                   { return 0 }
-func (f *fakeUser32) SendInput([]INPUT) uint32                              { return 2 }
-func (f *fakeUser32) PostMessage(HWND, uint32, uintptr, uintptr) bool       { return true }
+func (f *fakeUser32) LoadImage(HINSTANCE, []uint16, uint32, int32, int32, uint32) (HICON, error) {
+	return 0, nil
+}
+func (f *fakeUser32) DestroyIcon(HICON) bool                          { return true }
+func (f *fakeUser32) SetForegroundWindow(HWND) bool                   { return true }
+func (f *fakeUser32) MapVirtualKey(uint32, uint32) uint32             { return 0 }
+func (f *fakeUser32) SendInput([]INPUT) uint32                        { return 2 }
+func (f *fakeUser32) PostMessage(HWND, uint32, uintptr, uintptr) bool { return true }
 
 const (
 	normalFlags = MarkerDecorations | Resizable | Minimizable | Maximizable | Closable | Focusable | OnTaskbar

@@ -42,6 +42,32 @@ var statuses = []string{stPorted, stTranslated, stCovered, stDivergent, stMissin
 // portDir holds the translated code; everything else is handwritten.
 const portDir = "internal/port/"
 
+// legacyPkgCap lists the remaining ledger files whose legacy covered/divergent
+// rows still reference pkg/ without internal/port/. Counts may only decrease;
+// once a file reaches 0 its entry must be removed.
+// PR 239 (8ba672a3) and PR 227 replace these rows and remove their entries.
+var legacyPkgCap = map[string]int{
+	"tao/src/platform/macos.rs":                   14,
+	"tao/src/platform_impl/macos/app.rs":          1,
+	"tao/src/platform_impl/macos/app_delegate.rs": 5,
+	"tao/src/platform_impl/macos/app_state.rs":    5,
+	"tao/src/platform_impl/macos/event_loop.rs":   8,
+	"tauri-runtime-wry/src/lib.rs":                153,
+}
+
+func hasPkgWithoutPort(goCol string) bool {
+	hasPkg, hasPort := false, false
+	for _, ref := range splitRefs(goCol) {
+		if strings.HasPrefix(ref, portDir) {
+			hasPort = true
+		}
+		if strings.HasPrefix(ref, "pkg/") {
+			hasPkg = true
+		}
+	}
+	return hasPkg && !hasPort
+}
+
 // Evidence states how the status is backed, weakest first. A row shared by
 // several systems of which only some were compared names them: "read:macos,windows".
 var evidences = []string{"read", "unit", "live"}
@@ -363,9 +389,22 @@ func (r row) problem() string {
 	return ""
 }
 
+// pkgProblem rejects a row whose Go column names pkg/ without any reference
+// into internal/port/ when marking rows.
+func (r row) pkgProblem(key string) string {
+	if _, capped := legacyPkgCap[key]; capped {
+		return ""
+	}
+	if hasPkgWithoutPort(r.Go) {
+		return "Go reference into pkg/ requires a reference into " + portDir + " (no legacy cap for " + key + ")"
+	}
+	return ""
+}
+
 func (l *ledger) checkRows() []string {
 	var out []string
 	syms := newGoSymbols(l.root)
+	pkgCounts := map[string]int{}
 	for _, k := range l.keys() {
 		seen := map[string]bool{}
 		for _, r := range l.rows[k] {
@@ -377,11 +416,34 @@ func (l *ledger) checkRows() []string {
 			if p := r.problem(); p != "" {
 				out = append(out, at+p)
 			}
+			if hasPkgWithoutPort(r.Go) {
+				pkgCounts[k]++
+				if _, capped := legacyPkgCap[k]; !capped {
+					out = append(out, at+"Go reference into pkg/ requires a reference into "+portDir)
+				}
+			}
 			for _, ref := range splitRefs(r.Go) {
 				if _, err := syms.resolve(ref); err != nil {
 					out = append(out, at+err.Error())
 				}
 			}
+		}
+	}
+	caps := make([]string, 0, len(legacyPkgCap))
+	for k := range legacyPkgCap {
+		caps = append(caps, k)
+	}
+	sort.Strings(caps)
+	for _, k := range caps {
+		capVal := legacyPkgCap[k]
+		got := pkgCounts[k]
+		switch {
+		case capVal <= 0:
+			out = append(out, fmt.Sprintf("%s: legacy pkg/ cap is %d; remove the entry", k, capVal))
+		case got > capVal:
+			out = append(out, fmt.Sprintf("%s: has %d Go reference(s) into pkg/ without %s, exceeding legacy cap %d", k, got, portDir, capVal))
+		case got < capVal:
+			out = append(out, fmt.Sprintf("%s: legacy pkg/ cap is %d, but only %d row(s) remain; lower the cap (or remove it at 0)", k, capVal, got))
 		}
 	}
 	return out
@@ -426,6 +488,9 @@ func (l *ledger) mark(in io.Reader) error {
 			r := rows[i]
 			r.Status, r.Evidence, r.Go, r.Note, r.Checker = c[2], c[3], c[4], c[5], c[6]
 			if p := r.problem(); p != "" {
+				return fmt.Errorf("mark line %d: %s: %s", ln, r.ID, p)
+			}
+			if p := r.pkgProblem(c[0]); p != "" {
 				return fmt.Errorf("mark line %d: %s: %s", ln, r.ID, p)
 			}
 			rows[i] = r

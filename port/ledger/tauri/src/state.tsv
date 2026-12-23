@@ -8,8 +8,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 48	macos,windows,linux,ios,android	method	<State as PartialEq>::eq	2900b354b8a1	not-applicable	read			Go generic State[T] allows uncomparable T
 53	macos,windows,linux,ios,android	impl	<State as std::fmt::Debug>	7b28cb569e26	not-applicable	read			Go uses %+v formatting
 54	macos,windows,linux,ios,android	method	<State as std::fmt::Debug>::fmt	ef81d14d07e3	not-applicable	read			Go uses %+v formatting
-59	macos,windows,linux,ios,android	impl	<State as CommandArg<,R>>	88cecad8f802	translated	unit		internal/port/tauri/state.go#StateFromCommand	Translated as StateFromCommand[T]; not wired into the runtime or independently checked yet.
-61	macos,windows,linux,ios,android	method	<State as CommandArg<,R>>::from_command	d8a608620c76	translated	unit		internal/port/tauri/state.go#StateFromCommand	Translated as StateFromCommand[T]; not wired into the runtime or independently checked yet.
+59	macos,windows,linux,ios,android	impl	<State as CommandArg<,R>>	88cecad8f802	translated	unit		internal/port/tauri/state.go#StateFromCommand	Translated as StateFromCommand[T]; error message in StateFromCommandError; not wired into the runtime or independently checked yet.
+61	macos,windows,linux,ios,android	method	<State as CommandArg<,R>>::from_command	d8a608620c76	translated	unit		internal/port/tauri/state.go#StateFromCommand,internal/port/tauri/state.go#StateFromCommandError	Translated as StateFromCommand[T] with matched error message in StateFromCommandError; not wired into the runtime or independently checked yet.
 79	macos,windows,linux,ios,android	impl	<IdentHash as std::hash::Hasher>	5171351e81d1	not-applicable	read			Go map keys directly on reflect.Type
 80	macos,windows,linux,ios,android	method	<IdentHash as std::hash::Hasher>::finish	76cb479cde7a	not-applicable	read			Go map keys directly on reflect.Type
 84	macos,windows,linux,ios,android	method	<IdentHash as std::hash::Hasher>::write	16ed82d891f2	not-applicable	read			Go map keys directly on reflect.Type
@@ -24,7 +24,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 188	macos,windows,linux,ios,android	test	tests::simple_set_get	817b49d50c62	translated	unit		internal/port/tauri/error_state_test.go#TestStateManagerUpstream	ported upstream test
 195	macos,windows,linux,ios,android	test	tests::simple_set_get_unmanage	f775b65c38d1	translated	unit		internal/port/tauri/error_state_test.go#TestStateManagerUpstream	ported upstream test
 208	macos,windows,linux,ios,android	test	tests::dst_set_get	0b8a0a0711e0	translated	unit		internal/port/tauri/error_state_test.go#TestStateManagerUpstream	ported upstream test
-215	macos,windows,linux,ios,android	test	tests::set_get_remote	308800923acc	unreviewed				covered by concurrent goroutine test in TestStateManagerUpstream
+215	macos,windows,linux,ios,android	test	tests::set_get_remote	308800923acc	translated	unit		internal/port/tauri/error_state_test.go#TestStateManagerUpstream	covered by concurrent goroutine test in TestStateManagerUpstream
 228	macos,windows,linux,ios,android	test	tests::two_put_get	de74247d52b4	translated	unit		internal/port/tauri/error_state_test.go#TestStateManagerUpstream	ported upstream test
 241	macos,windows,linux,ios,android	test	tests::many_puts_only_one_succeeds	d6092c69fcec	translated	unit		internal/port/tauri/error_state_test.go#TestStateManagerUpstream	1000 goroutines race; exactly one wins
 256	macos,windows,linux,ios,android	test	tests::test_no_drop_on_set	8f62ea580f51	not-applicable	read			Go has no deterministic Drop trait
