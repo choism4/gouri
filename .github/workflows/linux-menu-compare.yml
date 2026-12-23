@@ -1,0 +1,43 @@
+name: Linux GTK menu comparison
+on:
+  pull_request:
+    paths:
+      - 'internal/port/muda/**'
+      - 'internal/port/trayicon/**'
+      - 'internal/port/sys/gobject/**'
+      - '.github/workflows/linux-menu-compare.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxdo-dev libayatana-appindicator3-dev xvfb xauth dbus-x11
+      - working-directory: internal/port/muda/platform_impl/gtk/testdata/probe
+        run: |
+          sh record.sh
+          git diff --exit-code mnemonic.tsv
+          mkdir -p work/tmp work/icons
+          chmod 700 work/icons
+          export CARGO_HOME="$PWD/work/cargo" CARGO_TARGET_DIR="$PWD/work/target" TMPDIR="$PWD/work/tmp"
+          echo "$CARGO_TARGET_DIR"
+          cargo build --locked -j 2
+          dbus-run-session -- xvfb-run -a "$CARGO_TARGET_DIR/debug/gtk-record"
+          echo "GTK_RECORDING=$PWD/work/gtk.txt" >> "$GITHUB_ENV"
+      - env:
+          CGO_ENABLED: '0'
+          GOURI_GUI_TESTS: '1'
+        run: dbus-run-session -- xvfb-run -a go test -count=1 -v ./internal/port/muda/platform_impl/gtk ./internal/port/trayicon/platform_impl/gtk ./internal/port/sys/gobject
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gtk-recording
+          path: internal/port/muda/platform_impl/gtk/testdata/probe/work/gtk.txt
