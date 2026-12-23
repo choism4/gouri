@@ -81,17 +81,14 @@ func newFilterWithLoader(rootDir string, freshlyMinted, dotFirstInitExists bool,
 	slog.Info("existing config loaded, so we're assuming an existing project; using `Protected` filtering strategy")
 	giPath := filepath.Join(rootDir, ".gitignore")
 	unprotected, errs := load(giPath, goos == "windows")
-	if len(errs) > 0 {
-		for _, err := range errs {
-			slog.Error("error loading .gitignore; ignoring nothing so existing files stay protected", "path", giPath, "err", err)
-		}
-		return &Filter{Kind: FilterProtected, RootDir: rootDir, unprotected: nil}, nil
+	for _, err := range errs {
+		slog.Error("non-fatal error loading .gitignore", "path", giPath, "err", err)
 	}
 	if unprotected == nil || unprotected.IsEmpty() {
 		slog.Warn("no ignore entries were parsed; project generation will more or less be a no-op", "path", giPath)
-	} else {
-		slog.Info("ignore entries parsed from .gitignore", "count", unprotected.NumIgnores(), "path", giPath)
+		return &Filter{Kind: FilterProtected, RootDir: rootDir, unprotected: nil}, nil
 	}
+	slog.Info("ignore entries parsed from .gitignore", "count", unprotected.NumIgnores(), "path", giPath)
 	return &Filter{
 		Kind:        FilterProtected,
 		RootDir:     rootDir,

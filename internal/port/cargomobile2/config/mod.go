@@ -55,7 +55,7 @@ func FromRawForOS(rootDir string, raw Raw, goos string) (*Config, error) {
 		return nil, err
 	}
 	var ap *applecfg.Config
-	if goos == "darwin" || raw.Apple != nil {
+	if goos == "darwin" {
 		c, err := applecfg.FromRaw(a, raw.Apple)
 		if err != nil {
 			return nil, err
@@ -77,7 +77,7 @@ func LoadOrGen(cwd string, generate func() (Raw, error)) (*Config, Origin, error
 
 // LoadOrGenForOS mirrors Config::load_or_gen for an explicit GOOS.
 func LoadOrGenForOS(cwd string, generate func() (Raw, error), goos string) (*Config, Origin, error) {
-	root, raw, found, err := LoadRaw(cwd)
+	root, raw, found, err := LoadRawForOS(cwd, goos)
 	if err != nil {
 		return nil, OriginLoaded, fmt.Errorf("Failed to load config: %w", err)
 	}

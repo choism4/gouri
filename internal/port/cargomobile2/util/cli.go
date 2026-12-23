@@ -216,30 +216,6 @@ func findWordsUnicodeBreakProperties(line string) []twWord {
 	return words
 }
 
-// splitWordsHyphen mirrors textwrap::WordSplitter::HyphenSplitter (0.16.4).
-func splitWordsHyphen(words []twWord) []twWord {
-	out := make([]twWord, 0, len(words))
-	for _, w := range words {
-		if !strings.ContainsRune(w.word, '-') {
-			out = append(out, w)
-			continue
-		}
-		runes := []rune(w.word)
-		start := 0
-		for i := 1; i < len(runes)-1; i++ {
-			if runes[i] == '-' &&
-				(unicode.IsLetter(runes[i-1]) || unicode.IsNumber(runes[i-1])) &&
-				(unicode.IsLetter(runes[i+1]) || unicode.IsNumber(runes[i+1])) {
-				out = append(out, newTWWord(string(runes[start:i+1])))
-				start = i + 1
-			}
-		}
-		tail := string(runes[start:]) + w.whitespace
-		out = append(out, newTWWord(tail))
-	}
-	return out
-}
-
 // breakWords mirrors textwrap::core::break_words (0.16.4).
 func breakWords(words []twWord, lineWidth int) []twWord {
 	out := make([]twWord, 0, len(words))
@@ -326,9 +302,13 @@ func wrapOptimalFit(words []twWord, initialWidth, subsequentWidth int) [][]twWor
 	return lines
 }
 
-// Fill wraps text to w.Width following textwrap 0.16.4 defaults
-// (UnicodeBreakProperties, HyphenSplitter, break_words, OptimalFit).
+// Fill approximates textwrap 0.16.4 defaults (NoHyphenation, break_words,
+// OptimalFit DP with Penalties::new() defaults, and a subset of UAX #14 break
+// rules; caller width defaults to 80 rather than querying terminal width).
+// Invalid UTF-8 bytes are replaced with U+FFFD before slicing so raw tool
+// stderr (e.g. non-UTF-8 Windows code pages) never panics.
 func (w TextWrapper) Fill(text string) string {
+	text = strings.ToValidUTF8(text, "\uFFFD")
 	width := w.Width
 	if width <= 0 {
 		width = 80
@@ -356,8 +336,8 @@ func (w TextWrapper) Fill(text string) string {
 		if subsequentW < 0 {
 			subsequentW = 0
 		}
+		// Upstream cargo-mobile2 uses WordSplitter::NoHyphenation (no split at '-').
 		words := findWordsUnicodeBreakProperties(line)
-		words = splitWordsHyphen(words)
 		words = breakWords(words, subsequentW)
 		if w.InitialIndent != "" {
 			words = append([]twWord{{}}, words...)

@@ -190,12 +190,31 @@ func TestRawAllKeysRoundTripAndStrictTOML(t *testing.T) {
 	if strings.Contains(string(data), `\a`) {
 		t.Fatalf("Write emitted invalid TOML escape \\a: %s", string(data))
 	}
-	parsed, err := ParseRawTOML(string(data))
+	parsed, err := ParseRawTOMLForOS(string(data), "darwin")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(parsed, orig) {
 		t.Fatalf("roundtrip mismatch:\ngot:  %+v\nwant: %+v", parsed, orig)
+	}
+	// On Linux and Windows, bad [apple] tables must be ignored (matches #[cfg(target_os = "macos")]).
+	for _, goos := range []string{"linux", "windows"} {
+		for _, appleBody := range []string{
+			`development-team = ""`,
+			`project-dir = "../up"`,
+			`development-team = 1`,
+			`development-team = "TEAM1"`,
+		} {
+			doc := "[app]\nname=\"demo\"\nidentifier=\"com.example.demo\"\n[apple]\n" + appleBody + "\n"
+			r, err := ParseRawTOMLForOS(doc, goos)
+			if err != nil {
+				t.Fatalf("%s must ignore [apple] (%s), got err: %v", goos, appleBody, err)
+			}
+			cfg, err := FromRawForOS(t.TempDir(), r, goos)
+			if err != nil || cfg.Apple != nil {
+				t.Fatalf("%s FromRawForOS must leave Apple nil (%s): apple=%v err=%v", goos, appleBody, cfg.Apple, err)
+			}
+		}
 	}
 	// Strict bool check: `no-default-features = 1` must fail.
 	if _, err := ParseRawTOML("[app]\nname=\"a\"\nidentifier=\"com.a.b\"\n[android]\nno-default-features = 1\n"); err == nil {
@@ -271,12 +290,18 @@ func TestApplePlistPairsRecursiveAndNestedDict(t *testing.T) {
 		`  ] } },`,
 		"]",
 	}, "\n") + "\n"
-	parsed, err := ParseRawTOML(src)
+	parsed, err := ParseRawTOMLForOS(src, "darwin")
 	if err != nil {
 		t.Fatalf("ParseRawTOML nested plist failed: %v", err)
 	}
 	if parsed.Apple == nil || len(parsed.Apple.PlistPairs) != 3 {
 		t.Fatalf("unexpected plist-pairs: %+v", parsed.Apple)
+	}
+	// Array/tuple form of PListPair (`[["K", "V"]]`) works like serde.
+	tupleDoc := "[app]\nname=\"d\"\nidentifier=\"com.a.b\"\n[apple]\ndevelopment-team=\"T\"\nplist-pairs = [[\"K\", \"V\"]]\n"
+	tupleParsed, err := ParseRawTOMLForOS(tupleDoc, "darwin")
+	if err != nil || len(tupleParsed.Apple.PlistPairs) != 1 || tupleParsed.Apple.PlistPairs[0].Key != "K" || tupleParsed.Apple.PlistPairs[0].Value != applecfg.PlistString("V") {
+		t.Fatalf("tuple plist-pairs = %+v err %v", tupleParsed.Apple, err)
 	}
 	// Verify custom nested dictionary string serialization (matches apple/config/raw.rs).
 	cfg, err := FromRawForOS(t.TempDir(), parsed, "darwin")
@@ -312,7 +337,7 @@ func TestApplePlistPairsRecursiveAndNestedDict(t *testing.T) {
 			t.Fatalf("MarshalRawTOML missing %s in:\n%s", want, tomlDoc)
 		}
 	}
-	reParsed, err := ParseRawTOML(tomlDoc)
+	reParsed, err := ParseRawTOMLForOS(tomlDoc, "darwin")
 	if err != nil {
 		t.Fatalf("re-parsing serialized plist TOML failed: %v", err)
 	}
@@ -332,7 +357,7 @@ func TestApplePlistPairsRecursiveAndNestedDict(t *testing.T) {
 	}
 	for _, pair := range invalid {
 		doc := "[app]\nname=\"d\"\nidentifier=\"com.a.b\"\n[apple]\ndevelopment-team=\"T\"\nplist-pairs = [" + pair + "]\n"
-		if _, err := ParseRawTOML(doc); err == nil {
+		if _, err := ParseRawTOMLForOS(doc, "darwin"); err == nil {
 			t.Fatalf("expected error for invalid plist pair %s", pair)
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/android"
 	applecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
@@ -79,6 +80,12 @@ func (e *LoadError) Unwrap() error { return e.Err }
 
 // LoadRaw mirrors Raw::load.
 func LoadRaw(cwd string) (rootDir string, raw Raw, found bool, err error) {
+	return LoadRawForOS(cwd, runtime.GOOS)
+}
+
+// LoadRawForOS mirrors Raw::load for an explicit GOOS: `[apple]` is only
+// compiled on macOS (`#[cfg(target_os = "macos")]`), so it is ignored elsewhere.
+func LoadRawForOS(cwd, goos string) (rootDir string, raw Raw, found bool, err error) {
 	root, ok, err := DiscoverRoot(cwd)
 	if err != nil {
 		return "", Raw{}, false, &LoadError{Kind: LoadErrDiscover, Err: err}
@@ -91,7 +98,7 @@ func LoadRaw(cwd string) (rootDir string, raw Raw, found bool, err error) {
 	if err != nil {
 		return "", Raw{}, false, &LoadError{Kind: LoadErrRead, Path: cfgPath, Err: err}
 	}
-	parsed, err := ParseRawTOML(string(data))
+	parsed, err := ParseRawTOMLForOS(string(data), goos)
 	if err != nil {
 		return "", Raw{}, false, &LoadError{Kind: LoadErrParse, Path: cfgPath, Err: err}
 	}
@@ -265,27 +272,42 @@ func decodePlistValueTOML(v toml.Value) (applecfg.PlistValue, error) {
 func decodePlistPairsTOML(arr *toml.ArrayValue) ([]applecfg.PListPair, error) {
 	out := make([]applecfg.PListPair, len(arr.Items))
 	for i, it := range arr.Items {
-		tbl, ok := it.(*toml.Table)
-		if !ok {
+		switch node := it.(type) {
+		case *toml.Table:
+			kv, ok := node.Get("key")
+			if !ok {
+				return nil, fmt.Errorf("missing field `key`")
+			}
+			ks, ok := kv.(toml.StringValue)
+			if !ok {
+				return nil, fmt.Errorf("invalid type: %s, expected a string", kv.TypeName())
+			}
+			vv, ok := node.Get("value")
+			if !ok {
+				return nil, fmt.Errorf("missing field `value`")
+			}
+			pv, err := decodePlistValueTOML(vv)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = applecfg.PListPair{Key: string(ks), Value: pv}
+		case *toml.ArrayValue:
+			// Serde also accepts struct values encoded as positional sequences, e.g. ["K", "V"].
+			if len(node.Items) < 2 {
+				return nil, fmt.Errorf("invalid length %d, expected struct PListPair with 2 elements", len(node.Items))
+			}
+			ks, ok := node.Items[0].(toml.StringValue)
+			if !ok {
+				return nil, fmt.Errorf("invalid type: %s, expected a string", node.Items[0].TypeName())
+			}
+			pv, err := decodePlistValueTOML(node.Items[1])
+			if err != nil {
+				return nil, err
+			}
+			out[i] = applecfg.PListPair{Key: string(ks), Value: pv}
+		default:
 			return nil, fmt.Errorf("invalid type: %s, expected struct PListPair", it.TypeName())
 		}
-		kv, ok := tbl.Get("key")
-		if !ok {
-			return nil, fmt.Errorf("missing field `key`")
-		}
-		ks, ok := kv.(toml.StringValue)
-		if !ok {
-			return nil, fmt.Errorf("invalid type: %s, expected a string", kv.TypeName())
-		}
-		vv, ok := tbl.Get("value")
-		if !ok {
-			return nil, fmt.Errorf("missing field `value`")
-		}
-		pv, err := decodePlistValueTOML(vv)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = applecfg.PListPair{Key: string(ks), Value: pv}
 	}
 	return out, nil
 }
@@ -330,11 +352,31 @@ type rawDocTOML struct {
 	Android *rawAndroidTOML `toml:"android"`
 }
 
-// ParseRawTOML parses mobile.toml into Raw using internal/port/toml.
+// ParseRawTOML parses mobile.toml into Raw using internal/port/toml for the host OS.
 func ParseRawTOML(src string) (Raw, error) {
+	return ParseRawTOMLForOS(src, runtime.GOOS)
+}
+
+// ParseRawTOMLForOS parses mobile.toml into Raw for an explicit GOOS. On non-macOS
+// hosts upstream compiles out `Raw.apple`, so the `[apple]` table is ignored.
+func ParseRawTOMLForOS(src, goos string) (Raw, error) {
 	tbl, err := toml.Parse(src)
 	if err != nil {
 		return Raw{}, err
+	}
+	if goos != "darwin" {
+		// Drop [apple] before decoding so invalid/empty apple settings do not
+		// block Android-only builds on Linux or Windows.
+		filtered := toml.NewTable()
+		for _, k := range tbl.Keys() {
+			if k == "apple" {
+				continue
+			}
+			if v, ok := tbl.Get(k); ok {
+				filtered.Set(k, v)
+			}
+		}
+		tbl = filtered
 	}
 	var doc rawDocTOML
 	if err := toml.Decode(tbl, &doc, toml.DecodeOptions{}); err != nil {
@@ -350,7 +392,7 @@ func ParseRawTOML(src string) (Raw, error) {
 			TemplatePack: doc.App.TemplatePack,
 		},
 	}
-	if doc.Apple != nil {
+	if goos == "darwin" && doc.Apple != nil {
 		var pairs []applecfg.PListPair
 		if doc.Apple.PlistPairs != nil {
 			arr, ok := doc.Apple.PlistPairs.(*toml.ArrayValue)

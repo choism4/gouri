@@ -103,16 +103,48 @@ func TestOSInfoAndCommands(t *testing.T) {
 	if err := LinuxOpenFileWith(r, envLookup, "/home/u", "Android Studio", "/proj/android", map[string]string{"A": "B"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.calls[len(r.calls)-1]; got.Program != "studio.sh" || !reflect.DeepEqual(got.Args, []string{"/proj/android"}) {
+	if got := r.calls[len(r.calls)-1]; got.Program != "studio.sh" || !reflect.DeepEqual(got.Args, []string{"/proj/android"}) || got.Env["A"] != "B" {
 		t.Fatalf("LinuxOpenFileWith cmd = %+v", got)
 	}
-
-	// Windows OpenFileWith (via lookPath and fallback).
-	if err := WindowsOpenFileWith(r, "Android Studio", "/proj/android", nil, func(string) (string, bool) { return `C:\AS\studio.cmd`, true }, nil); err != nil {
+	// LinuxOpenFileWith falls back to app name when no desktop entry matches.
+	if err := LinuxOpenFileWith(r, envLookup, "/home/u", "my-custom-app", "/proj", map[string]string{"K": "V"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.calls[len(r.calls)-1]; got.Program != `C:\AS\studio.cmd` || !got.Detach {
-		t.Fatalf("WindowsOpenFileWith cmd = %+v", got)
+	if got := r.calls[len(r.calls)-1]; got.Program != "my-custom-app" || got.Env["K"] != "V" || !got.Detach {
+		t.Fatalf("LinuxOpenFileWith fallback cmd = %+v", got)
+	}
+	// LinuxDetectEditor falls back from text/rust to text/plain.
+	var queried []string
+	rPlain := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
+		queried = append(queried, c.Args[2])
+		if c.Args[2] == "text/rust" {
+			return util.CommandOutput{ExitCode: 1}, nil
+		}
+		return util.CommandOutput{Stdout: []byte("code.desktop\n")}, nil
+	}}
+	if _, err := LinuxDetectEditor(rPlain, envLookup, "/home/u"); err != nil {
+		t.Fatalf("LinuxDetectEditor text/plain fallback failed: %v", err)
+	}
+	if !reflect.DeepEqual(queried, []string{"text/rust", "text/plain"}) {
+		t.Fatalf("xdg-mime queries = %v, want [text/rust text/plain]", queried)
+	}
+
+	// Windows OpenFileWith (via lookPath studio.cmd check and registry fallback).
+	var lookedUp string
+	if err := WindowsOpenFileWith(r, "Android Studio", "/proj/android", map[string]string{"W": "1"}, func(name string) (string, bool) {
+		lookedUp = name
+		return `C:\AS\studio.cmd`, true
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.calls[len(r.calls)-1]; lookedUp != "studio.cmd" || got.Program != `C:\AS\studio.cmd` || !got.Detach || got.Env["W"] != "1" {
+		t.Fatalf("WindowsOpenFileWith cmd = %+v lookedUp=%q", got, lookedUp)
+	}
+	if err := WindowsOpenFileWith(r, "Android Studio", "/proj/android", nil, func(string) (string, bool) { return "", false }, func() (string, error) { return `C:\Reg\studio64.exe`, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.calls[len(r.calls)-1]; got.Program != `C:\Reg\studio64.exe` || !got.Detach {
+		t.Fatalf("WindowsOpenFileWith registry fallback cmd = %+v", got)
 	}
 	if err := WindowsOpenFileWith(r, "Unknown", "/proj", nil, nil, nil); err == nil {
 		t.Fatal("WindowsOpenFileWith must reject unknown app")
