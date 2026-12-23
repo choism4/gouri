@@ -1,0 +1,13 @@
+[package]
+name = "application-recorder"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tauri = { version = "=2.12.7", default-features = false, features = ["test"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+incremental = false
