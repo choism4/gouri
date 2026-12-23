@@ -239,7 +239,7 @@ func TestProcessCurrentBinaryAndRestart(t *testing.T) {
 	if len(sTrunc.spawnCalls) != 1 || sTrunc.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/Old" || sTrunc.spawnCalls[0].NewProcessGroup {
 		t.Fatalf("truncated XML must fall back to direct startup spawn, got %+v", sTrunc.spawnCalls)
 	}
-	// 6f. Unrelated invalid <integer> entry invalidates the whole plist.
+	// 6f. Unrelated invalid <integer> or hex <real> entry invalidates the whole plist.
 	sBadInt := &fakeProcSys{
 		osName:     "darwin",
 		startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
@@ -251,6 +251,20 @@ func TestProcessCurrentBinaryAndRestart(t *testing.T) {
 	tauri.Restart(sBadInt, tauri.Env{ArgsOS: []string{"Old"}})
 	if len(sBadInt.spawnCalls) != 1 || sBadInt.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/Old" || sBadInt.spawnCalls[0].NewProcessGroup {
 		t.Fatalf("invalid unrelated integer must fall back to startup spawn, got %+v", sBadInt.spawnCalls)
+	}
+	for _, hexReal := range []string{"0x1p0", "+0X1P0", "-0x1.8p2"} {
+		sHexReal := &fakeProcSys{
+			osName:     "darwin",
+			startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
+			openErr:    errors.New("no open"),
+			files: map[string][]byte{
+				"/Applications/Demo.app/Contents/Info.plist": []byte(`<plist version="1.0"><dict><key>CFBundleExecutable</key><string>Main</string><key>Other</key><real>` + hexReal + `</real></dict></plist>`),
+			},
+		}
+		tauri.Restart(sHexReal, tauri.Env{ArgsOS: []string{"Old"}})
+		if len(sHexReal.spawnCalls) != 1 || sHexReal.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/Old" || sHexReal.spawnCalls[0].NewProcessGroup {
+			t.Fatalf("hex real %q must fall back to startup spawn, got %+v", hexReal, sHexReal.spawnCalls)
+		}
 	}
 	// 6g. Non-string value falls back to startup path.
 	sNonStr := &fakeProcSys{

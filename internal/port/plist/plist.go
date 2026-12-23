@@ -55,12 +55,22 @@ func ReadTopLevelString(data []byte, targetKey string) (string, error) {
 
 const maxPlistDepth = 512
 
-// parsePlistInteger mirrors plist::Integer::from_str (src/integer.rs).
+// parsePlistInteger mirrors plist::Integer::from_str (plist 1.10.0 src/integer.rs).
 func parsePlistInteger(s string) bool {
+	if strings.ContainsRune(s, '_') {
+		return false
+	}
 	if strings.HasPrefix(s, "0x") {
 		trimmed := s
 		for strings.HasPrefix(trimmed, "0x") {
 			trimmed = trimmed[2:]
+		}
+		// Rust u64::from_str_radix accepts a single leading '+'.
+		if strings.HasPrefix(trimmed, "+") {
+			trimmed = trimmed[1:]
+		}
+		if trimmed == "" {
+			return false
 		}
 		_, err := strconv.ParseUint(trimmed, 16, 64)
 		return err == nil
@@ -76,7 +86,9 @@ func parsePlistInteger(s string) bool {
 	return err == nil
 }
 
-// parsePlistReal mirrors Rust str::parse::<f64> (rejects whitespace, accepts inf/nan).
+// parsePlistReal mirrors Rust str::parse::<f64> (plist 1.10.0 src/stream/xml_reader.rs).
+// Rejects whitespace, underscores, and hexadecimal floats (e.g. 0x1p0) that Go's
+// strconv.ParseFloat would otherwise accept.
 func parsePlistReal(s string) bool {
 	if s == "" || strings.TrimSpace(s) != s {
 		return false
@@ -86,7 +98,7 @@ func parsePlistReal(s string) bool {
 	case "inf", "+inf", "-inf", "infinity", "+infinity", "-infinity", "nan", "+nan", "-nan":
 		return true
 	}
-	if strings.ContainsAny(s, "_") {
+	if strings.ContainsAny(s, "_xXpP") {
 		return false
 	}
 	f, err := strconv.ParseFloat(s, 64)
@@ -508,9 +520,8 @@ func parseBinaryPlistString(data []byte, targetKey string) (string, error) {
 		return off, nil
 	}
 
-	// Validate the entire offset table up front? No — wait: plist 1.10.0 only visits reachable
-	// objects from topObject, while we still validate bounds of all reachable refs AND guard
-	// unreachable garbage? Wait: review-pr168-9c90e38 says keep offset table bounds check.
+	// Stricter than plist 1.10.0 binary_reader.rs: validate every offset table
+	// entry up front against [8, tableEnd) (including unreachable entries).
 	for i := uint64(0); i < numObjects; i++ {
 		if _, err := readOffset(i); err != nil {
 			return "", err
