@@ -93,8 +93,7 @@ type App struct {
 	envWaiters  []func(*ICoreWebView2Environment, error)
 }
 
-// NewApp creates a new Windows Gouri runtime App.
-func NewApp(opts ...Option) (*App, error) {
+func newNativeApp(opts ...Option) (*App, error) {
 	a := &App{
 		logger:         slog.New(slog.NewJSONHandler(os.Stderr, nil)),
 		handlers:       make(map[string]core.InvokeHandler),

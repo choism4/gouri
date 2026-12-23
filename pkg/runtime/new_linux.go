@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && !gouri_port
 
 package runtime
 
@@ -11,6 +11,10 @@ import (
 )
 
 func newPlatformApp(opts AppOptions) (core.App, error) {
+	return linuxrt.NewApp(platformOptions(opts)...)
+}
+
+func platformOptions(opts AppOptions) []linuxrt.Option {
 	var lOpts []linuxrt.Option
 	if opts.Logger != nil {
 		lOpts = append(lOpts, linuxrt.WithLogger(opts.Logger))
@@ -27,32 +31,11 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.AssetProvider != nil {
 		lOpts = append(lOpts, linuxrt.WithAssetProvider(opts.Scheme, opts.AssetProvider))
 	}
-	schemeAdapter := func(handlerFn ProtocolHandlerFunc) linuxrt.SchemeHandlerFunc {
-		asyncMode := opts.DevMode
-		return func(task linuxrt.SchemeTask) {
-			if task == nil {
-				return
-			}
-			run := func() {
-				ctx := context.Background()
-				if label := task.WindowLabel(); label != "" {
-					ctx = ipc.WithWindowLabel(ctx, label)
-				}
-				status, headers, body := handlerFn(ctx, task.Method(), task.URL(), task.Headers(), task.Body())
-				_ = task.Respond(status, headers, body)
-			}
-			if asyncMode {
-				go run()
-				return
-			}
-			run()
-		}
-	}
 	if opts.ProtocolHandler != nil {
-		lOpts = append(lOpts, linuxrt.WithSchemeHandler(opts.Scheme, schemeAdapter(opts.ProtocolHandler)))
+		lOpts = append(lOpts, linuxrt.WithSchemeHandler(opts.Scheme, schemeAdapter(opts.ProtocolHandler, opts.DevMode)))
 	}
 	for scheme, fn := range opts.ExtraProtocolHandlers {
-		lOpts = append(lOpts, linuxrt.WithSchemeHandler(scheme, schemeAdapter(fn)))
+		lOpts = append(lOpts, linuxrt.WithSchemeHandler(scheme, schemeAdapter(fn, opts.DevMode)))
 	}
 	if opts.SmokeTest {
 		lOpts = append(lOpts, linuxrt.WithSmokeTest(opts.SmokeTimeout))
@@ -112,5 +95,26 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.IPCPolicy != nil {
 		lOpts = append(lOpts, linuxrt.WithIPCPolicy(opts.IPCPolicy))
 	}
-	return linuxrt.NewApp(lOpts...)
+	return lOpts
+}
+
+func schemeAdapter(handlerFn ProtocolHandlerFunc, asyncMode bool) linuxrt.SchemeHandlerFunc {
+	return func(task linuxrt.SchemeTask) {
+		if task == nil {
+			return
+		}
+		run := func() {
+			ctx := context.Background()
+			if label := task.WindowLabel(); label != "" {
+				ctx = ipc.WithWindowLabel(ctx, label)
+			}
+			status, headers, body := handlerFn(ctx, task.Method(), task.URL(), task.Headers(), task.Body())
+			_ = task.Respond(status, headers, body)
+		}
+		if asyncMode {
+			go run()
+			return
+		}
+		run()
+	}
 }

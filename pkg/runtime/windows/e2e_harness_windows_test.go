@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/desktopcontract"
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -131,4 +132,23 @@ func waitFor(t *testing.T, timeout time.Duration, what string, cond func() bool)
 		time.Sleep(25 * time.Millisecond)
 	}
 	t.Fatalf("timed out after %s waiting for %s", timeout, what)
+}
+
+func TestWindowDefaults(t *testing.T) {
+	guitest.Require(t)
+	h := startE2EApp(t)
+	w := h.openWindow(t, "wire", `<!doctype html><script>
+window.addEventListener("gouri://x", e => document.title = "got:" + JSON.stringify(e.detail))
+document.title = "listening"
+</script>`, core.WindowOptions{})
+	waitTitle(t, h, w, "listening")
+	if err := h.app.Emit("x", "value"); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitTitle(t, h, w, "got:"); got != `got:"value"` {
+		t.Fatal(got)
+	}
+	if err := desktopcontract.CheckWindowDefaults(h.app); err != nil {
+		t.Fatal(err)
+	}
 }

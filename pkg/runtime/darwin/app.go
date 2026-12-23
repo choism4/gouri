@@ -97,8 +97,7 @@ type App struct {
 	menuItemEnabled map[pureobjc.ID]bool
 }
 
-// NewApp creates a new macOS Gouri runtime App and loads required Cocoa/WebKit frameworks.
-func NewApp(opts ...Option) (*App, error) {
+func newNativeApp(opts ...Option) (*App, error) {
 	if err := objc.LoadFrameworks(); err != nil {
 		return nil, fmt.Errorf("darwin: load frameworks: %w", err)
 	}
