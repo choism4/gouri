@@ -1,0 +1,186 @@
+// Copyright 2014-2021 The winit contributors
+// Copyright 2021-2023 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+//
+// Translated from tao 0.37.3, src/monitor.rs.
+//
+// Duplicate note: internal/port/tao/platform_impl/windows/monitor.go already
+// defines its own concrete VideoMode and MonitorHandle types for slice 0.
+// Slice 3 leaves them untouched.
+
+package tao
+
+import (
+	"cmp"
+	"fmt"
+)
+
+// PlatformVideoMode is the platform_impl::VideoMode interface consumed by
+// VideoMode.
+type PlatformVideoMode interface {
+	fmt.Stringer
+	Size() PhysicalSize
+	BitDepth() uint16
+	RefreshRate() uint16
+	Monitor() MonitorHandle
+	Equal(other PlatformVideoMode) bool
+}
+
+// VideoMode describes a fullscreen video mode of a monitor.
+type VideoMode struct {
+	videoMode PlatformVideoMode
+}
+
+// NewVideoMode wraps a platform video mode.
+func NewVideoMode(videoMode PlatformVideoMode) VideoMode {
+	return VideoMode{videoMode: videoMode}
+}
+
+// DebugString delegates formatting to the underlying platform video mode.
+func (m VideoMode) DebugString() string {
+	if m.videoMode == nil {
+		return "<nil>"
+	}
+	return m.videoMode.String()
+}
+
+// Equal reports whether m and other represent the same video mode.
+func (m VideoMode) Equal(other VideoMode) bool {
+	if m.videoMode == nil || other.videoMode == nil {
+		return m.videoMode == other.videoMode
+	}
+	return m.videoMode.Equal(other.videoMode)
+}
+
+// Compare orders two video modes as upstream Ord::cmp does: monitor ascending,
+// then size (width, height), refresh rate, and bit depth descending.
+func (m VideoMode) Compare(other VideoMode) int {
+	if c := m.Monitor().Compare(other.Monitor()); c != 0 {
+		return c
+	}
+
+	s, os := m.Size(), other.Size()
+	if c := cmp.Compare(s.Width, os.Width); c != 0 {
+		return -c
+	}
+	if c := cmp.Compare(s.Height, os.Height); c != 0 {
+		return -c
+	}
+	if c := cmp.Compare(m.RefreshRate(), other.RefreshRate()); c != 0 {
+		return -c
+	}
+	return -cmp.Compare(m.BitDepth(), other.BitDepth())
+}
+
+// Size returns the resolution of this video mode.
+func (m VideoMode) Size() PhysicalSize {
+	return m.videoMode.Size()
+}
+
+// BitDepth returns the bit depth of this video mode.
+func (m VideoMode) BitDepth() uint16 {
+	return m.videoMode.BitDepth()
+}
+
+// RefreshRate returns the integer-approximated refresh rate of this video mode.
+func (m VideoMode) RefreshRate() uint16 {
+	return m.videoMode.RefreshRate()
+}
+
+// Monitor returns the monitor that this video mode is valid for.
+func (m VideoMode) Monitor() MonitorHandle {
+	return m.videoMode.Monitor()
+}
+
+// String formats VideoMode as "<width>x<height> @ <refresh> Hz (<bpp> bpp)".
+func (m VideoMode) String() string {
+	size := m.Size()
+	return fmt.Sprintf(
+		"%dx%d @ %d Hz (%d bpp)",
+		size.Width,
+		size.Height,
+		m.RefreshRate(),
+		m.BitDepth(),
+	)
+}
+
+// PlatformMonitorHandle is the platform_impl::MonitorHandle interface consumed
+// by MonitorHandle.
+type PlatformMonitorHandle interface {
+	fmt.Stringer
+	Name() (string, bool)
+	Size() PhysicalSize
+	Position() PhysicalPosition
+	ScaleFactor() float64
+	VideoModes() []VideoMode
+	Equal(other PlatformMonitorHandle) bool
+	Compare(other PlatformMonitorHandle) int
+}
+
+// MonitorHandle is a handle to a monitor.
+type MonitorHandle struct {
+	inner PlatformMonitorHandle
+}
+
+// NewMonitorHandle wraps a platform monitor handle.
+func NewMonitorHandle(inner PlatformMonitorHandle) MonitorHandle {
+	return MonitorHandle{inner: inner}
+}
+
+// Equal reports whether m and other refer to the same monitor.
+func (m MonitorHandle) Equal(other MonitorHandle) bool {
+	if m.inner == nil || other.inner == nil {
+		return m.inner == other.inner
+	}
+	return m.inner.Equal(other.inner)
+}
+
+// Compare orders two monitor handles using the platform ordering.
+func (m MonitorHandle) Compare(other MonitorHandle) int {
+	if m.inner == nil && other.inner == nil {
+		return 0
+	}
+	if m.inner == nil {
+		return -1
+	}
+	if other.inner == nil {
+		return 1
+	}
+	return m.inner.Compare(other.inner)
+}
+
+// String delegates formatting to the underlying platform handle.
+func (m MonitorHandle) String() string {
+	if m.inner == nil {
+		return "<nil>"
+	}
+	return m.inner.String()
+}
+
+// Name returns a human-readable name of the monitor, or false if the monitor
+// doesn't exist anymore.
+func (m MonitorHandle) Name() (string, bool) {
+	return m.inner.Name()
+}
+
+// Size returns the monitor's resolution.
+func (m MonitorHandle) Size() PhysicalSize {
+	return m.inner.Size()
+}
+
+// Position returns the top-left corner position of the monitor relative to the
+// larger full screen area.
+func (m MonitorHandle) Position() PhysicalPosition {
+	return m.inner.Position()
+}
+
+// ScaleFactor returns the scale factor used to map logical pixels to physical
+// pixels, and vice versa.
+func (m MonitorHandle) ScaleFactor() float64 {
+	return m.inner.ScaleFactor()
+}
+
+// VideoModes returns all fullscreen video modes supported by this monitor.
+func (m MonitorHandle) VideoModes() []VideoMode {
+	return m.inner.VideoModes()
+}
