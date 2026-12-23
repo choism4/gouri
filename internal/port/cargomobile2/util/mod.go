@@ -227,7 +227,7 @@ func (e *RunAndSearchError) Unwrap() error { return e.Err }
 func RunAndSearch[T any](runner Runner, cmd Command, re *regexp.Regexp, fn func(output string, caps []string) (T, error)) (T, error) {
 	var zero T
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-	out, err := runner.Run(cmd)
+	out, err := RunCommand(runner, cmd)
 	if err != nil {
 		return zero, &RunAndSearchError{Command: cmdStr, Err: err}
 	}
@@ -248,8 +248,8 @@ func CommandPresent(runner Runner, name, goos string) bool {
 	} else {
 		cmd = Command{Program: "which", Args: []string{name}}
 	}
-	out, err := runner.Run(cmd)
-	return err == nil && out.ExitCode == 0
+	_, err := RunCommand(runner, cmd)
+	return err == nil
 }
 
 // CaptureGroupError mirrors cargo_mobile2::util::CaptureGroupError.
@@ -375,12 +375,12 @@ func GradlewCommand(runner Runner, projectDir string, env map[string]string, exi
 	gradlewPath := PrefixPathForOS(simp, gradlewName, goos)
 	args := []string{"--project-dir", simp}
 	if exists(gradlewPath) {
-		return Command{Program: gradlewPath, Args: args, Env: env}
+		return Command{Program: gradlewPath, Args: args, Env: env, InheritStdio: true}
 	}
-	if out, err := runner.Run(Command{Program: gradlewName, Args: []string{"-v"}}); err == nil && out.ExitCode == 0 {
-		return Command{Program: gradlewName, Args: args, Env: env}
+	if _, err := RunCommand(runner, Command{Program: gradlewName, Args: []string{"-v"}}); err == nil {
+		return Command{Program: gradlewName, Args: args, Env: env, InheritStdio: true}
 	}
-	return Command{Program: gradleName, Args: args, Env: env}
+	return Command{Program: gradleName, Args: args, Env: env, InheritStdio: true}
 }
 
 // HostGOOS returns runtime.GOOS (exists so tests stay uniform).

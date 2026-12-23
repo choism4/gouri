@@ -47,7 +47,7 @@ func EnsureLFSPresent(runner util.Runner, goos string) error {
 	if !util.CommandPresent(runner, "git-lfs", goos) {
 		return &LFSError{Kind: LFSErrInstallNeeded}
 	}
-	if _, err := runner.Run(util.Command{Program: "git", Args: []string{"lfs", "install"}}); err != nil {
+	if _, err := util.RunCommand(runner, util.Command{Program: "git", Args: []string{"lfs", "install"}, InheritStdio: true}); err != nil {
 		return &LFSError{Kind: LFSErrInstallFailed, Err: err}
 	}
 	return nil

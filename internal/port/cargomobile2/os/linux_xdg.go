@@ -23,7 +23,7 @@ var (
 
 // QueryMimeEntry mirrors src/os/linux/xdg.rs::query_mime_entry using runner.
 func QueryMimeEntry(runner util.Runner, mimeType string) (string, bool) {
-	out, err := runner.Run(util.Command{Program: "xdg-mime", Args: []string{"query", "default", mimeType}})
+	out, err := util.RunCommand(runner, util.Command{Program: "xdg-mime", Args: []string{"query", "default", mimeType}})
 	if err != nil {
 		return "", false
 	}

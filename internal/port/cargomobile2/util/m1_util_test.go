@@ -21,7 +21,8 @@ type fakeRunner struct {
 func (f *fakeRunner) Run(cmd Command) (CommandOutput, error) {
 	f.calls = append(f.calls, cmd)
 	if f.fn != nil {
-		return f.fn(cmd)
+		out, err := f.fn(cmd)
+		return CheckExitCode(cmd, out, err)
 	}
 	return CommandOutput{ExitCode: 0}, nil
 }
@@ -100,7 +101,7 @@ func TestForceSymlinkAndErrors(t *testing.T) {
 	if err := ForceSymlink(r, src, dst, TargetFile); err != nil {
 		t.Fatal(err)
 	}
-	want := Command{Program: "ln", Args: []string{"-n", "-s", "-f", src, dst}}
+	want := Command{Program: "ln", Args: []string{"-n", "-s", "-f", src, dst}, InheritStdio: true}
 	if !reflect.DeepEqual(r.calls[0], want) {
 		t.Fatalf("ln cmd = %+v, want %+v", r.calls[0], want)
 	}
@@ -171,5 +172,45 @@ func TestReportAndTextWrapper(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "error: Bad") || stdout.Len() != 0 {
 		t.Fatalf("stdout=%q stderr=%q", stdout.String(), stderr.String())
+	}
+}
+
+type rawNonZeroRunner struct{ code int }
+
+func (r rawNonZeroRunner) Run(Command) (CommandOutput, error) {
+	return CommandOutput{Stdout: []byte("out"), Stderr: []byte("boom"), ExitCode: r.code}, nil
+}
+
+func TestRunnerExitCodeContract(t *testing.T) {
+	cmd := Command{Program: "git", Args: []string{"init"}}
+	out, err := RunCommand(rawNonZeroRunner{code: 128}, cmd)
+	if err == nil {
+		t.Fatal("expected *ExitError on exit 128 with nil runner error")
+	}
+	var exitErr *ExitError
+	if !errors.As(err, &exitErr) {
+		t.Fatalf("expected *ExitError, got %T: %v", err, err)
+	}
+	if exitErr.ExitCode != 128 || string(exitErr.Output.Stdout) != "out" || string(exitErr.Output.Stderr) != "boom" || exitErr.Command.Program != "git" {
+		t.Fatalf("unexpected ExitError: %+v", exitErr)
+	}
+	if out.ExitCode != 128 {
+		t.Fatalf("output lost: %+v", out)
+	}
+	// NewRunnerFunc also enforces CheckExitCode.
+	rf := NewRunnerFunc(func(Command) (CommandOutput, error) {
+		return CommandOutput{ExitCode: 2}, nil
+	})
+	if _, err := rf.Run(cmd); !errors.As(err, &exitErr) || exitErr.ExitCode != 2 {
+		t.Fatalf("NewRunnerFunc err = %v", err)
+	}
+	// ForceSymlink fails when runner returns exit 128 with nil err.
+	if err := ForceSymlink(rawNonZeroRunner{code: 128}, filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b"), TargetFile); err == nil {
+		t.Fatal("ForceSymlink must fail on exit 128")
+	}
+	// GradlewCommand sets InheritStdio: true.
+	gw := GradlewCommand(&fakeRunner{}, "/work/gen/android", nil, func(string) bool { return true }, "linux")
+	if !gw.InheritStdio {
+		t.Fatalf("GradlewCommand must set InheritStdio: true, got %+v", gw)
 	}
 }

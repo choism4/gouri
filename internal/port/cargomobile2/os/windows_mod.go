@@ -25,7 +25,7 @@ const (
 
 // WindowsCommandPath mirrors src/os/windows/mod.rs::command_path using runner.
 func WindowsCommandPath(runner util.Runner, name string) (util.CommandOutput, error) {
-	return runner.Run(util.Command{Program: "where.exe", Args: []string{name}})
+	return util.RunCommand(runner, util.Command{Program: "where.exe", Args: []string{name}})
 }
 
 // WindowsCodeCommand mirrors src/os/windows/mod.rs::code_command.

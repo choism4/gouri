@@ -173,7 +173,7 @@ func (c *LinkCall) Exec(runner Runner) error {
 		args = append(args, "-f")
 	}
 	args = append(args, c.Source, c.TargetOverride)
-	if _, err := runner.Run(Command{Program: "ln", Args: args}); err != nil {
+	if _, err := RunCommand(runner, Command{Program: "ln", Args: args, InheritStdio: true}); err != nil {
 		return c.makeError(LinkCauseCommandFailed, err)
 	}
 	return nil

@@ -24,7 +24,7 @@ const (
 
 // MacOSCommandPath mirrors src/os/macos/mod.rs::command_path using runner.
 func MacOSCommandPath(runner util.Runner, name string) (util.CommandOutput, error) {
-	return runner.Run(util.Command{Program: "command", Args: []string{"-v", name}})
+	return util.RunCommand(runner, util.Command{Program: "command", Args: []string{"-v", name}})
 }
 
 // MacOSCodeCommand mirrors src/os/macos/mod.rs::code_command.
@@ -34,7 +34,7 @@ func MacOSCodeCommand() util.Command {
 
 // OpenInXcode mirrors src/os/macos/mod.rs::open_in_xcode using runner (detached).
 func OpenInXcode(runner util.Runner, path string) error {
-	_, err := runner.Run(util.Command{Program: "xed", Args: []string{path}, Detach: true})
+	_, err := util.RunCommand(runner, util.Command{Program: "xed", Args: []string{path}, Detach: true})
 	return err
 }
 
@@ -46,7 +46,7 @@ func MacOSOpenFileWith(runner util.Runner, app, path string, env map[string]stri
 			app = appDir
 		}
 	}
-	_, err := runner.Run(util.Command{
+	_, err := util.RunCommand(runner, util.Command{
 		Program: "open",
 		Args:    []string{"-a", app, path},
 		Env:     env,

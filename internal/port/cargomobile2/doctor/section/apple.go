@@ -40,12 +40,12 @@ func CheckApple(runner util.Runner, status AppleStatus) *Section {
 		sec.WithVictory(fmt.Sprintf("Active developer dir: %q", status.DeveloperDir))
 	}
 	if runner != nil {
-		if out, err := runner.Run(util.Command{Program: "ios-deploy", Args: []string{"--version"}}); err != nil {
+		if out, err := util.RunCommand(runner, util.Command{Program: "ios-deploy", Args: []string{"--version"}}); err != nil {
 			sec.WithFailure(fmt.Sprintf("Failed to check ios-deploy version: %v", err))
 		} else {
 			sec.WithVictory(fmt.Sprintf("ios-deploy v%s", strings.TrimSpace(string(out.Stdout))))
 		}
-		if out, err := runner.Run(util.Command{Program: "xcodegen", Args: []string{"--version"}}); err != nil {
+		if out, err := util.RunCommand(runner, util.Command{Program: "xcodegen", Args: []string{"--version"}}); err != nil {
 			sec.WithFailure(fmt.Sprintf("Failed to check xcodegen version: %v", err))
 		} else {
 			sec.WithVictory(strings.ReplaceAll(strings.TrimSpace(string(out.Stdout)), "Version: ", "XcodeGen v"))

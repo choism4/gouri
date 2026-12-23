@@ -26,7 +26,8 @@ type fakeRunner struct {
 func (f *fakeRunner) Run(cmd util.Command) (util.CommandOutput, error) {
 	f.calls = append(f.calls, cmd)
 	if f.fn != nil {
-		return f.fn(cmd)
+		out, err := f.fn(cmd)
+		return util.CheckExitCode(cmd, out, err)
 	}
 	return util.CommandOutput{ExitCode: 0}, nil
 }

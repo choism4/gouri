@@ -22,7 +22,8 @@ type fakeRunner struct {
 func (f *fakeRunner) Run(cmd util.Command) (util.CommandOutput, error) {
 	f.calls = append(f.calls, cmd)
 	if f.fn != nil {
-		return f.fn(cmd)
+		out, err := f.fn(cmd)
+		return util.CheckExitCode(cmd, out, err)
 	}
 	return util.CommandOutput{ExitCode: 0}, nil
 }
@@ -71,10 +72,33 @@ func TestEnsureLFSPresent(t *testing.T) {
 	}
 	want := []util.Command{
 		{Program: "which", Args: []string{"git-lfs"}},
-		{Program: "git", Args: []string{"lfs", "install"}},
+		{Program: "git", Args: []string{"lfs", "install"}, InheritStdio: true},
 	}
 	if !reflect.DeepEqual(rOK.calls, want) {
 		t.Fatalf("calls = %+v, want %+v", rOK.calls, want)
+	}
+}
+
+type rawExitRunner struct{ code int }
+
+func (r rawExitRunner) Run(util.Command) (util.CommandOutput, error) {
+	return util.CommandOutput{Stderr: []byte("fatal"), ExitCode: r.code}, nil
+}
+
+func TestRunnerExitCodeFailures(t *testing.T) {
+	dir := t.TempDir()
+	g := New(dir, rawExitRunner{code: 128})
+	if err := g.Init(); err == nil {
+		t.Fatal("git.Init must fail on exit 128")
+	}
+	if _, err := RepoFromPath(dir, rawExitRunner{code: 128}).Status(); err == nil {
+		t.Fatal("Repo.Status must fail on exit 128")
+	}
+	if err := NewSubmodule("https://example.com/a.git", "sub").Init(g, nil, "linux"); err == nil {
+		t.Fatal("Submodule.Init must fail on exit 128")
+	}
+	if err := RepoFromPath(filepath.Join(dir, "missing"), rawExitRunner{code: 128}).Update("https://example.com/a.git", "main"); err == nil {
+		t.Fatal("Repo.Update clone must fail on exit 128")
 	}
 }
 

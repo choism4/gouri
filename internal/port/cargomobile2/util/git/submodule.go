@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
 
 var submoduleNameRe = regexp.MustCompile(`(?P<name>\w+)\.git`)
@@ -121,7 +123,7 @@ func (s Submodule) Init(g Git, commit *string, goos string) error {
 	}
 	initialized := false
 	if !inIdx {
-		if _, err := g.Runner.Run(g.Command("submodule", "add", "--name", name, s.Remote, s.Path)); err != nil {
+		if _, err := util.RunCommand(g.Runner, g.Command("submodule", "add", "--name", name, s.Remote, s.Path)); err != nil {
 			return &SubmoduleError{Submodule: s, Kind: SubmoduleErrAddFailed, Err: err}
 		}
 	} else {
@@ -131,13 +133,13 @@ func (s Submodule) Init(g Git, commit *string, goos string) error {
 		}
 	}
 	if !initialized {
-		if _, err := g.Runner.Run(g.Command("submodule", "update", "--init", "--recursive")); err != nil {
+		if _, err := util.RunCommand(g.Runner, g.Command("submodule", "update", "--init", "--recursive")); err != nil {
 			return &SubmoduleError{Submodule: s, Kind: SubmoduleErrInitFailed, Err: err}
 		}
 	}
 	if commit != nil {
 		subDir := filepath.Join(g.Root, s.Path)
-		if _, err := g.Runner.Run(New(subDir, g.Runner).Command("checkout", *commit)); err != nil {
+		if _, err := util.RunCommand(g.Runner, New(subDir, g.Runner).Command("checkout", *commit)); err != nil {
 			return &SubmoduleError{Submodule: s, Kind: SubmoduleErrCheckoutFailed, Commit: *commit, Err: err}
 		}
 	}
