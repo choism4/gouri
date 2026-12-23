@@ -217,6 +217,8 @@ jobs:
       PORTLEDGER_CACHE: ${{ github.workspace }}/.portledger-cache
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
@@ -224,6 +226,13 @@ jobs:
         with:
           path: .portledger-cache/*.crate
           key: portledger-${{ hashFiles('port/upstream.json') }}
+      - name: Tests of portledger tool
+        run: go test ./tools/portledger
+      - name: Check for ledger regressions against PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: go run ./tools/portledger check-regressions -base "$BASE_SHA"
       - name: Tests of the translated code, with coverage
         run: go test -coverpkg=./internal/port/... -coverprofile="$RUNNER_TEMP/port.cov" ./internal/port/...
       - run: go run ./tools/portledger check -coverprofile="$RUNNER_TEMP/port.cov"
