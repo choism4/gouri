@@ -3,11 +3,11 @@
 Branched from `choism4/port-mobile-k3` (PR #160 left untouched). Completes the
 remaining C1 items alongside PR #147 (`tauri-cli` `mod.rs` and `init.rs`):
 
-- `internal/port/tauriutils/build.go` (extended): `UpdateAndroidManifest`, `xmlBlockComment`, `insertIntoXML` from `tauri-utils 2.10.4` `src/build.rs` lines 101–169.
-- `internal/port/tauriutils/lib.go`: `DisplayPath`, `WriteIfChanged` from `tauri-utils 2.10.4` `src/lib.rs` lines 388–407.
+- `internal/port/tauriutils/build.go` (extended): `UpdateAndroidManifest`, `validateManifestMarkers`, `xmlBlockComment`, `insertIntoXML` from `tauri-utils 2.10.4` `src/build.rs` lines 101–169.
+- `internal/port/tauriutils/lib.go`: `DisplayPath`, `writeFileAtomic`, `WriteIfChanged` from `tauri-utils 2.10.4` `src/lib.rs` lines 388–407.
 - `internal/port/tauribuild/mobile.go`: all of `tauri-build 2.7.6` `src/mobile.rs` (lines 1–201: `UpdateAndroidManifestFileAssociations`, `generateFileAssociationIntentFilters`, `extensionToMimeType`, `GenerateGradleFiles`).
 - `internal/port/tauribuild/lib.go`: `AndroidPackageEnv`, `AndroidPackageEnvDirectives`, and `IOSDeploymentTargetDirective` from `tauri-build 2.7.6` `src/lib.rs` lines 701–725 and 799–804.
-- `internal/port/taurimacros/mobile.go`: `StartAppSymbol`, `EntryPackageEnv`, and `AndroidBindingExports` from `tauri-macros 2.7.6` `src/mobile.rs` lines 11–36 and 75–90 (expanded via `tauri 2.12.7` `src/lib.rs:141-165` and `wry 0.57.4` `src/android/binding.rs:37-93`).
+- `internal/port/taurimacros/mobile.go`: `StartAppSymbol`, `EntryPackageEnv`, and `AndroidBindingExports` from `tauri-macros 2.7.6` `src/mobile.rs` lines 11–36 and 75–90 (expanded via `tauri 2.12.7` `src/lib.rs:141-165`, `wry 0.57.4` `src/android/binding.rs:37-93`, and `tao-macros 0.1.4` `src/lib.rs:204-218`).
 
 ## Upstream checksums
 
@@ -25,13 +25,27 @@ by `tauri-utils 2.10.4` `src/config.rs:3676` as managed by the CLI generator
 
 ## What a Go project must supply instead of Cargo
 
-| Upstream Cargo / env variable | Caller must supply |
-|---|---|
-| `TAURI_ANDROID_PROJECT_PATH` | Path to generated Android project root (via `lookupEnv`) |
-| `DEP_<NAME>_ANDROID_LIBRARY_PATH` | One `KEY=VALUE` entry per Android library/plugin (`DEP_TAURI_ANDROID_LIBRARY_PATH` maps to `:tauri-android`; via `environ` slice) |
-| `TAURI_ANDROID_PACKAGE_NAME_PREFIX` | From `AndroidPackageEnv(identifier)` (via `lookupEnv`) |
-| `TAURI_ANDROID_PACKAGE_NAME_APP_NAME` | From `AndroidPackageEnv(identifier)` (via `lookupEnv`) |
-| `IPHONEOS_DEPLOYMENT_TARGET` | From `IOSDeploymentTargetDirective(triple, minVer)` (default `"15.0"` in `tauri-utils 2.10.4` `src/config.rs:698-700`) |
+| Upstream input / output | Direction | Owner / source |
+|---|---|---|
+| `TARGET` | Input | Target triple (e.g. `aarch64-linux-android`, `aarch64-apple-ios`) |
+| Effective config `identifier` | Input | Merged `tauri.conf.json` (plus any `TAURI_CONFIG` override); validate before C1 (e.g. `cargomobile2` `CheckIdentifierSyntax`, rejecting leading digits and keywords such as `io.x.2bad` / `io.x.class`) and require non-empty prefix for `taurimacros` |
+| `bundle.fileAssociations` | Input | Merged `tauri.conf.json` (plus any `TAURI_CONFIG` override) |
+| `bundle.iOS.minimumSystemVersion` | Input | Merged `tauri.conf.json` (defaults to `"15.0"` in `tauri-utils 2.10.4` `src/config.rs:698-700`) |
+| `TAURI_ANDROID_PROJECT_PATH` | Input | Path to generated Android project root (via `lookupEnv`) |
+| `DEP_<NAME>_ANDROID_LIBRARY_PATH` | Input | One `KEY=VALUE` entry per Android library/plugin (`DEP_TAURI_ANDROID_LIBRARY_PATH` maps to `:tauri-android`; via `environ` slice) |
+| `TAURI_ANDROID_PACKAGE_NAME_PREFIX` | Output → Input | Produced by `AndroidPackageEnv(identifier)` and read by `EntryPackageEnv` **before** target dispatch |
+| `TAURI_ANDROID_PACKAGE_NAME_APP_NAME` | Output → Input | Produced by `AndroidPackageEnv(identifier)` and read by `EntryPackageEnv` **before** target dispatch |
+| `IPHONEOS_DEPLOYMENT_TARGET` | Output | Returned by `IOSDeploymentTargetDirective(targetTriple, minSystemVersion)` when `targetTriple` contains `"ios"` |
+
+### Dispatch and call order (`tauri-build 2.7.6` `src/lib.rs:701-725`)
+
+No combined dispatcher lives in these packages. The caller must execute in order:
+
+1. Validate `identifier` and emit/record `TAURI_ANDROID_PACKAGE_NAME_PREFIX` and `TAURI_ANDROID_PACKAGE_NAME_APP_NAME` (always read **before** target dispatch).
+2. On Android targets:
+   - If `TAURI_ANDROID_PROJECT_PATH` is set, call `GenerateGradleFiles` **first**.
+   - Then, only when `TAURI_ANDROID_PROJECT_PATH` exists on disk, call `UpdateAndroidManifestFileAssociations` with the effective `bundle.fileAssociations`.
+3. On iOS targets (`targetTriple` containing `"ios"`): call `IOSDeploymentTargetDirective(targetTriple, minSystemVersion)`.
 
 ## What A1 (PR #148), I1 (PR #152), A3/A4, and P1 must match
 
@@ -39,24 +53,39 @@ by `tauri-utils 2.10.4` `src/config.rs:3676` as managed by the CLI generator
 and JNI slices must provide:
 
 - **I1 (PR #152):** C export `start_app` calling `log_stdout()` (from K3) before invoking the app entry function.
-- **A1 (PR #148):** the 10 `tao` JNI exports on `Java_<prefix>_<appName>_Rust_*` (`onFirstActivityCreate`, `onCreate`, `onStart`, `onResume`, `onPause`, `onStop`, `onDestroy`, `onWindowFocusChanged`, `onLowMemory`, `onNewIntent`).
+- **A1 (PR #148):** the 10 `tao` JNI exports on `Java_<prefix>_<escapedApp>_Rust_*` (`onFirstActivityCreate`, `onCreate`, `onStart`, `onResume`, `onPause`, `onStop`, `onDestroy`, `onWindowFocusChanged`, `onLowMemory`, `onNewIntent`).
 - **A3 / A4:** the 10 `wry` `Rust` JNI exports and 2 `RustWebChromeClient` exports (`onPermissionRequestNative`, `onGeolocationPermissionRequestNative`).
-- **P1:** `Java_app_tauri_plugin_PluginManager_handlePluginResponse` and `Java_app_tauri_plugin_PluginManager_sendChannelData`.
+- **P1:** `Java_app_tauri_plugin_PluginManager_handlePluginResponse` and `Java_app_tauri_plugin_PluginManager_sendChannelData` (fixed names; never escaped).
 
-Note the escaping asymmetry from `tauri-build 2.7.6` `src/lib.rs:701-716`:
-prefix segments replace both `_` and `-` with `_1`, whereas the final app-name
-segment replaces only `-` with `_` (leaving `_` unescaped).
+### JNI escaping across both stages
 
-## Upstream quirks matched
+1. **Env stage (`tauri-build 2.7.6` `src/lib.rs:701-716`):** prefix segments replace both `_` and `-` with `_1`; the final app-name segment replaces only `-` with `_` (leaving `_` unescaped).
+2. **Export stage (`tao-macros 0.1.4` `src/lib.rs:204-218`):** `android_fn!` replaces every `_` in `appName` with `_1` before forming both `Rust` and `RustWebChromeClient` symbols. Examples:
+   - `io.x.my-app` → env `("io_x", "my_app")` → `Java_io_x_my_1app_Rust_onCreate`
+   - `io.x.my_app_1` → env `("io_x", "my_app_1")` → `Java_io_x_my_1app_11_Rust_onCreate`
+   - `io.some_team.app2` → env `("io_some_1team", "app2")` → `Java_io_some_1team_app2_Rust_onCreate`
+
+`EntryPackageEnv` matches `tauri-macros 2.7.6` `src/mobile.rs:11-36`: when both
+package env vars are missing, the second error (`TAURI_ANDROID_PACKAGE_NAME_APP_NAME`)
+replaces the first.
+
+## Safety departures from upstream
+
+- **Atomic writes (`writeFileAtomic`):** `UpdateAndroidManifest` and `WriteIfChanged` write to a temporary file in the same directory, preserve existing file permissions (default `0o644`), and rename into place instead of upstream's truncating `std::fs::write`, so partial/ENOSPC/file-size-limit failures leave the previous file intact.
+- **Ambiguous marker refusal (`validateManifestMarkers`):** `UpdateAndroidManifest` refuses lone/unclosed markers, two or more markers on the same line, and markers crossing `<parent>` boundaries with a descriptive error before modifying the file. The pure `insertIntoXML` helper retains byte-for-byte upstream parity.
+- **UTF-8 validation:** `UpdateAndroidManifest` rejects invalid UTF-8 input (matching Rust `std::fs::read_to_string`).
+
+## Upstream quirks matched and documented limits
 
 - `insertIntoXML` splits on `\n` (leaving `\r` on CRLF lines), mixes LF-only inserted lines into CRLF files, and drops all lines through EOF when a closing marker comment is missing.
 - `generateFileAssociationIntentFilters` emits `.*\\.<ext>` in XML and keeps a trailing blank indented line before the closing marker comment because `intentFilters` ends with `\n`.
-- `GenerateGradleFiles` formats plugin paths via `DisplayPath` and Rust Debug string quoting (`rustDebugString`), keeping printable Unicode unescaped.
-- `GenerateGradleFiles` deduplicates nothing; it iterates `environ` in order and maps `pluginName == "tauri"` to `"tauri-android"`.
+- `GenerateGradleFiles` formats plugin paths via `DisplayPath` and `rustDebugString` (escapes `\0`, `\t`, `\r`, `\n`, `\\`, `\"`, non-printable runes such as `\u{a0}`, and combining marks in Unicode `Mn`/`Me` such as `\u{301}`; keeps non-combining printable Unicode such as Korean and `café` unescaped).
+- `GenerateGradleFiles` deduplicates nothing; it iterates `environ` in order and maps `pluginName == "tauri"` to `"tauri-android"`. For non-ASCII `DEP_*` plugin keys, upstream computes `name_len` in bytes and takes that many chars, whereas Go slices bytes.
 - Upstream uses `HashSet` for mime-type deduplication (non-deterministic iteration order when an association infers multiple mime types); Go preserves insertion order and tests compare intent-filter blocks as multisets.
 
 ## Not proven
 
 - `DisplayPath` only implements POSIX normalization (Windows `\\?\` `dunce::simplified` handling is not executed on Linux).
-- Gradle consumption of the generated `tauri.settings.gradle` and `app/tauri.build.gradle.kts` is not tested here (owned by C2; never run Gradle on this Mac).
+- Gradle consumption of the generated `tauri.settings.gradle` and `app/tauri.build.gradle.kts` is not tested here (verified in slice C2; never run Gradle on this Mac).
 - Non-UTF-8 environment variable keys/values (`OsStr::to_string_lossy`) are not exercised against Go strings.
+- Full `writeFileAtomic` `RLIMIT_FSIZE` / out-of-space fault injection is not exercised on macOS/Windows CI.

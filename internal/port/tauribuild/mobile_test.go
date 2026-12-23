@@ -240,9 +240,12 @@ func TestGenerateGradleFiles(t *testing.T) {
 		t.Fatalf("expected tauri.build.gradle.kts write error, got %v", err)
 	}
 
-	// rustDebugString control character formatting matches Rust {:?}.
-	if got := rustDebugString("a\x00b\tc\rd\ne'f"); got != `"a\u{0}b\tc\rd\ne'f"` {
+	// rustDebugString control, decomposed accent, NBSP, and null formatting matches Rust {:?}.
+	if got := rustDebugString("a\x00b\tc\rd\ne'f"); got != `"a\0b\tc\rd\ne'f"` {
 		t.Fatalf("rustDebugString = %q", got)
+	}
+	if got := rustDebugString("e\u0301 \u00a0 café 경로"); got != `"e\u{301} \u{a0} café 경로"` {
+		t.Fatalf("rustDebugString unicode = %q", got)
 	}
 }
 
@@ -333,6 +336,28 @@ func TestDifferentialAgainstRealTauriBuild(t *testing.T) {
 		})
 	}
 
+	// Lone marker is refused by UpdateAndroidManifest (safety departure) while leaving the file untouched.
+	t.Run("manifest_missing_closing_marker_refused", func(t *testing.T) {
+		gProj := t.TempDir()
+		d := filepath.Join(gProj, "app/src/main")
+		os.MkdirAll(d, 0o755)
+		bad := "<manifest>\n  <!-- tauri-file-associations. AUTO-GENERATED. DO NOT REMOVE. -->\n  <activity>\n  </activity>\n</manifest>\n"
+		mpath := filepath.Join(d, "AndroidManifest.xml")
+		os.WriteFile(mpath, []byte(bad), 0o644)
+		err := UpdateAndroidManifestFileAssociations(func(k string) (string, bool) {
+			if k == "TAURI_ANDROID_PROJECT_PATH" {
+				return gProj, true
+			}
+			return "", false
+		}, []FileAssociation{{Ext: []string{"txt"}}})
+		if err == nil {
+			t.Fatal("expected refusal for lone marker, got nil")
+		}
+		if got, _ := os.ReadFile(mpath); string(got) != bad {
+			t.Fatalf("manifest modified on refusal: %q", got)
+		}
+	})
+
 	mCases := []struct {
 		name     string
 		manifest string
@@ -340,7 +365,6 @@ func TestDifferentialAgainstRealTauriBuild(t *testing.T) {
 	}{
 		{"plain_user_edited", "<manifest>\n  <activity>\n    <!-- keep me -->\n  </activity>\n</manifest>\n", []FileAssociation{{Ext: []string{"png"}}}},
 		{"crlf", "<manifest>\r\n  <activity>\r\n  </activity>\r\n</manifest>\r\n", []FileAssociation{{Ext: []string{"pdf"}}}},
-		{"missing_closing_marker", "<manifest>\n  <!-- tauri-file-associations. AUTO-GENERATED. DO NOT REMOVE. -->\n  <activity>\n  </activity>\n</manifest>\n", []FileAssociation{{Ext: []string{"txt"}}}},
 		{"existing_markers_replaced", "<manifest>\n  <activity>\n    <!-- tauri-file-associations. AUTO-GENERATED. DO NOT REMOVE. -->\n    <old/>\n    <!-- tauri-file-associations. AUTO-GENERATED. DO NOT REMOVE. -->\n    <!-- keep -->\n  </activity>\n</manifest>\n", []FileAssociation{{Ext: []string{"customext"}}}},
 		{"explicit_mime_and_actions", "<manifest>\n  <activity>\n  </activity>\n</manifest>\n", []FileAssociation{{Ext: []string{"md"}, MimeType: strPtr("text/markdown"), AndroidIntentActionFilters: func() *[]AndroidIntentAction { a := []AndroidIntentAction{IntentActionView}; return &a }()}}},
 	}

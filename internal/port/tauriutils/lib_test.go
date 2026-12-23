@@ -130,9 +130,67 @@ func TestUpdateAndroidManifest(t *testing.T) {
 		t.Fatalf("CRLF mismatch:\ngot =%q\nwant=%q", string(gotCRLF), wantCRLF)
 	}
 
-	// Missing closing marker drops remaining lines through EOF (exact upstream quirk).
+	// Missing closing marker drops remaining lines through EOF in pure insertIntoXML (exact upstream quirk).
 	unclosed := "<manifest>\n  <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  <activity>\n  </activity>\n</manifest>\n"
 	if got := insertIntoXML(unclosed, "blk", "activity", "<x/>"); got != "<manifest>" {
 		t.Fatalf("unclosed marker mismatch: got %q, want %q", got, "<manifest>")
+	}
+
+	// UpdateAndroidManifest refuses invalid UTF-8 without modifying the file.
+	badUTF8 := []byte{0xff, '<', 'm', 'a', 'n', 'i', 'f', 'e', 's', 't', '>'}
+	if err := os.WriteFile(manifestPath, badUTF8, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateAndroidManifest(lookup(map[string]string{"TAURI_ANDROID_PROJECT_PATH": proj}), "blk", "activity", "<tag/>"); err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Fatalf("expected invalid UTF-8 refusal, got %v", err)
+	}
+	if got, _ := os.ReadFile(manifestPath); string(got) != string(badUTF8) {
+		t.Fatalf("invalid UTF-8 manifest was modified: %q", got)
+	}
+
+	// UpdateAndroidManifest preserves existing file permissions on atomic replace.
+	permOrig := "<manifest>\n  <activity>\n  </activity>\n</manifest>\n"
+	if err := os.WriteFile(manifestPath, []byte(permOrig), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(manifestPath, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateAndroidManifest(lookup(map[string]string{"TAURI_ANDROID_PROJECT_PATH": proj}), "blk", "activity", "<tag/>"); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(manifestPath); err != nil || fi.Mode().Perm() != 0o640 {
+		t.Fatalf("expected preserved mode 0640, got %v err=%v", fi.Mode().Perm(), err)
+	}
+
+	// UpdateAndroidManifest refuses lone, doubled-on-one-line, and out-of-place markers without modifying the file.
+	for name, content := range map[string]string{
+		"lone_outside":   "<manifest>\n  <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  <activity>\n  </activity>\n</manifest>\n",
+		"lone_inside":    "<manifest>\n  <activity>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n",
+		"doubled_line":   "<manifest>\n  <activity>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. --><!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n",
+		"cross_boundary": "<manifest>\n  <activity>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n  <activity>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n",
+	} {
+		t.Run("refuse_"+name, func(t *testing.T) {
+			if err := os.WriteFile(manifestPath, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := UpdateAndroidManifest(lookup(map[string]string{"TAURI_ANDROID_PROJECT_PATH": proj}), "blk", "activity", "<tag/>"); err == nil {
+				t.Fatalf("%s: expected refusal error, got nil", name)
+			}
+			if got, _ := os.ReadFile(manifestPath); string(got) != content {
+				t.Fatalf("%s: manifest was modified on refusal:\ngot =%q\nwant=%q", name, got, content)
+			}
+		})
+	}
+	// Multi-line <activity\n  android:name=".MainActivity"> tag accepts markers cleanly.
+	multiline := "<manifest>\n  <activity\n    android:name=\".MainActivity\">\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n    <old/>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n"
+	if err := os.WriteFile(manifestPath, []byte(multiline), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateAndroidManifest(lookup(map[string]string{"TAURI_ANDROID_PROJECT_PATH": proj}), "blk", "activity", "<new/>"); err != nil {
+		t.Fatalf("multiline activity tag wrongly refused: %v", err)
+	}
+	if got, _ := os.ReadFile(manifestPath); !strings.Contains(string(got), "<new/>") || strings.Contains(string(got), "<old/>") {
+		t.Fatalf("multiline activity tag replacement failed: %q", got)
 	}
 }

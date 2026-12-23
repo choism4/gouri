@@ -10,24 +10,33 @@
 // tauri-macros 2.7.6 src/mobile.rs.
 package taurimacros
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // StartAppSymbol is the C entry symbol emitted on non-Android mobile targets
 // (tauri-macros 2.7.6 src/mobile.rs:85-90) and checked by the CLI.
 const StartAppSymbol = "start_app"
 
 // EntryPackageEnv reads TAURI_ANDROID_PACKAGE_NAME_PREFIX and
-// TAURI_ANDROID_PACKAGE_NAME_APP_NAME using lookupEnv, returning the exact
-// error wording from tauri-macros 2.7.6 src/mobile.rs:19-23 when unset.
+// TAURI_ANDROID_PACKAGE_NAME_APP_NAME using lookupEnv, matching
+// tauri-macros 2.7.6 src/mobile.rs:11-36: when both are unset, the second
+// lookup's error (TAURI_ANDROID_PACKAGE_NAME_APP_NAME) replaces the first.
+// Callers must validate the identifier (e.g. cargomobile2 CheckIdentifierSyntax,
+// rejecting leading digits and Kotlin/Rust keywords) and ensure prefix is non-empty
+// before invoking AndroidBindingExports.
 func EntryPackageEnv(lookupEnv func(string) (string, bool)) (prefix, appName string, err error) {
-	var ok bool
-	prefix, ok = lookupEnv("TAURI_ANDROID_PACKAGE_NAME_PREFIX")
-	if !ok {
-		return "", "", fmt.Errorf("`TAURI_ANDROID_PACKAGE_NAME_PREFIX` env var not set, do you have a build script with tauri-build?")
+	prefix, okP := lookupEnv("TAURI_ANDROID_PACKAGE_NAME_PREFIX")
+	if !okP {
+		err = fmt.Errorf("`TAURI_ANDROID_PACKAGE_NAME_PREFIX` env var not set, do you have a build script with tauri-build?")
 	}
-	appName, ok = lookupEnv("TAURI_ANDROID_PACKAGE_NAME_APP_NAME")
-	if !ok {
-		return "", "", fmt.Errorf("`TAURI_ANDROID_PACKAGE_NAME_APP_NAME` env var not set, do you have a build script with tauri-build?")
+	appName, okA := lookupEnv("TAURI_ANDROID_PACKAGE_NAME_APP_NAME")
+	if !okA {
+		err = fmt.Errorf("`TAURI_ANDROID_PACKAGE_NAME_APP_NAME` env var not set, do you have a build script with tauri-build?")
+	}
+	if err != nil {
+		return "", "", err
 	}
 	return prefix, appName, nil
 }
@@ -35,10 +44,14 @@ func EntryPackageEnv(lookupEnv func(string) (string, bool)) (prefix, appName str
 // AndroidBindingExports returns the exact JNI export symbol names produced by
 // tauri::android_binding!(prefix, appName, _start_app, ::tauri::wry) as invoked
 // by tauri-macros 2.7.6 src/mobile.rs:80 (expanded from tauri 2.12.7 src/lib.rs:141-165,
-// wry 0.57.4 src/android/binding.rs:37-93, and tao 0.37.3 android_binding!).
+// wry 0.57.4 src/android/binding.rs:37-93, and tao-macros 0.1.4 src/lib.rs:204-218).
+// Note: prefix is already escaped by tauri-build (src/lib.rs:701-716). At the export
+// stage, tao-macros android_fn! replaces every '_' in appName with "_1" before
+// forming both Rust and RustWebChromeClient symbols. PluginManager symbols are fixed.
 func AndroidBindingExports(prefix, appName string) []string {
-	rustClass := fmt.Sprintf("Java_%s_%s_Rust_", prefix, appName)
-	chromeClass := fmt.Sprintf("Java_%s_%s_RustWebChromeClient_", prefix, appName)
+	escapedApp := strings.ReplaceAll(appName, "_", "_1")
+	rustClass := fmt.Sprintf("Java_%s_%s_Rust_", prefix, escapedApp)
+	chromeClass := fmt.Sprintf("Java_%s_%s_RustWebChromeClient_", prefix, escapedApp)
 	return []string{
 		// wry 0.57.4 android_binding! (12 exports)
 		rustClass + "onFirstActivityCreateWry",
