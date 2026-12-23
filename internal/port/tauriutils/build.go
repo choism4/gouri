@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/swiftrs"
 )
@@ -122,12 +123,18 @@ func linkXcodeLibrary(name, source string, deps swiftrs.Deps) ([]string, error) 
 // UpdateAndroidManifest translates tauri_utils::build::update_android_manifest
 // (tauri-utils 2.10.4 src/build.rs:110-137). It uses lookupEnv to read
 // TAURI_ANDROID_PROJECT_PATH instead of mutating or reading process globals directly.
+// Safety departures from upstream:
+//   - Refuses manifests containing lone, doubled-on-one-line, or out-of-place markers
+//     before calling insertIntoXML (the pure insertIntoXML helper keeps upstream parity).
+//   - Rejects invalid UTF-8 (matching Rust std::fs::read_to_string).
+//   - Writes via writeFileAtomic (temp file + preserve permissions + rename).
 func UpdateAndroidManifest(lookupEnv func(string) (string, bool), blockIdentifier, parent, insert string) error {
 	projectPath, ok := lookupEnv("TAURI_ANDROID_PROJECT_PATH")
 	if !ok {
 		return nil
 	}
-	manifestPath := swiftrs.JoinPath(projectPath, filepath.FromSlash("app/src/main/AndroidManifest.xml"))
+	sep := string(os.PathSeparator)
+	manifestPath := strings.TrimSuffix(projectPath, sep) + sep + filepath.FromSlash("app/src/main/AndroidManifest.xml")
 	if _, err := os.Stat(manifestPath); err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -138,14 +145,100 @@ func UpdateAndroidManifest(lookupEnv func(string) (string, bool), blockIdentifie
 	if err != nil {
 		return err
 	}
+	if !utf8.Valid(raw) {
+		return fmt.Errorf("failed to read AndroidManifest.xml as UTF-8: invalid UTF-8 sequence")
+	}
 	manifest := string(raw)
+	if err := validateManifestMarkers(manifest, blockIdentifier, parent); err != nil {
+		return err
+	}
 	rewritten := insertIntoXML(manifest, blockIdentifier, parent, insert)
 	if rewritten != manifest {
-		if err := os.WriteFile(manifestPath, []byte(rewritten), 0o644); err != nil {
+		if err := writeFileAtomic(manifestPath, []byte(rewritten)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// validateManifestMarkers refuses ambiguous or corrupted auto-generated marker
+// blocks that would cause upstream insertIntoXML to delete user-authored XML.
+func validateManifestMarkers(xml, blockIdentifier, parentTag string) error {
+	blockComment := xmlBlockComment(blockIdentifier)
+	openPrefix := "<" + parentTag
+	closeTag := "</" + parentTag + ">"
+	parentDepth := 0
+	inBlock := false
+	blockStartLine := 0
+	blockDepth := 0
+
+	for i, line := range strings.Split(xml, "\n") {
+		lineNo := i + 1
+		count := strings.Count(line, blockComment)
+		if count > 1 {
+			return fmt.Errorf("invalid AndroidManifest.xml: line %d contains %d %q markers on the same line", lineNo, count, blockIdentifier)
+		}
+
+		if count == 1 {
+			if !inBlock {
+				if parentDepth <= 0 {
+					return fmt.Errorf("invalid AndroidManifest.xml: %q marker on line %d is outside <%s>", blockIdentifier, lineNo, parentTag)
+				}
+				inBlock = true
+				blockStartLine = lineNo
+				blockDepth = parentDepth
+			} else {
+				if parentDepth != blockDepth {
+					return fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses <%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
+				}
+				inBlock = false
+			}
+			continue
+		}
+
+		if isOpeningTagLine(line, openPrefix) {
+			if inBlock {
+				return fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses <%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
+			}
+			if !strings.Contains(line, "/>") && !strings.Contains(line, closeTag) {
+				parentDepth++
+			}
+		} else if !isCommentOnlyLine(line) && strings.Contains(line, closeTag) {
+			if inBlock {
+				return fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses </%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
+			}
+			if parentDepth > 0 {
+				parentDepth--
+			}
+		}
+	}
+
+	if inBlock {
+		return fmt.Errorf("invalid AndroidManifest.xml: unclosed %q marker starting on line %d", blockIdentifier, blockStartLine)
+	}
+	return nil
+}
+
+func isCommentOnlyLine(line string) bool {
+	t := strings.TrimSpace(line)
+	return strings.HasPrefix(t, "<!--") && strings.HasSuffix(t, "-->")
+}
+
+func isOpeningTagLine(line, openPrefix string) bool {
+	if isCommentOnlyLine(line) {
+		return false
+	}
+	idx := strings.Index(line, openPrefix)
+	if idx < 0 {
+		return false
+	}
+	after := idx + len(openPrefix)
+	if after >= len(line) {
+		// Multi-line opening tag such as "<activity\n  android:name=\"...\">".
+		return true
+	}
+	ch := line[after]
+	return ch == '>' || ch == ' ' || ch == '\t' || ch == '\r' || ch == '/'
 }
 
 func xmlBlockComment(id string) string {
