@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -533,8 +534,16 @@ func TestDeviceRunLogcatStacktraceAndSelection(t *testing.T) {
 	}
 
 	var calls []string
+	var getpropCalls int
 	r := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
 		calls = append(calls, c.Program+" "+strings.Join(c.Args, " "))
+		if strings.Contains(strings.Join(c.Args, " "), "getprop") {
+			getpropCalls++
+			if getpropCalls > 5 {
+				t.Errorf("unexpected unbounded getprop retries: %v", c.Args)
+				return util.CommandOutput{ExitCode: 1}, nil
+			}
+		}
 		if strings.Contains(strings.Join(c.Args, " "), "init.svc.bootanim") {
 			return util.CommandOutput{Stdout: []byte("stopped\n")}, nil
 		}
@@ -994,10 +1003,15 @@ func TestPR172Part1AdbFailuresAndBootWait(t *testing.T) {
 	}
 	assertCmd(t, rGone.calls[0], "/sdk/platform-tools/adb", []string{"-s", "emulator-5554", "shell", "getprop", "init.svc.bootanim"}, wantEnv, false)
 
-	// 6. WaitDeviceBoot retries when running, stops on stopped.
+	// 6. WaitDeviceBoot retries when running, stops on stopped (bounded so a broken
+	//    boot property mutation fails fast instead of looping indefinitely).
 	attempts := 0
 	rBoot := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
 		attempts++
+		if attempts > 5 {
+			t.Errorf("WaitDeviceBoot retried without end (%d attempts)", attempts)
+			return util.CommandOutput{ExitCode: 1}, nil
+		}
 		if attempts == 1 {
 			return util.CommandOutput{Stdout: []byte("running\n")}, nil
 		}
@@ -1152,8 +1166,16 @@ func TestPR172Part1FullCommandRecordersAndFollowUps(t *testing.T) {
 	dev := newDevice("emulator-5554", "AVD", "sdk", arm64, StatusConnected)
 
 	// Verify exact Env, InheritStdio, and Args across all commands in RunWithApplicationIDSuffix.
+	var getpropCalls int
 	r := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
 		j := strings.Join(c.Args, " ")
+		if strings.Contains(j, "getprop") {
+			getpropCalls++
+			if getpropCalls > 5 {
+				t.Errorf("unexpected unbounded getprop retries: %v", c.Args)
+				return util.CommandOutput{ExitCode: 1}, nil
+			}
+		}
 		if strings.Contains(j, "init.svc.bootanim") {
 			return util.CommandOutput{Stdout: []byte("stopped\n")}, nil
 		}
@@ -1399,8 +1421,16 @@ func TestPR172Part2ExecutorTimeoutsLiveHandlesAndPipe(t *testing.T) {
 
 	// 1. Timed queries (GetProp, DeviceName emu/dumpsys, WaitDeviceBoot, WakeScreen)
 	//    use Start + WaitTimeout(3s) with additive env.
+	var timedGetprop int
 	rec := &util.Recorder{Respond: func(inv util.Invocation) util.Response {
 		j := strings.Join(inv.Command.Args, " ")
+		if strings.Contains(j, "getprop") {
+			timedGetprop++
+			if timedGetprop > 5 {
+				t.Errorf("unexpected unbounded getprop retries: %v", inv.Command.Args)
+				return util.Response{Output: util.CommandOutput{ExitCode: 1}}
+			}
+		}
 		if strings.Contains(j, "init.svc.bootanim") {
 			return util.Response{Output: util.CommandOutput{Stdout: []byte("stopped\n")}}
 		}
@@ -1443,11 +1473,50 @@ func TestPR172Part2ExecutorTimeoutsLiveHandlesAndPipe(t *testing.T) {
 	if _, err := runTimed(recTO, ADBCommand(env, "shell", "getprop", "x"), 20*time.Millisecond); err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("expected timeout error from runTimed, got %v", err)
 	}
+	sawKill := false
+	for _, ev := range recTO.Events() {
+		if ev.Operation == "kill" {
+			sawKill = true
+		}
+	}
+	if !sawKill {
+		t.Fatalf("runTimed must call Kill on timeout, events=%v", recTO.Events())
+	}
+
+	// Verify apk.Build and aab.Build log the missing-program hint when StartError wraps os.ErrNotExist.
+	var logBuf bytes.Buffer
+	origLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, nil)))
+	t.Cleanup(func() { slog.SetDefault(origLogger) })
+	recMissing := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{StartErr: &util.StartError{Err: os.ErrNotExist}}
+	}}
+	if _, err := BuildAPK(recMissing, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, []Target{arm64}, false, func(string) bool { return true }, "linux"); err == nil {
+		t.Fatal("expected BuildAPK error for missing gradlew")
+	}
+	if !strings.Contains(logBuf.String(), "`gradlew` not found") {
+		t.Fatalf("BuildAPK missing-program hint not logged for wrapped os.ErrNotExist: %q", logBuf.String())
+	}
+	logBuf.Reset()
+	if _, err := BuildAAB(recMissing, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, []Target{arm64}, false, func(string) bool { return true }, "linux"); err == nil {
+		t.Fatal("expected BuildAAB error for missing gradlew")
+	}
+	if !strings.Contains(logBuf.String(), "`gradlew` not found") {
+		t.Fatalf("BuildAAB missing-program hint not logged for wrapped os.ErrNotExist: %q", logBuf.String())
+	}
 
 	// 2. Live handles: StartRunWithApplicationIDSuffix and Emulator.StartLive return while still running.
 	liveDone := make(chan struct{})
+	var liveGetprop int
 	recLive := &util.Recorder{Respond: func(inv util.Invocation) util.Response {
 		j := strings.Join(inv.Command.Args, " ")
+		if strings.Contains(j, "getprop") {
+			liveGetprop++
+			if liveGetprop > 5 {
+				t.Errorf("unexpected unbounded getprop retries: %v", inv.Command.Args)
+				return util.Response{Output: util.CommandOutput{ExitCode: 1}}
+			}
+		}
 		if strings.Contains(j, "init.svc.bootanim") {
 			return util.Response{Output: util.CommandOutput{Stdout: []byte("stopped\n")}}
 		}
