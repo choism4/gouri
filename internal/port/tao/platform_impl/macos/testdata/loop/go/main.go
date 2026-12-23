@@ -1,6 +1,9 @@
 // Copyright 2014-2021 The winit contributors
 // Copyright 2021-2023 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
+
+// Command go runs one scenario in a real AppKit loop and prints what happens. src/main.rs does
+// the same with tao for those that both have. See README.md.
 package main
 
 import (
@@ -9,30 +12,394 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/tao/platform_impl/macos"
+	o "github.com/ebitengine/purego/objc"
 )
 
 func init() { runtime.LockOSThread() }
+
 func main() {
 	if os.Getenv("GITHUB_ACTIONS") != "true" || runtime.GOOS != "darwin" {
 		panic("macOS Actions only")
 	}
-	el, err := tao.NewEventLoop(macos.Backend{})
+	scenarios := map[string]func(){
+		"basic": basic, "visible": visible, "twice": twice, "delegate": delegate, "policy": policy, "terminate": terminate,
+		"panic": panics, "dialog": dialog, "terminate-panic": terminatePanic, "terminate-inside": terminateInside, "command-key": commandKey,
+	}
+	time.AfterFunc(20*time.Second, func() {
+		fmt.Println("HANG")
+		os.Exit(99)
+	})
+	scenarios[os.Args[1]]()
+}
+
+func must[T any](v T, err error) T {
 	if err != nil {
 		panic(err)
 	}
-	defer el.Close()
+	return v
+}
+
+func newLoop() (tao.EventLoop, *macos.EventLoop) {
+	el := must(tao.NewEventLoop(macos.Backend{}))
+	return el, el.Platform().(*macos.EventLoop)
+}
+
+func newWindow(visible bool) *macos.Window {
 	a := tao.DefaultWindowAttributes()
-	a.Visible = false
-	w, err := macos.NewWindow(a, macos.DefaultPlatformSpecificWindowBuilderAttributes())
-	if err != nil {
-		panic(err)
+	a.Visible = visible
+	return must(macos.NewWindow(a, macos.DefaultPlatformSpecificWindowBuilderAttributes()))
+}
+
+func app() o.ID { return o.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication")) }
+
+// later runs fn on the main thread, outside the handler.
+func later(fn func()) {
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		objc.DispatchMainAsync(fn)
+	}()
+}
+
+func reopen(visible bool) {
+	answer := o.Send[bool](app().Send(objc.Sel("delegate")), objc.Sel("applicationShouldHandleReopen:hasVisibleWindows:"), app(), visible)
+	fmt.Println("reopen answers", answer)
+}
+
+func url(s string) o.ID {
+	return o.ID(objc.Class("NSURL")).Send(objc.Sel("URLWithString:"), objc.NSString(s))
+}
+
+func openURLs(urls ...string) {
+	array := o.ID(objc.Class("NSMutableArray")).Send(objc.Sel("array"))
+	for _, u := range urls {
+		array.Send(objc.Sel("addObject:"), url(u))
 	}
+	app().Send(objc.Sel("delegate")).Send(objc.Sel("application:openURLs:"), app(), array)
+}
+
+func continueActivity(address string) {
+	activity := o.ID(objc.Class("NSUserActivity")).Send(objc.Sel("alloc")).Send(objc.Sel("initWithActivityType:"), objc.NSString("NSUserActivityTypeBrowsingWeb"))
+	activity.Send(objc.Sel("setWebpageURL:"), url(address))
+	answer := o.Send[bool](app().Send(objc.Sel("delegate")), objc.Sel("application:continueUserActivity:restorationHandler:"), app(), activity, o.ID(0))
+	fmt.Println("activity answers", answer)
+	activity.Send(objc.Sel("release"))
+}
+
+func isInit(e tao.Event) bool {
+	v, ok := e.(tao.EventNewEvents)
+	if ok {
+		_, ok = v.Cause.(tao.StartCauseInit)
+	}
+	return ok
+}
+
+// visible has AppKit draw a window, first by itself and then while the handler runs.
+func visible() {
+	el, loop := newLoop()
+	defer el.Close()
+	w := newWindow(true)
+	defer w.Close()
+	stage := 0
+	running := false
+	code := loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+		if running {
+			panic("called inside itself")
+		}
+		running = true
+		defer func() { running = false }()
+		switch e.(type) {
+		case tao.EventNewEvents:
+			if isInit(e) {
+				fmt.Println("init")
+				*flow = tao.ControlFlowWait{}
+			}
+		case tao.EventRedrawRequested:
+			switch stage {
+			case 0:
+				fmt.Println("drawn")
+				stage = 1
+				later(func() { stage = 2 })
+			case 3:
+				fmt.Println("drawn again")
+				*flow = tao.ControlFlowExitWithCode{Code: 4}
+				stage = 4
+			}
+		case tao.EventRedrawEventsCleared:
+			if stage == 2 {
+				fmt.Println("display")
+				stage = 3
+				view := o.ID(w.NSView())
+				view.Send(objc.Sel("setNeedsDisplay:"), true)
+				o.ID(w.NSWindow()).Send(objc.Sel("display"))
+				fmt.Println("displayed")
+			}
+		case tao.EventLoopDestroyed:
+			fmt.Println("loop-destroyed")
+		}
+	})
+	fmt.Println("return", code)
+}
+
+// twice leaves the first run in Init. The second starts without a launch, and its exit code is
+// that of the first.
+func twice() {
+	el, loop := newLoop()
+	defer el.Close()
+	for run := 1; run <= 2; run++ {
+		first := true
+		code := loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+			if first {
+				first = false
+				switch v := e.(type) {
+				case tao.EventNewEvents:
+					switch v.Cause.(type) {
+					case tao.StartCauseInit:
+						fmt.Println(run, "init")
+					case tao.StartCausePoll:
+						fmt.Println(run, "poll")
+					default:
+						fmt.Println(run, "other cause")
+					}
+				default:
+					fmt.Println(run, "other event")
+				}
+				*flow = tao.ControlFlowExitWithCode{Code: int32(run)}
+			}
+			if _, ok := e.(tao.EventLoopDestroyed); ok {
+				fmt.Println(run, "loop-destroyed")
+			}
+		})
+		fmt.Println(run, "return", code)
+	}
+}
+
+// delegate makes the calls of AppKit to the delegate, before and after the launch.
+func delegate() {
+	el, loop := newLoop()
+	defer el.Close()
+	p := el.CreateProxy()
+	reopen(true) // there is no handler yet
+	objc.DispatchMainAsync(func() { reopen(false) })
+	code := loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+		switch v := e.(type) {
+		case tao.EventNewEvents:
+			if isInit(e) {
+				fmt.Println("init")
+				*flow = tao.ControlFlowWait{}
+				later(func() {
+					openURLs("https://example.org/a%20b", "file:///tmp/x")
+					reopen(true)
+					continueActivity("https://example.org/activity")
+					if err := p.SendEvent(7); err != nil {
+						panic(err)
+					}
+				})
+			}
+		case tao.EventReopen:
+			fmt.Println("reopen", v.HasVisibleWindows)
+		case tao.EventOpened:
+			fmt.Print("opened")
+			for _, u := range v.URLs {
+				fmt.Print(" ", u)
+			}
+			fmt.Println()
+		case tao.EventUser:
+			*flow = tao.ControlFlowExit
+		case tao.EventLoopDestroyed:
+			fmt.Println("loop-destroyed")
+		}
+	})
+	fmt.Println("return", code)
+}
+
+// policy reads the activation policy back.
+func policy() {
+	el, loop := newLoop()
+	defer el.Close()
+	loop.SetActivationPolicy(macos.Accessory)
+	read := func() { fmt.Println("policy", o.Send[int](app(), objc.Sel("activationPolicy"))) }
+	code := loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+		if isInit(e) {
+			read()
+			loop.WindowTarget().(*macos.EventLoopWindowTarget).SetActivationPolicyAtRuntime(macos.Regular)
+			read()
+			*flow = tao.ControlFlowExit
+		}
+	})
+	fmt.Println("return", code)
+}
+
+func terminateLater() { later(func() { app().Send(objc.Sel("terminate:"), o.ID(0)) }) }
+
+// terminate quits as the menu does. AppKit ends the process, so nothing returns.
+func terminate() {
+	el, loop := newLoop()
+	defer el.Close()
+	loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+		if isInit(e) {
+			fmt.Println("init")
+			*flow = tao.ControlFlowWait{}
+			terminateLater()
+		}
+		if _, ok := e.(tao.EventLoopDestroyed); ok {
+			fmt.Println("loop-destroyed")
+		}
+	})
+	fmt.Println("returned")
+}
+
+// The rest is for this side alone. tao hangs in dialog and terminate-inside, where the
+// delegate is called while the handler runs.
+
+// panics has a panic come out of the run. The next run works.
+func panics() {
+	el, loop := newLoop()
+	defer el.Close()
+	p := el.CreateProxy()
+	func() {
+		defer func() { fmt.Println("recovered", recover()) }()
+		loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+			if isInit(e) {
+				*flow = tao.ControlFlowWait{}
+				later(func() { _ = p.SendEvent(7) })
+			}
+			if _, ok := e.(tao.EventUser); ok {
+				failingHandler()
+			}
+		})
+	}()
+	_ = p.SendEvent(8)
+	code := loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+		if u, ok := e.(tao.EventUser); ok {
+			fmt.Println("user", u.Event)
+			*flow = tao.ControlFlowExitWithCode{Code: 5}
+		}
+	})
+	fmt.Println("return", code)
+}
+
+func failingHandler() { panic("handler failed") }
+
+// dialog opens an alert in the last event of a pass. What the delegate gets meanwhile has to
+// come soon after it, with nothing else to wake the loop.
+func dialog() {
+	el, loop := newLoop()
+	defer el.Close()
+	opened := false
+	var closed time.Time
+	code := loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+		switch e.(type) {
+		case tao.EventNewEvents:
+			if isInit(e) {
+				*flow = tao.ControlFlowWait{}
+			}
+		case tao.EventRedrawEventsCleared:
+			if opened {
+				return
+			}
+			opened = true
+			later(func() {
+				reopen(false)
+				app().Send(objc.Sel("abortModal"))
+			})
+			alert := o.ID(objc.Class("NSAlert")).Send(objc.Sel("new"))
+			alert.Send(objc.Sel("setMessageText:"), objc.NSString("probe"))
+			alert.Send(objc.Sel("runModal"))
+			alert.Send(objc.Sel("release"))
+			fmt.Println("dialog closed")
+			closed = time.Now()
+		case tao.EventReopen:
+			if closed.IsZero() {
+				panic("delivered inside the handler")
+			}
+			fmt.Println("reopen, soon:", time.Since(closed) < time.Second)
+			*flow = tao.ControlFlowExit
+		}
+	})
+	fmt.Println("return", code)
+}
+
+func terminatePanic() {
+	el, loop := newLoop()
+	defer el.Close()
+	loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+		if isInit(e) {
+			*flow = tao.ControlFlowWait{}
+			terminateLater()
+		}
+		if _, ok := e.(tao.EventLoopDestroyed); ok {
+			fmt.Println("loop-destroyed")
+			failingHandler()
+		}
+	})
+	fmt.Println("returned")
+}
+
+func terminateInside() {
+	el, loop := newLoop()
+	defer el.Close()
+	loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, _ *tao.ControlFlow) {
+		if isInit(e) {
+			fmt.Println("terminate")
+			app().Send(objc.Sel("terminate:"), o.ID(0))
+			fmt.Println("terminate has returned")
+		}
+		if _, ok := e.(tao.EventLoopDestroyed); ok {
+			fmt.Println("loop-destroyed")
+		}
+	})
+	fmt.Println("returned")
+}
+
+// commandKey counts how often the key window gets the release of a key while Command is down.
+// NSApplication alone does not pass it on.
+func commandKey() {
+	el, loop := newLoop()
+	defer el.Close()
+	count := 0
+	cls := must(o.RegisterClass("ProbeKeyWindow", objc.Class("NSWindow"), nil, nil, []o.MethodDef{
+		{Cmd: objc.Sel("sendEvent:"), Fn: func(self o.ID, cmd o.SEL, event o.ID) {
+			if o.Send[uint](event, objc.Sel("type")) == 11 {
+				count++
+				return
+			}
+			objc.SendSuperUintptrWithID(self, objc.Class("NSWindow"), cmd, event)
+		}},
+	}))
+	code := loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+		if !isInit(e) {
+			return
+		}
+		frame := objc.NSRect{Size: objc.NSSize{Width: 200, Height: 100}}
+		w := o.ID(cls).Send(objc.Sel("alloc")).Send(objc.Sel("initWithContentRect:styleMask:backing:defer:"), frame, uint(1), uint(2), false)
+		w.Send(objc.Sel("setReleasedWhenClosed:"), false)
+		w.Send(objc.Sel("makeKeyAndOrderFront:"), o.ID(0))
+		fmt.Println("key window:", app().Send(objc.Sel("keyWindow")) == w)
+		for _, flags := range []uint{1 << 20, 0} {
+			count = 0
+			event := o.ID(objc.Class("NSEvent")).Send(objc.Sel("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),
+				uint(11), objc.NSPoint{}, flags, float64(0), o.Send[int](w, objc.Sel("windowNumber")), o.ID(0), objc.NSString("a"), objc.NSString("a"), false, uint16(0))
+			app().Send(objc.Sel("sendEvent:"), event)
+			fmt.Println("key up, command:", flags != 0, "times:", count)
+		}
+		w.Send(objc.Sel("close"))
+		w.Send(objc.Sel("release"))
+		*flow = tao.ControlFlowExit
+	})
+	fmt.Println("return", code)
+}
+
+func basic() {
+	el, loop := newLoop()
+	defer el.Close()
+	w := newWindow(false)
 	defer w.Close()
 	p := el.CreateProxy()
 	stage := 0
-	code := el.Platform().(*macos.EventLoop).RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+	code := loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
 		switch v := e.(type) {
 		case tao.EventNewEvents:
 			switch c := v.Cause.(type) {

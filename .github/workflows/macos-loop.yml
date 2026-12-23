@@ -22,3 +22,10 @@ jobs:
       - name: Record both event loops and compare
         working-directory: internal/port/tao/platform_impl/macos/testdata/loop
         run: bash compare.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-loop-traces
+          path: |
+            internal/port/tao/platform_impl/macos/testdata/loop/target/tao/
+            internal/port/tao/platform_impl/macos/testdata/loop/target/go/

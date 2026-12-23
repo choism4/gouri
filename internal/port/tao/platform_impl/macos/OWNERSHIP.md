@@ -91,8 +91,11 @@ Only the current main-thread loop receives callbacks. Setting the delegate does
 not change the existing window delegate or view ownership.
 
 * Each call to RunReturn holds a handler until LoopDestroyed or a panic.
-  The first panic stops the application and posts a dummy event. It resumes in
-  Go after the native run call returns. A second RunReturn replaces the handler
+  Every panic is logged with its place where it happens. The first one stops the
+  application and posts a dummy event. It resumes in Go after the native run
+  call returns, or at the start of the next RunReturn if no run was on. AppKit
+  does not return from terminate:, so applicationWillTerminate: ends the process
+  with code 2 if there is a panic. A second RunReturn replaces the handler
   but keeps the control flow, including a previous exit code, as in tao.
 * The owner closes the loop explicitly after its last run. Copies share the
   same state. A close inside a callback requests a stop and delays disposal
@@ -107,9 +110,16 @@ not change the existing window delegate or view ownership.
   through delivery. A callback can close the window, in which case the loop
   discards any resize reply. An interrupted batch drops every remaining proxy.
   Redraw requests contain only the ID.
+* A call of the delegate while the handler runs waits in the queue and wakes the
+  loop, which may be about to sleep. Without a handler, between two runs, user
+  events stay in their queue and all other events are dropped, as in tao.
+* One loop per process is what is tested. After the first loop is closed another
+  one can be created, but nothing shows that AppKit reports the launch again,
+  without which it does not start.
 * The Dock tile owns its content view, which retains the progress indicator.
   Its state is removed at dealloc. An asynchronous update copies the progress
-  and state before it is queued and checks that its loop is still current.
+  and state before it is queued. It draws for the loop that is current then, and
+  does nothing without one; tao needs no loop for this.
 
 The view supplies drawRect through HandleRedraw and queues its other events
 in order. Text input, pointer and drag events from the view belong to M5.

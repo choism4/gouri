@@ -192,7 +192,9 @@ func (s *loopState) deliver(w EventWrapper) {
 }
 
 func (s *loopState) drain() {
-	for {
+	// Between two runs there is no handler. User events wait for the next run; the others
+	// are lost, as in tao.
+	for s.callback != nil {
 		e, ok := s.queue.pop()
 		if !ok {
 			break

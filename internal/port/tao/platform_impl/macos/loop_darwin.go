@@ -147,12 +147,10 @@ func (n *cocoaLoop) activate(p ActivationPolicy, ignore bool) {
 }
 
 func (n *cocoaLoop) transform(show bool) {
-	mode := int32(1)
 	if !show {
 		eachObject(ID(send(app(), "windows")), func(w ID) { send(w, "setCanHide:", false) })
-		mode = 4
 	}
-	n.cfAPI.transform(&[2]uint32{0, 2}, mode)
+	n.transformProcess(show)
 }
 
 func methodDef(name string, fn any) o.MethodDef { return o.MethodDef{Cmd: objc.Sel(name), Fn: fn} }
@@ -176,8 +174,7 @@ func (a *runLoopAPI) registerClasses() error {
 		}),
 		methodDef("applicationWillTerminate:", func(o.ID, o.SEL, o.ID) {
 			if s := currentLoop; s != nil {
-				defer s.stopAppOnPanic()
-				objc.AutoreleasePool(s.terminate)
+				s.willTerminate()
 			}
 		}),
 		methodDef("application:openURLs:", func(_ o.ID, _ o.SEL, _ o.ID, urls o.ID) {
@@ -235,25 +232,26 @@ func sendApplicationEvent(self o.ID, cmd o.SEL, event o.ID) {
 	} else {
 		defer recoverCallback("sendEvent:")
 	}
+	toSuper := func() { objc.SendSuperUintptrWithID(self, objc.Class("NSApplication"), cmd, event) }
 	objc.AutoreleasePool(func() {
 		if s := currentLoop; s != nil {
-			e := ID(event)
-			kind := get[uint](e, "type")
-			flags := get[NSEventModifierFlags](e, "modifierFlags")
-			if commandKeyUp(kind, flags) {
+			native := ID(event)
+			e := applicationEvent{kind: get[uint](native, "type"), flags: get[NSEventModifierFlags](native, "modifierFlags")}
+			// AppKit raises an exception if an event of another type is asked for these.
+			switch e.kind {
+			case 5, 6, 7, 27:
+				e.deltaX, e.deltaY = get[float64](native, "deltaX"), get[float64](native, "deltaY")
+			case 1, 2, 3, 4, 25, 26:
+				e.button = uint32(get[int](native, "buttonNumber"))
+			}
+			s.sendEvent(e, func() {
 				if window := send(ID(self), "keyWindow"); window != 0 {
 					send(ID(window), "sendEvent:", event)
 				}
-				return
-			}
-			switch kind {
-			case 5, 6, 7, 27:
-				s.deviceEvents(kind, get[float64](e, "deltaX"), get[float64](e, "deltaY"), 0)
-			case 1, 2, 3, 4, 25, 26:
-				s.deviceEvents(kind, 0, 0, uint32(get[int](e, "buttonNumber")))
-			}
+			}, toSuper)
+			return
 		}
-		objc.SendSuperUintptrWithID(self, objc.Class("NSApplication"), cmd, event)
+		toSuper()
 	})
 }
 
