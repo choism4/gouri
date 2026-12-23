@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 51	windows	impl	<WindowState as Send>	33ede1649d84	not-applicable	read			Rust marker trait.
 52	windows	impl	<WindowState as Sync>	5f763057fab8	not-applicable	read			Rust marker trait.
-125	windows	method	WindowState::new	55b9ffd6ebbe	divergent	unit		internal/port/tao/platform_impl/windows/window.go#NewWindow	Only the fields the translated modules use exist; size limits, icons, theme and modifiers follow with their slices.
+125	windows	method	WindowState::new	55b9ffd6ebbe	translated	unit		internal/port/tao/platform_impl/windows/window.go#newWindow	Translated and unit tested; runtime does not call it yet.
 165	windows	method	WindowState::window_flags	d09901ab5547	ported	live	Orca d8fb1e05-bf49-4b9f-9bba-bdc76b5d000c	internal/port/tao/platform_impl/windows/window_state.go#WindowState.WindowFlags	
 169	windows	method	WindowState::set_window_flags	fa6efb425873	divergent	live		internal/port/tao/platform_impl/windows/window_state.go#WindowState.SetWindowFlags	Applies the flags again when a hook changed them during the native calls. In tao no handler can run there, because events are buffered.
 181	windows	method	WindowState::set_window_flags_in_place	f58177cec26f	ported	live	Orca d8fb1e05-bf49-4b9f-9bba-bdc76b5d000c	internal/port/tao/platform_impl/windows/window_state.go#WindowState.SetWindowFlagsInPlace	

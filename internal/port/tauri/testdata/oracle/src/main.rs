@@ -498,16 +498,28 @@ fn main() {
         })
         .collect();
 
+    let real_home = dirs::home_dir().map(|p| p.to_string_lossy().into_owned());
+    let sanitize_home = |p: Option<PathBuf>| -> Option<String> {
+        p.map(|path| {
+            let s = path.to_string_lossy().into_owned();
+            if let Some(ref h) = real_home {
+                if !h.is_empty() {
+                    return s.replacen(h, "/Users/example", 1);
+                }
+            }
+            s
+        })
+    };
     let dirs_values = vec![
-        OptKV { input: "home".into(), output: dirs::home_dir().map(|p| p.to_string_lossy().into_owned()) },
-        OptKV { input: "cache".into(), output: dirs::cache_dir().map(|p| p.to_string_lossy().into_owned()) },
-        OptKV { input: "config".into(), output: dirs::config_dir().map(|p| p.to_string_lossy().into_owned()) },
-        OptKV { input: "data".into(), output: dirs::data_dir().map(|p| p.to_string_lossy().into_owned()) },
-        OptKV { input: "data_local".into(), output: dirs::data_local_dir().map(|p| p.to_string_lossy().into_owned()) },
-        OptKV { input: "executable".into(), output: dirs::executable_dir().map(|p| p.to_string_lossy().into_owned()) },
-        OptKV { input: "font".into(), output: dirs::font_dir().map(|p| p.to_string_lossy().into_owned()) },
-        OptKV { input: "runtime".into(), output: dirs::runtime_dir().map(|p| p.to_string_lossy().into_owned()) },
-        OptKV { input: "template".into(), output: dirs::template_dir().map(|p| p.to_string_lossy().into_owned()) },
+        OptKV { input: "home".into(), output: sanitize_home(dirs::home_dir()) },
+        OptKV { input: "cache".into(), output: sanitize_home(dirs::cache_dir()) },
+        OptKV { input: "config".into(), output: sanitize_home(dirs::config_dir()) },
+        OptKV { input: "data".into(), output: sanitize_home(dirs::data_dir()) },
+        OptKV { input: "data_local".into(), output: sanitize_home(dirs::data_local_dir()) },
+        OptKV { input: "executable".into(), output: sanitize_home(dirs::executable_dir()) },
+        OptKV { input: "font".into(), output: sanitize_home(dirs::font_dir()) },
+        OptKV { input: "runtime".into(), output: sanitize_home(dirs::runtime_dir()) },
+        OptKV { input: "template".into(), output: sanitize_home(dirs::template_dir()) },
     ];
 
     let rgba8 = make_png(
@@ -682,7 +694,7 @@ fn main() {
     dib16_565.extend_from_slice(&[0u8; 4]); // AND mask
     let ico_dib16_bitfields_565 = build_ico(vec![(2, 1, 16, dib16_565)]);
 
-    let images = vec![
+    let mut images = vec![
         record_image("png_rgba8", rgba8),
         record_image("png_rgb8", rgb8),
         record_image("png_gray8", gray8),
@@ -715,6 +727,174 @@ fn main() {
         record_image("reject_jpeg", jpeg_header),
         record_image("reject_gif", gif_header),
     ];
+
+    // Helper: build 1x1 ICO with BI_BITFIELDS and configurable header size, bpp, masks, extra 12B skip, pixel.
+    let build_bf_ico = |hdr_size: u32, bpp: u16, r: u32, g: u32, b: u32, a: u32, extra_12: bool, px: u32| -> Vec<u8> {
+        let mut dib = vec![0u8; hdr_size as usize];
+        dib[0..4].copy_from_slice(&hdr_size.to_le_bytes());
+        dib[4..8].copy_from_slice(&1i32.to_le_bytes());
+        dib[8..12].copy_from_slice(&2i32.to_le_bytes()); // 2*h
+        dib[12..14].copy_from_slice(&1u16.to_le_bytes());
+        dib[14..16].copy_from_slice(&bpp.to_le_bytes());
+        dib[16..20].copy_from_slice(&3u32.to_le_bytes()); // BI_BITFIELDS
+        if hdr_size >= 52 {
+            dib[40..44].copy_from_slice(&r.to_le_bytes());
+            dib[44..48].copy_from_slice(&g.to_le_bytes());
+            dib[48..52].copy_from_slice(&b.to_le_bytes());
+        } else {
+            dib.extend_from_slice(&r.to_le_bytes());
+            dib.extend_from_slice(&g.to_le_bytes());
+            dib.extend_from_slice(&b.to_le_bytes());
+        }
+        if hdr_size >= 56 {
+            dib[52..56].copy_from_slice(&a.to_le_bytes());
+        }
+        if extra_12 && hdr_size >= 108 {
+            dib.extend_from_slice(&r.to_le_bytes());
+            dib.extend_from_slice(&g.to_le_bytes());
+            dib.extend_from_slice(&b.to_le_bytes());
+        }
+        if bpp == 16 {
+            dib.extend_from_slice(&(px as u16).to_le_bytes());
+            dib.extend_from_slice(&[0u8; 2]); // row pad to 4 bytes
+        } else {
+            dib.extend_from_slice(&px.to_le_bytes());
+        }
+        dib.extend_from_slice(&[0u8; 4]); // AND mask
+        build_ico(vec![(1, 1, bpp, dib)])
+    };
+
+    // Exact review-pr205-65460aa.md reproducers:
+    images.push(record_image("ico_bf_review_10bit", build_bf_ico(40, 32, 0x00003ff0, 0x000ffc00, 0x03ff0000, 0, false, 0x3ff80403)));
+    images.push(record_image("ico_bf_review_gap", build_bf_ico(40, 32, 0x000000ff, 0x0000f0f0, 0x00ff0000, 0, false, 0xff102030)));
+    images.push(record_image("ico_bf_review_zero", build_bf_ico(40, 32, 0x000000ff, 0x00000000, 0x00ff0000, 0, false, 0xff102030)));
+    images.push(record_image("ico_bf_review_v5_with_12", build_bf_ico(124, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0, true, 0xff102030)));
+    images.push(record_image("ico_bf_review_v5_no_12", build_bf_ico(124, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0, false, 0xff102030)));
+
+    // Every valid BI_BITFIELDS header size (40, 52, 56, 108, 124) x {16, 32}bpp (including distinct R/G/B/A masks).
+    for hdr in [40u32, 52, 56, 108, 124] {
+        let extra = hdr == 108 || hdr == 124;
+        let a32 = if hdr >= 56 { 0xff000000 } else { 0 };
+        let a16 = if hdr >= 56 { 0x8000 } else { 0 };
+        images.push(record_image(
+            &format!("ico_bf_hdr{hdr}_32_rgba"),
+            build_bf_ico(hdr, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, a32, extra, 0x80112233),
+        ));
+        images.push(record_image(
+            &format!("ico_bf_hdr{hdr}_16_rgba"),
+            build_bf_ico(hdr, 16, 0x7c00, 0x03e0, 0x001f, a16, extra, 0x8000 | (19 << 10) | (7 << 5) | 25),
+        ));
+    }
+
+    // Comprehensive mask width/shift sweep: 16bpp (len 1..=16) and 32bpp (len 1..=32) at every shift!
+    // Testing R, G, B, and A masks cleanly with distinct non-trivial pixels.
+    let make_mask = |len: u32, shift: u32| -> u32 {
+        if len == 32 {
+            u32::MAX
+        } else {
+            ((1u32 << len) - 1) << shift
+        }
+    };
+    for bpp in [16u16, 32u16] {
+        let max_len = bpp as u32;
+        for len in 1..=max_len {
+            let max_shift = max_len - len;
+            for shift in 0..=max_shift {
+                let m = make_mask(len, shift);
+                // Put varying bit pattern inside pixel so top-8-bit extraction vs rounding is strictly tested.
+                let px: u32 = if bpp == 16 { 0x5aa5 } else { 0x9b5a3cd7 };
+                images.push(record_image(
+                    &format!("ico_bf_{bpp}_len{len}_sh{shift}"),
+                    build_bf_ico(40, bpp, m, 0x1, 0x1, 0, false, px),
+                ));
+            }
+        }
+        // Out-of-bounds mask (shift+len > bpp)
+        let oob_mask = make_mask(4, max_len - 2);
+        images.push(record_image(
+            &format!("ico_bf_{bpp}_oob"),
+            build_bf_ico(40, bpp, oob_mask, 0x1, 0x1, 0, false, 0xabcd),
+        ));
+        // Gap mask in R, G, B, A
+        images.push(record_image(
+            &format!("ico_bf_{bpp}_gap_r"),
+            build_bf_ico(56, bpp, 0x05, 0x02, 0x04, 0, false, 0x0f),
+        ));
+        images.push(record_image(
+            &format!("ico_bf_{bpp}_gap_a"),
+            build_bf_ico(56, bpp, 0x01, 0x02, 0x04, 0x50, false, 0xff),
+        ));
+        // Zero masks for G, B, and A (R=0 already covered by review; include G=0, B=0, A=0 explicitly)
+        images.push(record_image(
+            &format!("ico_bf_{bpp}_zero_g"),
+            build_bf_ico(56, bpp, 0x01, 0, 0x04, 0x08, false, 0xff),
+        ));
+        images.push(record_image(
+            &format!("ico_bf_{bpp}_zero_b"),
+            build_bf_ico(56, bpp, 0x01, 0x02, 0, 0x08, false, 0xff),
+        ));
+        images.push(record_image(
+            &format!("ico_bf_{bpp}_zero_a"),
+            build_bf_ico(56, bpp, 0x01, 0x02, 0x04, 0, false, 0xff),
+        ));
+        // Overlapping masks (allowed by image 0.25.10)
+        images.push(record_image(
+            &format!("ico_bf_{bpp}_overlap"),
+            build_bf_ico(56, bpp, 0x00ff, 0x0ff0, 0x03c0, 0x00f0, false, 0x0abc),
+        ));
+    }
+
+    // Also include invalid header sizes and palette clrUsed edge cases.
+    for bad_hdr in [8u32, 16, 36, 44, 64, 100, 140] {
+        let mut dib = vec![0u8; bad_hdr.max(4) as usize];
+        dib[0..4].copy_from_slice(&bad_hdr.to_le_bytes());
+        if bad_hdr >= 16 {
+            dib[4..8].copy_from_slice(&1i32.to_le_bytes());
+            dib[8..12].copy_from_slice(&2i32.to_le_bytes());
+            dib[12..14].copy_from_slice(&1u16.to_le_bytes());
+            dib[14..16].copy_from_slice(&32u16.to_le_bytes());
+        }
+        dib.extend_from_slice(&[0u8; 8]);
+        images.push(record_image(&format!("ico_hdr_invalid_{bad_hdr}"), build_ico(vec![(1, 1, 32, dib)])));
+    }
+    // Core header (12 bytes) 24bpp
+    {
+        let mut dib = Vec::new();
+        dib.extend_from_slice(&12u32.to_le_bytes());
+        dib.extend_from_slice(&1u16.to_le_bytes());
+        dib.extend_from_slice(&2u16.to_le_bytes());
+        dib.extend_from_slice(&1u16.to_le_bytes());
+        dib.extend_from_slice(&24u16.to_le_bytes());
+        dib.extend_from_slice(&[0x33, 0x22, 0x11, 0x00]); // BGR + pad
+        dib.extend_from_slice(&[0x00, 0, 0, 0]); // AND mask
+        images.push(record_image("ico_hdr_core12_24bpp", build_ico(vec![(1, 1, 24, dib)])));
+    }
+    // Palette clrUsed smaller than index -> opaque black in Rust
+    {
+        let mut dib = vec![0u8; 40];
+        dib[0..4].copy_from_slice(&40u32.to_le_bytes());
+        dib[4..8].copy_from_slice(&2i32.to_le_bytes());
+        dib[8..12].copy_from_slice(&2i32.to_le_bytes());
+        dib[12..14].copy_from_slice(&1u16.to_le_bytes());
+        dib[14..16].copy_from_slice(&8u16.to_le_bytes());
+        dib[32..36].copy_from_slice(&1u32.to_le_bytes()); // clrUsed=1
+        dib.extend_from_slice(&[0, 0, 255, 0]); // idx 0 = red
+        dib.extend_from_slice(&[0, 2, 0, 0]); // px0=0 (red), px1=2 (outside clrUsed -> opaque black!)
+        dib.extend_from_slice(&[0, 0, 0, 0]); // AND mask
+        images.push(record_image("ico_pal_clrused_oob_idx", build_ico(vec![(2, 1, 8, dib)])));
+    }
+    // Palette clrUsed > 1<<bpp -> rejected by Rust
+    {
+        let mut dib = vec![0u8; 40];
+        dib[0..4].copy_from_slice(&40u32.to_le_bytes());
+        dib[4..8].copy_from_slice(&1i32.to_le_bytes());
+        dib[8..12].copy_from_slice(&2i32.to_le_bytes());
+        dib[12..14].copy_from_slice(&1u16.to_le_bytes());
+        dib[14..16].copy_from_slice(&4u16.to_le_bytes());
+        dib[32..36].copy_from_slice(&17u32.to_le_bytes()); // > 16!
+        dib.extend_from_slice(&vec![0u8; 17 * 4 + 8]);
+        images.push(record_image("ico_pal_clrused_exceeded", build_ico(vec![(1, 1, 4, dib)])));
+    }
 
     let rec = Recordings {
         path_normalize,

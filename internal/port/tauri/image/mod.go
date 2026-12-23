@@ -38,6 +38,7 @@ import (
 	"math/bits"
 	"os"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 )
 
@@ -292,6 +293,14 @@ type icoEntry struct {
 	offset     uint32
 }
 
+// lookup3BitTo8Bit matches image 0.25.10 src/codecs/bmp/decoder.rs.
+var lookup3BitTo8Bit = [8]byte{0, 36, 73, 109, 146, 182, 219, 255}
+
+// lookup4BitTo8Bit matches image 0.25.10 src/codecs/bmp/decoder.rs.
+var lookup4BitTo8Bit = [16]byte{
+	0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187, 204, 221, 238, 255,
+}
+
 // lookup5BitTo8Bit matches image 0.25.10 src/codecs/bmp/decoder.rs.
 var lookup5BitTo8Bit = [32]byte{
 	0, 8, 16, 25, 33, 41, 49, 58, 66, 74, 82, 90, 99, 107, 115, 123,
@@ -306,24 +315,90 @@ var lookup6BitTo8Bit = [64]byte{
 	194, 198, 202, 206, 210, 215, 219, 223, 227, 231, 235, 239, 243, 247, 251, 255,
 }
 
-func scaleMaskChannel(px, mask uint32) byte {
+const (
+	bmpCoreHeaderSize uint32 = 12
+	bmpInfoHeaderSize uint32 = 40
+	bmpV2HeaderSize   uint32 = 52
+	bmpV3HeaderSize   uint32 = 56
+	bmpV4HeaderSize   uint32 = 108
+	bmpV5HeaderSize   uint32 = 124
+)
+
+// bmpBitfield mirrors image 0.25.10 src/codecs/bmp/decoder.rs Bitfield.
+type bmpBitfield struct {
+	shift uint32
+	len   uint32
+}
+
+func bmpBitfieldFromMask(mask, maxLen uint32) (bmpBitfield, error) {
 	if mask == 0 {
-		return 0
+		return bmpBitfield{shift: 0, len: 0}, nil
 	}
-	shift := bits.TrailingZeros32(mask)
-	val := (px & mask) >> shift
-	width := bits.OnesCount32(mask)
-	switch width {
-	case 8:
-		return byte(val)
-	case 6:
-		return lookup6BitTo8Bit[val&0x3f]
+	shift := uint32(bits.TrailingZeros32(mask))
+	length := uint32(bits.TrailingZeros32(^(mask >> shift)))
+	if int(length) != bits.OnesCount32(mask) {
+		return bmpBitfield{}, errors.New("failed to process image: bitfield mask is not contiguous")
+	}
+	if length+shift > maxLen {
+		return bmpBitfield{}, errors.New("failed to process image: bitfield mask exceeds bit depth")
+	}
+	if length > 8 {
+		shift += length - 8
+		length = 8
+	}
+	return bmpBitfield{shift: shift, len: length}, nil
+}
+
+func (bf bmpBitfield) read(data uint32) byte {
+	data >>= bf.shift
+	switch bf.len {
+	case 1:
+		return byte((data & 0x1) * 0xff)
+	case 2:
+		return byte((data & 0x3) * 0x55)
+	case 3:
+		return lookup3BitTo8Bit[data&0x7]
+	case 4:
+		return lookup4BitTo8Bit[data&0xf]
 	case 5:
-		return lookup5BitTo8Bit[val&0x1f]
+		return lookup5BitTo8Bit[data&0x1f]
+	case 6:
+		return lookup6BitTo8Bit[data&0x3f]
+	case 7:
+		return byte(((data & 0x7f) << 1) | ((data & 0x7f) >> 6))
+	case 8:
+		return byte(data & 0xff)
 	default:
-		maxVal := (uint32(1) << width) - 1
-		return byte((val*255 + maxVal/2) / maxVal)
+		panic(fmt.Sprintf("invalid bmpBitfield length %d", bf.len))
 	}
+}
+
+// bmpBitfields mirrors image 0.25.10 src/codecs/bmp/decoder.rs Bitfields.
+type bmpBitfields struct {
+	r, g, b, a bmpBitfield
+}
+
+func bmpBitfieldsFromMask(rMask, gMask, bMask, aMask, maxLen uint32) (bmpBitfields, error) {
+	r, err := bmpBitfieldFromMask(rMask, maxLen)
+	if err != nil {
+		return bmpBitfields{}, err
+	}
+	g, err := bmpBitfieldFromMask(gMask, maxLen)
+	if err != nil {
+		return bmpBitfields{}, err
+	}
+	b, err := bmpBitfieldFromMask(bMask, maxLen)
+	if err != nil {
+		return bmpBitfields{}, err
+	}
+	a, err := bmpBitfieldFromMask(aMask, maxLen)
+	if err != nil {
+		return bmpBitfields{}, err
+	}
+	if r.len == 0 || g.len == 0 || b.len == 0 {
+		return bmpBitfields{}, errors.New("failed to process image: missing bitfield mask")
+	}
+	return bmpBitfields{r: r, g: g, b: b, a: a}, nil
 }
 
 func icoMatchesDims(entry icoEntry, w, h uint32) bool {
@@ -430,26 +505,44 @@ func decodeICOPNG(payload []byte, entry icoEntry) (Image, error) {
 }
 
 func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
-	if len(payload) < 40 {
+	if len(payload) < 4 {
 		return Image{}, errors.New("failed to process image: truncated ICO DIB header")
 	}
 	headerSize := binary.LittleEndian.Uint32(payload[0:4])
-	if headerSize < 40 || uint64(headerSize) > uint64(len(payload)) {
+	switch headerSize {
+	case bmpCoreHeaderSize, bmpInfoHeaderSize, bmpV2HeaderSize, bmpV3HeaderSize, bmpV4HeaderSize, bmpV5HeaderSize:
+	default:
 		return Image{}, fmt.Errorf("failed to process image: invalid ICO DIB header size %d", headerSize)
 	}
-	wSigned := int32(binary.LittleEndian.Uint32(payload[4:8]))
-	hSigned := int32(binary.LittleEndian.Uint32(payload[8:12]))
-	planes := binary.LittleEndian.Uint16(payload[12:14])
-	bpp := binary.LittleEndian.Uint16(payload[14:16])
-	compression := binary.LittleEndian.Uint32(payload[16:20])
-	clrUsed := binary.LittleEndian.Uint32(payload[32:36])
+	if uint64(headerSize) > uint64(len(payload)) {
+		return Image{}, fmt.Errorf("failed to process image: truncated ICO DIB header (size=%d)", headerSize)
+	}
 
 	const (
 		biRGB       = 0
 		biBitfields = 3
 	)
-	if planes != 1 || (compression != biRGB && !(compression == biBitfields && (bpp == 16 || bpp == 32))) || wSigned <= 0 || hSigned == 0 {
-		return Image{}, fmt.Errorf("failed to process image: unsupported ICO DIB (planes=%d compression=%d bpp=%d %dx%d)", planes, compression, bpp, wSigned, hSigned)
+	var wSigned, hSigned int32
+	var planes, bpp uint16
+	var compression, clrUsed uint32
+	if headerSize == bmpCoreHeaderSize {
+		wSigned = int32(binary.LittleEndian.Uint16(payload[4:6]))
+		hSigned = int32(binary.LittleEndian.Uint16(payload[6:8]))
+		planes = binary.LittleEndian.Uint16(payload[8:10])
+		bpp = binary.LittleEndian.Uint16(payload[10:12])
+		if planes != 1 || (bpp != 1 && bpp != 4 && bpp != 8 && bpp != 24) || wSigned <= 0 || hSigned == 0 {
+			return Image{}, fmt.Errorf("failed to process image: unsupported ICO core DIB (planes=%d bpp=%d %dx%d)", planes, bpp, wSigned, hSigned)
+		}
+	} else {
+		wSigned = int32(binary.LittleEndian.Uint32(payload[4:8]))
+		hSigned = int32(binary.LittleEndian.Uint32(payload[8:12]))
+		planes = binary.LittleEndian.Uint16(payload[12:14])
+		bpp = binary.LittleEndian.Uint16(payload[14:16])
+		compression = binary.LittleEndian.Uint32(payload[16:20])
+		clrUsed = binary.LittleEndian.Uint32(payload[32:36])
+		if planes != 1 || (compression != biRGB && !(compression == biBitfields && (bpp == 16 || bpp == 32))) || wSigned <= 0 || hSigned == 0 {
+			return Image{}, fmt.Errorf("failed to process image: unsupported ICO DIB (planes=%d compression=%d bpp=%d %dx%d)", planes, compression, bpp, wSigned, hSigned)
+		}
 	}
 	w := int(wSigned)
 	// Match image 0.25.10 src/codecs/bmp/decoder.rs:637-653,865-873:
@@ -469,46 +562,71 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 	}
 
 	pos := int(headerSize)
-	var rMask, gMask, bMask, aMask uint32
+	var bf bmpBitfields
 	if compression == biBitfields {
-		if headerSize == 40 {
-			if pos+12 > len(payload) {
+		if len(payload) < 52 {
+			return Image{}, errors.New("failed to process image: truncated ICO BI_BITFIELDS masks")
+		}
+		rMask := binary.LittleEndian.Uint32(payload[40:44])
+		gMask := binary.LittleEndian.Uint32(payload[44:48])
+		bMask := binary.LittleEndian.Uint32(payload[48:52])
+		var aMask uint32
+		if headerSize == bmpV3HeaderSize || headerSize == bmpV4HeaderSize || headerSize == bmpV5HeaderSize {
+			aMask = binary.LittleEndian.Uint32(payload[52:56])
+		}
+		var err error
+		bf, err = bmpBitfieldsFromMask(rMask, gMask, bMask, aMask, uint32(bpp))
+		if err != nil {
+			return Image{}, err
+		}
+		// Match image 0.25.10 src/codecs/bmp/decoder.rs:836-846:
+		// Info (40), V4 (108), and V5 (124) skip 12 bytes after the header.
+		if headerSize == bmpInfoHeaderSize || headerSize == bmpV4HeaderSize || headerSize == bmpV5HeaderSize {
+			pos += 12
+			if pos > len(payload) {
 				return Image{}, errors.New("failed to process image: truncated ICO BI_BITFIELDS masks")
 			}
-			rMask = binary.LittleEndian.Uint32(payload[pos : pos+4])
-			gMask = binary.LittleEndian.Uint32(payload[pos+4 : pos+8])
-			bMask = binary.LittleEndian.Uint32(payload[pos+8 : pos+12])
-			pos += 12
-		} else if headerSize >= 52 {
-			rMask = binary.LittleEndian.Uint32(payload[40:44])
-			gMask = binary.LittleEndian.Uint32(payload[44:48])
-			bMask = binary.LittleEndian.Uint32(payload[48:52])
-			if headerSize >= 56 {
-				aMask = binary.LittleEndian.Uint32(payload[52:56])
-			}
-		} else {
-			return Image{}, errors.New("failed to process image: invalid BI_BITFIELDS header size")
 		}
 	}
 	var palette []color.NRGBA
 	if bpp <= 8 {
-		numColors := int(clrUsed)
-		if numColors == 0 {
-			numColors = 1 << bpp
+		maxPalette := uint32(1) << bpp
+		paletteSize := maxPalette
+		if clrUsed != 0 {
+			if clrUsed > maxPalette {
+				return Image{}, fmt.Errorf("failed to process image: palette size %d exceeds max %d for %dbpp", clrUsed, maxPalette, bpp)
+			}
+			paletteSize = clrUsed
 		}
-		if uint64(pos)+uint64(numColors)*4 > uint64(len(payload)) {
+		bytesPerColor := 4
+		if headerSize == bmpCoreHeaderSize {
+			bytesPerColor = 3
+		}
+		const maxPaletteEntries = 256
+		readCount := int(paletteSize)
+		if readCount > maxPaletteEntries {
+			readCount = maxPaletteEntries
+		}
+		if uint64(pos)+uint64(readCount)*uint64(bytesPerColor) > uint64(len(payload)) {
 			return Image{}, errors.New("failed to process image: truncated ICO palette")
 		}
-		palette = make([]color.NRGBA, numColors)
-		for i := 0; i < numColors; i++ {
+		palette = make([]color.NRGBA, maxPaletteEntries)
+		for i := range palette {
+			palette[i].A = 0xff
+		}
+		for i := 0; i < readCount; i++ {
+			off := pos + i*bytesPerColor
 			palette[i] = color.NRGBA{
-				B: payload[pos+i*4],
-				G: payload[pos+i*4+1],
-				R: payload[pos+i*4+2],
+				B: payload[off],
+				G: payload[off+1],
+				R: payload[off+2],
 				A: 0xff,
 			}
 		}
-		pos += numColors * 4
+		pos += int(paletteSize) * bytesPerColor
+		if pos > len(payload) {
+			return Image{}, errors.New("failed to process image: truncated ICO palette")
+		}
 	}
 
 	xorRowStride := ((w*int(bpp) + 31) / 32) * 4
@@ -543,11 +661,11 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 			case 32:
 				if compression == biBitfields {
 					px := binary.LittleEndian.Uint32(row[x*4 : x*4+4])
-					out[do] = scaleMaskChannel(px, rMask)
-					out[do+1] = scaleMaskChannel(px, gMask)
-					out[do+2] = scaleMaskChannel(px, bMask)
-					if aMask != 0 {
-						out[do+3] = scaleMaskChannel(px, aMask)
+					out[do] = bf.r.read(px)
+					out[do+1] = bf.g.read(px)
+					out[do+2] = bf.b.read(px)
+					if bf.a.len != 0 {
+						out[do+3] = bf.a.read(px)
 					} else {
 						out[do+3] = 0xff
 					}
@@ -565,11 +683,11 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 			case 16:
 				px := uint32(binary.LittleEndian.Uint16(row[x*2 : x*2+2]))
 				if compression == biBitfields {
-					out[do] = scaleMaskChannel(px, rMask)
-					out[do+1] = scaleMaskChannel(px, gMask)
-					out[do+2] = scaleMaskChannel(px, bMask)
-					if aMask != 0 {
-						out[do+3] = scaleMaskChannel(px, aMask)
+					out[do] = bf.r.read(px)
+					out[do+1] = bf.g.read(px)
+					out[do+2] = bf.b.read(px)
+					if bf.a.len != 0 {
+						out[do+3] = bf.a.read(px)
 					} else {
 						out[do+3] = 0xff
 					}
@@ -658,6 +776,9 @@ type JsImage struct {
 
 // UnmarshalJSON mirrors serde untagged deserialization for JsImage.
 func (j *JsImage) UnmarshalJSON(data []byte) error {
+	if _, err := serdejson.Parse(data); err != nil {
+		return err
+	}
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {
 		return errors.New("empty JsImage JSON")
