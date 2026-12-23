@@ -32,7 +32,7 @@ use gtk::{
         EventKey, EventType, ModifierType,
     },
     gdk_pixbuf::Pixbuf,
-    glib::translate::{FromGlib, ToGlibPtrMut},
+    glib::translate::{FromGlib, IntoGlib, ToGlibPtrMut},
 };
 
 mod error {
