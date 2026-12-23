@@ -1,5 +1,5 @@
-// Package desktopcontract_test uses only public imports. Constructor checks
-// deliberately take function values without launching a native runtime.
+// Package desktopcontract_test exercises public entry points. Native construction
+// is reserved for the guarded desktop jobs.
 package desktopcontract_test
 
 import (
@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/pkg/plugin"
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -17,6 +20,17 @@ var _ func(...runtime.AppOption) (core.App, error) = runtime.NewApp
 
 type appContract interface {
 	core.App
+	plugin.FullWindowController
+	plugin.WindowGeometryController
+	plugin.WindowTitleController
+	plugin.CursorPositionController
+	plugin.WindowStateController
+	plugin.WindowMetricsController
+	plugin.WindowOuterPositionController
+	plugin.WindowThemeController
+	plugin.WindowChromeController
+	plugin.WindowLifecycleController
+	AppIdentifier() string
 	core.MainThreadDispatcher
 	core.MonitorProvider
 	core.NativeWindowController
@@ -36,6 +50,8 @@ func (service) WindowLabel(ctx context.Context) string { return ipc.WindowLabelF
 // Freeze the literal public wire format independently of any adapter codec.
 func TestInvokeTrace(t *testing.T) {
 	r := ipc.NewRouter()
+	r.SetPolicy(&ipc.IPCPolicy{DefaultDeny: true, Rules: []ipc.CapabilityRule{{Windows: []string{"tools"}, AllowedOrigins: []string{"gouri://localhost"}, AllowedCommands: []string{"windowLabel", "echo", "fail", "empty", "unknown", "panic"}}}})
+	r.Bind("panic", func(context.Context, json.RawMessage) (any, error) { panic("fixture") })
 	if err := r.BindStruct(&service{}); err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +61,8 @@ func TestInvokeTrace(t *testing.T) {
 	ctx := ipc.WithNativeWindowLabel(context.Background(), "tools")
 	ctx = ipc.WithOrigin(ctx, "gouri://localhost")
 	for _, tc := range []struct{ name, input, want string }{
+		{"panic", `{"id":"06","cmd":"panic"}`, `{"id":"06","ok":false,"data":null,"error":"ERR_HANDLER_PANIC: command \"panic\" panicked: fixture"}`},
+		{"empty command", `{"id":"07","cmd":""}`, `{"id":"07","ok":false,"data":null,"error":"ERR_UNKNOWN_COMMAND: command name must not be empty"}`},
 		{"raw", `{"id":"01","cmd":"echo","args":{"v":9007199254740993}}`, `{"id":"01","ok":true,"data":{"v":9007199254740993}}`},
 		{"binding", `{"id":"02","cmd":"windowLabel","windowLabel":"main"}`, `{"id":"02","ok":true,"data":"tools"}`},
 		{"nil slice", `{"id":"03","cmd":"empty"}`, `{"id":"03","ok":true,"data":[]}`},
@@ -60,6 +78,14 @@ func TestInvokeTrace(t *testing.T) {
 			}
 		})
 	}
+	if got := r.HandleRaw(ctx, []byte("{")); got.Error != "ERR_INVALID_JSON: unexpected end of JSON input" {
+		t.Fatal(got)
+	}
+	r.Bind("echo", func(context.Context, json.RawMessage) (any, error) { return "second", nil })
+	raw := []byte(`{"id":"8","cmd":"echo"}`)
+	checkJSON(t, r.HandleRaw(ctx, raw), `{"id":"8","ok":true,"data":"second"}`)
+	r.Unbind("echo")
+	checkJSON(t, r.HandleRaw(ctx, raw), `{"id":"8","ok":false,"data":null,"error":"ERR_UNKNOWN_COMMAND: unknown command \"echo\""}`)
 }
 func TestPublicMessages(t *testing.T) {
 	checkJSON(t, core.InvokeRequest{ID: "1", Cmd: "read"}, `{"id":"1","cmd":"read"}`)
@@ -85,5 +111,28 @@ func checkJSON(t *testing.T, v any, want string) {
 	got, err := json.Marshal(v)
 	if err != nil || string(got) != want {
 		t.Fatalf("wire = %s, %v, want %s", got, err, want)
+	}
+}
+
+func TestDesktopValue(t *testing.T) {
+	guitest.Require(t)
+	app, err := runtime.NewApp()
+	// During step 2 there is no tagged app value. As soon as the adapter
+	// returns one, exercise the same plugin assertions on both builds.
+	if portBuild && app == nil && err != nil && err.Error() == "runtime: gouri_port requires the Tauri application and tauriruntimewry adapter" {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := app.(appContract); !ok {
+		t.Fatalf("incomplete runtime %T", app)
+	}
+	checkPlatform(t, app)
+}
+
+func TestNavigationWire(t *testing.T) {
+	if runtime.NavigationLinkClicked != "link_clicked" {
+		t.Fatal(runtime.NavigationLinkClicked)
 	}
 }
