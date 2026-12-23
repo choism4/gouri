@@ -157,6 +157,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		hasCustomBG:          hasCustomBG,
 		bgColor:              parsedBG,
 		skipTaskbar:          opts.SkipTaskbar,
+		focusWebView:         opts.IsFocused(),
 		hwnd:                 hwnd,
 	}
 

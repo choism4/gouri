@@ -49,6 +49,7 @@ type Window struct {
 	mu                sync.Mutex
 	closed            bool
 	focused           bool
+	focusWebView      bool // move the focus into the web view once it exists
 	jsCloseListener   atomic.Bool
 	destroyedEmitted  atomic.Bool
 	hasFocusState     bool
