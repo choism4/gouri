@@ -1,0 +1,140 @@
+name: Tauri runtime seam (experiment)
+
+# Runs experimental/tauri-runtime-seam: a stock Tauri app library whose
+# tauri-runtime-wry is swapped for one that drives Go-owned windows.
+on:
+  pull_request:
+    paths:
+      - 'experimental/tauri-runtime-seam/**'
+      - 'pkg/runtime/**'
+      - '.github/workflows/runtime-seam.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtime-seam-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CGO_ENABLED: "0"
+  GOURI_GUI_TESTS: "1"
+  CARGO_TERM_COLOR: never
+  # Used only as a command-line flag: the sample's sources and manifest stay stock.
+  PATCH: patch.crates-io.tauri-runtime-wry.path="../runtime"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: experimental/tauri-runtime-seam/sample
+
+jobs:
+  # Two independent builds of the same sample, side by side.
+  build:
+    name: Build ${{ matrix.runtime }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, windows-latest]
+        runtime: [go, stock]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the sample library
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.runtime }}" = go ]; then
+            cargo build --config "$PATCH"
+          else
+            cargo build
+          fi
+      - name: Check which window crates are linked
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ "${{ matrix.runtime }}" = go ]; then flags=(--config "$PATCH"); fi
+          cargo tree ${flags[@]+"${flags[@]}"} --prefix none | sort -u > tree.txt
+          grep -E '^(tao|wry|tauri|tauri-runtime|tauri-runtime-wry|muda|tray-icon) v' tree.txt
+          if [ "${{ matrix.runtime }}" = go ]; then
+            ! grep -E '^(tao|wry) v' tree.txt
+          else
+            grep -qE '^tao v' tree.txt && grep -qE '^wry v' tree.txt
+          fi
+      - name: Runtime unit tests
+        if: matrix.runtime == 'go'
+        working-directory: experimental/tauri-runtime-seam/runtime
+        run: cargo test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-${{ matrix.runtime }}-${{ matrix.os }}
+          path: |
+            experimental/tauri-runtime-seam/sample/target/debug/libseam_sample.dylib
+            experimental/tauri-runtime-seam/sample/target/debug/seam_sample.dll
+          if-no-files-found: error
+
+  plugins:
+    name: Plugins compile (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check public plugins against the Go-hosted runtime
+        working-directory: experimental/tauri-runtime-seam/plugins
+        run: |
+          set -euo pipefail
+          cargo check --config "$PATCH"
+          cargo tree --config "$PATCH" --prefix none | sort -u > tree.txt
+          grep -E '^tauri-(plugin|runtime)' tree.txt
+          ! grep -E '^(tao|wry) v' tree.txt
+
+  run:
+    name: Run (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sample-*-${{ matrix.os }}
+          path: experimental/tauri-runtime-seam/sample/libs
+      - name: Build the Go host
+        run: |
+          set -euo pipefail
+          go build -o seam-host.exe ../host
+          # Tauri imports common controls v6, which an exe must ask for.
+          cp ../host/host.manifest seam-host.exe.manifest
+          find libs -type f
+      - name: Go-hosted runtime
+        run: |
+          set -uo pipefail
+          lib="$(find "$PWD/libs/sample-go-${{ matrix.os }}" -type f)"
+          ./seam-host.exe -verify "$lib" > go.log 2>&1
+          status=$?
+          cat go.log
+          echo "exit status $status"
+          # Status 0 can only come from Tauri's own exit: the verifier never exits with it.
+          test "$status" -eq 0
+          grep -q 'ALL CHECKS PASSED' go.log
+          grep -q 'sample: close of main prevented' go.log
+          grep -q 'sample: second destroyed' go.log
+          grep -q 'sample: main destroyed' go.log
+          grep -q 'sample: exit requested None' go.log
+          tail -n 5 go.log | grep -q 'sample: exit$'
+      - name: Negative control (stock runtime)
+        run: |
+          set -euo pipefail
+          ./seam-host.exe -stock "$(find "$PWD/libs/sample-stock-${{ matrix.os }}" -type f)"

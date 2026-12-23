@@ -1,0 +1,45 @@
+# Drop-in replacement for tauri-runtime-wry 2.12.5: same crate name, version,
+# features and public type names, but every window, webview and event-loop
+# operation is a call into the Go host. tao and wry are deliberately not
+# dependencies, so this crate cannot create a native window by itself.
+[package]
+name = "tauri-runtime-wry"
+version = "2.12.5"
+edition = "2024"
+rust-version = "1.90"
+license = "Apache-2.0 OR MIT"
+description = "Experimental Go-hosted stand-in for tauri-runtime-wry"
+publish = false
+
+[lib]
+name = "tauri_runtime_wry"
+
+[dependencies]
+tauri-runtime = "=2.12.4"
+tauri-utils = "=2.10.4"
+raw-window-handle = "0.6"
+http = "1"
+url = "2"
+log = "0.4.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = { version = "0.1", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation"] }
+
+[features]
+default = ["x11", "dbus"]
+devtools = ["tauri-runtime/devtools"]
+macos-private-api = ["tauri-runtime/macos-private-api"]
+tracing = ["dep:tracing"]
+x11 = []
+objc-exception = []
+macos-proxy = []
+unstable = []
+common-controls-v6 = []
+dbus = []

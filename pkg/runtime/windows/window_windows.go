@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -112,6 +113,7 @@ type Window struct {
 	pendingHTML       string
 	hasPendingHTML    bool
 	pendingEvals      []string
+	initScripts       []string
 }
 
 // ID returns the window label/identifier.
@@ -1384,9 +1386,7 @@ func (w *Window) Close() error {
 	w.app.dispatchMainAsync(func() {
 		cleanupWin32AndCOM(res, true)
 	})
-	if remaining == 0 && w.app.running.Load() {
-		w.app.Quit()
-	}
+	w.app.lastWindowClosed(remaining)
 	return nil
 }
 
@@ -1408,9 +1408,7 @@ func (w *Window) cleanupFromDestroy() {
 	}
 	remaining := w.app.removeWindow(w)
 	cleanupWin32AndCOM(res, false)
-	if remaining == 0 && w.app.running.Load() {
-		w.app.Quit()
-	}
+	w.app.lastWindowClosed(remaining)
 }
 
 func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) {
@@ -1683,6 +1681,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		wantVis:              opts.IsVisible(),
 		userAgent:            ua,
 		disableIPC:           opts.DisableIPC,
+		initScripts:          opts.InitScripts,
 		theme:                normTheme,
 		darkMode:             darkVal != 0,
 		hasCustomBG:          hasCustomBG,
@@ -2185,7 +2184,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 
 	// Register custom scheme filters (gouri://* and any user-registered schemes).
 	w.app.mu.RLock()
-	extraScripts := ipc.PrependGlobalTauri(w.app.cfg.App.WithGlobalTauri, w.app.initScripts)
+	extraScripts := append(ipc.PrependGlobalTauri(w.app.cfg.App.WithGlobalTauri, slices.Clone(w.app.initScripts)), w.initScripts...)
 	schemes := make([]string, 0, len(w.app.schemeHandlers)+1)
 	seenScheme := make(map[string]struct{})
 	for s := range w.app.schemeHandlers {

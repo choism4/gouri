@@ -76,11 +76,11 @@ type App struct {
 	hasActivationPolicy bool
 	appIcon             []byte
 
-	onWindowCloseRequested func(label string) bool
-	onExitRequested        func() bool
-	onReopen               func(hasVisibleWindows bool) bool
-	onOpenURLs             func(urls []string)
-	userAgent              string
+	onWindowCloseRequested       func(label string) bool
+	onExitRequested              func() bool
+	onReopen                     func(hasVisibleWindows bool) bool
+	onOpenURLs                   func(urls []string)
+	userAgent                    string
 	onNavigation                 core.NavigationHandler
 	onPageLoad                   core.PageLoadHandler
 	onDownload                   core.DownloadHandler
@@ -95,9 +95,11 @@ type App struct {
 	ipcResponses                 *ipc.ResponseStore
 	directInflight               *ipc.DirectInflightTracker
 
-	running  atomic.Bool
-	quitOnce sync.Once
-	quitCh   chan struct{}
+	running       atomic.Bool
+	stayRunning   atomic.Bool // see SetQuitOnLastWindowClosed
+	noDefaultMenu atomic.Bool // see SetDefaultMenu
+	quitOnce      sync.Once
+	quitCh        chan struct{}
 
 	runErrMu sync.Mutex
 	runErr   error
@@ -1106,8 +1108,13 @@ func (a *App) appDisplayName() string {
 
 func (a *App) initAppOnMain() error {
 	a.ensureNSAppOnMain()
-	if _, err := a.installMainMenuOnMain(); err != nil {
-		return err
+	a.mu.RLock()
+	hasMenu := len(a.menuItems) > 0
+	a.mu.RUnlock()
+	if hasMenu || !a.noDefaultMenu.Load() {
+		if _, err := a.installMainMenuOnMain(); err != nil {
+			return err
+		}
 	}
 
 	if a.appDelegate == 0 {

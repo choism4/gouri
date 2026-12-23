@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1286,9 +1287,7 @@ func (w *Window) Close() error {
 	w.runOnMain(func() {
 		cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, bgAct, true)
 	})
-	if remaining == 0 && w.app.running.Load() {
-		w.app.Quit()
-	}
+	w.app.lastWindowClosed(remaining)
 	return nil
 }
 
@@ -1333,9 +1332,7 @@ func (w *Window) cleanupFromDelegate() {
 
 	remaining := w.app.removeWindow(w)
 	cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, bgAct, false)
-	if remaining == 0 && w.app.running.Load() {
-		w.app.Quit()
-	}
+	w.app.lastWindowClosed(remaining)
 }
 
 func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, bgAct pureobjc.ID, closeWindow bool) {
@@ -1883,7 +1880,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	for k, v := range a.objcSchemeHandlers {
 		objcSchemes[k] = v
 	}
-	initScripts := ipc.PrependGlobalTauri(a.cfg.App.WithGlobalTauri, a.initScripts)
+	initScripts := append(ipc.PrependGlobalTauri(a.cfg.App.WithGlobalTauri, slices.Clone(a.initScripts)), opts.InitScripts...)
 	defaultUA := a.userAgent
 	macPrivateAPI := a.cfg.App.MacOSPrivateApi
 	highRefreshRate := a.highRefreshRate
