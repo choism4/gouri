@@ -1,17 +1,17 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-17	macos,windows,linux,ios,android	trait-fn	trait RuntimeCapability::build	44b8a0cac819	unreviewed				
-20	macos,windows,linux,ios,android	impl	<T as RuntimeCapability>	449fbe2d4fa4	unreviewed				
-21	macos,windows,linux,ios,android	method	<T as RuntimeCapability>::build	80fa93e55153	unreviewed				
-31	macos,windows,linux,ios,android	method	CapabilityBuilder::new	cfa646e1f8af	unreviewed				
-45	macos,windows,linux,ios,android	method	CapabilityBuilder::remote	586de942a1f9	unreviewed				
-56	macos,windows,linux,ios,android	method	CapabilityBuilder::local	1a34e32e9564	unreviewed				
-62	macos,windows,linux,ios,android	method	CapabilityBuilder::window	0c5c40df112f	unreviewed				
-68	macos,windows,linux,ios,android	method	CapabilityBuilder::windows	4fb3b47856e5	unreviewed				
-74	macos,windows,linux,ios,android	method	CapabilityBuilder::webview	75c4d0235e7b	unreviewed				
-80	macos,windows,linux,ios,android	method	CapabilityBuilder::webviews	5b4c038f7db9	unreviewed				
-89	macos,windows,linux,ios,android	method	CapabilityBuilder::permission	f79ac1d2220a	unreviewed				
-101	macos,windows,linux,ios,android	method	CapabilityBuilder::permission_scoped	8701104b78f6	unreviewed				
-144	macos,windows,linux,ios,android	method	CapabilityBuilder::platform	d45c465be2ac	unreviewed				
-156	macos,windows,linux,ios,android	method	CapabilityBuilder::platforms	ae34b7e01f47	unreviewed				
-166	macos,windows,linux,ios,android	impl	<CapabilityBuilder as RuntimeCapability>	be40ad3e7e99	unreviewed				
-167	macos,windows,linux,ios,android	method	<CapabilityBuilder as RuntimeCapability>::build	1e53b51d03c4	unreviewed				
+17	macos,windows,linux,ios,android	trait-fn	trait RuntimeCapability::build	44b8a0cac819	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Build	interface method Build() (acl.CapabilityFile, error)
+20	macos,windows,linux,ios,android	impl	<T as RuntimeCapability>	449fbe2d4fa4	translated	unit		internal/port/tauri/ipc/capability_builder.go#RawRuntimeCapability.Build	string type implementing RuntimeCapability
+21	macos,windows,linux,ios,android	method	<T as RuntimeCapability>::build	80fa93e55153	translated	unit		internal/port/tauri/ipc/capability_builder.go#RawRuntimeCapability.Build	departure: returns error instead of panicking
+31	macos,windows,linux,ios,android	method	CapabilityBuilder::new	cfa646e1f8af	translated	unit		internal/port/tauri/ipc/capability_builder.go#NewCapabilityBuilder	defaults local=true, description empty
+45	macos,windows,linux,ios,android	method	CapabilityBuilder::remote	586de942a1f9	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Remote	appends remote URL
+56	macos,windows,linux,ios,android	method	CapabilityBuilder::local	1a34e32e9564	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Local	sets local flag
+62	macos,windows,linux,ios,android	method	CapabilityBuilder::window	0c5c40df112f	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Window	appends window label
+68	macos,windows,linux,ios,android	method	CapabilityBuilder::windows	4fb3b47856e5	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Windows	appends window labels
+74	macos,windows,linux,ios,android	method	CapabilityBuilder::webview	75c4d0235e7b	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Webview	appends webview label
+80	macos,windows,linux,ios,android	method	CapabilityBuilder::webviews	5b4c038f7db9	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Webviews	appends webview labels
+89	macos,windows,linux,ios,android	method	CapabilityBuilder::permission	f79ac1d2220a	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Permission	departure: returns error instead of panicking on invalid id
+101	macos,windows,linux,ios,android	method	CapabilityBuilder::permission_scoped	8701104b78f6	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.PermissionScoped	departure: returns error instead of panicking; keeps empty Allow/Deny non-nil
+144	macos,windows,linux,ios,android	method	CapabilityBuilder::platform	d45c465be2ac	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Platform	appends target platform
+156	macos,windows,linux,ios,android	method	CapabilityBuilder::platforms	ae34b7e01f47	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Platforms	appends target platforms
+166	macos,windows,linux,ios,android	impl	<CapabilityBuilder as RuntimeCapability>	be40ad3e7e99	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Build	wraps Capability in CapabilityFileSingle
+167	macos,windows,linux,ios,android	method	<CapabilityBuilder as RuntimeCapability>::build	1e53b51d03c4	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Build	Snapshots all nested slices and scopes because Go permits builder reuse.

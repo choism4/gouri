@@ -1,12 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-21	macos,windows,linux,ios,android	impl	<CheckMenuItemBuilder as Default>	06b726de5299	unreviewed				
-22	macos,windows,linux,ios,android	method	<CheckMenuItemBuilder as Default>::default	4a57fcdc7086	unreviewed				
-35	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::new	7fd71778d9d2	unreviewed				
-40	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::id	6362eab16d17	unreviewed				
-48	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::text	375b9d5cafeb	unreviewed				
-54	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::enabled	97b882dbd8f4	unreviewed				
-60	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::checked	1d954c2b86a4	unreviewed				
-68	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::accelerator	b2ce4a57718e	unreviewed				
-84	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::key_accelerator	2c89a891269a	unreviewed				
-103	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::styled_text	1ca6ea272360	unreviewed				
-117	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::build	15fd9dd8edc0	unreviewed				
+21	macos,windows,linux,ios,android	impl	<CheckMenuItemBuilder as Default>	06b726de5299	not-applicable	read			Impl header or Rust marker trait.
+22	macos,windows,linux,ios,android	method	<CheckMenuItemBuilder as Default>::default	4a57fcdc7086	translated	unit		internal/port/muda/builder_check.go#NewCheckMenuItemBuilder	Runtime does not use it yet.
+35	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::new	7fd71778d9d2	translated	unit		internal/port/muda/builder_check.go#NewCheckMenuItemBuilder	Runtime does not use it yet.
+40	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::id	6362eab16d17	translated	unit		internal/port/muda/builder_check.go#CheckMenuItemBuilder.ID	Runtime does not use it yet.
+48	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::text	375b9d5cafeb	translated	unit		internal/port/muda/builder_check.go#CheckMenuItemBuilder.Text	Runtime does not use it yet.
+54	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::enabled	97b882dbd8f4	translated	unit		internal/port/muda/builder_check.go#CheckMenuItemBuilder.Enabled	Runtime does not use it yet.
+60	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::checked	1d954c2b86a4	translated	unit		internal/port/muda/builder_check.go#CheckMenuItemBuilder.Checked	Runtime does not use it yet.
+68	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::accelerator	b2ce4a57718e	translated	unit		internal/port/muda/builder_check.go#CheckMenuItemBuilder.Accelerator,internal/port/muda/builder_check.go#CheckMenuItemBuilder.AcceleratorString	A second method parses a string; the system is an argument. Runtime does not use it yet.
+84	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::key_accelerator	2c89a891269a	translated	unit		internal/port/muda/builder_check.go#CheckMenuItemBuilder.KeyAccelerator,internal/port/muda/builder_check.go#CheckMenuItemBuilder.KeyAcceleratorString	A second method parses a string; the system is an argument. Runtime does not use it yet.
+103	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::styled_text	1ca6ea272360	translated	unit		internal/port/muda/builder_check.go#CheckMenuItemBuilder.StyledText	Runtime does not use it yet.
+117	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::build	15fd9dd8edc0	translated	unit		internal/port/muda/builder_check.go#CheckMenuItemBuilder.Build	Leaves the builder empty. Runtime does not use it yet.

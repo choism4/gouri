@@ -36,6 +36,8 @@ func setupResourceOracleFixture(t *testing.T) (fx, app string) {
 			t.Fatal(err)
 		}
 	}
+	// Creates assets/A.TXT beside assets/a.txt identically on every OS; on a
+	// case-insensitive filesystem the second write overwrites the first.
 	for _, f := range []string{
 		"assets/a.txt", "assets/b.png", "assets/nested/b.txt", "assets/nested/deep/c.txt",
 		"assets/.hidden.txt", "assets/.hd/h.txt", "assets/x[1]/i.txt", "assets/x[1]/i2.txt",
@@ -87,14 +89,36 @@ func formatResolved(res ResolvedResources, err error) string {
 	return out
 }
 
+func isCaseSensitiveDir(t *testing.T, dir string) bool {
+	t.Helper()
+	lower := filepath.Join(dir, "a.txt")
+	upper := filepath.Join(dir, "A.TXT")
+	if err := os.WriteFile(lower, []byte("probe"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(lower)
+	_, err := os.Stat(upper)
+	return os.IsNotExist(err)
+}
+
 func TestResourcesOracle1043(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("resources_oracle.jsonl was recorded with Unix host path semantics")
+		t.Skip("resources_oracle*.jsonl were recorded with Unix host path semantics")
 	}
 	fx, app := setupResourceOracleFixture(t)
 	resolver := defaultResourceResolver{cwd: app}
 
-	f, err := os.Open(filepath.Join("testdata", "resources_oracle.jsonl"))
+	// Select the recording by probing how the temp filesystem actually behaves,
+	// not by runtime.GOOS (a Mac volume can be case-sensitive).
+	probeDir := t.TempDir()
+	caseSensitive := isCaseSensitiveDir(t, probeDir)
+	oracleFile := "resources_oracle.jsonl"
+	if caseSensitive {
+		oracleFile = "resources_oracle_linux.jsonl"
+	}
+	t.Logf("using %s (case-sensitive=%v)", oracleFile, caseSensitive)
+
+	f, err := os.Open(filepath.Join("testdata", oracleFile))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-12	macos	method	PlatformIcon::from_rgba	dd7afea0e3fa	unreviewed				
-16	macos	method	PlatformIcon::get_size	5261ba53288c	unreviewed				
-20	macos	method	PlatformIcon::to_png	0dbb3415bab6	unreviewed				
+12	macos	method	PlatformIcon::from_rgba	dd7afea0e3fa	translated	unit		internal/port/trayicon/platform_impl/macos/icon.go#Backend.IconFromRGBA	Runtime does not use it yet.
+16	macos	method	PlatformIcon::get_size	5261ba53288c	translated	unit		internal/port/trayicon/platform_impl/macos/icon.go#PlatformIcon.getSize	Runtime does not use it yet.
+20	macos	method	PlatformIcon::to_png	0dbb3415bab6	translated	unit		internal/port/trayicon/platform_impl/macos/icon.go#PlatformIcon.toPNG	Runtime does not use it yet.

@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-19	macos,windows,linux,ios,android	fn	next_id	83cf13879b7c	unreviewed				
-27	macos,windows,linux,ios,android	method	Counter::new	61331a731727	unreviewed				
-32	macos,windows,linux,ios,android	method	Counter::new_with_start	ff3f2799f12d	unreviewed				
-36	macos,windows,linux,ios,android	method	Counter::next	a7a37ca94fd5	unreviewed				
+19	macos,windows,linux,ios,android	fn	next_id	83cf13879b7c	translated	unit		internal/port/muda/util.go#NextId	Runtime does not use it yet.
+27	macos,windows,linux,ios,android	method	Counter::new	61331a731727	translated	unit		internal/port/muda/util.go#NewCounter	Runtime does not use it yet.
+32	macos,windows,linux,ios,android	method	Counter::new_with_start	ff3f2799f12d	translated	unit		internal/port/muda/util.go#NewCounterWithStart	Runtime does not use it yet.
+36	macos,windows,linux,ios,android	method	Counter::next	a7a37ca94fd5	translated	unit		internal/port/muda/util.go#Counter.Next	Runtime does not use it yet.

@@ -266,15 +266,24 @@ func (p *PlatformMenuItem) first(fn func(id)) (ok bool) {
 	return false
 }
 
-// each calls fn with every instance. It holds them, because fn may run code that closes a menu they are in.
+// each calls fn with every instance. It holds them, because fn may run code that closes a menu they are in,
+// and gives all of them back if fn panics.
 func (p *PlatformMenuItem) each(fn func(id)) {
 	p.b.kit.pool(func() {
 		items := byParent(p.nsMenuItems)
 		for _, item := range items {
 			p.b.kit.retain(item)
 		}
-		for _, item := range items {
-			fn(item)
+		held := items
+		defer func() {
+			for _, item := range held {
+				p.b.kit.release(item)
+			}
+		}()
+		for len(held) > 0 {
+			fn(held[0])
+			item := held[0]
+			held = held[1:]
 			p.b.kit.release(item)
 		}
 	})
@@ -307,11 +316,11 @@ func (p *PlatformMenuItem) SetStyledText(text string, parts []muda.StyledTextPar
 	title := stripMnemonic(text)
 	p.b.kit.pool(func() {
 		attributed := p.b.buildAttributedTitle(parts)
+		defer p.b.kit.release(attributed)
 		p.each(func(item id) {
 			p.b.kit.send(item, "setAttributedTitle:", attributed)
 			p.setTitle(item, title)
 		})
-		p.b.kit.release(attributed)
 	})
 }
 
@@ -374,8 +383,8 @@ func (p *PlatformMenuItem) SetIcon(icon *muda.IconType) (err error) {
 		if nsImage, err = p.b.iconImage(icon); err != nil {
 			return
 		}
+		defer p.b.kit.release(nsImage)
 		p.each(func(item id) { p.b.kit.send(item, "setImage:", nsImage) })
-		p.b.kit.release(nsImage)
 	})
 	return err
 }

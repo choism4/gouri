@@ -3,13 +3,13 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 30	windows	trait-fn	trait ContextMenu::show_context_menu_for_hwnd	318bec3e4b03	unreviewed				
 45	windows	trait-fn	trait ContextMenu::attach_menu_subclass_for_hwnd	42fb736f144f	unreviewed				
 55	windows	trait-fn	trait ContextMenu::detach_menu_subclass_from_hwnd	de7b473f4578	unreviewed				
-74	linux	trait-fn	trait ContextMenu::show_context_menu_for_gtk_window	c9f3a0d1dec0	unreviewed				
-94	linux	trait-fn	trait ContextMenu::gtk_context_menu	98d5a4625f49	unreviewed				
-109	linux	trait-fn	trait ContextMenu::gtk_context_menu#2	4235a3f9a474	unreviewed				
+74	linux	trait-fn	trait ContextMenu::show_context_menu_for_gtk_window	c9f3a0d1dec0	missing	read:linux			The menu plugin returns an error for menus that open at a position on Linux.
+94	linux	trait-fn	trait ContextMenu::gtk_context_menu	98d5a4625f49	missing	read:linux			Nothing hands out a GTK menu.
+109	linux	trait-fn	trait ContextMenu::gtk_context_menu#2	4235a3f9a474	missing	read:linux			Nothing hands out a GTK menu.
 121	macos	trait-fn	trait ContextMenu::show_context_menu_for_nsview	3e6c5850bcd3	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#ShowContextMenuForNSView	A function, not a method. Runtime does not use it yet. Not observed in a running application yet.
 132	macos	trait-fn	trait ContextMenu::ns_menu	5eba78c9e371	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#NSMenu	A function, not a method. Runtime does not use it yet.
-135	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_menu	a71103a3b01e	unreviewed				
-140	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_menu_unchecked	a272bad2110d	unreviewed				
-145	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_submenu	fd3d86cb669d	unreviewed				
-150	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_submenu_unchecked	03dc0bf11a7f	unreviewed				
-156	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::snapshot_handle	e5e239491d11	unreviewed				
+135	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_menu	a71103a3b01e	translated	unit		internal/port/muda/menu.go#Menu.AsMenu,internal/port/muda/submenu.go#Submenu.AsMenu	Runtime does not use it yet.
+140	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_menu_unchecked	a272bad2110d	translated	unit		internal/port/muda/context_menu.go#ContextMenuAsMenuUnchecked	An error where upstream panics. Runtime does not use it yet.
+145	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_submenu	fd3d86cb669d	translated	unit		internal/port/muda/menu.go#Menu.AsSubmenu,internal/port/muda/submenu.go#Submenu.AsSubmenu	Runtime does not use it yet.
+150	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_submenu_unchecked	03dc0bf11a7f	translated	unit		internal/port/muda/context_menu.go#ContextMenuAsSubmenuUnchecked	Looks for a menu, as upstream. An error where upstream panics. Runtime does not use it yet.
+156	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::snapshot_handle	e5e239491d11	translated	unit		internal/port/muda/menu.go#Menu.SnapshotHandle,internal/port/muda/submenu.go#Submenu.SnapshotHandle	Runtime does not use it yet.

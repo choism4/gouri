@@ -8,16 +8,20 @@
   {"name": "tray-icon", "version": "0.25.1", "sha256": "b2b9c52859a94554803ccd4a24b98f74148ebc73b90676d783f3490b1bff9d72"},
   {"name": "tauri", "version": "2.12.7", "sha256": "30fbfbb9dc9a2697b0e96d909ddc295fb18d2d82a58ed542ab8d9eba2edbe6da",
    "paths": [
-     "src/lib.rs",
      "src/app.rs",
      "src/app/",
+     "src/error.rs",
+     "src/event/",
      "src/ios.rs",
      "src/ipc/",
+     "src/lib.rs",
      "src/manager/",
      "src/menu/",
      "src/plugin.rs",
      "src/plugin/",
      "src/process.rs",
+     "src/protocol/",
+     "src/state.rs",
      "src/tray/",
      "src/vibrancy/",
      "src/webview/",
@@ -28,5 +32,11 @@
   {"name": "tauri-utils", "version": "2.10.4", "sha256": "28d1d33d4453c5df0bf1672dbc7ada69d8ed74f56a4316d964a4aa73d4ecd3ad",
    "paths": ["src/platform.rs", "src/platform/"]},
   {"name": "window-vibrancy", "version": "0.8.1", "sha256": "111e51caca442cafd9bab396628ac4d814880eaea4e63dfd76a12e9f342b5580"},
-  {"name": "webview2-com", "version": "0.39.1", "sha256": "3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6", "reference": true}
+  {"name": "webview2-com", "version": "0.39.1", "sha256": "3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6", "reference": true},
+  {"name": "tauri-cli", "version": "2.12.6", "sha256": "f3d46d3a7c79ed2dd199dc691eed0f7d1ae7d8d7516ea2ba74fe7d9ede286a7b",
+   "paths": [
+     "src/mobile/ios/mod.rs",
+     "src/mobile/ios/project.rs"
+   ],
+   "dead": ["src/main.rs"]}
 ]

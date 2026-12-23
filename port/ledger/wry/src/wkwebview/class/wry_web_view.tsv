@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-45	macos,ios	selector	WryWebView::[performKeyEquivalent:]	3d1e45adcf88	missing	read			Only changes behavior for child web views, which Gouri does not have.
-60	macos	selector	WryWebView::[acceptsFirstMouse:]	56e9d2d8926f	covered	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@acceptsFirstMouse:	
+45	macos,ios	selector	WryWebView::[performKeyEquivalent:]	3d1e45adcf88	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view.go#webviewPerformKeyEquivalent	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+60	macos	selector	WryWebView::[acceptsFirstMouse:]	56e9d2d8926f	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view.go#webviewAcceptsFirstMouse	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
 66	ios	selector	WryWebView::[inputAccessoryView]	5ce7a6695427	not-applicable	read			iOS only.
 74	macos,ios	impl	<WryWebView as NSObjectProtocol>	3998041def45	not-applicable	read			Impl header.
 78	macos	impl	<WryWebView as NSDraggingDestination>	6a4a71212956	not-applicable	read			Impl header.
-80	macos	selector	<WryWebView as NSDraggingDestination>::[draggingEntered:]	092c9bf8a98f	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
-88	macos	selector	<WryWebView as NSDraggingDestination>::[draggingUpdated:]	39541580bf83	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
-96	macos	selector	<WryWebView as NSDraggingDestination>::[performDragOperation:]	e46fc8f1963b	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
-104	macos	selector	<WryWebView as NSDraggingDestination>::[draggingExited:]	962b9c314f6a	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
-113	macos	selector	WryWebView::[otherMouseDown:]	60ede2f9979d	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
-118	macos	selector	WryWebView::[otherMouseUp:]	ad084cb47a5f	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
-126	macos,ios	method	WryWebView::add_custom_task_key	2bd7832ba520	covered	read		pkg/runtime/darwin/scheme.go#registerSchemeTask,pkg/runtime/darwin/scheme.go#lookupSchemeTask	
-136	macos,ios	method	WryWebView::remove_custom_task_key	42a97e9048bd	covered	read		pkg/runtime/darwin/scheme.go#darwinSchemeTask.releaseFromRegistry	
-144	macos,ios	method	WryWebView::get_custom_task_uuid	ecb19c098150	covered	read		pkg/runtime/darwin/scheme.go#registerSchemeTask,pkg/runtime/darwin/scheme.go#lookupSchemeTask	
+80	macos	selector	<WryWebView as NSDraggingDestination>::[draggingEntered:]	092c9bf8a98f	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view.go#webviewDraggingEntered	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+88	macos	selector	<WryWebView as NSDraggingDestination>::[draggingUpdated:]	39541580bf83	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view.go#webviewDraggingUpdated	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+96	macos	selector	<WryWebView as NSDraggingDestination>::[performDragOperation:]	e46fc8f1963b	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view.go#webviewPerformDragOperation	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+104	macos	selector	<WryWebView as NSDraggingDestination>::[draggingExited:]	962b9c314f6a	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view.go#webviewDraggingExited	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+113	macos	selector	WryWebView::[otherMouseDown:]	60ede2f9979d	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view.go#webviewOtherMouseDown	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+118	macos	selector	WryWebView::[otherMouseUp:]	ad084cb47a5f	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view.go#webviewOtherMouseUp	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+126	macos,ios	method	WryWebView::add_custom_task_key	2bd7832ba520	translated	unit:macos		internal/port/wry/wkwebview/url_scheme_handler.go#addSchemeTask	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. The key is the task object, which is retained while it is registered, instead of its hash.
+136	macos,ios	method	WryWebView::remove_custom_task_key	42a97e9048bd	translated	unit:macos		internal/port/wry/wkwebview/url_scheme_handler.go#schemeTask.forget	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+144	macos,ios	method	WryWebView::get_custom_task_uuid	ecb19c098150	translated	unit:macos		internal/port/wry/wkwebview/url_scheme_handler.go#schemeTask.running	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
