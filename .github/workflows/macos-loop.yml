@@ -1,0 +1,24 @@
+name: macOS event loop comparison
+on:
+  pull_request:
+    paths:
+      - 'internal/port/tao/platform_impl/macos/**'
+      - 'internal/port/tao/platform/macos.go'
+      - '.github/workflows/macos-loop.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record both event loops and compare
+        working-directory: internal/port/tao/platform_impl/macos/testdata/loop
+        run: bash compare.sh
