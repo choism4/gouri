@@ -633,3 +633,80 @@ func TestOracleIfSet(t *testing.T) {
 	}
 	t.Log(fmt.Sprintf("VERIFIED %d rulesets, %d path evaluations (%d total decisions)", sets, evals, evals*2))
 }
+
+func TestEmptyAndNearEmptyPatterns(t *testing.T) {
+	// parentDir must match Rust std::path::Path::parent() on relative normalized paths:
+	// "." and "./." have parent "" (Some("")), while "" and "/" have no parent (None).
+	for _, tc := range []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{".", "", true},
+		{"./.", "", true},
+		{"./", "", true},
+		{"", "", false},
+		{"/", "", false},
+		{"a", "", true},
+		{"a/.", "", true},
+		{"a/b/.", "a", true},
+	} {
+		got, ok := parentDir(tc.in)
+		if got != tc.want || ok != tc.ok {
+			t.Fatalf("parentDir(%q) = (%q, %v), want (%q, %v)", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+
+	// Expected values captured directly from ignore 0.4.33:
+	// pair format is "<matched><matched_path_or_any_parents>" with 0=None, 1=Ignore, 2=Whitelist.
+	kindChar := func(m Match) byte {
+		switch m.Kind {
+		case MatchIgnore:
+			return '1'
+		case MatchWhitelist:
+			return '2'
+		default:
+			return '0'
+		}
+	}
+
+	paths := []string{"", ".", "./", "./.", "a", "a/b", "safe.txt", "dir/safe.txt"}
+	cases := []struct {
+		rule string
+		want []string // [filePair, dirPair] per path in paths
+	}{
+		{"/", []string{"11/11", "01/01", "11/11", "01/01", "01/01", "01/01", "01/01", "01/01"}},
+		{"//", []string{"00/11", "01/01", "00/11", "01/01", "01/01", "01/01", "01/01", "01/01"}},
+		{"!/", []string{"22/22", "02/02", "22/22", "02/02", "02/02", "02/02", "02/02", "02/02"}},
+		{"/ ", []string{"11/11", "01/01", "11/11", "01/01", "01/01", "01/01", "01/01", "01/01"}},
+		{`\/`, []string{"00/11", "01/11", "00/11", "01/11", "01/11", "01/11", "01/11", "01/11"}},
+		{"/**", []string{"11/11", "11/11", "11/11", "11/11", "11/11", "11/11", "11/11", "11/11"}},
+		{"/**/", []string{"00/11", "01/11", "00/11", "01/11", "01/11", "01/11", "01/11", "01/11"}},
+		{"**/", []string{"00/11", "01/11", "00/11", "01/11", "01/11", "01/11", "01/11", "01/11"}},
+		{".", []string{"00/00", "11/11", "00/00", "11/11", "00/00", "00/00", "00/00", "00/00"}},
+		{"/{,}", []string{"11/11", "01/01", "11/11", "01/01", "01/01", "01/01", "01/01", "01/01"}},
+		{"{,}/", []string{"00/11", "01/01", "00/11", "01/01", "01/01", "01/01", "01/01", "01/01"}},
+	}
+
+	for _, tc := range cases {
+		gi := giFromStr(t, ".", tc.rule+"\n")
+		for i, p := range paths {
+			gotF := string([]byte{kindChar(gi.Matched(p, false)), kindChar(gi.MatchedPathOrAnyParents(p, false))})
+			gotD := string([]byte{kindChar(gi.Matched(p, true)), kindChar(gi.MatchedPathOrAnyParents(p, true))})
+			got := gotF + "/" + gotD
+			if got != tc.want[i] {
+				t.Fatalf("rule %q path %q: got %s, want %s", tc.rule, p, got, tc.want[i])
+			}
+		}
+	}
+
+	// Non-dot root with single-line "/" must also ignore root itself, root/., and children.
+	giRoot := giFromStr(t, "/repo/project", "/\n")
+	for _, p := range []string{".", "./.", "/repo/project", "/repo/project/.", "/repo/project/a", "/repo/project/a/b"} {
+		for _, isDir := range []bool{false, true} {
+			if !giRoot.MatchedPathOrAnyParents(p, isDir).IsIgnore() {
+				t.Fatalf("rule \"/\" root=/repo/project path=%q isDir=%v: expected ignore", p, isDir)
+			}
+		}
+	}
+}

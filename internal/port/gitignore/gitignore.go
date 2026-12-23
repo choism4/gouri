@@ -234,7 +234,7 @@ func parentDir(p string) (string, bool) {
 	cur := strings.TrimRight(p, "/")
 	for cur == "." || strings.HasSuffix(cur, "/.") {
 		if cur == "." {
-			return "", false
+			return "", true
 		}
 		cur = strings.TrimRight(cur[:len(cur)-2], "/")
 	}
