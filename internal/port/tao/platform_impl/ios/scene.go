@@ -7,13 +7,11 @@ package ios
 // The typed native delegate supplies the session role, minimal windowing
 // control style and empty restoration callbacks. There is no background event.
 import (
-	"errors"
 	"log/slog"
 	"net/url"
-	"strconv"
-	"strings"
 
 	t "github.com/choism4/gouri/internal/port/tao"
+	rusturl "github.com/choism4/gouri/internal/port/url"
 )
 
 func (l *EventLoop) ConnectScene(scene, options ID) {
@@ -161,30 +159,17 @@ func (l *EventLoop) OpenURLs(raw []string) bool {
 	return true
 }
 
-// Preserve the original spelling of native absolute links even if net/url
-// rejects the percent escapes accepted by the url crate in opaque hosts.
+// Parse and serialize with the same rules as Tao. Keep the shared event
+// type even for opaque hosts and percent escapes that net/url cannot read.
 func parseLink(s string) (*url.URL, error) {
-	scheme, rest, ok := strings.Cut(s, ":")
-	if !ok {
-		return nil, errors.New("relative URL without a base")
+	parsed, err := rusturl.Parse(s)
+	if err != nil {
+		return nil, err
 	}
-	if _, err := url.Parse(scheme + ":x"); err != nil || scheme == "" {
-		return nil, errors.New("invalid scheme")
-	}
-	if strings.HasPrefix(rest, "//") {
-		authority := rest[2:]
-		if n := strings.IndexAny(authority, "/?#"); n >= 0 {
-			authority = authority[:n]
-		}
-		authority = authority[strings.LastIndexByte(authority, '@')+1:]
-		if n := strings.LastIndexByte(authority, ':'); n > strings.LastIndexByte(authority, ']') && n+1 < len(authority) {
-			if _, err := strconv.ParseUint(authority[n+1:], 10, 16); err != nil {
-				return nil, errors.New("invalid port number")
-			}
-		}
-	}
-	if u, err := url.Parse(s); err == nil && u.IsAbs() && u.String() == s {
+	canonical := parsed.AsStr()
+	if u, err := url.Parse(canonical); err == nil && u.String() == canonical {
 		return u, nil
 	}
-	return &url.URL{Scheme: scheme, Opaque: rest}, nil
+	scheme := parsed.Scheme()
+	return &url.URL{Scheme: scheme, Opaque: canonical[len(scheme)+1:]}, nil
 }
