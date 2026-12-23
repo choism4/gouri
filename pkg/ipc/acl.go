@@ -220,6 +220,7 @@ type resolvedPermission struct {
 	scopes       []ScopedCommands
 	globalScopes map[string]*CommandScope
 	appACL       bool
+	notes        []string // for the log
 }
 
 // capabilityPermission is one entry of a capability's "permissions" array.
@@ -304,6 +305,8 @@ func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, err
 			out.allow = []string{strings.ReplaceAll(strings.TrimPrefix(id, "allow-"), "-", "_")}
 		case strings.HasPrefix(id, "deny-"):
 			out.deny = []string{strings.ReplaceAll(strings.TrimPrefix(id, "deny-"), "-", "_")}
+		case strings.Contains(id, "-deny-"):
+			return out, fmt.Errorf("permission %q denies nothing: write <plugin>:deny-<command>", id)
 		default:
 			out.allow = []string{id}
 		}
@@ -387,10 +390,20 @@ func resolveUnknownPermission(pid string, out *resolvedPermission) error {
 	}
 	switch {
 	case strings.HasPrefix(action, "allow-"):
-		out.allow = append(out.allow, "plugin:"+plugin+"|"+strings.ReplaceAll(strings.TrimPrefix(action, "allow-"), "-", "_"))
+		cmd := "plugin:" + plugin + "|" + strings.ReplaceAll(strings.TrimPrefix(action, "allow-"), "-", "_")
+		if why := unknownCommand(cmd); why != "" {
+			out.notes = append(out.notes, fmt.Sprintf("permission %q: %s; it only has an effect if the application binds %s itself", pid, why, cmd))
+		}
+		out.allow = append(out.allow, cmd)
 		return nil
 	case strings.HasPrefix(action, "deny-"):
-		out.deny = append(out.deny, "plugin:"+plugin+"|"+strings.ReplaceAll(strings.TrimPrefix(action, "deny-"), "-", "_"))
+		cmd := "plugin:" + plugin + "|" + strings.ReplaceAll(strings.TrimPrefix(action, "deny-"), "-", "_")
+		if why := unknownCommand(cmd); why != "" {
+			// It would deny nothing, and nobody would notice.
+			return fmt.Errorf("permission %q denies nothing: %s; for a command of your own plugin leave the entry out, "+
+				"it is refused as long as no permission allows it", pid, why)
+		}
+		out.deny = append(out.deny, cmd)
 		return nil
 	}
 	return fmt.Errorf("unknown permission %q: only <plugin>:allow-<command> and <plugin>:deny-<command> can be resolved for plugins without a bundled manifest", pid)

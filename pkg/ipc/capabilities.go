@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"reflect"
@@ -160,6 +161,7 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 			if rule.ID == "" {
 				rule.ID = strings.TrimSuffix(name, path.Ext(name))
 			}
+			logNotes(name, &rule)
 			fromFiles = append(fromFiles, loaded{rule, acl})
 		}
 	}
@@ -188,6 +190,7 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 			if rule.ID == "" {
 				return nil, fmt.Errorf("app.security.capabilities[%d]: a capability needs an identifier", i)
 			}
+			logNotes(fmt.Sprintf("app.security.capabilities[%d]", i), &rule)
 			active = append(active, loaded{rule, acl})
 		}
 	}
@@ -208,6 +211,13 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 	}
 	policy.AllowLocalAppCommands = !appACL
 	return policy, nil
+}
+
+func logNotes(file string, rule *CapabilityRule) {
+	for _, note := range rule.notes {
+		slog.Default().Warn("capability_permission_unknown", "file", file, "capability", rule.ID, "error", note)
+	}
+	rule.notes = nil
 }
 
 // checkDeclaredCommands refuses a permission for an application command that

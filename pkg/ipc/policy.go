@@ -37,6 +37,8 @@ type CapabilityRule struct {
 	// built from capability files set it, because Tauri checks a denied
 	// command before it looks at the window.
 	DenyAllWindows bool `json:"denyAllWindows,omitempty"`
+	// notes are remarks about the permissions for the log at the start.
+	notes []string
 }
 
 // IPCPolicy enforces per-window and per-origin IPC isolation across WebView bridge
@@ -677,6 +679,7 @@ func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) 
 			return CapabilityRule{}, false, fmt.Errorf("capability %q: %w", rule.ID, err)
 		}
 		appACL = appACL || res.appACL
+		rule.notes = append(rule.notes, res.notes...)
 		rule.AllowedCommands = append(rule.AllowedCommands, res.allow...)
 		rule.DeniedCommands = append(rule.DeniedCommands, res.deny...)
 		rule.Scopes = append(rule.Scopes, res.scopes...)
@@ -690,6 +693,9 @@ func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) 
 		rule.GlobalScopes = globalScopes
 	}
 
+	if err := checkPlatforms(raw.Platforms); err != nil {
+		return CapabilityRule{}, false, fmt.Errorf("capability %q: %w", rule.ID, err)
+	}
 	// A capability for another platform, or for no platform at all (an empty
 	// list), is inactive: it neither allows nor denies.
 	if (raw.Platforms != nil && len(raw.Platforms) == 0) || !platformListIncludesCurrent(raw.Platforms) {
