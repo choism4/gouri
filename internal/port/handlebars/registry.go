@@ -6,6 +6,7 @@
 package handlebars
 
 import (
+	"fmt"
 	"io"
 	"strings"
 )
@@ -30,10 +31,24 @@ func New() *Registry {
 	return r
 }
 
+func unimplementedBuiltin(name string) HelperFunc {
+	return func(_ *Helper, _ *Registry, _ *Context, _ *RenderContext, _ io.Writer) error {
+		return &RenderError{
+			Kind:    ErrUnimplemented,
+			Message: fmt.Sprintf("builtin helper %q is not implemented in this subset", name),
+		}
+	}
+}
+
 func (r *Registry) setupBuiltins() {
 	r.RegisterHelper("if", IfHelper)
 	r.RegisterHelper("unless", UnlessHelper)
 	r.RegisterHelper("each", EachHelper)
+	// Fail explicitly instead of silently falling back to context lookup.
+	r.RegisterHelper("with", unimplementedBuiltin("with"))
+	r.RegisterHelper("lookup", unimplementedBuiltin("lookup"))
+	r.RegisterHelper("log", unimplementedBuiltin("log"))
+	r.RegisterHelper("raw", unimplementedBuiltin("raw"))
 }
 
 // RegisterEscapeFn mirrors Handlebars::register_escape_fn.

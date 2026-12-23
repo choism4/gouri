@@ -8,9 +8,9 @@ package mobile
 
 import (
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"unicode"
@@ -190,6 +190,11 @@ func joinHelper(helper *handlebars.Helper, _ *handlebars.Registry, _ *handlebars
 }
 
 // rustDebugQuote mirrors Rust's `format!("{s:?}")` for &str.
+// Note: combining marks (Unicode category M) are escaped by Rust's
+// char::escape_debug unless preceded by a printable base character; in
+// tauri-cli mobile init, quote-and-join is only invoked with fixed ABI/arch/
+// target lists and CLI wrapper args (cargo/pnpm/npm/npx/deno/tauri/script names),
+// never arbitrary user text, so combining marks cannot reach a generated file.
 func rustDebugQuote(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
@@ -306,17 +311,26 @@ func isPnpmRun(envLookup func(string) (string, bool)) bool {
 }
 
 func isPnpmDlx(envLookup func(string) (string, bool)) bool {
+	return isPnpmDlxForOS(envLookup, runtime.GOOS)
+}
+
+// isPnpmDlxForOS mirrors is_pnpm_dlx in src/mobile/init.rs: walks
+// PathBuf::from(node_path).components() directly without splitting on PathListSeparator.
+func isPnpmDlxForOS(envLookup func(string) (string, bool), goos string) bool {
 	nodePath, ok := envLookup("NODE_PATH")
 	if !ok {
 		return false
 	}
-	parts := strings.Split(nodePath, string(os.PathListSeparator))
-	for _, p := range parts {
-		segs := strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' })
-		for i := 0; i+1 < len(segs); i++ {
-			if segs[i] == "pnpm" && segs[i+1] == "dlx" {
-				return true
-			}
+	isSep := func(r rune) bool {
+		if goos == "windows" {
+			return r == '/' || r == '\\'
+		}
+		return r == '/'
+	}
+	segs := strings.FieldsFunc(nodePath, isSep)
+	for i := 0; i+1 < len(segs); i++ {
+		if segs[i] == "pnpm" && segs[i+1] == "dlx" {
+			return true
 		}
 	}
 	return false

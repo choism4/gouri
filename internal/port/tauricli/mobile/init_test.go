@@ -17,6 +17,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -25,10 +26,31 @@ import (
 	cmapple "github.com/choism4/gouri/internal/port/cargomobile2/apple"
 	cmapplecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+	cmos "github.com/choism4/gouri/internal/port/cargomobile2/os"
 	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/heck"
 	"github.com/choism4/gouri/internal/port/tauricli/helpers"
+	"github.com/choism4/gouri/internal/port/tauricli/templates"
 )
+
+// nativeAbs converts a slash-rooted test path such as "/work/app" into an
+// OS-absolute path ("C:\work\app" on Windows, "/work/app" on Unix) so tests run
+// on Windows CI without skipping.
+func nativeAbs(unixAbs string) string {
+	if runtime.GOOS == "windows" {
+		return `C:` + strings.ReplaceAll(unixAbs, "/", `\`)
+	}
+	return unixAbs
+}
+
+func embeddedSub(t *testing.T, sub string) fs.FS {
+	t.Helper()
+	fsys, err := fs.Sub(templates.Mobile, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fsys
+}
 
 func TestShellEscapeWords(t *testing.T) {
 	// Carried over from tauri-cli 2.12.6 src/mobile/init.rs::tests::shell_escape_words.
@@ -132,10 +154,36 @@ func TestResolveBinaryAndArgs(t *testing.T) {
 	if bin != "/opt/mytool" {
 		t.Errorf("windows ext strip: got %q, want /opt/mytool", bin)
 	}
+	// Negative pnpm dlx checks (must contain both "pnpm" and adjacent "dlx").
+	if isPnpmDlxForOS(func(k string) (string, bool) {
+		if k == "NODE_PATH" {
+			return "/cache/pnpm/other/node_modules", true
+		}
+		return "", false
+	}, "linux") {
+		t.Error("pnpm without dlx should return false")
+	}
+	if isPnpmDlxForOS(func(k string) (string, bool) {
+		if k == "NODE_PATH" {
+			return "/cache/pnpm:dlx/node_modules", true
+		}
+		return "", false
+	}, "linux") {
+		t.Error("upstream does not split NODE_PATH on PathListSeparator; pnpm:dlx should return false")
+	}
+	if !isPnpmDlxForOS(func(k string) (string, bool) {
+		if k == "NODE_PATH" {
+			return `C:\cache\pnpm\dlx\node_modules`, true
+		}
+		return "", false
+	}, "windows") {
+		t.Error("windows pnpm\\dlx should return true")
+	}
 }
 
 func TestHandlebarsHelpers(t *testing.T) {
-	a, err := app.FromRaw("/work/app", app.Raw{Name: "my-app", Identifier: "com.example.my_app"})
+	root := nativeAbs("/work/app")
+	a, err := app.FromRaw(root, app.Raw{Name: "my-app", Identifier: "com.example.my_app"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,8 +192,8 @@ func TestHandlebarsHelpers(t *testing.T) {
 	m.Insert("text", `<a>&"'`+"`=x")
 	m.Insert("kw", "com.in.object.app")
 	m.Insert("rel", "sub/dir")
-	m.Insert("abs", "/work/app/sub/dir")
-	m.Insert("outside", "/other/dir")
+	m.Insert("abs", cmutil.PrefixPath(root, "sub/dir"))
+	m.Insert("outside", nativeAbs("/other/dir"))
 
 	cases := []struct {
 		tmpl string
@@ -157,7 +205,7 @@ func TestHandlebarsHelpers(t *testing.T) {
 		{`{{quote-and-join-colon-prefix items}}`, `":a", ":b"`},
 		{`{{snake-case app.name}}`, `my_app`},
 		{`{{escape-kotlin-keyword kw}}`, "com.`in`.`object`.app"},
-		{`{{prefix-path rel}}`, `/work/app/sub/dir`},
+		{`{{prefix-path rel}}`, cmutil.PrefixPath(root, "sub/dir")},
 		{`{{unprefix-path abs}}`, `sub/dir`},
 	}
 	for _, tc := range cases {
@@ -206,9 +254,9 @@ func mapIOSOutPath(rel, appName string) string {
 	return strings.Join(parts, "/")
 }
 
-func strPtr(s string) *string  { return &s }
-func boolPtr(b bool) *bool     { return &b }
-func u32Ptr(u uint32) *uint32  { return &u }
+func strPtr(s string) *string { return &s }
+func boolPtr(b bool) *bool    { return &b }
+func u32Ptr(u uint32) *uint32 { return &u }
 
 func renderAndroidToDir(t *testing.T, tmplFS fs.FS, outDir, rootDir, appName, stylized, idIn string, minSDK uint32, debugSuffix *string, binary string, buildArgs []string, meta cmandroid.Metadata) {
 	t.Helper()
@@ -254,7 +302,7 @@ func renderAndroidToDir(t *testing.T, tmplFS fs.FS, outDir, rootDir, appName, st
 		packNames[i] = p.Name
 	}
 
-	m.Insert("root-dir-rel", cmutil.RelativizePath(cfg.App().RootDir(), filepath.Join(cfg.ProjectDir(), cfg.App().NameSnake())))
+	m.Insert("root-dir-rel", cmos.ReplacePathSeparator(cmutil.RelativizePath(cfg.App().RootDir(), filepath.Join(cfg.ProjectDir(), cfg.App().NameSnake()))))
 	m.Insert("root-dir", cfg.App().RootDir())
 	m.Insert("abi-list", abis)
 	m.Insert("target-list", keys)
@@ -328,9 +376,9 @@ func renderIOSToDir(t *testing.T, tmplFS fs.FS, outDir, rootDir, appName, styliz
 	m.Insert("tauri-binary-args-str", strings.Join(escaped, " "))
 	m.Insert("apple", cfg)
 
-	relPrefix := cmutil.RelativizePath(cfg.App().RootDir(), cfg.ProjectDir())
+	relPrefix := cmos.ReplacePathSeparator(cmutil.RelativizePath(cfg.App().RootDir(), cfg.ProjectDir()))
 	m.Insert("lib-output-file-name", "libapp.a")
-	m.Insert("file-groups", []string{filepath.Join(relPrefix, "src")})
+	m.Insert("file-groups", []string{path.Join(relPrefix, "src")})
 	m.Insert("ios-frameworks", meta.IOS.Frameworks)
 	m.Insert("ios-valid-archs", []string{"arm64"})
 	m.Insert("ios-vendor-frameworks", meta.IOS.VendorFrameworks)
@@ -436,14 +484,13 @@ func compareTreesByteForByte(t *testing.T, fixtureDir, renderedDir string, skipB
 }
 
 func TestByteForByteMatchesUpstreamFixtures(t *testing.T) {
-	tmplRoot := filepath.Join("..", "templates", "mobile")
 	fixturesRoot := filepath.Join("..", "testdata", "fixtures")
-	androidFS := os.DirFS(filepath.Join(tmplRoot, "android"))
-	iosFS := os.DirFS(filepath.Join(tmplRoot, "ios"))
+	androidFS := embeddedSub(t, "mobile/android")
+	iosFS := embeddedSub(t, "mobile/ios")
 
 	t.Run("android-basic", func(t *testing.T) {
 		out := t.TempDir()
-		renderAndroidToDir(t, androidFS, out, "/work/my-app/src-tauri", "my-app", "My App", "com.example.my-app", 24, nil, "cargo", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
+		renderAndroidToDir(t, androidFS, out, nativeAbs("/work/my-app/src-tauri"), "my-app", "My App", "com.example.my-app", 24, nil, "cargo", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
 		compareTreesByteForByte(t, filepath.Join(fixturesRoot, "android-basic"), out, true)
 	})
 
@@ -457,13 +504,13 @@ func TestByteForByteMatchesUpstreamFixtures(t *testing.T) {
 			AppDependenciesPlatform: []string{"com.example:bom:3.0.0"},
 			AssetPacks:              []cmandroid.AssetPackInfo{{Name: "pack_one", DeliveryType: "install-time"}},
 		}
-		renderAndroidToDir(t, androidFS, out, "/work/sample app/src-tauri", "DemoApp", `こんにちは & <My> "App's" = `+"`x`", "com.in.object.val.demo-app", 26, strPtr(".debug"), "pnpm", []string{"tauri", "android", "android-studio-script"}, meta)
+		renderAndroidToDir(t, androidFS, out, nativeAbs("/work/sample app/src-tauri"), "DemoApp", `こんにちは & <My> "App's" = `+"`x`", "com.in.object.val.demo-app", 26, strPtr(".debug"), "pnpm", []string{"tauri", "android", "android-studio-script"}, meta)
 		compareTreesByteForByte(t, filepath.Join(fixturesRoot, "android-nonascii-and-plugins"), out, true)
 	})
 
 	t.Run("ios-basic", func(t *testing.T) {
 		out := t.TempDir()
-		renderIOSToDir(t, iosFS, out, "/work/my-app/src-tauri", "my-app", "My App", "com.example.my_app", cmapplecfg.Raw{
+		renderIOSToDir(t, iosFS, out, nativeAbs("/work/my-app/src-tauri"), "my-app", "My App", "com.example.my_app", cmapplecfg.Raw{
 			DevelopmentTeam: strPtr("ABCDE12345"),
 		}, "cargo", []string{"tauri", "ios", "xcode-script"}, cmapplecfg.DefaultMetadata())
 		compareTreesByteForByte(t, filepath.Join(fixturesRoot, "ios-basic"), out, true)
@@ -509,7 +556,7 @@ func TestByteForByteMatchesUpstreamFixtures(t *testing.T) {
 			{Key: "LSApplicationQueriesSchemes", Value: cmapplecfg.PlistArray{cmapplecfg.PlistString("https"), cmapplecfg.PlistString("mailto")}},
 			{Key: "NestedDict", Value: cmapplecfg.PlistDictionary{Dictionary: []cmapplecfg.PListPair{{Key: "k", Value: cmapplecfg.PlistString("v")}}}},
 		}
-		renderIOSToDir(t, iosFS, out, "/work/my app/src-tauri", "demo-app", "アプリ & <App>", "com.example.demo_app", cmapplecfg.Raw{
+		renderIOSToDir(t, iosFS, out, nativeAbs("/work/my app/src-tauri"), "demo-app", "アプリ & <App>", "com.example.demo_app", cmapplecfg.Raw{
 			DevelopmentTeam:      strPtr("XYZ9876543"),
 			IOSVersion:           strPtr("15.0"),
 			MacOSVersion:         strPtr("13"),
@@ -517,7 +564,133 @@ func TestByteForByteMatchesUpstreamFixtures(t *testing.T) {
 			UseLegacyBuildSystem: boolPtr(false),
 			PlistPairs:           pairs,
 		}, "/opt/My Tools/it's tauri/tauri", []string{"tauri", "ios", "xcode-script"}, meta)
+		// Normalize prefix-path output on Windows when comparing against Unix-generated fixture.
+		if runtime.GOOS == "windows" {
+			ymlPath := filepath.Join(out, "project.yml")
+			raw, err := os.ReadFile(ymlPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			norm := strings.ReplaceAll(string(raw), `C:\work\my app\src-tauri\`, `/work/my app/src-tauri/`)
+			norm = strings.ReplaceAll(norm, `\`, `/`)
+			if err := os.WriteFile(ymlPath, []byte(norm), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 		compareTreesByteForByte(t, filepath.Join(fixturesRoot, "ios-full"), out, true)
+	})
+}
+
+func TestMatchesRealPublishedCLIFixtures(t *testing.T) {
+	realRoot := filepath.Join("..", "testdata", "real_cli")
+	androidFS := embeddedSub(t, "mobile/android")
+	iosFS := embeddedSub(t, "mobile/ios")
+
+	cases := []struct {
+		name        string
+		appName     string
+		stylized    string
+		id          string
+		minSDK      uint32
+		debugSuffix *string
+		rawApple    cmapplecfg.Raw
+	}{
+		// Raw Apple configs below mirror what tauri-cli 2.12.6's ios::get_config
+		// (part of slice C3) computes from tauri.conf.json: default minimumSystemVersion
+		// "15.0" and prerelease-stripped bundle versions (e.g. "2.3.4-beta.5" -> "2.3.4.5" / "2.3.4").
+		{
+			name:     "basic",
+			appName:  "my-app",
+			stylized: "My App",
+			id:       "com.acme.my-app",
+			minSDK:   24,
+			rawApple: cmapplecfg.Raw{
+				IOSVersion:         strPtr("15.0"),
+				BundleVersion:      strPtr("1.2.3"),
+				BundleVersionShort: strPtr("1.2.3"),
+			},
+		},
+		{
+			name:        "sp-ace-dir",
+			appName:     "DemoApp",
+			stylized:    "こんにちは & My App's = `x` $y",
+			id:          "com.in.object.val.demo-app",
+			minSDK:      26,
+			debugSuffix: strPtr(".debug"),
+			rawApple: cmapplecfg.Raw{
+				DevelopmentTeam:    strPtr("XYZ9876543"),
+				IOSVersion:         strPtr("15"),
+				BundleVersion:      strPtr("2.3.4.5"),
+				BundleVersionShort: strPtr("2.3.4"),
+			},
+		},
+		{
+			name:     "noprod",
+			appName:  "größe_App2",
+			stylized: "größe_App2",
+			id:       "com.acme.x_y",
+			minSDK:   24,
+			rawApple: cmapplecfg.Raw{
+				IOSVersion: strPtr("15.0"),
+			},
+		},
+		{
+			name:     "digit",
+			appName:  "a",
+			stylized: "9 Lives",
+			id:       "Com.Acme.A1",
+			minSDK:   24,
+			rawApple: cmapplecfg.Raw{
+				IOSVersion:         strPtr("15.0"),
+				BundleVersion:      strPtr("7.0.0"),
+				BundleVersionShort: strPtr("7.0.0"),
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name+"/android", func(t *testing.T) {
+			out := t.TempDir()
+			renderAndroidToDir(t, androidFS, out, nativeAbs("/work/"+tc.name+"/src-tauri"), tc.appName, tc.stylized, tc.id, tc.minSDK, tc.debugSuffix, "node", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
+			compareTreesByteForByte(t, filepath.Join(realRoot, tc.name, "android"), out, true)
+		})
+		t.Run(tc.name+"/apple", func(t *testing.T) {
+			out := t.TempDir()
+			renderIOSToDir(t, iosFS, out, nativeAbs("/work/"+tc.name+"/src-tauri"), tc.appName, tc.stylized, tc.id, tc.rawApple, "node", []string{"tauri", "ios", "xcode-script"}, cmapplecfg.DefaultMetadata())
+			compareTreesByteForByte(t, filepath.Join(realRoot, tc.name, "apple"), out, true)
+		})
+	}
+
+	t.Run("custom-ios-template", func(t *testing.T) {
+		tplBytes, err := os.ReadFile(filepath.Join(realRoot, "tmpl", "tpl.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantBytes, err := os.ReadFile(filepath.Join(realRoot, "tmpl", "project.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := app.FromRaw(nativeAbs("/work/tmpl/src-tauri"), app.Raw{
+			Name:         "my-app",
+			StylizedName: strPtr("My App"),
+			Identifier:   "com.acme.my-app",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := cmapplecfg.FromRaw(a, &cmapplecfg.Raw{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hbs, m := NewHandlebars(a)
+		m.Insert("apple", cfg)
+		got, err := hbs.RenderTemplate(string(tplBytes), m.Inner())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != string(wantBytes) {
+			t.Errorf("custom template mismatch:\nGOT:  %q\nWANT: %q", got, string(wantBytes))
+		}
 	})
 }
 
@@ -573,29 +746,39 @@ func TestValidationMatchesUpstreamFixture(t *testing.T) {
 }
 
 func TestRenderingIsDeterministic(t *testing.T) {
-	tmplRoot := filepath.Join("..", "templates", "mobile")
-	androidFS := os.DirFS(filepath.Join(tmplRoot, "android"))
-	iosFS := os.DirFS(filepath.Join(tmplRoot, "ios"))
+	androidFS := embeddedSub(t, "mobile/android")
+	iosFS := embeddedSub(t, "mobile/ios")
 
 	a1, a2 := t.TempDir(), t.TempDir()
-	renderAndroidToDir(t, androidFS, a1, "/work/det/src-tauri", "det-app", "Det App", "com.example.det", 24, nil, "cargo", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
-	renderAndroidToDir(t, androidFS, a2, "/work/det/src-tauri", "det-app", "Det App", "com.example.det", 24, nil, "cargo", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
+	renderAndroidToDir(t, androidFS, a1, nativeAbs("/work/det/src-tauri"), "det-app", "Det App", "com.example.det", 24, nil, "cargo", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
+	renderAndroidToDir(t, androidFS, a2, nativeAbs("/work/det/src-tauri"), "det-app", "Det App", "com.example.det", 24, nil, "cargo", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
 	compareTreesByteForByte(t, a1, a2, false)
 
+	// Confirm dotfiles are embedded and rendered.
+	if _, err := os.Stat(filepath.Join(a1, ".editorconfig")); err != nil {
+		t.Errorf("embedded android .editorconfig missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(a1, ".gitignore")); err != nil {
+		t.Errorf("embedded android .gitignore missing: %v", err)
+	}
+
 	i1, i2 := t.TempDir(), t.TempDir()
-	renderIOSToDir(t, iosFS, i1, "/work/det/src-tauri", "det-app", "Det App", "com.example.det", cmapplecfg.Raw{DevelopmentTeam: strPtr("TEAM123")}, "cargo", []string{"tauri", "ios", "xcode-script"}, cmapplecfg.DefaultMetadata())
-	renderIOSToDir(t, iosFS, i2, "/work/det/src-tauri", "det-app", "Det App", "com.example.det", cmapplecfg.Raw{DevelopmentTeam: strPtr("TEAM123")}, "cargo", []string{"tauri", "ios", "xcode-script"}, cmapplecfg.DefaultMetadata())
+	renderIOSToDir(t, iosFS, i1, nativeAbs("/work/det/src-tauri"), "det-app", "Det App", "com.example.det", cmapplecfg.Raw{DevelopmentTeam: strPtr("TEAM123")}, "cargo", []string{"tauri", "ios", "xcode-script"}, cmapplecfg.DefaultMetadata())
+	renderIOSToDir(t, iosFS, i2, nativeAbs("/work/det/src-tauri"), "det-app", "Det App", "com.example.det", cmapplecfg.Raw{DevelopmentTeam: strPtr("TEAM123")}, "cargo", []string{"tauri", "ios", "xcode-script"}, cmapplecfg.DefaultMetadata())
 	compareTreesByteForByte(t, i1, i2, false)
+
+	if _, err := os.Stat(filepath.Join(i1, ".gitignore")); err != nil {
+		t.Errorf("embedded ios .gitignore missing: %v", err)
+	}
 }
 
 func TestReinitPreservesDeveloperEdits(t *testing.T) {
-	tmplRoot := filepath.Join("..", "templates", "mobile")
-	androidFS := os.DirFS(filepath.Join(tmplRoot, "android"))
-	iosFS := os.DirFS(filepath.Join(tmplRoot, "ios"))
+	androidFS := embeddedSub(t, "mobile/android")
+	iosFS := embeddedSub(t, "mobile/ios")
 
 	// Android: edited MainActivity.kt and strings.xml stay untouched; BuildTask.kt is overwritten.
 	androidDir := t.TempDir()
-	renderAndroidToDir(t, androidFS, androidDir, "/work/app/src-tauri", "my-app", "My App", "com.example.app", 24, nil, "cargo", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
+	renderAndroidToDir(t, androidFS, androidDir, nativeAbs("/work/app/src-tauri"), "my-app", "My App", "com.example.app", 24, nil, "cargo", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
 
 	mainActivity := filepath.Join(androidDir, "app", "src", "main", "java", "com", "example", "app", "MainActivity.kt")
 	stringsXML := filepath.Join(androidDir, "app", "src", "main", "res", "values", "strings.xml")
@@ -611,7 +794,7 @@ func TestReinitPreservesDeveloperEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	renderAndroidToDir(t, androidFS, androidDir, "/work/app/src-tauri", "my-app", "Updated Name", "com.example.app", 24, nil, "pnpm", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
+	renderAndroidToDir(t, androidFS, androidDir, nativeAbs("/work/app/src-tauri"), "my-app", "Updated Name", "com.example.app", 24, nil, "pnpm", []string{"tauri", "android", "android-studio-script"}, cmandroid.DefaultMetadata())
 
 	if got, _ := os.ReadFile(mainActivity); string(got) != "// user edit\n" {
 		t.Errorf("MainActivity.kt overwritten: %q", string(got))
@@ -625,7 +808,7 @@ func TestReinitPreservesDeveloperEdits(t *testing.T) {
 
 	// iOS: edited project.yml and main.mm stay untouched on re-init.
 	iosDir := t.TempDir()
-	renderIOSToDir(t, iosFS, iosDir, "/work/app/src-tauri", "my-app", "My App", "com.example.app", cmapplecfg.Raw{DevelopmentTeam: strPtr("TEAM1")}, "cargo", []string{"tauri", "ios", "xcode-script"}, cmapplecfg.DefaultMetadata())
+	renderIOSToDir(t, iosFS, iosDir, nativeAbs("/work/app/src-tauri"), "my-app", "My App", "com.example.app", cmapplecfg.Raw{DevelopmentTeam: strPtr("TEAM1")}, "cargo", []string{"tauri", "ios", "xcode-script"}, cmapplecfg.DefaultMetadata())
 
 	projectYML := filepath.Join(iosDir, "project.yml")
 	mainMM := filepath.Join(iosDir, "Sources", "my-app", "main.mm")
@@ -636,7 +819,7 @@ func TestReinitPreservesDeveloperEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	renderIOSToDir(t, iosFS, iosDir, "/work/app/src-tauri", "my-app", "Updated Name", "com.example.app", cmapplecfg.Raw{DevelopmentTeam: strPtr("TEAM2")}, "pnpm", []string{"tauri", "ios", "xcode-script"}, cmapplecfg.DefaultMetadata())
+	renderIOSToDir(t, iosFS, iosDir, nativeAbs("/work/app/src-tauri"), "my-app", "Updated Name", "com.example.app", cmapplecfg.Raw{DevelopmentTeam: strPtr("TEAM2")}, "pnpm", []string{"tauri", "ios", "xcode-script"}, cmapplecfg.DefaultMetadata())
 
 	if got, _ := os.ReadFile(projectYML); string(got) != "# user project.yml\n" {
 		t.Errorf("project.yml overwritten: %q", string(got))

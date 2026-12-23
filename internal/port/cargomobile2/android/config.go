@@ -6,6 +6,7 @@
 package android
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -121,6 +122,47 @@ type Raw struct {
 	LogcatFilterSpecs []string `json:"logcat-filter-specs"`
 }
 
+// UnmarshalJSON enforces serde's kebab-case field rules, including rejecting
+// JSON null for `logcat-filter-specs` (upstream uses `#[serde(default)] Vec<String>`).
+func (r *Raw) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return fmt.Errorf("expected android object, got null")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if v, ok := fields["min-sdk-version"]; ok {
+		if err := json.Unmarshal(v, &r.MinSDKVersion); err != nil {
+			return err
+		}
+	}
+	if v, ok := fields["project-dir"]; ok {
+		if err := json.Unmarshal(v, &r.ProjectDir); err != nil {
+			return err
+		}
+	}
+	if v, ok := fields["no-default-features"]; ok {
+		if err := json.Unmarshal(v, &r.NoDefaultFeatures); err != nil {
+			return err
+		}
+	}
+	if v, ok := fields["features"]; ok {
+		if err := json.Unmarshal(v, &r.Features); err != nil {
+			return err
+		}
+	}
+	if v, ok := fields["logcat-filter-specs"]; ok {
+		if bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+			return fmt.Errorf("invalid type: null, expected a sequence for field `logcat-filter-specs`")
+		}
+		if err := json.Unmarshal(v, &r.LogcatFilterSpecs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Config mirrors cargo_mobile2::android::config::Config.
 type Config struct {
 	app               *app.App
@@ -140,11 +182,17 @@ func (c *Config) MarshalJSON() ([]byte, error) {
 	if specs == nil {
 		specs = []string{}
 	}
-	return json.Marshal(configJSON{
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(configJSON{
 		MinSDKVersion:     c.minSDKVersion,
 		ProjectDir:        c.projectDir,
 		LogcatFilterSpecs: specs,
-	})
+	}); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // FromRaw mirrors Config::from_raw.

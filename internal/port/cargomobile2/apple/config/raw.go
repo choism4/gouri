@@ -83,6 +83,56 @@ type PListPair struct {
 	Value PlistValue `json:"value"`
 }
 
+func unmarshalPlistValue(data []byte) (PlistValue, error) {
+	var b bool
+	if err := json.Unmarshal(data, &b); err == nil {
+		return PlistBool(b), nil
+	}
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		return PlistString(s), nil
+	}
+	var arrRaw []json.RawMessage
+	if err := json.Unmarshal(data, &arrRaw); err == nil {
+		arr := make(PlistArray, len(arrRaw))
+		for i, elem := range arrRaw {
+			v, err := unmarshalPlistValue(elem)
+			if err != nil {
+				return nil, err
+			}
+			arr[i] = v
+		}
+		return arr, nil
+	}
+	var dict struct {
+		Dictionary []PListPair `json:"dictionary"`
+	}
+	if err := json.Unmarshal(data, &dict); err == nil && dict.Dictionary != nil {
+		return PlistDictionary{Dictionary: dict.Dictionary}, nil
+	}
+	return nil, fmt.Errorf("invalid PlistValue %s", string(data))
+}
+
+func (p *PListPair) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Key   string          `json:"key"`
+		Value json.RawMessage `json:"value"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Value) == 0 {
+		return fmt.Errorf("missing field `value` in PListPair")
+	}
+	v, err := unmarshalPlistValue(raw.Value)
+	if err != nil {
+		return err
+	}
+	p.Key = raw.Key
+	p.Value = v
+	return nil
+}
+
 // Raw mirrors cargo_mobile2::apple::config::Raw.
 type Raw struct {
 	DevelopmentTeam        *string     `json:"development-team"`

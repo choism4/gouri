@@ -19,6 +19,7 @@ package mobile
 
 import (
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -27,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
@@ -149,11 +151,110 @@ type CliOptions struct {
 	Args         []string          `json:"args"`
 	NoiseLevel   cm.NoiseLevel     `json:"noise_level"`
 	Vars         map[string]string `json:"vars"`
-	Config       []string          `json:"config"`
+	Config       []json.RawMessage `json:"config"`
 	TargetDevice *TargetDevice     `json:"target_device"`
 }
 
+func isSpecialScheme(scheme string) bool {
+	switch strings.ToLower(scheme) {
+	case "http", "https", "ws", "wss", "ftp", "file":
+		return true
+	default:
+		return false
+	}
+}
+
+// normalizeFullwidthASCII folds U+FF01..U+FF5E and fullwidth stop U+3002 to ASCII,
+// covering the IDNA ASCII-mapping cases used by WHATWG URL host parsing.
+func normalizeFullwidthASCII(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 0xFF01 && r <= 0xFF5E:
+			b.WriteRune(r - 0xFEE0)
+		case r == 0x3002 || r == 0xFF0E || r == 0xFF61:
+			b.WriteByte('.')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// parseWHATWGIPv4Number parses a single WHATWG IPv4 component (decimal, 0x hex, 0 octal).
+func parseWHATWGIPv4Number(input string) (uint64, bool) {
+	if input == "" {
+		return 0, false
+	}
+	base := 10
+	s := input
+	if len(s) >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X') {
+		base = 16
+		s = s[2:]
+		if s == "" {
+			return 0, true
+		}
+	} else if len(s) >= 2 && s[0] == '0' {
+		base = 8
+		s = s[1:]
+	}
+	v, err := strconv.ParseUint(s, base, 64)
+	if err != nil {
+		return 0, false
+	}
+	return v, true
+}
+
+// parseWHATWGIPv4 implements the WHATWG URL IPv4 parser for special schemes.
+func parseWHATWGIPv4(host string) (net.IP, bool) {
+	if host == "" {
+		return nil, false
+	}
+	parts := strings.Split(host, ".")
+	if parts[len(parts)-1] == "" {
+		if len(parts) == 1 {
+			return nil, false
+		}
+		parts = parts[:len(parts)-1]
+	}
+	if len(parts) > 4 {
+		return nil, false
+	}
+	nums := make([]uint64, 0, len(parts))
+	for _, p := range parts {
+		if p == "" {
+			return nil, false
+		}
+		n, ok := parseWHATWGIPv4Number(p)
+		if !ok {
+			return nil, false
+		}
+		nums = append(nums, n)
+	}
+	for i := 0; i < len(nums)-1; i++ {
+		if nums[i] > 255 {
+			return nil, false
+		}
+	}
+	last := nums[len(nums)-1]
+	maxLast := uint64(1) << (8 * (5 - len(nums)))
+	if last >= maxLast {
+		return nil, false
+	}
+	ipv4 := last
+	for i := 0; i < len(nums)-1; i++ {
+		ipv4 += nums[i] << (8 * (3 - i))
+	}
+	return net.IPv4(byte(ipv4>>24), byte(ipv4>>16), byte(ipv4>>8), byte(ipv4)).To4(), true
+}
+
 // IsLocalhostURL mirrors is_localhost_url in src/mobile/mod.rs.
+// Matches Rust url::Url (WHATWG URL) semantics:
+//   - Only special schemes (http, https, ws, wss, ftp, file) parse IPv4/IPv6 hosts
+//     and percent-decode/IDNA-fold domain names.
+//   - Domain comparison is case-insensitive.
+//   - IPv4-mapped IPv6 addresses (::ffff:127.0.0.1, ::ffff:0.0.0.0) are NOT equal
+//     to Ipv6Addr::LOCALHOST / UNSPECIFIED in Rust.
 func IsLocalhostURL(u *url.URL) bool {
 	if u == nil {
 		return false
@@ -162,17 +263,51 @@ func IsLocalhostURL(u *url.URL) bool {
 	if host == "" {
 		return false
 	}
+	if !isSpecialScheme(u.Scheme) {
+		// Non-special schemes (e.g. tauri://127.0.0.1) keep IPv4 as Host::Domain,
+		// not Host::Ipv4, but still parse bracketed IPv6 literals as Host::Ipv6.
+		if strings.Contains(host, ":") {
+			return isExactIPv6Localhost(host)
+		}
+		return host == "localhost"
+	}
+	if decoded, err := url.PathUnescape(host); err == nil {
+		host = decoded
+	}
+	host = strings.ToLower(normalizeFullwidthASCII(host))
 	if host == "localhost" {
 		return true
 	}
+	if ip := net.ParseIP(host); ip != nil {
+		if strings.Contains(host, ":") {
+			return isExactIPv6Localhost(host)
+		}
+		v4 := ip.To4()
+		return v4 != nil && (v4.Equal(net.IPv4(127, 0, 0, 1)) || v4.Equal(net.IPv4zero))
+	}
+	if v4, ok := parseWHATWGIPv4(host); ok {
+		return v4.Equal(net.IPv4(127, 0, 0, 1)) || v4.Equal(net.IPv4zero)
+	}
+	return false
+}
+
+// isExactIPv6Localhost checks for ::1 and :: without matching IPv4-mapped
+// addresses such as ::ffff:127.0.0.1 or ::ffff:0.0.0.0.
+func isExactIPv6Localhost(host string) bool {
 	ip := net.ParseIP(host)
 	if ip == nil {
 		return false
 	}
-	return ip.Equal(net.IPv4(127, 0, 0, 1)) ||
-		ip.Equal(net.IPv4zero) ||
-		ip.Equal(net.IPv6loopback) ||
-		ip.Equal(net.IPv6unspecified)
+	raw := ip.To16()
+	if raw == nil {
+		return false
+	}
+	for i := 0; i < 15; i++ {
+		if raw[i] != 0 {
+			return false
+		}
+	}
+	return raw[15] == 0 || raw[15] == 1
 }
 
 // EnvVars mirrors env_vars in src/mobile/mod.rs.

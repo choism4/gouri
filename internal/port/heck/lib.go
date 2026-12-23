@@ -121,6 +121,8 @@ func lowercase(s string, b *strings.Builder) {
 		nextI := i + size
 		if r == 'Σ' && nextI == len(s) {
 			b.WriteRune('ς')
+		} else if mapped, ok := specialLower[r]; ok {
+			b.WriteString(mapped)
 		} else {
 			b.WriteRune(unicode.ToLower(r))
 		}
@@ -130,7 +132,11 @@ func lowercase(s string, b *strings.Builder) {
 
 func uppercase(s string, b *strings.Builder) {
 	for _, r := range s {
-		b.WriteRune(unicode.ToUpper(r))
+		if mapped, ok := specialUpper[r]; ok {
+			b.WriteString(mapped)
+		} else {
+			b.WriteRune(unicode.ToUpper(r))
+		}
 	}
 }
 
@@ -139,7 +145,11 @@ func capitalize(s string, b *strings.Builder) {
 		return
 	}
 	r, size := utf8.DecodeRuneInString(s)
-	b.WriteRune(unicode.ToUpper(r))
+	if mapped, ok := specialUpper[r]; ok {
+		b.WriteString(mapped)
+	} else {
+		b.WriteRune(unicode.ToUpper(r))
+	}
 	if size < len(s) {
 		lowercase(s[size:], b)
 	}

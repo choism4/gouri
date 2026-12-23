@@ -8,3 +8,6 @@
 *.js text eol=lf
 *.ts text eol=lf
 *.rb text eol=lf
+internal/port/tauricli/templates/mobile/** -text
+internal/port/tauricli/testdata/fixtures/** -text
+internal/port/tauricli/testdata/real_cli/** -text

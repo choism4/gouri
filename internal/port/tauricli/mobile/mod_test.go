@@ -8,6 +8,7 @@
 package mobile
 
 import (
+	"encoding/json"
 	"net"
 	"net/url"
 	"os"
@@ -23,10 +24,22 @@ import (
 func TestDetectsLocalhostDevURLs(t *testing.T) {
 	for _, raw := range []string{
 		"http://localhost:1420",
+		"http://LOCALHOST:1420",
+		"HTTP://LOCALHOST",
 		"http://127.0.0.1:1420",
+		"http://127.0.0.1.:1420",
+		"http://127.1:1420",
+		"http://0:1420",
+		"http://0x7f.1:1420",
+		"http://0x7f000001:1420",
+		"http://2130706433:1420",
+		"http://017700000001:1420",
 		"http://0.0.0.0:1420",
 		"http://[::1]:1420",
 		"http://[::]:1420",
+		"tauri://[::1]",
+		"tauri://[::]",
+		"http://\uff4cocalhost:1420",
 	} {
 		u, err := url.Parse(raw)
 		if err != nil {
@@ -41,6 +54,10 @@ func TestDetectsLocalhostDevURLs(t *testing.T) {
 		"http://192.168.0.10:1420",
 		"http://example.com",
 		"http://[fe80::1]:1420",
+		"tauri://127.0.0.1",
+		"tauri://0.0.0.0",
+		"http://[::ffff:127.0.0.1]:1420",
+		"http://[::ffff:0.0.0.0]:1420",
 	} {
 		u, err := url.Parse(raw)
 		if err != nil {
@@ -49,6 +66,34 @@ func TestDetectsLocalhostDevURLs(t *testing.T) {
 		if IsLocalhostURL(u) {
 			t.Errorf("expected IsLocalhostURL(%q) = false", raw)
 		}
+	}
+}
+
+func TestCliOptionsJSON(t *testing.T) {
+	opts := CliOptions{
+		Dev:        true,
+		Features:   []string{"f1"},
+		Args:       []string{"--flag"},
+		NoiseLevel: cm.NoiseLevelFranklyQuitePedantic,
+		Vars:       map[string]string{"K": "V"},
+		Config:     []json.RawMessage{json.RawMessage(`{"app":{"windows":[]}}`)},
+	}
+	b, err := json.Marshal(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"noise_level":"FranklyQuitePedantic"`) {
+		t.Errorf("expected serde string noise_level, got %s", string(b))
+	}
+	if !strings.Contains(string(b), `"config":[{"app":{"windows":[]}}]`) {
+		t.Errorf("expected raw JSON config array, got %s", string(b))
+	}
+	var round CliOptions
+	if err := json.Unmarshal(b, &round); err != nil {
+		t.Fatal(err)
+	}
+	if round.NoiseLevel != cm.NoiseLevelFranklyQuitePedantic || len(round.Config) != 1 {
+		t.Errorf("roundtrip mismatch: %+v", round)
 	}
 }
 

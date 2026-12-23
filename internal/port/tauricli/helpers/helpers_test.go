@@ -7,6 +7,7 @@ package helpers
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"testing/fstest"
 
@@ -19,9 +20,9 @@ func TestJsonMapAndRender(t *testing.T) {
 	m.Insert("count", 2)
 
 	fsys := fstest.MapFS{
-		"hello.txt":             {Data: []byte("hi {{name}} ({{count}})")},
+		"hello.txt":                   {Data: []byte("hi {{name}} ({{count}})")},
 		"nested/Cargo.crate-manifest": {Data: []byte("[package]\nname = \"{{name}}\"\n")},
-		"bin.dat":               {Data: []byte{0xff, 0xfe, 0x00, 0x01}},
+		"bin.dat":                     {Data: []byte{0xff, 0xfe, 0x00, 0x01}},
 	}
 	outDir := t.TempDir()
 	hbs := handlebars.New()
@@ -47,7 +48,7 @@ func TestCopyFileAndFindInDirectory(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "src.txt")
 	dst := filepath.Join(dir, "sub", "dst.txt")
-	if err := os.WriteFile(src, []byte("payload"), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte("payload"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := CopyFile(src, dst); err != nil {
@@ -56,6 +57,15 @@ func TestCopyFileAndFindInDirectory(t *testing.T) {
 	got, err := os.ReadFile(dst)
 	if err != nil || string(got) != "payload" {
 		t.Errorf("dst = %q err=%v", string(got), err)
+	}
+	if runtime.GOOS != "windows" {
+		fi, err := os.Stat(dst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0o755 {
+			t.Errorf("CopyFile mode = %o, want 0755", fi.Mode().Perm())
+		}
 	}
 	if err := CopyFile(filepath.Join(dir, "nope"), dst); err == nil {
 		t.Error("expected error for missing source")

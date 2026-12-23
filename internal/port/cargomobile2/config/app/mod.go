@@ -6,6 +6,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -98,14 +99,20 @@ type appJSON struct {
 }
 
 func (a *App) MarshalJSON() ([]byte, error) {
-	return json.Marshal(appJSON{
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(appJSON{
 		RootDir:      a.rootDir,
 		Name:         a.name,
 		LibName:      a.libName,
 		StylizedName: a.stylizedName,
 		Identifier:   a.identifier,
 		AssetDir:     a.assetDir,
-	})
+	}); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // FromRaw mirrors App::from_raw.

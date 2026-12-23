@@ -73,13 +73,26 @@ func (v VersionTriple) String() string {
 	return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch)
 }
 
+// parseUint32Strict mirrors Rust's u32::from_str (accepts optional leading '+').
 func parseUint32Strict(s string) (uint32, error) {
-	if s == "" || s[0] == '-' {
-		return 0, fmt.Errorf("invalid uint32 %q", s)
+	if s == "" {
+		return 0, fmt.Errorf("cannot parse integer from empty string")
 	}
-	n, err := strconv.ParseUint(s, 10, 32)
+	digits := s
+	if digits[0] == '+' {
+		digits = digits[1:]
+		if digits == "" {
+			return 0, fmt.Errorf("invalid digit found in string")
+		}
+	}
+	for i := 0; i < len(digits); i++ {
+		if digits[i] < '0' || digits[i] > '9' {
+			return 0, fmt.Errorf("invalid digit found in string")
+		}
+	}
+	n, err := strconv.ParseUint(digits, 10, 32)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("number too large to fit in target type")
 	}
 	return uint32(n), nil
 }

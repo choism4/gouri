@@ -5,6 +5,11 @@
 
 package cargomobile2
 
+import (
+	"encoding/json"
+	"fmt"
+)
+
 // NoiseLevel mirrors cargo_mobile2::opts::NoiseLevel.
 type NoiseLevel int
 
@@ -13,6 +18,37 @@ const (
 	NoiseLevelLoudAndProud
 	NoiseLevelFranklyQuitePedantic
 )
+
+func (n NoiseLevel) MarshalJSON() ([]byte, error) {
+	switch n {
+	case NoiseLevelPolite:
+		return json.Marshal("Polite")
+	case NoiseLevelLoudAndProud:
+		return json.Marshal("LoudAndProud")
+	case NoiseLevelFranklyQuitePedantic:
+		return json.Marshal("FranklyQuitePedantic")
+	default:
+		return nil, fmt.Errorf("unknown NoiseLevel %d", n)
+	}
+}
+
+func (n *NoiseLevel) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch s {
+	case "Polite":
+		*n = NoiseLevelPolite
+	case "LoudAndProud":
+		*n = NoiseLevelLoudAndProud
+	case "FranklyQuitePedantic":
+		*n = NoiseLevelFranklyQuitePedantic
+	default:
+		return fmt.Errorf("unknown NoiseLevel %q", s)
+	}
+	return nil
+}
 
 // NoiseLevelFromOccurrences mirrors NoiseLevel::from_occurrences.
 func NoiseLevelFromOccurrences(occurrences uint64) NoiseLevel {

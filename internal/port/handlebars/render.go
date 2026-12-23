@@ -235,8 +235,9 @@ func (el *TemplateElement) render(r *Registry, ctx *Context, rc *RenderContext, 
 	case ElemExpression, ElemHTMLExpression:
 		isHTML := el.Kind == ElemHTMLExpression
 		if isHTML {
+			prevDisable := rc.disableEscape
 			rc.disableEscape = true
-			defer func() { rc.disableEscape = false }()
+			defer func() { rc.disableEscape = prevDisable }()
 		}
 		ht := el.Helper
 		if ht.isNameOnly() {

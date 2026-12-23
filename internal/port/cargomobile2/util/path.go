@@ -25,89 +25,263 @@ func (e *PathNotPrefixed) Error() string {
 	return fmt.Sprintf("Path %q didn't have prefix %q.", e.Path, e.Prefix)
 }
 
-func isVerbatimWindowsPrefix(p string) bool {
-	return strings.HasPrefix(p, `\\?\`)
+func isWindowsSep(b byte) bool {
+	return b == '\\' || b == '/'
 }
 
-// splitWindowsVerbatim splits `\\?\C:\foo\bar` into (`\\?\C:`, `\`, ["foo","bar"]).
-func splitPathComponents(p string) []string {
-	cleaned := strings.ReplaceAll(p, `\`, "/")
-	var parts []string
-	if strings.HasPrefix(cleaned, "/") {
-		parts = append(parts, "/")
-		cleaned = cleaned[1:]
-	}
-	for _, seg := range strings.Split(cleaned, "/") {
-		if seg == "" {
-			continue
+func isASCIILetter(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+// windowsPrefix splits a Windows path into (prefix, rest, isVerbatim).
+// Recognizes verbatim disk `\\?\C:`, verbatim UNC `\\?\UNC\srv\shr`,
+// verbatim generic `\\?\...`, UNC `\\srv\shr`, and disk `C:`.
+func windowsPrefix(p string) (prefix string, rest string, verbatim bool) {
+	if len(p) >= 4 && isWindowsSep(p[0]) && isWindowsSep(p[1]) && p[2] == '?' && isWindowsSep(p[3]) {
+		// Verbatim prefix.
+		r := p[4:]
+		if len(r) >= 4 && strings.EqualFold(r[:3], "UNC") && isWindowsSep(r[3]) {
+			// \\?\UNC\server\share
+			after := r[4:]
+			idx1 := strings.IndexAny(after, `\/`)
+			if idx1 < 0 {
+				return p, "", true
+			}
+			after2 := after[idx1+1:]
+			idx2 := strings.IndexAny(after2, `\/`)
+			if idx2 < 0 {
+				return p, "", true
+			}
+			end := 4 + 4 + idx1 + 1 + idx2
+			return p[:end], p[end:], true
 		}
-		parts = append(parts, seg)
+		if len(r) >= 2 && isASCIILetter(r[0]) && r[1] == ':' {
+			return p[:6], p[6:], true
+		}
+		idx := strings.IndexAny(r, `\/`)
+		if idx < 0 {
+			return p, "", true
+		}
+		end := 4 + idx
+		return p[:end], p[end:], true
 	}
-	return parts
+	if len(p) >= 2 && isWindowsSep(p[0]) && isWindowsSep(p[1]) {
+		// \\server\share
+		after := p[2:]
+		idx1 := strings.IndexAny(after, `\/`)
+		if idx1 < 0 {
+			return p, "", false
+		}
+		after2 := after[idx1+1:]
+		idx2 := strings.IndexAny(after2, `\/`)
+		if idx2 < 0 {
+			return p, "", false
+		}
+		end := 2 + idx1 + 1 + idx2
+		return p[:end], p[end:], false
+	}
+	if len(p) >= 2 && isASCIILetter(p[0]) && p[1] == ':' {
+		return p[:2], p[2:], false
+	}
+	return "", p, false
+}
+
+func isAbsForOS(p, goos string) bool {
+	if goos == "windows" {
+		prefix, rest, verbatim := windowsPrefix(p)
+		if verbatim {
+			return true
+		}
+		return prefix != "" && len(rest) > 0 && isWindowsSep(rest[0])
+	}
+	return strings.HasPrefix(p, "/")
+}
+
+// IsAbsForOS reports whether p is absolute using Rust std::path::Path::is_absolute
+// semantics for the given GOOS.
+func IsAbsForOS(p, goos string) bool {
+	return isAbsForOS(p, goos)
+}
+
+// pathComp represents a Rust Path::components() entry with its byte range in the original string.
+type pathComp struct {
+	kind  string // "prefix", "root", "cur", "parent", "normal"
+	text  string
+	start int // byte offset in original path where this component begins
+	end   int // byte offset just past this component in original path
+}
+
+// rustComponents mirrors Rust std::path::Path::components():
+// - Normalizes redundant `/` (and `\` on Windows).
+// - Drops interior `.` components (keeps leading `.` only for relative paths without prefix/root).
+// - Preserves `..` and preserves `\` as a literal character on Unix.
+func rustComponents(p, goos string) []pathComp {
+	if p == "" {
+		return nil
+	}
+	isWin := goos == "windows"
+	isSep := func(b byte) bool {
+		if isWin {
+			return isWindowsSep(b)
+		}
+		return b == '/'
+	}
+
+	var out []pathComp
+	i := 0
+	hasPrefixOrRoot := false
+	if isWin {
+		prefix, rest, _ := windowsPrefix(p)
+		if prefix != "" {
+			out = append(out, pathComp{kind: "prefix", text: prefix, start: 0, end: len(prefix)})
+			i = len(prefix)
+			hasPrefixOrRoot = true
+			_ = rest
+		}
+	}
+	if i < len(p) && isSep(p[i]) {
+		out = append(out, pathComp{kind: "root", text: string(p[i]), start: i, end: i + 1})
+		hasPrefixOrRoot = true
+		for i < len(p) && isSep(p[i]) {
+			i++
+		}
+	}
+	firstNormal := !hasPrefixOrRoot
+	for i < len(p) {
+		start := i
+		for i < len(p) && !isSep(p[i]) {
+			i++
+		}
+		end := i
+		seg := p[start:end]
+		for i < len(p) && isSep(p[i]) {
+			i++
+		}
+		switch seg {
+		case "":
+		case ".":
+			if firstNormal {
+				out = append(out, pathComp{kind: "cur", text: ".", start: start, end: end})
+				firstNormal = false
+			}
+		case "..":
+			out = append(out, pathComp{kind: "parent", text: "..", start: start, end: end})
+			firstNormal = false
+		default:
+			out = append(out, pathComp{kind: "normal", text: seg, start: start, end: end})
+			firstNormal = false
+		}
+	}
+	return out
+}
+
+func compsEqual(a, b pathComp, goos string) bool {
+	if a.kind != b.kind {
+		return false
+	}
+	if a.kind == "root" {
+		return true
+	}
+	if goos == "windows" && a.kind == "prefix" {
+		return strings.EqualFold(a.text, b.text)
+	}
+	return a.text == b.text
 }
 
 // PrefixPath mirrors cargo_mobile2::util::prefix_path.
-// On Unix, mirrors Rust Path::join: if path is absolute, returns path as-is.
-// On Windows verbatim paths (\\?\...), resolves `.`, `..`, and root components.
 func PrefixPath(root, path string) string {
-	if isVerbatimWindowsPrefix(root) {
-		return prefixVerbatimWindows(root, path)
+	return PrefixPathForOS(root, path, runtime.GOOS)
+}
+
+// PrefixPathForOS mirrors cargo_mobile2::util::prefix_path for a given GOOS,
+// allowing Windows path rules to be tested on macOS and Linux.
+func PrefixPathForOS(root, path, goos string) string {
+	if goos == "windows" {
+		rootPrefix, _, verbatim := windowsPrefix(root)
+		if verbatim {
+			return prefixVerbatimWindows(root, path)
+		}
+		pathPrefix, pathRest, _ := windowsPrefix(path)
+		if pathPrefix != "" && len(pathRest) > 0 && isWindowsSep(pathRest[0]) {
+			// Full absolute path replaces root.
+			return path
+		}
+		if pathPrefix == "" && len(pathRest) > 0 && isWindowsSep(pathRest[0]) {
+			// Rooted path without prefix (/x or \x): Rust Path::join keeps only root's prefix.
+			if rootPrefix != "" {
+				return rootPrefix + path
+			}
+			return path
+		}
+		if pathPrefix != "" {
+			if strings.EqualFold(pathPrefix, rootPrefix) {
+				if pathRest == "" {
+					return root
+				}
+				return joinRaw(root, pathRest, `\`, true)
+			}
+			return path
+		}
+		return joinRaw(root, path, `\`, true)
 	}
-	if filepath.IsAbs(path) {
+
+	// Unix: '\' is a literal character, only leading '/' replaces root.
+	if strings.HasPrefix(path, "/") {
 		return path
 	}
+	return joinRaw(root, path, "/", false)
+}
+
+func joinRaw(root, path, sep string, isWin bool) string {
 	if root == "" {
 		return path
 	}
-	if runtime.GOOS == "windows" {
-		return joinPath(root, path, `\`)
-	}
-	return joinPath(root, path, "/")
-}
-
-func joinPath(root, path, sep string) string {
+	last := root[len(root)-1]
+	hasTrailing := last == '/' || (isWin && last == '\\')
 	if path == "" {
-		return root
+		// Mirror Rust PathBuf::join(""): appends trailing separator if absent.
+		if hasTrailing {
+			return root
+		}
+		return root + sep
 	}
-	if strings.HasSuffix(root, sep) || strings.HasSuffix(root, "/") {
+	if hasTrailing {
 		return root + path
 	}
 	return root + sep + path
 }
 
 func prefixVerbatimWindows(root, path string) string {
-	// root starts with `\\?\C:\...`
-	rest := root[4:]
-	prefix := `\\?\`
-	if idx := strings.IndexAny(rest, `\/`); idx >= 0 {
-		prefix = root[:4+idx]
-		rest = rest[idx:]
-	} else {
-		prefix = root
-		rest = ""
+	rootPrefix, rootRest, _ := windowsPrefix(root)
+	pathPrefix, pathRest, _ := windowsPrefix(path)
+
+	// Match Rust Path::components handling in cargo-mobile2 prefix_path for verbatim roots.
+	if pathPrefix != "" && len(pathRest) > 0 && isWindowsSep(pathRest[0]) {
+		return path
 	}
-	buf := []string{prefix}
-	for _, seg := range strings.Split(strings.ReplaceAll(rest, `\`, "/"), "/") {
-		if seg == "" {
-			if len(buf) == 1 {
-				buf = append(buf, `\`)
-			}
+
+	buf := []string{rootPrefix}
+	if len(rootRest) > 0 && isWindowsSep(rootRest[0]) {
+		buf = append(buf, `\`)
+	}
+	for _, c := range rustComponents(rootRest, "windows") {
+		if c.kind == "root" {
 			continue
 		}
-		buf = append(buf, seg)
+		buf = append(buf, c.text)
 	}
-	for _, seg := range strings.Split(strings.ReplaceAll(path, `\`, "/"), "/") {
-		switch seg {
-		case "":
-			continue
-		case ".":
-			continue
-		case "..":
+	for _, c := range rustComponents(pathRest, "windows") {
+		switch c.kind {
+		case "root":
+			buf = buf[:1]
+			buf = append(buf, `\`)
+		case "cur":
+		case "parent":
 			if len(buf) > 1 {
 				buf = buf[:len(buf)-1]
 			}
 		default:
-			buf = append(buf, seg)
+			buf = append(buf, c.text)
 		}
 	}
 	if len(buf) == 1 {
@@ -123,77 +297,88 @@ func prefixVerbatimWindows(root, path string) string {
 }
 
 // UnprefixPath mirrors cargo_mobile2::util::unprefix_path.
-// Matches Rust Path::strip_prefix semantics (component-wise).
 func UnprefixPath(root, path string) (string, error) {
-	rc := splitPathComponents(root)
-	pc := splitPathComponents(path)
+	return UnprefixPathForOS(root, path, runtime.GOOS)
+}
+
+// UnprefixPathForOS mirrors cargo_mobile2::util::unprefix_path for a given GOOS,
+// matching Rust std::path::Path::strip_prefix semantics (ignores `.` components,
+// treats `\` as a literal character on Unix).
+func UnprefixPathForOS(root, path, goos string) (string, error) {
+	rc := rustComponents(root, goos)
+	pc := rustComponents(path, goos)
 	if len(pc) < len(rc) {
 		return "", &PathNotPrefixed{Path: path, Prefix: root}
 	}
 	for i := range rc {
-		if pc[i] != rc[i] {
+		if !compsEqual(pc[i], rc[i], goos) {
 			return "", &PathNotPrefixed{Path: path, Prefix: root}
 		}
 	}
-	tail := pc[len(rc):]
-	return strings.Join(tail, string(filepath.Separator)), nil
-}
-
-func commonRoot(absSrc, absDest string) string {
-	destRoot := filepath.Clean(absDest)
-	srcClean := filepath.Clean(absSrc)
-	for {
-		if hasPathPrefix(srcClean, destRoot) {
-			return destRoot
-		}
-		parent := filepath.Dir(destRoot)
-		if parent == destRoot {
-			panic("`abs_src` and `abs_dest` have no common root")
-		}
-		destRoot = parent
+	if len(pc) == len(rc) {
+		return "", nil
 	}
+	return path[pc[len(rc)].start:pc[len(pc)-1].end], nil
 }
 
-func hasPathPrefix(path, prefix string) bool {
-	_, err := UnprefixPath(prefix, path)
+func commonRootForOS(absSrc, absDest, goos string) string {
+	srcComps := rustComponents(absSrc, goos)
+	destComps := rustComponents(absDest, goos)
+	n := 0
+	for n < len(srcComps) && n < len(destComps) && compsEqual(srcComps[n], destComps[n], goos) {
+		n++
+	}
+	if n == 0 {
+		panic("`abs_src` and `abs_dest` have no common root")
+	}
+	if n == len(destComps) {
+		return absDest
+	}
+	// Reconstruct the prefix up to destComps[n-1].
+	end := destComps[n].start
+	return absDest[:end]
+}
+
+func hasPathPrefixForOS(path, prefix, goos string) bool {
+	_, err := UnprefixPathForOS(prefix, path, goos)
 	return err == nil
 }
 
 // RelativizePath mirrors cargo_mobile2::util::relativize_path.
 func RelativizePath(absPath, absRelativeTo string) string {
-	if !filepath.IsAbs(absPath) {
+	return RelativizePathForOS(absPath, absRelativeTo, runtime.GOOS)
+}
+
+// RelativizePathForOS mirrors cargo_mobile2::util::relativize_path for a given GOOS.
+func RelativizePathForOS(absPath, absRelativeTo, goos string) string {
+	if !isAbsForOS(absPath, goos) {
 		panic("absPath must be absolute: " + absPath)
 	}
-	if !filepath.IsAbs(absRelativeTo) {
+	if !isAbsForOS(absRelativeTo, goos) {
 		panic("absRelativeTo must be absolute: " + absRelativeTo)
 	}
-	root := commonRoot(absPath, absRelativeTo)
-	pTail, err := UnprefixPath(root, absPath)
+	root := commonRootForOS(absPath, absRelativeTo, goos)
+	pTail, err := UnprefixPathForOS(root, absPath, goos)
 	if err != nil {
 		panic(err)
 	}
-	rTail, err := UnprefixPath(root, absRelativeTo)
+	rTail, err := UnprefixPathForOS(root, absRelativeTo, goos)
 	if err != nil {
 		panic(err)
 	}
-	var segs []string
-	if rTail != "" {
-		for range strings.Split(rTail, string(filepath.Separator)) {
-			segs = append(segs, "..")
-		}
+	sep := "/"
+	if goos == "windows" {
+		sep = `\`
 	}
-	if pTail != "" {
-		segs = append(segs, pTail)
+	rComps := rustComponents(rTail, goos)
+	rel := ""
+	for range rComps {
+		rel = joinRaw(rel, "..", sep, goos == "windows")
 	}
-	if len(segs) == 0 {
+	if pTail == "" && rel == "" {
 		return ""
 	}
-	// Match Rust PathBuf::join(path): when path is empty, Path::join appends a
-	// trailing separator (e.g. "../../.." + "" -> "../../../").
-	if pTail == "" {
-		return strings.Join(segs, string(filepath.Separator)) + string(filepath.Separator)
-	}
-	return filepath.Join(segs...)
+	return joinRaw(rel, pTail, sep, goos == "windows")
 }
 
 // NormalizationError mirrors cargo_mobile2::util::NormalizationError.
@@ -213,7 +398,7 @@ func (e *NormalizationError) Error() string {
 func dunceSimplified(p string) string {
 	if strings.HasPrefix(p, `\\?\`) {
 		rest := p[4:]
-		if len(rest) >= 2 && rest[1] == ':' {
+		if len(rest) >= 2 && isASCIILetter(rest[0]) && rest[1] == ':' {
 			return rest
 		}
 	}
@@ -248,7 +433,7 @@ func UnderRoot(path, root string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return hasPathPrefix(dunceSimplified(norm), simpRoot), nil
+	return hasPathPrefixForOS(dunceSimplified(norm), simpRoot, runtime.GOOS), nil
 }
 
 // LastModified mirrors cargo_mobile2::util::last_modified.

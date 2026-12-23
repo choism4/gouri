@@ -33,7 +33,8 @@ func CopyFile(from, to string) error {
 		return fmt.Errorf("failed to copy file %s: %w", from, err)
 	}
 	defer in.Close()
-	out, err := os.Create(to)
+	perm := info.Mode().Perm()
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
 	if err != nil {
 		return fmt.Errorf("failed to copy file %s: %w", from, err)
 	}
@@ -42,6 +43,10 @@ func CopyFile(from, to string) error {
 		return fmt.Errorf("failed to copy file %s: %w", from, err)
 	}
 	if err := out.Close(); err != nil {
+		return fmt.Errorf("failed to copy file %s: %w", from, err)
+	}
+	// Preserve exact permission bits regardless of umask or pre-existing destination.
+	if err := os.Chmod(to, perm); err != nil {
 		return fmt.Errorf("failed to copy file %s: %w", from, err)
 	}
 	return nil

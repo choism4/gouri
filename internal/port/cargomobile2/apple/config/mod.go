@@ -6,6 +6,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -31,18 +32,18 @@ const (
 // The upstream ios/project.yml template references `this.show_env_vars` (snake_case),
 // which therefore evaluates empty when serialized with this struct.
 type BuildScript struct {
-	Path                       *string  `json:"path,omitempty"`
-	Script                     *string  `json:"script,omitempty"`
-	Name                       *string  `json:"name,omitempty"`
-	InputFiles                 []string `json:"input-files,omitempty"`
-	OutputFiles                []string `json:"output-files,omitempty"`
-	InputFileLists             []string `json:"input-file-lists,omitempty"`
-	OutputFileLists            []string `json:"output-file-lists,omitempty"`
-	Shell                      *string  `json:"shell,omitempty"`
-	ShowEnvVars                *bool    `json:"show-env-vars,omitempty"`
-	RunOnlyWhenInstalling      *bool    `json:"run-only-when-installing,omitempty"`
-	BasedOnDependencyAnalysis  *bool    `json:"based-on-dependency-analysis,omitempty"`
-	DiscoveredDependencyFile   *string  `json:"discovered-dependency-file,omitempty"`
+	Path                      *string  `json:"path,omitempty"`
+	Script                    *string  `json:"script,omitempty"`
+	Name                      *string  `json:"name,omitempty"`
+	InputFiles                []string `json:"input-files,omitempty"`
+	OutputFiles               []string `json:"output-files,omitempty"`
+	InputFileLists            []string `json:"input-file-lists,omitempty"`
+	OutputFileLists           []string `json:"output-file-lists,omitempty"`
+	Shell                     *string  `json:"shell,omitempty"`
+	ShowEnvVars               *bool    `json:"show-env-vars,omitempty"`
+	RunOnlyWhenInstalling     *bool    `json:"run-only-when-installing,omitempty"`
+	BasedOnDependencyAnalysis *bool    `json:"based-on-dependency-analysis,omitempty"`
+	DiscoveredDependencyFile  *string  `json:"discovered-dependency-file,omitempty"`
 }
 
 // Platform mirrors cargo_mobile2::apple::config::Platform.
@@ -184,7 +185,10 @@ func (c *Config) MarshalJSON() ([]byte, error) {
 	if pairs == nil {
 		pairs = []PListPair{}
 	}
-	return json.Marshal(configJSON{
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(configJSON{
 		DevelopmentTeam:        c.developmentTeam,
 		ProjectDir:             c.projectDir,
 		BundleVersion:          c.bundleVersion,
@@ -195,12 +199,27 @@ func (c *Config) MarshalJSON() ([]byte, error) {
 		PlistPairs:             pairs,
 		EnableBitcode:          c.enableBitcode,
 		ExportOptionsPlistPath: c.exportOptionsPlistPath,
-	})
+	}); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
+// parseUsize mirrors Rust's usize::from_str (accepts optional leading '+').
 func parseUsize(s string) bool {
-	if s == "" || s[0] == '-' {
+	if s == "" {
 		return false
+	}
+	if s[0] == '+' {
+		s = s[1:]
+		if s == "" {
+			return false
+		}
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
 	}
 	_, err := strconv.ParseUint(s, 10, 64)
 	return err == nil
@@ -334,9 +353,11 @@ func (c *Config) WorkspacePath() string {
 	}
 	return filepath.Join(c.ProjectDir(), c.app.Name()+".xcodeproj", "project.xcworkspace") + string(filepath.Separator)
 }
-func (c *Config) ArchiveDir() string         { return filepath.Join(c.ProjectDir(), "build") }
-func (c *Config) ExportDir() string          { return filepath.Join(c.ProjectDir(), "build") }
-func (c *Config) ExportPlistPath() string    { return filepath.Join(c.ProjectDir(), c.exportOptionsPlistPath) }
+func (c *Config) ArchiveDir() string { return util.PrefixPath(c.ProjectDir(), "build") }
+func (c *Config) ExportDir() string  { return util.PrefixPath(c.ProjectDir(), "build") }
+func (c *Config) ExportPlistPath() string {
+	return util.PrefixPath(c.ProjectDir(), c.exportOptionsPlistPath)
+}
 func (c *Config) Scheme() string             { return c.app.Name() + "_iOS" }
 func (c *Config) BundleVersion() string      { return c.bundleVersion }
 func (c *Config) BundleVersionShort() string { return c.bundleVersionShort }
