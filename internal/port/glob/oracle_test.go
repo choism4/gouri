@@ -11,7 +11,7 @@ import (
 func TestCompareGlobWithRustOracle(t *testing.T) {
 	dir := os.Getenv("MATCHERS_ORACLE_DIR")
 	if dir == "" {
-		t.Skip("MATCHERS_ORACLE_DIR not set; skipping full glob 0.3.4 oracle comparison")
+		t.Skip("MATCHERS_ORACLE_DIR not set; nothing was checked (full glob 0.3.4 oracle comparison skipped)")
 	}
 
 	var parseRows []struct {

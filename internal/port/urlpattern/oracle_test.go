@@ -88,7 +88,7 @@ func isUnsupportedRegExpErr(err error) bool {
 func TestCompareURLPatternWithRustOracle(t *testing.T) {
 	dir := os.Getenv("MATCHERS_ORACLE_DIR")
 	if dir == "" {
-		t.Skip("MATCHERS_ORACLE_DIR not set")
+		t.Skip("MATCHERS_ORACLE_DIR not set; nothing was checked (full urlpattern 0.6.0 oracle comparison skipped)")
 	}
 
 	t.Run("urlpattern_wpt.jsonl", func(t *testing.T) {
@@ -104,6 +104,9 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 		falseAllows := 0
 		falseRefuses := 0
 		unsupportedRefuses := 0
+		unsupportedMatchTrue := 0
+		unsupportedMatchFalse := 0
+		unsupportedNoMatch := 0
 		for i, line := range lines {
 			var r struct {
 				PatternRaw json.RawMessage   `json:"pattern_raw"`
@@ -124,6 +127,17 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 			if perr != nil && isUnsupportedRegExpErr(perr) {
 				if r.OK {
 					unsupportedRefuses++
+					matchLabel := "<nil>"
+					if r.MatchOK == nil {
+						unsupportedNoMatch++
+					} else if *r.MatchOK {
+						unsupportedMatchTrue++
+						matchLabel = "true"
+					} else {
+						unsupportedMatchFalse++
+						matchLabel = "false"
+					}
+					t.Logf("unsupported_regexp WPT line %d pat=%s err=%v rust_match_ok=%s", i, string(r.PatternRaw), perr, matchLabel)
 					continue
 				}
 			}
@@ -222,8 +236,8 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 				mismatches++
 			}
 		}
-		t.Logf("urlpattern_wpt.jsonl: total=%d mismatches=%d false_allows=%d false_refuses=%d unsupported_regexp_refuses=%d",
-			len(lines), mismatches, falseAllows, falseRefuses, unsupportedRefuses)
+		t.Logf("urlpattern_wpt.jsonl: total=%d mismatches=%d false_allows=%d false_refuses=%d unsupported_regexp_refuses=%d (rust_match=%d rust_nonmatch=%d no_match_result=%d)",
+			len(lines), mismatches, falseAllows, falseRefuses, unsupportedRefuses, unsupportedMatchTrue, unsupportedMatchFalse, unsupportedNoMatch)
 	})
 
 	t.Run("remote_url_patterns.json", func(t *testing.T) {
@@ -250,11 +264,22 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 		falseAllows := 0
 		falseRefuses := 0
 		unsupportedRefuses := 0
+		omittedDecisions := 0
+		omittedRustAllows := 0
 		decisions := 0
-		for _, r := range rows {
+		for idx, r := range rows {
 			pat, perr := ParseRemoteURLPattern(r.Pattern)
 			if perr != nil && isUnsupportedRegExpErr(perr) && r.OK {
 				unsupportedRefuses++
+				allowCount := 0
+				for _, tc := range r.Results {
+					if tc.Match {
+						allowCount++
+					}
+				}
+				omittedDecisions += len(r.Results)
+				omittedRustAllows += allowCount
+				t.Logf("unsupported_regexp remote idx=%d pat=%q err=%v omitted_decisions=%d omitted_rust_allows=%d", idx, r.Pattern, perr, len(r.Results), allowCount)
 				continue
 			}
 			if (perr == nil) != r.OK {
@@ -288,8 +313,8 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 				}
 			}
 		}
-		t.Logf("remote_url_patterns.json: patterns=%d decisions=%d mismatches=%d false_allows=%d false_refuses=%d unsupported_regexp_refuses=%d",
-			len(rows), decisions, mismatches, falseAllows, falseRefuses, unsupportedRefuses)
+		t.Logf("remote_url_patterns.json: patterns=%d decisions=%d mismatches=%d false_allows=%d false_refuses=%d unsupported_regexp_refuses=%d (omitted_decisions=%d omitted_rust_allows=%d)",
+			len(rows), decisions, mismatches, falseAllows, falseRefuses, unsupportedRefuses, omittedDecisions, omittedRustAllows)
 	})
 
 	t.Run("urlpattern_gen.jsonl", func(t *testing.T) {

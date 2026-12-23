@@ -15,6 +15,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // NumberKind distinguishes integer and floating-point ACL numbers.
@@ -124,8 +125,53 @@ func (v Value) Equal(other Value) bool {
 	}
 }
 
-// MarshalJSON implements json.Marshaler, matching Rust BTreeMap sorted keys and
-// preserving Int vs Float representation.
+func formatRustFloat(f float64) string {
+	if f == 0 {
+		if math.Signbit(f) {
+			return "-0.0"
+		}
+		return "0.0"
+	}
+	abs := math.Abs(f)
+	if abs >= 1e-4 && abs < 1e16 {
+		s := strconv.FormatFloat(f, 'f', -1, 64)
+		if !strings.ContainsRune(s, '.') {
+			s += ".0"
+		}
+		return s
+	}
+	s := strconv.FormatFloat(f, 'e', -1, 64)
+	// Match serde_json/ryu exponent style: strip '+' and leading zeros.
+	if idx := strings.IndexByte(s, 'e'); idx >= 0 {
+		mant, exp := s[:idx], s[idx+1:]
+		sign := ""
+		if strings.HasPrefix(exp, "-") {
+			sign = "-"
+			exp = exp[1:]
+		} else if strings.HasPrefix(exp, "+") {
+			exp = exp[1:]
+		}
+		exp = strings.TrimLeft(exp, "0")
+		if exp == "" {
+			exp = "0"
+		}
+		return mant + "e" + sign + exp
+	}
+	return s
+}
+
+func marshalJSONStringNoEscape(s string) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(s); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte{'\n'}), nil
+}
+
+// MarshalJSON implements json.Marshaler, matching Rust BTreeMap sorted keys,
+// serde_json float formatting, unescaped HTML characters, and Int vs Float.
 func (v Value) MarshalJSON() ([]byte, error) {
 	switch v.Kind {
 	case ValueNull:
@@ -142,14 +188,9 @@ func (v Value) MarshalJSON() ([]byte, error) {
 		if math.IsNaN(v.Number.Float) || math.IsInf(v.Number.Float, 0) {
 			return nil, fmt.Errorf("ACL float value must be finite")
 		}
-		s := strconv.FormatFloat(v.Number.Float, 'g', -1, 64)
-		// Match serde_json's f64 formatting (ensure decimal point when no '.', 'e', 'E').
-		if !bytes.ContainsAny([]byte(s), ".eE") {
-			s += ".0"
-		}
-		return []byte(s), nil
+		return []byte(formatRustFloat(v.Number.Float)), nil
 	case ValueString:
-		return json.Marshal(v.String)
+		return marshalJSONStringNoEscape(v.String)
 	case ValueList:
 		var buf bytes.Buffer
 		buf.WriteByte('[')
@@ -177,7 +218,7 @@ func (v Value) MarshalJSON() ([]byte, error) {
 			if i > 0 {
 				buf.WriteByte(',')
 			}
-			kb, err := json.Marshal(k)
+			kb, err := marshalJSONStringNoEscape(k)
 			if err != nil {
 				return nil, err
 			}
@@ -222,6 +263,9 @@ func valueFromDecoded(raw any) (Value, error) {
 	case json.Number:
 		s := x.String()
 		if !bytes.ContainsAny([]byte(s), ".eE") {
+			if s == "-0" {
+				return NumberValue(NewFloat(math.Copysign(0, -1))), nil
+			}
 			if i, err := strconv.ParseInt(s, 10, 64); err == nil {
 				return NumberValue(NewInt(i)), nil
 			}

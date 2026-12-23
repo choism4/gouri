@@ -234,9 +234,15 @@ func DefinePermissions(pattern, pkgName, outDir string, finder GlobPathFinder, p
 	}
 	var filtered []string
 	for _, p := range matches {
-		if abs, err := filepath.EvalSymlinks(p); err == nil {
-			p = abs
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return nil, &Error{Kind: ErrReadFile, Path: p, Err: err}
 		}
+		real, err := filepath.EvalSymlinks(abs)
+		if err != nil {
+			return nil, &Error{Kind: ErrReadFile, Path: abs, Err: err}
+		}
+		p = real
 		ext := strings.TrimPrefix(filepath.Ext(p), ".")
 		if !slices.Contains(PermissionFileExtensions, ext) {
 			continue
@@ -250,13 +256,17 @@ func DefinePermissions(pattern, pkgName, outDir string, finder GlobPathFinder, p
 		filtered = append(filtered, p)
 	}
 
-	canonOut := outDir
-	if abs, err := filepath.EvalSymlinks(outDir); err == nil {
-		canonOut = abs
+	canonOut, err := filepath.Abs(outDir)
+	if err != nil {
+		return nil, &Error{Kind: ErrReadFile, Path: outDir, Err: err}
+	}
+	if real, err := filepath.EvalSymlinks(canonOut); err == nil {
+		canonOut = real
 	}
 	listed := make([]string, len(filtered))
+	parentPrefix := ".." + string(filepath.Separator)
 	for i, p := range filtered {
-		if rel, err := filepath.Rel(canonOut, p); err == nil && !strings.HasPrefix(rel, "..") {
+		if rel, err := filepath.Rel(canonOut, p); err == nil && rel != ".." && !strings.HasPrefix(rel, parentPrefix) {
 			listed[i] = rel
 		} else {
 			listed[i] = p

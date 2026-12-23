@@ -11,7 +11,7 @@ import (
 func TestCompareWithRustOracle(t *testing.T) {
 	dir := os.Getenv("ORACLE_DIR")
 	if dir == "" {
-		t.Skip("ORACLE_DIR not set; set to generated tauri-utils 2.10.4 oracle output to run full comparison")
+		t.Skip("ORACLE_DIR not set; nothing was checked (full tauri-utils 2.10.4 oracle comparison skipped)")
 	}
 
 	t.Run("identifiers", func(t *testing.T) {
@@ -142,7 +142,10 @@ func TestCompareWithRustOracle(t *testing.T) {
 		resolvedByKey := map[string]*Resolved{}
 		mismatches := 0
 		for _, tc := range cases {
-			res, err := ResolveWithBaseScopeID(manifests, tc.Capabilities, tc.Target, tc.BaseScopeID)
+			res, err := ResolveWithOptions(manifests, tc.Capabilities, tc.Target, tc.BaseScopeID, ResolveOptions{
+				GlobCompiler:       DefaultGlobCompiler{},
+				URLPatternCompiler: DefaultURLPatternCompiler{},
+			})
 			if tc.OK {
 				if err != nil {
 					t.Errorf("%s/%s: go err=%v, rust ok", tc.Name, tc.Target, err)

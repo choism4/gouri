@@ -9,6 +9,8 @@
 package acl
 
 import (
+	"bytes"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,6 +18,23 @@ import (
 	"sort"
 	"strings"
 )
+
+//go:embed capability_schema_base.json
+var capabilitySchemaBaseJSON []byte
+
+//go:embed permission_schema_base.json
+var permissionSchemaBaseJSON []byte
+
+func marshalIndentNoEscape(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte{'\n'}), nil
+}
 
 const (
 	// CapabilitiesSchemaFileName is the capability schema file name.
@@ -112,29 +131,11 @@ func permissionFileSchemas(pf PermissionFile) []map[string]any {
 }
 
 func baseCapabilitySchema() map[string]any {
-	return map[string]any{
-		"$schema": "http://json-schema.org/draft-07/schema#",
-		"title":   "CapabilityFile",
-		"definitions": map[string]any{
-			"Identifier": map[string]any{
-				"type": "string",
-			},
-			"PermissionEntry": map[string]any{
-				"anyOf": []any{
-					map[string]any{"$ref": "#/definitions/Identifier"},
-					map[string]any{
-						"type":     "object",
-						"required": []string{"identifier"},
-						"properties": map[string]any{
-							"identifier": map[string]any{"$ref": "#/definitions/Identifier"},
-							"allow":      map[string]any{"type": "array"},
-							"deny":       map[string]any{"type": "array"},
-						},
-					},
-				},
-			},
-		},
+	var schema map[string]any
+	if err := json.Unmarshal(capabilitySchemaBaseJSON, &schema); err != nil {
+		panic(fmt.Sprintf("invalid embedded capability_schema_base.json: %v", err))
 	}
+	return schema
 }
 
 func extendIdentifierSchema(schema map[string]any, acl map[string]Manifest) {
@@ -148,7 +149,7 @@ func extendIdentifierSchema(schema map[string]any, acl map[string]Manifest) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	var permSchemas []map[string]any
+	permSchemas := []map[string]any{}
 	for _, k := range keys {
 		permSchemas = append(permSchemas, manifestPermissionSchemas(acl[k], k)...)
 	}
@@ -169,6 +170,18 @@ func extendPermissionEntrySchema(schema map[string]any, acl map[string]Manifest)
 	}
 	extEntry, _ := anyOf[len(anyOf)-1].(map[string]any)
 	defaultProps, _ := extEntry["properties"].(map[string]any)
+	if defaultProps == nil {
+		// capability_schema_base.json was produced by generate_capability_schema,
+		// so the unextended object properties live inside allOf[last].properties.
+		if existingAllOf, ok := extEntry["allOf"].([]any); ok && len(existingAllOf) > 0 {
+			if last, ok := existingAllOf[len(existingAllOf)-1].(map[string]any); ok {
+				defaultProps, _ = last["properties"].(map[string]any)
+			}
+		}
+	}
+	if defaultProps == nil {
+		return fmt.Errorf("capability base schema missing PermissionEntry object properties")
+	}
 	delete(extEntry, "properties")
 	defaultID := defaultProps["identifier"]
 
@@ -220,7 +233,7 @@ func GenerateCapabilitySchema(acl map[string]Manifest, target Target, outDir str
 	if err := extendPermissionEntrySchema(schema, acl); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(schema, "", "  ")
+	b, err := marshalIndentNoEscape(schema)
 	if err != nil {
 		return err
 	}
@@ -254,26 +267,17 @@ func GeneratePermissionsSchema(permissions []PermissionFile, outDir string) erro
 	for _, pf := range permissions {
 		permSchemas = append(permSchemas, permissionFileSchemas(pf)...)
 	}
-	schema := map[string]any{
-		"$schema": "http://json-schema.org/draft-07/schema#",
-		"title":   "PermissionFile",
-		"definitions": map[string]any{
-			"PermissionSet": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"permissions": map[string]any{
-						"type":  "array",
-						"items": map[string]any{"$ref": "#/definitions/PermissionKind"},
-					},
-				},
-			},
-			"PermissionKind": map[string]any{
-				"type":  "string",
-				"oneOf": permSchemas,
-			},
-		},
+	var schema map[string]any
+	if err := json.Unmarshal(permissionSchemaBaseJSON, &schema); err != nil {
+		return &Error{Kind: ErrJson, Err: err}
 	}
-	b, err := json.MarshalIndent(schema, "", "  ")
+	defs, _ := schema["definitions"].(map[string]any)
+	pk, _ := defs["PermissionKind"].(map[string]any)
+	if permSchemas == nil {
+		permSchemas = []map[string]any{}
+	}
+	pk["oneOf"] = permSchemas
+	b, err := marshalIndentNoEscape(schema)
 	if err != nil {
 		return &Error{Kind: ErrJson, Err: err}
 	}

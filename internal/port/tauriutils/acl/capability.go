@@ -235,6 +235,22 @@ func (cf *CapabilityFile) UnmarshalJSON(data []byte) error {
 	return fmt.Errorf("expected capability object or array")
 }
 
+// ParseCapabilityFileFromStr mirrors CapabilityFile::from_str: tries JSON first,
+// then falls back to TOML via parser.
+func ParseCapabilityFileFromStr(s string, parser TOMLParser) (CapabilityFile, error) {
+	var cf CapabilityFile
+	if err := json.Unmarshal([]byte(s), &cf); err == nil {
+		return cf, nil
+	}
+	if parser == nil {
+		parser = defaultTOMLParser{}
+	}
+	if err := parser.ParseTOML([]byte(s), &cf); err != nil {
+		return CapabilityFile{}, &Error{Kind: ErrToml, Err: err}
+	}
+	return cf, nil
+}
+
 // LoadCapabilityFile loads a capability file from path using parser for TOML files.
 func LoadCapabilityFile(path string, parser TOMLParser) (CapabilityFile, error) {
 	data, err := os.ReadFile(path)

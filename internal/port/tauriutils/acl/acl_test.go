@@ -2,6 +2,7 @@ package acl
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -239,7 +240,8 @@ func TestResolveAssignsScopeIDsFromBase(t *testing.T) {
 	}
 	caps := map[string]Capability{"main": c}
 
-	r1, err := Resolve(aclMap, caps, TargetMacOS)
+	recOpts := ResolveOptions{GlobCompiler: RecordingOnlyGlobCompiler{}, URLPatternCompiler: RecordingOnlyURLPatternCompiler{}}
+	r1, err := ResolveWithOptions(aclMap, caps, TargetMacOS, 0, recOpts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +252,7 @@ func TestResolveAssignsScopeIDsFromBase(t *testing.T) {
 		t.Fatalf("expected scope_id=1, got %v", got)
 	}
 
-	r2, err := ResolveWithBaseScopeID(aclMap, caps, TargetMacOS, 10)
+	r2, err := ResolveWithOptions(aclMap, caps, TargetMacOS, 10, recOpts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,6 +280,9 @@ func TestDefaultMatchersFailClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !r.IsOperational() {
+		t.Fatal("default real matcher Resolved must report IsOperational() == true")
+	}
 	if r.ResolveAccess("secret", "main", "main", Origin{}) == nil {
 		t.Fatal("default real glob matcher must allow matching local access")
 	}
@@ -290,27 +295,47 @@ func TestDefaultMatchersFailClosed(t *testing.T) {
 	if r.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://evil.example.org"}) != nil {
 		t.Fatal("default real URL pattern matcher must refuse non-matching remote access")
 	}
-	// Independently verify RejectAllURLPatternCompiler fails closed even when globs match.
-	rGlobOnly, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
+	// Independently verify RejectAllURLPatternCompiler returns an explicit error even when globs match.
+	if _, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
 		GlobCompiler:       exactGlobCompiler{},
 		URLPatternCompiler: RejectAllURLPatternCompiler{},
-	})
-	if err != nil {
-		t.Fatal(err)
+	}); err == nil {
+		t.Fatal("RejectAllURLPatternCompiler must return an explicit error")
 	}
-	if rGlobOnly.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com"}) != nil {
-		t.Fatal("RejectAllURLPatternCompiler must refuse remote access even when glob matches")
-	}
-	// Independently verify RejectAllGlobCompiler fails closed even when URLPattern matches.
-	rURLOnly, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
+	// Independently verify RejectAllGlobCompiler returns an explicit error even when URLPattern matches.
+	if _, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
 		GlobCompiler:       RejectAllGlobCompiler{},
 		URLPatternCompiler: exactURLCompiler{},
+	}); err == nil {
+		t.Fatal("RejectAllGlobCompiler must return an explicit error")
+	}
+	// RecordingOnly compilers preserve pattern strings and refuse every operational match.
+	rRec, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
+		GlobCompiler:       RecordingOnlyGlobCompiler{},
+		URLPatternCompiler: RecordingOnlyURLPatternCompiler{},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rURLOnly.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com"}) != nil {
-		t.Fatal("RejectAllGlobCompiler must refuse remote access even when URL pattern matches")
+	if rRec.IsOperational() {
+		t.Fatal("RecordingOnly Resolved must report IsOperational() == false")
+	}
+	if rRec.ResolveAccess("secret", "main", "main", Origin{}) != nil {
+		t.Fatal("RecordingOnlyGlobCompiler must refuse local access")
+	}
+	if rRec.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com"}) != nil {
+		t.Fatal("RecordingOnlyURLPatternCompiler must refuse remote access")
+	}
+	// Pointer forms of RecordingOnly compilers must also be refused.
+	rRecPtr, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
+		GlobCompiler:       &RecordingOnlyGlobCompiler{},
+		URLPatternCompiler: &RecordingOnlyURLPatternCompiler{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rRecPtr.IsOperational() || rRecPtr.ResolveAccess("secret", "main", "main", Origin{}) != nil {
+		t.Fatal("pointer RecordingOnly compilers must be non-operational and refuse access")
 	}
 	// Verify unsupported regex constructs in remote URL patterns are refused at compile time.
 	var badCap Capability
@@ -389,8 +414,22 @@ func TestSchemaAndBuildHelpers(t *testing.T) {
 	if err := GeneratePermissionsSchema([]PermissionFile{pf}, tmp); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(tmp, PermissionSchemasFolderName, PermissionSchemaFileName)); err != nil {
+	permSchemaBytes, err := os.ReadFile(filepath.Join(tmp, PermissionSchemasFolderName, PermissionSchemaFileName))
+	if err != nil {
 		t.Fatal(err)
+	}
+	var permSchema map[string]any
+	if err := json.Unmarshal(permSchemaBytes, &permSchema); err != nil {
+		t.Fatal(err)
+	}
+	if permSchema["title"] != "PermissionFile" || permSchema["type"] != "object" || permSchema["properties"] == nil {
+		t.Fatalf("incomplete permission schema root: %v", permSchema["title"])
+	}
+	pdefs, _ := permSchema["definitions"].(map[string]any)
+	for _, k := range []string{"Commands", "DefaultPermission", "Number", "Permission", "PermissionKind", "PermissionSet", "Scopes", "Target", "Value"} {
+		if _, ok := pdefs[k]; !ok {
+			t.Fatalf("permission schema missing definition %s", k)
+		}
 	}
 	if err := GenerateDocs([]PermissionFile{pf}, tmp, "sample"); err != nil {
 		t.Fatal(err)
@@ -403,11 +442,210 @@ func TestSchemaAndBuildHelpers(t *testing.T) {
 	if err := GenerateCapabilitySchema(map[string]Manifest{"sample": m}, TargetMacOS, filepath.Join(tmp, "caps")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(tmp, "caps", "desktop-schema.json")); err != nil {
+	capSchemaBytes, err := os.ReadFile(filepath.Join(tmp, "caps", "desktop-schema.json"))
+	if err != nil {
 		t.Fatal(err)
+	}
+	var capSchema map[string]any
+	if err := json.Unmarshal(capSchemaBytes, &capSchema); err != nil {
+		t.Fatal(err)
+	}
+	if capSchema["title"] != "CapabilityFile" || capSchema["anyOf"] == nil {
+		t.Fatalf("incomplete capability schema root: %v", capSchema["title"])
+	}
+	cdefs, _ := capSchema["definitions"].(map[string]any)
+	for _, k := range []string{"Capability", "CapabilityRemote", "Identifier", "Number", "PermissionEntry", "Target", "Value", "X"} {
+		if _, ok := cdefs[k]; !ok {
+			t.Fatalf("capability schema missing definition %s", k)
+		}
+	}
+	// Verify PermissionEntry was not double-extended (no null properties, fallback identifier kept).
+	pe, _ := cdefs["PermissionEntry"].(map[string]any)
+	peAnyOf, _ := pe["anyOf"].([]any)
+	extEntry, _ := peAnyOf[len(peAnyOf)-1].(map[string]any)
+	allOf, _ := extEntry["allOf"].([]any)
+	if len(allOf) != 2 {
+		t.Fatalf("expected 2 allOf clauses (scoped plugin + fallback), got %d", len(allOf))
+	}
+	clause0, _ := allOf[0].(map[string]any)
+	props0, ok := clause0["properties"].(map[string]any)
+	if !ok || props0["identifier"] == nil {
+		t.Fatalf("scoped plugin clause properties missing or null: %#v", clause0["properties"])
+	}
+	fallbackClause, _ := allOf[1].(map[string]any)
+	fbProps, ok := fallbackClause["properties"].(map[string]any)
+	if !ok || fbProps["identifier"] == nil {
+		t.Fatalf("fallback clause missing identifier property: %#v", fallbackClause["properties"])
+	}
+	// Empty manifest list produces Identifier.oneOf == [] (not null).
+	emptyDir := filepath.Join(tmp, "caps-empty")
+	if err := GenerateCapabilitySchema(map[string]Manifest{}, TargetMacOS, emptyDir); err != nil {
+		t.Fatal(err)
+	}
+	emptyBytes, err := os.ReadFile(filepath.Join(emptyDir, "desktop-schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var emptySchema map[string]any
+	if err := json.Unmarshal(emptyBytes, &emptySchema); err != nil {
+		t.Fatal(err)
+	}
+	emptyID := emptySchema["definitions"].(map[string]any)["Identifier"].(map[string]any)
+	oneOf, ok := emptyID["oneOf"].([]any)
+	if !ok || oneOf == nil || len(oneOf) != 0 {
+		t.Fatalf("expected empty non-nil Identifier.oneOf [], got %#v", emptyID["oneOf"])
 	}
 	gen, err := AutogenerateCommandPermissions(filepath.Join(tmp, "auto"), []string{"do_thing"}, "", false)
 	if err != nil || len(gen.Allowed) != 1 || gen.Allowed[0] != "allow-do-thing" {
 		t.Fatalf("autogenerate: %+v err=%v", gen, err)
 	}
 }
+
+func TestPR171ReviewFixes(t *testing.T) {
+	// 1. AllowedCommands round-trips as a sorted JSON array matching Rust.
+	tmp := t.TempDir()
+	ac := AllowedCommands{
+		Commands:  map[string]struct{}{"b": {}, "a": {}, "c": {}},
+		HasAppACL: true,
+	}
+	data, err := json.Marshal(ac)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"commands":["a","b","c"],"has_app_acl":true}`
+	if string(data) != want {
+		t.Fatalf("AllowedCommands JSON=%s, want %s", string(data), want)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, AllowedCommandsFileName), []byte(`{"commands":["z","x"],"has_app_acl":false}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := ReadAllowedCommands(tmp)
+	if got == nil || len(got.Commands) != 2 || got.HasAppACL {
+		t.Fatalf("ReadAllowedCommands=%+v", got)
+	}
+	if _, ok := got.Commands["x"]; !ok {
+		t.Fatalf("missing command x: %+v", got)
+	}
+	// Missing or null required fields in AllowedCommands must fail.
+	for _, bad := range []string{`{}`, `{"commands":null,"has_app_acl":true}`, `{"commands":["a"],"has_app_acl":null}`, `{"commands":["a"]}`, `{"has_app_acl":false}`} {
+		var dst AllowedCommands
+		if err := json.Unmarshal([]byte(bad), &dst); err == nil {
+			t.Fatalf("expected error for AllowedCommands input %s", bad)
+		}
+	}
+
+	// 2. Target accepts only exact Rust spellings.
+	for _, valid := range []string{`"macOS"`, `"windows"`, `"linux"`, `"android"`, `"iOS"`} {
+		var tgt Target
+		if err := json.Unmarshal([]byte(valid), &tgt); err != nil {
+			t.Fatalf("valid target %s rejected: %v", valid, err)
+		}
+	}
+	for _, bad := range []string{`"macos"`, `"win32"`, `"ios"`, `"unknown"`, `123`} {
+		var tgt Target
+		if err := json.Unmarshal([]byte(bad), &tgt); err == nil {
+			t.Fatalf("invalid target %s accepted as %q", bad, tgt)
+		}
+	}
+
+	// 3. Value serde_json formatting (floats, negative zero, unescaped HTML).
+	// Call MarshalJSON directly (and Encoder with SetEscapeHTML(false)) because
+	// Go's encoding/json.Marshal re-escapes '<', '>', '&' after MarshalJSON returns.
+	negZero := math.Copysign(0, -1)
+	for _, tc := range []struct {
+		v    Value
+		want string
+	}{
+		{NumberValue(NewFloat(1000000.0)), "1000000.0"},
+		{NumberValue(NewFloat(1e-7)), "1e-7"},
+		{NumberValue(NewFloat(negZero)), "-0.0"},
+		{StringValue("a<b"), `"a<b"`},
+	} {
+		b, err := tc.v.MarshalJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(b) != tc.want {
+			t.Fatalf("Value.MarshalJSON()=%s, want %s", string(b), tc.want)
+		}
+		var sb strings.Builder
+		enc := json.NewEncoder(&sb)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(tc.v); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSuffix(sb.String(), "\n"); got != tc.want {
+			t.Fatalf("Value Encode(SetEscapeHTML(false))=%s, want %s", got, tc.want)
+		}
+	}
+	// Parsing "-0" preserves negative zero sign.
+	var negZeroVal Value
+	if err := json.Unmarshal([]byte("-0"), &negZeroVal); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := negZeroVal.MarshalJSON(); err != nil || string(b) != "-0.0" {
+		t.Fatalf("parsed -0 marshaled as %q (err=%v), want -0.0", string(b), err)
+	}
+
+	// 4. ParseCapabilityFileFromStr tries JSON then falls back to TOML.
+	cf, err := ParseCapabilityFileFromStr(`{"identifier":"c1","permissions":[]}`, nil)
+	if err != nil || cf.Kind != CapabilityFileSingle || cf.Capability.Identifier != "c1" {
+		t.Fatalf("ParseCapabilityFileFromStr JSON failed: %+v err=%v", cf, err)
+	}
+	if _, err := ParseCapabilityFileFromStr("not json", nil); err == nil {
+		t.Fatal("expected TOML fallback error when parser is nil")
+	}
+
+	// 5. DefinePermissions resolves relative paths to absolute paths.
+	permFile := filepath.Join(tmp, "perm.json")
+	if err := os.WriteFile(permFile, []byte(`{"permission":[{"identifier":"allow-x","commands":{"allow":["x"]}}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, err := filepath.Rel(cwd, permFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outDir := filepath.Join(tmp, "out")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	finder := staticFinder{paths: []string{rel}}
+	if _, err := DefinePermissions(rel, "pkg", outDir, finder, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	listBytes, err := os.ReadFile(filepath.Join(outDir, "pkg-permission-files"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	if err := json.Unmarshal(listBytes, &listed); err != nil || len(listed) != 1 {
+		t.Fatalf("listed=%v err=%v", listed, err)
+	}
+	if !filepath.IsAbs(listed[0]) {
+		t.Fatalf("expected absolute path when outside outDir, got %q", listed[0])
+	}
+	// In-tree filename beginning with ".." stays relative.
+	dotDotName := filepath.Join(outDir, "..perm.json")
+	if err := os.WriteFile(dotDotName, []byte(`{"permission":[{"identifier":"allow-y","commands":{"allow":["y"]}}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DefinePermissions(dotDotName, "pkg2", outDir, staticFinder{paths: []string{dotDotName}}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	list2Bytes, err := os.ReadFile(filepath.Join(outDir, "pkg2-permission-files"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed2 []string
+	if err := json.Unmarshal(list2Bytes, &listed2); err != nil || len(listed2) != 1 || listed2[0] != "..perm.json" {
+		t.Fatalf("expected relative ..perm.json, got %v err=%v", listed2, err)
+	}
+}
+
+type staticFinder struct{ paths []string }
+
+func (f staticFinder) GlobPaths(string) ([]string, error) { return f.paths, nil }
