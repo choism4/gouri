@@ -317,8 +317,8 @@ func (l *fixtureLooper) Read() (a.Record, error) {
 }
 func (l *fixtureLooper) Close() error { l.closes++; return nil }
 
-func TestAndroidRuntimeLifecycle(t *testing.T) {
-	guitest.Headless(t, "in-memory event pipe, activity and webview with no native calls")
+func newAndroidFixture(t *testing.T) (Type, *Wry, *fixtureLooper, *uiFrame, *jni.MainPipe) {
+	t.Helper()
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -328,14 +328,24 @@ func TestAndroidRuntimeLifecycle(t *testing.T) {
 	h := &activityHost{globals: map[a.Ref]a.Ref{}}
 	h.glue = a.New("org.example", h)
 	must(h.glue.OnCreate(h, 1, "Main", 1, 11, 11, 0))
-	defer h.glue.OnDestroy(h, 1, false)
+	t.Cleanup(func() {
+		h.glue.OnDestroy(h, 1, false)
+		if len(h.globals) != 1 {
+			t.Error("expected only the application", h.globals)
+		}
+	})
 	l := &fixtureLooper{activityHost: h, records: []a.Kind{a.Started, a.Pause, a.Resume, a.Destroyed}}
 	b := &a.Backend{Native: l, Glue: h.glue, Events: &a.Events{}}
 	loop, err := b.Attach()
 	must(err)
 	ui := &uiFrame{host: h, refs: map[jni.Ref]jni.Ref{}, next: 1000, wake: make(chan struct{}, 5)}
 	pipe := jni.NewMainPipe(ui, "org.example", false)
-	defer pipe.Shutdown(ui)
+	t.Cleanup(func() {
+		pipe.Shutdown(ui)
+		if len(ui.refs) != 0 {
+			t.Error("JNI globals after shutdown", ui.refs)
+		}
+	})
 	must(pipe.AndroidSetup(ui, 11))
 	sys := &androidSystem{backend: b, attached: loop, pipe: pipe, thread: func() uint64 { return 10 }}
 	if _, err := sys.NewEventLoop(EventLoopOptions{}); !errors.Is(err, a.ErrWrongThread) {
@@ -347,11 +357,87 @@ func TestAndroidRuntimeLifecycle(t *testing.T) {
 	go func() { <-ui.wake; version <- pipe.Recv() }()
 	app, err := factory.New(rt.RuntimeInitArgs{})
 	must(err)
-	defer app.Close()
+	t.Cleanup(app.Close)
 	must(<-version)
 	if _, err := sys.NewEventLoop(EventLoopOptions{}); err == nil {
 		t.Fatal("second loop")
 	}
+	return factory, app.(*Wry), l, ui, pipe
+}
+
+func TestAndroidWindowCreationInterrupted(t *testing.T) {
+	guitest.Headless(t, "fake activity and JNI pipe, no native calls")
+	for _, reason := range []string{"close", "close with webview", "panic with webview"} {
+		t.Run(reason, func(t *testing.T) {
+			factory, app, l, ui, pipe := newAndroidFixture(t)
+			pending, err := rt.NewPendingWindow(factory.NewWindowBuilder(), "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reason != "close" {
+				pending.Webview, err = rt.NewPendingWebview(rt.WebviewAttributes{}, "main")
+				if err != nil {
+					t.Fatal(err)
+				}
+				pending.Webview.URL = "about:blank"
+				pending.Webview.OnWebviewCreated = func(rt.CreationContext) error { t.Fatal("created view after interrupted window"); return nil }
+			}
+			hit := false
+			var caught any
+			func() {
+				defer func() { caught = recover() }()
+				_, err = app.CreateWindow(pending, func(rt.RawWindow) {
+					hit = true
+					if reason == "panic with webview" {
+						panic("hook")
+					}
+					app.Close()
+					if l.closes != 0 {
+						t.Error("loop ended inside hook")
+					}
+				})
+			}()
+			if !hit || (reason == "panic with webview" && caught != "hook") || (reason != "panic with webview" && (caught != nil || err != nil)) {
+				t.Errorf("hook=%v panic=%v error=%v", hit, caught, err)
+			}
+			// WindowIDMap keeps historical IDs. The live store owns windows.
+			if len(app.context.mainThread.windows.ids()) != 0 {
+				t.Error("window still owned")
+			}
+			app.Close()
+			if l.closes != 1 {
+				t.Error("loop close count", l.closes)
+			}
+			// The activity belongs to Android and remains available. Only
+			// its two proxy references may survive until onDestroy.
+			if id, _, ok := l.glue.NextAvailableActivity(); !ok || id != 1 {
+				t.Error("lost activity")
+			}
+			// Wry queues create and remove on a different thread. Drain
+			// both before checking globals and pending construction.
+			select {
+			case <-ui.wake:
+			default:
+			}
+			if err := pipe.Recv(); err != nil {
+				t.Fatal(err)
+			}
+			if len(ui.wake) != 0 || len(ui.refs) != 2 || ui.next != 1000 {
+				t.Error("unexpected work or view globals", len(ui.wake), ui.refs)
+			}
+		})
+	}
+}
+
+func TestAndroidRuntimeLifecycle(t *testing.T) {
+	guitest.Headless(t, "in-memory event pipe, activity and webview with no native calls")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	factory, app, l, ui, pipe := newAndroidFixture(t)
 	pending, err := rt.NewPendingWindow(factory.NewWindowBuilder(), "main")
 	must(err)
 	pending.Webview, err = rt.NewPendingWebview(rt.WebviewAttributes{UseHTTPSScheme: true}, "main")
@@ -379,6 +465,21 @@ func TestAndroidRuntimeLifecycle(t *testing.T) {
 	if !pipe.IPC("1", document, spoof, origin, true) || sender.URL != document || sender.Label != "main" || sender.FrameUnknown || !sender.MainFrame {
 		t.Fatal(sender)
 	}
+	t.Run("Back to cached document", func(t *testing.T) {
+		// The provider reports a different page and then the restored
+		// history entry. No initialization script or ready event reruns.
+		const away = origin + "/away"
+		if !pipe.IPC("1", away, spoof, origin, true) || sender.URL != away {
+			t.Fatal(sender)
+		}
+		sender = rt.CommittedSender{}
+		if pipe.IPC("1", document, spoof, origin, false) || pipe.IPC("1", document, spoof, "https://away.example", true) || sender.URL != "" {
+			t.Fatal("untrusted sender after Back")
+		}
+		if !pipe.IPC("1", document, spoof, origin, true) || sender.URL != document || sender.Label != "main" || !sender.MainFrame || sender.FrameUnknown {
+			t.Fatal(sender)
+		}
+	})
 	name, err := win.Dispatcher.ActivityName()
 	must(err)
 	if name != "Main" {

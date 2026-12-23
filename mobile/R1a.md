@@ -36,3 +36,18 @@ each process must log one final exit before cleanup. Rotation in this
 activity uses configChanges. The separate recreation probes and host tests
 exercise replacement. These checks do not cover a physical device, a
 production plugin or a complete Tauri command and capability stack.
+
+On Back the AndroidX listener checks the frame, source origin and history
+entry again for each message. A restored main document can send without
+rerunning an initialization script. A subframe or mismatched source still
+fails. The headless test supplies the provider observations for A, B and A
+again. It cannot establish whether a particular WebView caches a page or
+which messages the provider delivers during navigation.
+
+Closing the runtime inside the window creation hook defers teardown until
+the outer call returns. Android still owns the activity. The runtime must
+release its window and any pending webview. If the UI thread has yet to
+drain the queued creation, the subsequent close cancels that construction.
+A panic in the window hook unwinds before the webview is queued. The shared
+runtime retains historical IDs as upstream does. An ID alone owns no JNI
+references and does not keep an entry in the live window store.
