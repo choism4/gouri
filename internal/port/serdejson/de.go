@@ -23,38 +23,40 @@ import (
 //   - parses "-0" as -0.0 and falls back to float64 for out-of-range integers
 //
 // The values are nil, bool, string, int64, uint64, float64, []any or *Object.
-func Parse(data []byte) (any, error) { return parse(data, nil, false) }
+func Parse(data []byte) (any, error) { return parse(data, false) }
 
 // ValidateIgnoreOverflow validates the entire document including strings,
 // but does not convert number tokens. Callers must still check the types
 // and ranges of any values they consume.
 func ValidateIgnoreOverflow(data []byte) error {
-	_, err := parse(data, nil, true)
+	_, err := parse(data, true)
 	return err
 }
 
-func parse(data []byte, names map[string]string, ignoreOverflow bool) (any, error) {
-	if !utf8.Valid(data) {
-		return nil, fmt.Errorf("invalid UTF-8 in JSON")
-	}
-	p := &strictJSONParser{
-		data:           data,
-		line:           1,
-		col:            1,
-		depth:          recursionLimit,
-		names:          names,
-		ignoreOverflow: ignoreOverflow,
-	}
+func newParser(data []byte) *strictJSONParser {
+	return &strictJSONParser{data: data, line: 1, col: 1, depth: recursionLimit}
+}
+
+func parse(data []byte, ignoreOverflow bool) (any, error) {
+	p := newParser(data)
+	p.ignoreOverflow = ignoreOverflow
 	p.skipWS()
-	val, err := p.parseValue()
+	v, err := p.parseValue()
 	if err != nil {
 		return nil, err
 	}
+	if err := p.finish(); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+func (p *strictJSONParser) finish() error {
 	p.skipWS()
 	if p.pos < len(p.data) {
-		return nil, p.errf("trailing characters")
+		return p.errf("trailing characters")
 	}
-	return val, nil
+	return nil
 }
 
 const recursionLimit = 128
@@ -70,8 +72,17 @@ type strictJSONParser struct {
 	depth          int
 }
 
-func (p *strictJSONParser) errf(format string, args ...any) error {
-	return fmt.Errorf("%s at line %d column %d", fmt.Sprintf(format, args...), p.line, p.col)
+// A peek points at the next byte. At EOF serde_json uses the position
+// after consuming the last byte, including column zero following a newline.
+func (p *strictJSONParser) errf(message string) error {
+	if p.pos == len(p.data) {
+		return p.consumed(message)
+	}
+	return fmt.Errorf("%s at line %d column %d", message, p.line, p.col)
+}
+
+func (p *strictJSONParser) consumed(message string) error {
+	return fmt.Errorf("%s at line %d column %d", message, p.line, p.col-1)
 }
 
 func (p *strictJSONParser) advance() byte {
@@ -123,11 +134,13 @@ func (p *strictJSONParser) parseValue() (any, error) {
 }
 
 func (p *strictJSONParser) parseLiteral(lit string, val any) (any, error) {
-	if p.pos+len(lit) > len(p.data) || string(p.data[p.pos:p.pos+len(lit)]) != lit {
-		return nil, p.errf("expected ident")
-	}
-	for range lit {
-		p.advance()
+	for i := range lit {
+		if p.pos == len(p.data) {
+			return nil, p.consumed("EOF while parsing a value")
+		}
+		if p.advance() != lit[i] {
+			return nil, p.consumed("expected ident")
+		}
 	}
 	return val, nil
 }
@@ -136,11 +149,15 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 	p.advance() // '{'
 	p.depth--
 	if p.depth == 0 {
-		return nil, p.errf("recursion limit exceeded")
+		return nil, p.consumed("recursion limit exceeded")
 	}
 	defer func() { p.depth++ }()
 
 	obj := &Object{}
+	var seen map[string]bool
+	if p.names != nil && p.depth == recursionLimit-1 {
+		seen = make(map[string]bool)
+	}
 	p.skipWS()
 	if p.pos < len(p.data) && p.data[p.pos] == '}' {
 		p.advance()
@@ -151,12 +168,22 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 		if p.pos >= len(p.data) {
 			return nil, p.errf("EOF while parsing an object")
 		}
+		if p.data[p.pos] == '}' {
+			return nil, p.errf("trailing comma")
+		}
 		if p.data[p.pos] != '"' {
 			return nil, p.errf("key must be a string")
 		}
 		k, err := p.parseString()
 		if err != nil {
 			return nil, err
+		}
+		canonical, known := p.names[k]
+		if seen != nil && known {
+			if seen[canonical] {
+				return nil, p.consumed(fmt.Sprintf("duplicate field `%s`", canonical))
+			}
+			seen[canonical] = true
 		}
 		p.skipWS()
 		if p.pos >= len(p.data) {
@@ -167,8 +194,7 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 		}
 		p.advance()
 		p.skipWS()
-		_, known := p.names[k]
-		if p.depth == recursionLimit-1 && p.names != nil && !known {
+		if seen != nil && !known {
 			if err := p.skipIgnored(); err != nil {
 				return nil, err
 			}
@@ -199,18 +225,24 @@ func (p *strictJSONParser) parseArray() ([]any, error) {
 	p.advance() // '['
 	p.depth--
 	if p.depth == 0 {
-		return nil, p.errf("recursion limit exceeded")
+		return nil, p.consumed("recursion limit exceeded")
 	}
 	defer func() { p.depth++ }()
 
 	arr := make([]any, 0)
 	p.skipWS()
+	if p.pos == len(p.data) {
+		return nil, p.consumed("EOF while parsing a list")
+	}
 	if p.pos < len(p.data) && p.data[p.pos] == ']' {
 		p.advance()
 		return arr, nil
 	}
 	for {
 		p.skipWS()
+		if p.pos < len(p.data) && p.data[p.pos] == ']' {
+			return nil, p.errf("trailing comma")
+		}
 		v, err := p.parseValue()
 		if err != nil {
 			return nil, err
@@ -248,7 +280,7 @@ func (p *strictJSONParser) parseHex4() (uint16, error) {
 		case b >= 'A' && b <= 'F':
 			val |= uint16(b-'A') + 10
 		default:
-			return 0, p.errf("invalid escape")
+			return 0, p.consumed("invalid escape")
 		}
 	}
 	return val, nil
@@ -302,29 +334,36 @@ func (p *strictJSONParser) parseString() (string, error) {
 				}
 				if u1 >= 0xD800 && u1 <= 0xDBFF {
 					// Must be followed by \uDC00..\uDFFF.
-					if p.pos+6 > len(p.data) || p.data[p.pos] != '\\' || p.data[p.pos+1] != 'u' {
-						return "", p.errf("lone leading surrogate in hex escape")
+					for _, want := range []byte{'\\', 'u'} {
+						if p.pos == len(p.data) {
+							return "", p.consumed("EOF while parsing a string")
+						}
+						if p.advance() != want {
+							return "", p.consumed("unexpected end of hex escape")
+						}
 					}
-					p.advance() // '\'
-					p.advance() // 'u'
 					u2, err := p.parseHex4()
 					if err != nil {
 						return "", err
 					}
 					if u2 < 0xDC00 || u2 > 0xDFFF {
-						return "", p.errf("unexpected end of hex escape")
+						return "", p.consumed("lone leading surrogate in hex escape")
 					}
 					r := 0x10000 + ((rune(u1) - 0xD800) << 10) + (rune(u2) - 0xDC00)
 					out.WriteRune(r)
 				} else if u1 >= 0xDC00 && u1 <= 0xDFFF {
 					// Matches serde_json's wording on standalone trailing surrogate.
-					return "", p.errf("lone leading surrogate in hex escape")
+					return "", p.consumed("lone leading surrogate in hex escape")
 				} else {
 					out.WriteRune(rune(u1))
 				}
 			default:
-				return "", p.errf("invalid escape")
+				return "", p.consumed("invalid escape")
 			}
+			continue
+		}
+		if p.ignoring {
+			p.advance()
 			continue
 		}
 		if b < 0x80 {
@@ -367,7 +406,10 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 	if p.pos < len(p.data) && p.data[p.pos] == '.' {
 		isFloat = true
 		p.advance()
-		if p.pos >= len(p.data) || p.data[p.pos] < '0' || p.data[p.pos] > '9' {
+		if p.pos == len(p.data) {
+			return nil, p.consumed("EOF while parsing a value")
+		}
+		if p.data[p.pos] < '0' || p.data[p.pos] > '9' {
 			return nil, p.errf("invalid number")
 		}
 		for p.pos < len(p.data) && p.data[p.pos] >= '0' && p.data[p.pos] <= '9' {
@@ -380,7 +422,10 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 		if p.pos < len(p.data) && (p.data[p.pos] == '+' || p.data[p.pos] == '-') {
 			p.advance()
 		}
-		if p.pos >= len(p.data) || p.data[p.pos] < '0' || p.data[p.pos] > '9' {
+		if p.pos == len(p.data) {
+			return nil, p.consumed("EOF while parsing a value")
+		}
+		if p.data[p.pos] < '0' || p.data[p.pos] > '9' {
 			return nil, p.errf("invalid number")
 		}
 		for p.pos < len(p.data) && p.data[p.pos] >= '0' && p.data[p.pos] <= '9' {
@@ -416,10 +461,10 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 				return f, nil
 			}
 		}
-		return nil, p.errf("number out of range")
+		return nil, p.consumed("number out of range")
 	}
 	if math.IsInf(f, 0) || math.IsNaN(f) {
-		return nil, p.errf("number out of range")
+		return nil, p.consumed("number out of range")
 	}
 	return f, nil
 }

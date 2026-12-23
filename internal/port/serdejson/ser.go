@@ -247,13 +247,17 @@ func (e *encoder) mapping(v reflect.Value) error {
 
 func (e *encoder) structure(v reflect.Value) error {
 	e.WriteByte('{')
+	seen := make(map[string]bool)
 	count := 0
 	for i := 0; i < v.NumField(); i++ {
 		field := v.Type().Field(i)
 		if !field.IsExported() {
 			continue
 		}
-		name, opts, _ := strings.Cut(field.Tag.Get("json"), ",")
+		name, opts, hasOpts := strings.Cut(field.Tag.Get("json"), ",")
+		if hasOpts && (opts != "omitempty" || name == "-") {
+			return fmt.Errorf("unsupported json options %q on %s", opts, field.Name)
+		}
 		if name == "-" {
 			continue
 		}
@@ -261,7 +265,14 @@ func (e *encoder) structure(v reflect.Value) error {
 			name = field.Name
 		}
 		value := v.Field(i)
-		if strings.Contains(","+opts+",", ",omitempty,") && empty(value) {
+		if !utf8.ValidString(name) {
+			return fmt.Errorf("invalid UTF-8 in field name")
+		}
+		if seen[name] {
+			return fmt.Errorf("ambiguous field %q", name)
+		}
+		seen[name] = true
+		if opts == "omitempty" && empty(value) {
 			continue
 		}
 		if err := e.member(count, name, value); err != nil {

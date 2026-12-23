@@ -7,7 +7,11 @@
 
 package serdejson
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+)
 
 // Object retains source order and duplicate keys until the destination type is known.
 type Object struct{ Pairs []Pair }
@@ -47,73 +51,122 @@ func String(v any) (string, error) {
 	return s, nil
 }
 
-// Field describes a struct field in declaration order. Optional fields may be
-// missing. Value type checks and defaults belong to the consuming type.
+// Field describes a struct field in declaration order. Optional permits
+// an absent map key (Option). Default also permits omission in a sequence
+// (serde(default)). The caller supplies the default and checks present values.
 type Field struct {
 	Name     string
 	Aliases  []string
 	Optional bool
+	Default  bool
 }
 
-func fieldNames(fields []Field) map[string]string {
+func fieldNames(fields []Field) (map[string]string, error) {
 	names := make(map[string]string, len(fields))
 	for _, f := range fields {
-		names[f.Name] = f.Name
-		for _, a := range f.Aliases {
-			names[a] = f.Name
+		for _, key := range append([]string{f.Name}, f.Aliases...) {
+			if !utf8.ValidString(key) {
+				return nil, fmt.Errorf("invalid UTF-8 in field name")
+			}
+			if _, ok := names[key]; ok {
+				return nil, fmt.Errorf("ambiguous field %q", key)
+			}
+			names[key] = f.Name
 		}
 	}
-	return names
+	return names, nil
 }
 
-// DecodeStruct parses a plain derived struct. Unknown object members are
-// skipped without converting numbers or pairing surrogates, like IgnoredAny. Known
-// values are buffered in full. Use Parse first for internally tagged enums.
+// DecodeStruct skips unknown object members like IgnoredAny. Known fields
+// are buffered in full. Use Parse first for internally tagged enums.
 func DecodeStruct(data []byte, fields ...Field) (map[string]any, error) {
-	names := fieldNames(fields)
-	v, err := parse(data, names, false)
+	return DecodeNamedStruct(data, "", fields...)
+}
+
+// DecodeNamedStruct includes the Rust struct name in sequence diagnostics.
+func DecodeNamedStruct(data []byte, name string, fields ...Field) (map[string]any, error) {
+	names, err := fieldNames(fields)
 	if err != nil {
 		return nil, err
 	}
-	return matchStruct(v, fields, names)
+	p := newParser(data)
+	p.names = names
+	p.skipWS()
+	v, err := p.parseValue()
+	if err != nil {
+		return nil, err
+	}
+	m, err := matchStruct(v, fields, names, name)
+	if err != nil {
+		return nil, p.consumed(err.Error())
+	}
+	if err := p.finish(); err != nil {
+		return nil, err
+	}
+	return m, nil
 }
 
 // Struct decodes an already buffered object or sequence.
 func Struct(v any, fields ...Field) (map[string]any, error) {
-	return matchStruct(v, fields, fieldNames(fields))
+	names, err := fieldNames(fields)
+	if err != nil {
+		return nil, err
+	}
+	return matchStruct(v, fields, names, "")
 }
 
-func matchStruct(v any, fields []Field, names map[string]string) (map[string]any, error) {
-	var values map[string]any
+func matchStruct(v any, fields []Field, names map[string]string, name string) (map[string]any, error) {
 	switch x := v.(type) {
 	case *Object:
-		var err error
-		values, err = MatchFields(x, names, "", false)
+		values, err := MatchFields(x, names, "", false)
 		if err != nil {
 			return nil, err
 		}
+		for _, f := range fields {
+			if _, ok := values[f.Name]; !ok && !f.Optional && !f.Default {
+				return nil, fmt.Errorf("missing field `%s`", f.Name)
+			}
+		}
+		return values, nil
 	case []any:
 		if len(x) > len(fields) {
 			return nil, fmt.Errorf("invalid length %d, expected at most %d", len(x), len(fields))
 		}
-		values = make(map[string]any, len(x))
-		for i, item := range x {
-			values[fields[i].Name] = item
+		values := make(map[string]any, len(x))
+		for i, f := range fields {
+			if i < len(x) {
+				values[f.Name] = x[i]
+				continue
+			}
+			if !f.Default {
+				if name != "" {
+					name = " " + name
+				}
+				noun := "elements"
+				if len(fields) == 1 {
+					noun = "element"
+				}
+				return nil, fmt.Errorf("invalid length %d, expected struct%s with %d %s", i, name, len(fields), noun)
+			}
 		}
+		return values, nil
 	default:
 		return nil, fmt.Errorf("expected a struct, got %T", v)
 	}
-	for _, f := range fields {
-		if _, ok := values[f.Name]; !ok && !f.Optional {
-			return nil, fmt.Errorf("missing field %q", f.Name)
-		}
-	}
-	return values, nil
 }
 
 // Tagged matches a buffered enum. A nil field list denotes a unit variant.
 // For sequences the first element is the tag and the rest are positional.
 func Tagged(v any, key string, variants map[string][]Field) (string, map[string]any, error) {
+	for _, fs := range variants {
+		names, err := fieldNames(fs)
+		if err != nil {
+			return "", nil, err
+		}
+		if _, ok := names[key]; ok {
+			return "", nil, fmt.Errorf("variant field conflicts with tag %q", key)
+		}
+	}
 	var tag any
 	var body any
 	switch x := v.(type) {
@@ -123,7 +176,7 @@ func Tagged(v any, key string, variants map[string][]Field) (string, map[string]
 			return "", nil, err
 		}
 		if !found {
-			return "", nil, fmt.Errorf("missing field %q", key)
+			return "", nil, fmt.Errorf("missing field `%s`", key)
 		}
 		tag, body = raw, rest
 	case []any:
@@ -199,6 +252,9 @@ func MatchFields(obj *Object, canonicalByKey map[string]string, expectedList str
 			if denyUnknown {
 				if expectedList == "" {
 					return nil, fmt.Errorf("unknown field `%s`, there are no fields", k)
+				}
+				if !strings.Contains(expectedList, "`, `") {
+					return nil, fmt.Errorf("unknown field `%s`, expected %s", k, expectedList)
 				}
 				return nil, fmt.Errorf("unknown field `%s`, expected one of %s", k, expectedList)
 			}

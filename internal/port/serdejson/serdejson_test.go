@@ -6,6 +6,7 @@ package serdejson
 import (
 	"encoding/json"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -84,7 +85,7 @@ func TestVariantVisitors(t *testing.T) {
 	if _, err := Untagged(seq, a, b); err == nil {
 		t.Fatal("untagged named variant accepted sequence")
 	}
-	if _, err := Struct(seq, Field{Name: "a"}, Field{Name: "b", Optional: true}); err != nil {
+	if _, err := Struct(seq, Field{Name: "a"}, Field{Name: "b", Default: true}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -119,4 +120,74 @@ func TestCycles(t *testing.T) {
 	}
 	n.Next = nil
 	checkText(t, []*Node{n, n}, `[{"Next":null},{"Next":null}]`)
+}
+
+func TestReaderPositions(t *testing.T) {
+	for input, want := range map[string]string{
+		"":                        "EOF while parsing a value at line 1 column 0",
+		"[":                       "EOF while parsing a list at line 1 column 1",
+		"[1,]":                    "trailing comma at line 1 column 4",
+		"[0, 1e400]":              "number out of range at line 1 column 9",
+		"\n  [\"abc\",\n   truX]": "expected ident at line 3 column 7",
+		`"\ud800"`:                "unexpected end of hex escape at line 1 column 8",
+		`"\udc00"`:                "lone leading surrogate in hex escape at line 1 column 7",
+		`"\ud800\u0041"`:          "lone leading surrogate in hex escape at line 1 column 13",
+		strings.Repeat("[", 128) + "0" + strings.Repeat("]", 128): "recursion limit exceeded at line 1 column 128",
+	} {
+		if _, err := Parse([]byte(input)); err == nil || err.Error() != want {
+			t.Errorf("%q got %v, want %s", input, err, want)
+		}
+	}
+}
+
+func TestDirectStruct(t *testing.T) {
+	fields := []Field{{Name: "name", Aliases: []string{"a"}}, {Name: "flag", Default: true}, {Name: "opt", Optional: true}}
+	for input, want := range map[string]string{
+		`["x",true]`:                "invalid length 2, expected struct Plain with 3 elements at line 1 column 10",
+		`["x"]`:                     "invalid length 2, expected struct Plain with 3 elements at line 1 column 5",
+		`{}`:                        "missing field `name` at line 1 column 2",
+		`{"name":"x","name":1e999}`: "duplicate field `name` at line 1 column 18",
+		`{"name":"x","a":}`:         "duplicate field `name` at line 1 column 15",
+	} {
+		if _, err := DecodeNamedStruct([]byte(input), "Plain", fields...); err == nil || err.Error() != want {
+			t.Errorf("%q got %v, want %s", input, err, want)
+		}
+	}
+	for _, input := range []string{`{"name":"x"}`, `["x",true,null]`, "{\"name\":\"x\",\"x\":\"\xff\"}"} {
+		if _, err := DecodeStruct([]byte(input), fields...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, input := range []string{"{\"name\":\"\xff\"}", "{\"\xff\":true}", `{"name":"x","x":"\u000g"}`} {
+		if _, err := DecodeStruct([]byte(input), fields...); err == nil {
+			t.Fatal("accepted invalid field")
+		}
+	}
+	obj := &Object{Pairs: []Pair{{Key: "x"}}}
+	if _, err := MatchFields(obj, map[string]string{"name": "name"}, "`name`", true); err == nil || err.Error() != "unknown field `x`, expected `name`" {
+		t.Fatal(err)
+	}
+}
+
+func TestAmbiguousDeclarations(t *testing.T) {
+	a := Field{Name: "x", Optional: true}
+	b := Field{Name: "y", Aliases: []string{"x"}, Optional: true}
+	for _, fields := range [][]Field{{a, b}, {b, a}, {a, a}} {
+		if _, err := DecodeStruct([]byte(`{"x":2}`), fields...); err == nil {
+			t.Fatal("ambiguous names")
+		}
+		if _, err := Struct(&Object{}, fields...); err == nil {
+			t.Fatal("ambiguous aliases")
+		}
+	}
+	if _, _, err := Tagged([]any{"v"}, "x", map[string][]Field{"v": {b}}); err == nil {
+		t.Fatal("field overlaps tag")
+	}
+	for _, tag := range []reflect.StructTag{`json:"x"`, `json:"x,omitempty"`, `json:"y,flatten"`, `json:"a,string"`, `json:"y,omitempty,omitempty"`} {
+		typ := reflect.StructOf([]reflect.StructField{{Name: "A", Type: reflect.TypeFor[int](), Tag: `json:"x"`}, {Name: "B", Type: reflect.TypeFor[int](), Tag: tag}})
+		if text, err := Marshal(reflect.Zero(typ).Interface()); err == nil || text != "" {
+			t.Fatalf("accepted %s", tag)
+		}
+	}
+	checkText(t, &Object{Pairs: []Pair{{Key: "x", Val: 1}, {Key: "x", Val: 2}}}, `{"x":1,"x":2}`)
 }
