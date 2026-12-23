@@ -20,7 +20,7 @@ import (
 func TestCompareURLWithRustOracle(t *testing.T) {
 	dir := os.Getenv("MATCHERS_ORACLE_DIR")
 	if dir == "" {
-		t.Skip("MATCHERS_ORACLE_DIR not set")
+		t.Skip("MATCHERS_ORACLE_DIR not set; nothing was checked (full url 2.5.9 / idna 1.1.0 oracle comparison skipped)")
 	}
 
 	type urlRow struct {
