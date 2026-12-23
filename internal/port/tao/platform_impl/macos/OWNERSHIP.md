@@ -1,0 +1,44 @@
+# Who owns what in the macOS window
+
+Read from tao 0.37.3, `src/platform_impl/macos/{window,window_delegate,monitor,view}.rs` and `util`, before the
+translation was written. "Main" is the main thread.
+
+| Object | Retained by | Released by | Thread |
+|---|---|---|---|
+| **Delegate** (`TaoWindowDelegate`) | `Window.delegate`, a `Retained` in a `MainThreadBound` | `Drop for Window`: first `close`, then the field | main, handed over if the caller is elsewhere |
+| | each block queued by `toggle_full_screen_async` and `set_maximized_async` | the block, after it has run | main |
+| | `performSelectorOnMainThread:` between the two halves of the theme change | Foundation, after the call | main |
+| | **not** by the window: `NSWindow.delegate` is weak, and `windowWillClose:` sets it to nil | | |
+| | **not** by the notification centre, which watches for the theme | | |
+| **Window** (`TaoWindow`) | `State.ns_window`. `setReleasedWhenClosed(false)`, so `close` does not release it | the state, when the delegate is deallocated | main |
+| | AppKit, while it is on screen or in a transition | AppKit | main |
+| | every queued `DpiChangedProxy` | whoever takes the event from the queue | main |
+| **View** (`TaoView`) | `State.ns_view`, and the window as its content view | the state; the window when it is deallocated | main |
+| | **not** its window: `ViewState.ns_window` is a `Weak` | | |
+| **Cursor state** | the view, in an `Arc` | the view | main |
+| | the delegate only in a `Weak`; when the view is gone, setting the cursor does nothing | | |
+| **Input context** | `State.input_context`, an `IdRef` from `alloc`/`init` | the state | main |
+| **Shared state** (`State`, `ViewState`, `WindowState`) | the Objective-C object, as its ivars | `dealloc`, fields in order of declaration | main |
+| **Display** (`MonitorHandle`) | nobody: it is a number, and the display can go away at any time | | any |
+| **Screen** (`NSScreen`) | the function that asked for it | the same function, on return | main |
+| **Display mode** (`CGDisplayMode`) | each `NativeDisplayMode`; `Clone` retains | `Drop` of each | any |
+| | `State.fullscreen` and `State.target_fullscreen`, inside `Fullscreen::Exclusive` | when the field is replaced, and with the state | main |
+| **Buttons, screens, colours, strings, events** | the function that asked for them (`Retained` from a getter) | the same function, on return | main |
+
+## How that is written in Go
+
+- **Every getter of the `appkit` interface returns a reference the caller owns**, or 0. The caller releases
+  it, as `Retained` does, and `defer sys.Release` stands where Rust drops the value.
+- **The state lives in Go and is found from `self`.** It is removed in `dealloc`, which runs the drops in
+  upstream's order and then calls `super`. Until then it is there, whoever holds the last reference.
+- **One rule keeps everything alive during a call.** `Window.onMain` holds a reference to the delegate for as
+  long as the method runs, and `enterDelegate`, `enterWindow` and `enterView` do so for every callback. The
+  delegate owns the state, and the state owns the window, the view and the input context, so nothing a method
+  uses can go away under it. Rust needs no such reference: there an application cannot drop the window from
+  inside a method, because events are buffered while one runs.
+- **`State.closed` says the window has been closed.** A method that goes on after a native call looks at it
+  before it shows, moves or attaches anything. A held reference is safe to call, but may be to a closed window.
+- **A queued block owns a reference** and gives it back when it has run. If it could not be queued, the
+  reference is released at once.
+- **`Fullscreen` follows the rule for closable handles.** The caller keeps the one it passes in,
+  `SetFullscreen` clones it, and checks for an empty handle after cloning.
