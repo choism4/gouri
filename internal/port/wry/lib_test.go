@@ -344,22 +344,40 @@ func TestHeaderNameValueAndMapValidation(t *testing.T) {
 		t.Fatalf("RemoveStr failed: %q %v", removed.Bytes(), ok)
 	}
 
-	// Verify maxHeaderMapKeys enforcement (usable_capacity(1<<15) = 24576).
+	// Verify literal 24,576 usable key limit (http 1.5.0 usable_capacity(1<<15) = 24576).
+	// Upstream reserves before lookup, so even replacing or appending to an existing
+	// key at capacity fails with ErrMaxSizeReached without modifying the map.
+	const wantMaxKeys = 24576
 	full := NewHeaderMap()
-	for i := 0; i < maxHeaderMapKeys; i++ {
+	for i := 0; i < wantMaxKeys; i++ {
 		if _, _, err := full.TryInsert(MustParseHeaderName(fmt.Sprintf("x-%d", i)), MustHeaderValue("v")); err != nil {
 			t.Fatalf("unexpected ErrMaxSizeReached at key %d: %v", i, err)
 		}
 	}
+	if full.KeysLen() != wantMaxKeys || full.Len() != wantMaxKeys {
+		t.Fatalf("full map KeysLen=%d Len=%d, want %d", full.KeysLen(), full.Len(), wantMaxKeys)
+	}
 	if _, _, err := full.TryInsert(MustParseHeaderName("x-overflow"), MustHeaderValue("v")); !errors.Is(err, ErrMaxSizeReached) {
-		t.Fatalf("expected ErrMaxSizeReached on TryInsert, got %v", err)
+		t.Fatalf("expected ErrMaxSizeReached on TryInsert(new), got %v", err)
 	}
 	if _, err := full.TryAppend(MustParseHeaderName("x-overflow"), MustHeaderValue("v")); !errors.Is(err, ErrMaxSizeReached) {
-		t.Fatalf("expected ErrMaxSizeReached on TryAppend, got %v", err)
+		t.Fatalf("expected ErrMaxSizeReached on TryAppend(new), got %v", err)
 	}
-	// Updating or appending to an existing key remains allowed at capacity.
-	if _, existed, err := full.TryInsert(MustParseHeaderName("x-0"), MustHeaderValue("v2")); err != nil || !existed {
-		t.Fatalf("updating existing key at capacity failed: existed=%v err=%v", existed, err)
+	if _, _, err := full.TryInsert(MustParseHeaderName("x-0"), MustHeaderValue("v2")); !errors.Is(err, ErrMaxSizeReached) {
+		t.Fatalf("expected ErrMaxSizeReached on TryInsert(existing), got %v", err)
+	}
+	if _, err := full.TryAppend(MustParseHeaderName("x-0"), MustHeaderValue("v3")); !errors.Is(err, ErrMaxSizeReached) {
+		t.Fatalf("expected ErrMaxSizeReached on TryAppend(existing), got %v", err)
+	}
+	if vals := full.GetAllStr("x-0"); len(vals) != 1 || !vals[0].Equal(MustHeaderValue("v")) {
+		t.Fatalf("x-0 modified on failed capacity operations: %v", vals)
+	}
+	// Removing one key restores capacity.
+	if _, ok := full.RemoveStr("x-1"); !ok {
+		t.Fatal("expected x-1 removed")
+	}
+	if prev, existed, err := full.TryInsert(MustParseHeaderName("x-0"), MustHeaderValue("v2")); err != nil || !existed || !prev.Equal(MustHeaderValue("v")) {
+		t.Fatalf("TryInsert(existing) after remove failed: prev=%q existed=%v err=%v", prev.Bytes(), existed, err)
 	}
 
 	// net/http conversion validates names/values and preserves obs-text error.
@@ -639,6 +657,34 @@ func TestBuilderOwnershipConsumptionAndDistinctBuildPaths(t *testing.T) {
 	}
 	if _, err := bChild.BuildAsChildWith(fbChild, fakeWindowHandle{}); !errors.Is(err, errBuilderConsumed) {
 		t.Fatalf("second BuildAsChildWith err = %v, want errBuilderConsumed", err)
+	}
+
+	// Verify SOCKS5, PhysicalPosition, and PhysicalSize pointer normalization.
+	socksPtr := &ProxyConfigSocks5{Endpoint: ProxyEndpoint{Host: "s1", Port: "1080"}}
+	physSizePtr := &PhysicalSize{Width: 64, Height: 48}
+	physPosPtr := &tao.PhysicalPosition{X: 5, Y: 6}
+	physInsetPtr := &tao.PhysicalPosition{X: 7, Y: 8}
+	bPhys := NewWebViewBuilder().
+		WithProxyConfig(socksPtr).
+		WithBounds(Rect{Position: physPosPtr, Size: physSizePtr}).
+		WithTrafficLightInset(physInsetPtr)
+	socksPtr.Endpoint.Host = "s2"
+	physSizePtr.Width = 999
+	physPosPtr.X = 99
+	physInsetPtr.X = 88
+	snapPhys := bPhys.Attributes()
+	snapPhysPlat := bPhys.PlatformAttributes()
+	if gp, ok := snapPhys.ProxyConfig.(ProxyConfigSocks5); !ok || gp.Endpoint.Host != "s1" {
+		t.Fatalf("SOCKS5 pointer aliased: %#v", snapPhys.ProxyConfig)
+	}
+	if gs, ok := snapPhys.Bounds.Size.(PhysicalSize); !ok || gs.Width != 64 {
+		t.Fatalf("PhysicalSize pointer aliased: %#v", snapPhys.Bounds.Size)
+	}
+	if gpos, ok := snapPhys.Bounds.Position.(tao.PhysicalPosition); !ok || gpos.X != 5 {
+		t.Fatalf("PhysicalPosition pointer aliased: %#v", snapPhys.Bounds.Position)
+	}
+	if gi, ok := snapPhysPlat.TrafficLightInset.(tao.PhysicalPosition); !ok || gi.X != 7 {
+		t.Fatalf("PhysicalPosition inset pointer aliased: %#v", snapPhysPlat.TrafficLightInset)
 	}
 
 	// GTK build uses NewGTK, isolates CustomProtocols map, and consumes the builder.
@@ -942,6 +988,10 @@ func TestCookiePresencePreserved(t *testing.T) {
 		})
 	}
 
+	// Negative durations preserve sign (time 0.3.45 Duration::whole_seconds).
+	if neg := (CookieDuration{Seconds: -42, Nanos: 0}).WholeSeconds(); neg != -42 {
+		t.Fatalf("negative CookieDuration.WholeSeconds() = %d, want -42", neg)
+	}
 	// Leading domain dot strips at most one dot (cookie 0.18.3 src/lib.rs:777-784).
 	if got := (&Cookie{Domain: &plainDomain}).DomainNormalized(); got == nil || *got != "crates.io" {
 		t.Fatalf("DomainNormalized(plain) = %v", got)

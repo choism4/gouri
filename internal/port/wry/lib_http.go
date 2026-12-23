@@ -236,18 +236,20 @@ func (m *HeaderMap) ensure() {
 }
 
 // TryInsert replaces all values for name with value, returning the first
-// previous value, whether name was present, and ErrMaxSizeReached if inserting
-// a new key would exceed http::HeaderMap's MAX_SIZE usable key limit (24576).
-// Matches HeaderMap::try_insert.
+// previous value, whether name was present, and ErrMaxSizeReached when the map
+// is already at http::HeaderMap's MAX_SIZE usable key limit (24576).
+// Matches HeaderMap::try_insert (http 1.5.0 src/header/map.rs:1331-1338,1777-1796):
+// capacity is reserved before key lookup, so replacing an existing key at
+// capacity also returns ErrMaxSizeReached without modifying the map.
 func (m *HeaderMap) TryInsert(name HeaderName, value HeaderValue) (HeaderValue, bool, error) {
 	if !name.IsValid() {
 		panic("HeaderMap.TryInsert with zero HeaderName")
 	}
 	m.ensure()
-	prev, exists := m.entries[name]
-	if !exists && len(m.entries) >= maxHeaderMapKeys {
+	if len(m.entries) >= maxHeaderMapKeys {
 		return HeaderValue{}, false, ErrMaxSizeReached
 	}
+	prev := m.entries[name]
 	m.entries[name] = []HeaderValue{value.Clone()}
 	if len(prev) == 0 {
 		return HeaderValue{}, false, nil
@@ -267,18 +269,20 @@ func (m *HeaderMap) Insert(name HeaderName, value HeaderValue) (HeaderValue, boo
 }
 
 // TryAppend pushes value to the end of the values associated with name and
-// returns whether name was previously present, or ErrMaxSizeReached if adding
-// a new key would exceed http::HeaderMap's MAX_SIZE usable key limit (24576).
-// Matches HeaderMap::try_append.
+// returns whether name was previously present, or ErrMaxSizeReached when the
+// map is already at http::HeaderMap's MAX_SIZE usable key limit (24576).
+// Matches HeaderMap::try_append (http 1.5.0 src/header/map.rs:1474-1481,1777-1796):
+// capacity is reserved before key lookup, so appending to an existing key at
+// capacity also returns ErrMaxSizeReached without modifying the map.
 func (m *HeaderMap) TryAppend(name HeaderName, value HeaderValue) (bool, error) {
 	if !name.IsValid() {
 		panic("HeaderMap.TryAppend with zero HeaderName")
 	}
 	m.ensure()
-	prev := m.entries[name]
-	if len(prev) == 0 && len(m.entries) >= maxHeaderMapKeys {
+	if len(m.entries) >= maxHeaderMapKeys {
 		return false, ErrMaxSizeReached
 	}
+	prev := m.entries[name]
 	existed := len(prev) > 0
 	m.entries[name] = append(prev, value.Clone())
 	return existed, nil

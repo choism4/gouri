@@ -30,7 +30,9 @@ type fakeWebContextFactory struct {
 
 func (f *fakeWebContextFactory) New(dataDirectory *string) WebContextImpl {
 	f.newCalls++
-	impl := &fakeWebContextImpl{ephemeral: false, dir: cloneStringPtr(dataDirectory)}
+	// Store the exact pointer passed in (no clone) so removing the production
+	// copy in NewWebContextWithFactory causes the mutation check to fail.
+	impl := &fakeWebContextImpl{ephemeral: false, dir: dataDirectory}
 	f.lastNew = impl
 	return impl
 }
