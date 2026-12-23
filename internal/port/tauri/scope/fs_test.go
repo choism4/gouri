@@ -509,3 +509,27 @@ func TestNewWithPathParser(t *testing.T) {
 		t.Fatal("unparseable entry must be skipped")
 	}
 }
+
+func TestIsNameSurrogateReparsePoint(t *testing.T) {
+	cases := []struct {
+		name  string
+		attrs uint32
+		tag   uint32
+		want  bool
+	}{
+		{"symlink", winFileAttrReparsePoint, 0xA000000C, true},
+		{"junction_mount_point", winFileAttrReparsePoint, 0xA0000003, true},
+		{"custom_name_surrogate", winFileAttrReparsePoint, winReparseTagNameSurrogate, true},
+		{"cloud_placeholder", winFileAttrReparsePoint, 0x9000001A, false},
+		{"cloud_1", winFileAttrReparsePoint, 0x9000101A, false},
+		{"dedup", winFileAttrReparsePoint, 0x80000013, false},
+		{"app_exec_link", winFileAttrReparsePoint, 0x8000001B, false},
+		{"zero_tag", winFileAttrReparsePoint, 0, false},
+		{"not_reparse_point_even_with_tag", 0x10, 0xA0000003, false},
+	}
+	for _, tc := range cases {
+		if got := isNameSurrogateReparsePoint(tc.attrs, tc.tag); got != tc.want {
+			t.Errorf("%s: isNameSurrogateReparsePoint(%#x, %#x) = %v, want %v", tc.name, tc.attrs, tc.tag, got, tc.want)
+		}
+	}
+}

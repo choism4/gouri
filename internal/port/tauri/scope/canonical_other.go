@@ -6,7 +6,10 @@
 
 package scope
 
-import "path/filepath"
+import (
+	"os"
+	"path/filepath"
+)
 
 func canonicalizeUnixPath(path string) (string, error) {
 	real, err := filepath.EvalSymlinks(path)
@@ -32,4 +35,9 @@ func canonicalizeWindowsPath(path string) (string, error) {
 
 func tryCanonicalizeIfExistsWindows(p string) (string, error) {
 	return p, nil
+}
+
+func isSymlink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
 }

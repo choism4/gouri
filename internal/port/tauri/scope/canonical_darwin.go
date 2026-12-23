@@ -8,6 +8,7 @@ package scope
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -80,4 +81,9 @@ func canonicalizeWindowsPath(path string) (string, error) {
 
 func tryCanonicalizeIfExistsWindows(p string) (string, error) {
 	return p, nil
+}
+
+func isSymlink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
 }

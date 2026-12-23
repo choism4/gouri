@@ -484,12 +484,28 @@ func canonicalizeParent(path string, isWindows bool) (string, bool) {
 	}
 }
 
+const (
+	winFileAttrReparsePoint    uint32 = 0x00000400
+	winReparseTagNameSurrogate uint32 = 0x20000000
+)
+
+// isNameSurrogateReparsePoint matches Rust std::fs::FileType::is_symlink on
+// Windows (library/std/src/sys/fs/windows.rs:1181-1188): a reparse point counts
+// as a symlink iff its reparse tag has the name-surrogate bit set (covering
+// symlinks and NTFS junctions / mount points, while excluding cloud placeholders
+// and other non-surrogate reparse points).
+func isNameSurrogateReparsePoint(fileAttributes, reparseTag uint32) bool {
+	return fileAttributes&winFileAttrReparsePoint != 0 &&
+		reparseTag&winReparseTagNameSurrogate != 0
+}
+
 // tryResolveSymlinkAndCanonicalize matches tauri 2.12.7 src/scope/fs.rs:463-474:
-// performs a single read_link when path is a symlink, then canonicalizes only if
-// the resulting path exists.
+// performs a single read_link when path is a symlink (including Windows NTFS
+// junctions, which Rust's is_symlink reports via the name-surrogate reparse
+// tag), then canonicalizes only if the resulting path exists.
 func tryResolveSymlinkAndCanonicalize(path string, isWindows bool) (string, error) {
 	p := path
-	if info, err := os.Lstat(p); err == nil && info.Mode()&os.ModeSymlink != 0 {
+	if isSymlink(p) {
 		target, err := os.Readlink(p)
 		if err != nil {
 			return "", err

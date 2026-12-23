@@ -141,3 +141,27 @@ func (realWinFSAPI) Canonicalize(path string) (string, error) {
 func tryCanonicalizeIfExistsWindows(p string) (string, error) {
 	return tryResolveWindowsWithAPI(p, realWinFSAPI{})
 }
+
+// isSymlink matches Rust std::fs::FileType::is_symlink on Windows.
+// Since Go 1.23, os.Lstat reports NTFS junctions as ModeIrregular rather than
+// ModeSymlink, so inspect Win32finddata.Reserved0 (the reparse tag) directly.
+func isSymlink(path string) bool {
+	if strings.ContainsAny(path, "*?") {
+		return false
+	}
+	p := strings.TrimRight(path, `\/`)
+	if p == "" || (len(p) == 2 && isASCIIAlpha(p[0]) && p[1] == ':') {
+		return false
+	}
+	ptr, err := syscall.UTF16PtrFromString(p)
+	if err != nil {
+		return false
+	}
+	var data syscall.Win32finddata
+	sh, err := syscall.FindFirstFile(ptr, &data)
+	if err != nil {
+		return false
+	}
+	_ = syscall.FindClose(sh)
+	return isNameSurrogateReparsePoint(data.FileAttributes, data.Reserved0)
+}
