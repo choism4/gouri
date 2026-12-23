@@ -3,7 +3,10 @@
 package windows
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
+	"runtime"
 	"strings"
 	"unsafe"
 
@@ -992,5 +995,242 @@ func (w *Window) resizeWebViewToClient() {
 	if err := ctrl.PutBounds(rc); err != nil {
 		w.app.logger.Error("webview2_put_bounds_failed", "window", w.id, "error", err.Error())
 	}
+}
+
+
+// WebViewHWND returns the WebView2 child host HWND (Chrome_WidgetWin_0) when
+// present under the top-level window, falling back to the top-level HWND.
+func (w *Window) WebViewHWND() uintptr {
+	hwnd := w.HWND()
+	if hwnd == 0 {
+		return 0
+	}
+	var child uintptr
+	_ = w.app.dispatchMainSync(func() {
+		cls := syswin32.UTF16Ptr("Chrome_WidgetWin_0")
+		child, _, _ = syswin32.ProcFindWindowExW.Call(hwnd, 0, uintptr(unsafe.Pointer(cls)), 0)
+		runtime.KeepAlive(cls)
+	})
+	if child != 0 {
+		return child
+	}
+	return hwnd
+}
+
+// AttachChildView reparents childHWND into this window and sets its Z-order
+// above or below sibling child windows (with WS_CLIPSIBLINGS enabled).
+func (w *Window) AttachChildView(childHWND uintptr, zOrder core.NativeZOrder) error {
+	if childHWND == 0 {
+		return errors.New("windows: child HWND must not be zero")
+	}
+	hwnd := w.HWND()
+	if hwnd == 0 {
+		return ErrWindowClosed
+	}
+	return w.app.dispatchMainSync(func() {
+		style := syswin32.GetWindowLongStyle(childHWND)
+		if style&WS_CLIPSIBLINGS == 0 {
+			syswin32.SetWindowLongStyle(childHWND, style|WS_CLIPSIBLINGS)
+		}
+		_, _, _ = syswin32.ProcSetParent.Call(childHWND, hwnd)
+		insertAfter := HWND_TOP
+		if zOrder == core.NativeZOrderBelow {
+			insertAfter = HWND_BOTTOM
+		}
+		_, _, _ = syswin32.ProcSetWindowPos.Call(childHWND, insertAfter, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_FRAMECHANGED)
+	})
+}
+
+// DetachChildView detaches childHWND from this window on the UI main thread.
+func (w *Window) DetachChildView(childHWND uintptr) error {
+	if childHWND == 0 {
+		return errors.New("windows: child HWND must not be zero")
+	}
+	if w.HWND() == 0 {
+		return ErrWindowClosed
+	}
+	return w.app.dispatchMainSync(func() {
+		_, _, _ = syswin32.ProcSetParent.Call(childHWND, 0)
+	})
+}
+
+// CompositionDevice returns the IDCompositionDevice* (as uintptr) if DirectComposition is active.
+func (w *Window) CompositionDevice() uintptr {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.dcompDevice == nil {
+		return 0
+	}
+	return uintptr(unsafe.Pointer(w.dcompDevice))
+}
+
+// CompositionRootVisual returns the root IDCompositionVisual* (as uintptr) if DirectComposition is active.
+func (w *Window) CompositionRootVisual() uintptr {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.dcompRootVisual == nil {
+		return 0
+	}
+	return uintptr(unsafe.Pointer(w.dcompRootVisual))
+}
+
+// CompositionWebViewVisual returns the WebView2 IDCompositionVisual* (as uintptr) if DirectComposition is active.
+func (w *Window) CompositionWebViewVisual() uintptr {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.dcompWebVisual == nil {
+		return 0
+	}
+	return uintptr(unsafe.Pointer(w.dcompWebVisual))
+}
+
+// AttachCompositionVisual inserts a caller-owned IDCompositionVisual* below or above
+// the WebView2 visual in this window's DirectComposition tree and commits the device.
+func (w *Window) AttachCompositionVisual(visual uintptr, zOrder core.NativeZOrder) error {
+	if visual == 0 {
+		return errors.New("windows: composition visual must not be zero")
+	}
+	return w.app.onMain(func() error {
+		if _, err := w.open(); err != nil {
+			return err
+		}
+		root := hold(w, &w.dcompRootVisual)
+		if root == nil {
+			return errCompositionInactive
+		}
+		defer root.Release()
+		dev := hold(w, &w.dcompDevice)
+		if dev == nil {
+			return errCompositionInactive
+		}
+		defer dev.Release()
+		wvVis := hold(w, &w.dcompWebVisual)
+		insertAbove := zOrder != core.NativeZOrderBelow
+		var ref uintptr
+		if wvVis != nil {
+			defer wvVis.Release()
+			ref = uintptr(unsafe.Pointer(wvVis))
+		}
+		if err := root.AddVisual(visual, insertAbove, ref); err != nil {
+			return err
+		}
+		return dev.Commit()
+	})
+}
+
+var errCompositionInactive = errors.New("windows: DirectComposition is not active on this window")
+
+// CommitComposition commits pending DirectComposition visual tree changes.
+func (w *Window) CommitComposition() error {
+	return w.app.onMain(func() error {
+		if _, err := w.open(); err != nil {
+			return err
+		}
+		dev := hold(w, &w.dcompDevice)
+		if dev == nil {
+			return errCompositionInactive
+		}
+		defer dev.Release()
+		return dev.Commit()
+	})
+}
+
+// Reload reloads the active document inside WebView2.
+func (w *Window) Reload() error {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	w.mu.Unlock()
+	return w.app.dispatchMainAsync(func() {
+		w.withWebView(func(wv *ICoreWebView2) {
+			if err := wv.Reload(); err != nil {
+				w.app.logger.Error("webview2_reload_failed", "window", w.id, "error", err.Error())
+			}
+		})
+	})
+}
+
+
+// Eval evaluates JavaScript inside the window's WebView2 instance on the main thread.
+// If WebView2 initialization is still in flight, Eval is queued and executed as soon as ready.
+func (w *Window) Eval(js string) error {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	if w.webView == nil {
+		w.pendingEvals = append(w.pendingEvals, js)
+		w.mu.Unlock()
+		return nil
+	}
+	w.mu.Unlock()
+
+	return w.app.dispatchMainAsync(func() {
+		w.withWebView(func(wv *ICoreWebView2) {
+			if err := wv.ExecuteScript(js); err != nil {
+				w.app.logger.Error("eval_script_failed", "window", w.id, "error", err.Error())
+			}
+		})
+	})
+}
+
+// LoadURL navigates the WebView2 instance to rawURL (supports gouri://, http://, https://, file://, about:).
+func (w *Window) LoadURL(rawURL string) error {
+	if rawURL == "" {
+		return errors.New("loadURL: empty URL")
+	}
+	if _, err := url.Parse(rawURL); err != nil {
+		return fmt.Errorf("loadURL: parse %q: %w", rawURL, err)
+	}
+
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	if w.webView == nil {
+		w.pendingURL = rawURL
+		w.hasPendingHTML = false
+		w.pendingHTML = ""
+		w.mu.Unlock()
+		return nil
+	}
+	w.mu.Unlock()
+
+	return w.app.dispatchMainAsync(func() {
+		w.withWebView(func(wv *ICoreWebView2) {
+			if err := wv.Navigate(rawURL); err != nil {
+				w.app.logger.Error("load_url_failed", "window", w.id, "url", rawURL, "error", err.Error())
+			}
+		})
+	})
+}
+
+// LoadHTML loads an inline HTML string into the WebView2 instance via NavigateToString.
+func (w *Window) LoadHTML(html, _ string) error {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	if w.webView == nil {
+		w.pendingHTML = html
+		w.hasPendingHTML = true
+		w.pendingURL = ""
+		w.mu.Unlock()
+		return nil
+	}
+	w.mu.Unlock()
+
+	return w.app.dispatchMainAsync(func() {
+		w.withWebView(func(wv *ICoreWebView2) {
+			if err := wv.NavigateToString(html); err != nil {
+				w.app.logger.Error("load_html_failed", "window", w.id, "error", err.Error())
+			}
+		})
+	})
 }
 
