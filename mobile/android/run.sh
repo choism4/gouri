@@ -36,3 +36,18 @@ for name in probe baseline; do
   adb logcat -d -v raw Probe:I '*:S' > results/$name.log
   adb shell am force-stop org.example.$name
 done
+
+# Separate process lifetime from the page comparison.
+adb logcat -c
+adb shell am start -W org.example.probe/.ExerciseActivity
+for attempt in {1..90}; do
+  adb logcat -d -v raw A1:I Probe:I '*:S' > results/recreation.log
+  if grep -qx released-ok results/recreation.log; then break; fi
+  sleep 1
+done
+adb logcat -d > results/recreation-system.log
+cat results/recreation.log
+grep -qx released-ok results/recreation.log
+test "$(grep -cx thread-ok results/recreation.log)" = 6
+test "$(grep -cx panic-ok results/recreation.log)" = 6
+test "$(grep -cx resume results/recreation.log)" = 5
