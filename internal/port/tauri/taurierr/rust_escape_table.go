@@ -4,7 +4,7 @@
 //
 // Ranges of non-ASCII Unicode scalar values escaped as \u{...} by Rust Debug for str.
 
-package tauri
+package taurierr
 
 var rustDebugEscapeRanges = [][2]rune{
 	{0x0080, 0x00a0}, {0x00ad, 0x00ad}, {0x0300, 0x036f},

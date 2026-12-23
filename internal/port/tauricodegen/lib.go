@@ -118,7 +118,7 @@ func GetConfig(path string, loader ConfigLoader) (Config, string, error) {
 	}
 
 	target := currentTarget()
-	if triple := os.Getenv("TAURI_ENV_TARGET_TRIPLE"); triple != "" {
+	if triple, ok := os.LookupEnv("TAURI_ENV_TARGET_TRIPLE"); ok {
 		target = acl.TargetFromTriple(triple)
 	}
 

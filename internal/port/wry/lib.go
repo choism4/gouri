@@ -1750,3 +1750,15 @@ type InitializationScript struct {
 	// into subframes when false.
 	ForMainFrameOnly bool
 }
+
+var _ WebViewExtAndroid = (*WebView)(nil)
+
+// Handle obtains the Android backend's JniHandle for this view. The backend
+// also binds the activity ID to its owning view so a recycled ID cannot
+// redirect work to a replacement. Other platforms have no Android handle.
+func (w *WebView) Handle() any {
+	if android, ok := w.webview.(WebViewExtAndroid); ok {
+		return android.Handle()
+	}
+	return nil
+}

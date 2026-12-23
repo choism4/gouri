@@ -415,3 +415,14 @@ func TestNestedResponseSelection(t *testing.T) {
 		t.Fatal("accepted overflow in consumed number")
 	}
 }
+
+func TestRecursivePointerResponse(t *testing.T) {
+	type Loop *Loop
+	var dst Loop
+	if err := NewInvokeResponseBodyJSON("null").DeserializeInto(&dst); err != nil || dst != nil {
+		t.Fatal(err)
+	}
+	if err := NewInvokeResponseBodyJSON("1").DeserializeInto(&dst); err == nil {
+		t.Fatal("expected error")
+	}
+}

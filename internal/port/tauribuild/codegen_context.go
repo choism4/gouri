@@ -136,7 +136,7 @@ func (c CodegenContext) tryBuild(deps Deps, res *BuildResult) (string, error) {
 	}
 
 	outDir, ok := env.LookupEnv("OUT_DIR")
-	if !ok {
+	if !ok || outDir == "" {
 		return "", errors.New("unable to find OUT_DIR during tauri-build")
 	}
 	writeRoot := deps.WriteRoot
@@ -170,18 +170,6 @@ func (r defaultCodegenRunner) GetConfig(cfgPath string) (tauriutils.Config, stri
 	if err != nil {
 		return tauriutils.Config{}, "", err
 	}
-	if r.deps.Env == nil {
-		loader := &tauriConfigLoader{
-			formats: r.deps.configFormats(),
-			codec:   codec,
-		}
-		_, parent, err := tauricodegen.GetConfig(cfgPath, loader)
-		if err != nil {
-			return tauriutils.Config{}, "", err
-		}
-		return loader.cfg, parent, nil
-	}
-
 	env := r.deps.env()
 	sys := hostRustSystem()
 	absPath := cfgPath
@@ -209,6 +197,9 @@ func (r defaultCodegenRunner) GetConfig(cfgPath string) (tauriutils.Config, stri
 		}
 		tauriutils.Merge(&doc, patch)
 	}
+	if err := resolveConfigVersionRelativeTo(&doc, parent); err != nil {
+		return tauriutils.Config{}, "", &tauricodegen.CodegenConfigError{Kind: tauricodegen.ErrConfigJSON, Err: err}
+	}
 	cfg, err := codec.DecodeConfig(doc)
 	if err != nil {
 		return tauriutils.Config{}, "", &tauricodegen.CodegenConfigError{Kind: tauricodegen.ErrConfigJSON, Err: err}
@@ -216,18 +207,90 @@ func (r defaultCodegenRunner) GetConfig(cfgPath string) (tauriutils.Config, stri
 	return cfg, parent, nil
 }
 
+// resolveConfigVersionRelativeTo resolves a relative `version` file reference
+// (e.g. "package.json") against parent without mutating process-wide cwd.
+// When parent/<ver> does not exist, it prevents decodeVersionString from
+// accidentally reading an unrelated file at the process cwd.
+func resolveConfigVersionRelativeTo(doc *any, parent string) error {
+	m, ok := (*doc).(map[string]any)
+	if !ok {
+		return nil
+	}
+	ver, ok := m["version"].(string)
+	if !ok || ver == "" {
+		return nil
+	}
+	sys := hostRustSystem()
+	if sys.IsAbsolute(ver) {
+		return nil
+	}
+	resolved := filepath.Join(parent, ver)
+	if pathExists(resolved) {
+		data, err := os.ReadFile(resolved)
+		if err != nil {
+			return fmt.Errorf("failed to read version JSON file: %s", ver)
+		}
+		parsed, err := serdejson.Parse(data)
+		if err != nil {
+			return fmt.Errorf("failed to read version JSON file: %s", ver)
+		}
+		obj, ok := serdejson.Generic(parsed).(map[string]any)
+		if !ok {
+			return fmt.Errorf("`tauri.conf.json > version` value is not a path to a JSON object")
+		}
+		vv, ok := obj["version"]
+		if !ok {
+			return fmt.Errorf("JSON must contain a `version` field")
+		}
+		vs, ok := vv.(string)
+		if !ok {
+			return fmt.Errorf("`%s > version` must be a string", ver)
+		}
+		m["version"] = vs
+		return nil
+	}
+	// If parent/<ver> is absent but process cwd happens to have <ver>,
+	// fail explicitly instead of silently reading the wrong project's file.
+	if pathExists(ver) {
+		return fmt.Errorf("`tauri.conf.json > version` must be a semver string")
+	}
+	return nil
+}
+
+func ensureCodegenAssetsWithinRoot(writeRoot, outDir string) error {
+	if _, err := ensureWithinRoot(writeRoot, outDir); err != nil {
+		return err
+	}
+	assetsDir := filepath.Join(outDir, tauricodegen.TargetPath)
+	if _, err := ensureWithinRoot(writeRoot, assetsDir); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(assetsDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	for _, de := range entries {
+		if _, err := ensureWithinRoot(writeRoot, filepath.Join(assetsDir, de.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (r defaultCodegenRunner) GenerateContext(in CodegenInput) (string, error) {
 	env := r.deps.env()
 	outDir, hasOutDir := env.LookupEnv("OUT_DIR")
-	if !hasOutDir || outDir == "" {
-		return "", &tauricodegen.EmbeddedAssetsError{Kind: tauricodegen.ErrOutDir}
-	}
-	writeRoot := r.deps.WriteRoot
-	if writeRoot == "" {
-		writeRoot = outDir
-	}
-	if _, err := ensureWithinRoot(writeRoot, outDir); err != nil {
-		return "", fmt.Errorf("`Codegen` output dir rejected: %w", err)
+	if hasOutDir && outDir != "" {
+		writeRoot := r.deps.WriteRoot
+		if writeRoot == "" {
+			writeRoot = outDir
+		}
+		if err := ensureCodegenAssetsWithinRoot(writeRoot, outDir); err != nil {
+			return "", fmt.Errorf("`Codegen` output dir rejected: %w", err)
+		}
 	}
 	codec, err := r.deps.requireJSON()
 	if err != nil {
@@ -269,7 +332,7 @@ func (r defaultCodegenRunner) GenerateContext(in CodegenInput) (string, error) {
 }
 
 func tauriTargetFromEnv(env Env, hostOS string) tauriutils.Target {
-	if triple, ok := env.LookupEnv("TAURI_ENV_TARGET_TRIPLE"); ok && triple != "" {
+	if triple, ok := env.LookupEnv("TAURI_ENV_TARGET_TRIPLE"); ok {
 		return tauriutils.TargetFromTriple(triple)
 	}
 	if hostOS == "" {
@@ -290,7 +353,7 @@ func tauriTargetFromEnv(env Env, hostOS string) tauriutils.Target {
 }
 
 func aclTargetFromEnv(env Env, hostOS string) acl.Target {
-	if triple, ok := env.LookupEnv("TAURI_ENV_TARGET_TRIPLE"); ok && triple != "" {
+	if triple, ok := env.LookupEnv("TAURI_ENV_TARGET_TRIPLE"); ok {
 		return acl.TargetFromTriple(triple)
 	}
 	if hostOS == "" {
@@ -308,44 +371,6 @@ func aclTargetFromEnv(env Env, hostOS string) acl.Target {
 	default:
 		return acl.TargetLinux
 	}
-}
-
-type tauriConfigLoader struct {
-	formats tauriutils.FormatOptions
-	codec   JSONCodec
-	cfg     tauriutils.Config
-}
-
-func (l *tauriConfigLoader) ReadFrom(target acl.Target, dir string) (map[string]any, error) {
-	ut := tauriutils.TargetLinux
-	switch target {
-	case acl.TargetMacOS:
-		ut = tauriutils.TargetMacOS
-	case acl.TargetWindows:
-		ut = tauriutils.TargetWindows
-	case acl.TargetIOS:
-		ut = tauriutils.TargetIos
-	case acl.TargetAndroid:
-		ut = tauriutils.TargetAndroid
-	}
-	raw, _, err := tauriutils.ReadFromWithFormats(ut, dir, l.formats)
-	if err != nil {
-		return nil, err
-	}
-	m, ok := serdejson.Generic(raw).(map[string]any)
-	if !ok {
-		return nil, errors.New("config root must be a JSON object")
-	}
-	return m, nil
-}
-
-func (l *tauriConfigLoader) DecodeConfig(raw map[string]any) (tauricodegen.Config, error) {
-	cfg, err := l.codec.DecodeConfig(raw)
-	if err != nil {
-		return nil, err
-	}
-	l.cfg = cfg
-	return tauriConfigAdapter{cfg: cfg}, nil
 }
 
 type tauriConfigAdapter struct {
@@ -391,6 +416,10 @@ func (a tauriConfigAdapter) BuildFrontendDist() (*tauricodegen.FrontendDist, boo
 		out.Kind = tauricodegen.FrontendDistDirectory
 	case tauriutils.FrontendDistFiles:
 		out.Kind = tauricodegen.FrontendDistFiles
+	default:
+		// Preserve unknown variant so tauricodegen.GenerateContext rejects it
+		// instead of silently defaulting to FrontendDistURL (0).
+		out.Kind = tauricodegen.FrontendDistKind(^uint8(0))
 	}
 	return out, true
 }

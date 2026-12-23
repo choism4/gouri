@@ -1,42 +1,42 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-53	macos,windows,linux,ios,android	fn	set_csp	84d488070837	unreviewed				
-110	macos,windows,linux,ios,android	fn	replace_with_callback	0063e648c77d	unreviewed				
-126	macos,windows,linux,ios,android	fn	replace_csp_nonce	79ae384d48f6	unreviewed				
-168	macos,windows,linux,ios,android	method	Asset::bytes	9cf0fc7f4b5a	unreviewed				
-173	macos,windows,linux,ios,android	method	Asset::mime_type	81f5ea12dea3	unreviewed				
-178	macos,windows,linux,ios,android	method	Asset::csp_header	6ad1d9fcdba9	unreviewed				
-224	macos,windows,linux,ios,android	impl	<AppManager as fmt::Debug>	7d52796a4e79	unreviewed				
-225	macos,windows,linux,ios,android	method	<AppManager as fmt::Debug>::fmt	86a7b3afba7c	unreviewed				
-252	macos,windows,linux,ios,android	method	AppManager::with_handlers	42ef486ff5a2	unreviewed				
-336	macos,windows,linux,ios,android	method	AppManager::tauri_protocol_url	0cbb4e572cc0	unreviewed				
-345	macos,windows,linux,ios,android	method	AppManager::get_app_url	bbb775998699	unreviewed				
-361	macos,windows,linux,ios,android	method	AppManager::csp	43cb0ba7d557	unreviewed				
-375	macos,windows,linux,ios,android	method	AppManager::get_asset	ac7803381afb	unreviewed				
-454	macos,windows,linux,ios,android	method	AppManager::listeners	ac5b60b533d6	unreviewed				
-458	macos,windows,linux,ios,android	method	AppManager::run_invoke_handler	63bf9aa070d5	unreviewed				
-465	macos,windows,linux,ios,android	method	AppManager::run_plugin_invoke_handler	04ca0f5c9fa0	unreviewed				
-473	macos,windows,linux,ios,android	method	AppManager::initialize_plugins	5c95c70cbde9	unreviewed				
-481	macos,windows,linux,ios,android	method	AppManager::config	56dddf14d395	unreviewed				
-486	macos,windows,linux,ios,android	method	AppManager::config_parent	1d5f5144ac11	unreviewed				
-490	macos,windows,linux,ios,android	method	AppManager::package_info	668254f5751f	unreviewed				
-496	macos,windows,linux,ios,android	method	AppManager::listen	921ced2f4cd6	unreviewed				
-507	macos,windows,linux,ios,android	method	AppManager::once	e04b37193df9	unreviewed				
-516	macos,windows,linux,ios,android	method	AppManager::unlisten	257de65744a7	unreviewed				
-524	macos,windows,linux,ios,android	method	AppManager::emit	67019f3170c8	unreviewed				
-556	macos,windows,linux,ios,android	method	AppManager::emit_filter	8407b1d062c5	unreviewed				
-594	macos,windows,linux,ios,android	method	AppManager::emit_to	0860f089921a	unreviewed				
-606	macos,windows,linux,ios,android	fn	AppManager::emit_to::filter_target	61ab175c14df	unreviewed				
-642	macos,windows,linux,ios,android	method	AppManager::get_window	a890df6b2279	unreviewed				
-646	macos,windows,linux,ios,android	method	AppManager::get_focused_window	80f118923062	unreviewed				
-655	macos,windows,linux,ios,android	method	AppManager::on_window_close	b5340b05efe6	unreviewed				
-672	macos,windows,linux	method	AppManager::on_webview_close	5758eb85de73	unreviewed				
-681	macos,windows,linux,ios,android	method	AppManager::windows	900f8043fe6a	unreviewed				
-685	macos,windows,linux,ios,android	method	AppManager::get_webview	e59499c8b82b	unreviewed				
-689	macos,windows,linux,ios,android	method	AppManager::webviews	671590c10e12	unreviewed				
-693	macos,windows,linux,ios,android	method	AppManager::resources_table	f408dfe99a37	unreviewed				
-700	macos,windows,linux,ios,android	method	AppManager::invoke_key	e637c3a81fa8	unreviewed				
-707	macos,windows,linux	method	AppManager::remove_menu_from_stash_by_id	410bd1f663e1	unreviewed				
-726	macos,windows,linux,ios,android	test	tests::string_replace_with_callback	6d100aafe473	unreviewed				
-774	macos,windows,linux,ios,android	test	test::check_get_url	f186eafdb42c	unreviewed				
-906	macos,windows,linux,ios,android	test	test::emit	45cf52c23c9c	unreviewed				
-951	macos,windows,linux,ios,android	test	test::emit_to	331574f32ccc	unreviewed				
+53	macos,windows,linux,ios,android	fn	set_csp	84d488070837	translated	unit		internal/port/tauri/manager_mod.go#AppManager.setCSP	Internal only. Pending independent review and runtime integration.
+110	macos,windows,linux,ios,android	fn	replace_with_callback	0063e648c77d	translated	unit		internal/port/tauri/manager_mod.go#replaceWithCallback	Fresh replacement per non-overlapping match, including UTF-8 boundaries for the empty pattern.
+126	macos,windows,linux,ios,android	fn	replace_csp_nonce	79ae384d48f6	translated	unit		internal/port/tauri/manager_mod.go#AppManager.setCSP	Internal only. Pending independent review and runtime integration.
+168	macos,windows,linux,ios,android	method	Asset::bytes	9cf0fc7f4b5a	translated	unit		internal/port/tauri/manager_mod.go#AppManager.GetAsset	Internal only. Pending independent review and runtime integration.
+173	macos,windows,linux,ios,android	method	Asset::mime_type	81f5ea12dea3	translated	unit		internal/port/tauri/manager_mod.go#AppManager.GetAsset	Internal only. Pending independent review and runtime integration.
+178	macos,windows,linux,ios,android	method	Asset::csp_header	6ad1d9fcdba9	translated	unit		internal/port/tauri/manager_mod.go#AppManager.GetAsset	Internal only. Pending independent review and runtime integration.
+224	macos,windows,linux,ios,android	impl	<AppManager as fmt::Debug>	7d52796a4e79	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
+225	macos,windows,linux,ios,android	method	<AppManager as fmt::Debug>::fmt	86a7b3afba7c	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
+252	macos,windows,linux,ios,android	method	AppManager::with_handlers	42ef486ff5a2	translated	unit		internal/port/tauri/manager_mod.go#newAppManager	TestApplicationConstructors checks generation of a new isolation key per manager.
+336	macos,windows,linux,ios,android	method	AppManager::tauri_protocol_url	0cbb4e572cc0	translated	read		internal/port/tauri/manager_mod.go#AppManager.AppURL	Internal only. Pending independent review and runtime integration.
+345	macos,windows,linux,ios,android	method	AppManager::get_app_url	bbb775998699	translated	read		internal/port/tauri/manager_mod.go#AppManager.AppURL	Internal only. Pending independent review and runtime integration.
+361	macos,windows,linux,ios,android	method	AppManager::csp	43cb0ba7d557	translated	unit		internal/port/tauri/manager_mod.go#AppManager.GetAsset	Internal only. Pending independent review and runtime integration.
+375	macos,windows,linux,ios,android	method	AppManager::get_asset	ac7803381afb	translated	unit		internal/port/tauri/manager_mod.go#AppManager.GetAsset	Internal only. Pending independent review and runtime integration.
+454	macos,windows,linux,ios,android	method	AppManager::listeners	ac5b60b533d6	translated	read		internal/port/tauri/lib.go#managerRef.Listen	Internal only. Pending independent review and runtime integration.
+458	macos,windows,linux,ios,android	method	AppManager::run_invoke_handler	63bf9aa070d5	translated	read		internal/port/tauri/manager_mod.go#AppManager.RunInvokeHandler	Internal only. Pending independent review and runtime integration.
+465	macos,windows,linux,ios,android	method	AppManager::run_plugin_invoke_handler	04ca0f5c9fa0	translated	read		internal/port/tauri/manager_mod.go#AppManager.ExtendAPI	Internal only. Pending independent review and runtime integration.
+473	macos,windows,linux,ios,android	method	AppManager::initialize_plugins	5c95c70cbde9	translated	read		internal/port/tauri/app.go#Builder.Build	Internal setup sequence. Native event routing and command factories depend on adjacent slices.
+481	macos,windows,linux,ios,android	method	AppManager::config	56dddf14d395	translated	read		internal/port/tauri/lib.go#managerRef.Config	Internal only. Pending independent review and runtime integration.
+486	macos,windows,linux,ios,android	method	AppManager::config_parent	1d5f5144ac11	translated	read		internal/port/tauri/lib.go#AppManager.ConfigParent	Internal only. Pending independent review and runtime integration.
+490	macos,windows,linux,ios,android	method	AppManager::package_info	668254f5751f	translated	read		internal/port/tauri/lib.go#managerRef.PackageInfo	Internal only. Pending independent review and runtime integration.
+496	macos,windows,linux,ios,android	method	AppManager::listen	921ced2f4cd6	translated	read		internal/port/tauri/lib.go#managerRef.Listen	Internal only. Pending independent review and runtime integration.
+507	macos,windows,linux,ios,android	method	AppManager::once	e04b37193df9	translated	read		internal/port/tauri/lib.go#managerRef.Once	Internal only. Pending independent review and runtime integration.
+516	macos,windows,linux,ios,android	method	AppManager::unlisten	257de65744a7	translated	read		internal/port/tauri/lib.go#managerRef.Unlisten	Internal only. Pending independent review and runtime integration.
+524	macos,windows,linux,ios,android	method	AppManager::emit	67019f3170c8	translated	unit		internal/port/tauri/manager_mod.go#AppManager.emit	Internal only. Pending independent review and runtime integration.
+556	macos,windows,linux,ios,android	method	AppManager::emit_filter	8407b1d062c5	translated	unit		internal/port/tauri/manager_mod.go#AppManager.emit	Internal only. Pending independent review and runtime integration.
+594	macos,windows,linux,ios,android	method	AppManager::emit_to	0860f089921a	translated	read		internal/port/tauri/lib.go#managerRef.EmitTo	Internal only. Pending independent review and runtime integration.
+606	macos,windows,linux,ios,android	fn	AppManager::emit_to::filter_target	61ab175c14df	translated	read		internal/port/tauri/lib.go#targetFilter	Internal only. Pending independent review and runtime integration.
+642	macos,windows,linux,ios,android	method	AppManager::get_window	a890df6b2279	translated	read		internal/port/tauri/manager_mod.go#AppManager.GetWindow	Internal only. Pending independent review and runtime integration.
+646	macos,windows,linux,ios,android	method	AppManager::get_focused_window	80f118923062	translated	read		internal/port/tauri/lib.go#managerRef.GetFocusedWindow	Internal only. Pending independent review and runtime integration.
+655	macos,windows,linux,ios,android	method	AppManager::on_window_close	b5340b05efe6	translated	unit		internal/port/tauri/manager_mod.go#AppManager.OnWindowClose	Detach before callbacks and release the window table after Destroyed listeners and handlers. CloseAll models dropping owned resources in Go. See TestDestroyOrder.
+672	macos,windows,linux	method	AppManager::on_webview_close	5758eb85de73	translated	unit		internal/port/tauri/manager_mod.go#AppManager.OnWebviewClose	Explicit resource close replaces dropping the Rust owners. No public caller yet.
+681	macos,windows,linux,ios,android	method	AppManager::windows	900f8043fe6a	translated	read		internal/port/tauri/manager_mod.go#AppManager.Windows	Internal only. Pending independent review and runtime integration.
+685	macos,windows,linux,ios,android	method	AppManager::get_webview	e59499c8b82b	translated	read		internal/port/tauri/manager_mod.go#AppManager.GetWebview	Internal only. Pending independent review and runtime integration.
+689	macos,windows,linux,ios,android	method	AppManager::webviews	671590c10e12	translated	read		internal/port/tauri/manager_mod.go#AppManager.Webviews	Internal only. Pending independent review and runtime integration.
+693	macos,windows,linux,ios,android	method	AppManager::resources_table	f408dfe99a37	translated	read		internal/port/tauri/lib.go#managerRef.ResourcesTable	Internal only. Pending independent review and runtime integration.
+700	macos,windows,linux,ios,android	method	AppManager::invoke_key	e637c3a81fa8	translated	read		internal/port/tauri/manager_mod.go#AppManager.InvokeKey	Internal only. Pending independent review and runtime integration.
+707	macos,windows,linux	method	AppManager::remove_menu_from_stash_by_id	410bd1f663e1	translated	read		internal/port/tauri/manager_menu.go#AppManager.RemoveMenuFromStashByID	Internal only. Pending independent review and runtime integration.
+726	macos,windows,linux,ios,android	test	tests::string_replace_with_callback	6d100aafe473	translated	unit		internal/port/tauri/manager_mod_test.go#TestStringReplaceWithCallback	Headless port of the upstream assertions. Window construction uses test dispatchers.
+774	macos,windows,linux,ios,android	test	test::check_get_url	f186eafdb42c	translated	unit		internal/port/tauri/manager_mod_test.go#TestCheckGetURL	Headless port of the upstream assertions. Window construction uses test dispatchers.
+906	macos,windows,linux,ios,android	test	test::emit	45cf52c23c9c	translated	unit		internal/port/tauri/manager_mod_test.go#TestManagerEmit	Headless port of the upstream assertions. Window construction uses test dispatchers.
+951	macos,windows,linux,ios,android	test	test::emit_to	331574f32ccc	translated	unit		internal/port/tauri/manager_mod_test.go#TestManagerEmitTo	Headless port of the upstream assertions. Window construction uses test dispatchers.
