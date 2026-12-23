@@ -122,9 +122,9 @@ func LinuxOpenFileWith(runner util.Runner, envLookup func(string) (string, bool)
 	return err
 }
 
-// LinuxCommandPath mirrors src/os/linux/mod.rs::command_path without shell quoting.
+// LinuxCommandPath mirrors src/os/linux/mod.rs::command_path without shell interpolation.
 func LinuxCommandPath(runner util.Runner, name string) (util.CommandOutput, error) {
-	return util.RunCommand(runner, util.Command{Program: "which", Args: []string{name}})
+	return util.RunCommand(runner, util.Command{Program: "sh", Args: []string{"-c", `command -v "$1"`, "sh", name}})
 }
 
 // LinuxCodeCommand mirrors src/os/linux/mod.rs::code_command.

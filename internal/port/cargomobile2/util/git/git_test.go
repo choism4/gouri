@@ -71,7 +71,7 @@ func TestEnsureLFSPresent(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []util.Command{
-		{Program: "which", Args: []string{"git-lfs"}},
+		{Program: "sh", Args: []string{"-c", `command -v "$1"`, "sh", "git-lfs"}},
 		{Program: "git", Args: []string{"lfs", "install"}, InheritStdio: true},
 	}
 	if !reflect.DeepEqual(rOK.calls, want) {
@@ -185,7 +185,7 @@ func TestGitTrimUnicodeSubmoduleAndAbsPath(t *testing.T) {
 	if err := sLFS.Init(New(subRoot, rInit), nil, "linux"); err != nil {
 		t.Fatal(err)
 	}
-	if len(rInit.calls) != 2 || rInit.calls[0].Program != "which" || rInit.calls[1].Program != "git" {
+	if len(rInit.calls) != 2 || rInit.calls[0].Program != "sh" || rInit.calls[1].Program != "git" {
 		t.Fatalf("initialized LFS submodule calls = %+v", rInit.calls)
 	}
 	// In index but not initialized runs submodule update --init --recursive.

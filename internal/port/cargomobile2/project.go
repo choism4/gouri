@@ -7,6 +7,7 @@ package cargomobile2
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/bicycle"
 	"github.com/choism4/gouri/internal/port/cargomobile2/templating"
@@ -77,6 +78,7 @@ func GenProject(
 		return &ProjectError{Kind: ProjectErrTemplatePackResolve, Err: err}
 	}
 	for _, p := range chain {
+		slog.Info("Generating base project...", "src", p, "dest", rootDir)
 		if err := bike.FilterAndProcess(p, rootDir, nil, filter.Allow); err != nil {
 			return &ProjectError{Kind: ProjectErrProcessing, Src: p, Dest: rootDir, Err: err}
 		}
