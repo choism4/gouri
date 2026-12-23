@@ -365,11 +365,38 @@ func newAndroidFixture(t *testing.T) (Type, *Wry, *fixtureLooper, *uiFrame, *jni
 	return factory, app.(*Wry), l, ui, pipe
 }
 
+// Android Window.Close itself is a no-op. Observe its invocation while
+// unwinding before the runtime has transferred ownership to its store.
+type observedAndroidSystem struct {
+	System
+	drops int
+}
+
+func (s *observedAndroidSystem) Windows() tao.PlatformWindowBackend { return s }
+func (s *observedAndroidSystem) NewWindow(target tao.PlatformEventLoopWindowTarget, attrs tao.WindowAttributes, platform tao.PlatformSpecificWindowBuilderAttributes) (tao.PlatformWindow, error) {
+	window, err := s.System.Windows().NewWindow(target, attrs, platform)
+	if err != nil {
+		return nil, err
+	}
+	return &observedAndroidWindow{window, s}, nil
+}
+
+type observedAndroidWindow struct {
+	tao.PlatformWindow
+	owner *observedAndroidSystem
+}
+
+func (w *observedAndroidWindow) Close() { w.owner.drops++; w.PlatformWindow.Close() }
+
 func TestAndroidWindowCreationInterrupted(t *testing.T) {
 	guitest.Headless(t, "fake activity and JNI pipe, no native calls")
 	for _, reason := range []string{"close", "close with webview", "panic with webview"} {
 		t.Run(reason, func(t *testing.T) {
 			factory, app, l, ui, pipe := newAndroidFixture(t)
+			observed := &observedAndroidSystem{System: app.context.system}
+			if reason == "panic with webview" {
+				app.context.system = observed
+			}
 			pending, err := rt.NewPendingWindow(factory.NewWindowBuilder(), "main")
 			if err != nil {
 				t.Fatal(err)
@@ -399,6 +426,9 @@ func TestAndroidWindowCreationInterrupted(t *testing.T) {
 			}()
 			if !hit || (reason == "panic with webview" && caught != "hook") || (reason != "panic with webview" && (caught != nil || err != nil)) {
 				t.Errorf("hook=%v panic=%v error=%v", hit, caught, err)
+			}
+			if reason == "panic with webview" && observed.drops != 1 {
+				t.Error("window drops on unwind", observed.drops)
 			}
 			// WindowIDMap keeps historical IDs. The live store owns windows.
 			if len(app.context.mainThread.windows.ids()) != 0 {
