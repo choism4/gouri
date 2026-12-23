@@ -1,0 +1,18 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+40	macos	method	LiquidGlassOptions::new	c7fb8399fd3b	not-applicable	read			Go callers initialize LiquidGlassOptions struct literal directly.
+51	macos	method	LiquidGlassOptions::tint_color	508fa44da361	not-applicable	read			Go struct field LiquidGlassOptions.TintColor.
+56	macos	method	LiquidGlassOptions::radius	cfe1984128db	not-applicable	read			Go struct field LiquidGlassOptions.Radius.
+61	macos	method	LiquidGlassOptions::opaque	ca2c62273e47	not-applicable	read			Go struct field LiquidGlassOptions.Opaque.
+78	macos	method	LiquidGlassOptions::interactive	157d28eb9cff	not-applicable	read			Go struct field LiquidGlassOptions.Interactive.
+83	macos	method	LiquidGlassOptions::content_view	b3bc4fb85483	not-applicable	read			Go struct field LiquidGlassOptions.ContentView.
+89	macos	impl	<LiquidGlassOptions as Default>	1721bd2290cf	not-applicable	read			Impl header.
+90	macos	method	<LiquidGlassOptions as Default>::default	c57c9b81f97c	translated	unit		internal/port/windowvibrancy/macos_liquid_glass.go#DefaultLiquidGlassOptions	Not wired into the runtime or checked by another reviewer yet.
+95	macos	fn	apply_liquid_glass	058fa4cadc21	translated	unit		internal/port/windowvibrancy/macos_liquid_glass.go#ApplyLiquidGlassMacOS	Not wired into the runtime or checked by another reviewer yet.
+165	macos	fn	clear_liquid_glass	973087092086	translated	unit		internal/port/windowvibrancy/macos_liquid_glass.go#ClearLiquidGlassMacOS	Not wired into the runtime or checked by another reviewer yet.
+183	macos	fn	apply_corner_radius_layer	233ec70f97dc	translated	unit		internal/port/windowvibrancy/macos_liquid_glass.go#applyCornerRadiusLayer	Not wired into the runtime or checked by another reviewer yet.
+200	macos	fn	move_primary_content_view	f3811d1eba58	translated	unit		internal/port/windowvibrancy/macos_liquid_glass.go#movePrimaryContentView	Not wired into the runtime or checked by another reviewer yet.
+240	macos	fn	restore_primary_content_view	bdf666978759	translated	unit		internal/port/windowvibrancy/macos_liquid_glass.go#restorePrimaryContentView	Not wired into the runtime or checked by another reviewer yet.
+270	macos	fn	create_background_box	fec7024106a1	not-applicable	read			Abstracted by MacOSLiquidGlassSys.CreateBackgroundBox.
+290	macos	fn	associate_background_view	70fa0c05f4f4	not-applicable	read			Abstracted by MacOSLiquidGlassSys.SetAssociatedObject with BackgroundViewKey.
+303	macos	fn	get_associated_background_view	74c843da0832	not-applicable	read			Abstracted by MacOSLiquidGlassSys.GetAssociatedObject with BackgroundViewKey.
+315	macos	fn	clear_associated_background	d27a281b95cd	not-applicable	read			Abstracted by MacOSLiquidGlassSys.SetAssociatedObject(nil).
