@@ -1,14 +1,13 @@
 //go:build linux && !android
 
-// Real purego bindings for libunity (taskbar.go) and GDK display/monitor/seat/
-// device functions (monitor.go, util.go). Kept in separate sync.Once loaders
+// Real purego bindings for libunity (taskbar.go) and GDK monitor
+// functions (monitor.go). Kept in separate sync.Once loaders
 // from gdk_sys_linux.go so a missing library or symbol never disables
 // unrelated keyboard/icon calls.
 //
 // Ownership:
 // - gdk_display_get_default, gdk_display_get_monitor,
-//   gdk_display_get_primary_monitor, gdk_display_get_monitor_at_point,
-//   gdk_display_get_default_seat, gdk_seat_get_pointer, and
+//   gdk_display_get_primary_monitor, gdk_display_get_monitor_at_point, and
 //   gdk_monitor_get_model return borrowed pointers owned by GDK; never freed.
 // - unity_inspector_get_default is borrowed. The launcher entry transfers full.
 //   Use unity.h void setters and 32-bit gboolean, correcting tao's declarations.
@@ -35,9 +34,6 @@ type gdkDisplayBindings struct {
 	monitorGetModel          func(monitor uintptr) *byte
 	monitorGetGeometry       func(monitor uintptr, rect *GdkRectangle)
 	monitorGetScaleFactor    func(monitor uintptr) int32
-	displayGetDefaultSeat    func(display uintptr) uintptr
-	seatGetPointer           func(seat uintptr) uintptr
-	deviceGetPositionDouble  func(device uintptr, screen *uintptr, x, y *float64)
 }
 
 var (
@@ -68,9 +64,6 @@ func loadGDKDisplayLib() (*gdkDisplayBindings, error) {
 			{&b.monitorGetModel, "gdk_monitor_get_model"},
 			{&b.monitorGetGeometry, "gdk_monitor_get_geometry"},
 			{&b.monitorGetScaleFactor, "gdk_monitor_get_scale_factor"},
-			{&b.displayGetDefaultSeat, "gdk_display_get_default_seat"},
-			{&b.seatGetPointer, "gdk_seat_get_pointer"},
-			{&b.deviceGetPositionDouble, "gdk_device_get_position_double"},
 		}
 		for _, s := range syms {
 			if err := registerSym(s.fn, h, lib, s.name); err != nil {

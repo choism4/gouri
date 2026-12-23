@@ -132,6 +132,7 @@ func (t *TaskbarIndicator) isUnityRunning() bool {
 }
 
 // Update mirrors TaskbarIndicator::update.
+// Call Update on the GTK thread.
 func (t *TaskbarIndicator) Update(progress tao.ProgressBarState) {
 	if t == nil || t.indicatorOwner == nil || t.closed {
 		return
@@ -167,6 +168,7 @@ func (t *TaskbarIndicator) Update(progress tao.ProgressBarState) {
 }
 
 // UpdateCount mirrors TaskbarIndicator::update_count.
+// Call UpdateCount on the GTK thread.
 func (t *TaskbarIndicator) UpdateCount(count *int64, desktopFilename *string) {
 	if t == nil || t.indicatorOwner == nil || t.closed {
 		return

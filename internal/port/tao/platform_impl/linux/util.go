@@ -49,6 +49,7 @@ type GDKGeometry struct {
 }
 
 // GdkUtilSys abstracts GDK display/seat/pointer/group calls for cursor_position.
+// This package has no cursor position transport yet. Callers must supply one.
 type GdkUtilSys interface {
 	// GdkDisplayGetDefault returns a borrowed GdkDisplay* (0 when absent).
 	GdkDisplayGetDefault() uintptr
@@ -85,6 +86,7 @@ var ErrCursorUnavailable = errors.New("util: cursor position unavailable")
 
 // CursorPosition mirrors util::cursor_position.
 // On Wayland it returns (0, 0) without querying GDK.
+// Call CursorPosition on the GTK thread.
 func CursorPosition(isWayland bool, sys GdkUtilSys) (dpi.PhysicalPositionF64, error) {
 	if isWayland {
 		return dpi.PhysicalPositionF64{X: 0, Y: 0}, nil
@@ -175,6 +177,7 @@ func NewWindowMaximizeProcess(window GtkWindowUtil, resizable bool) *WindowMaxim
 }
 
 // NextStep mirrors WindowMaximizeProcess::next_step.
+// Call NextStep on the GTK thread, and Close there even after Break.
 func (p *WindowMaximizeProcess) NextStep() ControlFlow {
 	if p == nil || p.maximizeOwner == nil || p.window == nil {
 		return ControlFlowBreak

@@ -61,6 +61,7 @@ var ErrMonitorNotFound = errors.New("monitor: monitor index out of range")
 var ErrVideoModeUnsupported = errors.New("VideoMode is unsupported on Linux.")
 
 // MonitorHandle mirrors tao::platform_impl::linux::monitor::MonitorHandle.
+// Creation, enumeration and all methods including getters require the GTK thread.
 type MonitorHandle struct{ *monitorOwner }
 
 func retainMonitor(sys GdkDisplaySys, mon uintptr) *MonitorHandle {

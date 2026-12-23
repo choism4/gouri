@@ -149,6 +149,7 @@ type fakeMon struct {
 }
 
 type fakeDispSys struct {
+	onUnref  func(uintptr)
 	refs     int
 	display  uintptr
 	primary  uintptr
@@ -407,6 +408,7 @@ func TestUtilCursorConstraintsAndMaximize(t *testing.T) {
 // --- taskbar.go tests ---
 
 type fakeUnity struct {
+	onUnref     func(uintptr)
 	refs        int
 	inspector   uintptr
 	running     bool
@@ -516,8 +518,25 @@ func (b *fakeDBus) Process(time.Duration) error {
 func (b *fakeDBus) Close() error { b.closed++; return nil }
 
 func TestPortalDBusNamesSignalsAndClose(t *testing.T) {
-	if _, err := PortalTheme(nil); !errors.Is(err, ErrNoDBusSession) {
+	if _, err := PortalTheme(nil); !errors.Is(err, ErrNoDBusTransport) || !strings.Contains(err.Error(), "D-Bus transport") {
 		t.Fatalf("nil opener err = %v", err)
+	}
+	if _, err := ReceiveThemeChanged(nil, nil, nil); !errors.Is(err, ErrNoDBusTransport) {
+		t.Fatal(err)
+	}
+	empty := func() (DBusSessionConn, error) { return nil, nil }
+	if _, err := PortalTheme(empty); !errors.Is(err, ErrNoDBusSession) {
+		t.Fatal(err)
+	}
+	if _, err := ReceiveThemeChanged(empty, func(func()) {}, func(tao.Theme) bool { return true }); !errors.Is(err, ErrNoDBusSession) {
+		t.Fatal(err)
+	}
+	if _, err := ReceiveThemeChanged(empty, nil, func(tao.Theme) bool { return true }); err == nil || !strings.Contains(err.Error(), "dispatcher") {
+		t.Fatal(err)
+	}
+	light := &fakeDBus{val: 2}
+	if th, err := PortalTheme(func() (DBusSessionConn, error) { return light, nil }); err != nil || th != tao.ThemeLight || light.closed != 1 {
+		t.Fatal(th, err, light.closed)
 	}
 	bus := &fakeDBus{val: 1}
 	th, err := PortalTheme(func() (DBusSessionConn, error) { return bus, nil })
@@ -677,6 +696,9 @@ func (d *fakeDispSys) Ref(ptr uintptr) {
 	d.refs++
 }
 func (d *fakeDispSys) Unref(ptr uintptr) {
+	if d.onUnref != nil {
+		d.onUnref(ptr)
+	}
 	if _, ok := d.retained[ptr]; !ok {
 		panic("wrong monitor")
 	}
@@ -686,6 +708,9 @@ func (d *fakeDispSys) Unref(ptr uintptr) {
 	}
 }
 func (u *fakeUnity) Unref(p uintptr) {
+	if u.onUnref != nil {
+		u.onUnref(p)
+	}
 	if p != u.entry {
 		panic("wrong entry")
 	}
@@ -731,6 +756,20 @@ func TestOwnedGTKHandles(t *testing.T) {
 	if u.lastID != "" || u.refs != 1 {
 		t.Fatal("wrong entry")
 	}
+	for n := 0; n < 4; n++ {
+		ti.Update(tao.ProgressBarState{DesktopFilename: &id})
+		aliasTI.UpdateCount(nil, &id)
+		if u.refs != 1 {
+			t.Fatalf("reacquired cached entry: %d references", u.refs)
+		}
+	}
+	u.onUnref = func(entry uintptr) {
+		if !ti.closed || ti.unityEntry != 0 {
+			t.Fatal("indicator still live during unref")
+		}
+		ti.UpdateCount(nil, &id)
+		ti.Close()
+	}
 	aliasTI.Close()
 	ti.UpdateCount(nil, &id)
 	ti.Close()
@@ -757,5 +796,30 @@ func TestPortalBreak(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatal(calls)
+	}
+}
+
+// GDK can choose the second of two mirrored monitors. Tao matches the first
+// rectangle in display order and retains exactly that monitor.
+type mirroredDisplay struct{ *fakeDispSys }
+
+func (*mirroredDisplay) GdkDisplayGetMonitorAtPoint(uintptr, int32, int32) uintptr { return 22 }
+func TestFromPointOwnership(t *testing.T) {
+	d := &mirroredDisplay{&fakeDispSys{mons: []fakeMon{{ptr: 11}, {ptr: 22}}}}
+	h := FromPoint(d, 1, 0, 0)
+	if h == nil || h.Ptr() != 11 || d.refs != 1 {
+		t.Fatal(h, d.refs)
+	}
+	alias := *h
+	d.onUnref = func(ptr uintptr) {
+		if ptr != 11 || alias.Ptr() != 0 || alias.Clone() != nil {
+			t.Fatal("handle still live during unref")
+		}
+		alias.Close()
+	}
+	h.Close()
+	alias.Close()
+	if d.refs != 0 {
+		t.Fatal("leaked monitor", d.refs)
 	}
 }

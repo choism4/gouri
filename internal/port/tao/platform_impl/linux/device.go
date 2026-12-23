@@ -32,6 +32,9 @@ type RawXEvent struct {
 }
 
 // XInputDeviceSys abstracts the Xlib + XInput2 calls used by device.rs.
+// This package has no XInput device transport yet. Callers must supply one
+// that keeps the native event through filtering and cookie release. RawXEvent
+// alone cannot be passed to XFilterEvent or XGetEventData.
 type XInputDeviceSys interface {
 	// OpenXlib opens libX11.so.6 (error names library/symbol if missing).
 	OpenXlib() error
@@ -61,7 +64,8 @@ var ErrXOpenDisplayFailed = errors.New("device: XOpenDisplay failed")
 // SpawnDeviceThread mirrors device::spawn.
 // Unlike upstream, missing Xlib/XInput2 or a null display returns an error
 // instead of panicking on unwrap(). The goroutine exits cleanly when send
-// returns false (receiver closed), done is closed, or XNextEvent ends.
+// returns false or XNextEvent ends. The returned channel signals completion.
+// It cannot interrupt a blocked XNextEvent.
 func SpawnDeviceThread(sys XInputDeviceSys, send func(tao.DeviceEvent) bool) (<-chan struct{}, error) {
 	if sys == nil {
 		return nil, errors.New("device: XInputDeviceSys is nil")

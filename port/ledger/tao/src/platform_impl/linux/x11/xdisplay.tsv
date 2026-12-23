@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 31	linux	impl	<XConnection as Send>	2eece8e00908	not-applicable	read			Rust marker trait.
 32	linux	impl	<XConnection as Sync>	4c92d682ec9f	not-applicable	read			Rust marker trait.
-38	linux	method	XConnection::new	3630c502eaa9	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#NewXConnection	Require complete x11-dl 2.21.0 symbol tables except optional RandR 1.5. Cache successful opens. One global trampoline with replaceable handler and lifetime gate.
+38	linux	method	XConnection::new	3630c502eaa9	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#NewXConnection	Require complete x11-dl 2.21.0 symbol tables except optional RandR 1.5. Cache successful opens. One global trampoline. The latest process handler survives failed opens and display closure.
 80	linux	method	XConnection::check_errors	a640e982aeb3	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#XConnection.CheckErrors	Not wired into the runtime or checked by another reviewer yet.
 91	linux	method	XConnection::ignore_error	338907811be7	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#XConnection.IgnoreError	Not wired into the runtime or checked by another reviewer yet.
 96	linux	impl	<XConnection as fmt::Debug>	102c1de86dc8	not-applicable	read			Impl header.
