@@ -1,7 +1,7 @@
 name: Mobile K2 (tauri Android Kotlin + K1 combined build)
 on:
   pull_request:
-    paths: ['internal/port/tauri/**', 'internal/port/wry/**', 'mobile/K2.md', '.gitattributes', '.github/workflows/mobile-k2.yml']
+    paths: ['internal/port/tauri/**', 'internal/port/wry/**', 'mobile/K1.md', 'mobile/K2.md', '.gitattributes', '.github/workflows/mobile-k2.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,6 +47,10 @@ jobs:
                   tf.extractall(work)
               print(f"{name} {ver} verified sha256={got}")
           PY
+          diff -ruN "$WORK/wry-0.57.4/src/android/kotlin" internal/port/wry/src/android/kotlin
+          cmp "$WORK/wry-0.57.4/LICENSE-APACHE" internal/port/wry/LICENSE-APACHE
+          cmp "$WORK/wry-0.57.4/LICENSE-MIT" internal/port/wry/LICENSE-MIT
+          cmp "$WORK/wry-0.57.4/LICENSE.spdx" internal/port/wry/LICENSE.spdx
           diff -ruN "$WORK/tauri-2.12.7/mobile/android" internal/port/tauri/mobile/android
           diff -ruN "$WORK/tauri-2.12.7/mobile/android-codegen" internal/port/tauri/mobile/android-codegen
           cmp "$WORK/tauri-2.12.7/mobile/proguard-tauri.pro" internal/port/tauri/mobile/proguard-tauri.pro
@@ -93,12 +97,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.1'
-      - name: Compile K1 and K2 together with Android Gradle (package com.example.k12_app2)
+      - name: Compile K1 and K2 together with Android Gradle (package com.example.`in`.k12_app2)
         run: |
           set -euo pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'platforms;android-37.0'
           PROJ="$RUNNER_TEMP/k12-gradle"
-          mkdir -p "$PROJ/app/src/main/java/com/example/k12_app2"
+          mkdir -p "$PROJ/app/src/main/java/com/example/in/k12_app2/generated"
           TMP_MAIN="$PWD/_k12_render_tmp"
           trap 'rm -rf "$TMP_MAIN"' EXIT
           mkdir -p "$TMP_MAIN"
@@ -114,14 +118,16 @@ jobs:
           )
           func main() {
             proj := os.Args[1]
-            srcOut := filepath.Join(proj, "app", "src", "main", "java", "com", "example", "k12_app2")
-            if _, err := wry.RenderAndroidKotlin(srcOut, "com.example.k12_app2", "k12_app2_lib", nil); err != nil {
+            escapedPkg := "com.example.`in`.k12_app2"
+            unescapedPkg := "com.example.in.k12_app2"
+            srcOut := filepath.Join(proj, "app", "src", "main", "java", "com", "example", "in", "k12_app2", "generated")
+            if _, err := wry.RenderAndroidKotlin(srcOut, escapedPkg, "k12_app2_lib", nil); err != nil {
               fmt.Fprintln(os.Stderr, err); os.Exit(1)
             }
-            if _, err := tauri.RenderAndroidCodegen(srcOut, "com.example.k12_app2", "k12_app2_lib"); err != nil {
+            if _, err := tauri.RenderAndroidCodegen(srcOut, escapedPkg, "k12_app2_lib"); err != nil {
               fmt.Fprintln(os.Stderr, err); os.Exit(1)
             }
-            if _, err := tauri.RenderProguard(proj, "com.example.k12_app2"); err != nil {
+            if _, err := tauri.RenderProguard(proj, unescapedPkg); err != nil {
               fmt.Fprintln(os.Stderr, err); os.Exit(1)
             }
             libOut := filepath.Join(proj, "tauri-android")
@@ -140,7 +146,11 @@ jobs:
           go run ./_k12_render_tmp "$PROJ"
           rm -rf "$TMP_MAIN"
           trap - EXIT
-          mv "$PROJ/app/src/main/java/com/example/k12_app2/proguard-wry.pro" "$PROJ/app/proguard-wry.pro"
+          cat <<'KT' > "$PROJ/app/src/main/java/com/example/in/k12_app2/MainActivity.kt"
+          package com.example.`in`.k12_app2
+
+          class MainActivity : TauriActivity()
+          KT
           cat <<'XML' > "$PROJ/app/src/main/AndroidManifest.xml"
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" />
@@ -177,10 +187,10 @@ jobs:
               id("org.jetbrains.kotlin.android")
           }
           android {
-              namespace = "com.example.k12_app2"
+              namespace = "com.example.in.k12_app2"
               compileSdk = 37
               defaultConfig {
-                  applicationId = "com.example.k12_app2"
+                  applicationId = "com.example.in.k12_app2"
                   minSdk = 24
                   targetSdk = 37
                   versionCode = 1

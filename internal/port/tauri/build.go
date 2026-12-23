@@ -1,8 +1,8 @@
 // Copyright 2019-2024 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
-// Translated from tauri 2.12.7, build.rs (lines 258-314; Android codegen, proguard,
-// and library path emission). Lines 1-257 and 316-500 (features, Windows test manifest,
+// Translated from tauri 2.12.7, build.rs (lines 279-335; Android codegen, proguard,
+// and library path emission). Lines 1-278 and 336-500 (features, Windows test manifest,
 // iOS linking, global API script path, and ACL permission generation) are outside slice K2.
 
 // Package tauri embeds the verbatim tauri 2.12.7 mobile/android library tree
@@ -55,18 +55,19 @@ func envVar(getenv LookupEnv, name string) (string, error) {
 }
 
 func canonicalizeOutDir(rawOutDir string) (string, error) {
+	// Call EvalSymlinks BEFORE Abs so "link/../out" resolves the symlink and "missing/../out" fails.
 	if rawOutDir == "" {
 		return "", fmt.Errorf("Failed to canonicalize `WRY_ANDROID_KOTLIN_FILES_OUT_DIR` path %s", rawOutDir)
 	}
-	abs, err := filepath.Abs(rawOutDir)
+	canon, err := filepath.EvalSymlinks(rawOutDir)
 	if err != nil {
 		return "", fmt.Errorf("Failed to canonicalize `WRY_ANDROID_KOTLIN_FILES_OUT_DIR` path %s", rawOutDir)
 	}
-	canon, err := filepath.EvalSymlinks(abs)
+	abs, err := filepath.Abs(canon)
 	if err != nil {
 		return "", fmt.Errorf("Failed to canonicalize `WRY_ANDROID_KOTLIN_FILES_OUT_DIR` path %s", rawOutDir)
 	}
-	return canon, nil
+	return abs, nil
 }
 
 // writeIfChanged translates tauri_utils::write_if_changed (tauri-utils 2.10.4 src/lib.rs:397-407):
@@ -142,16 +143,18 @@ func RenderProguard(projectDir, packageUnescaped string) (string, error) {
 
 func renderProguardWithTemplate(tmpl, projectDir, packageUnescaped string) (string, error) {
 	tauriProguard := strings.ReplaceAll(tmpl, "$PACKAGE", packageUnescaped)
-	outPath := filepath.Join(projectDir, "app", "proguard-tauri.pro")
+	// Do not call filepath.Join on projectDir so "link/../project" follows symlinks like Rust PathBuf::join.
+	sep := string(os.PathSeparator)
+	outPath := projectDir + sep + "app" + sep + "proguard-tauri.pro"
 	if err := os.WriteFile(outPath, []byte(tauriProguard), 0o644); err != nil {
 		return "", fmt.Errorf("failed to write proguard-tauri.pro: %w", err)
 	}
 	return outPath, nil
 }
 
-// Main translates the Android section of tauri 2.12.7 build.rs (lines 242 and 258-314),
-// reading codegen sources and proguard-tauri.pro from CARGO_MANIFEST_DIR exactly as
-// the crate build script does.
+// Main translates the Android section of tauri 2.12.7 build.rs (line 259 and lines 279-335),
+// reading codegen sources from CARGO_MANIFEST_DIR and using the embedded proguard-tauri.pro
+// template (matching upstream include_str!("./mobile/proguard-tauri.pro")).
 func Main(getenv LookupEnv) (Result, error) {
 	var res Result
 	targetOS, ok := getenv("CARGO_CFG_TARGET_OS")

@@ -210,10 +210,31 @@ func TestMainMissingAndEmptyEnv(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "`WRY_ANDROID_PACKAGE` is not set") {
 		t.Fatalf("expected missing WRY_ANDROID_PACKAGE error for proguard, got %v", err)
 	}
+
+	// Empty WRY_ANDROID_PACKAGE and WRY_ANDROID_LIBRARY are accepted when set.
+	if err := os.MkdirAll(filepath.Join(manifest, "mobile/android-codegen"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	resEmpty, err := Main(mapEnv(map[string]string{
+		"CARGO_CFG_TARGET_OS":              "android",
+		"CARGO_MANIFEST_DIR":               manifest,
+		"WRY_ANDROID_KOTLIN_FILES_OUT_DIR": outDir,
+		"WRY_ANDROID_PACKAGE":              "",
+		"WRY_ANDROID_LIBRARY":              "",
+	}))
+	if err != nil {
+		t.Fatalf("empty WRY_ANDROID_PACKAGE/LIBRARY should succeed, got %v", err)
+	}
+	if !slices.Contains(resEmpty.Directives, "cargo:android_library_path="+filepath.Join(manifest, "mobile/android")) {
+		t.Fatalf("missing android_library_path directive: %v", resEmpty.Directives)
+	}
 }
 
 func TestCodegenAndProguardSemantics(t *testing.T) {
-	outDir := t.TempDir()
+	outDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	project := t.TempDir()
 	appDir := filepath.Join(project, "app")
 	if err := os.Mkdir(appDir, 0o755); err != nil {
@@ -338,9 +359,14 @@ func TestCodegenAndProguardSemantics(t *testing.T) {
 
 func TestSymlinkCanonicalization(t *testing.T) {
 	base := t.TempDir()
-	realOut := filepath.Join(base, "real")
-	if err := os.Mkdir(realOut, 0o755); err != nil {
-		t.Fatal(err)
+	realParent := filepath.Join(base, "real_parent")
+	realOut := filepath.Join(realParent, "real")
+	siblingOut := filepath.Join(realParent, "sibling")
+	siblingApp := filepath.Join(siblingOut, "app")
+	for _, d := range []string{realOut, siblingApp} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	linkOut := filepath.Join(base, "link")
 	if err := os.Symlink(realOut, linkOut); err != nil {
@@ -353,6 +379,31 @@ func TestSymlinkCanonicalization(t *testing.T) {
 	wantCanon, _ := filepath.EvalSymlinks(realOut)
 	if len(res.Written) != 1 || filepath.Dir(res.Written[0]) != wantCanon {
 		t.Fatalf("expected canonical dir %s, got %v", wantCanon, res.Written)
+	}
+
+	// "link/../sibling" must follow the symlink before resolving "..".
+	viaParent := linkOut + string(os.PathSeparator) + ".." + string(os.PathSeparator) + "sibling"
+	resSib, err := RenderAndroidCodegen(viaParent, "com.example.k12_app2", "k12_app2")
+	if err != nil {
+		t.Fatalf("RenderAndroidCodegen via symlink parent: %v", err)
+	}
+	wantSib, _ := filepath.EvalSymlinks(siblingOut)
+	if len(resSib.Written) != 1 || filepath.Dir(resSib.Written[0]) != wantSib {
+		t.Fatalf("expected sibling dir %s, got %v", wantSib, resSib.Written)
+	}
+
+	// "missing/../real_parent" must fail because "missing" does not exist.
+	missingViaParent := filepath.Join(base, "missing") + string(os.PathSeparator) + ".." + string(os.PathSeparator) + "real_parent"
+	if _, err := RenderAndroidCodegen(missingViaParent, "com.example.k12_app2", "k12_app2"); err == nil {
+		t.Fatalf("expected canonicalize error for %s", missingViaParent)
+	}
+
+	// RenderProguard must also follow "link/../sibling" without lexically cleaning projectDir.
+	if _, err := RenderProguard(viaParent, "com.example.k12_app2"); err != nil {
+		t.Fatalf("RenderProguard via symlink parent: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(siblingApp, "proguard-tauri.pro")); err != nil {
+		t.Fatalf("expected proguard-tauri.pro in symlink-resolved sibling app/: %v", err)
 	}
 }
 
