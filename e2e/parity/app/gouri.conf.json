@@ -1,0 +1,35 @@
+{
+  "$schema": "https://gouri.dev/schema/v1.json",
+  "app": {
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost gouri:; style-src 'self' 'unsafe-inline'; img-src 'self' ipc: http://ipc.localhost gouri: asset: http://asset.localhost https://asset.localhost http://127.0.0.1:* blob: data:; media-src 'self' ipc: http://ipc.localhost gouri: asset: http://asset.localhost https://asset.localhost http://127.0.0.1:* blob: data:; connect-src 'self' ipc: http://ipc.localhost gouri: asset: http://asset.localhost https://asset.localhost http://127.0.0.1:* blob: data:"
+    },
+    "windows": [
+      {
+        "height": 640,
+        "label": "main",
+        "resizable": true,
+        "title": "Parity App",
+        "width": 900
+      }
+    ],
+    "withGlobalTauri": true
+  },
+  "build": {
+    "frontendDist": "./dist"
+  },
+  "bundle": {
+    "icon": [
+      "src-tauri/icons/32x32.png",
+      "src-tauri/icons/128x128.png",
+      "src-tauri/icons/icon.icns",
+      "src-tauri/icons/icon.ico"
+    ],
+    "targets": [
+      "app"
+    ]
+  },
+  "identifier": "io.github.choism4.gouri.parity",
+  "productName": "Parity App",
+  "version": "0.1.0"
+}

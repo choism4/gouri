@@ -1,0 +1,236 @@
+// Command app is the Gouri half of the parity sample app: the same frontend
+// (dist/), config (src-tauri/tauri.conf.json, translated by `gouri migrate`
+// into gouri.conf.json) and capabilities as the Tauri half in src-tauri/.
+//
+// The wiring is what `gouri migrate` generates, minus its smoke-test mode, plus
+// two trace commands and a stdin pipe that forwards driver commands to the
+// page. It must stay equivalent to src-tauri/src/main.rs: anything one side
+// does and the other does not would show up as a false runtime difference.
+package main
+
+import (
+	"bufio"
+	"context"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"runtime"
+	"sync"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/plugin"
+	"github.com/choism4/gouri/pkg/plugin/menu"
+	"github.com/choism4/gouri/pkg/plugin/tray"
+	"github.com/choism4/gouri/pkg/protocol"
+	gourirt "github.com/choism4/gouri/pkg/runtime"
+)
+
+//go:embed all:dist
+var embeddedDist embed.FS
+
+//go:embed gouri.conf.json
+var embeddedConfig []byte
+
+//go:embed all:src-tauri/capabilities
+var embeddedCapabilities embed.FS
+
+var outMu sync.Mutex
+
+func writeLine(v any) {
+	line, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	outMu.Lock()
+	defer outMu.Unlock()
+	_, _ = os.Stdout.Write(append(line, '\n'))
+}
+
+func host(event string, data map[string]any) {
+	writeLine(map[string]any{"kind": "host", "event": event, "data": data})
+}
+
+func main() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	if err := run(logger); err != nil {
+		logger.Error("parity_app_failed", "error", err.Error())
+		os.Exit(1)
+	}
+}
+
+func run(logger *slog.Logger) error {
+	rawConfig, err := withWindows(embeddedConfig, os.Getenv("PARITY_WINDOWS"))
+	if err != nil {
+		return err
+	}
+	cfg, err := core.ParseConfig(rawConfig)
+	if err != nil {
+		return fmt.Errorf("parse config: %w", err)
+	}
+	distFS, err := fs.Sub(embeddedDist, "dist")
+	if err != nil {
+		return err
+	}
+	cfg.Assets = distFS
+
+	router := ipc.NewRouter()
+	policy, err := ipc.ParseTauriCapabilitiesFS(embeddedCapabilities, "src-tauri/capabilities")
+	if err != nil {
+		return fmt.Errorf("capabilities: %w", err)
+	}
+	router.SetPolicy(policy)
+	bindTrace(router)
+
+	protoRouter, err := protocol.NewFromConfig(cfg, false, ipc.NewBinaryRegistry())
+	if err != nil {
+		return fmt.Errorf("protocol router: %w", err)
+	}
+	opts := []gourirt.AppOption{
+		gourirt.WithLogger(logger),
+		gourirt.WithIPCPolicy(policy),
+		gourirt.WithInitScript(ipc.BridgeScript()),
+		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
+			return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, raw))
+		}),
+		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
+			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
+			return resp.StatusCode, resp.Headers, resp.Data
+		}),
+		// Observers only: both let the runtime's default behaviour happen.
+		gourirt.WithOnWindowCloseRequested(func(label string) bool {
+			host("close-requested", map[string]any{"label": label})
+			return true
+		}),
+		gourirt.WithOnWindowDestroyed(func(label string) {
+			host("destroyed", map[string]any{"label": label})
+		}),
+		gourirt.WithOnExitRequested(func() bool {
+			host("exit-requested", map[string]any{"code": nil})
+			return true
+		}),
+	}
+	if runtime.GOOS == "darwin" {
+		opts = append(opts, gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)))
+	}
+
+	app, err := gourirt.NewApp(opts...)
+	if err != nil {
+		return fmt.Errorf("new app: %w", err)
+	}
+	if err := app.Configure(cfg); err != nil {
+		return fmt.Errorf("configure: %w", err)
+	}
+	windowController, _ := app.(plugin.WindowController)
+	if err := plugin.RegisterAllOnRouter(router, plugin.WithAppConfig(cfg), plugin.WithWindowController(windowController)); err != nil {
+		return fmt.Errorf("register plugins: %w", err)
+	}
+	if err := registerTray(router, app); err != nil {
+		return err
+	}
+
+	go forwardCommands(app, logger)
+	host("started", map[string]any{"pid": os.Getpid(), "windows": len(cfg.App.Windows)})
+	if err := app.Run(); err != nil {
+		return fmt.Errorf("run: %w", err)
+	}
+	host("exit", map[string]any{})
+	return nil
+}
+
+func bindTrace(router *ipc.Router) {
+	router.Bind("trace_obs", func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var a struct {
+			Seq   uint64          `json:"seq"`
+			Event string          `json:"event"`
+			Data  json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return nil, err
+		}
+		writeLine(map[string]any{
+			"kind": "page", "label": ipc.WindowLabelFromContext(ctx), "seq": a.Seq, "event": a.Event, "data": a.Data,
+		})
+		return nil, nil
+	})
+	router.Bind("trace_reply", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var a struct {
+			ID   uint64          `json:"id"`
+			OK   bool            `json:"ok"`
+			Data json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return nil, err
+		}
+		writeLine(map[string]any{"kind": "reply", "id": a.ID, "ok": a.OK, "data": a.Data})
+		return nil, nil
+	})
+}
+
+// forwardCommands emits every stdin line to the page of the window it names.
+func forwardCommands(app core.App, logger *slog.Logger) {
+	emitter, ok := app.(interface {
+		EmitTo(label string, event string, payload any) error
+	})
+	if !ok {
+		logger.Error("runtime_has_no_emit_to")
+		return
+	}
+	sc := bufio.NewScanner(os.Stdin)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		var cmd struct {
+			Label string `json:"label"`
+		}
+		if json.Unmarshal(sc.Bytes(), &cmd) != nil || cmd.Label == "" {
+			continue
+		}
+		payload := json.RawMessage(append([]byte(nil), sc.Bytes()...))
+		if err := emitter.EmitTo(cmd.Label, "parity:cmd", payload); err != nil {
+			logger.Error("emit_failed", "label", cmd.Label, "error", err.Error())
+		}
+	}
+}
+
+// withWindows replaces app.windows with the driver's list, so one binary serves
+// every scenario. An empty list keeps the config as built.
+func withWindows(config []byte, windows string) ([]byte, error) {
+	if windows == "" {
+		return config, nil
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(config, &doc); err != nil {
+		return nil, fmt.Errorf("parse embedded config: %w", err)
+	}
+	var list []any
+	if err := json.Unmarshal([]byte(windows), &list); err != nil {
+		return nil, fmt.Errorf("PARITY_WINDOWS: %w", err)
+	}
+	app, ok := doc["app"].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("embedded config has no app object")
+	}
+	app["windows"] = list
+	return json.Marshal(doc)
+}
+
+// registerTray adds the tray and menu commands, which Tauri has built in and
+// Gouri keeps in separate plugins.
+func registerTray(router *ipc.Router, app core.App) error {
+	menus := menu.NewPlugin()
+	trays := tray.NewPlugin(tray.WithMenuPlugin(menus))
+	menus.SetApp(app)
+	trays.SetApp(app)
+	if err := menus.RegisterOnRouter(router); err != nil {
+		return fmt.Errorf("register menu plugin: %w", err)
+	}
+	if err := trays.RegisterOnRouter(router); err != nil {
+		return fmt.Errorf("register tray plugin: %w", err)
+	}
+	return nil
+}

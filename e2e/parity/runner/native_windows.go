@@ -1,0 +1,600 @@
+//go:build windows
+
+package main
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"unsafe"
+)
+
+// The Windows half of the parity ruler: everything is read from this process
+// through user32/dwmapi, so the app under test is never asked about itself.
+
+var (
+	user32 = syscall.NewLazyDLL("user32.dll")
+	gdi32  = syscall.NewLazyDLL("gdi32.dll")
+	dwmapi = syscall.NewLazyDLL("dwmapi.dll")
+	shell  = syscall.NewLazyDLL("shell32.dll")
+
+	pEnumWindows        = user32.NewProc("EnumWindows")
+	pEnumChildWindows   = user32.NewProc("EnumChildWindows")
+	pGetWindowThreadPID = user32.NewProc("GetWindowThreadProcessId")
+	pGetClassNameW      = user32.NewProc("GetClassNameW")
+	pGetWindowTextW     = user32.NewProc("GetWindowTextW")
+	pGetWindowLongPtrW  = user32.NewProc("GetWindowLongPtrW")
+	pGetClassLongPtrW   = user32.NewProc("GetClassLongPtrW")
+	pIsWindowVisible    = user32.NewProc("IsWindowVisible")
+	pIsIconic           = user32.NewProc("IsIconic")
+	pIsZoomed           = user32.NewProc("IsZoomed")
+	pIsWindowEnabled    = user32.NewProc("IsWindowEnabled")
+	pGetWindowRect      = user32.NewProc("GetWindowRect")
+	pGetClientRect      = user32.NewProc("GetClientRect")
+	pClientToScreen     = user32.NewProc("ClientToScreen")
+	pGetDpiForWindow    = user32.NewProc("GetDpiForWindow")
+	pGetWindowDpiCtx    = user32.NewProc("GetWindowDpiAwarenessContext")
+	pAreDpiCtxEqual     = user32.NewProc("AreDpiAwarenessContextsEqual")
+	pGetAncestor        = user32.NewProc("GetAncestor")
+	pGetForeground      = user32.NewProc("GetForegroundWindow")
+	pSendMessageTimeout = user32.NewProc("SendMessageTimeoutW")
+	pGetPropW           = user32.NewProc("GetPropW")
+	pGetMenu            = user32.NewProc("GetMenu")
+	pGetSystemMenu      = user32.NewProc("GetSystemMenu")
+	pGetMenuState       = user32.NewProc("GetMenuState")
+	pGetCursorInfo      = user32.NewProc("GetCursorInfo")
+	pLoadCursorW        = user32.NewProc("LoadCursorW")
+	pDrawIconEx         = user32.NewProc("DrawIconEx")
+	pGetDC              = user32.NewProc("GetDC")
+	pReleaseDC          = user32.NewProc("ReleaseDC")
+	pGetSystemMetrics   = user32.NewProc("GetSystemMetrics")
+	pSetWinEventHook    = user32.NewProc("SetWinEventHook")
+	pUnhookWinEvent     = user32.NewProc("UnhookWinEvent")
+	pGetMessageW        = user32.NewProc("GetMessageW")
+	pPostThreadMessageW = user32.NewProc("PostThreadMessageW")
+
+	pCreateCompatibleDC = gdi32.NewProc("CreateCompatibleDC")
+	pCreateDIBSection   = gdi32.NewProc("CreateDIBSection")
+	pSelectObject       = gdi32.NewProc("SelectObject")
+	pDeleteObject       = gdi32.NewProc("DeleteObject")
+	pDeleteDC           = gdi32.NewProc("DeleteDC")
+	pBitBlt             = gdi32.NewProc("BitBlt")
+
+	pDwmGetWindowAttribute = dwmapi.NewProc("DwmGetWindowAttribute")
+	pNotifyIconGetRect     = shell.NewProc("Shell_NotifyIconGetRect")
+
+	pGetCurrentThreadID = syscall.NewLazyDLL("kernel32.dll").NewProc("GetCurrentThreadId")
+)
+
+type winRect struct{ L, T, R, B int32 }
+type winPoint struct{ X, Y int32 }
+
+func (r winRect) list() []any {
+	return []any{float64(r.L), float64(r.T), float64(r.R - r.L), float64(r.B - r.T)}
+}
+
+func call(p *syscall.LazyProc, args ...uintptr) uintptr {
+	r, _, _ := p.Call(args...)
+	return r
+}
+
+func intArg(v int32) uintptr { return uintptr(v) }
+
+// enumState collects handles for the enumeration callbacks. syscall.NewCallback
+// slots are never freed, so there is one callback for the whole process.
+var (
+	enumMu   sync.Mutex
+	enumList []uintptr
+	enumProc = syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
+		enumList = append(enumList, hwnd)
+		return 1
+	})
+)
+
+func enumerate(parent uintptr) []uintptr {
+	enumMu.Lock()
+	defer enumMu.Unlock()
+	enumList = nil
+	if parent == 0 {
+		call(pEnumWindows, enumProc, 0)
+	} else {
+		call(pEnumChildWindows, parent, enumProc, 0)
+	}
+	return enumList
+}
+
+func windowPID(hwnd uintptr) uint32 {
+	var pid uint32
+	call(pGetWindowThreadPID, hwnd, uintptr(unsafe.Pointer(&pid)))
+	return pid
+}
+
+func windowText(p *syscall.LazyProc, hwnd uintptr) string {
+	var buf [512]uint16
+	call(p, hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	return syscall.UTF16ToString(buf[:])
+}
+
+func sendTimeout(hwnd uintptr, msg uint32, w, l uintptr) (uintptr, bool) {
+	var result uintptr
+	const abortIfHung = 0x0002
+	ok := call(pSendMessageTimeout, hwnd, uintptr(msg), w, l, abortIfHung, 2000, uintptr(unsafe.Pointer(&result)))
+	return result, ok != 0
+}
+
+type styleFlag struct {
+	bit  uint32
+	name string
+}
+
+var styleFlags = []styleFlag{
+	{0x80000000, "POPUP"}, {0x40000000, "CHILD"}, {0x20000000, "MINIMIZE"}, {0x10000000, "VISIBLE"},
+	{0x08000000, "DISABLED"}, {0x04000000, "CLIPSIBLINGS"}, {0x02000000, "CLIPCHILDREN"}, {0x01000000, "MAXIMIZE"},
+	{0x00800000, "BORDER"}, {0x00400000, "DLGFRAME"}, {0x00080000, "SYSMENU"}, {0x00040000, "THICKFRAME"},
+	{0x00020000, "MINIMIZEBOX"}, {0x00010000, "MAXIMIZEBOX"},
+}
+
+var exStyleFlags = []styleFlag{
+	{0x00000001, "DLGMODALFRAME"}, {0x00000008, "TOPMOST"}, {0x00000010, "ACCEPTFILES"}, {0x00000020, "TRANSPARENT"},
+	{0x00000080, "TOOLWINDOW"}, {0x00000100, "WINDOWEDGE"}, {0x00000200, "CLIENTEDGE"}, {0x00020000, "STATICEDGE"},
+	{0x00040000, "APPWINDOW"}, {0x00080000, "LAYERED"}, {0x00200000, "NOREDIRECTIONBITMAP"}, {0x02000000, "COMPOSITED"},
+	{0x08000000, "NOACTIVATE"},
+}
+
+// flags gives each style bit its own key, so one wrong bit is one difference.
+func flags(v uint32, names []styleFlag) map[string]any {
+	out := map[string]any{}
+	for _, f := range names {
+		out[f.name] = v&f.bit != 0
+	}
+	return out
+}
+
+func rectOf(p *syscall.LazyProc, hwnd uintptr) winRect {
+	var r winRect
+	call(p, hwnd, uintptr(unsafe.Pointer(&r)))
+	return r
+}
+
+func clientOnScreen(hwnd uintptr) winRect {
+	r := rectOf(pGetClientRect, hwnd)
+	var p winPoint
+	call(pClientToScreen, hwnd, uintptr(unsafe.Pointer(&p)))
+	return winRect{p.X, p.Y, p.X + r.R, p.Y + r.B}
+}
+
+func dwmValue(hwnd uintptr, attr uint32) any {
+	var v uint32
+	if hr := call(pDwmGetWindowAttribute, hwnd, uintptr(attr), uintptr(unsafe.Pointer(&v)), 4); hr != 0 {
+		return "unavailable"
+	}
+	return float64(v)
+}
+
+func dwmRect(hwnd uintptr, attr uint32) (winRect, bool) {
+	var r winRect
+	hr := call(pDwmGetWindowAttribute, hwnd, uintptr(attr), uintptr(unsafe.Pointer(&r)), 16)
+	return r, hr == 0
+}
+
+var hitNames = map[int32]string{
+	-2: "TRANSPARENT?", -1: "TRANSPARENT", 0: "NOWHERE", 1: "CLIENT", 2: "CAPTION", 3: "SYSMENU", 8: "MINBUTTON",
+	9: "MAXBUTTON", 10: "LEFT", 11: "RIGHT", 12: "TOP", 13: "TOPLEFT", 14: "TOPRIGHT", 15: "BOTTOM",
+	16: "BOTTOMLEFT", 17: "BOTTOMRIGHT", 18: "BORDER", 20: "CLOSE",
+}
+
+func hitTest(hwnd uintptr, x, y int32) string {
+	r, ok := sendTimeout(hwnd, 0x0084, 0, uintptr(uint32(uint16(int16(x)))|uint32(uint16(int16(y)))<<16))
+	if !ok {
+		return "timeout"
+	}
+	if n := hitNames[int32(r)]; n != "" {
+		return n
+	}
+	return fmt.Sprint(int32(r))
+}
+
+// hits asks the window what each part of its frame is, which is what decides
+// where the user can drag, resize and find the caption buttons.
+func hits(hwnd uintptr) map[string]any {
+	r := rectOf(pGetWindowRect, hwnd)
+	if ext, ok := dwmRect(hwnd, 9); ok { // DWMWA_EXTENDED_FRAME_BOUNDS: without the invisible border
+		r = ext
+	}
+	mx, my := (r.L+r.R)/2, (r.T+r.B)/2
+	out := map[string]any{
+		"caption": hitTest(hwnd, mx, r.T+15), "topEdge": hitTest(hwnd, mx, r.T+1), "bottomEdge": hitTest(hwnd, mx, r.B+2),
+		"leftEdge": hitTest(hwnd, r.L-3, my), "rightEdge": hitTest(hwnd, r.R+2, my),
+		"topLeft": hitTest(hwnd, r.L-1, r.T+1), "topRight": hitTest(hwnd, r.R, r.T+1),
+		"bottomLeft": hitTest(hwnd, r.L-1, r.B+1), "bottomRight": hitTest(hwnd, r.R, r.B+1),
+		"center": hitTest(hwnd, mx, my), "icon": hitTest(hwnd, r.L+14, r.T+15),
+	}
+	if b, ok := dwmRect(hwnd, 5); ok && b.R > b.L { // DWMWA_CAPTION_BUTTON_BOUNDS, window relative
+		wr := rectOf(pGetWindowRect, hwnd)
+		w := (b.R - b.L) / 3
+		y := wr.T + b.T + (b.B-b.T)/2
+		out["minimizeButton"] = hitTest(hwnd, wr.L+b.L+w/2, y)
+		out["maximizeButton"] = hitTest(hwnd, wr.L+b.L+w+w/2, y)
+		out["closeButton"] = hitTest(hwnd, wr.L+b.L+2*w+w/2, y)
+	}
+	return out
+}
+
+type bitmapInfoHeader struct {
+	size          uint32
+	width, height int32
+	planes, bits  uint16
+	compression   uint32
+	imageSize     uint32
+	xppm, yppm    int32
+	used, imp     uint32
+	_             uint32
+}
+
+// dib runs draw on a 32-bit top-down memory bitmap and returns its BGRA pixels.
+func dib(w, h int32, draw func(dc uintptr)) []byte {
+	dc := call(pCreateCompatibleDC, 0)
+	defer call(pDeleteDC, dc)
+	hdr := bitmapInfoHeader{size: 40, width: w, height: -h, planes: 1, bits: 32}
+	var bits unsafe.Pointer
+	bmp := call(pCreateDIBSection, dc, uintptr(unsafe.Pointer(&hdr)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	if bmp == 0 || bits == nil {
+		return nil
+	}
+	defer call(pDeleteObject, bmp)
+	old := call(pSelectObject, dc, bmp)
+	defer call(pSelectObject, dc, old)
+	draw(dc)
+	return append([]byte(nil), unsafe.Slice((*byte)(bits), int(w)*int(h)*4)...)
+}
+
+// iconFingerprint is the icon as an 8x8 grid of 4-bit BGRA, like the macOS probe's.
+func iconFingerprint(icon uintptr) string {
+	if icon == 0 {
+		return "none"
+	}
+	px := dib(32, 32, func(dc uintptr) { call(pDrawIconEx, dc, 0, 0, icon, 32, 32, 0, 0, 3) })
+	if px == nil {
+		return "unreadable"
+	}
+	var b strings.Builder
+	for gy := 0; gy < 8; gy++ {
+		for gx := 0; gx < 8; gx++ {
+			for c := 0; c < 4; c++ {
+				sum := 0
+				for y := 0; y < 4; y++ {
+					for x := 0; x < 4; x++ {
+						sum += int(px[((gy*4+y)*32+gx*4+x)*4+c])
+					}
+				}
+				fmt.Fprintf(&b, "%x", (sum/16)>>4)
+			}
+		}
+	}
+	return b.String()
+}
+
+var cursorNames = map[uintptr]string{
+	32512: "arrow", 32513: "ibeam", 32514: "wait", 32515: "cross", 32642: "sizenwse", 32643: "sizenesw",
+	32644: "sizewe", 32645: "sizens", 32646: "sizeall", 32648: "no", 32649: "hand", 32650: "appstarting",
+}
+
+func cursorName() string {
+	var ci struct {
+		size   uint32
+		flags  uint32
+		cursor uintptr
+		pos    winPoint
+	}
+	ci.size = uint32(unsafe.Sizeof(ci))
+	if call(pGetCursorInfo, uintptr(unsafe.Pointer(&ci))) == 0 {
+		return "unavailable"
+	}
+	if ci.flags == 0 {
+		return "hidden"
+	}
+	for id, name := range cursorNames {
+		if call(pLoadCursorW, 0, id) == ci.cursor {
+			return name
+		}
+	}
+	return "custom:" + iconFingerprint(ci.cursor)
+}
+
+func hasDropTarget(hwnd uintptr) bool {
+	name, _ := syscall.UTF16PtrFromString("OleDropTargetInterface")
+	return call(pGetPropW, hwnd, uintptr(unsafe.Pointer(name))) != 0
+}
+
+func windowFacts(hwnd uintptr, pid uint32) map[string]any {
+	const gwlStyle, gwlExStyle, gwlOwner = -16, -20, -8
+	style := uint32(call(pGetWindowLongPtrW, hwnd, intArg(gwlStyle)))
+	ex := uint32(call(pGetWindowLongPtrW, hwnd, intArg(gwlExStyle)))
+	outer, client := rectOf(pGetWindowRect, hwnd), clientOnScreen(hwnd)
+	f := map[string]any{
+		"class": windowText(pGetClassNameW, hwnd), "title": windowText(pGetWindowTextW, hwnd),
+		"style": flags(style, styleFlags), "exStyle": flags(ex, exStyleFlags),
+		"visible": call(pIsWindowVisible, hwnd) != 0, "minimized": call(pIsIconic, hwnd) != 0,
+		"maximized": call(pIsZoomed, hwnd) != 0, "enabled": call(pIsWindowEnabled, hwnd) != 0,
+		"foreground": call(pGetForeground) == hwnd, "hasOwner": call(pGetWindowLongPtrW, hwnd, intArg(gwlOwner)) != 0,
+		"outer": outer.list(), "client": client.list(), "dpi": float64(call(pGetDpiForWindow, hwnd)),
+		"perMonitorV2": call(pAreDpiCtxEqual, call(pGetWindowDpiCtx, hwnd), ^uintptr(3)) != 0,
+		"darkTitleBar": dwmValue(hwnd, 20), "cloaked": dwmValue(hwnd, 14), "ncRendering": dwmValue(hwnd, 1),
+		"dropTarget": hasDropTarget(hwnd), "menuBar": call(pGetMenu, hwnd) != 0,
+	}
+	if ext, ok := dwmRect(hwnd, 9); ok {
+		f["frame"] = ext.list()
+	}
+	// WM_GETICON asks the window; the class icon is the fallback the shell uses.
+	icons := map[string]any{}
+	for name, kind := range map[string]uintptr{"small": 0, "big": 1, "small2": 2} {
+		h, _ := sendTimeout(hwnd, 0x007F, kind, 0)
+		icons[name] = iconFingerprint(h)
+	}
+	icons["class"] = iconFingerprint(call(pGetClassLongPtrW, hwnd, intArg(-14)))
+	icons["classSmall"] = iconFingerprint(call(pGetClassLongPtrW, hwnd, intArg(-34)))
+	f["icon"] = icons
+
+	// The smallest and largest size the user can drag to, and where maximize goes.
+	var mm [5]winPoint
+	sendTimeout(hwnd, 0x0024, 0, uintptr(unsafe.Pointer(&mm[0])))
+	f["minTrack"] = []any{float64(mm[3].X), float64(mm[3].Y)}
+	f["maxTrack"] = []any{float64(mm[4].X), float64(mm[4].Y)}
+
+	menu := map[string]any{}
+	if sys := call(pGetSystemMenu, hwnd, 0); sys != 0 {
+		for name, id := range map[string]uintptr{"size": 0xF000, "move": 0xF010, "minimize": 0xF020, "maximize": 0xF030, "close": 0xF060, "restore": 0xF120} {
+			state := uint32(call(pGetMenuState, sys, id, 0))
+			switch {
+			case state == 0xFFFFFFFF:
+				menu[name] = "absent"
+			case state&3 != 0:
+				menu[name] = "disabled"
+			default:
+				menu[name] = "enabled"
+			}
+		}
+	}
+	f["systemMenu"] = menu
+	if call(pIsWindowVisible, hwnd) != 0 && call(pIsIconic, hwnd) == 0 {
+		f["hit"] = hits(hwnd)
+	}
+
+	// Direct structure of the app's own child windows; WebView2's belong to other processes.
+	count := map[string]int{}
+	children := map[string]any{}
+	for _, c := range enumerate(hwnd) {
+		if windowPID(c) != pid {
+			continue
+		}
+		class := windowText(pGetClassNameW, c)
+		count[class]++
+		r := rectOf(pGetWindowRect, c)
+		children[fmt.Sprintf("%s#%d", class, count[class])] = map[string]any{
+			"visible": call(pIsWindowVisible, c) != 0, "dropTarget": hasDropTarget(c),
+			"rect": winRect{r.L - client.L, r.T - client.T, r.R - client.L, r.B - client.T}.list(),
+		}
+	}
+	f["children"] = children
+	return f
+}
+
+// nativeState reads every top-level window of pid, front to back.
+func (a *app) nativeState() (*nativeState, error) {
+	pid := uint32(a.pid())
+	st := &nativeState{Windows: map[string]*nativeWindow{}, Facts: map[string]any{}}
+	var order, helpers []string
+	total := 0
+	for _, hwnd := range enumerate(0) { // EnumWindows is in z-order
+		if windowPID(hwnd) != pid {
+			continue
+		}
+		class, title := windowText(pGetClassNameW, hwnd), windowText(pGetWindowTextW, hwnd)
+		visible := call(pIsWindowVisible, hwnd) != 0
+		key := windowKey(title)
+		if key == "" {
+			if visible {
+				total++
+				order = append(order, class)
+			} else {
+				helpers = append(helpers, class)
+			}
+			continue
+		}
+		total++
+		if visible {
+			order = append(order, key)
+		}
+		client := clientOnScreen(hwnd)
+		w := &nativeWindow{
+			Handle: hwnd, Visible: visible, Minimized: call(pIsIconic, hwnd) != 0,
+			Content: rect{float64(client.L), float64(client.T), float64(client.R - client.L), float64(client.B - client.T)},
+		}
+		frame := rectOf(pGetWindowRect, hwnd)
+		if ext, ok := dwmRect(hwnd, 9); ok {
+			frame = ext
+		}
+		w.Frame = rect{float64(frame.L), float64(frame.T), float64(frame.R - frame.L), float64(frame.B - frame.T)}
+		if b, ok := dwmRect(hwnd, 5); ok && b.R > b.L {
+			wr := rectOf(pGetWindowRect, hwnd)
+			third := float64(b.R-b.L) / 3
+			y := float64(wr.T+b.T) + float64(b.B-b.T)/2
+			x := float64(wr.L + b.L)
+			w.Minimize, w.Zoom, w.Close = point{x + third/2, y}, point{x + third*1.5, y}, point{x + third*2.5, y}
+		}
+		st.Windows[key] = w
+		st.Facts[key] = windowFacts(hwnd, pid)
+	}
+	sort.Strings(helpers)
+	st.Facts["windowCount"] = float64(total)
+	st.Facts["order"] = strings.Join(order, " > ")
+	st.Facts["helperWindows"] = strings.Join(helpers, ", ")
+	st.Facts["cursor"] = cursorName()
+	st.Facts["foregroundIsApp"] = windowPID(call(pGetForeground)) == pid
+	return st, nil
+}
+
+// ---- WinEvents ---------------------------------------------------------------
+
+var winEventNames = map[uint32]string{
+	0x0003: "foreground", 0x0004: "menu-start", 0x0005: "menu-end", 0x0006: "popup-start", 0x0007: "popup-end",
+	0x000A: "movesize-start", 0x000B: "movesize-end", 0x0016: "minimize-start", 0x0017: "minimize-end",
+	0x8001: "destroy", 0x8002: "show", 0x8003: "hide", 0x800B: "location-change", 0x800C: "name-change",
+}
+
+type winEventSink struct {
+	mu     sync.Mutex
+	pid    uint32
+	names  map[uintptr]string
+	add    func(nativeEvent)
+	thread uint32
+}
+
+var (
+	sinkMu   sync.Mutex
+	sink     *winEventSink
+	winEvent = syscall.NewCallback(func(_, event, hwnd, object, child, _, _ uintptr) uintptr {
+		sinkMu.Lock()
+		s := sink
+		sinkMu.Unlock()
+		if s != nil && int32(object) == 0 && int32(child) == 0 && hwnd != 0 {
+			s.handle(uint32(event), hwnd)
+		}
+		return 0
+	})
+)
+
+func (s *winEventSink) handle(event uint32, hwnd uintptr) {
+	name := winEventNames[event]
+	if name == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, seen := s.names[hwnd]
+	if key == "" && event != 0x8001 {
+		if s.pid == 0 || windowPID(hwnd) != s.pid || call(pGetAncestor, hwnd, 2) != hwnd {
+			return
+		}
+		if key = windowKey(windowText(pGetWindowTextW, hwnd)); key == "" {
+			return // helper windows are covered by the state, not the event order
+		}
+		s.names[hwnd] = key
+	} else if !seen {
+		return
+	}
+	ev := nativeEvent{Name: name + "@" + key}
+	if event == 0x800B {
+		r := rectOf(pGetWindowRect, hwnd)
+		ev.Data = map[string]any{"rect": r.list()}
+	}
+	if event == 0x8001 {
+		delete(s.names, hwnd)
+	}
+	s.add(ev)
+}
+
+// watchNative records WinEvents of the app's titled top-level windows until
+// the returned function is called.
+func (a *app) watchNative(add func(nativeEvent)) (func(), error) {
+	s := &winEventSink{pid: uint32(a.pid()), names: map[uintptr]string{}, add: add}
+	ready := make(chan error, 1)
+	done := make(chan struct{})
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		defer close(done)
+		s.thread = uint32(call(pGetCurrentThreadID))
+		sinkMu.Lock()
+		sink = s
+		sinkMu.Unlock()
+		// WINEVENT_OUTOFCONTEXT: callbacks run on this thread, nothing is injected.
+		low := call(pSetWinEventHook, 0x0003, 0x0017, 0, winEvent, 0, 0, 0)
+		high := call(pSetWinEventHook, 0x8001, 0x800C, 0, winEvent, 0, 0, 0)
+		if low == 0 || high == 0 {
+			ready <- fmt.Errorf("SetWinEventHook failed")
+			return
+		}
+		ready <- nil
+		var msg [64]byte
+		for int32(call(pGetMessageW, uintptr(unsafe.Pointer(&msg[0])), 0, 0, 0)) > 0 {
+		}
+		call(pUnhookWinEvent, low)
+		call(pUnhookWinEvent, high)
+	}()
+	if err := <-ready; err != nil {
+		return nil, err
+	}
+	return func() {
+		call(pPostThreadMessageW, uintptr(s.thread), 0x0012, 0, 0) // WM_QUIT
+		<-done
+	}, nil
+}
+
+// prepareLaunch adds nothing on Windows: the app is observed from outside.
+func (a *app) prepareLaunch() []string { return nil }
+
+func (a *app) closeNative() {}
+
+type probe struct{}
+
+// ---- screenshots and tray ------------------------------------------------------
+
+func captureScreen(path string) (image.Image, error) {
+	x, y := int32(call(pGetSystemMetrics, 76)), int32(call(pGetSystemMetrics, 77))
+	w, h := int32(call(pGetSystemMetrics, 78)), int32(call(pGetSystemMetrics, 79))
+	screen := call(pGetDC, 0)
+	defer call(pReleaseDC, 0, screen)
+	const srcCopy, captureBlt = 0x00CC0020, 0x40000000
+	px := dib(w, h, func(dc uintptr) {
+		call(pBitBlt, dc, 0, 0, uintptr(w), uintptr(h), screen, intArg(x), intArg(y), srcCopy|captureBlt)
+	})
+	if px == nil {
+		return nil, fmt.Errorf("cannot create a %dx%d capture bitmap", w, h)
+	}
+	img := image.NewNRGBA(image.Rect(int(x), int(y), int(x+w), int(y+h)))
+	for i := 0; i < len(px); i += 4 {
+		n := i / 4
+		img.SetNRGBA(int(x)+n%int(w), int(y)+n/int(w), color.NRGBA{px[i+2], px[i+1], px[i], 255})
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return img, png.Encode(f, img)
+}
+
+// trayPoint asks the shell where the app's notification icon is. The icon's
+// identity is (window, id); both runtimes use a hidden window and a small id.
+func (a *app) trayPoint() (point, error) {
+	pid := uint32(a.pid())
+	for _, hwnd := range enumerate(0) {
+		if windowPID(hwnd) != pid {
+			continue
+		}
+		for id := uint32(0); id < 64; id++ {
+			ident := struct {
+				size uint32
+				_    uint32
+				hwnd uintptr
+				id   uint32
+				guid [16]byte
+				_    uint32
+			}{hwnd: hwnd, id: id}
+			ident.size = uint32(unsafe.Sizeof(ident))
+			var r winRect
+			if hr := call(pNotifyIconGetRect, uintptr(unsafe.Pointer(&ident)), uintptr(unsafe.Pointer(&r))); hr == 0 && r.R > r.L {
+				return point{float64(r.L+r.R) / 2, float64(r.T+r.B) / 2}, nil
+			}
+		}
+	}
+	return point{}, fmt.Errorf("the shell reports no notification icon rectangle for the app")
+}
