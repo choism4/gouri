@@ -134,12 +134,13 @@ type nfaInst struct {
 }
 
 type compiledGlob struct {
-	glob     string
-	opts     globOptions
-	matchAll bool
-	prog     []nfaInst
-	start    int
-	nfaBytes int64
+	glob                  string
+	opts                  globOptions
+	matchAll              bool
+	usesCandidateFileName bool
+	prog                  []nfaInst
+	start                 int
+	nfaBytes              int64
 }
 
 // estimateRuleCost computes the conservative pre-compile byte cost of a
@@ -282,8 +283,9 @@ func parseGlobWithBudget(pattern string, opts globOptions, remaining int64) (*co
 	}
 	tokens := p.branches[0]
 	cg := &compiledGlob{
-		glob: pattern,
-		opts: opts,
+		glob:                  pattern,
+		opts:                  opts,
+		usesCandidateFileName: globUsesCandidateFileName(tokens, opts),
 	}
 	// Check generated regex AST nesting depth BEFORE expanding or compiling.
 	if regexSyntaxDepth(tokens, opts.emptyAlternates) > maxRegexNestDepth {
@@ -317,6 +319,168 @@ func parseGlobWithBudget(pattern string, opts globOptions, remaining int64) (*co
 // compilation (Builder.Build) rather than per-line glob token parsing.
 func isBuildError(err error) bool {
 	return errors.Is(err, ErrRegexNestLimit) || errors.Is(err, ErrNFASizeLimit)
+}
+
+// globsetFileNameEmpty mirrors globset::pathutil::file_name returning None
+// (empty candidate basename and extension) for "" and any path whose final
+// component is "..".
+func globsetFileNameEmpty(path string) bool {
+	if len(path) == 0 {
+		return true
+	}
+	last := path
+	if i := len(path) - 1; i >= 0 {
+		for i >= 0 && path[i] != '/' {
+			i--
+		}
+		last = path[i+1:]
+	}
+	return last == ".."
+}
+
+// globUsesCandidateFileName mirrors globset::MatchStrategy::new
+// (src/glob.rs:51-67): BasenameLiteral, Extension, and RequiredExtension match
+// against Candidate::basename/ext (derived from pathutil::file_name), whereas
+// Literal, Prefix, Suffix, and Regex match against Candidate::path.
+func globUsesCandidateFileName(tokens []token, opts globOptions) bool {
+	if opts.caseInsensitive {
+		return false
+	}
+	if isBasenameLiteral(tokens) {
+		return true
+	}
+	if isLiteral(tokens) {
+		return false
+	}
+	if isExt(tokens, opts) {
+		return true
+	}
+	if isPrefix(tokens, opts) || isSuffix(tokens, opts) {
+		return false
+	}
+	return hasRequiredExt(tokens)
+}
+
+func isBasenameLiteral(tokens []token) bool {
+	if len(tokens) < 2 || tokens[0].kind != tokRecursivePrefix {
+		return false
+	}
+	for _, t := range tokens[1:] {
+		if t.kind != tokLiteral || t.lit == '/' {
+			return false
+		}
+	}
+	return true
+}
+
+func isLiteral(tokens []token) bool {
+	if len(tokens) == 0 {
+		return false
+	}
+	for _, t := range tokens {
+		if t.kind != tokLiteral {
+			return false
+		}
+	}
+	return true
+}
+
+func isExt(tokens []token, opts globOptions) bool {
+	if len(tokens) == 0 {
+		return false
+	}
+	start := 0
+	if tokens[0].kind == tokRecursivePrefix {
+		start = 1
+	}
+	if start >= len(tokens) || tokens[start].kind != tokZeroOrMore {
+		return false
+	}
+	if start == 0 && opts.literalSeparator {
+		return false
+	}
+	if start+1 >= len(tokens) || tokens[start+1].kind != tokLiteral || tokens[start+1].lit != '.' {
+		return false
+	}
+	for _, t := range tokens[start+2:] {
+		if t.kind != tokLiteral || t.lit == '.' || t.lit == '/' {
+			return false
+		}
+	}
+	return true
+}
+
+func isPrefix(tokens []token, opts globOptions) bool {
+	if len(tokens) == 0 {
+		return false
+	}
+	end := len(tokens)
+	needSep := false
+	switch tokens[len(tokens)-1].kind {
+	case tokZeroOrMore:
+		if opts.literalSeparator {
+			return false
+		}
+		end--
+	case tokRecursiveSuffix:
+		end--
+		needSep = true
+	}
+	for _, t := range tokens[:end] {
+		if t.kind != tokLiteral {
+			return false
+		}
+	}
+	return end > 0 || needSep
+}
+
+func isSuffix(tokens []token, opts globOptions) bool {
+	if len(tokens) == 0 {
+		return false
+	}
+	start := 0
+	hasLit := false
+	if tokens[0].kind == tokRecursivePrefix {
+		start = 1
+		if len(tokens) > 1 && tokens[1].kind == tokLiteral {
+			hasLit = true
+		}
+	}
+	if start >= len(tokens) {
+		return false
+	}
+	if tokens[start].kind == tokZeroOrMore {
+		if opts.literalSeparator {
+			return false
+		}
+		start++
+	}
+	for _, t := range tokens[start:] {
+		if t.kind != tokLiteral {
+			return false
+		}
+		hasLit = true
+	}
+	if !hasLit {
+		return false
+	}
+	if len(tokens)-start == 1 && tokens[start].lit == '/' && !(tokens[0].kind == tokRecursivePrefix && len(tokens) > 1 && tokens[1].kind == tokLiteral) {
+		return false
+	}
+	return true
+}
+
+func hasRequiredExt(tokens []token) bool {
+	for i := len(tokens) - 1; i >= 0; i-- {
+		t := tokens[i]
+		if t.kind != tokLiteral || t.lit == '/' {
+			return false
+		}
+		if t.lit == '.' {
+			return true
+		}
+	}
+	return false
 }
 
 func altEmitsGroup(tokens []token, emptyAlternates bool) bool {
@@ -841,6 +1005,9 @@ func compileByteClass(negated bool, ranges []charRange, ci bool) (*[256]bool, er
 }
 
 func (g *compiledGlob) match(path string) bool {
+	if g.usesCandidateFileName && globsetFileNameEmpty(path) {
+		return false
+	}
 	if g.matchAll {
 		return true
 	}
