@@ -15,6 +15,96 @@ import (
 	"strings"
 )
 
+// ErrNoHomeDir mirrors cargo_mobile2::util::NoHomeDir.
+var ErrNoHomeDir = fmt.Errorf("Failed to get user's home directory!")
+
+// HomeDir mirrors cargo_mobile2::util::home_dir.
+func HomeDir() (string, error) {
+	h, err := os.UserHomeDir()
+	if err != nil || h == "" {
+		return "", ErrNoHomeDir
+	}
+	return h, nil
+}
+
+// ExpandHome mirrors cargo_mobile2::util::expand_home using home as the user home dir.
+func ExpandHome(path, home string) (string, error) {
+	if home == "" {
+		return "", ErrNoHomeDir
+	}
+	return ExpandHomeForOS(path, home, runtime.GOOS), nil
+}
+
+// ExpandHomeForOS expands a leading "~" path component for the given OS.
+func ExpandHomeForOS(path, home, goos string) string {
+	rel, err := UnprefixPathForOS("~", path, goos)
+	if err != nil {
+		return path
+	}
+	return PrefixPathForOS(home, rel, goos)
+}
+
+// ContractHomeForOS mirrors cargo_mobile2::util::contract_home for the given OS.
+// On non-Windows hosts it replaces occurrences of home with "~"; on Windows it
+// returns path unchanged.
+func ContractHomeForOS(path, home, goos string) string {
+	if goos == "windows" {
+		return path
+	}
+	if home == "" {
+		return path
+	}
+	return strings.ReplaceAll(path, home, "~")
+}
+
+// ContractHome mirrors cargo_mobile2::util::contract_home.
+func ContractHome(path string) (string, error) {
+	if runtime.GOOS == "windows" {
+		return path, nil
+	}
+	home, err := HomeDir()
+	if err != nil {
+		return "", err
+	}
+	return ContractHomeForOS(path, home, runtime.GOOS), nil
+}
+
+// InstallDirForOS mirrors cargo_mobile2::util::install_dir using envLookup.
+func InstallDirForOS(envLookup func(string) (string, bool), home, goos string) (string, error) {
+	const dirName = ".cargo-mobile2"
+	if ch, ok := envLookup("CARGO_HOME"); ok {
+		return PrefixPathForOS(ch, dirName, goos), nil
+	}
+	if home == "" {
+		return "", ErrNoHomeDir
+	}
+	return PrefixPathForOS(PrefixPathForOS(home, ".cargo", goos), dirName, goos), nil
+}
+
+// InstallDir mirrors cargo_mobile2::util::install_dir.
+func InstallDir() (string, error) {
+	home, _ := HomeDir()
+	return InstallDirForOS(os.LookupEnv, home, runtime.GOOS)
+}
+
+// CheckoutsDir mirrors cargo_mobile2::util::checkouts_dir.
+func CheckoutsDir() (string, error) {
+	dir, err := InstallDir()
+	if err != nil {
+		return "", err
+	}
+	return PrefixPath(dir, "checkouts"), nil
+}
+
+// ToolsDir mirrors cargo_mobile2::util::tools_dir.
+func ToolsDir() (string, error) {
+	dir, err := InstallDir()
+	if err != nil {
+		return "", err
+	}
+	return PrefixPath(dir, "tools"), nil
+}
+
 // PathNotPrefixed mirrors cargo_mobile2::util::PathNotPrefixed.
 type PathNotPrefixed struct {
 	Path   string
