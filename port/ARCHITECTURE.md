@@ -252,6 +252,25 @@ call that can send a message, call a delegate or run a nested loop:
   `GetWindowRect` fails in `WM_WINDOWPOSCHANGING`, the move is not adjusted, but a window that belongs at
   the bottom still goes there. This is one rule for the whole port, so it alone does not make a ledger
   row `divergent`; the function says what it does.
+- **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and has changed
+  nothing. There is no exception and no change that is kept for later. In the menu types every setter of an
+  item, a submenu and a menu returns an error and holds the exclusive borrow of the item for its whole run,
+  and so do adding and removing for the container. A call from inside of such a run, or from another
+  goroutine, is `ErrBusy`. In the menu and tray types `WithPlatform` stands for `borrow` and `WithPlatformMut` for `borrow_mut`, and a
+  platform package uses the one that upstream uses there. A call that upstream refuses before it borrows
+  returns that error, such as removing an item that is in another menu. Only the drop of the last owner is
+  never refused, as in Rust.
+- **Attaching and removing borrow the item and everything in it before anything changes.** Upstream borrows
+  each item when it comes to it and panics halfway. So a native copy is made, filled and filed without a
+  change in between, and all copies of an item always show the same.
+- **When the platform refuses an icon, the item keeps the one it has**, in the state and in every native
+  item. Upstream panics after it has changed the state. A platform package prepares what can fail before it
+  changes the first native item. An accelerator that is refused stays in the state, because upstream
+  returns that error itself; see the quirks below.
+- **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
+  number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
+  pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,
+  `TestIconDimensionsOverflowRefused` of trayicon.
 
 ### Logging
 
@@ -295,6 +314,9 @@ that package are compared with. "Source" means it was read in the pinned source 
 | Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `keycode_from_scancode` maps 12 keys (`Again`, `Props`, `Undo`, `Select`, `Copy`, `Open`, `Paste`, `Find`, `Cut`, `Help`, `WakeUp`, `Eject`) that `keycode_to_scancode` omits | source | `TestLinuxKeycodeRoundtripAndTruncation` |
+| Tauri matches a command denial by origin alone, even when the window and webview labels differ | source | `TestDeniedOnOrigin` |
+| Tauri caches a global scope by object type across plugins until a new global scope arrives | source | `TestAddCapabilityAssignsFreshScopeIDs` |
+| The isolation message path turns decrypted bytes into a JSON array. The custom protocol keeps them as bytes | source | `TestMessageHandler`, `TestParseInvokeRequestIsolation` |
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
@@ -493,3 +515,4 @@ Outside a function-by-function translation:
 | raw-window-handle traits | an interface between Rust crates | `NativeHandle` |
 | Linked frameworks | no linker without cgo | `purego.Dlopen` at start, with an error when a symbol is missing |
 | `regex-automata` 10 MiB NFA size and `regex-syntax` nesting limits in `globset` | Go does not link `regex-automata` | `internal/port/gitignore` enforces nesting depth `<= 248` and a conservative estimated NFA budget `<= 10 MiB` (280 bytes/class, 32 bytes/other instruction), failing closed at `Builder.Build()` with an empty matcher; Go may refuse earlier than Rust, never later |
+| `Path::components().collect::<PathBuf>()` / `PathBuf::push` on Windows verbatim paths (`\\?\...`) | `tauri/src/scope/fs.rs` is not in `port/upstream.json` yet; behavior depends on Rust's standard library | `internal/port/tauri/scope` (`collectPathComponents`) reproduces `rust-lang/rust` 1.100.1 (`20ddd0171`, `library/std/src/path.rs:1370-1408,710-775`, `library/std/src/sys/path/windows_prefix.rs:62-120`; identical `_push` logic in 1.98.1): verbatim prefixes (`Verbatim`, `VerbatimDisk`, `VerbatimUNC`) remove `.` and pop the preceding `Normal` component on `..` (dropping `..` at root), and because `_push` re-parses each chunk without a verbatim prefix, `/` inside a chunk also splits and triggers `.`/`..`/root; non-verbatim paths keep `..`. Re-verify when upgrading the compared Rust version. |

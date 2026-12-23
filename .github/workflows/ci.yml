@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   # Daily run on main: also exercises the arm64 macOS jobs (see the runners job).
   schedule:
     - cron: '23 4 * * *'
@@ -39,6 +40,7 @@ jobs:
   # drop out.
   runners:
     name: Runner labels
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     outputs:
       macos: ${{ steps.pick.outputs.macos }}
@@ -127,6 +129,8 @@ jobs:
   # also runs as a normal test in verify. See port/README.md.
   port-ledger:
     name: Port ledger
+    needs: runners
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     env:
       CGO_ENABLED: "0"
@@ -153,6 +157,7 @@ jobs:
   verify:
     name: ${{ matrix.os }} (Go ${{ matrix.go }})
     needs: runners
+    if: github.event.action != 'closed'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -303,7 +308,7 @@ jobs:
   gate4:
     name: Gate 4 real-OS-input E2E (${{ matrix.os }})
     needs: runners
-    if: needs.runners.outputs.run_full == 'true'
+    if: github.event.action != 'closed' && needs.runners.outputs.run_full == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -372,7 +377,7 @@ jobs:
   gate4-meaningful:
     name: Gate 4 catches the v0.4.0 drag crash (${{ needs.runners.outputs.macos }})
     needs: runners
-    if: needs.runners.outputs.run_full == 'true'
+    if: github.event.action != 'closed' && needs.runners.outputs.run_full == 'true'
     runs-on: ${{ needs.runners.outputs.macos }}
     timeout-minutes: 30
     env:
@@ -410,7 +415,7 @@ jobs:
   linux-gtk:
     name: Linux GTK/WebKitGTK (xvfb)
     needs: runners
-    if: needs.runners.outputs.run_full == 'true'
+    if: github.event.action != 'closed' && needs.runners.outputs.run_full == 'true'
     runs-on: ubuntu-latest
     env:
       CGO_ENABLED: "0"
