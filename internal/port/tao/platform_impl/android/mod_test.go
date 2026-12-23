@@ -103,7 +103,7 @@ func TestCallbackOrderAndStickyExit(t *testing.T) {
 	}
 	proxy := l.CreateProxy().Clone()
 	turn := 0
-	deadline := time.Unix(0, 0)
+	deadline := tao.Instant{} // over already
 	code, err := l.RunReturn(func(e tao.Event, target *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
 		if target == nil {
 			t.Fatal("no target")
