@@ -35,3 +35,15 @@ func canonicalizeUnixPath(path string) (string, error) {
 	}
 	return filepath.Abs(real)
 }
+
+func canonicalizeWindowsPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", err
+	}
+	return ensureWindowsVerbatim(real), nil
+}

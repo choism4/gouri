@@ -157,6 +157,7 @@ fn main() {
         fs::create_dir_all(d).unwrap();
     }
 
+    #[allow(unused_mut)]
     let mut files = vec![
         allow.join("a.txt"),
         allow.join("Upper.TXT"),
@@ -179,6 +180,7 @@ fn main() {
 
     let mut raw_paths: Vec<PathBuf> = Vec::new();
     let mut non_utf8_count = 0usize;
+    #[allow(unused_mut)]
     let mut short_name_count = 0usize;
     let mut symlinks_created = 0usize;
 
@@ -237,6 +239,14 @@ fn main() {
             short_name_count += 3;
         } else {
             eprintln!("windows 8.3 short name unavailable on this volume");
+        }
+        // Also probe C:\PROGRA~1 if it exists (NTFS 8.3 short name for C:\Program Files).
+        let pf = Path::new(r"C:\Program Files");
+        if pf.exists() {
+            let short_pf = PathBuf::from(r"C:\PROGRA~1");
+            eprintln!("windows C:\\PROGRA~1 exists={}", short_pf.exists());
+            raw_paths.push(short_pf);
+            short_name_count += 1;
         }
         if symlink_file(secret.join("key.pem"), allow.join("esc_file")).is_ok() {
             symlinks_created += 1;
@@ -352,6 +362,9 @@ fn main() {
         extra_suites.push(("win_drive_relative".into(), vec![format!(r"{drive}:allow\**")], vec![], None));
         extra_suites.push(("win_dot_true".into(), vec![format!(r"{stripped}\allow\**")], vec![], Some(true)));
         extra_suites.push(("win_dot_false".into(), vec![format!(r"{stripped}\allow\**")], vec![], Some(false)));
+        if Path::new(r"C:\Program Files").exists() {
+            extra_suites.push(("win_program_files_8dot3".into(), vec![r"C:\Program Files\**".into(), r"C:\Program Files".into()], vec![], None));
+        }
     }
 
     // Add generated paths across depths, dots, cases, extensions

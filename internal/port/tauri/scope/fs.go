@@ -9,7 +9,6 @@ package scope
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -474,16 +473,7 @@ func tryResolveSymlinkAndCanonicalize(path string, isWindows bool) (string, erro
 
 func canonicalizePath(path string, isWindows bool) (string, error) {
 	if isWindows {
-		// On Windows, EvalSymlinks/Abs do not add \\?\ verbatim prefix; match Rust std::fs::canonicalize.
-		abs, err := filepath.Abs(path)
-		if err != nil {
-			return "", err
-		}
-		real, err := filepath.EvalSymlinks(abs)
-		if err != nil {
-			return "", err
-		}
-		return ensureWindowsVerbatim(real), nil
+		return canonicalizeWindowsPath(path)
 	}
 	// On Unix, require path to exist first, then resolve symlinks (and on-disk casing on Darwin) and make absolute.
 	if _, err := os.Lstat(path); err != nil {

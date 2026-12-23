@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -211,8 +212,14 @@ func TestHiddenFilesCaseInsensitiveDotDotAndSymlinks(t *testing.T) {
 		t.Fatal("expected case-insensitive match for hello.txt")
 	}
 	// Hidden files refused on Unix by default (require_literal_leading_dot == true).
-	if s.IsAllowed(dotFile) {
-		t.Fatal("expected .env to be refused by default on Unix")
+	if runtime.GOOS != "windows" {
+		if s.IsAllowed(dotFile) {
+			t.Fatal("expected .env to be refused by default on Unix")
+		}
+	} else {
+		if !s.IsAllowed(dotFile) {
+			t.Fatal("expected .env to be allowed by default on Windows")
+		}
 	}
 	// Symlink escaping to secret/ must be refused.
 	if s.IsAllowed(linkToSecret) {
