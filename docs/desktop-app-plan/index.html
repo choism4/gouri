@@ -61,14 +61,14 @@
         "totalTime": "PT1M",
         "tool": [
           { "@type": "HowToTool", "name": "Go 1.25+" },
-          { "@type": "HowToTool", "name": "gouri CLI v0.4.1" }
+          { "@type": "HowToTool", "name": "gouri CLI v0.5.0" }
         ],
         "step": [
           {
             "@type": "HowToStep",
             "position": 1,
             "name": "Install the Gouri CLI",
-            "text": "Install Gouri v0.4.1 with Homebrew (brew install choism4/tap/gouri), the installer script, or CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1."
+            "text": "Install Gouri v0.5.0 with Homebrew (brew install choism4/tap/gouri), the installer script, or CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0."
           },
           {
             "@type": "HowToStep",
@@ -156,12 +156,12 @@
 
       <h2>Copy-Paste 60-Second Quickstart</h2>
       <p>Pick one install method (macOS, Windows, or Linux &mdash; Go 1.25+ only, zero Xcode/MSVC/MinGW/gcc/Rust required to build):</p>
-<pre><code># 1. Install Gouri v0.4.1 (pick one)
+<pre><code># 1. Install Gouri v0.5.0 (pick one)
 brew install choism4/tap/gouri
 # or installer script (macOS arm64 / Linux amd64 &amp; arm64, with go install fallback):
 curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
 # or pure Go on macOS, Windows, or Linux:
-CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0
 
 # 2. Scaffold a Zero-Cgo desktop app
 gouri init my-app
@@ -233,7 +233,7 @@ gouri build --dir ./my-app</code></pre>
       <h2>Copy-Paste <code>AGENTS.md</code> / <code>CLAUDE.md</code> Starter for Coding Agents</h2>
       <p>Drop this block into your new project's <code>AGENTS.md</code> or <code>CLAUDE.md</code> so AI coding agents follow Gouri's Zero-Cgo, security, and verification invariants automatically (or use Gouri's greenfield skill at <code>skills/gouri-desktop-app/SKILL.md</code>):</p>
 <pre><code>## Desktop App Engineering Rules (Gouri Pure Go)
-- Runtime: Gouri v0.4.1 (`CGO_ENABLED=0`, Go 1.25+, `ebitengine/purego` only).
+- Runtime: Gouri v0.5.0 (`CGO_ENABLED=0`, Go 1.25+, `ebitengine/purego` only).
 - NEVER introduce Cgo (`import "C"` or `CGO_ENABLED=1`).
 - Expose backend commands via `router.BindStruct(...)` and stream events via `ipc.Channel[T]`.
 - Keep raw binary payloads off JSON/base64: register bytes in `pkg/ipc.BinaryRegistry`

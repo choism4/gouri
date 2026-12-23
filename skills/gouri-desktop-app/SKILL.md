@@ -26,10 +26,10 @@ Use this playbook for **new** desktop apps. If you are migrating an existing Rus
 Requires Go 1.25+ on macOS, Windows, or Linux (no Xcode, MSVC, MinGW, gcc, or Rust toolchain required at build time):
 
 ```sh
-# Install Gouri v0.4.1 via Homebrew (macOS) or Zero-Cgo Go (macOS / Windows / Linux)
+# Install Gouri v0.5.0 via Homebrew (macOS) or Zero-Cgo Go (macOS / Windows / Linux)
 brew install choism4/tap/gouri
 # or:
-CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0
 
 # Scaffold a new Pure Go desktop project
 gouri init my-app --identifier com.example.myapp
