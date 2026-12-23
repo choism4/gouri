@@ -145,6 +145,11 @@ call that can send a message, call a delegate or run a nested loop:
   Nothing the function should have set may be used, a window it should have made above all.
   Getters without an error return the zero value, and commands without one do nothing.
 - Translated code never starts a goroutine that touches native objects.
+- **Menu snapshots reach the native side later than upstream.** On Windows and macOS muda's
+  `dispatch_on_main_thread` runs the function at once, on the calling thread, despite its name. Here
+  `DispatchOnMainThread` hands it to the owner thread. So after a snapshot of a check item is activated,
+  the native check mark changes in a later turn, and with the state it has by then. What the last
+  snapshot or queued action leaves behind (state, icon, native item) is also released there.
 - A window is created and entered in the list of the app in one turn on its thread
   (`createAndRegisterOnMain`), so nothing sees it half registered.
 - Upstream collects events in an ordered queue (`event_loop/runner.rs`, `app_state.rs`) and calls the
@@ -273,6 +278,9 @@ it. "Source" means it was read in the pinned source only.
 | Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
 | Windows: a background color with any alpha but 0 is opaque | source | `TestThemeAndBackground`, `TestNativeSettings` |
 | Windows: before Windows 8.1, reading the DPI keeps the device context | source | `TestHWNDDPI` |
+| `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
+| `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
+| An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
