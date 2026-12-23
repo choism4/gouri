@@ -7,6 +7,7 @@ package android
 import (
 	"debug/elf"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
@@ -268,6 +269,7 @@ func TestRunAndroidStudioScriptForwardHostRules(t *testing.T) {
 	}{
 		{"http://localhost:1420", true},
 		{"http://127.0.0.1:5173", true},
+		{"http://127.1:5173", true},
 		{"http://0.0.0.0:1420", false},
 		{"http://[::1]:1420", false},
 		{"http://192.168.1.5:1420", false},
@@ -288,7 +290,7 @@ func TestRunAndroidStudioScriptForwardHostRules(t *testing.T) {
 			ValidateLib: func(string) error {
 				return nil
 			},
-			BuildTarget: func(cmandroid.Target, cm.Profile) error { return nil },
+			BuildTarget: func(cmandroid.Target, cm.Profile, taurimobile.CliOptions) error { return nil },
 			ForwardDeps: ADBForwardDeps{
 				Runner:     r,
 				DeviceList: func(*cmandroid.Env) ([]cmandroid.Device, error) { return []cmandroid.Device{dev1}, nil },
@@ -397,5 +399,57 @@ func TestValidateLib(t *testing.T) {
 	validSym := buildMinimalELFDynsym(t, RequiredMobileRuntimeSymbol)
 	if err := ValidateLib(validSym); err != nil {
 		t.Fatalf("valid ELF rejected: %v", err)
+	}
+}
+
+func TestStudioUsesReceivedContext(t *testing.T) {
+	root := t.TempDir()
+	h, err := taurimobile.WriteOptions(taurimobile.TargetAndroid, root, taurimobile.CliOptions{
+		Dev: true, NoiseLevel: cm.NoiseLevelLoudAndProud, Args: []string{"--example"}, Features: []string{"feature"}, Config: []json.RawMessage{json.RawMessage(`{"build":{"devUrl":"http://192.0.2.3:1444"}}`)},
+	}, []string{"TAURI_DEV_HOST=192.0.2.3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	old, _ := url.Parse("http://localhost:1444")
+	built, validated := 0, 0
+	err = RunAndroidStudioScript(AndroidStudioScriptOptions{Targets: []string{"aarch64"}}, AndroidStudioScriptDeps{
+		TauriDir: root, DevURL: old,
+		BuildTarget: func(_ cmandroid.Target, p cm.Profile, o taurimobile.CliOptions) error {
+			built++
+			if p != cm.ProfileDebug || o.NoiseLevel != cm.NoiseLevelLoudAndProud || o.Vars["TAURI_DEV_HOST"] != "192.0.2.3" || len(o.Features) != 1 || len(o.Args) != 1 {
+				t.Error("missing build context")
+			}
+			return nil
+		},
+		TargetLibPath: func(cmandroid.Target, cm.Profile) string { return "test.so" },
+		ValidateLib:   func(string) error { validated++; return nil },
+		ForwardDeps:   ADBForwardDeps{DeviceList: func(*cmandroid.Env) ([]cmandroid.Device, error) { t.Fatal("forwarded stale address"); return nil, nil }},
+	})
+	if err != nil || built != 1 || validated != 1 {
+		t.Fatalf("build=%d validate=%d err=%v", built, validated, err)
+	}
+}
+
+func TestReverseStreams(t *testing.T) {
+	runner := &scriptFakeRunner{}
+	env := testScriptEnv(t)
+	if _, err := RunADBReverse(runner, env, "SER00001", "tcp:80", "tcp:80"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ADBReverseList(runner, env, "SER00001"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ADBReverseRemove(runner, env, "SER00001", "tcp:80"); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range runner.calls {
+		out, stderr := util.Capture, util.Capture
+		if i == 0 {
+			out, stderr = util.Duplicate, util.ParentStdout
+		}
+		if c.Stdin != util.Duplicate || c.Stdout != out || c.Stderr != stderr {
+			t.Errorf("call %d streams %v/%v/%v", i, c.Stdin, c.Stdout, c.Stderr)
+		}
 	}
 }

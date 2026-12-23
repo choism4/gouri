@@ -16,14 +16,16 @@ package android
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
@@ -271,6 +273,8 @@ type DevRunState struct {
 // DevDeps injects dependencies for RunDevCommand so headless tests never touch
 // real devices, SDKs, or global process state.
 type DevDeps struct {
+	OutDir               string
+	AcquireLock          func(string) (func(), error)
 	TauriDir             string
 	Environ              []string
 	Env                  *cmandroid.Env
@@ -284,12 +288,13 @@ type DevDeps struct {
 	ResourceResolver     ResourceResolver
 	ReadFile             func(string) ([]byte, error)
 	EnsureInit           func() error
+	ReloadConfig         func(overlays []string) (*TauriConfig, []byte, error)
 	SetupDev             func(devOpts *RootDevOptions, tauriCfg *TauriConfig, envAdd map[string]string) error
 	KillBeforeDevProcess func()
 	BuildTarget          func(target cmandroid.Target, profile cm.Profile, scopedEnv map[string]string) error
 	OpenAndroidStudio    func(cfg *cmandroid.Config, env *cmandroid.Env) error
-	StartApp             func(dev cmandroid.Device, cfg *cmandroid.Config, env *cmandroid.Env, noise cm.NoiseLevel, profile cm.Profile, filter cm.FilterLevel, activity string, suffix *string) (taurimobile.DevProcess, error)
-	Watch                func(ctx context.Context, onEvent func(path string, updatedCfg *TauriConfig, updatedRaw []byte) error) error
+	StartApp             func(dev cmandroid.Device, cfg *cmandroid.Config, env *cmandroid.Env, noise cm.NoiseLevel, profile cm.Profile, filter cm.FilterLevel, buildAppBundle bool, activity string, suffix *string) (taurimobile.DevProcess, error)
+	Watch                func(ctx context.Context, folders []string, onEvent func(path string, updatedCfg *TauriConfig, updatedRaw []byte) error) error
 	Info                 func(string)
 	Error                func(string)
 }
@@ -298,11 +303,11 @@ type DevDeps struct {
 // Ensures at most one running app child process exists at any time, and on
 // interruption (ctx cancellation) or error kills the active child, stops the
 // before-dev process, and closes the loopback options server.
-func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLevel, deps DevDeps) (DevRunState, error) {
+func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLevel, deps DevDeps) (state DevRunState, err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	var state DevRunState
+
 	state.ScopedEnv = make(map[string]string)
 
 	cleanupBeforeDev := func() {
@@ -311,6 +316,10 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 		}
 	}
 
+	defer cleanupBeforeDev()
+	if err := ctx.Err(); err != nil {
+		return state, err
+	}
 	readFile := deps.ReadFile
 	if readFile == nil {
 		readFile = os.ReadFile
@@ -321,12 +330,12 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 	if opts.RootCertificatePath != nil {
 		certBytes, err := readFile(*opts.RootCertificatePath)
 		if err != nil {
-			cleanupBeforeDev()
 			return state, fmt.Errorf("failed to read certificate file %s: %w", *opts.RootCertificatePath, err)
 		}
 		state.ScopedEnv["TAURI_DEV_ROOT_CERTIFICATE"] = string(certBytes)
 	}
 
+	deps.DeviceDeps.Context = ctx
 	var dev *cmandroid.Device
 	if !opts.Open {
 		d, err := DevicePrompt(deps.Env, opts.Device, deps.DeviceDeps)
@@ -339,7 +348,14 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return state, err
+	}
 	devOpts := opts.ToRootDevOptions()
+	devOpts.Config, err = taurimobile.ResolveDevConfig(devOpts.Config, readFile)
+	if err != nil {
+		return state, err
+	}
 	var target cmandroid.Target
 	if dev != nil {
 		target = dev.Target()
@@ -356,7 +372,6 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 
 	if deps.EnsureInit != nil {
 		if err := deps.EnsureInit(); err != nil {
-			cleanupBeforeDev()
 			return state, err
 		}
 	}
@@ -370,12 +385,7 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 	// Trigger network IP replacement when --host is set, running on a physical
 	// device (!emulator*), or devUrl host is 0.0.0.0.
 	isPhysicalDevice := dev != nil && !strings.HasPrefix(dev.SerialNo(), "emulator")
-	isUnspecifiedIPv4 := false
-	if state.DevURL != nil {
-		if ip := net.ParseIP(state.DevURL.Hostname()); ip != nil && ip.To4() != nil && ip.To4().Equal(net.IPv4zero) {
-			isUnspecifiedIPv4 = true
-		}
-	}
+	isUnspecifiedIPv4 := taurimobile.IsUnspecifiedIPv4(state.DevURL)
 	if opts.Host.HasOuter || isPhysicalDevice || isUnspecifiedIPv4 {
 		hostIP := devOpts.Host
 		urlCfg, envAdd, err := taurimobile.UseNetworkAddressForDevURL(
@@ -384,10 +394,17 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 			devOpts.NoDevServer,
 			opts.ForceIPPrompt,
 			deps.LocalIPDeps,
-			nil,
+			func(u *url.URL) error {
+				devOpts.Config = append(devOpts.Config, taurimobile.DevURLOverlay(u))
+				if deps.ReloadConfig != nil {
+					var err error
+					deps.TauriConfig, deps.RawConfigJSON, err = deps.ReloadConfig(devOpts.Config)
+					return err
+				}
+				return nil
+			},
 		)
 		if err != nil {
-			cleanupBeforeDev()
 			return state, err
 		}
 		devOpts.Host = hostIP
@@ -397,13 +414,35 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return state, err
+	}
 	if deps.SetupDev != nil {
 		if err := deps.SetupDev(&devOpts, deps.TauriConfig, state.ScopedEnv); err != nil {
-			cleanupBeforeDev()
 			return state, err
 		}
 	}
 
+	overlays := make([]json.RawMessage, 0, len(devOpts.Config))
+	for _, raw := range devOpts.Config {
+		if !json.Valid([]byte(raw)) {
+			return state, fmt.Errorf("invalid configuration overlay")
+		}
+		overlays = append(overlays, json.RawMessage(raw))
+	}
+	if deps.AcquireLock != nil {
+		dir := deps.OutDir
+		if dir == "" {
+			dir = deps.TauriDir
+		}
+		release, err := deps.AcquireLock(filepath.Join(dir, "lock.android"))
+		if err != nil {
+			return state, err
+		}
+		if release != nil {
+			defer release()
+		}
+	}
 	profile := cm.ProfileDebug
 	if opts.ReleaseMode {
 		profile = cm.ProfileRelease
@@ -411,194 +450,126 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 
 	if deps.Config != nil && deps.TauriConfig != nil {
 		if err := GenerateTauriProperties(deps.Config, deps.TauriConfig, true); err != nil {
-			cleanupBeforeDev()
 			return state, err
 		}
 		if err := SyncDebugApplicationIDSuffix(deps.Config, deps.TauriConfig); err != nil {
-			cleanupBeforeDev()
 			return state, err
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return state, err
+	}
 	// Initial Go build (replaces rustup target add + target.build).
 	if deps.BuildTarget != nil {
 		if err := deps.BuildTarget(target, profile, state.ScopedEnv); err != nil {
-			cleanupBeforeDev()
 			return state, fmt.Errorf("failed to build Android app: %w", err)
 		}
 		state.Rebuilds++
 	}
 
-	var mu sync.Mutex
-	var activeChild taurimobile.DevProcess
-	var activeOpts *taurimobile.OptionsHandle
-
-	stopAll := func() {
-		mu.Lock()
-		child := activeChild
-		activeChild = nil
-		oh := activeOpts
-		activeOpts = nil
-		mu.Unlock()
-		if child != nil {
-			_ = child.Kill()
-			_, _ = child.Wait()
-		}
-		if oh != nil {
-			_ = oh.Close()
-		}
-		cleanupBeforeDev()
-	}
-	defer stopAll()
-
+	var session taurimobile.DevSession
+	defer context.AfterFunc(ctx, func() { _ = session.Close() })()
+	defer func() { err = errors.Join(err, session.Close()) }()
 	mergedEnviron := append([]string(nil), filteredEnv...)
 	for k, v := range state.ScopedEnv {
 		mergedEnviron = append(mergedEnviron, k+"="+v)
 	}
 
-	launch := func(tauriCfg *TauriConfig, rawJSON []byte) error {
-		// Ensure at most one child process and one options server at a time.
-		mu.Lock()
-		oldChild := activeChild
-		activeChild = nil
-		oldOpts := activeOpts
-		activeOpts = nil
-		mu.Unlock()
-		if oldChild != nil {
-			_ = oldChild.Kill()
-			_, _ = oldChild.Wait()
-		}
-		if oldOpts != nil {
-			_ = oldOpts.Close()
-		}
-
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-
-		var targetDev *taurimobile.TargetDevice
-		if dev != nil {
-			targetDev = &taurimobile.TargetDevice{ID: dev.SerialNo(), Name: dev.Name()}
-		}
-		cliOpts := taurimobile.CliOptions{
-			Dev:          true,
-			Features:     opts.Features,
-			Args:         opts.Args,
-			NoiseLevel:   noiseLevel,
-			Vars:         map[string]string{},
-			TargetDevice: targetDev,
-		}
-		oh, err := taurimobile.WriteOptions(taurimobile.TargetAndroid, deps.TauriDir, cliOpts, mergedEnviron)
-		if err != nil {
-			return err
-		}
-		mu.Lock()
-		activeOpts = oh
-		mu.Unlock()
-
-		if deps.Config != nil && tauriCfg != nil {
-			if err := InjectResources(deps.Config, tauriCfg, rawJSON, deps.ResourceResolver); err != nil {
-				return err
+	const initialLaunch WatchEventKind = -1
+	currentCfg, currentRaw := deps.TauriConfig, deps.RawConfigJSON
+	replace := func(kind WatchEventKind, updatedCfg *TauriConfig, updatedRaw []byte) error {
+		return session.Replace(ctx, func() (taurimobile.DevProcess, io.Closer, error) {
+			if updatedCfg != nil {
+				currentCfg = updatedCfg
 			}
-		}
-
-		if opts.Open || dev == nil {
-			if deps.OpenAndroidStudio != nil {
-				return deps.OpenAndroidStudio(deps.Config, deps.Env)
+			if updatedRaw != nil {
+				currentRaw = updatedRaw
 			}
-			return nil
-		}
-
-		var suffix *string
-		if !opts.ReleaseMode && tauriCfg != nil {
-			suffix = tauriCfg.Bundle.Android.DebugApplicationIDSuffix
-		}
-		activity := fmt.Sprintf("%s.MainActivity", deps.Config.App().Identifier())
-		if deps.StartApp == nil {
-			return nil
-		}
-		child, err := deps.StartApp(*dev, deps.Config, deps.Env, noiseLevel, profile, noiseFilterLevel(noiseLevel), activity, suffix)
-		if err != nil {
-			return fmt.Errorf("failed to run Android app: %w", err)
-		}
-		mu.Lock()
-		if ctx.Err() != nil {
-			mu.Unlock()
-			_ = child.Kill()
-			_, _ = child.Wait()
-			return ctx.Err()
-		}
-		activeChild = child
-		mu.Unlock()
-		state.Restarts++
-		return nil
+			tauriCfg, rawJSON := currentCfg, currentRaw
+			if kind == WatchEventGoSource || kind == WatchEventConfig {
+				if deps.Config != nil && tauriCfg != nil {
+					if kind == WatchEventGoSource {
+						if err := GenerateTauriProperties(deps.Config, tauriCfg, true); err != nil {
+							return nil, nil, err
+						}
+					}
+					if err := SyncDebugApplicationIDSuffix(deps.Config, tauriCfg); err != nil {
+						return nil, nil, err
+					}
+				}
+				if kind == WatchEventGoSource && deps.BuildTarget != nil {
+					if err := deps.BuildTarget(target, profile, state.ScopedEnv); err != nil {
+						return nil, nil, fmt.Errorf("failed to build Android app: %w", err)
+					}
+					state.Rebuilds++
+				}
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, nil, err
+			}
+			var targetDev *taurimobile.TargetDevice
+			if dev != nil {
+				targetDev = &taurimobile.TargetDevice{ID: dev.SerialNo(), Name: dev.Name()}
+			}
+			cliOpts := taurimobile.CliOptions{
+				Dev:          true,
+				Config:       overlays,
+				Features:     opts.Features,
+				Args:         opts.Args,
+				NoiseLevel:   noiseLevel,
+				Vars:         map[string]string{},
+				TargetDevice: targetDev,
+			}
+			oh, err := taurimobile.WriteOptions(taurimobile.TargetAndroid, deps.TauriDir, cliOpts, mergedEnviron)
+			if err != nil {
+				return nil, nil, err
+			}
+			if deps.Config != nil && tauriCfg != nil {
+				if err := InjectResources(deps.Config, tauriCfg, rawJSON, deps.ResourceResolver); err != nil {
+					return nil, oh, err
+				}
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, oh, err
+			}
+			if opts.Open || dev == nil {
+				if deps.OpenAndroidStudio != nil {
+					return nil, oh, deps.OpenAndroidStudio(deps.Config, deps.Env)
+				}
+				return nil, oh, nil
+			}
+			if deps.StartApp == nil {
+				return nil, oh, nil
+			}
+			var suffix *string
+			if !opts.ReleaseMode && tauriCfg != nil {
+				suffix = tauriCfg.Bundle.Android.DebugApplicationIDSuffix
+			}
+			activity := fmt.Sprintf("%s.MainActivity", deps.Config.App().Identifier())
+			child, err := deps.StartApp(*dev, deps.Config, deps.Env, noiseLevel, profile, noiseFilterLevel(noiseLevel), deps.Metadata.GetAssetPacks() != nil, activity, suffix)
+			if err != nil {
+				return child, oh, fmt.Errorf("failed to run Android app: %w", err)
+			}
+			state.Restarts++
+			return child, oh, nil
+		})
 	}
-
-	if err := launch(deps.TauriConfig, deps.RawConfigJSON); err != nil {
+	if err := replace(initialLaunch, nil, nil); err != nil {
 		return state, err
 	}
-
 	if opts.NoWatch || deps.Watch == nil {
-		return state, nil
+		return state, ctx.Err()
 	}
-
-	currentCfg := deps.TauriConfig
-	currentRaw := deps.RawConfigJSON
-	err := deps.Watch(ctx, func(changedPath string, updatedCfg *TauriConfig, updatedRaw []byte) error {
-		if ctx.Err() != nil {
+	err = deps.Watch(ctx, opts.AdditionalWatchFolders, func(path string, cfg *TauriConfig, raw []byte) error {
+		kind := ClassifyWatchPath(path)
+		if kind == WatchEventManifest {
 			return ctx.Err()
 		}
-		kind := ClassifyWatchPath(changedPath)
-		switch kind {
-		case WatchEventManifest:
-			// Upstream does not rebuild or restart on gen/android manifest changes.
-			return nil
-		case WatchEventConfig:
-			if updatedCfg != nil {
-				currentCfg = updatedCfg
-			}
-			if updatedRaw != nil {
-				currentRaw = updatedRaw
-			}
-			if deps.Config != nil && currentCfg != nil {
-				if err := SyncDebugApplicationIDSuffix(deps.Config, currentCfg); err != nil {
-					return err
-				}
-			}
-			return launch(currentCfg, currentRaw)
-		case WatchEventGoSource:
-			if updatedCfg != nil {
-				currentCfg = updatedCfg
-			}
-			if updatedRaw != nil {
-				currentRaw = updatedRaw
-			}
-			// Stop active child before rebuilding so only one child runs at a time.
-			mu.Lock()
-			oldChild := activeChild
-			activeChild = nil
-			mu.Unlock()
-			if oldChild != nil {
-				_ = oldChild.Kill()
-				_, _ = oldChild.Wait()
-			}
-			if deps.Config != nil && currentCfg != nil {
-				if err := GenerateTauriProperties(deps.Config, currentCfg, true); err != nil {
-					return err
-				}
-				if err := SyncDebugApplicationIDSuffix(deps.Config, currentCfg); err != nil {
-					return err
-				}
-			}
-			if deps.BuildTarget != nil {
-				if err := deps.BuildTarget(target, profile, state.ScopedEnv); err != nil {
-					return fmt.Errorf("failed to build Android app: %w", err)
-				}
-				state.Rebuilds++
-			}
-			return launch(currentCfg, currentRaw)
-		}
-		return nil
+		return replace(kind, cfg, raw)
 	})
-	return state, err
+	if err == nil {
+		err = ctx.Err()
+	}
+	return
 }

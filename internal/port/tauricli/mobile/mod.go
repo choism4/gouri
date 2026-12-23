@@ -41,6 +41,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode/utf16"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
@@ -166,6 +167,71 @@ type CliOptions struct {
 	TargetDevice *TargetDevice     `json:"target_device"`
 }
 
+// serde encodes OsString as native code units. []byte would become
+// a base64 string in encoding/json, so use an array of numeric units.
+type nativeString struct {
+	Unix    *[]uint16 `json:"Unix,omitempty"`
+	Windows *[]uint16 `json:"Windows,omitempty"`
+}
+type plainOptions CliOptions
+type wireOptions struct {
+	plainOptions
+	Vars map[string]nativeString `json:"vars"`
+}
+
+func (o CliOptions) MarshalJSON() ([]byte, error) {
+	if o.Features == nil {
+		o.Features = []string{}
+	}
+	if o.Args == nil {
+		o.Args = []string{}
+	}
+	if o.Config == nil {
+		o.Config = []json.RawMessage{}
+	}
+	w := wireOptions{plainOptions: plainOptions(o), Vars: make(map[string]nativeString, len(o.Vars))}
+	for k, v := range o.Vars {
+		if runtime.GOOS == "windows" {
+			units := utf16.Encode([]rune(v))
+			w.Vars[k] = nativeString{Windows: &units}
+		} else {
+			units := make([]uint16, len(v))
+			for i, b := range []byte(v) {
+				units[i] = uint16(b)
+			}
+			w.Vars[k] = nativeString{Unix: &units}
+		}
+	}
+	return json.Marshal(w)
+}
+func (o *CliOptions) UnmarshalJSON(data []byte) error {
+	var w wireOptions
+	if err := json.Unmarshal(data, &w); err != nil {
+		return err
+	}
+	vars := make(map[string]string, len(w.Vars))
+	for k, v := range w.Vars {
+		switch {
+		case runtime.GOOS == "windows" && v.Windows != nil && v.Unix == nil:
+			vars[k] = string(utf16.Decode(*v.Windows))
+		case runtime.GOOS != "windows" && v.Unix != nil && v.Windows == nil:
+			b := make([]byte, len(*v.Unix))
+			for i, n := range *v.Unix {
+				if n > 255 {
+					return errors.New("invalid Unix environment byte")
+				}
+				b[i] = byte(n)
+			}
+			vars[k] = string(b)
+		default:
+			return errors.New("invalid native environment value")
+		}
+	}
+	*o = CliOptions(w.plainOptions)
+	o.Vars = vars
+	return nil
+}
+
 func isSpecialScheme(scheme string) bool {
 	switch strings.ToLower(scheme) {
 	case "http", "https", "ws", "wss", "ftp", "file":
@@ -266,7 +332,11 @@ func parseWHATWGIPv4(host string) (net.IP, bool) {
 //   - Domain comparison is case-insensitive.
 //   - IPv4-mapped IPv6 addresses (::ffff:127.0.0.1, ::ffff:0.0.0.0) are NOT equal
 //     to Ipv6Addr::LOCALHOST / UNSPECIFIED in Rust.
-func IsLocalhostURL(u *url.URL) bool {
+func IsLocalhostURL(u *url.URL) bool { return isLocalhost(u, true) }
+
+// Studio forwards only localhost and the IPv4 loopback address.
+func IsForwardHost(u *url.URL) bool { return isLocalhost(u, false) }
+func isLocalhost(u *url.URL, dev bool) bool {
 	if u == nil {
 		return false
 	}
@@ -278,7 +348,7 @@ func IsLocalhostURL(u *url.URL) bool {
 		// Non-special schemes (e.g. tauri://127.0.0.1) keep IPv4 as Host::Domain,
 		// not Host::Ipv4, but still parse bracketed IPv6 literals as Host::Ipv6.
 		if strings.Contains(host, ":") {
-			return isExactIPv6Localhost(host)
+			return dev && isExactIPv6Localhost(host)
 		}
 		return host == "localhost"
 	}
@@ -291,15 +361,28 @@ func IsLocalhostURL(u *url.URL) bool {
 	}
 	if ip := net.ParseIP(host); ip != nil {
 		if strings.Contains(host, ":") {
-			return isExactIPv6Localhost(host)
+			return dev && isExactIPv6Localhost(host)
 		}
 		v4 := ip.To4()
-		return v4 != nil && (v4.Equal(net.IPv4(127, 0, 0, 1)) || v4.Equal(net.IPv4zero))
+		return v4 != nil && (v4.Equal(net.IPv4(127, 0, 0, 1)) || dev && v4.Equal(net.IPv4zero))
 	}
 	if v4, ok := parseWHATWGIPv4(host); ok {
-		return v4.Equal(net.IPv4(127, 0, 0, 1)) || v4.Equal(net.IPv4zero)
+		return v4.Equal(net.IPv4(127, 0, 0, 1)) || dev && v4.Equal(net.IPv4zero)
 	}
 	return false
+}
+
+// IsUnspecifiedIPv4 also recognizes shortened and radix-prefixed IPv4 forms.
+func IsUnspecifiedIPv4(u *url.URL) bool {
+	if u == nil || !isSpecialScheme(u.Scheme) || strings.Contains(u.Hostname(), ":") {
+		return false
+	}
+	host, err := url.PathUnescape(u.Hostname())
+	if err != nil {
+		return false
+	}
+	ip, ok := parseWHATWGIPv4(normalizeFullwidthASCII(host))
+	return ok && ip.Equal(net.IPv4zero)
 }
 
 // isExactIPv6Localhost checks for ::1 and :: without matching IPv4-mapped
@@ -1019,6 +1102,10 @@ func UseNetworkAddressForDevURL(
 // Call Close() to stop the loopback options server and delete the server file
 // if its contents still match what this handle wrote.
 type OptionsHandle struct {
+	mu     sync.Mutex
+	closed bool
+	peers  map[net.Conn]struct{}
+
 	server             *http.Server
 	listener           net.Listener
 	addr               string
@@ -1039,6 +1126,12 @@ func (h *OptionsHandle) ServerFile() string { return h.serverFile }
 func (h *OptionsHandle) Close() error {
 	var closeErr error
 	h.closeOnce.Do(func() {
+		h.mu.Lock()
+		h.closed = true
+		for c := range h.peers {
+			_ = c.Close()
+		}
+		h.mu.Unlock()
 		if h.server != nil {
 			closeErr = h.server.Close()
 		} else if h.listener != nil {
@@ -1197,7 +1290,10 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 		}
 	}
 	options.Vars = mergedVars
-	snapshot := options
+	snapshot, err := json.Marshal(options)
+	if err != nil {
+		return nil, err
+	}
 
 	token, err := randomAlphanumericToken(32)
 	if err != nil {
@@ -1210,10 +1306,11 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 	}
 	addr := ln.Addr().String()
 
+	h := &OptionsHandle{listener: ln, addr: addr, serverFile: OptionsServerFile(target, tauriDir), peers: make(map[net.Conn]struct{})}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// RejectOrigin middleware: browsers always send Origin on WS upgrades.
-		if r.Header.Get("Origin") != "" {
+		if _, present := r.Header["Origin"]; present {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
@@ -1237,6 +1334,14 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 		}
 		defer conn.Close()
 
+		h.mu.Lock()
+		if h.closed {
+			h.mu.Unlock()
+			return
+		}
+		h.peers[conn] = struct{}{}
+		h.mu.Unlock()
+		defer func() { h.mu.Lock(); delete(h.peers, conn); h.mu.Unlock() }()
 		resp := "HTTP/1.1 101 Switching Protocols\r\n" +
 			"Upgrade: websocket\r\n" +
 			"Connection: Upgrade\r\n" +
@@ -1282,7 +1387,7 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 					} else if !TokenMatches(token, params[0]) {
 						rpcResp.Error = &jsonRPCError{Code: InvalidTokenErrorCode, Message: "invalid options server token"}
 					} else {
-						rpcResp.Result = snapshot
+						rpcResp.Result = json.RawMessage(snapshot)
 					}
 				}
 				b, _ := json.Marshal(rpcResp)
@@ -1294,13 +1399,7 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 	})
 
 	srv := &http.Server{Handler: mux}
-	h := &OptionsHandle{
-		server:     srv,
-		listener:   ln,
-		addr:       addr,
-		serverFile: OptionsServerFile(target, tauriDir),
-	}
-
+	h.server = srv
 	infoBytes, err := json.Marshal(OptionsServerInfo{Addr: addr, Token: token})
 	if err != nil {
 		_ = ln.Close()

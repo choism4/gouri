@@ -10,9 +10,10 @@ package android
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
-	"sync"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
@@ -102,7 +103,7 @@ type RunCommandDeps struct {
 	Build      func(buildOpts BuildOptions, noise cm.NoiseLevel) (*BuiltApplication, *TauriConfig, error)
 	StartApp   func(dev cmandroid.Device, cfg *cmandroid.Config, env *cmandroid.Env, noise cm.NoiseLevel, profile cm.Profile, filter cm.FilterLevel, activity string, suffix *string) (taurimobile.DevProcess, error)
 	SyncSuffix func(cfg *cmandroid.Config, tauriCfg *TauriConfig) error
-	Watch      func(ctx context.Context, onReload func(updated *TauriConfig) error) error
+	Watch      func(ctx context.Context, folders []string, onReload func(updated *TauriConfig) error) error
 	Error      func(string)
 }
 
@@ -120,10 +121,14 @@ func noiseFilterLevel(noise cm.NoiseLevel) cm.FilterLevel {
 }
 
 // RunCommand mirrors command in src/mobile/android/run.rs.
-func RunCommand(ctx context.Context, opts RunCommandOptions, noiseLevel cm.NoiseLevel, deps RunCommandDeps) error {
+func RunCommand(ctx context.Context, opts RunCommandOptions, noiseLevel cm.NoiseLevel, deps RunCommandDeps) (err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	deps.DeviceDeps.Context = ctx
 	var dev *cmandroid.Device
 	if !opts.Open {
 		d, err := DevicePrompt(deps.Env, opts.Device, deps.DeviceDeps)
@@ -136,6 +141,9 @@ func RunCommand(ctx context.Context, opts RunCommandOptions, noiseLevel cm.Noise
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	var targets []string
 	var targetDev *taurimobile.TargetDevice
 	if dev != nil {
@@ -176,7 +184,7 @@ func RunCommand(ctx context.Context, opts RunCommandOptions, noiseLevel cm.Noise
 		return err
 	}
 	if dev == nil {
-		return nil
+		return ctx.Err()
 	}
 
 	syncFn := deps.SyncSuffix
@@ -189,59 +197,46 @@ func RunCommand(ctx context.Context, opts RunCommandOptions, noiseLevel cm.Noise
 		profile = cm.ProfileRelease
 	}
 
-	var mu sync.Mutex
-	var activeChild taurimobile.DevProcess
-	stopActive := func() {
-		mu.Lock()
-		c := activeChild
-		activeChild = nil
-		mu.Unlock()
-		if c != nil {
-			_ = c.Kill()
-			_, _ = c.Wait()
-		}
-	}
-	defer stopActive()
-
+	var session taurimobile.DevSession
+	defer context.AfterFunc(ctx, func() { _ = session.Close() })()
+	defer func() { err = errors.Join(err, session.Close()) }()
 	startOnce := func(cfgMeta *TauriConfig) error {
-		stopActive()
-		if err := syncFn(built.Config, cfgMeta); err != nil {
-			return err
-		}
-		var suffix *string
-		if !opts.Release && cfgMeta != nil {
-			suffix = cfgMeta.Bundle.Android.DebugApplicationIDSuffix
-		}
-		activity := fmt.Sprintf("%s.MainActivity", built.Config.App().Identifier())
-		if deps.StartApp == nil {
-			return fmt.Errorf("RunCommand requires a StartApp callback")
-		}
-		child, err := deps.StartApp(*dev, built.Config, deps.Env, noiseLevel, profile, noiseFilterLevel(noiseLevel), activity, suffix)
-		if err != nil {
-			return fmt.Errorf("failed to run Android app: %w", err)
-		}
-		mu.Lock()
-		if ctx.Err() != nil {
-			mu.Unlock()
-			_ = child.Kill()
-			_, _ = child.Wait()
-			return ctx.Err()
-		}
-		activeChild = child
-		mu.Unlock()
-		return nil
+		return session.Replace(ctx, func() (taurimobile.DevProcess, io.Closer, error) {
+			if err := syncFn(built.Config, cfgMeta); err != nil {
+				return nil, nil, err
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, nil, err
+			}
+			var suffix *string
+			if !opts.Release && cfgMeta != nil {
+				suffix = cfgMeta.Bundle.Android.DebugApplicationIDSuffix
+			}
+			activity := fmt.Sprintf("%s.MainActivity", built.Config.App().Identifier())
+			if deps.StartApp == nil {
+				return nil, nil, fmt.Errorf("RunCommand requires a StartApp callback")
+			}
+			child, err := deps.StartApp(*dev, built.Config, deps.Env, noiseLevel, profile, noiseFilterLevel(noiseLevel), activity, suffix)
+			if err != nil {
+				return child, nil, fmt.Errorf("failed to run Android app: %w", err)
+			}
+			return child, nil, nil
+		})
 	}
-
 	if opts.NoWatch || deps.Watch == nil {
 		return startOnce(tauriCfg)
 	}
 	if err := startOnce(tauriCfg); err != nil {
 		return err
 	}
-	return deps.Watch(ctx, func(updated *TauriConfig) error {
+	err = deps.Watch(ctx, opts.AdditionalWatchFolders, func(updated *TauriConfig) error {
 		if updated == nil {
 			updated = tauriCfg
 		}
 		return startOnce(updated)
 	})
+	if err == nil {
+		return ctx.Err()
+	}
+	return err
 }

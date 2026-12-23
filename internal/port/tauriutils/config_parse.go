@@ -505,6 +505,9 @@ func ParseJSON5Value(raw, path string) (any, error) {
 	return val, nil
 }
 
+// ParseTOMLValue exposes the same untyped TOML conversion to CLI config overlays.
+func ParseTOMLValue(raw, path string) (any, error) { return parseTOMLValue(raw, path) }
+
 func parseTOMLValue(raw, path string) (any, error) {
 	tbl, err := toml.Parse(raw)
 	if err != nil {

@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
@@ -417,12 +418,11 @@ func TestEnsureInitAndGradlew(t *testing.T) {
 }
 
 func TestDevChildKillAndRealProcessCleanup(t *testing.T) {
-	prog := "/bin/sh"
-	args := []string{"-c", "sleep 30"}
-	if runtime.GOOS == "windows" {
-		prog = "cmd"
-		args = []string{"/c", "ping -n 30 127.0.0.1 >nul"}
+	prog, execErr := os.Executable()
+	if execErr != nil {
+		panic(execErr)
 	}
+	args := []string{"-test.run=^TestDevSleepingChild$"}
 	h, err := StartOSProcess(prog, args, t.TempDir(), nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -606,5 +606,43 @@ func TestOptionsServerSecurityAndLifecycle(t *testing.T) {
 	}
 	if got, err := os.ReadFile(serverFile); err != nil || !strings.Contains(string(got), "other") {
 		t.Fatalf("Close removed replaced server file: got=%q err=%v", got, err)
+	}
+}
+
+func TestDevSleepingChild(t *testing.T) {
+	if len(os.Args) == 2 && os.Args[1] == "-test.run=^TestDevSleepingChild$" {
+		time.Sleep(30 * time.Second)
+	}
+}
+
+func TestNativeOptionsWire(t *testing.T) {
+	data, err := json.Marshal(CliOptions{Vars: map[string]string{"K": "Aé"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	native := `"K":{"Unix":[65,195,169]}`
+	if runtime.GOOS == "windows" {
+		native = `"K":{"Windows":[65,233]}`
+	}
+	for _, part := range []string{native, `"config":[]`, `"args":[]`, `"features":[]`} {
+		if !strings.Contains(string(data), part) {
+			t.Errorf("missing %s in %s", part, data)
+		}
+	}
+	var opt CliOptions
+	if err := json.Unmarshal(data, &opt); err != nil || opt.Vars["K"] != "Aé" {
+		t.Fatalf("decode: %v", err)
+	}
+}
+
+func TestDevOverlays(t *testing.T) {
+	got, err := ResolveDevConfig([]string{"one.toml", "two.json", "three.json5", `{"a":null}`}, func(name string) ([]byte, error) {
+		if name == "one.toml" {
+			return []byte("a = 1"), nil
+		}
+		return []byte("{a:2,}"), nil
+	})
+	if err != nil || strings.Join(got, ";") != `{"a":1};{"a":2};{"a":2};{"a":null}` {
+		t.Fatalf("overlays %v %v", got, err)
 	}
 }

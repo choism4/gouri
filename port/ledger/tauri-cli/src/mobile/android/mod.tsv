@@ -17,8 +17,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 604	macos,windows,linux	fn	ensure_sdk	a75b742a5cf3	translated	unit		internal/port/tauricli/mobile/android/mod.go#ensureSDK	Slice C2; interactive download retired
 709	macos,windows,linux	fn	ensure_ndk	dd36723bf2d9	translated	unit		internal/port/tauricli/mobile/android/mod.go#ensureNDK	Slice C2; interactive download retired
 812	macos,windows,linux	fn	delete_codegen_vars	9bdfc66548fd	translated	unit		internal/port/tauricli/mobile/android/mod.go#DeleteCodegenVars	Slice C2
-820	macos,windows,linux	fn	adb_device_prompt	4d00d57f3a2b	translated	unit		internal/port/tauricli/mobile/android/mod.go#ADBDevicePrompt	Not wired to cmd/gouri yet
-870	macos,windows,linux	fn	emulator_prompt	221cab315825	translated	unit		internal/port/tauricli/mobile/android/mod.go#EmulatorPrompt	Not wired to cmd/gouri yet
+820	macos,windows,linux	fn	adb_device_prompt	4d00d57f3a2b	translated	unit		internal/port/tauricli/mobile/android/mod.go#ADBDevicePrompt,internal/port/sublimefuzzy/search.go#BestMatchScore	Pinned default scores and first device on ties.
+870	macos,windows,linux	fn	emulator_prompt	221cab315825	translated	unit		internal/port/tauricli/mobile/android/mod.go#EmulatorPrompt,internal/port/sublimefuzzy/search.go#BestMatchScore	Pinned default scores and first emulator on ties.
 916	macos,windows,linux	fn	device_prompt	9841023b65f3	translated	unit		internal/port/tauricli/mobile/android/mod.go#DevicePrompt	Not wired to cmd/gouri yet; optional MaxPollTries bound for tests
 1032	macos,windows,linux	fn	restart_emulator	990c8de74bf1	translated	unit		internal/port/tauricli/mobile/android/mod.go#RestartEmulator	Not wired to cmd/gouri yet; optional MaxExitPolls bound for tests
 1081	macos,windows,linux	fn	detect_target_ok	4e68c701e56f	translated	unit		internal/port/tauricli/mobile/android/mod.go#DetectTargetOK	Not wired to cmd/gouri yet

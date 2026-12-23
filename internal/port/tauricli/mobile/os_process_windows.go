@@ -11,9 +11,12 @@ package mobile
 import (
 	"os"
 	"os/exec"
+	"syscall"
 )
 
-func setProcessGroup(_ *exec.Cmd) {}
+func setProcessGroup(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+} // CREATE_NO_WINDOW
 
 func killProcessTree(cmd *exec.Cmd) error {
 	if cmd == nil || cmd.Process == nil {
@@ -25,7 +28,16 @@ func killProcessTree(cmd *exec.Cmd) error {
 	return nil
 }
 
-// ProcessAlive is a conservative stub on Windows (tests verify child Wait() completes).
-func ProcessAlive(_ int) bool {
-	return false
+// ProcessAlive asks the kernel whether the process object is signaled.
+func ProcessAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		return err == syscall.ERROR_ACCESS_DENIED
+	}
+	defer syscall.CloseHandle(h)
+	result, err := syscall.WaitForSingleObject(h, 0)
+	return err == nil && result == syscall.WAIT_TIMEOUT
 }

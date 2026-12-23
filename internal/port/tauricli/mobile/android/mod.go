@@ -33,12 +33,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/sublimefuzzy"
 	taurimobile "github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -1198,12 +1198,23 @@ func (d DevicePromptDeps) withDefaults() DevicePromptDeps {
 	}
 	if d.KillEmulator == nil && d.Runner != nil {
 		d.KillEmulator = func(env *cmandroid.Env, serialNo string) error {
-			_, err := d.Runner.Run(cmandroid.ADBCommand(env, "-s", serialNo, "emu", "kill"))
+			_, err := util.RunCommand(d.Runner, cmandroid.ADBCommand(env, "-s", serialNo, "emu", "kill"))
 			return err
 		}
 	}
 	if d.Sleep == nil {
-		d.Sleep = time.Sleep
+		d.Sleep = func(delay time.Duration) {
+			if d.Context == nil {
+				time.Sleep(delay)
+				return
+			}
+			timer := time.NewTimer(delay)
+			defer timer.Stop()
+			select {
+			case <-timer.C:
+			case <-d.Context.Done():
+			}
+		}
 	}
 	if d.FuzzyScore == nil {
 		d.FuzzyScore = BestMatchScore
@@ -1223,86 +1234,9 @@ func (d DevicePromptDeps) errLog(msg string) {
 	}
 }
 
-// BestMatchScore computes a fuzzy match score approximating sublime_fuzzy 0.7's
-// best_match(query, target). Scoring constants match sublime_fuzzy::Scoring::default().
+// BestMatchScore uses the pinned case-insensitive device scorer.
 func BestMatchScore(query, target string) (int, bool) {
-	qr := []rune(query)
-	tr := []rune(target)
-	if len(qr) == 0 {
-		return 0, false
-	}
-	if len(tr) == 0 {
-		return 0, false
-	}
-	const (
-		bonusConsecutive     = 8
-		bonusWordStart       = 72
-		bonusMatchCase       = 8
-		penaltyLeading       = -5
-		penaltyMaxLeading    = -15
-		penaltyUnmatched     = -1
-		maxRecursionFallback = 256
-	)
-	_ = maxRecursionFallback
-
-	// Match greedily from left to right collecting matched indices, then score
-	// using sublime_fuzzy default bonuses. For short device names, also try
-	// starting at later occurrences of qr[0] and return the maximum score.
-	isSep := func(r rune) bool {
-		return r == '_' || r == '-' || r == ' ' || r == '.' || r == '/' || r == '\\'
-	}
-	scoreIndices := func(idxs []int) int {
-		score := 0
-		leading := idxs[0] * penaltyLeading
-		if leading < penaltyMaxLeading {
-			leading = penaltyMaxLeading
-		}
-		score += leading
-		prev := -2
-		matchedCount := 0
-		for qi, ti := range idxs {
-			matchedCount++
-			if prev+1 == ti {
-				score += bonusConsecutive
-			}
-			if qr[qi] == tr[ti] {
-				score += bonusMatchCase
-			}
-			if ti == 0 || isSep(tr[ti-1]) || (unicode.IsLower(tr[ti-1]) && unicode.IsUpper(tr[ti])) {
-				score += bonusWordStart
-			}
-			prev = ti
-		}
-		score += (len(tr) - matchedCount) * penaltyUnmatched
-		return score
-	}
-
-	best := 0
-	found := false
-	q0 := unicode.ToLower(qr[0])
-	for start := 0; start <= len(tr)-len(qr); start++ {
-		if unicode.ToLower(tr[start]) != q0 {
-			continue
-		}
-		idxs := make([]int, 0, len(qr))
-		idxs = append(idxs, start)
-		qi := 1
-		for ti := start + 1; ti < len(tr) && qi < len(qr); ti++ {
-			if unicode.ToLower(tr[ti]) == unicode.ToLower(qr[qi]) {
-				idxs = append(idxs, ti)
-				qi++
-			}
-		}
-		if qi != len(qr) {
-			break
-		}
-		s := scoreIndices(idxs)
-		if !found || s > best {
-			best = s
-			found = true
-		}
-	}
-	return best, found
+	return sublimefuzzy.BestMatchScore(query, target)
 }
 
 // ADBDevicePrompt mirrors adb_device_prompt in src/mobile/android/mod.rs.
@@ -1448,6 +1382,9 @@ func isTimeoutDeviceListErr(err error) (serialNo string, cause error, ok bool) {
 	if dlErr.Kind != cmandroid.DeviceListErrModelFailed && dlErr.Kind != cmandroid.DeviceListErrABIFailed {
 		return "", nil, false
 	}
+	if dlErr.Err == nil {
+		return "", nil, false
+	}
 	if !errors.Is(dlErr.Err, context.DeadlineExceeded) && !os.IsTimeout(dlErr.Err) && !strings.Contains(strings.ToLower(dlErr.Err.Error()), "timed out") {
 		return "", nil, false
 	}
@@ -1459,6 +1396,9 @@ func DevicePrompt(env *cmandroid.Env, target *string, deps DevicePromptDeps) (cm
 	d := deps.withDefaults()
 	if dev, err := ADBDevicePrompt(env, target, d); err == nil {
 		return dev, nil
+	}
+	if d.Context != nil && d.Context.Err() != nil {
+		return cmandroid.Device{}, d.Context.Err()
 	}
 	emu, err := EmulatorPrompt(env, target, d)
 	if err != nil {
@@ -1488,6 +1428,9 @@ func DevicePrompt(env *cmandroid.Env, target *string, deps DevicePromptDeps) (cm
 		}
 	}
 
+	if d.Context != nil && d.Context.Err() != nil {
+		return cmandroid.Device{}, d.Context.Err()
+	}
 	emulatorAlreadyRunning := status.kind != emulatorStatusNone
 	switch status.kind {
 	case emulatorStatusOffline:
@@ -1508,7 +1451,7 @@ func DevicePrompt(env *cmandroid.Env, target *string, deps DevicePromptDeps) (cm
 	}
 
 	tries := 0
-	for {
+	for polls := 1; ; polls++ {
 		if d.Context != nil && d.Context.Err() != nil {
 			return cmandroid.Device{}, d.Context.Err()
 		}
@@ -1519,8 +1462,11 @@ func DevicePrompt(env *cmandroid.Env, target *string, deps DevicePromptDeps) (cm
 		devices, dlErr := d.DeviceList(env)
 		if dlErr == nil {
 			for _, dev := range devices {
-				if dev.Name() == emu.Name() && dev.Status() == cmandroid.StatusConnected {
-					return dev, nil
+				if dev.Name() == emu.Name() {
+					if dev.Status() == cmandroid.StatusConnected {
+						return dev, nil
+					}
+					break
 				}
 			}
 			if tries >= 3 {
@@ -1540,10 +1486,15 @@ func DevicePrompt(env *cmandroid.Env, target *string, deps DevicePromptDeps) (cm
 				d.errLog(fmt.Sprintf("failed to get properties for device %s: %v", serial, cause))
 			}
 		} else {
-			d.errLog(fmt.Sprintf("failed to list devices with adb: %v", dlErr))
-			tries++
+			var prop *cmandroid.DeviceListError
+			if errors.As(dlErr, &prop) && (prop.Kind == cmandroid.DeviceListErrModelFailed || prop.Kind == cmandroid.DeviceListErrABIFailed) {
+				d.errLog(fmt.Sprintf("failed to get properties for device %s: %v", prop.SerialNo, prop.Err))
+			} else {
+				d.errLog(fmt.Sprintf("failed to list devices with adb: %v", dlErr))
+				tries++
+			}
 		}
-		if d.MaxPollTries > 0 && tries >= d.MaxPollTries {
+		if d.MaxPollTries > 0 && polls >= d.MaxPollTries {
 			return cmandroid.Device{}, fmt.Errorf("timed out waiting for emulator %s to start", emu.Name())
 		}
 	}
@@ -1558,6 +1509,9 @@ func RestartEmulator(env *cmandroid.Env, serialNo string, emu cmandroid.Emulator
 	}
 	if !granted {
 		return errors.New("Cannot connect to the emulator, please restart it manually (a full boot might be required)")
+	}
+	if d.Context != nil && d.Context.Err() != nil {
+		return d.Context.Err()
 	}
 	if d.KillEmulator == nil {
 		return errors.New("failed to reboot emulator: no KillEmulator hook")
@@ -1601,6 +1555,9 @@ func RestartEmulator(env *cmandroid.Env, serialNo string, emu cmandroid.Emulator
 			return d.Context.Err()
 		}
 		d.Sleep(2 * time.Second)
+		if d.Context != nil && d.Context.Err() != nil {
+			return d.Context.Err()
+		}
 		if d.StartDetachedFullBoot == nil {
 			return errors.New("failed to start emulator: no StartDetachedFullBoot hook")
 		}

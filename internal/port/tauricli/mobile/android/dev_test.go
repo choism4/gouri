@@ -12,8 +12,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -251,7 +252,7 @@ func TestDevNetworkHostAndURLReplacement(t *testing.T) {
 			DeviceList: func(*cmandroid.Env) ([]cmandroid.Device, error) { return []cmandroid.Device{physDev}, nil },
 		},
 		BuildTarget: func(cmandroid.Target, cm.Profile, map[string]string) error { return nil },
-		StartApp: func(cmandroid.Device, *cmandroid.Config, *cmandroid.Env, cm.NoiseLevel, cm.Profile, cm.FilterLevel, string, *string) (taurimobile.DevProcess, error) {
+		StartApp: func(cmandroid.Device, *cmandroid.Config, *cmandroid.Env, cm.NoiseLevel, cm.Profile, cm.FilterLevel, bool, string, *string) (taurimobile.DevProcess, error) {
 			return &fakeDevProcess{}, nil
 		},
 	})
@@ -289,7 +290,7 @@ func TestDevNetworkHostAndURLReplacement(t *testing.T) {
 			DetectLocalIP: func() (net.IP, error) { return net.ParseIP("192.168.1.77"), nil },
 		},
 		BuildTarget: func(cmandroid.Target, cm.Profile, map[string]string) error { return nil },
-		StartApp: func(cmandroid.Device, *cmandroid.Config, *cmandroid.Env, cm.NoiseLevel, cm.Profile, cm.FilterLevel, string, *string) (taurimobile.DevProcess, error) {
+		StartApp: func(cmandroid.Device, *cmandroid.Config, *cmandroid.Env, cm.NoiseLevel, cm.Profile, cm.FilterLevel, bool, string, *string) (taurimobile.DevProcess, error) {
 			return &fakeDevProcess{}, nil
 		},
 	})
@@ -319,7 +320,7 @@ func TestDevNetworkHostAndURLReplacement(t *testing.T) {
 			DeviceList: func(*cmandroid.Env) ([]cmandroid.Device, error) { return []cmandroid.Device{emuDev}, nil },
 		},
 		BuildTarget: func(cmandroid.Target, cm.Profile, map[string]string) error { return nil },
-		StartApp: func(cmandroid.Device, *cmandroid.Config, *cmandroid.Env, cm.NoiseLevel, cm.Profile, cm.FilterLevel, string, *string) (taurimobile.DevProcess, error) {
+		StartApp: func(cmandroid.Device, *cmandroid.Config, *cmandroid.Env, cm.NoiseLevel, cm.Profile, cm.FilterLevel, bool, string, *string) (taurimobile.DevProcess, error) {
 			return &fakeDevProcess{}, nil
 		},
 	})
@@ -383,16 +384,12 @@ func TestDevRebuildRulesAndRealChildInterruption(t *testing.T) {
 		},
 		KillBeforeDevProcess: func() { beforeDevKilled.Store(true) },
 		BuildTarget:          func(cmandroid.Target, cm.Profile, map[string]string) error { return nil },
-		StartApp: func(cmandroid.Device, *cmandroid.Config, *cmandroid.Env, cm.NoiseLevel, cm.Profile, cm.FilterLevel, string, *string) (taurimobile.DevProcess, error) {
-			var prog string
-			var args []string
-			if runtime.GOOS == "windows" {
-				prog = "cmd"
-				args = []string{"/c", "ping -n 30 127.0.0.1 >nul"}
-			} else {
-				prog = "/bin/sh"
-				args = []string{"-c", "sleep 30"}
+		StartApp: func(cmandroid.Device, *cmandroid.Config, *cmandroid.Env, cm.NoiseLevel, cm.Profile, cm.FilterLevel, bool, string, *string) (taurimobile.DevProcess, error) {
+			prog, execErr := os.Executable()
+			if execErr != nil {
+				panic(execErr)
 			}
+			args := []string{"-test.run=^TestDevSleepingChild$"}
 			h, err := taurimobile.StartOSProcess(prog, args, root, nil, nil, nil)
 			if err != nil {
 				return nil, err
@@ -408,7 +405,7 @@ func TestDevRebuildRulesAndRealChildInterruption(t *testing.T) {
 			dc := taurimobile.NewDevChild(&trackingHandle{inner: h, onDone: func() { running.Add(-1) }})
 			return dc, nil
 		},
-		Watch: func(wctx context.Context, onEvent func(string, *TauriConfig, []byte) error) error {
+		Watch: func(wctx context.Context, _ []string, onEvent func(string, *TauriConfig, []byte) error) error {
 			// Verify options server is live during dev session.
 			if _, err := taurimobile.FetchOptions(taurimobile.TargetAndroid, root); err != nil {
 				return err
@@ -448,8 +445,7 @@ func TestDevRebuildRulesAndRealChildInterruption(t *testing.T) {
 	if _, err := os.Stat(sf); !os.IsNotExist(err) {
 		t.Fatalf("expected options server file removed on exit, err=%v", err)
 	}
-	// On Unix verify every spawned PID is dead.
-	if runtime.GOOS != "windows" {
+	{
 		for _, pid := range pids {
 			if taurimobile.ProcessAlive(pid) {
 				t.Fatalf("leaked child process pid %d still alive", pid)
@@ -476,7 +472,7 @@ func (h *trackingHandle) Wait() (int, error) {
 func TestC4OracleRecordings(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "c4_oracle", "recordings.json"))
 	if err != nil {
-		t.Skipf("c4_oracle recordings not yet generated: %v", err)
+		t.Fatal(err)
 	}
 	var rec struct {
 		Fuzzy []struct {
@@ -507,8 +503,8 @@ func TestC4OracleRecordings(t *testing.T) {
 		if ok != tc.Matched {
 			t.Errorf("BestMatchScore(%q, %q) matched=%v, want %v (rust score=%d, go score=%d)", tc.Query, tc.Target, ok, tc.Matched, tc.Score, score)
 		}
-		if ok && (score > 0) != (tc.Score > 0) {
-			t.Errorf("BestMatchScore(%q, %q) sign mismatch: go=%d rust=%d", tc.Query, tc.Target, score, tc.Score)
+		if score != tc.Score {
+			t.Errorf("BestMatchScore(%q, %q) score mismatch: go=%d rust=%d", tc.Query, tc.Target, score, tc.Score)
 		}
 	}
 	for _, tc := range rec.URLs {
@@ -555,5 +551,208 @@ func TestC4OracleRecordings(t *testing.T) {
 		if got := ReverseListHasForward(tc.Output, tc.Forward); got != tc.HasForward {
 			t.Errorf("ReverseListHasForward(%q, %q) = %v, want %v", tc.Output, tc.Forward, got, tc.HasForward)
 		}
+	}
+}
+
+func TestDevSleepingChild(t *testing.T) {
+	if len(os.Args) == 2 && os.Args[1] == "-test.run=^TestDevSleepingChild$" {
+		time.Sleep(30 * time.Second)
+	}
+}
+
+// Exercise both configuration paths while the initial replacement is still
+// waiting. Real child handles let the test count starts, waits and live PIDs.
+func TestConcurrentChanges(t *testing.T) {
+	for _, mode := range []string{"success", "failure", "interrupt"} {
+		t.Run(mode, func(t *testing.T) {
+			root := t.TempDir()
+			cfg := testAndroidConfig(t, root)
+			dev := testConnectedDevice(t, "SER10001", "Pixel 8 Pro", "arm64-v8a")
+			second := testConnectedDevice(t, "SER10002", "Pixel 8", "arm64-v8a")
+			q := "8"
+			child, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var waits, active, builds atomic.Int32
+			var pids []int
+			var mu sync.Mutex
+			u, _ := url.Parse("http://localhost:1444/app?q=2")
+			fail := errors.New("build stopped")
+			state, err := RunDevCommand(ctx, DevOptions{Device: &q, Config: []string{`{"productName":"Test"}`}, AdditionalWatchFolders: []string{"more"}}, cm.NoiseLevelPolite, DevDeps{
+				TauriDir: root, Env: testScriptEnv(t), Config: cfg, DevURL: u,
+				DeviceDeps:  DevicePromptDeps{DeviceList: func(*cmandroid.Env) ([]cmandroid.Device, error) { return []cmandroid.Device{dev, second}, nil }},
+				LocalIPDeps: taurimobile.LocalIPDeps{DetectLocalIP: func() (net.IP, error) { return net.ParseIP("192.0.2.3"), nil }},
+				ReloadConfig: func(v []string) (*TauriConfig, []byte, error) {
+					if len(v) != 2 || !strings.Contains(v[1], "192.0.2.3:1444/app?q=2") {
+						t.Errorf("reload %v", v)
+					}
+					return nil, nil, nil
+				},
+				BuildTarget: func(_ cmandroid.Target, p cm.Profile, _ map[string]string) error {
+					if p != cm.ProfileDebug {
+						t.Error("wrong profile")
+					}
+					if builds.Add(1) > 1 && mode == "failure" {
+						return fail
+					}
+					return nil
+				},
+				StartApp: func(d cmandroid.Device, _ *cmandroid.Config, _ *cmandroid.Env, _ cm.NoiseLevel, _ cm.Profile, _ cm.FilterLevel, _ bool, _ string, _ *string) (taurimobile.DevProcess, error) {
+					if d.SerialNo() != dev.SerialNo() {
+						t.Error("tie chose wrong device")
+					}
+					opt, err := taurimobile.FetchOptions(taurimobile.TargetAndroid, root)
+					if err != nil {
+						return nil, err
+					}
+					if !opt.Dev || opt.TargetDevice == nil || opt.TargetDevice.ID != dev.SerialNo() || len(opt.Config) != 2 || !strings.Contains(string(opt.Config[1]), "192.0.2.3:1444") {
+						t.Error("lost dev options")
+					}
+					h, err := taurimobile.StartOSProcess(child, []string{"-test.run=^TestDevSleepingChild$"}, root, nil, nil, nil)
+					if err != nil {
+						return nil, err
+					}
+					mu.Lock()
+					pids = append(pids, h.PID())
+					mu.Unlock()
+					if active.Add(1) != 1 {
+						t.Error("two children live")
+					}
+					return taurimobile.NewDevChild(&trackingHandle{inner: h, onDone: func() { active.Add(-1); waits.Add(1) }}), nil
+				},
+				Watch: func(_ context.Context, folders []string, cb func(string, *TauriConfig, []byte) error) error {
+					if len(folders) != 1 || folders[0] != "more" {
+						t.Error("lost folders")
+					}
+					start := make(chan struct{})
+					done := make(chan error, 24)
+					for i := range 24 {
+						go func() { <-start; done <- cb([]string{"tauri.conf.json", "tauri.android.conf.json"}[i%2], nil, nil) }()
+					}
+					close(start)
+					var first error
+					for range 24 {
+						if e := <-done; e != nil && first == nil {
+							first = e
+						}
+					}
+					if first != nil {
+						return first
+					}
+					if mode == "failure" {
+						return cb("main.go", nil, nil)
+					}
+					if mode == "interrupt" {
+						cancel()
+						return ctx.Err()
+					}
+					return nil
+				},
+			})
+			var want error
+			if mode == "failure" {
+				want = fail
+			} else if mode == "interrupt" {
+				want = context.Canceled
+			}
+			if !errors.Is(err, want) {
+				t.Fatalf("got %v want %v", err, want)
+			}
+			live := 0
+			for _, pid := range pids {
+				if taurimobile.ProcessAlive(pid) {
+					live++
+				}
+			}
+			t.Logf("started=%d waited=%d live=%d", len(pids), waits.Load(), live)
+			if state.Restarts != 25 || len(pids) != 25 || waits.Load() != 25 || active.Load() != 0 || live != 0 {
+				t.Error("child accounting")
+			}
+			if _, err := os.Stat(taurimobile.OptionsServerFile(taurimobile.TargetAndroid, root)); !os.IsNotExist(err) {
+				t.Error("options file survived")
+			}
+		})
+	}
+}
+
+func TestDevCancellationBoundaries(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := RunDevCommand(ctx, DevOptions{}, cm.NoiseLevelPolite, DevDeps{
+		DeviceDeps: DevicePromptDeps{DeviceList: func(*cmandroid.Env) ([]cmandroid.Device, error) {
+			t.Fatal("discovery after cancellation")
+			return nil, nil
+		}},
+		BuildTarget: func(cmandroid.Target, cm.Profile, map[string]string) error {
+			t.Fatal("build after cancellation")
+			return nil
+		},
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	err = RunCommand(ctx, RunCommandOptions{}, cm.NoiseLevelPolite, RunCommandDeps{})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	err = RestartEmulator(nil, "emulator-5554", cmandroid.NewEmulator("demo"), DevicePromptDeps{
+		Context: ctx, Confirm: func(string, bool) bool { return true }, KillEmulator: func(*cmandroid.Env, string) error { return nil },
+		Sleep: func(d time.Duration) {
+			if d != 2*time.Second {
+				t.Errorf("boot delay %v", d)
+			}
+			cancel()
+		},
+		StartDetachedFullBoot: func(*cmandroid.Env, cmandroid.Emulator) error { t.Fatal("reboot after cancellation"); return nil },
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestDeviceScores(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "c4_oracle", "scores.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(rows) != 357 {
+		t.Fatalf("got %d scores", len(rows))
+	}
+	for _, row := range rows {
+		fields := strings.Split(strings.TrimSuffix(row, "\r"), "\t")
+		if len(fields) != 3 {
+			t.Fatalf("malformed score %q", row)
+		}
+		score, ok := BestMatchScore(fields[0], fields[1])
+		got := "-"
+		if ok {
+			got = strconv.Itoa(score)
+		}
+		if got != fields[2] {
+			t.Errorf("%q scored %s", row, got)
+		}
+	}
+}
+
+func TestEmulatorQuestion(t *testing.T) {
+	_, err := EmulatorPrompt(nil, nil, DevicePromptDeps{
+		AVDList: func(*cmandroid.Env) ([]cmandroid.Emulator, error) {
+			return []cmandroid.Emulator{cmandroid.NewEmulator("a"), cmandroid.NewEmulator("b")}, nil
+		},
+		PromptList: func(title string, _ []string, kind string, index *int, label string) (int, error) {
+			if title != "Detected Android emulators" || kind != "emulator" || index != nil || label != "Emulator" {
+				t.Error("incorrect emulator question")
+			}
+			return 0, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

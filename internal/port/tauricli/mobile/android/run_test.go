@@ -152,7 +152,7 @@ func TestRunCommandOpenAndWatchSingleChild(t *testing.T) {
 			started = append(started, p)
 			return p, nil
 		},
-		Watch: func(_ context.Context, onReload func(*TauriConfig) error) error {
+		Watch: func(_ context.Context, _ []string, onReload func(*TauriConfig) error) error {
 			return onReload(&TauriConfig{})
 		},
 	})

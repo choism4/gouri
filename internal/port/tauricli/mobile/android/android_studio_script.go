@@ -13,9 +13,10 @@ package android
 
 import (
 	"debug/elf"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -114,10 +115,10 @@ type AndroidStudioScriptDeps struct {
 	Env           *cmandroid.Env
 	CLIOptions    *taurimobile.CliOptions
 	ReadOptions   func(tauriDir string) (taurimobile.CliOptions, map[string]string, error)
-	ReloadConfig  func(overlays []string) error
+	ReloadConfig  func(overlays []string, options taurimobile.CliOptions) (*url.URL, error)
 	MergeConfig   func(overlays []string) error
 	EnsureInit    func(identifier string, a *app.App, projectDir string) error
-	BuildTarget   func(target cmandroid.Target, profile cm.Profile) error
+	BuildTarget   func(target cmandroid.Target, profile cm.Profile, options taurimobile.CliOptions) error
 	ValidateLib   func(libPath string) error
 	DetectTarget  func(env *cmandroid.Env) (cmandroid.Target, bool)
 	ForwardDeps   ADBForwardDeps
@@ -137,30 +138,63 @@ func RunAndroidStudioScript(opts AndroidStudioScriptOptions, deps AndroidStudioS
 	var cliOpts taurimobile.CliOptions
 	if deps.CLIOptions != nil {
 		cliOpts = *deps.CLIOptions
-	} else if deps.ReadOptions != nil {
-		read, _, err := deps.ReadOptions(deps.TauriDir)
-		if err != nil {
-			return err
-		}
-		cliOpts = read
 	} else {
-		read, _, err := taurimobile.ReadOptions(taurimobile.TargetAndroid, deps.TauriDir)
+		readOptions := deps.ReadOptions
+		if readOptions == nil {
+			readOptions = func(dir string) (taurimobile.CliOptions, map[string]string, error) {
+				return taurimobile.ReadOptions(taurimobile.TargetAndroid, dir)
+			}
+		}
+		read, vars, err := readOptions(deps.TauriDir)
 		if err != nil {
 			return err
 		}
 		cliOpts = read
+		cliOpts.Vars = maps.Clone(read.Vars)
+		if cliOpts.Vars == nil {
+			cliOpts.Vars = map[string]string{}
+		}
+		maps.Copy(cliOpts.Vars, vars)
 	}
 
-	if len(cliOpts.Config) > 0 && deps.ReloadConfig != nil {
-		overlays := make([]string, len(cliOpts.Config))
-		for i, c := range cliOpts.Config {
-			overlays[i] = string(c)
-		}
-		if err := deps.ReloadConfig(overlays); err != nil {
+	overlays := make([]string, len(cliOpts.Config))
+	for i, c := range cliOpts.Config {
+		overlays[i] = string(c)
+	}
+	if deps.ReloadConfig != nil {
+		u, err := deps.ReloadConfig(overlays, cliOpts)
+		if err != nil {
 			return err
 		}
+		deps.DevURL = u
+	} else {
+		// A caller with an already resolved config can still receive the URL
+		// overlay written by dev. A null devUrl removes the previous address.
+		for _, c := range cliOpts.Config {
+			var overlay struct {
+				Build struct {
+					DevURL json.RawMessage `json:"devUrl"`
+				} `json:"build"`
+			}
+			if err := json.Unmarshal(c, &overlay); err != nil {
+				return err
+			}
+			if raw := overlay.Build.DevURL; raw != nil {
+				var value *string
+				if err := json.Unmarshal(raw, &value); err != nil {
+					return err
+				}
+				deps.DevURL = nil
+				if value != nil {
+					u, err := url.Parse(*value)
+					if err != nil {
+						return err
+					}
+					deps.DevURL = u
+				}
+			}
+		}
 	}
-
 	if deps.EnsureInit != nil {
 		projectDir := ""
 		if deps.Config != nil {
@@ -176,10 +210,6 @@ func RunAndroidStudioScript(opts AndroidStudioScriptOptions, deps AndroidStudioS
 	}
 
 	if len(cliOpts.Config) > 0 && deps.MergeConfig != nil {
-		overlays := make([]string, len(cliOpts.Config))
-		for i, c := range cliOpts.Config {
-			overlays[i] = string(c)
-		}
 		if err := deps.MergeConfig(overlays); err != nil {
 			return err
 		}
@@ -221,7 +251,7 @@ func RunAndroidStudioScript(opts AndroidStudioScriptOptions, deps AndroidStudioS
 	validatedLib := false
 	for _, target := range targets {
 		if deps.BuildTarget != nil {
-			if err := deps.BuildTarget(target, profile); err != nil {
+			if err := deps.BuildTarget(target, profile, cliOpts); err != nil {
 				return fmt.Errorf("failed to build Android app: %w", err)
 			}
 		}
@@ -243,24 +273,7 @@ func RunAndroidStudioScript(opts AndroidStudioScriptOptions, deps AndroidStudioS
 	return nil
 }
 
-func isAndroidStudioForwardHost(u *url.URL) bool {
-	if u == nil {
-		return false
-	}
-	host := u.Hostname()
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	switch strings.ToLower(u.Scheme) {
-	case "http", "https", "ws", "wss", "ftp", "file":
-		if !strings.Contains(host, ":") {
-			if ip := net.ParseIP(host); ip != nil && ip.To4() != nil && ip.To4().Equal(net.IPv4(127, 0, 0, 1)) {
-				return true
-			}
-		}
-	}
-	return false
-}
+func isAndroidStudioForwardHost(u *url.URL) bool { return taurimobile.IsForwardHost(u) }
 
 func resolveScriptTargets(requested []string, env *cmandroid.Env, detect func(*cmandroid.Env) (cmandroid.Target, bool)) ([]cmandroid.Target, error) {
 	if len(requested) > 0 {
@@ -459,19 +472,21 @@ func ADBForwardPort(port uint16, env *cmandroid.Env, cliOpts *taurimobile.CliOpt
 // RunADBReverse mirrors run_adb_reverse in android_studio_script.rs.
 func RunADBReverse(runner util.Runner, env *cmandroid.Env, serialNo, remote, local string) (util.CommandOutput, error) {
 	cmd := cmandroid.ADBCommand(env, "-s", serialNo, "reverse", remote, local)
-	cmd.InheritStdio = true
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = util.Duplicate, util.Duplicate, util.ParentStdout
 	return util.RunCommand(runner, cmd)
 }
 
 // ADBReverseList mirrors adb_reverse_list in android_studio_script.rs.
 func ADBReverseList(runner util.Runner, env *cmandroid.Env, serialNo string) (util.CommandOutput, error) {
 	cmd := cmandroid.ADBCommand(env, "-s", serialNo, "reverse", "--list")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = util.Duplicate, util.Capture, util.Capture
 	return util.RunCommand(runner, cmd)
 }
 
 // ADBReverseRemove mirrors adb_reverse_remove in android_studio_script.rs.
 func ADBReverseRemove(runner util.Runner, env *cmandroid.Env, serialNo, remote string) (util.CommandOutput, error) {
 	cmd := cmandroid.ADBCommand(env, "-s", serialNo, "reverse", "--remove", remote)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = util.Duplicate, util.Capture, util.Capture
 	return util.RunCommand(runner, cmd)
 }
 

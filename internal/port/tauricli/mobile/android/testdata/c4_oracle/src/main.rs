@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Small oracle program using unmodified crates pinned by tauri-cli 2.12.6
+// Small oracle program using the unmodified crates from the adjacent lock file
 // (sublime_fuzzy 0.7, url 2, serde_json 1) to record deterministic ground-truth
 // outputs for slice C4 Go tests.
 //
