@@ -300,3 +300,24 @@ func TestPaintArguments(t *testing.T) {
 	f.drain(t)
 	ordered(t, f.calls, "gtk_style_context_remove_provider", "gtk_css_provider_load_from_data", "gtk_style_context_add_provider", "cairo_set_source_rgba", "cairo_set_operator", "cairo_fill", "cairo_set_operator", "gtk_style_context_remove_provider")
 }
+
+func TestTransientParentClone(t *testing.T) {
+	f, l := fixture(t)
+	p, err := l.target.RetainTransientParent(81)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := p.Clone()
+	if err != nil || f.refs[81] != 2 {
+		t.Fatal(err, f.refs)
+	}
+	p.Close()
+	if _, err = p.Clone(); err == nil {
+		t.Fatal("cloned retired parent")
+	}
+	a := DefaultWindowBuilderAttributes()
+	a.RawParent = q
+	if _, err = (Backend{}).NewWindow(l.WindowTarget(), tao.DefaultWindowAttributes(), a); err != nil || f.refs[81] != 0 {
+		t.Fatal(err, f.refs)
+	}
+}

@@ -27,6 +27,25 @@ import (
 // goos stands for the cfg attributes, so that a test can check every system.
 var goos = runtime.GOOS
 
+// CommittedSender is a native HTTP request extension for delivery to a
+// webview IPC handler. Capture the sending frame's committed document URL
+// at delivery. A proposed navigation, HTTP header or script is not a source.
+type CommittedSender struct {
+	Label     string
+	URL       string
+	MainFrame bool
+	// FrameUnknown is explicit. False with MainFrame false is a known
+	// subframe. Only WebKitGTK may report an unknown frame.
+	FrameUnknown bool
+	// TopFrameOnly attests that the invoke-key script was installed only
+	// for the top frame. It does not describe user initialization scripts.
+	TopFrameOnly bool
+	// IsCurrent reports whether this committed document is still current
+	// and its key script is installed. It may run on any goroutine.
+	// Required for an unknown frame.
+	IsCurrent func() bool
+}
+
 // The handlers of a webview. Unless it says otherwise they run on the main thread, and what they are
 // given is borrowed for the call. None is called after the webview is gone.
 type (
@@ -585,6 +604,9 @@ type InitializationScript struct {
 	Script string
 	// ForMainFrameOnly says whether the script should be injected to the main frame only.
 	ForMainFrameOnly bool
+	// InvokeKeyScript identifies the transport script whose installation
+	// in the top frame is required when the native frame is unknown.
+	InvokeKeyScript bool
 }
 
 func clonePtr[T any](p *T) *T {
