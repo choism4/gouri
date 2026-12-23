@@ -4,8 +4,6 @@
 //
 // The extern block of wry 0.57.4, src/wkwebview/proxy.rs.
 
-//go:build darwin && !ios
-
 package wkwebview
 
 import (
