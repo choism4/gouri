@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-9	windows	fn	keycode_to_scancode	2cad33d2227f	unreviewed				
-181	windows	fn	keycode_from_scancode	5992fe26338e	unreviewed				
+9	windows	fn	keycode_to_scancode	66387cc7287a	unreviewed				
+181	windows	fn	keycode_from_scancode	5ecfa5806405	unreviewed				

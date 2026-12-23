@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"syscall"
 	"unsafe"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // Common Item Dialog (IFileOpenDialog) bindings, used for folder selection: the legacy
@@ -16,10 +17,9 @@ import (
 // backend) uses the same interface with FOS_PICKFOLDERS.
 
 var (
-	procCoCreateInstance            = ole32DLL.NewProc("CoCreateInstance")
-	procCoTaskMemFreeDialog         = ole32DLL.NewProc("CoTaskMemFree")
-	procSHCreateItemFromParsingName = shell32DLL.NewProc("SHCreateItemFromParsingName")
-	procCommDlgExtendedError        = comdlg32DLL.NewProc("CommDlgExtendedError")
+	procCoTaskMemFreeDialog         = syswin32.Ole32DLL.NewProc("CoTaskMemFree")
+	procSHCreateItemFromParsingName = syswin32.Shell32DLL.NewProc("SHCreateItemFromParsingName")
+	procCommDlgExtendedError        = syswin32.Comdlg32DLL.NewProc("CommDlgExtendedError")
 
 	clsidFileOpenDialog = MustParseGUID("{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}")
 	iidIFileOpenDialog  = MustParseGUID("{D57C7288-D4AD-4768-BE02-9D969532D960}")
@@ -58,8 +58,8 @@ const (
 )
 
 func comCall(obj uintptr, slot int, args ...uintptr) uintptr {
-	vtbl := *(*uintptr)(ptrFromUintptr(obj))
-	fn := *(*uintptr)(ptrFromUintptr(vtbl + uintptr(slot)*unsafe.Sizeof(uintptr(0))))
+	vtbl := *(*uintptr)(syswin32.PtrFromUintptr(obj))
+	fn := *(*uintptr)(syswin32.PtrFromUintptr(vtbl + uintptr(slot)*unsafe.Sizeof(uintptr(0))))
 	r1, _, _ := syscall.SyscallN(fn, append([]uintptr{obj}, args...)...)
 	return r1
 }
@@ -77,13 +77,13 @@ func withDialogApartment(fn func() error) error {
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		inited, err := coInitializeSTA()
+		inited, err := syswin32.CoInitializeSTA()
 		if err != nil {
 			errCh <- err
 			return
 		}
 		if inited {
-			defer coUninitialize()
+			defer syswin32.CoUninitialize()
 		}
 		errCh <- fn()
 	}()
@@ -96,7 +96,7 @@ func shellItemPath(item uintptr) (string, error) {
 		return "", fmt.Errorf("IShellItem::GetDisplayName: HRESULT 0x%08x", uint32(hr))
 	}
 	defer procCoTaskMemFreeDialog.Call(uintptr(unsafe.Pointer(raw)))
-	return utf16PtrToString(raw), nil
+	return syswin32.UTF16PtrToString(raw), nil
 }
 
 // OpenFolderDialog shows the Common Item Dialog in folder-picking mode.
@@ -104,7 +104,7 @@ func OpenFolderDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool
 	var paths []string
 	err := withDialogApartment(func() error {
 		var dlg uintptr
-		hr, _, _ := procCoCreateInstance.Call(
+		hr, _, _ := syswin32.ProcCoCreateInstance.Call(
 			uintptr(unsafe.Pointer(&clsidFileOpenDialog)),
 			0,
 			clsctxInprocServer,
@@ -128,12 +128,12 @@ func OpenFolderDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool
 			return fmt.Errorf("IFileDialog::SetOptions: HRESULT 0x%08x", uint32(hr))
 		}
 		if opts.Title != "" {
-			title := utf16Ptr(opts.Title)
+			title := syswin32.UTF16Ptr(opts.Title)
 			comCall(dlg, slotFileDialogSetTitle, uintptr(unsafe.Pointer(title)))
 			runtime.KeepAlive(title)
 		}
 		if start := folderDialogStart(opts.DefaultPath); start != "" {
-			startPtr := utf16Ptr(start)
+			startPtr := syswin32.UTF16Ptr(start)
 			var item uintptr
 			hr, _, _ := procSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(startPtr)), 0, uintptr(unsafe.Pointer(&iidIShellItem)), uintptr(unsafe.Pointer(&item)))
 			runtime.KeepAlive(startPtr)
@@ -221,12 +221,12 @@ func commonDialogError(api string) error {
 // plugin dialogs are modal to the app window the user is interacting with (as
 // tauri-plugin-dialog parents rfd dialogs) instead of floating ownerless behind it.
 func DialogOwnerWindow() uintptr {
-	fg, _, _ := procGetForegroundWindow.Call()
+	fg, _, _ := syswin32.ProcGetForegroundWindow.Call()
 	if fg == 0 {
 		return 0
 	}
 	var pid uint32
-	procGetWindowThreadProcessId.Call(fg, uintptr(unsafe.Pointer(&pid)))
+	syswin32.ProcGetWindowThreadProcessId.Call(fg, uintptr(unsafe.Pointer(&pid)))
 	if pid != uint32(os.Getpid()) {
 		return 0
 	}

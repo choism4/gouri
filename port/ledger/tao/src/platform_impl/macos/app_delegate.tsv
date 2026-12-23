@@ -1,12 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-39	macos	fn	get_aux_state_mut	5d16b8e54e67	not-applicable	read			Rust access to delegate instance variables.
-48	macos	method	AppDelegate::new	be8b10e41e13	covered	read		pkg/runtime/darwin/app.go#App.initAppOnMain,pkg/runtime/darwin/app.go#ensureAppDelegateClass	
-66	macos	impl	<AppDelegate as NSObjectProtocol>	1677896fd69e	not-applicable	read			Impl header; its methods are listed separately.
-68	macos	impl	<AppDelegate as NSApplicationDelegate>	d2aa28a8982e	not-applicable	read			Impl header; its methods are listed separately.
-70	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationDidFinishLaunching:]	08c3420dd283	missing	read			tao sets the activation policy and activates here; Gouri does both before the loop starts and has no delegate method.
-77	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationWillTerminate:]	58eac921c849	covered	read		pkg/runtime/darwin/app.go#ensureAppDelegateClass@applicationWillTerminate:	
-84	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:openURLs:]	3332b9642c7f	covered	read		pkg/runtime/darwin/app.go#ensureAppDelegateClass@application:openURLs:	
-96	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:willContinueUserActivityWithType:]	6f9820ff9b60	missing	read			Universal links (NSUserActivityTypeBrowsingWeb) never reach the app.
-108	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:continueUserActivity:restorationHandler:]	6f0465b6aaa3	missing	read			Universal links (NSUserActivityTypeBrowsingWeb) never reach the app.
-154	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationShouldHandleReopen:hasVisibleWindows:]	9c4970536125	divergent	read		pkg/runtime/darwin/app.go#App.handleReopen	tao returns hasVisibleWindows and leaves windows alone; Gouri shows a window when none is visible.
-162	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationSupportsSecureRestorableState:]	8a3bddb534ed	covered	read		pkg/runtime/darwin/app.go#ensureAppDelegateClass@applicationSupportsSecureRestorableState:	
+39	macos	fn	get_aux_state_mut	cbafeae3102c	not-applicable	read			Rust access to delegate instance variables.
+48	macos	method	AppDelegate::new	742ab79aef2b	covered	read		pkg/runtime/darwin/app.go#App.initAppOnMain,pkg/runtime/darwin/app.go#ensureAppDelegateClass	
+66	macos	impl	<AppDelegate as NSObjectProtocol>	5f05932fdcd0	not-applicable	read			Impl header; its methods are listed separately.
+68	macos	impl	<AppDelegate as NSApplicationDelegate>	5ddaf5aafe32	not-applicable	read			Impl header; its methods are listed separately.
+70	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationDidFinishLaunching:]	a963fcaa354d	missing	read			tao sets the activation policy and activates here; Gouri does both before the loop starts and has no delegate method.
+77	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationWillTerminate:]	e4aa5032bef6	covered	read		pkg/runtime/darwin/app.go#ensureAppDelegateClass@applicationWillTerminate:	
+84	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:openURLs:]	ba1edb7b6a08	covered	read		pkg/runtime/darwin/app.go#ensureAppDelegateClass@application:openURLs:	
+96	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:willContinueUserActivityWithType:]	7b96bfe4652f	missing	read			Universal links (NSUserActivityTypeBrowsingWeb) never reach the app.
+108	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:continueUserActivity:restorationHandler:]	2a04dc322e6d	missing	read			Universal links (NSUserActivityTypeBrowsingWeb) never reach the app.
+154	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationShouldHandleReopen:hasVisibleWindows:]	0577afbc9193	divergent	read		pkg/runtime/darwin/app.go#App.handleReopen	tao returns hasVisibleWindows and leaves windows alone; Gouri shows a window when none is visible.
+162	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationSupportsSecureRestorableState:]	497d1e81004b	covered	read		pkg/runtime/darwin/app.go#ensureAppDelegateClass@applicationSupportsSecureRestorableState:	

@@ -1,8 +1,8 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-17	macos,ios	fn	did_commit_navigation	81c8d0239690	divergent	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:didStartProvisionalNavigation:	wry reports Started at commit and then runs queued scripts; Gouri reports it when the request starts and queues nothing.
-33	macos,ios	block	did_commit_navigation::RcBlock	6e888f418283	not-applicable	read			Only compiled with the tracing feature.
-53	macos,ios	fn	did_finish_navigation	3672126a2ad7	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:didFinishNavigation:	
-64	macos,ios	fn	navigation_policy	4b9f63f8db5e	divergent	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:decidePolicyForNavigationAction:decisionHandler:	wry cancels a download with no handler and a request with no URL; Gouri allows both. New-window requests skip the navigation callback in Gouri.
-105	macos,ios	fn	navigation_policy_response	996ca9a03eeb	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:decidePolicyForNavigationResponse:decisionHandler:	
-130	macos,ios	fn	is_attachment	0da7d9ab5bef	divergent	read		pkg/runtime/darwin/webview_delegates.go#isAttachmentNavigationResponse	wry compares the disposition kind; Gouri searches the whole header, so an inline file named "attachment" is downloaded.
-150	macos,ios	fn	web_content_process_did_terminate	23b4a34b33db	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webViewWebContentProcessDidTerminate:	
+17	macos,ios	fn	did_commit_navigation	8f8f0fe35fb8	divergent	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:didStartProvisionalNavigation:	wry reports Started at commit and then runs queued scripts; Gouri reports it when the request starts and queues nothing.
+33	macos,ios	block	did_commit_navigation::RcBlock	e86249c632ee	not-applicable	read			Only compiled with the tracing feature.
+53	macos,ios	fn	did_finish_navigation	8151c68b3459	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:didFinishNavigation:	
+64	macos,ios	fn	navigation_policy	d136139da1ac	divergent	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:decidePolicyForNavigationAction:decisionHandler:	wry cancels a download with no handler and a request with no URL; Gouri allows both. New-window requests skip the navigation callback in Gouri.
+105	macos,ios	fn	navigation_policy_response	4dd91be23f68	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:decidePolicyForNavigationResponse:decisionHandler:	
+130	macos,ios	fn	is_attachment	b58ceb9f368f	divergent	read		pkg/runtime/darwin/webview_delegates.go#isAttachmentNavigationResponse	wry compares the disposition kind; Gouri searches the whole header, so an inline file named "attachment" is downloaded.
+150	macos,ios	fn	web_content_process_did_terminate	250ff74831ce	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webViewWebContentProcessDidTerminate:	

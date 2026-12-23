@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-18	linux	impl	<Pixbuf as From<PlatformIcon>>	850337d293a6	unreviewed				
-19	linux	method	<Pixbuf as From<PlatformIcon>>::from	3ca8bdbe60c4	unreviewed				
-37	linux	method	PlatformIcon::from_rgba	b69c9631b6a4	unreviewed				
+18	linux	impl	<Pixbuf as From<PlatformIcon>>	c00c96bc41d1	unreviewed				
+19	linux	method	<Pixbuf as From<PlatformIcon>>::from	6094978916d6	unreviewed				
+37	linux	method	PlatformIcon::from_rgba	0d53ef6b07ca	unreviewed				

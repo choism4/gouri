@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -20,6 +21,7 @@ type upstreamEntry struct {
 	Kind string
 	ID   string // unique within File
 	Hash string // of the entry's own source tokens with its attributes and the cfg around it, without comments
+	src  string // while scanning: the hash without the cfg around it
 }
 
 // Entry kinds.
@@ -41,8 +43,24 @@ const (
 type crateScan struct {
 	root    string
 	entries []upstreamEntry
-	visited map[string]osSet
+	files   map[string]*sourceFile
+	order   []string // of files
 	errs    []error
+}
+
+// sourceFile collects the entries of a file over all modules that include it.
+type sourceFile struct {
+	visits  []visit
+	open    bool // being scanned
+	entries []upstreamEntry
+	hashes  [][]string // per entry, one for each different cfg around it
+}
+
+// visit is one way to reach a file. The same source can be compiled for several
+// modules (#[path]) under a different cfg.
+type visit struct {
+	s   scope // os and cfg only
+	dir string
 }
 
 type scope struct {
@@ -85,29 +103,44 @@ type macroDef struct {
 // scanCrate walks the module tree from src/lib.rs, so that cfg attributes on
 // `mod x;` and #[path] decide which systems a file belongs to.
 func scanCrate(root string) ([]upstreamEntry, []error) {
-	c := &crateScan{root: root, visited: map[string]osSet{}}
-	c.scanFile("src/lib.rs", "src", osAll)
+	c := &crateScan{root: root, files: map[string]*sourceFile{}}
+	c.scanFile("src/lib.rs", "src", scope{os: osAll})
 	_ = filepath.WalkDir(filepath.Join(root, "src"), func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".rs") {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
-		if _, ok := c.visited[filepath.ToSlash(rel)]; !ok {
+		if c.files[filepath.ToSlash(rel)] == nil {
 			c.errs = append(c.errs, fmt.Errorf("%s: not reached from src/lib.rs", rel))
 		}
 		return nil
 	})
+	for _, name := range c.order {
+		c.entries = append(c.entries, c.files[name].finish()...)
+	}
 	return c.entries, c.errs
 }
 
-func (c *crateScan) scanFile(file, childDir string, set osSet) {
-	if prev, ok := c.visited[file]; ok {
-		if prev != set {
-			c.errs = append(c.errs, fmt.Errorf("%s: included twice with different cfg", file))
+// scanFile scans a file for a module that sits in s.
+func (c *crateScan) scanFile(file, childDir string, s scope) {
+	sf := c.files[file]
+	if sf == nil {
+		sf = &sourceFile{}
+		c.files[file] = sf
+	}
+	for _, v := range sf.visits {
+		if v.s.os == s.os && v.s.cfg == s.cfg && v.dir == childDir {
+			return
 		}
+	}
+	if sf.open {
+		c.errs = append(c.errs, fmt.Errorf("%s: includes itself", file))
 		return
 	}
-	c.visited[file] = set
+	first := len(sf.visits) == 0
+	sf.visits = append(sf.visits, visit{s, childDir})
+	sf.open = true
+	defer func() { sf.open = false }()
 	b, err := os.ReadFile(filepath.Join(c.root, filepath.FromSlash(file)))
 	if err != nil {
 		c.errs = append(c.errs, err)
@@ -123,7 +156,7 @@ func (c *crateScan) scanFile(file, childDir string, set osSet) {
 			f.macros[name] = rules
 		}
 	}
-	f.items(0, len(f.t), scope{os: set}, childDir)
+	f.items(0, len(f.t), s, childDir)
 	for _, d := range f.defs {
 		if f.used[d.name] { // its functions are listed where it is called
 			for k := d.from; k < d.to; k++ {
@@ -134,17 +167,56 @@ func (c *crateScan) scanFile(file, childDir string, set osSet) {
 		}
 	}
 	f.unaccounted()
-	sort.SliceStable(f.entries, func(i, j int) bool { return f.entries[i].Line < f.entries[j].Line })
+	sf.add(f.entries)
+	if first {
+		c.order = append(c.order, file)
+	}
+}
+
+// add merges the entries of one visit into those of the earlier ones.
+func (sf *sourceFile) add(entries []upstreamEntry) {
+	have := map[upstreamEntry][]int{}
+	key := func(e upstreamEntry) upstreamEntry { e.OS, e.Hash = 0, ""; return e }
+	for i, e := range sf.entries {
+		have[key(e)] = append(have[key(e)], i)
+	}
+	for _, e := range entries {
+		k := key(e)
+		if at := have[k]; len(at) > 0 {
+			i := at[0]
+			have[k] = at[1:]
+			sf.entries[i].OS |= e.OS
+			if !slices.Contains(sf.hashes[i], e.Hash) {
+				sf.hashes[i] = append(sf.hashes[i], e.Hash)
+			}
+			continue
+		}
+		sf.entries = append(sf.entries, e)
+		sf.hashes = append(sf.hashes, []string{e.Hash})
+	}
+}
+
+// finish returns the entries by line, with unique ids. An entry compiled under
+// several cfg has one hash over all of them, whatever their order.
+func (sf *sourceFile) finish() []upstreamEntry {
+	for i, h := range sf.hashes {
+		if len(h) > 1 {
+			sort.Strings(h)
+			sf.entries[i].Hash = hashTokens(strings.Join(h, " "), nil)
+		}
+		sf.entries[i].src = ""
+	}
+	sort.SliceStable(sf.entries, func(i, j int) bool { return sf.entries[i].Line < sf.entries[j].Line })
 	// Repeated ids (cfg variants, several matches over one enum) get #2, #3...
 	n := map[string]int{}
-	for i := range f.entries {
-		e := &f.entries[i]
+	for i := range sf.entries {
+		e := &sf.entries[i]
 		n[e.ID]++
 		if k := n[e.ID]; k > 1 {
 			e.ID = fmt.Sprintf("%s#%d", e.ID, k)
 		}
 	}
-	c.entries = append(c.entries, f.entries...)
+	return sf.entries
 }
 
 // unaccounted reports every fn the scan did not reach.
@@ -203,7 +275,7 @@ func (f *fileScan) emitAt(at, from, end int, s scope, kind, name string) {
 	if s.os == 0 || (s.inTest && kind != kindTest) {
 		return
 	}
-	f.entries = append(f.entries, upstreamEntry{File: f.file, Line: f.t[at].line, OS: s.os, Kind: kind, ID: s.id(name), Hash: hashTokens(s.cfg, f.t[from:end])})
+	f.entries = append(f.entries, upstreamEntry{File: f.file, Line: f.t[at].line, OS: s.os, Kind: kind, ID: s.id(name), Hash: hashTokens(s.cfg, f.t[from:end]), src: hashTokens("", f.t[from:end])})
 }
 
 func hashTokens(cfg string, t []token) string {
@@ -487,7 +559,7 @@ func (f *fileScan) modFile(name string, s scope, a attrs, dir string) {
 			if a.path != "" || strings.HasSuffix(p, "/mod.rs") {
 				child = path.Dir(p)
 			}
-			f.c.scanFile(p, child, s.os)
+			f.c.scanFile(p, child, scope{os: s.os, cfg: s.cfg})
 			return
 		}
 	}

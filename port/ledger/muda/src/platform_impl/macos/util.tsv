@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-9	macos	fn	app_name	26fd5314f5f4	unreviewed				
-18	macos	fn	strip_mnemonic	31c0075992f3	unreviewed				
-42	macos	test	tests::strips_mnemonics	8677dbef6338	unreviewed				
+9	macos	fn	app_name	9ee73b5fccfb	unreviewed				
+18	macos	fn	strip_mnemonic	9422ef4c8280	unreviewed				
+42	macos	test	tests::strips_mnemonics	bcbb5d3e997e	unreviewed				

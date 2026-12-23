@@ -1,8 +1,8 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-24	windows	fn	get_function_impl	b249df02849a	divergent	read		pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions.
-37	windows	fn	get_instance_handle	a6b856e250db	divergent	read		pkg/runtime/windows/win32_windows.go#getModuleHandle	wry uses the module that contains the code; Gouri uses the executable.
-47	windows	macro	get_function!	9b51c8b08e24	divergent	read		pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions.
-62	windows	static	GET_DPI_FOR_WINDOW	60820ffe028e	covered	read		pkg/runtime/windows/win32_windows.go#procGetDpiForWindow	A lazily loaded procedure.
-64	windows	static	GET_DPI_FOR_MONITOR	ad4b11d317c2	covered	read		pkg/runtime/windows/win32_windows.go#procGetDpiForMonitor	A lazily loaded procedure.
-68	windows	fn	dpi_to_scale_factor	e33a82f39e4e	covered	read		pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
-73	windows	fn	hwnd_dpi	2762bd81fb34	divergent	read		pkg/runtime/windows/win32_windows.go#getWindowDPI	The Windows 8.1 and older fallbacks differ.
+24	windows	fn	get_function_impl	18fb3c99f454	divergent	read		internal/port/sys/win32/win32_windows.go#Win32GetProcAddress	syscall.LazyDLL resolves functions.
+37	windows	fn	get_instance_handle	e52be792ec09	divergent	read		internal/port/sys/win32/win32_windows.go#GetModuleHandle	wry uses the module that contains the code; Gouri uses the executable.
+47	windows	macro	get_function!	5b55f218f34a	divergent	read		internal/port/sys/win32/win32_windows.go#Win32GetProcAddress	syscall.LazyDLL resolves functions.
+62	windows	static	GET_DPI_FOR_WINDOW	88ed7ca28c05	covered	read		internal/port/sys/win32/win32_windows.go#ProcGetDpiForWindow	A lazily loaded procedure.
+64	windows	static	GET_DPI_FOR_MONITOR	52d134b08612	covered	read		internal/port/sys/win32/win32_windows.go#ProcGetDpiForMonitor	A lazily loaded procedure.
+68	windows	fn	dpi_to_scale_factor	6bdb2687812a	covered	read		pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
+73	windows	fn	hwnd_dpi	71bd42e37132	divergent	read		internal/port/sys/win32/win32_windows.go#GetWindowDPI	The Windows 8.1 and older fallbacks differ.

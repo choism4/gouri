@@ -43,21 +43,82 @@ jobs:
     outputs:
       macos: ${{ steps.pick.outputs.macos }}
       os: ${{ steps.pick.outputs.os }}
+      run_full: ${{ steps.pick.outputs.run_full }}
+      reason: ${{ steps.pick.outputs.reason }}
     steps:
+      - name: Checkout (for pull request scope check)
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go (for go list import check)
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Decide CI scope
+        id: scope
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        continue-on-error: true
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci_scope.sh
+
       - id: pick
         env:
           MACOS: macos-15-intel
           MACOS_ARM64: macos-latest
           EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          SCOPE_OUTCOME: ${{ steps.scope.outcome }}
+          SCOPE_RUN_FULL: ${{ steps.scope.outputs.run_full }}
+          SCOPE_REASON: ${{ steps.scope.outputs.reason }}
         run: |
           set -euo pipefail
-          os="\"$MACOS\", \"ubuntu-latest\", \"windows-latest\""
-          if [ "$EVENT" != "pull_request" ] && [ "$MACOS_ARM64" != "$MACOS" ]; then
-            os="$os, \"$MACOS_ARM64\""
+          if [ "$EVENT" != "pull_request" ]; then
+            run_full="true"
+            reason="Event is ${EVENT}; running full CI."
+          elif [ "$BASE_REF" = "main" ]; then
+            run_full="true"
+            reason="Pull request targets main; running full CI."
+          elif [ "$SCOPE_OUTCOME" != "success" ] || [ -z "$SCOPE_RUN_FULL" ]; then
+            run_full="true"
+            reason="CI scope decision failed or returned no result; running full CI."
+          else
+            run_full="$SCOPE_RUN_FULL"
+            reason="$SCOPE_REASON"
           fi
+
+          if [ "$run_full" = "true" ]; then
+            macos="$MACOS"
+            os="\"$MACOS\", \"ubuntu-latest\", \"windows-latest\""
+            if [ "$EVENT" != "pull_request" ] && [ "$MACOS_ARM64" != "$MACOS" ]; then
+              os="$os, \"$MACOS_ARM64\""
+            fi
+          else
+            macos="$MACOS_ARM64"
+            os="\"$MACOS_ARM64\", \"ubuntu-latest\", \"windows-latest\""
+          fi
+
+          echo "::notice title=CI scope::${reason}"
           {
-            echo "macos=$MACOS"
+            echo "### CI scope"
+            echo "- \`run_full=${run_full}\`: ${reason}"
+            if [ "$run_full" != "true" ]; then
+              echo "- Skipped jobs: \`gate4\`, \`gate4-meaningful\`, \`linux-gtk\` (${reason})"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "macos=$macos"
             echo "os=[$os]"
+            echo "run_full=$run_full"
+            echo "reason=$reason"
           } | tee -a "$GITHUB_OUTPUT"
 
   # Compares the port ledger with the pinned upstream sources: an upstream function
@@ -69,6 +130,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: ${{ needs.runners.outputs.run_full == 'true' && '1' || '' }}
       PORTLEDGER_CACHE: ${{ github.workspace }}/.portledger-cache
     steps:
       - uses: actions/checkout@v4
@@ -103,6 +165,7 @@ jobs:
 
     env:
       CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: ${{ needs.runners.outputs.run_full == 'true' && '1' || '' }}
 
     steps:
       - name: Enforce LF line endings on checkout
@@ -139,7 +202,7 @@ jobs:
       - name: Go vet (Linux / Windows — CLI and cross-platform packages)
         if: runner.os != 'macOS'
         shell: bash
-        run: CGO_ENABLED=0 go vet ./cmd/... ./pkg/...
+        run: CGO_ENABLED=0 go vet ./cmd/... ./pkg/... ./internal/...
 
       - name: Go test (macOS — full suite via Gate 1)
         if: runner.os == 'macOS'
@@ -152,7 +215,7 @@ jobs:
         run: CGO_ENABLED=0 go test -race=false ./pkg/core ./pkg/ipc ./pkg/plugin ./pkg/protocol ./pkg/runtime
 
       - name: Go test (Linux — plugins with X11 clipboard tools)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.runners.outputs.run_full == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -164,15 +227,25 @@ jobs:
             exit 1
           fi
 
+      - name: Go test (Linux — headless plugins and internal/port)
+        if: runner.os == 'Linux' && needs.runners.outputs.run_full != 'true'
+        shell: bash
+        run: CGO_ENABLED=0 go test -race=false ./internal/port/... ./pkg/plugin/...
+
       - name: Windows runtime and plugin tests (real Win32 + WebView2 on the runner desktop)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && needs.runners.outputs.run_full == 'true'
         shell: bash
         run: CGO_ENABLED=0 go test -race=false -count=1 -timeout 15m ./internal/port/... ./pkg/runtime/windows/... ./pkg/plugin/...
+
+      - name: Windows runtime and plugin tests (headless)
+        if: runner.os == 'Windows' && needs.runners.outputs.run_full != 'true'
+        shell: bash
+        run: CGO_ENABLED=0 go test -race=false -count=1 ./internal/port/... ./pkg/runtime/windows/... ./pkg/plugin/...
 
       # Same steps, same window states as a real Tauri app: see
       # port/reference/windows-window/README.md.
       - name: Windows window states compared with Tauri
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && needs.runners.outputs.run_full == 'true'
         shell: bash
         env:
           GOURI_TAURI_REFERENCE: "1"
@@ -185,9 +258,9 @@ jobs:
       # Runs on main pushes, the daily schedule and manual dispatch only: it adds about
       # 4 minutes, too much for every pull request.
       - name: Windows runtime package, 20 shuffled runs (shell COM thread affinity)
-        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        if: runner.os == 'Windows' && needs.runners.outputs.run_full == 'true' && github.event_name != 'pull_request'
         shell: bash
-        run: CGO_ENABLED=0 go test -race=false -count=20 -shuffle=on -timeout 40m ./pkg/runtime/windows/
+        run: CGO_ENABLED=0 go test -race=false -count=20 -shuffle=on -timeout 40m ./internal/port/sys/... ./pkg/runtime/windows/
 
       # The CLI hook, config and build-output tests run the platform's own shell (cmd.exe /S /C
       # on Windows), process-tree kill and go build; none of them launches an app window.
@@ -201,16 +274,21 @@ jobs:
         run: |
           set -euo pipefail
           CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build ./...
-          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build ./cmd/... ./pkg/...
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build ./cmd/... ./pkg/... ./internal/...
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/... ./internal/...
 
       - name: Skill security & neutrality lint (macOS)
         if: runner.os == 'macOS'
         shell: bash
         run: bash scripts/lint_skill_pr.sh
 
+      - name: CI scope script tests (Linux)
+        if: runner.os == 'Linux' && needs.runners.outputs.run_full == 'true'
+        shell: bash
+        run: bash scripts/ci_scope_test.sh
+
       - name: Gate 2 WKWebView smoke test (macOS, guarded for headless runner)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && needs.runners.outputs.run_full == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -223,6 +301,7 @@ jobs:
   gate4:
     name: Gate 4 real-OS-input E2E (${{ matrix.os }})
     needs: runners
+    if: needs.runners.outputs.run_full == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -232,6 +311,7 @@ jobs:
 
     env:
       CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: ${{ needs.runners.outputs.run_full == 'true' && '1' || '' }}
 
     steps:
       - name: Enforce LF line endings on checkout
@@ -290,10 +370,12 @@ jobs:
   gate4-meaningful:
     name: Gate 4 catches the v0.4.0 drag crash (${{ needs.runners.outputs.macos }})
     needs: runners
+    if: needs.runners.outputs.run_full == 'true'
     runs-on: ${{ needs.runners.outputs.macos }}
     timeout-minutes: 30
     env:
       CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: ${{ needs.runners.outputs.run_full == 'true' && '1' || '' }}
     steps:
       - name: Checkout (with tags)
         uses: actions/checkout@v4
@@ -325,9 +407,12 @@ jobs:
 
   linux-gtk:
     name: Linux GTK/WebKitGTK (xvfb)
+    needs: runners
+    if: needs.runners.outputs.run_full == 'true'
     runs-on: ubuntu-latest
     env:
       CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: ${{ needs.runners.outputs.run_full == 'true' && '1' || '' }}
       NO_AT_BRIDGE: "1"
     steps:
       - name: Checkout
