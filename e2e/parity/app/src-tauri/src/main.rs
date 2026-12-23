@@ -45,9 +45,40 @@ fn main() {
         context.config_mut().app.windows =
             serde_json::from_str(&windows).expect("PARITY_WINDOWS is not a window config list");
     }
-    let app = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if std::env::var_os("PARITY_MENU").is_some() {
+        // The pages of the app a second time, but the first one takes a while.
+        builder =
+            builder.register_asynchronous_uri_scheme_protocol("slow", |ctx, request, responder| {
+                let assets = ctx.app_handle().asset_resolver();
+                let path = request.uri().path().to_string();
+                std::thread::spawn(move || {
+                    if path == "/index.html" {
+                        host("slow-request", Value::Null);
+                        std::thread::sleep(std::time::Duration::from_secs(4));
+                        host("slow-answer", Value::Null);
+                    }
+                    let (status, mime, body) = match assets.get(path) {
+                        Some(asset) => (200, asset.mime_type, asset.bytes),
+                        None => (404, "text/plain".to_string(), Vec::new()),
+                    };
+                    let response = tauri::http::Response::builder()
+                        .status(status)
+                        .header("Content-Type", mime);
+                    responder.respond(response.body(body).expect("a valid response"));
+                });
+            });
+    }
+    let app = builder
         .invoke_handler(tauri::generate_handler![trace_obs, trace_reply])
         .setup(|app| {
+            if std::env::var_os("PARITY_MENU").is_some() {
+                use tauri::menu::{Menu, MenuItem, Submenu};
+                let item = MenuItem::with_id(app, "key", "Key", true, Some("CmdOrCtrl+Shift+K"))?;
+                let keys = Submenu::with_items(app, "Keys", true, &[&item])?;
+                app.set_menu(Menu::with_items(app, &[&keys])?)?;
+                app.on_menu_event(|_, e| host("menu", json!({ "id": e.id().0 })));
+            }
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 for line in std::io::stdin().lock().lines() {

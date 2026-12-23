@@ -201,7 +201,7 @@ func checkBlocked(o options, in *hands, s scenario) (err error) {
 	if s.blocked == nil {
 		return nil
 	}
-	a, err := startApp(o, o.tauri, s.config(), "")
+	a, err := startApp(o, o.tauri, s.config(), "", s.env...)
 	if err != nil {
 		return err
 	}
@@ -231,7 +231,7 @@ func record(o options, in *hands, s scenario, name string, n int) (t *oracle.Tra
 	if name == "gouri" {
 		bin = o.gouri
 	}
-	a, err := startApp(o, bin, s.config(), sentinel)
+	a, err := startApp(o, bin, s.config(), sentinel, s.env...)
 	if err != nil {
 		return nil, err
 	}

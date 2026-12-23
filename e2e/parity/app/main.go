@@ -16,9 +16,12 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"sync"
+	"time"
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -84,6 +87,10 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("capabilities: %w", err)
 	}
+	if os.Getenv("PARITY_MENU") != "" {
+		// Tauri counts the pages of a scheme that the app registers as its own; here they have to be listed.
+		policy.LocalOrigins = append(slices.Clone(ipc.DefaultLocalOrigins), "slow://localhost", "http://slow.localhost")
+	}
 	router.SetPolicy(policy)
 	bindTrace(router)
 
@@ -100,6 +107,20 @@ func run(logger *slog.Logger) error {
 		}),
 		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
+			return resp.StatusCode, resp.Headers, resp.Data
+		}),
+		// The pages of the app a second time, but the first one takes a while.
+		gourirt.WithProtocolHandler("slow", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
+			u, err := url.Parse(rawURL)
+			if err != nil {
+				return 400, nil, nil
+			}
+			if u.Path == "/index.html" {
+				host("slow-request", nil)
+				time.Sleep(4 * time.Second)
+				host("slow-answer", nil)
+			}
+			resp := protoRouter.Handle(ctx, method, "gouri://localhost"+u.Path, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
 		// Observers only: both let the runtime's default behaviour happen.
@@ -134,6 +155,15 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
+	if os.Getenv("PARITY_MENU") != "" {
+		item := menu.NewMenuItem(menu.MenuItemOptions{ID: "key", Text: "Key", Accelerator: "CmdOrCtrl+Shift+K"})
+		keys := menu.NewSubmenu(menu.SubmenuOptions{Text: "Keys", Items: []menu.Item{item}})
+		bar := menu.New(menu.MenuOptions{Items: []menu.Item{keys}})
+		bar.OnEvent(func(e menu.Event) { host("menu", map[string]any{"id": e.ID}) })
+		if err := bar.SetAsAppMenu(); err != nil {
+			return fmt.Errorf("menu: %w", err)
+		}
+	}
 	go forwardCommands(app, logger)
 	host("started", map[string]any{"pid": os.Getpid()})
 	if err := app.Run(); err != nil {

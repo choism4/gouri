@@ -64,7 +64,7 @@ type app struct {
 	stopNative func()
 }
 
-func startApp(opts options, bin, windows, sentinel string) (*app, error) {
+func startApp(opts options, bin, windows, sentinel string, env ...string) (*app, error) {
 	scratch, err := os.MkdirTemp(opts.scratch, "p")
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func startApp(opts options, bin, windows, sentinel string) (*app, error) {
 	a := &app{opts: opts, scratch: scratch, aliases: strings.NewReplacer(names...), exited: make(chan struct{})}
 	a.state, a.capture = a.nativeState, captureScreen
 	a.cmd = exec.Command(bin)
-	a.cmd.Env = append(append(os.Environ(), "PARITY_WINDOWS="+windows), a.prepareLaunch()...)
+	a.cmd.Env = append(append(os.Environ(), "PARITY_WINDOWS="+windows), append(a.prepareLaunch(), env...)...)
 	a.cmd.Stderr = &a.stderr
 	stdout, err := a.cmd.StdoutPipe()
 	if err != nil {
@@ -249,6 +249,25 @@ func (a *app) ask(label, op string, args any, timeout time.Duration) (any, error
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// sent says whether the app itself has reported an event.
+func (a *app) sent(event string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.ContainsFunc(a.messages, func(m message) bool { return m.Kind == "host" && m.Event == event })
+}
+
+func (a *app) waitHost(event string, timeout time.Duration) error {
+	for deadline := time.Now().Add(timeout); !a.sent(event); time.Sleep(20 * time.Millisecond) {
+		if !a.alive() {
+			return findingf("the app exited before its event %q", event)
+		}
+		if time.Now().After(deadline) {
+			return findingf("no event %q of the app within %s", event, timeout)
+		}
+	}
+	return nil
 }
 
 func (a *app) waitPage(label, event string, timeout time.Duration) error {
