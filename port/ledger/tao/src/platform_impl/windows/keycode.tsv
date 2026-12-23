@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-9	windows	fn	keycode_to_scancode	66387cc7287a	unreviewed				
-181	windows	fn	keycode_from_scancode	5ecfa5806405	unreviewed				
+9	windows	fn	keycode_to_scancode	66387cc7287a	translated	unit		internal/port/tao/platform_impl/windows/keycode.go#KeyCodeToScancode	Translated and matched compiled unmodified upstream keycode.rs on 1497 rows (0 diffs); runtime does not call it yet.
+181	windows	fn	keycode_from_scancode	5ecfa5806405	translated	unit		internal/port/tao/platform_impl/windows/keycode.go#KeyCodeFromScancode	Translated and matched compiled unmodified upstream keycode.rs on 1497 rows (0 diffs); runtime does not call it yet.
