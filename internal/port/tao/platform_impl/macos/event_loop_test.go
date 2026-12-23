@@ -404,15 +404,9 @@ func TestLoopDeviceButtons(t *testing.T) {
 	}
 }
 
-func TestLoopCommandAndURL(t *testing.T) {
+func TestLoopCommandRelease(t *testing.T) {
 	if !commandKeyUp(11, NSEventModifierFlagCommand|NSEventModifierFlagShift) || commandKeyUp(10, NSEventModifierFlagCommand) || commandKeyUp(11, 0) {
 		t.Fatal("Command release routing")
-	}
-	for input, want := range map[string]string{"file:///x y": "file:///x%20y", "https://example.org/%": "https://example.org/%", "my-app:abc": "my-app:abc"} {
-		u, err := parseOpened(input)
-		if err != nil || u.String() != want {
-			t.Fatal(input, u, err)
-		}
 	}
 }
 

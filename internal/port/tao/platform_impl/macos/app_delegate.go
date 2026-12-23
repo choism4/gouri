@@ -7,11 +7,10 @@ package macos
 
 import (
 	"log/slog"
-	"net/url"
 	"os"
 
 	"github.com/choism4/gouri/internal/port/tao"
-	rusturl "github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 type ActivationPolicy int
@@ -34,22 +33,6 @@ func (l *EventLoop) SetDockVisibility(v bool) { l.aux.visible = v }
 
 func (l *EventLoop) SetActivateIgnoringOtherApps(v bool) { l.aux.ignore = v }
 
-// EventOpened still carries net/url. Parse with the port of url first so
-// normalization and acceptance follow the upstream delegate.
-func parseOpened(raw string) (*url.URL, error) {
-	u, err := rusturl.Parse(raw)
-	if err != nil {
-		return nil, err
-	}
-	v, err := url.Parse(u.String())
-	if err != nil || v.String() != u.String() {
-		// net/url rejects some valid url::Url paths, including a bare percent.
-		// Preserve that serialization in the shared event type.
-		return &url.URL{Scheme: u.Scheme(), Opaque: u.String()[len(u.Scheme())+1:]}, nil
-	}
-	return v, nil
-}
-
 func (s *loopState) notify(event tao.Event) {
 	// A synchronous delegate call can arrive during a nested AppKit run loop.
 	// Do not recursively borrow the application callback.
@@ -61,10 +44,12 @@ func (s *loopState) notify(event tao.Event) {
 	s.batch(func() { s.dispatch(event) })
 }
 
+// openURLs leaves out what does not parse, silently, and sends the event
+// even when nothing is left, as upstream does.
 func (s *loopState) openURLs(inputs []string) {
 	var urls []*url.URL
 	for _, input := range inputs {
-		if u, err := parseOpened(input); err == nil {
+		if u, err := url.Parse(input); err == nil {
 			urls = append(urls, u)
 		}
 	}
@@ -77,7 +62,7 @@ func (s *loopState) continueActivity(raw string) bool {
 		slog.Error(prefix + "restore webbrowsing activity but url is empty")
 		return false
 	}
-	u, err := parseOpened(raw)
+	u, err := url.Parse(raw)
 	if err != nil {
 		slog.Error(prefix + "failed to parse url " + err.Error())
 		return false
