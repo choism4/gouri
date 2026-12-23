@@ -1,4 +1,5 @@
 [
+  {"name":"dunce","version":"1.0.5","sha256":"92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813","paths":["src/lib.rs"]},
   {"name": "tao", "version": "0.37.3", "sha256": "02ca9c0ce2a2fd70dc4ef4449ca5e8d30e6fa0db111cd8008594602a06a68371",
    "dead": ["src/platform_impl/windows/event.rs"]},
   {"name": "wry", "version": "0.57.4", "sha256": "2c7bdc0b007462dd8a6cdb598e131e6899efa7eec16afdab4ee94b33f344c705"},
