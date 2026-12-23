@@ -14,4 +14,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 306	macos,windows,linux,ios,android	method	EmbeddedAssets::compress_file	3e799a23b83c	translated	unit		internal/port/tauricodegen/embedded_assets.go#compressFile	not called by runtime yet
 394	macos,windows,linux,ios,android	impl	<EmbeddedAssets as ToTokens>	75569e95e3fe	translated	unit		internal/port/tauricodegen/embedded_assets.go#EmbeddedAssets.EmitGo	not called by runtime yet; emits deterministic Go //go:embed source instead of Rust TokenStream
 395	macos,windows,linux,ios,android	method	<EmbeddedAssets as ToTokens>::to_tokens	8b9464137341	translated	unit		internal/port/tauricodegen/embedded_assets.go#EmbeddedAssets.EmitGo	not called by runtime yet; emits deterministic Go //go:embed source instead of Rust TokenStream
-446	macos,windows,linux,ios,android	fn	ensure_out_dir	91e169648d4c	translated	unit		internal/port/tauricodegen/embedded_assets.go#ensureOutDir	not called by runtime yet
+446	macos,windows,linux,ios,android	fn	ensure_out_dir	91e169648d4c	translated	unit		internal/port/tauricodegen/embedded_assets.go#ensureOutDirWithRoot	not called by runtime yet
