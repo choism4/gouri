@@ -22,6 +22,8 @@ var (
 	ErrRunning = errors.New("runtime: Run is already active")
 	// ErrWrongThread is the answer to Run away from the main thread of the process.
 	ErrWrongThread = errors.New("runtime: Run must be called on the main thread; call it from the main goroutine")
+	// ErrBusy is the answer to Run while a window or the application is being made on its thread.
+	ErrBusy = errors.New("runtime: Run cannot be called while a window is being made")
 	// ErrLateConfigure is the answer to Configure once the event loop is made. Tauri takes its
 	// configuration while it builds the application, so only a part would still have an effect.
 	ErrLateConfigure = errors.New("runtime: Configure must be called before the first CreateWindow and before Run")
@@ -93,7 +95,9 @@ type App struct {
 	native     *tauri.App
 	handle     tauriruntime.RuntimeHandle
 	proxy      tauriruntime.EventLoopProxy
-	quitting   bool
+	making     int  // calls of createWindow, which can be nested
+	quits      int  // requests of Quit that the loop has not answered
+	turned     bool // the loop has the application now, and Close of it does nothing
 	restart    bool
 	watchdog   error // the smoke test ran out of time
 	cause      error // why the application ended before Run
@@ -181,7 +185,8 @@ func (a *App) build() error {
 			id, _ := a.opts.Thread()
 			return id == a.owner
 		},
-		RestartProcess: func() error {
+		RestartReturns: true,
+		RestartProcess: func() error { // with the last event of the loop
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			a.restart = true // Run reports it
@@ -216,7 +221,8 @@ func (a *App) build() error {
 	proxy := handle.CreateProxy()
 	a.mu.Lock()
 	a.native, a.handle, a.proxy, a.phase = native, handle, proxy, built
-	queued, quitting := len(a.tasks), a.quitting
+	queued, quitting := len(a.tasks), a.quits > 0
+	a.quits = min(a.quits, 1)
 	a.mu.Unlock()
 	for range queued {
 		_ = proxy.SendEvent(wake{})
@@ -239,8 +245,9 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 }
 
 // Run makes the configured windows if there is no window yet, turns the event loop until the
-// application quits, and returns. It works once, on the main thread.
-func (a *App) Run() error {
+// application quits, and returns. It works once, on the main thread. A failure of the setup hook is
+// its error; a panic of a callback goes through it once everything is let go.
+func (a *App) Run() (err error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -256,12 +263,22 @@ func (a *App) Run() error {
 	case !main:
 		a.mu.Unlock()
 		return ErrWrongThread
+	case a.making > 0:
+		a.mu.Unlock()
+		return ErrBusy
 	}
 	a.entered = true
 	a.mu.Unlock()
 
 	// Also if a callback panics, so that nobody waits for a loop that is gone.
-	defer a.end(nil)
+	defer func() {
+		cause := a.setupFailed()
+		if cause != nil {
+			_ = recover() // the port panics with the text of this error, as Tauri does
+			err = cause
+		}
+		a.end(cause)
+	}()
 
 	if err := a.build(); err != nil {
 		return err
@@ -283,7 +300,7 @@ func (a *App) Run() error {
 	}
 	a.mu.Lock()
 	native := a.native
-	a.phase = running
+	a.phase, a.turned = running, true
 	a.mu.Unlock()
 	code, err := native.RunReturn(a.event)
 
@@ -302,6 +319,16 @@ func (a *App) Run() error {
 	return nil
 }
 
+func (a *App) setupFailed() error {
+	a.mu.Lock()
+	native := a.native
+	a.mu.Unlock()
+	if native == nil || native.SetupError() == nil {
+		return nil
+	}
+	return fmt.Errorf("runtime: set up the application: %w", native.SetupError())
+}
+
 func (a *App) watch() *time.Timer {
 	timeout := a.opts.SmokeTimeout
 	if timeout <= 0 {
@@ -318,10 +345,11 @@ func (a *App) watch() *time.Timer {
 }
 
 // Quit ends the application without asking, from any goroutine and any number of times. Before Run
-// it makes Run return as soon as its loop turns. After Run it does nothing.
+// it makes Run return as soon as its loop turns. After Run it does nothing. A plugin of the port
+// can prevent the exit, as in Tauri; the next Quit then is a new request.
 func (a *App) Quit() {
 	a.mu.Lock()
-	a.quitting = true
+	a.quits++
 	handle := a.handle
 	a.mu.Unlock()
 	if handle != nil {
@@ -368,7 +396,10 @@ func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
 		}
 	case tauriruntime.RunEventExitRequested:
 		a.mu.Lock()
-		quitting := a.quitting
+		quitting := a.quits > 0
+		if quitting && v.Code != nil && *v.Code == 0 {
+			a.quits--
+		}
 		a.mu.Unlock()
 		switch {
 		case quitting:
@@ -423,16 +454,23 @@ func (a *App) end(cause error) {
 	}
 	a.cause = cause
 	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.phase = ended
+		a.mu.Unlock()
+	}()
 	a.stop()
 	a.forgetAll()
 
 	a.mu.Lock()
-	native := a.native
+	native, turned := a.native, a.turned
 	a.mu.Unlock()
-	if native != nil {
+	switch {
+	case native == nil:
+	case !turned:
 		native.Close()
+	default:
+		// The loop did this with its last event, if it had one, and then nothing is left to close.
+		native.CleanupBeforeExit()
 	}
-	a.mu.Lock()
-	a.phase = ended
-	a.mu.Unlock()
 }

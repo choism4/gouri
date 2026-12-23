@@ -49,11 +49,17 @@ func (a *App) CreateWindow(o core.WindowOptions) (w *NativeWindow, err error) {
 
 func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 	a.mu.Lock()
+	a.making++
 	var cfg *core.Config
 	if a.configured {
 		cfg = &a.config
 	}
 	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.making--
+		a.mu.Unlock()
+	}()
 	// Before build, so that options which are refused leave nothing native behind.
 	config, err := ConvertWindow(cfg, o, a.opts.Settings)
 	if err != nil {

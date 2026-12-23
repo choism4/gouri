@@ -445,6 +445,27 @@ func TestAdapterSetupFails(t *testing.T) {
 		d.ended()
 	})
 
+	// The setup hook runs when the loop is ready. Tauri panics if it fails; here Run has the error.
+	onEach(t, func(_ *desk, o *desktopadapter.Options) {
+		o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+			return b.Setup(func(*tauri.App) error { return fail })
+		})
+	}, func(d *desk) {
+		result := waiting(d)
+		d.create("main")
+		r := d.resource()
+		d.Quit()
+		d.run(fail)
+		if err := <-result; !errors.Is(err, desktopadapter.ErrStopped) || !errors.Is(err, fail) {
+			t.Error("the waiting CreateWindow:", err)
+		}
+		d.want("new main", "destroyed main", "returned")
+		if r.closed != 1 || !d.system.windows[0].closed {
+			t.Error("left open:", r.closed, d.system.windows[0].closed)
+		}
+		d.ended()
+	})
+
 	// What is refused before the first native object leaves the application as it was.
 	onEach(t, nil, func(d *desk) {
 		var label desktopadapter.InvalidLabelError
@@ -692,12 +713,121 @@ func TestAdapterExitRequests(t *testing.T) {
 		d.run(nil)
 		d.want("new main", "asked", "destroyed main", "returned")
 	})
-	// A restart cannot be refused in Tauri. It is not connected, and Run says so.
-	onEach(t, ask, func(d *desk) {
+	// A restart cannot be refused in Tauri. It is not connected, and Run says so. No way to ask for
+	// one ends the process, blocks, or cleans up while the application goes on.
+	for name, restart := range map[string]func(*desk) error{
+		"request":   func(d *desk) error { return d.handle.RequestRestart() },
+		"owner":     func(d *desk) error { return d.handle.Restart() },
+		"elsewhere": func(d *desk) error { return elsewhere(func() error { return d.handle.Restart() }) },
+	} {
+		onEach(t, ask, func(d *desk) {
+			d.create("main")
+			r := d.resource()
+			d.Post(func() {
+				if err := restart(d); err != nil || r.closed != 0 {
+					t.Error(name, err, r.closed)
+				}
+				d.note("goes on")
+			})
+			d.run(desktopadapter.ErrRestart)
+			d.want("new main", "goes on", "destroyed main", "returned")
+			if r.closed != 1 {
+				t.Error(name, "cleaned up", r.closed, "times")
+			}
+			if restart(d) == nil {
+				t.Error(name, "after the end is not an error")
+			}
+		})
+	}
+	// A plugin of Tauri can prevent an exit. The next Quit is a new request, and others ask again.
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		ask(d, o)
+		prevent := 2
+		o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+			return b.Plugin(&tauri.Plugin{Name: "prevent", OnEvent: func(_ *tauri.AppHandle, e tauri.RunEvent) {
+				if _, ok := e.Runtime.(tauriruntime.RunEventExitRequested); ok && prevent > 0 {
+					prevent--
+					d.note("prevented")
+					_ = e.PreventExit()
+				}
+			}})
+		})
+	}, func(d *desk) {
+		d.Quit() // before the loop exists these are one request
+		d.Quit()
 		d.create("main")
-		_ = d.handle.RequestRestart()
-		d.run(desktopadapter.ErrRestart)
-		d.want("new main", "destroyed main", "returned")
+		go func() {
+			d.running()
+			d.Quit()
+			d.running()
+			_ = d.handle.Exit(3)
+			d.running()
+			d.note("still running")
+			d.Quit()
+		}()
+		d.run(nil)
+		d.want("new main", "prevented", "prevented", "asked", "still running", "destroyed main", "returned")
+	})
+}
+
+func elsewhere(f func() error) error {
+	result := errs()
+	go func() { result <- f() }()
+	return <-result
+}
+
+// resource is something of the application that must be closed once. It asks for the main thread
+// while it closes, which must not block.
+type resource struct {
+	d      *desk
+	closed int
+}
+
+func (*resource) ResourceName() string { return "resource" }
+func (r *resource) Close() {
+	r.closed++
+	_ = r.d.handle.RunOnMainThread(func() {})
+}
+
+func (d *desk) resource() *resource {
+	r := &resource{d: d}
+	d.handle.ResourcesTable().Add(r)
+	return r
+}
+
+// Run is called where a window or the application is being made. It is refused and changes nothing.
+func TestAdapterRunWhileAWindowIsMade(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	refused := func(d *desk) {
+		if err := d.Run(); !errors.Is(err, desktopadapter.ErrBusy) {
+			t.Error(err)
+		}
+		d.note("refused")
+	}
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+			refused(d)
+			return b, nil
+		})
+		made := o.Windows
+		o.Windows = func(h *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
+			refused(d)
+			if w.Config.Label == "a" { // nested
+				d.create("b")
+			}
+			native, err := made(h, w)
+			d.Quit()
+			refused(d)
+			return native, err
+		}
+	}, func(d *desk) {
+		d.create("a")
+		if _, err := d.RequestContext("a"); err != nil || d.system.closed {
+			t.Error("the window is gone:", err)
+		}
+		d.run(nil)
+		d.want("refused", "refused", "refused", "new b", "refused", "new a", "refused", "destroyed a", "destroyed b", "returned")
+		d.ended()
 	})
 }
 
@@ -729,6 +859,7 @@ func TestAdapterPanics(t *testing.T) {
 	// Nobody waits for this one, so it goes through Run. Others are still answered.
 	onEach(t, nil, func(d *desk) {
 		d.create("main")
+		r := d.resource()
 		result := errs()
 		d.Post(func() {
 			go func() { result <- d.Call(func() { t.Error("ran") }) }()
@@ -742,6 +873,9 @@ func TestAdapterPanics(t *testing.T) {
 			t.Error(err)
 		}
 		d.want("new main", "destroyed main")
+		if r.closed != 1 {
+			t.Error("cleaned up", r.closed, "times")
+		}
 		if err := d.Run(); !errors.Is(err, desktopadapter.ErrStopped) {
 			t.Error("Run after the panic:", err)
 		}
