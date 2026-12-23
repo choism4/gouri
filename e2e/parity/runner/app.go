@@ -64,7 +64,7 @@ type app struct {
 	stopNative func()
 }
 
-func startApp(opts options, bin, windows, sentinel string) (*app, error) {
+func startApp(opts options, bin, windows, sentinel string, env ...string) (*app, error) {
 	scratch, err := os.MkdirTemp(opts.scratch, "p")
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func startApp(opts options, bin, windows, sentinel string) (*app, error) {
 	a := &app{opts: opts, scratch: scratch, aliases: strings.NewReplacer(names...), exited: make(chan struct{})}
 	a.state, a.capture = a.nativeState, captureScreen
 	a.cmd = exec.Command(bin)
-	a.cmd.Env = append(append(os.Environ(), "PARITY_WINDOWS="+windows), a.prepareLaunch()...)
+	a.cmd.Env = append(append(os.Environ(), "PARITY_WINDOWS="+windows), append(a.prepareLaunch(), env...)...)
 	a.cmd.Stderr = &a.stderr
 	stdout, err := a.cmd.StdoutPipe()
 	if err != nil {

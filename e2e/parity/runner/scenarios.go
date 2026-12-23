@@ -20,6 +20,7 @@ type scenario struct {
 	title string
 	// windows replaces app.windows; nil keeps the centred default.
 	windows []map[string]any
+	env     []string // for the app
 	// blocked returns a constraint if this machine cannot perform the scenario.
 	// It is asked once, of a separate Tauri process: only Tauri decides what the
 	// machine can do, so a Gouri failure is always a finding.
@@ -110,6 +111,46 @@ func grip() float64 {
 		return 3 // the invisible resize border starts at the visible edge
 	}
 	return 1
+}
+
+// menuKeyLoading chooses a menu item with the mouse and with its key: in a loaded page, in a new window
+// while its page is loading, and in that page when it is there.
+func menuKeyLoading(r *run) {
+	click := func(label string, x, y float64) error {
+		w, err := r.window(label)
+		if err != nil {
+			return err
+		}
+		return r.clickAt(point{w.Frame.X + x, w.Frame.Y + y}, 1)
+	}
+	press := func() error {
+		if err := click("late", 210, 250); err != nil {
+			return err
+		}
+		time.Sleep(300 * time.Millisecond)
+		return r.in.Chord('k', osinput.Primary()|osinput.Shift)
+	}
+	r.activate()
+	r.step("choose", func() error {
+		if err := click("main", 19, 40); err != nil { // the only menu
+			return err
+		}
+		time.Sleep(500 * time.Millisecond)
+		return click("main", 40, 62) // its only item
+	})
+	r.step("press-main", r.chord('k', osinput.Primary()|osinput.Shift))
+	r.expect("main", "late")
+	r.step("press-loading", func() error {
+		if err := r.page("main", "open", map[string]any{"label": "late", "url": "slow://localhost/index.html", "width": 420, "height": 420, "x": 30, "y": 60})(); err != nil {
+			return err
+		}
+		time.Sleep(1500 * time.Millisecond)
+		if err := press(); err != nil {
+			return err
+		}
+		return r.app.waitPage("late", "ready", 15*time.Second)
+	})
+	r.step("press-loaded", press)
 }
 
 func scenarios() []scenario {
@@ -282,6 +323,7 @@ func scenarios() []scenario {
 	}
 	if win {
 		list = append(list,
+			scenario{name: "menu-key-loading", title: "Menu key in a loaded page and in one that is loading", env: []string{"PARITY_MENU=1"}, do: menuKeyLoading},
 			scenario{name: "system-menu", title: "Alt+Space system menu", do: func(r *run) {
 				r.activate()
 				r.silentStep("open", r.press1(osinput.KeySpace, osinput.Alt))
