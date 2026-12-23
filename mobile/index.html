@@ -1,0 +1,30 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{background:#112338;color:#b7ffe0;font:22px system-ui;padding:12vh 6vw}small{color:white}</style>
+<small>MOBILE &middot; PROTOCOL TEST</small><h1>Round trip</h1><output>Waiting...</output>
+<script>
+const out=document.querySelector('output')
+async function start(){
+ const api=window.__TAURI__
+ const send=api ? api.core.invoke : (cmd,args)=>new Promise(resolve=>{
+   window.reply=resolve
+   const port=window.ipc || window.webkit.messageHandlers.ipc
+   port.postMessage(JSON.stringify({cmd,...args}))
+   if(cmd==="report") resolve()
+ })
+ let pulse
+ if(api) await api.event.listen("pulse",e=>pulse=e.payload)
+ else window.receive=data=>{if(data.event==="pulse") pulse=data.payload; window.reply(data.result)}
+ async function run(){
+   pulse=null
+   const result=await send("echo",{value:"hello"})
+   for(let n=0;n<50 && pulse===null;n++) await new Promise(r=>setTimeout(r,40))
+   const value=result+"/"+pulse+(innerWidth>innerHeight?" wide":" tall")
+   out.textContent="Invoke "+result+" - Event "+pulse
+   await send("report",{value})
+   setTimeout(run,1000)
+ }
+ await run()
+}
+start().catch(e=>out.textContent=String(e))
+</script>
