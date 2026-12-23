@@ -40,7 +40,7 @@ func (d *searchDir) RemoveAll(name string) error {
 	if !errors.Is(err, syscall.ENOTEMPTY) {
 		return err
 	}
-	child, err := d.OpenFile(name, directoryFlag|syscall.O_NOFOLLOW, 0)
+	child, err := d.openChild(name)
 	if err != nil {
 		return err
 	}
@@ -60,4 +60,8 @@ func (d *searchDir) RemoveAll(name string) error {
 		}
 	}
 	return d.unlink(name, true)
+}
+
+func (d *searchDir) openChild(name string) (*os.File, error) {
+	return d.OpenFile(name, directoryFlag|syscall.O_NOFOLLOW, 0)
 }

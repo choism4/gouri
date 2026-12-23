@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -66,14 +67,61 @@ func (d *searchDir) OpenFile(name string, flags int, mode os.FileMode) (*os.File
 	return os.NewFile(fd, name), nil
 }
 
+// Search-only parents cannot be passed to os.OpenRoot. Read metadata
+// relative to the descriptor without opening the entry, including FIFOs.
 func (d *searchDir) Lstat(name string) (os.FileInfo, error) {
-	const symlink = 0x00200000 // O_SYMLINK
-	f, err := d.OpenFile(name, syscall.O_EVTONLY|symlink, 0)
+	const noFollow = 0x0020 // AT_SYMLINK_NOFOLLOW
+	symbol := "fstatat"
+	if runtime.GOARCH == "amd64" {
+		symbol = "fstatat64"
+	}
+	info := &entryInfo{name: name}
+	var pin runtime.Pinner
+	pin.Pin(&info.stat)
+	defer pin.Unpin()
+	_, err := libcAt(symbol, d.File, name, uintptr(unsafe.Pointer(&info.stat)), noFollow)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	return f.Stat()
+	return info, nil
+}
+
+type entryInfo struct {
+	name string
+	stat syscall.Stat_t
+}
+
+func (i *entryInfo) Name() string       { return i.name }
+func (i *entryInfo) Size() int64        { return i.stat.Size }
+func (i *entryInfo) IsDir() bool        { return i.Mode().IsDir() }
+func (i *entryInfo) ModTime() time.Time { return time.Unix(i.stat.Mtimespec.Unix()) }
+func (i *entryInfo) Sys() any           { return &i.stat }
+func (i *entryInfo) Mode() os.FileMode {
+	m := os.FileMode(i.stat.Mode & 0777)
+	switch i.stat.Mode & syscall.S_IFMT {
+	case syscall.S_IFBLK, syscall.S_IFWHT:
+		m |= os.ModeDevice
+	case syscall.S_IFCHR:
+		m |= os.ModeDevice | os.ModeCharDevice
+	case syscall.S_IFDIR:
+		m |= os.ModeDir
+	case syscall.S_IFIFO:
+		m |= os.ModeNamedPipe
+	case syscall.S_IFLNK:
+		m |= os.ModeSymlink
+	case syscall.S_IFSOCK:
+		m |= os.ModeSocket
+	}
+	if i.stat.Mode&syscall.S_ISUID != 0 {
+		m |= os.ModeSetuid
+	}
+	if i.stat.Mode&syscall.S_ISGID != 0 {
+		m |= os.ModeSetgid
+	}
+	if i.stat.Mode&syscall.S_ISVTX != 0 {
+		m |= os.ModeSticky
+	}
+	return m
 }
 
 func (d *searchDir) unlink(name string, dir bool) error {

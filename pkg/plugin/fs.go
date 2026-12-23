@@ -426,11 +426,18 @@ func (p *FSPlugin) handleReadDir(ctx context.Context, payload json.RawMessage) (
 	if err != nil {
 		return nil, mapFSError("readDir", args.Path, err)
 	}
+	return fsDirectoryEntries(resolved, args.Path, dirEntries)
+}
+
+func fsDirectoryEntries(resolved, requested string, dirEntries []os.DirEntry) ([]FSDirEntry, error) {
 	out := make([]FSDirEntry, 0, len(dirEntries))
 	for _, entry := range dirEntries {
 		mode, err := entryMode(filepath.Join(resolved, entry.Name()), entry.Type())
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		if err != nil {
-			return nil, mapFSError("readDir", args.Path, err)
+			return nil, mapFSError("readDir", requested, err)
 		}
 		isSymlink := mode&os.ModeSymlink != 0
 		isDir := mode.IsDir()

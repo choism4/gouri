@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+
+	"github.com/choism4/gouri/internal/scopedfile"
 )
 
 func TestWindowsScopeNames(t *testing.T) {
@@ -178,5 +180,45 @@ func TestWindowsSubstScope(t *testing.T) {
 		if _, err := p.handleReadTextFile(scopeContext(allow, deny), raw); err == nil {
 			t.Errorf("did not apply %q", deny)
 		}
+	}
+}
+
+type goneEntry struct{ os.DirEntry }
+
+func (goneEntry) Type() os.FileMode { return os.ModeIrregular }
+func (goneEntry) Name() string      { return "gone" }
+
+func TestWindowsListingAfterRemoval(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "keep"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	entries, e := os.ReadDir(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	got, e := fsDirectoryEntries(dir, dir, append([]os.DirEntry{goneEntry{}}, entries...))
+	if e != nil || len(got) != 1 || got[0].Name != "keep" {
+		t.Fatal(got, e)
+	}
+}
+
+// Use only a share explicitly supplied by the test host.
+func TestWindowsShareRoot(t *testing.T) {
+	share := os.Getenv("GOURI_TEST_UNC_ROOT")
+	if share == "" {
+		t.Skip("set GOURI_TEST_UNC_ROOT to a readable network share")
+	}
+	root, _ := splitFSRoot(share)
+	if len(filepath.VolumeName(root)) <= 2 {
+		t.Fatal("expected a UNC share")
+	}
+	expected, err := scopedfile.FinalDirectory(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolvePathWithSymlinks(root)
+	if err != nil || got != expected {
+		t.Fatalf("resolved %q, %v, want %q", got, err, expected)
 	}
 }

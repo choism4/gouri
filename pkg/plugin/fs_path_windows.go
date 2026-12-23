@@ -27,7 +27,7 @@ func validFSPath(path string) bool {
 }
 
 func canonicalRoot(root string) (string, error) {
-	if len(filepath.VolumeName(root)) != 2 {
+	if filepath.VolumeName(root) == "" {
 		return root, nil
 	}
 	return scopedfile.FinalDirectory(root)
