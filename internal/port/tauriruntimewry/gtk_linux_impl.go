@@ -329,7 +329,7 @@ func (s *systemLinux) Reparent(w *wry.WebView, window *tao.Window) error {
 
 func (s *systemLinux) ResizeHandler() ResizeHandler { return s.gtk }
 
-func (*systemLinux) committedGTK(ext *http.Extensions) (string, uint64, func() bool) {
+func (*systemLinux) committedGTK(ext *http.Extensions) (string, func() bool) {
 	page, _ := http.GetExtension[webkitgtk.CommittedPage](ext)
-	return page.URL, page.Generation, page.IsCurrent
+	return page.URL, page.IsCurrent
 }

@@ -43,8 +43,6 @@ type WebContext struct {
 	ReferencedByWebviews map[string]struct{}
 	// RegisteredCustomProtocols are kept on Linux, where a context registers a protocol only once.
 	RegisteredCustomProtocols map[string]struct{}
-	// A GTK scheme handler is registered once but serves every view in this context.
-	gtkSenders map[string]*gtkSender
 }
 
 // WebContextStore has the contexts by data directory. Only the main thread uses it.
@@ -508,7 +506,6 @@ func (w WeakWindow) Upgrade() (window *tao.Window, release func()) {
 
 // webviewWrapper is a webview of a window. Only the main thread uses it.
 type webviewWrapper struct {
-	gtkSender *gtkSender
 	*wry.WebView
 	label                 string
 	id                    WebviewID
@@ -533,11 +530,7 @@ func (w *webviewWrapper) drop() {
 		return
 	}
 	if webContext := w.contextStore.contexts[w.contextKey]; webContext != nil {
-		// Destroyed may already have installed a replacement with this label.
-		if webContext.gtkSenders[w.label] == w.gtkSender {
-			delete(webContext.ReferencedByWebviews, w.label)
-			delete(webContext.gtkSenders, w.label)
-		}
+		delete(webContext.ReferencedByWebviews, w.label)
 		// On Linux the context stays: the webview process may still use it, and the protocols are
 		// registered on it.
 		if w.system.OS() != OSLinux && len(webContext.ReferencedByWebviews) == 0 {

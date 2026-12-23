@@ -384,21 +384,23 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		builder.WithTrafficLightInset(positionToWry(attributes.TrafficLightPosition))
 	}
 
-	// create_ipc_handler. WebKitGTK reports the committed page on both
-	// routes. The sender is per view even when protocols share a context.
-	var sender *gtkSender
+	// create_ipc_handler. Upstream delivers the message without a sender.
+	var sender func(*http.Extensions)
 	if system == OSLinux {
-		sender = newGTKSender(c.system, label, attributes.InitializationScripts)
+		sender = gtkSender(c.system, label, attributes.InitializationScripts)
 	}
 	handler := pending.IpcHandler
 	builder.WithIPCHandler(func(request http.Request[string]) {
-		if sender.receive(request.Extensions, request.Body) || handler == nil {
+		if handler == nil {
 			return
+		}
+		if sender != nil {
+			sender(request.Extensions)
 		}
 		handler(tauriruntime.DetachedWebview{Label: label, Dispatcher: WryWebviewDispatcher{windowID, id, c}}, request)
 	})
 	for _, script := range attributes.InitializationScripts {
-		builder.WithInitializationScriptForMainOnly(sender.script(script), script.ForMainFrameOnly)
+		builder.WithInitializationScriptForMainOnly(script.Script, script.ForMainFrameOnly)
 	}
 	for scheme, protocol := range pending.UriSchemeProtocols {
 		if system == OSLinux {
@@ -409,9 +411,6 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 			webContext.RegisteredCustomProtocols[scheme] = struct{}{}
 		}
 		builder.WithAsynchronousCustomProtocol(scheme, func(webviewID wry.WebViewID, request http.Request[[]byte], responder *wry.RequestAsyncResponder) {
-			if system == OSLinux {
-				webContext.gtkSenders[webviewID].attach(request.Extensions)
-			}
 			protocol(webviewID, request, responder.Respond)
 		})
 	}
@@ -450,12 +449,6 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		}
 	}()
 
-	if system == OSLinux {
-		if webContext.gtkSenders == nil {
-			webContext.gtkSenders = make(map[string]*gtkSender)
-		}
-		webContext.gtkSenders[label] = sender
-	}
 	if resize := c.system.ResizeHandler(); resize != nil && kind == webviewKindWindowContent {
 		switch {
 		case system == OSLinux:
@@ -471,15 +464,12 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		})
 	}
 
-	// Linux keeps contexts even after the last view and needs the actual key
-	// to detach the sender from the context that owns its protocol.
-	if automationEnabled && system != OSLinux {
+	if automationEnabled {
 		key = webContextKey{}
 	}
 	created = true
 	return &webviewWrapper{
 		WebView:               webview,
-		gtkSender:             sender,
 		label:                 label,
 		id:                    id,
 		refs:                  1,
