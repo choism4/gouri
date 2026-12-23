@@ -41,6 +41,7 @@ type AppManager struct {
 	listeners   *event.Listeners
 	windows     map[string]*Window
 	webviews    map[string]*Webview
+	preparing   map[string]*viewIdentity
 	channels    *ipc.ChannelDataIpcQueue
 	interceptor ipc.ChannelInterceptorFn
 	jobs        mainThreadJobs

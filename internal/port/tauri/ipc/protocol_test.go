@@ -21,7 +21,7 @@ import (
 
 func post(t *testing.T, cmd, kind string, data []byte) http.Request[[]byte] {
 	t.Helper()
-	b := http.NewRequestBuilder().Method("POST").URI("ipc://localhost/"+cmd).Header("Origin", "tauri://localhost").Header("Tauri-Invoke-Key", "1234ahdsjkl123").Header("Tauri-Callback", "12378123").Header("Tauri-Error", "6243")
+	b := http.NewRequestBuilder().Extension(CommittedSender{Label: "main", URL: "tauri://localhost/", MainFrame: true}).Method("POST").URI("ipc://localhost/"+cmd).Header("Origin", "tauri://localhost").Header("Tauri-Invoke-Key", "1234ahdsjkl123").Header("Tauri-Callback", "12378123").Header("Tauri-Error", "6243")
 	if kind != "" {
 		b.Header("Content-Type", kind)
 	}
@@ -119,9 +119,9 @@ func (v *protocolTestView) WindowLabel() string { return "main" }
 func (v *protocolTestView) IsLocalURL(u *url.URL) bool {
 	return u.Scheme() == "tauri" && u.HostStr() == "localhost"
 }
-func (v *protocolTestView) Dispatch(r InvokeRequest, _ []acl.ResolvedCommand, done func(ProtocolReply)) {
+func (v *protocolTestView) Dispatch(a AuthorizedInvoke, done func(ProtocolReply)) {
 	v.calls++
-	v.last = r
+	v.last = a.req
 	done(v.reply)
 	done(v.reply)
 }
@@ -225,7 +225,7 @@ func TestCustomProtocol(t *testing.T) {
 func TestMessageHandler(t *testing.T) {
 	const message = `{"cmd":"x","callback":1,"error":2,"payload":{},"__TAURI_INVOKE_KEY__":"1234ahdsjkl123","options":{"headers":{"x-test":"value","Origin":"https://wrong.example"},"customProtocolIpcBlocked":false}}`
 	send := func(p Protocol, msg string) {
-		r, e := http.BuildRequest(http.NewRequestBuilder().URI("tauri://localhost/"), msg)
+		r, e := http.BuildRequest(http.NewRequestBuilder().Extension(CommittedSender{Label: "main", URL: "tauri://localhost/", MainFrame: true}).URI("tauri://localhost/"), msg)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -297,6 +297,7 @@ func TestProtocolAuthorityBoundary(t *testing.T) {
 	send := func(cmd, origin string) string {
 		r := post(t, cmd, "", nil)
 		setHeader(r.Headers, "Origin", origin)
+		r.Extensions.Insert(CommittedSender{Label: "main", URL: origin, MainFrame: true})
 		var result string
 		p.Get()("main", r, func(res http.Response[[]byte]) { result = string(res.Body) })
 		return result
@@ -317,7 +318,7 @@ func TestProtocolAuthorityBoundary(t *testing.T) {
 	if send(fetchChannelCommand+"Extra", "tauri://localhost") != `"Command plugin:__TAURI_CHANNEL__|fetchExtra not allowed by ACL"` || v.calls != 2 {
 		t.Fatal("fetch exception widened")
 	}
-	r, err := http.BuildRequest(http.NewRequestBuilder().URI("tauri://localhost"), `["plugin:__TAURI_CHANNEL__|fetch",1,2,null,null,"1234ahdsjkl123"]`)
+	r, err := http.BuildRequest(http.NewRequestBuilder().Extension(CommittedSender{Label: "main", URL: "tauri://localhost/", MainFrame: true}).URI("tauri://localhost"), `["plugin:__TAURI_CHANNEL__|fetch",1,2,null,null,"1234ahdsjkl123"]`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +358,7 @@ type pendingView struct {
 }
 
 func (v *pendingView) IsRegistered() bool { return v.live }
-func (v *pendingView) Dispatch(_ InvokeRequest, _ []acl.ResolvedCommand, done func(ProtocolReply)) {
+func (v *pendingView) Dispatch(_ AuthorizedInvoke, done func(ProtocolReply)) {
 	v.complete = done
 }
 func TestDelayedMessage(t *testing.T) {
@@ -365,7 +366,7 @@ func TestDelayedMessage(t *testing.T) {
 	old, next := &pendingView{live: true}, &pendingView{live: true}
 	current := old
 	p.Lookup = func(string) ProtocolView { return current }
-	r, e := http.BuildRequest(http.NewRequestBuilder().URI("tauri://localhost"), `["echo",1,2,null,null,"1234ahdsjkl123"]`)
+	r, e := http.BuildRequest(http.NewRequestBuilder().Extension(CommittedSender{Label: "main", URL: "tauri://localhost/", MainFrame: true}).URI("tauri://localhost"), `["echo",1,2,null,null,"1234ahdsjkl123"]`)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -419,6 +420,7 @@ func TestMissingAuthorityAndOpaqueRefusals(t *testing.T) {
 		}
 		r := post(t, "read", "", nil)
 		setHeader(r.Headers, "Origin", origin)
+		r.Extensions.Insert(CommittedSender{Label: "main", URL: origin, MainFrame: true})
 		replies := 0
 		p.Get()("main", r, func(res http.Response[[]byte]) {
 			replies++
@@ -443,5 +445,214 @@ func TestMissingAuthorityAndOpaqueRefusals(t *testing.T) {
 	}
 	if validInvokeKey("", "") || validInvokeKey("key", "key-extra") || validInvokeKey("key-extra", "key") || !validInvokeKey("key", "key") {
 		t.Fatal("invoke key must match exactly and be configured")
+	}
+}
+
+func TestProtocolCommittedSender(t *testing.T) {
+	p, v := protocolFixture(t)
+	// Runtime snapshots belong to the frame that actually sent the request.
+	// Starting and cancelling a navigation never replace that snapshot.
+	local := CommittedSender{Label: "main", URL: "tauri://localhost/document", MainFrame: true}
+	remote := CommittedSender{Label: "main", URL: "https://example.org/remote", MainFrame: true}
+	for _, transport := range []string{"post", "message"} {
+		for _, tc := range []struct {
+			name   string
+			sender CommittedSender
+			allow  bool
+		}{
+			{"missing", CommittedSender{}, false},
+			{"other view", CommittedSender{Label: "other", URL: local.URL, MainFrame: true}, false},
+			{"subframe", CommittedSender{Label: "main", URL: local.URL, MainFrame: false}, false},
+			{"started local", remote, false}, {"cancelled local", remote, false},
+			{"committed local", local, true}, {"started remote", local, true},
+			{"cancelled remote", local, true}, {"committed remote", remote, false},
+		} {
+			t.Run(transport+"/"+tc.name, func(t *testing.T) {
+				before := v.calls
+				if transport == "post" {
+					r := post(t, "read", "", nil)
+					r.Extensions = http.NewExtensions()
+					if tc.sender.URL != "" {
+						r.Extensions.Insert(tc.sender)
+					}
+					p.Get()("main", r, func(res http.Response[[]byte]) {
+						if (string(res.Body) == "true") != tc.allow {
+							t.Error(string(res.Body))
+						}
+					})
+				} else {
+					builder := http.NewRequestBuilder().URI("tauri://localhost/")
+					if tc.sender.URL != "" {
+						builder.Extension(tc.sender)
+					}
+					r, err := http.BuildRequest(builder, `["read",1,2,{},null,"1234ahdsjkl123"]`)
+					if err != nil {
+						t.Fatal(err)
+					}
+					p.MessageHandler()("main", r)
+				}
+				if (v.calls == before+1) != tc.allow {
+					t.Fatal(v.calls, before)
+				}
+				if tc.allow && v.last.URL.String() != local.URL {
+					t.Fatal(v.last.URL)
+				}
+			})
+		}
+	}
+}
+
+func TestProtocolUnknownFrame(t *testing.T) {
+	const doc = "tauri://localhost/page"
+	for _, route := range []string{"post", "message"} {
+		for _, name := range []string{"ready", "pending navigation", "wrong key", "child without key", "known child", "no origin", "foreign origin", "allowed origin with foreign commit", "all frames", "uncommitted", "no generation", "other engine", "conflicting frame", "no document"} {
+			t.Run(route+"/"+name, func(t *testing.T) {
+				p, v := protocolFixture(t)
+				p.WebKitGTK = true
+				ready := true
+				sender := CommittedSender{Label: "main", URL: doc, FrameUnknown: true, TopFrameOnly: true, IsCurrent: func() bool { return ready }}
+				origin, key := "tauri://localhost", p.InvokeKey
+				want := false
+				switch name {
+				case "ready", "pending navigation":
+					want = true
+				case "wrong key":
+					key = "wrong"
+				case "child without key":
+					key = ""
+				case "known child":
+					sender.FrameUnknown = false
+				case "no origin":
+					origin = ""
+				case "foreign origin":
+					origin = "https://example.org"
+				case "allowed origin with foreign commit":
+					// The local Origin passes policy independently of this check.
+					sender.URL = "https://example.org/page"
+				case "all frames":
+					sender.TopFrameOnly = false
+				case "uncommitted":
+					ready = false
+				case "no generation":
+					sender.IsCurrent = nil
+				case "other engine":
+					p.WebKitGTK = false
+				case "conflicting frame":
+					sender.MainFrame = true
+				case "no document":
+					sender.URL = ""
+					want = route == "post"
+				}
+				if route == "post" {
+					r := post(t, "read", "", nil)
+					r.Extensions.Insert(sender)
+					setHeader(r.Headers, "Tauri-Invoke-Key", key)
+					if origin == "" {
+						r.Headers.RemoveStr("Origin")
+					} else {
+						setHeader(r.Headers, "Origin", origin)
+					}
+					p.Get()("main", r, func(http.Response[[]byte]) {})
+				} else {
+					r, err := http.BuildRequest(http.NewRequestBuilder().URI(origin+"/").Extension(sender), fmt.Sprintf(`["read",1,2,{},null,%q]`, key))
+					if err != nil {
+						t.Fatal(err)
+					}
+					p.MessageHandler()("main", r)
+				}
+				if (v.calls == 1) != want {
+					t.Fatalf("dispatches %d, want dispatch %t", v.calls, want)
+				}
+				if want {
+					expected := doc
+					if route == "post" {
+						expected = origin
+					}
+					if v.last.URL.String() != expected {
+						t.Fatalf("policy URL %s, want %s", v.last.URL, expected)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestProtocolPageGeneration(t *testing.T) {
+	for _, route := range []string{"post", "message"} {
+		t.Run(route, func(t *testing.T) {
+			p, _ := protocolFixture(t)
+			v := &pendingView{live: true}
+			p.Lookup = func(string) ProtocolView { return v }
+			p.WebKitGTK = true
+			generation, ready := 1, true
+			sender := CommittedSender{Label: "main", URL: "tauri://localhost/a", FrameUnknown: true, TopFrameOnly: true, IsCurrent: func() bool { return generation == 1 && ready }}
+			responses := 0
+			deliver := func() {
+				if route == "post" {
+					r := post(t, "read", "", nil)
+					r.Extensions.Insert(sender)
+					p.Get()("main", r, func(http.Response[[]byte]) { responses++ })
+				} else {
+					r, err := http.BuildRequest(http.NewRequestBuilder().URI("tauri://localhost/").Extension(sender), `["read",1,2,{},null,"1234ahdsjkl123"]`)
+					if err != nil {
+						t.Fatal(err)
+					}
+					p.MessageHandler()("main", r)
+				}
+			}
+			deliver()
+			if v.complete == nil {
+				t.Fatal("current page did not dispatch")
+			}
+			old := v.complete
+			v.complete = nil
+			generation, ready = 2, false
+			sender.IsCurrent = func() bool { return generation == 2 && ready }
+			deliver()
+			if v.complete != nil {
+				t.Fatal("dispatched before injection")
+			}
+			ready = true
+			old(ProtocolReply{Body: ProtocolBody{Data: []byte("true")}})
+			if responses != 0 || v.js != "" {
+				t.Fatal("old page reply delivered", responses, v.js)
+			}
+			deliver()
+			if v.complete == nil {
+				t.Fatal("new page did not dispatch")
+			}
+		})
+	}
+}
+
+func TestAuthorizedInvokeChecksRecipient(t *testing.T) {
+	p, _ := protocolFixture(t)
+	v, other := &pendingView{live: true}, &pendingView{live: true}
+	current := true
+	u, _ := url.Parse("tauri://localhost/")
+	req := InvokeRequest{Command: "go", InvokeKey: p.InvokeKey, URL: u, Sender: CommittedSender{Label: "main", URL: u.String(), MainFrame: true, IsCurrent: func() bool { return current }}}
+	a, _ := p.Authorize(v, req)
+	if _, _, ok := a.For(v); !ok {
+		t.Fatal("authorized request lost")
+	}
+	if _, _, ok := a.For(other); ok {
+		t.Fatal("wrong view")
+	}
+	v.live = false
+	if _, _, ok := a.For(v); ok {
+		t.Fatal("closed view")
+	}
+	v.live, current = true, false
+	if _, _, ok := a.For(v); ok {
+		t.Fatal("old document")
+	}
+}
+
+func TestProtocolSchemeRequiresOriginWithoutCommit(t *testing.T) {
+	p := Protocol{WebKitGTK: true}
+	r := InvokeRequest{schemeRequest: true, Sender: CommittedSender{FrameUnknown: true, TopFrameOnly: true, IsCurrent: func() bool { return true }}}
+	r.URL, _ = url.Parse("data:text/plain,hello")
+	if p.senderURL(r) != nil {
+		t.Fatal("opaque URL accepted as an Origin")
 	}
 }

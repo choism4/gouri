@@ -1,11 +1,11 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 66	macos,windows,linux,ios,android	impl	<Monitor as From<RuntimeMonitor>>	7d0d232de662	not-applicable	read			Rust trait impl header; covered by MonitorFromRuntime
 67	macos,windows,linux,ios,android	method	<Monitor as From<RuntimeMonitor>>::from	b8738d6447f3	translated	unit		internal/port/tauri/window_mod.go#MonitorFromRuntime	translated against tauriruntime fake; not yet independently reviewed
-81	macos,windows,linux,ios,android	method	Monitor::name	ca22de8cfb11	translated	unit		internal/port/tauri/window_mod.go#Monitor	exported field Name
-86	macos,windows,linux,ios,android	method	Monitor::size	d8623a430f22	translated	unit		internal/port/tauri/window_mod.go#Monitor	exported field Size
-91	macos,windows,linux,ios,android	method	Monitor::position	1407f150fc39	translated	unit		internal/port/tauri/window_mod.go#Monitor	exported field Position
-96	macos,windows,linux,ios,android	method	Monitor::work_area	9ef5af821c7e	translated	unit		internal/port/tauri/window_mod.go#Monitor	exported field WorkArea
-101	macos,windows,linux,ios,android	method	Monitor::scale_factor	903b16a06533	translated	unit		internal/port/tauri/window_mod.go#Monitor	exported field ScaleFactor
+81	macos,windows,linux,ios,android	method	Monitor::name	ca22de8cfb11	translated	unit		internal/port/tauri/window_mod.go#MonitorFromRuntime	exported field Name
+86	macos,windows,linux,ios,android	method	Monitor::size	d8623a430f22	translated	unit		internal/port/tauri/window_mod.go#MonitorFromRuntime	exported field Size
+91	macos,windows,linux,ios,android	method	Monitor::position	1407f150fc39	translated	unit		internal/port/tauri/window_mod.go#MonitorFromRuntime	exported field Position
+96	macos,windows,linux,ios,android	method	Monitor::work_area	9ef5af821c7e	translated	unit		internal/port/tauri/window_mod.go#MonitorFromRuntime	exported field WorkArea
+101	macos,windows,linux,ios,android	method	Monitor::scale_factor	903b16a06533	translated	unit		internal/port/tauri/window_mod.go#MonitorFromRuntime	exported field ScaleFactor
 106	macos,windows,linux,ios,android	macro	unstable_struct!	d95cb26a60fd	not-applicable	read			Rust visibility macro
 137	macos,windows,linux,ios,android	impl	<WindowBuilder as fmt::Debug>	47badf12d05e	not-applicable	read			Rust trait impl header
 138	macos,windows,linux,ios,android	method	<WindowBuilder as fmt::Debug>::fmt	7dd63035cac5	not-applicable	read			Rust Debug impl; Go uses struct inspection
@@ -99,7 +99,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1276	macos,windows,linux,ios,android	method	Window::on_window_event	1e02918d9d66	translated	unit		internal/port/tauri/window_mod.go#Window.OnWindowEvent	translated against tauriruntime fake; not yet independently reviewed
 1280	macos,windows,linux,ios,android	handler	Window::on_window_event::on_window_event	9ee164665c21	translated	unit		internal/port/tauri/window_mod.go#Window.OnWindowEvent	translated against tauriruntime fake; not yet independently reviewed
 1326	macos,windows,linux	method	Window::on_menu_event	092d21419a22	translated	unit		internal/port/tauri/window_mod.go#Window.OnMenuEvent	translated against tauriruntime fake; not yet independently reviewed
-1339	macos,windows,linux	method	Window::menu_lock	0a58239e97b9	translated	unit		internal/port/tauri/window_mod.go#Window	menuMu mutex field
+1339	macos,windows,linux	method	Window::menu_lock	0a58239e97b9	translated	unit		internal/port/tauri/window_mod.go#Window.Menu	menuMu mutex field locked by Menu, SetMenu, RemoveMenu and releaseMenu
 1344	macos,windows,linux	method	Window::has_app_wide_menu	74dd7c92e760	translated	unit		internal/port/tauri/window_mod.go#Window.hasAppWideMenu	translated against tauriruntime fake; not yet independently reviewed
 1353	macos,windows,linux	method	Window::is_menu_in_use	eed31f8c1767	translated	unit		internal/port/tauri/window_mod.go#Window.isMenuInUse	translated against tauriruntime fake; not yet independently reviewed
 1362	macos,windows,linux	method	Window::menu	9a647ea91d8a	translated	unit		internal/port/tauri/window_mod.go#Window.Menu	returns cloned menu handle when Menu implements Clone/Close

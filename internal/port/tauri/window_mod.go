@@ -1274,7 +1274,8 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 	}
 	win, err := attachWindowFn(appManager, s.manager.AppHandle(), detached, windowMenu)
 	if err != nil {
-		_ = detached.Dispatcher.Destroy()
+		// Upstream cannot fail here. AttachWindow does if the runtime gave no dispatcher, so there is
+		// nothing to destroy.
 		return nil, nil, err
 	}
 	windowMenu = nil
@@ -1282,9 +1283,11 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 	if detached.Webview != nil {
 		wv, err := attachWebviewFn(appManager, win, detached.Webview.Webview, detached.Webview.UseHTTPSScheme)
 		if err != nil {
-			_ = detached.Dispatcher.Destroy()
-			appManager.closeWindow(win)
-			win.table.CloseAll() // the Destroyed event does it too, if it still comes
+			// The window keeps its label until its Destroyed event, which would else remove the next one.
+			if win.Destroy() != nil {
+				appManager.closeWindow(win)
+				win.table.CloseAll()
+			}
 			return nil, nil, err
 		}
 		// A callback may have destroyed the window before it had its webview.
