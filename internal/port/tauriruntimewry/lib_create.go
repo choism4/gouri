@@ -224,6 +224,12 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 	key := newWebContextKey(attributes.DataDirectory)
 	webContext := c.openWebContext(key, attributes.DataDirectory, label, automationEnabled)
 
+	if _, gtk := c.system.(gtkDocumentSource); system == OSLinux && gtk {
+		if err := checkGTKContext(webContext.Inner.OS()); err != nil {
+			delete(webContext.ReferencedByWebviews, label)
+			return nil, tauriruntime.CreateWebviewError{Err: err}
+		}
+	}
 	builder := wry.NewWebViewBuilderWithWebContextAndDefaults(webContext.Inner, c.debugAssertions).
 		WithID(label).
 		WithFocused(attributes.Focus).
@@ -397,7 +403,7 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		}
 		builder.WithAsynchronousCustomProtocol(scheme, func(webviewID wry.WebViewID, request http.Request[[]byte], responder *wry.RequestAsyncResponder) {
 			if system == OSLinux {
-				webContext.gtkSenders[webviewID].receive(request.Extensions, "")
+				webContext.gtkSenders[webviewID].attach(request.Extensions)
 			}
 			protocol(webviewID, request, responder.Respond)
 		})
@@ -430,7 +436,7 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		return nil, tauriruntime.CreateWebviewError{Err: err}
 	}
 
-	if sender != nil {
+	if system == OSLinux {
 		if webContext.gtkSenders == nil {
 			webContext.gtkSenders = make(map[string]*gtkSender)
 		}
@@ -451,11 +457,14 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		})
 	}
 
-	if automationEnabled {
+	// Linux keeps contexts even after the last view and needs the actual key
+	// to detach the sender from the context that owns its protocol.
+	if automationEnabled && system != OSLinux {
 		key = webContextKey{}
 	}
 	return &webviewWrapper{
 		WebView:               webview,
+		gtkSender:             sender,
 		label:                 label,
 		id:                    id,
 		refs:                  1,
