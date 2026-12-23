@@ -15,8 +15,8 @@ import (
 func TestNativeWithoutDisplay(t *testing.T) {
 	a, err := load()
 	if err != nil {
-		if os.Getenv("CI") == "" && strings.Contains(err.Error(), "cannot open shared object") {
-			t.Skip(err)
+		if os.Getenv("GOURI_NEED_WEBKITGTK") == "" && strings.Contains(err.Error(), "cannot open shared object") {
+			t.Skip(err) // the comparison in CI has the libraries, and sets the variable
 		}
 		t.Fatal(err)
 	}

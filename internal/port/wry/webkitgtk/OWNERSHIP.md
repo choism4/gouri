@@ -15,7 +15,7 @@ belongs to the thread of GTK, except where it says otherwise.
 | | every web view made with it | WebKit |
 | **Website data manager** | the web context; `Factory.New` until it returns | WebKit; `Factory.New` |
 | **Settings, content manager, inspector, cookie and security manager** | the web view or its context. Here they are only borrowed for one call | WebKit |
-| **Scheme request** | `schemeRequests`, from the call of the handler to the answer | the answer, or `Close` of the web view |
+| **Scheme request** | `schemeRequests`, from the call of the handler to the answer | the answer, or `Close` of the web view. If the web view is only destroyed with its parent, the request stays, and an answer goes to WebKit |
 | **Navigation action, policy decision, permission request, download, drag data** | WebKit or GTK. A callback borrows them | WebKit or GTK |
 | **Opener that a new window handler gets** | the callback, which lends it. An application that keeps it uses `Owned.Clone` | the callback, on return |
 | **Web view in `NewWindowResponseCreate`** | the `Owned` of the application, which is empty after the callback | WebKit |

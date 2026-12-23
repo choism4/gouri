@@ -626,6 +626,78 @@ func TestNewWindow(t *testing.T) {
 	f.Unref(last)
 }
 
+// The application destroys the new window while openWindow is still at work. Nothing of the popup may stay; the fake
+// counts the references, and looks for entries that are left.
+func TestNewWindowDestroyedMeanwhile(t *testing.T) {
+	for _, c := range []struct {
+		op    string // the call inside of which it happens
+		views int    // web views that were made for it
+		old   bool   // there is an earlier popup, and it happens as that is closed
+	}{
+		{op: "show"}, {op: "new", views: 1}, {op: "pack", views: 1}, {op: "webgl", views: 1}, {op: "focus", views: 1},
+		{op: "close", views: 1, old: true},
+	} {
+		t.Run(c.op, func(t *testing.T) {
+			f := newFake(t)
+			attributes, platform := wry.DefaultWebViewAttributes(), wry.DefaultPlatformSpecificWebViewAttributes()
+			attributes.NewWindowReqHandler = func(string, wry.NewWindowFeatures) wry.NewWindowResponse { return wry.NewWindowResponseAllow{} }
+			window := f.own("GtkApplicationWindow")
+			f.objects[window].named["app"] = f.own("app")
+			opener, err := NewGTK(window, &attributes, &platform)
+			ok(t, err)
+			var old, oldWindow ID
+			if c.old {
+				old = f.open(opener.webview, "old")
+				oldWindow = f.WidgetToplevel(old)
+			}
+
+			before, destroyed := f.last, 0
+			destroy := func() {
+				for id, o := range f.objects {
+					if id > before && o.kind == "GtkApplicationWindow" && !o.disposed {
+						destroyed++
+						f.dispose(id)
+					}
+				}
+			}
+			f.calls = nil
+			if c.old {
+				f.OnDisposed(old, destroy)
+			} else {
+				f.hook = func(op string) {
+					if op == c.op {
+						destroy()
+					}
+				}
+			}
+			eq(t, "the new web view", f.open(opener.webview, "new"), ID(0))
+			f.hook = nil
+			eq(t, "destroyed, made", []int{destroyed, f.count("new")}, []int{1, c.views})
+			views := 0
+			for id, o := range f.objects {
+				if id > before && o.refs != 0 {
+					t.Errorf("%s is still there", o.kind)
+				}
+				if o.kind == "WebKitWebView" && !o.disposed {
+					views++
+				}
+			}
+			eq(t, "web views, pages, names", []int{views, len(pages), len(webviewIDs)}, []int{1, 1, 1})
+
+			// The opener can still open another one.
+			next := f.open(opener.webview, "next")
+			eq(t, "next", f.objects[next].disposed, false)
+			f.dispose(f.WidgetToplevel(next))
+			f.Unref(next)
+			if c.old {
+				f.dispose(oldWindow)
+				f.Unref(old)
+			}
+			ok(t, opener.Close())
+		})
+	}
+}
+
 type handle struct {
 	handle any
 	err    error

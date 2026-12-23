@@ -124,7 +124,7 @@ func TestSyntheticMouseEvents(t *testing.T) {
 			return fmt.Sprint(answered, len(scripts))
 		}
 		var fields []string
-		for _, name := range []string{"MouseEvent\\('", " button: ", "buttons: ", " x: ", " y: ", "detail: ", "ctrlKey: ", "shiftKey: ", "altKey: ", "metaKey: "} {
+		for _, name := range []string{"new [A-Za-z]+\\('", " button: ", "buttons: ", " x: ", " y: ", "detail: ", "ctrlKey: ", "shiftKey: ", "altKey: ", "metaKey: "} {
 			fields = append(fields, regexp.MustCompile(name + "([^',]*)").FindStringSubmatch(scripts[0])[1])
 		}
 		if strings.Contains(scripts[0], "{x}") || strings.Contains(scripts[0], "_key}") {

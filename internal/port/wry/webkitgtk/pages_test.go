@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/http"
 	native "github.com/choism4/gouri/internal/port/sys/webkitgtk"
@@ -89,7 +90,11 @@ func TestCommittedPage(t *testing.T) {
 	var group sync.WaitGroup
 	for range 4 {
 		group.Go(func() {
-			for last.IsCurrent() {
+			for end := time.Now().Add(10 * time.Second); last.IsCurrent(); {
+				if time.Now().After(end) {
+					t.Error("the page of a closed web view is still current")
+					return
+				}
 			}
 		})
 	}

@@ -18,6 +18,11 @@ sh compare.sh          # builds both, runs every scenario with both, and shows t
 sh compare.sh record   # the same, and copies the output of the Rust program to recordings/
 ```
 
+`compare.sh` compares two outputs only if both programs came to the end of the scenario: exit status 0, no step that
+waited in vain (`timeout:`), and the last step with its last result. Two programs that hang alike are a failure. Only
+such runs are recorded. `sh compare.sh check` looks again at what the last run has left in `work/`; `compare_test.go`
+uses it on every system but Windows.
+
 Everything is written below `work/`, the crates and the homes of the programs too. To start again, delete `work/`.
 
 ## Scenarios

@@ -453,6 +453,9 @@ func ask[T any](name string, refusal T, handler func() T) (answer T) {
 // Upstream quirk: the web views it makes are kept under the number of the window of the opener, one for each. So a
 // second one takes the place of the first, whose window stays open without a web view, and closing either
 // window drops the web view that is there.
+//
+// The application runs inside of some of these calls and can destroy the new window there. Upstream then keeps
+// the web view of a window that is gone. Here it is closed, and WebKit gets none.
 func openWindow(webview, action ID, handler func(string, wry.NewWindowFeatures) wry.NewWindowResponse, related map[uint32]*InnerWebView) ID {
 	url, ok := sys.ActionURI(action)
 	if !ok {
@@ -482,8 +485,10 @@ func openWindow(webview, action ID, handler func(string, wry.NewWindowFeatures) 
 		defer sys.Unref(box)
 		sys.ContainerAdd(window, box)
 
+		destroyed := false
 		sys.OnDestroy(window, func() {
 			defer recoverCallback("destroy")
+			destroyed = true
 			if w := related[id]; w != nil {
 				delete(related, id)
 				_ = w.Close()
@@ -491,6 +496,9 @@ func openWindow(webview, action ID, handler func(string, wry.NewWindowFeatures) 
 		})
 
 		sys.WidgetShowAll(window)
+		if destroyed {
+			return 0
+		}
 		attributes := wry.DefaultWebViewAttributes()
 		plAttrs := wry.DefaultPlatformSpecificWebViewAttributes()
 		plAttrs.RelatedView = opener
@@ -499,11 +507,19 @@ func openWindow(webview, action ID, handler func(string, wry.NewWindowFeatures) 
 			slog.Error("wry: no web view for a new window", "err", err)
 			return 0
 		}
+		if destroyed {
+			_ = w.Close()
+			return 0
+		}
 		result := sys.Ref(w.webview)
 		old := related[id]
 		related[id] = w
 		if old != nil {
 			_ = old.Close()
+		}
+		if w.closed { // by the destroy handler, as the old one was closed
+			sys.Unref(result)
+			return 0
 		}
 		return result
 	case wry.NewWindowResponseCreate:

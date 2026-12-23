@@ -163,6 +163,65 @@ func TestSharedContext(t *testing.T) {
 	eq(t, "closed", context.OS().(*WebContextImpl).automation, false)
 }
 
+// Copies of a context own its objects together. The fake reports a reference that is given back twice.
+func TestCopiedContext(t *testing.T) {
+	for _, automation := range []bool{false, true} {
+		for _, copyFirst := range []bool{false, true} {
+			t.Run(fmt.Sprint(automation, copyFirst), func(t *testing.T) {
+				f := newFake(t)
+				context := f.context()
+				impl := context.OS().(*WebContextImpl)
+				copied := *impl
+				copied.SetAllowsAutomation(automation)
+				w := f.schemeView(context, "main", nil) // hands the application info over, with automation
+				first, second := impl, &copied
+				if copyFirst {
+					first, second = second, first
+				}
+				ok(t, first.Close())
+				if _, err := second.SwapsProcesses(); err != ErrContextClosed {
+					t.Error(err)
+				}
+				ok(t, second.Close())
+				ok(t, first.Close())
+				ok(t, w.Close())
+			})
+		}
+	}
+
+	f := newFake(t)
+	var zero WebContextImpl
+	ok(t, zero.Close())
+	zero.SetAllowsAutomation(true)
+	if _, err := zero.SwapsProcesses(); err != ErrContextClosed {
+		t.Error(err)
+	}
+	eq(t, "calls", len(f.calls), 0)
+}
+
+// The parent of a web view was destroyed, but nobody has closed the web view. An answer still goes to WebKit, as
+// upstream. The request is alive until then, and until Close if there is no answer.
+func TestAnswerAfterTheWidgetHasGone(t *testing.T) {
+	f := newFake(t)
+	var responders []*wry.RequestAsyncResponder
+	w := f.schemeView(f.context(), "main", func(_ string, _ wry.Request[[]byte], r *wry.RequestAsyncResponder) {
+		responders = append(responders, r)
+	})
+	answered := f.request(w.webview, "app", "app://localhost/a", nil)
+	open := f.request(w.webview, "app", "app://localhost/b", nil)
+	f.dispose(w.webview)
+	f.Unref(answered) // WebKit has forgotten both
+	f.Unref(open)
+	eq(t, "held", []int{f.objects[answered].refs, f.objects[open].refs}, []int{1, 1})
+	f.calls = nil
+	responders[0].Respond(wry.DefaultResponse([]byte("late")))
+	eq(t, "answered", []int{f.count("answer 200"), f.objects[answered].answers, f.objects[answered].refs}, []int{1, 1, 0})
+	ok(t, w.Close())
+	eq(t, "given back without an answer", []int{f.objects[open].answers, f.objects[open].refs}, []int{0, 0})
+	responders[1].Respond(wry.DefaultResponse([]byte("too late")))
+	eq(t, "answers", f.count("answer"), 1)
+}
+
 func TestContextDirectory(t *testing.T) {
 	f := newFake(t)
 	c := Factory{}.New(ptr("/data/\xff")).(*WebContextImpl)
