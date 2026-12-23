@@ -19,6 +19,20 @@ import (
 // owner on its own connection and checks it before set_text returns. Here the
 // X server itself reports the change through XFixes.
 
+// x11Watcher waits for the X server to report a clipboard selection owner change.
+type x11Watcher interface {
+	wait(ctx context.Context, noOwner bool) error
+	close()
+}
+
+// watchX11ClipboardFn is replaced by unit tests to inject a deterministic fake X server.
+var watchX11ClipboardFn = watchX11Clipboard
+
+// x11Mu serializes Xlib calls on this package's display connections so concurrent
+// WriteText/Clear calls do not race inside libX11 without calling XInitThreads.
+// It is never held while waiting on the poll timer.
+var x11Mu sync.Mutex
+
 type x11Lib struct {
 	open         func(string) uintptr
 	close        func(uintptr) int32
@@ -32,7 +46,7 @@ type x11Lib struct {
 	fixesSelect  func(uintptr, uintptr, uintptr, uintptr)
 }
 
-// x11Event is an XEvent, seen as XFixesSelectionNotifyEvent.
+// x11Event is an XEvent, seen as XFixesSelectionNotifyEvent (<X11/extensions/Xfixes.h>).
 type x11Event struct {
 	kind      int32
 	serial    uintptr
@@ -83,28 +97,56 @@ type x11SelectionWatch struct {
 }
 
 // watchX11Clipboard starts to watch the clipboard of $DISPLAY. Without libX11,
-// libXfixes or the extension it returns an error, and a writer can only be
-// trusted.
-func watchX11Clipboard() (*x11SelectionWatch, error) {
+// libXfixes, XFixes 2.0+, or a reachable X server it returns an error, and the
+// writer proceeds without waiting.
+func watchX11Clipboard() (x11Watcher, error) {
 	l, err := loadX11()
 	if err != nil {
 		return nil, err
 	}
 	// The name is passed on, because os.Setenv does not reach the C library.
-	d := l.open(os.Getenv("DISPLAY"))
+	dispName := os.Getenv("DISPLAY")
+
+	x11Mu.Lock()
+	defer x11Mu.Unlock()
+
+	d := l.open(dispName)
 	if d == 0 {
 		return nil, errors.New("cannot open the X display")
 	}
-	var base, errBase, major, minor int32 = 0, 0, 1, 0
-	if l.fixes(d, &base, &errBase) == 0 || l.fixesVersion(d, &major, &minor) == 0 {
+	// Selection notifications require XFixes 2.0+.
+	var base, errBase, major, minor int32 = 0, 0, 2, 0
+	if l.fixes(d, &base, &errBase) == 0 || l.fixesVersion(d, &major, &minor) == 0 || major < 2 {
 		l.close(d)
-		return nil, errors.New("the X server has no XFixes extension")
+		return nil, errors.New("the X server has no XFixes 2.0+ extension")
 	}
-	w := &x11SelectionWatch{lib: l, display: d, selection: l.atom(d, "CLIPBOARD", 0), event: base}
+	root := l.root(d)
+	sel := l.atom(d, "CLIPBOARD", 0)
+	if root == 0 || sel == 0 {
+		l.close(d)
+		return nil, errors.New("cannot resolve X11 CLIPBOARD atom")
+	}
 	const setSelectionOwnerNotifyMask = 1
-	l.fixesSelect(d, l.root(d), w.selection, setSelectionOwnerNotifyMask)
+	l.fixesSelect(d, root, sel, setSelectionOwnerNotifyMask)
 	l.sync(d, 0)
-	return w, nil
+	return &x11SelectionWatch{lib: l, display: d, selection: sel, event: base}, nil
+}
+
+func (w *x11SelectionWatch) drain(noOwner bool) bool {
+	x11Mu.Lock()
+	defer x11Mu.Unlock()
+	if w.display == 0 {
+		return false
+	}
+	const setSelectionOwnerNotifySubtype = 0
+	for w.lib.pending(w.display) > 0 {
+		var e x11Event
+		w.lib.next(w.display, &e)
+		if e.kind == w.event && e.subtype == setSelectionOwnerNotifySubtype && e.selection == w.selection && (e.owner != 0 || noOwner) {
+			return true
+		}
+	}
+	return false
 }
 
 // wait returns when the selection has got a new owner, or, if noOwner is true, when it was given
@@ -113,22 +155,29 @@ func (w *x11SelectionWatch) wait(ctx context.Context, noOwner bool) error {
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
 	for {
-		for w.lib.pending(w.display) > 0 {
-			var e x11Event
-			w.lib.next(w.display, &e)
-			if e.kind == w.event && e.selection == w.selection && (e.owner != 0 || noOwner) {
-				return nil
-			}
+		if w.drain(noOwner) {
+			return nil
 		}
 		select {
 		case <-ctx.Done():
+			if w.drain(noOwner) {
+				return nil
+			}
 			return ctx.Err()
 		case <-tick.C:
 		}
 	}
 }
 
-func (w *x11SelectionWatch) close() { w.lib.close(w.display) }
+func (w *x11SelectionWatch) close() {
+	x11Mu.Lock()
+	defer x11Mu.Unlock()
+	if w.display == 0 {
+		return
+	}
+	w.lib.close(w.display)
+	w.display = 0
+}
 
 var _ [24*unsafe.Sizeof(uintptr(0)) - unsafe.Sizeof(x11Event{})]byte
 var _ [unsafe.Sizeof(x11Event{}) - 24*unsafe.Sizeof(uintptr(0))]byte

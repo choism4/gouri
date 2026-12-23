@@ -195,9 +195,9 @@ func runLinuxClipboardWrite(ctx context.Context, bin string, tool linuxClipboard
 	}()
 	// The clear flags end only after the server has the change; a writer that
 	// forks may still be on its way to it.
-	var watch *x11SelectionWatch
+	var watch x11Watcher
 	if !tool.wayland && !slices.Equal(tool.writeArg, tool.clearArg) {
-		if watch, err = watchX11Clipboard(); err == nil {
+		if watch, err = watchX11ClipboardFn(); err == nil {
 			defer watch.close()
 		}
 	}
@@ -215,7 +215,7 @@ func runLinuxClipboardWrite(ctx context.Context, bin string, tool linuxClipboard
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		if err := watch.wait(ctx, text == ""); err != nil {
-			return codedErrf(ErrCodeInternal, "clipboard %s: the X server did not get the text: %v", tool.writeCmd, err)
+			return codedErrf(ErrCodeInternal, "clipboard %s: selection owner did not update: %v", tool.writeCmd, err)
 		}
 	}
 	return nil

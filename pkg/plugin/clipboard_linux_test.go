@@ -232,6 +232,164 @@ func TestLinuxClipboardWriteSecretHintAndDegradation(t *testing.T) {
 	})
 }
 
+type fakeX11Watcher struct {
+	ready     chan uintptr
+	noOwnerCh chan bool
+	closed    bool
+}
+
+func (w *fakeX11Watcher) wait(ctx context.Context, noOwner bool) error {
+	if w.noOwnerCh != nil {
+		w.noOwnerCh <- noOwner
+	}
+	for {
+		select {
+		case owner := <-w.ready:
+			if owner != 0 || noOwner {
+				return nil
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func (w *fakeX11Watcher) close() { w.closed = true }
+
+// TestLinuxClipboardLateXclipOwner proves that when xclip forks and exits before
+// its child owns the X selection, WriteText/WriteSecret/Clear wait for the X
+// server notification instead of returning early (where an immediate ReadText
+// would observe stale text or empty clipboard), bound the wait with an error
+// without leaking secrets, leave Wayland untouched, and accept owner==0 for
+// empty writes (xsel behavior).
+func TestLinuxClipboardLateXclipOwner(t *testing.T) {
+	saveWatch := watchX11ClipboardFn
+	t.Cleanup(func() { watchX11ClipboardFn = saveWatch })
+
+	t.Run("late owner on WriteSecret and Clear", func(t *testing.T) {
+		t.Setenv("WAYLAND_DISPLAY", "")
+		t.Setenv("DISPLAY", noDisplay)
+		dir := t.TempDir()
+		store := filepath.Join(dir, "clip.txt")
+		// Fake xclip: on -o reads store; on write exits 0 immediately while a
+		// background subshell updates store and signals the fake X watcher 80ms later.
+		xclipScript := `#!/bin/sh
+if [ "$3" = "-o" ]; then
+  if [ -f "` + store + `" ]; then cat "` + store + `"; fi
+  exit 0
+fi
+cat > "` + store + `.next"
+(sleep 0.08; mv "` + store + `.next" "` + store + `") </dev/null >/dev/null 2>&1 &
+exit 0
+`
+		if err := os.WriteFile(filepath.Join(dir, "xclip"), []byte(xclipScript), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir)
+
+		var active *fakeX11Watcher
+		watchX11ClipboardFn = func() (x11Watcher, error) {
+			w := &fakeX11Watcher{ready: make(chan uintptr, 1)}
+			active = w
+			go func() {
+				time.Sleep(100 * time.Millisecond)
+				w.ready <- 0x400001
+			}()
+			return w, nil
+		}
+
+		b := &linuxClipboardBackend{}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+
+		start := time.Now()
+		if err := b.WriteSecret(ctx, "secret probe"); err != nil {
+			t.Fatalf("WriteSecret: %v", err)
+		}
+		if elapsed := time.Since(start); elapsed < 80*time.Millisecond {
+			t.Fatalf("WriteSecret returned in %s before new owner existed", elapsed)
+		}
+		if active == nil || !active.closed {
+			t.Fatal("watcher was not closed after WriteSecret")
+		}
+		if got, err := b.ReadText(ctx); err != nil || got != "secret probe" {
+			t.Fatalf("ReadText after WriteSecret = %q, %v", got, err)
+		}
+
+		// Clear writes "" via late xclip; without waiting ReadText sees "secret probe".
+		if err := b.Clear(ctx); err != nil {
+			t.Fatalf("Clear: %v", err)
+		}
+		if got, err := b.ReadText(ctx); err != nil || got != "" {
+			t.Fatalf("ReadText after Clear = %q, %v, want empty", got, err)
+		}
+	})
+
+	t.Run("owner never arrives returns error without secret", func(t *testing.T) {
+		t.Setenv("WAYLAND_DISPLAY", "")
+		t.Setenv("DISPLAY", noDisplay)
+		fakeClipboardTools(t, map[string]string{"xclip": "exit 0"})
+		var active *fakeX11Watcher
+		watchX11ClipboardFn = func() (x11Watcher, error) {
+			active = &fakeX11Watcher{ready: make(chan uintptr)}
+			return active, nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 80*time.Millisecond)
+		defer cancel()
+		const secret = "top-secret-never-log-me"
+		err := (&linuxClipboardBackend{}).WriteSecret(ctx, secret)
+		if err == nil {
+			t.Fatal("expected timeout error when selection owner never updates")
+		}
+		if !strings.Contains(err.Error(), "ERR_INTERNAL") {
+			t.Fatalf("err = %v, want ERR_INTERNAL", err)
+		}
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("error leaked secret text: %v", err)
+		}
+		if active == nil || !active.closed {
+			t.Fatal("watcher was not closed on timeout")
+		}
+	})
+
+	t.Run("empty write accepts owner==0 (xsel)", func(t *testing.T) {
+		t.Setenv("WAYLAND_DISPLAY", "")
+		t.Setenv("DISPLAY", noDisplay)
+		fakeClipboardTools(t, map[string]string{"xsel": "exit 0"})
+		seenNoOwner := make(chan bool, 1)
+		watchX11ClipboardFn = func() (x11Watcher, error) {
+			w := &fakeX11Watcher{ready: make(chan uintptr, 1), noOwnerCh: seenNoOwner}
+			w.ready <- 0
+			return w, nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := (&linuxClipboardBackend{}).WriteText(ctx, ""); err != nil {
+			t.Fatalf("WriteText empty: %v", err)
+		}
+		if got := <-seenNoOwner; !got {
+			t.Fatal("expected noOwner=true for empty write")
+		}
+	})
+
+	t.Run("wayland does not touch X11 watcher", func(t *testing.T) {
+		t.Setenv("WAYLAND_DISPLAY", "wayland-0")
+		t.Setenv("DISPLAY", "")
+		fakeClipboardTools(t, map[string]string{"wl-copy": "exit 0"})
+		called := false
+		watchX11ClipboardFn = func() (x11Watcher, error) {
+			called = true
+			return nil, nil
+		}
+		if err := (&linuxClipboardBackend{}).WriteText(context.Background(), "hi"); err != nil {
+			t.Fatalf("WriteText: %v", err)
+		}
+		if called {
+			t.Fatal("Wayland write must not call watchX11Clipboard")
+		}
+	})
+}
+
 // The reviewer's setup on a real X server: xclip and wl-clipboard
 // installed, no xsel, no Wayland session.
 func TestLinuxClipboardRealX11WithoutXsel(t *testing.T) {
