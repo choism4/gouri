@@ -8,6 +8,7 @@ on:
       - 'internal/port/tauriruntime/**'
       - 'internal/port/tauriruntimewry/**'
       - 'internal/port/tao/**'
+      - 'internal/port/softbuffer/**'
       - 'internal/port/wry/**'
       - 'internal/port/sys/**'
       - '.github/workflows/runtime-window-compare.yml'

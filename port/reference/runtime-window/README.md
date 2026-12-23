@@ -49,5 +49,8 @@ number depends on the time.
   views see a user.
 * What a window looks like, and what is on the screen.
 * Several monitors, a change of the scale or theme, sleep.
-* Icons, transparent windows, the progress bar and the overlay icon, which are not translated for Windows.
+* Explorer's rendering of progress and overlays. The Windows step compares the results of dispatch.
+  ITaskbarList4 has no getter for the displayed state. The step also queries both WM_GETICON slots,
+  replaces the small icon and reads a client pixel after resizing a transparent window without a web view.
+  The probe pins softbuffer 0.4.6 from the tauri-runtime-wry 2.12.5 lock file.
 * Linux and mobile systems.

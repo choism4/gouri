@@ -33,6 +33,7 @@
    "paths": ["src/platform.rs", "src/platform/"]},
   {"name": "window-vibrancy", "version": "0.8.1", "sha256": "111e51caca442cafd9bab396628ac4d814880eaea4e63dfd76a12e9f342b5580"},
   {"name": "webview2-com", "version": "0.39.1", "sha256": "3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6", "reference": true},
+  {"name": "softbuffer", "version": "0.4.6", "sha256": "18051cdd562e792cad055119e0cdb2cfc137e44e3987532e0f9659a77931bb08", "paths": ["src/backends/win32.rs"], "dead": ["src/backends/orbital.rs", "src/backends/web.rs"]},
   {"name": "tauri-cli", "version": "2.12.6", "sha256": "f3d46d3a7c79ed2dd199dc691eed0f7d1ae7d8d7516ea2ba74fe7d9ede286a7b",
    "paths": [
      "src/mobile/ios/mod.rs",
