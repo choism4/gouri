@@ -7,6 +7,7 @@ package macos
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"image"
@@ -36,9 +37,10 @@ type fakeAppKit struct {
 	world   world
 
 	offMainThread bool
-	noButton      bool // status items have no button
-	noItem        bool // the status bar gives no item
-	badImages     bool // no image can be made
+	queue         []func() // of dispatchMain
+	noButton      bool     // status items have no button
+	noItem        bool     // the status bar gives no item
+	badImages     bool     // no image can be made
 
 	// during runs inside each call, before it returns.
 	during func(call string)
@@ -59,23 +61,26 @@ type world struct {
 type object struct {
 	name, class string
 	refs        int // below zero for what is never freed
-	// These are owned: of a status item, of a button, and of a view.
-	button, image id
-	views, areas  []id
+	// These are owned: of a status item (its menu only while that is open), of a button, and of a view.
+	button, menu, image id
+	views, areas        []id
 	// These are not.
 	window id
-	menu   id // while it is open
 	number int
 }
 
 func newFake(t testing.TB) *fakeAppKit {
 	f := &fakeAppKit{t: t, objects: map[id]*object{}, shared: map[string]id{}, numbers: map[string]int{}}
 	f.b = newBackend(f)
-	f.b.nsMenu = func(menu muda.ContextMenu) uintptr {
-		if m := menu.(*fakeMenu); m.owners != nil && *m.owners > 0 {
-			return uintptr(m.native)
+	f.b.nsMenu = func(menu muda.ContextMenu) (uintptr, error) {
+		m := menu.(*fakeMenu)
+		if m.closed {
+			return 0, muda.ErrClosed
 		}
-		return 0
+		if m.err != nil && *m.err != nil {
+			return 0, *m.err
+		}
+		return uintptr(m.native), nil
 	}
 	must(t, json.Unmarshal([]byte(`{"button": [0, 0, 30, 22], "window": [900, 1000, 30, 24], "scale": 2,
 		"mouse": [910, 1010], "height": 1024, "no_window": false}`), &f.world))
@@ -113,6 +118,36 @@ func (f *fakeAppKit) sharedID(name string) id {
 }
 
 func (f *fakeAppKit) isMainThread() bool { return !f.offMainThread }
+
+func (f *fakeAppKit) dispatchMain(fn func()) { f.queue = append(f.queue, fn) }
+
+// runQueue is the event loop of the main thread.
+func (f *fakeAppKit) runQueue() {
+	f.offMainThread = false
+	for len(f.queue) > 0 {
+		fn := f.queue[0]
+		f.queue = f.queue[1:]
+		fn()
+	}
+}
+
+// elsewhere calls fn on another thread.
+func (f *fakeAppKit) elsewhere(fn func()) {
+	f.offMainThread = true
+	defer func() { f.offMainThread = false }()
+	fn()
+}
+
+// statusItem returns the status item of tray, 0 if it is hidden or closed, and keeps no owner.
+func statusItem(t testing.TB, tray *trayicon.TrayIcon) id {
+	t.Helper()
+	item, err := NSStatusItem(tray)
+	if err != nil && !errors.Is(err, trayicon.ErrClosed) {
+		t.Errorf("NSStatusItem: %v", err)
+	}
+	defer item.Close()
+	return id(item.Pointer())
+}
 
 func (f *fakeAppKit) pool(fn func()) {
 	f.pools = append(f.pools, nil)
@@ -169,7 +204,7 @@ func (f *fakeAppKit) release(o id) {
 		f.log = append(f.log, object.name+" dealloc")
 	}
 	delete(f.objects, o)
-	for _, owned := range slices.Concat(object.views, object.areas, []id{object.image, object.button}) {
+	for _, owned := range slices.Concat(object.views, object.areas, []id{object.image, object.menu, object.button}) {
 		f.release(owned)
 	}
 }
@@ -284,7 +319,10 @@ func (f *fakeAppKit) call(to id, s sel, args []any) any {
 		}
 		return o.button
 	case "setMenu:":
+		f.retain(arg())
+		old := o.menu
 		o.menu = arg()
+		f.release(old)
 		return id(0)
 	case "performClick:":
 		if f.open != nil {
@@ -390,13 +428,14 @@ type fakeMenu struct {
 	f      *fakeAppKit
 	native id
 	owners *int
+	err    *error // of NSMenu, for all owners
 	closed bool
 }
 
 func (f *fakeAppKit) menu(name string) *fakeMenu {
 	native, _ := f.make("NSMenu", name, 1)
 	owners := 1
-	return &fakeMenu{f: f, native: native, owners: &owners}
+	return &fakeMenu{f: f, native: native, owners: &owners, err: new(error)}
 }
 
 func (m *fakeMenu) AsMenu() (*muda.Menu, bool)                      { return nil, false }
@@ -410,7 +449,7 @@ func (m *fakeMenu) CloneContextMenu() muda.ContextMenu {
 		return nil
 	}
 	*m.owners++
-	return &fakeMenu{f: m.f, native: m.native, owners: m.owners}
+	return &fakeMenu{f: m.f, native: m.native, owners: m.owners, err: m.err}
 }
 
 func (m *fakeMenu) Close() {

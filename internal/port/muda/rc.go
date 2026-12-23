@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Not in muda: what Rc, Arc and Weak of the Rust standard library do for upstream.
+// Not in muda: what Rc, Arc, Weak and RefCell of the Rust standard library do for upstream.
 
 package muda
 
@@ -14,6 +14,44 @@ type shared[T any] struct {
 	owners atomic.Int64
 	value  T
 	drop   func(*T)
+	cell   refCell
+}
+
+// refCell is the borrow flag of the RefCell that upstream puts into the Rc of a native menu or item. It is
+// atomic, so that a call from a wrong goroutine is refused as well and not a data race.
+type refCell struct {
+	n atomic.Int32 // the number of readers, or -1 for borrow_mut
+}
+
+// borrow returns the end of the borrow, or nil where upstream panics.
+func (c *refCell) borrow() (end func()) {
+	for {
+		n := c.n.Load()
+		if n < 0 {
+			return nil
+		}
+		if c.n.CompareAndSwap(n, n+1) {
+			return func() { c.n.Add(-1) }
+		}
+	}
+}
+
+// borrowMut is borrow for borrow_mut.
+func (c *refCell) borrowMut() (end func()) {
+	if !c.n.CompareAndSwap(0, -1) {
+		return nil
+	}
+	return func() { c.n.Store(0) }
+}
+
+// during calls fn inside of a borrow, or returns ErrBusy.
+func during(borrow func() func(), fn func() error) error {
+	end := borrow()
+	if end == nil {
+		return ErrBusy
+	}
+	defer end()
+	return fn()
 }
 
 // retain adds an owner. It never brings back a value that has none left.

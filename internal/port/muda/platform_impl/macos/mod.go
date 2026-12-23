@@ -190,31 +190,6 @@ type PlatformMenuItem struct {
 	nsMenuItems map[uint32][]id
 	nsMenus     map[uint32][]nsMenuRef
 	nsMenu      *nsMenuRef
-	// busy is the part of borrow_mut that matters: an instance is being created, or the children change.
-	busy bool
-	// missed are the removals of children while an instance is being created, in order.
-	missed []missedRemoval
-}
-
-type missedRemoval struct {
-	position int
-	item     muda.MenuItemKind
-}
-
-// nextMissed takes the first of the missed removals. The caller closes its item.
-func (p *PlatformMenuItem) nextMissed() (first missedRemoval, ok bool) {
-	if len(p.missed) == 0 {
-		return first, false
-	}
-	first, p.missed = p.missed[0], p.missed[1:]
-	return first, true
-}
-
-// borrow marks p as busy until the returned function is called.
-func (p *PlatformMenuItem) borrow() (end func()) {
-	was := p.busy
-	p.busy = true
-	return func() { p.busy = was }
 }
 
 // NewMenuItem is PlatformMenuItem::new.
@@ -291,7 +266,7 @@ func (p *PlatformMenuItem) first(fn func(id)) (ok bool) {
 	return false
 }
 
-// each calls fn with every instance. It holds them, because fn may run code that removes some.
+// each calls fn with every instance. It holds them, because fn may run code that closes a menu they are in.
 func (p *PlatformMenuItem) each(fn func(id)) {
 	p.b.kit.pool(func() {
 		items := byParent(p.nsMenuItems)
@@ -440,17 +415,14 @@ func (b *Backend) removeServicesMenuForNSApp(nsItem id) {
 // Attach adds an instance of item to every NSMenu of this submenu, or to none if it returns an error.
 // Upstream leaves the item in the menus before the one that failed.
 func (p *PlatformMenuItem) Attach(item muda.MenuItemKind, op muda.AddOp) (err error) {
-	if p.busy {
-		return muda.ErrBusy
-	}
-	defer p.borrow()()
 	p.b.kit.pool(func() {
 		type instance struct {
 			menu   nsMenuRef
 			nsItem id
 		}
 		var made []instance
-		// No instance is added to nsMenus meanwhile, because p is busy. But some can go.
+		// No instance is added to nsMenus meanwhile, because p is borrowed. But some can go, with a menu that
+		// is closed.
 		for _, menu := range append(byParent(p.nsMenus), *p.nsMenu) {
 			var nsMenuItem id
 			if nsMenuItem, err = p.b.createNS(item, menu.id); err != nil {
@@ -508,17 +480,12 @@ func (p *PlatformMenuItem) hasMenu(menuID uint32) bool {
 
 // RemoveAt removes the instances of item at position.
 func (p *PlatformMenuItem) RemoveAt(position int, item muda.MenuItemKind) {
-	if p.busy {
-		p.missed = append(p.missed, missedRemoval{position, item.Clone()})
-	}
-	defer p.borrow()()
 	p.b.kit.pool(func() {
 		parentMenus := append(byParent(p.nsMenus), *p.nsMenu)
 		for i := range parentMenus {
 			parentMenus[i] = parentMenus[i].clone()
 		}
 		for _, parentMenu := range parentMenus {
-			// Its children are read each time, because they can change in between.
 			withItem(item, func(child *PlatformMenuItem, children []muda.MenuItemKind) {
 				child.removeInstanceForParentAtPosition(parentMenu, position, children)
 			})

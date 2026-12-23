@@ -112,7 +112,7 @@ func (b *SubmenuBuilder) Build(backend PlatformBackend) (*Submenu, error) {
 		}
 	}
 	if b.styledText != nil {
-		submenu.SetStyledText(b.styledText)
+		_ = submenu.SetStyledText(b.styledText) // nobody else has the submenu yet
 	}
 	return submenu, nil
 }

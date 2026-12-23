@@ -12,8 +12,7 @@ import "errors"
 var (
 	// ErrNotAChildOfThisMenu is Error::NotAChildOfThisMenu.
 	ErrNotAChildOfThisMenu = errors.New("This menu item is not a child of this `Menu` or `Submenu`")
-	// ErrWouldCreateCycle is Error::WouldCreateCycle. It is also where the platform code that is attaching
-	// a submenu tries to attach the parent to it, directly or further down.
+	// ErrWouldCreateCycle is Error::WouldCreateCycle.
 	ErrWouldCreateCycle = errors.New("Adding this submenu would create a cycle; a submenu cannot contain itself")
 	// ErrNotInitialized is Error::NotInitialized (Windows / GTK).
 	ErrNotInitialized = errors.New("This menu has not been initialized")
@@ -32,7 +31,7 @@ var (
 	ErrClosed = errors.New("This menu or menu item was closed")
 	// ErrInvalidPosition is where upstream panics in Vec::insert, after the native insertion.
 	ErrInvalidPosition = errors.New("The position is past the end of this `Menu` or `Submenu`")
-	// ErrBusy is where upstream panics with a BorrowMutError: the platform code that adds or removes
-	// an item changes the same menu again, or something changes it inside of its WithPlatform.
-	ErrBusy = errors.New("This `Menu` or `Submenu` is being shown or changed already")
+	// ErrBusy is where upstream panics with a BorrowError or a BorrowMutError: something changes a menu or
+	// an item while it is shown, changed, added or removed.
+	ErrBusy = errors.New("This menu or menu item is being shown or changed already")
 )

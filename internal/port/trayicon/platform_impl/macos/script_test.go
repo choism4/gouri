@@ -188,19 +188,16 @@ func (r *scriptRunner) run(s step) any {
 	case "show":
 		return result(t.ShowMenu())
 	case "rect":
-		var out any
-		var busy error
-		// The method Rect does not tell a hidden tray icon from a busy one.
-		if busy = t.WithPlatform(func(p trayicon.PlatformTrayIcon) {
-			if rect, ok := p.Rect(); ok {
-				out = rect
-			}
-		}); busy != nil {
-			return result(busy)
+		rect, ok, err := t.Rect()
+		if err != nil {
+			return result(err)
 		}
-		return out
+		if ok {
+			return rect
+		}
+		return nil
 	case "item":
-		if item := id(NSStatusItem(t)); item != 0 {
+		if item := statusItem(r.t, t); item != 0 {
 			return r.nameOf(item)
 		}
 		return nil
@@ -238,7 +235,7 @@ func newFakeRunner(t testing.TB) (*scriptRunner, *fakeAppKit) {
 			if tray == nil {
 				return "closed", true
 			}
-			item := id(NSStatusItem(tray))
+			item := statusItem(r.t, tray)
 			if item == 0 {
 				return "hidden", true
 			}

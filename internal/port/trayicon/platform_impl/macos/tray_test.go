@@ -122,7 +122,7 @@ func TestCannotBeCreated(t *testing.T) {
 	if err := tray.SetVisible(true); !errors.Is(err, errBadImage) {
 		t.Errorf("error %v", err)
 	}
-	equal(t, "status item", NSStatusItem(tray), 0)
+	equal(t, "status item", statusItem(t, tray), 0)
 	f.badImages = false
 	must(t, tray.SetVisible(true))
 
@@ -148,7 +148,7 @@ func TestCannotBeCreated(t *testing.T) {
 	icon.Close()
 	menu.Close()
 	tray.Close()
-	if NSStatusItem(tray) != 0 {
+	if statusItem(t, tray) != 0 {
 		t.Error("a closed tray icon has a status item")
 	}
 }
@@ -169,7 +169,7 @@ func TestNoButtonLater(t *testing.T) {
 	must(t, tray.SetTitle(ptr("x")))
 	must(t, tray.SetTooltip(ptr("x")))
 	must(t, tray.ShowMenu())
-	if _, ok := tray.Rect(); ok {
+	if _, ok, err := tray.Rect(); ok || err != nil {
 		t.Error("a place without a button")
 	}
 	f.mouse(target, "mouseUp:", 0)
@@ -187,7 +187,7 @@ func TestEventsThatCannotBeSent(t *testing.T) {
 	events := 0
 	handle(t, func(trayicon.TrayIconEvent) { events++ })
 	*f.world.NoWindow = true
-	if _, ok := tray.Rect(); ok {
+	if _, ok, err := tray.Rect(); ok || err != nil {
 		t.Error("a place without a window")
 	}
 	f.take()
@@ -195,7 +195,7 @@ func TestEventsThatCannotBeSent(t *testing.T) {
 	f.expect("event window", "item1 button", "button1 highlight: true")
 	*f.world.NoWindow = false
 	*f.world.Scale = 0
-	if _, ok := tray.Rect(); ok {
+	if _, ok, err := tray.Rect(); ok || err != nil {
 		t.Error("a place without a scale factor")
 	}
 	logged(t, `level=ERROR msg="trayicon: a mouse event without a position" event=Move error="invalid scale factor 0"`,
@@ -226,30 +226,213 @@ func TestPanicInHandler(t *testing.T) {
 	f.expect()
 }
 
-// TestMenuWithoutNSMenu: a menu that is just being changed, where upstream panics, or one of another
-// backend.
-func TestMenuWithoutNSMenu(t *testing.T) {
+// TestBusyMenu: upstream panics when the menu is open somewhere else or being changed. Here SetMenu, creating
+// and showing return the error, and the tray icon keeps what it has.
+func TestBusyMenu(t *testing.T) {
 	f := newFake(t)
-	menu, closed := f.menu("m"), f.menu("closed")
+	menu, busy, closed := f.menu("m"), f.menu("busy"), f.menu("closed")
 	closed.Close()
 	tray := newTray(t, f, menu, nil)
-	nsMenu := f.b.nsMenu
-	f.b.nsMenu = func(muda.ContextMenu) uintptr { return 0 }
-	logged(t, `level=ERROR msg="trayicon: the menu of a tray icon has no NSMenu, or is being changed"`, func() { must(t, tray.SetMenu(menu)) })
-	f.b.nsMenu = nsMenu
+	works := func(name string) {
+		t.Helper()
+		f.take()
+		must(t, tray.ShowMenu())
+		f.expect("item1 button", "item1 setMenu: "+name, "button1 performClick: nil", "item1 setMenu: nil")
+	}
+	for name, err := range map[string]error{"busy": muda.ErrBusy, "other": errors.New("not from here")} {
+		*busy.err = err
+		f.take()
+		if got := tray.SetMenu(busy); !errors.Is(got, err) {
+			t.Errorf("%s: SetMenu = %v", name, got)
+		}
+		f.expect()
+		equal(t, name+": owners of the menu", *menu.owners, 2)
+		equal(t, name+": owners of the other menu", *busy.owners, 1)
+		works("m")
+
+		attrs := trayicon.TrayIconAttributes{Menu: busy}
+		f.take()
+		if other, got := trayicon.NewTrayIcon(f.b, attrs); other != nil || !errors.Is(got, err) {
+			t.Errorf("%s: NewTrayIcon = %v, %v", name, other, got)
+		}
+		f.expect() // no status item was there for a moment
+		equal(t, name+": owners of the other menu", *busy.owners, 1)
+	}
+	if err := tray.SetMenu(closed); !errors.Is(err, muda.ErrClosed) {
+		t.Errorf("a closed menu: %v", err)
+	}
+	works("m")
+
+	// A hidden tray icon takes it, as upstream, and cannot be shown before the menu is free.
+	*busy.err = muda.ErrBusy
+	must(t, tray.SetVisible(false))
+	must(t, tray.SetMenu(busy))
+	equal(t, "owners of the menu", *menu.owners, 1)
+	f.take()
+	if err := tray.SetVisible(true); !errors.Is(err, muda.ErrBusy) {
+		t.Errorf("SetVisible = %v", err)
+	}
+	f.expect()
+	equal(t, "status item", statusItem(t, tray), 0)
+	*busy.err = nil
+	must(t, tray.SetVisible(true))
+	f.take()
+	must(t, tray.ShowMenu())
+	f.expect("item2 button", "item2 setMenu: busy", "button2 performClick: nil", "item2 setMenu: nil")
+
+	must(t, tray.SetMenu(nil)) // this one takes the menu away
+	equal(t, "owners of the other menu", *busy.owners, 1)
 	f.take()
 	must(t, tray.ShowMenu())
 	f.expect()
-	must(t, tray.SetMenu(menu))
-	must(t, tray.ShowMenu())
-	f.expect("item1 button", "item1 setMenu: m", "button1 performClick: nil", "item1 setMenu: nil")
-	equal(t, "owners", *menu.owners, 2)
-	must(t, tray.SetMenu(closed)) // as nil
-	equal(t, "owners", *menu.owners, 1)
-	must(t, tray.ShowMenu())
-	f.expect()
 	menu.Close()
+	busy.Close()
 	tray.Close()
+}
+
+// TestStrings: the caller can use the variables again. Nil and an empty string stay different.
+func TestStrings(t *testing.T) {
+	f := newFake(t)
+	shown := func(tray *trayicon.TrayIcon) (out []string) {
+		t.Helper()
+		must(t, tray.SetVisible(false))
+		f.take()
+		must(t, tray.SetVisible(true))
+		for _, call := range f.take() {
+			if _, text, ok := strings.Cut(call, " setTitle: "); ok {
+				out = append(out, "title "+text)
+			}
+			if _, text, ok := strings.Cut(call, " setToolTip: "); ok {
+				out = append(out, "tooltip "+text)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	title, tooltip := "a", "b"
+	tray, err := trayicon.NewTrayIcon(f.b, trayicon.TrayIconAttributes{Title: &title, Tooltip: &tooltip})
+	must(t, err)
+	title, tooltip = "changed", "changed"
+	equal(t, "created", fmt.Sprint(shown(tray)), `[title "a" tooltip "b"]`)
+	title, tooltip = "c", "d"
+	must(t, tray.SetTitle(&title))
+	must(t, tray.SetTooltip(&tooltip))
+	title, tooltip = "changed", "changed"
+	equal(t, "set", fmt.Sprint(shown(tray)), `[title "c" tooltip "d"]`)
+	must(t, tray.SetTitle(ptr("")))
+	must(t, tray.SetTooltip(ptr("")))
+	equal(t, "empty", fmt.Sprint(shown(tray)), `[title "" tooltip ""]`)
+	must(t, tray.SetTooltip(nil))
+	equal(t, "nil", fmt.Sprint(shown(tray)), `[title "" tooltip nil]`)
+	tray.Close()
+}
+
+// TestStatusItem: what NSStatusItem returns is an owner. It outlives the tray icon.
+func TestStatusItem(t *testing.T) {
+	f := newFake(t)
+	tray := newTray(t, f, nil, nil)
+	first, err := NSStatusItem(tray)
+	must(t, err)
+	second, err := NSStatusItem(tray)
+	must(t, err)
+	item := id(first.Pointer())
+	equal(t, "same item", second.Pointer(), first.Pointer())
+	must(t, tray.SetVisible(false))
+	if none, err := NSStatusItem(tray); none != nil || err != nil {
+		t.Errorf("hidden: %v, %v", none, err)
+	}
+	tray.Close()
+	if none, err := NSStatusItem(tray); none != nil || !errors.Is(err, trayicon.ErrClosed) {
+		t.Errorf("closed: %v, %v", none, err)
+	}
+	first.Close()
+	first.Close() // once
+	equal(t, "pointer after Close", first.Pointer(), 0)
+	equal(t, "references", f.objects[item].refs, 1)
+	f.elsewhere(second.Close)
+	equal(t, "references", f.objects[item].refs, 1)
+	f.runQueue()
+	if f.objects[item] != nil {
+		t.Error("the status item is still there")
+	}
+	(*StatusItem)(nil).Close()
+
+	other := &foreignBackend{f.b}
+	foreign, err := trayicon.NewTrayIcon(other, trayicon.TrayIconAttributes{})
+	must(t, err)
+	if item, err := NSStatusItem(foreign); item != nil || !errors.Is(err, errOtherTray) {
+		t.Errorf("another backend: %v, %v", item, err)
+	}
+	foreign.Close()
+}
+
+// foreignBackend makes tray icons that are not a *TrayIcon.
+type foreignBackend struct{ trayicon.PlatformBackend }
+
+func (b *foreignBackend) NewTrayIcon(id trayicon.TrayIconId, attrs trayicon.TrayIconAttributes) (trayicon.PlatformTrayIcon, error) {
+	tray, err := b.PlatformBackend.NewTrayIcon(id, attrs)
+	return struct{ trayicon.PlatformTrayIcon }{tray}, err
+}
+
+// TestCloseElsewhere: the last Close on another thread leaves everything to the main thread.
+func TestCloseElsewhere(t *testing.T) {
+	f := newFake(t)
+	menu, icon := f.menu("m"), newIcon(t, f.b, 2, 2)
+	tray := newTray(t, f, menu, icon)
+	menu.Close()
+	icon.Close()
+	clone := tray.Clone()
+	f.take()
+	f.elsewhere(tray.Close)
+	equal(t, "queue", len(f.queue), 0) // not the last one
+	f.elsewhere(func() {
+		if err := clone.SetTitle(ptr("x")); !errors.Is(err, trayicon.ErrNotMainThread) {
+			t.Errorf("SetTitle = %v", err)
+		}
+		if item, err := NSStatusItem(clone); item != nil || !errors.Is(err, trayicon.ErrNotMainThread) {
+			t.Errorf("NSStatusItem = %v, %v", item, err)
+		}
+		clone.Close()
+		clone.Close()
+	})
+	f.expect() // nothing was called
+	equal(t, "queue", len(f.queue), 1)
+	equal(t, "owners of the menu", *menu.owners, 1)
+	f.runQueue()
+	equal(t, "owners of the menu", *menu.owners, 0)
+}
+
+// TestTemplateWithoutButton: the flag counts when the tray icon is shown again.
+func TestTemplateWithoutButton(t *testing.T) {
+	f := newFake(t)
+	tray := newTray(t, f, nil, newIcon(t, f.b, 2, 2))
+	f.noButton = true
+	must(t, tray.SetIconAsTemplate(true))
+	f.noButton = false
+	must(t, tray.SetVisible(false))
+	f.take()
+	must(t, tray.SetVisible(true))
+	if log := strings.Join(f.take(), "\n"); !strings.Contains(log, "setTemplate: true") {
+		t.Errorf("shown again: %s", log)
+	}
+	tray.Close()
+}
+
+// TestMenuOfStatusItem: the status item owns its menu while that is open, so closing everything else inside
+// does not free it.
+func TestMenuOfStatusItem(t *testing.T) {
+	f := newFake(t)
+	menu := f.menu("m")
+	tray := newTray(t, f, menu, nil)
+	menu.Close()
+	f.open = func() {
+		equal(t, "references while it is open", f.objects[menu.native].refs, 4) // package muda, the view, popUp, the status item
+		tray.Close()
+	}
+	must(t, tray.ShowMenu())
+	if f.objects[menu.native] != nil {
+		t.Error("the menu is still there")
+	}
 }
 
 // TestOwners: the tray icon has its own icon and menu, and its caller can close theirs.
@@ -384,7 +567,7 @@ func TestInterruptedAnywhere(t *testing.T) {
 		}
 		f.during = nil
 		// It works afterwards, and what is there is what it knows.
-		if item := NSStatusItem(z.tray); item != 0 {
+		if item := statusItem(t, z.tray); item != 0 {
 			equal(t, "targets", len(f.b.targets), 1)
 			equal(t, "views", len(f.objects[f.objects[id(item)].button].views), 1)
 			equal(t, "open menu", f.objects[id(item)].menu, 0)

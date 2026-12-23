@@ -9,7 +9,7 @@ package macos
 
 import (
 	"errors"
-	"log/slog"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/muda"
 	mudamacos "github.com/choism4/gouri/internal/port/muda/platform_impl/macos"
@@ -20,6 +20,7 @@ var (
 	errNoButton  = errors.New("the status bar gave no item with a button")
 	errBadImage  = errors.New("AppKit does not accept the image of the icon")
 	errOtherIcon = errors.New("the icon does not belong to the macOS backend")
+	errOtherTray = errors.New("the tray icon does not belong to the macOS backend")
 )
 
 // Backend is a trayicon.PlatformBackend. It is used on the main thread only.
@@ -28,12 +29,13 @@ type Backend struct {
 	// targets is the instance variable of each live TaoTrayTarget.
 	targets map[id]*trayTarget
 	// nsMenu is ContextMenu::ns_menu.
-	nsMenu func(muda.ContextMenu) uintptr
+	nsMenu func(muda.ContextMenu) (uintptr, error)
 }
 
 var (
 	_ trayicon.PlatformBackend  = (*Backend)(nil)
 	_ trayicon.PlatformTrayIcon = (*TrayIcon)(nil)
+	_ trayicon.ThreadChecker    = (*TrayIcon)(nil)
 )
 
 func newBackend(kit appKit) *Backend {
@@ -65,12 +67,31 @@ func (b *Backend) NewTrayIcon(trayID trayicon.TrayIconId, attrs trayicon.TrayIco
 	}
 	t := &TrayIcon{b: b, id: trayID, attrs: attrs}
 	t.attrs.Icon, t.attrs.Menu = icon, menu
+	t.attrs.Tooltip, t.attrs.Title = ownString(attrs.Tooltip), ownString(attrs.Title)
 	b.kit.pool(func() { err = t.create() })
 	if err != nil {
 		t.closeAttrs()
 		return nil, err
 	}
 	return t, nil
+}
+
+// CheckThread is trayicon.ThreadChecker.
+func (t *TrayIcon) CheckThread() error {
+	if !t.b.kit.isMainThread() {
+		return trayicon.ErrNotMainThread
+	}
+	return nil
+}
+
+// ownString returns a copy of what the caller may change later. Nil is no string, which is not the same as
+// an empty one.
+func ownString(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	copied := *s
+	return &copied
 }
 
 // own returns another owner of icon.
@@ -118,6 +139,10 @@ const (
 
 func (t *TrayIcon) create() error {
 	kit := t.b.kit
+	menu, err := t.b.menuOf(t.attrs.Menu) // first, so that there is nothing to undo
+	if err != nil {
+		return err
+	}
 	nsStatusItem := kit.send(t.b.systemStatusBar(), "statusItemWithLength:", variableStatusItemLength)
 	kit.retain(nsStatusItem)
 
@@ -131,7 +156,7 @@ func (t *TrayIcon) create() error {
 
 	button := kit.send(nsStatusItem, "button")
 	frame := kit.sendRect(button, "frame")
-	trayTarget := t.b.newTrayTarget(t.id.Value, t.menuOf(t.attrs.Menu), nsStatusItem,
+	trayTarget := t.b.newTrayTarget(t.id.Value, menu, nsStatusItem,
 		t.attrs.MenuOnLeftClick, t.attrs.MenuOnRightClick, frame)
 	kit.send(trayTarget, "setWantsLayer:", true)
 	kit.send(button, "addSubview:", trayTarget)
@@ -140,16 +165,14 @@ func (t *TrayIcon) create() error {
 	return nil
 }
 
-// menuOf returns the NSMenu of menu, 0 for nil. In a menu that is just being changed upstream panics.
-func (t *TrayIcon) menuOf(menu muda.ContextMenu) id {
+// menuOf returns the NSMenu of menu, 0 for nil. It is muda.ErrBusy where upstream panics: menu is open as a
+// context menu, or is being changed.
+func (b *Backend) menuOf(menu muda.ContextMenu) (id, error) {
 	if menu == nil {
-		return 0
+		return 0, nil
 	}
-	nsMenu := id(t.b.nsMenu(menu))
-	if nsMenu == 0 {
-		slog.Error("trayicon: the menu of a tray icon has no NSMenu, or is being changed")
-	}
-	return nsMenu
+	nsMenu, err := b.nsMenu(menu)
+	return id(nsMenu), err
 }
 
 func (t *TrayIcon) visible() bool { return t.nsStatusItem != 0 }
@@ -203,16 +226,27 @@ func (t *TrayIcon) setIcon(icon *trayicon.Icon, isTemplate bool) error {
 	return nil
 }
 
-// SetMenu sets or removes the menu. One that is open stays open. A menu that is closed is as nil.
-func (t *TrayIcon) SetMenu(menu muda.ContextMenu) {
-	menu = ownMenu(menu)
+// SetMenu sets or removes the menu. One that is open stays open. If it fails, the tray icon keeps the menu
+// it has: with muda.ErrClosed for a closed menu, and with muda.ErrBusy for one that is open somewhere else or
+// being changed. While the tray icon is hidden, a busy menu is no error, as upstream; SetVisible needs it then.
+func (t *TrayIcon) SetMenu(menu muda.ContextMenu) error {
+	owned := ownMenu(menu)
+	if owned == nil && menu != nil {
+		return muda.ErrClosed
+	}
 	if t.visible() {
-		t.b.kit.pool(func() { t.b.targets[t.trayTarget].setMenu(t.b.kit, t.menuOf(menu)) })
+		nsMenu, err := t.b.menuOf(owned)
+		if err != nil {
+			owned.Close()
+			return err
+		}
+		t.b.kit.pool(func() { t.b.targets[t.trayTarget].setMenu(t.b.kit, nsMenu) })
 	}
 	if t.attrs.Menu != nil {
 		t.attrs.Menu.Close()
 	}
-	t.attrs.Menu = menu
+	t.attrs.Menu = owned
+	return nil
 }
 
 // SetTooltip sets or removes the tooltip. It always succeeds.
@@ -223,7 +257,7 @@ func (t *TrayIcon) SetTooltip(tooltip *string) error {
 			t.b.updateDimensions(t.trayTarget)
 		})
 	}
-	t.attrs.Tooltip = tooltip
+	t.attrs.Tooltip = ownString(tooltip)
 	return nil
 }
 
@@ -245,7 +279,7 @@ func (t *TrayIcon) SetTitle(title *string) {
 			t.b.updateDimensions(t.trayTarget)
 		})
 	}
-	t.attrs.Title = title
+	t.attrs.Title = ownString(title)
 }
 
 func (b *Backend) setTitleInner(nsStatusItem id, title *string) {
@@ -258,7 +292,9 @@ func (b *Backend) setTitleInner(nsStatusItem id, title *string) {
 	}
 }
 
-// SetVisible shows the tray icon, as a new status item, or removes the status item.
+// SetVisible shows the tray icon, as a new status item, or removes the status item. If showing fails, the
+// tray icon stays hidden and keeps its icon and menu, so it can be tried again: a menu that was busy may be
+// free then. An icon that was set while it was hidden is made into an image only now, as upstream.
 func (t *TrayIcon) SetVisible(visible bool) (err error) {
 	if !visible {
 		t.remove()
@@ -354,21 +390,63 @@ func (t *TrayIcon) Rect() (rect trayicon.Rect, ok bool) {
 	return rect, ok
 }
 
-// NSStatusItem is TrayIcon::ns_status_item, or 0 if the tray icon is hidden or closed. The pointer is
-// valid until it is hidden or closed; retain it to keep it longer.
-func NSStatusItem(tray *trayicon.TrayIcon) (nsStatusItem uintptr) {
-	_ = tray.WithPlatform(func(p trayicon.PlatformTrayIcon) {
-		if t, ok := p.(*TrayIcon); ok {
-			nsStatusItem = uintptr(t.nsStatusItem)
-		}
-	})
-	return nsStatusItem
+// StatusItem is the Retained<NSStatusItem> that TrayIcon::ns_status_item returns: an owner of the native
+// status item. The item stays valid until Close, also when the tray icon is hidden or closed before.
+type StatusItem struct {
+	b        *Backend
+	ptr      id
+	released atomic.Bool
 }
 
-// Close is Drop.
+// NSStatusItem is TrayIcon::ns_status_item. It returns nil if the tray icon is hidden, and otherwise an owner
+// that the caller has to close. It is ErrNotMainThread off the main thread.
+func NSStatusItem(tray *trayicon.TrayIcon) (item *StatusItem, err error) {
+	refused := tray.WithPlatform(func(p trayicon.PlatformTrayIcon) {
+		t, ok := p.(*TrayIcon)
+		if !ok {
+			err = errOtherTray
+			return
+		}
+		if t.visible() {
+			t.b.kit.retain(t.nsStatusItem)
+			item = &StatusItem{b: t.b, ptr: t.nsStatusItem}
+		}
+	})
+	return item, errors.Join(refused, err)
+}
+
+// Pointer returns the NSStatusItem, or 0 after Close.
+func (s *StatusItem) Pointer() uintptr {
+	if s == nil || s.released.Load() {
+		return 0
+	}
+	return uintptr(s.ptr)
+}
+
+// Close releases the status item, once. Off the main thread it leaves that to the main thread.
+func (s *StatusItem) Close() {
+	if s != nil && !s.released.Swap(true) {
+		s.b.onMainThread(func() { s.b.kit.pool(func() { s.b.kit.release(s.ptr) }) })
+	}
+}
+
+// onMainThread calls fn at once on the main thread, and otherwise leaves it to the main thread, which runs it
+// when its event loop comes to it.
+func (b *Backend) onMainThread(fn func()) {
+	if b.kit.isMainThread() {
+		fn()
+		return
+	}
+	b.kit.dispatchMain(fn)
+}
+
+// Close is Drop. The last owner can be closed on any thread, because nobody could release the status item
+// after an error here. Off the main thread it goes a little later.
 func (t *TrayIcon) Close() {
-	t.remove()
-	t.closeAttrs()
+	t.b.onMainThread(func() {
+		t.remove()
+		t.closeAttrs()
+	})
 }
 
 // setIconForNSStatusItemButton is set_icon_for_ns_status_item_button. If it fails, the button keeps its

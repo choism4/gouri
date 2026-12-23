@@ -6,6 +6,7 @@ package macos
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -33,9 +34,9 @@ func onMenuEvent(t *testing.T, fn func(id string)) {
 // removeAt does not keep the item that RemoveAt returns.
 func removeAt(t *testing.T, menu container, position int) {
 	t.Helper()
-	removed, ok := menu.RemoveAt(position)
-	if !ok {
-		t.Fatalf("no item at %d", position)
+	removed, err := menu.RemoveAt(position)
+	if removed == nil || err != nil {
+		t.Fatalf("no item at %d: %v", position, err)
 	}
 	removed.Close()
 }
@@ -265,94 +266,70 @@ func TestAttachedWhileChildrenChange(t *testing.T) {
 	m.Close()
 }
 
-// TestRemovedWhileAttaching: code that runs while an instance is made or added takes items away. Whatever
-// it does, the native menus have what the lists have in the end.
+// TestRemovedWhileAttaching: code that runs while an instance is made or added wants to take items away.
+// Upstream panics. Here it gets ErrBusy, and the operation goes on as if nothing had been tried. Only Close
+// is not refused, because it is a drop: the native side goes with its last owner in the middle of the call.
 func TestRemovedWhileAttaching(t *testing.T) {
-	trigger := func(f *fakeAppKit, call string, fn func()) {
-		f.during = func(got string) {
-			if got == call {
+	type parts struct {
+		f       *fakeAppKit
+		m, n    *muda.Menu
+		s       *muda.Submenu
+		a, b, c *muda.MenuItem
+	}
+	for name, test := range map[string]struct {
+		do     func(p parts) error // during each native call of it
+		nested func(p parts) error
+		busy   bool
+		menu   string // m in the end
+	}{
+		"child of the attached submenu": {
+			func(p parts) error { return p.m.Append(p.s) }, func(p parts) error { return p.s.Remove(p.a) }, true, "S [a b] S [a b]"},
+		"the submenu that gets a child": {
+			func(p parts) error { return p.s.Append(p.c) }, func(p parts) error { return p.m.Remove(p.s) }, true, "S [a b c]"},
+		"the submenu that gets a child, by position": {
+			func(p parts) error { return p.s.Append(p.c) }, func(p parts) error { return removeFirst(p.m) }, true, "S [a b c]"},
+		"the submenu that loses a child": {
+			func(p parts) error { return p.s.Remove(p.a) }, func(p parts) error { return p.m.Remove(p.s) }, true, "S [b]"},
+		"another menu of the submenu": {
+			func(p parts) error { return p.s.Append(p.c) }, func(p parts) error { p.n.Close(); return nil }, false, "S [a b c]"},
+		"another menu of the item": {
+			func(p parts) error { p.b.SetText("x"); return nil }, func(p parts) error { p.n.Close(); return nil }, false, "S [a x]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for at := 1; ; at++ {
+				f := newFake(t)
+				p := parts{f, newMenu(f), newMenu(f), submenu(f, "S"), item(f, "a"), item(f, "b"), item(f, "c")}
+				for _, err := range []error{p.s.Append(p.a), p.s.Append(p.b), p.n.Append(p.s), p.n.Append(p.b), p.m.Append(p.s)} {
+					must(t, err)
+				}
+				steps := 0
+				f.during = func(string) {
+					if steps++; steps == at {
+						if err := test.nested(p); errors.Is(err, muda.ErrBusy) != test.busy {
+							t.Errorf("at step %d: error %v", at, err)
+						}
+					}
+				}
+				must(t, test.do(p))
 				f.during = nil
-				fn()
+				equal(t, fmt.Sprintf("menu, step %d", at), f.show(native(p.m)), test.menu)
+				must(t, p.m.Append(p.c)) // not busy any more
+				must(t, p.m.Remove(p.c))
+				for _, c := range []interface{ Close() }{p.m, p.n, p.s, p.a, p.b, p.c} {
+					c.Close()
+				}
+				if steps < at { // all of them had their turn
+					if at < 3 {
+						t.Errorf("only %d steps", steps)
+					}
+					return
+				}
 			}
-		}
-	}
-	setup := func(t *testing.T) (*fakeAppKit, *muda.Menu, *muda.Submenu, *muda.MenuItem, *muda.MenuItem) {
-		f := newFake(t)
-		m, s, a, b := newMenu(f), submenu(f, "S"), item(f, "a"), item(f, "b")
-		must(t, s.Append(a))
-		must(t, s.Append(b))
-		return f, m, s, a, b
-	}
-	finish := func(t *testing.T, f *fakeAppKit, closers ...interface{ Close() }) {
-		if f.during != nil {
-			t.Error("the call never came")
-		}
-		for _, c := range closers {
-			c.Close()
-		}
-	}
-	for _, call := range []string{"item3 setTitle", "menu3 addItem: item4", "menu3 addItem: item5", "menu3 setDelegate: delegate3"} {
-		t.Run("child during "+call, func(t *testing.T) {
-			f, m, s, a, b := setup(t)
-			if call == "item3 setTitle" {
-				call = `menu3 setTitle: "S"`
-			}
-			trigger(f, call, func() { must(t, s.Remove(a)) })
-			must(t, m.Append(s))
-			equal(t, "menu", f.show(native(m)), "S [b]")
-			equal(t, "context menu", f.show(native(s)), "b")
-			must(t, m.Append(s)) // nothing is removed again
-			equal(t, "menu", f.show(native(m)), "S [b] S [b]")
-			finish(t, f, m, s, a, b)
 		})
 	}
-	t.Run("all children", func(t *testing.T) {
-		f, m, s, a, b := setup(t)
-		trigger(f, "menu3 addItem: item4", func() { must(t, s.Remove(a)); must(t, s.Remove(b)) })
-		must(t, m.Append(s))
-		equal(t, "menu", f.show(native(m)), "S []")
-		finish(t, f, m, s, a, b)
-	})
-	t.Run("the menu of the submenu", func(t *testing.T) {
-		f, m, s, a, b := setup(t)
-		must(t, m.Append(s))
-		c := item(f, "c")
-		// c goes into the menu in m, then into the context menu. m loses s in the first of these.
-		trigger(f, "menu3 addItem: item6", func() { must(t, m.Remove(s)) })
-		must(t, s.Append(c))
-		equal(t, "menu", f.show(native(m)), "")
-		equal(t, "context menu", f.show(native(s)), "a b c")
-		f.take()
-		c.SetEnabled(true)
-		equal(t, "instances of c", len(f.take()), 1)
-		finish(t, f, m, s, a, b, c)
-	})
-	t.Run("the menu before the item is in it", func(t *testing.T) {
-		f, m, s, a, b := setup(t)
-		must(t, m.Append(s))
-		c := item(f, "c")
-		trigger(f, "item6 setEnabled: true", func() { must(t, m.Remove(s)) })
-		must(t, s.Append(c))
-		equal(t, "context menu", f.show(native(s)), "a b c")
-		f.take()
-		c.SetEnabled(true)
-		equal(t, "instances of c", len(f.take()), 1)
-		finish(t, f, m, s, a, b, c)
-	})
-	t.Run("the next menu of the submenu", func(t *testing.T) {
-		f, m, s, a, b := setup(t)
-		must(t, m.Append(s))
-		must(t, m.Append(s))
-		c := item(f, "c")
-		trigger(f, "menu3 addItem: item9", func() { removeAt(t, m, 1) })
-		must(t, s.Append(c))
-		equal(t, "menu", f.show(native(m)), "S [a b c]")
-		equal(t, "context menu", f.show(native(s)), "a b c")
-		finish(t, f, m, s, a, b, c)
-	})
 }
 
-// TestSetterWhileInstanceGoes: a notification of setTitle: removes the item from a menu that the setter
+// TestSetterWhileInstanceGoes: a notification of setTitle: closes the menus of the item that the setter
 // has not come to yet.
 func TestSetterWhileInstanceGoes(t *testing.T) {
 	f := newFake(t)
@@ -360,20 +337,21 @@ func TestSetterWhileInstanceGoes(t *testing.T) {
 	must(t, s.Append(a))
 	must(t, u.Append(a))
 	f.take()
+	calls := 0
 	f.during = func(call string) {
-		if call == `item1 setTitle: "x"` {
-			must(t, s.Remove(a))
-			must(t, u.Remove(a))
+		if strings.HasSuffix(call, `setTitle: "x"`) {
+			calls++
+			s.Close()
+			u.Close()
 		}
 	}
-	a.SetText("x")
+	must(t, a.SetText("x"))
 	equal(t, "text", a.Text(), "x")
-	a.SetText("nothing native left")
+	equal(t, "calls", calls, 2) // the second one goes to an instance that each holds
+	must(t, a.SetText("nothing native left"))
 	equal(t, "text", a.Text(), "nothing native left")
 	f.during = nil
 	a.Close()
-	s.Close()
-	u.Close()
 }
 
 func TestContextMenus(t *testing.T) {
@@ -422,7 +400,7 @@ func TestContextMenus(t *testing.T) {
 	must(t, m.Append(a))
 	must(t, m.Append(s))
 	receivedIDs()
-	open := id(NSMenu(m))
+	open := native(m)
 	f.tracking = func() bool {
 		tracking := f.tracking
 		f.tracking = func() bool { t.Error("the menu opened twice"); return true }
@@ -433,11 +411,13 @@ func TestContextMenus(t *testing.T) {
 				t.Errorf("error %v while the menu is open", err)
 			}
 		}
-		if _, ok := m.RemoveAt(0); ok {
-			t.Error("removed an item of an open menu")
+		if removed, err := m.RemoveAt(0); removed != nil || !errors.Is(err, muda.ErrBusy) {
+			t.Errorf("RemoveAt of an open menu = %v, %v", removed, err)
 		}
-		equal(t, "NSMenu of an open menu", NSMenu(m), 0)
-		if NSMenu(s) == 0 {
+		if nsMenu, err := NSMenu(m); nsMenu != 0 || !errors.Is(err, muda.ErrBusy) {
+			t.Errorf("NSMenu of an open menu = %d, %v", nsMenu, err)
+		}
+		if native(s) == 0 {
 			t.Error("a submenu of an open menu has no NSMenu")
 		}
 		equal(t, "menu", f.show(open), "a S [a]")
@@ -460,8 +440,10 @@ func TestContextMenus(t *testing.T) {
 	if selected, err := ShowContextMenuForNSView(m, uintptr(view), nil); selected || !errors.Is(err, muda.ErrClosed) {
 		t.Errorf("error %v", err)
 	}
-	if NSMenu(m) != 0 || NSMenu(s) != 0 {
-		t.Error("a closed menu has an NSMenu")
+	for _, closed := range []muda.ContextMenu{m, s} {
+		if nsMenu, err := NSMenu(closed); nsMenu != 0 || !errors.Is(err, muda.ErrClosed) {
+			t.Errorf("NSMenu of a closed menu = %d, %v", nsMenu, err)
+		}
 	}
 }
 

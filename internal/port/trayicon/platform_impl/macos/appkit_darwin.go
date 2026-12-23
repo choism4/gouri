@@ -78,11 +78,12 @@ func registerClass(b *Backend) error {
 
 type realAppKit struct{}
 
-func (realAppKit) isMainThread() bool   { return objc.IsMainThread() }
-func (realAppKit) pool(fn func())       { objc.AutoreleasePool(fn) }
-func (realAppKit) class(name string) id { return id(objc.Class(name)) }
-func (realAppKit) retain(o id)          { objc.Retain(pureobjc.ID(o)) }
-func (realAppKit) release(o id)         { objc.Release(pureobjc.ID(o)) }
+func (realAppKit) isMainThread() bool     { return objc.IsMainThread() }
+func (realAppKit) dispatchMain(fn func()) { objc.DispatchMainAsync(fn) }
+func (realAppKit) pool(fn func())         { objc.AutoreleasePool(fn) }
+func (realAppKit) class(name string) id   { return id(objc.Class(name)) }
+func (realAppKit) retain(o id)            { objc.Retain(pureobjc.ID(o)) }
+func (realAppKit) release(o id)           { objc.Release(pureobjc.ID(o)) }
 
 func (realAppKit) superUpdateTrackingAreas(view id) {
 	objc.SendSuperVoid(pureobjc.ID(view), objc.Class("NSView"), objc.Sel("updateTrackingAreas"))

@@ -15,7 +15,7 @@
 //	--------------------  ------------------  --------------------------------  ------------------------------
 //	NSStatusItem          create              TrayIcon.nsStatusItem             SetVisible(false), Close
 //	                                          trayTarget.statusItem             dealloc of the TaoTrayTarget
-//	                                          NSStatusBar                       removeStatusItem:
+//	                                          each StatusItem                   its Close
 //	TaoTrayTarget, view   create              TrayIcon.trayTarget               SetVisible(false), Close
 //	                                          the button, its superview         removeFromSuperview
 //	trayTarget, Go        create              Backend.targets                   dealloc of the TaoTrayTarget
@@ -29,6 +29,11 @@
 //	button, window,       AppKit              nobody                            not at all; held where code of
 //	strings                                                                     the application can run
 //
+// The status bar does not own the status item: it shows it for as long as somebody else does. So when
+// creating fails, releasing the item is enough to take it away.
+//
+// The strings of the attributes are copies: what the caller does with its pointers later changes nothing.
+//
 // The status item owns its button, the button owns the view, and the view owns the status item. Upstream
 // has the same cycle. Taking the view out of the button breaks it.
 //
@@ -36,7 +41,9 @@
 //
 // # Threads
 //
-// Everything belongs to the main thread. Creating a tray icon elsewhere is trayicon.ErrNotMainThread.
+// Everything belongs to the main thread. Elsewhere every call is refused with trayicon.ErrNotMainThread and
+// does nothing. Only the last Close is not, because there would be nobody left to try again: it leaves the
+// release to the main thread. The same holds for StatusItem.Close.
 //
 // # Reentrancy
 //
@@ -69,6 +76,8 @@ type (
 // it is freed by a later call: retain what is used after a call that can run other code.
 type appKit interface {
 	isMainThread() bool
+	// dispatchMain runs fn on the main thread later. It may be called on any thread, outside of a pool.
+	dispatchMain(fn func())
 	// pool runs fn in an autorelease pool.
 	pool(fn func())
 

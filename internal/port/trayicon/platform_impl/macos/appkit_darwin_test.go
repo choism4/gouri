@@ -243,7 +243,7 @@ func newLive(t testing.TB, b *Backend) *live {
 			if tray == nil {
 				return "closed", true
 			}
-			item := id(NSStatusItem(tray))
+			item := statusItem(l.t, tray)
 			if item == 0 {
 				return "hidden", true
 			}
@@ -308,8 +308,8 @@ func (l *live) look() {
 					l.opened()
 				}
 				for _, m := range l.menus {
-					if nsMenu := id(mudamacos.NSMenu(m)); nsMenu != 0 {
-						l.kit.send(nsMenu, "cancelTracking")
+					if nsMenu, err := mudamacos.NSMenu(m); err == nil {
+						l.kit.send(id(nsMenu), "cancelTracking")
 					}
 				}
 			})
@@ -332,7 +332,7 @@ func (l *live) read() any {
 	is := func(o id, s sel) bool { return pureobjc.Send[bool](pureobjc.ID(o), objc.Sel(string(s))) }
 	for _, name := range slices.Sorted(maps.Keys(l.trays)) {
 		tray := l.trays[name]
-		item := id(NSStatusItem(tray))
+		item := statusItem(l.t, tray)
 		if item == 0 {
 			out = append(out, []any{name, "hidden"})
 			continue
@@ -356,7 +356,7 @@ func (l *live) read() any {
 			hit = className(id(o))
 		}
 		var rect any
-		if r, ok := tray.Rect(); ok {
+		if r, ok, err := tray.Rect(); ok && err == nil {
 			rect = r
 		}
 		frame := l.kit.sendRect(button, "frame")
