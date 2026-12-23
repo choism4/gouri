@@ -43,6 +43,10 @@ jobs:
           go build -o runtime-window.exe .
           cargo build --locked --manifest-path probe/Cargo.toml
           mkdir tauri gouri
+      - name: Read both Win32 icon slots and activate the taskbar
+        env:
+          GOURI_GUI_TESTS: "1"
+        run: go test -count=1 -run '^TestNativeWinIcons$' ../../../internal/port/tao/platform_impl/windows
       - name: Record both three times, in turns
         env:
           GOURI_GUI_TESTS: "1"
@@ -55,7 +59,20 @@ jobs:
           exit $failed
       - name: Compare
         if: always()
-        run: ./runtime-window.exe compare tauri gouri
+        run: |
+          ./runtime-window.exe compare tauri gouri
+          python - <<'PY'
+          import json, pathlib
+          for side in ("tauri", "gouri"):
+              for run in range(1, 4):
+                  trace = json.loads(pathlib.Path(side, f"{run}.json").read_text())
+                  facts = next(s["facts"] for s in trace["steps"] if s["name"] == "Windows graphics")
+                  for key in ("small", "replaced", "overlay accepted", "progress accepted"):
+                      if facts[key] is not True:
+                          raise SystemExit((side, run, key, facts))
+                  if facts["pixel"] != 0x332211:
+                      raise SystemExit((side, run, "background", facts))
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
