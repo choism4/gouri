@@ -176,7 +176,9 @@ mod probe {
                 "close" => w.destroy().unwrap(),
                 _ => panic!("unknown step {step}"),
             }
-            sleep(if verb == "fullscreen" || arg.contains("fullscreen") { SETTLE_FULLSCREEN } else { SETTLE });
+            // The Dock animation of a slow machine takes longer than SETTLE.
+            let slow = verb == "fullscreen" || arg.contains("fullscreen") || name.starts_with("minimize");
+            sleep(if slow { SETTLE_FULLSCREEN } else { SETTLE });
             println!("{name} | {step} | {}", state(app, &w, ns, &mut first));
         }
         let _ = w.destroy();

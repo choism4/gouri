@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+85	macos,windows,linux,ios,android	impl	<EmbeddedAssetsInput as From<PathBuf>>	854239cc588e	not-applicable	read			Go uses EmbeddedAssetsInput slice type directly instead of Rust From trait impl
+86	macos,windows,linux,ios,android	method	<EmbeddedAssetsInput as From<PathBuf>>::from	7f57a1ce7490	not-applicable	read			Go uses EmbeddedAssetsInput slice type directly instead of Rust From trait impl
+91	macos,windows,linux,ios,android	impl	<EmbeddedAssetsInput as From<Vec<PathBuf>>>	783ef6503754	not-applicable	read			Go uses EmbeddedAssetsInput slice type directly instead of Rust From trait impl
+92	macos,windows,linux,ios,android	method	<EmbeddedAssetsInput as From<Vec<PathBuf>>>::from	54deb360fdbe	not-applicable	read			Go uses EmbeddedAssetsInput slice type directly instead of Rust From trait impl
+105	macos,windows,linux,ios,android	method	RawEmbeddedAssets::new	bd03ccca50af	translated	unit		internal/port/tauricodegen/embedded_assets.go#collectRawEmbeddedAssets	not called by runtime yet
+171	macos,windows,linux,ios,android	method	CspHashes::add_if_applicable	fa4e33801dfd	translated	unit		internal/port/tauricodegen/embedded_assets.go#CspHashes.AddIfApplicable	not called by runtime yet
+215	macos,windows,linux,ios,android	method	AssetOptions::new	a0e3278d2eed	translated	unit		internal/port/tauricodegen/embedded_assets.go#NewAssetOptions	not called by runtime yet
+228	macos,windows,linux,ios,android	method	AssetOptions::with_csp	7b5aa9a3106c	translated	unit		internal/port/tauricodegen/embedded_assets.go#AssetOptions.WithCSP	not called by runtime yet
+235	macos,windows,linux,ios,android	method	AssetOptions::freeze_prototype	82406cd1c594	translated	unit		internal/port/tauricodegen/embedded_assets.go#AssetOptions.WithFreezePrototype	not called by runtime yet
+241	macos,windows,linux,ios,android	method	AssetOptions::dangerous_disable_asset_csp_modification	1c1ab9e957a5	translated	unit		internal/port/tauricodegen/embedded_assets.go#AssetOptions.WithDangerousDisableAssetCSPModification	not called by runtime yet
+254	macos,windows,linux,ios,android	method	EmbeddedAssets::new	1ee38901cf36	translated	unit		internal/port/tauricodegen/embedded_assets.go#NewEmbeddedAssets	not called by runtime yet
+290	macos,windows,linux,ios,android	method	EmbeddedAssets::compression_settings	a85227aabf64	missing	read			assets stay uncompressed for now; no pure-Go brotli encoder in go.mod
+306	macos,windows,linux,ios,android	method	EmbeddedAssets::compress_file	3e799a23b83c	translated	unit		internal/port/tauricodegen/embedded_assets.go#compressFile	not called by runtime yet
+394	macos,windows,linux,ios,android	impl	<EmbeddedAssets as ToTokens>	75569e95e3fe	translated	unit		internal/port/tauricodegen/embedded_assets.go#EmbeddedAssets.EmitGo	not called by runtime yet; emits deterministic Go //go:embed source instead of Rust TokenStream
+395	macos,windows,linux,ios,android	method	<EmbeddedAssets as ToTokens>::to_tokens	8b9464137341	translated	unit		internal/port/tauricodegen/embedded_assets.go#EmbeddedAssets.EmitGo	not called by runtime yet; emits deterministic Go //go:embed source instead of Rust TokenStream
+446	macos,windows,linux,ios,android	fn	ensure_out_dir	91e169648d4c	translated	unit		internal/port/tauricodegen/embedded_assets.go#ensureOutDir	not called by runtime yet

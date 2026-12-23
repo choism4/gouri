@@ -1,0 +1,13 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+29	macos,windows,linux,ios,android	method	CachedIcon::new	98d8eff6d52d	translated	unit		internal/port/tauricodegen/image.go#NewCachedIcon	not called by runtime yet; returns error instead of panicking on decode failure
+41	macos,windows,linux,ios,android	method	CachedIcon::new_raw	bdecb8e97083	translated	unit		internal/port/tauricodegen/image.go#NewRawCachedIcon	not called by runtime yet
+51	macos,windows,linux,ios,android	method	CachedIcon::new_ico	c3b4e8f0bc27	translated	unit		internal/port/tauricodegen/image.go#NewICOCachedIcon	not called by runtime yet; returns error instead of panicking on parse/decode/empty ICO
+76	macos,windows,linux,ios,android	method	CachedIcon::new_png	59e341dd2599	translated	unit		internal/port/tauricodegen/image.go#NewPNGCachedIcon	not called by runtime yet; returns error instead of panicking on non-RGBA or corrupt PNG
+102	macos,windows,linux,ios,android	method	CachedIcon::open	c2640602cbec	translated	unit		internal/port/tauricodegen/image.go#openIcon	not called by runtime yet; returns error instead of panicking on read failure
+111	macos,windows,linux,ios,android	fn	largest_ico_entry	e0d7391123cd	translated	unit		internal/port/tauricodegen/image.go#largestICOEntry	not called by runtime yet
+118	macos,windows,linux,ios,android	impl	<CachedIcon as ToTokens>	69826cfac1eb	translated	unit		internal/port/tauricodegen/image.go#CachedIcon.EmitGo	not called by runtime yet; emits Go EmbeddedIcon expression instead of Rust TokenStream
+119	macos,windows,linux,ios,android	method	<CachedIcon as ToTokens>::to_tokens	f6c331277c8f	translated	unit		internal/port/tauricodegen/image.go#CachedIcon.EmitGo	not called by runtime yet; emits Go EmbeddedIcon expression instead of Rust TokenStream
+161	macos,windows,linux,ios,android	test	tests::picks_largest_entry_regardless_of_order	cfe8064cacee	translated	unit		internal/port/tauricodegen/tauricodegen_test.go#TestICOEdgeCasesAndErrors	not called by runtime yet
+177	macos,windows,linux,ios,android	test	tests::picks_deepest_entry_for_equal_sizes	c5a049c623c1	translated	unit		internal/port/tauricodegen/tauricodegen_test.go#TestICOEdgeCasesAndErrors	not called by runtime yet
+196	macos,windows,linux,ios,android	test	tests::selected_entry_decodes_at_its_own_size	59081b279104	translated	unit		internal/port/tauricodegen/tauricodegen_test.go#TestOracleIcons	not called by runtime yet
+205	macos,windows,linux,ios,android	test	tests::no_entries	2b6fa765b3eb	translated	unit		internal/port/tauricodegen/tauricodegen_test.go#TestICOEdgeCasesAndErrors	not called by runtime yet
