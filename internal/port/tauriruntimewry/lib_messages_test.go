@@ -131,6 +131,8 @@ func TestWindowSetters(t *testing.T) {
 		{func(w d) error { return w.SetFullscreen(false) }, all("fullscreen off")},
 		{func(w d) error { return w.SetFullscreenOnMonitor(dpi.PhysicalPositionF64{X: 1919.6}) },
 			all("fullscreen " + fmt.Sprint(ptr(tao.NewMonitorHandle(loopMonitor{1}))))},
+		{func(w d) error { return w.SetFullscreenOnMonitor(dpi.PhysicalPositionF64{X: 5000}) }, // not logical
+			all("fullscreen " + fmt.Sprint(ptr(tao.NewMonitorHandle(loopMonitor{1}))))},
 		{func(w d) error { return w.SetFullscreenOnMonitor(dpi.PhysicalPositionF64{X: -1}) }, all()},
 		{func(w d) error { return w.SetSimpleFullscreen(true) }, map[OS][]string{OSMacOS: {"simple fullscreen true"}}},
 		{func(w d) error { return w.SetFocus() }, all("focus ")},
@@ -147,6 +149,8 @@ func TestWindowSetters(t *testing.T) {
 			all(fmt.Sprintf("resize drag %d", tao.ResizeDirectionSouthWest))},
 		{func(w d) error { return w.SetBadgeCount(ptr(int64(1<<40)), ptr("app.desktop")) }, map[OS][]string{
 			OSMacOS: {"badge label 1099511627776"}, OSLinux: {"badge count 1099511627776 app.desktop"}, OSIOS: {"badge count 2147483647 -"}}},
+		{func(w d) error { return w.SetBadgeCount(ptr(int64(-1<<40)), nil) }, map[OS][]string{
+			OSMacOS: {"badge label -1099511627776"}, OSLinux: {"badge count -1099511627776 -"}, OSIOS: {"badge count -2147483648 -"}}},
 		{func(w d) error { return w.SetBadgeCount(nil, nil) }, map[OS][]string{
 			OSMacOS: {"badge label -"}, OSLinux: {"badge count none -"}, OSIOS: {"badge count 0 -"}}},
 		{func(w d) error { return w.SetBadgeLabel(ptr("b")) }, map[OS][]string{OSMacOS: {"badge label b"}}},
@@ -619,6 +623,19 @@ func TestUndecoratedResizing(t *testing.T) {
 	s.want(t, "window 100 new", "context new -", "context - automation false", "webview main new content in 100", "resize attach",
 		"window 100 resizable false", "resize detach", "window 100 decorations true", "resize detach",
 		"window 100 resizable true", "window 100 decorations false", "resize attach", "window 100 shadow true", "resize drag region true")
+	// A window that cannot be resized gets no handler, nor does a child webview or a window with decorations.
+	if err := errors.Join(d.SetResizable(false), d.SetDecorations(false)); err != nil {
+		t.Error(err)
+	}
+	if _, err := r.CreateWebview(w.ID, pendingWebview(t, "child")); err != nil {
+		t.Error(err)
+	}
+	if _, err := r.CreateWindow(pendingWindow(t, s, "decorated", true), nil); err != nil {
+		t.Error(err)
+	}
+	if log := s.take(); slices.Contains(log, "resize attach") {
+		t.Error(log)
+	}
 	r.Close()
 
 	s = newFakeSystem(OSLinux)
@@ -628,6 +645,12 @@ func TestUndecoratedResizing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if log := s.take(); log[len(log)-1] != "resize attach webview x" {
+		t.Error(log)
+	}
+	if _, err := r.CreateWebview(1, pendingWebview(t, "child")); err != nil {
+		t.Error(err)
+	}
+	if log := s.take(); slices.Contains(log, "resize attach webview child") {
 		t.Error(log)
 	}
 	r.Close()
@@ -693,7 +716,7 @@ func TestApplicationMessages(t *testing.T) {
 		r.Show()
 		r.Hide()
 		mac := []string{"activation policy at runtime 1", "dock true", "show application", "hide application",
-			"activation policy 2", "ignore other apps true", "dock false", "show application", "hide application"}
+			"activation policy 2", "ignore other apps true", "dock at launch false", "show application", "hide application"}
 		if s.os != OSMacOS {
 			mac = nil
 		}

@@ -17,7 +17,7 @@ These run on both sides, and the traces have to be the same:
 | Scenario | What it shows |
 |---|---|
 | basic | a hidden window: launch, wait, user event, deadline, redraw, close, exit code |
-| visible | AppKit draws a window, by itself and while the handler runs |
+| visible | AppKit draws a window, by itself and while the handler runs. On macOS 15, where this runs, the first drawing comes before Init; other versions have not been recorded |
 | twice | exit in Init, then a second run with the first exit code |
 | delegate | reopen, opened addresses and an activity, before and after the launch |
 | policy | the activation policy, read back |

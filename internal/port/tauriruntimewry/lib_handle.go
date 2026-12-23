@@ -23,6 +23,8 @@ import (
 // handleUserMessage does what message says and drops it. It runs on the main thread, and nested when the
 // application or the system calls the runtime while it is running.
 func (c *Context) handleUserMessage(eventLoop tao.EventLoopWindowTarget, message Message) {
+	c.enter()
+	defer c.leave()
 	defer dropMessage(message)
 	windows := c.mainThread.windows
 	switch m := message.(type) {
@@ -36,7 +38,7 @@ func (c *Context) handleUserMessage(eventLoop tao.EventLoopWindowTarget, message
 		}
 	case MessageSetDockVisibility:
 		if c.system.OS() == OSMacOS {
-			c.system.SetDockVisibility(eventLoop, m.Visible)
+			c.system.SetDockVisibilityAtRuntime(eventLoop, m.Visible)
 		}
 	case MessageRequestExit:
 		// Upstream panics. It is always queued, and handleEventLoop takes it.
@@ -117,7 +119,14 @@ func (c *Context) createRawWindow(eventLoop tao.EventLoopWindowTarget, windowID 
 		inner:                window,
 		windowEventListeners: eventListeners[WindowEventHandler]{},
 	}
+	created := false
+	defer func() {
+		if !created { // a panic
+			w.abandon()
+		}
+	}()
 	c.setWindowsFields(w, backgroundColor, isWindowTransparent, &focusCell{})
+	created = true
 	c.mainThread.windows.insert(windowID, w)
 	return WeakWindow{window}, nil
 }

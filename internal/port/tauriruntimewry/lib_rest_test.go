@@ -341,3 +341,80 @@ func TestReparentMessage(t *testing.T) {
 		t.Errorf("%d webviews", n)
 	}
 }
+
+// Without the attribute a webview has devtools if the runtime has them.
+func TestDevtoolsByDefault(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	for _, on := range []bool{true, false} {
+		s := newFakeSystem(OSWindows)
+		r := newRuntime(t, s)
+		r.context.devtools = on
+		if _, err := r.CreateWindow(pendingWindow(t, s, "a", true), nil); err != nil {
+			t.Fatal(err)
+		}
+		if on && !s.webviews[0].attributes.Devtools {
+			t.Error("no devtools")
+		}
+	}
+}
+
+// On macOS the size of the only webview counts, but not once the window has children.
+func TestInnerSizeWithChildren(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	s := newFakeSystem(OSMacOS)
+	r, w := openWindow(t, s)
+	if _, err := r.CreateWebview(w.ID, pendingWebview(t, "child")); err != nil {
+		t.Fatal(err)
+	}
+	if size, err := w.Dispatcher.InnerSize(); size != s.windows[0].size || err != nil {
+		t.Errorf("%v, %v", size, err)
+	}
+}
+
+// Unlike other messages, a new listener goes through the queue on the main thread too.
+func TestListenersAreQueued(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	s := newFakeSystem(OSWindows)
+	r, w := openWindow(t, s)
+	w.Dispatcher.OnWindowEvent(func(tauriruntime.WindowEvent) {})
+	w.Webview.Webview.Dispatcher.OnWebviewEvent(func(tauriruntime.WebviewEvent) {})
+	window := r.context.mainThread.windows.get(w.ID)
+	count := func() [2]int {
+		return [2]int{len(window.windowEventListeners), len(window.webviews[0].webviewEventListeners)}
+	}
+	if n := count(); n != [2]int{} {
+		t.Errorf("%v listeners before the loop runs", n)
+	}
+	if err := r.Handle().RequestExit(0); err != nil {
+		t.Fatal(err)
+	}
+	var during [2]int
+	if _, err := r.RunReturn(func(event tauriruntime.RunEvent) {
+		if _, ok := event.(tauriruntime.RunEventExitRequested); ok {
+			during = count()
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if during != [2]int{1, 1} {
+		t.Errorf("%v listeners in the loop", during)
+	}
+}
+
+// Every control flow but Exit, which is the code 0, becomes Wait at the next event.
+func TestControlFlowOfAPlugin(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	c := newRuntime(t, newFakeSystem(OSLinux)).context
+	for _, tc := range []struct{ before, after tao.ControlFlow }{
+		{tao.ControlFlowPoll{}, tao.ControlFlowWait{}},
+		{tao.ControlFlowExitWithCode{Code: 7}, tao.ControlFlowWait{}},
+		{tao.ControlFlowExit, tao.ControlFlowExit},
+	} {
+		flow := tc.before
+		c.handleEventLoop(tao.EventMainEventsCleared{}, &c.mainThread.WindowTarget, &flow,
+			EventLoopIterationContext{func(tauriruntime.RunEvent) {}, c.WindowIDMap, c.mainThread.windows})
+		if !flow.Equal(tc.after) {
+			t.Errorf("%v becomes %v", tc.before, flow)
+		}
+	}
+}

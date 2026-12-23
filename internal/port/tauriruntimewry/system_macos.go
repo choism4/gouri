@@ -158,7 +158,11 @@ func (systemMacOS) SetActivateIgnoringOtherApps(loop tao.EventLoop, ignore bool)
 	loop.Platform().(*macos.EventLoop).SetActivateIgnoringOtherApps(ignore)
 }
 
-func (systemMacOS) SetDockVisibility(target tao.EventLoopWindowTarget, visible bool) {
+func (systemMacOS) SetDockVisibility(loop tao.EventLoop, visible bool) {
+	loop.Platform().(*macos.EventLoop).SetDockVisibility(visible)
+}
+
+func (systemMacOS) SetDockVisibilityAtRuntime(target tao.EventLoopWindowTarget, visible bool) {
 	macTarget(target).SetDockVisibility(visible)
 }
 

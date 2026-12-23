@@ -145,6 +145,11 @@ there: a resize handler that sets the title is enough. Instead:
 - After a native call the message looks the window or web view up again before it writes to the store. If it
   is gone or has moved, that is the newer state, and the message ends.
 
+**What is being made has an owner.** In Rust a local owns a new window or web view until it is in the store, so
+a panic in `after_window_creation` drops it, and the runtime cannot be dropped inside one of its own calls. In
+Go `createWindow` and the like release it in a deferred function unless it was handed over, and `Wry.Close`
+from a callback takes effect when the outermost call of the runtime returns.
+
 So the same calls come in the same order wherever upstream does not panic, and where it does, the call goes
 through. This also covers the mutexes that upstream holds over such calls and that would hang: the one of the
 web contexts while a web view is made, the one of the plugins during an event, and the window ID of a web view
