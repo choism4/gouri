@@ -15,7 +15,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/rustpath"
 )
 
 // Exact error texts mirroring tauri 2.12.7 src/error.rs.
@@ -48,9 +51,15 @@ type SafePathBuf struct {
 	path string
 }
 
-// NewSafePathBuf validates that p contains no `..` parent-dir component.
+// NewSafePathBuf validates that p contains no `..` parent-dir component for runtime.GOOS.
 func NewSafePathBuf(p string) (SafePathBuf, error) {
-	if hasParentDirComponent(p) {
+	return NewSafePathBufForOS(p, runtime.GOOS)
+}
+
+// NewSafePathBufForOS validates that p contains no `..` parent-dir component
+// using Rust path component rules for the specified OS.
+func NewSafePathBufForOS(p, goos string) (SafePathBuf, error) {
+	if hasParentDirComponent(p, goos) {
 		return SafePathBuf{}, ErrPathTraverse
 	}
 	return SafePathBuf{path: p}, nil
@@ -76,13 +85,17 @@ func (s *SafePathBuf) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func hasParentDirComponent(p string) bool {
-	for _, c := range splitRustComponents(p, "") {
-		if c.kind == compParentDir {
+func hasParentDirComponent(p, goos string) bool {
+	it := rustSystem(goos).Components(p)
+	for {
+		c, ok := it.Next()
+		if !ok {
+			return false
+		}
+		if c.Kind == rustpath.ParentDir {
 			return true
 		}
 	}
-	return false
 }
 
 // BaseDirectory mirrors tauri::path::BaseDirectory (repr(u16), values 1..23).
@@ -268,28 +281,29 @@ func (r *PathResolver) Resolve(p string, base BaseDirectory) (string, error) {
 // if present and drops all `..` components.
 func (r *PathResolver) Parse(p string) (string, error) {
 	goos := r.effectiveGOOS()
-	comps := splitRustComponents(p, goos)
+	sys := rustSystem(goos)
+	comps := allComponents(sys, p)
 	out := ""
 	if len(comps) > 0 {
 		first := comps[0]
-		if first.kind == compNormal {
-			if base, ok := BaseDirectoryFromVariable(first.text); ok {
+		if first.Kind == rustpath.Normal {
+			if base, ok := BaseDirectoryFromVariable(first.Text); ok {
 				resolved, err := r.resolvePath(base, "", false)
 				if err != nil {
 					return "", err
 				}
 				out = resolved
 			} else {
-				out = first.text
+				out = first.Text
 			}
 		} else {
-			out = first.text
+			out = first.Text
 		}
 		for _, c := range comps[1:] {
-			if c.kind == compParentDir {
+			if c.Kind == rustpath.ParentDir {
 				continue
 			}
-			out = rustPathPush(out, c.text, goos)
+			sys.Push(&out, c.Text)
 		}
 	}
 	return out, nil
@@ -357,30 +371,24 @@ func (r *PathResolver) resolvePath(dir BaseDirectory, rel string, hasPath bool) 
 		return base, nil
 	}
 	goos := r.effectiveGOOS()
-	if rel == "" {
-		// Match Rust PathBuf::push(""): appends MAIN_SEPARATOR if base does not end in one.
-		if base != "" && !isSep(base[len(base)-1], goos) {
-			return base + string(mainSep(goos)), nil
-		}
-		return base, nil
-	}
+	sys := rustSystem(goos)
 	if dir == BaseDirectoryResource {
 		// Mirror bundler resource injection mapping in path/mod.rs:348-360.
 		resPath := ""
-		for _, c := range splitRustComponents(rel, goos) {
-			switch c.kind {
-			case compPrefix, compCurDir:
-			case compRootDir:
-				resPath = rustPathPush(resPath, "_root_", goos)
-			case compParentDir:
-				resPath = rustPathPush(resPath, "_up_", goos)
-			case compNormal:
-				resPath = rustPathPush(resPath, c.text, goos)
+		for _, c := range allComponents(sys, rel) {
+			switch c.Kind {
+			case rustpath.PrefixComponent, rustpath.CurDir:
+			case rustpath.RootDir:
+				sys.Push(&resPath, "_root_")
+			case rustpath.ParentDir:
+				sys.Push(&resPath, "_up_")
+			case rustpath.Normal:
+				sys.Push(&resPath, c.Text)
 			}
 		}
-		return rustPathPush(base, resPath, goos), nil
+		return sys.Join(base, resPath), nil
 	}
-	return rustPathPush(base, rel, goos), nil
+	return sys.Join(base, rel), nil
 }
 
 func (r *PathResolver) appDir(dir AppDirectory, def func() (string, error)) (string, error) {
@@ -438,9 +446,10 @@ func (r *PathResolver) appDirectoryOverride(dir AppDirectory) (string, bool, err
 
 func (r *PathResolver) resolveOverridePath(p string) (string, error) {
 	goos := r.effectiveGOOS()
-	comps := splitRustComponents(p, goos)
-	if len(comps) > 0 && comps[0].kind == compNormal && strings.HasPrefix(comps[0].text, "$") {
-		variable := comps[0].text
+	sys := rustSystem(goos)
+	comps := allComponents(sys, p)
+	if len(comps) > 0 && comps[0].Kind == rustpath.Normal && strings.HasPrefix(comps[0].Text, "$") {
+		variable := comps[0].Text
 		base, ok := BaseDirectoryFromVariable(variable)
 		if !ok {
 			return "", &InvalidAppDirectoriesOverrideError{
@@ -455,17 +464,17 @@ func (r *PathResolver) resolveOverridePath(p string) (string, error) {
 				Reason: fmt.Sprintf("`%s` refers to an app directory, which is what is being overridden", variable),
 			}
 		}
-		rest := joinComponentTexts(comps[1:], goos)
+		rest := joinComponentTexts(comps[1:], sys)
 		resolved, err := r.Resolve(rest, base)
 		if err != nil {
 			return "", err
 		}
 		return normalizeKeepParent(resolved, goos), nil
 	}
-	if isRustAbsolute(p, goos) {
+	if sys.IsAbsolute(p) {
 		return normalizeKeepParent(p, goos), nil
 	}
-	if hasRustRoot(p, goos) || (len(comps) > 0 && comps[0].kind == compPrefix) {
+	if sys.HasRoot(p) || (len(comps) > 0 && comps[0].Kind == rustpath.PrefixComponent) {
 		return "", &InvalidAppDirectoriesOverrideError{
 			Path:   p,
 			Reason: "root-relative and drive-relative paths are not supported",
@@ -481,7 +490,7 @@ func (r *PathResolver) resolveOverridePath(p string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return normalizeKeepParent(rustPathPush(binDir, p, goos), goos), nil
+	return normalizeKeepParent(sys.Join(binDir, p), goos), nil
 }
 
 // ResourceDirFrom mirrors tauri-utils 2.10.4 src/platform.rs::resource_dir_from.

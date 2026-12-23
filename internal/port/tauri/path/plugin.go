@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from tauri 2.12.7, src/path/plugin.rs (and src/path/init.js).
+// Path component, prefix, join, parent, filename, extension, absolute, and
+// dunce simplification rules delegate to internal/port/rustpath.
 
 package path
 
@@ -10,235 +12,80 @@ import (
 	"os"
 	"runtime"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/rustpath"
 )
 
-type compKind int
-
-const (
-	compPrefix compKind = iota
-	compRootDir
-	compCurDir
-	compParentDir
-	compNormal
-)
-
-type pathComp struct {
-	kind compKind
-	text string
-}
-
-func mainSep(goos string) byte {
+func rustSystem(goos string) rustpath.System {
 	if goos == "windows" {
-		return '\\'
+		return rustpath.Windows
 	}
-	return '/'
+	return rustpath.Unix
 }
 
-func isSep(b byte, goos string) bool {
-	if goos == "windows" {
-		return b == '/' || b == '\\'
+func allComponents(sys rustpath.System, p string) []rustpath.Component {
+	it := sys.Components(p)
+	var out []rustpath.Component
+	for {
+		c, ok := it.Next()
+		if !ok {
+			return out
+		}
+		out = append(out, c)
 	}
-	return b == '/'
-}
-
-func isASCIIAlpha(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
-}
-
-// splitRustComponents mirrors Rust std::path::Path::components() for POSIX and Windows.
-func splitRustComponents(p, goos string) []pathComp {
-	if p == "" {
-		return nil
-	}
-	var out []pathComp
-	i := 0
-	if goos == "windows" {
-		// Verbatim prefix `\\?\` or drive prefix `C:`.
-		if len(p) >= 2 && isASCIIAlpha(p[0]) && p[1] == ':' {
-			out = append(out, pathComp{kind: compPrefix, text: p[:2]})
-			i = 2
-		} else if len(p) >= 4 && isSep(p[0], goos) && isSep(p[1], goos) && p[2] == '?' && isSep(p[3], goos) {
-			if len(p) >= 6 && isASCIIAlpha(p[4]) && p[5] == ':' {
-				out = append(out, pathComp{kind: compPrefix, text: p[:6]})
-				i = 6
-			} else {
-				out = append(out, pathComp{kind: compPrefix, text: p[:4]})
-				i = 4
-			}
-		}
-	}
-	if i < len(p) && isSep(p[i], goos) {
-		out = append(out, pathComp{kind: compRootDir, text: string(mainSep(goos))})
-		for i < len(p) && isSep(p[i], goos) {
-			i++
-		}
-	}
-	// Leading "." is emitted as CurDir; subsequent "." components are skipped by Rust Path::components().
-	firstAfterPrefix := true
-	for i < len(p) {
-		start := i
-		for i < len(p) && !isSep(p[i], goos) {
-			i++
-		}
-		seg := p[start:i]
-		for i < len(p) && isSep(p[i], goos) {
-			i++
-		}
-		if seg == "" {
-			continue
-		}
-		switch seg {
-		case ".":
-			if firstAfterPrefix && len(out) == 0 {
-				out = append(out, pathComp{kind: compCurDir, text: "."})
-			}
-		case "..":
-			out = append(out, pathComp{kind: compParentDir, text: ".."})
-		default:
-			out = append(out, pathComp{kind: compNormal, text: seg})
-		}
-		firstAfterPrefix = false
-	}
-	return out
-}
-
-func hasRustRoot(p, goos string) bool {
-	for _, c := range splitRustComponents(p, goos) {
-		if c.kind == compRootDir {
-			return true
-		}
-	}
-	return false
 }
 
 func isRustAbsolute(p, goos string) bool {
-	if goos == "windows" {
-		comps := splitRustComponents(p, goos)
-		return len(comps) >= 2 && comps[0].kind == compPrefix && comps[1].kind == compRootDir
-	}
-	return strings.HasPrefix(p, "/")
+	return rustSystem(goos).IsAbsolute(p)
 }
 
-func joinComponentTexts(comps []pathComp, goos string) string {
+func joinComponentTexts(comps []rustpath.Component, sys rustpath.System) string {
 	out := ""
 	for _, c := range comps {
-		out = rustPathPush(out, c.text, goos)
+		sys.Push(&out, c.Text)
 	}
 	return out
 }
 
-// rustPathPush mirrors Rust PathBuf::push.
 func rustPathPush(base, p, goos string) string {
-	if p == "" {
-		return base
-	}
-	if goos == "windows" {
-		if isRustAbsolute(p, goos) {
-			return p
-		}
-		comps := splitRustComponents(p, goos)
-		if len(comps) > 0 && comps[0].kind == compPrefix {
-			return p
-		}
-		if len(comps) > 0 && comps[0].kind == compRootDir {
-			bComps := splitRustComponents(base, goos)
-			if len(bComps) > 0 && bComps[0].kind == compPrefix {
-				return bComps[0].text + p
-			}
-			return p
-		}
-	} else if strings.HasPrefix(p, "/") {
-		return p
-	}
-	if base == "" {
-		return p
-	}
-	if isSep(base[len(base)-1], goos) {
-		return base + p
-	}
-	return base + string(mainSep(goos)) + p
+	return rustSystem(goos).Join(base, p)
 }
 
-// rustPathPop mirrors Rust PathBuf::pop (used by normalize_path).
-func rustPathPop(p, goos string) string {
-	parent, ok := rustParent(p, goos)
-	if !ok {
-		return p
-	}
-	return parent
-}
-
-// rustParent mirrors Rust std::path::Path::parent().
 func rustParent(p, goos string) (string, bool) {
-	comps := splitRustComponents(p, goos)
-	if len(comps) == 0 {
-		return "", false
-	}
-	last := comps[len(comps)-1]
-	if len(comps) == 1 && (last.kind == compRootDir || last.kind == compPrefix) {
-		return "", false
-	}
-	if len(comps) == 2 && comps[0].kind == compPrefix && last.kind == compRootDir {
-		return "", false
-	}
-	return joinComponentTexts(comps[:len(comps)-1], goos), true
+	return rustSystem(goos).Parent(p)
 }
 
-// rustFileName mirrors Rust std::path::Path::file_name().
 func rustFileName(p, goos string) (string, bool) {
-	comps := splitRustComponents(p, goos)
-	if len(comps) == 0 {
-		return "", false
-	}
-	last := comps[len(comps)-1]
-	if last.kind != compNormal {
-		return "", false
-	}
-	return last.text, true
+	return rustSystem(goos).FileName(p)
 }
 
-// rustExtension mirrors Rust std::path::Path::extension().
 func rustExtension(p, goos string) (string, bool) {
-	fn, ok := rustFileName(p, goos)
-	if !ok {
-		return "", false
-	}
-	dot := strings.LastIndexByte(fn, '.')
-	if dot <= 0 {
-		return "", false
-	}
-	return fn[dot+1:], true
+	return rustSystem(goos).Extension(p)
 }
 
-// dunceSimplified mirrors dunce::simplified for Windows verbatim prefixes (`\\?\C:\...`).
 func dunceSimplified(p, goos string) string {
-	if goos != "windows" {
-		return p
-	}
-	if strings.HasPrefix(p, `\\?\`) && len(p) >= 6 && isASCIIAlpha(p[4]) && p[5] == ':' {
-		return p[4:]
-	}
-	return p
+	return rustSystem(goos).Simplified(p)
 }
 
 // normalizePath mirrors path/plugin.rs::normalize_path.
 func normalizePath(p, goos string) string {
-	comps := splitRustComponents(p, goos)
+	sys := rustSystem(goos)
+	comps := allComponents(sys, p)
 	ret := ""
 	start := 0
-	if len(comps) > 0 && comps[0].kind == compPrefix {
-		ret = comps[0].text
+	if len(comps) > 0 && comps[0].Kind == rustpath.PrefixComponent {
+		ret = comps[0].Text
 		start = 1
 	}
 	for _, c := range comps[start:] {
-		switch c.kind {
-		case compRootDir:
-			ret = rustPathPush(ret, c.text, goos)
-		case compCurDir:
-		case compParentDir:
-			ret = rustPathPop(ret, goos)
-		case compNormal:
-			ret = rustPathPush(ret, c.text, goos)
+		switch c.Kind {
+		case rustpath.RootDir:
+			sys.Push(&ret, c.Text)
+		case rustpath.CurDir:
+		case rustpath.ParentDir:
+			sys.Pop(&ret)
+		case rustpath.Normal:
+			sys.Push(&ret, c.Text)
 		}
 	}
 	return ret
@@ -246,26 +93,27 @@ func normalizePath(p, goos string) string {
 
 // normalizePathNoAbsolute mirrors path/plugin.rs::normalize_path_no_absolute.
 func normalizePathNoAbsolute(p, goos string) string {
-	comps := splitRustComponents(p, goos)
+	sys := rustSystem(goos)
+	comps := allComponents(sys, p)
 	ret := ""
 	start := 0
-	if len(comps) > 0 && comps[0].kind == compPrefix {
-		ret = comps[0].text
+	if len(comps) > 0 && comps[0].Kind == rustpath.PrefixComponent {
+		ret = comps[0].Text
 		start = 1
 	}
-	sep := string(mainSep(goos))
+	sep := sys.Separator()
 	for _, c := range comps[start:] {
-		switch c.kind {
-		case compRootDir:
-			ret = rustPathPush(ret, c.text, goos)
-		case compCurDir:
-		case compParentDir:
-			ret = rustPathPop(ret, goos)
-		case compNormal:
+		switch c.Kind {
+		case rustpath.RootDir:
+			sys.Push(&ret, c.Text)
+		case rustpath.CurDir:
+		case rustpath.ParentDir:
+			sys.Pop(&ret)
+		case rustpath.Normal:
 			if ret != "" && !strings.HasSuffix(ret, "/") && !strings.HasSuffix(ret, `\`) {
 				ret += sep
 			}
-			ret += c.text
+			ret += c.Text
 		}
 	}
 	return ret
@@ -274,7 +122,8 @@ func normalizePathNoAbsolute(p, goos string) string {
 // normalizeKeepParent mirrors path/mod.rs::normalize (removes `.` and trailing
 // separators while keeping `..` components).
 func normalizeKeepParent(p, goos string) string {
-	return joinComponentTexts(splitRustComponents(p, goos), goos)
+	sys := rustSystem(goos)
+	return joinComponentTexts(allComponents(sys, p), sys)
 }
 
 // ResolveDirectory mirrors `plugin:path|resolve_directory`.
@@ -305,11 +154,12 @@ func Resolve(paths []string) (string, error) {
 
 // ResolveFrom mirrors `plugin:path|resolve` with an explicit cwd and GOOS.
 func ResolveFrom(cwd string, paths []string, goos string) string {
+	sys := rustSystem(goos)
 	p := cwd
 	for _, elem := range paths {
-		p = rustPathPush(p, elem, goos)
+		sys.Push(&p, elem)
 	}
-	return dunceSimplified(normalizePath(p, goos), goos)
+	return sys.Simplified(normalizePath(p, goos))
 }
 
 // Normalize mirrors `plugin:path|normalize` for runtime.GOOS.
@@ -321,7 +171,8 @@ func Normalize(p string) string {
 // at src/path/plugin.rs:124: `(!p.ends_with('/') || !p.ends_with('\\'))` is
 // always true, so any input ending in `/` or `\` gets a trailing MAIN_SEPARATOR.
 func NormalizeForOS(raw, goos string) string {
-	p := dunceSimplified(normalizePathNoAbsolute(raw, goos), goos)
+	sys := rustSystem(goos)
+	p := sys.Simplified(normalizePathNoAbsolute(raw, goos))
 	if p == "" && raw == ".." {
 		return ".."
 	}
@@ -329,7 +180,7 @@ func NormalizeForOS(raw, goos string) string {
 		return "."
 	}
 	if strings.HasSuffix(raw, "/") || strings.HasSuffix(raw, `\`) {
-		p += string(mainSep(goos))
+		p += sys.Separator()
 	}
 	return p
 }
@@ -341,7 +192,8 @@ func Join(paths []string) string {
 
 // JoinForOS mirrors `plugin:path|join` for the specified OS.
 func JoinForOS(paths []string, goos string) string {
-	sep := string(mainSep(goos))
+	sys := rustSystem(goos)
+	sep := sys.Separator()
 	var b strings.Builder
 	for _, p := range paths {
 		b.WriteString(p)
@@ -349,7 +201,7 @@ func JoinForOS(paths []string, goos string) string {
 			b.WriteString(sep)
 		}
 	}
-	p := dunceSimplified(normalizePathNoAbsolute(b.String(), goos), goos)
+	p := sys.Simplified(normalizePathNoAbsolute(b.String(), goos))
 	if p == "" {
 		return "."
 	}
@@ -361,51 +213,25 @@ func Dirname(p string) (string, error) {
 	return DirnameForOS(p, runtime.GOOS)
 }
 
-// DirnameForOS mirrors `plugin:path|dirname` for the specified OS, preserving
-// internal separators and raw input prefix (matching Rust Path::parent).
+// DirnameForOS mirrors `plugin:path|dirname` for the specified OS.
+// rustpath.System.Parent preserves raw input byte slices and internal separators.
 func DirnameForOS(p, goos string) (string, error) {
-	if p == "" {
-		return "", ErrNoParent
-	}
-	if goos == "linux" || goos == "darwin" || goos == "ios" || goos == "android" {
-		// Strip trailing slashes unless the entire string is slashes.
-		end := len(p)
-		for end > 0 && p[end-1] == '/' {
-			end--
-		}
-		if end == 0 {
-			return "", ErrNoParent
-		}
-		trimmed := p[:end]
-		slash := strings.LastIndexByte(trimmed, '/')
-		if slash < 0 {
-			return "", nil
-		}
-		// Keep leading slashes if the parent is only root slashes (e.g. "/a" -> "/").
-		parentEnd := slash
-		for parentEnd > 0 && trimmed[parentEnd-1] == '/' {
-			parentEnd--
-		}
-		if parentEnd == 0 {
-			return "/", nil
-		}
-		return trimmed[:parentEnd], nil
-	}
-	parent, ok := rustParent(p, goos)
+	sys := rustSystem(goos)
+	parent, ok := sys.Parent(p)
 	if !ok {
 		return "", ErrNoParent
 	}
-	return dunceSimplified(parent, goos), nil
+	return sys.Simplified(parent), nil
 }
 
 // Extname mirrors `plugin:path|extname`.
 func Extname(r *PathResolver, p string) (string, error) {
-	goos := r.effectiveGOOS()
-	fn, ok := r.FileName(p)
+	sys := rustSystem(r.effectiveGOOS())
+	fn, ok := sys.FileName(p)
 	if !ok {
 		return "", ErrNoExtension
 	}
-	ext, ok := rustExtension(fn, goos)
+	ext, ok := sys.Extension(fn)
 	if !ok {
 		return "", ErrNoExtension
 	}
@@ -431,7 +257,7 @@ func IsAbsolute(p string) bool {
 
 // IsAbsoluteForOS mirrors `plugin:path|is_absolute` for the specified OS.
 func IsAbsoluteForOS(p, goos string) bool {
-	return isRustAbsolute(p, goos)
+	return rustSystem(goos).IsAbsolute(p)
 }
 
 // initScriptTemplate is verbatim from tauri 2.12.7 src/path/init.js.

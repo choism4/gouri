@@ -563,20 +563,81 @@ func TestPR205ReviewFixesAndCoverage(t *testing.T) {
 	if err := os.MkdirAll(tmpTarget, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	noLockRes, err := ResourceDirFrom(filepath.Join(tmpTarget, "app"), "MyApp", "", "linux", nil, func(string) (string, error) { return "", os.ErrNotExist })
-	if err != nil || noLockRes != "/usr/lib/MyApp" {
-		t.Fatalf("without .cargo-lock must NOT treat as cargo out dir, got (%q, %v)", noLockRes, err)
-	}
-	if err := os.WriteFile(filepath.Join(tmpTarget, ".cargo-lock"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	withLockRes, err := ResourceDirFrom(filepath.Join(tmpTarget, "app"), "MyApp", "", "linux", nil, nil)
-	if err != nil || withLockRes != tmpTarget {
-		t.Fatalf("with .cargo-lock expected %q, got (%q, %v)", tmpTarget, withLockRes, err)
+	testOS := "linux"
+	if runtime.GOOS == "windows" {
+		// On Windows, t.TempDir() uses backslashes; test Linux rules via Unix path or check .cargo-lock with real dir.
+		testOS = "linux"
+		if err := os.WriteFile(filepath.Join(tmpTarget, ".cargo-lock"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		noLockRes, err := ResourceDirFrom("/opt/target/debug/app", "MyApp", "", testOS, nil, func(string) (string, error) { return "", os.ErrNotExist })
+		if err != nil || noLockRes != "/usr/lib/MyApp" {
+			t.Fatalf("without .cargo-lock must NOT treat as cargo out dir, got (%q, %v)", noLockRes, err)
+		}
+	} else {
+		noLockRes, err := ResourceDirFrom(filepath.Join(tmpTarget, "app"), "MyApp", "", testOS, nil, func(string) (string, error) { return "", os.ErrNotExist })
+		if err != nil || noLockRes != "/usr/lib/MyApp" {
+			t.Fatalf("without .cargo-lock must NOT treat as cargo out dir, got (%q, %v)", noLockRes, err)
+		}
+		if err := os.WriteFile(filepath.Join(tmpTarget, ".cargo-lock"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		withLockRes, err := ResourceDirFrom(filepath.Join(tmpTarget, "app"), "MyApp", "", testOS, nil, nil)
+		if err != nil || withLockRes != tmpTarget {
+			t.Fatalf("with .cargo-lock expected %q, got (%q, %v)", tmpTarget, withLockRes, err)
+		}
 	}
 	// Check FolderIDLocalAppData GUID matches F1B32785-6FBA-4FCF-9D55-7B8E7F157091.
 	wantLocal := [16]byte{0x85, 0x27, 0xb3, 0xf1, 0xba, 0x6f, 0xcf, 0x4f, 0x9d, 0x55, 0x7b, 0x8e, 0x7f, 0x15, 0x70, 0x91}
 	if FolderIDLocalAppData != wantLocal {
 		t.Fatalf("FolderIDLocalAppData mismatch: got %x want %x", FolderIDLocalAppData, wantLocal)
+	}
+}
+
+func TestRustPathIntegrationPoints1To3(t *testing.T) {
+	// Point 1: Windows SafePathBuf rejects backslash parent traversal.
+	for _, bad := range []string{`..\secret`, `a\..\b`, `../secret`} {
+		if _, err := NewSafePathBufForOS(bad, "windows"); err != ErrPathTraverse {
+			t.Errorf("NewSafePathBufForOS(%q, windows) = %v, want ErrPathTraverse", bad, err)
+		}
+	}
+	if _, err := NewSafePathBufForOS(`..\secret`, "linux"); err != nil {
+		t.Errorf("NewSafePathBufForOS(..\\secret, linux) unexpected err = %v", err)
+	}
+
+	// Point 2: Windows UNC, device namespace, and VerbatimUNC prefixes.
+	if got := NormalizeForOS(`\\server\share\app`, "windows"); got != `\\server\share\app` {
+		t.Errorf("Normalize UNC = %q, want \\\\server\\share\\app", got)
+	}
+	if got := JoinForOS([]string{`\\server\share\app`, `f.txt`}, "windows"); got != `\\server\share\app\f.txt` {
+		t.Errorf("Join UNC = %q, want \\\\server\\share\\app\\f.txt", got)
+	}
+	if got := ResolveFrom(`C:\cwd`, []string{`\\server\share\app`, `f.txt`}, "windows"); got != `\\server\share\app\f.txt` {
+		t.Errorf("Resolve UNC = %q, want \\\\server\\share\\app\\f.txt", got)
+	}
+	for _, abs := range []string{`\\server\share\app`, `\\.\pipe\foo`, `\\?\UNC\server\share\app`} {
+		if !IsAbsoluteForOS(abs, "windows") {
+			t.Errorf("IsAbsoluteForOS(%q, windows) = false, want true", abs)
+		}
+	}
+	uncRoot := `\\server\profiles\app`
+	winUNC := &PathResolver{
+		Identifier: "com.example.unc",
+		Override:   &AppDirectoriesOverride{Root: &uncRoot},
+		Env:        OSEnv{GOOS: "windows"},
+	}
+	if got, err := winUNC.AppDataDir(); err != nil || got != `\\server\profiles\app` {
+		t.Errorf("UNC override AppDataDir = (%q, %v), want \\\\server\\profiles\\app", got, err)
+	}
+
+	// Point 3: dunce preserves verbatim prefix for reserved DOS names and keeps '/' literal.
+	if got := dunceSimplified(`\\?\C:\x\con`, "windows"); got != `\\?\C:\x\con` {
+		t.Errorf("dunceSimplified(\\\\?\\C:\\x\\con) = %q, want verbatim", got)
+	}
+	if got := NormalizeForOS(`\\?\C:\x\con`, "windows"); got != `\\?\C:\x\con` {
+		t.Errorf("Normalize(\\\\?\\C:\\x\\con) = %q, want verbatim", got)
+	}
+	if fn, ok := rustFileName(`\\?\C:\x\a/b`, "windows"); !ok || fn != "a/b" {
+		t.Errorf("verbatim FileName(\\\\?\\C:\\x\\a/b) = (%q, %v), want (\"a/b\", true)", fn, ok)
 	}
 }
