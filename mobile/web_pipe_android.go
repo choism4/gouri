@@ -62,7 +62,7 @@ func (h *uiHost) Wake() error {
 
 //export WebReady
 func WebReady() C.int {
-	status := protect(func() error {
+	status := protectFor("wry", func() error {
 		var buf [1]byte
 		if _, err := ui.reader.Read(buf[:]); err != nil {
 			return err
@@ -72,7 +72,7 @@ func WebReady() C.int {
 	if status != 0 {
 		// Returning zero from the NDK callback unregisters the descriptor.
 		// Also unwind after a panic recovered at the Go callback boundary.
-		protect(func() error {
+		protectFor("wry", func() error {
 			cleanup := ui.WithEnv(func(e w.Env) error { views.Shutdown(e); return nil })
 			ui.mu.Lock()
 			defer ui.mu.Unlock()
@@ -84,7 +84,7 @@ func WebReady() C.int {
 
 //export WebDestroy
 func WebDestroy(raw *C.JNIEnv, activity, id C.uintptr_t) C.int {
-	return protect(func() error {
+	return protectFor("wry", func() error {
 		e := webEnv{env{raw}}
 		return e.frame(func() error {
 			return destroyWebView(views, e, w.Ref(activity), e.stringValue(a.Ref(id)), func(global w.Ref) bool { return C.sameReceiver(raw, C.uintptr_t(global), activity) != 0 }, func() {
@@ -96,13 +96,13 @@ func WebDestroy(raw *C.JNIEnv, activity, id C.uintptr_t) C.int {
 
 // Called on a worker after K1's first-activity hook has registered the pipe.
 func buildView(id a.ActivityID) {
-	protect(func() error {
+	protectFor("wry", func() error {
 		page := "<h1>Android WebView</h1>"
 		manager := w.WindowHandle(func(e w.Env) (w.Ref, error) { return webRef(glue.ActivityWindowManager(e.(webEnv).env, id)) })
 		_, err := views.New(manager, &wry.WebViewAttributes{HTML: &page}, &wry.PlatformSpecificWebViewAttributes{OnWebViewCreated: func(any) error {
 			logLine("A3", "created")
 			go func() {
-				protect(func() error {
+				protectFor("wry", func() error {
 					version, err := views.WebViewVersion()
 					if err != nil {
 						return err
