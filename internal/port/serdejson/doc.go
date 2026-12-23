@@ -9,6 +9,9 @@
 //   - DecodeStruct skips unknown fields as IgnoredAny. Struct matches fields
 //     on an already buffered object or positional sequence. MatchFields is
 //     the lower-level matcher for types with their own defaults and aliases.
+//   - DecodeNamedStruct adds a struct name to sequence diagnostics.
+//     Optional permits omission from a map. Default permits omission
+//     from a map or sequence. Callers supply the actual defaults.
 //   - Tagged selects an internally tagged variant from a Parse result.
 //     Untagged tries decoders in order. VariantFields matches named struct
 //     variants of an untagged enum. Use String to
@@ -17,4 +20,10 @@
 //     exponents in a separate validation pass before typed decoding.
 //   - Marshal returns JSON text. Use it directly for scripts and IPC.
 //     A subsequent encoding/json.Marshal can escape HTML and line separators.
+//
+// Only direct decoding sees source positions. A buffered visitor cannot
+// reconstruct key or value spans, or report a caller's type error before
+// a later syntax error. DecodeStruct skips unknown top-level values but
+// buffers each known value, including nested fields. Parse uses Value
+// numbers. Typed i128, u128 and direct f32 rounding need the original token.
 package serdejson
