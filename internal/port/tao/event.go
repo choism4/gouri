@@ -5,10 +5,8 @@
 // Translated from tao 0.37.3, src/event.rs.
 //
 // Missing / deferred items:
-// - Event::SceneRequested is iOS-only and references objc2 types; not translated.
 // - Generic user event type T is dropped per port/ARCHITECTURE.md; EventUser
 //   holds any until the runtime message type replaces it.
-// - url::Url is represented by net/url.URL pointer.
 //
 // Equality note: do not compare Event, WindowEvent, KeyEvent, StartCause or
 // ControlFlow values with Go's == operator; some variants hold slices
@@ -19,10 +17,10 @@ package tao
 import (
 	"fmt"
 	"math"
-	"net/url"
 	"reflect"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 // PlatformDeviceId is the platform_impl::DeviceId interface consumed by
@@ -211,10 +209,9 @@ func (EventLoopDestroyed) Equal(other Event) bool {
 	return ok
 }
 
-// EventOpened is Event::Opened { urls }.
-// On Android only URL.String() reliably represents each delivered URL.
-// The serialized suffix is opaque, so Host, Path, Fragment and Query()
-// do not expose its components. Equality compares the exact strings.
+// EventOpened is Event::Opened { urls }. URLs retain the url crate's
+// components, including present but empty queries and fragments.
+// Equal compares the serialized addresses in order.
 type EventOpened struct {
 	URLs []*url.URL
 }
@@ -968,3 +965,39 @@ func (MouseScrollDeltaLineDelta) isMouseScrollDelta() {}
 type MouseScrollDeltaPixelDelta struct{ Position dpi.PhysicalPositionF64 }
 
 func (MouseScrollDeltaPixelDelta) isMouseScrollDelta() {}
+
+// EventSceneRequested carries UIKit handles borrowed through delivery. CloneStatic
+// creates an independent retained event. Its owner must call Close on main.
+type EventSceneRequested struct {
+	scene, options  uintptr
+	retain, release func(uintptr)
+	owner           *bool
+}
+
+func NewSceneRequested(scene, options uintptr, retain, release func(uintptr)) EventSceneRequested {
+	retain(scene)
+	retain(options)
+	return EventSceneRequested{scene, options, retain, release, new(bool)}
+}
+func (e EventSceneRequested) Scene() uintptr   { return e.scene }
+func (e EventSceneRequested) Options() uintptr { return e.options }
+func (e EventSceneRequested) Close() {
+	if e.owner != nil && !*e.owner {
+		*e.owner = true
+		e.release(e.scene)
+		e.release(e.options)
+	}
+}
+func (EventSceneRequested) isEvent() {}
+func (e EventSceneRequested) CloneStatic() (Event, bool) {
+	if e.owner == nil || *e.owner {
+		return nil, false
+	}
+	return NewSceneRequested(e.scene, e.options, e.retain, e.release), true
+}
+func (e EventSceneRequested) ToStatic() (Event, bool)        { return e, true }
+func (e EventSceneRequested) MapNonuserEvent() (Event, bool) { return e, true }
+func (e EventSceneRequested) Equal(other Event) bool {
+	o, ok := other.(EventSceneRequested)
+	return ok && e.scene == o.scene && e.options == o.options
+}
