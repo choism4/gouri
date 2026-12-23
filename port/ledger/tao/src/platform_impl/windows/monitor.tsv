@@ -6,10 +6,10 @@ line	os	kind	id	status	evidence	go	note
 50	windows	method	<VideoMode as std::hash::Hash>::hash	missing	read		Video modes are missing, so exclusive fullscreen cannot choose one.
 58	windows	impl	<VideoMode as std::fmt::Debug>	missing	read		Video modes are missing, so exclusive fullscreen cannot choose one.
 59	windows	method	<VideoMode as std::fmt::Debug>::fmt	missing	read		Video modes are missing, so exclusive fullscreen cannot choose one.
-70	windows	method	VideoMode::size	missing	read		Video modes are missing, so exclusive fullscreen cannot choose one.
-74	windows	method	VideoMode::bit_depth	missing	read		Video modes are missing, so exclusive fullscreen cannot choose one.
-78	windows	method	VideoMode::refresh_rate	missing	read		Video modes are missing, so exclusive fullscreen cannot choose one.
-82	windows	method	VideoMode::monitor	missing	read		Video modes are missing, so exclusive fullscreen cannot choose one.
+70	windows	method	VideoMode::size	divergent	read	internal/port/tao/platform_impl/windows/monitor.go#VideoMode	The type exists for exclusive fullscreen, but modes are not listed, so nothing can choose one.
+74	windows	method	VideoMode::bit_depth	divergent	read	internal/port/tao/platform_impl/windows/monitor.go#VideoMode	The type exists for exclusive fullscreen, but modes are not listed, so nothing can choose one.
+78	windows	method	VideoMode::refresh_rate	divergent	read	internal/port/tao/platform_impl/windows/monitor.go#VideoMode	The type exists for exclusive fullscreen, but modes are not listed, so nothing can choose one.
+82	windows	method	VideoMode::monitor	divergent	read	internal/port/tao/platform_impl/windows/monitor.go#VideoMode	The type exists for exclusive fullscreen, but modes are not listed, so nothing can choose one.
 92	windows	fn	monitor_enum_proc	ported	read	pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	
 103	windows	fn	available_monitors	ported	read	pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	
 116	windows	fn	primary_monitor	ported	read	pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	

@@ -46,37 +46,6 @@ func ParseWMMove(lParam uintptr) (x, y int) {
 	return x, y
 }
 
-// WindowChrome holds the window flags that decide the Win32 frame style, as
-// tao's WindowFlags do: each flag is independent, so a fixed-size window can
-// still be maximizable.
-type WindowChrome struct {
-	Decorated   bool
-	Resizable   bool
-	Maximizable bool
-	Minimizable bool
-}
-
-// ComputeChromeStyle returns style with the frame bits set from c. Matching
-// upstream tao (WindowFlags::to_window_styles), top-level windows retain
-// WS_CAPTION | WS_SYSMENU plus sizing / minimize / maximize bits even when
-// Decorated is false so Aero Snap, edge resizing, maximize animations, and
-// Windows 11 rounded corners/shadows remain active while WM_NCCALCSIZE removes
-// the visible non-client frame.
-func ComputeChromeStyle(style uint32, c WindowChrome) uint32 {
-	chromeMask := uint32(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME)
-	next := (style &^ (WS_POPUP | chromeMask)) | WS_CAPTION | WS_SYSMENU
-	if c.Resizable {
-		next |= WS_THICKFRAME
-	}
-	if c.Maximizable {
-		next |= WS_MAXIMIZEBOX
-	}
-	if c.Minimizable {
-		next |= WS_MINIMIZEBOX
-	}
-	return next
-}
-
 // AutoHideTaskbarEdges reports which monitor edges currently host an auto-hide taskbar.
 type AutoHideTaskbarEdges struct {
 	Left   bool
@@ -436,22 +405,4 @@ func WMSetIconArgs(hIcon uintptr) [2][2]uintptr {
 		{ICON_BIG, hIcon},
 		{ICON_SMALL, hIcon},
 	}
-}
-
-// ComputeFullscreenStyle strips overlapped frame bits and WS_MAXIMIZE from
-// curStyle and adds WS_POPUP so maximized-to-fullscreen transitions do not leave
-// stale maximized state active (matching tao window.rs).
-func ComputeFullscreenStyle(curStyle uint32) uint32 {
-	return (curStyle &^ uint32(WS_OVERLAPPEDWINDOW|WS_MAXIMIZE)) | WS_POPUP
-}
-
-// RestoreStyleAfterFullscreen returns the window style to apply before restoring
-// placement on fullscreen exit. When hasSavedPlacement is true, WS_MAXIMIZE is
-// cleared so SetWindowPlacement performs the maximize transition cleanly if the
-// saved placement had ShowCmd == SW_SHOWMAXIMIZED.
-func RestoreStyleAfterFullscreen(savedStyle uint32, hasSavedPlacement bool) uint32 {
-	if hasSavedPlacement {
-		return savedStyle &^ uint32(WS_MAXIMIZE)
-	}
-	return savedStyle
 }

@@ -1,0 +1,137 @@
+//go:build windows
+
+package windows
+
+import (
+	"testing"
+	"time"
+	"unsafe"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+// nativeState is what the operating system, not Gouri, says about a window.
+type nativeState struct {
+	style   uint32
+	rect    RECT
+	monitor RECT
+	zoomed  bool
+	visible bool
+}
+
+func (h *e2eApp) nativeState(w *Window) (s nativeState) {
+	h.onMain(func() {
+		hwnd := w.HWND()
+		s.style = getWindowLongStyle(hwnd)
+		_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&s.rect)))
+		mi, _ := getWindowMonitorInfo(hwnd)
+		s.monitor = mi.RcMonitor
+		z, _, _ := procIsZoomed.Call(hwnd)
+		s.zoomed = z != 0
+		s.visible = isWindowVisible(hwnd)
+	})
+	return s
+}
+
+func must(t *testing.T, what string, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("%s: %v", what, err)
+	}
+}
+
+// TestE2EFullscreenRoundTrip checks against real windows that fullscreen covers the
+// monitor without a frame and that leaving it brings back exactly what was there.
+func TestE2EFullscreenRoundTrip(t *testing.T) {
+	h := startE2EApp(t)
+	undecorated := false
+	for _, tc := range []struct {
+		name     string
+		opts     core.WindowOptions
+		maximize bool
+	}{
+		{"decorated", core.WindowOptions{Resizable: true}, false},
+		{"maximized", core.WindowOptions{Resizable: true}, true},
+		{"undecorated", core.WindowOptions{Resizable: true, Decorations: &undecorated}, false},
+		{"undecorated-maximized", core.WindowOptions{Resizable: true, Decorations: &undecorated}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := h.openWindow(t, "fs-"+tc.name, "<p>fullscreen</p>", tc.opts)
+			defer func() { _ = w.Close() }()
+			if tc.maximize {
+				must(t, "Maximize", w.Maximize())
+			}
+			before := h.nativeState(w)
+			if before.zoomed != tc.maximize || !before.visible {
+				t.Fatalf("before: zoomed %v visible %v, want %v true", before.zoomed, before.visible, tc.maximize)
+			}
+
+			must(t, "SetFullscreen(true)", w.SetFullscreen(true))
+			waitFor(t, 5*time.Second, "window covering its monitor", func() bool {
+				s := h.nativeState(w)
+				return s.rect == s.monitor
+			})
+			in := h.nativeState(w)
+			if in.style&(WS_CAPTION|WS_THICKFRAME) != 0 || !in.visible {
+				t.Errorf("fullscreen style 0x%08x, visible %v; want no frame, visible", in.style, in.visible)
+			}
+			if !w.IsFullscreen() {
+				t.Error("IsFullscreen = false")
+			}
+			if iw, ih := w.InnerSize(); int32(iw) != in.monitor.Right-in.monitor.Left || int32(ih) != in.monitor.Bottom-in.monitor.Top {
+				t.Errorf("client area %dx%d does not cover the monitor %v", iw, ih, in.monitor)
+			}
+
+			must(t, "SetFullscreen(false)", w.SetFullscreen(false))
+			waitFor(t, 5*time.Second, "previous bounds restored", func() bool { return h.nativeState(w).rect == before.rect })
+			after := h.nativeState(w)
+			if after.style != before.style || after.zoomed != before.zoomed {
+				t.Errorf("after: style 0x%08x zoomed %v, before: style 0x%08x zoomed %v", after.style, after.zoomed, before.style, before.zoomed)
+			}
+			if w.IsFullscreen() || w.IsMaximized() != tc.maximize {
+				t.Errorf("IsFullscreen %v, IsMaximized %v; want false, %v", w.IsFullscreen(), w.IsMaximized(), tc.maximize)
+			}
+		})
+	}
+}
+
+// TestE2EWindowStateFollowsNative checks that flags stay in step with changes made
+// by the system and that changing one flag leaves the others alone.
+func TestE2EWindowStateFollowsNative(t *testing.T) {
+	h := startE2EApp(t)
+	w := h.openWindow(t, "state", "<p>state</p>", core.WindowOptions{Resizable: true})
+
+	// Maximize through the system menu command, as the title bar button does.
+	h.onMain(func() { _, _, _ = procShowWindow.Call(w.HWND(), SW_SHOWMAXIMIZED) })
+	if !w.IsMaximized() {
+		t.Error("IsMaximized = false after the system maximized the window")
+	}
+	// A style change must not restore it.
+	must(t, "SetResizable", w.SetResizable(false))
+	if s := h.nativeState(w); !s.zoomed || s.style&WS_THICKFRAME != 0 {
+		t.Errorf("after SetResizable(false): zoomed %v style 0x%08x; want maximized without a sizing frame", s.zoomed, s.style)
+	}
+	must(t, "Unmaximize", w.Unmaximize())
+	if s := h.nativeState(w); s.zoomed || w.IsMaximized() {
+		t.Errorf("after Unmaximize: zoomed %v, IsMaximized %v", s.zoomed, w.IsMaximized())
+	}
+
+	must(t, "Minimize", w.Minimize())
+	if !w.IsMinimized() {
+		t.Error("IsMinimized = false after Minimize")
+	}
+	must(t, "Unminimize", w.Unminimize())
+	if w.IsMinimized() {
+		t.Error("IsMinimized = true after Unminimize")
+	}
+
+	must(t, "Hide", w.Hide())
+	must(t, "SetFlag", w.SetFlag(windowFlagMaximizable, false))
+	if s := h.nativeState(w); s.visible {
+		t.Error("changing a flag showed a hidden window")
+	}
+	must(t, "Show", w.Show())
+	if s := h.nativeState(w); !s.visible || s.style&WS_MAXIMIZEBOX != 0 || s.style&WS_CLIPCHILDREN == 0 {
+		t.Errorf("after Show: visible %v style 0x%08x; want visible, no maximize box, WS_CLIPCHILDREN", s.visible, s.style)
+	}
+}

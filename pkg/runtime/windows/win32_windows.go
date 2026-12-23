@@ -835,24 +835,6 @@ func setWindowIconHandlesOnMain(hwnd, hIcon uintptr) {
 	}
 }
 
-func getWindowPlacement(hwnd uintptr) (WINDOWPLACEMENT, bool) {
-	if hwnd == 0 || procGetWindowPlacement.Find() != nil {
-		return WINDOWPLACEMENT{}, false
-	}
-	wp := WINDOWPLACEMENT{Length: uint32(unsafe.Sizeof(WINDOWPLACEMENT{}))}
-	ok, _, _ := procGetWindowPlacement.Call(hwnd, uintptr(unsafe.Pointer(&wp)))
-	return wp, ok != 0
-}
-
-func setWindowPlacement(hwnd uintptr, wp *WINDOWPLACEMENT) bool {
-	if hwnd == 0 || wp == nil || procSetWindowPlacement.Find() != nil {
-		return false
-	}
-	wp.Length = uint32(unsafe.Sizeof(WINDOWPLACEMENT{}))
-	ok, _, _ := procSetWindowPlacement.Call(hwnd, uintptr(unsafe.Pointer(wp)))
-	return ok != 0
-}
-
 // markTaskbarFullscreenWindow notifies the Windows shell taskbar of a window's
 // fullscreen state via ITaskbarList2::MarkFullscreenWindow (non-fatal best-effort).
 func markTaskbarFullscreenWindow(hwnd uintptr, fullscreen bool) {

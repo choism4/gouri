@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	taowin "github.com/choism4/gouri/internal/port/tao/platform_impl/windows"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -34,8 +35,8 @@ var (
 type Window struct {
 	id         string
 	app        *App
-	style      uint32
-	exStyle    uint32
+	// native owns the style bits, the show state and fullscreen.
+	native     *taowin.Window
 	// minWidth/minHeight is the minimum inner size. Like tao's min_inner_size it
 	// keeps the unit it was given: logical (window options) is rescaled for the
 	// window's current DPI, physical (SetMinSize) is used as is.
@@ -58,24 +59,12 @@ type Window struct {
 	jsCloseListener   atomic.Bool
 	destroyedEmitted  atomic.Bool
 	hasFocusState     bool
-	fullscreen        bool
 	theme             string // "", "dark", or "light" ("" follows OS dark mode)
 	darkMode          bool
 	hasCustomBG       bool
 	bgColor           COREWEBVIEW2_COLOR
-	// chrome holds the frame flags (tao WindowFlags RESIZABLE, MAXIMIZABLE,
-	// MINIMIZABLE, MARKER_DECORATIONS); closable is the SC_CLOSE menu state.
-	chrome            WindowChrome
-	closable          bool
-	// alwaysOnBottom pins the window under others in WM_WINDOWPOSCHANGING;
-	// layeredForClickThrough records that setIgnoreCursorEvents added
-	// WS_EX_LAYERED, so turning it off removes it again.
-	alwaysOnBottom         bool
-	layeredForClickThrough bool
-	savedStyle        uint32
-	savedRect         RECT
-	savedPlacement    WINDOWPLACEMENT
-	hasSavedPlacement bool
+	// skipTaskbar is the wanted state of the taskbar button.
+	skipTaskbar       bool
 	hwnd              uintptr
 	customIcon        uintptr
 	controller        *ICoreWebView2Controller
@@ -332,12 +321,14 @@ func (w *Window) SetSize(width, height int) {
 		return
 	}
 	hwnd := w.hwnd
-	style := w.style
-	exStyle := w.exStyle
-	decorated := w.chrome.Decorated
 	w.mu.Unlock()
 
 	w.app.dispatchMainAsync(func() {
+		if w.native.IsMaximized() {
+			w.native.SetMaximized(false)
+		}
+		style, exStyle := w.native.State().WindowFlags().ToWindowStyles()
+		decorated := w.native.IsDecorated()
 		// width/height are the physical client size (tao set_inner_size semantics).
 		outerW, outerH := computeWindowOuterSize(width, height, style, exStyle, decorated, AttachedMenuBar(hwnd) != 0, getWindowDPI(hwnd))
 		_, _, _ = procSetWindowPos.Call(
@@ -363,6 +354,9 @@ func (w *Window) SetPosition(x, y int) error {
 	w.mu.Unlock()
 
 	w.app.dispatchMainSync(func() {
+		if w.native.IsMaximized() {
+			w.native.SetMaximized(false)
+		}
 		_, _, _ = procSetWindowPos.Call(
 			hwnd,
 			0,
@@ -380,42 +374,66 @@ func (w *Window) SetPosition(x, y int) error {
 	return nil
 }
 
-// Show makes the native Win32 window visible and focuses it on the main thread.
+// open returns the HWND, or ErrWindowClosed once the window is closed.
+func (w *Window) open() (uintptr, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.hwnd == 0 {
+		return 0, ErrWindowClosed
+	}
+	return w.hwnd, nil
+}
+
+// Show makes the native Win32 window visible (tao set_visible). Windows activates
+// a window it shows, but unlike Focus this never takes the foreground by force.
 func (w *Window) Show() error {
-	return w.Focus()
+	hwnd, err := w.open()
+	if err != nil {
+		return err
+	}
+	w.app.dispatchMainSync(func() { w.showOnMain(hwnd) })
+	return nil
+}
+
+// showOnMain makes the window and its web view visible.
+func (w *Window) showOnMain(hwnd uintptr) {
+	w.mu.Lock()
+	w.wantVis = true
+	ctrl := w.controller
+	skipTaskbar := w.skipTaskbar
+	w.mu.Unlock()
+
+	w.native.SetVisible(true)
+	if skipTaskbar {
+		// Showing a window adds its taskbar button.
+		if err := setTaskbarTab(hwnd, false); err != nil {
+			w.app.logger.Warn("window_skip_taskbar_failed", "window", w.id, "error", err.Error())
+		}
+	}
+	_, _, _ = procUpdateWindow.Call(hwnd)
+	if ctrl != nil {
+		_ = ctrl.PutIsVisible(true)
+		w.resizeWebViewToClient()
+	}
 }
 
 // Focus shows the Win32 window, brings it to front, and gives it keyboard focus.
 func (w *Window) Focus() error {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
+	hwnd, err := w.open()
+	if err != nil {
+		return err
 	}
-	hwnd := w.hwnd
-	w.wantVis = true
-	w.mu.Unlock()
-
 	w.app.dispatchMainSync(func() {
-		if w.app != nil && w.app.smokeTest {
-			_, _, _ = procShowWindow.Call(hwnd, SW_SHOWNOACTIVATE)
-		} else {
-			_, _, _ = procShowWindow.Call(hwnd, SW_SHOW)
-			// tao set_focus: only a window that is not already in front
-			// is forced, through force_window_active.
-			if fg, _, _ := procGetForegroundWindow.Call(); fg != hwnd {
-				forceWindowActive(hwnd)
-			}
-			_, _, _ = procSetFocus.Call(hwnd)
+		w.showOnMain(hwnd)
+		if w.app.smokeTest {
+			return
 		}
-		_, _, _ = procUpdateWindow.Call(hwnd)
-		w.mu.Lock()
-		ctrl := w.controller
-		w.mu.Unlock()
-		if ctrl != nil {
-			_ = ctrl.PutIsVisible(true)
-			w.resizeWebViewToClient()
+		// tao set_focus: only a window that is not already in front is forced,
+		// through force_window_active.
+		if fg, _, _ := procGetForegroundWindow.Call(); fg != hwnd {
+			forceWindowActive(hwnd)
 		}
+		_, _, _ = procSetFocus.Call(hwnd)
 	})
 	return nil
 }
@@ -427,7 +445,6 @@ func (w *Window) Hide() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	hwnd := w.hwnd
 	w.wantVis = false
 	w.mu.Unlock()
 
@@ -438,7 +455,7 @@ func (w *Window) Hide() error {
 		if ctrl != nil {
 			_ = ctrl.PutIsVisible(false)
 		}
-		_, _, _ = procShowWindow.Call(hwnd, SW_HIDE)
+		w.native.SetVisible(false)
 	})
 	return nil
 }
@@ -487,224 +504,88 @@ func (w *Window) StartDragging() error {
 
 // ToggleMaximize toggles maximized vs restored state on the Win32 window.
 func (w *Window) ToggleMaximize() error {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
+	if _, err := w.open(); err != nil {
+		return err
 	}
-	hwnd := w.hwnd
-	w.mu.Unlock()
-
-	w.app.dispatchMainSync(func() {
-		zoomed, _, _ := procIsZoomed.Call(hwnd)
-		if zoomed != 0 {
-			_, _, _ = procShowWindow.Call(hwnd, SW_RESTORE)
-		} else {
-			_, _, _ = procShowWindow.Call(hwnd, SW_SHOWMAXIMIZED)
-		}
-	})
+	w.app.dispatchMainSync(func() { w.native.SetMaximized(!w.native.IsMaximized()) })
 	return nil
 }
 
 // Minimize minimizes the Win32 window to the taskbar.
 func (w *Window) Minimize() error {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
+	if _, err := w.open(); err != nil {
+		return err
 	}
-	hwnd := w.hwnd
-	w.mu.Unlock()
-
-	w.app.dispatchMainSync(func() {
-		_, _, _ = procShowWindow.Call(hwnd, SW_MINIMIZE)
-	})
+	w.app.dispatchMainSync(func() { w.native.SetMinimized(true) })
 	return nil
 }
 
 // Unminimize restores a minimized Win32 window.
 func (w *Window) Unminimize() error {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
+	if _, err := w.open(); err != nil {
+		return err
 	}
-	hwnd := w.hwnd
-	w.mu.Unlock()
-
-	w.app.dispatchMainSync(func() {
-		_, _, _ = procShowWindow.Call(hwnd, SW_RESTORE)
-	})
+	w.app.dispatchMainSync(func() { w.native.SetMinimized(false) })
 	return nil
 }
 
 // Maximize maximizes the Win32 window.
 func (w *Window) Maximize() error {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
+	if _, err := w.open(); err != nil {
+		return err
 	}
-	hwnd := w.hwnd
-	w.mu.Unlock()
-
-	w.app.dispatchMainSync(func() {
-		_, _, _ = procShowWindow.Call(hwnd, SW_SHOWMAXIMIZED)
-	})
+	w.app.dispatchMainSync(func() { w.native.SetMaximized(true) })
 	return nil
 }
 
 // Unmaximize restores a maximized Win32 window.
 func (w *Window) Unmaximize() error {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
+	if _, err := w.open(); err != nil {
+		return err
 	}
-	hwnd := w.hwnd
-	w.mu.Unlock()
-
-	w.app.dispatchMainSync(func() {
-		zoomed, _, _ := procIsZoomed.Call(hwnd)
-		if zoomed != 0 {
-			_, _, _ = procShowWindow.Call(hwnd, SW_RESTORE)
-		}
-	})
+	w.app.dispatchMainSync(func() { w.native.SetMaximized(false) })
 	return nil
 }
 
 // IsMaximized reports whether the Win32 window is currently maximized.
 func (w *Window) IsMaximized() bool {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return false
-	}
-	hwnd := w.hwnd
-	w.mu.Unlock()
-
-	var zoomed bool
-	w.app.dispatchMainSync(func() {
-		r1, _, _ := procIsZoomed.Call(hwnd)
-		zoomed = r1 != 0
-	})
-	return zoomed
+	_, err := w.open()
+	return err == nil && w.native.IsMaximized()
 }
 
 // IsMinimized reports whether the Win32 window is currently minimized.
 func (w *Window) IsMinimized() bool {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return false
-	}
-	hwnd := w.hwnd
-	w.mu.Unlock()
-
-	var iconic bool
-	w.app.dispatchMainSync(func() {
-		r1, _, _ := procIsIconic.Call(hwnd)
-		iconic = r1 != 0
-	})
-	return iconic
+	_, err := w.open()
+	return err == nil && w.native.IsMinimized()
 }
 
 // IsFullscreen reports whether the Win32 window is currently in fullscreen mode.
 func (w *Window) IsFullscreen() bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.closed {
-		return false
-	}
-	return w.fullscreen
+	_, err := w.open()
+	return err == nil && w.native.Fullscreen() != nil
 }
 
 // SetFullscreen enters or exits borderless monitor fullscreen mode on Windows.
 func (w *Window) SetFullscreen(fullscreen bool) error {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
+	hwnd, err := w.open()
+	if err != nil {
+		return err
 	}
-	if w.fullscreen == fullscreen {
-		w.mu.Unlock()
-		return nil
+	var mode *taowin.Fullscreen
+	if fullscreen {
+		mode = &taowin.Fullscreen{} // borderless on the current monitor
 	}
-	hwnd := w.hwnd
-	w.mu.Unlock()
-
 	w.app.dispatchMainSync(func() {
-		if fullscreen {
-			curStyle := getWindowLongStyle(hwnd)
-			var curRect RECT
-			_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&curRect)))
-			savedPlacement, hasSavedPlacement := getWindowPlacement(hwnd)
-
-			w.mu.Lock()
-			w.savedStyle = curStyle
-			w.savedRect = curRect
-			w.savedPlacement = savedPlacement
-			w.hasSavedPlacement = hasSavedPlacement
-			w.fullscreen = true
-			w.mu.Unlock()
-
-			setWindowLongStyle(hwnd, ComputeFullscreenStyle(curStyle))
-			setDwmFrameMargins(hwnd, MARGINS{})
-			setDwmCornerPreference(hwnd, DWMWCP_DONOTROUND)
-
-			var target RECT
-			if mi, ok := getWindowMonitorInfo(hwnd); ok {
-				target = mi.RcMonitor
-			} else {
-				cx, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
-				cy, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
-				target = RECT{Left: 0, Top: 0, Right: int32(cx), Bottom: int32(cy)}
-			}
-			_, _, _ = procSetWindowPos.Call(
-				hwnd,
-				HWND_TOP,
-				uintptr(target.Left), uintptr(target.Top),
-				uintptr(target.Right-target.Left), uintptr(target.Bottom-target.Top),
-				SWP_FRAMECHANGED|SWP_NOACTIVATE,
-			)
-			markTaskbarFullscreenWindow(hwnd, true)
-		} else {
-			w.mu.Lock()
-			savedStyle := w.savedStyle
-			savedRect := w.savedRect
-			savedPlacement := w.savedPlacement
-			hasSavedPlacement := w.hasSavedPlacement
-			if savedStyle == 0 {
-				savedStyle = w.style
-			}
-			w.fullscreen = false
-			w.hasSavedPlacement = false
-			chrome := w.chrome
-			w.mu.Unlock()
-
-			setWindowLongStyle(hwnd, RestoreStyleAfterFullscreen(savedStyle, hasSavedPlacement))
-			w.applyDwmChromeOnMain(hwnd, chrome)
-			if hasSavedPlacement && setWindowPlacement(hwnd, &savedPlacement) {
-				_, _, _ = procSetWindowPos.Call(
-					hwnd,
-					0,
-					0, 0, 0, 0,
-					SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_FRAMECHANGED|SWP_NOACTIVATE,
-				)
-			} else {
-				_, _, _ = procSetWindowPos.Call(
-					hwnd,
-					0,
-					uintptr(savedRect.Left), uintptr(savedRect.Top),
-					uintptr(savedRect.Right-savedRect.Left), uintptr(savedRect.Bottom-savedRect.Top),
-					SWP_NOZORDER|SWP_FRAMECHANGED|SWP_NOACTIVATE,
-				)
-			}
-			markTaskbarFullscreenWindow(hwnd, false)
+		if (w.native.Fullscreen() != nil) == fullscreen {
+			return
 		}
+		if err = w.native.SetFullscreen(mode); err != nil {
+			return
+		}
+		w.applyDwmChromeOnMain(hwnd)
 		w.resizeWebViewToClient()
 	})
-	return nil
+	return err
 }
 
 // IsFocused reports whether the Win32 window is currently the active foreground window.
@@ -870,7 +751,7 @@ func (w *Window) Center() error {
 
 // SetResizable enables or disables user resizing of the Win32 window.
 func (w *Window) SetResizable(resizable bool) error {
-	return w.setChrome(func(c *WindowChrome) { c.Resizable = resizable })
+	return w.setFrameFlag(func() { w.native.SetResizable(resizable) })
 }
 
 // SetMinSize sets the minimum inner (client) size in physical pixels, enforced in
@@ -940,7 +821,7 @@ func (w *Window) refreshAutoThemeOnMain(hwnd uintptr) {
 	changed := dark != w.darkMode
 	w.darkMode = dark
 	redrawBG := !w.hasCustomBG && !w.transparent
-	decorated := w.chrome.Decorated
+	decorated := w.native.IsDecorated()
 	w.mu.Unlock()
 
 	var darkVal uint32
@@ -1091,46 +972,40 @@ func (w *Window) applyIconHandleOnMain(hIcon uintptr) error {
 // applyDwmChromeOnMain applies DWM frame margins and Windows 11 rounded corners
 // for undecorated windows while preserving DirectComposition / WS_EX_NOREDIRECTIONBITMAP
 // visuals, and resets them when native decorations are restored.
-func (w *Window) applyDwmChromeOnMain(hwnd uintptr, chrome WindowChrome) {
+func (w *Window) applyDwmChromeOnMain(hwnd uintptr) {
 	if hwnd == 0 {
 		return
 	}
-	if !chrome.Decorated {
-		if w.shadow && !w.transparent && (w.exStyle&WS_EX_NOREDIRECTIONBITMAP) == 0 {
+	switch {
+	case w.native.Fullscreen() != nil:
+		setDwmFrameMargins(hwnd, MARGINS{})
+		setDwmCornerPreference(hwnd, DWMWCP_DONOTROUND)
+	case !w.native.IsDecorated():
+		noBitmap := w.native.State().WindowFlags().Contains(taowin.NoBackBuffer)
+		if w.shadow && !w.transparent && !noBitmap {
 			setDwmFrameMargins(hwnd, MARGINS{CyBottomHeight: 1})
 		} else {
 			setDwmFrameMargins(hwnd, MARGINS{})
 		}
 		setDwmCornerPreference(hwnd, DWMWCP_ROUND)
-		return
+	default:
+		setDwmFrameMargins(hwnd, MARGINS{})
+		setDwmCornerPreference(hwnd, DWMWCP_DEFAULT)
 	}
-	setDwmFrameMargins(hwnd, MARGINS{})
-	setDwmCornerPreference(hwnd, DWMWCP_DEFAULT)
 }
 
 // SetAlwaysOnTop sets whether the Win32 window stays above normal windows.
 func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
+	if _, err := w.open(); err != nil {
+		return err
 	}
-	hwnd := w.hwnd
-	w.mu.Unlock()
-
-	zOrder := HWND_NOTOPMOST
-	if alwaysOnTop {
-		zOrder = HWND_TOPMOST
-	}
-	w.app.dispatchMainSync(func() {
-		_, _, _ = procSetWindowPos.Call(hwnd, zOrder, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)
-	})
+	w.app.dispatchMainSync(func() { w.native.SetAlwaysOnTop(alwaysOnTop) })
 	return nil
 }
 
 // SetDecorations enables or disables the native Win32 title bar and window frame chrome.
 func (w *Window) SetDecorations(decorations bool) error {
-	return w.setChrome(func(c *WindowChrome) { c.Decorated = decorations })
+	return w.setFrameFlag(func() { w.native.SetDecorations(decorations) })
 }
 
 // closeRequested runs the close-requested flow shared by WM_CLOSE (close button,
@@ -1585,33 +1460,30 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 }
 
 func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
-	style := ComputeWindowStyle(struct {
-		Resizable   bool
-		HiddenTitle bool
-	}{
-		Resizable:   opts.Resizable,
-		HiddenTitle: opts.HiddenTitle,
-	})
-	chrome := WindowChrome{
-		Decorated:   opts.HasDecorations(),
-		Resizable:   opts.Resizable,
-		Maximizable: opts.IsMaximizable(),
-		Minimizable: opts.IsMinimizable(),
-	}
-	style = ComputeChromeStyle(style, chrome) | WS_CLIPCHILDREN
+	// tao window.rs init. VISIBLE follows once the window is set up.
+	flags := taowin.OnTaskbar | taowin.Closable | taowin.Focusable
+	flags.Set(taowin.MarkerDecorations, opts.HasDecorations())
+	flags.Set(taowin.AlwaysOnTop, opts.AlwaysOnTop)
+	flags.Set(taowin.Transparent, opts.Transparent)
+	flags.Set(taowin.Resizable, opts.Resizable)
+	flags.Set(taowin.Minimizable, opts.IsMinimizable())
+	flags.Set(taowin.Maximizable, opts.IsMaximizable())
+	flags.Set(taowin.MarkerDontFocus, a.smokeTest)
+	decorated := opts.HasDecorations()
+	// The web view is a child of this window, whose background must not be painted
+	// over it. Upstream puts the web view in a container window with this style.
+	const extraStyle = uint32(WS_CLIPCHILDREN)
+	style, exStyle := flags.ToWindowStyles()
+	style |= extraStyle
 	screenW, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
 	screenH, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
-	exStyle, _, _ := ComputeCreateWindowParams(a.smokeTest, opts.Width, opts.Height, int(screenW), int(screenH))
-	if opts.SkipTaskbar {
-		exStyle |= WS_EX_TOOLWINDOW
-	}
 	// The process is per-monitor DPI aware, so CreateWindowExW takes physical pixels.
 	// Window options are logical; scale them by the DPI the window will open on.
 	// The menu bar is attached after creation, which grows the frame to match.
 	createDPI := getSystemDPI()
 	physW := LogicalToPhysical(opts.Width, createDPI)
 	physH := LogicalToPhysical(opts.Height, createDPI)
-	outerW, outerH := computeWindowOuterSize(physW, physH, style, exStyle, chrome.Decorated, false, createDPI)
+	outerW, outerH := computeWindowOuterSize(physW, physH, style, exStyle, decorated, false, createDPI)
 	if outerW <= 0 {
 		outerW = int32(physW)
 	}
@@ -1668,8 +1540,6 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	w := &Window{
 		id:         opts.Label,
 		app:        a,
-		style:      style,
-		exStyle:    exStyle,
 		// Option min sizes are logical (Tauri config) and follow the window's DPI.
 		minWidth:   opts.MinWidth,
 		minHeight:  opts.MinHeight,
@@ -1687,14 +1557,19 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		darkMode:             darkVal != 0,
 		hasCustomBG:          hasCustomBG,
 		bgColor:              parsedBG,
-		chrome:               chrome,
-		closable:             true,
+		skipTaskbar:          opts.SkipTaskbar,
 		hwnd:                 hwnd,
 	}
 
-	hwndRegistryMu.Lock()
-	hwndWindows[hwnd] = w
-	hwndRegistryMu.Unlock()
+	taowin.NewWindow(hwnd, flags, extraStyle, taowin.Hooks{
+		ExecuteInThread:       a.dispatchMainSync,
+		TaskbarMarkFullscreen: markTaskbarFullscreenWindow,
+	}, func(native *taowin.Window) {
+		w.native = native
+		hwndRegistryMu.Lock()
+		hwndWindows[hwnd] = w
+		hwndRegistryMu.Unlock()
+	})
 
 	setDwmDarkMode(hwnd, darkVal)
 	a.mu.RLock()
@@ -1705,15 +1580,15 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			a.logger.Warn("window_icon_apply_failed", "window", w.id, "error", err.Error())
 		}
 	}
-	if !chrome.Decorated {
-		w.applyDwmChromeOnMain(hwnd, chrome)
+	if !decorated {
+		w.applyDwmChromeOnMain(hwnd)
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
 	}
 
 	// GetDpiForSystem can be stale (scale changed since sign-in) or differ from the
 	// monitor the window landed on; re-apply the logical size at the window's DPI.
 	if winDPI := getWindowDPI(hwnd); winDPI != createDPI {
-		ow, oh := computeWindowOuterSize(LogicalToPhysical(opts.Width, winDPI), LogicalToPhysical(opts.Height, winDPI), style, exStyle, chrome.Decorated, false, winDPI)
+		ow, oh := computeWindowOuterSize(LogicalToPhysical(opts.Width, winDPI), LogicalToPhysical(opts.Height, winDPI), style, exStyle, decorated, false, winDPI)
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(ow), uintptr(oh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
 	}
 
@@ -1732,19 +1607,15 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(wr.Right-wr.Left), uintptr(wr.Bottom-wr.Top+dh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
 	}
 
-	if opts.AlwaysOnTop {
-		_ = w.SetAlwaysOnTop(true)
-	}
-
 	if opts.IsVisible() || a.smokeTest {
-		if a.smokeTest {
-			_, _, _ = procShowWindow.Call(hwnd, SW_SHOWNOACTIVATE)
-		} else {
-			_, _, _ = procShowWindow.Call(hwnd, SW_SHOWNORMAL)
+		w.showOnMain(hwnd)
+	}
+	if opts.Fullscreen {
+		if err := w.SetFullscreen(true); err != nil {
+			a.logger.Warn("window_fullscreen_failed", "window", w.id, "error", err.Error())
 		}
-		_, _, _ = procUpdateWindow.Call(hwnd)
-		if opts.Fullscreen {
-			_ = w.SetFullscreen(true)
+		if opts.IsVisible() && !a.smokeTest {
+			forceWindowActive(hwnd)
 		}
 	}
 

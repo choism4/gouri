@@ -11,7 +11,7 @@ system. The `evidence` column of each row says how far that went.
 | crate | os | entries | ported | divergent | missing | not-applicable | unreviewed |
 |---|---|---:|---:|---:|---:|---:|---:|
 | tao | macos | 567 | 74 | 87 | 222 | 184 | 0 |
-| tao | windows | 506 | 62 | 108 | 152 | 58 | 126 |
+| tao | windows | 506 | 84 | 117 | 122 | 58 | 125 |
 | tao | linux | 270 | 0 | 0 | 0 | 0 | 270 |
 | tao | shared | 225 | 9 | 8 | 20 | 133 | 55 |
 | wry | macos | 183 | 40 | 31 | 59 | 51 | 2 |
@@ -21,7 +21,7 @@ system. The `evidence` column of each row says how far that went.
 | tauri-runtime-wry | macos | 35 | 9 | 3 | 12 | 11 | 0 |
 | tauri-runtime-wry | windows | 53 | 9 | 5 | 32 | 7 | 0 |
 | tauri-runtime-wry | linux | 23 | 0 | 0 | 0 | 0 | 23 |
-| tauri-runtime-wry | shared | 425 | 43 | 107 | 68 | 207 | 0 |
+| tauri-runtime-wry | shared | 425 | 47 | 103 | 68 | 207 | 0 |
 | muda | macos | 99 | 0 | 0 | 0 | 0 | 99 |
 | muda | windows | 167 | 0 | 0 | 0 | 0 | 167 |
 | muda | linux | 235 | 0 | 0 | 0 | 0 | 235 |
@@ -34,7 +34,7 @@ system. The `evidence` column of each row says how far that went.
 | tauri | windows | 22 | 0 | 0 | 0 | 0 | 22 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1465 | 0 | 0 | 0 | 0 | 1465 |
-| **total** | | **5344** | **267** | **427** | **633** | **721** | **3296** |
+| **total** | | **5344** | **293** | **432** | **603** | **721** | **3295** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 

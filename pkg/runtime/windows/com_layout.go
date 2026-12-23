@@ -983,18 +983,6 @@ type (
 	IStream               struct{ Vtbl *IStreamVtbl }
 )
 
-// ComputeWindowStyle returns the Win32 window style bitmask for opts.
-func ComputeWindowStyle(opts struct {
-	Resizable   bool
-	HiddenTitle bool
-}) uint32 {
-	style := uint32(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX)
-	if opts.Resizable {
-		style |= WS_THICKFRAME | WS_MAXIMIZEBOX
-	}
-	return style
-}
-
 // ComputeCreateWindowParams computes Win32 extended style and initial top-left
 // coordinates for CreateWindowExW. Both normal and smoke-test modes use a real
 // standard overlapped top-level window (exStyle=0) at valid non-negative screen

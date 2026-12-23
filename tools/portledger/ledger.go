@@ -303,6 +303,9 @@ func (r row) problem() string {
 	if r.Status != stPorted && r.Note == "" {
 		return "status " + r.Status + " needs a note"
 	}
+	if r.Status == stPorted && r.Note != "" {
+		return "a ported row cannot have a note; a difference makes it divergent"
+	}
 	return ""
 }
 

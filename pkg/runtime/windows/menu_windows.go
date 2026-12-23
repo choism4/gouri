@@ -360,7 +360,7 @@ func (a *App) handleCoreMenuCommand(w *Window, hwnd uintptr, cmdID uint16) bool 
 		go func() { _ = w.Close() }()
 		return true
 	case "minimize", "hide":
-		_, _, _ = procShowWindow.Call(hwnd, SW_MINIMIZE)
+		go func() { _ = w.Minimize() }()
 		return true
 	case "zoom":
 		go func() { _ = w.ToggleMaximize() }()

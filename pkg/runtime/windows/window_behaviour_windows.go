@@ -20,10 +20,6 @@ const (
 )
 
 const (
-	wmWindowPosChanging     = 0x0046
-	hwndBottom              = uintptr(1)
-	wsExTransparent         = 0x00000020
-	wsExLayered             = 0x00080000
 	lwaAlpha                = 0x00000002
 	wdaNone                 = 0x00000000
 	wdaExcludeFromCapture   = 0x00000011
@@ -43,33 +39,6 @@ var (
 	clsidTaskbarList = MustParseGUID("{56FDF344-FD6D-11D0-958A-006097C9A090}")
 	iidITaskbarList  = MustParseGUID("{56FDF342-FD6D-11D0-958A-006097C9A090}")
 )
-
-// windowPos is WINDOWPOS.
-type windowPos struct {
-	hwnd            uintptr
-	hwndInsertAfter uintptr
-	x, y, cx, cy    int32
-	flags           uint32
-}
-
-func setWindowExStyle(hwnd uintptr, exStyle uint32) {
-	if procSetWindowLongPtrW.Find() == nil {
-		_, _, _ = procSetWindowLongPtrW.Call(hwnd, gwlExStyle, uintptr(exStyle))
-		return
-	}
-	_, _, _ = procSetWindowLongW.Call(hwnd, gwlExStyle, uintptr(exStyle))
-}
-
-// keepAtBottom pins an always-on-bottom window under the others whenever its
-// z-order is about to change (tao handles WM_WINDOWPOSCHANGING the same way).
-func (w *Window) keepAtBottom(lParam uintptr) {
-	w.mu.Lock()
-	bottom := w.alwaysOnBottom
-	w.mu.Unlock()
-	if bottom && lParam != 0 {
-		(*windowPos)(ptrFromUintptr(lParam)).hwndInsertAfter = hwndBottom
-	}
-}
 
 // setTaskbarTab adds or removes the window's taskbar button through
 // ITaskbarList, as tao's set_skip_taskbar does. UI thread (COM is initialised
@@ -126,8 +95,8 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 		return ErrWindowClosed
 	}
 	hwnd := w.hwnd
-	if flag == windowFlagAlwaysOnBottom {
-		w.alwaysOnBottom = value
+	if flag == windowFlagSkipTaskbar {
+		w.skipTaskbar = value
 	}
 	w.mu.Unlock()
 
@@ -137,43 +106,16 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 		case windowFlagEnabled:
 			_, _, _ = procEnableWindow.Call(hwnd, boolArg(value))
 		case windowFlagFocusable:
-			ex := getWindowExStyle(hwnd)
-			if value {
-				ex &^= WS_EX_NOACTIVATE
-			} else {
-				ex |= WS_EX_NOACTIVATE
-			}
-			setWindowExStyle(hwnd, ex)
-			w.mu.Lock()
-			w.exStyle = ex
-			w.mu.Unlock()
+			w.native.SetFocusable(value)
 		case windowFlagAlwaysOnBottom:
-			if value {
-				_, _, _ = procSetWindowPos.Call(hwnd, hwndBottom, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)
-			}
+			w.native.SetAlwaysOnBottom(value)
 		case windowFlagIgnoreCursorEvents:
-			ex := getWindowExStyle(hwnd)
-			w.mu.Lock()
+			w.native.SetIgnoreCursorEvents(value)
 			if value {
-				// A layered window is not drawn until its attributes are set,
-				// so a window made layered here gets full opacity.
-				if ex&wsExLayered == 0 {
-					w.layeredForClickThrough = true
-					ex |= wsExLayered
-					setWindowExStyle(hwnd, ex|wsExTransparent)
-					_, _, _ = procSetLayeredWindowAttributes.Call(hwnd, 0, 255, lwaAlpha)
-				}
-				ex |= wsExTransparent
-			} else {
-				ex &^= wsExTransparent
-				if w.layeredForClickThrough {
-					ex &^= wsExLayered
-					w.layeredForClickThrough = false
-				}
+				// Not in tao: a layered window is not drawn until its attributes
+				// are set, so give it full opacity.
+				_, _, _ = procSetLayeredWindowAttributes.Call(hwnd, 0, 255, lwaAlpha)
 			}
-			w.exStyle = ex
-			w.mu.Unlock()
-			setWindowExStyle(hwnd, ex)
 		case windowFlagContentProtected:
 			affinity := uintptr(wdaNone)
 			if value {

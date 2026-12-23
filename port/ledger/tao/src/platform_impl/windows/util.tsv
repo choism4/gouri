@@ -4,26 +4,26 @@ line	os	kind	id	status	evidence	go	note
 47	windows	fn	wchar_ptr_to_string	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
 53	windows	fn	encode_wide	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
 57	windows	fn	get_window_rect	ported	read	pkg/runtime/windows/window_windows.go#Window.OuterSize	
-62	windows	fn	get_client_rect	ported	read	pkg/runtime/windows/window_windows.go#Window.InnerSize	
+62	windows	fn	get_client_rect	divergent	unit	internal/port/tao/platform_impl/windows/util.go#getClientRect	Translated and unit tested; the runtime does not call it yet.
 79	windows	fn	adjust_size	divergent	read	pkg/runtime/windows/win32_windows.go#computeOuterWindowSize	The styles come from the caller; tao converts through the flag set and the shadow state.
 91	windows	fn	set_inner_size_physical	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetSize	tao sends SWP_ASYNCWINDOWPOS and invalidates the frame.
 120	windows	fn	adjust_window_rect	divergent	read	pkg/runtime/windows/win32_windows.go#computeOuterWindowSize	The styles come from the caller; tao converts through the flag set and the shadow state.
 135	windows	fn	adjust_window_rect_with_styles	divergent	read	pkg/runtime/windows/win32_windows.go#computeOuterWindowSize	The styles come from the caller; tao converts through the flag set and the shadow state.
-161	windows	fn	set_cursor_hidden	missing	read		Cursor control is missing.
-169	windows	fn	get_cursor_clip	missing	read		Cursor control is missing.
-179	windows	fn	set_cursor_clip	missing	read		Cursor control is missing.
-186	windows	fn	get_desktop_rect	missing	read		Cursor control is missing.
-199	windows	fn	is_focused	missing	read		Used by the flag diff and focus logic, which are missing.
+161	windows	fn	set_cursor_hidden	divergent	unit	internal/port/tao/platform_impl/windows/util.go#setCursorHidden	Translated and unit tested; the runtime does not call it yet.
+169	windows	fn	get_cursor_clip	divergent	unit	internal/port/tao/platform_impl/windows/util.go#getCursorClip	Translated and unit tested; the runtime does not call it yet.
+179	windows	fn	set_cursor_clip	divergent	unit	internal/port/tao/platform_impl/windows/util.go#setCursorClip	Translated and unit tested; the runtime does not call it yet.
+186	windows	fn	get_desktop_rect	divergent	unit	internal/port/tao/platform_impl/windows/util.go#getDesktopRect	Translated and unit tested; the runtime does not call it yet.
+199	windows	fn	is_focused	divergent	unit	internal/port/tao/platform_impl/windows/util.go#isFocused	Translated and unit tested; the runtime does not call it yet.
 203	windows	fn	is_visible	ported	read	pkg/runtime/windows/win32_windows.go#isWindowVisible	
-207	windows	fn	is_maximized	missing	read		Used by the flag diff and focus logic, which are missing.
+207	windows	fn	is_maximized	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@procIsZoomed	IsZoomed instead of the show command of GetWindowPlacement.
 216	windows	fn	cursor_position	ported	read	pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
 223	windows	method	CursorIcon::to_windows_cursor	missing	read		Cursor control is missing.
 251	windows	fn	get_function_impl	divergent	read	pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions; optional ones are checked with Find.
 264	windows	macro	get_function!	divergent	read	pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions; optional ones are checked with Find.
-314	windows	fn	SetWindowLongPtrW	ported	read	pkg/runtime/windows/win32_windows.go#setWindowLongStyle,pkg/runtime/windows/window_behaviour_windows.go#setWindowExStyle	
-320	windows	fn	SetWindowLongPtrW#2	ported	read	pkg/runtime/windows/win32_windows.go#setWindowLongStyle,pkg/runtime/windows/window_behaviour_windows.go#setWindowExStyle	
-326	windows	fn	GetWindowLongPtrW	ported	read	pkg/runtime/windows/win32_windows.go#getWindowLongStyle,pkg/runtime/windows/window_flags_windows.go#getWindowExStyle	
-332	windows	fn	GetWindowLongPtrW#2	ported	read	pkg/runtime/windows/win32_windows.go#getWindowLongStyle,pkg/runtime/windows/window_flags_windows.go#getWindowExStyle	
+314	windows	fn	SetWindowLongPtrW	ported	read	pkg/runtime/windows/win32_windows.go#setWindowLongStyle	
+320	windows	fn	SetWindowLongPtrW#2	ported	read	pkg/runtime/windows/win32_windows.go#setWindowLongStyle	
+326	windows	fn	GetWindowLongPtrW	ported	read	pkg/runtime/windows/win32_windows.go#getWindowLongStyle	
+332	windows	fn	GetWindowLongPtrW#2	ported	read	pkg/runtime/windows/win32_windows.go#getWindowLongStyle	
 339	windows	fn	LOWORD	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
 346	windows	fn	HIWORD	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
 353	windows	fn	GET_X_LPARAM	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.

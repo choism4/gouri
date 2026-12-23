@@ -18,6 +18,7 @@ import (
 	"time"
 	"unsafe"
 
+	taowin "github.com/choism4/gouri/internal/port/tao/platform_impl/windows"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -1926,14 +1927,24 @@ func gouriDispatchProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	return r1
 }
 
+const (
+	wmWindowPosChanging = 0x0046
+	wmSysCommand        = 0x0112
+)
+
 func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	hwndRegistryMu.RLock()
 	win := hwndWindows[hwnd]
 	hwndRegistryMu.RUnlock()
 
 	if win != nil {
+		if msg == uintptr(taowin.SetRetainStateOnSizeMsgID()) {
+			win.native.OnSetRetainStateOnSize(wParam)
+			return 0
+		}
 		switch msg {
 		case WM_SIZE:
+			win.native.OnSize(wParam)
 			win.resizeWebViewToClient()
 			if width, height, emit := ParseWMSize(wParam, lParam); emit {
 				win.emitEvent("tauri://resize", map[string]int{
@@ -1950,6 +1961,7 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			}
 			return 0
 		case WM_ENTERSIZEMOVE:
+			win.native.OnEnterSizeMove()
 			if win.app != nil {
 				if cb := win.app.getOnWindowLiveResize(); cb != nil {
 					callVoidCallbackSafe(win.app.Logger(), "on_window_live_resize_panic", func() {
@@ -1958,6 +1970,7 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				}
 			}
 		case WM_EXITSIZEMOVE:
+			win.native.OnExitSizeMove()
 			if win.app != nil {
 				if cb := win.app.getOnWindowLiveResize(); cb != nil {
 					callVoidCallbackSafe(win.app.Logger(), "on_window_live_resize_panic", func() {
@@ -2020,7 +2033,14 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			}
 			win.handleFocusChanged(false)
 		case wmWindowPosChanging:
-			win.keepAtBottom(lParam)
+			if lParam != 0 {
+				win.native.OnWindowPosChanging((*taowin.WINDOWPOS)(ptrFromUintptr(lParam)))
+				return 0
+			}
+		case wmSysCommand:
+			if win.native.OnSysCommand(wParam) {
+				return 0
+			}
 		case WM_SETCURSOR:
 			if win.handleCompositionSetCursor(hwnd, lParam) {
 				return 1
@@ -2035,10 +2055,8 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				return ret
 			}
 		case WM_NCCALCSIZE:
-			win.mu.Lock()
-			decorated := win.chrome.Decorated
-			fullscreen := win.fullscreen
-			win.mu.Unlock()
+			decorated := win.native.IsDecorated()
+			fullscreen := win.native.Fullscreen() != nil
 			if !decorated {
 				if fullscreen || lParam == 0 {
 					return 0
@@ -2057,11 +2075,9 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				return 0
 			}
 		case WM_NCHITTEST:
-			win.mu.Lock()
-			decorated := win.chrome.Decorated
-			resizable := win.chrome.Resizable
-			fullscreen := win.fullscreen
-			win.mu.Unlock()
+			decorated := win.native.IsDecorated()
+			resizable := win.native.IsResizable()
+			fullscreen := win.native.Fullscreen() != nil
 			if !decorated && resizable && !fullscreen {
 				if zoomed, _, _ := procIsZoomed.Call(hwnd); zoomed == 0 {
 					var rc RECT
@@ -2102,9 +2118,8 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		case WM_GETMINMAXINFO:
 			dpi := getWindowDPI(hwnd)
 			minW, minH := win.minInnerSizeAt(dpi)
-			win.mu.Lock()
-			style, exStyle, decorated := win.style, win.exStyle, win.chrome.Decorated
-			win.mu.Unlock()
+			style, exStyle := win.native.State().WindowFlags().ToWindowStyles()
+			decorated := win.native.IsDecorated()
 			if lParam != 0 && (minW > 0 || minH > 0) {
 				// MinTrackSize is the physical outer size for the window's current DPI.
 				outerW, outerH := computeWindowOuterSize(minW, minH, style, exStyle, decorated, AttachedMenuBar(hwnd) != 0, dpi)
