@@ -1,0 +1,18 @@
+<!doctype html><title>blob</title><body><script>
+(async () => {
+  const x = n => 'x'.repeat(n), form = new FormData();
+  form.append('a', 'b'); form.append('f', new Blob([x(1000)]), 'f.txt');
+  const cases = {
+    text: x(10), bytes: new Uint8Array(300000).fill(120), smallBlob: new Blob([x(10)]), blob: new Blob([x(300000)]),
+    file: new File([x(1000)], 'f.txt'), form, params: new URLSearchParams({a: 'b'}),
+  };
+  const got = {};
+  for (const name in cases) {
+    try {
+      const r = await fetch('/echo?' + name, {method: 'POST', body: cases[name]});
+      got[name] = [r.status, await r.text()];
+    } catch (e) { got[name] = String(e); }
+  }
+  await fetch('/done?' + encodeURIComponent(JSON.stringify(got)));
+})();
+</script>

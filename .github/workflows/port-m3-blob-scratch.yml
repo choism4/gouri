@@ -1,0 +1,38 @@
+name: port-m3-blob-scratch
+
+on:
+  push:
+    branches: [choism4/port-m3-blob-scratch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: port-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  blob:
+    name: request bodies in Tauri and in the port (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      GOURI_GUI_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - run: |
+          sw_vers
+          clang -fobjc-arc -dynamiclib -framework Foundation scratch/blob/trace.m -o "$RUNNER_TEMP/trace.dylib"
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/port.test" ./internal/port/wry/wkwebview
+          cargo build --locked --manifest-path scratch/blob/tauri/Cargo.toml --target-dir "$RUNNER_TEMP/target"
+      - name: Tauri
+        run: DYLD_INSERT_LIBRARIES="$RUNNER_TEMP/trace.dylib" "$RUNNER_TEMP/target/debug/parity-app" 2>&1
+      - name: the port
+        if: always()
+        env:
+          BLOB_PAGE: ${{ github.workspace }}/scratch/blob/page.html
+          GOURI_WRY_WKWEBVIEW_CHILD: blob
+        run: DYLD_INSERT_LIBRARIES="$RUNNER_TEMP/trace.dylib" "$RUNNER_TEMP/port.test" '-test.run=^$' 2>&1
