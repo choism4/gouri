@@ -6,7 +6,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 139	macos	method	<ExportMethod as std::str::FromStr>::from_str	9028e9349ff7	translated	unit		internal/port/tauricli/mobile/ios/build.go#ParseExportMethod	Matches exact error "unknown ios target"
 149	macos	impl	<BuildOptions as From<Options>>	29aadb7811cd	translated	unit		internal/port/tauricli/mobile/ios/build.go#BuildOptions.ToRootBuildOptions	Converts iOS BuildOptions to RootBuildOptions
 150	macos	method	<BuildOptions as From<Options>>::from	7817c814b36a	translated	unit		internal/port/tauricli/mobile/ios/build.go#BuildOptions.ToRootBuildOptions	Converts iOS BuildOptions to RootBuildOptions
-179	macos	fn	command	6a1c7bf1a4d2	missing	read			Public CLI wired outside internal/port in internal/mobilecli/ios.go#runIOSBuild (gouri_port build tag)
+179	macos	fn	command	6a1c7bf1a4d2	missing	read			Public CLI wired outside internal/port in internal/mobilecli/ios.go#runIOSBuild (gouri_port build tag) with PlatformVersion, ConfigMetadata, and Resources. SetupBuild (crate::build::setup) and PR 273 process-tree helper are not connected yet.
 184	macos	fn	run	3064cd5de2e5	divergent	unit		internal/port/tauricli/mobile/ios/build.go#RunBuild	Returns error on invalid target instead of unwrap panic; cleans up temp keychain, mobileprovision, ExportOptions.plist, and options server on error/cancel
 381	macos	fn	run_build	bb9543608ba9	divergent	unit		internal/port/tauricli/mobile/ios/build.go#RunBuild	Go build adapters, private signing session, cancellation and explicit ownership for --open. See mobile/C7_IOS_BUILD.md.
 604	macos	fn	create_ipa	8442c152d7d9	translated	unit		internal/port/tauricli/mobile/ios/build.go#CreateIPA	Pure Go archive/zip creating Payload/*.app with forward slashes and 0755 mode

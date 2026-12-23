@@ -164,6 +164,7 @@ func TestAndroidCommandDispatch(t *testing.T) {
 			}
 			return nil
 		},
+		watch: func(context.Context, android.DevWatchRequest, func(android.DevWatchBatch) error) error { return nil },
 	}
 	if err := runAndroid(context.Background(), "build", []string{"-d"}, root, cm.NoiseLevelLoudAndProud, &out, &diag, hooks); err != nil {
 		t.Fatalf("android build: %v", err)

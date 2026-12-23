@@ -69,20 +69,39 @@ func openIDE(runner util.Runner, appName, projectDir string, env *cm.Env, deps o
 	}
 }
 
-// parseVerbosity extracts leading/global -v / -vv / -vvv / --verbose flags
-// before "--", returning the occurrence count and remaining arguments.
+// parseVerbosity extracts global -v / -vv / -vvv / --verbose flags before "--",
+// returning the occurrence count and remaining arguments. Values belonging to
+// known value-taking options (such as `-c -v`) are kept intact.
 func parseVerbosity(args []string) (uint64, []string) {
+	valueFlags := map[string]bool{
+		"-c": true, "--config": true,
+		"--port": true, "--host": true,
+		"--build-number": true, "--export-method": true,
+		"--root-certificate-path": true, "--additional-watch-folders": true,
+		"--platform": true, "--sdk-root": true, "--configuration": true,
+	}
 	var count uint64
 	rest := make([]string, 0, len(args))
 	passthrough := false
+	expectValue := false
 	for _, arg := range args {
 		if passthrough {
 			rest = append(rest, arg)
 			continue
 		}
+		if expectValue {
+			rest = append(rest, arg)
+			expectValue = false
+			continue
+		}
 		if arg == "--" {
 			passthrough = true
 			rest = append(rest, arg)
+			continue
+		}
+		if valueFlags[arg] {
+			rest = append(rest, arg)
+			expectValue = true
 			continue
 		}
 		if arg == "--verbose" {

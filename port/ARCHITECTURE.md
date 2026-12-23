@@ -616,6 +616,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | When the loop has ended, the runtime closes its windows, and every later call fails | The windows live as long as any handle or dispatcher, and calls on the main thread go on to them. Go has no such count. Read in the source | `TestDropOrderAtTheEnd`, `TestOneWindowFromInitToExit` |
 | `NewWindowResponse::Create` with a window that is gone or has no web view denies the new page | tauri-runtime-wry panics in the callback of the system. Read in the source | `TestWebviewHandlers` |
 | A plugin that is added during an event gets the next one | The list of plugins is locked during the event, so the thread waits for itself. Read in the source | `TestPluginAddedDuringAnEvent` |
+| CLI (`internal/mobilecli`): `gouri android open` and `gouri ios open` exist as standalone subcommands with their own option parser (`openArgs`: `--help`, `--ci`, `-c`/`--config`) | Upstream `tauri-cli 2.12.6` has no `open` subcommand (`src/mobile/android/mod.rs:100-107`, `src/mobile/ios/mod.rs:94-101`); opening the IDE is only available via `--open`/`-o` on `dev`, `build`, and `run` | `TestOpenArgsAndSubcommandHelp` |
 
 ## What stays and what goes
 
