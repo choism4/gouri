@@ -95,8 +95,8 @@ func TestPrefixPathVerbatimWindows(t *testing.T) {
 		{`\\?\C:\work`, `/rooted/x`, `\\?\C:\rooted\x`},
 		{`\\?\C:\work`, `D:foo`, `D:foo`},
 		{`\\?\C:\work`, `D:\other`, `\\?\C:\other`},
-		{`\\?\C:\work\a/b`, "", `\\?\C:\work\a/b`},
-		{`\\?\C:\work\a/b`, "c", `\\?\C:\work\a/b\c`},
+		{`\\?\C:\work\a/b`, "", `\\?\C:\work\a\b`},
+		{`\\?\C:\work\a/b`, "c", `\\?\C:\work\a\b\c`},
 		{`\\?\C:\work\a/b`, "..", `\\?\C:\work`},
 		{`\\?\UNC\srv\shr\dir`, "", `\\?\UNC\srv\shr\dir`},
 		{`\\?\UNC\srv\shr\dir`, `..`, `\\?\UNC\srv\shr\`},
@@ -156,8 +156,8 @@ func TestPrefixPathVerbatimWindows(t *testing.T) {
 			if tail == "../../../.." && strings.HasPrefix(root, `\\?\C:\`) && got != "" {
 				t.Errorf("excess parent pops should yield empty: root=%q got=%q", root, got)
 			}
-			if strings.Contains(root, "x/y") && (tail == "" || tail == "." || tail == "c") && !strings.Contains(got, "x/y") {
-				t.Errorf("verbatim literal slash corrupted: root=%q tail=%q got=%q", root, tail, got)
+			if strings.Contains(root, "x/y") && (tail == "" || tail == "." || tail == "c") && !strings.Contains(got, `x\y`) {
+				t.Errorf("verbatim collect push should re-split slash: root=%q tail=%q got=%q", root, tail, got)
 			}
 		}
 	}

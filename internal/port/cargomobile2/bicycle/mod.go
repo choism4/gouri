@@ -220,19 +220,13 @@ func (b *Bicycle) TransformPathForOS(path string, insertData func(*JsonMap), goo
 // preserving both leading separators of a network share and literal forward slashes
 // inside a verbatim prefix body.
 func collectRustPath(p string, sys rustpath.System) string {
-	var b strings.Builder
-	need := false
+	var out string
 	it := sys.Components(p)
 	for {
 		c, ok := it.Next()
 		if !ok {
-			break
+			return out
 		}
-		if need && c.Kind != rustpath.RootDir {
-			b.WriteString(sys.Separator())
-		}
-		b.WriteString(c.Text)
-		need = c.Kind != rustpath.RootDir && (c.Kind != rustpath.PrefixComponent || c.Prefix.Kind != rustpath.Disk)
+		sys.Push(&out, c.Text)
 	}
-	return b.String()
 }

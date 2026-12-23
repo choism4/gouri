@@ -203,19 +203,11 @@ func PrefixPathForOS(root, path, goos string) string {
 			buf = append(buf, c)
 		}
 	}
-	var b strings.Builder
-	need := false
+	var out string
 	for _, c := range buf {
-		if c.Kind == rustpath.PrefixComponent {
-			b.Reset()
-			need = false
-		} else if need && c.Kind != rustpath.RootDir {
-			b.WriteString(sys.Separator())
-		}
-		b.WriteString(c.Text)
-		need = c.Kind != rustpath.RootDir && (c.Kind != rustpath.PrefixComponent || c.Prefix.Kind != rustpath.Disk)
+		sys.Push(&out, c.Text)
 	}
-	return b.String()
+	return out
 }
 
 // UnprefixPath mirrors cargo_mobile2::util::unprefix_path.
