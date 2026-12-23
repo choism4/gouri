@@ -14,8 +14,8 @@ import (
 	pureobjc "github.com/ebitengine/purego/objc"
 
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/internal/port/wry"
-	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 )
 
 // The tests in this file use the real Objective-C runtime, but make no window and no web

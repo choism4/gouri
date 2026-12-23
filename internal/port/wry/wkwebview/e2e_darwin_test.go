@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/wry"
-	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 )
 
 // The test in this file shows windows, so it runs on CI only, in a child process whose main thread

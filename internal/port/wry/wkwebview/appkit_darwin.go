@@ -8,7 +8,7 @@
 
 package wkwebview
 
-import "github.com/choism4/gouri/pkg/runtime/darwin/objc"
+import "github.com/choism4/gouri/internal/port/sys/objc"
 
 func nativeAppKit() appkit { return cocoa{} }
 
