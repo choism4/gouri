@@ -28,7 +28,8 @@ import (
 )
 
 func TestAppFromProductName(t *testing.T) {
-	a, err := AppFromProductName("/proj", "My Sample App", "com.example.sample")
+	root := nativeAbs("/proj")
+	a, err := AppFromProductName(root, "My Sample App", "com.example.sample")
 	if err != nil {
 		t.Fatalf("AppFromProductName: %v", err)
 	}
@@ -41,8 +42,8 @@ func TestAppFromProductName(t *testing.T) {
 	if a.Identifier() != "com.example.sample" {
 		t.Fatalf("Identifier() = %q, want %q", a.Identifier(), "com.example.sample")
 	}
-	if a.RootDir() != "/proj" {
-		t.Fatalf("RootDir() = %q, want %q", a.RootDir(), "/proj")
+	if a.RootDir() != root {
+		t.Fatalf("RootDir() = %q, want %q", a.RootDir(), root)
 	}
 }
 
