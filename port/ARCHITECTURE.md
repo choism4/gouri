@@ -288,6 +288,67 @@ listener. A nil interface or a zero
 comment says so; else there is a `New…` or `Default…` function. Enums are in upstream order, so their zero
 value is the first variant and not always the default.
 
+### The application contract
+
+The cyclic part of tauri 2.12.7 lives in one Go package, `internal/port/tauri`. Flatten a
+module path by joining its components with underscores. Keep one implementation file per
+Rust file. The owners below can work in parallel. Each owns the matching ledger rows and
+tests too. A call into an unfinished slice returns `MissingSliceError` naming the module.
+For a required interface with no error result, an unimplemented operation panics with that
+error. Constructors must fail before handing out a partially usable object.
+
+| Owner | Go files in tauri | Boundary |
+|---|---|---|
+| Application | lib.go, app.go, plugin.go, manager_mod.go, manager_window.go, manager_webview.go, manager_menu.go, manager_tray.go | Context, Builder, App, AppHandle, Manager, Listener, Emitter, Plugin and all registries |
+| Window | window_mod.go, window_plugin.go | Window, WindowMenu, newWindow and windowPlugin |
+| Webview | webview_mod.go, webview_webview_window.go, webview_plugin.go | Webview, WebviewWindow, newWebview, buildConfiguredWindow and webviewPlugin |
+| Menu | menu_*.go | Menu, MenuEvent, initForWindow and menuPlugin |
+| Tray | tray_*.go | TrayIcon as a resources.Resource, TrayIconEvent and trayPlugin |
+| App commands | app_plugin.go | appPlugin |
+| Command registration | image_plugin.go, path_plugin.go, resources_plugin.go | imagePlugin, pathPlugin and resourcesPlugin adapt the existing leaf commands |
+
+The leaf packages ipc, event, protocol, path, image and resources keep their own files.
+Their interfaces point inward through method sets, with no imports of the application.
+The adapters above only register commands. Keep each command body in its existing leaf
+plugin.go. Scope decisions use ipc.RuntimeAuthority and the protocol scope interfaces.
+StateManager stays in state.go. Both event and tauri use taurierr for the error types,
+re-exported by aliases in tauri. A Webview implements ipc.Webview and event.WebviewEmitter.
+Adapter methods for event.PluginApp accept raw JSON and delegate to Emitter. A plugin
+factory returns (*Plugin, error). Its ExtendAPI takes ipc.Invoke and reports whether it
+handled the command. The application owns registration order.
+
+**Managers and runtime.** The unexported manager method seals Manager. App, AppHandle,
+Window, Webview and WebviewWindow embed managerRef with the same app pointer, their own
+target and the appropriate resource table. Use Manage, TryState and ManagedState for the
+generic operations. Registry snapshots copy maps, retaining the same handle pointers.
+Never hold a registry lock while entering a dispatcher, plugin, script or user closure.
+Use pointer identity when checking if a webview is still registered after label reuse.
+
+Judge a request by the committed address of the sending webview. A started navigation
+does not change that address. Refuse a direct request missing Origin or the invoke key.
+
+App owns the main-thread Runtime. AppHandle.RuntimeType supplies the associated constructors
+of R and AppHandle.RuntimeHandle supplies the cross-thread operations described above.
+Window construction calls AppManager.PrepareWindow on the pending value, then
+Menu.PrepareWindowMenuCreationHandler on the manager's Menu field, creates through the
+runtime and calls AttachWindow. For an attached webview, call PrepareWebview before
+transferring the pending value and AttachWebview after the owning window is registered.
+Preparation borrows and mutates in place. The builder closes the pending value if preparation
+fails. CreateWindow and CreateWebview consume it even on error. The two attachment methods
+call newWindow and newWebview respectively. These constructors set up managerRef and native
+dispatch fields. The manager registers callbacks and publishes the handle. Tray creation
+records the resource ID with AppManager.Tray.Register.
+
+**Moves and callbacks.** A consuming builder stores its state behind a shared pointer.
+Taking that state invalidates all copies, including on a failed build. A consuming setter
+returns a fresh owner. Reuse returns an error. Close releases untransferred native values
+and clears callbacks once. App.Run and RunReturn consume App. RunIteration borrows it.
+Go function values retain captures. Remove a one-shot closure before invoking it and release
+unused captures on replacement, failed initialization or shutdown. Plugin OnDrop is explicit.
+Native releases follow the runtime contract above. No finalizer decides callback order.
+Wrap system failures with the corresponding ErrorKind and cause. Report setup errors
+through SetupError. Keep unimplemented calls distinct from successful optional hooks.
+
 ### Callbacks
 
 - `syscall.NewCallback` and `purego.NewCallback` slots are never freed and there are 2000 of them.
@@ -488,6 +549,22 @@ the pinned source only.
 | Windows: loading an address with headers does nothing, without an error, when the request cannot be made | source | `TestLoadURLWithHeaders` |
 | Windows: a refused download is reported as completed without success | source | `TestNativeDownload` |
 | Windows: entering with dragged files does not free their list, dropping them does | source | `TestDrops` |
+| Linux: the callback of a script that waits for the first page is never called | wry | `TestEvalWaitsForThePage`, scenario `eval` |
+| Linux: the download handlers of a web view belong to its web context. They get the downloads of every web view of it, also after their own was closed; the first one decides where a file goes, and all are told that it is done | wry | `TestDownloads`, `TestRecordedDownloads`, scenario `download` |
+| Linux: the number for a download whose name is taken goes before the first dot, so `a.tar.gz` becomes `a (1).tar.gz` | wry | `TestDownloadDestination`, scenario `download` |
+| Linux: a scheme belongs to the web context. Its handler serves every web view of it, with the id of the one that asked, and goes on after the web view that brought it was closed | wry | `TestSharedContext`, `TestRecordedIDs`, scenario `shared` |
+| Linux: of several request headers with one name only the last reaches the scheme handler | source | `TestSchemeRequest` |
+| Linux: a second window that a page opens with `Allow` takes the place of the first: the first loses its web view and stays open empty, and closing it drops the web view of the second | wry | `TestNewWindow`, `TestRecordedWindows`, scenario `window` |
+| Linux: a web view with a related one shares its settings, so the settings of a popup change those of the opener | source | `TestNewWindow` |
+| Linux: closing a web view that fills an X11 window destroys the window of the application | source | `TestX11` |
+| Linux: in an X11 window the bounds are physical pixels that are called logical. In a container the position is always 0, 0 | wry | `TestX11`, `TestBounds`, scenarios `x11` and `bounds` |
+| Linux: in a `GtkFixed`, `set_bounds` lasts until GTK lays the window out again. After hiding and showing, the web view has the place and size it was made with | wry | scenario `bounds` |
+| Linux: a child web view in an X11 window is 200 by 200 at first, whatever bounds it was made with, because GTK resizes the window. `set_bounds` works | wry | scenario `x11` |
+| Linux: `set_bounds` does nothing for a web view that did not begin in a `GtkFixed`, and goes on working for one that has left it | source | `TestReparent`, `TestBounds` |
+| Linux: `clear_all_browsing_data` clears the data of the whole web context | source | `TestCloseInsideOfEveryOperation` |
+| Linux: when a page asks for microphone and camera, the answer for the camera decides. A microphone that is left to WebKit is allowed together with the camera | source | `TestPermissions` |
+| Linux: what a drag handler returns counts for a drop only, so it cannot refuse a drag. The host of a `file:` address stays in front of the path | source | `TestDragAndDrop` |
+| Linux: a drag that has just left is reported also when the web view was closed in between | source | `TestDragLeaveAfterClose` |
 | Tauri matches a command denial by origin alone, even when the window and webview labels differ | source | `TestDeniedOnOrigin` |
 | Tauri caches a global scope by object type across plugins until a new global scope arrives | source | `TestAddCapabilityAssignsFreshScopeIDs` |
 | The isolation message path turns decrypted bytes into a JSON array. The custom protocol keeps them as bytes | source | `TestMessageHandler`, `TestParseInvokeRequestIsolation` |
@@ -537,6 +614,9 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Windows icons pad short AND masks to the minimum Win32 row storage | tao hands CreateIcon one byte per pixel, which can be shorter than a WORD-aligned row at width one | `TestWinIconRecording` |
 | Windows taskbar activation errors are reported and a destroyed HWND gets no further calls | tao unwraps COM activation and sends the value after the state even if the state call destroys the window | `TestShellLifetime` |
 | Windows software paint rejects overflowing sizes and failed allocations, restores the selected bitmap, and defers disposal through a paint | softbuffer assumes a valid allocation and a Rust borrow lasting through presentation. A Go callback can reenter and close or resize while GDI still uses the pixels | `TestPaintLifetime`, `TestNoDC` |
+| The app takes a snapshot of plugins and checks membership before each callback. A callback may remove a plugin or request that the app close after this iteration. | Rust holds the plugin lock across callbacks and borrows the app during a turn. Reentry can deadlock or release a runtime that is still executing in Go. | `TestIterationCloseAndPluginRemoval` |
+| The app forwards device filtering through the handle during setup. | Rust unwraps a runtime already taken by the event loop and panics. | `TestAppRuntimeDuringSetup` |
+| The development asset reader confines paths to the configured directory. | Upstream joins the supplied path and reads the result, which can expose unrelated files. | `TestDevAssetsStayInsideRoot` |
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on two hosted runners, with macOS 26.7.3 and macOS 15, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
 | macOS: a reopen, opened addresses or an activity that come while the handler of the event loop runs wait until it returns, and the loop delivers them without waiting for something else | tao locks its handler a second time on the same thread and hangs. Read in the source | `TestLoopDelegateWakesTheLoop` |
 | macOS: the handler can ask AppKit to terminate the process. It does not get `LoopDestroyed` then | tao hangs, for the same reason. Read in the source | `TestLoopTerminateInsideTheHandler` |
@@ -551,6 +631,14 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | When the loop has ended, the runtime closes its windows, and every later call fails | The windows live as long as any handle or dispatcher, and calls on the main thread go on to them. Go has no such count. Read in the source | `TestDropOrderAtTheEnd`, `TestOneWindowFromInitToExit` |
 | `NewWindowResponse::Create` with a window that is gone or has no web view denies the new page | tauri-runtime-wry panics in the callback of the system. Read in the source | `TestWebviewHandlers` |
 | A plugin that is added during an event gets the next one | The list of plugins is locked during the event, so the thread waits for itself. Read in the source | `TestPluginAddedDuringAnEvent` |
+| Linux: the web view that WebKit gets for an automation session has a reference of its own | The webkit2gtk crate hands out an address without one, and WebKit gives back a reference that nobody added. Read in the source | `TestAutomation` |
+| Linux: a child web view in an X11 window is at least 1 by 1 | A width or height of 0 is refused by the X server, and GDK ends the process for that. Read in the source | `TestX11` |
+| Linux: an X11 window that does not exist is `ErrNoWindow` | The attributes of the window are read though they were never filled, or a null pointer is used. Read in the source | `TestX11Errors` |
+| Linux: `Allow` for a new window opens nothing and is logged, if the web view is not in a `GtkApplicationWindow` of an application, for instance because the handler has closed it | It panics in the callback and the process ends. Read in the source | `TestNewWindow`, `TestCloseInHandlers` |
+| Linux: the page load handler gets an empty address if WebKit has none | It panics in the callback and the process ends. Read in the source | `TestHandlerAnswers` |
+| Linux: a scheme request that nobody has answered is given back when its web view is closed, and an answer after that does nothing | The responder owns the request and gives it back when it is dropped, which Go does not see. An answer goes to a request that nobody waits for. Read in the source | `TestSchemeAnswers`, scenario `scheme` |
+| Linux: a cookie that expires outside of the years 1 to 9999 is `ErrCookieDateNotValid`, and a web view without a cookie manager `ErrNoCookieManager` | It panics for the first and waits for ever for the second. Read in the source | `TestCookies` |
+| Linux: a handler of a web view that panics is logged and answered with a refusal: no navigation, no permission, no new window, no download, an error for a scheme request | The panic ends the process at the C boundary | `TestPanicIsARefusal`, `TestCloseInHandlers`, `TestSchemeHandlerPanics`, `TestDownloads` |
 
 ## What stays and what goes
 
