@@ -12,6 +12,8 @@
    "paths": [
      "src/app.rs",
      "src/app/",
+     "src/error.rs",
+     "src/event/",
      "src/ios.rs",
      "src/ipc/",
      "src/lib.rs",
@@ -20,6 +22,8 @@
      "src/plugin.rs",
      "src/plugin/",
      "src/process.rs",
+     "src/protocol/",
+     "src/state.rs",
      "src/tray/",
      "src/vibrancy/",
      "src/webview/",
