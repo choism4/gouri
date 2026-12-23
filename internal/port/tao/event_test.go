@@ -216,6 +216,52 @@ func TestKeyEventExtrasAndMobileFallback(t *testing.T) {
 	if d0.Compare(d1) >= 0 {
 		t.Error("expected d0 < d1")
 	}
+
+	// KeyEvent.Equal checks physical key, logical key (including nil), text, and state.
+	base := KeyEvent{
+		PhysicalKey: NewKeyCode(KeyCodeKindKeyA),
+		LogicalKey:  KeyFromString("a"),
+		Text:        &text,
+		Location:    KeyLocationStandard,
+		State:       ElementStatePressed,
+	}
+	if !base.Equal(base) {
+		t.Error("KeyEvent must equal itself")
+	}
+	diffPhys := base
+	diffPhys.PhysicalKey = NewKeyCode(KeyCodeKindKeyB)
+	if base.Equal(diffPhys) {
+		t.Error("KeyEvent with different PhysicalKey must not be equal")
+	}
+	diffLog := base
+	diffLog.LogicalKey = KeyFromString("b")
+	if base.Equal(diffLog) {
+		t.Error("KeyEvent with different LogicalKey must not be equal")
+	}
+	nilLog := base
+	nilLog.LogicalKey = nil
+	if base.Equal(nilLog) || nilLog.Equal(base) {
+		t.Error("KeyEvent with nil LogicalKey must not equal non-nil LogicalKey")
+	}
+
+	// WindowEventKeyboardInput.CloneStatic copies dead key rune pointer.
+	ch := '^'
+	ev := WindowEventKeyboardInput{
+		Event: KeyEvent{
+			PhysicalKey: NewKeyCode(KeyCodeKindDigit6),
+			LogicalKey:  KeyDead{Char: &ch},
+		},
+	}
+	clonedAny, ok := ev.CloneStatic()
+	if !ok {
+		t.Fatal("CloneStatic returned false")
+	}
+	ch = '~'
+	cloned := clonedAny.(WindowEventKeyboardInput)
+	dead, ok := cloned.Event.LogicalKey.(KeyDead)
+	if !ok || dead.Char == nil || *dead.Char != '^' {
+		t.Fatalf("CloneStatic did not copy KeyDead char pointer: got %#v", cloned.Event.LogicalKey)
+	}
 }
 
 func TestForceNormalized(t *testing.T) {

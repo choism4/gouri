@@ -7,6 +7,7 @@ package tao
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -51,24 +52,15 @@ func TestModifiersState(t *testing.T) {
 	if !m.Contains(ModifiersStateShift) || m.Contains(ModifiersStateShift|ModifiersStateAlt) {
 		t.Fatal("Contains mismatch")
 	}
-	raw, err := json.Marshal(m)
-	if err != nil {
-		t.Fatalf("MarshalJSON: %v", err)
+	// Partial overlap: Intersects is true, Contains is false.
+	if !m.Intersects(ModifiersStateShift | ModifiersStateAlt) {
+		t.Fatal("Intersects must be true when any bit overlaps")
 	}
-	var roundtrip ModifiersState
-	if err := json.Unmarshal(raw, &roundtrip); err != nil {
-		t.Fatalf("UnmarshalJSON: %v", err)
+	if m.Contains(ModifiersStateShift | ModifiersStateAlt) {
+		t.Fatal("Contains must be false when only some bits overlap")
 	}
-	if roundtrip != m {
-		t.Fatalf("JSON roundtrip = %b, want %b", roundtrip, m)
-	}
-	// Missing fields default to false (serde(default)).
-	var partial ModifiersState
-	if err := json.Unmarshal([]byte(`{"alt_key":true}`), &partial); err != nil {
-		t.Fatalf("partial UnmarshalJSON: %v", err)
-	}
-	if partial != ModifiersStateAlt {
-		t.Fatalf("partial = %b, want Alt only", partial)
+	if m.Intersects(ModifiersStateControl | ModifiersStateAlt) {
+		t.Fatal("Intersects must be false when no bits overlap")
 	}
 }
 
@@ -95,6 +87,20 @@ func TestNativeKeyCodeAndUnidentifiedKeyCode(t *testing.T) {
 		}
 	}
 
+	// Same NativeKeyCode variant with different numeric codes must not be equal.
+	if (NativeKeyCodeWindows{Code: 10}).Equal(NativeKeyCodeWindows{Code: 11}) {
+		t.Error("NativeKeyCodeWindows(10) must not equal Windows(11)")
+	}
+	if (NativeKeyCodeMacOS{Code: 10}).Equal(NativeKeyCodeMacOS{Code: 11}) {
+		t.Error("NativeKeyCodeMacOS(10) must not equal MacOS(11)")
+	}
+	if (NativeKeyCodeGtk{Code: 10}).Equal(NativeKeyCodeGtk{Code: 11}) {
+		t.Error("NativeKeyCodeGtk(10) must not equal Gtk(11)")
+	}
+	if (NativeKeyCodeAndroid{Code: 10}).Equal(NativeKeyCodeAndroid{Code: 11}) {
+		t.Error("NativeKeyCodeAndroid(10) must not equal Android(11)")
+	}
+
 	uWin := NewKeyCodeUnidentified(NativeKeyCodeWindows{Code: 0x10})
 	uMac := NewKeyCodeUnidentified(NativeKeyCodeMacOS{Code: 0x10})
 	uNil := NewKeyCodeUnidentified(nil)
@@ -103,6 +109,12 @@ func TestNativeKeyCodeAndUnidentifiedKeyCode(t *testing.T) {
 	}
 	if !uNil.Equal(NewKeyCodeUnidentified(NativeKeyCodeUnidentified{})) {
 		t.Error("nil native code should normalize to NativeKeyCodeUnidentified")
+	}
+	if !NewKeyCode(KeyCodeKindKeyA).Equal(NewKeyCode(KeyCodeKindKeyA)) {
+		t.Error("two equal ordinary KeyCodes must be equal")
+	}
+	if NewKeyCode(KeyCodeKindKeyA).Equal(NewKeyCode(KeyCodeKindKeyB)) {
+		t.Error("KeyA must not equal KeyB")
 	}
 	// Upstream Display quirk (src/keyboard.rs:827): literal quotes around Unidentified.
 	if got := uWin.String(); got != `"Unidentified"` {
@@ -153,6 +165,12 @@ func TestKeyCodeFromStrTableAndQuirks(t *testing.T) {
 	if kc, err := ParseKeyCode("NO_SUCH_KEY"); err != nil || !kc.Equal(NewKeyCodeUnidentified(NativeKeyCodeUnidentified{})) {
 		t.Errorf("ParseKeyCode(unknown) = (%v, %v), want (Unidentified, nil)", kc, err)
 	}
+	// Surrounding whitespace is not trimmed (matches Rust FromStr).
+	for _, s := range []string{" KeyA", "KeyA ", " ENTER "} {
+		if kc, err := ParseKeyCode(s); err != nil || !kc.Equal(NewKeyCodeUnidentified(NativeKeyCodeUnidentified{})) {
+			t.Errorf("ParseKeyCode(%q) = (%v, %v), want (Unidentified, nil)", s, kc, err)
+		}
+	}
 }
 
 func TestKeyToTextAndEquality(t *testing.T) {
@@ -197,6 +215,18 @@ func TestKeyToTextAndEquality(t *testing.T) {
 	if _, ok := dTick.ToText(); ok {
 		t.Error("KeyDead.ToText should be false")
 	}
+	if got := dNone.String(); got != "Dead(None)" {
+		t.Errorf("KeyDead{}.String() = %q, want Dead(None)", got)
+	}
+	if got := dTick.String(); got != "Dead('`')" {
+		t.Errorf("KeyDead{'`'}.String() = %q, want Dead('`')", got)
+	}
+	if (KeyNamed{Key: NamedKeyEnter}).Equal(KeyNamed{Key: NamedKeyTab}) {
+		t.Error("KeyNamed{Enter} must not equal KeyNamed{Tab}")
+	}
+	if !(KeyNamed{Key: NamedKeyEnter}).Equal(KeyNamed{Key: NamedKeyEnter}) {
+		t.Error("KeyNamed{Enter} must equal itself")
+	}
 
 	u1 := KeyUnidentified{Native: NativeKeyCodeGtk{Code: 10}}
 	u2 := KeyUnidentified{Native: NativeKeyCodeGtk{Code: 10}}
@@ -212,6 +242,98 @@ func TestKeyToTextAndEquality(t *testing.T) {
 func TestKeyLocationOrder(t *testing.T) {
 	if KeyLocationStandard != 0 || KeyLocationLeft != 1 || KeyLocationRight != 2 || KeyLocationNumpad != 3 {
 		t.Error("KeyLocation enum order mismatch")
+	}
+}
+
+// TestKeyboardMatchesCompiledRustFixture compares Go against the committed
+// fixture generated directly by compiling tao 0.37.3 src/keyboard.rs with
+// rustc. Runs unconditionally in CI.
+func TestKeyboardMatchesCompiledRustFixture(t *testing.T) {
+	path := filepath.Join("testdata", "keyboard_fixture.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	var fix struct {
+		Modifiers struct {
+			Shift   ModifiersState `json:"shift"`
+			Control ModifiersState `json:"control"`
+			Alt     ModifiersState `json:"alt"`
+			Super   ModifiersState `json:"super"`
+		} `json:"modifiers"`
+		KeyCodes []struct {
+			Name    string `json:"name"`
+			Display string `json:"display"`
+		} `json:"key_codes"`
+		NamedKeys []struct {
+			Name   string  `json:"name"`
+			ToText *string `json:"to_text"`
+		} `json:"named_keys"`
+		FromStr []struct {
+			Input   string `json:"input"`
+			KeyCode string `json:"key_code"`
+		} `json:"from_str"`
+		NativeKeyCodes []string `json:"native_key_codes"`
+	}
+	if err := json.Unmarshal(raw, &fix); err != nil {
+		t.Fatalf("decode %s: %v", path, err)
+	}
+	if fix.Modifiers.Shift != ModifiersStateShift ||
+		fix.Modifiers.Control != ModifiersStateControl ||
+		fix.Modifiers.Alt != ModifiersStateAlt ||
+		fix.Modifiers.Super != ModifiersStateSuper {
+		t.Fatalf("modifier bits mismatch: fixture=%+v", fix.Modifiers)
+	}
+	if len(fix.KeyCodes) != len(keyCodeNames) {
+		t.Fatalf("KeyCode count = %d, fixture = %d", len(keyCodeNames), len(fix.KeyCodes))
+	}
+	for i, w := range fix.KeyCodes {
+		if keyCodeNames[i] != w.Name {
+			t.Errorf("KeyCode[%d] name = %q, fixture = %q", i, keyCodeNames[i], w.Name)
+		}
+		if got := NewKeyCode(KeyCodeKind(i)).String(); got != w.Display {
+			t.Errorf("KeyCode[%d] Display = %q, fixture = %q", i, got, w.Display)
+		}
+	}
+	if len(fix.NamedKeys) != len(namedKeyNames) {
+		t.Fatalf("NamedKey count = %d, fixture = %d", len(namedKeyNames), len(fix.NamedKeys))
+	}
+	for i, w := range fix.NamedKeys {
+		if namedKeyNames[i] != w.Name {
+			t.Errorf("NamedKey[%d] name = %q, fixture = %q", i, namedKeyNames[i], w.Name)
+		}
+		got, ok := (KeyNamed{Key: NamedKey(i)}).ToText()
+		if (w.ToText != nil) != ok || (w.ToText != nil && got != *w.ToText) {
+			t.Errorf("NamedKey[%d] (%s) ToText = (%q, %v), fixture = %v", i, w.Name, got, ok, w.ToText)
+		}
+	}
+	if len(fix.FromStr) < 600 {
+		t.Fatalf("expected >= 600 FromStr fixture cases, got %d", len(fix.FromStr))
+	}
+	for _, tc := range fix.FromStr {
+		got, err := ParseKeyCode(tc.Input)
+		if err != nil {
+			t.Errorf("ParseKeyCode(%q) error: %v", tc.Input, err)
+			continue
+		}
+		if keyCodeNames[got.Kind()] != tc.KeyCode {
+			t.Errorf("ParseKeyCode(%q) = %s, fixture = %s", tc.Input, keyCodeNames[got.Kind()], tc.KeyCode)
+		}
+	}
+	wantNatives := []NativeKeyCode{
+		NativeKeyCodeUnidentified{},
+		NativeKeyCodeWindows{Code: 16},
+		NativeKeyCodeMacOS{Code: 36},
+		NativeKeyCodeGtk{Code: 65},
+		NativeKeyCodeAndroid{Code: -1},
+	}
+	if len(fix.NativeKeyCodes) != len(wantNatives) {
+		t.Fatalf("NativeKeyCode fixture count = %d", len(fix.NativeKeyCodes))
+	}
+	for i, n := range wantNatives {
+		if got := n.String(); got != fix.NativeKeyCodes[i] {
+			t.Errorf("NativeKeyCode[%d].String() = %q, fixture = %q", i, got, fix.NativeKeyCodes[i])
+		}
 	}
 }
 

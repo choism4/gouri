@@ -33,7 +33,7 @@
 //
 // Disclaimers
 //
-// THIS WORK IS PROVIDED "AS IS", AND COPYRIGHT HOLDERS MAKE NO REPRESENTATIONS OR WARRANTIES,
+// THIS WORK IS PROVIDED "AS IS," AND COPYRIGHT HOLDERS MAKE NO REPRESENTATIONS OR WARRANTIES,
 // EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO, WARRANTIES OF MERCHANTABILITY OR FITNESS FOR
 // ANY PARTICULAR PURPOSE OR THAT THE USE OF THE SOFTWARE OR DOCUMENT WILL NOT INFRINGE ANY THIRD
 // PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
@@ -65,11 +65,15 @@
 // KeyCode.ToScancode and KeyCodeFromScancode delegate to KeyCodeScancodeBackend.
 // Enum tables for KeyCodeKind, keyCodeFromStr, and NamedKey are generated into
 // keyboard_tables.go by gen_keyboard_tables.py.
+//
+// Optional feature omitted:
+// - modifiers_serde (JSON serialization for ModifiersState, src/keyboard.rs
+//   lines 147-148, 162-163) is behind Cargo's optional `serde` feature and is
+//   unused by tauri-runtime-wry 2.12.5, so it is not translated.
 
 package tao
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -119,39 +123,6 @@ func (m ModifiersState) AltKey() bool { return m.Intersects(ModifiersStateAlt) }
 
 // SuperKey returns true if the super key is pressed.
 func (m ModifiersState) SuperKey() bool { return m.Intersects(ModifiersStateSuper) }
-
-type modifiersStateJSON struct {
-	ShiftKey   bool `json:"shift_key"`
-	ControlKey bool `json:"control_key"`
-	AltKey     bool `json:"alt_key"`
-	SuperKey   bool `json:"super_key"`
-}
-
-// MarshalJSON matches modifiers_serde Serialize for ModifiersState.
-func (m ModifiersState) MarshalJSON() ([]byte, error) {
-	return json.Marshal(modifiersStateJSON{
-		ShiftKey:   m.ShiftKey(),
-		ControlKey: m.ControlKey(),
-		AltKey:     m.AltKey(),
-		SuperKey:   m.SuperKey(),
-	})
-}
-
-// UnmarshalJSON matches modifiers_serde Deserialize for ModifiersState (with
-// missing fields defaulting to false).
-func (m *ModifiersState) UnmarshalJSON(data []byte) error {
-	var s modifiersStateJSON
-	if err := json.Unmarshal(data, &s); err != nil {
-		return err
-	}
-	var out ModifiersState
-	out.Set(ModifiersStateShift, s.ShiftKey)
-	out.Set(ModifiersStateControl, s.ControlKey)
-	out.Set(ModifiersStateAlt, s.AltKey)
-	out.Set(ModifiersStateSuper, s.SuperKey)
-	*m = out
-	return nil
-}
 
 // NativeKeyCode contains the platform-native physical key identifier (scancode).
 type NativeKeyCode interface {
@@ -297,6 +268,10 @@ func KeyCodeFromScancode(backend KeyCodeScancodeBackend, scancode uint32) KeyCod
 // including "NUMSUBSTRACT"/"NUMPADSUBSTRACT" and "\\" -> IntlBackslash.
 // Unknown strings return KeyCode::Unidentified(NativeKeyCode::Unidentified)
 // with a nil error, matching upstream Ok(KeyCode::Unidentified(...)).
+//
+// Known Unicode difference: Rust's str::to_uppercase() expands the ligatures
+// U+FB05 and U+FB06 to "ST", whereas Go's strings.ToUpper() leaves them
+// unchanged.
 func ParseKeyCode(acceleratorString string) (KeyCode, error) {
 	if kind, ok := keyCodeFromStr[strings.ToUpper(acceleratorString)]; ok {
 		return KeyCode{kind: kind}, nil
