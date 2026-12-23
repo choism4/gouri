@@ -112,11 +112,33 @@ func TestTeamsErrors(t *testing.T) {
 	if _, err := TeamFromX509(nil); err == nil || err.Error() != "skipping cert, missing common name" {
 		t.Fatalf("nil cert err = %v", err)
 	}
-	if _, err := TeamsFromPEM([]byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n")); err == nil || !strings.Contains(err.Error(), "Failed to parse X509 cert") {
-		t.Fatalf("non-cert PEM err = %v", err)
+	// Well-formed non-CERTIFICATE PEM blocks are ignored (matching x509-certificate 0.24.0).
+	if got, err := TeamsFromPEM([]byte("-----BEGIN OTHER-----\nAAAA\n-----END OTHER-----\n")); err != nil || len(got) != 0 {
+		t.Fatalf("well-formed OTHER PEM = (%+v, %v), want ([], nil)", got, err)
+	}
+	if got, err := TeamsFromPEM([]byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n")); err != nil || len(got) != 0 {
+		t.Fatalf("well-formed PRIVATE KEY PEM = (%+v, %v), want ([], nil)", got, err)
+	}
+	// Invalid base64 inside a CERTIFICATE block must return ErrX509ParseFailed.
+	if _, err := TeamsFromPEM([]byte("-----BEGIN CERTIFICATE-----\n@@@\n-----END CERTIFICATE-----\n")); err == nil || !strings.Contains(err.Error(), "Failed to parse X509 cert") {
+		t.Fatalf("invalid base64 PEM err = %v", err)
 	}
 	if _, err := TeamsFromPEM([]byte("-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n")); err == nil || !strings.Contains(err.Error(), "Failed to parse X509 cert") {
 		t.Fatalf("corrupt DER err = %v", err)
+	}
+
+	// Empty Organization and OrganizationalUnit attributes remain distinct from absent.
+	certEmptyOrgOU, err := ParsePEMCertificates(makeSyntheticCertPEM(t, pkix.Name{
+		CommonName:         "Apple Development: Example (TEAM)",
+		Organization:       []string{""},
+		OrganizationalUnit: []string{""},
+	}))
+	if err != nil || len(certEmptyOrgOU) != 1 {
+		t.Fatalf("ParsePEMCertificates empty attrs = (%v, %v)", certEmptyOrgOU, err)
+	}
+	tm, err := TeamFromX509(certEmptyOrgOU[0])
+	if err != nil || tm.Name != "" || tm.ID != "" {
+		t.Fatalf("empty O/OU should be preserved, got (%+v, %v)", tm, err)
 	}
 
 	r1 := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
@@ -124,6 +146,20 @@ func TestTeamsErrors(t *testing.T) {
 	}}
 	if _, err := FindDevelopmentTeams(r1); err == nil || !strings.Contains(err.Error(), "Failed to run `security` command") {
 		t.Fatalf("first command error = %v", err)
+	}
+
+	// Failure order: malformed Development: cert fails BEFORE Developer: is queried.
+	rOrder := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		if len(cmd.Args) == 5 && cmd.Args[4] == "Development:" {
+			return util.CommandOutput{Stdout: []byte("-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n")}, nil
+		}
+		return util.CommandOutput{}, errors.New("second should not run")
+	}}
+	if _, err := FindDevelopmentTeams(rOrder); err == nil || !strings.Contains(err.Error(), "Failed to parse X509 cert") {
+		t.Fatalf("expected parse error before second command, got %v", err)
+	}
+	if len(rOrder.calls) != 1 {
+		t.Fatalf("expected Developer: lookup to be skipped after Development: parse failure, calls=%+v", rOrder.calls)
 	}
 
 	call := 0

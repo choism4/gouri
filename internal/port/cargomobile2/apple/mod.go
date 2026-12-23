@@ -46,13 +46,20 @@ func DeviceCtlAvailableForMajor(major uint64) bool {
 }
 
 // DeviceCtlAvailable mirrors cargo_mobile2::apple::device_ctl_available for a semantic version string.
+// Matches `os_info::Version::Semantic(major, _, _) if *major >= 14` (requires all 3 numeric components).
 func DeviceCtlAvailable(osVersion string) bool {
-	parts := strings.SplitN(osVersion, ".", 3)
-	if len(parts) == 0 || parts[0] == "" {
+	parts := strings.Split(osVersion, ".")
+	if len(parts) != 3 {
 		return false
 	}
 	major, err := strconv.ParseUint(parts[0], 10, 64)
 	if err != nil {
+		return false
+	}
+	if _, err := strconv.ParseUint(parts[1], 10, 64); err != nil {
+		return false
+	}
+	if _, err := strconv.ParseUint(parts[2], 10, 64); err != nil {
 		return false
 	}
 	return DeviceCtlAvailableForMajor(major)
@@ -97,7 +104,9 @@ func LookupTargetInfo(arch string) (device.TargetInfo, bool) {
 }
 
 // targetOpsAdapter adapts package apple's Target build/archive/export to device.TargetOps.
+// Binds the entire Build/Archive/Export operation to the selected target.
 type targetOpsAdapter struct {
+	target Target
 	goarch string
 }
 
@@ -106,11 +115,9 @@ func (a targetOpsAdapter) Build(runner util.Runner, dev *device.Device, cfg *con
 	if allowProvisioningUpdates {
 		bc = bc.AllowProvisioningUpdates()
 	}
-	var target Target
+	target := a.target
 	if dev != nil {
 		target = TargetFromInfo(dev.Target())
-	} else {
-		target = DefaultTarget()
 	}
 	return target.Build(runner, dev, cfg, env, noiseLevel, profile, bc, a.goarch)
 }
@@ -120,7 +127,7 @@ func (a targetOpsAdapter) Archive(runner util.Runner, cfg *configAlias, env *env
 	if allowProvisioningUpdates {
 		ac = ac.AllowProvisioningUpdates()
 	}
-	return DefaultTarget().Archive(runner, cfg, env, noiseLevel, profile, newVersion, ac, a.goarch)
+	return a.target.Archive(runner, cfg, env, noiseLevel, profile, newVersion, ac, a.goarch)
 }
 
 func (a targetOpsAdapter) Export(runner util.Runner, cfg *configAlias, env *envAlias, noiseLevel noiseAlias, allowProvisioningUpdates bool) error {
@@ -128,7 +135,7 @@ func (a targetOpsAdapter) Export(runner util.Runner, cfg *configAlias, env *envA
 	if allowProvisioningUpdates {
 		ec = ec.AllowProvisioningUpdates()
 	}
-	return DefaultTarget().Export(runner, cfg, env, noiseLevel, ec)
+	return a.target.Export(runner, cfg, env, noiseLevel, ec)
 }
 
 // formatCmd formats a util.Command consistently for error strings.

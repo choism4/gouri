@@ -14,6 +14,7 @@ import (
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/device"
 	"github.com/choism4/gouri/internal/port/cargomobile2/bicycle"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+	"github.com/choism4/gouri/internal/port/cargomobile2/templating"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
 
@@ -65,7 +66,7 @@ func testConfig(t *testing.T) *config.Config {
 }
 
 func TestDeviceCtlAvailable(t *testing.T) {
-	if !DeviceCtlAvailable("14.0.0") || !DeviceCtlAvailable("15.2") || DeviceCtlAvailable("13.6.9") || DeviceCtlAvailable("bad") || DeviceCtlAvailable("") {
+	if !DeviceCtlAvailable("14.0.0") || DeviceCtlAvailable("15.2") || DeviceCtlAvailable("14.0.0.1") || DeviceCtlAvailable("14.x.0") || DeviceCtlAvailable("13.6.9") || DeviceCtlAvailable("bad") || DeviceCtlAvailable("") {
 		t.Fatal("DeviceCtlAvailable mismatch")
 	}
 }
@@ -87,9 +88,194 @@ func TestRetiredRustOnlySteps(t *testing.T) {
 	if err := RunXcodeScript(); !errors.As(err, &retired) {
 		t.Fatalf("RunXcodeScript err = %v", err)
 	}
-	err := Gen(GenOptions{SkipTargetsInstall: false})
+	wildWest, err := templating.NewFilter(t.TempDir(), true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = Gen(GenOptions{Filter: wildWest, SkipTargetsInstall: false})
 	if !errors.As(err, &retired) {
 		t.Fatalf("Gen SkipTargetsInstall=false err = %v", err)
+	}
+}
+
+func TestGenMissingFilterAndAssetsProtection(t *testing.T) {
+	cfg := testConfig(t)
+	tplDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tplDir, "project.yml.hbs"), []byte("generated\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cfg.ProjectDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	existingProj := filepath.Join(cfg.ProjectDir(), "project.yml")
+	if err := os.WriteFile(existingProj, []byte("KEEP\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{}, nil
+	}}
+	meta := config.DefaultMetadata()
+	err := Gen(GenOptions{
+		Config:             cfg,
+		Metadata:           &meta,
+		TemplateDir:        tplDir,
+		Bike:               bicycle.New(nil, nil, nil),
+		Runner:             r,
+		Wrapper:            util.DefaultTextWrapper(),
+		GOOS:               "darwin",
+		GOARCH:             "arm64",
+		DeviceCtlAvailable: true,
+		NonInteractive:     true,
+		SkipDevTools:       true,
+		SkipTargetsInstall: true,
+		// Filter intentionally omitted.
+	})
+	if err == nil || !strings.Contains(err.Error(), "missing template filter") {
+		t.Fatalf("expected missing filter error, got %v", err)
+	}
+	got, err := os.ReadFile(existingProj)
+	if err != nil || string(got) != "KEEP\n" {
+		t.Fatalf("existing project.yml modified: (%q, %v)", string(got), err)
+	}
+	if len(r.calls) != 0 {
+		t.Fatalf("expected zero commands before missing-filter rejection, got %+v", r.calls)
+	}
+
+	// Non-symlink existing assets directory with user canary must fail without deleting it.
+	if err := os.MkdirAll(cfg.App().AssetDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	assetsDest := filepath.Join(cfg.ProjectDir(), filepath.Base(cfg.App().AssetDir()))
+	canary := filepath.Join(assetsDest, "canary")
+	if err := os.MkdirAll(assetsDest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(canary, []byte("precious"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rAssets := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		if cmd.Program == "which" {
+			return util.CommandOutput{ExitCode: 0}, nil
+		}
+		if cmd.Program == "brew" && len(cmd.Args) > 0 && cmd.Args[0] == "outdated" {
+			return util.CommandOutput{Stdout: []byte(`{"formulae":[]}`)}, nil
+		}
+		return util.CommandOutput{}, nil
+	}}
+	wildWest, err := templating.NewFilter(cfg.App().RootDir(), true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = Gen(GenOptions{
+		Config:             cfg,
+		Metadata:           &meta,
+		TemplateDir:        tplDir,
+		Bike:               bicycle.New(nil, nil, nil),
+		Runner:             rAssets,
+		Wrapper:            util.DefaultTextWrapper(),
+		GOOS:               "darwin",
+		GOARCH:             "arm64",
+		DeviceCtlAvailable: true,
+		NonInteractive:     true,
+		SkipDevTools:       true,
+		SkipTargetsInstall: true,
+		Filter:             wildWest,
+	})
+	if err == nil || !strings.Contains(err.Error(), "refusing to replace existing non-symlink") {
+		t.Fatalf("expected assets protection error, got %v", err)
+	}
+	if data, err := os.ReadFile(canary); err != nil || string(data) != "precious" {
+		t.Fatalf("canary disappeared or changed: (%q, %v)", string(data), err)
+	}
+	for _, c := range rAssets.calls {
+		if c.Program == "ln" || c.Program == "xcodegen" {
+			t.Fatalf("unexpected %s call after assets refusal: %+v", c.Program, rAssets.calls)
+		}
+	}
+}
+
+func TestTargetOpsAdapterBindsSelectedTarget(t *testing.T) {
+	cfg := testConfig(t)
+	env := testEnv(t)
+	simTarget, ok := ForName("aarch64-sim")
+	if !ok {
+		t.Fatal("missing aarch64-sim")
+	}
+	r := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		if cmd.Program == "xcode-select" {
+			return util.CommandOutput{Stdout: []byte("/Applications/Xcode.app/Contents/Developer\n")}, nil
+		}
+		if cmd.Program == "xcrun" && len(cmd.Args) >= 3 && cmd.Args[1] == "list" && cmd.Args[2] == "runtimes" {
+			return util.CommandOutput{Stdout: []byte(`{"runtimes":[{"isAvailable":true,"version":"17.2"}]}`)}, nil
+		}
+		return util.CommandOutput{}, nil
+	}}
+	// Verify Archive uses the bound simulator target (validates SDK -> calls xcode-select and passes -sdk iphonesimulator).
+	adapter := targetOpsAdapter{target: simTarget, goarch: "arm64"}
+	if err := adapter.Archive(r, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, nil, false); err == nil {
+		// On a host without real SDKSettings.plist, ValidateSDK is expected to run and fail reading SDKSettings.plist!
+		t.Fatal("expected simulator SDK validation to run for bound simulator target")
+	}
+	sawXcodeSelect := false
+	for _, c := range r.calls {
+		if c.Program == "xcode-select" {
+			sawXcodeSelect = true
+		}
+	}
+	if !sawXcodeSelect {
+		t.Fatalf("expected Archive on bound simulator target to validate SDK via xcode-select, calls=%+v", r.calls)
+	}
+	// Verify WithReader path passes -sdk iphonesimulator and InheritStdio: true.
+	r.calls = nil
+	plistXML := []byte(`<plist><dict><key>Version</key><string>17.2</string></dict></plist>`)
+	if err := simTarget.ArchiveWithReader(r, func(string) ([]byte, error) { return plistXML, nil }, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, nil, NewArchiveConfig(), "arm64"); err != nil {
+		t.Fatal(err)
+	}
+	last := r.calls[len(r.calls)-1]
+	if last.Program != "xcodebuild" || !last.InheritStdio || !strings.Contains(strings.Join(last.Args, " "), "-sdk iphonesimulator") {
+		t.Fatalf("unexpected simulator archive call: %+v", last)
+	}
+}
+
+func TestParseSDKSettingsVersionEdgeCases(t *testing.T) {
+	// OpenStep dictionary (case 240).
+	ver, err := ParseSDKSettingsVersion([]byte(`{Version = "17.2";}`))
+	if err != nil || ver != "17.2" {
+		t.Fatalf("openstep = (%q, %v)", ver, err)
+	}
+	// XML trailing garbage (case 241).
+	if _, err := ParseSDKSettingsVersion([]byte(`<plist><dict><key>Version</key><string>17.2</string></dict></plist>oops`)); err == nil {
+		t.Fatal("expected error for trailing XML garbage")
+	} else if se, ok := err.(*SdkError); !ok || se.Kind != SdkErrParseSdkSettings {
+		t.Fatalf("expected SdkErrParseSdkSettings, got %v", err)
+	}
+	// XML root array containing dict with Version (cases 243, 245).
+	arrXML := []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><array><dict><key>Version</key><string>17.2</string></dict></array></plist>`)
+	if _, err := ParseSDKSettingsVersion(arrXML); err == nil {
+		t.Fatal("expected missing error for root array XML")
+	} else if se, ok := err.(*SdkError); !ok || se.Kind != SdkErrMissingSdkVersion {
+		t.Fatalf("expected SdkErrMissingSdkVersion, got %v", err)
+	}
+	// Corrupt binary plist redirecting value ref to root (cycle, case 219/222).
+	cyc := []byte{98, 112, 108, 105, 115, 116, 48, 48, 210, 1, 2, 0, 6, 85, 79, 116, 104, 101, 114, 87, 86, 101, 114, 115, 105, 111, 110, 162, 4, 5, 16, 1, 16, 2, 84, 49, 55, 46, 50, 8, 13, 19, 27, 30, 32, 34, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 39}
+	if _, err := ParseSDKSettingsVersion(cyc); err == nil {
+		t.Fatal("expected error for cyclic bplist")
+	}
+	// Strict runtimes: valid row followed by {} must fail.
+	x86, _ := ForName("x86_64")
+	rBadRT := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		if cmd.Program == "xcode-select" {
+			return util.CommandOutput{Stdout: []byte("/Applications/Xcode.app/Contents/Developer\n")}, nil
+		}
+		return util.CommandOutput{Stdout: []byte(`{"runtimes":[{"isAvailable":true,"version":"17.3"},{}]}`)}, nil
+	}}
+	if err := x86.ValidateSDKWithReader(rBadRT, func(string) ([]byte, error) {
+		return []byte(`<plist><dict><key>Version</key><string>17.2</string></dict></plist>`), nil
+	}); err == nil {
+		t.Fatal("expected runtime parse error for empty object")
+	} else if se, ok := err.(*SdkError); !ok || se.Kind != SdkErrParseRuntimes {
+		t.Fatalf("expected SdkErrParseRuntimes, got %v", err)
 	}
 }
 
@@ -219,7 +405,7 @@ func TestXcodebuildArgsBuildArchiveExport(t *testing.T) {
 	}
 	last := r.calls[len(r.calls)-1]
 	lastJoined := strings.Join(last.Args, " ")
-	if !strings.Contains(lastJoined, "platform=iOS Simulator,name=iPhone 15") || !strings.Contains(lastJoined, "ARCHS=x86_64") || last.Env["FORCE_COLOR"] != "--force-color" {
+	if !strings.Contains(lastJoined, "platform=iOS Simulator,name=iPhone 15") || !strings.Contains(lastJoined, "ARCHS=x86_64") || last.Env["FORCE_COLOR"] != "--force-color" || !last.InheritStdio {
 		t.Fatalf("unexpected intel sim build call: %+v", last)
 	}
 }
@@ -251,7 +437,11 @@ func TestGenProjectAndDestinationsAndCLIHelpers(t *testing.T) {
 	podVer := "1.0"
 	meta.IOS.Pods = []util.Pod{{Name: "ExamplePod", Version: &podVer}}
 	var out bytes.Buffer
-	err := Gen(GenOptions{
+	wildWest, err := templating.NewFilter(cfg.App().RootDir(), true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = Gen(GenOptions{
 		Config:             cfg,
 		Metadata:           &meta,
 		TemplateDir:        tplDir,
@@ -266,6 +456,7 @@ func TestGenProjectAndDestinationsAndCLIHelpers(t *testing.T) {
 		NonInteractive:     true,
 		SkipDevTools:       true,
 		SkipTargetsInstall: true,
+		Filter:             wildWest,
 	})
 	if err != nil {
 		t.Fatalf("Gen error: %v", err)
@@ -281,6 +472,18 @@ func TestGenProjectAndDestinationsAndCLIHelpers(t *testing.T) {
 	for _, c := range r.calls {
 		if c.Program == "xcodegen" {
 			sawXcodegen = true
+			if !c.InheritStdio {
+				t.Fatalf("expected xcodegen InheritStdio: true, got %+v", c)
+			}
+			hasNoEnv := false
+			for _, a := range c.Args {
+				if a == "--no-env" {
+					hasNoEnv = true
+				}
+			}
+			if !hasNoEnv {
+				t.Fatalf("expected xcodegen --no-env arg, got %+v", c.Args)
+			}
 		}
 		if c.Program == "pod" && c.Args[0] == "install" {
 			sawPod = true
@@ -302,7 +505,7 @@ func TestGenProjectAndDestinationsAndCLIHelpers(t *testing.T) {
 		t.Fatalf("expected upstream copy-paste quirk in CLIErrUnsupported, got %+v", unsupported)
 	}
 
-	// BuildXcodeScriptEnv (including CFLAGS_/CXXFLAGS_ quirk)
+	// BuildXcodeScriptEnv (including CFLAGS_/CXXFLAGS_ quirk and preserved `..` components).
 	base := t.TempDir()
 	sdkRoot := filepath.Join(base, "Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk")
 	macosSDK := filepath.Join(base, "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk")
@@ -325,5 +528,8 @@ func TestGenProjectAndDestinationsAndCLIHelpers(t *testing.T) {
 	}
 	if _, hasC := envs[0]["CFLAGS_aarch64_apple_ios_sim"]; !hasC {
 		t.Fatalf("expected CFLAGS_aarch64_apple_ios_sim, got %+v", envs[0])
+	}
+	if macFlags, hasMac := envs[0]["MAC_FLAGS"]; !hasMac || !strings.Contains(macFlags, "../../../../MacOSX.platform/Developer/SDKs/MacOSX.sdk") {
+		t.Fatalf("expected MAC_FLAGS preserving parent components, got %+v", envs[0])
 	}
 }

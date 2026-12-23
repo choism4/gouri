@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util/git"
@@ -106,8 +107,11 @@ func XcodeDeveloperDir(runner util.Runner) (string, error) {
 	if err != nil {
 		return "", &XcodePluginError{Kind: XcodePluginErrXcodeSelectFailed, Cause: err}
 	}
-	// Strip single trailing '\n' if present, matching upstream strip_suffix('\n').
-	s := strings.TrimSuffix(string(out.Stdout), "\n")
+	// Match duct::Expression::read: require valid UTF-8 and trim all trailing CR/LF.
+	if !utf8.Valid(out.Stdout) {
+		return "", &XcodePluginError{Kind: XcodePluginErrXcodeSelectFailed, Cause: fmt.Errorf("stream did not contain valid UTF-8")}
+	}
+	s := strings.TrimRight(string(out.Stdout), "\r\n")
 	return s, nil
 }
 
@@ -248,7 +252,11 @@ func (c *XcodePluginContext) CheckUUID() (UUIDStatus, error) {
 	if err != nil {
 		return UUIDStatus{}, &XcodePluginError{Kind: XcodePluginErrUUIDLookupFailed, Command: cmdStr, Cause: err}
 	}
-	uuid := strings.TrimSpace(string(out.Stdout))
+	// Match duct::Expression::read: require valid UTF-8 and trim all trailing CR/LF.
+	if !utf8.Valid(out.Stdout) {
+		return UUIDStatus{}, &XcodePluginError{Kind: XcodePluginErrUUIDLookupFailed, Command: cmdStr, Cause: fmt.Errorf("stream did not contain valid UTF-8")}
+	}
+	uuid := strings.TrimRight(string(out.Stdout), "\r\n")
 	plistPath := filepath.Join(c.Repo.Path, "Plug-ins", "Rust.ideplugin", "Contents", "Info.plist")
 	data, err := os.ReadFile(plistPath)
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"regexp"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/systemprofile"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
@@ -140,10 +141,13 @@ func (g *GemCache) Initialize() error {
 	if err != nil {
 		return &Error{Kind: ErrCommandFailed, Command: "gem list", Cause: err}
 	}
+	if !utf8.Valid(out.Stdout) {
+		return &Error{Kind: ErrCommandFailed, Command: "gem list", Cause: fmt.Errorf("stream did not contain valid UTF-8")}
+	}
 	if g.set == nil {
 		g.set = make(map[string]struct{})
 	}
-	for _, line := range splitLines(string(out.Stdout)) {
+	for _, line := range splitLines(trimTrailingCRLF(string(out.Stdout))) {
 		caps := gemListLineRe.FindStringSubmatch(line)
 		if caps == nil {
 			continue
@@ -300,7 +304,7 @@ func InstallAll(opts InstallAllOptions) error {
 					&def,
 				)
 				if promptErr != nil {
-					break
+					continue
 				}
 				if ans != nil {
 					answer = *ans
@@ -332,6 +336,14 @@ func InstallAll(opts InstallAllOptions) error {
 		}
 	}
 	return nil
+}
+
+func trimTrailingCRLF(s string) string {
+	i := len(s)
+	for i > 0 && (s[i-1] == '\r' || s[i-1] == '\n') {
+		i--
+	}
+	return s[:i]
 }
 
 func splitLines(s string) []string {

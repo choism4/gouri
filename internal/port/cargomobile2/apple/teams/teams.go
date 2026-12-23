@@ -2,17 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
 // Translated from cargo-mobile2 0.22.5, src/apple/teams.rs.
-// Pure Go PEM/X.509 parsing (CGO_ENABLED=0). All external commands go through util.Runner.
+// Pure Go PEM/X.509 parsing (CGO_ENABLED=0). All external commands go through util.RunCommand.
 
 package teams
 
 import (
+	"bytes"
 	"crypto/x509"
-	"encoding/pem"
+	"encoding/base64"
 	"fmt"
 	"log/slog"
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
@@ -97,17 +99,42 @@ type Team struct {
 }
 
 // TeamFromX509 mirrors Team::from_x509.
+// Keeps empty and absent attributes distinct (matching Rust's Option<&str>).
 func TeamFromX509(cert *x509.Certificate) (Team, error) {
-	if cert == nil || cert.Subject.CommonName == "" {
+	if cert == nil {
 		return Team{}, &FromX509Error{Kind: ErrCommonNameMissing}
 	}
-	commonName := cert.Subject.CommonName
+	hasCN := false
+	commonName := ""
+	for _, atv := range cert.Subject.Names {
+		if atv.Type.Equal([]int{2, 5, 4, 3}) { // CN
+			if s, ok := atv.Value.(string); ok {
+				hasCN = true
+				commonName = s
+				break
+			}
+		}
+	}
+	if !hasCN {
+		return Team{}, &FromX509Error{Kind: ErrCommonNameMissing}
+	}
+
+	hasOrg := false
+	organization := ""
+	for _, atv := range cert.Subject.Names {
+		if atv.Type.Equal([]int{2, 5, 4, 10}) { // O
+			if s, ok := atv.Value.(string); ok {
+				hasOrg = true
+				organization = s
+				break
+			}
+		}
+	}
 
 	var name string
-	if len(cert.Subject.Organization) > 0 && cert.Subject.Organization[0] != "" {
-		org := cert.Subject.Organization[0]
-		slog.Debug("found cert with organization", "common_name", commonName, "organization", org)
-		name = org
+	if hasOrg {
+		slog.Debug("found cert with organization", "common_name", commonName, "organization", organization)
+		name = organization
 	} else {
 		slog.Debug("found cert but failed to get organization; falling back to displaying common name", "common_name", commonName)
 		if caps := appleDevelopRe.FindStringSubmatch(commonName); caps != nil {
@@ -118,31 +145,77 @@ func TeamFromX509(cert *x509.Certificate) (Team, error) {
 		}
 	}
 
-	if len(cert.Subject.OrganizationalUnit) == 0 || cert.Subject.OrganizationalUnit[0] == "" {
+	hasOU := false
+	id := ""
+	for _, atv := range cert.Subject.Names {
+		if atv.Type.Equal([]int{2, 5, 4, 11}) { // OU
+			if s, ok := atv.Value.(string); ok {
+				hasOU = true
+				id = s
+				break
+			}
+		}
+	}
+	if !hasOU {
 		return Team{}, &FromX509Error{
 			Kind:       ErrOrganizationalUnitMissing,
 			CommonName: commonName,
 		}
 	}
-	id := cert.Subject.OrganizationalUnit[0]
 
 	return Team{Name: name, ID: id}, nil
 }
 
 // ParsePEMCertificates parses zero or more PEM-encoded X.509 CERTIFICATE blocks.
+// Mirrors x509-certificate 0.24.0 certificate.rs:107-125:
+//   - ignores well-formed non-CERTIFICATE PEM blocks (e.g. OTHER, PRIVATE KEY)
+//   - rejects invalid base64 inside a CERTIFICATE block (unlike encoding/pem.Decode,
+//     which silently skips corrupted blocks)
 func ParsePEMCertificates(data []byte) ([]*x509.Certificate, error) {
+	const beginPrefix = "-----BEGIN "
+	const endPrefix = "-----END "
+	const dashes = "-----"
+
 	var certs []*x509.Certificate
 	rest := data
 	for {
-		var block *pem.Block
-		block, rest = pem.Decode(rest)
-		if block == nil {
+		start := bytes.Index(rest, []byte(beginPrefix))
+		if start < 0 {
 			break
 		}
-		if block.Type != "CERTIFICATE" {
-			return nil, fmt.Errorf("unexpected PEM block type %q", block.Type)
+		afterBegin := rest[start+len(beginPrefix):]
+		labelEnd := bytes.Index(afterBegin, []byte(dashes))
+		if labelEnd < 0 {
+			break
 		}
-		cert, err := x509.ParseCertificate(block.Bytes)
+		label := string(afterBegin[:labelEnd])
+		bodyStart := afterBegin[labelEnd+len(dashes):]
+
+		endMarker := []byte(endPrefix + label + dashes)
+		endIdx := bytes.Index(bodyStart, endMarker)
+		if endIdx < 0 {
+			break
+		}
+		rawBody := bodyStart[:endIdx]
+		rest = bodyStart[endIdx+len(endMarker):]
+
+		// Strip ASCII whitespace before base64 decoding (matching pem crate).
+		var clean strings.Builder
+		clean.Grow(len(rawBody))
+		for _, b := range rawBody {
+			if b != ' ' && b != '\t' && b != '\r' && b != '\n' {
+				clean.WriteByte(b)
+			}
+		}
+		decoded, err := base64.StdEncoding.DecodeString(clean.String())
+		if err != nil {
+			return nil, fmt.Errorf("invalid base64 in PEM block %q: %w", label, err)
+		}
+		if label != "CERTIFICATE" {
+			// Well-formed non-CERTIFICATE PEM block: ignore.
+			continue
+		}
+		cert, err := x509.ParseCertificate(decoded)
 		if err != nil {
 			return nil, err
 		}
@@ -161,6 +234,10 @@ func TeamsFromPEM(pemBlobs ...[]byte) ([]Team, error) {
 		}
 		certs = append(certs, parsed...)
 	}
+	return teamsFromCerts(certs), nil
+}
+
+func teamsFromCerts(certs []*x509.Certificate) []Team {
 	seen := make(map[Team]struct{}, len(certs))
 	out := make([]Team, 0, len(certs))
 	for _, cert := range certs {
@@ -181,12 +258,12 @@ func TeamsFromPEM(pemBlobs ...[]byte) ([]Team, error) {
 		}
 		return out[i].ID < out[j].ID
 	})
-	return out, nil
+	return out
 }
 
 // FindDevelopmentTeams mirrors cargo_mobile2::apple::teams::find_development_teams.
-// Queries the new ("Development:") and old ("Developer:") certificate name schemes
-// in that exact order via runner.
+// Parses the new ("Development:") certificates before invoking the old ("Developer:")
+// command so a parse failure on the first result is not obscured by the second command.
 func FindDevelopmentTeams(runner util.Runner) ([]Team, error) {
 	newCmd := GetPEMListNewNameSchemeCommand()
 	newOut, err := util.RunCommand(runner, newCmd)
@@ -197,6 +274,11 @@ func FindDevelopmentTeams(runner util.Runner) ([]Team, error) {
 			Cause:   err,
 		}
 	}
+	certs, err := ParsePEMCertificates(newOut.Stdout)
+	if err != nil {
+		return nil, &Error{Kind: ErrX509ParseFailed, Cause: err}
+	}
+
 	oldCmd := GetPEMListOldNameSchemeCommand()
 	oldOut, err := util.RunCommand(runner, oldCmd)
 	if err != nil {
@@ -206,5 +288,10 @@ func FindDevelopmentTeams(runner util.Runner) ([]Team, error) {
 			Cause:   err,
 		}
 	}
-	return TeamsFromPEM(newOut.Stdout, oldOut.Stdout)
+	oldCerts, err := ParsePEMCertificates(oldOut.Stdout)
+	if err != nil {
+		return nil, &Error{Kind: ErrX509ParseFailed, Cause: err}
+	}
+	certs = append(certs, oldCerts...)
+	return teamsFromCerts(certs), nil
 }

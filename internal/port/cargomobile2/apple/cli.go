@@ -236,7 +236,7 @@ func RunDeploy(runner util.Runner, goos, goarch string, cfg *config.Config, env 
 	if err != nil {
 		return &CLIError{Kind: CLIErrDevicePromptFailed, Cause: err}
 	}
-	if err := picked.Run(runner, goos, targetOpsAdapter{goarch: goarch}, cfg, env, noiseLevel, nonInteractive, profile, out); err != nil {
+	if err := picked.Run(runner, goos, targetOpsAdapter{target: TargetFromInfo(picked.Target()), goarch: goarch}, cfg, env, noiseLevel, nonInteractive, profile, out); err != nil {
 		return &CLIError{Kind: CLIErrRunFailed, Cause: err}
 	}
 	return nil
@@ -290,7 +290,9 @@ func BuildXcodeScriptEnv(args XcodeScriptArgs, goarch string) (string, []string,
 	if info, err := os.Stat(includeDir); err != nil || !info.IsDir() {
 		return "", nil, nil, &CLIError{Kind: CLIErrIncludeDirInvalid, Path: includeDir}
 	}
-	macosSDKRoot := filepath.Join(args.SDKRoot, "../../../../MacOSX.platform/Developer/SDKs/MacOSX.sdk")
+	// Retain parent components verbatim (matching Rust PathBuf::join in cli.rs:433-446),
+	// so symlinked SDK roots resolve the same way as upstream.
+	macosSDKRoot := util.PrefixPath(args.SDKRoot, "../../../../MacOSX.platform/Developer/SDKs/MacOSX.sdk")
 	if info, err := os.Stat(macosSDKRoot); err != nil || !info.IsDir() {
 		return "", nil, nil, &CLIError{Kind: CLIErrMacosSdkRootInvalid, Path: macosSDKRoot}
 	}

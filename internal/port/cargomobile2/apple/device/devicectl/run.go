@@ -8,6 +8,7 @@
 package devicectl
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -91,22 +92,176 @@ type installOutput struct {
 }
 
 // ParseInstallOutput extracts the first installed application bundle ID from
-// devicectl install JSON output.
+// devicectl install JSON output, matching serde strictness (requires non-null
+// result, installedApplications, and non-null string bundleID; rejects duplicates).
 func ParseInstallOutput(data []byte) (string, error) {
-	var parsed installOutput
-	if err := json.Unmarshal(data, &parsed); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil {
 		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
 	}
-	if parsed.Result == nil {
+	if dl, ok := tok.(json.Delim); !ok || dl != '{' {
+		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("expected object for devicectl install output")}
+	}
+	seenRoot := make(map[string]bool)
+	hasResult := false
+	var apps []string
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+		}
+		key, ok := kTok.(string)
+		if !ok {
+			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("expected string key")}
+		}
+		if seenRoot[key] {
+			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("duplicate field `%s`", key)}
+		}
+		seenRoot[key] = true
+		if key != "result" {
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+			}
+			continue
+		}
+		hasResult = true
+		rTok, err := dec.Token()
+		if err != nil {
+			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+		}
+		if dl, ok := rTok.(json.Delim); !ok || dl != '{' {
+			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("expected object for `result`")}
+		}
+		seenRes := make(map[string]bool)
+		hasApps := false
+		for dec.More() {
+			rkTok, err := dec.Token()
+			if err != nil {
+				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+			}
+			rKey, ok := rkTok.(string)
+			if !ok {
+				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("expected string key in `result`")}
+			}
+			if seenRes[rKey] {
+				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("duplicate field `%s`", rKey)}
+			}
+			seenRes[rKey] = true
+			if rKey != "installedApplications" {
+				var skip json.RawMessage
+				if err := dec.Decode(&skip); err != nil {
+					return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+				}
+				continue
+			}
+			hasApps = true
+			aTok, err := dec.Token()
+			if err != nil {
+				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+			}
+			if dl, ok := aTok.(json.Delim); !ok || dl != '[' {
+				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("expected array for `installedApplications`")}
+			}
+			for dec.More() {
+				bundleID, err := decodeStrictInstalledApp(dec)
+				if err != nil {
+					return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+				}
+				apps = append(apps, bundleID)
+			}
+			endArr, err := dec.Token()
+			if err != nil {
+				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+			}
+			if dl, ok := endArr.(json.Delim); !ok || dl != ']' {
+				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("expected end of `installedApplications` array")}
+			}
+		}
+		endRes, err := dec.Token()
+		if err != nil {
+			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+		}
+		if dl, ok := endRes.(json.Delim); !ok || dl != '}' {
+			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("expected end of `result` object")}
+		}
+		if !hasApps {
+			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("missing field `installedApplications`")}
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
+		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+	}
+	if dl, ok := endObj.(json.Delim); !ok || dl != '}' {
+		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("expected end of object")}
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("trailing data after JSON object")}
+	}
+	if !hasResult {
 		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("missing field `result`")}
 	}
-	if parsed.Result.InstalledApplications == nil {
-		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("missing or null field `installedApplications`")}
-	}
-	if len(parsed.Result.InstalledApplications) == 0 {
+	if len(apps) == 0 {
 		return "", &RunError{Kind: ErrMissingInstalledApplication}
 	}
-	return parsed.Result.InstalledApplications[0].BundleID, nil
+	return apps[0], nil
+}
+
+func decodeStrictInstalledApp(dec *json.Decoder) (string, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return "", err
+	}
+	if dl, ok := tok.(json.Delim); !ok || dl != '{' {
+		return "", fmt.Errorf("expected object for installed application")
+	}
+	seen := make(map[string]bool)
+	var bundleID string
+	hasBundleID := false
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return "", err
+		}
+		key, ok := kTok.(string)
+		if !ok {
+			return "", fmt.Errorf("expected string key")
+		}
+		if seen[key] {
+			return "", fmt.Errorf("duplicate field `%s`", key)
+		}
+		seen[key] = true
+		if key == "bundleID" {
+			vTok, err := dec.Token()
+			if err != nil {
+				return "", err
+			}
+			s, ok := vTok.(string)
+			if !ok {
+				return "", fmt.Errorf("expected string for `bundleID`")
+			}
+			bundleID = s
+			hasBundleID = true
+		} else {
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return "", err
+			}
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
+		return "", err
+	}
+	if dl, ok := endObj.(json.Delim); !ok || dl != '}' {
+		return "", fmt.Errorf("expected end of installed application object")
+	}
+	if !hasBundleID {
+		return "", fmt.Errorf("missing field `bundleID`")
+	}
+	return bundleID, nil
 }
 
 // Run mirrors devicectl::run using runner and os.TempDir().
@@ -141,8 +296,15 @@ func RunWithTempDir(runner util.Runner, goos string, cfg *config.Config, env *cm
 		"Products", "Applications",
 		fmt.Sprintf("%s.app", cfg.App().StylizedName()),
 	)
-	jsonOutputPath := filepath.Join(tempDir, "deviceinstall.json")
-	if err := os.WriteFile(jsonOutputPath, nil, 0o644); err != nil {
+	// Documented safety departure from upstream: creates a private subdirectory per invocation
+	// and cleans it up on return instead of writing a shared fixed `deviceinstall.json` path.
+	subDir, err := os.MkdirTemp(tempDir, "gouri-devicectl-*")
+	if err != nil {
+		return &RunError{Kind: ErrWriteFailed, Path: tempDir, Cause: err}
+	}
+	defer func() { _ = os.RemoveAll(subDir) }()
+	jsonOutputPath := filepath.Join(subDir, "deviceinstall.json")
+	if err := os.WriteFile(jsonOutputPath, nil, 0o600); err != nil {
 		return &RunError{Kind: ErrWriteFailed, Path: jsonOutputPath, Cause: err}
 	}
 

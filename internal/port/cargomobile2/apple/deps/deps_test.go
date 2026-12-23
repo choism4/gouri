@@ -80,6 +80,27 @@ func TestLoadOutdatedAndPrintNotice(t *testing.T) {
 	if strings.TrimSpace(buf.String()) != "Apple dependencies are up to date" {
 		t.Fatalf("empty notice = %q", buf.String())
 	}
+
+	// Strict serde validation: missing installed_versions must fail.
+	rMissingField := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		if cmd.Program == "brew" {
+			return util.CommandOutput{Stdout: []byte(`{"formulae":[{"name":"xcodegen"}]}`)}, nil
+		}
+		return util.CommandOutput{}, nil
+	}}
+	if _, err := LoadOutdated(rMissingField, gc); err == nil || !strings.Contains(err.Error(), "installed_versions") {
+		t.Fatalf("expected missing installed_versions error, got %v", err)
+	}
+	// Invalid UTF-8 in gem list / gem outdated must fail.
+	rBadUTF8 := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{Stdout: []byte{0xff}}, nil
+	}}
+	if err := (&GemCache{runner: rBadUTF8}).Initialize(); err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Fatalf("expected UTF-8 error for gem list, got %v", err)
+	}
+	if _, err := LoadOutdated(rBadUTF8, gc); err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Fatalf("expected UTF-8 error for gem outdated, got %v", err)
+	}
 }
 
 func TestGemCacheReinstallQuirkAndInstallAll(t *testing.T) {
@@ -147,6 +168,61 @@ func TestGemCacheReinstallQuirkAndInstallAll(t *testing.T) {
 	}
 }
 
+type flakyReader struct {
+	step int
+}
+
+func (f *flakyReader) Read(p []byte) (int, error) {
+	f.step++
+	if f.step == 1 {
+		return 0, errors.New("transient read error")
+	}
+	copy(p, "n\n")
+	return 2, nil
+}
+
+func TestInstallAllUpdatePromptRetriesOnReadError(t *testing.T) {
+	var out bytes.Buffer
+	r := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		switch cmd.Program {
+		case "which":
+			return util.CommandOutput{ExitCode: 0}, nil
+		case "gem":
+			if cmd.Args[0] == "list" {
+				return util.CommandOutput{Stdout: []byte("other (1.0.0)\n")}, nil
+			}
+			return util.CommandOutput{Stdout: []byte("")}, nil
+		case "brew":
+			if cmd.Args[0] == "outdated" {
+				return util.CommandOutput{Stdout: []byte(`{"formulae":[{"name":"xcodegen","installed_versions":["2.38.0"],"current_version":"2.40.0"}]}`)}, nil
+			}
+			return util.CommandOutput{}, nil
+		default:
+			return util.CommandOutput{}, nil
+		}
+	}}
+	fr := &flakyReader{}
+	prompter := util.NewPrompter(fr, &out)
+	err := InstallAll(InstallAllOptions{
+		Runner:             r,
+		Prompter:           prompter,
+		Out:                &out,
+		ErrOut:             &out,
+		Wrapper:            util.DefaultTextWrapper(),
+		GOOS:               "darwin",
+		DeviceCtlAvailable: true,
+		NonInteractive:     false,
+		SkipDevTools:       true,
+		ReinstallDeps:      false,
+	})
+	if err != nil {
+		t.Fatalf("InstallAll error: %v", err)
+	}
+	if fr.step < 2 {
+		t.Fatalf("expected prompt to retry after read error, read calls=%d", fr.step)
+	}
+}
+
 func TestXcodePluginHelpersAndRetirement(t *testing.T) {
 	tmp := t.TempDir()
 	userDir := filepath.Join(tmp, "user")
@@ -203,5 +279,30 @@ func TestXcodePluginHelpersAndRetirement(t *testing.T) {
 	var retired *RetiredError
 	if !errors.As(err, &retired) {
 		t.Fatalf("expected RetiredError, got %v", err)
+	}
+
+	// CRLF stripped and invalid UTF-8 rejected in XcodeDeveloperDir & CheckUUID.
+	rCRLF := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		if cmd.Program == "xcode-select" {
+			return util.CommandOutput{Stdout: []byte("/Applications/Xcode.app/Contents/Developer\r\n")}, nil
+		}
+		return util.CommandOutput{Stdout: []byte("FAKE-UUID-0001\r\n")}, nil
+	}}
+	if d, err := XcodeDeveloperDir(rCRLF); err != nil || d != "/Applications/Xcode.app/Contents/Developer" {
+		t.Fatalf("CRLF XcodeDeveloperDir = (%q, %v)", d, err)
+	}
+	ctxCRLF := NewXcodePluginContextWithPaths(rCRLF, git.RepoFromPath(repoDir, rCRLF), userDir, appDir, 15, 0)
+	if st, err := ctxCRLF.CheckUUID(); err != nil || st.UUID != "FAKE-UUID-0001" || !st.Supported {
+		t.Fatalf("CRLF CheckUUID = (%+v, %v)", st, err)
+	}
+	rBadUTF8 := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{Stdout: []byte{0xff}}, nil
+	}}
+	if _, err := XcodeDeveloperDir(rBadUTF8); err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Fatalf("expected UTF-8 error for XcodeDeveloperDir, got %v", err)
+	}
+	ctxBadUTF8 := NewXcodePluginContextWithPaths(rBadUTF8, git.RepoFromPath(repoDir, rBadUTF8), userDir, appDir, 15, 0)
+	if _, err := ctxBadUTF8.CheckUUID(); err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Fatalf("expected UTF-8 error for CheckUUID, got %v", err)
 	}
 }
