@@ -1,9 +1,9 @@
 line	os	kind	id	status	evidence	go	note
-27	macos,windows,linux,ios,android	trait-fn	trait WindowExt::set_enabled	unreviewed			
-34	macos,windows,linux,ios,android	trait-fn	trait WindowExt::is_enabled	unreviewed			
-41	macos,windows,linux,ios,android	trait-fn	trait WindowExt::center	unreviewed			
-45	windows	trait-fn	trait WindowExt::draw_surface	unreviewed			
+27	macos,windows,linux,ios,android	trait-fn	trait WindowExt::set_enabled	not-applicable	read		Declaration; reviewed per system.
+34	macos,windows,linux,ios,android	trait-fn	trait WindowExt::is_enabled	not-applicable	read		Declaration; reviewed per system.
+41	macos,windows,linux,ios,android	trait-fn	trait WindowExt::center	not-applicable	read		Declaration; reviewed per system.
+45	windows	trait-fn	trait WindowExt::draw_surface	not-applicable	read		Declaration; reviewed per system.
 56	ios,android	impl	<tao::window::Window as WindowExt>	unreviewed			
 57	ios,android	method	<tao::window::Window as WindowExt>::set_enabled	unreviewed			
 58	ios,android	method	<tao::window::Window as WindowExt>::is_enabled	unreviewed			
-64	macos,windows,linux	fn	calculate_window_center_position	unreviewed			
+64	macos,windows,linux	fn	calculate_window_center_position	ported	read:macos,windows	pkg/runtime/windows/window_windows.go#Window.Center	

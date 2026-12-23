@@ -36,7 +36,8 @@ const (
 
 var statuses = []string{stPorted, stDivergent, stMissing, stNA, stUnreviewed}
 
-// Evidence states how the status is backed, weakest first.
+// Evidence states how the status is backed, weakest first. A row shared by
+// several systems of which only some were compared names them: "read:macos,windows".
 var evidences = []string{"read", "unit", "live"}
 
 type row struct {
@@ -287,8 +288,14 @@ func (r row) problem() string {
 		}
 		return ""
 	}
-	if !contains(evidences, r.Evidence) {
+	level, systems, partial := strings.Cut(r.Evidence, ":")
+	if !contains(evidences, level) {
 		return fmt.Sprintf("status %s needs evidence (read, unit or live), got %q", r.Status, r.Evidence)
+	}
+	if partial {
+		if s := parseOSSet(systems); s == 0 || s&r.OS != s || s.String() != systems {
+			return fmt.Sprintf("evidence %q must name systems the entry is compiled on", r.Evidence)
+		}
 	}
 	if (r.Status == stPorted || r.Status == stDivergent) && r.Go == "" {
 		return "status " + r.Status + " needs a Go reference"

@@ -1,3 +1,3 @@
 line	os	kind	id	status	evidence	go	note
-7	macos	impl	<tao::monitor::MonitorHandle as super::MonitorExt>	unreviewed			
-8	macos	method	<tao::monitor::MonitorHandle as super::MonitorExt>::work_area	unreviewed			
+7	macos	impl	<tao::monitor::MonitorHandle as super::MonitorExt>	not-applicable	read		Impl header.
+8	macos	method	<tao::monitor::MonitorHandle as super::MonitorExt>::work_area	ported	read	pkg/runtime/darwin/monitor.go#monitorInfoFromScreenOnMain	

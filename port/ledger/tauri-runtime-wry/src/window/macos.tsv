@@ -1,5 +1,5 @@
 line	os	kind	id	status	evidence	go	note
-9	macos	impl	<tao::window::Window as super::WindowExt>	unreviewed			
-12	macos	method	<tao::window::Window as super::WindowExt>::set_enabled	unreviewed			
-34	macos	method	<tao::window::Window as super::WindowExt>::is_enabled	unreviewed			
-39	macos	method	<tao::window::Window as super::WindowExt>::center	unreviewed			
+9	macos	impl	<tao::window::Window as super::WindowExt>	not-applicable	read		Impl header.
+12	macos	method	<tao::window::Window as super::WindowExt>::set_enabled	divergent	read	pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagEnabled	Gouri attaches at most one sheet and closes it when the window is enabled again; upstream adds a sheet on each call.
+34	macos	method	<tao::window::Window as super::WindowExt>::is_enabled	ported	read	pkg/runtime/darwin/window_behaviour.go#enabledOnMain	
+39	macos	method	<tao::window::Window as super::WindowExt>::center	ported	read	pkg/runtime/darwin/window.go#Window.Center	

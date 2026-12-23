@@ -1,6 +1,6 @@
 line	os	kind	id	status	evidence	go	note
-13	windows	impl	<tao::window::Window as super::WindowExt>	unreviewed			
-14	windows	method	<tao::window::Window as super::WindowExt>::set_enabled	unreviewed			
-18	windows	method	<tao::window::Window as super::WindowExt>::is_enabled	unreviewed			
-22	windows	method	<tao::window::Window as super::WindowExt>::center	unreviewed			
-46	windows	method	<tao::window::Window as super::WindowExt>::draw_surface	unreviewed			
+13	windows	impl	<tao::window::Window as super::WindowExt>	not-applicable	read		Impl header.
+14	windows	method	<tao::window::Window as super::WindowExt>::set_enabled	ported	read	pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagEnabled,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagEnabled	
+18	windows	method	<tao::window::Window as super::WindowExt>::is_enabled	ported	read	pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagEnabled,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagEnabled	
+22	windows	method	<tao::window::Window as super::WindowExt>::center	divergent	read	pkg/runtime/windows/window_windows.go#Window.Center	Upstream uses the visible frame height of a decorated window, without the invisible border; Gouri uses the full window rectangle.
+46	windows	method	<tao::window::Window as super::WindowExt>::draw_surface	missing	read		Transparent windows are not cleared with a software surface.

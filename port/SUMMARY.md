@@ -10,18 +10,18 @@ system. The `evidence` column of each row says how far that went.
 
 | crate | os | entries | ported | divergent | missing | not-applicable | unreviewed |
 |---|---|---:|---:|---:|---:|---:|---:|
-| tao | macos | 567 | 0 | 0 | 0 | 0 | 567 |
-| tao | windows | 506 | 0 | 0 | 0 | 0 | 506 |
+| tao | macos | 567 | 74 | 87 | 222 | 184 | 0 |
+| tao | windows | 506 | 62 | 108 | 152 | 58 | 126 |
 | tao | linux | 270 | 0 | 0 | 0 | 0 | 270 |
-| tao | shared | 225 | 0 | 0 | 0 | 0 | 225 |
-| wry | macos | 183 | 0 | 0 | 0 | 0 | 183 |
-| wry | windows | 163 | 0 | 0 | 0 | 0 | 163 |
+| tao | shared | 225 | 9 | 8 | 20 | 133 | 55 |
+| wry | macos | 183 | 40 | 31 | 59 | 51 | 2 |
+| wry | windows | 163 | 12 | 62 | 52 | 36 | 1 |
 | wry | linux | 134 | 0 | 0 | 0 | 0 | 134 |
-| wry | shared | 87 | 0 | 0 | 0 | 0 | 87 |
-| tauri-runtime-wry | macos | 35 | 0 | 0 | 0 | 0 | 35 |
-| tauri-runtime-wry | windows | 53 | 0 | 0 | 0 | 0 | 53 |
+| wry | shared | 87 | 9 | 16 | 16 | 34 | 12 |
+| tauri-runtime-wry | macos | 35 | 9 | 3 | 12 | 11 | 0 |
+| tauri-runtime-wry | windows | 53 | 9 | 5 | 32 | 7 | 0 |
 | tauri-runtime-wry | linux | 23 | 0 | 0 | 0 | 0 | 23 |
-| tauri-runtime-wry | shared | 425 | 0 | 0 | 0 | 0 | 425 |
+| tauri-runtime-wry | shared | 425 | 43 | 107 | 68 | 207 | 0 |
 | muda | macos | 99 | 0 | 0 | 0 | 0 | 99 |
 | muda | windows | 167 | 0 | 0 | 0 | 0 | 167 |
 | muda | linux | 235 | 0 | 0 | 0 | 0 | 235 |
@@ -34,7 +34,7 @@ system. The `evidence` column of each row says how far that went.
 | tauri | windows | 22 | 0 | 0 | 0 | 0 | 22 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1465 | 0 | 0 | 0 | 0 | 1465 |
-| **total** | | **5344** | **0** | **0** | **0** | **0** | **5344** |
+| **total** | | **5344** | **267** | **427** | **633** | **721** | **3296** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 
@@ -45,7 +45,7 @@ system. The `evidence` column of each row says how far that went.
 | tao | ios | 383 | 0 | 0 | 0 | 0 | 383 |
 | tao | android | 160 | 0 | 0 | 0 | 0 | 160 |
 | tao | ios+android | 2 | 0 | 0 | 0 | 0 | 2 |
-| wry | ios | 97 | 0 | 0 | 0 | 0 | 97 |
+| wry | ios | 97 | 0 | 0 | 0 | 1 | 96 |
 | wry | android | 109 | 0 | 0 | 0 | 0 | 109 |
 | tauri-runtime-wry | ios | 6 | 0 | 0 | 0 | 0 | 6 |
 | tauri-runtime-wry | android | 6 | 0 | 0 | 0 | 0 | 6 |
@@ -53,4 +53,4 @@ system. The `evidence` column of each row says how far that went.
 | tauri | ios | 29 | 0 | 0 | 0 | 0 | 29 |
 | tauri | android | 26 | 0 | 0 | 0 | 0 | 26 |
 | tauri | ios+android | 11 | 0 | 0 | 0 | 0 | 11 |
-| **total** | | **836** | **0** | **0** | **0** | **0** | **836** |
+| **total** | | **836** | **0** | **0** | **0** | **1** | **835** |

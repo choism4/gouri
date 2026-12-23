@@ -1,2 +1,2 @@
 line	os	kind	id	status	evidence	go	note
-11	macos,windows,linux,ios,android	fn	error	unreviewed			
+11	macos,windows,linux,ios,android	fn	error	missing	read:macos,windows		No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.

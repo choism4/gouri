@@ -1,482 +1,482 @@
 line	os	kind	id	status	evidence	go	note
-186	macos,windows,linux,ios,android	method	WindowIdStore::insert	unreviewed			
-190	macos,windows,linux,ios,android	method	WindowIdStore::get	unreviewed			
-196	macos,windows,linux,ios,android	macro	getter!	unreviewed			
-205	macos,windows,linux,ios,android	macro	window_getter!	unreviewed			
-212	macos,windows,linux,ios,android	macro	event_loop_window_getter!	unreviewed			
-219	macos,windows,linux,ios,android	macro	webview_getter!	unreviewed			
-244	macos,windows,linux,ios,android	impl	<Context as Send>	unreviewed			
-245	macos,windows,linux,ios,android	impl	<Context as Sync>	unreviewed			
-248	macos,windows,linux,ios,android	method	Context::run_threaded	unreviewed			
-259	macos,windows,linux,ios,android	method	Context::send_user_message	unreviewed			
-278	macos,windows,linux,ios,android	method	Context::next_window_id	unreviewed			
-282	macos,windows,linux,ios,android	method	Context::next_webview_id	unreviewed			
-286	macos,windows,linux,ios,android	method	Context::next_window_event_id	unreviewed			
-290	macos,windows,linux,ios,android	method	Context::next_webview_event_id	unreviewed			
-296	macos,windows,linux,ios,android	method	Context::create_window	unreviewed			
-361	macos,windows,linux,ios,android	method	Context::create_webview	unreviewed			
-412	macos,windows,linux,ios,android	impl	<ActiveTraceSpanStore as fmt::Debug>	unreviewed			
-413	macos,windows,linux,ios,android	method	<ActiveTraceSpanStore as fmt::Debug>::fmt	unreviewed			
-421	macos,windows,linux,ios,android	method	ActiveTraceSpanStore::remove_window_draw	unreviewed			
-443	macos,windows,linux,ios,android	impl	<WindowsStore as fmt::Debug>	unreviewed			
-444	macos,windows,linux,ios,android	method	<WindowsStore as fmt::Debug>::fmt	unreviewed			
-459	macos,windows,linux,ios,android	impl	<Context as fmt::Debug>	unreviewed			
-460	macos,windows,linux,ios,android	method	<Context as fmt::Debug>::fmt	unreviewed			
-471	macos,windows,linux,ios,android	impl	<DeviceEventFilterWrapper as From<DeviceEventFilter>>	unreviewed			
-472	macos,windows,linux,ios,android	method	<DeviceEventFilterWrapper as From<DeviceEventFilter>>::from	unreviewed			
-482	macos,windows,linux,ios,android	impl	<RectWrapper as From<tauri_runtime::dpi::Rect>>	unreviewed			
-483	macos,windows,linux,ios,android	method	<RectWrapper as From<tauri_runtime::dpi::Rect>>::from	unreviewed			
-494	macos,windows,linux,ios,android	impl	<TaoIcon as TryFrom<Icon<>>>	unreviewed			
-496	macos,windows,linux,ios,android	method	<TaoIcon as TryFrom<Icon<>>>::try_from	unreviewed			
-506	macos,windows,linux,ios,android	method	WindowEventWrapper::map_from_tao	unreviewed			
-508	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::Resized	unreviewed			
-509	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::Moved	unreviewed			
-510	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::Destroyed	unreviewed			
-511	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::ScaleFactorChanged	unreviewed			
-518	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::Focused	unreviewed			
-564	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::ThemeChanged	unreviewed			
+186	macos,windows,linux,ios,android	method	WindowIdStore::insert	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+190	macos,windows,linux,ios,android	method	WindowIdStore::get	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+196	macos,windows,linux,ios,android	macro	getter!	not-applicable	read		Rust formatting or macro without behavior of its own.
+205	macos,windows,linux,ios,android	macro	window_getter!	not-applicable	read		Rust formatting or macro without behavior of its own.
+212	macos,windows,linux,ios,android	macro	event_loop_window_getter!	not-applicable	read		Rust formatting or macro without behavior of its own.
+219	macos,windows,linux,ios,android	macro	webview_getter!	not-applicable	read		Rust formatting or macro without behavior of its own.
+244	macos,windows,linux,ios,android	impl	<Context as Send>	not-applicable	read		Impl header or Rust marker trait.
+245	macos,windows,linux,ios,android	impl	<Context as Sync>	not-applicable	read		Impl header or Rust marker trait.
+248	macos,windows,linux,ios,android	method	Context::run_threaded	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.DispatchMainSync,pkg/runtime/windows/app_windows.go#App.DispatchMainSync	Upstream sends typed messages that keep their order with events; Gouri runs closures on the main thread, inline when already there.
+259	macos,windows,linux,ios,android	method	Context::send_user_message	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.DispatchMainSync,pkg/runtime/windows/app_windows.go#App.DispatchMainSync	Upstream sends typed messages that keep their order with events; Gouri runs closures on the main thread, inline when already there.
+278	macos,windows,linux,ios,android	method	Context::next_window_id	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+282	macos,windows,linux,ios,android	method	Context::next_webview_id	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+286	macos,windows,linux,ios,android	method	Context::next_window_event_id	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+290	macos,windows,linux,ios,android	method	Context::next_webview_event_id	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+296	macos,windows,linux,ios,android	method	Context::create_window	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.CreateWindow,pkg/runtime/windows/app_windows.go#App.CreateWindow,pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Upstream resolves the target monitor, prevents overflow, centers in the work area and shows the window after the web view exists; Gouri ignores position, monitor, maximum size, maximized and focus options.
+361	macos,windows,linux,ios,android	method	Context::create_webview	missing	read:macos,windows		A window cannot have more than one web view.
+412	macos,windows,linux,ios,android	impl	<ActiveTraceSpanStore as fmt::Debug>	not-applicable	read		Impl header or Rust marker trait.
+413	macos,windows,linux,ios,android	method	<ActiveTraceSpanStore as fmt::Debug>::fmt	not-applicable	read		Rust formatting or macro without behavior of its own.
+421	macos,windows,linux,ios,android	method	ActiveTraceSpanStore::remove_window_draw	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+443	macos,windows,linux,ios,android	impl	<WindowsStore as fmt::Debug>	not-applicable	read		Impl header or Rust marker trait.
+444	macos,windows,linux,ios,android	method	<WindowsStore as fmt::Debug>::fmt	not-applicable	read		Rust formatting or macro without behavior of its own.
+459	macos,windows,linux,ios,android	impl	<Context as fmt::Debug>	not-applicable	read		Impl header or Rust marker trait.
+460	macos,windows,linux,ios,android	method	<Context as fmt::Debug>::fmt	not-applicable	read		Rust formatting or macro without behavior of its own.
+471	macos,windows,linux,ios,android	impl	<DeviceEventFilterWrapper as From<DeviceEventFilter>>	not-applicable	read		Impl header or Rust marker trait.
+472	macos,windows,linux,ios,android	method	<DeviceEventFilterWrapper as From<DeviceEventFilter>>::from	not-applicable	read		Converts between equivalent Rust types.
+482	macos,windows,linux,ios,android	impl	<RectWrapper as From<tauri_runtime::dpi::Rect>>	not-applicable	read		Impl header or Rust marker trait.
+483	macos,windows,linux,ios,android	method	<RectWrapper as From<tauri_runtime::dpi::Rect>>::from	not-applicable	read		Converts between equivalent Rust types.
+494	macos,windows,linux,ios,android	impl	<TaoIcon as TryFrom<Icon<>>>	not-applicable	read		Impl header or Rust marker trait.
+496	macos,windows,linux,ios,android	method	<TaoIcon as TryFrom<Icon<>>>::try_from	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.SetAppIcon,pkg/runtime/windows/window_windows.go#Window.SetIcon	Upstream takes RGBA pixels; Gouri takes encoded image files.
+506	macos,windows,linux,ios,android	method	WindowEventWrapper::map_from_tao	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.emitEvent,pkg/runtime/windows/window_windows.go#Window.emitEvent	Upstream maps queued events to one enum; Gouri sends each page event and Go callback from the native handler.
+508	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::Resized	divergent	read:macos,windows	pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidResize:,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE	Windows: a minimize also reaches the handler. The size comes from the event, not from the web view.
+509	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::Moved	divergent	read:macos,windows	pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidMove:,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_MOVE	Windows: Gouri sends client coordinates, tao the outer position. macOS: tao drops repeated positions.
+510	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::Destroyed	ported	read:macos,windows	pkg/runtime/darwin/window.go#Window.emitDestroyed,pkg/runtime/windows/window_windows.go#Window.emitDestroyed	
+511	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::ScaleFactorChanged	divergent	read:macos,windows	pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidChangeBackingProperties:,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_DPICHANGED	Windows: Gouri takes the suggested rectangle; tao keeps the logical size. The handler cannot change the size.
+518	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::Focused	divergent	read:macos,windows	pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidBecomeKey:,pkg/runtime/windows/app_windows.go#gouriWindowProc	Windows: upstream reports focus from the web view when there is one.
+564	macos,windows,linux,ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::ThemeChanged	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.noteEffectiveAppearanceOnMain,pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	macOS: Gouri also reports a theme set by the app. Windows: Gouri reports system changes only.
 566	ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::Suspended	unreviewed			
 568	ios,android	branch	WindowEventWrapper::map_from_tao::on TaoWindowEvent::Resumed	unreviewed			
-574	macos,windows,linux,ios,android	method	WindowEventWrapper::parse	unreviewed			
-578	macos,windows,linux,ios,android	branch	WindowEventWrapper::parse::on TaoWindowEvent::Resized	unreviewed			
-599	macos,windows,linux,ios,android	fn	map_theme	unreviewed			
-608	macos	fn	tao_activation_policy	unreviewed			
-619	macos,windows,linux,ios,android	impl	<Monitor as From<MonitorHandleWrapper>>	unreviewed			
-620	macos,windows,linux,ios,android	method	<Monitor as From<MonitorHandleWrapper>>::from	unreviewed			
-631	macos,windows,linux,ios,android	fn	find_monitor_for_position	unreviewed			
-652	macos,windows,linux,ios,android	impl	<UserAttentionTypeWrapper as From<UserAttentionType>>	unreviewed			
-653	macos,windows,linux,ios,android	method	<UserAttentionTypeWrapper as From<UserAttentionType>>::from	unreviewed			
-665	macos,windows,linux,ios,android	impl	<CursorIconWrapper as From<CursorIcon>>	unreviewed			
-666	macos,windows,linux,ios,android	method	<CursorIconWrapper as From<CursorIcon>>::from	unreviewed			
-712	macos,windows,linux,ios,android	impl	<ProgressStateWrapper as From<ProgressBarStatus>>	unreviewed			
-713	macos,windows,linux,ios,android	method	<ProgressStateWrapper as From<ProgressBarStatus>>::from	unreviewed			
-727	macos,windows,linux,ios,android	impl	<ProgressBarStateWrapper as From<ProgressBarState>>	unreviewed			
-728	macos,windows,linux,ios,android	method	<ProgressBarStateWrapper as From<ProgressBarState>>::from	unreviewed			
-748	macos,windows,linux,ios,android	impl	<WindowBuilderWrapper as std::fmt::Debug>	unreviewed			
-749	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as std::fmt::Debug>::fmt	unreviewed			
-764	macos,windows,linux,ios,android	impl	<WindowBuilderWrapper as Send>	unreviewed			
-766	macos,windows,linux,ios,android	impl	<WindowBuilderWrapper as WindowBuilderBase>	unreviewed			
-767	macos,windows,linux,ios,android	impl	<WindowBuilderWrapper as WindowBuilder>	unreviewed			
-768	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::new	unreviewed			
-792	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::with_config	unreviewed			
-915	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::center	unreviewed			
-920	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::position	unreviewed			
-925	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::inner_size	unreviewed			
-930	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::min_inner_size	unreviewed			
-937	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::max_inner_size	unreviewed			
-944	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::inner_size_constraints	unreviewed			
-959	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::prevent_overflow	unreviewed			
-972	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::prevent_overflow_with_margin	unreviewed			
-977	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::resizable	unreviewed			
-982	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::maximizable	unreviewed			
-987	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::minimizable	unreviewed			
-992	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::closable	unreviewed			
-997	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::title	unreviewed			
-1002	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::fullscreen	unreviewed			
-1013	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::focused	unreviewed			
-1018	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::focusable	unreviewed			
-1023	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::maximized	unreviewed			
-1028	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::visible	unreviewed			
-1033	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::transparent	unreviewed			
-1038	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::decorations	unreviewed			
-1043	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::always_on_bottom	unreviewed			
-1048	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::always_on_top	unreviewed			
-1053	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::visible_on_all_workspaces	unreviewed			
-1060	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::content_protected	unreviewed			
-1065	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::shadow	unreviewed			
-1078	windows	method	<WindowBuilderWrapper as WindowBuilder>::owner	unreviewed			
-1084	windows	method	<WindowBuilderWrapper as WindowBuilder>::parent	unreviewed			
-1090	macos	method	<WindowBuilderWrapper as WindowBuilder>::parent#2	unreviewed			
+574	macos,windows,linux,ios,android	method	WindowEventWrapper::parse	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.emitEvent,pkg/runtime/windows/window_windows.go#Window.emitEvent	Upstream maps queued events to one enum; Gouri sends each page event and Go callback from the native handler.
+578	macos,windows,linux,ios,android	branch	WindowEventWrapper::parse::on TaoWindowEvent::Resized	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.InnerSize,pkg/runtime/windows/window_windows.go#Window.InnerSize	Upstream reports the web view size on macOS; Gouri the content rectangle.
+599	macos,windows,linux,ios,android	fn	map_theme	not-applicable	read		Converts between equivalent Rust types.
+608	macos	fn	tao_activation_policy	not-applicable	read		Converts between equivalent Rust types.
+619	macos,windows,linux,ios,android	impl	<Monitor as From<MonitorHandleWrapper>>	not-applicable	read		Impl header or Rust marker trait.
+620	macos,windows,linux,ios,android	method	<Monitor as From<MonitorHandleWrapper>>::from	ported	read:macos,windows	pkg/runtime/darwin/monitor.go#monitorInfoFromScreenOnMain,pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors	
+631	macos,windows,linux,ios,android	fn	find_monitor_for_position	missing	read:macos,windows		Only used for fullscreen on a chosen monitor.
+652	macos,windows,linux,ios,android	impl	<UserAttentionTypeWrapper as From<UserAttentionType>>	not-applicable	read		Impl header or Rust marker trait.
+653	macos,windows,linux,ios,android	method	<UserAttentionTypeWrapper as From<UserAttentionType>>::from	not-applicable	read		Converts between equivalent Rust types.
+665	macos,windows,linux,ios,android	impl	<CursorIconWrapper as From<CursorIcon>>	not-applicable	read		Impl header or Rust marker trait.
+666	macos,windows,linux,ios,android	method	<CursorIconWrapper as From<CursorIcon>>::from	not-applicable	read		Converts between equivalent Rust types.
+712	macos,windows,linux,ios,android	impl	<ProgressStateWrapper as From<ProgressBarStatus>>	not-applicable	read		Impl header or Rust marker trait.
+713	macos,windows,linux,ios,android	method	<ProgressStateWrapper as From<ProgressBarStatus>>::from	not-applicable	read		Converts between equivalent Rust types.
+727	macos,windows,linux,ios,android	impl	<ProgressBarStateWrapper as From<ProgressBarState>>	not-applicable	read		Impl header or Rust marker trait.
+728	macos,windows,linux,ios,android	method	<ProgressBarStateWrapper as From<ProgressBarState>>::from	not-applicable	read		Converts between equivalent Rust types.
+748	macos,windows,linux,ios,android	impl	<WindowBuilderWrapper as std::fmt::Debug>	not-applicable	read		Impl header or Rust marker trait.
+749	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as std::fmt::Debug>::fmt	not-applicable	read		Rust formatting or macro without behavior of its own.
+764	macos,windows,linux,ios,android	impl	<WindowBuilderWrapper as Send>	not-applicable	read		Impl header or Rust marker trait.
+766	macos,windows,linux,ios,android	impl	<WindowBuilderWrapper as WindowBuilderBase>	not-applicable	read		Impl header or Rust marker trait.
+767	macos,windows,linux,ios,android	impl	<WindowBuilderWrapper as WindowBuilder>	not-applicable	read		Impl header or Rust marker trait.
+768	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::new	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not apply x, y, maxWidth, maxHeight, focus, focusable, maximized, alwaysOnBottom, visibleOnAllWorkspaces, contentProtected, closable, preventOverflow, tabbingIdentifier, windowClassname, noRedirectionBitmap or parent at creation.
+792	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::with_config	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not apply x, y, maxWidth, maxHeight, focus, focusable, maximized, alwaysOnBottom, visibleOnAllWorkspaces, contentProtected, closable, preventOverflow, tabbingIdentifier, windowClassname, noRedirectionBitmap or parent at creation.
+915	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::center	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri centers every window, whether asked or not; on Windows on the whole screen, not the work area.
+920	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::position	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+925	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::inner_size	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+930	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::min_inner_size	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	The option exists; the resulting window differs as described for the setter.
+937	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::max_inner_size	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+944	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::inner_size_constraints	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+959	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::prevent_overflow	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+972	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::prevent_overflow_with_margin	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+977	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::resizable	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+982	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::maximizable	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+987	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::minimizable	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+992	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::closable	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+997	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::title	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+1002	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::fullscreen	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	The option exists; the resulting window differs as described for the setter.
+1013	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::focused	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+1018	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::focusable	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+1023	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::maximized	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+1028	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::visible	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+1033	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::transparent	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+1038	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::decorations	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	The option exists; the resulting window differs as described for the setter.
+1043	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::always_on_bottom	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+1048	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::always_on_top	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+1053	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::visible_on_all_workspaces	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+1060	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::content_protected	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+1065	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::shadow	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	The option exists; the resulting window differs as described for the setter.
+1078	windows	method	<WindowBuilderWrapper as WindowBuilder>::owner	missing	read		No creation option for this in core.WindowOptions.
+1084	windows	method	<WindowBuilderWrapper as WindowBuilder>::parent	missing	read		No creation option for this in core.WindowOptions.
+1090	macos	method	<WindowBuilderWrapper as WindowBuilder>::parent#2	missing	read		No creation option for this in core.WindowOptions.
 1102	linux	method	<WindowBuilderWrapper as WindowBuilder>::transient_for	unreviewed			
-1108	windows	method	<WindowBuilderWrapper as WindowBuilder>::drag_and_drop	unreviewed			
-1114	macos	method	<WindowBuilderWrapper as WindowBuilder>::title_bar_style	unreviewed			
-1141	macos	method	<WindowBuilderWrapper as WindowBuilder>::traffic_light_position	unreviewed			
-1147	macos	method	<WindowBuilderWrapper as WindowBuilder>::hidden_title	unreviewed			
-1153	macos	method	<WindowBuilderWrapper as WindowBuilder>::tabbing_identifier	unreviewed			
-1159	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::icon	unreviewed			
-1166	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::background_color	unreviewed			
-1179	windows,linux	method	<WindowBuilderWrapper as WindowBuilder>::skip_taskbar	unreviewed			
-1185	macos,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::skip_taskbar#2	unreviewed			
-1189	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::theme	unreviewed			
-1202	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::has_icon	unreviewed			
-1206	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::get_theme	unreviewed			
-1214	windows	method	<WindowBuilderWrapper as WindowBuilder>::window_classname	unreviewed			
-1219	macos,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::window_classname#2	unreviewed			
-1223	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::no_redirection_bitmap	unreviewed			
+1108	windows	method	<WindowBuilderWrapper as WindowBuilder>::drag_and_drop	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	dragDropEnabled controls the web view drop target only.
+1114	macos	method	<WindowBuilderWrapper as WindowBuilder>::title_bar_style	ported	read	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/darwin/window.go#computeWindowStyleMask	
+1141	macos	method	<WindowBuilderWrapper as WindowBuilder>::traffic_light_position	ported	read	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/darwin/window.go#computeWindowStyleMask	
+1147	macos	method	<WindowBuilderWrapper as WindowBuilder>::hidden_title	ported	read	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/darwin/window.go#computeWindowStyleMask	
+1153	macos	method	<WindowBuilderWrapper as WindowBuilder>::tabbing_identifier	missing	read		No creation option for this in core.WindowOptions.
+1159	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::icon	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+1166	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::background_color	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	The option exists; the resulting window differs as described for the setter.
+1179	windows,linux	method	<WindowBuilderWrapper as WindowBuilder>::skip_taskbar	ported	read:windows	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+1185	macos,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::skip_taskbar#2	not-applicable	read		Upstream ignores this option on the system.
+1189	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::theme	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+1202	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::has_icon	not-applicable	read		Builder getter for Rust callers.
+1206	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::get_theme	not-applicable	read		Builder getter for Rust callers.
+1214	windows	method	<WindowBuilderWrapper as WindowBuilder>::window_classname	missing	read		No creation option for this in core.WindowOptions.
+1219	macos,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::window_classname#2	not-applicable	read		Upstream ignores this option on the system.
+1223	macos,windows,linux,ios,android	method	<WindowBuilderWrapper as WindowBuilder>::no_redirection_bitmap	missing	read:macos,windows		No creation option for this in core.WindowOptions.
 1232	android	method	<WindowBuilderWrapper as WindowBuilder>::activity_name	unreviewed			
 1238	android	method	<WindowBuilderWrapper as WindowBuilder>::created_by_activity_name	unreviewed			
 1244	ios	method	<WindowBuilderWrapper as WindowBuilder>::requested_by_scene_identifier	unreviewed			
 1268	linux	impl	<GtkWindow as Send>	unreviewed			
 1286	linux	impl	<GtkBox as Send>	unreviewed			
-1289	macos,windows,linux,ios,android	impl	<SendRawWindowHandle as Send>	unreviewed			
-1411	macos,windows,linux,ios,android	impl	<WindowEventWrapper as From<SynthesizedWindowEvent>>	unreviewed			
-1412	macos,windows,linux,ios,android	method	<WindowEventWrapper as From<SynthesizedWindowEvent>>::from	unreviewed			
-1414	macos,windows,linux,ios,android	branch	<WindowEventWrapper as From<SynthesizedWindowEvent>>::from::on SynthesizedWindowEvent::Focused	unreviewed			
-1415	macos,windows,linux,ios,android	branch	<WindowEventWrapper as From<SynthesizedWindowEvent>>::from::on SynthesizedWindowEvent::DragDrop	unreviewed			
-1514	macos,windows,linux,ios,android	impl	<Message as Clone>	unreviewed			
-1515	macos,windows,linux,ios,android	method	<Message as Clone>::clone	unreviewed			
-1533	macos,windows,linux,ios,android	method	WryWebviewDispatcher::window_id	unreviewed			
-1538	macos,windows,linux,ios,android	impl	<WryWebviewDispatcher as WebviewDispatch<T>>	unreviewed			
-1541	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::run_on_main_thread	unreviewed			
-1545	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::on_webview_event	unreviewed			
-1555	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::with_webview	unreviewed			
-1564	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::open_devtools	unreviewed			
-1573	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::close_devtools	unreviewed			
-1583	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::is_devtools_open	unreviewed			
-1589	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::url	unreviewed			
-1593	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::bounds	unreviewed			
-1597	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::position	unreviewed			
-1601	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::size	unreviewed			
-1607	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::navigate	unreviewed			
-1615	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::reload	unreviewed			
-1623	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::print	unreviewed			
-1631	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::close	unreviewed			
-1639	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_bounds	unreviewed			
-1647	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_size	unreviewed			
-1655	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_position	unreviewed			
-1663	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_focus	unreviewed			
-1671	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::reparent	unreviewed			
-1686	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::cookies_for_url	unreviewed			
-1697	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::cookies	unreviewed			
-1701	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_cookie	unreviewed			
-1710	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::delete_cookie	unreviewed			
-1719	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_auto_resize	unreviewed			
-1728	macos,windows,linux,ios	method	<WryWebviewDispatcher as WebviewDispatch<T>>::eval_script	unreviewed			
-1743	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::eval_script#2	unreviewed			
-1752	macos,windows,linux,ios	method	<WryWebviewDispatcher as WebviewDispatch<T>>::eval_script_with_callback	unreviewed			
-1776	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::eval_script_with_callback#2	unreviewed			
-1788	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_zoom	unreviewed			
-1796	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::clear_all_browsing_data	unreviewed			
-1804	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::hide	unreviewed			
-1812	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::show	unreviewed			
-1820	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_background_color	unreviewed			
-1838	macos,windows,linux,ios,android	impl	<WryWindowDispatcher as Sync>	unreviewed			
-1840	macos,windows,linux,ios,android	fn	get_raw_window_handle	unreviewed			
-1846	macos,windows,linux,ios,android	impl	<WryWindowDispatcher as WindowDispatch<T>>	unreviewed			
-1850	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::run_on_main_thread	unreviewed			
-1854	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::on_window_event	unreviewed			
-1865	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::scale_factor	unreviewed			
-1869	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::inner_position	unreviewed			
-1873	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::outer_position	unreviewed			
-1877	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::inner_size	unreviewed			
-1881	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::outer_size	unreviewed			
-1885	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_fullscreen	unreviewed			
-1889	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_minimized	unreviewed			
-1893	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_maximized	unreviewed			
-1897	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_focused	unreviewed			
-1902	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_decorated	unreviewed			
-1907	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_resizable	unreviewed			
-1912	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_maximizable	unreviewed			
-1917	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_minimizable	unreviewed			
-1922	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_closable	unreviewed			
-1926	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_visible	unreviewed			
-1930	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::title	unreviewed			
-1934	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::current_monitor	unreviewed			
-1938	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::primary_monitor	unreviewed			
-1942	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::monitor_from_point	unreviewed			
-1953	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::available_monitors	unreviewed			
-1957	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::theme	unreviewed			
-1961	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_enabled	unreviewed			
-1965	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_always_on_top	unreviewed			
+1289	macos,windows,linux,ios,android	impl	<SendRawWindowHandle as Send>	not-applicable	read		Impl header or Rust marker trait.
+1411	macos,windows,linux,ios,android	impl	<WindowEventWrapper as From<SynthesizedWindowEvent>>	not-applicable	read		Impl header or Rust marker trait.
+1412	macos,windows,linux,ios,android	method	<WindowEventWrapper as From<SynthesizedWindowEvent>>::from	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.emitEvent,pkg/runtime/windows/window_windows.go#Window.emitEvent	Upstream maps queued events to one enum; Gouri sends each page event and Go callback from the native handler.
+1414	macos,windows,linux,ios,android	branch	<WindowEventWrapper as From<SynthesizedWindowEvent>>::from::on SynthesizedWindowEvent::Focused	divergent	read:macos,windows	pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidBecomeKey:,pkg/runtime/windows/app_windows.go#gouriWindowProc	Upstream creates these from web view focus on Windows.
+1415	macos,windows,linux,ios,android	branch	<WindowEventWrapper as From<SynthesizedWindowEvent>>::from::on SynthesizedWindowEvent::DragDrop	divergent	read:macos,windows	pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass,pkg/runtime/windows/dragdrop_windows.go#dropTargetDragEnter	Page events only; there is no window event for Go code.
+1514	macos,windows,linux,ios,android	impl	<Message as Clone>	not-applicable	read		Impl header or Rust marker trait.
+1515	macos,windows,linux,ios,android	method	<Message as Clone>::clone	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+1533	macos,windows,linux,ios,android	method	WryWebviewDispatcher::window_id	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+1538	macos,windows,linux,ios,android	impl	<WryWebviewDispatcher as WebviewDispatch<T>>	not-applicable	read		Impl header or Rust marker trait.
+1541	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::run_on_main_thread	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1545	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::on_webview_event	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1555	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::with_webview	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1564	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::open_devtools	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1573	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::close_devtools	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1583	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::is_devtools_open	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1589	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::url	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1593	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::bounds	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1597	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::position	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1601	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::size	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1607	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::navigate	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1615	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::reload	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1623	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::print	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1631	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::close	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1639	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_bounds	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1647	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_size	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1655	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_position	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1663	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_focus	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1671	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::reparent	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1686	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::cookies_for_url	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1697	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::cookies	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1701	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_cookie	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1710	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::delete_cookie	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1719	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_auto_resize	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1728	macos,windows,linux,ios	method	<WryWebviewDispatcher as WebviewDispatch<T>>::eval_script	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1743	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::eval_script#2	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1752	macos,windows,linux,ios	method	<WryWebviewDispatcher as WebviewDispatch<T>>::eval_script_with_callback	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1776	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::eval_script_with_callback#2	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1788	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_zoom	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1796	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::clear_all_browsing_data	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1804	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::hide	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1812	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::show	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1820	macos,windows,linux,ios,android	method	<WryWebviewDispatcher as WebviewDispatch<T>>::set_background_color	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1838	macos,windows,linux,ios,android	impl	<WryWindowDispatcher as Sync>	not-applicable	read		Impl header or Rust marker trait.
+1840	macos,windows,linux,ios,android	fn	get_raw_window_handle	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+1846	macos,windows,linux,ios,android	impl	<WryWindowDispatcher as WindowDispatch<T>>	not-applicable	read		Impl header or Rust marker trait.
+1850	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::run_on_main_thread	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1854	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::on_window_event	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1865	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::scale_factor	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1869	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::inner_position	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1873	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::outer_position	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1877	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::inner_size	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1881	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::outer_size	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1885	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_fullscreen	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1889	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_minimized	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1893	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_maximized	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1897	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_focused	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1902	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_decorated	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1907	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_resizable	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1912	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_maximizable	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1917	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_minimizable	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1922	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_closable	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1926	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_visible	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1930	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::title	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1934	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::current_monitor	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1938	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::primary_monitor	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1942	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::monitor_from_point	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1953	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::available_monitors	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1957	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::theme	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1961	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_enabled	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+1965	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::is_always_on_top	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
 1976	linux	method	<WryWindowDispatcher as WindowDispatch<T>>::gtk_window	unreviewed			
 1987	linux	method	<WryWindowDispatcher as WindowDispatch<T>>::default_vbox	unreviewed			
 1993	android	method	<WryWindowDispatcher as WindowDispatch<T>>::activity_name	unreviewed			
 1999	ios	method	<WryWindowDispatcher as WindowDispatch<T>>::scene_identifier	unreviewed			
-2003	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::window_handle	unreviewed			
-2013	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::center	unreviewed			
-2019	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::request_user_attention	unreviewed			
-2028	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::create_window	unreviewed			
-2038	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::create_webview	unreviewed			
-2045	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_resizable	unreviewed			
-2052	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_enabled	unreviewed			
-2059	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_maximizable	unreviewed			
-2066	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_minimizable	unreviewed			
-2073	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_closable	unreviewed			
-2080	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_title	unreviewed			
-2087	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::maximize	unreviewed			
-2093	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::unmaximize	unreviewed			
-2099	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::minimize	unreviewed			
-2105	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::unminimize	unreviewed			
-2111	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::show	unreviewed			
-2117	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::hide	unreviewed			
-2123	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::close	unreviewed			
-2132	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::destroy	unreviewed			
-2141	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_decorations	unreviewed			
-2148	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_shadow	unreviewed			
-2155	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_always_on_bottom	unreviewed			
-2162	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_always_on_top	unreviewed			
-2169	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_visible_on_all_workspaces	unreviewed			
-2176	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_content_protected	unreviewed			
-2183	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_size	unreviewed			
-2190	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_min_size	unreviewed			
-2197	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_max_size	unreviewed			
-2204	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_size_constraints	unreviewed			
-2211	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_position	unreviewed			
-2218	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_fullscreen_on_monitor	unreviewed			
-2225	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_fullscreen	unreviewed			
-2233	macos	method	<WryWindowDispatcher as WindowDispatch<T>>::set_simple_fullscreen	unreviewed			
-2240	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_focus	unreviewed			
-2246	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_focusable	unreviewed			
-2253	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_icon	unreviewed			
-2260	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_skip_taskbar	unreviewed			
-2267	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_cursor_grab	unreviewed			
-2274	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_cursor_visible	unreviewed			
-2281	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_cursor_icon	unreviewed			
-2288	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_cursor_position	unreviewed			
-2295	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_ignore_cursor_events	unreviewed			
-2302	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::start_dragging	unreviewed			
-2308	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::start_resize_dragging	unreviewed			
-2315	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_badge_count	unreviewed			
-2322	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_badge_label	unreviewed			
-2329	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_overlay_icon	unreviewed			
-2338	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_progress_bar	unreviewed			
-2345	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_title_bar_style	unreviewed			
-2352	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_traffic_light_position	unreviewed			
-2359	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_theme	unreviewed			
-2366	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_background_color	unreviewed			
-2386	macos,windows,linux,ios,android	impl	<WebviewWrapper as Deref>	unreviewed			
-2390	macos,windows,linux,ios,android	method	<WebviewWrapper as Deref>::deref	unreviewed			
-2395	macos,windows,linux,ios,android	impl	<WebviewWrapper as Drop>	unreviewed			
-2396	macos,windows,linux,ios,android	method	<WebviewWrapper as Drop>::drop	unreviewed			
-2436	windows	impl	<FocusState as Default>	unreviewed			
-2437	windows	method	<FocusState as Default>::default	unreviewed			
-2463	macos,windows,linux,ios,android	method	WindowWrapper::label	unreviewed			
-2468	macos,windows,linux,ios,android	impl	<WindowWrapper as fmt::Debug>	unreviewed			
-2469	macos,windows,linux,ios,android	method	<WindowWrapper as fmt::Debug>::fmt	unreviewed			
+2003	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::window_handle	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2013	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::center	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2019	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::request_user_attention	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2028	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::create_window	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2038	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::create_webview	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2045	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_resizable	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2052	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_enabled	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2059	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_maximizable	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2066	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_minimizable	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2073	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_closable	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2080	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_title	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2087	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::maximize	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2093	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::unmaximize	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2099	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::minimize	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2105	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::unminimize	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2111	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::show	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2117	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::hide	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2123	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::close	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2132	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::destroy	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2141	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_decorations	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2148	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_shadow	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2155	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_always_on_bottom	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2162	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_always_on_top	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2169	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_visible_on_all_workspaces	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2176	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_content_protected	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2183	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_size	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2190	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_min_size	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2197	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_max_size	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2204	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_size_constraints	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2211	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_position	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2218	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_fullscreen_on_monitor	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2225	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_fullscreen	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2233	macos	method	<WryWindowDispatcher as WindowDispatch<T>>::set_simple_fullscreen	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2240	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_focus	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2246	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_focusable	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2253	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_icon	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2260	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_skip_taskbar	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2267	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_cursor_grab	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2274	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_cursor_visible	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2281	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_cursor_icon	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2288	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_cursor_position	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2295	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_ignore_cursor_events	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2302	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::start_dragging	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2308	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::start_resize_dragging	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2315	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_badge_count	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2322	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_badge_label	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2329	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_overlay_icon	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2338	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_progress_bar	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2345	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_title_bar_style	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2352	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_traffic_light_position	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2359	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_theme	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2366	macos,windows,linux,ios,android	method	<WryWindowDispatcher as WindowDispatch<T>>::set_background_color	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2386	macos,windows,linux,ios,android	impl	<WebviewWrapper as Deref>	not-applicable	read		Impl header or Rust marker trait.
+2390	macos,windows,linux,ios,android	method	<WebviewWrapper as Deref>::deref	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+2395	macos,windows,linux,ios,android	impl	<WebviewWrapper as Drop>	not-applicable	read		Impl header or Rust marker trait.
+2396	macos,windows,linux,ios,android	method	<WebviewWrapper as Drop>::drop	divergent	read:macos,windows	pkg/runtime/darwin/window.go#cleanupWindowObjects,pkg/runtime/windows/window_windows.go#cleanupWin32AndCOM	Upstream also drops the shared web context when its last user goes; Gouri keeps one environment.
+2436	windows	impl	<FocusState as Default>	not-applicable	read		Impl header or Rust marker trait.
+2437	windows	method	<FocusState as Default>::default	not-applicable	read		Converts between equivalent Rust types.
+2463	macos,windows,linux,ios,android	method	WindowWrapper::label	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+2468	macos,windows,linux,ios,android	impl	<WindowWrapper as fmt::Debug>	not-applicable	read		Impl header or Rust marker trait.
+2469	macos,windows,linux,ios,android	method	<WindowWrapper as fmt::Debug>::fmt	not-applicable	read		Rust formatting or macro without behavior of its own.
 2482	ios	impl	<EventProxy as Sync>	unreviewed			
-2484	macos,windows,linux,ios,android	impl	<EventProxy as EventLoopProxy<T>>	unreviewed			
-2485	macos,windows,linux,ios,android	method	<EventProxy as EventLoopProxy<T>>::send_event	unreviewed			
-2495	macos,windows,linux,ios,android	trait-fn	trait PluginBuilder::build	unreviewed			
-2499	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_event	unreviewed			
-2516	macos,windows,linux,ios,android	impl	<Wry as fmt::Debug>	unreviewed			
-2517	macos,windows,linux,ios,android	method	<Wry as fmt::Debug>::fmt	unreviewed			
-2535	macos,windows,linux,ios,android	impl	<WryHandle as Sync>	unreviewed			
-2539	macos,windows,linux,ios,android	method	WryHandle::create_tao_window	unreviewed			
-2552	macos,windows,linux,ios,android	method	WryHandle::window_id	unreviewed			
-2557	macos,windows,linux,ios,android	method	WryHandle::send_event	unreviewed			
-2566	macos,windows,linux,ios,android	method	WryHandle::plugin	unreviewed			
-2579	macos,windows,linux,ios,android	impl	<WryHandle as RuntimeHandle<T>>	unreviewed			
-2582	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::create_proxy	unreviewed			
-2587	macos	method	<WryHandle as RuntimeHandle<T>>::set_activation_policy	unreviewed			
-2594	macos	method	<WryHandle as RuntimeHandle<T>>::set_dock_visibility	unreviewed			
-2600	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::request_exit	unreviewed			
-2611	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::create_window	unreviewed			
-2621	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::create_webview	unreviewed			
-2629	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::run_on_main_thread	unreviewed			
-2633	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::display_handle	unreviewed			
-2639	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::primary_monitor	unreviewed			
-2643	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::monitor_from_point	unreviewed			
-2653	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::available_monitors	unreviewed			
-2657	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::cursor_position	unreviewed			
-2662	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::set_theme	unreviewed			
-2671	macos	method	<WryHandle as RuntimeHandle<T>>::show	unreviewed			
-2678	macos	method	<WryHandle as RuntimeHandle<T>>::hide	unreviewed			
-2684	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::set_device_event_filter	unreviewed			
+2484	macos,windows,linux,ios,android	impl	<EventProxy as EventLoopProxy<T>>	not-applicable	read		Impl header or Rust marker trait.
+2485	macos,windows,linux,ios,android	method	<EventProxy as EventLoopProxy<T>>::send_event	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/windows/app_windows.go#App.DispatchMainAsync	Closures instead of user events; no error after the loop ended.
+2495	macos,windows,linux,ios,android	trait-fn	trait PluginBuilder::build	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+2499	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_event	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+2516	macos,windows,linux,ios,android	impl	<Wry as fmt::Debug>	not-applicable	read		Impl header or Rust marker trait.
+2517	macos,windows,linux,ios,android	method	<Wry as fmt::Debug>::fmt	not-applicable	read		Rust formatting or macro without behavior of its own.
+2535	macos,windows,linux,ios,android	impl	<WryHandle as Sync>	not-applicable	read		Impl header or Rust marker trait.
+2539	macos,windows,linux,ios,android	method	WryHandle::create_tao_window	missing	read:macos,windows		A window without a web view cannot be created.
+2552	macos,windows,linux,ios,android	method	WryHandle::window_id	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+2557	macos,windows,linux,ios,android	method	WryHandle::send_event	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/windows/app_windows.go#App.DispatchMainAsync	Closures instead of user events; no error after the loop ended.
+2566	macos,windows,linux,ios,android	method	WryHandle::plugin	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+2579	macos,windows,linux,ios,android	impl	<WryHandle as RuntimeHandle<T>>	not-applicable	read		Impl header or Rust marker trait.
+2582	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::create_proxy	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2587	macos	method	<WryHandle as RuntimeHandle<T>>::set_activation_policy	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2594	macos	method	<WryHandle as RuntimeHandle<T>>::set_dock_visibility	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2600	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::request_exit	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2611	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::create_window	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2621	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::create_webview	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2629	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::run_on_main_thread	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2633	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::display_handle	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2639	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::primary_monitor	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2643	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::monitor_from_point	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2653	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::available_monitors	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2657	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::cursor_position	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2662	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::set_theme	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2671	macos	method	<WryHandle as RuntimeHandle<T>>::show	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2678	macos	method	<WryHandle as RuntimeHandle<T>>::hide	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2684	macos,windows,linux,ios,android	method	<WryHandle as RuntimeHandle<T>>::set_device_event_filter	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
 2693	android	method	<WryHandle as RuntimeHandle<T>>::find_class	unreviewed			
 2703	android	method	<WryHandle as RuntimeHandle<T>>::run_on_android_context	unreviewed			
-2713	macos,ios	method	<WryHandle as RuntimeHandle<T>>::fetch_data_store_identifiers	unreviewed			
-2723	macos,ios	method	<WryHandle as RuntimeHandle<T>>::remove_data_store	unreviewed			
-2738	macos,windows,linux,ios,android	method	Wry::init_with_builder	unreviewed			
-2762	macos,windows,linux,ios,android	method	Wry::init	unreviewed			
-2796	macos,windows,linux,ios,android	impl	<Wry as Runtime<T>>	unreviewed			
-2803	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::new	unreviewed			
+2713	macos,ios	method	<WryHandle as RuntimeHandle<T>>::fetch_data_store_identifiers	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2723	macos,ios	method	<WryHandle as RuntimeHandle<T>>::remove_data_store	not-applicable	read		Sends a message to the event loop; reviewed at the handle_user_message or handle_event_loop branch.
+2738	macos,windows,linux,ios,android	method	Wry::init_with_builder	divergent	read:macos,windows	pkg/runtime/darwin/app.go#NewApp,pkg/runtime/windows/app_windows.go#NewApp	Upstream takes a message hook for menu accelerators and records whether WebView2 is installed; Gouri handles accelerators in its own loop.
+2762	macos,windows,linux,ios,android	method	Wry::init	divergent	read:macos,windows	pkg/runtime/darwin/app.go#NewApp,pkg/runtime/windows/app_windows.go#NewApp	Upstream takes a message hook for menu accelerators and records whether WebView2 is installed; Gouri handles accelerators in its own loop.
+2796	macos,windows,linux,ios,android	impl	<Wry as Runtime<T>>	not-applicable	read		Impl header or Rust marker trait.
+2803	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::new	divergent	read:macos,windows	pkg/runtime/darwin/app.go#NewApp,pkg/runtime/windows/app_windows.go#NewApp	Upstream takes a message hook for menu accelerators and records whether WebView2 is installed; Gouri handles accelerators in its own loop.
 2813	linux	method	<Wry as Runtime<T>>::new_any_thread	unreviewed			
-2821	windows	method	<Wry as Runtime<T>>::new_any_thread#2	unreviewed			
-2828	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::create_proxy	unreviewed			
-2832	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::handle	unreviewed			
-2838	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::create_window	unreviewed			
-2901	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::create_webview	unreviewed			
-2964	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::primary_monitor	unreviewed			
-2973	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::monitor_from_point	unreviewed			
-2982	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::available_monitors	unreviewed			
-2992	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::cursor_position	unreviewed			
-3001	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::set_theme	unreviewed			
-3006	macos	method	<Wry as Runtime<T>>::set_activation_policy	unreviewed			
-3013	macos	method	<Wry as Runtime<T>>::set_activate_ignoring_other_apps	unreviewed			
-3018	macos	method	<Wry as Runtime<T>>::set_dock_visibility	unreviewed			
-3023	macos	method	<Wry as Runtime<T>>::show	unreviewed			
-3028	macos	method	<Wry as Runtime<T>>::hide	unreviewed			
-3032	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::set_device_event_filter	unreviewed			
-3039	macos,windows,linux	method	<Wry as Runtime<T>>::run_iteration	unreviewed			
-3094	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::run	unreviewed			
-3100	macos,windows,linux,android	method	<Wry as Runtime<T>>::run_return	unreviewed			
+2821	windows	method	<Wry as Runtime<T>>::new_any_thread#2	missing	read		The loop always runs on the first main thread.
+2828	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::create_proxy	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+2832	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::handle	not-applicable	read		Rust identifiers, extension points and accessors; Go windows are looked up by label.
+2838	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::create_window	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.CreateWindow,pkg/runtime/windows/app_windows.go#App.CreateWindow,pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Upstream resolves the target monitor, prevents overflow, centers in the work area and shows the window after the web view exists; Gouri ignores position, monitor, maximum size, maximized and focus options.
+2901	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::create_webview	missing	read:macos,windows		A window cannot have more than one web view.
+2964	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::primary_monitor	ported	read:macos,windows	pkg/runtime/darwin/monitor.go#App.PrimaryMonitor,pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
+2973	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::monitor_from_point	divergent	read:macos,windows	pkg/runtime/darwin/monitor.go#App.MonitorFromPoint,pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	macOS: tao compares the point with logical bounds, Gouri with physical ones.
+2982	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::available_monitors	ported	read:macos,windows	pkg/runtime/darwin/monitor.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors	
+2992	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::cursor_position	ported	read:macos,windows	pkg/runtime/darwin/title_cursor.go#App.CursorPosition,pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
+3001	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::set_theme	missing	read:macos,windows		No theme for the whole application.
+3006	macos	method	<Wry as Runtime<T>>::set_activation_policy	ported	read	pkg/runtime/darwin/app.go#App.SetActivationPolicy	
+3013	macos	method	<Wry as Runtime<T>>::set_activate_ignoring_other_apps	missing	read		No runtime call for this on macOS.
+3018	macos	method	<Wry as Runtime<T>>::set_dock_visibility	missing	read		No runtime call for this on macOS.
+3023	macos	method	<Wry as Runtime<T>>::show	missing	read		No runtime call for this on macOS.
+3028	macos	method	<Wry as Runtime<T>>::hide	missing	read		No runtime call for this on macOS.
+3032	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::set_device_event_filter	missing	read:macos,windows		No device events.
+3039	macos,windows,linux	method	<Wry as Runtime<T>>::run_iteration	missing	read:macos,windows		The loop cannot be run one step at a time.
+3094	macos,windows,linux,ios,android	method	<Wry as Runtime<T>>::run	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.Run,pkg/runtime/windows/app_windows.go#App.Run	No event callback; the loop returns when the app quits.
+3100	macos,windows,linux,android	method	<Wry as Runtime<T>>::run_return	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.Run,pkg/runtime/windows/app_windows.go#App.Run	No event callback; the loop returns when the app quits.
 3108	ios	method	<Wry as Runtime<T>>::run_return#2	unreviewed			
-3114	macos,windows,linux,ios,android	fn	make_event_handler	unreviewed			
-3175	macos,windows,linux,ios,android	fn	handle_user_message	unreviewed			
-3185	macos,windows,linux,ios,android	branch	handle_user_message::on Message::Task	unreviewed			
-3187	macos	branch	handle_user_message::on Message::SetActivationPolicy	unreviewed			
-3191	macos	branch	handle_user_message::on Message::SetDockVisibility	unreviewed			
-3192	macos,windows,linux,ios,android	branch	handle_user_message::on Message::RequestExit	unreviewed			
-3193	macos,windows,linux,ios,android	branch	handle_user_message::on Message::Application	unreviewed			
-3195	macos	branch	handle_user_message::on ApplicationMessage::Show	unreviewed			
-3199	macos	branch	handle_user_message::on ApplicationMessage::Hide	unreviewed			
-3203	macos,ios	branch	handle_user_message::on ApplicationMessage::FetchDataStoreIdentifiers	unreviewed			
-3211	macos,ios	branch	handle_user_message::on ApplicationMessage::RemoveDataStore	unreviewed			
-3217	macos,windows,linux,ios,android	branch	handle_user_message::on Message::Window	unreviewed			
-3240	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::AddEventListener	unreviewed			
-3245	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::ScaleFactor	unreviewed			
-3246	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::InnerPosition	unreviewed			
-3253	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::OuterPosition	unreviewed			
-3260	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::InnerSize	unreviewed			
-3263	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::OuterSize	unreviewed			
-3264	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsFullscreen	unreviewed			
-3265	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsMinimized	unreviewed			
-3266	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsMaximized	unreviewed			
-3268	macos,linux,ios,android	branch	handle_user_message::on WindowMessage::IsFocused	unreviewed			
-3270	windows	branch	handle_user_message::on WindowMessage::IsFocused#2	unreviewed			
-3283	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsDecorated	unreviewed			
-3284	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsResizable	unreviewed			
-3285	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsMaximizable	unreviewed			
-3286	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsMinimizable	unreviewed			
-3287	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsClosable	unreviewed			
-3288	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsVisible	unreviewed			
-3289	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Title	unreviewed			
-3290	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::CurrentMonitor	unreviewed			
-3297	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::PrimaryMonitor	unreviewed			
-3304	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::MonitorFromPoint	unreviewed			
-3311	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::AvailableMonitors	unreviewed			
+3114	macos,windows,linux,ios,android	fn	make_event_handler	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.DispatchMainSync,pkg/runtime/windows/app_windows.go#App.DispatchMainSync	Upstream sends typed messages that keep their order with events; Gouri runs closures on the main thread, inline when already there.
+3175	macos,windows,linux,ios,android	fn	handle_user_message	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.DispatchMainSync,pkg/runtime/windows/app_windows.go#App.DispatchMainSync	Upstream sends typed messages that keep their order with events; Gouri runs closures on the main thread, inline when already there.
+3185	macos,windows,linux,ios,android	branch	handle_user_message::on Message::Task	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/windows/app_windows.go#App.DispatchMainAsync	Closures on the main thread; there are no user events.
+3187	macos	branch	handle_user_message::on Message::SetActivationPolicy	ported	read	pkg/runtime/darwin/app.go#App.SetActivationPolicy	
+3191	macos	branch	handle_user_message::on Message::SetDockVisibility	missing	read		No runtime call for this on macOS.
+3192	macos,windows,linux,ios,android	branch	handle_user_message::on Message::RequestExit	not-applicable	read		Dispatches to the listed inner messages or handled in handle_event_loop.
+3193	macos,windows,linux,ios,android	branch	handle_user_message::on Message::Application	not-applicable	read		Dispatches to the listed inner messages or handled in handle_event_loop.
+3195	macos	branch	handle_user_message::on ApplicationMessage::Show	missing	read		No runtime call for this on macOS.
+3199	macos	branch	handle_user_message::on ApplicationMessage::Hide	missing	read		No runtime call for this on macOS.
+3203	macos,ios	branch	handle_user_message::on ApplicationMessage::FetchDataStoreIdentifiers	missing	read:macos		No runtime call for this on macOS.
+3211	macos,ios	branch	handle_user_message::on ApplicationMessage::RemoveDataStore	missing	read:macos		No runtime call for this on macOS.
+3217	macos,windows,linux,ios,android	branch	handle_user_message::on Message::Window	not-applicable	read		Dispatches to the listed inner messages or handled in handle_event_loop.
+3240	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::AddEventListener	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.SetOnWindowResized,pkg/runtime/windows/app_windows.go#App.SetOnWindowDestroyed	One Go callback per kind of event for the whole app instead of listeners per window.
+3245	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::ScaleFactor	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.ScaleFactor,pkg/runtime/windows/window_windows.go#Window.ScaleFactor	Windows: tao returns the factor cached from the last WM_DPICHANGED; Gouri asks GetDpiForWindow each time.
+3246	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::InnerPosition	ported	read:macos,windows	pkg/runtime/darwin/window.go#Window.InnerPosition,pkg/runtime/windows/window_windows.go#Window.InnerPosition	
+3253	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::OuterPosition	ported	read:macos,windows	pkg/runtime/darwin/window.go#Window.OuterPosition,pkg/runtime/windows/window_windows.go#Window.OuterPosition	
+3260	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::InnerSize	ported	read:macos,windows	pkg/runtime/darwin/window.go#Window.InnerSize,pkg/runtime/windows/window_windows.go#Window.InnerSize	
+3263	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::OuterSize	ported	read:macos,windows	pkg/runtime/darwin/window.go#Window.OuterSize,pkg/runtime/windows/window_windows.go#Window.OuterSize	
+3264	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsFullscreen	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.IsFullscreen,pkg/runtime/windows/window_windows.go#Window.IsFullscreen	tao returns the mode and monitor; Gouri returns a boolean.
+3265	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsMinimized	ported	read:macos,windows	pkg/runtime/darwin/window.go#Window.IsMinimized,pkg/runtime/windows/window_windows.go#Window.IsMinimized	
+3266	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsMaximized	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.IsMaximized,pkg/runtime/windows/window_windows.go#Window.IsMaximized	macOS: tao compares the frame with the visible screen for windows AppKit cannot zoom; Gouri asks isZoomed only. Windows: tao returns the MAXIMIZED flag; Gouri reads IsZoomed, which differs while fullscreen.
+3268	macos,linux,ios,android	branch	handle_user_message::on WindowMessage::IsFocused	ported	read:macos	pkg/runtime/darwin/window.go#Window.IsFocused	
+3270	windows	branch	handle_user_message::on WindowMessage::IsFocused#2	divergent	read	pkg/runtime/windows/window_windows.go#Window.IsFocused	tao tracks its own active-focus state; Gouri compares GetForegroundWindow.
+3283	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsDecorated	divergent	read:macos,windows	pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagDecorated,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagDecorated	macOS: tao returns its own flag; Gouri reads the Titled bit.
+3284	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsResizable	ported	read:macos,windows	pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagResizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagResizable	
+3285	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsMaximizable	ported	read:macos,windows	pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagMaximizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagMaximizable	
+3286	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsMinimizable	ported	read:macos,windows	pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagMinimizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagMinimizable	
+3287	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsClosable	ported	read:macos,windows	pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagClosable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagClosable	
+3288	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsVisible	ported	read:macos,windows	pkg/runtime/darwin/window.go#Window.IsVisible,pkg/runtime/windows/window_windows.go#Window.IsVisible	
+3289	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Title	ported	read:macos,windows	pkg/runtime/darwin/title_cursor.go#Window.Title,pkg/runtime/windows/title_cursor_windows.go#Window.Title	
+3290	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::CurrentMonitor	ported	read:macos,windows	pkg/runtime/darwin/monitor.go#App.CurrentMonitor,pkg/runtime/windows/monitor_windows.go#App.CurrentMonitor	
+3297	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::PrimaryMonitor	ported	read:macos,windows	pkg/runtime/darwin/monitor.go#App.PrimaryMonitor,pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
+3304	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::MonitorFromPoint	divergent	read:macos,windows	pkg/runtime/darwin/monitor.go#App.MonitorFromPoint,pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	macOS: tao compares the point with logical bounds, Gouri with physical ones.
+3311	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::AvailableMonitors	ported	read:macos,windows	pkg/runtime/darwin/monitor.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors	
 3326	linux	branch	handle_user_message::on WindowMessage::GtkWindow	unreviewed			
 3334	linux	branch	handle_user_message::on WindowMessage::GtkBox	unreviewed			
 3338	android	branch	handle_user_message::on WindowMessage::ActivityName	unreviewed			
 3342	ios	branch	handle_user_message::on WindowMessage::SceneIdentifier	unreviewed			
-3345	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::RawWindowHandle	unreviewed			
-3352	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Theme	unreviewed			
-3355	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsEnabled	unreviewed			
-3356	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsAlwaysOnTop	unreviewed			
-3358	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Center	unreviewed			
-3359	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::RequestUserAttention	unreviewed			
-3362	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetResizable	unreviewed			
-3374	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetMaximizable	unreviewed			
-3375	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetMinimizable	unreviewed			
-3376	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetClosable	unreviewed			
-3377	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetTitle	unreviewed			
-3378	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Maximize	unreviewed			
-3379	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Unmaximize	unreviewed			
-3380	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Minimize	unreviewed			
-3381	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Unminimize	unreviewed			
-3382	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetEnabled	unreviewed			
-3383	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Show	unreviewed			
-3384	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Hide	unreviewed			
-3385	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Close	unreviewed			
-3388	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Destroy	unreviewed			
-3391	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetDecorations	unreviewed			
-3403	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetShadow	unreviewed			
-3412	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetAlwaysOnBottom	unreviewed			
-3415	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetAlwaysOnTop	unreviewed			
-3416	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetVisibleOnAllWorkspaces	unreviewed			
-3419	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetContentProtected	unreviewed			
-3420	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetSize	unreviewed			
-3423	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetMinSize	unreviewed			
-3426	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetMaxSize	unreviewed			
-3429	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetSizeConstraints	unreviewed			
-3437	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetPosition	unreviewed			
-3438	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetFullscreen	unreviewed			
-3445	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetFullscreenOnMonitor	unreviewed			
-3456	macos	branch	handle_user_message::on WindowMessage::SetSimpleFullscreen	unreviewed			
-3460	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetFocus	unreviewed			
-3463	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetFocusable	unreviewed			
-3466	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetIcon	unreviewed			
-3470	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetSkipTaskbar	unreviewed			
-3481	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetCursorGrab	unreviewed			
-3484	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetCursorVisible	unreviewed			
-3487	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetCursorIcon	unreviewed			
-3490	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetCursorPosition	unreviewed			
-3493	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetIgnoreCursorEvents	unreviewed			
-3496	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::DragWindow	unreviewed			
-3499	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::ResizeDragWindow	unreviewed			
-3511	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::RequestRedraw	unreviewed			
-3514	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetBadgeCount	unreviewed			
-3532	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetBadgeLabel	unreviewed			
-3536	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetOverlayIcon	unreviewed			
-3540	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetProgressBar	unreviewed			
-3543	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetTitleBarStyle	unreviewed			
-3567	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetTrafficLightPosition	unreviewed			
-3571	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetTheme	unreviewed			
-3574	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetBackgroundColor	unreviewed			
-3580	macos,windows,linux,ios,android	branch	handle_user_message::on Message::Webview	unreviewed			
-3654	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::WebviewEvent	unreviewed			
-3655	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SynthesizedWindowEvent	unreviewed			
-3656	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Reparent	unreviewed			
-3657	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::AddEventListener	unreviewed			
-3666	macos,windows,linux,ios	branch	handle_user_message::on WebviewMessage::EvaluateScript	unreviewed			
-3674	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::EvaluateScript#2	unreviewed			
-3680	macos,windows,linux,ios	branch	handle_user_message::on WebviewMessage::EvaluateScriptWithCallback	unreviewed			
-3688	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::EvaluateScriptWithCallback#2	unreviewed			
-3693	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Navigate	unreviewed			
-3698	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Reload	unreviewed			
-3703	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Show	unreviewed			
-3708	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Hide	unreviewed			
-3713	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Print	unreviewed			
-3716	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Close	unreviewed			
-3725	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetBounds	unreviewed			
-3744	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetSize	unreviewed			
-3765	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetPosition	unreviewed			
-3786	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetZoom	unreviewed			
-3791	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetBackgroundColor	unreviewed			
-3798	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::ClearAllBrowsingData	unreviewed			
-3804	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Url	unreviewed			
-3814	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Cookies	unreviewed			
-3819	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetCookie	unreviewed			
-3825	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::DeleteCookie	unreviewed			
-3831	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::CookiesForUrl	unreviewed			
-3838	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Bounds	unreviewed			
-3850	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Position	unreviewed			
-3859	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Size	unreviewed			
-3868	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetFocus	unreviewed			
-3873	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetAutoResize	unreviewed			
-3894	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::WithWebview	unreviewed			
-3942	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::OpenDevTools	unreviewed			
-3946	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::CloseDevTools	unreviewed			
-3950	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::IsDevToolsOpen	unreviewed			
-3956	macos,windows,linux,ios,android	branch	handle_user_message::on Message::CreateWebview	unreviewed			
-3983	macos,windows,linux,ios,android	branch	handle_user_message::on Message::CreateWindow	unreviewed			
-3994	macos,windows,linux,ios,android	branch	handle_user_message::on Message::CreateRawWindow	unreviewed			
-4047	macos,windows,linux,ios,android	branch	handle_user_message::on Message::UserEvent	unreviewed			
-4048	macos,windows,linux,ios,android	branch	handle_user_message::on Message::EventLoopWindowTarget	unreviewed			
-4049	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::CursorPosition	unreviewed			
-4055	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::PrimaryMonitor	unreviewed			
-4064	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::MonitorFromPoint	unreviewed			
-4073	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::AvailableMonitors	unreviewed			
-4083	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::SetTheme	unreviewed			
-4097	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::SetDeviceEventFilter	unreviewed			
-4104	macos,windows,linux,ios,android	fn	handle_event_loop	unreviewed			
-4122	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::NewEvents	unreviewed			
-4126	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::NewEvents#2	unreviewed			
-4130	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::MainEventsCleared	unreviewed			
-4134	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::LoopDestroyed	unreviewed			
-4139	windows	branch	handle_event_loop::on Event::RedrawRequested	unreviewed			
-4156	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::RedrawEventsCleared	unreviewed			
-4160	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::UserEvent	unreviewed			
-4186	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::UserEvent#2	unreviewed			
-4214	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::WindowEvent	unreviewed			
-4242	windows	branch	handle_event_loop::on TaoWindowEvent::ThemeChanged	unreviewed			
-4256	macos,windows,linux,ios,android	branch	handle_event_loop::on TaoWindowEvent::CloseRequested	unreviewed			
-4259	macos,windows,linux,ios,android	branch	handle_event_loop::on TaoWindowEvent::Destroyed	unreviewed			
-4276	macos,windows,linux,ios,android	branch	handle_event_loop::on TaoWindowEvent::Resized	unreviewed			
-4302	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::UserEvent#3	unreviewed			
-4303	macos,windows,linux,ios,android	branch	handle_event_loop::on Message::RequestExit	unreviewed			
-4317	macos,windows,linux,ios,android	branch	handle_event_loop::on Message::Window	unreviewed			
-4320	macos,windows,linux,ios,android	branch	handle_event_loop::on Message::Window#2	unreviewed			
-4323	macos,windows,linux,ios,android	branch	handle_event_loop::on Message::UserEvent	unreviewed			
-4336	macos,ios,android	branch	handle_event_loop::on Event::Opened	unreviewed			
-4340	macos	branch	handle_event_loop::on Event::Reopen	unreviewed			
+3345	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::RawWindowHandle	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.WindowNativeHandle,pkg/runtime/windows/app_windows.go#App.WindowNativeHandle	A plain pointer instead of a raw-window-handle value.
+3352	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Theme	divergent	read:macos,windows	pkg/runtime/darwin/window.go#appearanceThemeOnMain,pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	macOS: The theme is tracked for events only and there is no native getter. Windows: The theme is tracked internally and there is no native getter.
+3355	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsEnabled	ported	read:macos,windows	pkg/runtime/darwin/window_behaviour.go#enabledOnMain,pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagEnabled,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagEnabled	
+3356	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::IsAlwaysOnTop	divergent	read:macos,windows	pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagAlwaysOnTop,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagAlwaysOnTop	Windows: tao returns the flag; Gouri reads WS_EX_TOPMOST.
+3358	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Center	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Center,pkg/runtime/windows/window_windows.go#Window.Center	Windows: see the tauri-runtime-wry window center row.
+3359	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::RequestUserAttention	missing	read:macos,windows		macOS: No counterpart in the macOS runtime. Windows: No counterpart in the Windows runtime.
+3362	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetResizable	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetResizable,pkg/runtime/windows/window_windows.go#Window.SetResizable,pkg/runtime/windows/window_flags_windows.go#Window.setChrome	Windows: Styles are rewritten directly instead of through the WindowFlags diff. On Windows upstream also attaches or removes the child window that resizes undecorated windows; Gouri has none.
+3374	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetMaximizable	divergent	read:macos,windows	pkg/runtime/darwin/window_flags.go#Window.SetFlag@windowFlagMaximizable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagMaximizable	Windows: Styles are rewritten directly instead of through the WindowFlags diff.
+3375	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetMinimizable	divergent	read:macos,windows	pkg/runtime/darwin/window_flags.go#Window.SetFlag@windowFlagMinimizable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagMinimizable	macOS: tao changes the mask at once; Gouri defers the change while fullscreen. Windows: Styles are rewritten directly instead of through the WindowFlags diff.
+3376	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetClosable	divergent	read:macos,windows	pkg/runtime/darwin/window_flags.go#Window.SetFlag@windowFlagClosable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagClosable,pkg/runtime/windows/window_flags_windows.go#applyClosable	macOS: tao changes the mask at once; Gouri defers the change while fullscreen. Windows: Same system-menu change, but the state is not part of a flag set that later style changes re-apply.
+3377	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetTitle	ported	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetTitle,pkg/runtime/windows/window_windows.go#Window.SetTitle	
+3378	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Maximize	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Maximize,pkg/runtime/darwin/window.go#Window.Unmaximize,pkg/runtime/windows/window_windows.go#Window.Maximize,pkg/runtime/windows/window_windows.go#Window.Unmaximize	macOS: Gouri sends zoom: only; tao resizes borderless windows itself and remembers the request during fullscreen. Windows: Gouri shows the window directly; tao changes the flag, so a fullscreen or hidden window keeps the request.
+3379	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Unmaximize	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Maximize,pkg/runtime/darwin/window.go#Window.Unmaximize,pkg/runtime/windows/window_windows.go#Window.Maximize,pkg/runtime/windows/window_windows.go#Window.Unmaximize	macOS: Gouri sends zoom: only; tao resizes borderless windows itself and remembers the request during fullscreen. Windows: Gouri shows the window directly; tao changes the flag, so a fullscreen or hidden window keeps the request.
+3380	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Minimize	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Minimize,pkg/runtime/darwin/window.go#Window.Unminimize,pkg/runtime/windows/window_windows.go#Window.Minimize,pkg/runtime/windows/window_windows.go#Window.Unminimize	Windows: Unminimize uses SW_RESTORE, which also un-maximizes a window that is not minimized; tao only acts when the flag changes.
+3381	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Unminimize	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Minimize,pkg/runtime/darwin/window.go#Window.Unminimize,pkg/runtime/windows/window_windows.go#Window.Minimize,pkg/runtime/windows/window_windows.go#Window.Unminimize	Windows: Unminimize uses SW_RESTORE, which also un-maximizes a window that is not minimized; tao only acts when the flag changes.
+3382	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetEnabled	ported	read:macos,windows	pkg/runtime/darwin/window_behaviour.go#enabledOnMain,pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagEnabled,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagEnabled	
+3383	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Show	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Show,pkg/runtime/darwin/window.go#Window.Hide,pkg/runtime/windows/window_windows.go#Window.Show,pkg/runtime/windows/window_windows.go#Window.Hide	macOS: tao orders the window front without activating the application; Gouri's Show also activates it. Windows: tao toggles WindowFlags::VISIBLE and never moves focus; Gouri's Show always focuses the window.
+3384	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Hide	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Show,pkg/runtime/darwin/window.go#Window.Hide,pkg/runtime/windows/window_windows.go#Window.Show,pkg/runtime/windows/window_windows.go#Window.Hide	macOS: tao orders the window front without activating the application; Gouri's Show also activates it. Windows: tao toggles WindowFlags::VISIBLE and never moves focus; Gouri's Show always focuses the window.
+3385	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Close	not-applicable	read		Upstream panics here; handled in handle_event_loop.
+3388	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::Destroy	not-applicable	read		Upstream panics here; handled in handle_event_loop.
+3391	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetDecorations	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetDecorations,pkg/runtime/windows/window_windows.go#Window.SetDecorations,pkg/runtime/windows/window_flags_windows.go#Window.setChrome	macOS: tao replaces the whole mask; Gouri toggles the Titled bit only, so an undecorated window keeps its other bits. Windows: Styles are rewritten directly instead of through the WindowFlags diff. On Windows upstream also attaches or removes the child window that resizes undecorated windows; Gouri has none.
+3403	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetShadow	missing	read:macos,windows		The shadow can only be chosen at creation.
+3412	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetAlwaysOnBottom	divergent	read:macos,windows	pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagAlwaysOnBottom,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagAlwaysOnBottom	macOS: Same level; Gouri defers it while fullscreen. Windows: Turning it off does not run the flag diff (tao re-applies the z-order).
+3415	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetAlwaysOnTop	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetAlwaysOnTop,pkg/runtime/windows/window_windows.go#Window.SetAlwaysOnTop	macOS: Same level; Gouri defers it while fullscreen. Windows: Applied directly; tao keeps the flag and re-applies it with other flag changes, for example after fullscreen.
+3416	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetVisibleOnAllWorkspaces	ported	read:macos,windows	pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagVisibleOnAllWorkspaces	
+3419	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetContentProtected	ported	read:macos,windows	pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagContentProtected,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagContentProtected	
+3420	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetSize	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetSize,pkg/runtime/windows/window_windows.go#Window.SetSize	Windows: tao clears MAXIMIZED first; Gouri resizes a maximized window and leaves it zoomed.
+3423	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetMinSize	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetMinSize,pkg/runtime/windows/window_windows.go#Window.SetMinSize	macOS: tao grows a window that is now too small; Gouri only stores the limit. Windows: tao re-applies the current size so a window that is now too small grows; Gouri only stores the limit.
+3426	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetMaxSize	missing	read:macos,windows		macOS: No maximum size or combined constraints on macOS. Windows: No maximum size or combined constraints on Windows.
+3429	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetSizeConstraints	missing	read:macos,windows		macOS: No maximum size or combined constraints on macOS. Windows: No maximum size or combined constraints on Windows.
+3437	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetPosition	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetPosition,pkg/runtime/windows/window_windows.go#Window.SetPosition	Windows: tao clears MAXIMIZED first and uses SWP_ASYNCWINDOWPOS; Gouri moves a maximized window and leaves it zoomed.
+3438	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetFullscreen	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetFullscreen,pkg/runtime/darwin/window.go#Window.setFullscreenOnMain,pkg/runtime/windows/window_windows.go#Window.SetFullscreen	macOS: No target monitor, no exclusive mode (display capture and video mode), and no switch between the modes. Windows: Gouri strips and restores styles by hand and adds WS_POPUP; there is no exclusive mode, no target monitor and no message pump that lets DWM settle before the style change.
+3445	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetFullscreenOnMonitor	missing	read:macos,windows		Fullscreen always uses the current monitor.
+3456	macos	branch	handle_user_message::on WindowMessage::SetSimpleFullscreen	missing	read		No simple fullscreen.
+3460	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetFocus	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Focus,pkg/runtime/windows/window_windows.go#Window.Focus,pkg/runtime/windows/focus_windows.go#forceWindowActive	macOS: tao does nothing for a hidden or minimized window; Gouri does not check. Windows: tao does nothing for a hidden, minimized or already active window; Gouri shows and restores it.
+3463	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetFocusable	ported	read:macos,windows	pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagFocusable,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagFocusable	
+3466	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetIcon	divergent	read:macos,windows	pkg/runtime/windows/window_windows.go#Window.SetIcon,pkg/runtime/windows/win32_windows.go#setWindowIconHandlesOnMain	macOS: Upstream is a no-op on macOS. Windows: Gouri sets the small and the big (taskbar) icon together; tao sets them independently.
+3470	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetSkipTaskbar	divergent	read:macos,windows	pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagSkipTaskbar,pkg/runtime/windows/window_behaviour_windows.go#setTaskbarTab	macOS: upstream does nothing; Gouri removes the window from the Window menu. Windows: the state is lost when Explorer restarts.
+3481	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetCursorGrab	missing	read:macos,windows		macOS: No cursor icon, grab, visibility or position control on macOS. Windows: No cursor icon, grab, visibility or position control on Windows.
+3484	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetCursorVisible	missing	read:macos,windows		macOS: No cursor icon, grab, visibility or position control on macOS. Windows: No cursor icon, grab, visibility or position control on Windows.
+3487	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetCursorIcon	missing	read:macos,windows		macOS: No cursor icon, grab, visibility or position control on macOS. Windows: No cursor icon, grab, visibility or position control on Windows.
+3490	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetCursorPosition	missing	read:macos,windows		macOS: No cursor icon, grab, visibility or position control on macOS. Windows: No cursor icon, grab, visibility or position control on Windows.
+3493	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetIgnoreCursorEvents	divergent	read:macos,windows	pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagIgnoreCursorEvents,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagIgnoreCursorEvents	Windows: Gouri also calls SetLayeredWindowAttributes with full opacity; tao only sets the two extended styles.
+3496	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::DragWindow	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.StartDragging,pkg/runtime/windows/window_windows.go#Window.StartDragging	macOS: tao replaces a non-mouse current event with a synthetic left mouse down; Gouri passes the current event unchanged, so a drag started late can be ignored. Windows: tao passes a pointer to POINTS as LPARAM; Gouri packs the coordinates, and does not record the dragging state that turns WM_EXITSIZEMOVE into a button release.
+3499	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::ResizeDragWindow	missing	read:macos,windows		No resize drag from the page.
+3511	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::RequestRedraw	missing	read:macos,windows		macOS: No redraw request or RedrawRequested event. Windows: request_redraw has no Go counterpart; handle_os_dragging marks the window as being dragged, which Gouri does not track.
+3514	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetBadgeCount	missing	read:macos,windows		No badge or overlay icon.
+3532	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetBadgeLabel	missing	read:macos,windows		No badge or overlay icon.
+3536	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetOverlayIcon	missing	read:macos,windows		No badge or overlay icon.
+3540	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetProgressBar	missing	read:macos,windows		macOS: No counterpart in the macOS runtime. Windows: No counterpart in the Windows runtime.
+3543	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetTitleBarStyle	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetTitleBarStyle	Upstream keeps the full-size content view for the visible style, so developer tools cannot push the page out of the window.
+3567	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetTrafficLightPosition	ported	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetTrafficLightPosition	
+3571	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetTheme	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetTheme,pkg/runtime/windows/window_windows.go#Window.SetTheme	macOS: Per window in Gouri, for the whole application in tao. Windows: Gouri does not enable dark mode for the app or window through uxtheme and does not report a theme change for an explicit theme.
+3574	macos,windows,linux,ios,android	branch	handle_user_message::on WindowMessage::SetBackgroundColor	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetBackgroundColor,pkg/runtime/windows/window_windows.go#Window.SetBackgroundColor	macOS: tao resets the color when given none; Gouri requires a color. Windows: Gouri also changes the WebView2 default background; tao only repaints the window.
+3580	macos,windows,linux,ios,android	branch	handle_user_message::on Message::Webview	not-applicable	read		Dispatches to the listed inner messages or handled in handle_event_loop.
+3654	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::WebviewEvent	not-applicable	read		Dispatches to the listed inner messages or handled in handle_event_loop.
+3655	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SynthesizedWindowEvent	not-applicable	read		Dispatches to the listed inner messages or handled in handle_event_loop.
+3656	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Reparent	missing	read:macos,windows		macOS: One web view per window, always filling it. Windows: No counterpart on Windows.
+3657	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::AddEventListener	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.SetOnWindowResized,pkg/runtime/windows/app_windows.go#App.SetOnWindowDestroyed	One Go callback per kind of event for the whole app instead of listeners per window.
+3666	macos,windows,linux,ios	branch	handle_user_message::on WebviewMessage::EvaluateScript	not-applicable	read		Only compiled with the tracing feature.
+3674	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::EvaluateScript#2	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Eval,pkg/runtime/windows/window_windows.go#Window.Eval	Upstream queues scripts until the first page commits on macOS; Gouri evaluates at once.
+3680	macos,windows,linux,ios	branch	handle_user_message::on WebviewMessage::EvaluateScriptWithCallback	not-applicable	read		Only compiled with the tracing feature.
+3688	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::EvaluateScriptWithCallback#2	missing	read:macos,windows		Script results cannot be read back.
+3693	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Navigate	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.LoadURL,pkg/runtime/windows/window_windows.go#Window.LoadURL	macOS: Same request, without custom headers.
+3698	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Reload	ported	read:macos,windows	pkg/runtime/darwin/window.go#Window.Reload,pkg/runtime/windows/window_windows.go#Window.Reload	
+3703	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Show	missing	read:macos,windows		The web view always fills its window and cannot be handled separately.
+3708	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Hide	missing	read:macos,windows		The web view always fills its window and cannot be handled separately.
+3713	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Print	missing	read:macos,windows		macOS: No history, print or browsing data control. Windows: No counterpart on Windows.
+3716	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Close	missing	read:macos,windows		The web view always fills its window and cannot be handled separately.
+3725	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetBounds	missing	read:macos,windows		macOS: One web view per window, always filling it. Windows: The webview always fills the window.
+3744	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetSize	missing	read:macos,windows		The web view always fills its window and cannot be handled separately.
+3765	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetPosition	missing	read:macos,windows		The web view always fills its window and cannot be handled separately.
+3786	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetZoom	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetZoom	Windows: No zoom or history control on Windows.
+3791	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetBackgroundColor	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.SetBackgroundColor,pkg/runtime/windows/window_windows.go#Window.applyController2BackgroundColorOnMain	macOS: Gouri colors the window; the web view keeps drawing its white background unless the window is transparent, and the overscroll color is not set. Windows: Applied when the webview is created and by SetBackgroundColor.
+3798	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::ClearAllBrowsingData	missing	read:macos,windows		macOS: No history, print or browsing data control. Windows: Browsing data cannot be cleared.
+3804	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Url	divergent	read:macos,windows	pkg/runtime/darwin/webview_delegates.go#extractWebViewURL,pkg/runtime/windows/com_windows.go#ICoreWebView2.GetSource	macOS: Used internally for events; there is no public getter. Windows: Used internally; the window has no URL getter.
+3814	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Cookies	missing	read:macos,windows		macOS: No cookie access. Windows: Cookies are not exposed on Windows.
+3819	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetCookie	missing	read:macos,windows		macOS: No cookie access. Windows: Cookies are not exposed on Windows.
+3825	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::DeleteCookie	missing	read:macos,windows		macOS: No cookie access. Windows: Cookies are not exposed on Windows.
+3831	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::CookiesForUrl	missing	read:macos,windows		macOS: No cookie access. Windows: Cookies are not exposed on Windows.
+3838	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Bounds	missing	read:macos,windows		macOS: One web view per window, always filling it. Windows: The webview always fills the window.
+3850	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Position	missing	read:macos,windows		The web view always fills its window and cannot be handled separately.
+3859	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::Size	missing	read:macos,windows		The web view always fills its window and cannot be handled separately.
+3868	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetFocus	divergent	read:macos,windows	pkg/runtime/windows/window_windows.go#Window.moveFocusToWebView	macOS: The web view is never made first responder on request. Windows: Only used when the window gets the focus.
+3873	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::SetAutoResize	missing	read:macos,windows		The web view always fills its window and cannot be handled separately.
+3894	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::WithWebview	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.WindowWebViewHandle,pkg/runtime/windows/app_windows.go#App.WindowWebViewHandle	Gives the web view pointer only, without running on the main thread.
+3942	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::OpenDevTools	missing	read:macos,windows		macOS: Only "Inspect Element" is enabled, in development. Windows: DevTools can only be opened with the keyboard.
+3946	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::CloseDevTools	missing	read:macos,windows		macOS: Only "Inspect Element" is enabled, in development. Windows: DevTools can only be opened with the keyboard.
+3950	macos,windows,linux,ios,android	branch	handle_user_message::on WebviewMessage::IsDevToolsOpen	missing	read:macos,windows		macOS: Only "Inspect Element" is enabled, in development. Windows: DevTools can only be opened with the keyboard.
+3956	macos,windows,linux,ios,android	branch	handle_user_message::on Message::CreateWebview	missing	read:macos,windows		A window cannot have more than one web view.
+3983	macos,windows,linux,ios,android	branch	handle_user_message::on Message::CreateWindow	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.CreateWindow,pkg/runtime/windows/app_windows.go#App.CreateWindow,pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Upstream resolves the target monitor, prevents overflow, centers in the work area and shows the window after the web view exists; Gouri ignores position, monitor, maximum size, maximized and focus options.
+3994	macos,windows,linux,ios,android	branch	handle_user_message::on Message::CreateRawWindow	missing	read:macos,windows		A window without a web view cannot be created.
+4047	macos,windows,linux,ios,android	branch	handle_user_message::on Message::UserEvent	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/windows/app_windows.go#App.DispatchMainAsync	Closures on the main thread; there are no user events.
+4048	macos,windows,linux,ios,android	branch	handle_user_message::on Message::EventLoopWindowTarget	not-applicable	read		Dispatches to the listed inner messages or handled in handle_event_loop.
+4049	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::CursorPosition	ported	read:macos,windows	pkg/runtime/darwin/title_cursor.go#App.CursorPosition,pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
+4055	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::PrimaryMonitor	ported	read:macos,windows	pkg/runtime/darwin/monitor.go#App.PrimaryMonitor,pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
+4064	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::MonitorFromPoint	divergent	read:macos,windows	pkg/runtime/darwin/monitor.go#App.MonitorFromPoint,pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	macOS: tao compares the point with logical bounds, Gouri with physical ones.
+4073	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::AvailableMonitors	ported	read:macos,windows	pkg/runtime/darwin/monitor.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors	
+4083	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::SetTheme	missing	read:macos,windows		No theme for the whole application.
+4097	macos,windows,linux,ios,android	branch	handle_user_message::on EventLoopWindowTargetMessage::SetDeviceEventFilter	missing	read:macos,windows		No device events.
+4104	macos,windows,linux,ios,android	fn	handle_event_loop	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.Run,pkg/runtime/windows/app_windows.go#App.Run	Upstream turns queued events into RunEvent callbacks; Gouri calls hooks from native handlers.
+4122	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::NewEvents	missing	read:macos,windows		No Ready, Resumed or MainEventsCleared run events.
+4126	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::NewEvents#2	missing	read:macos,windows		No Ready, Resumed or MainEventsCleared run events.
+4130	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::MainEventsCleared	missing	read:macos,windows		No Ready, Resumed or MainEventsCleared run events.
+4134	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::LoopDestroyed	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.handleWillTerminate,pkg/runtime/windows/app_windows.go#App.cleanupOnExit	Cleanup runs, but there is no Exit run event on every path.
+4139	windows	branch	handle_event_loop::on Event::RedrawRequested	missing	read		Transparent windows are not cleared with a software surface.
+4156	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::RedrawEventsCleared	not-applicable	read		Only compiled with the tracing feature.
+4160	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::UserEvent	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.emitEvent,pkg/runtime/windows/window_windows.go#Window.emitEvent	Handlers run inside the native callback, not after it.
+4186	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::UserEvent#2	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.emitEvent,pkg/runtime/windows/window_windows.go#Window.emitEvent	Handlers run inside the native callback, not after it.
+4214	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::WindowEvent	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.emitEvent,pkg/runtime/windows/window_windows.go#Window.emitEvent	Handlers run inside the native callback, not after it.
+4242	windows	branch	handle_event_loop::on TaoWindowEvent::ThemeChanged	missing	read		The theme is not forwarded to the web view, so prefers-color-scheme follows the system on Windows.
+4256	macos,windows,linux,ios,android	branch	handle_event_loop::on TaoWindowEvent::CloseRequested	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.closeRequested,pkg/runtime/windows/window_windows.go#Window.closeRequested	Same prevent-close rule; Gouri decides inside the native callback.
+4259	macos,windows,linux,ios,android	branch	handle_event_loop::on TaoWindowEvent::Destroyed	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.cleanupFromDelegate,pkg/runtime/windows/window_windows.go#Window.cleanupFromDestroy	Upstream asks ExitRequested when the last window is gone, and the app can stay alive; Gouri quits without asking.
+4276	macos,windows,linux,ios,android	branch	handle_event_loop::on TaoWindowEvent::Resized	divergent	read:macos,windows	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE	Child web views are not resized in proportion.
+4302	macos,windows,linux,ios,android	branch	handle_event_loop::on Event::UserEvent#3	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.emitEvent,pkg/runtime/windows/window_windows.go#Window.emitEvent	Handlers run inside the native callback, not after it.
+4303	macos,windows,linux,ios,android	branch	handle_event_loop::on Message::RequestExit	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.Quit,pkg/runtime/windows/app_windows.go#App.Quit	Upstream reports ExitRequested with the exit code and can be stopped; Quit cannot.
+4317	macos,windows,linux,ios,android	branch	handle_event_loop::on Message::Window	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Close,pkg/runtime/windows/window_windows.go#Window.Close	Destroy and Close are the same call in Gouri.
+4320	macos,windows,linux,ios,android	branch	handle_event_loop::on Message::Window#2	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.closeRequested,pkg/runtime/windows/window_windows.go#Window.closeRequested	Same prevent-close rule; Gouri decides inside the native callback.
+4323	macos,windows,linux,ios,android	branch	handle_event_loop::on Message::UserEvent	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/windows/app_windows.go#App.DispatchMainAsync	Closures on the main thread; there are no user events.
+4336	macos,ios,android	branch	handle_event_loop::on Event::Opened	ported	read:macos	pkg/runtime/darwin/app.go#App.handleOpenURLs	
+4340	macos	branch	handle_event_loop::on Event::Reopen	divergent	read	pkg/runtime/darwin/app.go#App.handleReopen	Gouri shows a window when none is visible; Tauri leaves that to the app.
 4347	ios	branch	handle_event_loop::on Event::SceneRequested	unreviewed			
-4354	macos,windows,linux,ios,android	fn	on_close_requested	unreviewed			
-4385	macos,windows,linux,ios,android	fn	on_window_close	unreviewed			
-4393	macos,windows,linux,ios,android	fn	parse_proxy_url	unreviewed			
-4410	macos,windows,linux,ios,android	fn	create_window	unreviewed			
-4672	macos,windows,linux,ios,android	fn	create_webview	unreviewed			
-4791	macos,windows,linux,ios,android	branch	create_webview::on WryDragDropEvent::Enter	unreviewed			
-4798	macos,windows,linux,ios,android	branch	create_webview::on WryDragDropEvent::Over	unreviewed			
-4801	macos,windows,linux,ios,android	branch	create_webview::on WryDragDropEvent::Drop	unreviewed			
-4808	macos,windows,linux,ios,android	branch	create_webview::on WryDragDropEvent::Leave	unreviewed			
-4972	macos,windows,linux,ios,android	branch	create_webview::on PageLoadEvent::Started	unreviewed			
-4973	macos,windows,linux,ios,android	branch	create_webview::on PageLoadEvent::Finished	unreviewed			
-5247	windows	handler	create_webview::add_ContainsFullScreenElementChanged	unreviewed			
-5281	macos,windows,linux,ios,android	fn	create_ipc_handler	unreviewed			
-5306	macos	fn	inner_size	unreviewed			
-5325	windows,linux,ios,android	fn	inner_size#2	unreviewed			
-5333	macos,windows,linux,ios,android	fn	to_tao_theme	unreviewed			
-5344	windows	fn	add_focus_change_listeners	unreviewed			
-5358	windows	handler	add_focus_change_listeners::add_GotFocus	unreviewed			
-5390	windows	handler	add_focus_change_listeners::add_LostFocus	unreviewed			
+4354	macos,windows,linux,ios,android	fn	on_close_requested	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.closeRequested,pkg/runtime/windows/window_windows.go#Window.closeRequested	Same prevent-close rule; Gouri decides inside the native callback.
+4385	macos,windows,linux,ios,android	fn	on_window_close	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.Close,pkg/runtime/windows/window_windows.go#Window.Close	Upstream drops the window handle and waits for the Destroyed event; Gouri cleans up at once.
+4393	macos,windows,linux,ios,android	fn	parse_proxy_url	missing	read:macos,windows		No proxy configuration.
+4410	macos,windows,linux,ios,android	fn	create_window	divergent	read:macos,windows	pkg/runtime/darwin/app.go#App.CreateWindow,pkg/runtime/windows/app_windows.go#App.CreateWindow,pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Upstream resolves the target monitor, prevents overflow, centers in the work area and shows the window after the web view exists; Gouri ignores position, monitor, maximum size, maximized and focus options.
+4672	macos,windows,linux,ios,android	fn	create_webview	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	No proxy, browser arguments, data directory, incognito, permission handler, document title handler, browser extensions or automation. Downloads need a Go handler on macOS; upstream downloads by default.
+4791	macos,windows,linux,ios,android	branch	create_webview::on WryDragDropEvent::Enter	divergent	read:macos,windows	pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass,pkg/runtime/windows/dragdrop_windows.go#dropTargetDrop	Page events only, with web view coordinates; there is no event for Go code.
+4798	macos,windows,linux,ios,android	branch	create_webview::on WryDragDropEvent::Over	divergent	read:macos,windows	pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass,pkg/runtime/windows/dragdrop_windows.go#dropTargetDrop	Page events only, with web view coordinates; there is no event for Go code.
+4801	macos,windows,linux,ios,android	branch	create_webview::on WryDragDropEvent::Drop	divergent	read:macos,windows	pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass,pkg/runtime/windows/dragdrop_windows.go#dropTargetDrop	Page events only, with web view coordinates; there is no event for Go code.
+4808	macos,windows,linux,ios,android	branch	create_webview::on WryDragDropEvent::Leave	divergent	read:macos,windows	pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass,pkg/runtime/windows/dragdrop_windows.go#dropTargetDrop	Page events only, with web view coordinates; there is no event for Go code.
+4972	macos,windows,linux,ios,android	branch	create_webview::on PageLoadEvent::Started	divergent	read:macos,windows	pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass,pkg/runtime/windows/window_windows.go#Window.onNavigationStarting	macOS: Started is sent when the request starts, not at commit.
+4973	macos,windows,linux,ios,android	branch	create_webview::on PageLoadEvent::Finished	divergent	read:macos,windows	pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass,pkg/runtime/windows/window_windows.go#Window.onNavigationStarting	macOS: Started is sent when the request starts, not at commit.
+5247	windows	handler	create_webview::add_ContainsFullScreenElementChanged	ported	read	pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@GetContainsFullScreenElement	
+5281	macos,windows,linux,ios,android	fn	create_ipc_handler	divergent	read:macos,windows	pkg/runtime/darwin/window.go#Window.handleNativeIPCMessage,pkg/runtime/windows/window_windows.go#Window.handleNativeIPCMessage	Upstream passes the request with its URL to the manager; Gouri checks origin and permission itself.
+5306	macos	fn	inner_size	divergent	read	pkg/runtime/darwin/window.go#Window.InnerSize,pkg/runtime/windows/window_windows.go#Window.InnerSize	Upstream reports the web view size on macOS; Gouri the content rectangle.
+5325	windows,linux,ios,android	fn	inner_size#2	ported	read:windows	pkg/runtime/windows/window_windows.go#Window.InnerSize	
+5333	macos,windows,linux,ios,android	fn	to_tao_theme	not-applicable	read		Converts between equivalent Rust types.
+5344	windows	fn	add_focus_change_listeners	missing	read		Window focus is taken from window messages only, so moving between the window frame and the page can report a change upstream hides.
+5358	windows	handler	add_focus_change_listeners::add_GotFocus	missing	read		Window focus is taken from window messages only, so moving between the window frame and the page can report a change upstream hides.
+5390	windows	handler	add_focus_change_listeners::add_LostFocus	missing	read		Window focus is taken from window messages only, so moving between the window frame and the page can report a change upstream hides.

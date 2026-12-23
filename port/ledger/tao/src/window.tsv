@@ -1,115 +1,115 @@
 line	os	kind	id	status	evidence	go	note
-70	macos,windows,linux,ios,android	impl	<Window as fmt::Debug>	unreviewed			
-71	macos,windows,linux,ios,android	method	<Window as fmt::Debug>::fmt	unreviewed			
-76	macos,windows,linux,ios,android	impl	<Window as Drop>	unreviewed			
-77	macos,windows,linux,ios,android	method	<Window as Drop>::drop	unreviewed			
-109	macos,windows,linux,ios,android	method	WindowId::dummy	unreviewed			
-124	macos,windows,linux,ios,android	impl	<WindowBuilder as fmt::Debug>	unreviewed			
-125	macos,windows,linux,ios,android	method	<WindowBuilder as fmt::Debug>::fmt	unreviewed			
-294	macos,windows,linux,ios,android	impl	<WindowAttributes as Default>	unreviewed			
-296	macos,windows,linux,ios,android	method	<WindowAttributes as Default>::default	unreviewed			
-327	macos,windows,linux,ios,android	method	WindowBuilder::new	unreviewed			
-337	macos,windows,linux,ios,android	method	WindowBuilder::with_inner_size	unreviewed			
-348	macos,windows,linux,ios,android	method	WindowBuilder::with_min_inner_size	unreviewed			
-362	macos,windows,linux,ios,android	method	WindowBuilder::with_max_inner_size	unreviewed			
-376	macos,windows,linux,ios,android	method	WindowBuilder::with_inner_size_constraints	unreviewed			
-387	macos,windows,linux,ios,android	method	WindowBuilder::with_position	unreviewed			
-398	macos,windows,linux,ios,android	method	WindowBuilder::with_resizable	unreviewed			
-409	macos,windows,linux,ios,android	method	WindowBuilder::with_minimizable	unreviewed			
-420	macos,windows,linux,ios,android	method	WindowBuilder::with_maximizable	unreviewed			
-431	macos,windows,linux,ios,android	method	WindowBuilder::with_closable	unreviewed			
-442	macos,windows,linux,ios,android	method	WindowBuilder::with_title	unreviewed			
-453	macos,windows,linux,ios,android	method	WindowBuilder::with_fullscreen	unreviewed			
-464	macos,windows,linux,ios,android	method	WindowBuilder::with_maximized	unreviewed			
-475	macos,windows,linux,ios,android	method	WindowBuilder::with_visible	unreviewed			
-482	macos,windows,linux,ios,android	method	WindowBuilder::with_transparent	unreviewed			
-493	macos,windows,linux,ios,android	method	WindowBuilder::with_decorations	unreviewed			
-504	macos,windows,linux,ios,android	method	WindowBuilder::with_always_on_bottom	unreviewed			
-516	macos,windows,linux,ios,android	method	WindowBuilder::with_always_on_top	unreviewed			
-528	macos,windows,linux,ios,android	method	WindowBuilder::with_window_icon	unreviewed			
-546	macos,windows,linux,ios,android	method	WindowBuilder::with_theme	unreviewed			
-557	macos,windows,linux,ios,android	method	WindowBuilder::with_focused	unreviewed			
-567	macos,windows,linux,ios,android	method	WindowBuilder::with_focusable	unreviewed			
-578	macos,windows,linux,ios,android	method	WindowBuilder::with_content_protection	unreviewed			
-589	macos,windows,linux,ios,android	method	WindowBuilder::with_visible_on_all_workspaces	unreviewed			
-601	macos,windows,linux,ios,android	method	WindowBuilder::with_background_color	unreviewed			
-610	macos,windows,linux,ios,android	method	WindowBuilder::build	unreviewed			
-634	macos,windows,linux,ios,android	method	Window::new	unreviewed			
-641	macos,windows,linux,ios,android	method	Window::id	unreviewed			
-661	macos,windows,linux,ios,android	method	Window::scale_factor	unreviewed			
-682	macos,windows,linux,ios,android	method	Window::request_redraw	unreviewed			
-702	macos,windows,linux,ios,android	method	Window::inner_position	unreviewed			
-723	macos,windows,linux,ios,android	method	Window::outer_position	unreviewed			
-738	macos,windows,linux,ios,android	method	Window::set_outer_position	unreviewed			
-753	macos,windows,linux,ios,android	method	Window::inner_size	unreviewed			
-766	macos,windows,linux,ios,android	method	Window::set_inner_size	unreviewed			
-780	macos,windows,linux,ios,android	method	Window::outer_size	unreviewed			
-790	macos,windows,linux,ios,android	method	Window::set_min_inner_size	unreviewed			
-800	macos,windows,linux,ios,android	method	Window::set_max_inner_size	unreviewed			
-810	macos,windows,linux,ios,android	method	Window::set_inner_size_constraints	unreviewed			
-823	macos,windows,linux,ios,android	method	Window::set_title	unreviewed			
-833	macos,windows,linux,ios,android	method	Window::title	unreviewed			
-845	macos,windows,linux,ios,android	method	Window::set_visible	unreviewed			
-855	macos,windows,linux,ios,android	method	Window::set_focus	unreviewed			
-867	macos,windows,linux,ios,android	method	Window::set_focusable	unreviewed			
-877	macos,windows,linux,ios,android	method	Window::is_focused	unreviewed			
-887	macos,windows,linux,ios,android	method	Window::is_always_on_top	unreviewed			
-912	macos,windows,linux,ios,android	method	Window::set_resizable	unreviewed			
-922	macos,windows,linux,ios,android	method	Window::set_minimizable	unreviewed			
-933	macos,windows,linux,ios,android	method	Window::set_maximizable	unreviewed			
-945	macos,windows,linux,ios,android	method	Window::set_closable	unreviewed			
-955	macos,windows,linux,ios,android	method	Window::set_minimized	unreviewed			
-965	macos,windows,linux,ios,android	method	Window::set_maximized	unreviewed			
-975	macos,windows,linux,ios,android	method	Window::is_maximized	unreviewed			
-985	macos,windows,linux,ios,android	method	Window::is_minimized	unreviewed			
-995	macos,windows,linux,ios,android	method	Window::is_visible	unreviewed			
-1005	macos,windows,linux,ios,android	method	Window::is_resizable	unreviewed			
-1015	macos,windows,linux,ios,android	method	Window::is_minimizable	unreviewed			
-1025	macos,windows,linux,ios,android	method	Window::is_maximizable	unreviewed			
-1035	macos,windows,linux,ios,android	method	Window::is_closable	unreviewed			
-1044	macos,windows,linux,ios,android	method	Window::is_decorated	unreviewed			
-1069	macos,windows,linux,ios,android	method	Window::set_fullscreen	unreviewed			
-1080	macos,windows,linux,ios,android	method	Window::fullscreen	unreviewed			
-1092	macos,windows,linux,ios,android	method	Window::set_decorations	unreviewed			
-1105	macos,windows,linux,ios,android	method	Window::set_always_on_bottom	unreviewed			
-1117	macos,windows,linux,ios,android	method	Window::set_always_on_top	unreviewed			
-1131	macos,windows,linux,ios,android	method	Window::set_window_icon	unreviewed			
-1141	macos,windows,linux,ios,android	method	Window::set_ime_position	unreviewed			
-1152	macos,windows,linux,ios,android	method	Window::set_progress_bar	unreviewed			
-1178	macos,windows,linux,ios,android	method	Window::request_user_attention	unreviewed			
-1188	macos,windows,linux,ios,android	method	Window::theme	unreviewed			
-1199	macos,windows,linux,ios,android	method	Window::set_theme	unreviewed			
-1217	macos,windows,linux,ios,android	method	Window::set_content_protection	unreviewed			
-1227	macos,windows,linux,ios,android	method	Window::set_visible_on_all_workspaces	unreviewed			
-1239	macos,windows,linux,ios,android	method	Window::set_background_color	unreviewed			
-1252	macos,windows,linux,ios,android	method	Window::set_cursor_icon	unreviewed			
-1262	macos,windows,linux,ios,android	method	Window::set_cursor_position	unreviewed			
-1276	macos,windows,linux,ios,android	method	Window::set_cursor_grab	unreviewed			
-1291	macos,windows,linux,ios,android	method	Window::set_cursor_visible	unreviewed			
-1305	macos,windows,linux,ios,android	method	Window::drag_window	unreviewed			
-1318	macos,windows,linux,ios,android	method	Window::drag_resize_window	unreviewed			
-1331	macos,windows,linux,ios,android	method	Window::set_ignore_cursor_events	unreviewed			
-1341	macos,windows,linux,ios,android	method	Window::cursor_position	unreviewed			
-1356	macos,windows,linux,ios,android	method	Window::current_monitor	unreviewed			
-1366	macos,windows,linux,ios,android	method	Window::monitor_from_point	unreviewed			
-1378	macos,windows,linux,ios,android	method	Window::available_monitors	unreviewed			
-1396	macos,windows,linux,ios,android	method	Window::primary_monitor	unreviewed			
-1402	macos,windows,linux,ios,android	impl	<Window as rwh_04::HasRawWindowHandle>	unreviewed			
-1403	macos,windows,linux,ios,android	method	<Window as rwh_04::HasRawWindowHandle>::raw_window_handle	unreviewed			
-1409	macos,windows,linux,ios,android	impl	<Window as rwh_05::HasRawWindowHandle>	unreviewed			
-1410	macos,windows,linux,ios,android	method	<Window as rwh_05::HasRawWindowHandle>::raw_window_handle	unreviewed			
-1416	macos,windows,linux,ios,android	impl	<Window as rwh_05::HasRawDisplayHandle>	unreviewed			
-1417	macos,windows,linux,ios,android	method	<Window as rwh_05::HasRawDisplayHandle>::raw_display_handle	unreviewed			
-1423	macos,windows,linux,ios,android	impl	<Window as rwh_06::HasWindowHandle>	unreviewed			
-1424	macos,windows,linux,ios,android	method	<Window as rwh_06::HasWindowHandle>::window_handle	unreviewed			
-1432	macos,windows,linux,ios,android	impl	<Window as rwh_06::HasDisplayHandle>	unreviewed			
-1433	macos,windows,linux,ios,android	method	<Window as rwh_06::HasDisplayHandle>::display_handle	unreviewed			
-1557	macos,windows,linux,ios,android	method	WindowSizeConstraints::new	unreviewed			
-1572	macos,windows,linux,ios,android	method	WindowSizeConstraints::has_min	unreviewed			
-1576	macos,windows,linux,ios,android	method	WindowSizeConstraints::has_max	unreviewed			
-1581	macos,windows,linux,ios,android	method	WindowSizeConstraints::min_size_physical	unreviewed			
-1597	macos,windows,linux,ios,android	method	WindowSizeConstraints::min_size_logical	unreviewed			
-1613	macos,windows,linux,ios,android	method	WindowSizeConstraints::max_size_physical	unreviewed			
-1629	macos,windows,linux,ios,android	method	WindowSizeConstraints::max_size_logical	unreviewed			
-1645	macos,windows,linux,ios,android	method	WindowSizeConstraints::clamp	unreviewed			
-1673	windows,linux	fn	hit_test	unreviewed			
+70	macos,windows,linux,ios,android	impl	<Window as fmt::Debug>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+71	macos,windows,linux,ios,android	method	<Window as fmt::Debug>::fmt	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+76	macos,windows,linux,ios,android	impl	<Window as Drop>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+77	macos,windows,linux,ios,android	method	<Window as Drop>::drop	not-applicable	read		Only leaves exclusive fullscreen before the platform window is dropped; there is no exclusive mode in Gouri.
+109	macos,windows,linux,ios,android	method	WindowId::dummy	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+124	macos,windows,linux,ios,android	impl	<WindowBuilder as fmt::Debug>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+125	macos,windows,linux,ios,android	method	<WindowBuilder as fmt::Debug>::fmt	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+294	macos,windows,linux,ios,android	impl	<WindowAttributes as Default>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+296	macos,windows,linux,ios,android	method	<WindowAttributes as Default>::default	divergent	read:macos,windows	pkg/core/config.go#WindowOptions	Same defaults for the options that exist; about half of the attributes have no option.
+327	macos,windows,linux,ios,android	method	WindowBuilder::new	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	See tauri-runtime-wry create_window.
+337	macos,windows,linux,ios,android	method	WindowBuilder::with_inner_size	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+348	macos,windows,linux,ios,android	method	WindowBuilder::with_min_inner_size	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	The option exists; the resulting window differs as described for the setter.
+362	macos,windows,linux,ios,android	method	WindowBuilder::with_max_inner_size	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+376	macos,windows,linux,ios,android	method	WindowBuilder::with_inner_size_constraints	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+387	macos,windows,linux,ios,android	method	WindowBuilder::with_position	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+398	macos,windows,linux,ios,android	method	WindowBuilder::with_resizable	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+409	macos,windows,linux,ios,android	method	WindowBuilder::with_minimizable	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+420	macos,windows,linux,ios,android	method	WindowBuilder::with_maximizable	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+431	macos,windows,linux,ios,android	method	WindowBuilder::with_closable	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+442	macos,windows,linux,ios,android	method	WindowBuilder::with_title	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+453	macos,windows,linux,ios,android	method	WindowBuilder::with_fullscreen	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	The option exists; the resulting window differs as described for the setter.
+464	macos,windows,linux,ios,android	method	WindowBuilder::with_maximized	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+475	macos,windows,linux,ios,android	method	WindowBuilder::with_visible	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+482	macos,windows,linux,ios,android	method	WindowBuilder::with_transparent	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+493	macos,windows,linux,ios,android	method	WindowBuilder::with_decorations	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	The option exists; the resulting window differs as described for the setter.
+504	macos,windows,linux,ios,android	method	WindowBuilder::with_always_on_bottom	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+516	macos,windows,linux,ios,android	method	WindowBuilder::with_always_on_top	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+528	macos,windows,linux,ios,android	method	WindowBuilder::with_window_icon	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+546	macos,windows,linux,ios,android	method	WindowBuilder::with_theme	ported	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	
+557	macos,windows,linux,ios,android	method	WindowBuilder::with_focused	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+567	macos,windows,linux,ios,android	method	WindowBuilder::with_focusable	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+578	macos,windows,linux,ios,android	method	WindowBuilder::with_content_protection	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+589	macos,windows,linux,ios,android	method	WindowBuilder::with_visible_on_all_workspaces	missing	read:macos,windows		No creation option for this in core.WindowOptions.
+601	macos,windows,linux,ios,android	method	WindowBuilder::with_background_color	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	The option exists; the resulting window differs as described for the setter.
+610	macos,windows,linux,ios,android	method	WindowBuilder::build	divergent	read:macos,windows	pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/windows/window_windows.go#App.createWindowOnMain	See tauri-runtime-wry create_window.
+634	macos,windows,linux,ios,android	method	Window::new	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+641	macos,windows,linux,ios,android	method	Window::id	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+661	macos,windows,linux,ios,android	method	Window::scale_factor	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+682	macos,windows,linux,ios,android	method	Window::request_redraw	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+702	macos,windows,linux,ios,android	method	Window::inner_position	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+723	macos,windows,linux,ios,android	method	Window::outer_position	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+738	macos,windows,linux,ios,android	method	Window::set_outer_position	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+753	macos,windows,linux,ios,android	method	Window::inner_size	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+766	macos,windows,linux,ios,android	method	Window::set_inner_size	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+780	macos,windows,linux,ios,android	method	Window::outer_size	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+790	macos,windows,linux,ios,android	method	Window::set_min_inner_size	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+800	macos,windows,linux,ios,android	method	Window::set_max_inner_size	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+810	macos,windows,linux,ios,android	method	Window::set_inner_size_constraints	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+823	macos,windows,linux,ios,android	method	Window::set_title	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+833	macos,windows,linux,ios,android	method	Window::title	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+845	macos,windows,linux,ios,android	method	Window::set_visible	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+855	macos,windows,linux,ios,android	method	Window::set_focus	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+867	macos,windows,linux,ios,android	method	Window::set_focusable	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+877	macos,windows,linux,ios,android	method	Window::is_focused	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+887	macos,windows,linux,ios,android	method	Window::is_always_on_top	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+912	macos,windows,linux,ios,android	method	Window::set_resizable	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+922	macos,windows,linux,ios,android	method	Window::set_minimizable	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+933	macos,windows,linux,ios,android	method	Window::set_maximizable	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+945	macos,windows,linux,ios,android	method	Window::set_closable	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+955	macos,windows,linux,ios,android	method	Window::set_minimized	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+965	macos,windows,linux,ios,android	method	Window::set_maximized	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+975	macos,windows,linux,ios,android	method	Window::is_maximized	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+985	macos,windows,linux,ios,android	method	Window::is_minimized	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+995	macos,windows,linux,ios,android	method	Window::is_visible	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1005	macos,windows,linux,ios,android	method	Window::is_resizable	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1015	macos,windows,linux,ios,android	method	Window::is_minimizable	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1025	macos,windows,linux,ios,android	method	Window::is_maximizable	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1035	macos,windows,linux,ios,android	method	Window::is_closable	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1044	macos,windows,linux,ios,android	method	Window::is_decorated	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1069	macos,windows,linux,ios,android	method	Window::set_fullscreen	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1080	macos,windows,linux,ios,android	method	Window::fullscreen	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1092	macos,windows,linux,ios,android	method	Window::set_decorations	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1105	macos,windows,linux,ios,android	method	Window::set_always_on_bottom	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1117	macos,windows,linux,ios,android	method	Window::set_always_on_top	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1131	macos,windows,linux,ios,android	method	Window::set_window_icon	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1141	macos,windows,linux,ios,android	method	Window::set_ime_position	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1152	macos,windows,linux,ios,android	method	Window::set_progress_bar	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1178	macos,windows,linux,ios,android	method	Window::request_user_attention	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1188	macos,windows,linux,ios,android	method	Window::theme	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1199	macos,windows,linux,ios,android	method	Window::set_theme	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1217	macos,windows,linux,ios,android	method	Window::set_content_protection	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1227	macos,windows,linux,ios,android	method	Window::set_visible_on_all_workspaces	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1239	macos,windows,linux,ios,android	method	Window::set_background_color	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1252	macos,windows,linux,ios,android	method	Window::set_cursor_icon	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1262	macos,windows,linux,ios,android	method	Window::set_cursor_position	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1276	macos,windows,linux,ios,android	method	Window::set_cursor_grab	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1291	macos,windows,linux,ios,android	method	Window::set_cursor_visible	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1305	macos,windows,linux,ios,android	method	Window::drag_window	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1318	macos,windows,linux,ios,android	method	Window::drag_resize_window	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1331	macos,windows,linux,ios,android	method	Window::set_ignore_cursor_events	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1341	macos,windows,linux,ios,android	method	Window::cursor_position	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1356	macos,windows,linux,ios,android	method	Window::current_monitor	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1366	macos,windows,linux,ios,android	method	Window::monitor_from_point	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1378	macos,windows,linux,ios,android	method	Window::available_monitors	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1396	macos,windows,linux,ios,android	method	Window::primary_monitor	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1402	macos,windows,linux,ios,android	impl	<Window as rwh_04::HasRawWindowHandle>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1403	macos,windows,linux,ios,android	method	<Window as rwh_04::HasRawWindowHandle>::raw_window_handle	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1409	macos,windows,linux,ios,android	impl	<Window as rwh_05::HasRawWindowHandle>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1410	macos,windows,linux,ios,android	method	<Window as rwh_05::HasRawWindowHandle>::raw_window_handle	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1416	macos,windows,linux,ios,android	impl	<Window as rwh_05::HasRawDisplayHandle>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1417	macos,windows,linux,ios,android	method	<Window as rwh_05::HasRawDisplayHandle>::raw_display_handle	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1423	macos,windows,linux,ios,android	impl	<Window as rwh_06::HasWindowHandle>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1424	macos,windows,linux,ios,android	method	<Window as rwh_06::HasWindowHandle>::window_handle	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1432	macos,windows,linux,ios,android	impl	<Window as rwh_06::HasDisplayHandle>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1433	macos,windows,linux,ios,android	method	<Window as rwh_06::HasDisplayHandle>::display_handle	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+1557	macos,windows,linux,ios,android	method	WindowSizeConstraints::new	missing	read:macos,windows		Only a minimum size exists, in logical pixels.
+1572	macos,windows,linux,ios,android	method	WindowSizeConstraints::has_min	missing	read:macos,windows		Only a minimum size exists, in logical pixels.
+1576	macos,windows,linux,ios,android	method	WindowSizeConstraints::has_max	missing	read:macos,windows		Only a minimum size exists, in logical pixels.
+1581	macos,windows,linux,ios,android	method	WindowSizeConstraints::min_size_physical	missing	read:macos,windows		Only a minimum size exists, in logical pixels.
+1597	macos,windows,linux,ios,android	method	WindowSizeConstraints::min_size_logical	missing	read:macos,windows		Only a minimum size exists, in logical pixels.
+1613	macos,windows,linux,ios,android	method	WindowSizeConstraints::max_size_physical	missing	read:macos,windows		Only a minimum size exists, in logical pixels.
+1629	macos,windows,linux,ios,android	method	WindowSizeConstraints::max_size_logical	missing	read:macos,windows		Only a minimum size exists, in logical pixels.
+1645	macos,windows,linux,ios,android	method	WindowSizeConstraints::clamp	missing	read:macos,windows		Only a minimum size exists, in logical pixels.
+1673	windows,linux	fn	hit_test	divergent	read:windows	pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Same edges; the border width is computed differently.

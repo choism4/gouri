@@ -1,6 +1,6 @@
 line	os	kind	id	status	evidence	go	note
-25	windows	fn	imp::encode_wide	unreviewed			
-31	windows	fn	imp::get_function_impl	unreviewed			
-44	windows	macro	imp::get_function!	unreviewed			
-69	windows	fn	imp::hwnd_dpi	unreviewed			
-114	windows	fn	imp::get_system_metrics_for_dpi	unreviewed			
+25	windows	fn	imp::encode_wide	ported	read	pkg/runtime/windows/win32_windows.go#utf16Ptr	
+31	windows	fn	imp::get_function_impl	not-applicable	read		Go loads procedures lazily through syscall.LazyProc.
+44	windows	macro	imp::get_function!	not-applicable	read		Go loads procedures lazily through syscall.LazyProc.
+69	windows	fn	imp::hwnd_dpi	divergent	read	pkg/runtime/windows/win32_windows.go#getWindowDPI	No fallback to GetDpiForMonitor or the device context on systems before Windows 10 1607.
+114	windows	fn	imp::get_system_metrics_for_dpi	ported	read	pkg/runtime/windows/win32_windows.go#getSystemMetricsForDPI	
