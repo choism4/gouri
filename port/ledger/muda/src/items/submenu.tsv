@@ -40,7 +40,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 447	windows	method	<Submenu as ContextMenu>::detach_menu_subclass_from_hwnd	b2b14c8f5e2a	translated	unit		internal/port/muda/platform_impl/windows/items.go#DetachMenuSubclassFromHwnd	The runtime does not call it yet.
 461	linux	method	<Submenu as ContextMenu>::show_context_menu_for_gtk_window	753e2d071b78	missing	read:linux			The menu plugin returns an error for menus that open at a position on Linux.
 483	linux	method	<Submenu as ContextMenu>::gtk_context_menu	6c9407b73766	missing	read:linux			Nothing hands out a GTK menu.
-498	linux	method	<Submenu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	missing	read:linux			Nothing hands out a GTK menu.
+498	linux	method	<Submenu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	not-applicable	read:linux			GTK4 feature is not enabled: tauri 2.12.7 Cargo.toml:339-345 enables muda ["serde", "gtk3"] (default-features = false) and tray-icon 0.25.1 Cargo.toml:40-52,71-73 enables muda-gtk3 via libappindicator (default-features = false); GTK3 stays the only one.
 504	macos	method	<Submenu as ContextMenu>::show_context_menu_for_nsview	2a9ed8df2af8	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#ShowContextMenuForNSView	A function, not a method. Runtime does not use it yet. Not observed in a running application yet.
 515	macos	method	<Submenu as ContextMenu>::ns_menu	304ea9cec888	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#NSMenu	A function, not a method. Runtime does not use it yet.
 519	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::as_submenu	b507dfea4152	translated	unit		internal/port/muda/submenu.go#Submenu.AsSubmenu	Runtime does not use it yet.
