@@ -23,13 +23,15 @@ Tauri's as soon as the caller passes `tauri`.
 
 ## Who sent a request
 
-The address, the `Origin` header and the text of a message come from the page. So each message, and each request to a
-custom protocol, also has a `wry.RequestSender` in its extensions, which upstream does not have. WebKit fills it: the
+The address, the `Origin` header and the text of a message come from the page. So each message also has a
+`wry.RequestSender` in its extensions, which upstream does not have. WebKit fills it from `WKScriptMessage.frameInfo`: the
 address of the document in the frame that sends, and whether this is the main frame of the web view that the handler
-belongs to. It is read when the request arrives, before its body and before any code of the application. For a message it
-comes from `WKScriptMessage.frameInfo`, for a protocol from `_frame` of the task, which is private API of WebKit. If that is
-missing, there is no sender, and a caller that needs one has to refuse the request. A window that a page opened shares the handlers of its opener; its main frame does not count as one
-of the opener's.
+belongs to. It is read when the message arrives, before any code of the application. A window that a page opened shares
+the handlers of its opener; its main frame does not count as one of the opener's.
+
+A request to a custom protocol has no `wry.RequestSender`. WebKit names its frame only in the private `_frame` of the
+task. wry does not read that, and neither does this package. A caller that needs the sender must refuse the request or
+have another proof.
 
 wry accepts what `-[WKWebViewConfiguration setURLSchemeHandler:forURLScheme:]` accepts. WebKit raises an exception for a
 scheme it handles itself (`http`, `https`, `file`, `about`, `data`, `blob`, `ws`, `ftp`, `javascript` and others), for one

@@ -5,9 +5,9 @@
 
 package wry
 
-// RequestSender says which document sent a request: a message to IPCHandler, or a request to a custom protocol. The
-// web view says so at the delivery, not the page. A backend that knows it puts it into the Extensions of the request;
-// a request without it comes from an unknown sender and must not be trusted.
+// RequestSender says which document sent a message to IPCHandler. The web view says so at the delivery, not the page.
+// A backend that knows it puts it into the Extensions of the request; a request without it comes from an unknown
+// sender. WebKit does not name the frame of a request to a custom protocol in its public API, so those have none.
 type RequestSender struct {
 	// URL is the address of the document that is loaded in the frame, never of one that the frame navigates to.
 	URL string

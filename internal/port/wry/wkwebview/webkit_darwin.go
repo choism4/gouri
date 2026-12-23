@@ -548,12 +548,6 @@ func (cocoa) StreamRead(stream ID, buf []byte) int {
 func (cocoa) StreamClose(stream ID) { send(stream, "close") }
 
 func (cocoa) TaskRequest(task ID) ID { return retained(send(task, "request")) }
-func (cocoa) TaskFrame(task ID) ID {
-	if !responds(task, "_frame") {
-		return 0
-	}
-	return retained(send(task, "_frame"))
-}
 func (cocoa) TaskDidReceiveResponse(task, response ID) bool {
 	return try(task, "didReceiveResponse:", obj(response))
 }

@@ -143,8 +143,6 @@ type webkit interface {
 	StreamClose(stream ID)
 
 	TaskRequest(task ID) ID
-	// TaskFrame is the frame that asks. Private API; 0 if this WebKit does not have it.
-	TaskFrame(task ID) ID
 	// The three messages that answer a task. They are false if WebKit raises an exception, as it
 	// does if the task has been stopped or they come in another order.
 	TaskDidReceiveResponse(task, response ID) bool
