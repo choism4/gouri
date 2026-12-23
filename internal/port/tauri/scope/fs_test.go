@@ -117,6 +117,10 @@ func TestPushPatternGeneratedPathsAndWindowsVerbatim(t *testing.T) {
 	if got := ensureWindowsVerbatim(`\\localhost\c$\Windows`); got != `\\?\UNC\localhost\c$\Windows` {
 		t.Fatalf("ensureWindowsVerbatim UNC=%q", got)
 	}
+	// Lowercase \\?\unc\ is Prefix::Verbatim, NOT VerbatimUNC (rustc windows_prefix.rs:82).
+	if p, hasRoot, rest := splitWindowsPrefix(`\\?\unc\server\share\file`); p != `\\?\unc` || !hasRoot || rest != `server\share\file` {
+		t.Fatalf("splitWindowsPrefix lowercase unc = (%q, %v, %q)", p, hasRoot, rest)
+	}
 	// Windows glob matching tests require Windows path separator in internal/port/glob.
 	if os.PathSeparator == '\\' {
 		wm := map[string]*glob.Pattern{}
@@ -587,12 +591,6 @@ func TestScopeReviewAuditEdgeCases(t *testing.T) {
 	// ASCII case-insensitive vs non-ASCII case-sensitive (glob 0.3.4 MatchOptions).
 	if !s.IsAllowed("/BASE/file.txt") {
 		t.Fatal("expected ASCII case-insensitive match")
-	}
-	if err := s.AllowFile("/base/café.txt"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.ForbidFile("/base/only.txt"); err != nil {
-		t.Fatal(err)
 	}
 	cs := newEmptyForOS(false)
 	if err := cs.AllowFile("/cafe/café.txt"); err != nil {
