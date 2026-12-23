@@ -188,6 +188,17 @@ func TestNativeFileURL(t *testing.T) {
 	})
 }
 
+// TestNativeWebViewClass asks for the class of what is no web view. TestE2ENativeWebView has a real one.
+func TestNativeWebViewClass(t *testing.T) {
+	sys.AutoreleasePool(func() {
+		for _, object := range []ID{ID(objc.NSString("a")), ID(class("NSObject"))} {
+			if mac.IsWKWebView(object) {
+				t.Errorf("%#x is a web view", object)
+			}
+		}
+	})
+}
+
 // TestNativePasteboard uses a pasteboard of its own, not the one of the user.
 func TestNativePasteboard(t *testing.T) {
 	guitest.Require(t) // it needs the pasteboard service

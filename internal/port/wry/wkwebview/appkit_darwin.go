@@ -95,18 +95,27 @@ func (cocoa) WindowScreenFrame(window ID) (NSRect, bool) {
 func (cocoa) NewWKWebView(frame NSRect, config ID) ID {
 	return ID(send(ID(send(class("WKWebView"), "alloc")), "initWithFrame:configuration:", frame, obj(config)))
 }
-func (cocoa) WindowFeatures(features ID) (f windowFeatures) {
-	for sel, field := range map[string]**float64{"x": &f.X, "y": &f.Y, "width": &f.Width, "height": &f.Height} {
-		if number := send(features, sel); number != 0 {
-			value := get[float64](ID(number), "doubleValue")
-			*field = &value
-		}
+func (cocoa) IsWKWebView(object ID) bool {
+	return get[bool](object, "isKindOfClass:", class("WKWebView"))
+}
+
+func numberOf[T any](object ID, sel, value string) *T {
+	number := send(object, sel)
+	if number == 0 {
+		return nil
 	}
-	if number := send(features, "allowsResizing"); number != 0 {
-		value := get[bool](ID(number), "boolValue")
-		f.AllowsResizing = &value
-	}
-	return f
+	v := get[T](ID(number), value)
+	return &v
+}
+
+func (cocoa) WindowFeaturesWidth(f ID) *float64 { return numberOf[float64](f, "width", "doubleValue") }
+func (cocoa) WindowFeaturesHeight(f ID) *float64 {
+	return numberOf[float64](f, "height", "doubleValue")
+}
+func (cocoa) WindowFeaturesX(f ID) *float64 { return numberOf[float64](f, "x", "doubleValue") }
+func (cocoa) WindowFeaturesY(f ID) *float64 { return numberOf[float64](f, "y", "doubleValue") }
+func (cocoa) WindowFeaturesAllowsResizing(f ID) *bool {
+	return numberOf[bool](f, "allowsResizing", "boolValue")
 }
 
 func (cocoa) OpenPanel() ID { return retained(send(class("NSOpenPanel"), "openPanel")) }

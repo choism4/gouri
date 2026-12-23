@@ -529,7 +529,7 @@ func TestOpenWindow(t *testing.T) {
 		if p.frame != c.frame || p.mask != c.mask || p.content != created || !p.visible || f.o(created).frame != c.frame {
 			t.Errorf("%s: %+v", name, p)
 		}
-		checkOrder(t, f.log, "NewWindow", "NewWKWebView", "WindowSetDelegate popup window window delegate", "WindowSetContentView popup window webview", "WindowMakeKeyAndOrderFront")
+		checkOrder(t, f.log, "Alloc window delegate", "NewWindow", "WindowSetDelegate popup window window delegate", "NewWKWebView", "WindowSetContentView popup window webview", "WindowMakeKeyAndOrderFront")
 		windows := uiDelegates[f.o(v.webview).ui].newWindows
 		if len(windows.all) != 1 {
 			t.Errorf("%s: %d windows in the list", name, len(windows.all))
@@ -590,6 +590,9 @@ func TestOpenWindowFails(t *testing.T) {
 		if created := f.open(v, "a:b"); created != 0 || len(f.popups()) != 0 {
 			t.Errorf("%s: %#x, windows %v", name, created, f.popups())
 		}
+		if n := len(uiDelegates[v.uiDelegate].newWindows.all); n != 0 {
+			t.Errorf("%s: %d entries", name, n)
+		}
 		v.Close()
 		w.close()
 		for _, e := range f.end() {
@@ -624,6 +627,17 @@ func TestNewWindowOfTheApplication(t *testing.T) {
 		t.Errorf("%#x, not %#x; still owned: %#x", created, own.webview, given.Get())
 	}
 	own.Close()
+	// Objects of this package that are not web views. The reference is used up, or the fake finds it.
+	for name, object := range map[string]ID{"configuration": f.o(v.webview).config, "controller": v.manager, "store": v.dataStore} {
+		answer = func() any { given = NewOwned(f.Retain(object)); return given }
+		before, refs := len(f.log), f.o(object).refs
+		if created := f.open(v, "a:b"); created != 0 || given.Get() != 0 || f.o(object).refs != refs {
+			t.Errorf("a %s: %#x, %d references, not %d", name, created, f.o(object).refs, refs)
+		}
+		if position(f.log[before:], "log: wry: NewWindowResponseCreate") < 0 {
+			t.Errorf("a %s is not reported", name)
+		}
+	}
 	for _, wrong := range []any{nil, 7, Owned{}, given} {
 		answer = func() any { return wrong }
 		before := len(f.log)
@@ -899,8 +913,11 @@ func TestCloseInsideDelegateCallbacks(t *testing.T) {
 	}
 }
 
-// TestPopupClosesWhileItOpens closes the new window from inside each call that opens it.
+// TestPopupClosesWhileItOpens closes the new window from inside each call that opens it, from the one that
+// attaches its delegate on. No code of the application or of AppKit runs between that call and the one that makes
+// the window.
 func TestPopupClosesWhileItOpens(t *testing.T) {
+	var inside []string
 	for n, reached := 1, true; reached; n++ {
 		reached = false
 		f := startFake(t)
@@ -909,30 +926,99 @@ func TestPopupClosesWhileItOpens(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		calls := 0
-		f.onCall = func(int, string) {
+		calls, at := 0, 0
+		f.onCall = func(_ int, name string) {
 			if p := f.popups(); len(p) == 1 && f.o(p[0]).delegate != 0 {
 				if calls++; calls == n {
-					reached = true
+					reached, at = true, len(f.log)
+					inside = append(inside, name)
 					f.closePopup(p[0])
 				}
 			}
 		}
-		f.created = true
-		f.open(v, "a:b")
+		created := f.open(v, "a:b")
 		f.onCall = nil
+		if reached {
+			if created != 0 {
+				t.Errorf("closed inside %s: WebKit gets %#x", inside[n-1], created)
+			}
+			for _, step := range []string{"NewWKWebView", "WindowSetContentView", "WindowMakeKeyAndOrderFront"} {
+				if position(f.log[at:], step) >= 0 {
+					t.Errorf("closed inside %s: %s after that", inside[n-1], step)
+				}
+			}
+			if n := len(uiDelegates[v.uiDelegate].newWindows.all); n != 0 {
+				t.Errorf("closed inside %s: %d entries", inside[len(inside)-1], n)
+			}
+		}
 		for _, p := range f.popups() {
+			if reached {
+				t.Errorf("closed inside %s: a window is open", inside[n-1])
+			}
 			f.closePopup(p)
 		}
 		v.Close()
 		w.close()
 		for _, e := range f.end() {
-			if !strings.Contains(e, "on a closed window") {
-				t.Errorf("closed in call %d: %s", n, e)
-			}
-		}
-		if n == 1 && !reached {
-			t.Error("the window is never closed")
+			t.Errorf("round %d, closed inside %q: %s", n, inside, e)
 		}
 	}
+	for _, name := range []string{"WindowSetDelegate", "NewWKWebView", "WindowSetContentView", "WindowMakeKeyAndOrderFront"} {
+		if !slices.Contains(inside, name) {
+			t.Errorf("never closed inside %s, only %q", name, inside)
+		}
+	}
+}
+
+// TestWindowFeatures has the order of the questions. Whether the window can be resized is asked only for
+// NewWindowResponseAllow.
+func TestWindowFeatures(t *testing.T) {
+	for _, allow := range []bool{false, true} {
+		t.Run(fmt.Sprint(allow), func(t *testing.T) {
+			f := newFake(t)
+			v, _ := f.webview(func(o *options) {
+				o.NewWindowReqHandler = func(string, wry.NewWindowFeatures) wry.NewWindowResponse {
+					f.log = append(f.log, "asked")
+					if allow {
+						return wry.NewWindowResponseAllow{}
+					}
+					return wry.NewWindowResponseDeny{}
+				}
+			})
+			f.log = nil
+			f.open(v, "a:b")
+			var got []string
+			for _, entry := range f.log {
+				if name, ok := strings.CutPrefix(entry, "WindowFeatures"); ok || entry == "asked" {
+					got = append(got, strings.TrimSuffix(name, " features"))
+				}
+			}
+			want := []string{"Width", "Height", "X", "Y", "asked"}
+			if allow {
+				want = append(want, "AllowsResizing")
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("allow %v: %q, not %q", allow, got, want)
+			}
+			for _, p := range f.popups() {
+				f.closePopup(p)
+			}
+		})
+	}
+}
+
+// TestPageLoadPanics has a handler that panics when the first page starts. Scripts do not wait after that.
+func TestPageLoadPanics(t *testing.T) {
+	f := newFake(t)
+	v, _ := f.webview(func(o *options) {
+		o.OnPageLoadHandler = func(wry.PageLoadEvent, string) { panic("on purpose") }
+	})
+	if err := v.Eval("early", nil); err != nil {
+		t.Fatal(err)
+	}
+	navigationDidCommit(v.navigationPolicyDelegate, v.webview)
+	if err := v.Eval("late", nil); err != nil {
+		t.Fatal(err)
+	}
+	checkOrder(t, f.log, "WebViewEvaluateJavaScript webview early", "WebViewEvaluateJavaScript webview late")
 }

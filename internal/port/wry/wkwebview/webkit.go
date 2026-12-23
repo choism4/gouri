@@ -210,7 +210,14 @@ type appkit interface {
 	WindowScreenFrame(window ID) (NSRect, bool)
 	// NewWKWebView makes a plain WKWebView, which copies config.
 	NewWKWebView(frame NSRect, config ID) ID
-	WindowFeatures(features ID) windowFeatures
+	// IsWKWebView is isKindOfClass: with WKWebView.
+	IsWKWebView(object ID) bool
+	// These are nil if the page did not say.
+	WindowFeaturesWidth(features ID) *float64
+	WindowFeaturesHeight(features ID) *float64
+	WindowFeaturesX(features ID) *float64
+	WindowFeaturesY(features ID) *float64
+	WindowFeaturesAllowsResizing(features ID) *bool
 
 	OpenPanel() ID // 0 if AppKit cannot make one
 	OpenPanelSetCanChooseFiles(panel ID, on bool)

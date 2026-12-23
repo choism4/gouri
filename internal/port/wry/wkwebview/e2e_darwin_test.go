@@ -546,6 +546,14 @@ func (s *session) delegates() error {
 		s.check(until(func() bool { return len(windowDelegates) == 0 }) && popup() == 0, "closing it frees its delegate")
 	}
 
+	// What WebKit would raise an exception for: the application answers with something that is no web view.
+	answer = func(f wry.NewWindowFeatures) wry.NewWindowResponse {
+		return wry.NewWindowResponseCreate{WebView: f.Opener.TargetConfiguration.(Owned).Clone()}
+	}
+	inOpener("window.p = window.open('/configuration'); 1")
+	next("window tauri://localhost/configuration <nil>")
+	eval("window.p === null", "true")
+
 	other := newOwnWindow()
 	answer = func(f wry.NewWindowFeatures) wry.NewWindowResponse {
 		o := attributes(func(o *options) {

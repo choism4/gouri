@@ -13,14 +13,17 @@ import (
 )
 
 func didCommitNavigation(this *wryNavigationDelegateIvars, webview ID) {
+	// Inject scripts. This happens after the handler and also if it panics: upstream ends there, but here the
+	// panic is caught, and without this every later script would wait for ever.
+	defer func() {
+		for _, script := range this.pendingScripts.take() {
+			sys.WebViewEvaluateJavaScript(webview, script, nil)
+		}
+	}()
+
 	// Call on_load_handler
 	if this.onPageLoadHandler != nil {
 		this.onPageLoadHandler(wry.PageLoadStarted)
-	}
-
-	// Inject scripts
-	for _, script := range this.pendingScripts.take() {
-		sys.WebViewEvaluateJavaScript(webview, script, nil)
 	}
 }
 

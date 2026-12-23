@@ -119,7 +119,12 @@ func (f *fake) WindowSetDelegate(w, d ID) {
 	f.set("WindowSetDelegate", w, func(o *object) { o.delegate = d }, d)
 }
 func (f *fake) WindowMakeKeyAndOrderFront(w ID) {
-	f.set("WindowMakeKeyAndOrderFront", w, func(o *object) { o.visible = true })
+	f.set("WindowMakeKeyAndOrderFront", w, func(o *object) {
+		if o.closed {
+			f.errorf("WindowMakeKeyAndOrderFront on a closed window")
+		}
+		o.visible = true
+	})
 }
 func (f *fake) WindowScreenFrame(w ID) (NSRect, bool) {
 	defer f.on("WindowScreenFrame", w)()
@@ -132,7 +137,27 @@ func (f *fake) NewWKWebView(frame NSRect, config ID) ID {
 	}
 	return id
 }
-func (f *fake) WindowFeatures(ID) windowFeatures { return f.features }
+func (f *fake) IsWKWebView(id ID) bool { return f.live(id, "isKindOfClass:").kind == "webview" }
+
+func feature[T any](f *fake, name string, id ID, field func(*windowFeatures) *T) *T {
+	defer f.on("WindowFeatures"+name, id)()
+	return field(&f.features)
+}
+func (f *fake) WindowFeaturesWidth(id ID) *float64 {
+	return feature(f, "Width", id, func(w *windowFeatures) *float64 { return w.Width })
+}
+func (f *fake) WindowFeaturesHeight(id ID) *float64 {
+	return feature(f, "Height", id, func(w *windowFeatures) *float64 { return w.Height })
+}
+func (f *fake) WindowFeaturesX(id ID) *float64 {
+	return feature(f, "X", id, func(w *windowFeatures) *float64 { return w.X })
+}
+func (f *fake) WindowFeaturesY(id ID) *float64 {
+	return feature(f, "Y", id, func(w *windowFeatures) *float64 { return w.Y })
+}
+func (f *fake) WindowFeaturesAllowsResizing(id ID) *bool {
+	return feature(f, "AllowsResizing", id, func(w *windowFeatures) *bool { return w.AllowsResizing })
+}
 
 // close is the user closing a popup. AppKit uses the window after it has told the delegate.
 func (f *fake) closePopup(w ID) {

@@ -16,10 +16,13 @@ import (
 )
 
 // newWindow is a window that WebKit asked for and the application allowed. It has these references.
+// webview is 0 until there is one.
 type newWindow struct{ nsWindow, webview, delegate ID }
 
 func (w *newWindow) drop() {
-	sys.ViewRemoveFromSuperview(w.webview)
+	if w.webview != 0 {
+		sys.ViewRemoveFromSuperview(w.webview)
+	}
 	sys.Release(w.nsWindow)
 	sys.Release(w.webview)
 	sys.Release(w.delegate)
@@ -128,7 +131,7 @@ func uiCreateWebView(self, webview, configuration, action, windowFeatures ID) ID
 }
 
 // createWebView returns an owned web view, or 0.
-func (d *wryWebViewUIDelegateIvars) createWebView(webview, configuration, action, windowFeatures ID) ID {
+func (d *wryWebViewUIDelegateIvars) createWebView(webview, configuration, action, wkFeatures ID) ID {
 	if d.newWindowReqHandler == nil {
 		return 0
 	}
@@ -150,7 +153,9 @@ func (d *wryWebViewUIDelegateIvars) createWebView(webview, configuration, action
 		return 0
 	}
 
-	features := mac.WindowFeatures(windowFeatures)
+	var features windowFeatures
+	features.Width, features.Height = mac.WindowFeaturesWidth(wkFeatures), mac.WindowFeaturesHeight(wkFeatures)
+	features.X, features.Y = mac.WindowFeaturesX(wkFeatures), mac.WindowFeaturesY(wkFeatures)
 	// Lent to the application until it returns. It uses Clone for what it keeps.
 	opener := NewOwned(sys.Retain(webview))
 	defer opener.Release()
@@ -166,12 +171,17 @@ func (d *wryWebViewUIDelegateIvars) createWebView(webview, configuration, action
 
 	switch response := d.newWindowReqHandler(url, request).(type) {
 	case wry.NewWindowResponseAllow:
+		features.AllowsResizing = mac.WindowFeaturesAllowsResizing(wkFeatures)
 		return d.openWindow(currentWindow, screenFrame, configuration, features)
 	case wry.NewWindowResponseCreate:
-		if created, ok := response.WebView.(Owned); ok && created.Get() != 0 {
+		// The type says so in Rust. Every object of this package travels in an Owned, so its class is asked.
+		// The reference is used up in every case, as upstream moves it in.
+		created, ok := response.WebView.(Owned)
+		if ok && created.Get() != 0 && mac.IsWKWebView(created.Get()) {
 			return created.take()
 		}
-		slog.Error("wry: NewWindowResponseCreate needs the WKWebView in an Owned", "got", response.WebView)
+		slog.Error("wry: NewWindowResponseCreate needs a WKWebView in an Owned", "got", response.WebView)
+		created.Release()
 	}
 	return 0
 }
@@ -199,39 +209,57 @@ func (d *wryWebViewUIDelegateIvars) openWindow(currentWindow ID, screenFrame NSR
 		flags |= nsWindowStyleMaskResizable
 	}
 
-	// Disable auto-release when closing windows: NewWindow does that.
-	window := mac.NewWindow(NSRect{Origin: position, Size: size}, flags)
-	if window == 0 {
-		slog.Error("wry: the new window cannot be created")
-		return 0
-	}
-	webview := mac.NewWKWebView(mac.WindowFrame(window), configuration)
-	if webview == 0 {
-		slog.Error("wry: the web view of the new window cannot be created")
-		sys.Release(window)
-		return 0
-	}
+	// The window can be closed from inside each call below. Its delegate is made first and attached before
+	// anything else happens to the window, so a close is always noticed; nothing is done with a closed window,
+	// and WebKit gets no web view for it. Upstream attaches the delegate and adds the entry later, so such a
+	// window would be shown again and stay for ever.
 	windows := d.newWindows
+	var window ID
+	closed := false
 	delegate := newWryNSWindowDelegate(func() {
+		closed = true
 		windows.remove(window)
 	})
-	entry := &newWindow{nsWindow: window, webview: webview, delegate: delegate}
 	if delegate == 0 {
 		slog.Error("wry: the delegate of the new window cannot be created")
-		entry.drop()
 		return 0
 	}
-	// Upstream adds the entry last, so a window that is closed while it is being shown stays for ever.
+	// Disable auto-release when closing windows: NewWindow does that.
+	if window = mac.NewWindow(NSRect{Origin: position, Size: size}, flags); window == 0 {
+		slog.Error("wry: the new window cannot be created")
+		sys.Release(delegate)
+		return 0
+	}
+	entry := &newWindow{nsWindow: window, delegate: delegate}
 	windows.all = append(windows.all, entry)
+	// The entry can go away in each call.
 	sys.Retain(window)
 	defer sys.Release(window)
-	sys.Retain(delegate) // the window does not keep it, and the entry can go away in each call below
+	sys.Retain(delegate) // the window does not keep it
 	defer sys.Release(delegate)
-	sys.Retain(webview) // for the caller
 
-	mac.WindowSetDelegate(window, delegate)
-	mac.WindowSetContentView(window, webview)
-	mac.WindowMakeKeyAndOrderFront(window)
+	if mac.WindowSetDelegate(window, delegate); closed {
+		return 0
+	}
+	frame := mac.WindowFrame(window)
+	webview := mac.NewWKWebView(frame, configuration)
+	if webview == 0 {
+		slog.Error("wry: the web view of the new window cannot be created")
+		windows.remove(window)
+		return 0
+	}
+	if closed {
+		sys.Release(webview)
+		return 0
+	}
+	entry.webview = sys.Retain(webview) // the other reference is for the caller
+	if mac.WindowSetContentView(window, webview); !closed {
+		mac.WindowMakeKeyAndOrderFront(window)
+	}
+	if closed {
+		sys.Release(webview)
+		return 0
+	}
 	return webview
 }
 

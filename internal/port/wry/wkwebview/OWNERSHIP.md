@@ -116,14 +116,23 @@ the web view that opened it was closed, and goes away when the user closes it. N
 `windowWillClose:` gives up what can be the last references to the window that is just closing. The window is kept until
 the autorelease pool of the caller ends.
 
-Upstream puts a window into the list after it is shown. A window that closes while it is being shown is then added after
-its end and never leaves. Here it is added first, which is a departure.
+A window can also be closed while it is still being opened. Upstream attaches the delegate after the web view was
+made and adds the window to the list after it was shown, so such a window is shown again or never leaves the list. Here
+the delegate is made first and attached as the first thing that happens to the window, and the window is in the list from
+then on. After each further call the function asks whether the window was closed. If it was, nothing more is done with
+it, its references are given back, and WebKit gets no web view. This is a departure.
+
+An application can answer with a web view of its own. In Rust its type is `Retained<WKWebView>`. Here every native object
+travels in an `Owned`, so the class of the object is asked, and anything else is refused. The reference is used up in both
+cases.
 
 ## Every question gets an answer
 
 WebKit raises an exception when a decision handler is dropped without a call, and a page waits for ever for a file panel
 that never answers. Where upstream panics or an application handler panics, the callback logs it and gives the answer that
 allows nothing: the navigation, the download, the permission or the panel is refused.
+
+A page load handler that panics does not keep the scripts back: they run as if it had returned.
 
 ## Where the application can run inside a call
 
