@@ -53,6 +53,10 @@ type loopFake struct {
 	update bool // GetUpdateRect
 	raw    *RAWINPUT
 	cursor error
+
+	mainThread uint32 // 0 for the one of the owner
+	dpiAware   bool
+	translated MSG
 }
 
 func installLoopFake(t *testing.T) *loopFake {
@@ -89,10 +93,16 @@ func (f *loopFake) GetCurrentThreadId() uint32 {
 	}
 	return 2
 }
-func (f *loopFake) MainThreadId() uint32           { return 1 }
+func (f *loopFake) MainThreadId() uint32 {
+	if f.mainThread != 0 {
+		return f.mainThread
+	}
+	return 1
+}
 func (f *loopFake) ThreadEventTargetProc() uintptr { return 0x1234 }
 func (f *loopFake) GetInstanceHandle() HINSTANCE   { return 0x400000 }
 func (f *loopFake) SetProcessDpiAwarenessContext(uintptr) (bool, bool) {
+	f.dpiAware = true
 	return true, true
 }
 func (f *loopFake) GetWindowsBuildVersion() uint32 { return 22621 }
@@ -210,8 +220,11 @@ func (f *loopFake) PeekMessage(msg *MSG, h HWND, lo, hi, remove uint32) bool {
 	*msg = MSG{Hwnd: h, Message: WM_PAINT}
 	return true
 }
-func (f *loopFake) TranslateMessage(*MSG) {}
+func (f *loopFake) TranslateMessage(m *MSG) { f.translated = *m }
 func (f *loopFake) DispatchMessage(m *MSG) {
+	if f.translated != *m {
+		f.t.Errorf("message %+v is dispatched, but %+v was translated", *m, f.translated)
+	}
 	if m.Hwnd == loopWindow {
 		ThreadEventTargetCallback(m.Hwnd, m.Message, m.WParam, m.LParam)
 	} else if proc := f.windows[m.Hwnd]; proc != nil {
@@ -255,6 +268,9 @@ func (f *loopFake) MapVirtualKey(code, mapType uint32) uint32 {
 }
 func (f *loopFake) GetCursorPos() (POINT, error) { return POINT{3, -4}, f.cursor }
 func (f *loopFake) GetRawInputData(h uintptr, d *RAWINPUT) uint32 {
+	if h == 0 {
+		return 0
+	}
 	if h != 0xAB || f.raw == nil {
 		return ^uint32(0)
 	}
@@ -465,6 +481,12 @@ func TestNewEventsRestoresAnInternalPaint(t *testing.T) {
 		r.setEventHandler(func(tao.Event, *tao.ControlFlow) {})
 		r.controlFlow = tao.ControlFlowWaitUntil{Instant: time.Now().Add(time.Hour)}
 		f.update = update
+		f.post(MSG{Hwnd: 0x55, Message: WM_KEYDOWN})
+		ThreadEventTargetCallback(loopWindow, newEventsMsg, 0, 0)
+		if slices.Contains(f.take(), "RedrawWindow(0x55)") {
+			t.Error("painted again for another message")
+		}
+		f.queue = nil
 		f.post(MSG{Hwnd: 0x55, Message: WM_PAINT})
 		if got := ThreadEventTargetCallback(loopWindow, newEventsMsg, 0, 0); got != 0 {
 			t.Errorf("result %#x", got)
@@ -789,6 +811,12 @@ func TestFlushPaintMessages(t *testing.T) {
 	calls := f.take()
 	slices.Sort(calls)
 	wantCalls(t, "calls", calls, "PeekMessage(0x2,0xf-0xf,0x200001)", "PeekMessage(0x3,0xf-0xf,0x200001)")
+
+	f.paint = map[HWND]bool{1: true, 2: true, 3: true}
+	r.runnerState = stateHandlingMainEvents
+	flushPaintMessages(0, r)
+	slices.Sort(*got)
+	wantEvents(t, "all of them", got, "MainEventsCleared", "Redraw(0x1)", "Redraw(0x2)", "Redraw(0x3)")
 }
 
 func TestWindowTarget(t *testing.T) {
@@ -847,6 +875,8 @@ type waitFake struct {
 	script []func(msg *MSG) bool // for GetMessage, then WM_QUIT
 	peek   []MSG                 // for PeekMessage
 	waits  []uint32              // results of MsgWaitForMultipleObjectsEx
+
+	translated MSG
 }
 
 func (f *waitFake) GetCurrentThreadId() uint32 { return 5 }
@@ -867,8 +897,13 @@ func (f *waitFake) PeekMessage(msg *MSG, _ HWND, _, _, remove uint32) bool {
 	*msg, f.peek = f.peek[0], f.peek[1:]
 	return true
 }
-func (f *waitFake) TranslateMessage(*MSG)  {}
-func (f *waitFake) DispatchMessage(m *MSG) { f.log("Dispatch(%#x)", m.Message) }
+func (f *waitFake) TranslateMessage(m *MSG) { f.translated = *m }
+func (f *waitFake) DispatchMessage(m *MSG) {
+	if f.translated != *m {
+		f.t.Errorf("message %+v is dispatched, but %+v was translated", *m, f.translated)
+	}
+	f.log("Dispatch(%#x)", m.Message)
+}
 func (f *waitFake) PostThreadMessage(id, msg uint32, w, l uintptr) bool {
 	f.log("PostThreadMessage(%d,%#x,%d,%d)", id, msg, w, l)
 	return true
@@ -945,6 +980,93 @@ func TestDur2timeout(t *testing.T) {
 	} {
 		if got := dur2timeout(d); got != want {
 			t.Errorf("%v: %d, want %d", d, got, want)
+		}
+	}
+}
+
+func TestThreadOfTheEventLoop(t *testing.T) {
+	f := installLoopFake(t)
+	f.mainThread = 9
+	attrs := testAttributes(f)
+	if _, err := NewEventLoop(attrs); !errors.Is(err, ErrNotMainThread) {
+		t.Errorf("error %v", err)
+	}
+	attrs.AnyThread = true
+	for _, aware := range []bool{false, true} {
+		dpiAwarenessOnce = sync.Once{}
+		attrs.DpiAware = aware
+		l, err := NewEventLoop(attrs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.Close()
+		if f.dpiAware != aware {
+			t.Errorf("DPI aware %v, want %v", f.dpiAware, aware)
+		}
+	}
+}
+
+// The run ends at the end of the turn, not in the middle of it.
+func TestExitWaitsForTheEndOfTheTurn(t *testing.T) {
+	f := installLoopFake(t)
+	l := newLoop(t, f)
+	proxy := l.CreateProxy()
+	_ = proxy.SendEvent("a")
+	_ = proxy.SendEvent("b")
+	events, _ := f.run(l, func(e string, cf *tao.ControlFlow) {
+		if e == "User(a)" {
+			*cf = tao.ControlFlowExit
+		}
+	})
+	want := []string{"New(Init)", "User(a)", "User(b)", "MainEventsCleared", "RedrawEventsCleared", "LoopDestroyed"}
+	if !slices.Equal(events, want) {
+		t.Errorf("events\n got %v\nwant %v", events, want)
+	}
+}
+
+// Every message asks for the WM_PAINT that ends the turn.
+func TestMessagesAskForThePaint(t *testing.T) {
+	f := installLoopFake(t)
+	f.raw = &RAWINPUT{Header: RAWINPUTHEADER{DwType: 9}}
+	l := newLoop(t, f)
+	r := l.target.runner
+	r.setEventHandler(func(tao.Event, *tao.ControlFlow) {})
+	r.runnerState = stateHandlingMainEvents
+	for _, m := range []MSG{
+		{Message: WM_INPUT_DEVICE_CHANGE, WParam: uintptr(GIDC_ARRIVAL)},
+		{Message: WM_INPUT, LParam: 0xAB},
+		{Message: wakeupMsg},
+		{Message: execMsg},
+		{Message: newEventsMsg},
+		{Message: WM_NCDESTROY},
+	} {
+		f.take()
+		ThreadEventTargetCallback(loopWindow, m.Message, m.WParam, m.LParam)
+		if calls := f.take(); !slices.Contains(calls, "RedrawWindow(0x900)") {
+			t.Errorf("message %#x: calls %v", m.Message, calls)
+		}
+	}
+	// The last one ends the window for the other threads, too.
+	if err := l.CreateProxy().SendEvent("late"); err == nil {
+		t.Error("an event for a window that is gone")
+	}
+	if _, ok := getRawInputData(0); ok {
+		t.Error("raw input without data")
+	}
+}
+
+func TestValueTable(t *testing.T) {
+	var table valueTable[string]
+	a, b := table.put("a"), table.put("b")
+	if a == b || a == 0 || b == 0 {
+		t.Errorf("numbers %d and %d", a, b)
+	}
+	for id, want := range map[uintptr]string{a: "a", b: "b"} {
+		if got, ok := table.take(id); !ok || got != want {
+			t.Errorf("value %q %v, want %q", got, ok, want)
+		}
+		if _, ok := table.take(id); ok {
+			t.Error("a value twice")
 		}
 	}
 }

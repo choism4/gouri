@@ -174,6 +174,7 @@ type deviceFake struct {
 	info     RID_DEVICE_INFO
 	name     string
 	sizeCall uint32
+	noInfo   bool
 }
 
 func (f *deviceFake) failing() bool { f.calls++; return f.calls == f.fail }
@@ -194,7 +195,7 @@ func (f *deviceFake) GetRawInputDeviceInfo(_ uintptr, info *RID_DEVICE_INFO) uin
 	if f.failing() {
 		return ^uint32(0)
 	}
-	if info.CbSize != 32 {
+	if info.CbSize != 32 || f.noInfo {
 		return 0
 	}
 	*info = f.info
@@ -243,9 +244,11 @@ func TestRawInputDevices(t *testing.T) {
 			t.Errorf("type %d: %#v %v, want %#v", kind, got, ok, want)
 		}
 	}
-	use(&deviceFake{fail: 1})
-	if _, ok := getRawInputDeviceInfo(1); ok {
-		t.Error("info after a failure")
+	for _, f := range []*deviceFake{{fail: 1}, {noInfo: true}} {
+		use(f)
+		if _, ok := getRawInputDeviceInfo(1); ok {
+			t.Errorf("%+v: info", f)
+		}
 	}
 
 	use(&deviceFake{name: `\\?\HID`})
