@@ -29,24 +29,24 @@ func attributes(change ...func(*options)) *options {
 
 func ptr[T any](v T) *T { return &v }
 
-func (f *fake) make(w *window, d *delegates, child bool, change ...func(*options)) (*InnerWebView, error) {
+func (f *fake) make(w *window, child bool, change ...func(*options)) (*InnerWebView, error) {
 	o := attributes(change...)
 	if child {
-		return NewAsChild(d, w, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
+		return NewAsChild(w, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
 	}
-	return New(d, w, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
+	return New(w, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
 }
 
 // webview makes a window with a web view, and closes both at the end of the test.
-func (f *fake) webview(change ...func(*options)) (*InnerWebView, *window, *delegates) {
+func (f *fake) webview(change ...func(*options)) (*InnerWebView, *window) {
 	f.t.Helper()
-	w, d := f.window(), &delegates{f: f}
-	v, err := f.make(w, d, false, change...)
+	w := f.window()
+	v, err := f.make(w, false, change...)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	f.t.Cleanup(func() { f.onCall = nil; v.Close(); w.close() })
-	return v, w, d
+	return v, w
 }
 
 func (f *fake) o(id ID) *object { return f.objects[id] }
@@ -89,7 +89,7 @@ func TestCreateOrderOfAChild(t *testing.T) {
 	f.os = [3]int{12, 2, 0}
 	w := f.window()
 	defer w.close()
-	v, err := f.make(w, &delegates{f: f}, true, func(o *options) {
+	v, err := f.make(w, true, func(o *options) {
 		o.Incognito, o.JavaScriptDisabled, o.Autoplay, o.Visible = true, true, false, false
 		o.BackgroundColor, o.HTML = &wry.RGBA{}, ptr("<p>")
 		o.DownloadStartedHandler, o.DownloadCompletedHandler = nil, nil
@@ -109,8 +109,8 @@ func TestCreateOrderOfAChild(t *testing.T) {
 		"ViewSetAutoresizingMask webview 8", "WebViewSetAllowsBackForwardNavigationGestures webview false",
 		"setValue:forKey: preferences tabFocusesLinks true", "WebViewSetHidden webview true",
 		"Alloc title observer", "Init title observer", "WebViewObserveTitle webview title observer",
-		"New navigation delegate", "WebViewSetNavigationDelegate webview navigation delegate",
-		"New ui delegate", "WebViewSetUIDelegate webview ui delegate",
+		"Alloc navigation delegate", "Init navigation delegate", "WebViewSetNavigationDelegate webview navigation delegate",
+		"Alloc ui delegate", "Init ui delegate", "WebViewSetUIDelegate webview ui delegate",
 		"ViewWindow view", "WindowSetTitlebarSeparatorStyleNone window",
 		"WebViewLoadHTMLString webview", "WebViewSetAllowsLinkPreview webview true", "ViewAddSubview view webview",
 	)
@@ -118,7 +118,7 @@ func TestCreateOrderOfAChild(t *testing.T) {
 
 func TestCreateOrder(t *testing.T) {
 	f := newFake(t)
-	v, w, _ := f.webview(func(o *options) {
+	v, w := f.webview(func(o *options) {
 		o.URL, o.UserAgent, o.Devtools = ptr("tauri://localhost/"), ptr("agent"), true
 		o.IPCHandler = func(wry.Request[string]) {}
 		o.CustomProtocols["tauri"] = func(string, wry.Request[[]byte], *wry.RequestAsyncResponder) {}
@@ -136,8 +136,8 @@ func TestCreateOrder(t *testing.T) {
 		"setValue:forKey: preferences tabFocusesLinks true",
 		"WebViewSetInspectable webview true", "setValue:forKey: preferences developerExtrasEnabled true",
 		"Alloc message delegate", "Init message delegate", "AddScriptMessageHandler controller message delegate ipc",
-		"New download delegate", "New navigation delegate", "WebViewSetNavigationDelegate webview navigation delegate",
-		"New ui delegate", "WebViewSetUIDelegate webview ui delegate",
+		"Alloc download delegate", "Init download delegate", "Alloc navigation delegate", "Init navigation delegate", "WebViewSetNavigationDelegate webview navigation delegate",
+		"Alloc ui delegate", "Init ui delegate", "WebViewSetUIDelegate webview ui delegate",
 		"ViewWindow view", "WindowSetTitlebarSeparatorStyleNone window",
 		"AddUserScript controller", "AddUserScript controller", "AddUserScript controller",
 		"WebViewSetCustomUserAgent webview agent", "WebViewLoadRequest webview request", "WebViewSetAllowsLinkPreview webview true",
@@ -274,7 +274,7 @@ func TestCreateOptions(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			f.os = c.os
-			v, w, _ := f.webview(c.change)
+			v, w := f.webview(c.change)
 			c.check(t, f, v, w)
 		})
 	}
@@ -283,8 +283,8 @@ func TestCreateOptions(t *testing.T) {
 func TestIDsAreCounted(t *testing.T) {
 	f := newFake(t)
 	noID := func(o *options) { o.ID = nil }
-	a, _, _ := f.webview(noID)
-	b, _, _ := f.webview(noID)
+	a, _ := f.webview(noID)
+	b, _ := f.webview(noID)
 	if a.ID() == b.ID() || a.ID() == "" {
 		t.Errorf("%q and %q", a.ID(), b.ID())
 	}
@@ -311,7 +311,7 @@ func TestFrame(t *testing.T) {
 			w := f.window()
 			defer w.close()
 			f.o(w.view).flipped = c.flipped
-			v, err := f.make(w, &delegates{f: f}, c.child, c.change)
+			v, err := f.make(w, c.child, c.change)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -327,7 +327,7 @@ func TestChildWebView(t *testing.T) {
 	f := newFake(t)
 	w := f.window()
 	defer w.close()
-	v, err := f.make(w, &delegates{f: f}, true)
+	v, err := f.make(w, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +379,7 @@ func TestChildWebView(t *testing.T) {
 // TestQuirkFocusParentOfAFullWebView: the view of the window is no longer in the window.
 func TestQuirkFocusParentOfAFullWebView(t *testing.T) {
 	f := newFake(t)
-	v, w, _ := f.webview()
+	v, w := f.webview()
 	if err := v.FocusParent(); err != nil || w.o().first != v.webview {
 		t.Errorf("the focus is on %d, %v", w.o().first, err)
 	}
@@ -409,26 +409,23 @@ func TestErrors(t *testing.T) {
 	f := newFake(t)
 	w := f.window()
 	defer w.close()
-	d := &delegates{f: f}
 	for name, c := range map[string]struct {
-		window    wry.HasWindowHandle
-		delegates Delegates
-		change    func(*options)
-		want      error
+		window wry.HasWindowHandle
+		change func(*options)
+		want   error
 	}{
-		"no window":       {nil, d, func(*options) {}, wry.UnsupportedWindowHandleError{}},
-		"other handle":    {handle{1, nil}, d, func(*options) {}, wry.UnsupportedWindowHandleError{}},
-		"empty handle":    {handle{AppKitWindowHandle{}, nil}, d, func(*options) {}, wry.UnsupportedWindowHandleError{}},
-		"no handle":       {handle{nil, errTest}, d, func(*options) {}, errTest},
-		"no delegates":    {w, nil, func(*options) {}, ErrIncompleteHost},
-		"configuration":   {w, d, func(o *options) { o.WebViewConfiguration = 1 }, ErrInvalidConfiguration},
-		"no longer owned": {w, d, func(o *options) { o.WebViewConfiguration = Owned{} }, ErrInvalidConfiguration},
-		"throttling":      {w, d, func(o *options) { o.BackgroundThrottling = ptr(wry.BackgroundThrottlingPolicy(9)) }, nil},
-		"url":             {w, d, func(o *options) { o.URL = ptr("a b") }, nil},
-		"position":        {w, d, func(o *options) { o.Bounds = &wry.Rect{} }, nil},
+		"no window":       {nil, func(*options) {}, wry.UnsupportedWindowHandleError{}},
+		"other handle":    {handle{1, nil}, func(*options) {}, wry.UnsupportedWindowHandleError{}},
+		"empty handle":    {handle{AppKitWindowHandle{}, nil}, func(*options) {}, wry.UnsupportedWindowHandleError{}},
+		"no handle":       {handle{nil, errTest}, func(*options) {}, errTest},
+		"configuration":   {w, func(o *options) { o.WebViewConfiguration = 1 }, ErrInvalidConfiguration},
+		"no longer owned": {w, func(o *options) { o.WebViewConfiguration = Owned{} }, ErrInvalidConfiguration},
+		"throttling":      {w, func(o *options) { o.BackgroundThrottling = ptr(wry.BackgroundThrottlingPolicy(9)) }, nil},
+		"url":             {w, func(o *options) { o.URL = ptr("a b") }, nil},
+		"position":        {w, func(o *options) { o.Bounds = &wry.Rect{} }, nil},
 	} {
 		o := attributes(c.change)
-		v, err := New(c.delegates, c.window, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
+		v, err := New(c.window, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
 		if err == nil || v != nil || c.want != nil && !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, %v", name, v, err)
 		}
@@ -437,7 +434,7 @@ func TestErrors(t *testing.T) {
 		t.Error("the content of the window has been replaced")
 	}
 	var inner wry.InnerWebView
-	if inner, _ = (Backend{}).New(w, &attributes().WebViewAttributes, &attributes().PlatformSpecificWebViewAttributes); inner != nil {
+	if inner, _ = (Backend{}).New(handle{nil, errTest}, &attributes().WebViewAttributes, &attributes().PlatformSpecificWebViewAttributes); inner != nil {
 		t.Error("a nil *InnerWebView in the interface")
 	}
 }
@@ -473,29 +470,20 @@ func TestFailureOfEachObject(t *testing.T) {
 		"NewConfiguration", "DefaultDataStore", "ConfigurationUserContentController", "ConfigurationPreferences",
 		"Alloc scheme handler", "Init scheme handler", "Alloc webview", "InitWryWebView", "ViewWindow",
 		"Alloc message delegate", "Init message delegate", "Alloc title observer", "Init title observer",
-		"Alloc parent", "Init parent",
+		"Alloc download delegate", "Init download delegate", "Alloc navigation delegate", "Init navigation delegate",
+		"Alloc ui delegate", "Init ui delegate", "Alloc parent", "Init parent",
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			w := f.window()
 			defer w.close()
 			f.fail[name] = true
-			v, err := f.make(w, &delegates{f: f}, false, everything)
+			v, err := f.make(w, false, everything)
 			if v != nil || !errors.Is(err, ErrNativeObject) && !errors.Is(err, ErrWindowClosed) {
 				t.Errorf("%v, %v", v, err)
 			}
 			if w.o().content != w.view {
 				t.Error("the content of the window has been replaced")
-			}
-		})
-	}
-	for _, name := range []string{"download delegate", "navigation delegate", "ui delegate"} {
-		t.Run(name, func(t *testing.T) {
-			f := newFake(t)
-			w := f.window()
-			defer w.close()
-			if v, err := f.make(w, &delegates{f: f, fail: name}, false, everything); v != nil || err == nil {
-				t.Errorf("%v, %v", v, err)
 			}
 		})
 	}
@@ -518,7 +506,7 @@ func TestWindowClosesDuringCreation(t *testing.T) {
 					w.close()
 				}
 			}
-			v, err := f.make(w, &delegates{f: f}, child, everything)
+			v, err := f.make(w, child, everything)
 			f.onCall = nil
 			if n == 0 && err != nil || n > 0 && !errors.Is(err, ErrWindowClosed) {
 				t.Errorf("child %v, closed in call %d: %v", child, n, err)
@@ -581,11 +569,11 @@ func TestWebViewClosesInsideEachMethod(t *testing.T) {
 				for n := 1; n < 20; n++ {
 					f := startFake(t)
 					w := f.window()
-					v, err := f.make(w, &delegates{f: f}, child, everything)
+					v, err := f.make(w, child, everything)
 					if err != nil {
 						t.Fatal(err)
 					}
-					v.pendingScripts.Take()
+					v.pendingScripts.take()
 					reached := false
 					f.calls, f.created = 0, true
 					f.onCall = func(call int, _ string) {
@@ -617,7 +605,7 @@ func TestWebViewClosesInsideEachMethod(t *testing.T) {
 
 func TestAfterClose(t *testing.T) {
 	f := newFake(t)
-	v, _, _ := f.webview(everything)
+	v, _ := f.webview(everything)
 	for range 2 {
 		if err := v.Close(); err != nil {
 			t.Fatal(err)
@@ -646,7 +634,7 @@ func TestAfterClose(t *testing.T) {
 
 func TestOffTheMainThread(t *testing.T) {
 	f := newFake(t)
-	v, w, d := f.webview()
+	v, w := f.webview()
 	f.threads = true
 	before := len(f.log)
 	done := make(chan struct{})
@@ -660,7 +648,7 @@ func TestOffTheMainThread(t *testing.T) {
 		if err := v.Close(); !errors.Is(err, wry.NotMainThreadError{}) {
 			t.Error(err)
 		}
-		if _, err := f.make(w, d, false); !errors.Is(err, wry.NotMainThreadError{}) {
+		if _, err := f.make(w, false); !errors.Is(err, wry.NotMainThreadError{}) {
 			t.Error(err)
 		}
 		if err := (Backend{}).FetchDataStoreIdentifiers(nil); !errors.Is(err, wry.NotMainThreadError{}) {
@@ -681,7 +669,7 @@ func TestOffTheMainThread(t *testing.T) {
 // TestCloseInsideClose: AppKit can call the window delegate from any message of Close.
 func TestCloseInsideClose(t *testing.T) {
 	f := newFake(t)
-	v, w, _ := f.webview(everything)
+	v, w := f.webview(everything)
 	n := 0
 	f.onCall = func(int, string) {
 		if n++; n > 100 {
@@ -698,7 +686,7 @@ func TestCloseInsideClose(t *testing.T) {
 // to something else.
 func TestCopies(t *testing.T) {
 	f := newFake(t)
-	v, w, _ := f.webview(everything)
+	v, w := f.webview(everything)
 	c := *v
 	webview := v.webview
 	f.recycle = true
@@ -738,7 +726,7 @@ func TestCopies(t *testing.T) {
 	w.close()
 
 	// The other way around, and the zero value.
-	v, _, _ = f.webview(everything)
+	v, _ = f.webview(everything)
 	c = *v
 	c.Close()
 	if err := v.Reload(); !errors.Is(err, ErrWebViewClosed) {
@@ -758,7 +746,7 @@ func TestAddressesUsedAgain(t *testing.T) {
 	for i := range 4 {
 		var got []request
 		var body string
-		v, w, _ := f.webview(everything, func(o *options) {
+		v, w := f.webview(everything, func(o *options) {
 			o.IPCHandler = func(r wry.Request[string]) { body = r.Body }
 			asynchronous(&got)(o)
 		})
@@ -790,9 +778,10 @@ func TestForeignMessageHandler(t *testing.T) {
 	config := f.NewConfiguration()
 	controller := f.ConfigurationUserContentController(config)
 	defer f.drop(controller)
-	foreign := f.object("foreign handler")
-	f.o(controller).messages["ipc"] = foreign
-	v, _, _ := f.webview(func(o *options) {
+	var got []string
+	foreign := newWryWebViewDelegate(controller, func(r wry.Request[string]) { got = append(got, r.Body) })
+	defer f.drop(foreign)
+	v, _ := f.webview(func(o *options) {
 		o.WebViewConfiguration = NewOwned(config)
 		o.IPCHandler = func(wry.Request[string]) { t.Error("a message") }
 	})
@@ -801,6 +790,15 @@ func TestForeignMessageHandler(t *testing.T) {
 	}
 	if position(f.log, "log: wry: the content controller has a message handler") < 0 {
 		t.Error("nothing is logged")
+	}
+	f.post(v.webview, "1", "a:b", true)
+	if !slices.Equal(got, []string{"1"}) {
+		t.Errorf("the old handler got %q", got)
+	}
+	// Closing removes the handler by its name, also when it is not the one of the web view.
+	v.Close()
+	if handler := f.o(controller).messages["ipc"]; handler != 0 {
+		t.Errorf("the handler %#x is left", handler)
 	}
 }
 
@@ -814,7 +812,7 @@ func TestErrorBeforeInit(t *testing.T) {
 		"size":     func(o *options) { o.Bounds = &wry.Rect{Position: tao.LogicalPosition{}} },
 	} {
 		f.log = nil
-		if v, err := f.make(w, &delegates{f: f}, true, change); err == nil || v != nil {
+		if v, err := f.make(w, true, change); err == nil || v != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 		checkOrder(t, f.log, "Alloc webview", "InitWryWebView webview configuration")
@@ -823,7 +821,7 @@ func TestErrorBeforeInit(t *testing.T) {
 
 func TestDropOrder(t *testing.T) {
 	f := newFake(t)
-	v, w, _ := f.webview(everything)
+	v, w := f.webview(everything)
 	webview := v.webview
 	f.log = nil
 	v.Close()
@@ -842,7 +840,7 @@ func TestSharedController(t *testing.T) {
 		t.Run(fmt.Sprintf("opener closed first %v", openerFirst), func(t *testing.T) {
 			f := newFake(t)
 			got := []string{}
-			opener, _, _ := f.webview(func(o *options) {
+			opener, _ := f.webview(func(o *options) {
 				o.IPCHandler = func(r wry.Request[string]) { got = append(got, "opener "+r.Body) }
 				o.InitializationScripts = []wry.InitializationScript{{Script: "opener"}}
 				o.CustomProtocols["tauri"] = func(id string, _ wry.Request[[]byte], r *wry.RequestAsyncResponder) {
@@ -853,7 +851,7 @@ func TestSharedController(t *testing.T) {
 			config := NewOwned(f.Retain(f.o(opener.webview).config))
 			f.o(config.Get()).kind = "configuration"
 			f.o(config.Get()).keys = map[string]any{}
-			popup, _, _ := f.webview(func(o *options) {
+			popup, _ := f.webview(func(o *options) {
 				o.ID = ptr("popup")
 				o.WebViewConfiguration = config
 				o.IPCHandler = func(r wry.Request[string]) { got = append(got, "popup "+r.Body) }
@@ -902,19 +900,26 @@ func TestSharedController(t *testing.T) {
 // catches the exception of WebKit, and the old handler goes on.
 func TestSecondMessageHandler(t *testing.T) {
 	f := newFake(t)
-	v, _, _ := f.webview(everything)
-	d := newWryWebViewDelegate(v.manager, func(wry.Request[string]) { t.Error("the second handler gets a message") })
+	var got []string
+	v, _ := f.webview(func(o *options) {
+		o.IPCHandler = func(r wry.Request[string]) { got = append(got, "first "+r.Body) }
+	})
+	d := newWryWebViewDelegate(v.manager, func(r wry.Request[string]) { got = append(got, "second "+r.Body) })
 	if d == 0 {
 		t.Fatal("no delegate")
 	}
 	f.post(v.webview, "1", "a:b", true)
 	f.drop(d)
+	f.post(v.webview, "2", "a:b", true)
+	if want := []string{"first 1", "first 2"}; !slices.Equal(got, want) {
+		t.Errorf("%q, not %q", got, want)
+	}
 }
 
 func TestMessages(t *testing.T) {
 	f := newFake(t)
 	var got []string
-	v, _, _ := f.webview(func(o *options) {
+	v, _ := f.webview(func(o *options) {
 		o.IPCHandler = func(r wry.Request[string]) {
 			got = append(got, r.URI.String()+" "+r.Body)
 			if r.Body == "panic" {
@@ -950,11 +955,11 @@ func TestCloseInsideCallbacks(t *testing.T) {
 			r.Respond(wry.DefaultResponse([]byte("late")))
 		}
 	}
-	v, _, _ = f.webview(change)
+	v, _ = f.webview(change)
 	f.post(v.webview, "x", "a:b", true)
-	v, _, _ = f.webview(change)
+	v, _ = f.webview(change)
 	f.setTitle(v.webview, "x")
-	v, _, _ = f.webview(change)
+	v, _ = f.webview(change)
 	task := f.start(v.webview, "tauri://localhost/")
 	if state := f.o(task).state; state != "stopped" {
 		t.Errorf("the task is %q", state)
@@ -968,7 +973,7 @@ func TestCloseInsideCallbacks(t *testing.T) {
 func TestTitle(t *testing.T) {
 	f := newFake(t)
 	var got []string
-	v, _, _ := f.webview(func(o *options) { o.DocumentTitleChangedHandler = func(s string) { got = append(got, s) } })
+	v, _ := f.webview(func(o *options) { o.DocumentTitleChangedHandler = func(s string) { got = append(got, s) } })
 	f.setTitle(v.webview, "one")
 	titleObserveValue(v.documentTitleChangedObserver, "URL", v.webview)
 	titleObserveValue(v.documentTitleChangedObserver, "title", 0)
@@ -980,14 +985,14 @@ func TestTitle(t *testing.T) {
 
 func TestEval(t *testing.T) {
 	f := newFake(t)
-	v, _, d := f.webview()
+	v, _ := f.webview()
 	var got []string
 	callback := func(s string) { got = append(got, s) }
 	// An upstream quirk: the callback of a script that waits is forgotten.
 	if err := errors.Join(v.Eval("early", callback), v.Eval("early 2", nil)); err != nil || len(f.evaluated) != 0 {
 		t.Fatalf("%v, %d scripts", err, len(f.evaluated))
 	}
-	if scripts := d.navigation.PendingScripts.Take(); !slices.Equal(scripts, []string{"early", "early 2"}) {
+	if scripts := v.pendingScripts.take(); !slices.Equal(scripts, []string{"early", "early 2"}) {
 		t.Errorf("waiting: %q", scripts)
 	}
 	if err := errors.Join(v.Eval("a", callback), v.Eval("b", nil)); err != nil || len(f.evaluated) != 2 || f.evaluated[1] != nil {
@@ -1011,7 +1016,7 @@ func TestEval(t *testing.T) {
 
 func TestSmallMethods(t *testing.T) {
 	f := newFake(t)
-	v, w, _ := f.webview()
+	v, w := f.webview()
 	web := f.o(v.webview)
 	web.back, web.forward = true, true
 	if back, err := v.CanGoBack(); !back || err != nil {
@@ -1089,7 +1094,7 @@ func TestSmallMethods(t *testing.T) {
 
 func TestBoundsOfAFullWebView(t *testing.T) {
 	f := newFake(t)
-	v, _, _ := f.webview()
+	v, _ := f.webview()
 	f.log = nil
 	if err := v.SetBounds(wry.Rect{Position: tao.LogicalPosition{X: 5}, Size: wry.LogicalSize{Width: 1, Height: 1}}); err != nil || len(f.log) != 0 {
 		t.Errorf("SetBounds: %v, %v", err, f.log)
@@ -1098,7 +1103,7 @@ func TestBoundsOfAFullWebView(t *testing.T) {
 
 func TestReparent(t *testing.T) {
 	f := newFake(t)
-	v, first, _ := f.webview()
+	v, first := f.webview()
 	other := f.window()
 	defer other.close()
 	if err := v.ReparentNSWindow(1); !errors.Is(err, wry.UnsupportedWindowHandleError{}) {
@@ -1121,7 +1126,7 @@ func TestReparent(t *testing.T) {
 
 func TestTrafficLights(t *testing.T) {
 	f := newFake(t)
-	v, w, _ := f.webview(func(o *options) { o.TrafficLightInset = tao.PhysicalPosition{X: 24, Y: 32} })
+	v, w := f.webview(func(o *options) { o.TrafficLightInset = tao.PhysicalPosition{X: 24, Y: 32} })
 	check := func(when string, x, height float64) {
 		t.Helper()
 		o := w.o()
@@ -1152,7 +1157,7 @@ func TestTrafficLights(t *testing.T) {
 		delete(w.o().buttons, b)
 		parentDrawRect(v.parentView)
 	}
-	other, _, _ := f.webview(func(o *options) { o.ID = ptr("other") })
+	other, _ := f.webview(func(o *options) { o.ID = ptr("other") })
 	f.log = nil
 	parentDrawRect(other.parentView)
 	if len(f.log) != 0 {
@@ -1166,30 +1171,13 @@ func TestTrafficLights(t *testing.T) {
 
 func TestWebViewCallbacks(t *testing.T) {
 	f := newFake(t)
-	dropped := 0
-	v, w, d := f.webview(func(o *options) {
-		o.AcceptFirstMouse = true
-		o.DragDropHandler = func(wry.DragDropEvent) bool { dropped++; return true }
-	})
-	plain, _, _ := f.webview(func(o *options) { o.ID = ptr("plain") })
+	v, w := f.webview(func(o *options) { o.AcceptFirstMouse = true })
+	plain, _ := f.webview(func(o *options) { o.ID = ptr("plain") })
 	if !webviewPerformKeyEquivalent(v.webview, w.view) || position(f.log, "WebViewSuperPerformKeyEquivalent webview view") < 0 {
 		t.Error("performKeyEquivalent")
 	}
 	if !webviewAcceptsFirstMouse(v.webview) || webviewAcceptsFirstMouse(plain.webview) {
 		t.Error("acceptsFirstMouse")
-	}
-	d.calls = nil
-	if webviewDraggingEntered(v.webview, 0) != 1 || webviewDraggingUpdated(v.webview, 0) != 1 || !webviewPerformDragOperation(v.webview, 0) || dropped != 1 {
-		t.Error("drag and drop")
-	}
-	if webviewPerformDragOperation(plain.webview, 0) {
-		t.Error("a drop without a handler is taken")
-	}
-	webviewDraggingExited(v.webview, 0)
-	webviewOtherMouseDown(v.webview, 0)
-	webviewOtherMouseUp(v.webview, 0)
-	if want := []string{"entered", "updated", "drop", "exited", "down", "up"}; !slices.Equal(d.calls, want) {
-		t.Errorf("%q", d.calls)
 	}
 }
 
@@ -1202,8 +1190,8 @@ func TestSameIDTwice(t *testing.T) {
 			r.Respond(wry.DefaultResponse[[]byte](nil))
 		})
 	}
-	first, _, _ := f.webview(protocol("1"))
-	second, _, _ := f.webview(protocol("2"))
+	first, _ := f.webview(protocol("1"))
+	second, _ := f.webview(protocol("2"))
 	f.drop(f.start(first.webview, "tauri://localhost/"))
 	f.drop(f.start(second.webview, "tauri://localhost/"))
 	first.Close()
@@ -1221,7 +1209,7 @@ func TestSchemes(t *testing.T) {
 			f := newFake(t)
 			w := f.window()
 			defer w.close()
-			_, err := f.make(w, &delegates{f: f}, false, serve("ok", none), serve(scheme, none))
+			_, err := f.make(w, false, serve("ok", none), serve(scheme, none))
 			var register wry.URLSchemeRegisterError
 			if !errors.As(err, &register) || register.Scheme != scheme {
 				t.Errorf("%v", err)
@@ -1231,7 +1219,7 @@ func TestSchemes(t *testing.T) {
 	f := newFake(t)
 	w := f.window()
 	defer w.close()
-	if _, err := f.make(w, &delegates{f: f}, false, serve("tauri", none), serve("TAURI", none)); err == nil {
+	if _, err := f.make(w, false, serve("tauri", none), serve("TAURI", none)); err == nil {
 		t.Error("one scheme in two cases")
 	}
 	f.webview(serve("a+b-c.d1", none), serve("Tauri", none))
@@ -1239,7 +1227,7 @@ func TestSchemes(t *testing.T) {
 
 func TestVersionAndStores(t *testing.T) {
 	f := newFake(t)
-	var b wry.WebViewBackend = Backend{&delegates{f: f}}
+	var b wry.WebViewBackend = Backend{}
 	if v, err := b.WebViewVersion(); v != "1.com.apple.WebKit" || err != nil {
 		t.Errorf("%q, %v", v, err)
 	}
