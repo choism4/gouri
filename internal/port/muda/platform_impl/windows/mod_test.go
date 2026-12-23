@@ -462,12 +462,12 @@ func TestPredefinedItems(t *testing.T) {
 		make maker
 		want []string
 	}{
-		{"copy", muda.NewCopy, []string{"SendInput(+11 +43 -43 -11)"}},
-		{"cut", muda.NewCut, []string{"SendInput(+11 +58 -58 -11)"}},
-		{"paste", muda.NewPaste, []string{"SendInput(+11 +56 -56 -11)"}},
-		{"select all", muda.NewSelectAll, []string{"SendInput(+11 +41 -41 -11)"}},
-		{"undo", muda.NewUndo, []string{"SendInput(+11 +5a -5a -11)"}},
-		{"redo", muda.NewRedo, []string{"SendInput(+11 +59 -59 -11)"}},
+		{"copy", muda.NewCopy, []string{"keys(+11 +43 -43 -11)"}},
+		{"cut", muda.NewCut, []string{"keys(+11 +58 -58 -11)"}},
+		{"paste", muda.NewPaste, []string{"keys(+11 +56 -56 -11)"}},
+		{"select all", muda.NewSelectAll, []string{"keys(+11 +41 -41 -11)"}},
+		{"undo", muda.NewUndo, []string{"keys(+11 +5a -5a -11)"}},
+		{"redo", muda.NewRedo, []string{"keys(+11 +59 -59 -11)"}},
 		{"minimize", muda.NewMinimize, []string{"ShowWindow(window1, 6)"}},
 		{"maximize", muda.NewMaximize, []string{"ShowWindow(window1, 3)"}},
 		{"hide", muda.NewHide, []string{"ShowWindow(window1, 0)"}},
