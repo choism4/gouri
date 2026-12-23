@@ -370,7 +370,11 @@ func noTray(r *run) string {
 		return "creating the tray icon failed on Tauri: " + err.Error()
 	}
 	time.Sleep(time.Second)
-	if _, err := r.app.trayPoint(); err != nil {
+	_, err := r.app.trayPoint()
+	// Quit through the app, so its icon goes away with it.
+	_, _ = r.app.ask("main", "win", map[string]any{"window": "main", "method": "destroy"}, time.Second)
+	time.Sleep(time.Second)
+	if err != nil {
 		return "the runner gives the tray icon no clickable place: " + err.Error()
 	}
 	return ""
@@ -381,7 +385,7 @@ func tray(r *run) {
 	r.step("create", r.page("main", "tray", map[string]any{"menuOnLeft": true}))
 	click := func(b osinput.Button) func() error {
 		return func() error {
-			p, err := r.app.trayPoint()
+			p, err := r.revealTray()
 			if err != nil {
 				return err
 			}
@@ -402,6 +406,31 @@ func tray(r *run) {
 	})
 	r.step("right-click", click(osinput.Right))
 	r.step("escape", r.press1(osinput.KeyEscape, 0))
+	// A killed process leaves its icon behind until the pointer crosses it,
+	// which would move the next run's icon.
+	r.step("quit", r.page("main", "win", map[string]any{"window": "main", "method": "destroy"}))
+}
+
+// revealTray returns the point of the tray icon. Windows puts new icons in the
+// overflow flyout and reports the taskbar chevron as their place until it is open.
+func (r *run) revealTray() (point, error) {
+	p, err := r.app.trayPoint()
+	if err != nil || !win {
+		return p, err
+	}
+	const taskbar = 720 // top of the taskbar on the 1024x768 runner desktop
+	if p.Y < taskbar {
+		return p, nil
+	}
+	if err := r.clickAt(p, 1); err != nil {
+		return p, err
+	}
+	time.Sleep(1200 * time.Millisecond)
+	q, err := r.app.trayPoint()
+	if err == nil && q.Y >= taskbar {
+		err = errors.New("the overflow flyout did not show the tray icon")
+	}
+	return q, err
 }
 
 func dpi(r *run) {

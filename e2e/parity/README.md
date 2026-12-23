@@ -49,7 +49,8 @@ A scenario is a list of steps. After each gesture the runner waits until neither
 events nor native state change for three polls, then records:
 
 * events, in the order each observer saw them: the page (`tauri://` events and
-  DOM events, with `isTrusted`), the app process (close requested, destroyed,
+  DOM events are two streams, since their relative order varies on Tauri too;
+  DOM events carry `isTrusted`), the app process (close requested, destroyed,
   exit), and the OS (AppKit notifications, or WinEvents);
 * native state: windows, classes, title, every style bit, frames, z-order,
   visibility, icon and cursor fingerprints, DPI, menus with their accelerators,

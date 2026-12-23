@@ -37,16 +37,18 @@ func TestScenarioNamesAreUniqueOnEveryOS(t *testing.T) {
 func TestStreamsKeepEachObserversOrder(t *testing.T) {
 	a := &app{messages: []message{
 		{Kind: "page", Label: "main", Seq: 1, Event: "before the mark"},
-		{Kind: "page", Label: "main", Seq: 3, Event: "blur"},
+		{Kind: "page", Label: "main", Seq: 3, Event: "dom:blur"},
 		{Kind: "host", Event: "started", Data: map[string]any{"pid": 7.0, "windows": 1.0}},
 		{Kind: "reply", ID: 1},
+		{Kind: "page", Label: "main", Seq: 4, Event: "tauri://focus"},
 		{Kind: "page", Label: "main", Seq: 2, Event: "tauri://move", Data: map[string]any{"payload": map[string]any{"x": 1.0}}},
 	}, native: []nativeEvent{{Name: "show@main"}}}
 	got := a.streams(1, 0)
 	want := map[string][]oracle.Event{
-		"page:main": {{Name: "tauri://move", Data: map[string]any{"payload.x": 1.0}}, {Name: "blur", Data: map[string]any{}}},
-		"host":      {{Name: "started", Data: map[string]any{"windows": 1.0}}},
-		"native":    {{Name: "show@main", Data: map[string]any{}}},
+		"runtime:main": {{Name: "tauri://move", Data: map[string]any{"payload.x": 1.0}}, {Name: "tauri://focus", Data: map[string]any{}}},
+		"dom:main":     {{Name: "blur", Data: map[string]any{}}},
+		"host":         {{Name: "started", Data: map[string]any{"windows": 1.0}}},
+		"native":       {{Name: "show@main", Data: map[string]any{}}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %v\nwant %v", got, want)
