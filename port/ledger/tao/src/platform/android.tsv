@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-21	android	impl	<EventLoop as EventLoopExtAndroid>	450475276b15	unreviewed				
-28	android	trait-fn	trait WindowExtAndroid::content_rect	ce325cc3ad94	unreviewed				
-30	android	trait-fn	trait WindowExtAndroid::config	fccb0f770e10	unreviewed				
-32	android	trait-fn	trait WindowExtAndroid::activity_name	5fc9151ac0cf	unreviewed				
-35	android	impl	<Window as WindowExtAndroid>	a84908b98752	unreviewed				
-36	android	method	<Window as WindowExtAndroid>::content_rect	3d123d51cafd	unreviewed				
-40	android	method	<Window as WindowExtAndroid>::config	43efc629cb1e	unreviewed				
-44	android	method	<Window as WindowExtAndroid>::activity_name	fe921a6d1a06	unreviewed				
-49	android	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtAndroid>	f82dedfe8525	unreviewed				
-54	android	trait-fn	trait WindowBuilderExtAndroid::with_activity_name	187b0b6e9f93	unreviewed				
-59	android	trait-fn	trait WindowBuilderExtAndroid::with_created_by_activity_name	b76490e05275	unreviewed				
-62	android	impl	<WindowBuilder as WindowBuilderExtAndroid>	dde5fc659207	unreviewed				
-63	android	method	<WindowBuilder as WindowBuilderExtAndroid>::with_activity_name	f910f093fa1a	unreviewed				
-68	android	method	<WindowBuilder as WindowBuilderExtAndroid>::with_created_by_activity_name	af10895d4d52	unreviewed				
+21	android	impl	<EventLoop as EventLoopExtAndroid>	450475276b15	not-applicable	read			Empty marker trait; no Go equivalent needed (platform/android.go).
+28	android	trait-fn	trait WindowExtAndroid::content_rect	ce325cc3ad94	translated	read		internal/port/tao/platform/android.go#AndroidWindow	Declared on AndroidWindow.Native interface; not exercised directly in platform/android_test.go.
+30	android	trait-fn	trait WindowExtAndroid::config	fccb0f770e10	translated	read		internal/port/tao/platform/android.go#AndroidWindow	Declared on AndroidWindow.Native interface; not exercised directly in platform/android_test.go.
+32	android	trait-fn	trait WindowExtAndroid::activity_name	5fc9151ac0cf	translated	read		internal/port/tao/platform/android.go#AndroidWindow	Declared on AndroidWindow.Native interface; not exercised directly in platform/android_test.go.
+35	android	impl	<Window as WindowExtAndroid>	a84908b98752	translated	read		internal/port/tao/platform/android.go#AndroidWindow	Generic wrapper forwarding to Native; not exercised directly in platform/android_test.go.
+36	android	method	<Window as WindowExtAndroid>::content_rect	3d123d51cafd	translated	read		internal/port/tao/platform/android.go#AndroidWindow.ContentRect	0% covered in platform/android_test.go.
+40	android	method	<Window as WindowExtAndroid>::config	43efc629cb1e	translated	read		internal/port/tao/platform/android.go#AndroidWindow.Config	0% covered in platform/android_test.go.
+44	android	method	<Window as WindowExtAndroid>::activity_name	fe921a6d1a06	translated	read		internal/port/tao/platform/android.go#AndroidWindow.ActivityName	0% covered in platform/android_test.go.
+49	android	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtAndroid>	f82dedfe8525	not-applicable	read			Empty marker trait; no Go equivalent needed (platform/android.go).
+54	android	trait-fn	trait WindowBuilderExtAndroid::with_activity_name	187b0b6e9f93	translated	read		internal/port/tao/platform/android.go#AndroidAttributes	Type alias to android.PlatformSpecificWindowBuilderAttributes.
+59	android	trait-fn	trait WindowBuilderExtAndroid::with_created_by_activity_name	b76490e05275	translated	read		internal/port/tao/platform/android.go#AndroidAttributes	Type alias to android.PlatformSpecificWindowBuilderAttributes.
+62	android	impl	<WindowBuilder as WindowBuilderExtAndroid>	dde5fc659207	translated	read		internal/port/tao/platform/android.go#AndroidAttributes	Type alias to android.PlatformSpecificWindowBuilderAttributes.
+63	android	method	<WindowBuilder as WindowBuilderExtAndroid>::with_activity_name	f910f093fa1a	translated	unit		internal/port/tao/platform_impl/android/mod.go#PlatformSpecificWindowBuilderAttributes.WithActivityName	Covered by TestBuilderActivityNames and android tests.
+68	android	method	<WindowBuilder as WindowBuilderExtAndroid>::with_created_by_activity_name	af10895d4d52	translated	unit		internal/port/tao/platform_impl/android/mod.go#PlatformSpecificWindowBuilderAttributes.WithCreatedByActivityName	Covered by TestBuilderActivityNames and android tests.

@@ -1,17 +1,17 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-50	macos,windows,linux,ios,android	impl	<Target as Display>	7d2c14724f21	unreviewed				
-51	macos,windows,linux,ios,android	method	<Target as Display>::fmt	8177ad904935	unreviewed				
-68	macos,windows,linux,ios,android	method	Target::from_triple	2b352fcd2482	unreviewed				
-83	macos,windows,linux,ios,android	method	Target::current	f7085a908afc	unreviewed				
-98	macos,windows,linux,ios,android	method	Target::is_mobile	922c3f883afc	unreviewed				
-103	macos,windows,linux,ios,android	method	Target::is_desktop	67c23f3afd6f	unreviewed				
+50	macos,windows,linux,ios,android	impl	<Target as Display>	7d2c14724f21	translated	read		internal/port/tauriutils/platform.go#Target.String	0% covered in tauriutils tests.
+51	macos,windows,linux,ios,android	method	<Target as Display>::fmt	8177ad904935	translated	read		internal/port/tauriutils/platform.go#Target.String	0% covered in tauriutils tests.
+68	macos,windows,linux,ios,android	method	Target::from_triple	2b352fcd2482	translated	unit		internal/port/tauriutils/platform.go#TargetFromTriple	100% covered in tauriutils tests.
+83	macos,windows,linux,ios,android	method	Target::current	f7085a908afc	translated	read		internal/port/tauriutils/platform.go#CurrentTarget	0% covered in tauriutils tests.
+98	macos,windows,linux,ios,android	method	Target::is_mobile	922c3f883afc	translated	unit		internal/port/tauriutils/platform.go#Target.IsMobile	100% covered in tauriutils tests.
+103	macos,windows,linux,ios,android	method	Target::is_desktop	67c23f3afd6f	translated	unit		internal/port/tauriutils/platform.go#Target.IsDesktop	100% covered in tauriutils tests.
 180	macos,windows,linux,ios,android	fn	current_exe	98025a474f2c	missing	read			Omitted from config slice; depends on starting_binary::STARTING_BINARY
-193	macos,windows,linux,ios,android	fn	target_triple	eda5a7da37f6	unreviewed				
-240	macos,windows,linux,ios	fn	is_cargo_output_directory	c25684c6673e	unreviewed				
-292	macos,windows,linux,ios,android	fn	resource_dir	6d892e81982b	unreviewed				
-303	android	fn	resource_dir_android	384adee5786d	unreviewed				
-309	macos,windows,linux,ios	fn	resource_dir_from	af28dafec9f7	unreviewed				
+193	macos,windows,linux,ios,android	fn	target_triple	eda5a7da37f6	translated	read		internal/port/tauriutils/platform.go#TargetTriple	0% covered in tauriutils tests.
+240	macos,windows,linux,ios	fn	is_cargo_output_directory	c25684c6673e	translated	unit		internal/port/tauriutils/platform.go#isCargoOutputDirectory	100% covered in tauriutils tests.
+292	macos,windows,linux,ios,android	fn	resource_dir	6d892e81982b	missing	read			No ResourceDir wrapper calling os.Executable; only ResourceDirFrom is translated.
+303	android	fn	resource_dir_android	384adee5786d	translated	unit		internal/port/tauriutils/platform.go#resourceDirFromOS	Android branch covered in config_test.go:294.
+309	macos,windows,linux,ios	fn	resource_dir_from	af28dafec9f7	translated	read		internal/port/tauriutils/platform.go#ResourceDirFrom	ResourceDirFrom wrapper 0% covered; core resourceDirFromOS is 47.1% covered.
 381	macos,windows,linux,ios,android	fn	bundle_type	8034f3207b8e	missing	read			Omitted from config slice; reads linker-patched __TAURI_BUNDLE_TYPE marker
-407	macos,windows,linux,ios,android	impl	build::<Target as ToTokens>	a0e1786aba84	unreviewed				
-408	macos,windows,linux,ios,android	method	build::<Target as ToTokens>::to_tokens	c64aa157784a	unreviewed				
-430	macos,windows,linux,ios	test	tests::resolve_resource_dir	6fc22a4bbabe	unreviewed				
+407	macos,windows,linux,ios,android	impl	build::<Target as ToTokens>	a0e1786aba84	not-applicable	read			Rust proc_macro2 codegen trait; no Go equivalent.
+408	macos,windows,linux,ios,android	method	build::<Target as ToTokens>::to_tokens	c64aa157784a	not-applicable	read			Rust proc_macro2 codegen trait; no Go equivalent.
+430	macos,windows,linux,ios	test	tests::resolve_resource_dir	6fc22a4bbabe	translated	unit		internal/port/tauriutils/config_test.go#TestPlatformHelpers	Partial coverage via resourceDirFromOS in config_test.go:290-294.
