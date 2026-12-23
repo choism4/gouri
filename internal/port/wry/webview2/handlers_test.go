@@ -465,7 +465,11 @@ func TestNewWindowFailures(t *testing.T) {
 
 	// No sender: upstream panics.
 	webview := s.webview()
-	equal(t, "error", webview.event(&fakeArgs{}, func(a *fakeArgs) error { return webview.newWindow[0](nil, a) }), nil)
+	unknown := &fakeArgs{}
+	equal(t, "error", webview.event(unknown, func(a *fakeArgs) error { return webview.newWindow[0](nil, a) }), nil)
+	s.sys.pump()
+	equal(t, "without a sender", unknown.did, []string{"SetHandled(true)"})
+	equal(t, "calls", calls, 2)
 
 	// The handler panics: the page does not wait for ever.
 	s.handler = func(string, wry.NewWindowFeatures) wry.NewWindowResponse { panic("application") }
@@ -728,6 +732,14 @@ func (s *protocolScene) get(t *testing.T, request *fakeRequest) (*fakeArgs, erro
 	return args, fire(t, s.webview(), s.webview().resource, args)
 }
 
+// answered checks that no request waits for an answer anymore.
+func (s *protocolScene) answered(t *testing.T) {
+	t.Helper()
+	if d := dispatcherOf(s.sys, s.w.HWND()); d != nil {
+		equal(t, "open requests", len(d.requests), 0)
+	}
+}
+
 func simpleRequest() *fakeRequest { return &fakeRequest{uri: "http://app.localhost/a", verb: "GET"} }
 
 func response(status uint16, body string, headers ...string) wry.Response[[]byte] {
@@ -764,12 +776,14 @@ func TestProtocolRequest(t *testing.T) {
 	equal(t, "status", fmt.Sprint(r.status, " ", r.reason), "201 Created")
 	equal(t, "headers", r.headers, "content-type: text/html\nx-b: 1\nx-b: 2\n")
 	equal(t, "body", string(r.content), "hello")
+	s.answered(t)
 
 	// No body, a status without a name.
 	args, _ = s.get(t, simpleRequest())
 	equal(t, "body", s.requests[1].Body, []byte{})
 	s.respond[1].Respond(response(599, ""))
 	equal(t, "status", fmt.Sprint(args.response.status, " ", args.response.reason, len(args.response.content)), "599 OK0")
+	s.answered(t)
 
 	// Not ours.
 	args, err = s.get(t, &fakeRequest{uri: "http://apps.localhost/"})
@@ -851,11 +865,13 @@ func TestProtocolAnswerFailures(t *testing.T) {
 	equal(t, "status", args.response.status, 400)
 	equal(t, "text", args.response.headers, WindowsError{Code: -8, Message: "m"}.Error())
 	equal(t, "completed", args.complete, 1)
+	s.answered(t)
 
 	args, _ = s.get(t, simpleRequest())
 	s.sys.fail["CreateWebResourceResponse"] = WindowsError{Code: -8}
 	s.respond[1].Respond(response(200, "x"))
 	equal(t, "answer", args.did, []string{"Complete"})
+	s.answered(t)
 	s.closed(t, s.w)
 }
 
@@ -930,6 +946,7 @@ func TestProtocolResponder(t *testing.T) {
 					if want == 1 {
 						equal(t, "answer", args.did, []string{"SetResponse", "Complete"})
 						equal(t, "body", string(args.response.content), "one")
+						s.answered(t)
 					}
 					s.closed(t, s.w)
 				})
@@ -971,9 +988,11 @@ func TestProtocolAnswersRaceWithTheEnd(t *testing.T) {
 // The window ends inside each call of a request and of its answer.
 func TestCloseInsideRequests(t *testing.T) {
 	eachKind(t, func(t *testing.T, child bool) {
-		run := func(op, how string) []string {
+		run := func(op, how string, answered bool) []string {
 			s := newProtocolScene(t, child)
-			s.inside = func(r *wry.RequestAsyncResponder) { r.Respond(response(200, "x")) }
+			if answered {
+				s.inside = func(r *wry.RequestAsyncResponder) { r.Respond(response(200, "x")) }
+			}
 			s.sys.calls, s.sys.count = nil, map[string]int{}
 			if op != "" {
 				s.sys.on[op] = func() {
@@ -994,9 +1013,11 @@ func TestCloseInsideRequests(t *testing.T) {
 			s.closed(t, s.w)
 			return list
 		}
-		for _, op := range run("", "") {
-			run(op, "window")
-			run(op, "web view")
+		for _, answered := range []bool{true, false} {
+			for _, op := range run("", "", answered) {
+				run(op, "window", answered)
+				run(op, "web view", answered)
+			}
 		}
 	})
 }
@@ -1303,6 +1324,54 @@ func TestDropRegistrationFails(t *testing.T) {
 	w := s.mustOpen(t)
 	equal(t, "registered", s.sys.count["RegisterDragDrop"], 0)
 	s.closed(t, w)
+}
+
+// The controller is dropped while a target is registered: with its container, while the
+// inner window goes on in another window, or by a WM_DESTROY that destroys nothing. The
+// list of targets was drained before the registration was done.
+func TestEndInsideADropRegistration(t *testing.T) {
+	eachKind(t, func(t *testing.T, child bool) {
+		for _, op := range []string{"RevokeDragDrop#1", "RegisterDragDrop#1"} {
+			for _, how := range []string{"moved", "WM_DESTROY"} {
+				t.Run(op+"/"+how, func(t *testing.T) {
+					s := realScene(child)
+					s.sys.inner = 2
+					s.attributes.DragDropHandler = func(wry.DragDropEvent) bool { return false }
+					var inner *fakeWindow
+					s.sys.on[op] = func() {
+						container := s.sys.children(s.parent)[0].hwnd
+						inner = s.sys.children(container)[0]
+						if how == "moved" {
+							inner.parent = s.sys.addParent(1, 1)
+							s.sys.destroy(s.parent)
+						} else {
+							s.sys.send(container, WM_DESTROY, 0, 0)
+						}
+					}
+					w, err := s.open()
+					registered, revoked := 0, 1
+					if op == "RegisterDragDrop#1" {
+						registered = 1
+					}
+					if how == "moved" {
+						equal(t, "error", err, ErrWebViewClosed)
+						equal(t, "OLE has the target", inner.drop != nil, registered == 1)
+						if inner.drop != nil { // it cannot be revoked anymore
+							inner.drop.Release()
+							inner.drop = nil
+						}
+					} else {
+						equal(t, "error", err, nil)
+						revoked += registered
+						equal(t, "OLE has the target", inner.drop != nil, false)
+					}
+					equal(t, "registered", s.sys.count["RegisterDragDrop"], registered)
+					equal(t, "revoked", s.sys.count["RevokeDragDrop"], revoked)
+					s.closed(t, w)
+				})
+			}
+		}
+	})
 }
 
 func TestCloseInsideADrop(t *testing.T) {

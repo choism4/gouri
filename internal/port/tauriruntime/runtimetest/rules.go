@@ -21,6 +21,7 @@ var rules = []struct {
 	{"Elsewhere", ruleElsewhere},
 	{"Close", ruleClose},
 	{"ClosedWindow", ruleClosedWindow},
+	{"ClosedTwice", ruleClosedTwice},
 	{"Listeners", ruleListeners},
 	{"WebviewIdentity", ruleWebviewIdentity},
 	{"WebviewEvents", ruleWebviewEvents},
@@ -206,6 +207,29 @@ func ruleClose(c *checker) {
 		"listener close requested", "window main close requested",
 		"window main destroyed", "listener destroyed",
 		"exit requested", "exit requested with 7", "exit")
+}
+
+// The only window is closed twice before the loop has its turn, and both are allowed. It is destroyed once
+// and the application is asked once whether to exit.
+func ruleClosedTwice(c *checker) {
+	w, _ := c.open("main")
+	c.ok("Close", w.Dispatcher.Close())
+	c.ok("Close again", w.Dispatcher.Close())
+	destroyed, requests := 0, 0
+	code, err := c.rt.RunReturn(func(e rt.RunEvent) {
+		switch e := e.(type) {
+		case rt.RunEventWindowEvent:
+			if _, ok := e.Event.(rt.WindowEventDestroyed); ok {
+				destroyed++
+			}
+		case rt.RunEventExitRequested:
+			requests++
+		}
+	})
+	c.code(code, err, 0)
+	if destroyed != 1 || requests != 1 {
+		c.errorf("destroyed %d times, %d requests to exit", destroyed, requests)
+	}
 }
 
 // From the approved close to its last event a window takes no commands and has no values. What needs

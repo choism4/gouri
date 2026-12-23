@@ -23,6 +23,8 @@ import (
 // handleUserMessage does what message says and drops it. It runs on the main thread, and nested when the
 // application or the system calls the runtime while it is running.
 func (c *Context) handleUserMessage(eventLoop tao.EventLoopWindowTarget, message Message) {
+	c.enter()
+	defer c.leave()
 	defer dropMessage(message)
 	windows := c.mainThread.windows
 	switch m := message.(type) {
@@ -36,7 +38,7 @@ func (c *Context) handleUserMessage(eventLoop tao.EventLoopWindowTarget, message
 		}
 	case MessageSetDockVisibility:
 		if c.system.OS() == OSMacOS {
-			c.system.SetDockVisibility(eventLoop, m.Visible)
+			c.system.SetDockVisibilityAtRuntime(eventLoop, m.Visible)
 		}
 	case MessageRequestExit:
 		// Upstream panics. It is always queued, and handleEventLoop takes it.
@@ -117,7 +119,14 @@ func (c *Context) createRawWindow(eventLoop tao.EventLoopWindowTarget, windowID 
 		inner:                window,
 		windowEventListeners: eventListeners[WindowEventHandler]{},
 	}
+	created := false
+	defer func() {
+		if !created { // a panic
+			w.abandon()
+		}
+	}()
 	c.setWindowsFields(w, backgroundColor, isWindowTransparent, &focusCell{})
+	created = true
 	c.mainThread.windows.insert(windowID, w)
 	return WeakWindow{window}, nil
 }
@@ -460,39 +469,60 @@ func (c *Context) setFullscreen(window *sharedWindow, fullscreen *tao.Fullscreen
 	}
 }
 
-// reparent moves a webview to another window. The system can call back while it does, so the webview is
-// in neither window then, as upstream; it is closed if it cannot be added to the new one.
+// reparent moves a webview to another window. The system can call back while it does, and upstream panics
+// then, as the store is borrowed. Here the webview stays in the old window until it is moved, so that it can
+// be used and closed. It is closed if it cannot be added to the new window.
 func (c *Context) reparent(windowID tauriruntime.WindowID, webviewID WebviewID, m WebviewMessageReparent) {
 	windows := c.mainThread.windows
 	var webview *webviewWrapper
 	if w := windows.get(windowID); w != nil {
-		webview = w.takeWebview(webviewID)
+		webview = w.webview(webviewID)
 	}
-	if webview == nil {
+	if webview == nil || webview.moving {
 		m.Send(tauriruntime.FailedToSendMessageError{})
 		return
 	}
+	take := func() bool {
+		w := windows.get(windowID)
+		if w == nil {
+			return false
+		}
+		taken := w.takeWebview(webviewID)
+		if taken != nil {
+			taken.drop()
+		}
+		return taken != nil
+	}
 	newParent := windows.get(m.WindowID)
 	if newParent == nil || newParent.inner == nil {
-		webview.drop()
+		take()
 		return // no answer: the getter fails, where upstream panics
 	}
+	webview.clone()
+	defer webview.drop()
 	window := newParent.inner.clone()
+	webview.moving = true
 	err := c.system.Reparent(webview.WebView, window.Window)
+	webview.moving = false
 	window.drop()
+	if !take() {
+		m.Send(nil) // closed meanwhile
+		return
+	}
 	if err != nil {
 		slog.Error("failed to reparent webview", "err", err)
 		m.Send(tauriruntime.FailedToSendMessageError{})
-		webview.drop()
 		return
 	}
 	// The window could not be gone in Rust, as the store is borrowed all the time.
 	if newParent = windows.get(m.WindowID); newParent == nil || newParent.inner == nil {
-		webview.drop()
 		m.Send(tauriruntime.FailedToSendMessageError{})
 		return
 	}
-	newParent.webviews = append(newParent.webviews, webview)
+	newParent.webviews = append(newParent.webviews, webview.clone())
+	if m.cell != nil { // a message made by another package has none, and no dispatcher follows
+		m.cell.set(m.WindowID)
+	}
 	m.Send(nil)
 }
 

@@ -1,0 +1,32 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+43	windows	impl	<IconResource as From<u16>>	3e9c4e7e04f1	not-applicable	read			Rust trait impl header
+44	windows	method	<IconResource as From<u16>>::from	9dbaf645269f	missing	read			Windows icon resource loading awaits non-headless slice
+50	windows	impl	<IconResource as From<&str>>	1d75dd7a9303	not-applicable	read			Rust trait impl header
+51	windows	method	<IconResource as From<&str>>::from	f96d651fd4bf	missing	read			Windows icon resource loading awaits non-headless slice
+61	windows	fn	default_window_icon_from_app_icon_resource	2c77d145762e	missing	read			Windows LoadImageW icon resource lookup awaits non-headless slice
+96	windows	fn	read_bgra	7232ca9c67a8	missing	read			Windows GDI GetDIBits awaits non-headless slice
+139	windows	fn	resource_error	73b6a8fb5ae6	missing	read			Windows icon resource error helper awaits non-headless slice
+146	windows	fn	last_error_or	acdc21b1b3e0	missing	read			Windows GDI last-error helper awaits non-headless slice
+163	macos,windows,linux,ios,android	impl	<Image as std::fmt::Debug>	6d1aa2782a05	not-applicable	read			Rust trait impl header
+164	macos,windows,linux,ios,android	method	<Image as std::fmt::Debug>::fmt	1517c09d3b88	translated	unit		internal/port/tauri/image/mod.go#Image.String	not yet wired into runtime or independently checked
+187	macos,windows,linux,ios,android	impl	<Image as Resource>	febea2451a12	not-applicable	read			Rust trait impl header; Image implements resources.Resource
+193	macos,windows,linux,ios,android	method	Image::new_owned	3a08e5f46f88	translated	unit		internal/port/tauri/image/mod.go#NewOwned	not yet wired into runtime or independently checked
+204	macos,windows,linux,ios,android	method	Image::new	59b2764d8038	translated	unit		internal/port/tauri/image/mod.go#New	not yet wired into runtime or independently checked
+217	macos,windows,linux,ios,android	method	Image::from_bytes	c88b9e66796b	translated	unit		internal/port/tauri/image/mod.go#FromBytes	PNG (ancillary CRC ignored) and ICO (core/info/V2/V3/V4/V5 headers, palette clrUsed bounds & black fallback, 1/2/4/8/16/24/32bpp BI_RGB, 16/32bpp BI_BITFIELDS matching image 0.25.10 Bitfields::from_mask including V4/V5 12-byte skip, top-8-bit truncation, gap/zero rejection, unconditional abs(h)/2, bottom-up AND mask at all depths, (bpp, area) pick, PNG RGBA8/dim/size checks); not yet wired
+232	macos,windows,linux,ios,android	method	Image::from_path	3dea86004b91	translated	unit		internal/port/tauri/image/mod.go#FromPath	not yet wired into runtime or independently checked
+244	windows	method	Image::from_app_icon_resource	e4c460b9d97a	missing	read			Windows LoadImageW icon resource lookup awaits non-headless slice
+273	windows	method	Image::from_icon_resource	d045ac0dc0c5	missing	read			Windows LoadImageW icon resource lookup awaits non-headless slice
+365	macos,windows,linux,ios,android	method	Image::rgba	dc91b038bcac	translated	unit		internal/port/tauri/image/mod.go#Image.RGBA	not yet wired into runtime or independently checked
+370	macos,windows,linux,ios,android	method	Image::width	36bb8cd3297b	translated	unit		internal/port/tauri/image/mod.go#Image.Width	not yet wired into runtime or independently checked
+375	macos,windows,linux,ios,android	method	Image::height	cc9baf503c04	translated	unit		internal/port/tauri/image/mod.go#Image.Height	not yet wired into runtime or independently checked
+381	macos,windows,linux,ios,android	method	Image::to_owned	82ee60e26b96	translated	unit		internal/port/tauri/image/mod.go#Image.ToOwned	not yet wired into runtime or independently checked
+393	macos,windows,linux,ios,android	impl	<crate::runtime::Icon as From<Image<>>>	96eb52bdaea3	not-applicable	read			Rust trait impl header
+394	macos,windows,linux,ios,android	method	<crate::runtime::Icon as From<Image<>>>::from	45af457bffb0	not-applicable	read			runtime Icon conversion awaits runtime wiring
+408	macos,windows,linux	fn	check_rgba_size	de916afe33e1	translated	unit		internal/port/tauri/image/mod.go#CheckRGBASize	not yet wired into runtime or independently checked
+425	macos,windows,linux	impl	<muda::Icon as TryFrom<Image<>>>	24bd4f739d69	not-applicable	read			Rust trait impl header
+428	macos,windows,linux	method	<muda::Icon as TryFrom<Image<>>>::try_from	72ebf3192b58	missing	read			muda Icon conversion awaits menu wiring
+435	macos,windows,linux	impl	<tray_icon::Icon as TryFrom<Image<>>>	c72bd4300d54	not-applicable	read			Rust trait impl header
+438	macos,windows,linux	method	<tray_icon::Icon as TryFrom<Image<>>>::try_from	e9f07bf5e7e2	missing	read			tray_icon Icon conversion awaits tray wiring
+484	macos,windows,linux,ios,android	method	JsImage::into_img	adc9e0537575	translated	unit		internal/port/tauri/image/mod.go#JsImage.IntoImg	not yet wired into runtime or independently checked
+525	windows	test	tests::from_icon_resource_missing_resource_is_an_error	f721ed3a6f63	not-applicable	read			upstream Windows icon-resource unit test
+541	windows	test	tests::from_icon_resource_rejects_invalid_sizes	c1b49c72b399	not-applicable	read			upstream Windows icon-resource unit test

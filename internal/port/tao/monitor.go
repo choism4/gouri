@@ -102,7 +102,11 @@ func (m VideoMode) Equal(other VideoMode) bool {
 // Compare orders two video modes as upstream Ord::cmp does: monitor ascending,
 // then size (width, height), refresh rate, and bit depth descending.
 func (m VideoMode) Compare(other VideoMode) int {
-	if c := m.Monitor().Compare(other.Monitor()); c != 0 {
+	a := m.Monitor()
+	defer a.Close()
+	b := other.Monitor()
+	defer b.Close()
+	if c := a.Compare(b); c != 0 {
 		return c
 	}
 
@@ -179,6 +183,14 @@ func NewMonitorHandle(inner PlatformMonitorHandle) MonitorHandle {
 // Inner returns the underlying platform monitor handle.
 func (m MonitorHandle) Inner() PlatformMonitorHandle {
 	return m.inner
+}
+
+// Close releases an owned screen on platforms that retain it (UIKit).
+// Plain copies share one owner. Call on the owning thread.
+func (m MonitorHandle) Close() {
+	if owner, ok := m.inner.(interface{ Close() }); ok {
+		owner.Close()
+	}
 }
 
 // Equal reports whether m and other refer to the same monitor.

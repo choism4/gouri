@@ -152,6 +152,11 @@ type Context struct {
 	mainThreadID uint64
 	mainThread   DispatcherMainThreadContext
 
+	// Only the main thread uses these two: how many calls of the runtime are on its stack, and what is to
+	// happen once there are none.
+	calls int
+	idle  func()
+
 	pluginsMu sync.Mutex
 	plugins   []Plugin
 
@@ -291,6 +296,25 @@ func (c *Context) close() {
 		}
 		dropMessage(message)
 	}
+}
+
+func (c *Context) enter() { c.calls++ }
+
+func (c *Context) leave() {
+	c.calls--
+	if idle := c.idle; c.calls == 0 && idle != nil {
+		c.idle = nil
+		idle()
+	}
+}
+
+// whenIdle runs end once no call of the runtime is on the stack any more, which can be now.
+func (c *Context) whenIdle(end func()) {
+	if c.calls == 0 {
+		end()
+		return
+	}
+	c.idle = end
 }
 
 // releaseOnMainThread runs release on the main thread, there at once and whatever the loop does. It fails
@@ -477,6 +501,7 @@ type webviewWrapper struct {
 	label                 string
 	id                    WebviewID
 	refs                  int
+	moving                bool // a Reparent of it is under way
 	contextStore          *WebContextStore
 	webviewEventListeners eventListeners[WebviewEventHandler]
 	contextKey            webContextKey
@@ -595,6 +620,16 @@ func dropWebviews(webviews []*webviewWrapper) {
 	for _, webview := range webviews {
 		webview.drop()
 	}
+}
+
+// abandon releases a window that does not get into the store, in the order in which upstream drops the
+// locals of the function that makes it.
+func (w *windowWrapper) abandon() {
+	inner, webviews, surface := w.inner, w.webviews, w.surface
+	w.inner, w.webviews, w.surface = nil, nil, nil
+	surface.drop()
+	dropWebviews(webviews)
+	inner.drop()
 }
 
 // drop releases the fields in the order of their declaration. w must be out of the store.

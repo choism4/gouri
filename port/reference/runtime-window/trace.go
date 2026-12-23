@@ -167,13 +167,37 @@ func loadTraces(dir, runtimeName, scenario string) ([]trace, error) {
 	return out, nil
 }
 
+// ordered brings neighbouring events that have no order of their own into one: Focused, which the system or
+// the focus listener of a web view reports, comes before what a page does, and the result of a script before a
+// message of a page. Tauri itself has both orders; see the README. Any other order counts.
+func ordered(events []event) []event {
+	page := func(e event) bool {
+		return e.Name == "protocol" || e.Name == "page load" || e.Name == "title" || e.Name == "ipc"
+	}
+	focused := func(e event) bool {
+		data, _ := e.Data.(map[string]any)
+		return e.Name == "WindowEvent" && data["event"] == "Focused"
+	}
+	out := slices.Clone(events)
+	for i := range out {
+		for j := i; j > 0; j-- {
+			a, b := out[j-1], out[j]
+			if !(focused(b) && page(a) || b.Name == "result" && a.Name == "ipc") {
+				break
+			}
+			out[j-1], out[j] = b, a
+		}
+	}
+	return out
+}
+
 // lines describes a trace, each value with its step and place.
 func lines(t trace) []string {
 	var out []string
 	text := func(v any) string { data, _ := json.Marshal(v); return string(data) }
 	for i, s := range t.Steps {
 		out = append(out, fmt.Sprintf("%02d %s", i, s.Name))
-		for j, e := range s.Streams["host"] {
+		for j, e := range ordered(s.Streams["host"]) {
 			out = append(out, fmt.Sprintf("%02d %s: event %02d %s %s", i, s.Name, j, e.Name, text(e.Data)))
 		}
 		names := make([]string, 0, len(s.Facts))

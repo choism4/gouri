@@ -1,0 +1,9 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+12	macos,windows,linux,ios,android	fn	new	6bd23833cfda	translated	unit		internal/port/tauri/image/plugin.go#NewCmd	not yet wired into runtime or independently checked
+26	macos,windows,linux,ios,android	fn	from_bytes	36be12013b98	translated	unit		internal/port/tauri/image/plugin.go#FromBytesCmd	not yet wired into runtime or independently checked
+35	macos,windows,linux,ios,android	fn	from_bytes#2	0d163394d568	not-applicable	read			feature-disabled fallback; Go enables image-png and image-ico
+41	macos,windows,linux,ios,android	fn	from_path	5ede62e9836c	translated	unit		internal/port/tauri/image/plugin.go#FromPathCmd	not yet wired into runtime or independently checked
+53	macos,windows,linux,ios,android	fn	from_path#2	3e40be7de938	not-applicable	read			feature-disabled fallback; Go enables image-png and image-ico
+58	macos,windows,linux,ios,android	fn	rgba	cc438f88a678	translated	unit		internal/port/tauri/image/plugin.go#RGBACmd	not yet wired into runtime or independently checked
+71	macos,windows,linux,ios,android	fn	size	16c8d0155be3	translated	unit		internal/port/tauri/image/plugin.go#SizeCmd	not yet wired into runtime or independently checked
+81	macos,windows,linux,ios,android	fn	init	b7399ab9ca6e	missing	read			plugin IPC registration awaits runtime plugin layer

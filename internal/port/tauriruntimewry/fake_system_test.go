@@ -172,7 +172,10 @@ func (s *fakeSystem) SetActivationPolicyAtRuntime(_ tao.EventLoopWindowTarget, p
 func (s *fakeSystem) SetActivateIgnoringOtherApps(_ tao.EventLoop, ignore bool) {
 	s.add("ignore other apps %t", ignore)
 }
-func (s *fakeSystem) SetDockVisibility(_ tao.EventLoopWindowTarget, visible bool) {
+func (s *fakeSystem) SetDockVisibility(_ tao.EventLoop, visible bool) {
+	s.add("dock at launch %t", visible)
+}
+func (s *fakeSystem) SetDockVisibilityAtRuntime(_ tao.EventLoopWindowTarget, visible bool) {
 	s.add("dock %t", visible)
 }
 func (s *fakeSystem) ShowApplication(tao.EventLoopWindowTarget) { s.add("show application") }
@@ -390,9 +393,9 @@ func (i fakeID) String() string                     { return strconv.Itoa(int(i)
 
 type fakeIcons struct{ s *fakeSystem }
 
-func (f fakeIcons) IconFromRGBA(rgba []byte, _, _ uint32) (tao.PlatformIcon, tao.BadIcon) {
-	if len(rgba)%4 != 0 {
-		return nil, tao.BadIconByteCountNotDivisibleBy4{ByteCount: len(rgba)}
+func (f fakeIcons) IconFromRGBA(rgba []byte, width, height uint32) (tao.PlatformIcon, tao.BadIcon) {
+	if _, err := tao.NewRgbaIconFromRGBA(rgba, width, height); err != nil {
+		return nil, err
 	}
 	f.s.add("icon new")
 	return fakeIcon{f.s}, nil
@@ -428,6 +431,8 @@ type loopWindow struct {
 	size       dpi.PhysicalSize
 	scale      float64
 	disabled   bool
+	redraws    int
+	closes     int
 	focused    bool
 	minimized  bool
 	fullscreen *tao.Fullscreen
@@ -444,13 +449,14 @@ func (w *loopWindow) event(e tao.WindowEvent) {
 
 func (w *loopWindow) Close() {
 	w.closed = true
+	w.closes++
 	w.set("close", "")
 	w.event(tao.WindowEventDestroyed{})
 }
 
 func (w *loopWindow) Id() tao.PlatformWindowId { return fakeID(w.id) }
 func (w *loopWindow) ScaleFactor() float64     { return w.scale }
-func (w *loopWindow) RequestRedraw()           {}
+func (w *loopWindow) RequestRedraw()           { w.redraws++ }
 func (w *loopWindow) InnerPosition() (dpi.PhysicalPosition, error) {
 	return dpi.PhysicalPosition{X: 1, Y: 2}, nil
 }
@@ -638,6 +644,7 @@ type fakeWebview struct {
 	platform            *wry.PlatformSpecificWebViewAttributes
 	bounds              *wry.Rect
 	devtools, closed    bool
+	closes              int
 	gotFocus, lostFocus func()
 	fullscreenChanged   func(bool)
 }
@@ -685,5 +692,14 @@ func (v *fakeWebview) SetBounds(b wry.Rect) error {
 }
 func (v *fakeWebview) Close() error {
 	v.closed = true
+	v.closes++
 	return v.do("close", "")
+}
+
+// wantTail compares the end of the log.
+func (s *fakeSystem) wantTail(t *testing.T, want ...string) {
+	t.Helper()
+	if got := s.take(); len(got) < len(want) || !slices.Equal(got[len(got)-len(want):], want) {
+		t.Errorf("got %q, want the end %q", got, want)
+	}
 }
