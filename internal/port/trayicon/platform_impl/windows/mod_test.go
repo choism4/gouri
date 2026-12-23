@@ -627,6 +627,65 @@ func TestCloseOnAnotherThreadWithoutMessages(t *testing.T) {
 	}
 }
 
+// The window ends with its thread, and Windows sends no WM_DESTROY then. Its number may belong to another
+// window by now, which gets nothing.
+func TestCloseAfterTheThreadEnded(t *testing.T) {
+	for _, test := range []struct {
+		what  string
+		other *fakeWindow
+	}{
+		{"no window", nil},
+		{"a window of another thread", &fakeWindow{thread: 9}},
+		{"a window of another thread with the same data", &fakeWindow{thread: 9, userData: 1}},
+		{"a window of a new thread with the old number", &fakeWindow{}},
+	} {
+		t.Run(test.what, func(t *testing.T) {
+			b := newFullBench(t)
+			number := b.windows[b.hwnd].userData
+			delete(b.windows, b.hwnd)
+			b.threadEnded = true
+			if w := test.other; w != nil {
+				w.hwnd = b.hwnd
+				w.other = func(msg uint32, _ uintptr) { t.Errorf("message %d to another window", msg) }
+				w.userData *= number
+				b.windows[b.hwnd] = w
+			}
+			closeElsewhere(b)
+			b.expect("shell delete  uid flags=2 icon=0")
+			equal(t, "calls", b.take(), nil)
+			b.checkNothingLeft()
+			delete(b.windows, b.hwnd)
+		})
+	}
+}
+
+// The thread ends between the first look of Close and the message.
+func TestThreadEndsDuringClose(t *testing.T) {
+	b := newFullBench(t)
+	b.refusePost, b.refuseNotify = true, true
+	b.onPost = func() { delete(b.windows, b.hwnd); b.threadEnded = true }
+	closeElsewhere(b)
+	b.expect("shell delete  uid flags=2 icon=0")
+	b.checkNothingLeft()
+}
+
+// The icon still waits for its thread when that ends, and a new thread has its number.
+func TestWaitingIconOfAnEndedThread(t *testing.T) {
+	b := newFullBench(t)
+	b.refusePost, b.refuseNotify = true, true
+	closeElsewhere(b)
+	b.expect()
+	b.windows[b.hwnd] = &fakeWindow{hwnd: b.hwnd, other: func(msg uint32, _ uintptr) { t.Errorf("message %d to another window", msg) }}
+	b.threadEnded = true
+	b.do("tray c id=c")
+	equal(t, "deleted", strings.Count(b.log(), "shell delete"), 1)
+	equal(t, "the other window is still there", b.windows[b.hwnd] != nil, true)
+	delete(b.windows, b.hwnd)
+	b.do("drop c")
+	b.log()
+	b.checkNothingLeft()
+}
+
 // The window goes between the first look of Close and the message.
 func TestWindowDestroyedDuringCloseOnAnotherThread(t *testing.T) {
 	b := newFullBench(t)

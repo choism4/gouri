@@ -113,6 +113,8 @@ type Sys interface {
 	DestroyIcon(icon HICON) bool
 	GetInstanceHandle() HINSTANCE
 	GetCurrentThreadId() uint32
+	// GetWindowThreadProcessId returns the thread of the window, or 0 if there is no such window.
+	GetWindowThreadProcessId(hwnd HWND) uint32
 
 	// RegisterClassW registers a class with trayProc as its procedure. The rest of WNDCLASSW is zero. It
 	// fails if the class exists.

@@ -56,7 +56,7 @@ below it, with two spaces, what happens. `none` is `None`.
 | `send <a> <message> <wparam> <lparam>` | any message |
 | `cursor <x> <y>`, `hover <dx> <dy>`, `press <button>` | the real cursor and mouse; `hover` counts from the middle of the icon |
 | `on <event> <command>` | run the command inside the next event of that kind |
-| `keys <key>…` | what to do in the next menu, one each 80 ms: `down`, `enter`, `esc`, `look`, or a command in quotes |
+| `keys <key>…` | what to do in the next menu, one each 80 ms: `down`, `enter`, `esc`, `look`, `wait` (until no event came for 400 ms), or a command in quotes |
 | `shell rect <l> <t> <r> <b>`, `shell refuse [add] [modify] [delete] [rect]` | what the taskbar of the test answers |
 | `taskbar gone`, `taskbar new`, `taskbar <a>` | take it away, bring it back, send `TaskbarCreated` to the icon |
 | `restart`, `contrast <0 or 1>` | start the explorer again; high contrast |

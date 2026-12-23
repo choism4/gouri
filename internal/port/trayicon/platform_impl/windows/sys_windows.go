@@ -38,6 +38,7 @@ var (
 	procDefWindowProcW              = user32.NewProc("DefWindowProcW")
 	procDestroyWindow               = user32.NewProc("DestroyWindow")
 	procGetWindowLongPtrW           = user32.NewProc(longPtr("GetWindowLong"))
+	procGetWindowThreadProcessId    = user32.NewProc("GetWindowThreadProcessId")
 	procKillTimer                   = user32.NewProc("KillTimer")
 	procRegisterClassW              = user32.NewProc("RegisterClassW")
 	procRegisterWindowMessageA      = user32.NewProc("RegisterWindowMessageA")
@@ -86,6 +87,10 @@ func call(proc *syscall.LazyProc, args ...uintptr) uintptr {
 }
 
 func (system) GetCurrentThreadId() uint32 { return uint32(call(procGetCurrentThreadId)) }
+
+func (system) GetWindowThreadProcessId(hwnd HWND) uint32 {
+	return uint32(call(procGetWindowThreadProcessId, hwnd, 0))
+}
 
 type wndClassW struct {
 	style                              uint32

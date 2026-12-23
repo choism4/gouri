@@ -9,8 +9,10 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	menus "github.com/choism4/gouri/internal/port/muda/platform_impl/windows"
+	"github.com/choism4/gouri/internal/port/trayicon"
 )
 
 // These run on real windows, with the taskbar of the test.
@@ -47,6 +49,47 @@ func TestNativeCloseInsideAClick(t *testing.T) {
 		if log := out.String(); strings.Contains(log, "menu with") || !strings.HasSuffix(log, "  result 0\n  destroyed\n") {
 			t.Errorf("%s: %s", click, log)
 		}
+	}
+}
+
+// A window ends with its thread. Close does the rest on the thread of the caller then, and nothing is left.
+func TestNativeCloseAfterTheThreadEnded(t *testing.T) {
+	r, out := newNativeBench(t)
+	runLines(r, "icon i rgba:16x16:1")
+	icon := r.icons["i"]
+	trays := make(chan *TrayIcon)
+	go func() {
+		runtime.LockOSThread() // and not unlocked, so the thread ends with the goroutine
+		tray, err := newTrayIcon(System, trayicon.NewTrayIconId("gone"), trayicon.TrayIconAttributes{Icon: &icon})
+		if err != nil {
+			t.Error(err)
+		}
+		trays <- tray
+	}()
+	var tray *TrayIcon
+	for tray == nil { // the taskbar is of this thread
+		select {
+		case tray = <-trays:
+		default:
+			nativeRunner.pump(5)
+		}
+	}
+	for end := time.Now().Add(10 * time.Second); win32Call("IsWindow", tray.hwnd) != 0; {
+		if time.Now().After(end) {
+			t.Fatal("the window did not end with its thread")
+		}
+		nativeRunner.pump(5)
+	}
+	if tray.userData.gone.Load() {
+		t.Error("Windows sent WM_DESTROY; the comment at lost says it does not")
+	}
+	out.Reset()
+	tray.Close()
+	if log := out.String(); strings.Count(log, "shell delete") != 1 {
+		t.Error(log)
+	}
+	if n := len(given.values); n != 0 {
+		t.Errorf("%d numbers are still given", n)
 	}
 }
 

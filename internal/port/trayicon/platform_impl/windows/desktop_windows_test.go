@@ -212,6 +212,9 @@ func (d *nativeDesktop) press() {
 	if menu == 0 || win32Call("IsWindowVisible", menu) == 0 {
 		return
 	}
+	if len(d.keys) > 0 && d.keys[0] == "wait" && time.Since(d.eventAt) < 400*time.Millisecond {
+		return // the timer comes again
+	}
 	key := d.pressNext(func() string {
 		var rc RECT
 		win32Call("GetWindowRect", menu, uintptr(unsafe.Pointer(&rc)))

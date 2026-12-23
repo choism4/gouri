@@ -53,6 +53,8 @@ type fakeSys struct {
 	refuseCursor, refuseWindow, refuseIcon bool
 	onThread                               func() // in GetCurrentThreadId
 	refusePost, refuseNotify               bool
+	onPost                                 func() // in PostMessageW
+	threadEnded                            bool   // that of the icon, without WM_DESTROY
 	// reuse is the number of the next window.
 	reuse HWND
 }
@@ -62,6 +64,7 @@ type fakeWindow struct {
 	class          string
 	style, exStyle uint32
 	userData       uintptr
+	thread         uint32 // 0 for that of the test
 	filtered       []uint32
 	timer          int // when it fires next, 0 for never
 	timerEvery     int
@@ -158,8 +161,10 @@ func (s *fakeSys) DestroyIcon(handle HICON) bool {
 
 func (s *fakeSys) GetInstanceHandle() HINSTANCE { return 42 }
 
+const testThread = 7
+
 func (s *fakeSys) GetCurrentThreadId() uint32 {
-	thread := 7 + s.otherThread
+	thread := testThread + s.otherThread
 	if s.onThread != nil {
 		s.onThread()
 	}
@@ -237,8 +242,17 @@ func (s *fakeSys) window(call string, hwnd HWND) *fakeWindow {
 	return w
 }
 
+func (s *fakeSys) GetWindowThreadProcessId(hwnd HWND) uint32 {
+	if w := s.windows[hwnd]; w == nil {
+		return 0
+	} else if w.thread != 0 {
+		return w.thread
+	}
+	return testThread
+}
+
 func (s *fakeSys) GetWindowLongPtrW(hwnd HWND, index int32) uintptr {
-	if w := s.window("GetWindowLongPtrW", hwnd); w != nil && index == GWL_USERDATA {
+	if w := s.windows[hwnd]; w != nil && index == GWL_USERDATA {
 		return w.userData
 	}
 	return 0
@@ -345,6 +359,9 @@ func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc *menus.SubclassProc, id, dat
 }
 
 func (s *fakeSys) RemoveWindowSubclass(hwnd HWND, proc *menus.SubclassProc, id uintptr) bool {
+	if s.threadEnded { // the menu does not know; the window that has the number now has no such subclass
+		return false
+	}
 	w := s.window("RemoveWindowSubclass", hwnd)
 	if w == nil {
 		return false
@@ -365,6 +382,9 @@ func (s *fakeSys) DefWindowProcW(hwnd HWND, msg uint32, wparam, lparam uintptr) 
 }
 
 func (s *fakeSys) PostMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) bool {
+	if s.onPost != nil {
+		s.onPost()
+	}
 	if s.refusePost {
 		return false
 	}

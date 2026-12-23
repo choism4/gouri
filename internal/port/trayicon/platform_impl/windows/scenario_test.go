@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"github.com/choism4/gouri/internal/port/muda"
@@ -65,6 +66,7 @@ type scenarioRunner struct {
 	}
 	// keys is what to do in the next menu, one per tick of a timer.
 	keys      []string
+	eventAt   time.Time
 	noShell   bool
 	shellRect [4]int16
 	refuse    []string
@@ -186,6 +188,7 @@ func (r *scenarioRunner) pressNext(look func() string) string {
 	switch key {
 	case "look":
 		r.printf("  %s", look())
+	case "wait": // the native desktop has waited
 	case "down", "enter", "esc":
 		return key
 	default:
@@ -253,6 +256,7 @@ func rectText(rect trayicon.Rect) string {
 }
 
 func (r *scenarioRunner) event(e trayicon.TrayIconEvent) {
+	r.eventAt = time.Now()
 	kind := strings.ToLower(string(e.Kind))
 	text := kind
 	if e.Kind == trayicon.TrayIconEventClick || e.Kind == trayicon.TrayIconEventDoubleClick {
