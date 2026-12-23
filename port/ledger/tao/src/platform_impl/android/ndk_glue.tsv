@@ -9,16 +9,16 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 225	android	fn	main_window_manager	8181f502caa9	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.MainWindowManager	100% covered in android tests.
 229	android	fn	activity_window_manager	91ac6eedaf2b	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.ActivityWindowManager	83.3% covered in android tests.
 233	android	fn	window_manager	77fc57dcc7b2	missing	read			No standalone window_manager helper; callers use MainWindowManager or ActivityWindowManager.
-237	android	fn	input_queue	284f180dc1e0	missing	read			Commented out upstream; no inputQueue getter in ndk_glue.go.
-241	android	fn	content_rect	1bae883226d4	missing	read			Commented out upstream; no contentRect getter in ndk_glue.go.
+237	android	fn	input_queue	284f180dc1e0	missing	read			Live getter upstream (only writer is commented out); missing in ndk_glue.go (4d6e30b8 translates this in the Android rest).
+241	android	fn	content_rect	1bae883226d4	missing	read			Live getter upstream (only writer is commented out); missing in ndk_glue.go (4d6e30b8 translates this in the Android rest).
 245	android	fn	activity_id	e4bf39305307	missing	read			No standalone activity_id helper; ActivityID is the map key in Glue.contexts.
 253	android	fn	main_android_context	51354d31d0c2	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.MainAndroidContext	100% covered in android tests.
 257	android	fn	next_available_activity	deb82f7fa152	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.NextAvailableActivity	100% covered in android tests.
-267	android	static	PIPE	25f305c6b080	not-applicable	read			Replaced by host Native.Read/Write/Wake boundary and PipeIdent=0.
+267	android	static	PIPE	25f305c6b080	missing	read			Real pipe owned by mobile/loop_host.go; not made inapplicable by numeric PipeIdent (4d6e30b8 translates this in the Android rest).
 273	android	fn	poll_events	e654a4cc1067	missing	read			Handled by host Native.Poll/Read boundary; no poll_events function in ndk_glue.go.
 287	android	fn	take_intent_urls	d4fa2921544c	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Events.TakeIntentURLs	100% covered in android tests.
 291	android	fn	wake	2e8c750a35c6	missing	read			Delegated to host Native.Wake interface; no standalone wake function in ndk_glue.go.
-331	android	fn	onFirstActivityCreate	a62854900e9a	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnFirstActivityCreate	100% covered in android tests.
+331	android	fn	onFirstActivityCreate	a62854900e9a	missing	read			Once.Do hook alone does not perform output redirection or await looper publication (4d6e30b8 translates this in the Android rest).
 340	android	handler	onFirstActivityCreate::spawn	a969efcbb964	missing	read			Thread creation is host-owned via Hooks.First; not spawned inside ndk_glue.go.
 360	android	handler	onFirstActivityCreate::spawn#2	1e29ccf7dfde	missing	read			Thread creation is host-owned via Hooks.First; not spawned inside ndk_glue.go.
 390	android	fn	onCreate	95835f972d9e	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnCreate	94.7% covered in android tests.

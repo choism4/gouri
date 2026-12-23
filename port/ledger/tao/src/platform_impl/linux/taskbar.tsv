@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-32	linux	method	TaskbarIndicator::new	b2f05de335f1	missing	read			No internal/port/tao/platform_impl/linux/taskbar.go.
-45	linux	method	TaskbarIndicator::ensure_lib_load	62f1b2d44d1d	missing	read			No internal/port/tao/platform_impl/linux/taskbar.go.
-67	linux	method	TaskbarIndicator::ensure_entry_load	e9ef8360b40a	missing	read			No internal/port/tao/platform_impl/linux/taskbar.go.
-78	linux	method	TaskbarIndicator::is_unity_running	90d707c7defc	missing	read			No internal/port/tao/platform_impl/linux/taskbar.go.
-88	linux	method	TaskbarIndicator::update	4c60fc971d92	missing	read			No internal/port/tao/platform_impl/linux/taskbar.go.
-127	linux	method	TaskbarIndicator::update_count	6869fa19c59b	missing	read			No internal/port/tao/platform_impl/linux/taskbar.go.
+32	linux	method	TaskbarIndicator::new	b2f05de335f1	translated	unit		internal/port/tao/platform_impl/linux/taskbar.go#NewTaskbarIndicator	Not wired into the runtime or checked by another reviewer yet.
+45	linux	method	TaskbarIndicator::ensure_lib_load	62f1b2d44d1d	translated	unit		internal/port/tao/platform_impl/linux/taskbar.go#TaskbarIndicator.ensureLibLoad	Not wired into the runtime or checked by another reviewer yet; records error with library names when libunity is missing.
+67	linux	method	TaskbarIndicator::ensure_entry_load	e9ef8360b40a	translated	unit		internal/port/tao/platform_impl/linux/taskbar.go#TaskbarIndicator.ensureEntryLoad	Release the full-transfer entry on GTK Close per Unity-7.0.gir. The inspector is borrowed. Embedded NUL uses the empty ID.
+78	linux	method	TaskbarIndicator::is_unity_running	90d707c7defc	translated	unit		internal/port/tao/platform_impl/linux/taskbar.go#TaskbarIndicator.isUnityRunning	Not wired into the runtime or checked by another reviewer yet.
+88	linux	method	TaskbarIndicator::update	4c60fc971d92	divergent	unit		internal/port/tao/platform_impl/linux/taskbar.go#TaskbarIndicator.Update	Correct the upstream declarations to unity.h void setters with 32-bit gboolean.
+127	linux	method	TaskbarIndicator::update_count	6869fa19c59b	divergent	unit		internal/port/tao/platform_impl/linux/taskbar.go#TaskbarIndicator.UpdateCount	Correct the upstream declarations to unity.h void setters with 32-bit gboolean.

@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 33	android	method	JniCallError::new	8d78ce5f0ad6	missing	read			No constructor; Go constructs JniCallError struct literal directly.
 41	android	impl	<JniCallError as From<jni::errors::Error>>	466895ae1434	not-applicable	read			Rust From trait impl; Go wraps error in JniCallError.Source.
-42	android	method	<JniCallError as From<jni::errors::Error>>::from	6df2448a7d4d	not-applicable	read			Rust From trait impl; Go wraps error in JniCallError.Source.
-47	android	impl	<JniCallError as fmt::Display>	5c34f8b59623	translated	read		internal/port/tao/platform_impl/android/mod.go#JniCallError.Error	0% covered in android tests.
-48	android	method	<JniCallError as fmt::Display>::fmt	92cba79e720a	translated	read		internal/port/tao/platform_impl/android/mod.go#JniCallError.Error	0% covered in android tests.
+42	android	method	<JniCallError as From<jni::errors::Error>>::from	6df2448a7d4d	missing	read			No conversion function creating a new JniCallError with no Java exception (4d6e30b8 translates this in the Android rest).
+47	android	impl	<JniCallError as fmt::Display>	5c34f8b59623	missing	read			JniCallError.Error loses Some("") trailing ': ' that Rust formats (4d6e30b8 translates this in the Android rest).
+48	android	method	<JniCallError as fmt::Display>::fmt	92cba79e720a	missing	read			JniCallError.Error loses Some("") trailing ': ' that Rust formats (4d6e30b8 translates this in the Android rest).
 56	android	impl	<JniCallError as Error>	6a49259f5334	translated	read		internal/port/tao/platform_impl/android/mod.go#JniCallError.Unwrap	0% covered in android tests.
 57	android	method	<JniCallError as Error>::source	f2e6c9ef8e5d	translated	read		internal/port/tao/platform_impl/android/mod.go#JniCallError.Unwrap	0% covered in android tests.
 63	android	macro	jni_handle_error!	d02e93c921af	missing	read			JNI error handling macro lives at host Native/WindowEnv boundary.
 109	android	macro	jni_call_method!	7318dd47d76e	missing	read			JNI method invocation macro lives at host Native/WindowEnv boundary.
 125	android	static	CONFIG	d8250c7aaa1a	not-applicable	read			Upstream CONFIG stays default and ConfigChanged is commented out; ScaleFactor returns 1.
-134	android	impl	<OsError as std::error::Error>	25ef663803d9	translated	unit		internal/port/tao/platform_impl/android/mod.go#OsError.Unwrap	100% covered in android tests.
+134	android	impl	<OsError as std::error::Error>	25ef663803d9	translated	read		internal/port/tao/platform_impl/android/mod.go#OsError.Error	Upstream Error::source returns None; Go additionally implements Unwrap() error for errors.Is/As.
 135	android	impl	<OsError as std::fmt::Display>	a957a0608be6	translated	read		internal/port/tao/platform_impl/android/mod.go#OsError.Error	0% covered in android tests.
 136	android	method	<OsError as std::fmt::Display>::fmt	d5f7a20a3cfb	translated	read		internal/port/tao/platform_impl/android/mod.go#OsError.Error	0% covered in android tests.
 153	android	fn	poll	c4edf7ce3e93	translated	unit		internal/port/tao/platform_impl/android/mod.go#poll	100% covered in android tests.
