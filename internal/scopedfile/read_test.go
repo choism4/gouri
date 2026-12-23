@@ -8,7 +8,11 @@ import (
 )
 
 func TestReadFileComplete(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "data.bin")
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "data.bin")
 	want := bytes.Repeat([]byte{0, 1, 2, 0xff, 0x80}, 2049)
 	if err := os.WriteFile(path, want, 0600); err != nil {
 		t.Fatal(err)

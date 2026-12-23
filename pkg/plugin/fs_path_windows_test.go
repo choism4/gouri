@@ -90,11 +90,16 @@ func TestWindowsJunctionScope(t *testing.T) {
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("mklink: %v %s", err, output)
 	}
+	// The temporary folder can have a short name (RUNNER~1); results have the long one.
+	long, err := resolvePathWithSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	p := NewFSPlugin()
 	allow := filepath.Join(root, "**")
 	for _, path := range []string{link, filepath.Join(link, "note")} {
 		got, err := p.resolveAndValidatePath(scopeContext(allow, ""), path, nil)
-		if err != nil || !isPathWithinRoot(got, dir) {
+		if err != nil || !isPathWithinRoot(got, long) {
 			t.Fatalf("junction path %q %v", got, err)
 		}
 		if _, err := p.resolveAndValidatePath(scopeContext(allow, filepath.Join(dir, "**")), path, nil); err == nil {
