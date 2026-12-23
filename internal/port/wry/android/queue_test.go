@@ -182,6 +182,7 @@ func TestQueueModel(t *testing.T) {
 				}
 			}
 			for i := range 500 {
+				checkInvariants(t, p, h)
 				if v == nil {
 					setup()
 					continue
@@ -253,9 +254,11 @@ func TestRustFIFO(t *testing.T) {
 			for i := 0; i < 8; i++ {
 				if i == rotate {
 					must(t, p.Destroy(1, "", true))
+					checkInvariants(t, p, nil)
 				}
 				if i == rebuild {
 					must(t, p.AndroidSetup(f, 201))
+					checkInvariants(t, p, nil)
 					want = append(want, 0)
 					want = append(want, held...)
 				}
@@ -269,8 +272,10 @@ func TestRustFIFO(t *testing.T) {
 					want = append(want, i+1)
 				}
 				must(t, v.Handle().(JniHandle).Exec(func(Context) { got = append(got, i+1) }))
+				checkInvariants(t, p, nil)
 				if i >= rotate && rng.IntN(4) == 0 {
 					must(t, p.Recv())
+					checkInvariants(t, p, nil)
 				}
 			}
 			must(t, p.Recv())
@@ -325,9 +330,11 @@ func TestParkedCapacityAndAdmissionDeadline(t *testing.T) {
 		t.Fatal("blocked on parked capacity")
 	}
 	f.ui = true
-	for range 8 {
+	// Saturate ordinary capacity while leaving B one unused view slot.
+	for range 7 {
 		must(t, b.Reload())
 	}
+	must(t, p.Dispatch(func(Context) { f.mark("dispatch") }))
 	p.timeout = 5 * time.Millisecond
 	f.ui = false
 	go func() { _, err := b.URL(); full <- err }()
@@ -342,12 +349,110 @@ func TestParkedCapacityAndAdmissionDeadline(t *testing.T) {
 	f.ui = true
 	f.trace = nil
 	must(t, p.Recv())
-	if len(f.trace) != 8 {
+	if len(f.trace) != 8 || f.trace[7] != "dispatch" {
 		t.Fatal("healthy view blocked", f.trace)
 	}
 	must(t, p.AndroidSetup(f, 201))
 	must(t, p.Recv())
 	if !slices.Equal(f.trace[len(f.trace)-8:], []string{"reload", "reload", "reload", "reload", "reload", "reload", "reload", "reload"}) {
 		t.Fatal(f.trace)
+	}
+}
+
+// Recount from queued commands, independently of the admission counters.
+// Between model steps there is no active drain, so an eligible send needs
+// an actual unread byte. During a callback its own slot is still charged.
+func checkInvariants(t *testing.T, p *MainPipe, h *oneByte) {
+	t.Helper()
+	n := map[*InnerWebView]int{}
+	for _, m := range p.queue {
+		if m.view != nil && m.kind != create && m.kind != remove {
+			n[m.view]++
+		}
+		r := p.proxies[m.id]
+		waiting := r != nil && (r.rotating || r.rebuilding) && !r.retiring && m.view != nil && !m.view.closed && (r.view == m.view || r.pending == m.view) && m.kind != remove && m.owner == nil
+		if !waiting && (!p.awake || (h != nil && !h.full && p.drains == 0)) {
+			t.Fatalf("no wake for %s", m.kind)
+		}
+	}
+	for v, count := range n {
+		if count > 8 || v.unfinished > 8 || v.unfinished < count || (p.drains == 0 && count != v.unfinished) {
+			t.Fatal("inconsistent budget", count, v.unfinished)
+		}
+	}
+}
+func TestGeneralDispatchInGap(t *testing.T) {
+	for _, withView := range []bool{true, false} {
+		f, p := newFake(t)
+		if withView {
+			f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+		} else {
+			must(t, p.AndroidSetup(f, 101))
+		}
+		h := &oneByte{fake: f}
+		p.host = h
+		must(t, p.Destroy(1, "", true))
+		checkInvariants(t, p, h)
+		ran := 0
+		must(t, p.Dispatch(func(c Context) {
+			ran++
+			if c.Activity != 0 || c.WebView != 0 {
+				t.Error(c)
+			}
+		}))
+		checkInvariants(t, p, h)
+		h.full = false
+		must(t, p.Recv())
+		checkInvariants(t, p, h)
+		if ran != 1 {
+			t.Fatal("general dispatch parked")
+		}
+		must(t, p.AndroidSetup(f, 201))
+		checkInvariants(t, p, h)
+		if h.full {
+			h.full = false
+			must(t, p.Recv())
+		}
+		f.empty(t, p, 1)
+	}
+}
+func TestRotationCallbackBudget(t *testing.T) {
+	f, p := newFake(t)
+	v := f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+	h := &oneByte{fake: f}
+	p.host = h
+	handle := v.Handle().(JniHandle)
+	var send func(Context)
+	calls := 0
+	send = func(Context) {
+		calls++
+		for range 8 {
+			err := handle.Exec(send)
+			if err != nil && !errors.Is(err, ErrQueueFull) {
+				t.Fatal(err)
+			}
+			checkInvariants(t, p, h)
+		}
+		if v.unfinished != 8 {
+			t.Fatal("executing message must count", v.unfinished)
+		}
+		must(t, p.Destroy(1, "", true))
+		checkInvariants(t, p, h)
+	}
+	must(t, handle.Exec(send))
+	for i := 1; i <= 40; i++ {
+		checkInvariants(t, p, h)
+		h.full = false
+		must(t, p.Recv())
+		checkInvariants(t, p, h)
+		if calls != i || len(p.queue) != 7 {
+			t.Fatal(i, calls, len(p.queue))
+		}
+		must(t, p.AndroidSetup(f, Ref(101+100*i)))
+		checkInvariants(t, p, h)
+	}
+	p.Shutdown(f)
+	if v.unfinished != 0 {
+		t.Fatal(v.unfinished)
 	}
 }

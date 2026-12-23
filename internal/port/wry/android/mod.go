@@ -73,13 +73,14 @@ func (p *MainPipe) AndroidSetup(e Env, activity Ref) error {
 }
 
 type InnerWebView struct {
-	closed   bool // protected by pipe.mu
-	pipe     *MainPipe
-	activity ActivityID
-	id       string
-	attrs    wry.WebViewAttributes
-	platform wry.PlatformSpecificWebViewAttributes
-	origin   string
+	unfinished int  // ordinary work, including the executing callback, under pipe.mu
+	closed     bool // protected by pipe.mu
+	pipe       *MainPipe
+	activity   ActivityID
+	id         string
+	attrs      wry.WebViewAttributes
+	platform   wry.PlatformSpecificWebViewAttributes
+	origin     string
 }
 
 // WindowHandle borrows a local manager from the frame opened by New.
@@ -348,6 +349,11 @@ func (p *MainPipe) Shutdown(e Env) {
 	clear(p.evals)
 	for _, r := range live {
 		p.cancelLocked(r)
+	}
+	for _, m := range p.queue {
+		if m.charged() {
+			m.view.unfinished--
+		}
 	}
 	p.queue = nil
 	p.normal = 0

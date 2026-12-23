@@ -240,6 +240,9 @@ func (p *MainPipe) enqueueLocked(m message) error {
 		return err
 	}
 	p.queue = append(p.queue, m)
+	if m.charged() {
+		m.view.unfinished++
+	}
 	if !m.lifecycle() && !m.parked {
 		p.normal++
 	}
@@ -261,15 +264,16 @@ func (p *MainPipe) parkLocked(id ActivityID, r *proxy) {
 	}
 	p.notifyLocked()
 }
+func (m message) charged() bool { return m.view != nil && !m.lifecycle() }
+
 func (m message) waits(r *proxy) bool {
 	if r == nil || r.retiring || (!r.rotating && !r.rebuilding) || m.kind == destroy || m.kind == remove {
 		return false
 	}
-	if m.owner != nil {
+	// General dispatch has no view. Rebuild and receiver-specific
+	// callbacks already identify a physical activity.
+	if m.owner != nil || m.view == nil {
 		return false
-	} // rebuild or work scoped to an exact receiver
-	if m.view == nil {
-		return m.kind == jni
 	}
 	return !m.view.closed && (m.view == r.view || m.view == r.pending)
 }
@@ -301,16 +305,10 @@ func (p *MainPipe) admit(m message, timeout <-chan time.Time) error {
 		if m.view != nil && (m.view.closed || r == nil || r.retiring || (r.view != m.view && r.pending != m.view) || (r.pending != nil && r.pending != m.view)) {
 			return ErrGone
 		}
+		if m.charged() && m.view.unfinished >= 8 {
+			return ErrQueueFull
+		}
 		if m.waits(r) {
-			count := 0
-			for _, queued := range p.queue {
-				if queued.parked && queued.id == m.id {
-					count++
-				}
-			}
-			if count >= 8 {
-				return ErrQueueFull
-			}
 			m.parked = true
 			return p.enqueueLocked(m)
 		}
@@ -373,6 +371,11 @@ func (p *MainPipe) Recv() error {
 			reply, err = p.handle(e, m)
 			return err
 		})
+		if m.charged() {
+			p.mu.Lock()
+			m.view.unfinished--
+			p.mu.Unlock()
+		}
 		if m.reply != nil {
 			m.reply <- result{reply, err}
 		}
@@ -431,6 +434,11 @@ func (p *MainPipe) handle(e Env, m message) (Value, error) {
 			}
 		}
 		return Value{}, nil
+	}
+	// General dispatch is process work. Keep it eligible without
+	// exposing a stale context during a gap or a terminal teardown.
+	if m.kind == jni && m.view == nil && m.owner == nil && r != nil && (r.rotating || r.rebuilding || r.retiring) {
+		r = nil
 	}
 	// A worker may have queued a call just before setup enqueued the
 	// replacement. Never pair the incoming activity with the outgoing view.
