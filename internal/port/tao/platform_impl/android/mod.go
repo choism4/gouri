@@ -10,6 +10,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"log"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,13 +20,97 @@ import (
 	"github.com/choism4/gouri/internal/port/tao"
 )
 
+// JNI is scoped to a single thread and local reference frame. The adapter
+// returns the JNI value in its exact Go type (Ref for objects, int32 for I).
+// A caller retaining a reference beyond the frame must first make it global.
+type JNI interface {
+	ExceptionCheck() (bool, error)
+	ExceptionOccurred() (Ref, error)
+	ExceptionClear() error
+	CallMethod(Ref, string, string, ...any) (any, error)
+	NewString(string) (Ref, error)
+	GetString(Ref) (string, error)
+}
+
+func NewJniCallError(source error, message *string) JniCallError {
+	e := JniCallError{Source: source}
+	if message != nil {
+		e.JavaException = *message
+		e.HasJavaException = true
+	}
+	return e
+}
+
+func JniCallErrorFrom(source error) JniCallError {
+	return NewJniCallError(source, nil)
+}
+
+// Do not recursively inspect exceptions while reading Throwable.toString.
+func pendingException(env JNI) (*string, error) {
+	pending, err := env.ExceptionCheck()
+	if err != nil || !pending {
+		return nil, err
+	}
+	obj, err := env.ExceptionOccurred()
+	if err != nil {
+		return nil, err
+	}
+	if err = env.ExceptionClear(); err != nil {
+		return nil, err
+	}
+	s, err := callMethod[Ref](env, obj, "toString", "()Ljava/lang/String;")
+	if err != nil {
+		return nil, err
+	}
+	message, err := env.GetString(s)
+	return &message, err
+}
+
+func handleJNIError(env JNI, source error) JniCallError {
+	_, file, line, _ := runtime.Caller(2)
+	message, err := pendingException(env)
+	switch {
+	case err != nil:
+		text := fmt.Sprintf("failed to read Java exception: %v", err)
+		message = &text
+		log.Printf("tao: JNI call failed at %s:%d: %v; %s", file, line, source, text)
+	case message != nil:
+		log.Printf("tao: JNI call failed at %s:%d with Java exception: %s", file, line, *message)
+	default:
+		log.Printf("tao: JNI call failed at %s:%d: %v", file, line, source)
+	}
+	return NewJniCallError(source, message)
+}
+
+func callMethod[T any](env JNI, obj Ref, method, sig string, args ...any) (T, error) {
+	var zero T
+	raw, err := env.CallMethod(obj, method, sig, args...)
+	if err != nil {
+		return zero, err
+	}
+	v, ok := raw.(T)
+	if !ok {
+		return zero, fmt.Errorf("JNI %s%s returned %T, expected %T", method, sig, raw, zero)
+	}
+	return v, nil
+}
+
+func JNICallMethod[T any](env JNI, obj Ref, method, sig string, args ...any) (T, error) {
+	v, err := callMethod[T](env, obj, method, sig, args...)
+	if err != nil {
+		return v, handleJNIError(env, err)
+	}
+	return v, nil
+}
+
 type JniCallError struct {
-	Source        error
-	JavaException string
+	Source           error
+	JavaException    string
+	HasJavaException bool // Some("") is different from None.
 }
 
 func (e JniCallError) Error() string {
-	if e.JavaException != "" {
+	if e.HasJavaException || e.JavaException != "" {
 		return fmt.Sprintf("%v: %s", e.Source, e.JavaException)
 	}
 	return e.Source.Error()
@@ -531,7 +617,7 @@ func (w *Window) RawWindowHandleRWH06(e Env) (Ref, error) {
 	return e.Local(c.manager)
 }
 func (*Window) Config() Configuration  { return Configuration{} }
-func (*Window) ContentRect() Rect      { return Rect{} }
+func (*Window) ContentRect() Rect      { return ContentRect() }
 func (w *Window) ActivityName() string { return w.name }
 func (*Window) Theme() tao.Theme       { return tao.ThemeLight }
 

@@ -32,7 +32,7 @@ type RawXEvent struct {
 }
 
 // XInputDeviceSys abstracts the Xlib + XInput2 calls used by device.rs.
-// This package has no XInput device transport yet. Callers must supply one
+// The native XInput adapter in sources_linux.go supplies a transport
 // that keeps the native event through filtering and cookie release. RawXEvent
 // alone cannot be passed to XFilterEvent or XGetEventData.
 type XInputDeviceSys interface {

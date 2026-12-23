@@ -1,0 +1,113 @@
+[
+  {
+    "case": "close",
+    "trace": [
+      "a:init",
+      "b:init",
+      "a:window:main",
+      "b:window:main",
+      "a:view:main",
+      "b:view:main",
+      "setup:1",
+      "a:ready",
+      "b:ready",
+      "ready",
+      "a:close",
+      "b:close",
+      "close",
+      "a:request",
+      "b:request",
+      "request",
+      "a:exit",
+      "b:exit",
+      "exit",
+      "code:0"
+    ]
+  },
+  {
+    "case": "replace",
+    "trace": [
+      "b:init",
+      "a:init",
+      "b:window:main",
+      "a:window:main",
+      "b:view:main",
+      "a:view:main",
+      "url:https://example.org/b?x=1#",
+      "setup:1",
+      "b:ready",
+      "a:ready",
+      "ready",
+      "b:close",
+      "a:close",
+      "close",
+      "b:request",
+      "a:request",
+      "request",
+      "b:exit",
+      "a:exit",
+      "exit",
+      "code:0"
+    ]
+  },
+  {
+    "case": "dynamic",
+    "trace": [
+      "a:init",
+      "b:init",
+      "a:init",
+      "a:drop",
+      "b:drop",
+      "a:window:main",
+      "a:view:main",
+      "url:https://example.org/c%20d",
+      "setup:1",
+      "a:ready",
+      "ready",
+      "a:close",
+      "close",
+      "a:request",
+      "request",
+      "a:exit",
+      "exit",
+      "code:0"
+    ]
+  },
+  {
+    "case": "failure",
+    "trace": [
+      "a:init",
+      "b:init",
+      "bad:init",
+      "failed"
+    ]
+  },
+  {
+    "case": "veto",
+    "trace": [
+      "a:init",
+      "b:init",
+      "a:window:main",
+      "b:window:main",
+      "a:view:main",
+      "b:view:main",
+      "setup:1",
+      "a:ready",
+      "b:ready",
+      "ready",
+      "a:close",
+      "b:close",
+      "close",
+      "a:close",
+      "b:close",
+      "close",
+      "a:request",
+      "b:request",
+      "request",
+      "a:exit",
+      "b:exit",
+      "exit",
+      "code:0"
+    ]
+  }
+]
