@@ -16,6 +16,7 @@ import (
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 var (
@@ -67,12 +68,12 @@ func fileDataObject(t *testing.T, h *e2eApp, path string) uintptr {
 	var failure string
 	h.onMain(func() {
 		var item uintptr
-		hr, _, _ := e2eSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(utf16Ptr(path))), 0, uintptr(unsafe.Pointer(&e2eIIDShellItem)), uintptr(unsafe.Pointer(&item)))
+		hr, _, _ := e2eSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(syswin32.UTF16Ptr(path))), 0, uintptr(unsafe.Pointer(&e2eIIDShellItem)), uintptr(unsafe.Pointer(&item)))
 		if !SucceededHRESULT(hr) || item == 0 {
 			failure = fmt.Sprintf("SHCreateItemFromParsingName: HRESULT 0x%08x", uint32(hr))
 			return
 		}
-		defer comRelease(ptrFromUintptr(item))
+		defer syswin32.ComRelease(syswin32.PtrFromUintptr(item))
 		if hr := dropComCall(item, 3, 0, uintptr(unsafe.Pointer(&e2eBHIDDataObj)), uintptr(unsafe.Pointer(&e2eIIDDataObject)), uintptr(unsafe.Pointer(&obj))); !SucceededHRESULT(hr) || obj == 0 {
 			obj = 0
 			failure = fmt.Sprintf("IShellItem::BindToHandler(BHID_DataObject): HRESULT 0x%08x", uint32(hr))
@@ -82,7 +83,7 @@ func fileDataObject(t *testing.T, h *e2eApp, path string) uintptr {
 		t.Fatal(failure)
 	}
 	// Registered after startE2EApp's cleanup, so it runs first, while the loop is up.
-	t.Cleanup(func() { h.onMain(func() { comRelease(ptrFromUintptr(obj)) }) })
+	t.Cleanup(func() { h.onMain(func() { syswin32.ComRelease(syswin32.PtrFromUintptr(obj)) }) })
 	return obj
 }
 
@@ -111,8 +112,8 @@ func documentTitleE2E(h *e2eApp, w *Window) string {
 			return
 		}
 		var raw *uint16
-		if hr, _, _ := comSyscall(wv.Vtbl.GetDocumentTitle, uintptr(unsafe.Pointer(wv)), uintptr(unsafe.Pointer(&raw))); SucceededHRESULT(hr) {
-			title = takeCOMString(raw)
+		if hr, _, _ := syswin32.ComSyscall(wv.Vtbl.GetDocumentTitle, uintptr(unsafe.Pointer(wv)), uintptr(unsafe.Pointer(&raw))); SucceededHRESULT(hr) {
+			title = syswin32.TakeCOMString(raw)
 		}
 	})
 	return title
@@ -223,12 +224,12 @@ func allowExternalDrop(t *testing.T, h *e2eApp, w *Window) int32 {
 		ctrl := w.controller
 		w.mu.Unlock()
 		var c4 uintptr
-		hr, _, _ := comSyscall(ctrl.Vtbl.QueryInterface, uintptr(unsafe.Pointer(ctrl)), uintptr(unsafe.Pointer(&iidController4)), uintptr(unsafe.Pointer(&c4)))
+		hr, _, _ := syswin32.ComSyscall(ctrl.Vtbl.QueryInterface, uintptr(unsafe.Pointer(ctrl)), uintptr(unsafe.Pointer(&iidController4)), uintptr(unsafe.Pointer(&c4)))
 		if !SucceededHRESULT(hr) || c4 == 0 {
 			t.Errorf("QueryInterface(Controller4): HRESULT 0x%08x", uint32(hr))
 			return
 		}
-		defer comRelease(ptrFromUintptr(c4))
+		defer syswin32.ComRelease(syswin32.PtrFromUintptr(c4))
 		if hr := dropComCall(c4, slotController4GetAllowExternalDrop, uintptr(unsafe.Pointer(&allow))); !SucceededHRESULT(hr) {
 			t.Errorf("get_AllowExternalDrop: HRESULT 0x%08x", uint32(hr))
 		}

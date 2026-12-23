@@ -1,0 +1,38 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+16	macos,windows,linux	impl	<Submenu as super::ContextMenu>	79d3704327e4	unreviewed				
+18	windows	method	<Submenu as super::ContextMenu>::hpopupmenu	f3e90c356730	unreviewed				
+22	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup	2763eea6c645	unreviewed				
+26	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup_at	97253ebe8b7a	unreviewed				
+35	macos,windows,linux	impl	<Submenu as ContextMenuBase>	43f80b8d6a12	unreviewed				
+36	macos,windows,linux	method	<Submenu as ContextMenuBase>::popup_inner	d0ebc7be4539	unreviewed				
+76	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context	6fda393825b8	unreviewed				
+80	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context_owned	524a42e6b6d1	unreviewed				
+87	macos,windows,linux	method	Submenu::new	ddd11dfd443f	unreviewed				
+106	macos,windows,linux	method	Submenu::new_with_icon	3a9c0d0b840d	unreviewed				
+130	macos,windows,linux	method	Submenu::new_with_native_icon	c45c7d4dc25f	unreviewed				
+150	macos,windows,linux	method	Submenu::with_id	931ac1aaaa2e	unreviewed				
+171	macos,windows,linux	method	Submenu::with_id_and_icon	57c7c70b8535	unreviewed				
+197	macos,windows,linux	method	Submenu::with_id_and_native_icon	7487425a9664	unreviewed				
+219	macos,windows,linux	method	Submenu::with_items	3a996d2483f1	unreviewed				
+232	macos,windows,linux	method	Submenu::with_id_and_items	ebbd344f53cf	unreviewed				
+244	macos,windows,linux	method	Submenu::inner	82ba325d47d3	unreviewed				
+249	macos,windows,linux	method	Submenu::app_handle	c7d94369e282	unreviewed				
+254	macos,windows,linux	method	Submenu::id	278e3a2a24a7	unreviewed				
+259	macos,windows,linux	method	Submenu::append	ea2dbd9d1ca4	unreviewed				
+270	macos,windows,linux	method	Submenu::append_items	520578a8a93d	unreviewed				
+279	macos,windows,linux	method	Submenu::prepend	dab4c5f1de0a	unreviewed				
+290	macos,windows,linux	method	Submenu::prepend_items	365501a8f4fe	unreviewed				
+295	macos,windows,linux	method	Submenu::insert	2b1b845e4591	unreviewed				
+308	macos,windows,linux	method	Submenu::insert_items	cdb84001ec43	unreviewed				
+317	macos,windows,linux	method	Submenu::remove	59ef3911bba2	unreviewed				
+333	macos,windows,linux	method	Submenu::remove_at	84d301c120b2	unreviewed				
+341	macos,windows,linux	method	Submenu::get	8984eef53b9c	unreviewed				
+357	macos,windows,linux	method	Submenu::items	56ccf7595df8	unreviewed				
+362	macos,windows,linux	method	Submenu::text	d1640af42f30	unreviewed				
+369	macos,windows,linux	method	Submenu::set_text	e583c9a97fb9	unreviewed				
+375	macos,windows,linux	method	Submenu::is_enabled	a4343f6b4caf	unreviewed				
+380	macos,windows,linux	method	Submenu::set_enabled	9fe156ebbd5a	unreviewed				
+389	macos	method	Submenu::set_as_windows_menu_for_nsapp	45207fc5c42b	unreviewed				
+403	macos	method	Submenu::set_as_help_menu_for_nsapp	41a218828998	unreviewed				
+411	macos,windows,linux	method	Submenu::set_icon	9c90681df161	unreviewed				
+424	macos,windows,linux	method	Submenu::set_native_icon	b5abd96567ae	unreviewed				

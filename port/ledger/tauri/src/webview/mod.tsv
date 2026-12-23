@@ -1,0 +1,146 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+118	macos,windows,linux,ios,android	method	PageLoadPayload::url	1b2e4f9a9269	unreviewed				
+123	macos,windows,linux,ios,android	method	PageLoadPayload::event	cdd36f4aa78e	unreviewed				
+177	linux	method	PlatformWebview::inner	cb4a91cd0482	unreviewed				
+184	windows	method	PlatformWebview::controller	ef05b90e4857	unreviewed				
+193	windows	method	PlatformWebview::environment	ff2fd5a9ddd2	unreviewed				
+204	macos,ios	method	PlatformWebview::inner#2	b8e514880bcf	unreviewed				
+213	macos,ios	method	PlatformWebview::controller#2	a4a63e339279	unreviewed				
+222	macos	method	PlatformWebview::ns_window	4dc30fd04d2f	unreviewed				
+231	ios	method	PlatformWebview::view_controller	3ff93ebac073	unreviewed				
+237	android	method	PlatformWebview::jni_handle	64b181df4206	unreviewed				
+261	macos,windows,linux,ios,android	macro	unstable_struct!	2ac115e22836	unreviewed				
+353	macos,windows,linux,ios,android	method	WebviewBuilder::new	7cea2ebb729c	unreviewed				
+395	macos,windows,linux,ios,android	method	WebviewBuilder::from_config	52a7514dd51e	unreviewed				
+494	macos,windows,linux,ios,android	method	WebviewBuilder::on_web_resource_request	60177a92a895	unreviewed				
+535	macos,windows,linux,ios,android	method	WebviewBuilder::on_navigation	61ccbbb1c6f3	unreviewed				
+592	macos,windows,linux,ios,android	method	WebviewBuilder::on_new_window	1c5c216a2cf1	unreviewed				
+601	macos,windows,linux,ios,android	method	WebviewBuilder::on_document_title_changed	8e1aa4c15104	unreviewed				
+650	macos,windows,linux,ios,android	method	WebviewBuilder::on_download	a53926fc7c0b	unreviewed				
+695	macos,windows,linux,ios,android	method	WebviewBuilder::on_page_load	e2c1f737fe3b	unreviewed				
+749	macos,windows,linux,ios,android	method	WebviewBuilder::on_permission_request	c3070875b6d5	unreviewed				
+759	macos,windows,linux,ios,android	method	WebviewBuilder::into_pending_webview	841f54a13500	unreviewed				
+767	macos,windows,linux,ios,android	handler	WebviewBuilder::into_pending_webview::Box::new	e5dcf1bd13a1	unreviewed				
+795	macos,windows,linux,ios,android	handler	WebviewBuilder::into_pending_webview::Box::new#2	fff62e7b0da6	unreviewed				
+806	macos,windows,linux,ios,android	handler	WebviewBuilder::into_pending_webview::Arc::new	006f949b614a	unreviewed				
+811	macos,windows,linux,ios,android	branch	WebviewBuilder::into_pending_webview::on DownloadEvent::Requested	84319759ff88	unreviewed				
+814	macos,windows,linux,ios,android	branch	WebviewBuilder::into_pending_webview::on DownloadEvent::Finished	74bd5fc87910	unreviewed				
+829	macos,windows,linux,ios,android	handler	WebviewBuilder::into_pending_webview::Box::new#3	c48176d45e73	unreviewed				
+840	macos,windows,linux,ios,android	handler	WebviewBuilder::into_pending_webview::Some	94e150848419	unreviewed				
+857	macos,windows,linux	method	WebviewBuilder::build	88a4e109a6a3	unreviewed				
+889	macos,windows,linux,ios,android	method	WebviewBuilder::accept_first_mouse	de64868a4fc4	unreviewed				
+943	macos,windows,linux,ios,android	method	WebviewBuilder::initialization_script	d24757c7cb70	unreviewed				
+1002	macos,windows,linux,ios,android	method	WebviewBuilder::initialization_script_for_all_frames	69d092eddec7	unreviewed				
+1015	macos,windows,linux,ios,android	method	WebviewBuilder::user_agent	de21ad1de1f8	unreviewed				
+1033	macos,windows,linux,ios,android	method	WebviewBuilder::additional_browser_args	6feec84afd84	unreviewed				
+1040	macos,windows,linux,ios,android	method	WebviewBuilder::data_directory	68441c5c23bf	unreviewed				
+1052	macos,windows,linux,ios,android	method	WebviewBuilder::disable_drag_drop_handler	4b51387d00d5	unreviewed				
+1062	macos,windows,linux,ios,android	method	WebviewBuilder::enable_clipboard_access	50aac7099cd1	unreviewed				
+1076	macos,windows,linux,ios,android	method	WebviewBuilder::incognito	b33c7fe9f132	unreviewed				
+1089	macos,windows,linux,ios,android	method	WebviewBuilder::proxy_url	2457ad105874	unreviewed				
+1096	macos,windows,linux,ios,android	method	WebviewBuilder::transparent	896433eec509	unreviewed				
+1103	macos,windows,linux,ios,android	method	WebviewBuilder::focused	8ae9dde702ba	unreviewed				
+1110	macos,windows,linux,ios,android	method	WebviewBuilder::auto_resize	7b52fef8e648	unreviewed				
+1125	macos,windows,linux,ios,android	method	WebviewBuilder::zoom_hotkeys_enabled	93218d70400c	unreviewed				
+1137	macos,windows,linux,ios,android	method	WebviewBuilder::browser_extensions_enabled	80a419d9ef6e	unreviewed				
+1149	macos,windows,linux,ios,android	method	WebviewBuilder::extensions_path	08fd15917611	unreviewed				
+1162	macos,windows,linux,ios,android	method	WebviewBuilder::data_store_identifier	22a7dd5c958d	unreviewed				
+1177	macos,windows,linux,ios,android	method	WebviewBuilder::use_https_scheme	b2f27cde76eb	unreviewed				
+1192	macos,windows,linux,ios,android	method	WebviewBuilder::devtools	fa11dae2ef8c	unreviewed				
+1205	macos,windows,linux,ios,android	method	WebviewBuilder::background_color	acf21b38ad35	unreviewed				
+1225	macos,windows,linux,ios,android	method	WebviewBuilder::background_throttling	f527a63aec98	unreviewed				
+1232	macos,windows,linux,ios,android	method	WebviewBuilder::disable_javascript	aed03d813a7c	unreviewed				
+1251	macos,windows,linux,ios,android	method	WebviewBuilder::scroll_bar_style	b37238938b58	unreviewed				
+1274	macos,windows,linux,ios,android	method	WebviewBuilder::general_autofill_enabled	7a64e082fc42	unreviewed				
+1290	macos	method	WebviewBuilder::allow_link_preview	4fa7eaa16078	unreviewed				
+1346	macos,windows,linux,ios,android	method	WebviewBuilder::limit_navigations_to_app_bound_domains	4880f792c1d9	unreviewed				
+1365	ios	method	WebviewBuilder::with_input_accessory_view_builder	f7904ab9472b	unreviewed				
+1386	windows	method	WebviewBuilder::with_environment	5b2083f481c7	unreviewed				
+1406	linux	method	WebviewBuilder::with_related_view	3fc0c03901b9	unreviewed				
+1414	macos	method	WebviewBuilder::with_webview_configuration	f546df556350	unreviewed				
+1439	macos,windows,linux,ios,android	impl	<Webview as std::fmt::Debug>	95716bd7c434	unreviewed				
+1440	macos,windows,linux,ios,android	method	<Webview as std::fmt::Debug>::fmt	346b12cffc35	unreviewed				
+1449	macos,windows,linux,ios,android	impl	<Webview as Clone>	0a3c2b4667bb	unreviewed				
+1450	macos,windows,linux,ios,android	method	<Webview as Clone>::clone	93f88dfbb765	unreviewed				
+1462	macos,windows,linux,ios,android	impl	<Webview as Hash>	c60f121765b7	unreviewed				
+1464	macos,windows,linux,ios,android	method	<Webview as Hash>::hash	e0e4a8f518f0	unreviewed				
+1469	macos,windows,linux,ios,android	impl	<Webview as Eq>	3b190c873b65	unreviewed				
+1470	macos,windows,linux,ios,android	impl	<Webview as PartialEq>	c096f3204cdd	unreviewed				
+1472	macos,windows,linux,ios,android	method	<Webview as PartialEq>::eq	793a55728254	unreviewed				
+1482	macos,windows,linux,ios,android	method	Webview::is_registered	683bde365d3c	unreviewed				
+1491	macos,windows,linux,ios,android	method	Webview::new	6c03e6c6c0db	unreviewed				
+1511	macos,windows,linux,ios,android	method	Webview::builder	347266e039f1	unreviewed				
+1516	macos,windows,linux,ios,android	method	Webview::run_on_main_thread	a4d8a8af7379	unreviewed				
+1525	macos,windows,linux,ios,android	method	Webview::label	d80a48ccbea4	unreviewed				
+1530	macos,windows,linux,ios,android	method	Webview::use_https_scheme	7d834db6ca8a	unreviewed				
+1535	macos,windows,linux,ios,android	method	Webview::on_webview_event	a57c447d6f48	unreviewed				
+1539	macos,windows,linux,ios,android	handler	Webview::on_webview_event::on_webview_event	d999b7f86acb	unreviewed				
+1580	macos,windows,linux,ios,android	method	Webview::resolve_command_scope	bae1fb464845	unreviewed				
+1626	macos,windows,linux	method	Webview::print	620fd406d19a	unreviewed				
+1638	macos,windows,linux	method	Webview::cursor_position	0590c0a74cf8	unreviewed				
+1643	macos,windows,linux	method	Webview::close	c75cf6141d45	unreviewed				
+1650	macos,windows,linux	method	Webview::set_bounds	21c9edcdede4	unreviewed				
+1659	macos,windows,linux	method	Webview::set_size	0c3a60249142	unreviewed				
+1668	macos,windows,linux	method	Webview::set_position	53561c113d2a	unreviewed				
+1677	macos,windows,linux	method	Webview::set_focus	e1f157605340	unreviewed				
+1682	macos,windows,linux	method	Webview::hide	0bb2ab2cf0f8	unreviewed				
+1687	macos,windows,linux	method	Webview::show	32e50ee049d4	unreviewed				
+1732	macos,windows,linux	method	Webview::reparent	49777730adbb	unreviewed				
+1754	macos,windows,linux	method	Webview::set_auto_resize	1444ad9dff78	unreviewed				
+1763	macos,windows,linux	method	Webview::bounds	bbd78a34063d	unreviewed				
+1771	macos,windows,linux	method	Webview::position	07f7c8c3720a	unreviewed				
+1776	macos,windows,linux	method	Webview::size	44f5676e84d8	unreviewed				
+1784	macos,windows,linux,ios,android	method	Webview::window	64815bb524b1	unreviewed				
+1789	macos,windows,linux,ios,android	method	Webview::window_ref	abc63fc17a30	unreviewed				
+1793	macos,windows,linux,ios,android	method	Webview::window_label	36b7c0f2e55d	unreviewed				
+1857	macos,windows,linux,ios,android	method	Webview::with_webview	632ff41c1630	unreviewed				
+1864	macos,windows,linux,ios,android	handler	Webview::with_webview::with_webview	51f0917f1643	unreviewed				
+1869	macos,windows,linux,ios,android	method	Webview::url	76415740d868	unreviewed				
+1893	macos,windows,linux,ios,android	method	Webview::navigate	aa2c465b1e8a	unreviewed				
+1903	macos,windows,linux,ios,android	method	Webview::reload	127fed627a62	unreviewed				
+1945	macos,windows,linux,ios,android	method	Webview::convert_file_src	21cf56ec75d2	unreviewed				
+1961	macos,windows,linux,ios,android	method	Webview::is_local_url	3a3c41e878d0	unreviewed				
+2005	macos,windows,linux,ios,android	method	Webview::on_message	73f77988d6f2	unreviewed				
+2029	macos,windows,linux,ios,android	handler	Webview::on_message::Arc::new	fce8b625784f	unreviewed				
+2129	ios,android	fn	Webview::on_message::load_channels	b38d194e0c16	unreviewed				
+2173	macos,windows,linux,ios,android	method	Webview::eval	e3bc04c4c733	unreviewed				
+2185	macos,windows,linux,ios,android	method	Webview::eval_with_callback	392e25253cf9	unreviewed				
+2198	macos,windows,linux,ios,android	method	Webview::listen_js	8648f35fa9fd	unreviewed				
+2222	macos,windows,linux,ios,android	method	Webview::unlisten_js	83b2072de71d	unreviewed				
+2230	macos,windows,linux,ios,android	method	Webview::emit_js	ecc7e53a7188	unreviewed				
+2265	macos,windows,linux,ios,android	method	Webview::open_devtools	beaa822287ed	unreviewed				
+2303	macos,windows,linux,ios,android	method	Webview::close_devtools	62795c2aec1a	unreviewed				
+2339	macos,windows,linux,ios,android	method	Webview::is_devtools_open	4cf443331fd9	unreviewed				
+2354	macos,windows,linux,ios,android	method	Webview::set_zoom	95a4f4137d0b	unreviewed				
+2370	macos,windows,linux,ios,android	method	Webview::set_background_color	f9cb9847b4c5	unreviewed				
+2397	macos,windows,linux,ios,android	method	Webview::clear_all_browsing_data	63a8d53bc0d3	unreviewed				
+2418	macos,windows,linux,ios,android	method	Webview::cookies_for_url	a467ebd5c8e9	unreviewed				
+2447	macos,windows,linux,ios,android	method	Webview::cookies	b141cbb7a737	unreviewed				
+2456	macos,windows,linux,ios,android	method	Webview::set_cookie	ea40fe67779f	unreviewed				
+2469	macos,windows,linux,ios,android	method	Webview::delete_cookie	164488a7f3e9	unreviewed				
+2478	macos,windows,linux,ios,android	impl	<Webview as Listener<R>>	8c03814c95f2	unreviewed				
+2500	macos,windows,linux,ios,android	method	<Webview as Listener<R>>::listen	c05ece5de3f3	unreviewed				
+2517	macos,windows,linux,ios,android	method	<Webview as Listener<R>>::once	727f3ee06d26	unreviewed				
+2560	macos,windows,linux,ios,android	method	<Webview as Listener<R>>::unlisten	5f06866e4543	unreviewed				
+2565	macos,windows,linux,ios,android	impl	<Webview as Emitter<R>>	a0caeac6a698	unreviewed				
+2567	macos,windows,linux,ios,android	impl	<Webview as Manager<R>>	fff0dc1e69d1	unreviewed				
+2568	macos,windows,linux,ios,android	method	<Webview as Manager<R>>::resources_table	c62271aeac7b	unreviewed				
+2576	macos,windows,linux,ios,android	impl	<Webview as ManagerBase<R>>	a73bb58a87d8	unreviewed				
+2577	macos,windows,linux,ios,android	method	<Webview as ManagerBase<R>>::manager	2532e4df7770	unreviewed				
+2581	macos,windows,linux,ios,android	method	<Webview as ManagerBase<R>>::manager_owned	25e74d4038da	unreviewed				
+2585	macos,windows,linux,ios,android	method	<Webview as ManagerBase<R>>::runtime	2edd1c910c8a	unreviewed				
+2589	macos,windows,linux,ios,android	method	<Webview as ManagerBase<R>>::managed_app_handle	c5fea134cca1	unreviewed				
+2594	android	method	<Webview as ManagerBase<R>>::activity_name	8645994a726e	unreviewed				
+2599	ios	method	<Webview as ManagerBase<R>>::scene_identifier	21d3d6d59511	unreviewed				
+2604	macos,windows,linux,ios,android	impl	<Webview as CommandArg<,R>>	81addf011695	unreviewed				
+2606	macos,windows,linux,ios,android	method	<Webview as CommandArg<,R>>::from_command	87edee077d85	unreviewed				
+2619	macos,windows,linux,ios,android	method	ResolvedScope::global_scope	ac5d1f901acb	unreviewed				
+2624	macos,windows,linux,ios,android	method	ResolvedScope::command_scope	1932d305cb79	unreviewed				
+2634	macos,windows,linux,ios,android	test	tests::no_permission_handler_preserves_runtime_default	00397caec38d	unreviewed				
+2658	macos,windows,linux,ios,android	test	tests::webview_is_send_sync	c928cfae81c8	unreviewed				
+2664	macos,windows,linux,ios,android	test	tests::convert_file_src_matches_js	355c3aa531d0	unreviewed				
+2724	macos,linux,ios,android	test	tests::convert_file_src_rejects_non_utf8_path	1436c16f2035	unreviewed				
+2736	macos,windows,linux,ios,android	test	tests::tauri_protocol_is_local	9904277aacfa	unreviewed				
+2751	windows,android	test	tests::windows_custom_protocol_rejects_spoofed_domain	2fa78c7e24fc	unreviewed				
+2782	macos,windows,linux,ios,android	test	tests::remote_origin_blocked_for_custom_commands_without_app_manifest	7bc314e8286a	unreviewed				
+2839	macos	test	tests::test_webview_window_has_set_simple_fullscreen_method	e3ecbda4d661	unreviewed				

@@ -38,6 +38,7 @@ node_modules/
 
 # Rust reference checker build output
 tools/updater-reference/target/
+port/reference/*/probe/target/
 
 # Parity sample app frontend (static, no build step)
 !e2e/parity/app/dist/

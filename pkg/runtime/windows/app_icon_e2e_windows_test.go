@@ -7,6 +7,7 @@ import (
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 var e2eGetClassLongPtrW = e2eUser32.NewProc("GetClassLongPtrW")
@@ -32,7 +33,7 @@ func TestE2EWindowClassHasAppIcon(t *testing.T) {
 	if large == 0 || small == 0 {
 		t.Fatalf("window class icons = (large %#x, small %#x), want both set", large, small)
 	}
-	if l, s := loadAppIcons(getModuleHandle()); l != large || s != small {
+	if l, s := syswin32.LoadAppIcons(syswin32.GetModuleHandle()); l != large || s != small {
 		t.Fatalf("class icons (%#x, %#x) differ from loadAppIcons (%#x, %#x)", large, small, l, s)
 	}
 }

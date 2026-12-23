@@ -5,6 +5,7 @@ package darwin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -1104,8 +1105,8 @@ func runSmokeMultiWindowChild() int {
 		}
 
 		// Show/Focus main, then Hide main, then close last window -> clean exit.
-		if err := app.FocusWindow("main"); err != nil {
-			errCh <- fmt.Errorf("FocusWindow(main) failed: %w", err)
+		if err := errors.Join(app.ShowWindow("main"), app.FocusWindow("main")); err != nil {
+			errCh <- fmt.Errorf("showing and focusing main failed: %w", err)
 			return
 		}
 		if vis, err := app.IsWindowVisible("main"); err != nil || !vis {

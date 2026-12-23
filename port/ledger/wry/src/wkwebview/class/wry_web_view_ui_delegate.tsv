@@ -1,0 +1,15 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+40	macos	impl	<NewWindow as Send>	8728db4f6118	not-applicable	read			Rust marker trait or impl header.
+43	macos	impl	<NewWindow as Drop>	3f4dd4f2166f	not-applicable	read			Rust marker trait or impl header.
+44	macos	method	<NewWindow as Drop>::drop	3b56a0d76a28	missing	read			Popup windows are never created.
+61	macos	impl	<WryNSWindowDelegate as NSObjectProtocol>	8701841d14a0	not-applicable	read			Rust marker trait or impl header.
+63	macos	impl	<WryNSWindowDelegate as NSWindowDelegate>	419848247ef2	not-applicable	read			Rust marker trait or impl header.
+65	macos	selector	<WryNSWindowDelegate as NSWindowDelegate>::[windowWillClose:]	7021ab26f5b4	missing	read			Popup windows are never created.
+74	macos	method	WryNSWindowDelegate::new	93c19740ea82	missing	read			Popup windows are never created.
+96	macos,ios	impl	<WryWebViewUIDelegate as NSObjectProtocol>	fba37bd11b88	not-applicable	read			Rust marker trait or impl header.
+98	macos,ios	impl	<WryWebViewUIDelegate as WKUIDelegate>	b2fdcd205ee1	not-applicable	read			Rust marker trait or impl header.
+101	macos	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:]	d9d39f2b2727	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureUIDelegateClass@webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:	
+139	macos,ios	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:]	543becd38474	missing	read			wry grants camera and microphone to the page once the app has permission; Gouri leaves WebKit's own prompt for every origin.
+181	macos	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:]	c816560efddd	divergent	read		pkg/runtime/darwin/webview_delegates.go#ensureUIDelegateClass@webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:	Gouri only reports the request and always returns no web view; wry can open a window or adopt one the app made.
+276	macos	handler	<WryWebViewUIDelegate as WKUIDelegate>::[webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:]::Box::new	32933bea503d	missing	read			Drops a window that wry created for the page once it closes; Gouri never creates such a window.
+306	macos,ios	method	WryWebViewUIDelegate::new	2189d039b5e3	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureUIDelegateClass	

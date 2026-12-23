@@ -118,7 +118,7 @@ func (h *e2eApp) openWindow(t *testing.T, label, html string, opts core.WindowOp
 
 // onMain runs fn on the App's UI thread and waits for it.
 func (h *e2eApp) onMain(fn func()) {
-	h.app.dispatchMainSync(fn)
+	_ = h.app.dispatchMainSync(fn)
 }
 
 func waitFor(t *testing.T, timeout time.Duration, what string, cond func() bool) {

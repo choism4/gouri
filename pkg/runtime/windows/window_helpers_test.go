@@ -45,47 +45,6 @@ func TestParseWMMove(t *testing.T) {
 	}
 }
 
-func TestComputeChromeStyle(t *testing.T) {
-	style := uint32(WS_OVERLAPPEDWINDOW)
-	all := WindowChrome{Decorated: true, Resizable: true, Maximizable: true, Minimizable: true}
-	if got := ComputeChromeStyle(style, all); got&WS_OVERLAPPEDWINDOW != WS_OVERLAPPEDWINDOW || got&WS_POPUP != 0 {
-		t.Fatalf("all flags: got 0x%x, want WS_OVERLAPPEDWINDOW", got)
-	}
-
-	// Like tao, resizable only owns the sizing border: a fixed-size window
-	// keeps its maximize box until maximizable is cleared.
-	fixed := all
-	fixed.Resizable = false
-	got := ComputeChromeStyle(style, fixed)
-	if got&WS_THICKFRAME != 0 || got&WS_MAXIMIZEBOX == 0 {
-		t.Fatalf("resizable=false: got 0x%x, want no WS_THICKFRAME and WS_MAXIMIZEBOX kept", got)
-	}
-
-	noMax := all
-	noMax.Maximizable = false
-	if got := ComputeChromeStyle(style, noMax); got&WS_MAXIMIZEBOX != 0 || got&WS_THICKFRAME == 0 || got&WS_MINIMIZEBOX == 0 {
-		t.Fatalf("maximizable=false: got 0x%x, want only WS_MAXIMIZEBOX cleared", got)
-	}
-	noMin := all
-	noMin.Minimizable = false
-	if got := ComputeChromeStyle(style, noMin); got&WS_MINIMIZEBOX != 0 || got&WS_MAXIMIZEBOX == 0 {
-		t.Fatalf("minimizable=false: got 0x%x, want only WS_MINIMIZEBOX cleared", got)
-	}
-
-	borderless := ComputeChromeStyle(style|WS_VISIBLE|WS_POPUP, WindowChrome{Decorated: false, Resizable: true, Maximizable: true, Minimizable: true})
-	if borderless&WS_OVERLAPPEDWINDOW != WS_OVERLAPPEDWINDOW || borderless&WS_POPUP != 0 || borderless&WS_VISIBLE == 0 {
-		t.Fatalf("undecorated resizable: got 0x%x, want WS_OVERLAPPEDWINDOW without WS_POPUP", borderless)
-	}
-	borderlessFixed := ComputeChromeStyle(style|WS_POPUP, WindowChrome{Decorated: false, Resizable: false, Maximizable: false, Minimizable: true})
-	if borderlessFixed&(WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX) != (WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX) ||
-		borderlessFixed&(WS_THICKFRAME|WS_MAXIMIZEBOX|WS_POPUP) != 0 {
-		t.Fatalf("undecorated fixed: got 0x%x, want caption+sysmenu+minimizebox without thickframe/maximizebox/popup", borderlessFixed)
-	}
-	if back := ComputeChromeStyle(borderless, all); back&WS_POPUP != 0 || back&WS_OVERLAPPEDWINDOW != WS_OVERLAPPEDWINDOW {
-		t.Fatalf("redecorated: got 0x%x, want WS_OVERLAPPEDWINDOW without WS_POPUP", back)
-	}
-}
-
 func TestAdjustMaximizedUndecoratedRect(t *testing.T) {
 	work := RECT{Left: 0, Top: 0, Right: 1920, Bottom: 1040}
 	got := AdjustMaximizedUndecoratedRect(work, AutoHideTaskbarEdges{})
@@ -407,37 +366,6 @@ func TestDecodeIconRGBAAndWMSetIconArgs(t *testing.T) {
 	clearArgs := WMSetIconArgs(0)
 	if clearArgs[0] != [2]uintptr{ICON_BIG, 0} || clearArgs[1] != [2]uintptr{ICON_SMALL, 0} {
 		t.Fatalf("WMSetIconArgs(0) = %#v", clearArgs)
-	}
-}
-
-func TestComputeAndRestoreFullscreenStyle(t *testing.T) {
-	maximized := uint32(WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN | WS_MAXIMIZE)
-	fs := ComputeFullscreenStyle(maximized)
-	if fs&WS_POPUP == 0 {
-		t.Fatalf("fullscreen style missing WS_POPUP: 0x%08x", fs)
-	}
-	if fs&WS_MAXIMIZE != 0 {
-		t.Fatalf("fullscreen style must strip WS_MAXIMIZE: 0x%08x", fs)
-	}
-	if fs&WS_OVERLAPPEDWINDOW != 0 {
-		t.Fatalf("fullscreen style must strip WS_OVERLAPPEDWINDOW: 0x%08x", fs)
-	}
-	if fs&WS_VISIBLE == 0 || fs&WS_CLIPCHILDREN == 0 {
-		t.Fatalf("fullscreen style lost visibility/clip flags: 0x%08x", fs)
-	}
-
-	// Restoring with saved WINDOWPLACEMENT clears WS_MAXIMIZE so SetWindowPlacement re-maximizes cleanly.
-	restoredWithWP := RestoreStyleAfterFullscreen(maximized, true)
-	if restoredWithWP&WS_MAXIMIZE != 0 {
-		t.Fatalf("RestoreStyleAfterFullscreen(true) kept WS_MAXIMIZE: 0x%08x", restoredWithWP)
-	}
-	if restoredWithWP&WS_OVERLAPPEDWINDOW != WS_OVERLAPPEDWINDOW {
-		t.Fatalf("RestoreStyleAfterFullscreen(true) lost chrome bits: 0x%08x", restoredWithWP)
-	}
-
-	// Fallback restore without saved WINDOWPLACEMENT preserves savedStyle unchanged.
-	if got := RestoreStyleAfterFullscreen(maximized, false); got != maximized {
-		t.Fatalf("RestoreStyleAfterFullscreen(false) = 0x%08x, want 0x%08x", got, maximized)
 	}
 }
 

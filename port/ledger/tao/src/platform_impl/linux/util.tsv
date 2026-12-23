@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+18	linux	fn	cursor_position	950d601f4400	unreviewed				
+40	linux	fn	set_size_constraints	14652a1c1ed7	unreviewed				
+84	linux	method	WindowMaximizeProcess::new	b39830124a1f	unreviewed				
+92	linux	method	WindowMaximizeProcess::next_step	7de017a832f8	unreviewed				
