@@ -8,8 +8,8 @@
 // - EmitJSScript interpolates emitArgs.Payload directly as raw JS (no U+2028/U+2029 escaping).
 // - EventInitializationScript uses `|| []` fallback and mutates `eventData.id = id` in place.
 // - UnlistenJSScript calls unregisterCallback(listener.handlerId) without deleting the entry.
-// - EventTarget uses serde's internally tagged enum rules via tauri.DecodeInternallyTagged
-//   (exact field casing, duplicate key rejection, extra fields ignored on unit variants,
+// - EventTarget uses serde's internally tagged enum rules via serdejson.Tagged
+//   (exact field casing, duplicate consumed field rejection, extra fields ignored on unit variants,
 //   and sequence forms ["Any"] / ["Window","x"]).
 
 package event
@@ -17,7 +17,7 @@ package event
 import (
 	"fmt"
 
-	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 // EventId mirrors tauri::EventId (u32).
@@ -65,12 +65,12 @@ func ParseEventTarget(s string) EventTarget {
 func (t EventTarget) MarshalJSON() ([]byte, error) {
 	switch t.Kind {
 	case TargetAny, TargetApp:
-		s, err := tauri.MarshalSerdeJSON(struct {
+		s, err := serdejson.Marshal(struct {
 			Kind EventTargetKind `json:"kind"`
 		}{Kind: t.Kind})
 		return []byte(s), err
 	case TargetAnyLabel, TargetWindow, TargetWebview, TargetWebviewWindow:
-		s, err := tauri.MarshalSerdeJSON(struct {
+		s, err := serdejson.Marshal(struct {
 			Kind  EventTargetKind `json:"kind"`
 			Label string          `json:"label"`
 		}{Kind: t.Kind, Label: t.Label})
@@ -80,45 +80,28 @@ func (t EventTarget) MarshalJSON() ([]byte, error) {
 	}
 }
 
-// UnmarshalJSON matches #[serde(tag = "kind")] via tauri.DecodeInternallyTagged.
+// UnmarshalJSON matches #[serde(tag = "kind")] via serdejson.Tagged.
 func (t *EventTarget) UnmarshalJSON(data []byte) error {
-	tag, fields, seqRest, err := tauri.DecodeInternallyTagged(data, "kind")
+	tree, err := serdejson.Parse(data)
 	if err != nil {
 		return err
 	}
-	kind := EventTargetKind(tag)
-	switch kind {
-	case TargetAny, TargetApp:
-		if fields == nil && len(seqRest) != 0 {
-			return fmt.Errorf("invalid length %d for EventTarget variant %q, expected 0 elements", len(seqRest), kind)
-		}
-		*t = EventTarget{Kind: kind}
-		return nil
-	case TargetAnyLabel, TargetWindow, TargetWebview, TargetWebviewWindow:
-		if fields != nil {
-			rawLabel, ok := fields["label"]
-			if !ok {
-				return fmt.Errorf("missing field `label` for EventTarget kind %q", kind)
-			}
-			label, err := tauri.DecodeStrictString(rawLabel)
-			if err != nil {
-				return fmt.Errorf("invalid field `label`: %w", err)
-			}
-			*t = EventTarget{Kind: kind, Label: label}
-			return nil
-		}
-		if len(seqRest) != 1 {
-			return fmt.Errorf("invalid length %d for EventTarget variant %q, expected 1 element", len(seqRest), kind)
-		}
-		label, err := tauri.DecodeStrictString(seqRest[0])
-		if err != nil {
-			return fmt.Errorf("invalid label element: %w", err)
-		}
-		*t = EventTarget{Kind: kind, Label: label}
-		return nil
-	default:
-		return fmt.Errorf("unknown variant `%s` for EventTarget", tag)
+	label := []serdejson.Field{{Name: "label"}}
+	tag, fields, err := serdejson.Tagged(tree, "kind", map[string][]serdejson.Field{
+		"Any": nil, "App": nil, "AnyLabel": label, "Window": label, "Webview": label, "WebviewWindow": label,
+	})
+	if err != nil {
+		return err
 	}
+	target := EventTarget{Kind: EventTargetKind(tag)}
+	if v, ok := fields["label"]; ok {
+		target.Label, err = serdejson.String(v)
+		if err != nil {
+			return err
+		}
+	}
+	*t = target
+	return nil
 }
 
 // EmitArgs mirrors tauri::event::EmitArgs.
@@ -131,7 +114,7 @@ type EmitArgs struct {
 // serializer (no HTML escaping of <, >, &, literal U+2028/U+2029, []byte as
 // number array like Vec<u8>, floats formatted as 1.0 / -0.0 / exponents).
 func NewEmitArgs(event EventName, payload any) (EmitArgs, error) {
-	s, err := tauri.MarshalSerdeJSON(payload)
+	s, err := serdejson.Marshal(payload)
 	if err != nil {
 		return EmitArgs{}, err
 	}

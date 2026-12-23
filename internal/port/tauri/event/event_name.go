@@ -15,6 +15,7 @@ import (
 	"errors"
 	"sort"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 )
 
@@ -73,7 +74,11 @@ func (e EventName) String() string {
 // UnmarshalJSON mirrors Deserialize for EventName. Rejects null and non-strings
 // (keeping empty string "" valid and distinct from null).
 func (e *EventName) UnmarshalJSON(data []byte) error {
-	s, err := tauri.DecodeStrictString(data)
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	s, err := serdejson.String(v)
 	if err != nil {
 		return err
 	}
@@ -86,6 +91,5 @@ func (e *EventName) UnmarshalJSON(data []byte) error {
 
 // MarshalJSON serializes EventName as a JSON string without HTML escaping.
 func (e EventName) MarshalJSON() ([]byte, error) {
-	s, err := tauri.MarshalSerdeJSON(string(e))
-	return []byte(s), err
+	return []byte(serdejson.Quote(string(e))), nil
 }

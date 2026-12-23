@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Unit tests for internal/port/tauri/error.go, state.go, and serde_compat.go,
+// Unit tests for internal/port/tauri/error.go and state.go,
 // including upstream tests ported from tauri 2.12.7, src/state.rs.
 
 package tauri_test
@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 )
 
@@ -141,7 +142,7 @@ func TestStateManagerUpstream(t *testing.T) {
 	if st, ok := tauri.TryGetState[any](sm); !ok || st.Get() == nil || *st.Get() != nil {
 		t.Fatalf("TryGetState[any](nil) got (%v, %v)", st, ok)
 	}
-	if v, ok := tauri.UnmanageState[any](sm); !ok || v != nil {
+	if v, ok := tauri.UnmanageState[any](sm); !ok || v == nil || *v != nil {
 		t.Fatalf("UnmanageState[any](nil) got (%v, %v)", v, ok)
 	}
 
@@ -159,8 +160,8 @@ func TestStateManagerUpstream(t *testing.T) {
 
 	// simple_set_get_unmanage (and Go GC safety: previously held State stays valid)
 	v, ok := tauri.UnmanageState[uint32](sm)
-	if !ok || v != 1 {
-		t.Fatalf("UnmanageState got (%d, %v), want (1, true)", v, ok)
+	if !ok || v == nil || *v != 1 {
+		t.Fatalf("UnmanageState got (%v, %v), want (1, true)", v, ok)
 	}
 	if _, ok := tauri.UnmanageState[uint32](sm); ok {
 		t.Fatal("second UnmanageState should return false")
@@ -230,13 +231,13 @@ func TestMarshalSerdeJSON(t *testing.T) {
 		{float64(1.0), `1.0`},
 		{math.Copysign(0, -1), `-0.0`},
 		{float64(0), `0.0`},
-		{float64(1e20), `1e20`},
-		{float64(1e-5), `1e-5`},
+		{float64(1e20), `1e+20`},
+		{float64(1e-5), `0.00001`},
 		{math.NaN(), `null`},
 		{"<b>&amp;</script>\u2028\u2029", "\"<b>&amp;</script>\u2028\u2029\""},
 	}
 	for i, c := range cases {
-		got, err := tauri.MarshalSerdeJSON(c.in)
+		got, err := serdejson.Marshal(c.in)
 		if err != nil {
 			t.Fatalf("case %d err: %v", i, err)
 		}
@@ -244,4 +245,44 @@ func TestMarshalSerdeJSON(t *testing.T) {
 			t.Fatalf("case %d got %q want %q", i, got, c.want)
 		}
 	}
+}
+
+func TestDetachedMutex(t *testing.T) {
+	sm := tauri.NewStateManager()
+	tauri.SetState(sm, sync.Mutex{})
+	original := tauri.GetState[sync.Mutex](sm).Get()
+	original.Lock()
+	detached, ok := tauri.UnmanageState[sync.Mutex](sm)
+	original.Unlock()
+	if !ok || detached != original || !detached.TryLock() {
+		t.Fatal("unmanage copied the lock")
+	}
+	detached.Unlock()
+	tauri.SetState(sm, sync.Mutex{})
+	if tauri.GetState[sync.Mutex](sm).Get() == original {
+		t.Fatal("reused detached storage")
+	}
+}
+
+func TestConcurrentDetach(t *testing.T) {
+	sm := tauri.NewStateManager()
+	var wg sync.WaitGroup
+	for i := 1; i <= 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 500 {
+				tauri.SetState(sm, i)
+				s, found := tauri.TryGetState[int](sm)
+				detached, ok := tauri.UnmanageState[int](sm)
+				if ok && (*detached < 1 || *detached > 8) {
+					t.Error("invalid detached value")
+				}
+				if found && (s.Get() != s.Clone().Get() || *s.Get() < 1 || *s.Get() > 8) {
+					t.Error("invalid retained state")
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }

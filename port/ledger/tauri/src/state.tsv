@@ -17,7 +17,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 94	macos,windows,linux,ios,android	method	<IdentHash as std::hash::Hasher>::write_u64	caea1faf4c2d	not-applicable	read			Go map keys directly on reflect.Type
 112	macos,windows,linux,ios,android	method	StateManager::new	0813b6d07c16	translated	unit		internal/port/tauri/state.go#NewStateManager	covered by TestStateManagerUpstream
 118	macos,windows,linux,ios,android	method	StateManager::set	1a11f3aaa318	translated	unit		internal/port/tauri/state.go#SetState	refuses second value of same type without replacing
-131	macos,windows,linux,ios,android	method	StateManager::unmanage	f2d8659997e4	translated	unit		internal/port/tauri/state.go#UnmanageState	Go GC keeps previously held State[T] safe after unmanage
+131	macos,windows,linux,ios,android	method	StateManager::unmanage	f2d8659997e4	translated	unit		internal/port/tauri/state.go#UnmanageState	Returns a pointer to the detached cell so previous State[T] handles keep sharing it without copying T
 142	macos,windows,linux,ios,android	method	StateManager::get	5c0338e73c75	translated	unit		internal/port/tauri/state.go#GetState	panics if missing
 149	macos,windows,linux,ios,android	method	StateManager::try_get	c357cf9c805e	translated	unit		internal/port/tauri/state.go#TryGetState	covered by TestStateManagerUpstream
 182	macos,windows,linux,ios,android	test	tests::get_panics	70cb70e51e73	translated	unit		internal/port/tauri/error_state_test.go#TestStateManagerUpstream	ported upstream test

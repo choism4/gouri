@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 )
 
@@ -380,10 +380,10 @@ func TestStrictEventTargetAndNameDecoding(t *testing.T) {
 		}
 	}
 
-	// EventTarget.MarshalJSON & tauri.MarshalSerdeJSON avoid HTML / U+2028 / U+2029 escaping.
+	// EventTarget.MarshalJSON & serdejson.Marshal avoid HTML / U+2028 / U+2029 escaping.
 	// Note: Go's stdlib json.Marshal re-escapes MarshalJSON output, so callers
-	// (e.g. ListenJSScript) must use tauri.MarshalSerdeJSON or MarshalJSON directly.
-	tgtStr, err := tauri.MarshalSerdeJSON(event.TargetOfWebview("<b>&amp;</script>\u2028\u2029"))
+	// (e.g. ListenJSScript) must use serdejson.Marshal or MarshalJSON directly.
+	tgtStr, err := serdejson.Marshal(event.TargetOfWebview("<b>&amp;</script>\u2028\u2029"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,5 +447,22 @@ func TestEmitJSFilterUnlocksOnPanic(t *testing.T) {
 	l2.UnlistenJS(ev, 2)
 	if l2.HasJSListener(ev, func(event.EventTarget) bool { return true }) {
 		t.Fatal("expected UnlistenJS to succeed after recovered Label panic")
+	}
+}
+
+func TestBufferedTarget(t *testing.T) {
+	deep := strings.Repeat("[", 127) + strings.Repeat("]", 127)
+	for data, valid := range map[string]bool{
+		`{"kind":"Any","label":1,"label":"x"}`:                   true,
+		`{"kind":"Window","label":"x","extra":1,"\u0065xtra":2}`: true,
+		`{"kind":"Window","label":"x","\u006cabel":"y"}`:         false,
+		`{"kind":"Any","x":2e999}`:                               false,
+		`{"kind":"Any","x":` + deep + `}`:                        false,
+		`{"kind":"Window","label":"\ud800"}`:                     false,
+	} {
+		var target event.EventTarget
+		if err := target.UnmarshalJSON([]byte(data)); (err == nil) != valid {
+			t.Errorf("%s got %v", data, err)
+		}
 	}
 }

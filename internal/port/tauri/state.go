@@ -91,20 +91,19 @@ func SetState[T any](sm *StateManager, state T) bool {
 	return true
 }
 
-// UnmanageState mirrors StateManager::unmanage: removes and returns the managed
-// value of type T, or (zero, false) if none is stored. Previously returned
-// State[T] values safely retain access to their cell in Go.
-func UnmanageState[T any](sm *StateManager) (T, bool) {
+// UnmanageState detaches the cell and returns its original address. Existing
+// handles share this storage even if another T is registered later. Copying
+// the value here would also copy any active synchronization primitives.
+func UnmanageState[T any](sm *StateManager) (*T, bool) {
 	k := typeKey[T]()
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 	raw, exists := sm.map_[k]
 	if !exists {
-		var zero T
-		return zero, false
+		return nil, false
 	}
 	delete(sm.map_, k)
-	return raw.(*stateCell[T]).value, true
+	return &raw.(*stateCell[T]).value, true
 }
 
 // TryGetState mirrors StateManager::try_get.

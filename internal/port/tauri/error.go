@@ -11,11 +11,12 @@
 package tauri
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
 	"unicode/utf8"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 // SetupError mirrors tauri::SetupError.
@@ -197,7 +198,7 @@ func (e *Error) Error() string {
 
 // MarshalJSON serializes the error as its Display string (matching InvokeError's serialization).
 func (e *Error) MarshalJSON() ([]byte, error) {
-	return json.Marshal(e.Error())
+	return []byte(serdejson.Quote(e.Error())), nil
 }
 
 // NewIllegalEventNameError constructs Error::IllegalEventName.
