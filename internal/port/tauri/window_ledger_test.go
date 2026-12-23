@@ -25,6 +25,8 @@ type fakeGTKRelease struct {
 func (g *fakeGTKRelease) Release() { g.released = true }
 
 type fakeContextMenu struct {
+	ContextMenu // the methods that a popup does not need
+
 	popupWin   *Window
 	popupAtWin *Window
 	popupAtPos dpi.Position
