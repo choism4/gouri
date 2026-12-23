@@ -3,12 +3,9 @@
 package main
 
 import (
-	"encoding/binary"
 	"errors"
 	a "github.com/choism4/gouri/internal/port/tao/platform_impl/android"
-	"io"
 	"os"
-	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -28,10 +25,7 @@ type pipeHost struct {
 }
 
 func newPipeHost(d loopDriver) *pipeHost {
-	return &pipeHost{driver: d, pipe: sync.OnceValues(func() ([2]*os.File, error) {
-		r, w, err := os.Pipe()
-		return [2]*os.File{r, w}, err
-	})}
+	return &pipeHost{driver: d, pipe: a.NewEventPipe()}
 }
 func (h *pipeHost) Attach() error {
 	if !h.attached.CompareAndSwap(false, true) {
@@ -63,15 +57,7 @@ func (h *pipeHost) Read() (a.Record, error) {
 	if err != nil {
 		return a.Record{}, err
 	}
-	var buf [5]byte
-	n, err := pair[0].Read(buf[:])
-	if err != nil {
-		return a.Record{}, err
-	}
-	if n != len(buf) {
-		return a.Record{}, io.ErrUnexpectedEOF
-	}
-	return a.Record{Kind: a.Kind(buf[0]), ID: a.ActivityID(binary.LittleEndian.Uint32(buf[1:]))}, nil
+	return a.PollEvents(pair[0])
 }
 func (h *pipeHost) Write(r a.Record) error {
 	if h.closed.Load() {
@@ -81,10 +67,7 @@ func (h *pipeHost) Write(r a.Record) error {
 	if err != nil {
 		return err
 	}
-	var buf [5]byte
-	buf[0] = byte(r.Kind)
-	binary.LittleEndian.PutUint32(buf[1:], uint32(r.ID))
-	_, err = pair[1].Write(buf[:])
+	err = a.Wake(pair[1], r)
 	if h.closed.Load() {
 		return nil
 	}
