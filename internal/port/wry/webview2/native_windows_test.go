@@ -948,7 +948,12 @@ func TestNativeParentOfAnotherThread(t *testing.T) {
 	// Windows lets this thread destroy the container, when it gets to its messages.
 	t.Logf("container gone at once: %v", w.container.gone)
 	equal(t, "FocusParent", w.FocusParent(), ErrWebViewClosed)
-	s.pump(100 * time.Millisecond)
+	// A container that is still there at the end would fail every later test.
+	for range 500 {
+		if s.pump(10 * time.Millisecond); w.container.gone {
+			break
+		}
+	}
 	equal(t, "container gone", w.container.gone, true)
 	equal(t, "FocusParent", w.FocusParent(), ErrWebViewClosed)
 	_ = w.Close()
