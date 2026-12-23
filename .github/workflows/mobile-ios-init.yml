@@ -84,7 +84,14 @@ jobs:
             if err != nil {
               t.Fatal(err)
             }
-            stubSrc := filepath.Join(root, "stub_start_app.m")
+            // Keep the standalone Objective-C test harness outside the Go
+            // package directory: Go rejects .m files in a package that has no
+            // active Go file with `import "C"` even when CGO_ENABLED=1.
+            stubDir := filepath.Join(root, "ci_stub")
+            if err := os.MkdirAll(stubDir, 0o755); err != nil {
+              t.Fatal(err)
+            }
+            stubSrc := filepath.Join(stubDir, "stub_start_app.m")
             stub := `
           #include "libapp.h"
           void log_stdout(void) {}

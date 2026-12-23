@@ -1589,3 +1589,59 @@ func TestGoBuildInputsPerArchTagsAndVendor(t *testing.T) {
 		}
 	}
 }
+
+func TestGoBuildInputsNativeSourceWithoutCgo(t *testing.T) {
+	// A real project whose import "C" file is excluded by build tags fails with
+	// an actionable hint explaining what to check or move.
+	root := t.TempDir()
+	genDir := filepath.Join(root, "gen", "apple")
+	files := map[string]string{
+		"go.mod":            "module example.com/objcnotag\n\ngo 1.26\n",
+		"app.go":            "package main\n\nfunc main() {}\n",
+		"cgo_only_linux.go": "//go:build linux\n\npackage main\n\nimport \"C\"\n",
+		"helper.m":          "void helper(void) {}\n",
+	}
+	for rel, content := range files {
+		if err := os.WriteFile(filepath.Join(root, rel), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := WriteGoBuildInputs(root, genDir)
+	if err == nil {
+		t.Fatal("expected WriteGoBuildInputs to fail for .m file without active import \"C\"")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		"Objective-C source files not allowed when not using cgo or SWIG: helper.m",
+		"even with CGO_ENABLED=1",
+		"import \"C\"",
+		"check build tags",
+		"move standalone native files",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error missing %q: %s", want, msg)
+		}
+	}
+
+	// Moving the standalone native file outside the Go package directory
+	// (matching the fixed CI sample layout) succeeds cleanly for both SDKs.
+	subDir := filepath.Join(root, "ci_stub")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(root, "helper.m"), filepath.Join(subDir, "helper.m")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteGoBuildInputs(root, genDir); err != nil {
+		t.Fatalf("expected WriteGoBuildInputs to succeed with helper.m in subdir: %v", err)
+	}
+	for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+		raw, err := os.ReadFile(filepath.Join(genDir, "Externals", sdk, "go-sources.xcfilelist"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "helper.m") {
+			t.Errorf("%s list must not include unimported ci_stub/helper.m:\n%s", sdk, raw)
+		}
+	}
+}
