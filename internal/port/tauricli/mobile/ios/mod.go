@@ -43,12 +43,14 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmapplecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/device"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/teams"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+	cmos "github.com/choism4/gouri/internal/port/cargomobile2/os"
 	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/handlebars"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
@@ -1135,4 +1137,401 @@ type DeviceHooks struct {
 	ConnectedDevicePrompt func(env *cm.Env, target *string) (device.Device, error)
 	SimulatorPrompt       func(env *cm.Env, target *string) (device.Simulator, error)
 	DevicePrompt          func(env *cm.Env, target *string) (device.Device, error)
+}
+
+// MinDeviceMatchScore mirrors MIN_DEVICE_MATCH_SCORE in src/mobile/mod.rs.
+const MinDeviceMatchScore = 0
+
+// LookupTargetFunc resolves an Apple target triple/arch to device.TargetInfo.
+type LookupTargetFunc func(arch string) (device.TargetInfo, bool)
+
+// DefaultDeviceHooks wires DeviceHooks to ConnectedDevicePrompt, SimulatorPrompt, and DevicePrompt.
+func DefaultDeviceHooks(
+	runner cmutil.Runner,
+	goos string,
+	goarch string,
+	prompter *cmutil.Prompter,
+	confirm mobile.ConfirmFunc,
+	lookupTarget LookupTargetFunc,
+	stdout io.Writer,
+) DeviceHooks {
+	return DeviceHooks{
+		ConnectedDevicePrompt: func(env *cm.Env, target *string) (device.Device, error) {
+			return ConnectedDevicePrompt(runner, goos, env, prompter, lookupTarget, target, stdout)
+		},
+		SimulatorPrompt: func(env *cm.Env, target *string) (device.Simulator, error) {
+			return SimulatorPrompt(runner, env, prompter, confirm, target)
+		},
+		DevicePrompt: func(env *cm.Env, target *string) (device.Device, error) {
+			return DevicePrompt(runner, goos, env, goarch, prompter, confirm, lookupTarget, target, stdout)
+		},
+	}
+}
+
+type fuzzyQueryChar struct {
+	original rune
+	lower    rune
+}
+
+type fuzzyOccurrence struct {
+	targetIdx int
+	isStart   bool
+	ch        rune
+}
+
+type fuzzyMatch struct {
+	score       int
+	consecutive int
+	firstIdx    int
+	lastIdx     int
+}
+
+type fuzzyCacheKey struct {
+	queryIdx    int
+	targetIdx   int
+	consecutive int
+}
+
+// BestMatchScore translates sublime_fuzzy 0.7.0 best_match(query, target)
+// (src/scoring.rs, src/parsing.rs, src/matching.rs, src/search.rs) with
+// DEFAULT_SCORING: bonus_consecutive=8, bonus_word_start=72, bonus_match_case=8,
+// penalty_distance=4, case-insensitive.
+func BestMatchScore(query, target string) (int, bool) {
+	// process_query(query)
+	origQ := []rune(query)
+	lowQ := []rune(strings.ToLower(query))
+	nQ := len(origQ)
+	if len(lowQ) < nQ {
+		nQ = len(lowQ)
+	}
+	qChars := make([]fuzzyQueryChar, 0, nQ)
+	querySet := make(map[rune]bool, nQ)
+	for i := 0; i < nQ; i++ {
+		if unicode.IsSpace(origQ[i]) {
+			continue
+		}
+		qChars = append(qChars, fuzzyQueryChar{original: origQ[i], lower: lowQ[i]})
+		querySet[lowQ[i]] = true
+	}
+	if len(qChars) == 0 || target == "" {
+		return 0, false
+	}
+
+	// build_occurrences(&qChars, target, true)
+	origT := []rune(target)
+	lowT := []rune(strings.ToLower(target))
+	nT := len(origT)
+	if len(lowT) < nT {
+		nT = len(lowT)
+	}
+	occs := make(map[rune][]fuzzyOccurrence)
+	prevIsUpper := false
+	prevIsSep := true
+	prevIsStart := false
+	for i := 0; i < nT; i++ {
+		oc := origT[i]
+		lc := lowT[i]
+		isStart := false
+		isSep := !unicode.IsLetter(oc) && !unicode.IsDigit(oc)
+		isUpper := unicode.IsUpper(oc)
+		if isSep {
+			prevIsUpper = false
+			prevIsSep = true
+			prevIsStart = false
+			if querySet[lc] {
+				occs[lc] = append(occs[lc], fuzzyOccurrence{targetIdx: i, isStart: isStart, ch: oc})
+			}
+			continue
+		}
+		if prevIsSep {
+			isStart = true
+		} else if !prevIsStart && prevIsUpper != isUpper {
+			isStart = true
+		}
+		if querySet[lc] {
+			occs[lc] = append(occs[lc], fuzzyOccurrence{targetIdx: i, isStart: isStart, ch: oc})
+		}
+		prevIsStart = isStart
+		prevIsSep = isSep
+		prevIsUpper = isUpper
+	}
+
+	const (
+		bonusConsecutive = 8
+		bonusWordStart   = 72
+		bonusMatchCase   = 8
+		penaltyDistance  = 4
+	)
+	cache := make(map[fuzzyCacheKey]*fuzzyMatch, len(qChars)*len(qChars))
+	var matchFn func(queryIdx int, occ fuzzyOccurrence, consecutive int) *fuzzyMatch
+	matchFn = func(queryIdx int, occ fuzzyOccurrence, consecutive int) *fuzzyMatch {
+		key := fuzzyCacheKey{queryIdx: queryIdx, targetIdx: occ.targetIdx, consecutive: consecutive}
+		if cached, ok := cache[key]; ok {
+			return cached
+		}
+		caseBonus := 0
+		if qChars[queryIdx-1].original == occ.ch {
+			caseBonus = bonusMatchCase
+		}
+		score := consecutive*bonusConsecutive + caseBonus
+		if occ.isStart {
+			score += bonusWordStart
+		}
+		thisMatch := &fuzzyMatch{
+			score:       score,
+			consecutive: consecutive,
+			firstIdx:    occ.targetIdx,
+			lastIdx:     occ.targetIdx,
+		}
+		if queryIdx >= len(qChars) {
+			cache[key] = thisMatch
+			return thisMatch
+		}
+		nextOccs, ok := occs[qChars[queryIdx].lower]
+		if !ok {
+			cache[key] = nil
+			return nil
+		}
+		var best *fuzzyMatch
+		for _, no := range nextOccs {
+			if no.targetIdx <= occ.targetIdx {
+				continue
+			}
+			dist := no.targetIdx - occ.targetIdx
+			newConsec := 0
+			if dist == 1 {
+				newConsec = consecutive + 1
+			}
+			sub := matchFn(queryIdx+1, no, newConsec)
+			if sub == nil {
+				continue
+			}
+			// Rust Iterator::max returns the last element with the maximum key.
+			if best == nil || sub.score >= best.score {
+				best = sub
+			}
+		}
+		if best == nil {
+			cache[key] = nil
+			return nil
+		}
+		// Match::extend_with
+		thisMatch.score += best.score
+		thisMatch.consecutive += best.consecutive
+		dist := best.firstIdx - thisMatch.lastIdx
+		if dist == 1 {
+			thisMatch.consecutive++
+			thisMatch.score += thisMatch.consecutive * bonusConsecutive
+		} else if dist > 1 {
+			thisMatch.consecutive = 0
+			thisMatch.score -= (dist - 1) * penaltyDistance
+		}
+		thisMatch.lastIdx = best.lastIdx
+		cache[key] = thisMatch
+		return thisMatch
+	}
+
+	firstOccs, ok := occs[qChars[0].lower]
+	if !ok {
+		return 0, false
+	}
+	var best *fuzzyMatch
+	for _, occ := range firstOccs {
+		m := matchFn(1, occ, 0)
+		if m == nil {
+			continue
+		}
+		if best == nil || m.score >= best.score {
+			best = m
+		}
+	}
+	if best == nil {
+		return 0, false
+	}
+	return best.score, true
+}
+
+func selectDeviceByTarget[T any](items []T, name func(T) string, target string) (T, bool) {
+	var zero T
+	if len(items) == 0 {
+		return zero, false
+	}
+	// Matches Rust: items.into_iter().rev().map(...).max_by_key(|(_, score)| *score).
+	// On ties, max_by_key returns the last element seen in reversed order (earliest in original).
+	bestScore := 0
+	bestIdx := -1
+	for i := len(items) - 1; i >= 0; i-- {
+		score := 0
+		if s, ok := BestMatchScore(target, name(items[i])); ok {
+			score = s
+		}
+		if bestIdx < 0 || score >= bestScore {
+			bestScore = score
+			bestIdx = i
+		}
+	}
+	if bestScore > MinDeviceMatchScore {
+		return items[bestIdx], true
+	}
+	return zero, false
+}
+
+// ConnectedDevicePrompt mirrors connected_device_prompt in src/mobile/ios/mod.rs:286-331.
+func ConnectedDevicePrompt(
+	runner cmutil.Runner,
+	goos string,
+	env *cm.Env,
+	prompter *cmutil.Prompter,
+	lookupTarget LookupTargetFunc,
+	target *string,
+	stdout io.Writer,
+) (device.Device, error) {
+	deviceList, err := device.ListDevices(runner, goos, env, lookupTarget)
+	if err != nil {
+		return device.Device{}, fmt.Errorf("Failed to detect connected iOS devices: %s", err)
+	}
+	if len(deviceList) == 0 {
+		return device.Device{}, errors.New("No connected iOS devices detected")
+	}
+	var selected device.Device
+	if target != nil {
+		d, ok := selectDeviceByTarget(deviceList, func(d device.Device) string { return d.Name() }, *target)
+		if !ok {
+			return device.Device{}, fmt.Errorf("Could not find an iOS device matching %s", *target)
+		}
+		selected = d
+	} else {
+		index := 0
+		if len(deviceList) > 1 {
+			if prompter == nil {
+				return device.Device{}, errors.New("failed to prompt for device: no prompter configured")
+			}
+			choices := make([]string, len(deviceList))
+			for i, d := range deviceList {
+				choices[i] = d.String()
+			}
+			index, err = prompter.List("Detected iOS devices", choices, "device", nil, "Device")
+			if err != nil {
+				return device.Device{}, fmt.Errorf("failed to prompt for device: %w", err)
+			}
+		}
+		selected = deviceList[index]
+	}
+	if stdout != nil {
+		_, _ = fmt.Fprintf(stdout, "Detected connected device: %s with target %q\n", selected.String(), selected.Target().Triple)
+	}
+	return selected, nil
+}
+
+// SimulatorPrompt mirrors simulator_prompt in src/mobile/ios/mod.rs:344-401.
+func SimulatorPrompt(
+	runner cmutil.Runner,
+	env *cm.Env,
+	prompter *cmutil.Prompter,
+	confirm mobile.ConfirmFunc,
+	target *string,
+) (device.Simulator, error) {
+	simList, err := device.ListSimulators(runner, env)
+	if err != nil {
+		return device.Simulator{}, fmt.Errorf("Failed to detect connected iOS Simulator devices: %s", err)
+	}
+	if len(simList) == 0 {
+		slog.Warn("No available iOS Simulator detected")
+		if confirm != nil && confirm("Would you like to install the latest iOS runtime?", false) {
+			if _, err := cmutil.RunCommand(runner, cmutil.Command{
+				Program:      "xcodebuild",
+				Args:         []string{"-downloadPlatform", "iOS"},
+				InheritStdio: true,
+			}); err != nil {
+				return device.Simulator{}, fmt.Errorf("failed to run xcodebuild -downloadPlatform iOS: %w", err)
+			}
+			return SimulatorPrompt(runner, env, prompter, confirm, target)
+		}
+		return device.Simulator{}, errors.New("No available iOS Simulator detected")
+	}
+	if target != nil {
+		sim, ok := selectDeviceByTarget(simList, func(s device.Simulator) string { return s.Name }, *target)
+		if !ok {
+			return device.Simulator{}, fmt.Errorf("Could not find an iOS Simulator matching %s", *target)
+		}
+		return sim, nil
+	}
+	if len(simList) > 1 {
+		if prompter == nil {
+			return device.Simulator{}, errors.New("failed to prompt for simulator: no prompter configured")
+		}
+		choices := make([]string, len(simList))
+		for i, s := range simList {
+			choices[i] = s.String()
+		}
+		index, err := prompter.List("Detected iOS simulators", choices, "simulator", nil, "Simulator")
+		if err != nil {
+			return device.Simulator{}, fmt.Errorf("failed to prompt for simulator: %w", err)
+		}
+		return simList[index], nil
+	}
+	return simList[0], nil
+}
+
+// DevicePrompt mirrors device_prompt in src/mobile/ios/mod.rs:403-414.
+func DevicePrompt(
+	runner cmutil.Runner,
+	goos string,
+	env *cm.Env,
+	goarch string,
+	prompter *cmutil.Prompter,
+	confirm mobile.ConfirmFunc,
+	lookupTarget LookupTargetFunc,
+	target *string,
+	stdout io.Writer,
+) (device.Device, error) {
+	if dev, err := ConnectedDevicePrompt(runner, goos, env, prompter, lookupTarget, target, stdout); err == nil {
+		return dev, nil
+	}
+	sim, err := SimulatorPrompt(runner, env, prompter, confirm, target)
+	if err != nil {
+		return device.Device{}, err
+	}
+	slog.Info("Starting simulator " + sim.Name)
+	if err := sim.StartDetached(runner, env); err != nil {
+		return device.Device{}, fmt.Errorf("failed to start simulator: %w", err)
+	}
+	return device.DeviceFromSimulator(sim, goarch, lookupTarget)
+}
+
+// DetectTargetOK mirrors detect_target_ok in src/mobile/ios/mod.rs:452-454.
+func DetectTargetOK(
+	runner cmutil.Runner,
+	goos string,
+	env *cm.Env,
+	goarch string,
+	prompter *cmutil.Prompter,
+	confirm mobile.ConfirmFunc,
+	lookupTarget LookupTargetFunc,
+	stdout io.Writer,
+) (device.TargetInfo, bool) {
+	dev, err := DevicePrompt(runner, goos, env, goarch, prompter, confirm, lookupTarget, nil, stdout)
+	if err != nil {
+		return device.TargetInfo{}, false
+	}
+	return dev.Target(), true
+}
+
+// OpenAndWait mirrors open_and_wait in src/mobile/ios/mod.rs:456-464.
+// waitFn is injectable so unit tests do not block forever; when nil it waits indefinitely.
+func OpenAndWait(
+	runner cmutil.Runner,
+	cfg *cmapplecfg.Config,
+	env *cm.Env,
+	xcodeDeveloperDir string,
+	waitFn func() error,
+) error {
+	slog.Info("Opening Xcode")
+	if err := cmos.MacOSOpenFileWith(runner, "Xcode", cfg.ProjectDir(), env.ExplicitEnv(), xcodeDeveloperDir); err != nil {
+		slog.Error(err.Error())
+	}
+	if waitFn != nil {
+		return waitFn()
+	}
+	select {}
 }
