@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/choism4/gouri/internal/port/rustpath"
 )
 
 // Cache success and failure at package initialization, before main can
@@ -30,7 +32,7 @@ func newStartingBinary(goos string, executable func() (string, error)) startingB
 	if link := symlinkAncestor(goos, path); link != "" {
 		return startingBinary{err: fmt.Errorf("StartingBinary found current_exe() that contains a symlink on a non-allowed platform: %s", link)}
 	}
-	resolved, err := filepath.EvalSymlinks(path)
+	resolved, err := canonicalStartup(path)
 	return startingBinary{resolved, err}
 }
 
@@ -52,14 +54,15 @@ func symlinkAncestor(goos, path string) string {
 	if goos != "darwin" {
 		return ""
 	}
-	for {
-		if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
-			return path
-		}
-		parent := filepath.Dir(path)
-		if parent == path {
-			return ""
-		}
-		path = parent
+	// Path::ancestors preserves link/.. until link itself has been checked.
+	style := rustpath.Unix
+	if filepath.Separator == '\\' {
+		style = rustpath.Windows
 	}
+	for _, ancestor := range style.Ancestors(path) {
+		if info, err := os.Lstat(ancestor); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return ancestor
+		}
+	}
+	return ""
 }

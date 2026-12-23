@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -204,7 +205,17 @@ func TestFirstActivityBarrier(t *testing.T) {
 		mainReturn := make(chan struct{})
 		deadline := time.After(5 * time.Second)
 		go func() {
-			done <- b.StartMain(redirect, nil, func(*EventLoop) { close(mainStarted); <-mainReturn })
+			done <- b.StartMain(redirect, nil, func(*EventLoop) {
+				// A goroutine observed twice can run on the same thread by chance.
+				// Check the Go runtime's actual lock state inside the new goroutine.
+				var stack [256]byte
+				header, _, _ := bytes.Cut(stack[:runtime.Stack(stack[:], false)], []byte("\n"))
+				if !bytes.Contains(header, []byte("locked to thread")) {
+					t.Errorf("main is not bound to the looper thread: %s", header)
+				}
+				close(mainStarted)
+				<-mainReturn
+			})
 		}()
 		if fail != "redirect" {
 			select {
@@ -257,5 +268,26 @@ func TestFirstActivityBarrier(t *testing.T) {
 		if !slices.Equal(h.order, []string{"attach", "close"}) {
 			t.Fatal(h.order)
 		}
+	}
+}
+
+func TestNamedWindowManagerLocal(t *testing.T) {
+	b, n := newFakeBackend()
+	g := b.Glue
+	if err := g.OnCreate(n, 7, "second", 1, 2, 3, 0); err != nil {
+		t.Fatal(err)
+	}
+	f := &localFrame{recorder: n, fail: true}
+	if got, err := g.WindowManager(f, 7); err == nil || got != 0 {
+		t.Fatal(got, err)
+	}
+	f.fail = false
+	got, err := g.WindowManager(f, 7)
+	if err != nil || got != 901 || f.borrowed != 3 {
+		t.Fatal(got, err, f.borrowed)
+	}
+	g.OnDestroy(n, 7, false)
+	if n.live[3] || f.local != got {
+		t.Fatal("local must outlive the activity global")
 	}
 }

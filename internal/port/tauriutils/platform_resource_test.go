@@ -55,7 +55,7 @@ func TestStartingBinarySnapshot(t *testing.T) {
 		t.Fatal(again)
 	}
 	before := newStartingBinary("linux", lookup)
-	want, err := filepath.EvalSymlinks(exe)
+	want, err := canonicalStartup(exe)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,8 +80,12 @@ func TestMacStartupLink(t *testing.T) {
 	if _, err := newStartingBinary("darwin", lookup).cloned(); err == nil || err.Error() != "StartingBinary found current_exe() that contains a symlink on a non-allowed platform: "+link {
 		t.Fatal(err)
 	}
-	if _, err := newStartingBinary("linux", lookup).cloned(); err != nil {
+	want, err := canonicalStartup(filepath.Join(dir, "child"))
+	if err != nil {
 		t.Fatal(err)
+	}
+	if got, err := newStartingBinary("linux", lookup).cloned(); err != nil || got != want {
+		t.Fatal(got, err, want)
 	}
 }
 
@@ -116,5 +120,29 @@ func TestResolveResourceDir(t *testing.T) {
 				t.Fatal(osName, dir, got, err)
 			}
 		}
+	}
+}
+
+func TestMacStartupLinkBeforeParent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix path traversal")
+	}
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "real", "inner"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "real", "program"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink("real/inner", link); err != nil {
+		t.Fatal(err)
+	}
+	path := link + "/../program"
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := symlinkAncestor("darwin", path); got != link {
+		t.Fatalf("got %q, want %q", got, link)
 	}
 }
