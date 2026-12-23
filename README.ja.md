@@ -4,6 +4,8 @@
 
 [![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.4.1](https://img.shields.io/badge/version-v0.4.1-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#アーキテクチャ) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
 
+> デスクトップでは cgo を使用しません。[モバイル実験](mobile/README.md)のみ cgo ブリッジを使用します。
+
 **スタンドアロンの Pure Go デスクトップアプリ実行環境（CGOなし / ゼロCGO）— Rust Tauri 代替・Wails CGOなし選択肢として 100× 以上軽量なキャッシュを実現。** 肥大化する `target/` ではなくネイティブデスクトップアプリそのものを Pure Go で高速にビルド：サブ秒のインクリメンタルビルド、並列 worktree 間で共有する単一 `GOCACHE`、完全ゼロ CGO、`gouri://` 生バイナリストリーミング、そしてエージェントネイティブな `--smoke-test` 実 WebView 検証を備えています。インタラクティブな [Worktree キャッシュ＆ビルド計算機](https://choism4.github.io/gouri/) もお試しください。
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
