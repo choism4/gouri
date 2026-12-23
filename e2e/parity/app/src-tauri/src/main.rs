@@ -7,7 +7,7 @@
 use std::io::{BufRead, Write};
 
 use serde_json::{json, Value};
-use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{Emitter, RunEvent, WindowEvent};
 
 fn write_line(value: Value) {
     let mut line = value.to_string();

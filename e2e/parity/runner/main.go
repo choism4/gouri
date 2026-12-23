@@ -185,6 +185,7 @@ func report(args []string) error {
 	md := fs.String("md", "", "write the Markdown report here (default: stdout)")
 	goos := fs.String("os", runtime.GOOS, "OS the traces were recorded on")
 	only := fs.String("only", "", "regular expression of scenario names")
+	expect := fs.String("expect", "", "comma-separated keys: succeed only if each is reported as an untracked difference")
 	_ = fs.Parse(args)
 	mac, win = *goos == "darwin", *goos == "windows"
 	onlyRe, err := regexp.Compile(*only)
@@ -226,8 +227,35 @@ func report(args []string) error {
 	} else if err := os.WriteFile(*md, []byte(rep.Markdown()), 0o644); err != nil {
 		return err
 	}
+	if *expect != "" {
+		return caught(rep, strings.Split(*expect, ","))
+	}
 	if problems := rep.Problems(); len(problems) > 0 {
 		return fmt.Errorf("%d problem(s):\n  %s", len(problems), strings.Join(problems, "\n  "))
+	}
+	return nil
+}
+
+// caught checks a run against a deliberately broken Gouri: every expected key
+// must be reported, and as a new difference rather than a tracked one.
+func caught(rep *oracle.Report, keys []string) error {
+	var missed []string
+	for _, key := range keys {
+		found := false
+		for _, res := range rep.Results {
+			for _, d := range res.Diffs {
+				if d.Key == key && d.Known == "" {
+					fmt.Println("caught:", d)
+					found = true
+				}
+			}
+		}
+		if !found {
+			missed = append(missed, key)
+		}
+	}
+	if len(missed) > 0 {
+		return fmt.Errorf("the broken build was not caught: no new difference for %s", strings.Join(missed, ", "))
 	}
 	return nil
 }

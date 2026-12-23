@@ -8,7 +8,9 @@
 #   scripts/parity.sh report <out>   compare the traces below <out>/traces
 #
 # Environment: PARITY_RUNS (default 3), PARITY_SHARD (index/count), PARITY_ONLY
-# (scenario name pattern), PARITY_OS (report: OS of the traces).
+# (scenario name pattern), PARITY_OS (report: OS of the traces). For the broken
+# build of e2e/parity/ci/build-mutant.sh: PARITY_SUBJECT=mutant, PARITY_TRACES
+# (trace directory name), PARITY_EXPECT (keys that must be reported as new).
 #
 # WARNING: record moves the real pointer and types on the real keyboard.
 set -euo pipefail
@@ -20,8 +22,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 export CGO_ENABLED=0
 
-# The CLI released with tauri 2.12.7; it only drives cargo and the bundler.
-TAURI_CLI="@tauri-apps/cli@2.12.6"
+# The CLI released with tauri 2.12.7; it only drives cargo and the bundler. The
+# version is a file so that the CI cache key of the Tauri build covers it.
+TAURI_CLI="@tauri-apps/cli@$(cat e2e/parity/app/src-tauri/tauri-cli.version)"
 EXE=""
 case "$(uname -s)" in
   Darwin) OS=darwin ;;
@@ -61,7 +64,7 @@ case "$CMD" in
     find_bin() {
       if [ "$OS" = darwin ]; then find "$OUT/$1" -path '*.app/Contents/MacOS/*' -type f | head -1; else find "$OUT/$1" -maxdepth 1 -name '*.exe' | head -1; fi
     }
-    ARGS=(-tauri "$(find_bin tauri)" -gouri "$(find_bin gouri)" -dragsource "$OUT/dragsource$EXE" -out "$OUT/traces"
+    ARGS=(-tauri "$(find_bin tauri)" -gouri "$(find_bin "${PARITY_SUBJECT:-gouri}")" -dragsource "$OUT/dragsource$EXE" -out "$OUT/${PARITY_TRACES:-traces}"
       -runs "${PARITY_RUNS:-3}" -shard "${PARITY_SHARD:-1/1}" -only "${PARITY_ONLY:-}")
     if [ "$OS" = darwin ]; then
       # A killed run must not make the next one restore or ask about its windows.
@@ -71,7 +74,10 @@ case "$CMD" in
     "$OUT/runner$EXE" record "${ARGS[@]}"
     ;;
   report)
-    go run ./e2e/parity/runner report -in "$OUT/traces" -md "$OUT/report.md" -only "${PARITY_ONLY:-}" ${PARITY_OS:+-os "$PARITY_OS"}
+    RUNNER=("$OUT/runner$EXE")
+    [ -x "${RUNNER[0]}" ] || RUNNER=(go run ./e2e/parity/runner)
+    "${RUNNER[@]}" report -in "$OUT/${PARITY_TRACES:-traces}" -md "$OUT/report.md" -only "${PARITY_ONLY:-}" \
+      ${PARITY_OS:+-os "$PARITY_OS"} ${PARITY_EXPECT:+-expect "$PARITY_EXPECT"}
     ;;
   *) echo "unknown command $CMD" >&2; exit 2 ;;
 esac

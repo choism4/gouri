@@ -39,7 +39,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: parity-out/tauri
-          key: parity-tauri-${{ matrix.os }}-${{ hashFiles('e2e/parity/app/src-tauri/**', 'e2e/parity/app/dist/**', 'scripts/parity.sh') }}
+          key: parity-tauri-${{ matrix.os }}-${{ hashFiles('e2e/parity/app/src-tauri/**', 'e2e/parity/app/dist/**') }}
       - name: Build with Tauri
         if: steps.tauri.outputs.cache-hit != 'true'
         shell: bash
@@ -49,6 +49,9 @@ jobs:
       - name: Build with Gouri
         shell: bash
         run: bash scripts/parity.sh gouri parity-out
+      - name: Build a deliberately broken Gouri
+        shell: bash
+        run: bash e2e/parity/ci/build-mutant.sh parity-out
       # tar keeps the executable bits that upload-artifact drops.
       - name: Pack
         shell: bash
@@ -88,6 +91,18 @@ jobs:
         env:
           PARITY_SHARD: ${{ matrix.shard }}/3
         run: bash scripts/parity.sh record parity-out
+      - name: A deliberately broken Gouri must be caught
+        if: matrix.shard == 1 && !cancelled()
+        shell: bash
+        env:
+          PARITY_SUBJECT: mutant
+          PARITY_TRACES: traces-mutant
+          PARITY_ONLY: ^chrome$
+          PARITY_RUNS: 2
+          PARITY_EXPECT: events.runtime:main.tauri://move,${{ runner.os == 'macOS' && 'native.main.styleMask.miniaturizable' || 'native.main.style.MINIMIZEBOX' }}
+        run: |
+          bash scripts/parity.sh record parity-out
+          bash scripts/parity.sh report parity-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
