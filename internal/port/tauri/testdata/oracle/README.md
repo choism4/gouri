@@ -8,7 +8,7 @@ Records reference outputs from the unmodified upstream crates (`dirs = 7.0.0`,
 
 ```sh
 cd internal/port/tauri/testdata/oracle
-HOME=/Users/example cargo run --release
+cargo run --release --locked
 ```
 
 (Pass `--offline` if crates are already cached locally, and set
