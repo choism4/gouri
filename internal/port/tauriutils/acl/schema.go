@@ -149,7 +149,7 @@ func extendIdentifierSchema(schema map[string]any, acl map[string]Manifest) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	var permSchemas []map[string]any
+	permSchemas := []map[string]any{}
 	for _, k := range keys {
 		permSchemas = append(permSchemas, manifestPermissionSchemas(acl[k], k)...)
 	}
@@ -170,6 +170,18 @@ func extendPermissionEntrySchema(schema map[string]any, acl map[string]Manifest)
 	}
 	extEntry, _ := anyOf[len(anyOf)-1].(map[string]any)
 	defaultProps, _ := extEntry["properties"].(map[string]any)
+	if defaultProps == nil {
+		// capability_schema_base.json was produced by generate_capability_schema,
+		// so the unextended object properties live inside allOf[last].properties.
+		if existingAllOf, ok := extEntry["allOf"].([]any); ok && len(existingAllOf) > 0 {
+			if last, ok := existingAllOf[len(existingAllOf)-1].(map[string]any); ok {
+				defaultProps, _ = last["properties"].(map[string]any)
+			}
+		}
+	}
+	if defaultProps == nil {
+		return fmt.Errorf("capability base schema missing PermissionEntry object properties")
+	}
 	delete(extEntry, "properties")
 	defaultID := defaultProps["identifier"]
 

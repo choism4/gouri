@@ -263,6 +263,9 @@ func valueFromDecoded(raw any) (Value, error) {
 	case json.Number:
 		s := x.String()
 		if !bytes.ContainsAny([]byte(s), ".eE") {
+			if s == "-0" {
+				return NumberValue(NewFloat(math.Copysign(0, -1))), nil
+			}
 			if i, err := strconv.ParseInt(s, 10, 64); err == nil {
 				return NumberValue(NewInt(i)), nil
 			}

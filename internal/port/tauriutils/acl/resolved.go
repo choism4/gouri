@@ -92,6 +92,13 @@ type Resolved struct {
 	DeniedCommands  map[string][]ResolvedCommand `json:"denied_commands"`
 	CommandScope    map[ScopeKey]ResolvedScope   `json:"command_scope"`
 	GlobalScope     map[string]ResolvedScope     `json:"global_scope"`
+	recordingOnly   bool
+}
+
+// IsOperational reports whether r was resolved with real (non-recording-only)
+// glob and URL pattern compilers. ResolveAccess always refuses non-operational Resolved values.
+func (r *Resolved) IsOperational() bool {
+	return r != nil && !r.recordingOnly
 }
 
 // ResolveOptions supplies external crate compilers (glob 0.3.1, urlpattern 0.6).
@@ -220,13 +227,32 @@ func ResolveWithOptions(
 		globalScope[key] = rs
 	}
 
+	globRec := isRecordingOnlyGlob(opts.globCompiler())
+	urlRec := isRecordingOnlyURL(opts.urlPatternCompiler())
 	return &Resolved{
 		HasAppACL:       HasAppManifest(acl),
 		AllowedCommands: allowedCommands,
 		DeniedCommands:  deniedCommands,
 		CommandScope:    commandScope,
 		GlobalScope:     globalScope,
+		recordingOnly:   globRec || urlRec,
 	}, nil
+}
+
+func isRecordingOnlyGlob(c GlobCompiler) bool {
+	switch c.(type) {
+	case RecordingOnlyGlobCompiler, *RecordingOnlyGlobCompiler:
+		return true
+	}
+	return false
+}
+
+func isRecordingOnlyURL(c URLPatternCompiler) bool {
+	switch c.(type) {
+	case RecordingOnlyURLPatternCompiler, *RecordingOnlyURLPatternCompiler:
+		return true
+	}
+	return false
 }
 
 func formatCommandName(key, cmd string) string {
@@ -520,6 +546,9 @@ func (o Origin) matches(ctx ExecutionContext) bool {
 // Matches RuntimeAuthority::is_denied (tauri 2.12.7 src/ipc/authority.rs:441-456):
 // window and webview labels are NOT considered for denial.
 func (r *Resolved) IsDenied(command string, origin Origin) bool {
+	if r == nil || r.recordingOnly {
+		return true
+	}
 	for _, cmd := range r.DeniedCommands[command] {
 		if origin.matches(cmd.Context) {
 			return true
@@ -531,7 +560,7 @@ func (r *Resolved) IsDenied(command string, origin Origin) bool {
 // ResolveAccess returns the matching allowed ResolvedCommand entries, or nil if denied or unmatched.
 // Matches RuntimeAuthority::resolve_access (tauri 2.12.7 src/ipc/authority.rs:462-489).
 func (r *Resolved) ResolveAccess(command, window, webview string, origin Origin) []ResolvedCommand {
-	if r.IsDenied(command, origin) {
+	if r == nil || r.recordingOnly || r.IsDenied(command, origin) {
 		return nil
 	}
 	var matched []ResolvedCommand

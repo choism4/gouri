@@ -299,6 +299,9 @@ func TestDefaultMatchersFailClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if rRec.IsOperational() {
+		t.Fatal("RecordingOnly Resolved must report IsOperational() == false")
+	}
 	if rRec.ResolveAccess("secret", "main", "main", Origin{}) != nil {
 		t.Fatal("RecordingOnlyGlobCompiler must refuse local access")
 	}
@@ -419,6 +422,42 @@ func TestSchemaAndBuildHelpers(t *testing.T) {
 			t.Fatalf("capability schema missing definition %s", k)
 		}
 	}
+	// Verify PermissionEntry was not double-extended (no null properties, fallback identifier kept).
+	pe, _ := cdefs["PermissionEntry"].(map[string]any)
+	peAnyOf, _ := pe["anyOf"].([]any)
+	extEntry, _ := peAnyOf[len(peAnyOf)-1].(map[string]any)
+	allOf, _ := extEntry["allOf"].([]any)
+	if len(allOf) != 2 {
+		t.Fatalf("expected 2 allOf clauses (scoped plugin + fallback), got %d", len(allOf))
+	}
+	clause0, _ := allOf[0].(map[string]any)
+	props0, ok := clause0["properties"].(map[string]any)
+	if !ok || props0["identifier"] == nil {
+		t.Fatalf("scoped plugin clause properties missing or null: %#v", clause0["properties"])
+	}
+	fallbackClause, _ := allOf[1].(map[string]any)
+	fbProps, ok := fallbackClause["properties"].(map[string]any)
+	if !ok || fbProps["identifier"] == nil {
+		t.Fatalf("fallback clause missing identifier property: %#v", fallbackClause["properties"])
+	}
+	// Empty manifest list produces Identifier.oneOf == [] (not null).
+	emptyDir := filepath.Join(tmp, "caps-empty")
+	if err := GenerateCapabilitySchema(map[string]Manifest{}, TargetMacOS, emptyDir); err != nil {
+		t.Fatal(err)
+	}
+	emptyBytes, err := os.ReadFile(filepath.Join(emptyDir, "desktop-schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var emptySchema map[string]any
+	if err := json.Unmarshal(emptyBytes, &emptySchema); err != nil {
+		t.Fatal(err)
+	}
+	emptyID := emptySchema["definitions"].(map[string]any)["Identifier"].(map[string]any)
+	oneOf, ok := emptyID["oneOf"].([]any)
+	if !ok || oneOf == nil || len(oneOf) != 0 {
+		t.Fatalf("expected empty non-nil Identifier.oneOf [], got %#v", emptyID["oneOf"])
+	}
 	gen, err := AutogenerateCommandPermissions(filepath.Join(tmp, "auto"), []string{"do_thing"}, "", false)
 	if err != nil || len(gen.Allowed) != 1 || gen.Allowed[0] != "allow-do-thing" {
 		t.Fatalf("autogenerate: %+v err=%v", gen, err)
@@ -449,6 +488,13 @@ func TestPR171ReviewFixes(t *testing.T) {
 	}
 	if _, ok := got.Commands["x"]; !ok {
 		t.Fatalf("missing command x: %+v", got)
+	}
+	// Missing or null required fields in AllowedCommands must fail.
+	for _, bad := range []string{`{}`, `{"commands":null,"has_app_acl":true}`, `{"commands":["a"],"has_app_acl":null}`, `{"commands":["a"]}`, `{"has_app_acl":false}`} {
+		var dst AllowedCommands
+		if err := json.Unmarshal([]byte(bad), &dst); err == nil {
+			t.Fatalf("expected error for AllowedCommands input %s", bad)
+		}
 	}
 
 	// 2. Target accepts only exact Rust spellings.
@@ -495,6 +541,14 @@ func TestPR171ReviewFixes(t *testing.T) {
 			t.Fatalf("Value Encode(SetEscapeHTML(false))=%s, want %s", got, tc.want)
 		}
 	}
+	// Parsing "-0" preserves negative zero sign.
+	var negZeroVal Value
+	if err := json.Unmarshal([]byte("-0"), &negZeroVal); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := negZeroVal.MarshalJSON(); err != nil || string(b) != "-0.0" {
+		t.Fatalf("parsed -0 marshaled as %q (err=%v), want -0.0", string(b), err)
+	}
 
 	// 4. ParseCapabilityFileFromStr tries JSON then falls back to TOML.
 	cf, err := ParseCapabilityFileFromStr(`{"identifier":"c1","permissions":[]}`, nil)
@@ -510,27 +564,48 @@ func TestPR171ReviewFixes(t *testing.T) {
 	if err := os.WriteFile(permFile, []byte(`{"permission":[{"identifier":"allow-x","commands":{"allow":["x"]}}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rel, err := filepath.Rel(".", permFile)
-	if err == nil {
-		outDir := filepath.Join(tmp, "out")
-		if err := os.MkdirAll(outDir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		finder := staticFinder{paths: []string{rel}}
-		if _, err := DefinePermissions(rel, "pkg", outDir, finder, nil, nil); err != nil {
-			t.Fatal(err)
-		}
-		listBytes, err := os.ReadFile(filepath.Join(outDir, "pkg-permission-files"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var listed []string
-		if err := json.Unmarshal(listBytes, &listed); err != nil || len(listed) != 1 {
-			t.Fatalf("listed=%v err=%v", listed, err)
-		}
-		if !filepath.IsAbs(listed[0]) && strings.HasPrefix(listed[0], "..") {
-			t.Fatalf("expected absolute path when outside outDir, got %q", listed[0])
-		}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, err := filepath.Rel(cwd, permFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outDir := filepath.Join(tmp, "out")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	finder := staticFinder{paths: []string{rel}}
+	if _, err := DefinePermissions(rel, "pkg", outDir, finder, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	listBytes, err := os.ReadFile(filepath.Join(outDir, "pkg-permission-files"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	if err := json.Unmarshal(listBytes, &listed); err != nil || len(listed) != 1 {
+		t.Fatalf("listed=%v err=%v", listed, err)
+	}
+	if !filepath.IsAbs(listed[0]) {
+		t.Fatalf("expected absolute path when outside outDir, got %q", listed[0])
+	}
+	// In-tree filename beginning with ".." stays relative.
+	dotDotName := filepath.Join(outDir, "..perm.json")
+	if err := os.WriteFile(dotDotName, []byte(`{"permission":[{"identifier":"allow-y","commands":{"allow":["y"]}}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DefinePermissions(dotDotName, "pkg2", outDir, staticFinder{paths: []string{dotDotName}}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	list2Bytes, err := os.ReadFile(filepath.Join(outDir, "pkg2-permission-files"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed2 []string
+	if err := json.Unmarshal(list2Bytes, &listed2); err != nil || len(listed2) != 1 || listed2[0] != "..perm.json" {
+		t.Fatalf("expected relative ..perm.json, got %v err=%v", listed2, err)
 	}
 }
 

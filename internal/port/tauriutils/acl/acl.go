@@ -518,19 +518,26 @@ func (a AllowedCommands) MarshalJSON() ([]byte, error) {
 }
 
 // UnmarshalJSON decodes allowed-commands.json where commands is an array of strings.
+// Missing or null required fields return an error matching Rust serde.
 func (a *AllowedCommands) UnmarshalJSON(data []byte) error {
 	var raw struct {
-		Commands  []string `json:"commands"`
-		HasAppACL bool     `json:"has_app_acl"`
+		Commands  *[]string `json:"commands"`
+		HasAppACL *bool     `json:"has_app_acl"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-	set := make(map[string]struct{}, len(raw.Commands))
-	for _, c := range raw.Commands {
+	if raw.Commands == nil {
+		return fmt.Errorf("missing or null field `commands`")
+	}
+	if raw.HasAppACL == nil {
+		return fmt.Errorf("missing or null field `has_app_acl`")
+	}
+	set := make(map[string]struct{}, len(*raw.Commands))
+	for _, c := range *raw.Commands {
 		set[c] = struct{}{}
 	}
-	*a = AllowedCommands{Commands: set, HasAppACL: raw.HasAppACL}
+	*a = AllowedCommands{Commands: set, HasAppACL: *raw.HasAppACL}
 	return nil
 }
 
