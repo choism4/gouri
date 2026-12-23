@@ -672,7 +672,9 @@ func TestWebviewCommittedDelivery(t *testing.T) {
 	if !result.IsErr || json.Unmarshal(result.Err.Value, &denial) != nil || denial != msg {
 		t.Fatal(result, denial, msg)
 	}
-	v.Dispatch(ipc.AuthorizedInvoke{}, func(ipc.ProtocolReply) { t.Error("zero authorization dispatched") })
+	if v.Dispatch(ipc.AuthorizedInvoke{}, func(ipc.ProtocolReply) { t.Error("zero authorization dispatched") }) {
+		t.Error("nobody hears that nothing ran")
+	}
 }
 
 type argumentView struct {
