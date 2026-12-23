@@ -151,7 +151,8 @@ func TestChangeFromInsideAttach(t *testing.T) {
 			if err := m.Append(item); !errors.Is(err, ErrBusy) {
 				t.Errorf("Append = %v", err)
 			}
-			if err := m.Remove(item); !errors.Is(err, ErrBusy) {
+			// The item is not in the list yet, or not any more.
+			if err := m.Remove(item); !errors.Is(err, ErrNotAChildOfThisMenu) {
 				t.Errorf("Remove = %v", err)
 			}
 			if _, ok := m.RemoveAt(0); ok {

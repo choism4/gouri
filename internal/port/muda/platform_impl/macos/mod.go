@@ -389,12 +389,18 @@ func (p *PlatformMenuItem) SetChecked(checked bool) {
 }
 
 // SetIcon sets or removes the icon. The error is where upstream panics, for an icon that cannot be an
-// image. The native items then keep their images.
+// image. The image is made first, once for all native items, so that all of them change or none.
 func (p *PlatformMenuItem) SetIcon(icon *muda.IconType) (err error) {
-	p.each(func(item id) {
-		if err == nil {
-			err = p.b.menuItemSetIconType(item, icon)
+	if len(p.nsMenuItems) == 0 {
+		return nil
+	}
+	p.b.kit.pool(func() {
+		var nsImage id
+		if nsImage, err = p.b.iconImage(icon); err != nil {
+			return
 		}
+		p.each(func(item id) { p.b.kit.send(item, "setImage:", nsImage) })
+		p.b.kit.release(nsImage)
 	})
 	return err
 }

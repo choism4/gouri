@@ -251,8 +251,16 @@ call that can send a message, call a delegate or run a nested loop:
   row `divergent`; the function says what it does.
 - **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and changes
   nothing. The menu and tray types have `WithPlatform` for `borrow` and `WithPlatformMut` for `borrow_mut`,
-  and a platform package uses the one that upstream uses there. Setters without an error only change
-  properties of native objects that exist, so those of menu items work in that case.
+  and a platform package uses the one that upstream uses there. A call that upstream refuses before it
+  borrows returns that error, such as removing an item that is in another menu.
+- **`SetText`, `SetStyledText` and `SetEnabled` of a submenu work while it is borrowed**, where upstream
+  panics. They have no error to return, and a change that is lost without a word would be worse. They are
+  safe because they only change the state and properties of native items that exist: they add and remove
+  nothing, and free nothing that the borrower uses. `SetIcon` and `SetNativeIcon` can report it and do.
+- **When the platform refuses an icon, the item keeps the one it has**, in the state and in every native
+  item. Upstream panics after it has changed the state. A platform package prepares what can fail before it
+  changes the first native item. An accelerator that is refused stays in the state, because upstream
+  returns that error itself; see the quirks below.
 - **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
   number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
   pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,

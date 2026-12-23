@@ -215,9 +215,35 @@ func TestIconWithoutImage(t *testing.T) {
 	if err := i.SetIcon(good); err == nil || err.Error() != "AppKit does not accept the image of the icon" {
 		t.Errorf("error = %v", err)
 	}
-	if err := u.Append(i); err == nil || err.Error() != "AppKit does not accept the image of the icon" {
-		t.Errorf("error = %v", err)
+	must(t, u.Append(i)) // without the icon that was refused
+
+	// An item in several menus: a refused icon changes none of its native items, and the item keeps the old
+	// one. A good one changes all of them, with one image.
+	f.badImages = false
+	must(t, i.SetIcon(good))
+	old := f.objects[f.b.itemsOf(t, i)[0]].image
+	f.take()
+	f.badImages = true
+	if i.SetIcon(good) == nil || i.SetIcon(&empty) == nil {
+		t.Error("no error")
 	}
+	if calls := strings.Join(f.take(), "\n"); strings.Contains(calls, "setImage:") {
+		t.Errorf("calls %s", calls)
+	}
+	f.badImages = false
+	third := submenu(f, "third")
+	must(t, third.Append(i))
+	copies := f.b.itemsOf(t, i)
+	equal(t, "native items", len(copies), 3)
+	equal(t, "images that stayed", f.objects[copies[0]].image == old && f.objects[copies[1]].image == old, true)
+	equal(t, "image of a new native item", f.objects[copies[2]].image != 0, true)
+	f.take()
+	must(t, i.SetIcon(good))
+	equal(t, "images made", strings.Count(strings.Join(f.take(), "\n"), "initWithData:"), 1)
+	for _, c := range copies {
+		equal(t, "image", f.objects[c].image, f.objects[copies[0]].image)
+	}
+	third.Close()
 	for _, c := range []interface{ Close() }{good, &empty, i, s, u, m} {
 		c.Close()
 	}

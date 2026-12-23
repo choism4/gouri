@@ -239,38 +239,38 @@ const menuItemIconSize = 18
 // menuItemSetIconType is menuitem_set_icon_type with the two functions it calls. The error is where
 // upstream panics; the item then keeps its image.
 func (b *Backend) menuItemSetIconType(menuItem id, icon *muda.IconType) error {
-	switch {
-	case icon != nil && icon.Custom != nil:
-		inner, ok := icon.Custom.Inner().(*PlatformIcon)
-		if !ok {
-			break
-		}
-		nsImage, err := inner.toNSImage(b.kit, menuItemIconSize)
-		if err != nil {
-			return err
-		}
-		b.kit.send(menuItem, "setImage:", nsImage)
-		b.kit.release(nsImage)
-		return nil
-	case icon != nil && icon.Native != nil:
-		b.menuItemSetNativeIcon(menuItem, *icon.Native)
-		return nil
+	nsImage, err := b.iconImage(icon)
+	if err != nil {
+		return err
 	}
-	b.kit.send(menuItem, "setImage:", id(0))
+	b.kit.send(menuItem, "setImage:", nsImage)
+	b.kit.release(nsImage)
 	return nil
 }
 
-// menuItemSetNativeIcon changes the size of the image that all users of that name share. As upstream.
-func (b *Backend) menuItemSetNativeIcon(menuItem id, icon muda.NativeIconValue) {
-	nsImageClass := b.kit.class("NSImage")
-	var nsImage id
-	if icon.Kind == muda.NativeIconRaw {
-		nsImage = b.kit.send(nsImageClass, "imageNamed:", icon.Raw)
-	} else {
-		nsImage = b.kit.send(nsImageClass, "imageNamed:", b.kit.constant(namedImg(icon.Kind)))
+// iconImage returns the image of icon, to be released. It is 0 for no icon and for an unknown name.
+func (b *Backend) iconImage(icon *muda.IconType) (id, error) {
+	switch {
+	case icon != nil && icon.Custom != nil:
+		if inner, ok := icon.Custom.Inner().(*PlatformIcon); ok {
+			return inner.toNSImage(b.kit, menuItemIconSize)
+		}
+	case icon != nil && icon.Native != nil:
+		return b.nativeIconImage(*icon.Native), nil
 	}
+	return 0, nil
+}
+
+// nativeIconImage changes the size of the image that all users of that name share. As upstream.
+func (b *Backend) nativeIconImage(icon muda.NativeIconValue) id {
+	var name any = icon.Raw
+	if icon.Kind != muda.NativeIconRaw {
+		name = b.kit.constant(namedImg(icon.Kind))
+	}
+	nsImage := b.kit.send(b.kit.class("NSImage"), "imageNamed:", name)
 	if nsImage != 0 {
+		b.kit.retain(nsImage)
 		b.kit.send(nsImage, "setSize:", nsSize{menuItemIconSize, menuItemIconSize})
 	}
-	b.kit.send(menuItem, "setImage:", nsImage)
+	return nsImage
 }

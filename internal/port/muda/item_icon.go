@@ -186,20 +186,36 @@ func (m *IconMenuItem) SetNativeIcon(icon *NativeIconValue) error {
 
 // setIconInner takes ownership of icon.
 func (m *IconMenuItem) setIconInner(icon *IconType) error {
-	var err error
-	ok := m.handle().with(func(i *item[IconMenuItemState]) {
-		var old, current *IconType
-		i.state.Mut(func(s *IconMenuItemState) {
-			old, s.Icon = s.Icon, icon
-			current = icon.Clone()
-		})
-		old.Close()
-		defer current.Close()
-		err = i.platform.Item().SetIcon(current)
-	})
-	if !ok {
+	err := ErrClosed
+	if !m.handle().with(func(i *item[IconMenuItemState]) {
+		err = i.setIcon(icon, func(s *IconMenuItemState) **IconType { return &s.Icon })
+	}) {
 		icon.Close()
-		return ErrClosed
 	}
+	return err
+}
+
+// setIcon is the common part of set_icon of an IconMenuItem and a Submenu. It takes ownership of icon.
+// slot is where the state has its icon. If the platform refuses the new one, the old one stays: the item
+// can still be added to other menus. Nothing else sets the icon meanwhile, because the item is borrowed.
+func (i *item[S]) setIcon(icon *IconType, slot func(*S) **IconType) error {
+	release := i.borrow.borrowMut(nil)
+	if release == nil {
+		icon.Close()
+		return ErrBusy
+	}
+	defer release()
+	var old, current *IconType
+	i.state.Mut(func(s *S) {
+		old, *slot(s) = *slot(s), icon
+		current = icon.Clone()
+	})
+	defer current.Close()
+	err := i.platform.Item().SetIcon(current)
+	if err != nil {
+		i.state.Mut(func(s *S) { *slot(s) = old })
+		old = icon
+	}
+	old.Close()
 	return err
 }

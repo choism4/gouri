@@ -51,6 +51,7 @@ type fakeAppKit struct {
 type object struct {
 	name, class string
 	refs        int // below zero for what is never freed
+	held        int // the retains of such an object that were not released yet
 
 	text               string // of strings, attributed strings, and what an image is made of
 	title, key         string
@@ -87,6 +88,9 @@ func newFake(t testing.TB) *fakeAppKit {
 		})
 		var left []string
 		for _, o := range f.objects {
+			if o.held > 0 && f.leaks == 0 {
+				t.Errorf("%s is still held %d times", o.name, o.held)
+			}
 			if o.refs >= 0 {
 				left = append(left, fmt.Sprintf("%s with %d references", o.name, o.refs))
 			}
@@ -200,6 +204,8 @@ func (f *fakeAppKit) retain(o id) {
 	}
 	if object := f.get(o, "retain"); object.refs >= 0 {
 		object.refs++
+	} else {
+		object.held++
 	}
 }
 
@@ -209,6 +215,9 @@ func (f *fakeAppKit) release(o id) {
 	}
 	object := f.get(o, "release")
 	if object.refs < 0 {
+		if object.held--; object.held < 0 {
+			f.t.Errorf("%s is released once too often", object.name)
+		}
 		return
 	}
 	if object.refs--; object.refs > 0 {
@@ -756,4 +765,17 @@ func receivedIDs() []string {
 	out := events
 	events = nil
 	return out
+}
+
+// itemsOf returns the native items of item, the oldest first.
+func (b *Backend) itemsOf(t testing.TB, item muda.IsMenuItem) []id {
+	kind := item.Kind()
+	defer kind.Close()
+	ref := kind.Platform()
+	defer ref.Close()
+	p, ok := ref.Item().(*PlatformMenuItem)
+	if !ok {
+		t.Fatal("not of this backend")
+	}
+	return byParent(p.nsMenuItems)
 }

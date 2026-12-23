@@ -422,8 +422,13 @@ func TestContextMenus(t *testing.T) {
 	must(t, m.Append(a))
 	must(t, m.Append(s))
 	receivedIDs()
+	open := id(NSMenu(m))
 	f.tracking = func() bool {
-		for _, err := range []error{m.Append(a), m.Remove(s), InitForNSApp(m)} {
+		tracking := f.tracking
+		f.tracking = func() bool { t.Error("the menu opened twice"); return true }
+		_, again := ShowContextMenuForNSView(m, uintptr(view), nil)
+		f.tracking = tracking
+		for _, err := range []error{again, m.Append(a), m.Remove(s), InitForNSApp(m)} {
 			if !errors.Is(err, muda.ErrBusy) {
 				t.Errorf("error %v while the menu is open", err)
 			}
@@ -431,11 +436,15 @@ func TestContextMenus(t *testing.T) {
 		if _, ok := m.RemoveAt(0); ok {
 			t.Error("removed an item of an open menu")
 		}
-		equal(t, "menu", f.show(id(NSMenu(m))), "a S [a]")
+		equal(t, "NSMenu of an open menu", NSMenu(m), 0)
+		if NSMenu(s) == 0 {
+			t.Error("a submenu of an open menu has no NSMenu")
+		}
+		equal(t, "menu", f.show(open), "a S [a]")
 		must(t, s.Append(a))
 		a.SetText("b")
-		equal(t, "menu", f.show(native(m)), "b S [b b]")
-		f.click(f.get(native(m), "menu").items[0])
+		equal(t, "menu", f.show(open), "b S [b b]")
+		f.click(f.get(open, "menu").items[0])
 		viewObject.window = 0
 		f.release(window)
 		window = 0

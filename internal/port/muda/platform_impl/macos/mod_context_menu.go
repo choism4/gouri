@@ -32,13 +32,22 @@ func withNative[T muda.PlatformContainer](with func(func(muda.PlatformContainer)
 	return err
 }
 
-// withNSMenu calls fn with the NSMenu that is reserved for context menus.
-func withNSMenu(menu muda.ContextMenu, fn func(b *Backend, nsMenu id)) error {
-	if m, ok := menu.AsMenu(); ok {
-		return withNative(m.WithPlatform, func(p *PlatformMenu) { fn(p.b, p.nsMenu.menu) })
+// withNSMenu calls fn with the NSMenu that is reserved for context menus, inside with.
+func withNSMenu(with func(func(muda.PlatformContainer)) error, fn func(b *Backend, nsMenu id)) error {
+	err := errNotFromHere
+	if refused := with(func(p muda.PlatformContainer) {
+		switch p := p.(type) {
+		case *PlatformMenu:
+			err = nil
+			fn(p.b, p.nsMenu.menu)
+		case *PlatformMenuItem:
+			err = nil
+			fn(p.b, p.nsMenu.menu)
+		}
+	}); refused != nil {
+		return refused
 	}
-	s, _ := menu.AsSubmenu()
-	return withNative(s.WithPlatform, func(p *PlatformMenuItem) { fn(p.b, p.nsMenu.menu) })
+	return err
 }
 
 // InitForNSApp is Menu::init_for_nsapp: menu becomes the menu bar.
@@ -63,10 +72,11 @@ func SetAsHelpMenuForNSApp(submenu *muda.Submenu) error {
 	return withNative(submenu.WithPlatformMut, (*PlatformMenuItem).setAsHelpMenuForNSApp)
 }
 
-// NSMenu is ContextMenu::ns_menu, or 0 if menu is closed or being changed. The pointer is valid as long as menu; retain it
+// NSMenu is ContextMenu::ns_menu, or 0 if menu is closed, and where upstream panics: if it is open as a
+// context menu or being changed. The pointer is valid as long as menu; retain it
 // to keep it longer.
 func NSMenu(menu muda.ContextMenu) (nsMenu uintptr) {
-	_ = withNSMenu(menu, func(_ *Backend, m id) { nsMenu = uintptr(m) })
+	_ = withNSMenu(menu.WithPlatform, func(_ *Backend, m id) { nsMenu = uintptr(m) })
 	return nsMenu
 }
 
@@ -74,14 +84,19 @@ func NSMenu(menu muda.ContextMenu) (nsMenu uintptr) {
 // and true if an item was selected. position is relative to the top left corner of the window; nil is the
 // mouse pointer. view has to be a valid NSView. An error is where upstream panics: view is in no window.
 //
-// The menu stays alive until then, also if it is closed meanwhile. Items cannot be added to it or removed
-// from it meanwhile; that is muda.ErrBusy, where upstream panics. Upstream also panics in ns_menu then,
-// but NSMenu works.
+// The menu stays alive until then, also if it is closed meanwhile. It is borrowed mutably for all that
+// time: opening it again, or adding or removing an item, is muda.ErrBusy, where upstream panics.
 func ShowContextMenuForNSView(menu muda.ContextMenu, view uintptr, position dpi.Position) (selected bool, err error) {
-	if closed := withNSMenu(menu, func(b *Backend, nsMenu id) {
+	with := (*muda.Submenu)(nil).WithPlatformMut
+	if m, ok := menu.AsMenu(); ok {
+		with = m.WithPlatformMut
+	} else if s, ok := menu.AsSubmenu(); ok {
+		with = s.WithPlatformMut
+	}
+	if refused := withNSMenu(with, func(b *Backend, nsMenu id) {
 		b.kit.pool(func() { selected, err = b.showContextMenu(nsMenu, id(view), position) })
-	}); closed != nil {
-		return false, closed
+	}); refused != nil {
+		return false, refused
 	}
 	return selected, err
 }

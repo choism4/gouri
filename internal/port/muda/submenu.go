@@ -243,7 +243,7 @@ func (s *Submenu) SetEnabled(enabled bool) {
 }
 
 // SetIcon sets or, with nil, removes the icon, also a native one. The caller keeps its owner of icon.
-// If the platform cannot use it, the item keeps it nevertheless, as with an accelerator.
+// If the platform cannot use it, or the submenu is borrowed (ErrBusy, see WithPlatform), the old icon stays.
 func (s *Submenu) SetIcon(icon *Icon) error { return s.setIconInner(customIcon(icon)) }
 
 // SetNativeIcon sets or, with nil, removes the icon, also a custom one.
@@ -253,25 +253,17 @@ func (s *Submenu) SetNativeIcon(icon *NativeIconValue) error {
 
 // setIconInner takes ownership of icon.
 func (s *Submenu) setIconInner(icon *IconType) error {
-	var err error
-	ok := s.handle().with(func(i *item[SubmenuState]) {
-		var old, current *IconType
-		i.state.Mut(func(s *SubmenuState) {
-			old, s.Icon = s.Icon, icon
-			current = icon.Clone()
-		})
-		old.Close()
-		defer current.Close()
-		err = i.platform.Item().SetIcon(current)
-	})
-	if !ok {
+	err := ErrClosed
+	if !s.handle().with(func(i *item[SubmenuState]) {
+		err = i.setIcon(icon, func(s *SubmenuState) **IconType { return &s.Icon })
+	}) {
 		icon.Close()
-		return ErrClosed
 	}
 	return err
 }
 
-// WithPlatform is Menu.WithPlatform for the native submenu. The setters of the submenu work meanwhile too.
+// WithPlatform is Menu.WithPlatform for the native submenu. Its SetIcon and SetNativeIcon fail with ErrBusy
+// meanwhile. SetText, SetStyledText and SetEnabled work, because they could not say that they did not.
 func (s *Submenu) WithPlatform(fn func(PlatformContainer)) error {
 	return s.withBorrow(func(b *platformBorrow) func() { return b.borrow() }, fn)
 }
