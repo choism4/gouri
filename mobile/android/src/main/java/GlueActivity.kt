@@ -69,6 +69,9 @@ open class GlueActivity : Activity() {
 
 // Original test activity. A Java thread enters Go, which starts a native pthread.
 class ExerciseActivity : GlueActivity() {
+    companion object {
+        private var outgoing: ExerciseActivity? = null
+    }
     private var round = 0
     private var started = false
     private val returned = CountDownLatch(1)
@@ -95,6 +98,9 @@ class ExerciseActivity : GlueActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         round = state?.getInt("round") ?: 0
+        // Deliver one stale callback for each replaced activity.
+        outgoing?.let { Rust.onResume(it) }
+        outgoing = null
     }
 
     override fun onSaveInstanceState(state: Bundle) {
@@ -128,6 +134,7 @@ class ExerciseActivity : GlueActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (isChangingConfigurations) outgoing = this
         if (isFinishing) Rust.testReleased()
     }
 }

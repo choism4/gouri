@@ -264,6 +264,7 @@ it. "Source" means it was read in the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
+| Android activities use random IDs (wry 0.57.4 WryActivity.kt, startActivity). If an ID collides with a live activity, tao 0.37.3 treats onCreate as replacement and an existing window can return the other manager. Concurrent launches of the same class with the same ID can claim the wrong completion. | source | `TestQuirkCollidingActivityIDs` |
 | Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
 | Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
 | Windows: any change that writes the styles, hiding included, enables a disabled window again | Tauri | `disabled-*` scenarios |
@@ -273,6 +274,15 @@ it. "Source" means it was read in the pinned source only.
 | Windows: the page of a hidden window is not told that it is hidden | Tauri | `page-*` scenarios |
 | Windows: a borderless fullscreen request for a monitor that is gone makes the window fullscreen on the primary monitor instead of failing | source | `TestQuirkFullscreenOnMissingMonitor` |
 | Windows: switching from one fullscreen monitor or mode to another replaces the saved placement, so leaving returns to the first fullscreen rectangle | source | `TestQuirkSwitchingMonitorReplacesTheSavedPlacement` |
+| Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
+| Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
+| Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
+| Windows: a background color with any alpha but 0 is opaque | source | `TestThemeAndBackground`, `TestNativeSettings` |
+| Windows: before Windows 8.1, reading the DPI keeps the device context | source | `TestHWNDDPI` |
+| Linux: `make_key_event` populates both `text` and `text_with_all_modifiers` with the group-0/level-0 character (not the event's modified character) and takes `location` from the group-0/level-0 keyval | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
+| Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
+| Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
+| Linux: `keycode_from_scancode` maps 12 keys (`Again`, `Props`, `Undo`, `Select`, `Copy`, `Open`, `Paste`, `Find`, `Cut`, `Help`, `WakeUp`, `Eject`) that `keycode_to_scancode` omits | source | `TestLinuxKeycodeRoundtripAndTruncation` |
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
