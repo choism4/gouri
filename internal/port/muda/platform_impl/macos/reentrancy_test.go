@@ -530,3 +530,29 @@ func slogDiscard(t *testing.T) {
 	slog.SetDefault(slog.New(slog.DiscardHandler))
 	t.Cleanup(func() { slog.SetDefault(old) })
 }
+
+// TestClickWhileBorrowed: a check item is clicked while something changes it. Upstream panics.
+func TestClickWhileBorrowed(t *testing.T) {
+	f := newFake(t)
+	m, c := newMenu(f), muda.NewCheckMenuItemWithID(f, muda.NewMenuId("c"), "c", true, false, nil)
+	must(t, m.Append(c))
+	receivedIDs()
+	clicks := 0
+	f.during = func(call string) {
+		if strings.HasSuffix(call, `setTitle: "x"`) {
+			f.during = nil
+			clicks++
+			logged(t, `level=ERROR msg="muda: a check item was clicked while it was being changed" error="`+muda.ErrBusy.Error()+`"`,
+				func() { f.click(f.get(native(m), "menu").items[0]) })
+		}
+	}
+	must(t, c.SetText("x"))
+	equal(t, "clicks", clicks, 1)
+	equal(t, "checked", c.IsChecked(), false)
+	equal(t, "events", len(receivedIDs()), 0)
+	f.click(f.get(native(m), "menu").items[0])
+	equal(t, "checked", c.IsChecked(), true)
+	equal(t, "events", len(receivedIDs()), 1)
+	c.Close()
+	m.Close()
+}
