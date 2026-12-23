@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -74,13 +75,14 @@ func NewRouter(opts ...RouterOption) *Router {
 
 // NewFromConfig builds a Router from core.Config, routing non-binary requests to
 // DevProxyProvider when devMode is true or FSAssetProvider when devMode is false.
+// A program made by gouri build ignores devMode.
 func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, opts ...RouterOption) (*Router, error) {
 	if binaries == nil {
 		binaries = ipc.NewBinaryRegistry()
 	}
 
 	var assets core.AssetProvider
-	if devMode {
+	if buildmode.DevMode(devMode) {
 		if strings.TrimSpace(cfg.Build.DevURL) == "" {
 			return nil, fmt.Errorf("%w: devMode enabled but build.devUrl is empty", ErrInvalidDevURL)
 		}
@@ -414,7 +416,7 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 		// only the app's own origins get a CORS grant.
 		if resp.Headers != nil {
 			delete(resp.Headers, "Access-Control-Allow-Origin")
-			if origin := localCORSOrigin(reqHeaders); origin != "" {
+			if origin := localCORSOrigin(ctx, reqHeaders); origin != "" {
 				resp.Headers["Access-Control-Allow-Origin"] = origin
 			}
 		}

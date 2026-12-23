@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -80,6 +81,8 @@ type App struct {
 	appliedPrgname               string
 	appliedAppName               string
 	ipcPolicy                    *ipc.IPCPolicy
+	localOrigins                 []string // set by WithLocalOrigins
+	optionErr                    error
 	ipcResponses                 *ipc.ResponseStore
 	directInflight               *ipc.DirectInflightTracker
 }
@@ -105,6 +108,12 @@ func NewApp(opts ...Option) (*App, error) {
 		if opt != nil {
 			opt(a)
 		}
+	}
+	if a.optionErr != nil {
+		return nil, fmt.Errorf("linux: %w", a.optionErr)
+	}
+	if ignored := buildmode.Ignored(a.devMode); len(ignored) > 0 {
+		a.logger.Warn("development_settings_ignored", "reason", "this program was built with gouri build for production", "ignored", ignored)
 	}
 	a.media = newMediaLoopback(a.logger, a.schemeHandler, DispatchMainAsync)
 	return a, nil
@@ -135,6 +144,9 @@ func (a *App) WebKitABI() WebKitABI {
 
 // Configure applies application configuration, including optional embedded fs.FS assets.
 func (a *App) Configure(cfg core.Config) error {
+	if err := a.checkSecurityConfig(cfg); err != nil {
+		return err
+	}
 	a.mu.Lock()
 	a.cfg = cfg
 	a.hasCfg = true
@@ -382,7 +394,7 @@ func (a *App) resolveInitialURL(opts core.WindowOptions) string {
 	cfg := a.cfg
 	hasCfg := a.hasCfg
 	smokeTest := a.smokeTest
-	devMode := a.devMode
+	devMode := buildmode.DevMode(a.devMode)
 	_, hasGouriScheme := a.schemeHandlers["gouri"]
 	a.mu.RUnlock()
 
@@ -393,8 +405,8 @@ func (a *App) resolveInitialURL(opts core.WindowOptions) string {
 		smokeTest,
 		devMode,
 		hasGouriScheme,
-		os.Getenv("GOURI_DEV_URL"),
-		os.Getenv("GOURI_DEV"),
+		buildmode.EnvDevURL(),
+		buildmode.EnvDev(),
 	)
 }
 
@@ -1016,6 +1028,52 @@ func (a *App) getIPCPolicy() *ipc.IPCPolicy {
 	pol := a.ipcPolicy
 	a.mu.RUnlock()
 	return pol
+}
+
+// checkSecurityConfig refuses a capability list in the configuration that the
+// installed policy was not built from.
+func (a *App) checkSecurityConfig(cfg core.Config) error {
+	a.mu.RLock()
+	policy, logger := a.ipcPolicy, a.logger
+	a.mu.RUnlock()
+	err := ipc.CheckSecurityConfig(policy, cfg.App.Security)
+	if err != nil && policy == nil {
+		// The policy may be on the router, or follow with SetIPCPolicy.
+		logger.Warn("security_config_not_applied", "error", err.Error())
+		return nil
+	}
+	return err
+}
+
+// SchemeTaskContext returns the context for the handler of a custom protocol
+// request: the window that sent it, the installed IPC policy and the
+// application's own origins.
+func SchemeTaskContext(task SchemeTask) context.Context {
+	ctx := context.Background()
+	if task == nil {
+		return ctx
+	}
+	if label := task.WindowLabel(); label != "" {
+		ctx = ipc.WithWindowLabel(ctx, label)
+	}
+	if t, ok := task.(*linuxSchemeTask); ok && t.win != nil {
+		ctx = t.win.app.ipcGuard().SchemeContext(ctx)
+	}
+	return ctx
+}
+
+// ipcGuard returns the current settings that decide about calls from pages.
+func (a *App) ipcGuard() ipc.RuntimeGuard {
+	if a == nil {
+		return ipc.RuntimeGuard{}
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	origins := append([]string(nil), a.localOrigins...)
+	if dev := buildmode.DevURL(a.devMode, a.smokeTest, a.cfg.Build.DevURL); dev != "" {
+		origins = append(origins, dev)
+	}
+	return ipc.RuntimeGuard{Policy: a.ipcPolicy, Origins: origins, Direct: a.directIPC, Raw: a.router}
 }
 
 // RequestExit invokes the OnExitRequested hook (if configured) and calls Quit() when allowed.

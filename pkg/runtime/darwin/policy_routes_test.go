@@ -1,0 +1,196 @@
+package darwin
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/choism4/gouri/internal/buildmode"
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+// These tests check that every way a page can send a command asks the policy
+// that is installed. They open no window.
+
+const removeCmd = "plugin:fs|remove"
+
+type policyFixture struct {
+	app *App
+	win *Window
+	log *bytes.Buffer
+	ran map[string]int
+	r   *ipc.Router
+}
+
+func newPolicyFixture(t *testing.T) *policyFixture {
+	t.Helper()
+	t.Setenv("GOURI_DEV", "")
+	t.Setenv("GOURI_DEV_URL", "")
+	f := &policyFixture{log: &bytes.Buffer{}, ran: map[string]int{}, r: ipc.NewRouter()}
+	f.app = &App{
+		logger:       slog.New(slog.NewTextHandler(f.log, nil)),
+		handlers:     map[string]core.InvokeHandler{},
+		ipcResponses: ipc.NewResponseStore(),
+	}
+	f.win = &Window{id: "main", app: f.app, closed: true}
+	for _, cmd := range []string{removeCmd, "own_command"} {
+		h := func(context.Context, json.RawMessage) (any, error) { f.ran[cmd]++; return nil, nil }
+		f.r.Bind(cmd, h)
+		f.app.Bind(cmd, h)
+	}
+	return f
+}
+
+func grantRemove(t *testing.T) *ipc.IPCPolicy {
+	t.Helper()
+	files := fstest.MapFS{"d.json": {Data: []byte(`{"identifier":"d","windows":["main"],"permissions":["fs:allow-remove"]}`)}}
+	pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pol
+}
+
+// routes sends cmd over every transport and reports how often it ran.
+func (f *policyFixture) routes(page, cmd string) map[string]int {
+	call := ipc.PageCall{Window: "main", Origin: ipc.OriginFromURL(page), PageURL: page}
+	out := map[string]int{}
+	send := func(name string, fn func()) {
+		f.ran[cmd] = 0
+		fn()
+		out[name] = f.ran[cmd]
+	}
+	send("message", func() {
+		raw, _ := json.Marshal(map[string]any{"id": "1", "cmd": cmd, "windowLabel": "trusted"})
+		f.win.handleNativeIPCMessage(raw, call)
+	})
+	u := "gouri://localhost/__ipc__/" + strings.ReplaceAll(cmd, "|", "%7C")
+	send("request", func() {
+		f.win.handleDirectIPCEntry(context.Background(), http.MethodPost, u, nil, []byte("{}"), call.Origin, call.PageURL)
+	})
+	send("request with bytes", func() {
+		f.win.handleDirectIPCEntry(context.Background(), http.MethodPost, u, nil, []byte(`{"__gouri_raw_b64__":"AAEC"}`), call.Origin, call.PageURL)
+	})
+	return out
+}
+
+func (f *policyFixture) expect(t *testing.T, name, page, cmd string, want int) {
+	t.Helper()
+	for route, got := range f.routes(page, cmd) {
+		if got != want {
+			t.Errorf("%s: %s from %q by %s ran %d times, want %d", name, cmd, page, route, got, want)
+		}
+	}
+}
+
+func TestEveryTransportAsksThePolicy(t *testing.T) {
+	const own = "gouri://localhost/index.html"
+	for name, connect := range map[string]func(*policyFixture){
+		"bound in the runtime": func(*policyFixture) {},
+		"router, messages": func(f *policyFixture) {
+			f.app.router = func(ctx context.Context, raw []byte) (string, error) {
+				return ipc.FormatResolveJSContext(ctx, f.r.HandleRaw(ctx, raw))
+			}
+		},
+		"router, direct": func(f *policyFixture) { f.app.directIPC = f.r.DirectIPCHandler() },
+	} {
+		f := newPolicyFixture(t)
+		connect(f)
+		f.expect(t, name+", no policy", own, removeCmd, 0)
+		if !strings.Contains(f.log.String(), "capabilities/default.json") {
+			t.Errorf("%s: the log does not say which file to add: %s", name, f.log)
+		}
+		f.expect(t, name+", no policy", own, "own_command", 1)
+
+		f.app.SetIPCPolicy(grantRemove(t))
+		f.expect(t, name+", policy in the runtime", own, removeCmd, 1)
+		for _, page := range []string{"https://evil.example/", "http://localhost:3000/", "http://localhost:1@evil.example/", "about:blank", ""} {
+			f.expect(t, name+", policy in the runtime", page, removeCmd, 0)
+			f.expect(t, name+", policy in the runtime", page, "own_command", 0)
+		}
+		f.app.SetIPCPolicy(nil)
+		f.expect(t, name+", policy removed", own, removeCmd, 0)
+
+		if name == "bound in the runtime" {
+			continue
+		}
+		f.r.SetPolicy(grantRemove(t))
+		f.expect(t, name+", policy on the router", own, removeCmd, 1)
+		f.app.SetIPCPolicy(&ipc.IPCPolicy{DefaultDeny: true})
+		f.expect(t, name+", both, one refuses", own, removeCmd, 0)
+		f.app.SetIPCPolicy(nil)
+		f.r.SetPolicy(nil)
+		f.expect(t, name+", both removed", own, removeCmd, 0)
+	}
+}
+
+func TestDevelopmentServerIsOwnOnlyDuringDevelopment(t *testing.T) {
+	const page = "http://192.168.0.10:1420/"
+	f := newPolicyFixture(t)
+	f.app.SetIPCPolicy(grantRemove(t))
+	f.app.cfg.Build.DevURL = "http://192.168.0.10:1420"
+	f.app.hasCfg = true
+
+	f.expect(t, "no signal", page, removeCmd, 0)
+	f.app.devMode = true
+	f.expect(t, "WithDevMode", page, removeCmd, 1)
+	f.expect(t, "WithDevMode, other port", "http://192.168.0.10:1421/", removeCmd, 0)
+	f.app.devMode = false
+	t.Setenv("GOURI_DEV", "1")
+	f.expect(t, "GOURI_DEV", page, removeCmd, 1)
+	t.Setenv("GOURI_DEV", "")
+	t.Setenv("GOURI_DEV_URL", "http://localhost:5173")
+	f.expect(t, "GOURI_DEV_URL", "http://localhost:5173/x", removeCmd, 1)
+	f.expect(t, "GOURI_DEV_URL replaces devUrl", page, removeCmd, 0)
+
+	defer buildmode.SetProductionForTest(true)()
+	t.Setenv("GOURI_DEV", "1")
+	f.app.devMode = true
+	f.expect(t, "production", page, removeCmd, 0)
+	f.expect(t, "production", "http://localhost:5173/x", removeCmd, 0)
+	f.expect(t, "production", "gouri://localhost/", removeCmd, 1)
+	if got := f.app.resolveInitialURL(core.WindowOptions{}); got != defaultGouriEntryURL {
+		t.Errorf("a production build opens %q", got)
+	}
+
+	WithLocalOrigins("http://127.0.0.1:8080")(f.app)
+	f.expect(t, "WithLocalOrigins", "http://127.0.0.1:8080/ui", removeCmd, 1)
+	f.expect(t, "WithLocalOrigins, other port", "http://127.0.0.1:8081/ui", removeCmd, 0)
+	if WithLocalOrigins("http://localhost:*")(f.app); f.app.optionErr == nil {
+		t.Error("a wildcard is accepted")
+	}
+}
+
+func TestOwnHTMLDocument(t *testing.T) {
+	f := newPolicyFixture(t)
+	f.app.SetIPCPolicy(grantRemove(t))
+	raw := []byte(`{"id":"1","cmd":"plugin:fs|remove"}`)
+	call := ipc.PageCall{Window: "main", Origin: "about:blank", PageURL: "about:blank"}
+	f.win.handleNativeIPCMessage(raw, call)
+	if f.ran[removeCmd] != 0 {
+		t.Error("a blank page ran the command")
+	}
+	call.AppDocument = true
+	f.win.handleNativeIPCMessage(raw, call)
+	if f.ran[removeCmd] != 1 {
+		t.Error("a document the application loaded was refused")
+	}
+}
+
+func TestConfigurationWithAnUnusedCapabilityList(t *testing.T) {
+	cfg := core.Config{App: core.AppConfig{Security: core.SecurityConfig{Capabilities: []json.RawMessage{json.RawMessage(`"main"`)}}}}
+	f := newPolicyFixture(t)
+	if err := f.app.checkSecurityConfig(cfg); err != nil || !strings.Contains(f.log.String(), "security_config_not_applied") {
+		t.Errorf("no policy: err=%v log=%s", err, f.log)
+	}
+	f.app.SetIPCPolicy(grantRemove(t))
+	if err := f.app.checkSecurityConfig(cfg); err == nil {
+		t.Error("a policy that ignores the list is accepted")
+	}
+}

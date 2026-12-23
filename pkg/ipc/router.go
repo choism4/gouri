@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -61,6 +62,22 @@ func (r *Router) Bind(command string, handler core.InvokeHandler) {
 	r.handlers[command] = handler
 }
 
+// Alias binds command to the handler that target has now, and reports whether
+// there is one. A call of command is checked under that name only.
+func (r *Router) Alias(command, target string) bool {
+	if r == nil || command == "" {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	handler := r.handlers[target]
+	if handler == nil {
+		return false
+	}
+	r.handlers[command] = handler
+	return true
+}
+
 // Unbind removes a registered command handler from the router.
 func (r *Router) Unbind(command string) {
 	if r == nil || command == "" {
@@ -83,7 +100,9 @@ func (r *Router) SetFallback(handler FallbackHandler) {
 }
 
 // SetPolicy configures the per-window and per-origin IPCPolicy enforced by Handle and HandleRaw.
-// Passing nil clears the active policy.
+// Passing nil clears it. A router without a policy uses the policy of the
+// runtime that delivers the call; if there is none either, core and plugin
+// commands are refused. AllowAll switches the checks off.
 func (r *Router) SetPolicy(policy *IPCPolicy) {
 	if r == nil {
 		return
@@ -166,26 +185,37 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 	capChecker := r.capChecker
 	r.mu.RUnlock()
 
-	winLabel := NativeWindowLabelFromContext(ctx)
-	if winLabel == "" {
-		winLabel = WindowLabelFromContext(ctx)
+	c := callerFromContext(ctx)
+	call := runtimeCallFrom(ctx)
+	if call.probe != nil {
+		// The runtime asks for the decision about a command; nothing runs.
+		_, err := policy.authorizeCall(c, call.probe.cmd)
+		call.probe.reached, call.probe.err = true, err
+		return core.NewInvokeResponse(req.ID, nil)
 	}
-	// Remote content never reaches a handler unless a capability lists its
-	// origin explicitly; this applies with or without an active policy.
-	if err := policy.AuthorizeOrigin(winLabel, OriginFromContext(ctx), PageURLFromContext(ctx), req.Cmd); err != nil {
-		return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
-	}
-	if policy != nil && policy.IsActive() {
-		scope, err := policy.AuthorizeScoped(winLabel, OriginFromContext(ctx), PageURLFromContext(ctx), req.Cmd)
-		if err != nil {
+	if !policy.decides() && call.policy.decides() {
+		// Only the runtime has a policy: it decides here too, so its command
+		// scopes reach the plugins.
+		if policy.IsWindowDisabled(c.window) {
+			_, err := policy.authorizeCommand(c, req.Cmd)
 			return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
 		}
-		if policy.ScopedACL {
-			if scope == nil {
-				scope = &CommandScope{}
-			}
-			ctx = WithCommandScope(ctx, scope)
+		policy = call.policy
+	}
+	// Remote content never reaches a handler unless a capability lists its
+	// origin explicitly; this applies with or without a policy.
+	scope, err := policy.authorizeCall(c, req.Cmd)
+	if err != nil {
+		if !policy.decides() {
+			slog.Default().Warn("ipc_permission_denied", "window", c.window, "cmd", req.Cmd, "error", err.Error())
 		}
+		return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
+	}
+	if policy != nil && policy.ScopedACL {
+		if scope == nil {
+			scope = &CommandScope{}
+		}
+		ctx = WithCommandScope(ctx, scope)
 	}
 	if capChecker != nil {
 		if err := capChecker(ctx, req.Cmd); err != nil {
@@ -241,6 +271,7 @@ func (r *Router) HandleRaw(ctx context.Context, raw []byte) core.InvokeResponse 
 	if len(envelope.Headers) > 0 {
 		ctx = WithHeaders(ctx, envelope.Headers)
 	}
+	ctx = withPageCall(ctx)
 	return r.Handle(ctx, core.InvokeRequest{
 		ID:   envelope.ID,
 		Cmd:  envelope.Cmd,

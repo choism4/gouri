@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/json5"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -35,9 +36,9 @@ func TestJSON5ToJSON(t *testing.T) {
   str: "line \
 continued",
 }`
-	out, err := json5ToJSON([]byte(src))
+	out, err := json5.ToJSON([]byte(src))
 	if err != nil {
-		t.Fatalf("json5ToJSON: %v", err)
+		t.Fatalf("json5.ToJSON: %v", err)
 	}
 	var got map[string]any
 	if err := json.Unmarshal(out, &got); err != nil {
@@ -51,8 +52,8 @@ continued",
 		t.Fatalf("got %v", got)
 	}
 	for _, bad := range []string{`{a: Infinity}`, `{a: 1,,}`, `{a: 'x}`, `{/* x`} {
-		if _, err := json5ToJSON([]byte(bad)); err == nil {
-			t.Errorf("json5ToJSON(%q) = nil error, want error", bad)
+		if _, err := json5.ToJSON([]byte(bad)); err == nil {
+			t.Errorf("json5.ToJSON(%q) = nil error, want error", bad)
 		}
 	}
 }

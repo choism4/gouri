@@ -603,6 +603,15 @@ type SecurityConfig struct {
 	// protocol (convertFileSrc) is disabled unless Enable is true, and then
 	// only serves files allowed by Scope.
 	AssetProtocol *AssetProtocolConfig `json:"assetProtocol,omitempty"`
+	// Capabilities mirrors Tauri's app.security.capabilities: each entry is
+	// the identifier of a capability file or a complete capability object. When
+	// the list is empty every file in capabilities/ is active, otherwise only
+	// the listed ones. ipc.LoadCapabilities applies it.
+	Capabilities []json.RawMessage `json:"capabilities,omitempty"`
+	// DeclaredCommands lists the application's own commands when the project
+	// declares them, like AppManifest::commands in a Tauri build script. The
+	// commands then need a permission (allow-<command>) too.
+	DeclaredCommands []string `json:"declaredCommands,omitempty"`
 }
 
 // AssetProtocolConfig configures the asset:// protocol used by convertFileSrc.

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/choism4/gouri/internal/json5"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -91,7 +92,7 @@ func tauriConfigBytesToJSON(name string, data []byte) ([]byte, error) {
 		}
 		return out, nil
 	case strings.HasSuffix(name, ".json5"):
-		out, err := json5ToJSON(data)
+		out, err := json5.ToJSON(data)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", name, err)
 		}
@@ -102,7 +103,7 @@ func tauriConfigBytesToJSON(name string, data []byte) ([]byte, error) {
 		if json.Valid(data) {
 			return data, nil
 		}
-		if out, err := json5ToJSON(data); err == nil {
+		if out, err := json5.ToJSON(data); err == nil {
 			return out, nil
 		}
 		return data, nil

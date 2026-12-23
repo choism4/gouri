@@ -568,19 +568,7 @@ func TestWindowNSViewAndWindowIsVisibleSafeBehavior(t *testing.T) {
 		t.Fatalf("closed window WindowIsVisible = true, want false")
 	}
 
-	// Verify extractIPCWindowLabel falls back to win.id then core.DefaultWindowLabel.
-	winWithLabel := &Window{id: "inspector"}
-	if got := winWithLabel.extractIPCWindowLabel([]byte(`{"id":"1","cmd":"ping","windowLabel":"hub"}`)); got != "hub" {
-		t.Fatalf("extractIPCWindowLabel explicit = %q, want hub", got)
-	}
-	if got := winWithLabel.extractIPCWindowLabel([]byte(`{"id":"1","cmd":"ping"}`)); got != "inspector" {
-		t.Fatalf("extractIPCWindowLabel fallback = %q, want inspector", got)
-	}
-	if got := (&Window{}).extractIPCWindowLabel([]byte(`not-json`)); got != core.DefaultWindowLabel {
-		t.Fatalf("extractIPCWindowLabel default = %q, want %q", got, core.DefaultWindowLabel)
-	}
-
-	// Verify handleIPCMessage forwards extracted windowLabel into router context.
+	// The router sees the label of the window, not the one the page wrote into the message.
 	var seenLabel string
 	routerApp, err := NewApp(WithRouter(func(ctx context.Context, _ []byte) (string, error) {
 		seenLabel = ipc.WindowLabelFromContext(ctx)
@@ -590,13 +578,10 @@ func TestWindowNSViewAndWindowIsVisibleSafeBehavior(t *testing.T) {
 		t.Fatalf("NewApp(WithRouter) error: %v", err)
 	}
 	w := &Window{id: "inspector", app: routerApp, closed: true}
-	w.handleIPCMessage([]byte(`{"id":"1","cmd":"ping","windowLabel":"hub"}`))
-	if seenLabel != "hub" {
-		t.Fatalf("router saw windowLabel %q, want hub", seenLabel)
-	}
-	w.handleIPCMessage([]byte(`{"id":"2","cmd":"ping"}`))
+	page := ipc.PageCall{Window: "inspector", Origin: "gouri://localhost", PageURL: "gouri://localhost/"}
+	w.handleNativeIPCMessage([]byte(`{"id":"1","cmd":"ping","windowLabel":"hub"}`), page)
 	if seenLabel != "inspector" {
-		t.Fatalf("router fallback saw windowLabel %q, want inspector", seenLabel)
+		t.Fatalf("router saw windowLabel %q, want inspector", seenLabel)
 	}
 }
 

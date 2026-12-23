@@ -148,6 +148,9 @@ func OriginFromURL(rawURL string) string {
 	if host == "" {
 		return ""
 	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
 	port := u.Port()
 	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
 		port = ""

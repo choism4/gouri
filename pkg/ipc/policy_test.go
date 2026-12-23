@@ -62,7 +62,7 @@ func TestMatchOriginPatterns(t *testing.T) {
 }
 
 func TestIPCPolicyAuthorizationAndBridgeGating(t *testing.T) {
-	// 1. Nil or empty policy preserves backwards compatibility.
+	// 1. Without a policy only the application's own commands work, from its own page.
 	var nilPol *IPCPolicy
 	if err := nilPol.Authorize("main", "gouri://localhost", "", "anything"); err != nil {
 		t.Fatalf("nil policy unexpectedly denied: %v", err)
@@ -72,8 +72,13 @@ func TestIPCPolicyAuthorizationAndBridgeGating(t *testing.T) {
 	}
 
 	emptyPol := &IPCPolicy{}
-	if err := emptyPol.Authorize("main", "https://example.com", "", "anything"); err != nil {
-		t.Fatalf("empty policy unexpectedly denied: %v", err)
+	for _, p := range []*IPCPolicy{nilPol, emptyPol} {
+		if err := p.Authorize("main", "https://example.com", "", "anything"); err == nil {
+			t.Fatal("a policy without rules allowed another site")
+		}
+		if err := p.Authorize("main", "gouri://localhost", "", "plugin:fs|remove"); err == nil {
+			t.Fatal("a policy without rules allowed a plugin command")
+		}
 	}
 
 	// 2. Scoped multi-window policy.

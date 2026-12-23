@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/protocol"
 )
 
@@ -100,8 +101,13 @@ func TestLocalFileResponsesAreNotWorldReadable(t *testing.T) {
 	if v, ok := resp.Headers["Access-Control-Allow-Origin"]; ok {
 		t.Fatalf("remote origin got ACAO %q", v)
 	}
-	resp = router.Handle(context.Background(), http.MethodGet, u, map[string]string{"origin": "http://localhost:5173"}, nil)
-	if resp.Headers["Access-Control-Allow-Origin"] != "http://localhost:5173" {
+	// The development server is trusted only where the runtime names it.
+	dev := map[string]string{"origin": "http://localhost:5173"}
+	if resp := router.Handle(context.Background(), http.MethodGet, u, dev, nil); resp.Headers["Access-Control-Allow-Origin"] != "" {
+		t.Fatalf("a server on this machine got ACAO %q", resp.Headers["Access-Control-Allow-Origin"])
+	}
+	ctx := ipc.RuntimeGuard{Origins: []string{"http://localhost:5173/"}}.SchemeContext(context.Background())
+	if resp := router.Handle(ctx, http.MethodGet, u, dev, nil); resp.Headers["Access-Control-Allow-Origin"] != "http://localhost:5173" {
 		t.Fatalf("dev origin ACAO = %q", resp.Headers["Access-Control-Allow-Origin"])
 	}
 }

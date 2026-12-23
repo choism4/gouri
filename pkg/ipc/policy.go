@@ -2,13 +2,7 @@ package ipc
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"net/url"
-	"os"
-	"path"
-	"sort"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -38,6 +32,11 @@ type CapabilityRule struct {
 	// addition to AllowedOrigins, like a Tauri capability with local: true.
 	// AllowedOrigins then lists remote origins only.
 	Local bool `json:"local,omitempty"`
+	// DenyAllWindows makes DeniedCommands, and the deny entries of
+	// GlobalScopes, count in every window instead of only in Windows. Rules
+	// built from capability files set it, because Tauri checks a denied
+	// command before it looks at the window.
+	DenyAllWindows bool `json:"denyAllWindows,omitempty"`
 }
 
 // IPCPolicy enforces per-window and per-origin IPC isolation across WebView bridge
@@ -51,9 +50,10 @@ type IPCPolicy struct {
 	Rules []CapabilityRule `json:"rules,omitempty"`
 	// DefaultDeny rejects IPC commands when no rule matches, even if Rules is empty.
 	DefaultDeny bool `json:"defaultDeny,omitempty"`
-	// LocalOrigins overrides DefaultLocalOrigins: the origins treated as the
-	// application's own content. Calls from any other origin need a rule that
-	// lists that origin explicitly in AllowedOrigins.
+	// LocalOrigins, when set, is the complete list of origins treated as the
+	// application's own content. It replaces DefaultLocalOrigins, the devUrl
+	// and the origins of runtime.WithLocalOrigins. Calls from any other origin
+	// need a rule that lists that origin explicitly in AllowedOrigins.
 	LocalOrigins []string `json:"localOrigins,omitempty"`
 	// AllowLocalAppCommands mirrors Tauri's ACL semantics for application
 	// (non-"plugin:") commands: when no capability declares application
@@ -64,26 +64,25 @@ type IPCPolicy struct {
 	// attaches the resolved command scope to every authorized call so plugins
 	// enforce capability scopes (an empty scope allows nothing).
 	ScopedACL bool `json:"scopedAcl,omitempty"`
+	// AllowAllCommands switches the permission checks off: every command may
+	// be called from the application's own pages. Pages from other origins
+	// still need a rule. It can only be set in Go; see AllowAll.
+	AllowAllCommands bool `json:"-"`
+
+	// security is the configuration LoadCapabilities built the policy from.
+	security *core.SecurityConfig
 }
 
-// DefaultLocalOrigins are the origins Gouri treats as the application's own
-// content: the gouri:// app protocol (and its http(s)://gouri.localhost form)
-// plus loopback dev servers. Every other origin is remote and can only reach
-// IPC through a capability that lists it explicitly.
-var DefaultLocalOrigins = []string{
-	"gouri://localhost",
-	"http://gouri.localhost",
-	"https://gouri.localhost",
-	"http://localhost:*",
-	"https://localhost:*",
-	"http://127.0.0.1:*",
-	"https://127.0.0.1:*",
-	"http://[::1]:*",
-	// Top-level documents loaded from an HTML string by the application
-	// (Window.LoadHTML without a base URL) report the opaque about:blank
-	// origin. Subframes and popups inherit their creator's origin instead, so
-	// remote content cannot obtain this origin with its own script.
-	"about:blank",
+// AllowAll returns a policy without permission checks for the application's own
+// pages: they may call every registered command, plugins included. It is meant
+// for programs that load no content but their own and do not want a capability
+// file. Pages from other origins stay refused.
+func AllowAll() *IPCPolicy { return &IPCPolicy{AllowAllCommands: true} }
+
+// decides reports whether p says anything about which commands are allowed. A
+// nil or empty policy does not.
+func (p *IPCPolicy) decides() bool {
+	return p != nil && (p.AllowAllCommands || p.DefaultDeny || len(p.Rules) > 0)
 }
 
 // localOrigins returns the effective local origin patterns of p.
@@ -96,32 +95,33 @@ func (p *IPCPolicy) localOrigins() []string {
 
 // IsLocalOrigin reports whether (origin, pageURL) is the application's own
 // content according to p (or DefaultLocalOrigins when p is nil). A call with
-// neither origin nor page URL is in-process and treated as local.
+// neither origin nor page URL is in-process and treated as local. The devUrl,
+// WithLocalOrigins and about:blank documents are known to the runtime only and
+// are not local here.
 func (p *IPCPolicy) IsLocalOrigin(origin, pageURL string) bool {
-	if strings.TrimSpace(origin) == "" && strings.TrimSpace(pageURL) == "" {
-		return true
+	return p.isLocal(caller{origin: origin, pageURL: pageURL})
+}
+
+func (p *IPCPolicy) isLocal(c caller) bool {
+	eff := c.effectiveOrigin()
+	switch {
+	case eff == "" && !c.own:
+		// Go code calling the router has no page. A message from a page whose
+		// address the runtime could not tell is not local.
+		return !c.fromPage
+	case eff == "" || strings.EqualFold(eff, aboutBlank):
+		return c.own && (len(p.localOriginsOverride()) == 0 || MatchOriginList(p.LocalOrigins, aboutBlank, ""))
+	case len(p.localOriginsOverride()) > 0:
+		return MatchOriginList(p.LocalOrigins, eff, c.pageURL)
 	}
-	effOrigin := strings.TrimSpace(origin)
-	if effOrigin == "" {
-		effOrigin = OriginFromURL(pageURL)
+	return c.own || MatchOriginList(DefaultLocalOrigins, eff, c.pageURL)
+}
+
+func (p *IPCPolicy) localOriginsOverride() []string {
+	if p == nil {
+		return nil
 	}
-	for _, pat := range p.localOrigins() {
-		pat = strings.TrimSpace(pat)
-		if !strings.Contains(pat, "://") {
-			// Opaque origins (about:blank) only ever match exactly.
-			if pat != "" && strings.EqualFold(pat, effOrigin) {
-				return true
-			}
-			continue
-		}
-		if strings.HasPrefix(strings.ToLower(effOrigin), "about:") || strings.HasPrefix(strings.ToLower(effOrigin), "data:") || strings.HasPrefix(strings.ToLower(effOrigin), "blob:") {
-			continue
-		}
-		if MatchOrigin(pat, effOrigin, pageURL) {
-			return true
-		}
-	}
-	return false
+	return p.LocalOrigins
 }
 
 // AllowsRemoteOrigin reports whether some rule matching windowLabel lists
@@ -142,18 +142,15 @@ func (p *IPCPolicy) AllowsRemoteOrigin(windowLabel, origin, pageURL string) bool
 	return false
 }
 
-// ruleMatchesOrigin reports whether rule r applies to (origin, pageURL). A
-// non-Local rule without AllowedOrigins applies to every origin (hand-written
-// policies); a Local rule applies to the policy's local origins and to its
+// ruleMatchesOrigin reports whether rule r applies to the caller. A non-Local
+// rule without AllowedOrigins applies to every origin (hand-written policies);
+// a Local rule applies to the application's own content and to its
 // AllowedOrigins.
-func (p *IPCPolicy) ruleMatchesOrigin(r CapabilityRule, origin, pageURL string) bool {
+func (p *IPCPolicy) ruleMatchesOrigin(r CapabilityRule, c caller) bool {
 	if r.Local {
-		if p.IsLocalOrigin(origin, pageURL) {
-			return true
-		}
-		return len(r.AllowedOrigins) > 0 && MatchOriginList(r.AllowedOrigins, origin, pageURL)
+		return p.isLocal(c) || MatchOriginList(r.AllowedOrigins, c.origin, c.pageURL)
 	}
-	return len(r.AllowedOrigins) == 0 || MatchOriginList(r.AllowedOrigins, origin, pageURL)
+	return len(r.AllowedOrigins) == 0 || MatchOriginList(r.AllowedOrigins, c.origin, c.pageURL)
 }
 
 // AuthorizeOrigin rejects calls coming from a remote (non-local) origin unless
@@ -161,27 +158,31 @@ func (p *IPCPolicy) ruleMatchesOrigin(r CapabilityRule, origin, pageURL string) 
 // applies even when no policy is configured, matching Tauri where remote
 // content can never reach IPC without a "remote" capability.
 func (p *IPCPolicy) AuthorizeOrigin(windowLabel, origin, pageURL, cmd string) error {
-	if p.IsLocalOrigin(origin, pageURL) {
-		return nil
-	}
-	if p.AllowsRemoteOrigin(windowLabel, origin, pageURL) {
-		return nil
-	}
-	effOrigin := strings.TrimSpace(origin)
-	if effOrigin == "" {
-		effOrigin = OriginFromURL(pageURL)
-	}
-	return fmt.Errorf("ipc permission denied: command %q not allowed from remote origin %q on window %q", cmd, effOrigin, normalizeWindowLabel(windowLabel))
+	return p.authorizeOrigin(caller{window: windowLabel, origin: origin, pageURL: pageURL}, cmd)
 }
 
-// AuthorizeNative is the single authorization entry point for IPC messages
-// received from a webview: it applies the remote-origin gate and then the
-// capability policy (when active).
-func (p *IPCPolicy) AuthorizeNative(windowLabel, origin, pageURL, cmd string) error {
-	if err := p.AuthorizeOrigin(windowLabel, origin, pageURL, cmd); err != nil {
-		return err
+func (p *IPCPolicy) authorizeOrigin(c caller, cmd string) error {
+	if p.isLocal(c) || p.AllowsRemoteOrigin(c.window, c.origin, c.pageURL) {
+		return nil
 	}
-	return p.Authorize(windowLabel, origin, pageURL, cmd)
+	return fmt.Errorf("ipc permission denied: command %q not allowed from remote origin %q on window %q%s", cmd, c.effectiveOrigin(), normalizeWindowLabel(c.window), ownServerHint(c.effectiveOrigin()))
+}
+
+// AuthorizeNative authorizes an IPC message received from a webview: it applies
+// the remote-origin gate and then the capability policy. Without a policy, core
+// and plugin commands are refused. The runtimes use RuntimeGuard, which also
+// knows the devUrl and the documents the application loaded itself.
+func (p *IPCPolicy) AuthorizeNative(windowLabel, origin, pageURL, cmd string) error {
+	_, err := p.authorizeCall(caller{window: windowLabel, origin: origin, pageURL: pageURL, fromPage: true, message: true}, cmd)
+	return err
+}
+
+// authorizeCall applies the remote-origin gate and then the policy.
+func (p *IPCPolicy) authorizeCall(c caller, cmd string) (*CommandScope, error) {
+	if err := p.authorizeOrigin(c, cmd); err != nil {
+		return nil, err
+	}
+	return p.authorizeCommand(c, cmd)
 }
 
 // Clone returns a deep copy of p (or nil if p is nil).
@@ -195,6 +196,8 @@ func (p *IPCPolicy) Clone() *IPCPolicy {
 		LocalOrigins:          append([]string(nil), p.LocalOrigins...),
 		AllowLocalAppCommands: p.AllowLocalAppCommands,
 		ScopedACL:             p.ScopedACL,
+		AllowAllCommands:      p.AllowAllCommands,
+		security:              p.security,
 	}
 	if len(p.Rules) > 0 {
 		cp.Rules = make([]CapabilityRule, len(p.Rules))
@@ -208,6 +211,7 @@ func (p *IPCPolicy) Clone() *IPCPolicy {
 				AllowGlobalBridge:   r.AllowGlobalBridge,
 				DisableGlobalBridge: r.DisableGlobalBridge,
 				Local:               r.Local,
+				DenyAllWindows:      r.DenyAllWindows,
 			}
 			for _, sc := range r.Scopes {
 				cp.Rules[i].Scopes = append(cp.Rules[i].Scopes, ScopedCommands{
@@ -253,13 +257,13 @@ func (p *IPCPolicy) ShouldInjectBridge(windowLabel string) bool {
 	if p.IsWindowDisabled(label) {
 		return false
 	}
-	if len(p.Rules) == 0 {
-		return !p.DefaultDeny
-	}
-	if p.AllowLocalAppCommands {
+	if p.AllowLocalAppCommands || p.AllowAllCommands {
 		// Tauri exposes the IPC bridge to every local webview; application
 		// commands remain callable without a capability.
 		return true
+	}
+	if len(p.Rules) == 0 {
+		return !p.DefaultDeny
 	}
 	for _, r := range p.Rules {
 		if !matchGlobList(r.Windows, label) {
@@ -323,6 +327,7 @@ func (p *IPCPolicy) AllowedOriginsForWindow(windowLabel string) (origins []strin
 
 // Authorize checks whether cmd is permitted from (windowLabel, origin, pageURL).
 // Returns nil when permitted or an error prefixed with "ipc permission denied: ..." when rejected.
+// It does not apply the remote-origin gate; AuthorizeNative does.
 func (p *IPCPolicy) Authorize(windowLabel, origin, pageURL, cmd string) error {
 	_, err := p.AuthorizeScoped(windowLabel, origin, pageURL, cmd)
 	return err
@@ -330,26 +335,36 @@ func (p *IPCPolicy) Authorize(windowLabel, origin, pageURL, cmd string) error {
 
 // AuthorizeScoped is Authorize that also returns the merged command scope
 // (command-specific and plugin-global entries of every matching rule). The
-// scope is nil when the policy is inactive.
+// scope is nil when the policy does not decide about commands.
 func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*CommandScope, error) {
-	if p == nil || !p.IsActive() {
-		return nil, nil
-	}
-	label := normalizeWindowLabel(windowLabel)
+	return p.authorizeCommand(caller{window: windowLabel, origin: origin, pageURL: pageURL}, cmd)
+}
+
+func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error) {
+	label := normalizeWindowLabel(c.window)
 	if p.IsWindowDisabled(label) {
 		return nil, fmt.Errorf("ipc permission denied: ipc disabled for window %q", label)
 	}
-	if len(p.Rules) == 0 {
-		if p.DefaultDeny {
-			return nil, fmt.Errorf("ipc permission denied: command %q denied by default-deny policy for window %q", cmd, label)
+	local := p.isLocal(c)
+	ownCommand := local && !isCoreCommand(cmd)
+	if !p.decides() {
+		// Go code calling the router directly is not a page.
+		if ownCommand || (local && !c.message && c.effectiveOrigin() == "") {
+			return nil, nil
 		}
+		return nil, noPolicyError(cmd, label)
+	}
+	if p.AllowAllCommands && local {
 		return nil, nil
 	}
-
-	effOrigin := strings.TrimSpace(origin)
-	if effOrigin == "" && pageURL != "" {
-		effOrigin = OriginFromURL(pageURL)
+	if len(p.Rules) == 0 {
+		if p.AllowLocalAppCommands && ownCommand {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("ipc permission denied: command %q denied by default-deny policy for window %q", cmd, label)
 	}
+
+	effOrigin := c.effectiveOrigin()
 	gate, hasGate := compatCommandGates[cmd]
 	matches := func(list []string) bool {
 		return commandListMatches(list, cmd) || (hasGate && commandListMatches(list, gate))
@@ -363,17 +378,26 @@ func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*
 	plugin := pluginOfCommand(cmd)
 
 	for _, r := range p.Rules {
-		if !matchGlobList(r.Windows, label) {
+		inWindow := matchGlobList(r.Windows, label)
+		originOK := p.ruleMatchesOrigin(r, c)
+		if (inWindow || r.DenyAllWindows) && originOK && matches(r.DeniedCommands) {
+			denied = true
+		}
+		globalScope := r.GlobalScopes[plugin]
+		if globalScope != nil && r.DenyAllWindows && !(inWindow && originOK) {
+			// Tauri keeps one global scope per plugin for all windows and
+			// origins. Its deny entries count everywhere; its allow entries
+			// stay with the windows and origins of their capability here.
+			scope.Deny = append(scope.Deny, globalScope.Deny...)
+		}
+		if !inWindow {
 			continue
 		}
 		matchedWindow = true
-		if !p.ruleMatchesOrigin(r, origin, pageURL) {
+		if !originOK {
 			continue
 		}
 		matchedOrigin = true
-		if matches(r.DeniedCommands) {
-			denied = true
-		}
 		if matches(r.AllowedCommands) {
 			allowed = true
 			for _, sc := range r.Scopes {
@@ -382,27 +406,23 @@ func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*
 				}
 			}
 		}
-		if plugin != "" {
-			if gs, ok := r.GlobalScopes[plugin]; ok {
-				scope.merge(gs)
-			}
-		}
+		scope.merge(globalScope)
 	}
 
 	if denied {
 		return nil, fmt.Errorf("ipc permission denied: command %q is explicitly denied for window %q (origin %q)", cmd, label, effOrigin)
 	}
-	if p.AllowLocalAppCommands && !strings.HasPrefix(cmd, "plugin:") && p.IsLocalOrigin(origin, pageURL) {
+	if p.AllowLocalAppCommands && ownCommand {
 		return scope, nil
 	}
 	if !matchedWindow {
-		return nil, fmt.Errorf("ipc permission denied: window %q has no matching capability rule for command %q", label, cmd)
+		return nil, fmt.Errorf("ipc permission denied: window %q has no matching capability rule for command %q%s", label, cmd, permissionHint(cmd))
 	}
 	if !matchedOrigin {
 		return nil, fmt.Errorf("ipc permission denied: origin %q is not allowed on window %q for command %q", effOrigin, label, cmd)
 	}
 	if !allowed {
-		return nil, fmt.Errorf("ipc permission denied: command %q is not in allowlist for window %q (origin %q)", cmd, label, effOrigin)
+		return nil, fmt.Errorf("ipc permission denied: command %q is not in allowlist for window %q (origin %q)%s", cmd, label, effOrigin, permissionHint(cmd))
 	}
 	return scope, nil
 }
@@ -448,6 +468,9 @@ var compatCommandGates = map[string]string{
 	"plugin:path|download_dir":       "plugin:path|resolve_directory",
 	"plugin:path|runtime_dir":        "plugin:path|resolve_directory",
 	"plugin:path|resolve_resource":   "plugin:path|resolve_directory",
+	// Gouri's own names for the two window commands of the drag region.
+	"__gouri_internal_start_dragging":  "plugin:window|start_dragging",
+	"__gouri_internal_toggle_maximize": "plugin:window|internal_toggle_maximize",
 }
 
 func normalizeWindowLabel(label string) string {
@@ -456,160 +479,6 @@ func normalizeWindowLabel(label string) string {
 		return core.DefaultWindowLabel
 	}
 	return trimmed
-}
-
-// MatchOriginList reports whether (origin, pageURL) matches any pattern in patterns.
-func MatchOriginList(patterns []string, origin, pageURL string) bool {
-	for _, pat := range patterns {
-		if MatchOrigin(pat, origin, pageURL) {
-			return true
-		}
-	}
-	return false
-}
-
-// MatchOrigin reports whether a single origin/URL pattern matches the caller's origin or pageURL.
-// Supported pattern forms include:
-//   - "*" (any origin)
-//   - "gouri://localhost", "https://trusted.example.com" (exact scheme + host)
-//   - "http://localhost:*" (wildcard port)
-//   - "https://*.example.com" (subdomain wildcard)
-//   - "https://trusted.example.com/app/*" (URL path prefix/glob against pageURL)
-func MatchOrigin(pattern, origin, pageURL string) bool {
-	pat := strings.TrimSpace(pattern)
-	if pat == "" {
-		return false
-	}
-	if pat == "*" {
-		return true
-	}
-
-	effOrigin := strings.TrimSpace(origin)
-	if effOrigin == "" && pageURL != "" {
-		effOrigin = OriginFromURL(pageURL)
-	}
-	if effOrigin == "" && pageURL == "" {
-		return false
-	}
-
-	// If the pattern contains an explicit non-root path/query (e.g., https://example.com/app/*),
-	// match both scheme/host/port against origin AND path against pageURL.
-	patURL, err := url.Parse(pat)
-	if err != nil || patURL.Scheme == "" {
-		// Fall back to glob match on normalized origin/URL strings.
-		if effOrigin != "" && matchGlob(strings.ToLower(pat), strings.ToLower(effOrigin)) {
-			return true
-		}
-		if pageURL != "" && matchGlob(strings.ToLower(pat), strings.ToLower(pageURL)) {
-			return true
-		}
-		return false
-	}
-
-	patScheme := strings.ToLower(patURL.Scheme)
-	if patScheme != "file" && patURL.Host == "" {
-		// Opaque origins (about:blank, data:...) only ever match exactly;
-		// otherwise about:blank would match every about: origin, including
-		// sandboxed about:srcdoc frames.
-		return effOrigin != "" && strings.EqualFold(pat, effOrigin)
-	}
-	if patScheme == "file" {
-		if strings.EqualFold(effOrigin, "file://") {
-			if patURL.Path == "" || patURL.Path == "/" || patURL.Path == "/*" {
-				return true
-			}
-			return pageURL != "" && matchGlob(strings.ToLower(pat), strings.ToLower(pageURL))
-		}
-		return false
-	}
-
-	// Parse caller origin (or pageURL).
-	callerURL, cErr := url.Parse(effOrigin)
-	if cErr != nil || callerURL.Scheme == "" {
-		if pageURL == "" {
-			return false
-		}
-		callerURL, cErr = url.Parse(pageURL)
-		if cErr != nil || callerURL.Scheme == "" {
-			return false
-		}
-	}
-
-	callerScheme := strings.ToLower(callerURL.Scheme)
-	if !matchGlob(patScheme, callerScheme) {
-		return false
-	}
-
-	patHost := strings.ToLower(patURL.Hostname())
-	callerHost := strings.ToLower(callerURL.Hostname())
-	if callerHost == "" {
-		// Opaque callers (about:srcdoc, data:, blob:) never match a host pattern.
-		return false
-	}
-	if !matchHostPattern(patHost, callerHost) {
-		return false
-	}
-
-	// Extract raw port from patURL.Host because url.Parse fails on literal ":*" in Port() on some inputs.
-	patPort := extractRawHostPort(patURL.Host)
-	callerPort := callerURL.Port()
-	if (callerScheme == "http" && callerPort == "80") || (callerScheme == "https" && callerPort == "443") {
-		callerPort = ""
-	}
-	if patPort != "*" {
-		normPatPort := patPort
-		if (patScheme == "http" && normPatPort == "80") || (patScheme == "https" && normPatPort == "443") {
-			normPatPort = ""
-		}
-		if normPatPort != callerPort {
-			return false
-		}
-	}
-
-	if patURL.Path != "" && patURL.Path != "/" {
-		if pageURL == "" {
-			return false
-		}
-		pageParsed, pErr := url.Parse(pageURL)
-		if pErr != nil {
-			return false
-		}
-		return matchGlob(patURL.Path, pageParsed.Path)
-	}
-	return true
-}
-
-func extractRawHostPort(hostPort string) string {
-	if hostPort == "" {
-		return ""
-	}
-	if strings.HasPrefix(hostPort, "[") {
-		idx := strings.LastIndex(hostPort, "]:")
-		if idx >= 0 {
-			return hostPort[idx+2:]
-		}
-		return ""
-	}
-	idx := strings.LastIndexByte(hostPort, ':')
-	if idx >= 0 {
-		return hostPort[idx+1:]
-	}
-	return ""
-}
-
-func matchHostPattern(pattern, host string) bool {
-	if pattern == "" || host == "" {
-		return pattern == host
-	}
-	if pattern == "*" {
-		return true
-	}
-	if strings.HasPrefix(pattern, "*.") {
-		suffix := pattern[1:] // ".example.com"
-		// Require at least one non-empty subdomain label before ".example.com".
-		return len(host) > len(suffix) && strings.HasSuffix(host, suffix)
-	}
-	return matchGlob(pattern, host)
 }
 
 func matchGlobList(patterns []string, value string) bool {
@@ -678,10 +547,6 @@ func BuildOriginCheckedBootstrap(allowedOrigins []string, scripts []string) stri
     var re = "^" + String(pat).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$";
     return new RegExp(re, "i").test(val);
   }
-  function __extractPort(hostPort) {
-    var idx = String(hostPort || "").lastIndexOf(":");
-    return idx >= 0 ? hostPort.slice(idx + 1) : "";
-  }
   function __matchOrigin(pat, orig, href) {
     pat = String(pat || "").trim();
     if (!pat) return false;
@@ -715,7 +580,7 @@ func BuildOriginCheckedBootstrap(allowedOrigins []string, scripts []string) stri
       }
       return true;
     } catch (_) {
-      return __globMatch(pat, orig) || __globMatch(pat, href);
+      return false;
     }
   }
   var __loc = typeof window !== "undefined" ? window.location : null;
@@ -780,7 +645,7 @@ func parseTauriCapability(data []byte) (CapabilityRule, bool, error) {
 }
 
 func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) {
-	rule := CapabilityRule{ID: strings.TrimSpace(raw.Identifier)}
+	rule := CapabilityRule{ID: strings.TrimSpace(raw.Identifier), DenyAllWindows: true}
 
 	targets := normalizeCleanStrings(append(append([]string(nil), raw.Windows...), raw.Webviews...))
 
@@ -825,130 +690,22 @@ func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) 
 		rule.GlobalScopes = globalScopes
 	}
 
-	// A capability without any target, without any origin, or for another
-	// platform must not match anything: leave Windows empty and drop origins
-	// so the rule can never authorize a call.
-	if len(targets) == 0 || (!local && len(allowedOrigins) == 0) || !platformListIncludesCurrent(raw.Platforms) {
-		rule.Windows = nil
-		rule.AllowedOrigins = nil
-		rule.AllowGlobalBridge = false
-		return rule, appACL, nil
+	// A capability for another platform, or for no platform at all (an empty
+	// list), is inactive: it neither allows nor denies.
+	if (raw.Platforms != nil && len(raw.Platforms) == 0) || !platformListIncludesCurrent(raw.Platforms) {
+		return CapabilityRule{ID: rule.ID}, appACL, nil
 	}
+	// A capability without any origin matches nothing.
+	if !local && len(allowedOrigins) == 0 {
+		return CapabilityRule{ID: rule.ID}, appACL, nil
+	}
+	// A capability without any window allows nothing (an empty Windows list
+	// never matches), but its denies still count.
 	rule.Windows = targets
 	rule.Local = local
 	rule.AllowedOrigins = allowedOrigins
-	rule.AllowGlobalBridge = len(rule.AllowedCommands) > 0
+	rule.AllowGlobalBridge = len(targets) > 0 && len(rule.AllowedCommands) > 0
 	return rule, appACL, nil
-}
-
-// parseTauriCapabilityFile parses any of the capability file shapes accepted by
-// Tauri: a single capability object, an array of capabilities, or an object
-// with a "capabilities" array.
-func parseTauriCapabilityFile(data []byte) ([]CapabilityRule, bool, error) {
-	trimmed := strings.TrimSpace(string(data))
-	var list []tauriCapabilityJSON
-	switch {
-	case strings.HasPrefix(trimmed, "["):
-		if err := json.Unmarshal(data, &list); err != nil {
-			return nil, false, fmt.Errorf("parse tauri capability list: %w", err)
-		}
-	default:
-		var named struct {
-			Capabilities []tauriCapabilityJSON `json:"capabilities"`
-			Identifier   string                `json:"identifier"`
-		}
-		if err := json.Unmarshal(data, &named); err != nil {
-			return nil, false, fmt.Errorf("parse tauri capability JSON: %w", err)
-		}
-		if named.Identifier == "" && named.Capabilities != nil {
-			list = named.Capabilities
-		} else {
-			var one tauriCapabilityJSON
-			if err := json.Unmarshal(data, &one); err != nil {
-				return nil, false, fmt.Errorf("parse tauri capability JSON: %w", err)
-			}
-			list = []tauriCapabilityJSON{one}
-		}
-	}
-	var rules []CapabilityRule
-	appACL := false
-	for _, c := range list {
-		rule, acl, err := buildCapabilityRule(c)
-		if err != nil {
-			return nil, false, err
-		}
-		appACL = appACL || acl
-		rules = append(rules, rule)
-	}
-	return rules, appACL, nil
-}
-
-// ParseTauriCapabilitiesDir reads all capability files (*.json and *.toml) in
-// dir and builds a combined, fail-closed IPCPolicy with Tauri ACL semantics.
-// If dir does not exist, returns (nil, nil).
-func ParseTauriCapabilitiesDir(dir string) (*IPCPolicy, error) {
-	if _, err := os.Stat(dir); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("read capabilities dir %q: %w", dir, err)
-	}
-	return ParseTauriCapabilitiesFS(os.DirFS(dir), ".")
-}
-
-// ParseTauriCapabilitiesFS is ParseTauriCapabilitiesDir for a directory inside
-// fsys (for example an embedded capabilities/ folder). Hidden files are
-// ignored. Returns (nil, nil) when dir does not exist or holds no capability.
-func ParseTauriCapabilitiesFS(fsys fs.FS, dir string) (*IPCPolicy, error) {
-	entries, err := fs.ReadDir(fsys, dir)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("read capabilities dir %q: %w", dir, err)
-	}
-	var files []string
-	for _, e := range entries {
-		if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		switch strings.ToLower(path.Ext(e.Name())) {
-		case ".json", ".toml":
-			files = append(files, e.Name())
-		}
-	}
-	sort.Strings(files)
-
-	policy := &IPCPolicy{DefaultDeny: true, ScopedACL: true}
-	appACL := false
-	for _, name := range files {
-		data, rErr := fs.ReadFile(fsys, path.Join(dir, name))
-		if rErr != nil {
-			return nil, fmt.Errorf("read capability %s: %w", name, rErr)
-		}
-		if strings.EqualFold(path.Ext(name), ".toml") {
-			data, rErr = capabilityTOMLToJSON(data)
-			if rErr != nil {
-				return nil, fmt.Errorf("capability %s: %w", name, rErr)
-			}
-		}
-		rules, acl, pErr := parseTauriCapabilityFile(data)
-		if pErr != nil {
-			return nil, fmt.Errorf("capability %s: %w", name, pErr)
-		}
-		appACL = appACL || acl
-		for _, rule := range rules {
-			if rule.ID == "" {
-				rule.ID = strings.TrimSuffix(name, path.Ext(name))
-			}
-			policy.Rules = append(policy.Rules, rule)
-		}
-	}
-	if len(policy.Rules) == 0 {
-		return nil, nil
-	}
-	policy.AllowLocalAppCommands = !appACL
-	return policy, nil
 }
 
 // MapTauriPermissionToCommands translates a Tauri v2 permission identifier (such as

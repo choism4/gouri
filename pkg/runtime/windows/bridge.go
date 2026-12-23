@@ -658,3 +658,10 @@ func isTruthy(v string) bool {
 		return false
 	}
 }
+
+// isHTMLStringURL reports whether a navigation can be the load of an HTML
+// string: WebView2 announces NavigateToString with a data: address.
+func isHTMLStringURL(rawURL string) bool {
+	lower := strings.ToLower(rawURL)
+	return strings.HasPrefix(lower, "data:text/html") || lower == "about:blank"
+}

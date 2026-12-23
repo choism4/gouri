@@ -630,6 +630,17 @@ func ServeDirectIPCHTTP(ctx context.Context, handler DirectIPCHandler, method, r
 		}
 	}
 
+	ctx = withPageCall(ctx)
+	if rc, ok := ctx.Value(runtimeCallKey{}).(runtimeCall); ok {
+		// The request came through a custom protocol of a runtime, whose own
+		// check covers gouri:// only. The handler may be one without a router.
+		guard := RuntimeGuard{Policy: rc.policy, Origins: rc.origins, Direct: handler}
+		call := PageCall{Window: WindowLabelFromContext(ctx), Origin: OriginFromContext(ctx), PageURL: PageURLFromContext(ctx)}
+		if err := guard.Authorize(call, req.Cmd); err != nil {
+			status, hdrs, b := FormatDirectIPCError(method, ErrCodePermissionDenied+": "+err.Error())
+			return status, hdrs, b, true
+		}
+	}
 	resp := handler(ctx, core.InvokeRequest{
 		ID:   req.ID,
 		Cmd:  req.Cmd,

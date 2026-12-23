@@ -735,6 +735,28 @@ func (w *ICoreWebView2) AddNavigationStarting(handler uintptr) (EventRegistratio
 	return token, nil
 }
 
+func (w *ICoreWebView2) AddContentLoading(handler uintptr) (EventRegistrationToken, error) {
+	var token EventRegistrationToken
+	r1, _, _ := comSyscall(
+		w.Vtbl.AddContentLoading,
+		uintptr(unsafe.Pointer(w)),
+		handler,
+		uintptr(unsafe.Pointer(&token)),
+	)
+	if !SucceededHRESULT(r1) {
+		return token, fmt.Errorf("AddContentLoading failed: HRESULT 0x%08x", uint32(r1))
+	}
+	return token, nil
+}
+
+func (w *ICoreWebView2) RemoveContentLoading(token EventRegistrationToken) {
+	_, _, _ = comSyscall(
+		w.Vtbl.RemoveContentLoading,
+		uintptr(unsafe.Pointer(w)),
+		uintptr(token.Value),
+	)
+}
+
 func (w *ICoreWebView2) RemoveNavigationStarting(token EventRegistrationToken) {
 	_, _, _ = comSyscall(
 		w.Vtbl.RemoveNavigationStarting,
@@ -1335,6 +1357,30 @@ func (a *ICoreWebView2NavigationCompletedEventArgs) GetWebErrorStatus() uint32 {
 }
 
 func (a *ICoreWebView2NavigationCompletedEventArgs) GetNavigationId() uint64 {
+	if a == nil {
+		return 0
+	}
+	var id uint64
+	r1, _, _ := comSyscall(a.Vtbl.GetNavigationId, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&id)))
+	if !SucceededHRESULT(r1) {
+		return 0
+	}
+	return id
+}
+
+func (a *ICoreWebView2NavigationStartingEventArgs) GetNavigationId() uint64 {
+	if a == nil {
+		return 0
+	}
+	var id uint64
+	r1, _, _ := comSyscall(a.Vtbl.GetNavigationId, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&id)))
+	if !SucceededHRESULT(r1) {
+		return 0
+	}
+	return id
+}
+
+func (a *ICoreWebView2ContentLoadingEventArgs) GetNavigationId() uint64 {
 	if a == nil {
 		return 0
 	}
