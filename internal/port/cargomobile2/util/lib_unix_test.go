@@ -16,7 +16,9 @@ import (
 
 func TestChildPathAndDir(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Symlink("/bin/pwd", filepath.Join(dir, "mobile-pwd")); err != nil {
+	// Use a shell script instead of symlinking /bin/pwd so multi-call coreutils
+	// binaries (e.g. uutils on Linux runners) do not reject the renamed argv[0].
+	if err := os.WriteFile(filepath.Join(dir, "mobile-pwd"), []byte("#!/bin/sh\npwd -P\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	c := Cmd(FullEnv(map[string]string{"PATH": dir}), "mobile-pwd")
