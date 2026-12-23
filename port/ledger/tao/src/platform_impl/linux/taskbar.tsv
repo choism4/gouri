@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-32	linux	method	TaskbarIndicator::new	b2f05de335f1	unreviewed				
-45	linux	method	TaskbarIndicator::ensure_lib_load	62f1b2d44d1d	unreviewed				
-67	linux	method	TaskbarIndicator::ensure_entry_load	e9ef8360b40a	unreviewed				
-78	linux	method	TaskbarIndicator::is_unity_running	90d707c7defc	unreviewed				
-88	linux	method	TaskbarIndicator::update	4c60fc971d92	unreviewed				
-127	linux	method	TaskbarIndicator::update_count	6869fa19c59b	unreviewed				
+32	linux	method	TaskbarIndicator::new	b2f05de335f1	translated	unit		internal/port/tao/platform_impl/linux/taskbar.go#NewTaskbarIndicator	Not wired into the runtime or checked by another reviewer yet.
+45	linux	method	TaskbarIndicator::ensure_lib_load	62f1b2d44d1d	translated	unit		internal/port/tao/platform_impl/linux/taskbar.go#TaskbarIndicator.ensureLibLoad	Not wired into the runtime or checked by another reviewer yet; records error with library names when libunity is missing.
+67	linux	method	TaskbarIndicator::ensure_entry_load	e9ef8360b40a	translated	unit		internal/port/tao/platform_impl/linux/taskbar.go#TaskbarIndicator.ensureEntryLoad	Not wired into the runtime or checked by another reviewer yet.
+78	linux	method	TaskbarIndicator::is_unity_running	90d707c7defc	translated	unit		internal/port/tao/platform_impl/linux/taskbar.go#TaskbarIndicator.isUnityRunning	Not wired into the runtime or checked by another reviewer yet.
+88	linux	method	TaskbarIndicator::update	4c60fc971d92	translated	unit		internal/port/tao/platform_impl/linux/taskbar.go#TaskbarIndicator.Update	Not wired into the runtime or checked by another reviewer yet.
+127	linux	method	TaskbarIndicator::update_count	6869fa19c59b	translated	unit		internal/port/tao/platform_impl/linux/taskbar.go#TaskbarIndicator.UpdateCount	Not wired into the runtime or checked by another reviewer yet.

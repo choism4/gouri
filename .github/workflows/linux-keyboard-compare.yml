@@ -80,7 +80,7 @@ jobs:
           L_REAL_GDK: '1'
         run: |
           set -euo pipefail
-          xvfb-run -a go test -v -count=1 -run TestLinuxRealGDKPuregoABI ./internal/port/tao/platform_impl/linux/...
+          xvfb-run -a go test -v -count=1 -run 'TestLinuxRealGDKPuregoABI|TestLinuxRealSmallUnderXvfb' ./internal/port/tao/platform_impl/linux/...
 
       - name: Upload recordings
         if: always()
