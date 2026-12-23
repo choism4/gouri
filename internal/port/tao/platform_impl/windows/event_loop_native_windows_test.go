@@ -104,6 +104,12 @@ func withNativeLoop(t *testing.T, f func(n *nativeSys, l *EventLoop)) {
 		defer func() {
 			waitThreadID := l.target.runner.waitThreadID
 			l.Close()
+			// Nothing of OLE is left on this thread, which ends now. 1 is the apartment of other threads.
+			var kind, qualifier int32
+			r, _, _ := ole32DLL.NewProc("CoGetApartmentType").Call(uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&qualifier)))
+			if int32(r) >= 0 && kind != 1 {
+				t.Errorf("the thread ends with an apartment of the type %d", kind)
+			}
 			// The wait thread must not see the sys of the next test.
 			const WM_QUIT = 0x0012
 			for _, msg := range []uint32{cancelWaitUntilMsgID(), WM_QUIT} {

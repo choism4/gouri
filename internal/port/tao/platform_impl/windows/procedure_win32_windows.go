@@ -40,6 +40,7 @@ var (
 	procReleaseStgMedium           = ole32DLL.NewProc("ReleaseStgMedium")
 	procOleInitialize              = ole32DLL.NewProc("OleInitialize")
 	procRegisterDragDrop           = ole32DLL.NewProc("RegisterDragDrop")
+	procOleUninitialize            = ole32DLL.NewProc("OleUninitialize")
 	procRevokeDragDrop             = ole32DLL.NewProc("RevokeDragDrop")
 	procCoTaskMemAlloc             = ole32DLL.NewProc("CoTaskMemAlloc")
 	procCoTaskMemFree              = ole32DLL.NewProc("CoTaskMemFree")
@@ -218,6 +219,8 @@ func (user32) OleInitialize() uint32 {
 	r, _, _ := procOleInitialize.Call(0)
 	return uint32(r)
 }
+
+func (user32) OleUninitialize() { _, _, _ = procOleUninitialize.Call() }
 
 func (user32) RegisterDragDrop(hwnd HWND, handler *FileDropHandler) uint32 {
 	r, _, _ := procRegisterDragDrop.Call(hwnd, newDropTarget(handler))
