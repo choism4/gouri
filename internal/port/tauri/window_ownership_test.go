@@ -366,7 +366,8 @@ func TestWindowMenuFailures(t *testing.T) {
 	next.Close()
 }
 
-// TestWindowCloseReleasesMenu: a closed window owns no menu and has no listener, and gets neither.
+// TestWindowCloseReleasesMenu: a closed window owns no menu and takes none. Its listener belongs to the
+// label and stays: a new window has it until it sets its own, and a closed one can still replace it.
 func TestWindowCloseReleasesMenu(t *testing.T) {
 	saveWindowGOOS(t, "linux")
 	app, win, disp, _, _ := newTestWindowEnv(t, "main")
@@ -375,26 +376,37 @@ func TestWindowCloseReleasesMenu(t *testing.T) {
 	if _, err := win.SetMenu(menu); err != nil {
 		t.Fatal(err)
 	}
-	win.OnMenuEvent(func(*Window, MenuEvent) { t.Error("the listener of a closed window ran") })
+	var ran []string
+	listener := func(name string, want **Window) func(*Window, MenuEvent) {
+		return func(w *Window, _ MenuEvent) {
+			if w != *want {
+				t.Errorf("the listener %s got another window", name)
+			}
+			ran = append(ran, name)
+		}
+	}
+	var reborn *Window
+	win.OnMenuEvent(listener("first", &reborn))
 	m.OnWindowClose("main")
 	m.OnWindowClose("main")
-	wantMenus(t, "m", 2) // the caller and the stash, which upstream keeps as well
+	wantMenus(t, "m", 2)                     // the caller and the stash, which upstream keeps as well
+	m.Menu.dispatch(app, MenuEvent{ID: "m"}) // no window has the label
 	reborn, err := m.AttachWindow(app, rt.DetachedWindow{ID: 9, Label: "main", Dispatcher: disp}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	win.OnMenuEvent(func(*Window, MenuEvent) { t.Error("the listener of a closed window ran for another one") })
 	m.Menu.dispatch(app, MenuEvent{ID: "m"})
-	ran := false
-	reborn.OnMenuEvent(func(w *Window, _ MenuEvent) { ran = w == reborn })
+	win.OnMenuEvent(listener("closed", &reborn))
+	m.Menu.dispatch(app, MenuEvent{ID: "m"})
+	reborn.OnMenuEvent(listener("own", &reborn))
 	m.closeWindow(win)
 	win.releaseMenu()
 	if m.GetWindow("main") != reborn {
 		t.Error("the second close of a window removed the new one with its label")
 	}
 	m.Menu.dispatch(app, MenuEvent{ID: "m"})
-	if !ran {
-		t.Error("the listener of the new window did not run")
+	if want := []string{"first", "closed", "own"}; !slices.Equal(ran, want) {
+		t.Errorf("listeners %v, want %v", ran, want)
 	}
 	if _, err := win.SetMenu(menu); err == nil {
 		t.Error("a closed window took a menu")

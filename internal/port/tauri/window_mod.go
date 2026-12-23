@@ -10,7 +10,8 @@
 //   - A pending window and its webview are closed unless the runtime took them, and what fails after
 //     the window exists destroys it.
 //   - A window owns its menu until OnWindowClose. From then on it takes no other one. Upstream drops
-//     the menu and the listener with the last handle of the window, which Go cannot see.
+//     the menu with the last handle of the window, which Go cannot see. The listener for menu events
+//     belongs to the label and stays, as upstream: the next window with the label has it.
 //   - Work for the main thread that owns a menu goes through AppManager.jobs, which releases it also
 //     if the event loop ends first.
 //   - No lock is held while the runtime, a menu's drop or a function of the user runs.
@@ -268,14 +269,10 @@ func (w *Window) isWebviewWindow() bool {
 
 // --- Menu APIs (src/window/mod.rs:1260-1565) ---
 
-// OnMenuEvent registers a global menu event listener keyed by this window's label. A window that is
-// closed registers nothing: its label may belong to another one by now.
+// OnMenuEvent registers a global menu event listener keyed by this window's label, in place of the one
+// before. As upstream it stays when the window is closed, and a closed window can register one too: it
+// runs for the window that has the label at the time of the event.
 func (w *Window) OnMenuEvent(f func(*Window, MenuEvent)) {
-	w.menuMu.Lock()
-	defer w.menuMu.Unlock()
-	if w.closed {
-		return
-	}
 	m := &w.manager().Menu
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -285,7 +282,7 @@ func (w *Window) OnMenuEvent(f func(*Window, MenuEvent)) {
 	m.windows[w.Label()] = f
 }
 
-// releaseMenu is the drop of the menu and of the listener, when the window is closed.
+// releaseMenu is the drop of the menu, when the window is closed.
 func (w *Window) releaseMenu() {
 	w.menuMu.Lock()
 	if w.closed {
@@ -295,10 +292,6 @@ func (w *Window) releaseMenu() {
 	w.closed = true
 	old := w.menu
 	w.menu = nil
-	m := &w.manager().Menu
-	m.mu.Lock()
-	delete(m.windows, w.Label())
-	m.mu.Unlock()
 	w.menuMu.Unlock()
 	if old != nil {
 		closeMenu(old.Menu)

@@ -18,7 +18,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/event"
@@ -41,49 +43,44 @@ func (w *testIPCWebview) ChannelQueue() *ipc.ChannelDataIpcQueue       { return 
 func (w *testIPCWebview) ChannelInterceptor() ipc.ChannelInterceptorFn { return nil }
 func (w *testIPCWebview) StateManager() any                            { return nil }
 
+type windowAnswer struct {
+	ok      bool
+	payload string
+}
+
+// startWindowCmd calls the handler, which returns before the command has answered.
+func startWindowCmd(wv *Webview, cmd string, body ipc.InvokeBody) (handled bool, answer <-chan windowAnswer) {
+	out := make(chan windowAnswer, 1)
+	resolver := ipc.NewInvokeResolver(wv, func(_ ipc.Webview, _ string, resp ipc.InvokeResponse, _, _ ipc.CallbackFn) {
+		if resp.IsErr {
+			out <- windowAnswer{false, string(resp.Err.Value)}
+			return
+		}
+		out <- windowAnswer{true, string(resp.Ok.JSON)}
+	}, cmd, ipc.CallbackFn(0), ipc.CallbackFn(1))
+	handled = handleWindowPluginInvoke(ipc.Invoke{Message: ipc.NewInvokeMessage(wv, cmd, body, nil), Resolver: resolver})
+	return handled, out
+}
+
+func webviewOf(win *Window) *Webview {
+	return &Webview{
+		managerRef: managerRef{app: win.AppHandle(), table: resources.NewTable(), target: event.TargetOfWebview(win.Label())},
+		window:     win,
+	}
+}
+
+// invokeWindowCmd waits for the answer of a command.
 func invokeWindowCmd(t *testing.T, win *Window, cmd string, body ipc.InvokeBody) (handled bool, ok bool, payload string) {
 	t.Helper()
-	wv := &Webview{
-		managerRef: managerRef{
-			app:    win.AppHandle(),
-			table:  resources.NewTable(),
-			target: event.TargetOfWebview(win.Label()),
-		},
-		window: win,
-	}
-	resCh := make(chan struct {
-		ok      bool
-		payload string
-	}, 1)
-	msg := ipc.NewInvokeMessage(wv, cmd, body, nil)
-	var called bool
-	resolver := ipc.NewInvokeResolver(wv, func(_ ipc.Webview, _ string, resp ipc.InvokeResponse, _, _ ipc.CallbackFn) {
-		if called {
-			return
-		}
-		called = true
-		if resp.IsErr {
-			resCh <- struct {
-				ok      bool
-				payload string
-			}{false, string(resp.Err.Value)}
-			return
-		}
-		resCh <- struct {
-			ok      bool
-			payload string
-		}{true, string(resp.Ok.JSON)}
-	}, cmd, ipc.CallbackFn(0), ipc.CallbackFn(1))
-	inv := ipc.Invoke{Message: msg, Resolver: resolver}
-	handled = handleWindowPluginInvoke(inv)
+	handled, answer := startWindowCmd(webviewOf(win), cmd, body)
 	if !handled {
 		return false, false, ""
 	}
 	select {
-	case out := <-resCh:
+	case out := <-answer:
 		return true, out.ok, out.payload
-	default:
-		t.Fatalf("command %q handled without resolving", cmd)
+	case <-time.After(20 * time.Second):
+		t.Fatalf("no answer to %q", cmd)
 		return true, false, ""
 	}
 }
@@ -356,6 +353,86 @@ func TestWindowPluginPassesValues(t *testing.T) {
 	}
 	if p := progress(`{"status":null}`); p.Status != nil || p.Progress != nil {
 		t.Errorf("null gives %+v", p)
+	}
+}
+
+// TestWindowCommandsRunLater: the handler returns while a command is still at work, and a panic in a
+// command stays there: the promise is never answered, as upstream.
+func TestWindowCommandsRunLater(t *testing.T) {
+	saveWindowGOOS(t, "linux")
+	_, win, disp, _, _ := newTestWindowEnv(t, "main")
+	body := func(text string) ipc.InvokeBody {
+		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(text)}
+	}
+	wv := webviewOf(win)
+
+	begun, goOn := make(chan struct{}), make(chan struct{})
+	disp.mainHook = func(f func()) error { close(begun); <-goOn; f(); return nil }
+	handled, answer := startWindowCmd(wv, "set_effects", body(`{"value":null}`))
+	if !handled {
+		t.Fatal("set_effects is unknown")
+	}
+	<-begun
+	select {
+	case out := <-answer:
+		t.Fatalf("an answer before the command is done: %+v", out)
+	default:
+	}
+	close(goOn)
+	if out := <-answer; !out.ok || out.payload != "null" {
+		t.Errorf("%+v", out)
+	}
+
+	left := make(chan struct{})
+	disp.mainHook = func(func()) error { defer close(left); panic("set_effects") }
+	handled, answer = startWindowCmd(wv, "set_effects", body(`{"value":null}`))
+	if !handled {
+		t.Fatal("set_effects is unknown")
+	}
+	<-left
+	disp.mainHook = nil
+	if _, ok, text := invokeWindowCmd(t, win, "title", body(`{}`)); !ok {
+		t.Error("after a panic:", text)
+	}
+	select {
+	case out := <-answer:
+		t.Errorf("a command that panicked has answered: %+v", out)
+	default:
+	}
+}
+
+// TestWindowCommandsUseTheEventLoop: a command that comes in on the main thread, as from a webview,
+// does its work there in a later turn of the loop.
+func TestWindowCommandsUseTheEventLoop(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	app, err := fakeBuilder().Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if _, err := configuredMock(app, &tauriutils.WindowConfig{Label: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	win := app.GetWindow("main")
+	before, err := win.Title()
+	if err != nil {
+		t.Fatal(err)
+	}
+	handled, answer := startWindowCmd(app.GetWebview("main"), "set_title", ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"new"}`)})
+	if !handled {
+		t.Fatal("set_title is unknown")
+	}
+	if out := <-answer; !out.ok { // it is queued for the main thread, which is this one
+		t.Fatal(out.payload)
+	}
+	if title, err := win.Title(); err != nil || title != before {
+		t.Errorf("title %q before the loop had a turn, want %q (%v)", title, before, err)
+	}
+	if err := app.RunIteration(nil); err != nil {
+		t.Fatal(err)
+	}
+	if title, err := win.Title(); err != nil || title != "new" {
+		t.Errorf("title %q after a turn (%v)", title, err)
 	}
 }
 
