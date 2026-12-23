@@ -9,35 +9,13 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
-	"sync/atomic"
+
 	"syscall"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/port/sys/gobject"
 	"github.com/ebitengine/purego"
 )
-
-// Each ABI uses a permanent trampoline. GLib owns only an integer token,
-// retired by its destroy notifier even if a handler disconnects itself.
-var closures sync.Map
-var nextToken atomic.Uintptr
-
-func registerClosure(fn func(signalPtr) bool) uintptr {
-	id := nextToken.Add(1)
-	closures.Store(id, fn)
-	return id
-}
-
-func invokeSignal(arg signalPtr, id uintptr) (result int32) {
-	defer func() {
-		if r := recover(); r != nil {
-			result = 0
-		}
-	}()
-	if f, ok := closures.Load(id); ok {
-		return flag(f.(func(signalPtr) bool)(arg))
-	}
-	return 0
-}
 
 type gList struct {
 	data       uintptr
@@ -45,8 +23,6 @@ type gList struct {
 }
 
 type gtkSymbols struct {
-	connect       func(uintptr, string, uintptr, uintptr, uintptr, uint32) uintptr
-	idle          func(int32, uintptr, uintptr, uintptr) uint32
 	windows       func(uintptr) *gList
 	appWindowType func() uintptr
 	eventType     func(signalPtr) int32
@@ -119,7 +95,7 @@ var loadGTK = sync.OnceValues(func() (*gtkAPI, error) {
 	}
 	f := new(gtkSymbols)
 	for name, dest := range map[string]any{
-		"g_signal_connect_data": &f.connect, "g_idle_add_full": &f.idle,
+
 		"gtk_application_get_windows": &f.windows, "gtk_application_window_get_type": &f.appWindowType,
 		"gdk_event_get_event_type": &f.eventType, "gdk_event_get_time": &f.time, "gdk_event_get_device": &f.device,
 		"gdk_event_get_root_coords": &f.coords, "gdk_event_get_button": &f.button, "gdk_event_get_keyval": &f.keyval,
@@ -155,34 +131,25 @@ var loadGTK = sync.OnceValues(func() (*gtkAPI, error) {
 		}
 		return
 	}
-	event := purego.NewCallback(func(_ uintptr, p signalPtr, id uintptr) int32 { return invokeSignal(p, id) })
-	notify := purego.NewCallback(func(_ uintptr, p signalPtr, id uintptr) { invokeSignal(p, id) })
-	simple := purego.NewCallback(func(_ uintptr, id uintptr) { invokeSignal(nil, id) })
-	disconnect := purego.NewCallback(func(id, _ uintptr) { closures.Delete(id) })
-	source := purego.NewCallback(func(id uintptr) int32 { return invokeSignal(nil, id) })
-	remove := purego.NewCallback(func(id uintptr) { closures.Delete(id) })
+	objects, err := gobject.Load()
+	if err != nil {
+		return nil, err
+	}
+	g.GObjectRef, g.GObjectRefSink, g.GObjectUnref = objects.Ref, objects.RefSink, objects.Unref
+	g.GSourceRemove = func(id uint32) int32 { return flag(objects.RemoveSource(id)) }
+	g.GSignalHandlerDisconnect = objects.Disconnect
+	g.idle = objects.IdleFull
+	// GLib owns the integer token until its destroy notifier runs. Each
+	// callback signature has a single trampoline shared with the menu backend.
 	g.connect = func(obj uintptr, name string, fn func(signalPtr) bool) uintptr {
-		trampoline := event
 		switch name {
 		case "activate", "destroy":
-			trampoline = simple
+			return objects.Connect(obj, name, func(uintptr) { fn(nil) })
 		case "commit", "notify::scale-factor":
-			trampoline = notify
+			return objects.ConnectPointer(obj, name, func(_ uintptr, p signalPtr) { fn(p) })
+		default:
+			return objects.ConnectEvent(obj, name, func(_ uintptr, p signalPtr) int32 { return flag(fn(p)) })
 		}
-		token := registerClosure(fn)
-		id := f.connect(obj, name, trampoline, token, disconnect, 0)
-		if id == 0 {
-			closures.Delete(token)
-		}
-		return id
-	}
-	g.idle = func(priority int32, fn func() bool) uint32 {
-		token := registerClosure(func(signalPtr) bool { return fn() })
-		id := f.idle(priority, source, token, remove)
-		if id == 0 {
-			closures.Delete(token)
-		}
-		return id
 	}
 	return g, nil
 })

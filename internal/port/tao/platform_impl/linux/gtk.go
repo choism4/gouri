@@ -26,24 +26,24 @@ type gtkAPI struct {
 	text                              func(signalPtr) string
 	decode                            func(string, signalPtr) signalEvent
 	windows                           func(uintptr) []WindowId
-	GtkInitCheck                      func(uintptr, uintptr) int32                               `sym:"gtk_init_check"`
-	GMainContextDefault               func() uintptr                                             `sym:"g_main_context_default"`
-	GMainContextAcquire               func(uintptr) int32                                        `sym:"g_main_context_acquire"`
-	GMainContextRelease               func(uintptr)                                              `sym:"g_main_context_release"`
-	GMainContextPushThreadDefault     func(uintptr)                                              `sym:"g_main_context_push_thread_default"`
-	GMainContextPopThreadDefault      func(uintptr)                                              `sym:"g_main_context_pop_thread_default"`
-	GMainContextWakeup                func(uintptr)                                              `sym:"g_main_context_wakeup"`
-	GApplicationRegister              func(uintptr, uintptr, *uintptr) int32                     `sym:"g_application_register"`
-	GErrorFree                        func(uintptr)                                              `sym:"g_error_free"`
-	GApplicationActivate              func(uintptr)                                              `sym:"g_application_activate"`
-	GApplicationGetIsRemote           func(uintptr) int32                                        `sym:"g_application_get_is_remote"`
-	GtkApplicationNew                 func(*byte, uint32) uintptr                                `sym:"gtk_application_new"`
-	GtkMainIterationDo                func(int32) int32                                          `sym:"gtk_main_iteration_do"`
-	GSourceRemove                     func(uint32) int32                                         `sym:"g_source_remove"`
-	GSignalHandlerDisconnect          func(uintptr, uintptr)                                     `sym:"g_signal_handler_disconnect"`
-	GObjectRef                        func(uintptr) uintptr                                      `sym:"g_object_ref"`
-	GObjectRefSink                    func(uintptr) uintptr                                      `sym:"g_object_ref_sink"`
-	GObjectUnref                      func(uintptr)                                              `sym:"g_object_unref"`
+	GtkInitCheck                      func(uintptr, uintptr) int32           `sym:"gtk_init_check"`
+	GMainContextDefault               func() uintptr                         `sym:"g_main_context_default"`
+	GMainContextAcquire               func(uintptr) int32                    `sym:"g_main_context_acquire"`
+	GMainContextRelease               func(uintptr)                          `sym:"g_main_context_release"`
+	GMainContextPushThreadDefault     func(uintptr)                          `sym:"g_main_context_push_thread_default"`
+	GMainContextPopThreadDefault      func(uintptr)                          `sym:"g_main_context_pop_thread_default"`
+	GMainContextWakeup                func(uintptr)                          `sym:"g_main_context_wakeup"`
+	GApplicationRegister              func(uintptr, uintptr, *uintptr) int32 `sym:"g_application_register"`
+	GErrorFree                        func(uintptr)                          `sym:"g_error_free"`
+	GApplicationActivate              func(uintptr)                          `sym:"g_application_activate"`
+	GApplicationGetIsRemote           func(uintptr) int32                    `sym:"g_application_get_is_remote"`
+	GtkApplicationNew                 func(*byte, uint32) uintptr            `sym:"gtk_application_new"`
+	GtkMainIterationDo                func(int32) int32                      `sym:"gtk_main_iteration_do"`
+	GSourceRemove                     func(uint32) int32
+	GSignalHandlerDisconnect          func(uintptr, uintptr)
+	GObjectRef                        func(uintptr) uintptr
+	GObjectRefSink                    func(uintptr) uintptr
+	GObjectUnref                      func(uintptr)
 	GTypeCheckInstanceIsA             func(uintptr, uintptr) int32                               `sym:"g_type_check_instance_is_a"`
 	GTypeFromName                     func(string) uintptr                                       `sym:"g_type_from_name"`
 	GtkSettingsGetDefault             func() uintptr                                             `sym:"gtk_settings_get_default"`

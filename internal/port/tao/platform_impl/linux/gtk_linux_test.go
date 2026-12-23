@@ -93,16 +93,3 @@ func TestLinuxSignalABI(t *testing.T) {
 		t.Fatal(e)
 	}
 }
-
-func TestSignalTokenLifetime(t *testing.T) {
-	var id uintptr
-	id = registerClosure(func(signalPtr) bool { closures.Delete(id); return true })
-	if invokeSignal(nil, id) != 1 || invokeSignal(nil, id) != 0 {
-		t.Fatal("stale token ran again")
-	}
-	id = registerClosure(func(signalPtr) bool { panic("callback") })
-	defer closures.Delete(id)
-	if invokeSignal(nil, id) != 0 {
-		t.Fatal("panic crossed GLib")
-	}
-}

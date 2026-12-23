@@ -8,6 +8,7 @@ package linux
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -179,6 +180,7 @@ type busSession struct {
 }
 
 var subscriptions sync.Map
+var nextSubscription atomic.Uintptr
 
 func (b *busAPI) number(v uintptr) (uint32, error) {
 	for depth := 0; depth < 4; depth++ {
@@ -228,7 +230,7 @@ func (s *busSession) CallRead(dest, path, iface, method, ns, key string, timeout
 }
 
 func (s *busSession) AddSignalMatch(iface, name string, handler func(DBusSettingChanged)) error {
-	id := nextToken.Add(1)
+	id := nextSubscription.Add(1)
 	subscriptions.Store(id, handler)
 	s.sub = s.api.subscribe(s.conn, PortalBusName, iface, name, PortalObjectPath, 0, 0, s.api.signal, id, s.api.remove)
 	if s.sub == 0 {
