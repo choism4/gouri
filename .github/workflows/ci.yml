@@ -60,6 +60,34 @@ jobs:
             echo "os=[$os]"
           } | tee -a "$GITHUB_OUTPUT"
 
+  # Compares the port ledger with the pinned upstream sources: an upstream function
+  # without a row, or a ported row whose Go symbol is gone, fails. The offline half
+  # also runs as a normal test in verify. See port/README.md.
+  port-ledger:
+    name: Port ledger
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+      PORTLEDGER_CACHE: ${{ github.workspace }}/.portledger-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - uses: actions/cache@v4
+        with:
+          path: .portledger-cache/*.crate
+          key: portledger-${{ hashFiles('port/upstream.json') }}
+      - run: go run ./tools/portledger check
+      - name: Counts
+        if: always()
+        run: |
+          cp port/SUMMARY.md "$RUNNER_TEMP/committed.md"
+          go run ./tools/portledger summary
+          cat port/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+          cmp -s port/SUMMARY.md "$RUNNER_TEMP/committed.md" ||
+            echo "::warning file=port/SUMMARY.md::Counts are out of date. Run: go run ./tools/portledger summary"
+
   verify:
     name: ${{ matrix.os }} (Go ${{ matrix.go }})
     needs: runners
@@ -136,7 +164,7 @@ jobs:
       - name: Windows runtime and plugin tests (real Win32 + WebView2 on the runner desktop)
         if: runner.os == 'Windows'
         shell: bash
-        run: CGO_ENABLED=0 go test -race=false -count=1 -timeout 15m ./pkg/runtime/windows/... ./pkg/plugin/...
+        run: CGO_ENABLED=0 go test -race=false -count=1 -timeout 15m ./internal/port/... ./pkg/runtime/windows/... ./pkg/plugin/...
 
       # The file-drop E2E failed intermittently with RPC_E_WRONG_THREAD when its shell
       # COM calls ran on whichever OS thread the test goroutine was on. That depends
