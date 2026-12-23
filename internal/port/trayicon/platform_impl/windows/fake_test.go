@@ -43,12 +43,16 @@ type fakeSys struct {
 
 	// onShell sees what the shell gets.
 	onShell func(message uint32, data *NOTIFYICONDATAW)
+	// onForeground and onRect run once, inside SetForegroundWindow and Shell_NotifyIconGetRect.
+	onForeground, onRect func()
 	// otherThread is not 0 while the test plays another thread.
 	otherThread uint32
 	// asked is the icon whose place was asked for last.
 	asked NOTIFYICONIDENTIFIER
 
 	refuseCursor, refuseWindow, refuseIcon bool
+	onThread                               func() // in GetCurrentThreadId
+	refusePost, refuseNotify               bool
 	// reuse is the number of the next window.
 	reuse HWND
 }
@@ -153,7 +157,14 @@ func (s *fakeSys) DestroyIcon(handle HICON) bool {
 }
 
 func (s *fakeSys) GetInstanceHandle() HINSTANCE { return 42 }
-func (s *fakeSys) GetCurrentThreadId() uint32   { return 7 + s.otherThread }
+
+func (s *fakeSys) GetCurrentThreadId() uint32 {
+	thread := 7 + s.otherThread
+	if s.onThread != nil {
+		s.onThread()
+	}
+	return thread
+}
 
 func (s *fakeSys) createIcon(width, height int32, and, xor []byte) HICON {
 	icon, _ := s.CreateIcon(width, height, 1, 32, and, xor)
@@ -187,7 +198,7 @@ func (s *fakeSys) RegisterClassW(className []uint16, instance HINSTANCE) bool {
 	return true
 }
 
-func (s *fakeSys) CreateWindowExW(exStyle uint32, className []uint16, style uint32, x, y, width, height int32, instance HINSTANCE, createParams uintptr) (HWND, trayicon.OsError) {
+func (s *fakeSys) CreateWindowExW(exStyle uint32, className []uint16, style uint32, x, y, width, height int32, instance HINSTANCE) (HWND, trayicon.OsError) {
 	if s.refuseWindow || !s.classes[untilZero(className)] {
 		return 0, fakeError(1407, "no class")
 	}
@@ -198,7 +209,7 @@ func (s *fakeSys) CreateWindowExW(exStyle uint32, className []uint16, style uint
 	const caption, clipSiblings, windowEdge = 0x00c00000, 0x04000000, 0x100
 	w := s.addWindow(untilZero(className))
 	w.style, w.exStyle = style|caption|clipSiblings, exStyle|windowEdge
-	if s.message(w, WM_NCCREATE, 0, createParams) == 0 || int(s.message(w, WM_CREATE, 0, createParams)) == -1 {
+	if s.message(w, WM_NCCREATE, 0, 1) == 0 || int(s.message(w, WM_CREATE, 0, 1)) == -1 {
 		s.destroyWindow(w.hwnd)
 		return 0, fakeError(1400, "refused")
 	}
@@ -214,9 +225,6 @@ func (s *fakeSys) addWindow(class string) *fakeWindow {
 	s.windows[hwnd] = w
 	return w
 }
-
-// CreateParams gets the parameter itself, as there is no CREATESTRUCTW here.
-func (s *fakeSys) CreateParams(lparam uintptr) uintptr { return lparam }
 
 func (s *fakeSys) window(call string, hwnd HWND) *fakeWindow {
 	w := s.windows[hwnd]
@@ -244,6 +252,10 @@ func (s *fakeSys) SetWindowLongPtrW(hwnd HWND, index int32, value uintptr) uintp
 }
 
 func (s *fakeSys) DestroyWindow(hwnd HWND) bool {
+	if s.otherThread != 0 {
+		s.t.Error("DestroyWindow on another thread")
+		return false
+	}
 	s.window("DestroyWindow", hwnd)
 	return s.destroyWindow(hwnd)
 }
@@ -353,6 +365,24 @@ func (s *fakeSys) DefWindowProcW(hwnd HWND, msg uint32, wparam, lparam uintptr) 
 }
 
 func (s *fakeSys) PostMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) bool {
+	if s.refusePost {
+		return false
+	}
+	return s.post(hwnd, msg, wparam, lparam)
+}
+
+func (s *fakeSys) SendNotifyMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) bool {
+	if s.otherThread == 0 {
+		s.t.Error("SendNotifyMessageW on the thread of the window")
+	}
+	s.call("SendNotifyMessageW(%d)", msg)
+	return !s.refuseNotify && s.post(hwnd, msg, wparam, lparam)
+}
+
+func (s *fakeSys) post(hwnd HWND, msg uint32, wparam, lparam uintptr) bool {
+	if msg == WM_NULL && s.windows[hwnd] == nil {
+		s.t.Error("WM_NULL to a window that is not there")
+	}
 	s.posted = append(s.posted, func() {
 		if s.windows[hwnd] == nil {
 			return
@@ -452,6 +482,7 @@ func (s *fakeSys) DestroyMenu(menu HMENU) bool {
 	}
 	delete(s.popups, menu)
 	if m == s.open {
+		s.t.Errorf("DestroyMenu(%#x) of the menu that is shown", menu)
 		m.rows = nil
 	}
 	return true
@@ -489,13 +520,23 @@ func (s *fakeSys) GetMenuInfo(menu HMENU, info *menus.MENUINFO) bool {
 }
 
 func (s *fakeSys) SetForegroundWindow(hwnd HWND) bool {
+	if s.windows[hwnd] == nil {
+		s.t.Error("SetForegroundWindow of a window that is not there")
+	}
 	s.foreground = hwnd
+	if fn := s.onForeground; fn != nil {
+		s.onForeground = nil
+		fn()
+	}
 	return true
 }
 
 func (s *fakeSys) TrackPopupMenu(menu HMENU, flags uint32, x, y int32, hwnd HWND) int32 {
 	m := s.popups[menu]
 	s.call("TrackPopupMenu(%#x, %d, %d)", flags, x, y)
+	if m == nil || s.windows[hwnd] == nil {
+		s.t.Errorf("TrackPopupMenu with a menu that is there: %v, and a window that is there: %v", m != nil, s.windows[hwnd] != nil)
+	}
 	if m == nil || s.windows[hwnd] == nil || s.open != nil {
 		return 0
 	}
@@ -576,6 +617,10 @@ func (s *fakeSys) Shell_NotifyIconW(message uint32, data *NOTIFYICONDATAW) (bool
 
 func (s *fakeSys) Shell_NotifyIconGetRect(identifier *NOTIFYICONIDENTIFIER, rect *RECT) HRESULT {
 	s.asked = *identifier
+	if fn := s.onRect; fn != nil {
+		s.onRect = nil
+		fn()
+	}
 	if !s.shell || s.r.refusesRect() { // Windows asks for the size first, and then not for the place
 		return -1
 	}
@@ -606,5 +651,8 @@ func (s *fakeSys) checkNothingLeft() {
 	}
 	if n := len(given.values); n != 0 {
 		s.t.Errorf("%d numbers are still given", n)
+	}
+	if n, m := len(creations.numbers), len(waiting.icons); n != 0 || m != 0 {
+		s.t.Errorf("%d threads still make windows, and icons wait on %d", n, m)
 	}
 }

@@ -57,23 +57,6 @@ func TestMatchesUpstream(t *testing.T) {
 	compareLogs(t, count, wanted, printed, func(string) bool { return false })
 }
 
-// withoutRepeatedMoves leaves out each move at the place of the event before. The taskbar repeats a move
-// when it draws, more or less often, and the timer lets the next one through.
-func withoutRepeatedMoves(log string) string {
-	var out strings.Builder
-	last := ""
-	for line := range strings.Lines(log) {
-		if event, place, ok := strings.Cut(line, " at "); ok {
-			if strings.HasSuffix(event, ": move") && place == last {
-				continue
-			}
-			last = place
-		}
-		out.WriteString(line)
-	}
-	return out.String()
-}
-
 func TestScenarioProcess(t *testing.T) {
 	path := os.Getenv("TRAY_SCENARIO_OUTPUT")
 	if path == "" {

@@ -236,6 +236,28 @@ func TestLifeOfTheWindowProcedure(t *testing.T) {
 	equal(t, "data", w.userData, 0)
 	equal(t, "WM_NCCREATE with an unknown number", b.message(w, WM_NCCREATE, 0, 12345678), 1)
 	equal(t, "data", w.userData, 0)
+	// Even a number that is given is not taken from the message, only from a creation in this thread.
+	known := give(&trayUserData{})
+	b.message(w, WM_NCCREATE, 0, known)
+	equal(t, "data without a creation", w.userData, 0)
+	beginCreation(b.fakeSys, known)
+	b.otherThread = 1
+	b.message(w, WM_NCCREATE, 0, 1)
+	equal(t, "data during a creation in another thread", w.userData, 0)
+	b.otherThread = 0
+	b.message(w, WM_NCCREATE, 0, 1)
+	equal(t, "data during a creation", w.userData, known)
+	equal(t, "number of the creation after that", takeCreation(b.fakeSys), 0)
+	beginCreation(b.fakeSys, 1)
+	b.message(w, WM_NCCREATE, 0, 1)
+	equal(t, "data during the creation of another window", w.userData, known)
+	// A window can be made while another one is.
+	beginCreation(b.fakeSys, 2)
+	equal(t, "inner creation", takeCreation(b.fakeSys), 2)
+	equal(t, "outer creation", takeCreation(b.fakeSys), 1)
+	endCreation(b.fakeSys, known)
+	w.userData = 0
+	take[*trayUserData](known)
 	equal(t, "another message without data", b.message(w, WM_USER_TRAYICON, 0, WM_LBUTTONDOWN), 0)
 	b.expect()
 	b.destroyWindow(w.hwnd)
@@ -316,8 +338,10 @@ func TestMenuThatCannotBeUsed(t *testing.T) {
 		_, err := trayicon.NewTrayIconBuilder().WithMenu(m).Build(b.r.tray)
 		equal(t, "error of the builder", errors.Is(err, muda.ErrBusy), true)
 		b.take()
+		b.foreground = 0
 		_ = b.tray.ShowMenu()
 		equal(t, "ShowMenu", b.take(), nil)
+		equal(t, "in the foreground", b.foreground, 0)
 		equal(t, "a click shows", shows(), 1)
 	})
 	closed := must(muda.NewMenu(b.r.menu))
@@ -518,4 +542,251 @@ func TestNumbers(t *testing.T) {
 		t.Error("the number is used again")
 	}
 	take[string](n + 1)
+}
+
+// closeElsewhere drops the icon "a" on another thread, with everything it owns.
+func closeElsewhere(b *bench) {
+	b.otherThread = 1
+	b.do("drop a")
+	b.otherThread = 0
+}
+
+const deleteLine = "shell delete tray_icon_app uid flags=2 icon=0"
+
+func newFullBench(t *testing.T) *bench {
+	b := newBench(t, "icon i rgba:2x2:1", "menu m open", "tray a id=a icon=i menu=m", "drop i", "drop m")
+	b.take()
+	return b
+}
+
+// The window is destroyed by someone else before the message arrives, and with it the message.
+func TestWindowDestroyedAfterCloseOnAnotherThread(t *testing.T) {
+	b := newFullBench(t)
+	closeElsewhere(b)
+	b.expect()
+	b.destroyWindow(b.hwnd)
+	b.expect(deleteLine)
+	b.checkNothingLeft()
+	b.do("wait 0")
+	b.expect()
+}
+
+// The other way round, the message comes too late and ends nothing twice. The first message of any kind
+// ends the icon, without being an event.
+func TestFirstMessageAfterCloseOnAnotherThread(t *testing.T) {
+	b := newFullBench(t)
+	closeElsewhere(b)
+	b.send(b.hwnd, WM_USER_TRAYICON, 0, WM_LBUTTONUP)
+	b.expect(deleteLine)
+	b.checkNothingLeft()
+	b.do("wait 0")
+	b.expect()
+}
+
+func TestCloseOnAnotherThreadWithoutPosting(t *testing.T) {
+	b := newFullBench(t)
+	b.refusePost = true
+	closeElsewhere(b)
+	equal(t, "calls", b.take(), []string{"SendNotifyMessageW(6011)"})
+	b.do("wait 0")
+	b.expect(deleteLine)
+	b.checkNothingLeft()
+}
+
+// Neither way works. The next thing that happens on the right thread ends it.
+func TestCloseOnAnotherThreadWithoutMessages(t *testing.T) {
+	for _, test := range []struct {
+		what string
+		do   func(b *bench)
+	}{
+		{"a message", func(b *bench) { b.send(b.hwnd, WM_NULL, 0, 0) }},
+		{"a message for another icon", func(b *bench) { b.send(b.r.hwndOf("b"), WM_NULL, 0, 0) }},
+		{"another icon", func(b *bench) { b.do("tray c id=c") }},
+		{"the end of the window", func(b *bench) { b.destroyWindow(b.hwnd) }},
+	} {
+
+		t.Run(test.what, func(t *testing.T) {
+			b := newFullBench(t)
+			b.do("tray b id=b")
+			b.refusePost, b.refuseNotify = true, true
+			closeElsewhere(b)
+			b.do("wait 100")
+			b.log()
+			equal(t, "the window is still there", b.windows[b.hwnd] != nil, true)
+			b.otherThread = 1 // a thread with its own icons does not take it
+			settleWaiting(b.fakeSys)
+			b.otherThread = 0
+			b.expect()
+			test.do(b)
+			log := b.log()
+			equal(t, "deleted by "+test.what, strings.Count(log, "shell delete tray_icon_app"), 1)
+			equal(t, "the window is still there after "+test.what, b.windows[b.hwnd] != nil, false)
+			b.send(b.r.hwndOf("b"), WM_NULL, 0, 0)
+			b.expect()
+		})
+	}
+}
+
+// The window goes between the first look of Close and the message.
+func TestWindowDestroyedDuringCloseOnAnotherThread(t *testing.T) {
+	b := newFullBench(t)
+	p := b.platform()
+	b.otherThread = 1
+	b.onThread = func() {
+		b.onThread = nil
+		b.otherThread = 0
+		b.destroyWindow(b.hwnd)
+		b.otherThread = 1
+	}
+	b.do("drop a")
+	b.otherThread = 0
+	b.expect("shell delete  uid flags=2 icon=0")
+	equal(t, "pending", p.userData.pending.Load(), nil)
+	b.checkNothingLeft()
+}
+
+// The owner is gone when the shell is told, so messages inside of that call are no events, and the icon is
+// not added again.
+func TestMessagesInsideClose(t *testing.T) {
+	b := newFullBench(t)
+	b.do("keys esc")
+	b.onShell = func(message uint32, _ *NOTIFYICONDATAW) {
+		b.onShell = nil
+		equal(t, "message", message, NIM_DELETE)
+		for _, lparam := range []uintptr{WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK} {
+			b.send(b.hwnd, WM_USER_TRAYICON, 0, lparam)
+		}
+		b.send(b.hwnd, b.taskbarCreated(), 0, 0)
+	}
+	b.do("drop a")
+	b.expect(deleteLine)
+	equal(t, "calls", b.take(), nil)
+	b.checkNothingLeft()
+}
+
+// The program closes its icon inside the call that sets it.
+func TestIconClosedInsideSetIcon(t *testing.T) {
+	for _, refuse := range []bool{false, true} {
+
+		t.Run(fmt.Sprint(refuse), func(t *testing.T) {
+			b := newBench(t, "icon i rgba:2x2:1", "icon j rgba:2x2:2", "tray a id=a icon=i", "drop i")
+			b.onShell = func(uint32, *NOTIFYICONDATAW) {
+				b.onShell = nil
+				b.do("drop j")
+				b.shell = !refuse
+			}
+			icon := b.r.icons["j"]
+			err := b.tray.SetIcon(&icon)
+			b.shell = true
+			equal(t, "refused", err != nil, refuse)
+			cached, _ := rawHandle(b.platform().userData.icon)
+			equal(t, "the icon is there", b.icons[cached].destroyed, false)
+			b.log()
+			b.do("taskbar a")
+			b.log()
+		})
+	}
+}
+
+func TestIconReplacedInsideTheRestart(t *testing.T) {
+	b := newBench(t, "icon i rgba:2x2:1", "tray a id=a icon=i", "drop i")
+	b.onShell = func(message uint32, _ *NOTIFYICONDATAW) {
+		if message == NIM_ADD {
+			b.onShell = nil
+			b.do("seticon a none")
+		}
+	}
+	b.do("taskbar a") // the fake shell fails the test for an icon that is destroyed
+	b.log()
+}
+
+func TestCloseInsideTheRestart(t *testing.T) {
+	b := newFullBench(t)
+	b.onShell = func(uint32, *NOTIFYICONDATAW) {
+		b.onShell = nil
+		b.do("drop a")
+	}
+	b.do("taskbar a")
+	b.expect(deleteLine, "shell delete  uid flags=2 icon=0", "result 0")
+	b.checkNothingLeft()
+}
+
+// While the hidden window comes to the foreground, other windows get messages. The fake Windows fails the
+// test for a menu, or a message, with a window or a menu that is not there.
+func TestChangeInsideSetForegroundWindow(t *testing.T) {
+	for _, change := range []string{"drop a", "setmenu a none", "setmenu a n"} {
+
+		t.Run(change, func(t *testing.T) {
+			b := newFullBench(t)
+			b.do("menu n other")
+			b.onForeground = func() { b.do(change) }
+			b.do("keys esc", "mouse a leftup")
+			equal(t, "calls after "+change, b.take(), nil)
+			b.log()
+			if change == "setmenu a n" {
+				b.do("mouse a leftup")
+				equal(t, "the new menu shows", len(b.take()), 1)
+				b.log()
+			}
+		})
+	}
+	b := newFullBench(t) // the others are over
+	b.onForeground = func() { b.destroyWindow(b.hwnd) }
+	b.do("keys esc", "showmenu a")
+	equal(t, "calls of ShowMenu", b.take(), nil)
+	b.log()
+}
+
+// The menu that is shown stays until it is over, although all its owners are gone.
+func TestMenuReplacedWhileItIsShown(t *testing.T) {
+	b := newFullBench(t)
+	b.do("menu n other", "setmenu a n", "drop n", `keys "setmenu a none" esc`, "mouse a leftup")
+	equal(t, "menus left", len(b.popups), 0)
+	b.log()
+}
+
+func TestCloseInsideTheQueryForThePlace(t *testing.T) {
+	for _, act := range []string{"mouse a leftup", "mouse a move", "mouse a leftdouble", "wait 20", "showmenu a"} {
+
+		t.Run(act, func(t *testing.T) {
+			b := newFullBench(t)
+			b.do("cursor 110 210", "mouse a move", "mouse a move", "cursor 0 0", "keys esc")
+			b.log()
+			b.take()
+			b.onRect = func() { b.destroyWindow(b.hwnd) }
+			b.do(act)
+			if log := b.log(); strings.Contains(log, "a: ") {
+				t.Errorf("%s: %s", act, log)
+			}
+			equal(t, "calls of "+act, b.take(), nil)
+		})
+	}
+}
+
+// Only the comparison with the real taskbar needs this. A repetition is one of the same icon in the same
+// scenario.
+func TestWithoutRepeatedMoves(t *testing.T) {
+	log := `scenario one
+  a: enter at 1,1 of the icon
+> a: move at 1,1 of the icon
+  a: move at 2,1 of the icon
+> a: move at 2,1 of the icon
+  b: move at 2,1 of the icon
+> a: move at 2,1 of the icon
+> b: move at 2,1 of the icon
+  menu with its lower left corner at 5,5, foreground tray_icon_app
+  a: click left down at 2,1 of the icon
+> a: move at 2,1 of the icon
+  a: click left down at 2,1 of the icon
+scenario two
+  a: move at 2,1 of the icon
+  a: move at 1,1 of the icon
+`
+	want := ""
+	for line := range strings.Lines(log) {
+		if !strings.HasPrefix(line, ">") {
+			want += line
+		}
+	}
+	equal(t, "log", withoutRepeatedMoves(strings.ReplaceAll(log, "\n>", "\n ")), want)
 }

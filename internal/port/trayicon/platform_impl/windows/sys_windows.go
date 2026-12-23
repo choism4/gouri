@@ -41,6 +41,7 @@ var (
 	procKillTimer                   = user32.NewProc("KillTimer")
 	procRegisterClassW              = user32.NewProc("RegisterClassW")
 	procRegisterWindowMessageA      = user32.NewProc("RegisterWindowMessageA")
+	procSendNotifyMessageW          = user32.NewProc("SendNotifyMessageW")
 	procSetTimer                    = user32.NewProc("SetTimer")
 	procSetWindowLongPtrW           = user32.NewProc(longPtr("SetWindowLong"))
 )
@@ -99,9 +100,9 @@ func (system) RegisterClassW(className []uint16, instance HINSTANCE) bool {
 	return uint16(call(procRegisterClassW, uintptr(unsafe.Pointer(&class)))) != 0
 }
 
-func (system) CreateWindowExW(exStyle uint32, className []uint16, style uint32, x, y, width, height int32, instance HINSTANCE, createParams uintptr) (HWND, trayicon.OsError) {
+func (system) CreateWindowExW(exStyle uint32, className []uint16, style uint32, x, y, width, height int32, instance HINSTANCE) (HWND, trayicon.OsError) {
 	hwnd, _, err := procCreateWindowExW.Call(uintptr(exStyle), uintptr(unsafe.Pointer(&className[0])), 0, uintptr(style),
-		uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0, 0, instance, createParams)
+		uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0, 0, instance, 0)
 	return hwnd, menus.LastOsError(hwnd, err)
 }
 
@@ -109,14 +110,6 @@ func (system) DestroyWindow(hwnd HWND) bool { return call(procDestroyWindow, hwn
 
 func (system) DefWindowProcW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 	return call(procDefWindowProcW, hwnd, uintptr(msg), wparam, lparam)
-}
-
-func (system) CreateParams(lparam uintptr) uintptr {
-	if lparam == 0 { // from someone else
-		return 0
-	}
-	// lpCreateParams is the first field of CREATESTRUCTW.
-	return **(**uintptr)(unsafe.Pointer(&lparam))
 }
 
 func (system) GetWindowLongPtrW(hwnd HWND, index int32) uintptr {
@@ -134,6 +127,10 @@ func (system) RegisterWindowMessageA(name string) uint32 {
 
 func (system) ChangeWindowMessageFilterEx(hwnd HWND, msg, action uint32) bool {
 	return call(procChangeWindowMessageFilterEx, hwnd, uintptr(msg), uintptr(action), 0) != 0
+}
+
+func (system) SendNotifyMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) bool {
+	return call(procSendNotifyMessageW, hwnd, uintptr(msg), wparam, lparam) != 0
 }
 
 func (system) SetTimer(hwnd HWND, id uintptr, milliseconds uint32) uintptr {

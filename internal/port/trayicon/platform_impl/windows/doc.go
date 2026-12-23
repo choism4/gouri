@@ -12,7 +12,11 @@
 //
 // Everything belongs to the thread that made it, which has to dispatch messages. On another one all calls
 // are ErrNotMainThread and do nothing (CheckThread); Rust has a type there that is not Send. Only Close is
-// not refused: it posts a message, and the window closes the icon on its own thread.
+// not refused: it leaves the icon in the data of its window (trayUserData.pending), and the thread of the
+// window takes it from there, once. A posted message sees to that, and if Windows does not take one, a sent
+// one (SendNotifyMessageW). But whatever comes first does it: any message for the window, or its end. If
+// Windows takes neither, the next message for any tray icon of that thread does it, or the next icon that
+// is made there. If that thread never handles a message again, nothing can, as no other may destroy the window.
 //
 //	Object                       Owner upstream                     Owner here, and what releases it
 //	---------------------------  ---------------------------------  ---------------------------------------
@@ -26,10 +30,11 @@
 //	Icon, menu and tooltip on    a Box, by address, which the       a number, which the window procedure
 //	their way to the window      window procedure frees             takes; the sender gives up what is left
 //	HICON                        Arc<RaiiIcon>, one in the data     trayicon.Icon counts; one owner in the
-//	                             of the window                      data of the window
+//	                             of the window                      data of the window, and one for each
+//	                                                                call that gives the handle to the shell
 //	Menu                         TrayIcon, an Rc                    TrayIcon, an owner of its own
-//	HMENU of the popup           the menu; the window has the       the same, replaced by SetMenu
-//	                             number
+//	HMENU of the popup           the menu; the window has the       the same, replaced by SetMenu. While it
+//	                             number                             is shown, the menu has one more owner.
 //	Subclass 200 of the menu     TrayIcon attaches and detaches     the same
 //	Timer 6007                   the window                         the window
 //
@@ -37,8 +42,10 @@
 //
 // Shell_NotifyIconW and SendMessageW run window procedures before they return, and TrackPopupMenu runs a
 // message loop. An event handler runs inside the window procedure and may close the icon or change
-// anything. No lock is held in a system call or a handler. After a handler the window procedure looks
-// whether the icon is still there. An icon that is closed inside its own method, such as ShowMenu, is
+// anything. No lock is held in a system call or a handler. After a handler, the query for the place, the
+// delete of a restart, SetForegroundWindow and TrackPopupMenu the code looks whether the icon is still
+// there (trayUserData.open), and before TrackPopupMenu also whether it still has that menu. From the
+// beginning of Close no message is an event any more. An icon that is closed inside its own method, such as ShowMenu, is
 // kept in memory until that returns (trayicon.TrayIcon); its menu ends with the window, and the calls
 // after it reach a window that does not exist.
 //
@@ -50,14 +57,20 @@
 //     read past the end.
 //   - Messages bring numbers and not addresses. A message from someone else, or a second one with the same
 //     number, does nothing. Upstream reads and frees whatever address it has.
-//   - After an event the window procedure stops if the handler has closed the icon. Upstream reads the data
-//     that is freed by then, and may open the menu.
+//   - WM_NCCREATE is only accepted in the thread that is making a window, and its address is not read. Upstream
+//     reads the address in every such message.
+//   - The window procedure stops if the icon was closed inside an event or a system call. Upstream reads the
+//     data that is freed by then, and may open the menu, or add an icon without a window.
+//   - A menu that was taken from the icon while its window came to the foreground is not shown. Upstream gives
+//     Windows its number, which may be that of another menu by then.
+//   - Messages that come inside of Close do nothing. Upstream sends events of an icon that nobody has any more,
+//     and adds it again when the taskbar starts at that moment.
 //   - When the window is gone, nothing is sent to its number, which may be that of another window. Upstream
 //     sends it. What the shell is told is the same.
 //   - When no window can be made, the icon and the menu are given up. Upstream leaks them.
 //   - A menu that is closed or being changed is refused with an error by NewTrayIcon and SetMenu, and by
 //     SetMenu also when it is the old one. Nothing has changed then. ShowMenu and Close have no error to
 //     return and log it. Upstream panics.
-//   - A panic in a handler does not leave the window procedure; it is logged. For a nil pointer that does
-//     not hold on every computer, see Callbacks in port/ARCHITECTURE.md.
+//   - An ordinary panic in a handler does not leave the window procedure; it is logged. A nil pointer in a
+//     handler may end the process instead, see Callbacks in port/ARCHITECTURE.md.
 package windows

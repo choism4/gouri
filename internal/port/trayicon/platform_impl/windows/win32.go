@@ -117,12 +117,10 @@ type Sys interface {
 	// RegisterClassW registers a class with trayProc as its procedure. The rest of WNDCLASSW is zero. It
 	// fails if the class exists.
 	RegisterClassW(className []uint16, instance HINSTANCE) bool
-	// CreateWindowExW makes a window without title, parent and menu. createParams is lpParam.
-	CreateWindowExW(exStyle uint32, className []uint16, style uint32, x, y, width, height int32, instance HINSTANCE, createParams uintptr) (HWND, trayicon.OsError)
+	// CreateWindowExW makes a window without title, parent, menu and lpParam.
+	CreateWindowExW(exStyle uint32, className []uint16, style uint32, x, y, width, height int32, instance HINSTANCE) (HWND, trayicon.OsError)
 	DestroyWindow(hwnd HWND) bool
 	DefWindowProcW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
-	// CreateParams reads lpCreateParams of the CREATESTRUCTW that WM_NCCREATE has as its lparam.
-	CreateParams(lparam uintptr) uintptr
 	// GetWindowLongPtrW and SetWindowLongPtrW are GetWindowLongW and SetWindowLongW on 32-bit Windows.
 	GetWindowLongPtrW(hwnd HWND, index int32) uintptr
 	SetWindowLongPtrW(hwnd HWND, index int32, value uintptr) uintptr
@@ -131,6 +129,8 @@ type Sys interface {
 
 	SendMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
 	PostMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) bool
+	// SendNotifyMessageW sends to a window of another thread without waiting for it.
+	SendNotifyMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) bool
 	// SetTimer starts a timer that calls trayTimerProc, or starts it again.
 	SetTimer(hwnd HWND, id uintptr, milliseconds uint32) uintptr
 	KillTimer(hwnd HWND, id uintptr) bool
