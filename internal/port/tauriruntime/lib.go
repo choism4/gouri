@@ -284,6 +284,7 @@ type RuntimeHandle interface {
 	// FindClass finds an Android class in the project scope. env and activity are borrowed.
 	FindClass(env, activity any, name string) (any, error)
 	// RunOnAndroidContext runs f with the JNI env, the Android activity and the possibly nil webview.
+	// It does nothing for a nil f.
 	RunOnAndroidContext(f func(env, activity, webview any))
 	// FetchDataStoreIdentifiers gives cb the identifiers of the data stores (macOS and iOS). If it
 	// returns an error, cb never runs.
@@ -363,7 +364,7 @@ type Runtime interface {
 	// Linux, macOS, iOS and Android.
 	SetDeviceEventFilter(filter DeviceEventFilter)
 	// RunIteration runs an iteration of the event loop and returns control flow to the caller
-	// (desktop only).
+	// (desktop only). As upstream, each one ends with RunEventExit, but the runtime can go on.
 	RunIteration(callback func(RunEvent)) error
 	// RunReturn is Run, but returns the exit code instead of exiting the process. It uses up the
 	// runtime.
@@ -382,7 +383,7 @@ type WebviewDispatch interface {
 	// RunOnMainThread runs a task on the main thread; see RuntimeHandle.RunOnMainThread.
 	RunOnMainThread(f func()) error
 	// OnWebviewEvent registers a webview event handler. It is registered in a later turn of the loop
-	// and stays until the webview is gone.
+	// and stays until the webview is gone. For a nil f it returns an ID and registers nothing.
 	OnWebviewEvent(f func(WebviewEvent)) WebviewEventID
 	// WithWebview runs f on the main thread with the platform webview object, borrowed for the call.
 	WithWebview(f func(webview any)) error
@@ -413,7 +414,8 @@ type WebviewDispatch interface {
 	Reload() error
 	// Print opens the dialog to print the contents of the webview.
 	Print() error
-	// Close closes the webview. It is always queued.
+	// Close closes the webview. Unlike the Close of a window it runs at once on the main thread, as
+	// other commands do.
 	Close() error
 	// SetBounds sets the webview's bounds.
 	SetBounds(bounds Rect) error
@@ -432,7 +434,10 @@ type WebviewDispatch interface {
 	// EvalScriptWithCallback evaluates JavaScript and passes the result, serialized into a JSON
 	// string, to callback. An exception is ignored because of a limitation on Windows.
 	EvalScriptWithCallback(script string, callback func(string)) error
-	// Reparent moves the webview to the given window.
+	// Reparent moves the webview to the given window and waits for the result, as getters do. If it
+	// succeeds, every copy of this dispatcher follows the webview. The error is not to be ignored: when
+	// the given window is gone or the system refuses, the webview has left its old window already and is
+	// closed.
 	Reparent(windowID WindowID) error
 	// CookiesForURL gets the cookies for a particular url.
 	CookiesForURL(url *url.URL) ([]Cookie, error)
@@ -458,7 +463,7 @@ type WindowDispatch interface {
 	// RunOnMainThread runs a task on the main thread; see RuntimeHandle.RunOnMainThread.
 	RunOnMainThread(f func()) error
 	// OnWindowEvent registers a window event handler. It is registered in a later turn of the loop
-	// and stays until the window is gone.
+	// and stays until the window is gone. For a nil f it returns an ID and registers nothing.
 	OnWindowEvent(f func(WindowEvent)) WindowEventID
 
 	// Getters. They wait for the main thread.

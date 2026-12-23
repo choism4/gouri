@@ -32,7 +32,7 @@ Upstream paths are kept, including `platform_impl`, so the Go path follows from 
 | `wry/src/{webview2,wkwebview,webkitgtk}/*.rs` | `internal/port/wry/{webview2,wkwebview,webkitgtk}` |
 | `muda/src/…`, `tray-icon/src/…` | `internal/port/muda/…`, `internal/port/trayicon/…` |
 | `tauri-runtime/src/*.rs` | `internal/port/tauriruntime`, one package for its modules |
-| `tauri-runtime-wry/src/*.rs` | `internal/port/runtimewry` |
+| `tauri-runtime-wry/src/*.rs` | `internal/port/tauriruntimewry` |
 | app, manager, window, webview, ipc, menu, tray of `tauri` | `internal/port/tauri/…` |
 | the `windows` and `webview2-com` crates | `internal/port/sys/win32`, `internal/port/sys/webview2` |
 | `objc2` and its framework crates | `internal/port/sys/objc` |
@@ -166,7 +166,7 @@ call that can send a message, call a delegate or run a nested loop:
 ### The runtime contract
 
 `internal/port/tauriruntime` has the interfaces between `tauri` and `tauri-runtime-wry`. tauri imports
-only this package, and `runtimewry` implements it. What Rust says in types is agreed here. The fake
+only this package, and `tauriruntimewry` implements it. What Rust says in types is agreed here. The fake
 runtime in its tests keeps to all of it.
 
 **Associated types and generics.** There are no type parameters. The user event is an `any`. The
@@ -183,12 +183,20 @@ handles, proxies and dispatchers may be used from every goroutine.
 | Call | On the main thread | From elsewhere |
 |---|---|---|
 | command, `RunOnMainThread` | runs before it returns, nested in what is running there | queued, does not wait |
-| getter, `CreateWindow`, `CreateWebview` | runs before it returns | queued, waits for the answer |
-| `Close`, `Destroy`, `RequestExit`, `SendEvent`, `OnWindowEvent`, `OnWebviewEvent` | queued | queued |
+| getter, `CreateWindow`, `CreateWebview`, `Reparent` | runs before it returns | queued, waits for the answer |
+| `Close` and `Destroy` of a window, `RequestExit`, `SendEvent`, `OnWindowEvent`, `OnWebviewEvent` | queued | queued |
 
 So no lock may be held by a caller on the main thread that a handler takes too, and the main thread must
-not wait for a goroutine that calls a getter. A command on a window that is gone does nothing and returns
-nil; a getter fails with `FailedToReceiveMessageError`.
+not wait for a goroutine that calls a getter. A command on a window or webview that is gone does nothing
+and returns nil; a getter fails with `FailedToReceiveMessageError`.
+
+**Closing and moving.** A webview is closed when `Close` returns on the main thread. A window is gone from
+the moment its close is approved or `Destroy` has its turn: from then on commands do nothing and getters
+fail, also in the handlers of `WindowEventDestroyed`, the last event, which comes in a later turn. Its
+listeners and webviews stay until that event has been delivered. `Reparent` changes the window for every
+copy of the dispatcher, after the system has moved the webview. If it fails with the webview taken from the
+old window, the webview is closed, so its error has to reach whoever keeps a window of their own for it. A
+dispatcher finds its window or webview by an ID that is never used again, not by the label.
 
 **After the loop has ended**, which is when the callback has returned from `RunEventExit`, every call
 returns at once: with `FailedToSendMessageError`, or `EventLoopClosedError` from a proxy. A getter still
@@ -203,6 +211,10 @@ them and the call fails. `Run`, `RunReturn` and `Close` use up the runtime: afte
 - The runtime owns windows and webviews, from their creation until they are closed or the loop ends.
   `DetachedWindow`, `DetachedWebview`, handles, proxies and dispatchers own nothing: a copy is `Clone`,
   there is nothing to close, and they keep nothing alive.
+- A native object in `WebviewAttributes` is in a `NativeRef`: one reference, whatever the number of copies.
+  The first `Release` or `Take` counts for all. It is released on the thread that its maker names, for
+  AppKit, COM and GTK the main thread by way of `RunOnMainThread`, also when a creation fails on a worker.
+  If that thread takes no more work, the object is left to the end of the process.
 - A window builder, `WebviewAttributes`, `PendingWindow` and `PendingWebview` own the native references
   in them. Giving one away (`SetWebview`, `CreateWindow`) gives away the ownership, also when the call
   fails. The receiver calls `Take` first, which works once. Whoever keeps one calls `Close`, which does
@@ -212,14 +224,17 @@ them and the call fails. `Run`, `RunReturn` and `Close` use up the runtime: afte
 - A sender in an event (`WindowEventCloseRequested`, `RunEventExitRequested`) counts until the event has
   been delivered; later `Send` fails. The first value decides.
 
-**Listeners** are called on the main thread in the order of registration, after the callback of `Run`,
-and before it for a requested close. The runtime calls them on a snapshot and without a lock: a listener
-may register another, which gets the next event, and may close the window. As upstream, the contract has
-no way to remove one: it stays until the window is gone. tauri registers one per window and keeps a
-registry above it, and that is where a listener removes itself.
+**Listeners** are called on the main thread, after the callback of `Run`, and before it for a requested
+close. The order among them is not defined, so if one lets a window close and another does not, either may
+win. The runtime calls them on a snapshot and without a lock: a listener may register another, which gets
+the next event, and may close the window. As upstream, the contract has no way to remove one: it stays
+until the window is gone. tauri registers one per window and keeps a registry above it, and that is where
+a listener removes itself.
 
 **Nil and zero.** A nil pointer, `func`, `dpi.Position` or `dpi.Size` is Rust's `None`, where the comment of
-the method or field says so. Where it does not, nil is `InvalidArgumentError`, not a crash. A nil interface or a zero
+the method or field says so. Where it does not, nil is `InvalidArgumentError`, not a crash. A method that
+cannot return an error does nothing then, and `OnWindowEvent` and `OnWebviewEvent` give out an ID without a
+listener. A nil interface or a zero
 `DetachedWindow` is no handle and must not be used. A zero struct has the defaults of upstream only if its
 comment says so; else there is a `New…` or `Default…` function. Enums are in upstream order, so their zero
 value is the first variant and not always the default.

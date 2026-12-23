@@ -18,9 +18,7 @@ import (
 var errTest = errors.New("cause")
 
 // native is a native reference that counts its releases.
-type native struct{ released *int }
-
-func (n native) Release() { *n.released++ }
+func native(released *int) NativeRef { return NewNativeRef("object", nil, func() { *released++ }) }
 
 func must[T any](v T, err error) T {
 	if err != nil {
@@ -147,7 +145,7 @@ func TestContract(t *testing.T) {
 
 		left.Dispatcher.OnWebviewEvent(func(WebviewEvent) { a.log.add("listener of left") })
 		_ = a.handle.RunOnMainThread(func() {
-			rt.c.webviewEvent(window.ID, "left", WebviewEventDragDrop{DragDropEventLeave{}})
+			rt.c.webviewEvent(left.Dispatcher.(fakeWebviewDispatch), WebviewEventDragDrop{DragDropEventLeave{}})
 		})
 		for _, to := range []string{"https://a.example/", "http://b.example/"} {
 			if err := right.Dispatcher.Navigate(must(url.Parse(to))); err != nil {
@@ -251,7 +249,7 @@ func afterEnd(t *testing.T, kind fakeType, rt *fakeRuntime, window DetachedWindo
 	check := func() {
 		released := 0
 		p := pendingWebview("late")
-		p.WebviewAttributes.Environment = native{&released}
+		p.WebviewAttributes.Environment = native(&released)
 		w := pendingWindow(kind, "late").SetWebview(p)
 		wantErr(t, "create window", second(handle.CreateWindow(w, nil)), FailedToSendMessageError{})
 		if released != 1 {
@@ -315,8 +313,8 @@ func TestLoopEndsWhileWaiting(t *testing.T) {
 	wantLines(t, kind.log.take(), []string{"builder of late released", "builder of main released"})
 }
 
-// TestListeners: every listener gets the event in the order of registration, one that is added
-// meanwhile only gets the next, and a listener may destroy the window.
+// TestListeners: every listener gets the event, in no particular order. One that is added meanwhile
+// only gets the next, and a listener may destroy the window.
 func TestListeners(t *testing.T) {
 	kind, rt := newFake(t)
 	window := must(rt.CreateWindow(pendingWindow(kind, "main"), nil))
@@ -340,14 +338,17 @@ func TestListeners(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	sorted := func() []string { return slices.Sorted(slices.Values(kind.log.take())) }
 	turn()
 	_ = d.SetPosition(dpi.PhysicalPosition{X: 1}) // on the main thread: before it returns
-	wantLines(t, kind.log.take(), []string{"1 moved to 1,0", "2 moved to 1,0"})
+	wantLines(t, sorted(), []string{"1 moved to 1,0", "2 moved to 1,0"})
 	turn()
 	_ = d.SetPosition(dpi.PhysicalPosition{X: 2})
-	wantLines(t, kind.log.take(), []string{"1 moved to 2,0", "2 moved to 2,0", "3 moved to 2,0"})
+	wantLines(t, sorted(), []string{"1 moved to 2,0", "2 moved to 2,0", "3 moved to 2,0"})
 	turn()
-	wantLines(t, kind.log.take(), []string{"builder of main released", "1 destroyed", "2 destroyed", "3 destroyed"})
+	wantLines(t, sorted(), []string{"builder of main released"})
+	turn()
+	wantLines(t, sorted(), []string{"1 destroyed", "2 destroyed", "3 destroyed"})
 	wantErr(t, "title", second(d.Title()), FailedToReceiveMessageError{})
 	if err := d.SetTitle("x"); err != nil {
 		t.Errorf("a setter on a window that is gone: %v", err)
@@ -355,6 +356,65 @@ func TestListeners(t *testing.T) {
 	rt.Close()
 	rt.Close()
 	wantErr(t, "iteration after Close", rt.RunIteration(func(RunEvent) {}), AlreadyUsedError{"runtime"})
+}
+
+// TestClosedWindow: from the approved close on the window cannot be used, also not in the handlers of
+// its last event, and it is the last window that counts for the exit.
+func TestClosedWindow(t *testing.T) {
+	kind, rt := newFake(t)
+	window := must(rt.CreateWindow(pendingWindow(kind, "main").SetWebview(pendingWebview("view")), nil))
+	view := window.Webview.Webview.Dispatcher
+	gone := func(when string) {
+		wantErr(t, "title "+when, second(window.Dispatcher.Title()), FailedToReceiveMessageError{})
+		wantErr(t, "url "+when, second(view.URL()), FailedToReceiveMessageError{})
+		wantErr(t, "webview "+when, second(rt.Handle().CreateWebview(window.ID, pendingWebview("x"))), WindowNotFoundError{})
+		if err := window.Dispatcher.SetTitle("x"); err != nil {
+			t.Errorf("a setter %s: %v", when, err)
+		}
+	}
+	events := 0
+	window.Dispatcher.OnWindowEvent(func(e WindowEvent) {
+		events++
+		switch e.(type) {
+		case WindowEventCloseRequested:
+			// Not closed yet. A second close, asked for from here, finds the window closed.
+			if title, err := window.Dispatcher.Title(); title != "main" || err != nil {
+				t.Errorf("title while closing: %q, %v", title, err)
+			}
+			_ = window.Dispatcher.Destroy()
+		case WindowEventDestroyed:
+			gone("in the listener")
+		}
+	})
+	_ = window.Dispatcher.Close()
+	code, err := rt.RunReturn(func(e RunEvent) {
+		if e, ok := e.(RunEventWindowEvent); ok && e.Event == WindowEvent(WindowEventDestroyed{}) {
+			gone("in the callback")
+		}
+	})
+	if code != 0 || err != nil || events != 2 {
+		t.Errorf("code %d, %v, %d events", code, err, events)
+	}
+}
+
+// TestIterationExit: as upstream, an iteration ends with RunEventExit, and the runtime goes on.
+func TestIterationExit(t *testing.T) {
+	kind, rt := newFake(t)
+	window := must(rt.CreateWindow(pendingWindow(kind, "main"), nil))
+	for range 2 {
+		exits := 0
+		if err := rt.RunIteration(func(e RunEvent) {
+			if e == RunEvent(RunEventExit{}) {
+				exits++
+			}
+		}); err != nil || exits != 1 {
+			t.Errorf("%d exits, %v", exits, err)
+		}
+	}
+	if _, err := window.Dispatcher.Title(); err != nil {
+		t.Error(err)
+	}
+	rt.Close()
 }
 
 func TestMisuse(t *testing.T) {
@@ -407,7 +467,7 @@ func TestPendingOwnership(t *testing.T) {
 	refs := func() (*PendingWebview, *int) {
 		released := new(int)
 		a := NewWebviewAttributes(tauriutils.DefaultWebviewUrl())
-		a.Environment, a.RelatedView, a.WebviewConfiguration = native{released}, native{released}, native{released}
+		a.Environment, a.RelatedView, a.WebviewConfiguration = native(released), native(released), native(released)
 		return must(NewPendingWebview(a, "w")), released
 	}
 
@@ -428,7 +488,7 @@ func TestPendingOwnership(t *testing.T) {
 	if *released != 0 || taken.NavigationHandler == nil || len(taken.UriSchemeProtocols) != 1 || taken.URL != "a://b" || taken.Label != "w" {
 		t.Errorf("released %d, %+v", *released, taken)
 	}
-	if p.WebviewAttributes.Environment != nil || p.UriSchemeProtocols != nil {
+	if p.WebviewAttributes.Environment.Get() != nil || p.UriSchemeProtocols != nil {
 		t.Errorf("the taken value is still in %+v", p)
 	}
 	wantErr(t, "take twice", second(p.Take()), AlreadyUsedError{"pending webview"})
@@ -462,7 +522,7 @@ func TestPendingOwnership(t *testing.T) {
 
 	// A label that is not valid drops what was given.
 	*releasedOne = 0
-	a := WebviewAttributes{Environment: native{releasedOne}}
+	a := WebviewAttributes{Environment: native(releasedOne)}
 	wantErr(t, "webview label", second(NewPendingWebview(a, "a b")), InvalidWindowLabelError{})
 	wantErr(t, "window label", second(NewPendingWindow(kind.NewWindowBuilder(), "a b")), InvalidWindowLabelError{})
 	if *releasedOne != 1 {
@@ -596,4 +656,152 @@ func TestOnWebviewCreated(t *testing.T) {
 	p := pendingWebview("w")
 	p.WithOnWebviewCreated(func(c CreationContext) error { return c.Env.(error) })
 	wantErr(t, "handler", p.OnWebviewCreated(CreationContext{Env: errTest}), errTest)
+}
+
+// TestWebviewIdentity: closing a webview does not wait for a turn of the loop, unlike closing a
+// window. Moving one is seen by every copy of its dispatcher, and a dispatcher never finds another
+// webview with the same label.
+func TestWebviewIdentity(t *testing.T) {
+	kind, rt := newFake(t)
+	a := must(rt.CreateWindow(pendingWindow(kind, "a").SetWebview(pendingWebview("view")), nil))
+	b := must(rt.CreateWindow(pendingWindow(kind, "b"), nil))
+	view := a.Webview.Webview.Dispatcher
+	copied := a.Webview.Webview.Clone().Dispatcher
+	turn := func() {
+		if err := rt.RunIteration(func(RunEvent) {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := view.Reparent(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	_ = a.Dispatcher.Destroy()
+	turn()
+	turn()
+	if rt.c.windows[a.ID] != nil {
+		t.Error("window a is still there")
+	}
+	if _, err := copied.URL(); err != nil {
+		t.Error("a copy of the dispatcher has lost the webview:", err)
+	}
+
+	if err := view.Close(); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, "url right after Close", second(view.URL()), FailedToReceiveMessageError{})
+	wantErr(t, "move of a closed webview", view.Reparent(b.ID), FailedToSendMessageError{})
+	again := must(rt.CreateWebview(b.ID, pendingWebview("view")))
+	wantErr(t, "url of the old one", second(copied.URL()), FailedToReceiveMessageError{})
+	if _, err := again.Dispatcher.URL(); err != nil {
+		t.Error(err)
+	}
+
+	// From elsewhere the call waits for the result, also for a failure, which costs the webview.
+	result := make(chan error, 1)
+	go func() { result <- again.Dispatcher.Reparent(99) }()
+	for len(result) == 0 {
+		turn()
+	}
+	wantErr(t, "no such window", <-result, FailedToReceiveMessageError{})
+	wantErr(t, "url after the failed move", second(again.Dispatcher.URL()), FailedToReceiveMessageError{})
+
+	if err := b.Dispatcher.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Dispatcher.Title(); err != nil {
+		t.Error("the window is closed when Close returns, not in the next turn")
+	}
+	rt.Close()
+}
+
+// TestNilCallbacks: a nil listener gets an ID and is never called, a method that can return an error
+// does, and the others do nothing. The callback for the raw window is optional.
+func TestNilCallbacks(t *testing.T) {
+	kind, rt := newFake(t)
+	w := must(rt.CreateWindow(pendingWindow(kind, "main").SetWebview(pendingWebview("main")), nil))
+	view := w.Webview.Webview.Dispatcher
+	invalid := InvalidArgumentError{"the callback is nil"}
+	if a, b := w.Dispatcher.OnWindowEvent(nil), w.Dispatcher.OnWindowEvent(nil); a == b {
+		t.Error("two listeners with one ID")
+	}
+	view.OnWebviewEvent(nil)
+	wantErr(t, "RunIteration", rt.RunIteration(nil), invalid)
+	_, err := rt.RunReturn(nil)
+	wantErr(t, "RunReturn", err, invalid)
+	wantErr(t, "RunOnMainThread", rt.Handle().RunOnMainThread(nil), InvalidArgumentError{"the function is nil"})
+	rt.Handle().RunOnAndroidContext(nil)
+	if err := rt.RunIteration(func(RunEvent) {}); err != nil { // registers the listeners
+		t.Fatal(err)
+	}
+	rt.c.windowEvent(w.ID, WindowEventFocused{true})
+	rt.c.webviewEvent(view.(fakeWebviewDispatch), WebviewEventDragDrop{DragDropEventLeave{}})
+	rt.Close()
+}
+
+// TestNativeRef: however many copies are closed, and wherever, an object is released once, on its
+// thread, and not at all if that is gone.
+func TestNativeRef(t *testing.T) {
+	kind, rt := newFake(t)
+	main := thread()
+	released := 0
+	attributes := func() WebviewAttributes {
+		released = 0
+		ref := func() NativeRef {
+			return NewNativeRef("object", rt.Handle().RunOnMainThread, func() {
+				released++
+				if thread() != main {
+					t.Error("released on another thread")
+				}
+			})
+		}
+		a := NewWebviewAttributes(tauriutils.DefaultWebviewUrl())
+		a.Environment, a.RelatedView, a.WebviewConfiguration = ref(), ref(), ref()
+		return a
+	}
+	want := func(what string, n int) {
+		t.Helper()
+		if released != n {
+			t.Errorf("%s: released %d times, want %d", what, released, n)
+		}
+	}
+
+	a := attributes()
+	b := a.WithUserAgent("x")
+	b.Close()
+	a.Close()
+	b.Close()
+	want("a copy by a setter", 3)
+	if a.Environment.Get() != nil {
+		t.Error("the released object is still there")
+	}
+
+	a = attributes()
+	if got := a.WithIncognito(true).Environment.Take(); got != "object" || a.Environment.Take() != nil {
+		t.Errorf("took %v", got)
+	}
+	a.Close()
+	want("the taken one is the taker's", 2)
+
+	a = attributes()
+	elsewhere(func() { _, _ = NewPendingWebview(a, "a b") })
+	want("a label that is not valid, not yet", 0)
+	if err := rt.RunIteration(func(RunEvent) {}); err != nil {
+		t.Fatal(err)
+	}
+	want("a label that is not valid", 3)
+
+	a = attributes()
+	handle := rt.Handle()
+	rt.Close()
+	elsewhere(func() {
+		p := must(NewPendingWebview(a, "late"))
+		wantErr(t, "webview after the end", second(handle.CreateWebview(1, p)), FailedToSendMessageError{})
+	})
+	want("the thread is gone", 0)
+	NativeRef{}.Release()
+	if (NativeRef{}).Get() != nil || (NativeRef{}).Take() != nil {
+		t.Error("an object in the zero value")
+	}
+	_ = kind
 }
