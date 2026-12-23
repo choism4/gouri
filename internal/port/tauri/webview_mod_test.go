@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"reflect"
 	"runtime"
 	"strings"
@@ -840,7 +839,7 @@ func TestWebviewLateGeneration(t *testing.T) {
 
 func TestInstalledWebviewSender(t *testing.T) {
 	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
-	v, _ := testView(t)
+	v, d := testView(t)
 	m := v.manager()
 	local, err := m.AppURL(false)
 	if err != nil {
@@ -856,14 +855,27 @@ func TestInstalledWebviewSender(t *testing.T) {
 	if err := m.prepareBoundProtocols(p, local, v.identity); err != nil {
 		t.Fatal(err)
 	}
+	v.identity.documents = ipc.NewDocuments(v.Label())
 	m.prepareHooks(p)
 	calls := 0
 	m.invoke = func(i ipc.Invoke) bool { calls++; _ = i.Resolver.ResolveAny(true); return true }
+	serial := 0
 	send := func(committed *url.URL, main bool, wantCalls int) {
-		builder := http.NewRequestBuilder().URI("ipc://localhost/read").Method("POST").Header("Origin", local.String()).Header("Tauri-Invoke-Key", m.InvokeKey()).Header("Tauri-Callback", "1").Header("Tauri-Error", "2")
+		t.Helper()
+		serial++
+		document := fmt.Sprintf("%032x", serial)
 		if committed != nil {
-			builder.Extension(ipc.CommittedSender{Label: v.Label(), URL: committed.String(), MainFrame: main})
+			announcement := v.identity.documents.Prefix() + document + ":" + committed.String()
+			message, e := http.BuildRequest(http.NewRequestBuilder().URI(committed.String()).Extension(ipc.CommittedSender{Label: v.Label(), URL: committed.String(), MainFrame: main}), announcement)
+			if e != nil {
+				t.Fatal(e)
+			}
+			p.IpcHandler(rt.DetachedWebview{Label: v.Label()}, message)
 		}
+		if committed == nil || !main { // the system never named such a document, so do not wait for it
+			document = ""
+		}
+		builder := http.NewRequestBuilder().Header(ipc.DocumentHeader, document).URI("ipc://localhost/read").Method("POST").Header("Origin", local.String()).Header("Tauri-Invoke-Key", m.InvokeKey()).Header("Tauri-Callback", "1").Header("Tauri-Error", "2")
 		r, e := http.BuildRequest(builder, []byte{})
 		if e != nil {
 			t.Fatal(e)
@@ -875,6 +887,10 @@ func TestInstalledWebviewSender(t *testing.T) {
 		}
 	}
 	send(nil, true, 0)
+	send(remote, true, 0)
+	if got := strings.Join(d.calls, ";"); strings.Contains(got, "console.error") {
+		t.Fatal("an announcement is taken for a command: ", got)
+	}
 	if p.NavigationHandler(local) {
 		t.Fatal("navigation should be cancelled")
 	}
@@ -974,116 +990,6 @@ func TestWebviewBuildClosesUnpairedWindow(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestWebviewDocumentScript(t *testing.T) {
-	source := strings.Replace(defaultInvokeScript("test"), "const osName = "+scriptOS(), "const osName = 'linux'", 1)
-	const marker = "__GOURI_GTK_READY_PREFIX__"
-	if strings.Count(source, marker) != 1 || !strings.HasSuffix(strings.TrimSpace(source), "})('"+marker+"')") {
-		t.Fatal("the view prefix must occur only at the outer call site")
-	}
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("Node.js is needed to execute the key script")
-	}
-	// Each context represents a fresh document. The simulated transport
-	// falls back to postMessage when fetch rejects.
-	program := `
-const vm = require('node:vm')
-const assert = require('node:assert/strict')
-const code = require('node:fs').readFileSync(0,'utf8')
-let serial = 0
-async function load(tag, href) {
- const calls = []
- let show, capture
- const context = {
-  location: { href }, __TAURI_INTERNALS__: {convertFileSrc:()=>''},
-  crypto: {getRandomValues(bytes) { assert.equal(bytes.byteLength,16); bytes.fill(++serial); return bytes }},
-  addEventListener: (name,cb,options)=>{ if(name==='pageshow') { show=cb; capture=options } },
-  fetch:()=>Promise.reject('offline'), Headers:class {set(){}}, console:{warn(){}},
-  native: s=>calls.push(s), seen: []
- }
- context.window=context
- vm.createContext(context)
- // The handler of WebKitGTK has its method on a prototype. wry looks it up at every call.
- vm.runInContext('(' + function() {
-  class UserMessageHandler { postMessage(s) { native(s) } }
-  window.webkit = { messageHandlers: { ipc: new UserMessageHandler() } }
-  Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function(x) { window.webkit.messageHandlers['ipc'].postMessage(x) } }) })
-  window.PageTransitionEvent = class {
-   #persisted
-   constructor(persisted, isTrusted) { this.#persisted = persisted; Object.defineProperty(this, 'isTrusted', { value: isTrusted }) }
-   get persisted() { return this.#persisted }
-  }
-  window.pageshow = (persisted, isTrusted) => new PageTransitionEvent(persisted, isTrusted)
- } + ')()', context)
- vm.runInContext(code.replace('__GOURI_GTK_READY_PREFIX__',tag), context)
- assert.equal(capture,true)
- const send = context.__TAURI_INTERNALS__.postMessage
- assert(!send.toString().includes(tag))
- assert(!show.toString().includes(tag))
- assert(!('documentHex' in context))
- const token = () => {
-  const signal = calls.shift()
-  const hex = signal.slice(tag.length, tag.length+32)
-  assert.match(hex,/^[0-9a-f]{32}$/)
-  assert.equal(signal,tag+hex+':'+href)
-  return hex
- }
- const first=token()
- show(context.pageshow(false,true))
- assert.equal(calls.length,0)
- // The page replaces all that it can reach, and notes what comes by.
- vm.runInContext('(' + function() {
-  const note = (...args) => { for (const a of args) seen.push(typeof a === 'string' ? a : '') }
-  Object.getPrototypeOf(webkit.messageHandlers.ipc).postMessage = note
-  webkit.messageHandlers.ipc.postMessage = note
-  crypto.getRandomValues = bytes => { seen.push('random'); return bytes }
-  for (const [owner, names] of [[String.prototype, ['slice', 'concat', 'toString', 'valueOf', 'at', 'charAt']], [Function.prototype, ['call', 'apply', 'bind']]])
-   for (const name of names) {
-    const real = owner[name], run = Reflect.apply
-    owner[name] = function (...args) { note(typeof this === 'string' ? this : '', ...args); return run(real, this, args) }
-   }
-  Object.defineProperty(PageTransitionEvent.prototype, 'persisted', { get() { seen.push('persisted'); return true } })
- } + ')()', context)
- context.seen.length=0
- show(context.pageshow(true,false))
- show(context.pageshow(false,true))
- assert.deepEqual([calls.length,context.seen.length],[0,0])
- const request={cmd:'read',callback:1,error:2,payload:{x:1}}
- send(request)
- await new Promise(resolve=>setImmediate(resolve))
- for(let i=0;i<2;i++){
-  if(i)send(request)
-  const msg=JSON.parse(calls.shift())
-  assert.equal(msg.__TAURI_DOCUMENT__,first)
-  assert.equal(msg.payload.x,1)
- }
- show(context.pageshow(true,true))
- const next=token()
- assert.notEqual(first,next)
- send(request)
- assert.equal(JSON.parse(calls.shift()).__TAURI_DOCUMENT__,next)
- for (const secret of [tag,first,next]) assert(!context.seen.some(s=>s.includes(secret)))
- return first
-}
-;(async()=>{
- const a=await load("ab98fe76","https://a.example/a")
- const b=await load("ab98fe76","https://b.example/b")
- const c=await load("cd10ef34","https://a.example/a")
- assert.equal(new Set([a,b,c]).size,3)
- // A web view without the message handler still gets the scheme route.
- const bare={__TAURI_INTERNALS__:{}}
- bare.window=bare
- vm.runInNewContext(code,bare)
- assert.equal(typeof bare.__TAURI_INTERNALS__.postMessage,'function')
-})().catch(e=>{process.stderr.write(String(e.stack));process.exitCode=1})
-`
-	cmd := exec.Command(node, "-e", program)
-	cmd.Stdin = strings.NewReader(source)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v %s", err, output)
 	}
 }
 

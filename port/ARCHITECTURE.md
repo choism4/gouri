@@ -302,34 +302,48 @@ Use pointer identity when checking if a webview is still registered after label 
 
 Judge a request by the committed address of the sending webview. A started navigation
 does not change that address. Refuse a direct request missing Origin or the invoke key.
-The runtime supplies CommittedSender in the native request extensions. A known subframe
-cannot invoke commands. WebKitGTK can report an unknown frame only when the invoke-key
-script was installed for the top frame alone. Its scheme handler uses the browser Origin
-for policy. Its message handler requires the transport origin to match the document
-committed at delivery. IsCurrent checks the captured generation at dispatch and reply.
-It returns false from commit until the new top-frame injection is ready.
+The runtime supplies CommittedSender in the native extensions of every script message.
+A known subframe cannot invoke commands. WebKitGTK can report an unknown frame only when
+the invoke-key script was installed for the top frame alone.
 
-The Linux runtime replaces the literal `__GOURI_GTK_READY_PREFIX__` in the marked
-script with a private hexadecimal prefix for this view. The script draws 128 bits
-with crypto.getRandomValues in each document and keeps the value in its closure.
-Its ready message contains the prefix, 32 lowercase hexadecimal digits, a colon
-and location.href. The adapter accepts readiness only for the committed address
-and clears it at the next commit. It rejects a value already accepted for a prior
-commit in the same view, including a reload of the same address. On a trusted,
-persisted pageshow the script generates a fresh value and announces readiness again.
-The script takes the post function of the native handler, and what else handles the
-prefix or the value, once at document start, so a page cannot put its own in place.
-A web view without that handler has only the scheme route. On the message route the
-top-level JSON string `__TAURI_DOCUMENT__` must match that ready value before
-forwarding a command.
-The scheme route continues to use Origin. A custom invoke script on Linux must
-implement the same handshake.
+No system names, with public functions, the frame that asks for something over a custom
+scheme. One rule holds for all systems (internal/port/tauri/ipc/document.go):
 
-Without a document value, a message first delivered after a new commit could
-be attributed to the new address even across origins. WebKitGTK still cannot
-distinguish an earlier document's previously unseen ready signal first delivered after a
-new commit to exactly the same address. Native adapters must also check the
-generation when running work queued for the UI thread.
+- The key script draws 128 bits with crypto.getRandomValues in each document and keeps
+  the value in its closure. Its first message announces the document: a private prefix of
+  this web view, 32 lowercase hexadecimal digits, a colon and location.href. The manager
+  puts the prefix in place of `__GOURI_DOCUMENT_PREFIX__` before a runtime sees the script.
+- An announcement counts only with what the system says about the message: the main frame
+  of this web view, at the origin of the address. On WebKitGTK it is the last committed
+  address, which must be equal, and only the first value of a commit counts.
+- A request over the scheme carries the value in the header `Gouri-Document`. The manager
+  builds the CommittedSender, with the committed address, if the value belongs to the live
+  document of exactly that web view. The Origin must agree. A missing, old or foreign value
+  gives no sender, and an extension on the request does not count. The channel fetch is
+  exempt from the permission list as in Tauri, but not from this.
+- The value ends with the next commit, the next announcement and the web view, whichever
+  comes first. A value never counts twice. Channel data that was not fetched goes with it.
+- A request can overtake the announcement. One with the invoke key and an unknown value
+  waits, up to 10 seconds. A request that is refused, or whose document ends, gets an
+  answer all the same, with the headers for other origins: the script takes only a failed
+  fetch for a broken scheme and then uses the message route until the next document.
+- A page that comes back from the page cache draws a new value on a trusted pageshow.
+- The script takes the native post function, fetch and what else handles the prefix or the
+  value once at document start, so a page cannot put its own in place. It adds the header
+  only to addresses of the scheme. The header is removed before a command sees the request,
+  and no value is written to a log or an error.
+- On the message route the value ties a message to its document. On WebKitGTK the message
+  counts only with the value of the live document (`__TAURI_DOCUMENT__`). Elsewhere the
+  system names the frame, and the value only adds the end of the document.
+
+Windows and Android put the key script into subframes too. A document there makes a value of
+its own, but the system names the subframe, or does not deliver its announcement at all, so
+the value never counts. A custom invoke script must announce its documents and send the
+header in the same way.
+
+WebKitGTK still cannot distinguish an earlier document's previously unseen announcement
+first delivered after a new commit to exactly the same address. Native adapters must also
+check the generation when running work queued for the UI thread.
 
 App owns the main-thread Runtime. AppHandle.RuntimeType supplies the associated constructors
 of R and AppHandle.RuntimeHandle supplies the cross-thread operations described above.
