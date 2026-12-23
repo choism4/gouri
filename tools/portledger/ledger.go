@@ -42,6 +42,20 @@ var statuses = []string{stPorted, stTranslated, stCovered, stDivergent, stMissin
 // portDir holds the translated code; everything else is handwritten.
 const portDir = "internal/port/"
 
+// publicPkgExempt lists crate prefixes ("crate/") or ledger keys
+// ("crate/src/file.rs") for which port/README.md explicitly states that a
+// public package under pkg/ is the translation. Currently none.
+var publicPkgExempt = []string{}
+
+func isPublicPkgExempt(key string) bool {
+	for _, ex := range publicPkgExempt {
+		if ex == key || (strings.HasSuffix(ex, "/") && strings.HasPrefix(key, ex)) {
+			return true
+		}
+	}
+	return false
+}
+
 // Evidence states how the status is backed, weakest first. A row shared by
 // several systems of which only some were compared names them: "read:macos,windows".
 var evidences = []string{"read", "unit", "live"}
@@ -363,6 +377,27 @@ func (r row) problem() string {
 	return ""
 }
 
+// pkgProblem rejects a row whose Go column names pkg/ without any reference
+// into internal/port/, unless key is exempt in port/README.md.
+func (r row) pkgProblem(key string) string {
+	if isPublicPkgExempt(key) {
+		return ""
+	}
+	hasPkg, hasPort := false, false
+	for _, ref := range splitRefs(r.Go) {
+		if strings.HasPrefix(ref, portDir) {
+			hasPort = true
+		}
+		if strings.HasPrefix(ref, "pkg/") {
+			hasPkg = true
+		}
+	}
+	if hasPkg && !hasPort {
+		return "Go reference into pkg/ requires a reference into " + portDir + " (unless exempt in port/README.md)"
+	}
+	return ""
+}
+
 func (l *ledger) checkRows() []string {
 	var out []string
 	syms := newGoSymbols(l.root)
@@ -375,6 +410,9 @@ func (l *ledger) checkRows() []string {
 			}
 			seen[r.ID] = true
 			if p := r.problem(); p != "" {
+				out = append(out, at+p)
+			}
+			if p := r.pkgProblem(k); p != "" {
 				out = append(out, at+p)
 			}
 			for _, ref := range splitRefs(r.Go) {
@@ -426,6 +464,9 @@ func (l *ledger) mark(in io.Reader) error {
 			r := rows[i]
 			r.Status, r.Evidence, r.Go, r.Note, r.Checker = c[2], c[3], c[4], c[5], c[6]
 			if p := r.problem(); p != "" {
+				return fmt.Errorf("mark line %d: %s: %s", ln, r.ID, p)
+			}
+			if p := r.pkgProblem(c[0]); p != "" {
 				return fmt.Errorf("mark line %d: %s: %s", ln, r.ID, p)
 			}
 			rows[i] = r

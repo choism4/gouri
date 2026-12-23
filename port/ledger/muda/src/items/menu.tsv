@@ -19,7 +19,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 221	macos,windows,linux,ios,android	method	Menu::remove	caa70a6e3b3f	translated	unit		internal/port/muda/menu.go#Menu.Remove,internal/port/muda/menu.go#children.remove	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
 237	macos,windows,linux,ios,android	method	Menu::remove_at	9faf8f1f8262	translated	unit		internal/port/muda/menu.go#Menu.RemoveAt,internal/port/muda/menu.go#children.removeAt	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
 256	macos,windows,linux,ios,android	method	Menu::items	4973b94c5bac	translated	unit		internal/port/muda/menu.go#Menu.Items	The caller closes the items. Runtime does not use it yet.
-306	linux	method	Menu::init_for_gtk_window	9ef45d038e88	divergent	read:linux		pkg/runtime/linux/app_linux.go#App.buildGTKMenuBarOnMain	GTK 3 only, and only while a window is created: a menu cannot be given to a window that exists, nor be put into a container of the caller.
+306	linux	method	Menu::init_for_gtk_window	9ef45d038e88	missing	read			internal/port/muda/platform_impl/linux does not exist yet.
 347	windows	method	Menu::init_for_hwnd	70e3eef1cfd6	translated	unit		internal/port/muda/platform_impl/windows/items.go#InitForHwnd	The runtime does not call it yet.
 361	windows	method	Menu::init_for_hwnd_with_theme	0da1227b06b4	translated	unit		internal/port/muda/platform_impl/windows/items.go#InitForHwndWithTheme	The runtime does not call it yet.
 379	windows	method	Menu::set_theme_for_hwnd	bc540a57a57d	translated	unit		internal/port/muda/platform_impl/windows/items.go#SetThemeForHwnd	The runtime does not call it yet.

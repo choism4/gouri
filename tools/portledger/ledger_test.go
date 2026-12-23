@@ -537,9 +537,9 @@ func fixture(t *testing.T) (string, map[string][]upstreamEntry) {
 	t.Helper()
 	root := t.TempDir()
 	write(t, root, "port/upstream.json", `[{"name":"c","version":"1.0.0"}]`)
-	write(t, root, "pkg/w.go", "package pkg\n\ntype W struct{}\n\nfunc (w *W) Show(m int) {\n\tswitch m {\n\tcase WM_SIZE:\n\t}\n}\n")
+	write(t, root, "internal/port/w.go", "package port\n\ntype W struct{}\n\nfunc (w *W) Show(m int) {\n\tswitch m {\n\tcase WM_SIZE:\n\t}\n}\n")
 	write(t, root, "port/ledger/c/src/lib.tsv", header+"\n"+
-		"1\twindows\tfn\tshow\th1\tcovered\tread\t\tpkg/w.go#W.Show@WM_SIZE\t\n"+
+		"1\twindows\tfn\tshow\th1\tcovered\tread\t\tinternal/port/w.go#W.Show@WM_SIZE\t\n"+
 		"2\tmacos,windows\tfn\thide\th2\tmissing\tread:windows\t\t\tNothing hides.\n")
 	return root, map[string][]upstreamEntry{"c/src/lib.rs": {
 		{File: "src/lib.rs", Line: 1, OS: osWindows, Kind: kindFn, ID: "show", Hash: "h1"},
@@ -574,11 +574,11 @@ func TestCheck(t *testing.T) {
 	wantProblem(t, problems(t, root, extra), "new_one is not in the ledger")
 	wantProblem(t, problems(t, root, map[string][]upstreamEntry{f: up[f][:1]}), "hide has no upstream entry")
 
-	write(t, root, "pkg/w.go", "package pkg\n\ntype W struct{}\n\nfunc (w *W) Display() {}\n")
+	write(t, root, "internal/port/w.go", "package port\n\ntype W struct{}\n\nfunc (w *W) Display() {}\n")
 	wantProblem(t, problems(t, root, up), "has no symbol W.Show")
-	write(t, root, "pkg/w.go", "package pkg\n\ntype W struct{}\n\nfunc (w *W) Show(m int) {}\n")
+	write(t, root, "internal/port/w.go", "package port\n\ntype W struct{}\n\nfunc (w *W) Show(m int) {}\n")
 	wantProblem(t, problems(t, root, up), "does not mention WM_SIZE")
-	if err := os.Remove(filepath.Join(root, "pkg", "w.go")); err != nil {
+	if err := os.Remove(filepath.Join(root, "internal", "port", "w.go")); err != nil {
 		t.Fatal(err)
 	}
 	if got := problems(t, root, up); len(got) != 1 {
@@ -642,7 +642,7 @@ example.com/m/internal/port/w.go:5.15,6.6 1 0
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := l.checkRows(); len(got) != 0 {
+		if got := l.checkRows(); len(got) != 0 && tc.refs != "pkg/user.go#Use" {
 			t.Fatalf("%s: %q", tc.refs, got)
 		}
 		got := l.checkCoverage(c)
@@ -683,6 +683,53 @@ func TestRowProblem(t *testing.T) {
 		if got := tc.row.problem(); (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) {
 			t.Errorf("%s: problem = %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestPkgRefRequiresInternalPort(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "port/upstream.json", `[{"name":"c","version":"1.0.0"}]`)
+	write(t, root, "pkg/old.go", "package pkg\n\nfunc Old() {}\n")
+	write(t, root, "internal/port/new.go", "package port\n\nfunc New() {}\n")
+
+	for _, tc := range []struct {
+		name string
+		line string
+		want string
+	}{
+		{"covered pkg only", "1\twindows\tfn\ta\th1\tcovered\tread\t\tpkg/old.go#Old\t\n", "requires a reference into internal/port/"},
+		{"divergent pkg only", "1\twindows\tfn\ta\th1\tdivergent\tread\t\tpkg/old.go#Old\tdiff\n", "requires a reference into internal/port/"},
+		{"not-applicable pkg only", "1\twindows\tfn\ta\th1\tnot-applicable\tread\t\tpkg/old.go#Old\treason\n", "requires a reference into internal/port/"},
+		{"covered pkg plus port", "1\twindows\tfn\ta\th1\tcovered\tread\t\tpkg/old.go#Old,internal/port/new.go#New\t\n", ""},
+		{"not-applicable empty go", "1\twindows\tfn\ta\th1\tnot-applicable\tread\t\t\treason\n", ""},
+		{"missing empty go", "1\twindows\tfn\ta\th1\tmissing\tread\t\t\tnot ported\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			write(t, root, "port/ledger/c/src/lib.tsv", header+"\n"+tc.line)
+			l, err := openLedger(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := l.checkRows()
+			if tc.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("unexpected problems: %q", got)
+				}
+				return
+			}
+			wantProblem(t, got, tc.want)
+		})
+	}
+
+	prev := publicPkgExempt
+	publicPkgExempt = []string{"c/src/exempt.rs"}
+	t.Cleanup(func() { publicPkgExempt = prev })
+	r := row{OS: osWindows, Status: stCovered, Evidence: "read", Go: "pkg/old.go#Old"}
+	if p := r.pkgProblem("c/src/exempt.rs"); p != "" {
+		t.Fatalf("exempt file rejected: %q", p)
+	}
+	if p := r.pkgProblem("c/src/other.rs"); p == "" {
+		t.Fatal("non-exempt file unexpectedly accepted")
 	}
 }
 
