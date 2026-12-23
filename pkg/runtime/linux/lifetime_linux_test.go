@@ -327,6 +327,10 @@ func RunGeometryChild() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	if err := desktopcontract.CheckLabelReuse(app, false); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 
 	// Capture the tauri://move and tauri://resize events the window emits.
 	var emitted atomic.Value

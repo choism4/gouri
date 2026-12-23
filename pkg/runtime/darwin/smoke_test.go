@@ -467,6 +467,10 @@ func runSmokeWindowOptionsChild() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	if err := desktopcontract.CheckLabelReuse(app, false); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 
 	if gotWin, ok := app.WindowByLabel("hidden-overlay"); !ok || gotWin != win {
 		logger.Error("window_by_label_failed")

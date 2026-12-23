@@ -30,7 +30,8 @@ type LabelBusyError struct {
 }
 
 func (e LabelBusyError) Error() string {
-	return fmt.Sprintf("window label %q is not free yet: the event loop has to handle the end of the window that had it", e.Label)
+	// It starts like the error for a label in use, which is known only by its text.
+	return fmt.Sprintf("window %q already exists: it is closed, but the event loop has not handled its end yet", e.Label)
 }
 
 // NativeWindow is one window of the application, from its creation to its end, whoever made it. It
@@ -48,6 +49,7 @@ type NativeWindow struct {
 	making   bool          // createWindow is not done with it
 	closed   bool
 	released bool
+	refused  error // the port did not take the order to destroy it
 }
 
 var _ core.Window = (*NativeWindow)(nil)
@@ -143,10 +145,24 @@ func (w *NativeWindow) Close() error {
 		window := w.window
 		w.app.mu.Unlock()
 		if window != nil { // else createWindow does it
-			_ = window.Destroy()
+			w.destroy(window)
 		}
 	}
 	return nil
+}
+
+// destroy orders the end of a window. Without the order its last event never comes, so nobody may
+// wait for it.
+func (w *NativeWindow) destroy(window *tauri.Window) {
+	err := window.Destroy()
+	if err == nil {
+		return
+	}
+	w.report("destroy_window_failed", err)
+	w.app.mu.Lock()
+	defer w.app.mu.Unlock()
+	w.refused = err
+	w.release()
 }
 
 // connectWindows makes the port tell about every window, also one that a page makes through a
@@ -215,8 +231,11 @@ func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 		return nil, fmt.Errorf("window %q already exists", label)
 	}
 	if i := slices.IndexFunc(a.leaving, same); i >= 0 {
-		gone := a.leaving[i].gone
+		gone, refused := a.leaving[i].gone, a.leaving[i].refused
 		a.mu.Unlock()
+		if refused != nil {
+			return nil, fmt.Errorf("window %q already exists: it could not be closed: %w", label, refused)
+		}
 		return nil, LabelBusyError{label, gone}
 	}
 	// In the list before it exists: its page can already ask while it is being made.
@@ -270,7 +289,7 @@ func (a *App) finish(w *NativeWindow, made *tauri.WebviewWindow) {
 	a.mu.Unlock()
 	w.cancel()
 	if window != nil {
-		_ = window.Destroy() // does nothing if the factory or the user did it
+		w.destroy(window) // does nothing if the factory or the user did it
 	}
 	if last {
 		a.Quit()
@@ -391,7 +410,7 @@ func (a *App) forget(w *NativeWindow) bool {
 	a.remove(w)
 	if a.phase >= stopping {
 		w.release()
-	} else if !w.released { // else its last event came first
+	} else if !w.released { // else its last event came while it was reported
 		a.leaving = append(a.leaving, w)
 	}
 	last := len(a.windows) == 0 && a.phase == running
@@ -418,12 +437,32 @@ func (a *App) byLabel(label string) (*tauri.Window, error) {
 	a.adoptAll()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, w := range a.windows {
-		if w.label == label && !w.closed && w.window != nil {
-			return w.window, nil
-		}
+	if w := a.window(label); w != nil && !w.closed && w.window != nil {
+		return w.window, nil
 	}
 	return nil, fmt.Errorf("window %q not found", label)
+}
+
+// DestroyWindow closes the window with this label without asking.
+func (a *App) DestroyWindow(label string) error {
+	a.adoptAll()
+	a.mu.Lock()
+	w := a.window(label)
+	a.mu.Unlock()
+	if w == nil || w.live() == nil {
+		return fmt.Errorf("window %q not found", label)
+	}
+	return w.Close()
+}
+
+// window finds the entry for a label. It needs the lock.
+func (a *App) window(label string) *NativeWindow {
+	for _, w := range a.windows {
+		if w.label == label {
+			return w
+		}
+	}
+	return nil
 }
 
 // WindowTitle is the title of the window with this label.

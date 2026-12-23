@@ -151,4 +151,7 @@ document.title = "listening"
 	if err := desktopcontract.CheckWindowDefaults(h.app); err != nil {
 		t.Fatal(err)
 	}
+	if err := desktopcontract.CheckLabelReuse(h.app, false); err != nil {
+		t.Fatal(err)
+	}
 }

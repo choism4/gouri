@@ -2,7 +2,10 @@
 package desktopcontract
 
 import (
+	"errors"
 	"fmt"
+	"strings"
+
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -40,4 +43,38 @@ func CheckWindowDefaults(app interface {
 		return fmt.Errorf("default size %dx%d at %g: %v", width, height, scale, err)
 	}
 	return nil
+}
+
+// CheckLabelReuse destroys a window and makes one with the same label at once, on the main thread.
+// The backends of today give the label free in DestroyWindow. The port keeps it, as Tauri does, until
+// the event loop has handled the end of the window: kept is true for it. Its error must still start
+// like the one for a label in use, because applications know that one only by its text.
+func CheckLabelReuse(app interface {
+	core.App
+	core.MainThreadDispatcher
+	DestroyWindow(string) error
+}, kept bool) error {
+	const label = "contract-reuse"
+	hidden := false
+	opts := core.WindowOptions{Label: label, URL: "about:blank", Visible: &hidden}
+	err := errors.New("the main thread did not run the check")
+	app.DispatchMainSync(func() {
+		if _, err = app.CreateWindow(opts); err != nil {
+			return
+		}
+		if err = app.DestroyWindow(label); err != nil {
+			return
+		}
+		again, e := app.CreateWindow(opts)
+		switch {
+		case kept && (e == nil || !strings.HasPrefix(e.Error(), `window "`+label+`" already exists`)):
+			err = fmt.Errorf("label right after DestroyWindow: %v", e)
+		case !kept && e != nil:
+			err = fmt.Errorf("label right after DestroyWindow: %w", e)
+		}
+		if e == nil {
+			err = errors.Join(err, again.Close())
+		}
+	})
+	return err
 }

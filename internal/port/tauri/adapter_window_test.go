@@ -182,6 +182,9 @@ func (a contractApp) CreateWindow(o core.WindowOptions) (core.Window, error) {
 	return w, nil
 }
 
+func (a contractApp) DispatchMainAsync(f func())               { a.port.DispatchMainAsync(f) }
+func (a contractApp) DispatchMainSync(f func())                { a.port.DispatchMainSync(f) }
+func (a contractApp) DestroyWindow(label string) error         { return a.port.DestroyWindow(label) }
 func (a contractApp) WindowTitle(label string) (string, error) { return a.port.WindowTitle(label) }
 func (a contractApp) WindowInnerSize(label string) (int, int, error) {
 	return a.port.WindowInnerSize(label)
@@ -200,7 +203,34 @@ func TestAdapterWindowContract(t *testing.T) {
 				t.Errorf("scale %g: %v", scale, err)
 			}
 			d.want("destroyed main")
-			d.Quit()
+			d.create("other")
+			for _, when := range []string{"before Run", "in the loop"} {
+				check := func() {
+					if err := desktopcontract.CheckLabelReuse(contractApp{port: d.App}, true); err != nil {
+						t.Error(when, err)
+					}
+				}
+				if when == "before Run" {
+					check()
+					continue
+				}
+				go func() {
+					d.running()
+					d.running() // the first window is gone
+					check()
+					// Away from the main thread the same call waits and gets the label.
+					w, err := d.CreateWindow(core.WindowOptions{Label: "contract-reuse"})
+					if err != nil {
+						t.Error(err)
+					} else if err := errors.Join(w.Eval("x"), d.DestroyWindow("contract-reuse")); err != nil {
+						t.Error(err)
+					}
+					if err := d.DestroyWindow("contract-reuse"); err == nil || err.Error() != `window "contract-reuse" not found` {
+						t.Error(err)
+					}
+					d.Quit()
+				}()
+			}
 			d.run(nil)
 		})
 	}
@@ -368,7 +398,7 @@ func TestAdapterLabelAgain(t *testing.T) {
 		busy := func(when string) {
 			t.Helper()
 			var e desktopadapter.LabelBusyError
-			if w, err := d.CreateWindow(core.WindowOptions{Label: "a"}); w != nil || !errors.As(err, &e) || e.Label != "a" {
+			if w, err := d.CreateWindow(core.WindowOptions{Label: "a"}); w != nil || !errors.As(err, &e) || e.Label != "a" || !strings.HasPrefix(err.Error(), `window "a" already exists`) {
 				t.Error(when, w, err)
 			}
 		}
@@ -403,6 +433,23 @@ func TestAdapterLabelAgain(t *testing.T) {
 		if err := <-result; !errors.Is(err, desktopadapter.ErrStopped) {
 			t.Error(err)
 		}
+	})
+	// A window that cannot be destroyed keeps its label, and nobody waits for it.
+	onGlass(t, nil, func(d *desk, _ *glass) {
+		refused := errors.New("refused")
+		w := d.create("a")
+		d.create("other")
+		tauri.RefuseDestroy(d.handle.GetWindow("a"), refused)
+		go func() {
+			w.Close()
+			_, err := d.CreateWindow(core.WindowOptions{Label: "a"})
+			if !errors.Is(err, refused) || !strings.HasPrefix(err.Error(), `window "a" already exists`) {
+				t.Error(err)
+			}
+			d.Quit()
+		}()
+		d.run(nil)
+		d.want("destroyed a", "destroyed other", "returned")
 	})
 	// Nobody waits forever for a label.
 	onGlass(t, nil, func(d *desk, _ *glass) {
