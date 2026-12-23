@@ -283,13 +283,15 @@ func scenarioHookCloses(app *App, _ *slog.Logger) error {
 	}{
 		{"size", false, func(w *Window) error { w.SetSize(700, 500); return nil }},
 		{"maximize", false, (*Window).Maximize},
-		{"decorations", false, func(w *Window) error { return w.SetDecorations(false) }},
+		// Without decorations the content of a window is as large as before, and so is the
+		// window, as in Tauri. Adding them makes it larger.
+		{"decorations", false, func(w *Window) error { return w.SetDecorations(true) }},
 		{"fullscreen", false, func(w *Window) error { return w.SetFullscreen(true) }},
 		{"show", true, (*Window).Show},
 		{"hide", true, (*Window).Hide},
 	} {
 		label := "victim-" + tc.name
-		wc, err := app.CreateWindow(core.WindowOptions{Label: label, Width: 300, Height: 200, Resizable: true, Decorations: boolPtr(tc.name != "fullscreen")})
+		wc, err := app.CreateWindow(core.WindowOptions{Label: label, Width: 300, Height: 200, Resizable: true, Decorations: boolPtr(tc.name != "fullscreen" && tc.name != "decorations")})
 		if err != nil {
 			return err
 		}
@@ -394,6 +396,9 @@ func scenarioShowFocusSplit(app *App, _ *slog.Logger) error {
 // scenarioHookClosesNewWindow closes a window from the first hook it causes. Those of the
 // creation wait until the window is registered.
 func scenarioHookClosesNewWindow(app *App, _ *slog.Logger) error {
+	// The first hook is that of the focus, which only an active application gets. The minimum
+	// size causes none: as in Tauri it is set before anyone listens.
+	activateForFullscreen(app)
 	for _, fullscreen := range []bool{false, true} {
 		label := "newborn"
 		if fullscreen {
@@ -423,7 +428,6 @@ func scenarioHookClosesNewWindow(app *App, _ *slog.Logger) error {
 		app.SetOnWindowResized(nil)
 		slog.Info("hook_closed_new", "case", label, "closed", closed.Load())
 		if !closed.Load() {
-			// The minimum size makes the window larger while it is created.
 			return scenarioErrorf("%s: no hook ran; the case proves nothing", label)
 		}
 		if w != nil && !w.(*Window).isClosed() || app.WindowExists(label) {
