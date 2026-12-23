@@ -1,36 +1,36 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-75	windows	impl	<KeyEventBuilder as Default>	6cde36e5446f	unreviewed				
-76	windows	method	<KeyEventBuilder as Default>::default	933f476ec967	unreviewed				
-87	windows	method	KeyEventBuilder::process_message	3e4440b1936c	unreviewed				
-103	windows	branch	KeyEventBuilder::process_message::on WM_SETFOCUS	c7187719b27e	unreviewed				
-109	windows	branch	KeyEventBuilder::process_message::on WM_KILLFOCUS	753030eccd51	unreviewed				
-115	windows	branch	KeyEventBuilder::process_message::on WM_KEYDOWN	18d1fe771688	unreviewed				
-115	windows	branch	KeyEventBuilder::process_message::on WM_SYSKEYDOWN	18d1fe771688	unreviewed				
-172	windows	branch	KeyEventBuilder::process_message::on WM_DEADCHAR	9a18f3e1317c	unreviewed				
-172	windows	branch	KeyEventBuilder::process_message::on WM_SYSDEADCHAR	9a18f3e1317c	unreviewed				
-188	windows	branch	KeyEventBuilder::process_message::on WM_CHAR	4da354808cc3	unreviewed				
-188	windows	branch	KeyEventBuilder::process_message::on WM_SYSCHAR	4da354808cc3	unreviewed				
-285	windows	branch	KeyEventBuilder::process_message::on WM_KEYUP	a11075a605d3	unreviewed				
-285	windows	branch	KeyEventBuilder::process_message::on WM_SYSKEYUP	a11075a605d3	unreviewed				
-334	windows	method	KeyEventBuilder::synthesize_kbd_state	60e3c18c44e9	unreviewed				
-434	windows	method	KeyEventBuilder::create_synthetic	9e756a36aaf9	unreviewed				
-522	windows	method	PartialKeyEventInfo::from_message	528fc494a17a	unreviewed				
-622	windows	method	PartialKeyEventInfo::finalize	9503216ca3e2	unreviewed				
-687	windows	fn	destructure_key_lparam	0e359905cc0f	unreviewed				
-698	windows	fn	new_ex_scancode	d5e5ed92bee3	unreviewed				
-703	windows	fn	ex_scancode_from_lparam	c428d552d371	unreviewed				
-710	windows	fn	get_kbd_state	b1d83c34031b	unreviewed				
-720	windows	fn	get_async_kbd_state	95c401381434	unreviewed				
-746	windows	fn	is_current_fake	ba1926aa4abd	unreviewed				
-791	windows	method	PendingEventQueue::add_pending	93e5d4250c6b	unreviewed				
-806	windows	method	PendingEventQueue::complete_pending	09a96b7d2ef1	unreviewed				
-827	windows	method	PendingEventQueue::complete_multi	a42091676ffc	unreviewed				
-847	windows	method	PendingEventQueue::remove_pending	7bdac55afee3	unreviewed				
-863	windows	method	PendingEventQueue::drain_pending	f42750abd262	unreviewed				
-867	windows	branch	PendingEventQueue::drain_pending::on PendingMessage::Complete	ced6602f9d56	unreviewed				
-868	windows	branch	PendingEventQueue::drain_pending::on PendingMessage::Incomplete	ea061896ceb8	unreviewed				
-878	windows	method	PendingEventQueue::next_token	47a5d7beb5ba	unreviewed				
-889	windows	impl	<PendingEventQueue as Default>	2c8b2ad15213	unreviewed				
-890	windows	method	<PendingEventQueue as Default>::default	c2fb7d0962ac	unreviewed				
-906	windows	fn	next_kbd_msg	97c66cd067e4	unreviewed				
-925	windows	fn	get_location	a5911b900752	unreviewed				
+75	windows	impl	<KeyEventBuilder as Default>	6cde36e5446f	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#NewKeyEventBuilder	Translated and unit tested; runtime does not call it yet.
+76	windows	method	<KeyEventBuilder as Default>::default	933f476ec967	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#NewKeyEventBuilder	Translated and unit tested; runtime does not call it yet.
+87	windows	method	KeyEventBuilder::process_message	3e4440b1936c	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage	Translated and unit tested; guards nil/closed state; runtime does not call it yet.
+103	windows	branch	KeyEventBuilder::process_message::on WM_SETFOCUS	c7187719b27e	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage@WM_SETFOCUS	Translated and unit tested; runtime does not call it yet.
+109	windows	branch	KeyEventBuilder::process_message::on WM_KILLFOCUS	753030eccd51	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage@WM_KILLFOCUS	Translated and unit tested; runtime does not call it yet.
+115	windows	branch	KeyEventBuilder::process_message::on WM_KEYDOWN	18d1fe771688	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage@WM_KEYDOWN	Translated and unit tested; runtime does not call it yet.
+115	windows	branch	KeyEventBuilder::process_message::on WM_SYSKEYDOWN	18d1fe771688	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage@WM_SYSKEYDOWN	Translated and unit tested; runtime does not call it yet.
+172	windows	branch	KeyEventBuilder::process_message::on WM_DEADCHAR	9a18f3e1317c	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage@WM_DEADCHAR	Translated and unit tested; nil eventInfo guarded instead of unwrap panic; runtime does not call it yet.
+172	windows	branch	KeyEventBuilder::process_message::on WM_SYSDEADCHAR	9a18f3e1317c	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage@WM_SYSDEADCHAR	Translated and unit tested; nil eventInfo guarded instead of unwrap panic; runtime does not call it yet.
+188	windows	branch	KeyEventBuilder::process_message::on WM_CHAR	4da354808cc3	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage@WM_CHAR	Translated and unit tested; runtime does not call it yet.
+188	windows	branch	KeyEventBuilder::process_message::on WM_SYSCHAR	4da354808cc3	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage@WM_SYSCHAR	Translated and unit tested; runtime does not call it yet.
+285	windows	branch	KeyEventBuilder::process_message::on WM_KEYUP	a11075a605d3	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage@WM_KEYUP	Translated and unit tested; runtime does not call it yet.
+285	windows	branch	KeyEventBuilder::process_message::on WM_SYSKEYUP	a11075a605d3	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.ProcessMessage@WM_SYSKEYUP	Translated and unit tested; runtime does not call it yet.
+334	windows	method	KeyEventBuilder::synthesize_kbd_state	60e3c18c44e9	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#KeyEventBuilder.synthesizeKbdState	Translated and unit tested; runtime does not call it yet.
+434	windows	method	KeyEventBuilder::create_synthetic	9e756a36aaf9	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#createSynthetic	Translated and unit tested; missing layout guarded instead of unwrap panic; runtime does not call it yet.
+522	windows	method	PartialKeyEventInfo::from_message	528fc494a17a	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#partialKeyEventInfoFromMessage	Translated and unit tested; runtime does not call it yet.
+622	windows	method	PartialKeyEventInfo::finalize	9503216ca3e2	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#partialKeyEventInfo.finalize	Translated and unit tested; runtime does not call it yet.
+687	windows	fn	destructure_key_lparam	0e359905cc0f	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#destructureKeyLParam	Translated and unit tested; runtime does not call it yet.
+698	windows	fn	new_ex_scancode	d5e5ed92bee3	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#newExScancode	Translated and unit tested; runtime does not call it yet.
+703	windows	fn	ex_scancode_from_lparam	c428d552d371	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#exScancodeFromLParam	Translated and unit tested; runtime does not call it yet.
+710	windows	fn	get_kbd_state	b1d83c34031b	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#getKbdState	Translated and unit tested; runtime does not call it yet.
+720	windows	fn	get_async_kbd_state	95c401381434	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#getAsyncKbdState	Translated and unit tested; runtime does not call it yet.
+746	windows	fn	is_current_fake	ba1926aa4abd	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#isCurrentFake	Translated and unit tested; runtime does not call it yet.
+791	windows	method	PendingEventQueue::add_pending	93e5d4250c6b	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#PendingEventQueue.AddPending	Translated and unit tested; runtime does not call it yet.
+806	windows	method	PendingEventQueue::complete_pending	09a96b7d2ef1	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#PendingEventQueue.CompletePending	Translated and unit tested; runtime does not call it yet.
+827	windows	method	PendingEventQueue::complete_multi	a42091676ffc	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#PendingEventQueue.CompleteMulti	Translated and unit tested; runtime does not call it yet.
+847	windows	method	PendingEventQueue::remove_pending	7bdac55afee3	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#PendingEventQueue.RemovePending	Translated and unit tested; runtime does not call it yet.
+863	windows	method	PendingEventQueue::drain_pending	f42750abd262	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#PendingEventQueue.drainPendingLocked	Translated and unit tested; logs and stops instead of panic; runtime does not call it yet.
+867	windows	branch	PendingEventQueue::drain_pending::on PendingMessage::Complete	ced6602f9d56	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#PendingEventQueue.drainPendingLocked	Translated and unit tested; runtime does not call it yet.
+868	windows	branch	PendingEventQueue::drain_pending::on PendingMessage::Incomplete	ea061896ceb8	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#PendingEventQueue.drainPendingLocked	Translated and unit tested; logs and stops instead of panic; runtime does not call it yet.
+878	windows	method	PendingEventQueue::next_token	47a5d7beb5ba	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#PendingEventQueue.nextToken	Translated and unit tested; runtime does not call it yet.
+889	windows	impl	<PendingEventQueue as Default>	2c8b2ad15213	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#PendingEventQueue.AddPending	Zero-value struct replaces Default::default; unit tested; runtime does not call it yet.
+890	windows	method	<PendingEventQueue as Default>::default	c2fb7d0962ac	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#PendingEventQueue.AddPending	Zero-value struct replaces Default::default; unit tested; runtime does not call it yet.
+906	windows	fn	next_kbd_msg	97c66cd067e4	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#nextKbdMsg	Translated and unit tested; runtime does not call it yet.
+925	windows	fn	get_location	a5911b900752	translated	unit		internal/port/tao/platform_impl/windows/keyboard.go#getLocation	Translated and unit tested; runtime does not call it yet.
