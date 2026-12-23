@@ -33,7 +33,7 @@ type SerializeOptions struct {
 }
 
 // EscapeJSONParse translates serialize_to_javascript::escape_json_parse.
-// Escapes only '\\' and '\'' inside a single-quoted JSON.parse('...') call.
+// Escapes only '\\' and '\” inside a single-quoted JSON.parse('...') call.
 // Literal U+2028/U+2029 are NOT escaped, matching serialize-to-javascript 0.1.2.
 func EscapeJSONParse(rawJSON string, opts SerializeOptions) string {
 	var b strings.Builder
@@ -78,7 +78,15 @@ func SerializeJSWith(jsonString string, opts SerializeOptions, cb func(string) s
 }
 
 // Format translates format_callback::format using compact JSON without HTML escaping
-// (matching serde_json::to_string).
+// and with literal UTF-8 U+2028/U+2029.
+//
+// Known differences from Rust's serde_json::to_string:
+//   - NaN / Inf: Rust emits null; Go encoding/json returns an error.
+//   - []byte: Rust emits a JSON array of numbers ([1,2,3]); Go emits base64 ("AQID").
+//   - nil slice: Rust Vec::new() emits []; Go emits null.
+//   - Whole-number floats (e.g. float64(1.0)): Rust emits 1.0; Go emits 1.
+//   - Deeply nested raw JSON (>10,000 levels) in FormatRaw: Rust accepts it; Go's
+//     encoding/json.Valid rejects it.
 func Format(fn CallbackFn, arg any) (string, error) {
 	raw, err := marshalSerdeCompatible(arg)
 	if err != nil {

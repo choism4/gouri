@@ -23,6 +23,8 @@
 // - Range header is checked even for HEAD requests (before the HEAD branch).
 // - On bytes=-1 with size=0, http-range 0.1.5 returns {Start:0, Length:0};
 //   end computation guards uint64 underflow (matching release wrap -> 416).
+// - Range header is ignored unless it passes HeaderValue::to_str (only HTAB 0x09
+//   and 0x20..=0x7E; non-ASCII and other CTLs return 200 with full body).
 
 package protocol
 
@@ -33,6 +35,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"math"
 	"strconv"
 	"strings"
@@ -48,12 +51,21 @@ const AssetMaxLen uint64 = 1000 * 1024
 const AssetMagicLen uint64 = 8192
 
 // AssetScope validates SafePathBuf and checks scope::fs::Scope::is_allowed.
+//
+// In upstream Tauri:
+//   - SafePathBuf rejects paths containing ".." components.
+//   - scope::fs::Scope resolves canonical paths, evaluates patterns with
+//     forbidden checked before allowed, and rejects dot files (e.g. "..dots"
+//     in an allowed directory returns 403 in Tauri). Those rules belong to the
+//     scope/matcher slice.
 type AssetScope interface {
 	SafePath(decodedPath string) (string, error)
 	IsAllowed(safePath string) bool
 }
 
 // AssetMimeParser abstracts tauri_utils::mime_type::MimeType::parse.
+// Upstream performs magic-byte sniffing and extension lookup; that belongs to
+// the mime-type translation slice.
 type AssetMimeParser interface {
 	Parse(magicBytes []byte, decodedPath string) string
 }
@@ -67,6 +79,15 @@ type AssetFile interface {
 }
 
 // AssetFS abstracts opening files for asset.rs.
+//
+// Directory contract (matching Rust's std::fs::File::open):
+//   - On Unix, opening a directory succeeds and the subsequent Read fails with
+//     EISDIR, producing 500 text/plain (without exposing the full path).
+//   - On Windows, opening a directory fails with fs.ErrPermission
+//     (ERROR_ACCESS_DENIED, os error 5), producing 403 with an empty body.
+//
+// Implementations that emulate Windows semantics should return fs.ErrPermission
+// when asked to open a directory.
 type AssetFS interface {
 	Open(safePath string) (AssetFile, error)
 }
@@ -84,16 +105,22 @@ type AssetOptions struct {
 }
 
 // GetAssetResponse translates src/protocol/asset.rs::get_response (and get's error wrapper).
+//
+// This function is synchronous and performs blocking file I/O; callers must run
+// it off the UI thread. Invalid header values are refused with 500
+// "failed to parse header value" (never passing CR/LF through). Read errors
+// strip the full filesystem path before placing the message in the 500 body.
 func GetAssetResponse(req Request, opts AssetOptions) Response {
 	resp, err := getAssetResponseErr(req, opts)
 	if err != nil {
+		hdrs := []Header{{Name: "content-type", Value: "text/plain"}}
+		if isValidHeaderValue(opts.WindowOrigin) {
+			hdrs = append(hdrs, Header{Name: "Access-Control-Allow-Origin", Value: opts.WindowOrigin})
+		}
 		return Response{
-			Status: 500,
-			Headers: []Header{
-				{Name: "content-type", Value: "text/plain"},
-				{Name: "Access-Control-Allow-Origin", Value: opts.WindowOrigin},
-			},
-			Body: []byte(err.Error()),
+			Status:  500,
+			Headers: hdrs,
+			Body:    []byte(sanitizeOSError(err)),
 		}
 	}
 	return resp
@@ -103,6 +130,9 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 	rawPath := strings.TrimPrefix(req.Path, "/")
 	decoded := percentDecodeLossy(rawPath)
 
+	if err := validateHeaderValue(opts.WindowOrigin); err != nil {
+		return Response{}, err
+	}
 	resp := Response{
 		Status: 200,
 		Headers: []Header{
@@ -112,11 +142,13 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 
 	safePath, err := opts.Scope.SafePath(decoded)
 	if err != nil {
+		slog.Error(fmt.Sprintf("asset protocol path %q is not valid: %v", decoded, err))
 		resp.Status = 403
 		resp.Body = []byte{}
 		return resp, nil
 	}
 	if !opts.Scope.IsAllowed(safePath) {
+		slog.Error(fmt.Sprintf("asset protocol not configured to allow the path: %s", decoded))
 		resp.Status = 403
 		resp.Body = []byte{}
 		return resp, nil
@@ -125,11 +157,13 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 	file, err := opts.FS.Open(safePath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
+			slog.Error(fmt.Sprintf("File does not exist at path: %s", decoded))
 			resp.Status = 404
 			resp.Body = []byte{}
 			return resp, nil
 		}
 		if errors.Is(err, fs.ErrPermission) {
+			slog.Error(fmt.Sprintf("Missing OS permission to access path %q: %v", decoded, err))
 			resp.Status = 403
 			resp.Body = []byte{}
 			return resp, nil
@@ -147,7 +181,7 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 	if nbytes > AssetMagicLen {
 		nbytes = AssetMagicLen
 	}
-	magicBuf, err := readAll(io.LimitReader(file, int64(nbytes)))
+	magicBuf, err := readAllCap(io.LimitReader(file, int64(nbytes)), nbytes)
 	if err != nil {
 		return Response{}, err
 	}
@@ -160,9 +194,13 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 		readBytes = magicBuf
 	}
 
+	if err := validateHeaderValue(mimeType); err != nil {
+		return Response{}, err
+	}
 	resp.AddHeader("content-type", mimeType)
 
-	if rangeHeader, hasRange := req.GetHeader("range"); hasRange && utf8.ValidString(rangeHeader) {
+	// HeaderValue::to_str accepts only HTAB (0x09) and visible ASCII / space (0x20..=0x7E).
+	if rangeHeader, hasRange := req.GetHeader("range"); hasRange && isValidHeaderValueStr(rangeHeader) {
 		resp.AddHeader("accept-ranges", "bytes")
 		resp.AddHeader("access-control-expose-headers", "content-range")
 
@@ -203,7 +241,7 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 			if _, err := file.Seek(int64(start), io.SeekStart); err != nil {
 				return Response{}, err
 			}
-			buf, err := readAll(io.LimitReader(file, int64(readLen)))
+			buf, err := readAllCap(io.LimitReader(file, int64(readLen)), readLen)
 			if err != nil {
 				return Response{}, err
 			}
@@ -235,7 +273,11 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 		boundarySep := "\r\n--" + boundary + "\r\n"
 		boundaryCloser := "\r\n--" + boundary + "--\r\n"
 
-		resp.SetHeader("content-type", "multipart/byteranges; boundary="+boundary)
+		ctVal := "multipart/byteranges; boundary=" + boundary
+		if err := validateHeaderValue(ctVal); err != nil {
+			return Response{}, err
+		}
+		resp.SetHeader("content-type", ctVal)
 
 		var buf bytes.Buffer
 		for _, r := range valid {
@@ -247,7 +289,7 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 			if _, err := file.Seek(int64(r.start), io.SeekStart); err != nil {
 				return Response{}, err
 			}
-			part, err := readAll(io.LimitReader(file, int64(readLen)))
+			part, err := readAllCap(io.LimitReader(file, int64(readLen)), readLen)
 			if err != nil {
 				return Response{}, err
 			}
@@ -269,7 +311,7 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 	if readBytes != nil {
 		body = readBytes
 	} else {
-		body, err = readAll(file)
+		body, err = readAllCap(file, fileLen)
 		if err != nil {
 			return Response{}, err
 		}
@@ -279,16 +321,64 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 	return resp, nil
 }
 
-func readAll(r io.Reader) ([]byte, error) {
-	var buf bytes.Buffer
-	_, err := io.Copy(&buf, r)
-	if err != nil {
-		return nil, err
-	}
-	if buf.Len() == 0 {
+// readAllCap reads r to EOF, pre-allocating capHint bytes so known-length reads
+// do not trigger exponential buffer doubling.
+func readAllCap(r io.Reader, capHint uint64) ([]byte, error) {
+	if capHint == 0 {
 		return []byte{}, nil
 	}
-	return buf.Bytes(), nil
+	hint := capHint
+	if hint > uint64(math.MaxInt) {
+		hint = uint64(math.MaxInt)
+	}
+	buf := make([]byte, 0, int(hint))
+	for {
+		if len(buf) == cap(buf) {
+			// Probe 1 byte before growing so exact-sized files keep cap == fileLen.
+			var one [1]byte
+			n, err := r.Read(one[:])
+			if n > 0 {
+				next := cap(buf) + 512
+				if cap(buf) >= 1024 {
+					next = cap(buf) + cap(buf)/4
+				}
+				grown := make([]byte, len(buf), next)
+				copy(grown, buf)
+				buf = append(grown, one[0])
+			}
+			if err != nil {
+				if err == io.EOF {
+					if len(buf) == 0 {
+						return []byte{}, nil
+					}
+					return buf, nil
+				}
+				return nil, err
+			}
+			continue
+		}
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if err != nil {
+			if err == io.EOF {
+				if len(buf) == 0 {
+					return []byte{}, nil
+				}
+				return buf, nil
+			}
+			return nil, err
+		}
+	}
+}
+
+// sanitizeOSError strips full filesystem paths from *fs.PathError values so
+// 500 response bodies do not disclose local directory layout to the page.
+func sanitizeOSError(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) && pe.Err != nil {
+		return pe.Err.Error()
+	}
+	return err.Error()
 }
 
 func minU64(a, b, c uint64) uint64 {
@@ -309,12 +399,16 @@ func randomBoundary() (string, error) {
 	if _, err := rand.Read(x[:]); err != nil {
 		return "", err
 	}
+	return formatBoundary(x), nil
+}
+
+func formatBoundary(x [30]byte) string {
 	var b strings.Builder
 	b.Grow(60)
 	for _, v := range x {
 		fmt.Fprintf(&b, "%x", v)
 	}
-	return b.String(), nil
+	return b.String()
 }
 
 // percentDecodeLossy mirrors percent_encoding::percent_decode(...).decode_utf8_lossy().

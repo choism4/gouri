@@ -12,15 +12,18 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -187,6 +190,9 @@ func strconvItoa(n int) string {
 	return string(buf[i:])
 }
 
+// osAssetFS implements AssetFS using os.Open. On Unix, opening a directory
+// succeeds and Read returns EISDIR (500). On Windows, os.Open on a directory
+// returns a permission/handle error mapped to 403 (matching Rust File::open).
 type osAssetFS struct{}
 
 func (osAssetFS) Open(safePath string) (protocol.AssetFile, error) {
@@ -212,12 +218,13 @@ type shrinkingFile struct {
 	reportedSize uint64
 	data         *bytes.Reader
 	reads        int
+	closed       bool
 }
 
-func (f *shrinkingFile) Size() (uint64, error)                  { return f.reportedSize, nil }
-func (f *shrinkingFile) Seek(off int64, w int) (int64, error)   { return f.data.Seek(off, w) }
-func (f *shrinkingFile) Read(p []byte) (int, error)             { f.reads++; return f.data.Read(p) }
-func (f *shrinkingFile) Close() error                           { return nil }
+func (f *shrinkingFile) Size() (uint64, error)                { return f.reportedSize, nil }
+func (f *shrinkingFile) Seek(off int64, w int) (int64, error) { return f.data.Seek(off, w) }
+func (f *shrinkingFile) Read(p []byte) (int, error)           { f.reads++; return f.data.Read(p) }
+func (f *shrinkingFile) Close() error                         { f.closed = true; return nil }
 
 type singleFileFS struct{ f protocol.AssetFile }
 
@@ -418,6 +425,12 @@ func (p *stubIsoProvider) SetCSP(html string, base string) (string, string) {
 	}
 	return html, base
 }
+
+// Stub note: the real IsolationJavascriptRuntime leaves HTML intact and
+// replaces only template placeholders (e.g. __ORIGIN__ -> JSON.parse('"..."')).
+// Because serialize_to_javascript::Serialized has no public raw constructor
+// outside the crate, the comparator's stub crate wraps the rendered string in
+// Serialized::new; this stub mirrors that fixture format strictly for replay.
 func (p *stubIsoProvider) RenderTemplate(html string, key [32]byte, origin string) (string, error) {
 	if strings.Contains(html, "RENDER_ERROR") {
 		return "", errors.New("forced render error")
@@ -753,16 +766,34 @@ func TestProtocolAssetFixture(t *testing.T) {
 			Path:    reqPath,
 			Headers: hdrs,
 		}, opts)
-		if resp.Status != r.Status {
-			t.Fatalf("row %d (file=%s method=%s range=%v) status=%d want=%d (headers=%v)", n, r.File, r.Method, ptrStr(r.RangeHex), resp.Status, r.Status, resp.Headers)
-		}
-		assertHeadersMatch(t, n, resp.Headers, r.Headers)
 		if r.File == "dir" {
-			// Error message wording differs between Go ("read ...: is a directory") and Rust ("Is a directory (os error 21)").
-			if !strings.Contains(strings.ToLower(string(resp.Body)), "is a directory") {
-				t.Fatalf("row %d (dir) expected 'is a directory' error body, got %q", n, string(resp.Body))
+			// Directory open behavior differs by OS (matching Rust std::fs::File::open):
+			// - Unix opens the dir and Read fails with EISDIR (500, text/plain, path stripped).
+			// - Windows fails at File::open with PermissionDenied (403, empty body).
+			if runtime.GOOS == "windows" {
+				if resp.Status != 403 || len(resp.Body) != 0 {
+					t.Fatalf("row %d (dir windows) status=%d body=%q, want (403, empty)", n, resp.Status, string(resp.Body))
+				}
+				assertHeadersMatch(t, n, resp.Headers, [][2]string{{"access-control-allow-origin", "http://tauri.localhost"}})
+				n++
+				continue
+			}
+			if resp.Status != r.Status {
+				t.Fatalf("row %d (dir unix) status=%d want=%d", n, resp.Status, r.Status)
+			}
+			assertHeadersMatch(t, n, resp.Headers, r.Headers)
+			bodyStr := string(resp.Body)
+			if !strings.Contains(strings.ToLower(bodyStr), "is a directory") {
+				t.Fatalf("row %d (dir) expected 'is a directory' error body, got %q", n, bodyStr)
+			}
+			if strings.Contains(bodyStr, dir) {
+				t.Fatalf("row %d (dir) 500 error body leaked full directory path: %q", n, bodyStr)
 			}
 		} else {
+			if resp.Status != r.Status {
+				t.Fatalf("row %d (file=%s method=%s range=%v) status=%d want=%d (headers=%v)", n, r.File, r.Method, ptrStr(r.RangeHex), resp.Status, r.Status, resp.Headers)
+			}
+			assertHeadersMatch(t, n, resp.Headers, r.Headers)
 			sum := sha256.Sum256(resp.Body)
 			gotSHA := hex.EncodeToString(sum[:])
 			if len(resp.Body) != r.BodyLen || gotSHA != r.BodySHA256 {
@@ -816,5 +847,224 @@ func assertHeadersMatch(t *testing.T, rowIdx int, got []protocol.Header, want []
 	}
 	if !reflect.DeepEqual(gotMap, wantMap) {
 		t.Fatalf("row %d headers mismatch:\n  got:  %v\n  want: %v", rowIdx, gotMap, wantMap)
+	}
+}
+
+func TestAssetRangeHeaderToStrRule(t *testing.T) {
+	data := bytes.Repeat([]byte("Z"), 52)
+	opts := func(d []byte) protocol.AssetOptions {
+		return protocol.AssetOptions{
+			WindowOrigin: "http://tauri.localhost",
+			Scope:        stubScope{},
+			Mime:         stubMime{},
+			FS:           singleFileFS{&shrinkingFile{reportedSize: uint64(len(d)), data: bytes.NewReader(d)}},
+		}
+	}
+	// HeaderValue::to_str rejects non-ASCII and CTL bytes (except HTAB).
+	for _, badRange := range []string{"bytes=0-1é", "bytes=0-1\x7f", "bytes=0-1\n", "\xff\xfe"} {
+		resp := protocol.GetAssetResponse(protocol.Request{
+			Method:  "GET",
+			Path:    "/file.bin",
+			Headers: []protocol.Header{{Name: "range", Value: badRange}},
+		}, opts(data))
+		if resp.Status != 200 || len(resp.Body) != 52 {
+			t.Fatalf("Range=%q got status=%d len=%d, want (200, 52)", badRange, resp.Status, len(resp.Body))
+		}
+	}
+	// HTAB (0x09) IS accepted by HeaderValue::to_str and trimmed by http-range.
+	resp := protocol.GetAssetResponse(protocol.Request{
+		Method:  "GET",
+		Path:    "/file.bin",
+		Headers: []protocol.Header{{Name: "range", Value: "bytes=\t0-1\t"}},
+	}, opts(data))
+	if resp.Status != 206 || len(resp.Body) != 2 {
+		t.Fatalf("Range with HTAB got status=%d len=%d, want (206, 2)", resp.Status, len(resp.Body))
+	}
+}
+
+func TestInvalidHeaderValuesRejected(t *testing.T) {
+	badVals := []string{"a\nb", "a\rb", "a\x00b", "a\x7fb"}
+	for _, bad := range badVals {
+		// tauri.rs: configured security header with invalid value -> 500 "failed to parse header value".
+		prov := &stubTauriProvider{
+			secHeaders: []protocol.Header{{Name: "Access-Control-Allow-Headers", Value: bad}},
+			assets:     map[string]protocol.TauriAsset{"/": {Bytes: []byte("ok"), MimeType: "text/html"}},
+		}
+		resp := protocol.GetTauriResponse(prov, "http://tauri.localhost", false, nil, protocol.Request{URI: "tauri://localhost/"})
+		if resp.Status != 500 || string(resp.Body) != "failed to parse header value" {
+			t.Fatalf("tauri bad hdr %q got status=%d body=%q", bad, resp.Status, string(resp.Body))
+		}
+		if _, hasBad := resp.GetHeader("Access-Control-Allow-Headers"); hasBad {
+			t.Fatalf("tauri leaked invalid header %q", bad)
+		}
+
+		// isolation.rs: invalid security header -> 500 with NO headers and body "failed to get response".
+		isoProv := &stubIsoProvider{
+			secHeaders: []protocol.Header{{Name: "Access-Control-Allow-Headers", Value: bad}},
+			assets:     map[string][]byte{"index.html": []byte("<html></html>")},
+		}
+		isoResp := protocol.GetIsolationResponse(isoProv, "tauri", [32]byte{}, "http://tauri.localhost", false, false, protocol.Request{Path: "/"})
+		if isoResp.Status != 500 || len(isoResp.Headers) != 0 || string(isoResp.Body) != "failed to get response" {
+			t.Fatalf("isolation bad hdr %q got status=%d headers=%v body=%q", bad, isoResp.Status, isoResp.Headers, string(isoResp.Body))
+		}
+
+		// asset.rs: invalid mime type header value -> 500 "failed to parse header value".
+		assetResp := protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: "/f"}, protocol.AssetOptions{
+			WindowOrigin: "http://tauri.localhost",
+			Scope:        stubScope{},
+			Mime:         fixedMime{bad},
+			FS:           singleFileFS{&shrinkingFile{reportedSize: 4, data: bytes.NewReader([]byte("abcd"))}},
+		})
+		if assetResp.Status != 500 || string(assetResp.Body) != "failed to parse header value" {
+			t.Fatalf("asset bad mime %q got status=%d body=%q", bad, assetResp.Status, string(assetResp.Body))
+		}
+		// asset.rs: invalid windowOrigin omits Access-Control-Allow-Origin from 500 response.
+		origResp := protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: "/f"}, protocol.AssetOptions{
+			WindowOrigin: bad,
+			Scope:        stubScope{},
+			Mime:         stubMime{},
+			FS:           singleFileFS{&shrinkingFile{reportedSize: 4, data: bytes.NewReader([]byte("abcd"))}},
+		})
+		if origResp.Status != 500 || len(origResp.Headers) != 1 || origResp.Headers[0].Name != "content-type" {
+			t.Fatalf("asset bad origin %q got %+v", bad, origResp)
+		}
+	}
+}
+
+type fixedMime struct{ v string }
+
+func (f fixedMime) Parse([]byte, string) string { return f.v }
+
+type captureLogHandler struct {
+	level slog.Level
+	msg   string
+}
+
+func (h *captureLogHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h *captureLogHandler) Handle(_ context.Context, r slog.Record) error {
+	h.level = r.Level
+	h.msg = r.Message
+	return nil
+}
+func (h *captureLogHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *captureLogHandler) WithGroup(string) slog.Handler      { return h }
+
+func TestAssetErrorLogLines(t *testing.T) {
+	ch := &captureLogHandler{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(ch))
+	defer slog.SetDefault(prev)
+
+	cases := []struct {
+		name string
+		path string
+		opts protocol.AssetOptions
+		want string
+	}{
+		{"invalid", "/UNSAFE_SENTINEL", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrNotExist}}, `asset protocol path "UNSAFE_SENTINEL" is not valid:`},
+		{"disallowed", "/DENIED_SENTINEL", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrNotExist}}, "asset protocol not configured to allow the path: DENIED_SENTINEL"},
+		{"missing", "/nope.txt", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrNotExist}}, "File does not exist at path: nope.txt"},
+		{"permission", "/priv.txt", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrPermission}}, `Missing OS permission to access path "priv.txt":`},
+	}
+	for _, c := range cases {
+		ch.level = 0
+		ch.msg = ""
+		_ = protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: c.path}, c.opts)
+		if ch.level != slog.LevelError || !strings.Contains(ch.msg, c.want) {
+			t.Fatalf("%s: level=%v msg=%q, want ERROR containing %q", c.name, ch.level, ch.msg, c.want)
+		}
+	}
+}
+
+type captureMime struct{ gotPath string }
+
+func (c *captureMime) Parse(_ []byte, decodedPath string) string {
+	c.gotPath = decodedPath
+	return "text/plain"
+}
+
+type errReadFile struct {
+	err    error
+	closed bool
+}
+
+func (f *errReadFile) Size() (uint64, error)          { return 10, nil }
+func (f *errReadFile) Seek(int64, int) (int64, error) { return 0, nil }
+func (f *errReadFile) Read([]byte) (int, error)       { return 0, f.err }
+func (f *errReadFile) Close() error                   { f.closed = true; return nil }
+
+func TestAssetSurvivingMutationsAndCapacity(t *testing.T) {
+	// 1. No double decoding before scope check: %252e%252e must reach SafePath as %2e%2e, NOT ..
+	var scopeSaw string
+	_ = protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: "/%252e%252e/secret"}, protocol.AssetOptions{
+		WindowOrigin: "http://tauri.localhost",
+		Scope: stubScope{unsafeFn: func(p string) bool {
+			scopeSaw = p
+			return true
+		}},
+		Mime: stubMime{},
+		FS:   errFS{fs.ErrNotExist},
+	})
+	if scopeSaw != "%2e%2e/secret" {
+		t.Fatalf("SafePath saw %q, want %%2e%%2e/secret (must decode exactly once)", scopeSaw)
+	}
+
+	// 2. MIME parser receives the decoded path.
+	cm := &captureMime{}
+	sf := &shrinkingFile{reportedSize: 10, data: bytes.NewReader([]byte("0123456789"))}
+	_ = protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: "/dir/a%20b.txt"}, protocol.AssetOptions{
+		WindowOrigin: "http://tauri.localhost",
+		Scope:        stubScope{},
+		Mime:         cm,
+		FS:           singleFileFS{sf},
+	})
+	if cm.gotPath != "dir/a b.txt" {
+		t.Fatalf("Mime.Parse got path %q, want %q", cm.gotPath, "dir/a b.txt")
+	}
+
+	// 3. File is ALWAYS closed (GET, HEAD, 416, read error).
+	if !sf.closed {
+		t.Fatal("file was not closed after GET")
+	}
+	sfHead := &shrinkingFile{reportedSize: 10000, data: bytes.NewReader(bytes.Repeat([]byte("A"), 10000))}
+	_ = protocol.GetAssetResponse(protocol.Request{Method: "HEAD", Path: "/h"}, protocol.AssetOptions{
+		WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: singleFileFS{sfHead},
+	})
+	if !sfHead.closed {
+		t.Fatal("file was not closed after HEAD")
+	}
+	sf416 := &shrinkingFile{reportedSize: 10, data: bytes.NewReader([]byte("0123456789"))}
+	_ = protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: "/r", Headers: []protocol.Header{{Name: "range", Value: "bytes=99-"}}}, protocol.AssetOptions{
+		WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: singleFileFS{sf416},
+	})
+	if !sf416.closed {
+		t.Fatal("file was not closed after 416")
+	}
+	ef := &errReadFile{err: &fs.PathError{Op: "read", Path: "/secret/private/dir", Err: errors.New("is a directory")}}
+	errResp := protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: "/d"}, protocol.AssetOptions{
+		WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: singleFileFS{ef},
+	})
+	if !ef.closed {
+		t.Fatal("file was not closed after read error")
+	}
+	if errResp.Status != 500 || string(errResp.Body) != "is a directory" {
+		t.Fatalf("PathError sanitization failed: status=%d body=%q", errResp.Status, string(errResp.Body))
+	}
+
+	// 4. Exact capacity reservation in readAllCap (no exponential buffer doubling).
+	big := bytes.Repeat([]byte("X"), 30000)
+	sfBig := &shrinkingFile{reportedSize: 30000, data: bytes.NewReader(big)}
+	bigResp := protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: "/big"}, protocol.AssetOptions{
+		WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: singleFileFS{sfBig},
+	})
+	if len(bigResp.Body) != 30000 || cap(bigResp.Body) != 30000 {
+		t.Fatalf("full GET len=%d cap=%d, want (30000, 30000)", len(bigResp.Body), cap(bigResp.Body))
+	}
+	sfRng := &shrinkingFile{reportedSize: 30000, data: bytes.NewReader(big)}
+	rngResp := protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: "/big", Headers: []protocol.Header{{Name: "range", Value: "bytes=10-10009"}}}, protocol.AssetOptions{
+		WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: singleFileFS{sfRng},
+	})
+	if len(rngResp.Body) != 10000 || cap(rngResp.Body) != 10000 {
+		t.Fatalf("range GET len=%d cap=%d, want (10000, 10000)", len(rngResp.Body), cap(rngResp.Body))
 	}
 }

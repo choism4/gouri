@@ -18,6 +18,11 @@ type TauriAsset struct {
 }
 
 // TauriAssetProvider abstracts AppManager::get_asset and configured security headers.
+//
+// In upstream Tauri, AppManager::get_asset additionally performs percent decoding,
+// fallback lookup (/x -> /x.html -> /x/index.html -> /index.html), CSP nonce
+// injection, and returns an error when no asset matches. Those behaviors belong
+// to the manager/asset slice.
 type TauriAssetProvider interface {
 	ConfiguredSecurityHeaders() []Header
 	GetAsset(path string, useHTTPS bool) (TauriAsset, error)
@@ -27,6 +32,10 @@ type TauriAssetProvider interface {
 type WebResourceRequestHandler func(req Request, resp *Response)
 
 // GetTauriResponse translates src/protocol/tauri.rs::get_response (and get's error wrapper).
+//
+// This function is synchronous and may perform blocking work via provider.GetAsset;
+// callers must invoke it off the UI thread. Invalid response header values are
+// rejected with 500 "failed to parse header value" (never passing CR/LF through).
 func GetTauriResponse(
 	provider TauriAssetProvider,
 	windowOrigin string,
@@ -36,13 +45,14 @@ func GetTauriResponse(
 ) Response {
 	resp, err := getTauriResponseErr(provider, windowOrigin, proxyDevServer, handler, req)
 	if err != nil {
+		hdrs := []Header{{Name: "content-type", Value: "text/plain"}}
+		if isValidHeaderValue(windowOrigin) {
+			hdrs = append(hdrs, Header{Name: "Access-Control-Allow-Origin", Value: windowOrigin})
+		}
 		return Response{
-			Status: 500,
-			Headers: []Header{
-				{Name: "content-type", Value: "text/plain"},
-				{Name: "Access-Control-Allow-Origin", Value: windowOrigin},
-			},
-			Body: []byte(err.Error()),
+			Status:  500,
+			Headers: hdrs,
+			Body:    []byte(err.Error()),
 		}
 	}
 	return resp
@@ -70,7 +80,13 @@ func getTauriResponseErr(
 	var resp Response
 	resp.Status = 200
 	for _, h := range provider.ConfiguredSecurityHeaders() {
+		if err := validateHeaderValue(h.Value); err != nil {
+			return Response{}, err
+		}
 		resp.AddHeader(h.Name, h.Value)
+	}
+	if err := validateHeaderValue(windowOrigin); err != nil {
+		return Response{}, err
 	}
 	resp.AddHeader("Access-Control-Allow-Origin", windowOrigin)
 
@@ -78,8 +94,14 @@ func getTauriResponseErr(
 	if err != nil {
 		return Response{}, err
 	}
+	if err := validateHeaderValue(asset.MimeType); err != nil {
+		return Response{}, err
+	}
 	resp.AddHeader("content-type", asset.MimeType)
 	if asset.CSPHeader != nil {
+		if err := validateHeaderValue(*asset.CSPHeader); err != nil {
+			return Response{}, err
+		}
 		resp.AddHeader("Content-Security-Policy", *asset.CSPHeader)
 	}
 	resp.Body = asset.Bytes

@@ -6,7 +6,14 @@
 
 package protocol
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
+
+// ErrInvalidHeaderValue mirrors http::Error text when http::response::Builder
+// rejects an invalid header value (e.g. containing CR, LF, NUL, or other CTLs).
+var ErrInvalidHeaderValue = errors.New("failed to parse header value")
 
 // Header represents a single HTTP response header name/value pair in insertion order.
 type Header struct {
@@ -15,6 +22,15 @@ type Header struct {
 }
 
 // Request represents the subset of http::Request<Vec<u8>> inspected by Tauri protocol handlers.
+//
+// Caller contract:
+//   - Path MUST remain percent-encoded (matching http::Uri::path). Do NOT pass a
+//     pre-decoded value such as net/url.URL.Path, or GetAssetResponse will decode
+//     it twice (turning "%252e%252e" into ".." before AssetScope sees it).
+//   - URI MUST use http::Uri::to_string() form (including the trailing "/" after a
+//     bare host such as "tauri://localhost/").
+//   - All protocol handlers in this package are synchronous and may perform blocking
+//     file I/O; callers must run them off the UI thread.
 type Request struct {
 	Method  string
 	URI     string
@@ -111,4 +127,39 @@ func Origin(scheme string, useHTTPS bool, isWindowsOrAndroid bool) string {
 		return httpScheme + "://" + scheme + ".localhost"
 	}
 	return scheme + "://localhost"
+}
+
+// isValidHeaderValue mirrors http::HeaderValue::from_str: accepts HTAB (0x09),
+// SP..=~ (0x20..=0x7E), and obs-text (0x80..=0xFF); rejects all other CTLs
+// including CR, LF, NUL, and DEL.
+func isValidHeaderValue(v string) bool {
+	for i := 0; i < len(v); i++ {
+		b := v[i]
+		if b == '\t' || (b >= 0x20 && b != 0x7F) {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// isValidHeaderValueStr mirrors http::HeaderValue::to_str: accepts ONLY HTAB
+// (0x09) and visible ASCII plus space (0x20..=0x7E); rejects CTLs and all
+// non-ASCII bytes (>= 0x80).
+func isValidHeaderValueStr(v string) bool {
+	for i := 0; i < len(v); i++ {
+		b := v[i]
+		if b == '\t' || (b >= 0x20 && b <= 0x7E) {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func validateHeaderValue(v string) error {
+	if !isValidHeaderValue(v) {
+		return ErrInvalidHeaderValue
+	}
+	return nil
 }
