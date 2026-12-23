@@ -7,6 +7,7 @@
 package tauri
 
 import (
+	"os"
 	"slices"
 
 	"github.com/choism4/gouri/internal/port/tauri/event"
@@ -38,12 +39,15 @@ func (m *AppManager) AttachWindow(h *AppHandle, d rt.DetachedWindow, menu *Windo
 
 func (m *AppManager) publishWindow(w *Window) {
 	w.Dispatcher().OnWindowEvent(func(e WindowEvent) {
+		if _, destroyed := e.(rt.WindowEventDestroyed); destroyed {
+			// The run callback has already detached the label. Release the owned
+			// resources after both the event listeners and the window hooks.
+			defer w.table.CloseAll()
+			defer m.listeners.RemoveWindowListeners(w.Label())
+		}
 		_ = m.windowEvent(w, e)
 		for _, f := range m.hooks.windows {
 			f(w, e)
-		}
-		if _, ok := e.(rt.WindowEventDestroyed); ok {
-			m.listeners.RemoveWindowListeners(w.Label())
 		}
 	})
 	m.mu.Lock()
@@ -51,6 +55,9 @@ func (m *AppManager) publishWindow(w *Window) {
 	m.mu.Unlock()
 	_ = w.Dispatcher().RunOnMainThread(func() {
 		for _, p := range m.plugins.snapshot() {
+			if !m.plugins.registered(p) {
+				continue
+			}
 			if p.WindowCreated != nil {
 				p.WindowCreated(w)
 			}
@@ -95,7 +102,7 @@ func (m *AppManager) windowEvent(w *Window, e WindowEvent) error {
 	case rt.WindowEventResumed:
 		name = "resumed"
 	case rt.WindowEventDragDrop:
-		name, data = m.dragPayload(v.Event)
+		name, data = m.dragPayload(v.Event, true)
 		single := true
 		for k, view := range m.Webviews() {
 			if view.Window() == w && k != label {
@@ -112,17 +119,22 @@ func (m *AppManager) windowEvent(w *Window, e WindowEvent) error {
 	return w.EmitFilter("tauri://"+name, data, filter)
 }
 
-func (m *AppManager) dragPayload(e rt.DragDropEvent) (string, any) {
+func (m *AppManager) dragPayload(e rt.DragDropEvent, window bool) (string, any) {
 	switch v := e.(type) {
 	case rt.DragDropEventEnter:
 		return "drag-enter", map[string]any{"paths": v.Paths, "position": v.Position}
 	case rt.DragDropEventOver:
 		return "drag-over", map[string]any{"position": v.Position}
 	case rt.DragDropEventDrop:
-		if allow := m.context.AllowDrop; allow != nil {
-			for _, path := range v.Paths {
-				allow(path)
+		for _, path := range v.Paths {
+			allow := m.context.AllowDrop
+			if allow == nil {
+				panic(MissingSliceError{"scope drop handler"})
 			}
+			// Rust Path::is_file follows links and returns false on a stat error.
+			info, err := os.Stat(path)
+			dir := err != nil || !info.Mode().IsRegular()
+			allow(path, dir, dir && window)
 		}
 		return "drag-drop", map[string]any{"paths": v.Paths, "position": v.Position}
 	default:
