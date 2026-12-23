@@ -6,8 +6,10 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -403,7 +405,7 @@ func TestNestedChangeIsBusy(t *testing.T) {
 	equal(t, "text", text, "item")
 }
 
-// A click on a check item that is being changed does nothing. Upstream panics.
+// Departure: a click on a check item that is being changed does nothing and is logged. Upstream panics.
 func TestClickOnABusyCheckItem(t *testing.T) {
 	s := newFakeSys(t)
 	b := s.backend()
@@ -416,7 +418,13 @@ func TestClickOnABusyCheckItem(t *testing.T) {
 		s.during = nil
 		s.click(w, Hpopupmenu(menu), 0)
 	}
+	var log strings.Builder
+	defaultLog := slog.Default()
+	defer slog.SetDefault(defaultLog)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
 	must(t, check.SetText("new"))
+	slog.SetDefault(defaultLog)
+	equal(t, "logged", strings.Contains(log.String(), "a check item was clicked while it was being changed"), true)
 	equalList(t, "events", events())
 	equal(t, "IsChecked", check.IsChecked(), false)
 
@@ -690,6 +698,84 @@ func TestTagThatCannotBeRead(t *testing.T) {
 	equal(t, "the submenu is alive", n.hmenu.alive(), true)
 	closeEach(still, next, sub, item, other)
 	checkNothingLeft(t, s)
+}
+
+// The row of a menu that is left out would keep the old bitmap, which is deleted. So SetNativeIcon changes
+// nothing if Windows does not tell the tag of one of the menus. DeleteObject of the fake Windows fails the
+// test for a bitmap that a row still has.
+func TestIconOfAMenuThatCannotBeChecked(t *testing.T) {
+	s := newFakeSys(t)
+	b := s.backend()
+	w := s.newWindow()
+	icon := func(kind muda.NativeIcon) *muda.NativeIconValue { return ptr(muda.NativeIconFromKind(kind)) }
+	item := muda.NewIconMenuItemWithNativeIcon(b, "item", true, icon(muda.NativeIconFolder), nil)
+	menu, second := newMenuOf(b, item), newMenuOf(b, item)
+	must(t, InitForHwnd(menu, w.number))
+	i := platformItemOf(menu, 0)
+	bitmaps := func() (all []HBITMAP) {
+		for _, parent := range i.parents {
+			all = append(all, s.objects[parent.menu.handle].rows[0].bitmap)
+		}
+		return all
+	}
+	old := bitmaps()
+	equal(t, "menus", len(old), 4)
+	for n := 1; n <= len(old); n++ {
+		s.take()
+		s.refuseInfoAt = n
+		equal(t, fmt.Sprintf("SetNativeIcon with call %d refused", n), item.SetNativeIcon(icon(muda.NativeIconUser)), ErrMenuNotChecked)
+		s.expect()
+		equal(t, "the rows keep their bitmap", slices.Equal(bitmaps(), old), true)
+		equal(t, "the item keeps its bitmap", i.hbitmap.get(), old[0])
+	}
+	s.refuseInfoAt = len(old) + 1 // nothing is asked a second time
+	must(t, item.SetNativeIcon(icon(muda.NativeIconUser)))
+	for _, bitmap := range bitmaps() {
+		equal(t, "new bitmap", bitmap == i.hbitmap.get() && bitmap != old[0], true)
+	}
+	s.refuseInfoAt = 0
+	closeEach(menu, second, item)
+	checkNothingLeft(t, s)
+}
+
+// A row that could not be removed keeps its bitmap, also when the item gets another icon or is closed.
+func TestIconOfARowThatStays(t *testing.T) {
+	for _, in := range []string{"menu", "submenu"} {
+		for n := 1; n <= 2; n++ {
+			s := newFakeSys(t)
+			b := s.backend()
+			w := s.newWindow()
+			item := muda.NewIconMenuItemWithNativeIcon(b, "item", true, ptr(muda.NativeIconFromKind(muda.NativeIconFolder)), nil)
+			sub := newSub(b, "sub")
+			menu, other := newMenuOf(b, sub), newMenuOf(b)
+			remove := func() error { return menu.Remove(item) }
+			if in == "menu" {
+				must(t, menu.Append(item))
+			} else {
+				must(t, sub.Append(item))
+				remove = func() error { return sub.Remove(item) }
+			}
+			must(t, InitForHwnd(menu, w.number))
+			s.refuseInfoAt = n
+			must(t, remove())
+			s.refuseInfoAt = 0
+			must(t, other.Append(item))
+			must(t, item.SetNativeIcon(ptr(muda.NativeIconFromKind(muda.NativeIconUser))))
+			closeEach(other, item)
+			left := 0
+			for _, o := range s.objects {
+				for _, row := range o.rows {
+					if row.bitmap != 0 {
+						left++
+						equal(t, "bitmap deleted", s.objects[row.bitmap].dead, false)
+					}
+				}
+			}
+			equal(t, "rows left with a bitmap", left, 1)
+			closeEach(menu, sub)
+			checkNothingLeft(t, s)
+		}
+	}
 }
 
 // Quirk: the menu is shown, but its items do nothing. The window is not watched for nothing.

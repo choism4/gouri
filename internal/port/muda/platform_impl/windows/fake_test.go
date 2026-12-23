@@ -56,6 +56,8 @@ type fakeSys struct {
 	skipTags     int // before refuseTags counts
 	refuseInfo   bool
 	refuseInfoOf HMENU
+	// refuseInfoAt refuses the call with that number, from 1, and only that one.
+	refuseInfoAt int
 	// refuseSubclass is for the subclass with the menu, not for the one that watches.
 	refuseSubclass bool
 	stockIcons     map[int32]bool
@@ -601,7 +603,8 @@ func (s *fakeSys) GetMenuInfo(menu HMENU, info *MENUINFO) bool {
 	if info.CbSize != uint32(unsafe.Sizeof(*info)) || info.FMask != MIM_MENUDATA {
 		s.t.Errorf("GetMenuInfo with %+v", info)
 	}
-	if !s.IsMenu(menu) || s.refuseInfo || s.refuseInfoOf == menu {
+	s.refuseInfoAt--
+	if !s.IsMenu(menu) || s.refuseInfo || s.refuseInfoOf == menu || s.refuseInfoAt == 0 {
 		return false
 	}
 	info.DwMenuData = s.objects[menu].tag
