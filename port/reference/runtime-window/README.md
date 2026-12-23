@@ -1,7 +1,7 @@
 # What tauri-runtime-wry does with real windows
 
 The same steps twice: `probe/` with the unmodified tauri-runtime-wry 2.12.5, and `run.go` with its translation
-in `internal/port/tauriruntimewry`. Both open real windows with pages of a custom scheme, and write what they
+in `internal/port/tauriruntimewry`. Both open real windows and write what they
 saw to a trace. `compare` then says whether each run of Gouri equals one whole run of Tauri.
 
 | File | Content |
@@ -12,7 +12,7 @@ saw to a trace. `compare` then says whether each run of Gouri equals one whole r
 | `trace.go` | the trace, and the comparison |
 | `require.go`, `require_macos.go` | what a trace has to contain before it is compared |
 
-The steps are: one window with a page; setters and getters called from another thread; tasks for the main
+On Windows and macOS the steps are one window with a page; setters and getters called from another thread; tasks for the main
 thread, one of them given from inside another; scripts with and without an answer; a forbidden and an allowed
 navigation; a second window, made on the main thread; a child web view that follows the size of its window,
 moves to the other window and is closed; a close that the application refuses, and one that it does not; a
@@ -32,6 +32,8 @@ the places of the content, the page and the three buttons.
 programs refuse to start without `GOURI_GUI_TESTS=1`. In this folder:
 
 ```
+export CARGO_TARGET_DIR="$PWD/probe/target"
+echo "$CARGO_TARGET_DIR"
 cargo build --locked --manifest-path probe/Cargo.toml
 go build -o runtime-window .
 mkdir tauri gouri
@@ -80,4 +82,22 @@ does not show that.
   ITaskbarList4 has no getter for the displayed state. The step also queries both WM_GETICON slots,
   replaces the small icon and reads a client pixel after resizing a transparent window without a web view.
   The probe pins softbuffer 0.4.6 from the tauri-runtime-wry 2.12.5 lock file.
-* Linux and mobile systems.
+* Mobile systems.
+
+## GTK windows on Linux
+
+The Linux workflow builds the same probe against the locked crates and runs
+each side three times under Xvfb with an isolated session bus. Use the
+workflow on GitHub Actions. The display tests are opt-in and open windows.
+
+Both sides use the same GTK application ID and start without a webview on Linux. They check the default box, sensitivity and centering. They run the shared launch,
+setters, main-thread tasks, second window, refused and accepted close,
+close from a main-thread callback, late hidden window and exit steps.
+The runtime turns the initial event into Ready. All six recordings must
+reach Exit with code 7 without a timeout. The comparison retains the
+ordering of the host events and uses the nearest of the three upstream
+recordings for each Go run. The artifact includes all six traces and stderr.
+
+This checks X11 without a window manager. It cannot establish Wayland
+behaviour, desktop shell badge display, physical touch input, mixed DPI
+or WebKitGTK parity. The webview steps await the WebKitGTK backend.

@@ -20,7 +20,7 @@ const fakePackage = "internal/port/tauriruntimewry"
 // file. They declare what a system has to do and open nothing.
 var harmless = []string{
 	"internal/guitest",
-	"internal/port/dpi", "internal/port/http", "internal/port/tao", "internal/port/tauriruntime",
+	"internal/port/dpi", "internal/port/http", "internal/port/serdejson", "internal/port/tao", "internal/port/tauriruntime",
 	"internal/port/tauriruntime/runtimetest", "internal/port/tauriutils", "internal/port/url",
 	"internal/port/wry",
 	// These two are below windowPackages. TestHarmlessBelowWindows checks that they are plain Go.
