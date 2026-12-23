@@ -40,7 +40,7 @@ func AVDList(runner util.Runner, env *Env) ([]Emulator, error) {
 		Env:     env.ExplicitEnv(),
 	}
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-	out, err := runner.Run(cmd)
+	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return nil, &AVDListError{Command: cmdStr, Err: err}
 	}

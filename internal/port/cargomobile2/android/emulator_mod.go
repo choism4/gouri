@@ -49,21 +49,22 @@ func (e Emulator) command(env *Env, extraArgs []string, detach bool) util.Comman
 	args = append(args, "-avd", e.name, "-restart-when-stalled")
 	args = append(args, extraArgs...)
 	return util.Command{
-		Program: util.PrefixPathForOS(env.AndroidHome(), "emulator/emulator", env.goos),
-		Args:    args,
-		Env:     env.ExplicitEnv(),
-		Detach:  detach,
+		Program:      util.PrefixPathForOS(env.AndroidHome(), "emulator/emulator", env.goos),
+		Args:         args,
+		Env:          env.ExplicitEnv(),
+		Detach:       detach,
+		InheritStdio: !detach,
 	}
 }
 
 // Start mirrors Emulator::start using runner.
 func (e Emulator) Start(runner util.Runner, env *Env) (util.CommandOutput, error) {
-	return runner.Run(e.command(env, nil, false))
+	return util.RunCommand(runner, e.command(env, nil, false))
 }
 
 // StartDetached mirrors Emulator::start_detached using runner.
 func (e Emulator) StartDetached(runner util.Runner, env *Env) error {
-	_, err := runner.Run(e.command(env, nil, true))
+	_, err := util.RunCommand(runner, e.command(env, nil, true))
 	return err
 }
 
@@ -73,6 +74,6 @@ func (e Emulator) StartDetachedWithOptions(runner util.Runner, env *Env, opts St
 	if opts.fullBoot {
 		extra = append(extra, "-no-snapshot-load")
 	}
-	_, err := runner.Run(e.command(env, extra, true))
+	_, err := util.RunCommand(runner, e.command(env, extra, true))
 	return err
 }

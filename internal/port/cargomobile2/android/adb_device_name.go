@@ -85,7 +85,7 @@ func DeviceName(runner util.Runner, env *Env, serialNo string, consoleFn Emulato
 	if strings.HasPrefix(serialNo, "emulator") {
 		cmd := ADBCommand(env, "-s", serialNo, "emu", "avd", "name")
 		cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-		out, err := runner.Run(cmd)
+		out, err := runAllowExit(runner, cmd)
 		if err != nil {
 			return "", &DeviceNameError{Kind: DeviceNameErrCommandFailed, Command: cmdStr, Err: err}
 		}
@@ -114,7 +114,7 @@ func DeviceName(runner util.Runner, env *Env, serialNo string, consoleFn Emulato
 
 	cmd := ADBCommand(env, "-s", serialNo, "shell", "dumpsys", "bluetooth_manager")
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-	out, err := runner.Run(cmd)
+	out, err := runAllowExit(runner, cmd)
 	if err != nil {
 		return "", &DeviceNameError{Kind: DeviceNameErrCommandFailed, Command: cmdStr, Err: err}
 	}

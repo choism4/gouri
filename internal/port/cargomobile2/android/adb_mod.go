@@ -6,6 +6,7 @@
 package android
 
 import (
+	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -54,6 +55,20 @@ func (e *RunCheckedError) ReportWithMsg(msg string) util.Report {
 type invalidUTF8Error struct{}
 
 func (invalidUTF8Error) Error() string { return "invalid utf-8 sequence" }
+
+// runAllowExit runs cmd through util.RunCommand and unwraps *util.ExitError so
+// adb callers can inspect non-zero stdout/stderr (e.g. checkAuthorized, pidof, bootanim).
+func runAllowExit(runner util.Runner, cmd util.Command) (util.CommandOutput, error) {
+	out, err := util.RunCommand(runner, cmd)
+	if err != nil {
+		var exitErr *util.ExitError
+		if errors.As(err, &exitErr) {
+			return exitErr.Output, nil
+		}
+		return out, err
+	}
+	return out, nil
+}
 
 // checkAuthorized mirrors cargo_mobile2::android::adb::check_authorized.
 func checkAuthorized(out util.CommandOutput) (string, error) {

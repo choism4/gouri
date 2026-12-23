@@ -107,7 +107,7 @@ func ParseDeviceLines(rawList string) []ParseDeviceLine {
 func DeviceList(runner util.Runner, env *Env, consoleFn EmulatorConsoleFn) ([]Device, error) {
 	cmd := ADBCommand(env, "devices")
 	cmdStr := cmd.Program + " devices"
-	out, err := runner.Run(cmd)
+	out, err := runAllowExit(runner, cmd)
 	if err != nil {
 		return nil, &DeviceListError{Kind: DeviceListErrCommandFailed, Command: cmdStr, Err: err}
 	}

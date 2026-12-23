@@ -51,7 +51,7 @@ func (e *GetPropError) Report() util.Report {
 func GetProp(runner util.Runner, env *Env, serialNo, prop string) (string, error) {
 	cmd := ADBCommand(env, "-s", serialNo, "shell", "getprop", prop)
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-	out, err := runner.Run(cmd)
+	out, err := runAllowExit(runner, cmd)
 	if err != nil {
 		return "", &GetPropError{Kind: GetPropErrCommandFailed, Command: cmdStr, Err: err}
 	}

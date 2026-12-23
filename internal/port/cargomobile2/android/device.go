@@ -281,7 +281,7 @@ func (d Device) WaitDeviceBoot(runner util.Runner, env *Env, sleepFn func(time.D
 		sleepFn = time.Sleep
 	}
 	for {
-		out, err := runner.Run(d.adb(env, "shell", "getprop", "init.svc.bootanim"))
+		out, err := runAllowExit(runner, d.adb(env, "shell", "getprop", "init.svc.bootanim"))
 		if err != nil {
 			break
 		}
@@ -296,8 +296,9 @@ func (d Device) WaitDeviceBoot(runner util.Runner, env *Env, sleepFn func(time.D
 func (d Device) InstallAPK(runner util.Runner, cfg *Config, env *Env, profile cm.Profile, goos string) error {
 	apkPath := latestModified(APKsPaths(cfg, profile, d.target.Arch, goos))
 	cmd := d.adb(env, "install", "-r", apkPath)
+	cmd.InheritStdio = true
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-	out, err := runner.Run(cmd)
+	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return &ApkInstallError{Kind: ApkInstallErrInstallFailed, Command: cmdStr, Err: err}
 	}
@@ -314,7 +315,8 @@ func (d Device) BuildAPKsFromAAB(runner util.Runner, cfg *Config, profile cm.Pro
 	aabPath := AABPath(cfg, profile, flavor, goos)
 	cmd := BundletoolCommandForOS(toolsDir, goos)
 	cmd.Args = append(cmd.Args, BuildAPKsFromAABArgs(aabPath, allApksPath)...)
-	out, err := runner.Run(cmd)
+	cmd.InheritStdio = true
+	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return &ApksBuildError{Err: err}
 	}
@@ -329,8 +331,9 @@ func (d Device) InstallAPKFromAAB(runner util.Runner, cfg *Config, profile cm.Pr
 	apksPath := latestModified(AllAPKsPaths(cfg, profile, d.target.Arch, goos))
 	cmd := BundletoolCommandForOS(toolsDir, goos)
 	cmd.Args = append(cmd.Args, "install-apks", "--apks="+apksPath)
+	cmd.InheritStdio = true
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-	out, err := runner.Run(cmd)
+	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return &ApkInstallError{Kind: ApkInstallErrInstallFromAABFailed, Command: cmdStr, Err: err}
 	}
@@ -343,7 +346,8 @@ func (d Device) InstallAPKFromAAB(runner util.Runner, cfg *Config, profile cm.Pr
 // WakeScreen mirrors Device::wake_screen using runner.
 func (d Device) WakeScreen(runner util.Runner, env *Env) error {
 	cmd := d.adb(env, "shell", "input", "keyevent", "KEYCODE_WAKEUP")
-	out, err := runner.Run(cmd)
+	cmd.InheritStdio = true
+	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return err
 	}
@@ -401,8 +405,9 @@ func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env 
 	appID := ResolveApplicationID(cfg.App().Identifier(), opts.ApplicationIDSuffix)
 	activity := ResolveActivityName(appID, opts.Activity)
 	startCmd := d.adb(env, "shell", "am", "start", "-n", activity)
+	startCmd.InheritStdio = true
 	startCmdStr := fmt.Sprintf("%s %v", startCmd.Program, startCmd.Args)
-	if _, err := runner.Run(startCmd); err != nil {
+	if _, err := util.RunCommand(runner, startCmd); err != nil {
 		return util.CommandOutput{}, &RunError{Kind: RunErrCommandFailed, Command: startCmdStr, Err: err}
 	}
 
@@ -413,7 +418,7 @@ func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env 
 	for {
 		pidCmd := ADBCommand(env, "shell", "pidof", "-s", appID)
 		pidCmdStr := fmt.Sprintf("%s %v", pidCmd.Program, pidCmd.Args)
-		out, err := runner.Run(pidCmd)
+		out, err := runAllowExit(runner, pidCmd)
 		if err != nil {
 			return util.CommandOutput{}, &RunError{Kind: RunErrCommandFailed, Command: pidCmdStr, Err: err}
 		}
@@ -425,8 +430,9 @@ func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env 
 	}
 
 	logcatCmd := ADBCommand(env, LogcatArgs(filter, pid, cfg.LogcatFilterSpecs())...)
+	logcatCmd.InheritStdio = true
 	logcatCmdStr := fmt.Sprintf("%s %v", logcatCmd.Program, logcatCmd.Args)
-	out, err := runner.Run(logcatCmd)
+	out, err := util.RunCommand(runner, logcatCmd)
 	if err != nil {
 		return util.CommandOutput{}, &RunError{Kind: RunErrCommandFailed, Command: logcatCmdStr, Err: err}
 	}
@@ -459,13 +465,13 @@ func (d Device) Stacktrace(runner util.Runner, cfg *Config, env *Env, out io.Wri
 	if err != nil {
 		return err
 	}
-	if _, err := runner.Run(logcatCmd); err != nil {
+	if _, err := util.RunCommand(runner, logcatCmd); err != nil {
 		return &StacktraceError{
 			Command: fmt.Sprintf("%s %v | %s", logcatCmd.Program, logcatCmd.Args, stackCmd.Program),
 			Err:     err,
 		}
 	}
-	if res, err := runner.Run(stackCmd); err != nil || res.ExitCode != 0 {
+	if _, err := util.RunCommand(runner, stackCmd); err != nil {
 		if out != nil {
 			fmt.Fprintln(out, "  -- no stacktrace --")
 		}
