@@ -321,7 +321,7 @@ func scenario(line string) error {
 		if err := take(w, verb, arg); err != nil {
 			return err
 		}
-		if verb == "fullscreen" || strings.Contains(arg, "fullscreen") {
+		if verb == "fullscreen" || strings.Contains(arg, "fullscreen") || strings.HasPrefix(name, "minimize") {
 			time.Sleep(settleFullscreen)
 		} else {
 			time.Sleep(settle)
