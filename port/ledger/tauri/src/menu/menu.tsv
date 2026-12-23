@@ -26,4 +26,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 376	macos,windows,linux	method	Menu::get	8984eef53b9c	translated	unit		internal/port/tauri/menu_menu.go#menuList.Get	Internal only. Pending independent review and runtime integration.
 392	macos,windows,linux	method	Menu::items	56ccf7595df8	translated	unit		internal/port/tauri/menu_menu.go#menuList.Items	Internal only. Pending independent review and runtime integration.
 399	macos,windows,linux	method	Menu::set_as_app_menu	29f45ccea4ca	translated	unit		internal/port/tauri/menu_menu.go#Menu.SetAsAppMenu	Internal only. Pending independent review and runtime integration.
-406	macos,windows,linux	method	Menu::set_as_window_menu	f6db7e476618	translated	unit		internal/port/tauri/menu_menu.go#Menu.SetAsWindowMenu	Needs src/window/mod.rs, which is another slice; until then it returns MissingSliceError. Internal only. Pending independent review and runtime integration.
+406	macos,windows,linux	method	Menu::set_as_window_menu	f6db7e476618	translated	unit		internal/port/tauri/menu_menu.go#Menu.SetAsWindowMenu	Internal only. Pending independent review and runtime integration.

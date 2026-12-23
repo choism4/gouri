@@ -18,7 +18,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 668	macos,windows,linux	fn	popup	9947e6df7ca8	translated	unit		internal/port/tauri/menu_plugin.go#menuCommands@popup	Internal only. Pending independent review and runtime integration.
 699	macos,windows,linux	fn	create_default	6aa38096a3d6	translated	unit		internal/port/tauri/menu_plugin.go#menuCommands@create_default	Internal only. Pending independent review and runtime integration.
 711	macos,windows,linux	fn	set_as_app_menu	30c19562f90f	translated	unit		internal/port/tauri/menu_plugin.go#menuCommands@set_as_app_menu	Internal only. Pending independent review and runtime integration.
-726	macos,windows,linux	fn	set_as_window_menu	c7baeb04372f	translated	unit		internal/port/tauri/menu_plugin.go#menuCommands@set_as_window_menu	Needs src/window/mod.rs, which is another slice; until then it returns MissingSliceError. Internal only. Pending independent review and runtime integration.
+726	macos,windows,linux	fn	set_as_window_menu	c7baeb04372f	translated	unit		internal/port/tauri/menu_plugin.go#menuCommands@set_as_window_menu	Internal only. Pending independent review and runtime integration.
 749	macos,windows,linux	fn	text	6f059015cf4b	translated	unit		internal/port/tauri/menu_plugin.go#menuCommands@text	Internal only. Pending independent review and runtime integration.
 755	macos,windows,linux	fn	set_text	e02e56dba933	translated	unit		internal/port/tauri/menu_plugin.go#menuCommands@set_text	Internal only. Pending independent review and runtime integration.
 766	macos,windows,linux	fn	is_enabled	bd12c2a2e9d3	translated	unit		internal/port/tauri/menu_plugin.go#menuCommands@is_enabled	Internal only. Pending independent review and runtime integration.
