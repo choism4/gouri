@@ -8,3 +8,4 @@
 *.js text eol=lf
 *.ts text eol=lf
 *.rb text eol=lf
+internal/port/wry/src/android/kotlin/** -text
