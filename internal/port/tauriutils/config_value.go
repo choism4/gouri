@@ -15,20 +15,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	porturl "github.com/choism4/gouri/internal/port/url"
 )
 
-// rawKV preserves source order and duplicate object keys for typed serde
-// deserialization (which rejects duplicate struct fields while serde_json::Value
-// keeps the last occurrence).
-type rawKV struct {
-	Key string
-	Val any
-}
-
-type rawObject struct {
-	pairs []rawKV
-}
+type rawObject = serdejson.Object
+type rawKV = serdejson.Pair
 
 // json5Float marks a floating-point literal produced by json5 0.4.1 so typed
 // integer deserializers can perform Rust's saturating `f64 as T` cast
@@ -38,8 +30,8 @@ type json5Float float64
 func rawToGenericValue(v any) any {
 	switch x := v.(type) {
 	case *rawObject:
-		m := make(map[string]any, len(x.pairs))
-		for _, kv := range x.pairs {
+		m := make(map[string]any, len(x.Pairs))
+		for _, kv := range x.Pairs {
 			m[kv.Key] = rawToGenericValue(kv.Val)
 		}
 		return m
@@ -74,7 +66,7 @@ func asRawObject(v any) (*rawObject, bool) {
 		for i, k := range keys {
 			pairs[i] = rawKV{Key: k, Val: m[k]}
 		}
-		return &rawObject{pairs: pairs}, true
+		return &rawObject{Pairs: pairs}, true
 	}
 	return nil, false
 }
@@ -326,8 +318,8 @@ func serdeExpectStringMap(v any) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]string, len(obj.pairs))
-	for _, kv := range obj.pairs {
+	out := make(map[string]string, len(obj.Pairs))
+	for _, kv := range obj.Pairs {
 		s, err := serdeExpectString(kv.Val)
 		if err != nil {
 			return nil, err
@@ -337,49 +329,11 @@ func serdeExpectStringMap(v any) (map[string]string, error) {
 	return out, nil
 }
 
-// takeTag extracts a single tag field (e.g. "type" or "use") from an internally
-// tagged enum object, rejecting duplicate occurrences of the tag key.
 func takeTag(obj *rawObject, tagKey string) (any, *rawObject, bool, error) {
-	var val any
-	found := false
-	rest := &rawObject{pairs: make([]rawKV, 0, len(obj.pairs))}
-	for _, kv := range obj.pairs {
-		if kv.Key == tagKey {
-			if found {
-				return nil, nil, false, fmt.Errorf("duplicate field `%s`", tagKey)
-			}
-			val = kv.Val
-			found = true
-			continue
-		}
-		rest.pairs = append(rest.pairs, kv)
-	}
-	return val, rest, found, nil
+	return serdejson.TakeTag(obj, tagKey)
 }
-
-// serdeMatchFields validates object keys against canonical names and aliases,
-// rejects unknown fields when denyUnknown is true, and rejects duplicate keys
-// mapping to the same canonical field (matching serde's derived Deserialize).
-func serdeMatchFields(obj *rawObject, canonicalByKey map[string]string, expectedList string, denyUnknown bool) (map[string]any, error) {
-	out := make(map[string]any, len(obj.pairs))
-	for _, kv := range obj.pairs {
-		k := kv.Key
-		canon, ok := canonicalByKey[k]
-		if !ok {
-			if denyUnknown {
-				if expectedList == "" {
-					return nil, fmt.Errorf("unknown field `%s`, there are no fields", k)
-				}
-				return nil, fmt.Errorf("unknown field `%s`, expected one of %s", k, expectedList)
-			}
-			continue
-		}
-		if _, dup := out[canon]; dup {
-			return nil, fmt.Errorf("duplicate field `%s`", canon)
-		}
-		out[canon] = kv.Val
-	}
-	return out, nil
+func serdeMatchFields(obj *rawObject, names map[string]string, expected string, denyUnknown bool) (map[string]any, error) {
+	return serdejson.MatchFields(obj, names, expected, denyUnknown)
 }
 
 func serdeMissingField(name string) error {

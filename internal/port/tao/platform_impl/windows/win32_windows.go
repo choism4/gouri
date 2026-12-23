@@ -101,12 +101,9 @@ var (
 // of LazyProc.Call, which keeps them alive and in place for the call.
 type user32 struct{}
 
-func boolArg(b bool) uintptr {
-	if b {
-		return 1
-	}
-	return 0
-}
+// isTrue is BOOL::as_bool of the result of a call. A BOOL has 32 bits; what the rest of
+// the register holds is not defined.
+func isTrue(r uintptr) bool { return int32(r) != 0 }
 
 func (user32) ChangeDisplaySettingsEx(deviceName []uint16, mode *DEVMODEW, flags uint32) int32 {
 	var name *uint16
@@ -120,12 +117,12 @@ func (user32) ChangeDisplaySettingsEx(deviceName []uint16, mode *DEVMODEW, flags
 
 func (user32) ClientToScreen(hwnd HWND, p POINT) (POINT, bool) {
 	r, _, _ := procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&p)))
-	return p, r != 0
+	return p, isTrue(r)
 }
 
 func (user32) ClipCursor(rect *RECT) bool {
 	r, _, _ := procClipCursor.Call(uintptr(unsafe.Pointer(rect)))
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) EnableMenuItem(menu uintptr, item, flags uint32) {
@@ -144,18 +141,18 @@ func (user32) GetForegroundWindow() HWND {
 
 func (user32) GetClientRect(hwnd HWND) (rect RECT, ok bool) {
 	r, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rect)))
-	return rect, r != 0
+	return rect, isTrue(r)
 }
 
 func (user32) GetClipCursor() (rect RECT, ok bool) {
 	r, _, _ := procGetClipCursor.Call(uintptr(unsafe.Pointer(&rect)))
-	return rect, r != 0
+	return rect, isTrue(r)
 }
 
 func (user32) GetMonitorInfo(monitor MonitorHandle) (MONITORINFOEXW, bool) {
 	info := MONITORINFOEXW{CbSize: uint32(unsafe.Sizeof(MONITORINFOEXW{}))}
 	r, _, _ := procGetMonitorInfoW.Call(uintptr(monitor), uintptr(unsafe.Pointer(&info)))
-	return info, r != 0
+	return info, isTrue(r)
 }
 
 func (user32) GetSystemMenu(hwnd HWND) uintptr {
@@ -174,19 +171,19 @@ func (user32) GetWindowPlacement(hwnd HWND) (WINDOWPLACEMENT, bool) {
 	// again (port/reference/windows-window, scenario "placement"): no difference.
 	p := WINDOWPLACEMENT{Length: uint32(unsafe.Sizeof(WINDOWPLACEMENT{}))}
 	r, _, _ := procGetWindowPlacement.Call(hwnd, uintptr(unsafe.Pointer(&p)))
-	return p, r != 0
+	return p, isTrue(r)
 }
 
 func (user32) GetWindowRect(hwnd HWND) (rect RECT, ok bool) {
 	r, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rect)))
-	return rect, r != 0
+	return rect, isTrue(r)
 }
 
 func (user32) InvalidateRgn(hwnd HWND) { _, _, _ = procInvalidateRgn.Call(hwnd, 0, 0) }
 
 func (user32) IsIconic(hwnd HWND) bool {
 	r, _, _ := procIsIconic.Call(hwnd)
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) MonitorFromRect(rect RECT, flags uint32) MonitorHandle {
@@ -293,7 +290,7 @@ func (user32) SetProcessDpiAwarenessContext(context uintptr) (bool, bool) {
 		return false, false
 	}
 	r, _, _ := procSetProcessDpiAwarenessContext.Call(context)
-	return r != 0, true
+	return isTrue(r), true
 }
 
 func (user32) SetProcessDpiAwareness(value int32) (int32, bool) {
@@ -309,7 +306,7 @@ func (user32) SetProcessDPIAware() (bool, bool) {
 		return false, false
 	}
 	r, _, _ := procSetProcessDPIAware.Call()
-	return r != 0, true
+	return isTrue(r), true
 }
 
 func (user32) EnableNonClientDpiScaling(hwnd HWND) (bool, bool) {
@@ -317,7 +314,7 @@ func (user32) EnableNonClientDpiScaling(hwnd HWND) (bool, bool) {
 		return false, false
 	}
 	r, _, _ := procEnableNonClientDpiScaling.Call(hwnd)
-	return r != 0, true
+	return isTrue(r), true
 }
 
 func (user32) HasGetDpiForMonitor() bool {
@@ -346,7 +343,7 @@ func (user32) IsProcessDPIAware() bool {
 		return false
 	}
 	r, _, _ := procIsProcessDPIAware.Call()
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) GetDC(hwnd HWND) HDC {
@@ -378,12 +375,12 @@ func (user32) HasAdjustWindowRectExForDPI() bool {
 
 func (user32) AdjustWindowRectExForDPI(rect RECT, style uint32, hasMenu bool, exStyle uint32, dpi uint32) (RECT, bool) {
 	r, _, _ := procAdjustWindowRectExForDpi.Call(uintptr(unsafe.Pointer(&rect)), uintptr(style), boolArg(hasMenu), uintptr(exStyle), uintptr(dpi))
-	return rect, r != 0
+	return rect, isTrue(r)
 }
 
 func (user32) AdjustWindowRectEx(rect RECT, style uint32, hasMenu bool, exStyle uint32) (RECT, error) {
 	r, _, err := procAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&rect)), uintptr(style), boolArg(hasMenu), uintptr(exStyle))
-	if r == 0 {
+	if !isTrue(r) {
 		return rect, err
 	}
 	return rect, nil
@@ -396,7 +393,7 @@ func (user32) GetWindowsBuildVersion() uint32 {
 	var info OSVERSIONINFOEXW
 	info.DwOSVersionInfoSize = uint32(unsafe.Sizeof(info))
 	r, _, _ := procRtlGetVersion.Call(uintptr(unsafe.Pointer(&info)))
-	if r != 0 {
+	if int32(r) != 0 { // an NTSTATUS
 		return 0
 	}
 	return info.DwBuildNumber
@@ -425,7 +422,7 @@ func (user32) EnumDisplaySettingsEx(deviceName []uint16, modeNum uint32, flags u
 	mode.DmSize = uint16(unsafe.Sizeof(mode))
 	r, _, _ := procEnumDisplaySettingsExW.Call(uintptr(unsafe.Pointer(name)), uintptr(modeNum), uintptr(unsafe.Pointer(&mode)), uintptr(flags))
 	runtime.KeepAlive(deviceName)
-	return mode, r != 0
+	return mode, isTrue(r)
 }
 
 func (user32) GetWindowLong(hwnd HWND, index int32) uint32 {
@@ -440,7 +437,7 @@ func (user32) GetMenu(hwnd HWND) HMENU {
 
 func (user32) IsWindowVisible(hwnd HWND) bool {
 	r, _, _ := procIsWindowVisible.Call(hwnd)
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) GetWindowTextLength(hwnd HWND) int32 {
@@ -464,27 +461,27 @@ func (user32) SetWindowText(hwnd HWND, text []uint16) bool {
 	}
 	r, _, _ := procSetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(p)))
 	runtime.KeepAlive(text)
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) RedrawWindow(hwnd HWND, flags uint32) bool {
 	r, _, _ := procRedrawWindow.Call(hwnd, 0, 0, uintptr(flags))
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) InvalidateRect(hwnd HWND, erase bool) bool {
 	r, _, _ := procInvalidateRect.Call(hwnd, 0, boolArg(erase))
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) UpdateWindow(hwnd HWND) bool {
 	r, _, _ := procUpdateWindow.Call(hwnd)
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) SetWindowDisplayAffinity(hwnd HWND, affinity uint32) bool {
 	r, _, _ := procSetWindowDisplayAffinity.Call(hwnd, uintptr(affinity))
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) GetInstanceHandle() HINSTANCE {
@@ -500,7 +497,7 @@ func (user32) GetInstanceHandle() HINSTANCE {
 		uintptr(unsafe.Pointer(&user32DLL)),
 		uintptr(unsafe.Pointer(&hModule)),
 	)
-	if r == 0 {
+	if !isTrue(r) {
 		// Upstream reads a linker symbol, which cannot fail. The executable is the
 		// right module unless this code is in a DLL.
 		_, _, _ = procGetModuleHandleExW.Call(getModuleHandleExFlagUnchangedRefcount, 0, uintptr(unsafe.Pointer(&hModule)))
@@ -515,7 +512,7 @@ func (user32) RegisterClassEx(class *WNDCLASSEXW, className []uint16) bool {
 	}
 	r, _, _ := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&cls)))
 	runtime.KeepAlive(className)
-	return r != 0
+	return uint16(r) != 0 // an ATOM
 }
 
 func (user32) CreateWindowEx(exStyle uint32, className, windowName []uint16, style uint32, x, y, width, height int32, parent HWND, menu HMENU, instance HINSTANCE, initData *InitData) (HWND, error) {
@@ -558,12 +555,12 @@ func (user32) CreateWindowEx(exStyle uint32, className, windowName []uint16, sty
 
 func (user32) DestroyWindow(hwnd HWND) bool {
 	r, _, _ := procDestroyWindow.Call(hwnd)
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) RegisterTouchWindow(hwnd HWND, flags uint32) bool {
 	r, _, _ := procRegisterTouchWindow.Call(hwnd, uintptr(flags))
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) CreateRectRgn(left, top, right, bottom int32) HRGN {
@@ -573,7 +570,7 @@ func (user32) CreateRectRgn(left, top, right, bottom int32) HRGN {
 
 func (user32) DeleteObject(obj uintptr) bool {
 	r, _, _ := procDeleteObject.Call(obj)
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) DwmEnableBlurBehindWindow(hwnd HWND, bb *DWM_BLURBEHIND) int32 {
@@ -604,7 +601,7 @@ func (user32) DwmEnableBlurBehindWindow(hwnd HWND, bb *DWM_BLURBEHIND) int32 {
 
 func (user32) SetForegroundWindow(hwnd HWND) bool {
 	r, _, _ := procSetForegroundWindow.Call(hwnd)
-	return r != 0
+	return isTrue(r)
 }
 
 func (user32) MapVirtualKey(code, mapType uint32) uint32 {
@@ -623,5 +620,5 @@ func (user32) SendInput(inputs []INPUT) uint32 {
 
 func (user32) PostMessage(hwnd HWND, msg uint32, wParam, lParam uintptr) bool {
 	r, _, _ := procPostMessageW.Call(hwnd, uintptr(msg), wParam, lParam)
-	return r != 0
+	return isTrue(r)
 }
