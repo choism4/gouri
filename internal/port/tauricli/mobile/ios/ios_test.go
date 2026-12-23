@@ -115,7 +115,7 @@ func TestGetConfig(t *testing.T) {
 				IOS: IOSBundleConfig{
 					DevelopmentTeam:      strPtr("CFGTEAM01"),
 					Frameworks:           []string{"AudioToolbox", "CoreBluetooth.framework", "vendor/Demo.xcframework"},
-					MinimumSystemVersion: "16.0",
+					MinimumSystemVersion: strPtr("16.0"),
 				},
 			},
 		},
@@ -167,6 +167,11 @@ func TestGetConfig(t *testing.T) {
 	}
 	if cfg2.IOSVersion() != DefaultMinSystemVersion {
 		t.Fatalf("default IOSVersion = %q, want %q", cfg2.IOSVersion(), DefaultMinSystemVersion)
+	}
+
+	// Explicit empty minimumSystemVersion must fail like upstream instead of defaulting to 15.0.
+	if _, _, err := GetConfig(a, TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{MinimumSystemVersion: strPtr("")}}}, nil, mobile.CliOptions{}, root, GetConfigEnv{}); err == nil || !strings.Contains(err.Error(), `apple.ios-version`) || !strings.Contains(err.Error(), "empty string") {
+		t.Fatalf("empty MinimumSystemVersion = %v, want apple.ios-version empty string error", err)
 	}
 
 	// Config team fallback when env unset; teams lookup leaves team nil for 0, 1, or 2 certs.
@@ -346,16 +351,83 @@ func TestPbxprojAndSynchronizeExportOptions(t *testing.T) {
 	}
 
 	// Full SynchronizeProjectConfig writes settings into both debug & release configs
+	// of ONLY the _iOS configuration list, leaving other lists untouched.
 	root := t.TempDir()
 	a, _ := app.FromRaw(root, app.Raw{Name: "demo", StylizedName: strPtr("Demo"), Identifier: "com.example.test"})
 	cfg, _ := cmapplecfg.FromRaw(a, &cmapplecfg.Raw{DevelopmentTeam: strPtr("TESTTEAM01")})
+	multiListPbx := strings.Replace(samplePbxproj,
+		"/* Begin XCBuildConfiguration section */\n",
+		"/* Begin XCBuildConfiguration section */\n\t\tAA_MAC_DEBUG /* debug */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.example.mac;\n\t\t\t};\n\t\t\tname = debug;\n\t\t};\n",
+		1,
+	)
+	multiListPbx = strings.Replace(multiListPbx,
+		"/* Begin XCConfigurationList section */\n",
+		"/* Begin XCConfigurationList section */\n\t\tAA_MAC_LIST /* Build configuration list for PBXNativeTarget \"demo_macOS\" */ = {\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n\t\t\t\tAA_MAC_DEBUG /* debug */,\n\t\t\t);\n\t\t};\n",
+		1,
+	)
+	// Base team (no projCfg overrides) must sync DEVELOPMENT_TEAM and PRODUCT_BUNDLE_IDENTIFIER.
+	pbxBase := ParsePbxprojBytes("project.pbxproj", []byte(multiListPbx))
+	SynchronizeProjectConfig(cfg, ConfigMetadata{ProductName: strPtr("Demo")}, pbxBase, map[string]any{}, ProjectConfig{}, false)
+	for _, cid := range []string{"DB_DEBUG", "DB_RELEASE"} {
+		bc := pbxBase.XCBuildConfiguration[cid]
+		if v, ok := bc.GetBuildSetting("DEVELOPMENT_TEAM"); !ok || v.Value != `"TESTTEAM01"` {
+			t.Fatalf("%s DEVELOPMENT_TEAM = (%v, %v), want \"TESTTEAM01\"", cid, v, ok)
+		}
+		if v, ok := bc.GetBuildSetting("PRODUCT_BUNDLE_IDENTIFIER"); !ok || v.Value != "com.example.test" {
+			t.Fatalf("%s PRODUCT_BUNDLE_IDENTIFIER = (%v, %v), want com.example.test", cid, v, ok)
+		}
+	}
+	if v, ok := pbxBase.XCBuildConfiguration["AA_MAC_DEBUG"].GetBuildSetting("PRODUCT_BUNDLE_IDENTIFIER"); !ok || v.Value != "com.example.mac" {
+		t.Fatalf("non-iOS config list modified: (%v, %v)", v, ok)
+	}
+	if _, ok := pbxBase.XCBuildConfiguration["AA_MAC_DEBUG"].GetBuildSetting("DEVELOPMENT_TEAM"); ok {
+		t.Fatalf("non-iOS config list gained DEVELOPMENT_TEAM")
+	}
+
+	// Explicit ProjectConfig overrides must write all three [sdk=iphoneos*] settings.
+	pbxOverride := ParsePbxprojBytes("project.pbxproj", []byte(multiListPbx))
 	fullOpts := map[string]any{}
-	SynchronizeProjectConfig(cfg, ConfigMetadata{ProductName: strPtr("Demo")}, pbxAuto, fullOpts, ProjectConfig{
-		CodeSignIdentity: &envID,
-		TeamID:           &envTeam,
+	SynchronizeProjectConfig(cfg, ConfigMetadata{ProductName: strPtr("Demo")}, pbxOverride, fullOpts, ProjectConfig{
+		CodeSignIdentity:        &envID,
+		TeamID:                  &envTeam,
+		ProvisioningProfileUUID: &envProfile,
 	}, false)
-	if !strings.Contains(pbxAuto.Serialize(), "CODE_SIGN_STYLE = Manual;") {
+	if !strings.Contains(pbxOverride.Serialize(), "CODE_SIGN_STYLE = Manual;") {
 		t.Fatalf("expected Manual style written to pbxproj")
+	}
+	for _, cid := range []string{"DB_DEBUG", "DB_RELEASE"} {
+		bc := pbxOverride.XCBuildConfiguration[cid]
+		for k, want := range map[string]string{
+			"CODE_SIGN_IDENTITY":                              PbxprojQuote(envID),
+			`"CODE_SIGN_IDENTITY[sdk=iphoneos*]"`:             PbxprojQuote(envID),
+			"DEVELOPMENT_TEAM":                                PbxprojQuote(envTeam),
+			`"DEVELOPMENT_TEAM[sdk=iphoneos*]"`:               PbxprojQuote(envTeam),
+			"PROVISIONING_PROFILE_SPECIFIER":                  PbxprojQuote(envProfile),
+			`"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]"`: PbxprojQuote(envProfile),
+		} {
+			if v, ok := bc.GetBuildSetting(k); !ok || v.Value != want {
+				t.Fatalf("%s %s = (%q, %v), want %q", cid, k, v.Value, ok, want)
+			}
+		}
+	}
+
+	// debug=true vs debug=false must read from the matching build configuration.
+	distinctPbx := strings.Replace(samplePbxproj,
+		"DB_DEBUG /* debug */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {\n\t\t\t\tARCHS = (\n\t\t\t\t\tarm64,\n\t\t\t\t\tx86_64,\n\t\t\t\t);\n\t\t\t\tCODE_SIGN_IDENTITY = \"iPhone Developer\";\n\t\t\t\tDEVELOPMENT_TEAM = TESTTEAM01;",
+		"DB_DEBUG /* debug */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {\n\t\t\t\tCODE_SIGN_IDENTITY = \"iPhone Developer\";\n\t\t\t\tDEVELOPMENT_TEAM = DEBUGTEAM1;",
+		1,
+	)
+	distinctPbx = strings.Replace(distinctPbx,
+		"DB_RELEASE /* release */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {\n\t\t\t\tCODE_SIGN_IDENTITY = \"iPhone Developer\";\n\t\t\t\tDEVELOPMENT_TEAM = TESTTEAM01;",
+		"DB_RELEASE /* release */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {\n\t\t\t\tCODE_SIGN_IDENTITY = \"iPhone Developer\";\n\t\t\t\tDEVELOPMENT_TEAM = RELEASETM2;",
+		1,
+	)
+	cfgNoTeam, _ := cmapplecfg.FromRaw(a, &cmapplecfg.Raw{})
+	debugOpts, releaseOpts := map[string]any{}, map[string]any{}
+	SynchronizeProjectConfig(cfgNoTeam, ConfigMetadata{}, ParsePbxprojBytes("project.pbxproj", []byte(distinctPbx)), debugOpts, ProjectConfig{}, true)
+	SynchronizeProjectConfig(cfgNoTeam, ConfigMetadata{}, ParsePbxprojBytes("project.pbxproj", []byte(distinctPbx)), releaseOpts, ProjectConfig{}, false)
+	if debugOpts["teamID"] != "DEBUGTEAM1" || releaseOpts["teamID"] != "RELEASETM2" {
+		t.Fatalf("debug/release teamID mismatch: debug=%#v release=%#v", debugOpts["teamID"], releaseOpts["teamID"])
 	}
 }
 
@@ -363,7 +435,6 @@ func TestEnsureRuntimeAndFrameworkPaths(t *testing.T) {
 	// Strict typed JSON runtime detection (matches mod.rs:334-342, 416-448).
 	for _, okJSON := range []string{
 		`[[{"name":"iOS 18"}]]`, `{"runtimes":[["iOS"]]}`, `[[["iOS"]]]`,
-		`{"runtimes":[{"name":"iOS","unused":"\uD800"}]}`,
 		`{"runtimes":[{"name" : "iOS 18"}]}`,
 		`{"runtimes":[{"name":"iOS 18","extra":false,"extra":true}]}`,
 		`{"runtimes":[{"name":"watchOS 10"},{"name":"iOS 17.5"}]}`,
@@ -377,6 +448,7 @@ func TestEnsureRuntimeAndFrameworkPaths(t *testing.T) {
 	}
 	for _, badJSON := range []string{
 		`[[["iOS","extra"]]]`, `[[["iOS"]],null]`, `{"runtimes":[[null]]}`,
+		`{"runtimes":[{"name":"iOS","unused":"\uD800"}]}`,
 		`{"runtimes":[{"name":"iOS\uD800"}]}`,
 		`{"runtimes":[],"extra":{"name":"iOS 17"}}`,
 		`{"runtimes":[{"name":"iOS 18"},{}]}`,
@@ -551,7 +623,7 @@ func TestGenerateRealCLIFixturesAndGoBuildPhase(t *testing.T) {
 		ios      IOSBundleConfig
 	}{
 		{"basic", "my-app", "", strPtr("My App"), "com.acme.my-app", strPtr("1.2.3"), IOSBundleConfig{}},
-		{"sp-ace-dir", "DemoApp", "", strPtr("こんにちは & My App's = `x` $y"), "com.in.object.val.demo-app", strPtr("2.3.4-beta.5"), IOSBundleConfig{DevelopmentTeam: strPtr("XYZ9876543"), MinimumSystemVersion: "15"}},
+		{"sp-ace-dir", "DemoApp", "", strPtr("こんにちは & My App's = `x` $y"), "com.in.object.val.demo-app", strPtr("2.3.4-beta.5"), IOSBundleConfig{DevelopmentTeam: strPtr("XYZ9876543"), MinimumSystemVersion: strPtr("15")}},
 		{"noprod", "größe_App2", "grosse", nil, "com.acme.x_y", nil, IOSBundleConfig{}},
 		{"digit", "a", "fn_", strPtr("9 Lives"), "Com.Acme.A1", strPtr("7.0.0"), IOSBundleConfig{}},
 	}
@@ -610,6 +682,9 @@ func TestGenerateRealCLIFixturesAndGoBuildPhase(t *testing.T) {
 			// Compare every file present in real_cli fixture dir.
 			fixDir := filepath.Join(realRoot, tc.name, "apple")
 			genDir := filepath.Join(root, "gen", "apple")
+			if info, err := os.Stat(filepath.Join(genDir, tc.appName+"_iOS")); err != nil || !info.IsDir() {
+				t.Fatalf("%s: expected %s_iOS directory to be created (info=%v err=%v)", tc.name, tc.appName, info, err)
+			}
 			if err := filepath.WalkDir(fixDir, func(p string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() {
 					return err
@@ -713,7 +788,7 @@ func TestReinitPreservesEditsAndCustomTemplateAndPods(t *testing.T) {
 		t.Fatalf("main.mm overwritten: %q", b)
 	}
 
-	// Custom template DOES overwrite project.yml (and verifies macos-vendor-sdks quirk).
+	// Custom template DOES overwrite project.yml (upstream mode verifies macos-vendor-sdks quirk).
 	tpl := filepath.Join(root, "custom.yml")
 	_ = os.WriteFile(tpl, []byte("name: {{app.name}}\ncustom: true\nmacsdks: {{join macos-vendor-sdks}}\n"), 0o644)
 	cfg, _ := cmapplecfg.FromRaw(a, &cmapplecfg.Raw{DevelopmentTeam: strPtr("TESTTEAM01")})
@@ -735,6 +810,7 @@ func TestReinitPreservesEditsAndCustomTemplateAndPods(t *testing.T) {
 		DeviceCtlAvailable: true,
 		NonInteractive:     true,
 		SkipTargetsInstall: true,
+		BuildPhaseMode:     BuildPhaseUpstreamRust,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -749,6 +825,62 @@ func TestReinitPreservesEditsAndCustomTemplateAndPods(t *testing.T) {
 	}
 	if !sawPod {
 		t.Fatalf("expected pod install call: %+v", r.calls)
+	}
+
+	// Go mode with an incompatible custom template must error without overwriting project.yml.
+	if err := os.WriteFile(yml, []byte("KEEP_GO"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.calls = nil
+	if err := Generate(GenerateOptions{
+		TauriConfig:        TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{Template: &tpl}}},
+		Config:             cfg,
+		Metadata:           meta,
+		Runner:             r,
+		Wrapper:            cmutil.DefaultTextWrapper(),
+		GOOS:               "darwin",
+		GOARCH:             "arm64",
+		DeviceCtlAvailable: true,
+		NonInteractive:     true,
+		SkipTargetsInstall: true,
+		BuildPhaseMode:     BuildPhaseGoCArchive,
+	}); err == nil || !strings.Contains(err.Error(), "incompatible with Go builds") {
+		t.Fatalf("expected incompatible custom template error in Go mode, got %v", err)
+	}
+	if b, _ := os.ReadFile(yml); string(b) != "KEEP_GO" {
+		t.Fatalf("incompatible template overwrote project.yml: %q", b)
+	}
+	for _, c := range r.calls {
+		if c.Program == "xcodegen" || c.Program == "pod" {
+			t.Fatalf("generator must not run on incompatible Go template: %+v", r.calls)
+		}
+	}
+
+	// Go mode with the published upstream project.yml as custom template applies Go changes cleanly.
+	upTpl := filepath.Join("..", "..", "templates", "mobile", "ios", "project.yml")
+	if err := Generate(GenerateOptions{
+		TauriConfig:        TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{Template: &upTpl}}},
+		Config:             cfg,
+		Metadata:           meta,
+		Runner:             r,
+		Wrapper:            cmutil.DefaultTextWrapper(),
+		GOOS:               "darwin",
+		GOARCH:             "arm64",
+		DeviceCtlAvailable: true,
+		NonInteractive:     true,
+		SkipTargetsInstall: true,
+		BuildPhaseMode:     BuildPhaseGoCArchive,
+	}); err != nil {
+		t.Fatalf("Go mode with upstream project.yml custom template failed: %v", err)
+	}
+	patchedYML, _ := os.ReadFile(yml)
+	for _, want := range []string{"name: Build Go Code", "HEADER_SEARCH_PATHS[arch=arm64][sdk=iphoneos*]", `excludes: ["**/*.a", "**/*.h", "**/*.xcfilelist"]`, "Foundation.framework", "CoreFoundation.framework"} {
+		if !strings.Contains(string(patchedYML), want) {
+			t.Fatalf("patched custom template missing %q:\n%s", want, patchedYML)
+		}
+	}
+	if strings.Contains(string(patchedYML), "Build Rust Code") || strings.Contains(string(patchedYML), "Externals/arm64/") {
+		t.Fatalf("patched custom template kept Rust blocks:\n%s", patchedYML)
 	}
 
 	// Invalid UTF-8 custom template must error BEFORE truncating/overwriting project.yml.
@@ -848,6 +980,9 @@ func TestInitGoTarget(t *testing.T) {
 			"VALID_ARCHS: " + strings.ReplaceAll(tc.want, ", ", "  ") + " \n",
 			"SUPPORTED_PLATFORMS: " + tc.platforms + "\n",
 			"${ARCHS:?}", "go-outputs-$(ARCHS).xcfilelist",
+			`--platform "${PLATFORM_DISPLAY_NAME:?}"`,
+			`--configuration "${CONFIGURATION:?}"`,
+			"basedOnDependencyAnalysis: false",
 			"-lobjc", "sdk: Foundation.framework", "sdk: CoreFoundation.framework",
 		} {
 			if !strings.Contains(y, v) {
@@ -867,9 +1002,18 @@ func TestInitGoTarget(t *testing.T) {
 				list := read(prefix + "go-outputs-" + sel + ".xcfilelist")
 				var want string
 				for _, arch := range strings.Fields(sel) {
+					wantDir := "$(PROJECT_DIR)/Externals/" + sdk + "/" + arch + "/$(CONFIGURATION)"
 					for _, key := range []string{"LIBRARY_SEARCH_PATHS", "HEADER_SEARCH_PATHS"} {
-						if !strings.Contains(y, key+"[arch="+arch+"][sdk="+sdk+"*]") {
-							t.Fatal(tc, key, arch, sdk)
+						prefixLine := key + "[arch=" + arch + "][sdk=" + sdk + "*]:"
+						found := false
+						for _, line := range strings.Split(y, "\n") {
+							if strings.Contains(line, prefixLine) && strings.Contains(line, wantDir) {
+								found = true
+								break
+							}
+						}
+						if !found {
+							t.Fatalf("%+v missing %s pointing to %s in:\n%s", tc, prefixLine, wantDir, y)
 						}
 					}
 					for _, file := range []string{"libapp.a", "libapp.h"} {
@@ -905,9 +1049,240 @@ func TestInitGoTarget(t *testing.T) {
 			}
 		}
 		if err := os.Symlink("missing", filepath.Join(root, "broken.go")); err == nil {
-			if _, err := PrepareGoBuild(root, dir); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("dangling input: %v", err)
+			if _, err := PrepareGoBuild(root, dir); err != nil {
+				t.Fatalf("dangling input should be skipped, got: %v", err)
+			}
+			for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+				if strings.Contains(read("Externals/"+sdk+"/go-sources.xcfilelist"), "broken.go") {
+					t.Fatalf("dangling symlink broken.go was listed for %s", sdk)
+				}
 			}
 		}
+	}
+
+	// Reject unknown SDK and unknown architecture.
+	rawTpl, err := os.ReadFile(filepath.Join("..", "..", "templates", "mobile", "ios", "project.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyGoBuildContractFor(string(rawTpl), "tvos", []string{"arm64"}, nil); err == nil {
+		t.Fatal("accepted unknown SDK tvos")
+	}
+	if _, err := ApplyGoBuildContractFor(string(rawTpl), "", []string{"armv7"}, nil); err == nil {
+		t.Fatal("accepted unknown arch armv7")
+	}
+}
+
+func TestPrepareGoBuildRestoresExternals(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/restore\n\ngo 1.26\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a, err := app.FromRaw(root, app.Raw{Name: "restore-app", Identifier: "com.example.restore"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Init(InitCommandOptions{
+		App: a, TauriDir: root, Runner: &fakeRunner{},
+		TauriConfig: TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{DevelopmentTeam: strPtr("TESTTEAM01")}}},
+		Wrapper:     cmutil.DefaultTextWrapper(), GOOS: "darwin", GOARCH: "amd64",
+		CI: true, DeviceCtlAvailable: true, SkipTargetsInstall: true, BuildPhaseMode: BuildPhaseGoCArchive,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	genDir := filepath.Join(root, "gen", "apple")
+	extDir := filepath.Join(genDir, "Externals")
+	if err := os.RemoveAll(extDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PrepareGoBuild(root, genDir); err != nil {
+		t.Fatalf("PrepareGoBuild after deleting Externals failed: %v", err)
+	}
+	for _, rel := range []string{
+		"Externals/iphoneos/go-sources.xcfilelist",
+		"Externals/iphonesimulator/go-sources.xcfilelist",
+		"Externals/iphoneos/go-outputs-arm64.xcfilelist",
+		"Externals/iphonesimulator/go-outputs-arm64.xcfilelist",
+		"Externals/iphonesimulator/go-outputs-x86_64.xcfilelist",
+		"Externals/iphonesimulator/go-outputs-arm64 x86_64.xcfilelist",
+		"Externals/iphonesimulator/go-outputs-x86_64 arm64.xcfilelist",
+	} {
+		data, err := os.ReadFile(filepath.Join(genDir, rel))
+		if err != nil {
+			t.Fatalf("missing restored file %s: %v", rel, err)
+		}
+		if strings.Contains(rel, "go-outputs-") && (!strings.Contains(string(data), "libapp.a") || !strings.Contains(string(data), "libapp.h")) {
+			t.Fatalf("%s missing libapp.a/libapp.h: %q", rel, data)
+		}
+	}
+}
+
+func TestWriteGoBuildInputsEdgeCases(t *testing.T) {
+	// Skip excluded directories (.git, node_modules, gen/android) and dangling links.
+	root := t.TempDir()
+	genDir := filepath.Join(root, "gen", "apple")
+	for _, f := range []string{"main.go", ".git/config", "web/node_modules/pkg/index.js", "gen/android/build/out.apk"} {
+		p := filepath.Join(root, f)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	symlinkOK := os.Symlink("missing", filepath.Join(root, ".#main.go")) == nil
+	if symlinkOK {
+		_ = os.MkdirAll(filepath.Join(root, "web", "node_modules", ".bin"), 0o755)
+		_ = os.Symlink("missing-bin", filepath.Join(root, "web", "node_modules", ".bin", "x"))
+	}
+	if _, err := WriteGoBuildInputs(root, genDir); err != nil {
+		t.Fatalf("WriteGoBuildInputs failed with dangling link/excluded dirs: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(genDir, "Externals", "iphoneos", "go-sources.xcfilelist"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if !strings.Contains(text, "main.go") {
+		t.Fatalf("missing main.go in %q", text)
+	}
+	for _, bad := range []string{".git", "node_modules", "gen/android", ".#main.go"} {
+		if strings.Contains(text, bad) {
+			t.Fatalf("excluded/dangling entry %q leaked into %q", bad, text)
+		}
+	}
+
+	// Symlinked appRoot must still list files (not return empty lists).
+	if symlinkOK {
+		realRoot := filepath.Join(t.TempDir(), "real")
+		linkRoot := filepath.Join(t.TempDir(), "link")
+		if err := os.MkdirAll(realRoot, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(realRoot, "app.go"), []byte("package main\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(realRoot, linkRoot); err != nil {
+			t.Fatal(err)
+		}
+		linkGen := filepath.Join(linkRoot, "gen", "apple")
+		if _, err := WriteGoBuildInputs(linkRoot, linkGen); err != nil {
+			t.Fatalf("symlinked appRoot failed: %v", err)
+		}
+		listBytes, err := os.ReadFile(filepath.Join(linkGen, "Externals", "iphoneos", "go-sources.xcfilelist"))
+		if err != nil || !strings.Contains(string(listBytes), "app.go") {
+			t.Fatalf("symlinked appRoot produced %q (err=%v)", listBytes, err)
+		}
+	}
+
+	// Unreadable directory returns an error naming the folder.
+	permRoot := t.TempDir()
+	lockedDir := filepath.Join(permRoot, "secret-dir")
+	if err := os.Mkdir(lockedDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(lockedDir, 0o000); err == nil {
+		defer os.Chmod(lockedDir, 0o755)
+		// Only assert when the OS actually enforces chmod 0000 (skip if running as root or on Windows).
+		if _, readErr := os.ReadDir(lockedDir); readErr != nil {
+			if _, err := WriteGoBuildInputs(permRoot, filepath.Join(permRoot, "gen", "apple")); err == nil || !strings.Contains(err.Error(), "secret-dir") {
+				t.Fatalf("expected error naming secret-dir, got %v", err)
+			}
+		}
+	}
+
+	// Unrepresentable names (newlines, Xcode var expansions, trailing space).
+	for _, badName := range []string{"bad\nname.go", "bad\rname.go", "web/$(HOME)/a", "web/${HOME}/a", "trailing.go "} {
+		badRoot := t.TempDir()
+		p := filepath.Join(badRoot, badName)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			continue // host OS forbids this filename character (e.g. Windows)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			continue
+		}
+		// Skip when the host OS normalizes the filename (e.g. Windows strips trailing spaces).
+		entries, err := os.ReadDir(filepath.Dir(p))
+		if err != nil {
+			continue
+		}
+		stored := false
+		for _, e := range entries {
+			if e.Name() == filepath.Base(p) {
+				stored = true
+				break
+			}
+		}
+		if !stored {
+			continue
+		}
+		if _, err := WriteGoBuildInputs(badRoot, filepath.Join(badRoot, "gen", "apple")); err == nil {
+			t.Fatalf("expected error for unrepresentable filename %q", badName)
+		}
+	}
+}
+
+func TestReinitWarningsInGoMode(t *testing.T) {
+	// 1. Second Init with a different ActiveSDK keeps project.yml and warns clearly.
+	root := t.TempDir()
+	a, err := app.FromRaw(root, app.Raw{Name: "warn-app", Identifier: "com.example.warn"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errBuf bytes.Buffer
+	base := InitCommandOptions{
+		App: a, TauriDir: root, Runner: &fakeRunner{},
+		TauriConfig: TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{DevelopmentTeam: strPtr("TESTTEAM01")}}},
+		Wrapper:     cmutil.DefaultTextWrapper(), ErrOut: &errBuf,
+		GOOS: "darwin", GOARCH: "arm64", ActiveSDK: "iphonesimulator",
+		CI: true, DeviceCtlAvailable: true, SkipTargetsInstall: true, BuildPhaseMode: BuildPhaseGoCArchive,
+	}
+	if err := Init(base); err != nil {
+		t.Fatal(err)
+	}
+	errBuf.Reset()
+	base.ActiveSDK = "iphoneos"
+	if err := Init(base); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(errBuf.String(), "SUPPORTED_PLATFORMS") || !strings.Contains(errBuf.String(), "iphoneos") {
+		t.Fatalf("expected ActiveSDK warning, got %q", errBuf.String())
+	}
+	yml, _ := os.ReadFile(filepath.Join(root, "gen", "apple", "project.yml"))
+	if !strings.Contains(string(yml), "SUPPORTED_PLATFORMS: iphonesimulator") {
+		t.Fatalf("expected existing SUPPORTED_PLATFORMS kept:\n%s", yml)
+	}
+
+	// 2. Go Init over an existing Rust project keeps project.yml and warns clearly.
+	rustRoot := t.TempDir()
+	a2, err := app.FromRaw(rustRoot, app.Raw{Name: "rust-app", Identifier: "com.example.rust"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	errBuf.Reset()
+	rustOpts := InitCommandOptions{
+		App: a2, TauriDir: rustRoot, Runner: &fakeRunner{},
+		TauriConfig: TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{DevelopmentTeam: strPtr("TESTTEAM01")}}},
+		Wrapper:     cmutil.DefaultTextWrapper(), ErrOut: &errBuf,
+		GOOS: "darwin", GOARCH: "arm64",
+		CI: true, DeviceCtlAvailable: true, SkipTargetsInstall: true, BuildPhaseMode: BuildPhaseUpstreamRust,
+	}
+	if err := Init(rustOpts); err != nil {
+		t.Fatal(err)
+	}
+	errBuf.Reset()
+	rustOpts.BuildPhaseMode = BuildPhaseGoCArchive
+	if err := Init(rustOpts); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(errBuf.String(), "Build Rust Code") {
+		t.Fatalf("expected Rust project warning, got %q", errBuf.String())
+	}
+	rustYML, _ := os.ReadFile(filepath.Join(rustRoot, "gen", "apple", "project.yml"))
+	if !strings.Contains(string(rustYML), "name: Build Rust Code") {
+		t.Fatalf("expected existing Rust project.yml kept:\n%s", rustYML)
 	}
 }

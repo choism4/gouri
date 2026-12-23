@@ -93,7 +93,7 @@ type IOSBundleConfig struct {
 	BundleVersion        *string
 	DevelopmentTeam      *string
 	Frameworks           []string
-	MinimumSystemVersion string
+	MinimumSystemVersion *string
 	Template             *string
 }
 
@@ -374,8 +374,10 @@ func GetConfig(
 		}
 	}
 
-	minSysVer := tauriCfg.Bundle.IOS.MinimumSystemVersion
-	if minSysVer == "" {
+	var minSysVer string
+	if tauriCfg.Bundle.IOS.MinimumSystemVersion != nil {
+		minSysVer = *tauriCfg.Bundle.IOS.MinimumSystemVersion
+	} else {
 		minSysVer = DefaultMinSystemVersion
 	}
 
@@ -1071,7 +1073,12 @@ func runtimeField(data []byte, field string) (json.RawMessage, bool) {
 }
 
 // A malformed record invalidates the whole list, including earlier successes.
+// Validate the entire document first so unpaired surrogates in unknown keys
+// are rejected exactly as serde_json does.
 func decodeInstalledRuntimesStrict(data []byte) ([]string, bool) {
+	if handlebars.ValidateSerdeJSONIgnoreOverflow(data) != nil {
+		return nil, false
+	}
 	raw, ok := runtimeField(data, "runtimes")
 	var records []json.RawMessage
 	if !ok || json.Unmarshal(raw, &records) != nil || records == nil {
@@ -1081,7 +1088,7 @@ func decodeInstalledRuntimesStrict(data []byte) ([]string, bool) {
 	for _, record := range records {
 		raw, ok := runtimeField(record, "name")
 		var name *string
-		if !ok || handlebars.ValidateSerdeJSONIgnoreOverflow(raw) != nil || json.Unmarshal(raw, &name) != nil || name == nil {
+		if !ok || json.Unmarshal(raw, &name) != nil || name == nil {
 			return nil, false
 		}
 		names = append(names, *name)

@@ -23,9 +23,11 @@
 package ios
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -237,38 +239,77 @@ func ReplaceRustBuildPhase(projectYMLTemplate string) (string, error) {
 	return ApplyGoBuildContractFor(projectYMLTemplate, "", []string{"arm64", "x86_64"}, nil)
 }
 
+// resolveRootAndProject resolves a symlinked appRoot so WalkDir descends into
+// it instead of returning empty lists, and aligns projectDir relative to root.
+func resolveRootAndProject(appRoot, projectDir string) (string, string, error) {
+	root, err := filepath.EvalSymlinks(appRoot)
+	if err != nil {
+		return "", "", err
+	}
+	if proj, err := filepath.EvalSymlinks(projectDir); err == nil {
+		return root, proj, nil
+	}
+	if rel, err := filepath.Rel(appRoot, projectDir); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return root, filepath.Join(root, rel), nil
+	}
+	if proj, err := filepath.Abs(projectDir); err == nil {
+		return root, proj, nil
+	}
+	return root, projectDir, nil
+}
+
 // WriteGoBuildInputs includes all regular files because go:embed and native
-// compilers can read files with arbitrary extensions. Only this Xcode tree
-// is excluded. WalkDir does not descend into symlinked directories.
+// compilers can read files with arbitrary extensions. Only this Xcode tree,
+// .git, node_modules, and gen/android build output are excluded. WalkDir does
+// not descend into symlinked directories inside appRoot, though a symlinked
+// appRoot itself is resolved first. Dangling symlinks and files deleted mid-walk
+// are skipped; unreadable directories return an error naming the folder.
 func WriteGoBuildInputs(appRoot, projectDir string) ([]string, error) {
+	root, proj, err := resolveRootAndProject(appRoot, projectDir)
+	if err != nil {
+		return nil, err
+	}
+	cleanProj := filepath.Clean(proj)
+	cleanAndroid := filepath.Clean(filepath.Join(root, "gen", "android"))
 	var entries, manifest []string
-	err := filepath.WalkDir(appRoot, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return err
-		}
-		if filepath.Clean(path) == filepath.Clean(projectDir) {
-			return filepath.SkipDir
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return fmt.Errorf("failed to read %s: %w", path, err)
 		}
 		if d.IsDir() {
+			clean := filepath.Clean(path)
+			name := d.Name()
+			if clean == cleanProj || clean == cleanAndroid || name == ".git" || name == "node_modules" {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		info, err := os.Stat(path)
 		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
 			return err
 		}
 		if !info.Mode().IsRegular() {
 			return nil
 		}
-		rel, err := filepath.Rel(projectDir, path)
+		rel, err := filepath.Rel(proj, path)
 		if err != nil {
 			return err
 		}
 		if strings.ContainsAny(rel, "\r\n") {
 			return fmt.Errorf("cannot represent %q in an Xcode file list", rel)
 		}
+		if strings.Contains(rel, "$(") || strings.Contains(rel, "${") || rel != strings.TrimRight(rel, " \t") {
+			return fmt.Errorf("cannot safely represent %q in an Xcode file list", rel)
+		}
 		entry := "$(SRCROOT)/" + filepath.ToSlash(rel)
 		entries = append(entries, entry)
-		if path == filepath.Join(appRoot, "go.mod") || path == filepath.Join(appRoot, "go.sum") {
+		if path == filepath.Join(root, "go.mod") || path == filepath.Join(root, "go.sum") {
 			manifest = append(manifest, entry)
 		}
 		return nil
@@ -310,10 +351,18 @@ func writeManifest(path, content string) error {
 	return os.Rename(f.Name(), path)
 }
 
-// PrepareGoBuild regenerates go-sources.xcfilelist for both SDKs right before
-// Xcode plans a build. C5/C7 callers must invoke it before xcodebuild.
+// PrepareGoBuild regenerates go-sources.xcfilelist and the 5 fixed
+// go-outputs-*.xcfilelist files right before Xcode plans a build.
+// C5/C7 callers must invoke it before xcodebuild.
 func PrepareGoBuild(appRoot, projectDir string) ([]string, error) {
-	return WriteGoBuildInputs(appRoot, projectDir)
+	manifest, err := WriteGoBuildInputs(appRoot, projectDir)
+	if err != nil {
+		return nil, err
+	}
+	if err := (goTarget{archs: []string{"arm64", "x86_64"}}).writeOutputs(projectDir); err != nil {
+		return nil, err
+	}
+	return manifest, nil
 }
 
 // GenerateOptions configures Generate (mirroring src/mobile/ios/project.rs::generate).
@@ -389,7 +438,9 @@ func Generate(opts GenerateOptions) error {
 	}
 
 	dest := opts.Config.ProjectDir()
-	relPrefix := cmos.ReplacePathSeparator(cmutil.RelativizePathForOS(opts.Config.App().RootDir(), dest, opts.GOOS))
+	// RootDir and dest are real host filesystem paths, so relativize with host OS rules
+	// (opts.GOOS may simulate another target OS in tests such as Windows running GOOS="darwin").
+	relPrefix := cmos.ReplacePathSeparator(cmutil.RelativizePath(opts.Config.App().RootDir(), dest))
 	sourceDirs := []string{relPrefix + "/src"}
 	if relPrefix == "" {
 		sourceDirs = []string{"src"}
@@ -489,6 +540,28 @@ func Generate(opts GenerateOptions) error {
 		if err := target.writeOutputs(dest); err != nil {
 			return err
 		}
+		if opts.TauriConfig.Bundle.IOS.Template == nil {
+			projPath := filepath.Join(dest, "project.yml")
+			if existing, readErr := os.ReadFile(projPath); readErr == nil {
+				text := string(existing)
+				if strings.Contains(text, "name: Build Rust Code") {
+					msg := "existing project.yml uses Build Rust Code; keeping it unchanged. Remove or update it to build with Go."
+					slog.Warn(msg, "path", projPath)
+					_, _ = fmt.Fprintf(errOut, "warning: %s\n", msg)
+				} else if opts.ActiveSDK != "" {
+					wantLine := "SUPPORTED_PLATFORMS: " + strings.Join(target.platforms(), " ")
+					for _, line := range strings.Split(text, "\n") {
+						trimmed := strings.TrimSpace(line)
+						if strings.HasPrefix(trimmed, "SUPPORTED_PLATFORMS:") && trimmed != wantLine {
+							msg := fmt.Sprintf("existing project.yml has %q, ignoring requested ActiveSDK %q; keeping it unchanged", trimmed, opts.ActiveSDK)
+							slog.Warn(msg, "path", projPath)
+							_, _ = fmt.Fprintf(errOut, "warning: %s\n", msg)
+							break
+						}
+					}
+				}
+			}
+		}
 	}
 	createdDirs := make(map[string]struct{})
 	err := helpers.RenderWithGenerator(hbs, data.Inner(), tmplFS, ".", dest, func(rel string) (io.WriteCloser, error) {
@@ -552,12 +625,20 @@ func Generate(opts GenerateOptions) error {
 		if !utf8.Valid(rawTpl) {
 			return fmt.Errorf("failed to read custom Xcode project template %s: stream did not contain valid UTF-8", tplPath)
 		}
+		tplStr := string(rawTpl)
+		if opts.BuildPhaseMode == BuildPhaseGoCArchive {
+			patched, patchErr := target.render(tplStr, nil)
+			if patchErr != nil {
+				return fmt.Errorf("custom Xcode project template %s is incompatible with Go builds: %w", tplPath, patchErr)
+			}
+			tplStr = patched
+		}
 		outFile := filepath.Join(dest, "project.yml")
 		f, err := os.Create(outFile)
 		if err != nil {
 			return fmt.Errorf("failed to create project.yml file %s: %w", outFile, err)
 		}
-		renderErr := hbs.RenderTemplateToWrite(string(rawTpl), data.Inner(), f)
+		renderErr := hbs.RenderTemplateToWrite(tplStr, data.Inner(), f)
 		closeErr := f.Close()
 		if renderErr != nil {
 			return fmt.Errorf("failed to render custom Xcode project template %s: %w", tplPath, renderErr)
