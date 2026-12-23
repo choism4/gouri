@@ -1,0 +1,264 @@
+// Copyright 2019-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+
+package scope
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/choism4/gouri/internal/port/glob"
+)
+
+type staticConfig struct {
+	allow     []string
+	forbid    []string
+	requireDt *bool
+}
+
+func (c staticConfig) AllowedPaths() []string          { return c.allow }
+func (c staticConfig) ForbiddenPaths() []string        { return c.forbid }
+func (c staticConfig) RequireLiteralLeadingDot() *bool { return c.requireDt }
+
+func TestPathIsEscapedUpstream(t *testing.T) {
+	// Unix cases translated directly from tauri 2.12.7 src/scope/fs.rs tests::path_is_escaped.
+	s := newEmptyForOS(false)
+	if err := s.AllowDirectory("/home/tauri/**", false); err != nil {
+		t.Fatal(err)
+	}
+	if !s.IsAllowed("/home/tauri/**") || !s.IsAllowed("/home/tauri/**/file") || s.IsAllowed("/home/tauri/anyfile") {
+		t.Fatalf("case 1 failed")
+	}
+
+	s = newEmptyForOS(false)
+	if err := s.AllowFile("/home/tauri/**"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.IsAllowed("/home/tauri/**") || s.IsAllowed("/home/tauri/**/file") || s.IsAllowed("/home/tauri/anyfile") {
+		t.Fatalf("case 2 failed")
+	}
+
+	s = newEmptyForOS(false)
+	if err := s.AllowDirectory("/home/tauri", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ForbidDirectory("/home/tauri/**", false); err != nil {
+		t.Fatal(err)
+	}
+	if s.IsAllowed("/home/tauri/**") || s.IsAllowed("/home/tauri/**/file") ||
+		!s.IsAllowed("/home/tauri/**/inner/file") || !s.IsAllowed("/home/tauri/inner/folder/anyfile") ||
+		!s.IsAllowed("/home/tauri/anyfile") {
+		t.Fatalf("case 3 failed")
+	}
+
+	s = newEmptyForOS(false)
+	if err := s.AllowDirectory("/home/tauri", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ForbidFile("/home/tauri/**"); err != nil {
+		t.Fatal(err)
+	}
+	if s.IsAllowed("/home/tauri/**") || !s.IsAllowed("/home/tauri/**/file") ||
+		!s.IsAllowed("/home/tauri/**/inner/file") || !s.IsAllowed("/home/tauri/anyfile") {
+		t.Fatalf("case 4 failed")
+	}
+
+	s = newEmptyForOS(false)
+	if err := s.AllowDirectory("/home/tauri", false); err != nil {
+		t.Fatal(err)
+	}
+	if !s.IsAllowed("/home/tauri/**") || s.IsAllowed("/home/tauri/**/file") ||
+		s.IsAllowed("/home/tauri/**/inner/file") || !s.IsAllowed("/home/tauri/anyfile") {
+		t.Fatalf("case 5 failed")
+	}
+}
+
+func TestPushPatternGeneratedPathsAndWindowsVerbatim(t *testing.T) {
+	// Unix
+	m := map[string]*glob.Pattern{}
+	if err := pushPattern(m, "/path/to/dir/", glob.New, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := pushPattern(m, "/path/to/dir/**", glob.New, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m["/path/to/dir"]; !ok {
+		t.Fatalf("missing /path/to/dir in %v", m)
+	}
+	if _, ok := m["/path/to/dir/**"]; !ok {
+		t.Fatalf("missing /path/to/dir/** in %v", m)
+	}
+
+	// Windows verbatim disk stripping & root normalization (tested independently of host OS separator).
+	if got := normalizeWindowsComponents(`\\?\C:\path\to\dir\`); got != `\\?\C:\path\to\dir` {
+		t.Fatalf("normalizeWindowsComponents=%q", got)
+	}
+	if simplified, ok := stripVerbatimDisk(`\\?\C:\path\to\dir\**`); !ok || simplified != `C:\path\to\dir\**` {
+		t.Fatalf("stripVerbatimDisk=%q ok=%v", simplified, ok)
+	}
+	if _, ok := stripVerbatimDisk(`\\?\UNC\localhost\c$\`); ok {
+		t.Fatalf("stripVerbatimDisk must NOT strip verbatim UNC")
+	}
+	if got := ensureWindowsVerbatim(`C:\Windows\system.ini`); got != `\\?\C:\Windows\system.ini` {
+		t.Fatalf("ensureWindowsVerbatim disk=%q", got)
+	}
+	if got := ensureWindowsVerbatim(`\\localhost\c$\Windows`); got != `\\?\UNC\localhost\c$\Windows` {
+		t.Fatalf("ensureWindowsVerbatim UNC=%q", got)
+	}
+	// Windows glob matching tests require Windows path separator in internal/port/glob.
+	if os.PathSeparator == '\\' {
+		wm := map[string]*glob.Pattern{}
+		if err := pushPattern(wm, `\\?\C:\path\to\dir`, glob.New, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := pushPattern(wm, `\\?\C:\path\to\dir\**`, glob.New, true); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{`\\?\C:\path\to\dir`, `C:\path\to\dir`, `\\?\C:\path\to\dir\**`, `C:\path\to\dir\**`} {
+			if _, ok := wm[want]; !ok {
+				t.Fatalf("missing Windows pattern %q in %v", want, wm)
+			}
+		}
+		ws := newEmptyForOS(true)
+		if err := ws.AllowDirectory(`\\?\C:\`, true); err != nil {
+			t.Fatal(err)
+		}
+		if !ws.IsAllowed(`C:\Windows`) || !ws.IsAllowed(`C:\NonExistentFile`) || ws.IsAllowed(`D:\home`) {
+			t.Fatalf("windows verbatim disk root check failed")
+		}
+		if err := ws.AllowFile(`\\.\COM1`); err != nil {
+			t.Fatal(err)
+		}
+		if !ws.IsAllowed(`\\.\COM1`) || ws.IsAllowed(`\\.\COM2`) {
+			t.Fatalf("windows device namespace check failed")
+		}
+		if err := ws.AllowDirectory(`\\localhost\c$`, true); err != nil {
+			t.Fatal(err)
+		}
+		if !ws.IsAllowed(`\\localhost\c$`) || !ws.IsAllowed(`\\localhost\c$\Windows`) || ws.IsAllowed(`\\localhost\d$`) {
+			t.Fatalf("windows UNC check failed")
+		}
+	}
+}
+
+func TestEventNoDeadlocks(t *testing.T) {
+	s := newEmptyForOS(false)
+	var events []Event
+	s.Once(func(ev Event) {
+		events = append(events, ev)
+		if err := s.AllowFile("/another-test-path"); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := s.AllowFile("/test-path"); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Kind != EventPathAllowed || events[0].Path != "/test-path" {
+		t.Fatalf("unexpected events: %+v", events)
+	}
+	if !s.IsAllowed("/another-test-path") {
+		t.Fatal("queued re-entrant AllowFile did not apply")
+	}
+	s.listenersMu.Lock()
+	remaining := len(s.listeners)
+	s.listenersMu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("Once listener was not unlistened: remaining=%d", remaining)
+	}
+}
+
+func TestHiddenFilesCaseInsensitiveDotDotAndSymlinks(t *testing.T) {
+	tmp := t.TempDir()
+	realTmp, err := filepath.EvalSymlinks(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowDir := filepath.Join(realTmp, "allow")
+	secretDir := filepath.Join(realTmp, "secret")
+	if err := os.MkdirAll(allowDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(secretDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	okFile := filepath.Join(allowDir, "Hello.txt")
+	dotFile := filepath.Join(allowDir, ".env")
+	secretFile := filepath.Join(secretDir, "key.pem")
+	for _, f := range []string{okFile, dotFile, secretFile} {
+		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linkToSecret := filepath.Join(allowDir, "escape.pem")
+	if err := os.Symlink(secretFile, linkToSecret); err != nil {
+		t.Fatal(err)
+	}
+	brokenLink := filepath.Join(allowDir, "broken")
+	if err := os.Symlink(filepath.Join(allowDir, "missing.txt"), brokenLink); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := New(nil, staticConfig{allow: []string{filepath.Join(allowDir, "**")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ASCII case-insensitive matching (glob::MatchOptions::default().case_sensitive == false).
+	if !s.IsAllowed(filepath.Join(allowDir, "hello.txt")) {
+		t.Fatal("expected case-insensitive match for hello.txt")
+	}
+	// Hidden files refused on Unix by default (require_literal_leading_dot == true).
+	if s.IsAllowed(dotFile) {
+		t.Fatal("expected .env to be refused by default on Unix")
+	}
+	// Symlink escaping to secret/ must be refused.
+	if s.IsAllowed(linkToSecret) {
+		t.Fatal("symlink escaping allow dir must be refused")
+	}
+	// Path traversal ".." must not match allowDir/** (normalizeComponents does not clean ..).
+	if s.IsAllowed(filepath.Join(allowDir, "..", "secret", "key.pem")) {
+		t.Fatal(".. traversal to secret must be refused")
+	}
+	// Explicit non-existent broken link inside allowDir matches target path (matching fs.rs:463-474).
+	if !s.IsAllowed(brokenLink) {
+		t.Fatal("broken symlink pointing inside allowDir matches target path in tauri fs.rs")
+	}
+	// Default newEmptyForOS(false) refuses dotfiles on Unix.
+	sEmpty := newEmptyForOS(false)
+	if err := sEmpty.AllowDirectory(allowDir, true); err != nil {
+		t.Fatal(err)
+	}
+	if sEmpty.IsAllowed(dotFile) {
+		t.Fatal("expected .env refused by default newEmptyForOS(false)")
+	}
+	// Invalid UTF-8 path must be refused.
+	if s.IsAllowed(filepath.Join(allowDir, "bad\xffname")) {
+		t.Fatal("invalid UTF-8 path must be refused")
+	}
+
+	// Explicitly allow dotfiles when RequireLiteralLeadingDot is false.
+	falseVal := false
+	sDot, err := New(nil, staticConfig{allow: []string{filepath.Join(allowDir, "**")}, requireDt: &falseVal})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sDot.IsAllowed(dotFile) {
+		t.Fatal("expected .env allowed when RequireLiteralLeadingDot=false")
+	}
+
+	// Managed Scopes wrapper.
+	scopes := &Scopes{AssetProtocol: s}
+	if err := scopes.ForbidFile(okFile); err != nil {
+		t.Fatal(err)
+	}
+	if s.IsAllowed(okFile) || !s.IsForbidden(okFile) {
+		t.Fatal("ForbidFile must override AllowDirectory")
+	}
+	// Ensure AllowedPatternStrings is sorted.
+	pats := s.AllowedPatternStrings()
+	if !slices.IsSorted(pats) {
+		t.Fatalf("AllowedPatternStrings not sorted: %v", pats)
+	}
+}
