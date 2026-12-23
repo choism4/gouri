@@ -1493,7 +1493,9 @@ func TestPR172Part2ExecutorTimeoutsLiveHandlesAndPipe(t *testing.T) {
 	}
 
 	// 3. Real pipe in Stacktrace: logcat stdout -> ndk-stack stdin, additive env on both sides.
-	recPipe := &util.Recorder{}
+	recPipe := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{Output: util.CommandOutput{PipeExitCodes: []int{0, 0}}}
+	}}
 	var stOut bytes.Buffer
 	if err := dev.Stacktrace(recPipe, cfg, env, &stOut); err != nil {
 		t.Fatal(err)
@@ -1525,7 +1527,7 @@ func TestPR172Part2ExecutorTimeoutsLiveHandlesAndPipe(t *testing.T) {
 	}
 	// Exit failure prints "-- no stacktrace --" and returns nil.
 	recExitFail := &util.Recorder{Respond: func(util.Invocation) util.Response {
-		return util.Response{Output: util.CommandOutput{ExitCode: 1, PipeExitCodes: []int{1, 0}}}
+		return util.Response{Output: util.CommandOutput{PipeExitCodes: []int{1, 0}}}
 	}}
 	stOut.Reset()
 	if err := dev.Stacktrace(recExitFail, cfg, env, &stOut); err != nil || !strings.Contains(stOut.String(), "no stacktrace") {
