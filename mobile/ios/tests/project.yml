@@ -1,0 +1,29 @@
+name: Rotation
+settings:
+  GENERATE_INFOPLIST_FILE: YES
+  IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+  SWIFT_VERSION: "5.0"
+targets:
+  Driver:
+    type: application
+    platform: iOS
+    sources: [Driver.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.example.driver
+  Rotation:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Rotate.swift]
+    dependencies:
+      - target: Driver
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.example.rotation
+      TEST_TARGET_NAME: Driver
+schemes:
+  Rotation:
+    build:
+      targets:
+        Driver: all
+        Rotation: [test]
+    test:
+      targets: [Rotation]

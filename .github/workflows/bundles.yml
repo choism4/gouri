@@ -12,6 +12,15 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels that PR's older run, so superseded heads
+# stop holding the scarce macOS runners. Pushes to main (and any other event)
+# get a group unique to the run: GitHub cancels a *pending* run whenever a newer
+# one joins its group, even without cancel-in-progress, so sharing a group
+# would still drop queued main runs.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Like ci.yml's runners job: MACOS (Intel while hosted arm64 capacity is short) gates
   # pull requests; pushes to main, the daily schedule and manual runs add MACOS_ARM64,
@@ -23,28 +32,84 @@ jobs:
     outputs:
       interop: ${{ steps.pick.outputs.interop }}
       installers: ${{ steps.pick.outputs.installers }}
+      run_full: ${{ steps.pick.outputs.run_full }}
+      reason: ${{ steps.pick.outputs.reason }}
     steps:
+      - name: Checkout (for pull request scope check)
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go (for go list import check)
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Decide CI scope
+        id: scope
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        continue-on-error: true
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci_scope.sh
+
       - id: pick
         env:
           MACOS: macos-15-intel
           MACOS_ARM64: macos-latest
           EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          SCOPE_OUTCOME: ${{ steps.scope.outcome }}
+          SCOPE_RUN_FULL: ${{ steps.scope.outputs.run_full }}
+          SCOPE_REASON: ${{ steps.scope.outputs.reason }}
         run: |
           set -euo pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            run_full="true"
+            reason="Event is ${EVENT}; running full bundles suite."
+          elif [ "$BASE_REF" = "main" ]; then
+            run_full="true"
+            reason="Pull request targets main; running full bundles suite."
+          elif [ "$SCOPE_OUTCOME" != "success" ] || [ -z "$SCOPE_RUN_FULL" ]; then
+            run_full="true"
+            reason="CI scope decision failed or returned no result; running full bundles suite."
+          else
+            run_full="$SCOPE_RUN_FULL"
+            reason="$SCOPE_REASON"
+          fi
+
           interop="\"$MACOS\", \"ubuntu-latest\""
           installers="\"ubuntu-latest\", \"windows-latest\", \"$MACOS\""
           if [ "$EVENT" != "pull_request" ] && [ "$MACOS_ARM64" != "$MACOS" ]; then
             interop="$interop, \"$MACOS_ARM64\""
             installers="$installers, \"$MACOS_ARM64\""
           fi
+
+          echo "::notice title=Bundles scope::${reason}"
+          {
+            echo "### Bundles scope"
+            echo "- \`run_full=${run_full}\`: ${reason}"
+            if [ "$run_full" != "true" ]; then
+              echo "- Skipped jobs: \`updater-interop\`, \`installers\` (${reason})"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
           {
             echo "interop=[$interop]"
             echo "installers=[$installers]"
+            echo "run_full=$run_full"
+            echo "reason=$reason"
           } | tee -a "$GITHUB_OUTPUT"
 
   updater-interop:
     name: Updater artifacts vs tauri-plugin-updater (${{ matrix.os }})
     needs: runners
+    if: needs.runners.outputs.run_full == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -67,6 +132,7 @@ jobs:
   installers:
     name: Installers built, installed and removed (${{ matrix.os }})
     needs: runners
+    if: needs.runners.outputs.run_full == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
