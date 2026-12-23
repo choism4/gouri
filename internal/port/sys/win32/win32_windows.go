@@ -24,42 +24,42 @@ var (
 	DwmapiDLL   = syscall.NewLazyDLL("dwmapi.dll")
 	DcompDLL    = syscall.NewLazyDLL("dcomp.dll")
 
-	ProcRegisterClassExW  = User32DLL.NewProc("RegisterClassExW")
-	ProcCreateWindowExW   = User32DLL.NewProc("CreateWindowExW")
-	ProcShowWindow        = User32DLL.NewProc("ShowWindow")
-	ProcUpdateWindow      = User32DLL.NewProc("UpdateWindow")
-	ProcSetWindowTextW    = User32DLL.NewProc("SetWindowTextW")
-	ProcSetWindowPos      = User32DLL.NewProc("SetWindowPos")
-	ProcGetClientRect            = User32DLL.NewProc("GetClientRect")
-	ProcGetWindowRect            = User32DLL.NewProc("GetWindowRect")
-	ProcGetWindowPlacement       = User32DLL.NewProc("GetWindowPlacement")
-	ProcSetWindowPlacement       = User32DLL.NewProc("SetWindowPlacement")
-	ProcAdjustWindowRectE        = User32DLL.NewProc("AdjustWindowRectEx")
-	ProcIsWindowVisible          = User32DLL.NewProc("IsWindowVisible")
-	ProcIsWindow                 = User32DLL.NewProc("IsWindow")
-	ProcGetWindowThreadProcessId = User32DLL.NewProc("GetWindowThreadProcessId")
-	ProcIsZoomed                 = User32DLL.NewProc("IsZoomed")
-	ProcIsIconic                 = User32DLL.NewProc("IsIconic")
-	ProcGetForegroundWindow      = User32DLL.NewProc("GetForegroundWindow")
-	ProcGetWindowLongPtrW        = User32DLL.NewProc("GetWindowLongPtrW")
-	ProcSetWindowLongPtrW        = User32DLL.NewProc("SetWindowLongPtrW")
-	ProcGetWindowLongW           = User32DLL.NewProc("GetWindowLongW")
-	ProcSetWindowLongW           = User32DLL.NewProc("SetWindowLongW")
-	ProcClientToScreen           = User32DLL.NewProc("ClientToScreen")
-	ProcSetCursor                = User32DLL.NewProc("SetCursor")
-	ProcSetCapture               = User32DLL.NewProc("SetCapture")
-	ProcGetCapture               = User32DLL.NewProc("GetCapture")
-	ProcTrackMouseEvent          = User32DLL.NewProc("TrackMouseEvent")
-	ProcMonitorFromWindow        = User32DLL.NewProc("MonitorFromWindow")
-	ProcMonitorFromRect          = User32DLL.NewProc("MonitorFromRect")
-	ProcMonitorFromPoint         = User32DLL.NewProc("MonitorFromPoint")
-	ProcEnumDisplayMonitors      = User32DLL.NewProc("EnumDisplayMonitors")
-	ProcGetMonitorInfoW          = User32DLL.NewProc("GetMonitorInfoW")
-	ProcSetParent                = User32DLL.NewProc("SetParent")
-	ProcFindWindowExW            = User32DLL.NewProc("FindWindowExW")
-	ProcGetDpiForWindow          = User32DLL.NewProc("GetDpiForWindow")
-	ProcGetDpiForSystem          = User32DLL.NewProc("GetDpiForSystem")
-	ProcAdjustWindowRectExForDpi = User32DLL.NewProc("AdjustWindowRectExForDpi")
+	ProcRegisterClassExW          = User32DLL.NewProc("RegisterClassExW")
+	ProcCreateWindowExW           = User32DLL.NewProc("CreateWindowExW")
+	ProcShowWindow                = User32DLL.NewProc("ShowWindow")
+	ProcUpdateWindow              = User32DLL.NewProc("UpdateWindow")
+	ProcSetWindowTextW            = User32DLL.NewProc("SetWindowTextW")
+	ProcSetWindowPos              = User32DLL.NewProc("SetWindowPos")
+	ProcGetClientRect             = User32DLL.NewProc("GetClientRect")
+	ProcGetWindowRect             = User32DLL.NewProc("GetWindowRect")
+	ProcGetWindowPlacement        = User32DLL.NewProc("GetWindowPlacement")
+	ProcSetWindowPlacement        = User32DLL.NewProc("SetWindowPlacement")
+	ProcAdjustWindowRectE         = User32DLL.NewProc("AdjustWindowRectEx")
+	ProcIsWindowVisible           = User32DLL.NewProc("IsWindowVisible")
+	ProcIsWindow                  = User32DLL.NewProc("IsWindow")
+	ProcGetWindowThreadProcessId  = User32DLL.NewProc("GetWindowThreadProcessId")
+	ProcIsZoomed                  = User32DLL.NewProc("IsZoomed")
+	ProcIsIconic                  = User32DLL.NewProc("IsIconic")
+	ProcGetForegroundWindow       = User32DLL.NewProc("GetForegroundWindow")
+	ProcGetWindowLongPtrW         = User32DLL.NewProc("GetWindowLongPtrW")
+	ProcSetWindowLongPtrW         = User32DLL.NewProc("SetWindowLongPtrW")
+	ProcGetWindowLongW            = User32DLL.NewProc("GetWindowLongW")
+	ProcSetWindowLongW            = User32DLL.NewProc("SetWindowLongW")
+	ProcClientToScreen            = User32DLL.NewProc("ClientToScreen")
+	ProcSetCursor                 = User32DLL.NewProc("SetCursor")
+	ProcSetCapture                = User32DLL.NewProc("SetCapture")
+	ProcGetCapture                = User32DLL.NewProc("GetCapture")
+	ProcTrackMouseEvent           = User32DLL.NewProc("TrackMouseEvent")
+	ProcMonitorFromWindow         = User32DLL.NewProc("MonitorFromWindow")
+	ProcMonitorFromRect           = User32DLL.NewProc("MonitorFromRect")
+	ProcMonitorFromPoint          = User32DLL.NewProc("MonitorFromPoint")
+	ProcEnumDisplayMonitors       = User32DLL.NewProc("EnumDisplayMonitors")
+	ProcGetMonitorInfoW           = User32DLL.NewProc("GetMonitorInfoW")
+	ProcSetParent                 = User32DLL.NewProc("SetParent")
+	ProcFindWindowExW             = User32DLL.NewProc("FindWindowExW")
+	ProcGetDpiForWindow           = User32DLL.NewProc("GetDpiForWindow")
+	ProcGetDpiForSystem           = User32DLL.NewProc("GetDpiForSystem")
+	ProcAdjustWindowRectExForDpi  = User32DLL.NewProc("AdjustWindowRectExForDpi")
 	ProcSetProcessDpiAwarenessCtx = User32DLL.NewProc("SetProcessDpiAwarenessContext")
 	ProcGetThreadDpiAwarenessCtx  = User32DLL.NewProc("GetThreadDpiAwarenessContext")
 	ProcGetAwarenessFromDpiCtx    = User32DLL.NewProc("GetAwarenessFromDpiAwarenessContext")
@@ -67,34 +67,34 @@ var (
 	ProcGetFocus                  = User32DLL.NewProc("GetFocus")
 	ProcIsChild                   = User32DLL.NewProc("IsChild")
 	ProcGetCursorPos              = User32DLL.NewProc("GetCursorPos")
-	ProcDestroyWindow     = User32DLL.NewProc("DestroyWindow")
-	ProcPostMessageW      = User32DLL.NewProc("PostMessageW")
-	ProcSendMessageW      = User32DLL.NewProc("SendMessageW")
-	ProcPostQuitMessage   = User32DLL.NewProc("PostQuitMessage")
-	ProcGetMessageW       = User32DLL.NewProc("GetMessageW")
-	ProcTranslateMessage  = User32DLL.NewProc("TranslateMessage")
-	ProcDispatchMessageW  = User32DLL.NewProc("DispatchMessageW")
-	ProcDefWindowProcW    = User32DLL.NewProc("DefWindowProcW")
-	ProcLoadCursorW          = User32DLL.NewProc("LoadCursorW")
-	ProcGetSystemMetrics     = User32DLL.NewProc("GetSystemMetrics")
-	ProcGetSystemMetricsForDpi = User32DLL.NewProc("GetSystemMetricsForDpi")
-	ProcFillRect             = User32DLL.NewProc("FillRect")
-	ProcInvalidateRect       = User32DLL.NewProc("InvalidateRect")
-	ProcSetForegroundWin     = User32DLL.NewProc("SetForegroundWindow")
+	ProcDestroyWindow             = User32DLL.NewProc("DestroyWindow")
+	ProcPostMessageW              = User32DLL.NewProc("PostMessageW")
+	ProcSendMessageW              = User32DLL.NewProc("SendMessageW")
+	ProcPostQuitMessage           = User32DLL.NewProc("PostQuitMessage")
+	ProcGetMessageW               = User32DLL.NewProc("GetMessageW")
+	ProcTranslateMessage          = User32DLL.NewProc("TranslateMessage")
+	ProcDispatchMessageW          = User32DLL.NewProc("DispatchMessageW")
+	ProcDefWindowProcW            = User32DLL.NewProc("DefWindowProcW")
+	ProcLoadCursorW               = User32DLL.NewProc("LoadCursorW")
+	ProcGetSystemMetrics          = User32DLL.NewProc("GetSystemMetrics")
+	ProcGetSystemMetricsForDpi    = User32DLL.NewProc("GetSystemMetricsForDpi")
+	ProcFillRect                  = User32DLL.NewProc("FillRect")
+	ProcInvalidateRect            = User32DLL.NewProc("InvalidateRect")
+	ProcSetForegroundWin          = User32DLL.NewProc("SetForegroundWindow")
 
 	ProcCreateSolidBrush = Gdi32DLL.NewProc("CreateSolidBrush")
 	ProcCreateDIBSection = Gdi32DLL.NewProc("CreateDIBSection")
 	ProcCreateBitmap     = Gdi32DLL.NewProc("CreateBitmap")
 	ProcDeleteObject     = Gdi32DLL.NewProc("DeleteObject")
-	ProcReleaseCapture    = User32DLL.NewProc("ReleaseCapture")
-	ProcMessageBoxW       = User32DLL.NewProc("MessageBoxW")
+	ProcReleaseCapture   = User32DLL.NewProc("ReleaseCapture")
+	ProcMessageBoxW      = User32DLL.NewProc("MessageBoxW")
 
 	ProcGetCurrentThreadID   = Kernel32DLL.NewProc("GetCurrentThreadId")
 	ProcGetCurrentProcessID  = Kernel32DLL.NewProc("GetCurrentProcessId")
 	ProcProcessIdToSessionId = Kernel32DLL.NewProc("ProcessIdToSessionId")
 	ProcGetModuleHandleW     = Kernel32DLL.NewProc("GetModuleHandleW")
-	ProcLoadLibraryW       = Kernel32DLL.NewProc("LoadLibraryW")
-	ProcGetProcAddress     = Kernel32DLL.NewProc("GetProcAddress")
+	ProcLoadLibraryW         = Kernel32DLL.NewProc("LoadLibraryW")
+	ProcGetProcAddress       = Kernel32DLL.NewProc("GetProcAddress")
 
 	ProcCoInitializeEx = Ole32DLL.NewProc("CoInitializeEx")
 	ProcCoUninitialize = Ole32DLL.NewProc("CoUninitialize")
@@ -114,9 +114,10 @@ var (
 	ProcDragQueryFileW                          = Shell32DLL.NewProc("DragQueryFileW")
 	ProcSHAppBarMessage                         = Shell32DLL.NewProc("SHAppBarMessage")
 	ProcSetCurrentProcessExplicitAppUserModelID = Shell32DLL.NewProc("SetCurrentProcessExplicitAppUserModelID")
+	ProcSHGetKnownFolderPath                    = Shell32DLL.NewProc("SHGetKnownFolderPath")
 	ProcGetCurrentProcessExplicitAppUserModelID = Shell32DLL.NewProc("GetCurrentProcessExplicitAppUserModelID")
 
-	ProcDwmSetWindowAttribute       = DwmapiDLL.NewProc("DwmSetWindowAttribute")
+	ProcDwmSetWindowAttribute        = DwmapiDLL.NewProc("DwmSetWindowAttribute")
 	ProcDwmExtendFrameIntoClientArea = DwmapiDLL.NewProc("DwmExtendFrameIntoClientArea")
 
 	ProcSetProcessDpiAwareness = ShcoreDLL.NewProc("SetProcessDpiAwareness")
@@ -704,6 +705,30 @@ func GetProcessAppUserModelID() (string, bool) {
 	return TakeCOMString(raw), true
 }
 
+// SHGetKnownFolderPath queries a Windows Known Folder via shell32.dll
+// (matching dirs-sys 0.5.0 target_windows::known_folder). Always frees the
+// returned COM buffer via TakeCOMString / CoTaskMemFree.
+func SHGetKnownFolderPath(folderID GUID) (string, bool) {
+	if ProcSHGetKnownFolderPath.Find() != nil {
+		return "", false
+	}
+	var raw *uint16
+	hr, _, _ := ProcSHGetKnownFolderPath.Call(
+		uintptr(unsafe.Pointer(&folderID)),
+		0,
+		0,
+		uintptr(unsafe.Pointer(&raw)),
+	)
+	runtime.KeepAlive(&folderID)
+	if !SucceededHRESULT(hr) || raw == nil {
+		if raw != nil {
+			CoTaskMemFree(unsafe.Pointer(raw))
+		}
+		return "", false
+	}
+	return TakeCOMString(raw), true
+}
+
 // createHICONFromRGBA builds a Win32 HICON from tightly-packed top-down 32-bit
 // RGBA pixel data via CreateDIBSection + CreateBitmap + CreateIconIndirect.
 func CreateHICONFromRGBA(rgba []byte, width, height int) (uintptr, error) {
@@ -899,4 +924,3 @@ func (s *IStream) ReadAll(maxBytes int) ([]byte, error) {
 		}
 	}
 }
-
