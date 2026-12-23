@@ -1,52 +1,52 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-70	macos,windows,linux,ios,android	trait-fn	trait CommandArg::from_command	2c220f7bfe00	unreviewed				
-74	macos,windows,linux,ios,android	impl	<D as CommandArg<,R>>	0f2487989adf	unreviewed				
-75	macos,windows,linux,ios,android	method	<D as CommandArg<,R>>::from_command	ad7f30452485	unreviewed				
-87	macos,windows,linux,ios,android	macro	pass!	8115a6e6fa18	unreviewed				
-96	macos,windows,linux,ios,android	method	CommandItem::deserialize_json	363af605b19a	unreviewed				
-125	macos,windows,linux,ios,android	impl	<CommandItem as Deserializer>	66ce24a7c79d	unreviewed				
-128	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_any	4e29df962a6b	unreviewed				
-129	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_bool	d7f3e4806432	unreviewed				
-130	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i8	d7c7faff3957	unreviewed				
-131	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i16	d3ea7e85e7c8	unreviewed				
-132	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i32	a6885d4dd7d3	unreviewed				
-133	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i64	cc6a3e60406e	unreviewed				
-134	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u8	1c09556cac87	unreviewed				
-135	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u16	70eb76897b2d	unreviewed				
-136	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u32	6e2d03a04dc9	unreviewed				
-137	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u64	142d79ce4fbb	unreviewed				
-138	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_f32	a9f73e0be937	unreviewed				
-139	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_f64	7c12af954bc7	unreviewed				
-140	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_char	6d7be1272fcb	unreviewed				
-141	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_str	ada7fdde290a	unreviewed				
-142	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_string	6d64ee00cce4	unreviewed				
-143	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_bytes	dfe3299f9854	unreviewed				
-144	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_byte_buf	19f3dcd4c382	unreviewed				
-146	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_option	504bf219985e	unreviewed				
-159	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_unit	21279cf66a3a	unreviewed				
-160	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_unit_struct	b72f36dfbdcf	unreviewed				
-161	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_newtype_struct	4849dd801100	unreviewed				
-162	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_seq	8f7fffe88037	unreviewed				
-163	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_tuple	b310cc7ac7e0	unreviewed				
-165	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_tuple_struct	fd9001c452d1	unreviewed				
-172	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_map	def85a654943	unreviewed				
-174	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_struct	beab0211729f	unreviewed				
-181	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_enum	6d37a9ffc69d	unreviewed				
-188	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_identifier	6b8327f379ec	unreviewed				
-189	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_ignored_any	e494004d36e1	unreviewed				
-211	macos,windows,linux,ios,android	trait-fn	private::trait ResponseKind::blocking_kind	757ac99ceee3	unreviewed				
-216	macos,windows,linux,ios,android	trait-fn	private::trait ResponseKind::async_kind	42557608c03b	unreviewed				
-221	macos,windows,linux,ios,android	impl	private::<&T as ResponseKind>	e4bf04176824	unreviewed				
-225	macos,windows,linux,ios,android	method	private::ResponseTag::block	ef793a5c14a8	unreviewed				
-234	macos,windows,linux,ios,android	method	private::ResponseTag::future	9156c921a13a	unreviewed				
-248	macos,windows,linux,ios,android	trait-fn	private::trait ResultKind::blocking_kind	106cdb16943f	unreviewed				
-253	macos,windows,linux,ios,android	trait-fn	private::trait ResultKind::async_kind	bdac3d800f78	unreviewed				
-258	macos,windows,linux,ios,android	impl	private::<Result as ResultKind>	53c48d3443d1	unreviewed				
-262	macos,windows,linux,ios,android	method	private::ResultTag::block	8a5a71e2fd80	unreviewed				
-272	macos,windows,linux,ios,android	method	private::ResultTag::future	db5e0bd94c3c	unreviewed				
-287	macos,windows,linux,ios,android	trait-fn	private::trait FutureKind::async_kind	10346c7f60e9	unreviewed				
-291	macos,windows,linux,ios,android	impl	private::<&F as FutureKind>	1ae91886e137	unreviewed				
-295	macos,windows,linux,ios,android	method	private::FutureTag::future	9dd7e8875276	unreviewed				
-310	macos,windows,linux,ios,android	trait-fn	private::trait ResultFutureKind::async_kind	120fc1894524	unreviewed				
-315	macos,windows,linux,ios,android	impl	private::<F as ResultFutureKind>	c6d4735b5069	unreviewed				
-322	macos,windows,linux,ios,android	method	private::ResultFutureTag::future	188a7bc0dbc8	unreviewed				
+70	macos,windows,linux,ios,android	trait-fn	trait CommandArg::from_command	2c220f7bfe00	translated	unit		internal/port/tauri/ipc/command.go#CommandArg	generic CommandArg interface
+74	macos,windows,linux,ios,android	impl	<D as CommandArg<,R>>	0f2487989adf	translated	unit		internal/port/tauri/ipc/command.go#CommandArgFromJSON	exact error wrapper; encoding/json wording for arbitrary structs
+75	macos,windows,linux,ios,android	method	<D as CommandArg<,R>>::from_command	ad7f30452485	translated	unit		internal/port/tauri/ipc/command.go#CommandArgFromJSON	exact error wrapper; encoding/json wording for arbitrary structs
+87	macos,windows,linux,ios,android	macro	pass!	8115a6e6fa18	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+96	macos,windows,linux,ios,android	method	CommandItem::deserialize_json	363af605b19a	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeJSON	exact empty/raw/missing/non-object errors verified against fixture
+125	macos,windows,linux,ios,android	impl	<CommandItem as Deserializer>	66ce24a7c79d	translated	unit		internal/port/tauri/ipc/command.go#CommandItem	explicit Deserialize* helpers per primitive
+128	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_any	4e29df962a6b	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeAny	exact primitive serde_json wording verified against fixture
+129	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_bool	d7f3e4806432	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeBool	exact primitive serde_json wording verified against fixture
+130	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i8	d7c7faff3957	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeI8	exact primitive serde_json wording verified against fixture
+131	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i16	d3ea7e85e7c8	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeI16	exact primitive serde_json wording verified against fixture
+132	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i32	a6885d4dd7d3	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeI32	exact primitive serde_json wording verified against fixture
+133	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i64	cc6a3e60406e	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeI64	exact primitive serde_json wording verified against fixture
+134	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u8	1c09556cac87	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeU8	exact primitive serde_json wording verified against fixture
+135	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u16	70eb76897b2d	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeU16	exact primitive serde_json wording verified against fixture
+136	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u32	6e2d03a04dc9	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeU32	exact primitive serde_json wording verified against fixture
+137	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u64	142d79ce4fbb	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeU64	exact primitive serde_json wording verified against fixture
+138	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_f32	a9f73e0be937	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeF32	exact primitive serde_json wording verified against fixture
+139	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_f64	7c12af954bc7	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeF64	exact primitive serde_json wording verified against fixture
+140	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_char	6d7be1272fcb	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeChar	exact primitive serde_json wording verified against fixture
+141	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_str	ada7fdde290a	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeString	exact primitive serde_json wording verified against fixture
+142	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_string	6d64ee00cce4	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeString	exact primitive serde_json wording verified against fixture
+143	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_bytes	dfe3299f9854	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeBytes	exact primitive serde_json wording verified against fixture
+144	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_byte_buf	19f3dcd4c382	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeBytes	exact primitive serde_json wording verified against fixture
+146	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_option	504bf219985e	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeOption	exact primitive serde_json wording verified against fixture
+159	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_unit	21279cf66a3a	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeUnit	exact primitive serde_json wording verified against fixture
+160	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_unit_struct	b72f36dfbdcf	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeUnit	exact primitive serde_json wording verified against fixture
+161	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_newtype_struct	4849dd801100	translated	unit		internal/port/tauri/ipc/command.go#CommandArgFromJSON	uses encoding/json; error text differs from serde_json derived messages
+162	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_seq	8f7fffe88037	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeSeq	exact primitive serde_json wording verified against fixture
+163	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_tuple	b310cc7ac7e0	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeSeq	exact primitive serde_json wording verified against fixture
+165	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_tuple_struct	fd9001c452d1	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeSeq	exact primitive serde_json wording verified against fixture
+172	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_map	def85a654943	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeMap	exact primitive serde_json wording verified against fixture
+174	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_struct	beab0211729f	translated	unit		internal/port/tauri/ipc/command.go#CommandArgFromJSON	uses encoding/json; error text differs from serde_json derived messages
+181	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_enum	6d37a9ffc69d	translated	unit		internal/port/tauri/ipc/command.go#CommandArgFromJSON	uses encoding/json; error text differs from serde_json derived messages
+188	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_identifier	6b8327f379ec	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeString	exact primitive serde_json wording verified against fixture
+189	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_ignored_any	e494004d36e1	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeIgnoredAny	exact primitive serde_json wording verified against fixture
+211	macos,windows,linux,ios,android	trait-fn	private::trait ResponseKind::blocking_kind	757ac99ceee3	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+216	macos,windows,linux,ios,android	trait-fn	private::trait ResponseKind::async_kind	42557608c03b	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+221	macos,windows,linux,ios,android	impl	private::<&T as ResponseKind>	e4bf04176824	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+225	macos,windows,linux,ios,android	method	private::ResponseTag::block	ef793a5c14a8	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+234	macos,windows,linux,ios,android	method	private::ResponseTag::future	9156c921a13a	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+248	macos,windows,linux,ios,android	trait-fn	private::trait ResultKind::blocking_kind	106cdb16943f	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+253	macos,windows,linux,ios,android	trait-fn	private::trait ResultKind::async_kind	bdac3d800f78	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+258	macos,windows,linux,ios,android	impl	private::<Result as ResultKind>	53c48d3443d1	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+262	macos,windows,linux,ios,android	method	private::ResultTag::block	8a5a71e2fd80	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+272	macos,windows,linux,ios,android	method	private::ResultTag::future	db5e0bd94c3c	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+287	macos,windows,linux,ios,android	trait-fn	private::trait FutureKind::async_kind	10346c7f60e9	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+291	macos,windows,linux,ios,android	impl	private::<&F as FutureKind>	1ae91886e137	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+295	macos,windows,linux,ios,android	method	private::FutureTag::future	9dd7e8875276	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+310	macos,windows,linux,ios,android	trait-fn	private::trait ResultFutureKind::async_kind	120fc1894524	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+315	macos,windows,linux,ios,android	impl	private::<F as ResultFutureKind>	c6d4735b5069	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
+322	macos,windows,linux,ios,android	method	private::ResultFutureTag::future	188a7bc0dbc8	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent

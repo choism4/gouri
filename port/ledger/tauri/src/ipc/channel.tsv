@@ -1,32 +1,32 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-69	macos,windows,linux,ios,android	method	ChannelDataIpcQueue::insert_if	bf9131e94c4b	unreviewed				
-92	macos,windows,linux,ios,android	method	ChannelDataIpcQueue::remove	28893e77dd40	unreviewed				
-103	macos,windows,linux,ios,android	method	ChannelDataIpcQueue::remove_webview_entries	12edca6a73ec	unreviewed				
-201	macos,windows,linux,ios,android	impl	<Channel as Clone>	942d2d3f9128	unreviewed				
-202	macos,windows,linux,ios,android	method	<Channel as Clone>::clone	f14c4cd598f2	unreviewed				
-219	macos,windows,linux,ios,android	impl	<ChannelInner as Drop>	9d1624e66efd	unreviewed				
-220	macos,windows,linux,ios,android	method	<ChannelInner as Drop>::drop	61287996ed72	unreviewed				
-227	macos,windows,linux,ios,android	impl	<Channel as Serialize>	07010cadee3a	unreviewed				
-228	macos,windows,linux,ios,android	method	<Channel as Serialize>::serialize	c20d295a1ae5	unreviewed				
-260	macos,windows,linux,ios,android	impl	<JavaScriptChannelId as FromStr>	5762859dd1cd	unreviewed				
-263	macos,windows,linux,ios,android	method	<JavaScriptChannelId as FromStr>::from_str	31a7a21f8d98	unreviewed				
-273	macos,windows,linux,ios,android	method	JavaScriptChannelId::channel_on	448f4a58e252	unreviewed				
-283	macos,windows,linux,ios,android	handler	JavaScriptChannelId::channel_on::Box::new	b88e039be62d	unreviewed				
-326	macos,windows,linux,ios,android	handler	JavaScriptChannelId::channel_on::Some	c73ff0660a96	unreviewed				
-337	macos,windows,linux,ios,android	impl	<JavaScriptChannelId as Deserialize>	f4b472c87e82	unreviewed				
-338	macos,windows,linux,ios,android	method	<JavaScriptChannelId as Deserialize>::deserialize	894ff10023a5	unreviewed				
-378	macos,windows,linux,ios,android	method	Channel::new	74837b5c6888	unreviewed				
-388	macos,windows,linux,ios,android	method	Channel::new_with_id	c3c87850ca1a	unreviewed				
-409	macos,windows,linux,ios,android	method	Channel::from_callback_fn	53f2be65a936	unreviewed				
-413	macos,windows,linux,ios,android	handler	Channel::from_callback_fn::Box::new	052e5559978b	unreviewed				
-453	macos,windows,linux,ios,android	method	Channel::id	e7571f9479b5	unreviewed				
-458	macos,windows,linux,ios,android	method	Channel::send	bf0e21dbe7dc	unreviewed				
-466	macos,windows,linux,ios,android	impl	<Channel as CommandArg<,R>>	bab61ff7f426	unreviewed				
-468	macos,windows,linux,ios,android	method	<Channel as CommandArg<,R>>::from_command	7e64891f7133	unreviewed				
-485	macos,windows,linux,ios,android	fn	fetch	4977ef656cce	unreviewed				
-506	macos,windows,linux,ios,android	fn	plugin	3d1e74f6df68	unreviewed				
-524	macos,windows,linux,ios,android	test	tests::queue_entries_are_scoped_to_the_owning_webview	55fb62e45169	unreviewed				
-536	macos,windows,linux,ios,android	test	tests::ids_are_scoped_per_webview	2a587461006d	unreviewed				
-549	macos,windows,linux,ios,android	test	tests::purge_removes_only_the_closed_webview_entries	4c3d204e35eb	unreviewed				
-561	macos,windows,linux,ios,android	test	tests::insert_is_skipped_for_dead_webviews	47dd9c0d0fd5	unreviewed				
-568	macos,windows,linux,ios,android	test	tests::channel_data_is_not_queued_after_the_webview_closes	95350cb2f971	unreviewed				
+69	macos,windows,linux,ios,android	method	ChannelDataIpcQueue::insert_if	bf9131e94c4b	translated	unit		internal/port/tauri/ipc/channel.go#ChannelDataIpcQueue.InsertIf	isAlive runs under mutex; wrapping u32 id
+92	macos,windows,linux,ios,android	method	ChannelDataIpcQueue::remove	28893e77dd40	translated	unit		internal/port/tauri/ipc/channel.go#ChannelDataIpcQueue.Remove	removes once from owning webview
+103	macos,windows,linux,ios,android	method	ChannelDataIpcQueue::remove_webview_entries	12edca6a73ec	translated	unit		internal/port/tauri/ipc/channel.go#ChannelDataIpcQueue.RemoveWebviewEntries	drops all entries for closed webview
+201	macos,windows,linux,ios,android	impl	<Channel as Clone>	942d2d3f9128	translated	unit		internal/port/tauri/ipc/channel.go#Channel.Clone	CAS refCount; returns zero Channel if closed
+202	macos,windows,linux,ios,android	method	<Channel as Clone>::clone	f14c4cd598f2	translated	unit		internal/port/tauri/ipc/channel.go#Channel.Clone	CAS refCount; returns zero Channel if closed
+219	macos,windows,linux,ios,android	impl	<ChannelInner as Drop>	9d1624e66efd	translated	unit		internal/port/tauri/ipc/channel.go#Channel.Close	explicit Close replaces Drop; no finalizer
+220	macos,windows,linux,ios,android	method	<ChannelInner as Drop>::drop	61287996ed72	translated	unit		internal/port/tauri/ipc/channel.go#Channel.Close	explicit Close replaces Drop; no finalizer
+227	macos,windows,linux,ios,android	impl	<Channel as Serialize>	07010cadee3a	translated	unit		internal/port/tauri/ipc/channel.go#Channel.MarshalJSON	serializes as __CHANNEL__:<id>
+228	macos,windows,linux,ios,android	method	<Channel as Serialize>::serialize	c20d295a1ae5	translated	unit		internal/port/tauri/ipc/channel.go#Channel.MarshalJSON	serializes as __CHANNEL__:<id>
+260	macos,windows,linux,ios,android	impl	<JavaScriptChannelId as FromStr>	5762859dd1cd	translated	unit		internal/port/tauri/ipc/channel.go#ParseJavaScriptChannelID	uses Rust u32::from_str semantics
+263	macos,windows,linux,ios,android	method	<JavaScriptChannelId as FromStr>::from_str	31a7a21f8d98	translated	unit		internal/port/tauri/ipc/channel.go#ParseJavaScriptChannelID	uses Rust u32::from_str semantics
+273	macos,windows,linux,ios,android	method	JavaScriptChannelId::channel_on	448f4a58e252	translated	unit		internal/port/tauri/ipc/channel.go#JavaScriptChannelID.ChannelOn	exact thresholds 8192/1024 and JS strings verified
+283	macos,windows,linux,ios,android	handler	JavaScriptChannelId::channel_on::Box::new	b88e039be62d	translated	unit		internal/port/tauri/ipc/channel.go#JavaScriptChannelID.ChannelOn	inlined message closure
+326	macos,windows,linux,ios,android	handler	JavaScriptChannelId::channel_on::Some	c73ff0660a96	translated	unit		internal/port/tauri/ipc/channel.go#JavaScriptChannelID.ChannelOn	onDrop closure emits { end: true, index }
+337	macos,windows,linux,ios,android	impl	<JavaScriptChannelId as Deserialize>	f4b472c87e82	translated	unit		internal/port/tauri/ipc/channel.go#JavaScriptChannelID.UnmarshalJSON	exact error text verified against fixture
+338	macos,windows,linux,ios,android	method	<JavaScriptChannelId as Deserialize>::deserialize	894ff10023a5	translated	unit		internal/port/tauri/ipc/channel.go#JavaScriptChannelID.UnmarshalJSON	exact error text verified against fixture
+378	macos,windows,linux,ios,android	method	Channel::new	74837b5c6888	translated	unit		internal/port/tauri/ipc/channel.go#NewChannel	allocates id from atomic counter
+388	macos,windows,linux,ios,android	method	Channel::new_with_id	c3c87850ca1a	translated	unit		internal/port/tauri/ipc/channel.go#newChannelWithID	refCount=1, heap closed flag
+409	macos,windows,linux,ios,android	method	Channel::from_callback_fn	53f2be65a936	translated	unit		internal/port/tauri/ipc/channel.go#ChannelFromCallbackFn	no wrapper object, no interceptor, no end message
+413	macos,windows,linux,ios,android	handler	Channel::from_callback_fn::Box::new	052e5559978b	translated	unit		internal/port/tauri/ipc/channel.go#ChannelFromCallbackFn	inlined message closure
+453	macos,windows,linux,ios,android	method	Channel::id	e7571f9479b5	translated	unit		internal/port/tauri/ipc/channel.go#Channel.ID	returns channel id
+458	macos,windows,linux,ios,android	method	Channel::send	bf0e21dbe7dc	translated	unit		internal/port/tauri/ipc/channel.go#Channel.Send	returns ErrChannelClosed on closed/zero handle
+466	macos,windows,linux,ios,android	impl	<Channel as CommandArg<,R>>	bab61ff7f426	translated	unit		internal/port/tauri/ipc/channel.go#ChannelFromCommand	deserializes string then calls ChannelOn
+468	macos,windows,linux,ios,android	method	<Channel as CommandArg<,R>>::from_command	7e64891f7133	translated	unit		internal/port/tauri/ipc/channel.go#ChannelFromCommand	deserializes string then calls ChannelOn
+485	macos,windows,linux,ios,android	fn	fetch	4977ef656cce	translated	unit		internal/port/tauri/ipc/channel.go#Fetch	HeaderValue::to_str + Rust u32 parse
+506	macos,windows,linux,ios,android	fn	plugin	3d1e74f6df68	not-applicable	read			plugin builder not in this slice; Fetch command itself is exported
+524	macos,windows,linux,ios,android	test	tests::queue_entries_are_scoped_to_the_owning_webview	55fb62e45169	translated	unit		internal/port/tauri/ipc/ipc_test.go#TestChannelQueueUpstreamTests	ported upstream test
+536	macos,windows,linux,ios,android	test	tests::ids_are_scoped_per_webview	2a587461006d	translated	unit		internal/port/tauri/ipc/ipc_test.go#TestChannelQueueUpstreamTests	ported upstream test
+549	macos,windows,linux,ios,android	test	tests::purge_removes_only_the_closed_webview_entries	4c3d204e35eb	translated	unit		internal/port/tauri/ipc/ipc_test.go#TestChannelQueueUpstreamTests	ported upstream test
+561	macos,windows,linux,ios,android	test	tests::insert_is_skipped_for_dead_webviews	47dd9c0d0fd5	translated	unit		internal/port/tauri/ipc/ipc_test.go#TestChannelQueueUpstreamTests	ported upstream test
+568	macos,windows,linux,ios,android	test	tests::channel_data_is_not_queued_after_the_webview_closes	95350cb2f971	translated	unit		internal/port/tauri/ipc/ipc_test.go#TestChannelConcurrencyCloseAndTeardown	ported upstream test
