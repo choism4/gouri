@@ -25,8 +25,6 @@
 package tao
 
 import (
-	"time"
-
 	"github.com/choism4/gouri/internal/port/dpi"
 )
 
@@ -178,7 +176,7 @@ func (ControlFlowWait) Equal(other ControlFlow) bool {
 
 // ControlFlowWaitUntil is ControlFlow::WaitUntil(Instant).
 type ControlFlowWaitUntil struct {
-	Instant time.Time
+	Instant Instant
 }
 
 func (ControlFlowWaitUntil) isControlFlow() {}

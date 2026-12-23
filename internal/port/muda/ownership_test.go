@@ -149,14 +149,14 @@ func useList(b *fakeBackend, m interface {
 	Append(IsMenuItem) error
 	Prepend(IsMenuItem) error
 	Remove(IsMenuItem) error
-	RemoveAt(int) (MenuItemKind, bool)
+	RemoveAt(int) (MenuItemKind, error)
 	Items() []MenuItemKind
 }) {
 	item := newNormal(b, "more")
 	defer item.Close()
 	_ = m.Append(item)
 	_ = m.Prepend(item)
-	if removed, ok := m.RemoveAt(0); ok {
+	if removed, _ := m.RemoveAt(0); removed != nil {
 		removed.Close()
 	}
 	_ = m.Remove(item)
@@ -222,7 +222,7 @@ func TestClosedHandleDoesNotReachTheBackend(t *testing.T) {
 	useCommon(&Submenu{})
 	(*Menu)(nil).Close()
 	equal(t, "id", (*Menu)(nil).ID(), MenuId{})
-	menu := NewMenu(b)
+	menu := made(NewMenu(b))
 	defer menu.Close()
 	closed := newNormal(b, "closed")
 	closed.Close()
@@ -416,7 +416,7 @@ func TestSnapshotsWhileTheMenuChanges(t *testing.T) {
 	resetEvents(t)
 	b := newFakeBackend(t)
 	b.queued = true
-	menu := NewMenu(b)
+	menu := made(NewMenu(b))
 	handle := menu.SnapshotHandle()
 	var wg sync.WaitGroup
 	for range 4 {
@@ -451,7 +451,7 @@ func TestSnapshotsWhileTheMenuChanges(t *testing.T) {
 		submenu.Close()
 		b.run()
 		for range 2 {
-			if removed, ok := menu.RemoveAt(0); ok {
+			if removed, _ := menu.RemoveAt(0); removed != nil {
 				removed.Close()
 			}
 		}
@@ -563,7 +563,7 @@ func TestIconOwnership(t *testing.T) {
 	clone.Close()
 	b.expect("item2 icon icon1")
 	item.SetIcon(nil)
-	b.expect("icon1 close", "item2 icon -")
+	b.expect("item2 icon -", "icon1 close") // the old one goes when the platform has taken the new one
 	item.Close()
 }
 
@@ -684,8 +684,8 @@ func TestBuildersReleaseTheirIconOnce(t *testing.T) {
 func TestCloseFromInsideANativeCall(t *testing.T) {
 	b := newFakeBackend(t)
 	item := newNormal(b, "a")
-	menu := NewMenu(b)
-	submenu := NewSubmenu(b, "s", true)
+	menu := made(NewMenu(b))
+	submenu := made(NewSubmenu(b, "s", true))
 	b.during = func(call string) {
 		switch {
 		case strings.Contains(call, "attach"):
@@ -707,7 +707,7 @@ func TestCloseFromInsideANativeCall(t *testing.T) {
 
 func TestClosedWhileInsideWithPlatform(t *testing.T) {
 	b := newFakeBackend(t)
-	menu := NewMenu(b)
+	menu := made(NewMenu(b))
 	err := menu.WithPlatform(func(p PlatformContainer) {
 		menu.Close()
 		b.expect()

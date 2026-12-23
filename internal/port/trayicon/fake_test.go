@@ -124,12 +124,15 @@ func (t *fakeTrayIcon) SetIcon(icon *Icon) error {
 	return nil
 }
 
-func (t *fakeTrayIcon) SetMenu(menu muda.ContextMenu) {
+func (t *fakeTrayIcon) SetMenu(menu muda.ContextMenu) error {
 	desc := "nil"
 	if menu != nil {
 		desc = "menu"
 	}
 	t.backend.record("SetMenu(" + t.name + "," + desc + ")")
+	if t.backend.setErr != nil {
+		return t.backend.setErr
+	}
 	if t.menu != nil {
 		t.menu.Close()
 		t.menu = nil
@@ -137,6 +140,7 @@ func (t *fakeTrayIcon) SetMenu(menu muda.ContextMenu) {
 	if menu != nil {
 		t.menu = menu.CloneContextMenu()
 	}
+	return nil
 }
 
 func (t *fakeTrayIcon) SetTooltip(tooltip *string) error {

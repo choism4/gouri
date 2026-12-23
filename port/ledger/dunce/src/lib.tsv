@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+53	macos,windows,linux,ios,android	fn	simplified	23358684c424	translated	unit		internal/port/rustpath/dunce.go#System.Simplified	Shared lexical rules. Consumer migration pending.
+65	macos,windows,linux,ios,android	fn	canonicalize	83ebcbdcab9d	translated	unit		internal/port/rustpath/dunce.go#System.Canonicalize	Shared lexical rules. Consumer migration pending.
+79	windows	fn	canonicalize_win	9a738ff7aa8d	translated	unit		internal/port/rustpath/dunce.go#System.Canonicalize	Shared lexical rules. Consumer migration pending.
+91	windows	fn	windows_char_len	dfedfc6b4be5	translated	unit		internal/port/rustpath/dunce.go#wideLen	Shared lexical rules. Consumer migration pending.
+100	windows	fn	is_valid_filename	91626ad50941	translated	unit		internal/port/rustpath/dunce.go#validFilename	Shared lexical rules. Consumer migration pending.
+132	windows	fn	is_reserved	2e02e2052079	translated	unit		internal/port/rustpath/dunce.go#Reserved	Shared lexical rules. Consumer migration pending.
+147	macos,linux,ios,android	fn	is_safe_to_strip_unc	6df93ebd91f1	translated	unit		internal/port/rustpath/dunce.go#System.IsSafeToStripUNC	Shared lexical rules. Consumer migration pending.
+152	windows	fn	is_safe_to_strip_unc#2	d6ff7b040f2e	translated	unit		internal/port/rustpath/dunce.go#System.IsSafeToStripUNC	Shared lexical rules. Consumer migration pending.
+186	windows	fn	right_trim	d441ad92cf2d	translated	unit		internal/port/rustpath/dunce.go#Reserved	Shared lexical rules. Consumer migration pending.
+191	macos,windows,linux,ios,android	test	trim_test	3618b2dcedaa	not-applicable	read			Upstream test only. See rustpath path_test.go and native comparison.
+206	macos,windows,linux,ios,android	test	reserved	9f63100f7f6d	not-applicable	read			Upstream test only. See rustpath path_test.go and native comparison.
+233	macos,windows,linux,ios,android	test	len	6e93c0ab3e42	not-applicable	read			Upstream test only. See rustpath path_test.go and native comparison.
+242	macos,windows,linux,ios,android	test	valid	d12c36785dee	not-applicable	read			Upstream test only. See rustpath path_test.go and native comparison.
+272	windows	test	realpath_test	ddf0c97d0256	not-applicable	read			Upstream test only. See rustpath path_test.go and native comparison.
+279	windows	test	strip	d11d947dda66	not-applicable	read			Upstream test only. See rustpath path_test.go and native comparison.
+288	windows	test	safe	815de5154a67	not-applicable	read			Upstream test only. See rustpath path_test.go and native comparison.
