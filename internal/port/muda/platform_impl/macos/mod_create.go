@@ -28,6 +28,12 @@ func (b *Backend) createNS(kind muda.MenuItemKind, menuID uint32) (nsItem id, er
 		return 0, muda.ErrBusy
 	}
 	defer item.borrow()()
+	defer func() {
+		// Those of an instance that was not made, or that came when it was in nsMenus already.
+		for missed, ok := item.nextMissed(); ok; missed, ok = item.nextMissed() {
+			missed.item.Close()
+		}
+	}()
 	if !b.kit.isMainThread() {
 		return 0, errNotOnMainThread
 	}
@@ -39,10 +45,6 @@ func (b *Backend) createNS(kind muda.MenuItemKind, menuID uint32) (nsItem id, er
 		for _, child := range children {
 			child.Close()
 		}
-		for _, missed := range item.missed {
-			missed.item.Close()
-		}
-		item.missed = nil
 	case muda.MenuItemKindPredefined:
 		itemType := kind.Item.ItemType()
 		nsItem, err = item.createNSPredefinedItem(args, itemType.Kind, owner, menuID)
@@ -107,15 +109,17 @@ func (p *PlatformMenuItem) createNSSubmenu(args muda.PlatformAttachArgs, childre
 	}
 
 	menu := p.b.newNSMenuRef(number, nsSubmenu)
-	p.nsMenus[menuID] = append(p.nsMenus[menuID], menu)
-	p.file(menuID, nsMenuItem)
-
-	// Children that were removed since the caller listed them. Upstream would have panicked.
-	for _, missed := range p.missed {
+	// Children that were removed since the caller listed them, and those that are removed while this goes
+	// on. Upstream would have panicked. RemoveAt must not find the new menu before, because its positions
+	// are those of the menus that are up to date.
+	for missed, ok := p.nextMissed(); ok; missed, ok = p.nextMissed() {
 		withItem(missed.item, func(child *PlatformMenuItem, descendants []muda.MenuItemKind) {
 			child.removeInstanceForParentAtPosition(menu, missed.position, descendants)
 		})
+		missed.item.Close()
 	}
+	p.nsMenus[menuID] = append(p.nsMenus[menuID], menu)
+	p.file(menuID, nsMenuItem)
 	return nsMenuItem, nil
 }
 

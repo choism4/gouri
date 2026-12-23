@@ -104,10 +104,12 @@ func (b *Backend) showContextMenu(nsMenu, view id, position dpi.Position) (bool,
 	kit.retain(window)
 	defer kit.release(window)
 
+	// Upstream reads it without a position too.
+	scaleFactor := kit.sendFloat(window, "backingScaleFactor")
 	var location nsPoint
 	var inView id
 	if position != nil {
-		pos, err := position.ToLogicalF64(kit.sendFloat(window, "backingScaleFactor"))
+		pos, err := position.ToLogicalF64(scaleFactor)
 		if err != nil {
 			return false, err
 		}

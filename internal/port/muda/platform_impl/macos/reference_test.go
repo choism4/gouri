@@ -131,8 +131,9 @@ func liveInputs() [][]step {
 	}
 	about := []step{
 		{"submenu", "s", "S", true}, {"predefined", "p", "About", "About", map[string]any{"about": true}},
-		{"insert", "s", "p"}, {"click", "s", []int{0}}, {"predefined", "q", "About", "About"}, {"insert", "s", "q"},
-		{"click", "s", []int{1}},
+		{"insert", "s", "p"}, {"click", "s", []int{0}}, {"about_panel", "Name", "1.2", "3", "(c)", "Thanks"},
+		{"predefined", "q", "About", "About"}, {"insert", "s", "q"},
+		{"click", "s", []int{1}}, {"about_panel", "(process)"},
 	}
 	return [][]step{bar, services, popups, about}
 }
@@ -144,12 +145,19 @@ func TestInputsAreUpToDate(t *testing.T) {
 	}
 	var keys []step
 	readJSON(t, "testdata/keys.json", &keys)
-	equal(t, "keys", len(keys), len(keyInputs()))
 	var scripts [][]step
 	readJSON(t, "testdata/scripts.json", &scripts)
-	got, _ := json.Marshal(scripts)
-	want, _ := json.Marshal(scriptInputs())
-	equal(t, "scripts", string(got), string(want))
+	same := func(name string, got, want any) {
+		a, err := json.Marshal(got)
+		must(t, err)
+		b, err := json.Marshal(want)
+		must(t, err)
+		if string(a) != string(b) {
+			t.Errorf("testdata/%s.json is not what this file makes; run the tests with -update and record again", name)
+		}
+	}
+	same("keys", keys, keyInputs())
+	same("scripts", scripts, scriptInputs())
 }
 
 type keyOutcome struct {

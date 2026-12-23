@@ -395,7 +395,7 @@ func TestContextMenus(t *testing.T) {
 	selected, err := ShowContextMenuForNSView(s, uintptr(view), nil)
 	must(t, err)
 	equal(t, "selected", selected, false)
-	f.expect("view1 window", "NSEvent mouseLocation", "window1 screen", "menu1 popUpMenuPositioningItem:atLocation:inView: nil {50 60} nil")
+	f.expect("view1 window", "window1 backingScaleFactor", "NSEvent mouseLocation", "window1 screen", "menu1 popUpMenuPositioningItem:atLocation:inView: nil {50 60} nil")
 
 	screen, screenObject := f.make("NSScreen", "screen", -1)
 	screenObject.size = nsSize{1000, 800}

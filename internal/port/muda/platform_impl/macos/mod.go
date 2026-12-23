@@ -192,13 +192,22 @@ type PlatformMenuItem struct {
 	nsMenu      *nsMenuRef
 	// busy is the part of borrow_mut that matters: an instance is being created, or the children change.
 	busy bool
-	// missed are the removals of children while an instance is being created.
+	// missed are the removals of children while an instance is being created, in order.
 	missed []missedRemoval
 }
 
 type missedRemoval struct {
 	position int
 	item     muda.MenuItemKind
+}
+
+// nextMissed takes the first of the missed removals. The caller closes its item.
+func (p *PlatformMenuItem) nextMissed() (first missedRemoval, ok bool) {
+	if len(p.missed) == 0 {
+		return first, false
+	}
+	first, p.missed = p.missed[0], p.missed[1:]
+	return first, true
 }
 
 // borrow marks p as busy until the returned function is called.
@@ -229,7 +238,7 @@ func (b *Backend) NewSubmenu(click muda.MenuItemAction) muda.PlatformMenuItem {
 func (p *PlatformMenuItem) isSubmenu() bool { return p.nsMenu != nil }
 
 // byParent returns the values of m in order. Upstream iterates over a HashMap, in no particular order;
-// here the oldest parent comes first.
+// here the parent with the smallest number comes first, which is the one that was created first.
 func byParent[T any](m map[uint32][]T) (all []T) {
 	for _, parent := range slices.Sorted(maps.Keys(m)) {
 		all = append(all, m[parent]...)
@@ -420,33 +429,66 @@ func (b *Backend) removeServicesMenuForNSApp(nsItem id) {
 	}
 }
 
-// Attach adds an instance of item to every NSMenu of this submenu.
+// Attach adds an instance of item to every NSMenu of this submenu, or to none if it returns an error.
+// Upstream leaves the item in the menus before the one that failed.
 func (p *PlatformMenuItem) Attach(item muda.MenuItemKind, op muda.AddOp) (err error) {
 	if p.busy {
 		return muda.ErrBusy
 	}
 	defer p.borrow()()
 	p.b.kit.pool(func() {
+		type instance struct {
+			menu   nsMenuRef
+			nsItem id
+		}
+		var made []instance
 		// No instance is added to nsMenus meanwhile, because p is busy. But some can go.
-		menus := append(byParent(p.nsMenus), *p.nsMenu)
-		for _, menu := range menus {
+		for _, menu := range append(byParent(p.nsMenus), *p.nsMenu) {
 			var nsMenuItem id
 			if nsMenuItem, err = p.b.createNS(item, menu.id); err != nil {
-				return
+				break
 			}
+			made = append(made, instance{menu, nsMenuItem})
 			if p.hasMenu(menu.id) {
 				p.b.kit.retain(menu.menu)
 				p.b.addItem(menu.menu, nsMenuItem, op)
 				p.b.kit.release(menu.menu)
 			}
-			if !p.hasMenu(menu.id) {
-				// Its removal did not know about item, which is no child yet.
-				removeChildrenInstancesForParent(menu.id, []muda.MenuItemKind{item})
-			}
 			p.b.kit.release(nsMenuItem)
+		}
+		// The removal of a menu does not know about item, which is no child yet. Taking one instance back can
+		// make another menu go, so look again after each.
+		for {
+			i := slices.IndexFunc(made, func(in instance) bool { return err != nil || !p.hasMenu(in.menu.id) })
+			if i < 0 {
+				return
+			}
+			in := made[i]
+			made = slices.Delete(made, i, i+1)
+			withItem(item, func(child *PlatformMenuItem, children []muda.MenuItemKind) {
+				child.takeBack(p, in.menu, in.nsItem, children)
+			})
 		}
 	})
 	return err
+}
+
+// takeBack removes an instance that parent.Attach made, wherever it is now. nsItem may be gone.
+func (p *PlatformMenuItem) takeBack(parent *PlatformMenuItem, menu nsMenuRef, nsItem id, children []muda.MenuItemKind) {
+	if !slices.Contains(p.nsMenuItems[menu.id], nsItem) {
+		return
+	}
+	kit := p.b.kit
+	kit.retain(nsItem)
+	p.forgetInstance(menu.id, nsItem, children)
+	if parent.hasMenu(menu.id) {
+		kit.retain(menu.menu)
+		if position := kit.sendInt(menu.menu, "indexOfItem:", nsItem); position >= 0 {
+			kit.send(menu.menu, "removeItemAtIndex:", position)
+		}
+		kit.release(menu.menu)
+	}
+	kit.release(nsItem)
 }
 
 func (p *PlatformMenuItem) hasMenu(menuID uint32) bool {
@@ -467,12 +509,13 @@ func (p *PlatformMenuItem) RemoveAt(position int, item muda.MenuItemKind) {
 		for i := range parentMenus {
 			parentMenus[i] = parentMenus[i].clone()
 		}
-		withItem(item, func(child *PlatformMenuItem, children []muda.MenuItemKind) {
-			for _, parentMenu := range parentMenus {
+		for _, parentMenu := range parentMenus {
+			// Its children are read each time, because they can change in between.
+			withItem(item, func(child *PlatformMenuItem, children []muda.MenuItemKind) {
 				child.removeInstanceForParentAtPosition(parentMenu, position, children)
-				parentMenu.close()
-			}
-		})
+			})
+			parentMenu.close()
+		}
 	})
 }
 
@@ -483,16 +526,20 @@ func (p *PlatformMenuItem) removeInstanceForParentAtPosition(parentMenu nsMenuRe
 		return
 	}
 	kit.retain(nsItem)
+	p.forgetInstance(parentMenu.id, nsItem, children)
+	kit.send(parentMenu.menu, "removeItemAtIndex:", position)
+	kit.release(nsItem)
+}
 
+// forgetInstance gives up everything but the place of nsItem in its NSMenu.
+func (p *PlatformMenuItem) forgetInstance(parentID uint32, nsItem id, children []muda.MenuItemKind) {
 	if p.isServicesMenu {
 		p.b.removeServicesMenuForNSApp(nsItem)
 	}
 	if p.isSubmenu() {
-		p.removeNSMenuForParentItem(parentMenu.id, nsItem, children)
+		p.removeNSMenuForParentItem(parentID, nsItem, children)
 	}
-	p.removeNSMenuItemForParent(parentMenu.id, nsItem)
-	kit.send(parentMenu.menu, "removeItemAtIndex:", position)
-	kit.release(nsItem)
+	p.removeNSMenuItemForParent(parentID, nsItem)
 }
 
 func (p *PlatformMenuItem) removeNSMenuForParentItem(parentID uint32, nsItem id, children []muda.MenuItemKind) {

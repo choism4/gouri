@@ -455,6 +455,8 @@ func (f *fakeAppKit) call(to id, s sel, args []any) any {
 			f.t.Fatalf("%s raises an exception", call)
 		}
 		return o.items[args[0].(int)]
+	case "indexOfItem:":
+		return slices.Index(o.items, args[0].(id))
 	case "size":
 		return o.size
 	case "mainMenu", "windowsMenu", "helpMenu", "servicesMenu":

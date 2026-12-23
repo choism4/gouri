@@ -68,8 +68,10 @@
 //   - attaching an item that is just being attached, or whose children are just changing, fails with
 //     muda.ErrBusy;
 //   - a child that is removed from a submenu while an instance of that submenu is being created is
-//     removed from the new instance as well;
+//     removed from the new instance as well, before that is among the instances of the submenu;
 //   - an instance that was removed meanwhile gets no new children;
+//   - if one of the instances of a new child cannot be created, because such code changed the child, the
+//     others are taken back, so that the child is in none of the menus as it is not in the list;
 //   - setters hold every instance until they are done. An instance that is just being created keeps the
 //     text, icon and so on that it was started with.
 package macos

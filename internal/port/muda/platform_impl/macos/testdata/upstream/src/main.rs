@@ -31,9 +31,70 @@ use std::io::Read;
 
 type Obj = *mut AnyObject;
 
+/// Where read saw an NSMenu first.
+type Places = BTreeMap<usize, String>;
+
 unsafe extern "C" {
     static _dispatch_main_q: AnyObject;
-    fn dispatch_async_f(queue: *const AnyObject, context: *mut std::ffi::c_void, work: extern "C" fn(*mut std::ffi::c_void));
+    fn dispatch_time(when: u64, delta: i64) -> u64;
+    fn dispatch_after_f(when: u64, queue: *const AnyObject, context: *mut std::ffi::c_void, work: extern "C" fn(*mut std::ffi::c_void));
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGWindowListCopyWindowInfo(option: u32, window: u32) -> Obj;
+}
+
+/// The position and size of the menus of this process that are on the screen.
+fn menu_windows() -> String {
+    const ON_SCREEN_ONLY: u32 = 1;
+    const POP_UP_MENU_LEVEL: isize = 101;
+    let mut out = String::new();
+    unsafe {
+        let windows = Retained::from_raw(CGWindowListCopyWindowInfo(ON_SCREEN_ONLY, 0)).unwrap();
+        let count: usize = msg_send![&windows, count];
+        for i in 0..count {
+            let window: Obj = msg_send![&windows, objectAtIndex: i];
+            let get = |o: Obj, key: &str| -> Obj { msg_send![o, objectForKey: &*NSString::from_str(key)] };
+            let pid: isize = msg_send![get(window, "kCGWindowOwnerPID"), integerValue];
+            let level: isize = msg_send![get(window, "kCGWindowLayer"), integerValue];
+            if pid != std::process::id() as isize || level != POP_UP_MENU_LEVEL {
+                continue;
+            }
+            let bounds = get(window, "kCGWindowBounds");
+            for key in ["X", "Y", "Width", "Height"] {
+                let number: f64 = msg_send![get(bounds, key), doubleValue];
+                out += &format!(" {number}");
+            }
+            out += ";";
+        }
+    }
+    out
+}
+
+/// Waits until an open menu stays where it is, and cancels it.
+struct Watch {
+    menu: Obj,
+    shown: String,
+    asked: usize,
+}
+
+impl Watch {
+    fn look_later(watch: *mut Watch) {
+        unsafe { dispatch_after_f(dispatch_time(0, 200_000_000), &_dispatch_main_q, watch.cast(), Watch::look) };
+    }
+
+    extern "C" fn look(context: *mut std::ffi::c_void) {
+        let watch = unsafe { &mut *context.cast::<Watch>() };
+        let now = autoreleasepool(|_| menu_windows());
+        watch.asked += 1;
+        if watch.asked == 25 || !now.is_empty() && now == watch.shown {
+            let _: () = unsafe { msg_send![watch.menu, cancelTracking] };
+        } else {
+            Watch::look_later(context.cast());
+        }
+        watch.shown = now;
+    }
 }
 
 fn string(o: Obj) -> Value {
@@ -371,6 +432,7 @@ impl World {
             "windows_menu" => self.submenu(name).set_as_windows_menu_for_nsapp(),
             "help_menu" => self.submenu(name).set_as_help_menu_for_nsapp(),
             "popup" => out = self.popup(name, &s[2]),
+            "about_panel" => out = self.about_panel(),
             other => panic!("{other}"),
         }
         out
@@ -396,27 +458,63 @@ impl World {
                 Position::Logical(LogicalPosition::new(x, y))
             }
         });
-        extern "C" fn cancel(menu: *mut std::ffi::c_void) {
-            let _: () = unsafe { msg_send![menu as Obj, cancelTracking] };
-        }
-        let menu = self.ns_menu(name);
+        let watch = Box::into_raw(Box::new(Watch { menu: self.ns_menu(name), shown: String::new(), asked: 0 }));
+        Watch::look_later(watch);
         let view: *const _ = &*view;
         let selected = unsafe {
-            dispatch_async_f(&_dispatch_main_q, menu.cast(), cancel);
             match self.menus.get(name) {
                 Some(m) => m.show_context_menu_for_nsview(view.cast(), position),
                 None => self.submenu(name).show_context_menu_for_nsview(view.cast(), position),
             }
         };
         window.close();
-        json!(selected)
+        // Not freed, in case the menu closed by itself and the watch still looks.
+        json!(format!("selected={selected} at{}", unsafe { &(*watch).shown }))
+    }
+
+    /// What the visible windows show, which it closes. The name of the process is left out.
+    fn about_panel(&self) -> Value {
+        fn walk(view: Obj, out: &mut Vec<String>) {
+            unsafe {
+                let is = |class: &AnyClass| -> bool { msg_send![view, isKindOfClass: class] };
+                let text = |o: Obj| string(o).as_str().unwrap_or_default().to_string();
+                if is(class!(NSTextField)) {
+                    out.push(format!("field {}", text(msg_send![view, stringValue])));
+                } else if is(class!(NSTextView)) {
+                    out.push(format!("text {}", text(msg_send![view, string])));
+                } else if is(class!(NSImageView)) {
+                    let image: Obj = msg_send![view, image];
+                    if !image.is_null() {
+                        let size: NSSize = msg_send![image, size];
+                        out.push(format!("image {} {}", size.width, size.height));
+                    }
+                }
+                let views: Obj = msg_send![view, subviews];
+                let count: usize = msg_send![views, count];
+                for i in 0..count {
+                    walk(msg_send![views, objectAtIndex: i], out);
+                }
+            }
+        }
+        let mtm = MainThreadMarker::new().unwrap();
+        let mut out = Vec::new();
+        for window in NSApplication::sharedApplication(mtm).windows() {
+            if window.isVisible() {
+                out.push(format!("window {}", class_name(Retained::as_ptr(&window) as Obj)));
+                walk(Retained::as_ptr(&window.contentView().unwrap()) as Obj, &mut out);
+                window.close();
+            }
+        }
+        let process = objc2_foundation::NSProcessInfo::processInfo().processName().to_string();
+        json!(out.iter().map(|s| s.replace(&process, "(process)")).collect::<Vec<_>>())
     }
 
     /// One line per NSMenuItem, indented. The objects are collected for the reference counts, which are
     /// read when the autorelease pool of the reading is gone.
-    fn read(&self, menu: Obj, depth: usize, lines: &mut Vec<(String, Obj)>) {
+    fn read(&self, root: &str, menu: Obj, depth: usize, lines: &mut Vec<(String, Obj)>, places: &mut Places) {
         unsafe {
             self.see(menu);
+            places.entry(menu as usize).or_insert_with(|| format!("{root}:{}", lines.len()));
             let autoenables: bool = msg_send![menu, autoenablesItems];
             let title = string(msg_send![menu, title]);
             let delegate: Obj = msg_send![menu, delegate];
@@ -451,7 +549,7 @@ impl World {
                 ));
                 let submenu: Obj = msg_send![item, submenu];
                 if !submenu.is_null() {
-                    self.read(submenu, depth + 2, lines);
+                    self.read(root, submenu, depth + 2, lines, places);
                 }
             }
         }
@@ -474,19 +572,23 @@ impl World {
         })
     }
 
-    fn slots(&self) -> Value {
+    fn slots(&self, places: &Places) -> Value {
         let Some(mtm) = MainThreadMarker::new() else { return Value::Null };
         let app = NSApplication::sharedApplication(mtm);
-        let title = |m: Option<Retained<objc2_app_kit::NSMenu>>| m.map_or("-".into(), |m| format!("{:?} {}", m.title().to_string(), m.numberOfItems()));
+        let title = |m: Option<Retained<objc2_app_kit::NSMenu>>| m.map_or("-".into(), |m| {
+            let place = places.get(&(Retained::as_ptr(&m) as usize)).map_or("nowhere", |p| p.as_str());
+            format!("{:?} {} {place}", m.title().to_string(), m.numberOfItems())
+        });
         json!([title(app.mainMenu()), title(app.windowsMenu()), title(app.helpMenu()), title(app.servicesMenu())])
     }
 
     fn state(&self, live: bool) -> Value {
         let mut out = Vec::new();
+        let mut places = Places::new();
         let names = self.menus.keys().chain(self.items.iter().filter(|(_, i)| i.as_submenu().is_some()).map(|(n, _)| n));
         for name in names {
             let mut lines = Vec::new();
-            autoreleasepool(|_| self.read(self.ns_menu(name), 0, &mut lines));
+            autoreleasepool(|_| self.read(name, self.ns_menu(name), 0, &mut lines, &mut places));
             out.push(format!("[{name}]"));
             for (line, o) in lines {
                 let count: usize = unsafe { msg_send![o, retainCount] };
@@ -504,7 +606,7 @@ impl World {
             out.push(format!("{name}: {} {enabled} {}", json!(text), json!(checked)));
         }
         if live {
-            out.push(format!("app: {}", self.slots()));
+            out.push(format!("app: {}", self.slots(&places)));
         }
         json!(out)
     }

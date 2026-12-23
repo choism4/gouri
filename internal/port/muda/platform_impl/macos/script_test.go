@@ -62,6 +62,8 @@ type probe interface {
 	// styled is the text of an attributed string and the ranges in the secondary colour.
 	styled(o id) string
 	popup(w *world, name string, position any) any
+	// aboutPanel is what the About panel shows, which it closes.
+	aboutPanel() []any
 }
 
 type world struct {
@@ -75,6 +77,9 @@ type world struct {
 	items    map[string]muda.MenuItemKind
 	menus    map[string]*muda.Menu
 	held     map[string]id
+	places   map[id]string // where read saw an NSMenu first
+	orphans  map[id]bool   // instances that a submenu left behind, see TestQuirkFailedChildLeaks
+	forever  int           // how many of them are never freed
 }
 
 func accelerator(v any) (*muda.Accelerator, *muda.KeyAccelerator) {
@@ -307,10 +312,16 @@ func (w *world) step(s step) (out any) {
 	case "predefined":
 		w.items[name] = muda.MenuItemKindPredefined{Item: w.predefined(s)}
 	case "insert":
+		before, err := maps.Clone(w.b.owners), error(nil)
 		if position, ok := s.at(3).(float64); ok {
-			return errorText(w.menu(name).Insert(w.item(s.str(2)), int(position)))
+			err = w.menu(name).Insert(w.item(s.str(2)), int(position))
+		} else {
+			err = w.menu(name).Append(w.item(s.str(2)))
 		}
-		return errorText(w.menu(name).Append(w.item(s.str(2))))
+		if err != nil && strings.Contains(err.Error(), "Couldn't recognize") {
+			w.checkOrphans(w.items[s.str(2)], before)
+		}
+		return errorText(err)
 	case "remove":
 		return errorText(w.menu(name).Remove(w.item(s.str(2))))
 	case "remove_at":
@@ -401,10 +412,68 @@ func (w *world) step(s step) (out any) {
 		must(w.t, SetAsHelpMenuForNSApp(w.submenu(name)))
 	case "popup":
 		return w.probe.popup(w, name, s.at(2))
+	case "about_panel":
+		shown := w.probe.aboutPanel()
+		for _, text := range s[1:] {
+			if !strings.Contains(fmt.Sprint(shown...), text.(string)) {
+				w.t.Errorf("the About panel does not show %q: %q", text, shown)
+			}
+		}
+		return shown
 	default:
 		panic(s.str(0))
 	}
 	return nil
+}
+
+// orphansOf is how many instances with an owner are made if kind is attached, and whether it can be. If
+// not, they stay behind. forever leaves out those in a submenu that was complete: they go with it.
+func orphansOf(kind muda.MenuItemKind) (now, forever int, ok bool) {
+	args := kind.PlatformAttachArgs()
+	defer args.Close()
+	if args.Accelerator != nil {
+		if _, err := keyEquivalent(args.Accelerator); err != nil {
+			return 0, 0, false
+		}
+	}
+	if _, submenu := muda.AsSubmenu(kind); submenu {
+		ok = true
+		for _, child := range kind.Items() {
+			if ok {
+				var n, m int
+				n, m, ok = orphansOf(child)
+				now, forever = now+n, forever+m
+			}
+			child.Close()
+		}
+		if ok {
+			forever = 0
+		}
+		return now, forever, ok
+	}
+	if predefined, is := kind.(muda.MenuItemKindPredefined); is {
+		itemType := predefined.Item.ItemType()
+		defer itemType.Close()
+		if itemType.Kind != muda.PredefinedAbout {
+			return 0, 0, true
+		}
+	}
+	return 1, 1, true
+}
+
+// checkOrphans is called when kind could not be created. before are the owners before that.
+func (w *world) checkOrphans(kind muda.MenuItemKind, before map[id]muda.PlatformItemRef) {
+	now, forever, ok := orphansOf(kind)
+	equal(w.t, "can be created", ok, false)
+	w.forever += forever
+	n := 0
+	for item := range w.b.owners {
+		if _, known := before[item]; !known {
+			w.orphans[item] = true
+			n++
+		}
+	}
+	equal(w.t, "instances left behind", n, now)
 }
 
 // brief leaves out what most items have.
@@ -415,7 +484,7 @@ type line struct {
 	o    id
 }
 
-func (w *world) read(menu id, depth int, lines *[]line) {
+func (w *world) read(root string, menu id, depth int, lines *[]line) {
 	kit := w.b.kit
 	str := func(o id) string {
 		s, ok := kit.goString(o)
@@ -432,6 +501,9 @@ func (w *world) read(menu id, depth int, lines *[]line) {
 	}
 	indent := strings.Repeat(" ", depth)
 	w.probe.see(menu)
+	if _, known := w.places[menu]; !known {
+		w.places[menu] = fmt.Sprintf("%s:%d", root, len(*lines))
+	}
 	*lines = append(*lines, line{fmt.Sprintf("%smenu %s auto=%t delegate=%s", indent, str(kit.send(menu, "title")),
 		kit.sendBool(menu, "autoenablesItems"), or(kit.send(menu, "delegate"), w.probe.className)), menu})
 	for i := range kit.sendInt(menu, "numberOfItems") {
@@ -453,13 +525,14 @@ func (w *world) read(menu id, depth int, lines *[]line) {
 			kit.sendInt(item, "state"), kit.sendBool(item, "isSeparatorItem"), image,
 			or(kit.send(item, "attributedTitle"), w.probe.styled))), item})
 		if submenu := kit.send(item, "submenu"); submenu != 0 {
-			w.read(submenu, depth+2, lines)
+			w.read(root, submenu, depth+2, lines)
 		}
 	}
 }
 
 func (w *world) state() []any {
 	var out []any
+	w.places = map[id]string{}
 	names := slices.Sorted(maps.Keys(w.menus))
 	for _, name := range slices.Sorted(maps.Keys(w.items)) {
 		if _, ok := muda.AsSubmenu(w.items[name]); ok {
@@ -468,7 +541,7 @@ func (w *world) state() []any {
 	}
 	for _, name := range names {
 		var lines []line
-		w.b.kit.pool(func() { w.read(id(NSMenu(w.menu(name))), 0, &lines) })
+		w.b.kit.pool(func() { w.read(name, id(NSMenu(w.menu(name))), 0, &lines) })
 		out = append(out, "["+name+"]")
 		w.b.kit.pool(func() {
 			for _, l := range lines {
@@ -485,10 +558,10 @@ func (w *world) state() []any {
 		text := jsonString(item.(interface{ Text() string }).Text())
 		differentTitles, differentStates := w.instancesDisagree(w.items[name])
 		if differentTitles {
-			text = anything
+			text = anyText
 		}
 		if differentStates {
-			enabled = anything
+			enabled = anyBool
 		}
 		if check, ok := item.(*muda.CheckMenuItem); ok {
 			checked = fmt.Sprint(check.IsChecked())
@@ -506,7 +579,11 @@ func (w *world) state() []any {
 					continue
 				}
 				title, _ := w.b.kit.goString(w.b.kit.send(menu, "title"))
-				slots = append(slots, jsonString(fmt.Sprintf("%q %d", title, w.b.kit.sendInt(menu, "numberOfItems"))))
+				place, ok := w.places[menu]
+				if !ok {
+					place = "nowhere"
+				}
+				slots = append(slots, jsonString(fmt.Sprintf("%q %d %s", title, w.b.kit.sendInt(menu, "numberOfItems"), place)))
 			}
 			out = append(out, "app: ["+strings.Join(slots, ",")+"]")
 		})
@@ -514,8 +591,16 @@ func (w *world) state() []any {
 	return out
 }
 
-// anything stands for what upstream takes from some instance, which one is random.
-const anything = "(anything)"
+// These stand for what upstream takes from some instance, which one is random. The text of a menu cannot
+// look like that, because jsonString escapes it.
+const (
+	anyText = "\x00text"
+	anyBool = "\x00bool"
+)
+
+const jsonText = `"(?:[^"\\]|\\.)*"`
+
+var anything = strings.NewReplacer(anyText, jsonText, anyBool, "(?:true|false)")
 
 // instancesDisagree compares the instances of an item. AppKit says of the items in the menu of a disabled
 // item that they are disabled too, and gives a new item with styled text another title than setTitle:
@@ -536,11 +621,10 @@ func (w *world) instancesDisagree(kind muda.MenuItemKind) (title, enabled bool) 
 
 // sameState compares got with the recorded state.
 func sameState(got, want string) bool {
-	if !strings.Contains(got, anything) {
+	if !strings.Contains(got, "\x00") {
 		return got == want
 	}
-	pattern := strings.ReplaceAll(regexp.QuoteMeta(got), regexp.QuoteMeta(anything), ".*")
-	return regexp.MustCompile("^" + pattern + "$").MatchString(want)
+	return regexp.MustCompile("^" + anything.Replace(regexp.QuoteMeta(got)) + "$").MatchString(want)
 }
 
 // difference is the lines after the common ones at the start.
@@ -556,13 +640,24 @@ func difference(got, want string) string {
 // refs is left out for the fake, because AppKit holds references of its own.
 var refs = regexp.MustCompile(` refs=\d+`)
 
-// systemImage is the image that newer versions of macOS give an item by themselves, for actions they know.
-var systemImage = regexp.MustCompile(`( action=\w+: enabled=.*) image=\S+`)
+// itemLine is a line of read with an image: what is before the image, the action, and the image.
+var itemLine = regexp.MustCompile(`^( *\w+ ` + jsonText + `(?: key=` + jsonText + `)? mask=\d+ action=(\S+)(?: target=\w+)? enabled=\w+` +
+	`(?: state=-?\d+)?(?: separator=true)?) image=[^:]+:(?:null|` + jsonText + `)`)
+
+// withoutSystemImage leaves out the image that newer versions of macOS give an item by themselves, for
+// actions they know. muda never sets one on those items.
+func withoutSystemImage(line string) string {
+	m := itemLine.FindStringSubmatch(line)
+	if m == nil || m[2] == "-" || m[2] == string(selCustomAction) || m[2] == "submenuAction:" {
+		return line
+	}
+	return m[1] + line[len(m[0]):]
+}
 
 func normalized(state []any, withRefs bool) string {
 	var out []string
 	for _, l := range state {
-		text := systemImage.ReplaceAllString(l.(string), "$1")
+		text := withoutSystemImage(l.(string))
 		if !withRefs {
 			text = refs.ReplaceAllString(text, "")
 		}
@@ -619,21 +714,19 @@ func runScript(t testing.TB, w *world, script []step, want []outcome) {
 			w.b.kit.release(held)
 		}
 	})
+	for item := range w.b.owners {
+		if !w.orphans[item] {
+			t.Error("an instance has an owner still")
+		}
+	}
+	equal(t, "instances left behind at the end", len(w.b.owners), w.forever)
 	if left := w.probe.alive(); left != *want[len(script)].Left {
 		t.Errorf("%d native objects left at the end, want %d; script %v", left, *want[len(script)].Left, script)
 	}
 }
 
-// brokenChild tells whether a submenu could not be created because of a child. That leaks the instances
-// of the children before it, and what they own.
-func brokenChild(outcomes []outcome) bool {
-	return slices.ContainsFunc(outcomes, func(o outcome) bool {
-		return o.Result != nil && strings.Contains(fmt.Sprint(o.Result), "Couldn't recognize")
-	})
-}
-
 func newWorld(t testing.TB, b *Backend, p probe) *world {
-	w := &world{t: t, b: b, make: b, probe: p, items: map[string]muda.MenuItemKind{}, menus: map[string]*muda.Menu{}, held: map[string]id{}}
+	w := &world{t: t, b: b, make: b, probe: p, items: map[string]muda.MenuItemKind{}, menus: map[string]*muda.Menu{}, held: map[string]id{}, orphans: map[id]bool{}}
 	if f, ok := b.kit.(*fakeAppKit); ok {
 		w.make = f
 	}
@@ -688,6 +781,7 @@ func (p *fakeProbe) styled(o id) string {
 	return out
 }
 func (p *fakeProbe) popup(*world, string, any) any { panic("not here") }
+func (p *fakeProbe) aboutPanel() []any             { panic("not here") }
 
 // TestScriptsMatchUpstream runs recorded scripts on the fake.
 func TestScriptsMatchUpstream(t *testing.T) {
@@ -707,13 +801,22 @@ func runOnFake(t *testing.T, script []step, want []outcome) {
 	f := newFake(t)
 	w := newWorld(t, f.b, &fakeProbe{f: f, seen: map[id]string{}})
 	runScript(t, w, script, want)
-	if brokenChild(want) {
-		for _, o := range f.objects {
-			if o.refs >= 0 {
-				f.leaks++
+	// Nothing is left but the instances that nobody can find, and what they own.
+	expected := map[id]bool{}
+	for orphan := range f.b.owners {
+		o := f.get(orphan, "orphan")
+		for _, owned := range []id{orphan, o.image, o.attributed} {
+			if owned != 0 && f.objects[owned].refs >= 0 {
+				expected[owned] = true
 			}
 		}
 	}
+	for left, o := range f.objects {
+		if o.refs >= 0 && !expected[left] {
+			t.Errorf("%s is left over", o.name)
+		}
+	}
+	f.leaks = len(expected)
 }
 
 // randomScript makes a script without anything that panics upstream.
@@ -849,4 +952,28 @@ func randomScript(r *rand.Rand, steps int, live bool) (out []step) {
 		}
 	}
 	return out
+}
+
+// TestStatesDiffer: what the comparison must not overlook.
+func TestStatesDiffer(t *testing.T) {
+	for _, c := range []struct {
+		got, want string
+		same      bool
+	}{
+		{`x: "(anything)" true null`, `x: "other" true null`, false},
+		{`x: ` + anyText + ` true null`, `x: "a \" b" true null`, true},
+		{`x: ` + anyText + ` true null`, `x: "a" false null`, false},
+		{`x: ` + anyText + ` true null`, `x: "a" true null true null`, false},
+		{`x: "a" ` + anyBool + ` null`, `x: "a" false null`, true},
+		{`x: "a" ` + anyBool + ` null`, `x: "b" false null`, false},
+		{` MudaMenuItem "a" mask=0 action=customAction: target=self enabled=true image=18x18:null`, ` MudaMenuItem "a" mask=0 action=customAction: target=self enabled=true`, false},
+		{` NSMenuItem "a" mask=0 action=submenuAction: target=other enabled=true image=18x18:"NSCaution"`, ` NSMenuItem "a" mask=0 action=submenuAction: target=other enabled=true image=18x18:"NSUser"`, false},
+		{` MudaMenuItem "a" mask=0 action=copy: enabled=true image=18x18:"a b"`, ` MudaMenuItem "a" mask=0 action=copy: enabled=true`, true},
+		{` MudaMenuItem "a" mask=0 action=copy: enabled=true image=18x18:null styled="a"`, ` MudaMenuItem "a" mask=0 action=copy: enabled=true styled="b"`, false},
+		{` MudaMenuItem " action=copy: enabled=true image=1" mask=0 action=copy: enabled=true`, ` MudaMenuItem " action=copy: enabled=true image=2" mask=0 action=copy: enabled=true`, false},
+	} {
+		if sameState(normalized([]any{c.got}, true), normalized([]any{c.want}, true)) != c.same {
+			t.Errorf("%q and %q", c.got, c.want)
+		}
+	}
 }

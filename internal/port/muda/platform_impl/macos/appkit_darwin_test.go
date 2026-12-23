@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/guitest"
@@ -174,12 +175,96 @@ func (p *realProbe) popup(w *world, name string, position any) any {
 	view := p.kit.send(window, "contentView")
 	menu := w.menu(name)
 	nsMenu := id(NSMenu(menu))
-	objc.DispatchMainAsync(func() { p.kit.send(nsMenu, "cancelTracking") })
+	shown, asked := "", 0
+	var look func()
+	look = func() {
+		time.Sleep(200 * time.Millisecond)
+		objc.DispatchMainAsync(func() {
+			p.kit.pool(func() {
+				now := p.menuWindows()
+				if asked++; asked == 25 || now != "" && now == shown {
+					p.kit.send(nsMenu, "cancelTracking")
+				} else {
+					go look()
+				}
+				shown = now
+			})
+		})
+	}
+	go look()
 	selected, err := ShowContextMenuForNSView(menu, uintptr(view), parsePosition(position))
 	must(w.t, err)
 	p.kit.send(window, "close")
 	p.kit.release(window)
-	return selected
+	if shown == "" {
+		w.t.Error("no menu came on the screen")
+	}
+	return fmt.Sprintf("selected=%t at%s", selected, shown)
+}
+
+// menuWindows is the position and size of the menus of this process that are on the screen.
+func (p *realProbe) menuWindows() (out string) {
+	graphics, err := purego.Dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
+	if err != nil {
+		panic(err)
+	}
+	var list func(option, window uint32) id
+	purego.RegisterLibFunc(&list, graphics, "CGWindowListCopyWindowInfo")
+	const onScreenOnly, popUpMenuLevel = 1, 101
+	windows := list(onScreenOnly, 0)
+	defer p.kit.release(windows)
+	for i := range p.kit.sendInt(windows, "count") {
+		window := p.kit.send(windows, "objectAtIndex:", i)
+		number := func(key string) int { return p.kit.sendInt(p.kit.send(window, "objectForKey:", key), "integerValue") }
+		if number("kCGWindowOwnerPID") != os.Getpid() || number("kCGWindowLayer") != popUpMenuLevel {
+			continue
+		}
+		bounds := p.kit.send(window, "objectForKey:", "kCGWindowBounds")
+		for _, key := range []string{"X", "Y", "Width", "Height"} {
+			out += fmt.Sprintf(" %v", p.kit.sendFloat(p.kit.send(bounds, "objectForKey:", key), "doubleValue"))
+		}
+		out += ";"
+	}
+	return out
+}
+
+// aboutPanel is World::about_panel of the Rust program.
+func (p *realProbe) aboutPanel() (out []any) {
+	process, _ := p.kit.goString(p.kit.send(p.kit.send(p.kit.class("NSProcessInfo"), "processInfo"), "processName"))
+	add := func(what string, text id) {
+		s, _ := p.kit.goString(text)
+		out = append(out, what+" "+strings.ReplaceAll(s, process, "(process)"))
+	}
+	is := func(view id, class string) bool { return p.kit.sendBool(view, "isKindOfClass:", p.kit.class(class)) }
+	var walk func(view id)
+	walk = func(view id) {
+		switch {
+		case is(view, "NSTextField"):
+			add("field", p.kit.send(view, "stringValue"))
+		case is(view, "NSTextView"):
+			add("text", p.kit.send(view, "string"))
+		case is(view, "NSImageView"):
+			if image := p.kit.send(view, "image"); image != 0 {
+				size := p.kit.sendSize(image, "size")
+				out = append(out, fmt.Sprintf("image %v %v", size.width, size.height))
+			}
+		}
+		views := p.kit.send(view, "subviews")
+		for i := range p.kit.sendInt(views, "count") {
+			walk(p.kit.send(views, "objectAtIndex:", i))
+		}
+	}
+	windows := p.kit.send(p.kit.send(p.kit.class("NSApplication"), "sharedApplication"), "windows")
+	for i := range p.kit.sendInt(windows, "count") {
+		window := p.kit.send(windows, "objectAtIndex:", i)
+		if !p.kit.sendBool(window, "isVisible") {
+			continue
+		}
+		out = append(out, "window "+p.className(window))
+		walk(p.kit.send(window, "contentView"))
+		p.kit.send(window, "close")
+	}
+	return out
 }
 
 func parsePosition(v any) dpi.Position {
@@ -204,9 +289,9 @@ func runOnAppKit(t *testing.T, script []step, want []outcome, live, withRefs boo
 		if t.Failed() {
 			return
 		}
-		// What such a script leaks is known, and has nothing to do with the next one.
-		if brokenChild(want) {
-			clear(b.owners)
+		// What such a script leaks has nothing to do with the next one.
+		for item := range w.orphans {
+			delete(b.owners, item)
 		}
 	})
 }
