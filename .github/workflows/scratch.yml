@@ -1,0 +1,38 @@
+# Scratch branch only: runs the live comparison of internal/port/trayicon/platform_impl/macos.
+name: Tray icon macOS comparison
+on:
+  push:
+    branches: [choism4/scratch-u2-macos-live]
+permissions:
+  contents: read
+concurrency:
+  group: tray-icon-macos-live
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      CGO_ENABLED: "0"
+      CARGO_TARGET_DIR: /tmp/tray-icon-reference
+    defaults:
+      run:
+        shell: bash
+        working-directory: internal/port/trayicon/platform_impl/macos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - run: sw_vers
+      - name: Build the program with the published crate
+        working-directory: internal/port/trayicon/platform_impl/macos/testdata/upstream
+        run: cargo build --locked
+      - run: go test -count=1 -timeout 5m -v . 2>&1 | grep -v '^ *--- PASS\|^=== '; exit ${PIPESTATUS[0]}
+      - name: Random scripts, headless
+        run: go test -count=1 -timeout 5m -v -run RandomScripts . -reference "$CARGO_TARGET_DIR/debug/tray-icon-macos-reference" 2>&1 | grep -v '^ *--- PASS\|^=== '; exit ${PIPESTATUS[0]}
+      - name: The menu bar
+        if: always()
+        env:
+          GOURI_GUI_TESTS: "1"
+        run: go test -count=1 -timeout 12m -v -run LiveScripts . -reference "$CARGO_TARGET_DIR/debug/tray-icon-macos-reference" 2>&1 | grep -v '^ *--- PASS\|^=== ' | cut -c1-20000; exit ${PIPESTATUS[0]}
