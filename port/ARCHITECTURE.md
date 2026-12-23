@@ -15,7 +15,9 @@ The rules here were tried on one slice first: tao's Windows window state, in
   request says so as a breaking change.
 - An application behaves as it does on Tauri, also where we would have designed it differently. A
   defect of upstream is matched, listed under [Upstream quirks](#upstream-quirks) and has a test. The
-  only reasons to depart are a crash, memory unsafety or a security problem.
+  only reasons to depart are a crash, memory unsafety or a security problem, and one more case: work
+  queued for a window that is closed by the time it runs is dropped if it would bring back a window that
+  neither the application nor the user can close. See [Departures](#departures-from-upstream).
 
 ## Package layout
 
@@ -277,6 +279,13 @@ that package are compared with. "Source" means it was read in the pinned source 
 | Windows: the page of a hidden window is not told that it is hidden | Tauri | `page-*` scenarios |
 | Windows: a borderless fullscreen request for a monitor that is gone makes the window fullscreen on the primary monitor instead of failing | source | `TestQuirkFullscreenOnMissingMonitor` |
 | Windows: switching from one fullscreen monitor or mode to another replaces the saved placement, so leaving returns to the first fullscreen rectangle | source | `TestQuirkSwitchingMonitorReplacesTheSavedPlacement` |
+| macOS: window levels are the keys of the levels, so a window on top is on level 5, where AppKit's floating windows are on 3 | source | `TestQuirkWindowLevels` |
+| macOS: going from exclusive fullscreen on one display to exclusive fullscreen on another leaves the first captured | source | `TestQuirkFirstDisplayStaysCaptured` |
+| macOS: closing a window that is in exclusive fullscreen leaves the display captured (one that is closed on the way in gives it back), and in simple fullscreen the Dock and the menu bar hidden | source | `TestQuirkClosingDoesNotRestoreTheScreen` |
+| macOS: of two windows in simple fullscreen, the first to enter shows the Dock and the menu bar again when it leaves, though the other still covers the screen; that one then leaves them hidden | source | `TestQuirkTwoWindowsInSimpleFullscreen` |
+| macOS: entering and leaving fullscreen in one turn of the loop queues two toggles, and the second comes in the middle of the first transition | source | `TestQuirkFullscreenOnAndOffAtOnce` |
+| macOS: leaving simple fullscreen makes the window lower by its title bar, since the rectangle of the content is saved as that of the window | source | `TestSimpleFullscreen` |
+| macOS: a new position of the traffic lights shows only after the view is drawn again | source | `TestQuirkTrafficLightInsetWaitsForDrawing` |
 | Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
 | Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
 | Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
@@ -300,6 +309,14 @@ that package are compared with. "Source" means it was read in the pinned source 
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
+
+## Departures from upstream
+
+Behaviour that differs from Tauri on purpose. Everything else that differs is a bug.
+
+| Departure | What Tauri does, and how it was seen | Test |
+|---|---|---|
+| macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
 
 ## What stays and what goes
 
@@ -344,8 +361,8 @@ Copy it into the pull request and answer every line.
       loop, what is held across it and what is checked after it; the test that closes the window there.
 - [ ] **Retained pointers**: everything native keeps after a call, as an ID or a pinned address, and who
       releases it. New callbacks, one per behaviour.
-- [ ] **Quirks matched**: rows added to Upstream quirks, each with a test. Departures, only for a crash,
-      memory unsafety or security.
+- [ ] **Quirks matched**: rows added to Upstream quirks, each with a test. Departures listed
+      with their reason and a test.
 - [ ] **Evidence**: what was run against real Tauri and where, what was only unit tested or read, and
       what stays unproven.
 - [ ] **Ledger**: no row `ported` by its own translator; notes name every known difference; removed
