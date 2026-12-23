@@ -1,15 +1,15 @@
 line	os	kind	id	status	evidence	go	note
-135	macos	fn	control_flow_handler	unreviewed			
-156	macos	fn	control_flow_begin_handler	unreviewed			
-179	macos	fn	control_flow_end_handler	unreviewed			
-203	macos	method	RunLoop::get	unreviewed			
-207	macos	method	RunLoop::add_observer	unreviewed			
-226	macos	fn	setup_control_flow_observers	unreviewed			
-255	macos	impl	<EventLoopWaker as Drop>	unreviewed			
-256	macos	method	<EventLoopWaker as Drop>::drop	unreviewed			
-264	macos	impl	<EventLoopWaker as Default>	unreviewed			
-265	macos	method	<EventLoopWaker as Default>::default	unreviewed			
-266	macos	fn	<EventLoopWaker as Default>::default::wakeup_main_loop	unreviewed			
-287	macos	method	EventLoopWaker::stop	unreviewed			
-291	macos	method	EventLoopWaker::start	unreviewed			
-295	macos	method	EventLoopWaker::start_at	unreviewed			
+135	macos	fn	control_flow_handler	missing	read		Gouri installs no run-loop observers or wake-up timer.
+156	macos	fn	control_flow_begin_handler	missing	read		Gouri installs no run-loop observers or wake-up timer.
+179	macos	fn	control_flow_end_handler	missing	read		Gouri installs no run-loop observers or wake-up timer.
+203	macos	method	RunLoop::get	missing	read		Gouri installs no run-loop observers or wake-up timer.
+207	macos	method	RunLoop::add_observer	missing	read		Gouri installs no run-loop observers or wake-up timer.
+226	macos	fn	setup_control_flow_observers	missing	read		Gouri installs no run-loop observers or wake-up timer.
+255	macos	impl	<EventLoopWaker as Drop>	not-applicable	read		Impl header.
+256	macos	method	<EventLoopWaker as Drop>::drop	missing	read		Gouri installs no run-loop observers or wake-up timer.
+264	macos	impl	<EventLoopWaker as Default>	not-applicable	read		Impl header.
+265	macos	method	<EventLoopWaker as Default>::default	missing	read		Gouri installs no run-loop observers or wake-up timer.
+266	macos	fn	<EventLoopWaker as Default>::default::wakeup_main_loop	missing	read		Gouri installs no run-loop observers or wake-up timer.
+287	macos	method	EventLoopWaker::stop	missing	read		Gouri installs no run-loop observers or wake-up timer.
+291	macos	method	EventLoopWaker::start	missing	read		Gouri installs no run-loop observers or wake-up timer.
+295	macos	method	EventLoopWaker::start_at	missing	read		Gouri installs no run-loop observers or wake-up timer.

@@ -1,2 +1,2 @@
 line	os	kind	id	status	evidence	go	note
-4	macos	fn	set_badge_label	unreviewed			
+4	macos	fn	set_badge_label	missing	read		No Dock badge.

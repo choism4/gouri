@@ -1,2 +1,2 @@
 line	os	kind	id	status	evidence	go	note
-7	macos,ios	fn	operating_system_version	unreviewed			
+7	macos,ios	fn	operating_system_version	missing	read		Gouri checks selectors instead of the OS version.

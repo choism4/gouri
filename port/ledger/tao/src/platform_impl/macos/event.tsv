@@ -1,10 +1,10 @@
 line	os	kind	id	status	evidence	go	note
-23	macos	fn	insert_or_get_key_str	unreviewed			
-57	macos	fn	get_modifierless_char	unreviewed			
-113	macos	fn	get_logical_key_char	unreviewed			
-125	macos	fn	create_key_event	unreviewed			
-197	macos	fn	code_to_key	unreviewed			
-255	macos	fn	code_to_location	unreviewed			
-292	macos	fn	extra_function_key_to_code	unreviewed			
-306	macos	fn	event_mods	unreviewed			
-328	macos	fn	get_scancode	unreviewed			
+23	macos	fn	insert_or_get_key_str	missing	read		No window keyboard events.
+57	macos	fn	get_modifierless_char	missing	read		No window keyboard events.
+113	macos	fn	get_logical_key_char	missing	read		No window keyboard events.
+125	macos	fn	create_key_event	missing	read		No window keyboard events.
+197	macos	fn	code_to_key	missing	read		No window keyboard events.
+255	macos	fn	code_to_location	missing	read		No window keyboard events.
+292	macos	fn	extra_function_key_to_code	missing	read		No window keyboard events.
+306	macos	fn	event_mods	missing	read		No window keyboard events.
+328	macos	fn	get_scancode	missing	read		No window keyboard events.

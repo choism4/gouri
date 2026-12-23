@@ -1,15 +1,15 @@
 line	os	kind	id	status	evidence	go	note
-55	windows	method	DragDropController::new	unreviewed			
-68	windows	fn	DragDropController::new::enumerate_callback	unreviewed			
-81	windows	method	DragDropController::inject_in_hwnd	unreviewed			
-94	windows	impl	<DragDropController as Drop>	unreviewed			
-101	windows	method	<DragDropController as Drop>::drop	unreviewed			
-130	windows	method	DragDropTarget::new	unreviewed			
-140	windows	method	DragDropTarget::emit	unreviewed			
-150	windows	method	DragDropTarget::iterate_filenames	unreviewed			
-220	windows	method	DragDropTarget::iterate_shell_items	unreviewed			
-255	windows	impl	<DragDropTarget_Impl as IDropTarget_Impl>	unreviewed			
-256	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragEnter	unreviewed			
-307	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragOver	unreviewed			
-325	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragLeave	unreviewed			
-332	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::Drop	unreviewed			
+55	windows	method	DragDropController::new	divergent	read	pkg/runtime/windows/dragdrop_windows.go#Window.installDropTargets,pkg/runtime/windows/dragdrop_windows.go#childWindows	Gouri repeats the scan after each navigation; wry scans once.
+68	windows	fn	DragDropController::new::enumerate_callback	divergent	read	pkg/runtime/windows/dragdrop_windows.go#Window.installDropTargets,pkg/runtime/windows/dragdrop_windows.go#childWindows	Gouri repeats the scan after each navigation; wry scans once.
+81	windows	method	DragDropController::inject_in_hwnd	divergent	read	pkg/runtime/windows/dragdrop_windows.go#Window.installDropTargets,pkg/runtime/windows/dragdrop_windows.go#childWindows	Gouri repeats the scan after each navigation; wry scans once.
+94	windows	impl	<DragDropController as Drop>	divergent	read	pkg/runtime/windows/dragdrop_windows.go#releaseDropTargets	wry skips windows that are no longer children because the handle may have been reused.
+101	windows	method	<DragDropController as Drop>::drop	divergent	read	pkg/runtime/windows/dragdrop_windows.go#releaseDropTargets	wry skips windows that are no longer children because the handle may have been reused.
+130	windows	method	DragDropTarget::new	divergent	read	pkg/runtime/windows/dragdrop_windows.go#newDropTarget	The target keeps the Window reachable through a registry until OLE releases it.
+140	windows	method	DragDropTarget::emit	divergent	read	pkg/runtime/windows/dragdrop_windows.go#newDropTarget	The target keeps the Window reachable through a registry until OLE releases it.
+150	windows	method	DragDropTarget::iterate_filenames	divergent	read	pkg/runtime/windows/dragdrop_windows.go#dataObjectFilePaths,pkg/runtime/windows/win32_windows.go#hdropPaths	An empty CF_HDROP is refused; wry accepts it.
+220	windows	method	DragDropTarget::iterate_shell_items	divergent	read	pkg/runtime/windows/dragdrop_windows.go#cidaPaths	Paths come from the shell ID list clipboard format instead of IShellItemArray; long paths are subject to SHGetPathFromIDListW.
+255	windows	impl	<DragDropTarget_Impl as IDropTarget_Impl>	ported	read	pkg/runtime/windows/dragdrop_windows.go#initDropTargetVtbl	
+256	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragEnter	divergent	read	pkg/runtime/windows/dragdrop_windows.go#dropTargetDragEnter	Positions are relative to the top-level window, wry's to the hovered child window (the same origin in practice).
+307	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragOver	ported	read	pkg/runtime/windows/dragdrop_windows.go#dropTargetDragOver	
+325	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragLeave	ported	read	pkg/runtime/windows/dragdrop_windows.go#dropTargetDragLeave	
+332	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::Drop	ported	read	pkg/runtime/windows/dragdrop_windows.go#dropTargetDrop	

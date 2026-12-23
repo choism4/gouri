@@ -1,6 +1,6 @@
 line	os	kind	id	status	evidence	go	note
-17	macos,ios	fn	navigation_download_action	unreviewed			
-32	macos,ios	fn	navigation_download_response	unreviewed			
-46	macos,ios	fn	download_policy	unreviewed			
-93	macos,ios	fn	download_did_finish	unreviewed			
-103	macos,ios	fn	download_did_fail	unreviewed			
+17	macos,ios	fn	navigation_download_action	ported	read	pkg/runtime/darwin/webview_delegates.go#attachDownloadDelegate	
+32	macos,ios	fn	navigation_download_response	ported	read	pkg/runtime/darwin/webview_delegates.go#attachDownloadDelegate	
+46	macos,ios	fn	download_policy	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass@download:decideDestinationUsingResponse:suggestedFilename:completionHandler:,pkg/runtime/darwin/webview_delegates.go#uniqueDownloadPath	
+93	macos,ios	fn	download_did_finish	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass@downloadDidFinish:	
+103	macos,ios	fn	download_did_fail	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass@download:didFailWithError:resumeData:	

@@ -1,3 +1,3 @@
 line	os	kind	id	status	evidence	go	note
-27	macos,ios	impl	<nw_endpoint_t as TryFrom<ProxyEndpoint>>	unreviewed			
-29	macos,ios	method	<nw_endpoint_t as TryFrom<ProxyEndpoint>>::try_from	unreviewed			
+27	macos,ios	impl	<nw_endpoint_t as TryFrom<ProxyEndpoint>>	not-applicable	read		Impl header.
+29	macos,ios	method	<nw_endpoint_t as TryFrom<ProxyEndpoint>>::try_from	missing	read		No proxy configuration.

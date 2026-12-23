@@ -1,60 +1,60 @@
 line	os	kind	id	status	evidence	go	note
-125	macos,ios	fn	retain_controller	unreviewed			
-135	macos,ios	fn	release_controller	unreviewed			
-158	macos,ios	impl	<WebViewState as Send>	unreviewed			
-159	macos,ios	impl	<WebViewState as Sync>	unreviewed			
-205	macos,ios	method	InnerWebView::new	unreviewed			
-221	macos,ios	method	InnerWebView::new_as_child	unreviewed			
-237	macos,ios	method	InnerWebView::new_ns_view	unreviewed			
-774	macos,ios	method	InnerWebView::id	unreviewed			
-778	macos,ios	method	InnerWebView::url	unreviewed			
-782	macos,ios	method	InnerWebView::eval	unreviewed			
-793	macos,ios	block	InnerWebView::eval::RcBlock	unreviewed			
-827	macos,ios	block	InnerWebView::eval::RcBlock#2	unreviewed			
-850	macos,ios	method	InnerWebView::init	unreviewed			
-864	macos,ios	method	InnerWebView::load_url	unreviewed			
-868	macos,ios	method	InnerWebView::load_url_with_headers	unreviewed			
-872	macos,ios	method	InnerWebView::load_html	unreviewed			
-878	macos,ios	method	InnerWebView::reload	unreviewed			
-884	macos,ios	method	InnerWebView::go_forward	unreviewed			
-889	macos,ios	method	InnerWebView::go_back	unreviewed			
-894	macos,ios	method	InnerWebView::can_go_forward	unreviewed			
-898	macos,ios	method	InnerWebView::can_go_back	unreviewed			
-902	macos,ios	method	InnerWebView::clear_all_browsing_data	unreviewed			
-908	macos,ios	block	InnerWebView::clear_all_browsing_data::RcBlock	unreviewed			
-914	macos,ios	method	InnerWebView::navigate_to_url	unreviewed			
-932	macos,ios	method	InnerWebView::navigate_to_string	unreviewed			
-941	macos,ios	method	InnerWebView::set_user_agent	unreviewed			
-949	macos,ios	method	InnerWebView::print	unreviewed			
-953	macos,ios	method	InnerWebView::print_with_options	unreviewed			
-992	macos,ios	method	InnerWebView::open_devtools	unreviewed			
-1002	macos,ios	method	InnerWebView::close_devtools	unreviewed			
-1012	macos,ios	method	InnerWebView::is_devtools_open	unreviewed			
-1024	macos,ios	method	InnerWebView::zoom	unreviewed			
-1034	macos,ios	method	InnerWebView::set_background_color	unreviewed			
-1083	macos,ios	method	InnerWebView::bounds	unreviewed			
-1109	macos,ios	method	InnerWebView::set_bounds	unreviewed			
-1130	macos,ios	method	InnerWebView::set_visible	unreviewed			
-1135	macos,ios	method	InnerWebView::focus	unreviewed			
-1144	macos,ios	method	InnerWebView::focus_parent	unreviewed			
-1157	macos,ios	method	InnerWebView::cookie_from_wkwebview	unreviewed			
-1205	macos,ios	method	InnerWebView::cookie_into_wkwebview	unreviewed			
-1278	macos,ios	method	InnerWebView::cookies_for_url	unreviewed			
-1302	macos,ios	method	InnerWebView::cookies	unreviewed			
-1312	macos,ios	block	InnerWebView::cookies::RcBlock	unreviewed			
-1328	macos,ios	method	InnerWebView::set_cookie	unreviewed			
-1341	macos,ios	block	InnerWebView::set_cookie::RcBlock	unreviewed			
-1349	macos,ios	method	InnerWebView::delete_cookie	unreviewed			
-1362	macos,ios	block	InnerWebView::delete_cookie::RcBlock	unreviewed			
-1371	macos	method	InnerWebView::reparent	unreviewed			
-1381	macos	method	InnerWebView::set_traffic_light_inset	unreviewed			
-1392	macos,ios	method	InnerWebView::fetch_data_store_identifiers	unreviewed			
-1397	macos,ios	block	InnerWebView::fetch_data_store_identifiers::RcBlock	unreviewed			
-1422	macos,ios	method	InnerWebView::remove_data_store	unreviewed			
-1431	macos,ios	block	InnerWebView::remove_data_store::RcBlock	unreviewed			
-1449	macos,ios	fn	url_from_webview	unreviewed			
-1476	macos,ios	fn	platform_webview_version	unreviewed			
-1506	macos,ios	impl	<InnerWebView as Drop>	unreviewed			
-1507	macos,ios	method	<InnerWebView as Drop>::drop	unreviewed			
-1538	macos,ios	fn	window_position	unreviewed			
-1559	macos,ios	fn	wait_for_blocking_operation	unreviewed			
+125	macos,ios	fn	retain_controller	missing	read		Reference count for a content controller shared by an opener and its new window; Gouri never creates a web view on the opener's configuration.
+135	macos,ios	fn	release_controller	missing	read		Reference count for a content controller shared by an opener and its new window; Gouri never creates a web view on the opener's configuration.
+158	macos,ios	impl	<WebViewState as Send>	not-applicable	read		Rust marker trait or impl header.
+159	macos,ios	impl	<WebViewState as Sync>	not-applicable	read		Rust marker trait or impl header.
+205	macos,ios	method	InnerWebView::new	divergent	read	pkg/runtime/darwin/window.go#App.createWindowOnMain	Gouri does not enable element fullscreen (the page's requestFullscreen fails), picture in picture, tab-focuses-links, link preview or swipe navigation, runs scripts in the main frame only, and always allows autoplay.
+221	macos,ios	method	InnerWebView::new_as_child	missing	read		One web view per window, always filling it.
+237	macos,ios	method	InnerWebView::new_ns_view	divergent	read	pkg/runtime/darwin/window.go#App.createWindowOnMain	Gouri does not enable element fullscreen (the page's requestFullscreen fails), picture in picture, tab-focuses-links, link preview or swipe navigation, runs scripts in the main frame only, and always allows autoplay.
+774	macos,ios	method	InnerWebView::id	divergent	read	pkg/runtime/darwin/window.go#Window.ID	The web view shares the window label.
+778	macos,ios	method	InnerWebView::url	divergent	read	pkg/runtime/darwin/webview_delegates.go#extractWebViewURL	Used internally for events; there is no public getter.
+782	macos,ios	method	InnerWebView::eval	divergent	read	pkg/runtime/darwin/window.go#Window.Eval	wry's scripts wait for the first commit; Gouri evaluates at once, so an early script runs in the blank page. No result callback.
+793	macos,ios	block	InnerWebView::eval::RcBlock	missing	read		Script results cannot be read back.
+827	macos,ios	block	InnerWebView::eval::RcBlock#2	not-applicable	read		Only compiled with the tracing feature.
+850	macos,ios	method	InnerWebView::init	divergent	read	pkg/runtime/darwin/window.go#App.createWindowOnMain@addUserScript:	Always main frame only; wry follows the flag of each script.
+864	macos,ios	method	InnerWebView::load_url	divergent	read	pkg/runtime/darwin/window.go#Window.LoadURL	Same request, without custom headers.
+868	macos,ios	method	InnerWebView::load_url_with_headers	missing	read		No request headers.
+872	macos,ios	method	InnerWebView::load_html	ported	read	pkg/runtime/darwin/window.go#Window.LoadHTML	
+878	macos,ios	method	InnerWebView::reload	ported	read	pkg/runtime/darwin/window.go#Window.Reload	
+884	macos,ios	method	InnerWebView::go_forward	missing	read		No history, print or browsing data control.
+889	macos,ios	method	InnerWebView::go_back	missing	read		No history, print or browsing data control.
+894	macos,ios	method	InnerWebView::can_go_forward	missing	read		No history, print or browsing data control.
+898	macos,ios	method	InnerWebView::can_go_back	missing	read		No history, print or browsing data control.
+902	macos,ios	method	InnerWebView::clear_all_browsing_data	missing	read		No history, print or browsing data control.
+908	macos,ios	block	InnerWebView::clear_all_browsing_data::RcBlock	missing	read		No history, print or browsing data control.
+914	macos,ios	method	InnerWebView::navigate_to_url	divergent	read	pkg/runtime/darwin/window.go#Window.LoadURL	Same request, without custom headers.
+932	macos,ios	method	InnerWebView::navigate_to_string	ported	read	pkg/runtime/darwin/window.go#Window.LoadHTML	
+941	macos,ios	method	InnerWebView::set_user_agent	ported	read	pkg/runtime/darwin/window.go#App.createWindowOnMain@setCustomUserAgent:	
+949	macos,ios	method	InnerWebView::print	missing	read		No history, print or browsing data control.
+953	macos,ios	method	InnerWebView::print_with_options	missing	read		No history, print or browsing data control.
+992	macos,ios	method	InnerWebView::open_devtools	missing	read		Only "Inspect Element" is enabled, in development.
+1002	macos,ios	method	InnerWebView::close_devtools	missing	read		Only "Inspect Element" is enabled, in development.
+1012	macos,ios	method	InnerWebView::is_devtools_open	missing	read		Only "Inspect Element" is enabled, in development.
+1024	macos,ios	method	InnerWebView::zoom	ported	read	pkg/runtime/darwin/window.go#Window.SetZoom	
+1034	macos,ios	method	InnerWebView::set_background_color	divergent	read	pkg/runtime/darwin/window.go#Window.SetBackgroundColor	Gouri colors the window; the web view keeps drawing its white background unless the window is transparent, and the overscroll color is not set.
+1083	macos,ios	method	InnerWebView::bounds	missing	read		One web view per window, always filling it.
+1109	macos,ios	method	InnerWebView::set_bounds	missing	read		One web view per window, always filling it.
+1130	macos,ios	method	InnerWebView::set_visible	missing	read		One web view per window, always filling it.
+1135	macos,ios	method	InnerWebView::focus	missing	read		The web view is never made first responder on request.
+1144	macos,ios	method	InnerWebView::focus_parent	missing	read		One web view per window, always filling it.
+1157	macos,ios	method	InnerWebView::cookie_from_wkwebview	missing	read		No cookie access.
+1205	macos,ios	method	InnerWebView::cookie_into_wkwebview	missing	read		No cookie access.
+1278	macos,ios	method	InnerWebView::cookies_for_url	missing	read		No cookie access.
+1302	macos,ios	method	InnerWebView::cookies	missing	read		No cookie access.
+1312	macos,ios	block	InnerWebView::cookies::RcBlock	missing	read		No cookie access.
+1328	macos,ios	method	InnerWebView::set_cookie	missing	read		No cookie access.
+1341	macos,ios	block	InnerWebView::set_cookie::RcBlock	missing	read		No cookie access.
+1349	macos,ios	method	InnerWebView::delete_cookie	missing	read		No cookie access.
+1362	macos,ios	block	InnerWebView::delete_cookie::RcBlock	missing	read		No cookie access.
+1371	macos	method	InnerWebView::reparent	missing	read		One web view per window, always filling it.
+1381	macos	method	InnerWebView::set_traffic_light_inset	ported	read	pkg/runtime/darwin/window.go#Window.SetTrafficLightPosition	
+1392	macos,ios	method	InnerWebView::fetch_data_store_identifiers	missing	read		No custom data stores.
+1397	macos,ios	block	InnerWebView::fetch_data_store_identifiers::RcBlock	missing	read		No custom data stores.
+1422	macos,ios	method	InnerWebView::remove_data_store	missing	read		No custom data stores.
+1431	macos,ios	block	InnerWebView::remove_data_store::RcBlock	missing	read		No custom data stores.
+1449	macos,ios	fn	url_from_webview	ported	read	pkg/runtime/darwin/webview_delegates.go#extractWebViewURL	
+1476	macos,ios	fn	platform_webview_version	missing	read		No web view version query.
+1506	macos,ios	impl	<InnerWebView as Drop>	not-applicable	read		Rust marker trait or impl header.
+1507	macos,ios	method	<InnerWebView as Drop>::drop	divergent	read	pkg/runtime/darwin/window.go#cleanupWindowObjects	Same handler removal; wry leaks one retain of the web view and controller on purpose, Gouri releases them.
+1538	macos,ios	fn	window_position	missing	read		Only used to place child web views.
+1559	macos,ios	fn	wait_for_blocking_operation	missing	read		Only used by the cookie calls.

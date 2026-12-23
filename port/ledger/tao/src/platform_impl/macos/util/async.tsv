@@ -1,6 +1,6 @@
 line	os	kind	id	status	evidence	go	note
-21	macos	impl	<MainThreadSafe as Send>	unreviewed			
-23	macos	impl	<MainThreadSafe as Deref>	unreviewed			
-25	macos	method	<MainThreadSafe as Deref>::deref	unreviewed			
-32	macos	fn	toggle_full_screen_async	unreviewed			
-58	macos	fn	set_maximized_async	unreviewed			
+21	macos	impl	<MainThreadSafe as Send>	not-applicable	read		Rust marker for passing AppKit pointers between threads.
+23	macos	impl	<MainThreadSafe as Deref>	not-applicable	read		Rust marker for passing AppKit pointers between threads.
+25	macos	method	<MainThreadSafe as Deref>::deref	not-applicable	read		Rust marker for passing AppKit pointers between threads.
+32	macos	fn	toggle_full_screen_async	divergent	read	pkg/runtime/darwin/window.go#Window.setFullscreenOnMain	Same mask change before toggleFullScreen:, but Gouri runs it at once instead of queueing it.
+58	macos	fn	set_maximized_async	divergent	read	pkg/runtime/darwin/window.go#Window.Maximize,pkg/runtime/darwin/window.go#Window.Unmaximize	Gouri sends zoom: only, without the borderless resize or the saved frame.

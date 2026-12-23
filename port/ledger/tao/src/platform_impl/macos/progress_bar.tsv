@@ -1,6 +1,6 @@
 line	os	kind	id	status	evidence	go	note
-14	macos	fn	set_progress_indicator	unreviewed			
-36	macos	fn	create_progress_indicator	unreviewed			
-66	macos	fn	get_existing_progress_indicator	unreviewed			
-84	macos	selector	TaoProgressIndicator::[drawRect:]	unreviewed			
-121	macos	fn	draw_rounded_rect	unreviewed			
+14	macos	fn	set_progress_indicator	missing	read		No Dock progress bar.
+36	macos	fn	create_progress_indicator	missing	read		No Dock progress bar.
+66	macos	fn	get_existing_progress_indicator	missing	read		No Dock progress bar.
+84	macos	selector	TaoProgressIndicator::[drawRect:]	missing	read		No Dock progress bar.
+121	macos	fn	draw_rounded_rect	missing	read		No Dock progress bar.

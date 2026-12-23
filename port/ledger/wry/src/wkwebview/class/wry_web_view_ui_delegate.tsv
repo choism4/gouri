@@ -1,14 +1,14 @@
 line	os	kind	id	status	evidence	go	note
-40	macos	impl	<NewWindow as Send>	unreviewed			
-43	macos	impl	<NewWindow as Drop>	unreviewed			
-44	macos	method	<NewWindow as Drop>::drop	unreviewed			
-61	macos	impl	<WryNSWindowDelegate as NSObjectProtocol>	unreviewed			
-63	macos	impl	<WryNSWindowDelegate as NSWindowDelegate>	unreviewed			
-65	macos	selector	<WryNSWindowDelegate as NSWindowDelegate>::[windowWillClose:]	unreviewed			
-74	macos	method	WryNSWindowDelegate::new	unreviewed			
-96	macos,ios	impl	<WryWebViewUIDelegate as NSObjectProtocol>	unreviewed			
-98	macos,ios	impl	<WryWebViewUIDelegate as WKUIDelegate>	unreviewed			
-101	macos	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:]	unreviewed			
-139	macos,ios	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:]	unreviewed			
-181	macos	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:]	unreviewed			
-306	macos,ios	method	WryWebViewUIDelegate::new	unreviewed			
+40	macos	impl	<NewWindow as Send>	not-applicable	read		Rust marker trait or impl header.
+43	macos	impl	<NewWindow as Drop>	not-applicable	read		Rust marker trait or impl header.
+44	macos	method	<NewWindow as Drop>::drop	missing	read		Popup windows are never created.
+61	macos	impl	<WryNSWindowDelegate as NSObjectProtocol>	not-applicable	read		Rust marker trait or impl header.
+63	macos	impl	<WryNSWindowDelegate as NSWindowDelegate>	not-applicable	read		Rust marker trait or impl header.
+65	macos	selector	<WryNSWindowDelegate as NSWindowDelegate>::[windowWillClose:]	missing	read		Popup windows are never created.
+74	macos	method	WryNSWindowDelegate::new	missing	read		Popup windows are never created.
+96	macos,ios	impl	<WryWebViewUIDelegate as NSObjectProtocol>	not-applicable	read		Rust marker trait or impl header.
+98	macos,ios	impl	<WryWebViewUIDelegate as WKUIDelegate>	not-applicable	read		Rust marker trait or impl header.
+101	macos	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:]	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureUIDelegateClass@webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:	
+139	macos,ios	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:]	missing	read		wry grants camera and microphone to the page once the app has permission; Gouri leaves WebKit's own prompt for every origin.
+181	macos	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:]	divergent	read	pkg/runtime/darwin/webview_delegates.go#ensureUIDelegateClass@webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:	Gouri only reports the request and always returns no web view; wry can open a window or adopt one the app made.
+306	macos,ios	method	WryWebViewUIDelegate::new	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureUIDelegateClass	

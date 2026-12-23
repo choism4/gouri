@@ -1,10 +1,10 @@
 line	os	kind	id	status	evidence	go	note
-38	windows	fn	allow_dark_mode_for_app	unreviewed			
-95	windows	fn	refresh_immersive_color_policy_state	unreviewed			
-118	windows	fn	try_window_theme	unreviewed			
-142	windows	fn	allow_dark_mode_for_window	unreviewed			
-165	windows	fn	refresh_titlebar_theme_color	unreviewed			
-203	windows	fn	should_use_dark_mode	unreviewed			
-207	windows	fn	should_apps_use_dark_mode	unreviewed			
-234	windows	fn	read_apps_use_light_theme	unreviewed			
-255	windows	fn	is_high_contrast	unreviewed			
+38	windows	fn	allow_dark_mode_for_app	missing	read		Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
+95	windows	fn	refresh_immersive_color_policy_state	missing	read		Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
+118	windows	fn	try_window_theme	divergent	read	pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain,pkg/runtime/windows/window_helpers.go#ResolveWindowTheme	No uxtheme call and no high-contrast check.
+142	windows	fn	allow_dark_mode_for_window	missing	read		Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
+165	windows	fn	refresh_titlebar_theme_color	divergent	read	pkg/runtime/windows/win32_windows.go#setDwmDarkMode	tao also falls back to SetWindowCompositionAttribute on old builds.
+203	windows	fn	should_use_dark_mode	divergent	read	pkg/runtime/windows/win32_windows.go#queryWindowsAppsUseDarkTheme	No high-contrast check.
+207	windows	fn	should_apps_use_dark_mode	divergent	read	pkg/runtime/windows/win32_windows.go#queryWindowsAppsUseDarkTheme	No high-contrast check.
+234	windows	fn	read_apps_use_light_theme	ported	read	pkg/runtime/windows/win32_windows.go#queryWindowsAppsUseDarkTheme	
+255	windows	fn	is_high_contrast	missing	read		Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.

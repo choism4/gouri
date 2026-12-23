@@ -1,34 +1,34 @@
 line	os	kind	id	status	evidence	go	note
-53	macos	impl	<PanicInfo as UnwindSafe>	unreviewed			
-54	macos	impl	<PanicInfo as RefUnwindSafe>	unreviewed			
-56	macos	method	PanicInfo::is_panicking	unreviewed			
-63	macos	method	PanicInfo::set_panic	unreviewed			
-68	macos	method	PanicInfo::take	unreviewed			
-79	macos	impl	<EventLoopWindowTarget as Default>	unreviewed			
-80	macos	method	<EventLoopWindowTarget as Default>::default	unreviewed			
-88	macos	method	EventLoopWindowTarget::available_monitors	unreviewed			
-93	macos	method	EventLoopWindowTarget::monitor_from_point	unreviewed			
-98	macos	method	EventLoopWindowTarget::primary_monitor	unreviewed			
-105	macos	method	EventLoopWindowTarget::raw_display_handle_rwh_05	unreviewed			
-111	macos	method	EventLoopWindowTarget::raw_display_handle_rwh_06	unreviewed			
-117	macos	method	EventLoopWindowTarget::cursor_position	unreviewed			
-122	macos	method	EventLoopWindowTarget::set_progress_bar	unreviewed			
-127	macos	method	EventLoopWindowTarget::set_badge_count	unreviewed			
-132	macos	method	EventLoopWindowTarget::set_badge_label	unreviewed			
-137	macos	method	EventLoopWindowTarget::set_theme	unreviewed			
-161	macos	method	EventLoop::new	unreviewed			
-192	macos	method	EventLoop::window_target	unreviewed			
-196	macos	method	EventLoop::run	unreviewed			
-204	macos	method	EventLoop::run_return	unreviewed			
-246	macos	method	EventLoop::create_proxy	unreviewed			
-252	macos	fn	post_dummy_event	unreviewed			
-272	macos	fn	stop_app_on_panic	unreviewed			
-306	macos	impl	<Proxy as Send>	unreviewed			
-307	macos	impl	<Proxy as Sync>	unreviewed			
-309	macos	impl	<Proxy as Drop>	unreviewed			
-310	macos	method	<Proxy as Drop>::drop	unreviewed			
-317	macos	impl	<Proxy as Clone>	unreviewed			
-318	macos	method	<Proxy as Clone>::clone	unreviewed			
-324	macos	method	Proxy::new	unreviewed			
-327	macos	fn	Proxy::new::event_loop_proxy_handler	unreviewed			
-342	macos	method	Proxy::send_event	unreviewed			
+53	macos	impl	<PanicInfo as UnwindSafe>	not-applicable	read		Rust type plumbing without behavior.
+54	macos	impl	<PanicInfo as RefUnwindSafe>	not-applicable	read		Rust type plumbing without behavior.
+56	macos	method	PanicInfo::is_panicking	missing	read		tao stops the app and re-raises a callback panic from run; Gouri recovers in user callbacks only, and any other panic crosses the Objective-C frame.
+63	macos	method	PanicInfo::set_panic	missing	read		tao stops the app and re-raises a callback panic from run; Gouri recovers in user callbacks only, and any other panic crosses the Objective-C frame.
+68	macos	method	PanicInfo::take	missing	read		tao stops the app and re-raises a callback panic from run; Gouri recovers in user callbacks only, and any other panic crosses the Objective-C frame.
+79	macos	impl	<EventLoopWindowTarget as Default>	not-applicable	read		Rust type plumbing without behavior.
+80	macos	method	<EventLoopWindowTarget as Default>::default	not-applicable	read		Rust type plumbing without behavior.
+88	macos	method	EventLoopWindowTarget::available_monitors	ported	read	pkg/runtime/darwin/monitor.go#App.AvailableMonitors	
+93	macos	method	EventLoopWindowTarget::monitor_from_point	divergent	read	pkg/runtime/darwin/monitor.go#App.MonitorFromPoint	See monitor from_point.
+98	macos	method	EventLoopWindowTarget::primary_monitor	ported	read	pkg/runtime/darwin/monitor.go#App.PrimaryMonitor	
+105	macos	method	EventLoopWindowTarget::raw_display_handle_rwh_05	not-applicable	read		Rust type plumbing without behavior.
+111	macos	method	EventLoopWindowTarget::raw_display_handle_rwh_06	not-applicable	read		Rust type plumbing without behavior.
+117	macos	method	EventLoopWindowTarget::cursor_position	ported	read	pkg/runtime/darwin/title_cursor.go#App.CursorPosition	
+122	macos	method	EventLoopWindowTarget::set_progress_bar	missing	read		No Dock progress bar or badge.
+127	macos	method	EventLoopWindowTarget::set_badge_count	missing	read		No Dock progress bar or badge.
+132	macos	method	EventLoopWindowTarget::set_badge_label	missing	read		No Dock progress bar or badge.
+137	macos	method	EventLoopWindowTarget::set_theme	missing	read		No theme for the whole application.
+161	macos	method	EventLoop::new	divergent	read	pkg/runtime/darwin/app.go#App.initAppOnMain,pkg/runtime/darwin/app.go#sharedApplication	Same application subclass and delegate; Gouri installs no run-loop observers.
+192	macos	method	EventLoop::window_target	not-applicable	read		Rust type plumbing without behavior.
+196	macos	method	EventLoop::run	divergent	read	pkg/runtime/darwin/app.go#App.Run	Gouri runs NSApp directly without a control-flow callback, and does not re-raise panics.
+204	macos	method	EventLoop::run_return	divergent	read	pkg/runtime/darwin/app.go#App.Run	Gouri runs NSApp directly without a control-flow callback, and does not re-raise panics.
+246	macos	method	EventLoop::create_proxy	divergent	read	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/darwin/objc/dispatch.go#DispatchMainAsync	Functions are sent to the main dispatch queue instead of events to a run-loop source; there is no closed-loop error.
+252	macos	fn	post_dummy_event	ported	read	pkg/runtime/darwin/app.go#App.Quit	
+272	macos	fn	stop_app_on_panic	missing	read		tao stops the app and re-raises a callback panic from run; Gouri recovers in user callbacks only, and any other panic crosses the Objective-C frame.
+306	macos	impl	<Proxy as Send>	not-applicable	read		Rust type plumbing without behavior.
+307	macos	impl	<Proxy as Sync>	not-applicable	read		Rust type plumbing without behavior.
+309	macos	impl	<Proxy as Drop>	not-applicable	read		Rust type plumbing without behavior.
+310	macos	method	<Proxy as Drop>::drop	divergent	read	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/darwin/objc/dispatch.go#DispatchMainAsync	Functions are sent to the main dispatch queue instead of events to a run-loop source; there is no closed-loop error.
+317	macos	impl	<Proxy as Clone>	not-applicable	read		Rust type plumbing without behavior.
+318	macos	method	<Proxy as Clone>::clone	divergent	read	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/darwin/objc/dispatch.go#DispatchMainAsync	Functions are sent to the main dispatch queue instead of events to a run-loop source; there is no closed-loop error.
+324	macos	method	Proxy::new	divergent	read	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/darwin/objc/dispatch.go#DispatchMainAsync	Functions are sent to the main dispatch queue instead of events to a run-loop source; there is no closed-loop error.
+327	macos	fn	Proxy::new::event_loop_proxy_handler	divergent	read	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/darwin/objc/dispatch.go#DispatchMainAsync	Functions are sent to the main dispatch queue instead of events to a run-loop source; there is no closed-loop error.
+342	macos	method	Proxy::send_event	divergent	read	pkg/runtime/darwin/app.go#App.DispatchMainAsync,pkg/runtime/darwin/objc/dispatch.go#DispatchMainAsync	Functions are sent to the main dispatch queue instead of events to a run-loop source; there is no closed-loop error.

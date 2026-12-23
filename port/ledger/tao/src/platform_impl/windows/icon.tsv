@@ -1,13 +1,13 @@
 line	os	kind	id	status	evidence	go	note
-19	windows	method	Pixel::to_bgra	unreviewed			
-25	windows	method	RgbaIcon::into_windows_icon	unreviewed			
-64	windows	impl	<WinIcon as Send>	unreviewed			
-67	windows	method	WinIcon::as_raw_handle	unreviewed			
-71	windows	method	WinIcon::from_path	unreviewed			
-94	windows	method	WinIcon::from_resource	unreviewed			
-111	windows	method	WinIcon::from_rgba	unreviewed			
-116	windows	method	WinIcon::set_for_window	unreviewed			
-127	windows	method	WinIcon::from_handle	unreviewed			
-134	windows	impl	<WinIcon as fmt::Debug>	unreviewed			
-135	windows	method	<WinIcon as fmt::Debug>::fmt	unreviewed			
-140	windows	fn	unset_for_window	unreviewed			
+19	windows	method	Pixel::to_bgra	divergent	read	pkg/runtime/windows/window_helpers.go#BuildWin32IconBuffers,pkg/runtime/windows/win32_windows.go#createHICONFromRGBA	Gouri creates an alpha DIB section with CreateIconIndirect; tao calls CreateIcon with an inverted-alpha mask.
+25	windows	method	RgbaIcon::into_windows_icon	divergent	read	pkg/runtime/windows/window_helpers.go#BuildWin32IconBuffers,pkg/runtime/windows/win32_windows.go#createHICONFromRGBA	Gouri creates an alpha DIB section with CreateIconIndirect; tao calls CreateIcon with an inverted-alpha mask.
+64	windows	impl	<WinIcon as Send>	not-applicable	read		Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
+67	windows	method	WinIcon::as_raw_handle	not-applicable	read		Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
+71	windows	method	WinIcon::from_path	missing	read		Icons are decoded from bytes only.
+94	windows	method	WinIcon::from_resource	divergent	read	pkg/runtime/windows/win32_windows.go#loadAppIcons	Only the executable's own icon resource is loaded.
+111	windows	method	WinIcon::from_rgba	divergent	read	pkg/runtime/windows/window_helpers.go#BuildWin32IconBuffers,pkg/runtime/windows/win32_windows.go#createHICONFromRGBA	Gouri creates an alpha DIB section with CreateIconIndirect; tao calls CreateIcon with an inverted-alpha mask.
+116	windows	method	WinIcon::set_for_window	ported	read	pkg/runtime/windows/win32_windows.go#setWindowIconHandlesOnMain,pkg/runtime/windows/window_helpers.go#WMSetIconArgs	
+127	windows	method	WinIcon::from_handle	not-applicable	read		Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
+134	windows	impl	<WinIcon as fmt::Debug>	not-applicable	read		Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
+135	windows	method	<WinIcon as fmt::Debug>::fmt	not-applicable	read		Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
+140	windows	fn	unset_for_window	missing	read		An icon cannot be removed.

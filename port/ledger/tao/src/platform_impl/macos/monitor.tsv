@@ -1,39 +1,39 @@
 line	os	kind	id	status	evidence	go	note
-34	macos	impl	<VideoMode as PartialEq>	unreviewed			
-35	macos	method	<VideoMode as PartialEq>::eq	unreviewed			
-43	macos	impl	<VideoMode as Eq>	unreviewed			
-45	macos	impl	<VideoMode as std::hash::Hash>	unreviewed			
-46	macos	method	<VideoMode as std::hash::Hash>::hash	unreviewed			
-54	macos	impl	<VideoMode as std::fmt::Debug>	unreviewed			
-55	macos	method	<VideoMode as std::fmt::Debug>::fmt	unreviewed			
-67	macos	impl	<NativeDisplayMode as Send>	unreviewed			
-69	macos	impl	<NativeDisplayMode as Drop>	unreviewed			
-70	macos	method	<NativeDisplayMode as Drop>::drop	unreviewed			
-77	macos	impl	<NativeDisplayMode as Clone>	unreviewed			
-78	macos	method	<NativeDisplayMode as Clone>::clone	unreviewed			
-87	macos	method	VideoMode::size	unreviewed			
-91	macos	method	VideoMode::bit_depth	unreviewed			
-95	macos	method	VideoMode::refresh_rate	unreviewed			
-99	macos	method	VideoMode::monitor	unreviewed			
-112	macos	impl	<MonitorHandle as PartialEq>	unreviewed			
-113	macos	method	<MonitorHandle as PartialEq>::eq	unreviewed			
-121	macos	impl	<MonitorHandle as Eq>	unreviewed			
-123	macos	impl	<MonitorHandle as PartialOrd>	unreviewed			
-124	macos	method	<MonitorHandle as PartialOrd>::partial_cmp	unreviewed			
-129	macos	impl	<MonitorHandle as Ord>	unreviewed			
-130	macos	method	<MonitorHandle as Ord>::cmp	unreviewed			
-138	macos	impl	<MonitorHandle as std::hash::Hash>	unreviewed			
-139	macos	method	<MonitorHandle as std::hash::Hash>::hash	unreviewed			
-146	macos	fn	available_monitors	unreviewed			
-158	macos	fn	primary_monitor	unreviewed			
-163	macos	fn	from_point	unreviewed			
-175	macos	impl	<MonitorHandle as fmt::Debug>	unreviewed			
-176	macos	method	<MonitorHandle as fmt::Debug>::fmt	unreviewed			
-201	macos	method	MonitorHandle::new	unreviewed			
-205	macos	method	MonitorHandle::name	unreviewed			
-212	macos	method	MonitorHandle::native_identifier	unreviewed			
-216	macos	method	MonitorHandle::size	unreviewed			
-225	macos	method	MonitorHandle::position	unreviewed			
-233	macos	method	MonitorHandle::scale_factor	unreviewed			
-241	macos	method	MonitorHandle::video_modes	unreviewed			
-314	macos	method	MonitorHandle::ns_screen	unreviewed			
+34	macos	impl	<VideoMode as PartialEq>	missing	read		No video modes; they are only used for exclusive fullscreen.
+35	macos	method	<VideoMode as PartialEq>::eq	missing	read		No video modes; they are only used for exclusive fullscreen.
+43	macos	impl	<VideoMode as Eq>	missing	read		No video modes; they are only used for exclusive fullscreen.
+45	macos	impl	<VideoMode as std::hash::Hash>	missing	read		No video modes; they are only used for exclusive fullscreen.
+46	macos	method	<VideoMode as std::hash::Hash>::hash	missing	read		No video modes; they are only used for exclusive fullscreen.
+54	macos	impl	<VideoMode as std::fmt::Debug>	missing	read		No video modes; they are only used for exclusive fullscreen.
+55	macos	method	<VideoMode as std::fmt::Debug>::fmt	missing	read		No video modes; they are only used for exclusive fullscreen.
+67	macos	impl	<NativeDisplayMode as Send>	missing	read		No video modes; they are only used for exclusive fullscreen.
+69	macos	impl	<NativeDisplayMode as Drop>	missing	read		No video modes; they are only used for exclusive fullscreen.
+70	macos	method	<NativeDisplayMode as Drop>::drop	missing	read		No video modes; they are only used for exclusive fullscreen.
+77	macos	impl	<NativeDisplayMode as Clone>	missing	read		No video modes; they are only used for exclusive fullscreen.
+78	macos	method	<NativeDisplayMode as Clone>::clone	missing	read		No video modes; they are only used for exclusive fullscreen.
+87	macos	method	VideoMode::size	missing	read		No video modes; they are only used for exclusive fullscreen.
+91	macos	method	VideoMode::bit_depth	missing	read		No video modes; they are only used for exclusive fullscreen.
+95	macos	method	VideoMode::refresh_rate	missing	read		No video modes; they are only used for exclusive fullscreen.
+99	macos	method	VideoMode::monitor	missing	read		No video modes; they are only used for exclusive fullscreen.
+112	macos	impl	<MonitorHandle as PartialEq>	not-applicable	read		Rust comparison and formatting traits.
+113	macos	method	<MonitorHandle as PartialEq>::eq	not-applicable	read		Rust comparison and formatting traits.
+121	macos	impl	<MonitorHandle as Eq>	not-applicable	read		Rust comparison and formatting traits.
+123	macos	impl	<MonitorHandle as PartialOrd>	not-applicable	read		Rust comparison and formatting traits.
+124	macos	method	<MonitorHandle as PartialOrd>::partial_cmp	not-applicable	read		Rust comparison and formatting traits.
+129	macos	impl	<MonitorHandle as Ord>	not-applicable	read		Rust comparison and formatting traits.
+130	macos	method	<MonitorHandle as Ord>::cmp	not-applicable	read		Rust comparison and formatting traits.
+138	macos	impl	<MonitorHandle as std::hash::Hash>	not-applicable	read		Rust comparison and formatting traits.
+139	macos	method	<MonitorHandle as std::hash::Hash>::hash	not-applicable	read		Rust comparison and formatting traits.
+146	macos	fn	available_monitors	ported	read	pkg/runtime/darwin/monitor.go#App.AvailableMonitors	
+158	macos	fn	primary_monitor	ported	read	pkg/runtime/darwin/monitor.go#App.PrimaryMonitor	
+163	macos	fn	from_point	divergent	read	pkg/runtime/darwin/monitor.go#App.MonitorFromPoint	tao compares the given point with the logical display bounds; Gouri compares it with the physical bounds, so results differ on scaled displays.
+175	macos	impl	<MonitorHandle as fmt::Debug>	not-applicable	read		Rust comparison and formatting traits.
+176	macos	method	<MonitorHandle as fmt::Debug>::fmt	not-applicable	read		Rust comparison and formatting traits.
+201	macos	method	MonitorHandle::new	divergent	read	pkg/runtime/darwin/monitor.go#monitorInfoFromScreenOnMain	Gouri starts from NSScreen and keeps no display id.
+205	macos	method	MonitorHandle::name	divergent	read	pkg/runtime/darwin/monitor.go#monitorInfoFromScreenOnMain	tao reports "Monitor #<model>"; Gouri reports the localized display name.
+212	macos	method	MonitorHandle::native_identifier	divergent	read	pkg/runtime/darwin/monitor.go#monitorInfoFromScreenOnMain	Gouri starts from NSScreen and keeps no display id.
+216	macos	method	MonitorHandle::size	ported	read	pkg/runtime/darwin/monitor.go#monitorInfoFromScreenOnMain	
+225	macos	method	MonitorHandle::position	ported	read	pkg/runtime/darwin/monitor.go#monitorInfoFromScreenOnMain	
+233	macos	method	MonitorHandle::scale_factor	ported	read	pkg/runtime/darwin/monitor.go#monitorInfoFromScreenOnMain	
+241	macos	method	MonitorHandle::video_modes	missing	read		No video modes; they are only used for exclusive fullscreen.
+314	macos	method	MonitorHandle::ns_screen	divergent	read	pkg/runtime/darwin/monitor.go#monitorInfoFromScreenOnMain	Gouri starts from NSScreen and keeps no display id.

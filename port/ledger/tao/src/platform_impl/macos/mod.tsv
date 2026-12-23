@@ -1,4 +1,4 @@
 line	os	kind	id	status	evidence	go	note
-45	macos	method	DeviceId::dummy	unreviewed			
-59	macos	impl	<OsError as fmt::Display>	unreviewed			
-60	macos	method	<OsError as fmt::Display>::fmt	unreviewed			
+45	macos	method	DeviceId::dummy	not-applicable	read		Rust type plumbing without behavior.
+59	macos	impl	<OsError as fmt::Display>	not-applicable	read		Rust type plumbing without behavior.
+60	macos	method	<OsError as fmt::Display>::fmt	not-applicable	read		Rust type plumbing without behavior.

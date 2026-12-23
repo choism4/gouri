@@ -1,8 +1,8 @@
 line	os	kind	id	status	evidence	go	note
-35	windows	method	FileDropHandler::new	unreviewed			
-44	windows	method	FileDropHandler::iterate_filenames	unreviewed			
-108	windows	impl	<FileDropHandler_Impl as IDropTarget_Impl>	unreviewed			
-109	windows	method	<FileDropHandler_Impl as IDropTarget_Impl>::DragEnter	unreviewed			
-137	windows	method	<FileDropHandler_Impl as IDropTarget_Impl>::DragOver	unreviewed			
-149	windows	method	<FileDropHandler_Impl as IDropTarget_Impl>::DragLeave	unreviewed			
-160	windows	method	<FileDropHandler_Impl as IDropTarget_Impl>::Drop	unreviewed			
+35	windows	method	FileDropHandler::new	missing	read		tao also registers a drop target on the window itself (default on). Gouri registers only on the WebView2 child windows, so a drop on window area the webview does not cover is ignored.
+44	windows	method	FileDropHandler::iterate_filenames	missing	read		tao also registers a drop target on the window itself (default on). Gouri registers only on the WebView2 child windows, so a drop on window area the webview does not cover is ignored.
+108	windows	impl	<FileDropHandler_Impl as IDropTarget_Impl>	missing	read		tao also registers a drop target on the window itself (default on). Gouri registers only on the WebView2 child windows, so a drop on window area the webview does not cover is ignored.
+109	windows	method	<FileDropHandler_Impl as IDropTarget_Impl>::DragEnter	missing	read		tao also registers a drop target on the window itself (default on). Gouri registers only on the WebView2 child windows, so a drop on window area the webview does not cover is ignored.
+137	windows	method	<FileDropHandler_Impl as IDropTarget_Impl>::DragOver	missing	read		tao also registers a drop target on the window itself (default on). Gouri registers only on the WebView2 child windows, so a drop on window area the webview does not cover is ignored.
+149	windows	method	<FileDropHandler_Impl as IDropTarget_Impl>::DragLeave	missing	read		tao also registers a drop target on the window itself (default on). Gouri registers only on the WebView2 child windows, so a drop on window area the webview does not cover is ignored.
+160	windows	method	<FileDropHandler_Impl as IDropTarget_Impl>::Drop	missing	read		tao also registers a drop target on the window itself (default on). Gouri registers only on the WebView2 child windows, so a drop on window area the webview does not cover is ignored.

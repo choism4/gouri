@@ -1,2 +1,2 @@
 line	os	kind	id	status	evidence	go	note
-11	macos	method	PlatformIcon::from_rgba	unreviewed			
+11	macos	method	PlatformIcon::from_rgba	not-applicable	read		Upstream ignores the pixels on macOS (NoIcon).

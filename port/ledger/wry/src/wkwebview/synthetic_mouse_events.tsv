@@ -1,4 +1,4 @@
 line	os	kind	id	status	evidence	go	note
-6	macos	fn	other_mouse_down	unreviewed			
-30	macos	fn	other_mouse_up	unreviewed			
-55	macos	fn	create_js_mouse_event	unreviewed			
+6	macos	fn	other_mouse_down	missing	read		Back and forward mouse buttons do not reach the page and do not navigate.
+30	macos	fn	other_mouse_up	missing	read		Back and forward mouse buttons do not reach the page and do not navigate.
+55	macos	fn	create_js_mouse_event	missing	read		Back and forward mouse buttons do not reach the page and do not navigate.

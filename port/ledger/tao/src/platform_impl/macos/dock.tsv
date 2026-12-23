@@ -1,4 +1,4 @@
 line	os	kind	id	status	evidence	go	note
-35	macos	fn	set_dock_visibility	unreviewed			
-44	macos	fn	set_dock_hide	unreviewed			
-80	macos	fn	set_dock_show	unreviewed			
+35	macos	fn	set_dock_visibility	missing	read		No Dock visibility control; only the activation policy exists.
+44	macos	fn	set_dock_hide	missing	read		No Dock visibility control; only the activation policy exists.
+80	macos	fn	set_dock_show	missing	read		No Dock visibility control; only the activation policy exists.

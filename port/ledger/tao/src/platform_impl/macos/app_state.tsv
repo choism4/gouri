@@ -1,43 +1,43 @@
 line	os	kind	id	status	evidence	go	note
-47	macos	method	Event::userify	unreviewed			
-58	macos	trait-fn	trait EventHandler::handle_nonuser_event	unreviewed			
-59	macos	trait-fn	trait EventHandler::handle_user_events	unreviewed			
-68	macos	method	EventLoopHandler::with_callback	unreviewed			
-87	macos	impl	<EventLoopHandler as Debug>	unreviewed			
-88	macos	method	<EventLoopHandler as Debug>::fmt	unreviewed			
-96	macos	impl	<EventLoopHandler as EventHandler>	unreviewed			
-97	macos	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	unreviewed			
-108	macos	method	<EventLoopHandler as EventHandler>::handle_user_events	unreviewed			
-135	macos	impl	<Handler as Send>	unreviewed			
-136	macos	impl	<Handler as Sync>	unreviewed			
-139	macos	method	Handler::events	unreviewed			
-143	macos	method	Handler::redraw	unreviewed			
-147	macos	method	Handler::waker	unreviewed			
-151	macos	method	Handler::is_ready	unreviewed			
-155	macos	method	Handler::set_ready	unreviewed			
-159	macos	method	Handler::should_exit	unreviewed			
-166	macos	method	Handler::get_control_flow_and_update_prev	unreviewed			
-172	macos	method	Handler::get_old_and_new_control_flow	unreviewed			
-178	macos	method	Handler::get_start_time	unreviewed			
-182	macos	method	Handler::update_start_time	unreviewed			
-186	macos	method	Handler::take_events	unreviewed			
-190	macos	method	Handler::should_redraw	unreviewed			
-194	macos	method	Handler::get_in_callback	unreviewed			
-198	macos	method	Handler::set_in_callback	unreviewed			
-202	macos	method	Handler::handle_nonuser_event	unreviewed			
-213	macos	method	Handler::handle_user_events	unreviewed			
-219	macos	method	Handler::handle_scale_factor_changed_event	unreviewed			
-245	macos	method	Handler::handle_proxy	unreviewed			
-261	macos	method	AppState::set_callback	unreviewed			
-271	macos	method	AppState::exit	unreviewed			
-283	macos	method	AppState::launched	unreviewed			
-308	macos	method	AppState::open_urls	unreviewed			
-312	macos	method	AppState::reopen	unreviewed			
-318	macos	method	AppState::wakeup	unreviewed			
-354	macos	method	AppState::queue_redraw	unreviewed			
-365	macos	method	AppState::handle_redraw	unreviewed			
-378	macos	method	AppState::queue_event	unreviewed			
-385	macos	method	AppState::queue_events	unreviewed			
-392	macos	method	AppState::cleared	unreviewed			
-440	macos	fn	window_activation_hack	unreviewed			
-456	macos	fn	apply_activation_policy	unreviewed			
+47	macos	method	Event::userify	not-applicable	read		Rust type plumbing without behavior.
+58	macos	trait-fn	trait EventHandler::handle_nonuser_event	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+59	macos	trait-fn	trait EventHandler::handle_user_events	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+68	macos	method	EventLoopHandler::with_callback	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+87	macos	impl	<EventLoopHandler as Debug>	not-applicable	read		Rust type plumbing without behavior.
+88	macos	method	<EventLoopHandler as Debug>::fmt	not-applicable	read		Rust type plumbing without behavior.
+96	macos	impl	<EventLoopHandler as EventHandler>	not-applicable	read		Rust type plumbing without behavior.
+97	macos	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+108	macos	method	<EventLoopHandler as EventHandler>::handle_user_events	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+135	macos	impl	<Handler as Send>	not-applicable	read		Rust type plumbing without behavior.
+136	macos	impl	<Handler as Sync>	not-applicable	read		Rust type plumbing without behavior.
+139	macos	method	Handler::events	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+143	macos	method	Handler::redraw	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+147	macos	method	Handler::waker	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+151	macos	method	Handler::is_ready	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+155	macos	method	Handler::set_ready	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+159	macos	method	Handler::should_exit	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+166	macos	method	Handler::get_control_flow_and_update_prev	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+172	macos	method	Handler::get_old_and_new_control_flow	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+178	macos	method	Handler::get_start_time	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+182	macos	method	Handler::update_start_time	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+186	macos	method	Handler::take_events	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+190	macos	method	Handler::should_redraw	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+194	macos	method	Handler::get_in_callback	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+198	macos	method	Handler::set_in_callback	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+202	macos	method	Handler::handle_nonuser_event	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+213	macos	method	Handler::handle_user_events	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+219	macos	method	Handler::handle_scale_factor_changed_event	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+245	macos	method	Handler::handle_proxy	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+261	macos	method	AppState::set_callback	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+271	macos	method	AppState::exit	divergent	read	pkg/runtime/darwin/app.go#App.handleWillTerminate	tao sends LoopDestroyed through the callback; Gouri runs its shutdown handler.
+283	macos	method	AppState::launched	divergent	read	pkg/runtime/darwin/app.go#App.Run	Gouri sets the policy and activates before running the loop, not after launch.
+308	macos	method	AppState::open_urls	ported	read	pkg/runtime/darwin/app.go#App.handleOpenURLs	
+312	macos	method	AppState::reopen	divergent	read	pkg/runtime/darwin/app.go#App.handleReopen	See applicationShouldHandleReopen:.
+318	macos	method	AppState::wakeup	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+354	macos	method	AppState::queue_redraw	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+365	macos	method	AppState::handle_redraw	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+378	macos	method	AppState::queue_event	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+385	macos	method	AppState::queue_events	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+392	macos	method	AppState::cleared	missing	read		Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
+440	macos	fn	window_activation_hack	missing	read		tao re-orders visible windows front after launch so that an unbundled app gets focus.
+456	macos	fn	apply_activation_policy	ported	read	pkg/runtime/darwin/app.go#App.ensureNSAppOnMain	

@@ -1,3 +1,3 @@
 line	os	kind	id	status	evidence	go	note
-7	macos	fn	keycode_to_scancode	unreviewed			
-124	macos	fn	keycode_from_scancode	unreviewed			
+7	macos	fn	keycode_to_scancode	missing	read		No window keyboard events.
+124	macos	fn	keycode_from_scancode	missing	read		No window keyboard events.

@@ -1,15 +1,15 @@
 line	os	kind	id	status	evidence	go	note
-45	macos,ios	selector	WryWebView::[performKeyEquivalent:]	unreviewed			
-60	macos	selector	WryWebView::[acceptsFirstMouse:]	unreviewed			
-66	ios	selector	WryWebView::[inputAccessoryView]	unreviewed			
-74	macos,ios	impl	<WryWebView as NSObjectProtocol>	unreviewed			
-78	macos	impl	<WryWebView as NSDraggingDestination>	unreviewed			
-80	macos	selector	<WryWebView as NSDraggingDestination>::[draggingEntered:]	unreviewed			
-88	macos	selector	<WryWebView as NSDraggingDestination>::[draggingUpdated:]	unreviewed			
-96	macos	selector	<WryWebView as NSDraggingDestination>::[performDragOperation:]	unreviewed			
-104	macos	selector	<WryWebView as NSDraggingDestination>::[draggingExited:]	unreviewed			
-113	macos	selector	WryWebView::[otherMouseDown:]	unreviewed			
-118	macos	selector	WryWebView::[otherMouseUp:]	unreviewed			
-126	macos,ios	method	WryWebView::add_custom_task_key	unreviewed			
-136	macos,ios	method	WryWebView::remove_custom_task_key	unreviewed			
-144	macos,ios	method	WryWebView::get_custom_task_uuid	unreviewed			
+45	macos,ios	selector	WryWebView::[performKeyEquivalent:]	missing	read		Only changes behavior for child web views, which Gouri does not have.
+60	macos	selector	WryWebView::[acceptsFirstMouse:]	ported	read	pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@acceptsFirstMouse:	
+66	ios	selector	WryWebView::[inputAccessoryView]	not-applicable	read		iOS only.
+74	macos,ios	impl	<WryWebView as NSObjectProtocol>	not-applicable	read		Impl header.
+78	macos	impl	<WryWebView as NSDraggingDestination>	not-applicable	read		Impl header.
+80	macos	selector	<WryWebView as NSDraggingDestination>::[draggingEntered:]	divergent	read	pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
+88	macos	selector	<WryWebView as NSDraggingDestination>::[draggingUpdated:]	divergent	read	pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
+96	macos	selector	<WryWebView as NSDraggingDestination>::[performDragOperation:]	divergent	read	pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
+104	macos	selector	<WryWebView as NSDraggingDestination>::[draggingExited:]	divergent	read	pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
+113	macos	selector	WryWebView::[otherMouseDown:]	missing	read		Back and forward mouse buttons do not reach the page and do not navigate.
+118	macos	selector	WryWebView::[otherMouseUp:]	missing	read		Back and forward mouse buttons do not reach the page and do not navigate.
+126	macos,ios	method	WryWebView::add_custom_task_key	ported	read	pkg/runtime/darwin/scheme.go#registerSchemeTask,pkg/runtime/darwin/scheme.go#lookupSchemeTask	
+136	macos,ios	method	WryWebView::remove_custom_task_key	ported	read	pkg/runtime/darwin/scheme.go#darwinSchemeTask.releaseFromRegistry	
+144	macos,ios	method	WryWebView::get_custom_task_uuid	ported	read	pkg/runtime/darwin/scheme.go#registerSchemeTask,pkg/runtime/darwin/scheme.go#lookupSchemeTask	

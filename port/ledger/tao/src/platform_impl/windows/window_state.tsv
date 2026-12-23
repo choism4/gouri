@@ -1,19 +1,19 @@
 line	os	kind	id	status	evidence	go	note
-51	windows	impl	<WindowState as Send>	unreviewed			
-52	windows	impl	<WindowState as Sync>	unreviewed			
-125	windows	method	WindowState::new	unreviewed			
-165	windows	method	WindowState::window_flags	unreviewed			
-169	windows	method	WindowState::set_window_flags	unreviewed			
-181	windows	method	WindowState::set_window_flags_in_place	unreviewed			
-188	windows	method	WindowState::has_active_focus	unreviewed			
-193	windows	method	WindowState::set_active	unreviewed			
-200	windows	method	WindowState::set_focused	unreviewed			
-208	windows	method	MouseProperties::cursor_flags	unreviewed			
-212	windows	method	MouseProperties::set_cursor_flags	unreviewed			
-231	windows	method	WindowFlags::mask	unreviewed			
-239	windows	method	WindowFlags::to_window_styles	unreviewed			
-301	windows	method	WindowFlags::to_adjusted_window_styles	unreviewed			
-312	windows	method	WindowFlags::apply_diff	unreviewed			
-471	windows	method	WindowFlags::undecorated_with_shadows	unreviewed			
-476	windows	method	WindowFlags::contains_shadow	unreviewed			
-483	windows	method	CursorFlags::refresh_os_cursor	unreviewed			
+51	windows	impl	<WindowState as Send>	not-applicable	read		Rust marker trait.
+52	windows	impl	<WindowState as Sync>	not-applicable	read		Rust marker trait.
+125	windows	method	WindowState::new	missing	read		Gouri has no window state with flags; fields are kept separately on Window.
+165	windows	method	WindowState::window_flags	missing	read		Gouri has no window state with flags; fields are kept separately on Window.
+169	windows	method	WindowState::set_window_flags	missing	read		Gouri has no window state with flags; fields are kept separately on Window.
+181	windows	method	WindowState::set_window_flags_in_place	missing	read		Gouri has no window state with flags; fields are kept separately on Window.
+188	windows	method	WindowState::has_active_focus	missing	read		Gouri has no window state with flags; fields are kept separately on Window.
+193	windows	method	WindowState::set_active	missing	read		Gouri has no window state with flags; fields are kept separately on Window.
+200	windows	method	WindowState::set_focused	missing	read		Gouri has no window state with flags; fields are kept separately on Window.
+208	windows	method	MouseProperties::cursor_flags	missing	read		Cursor flags are missing.
+212	windows	method	MouseProperties::set_cursor_flags	missing	read		Cursor flags are missing.
+231	windows	method	WindowFlags::mask	missing	read		Styles are computed by ComputeChromeStyle and ComputeFullscreenStyle, with no flag set and no diff.
+239	windows	method	WindowFlags::to_window_styles	missing	read		Styles are computed by ComputeChromeStyle and ComputeFullscreenStyle, with no flag set and no diff.
+301	windows	method	WindowFlags::to_adjusted_window_styles	missing	read		Styles are computed by ComputeChromeStyle and ComputeFullscreenStyle, with no flag set and no diff.
+312	windows	method	WindowFlags::apply_diff	missing	read		Styles are computed by ComputeChromeStyle and ComputeFullscreenStyle, with no flag set and no diff.
+471	windows	method	WindowFlags::undecorated_with_shadows	missing	read		Styles are computed by ComputeChromeStyle and ComputeFullscreenStyle, with no flag set and no diff.
+476	windows	method	WindowFlags::contains_shadow	missing	read		Styles are computed by ComputeChromeStyle and ComputeFullscreenStyle, with no flag set and no diff.
+483	windows	method	CursorFlags::refresh_os_cursor	missing	read		Cursor flags are missing.

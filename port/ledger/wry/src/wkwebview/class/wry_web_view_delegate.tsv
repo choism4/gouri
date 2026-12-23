@@ -1,5 +1,5 @@
 line	os	kind	id	status	evidence	go	note
-29	macos,ios	impl	<WryWebViewDelegate as NSObjectProtocol>	unreviewed			
-31	macos,ios	impl	<WryWebViewDelegate as WKScriptMessageHandler>	unreviewed			
-34	macos,ios	selector	<WryWebViewDelegate as WKScriptMessageHandler>::[userContentController:didReceiveScriptMessage:]	unreviewed			
-77	macos,ios	method	WryWebViewDelegate::new	unreviewed			
+29	macos,ios	impl	<WryWebViewDelegate as NSObjectProtocol>	not-applicable	read		Impl header.
+31	macos,ios	impl	<WryWebViewDelegate as WKScriptMessageHandler>	not-applicable	read		Impl header.
+34	macos,ios	selector	<WryWebViewDelegate as WKScriptMessageHandler>::[userContentController:didReceiveScriptMessage:]	divergent	read	pkg/runtime/darwin/window.go#ensureMsgHandlerClass,pkg/runtime/darwin/window.go#extractScriptMessageBody	Gouri also checks the caller's permission here, accepts JSON objects as well as strings, and runs commands on other goroutines.
+77	macos,ios	method	WryWebViewDelegate::new	ported	read	pkg/runtime/darwin/window.go#ensureMsgHandlerClass,pkg/runtime/darwin/window.go#App.createWindowOnMain@addScriptMessageHandler:name:	
