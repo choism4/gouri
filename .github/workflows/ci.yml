@@ -134,7 +134,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CGO_ENABLED: "0"
-      GOURI_GUI_TESTS: ${{ needs.runners.outputs.run_full == 'true' && '1' || '' }}
+      # No display here; window tests run in the jobs with one.
+      GOURI_GUI_TESTS: ""
       PORTLEDGER_CACHE: ${{ github.workspace }}/.portledger-cache
     steps:
       - uses: actions/checkout@v4
@@ -468,5 +469,17 @@ jobs:
           if grep -q -- '--- SKIP' linux-gtk.log; then
             echo "FAIL: live GTK tests were skipped on a runner that has a display and WebKitGTK" >&2
             grep -- '--- SKIP' linux-gtk.log >&2
+            exit 1
+          fi
+
+      - name: Native GObject GTK tests under internal/port
+        shell: bash
+        run: |
+          set -euo pipefail
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
+            go test -count=1 -timeout 10m -v -run '^TestNativeNotify$' ./internal/port/sys/gobject 2>&1 | tee linux-gtk-gobject.log
+          if grep -q -- '--- SKIP' linux-gtk-gobject.log; then
+            echo "FAIL: TestNativeNotify was skipped on a runner that has a display and GTK3" >&2
+            grep -- '--- SKIP' linux-gtk-gobject.log >&2
             exit 1
           fi
