@@ -225,7 +225,7 @@ func (b *TrayIconBuilder) Menu(menu ContextMenu) *TrayIconBuilder {
 
 // Icon sets an icon for this tray icon. As upstream one that is not valid changes nothing.
 func (b *TrayIconBuilder) Icon(icon image.Image) *TrayIconBuilder {
-	if checkIconSize(&icon) == nil && len(icon.RGBA())%4 == 0 {
+	if checkIconSize(&icon) == nil {
 		icon = icon.ToOwned()
 		b.icon = &icon
 	}
@@ -555,7 +555,7 @@ func (t *TrayIcon) Rect() (*rt.Rect, error) {
 	var out *rt.Rect
 	err := t.do(func(n *trayicon.TrayIcon) error {
 		r, ok, err := n.Rect()
-		if ok && err == nil {
+		if ok {
 			rect := trayRect(r)
 			out = &rect
 		}

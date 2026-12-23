@@ -104,7 +104,7 @@ func TestTrayHandles(t *testing.T) {
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	// An icon that is not valid changes nothing, and the builder has a copy of the pixels.
 	pixels := []byte{1, 0, 0, 255}
-	b := NewTrayIconBuilderWithID("t").Icon(image.New(pixels, 1, 1)).Icon(image.NewOwned([]byte{1, 2}, 1, 1))
+	b := NewTrayIconBuilderWithID("t").Icon(image.New(pixels, 1, 1)).Icon(image.NewOwned([]byte{1, 2}, 1, 1)).Icon(image.NewOwned(make([]byte, 8), 1, 1))
 	pixels[0] = 9
 	dropped := 0
 	b.setListener(func(*TrayIcon, TrayIconEvent) {}, func() { dropped++ })

@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"math"
 	"strings"
 	"sync"
@@ -206,9 +205,8 @@ func (i *jsImage) into(t *resources.ResourceTable) (*image.Image, error) {
 
 // ioError gives an error of the system the text of std::io::Error, which has no path in it.
 func ioError(err error) error {
-	var path *fs.PathError
 	var errno syscall.Errno
-	if !errors.As(err, &path) || !errors.As(err, &errno) {
+	if !errors.As(err, &errno) {
 		return err
 	}
 	text := errno.Error()
