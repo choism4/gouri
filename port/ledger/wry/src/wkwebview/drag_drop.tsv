@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-20	macos	fn	collect_paths	e09e110a353d	divergent	read		pkg/runtime/darwin/dragdrop.go#extractPasteboardFilePaths	wry resolves file reference URLs to paths; Gouri takes the URL's path as it is.
-69	macos	fn	dragging_entered	779a557001e9	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@draggingEntered:	wry reports every drag, also with no files; Gouri reports file drags only and lets WebKit handle the rest.
-87	macos	fn	dragging_updated	70cc059d5f0a	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@draggingUpdated:	Gouri passes WebKit's answer through; wry turns "no operation" into copy.
-114	macos	fn	perform_drag_operation	ba068c44824b	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@performDragOperation:	File drags only.
-132	macos	fn	dragging_exited	22e09f99bb4a	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@draggingExited:	File drags only.
+20	macos	fn	collect_paths	e09e110a353d	translated	unit:macos		internal/port/wry/wkwebview/drag_drop.go#collectPaths	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+69	macos	fn	dragging_entered	779a557001e9	translated	unit:macos		internal/port/wry/wkwebview/drag_drop.go#draggingEntered	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+87	macos	fn	dragging_updated	70cc059d5f0a	translated	unit:macos		internal/port/wry/wkwebview/drag_drop.go#draggingUpdated	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+114	macos	fn	perform_drag_operation	ba068c44824b	translated	unit:macos		internal/port/wry/wkwebview/drag_drop.go#performDragOperation	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+132	macos	fn	dragging_exited	22e09f99bb4a	translated	unit:macos		internal/port/wry/wkwebview/drag_drop.go#draggingExited	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.

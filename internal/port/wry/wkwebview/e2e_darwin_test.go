@@ -135,25 +135,6 @@ func (w nativeWindow) replaceContent() {
 	sys.Release(view)
 }
 
-// plainDelegates stands in for slice M4: objects that answer nothing.
-type plainDelegates struct{}
-
-func plain() (ID, error) { return ID(send(class("NSObject"), "new")), nil }
-
-func (plainDelegates) NewNavigationDelegate(NavigationDelegateParams) (ID, error) { return plain() }
-func (plainDelegates) NewDownloadDelegate(func(string, *string) bool, func(string, *string, bool)) (ID, error) {
-	return plain()
-}
-func (plainDelegates) NewUIDelegate(func(string, wry.NewWindowFeatures) wry.NewWindowResponse, func(wry.PermissionKind) wry.PermissionResponse) (ID, error) {
-	return plain()
-}
-func (plainDelegates) DraggingEntered(ID, *WryWebViewIvars, ID) uint      { return 0 }
-func (plainDelegates) DraggingUpdated(ID, *WryWebViewIvars, ID) uint      { return 0 }
-func (plainDelegates) PerformDragOperation(ID, *WryWebViewIvars, ID) bool { return false }
-func (plainDelegates) DraggingExited(ID, *WryWebViewIvars, ID)            {}
-func (plainDelegates) OtherMouseDown(ID, ID)                              {}
-func (plainDelegates) OtherMouseUp(ID, ID)                                {}
-
 const page = `<!doctype html><title>first</title><body><iframe src="tauri://localhost/frame"></iframe><script>
 const post = (kind, value) => window.ipc.postMessage(JSON.stringify([kind, value]));
 (async () => {
@@ -241,7 +222,7 @@ func containerChild(s *session) error {
 	o := attributes(func(o *options) { o.HTML, o.Incognito = ptr("<p>"), true })
 	onMain(func() {
 		w = newNativeWindow()
-		v, err = New(plainDelegates{}, w, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
+		v, err = New(w, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
 	})
 	if err != nil {
 		return err
@@ -283,7 +264,7 @@ func webviewChild(s *session) error {
 	create := func(o *options) {
 		onMain(func() {
 			w = newNativeWindow()
-			v, err = New(plainDelegates{}, w, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
+			v, err = New(w, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
 		})
 	}
 	create(newOptions("main"))
@@ -317,7 +298,7 @@ func webviewChild(s *session) error {
 
 	// An answer after the page has given the request up, from another thread and from the main one.
 	s.check(until(func() bool { return len(s.requests) == 1 }), "the late request arrives")
-	onMain(func() { v.pendingScripts.Take(); err = v.Eval("stop1(), 1", nil) })
+	onMain(func() { v.pendingScripts.take(); err = v.Eval("stop1(), 1", nil) })
 	s.check(s.wait() == `["late","AbortError"]` && err == nil, "the page gives up, %v", err)
 	s.check(until(func() bool { return len(schemeTasks) == 0 }), "WebKit has stopped the task")
 	late := wry.DefaultResponse([]byte("late"))
@@ -379,7 +360,7 @@ func webviewChild(s *session) error {
 		o.URL = ptr("tauri://localhost/late")
 		o.Bounds = &wry.Rect{Position: tao.LogicalPosition{X: 10, Y: 20}, Size: wry.LogicalSize{Width: 200, Height: 100}}
 		content := mac.WindowContentView(w.id)
-		child, err = NewAsChild(plainDelegates{}, nativeWindow{w.id, content}, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
+		child, err = NewAsChild(nativeWindow{w.id, content}, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
 		sys.Release(content)
 	})
 	if err != nil {
@@ -422,10 +403,14 @@ func webviewChild(s *session) error {
 		s.check(until(func() bool { return closed }), "closed inside %s", inside)
 	}
 
+	if err := s.delegates(); err != nil {
+		return err
+	}
+
 	left := ""
 	gone := until(func() bool {
-		left = fmt.Sprintf("web views %d, containers %d, message delegates %d, observers %d, scheme handlers %d, tasks %d, controllers %d, ids %d",
-			len(webviews), len(parents), len(messageDelegates), len(titleObservers), len(schemeHandlers), len(schemeTasks), len(controllerRefCount), len(webviewStates))
+		left = fmt.Sprintf("navigation %d, download %d, ui %d, popup windows %d, web views %d, containers %d, message delegates %d, observers %d, scheme handlers %d, tasks %d, controllers %d, ids %d",
+			len(navigationDelegates), len(downloadDelegates), len(uiDelegates), len(windowDelegates), len(webviews), len(parents), len(messageDelegates), len(titleObservers), len(schemeHandlers), len(schemeTasks), len(controllerRefCount), len(webviewStates))
 		return !strings.ContainsAny(left, "123456789")
 	})
 	s.check(gone, "left over: %s", left)
@@ -433,4 +418,176 @@ func webviewChild(s *session) error {
 	major, minor, patch := operatingSystemVersion()
 	fmt.Printf("WebKit %s on macOS %d.%d.%d, %v\n", version, major, minor, patch, err)
 	return errors.Join(s.errs...)
+}
+
+// delegates takes navigation, page loads, waiting scripts, downloads, new windows and a dead web content
+// process through the real WebKit.
+func (s *session) delegates() error {
+	home, err := os.MkdirTemp("", "")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(home)
+	os.Setenv("HOME", home)
+	if err := errors.Join(os.Mkdir(home+"/Downloads", 0o700), os.WriteFile(home+"/Downloads/file.tar.gz", nil, 0o600)); err != nil {
+		return err
+	}
+
+	events := make(chan string, 100)
+	next := func(want string) {
+		select {
+		case got := <-events:
+			s.check(got == want, "event %q, want %q", got, want)
+		case <-time.After(20 * time.Second):
+			s.check(false, "no event %q", want)
+		}
+	}
+	var w nativeWindow
+	var v, own *InnerWebView
+	var answer func(wry.NewWindowFeatures) wry.NewWindowResponse
+	allowDownload := true
+	o := attributes(func(o *options) {
+		o.ID, o.URL, o.Incognito = ptr("delegates"), ptr("tauri://localhost/a"), true
+		o.CustomProtocols["tauri"] = func(_ string, r wry.Request[[]byte], responder *wry.RequestAsyncResponder) {
+			response := wry.DefaultResponse([]byte("<title>t</title>" + r.URI.Path()))
+			response.Headers.Insert(wry.MustParseHeaderName("content-type"), wry.MustHeaderValue("text/html"))
+			if strings.HasPrefix(r.URI.Path(), "/attachment") {
+				response.Headers.Insert(wry.MustParseHeaderName("content-disposition"), wry.MustHeaderValue("attachment; filename=file.tar.gz"))
+			}
+			responder.Respond(response)
+		}
+		o.NavigationHandler = func(url string) bool { events <- "navigate " + url; return !strings.HasSuffix(url, "/no") }
+		o.OnPageLoadHandler = func(e wry.PageLoadEvent, url string) {
+			events <- fmt.Sprintf("load %v %s", e == wry.PageLoadFinished, url)
+		}
+		o.DownloadStartedHandler = func(url string, path *string) bool {
+			events <- "download " + url + " " + strings.TrimPrefix(*path, home)
+			return allowDownload
+		}
+		o.DownloadCompletedHandler = func(url string, path *string, ok bool) {
+			events <- fmt.Sprint("downloaded ", url, " ", path == nil, " ", ok)
+		}
+		o.NewWindowReqHandler = func(url string, f wry.NewWindowFeatures) wry.NewWindowResponse {
+			events <- fmt.Sprintf("window %s %v", url, f.Size)
+			return answer(f)
+		}
+		o.OnWebContentProcessTerminateHandler = func() { events <- "terminated" }
+	})
+	onMain(func() {
+		w = newNativeWindow()
+		if v, err = New(w, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes); err == nil {
+			err = v.Eval("window.early = document.title === undefined ? 0 : 1", nil) // waits for the page
+		}
+	})
+	if err != nil {
+		return err
+	}
+	next("navigate tauri://localhost/a")
+	next("load false tauri://localhost/a")
+	next("load true tauri://localhost/a")
+	eval := func(js, want string) {
+		result := make(chan string, 1)
+		onMain(func() { err = v.Eval(js, func(s string) { result <- s }) })
+		select {
+		case got := <-result:
+			s.check(got == want && err == nil, "Eval(%s) = %q, want %q, %v", js, got, want, err)
+		case <-time.After(10 * time.Second):
+			s.check(false, "Eval(%s) has no result", js)
+		}
+	}
+	eval("window.early", "1")
+
+	onMain(func() { err = v.LoadURL("tauri://localhost/no") })
+	next("navigate tauri://localhost/no")
+	eval("location.pathname", `"/a"`)
+
+	// An attachment, and a link that asks for a download. The second one is not a navigation.
+	onMain(func() { err = v.LoadURL("tauri://localhost/attachment") })
+	next("navigate tauri://localhost/attachment")
+	next("download tauri://localhost/attachment /Downloads/file (1).tar.gz")
+	next("downloaded tauri://localhost/attachment true true")
+	data, err := os.ReadFile(home + "/Downloads/file (1).tar.gz")
+	s.check(strings.HasSuffix(string(data), "/attachment"), "the file has %q, %v", data, err)
+	allowDownload = false
+	eval("{ const a = document.createElement('a'); a.href = '/attachment2'; a.download = ''; document.body.append(a); a.click(); 1 }", "1")
+	next("download tauri://localhost/attachment2 /Downloads/file (2).tar.gz")
+	next("downloaded tauri://localhost/attachment2 true false")
+
+	// New windows: refused, made here, and made by the application.
+	inOpener := func(js string) { onMain(func() { _ = v.Eval(js, nil) }) }
+	answer = func(wry.NewWindowFeatures) wry.NewWindowResponse { return wry.NewWindowResponseDeny{} }
+	inOpener("window.p = window.open('/b', '', 'width=300,height=200'); 1")
+	next("window tauri://localhost/b &{300 200}")
+	eval("window.p === null", "true")
+
+	answer = func(wry.NewWindowFeatures) wry.NewWindowResponse { return wry.NewWindowResponseAllow{} }
+	inOpener("window.p = window.open('/c', '', 'width=300,height=200'); 1")
+	next("window tauri://localhost/c &{300 200}")
+	eval("window.p !== null", "true")
+	popup := func() (id ID) {
+		onMain(func() {
+			for d := range uiDelegates {
+				for _, n := range uiDelegates[d].newWindows.all {
+					id = n.nsWindow
+				}
+			}
+		})
+		return id
+	}
+	id := popup()
+	s.check(id != 0, "there is a window")
+	if id != 0 {
+		onMain(func() {
+			size := get[NSRect](id, "frame").Size
+			s.check(get[bool](id, "isVisible") && size.Width == 300 && size.Height > 200, "it is visible, %v", size)
+		})
+		s.check(until(func() bool { return len(windowDelegates) == 1 }), "it has a delegate")
+		onMain(func() { send(id, "performClose:", objcID(0)) })
+		s.check(until(func() bool { return len(windowDelegates) == 0 }) && popup() == 0, "closing it frees its delegate")
+	}
+
+	other := newOwnWindow()
+	answer = func(f wry.NewWindowFeatures) wry.NewWindowResponse {
+		o := attributes(func(o *options) {
+			o.ID, o.WebViewConfiguration = ptr("own"), f.Opener.TargetConfiguration.(Owned).Clone()
+		})
+		if own, err = New(other, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes); err != nil {
+			return wry.NewWindowResponseDeny{}
+		}
+		return wry.NewWindowResponseCreate{WebView: own.RawWebView()}
+	}
+	inOpener("window.p = window.open('/d'); 1")
+	next("window tauri://localhost/d <nil>")
+	s.check(err == nil && own != nil, "the application makes the window, %v", err)
+	if own != nil {
+		s.check(until(func() bool { url, _ := own.URL(); return url == "tauri://localhost/d" }), "it shows the page")
+		onMain(func() { err = own.Close(); other.close() })
+		s.check(err == nil, "it closes, %v", err)
+	}
+
+	// A window that is open when its opener is closed stays.
+	answer = func(wry.NewWindowFeatures) wry.NewWindowResponse { return wry.NewWindowResponseAllow{} }
+	inOpener("window.open('/e'); 1")
+	next("window tauri://localhost/e <nil>")
+	s.check(until(func() bool { return len(windowDelegates) == 1 }), "another window")
+	id = popup()
+
+	onMain(func() { send(v.webview, "_killWebContentProcess") })
+	next("terminated")
+
+	onMain(func() { err = v.Close(); w.close() })
+	s.check(err == nil, "closed, %v", err)
+	s.check(until(func() bool { return len(uiDelegates) == 0 }), "the opener is gone")
+	if id != 0 {
+		onMain(func() {
+			s.check(get[bool](id, "isVisible"), "its window is still there")
+			send(id, "performClose:", objcID(0))
+		})
+	}
+	return nil
+}
+
+func newOwnWindow() (w nativeWindow) {
+	onMain(func() { w = newNativeWindow() })
+	return w
 }

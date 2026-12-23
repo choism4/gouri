@@ -18,6 +18,8 @@ package wkwebview
 type webkit interface {
 	Retain(ID) ID
 	Release(ID) // nothing for 0
+	// Autorelease gives a reference to the innermost autorelease pool and returns id.
+	Autorelease(ID) ID
 	AutoreleasePool(func())
 	IsMainThread() bool
 	// ExecAsync queues fn for the main thread, in an autorelease pool. It never runs it at
@@ -36,6 +38,9 @@ type webkit interface {
 	AllocWryWebViewDelegate() ID
 	AllocDocumentTitleChangedObserver() ID
 	AllocURLSchemeHandler() ID
+	AllocWryNavigationDelegate() ID
+	AllocWryDownloadDelegate() ID
+	AllocWryWebViewUIDelegate() ID
 
 	NewConfiguration() ID
 	ConfigurationWebsiteDataStore(config ID) ID
@@ -145,6 +150,22 @@ type webkit interface {
 	// JSON is false for a value that has no form in JSON, such as a date.
 	JSON(value ID) (string, bool)
 
+	// CallBlockInt and CallBlockID call a block that got from WebKit, with one argument. WebKit
+	// raises an exception, which ends the program, if such a block is called twice or never.
+	CallBlockInt(block ID, value int)
+	CallBlockID(block, value ID)
+
+	ActionRequest(action ID) ID
+	ActionRespondsToShouldPerformDownload(action ID) bool
+	ActionShouldPerformDownload(action ID) bool
+	NavigationResponseCanShowMIMEType(response ID) bool
+	// NavigationResponseHeader is false if there is none, or the response is not an HTTP one.
+	NavigationResponseHeader(response ID, name string) (string, bool)
+
+	DownloadSetDelegate(download, delegate ID) // weak
+	DownloadOriginalRequest(download ID) ID
+	FileURLWithPath(path string) ID // of a file, not a directory
+
 	// BundleVersion is CFBundleVersion of the bundle with the identifier.
 	BundleVersion(identifier string) (string, error)
 }
@@ -178,6 +199,49 @@ type appkit interface {
 	InspectorShow(inspector ID)
 	InspectorClose(inspector ID)
 	InspectorIsVisible(inspector ID) bool
+
+	// The class of the delegate for the windows that openWindow makes.
+	AllocWryNSWindowDelegate() ID
+	// NewWindow makes a buffered window that is not released when it is closed.
+	NewWindow(frame NSRect, styleMask uint) ID
+	WindowSetDelegate(window, delegate ID) // weak
+	WindowMakeKeyAndOrderFront(window ID)
+	// WindowScreenFrame is false if the window is on no screen.
+	WindowScreenFrame(window ID) (NSRect, bool)
+	// NewWKWebView makes a plain WKWebView, which copies config.
+	NewWKWebView(frame NSRect, config ID) ID
+	WindowFeatures(features ID) windowFeatures
+
+	OpenPanel() ID // 0 if AppKit cannot make one
+	OpenPanelSetCanChooseFiles(panel ID, on bool)
+	OpenPanelSetAllowsMultipleSelection(panel ID, on bool)
+	OpenPanelSetCanChooseDirectories(panel ID, on bool)
+	OpenPanelRunModal(panel ID) int // runs the loop
+	OpenPanelURLs(panel ID) ID
+	OpenPanelParametersAllowsMultipleSelection(params ID) bool
+	OpenPanelParametersAllowsDirectories(params ID) bool
+
+	// DraggingFileURLPaths are the paths of the NSURL objects on the pasteboard that are files. A
+	// file reference URL is resolved, and left out if that fails.
+	DraggingFileURLPaths(info ID) []string
+	// DraggingFilenames is the older NSFilenamesPboardType.
+	DraggingFilenames(info ID) []string
+	DraggingLocation(info ID) NSPoint // in the window
+	WebViewSuperDraggingEntered(webview, info ID) uint
+	WebViewSuperDraggingUpdated(webview, info ID) uint
+	WebViewSuperPerformDragOperation(webview, info ID) bool
+	WebViewSuperDraggingExited(webview, info ID)
+
+	EventType(event ID) uint
+	EventButtonNumber(event ID) int
+	EventClickCount(event ID) int
+	EventModifierFlags(event ID) uint
+	EventLocationInWindow(event ID) NSPoint
+	PressedMouseButtons() uint
+	ViewConvertPointFromWindow(view ID, point NSPoint) NSPoint
+	ViewMouseDown(view, event ID)
+	ViewMouseUp(view, event ID)
+	WebViewPageZoom(webview ID) float64
 
 	AppActivate() // macOS 14
 	AppActivateIgnoringOtherApps()

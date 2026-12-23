@@ -1,0 +1,258 @@
+// Copyright 2020-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from wry 0.57.4, src/wkwebview/class/wry_web_view_ui_delegate.rs. New windows and the
+// panel for file uploads are macOS only.
+
+package wkwebview
+
+import (
+	"log/slog"
+	"slices"
+
+	"github.com/choism4/gouri/internal/port/tao"
+	"github.com/choism4/gouri/internal/port/wry"
+)
+
+// newWindow is a window that WebKit asked for and the application allowed. It has these references.
+type newWindow struct{ nsWindow, webview, delegate ID }
+
+func (w *newWindow) drop() {
+	sys.ViewRemoveFromSuperview(w.webview)
+	sys.Release(w.nsWindow)
+	sys.Release(w.webview)
+	sys.Release(w.delegate)
+}
+
+// newWindows is Rc<RefCell<Vec<NewWindow>>>. The delegate of each window in it has it too, so the
+// windows stay open and alive after the web view that opened them has been closed, until the user closes
+// them.
+type newWindows struct{ all []*newWindow }
+
+type wryNSWindowDelegateIvars struct{ onClose func() }
+
+// popupWillClose is windowWillClose:. It gives up what may be the last references to the window that is
+// being closed, so window is kept until the caller's autorelease pool ends. Upstream relies on AppKit for
+// that.
+func popupWillClose(self, window ID) {
+	sys.Autorelease(sys.Retain(window))
+	enterObject(windowDelegates, self, "windowWillClose", func(d *wryNSWindowDelegateIvars) { d.onClose() })
+}
+
+// newWryNSWindowDelegate returns an owned object, or 0.
+func newWryNSWindowDelegate(onClose func()) ID {
+	return newObject(windowDelegates, &wryNSWindowDelegateIvars{onClose: onClose}, mac.AllocWryNSWindowDelegate, sys.InitObject, func() {})
+}
+
+type wryWebViewUIDelegateIvars struct {
+	newWindowReqHandler func(string, wry.NewWindowFeatures) wry.NewWindowResponse // nil on iOS
+	newWindows          *newWindows
+	permissionHandler   func(wry.PermissionKind) wry.PermissionResponse
+}
+
+// uiRunOpenPanel is webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:. The panel
+// runs the loop, so the application can do anything in here.
+func uiRunOpenPanel(self, openPanelParams, handler ID) {
+	answered(uiDelegates, self, "runOpenPanel", 0, func(*wryWebViewUIDelegateIvars) ID {
+		// +[NSOpenPanel openPanel] returns nil when AppKit can't reach the
+		// panel's XPC service, e.g. after the app bundle was replaced on
+		// disk while running. Cancel the upload instead of panicking.
+		openPanel := mac.OpenPanel()
+		if openPanel == 0 {
+			return 0
+		}
+		defer sys.Release(openPanel)
+		mac.OpenPanelSetCanChooseFiles(openPanel, true)
+		mac.OpenPanelSetAllowsMultipleSelection(openPanel, mac.OpenPanelParametersAllowsMultipleSelection(openPanelParams))
+		mac.OpenPanelSetCanChooseDirectories(openPanel, mac.OpenPanelParametersAllowsDirectories(openPanelParams))
+		if mac.OpenPanelRunModal(openPanel) != nsModalResponseOK {
+			return 0
+		}
+		return mac.OpenPanelURLs(openPanel)
+	}, func(urls ID) {
+		defer sys.Release(urls)
+		sys.CallBlockID(handler, urls)
+	})
+}
+
+// uiRequestMediaCapturePermission is
+// webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:. The system calls it since
+// macOS 12 and iOS 15.
+func uiRequestMediaCapturePermission(self ID, captureType int, decisionHandler ID) {
+	answered(uiDelegates, self, "requestMediaCapturePermission", wkPermissionDecisionDeny, func(d *wryWebViewUIDelegateIvars) int {
+		handler := d.permissionHandler
+		if handler == nil {
+			return wkPermissionDecisionGrant
+		}
+		// Call user's permission handler if set
+		translateResponse := func(res wry.PermissionResponse) int {
+			switch res {
+			case wry.PermissionResponseAllow:
+				return wkPermissionDecisionGrant
+			case wry.PermissionResponseDefault:
+				return wkPermissionDecisionPrompt
+			default:
+				return wkPermissionDecisionDeny
+			}
+		}
+		switch captureType {
+		case wkMediaCaptureTypeCamera:
+			return translateResponse(handler(wry.PermissionKindCamera))
+		case wkMediaCaptureTypeMicrophone:
+			return translateResponse(handler(wry.PermissionKindMicrophone))
+		case wkMediaCaptureTypeCameraAndMicrophone:
+			mic := translateResponse(handler(wry.PermissionKindMicrophone))
+			cam := translateResponse(handler(wry.PermissionKindCamera))
+			switch {
+			case mic == wkPermissionDecisionGrant && cam == wkPermissionDecisionGrant:
+				return wkPermissionDecisionGrant
+			case mic == wkPermissionDecisionDeny || cam == wkPermissionDecisionDeny:
+				return wkPermissionDecisionDeny
+			}
+			return wkPermissionDecisionPrompt
+		}
+		return translateResponse(handler(wry.PermissionKindOther))
+	}, func(decision int) { sys.CallBlockInt(decisionHandler, decision) })
+}
+
+// uiCreateWebView is
+// webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:. The web view it returns is
+// autoreleased; 0 opens nothing. WebKit raises an exception if it was not made with configuration.
+func uiCreateWebView(self, webview, configuration, action, windowFeatures ID) ID {
+	var created ID
+	enterObject(uiDelegates, self, "createWebView", func(d *wryWebViewUIDelegateIvars) {
+		created = d.createWebView(webview, configuration, action, windowFeatures)
+	})
+	return sys.Autorelease(created)
+}
+
+// createWebView returns an owned web view, or 0.
+func (d *wryWebViewUIDelegateIvars) createWebView(webview, configuration, action, windowFeatures ID) ID {
+	if d.newWindowReqHandler == nil {
+		return 0
+	}
+	// Upstream panics if one of these is missing, for example the screen of a window that is not on one.
+	url, ok := requestURLString(sys.ActionRequest(action))
+	if !ok {
+		slog.Warn("wry: refused a new window without a URL")
+		return 0
+	}
+	currentWindow := sys.ViewWindow(webview)
+	if currentWindow == 0 {
+		slog.Warn("wry: refused a new window, the web view is in no window")
+		return 0
+	}
+	defer sys.Release(currentWindow)
+	screenFrame, ok := mac.WindowScreenFrame(currentWindow)
+	if !ok {
+		slog.Warn("wry: refused a new window, the window is on no screen")
+		return 0
+	}
+
+	features := mac.WindowFeatures(windowFeatures)
+	// Lent to the application until it returns. It uses Clone for what it keeps.
+	opener := NewOwned(sys.Retain(webview))
+	defer opener.Release()
+	target := NewOwned(sys.Retain(configuration))
+	defer target.Release()
+	request := wry.NewWindowFeatures{Opener: wry.NewWindowOpener{WebView: opener, TargetConfiguration: target}}
+	if features.Width != nil && features.Height != nil {
+		request.Size = &wry.LogicalSize{Width: *features.Width, Height: *features.Height}
+	}
+	if features.X != nil && features.Y != nil {
+		request.Position = &tao.LogicalPosition{X: *features.X, Y: *features.Y}
+	}
+
+	switch response := d.newWindowReqHandler(url, request).(type) {
+	case wry.NewWindowResponseAllow:
+		return d.openWindow(currentWindow, screenFrame, configuration, features)
+	case wry.NewWindowResponseCreate:
+		if created, ok := response.WebView.(Owned); ok && created.Get() != 0 {
+			return created.take()
+		}
+		slog.Error("wry: NewWindowResponseCreate needs the WKWebView in an Owned", "got", response.WebView)
+	}
+	return 0
+}
+
+// openWindow makes the window for NewWindowResponseAllow and returns its web view, owned, or 0.
+//
+// Upstream quirk: the place on the screen ignores where the screen is, so it is wrong on all but the primary
+// one.
+func (d *wryWebViewUIDelegateIvars) openWindow(currentWindow ID, screenFrame NSRect, configuration ID, features windowFeatures) ID {
+	defaults := mac.WindowFrame(currentWindow)
+	or := func(v *float64, other float64) float64 {
+		if v != nil {
+			return *v
+		}
+		return other
+	}
+	size := NSSize{Width: or(features.Width, defaults.Size.Width), Height: or(features.Height, defaults.Size.Height)}
+	position := NSPoint{X: or(features.X, defaults.Origin.X), Y: defaults.Origin.Y}
+	if features.Y != nil {
+		position.Y = screenFrame.Size.Height - *features.Y - size.Height
+	}
+
+	flags := nsWindowStyleMaskTitled | nsWindowStyleMaskClosable | nsWindowStyleMaskMiniaturizable
+	if features.AllowsResizing == nil || *features.AllowsResizing {
+		flags |= nsWindowStyleMaskResizable
+	}
+
+	// Disable auto-release when closing windows: NewWindow does that.
+	window := mac.NewWindow(NSRect{Origin: position, Size: size}, flags)
+	if window == 0 {
+		slog.Error("wry: the new window cannot be created")
+		return 0
+	}
+	webview := mac.NewWKWebView(mac.WindowFrame(window), configuration)
+	if webview == 0 {
+		slog.Error("wry: the web view of the new window cannot be created")
+		sys.Release(window)
+		return 0
+	}
+	windows := d.newWindows
+	delegate := newWryNSWindowDelegate(func() {
+		windows.remove(window)
+	})
+	entry := &newWindow{nsWindow: window, webview: webview, delegate: delegate}
+	if delegate == 0 {
+		slog.Error("wry: the delegate of the new window cannot be created")
+		entry.drop()
+		return 0
+	}
+	// Upstream adds the entry last, so a window that is closed while it is being shown stays for ever.
+	windows.all = append(windows.all, entry)
+	sys.Retain(window)
+	defer sys.Release(window)
+	sys.Retain(delegate) // the window does not keep it, and the entry can go away in each call below
+	defer sys.Release(delegate)
+	sys.Retain(webview) // for the caller
+
+	mac.WindowSetDelegate(window, delegate)
+	mac.WindowSetContentView(window, webview)
+	mac.WindowMakeKeyAndOrderFront(window)
+	return webview
+}
+
+func (w *newWindows) remove(window ID) {
+	i := slices.IndexFunc(w.all, func(n *newWindow) bool { return n.nsWindow == window })
+	if i < 0 {
+		return
+	}
+	entry := w.all[i]
+	w.all = slices.Delete(w.all, i, i+1)
+	entry.drop()
+}
+
+// newWryWebViewUIDelegate returns an owned object, or 0. The handlers can be nil.
+func newWryWebViewUIDelegate(
+	newWindowReqHandler func(string, wry.NewWindowFeatures) wry.NewWindowResponse,
+	permissionHandler func(wry.PermissionKind) wry.PermissionResponse,
+) ID {
+	return newObject(uiDelegates, &wryWebViewUIDelegateIvars{
+		newWindowReqHandler: newWindowReqHandler,
+		newWindows:          &newWindows{},
+		permissionHandler:   permissionHandler,
+	}, sys.AllocWryWebViewUIDelegate, sys.InitObject, func() {})
+}

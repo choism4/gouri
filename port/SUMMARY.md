@@ -15,7 +15,7 @@ be replaced; nobody claims that it behaves the same.
 | tao | windows | 562 | 30 | 182 | 32 | 76 | 128 | 114 | 0 |
 | tao | linux | 279 | 0 | 12 | 0 | 0 | 0 | 0 | 267 |
 | tao | shared | 225 | 0 | 194 | 0 | 0 | 0 | 24 | 7 |
-| wry | macos | 189 | 0 | 105 | 17 | 16 | 11 | 40 | 0 |
+| wry | macos | 189 | 0 | 147 | 0 | 0 | 2 | 40 | 0 |
 | wry | windows | 169 | 0 | 26 | 14 | 61 | 43 | 25 | 0 |
 | wry | linux | 142 | 0 | 8 | 0 | 0 | 0 | 0 | 134 |
 | wry | shared | 89 | 0 | 85 | 1 | 1 | 1 | 1 | 0 |
@@ -35,7 +35,7 @@ be replaced; nobody claims that it behaves the same.
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1780 | 0 | 0 | 0 | 0 | 0 | 0 | 1780 |
-| **total** | | **5899** | **30** | **678** | **207** | **379** | **533** | **688** | **3384** |
+| **total** | | **5899** | **30** | **720** | **190** | **363** | **524** | **688** | **3384** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 

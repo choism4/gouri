@@ -8,7 +8,11 @@
 
 package wkwebview
 
-import "github.com/choism4/gouri/internal/port/sys/objc"
+import (
+	pureobjc "github.com/ebitengine/purego/objc"
+
+	"github.com/choism4/gouri/internal/port/sys/objc"
+)
 
 func nativeAppKit() appkit { return cocoa{} }
 
@@ -68,6 +72,127 @@ func (cocoa) WebViewInspector(webview ID) ID       { return retained(send(webvie
 func (cocoa) InspectorShow(inspector ID)           { send(inspector, "show") }
 func (cocoa) InspectorClose(inspector ID)          { send(inspector, "close") }
 func (cocoa) InspectorIsVisible(inspector ID) bool { return get[bool](inspector, "isVisible") }
+
+func (cocoa) AllocWryNSWindowDelegate() ID {
+	return alloc(func() pureobjc.Class { return classes().window })
+}
+func (cocoa) NewWindow(frame NSRect, styleMask uint) ID {
+	const NSBackingStoreBuffered = uint(2)
+	window := ID(send(ID(send(class("NSWindow"), "alloc")), "initWithContentRect:styleMask:backing:defer:",
+		frame, styleMask, NSBackingStoreBuffered, false))
+	send(window, "setReleasedWhenClosed:", false)
+	return window
+}
+func (cocoa) WindowSetDelegate(window, delegate ID) { send(window, "setDelegate:", obj(delegate)) }
+func (cocoa) WindowMakeKeyAndOrderFront(window ID)  { send(window, "makeKeyAndOrderFront:", objcID(0)) }
+func (cocoa) WindowScreenFrame(window ID) (NSRect, bool) {
+	screen := send(window, "screen")
+	if screen == 0 {
+		return NSRect{}, false
+	}
+	return get[NSRect](ID(screen), "frame"), true
+}
+func (cocoa) NewWKWebView(frame NSRect, config ID) ID {
+	return ID(send(ID(send(class("WKWebView"), "alloc")), "initWithFrame:configuration:", frame, obj(config)))
+}
+func (cocoa) WindowFeatures(features ID) (f windowFeatures) {
+	for sel, field := range map[string]**float64{"x": &f.X, "y": &f.Y, "width": &f.Width, "height": &f.Height} {
+		if number := send(features, sel); number != 0 {
+			value := get[float64](ID(number), "doubleValue")
+			*field = &value
+		}
+	}
+	if number := send(features, "allowsResizing"); number != 0 {
+		value := get[bool](ID(number), "boolValue")
+		f.AllowsResizing = &value
+	}
+	return f
+}
+
+func (cocoa) OpenPanel() ID { return retained(send(class("NSOpenPanel"), "openPanel")) }
+func (cocoa) OpenPanelSetCanChooseFiles(panel ID, on bool) {
+	send(panel, "setCanChooseFiles:", on)
+}
+func (cocoa) OpenPanelSetAllowsMultipleSelection(panel ID, on bool) {
+	send(panel, "setAllowsMultipleSelection:", on)
+}
+func (cocoa) OpenPanelSetCanChooseDirectories(panel ID, on bool) {
+	send(panel, "setCanChooseDirectories:", on)
+}
+func (cocoa) OpenPanelRunModal(panel ID) int { return get[int](panel, "runModal") }
+func (cocoa) OpenPanelURLs(panel ID) ID      { return retained(send(panel, "URLs")) }
+func (cocoa) OpenPanelParametersAllowsMultipleSelection(params ID) bool {
+	return get[bool](params, "allowsMultipleSelection")
+}
+func (cocoa) OpenPanelParametersAllowsDirectories(params ID) bool {
+	return get[bool](params, "allowsDirectories")
+}
+
+func (cocoa) DraggingFileURLPaths(info ID) []string {
+	return fileURLPaths(ID(send(info, "draggingPasteboard")))
+}
+
+func fileURLPaths(pasteboard ID) (paths []string) {
+	url := class("NSURL")
+	items := send(pasteboard, "readObjectsForClasses:options:", objc.NSArray(obj(url)), objcID(0))
+	for _, item := range elements(items) {
+		if !get[bool](ID(item), "isKindOfClass:", obj(url)) || !get[bool](ID(item), "isFileURL") {
+			continue
+		}
+		if path := send(ID(send(ID(item), "filePathURL")), "path"); path != 0 {
+			paths = append(paths, text(path))
+		}
+	}
+	return paths
+}
+
+func (cocoa) DraggingFilenames(info ID) []string {
+	return filenames(ID(send(info, "draggingPasteboard")))
+}
+
+func filenames(pasteboard ID) (paths []string) {
+	kind := stringConstant("NSFilenamesPboardType")
+	if kind == 0 || send(pasteboard, "availableTypeFromArray:", objc.NSArray(kind)) == 0 {
+		return nil
+	}
+	list := send(pasteboard, "propertyListForType:", kind)
+	if list == 0 || !get[bool](ID(list), "isKindOfClass:", obj(class("NSArray"))) {
+		return nil
+	}
+	for _, path := range elements(list) {
+		if get[bool](ID(path), "isKindOfClass:", obj(class("NSString"))) {
+			paths = append(paths, text(path))
+		}
+	}
+	return paths
+}
+
+func (cocoa) DraggingLocation(info ID) NSPoint { return get[NSPoint](info, "draggingLocation") }
+func (cocoa) WebViewSuperDraggingEntered(webview, info ID) uint {
+	return uint(objc.SendSuperUintptrWithID(obj(webview), objc.Class("WKWebView"), objc.Sel("draggingEntered:"), obj(info)))
+}
+func (cocoa) WebViewSuperDraggingUpdated(webview, info ID) uint {
+	return uint(objc.SendSuperUintptrWithID(obj(webview), objc.Class("WKWebView"), objc.Sel("draggingUpdated:"), obj(info)))
+}
+func (cocoa) WebViewSuperPerformDragOperation(webview, info ID) bool {
+	return objc.SendSuperBoolWithID(obj(webview), objc.Class("WKWebView"), objc.Sel("performDragOperation:"), obj(info))
+}
+func (cocoa) WebViewSuperDraggingExited(webview, info ID) {
+	objc.SendSuperUintptrWithID(obj(webview), objc.Class("WKWebView"), objc.Sel("draggingExited:"), obj(info)) // void
+}
+
+func (cocoa) EventType(event ID) uint                { return get[uint](event, "type") }
+func (cocoa) EventButtonNumber(event ID) int         { return get[int](event, "buttonNumber") }
+func (cocoa) EventClickCount(event ID) int           { return get[int](event, "clickCount") }
+func (cocoa) EventModifierFlags(event ID) uint       { return get[uint](event, "modifierFlags") }
+func (cocoa) EventLocationInWindow(event ID) NSPoint { return get[NSPoint](event, "locationInWindow") }
+func (cocoa) PressedMouseButtons() uint              { return get[uint](class("NSEvent"), "pressedMouseButtons") }
+func (cocoa) ViewConvertPointFromWindow(view ID, point NSPoint) NSPoint {
+	return get[NSPoint](view, "convertPoint:fromView:", point, objcID(0))
+}
+func (cocoa) ViewMouseDown(view, event ID)       { send(view, "mouseDown:", obj(event)) }
+func (cocoa) ViewMouseUp(view, event ID)         { send(view, "mouseUp:", obj(event)) }
+func (cocoa) WebViewPageZoom(webview ID) float64 { return get[float64](webview, "pageZoom") }
 
 func app() ID { return ID(send(class("NSApplication"), "sharedApplication")) }
 

@@ -72,7 +72,6 @@ var (
 	ErrNativeObject         = errors.New("wkwebview: a native object could not be made")
 	ErrWebViewClosed        = errors.New("wkwebview: the web view is closed")
 	ErrInvalidConfiguration = errors.New("wkwebview: the configuration must be an Owned WKWebViewConfiguration")
-	ErrIncompleteHost       = errors.New("wkwebview: Backend needs Delegates")
 )
 
 // creation is the state of new_ns_view that its parts share.
@@ -130,16 +129,16 @@ func nsViewOf(window wry.HasWindowHandle) (ID, error) {
 //
 // The reference in platform.WebViewConfiguration, an Owned, is used up in every case, as
 // upstream moves the attributes in.
-func New(delegates Delegates, window wry.HasWindowHandle, attributes *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (*InnerWebView, error) {
-	return newWithHandle(delegates, window, attributes, platform, false)
+func New(window wry.HasWindowHandle, attributes *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (*InnerWebView, error) {
+	return newWithHandle(window, attributes, platform, false)
 }
 
 // NewAsChild is InnerWebView::new_as_child. The web view is one view of several in the window.
-func NewAsChild(delegates Delegates, window wry.HasWindowHandle, attributes *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (*InnerWebView, error) {
-	return newWithHandle(delegates, window, attributes, platform, true)
+func NewAsChild(window wry.HasWindowHandle, attributes *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (*InnerWebView, error) {
+	return newWithHandle(window, attributes, platform, true)
 }
 
-func newWithHandle(delegates Delegates, window wry.HasWindowHandle, attributes *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes, isChild bool) (w *InnerWebView, err error) {
+func newWithHandle(window wry.HasWindowHandle, attributes *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes, isChild bool) (w *InnerWebView, err error) {
 	if !sys.IsMainThread() {
 		// Main thread first, unlike upstream: a reference may only be released there. The one
 		// in platform is lost.
@@ -154,10 +153,6 @@ func newWithHandle(delegates Delegates, window wry.HasWindowHandle, attributes *
 	}
 	sys.AutoreleasePool(func() {
 		defer given.Release()
-		if delegates == nil {
-			err = ErrIncompleteHost
-			return
-		}
 		var nsView ID
 		if nsView, err = nsViewOf(window); err != nil {
 			return
@@ -165,13 +160,13 @@ func newWithHandle(delegates Delegates, window wry.HasWindowHandle, attributes *
 		sys.Retain(nsView)
 		defer sys.Release(nsView)
 		c := &creation{window: window, nsView: nsView, attributes: attributes, platform: platform, isChild: isChild}
-		w, err = c.newNSView(delegates, given.Get())
+		w, err = c.newNSView(given.Get())
 	})
 	return w, err
 }
 
 // newNSView is new_ns_view.
-func (c *creation) newNSView(delegates Delegates, given ID) (_ *InnerWebView, err error) {
+func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 	attributes, platform := c.attributes, c.platform
 
 	w := &InnerWebView{&innerWebView{isChild: c.isChild}}
@@ -250,14 +245,13 @@ func (c *creation) newNSView(delegates Delegates, given ID) (_ *InnerWebView, er
 	if w.manager = sys.ConfigurationUserContentController(config); w.manager == 0 {
 		return nil, fmt.Errorf("%w: WKUserContentController", ErrNativeObject)
 	}
-	ivars := &WryWebViewIvars{
-		IsChild:          c.isChild,
-		DragDropHandler:  attributes.DragDropHandler,
+	ivars := &wryWebViewIvars{
+		isChild:          c.isChild,
+		dragDropHandler:  attributes.DragDropHandler,
 		acceptFirstMouse: attributes.AcceptFirstMouse,
-		delegates:        delegates,
 	}
-	if ivars.DragDropHandler == nil {
-		ivars.DragDropHandler = func(wry.DragDropEvent) bool { return false }
+	if ivars.dragDropHandler == nil {
+		ivars.dragDropHandler = func(wry.DragDropEvent) bool { return false }
 	}
 	if c.webview = allocObject(webviews, ivars, sys.AllocWryWebView); c.webview == 0 {
 		return nil, fmt.Errorf("%w: WryWebView", ErrNativeObject)
@@ -364,33 +358,33 @@ func (c *creation) newNSView(delegates Delegates, given ID) (_ *InnerWebView, er
 		}
 	}
 
-	w.pendingScripts = &PendingScripts{waiting: true}
+	w.pendingScripts = &pendingScripts{waiting: true}
 	hasDownloadHandler := attributes.DownloadStartedHandler != nil
 	// Download handler
 	if hasDownloadHandler || attributes.DownloadCompletedHandler != nil {
-		w.downloadDelegate, err = delegates.NewDownloadDelegate(attributes.DownloadStartedHandler, attributes.DownloadCompletedHandler)
-		if err != nil {
-			return nil, err
+		w.downloadDelegate = newWryDownloadDelegate(attributes.DownloadStartedHandler, attributes.DownloadCompletedHandler)
+		if w.downloadDelegate == 0 {
+			return nil, fmt.Errorf("%w: WryDownloadDelegate", ErrNativeObject)
 		}
 	}
 
-	w.navigationPolicyDelegate, err = delegates.NewNavigationDelegate(NavigationDelegateParams{
-		WebView:                             webview,
-		PendingScripts:                      w.pendingScripts,
-		HasDownloadHandler:                  hasDownloadHandler,
-		NavigationHandler:                   attributes.NavigationHandler,
-		DownloadDelegate:                    w.downloadDelegate,
-		OnPageLoadHandler:                   attributes.OnPageLoadHandler,
-		OnWebContentProcessTerminateHandler: platform.OnWebContentProcessTerminateHandler,
-	})
-	if err != nil {
-		return nil, err
+	w.navigationPolicyDelegate = newWryNavigationDelegate(
+		webview,
+		w.pendingScripts,
+		hasDownloadHandler,
+		attributes.NavigationHandler,
+		w.downloadDelegate,
+		attributes.OnPageLoadHandler,
+		platform.OnWebContentProcessTerminateHandler,
+	)
+	if w.navigationPolicyDelegate == 0 {
+		return nil, fmt.Errorf("%w: WryNavigationDelegate", ErrNativeObject)
 	}
 	sys.WebViewSetNavigationDelegate(webview, w.navigationPolicyDelegate)
 
-	w.uiDelegate, err = delegates.NewUIDelegate(attributes.NewWindowReqHandler, attributes.PermissionHandler)
-	if err != nil {
-		return nil, err
+	w.uiDelegate = newWryWebViewUIDelegate(attributes.NewWindowReqHandler, attributes.PermissionHandler)
+	if w.uiDelegate == 0 {
+		return nil, fmt.Errorf("%w: WryWebViewUIDelegate", ErrNativeObject)
 	}
 	sys.WebViewSetUIDelegate(webview, w.uiDelegate)
 

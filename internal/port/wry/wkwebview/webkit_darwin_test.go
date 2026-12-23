@@ -34,6 +34,15 @@ func TestNativeClasses(t *testing.T) {
 		c.message: {"userContentController:didReceiveScriptMessage:"},
 		c.title:   {"observeValueForKeyPath:ofObject:change:context:"},
 		c.scheme:  {"webView:startURLSchemeTask:", "webView:stopURLSchemeTask:"},
+		c.navigation: {"webView:decidePolicyForNavigationAction:decisionHandler:", "webView:decidePolicyForNavigationResponse:decisionHandler:",
+			"webView:didFinishNavigation:", "webView:didCommitNavigation:", "webView:navigationAction:didBecomeDownload:",
+			"webView:navigationResponse:didBecomeDownload:", "webViewWebContentProcessDidTerminate:"},
+		c.download: {"download:decideDestinationUsingResponse:suggestedFilename:completionHandler:", "downloadDidFinish:",
+			"download:didFailWithError:resumeData:"},
+		c.ui: {"webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
+			"webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
+			"webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:"},
+		c.window: {"windowWillClose:"},
 	} {
 		for _, method := range methods {
 			if !get[bool](ID(class), "instancesRespondToSelector:", objc.Sel(method)) {
@@ -41,8 +50,14 @@ func TestNativeClasses(t *testing.T) {
 			}
 		}
 	}
-	if !get[bool](ID(c.scheme), "conformsToProtocol:", pureobjc.GetProtocol("WKURLSchemeHandler")) {
-		t.Error("the scheme handler does not adopt WKURLSchemeHandler")
+	for class, name := range map[pureobjc.Class]string{
+		c.scheme: "WKURLSchemeHandler", c.navigation: "WKNavigationDelegate", c.download: "WKDownloadDelegate",
+		c.ui: "WKUIDelegate", c.window: "NSWindowDelegate",
+	} {
+		// A protocol that the runtime does not know is not adopted; WebKit asks for the methods.
+		if p := pureobjc.GetProtocol(name); p != nil && !get[bool](ID(class), "conformsToProtocol:", p) {
+			t.Errorf("a class does not adopt %s", name)
+		}
 	}
 }
 
@@ -148,6 +163,62 @@ func TestNativeJSON(t *testing.T) {
 }
 
 func inf() float64 { zero := 0.0; return 1 / zero }
+
+// TestNativeBlock calls blocks through their address, as those of WebKit are called.
+func TestNativeBlock(t *testing.T) {
+	var got []uintptr
+	withBlock(func(_ pureobjc.Block, v uintptr) { got = append(got, v) }, func(b pureobjc.Block) {
+		sys.CallBlockInt(ID(b), 2)
+		sys.CallBlockID(ID(b), 0)
+		sys.CallBlockID(ID(b), 0x1234)
+	})
+	sys.CallBlockInt(0, 1) // no block is no call
+	if len(got) != 3 || got[0] != 2 || got[1] != 0 || got[2] != 0x1234 {
+		t.Errorf("%#x", got)
+	}
+}
+
+func TestNativeFileURL(t *testing.T) {
+	sys.AutoreleasePool(func() {
+		url := sys.FileURLWithPath("/a b/c#?.txt")
+		defer sys.Release(url)
+		if got := text(send(url, "path")); got != "/a b/c#?.txt" || !get[bool](url, "isFileURL") {
+			t.Errorf("%q", got)
+		}
+	})
+}
+
+// TestNativePasteboard uses a pasteboard of its own, not the one of the user.
+func TestNativePasteboard(t *testing.T) {
+	guitest.Require(t) // it needs the pasteboard service
+	sys.AutoreleasePool(func() {
+		dir := t.TempDir()
+		pasteboard := ID(send(class("NSPasteboard"), "pasteboardWithUniqueName"))
+		defer send(pasteboard, "releaseGlobally")
+		clear := func() { get[int](pasteboard, "clearContents") }
+		clear()
+		if fileURLPaths(pasteboard) != nil || filenames(pasteboard) != nil {
+			t.Error("an empty pasteboard has files")
+		}
+		file := sys.FileURLWithPath(dir)
+		defer sys.Release(file)
+		reference := send(file, "fileReferenceURL")
+		page := sys.URLWithString("https://example.com/")
+		defer sys.Release(page)
+		get[bool](pasteboard, "writeObjects:", objc.NSArray(obj(page), reference))
+		want := text(send(ID(send(ID(reference), "filePathURL")), "path"))
+		if got := fileURLPaths(pasteboard); len(got) != 1 || got[0] != want || want == "" {
+			t.Errorf("files %q, want %q", got, want)
+		}
+		clear()
+		kind := stringConstant("NSFilenamesPboardType")
+		send(pasteboard, "declareTypes:owner:", objc.NSArray(kind), objcID(0))
+		get[bool](pasteboard, "setPropertyList:forType:", objc.NSArray(objc.NSString("/a"), objc.NSString("/b")), kind)
+		if got := filenames(pasteboard); len(got) != 2 || got[0] != "/a" || got[1] != "/b" {
+			t.Errorf("names %q", got)
+		}
+	})
+}
 
 func TestNativeRequest(t *testing.T) {
 	sys.AutoreleasePool(func() {
