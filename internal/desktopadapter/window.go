@@ -52,6 +52,9 @@ type NativeWindow struct {
 	closed   bool
 	released bool
 	refused  error // the port did not take the order to destroy it
+
+	// What the window manager of Linux was told, see setButtons. Only for the owner thread.
+	noMaximize, noMinimize bool
 }
 
 var _ core.Window = (*NativeWindow)(nil)
@@ -262,6 +265,10 @@ func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 		return nil, errors.New("runtime: the window factory returned no window")
 	}
 	made = window
+	if config.Config.WindowEffects != nil {
+		// The port has the effects, but nothing below them that calls AppKit yet.
+		a.opts.Logger.Warn("vibrancy_not_available", "label", label)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if w.closed {
@@ -280,6 +287,7 @@ func (a *App) finish(w *NativeWindow, made *tauri.WebviewWindow) {
 		if !w.closed {
 			a.emptied = false
 			a.mu.Unlock()
+			w.dress(w.window)
 			return
 		}
 	}
@@ -340,6 +348,7 @@ func (a *App) adopt(window *tauri.Window) *NativeWindow {
 	if window.GetWindow(w.label) != window { // it ended meanwhile, and destroyed did not know it
 		a.destroyed(window)
 	}
+	w.dress(window)
 	return w
 }
 
@@ -436,66 +445,4 @@ func (a *App) reportDestroyed(label string) {
 	}
 	defer a.guard("on_window_destroyed_panic", func() {})
 	a.opts.OnWindowDestroyed(label)
-}
-
-// The methods below ask about the window that has a label now. pkg/plugin uses their names.
-
-func (a *App) byLabel(label string) (*tauri.Window, error) {
-	a.adoptAll()
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if w := a.window(label); w != nil && !w.closed && w.window != nil {
-		return w.window, nil
-	}
-	return nil, fmt.Errorf("window %q not found", label)
-}
-
-// DestroyWindow closes the window with this label without asking.
-func (a *App) DestroyWindow(label string) error {
-	a.adoptAll()
-	a.mu.Lock()
-	w := a.window(label)
-	a.mu.Unlock()
-	if w == nil || w.live() == nil {
-		return fmt.Errorf("window %q not found", label)
-	}
-	return w.Close()
-}
-
-// window finds the entry for a label. It needs the lock.
-func (a *App) window(label string) *NativeWindow {
-	for _, w := range a.windows {
-		if w.label == label {
-			return w
-		}
-	}
-	return nil
-}
-
-// WindowTitle is the title of the window with this label.
-func (a *App) WindowTitle(label string) (string, error) {
-	w, err := a.byLabel(label)
-	if err != nil {
-		return "", err
-	}
-	return w.Title()
-}
-
-// WindowInnerSize is the size of the page in physical pixels.
-func (a *App) WindowInnerSize(label string) (width, height int, err error) {
-	w, err := a.byLabel(label)
-	if err != nil {
-		return 0, 0, err
-	}
-	size, err := w.InnerSize()
-	return int(size.Width), int(size.Height), err
-}
-
-// WindowScaleFactor is the number of physical pixels for a logical one.
-func (a *App) WindowScaleFactor(label string) (float64, error) {
-	w, err := a.byLabel(label)
-	if err != nil {
-		return 0, err
-	}
-	return w.ScaleFactor()
 }

@@ -40,6 +40,11 @@ type glass struct {
 	pages []*page
 
 	pageErr error
+
+	monitors []screen
+	lost     bool // the system does not name the monitor of a window, nor the main one
+	policy   int
+	launch   int // the policy that the start of the loop sets
 }
 
 func (g *glass) Windows() tao.PlatformWindowBackend { return g }
@@ -50,7 +55,7 @@ func (g *glass) NewWindow(target tao.PlatformEventLoopWindowTarget, a tao.Window
 	if err != nil {
 		return nil, err
 	}
-	w := &pane{memoryWindow: made.(*memoryWindow), scale: g.scale, title: a.Title, visible: a.Visible}
+	w := &pane{g: g, memoryWindow: made.(*memoryWindow), scale: g.scale, title: a.Title, visible: a.Visible}
 	if a.InnerSize != nil {
 		w.SetInnerSize(a.InnerSize)
 	}
@@ -64,6 +69,13 @@ type pane struct {
 	size    dpi.PhysicalSize
 	title   string
 	visible bool
+
+	g          *glass
+	x, y       int32
+	focused    bool
+	fullscreen *tao.Fullscreen
+	flags      map[string]bool // see on
+	log        []string
 }
 
 func (w *pane) ScaleFactor() float64        { return w.scale }
@@ -144,6 +156,7 @@ func onGlass(t *testing.T, change func(*desk, *desktopadapter.Options), test fun
 	var g *glass
 	onEach(t, func(d *desk, o *desktopadapter.Options) {
 		g = &glass{memorySystem: d.system, scale: 1}
+		d.system.target = g
 		o.Runtime = wryrt.Type{System: g}
 		build := desktopadapter.Factory{DataDirectory: d.t.TempDir()}.Build
 		o.Windows = func(h *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
@@ -457,6 +470,7 @@ func TestAdapterLabelAgain(t *testing.T) {
 	}
 	// The loop ends before it has handled the end of the window that had the label.
 	onGlass(t, nil, func(d *desk, _ *glass) {
+		d.system.hasty = true
 		d.create("other")
 		w := d.create("a")
 		result := errs()

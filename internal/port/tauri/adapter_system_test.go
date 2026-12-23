@@ -28,6 +28,7 @@ type memorySystem struct {
 	loopErr   error
 	windowErr map[int]error // by the number of the window
 	onExit    func()        // once the loop has decided to end
+	hasty     bool          // the end leaves the rest of the queue, as on Windows
 
 	mu      sync.Mutex
 	wake    *sync.Cond
@@ -35,11 +36,12 @@ type memorySystem struct {
 	closed  bool
 	loops   int
 	windows []*memoryWindow
+	target  tao.PlatformEventLoopWindowTarget // s, or what embeds it
 }
 
 func newMemorySystem(os wryrt.OS) *memorySystem {
 	s := &memorySystem{os: os, owner: goroutine()}
-	s.wake = sync.NewCond(&s.mu)
+	s.wake, s.target = sync.NewCond(&s.mu), s
 	return s
 }
 
@@ -127,7 +129,7 @@ func (s *memorySystem) next(wait bool) (tao.Event, bool) {
 // LoopDestroyed is the last event.
 func (s *memorySystem) RunReturn(_ tao.EventLoop, handler tao.EventHandler) (int32, error) {
 	s.onOwner("RunReturn")
-	target := tao.NewEventLoopWindowTarget(s)
+	target := tao.NewEventLoopWindowTarget(s.target)
 	var flow tao.ControlFlow = tao.ControlFlowPoll{}
 	send := func(e tao.Event) {
 		if exit, ok := flow.(tao.ControlFlowExitWithCode); ok {
@@ -139,6 +141,9 @@ func (s *memorySystem) RunReturn(_ tao.EventLoop, handler tao.EventHandler) (int
 	for {
 		for e, ok := s.next(false); ok; e, ok = s.next(false) {
 			send(e)
+			if _, exit := flow.(tao.ControlFlowExitWithCode); exit && s.hasty {
+				break
+			}
 		}
 		send(tao.EventMainEventsCleared{})
 		if exit, ok := flow.(tao.ControlFlowExitWithCode); ok {
@@ -155,7 +160,7 @@ func (s *memorySystem) RunReturn(_ tao.EventLoop, handler tao.EventHandler) (int
 
 func (s *memorySystem) Run(tao.EventHandler)                            { panic("not used") }
 func (s *memorySystem) CreateProxy() tao.PlatformEventLoopProxy         { return memoryProxy{s} }
-func (s *memorySystem) WindowTarget() tao.PlatformEventLoopWindowTarget { return s }
+func (s *memorySystem) WindowTarget() tao.PlatformEventLoopWindowTarget { return s.target }
 func (s *memorySystem) Close() {
 	s.onOwner("close the loop")
 	s.mu.Lock()

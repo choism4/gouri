@@ -122,6 +122,10 @@ func nsViewOf(window wry.HasWindowHandle) (ID, error) {
 	if handle, ok := handle.(AppKitWindowHandle); ok && handle.NSView != 0 {
 		return handle.NSView, nil
 	}
+	// The handle that tauri-runtime-wry gives to the application too.
+	if handle, ok := handle.(interface{ NSView() uintptr }); ok && handle.NSView() != 0 {
+		return ID(handle.NSView()), nil
+	}
 	return 0, wry.UnsupportedWindowHandleError{}
 }
 

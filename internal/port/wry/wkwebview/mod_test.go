@@ -448,6 +448,20 @@ type handle struct {
 
 func (h handle) WindowHandle() (any, error) { return h.value, h.err }
 
+// viewHandle is a handle of tauri-runtime-wry, which this package knows by its method.
+type viewHandle uintptr
+
+func (h viewHandle) NSView() uintptr { return uintptr(h) }
+
+func TestHandleOfTheRuntime(t *testing.T) {
+	if view, err := nsViewOf(handle{viewHandle(7), nil}); view != 7 || err != nil {
+		t.Error(view, err)
+	}
+	if _, err := nsViewOf(handle{viewHandle(0), nil}); !errors.Is(err, wry.UnsupportedWindowHandleError{}) {
+		t.Error(err)
+	}
+}
+
 // everything makes a web view with all options that add an object.
 func everything(o *options) {
 	o.IPCHandler = func(wry.Request[string]) {}
