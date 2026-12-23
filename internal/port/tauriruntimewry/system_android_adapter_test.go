@@ -238,7 +238,7 @@ func TestPluginHandle(t *testing.T) {
 				t.Fatalf("context %v %v, depth %d", a, v, u.depth)
 			}
 			called = true
-		})
+		}, func() { t.Fatal("dropped with an activity") })
 		if !called {
 			t.Fatal("UI thread waited for its own queue")
 		}
@@ -276,14 +276,11 @@ func TestPluginHandle(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(v.Close())
-	callbacks := 0
+	drops := 0
 	sys.RunOnAndroidContext(func(env, activity, view any) {
-		callbacks++
-		if env != nil || activity != nil || view != nil {
-			t.Fatal("retired activity exposed")
-		}
-	})
-	if callbacks != 1 {
+		t.Fatal("retired activity exposed")
+	}, func() { drops++ })
+	if drops != 1 {
 		t.Fatal("missing registration completion")
 	}
 	if len(u.refs) != 0 {

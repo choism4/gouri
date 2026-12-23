@@ -57,6 +57,29 @@ func (r Reply[T]) recv() (T, error) {
 	return answer, nil
 }
 
+// dropSignal tells once that a closure never will run. Nil tells nobody.
+type dropSignal struct {
+	once    sync.Once
+	dropped []func()
+}
+
+// take is the call of the closure.
+func (s *dropSignal) take() {
+	if s != nil {
+		s.once.Do(func() {})
+	}
+}
+
+func (s *dropSignal) drop() {
+	if s != nil {
+		s.once.Do(func() {
+			for _, f := range s.dropped {
+				f()
+			}
+		})
+	}
+}
+
 // result is the Result<T> that some getters answer with.
 type result[T any] struct {
 	value T
@@ -700,7 +723,8 @@ type (
 	WebviewMessageWithWebview struct {
 		isWebviewMessage
 		F     func(webview any)
-		ready *Reply[error] // iOS needs to know if the borrow was granted.
+		ready *Reply[error] // set on iOS for a caller without a dropped function
+		*dropSignal
 	}
 
 	// Devtools.
@@ -715,6 +739,7 @@ type (
 
 // A dropped callback must wake a plugin that is waiting for registration.
 func (m WebviewMessageWithWebview) drop() {
+	m.dropSignal.drop()
 	if m.ready != nil {
 		m.ready.drop()
 	}

@@ -106,10 +106,10 @@ func (*androidSystem) FindClass(env, activity any, name string) (any, error) {
 	}
 	return cls, nil
 }
-func (s *androidSystem) RunOnAndroidContext(f func(any, any, any)) {
+func (s *androidSystem) RunOnAndroidContext(f func(any, any, any), dropped func()) {
 	s.pipe.DispatchContext(func(c jni.Context) {
 		if c.Activity == 0 {
-			f(nil, nil, nil)
+			dropped()
 			return
 		}
 		var view any

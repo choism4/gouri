@@ -24,6 +24,7 @@ import (
 //
 // Closing a window queues its Destroyed event, as tao does on every system.
 type fakeSystem struct {
+	noActivity bool // of Android
 	UnsupportedSystem
 	os   OS
 	loop *fakeLoop
@@ -230,7 +231,12 @@ func (s *fakeSystem) CreationContext(context any) tauriruntime.CreationContext {
 	return tauriruntime.CreationContext{Webview: context}
 }
 func (s *fakeSystem) FindClass(_, _ any, name string) (any, error) { return name, nil }
-func (s *fakeSystem) RunOnAndroidContext(f func(env, activity, webview any)) {
+func (s *fakeSystem) RunOnAndroidContext(f func(env, activity, webview any), dropped func()) {
+	if s.noActivity {
+		dropped()
+		dropped() // must do no harm
+		return
+	}
 	f("env", "activity", nil)
 }
 func (s *fakeSystem) ResizeHandler() ResizeHandler { return s.resize }

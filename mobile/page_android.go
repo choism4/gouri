@@ -133,14 +133,14 @@ func runPage(b *a.Backend, loop *a.EventLoop) error {
 				// Stand in for Tauri's app plugin. The terminal onDestroy
 				// must reach the runtime before the loop can exit.
 				handle.RunOnAndroidContext(func(env, activity, view any) {
-					if env == nil || view == nil {
+					if view == nil {
 						logLine("Probe", "FAIL")
 						return
 					}
 					if _, err := env.(w.Env).Call(activity.(w.Ref), "finishAffinity", "()V"); err != nil {
 						logLine("Probe", "FAIL")
 					}
-				})
+				}, func() { logLine("Probe", "FAIL") })
 			}
 		case rt.RunEventExit:
 			logLine("Probe", "closed")

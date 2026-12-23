@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
@@ -29,6 +30,7 @@ var rules = []struct {
 	{"AfterRun", ruleAfterRun},
 	{"AfterClose", ruleAfterClose},
 	{"EndWhileWaiting", ruleEndWhileWaiting},
+	{"DroppedClosures", ruleDroppedClosures},
 	{"NativeObjects", ruleNativeObjects},
 	{"NativeObjectsAtTheEnd", ruleNativeObjectsAtTheEnd},
 	{"Misuse", ruleMisuse},
@@ -610,6 +612,76 @@ func ruleEndWhileWaiting(c *checker) {
 	if released != want {
 		c.errorf("%d objects are released, want %d", released, want)
 	}
+}
+
+// Whoever waits for a closure learns that it never will run, whatever the reason.
+func ruleDroppedClosures(c *checker) {
+	// One of the two, once.
+	closure := func(what string, call func(run, dropped func())) (check func(runs bool)) {
+		var ran, dropped atomic.Int32
+		call(func() { ran.Add(1) }, func() { dropped.Add(1) })
+		return func(runs bool) {
+			c.t.Helper()
+			want := [2]int32{0, 1}
+			if runs {
+				want = [2]int32{1, 0}
+			}
+			if got := [2]int32{ran.Load(), dropped.Load()}; got != want {
+				c.errorf("%s: run and dropped %v times, want %v", what, got, want)
+			}
+		}
+	}
+	with := func(what string, d rt.WebviewDispatch, want error) (check func(runs bool)) {
+		return closure(what, func(run, dropped func()) {
+			c.want(what, d.WithWebview(func(any) { run() }, dropped), want)
+		})
+	}
+	android := func(what string) (check func(runs bool)) {
+		return closure(what, func(run, dropped func()) {
+			c.rt.Handle().RunOnAndroidContext(func(_, _, _ any) { run() }, dropped)
+		})
+	}
+	both := func(what string, d rt.WebviewDispatch, runs bool) {
+		with(what+" on the main thread", d, nil)(runs)
+		var check func(bool)
+		c.during(func() { check = with(what+" from elsewhere", d, nil) })
+		c.settle()
+		check(runs)
+	}
+
+	_, views := c.open("main", "one", "two")
+	one, two := views[0].Dispatcher, views[1].Dispatcher
+	both("a webview", one, true)
+	c.ok("Close", two.Close())
+	c.settle()
+	both("a webview that is gone", two, false)
+	closure("no function", func(_, dropped func()) { _ = one.WithWebview(nil, dropped) })(false)
+	closure("no function for Android", func(_, dropped func()) { c.rt.Handle().RunOnAndroidContext(nil, dropped) })(false)
+	context := android("the context of Android")
+	c.settle()
+	context(c.s.GOOS == "android")
+
+	other, others := c.open("other", "three")
+	c.ok("Destroy", other.Dispatcher.Destroy())
+	c.settle()
+	both("a webview of a window that is gone", others[0].Dispatcher, false)
+
+	queued := make(chan func(bool), 1)
+	c.ok("RequestExit", c.rt.Handle().RequestExit(0))
+	_, err := c.rt.RunReturn(func(e rt.RunEvent) {
+		if _, ok := e.(rt.RunEventExit); ok {
+			before := c.queued()
+			c.worker(func() {
+				queued <- closure("in the queue at the end", func(run, dropped func()) {
+					_ = one.WithWebview(func(any) { run() }, dropped)
+				})
+			})
+			c.waitQueued(before + 1)
+		}
+	})
+	c.ok("RunReturn", err)
+	(<-queued)(false)
+	c.bothThreads(func() { with("after the end", one, rt.FailedToSendMessageError{})(false) })
 }
 
 // However many copies are closed, and wherever, an object is released once, on the main thread.

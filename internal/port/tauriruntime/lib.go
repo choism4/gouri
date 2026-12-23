@@ -293,8 +293,9 @@ type RuntimeHandle interface {
 	// FindClass finds an Android class in the project scope. env and activity are borrowed.
 	FindClass(env, activity any, name string) (any, error)
 	// RunOnAndroidContext runs f with the JNI env, the Android activity and the possibly nil webview.
-	// It does nothing for a nil f.
-	RunOnAndroidContext(f func(env, activity, webview any))
+	// If f never will run, as for a nil f or on another system, dropped is called as for
+	// WebviewDispatch.WithWebview.
+	RunOnAndroidContext(f func(env, activity, webview any), dropped ...func())
 	// FetchDataStoreIdentifiers gives cb the identifiers of the data stores (macOS and iOS). If it
 	// returns an error, cb never runs.
 	FetchDataStoreIdentifiers(cb func([][16]byte)) error
@@ -397,7 +398,10 @@ type WebviewDispatch interface {
 	// and stays until the webview is gone. For a nil f it returns an ID and registers nothing.
 	OnWebviewEvent(f func(WebviewEvent)) WebviewEventID
 	// WithWebview runs f on the main thread with the platform webview object, borrowed for the call.
-	WithWebview(f func(webview any)) error
+	// If f never will run, dropped is called, once and on any goroutine: when the webview is gone, when
+	// the loop ends first, and also when WithWebview returns an error. It stands for the drop of what
+	// the closure of upstream holds, such as a sender whose receiver would wait for ever.
+	WithWebview(f func(webview any), dropped ...func()) error
 	// OpenDevtools opens the web inspector. A build without devtools does nothing.
 	OpenDevtools()
 	// CloseDevtools closes the web inspector.

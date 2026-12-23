@@ -69,51 +69,65 @@ func TestIOSBorrow(t *testing.T) {
 func TestIOSQueuedBorrow(t *testing.T) {
 	guitest.Headless(t, "fakeSystem and counted borrowed references")
 	for _, mode := range []string{"valid", "missing", "removed", "shutdown"} {
-		s := &borrowedSystem{fakeSystem: newFakeSystem(OSIOS), handles: WebviewIOS{1, 2, 3}}
-		if mode == "missing" {
-			s.handles.Webview = 0
-		}
-		r, w := openWindow(t, s.fakeSystem)
-		r.context.system = s
-		d := w.Webview.Webview.Dispatcher
-		called := false
-		done := make(chan error, 1)
-		go func() {
-			done <- d.WithWebview(func(v any) {
-				called = true
-				if v != s.handles || s.order != "" || !r.context.onMainThread() {
-					t.Error("invalid callback", mode, v)
-				}
-			})
-		}()
-		loop := s.loop
-		loop.mu.Lock()
-		for len(loop.queue) == 0 {
-			loop.wake.Wait()
-		}
-		loop.mu.Unlock()
-		if mode == "removed" {
-			r.context.mainThread.windows.remove(w.ID).drop()
-		}
-		if mode == "shutdown" {
-			r.Close()
-		} else {
-			turn(t, r, s.fakeSystem)
-		}
-		select {
-		case err := <-done:
-			if (err == nil) != (mode == "valid") || called != (mode == "valid") {
-				t.Fatal(mode, err, called)
+		testIOSQueuedBorrow(t, mode, false)
+		testIOSQueuedBorrow(t, mode, true)
+	}
+}
+
+// With a dropped function the worker does not wait: the function tells it.
+func testIOSQueuedBorrow(t *testing.T, mode string, signal bool) {
+	s := &borrowedSystem{fakeSystem: newFakeSystem(OSIOS), handles: WebviewIOS{1, 2, 3}}
+	if mode == "missing" {
+		s.handles.Webview = 0
+	}
+	r, w := openWindow(t, s.fakeSystem)
+	r.context.system = s
+	d := w.Webview.Webview.Dispatcher
+	called, drops := false, 0
+	done := make(chan error, 1)
+	go func() {
+		f := func(v any) {
+			called = true
+			if v != s.handles || s.order != "" || !r.context.onMainThread() {
+				t.Error("invalid callback", mode, v)
 			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("lost queued borrow", mode)
 		}
-		want := ""
-		if mode == "valid" || mode == "missing" {
-			want = "cmv"
+		if signal {
+			done <- d.WithWebview(f, func() { drops++ })
+		} else {
+			done <- d.WithWebview(f)
 		}
-		if s.order != want {
-			t.Fatal(mode, s.order)
+	}()
+	loop := s.loop
+	loop.mu.Lock()
+	for len(loop.queue) == 0 {
+		loop.wake.Wait()
+	}
+	loop.mu.Unlock()
+	if mode == "removed" {
+		r.context.mainThread.windows.remove(w.ID).drop()
+	}
+	if mode == "shutdown" {
+		r.Close()
+	} else {
+		turn(t, r, s.fakeSystem)
+	}
+	select {
+	case err := <-done:
+		if (err == nil) != (signal || mode == "valid") || called != (mode == "valid") {
+			t.Fatal(mode, err, called)
 		}
+		if (drops == 1) != (signal && mode != "valid") || drops > 1 {
+			t.Fatal(mode, "dropped", drops)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("lost queued borrow", mode)
+	}
+	want := ""
+	if mode == "valid" || mode == "missing" {
+		want = "cmv"
+	}
+	if s.order != want {
+		t.Fatal(mode, s.order)
 	}
 }

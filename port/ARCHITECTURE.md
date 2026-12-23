@@ -214,6 +214,11 @@ So no lock may be held by a caller on the main thread that a handler takes too, 
 not wait for a goroutine that calls a getter. A command on a window or webview that is gone does nothing
 and returns nil; a getter fails with `FailedToReceiveMessageError`.
 
+Go does not tell when a closure is dropped, and upstream relies on it: whoever waits for a sender in the
+closure gets an error. So `WithWebview` and `RunOnAndroidContext` take a second function, `dropped`. Exactly one
+of the two is called, `dropped` also when the call returns an error. It runs on whichever goroutine gives the
+closure up, perhaps before the call returns, and must not wait for another one.
+
 **Closing and moving.** A webview is closed when `Close` returns on the main thread. A window is gone from
 the moment its close is approved or `Destroy` has its turn: from then on commands do nothing and getters
 fail, also in the handlers of `WindowEventDestroyed`, the last event, which comes in a later turn. Its
@@ -650,7 +655,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
-| iOS WithWebview on a worker waits for a valid borrow or an error | tauri plugin/mobile.rs waits for the closure's reply and unwraps the result. A dropped Rust closure disconnects the sender and leads to a panic. A dropped Go closure would leave the plugin waiting forever. | `TestIOSQueuedBorrow` |
+| iOS WithWebview on a worker without a `dropped` function waits for a valid borrow or an error. With one it returns at once, and `dropped` reports a refused borrow | tauri plugin/mobile.rs waits for the closure's reply and unwraps the result. A dropped Rust closure disconnects the sender and leads to a panic. A dropped Go closure would leave the plugin waiting forever. | `TestIOSQueuedBorrow` |
 | iOS rejects an empty WebKit borrow and retains the view controller through the callback | In tauri-runtime-wry lib.rs 3917–3929 Rust borrows the window while calling the handler. Go permits a reentrant close. Passing a zero or released pointer is unsafe. | `TestIOSBorrow` |
 | iOS and macOS require evidence of the sending WebKit view and forward the native frame flag and address to the manager | lib.rs 5281 forwards the request. A URL supplied by the page cannot establish the sender for a privileged command. | `TestWebKitMessageSender` |
 | Windows icons pad short AND masks to the minimum Win32 row storage | tao hands CreateIcon one byte per pixel, which can be shorter than a WORD-aligned row at width one | `TestWinIconRecording` |
