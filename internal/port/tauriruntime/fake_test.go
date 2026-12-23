@@ -6,8 +6,8 @@ import (
 	"bytes"
 	"maps"
 	"runtime"
-	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -69,7 +69,8 @@ type fakeWindow struct {
 	label     string
 	title     string
 	builder   *fakeBuilder
-	webviews  map[string]*fakeWebview
+	open      bool // false from the approved close on; the listeners still get the last event
+	webviews  map[uint32]*fakeWebview
 	listeners map[WindowEventID]func(WindowEvent)
 }
 
@@ -85,10 +86,11 @@ func (t fakeType) New(RuntimeInitArgs) (Runtime, error) {
 }
 
 func (t fakeType) NewAnyThread(args RuntimeInitArgs) (Runtime, error) {
-	if goos != "windows" && goos != "linux" {
-		return nil, UnsupportedError{}
+	switch goos {
+	case "windows", "linux", "dragonfly", "freebsd", "netbsd", "openbsd":
+		return t.New(args)
 	}
-	return t.New(args)
+	return nil, UnsupportedError{}
 }
 
 func (t fakeType) NewWindowBuilder() WindowBuilder {
@@ -166,8 +168,7 @@ func (c *fakeCore) createWindow(pending *PendingWindow, after func(RawWindow)) (
 	}
 	id := WindowIDFrom(c.id())
 	return ask(c, func() (DetachedWindow, error) {
-		w := &fakeWindow{pending.Label, builder.title, builder, map[string]*fakeWebview{}, map[WindowEventID]func(WindowEvent){}}
-		c.windows[id] = w
+		c.windows[id] = &fakeWindow{pending.Label, builder.title, builder, true, map[uint32]*fakeWebview{}, map[WindowEventID]func(WindowEvent){}}
 		if after != nil {
 			after(RawWindow{HWND: uintptr(id)})
 		}
@@ -194,47 +195,54 @@ func (c *fakeCore) createWebview(id WindowID, pending *PendingWebview) (Detached
 }
 
 func (c *fakeCore) addWebview(id WindowID, pending *PendingWebview) (DetachedWebview, error) {
-	w := c.windows[id]
+	w := c.window(id)
 	if w == nil {
 		pending.Close()
 		return DetachedWebview{}, WindowNotFoundError{}
 	}
-	w.webviews[pending.Label] = &fakeWebview{pending, map[WebviewEventID]func(WebviewEvent){}}
-	return DetachedWebview{pending.Label, fakeWebviewDispatch{c: c, window: id, label: pending.Label}}, nil
+	// A webview is found by an ID of its own: labels are used again.
+	view := c.id()
+	w.webviews[view] = &fakeWebview{pending, map[WebviewEventID]func(WebviewEvent){}}
+	window := &atomic.Uint32{}
+	window.Store(uint32(id))
+	return DetachedWebview{pending.Label, fakeWebviewDispatch{c: c, window: window, id: view}}, nil
 }
 
-// Events. The listeners are called on a snapshot, in the order of their ids.
+// window returns the window if it is open.
+func (c *fakeCore) window(id WindowID) *fakeWindow {
+	if w := c.windows[id]; w != nil && w.open {
+		return w
+	}
+	return nil
+}
+
+// Events. The listeners are called on a snapshot, in the order of a map, which is random: nobody may
+// rely on one.
 
 func notify[E any](listeners map[uint32]func(E), event E) {
-	for _, f := range snapshot(listeners) {
+	for _, f := range maps.Clone(listeners) {
 		f(event)
 	}
 }
 
-func snapshot[E any](listeners map[uint32]func(E)) (fs []func(E)) {
-	for _, id := range slices.Sorted(maps.Keys(listeners)) {
-		fs = append(fs, listeners[id])
-	}
-	return fs
-}
-
 func (c *fakeCore) windowEvent(id WindowID, event WindowEvent) {
 	if w := c.windows[id]; w != nil {
+		listeners := w.listeners
 		c.callback(RunEventWindowEvent{w.label, event})
-		notify(w.listeners, event)
+		notify(listeners, event)
 	}
 }
 
-func (c *fakeCore) webviewEvent(id WindowID, label string, event WebviewEvent) {
-	if w := c.windows[id]; w != nil && w.webviews[label] != nil {
-		listeners := w.webviews[label].listeners
+func (c *fakeCore) webviewEvent(d fakeWebviewDispatch, event WebviewEvent) {
+	if v := d.get(); v != nil {
+		label, listeners := v.pending.Label, v.listeners
 		c.callback(RunEventWebviewEvent{label, event})
 		notify(listeners, event)
 	}
 }
 
 func (c *fakeCore) closeRequested(id WindowID) {
-	w := c.windows[id]
+	w := c.window(id)
 	if w == nil {
 		return
 	}
@@ -249,28 +257,30 @@ func (c *fakeCore) closeRequested(id WindowID) {
 	}
 }
 
+// destroy closes the window. The system tells that it is destroyed later, as an event.
 func (c *fakeCore) destroy(id WindowID) {
-	w := c.windows[id]
+	w := c.window(id)
 	if w == nil {
 		return
 	}
-	w.release()
-	c.windowEvent(id, WindowEventDestroyed{})
-	if c.windows[id] == nil { // a handler was faster
-		return
-	}
-	delete(c.windows, id)
-	if len(c.windows) == 0 {
-		c.requestExit(nil)
-	}
+	w.open = false
+	w.builder.Close()
+	_ = c.post(message{func() {
+		c.windowEvent(id, WindowEventDestroyed{})
+		w.release()
+		delete(c.windows, id)
+		if len(c.windows) == 0 {
+			c.requestExit(nil)
+		}
+	}, func() {}})
 }
 
 func (w *fakeWindow) release() {
 	w.builder.Close()
-	for _, v := range w.webviews {
+	for id, v := range w.webviews {
 		v.pending.Close()
+		delete(w.webviews, id)
 	}
-	w.webviews = map[string]*fakeWebview{}
 }
 
 func (c *fakeCore) requestExit(code *int32) {
@@ -359,18 +369,34 @@ func (r *fakeRuntime) CreateWindow(pending *PendingWindow, after func(RawWindow)
 	return r.c.createWindow(pending, after)
 }
 
+func (r *fakeRuntime) CreateWebview(id WindowID, pending *PendingWebview) (DetachedWebview, error) {
+	if err := r.check(); err != nil {
+		pending.Close()
+		return DetachedWebview{}, err
+	}
+	return r.c.createWebview(id, pending)
+}
+
 func (r *fakeRuntime) RunIteration(callback func(RunEvent)) error {
 	if err := r.check(); err != nil {
 		return err
 	}
+	if callback == nil {
+		return InvalidArgumentError{"the callback is nil"}
+	}
 	r.c.start(callback)
 	r.c.turn(false)
+	r.c.exit = nil
+	callback(RunEventExit{})
 	return nil
 }
 
 func (r *fakeRuntime) RunReturn(callback func(RunEvent)) (int32, error) {
 	if err := r.check(); err != nil {
 		return 0, err
+	}
+	if callback == nil {
+		return 0, InvalidArgumentError{"the callback is nil"}
 	}
 	r.used = true
 	r.c.start(callback)
@@ -419,7 +445,12 @@ func (h fakeHandle) CreateWebview(id WindowID, pending *PendingWebview) (Detache
 	return h.c.createWebview(id, pending)
 }
 
-func (h fakeHandle) RunOnMainThread(f func()) error { return h.c.send(message{f, func() {}}) }
+func (h fakeHandle) RunOnMainThread(f func()) error {
+	if f == nil {
+		return InvalidArgumentError{"the function is nil"}
+	}
+	return h.c.send(message{f, func() {}})
+}
 
 func (h fakeHandle) PrimaryMonitor() (*Monitor, error) {
 	return ask(h.c, func() (*Monitor, error) { return nil, nil }, func() {})
@@ -428,6 +459,12 @@ func (h fakeHandle) PrimaryMonitor() (*Monitor, error) {
 func (h fakeHandle) SetDockVisibility(bool) error { return h.RunOnMainThread(func() {}) }
 
 func (h fakeHandle) RemoveDataStore([16]byte, func(error)) error { return UnsupportedError{} }
+
+func (h fakeHandle) RunOnAndroidContext(f func(env, activity, webview any)) {
+	if f != nil {
+		_ = h.RunOnMainThread(func() { f("env", "activity", nil) })
+	}
+}
 
 type fakeWindowDispatch struct {
 	WindowDispatch
@@ -442,7 +479,7 @@ func (d fakeWindowDispatch) RunOnMainThread(f func()) error {
 func (d fakeWindowDispatch) OnWindowEvent(f func(WindowEvent)) WindowEventID {
 	id := d.c.id()
 	_ = d.c.post(message{func() {
-		if w := d.c.windows[d.id]; w != nil {
+		if w := d.c.window(d.id); w != nil && f != nil {
 			w.listeners[id] = f
 		}
 	}, func() {}})
@@ -451,7 +488,7 @@ func (d fakeWindowDispatch) OnWindowEvent(f func(WindowEvent)) WindowEventID {
 
 func (d fakeWindowDispatch) Title() (string, error) {
 	return ask(d.c, func() (string, error) {
-		w := d.c.windows[d.id]
+		w := d.c.window(d.id)
 		if w == nil {
 			return "", FailedToReceiveMessageError{}
 		}
@@ -461,7 +498,7 @@ func (d fakeWindowDispatch) Title() (string, error) {
 
 func (d fakeWindowDispatch) SetTitle(title string) error {
 	return d.RunOnMainThread(func() {
-		if w := d.c.windows[d.id]; w != nil {
+		if w := d.c.window(d.id); w != nil {
 			w.title = title
 		}
 	})
@@ -472,7 +509,7 @@ func (d fakeWindowDispatch) SetPosition(position dpi.Position) error {
 		return InvalidArgumentError{"the position is nil"}
 	}
 	return d.RunOnMainThread(func() {
-		if p, ok := position.(dpi.PhysicalPosition); ok {
+		if p, ok := position.(dpi.PhysicalPosition); ok && d.c.window(d.id) != nil {
 			d.c.windowEvent(d.id, WindowEventMoved{p})
 		}
 	})
@@ -497,21 +534,40 @@ func (d fakeWindowDispatch) Destroy() error {
 type fakeWebviewDispatch struct {
 	WebviewDispatch
 	c      *fakeCore
-	window WindowID
-	label  string
+	window *atomic.Uint32 // shared by the copies, as Reparent changes it for all
+	id     uint32
 }
 
 func (d fakeWebviewDispatch) get() *fakeWebview {
-	if w := d.c.windows[d.window]; w != nil {
-		return w.webviews[d.label]
+	if w := d.c.window(WindowID(d.window.Load())); w != nil {
+		return w.webviews[d.id]
 	}
 	return nil
+}
+
+func (d fakeWebviewDispatch) Reparent(to WindowID) error {
+	_, err := ask(d.c, func() (struct{}, error) {
+		v := d.get()
+		if v == nil {
+			return struct{}{}, FailedToSendMessageError{}
+		}
+		delete(d.c.windows[WindowID(d.window.Load())].webviews, d.id)
+		target := d.c.window(to)
+		if target == nil {
+			v.pending.Close()
+			return struct{}{}, FailedToReceiveMessageError{}
+		}
+		target.webviews[d.id] = v
+		d.window.Store(uint32(to))
+		return struct{}{}, nil
+	}, func() {})
+	return err
 }
 
 func (d fakeWebviewDispatch) OnWebviewEvent(f func(WebviewEvent)) WebviewEventID {
 	id := d.c.id()
 	_ = d.c.post(message{func() {
-		if v := d.get(); v != nil {
+		if v := d.get(); v != nil && f != nil {
 			v.listeners[id] = f
 		}
 	}, func() {}})
@@ -544,10 +600,10 @@ func (d fakeWebviewDispatch) Navigate(to *url.URL) error {
 }
 
 func (d fakeWebviewDispatch) Close() error {
-	return d.c.post(message{func() {
+	return d.c.send(message{func() {
 		if v := d.get(); v != nil {
 			v.pending.Close()
-			delete(d.c.windows[d.window].webviews, d.label)
+			delete(d.c.windows[WindowID(d.window.Load())].webviews, d.id)
 		}
 	}, func() {}})
 }

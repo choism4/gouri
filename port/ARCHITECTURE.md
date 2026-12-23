@@ -32,7 +32,7 @@ Upstream paths are kept, including `platform_impl`, so the Go path follows from 
 | `wry/src/{webview2,wkwebview,webkitgtk}/*.rs` | `internal/port/wry/{webview2,wkwebview,webkitgtk}` |
 | `muda/src/…`, `tray-icon/src/…` | `internal/port/muda/…`, `internal/port/trayicon/…` |
 | `tauri-runtime/src/*.rs` | `internal/port/tauriruntime`, one package for its modules |
-| `tauri-runtime-wry/src/*.rs` | `internal/port/runtimewry` |
+| `tauri-runtime-wry/src/*.rs` | `internal/port/tauriruntimewry` |
 | app, manager, window, webview, ipc, menu, tray of `tauri` | `internal/port/tauri/…` |
 | the `windows` and `webview2-com` crates | `internal/port/sys/win32`, `internal/port/sys/webview2` |
 | `objc2` and its framework crates | `internal/port/sys/objc` |
@@ -82,6 +82,7 @@ tagged `darwin`, with the AppKit half in separate `darwin && !ios` files, as ups
 | trait used for dispatch | interface declared where it is consumed |
 | trait used as an extension (`WindowExtWindows`) | plain methods |
 | generic event type `T` | dropped; the user event is always the runtime's message type |
+| `std::time::Instant` | `tao.Instant` with `tao.InstantNow`, never `time.Time`: on Windows `time.Now` stands still for up to 15.6 ms, so a short wait that starts again can get the end of the one before. `time.Duration` stays |
 | `as` cast from float to integer | truncate toward zero, saturate at the limits of the target type, NaN becomes 0 (`1.9 as i32` is 1). Go leaves out-of-range conversions undefined, so write the saturation out. Do not round: where a value is rounded, upstream does that in a step of its own, as `dpi` does with `f64::round` (half away from zero, `math.Round`) before its cast |
 | `unwrap`, `expect`, `assert!` on system results | error returned or logged; see Panics |
 | `#[cfg(feature)]` | the features tauri enables by default are translated; others are not-applicable |
@@ -165,7 +166,7 @@ call that can send a message, call a delegate or run a nested loop:
 ### The runtime contract
 
 `internal/port/tauriruntime` has the interfaces between `tauri` and `tauri-runtime-wry`. tauri imports
-only this package, and `runtimewry` implements it. What Rust says in types is agreed here. The fake
+only this package, and `tauriruntimewry` implements it. What Rust says in types is agreed here. The fake
 runtime in its tests keeps to all of it.
 
 **Associated types and generics.** There are no type parameters. The user event is an `any`. The
@@ -182,12 +183,20 @@ handles, proxies and dispatchers may be used from every goroutine.
 | Call | On the main thread | From elsewhere |
 |---|---|---|
 | command, `RunOnMainThread` | runs before it returns, nested in what is running there | queued, does not wait |
-| getter, `CreateWindow`, `CreateWebview` | runs before it returns | queued, waits for the answer |
-| `Close`, `Destroy`, `RequestExit`, `SendEvent`, `OnWindowEvent`, `OnWebviewEvent` | queued | queued |
+| getter, `CreateWindow`, `CreateWebview`, `Reparent` | runs before it returns | queued, waits for the answer |
+| `Close` and `Destroy` of a window, `RequestExit`, `SendEvent`, `OnWindowEvent`, `OnWebviewEvent` | queued | queued |
 
 So no lock may be held by a caller on the main thread that a handler takes too, and the main thread must
-not wait for a goroutine that calls a getter. A command on a window that is gone does nothing and returns
-nil; a getter fails with `FailedToReceiveMessageError`.
+not wait for a goroutine that calls a getter. A command on a window or webview that is gone does nothing
+and returns nil; a getter fails with `FailedToReceiveMessageError`.
+
+**Closing and moving.** A webview is closed when `Close` returns on the main thread. A window is gone from
+the moment its close is approved or `Destroy` has its turn: from then on commands do nothing and getters
+fail, also in the handlers of `WindowEventDestroyed`, the last event, which comes in a later turn. Its
+listeners and webviews stay until that event has been delivered. `Reparent` changes the window for every
+copy of the dispatcher, after the system has moved the webview. If it fails with the webview taken from the
+old window, the webview is closed, so its error has to reach whoever keeps a window of their own for it. A
+dispatcher finds its window or webview by an ID that is never used again, not by the label.
 
 **After the loop has ended**, which is when the callback has returned from `RunEventExit`, every call
 returns at once: with `FailedToSendMessageError`, or `EventLoopClosedError` from a proxy. A getter still
@@ -202,6 +211,10 @@ them and the call fails. `Run`, `RunReturn` and `Close` use up the runtime: afte
 - The runtime owns windows and webviews, from their creation until they are closed or the loop ends.
   `DetachedWindow`, `DetachedWebview`, handles, proxies and dispatchers own nothing: a copy is `Clone`,
   there is nothing to close, and they keep nothing alive.
+- A native object in `WebviewAttributes` is in a `NativeRef`: one reference, whatever the number of copies.
+  The first `Release` or `Take` counts for all. It is released on the thread that its maker names, for
+  AppKit, COM and GTK the main thread by way of `RunOnMainThread`, also when a creation fails on a worker.
+  If that thread takes no more work, the object is left to the end of the process.
 - A window builder, `WebviewAttributes`, `PendingWindow` and `PendingWebview` own the native references
   in them. Giving one away (`SetWebview`, `CreateWindow`) gives away the ownership, also when the call
   fails. The receiver calls `Take` first, which works once. Whoever keeps one calls `Close`, which does
@@ -211,14 +224,17 @@ them and the call fails. `Run`, `RunReturn` and `Close` use up the runtime: afte
 - A sender in an event (`WindowEventCloseRequested`, `RunEventExitRequested`) counts until the event has
   been delivered; later `Send` fails. The first value decides.
 
-**Listeners** are called on the main thread in the order of registration, after the callback of `Run`,
-and before it for a requested close. The runtime calls them on a snapshot and without a lock: a listener
-may register another, which gets the next event, and may close the window. As upstream, the contract has
-no way to remove one: it stays until the window is gone. tauri registers one per window and keeps a
-registry above it, and that is where a listener removes itself.
+**Listeners** are called on the main thread, after the callback of `Run`, and before it for a requested
+close. The order among them is not defined, so if one lets a window close and another does not, either may
+win. The runtime calls them on a snapshot and without a lock: a listener may register another, which gets
+the next event, and may close the window. As upstream, the contract has no way to remove one: it stays
+until the window is gone. tauri registers one per window and keeps a registry above it, and that is where
+a listener removes itself.
 
 **Nil and zero.** A nil pointer, `func`, `dpi.Position` or `dpi.Size` is Rust's `None`, where the comment of
-the method or field says so. Where it does not, nil is `InvalidArgumentError`, not a crash. A nil interface or a zero
+the method or field says so. Where it does not, nil is `InvalidArgumentError`, not a crash. A method that
+cannot return an error does nothing then, and `OnWindowEvent` and `OnWebviewEvent` give out an ID without a
+listener. A nil interface or a zero
 `DetachedWindow` is no handle and must not be used. A zero struct has the defaults of upstream only if its
 comment says so; else there is a `New…` or `Default…` function. Enums are in upstream order, so their zero
 value is the first variant and not always the default.
@@ -374,6 +390,25 @@ through SetupError. Keep unimplemented calls distinct from successful optional h
   `GetWindowRect` fails in `WM_WINDOWPOSCHANGING`, the move is not adjusted, but a window that belongs at
   the bottom still goes there. This is one rule for the whole port, so it alone does not make a ledger
   row `divergent`; the function says what it does.
+- **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and has changed
+  nothing. There is no exception and no change that is kept for later. In the menu types every setter of an
+  item, a submenu and a menu returns an error and holds the exclusive borrow of the item for its whole run,
+  and so do adding and removing for the container. A call from inside of such a run, or from another
+  goroutine, is `ErrBusy`. In the menu and tray types `WithPlatform` stands for `borrow` and `WithPlatformMut` for `borrow_mut`, and a
+  platform package uses the one that upstream uses there. A call that upstream refuses before it borrows
+  returns that error, such as removing an item that is in another menu. Only the drop of the last owner is
+  never refused, as in Rust.
+- **Attaching and removing borrow the item and everything in it before anything changes.** Upstream borrows
+  each item when it comes to it and panics halfway. So a native copy is made, filled and filed without a
+  change in between, and all copies of an item always show the same.
+- **When the platform refuses an icon, the item keeps the one it has**, in the state and in every native
+  item. Upstream panics after it has changed the state. A platform package prepares what can fail before it
+  changes the first native item. An accelerator that is refused stays in the state, because upstream
+  returns that error itself; see the quirks below.
+- **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
+  number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
+  pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,
+  `TestIconDimensionsOverflowRefused` of trayicon.
 
 ### Logging
 
@@ -618,3 +653,4 @@ Outside a function-by-function translation:
 | raw-window-handle traits | an interface between Rust crates | `NativeHandle` |
 | Linked frameworks | no linker without cgo | `purego.Dlopen` at start, with an error when a symbol is missing |
 | `regex-automata` 10 MiB NFA size and `regex-syntax` nesting limits in `globset` | Go does not link `regex-automata` | `internal/port/gitignore` enforces nesting depth `<= 248` and a conservative estimated NFA budget `<= 10 MiB` (280 bytes/class, 32 bytes/other instruction), failing closed at `Builder.Build()` with an empty matcher; Go may refuse earlier than Rust, never later |
+| `Path::components().collect::<PathBuf>()` / `PathBuf::push` on Windows verbatim paths (`\\?\...`) | `tauri/src/scope/fs.rs` is not in `port/upstream.json` yet; behavior depends on Rust's standard library | `internal/port/tauri/scope` (`collectPathComponents`) reproduces `rust-lang/rust` 1.100.1 (`20ddd0171`, `library/std/src/path.rs:1370-1408,710-775`, `library/std/src/sys/path/windows_prefix.rs:62-120`; identical `_push` logic in 1.98.1): verbatim prefixes (`Verbatim`, `VerbatimDisk`, `VerbatimUNC`) remove `.` and pop the preceding `Normal` component on `..` (dropping `..` at root), and because `_push` re-parses each chunk without a verbatim prefix, `/` inside a chunk also splits and triggers `.`/`..`/root; non-verbatim paths keep `..`. Re-verify when upgrading the compared Rust version. |
