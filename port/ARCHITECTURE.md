@@ -344,6 +344,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| Windows: a click on a check item that is being changed at that moment, because a window handles a message inside of the change, does nothing and is logged: no toggle, no event. A click on another item sends its event as always | It panics in the window procedure and the process ends. For another item that happens too, if the busy item comes before it in the menu, as the search for the clicked item borrows each one. Read in the source (`find_by_id` in muda) | `TestClickOnABusyCheckItem` |
 
 ## What stays and what goes
 

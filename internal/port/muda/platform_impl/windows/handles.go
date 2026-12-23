@@ -161,6 +161,8 @@ type container struct {
 	// tag is in the menu too. A menu of someone else that gets the number later does not have it.
 	tag  uintptr
 	gone bool
+	// bitmaps are those of rows that could not be removed.
+	bitmaps []*ownedBitmap
 }
 
 // newContainer makes a menu with create. The row of a submenu is found by the number of its menu, also
@@ -276,7 +278,13 @@ func (c *container) destroy() {
 		handles.leftover = append(handles.leftover, c)
 		return
 	}
-	defer c.forget()
+	defer func() {
+		c.forget()
+		for _, bitmap := range c.bitmaps {
+			bitmap.close()
+		}
+		c.bitmaps = nil
+	}()
 	if c.gone {
 		return
 	}

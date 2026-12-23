@@ -19,6 +19,9 @@ import (
 type ownedBitmap struct {
 	sys    Sys
 	handle HBITMAP
+	// more counts the owners besides the first: menus with a row that shows it, but that could not be
+	// removed.
+	more int
 }
 
 // newOwnedBitmap takes over a bitmap. No bitmap is nil.
@@ -29,9 +32,21 @@ func newOwnedBitmap(sys Sys, handle HBITMAP) *ownedBitmap {
 	return &ownedBitmap{sys: sys, handle: handle}
 }
 
-// close is Drop.
+// retain returns b with one more owner.
+func (b *ownedBitmap) retain() *ownedBitmap {
+	if b != nil {
+		b.more++
+	}
+	return b
+}
+
+// close is Drop, for one owner.
 func (b *ownedBitmap) close() {
 	if b == nil || b.handle == 0 {
+		return
+	}
+	if b.more > 0 {
+		b.more--
 		return
 	}
 	handle := b.handle

@@ -393,10 +393,7 @@ func (m *PlatformMenu) RemoveAt(position int, _ muda.MenuItemKind) {
 	defer ref.Close()
 	m.children = slices.Delete(m.children, position, position+1)
 	child := platformItem(ref)
-	id := child.commandID()
-
-	removeRow(m.hmenu, id)
-	removeRow(m.hpopupmenu, id)
+	child.removeRows(m.hmenu, m.hpopupmenu)
 
 	m.redrawMenuBars()
 
@@ -423,6 +420,19 @@ func redraw(sys Sys, windows *windowSet) {
 func removeRow(menu *container, id uint32) {
 	if menu.alive() {
 		menu.sys.RemoveMenu(menu.handle, id, MF_BYCOMMAND)
+	}
+}
+
+// removeRows removes the rows of the item from the two menus. If Windows does not tell the tag of one, the
+// row stays there until the menu is destroyed, and so does its bitmap, of which the menu is an owner then.
+func (i *PlatformMenuItem) removeRows(menus ...*container) {
+	for _, menu := range menus {
+		if err := menu.check(); err != nil {
+			slog.Error("muda: a row stays in a menu", "menu", menu.handle, "error", err)
+			menu.bitmaps = append(menu.bitmaps, i.hbitmap.retain())
+		} else if !menu.gone {
+			i.sys.RemoveMenu(menu.handle, i.commandID(), MF_BYCOMMAND)
+		}
 	}
 }
 
@@ -666,10 +676,21 @@ func (i *PlatformMenuItem) redrawMenuBars() {
 }
 
 // SetIcon is set_icon. An icon that Windows cannot use is not shown, without an error, as upstream. The
-// menus refer to the old bitmap until they have the new one.
+// menus refer to the old bitmap until they have the new one, so none may be left out: every menu is looked
+// at before anything changes, and not again.
 func (i *PlatformMenuItem) SetIcon(icon *muda.IconType) error {
+	for _, parent := range i.parents {
+		if err := parent.menu.check(); err != nil {
+			return err
+		}
+	}
 	bitmap := i.createHBITMAP(icon)
-	i.setItemInfo(createIconItemInfo(bitmap.get()))
+	info := createIconItemInfo(bitmap.get())
+	for _, parent := range i.parents {
+		if !parent.menu.gone {
+			i.sys.SetMenuItemInfoW(parent.menu.handle, i.commandID(), false, info)
+		}
+	}
 	old := i.hbitmap
 	i.hbitmap = bitmap
 	old.close()
@@ -704,10 +725,7 @@ func (i *PlatformMenuItem) RemoveAt(position int, _ muda.MenuItemKind) {
 	defer ref.Close()
 	i.children = slices.Delete(i.children, position, position+1)
 	child := platformItem(ref)
-	id := child.commandID()
-
-	removeRow(i.hmenu, id)
-	removeRow(i.hpopupmenu, id)
+	child.removeRows(i.hmenu, i.hpopupmenu)
 
 	forgetOneParent(i.hmenu, &child.parents)
 	forgetOneParent(i.hpopupmenu, &child.parents)
