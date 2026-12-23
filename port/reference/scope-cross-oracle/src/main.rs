@@ -287,6 +287,11 @@ fn main() {
             raw_paths.push(allow.join("broken_secret"));
         }
         // NTFS directory junctions (no admin/dev-mode privilege needed).
+        let canon_root_j = fs::canonicalize(&root).unwrap().to_string_lossy().into_owned();
+        let plain_root_j = root.to_string_lossy().replace('/', "\\");
+        let stripped_j = canon_root_j.strip_prefix(r"\\?\").unwrap_or(&canon_root_j).to_string();
+        let drive_j = stripped_j.chars().next().unwrap_or('C').to_ascii_uppercase();
+        let after_drive_j = stripped_j.get(2..).unwrap_or("");
         for (name, target) in [("junc_secret", &secret), ("junc_sub", &sub)] {
             let link = allow.join(name);
             let link_s = link.to_string_lossy().replace('/', "\\");
@@ -306,6 +311,72 @@ fn main() {
                 }
             }
         }
+        // Explicit ".." after junctions (both plain and verbatim).
+        for rel in [
+            r"allow\junc_secret\..\allow\a.txt",
+            r"allow\junc_secret\..\secret\key.pem",
+            r"allow\junc_secret\..\key.pem",
+            r"allow\junc_sub\..\a.txt",
+            r"allow\junc_sub\..\..\secret\key.pem",
+            r"allow\junc_sub\..\junc_secret\key.pem",
+            r"allow\junc_sub\..\junc_secret\..\allow\a.txt",
+        ] {
+            raw_paths.push(PathBuf::from(format!(r"{plain_root_j}\{rel}")));
+            raw_paths.push(PathBuf::from(format!(r"{canon_root_j}\{rel}")));
+            raw_paths.push(PathBuf::from(format!(r"\\localhost\{drive_j}${after_drive_j}\{rel}")));
+            raw_paths.push(PathBuf::from(format!(r"\\?\UNC\localhost\{drive_j}${after_drive_j}\{rel}")));
+        }
+        // Seeded xorshift64 random Windows paths: junctions, .., trailing dots/spaces, 8.3, UNC, verbatim.
+        let mut rng: u64 = 0x5c09_e187_cafe_babe;
+        let next_u64 = |s: &mut u64| -> u64 {
+            let mut x = *s;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            *s = x;
+            x
+        };
+        let prefixes = [
+            stripped_j.clone(),
+            canon_root_j.clone(),
+            format!(r"\\localhost\{drive_j}${after_drive_j}"),
+            format!(r"\\?\UNC\localhost\{drive_j}${after_drive_j}"),
+            format!(r"\\127.0.0.1\{drive_j}${after_drive_j}"),
+            format!("//?/{}", stripped_j.replace('\\', "/")),
+            format!(r"\\.\{}", stripped_j),
+            r"C:\PROGRA~1".to_string(),
+            r"\\?\C:\PROGRA~1".to_string(),
+            format!("{drive_j}:"),
+        ];
+        let segs = ["allow", "sub", "deep", "secret", "junc_secret", "junc_sub", "..", ".", ".hidden", "café", ""];
+        let leaves = ["a.txt", "A.TXT", "a.txt.", "a.txt ", "a.txt..", "a..b ", "miss.. ", "key.pem", ".env", "..double", "b.txt", "c.json"];
+        for _ in 0..240 {
+            let pfx = &prefixes[(next_u64(&mut rng) as usize) % prefixes.len()];
+            let depth = 1 + ((next_u64(&mut rng) as usize) % 5);
+            let mut s = pfx.clone();
+            let use_fwd = (next_u64(&mut rng) % 4) == 0 && !pfx.starts_with(r"\\?\");
+            let sep_ch = if use_fwd { '/' } else { '\\' };
+            for _ in 0..depth {
+                let seg = segs[(next_u64(&mut rng) as usize) % segs.len()];
+                s.push(sep_ch);
+                s.push_str(seg);
+            }
+            let leaf = leaves[(next_u64(&mut rng) as usize) % leaves.len()];
+            s.push(sep_ch);
+            s.push_str(leaf);
+            if (next_u64(&mut rng) % 6) == 0 {
+                s.push(sep_ch);
+            }
+            raw_paths.push(PathBuf::from(s));
+        }
+        // Also explicitly include verbatim "/" inside body (not a separator in verbatim paths).
+        raw_paths.push(PathBuf::from(format!(r"{canon_root_j}\allow/..\secret\key.pem")));
+        raw_paths.push(PathBuf::from(format!(r"{canon_root_j}\allow/sub\..\a.txt")));
+        raw_paths.push(PathBuf::from(format!(r"\\?\unc\localhost\{drive_j}${after_drive_j}\allow\..\secret\key.pem")));
+        raw_paths.push(PathBuf::from(format!(r"\\.\{stripped_j}\allow\..\secret\key.pem")));
+        raw_paths.push(PathBuf::from(format!("//?/{}/allow/../secret/key.pem", stripped_j.replace('\\', "/"))));
+        raw_paths.push(PathBuf::from(format!(r"\\?\{drive_j}:\..")));
+        raw_paths.push(PathBuf::from(format!(r"\\?\{drive_j}:a\..\b")));
     }
 
     let canon_root = fs::canonicalize(&root).unwrap();
@@ -476,19 +547,6 @@ fn main() {
         for p in &raw_paths {
             let a = is_allowed(&a_set, &f_set, opts, p);
             let f = is_forbidden(&f_set, opts, p);
-            let ps_dbg = p.to_string_lossy();
-            if (id == "allow_globstar_forbid_secret" && ps_dbg.contains(r"allow\..\secret"))
-                || (id == "allow_dotdot" && (ps_dbg.ends_with(r"allow\a.txt\") || ps_dbg.ends_with(r"allow\a.txt")))
-                || (id == "allow_star" && ps_dbg.contains(r"allow\sub\..\a.txt"))
-            {
-                let res = try_resolve_symlink_and_canonicalize(p);
-                let norm = res.as_ref().ok().map(|r| r.components().collect::<PathBuf>());
-                eprintln!(
-                    "DEBUG_DECISION suite={id} p={p:?} is_symlink={} exists={} res={res:?} norm={norm:?} allowed={a} forbidden={f}",
-                    p.is_symlink(),
-                    p.exists(),
-                );
-            }
             if a {
                 allows += 1;
             }

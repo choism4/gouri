@@ -96,8 +96,8 @@ func TestPushPatternGeneratedPathsAndWindowsVerbatim(t *testing.T) {
 	}
 
 	// Windows verbatim disk stripping & root normalization (tested independently of host OS separator).
-	if got := normalizeWindowsComponents(`\\?\C:\path\to\dir\`); got != `\\?\C:\path\to\dir` {
-		t.Fatalf("normalizeWindowsComponents=%q", got)
+	if got := collectWindowsPathComponents(`\\?\C:\path\to\dir\`); got != `\\?\C:\path\to\dir` {
+		t.Fatalf("collectWindowsPathComponents=%q", got)
 	}
 	if simplified, ok := stripVerbatimDisk(`\\?\C:\path\to\dir\**`); !ok || simplified != `C:\path\to\dir\**` {
 		t.Fatalf("stripVerbatimDisk=%q ok=%v", simplified, ok)
@@ -442,6 +442,53 @@ func (p prefixParser) Parse(raw string) (string, error) {
 		return filepath.Join(p.root, rest), nil
 	}
 	return "", errors.New("unknown base variable")
+}
+
+func TestCollectPathComponentsVerbatimRules(t *testing.T) {
+	// Verifies collectPathComponents against rust-lang/rust 1.100.1 (20ddd0171)
+	// library/std/src/path.rs:1370-1408,710-775 and windows_prefix.rs:62-120.
+	winCases := []struct {
+		in   string
+		want string
+	}{
+		// Verbatim disk collapses Normal + ParentDir and removes CurDir.
+		{`\\?\D:\tree\allow\..\secret\key.pem`, `\\?\D:\tree\secret\key.pem`},
+		{`\\?\D:\tree\allow\sub\..\..\secret\key.pem`, `\\?\D:\tree\secret\key.pem`},
+		{`\\?\D:\tree\allow\sub\..\a.txt`, `\\?\D:\tree\allow\a.txt`},
+		{`\\?\C:\a\.\b`, `\\?\C:\a\b`},
+		// ParentDir at verbatim root is dropped (never pushes "..").
+		{`\\?\C:\..`, `\\?\C:\`},
+		{`\\?\C:\a\..\..\b`, `\\?\C:\b`},
+		// In verbatim paths, only an exact drive prefix (\\?\C: or \\?\C:\) is VerbatimDisk;
+		// \\?\C:a is Prefix::Verbatim("C:a"), so ".." at root is dropped (windows_prefix.rs:94).
+		{`\\?\C:a\..\b`, `\\?\C:a\b`},
+		// Normal components with trailing dots/spaces and double dots stay verbatim.
+		{`\\?\D:\tree\allow\a..b `, `\\?\D:\tree\allow\a..b `},
+		{`\\?\D:\tree\allow\a.txt..`, `\\?\D:\tree\allow\a.txt..`},
+		{`\\?\D:\tree\allow\miss.. `, `\\?\D:\tree\allow\miss.. `},
+		{`\\?\D:\tree\allow\..double`, `\\?\D:\tree\allow\..double`},
+		// Forward slashes are NOT separators inside verbatim paths.
+		{`\\?\C:\a/b\..\c`, `\\?\C:\c`},
+		{`\\?\C:\a/..\b`, `\\?\C:\a/..\b`},
+		// Verbatim UNC collapses Normal + ParentDir; stops at share root.
+		{`\\?\UNC\server\share\a\..\b`, `\\?\UNC\server\share\b`},
+		{`\\?\UNC\server\share\..`, `\\?\UNC\server\share\`},
+		// Non-verbatim paths do NOT collapse "..".
+		{`//?/C:/a/../b`, `\\?\C:\a\..\b`},
+		{`\\.\C:\a\..\b`, `\\.\C:\a\..\b`},
+		{`C:\tree\allow\..\secret\key.pem`, `C:\tree\allow\..\secret\key.pem`},
+		{`\\server\share\a\..\b`, `\\server\share\a\..\b`},
+		{`D:/tree/allow/a.txt\`, `D:\tree\allow\a.txt`},
+	}
+	for _, tc := range winCases {
+		if got := collectPathComponents(tc.in, true); got != tc.want {
+			t.Errorf("collectPathComponents(%q, true) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	// Unix never collapses "..".
+	if got := collectPathComponents("/tree/allow/../secret/key.pem", false); got != "/tree/allow/../secret/key.pem" {
+		t.Fatalf("unix collectPathComponents collapsed ..: %q", got)
+	}
 }
 
 func TestNewWithPathParser(t *testing.T) {
