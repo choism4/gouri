@@ -40,3 +40,29 @@ from pathlib import Path
 from compare import compare
 compare(*(Path(f"results/{name}.log").read_text().splitlines() for name in ("scene", "baseline")))
 PYTEST
+
+# Tauri reference plugin scenario (shared EchoPlugin Swift source).
+# Gouri execution is switched off until PR #268 and PR #279 merge.
+echo "=== Tauri iOS EchoPlugin scenario ==="
+xcrun simctl terminate "$device" org.example.baseline || true
+container=$(xcrun simctl get_app_container "$device" org.example.baseline data)
+rm -f "$container/Documents/plugin.log"
+printf 'plugin' > "$container/Documents/scenario.txt"
+xcrun simctl launch "$device" org.example.baseline
+for attempt in $(seq 1 45); do
+  if [[ -f "$container/Documents/plugin.log" ]]; then
+    cp "$container/Documents/plugin.log" "$out/baseline-plugin.log"
+    if grep -Eq '^PLUGIN (ALL_OK|FATAL)' "$out/baseline-plugin.log"; then break; fi
+  fi
+  sleep 1
+done
+xcrun simctl terminate "$device" org.example.baseline || true
+cat "$out/baseline-plugin.log"
+grep -qx 'PLUGIN config=hello-from-config' "$out/baseline-plugin.log"
+grep -qx 'PLUGIN ping=hi/7' "$out/baseline-plugin.log"
+grep -q '^PLUGIN fail=.*E_SAMPLE.*rejected-by-plugin' "$out/baseline-plugin.log"
+grep -qx 'PLUGIN delayed=late/true' "$out/baseline-plugin.log"
+grep -qx 'PLUGIN events=1,2,3 sent=3' "$out/baseline-plugin.log"
+grep -qx 'PLUGIN large=12288/12288 sent=12288' "$out/baseline-plugin.log"
+grep -qx 'PLUGIN perm=granted/granted' "$out/baseline-plugin.log"
+grep -qx 'PLUGIN ALL_OK' "$out/baseline-plugin.log"

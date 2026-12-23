@@ -1,0 +1,113 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{background:#112338;color:#b7ffe0;font:18px system-ui;padding:8vh 6vw}small{color:white}pre{white-space:pre-wrap;font-size:14px}</style>
+<small>MOBILE &middot; PLUGIN TEST</small><h1>Echo plugin</h1><pre id="out">Waiting...</pre>
+<script>
+const out = document.getElementById('out')
+const log = []
+function show(line) {
+  log.push(line)
+  out.textContent = log.join('\n')
+}
+async function start() {
+  const api = window.__TAURI__
+  if (!api || !api.core || !api.core.invoke) {
+    throw new Error('window.__TAURI__.core.invoke unavailable')
+  }
+  const invoke = api.core.invoke
+  const record = async (line) => {
+    show(line)
+    await invoke('plugin_record', { value: line })
+  }
+
+  const params = new URLSearchParams(location.search)
+  const scenario = params.get('scenario') || 'plugin'
+
+  if (scenario === 'back') {
+    await record('BACK before')
+    history.pushState({ step: 2 }, '', '#step2')
+    window.addEventListener('popstate', () => {
+      record('BACK popstate').catch(e => show(String(e)))
+    })
+    await record('BACK ready')
+    return
+  }
+
+  if (scenario === 'recreate') {
+    const p = invoke('plugin:echo|delayed', { value: 'after-recreate', delayMs: 3000 })
+    await record('RECREATE pending')
+    try {
+      const res = await p
+      await record(`RECREATE resolved=${res.value}/${res.delayed}`)
+    } catch (e) {
+      await record(`RECREATE error=${String(e)}`)
+    }
+    try {
+      const after = await invoke('plugin:echo|ping', { value: 'ok', count: 9 })
+      await record(`RECREATE after-ping=${after.value}/${after.count}`)
+    } catch (e) {
+      await record(`RECREATE after-ping-error=${String(e)}`)
+    }
+    return
+  }
+
+  // 1. Config read in load()
+  const cfg = await invoke('plugin:echo|config')
+  await record(`PLUGIN config=${cfg.greeting}`)
+
+  // 2. Arguments round-trip
+  const ping = await invoke('plugin:echo|ping', { value: 'hi', count: 7 })
+  await record(`PLUGIN ping=${ping.value}/${ping.count}`)
+
+  // 3. Rejection with code and data (note: Tauri Rust ErrorResponse drops extra data)
+  try {
+    await invoke('plugin:echo|fail')
+    await record('PLUGIN fail=UNEXPECTED_OK')
+  } catch (e) {
+    await record(`PLUGIN fail=${typeof e === 'string' ? e : JSON.stringify(e)}`)
+  }
+
+  // 4. Late answer from another thread
+  const late = await invoke('plugin:echo|delayed', { value: 'late', delayMs: 250 })
+  await record(`PLUGIN delayed=${late.value}/${late.delayed}`)
+
+  // 5. Event with three messages in order
+  const seqs = []
+  const listener = new api.core.Channel()
+  listener.onmessage = (msg) => { seqs.push(msg.seq) }
+  await invoke('plugin:echo|register_listener', { event: 'seq', handler: listener })
+  const emitted = await invoke('plugin:echo|emit_events')
+  for (let i = 0; i < 50 && seqs.length < 3; i++) {
+    await new Promise(r => setTimeout(r, 40))
+  }
+  await record(`PLUGIN events=${seqs.join(',')} sent=${emitted.sent}`)
+
+  // 6. Channel with one large message (> 8192 bytes)
+  const wantSize = 12288
+  let largeLen = -1
+  let largeField = -1
+  const largeCh = new api.core.Channel()
+  largeCh.onmessage = (msg) => {
+    largeLen = typeof msg.payload === 'string' ? msg.payload.length : -2
+    largeField = msg.len
+  }
+  const sentLarge = await invoke('plugin:echo|send_large', { size: wantSize, onData: largeCh })
+  for (let i = 0; i < 50 && largeLen < 0; i++) {
+    await new Promise(r => setTimeout(r, 40))
+  }
+  await record(`PLUGIN large=${largeLen}/${largeField} sent=${sentLarge.sent}`)
+
+  // 7. Permission request answered without a dialog
+  const checked = await invoke('plugin:echo|check_permissions')
+  const requested = await invoke('plugin:echo|request_permissions')
+  await record(`PLUGIN perm=${checked.sample}/${requested.sample}`)
+
+  await record('PLUGIN ALL_OK')
+}
+start().catch(e => {
+  show('FATAL ' + String(e))
+  if (window.__TAURI__ && window.__TAURI__.core) {
+    window.__TAURI__.core.invoke('plugin_record', { value: 'PLUGIN FATAL ' + String(e) }).catch(() => {})
+  }
+})
+</script>

@@ -95,3 +95,79 @@ for marker in kotlin-view created ui-ok; do
 done
 grep -qx globals-6 results/webview.log
 grep -qx globals-1 results/webview.log
+
+# Tauri reference plugin scenarios (shared EchoPlugin Kotlin source).
+# Gouri execution is switched off until PR #262 and PR #279 merge.
+set_baseline_scenario() {
+  local mode=$1
+  adb shell am force-stop org.example.baseline
+  adb shell run-as org.example.baseline sh -c "mkdir -p files && printf '%s' '$mode' > files/scenario.txt"
+}
+
+echo "=== Tauri Android EchoPlugin scenario ==="
+set_baseline_scenario plugin
+adb logcat -c
+adb shell am start -W org.example.baseline/.MainActivity
+for attempt in {1..45}; do
+  adb logcat -d -v raw EchoPlugin:I '*:S' > results/baseline-plugin.log
+  if grep -Eq '^PLUGIN (ALL_OK|FATAL)' results/baseline-plugin.log; then break; fi
+  sleep 1
+done
+cat results/baseline-plugin.log
+grep -qx 'PLUGIN config=hello-from-config' results/baseline-plugin.log
+grep -qx 'PLUGIN ping=hi/7' results/baseline-plugin.log
+grep -q '^PLUGIN fail=.*E_SAMPLE.*rejected-by-plugin' results/baseline-plugin.log
+grep -qx 'PLUGIN delayed=late/true' results/baseline-plugin.log
+grep -qx 'PLUGIN events=1,2,3 sent=3' results/baseline-plugin.log
+grep -qx 'PLUGIN large=12288/12288 sent=12288' results/baseline-plugin.log
+grep -qx 'PLUGIN perm=granted/granted' results/baseline-plugin.log
+grep -qx 'PLUGIN ALL_OK' results/baseline-plugin.log
+
+echo "=== Tauri Android Back button scenario ==="
+set_baseline_scenario back
+adb logcat -c
+adb shell am start -W org.example.baseline/.MainActivity
+for attempt in {1..30}; do
+  adb logcat -d -v raw EchoPlugin:I '*:S' > results/baseline-back.log
+  if grep -qx 'BACK ready' results/baseline-back.log; then break; fi
+  sleep 1
+done
+grep -qx 'BACK ready' results/baseline-back.log
+adb shell input keyevent KEYCODE_BACK
+for attempt in {1..15}; do
+  adb logcat -d -v raw EchoPlugin:I '*:S' > results/baseline-back.log
+  if grep -qx 'BACK popstate' results/baseline-back.log; then break; fi
+  sleep 1
+done
+cat results/baseline-back.log
+grep -qx 'BACK before' results/baseline-back.log
+grep -qx 'BACK ready' results/baseline-back.log
+grep -qx 'BACK popstate' results/baseline-back.log
+
+echo "=== Tauri Android Activity recreation while plugin answer is pending ==="
+set_baseline_scenario recreate
+adb logcat -c
+adb shell am start -W org.example.baseline/.MainActivity
+for attempt in {1..30}; do
+  adb logcat -d -v raw EchoPlugin:I '*:S' > results/baseline-recreate.log
+  if grep -qx 'RECREATE pending' results/baseline-recreate.log; then break; fi
+  sleep 1
+done
+grep -qx 'RECREATE pending' results/baseline-recreate.log
+# font_scale is not in Tauri's default android:configChanges, so changing it forces real recreation.
+orig_font_scale=$(adb shell settings get system font_scale 2>/dev/null || echo 1.0)
+adb shell settings put system font_scale 1.15
+for attempt in {1..30}; do
+  adb logcat -d -v raw EchoPlugin:I '*:S' > results/baseline-recreate.log
+  if grep -qE '^(RECREATE after-ping=|WINDOW destroyed)' results/baseline-recreate.log; then break; fi
+  sleep 1
+done
+# Give a pending late answer time to arrive if the activity survived.
+sleep 4
+adb logcat -d -v raw EchoPlugin:I '*:S' > results/baseline-recreate.log
+adb shell settings put system font_scale "${orig_font_scale:-1.0}" || true
+adb logcat -d > results/baseline-recreate-system.log
+cat results/baseline-recreate.log
+grep -qx 'RECREATE pending' results/baseline-recreate.log
+grep -qE '^(RECREATE (resolved=after-recreate/true|error=)|WINDOW destroyed)' results/baseline-recreate.log
+adb shell am force-stop org.example.baseline
