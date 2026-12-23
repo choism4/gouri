@@ -14,10 +14,13 @@ import (
 
 func main() {
 	args := os.Args[1:]
-	if len(args) == 3 && args[0] == "compare" {
-		os.Exit(compareDirs("runtime-window", args[1], args[2]))
+	run, scenario := 1, "common"
+	if n := len(args); n > 0 && (n == 4 && args[0] == "compare" || n == 3 && args[0] != "compare") {
+		args, scenario = args[:n-1], args[n-1]
 	}
-	run := 1
+	if len(args) == 3 && args[0] == "compare" {
+		os.Exit(compareDirs(scenarioName(scenario), args[1], args[2]))
+	}
 	if len(args) == 2 {
 		n, err := strconv.Atoi(args[1])
 		if err != nil {
@@ -26,12 +29,20 @@ func main() {
 		run = n
 	}
 	if len(args) == 0 || len(args) > 2 {
-		fmt.Fprintf(os.Stderr, "usage: %[1]s FILE [RUN]\n       %[1]s compare TAURI-DIR GOURI-DIR\n", filepath.Base(os.Args[0]))
+		fmt.Fprintf(os.Stderr, "usage: %[1]s FILE [RUN [common|states]]\n       %[1]s compare TAURI-DIR GOURI-DIR [common|states]\n", filepath.Base(os.Args[0]))
 		os.Exit(2)
 	}
 	if os.Getenv("GOURI_GUI_TESTS") != "1" {
 		fmt.Fprintln(os.Stderr, "this opens windows: set GOURI_GUI_TESTS=1 on a machine that is made for it")
 		os.Exit(2)
 	}
-	record(args[0], run)
+	record(args[0], run, scenario)
+}
+
+// scenarioName gives the name that the traces carry for the one of the command line.
+func scenarioName(argument string) string {
+	if argument == "common" {
+		return "runtime-window"
+	}
+	return "runtime-window-" + argument
 }

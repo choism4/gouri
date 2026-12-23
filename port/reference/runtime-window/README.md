@@ -18,6 +18,14 @@ moves to the other window and is closed; a close that the application refuses, a
 close from inside the message handler of the page that is in the window; a window that is destroyed at once;
 and an exit with the code 7.
 
+The scenario `states` (`states.go`, `probe/src/states.rs`) has two windows with pages and what an application
+does with them first: limits of the size; minimizing, maximizing and fullscreen, also out of each other; a
+window without decorations; the focus; the theme of a window and of the application; and a child web view that
+is moved, resized and given to the other window and back. After each step both windows are asked for everything.
+On Windows, Win32 is asked too (styles, placement, limits for dragging, foreground), and the steps end with
+what a user or the system does: the buttons of the title bar, a change of the scale to 150 % and back, and
+closing, which the application refuses once. These come as the messages that Windows sends then.
+
 ## Running it
 
 **It opens windows and takes the focus. Run it on a hosted runner, never on someone's own machine.** Both
@@ -33,6 +41,9 @@ for run in 1 2 3; do
 done
 ./runtime-window compare tauri gouri
 ```
+
+A third argument of both programs, and of `compare` after the folders, names the scenario: `common`, which is the
+default, or `states`. Each needs folders of its own.
 
 `.github/workflows/runtime-window-compare.yml` does that three times each on Windows.
 
@@ -64,7 +75,8 @@ does not show that.
 * Input: nobody clicks, types or drags, so neither the drag and drop events nor the focus listeners of the web
   views see a user.
 * What a window looks like, and what is on the screen.
-* Several monitors, a change of the scale or theme, sleep.
+* Several monitors, a real change of the scale (`states` sends the message for it), a change of the theme of the
+  system, sleep.
 * Explorer's rendering of progress and overlays. The Windows step compares the results of dispatch.
   ITaskbarList4 has no getter for the displayed state. The step also queries both WM_GETICON slots,
   replaces the small icon and reads a client pixel after resizing a transparent window without a web view.

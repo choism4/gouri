@@ -179,14 +179,15 @@ func TestCompareRefusesEqualFaults(t *testing.T) {
 		if err := all.check(scenario); err != nil {
 			t.Fatal(err)
 		}
+		want := scenarios[scenario](system)
 		for i, s := range all.Steps {
 			for name, value := range s.Facts {
 				delete(s.Facts, name)
-				if all.check(scenario) == nil {
+				if s.check(want[i]) == nil {
 					t.Errorf("step %q is accepted without the fact %q", s.Name, name)
 				}
 				s.Facts[name] = "(error)"
-				if all.check(scenario) == nil && value != "(error)" {
+				if s.check(want[i]) == nil && value != "(error)" {
 					t.Errorf("step %q is accepted with an error as %q", s.Name, name)
 				}
 				s.Facts[name] = value
@@ -247,6 +248,34 @@ func TestStepsOfThePrograms(t *testing.T) {
 	for i, s := range commonSteps("linux")[1:] {
 		if i >= len(linux) || s.name != linux[i] {
 			t.Errorf("step %d of Linux is %q", i+1, s.name)
+		}
+	}
+}
+
+// The scenario "states" is a table on both sides.
+func TestStatesOfThePrograms(t *testing.T) {
+	want := slices.Concat(stateNames, systemStateNames)
+	for expression, files := range map[string][]string{
+		`\{("[^"]+"), func\(\) error`: {"states.go", "states_windows.go"},
+		`\(("[^"]+"), Box::new\(`:     {"probe/src/states.rs"},
+	} {
+		var got []string
+		for _, file := range files {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range regexp.MustCompile(expression).FindAllStringSubmatch(string(data), -1) {
+				got = append(got, strings.Trim(m[1], `"`))
+			}
+			for _, name := range []string{"two windows", "close is refused", "close is accepted", "exit"} {
+				if file != "states_windows.go" && strings.Count(string(data), `rec.cut("`+name+`")`) != 1 {
+					t.Errorf("%s: %q", file, name)
+				}
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q", files, got)
 		}
 	}
 }

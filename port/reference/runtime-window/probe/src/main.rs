@@ -26,6 +26,7 @@ use tauri_utils::config::WebviewUrl;
 
 #[cfg(windows)]
 mod graphics;
+mod states;
 
 type Rt = Wry<String>;
 type Window = DetachedWindow<String, Rt>;
@@ -34,7 +35,12 @@ type Webview = DetachedWebview<String, Rt>;
 /// How long nothing may happen before a step is over, and how long to wait at most.
 const QUIET: Duration = Duration::from_millis(500);
 const PATIENCE: Duration = Duration::from_secs(20);
-const WHOLE_RUN: Duration = Duration::from_secs(120);
+const WHOLE_RUN: Duration = Duration::from_secs(180);
+
+/// The third argument names the scenario.
+fn scenario() -> String {
+  std::env::args().nth(3).unwrap_or_else(|| "common".into())
+}
 
 fn page(path: &str) -> String {
   let name = path.trim_start_matches('/').trim_end_matches(".html");
@@ -112,7 +118,7 @@ impl Recorder {
     let id = format!("tauri-{}-{run}", std::process::id());
     let trace = json!({
       "format": 2, "runtime": "tauri", "os": if cfg!(windows) { "windows" } else { "darwin" },
-      "scenario": "runtime-window", "run": run, "runId": id, "recording": id, "build": "tauri",
+      "scenario": if scenario() == "common" { "runtime-window".into() } else { format!("runtime-window-{}", scenario()) }, "run": run, "runId": id, "recording": id, "build": "tauri",
       "steps": t.steps, "complete": t.complete,
     });
     let file = std::env::args().nth(1).expect("the file to write");
@@ -370,6 +376,14 @@ fn main() {
     eprintln!("this opens windows: set GOURI_GUI_TESTS=1 on a machine that is made for it");
     std::process::exit(2);
   }
+  let steps = match scenario().as_str() {
+    "common" => script,
+    "states" => states::script,
+    other => {
+      eprintln!("there is no scenario {other:?}");
+      std::process::exit(2);
+    }
+  };
   let rec = Recorder(Arc::new(Mutex::new(Trace {
     steps: Vec::new(),
     name: "launch".into(),
@@ -392,12 +406,16 @@ fn main() {
   pending.set_webview(pending_webview(&rec, "main", "first.html"));
   let r = rec.clone();
   let window = runtime
-    .create_window(pending, Some(move |_: RawWindow| r.event("after window creation", Value::Null)))
+    .create_window(pending, Some(move |_raw: RawWindow| {
+      #[cfg(windows)]
+      states::MAIN.store(_raw.hwnd, std::sync::atomic::Ordering::SeqCst);
+      r.event("after window creation", Value::Null)
+    }))
     .unwrap();
   listen(&rec, &window);
 
   let (r, handle) = (rec.clone(), runtime.handle());
-  let mut start = Some(move || std::thread::spawn(move || script(r, handle, window)));
+  let mut start = Some(move || std::thread::spawn(move || steps(r, handle, window)));
   let r = rec.clone();
   let mut refused = false;
   let code = runtime.run_return(move |event| match event {

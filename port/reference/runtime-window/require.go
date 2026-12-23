@@ -31,7 +31,10 @@ type needed struct {
 }
 
 // scenarios gives the steps of a scenario on a system, by the name that the traces carry.
-var scenarios = map[string]func(system string) []needed{"runtime-window": commonSteps}
+var scenarios = map[string]func(system string) []needed{
+	"runtime-window":        commonSteps,
+	"runtime-window-states": stateSteps,
+}
 
 func windowValues(label string) []string {
 	var out []string
@@ -102,6 +105,83 @@ func commonSteps(system string) []needed {
 		})
 	}
 	return append(steps, exit)
+}
+
+// The steps of the tables in states.go and states.rs, and those that only Windows has.
+var (
+	stateNames = []string{"minimum size", "below the minimum", "maximum size", "above the maximum", "other limits",
+		"between the limits", "no limits", "small size", "normal size",
+		"minimize", "unminimize", "maximize", "minimize a maximized window", "unminimize a maximized window",
+		"hide a maximized window", "show a maximized window", "fixed size while maximized", "free size while maximized",
+		"unmaximize", "maximize for a size", "size while maximized", "unmaximize after the size",
+		"fullscreen", "leave fullscreen", "maximize before fullscreen", "fullscreen from maximized", "back to maximized",
+		"back to normal", "fullscreen on a monitor", "minimize from fullscreen", "unminimize to fullscreen",
+		"leave the monitor", "undecorated", "maximize without decorations", "unmaximize without decorations", "decorated",
+		"focus the other window", "focus the main window", "focus the page", "hide the other window",
+		"show the other window", "not focusable", "focusable", "disabled", "enabled",
+		"dark window", "light window", "dark application", "window without a theme", "application without a theme",
+		"child", "move the child", "size of the child", "child to the main window", "main window gets larger",
+		"bounds of the child", "child back", "hide the child", "show the child", "script in the child", "close the child"}
+	systemStateNames = []string{"maximize button", "restore button", "minimize button", "restore from the taskbar", "scale 1.5", "scale 1"}
+)
+
+// stateSteps are those of the scenario "states".
+func stateSteps(system string) []needed {
+	values := func(labels ...string) []string {
+		var out []string
+		for _, label := range labels {
+			out = append(append(append(out, windowValues(label)...), label+".focused"), pageValues(label+" page")...)
+			if system == "windows" {
+				out = append(out, label+".native")
+			}
+		}
+		return out
+	}
+	steps := []needed{
+		{name: "launch", events: []event{message("main", "loaded first")}, values: values("main")},
+		{name: "two windows", events: []event{message("other", "loaded second")}, values: values("main", "other")},
+	}
+	child := false
+	for _, name := range stateNames {
+		s := needed{name: name, calls: []string{"call"}, values: values("main", "other"), exact: object{}}
+		switch name {
+		case "child":
+			child, s.events = true, []event{message("child", "loaded child")}
+		case "script in the child":
+			s.events = []event{message("child", "still here")}
+		case "close the child":
+			child = false
+		// The scenario is about these, so a run in which they did nothing is not one.
+		case "minimize", "minimize a maximized window", "minimize from fullscreen":
+			s.exact["main.minimized"] = true
+		case "maximize", "back to maximized":
+			s.exact["main.maximized"] = true
+		case "fullscreen", "fullscreen from maximized", "fullscreen on a monitor":
+			s.exact["main.fullscreen"] = true
+		case "undecorated":
+			s.exact["main.decorated"] = false
+		case "dark window":
+			s.exact["main.theme"] = "dark"
+		}
+		if child {
+			s.values = append(s.values, pageValues("child")...)
+		}
+		steps = append(steps, s)
+	}
+	if system == "windows" {
+		for _, name := range systemStateNames {
+			s := needed{name: name, calls: []string{"call"}, values: values("main", "other")}
+			if name == "scale 1.5" {
+				s.exact = object{"other.scale": 1.5}
+			}
+			steps = append(steps, s)
+		}
+	}
+	return append(steps,
+		needed{name: "close is refused", calls: []string{"close"}, events: []event{listener("other", "CloseRequested")}, values: values("other")},
+		needed{name: "close is accepted", calls: []string{"close"}, events: []event{listener("other", "Destroyed")},
+			values: values("main"), errors: []string{"other.title after"}},
+		needed{name: "exit", calls: []string{"exit"}, events: []event{{"ExitRequested", 7}}, exact: object{"exit code": 7}})
 }
 
 // contains says whether data has all that wanted has. Objects may have more.

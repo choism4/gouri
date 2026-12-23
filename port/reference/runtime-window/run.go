@@ -9,6 +9,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"runtime"
 	"strings"
@@ -321,9 +322,18 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	ok("exit", handle.RequestExit(7))
 }
 
+// scripts are the scenarios by the names of the command line.
+var scripts = map[string]func(*recorder, rt.RuntimeType, rt.RuntimeHandle, rt.DetachedWindow){"common": script}
+
 // record opens the first window and runs the event loop.
-func record(file string, run int) {
+func record(file string, run int, scenario string) {
+	steps := scripts[scenario]
+	if steps == nil {
+		fmt.Fprintf(os.Stderr, "there is no scenario %q\n", scenario)
+		os.Exit(2)
+	}
 	rec := newRecorder()
+	rec.scenario = scenarioName(scenario)
 	time.AfterFunc(wholeRun, func() {
 		rec.cut(tooLong)
 		rec.save(file, run, false)
@@ -335,7 +345,10 @@ func record(file string, run int) {
 	builder := runtimeType.NewWindowBuilder().Title("First").InnerSize(640, 480).Position(60, 80)
 	pending := must(rt.NewPendingWindow(builder, "main"))
 	pending.SetWebview(pendingWebview(rec, "main", "first.html"))
-	window := must(r.CreateWindow(pending, func(rt.RawWindow) { rec.event("after window creation", nil) }))
+	window := must(r.CreateWindow(pending, func(raw rt.RawWindow) {
+		mainHWND = raw.HWND
+		rec.event("after window creation", nil)
+	}))
 	listen(rec, window)
 
 	var start sync.Once
@@ -344,7 +357,7 @@ func record(file string, run int) {
 		switch e := e.(type) {
 		case rt.RunEventReady:
 			rec.event("Ready", nil)
-			start.Do(func() { go script(rec, runtimeType, handle, window) })
+			start.Do(func() { go steps(rec, runtimeType, handle, window) })
 		case rt.RunEventWindowEvent:
 			name, value := windowEvent(e.Event)
 			rec.event("WindowEvent", object{"label": e.Label, "event": name, "value": value})
