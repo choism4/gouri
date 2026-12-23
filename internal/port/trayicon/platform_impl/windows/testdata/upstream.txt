@@ -1,0 +1,1169 @@
+scenario an icon with everything
+icon i rgba:16x16:1
+  ok
+menu m open quit
+tray a id=a icon=i tooltip="Hello" title=Title menu=m
+  shell add tray_icon_app uid=2 flags=7 callback=6002 icon=i tip="Hello"
+  ok
+window a
+  tray_icon_app style=4c00000 exstyle=80801a0 visible=0 parent=false owner=false title=0
+rect a
+  shell rect
+  100,200 24x40
+scenario an icon with nothing
+  shell delete tray_icon_app uid=2 flags=2 icon=0
+tray a id=a
+  shell add tray_icon_app uid=4 flags=1 callback=6002
+  ok
+rect a
+  shell rect
+  100,200 24x40
+showmenu a
+mouse a leftup
+  shell rect
+  a: click left up at 10,10 of 100,200 24x40
+  result 0
+mouse a rightup
+  shell rect
+  a: click right up at 10,10 of 100,200 24x40
+  result 0
+scenario the ids and numbers come from one counter
+  shell delete tray_icon_app uid=4 flags=2 icon=0
+tray a id=a
+  shell add tray_icon_app uid=6 flags=1 callback=6002
+  ok
+tray b
+  shell add tray_icon_app uid=8 flags=1 callback=6002
+  ok
+tray c id=c
+  shell add tray_icon_app uid=10 flags=1 callback=6002
+  ok
+mouse b leftdown
+  shell rect
+  PID-7: click left down at 10,10 of 100,200 24x40
+  result 0
+drop b
+  shell delete tray_icon_app uid=8 flags=2 icon=0
+tray d id=
+  shell add tray_icon_app uid=12 flags=1 callback=6002
+  ok
+mouse d leftdown
+  shell rect
+  : click left down at 10,10 of 100,200 24x40
+  result 0
+scenario two icons are independent
+  shell delete tray_icon_app uid=6 flags=2 icon=0
+  shell delete tray_icon_app uid=10 flags=2 icon=0
+  shell delete tray_icon_app uid=12 flags=2 icon=0
+tray a id=a tooltip="A"
+  shell add tray_icon_app uid=14 flags=5 callback=6002 tip="A"
+  ok
+tray b id=b tooltip="B"
+  shell add tray_icon_app uid=16 flags=5 callback=6002 tip="B"
+  ok
+mouse a move
+  shell rect
+  a: enter at 10,10 of 100,200 24x40
+  result 0
+mouse b move
+  shell rect
+  b: enter at 10,10 of 100,200 24x40
+  result 0
+settooltip a "A2"
+  shell modify tray_icon_app uid=14 flags=4 tip="A2"
+  ok
+drop a
+  shell delete tray_icon_app uid=14 flags=2 icon=0
+mouse b leftdown
+  shell rect
+  b: click left down at 10,10 of 100,200 24x40
+  result 0
+taskbar b
+  shell delete tray_icon_app uid=16 flags=2 icon=0
+  shell add tray_icon_app uid=16 flags=5 callback=6002 tip="B"
+  result 0
+scenario every button
+  shell delete tray_icon_app uid=16 flags=2 icon=0
+cursor 105 210
+tray a id=a
+  shell add tray_icon_app uid=18 flags=1 callback=6002
+  ok
+mouse a leftdown
+  shell rect
+  a: click left down at 105,210 of 100,200 24x40
+  result 0
+mouse a leftup
+  shell rect
+  a: click left up at 105,210 of 100,200 24x40
+  result 0
+mouse a leftdouble
+  shell rect
+  a: doubleclick left at 105,210 of 100,200 24x40
+  result 0
+mouse a rightdown
+  shell rect
+  a: click right down at 105,210 of 100,200 24x40
+  result 0
+mouse a rightup
+  shell rect
+  a: click right up at 105,210 of 100,200 24x40
+  result 0
+mouse a rightdouble
+  shell rect
+  a: doubleclick right at 105,210 of 100,200 24x40
+  result 0
+mouse a middledown
+  shell rect
+  a: click middle down at 105,210 of 100,200 24x40
+  result 0
+mouse a middleup
+  shell rect
+  a: click middle up at 105,210 of 100,200 24x40
+  result 0
+mouse a middledouble
+  shell rect
+  a: doubleclick middle at 105,210 of 100,200 24x40
+  result 0
+mouse a 0
+  result 0
+mouse a 523
+  result 0
+mouse a 123
+  result 0
+send a 6002 7 513
+  shell rect
+  a: click left down at 105,210 of 100,200 24x40
+  result 0
+send a 6002 1 4294967809
+  shell rect
+  a: click left down at 105,210 of 100,200 24x40
+  result 0
+scenario the place of the icon
+  shell delete tray_icon_app uid=18 flags=2 icon=0
+cursor 50 60
+tray a id=a
+  shell add tray_icon_app uid=20 flags=1 callback=6002
+  ok
+shell rect 1900 1040 1924 1080
+rect a
+  shell rect
+  1900,1040 24x40
+mouse a leftdown
+  shell rect
+  a: click left down at 50,60 of 1900,1040 24x40
+  result 0
+shell rect -200 -100 -176 -60
+rect a
+  shell rect
+  -200,-100 24x40
+mouse a leftdown
+  shell rect
+  a: click left down at 50,60 of -200,-100 24x40
+  result 0
+shell rect 30 40 10 20
+rect a
+  shell rect
+  30,40 4294967276x4294967276
+mouse a leftdown
+  shell rect
+  a: click left down at 50,60 of 30,40 4294967276x4294967276
+  result 0
+shell refuse rect
+rect a
+  none
+mouse a leftdown
+  result 0
+mouse a move
+  result 0
+shell refuse
+mouse a move
+  shell rect
+  a: enter at 50,60 of 30,40 4294967276x4294967276
+  result 0
+scenario enter, move and leave
+  shell delete tray_icon_app uid=20 flags=2 icon=0
+cursor 300 300
+tray a id=a
+  shell add tray_icon_app uid=22 flags=1 callback=6002
+  ok
+cursor 110 210
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+wait 60
+mouse a move
+  shell rect
+  a: move at 110,210 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+mouse a move
+  shell rect
+  a: move at 110,210 of 100,200 24x40
+  result 0
+cursor 111 210
+mouse a move
+  shell rect
+  a: move at 111,210 of 100,200 24x40
+  result 0
+mouse a move
+  shell rect
+  result 0
+wait 60
+  shell rect
+cursor 112 211
+mouse a move
+  shell rect
+  a: move at 112,211 of 100,200 24x40
+  result 0
+cursor 300 300
+wait 60
+  shell rect
+  a: leave at 112,211 of 100,200 24x40
+mouse a move
+  shell rect
+  a: enter at 300,300 of 100,200 24x40
+  result 0
+mouse a move
+  shell rect
+  a: move at 300,300 of 100,200 24x40
+  result 0
+scenario the cursor leaves without a move on the icon
+  shell delete tray_icon_app uid=22 flags=2 icon=0
+cursor 110 210
+tray a id=a
+  shell add tray_icon_app uid=24 flags=1 callback=6002
+  ok
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+cursor 300 300
+wait 60
+mouse a move
+  shell rect
+  a: move at 300,300 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+  a: leave at 300,300 of 100,200 24x40
+scenario the timer looks once for each move
+  shell delete tray_icon_app uid=24 flags=2 icon=0
+cursor 110 210
+tray a id=a
+  shell add tray_icon_app uid=26 flags=1 callback=6002
+  ok
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+mouse a move
+  shell rect
+  a: move at 110,210 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+cursor 300 300
+wait 60
+mouse a move
+  shell rect
+  a: move at 300,300 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+  a: leave at 300,300 of 100,200 24x40
+scenario the edges of the icon
+  shell delete tray_icon_app uid=26 flags=2 icon=0
+cursor 110 210
+tray a id=a
+  shell add tray_icon_app uid=28 flags=1 callback=6002
+  ok
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+cursor 100 200
+mouse a move
+  shell rect
+  a: move at 100,200 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+cursor 123 239
+mouse a move
+  shell rect
+  a: move at 123,239 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+cursor 124 239
+mouse a move
+  shell rect
+  a: move at 124,239 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+  a: leave at 124,239 of 100,200 24x40
+cursor 110 210
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+cursor 110 240
+mouse a move
+  shell rect
+  a: move at 110,240 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+  a: leave at 110,240 of 100,200 24x40
+cursor 110 210
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+cursor 99 210
+mouse a move
+  shell rect
+  a: move at 99,210 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+  a: leave at 99,210 of 100,200 24x40
+cursor 110 210
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+cursor 110 199
+mouse a move
+  shell rect
+  a: move at 110,199 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+  a: leave at 110,199 of 100,200 24x40
+scenario the shell does not know the place while the timer runs
+  shell delete tray_icon_app uid=28 flags=2 icon=0
+cursor 110 210
+tray a id=a
+  shell add tray_icon_app uid=30 flags=1 callback=6002
+  ok
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+mouse a move
+  shell rect
+  a: move at 110,210 of 100,200 24x40
+  result 0
+shell refuse rect
+wait 60
+shell refuse
+cursor 300 300
+wait 60
+mouse a move
+  shell rect
+  a: move at 300,300 of 100,200 24x40
+  result 0
+wait 60
+  shell rect
+  a: leave at 300,300 of 100,200 24x40
+scenario the timer comes from someone else
+  shell delete tray_icon_app uid=30 flags=2 icon=0
+cursor 110 210
+tray a id=a
+  shell add tray_icon_app uid=32 flags=1 callback=6002
+  ok
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+mouse a move
+  shell rect
+  a: move at 110,210 of 100,200 24x40
+  result 0
+cursor 300 300
+send a 275 6007 0
+  shell rect
+  a: leave at 110,210 of 100,200 24x40
+  result 0
+send a 275 6007 0
+  result 0
+wait 60
+send a 275 1 0
+  result 0
+send a 275 4294973303 0
+  result 0
+scenario tooltips
+  shell delete tray_icon_app uid=32 flags=2 icon=0
+tray a id=a tooltip=""
+  shell add tray_icon_app uid=34 flags=5 callback=6002 tip=""
+  ok
+settooltip a "one\ntwo"
+  shell modify tray_icon_app uid=34 flags=4 tip="one\ntwo"
+  ok
+settooltip a "ümlaut 漢字 😀"
+  shell modify tray_icon_app uid=34 flags=4 tip="ümlaut 漢字 😀"
+  ok
+settooltip a none
+  shell modify tray_icon_app uid=34 flags=4 tip=""
+  ok
+settooltip a "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  shell modify tray_icon_app uid=34 flags=4 tip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ok
+settooltip a "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  shell modify tray_icon_app uid=34 flags=4 tip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ok
+settooltip a "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  shell modify tray_icon_app uid=34 flags=4 tip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ok
+settooltip a "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀"
+  shell modify tray_icon_app uid=34 flags=4 tip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx�"
+  ok
+settooltip a "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀"
+  shell modify tray_icon_app uid=34 flags=4 tip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ok
+taskbar a
+  shell delete tray_icon_app uid=34 flags=2 icon=0
+  shell add tray_icon_app uid=34 flags=5 callback=6002 tip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  result 0
+scenario a long tooltip from the start
+  shell delete tray_icon_app uid=34 flags=2 icon=0
+tray a id=a tooltip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  shell add tray_icon_app uid=36 flags=5 callback=6002 tip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ok
+tray b id=b tooltip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀"
+  shell add tray_icon_app uid=38 flags=5 callback=6002 tip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ok
+scenario the title does nothing
+  shell delete tray_icon_app uid=36 flags=2 icon=0
+  shell delete tray_icon_app uid=38 flags=2 icon=0
+tray a id=a title="Title"
+  shell add tray_icon_app uid=40 flags=1 callback=6002
+  ok
+settitle a "Other"
+settitle a none
+scenario icons are kept while the shell may ask again
+  shell delete tray_icon_app uid=40 flags=2 icon=0
+icon i rgba:16x16:1
+  ok
+icon j rgba:16x16:2
+  ok
+tray a id=a icon=i
+  shell add tray_icon_app uid=42 flags=3 callback=6002 icon=i
+  ok
+look i
+  16x16x32 da0b9532b44de615
+  mask 0011010100000000000000001000100100000000000000001101110100000000000000000011000100000000000000001000010100000000000000001101100100000000000000000010110100000000000000001000000100000000000000001101010100000000000000000010100100000000000000000111110100000000
+drop i
+look i
+  16x16x32 da0b9532b44de615
+  mask 0011010100000000000000001000100100000000000000001101110100000000000000000011000100000000000000001000010100000000000000001101100100000000000000000010110100000000000000001000000100000000000000001101010100000000000000000010100100000000000000000111110100000000
+taskbar a
+  shell delete tray_icon_app uid=42 flags=2 icon=0
+  shell add tray_icon_app uid=42 flags=3 callback=6002 icon=i
+  result 0
+seticon a j
+  shell modify tray_icon_app uid=42 flags=2 icon=j
+  ok
+look i
+  destroyed
+drop j
+look j
+  16x16x32 459b3bd05d3324d1
+  mask 0101010000000000000000001010100000000000000000001111110000000000000000000101000000000000000000001010010000000000000000001111100000000000000000000100110000000000000000001010000000000000000000001111010000000000000000000100100000000000000000001001110000000000
+taskbar a
+  shell delete tray_icon_app uid=42 flags=2 icon=0
+  shell add tray_icon_app uid=42 flags=3 callback=6002 icon=j
+  result 0
+seticon a none
+  shell modify tray_icon_app uid=42 flags=2 icon=0
+  ok
+look j
+  destroyed
+taskbar a
+  shell delete tray_icon_app uid=42 flags=2 icon=0
+  shell add tray_icon_app uid=42 flags=1 callback=6002
+  result 0
+scenario one icon for two
+  shell delete tray_icon_app uid=42 flags=2 icon=0
+icon i rgba:16x16:1
+  ok
+tray a id=a icon=i
+  shell add tray_icon_app uid=44 flags=3 callback=6002 icon=i
+  ok
+tray b id=b icon=i
+  shell add tray_icon_app uid=46 flags=3 callback=6002 icon=i
+  ok
+drop i
+drop a
+  shell delete tray_icon_app uid=44 flags=2 icon=0
+look i
+  16x16x32 da0b9532b44de615
+  mask 0011010100000000000000001000100100000000000000001101110100000000000000000011000100000000000000001000010100000000000000001101100100000000000000000010110100000000000000001000000100000000000000001101010100000000000000000010100100000000000000000111110100000000
+seticon b none
+  shell modify tray_icon_app uid=46 flags=2 icon=0
+  ok
+look i
+  destroyed
+scenario an icon that the shell refuses
+  shell delete tray_icon_app uid=46 flags=2 icon=0
+icon i rgba:16x16:1
+  ok
+icon j rgba:16x16:2
+  ok
+tray a id=a icon=i
+  shell add tray_icon_app uid=48 flags=3 callback=6002 icon=i
+  ok
+shell refuse modify
+seticon a j
+  shell modify tray_icon_app uid=48 flags=2 icon=j refused
+  error: Unspecified error (os error -2147467259)
+drop i
+drop j
+look i
+  16x16x32 da0b9532b44de615
+  mask 0011010100000000000000001000100100000000000000001101110100000000000000000011000100000000000000001000010100000000000000001101100100000000000000000010110100000000000000001000000100000000000000001101010100000000000000000010100100000000000000000111110100000000
+look j
+  destroyed
+settooltip a "refused"
+  shell modify tray_icon_app uid=48 flags=4 tip="refused" refused
+  error: Unspecified error (os error -2147467259)
+setvisible a 0
+  shell modify tray_icon_app uid=48 flags=8 state=1/1 refused
+  ok
+shell refuse
+taskbar a
+  shell delete tray_icon_app uid=48 flags=2 icon=0
+  shell add tray_icon_app uid=48 flags=b callback=6002 icon=i state=1/1
+  result 0
+scenario kinds of icons
+  shell delete tray_icon_app uid=48 flags=2 icon=0
+icon i rgba:16x16:1
+  ok
+look i
+  16x16x32 da0b9532b44de615
+  mask 0011010100000000000000001000100100000000000000001101110100000000000000000011000100000000000000001000010100000000000000001101100100000000000000000010110100000000000000001000000100000000000000001101010100000000000000000010100100000000000000000111110100000000
+icon i rgba:2x2:3
+  ok
+look i
+  2x2x32 9d3dc76c30565bc5
+  mask 0100
+icon i rgba:32x8:3
+  ok
+look i
+  32x8x32 918181609c4c0e45
+  mask 0111001100000000000000001100011100000000000000000001101100000000000000000110111100000000000000001100001100000000000000000001011100000000000000000110101100000000000000001011111100000000000000000001001100000000000000000110011100000000000000001011101100000000
+icon i rgba:3x5:200
+  ok
+look i
+  3x5x32 2ef886fe6caa6b5d
+  mask 010000000111000
+icon i rgba:1x1:3
+  ok
+look i
+  1x1x32 4dd14fd75674c5e5
+  mask 0
+icon i rgba:256x256:3
+  ok
+look i
+  256x256x32 376984886c1dca45
+icon i rgba:0x0:3
+  error: OS error when instantiating the icon: Os { code: 87, kind: InvalidInput, message: "The parameter is incorrect." }
+icon i short:15
+  error: The length of the `rgba` argument (15) isn't divisible by 4, making it impossible to interpret as 32bpp RGBA pixels.
+icon i short:12
+  error: The specified dimensions (2x2) don't match the number of pixels supplied by the `rgba` argument (3). For those dimensions, the expected pixel count is 4.
+icon i short:20
+  error: The specified dimensions (2x2) don't match the number of pixels supplied by the `rgba` argument (5). For those dimensions, the expected pixel count is 4.
+icon i handle:16x16
+  ok
+look i
+  16x16x32 e5c57d3cecf040c5
+  mask 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+tray a id=a icon=i
+  shell add tray_icon_app uid=50 flags=3 callback=6002 icon=i
+  ok
+drop i
+look i
+  16x16x32 e5c57d3cecf040c5
+  mask 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+drop a
+  shell delete tray_icon_app uid=50 flags=2 icon=0
+look i
+  destroyed
+scenario icons from files and resources (needs Windows)
+icon i path:icon.ico
+  ok
+look i
+  32x32x32 11d58fa8dd7e7836
+icon i path:icon.ico:16x16
+  ok
+look i
+  16x16x32 ea35cbc1ff4686f5
+  mask 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+icon i path:icon.ico:24x24
+  ok
+look i
+  24x24x32 7a622b0cdcf1f63b
+icon i path:icon.ico:300x20
+  ok
+look i
+  300x20x32 c76e2b8dcb89b98c
+icon i path:missing.ico
+  error: OS error when instantiating the icon: Os { code: 2, kind: NotFound, message: "The system cannot find the file specified." }
+icon i path:scenarios.txt
+  error: OS error when instantiating the icon: Os { code: 0, kind: Uncategorized, message: "The operation completed successfully." }
+icon i resource:12345
+  error: OS error when instantiating the icon: Os { code: 1812, kind: Uncategorized, message: "The specified image file did not contain a resource section." }
+icon i resource:12345:16x16
+  error: OS error when instantiating the icon: Os { code: 1812, kind: Uncategorized, message: "The specified image file did not contain a resource section." }
+icon i name:nothing
+  error: OS error when instantiating the icon: Os { code: 1812, kind: Uncategorized, message: "The specified image file did not contain a resource section." }
+icon i name:nothing:16x16
+  error: OS error when instantiating the icon: Os { code: 1812, kind: Uncategorized, message: "The specified image file did not contain a resource section." }
+scenario visible
+icon i rgba:16x16:1
+  ok
+tray a id=a icon=i tooltip="tip"
+  shell add tray_icon_app uid=52 flags=7 callback=6002 icon=i tip="tip"
+  ok
+setvisible a 0
+  shell modify tray_icon_app uid=52 flags=8 state=1/1
+  ok
+setvisible a 0
+  shell modify tray_icon_app uid=52 flags=8 state=1/1
+  ok
+taskbar a
+  shell delete tray_icon_app uid=52 flags=2 icon=0
+  shell add tray_icon_app uid=52 flags=f callback=6002 icon=i tip="tip" state=1/1
+  result 0
+setvisible a 1
+  shell modify tray_icon_app uid=52 flags=8 state=0/1
+  ok
+taskbar a
+  shell delete tray_icon_app uid=52 flags=2 icon=0
+  shell add tray_icon_app uid=52 flags=7 callback=6002 icon=i tip="tip"
+  result 0
+send a 6005 2 0
+  shell modify tray_icon_app uid=52 flags=8 state=1/1
+  result 0
+taskbar a
+  shell delete tray_icon_app uid=52 flags=2 icon=0
+  shell add tray_icon_app uid=52 flags=f callback=6002 icon=i tip="tip" state=1/1
+  result 0
+send a 6005 4294967297 0
+  shell modify tray_icon_app uid=52 flags=8 state=0/1
+  result 0
+taskbar a
+  shell delete tray_icon_app uid=52 flags=2 icon=0
+  shell add tray_icon_app uid=52 flags=7 callback=6002 icon=i tip="tip"
+  result 0
+scenario an icon with a GUID
+  shell delete tray_icon_app uid=52 flags=2 icon=0
+icon i rgba:16x16:1
+  ok
+tray a id=a icon=i tooltip="tip" guid=0123456789abcdeffedcba9876543210
+  shell add tray_icon_app uid=54 flags=27 callback=6002 icon=i tip="tip" guid=67452301ab89efcdfedcba9876543210
+  ok
+rect a
+  shell rect
+  100,200 24x40
+settooltip a "other"
+  shell modify tray_icon_app uid=54 flags=4 tip="other"
+  ok
+seticon a none
+  shell modify tray_icon_app uid=54 flags=22 icon=0 guid=67452301ab89efcdfedcba9876543210
+  ok
+setvisible a 0
+  shell modify tray_icon_app uid=54 flags=28 state=1/1 guid=67452301ab89efcdfedcba9876543210
+  ok
+taskbar a
+  shell delete tray_icon_app uid=54 flags=22 icon=0 guid=67452301ab89efcdfedcba9876543210
+  shell add tray_icon_app uid=54 flags=2d callback=6002 tip="other" state=1/1 guid=67452301ab89efcdfedcba9876543210
+  result 0
+mouse a leftdown
+  shell rect
+  a: click left down at 10,10 of 100,200 24x40
+  result 0
+scenario the taskbar is started again
+  shell delete tray_icon_app uid=54 flags=22 icon=0 guid=67452301ab89efcdfedcba9876543210
+icon i rgba:16x16:1
+  ok
+menu m open
+tray a id=a icon=i tooltip="tip" menu=m left=0
+  shell add tray_icon_app uid=56 flags=7 callback=6002 icon=i tip="tip"
+  ok
+taskbar gone
+settooltip a "lost"
+  error: Unspecified error (os error -2147467259)
+seticon a none
+  error: Unspecified error (os error -2147467259)
+setvisible a 0
+  ok
+rect a
+  none
+mouse a leftdown
+  result 0
+taskbar a
+  result 0
+taskbar new
+taskbar a
+  shell delete tray_icon_app uid=56 flags=2 icon=0
+  shell add tray_icon_app uid=56 flags=f callback=6002 icon=i tip="tip" state=1/1
+  result 0
+rect a
+  shell rect
+  100,200 24x40
+settooltip a "back"
+  shell modify tray_icon_app uid=56 flags=4 tip="back"
+  ok
+mouse a leftup
+  shell rect
+  a: click left up at 10,10 of 100,200 24x40
+  result 0
+scenario the taskbar is not there yet
+  shell delete tray_icon_app uid=56 flags=2 icon=0
+taskbar gone
+icon i rgba:16x16:1
+  ok
+tray a id=a icon=i tooltip="tip"
+  ok
+tray b id=b
+  ok
+drop b
+taskbar new
+taskbar a
+  shell delete tray_icon_app uid=58 flags=2 icon=0
+  shell add tray_icon_app uid=58 flags=7 callback=6002 icon=i tip="tip"
+  result 0
+scenario the shell refuses the icon at first
+  shell delete tray_icon_app uid=58 flags=2 icon=0
+shell refuse add
+tray a id=a tooltip="tip"
+  shell add tray_icon_app uid=62 flags=5 callback=6002 tip="tip" refused
+  ok
+shell refuse
+settooltip a "other"
+  shell modify tray_icon_app uid=62 flags=4 tip="other"
+  ok
+taskbar a
+  shell delete tray_icon_app uid=62 flags=2 icon=0
+  shell add tray_icon_app uid=62 flags=5 callback=6002 tip="other"
+  result 0
+scenario the menu opens on both clicks
+  shell delete tray_icon_app uid=62 flags=2 icon=0
+cursor 150 300
+menu m open quit
+tray a id=a menu=m
+  shell add tray_icon_app uid=64 flags=1 callback=6002
+  ok
+mouse a leftdown
+  shell rect
+  a: click left down at 150,300 of 100,200 24x40
+  result 0
+keys look esc
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  menu with its lower left corner at 150,300, foreground tray_icon_app
+  result 0
+wait 30
+  posted WM_NULL
+keys look down enter
+mouse a rightup
+  shell rect
+  a: click right up at 150,300 of 100,200 24x40
+  menu with its lower left corner at 150,300, foreground tray_icon_app
+  result 0
+wait 30
+  menu event open
+  posted WM_NULL
+keys look down down enter
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  menu with its lower left corner at 150,300, foreground tray_icon_app
+  result 0
+wait 30
+  menu event quit
+  posted WM_NULL
+mouse a middleup
+  shell rect
+  a: click middle up at 150,300 of 100,200 24x40
+  result 0
+mouse a leftdouble
+  shell rect
+  a: doubleclick left at 150,300 of 100,200 24x40
+  result 0
+scenario only the right click
+  shell delete tray_icon_app uid=64 flags=2 icon=0
+cursor 150 300
+menu m open quit
+tray a id=a menu=m left=0
+  shell add tray_icon_app uid=66 flags=1 callback=6002
+  ok
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  result 0
+keys esc
+mouse a rightup
+  shell rect
+  a: click right up at 150,300 of 100,200 24x40
+  result 0
+wait 30
+  posted WM_NULL
+left a 1
+keys esc
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  result 0
+wait 30
+  posted WM_NULL
+right a 0
+mouse a rightup
+  shell rect
+  a: click right up at 150,300 of 100,200 24x40
+  result 0
+left a 0
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  result 0
+scenario the menu is shown by the program
+  shell delete tray_icon_app uid=66 flags=2 icon=0
+cursor 700 500
+menu m open quit
+tray a id=a menu=m left=0 right=0
+  shell add tray_icon_app uid=68 flags=1 callback=6002
+  ok
+shell rect 200 400 224 440
+keys look down enter
+showmenu a
+  shell rect
+  menu with its lower left corner at 200,400, foreground tray_icon_app
+wait 30
+  menu event open
+  posted WM_NULL
+shell refuse rect
+showmenu a
+scenario another menu
+  shell delete tray_icon_app uid=68 flags=2 icon=0
+cursor 150 300
+menu m open quit
+menu n other
+submenu s deep
+tray a id=a menu=m
+  shell add tray_icon_app uid=70 flags=1 callback=6002
+  ok
+setmenu a n
+keys down enter
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  result 0
+wait 30
+  menu event other
+  posted WM_NULL
+drop n
+keys down enter
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  result 0
+wait 30
+  menu event other
+  posted WM_NULL
+setmenu a s
+keys down enter
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  result 0
+wait 30
+  menu event deep
+  posted WM_NULL
+drop s
+keys down enter
+showmenu a
+  shell rect
+wait 30
+  menu event deep
+  posted WM_NULL
+setmenu a none
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  result 0
+showmenu a
+setmenu a m
+setmenu a m
+keys down enter
+mouse a rightup
+  shell rect
+  a: click right up at 150,300 of 100,200 24x40
+  result 0
+wait 30
+  menu event open
+  posted WM_NULL
+scenario one menu for two icons
+  shell delete tray_icon_app uid=70 flags=2 icon=0
+cursor 150 300
+menu m open
+tray a id=a menu=m
+  shell add tray_icon_app uid=72 flags=1 callback=6002
+  ok
+tray b id=b menu=m
+  shell add tray_icon_app uid=74 flags=1 callback=6002
+  ok
+drop a
+  shell delete tray_icon_app uid=72 flags=2 icon=0
+keys down enter
+mouse b leftup
+  shell rect
+  b: click left up at 150,300 of 100,200 24x40
+  result 0
+wait 30
+  menu event open
+  posted WM_NULL
+scenario closed inside an event
+  shell delete tray_icon_app uid=74 flags=2 icon=0
+cursor 110 210
+menu m open
+tray a id=a menu=m
+  shell add tray_icon_app uid=76 flags=1 callback=6002
+  ok
+on click drop a
+mouse a leftdown
+  shell rect
+  a: click left down at 110,210 of 100,200 24x40
+  inside: drop a
+  shell delete tray_icon_app uid=76 flags=2 icon=0
+  result 0
+tray a id=a
+  shell add tray_icon_app uid=78 flags=1 callback=6002
+  ok
+on enter drop a
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  inside: drop a
+  shell delete tray_icon_app uid=78 flags=2 icon=0
+  result 0
+tray a id=a
+  shell add tray_icon_app uid=80 flags=1 callback=6002
+  ok
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+on move drop a
+mouse a move
+  shell rect
+  a: move at 110,210 of 100,200 24x40
+  inside: drop a
+  shell delete tray_icon_app uid=80 flags=2 icon=0
+  result 0
+wait 60
+tray a id=a
+  shell add tray_icon_app uid=82 flags=1 callback=6002
+  ok
+mouse a move
+  shell rect
+  a: enter at 110,210 of 100,200 24x40
+  result 0
+mouse a move
+  shell rect
+  a: move at 110,210 of 100,200 24x40
+  result 0
+on leave drop a
+cursor 300 300
+wait 60
+  shell rect
+  a: leave at 110,210 of 100,200 24x40
+  inside: drop a
+  shell delete tray_icon_app uid=82 flags=2 icon=0
+tray a id=a
+  shell add tray_icon_app uid=84 flags=1 callback=6002
+  ok
+on doubleclick drop a
+mouse a rightdouble
+  shell rect
+  a: doubleclick right at 300,300 of 100,200 24x40
+  inside: drop a
+  shell delete tray_icon_app uid=84 flags=2 icon=0
+  result 0
+scenario changed inside an event
+cursor 150 300
+icon i rgba:16x16:1
+  ok
+menu m open
+menu n other
+tray a id=a menu=m
+  shell add tray_icon_app uid=86 flags=1 callback=6002
+  ok
+on click seticon a i
+mouse a leftdown
+  shell rect
+  a: click left down at 150,300 of 100,200 24x40
+  inside: seticon a i
+  shell modify tray_icon_app uid=86 flags=2 icon=i
+  ok
+  result 0
+on click settooltip a "inside"
+mouse a leftdown
+  shell rect
+  a: click left down at 150,300 of 100,200 24x40
+  inside: settooltip a inside
+  shell modify tray_icon_app uid=86 flags=4 tip="inside"
+  ok
+  result 0
+on click setvisible a 0
+mouse a leftdown
+  shell rect
+  a: click left down at 150,300 of 100,200 24x40
+  inside: setvisible a 0
+  shell modify tray_icon_app uid=86 flags=8 state=1/1
+  ok
+  result 0
+on click rect a
+mouse a leftdown
+  shell rect
+  a: click left down at 150,300 of 100,200 24x40
+  inside: rect a
+  shell rect
+  100,200 24x40
+  result 0
+on click right a 0
+mouse a rightup
+  shell rect
+  a: click right up at 150,300 of 100,200 24x40
+  inside: right a 0
+  result 0
+right a 1
+on click setmenu a none
+mouse a rightup
+  shell rect
+  a: click right up at 150,300 of 100,200 24x40
+  inside: setmenu a none
+  result 0
+on click setmenu a n
+keys down enter
+mouse a rightup
+  shell rect
+  a: click right up at 150,300 of 100,200 24x40
+  inside: setmenu a n
+  result 0
+wait 30
+  menu event other
+  posted WM_NULL
+on click mouse a middledown
+mouse a leftdown
+  shell rect
+  a: click left down at 150,300 of 100,200 24x40
+  inside: mouse a middledown
+  shell rect
+  a: click middle down at 150,300 of 100,200 24x40
+  result 0
+  result 0
+scenario inside an open menu
+  shell delete tray_icon_app uid=86 flags=2 icon=0
+cursor 150 300
+menu m open
+menu n other
+tray a id=a menu=m
+  shell add tray_icon_app uid=88 flags=1 callback=6002
+  ok
+keys "settooltip a inside" "seticon a none" "mouse a middledown" down enter
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  shell modify tray_icon_app uid=88 flags=4 tip="inside"
+  ok
+  shell modify tray_icon_app uid=88 flags=2 icon=0
+  ok
+  shell rect
+  a: click middle down at 150,300 of 100,200 24x40
+  result 0
+  result 0
+wait 30
+  menu event open
+  posted WM_NULL
+keys "drop a"
+mouse a leftup
+  shell rect
+  a: click left up at 150,300 of 100,200 24x40
+  shell delete tray_icon_app uid=88 flags=2 icon=0
+  result 0
+wait 60
+tray a id=a menu=m
+  shell add tray_icon_app uid=90 flags=1 callback=6002
+  ok
+keys "taskbar a" esc
+showmenu a
+  shell rect
+  shell delete tray_icon_app uid=90 flags=2 icon=0
+  shell add tray_icon_app uid=90 flags=1 callback=6002
+  result 0
+wait 30
+  posted WM_NULL
+scenario the window is destroyed by someone else
+  shell delete tray_icon_app uid=90 flags=2 icon=0
+menu m open
+icon i rgba:16x16:1
+  ok
+tray a id=a menu=m icon=i tooltip="tip"
+  shell add tray_icon_app uid=92 flags=7 callback=6002 icon=i tip="tip"
+  ok
+drop i
+destroy a
+  destroyed 1
+look i
+  destroyed
+settooltip a "other"
+  shell modify  uid=92 flags=4 tip="other"
+  ok
+setvisible a 0
+  ok
+rect a
+  shell rect
+  100,200 24x40
+showmenu a
+  shell rect
+left a 0
+scenario messages that mean nothing to it
+  shell delete  uid=92 flags=2 icon=0
+tray a id=a
+  shell add tray_icon_app uid=94 flags=1 callback=6002
+  ok
+send a 0 0 0
+  result 0
+send a 1 0 0
+  result 0
+send a 129 0 0
+  result 0
+send a 26 0 0
+  result 0
+send a 21 0 0
+  result 0
+send a 736 9437328 0
+  result 0
+send a 794 0 0
+  result 0
+send a 6001 0 0
+  result 0
+send a 6007 0 0
+  result 0
+send a 6010 0 0
+  result 0
+send a 16 0 0
+  result 0
+rect a
+  shell rect
+  100,200 24x40
+end
+  shell delete  uid=94 flags=2 icon=0

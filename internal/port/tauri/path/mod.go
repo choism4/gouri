@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/rustpath"
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 // Exact error texts mirroring tauri 2.12.7 src/error.rs.
@@ -73,8 +74,12 @@ func (s SafePathBuf) MarshalJSON() ([]byte, error) { return json.Marshal(s.path)
 
 // UnmarshalJSON decodes a JSON string into SafePathBuf, rejecting `..` traversal.
 func (s *SafePathBuf) UnmarshalJSON(data []byte) error {
-	var raw string
-	if err := json.Unmarshal(data, &raw); err != nil {
+	val, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	raw, err := serdejson.String(val)
+	if err != nil {
 		return err
 	}
 	validated, err := NewSafePathBuf(raw)
@@ -527,8 +532,9 @@ func ResourceDirFrom(
 	}
 	exeDir := rustDirname(exe, goos)
 	if isCargoOutDir == nil {
+		sys := rustSystem(goos)
 		isCargoOutDir = func(dir string) bool {
-			_, err := os.Stat(filepath.Join(dir, ".cargo-lock"))
+			_, err := os.Stat(sys.Join(dir, ".cargo-lock"))
 			return err == nil
 		}
 	}

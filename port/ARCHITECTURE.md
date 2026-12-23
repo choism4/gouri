@@ -339,6 +339,18 @@ through SetupError. Keep unimplemented calls distinct from successful optional h
   in integer registers, so the arguments have to be declared one by one. The exception is a struct of one
   to four fields that are all `float` or all `double`: it arrives in SIMD registers, whatever its size,
   and a callback cannot read it. See Struct layout.
+- On Windows a callback runs on a goroutine stack: mostly that of the goroutine whose native call let the
+  message in, or a new one if a native thread comes in without Go below it. Windows reports a hardware
+  fault, such as a nil pointer, on that same stack, and Go keeps only a small room there. If the report
+  does not fit, the process can end before `recover` runs, or memory below the stack is overwritten
+  (golang/go#81238). How much it takes depends on the processor and the Go version. It was seen on one
+  hosted runner; nothing was measured that would give a safe size, and a large frame of a caller is
+  no reserve for what is called later. So `recover` in a callback is for ordinary panics only.
+- What protects translated code instead is the rule that it causes no such fault: native code gets
+  numbers and not addresses, an address from a message is read only where the system is known to have
+  sent it, after a check for zero, and an object is looked up again after anything that can run other
+  code. Nothing protects a handler of the application, which runs in the same callback: a nil pointer
+  there may end the process. A test with an ordinary panic says nothing about that.
 - Check the argument and result classes of every Objective-C method against purego before
   translating it.
 - Objective-C classes are registered once. A Go value is found from `self` through a map, removed in
@@ -445,15 +457,18 @@ through SetupError. Keep unimplemented calls distinct from successful optional h
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
 "Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
-it. "muda" means a program with the published crate did the same: on Windows in every run of
-`muda-windows-compare.yml`, on macOS recorded in or run from
+it. "muda" and "tray-icon" mean a program with the published crate did the same: on Windows in every run of
+`muda-windows-compare.yml` and `tray-windows-compare.yml`, on macOS recorded in or run from
 [platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
-that package are compared with. "Tray-icon" means the same for the
-[scripts of the tray](../internal/port/trayicon/platform_impl/macos/testdata). "Source" means it was read in
+that package and [those of the tray](../internal/port/trayicon/platform_impl/macos/testdata) are compared
+with. "Source" means it was read in
 the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
+| On iOS the scale-change handler can change the view frame but the following resize carries the original suggestion. Its control-flow changes affect only a copy. | source | `TestDrawAndSuggestedSize`, `TestReentrantScaleAndReuse` |
+| On iOS the first scene adopts unattached windows even after legacy startup. Reconnection of an unmatched scene requests a new window. | source | `TestReadyBeforeScene`, `TestSceneLaunch` |
+| On iOS the run-loop entry mask contributes zero. Mode exits do no work. | source | `TestObserversAndProxy` |
 | Android activities use random IDs (wry 0.57.4 WryActivity.kt, startActivity). If an ID collides with a live activity, tao 0.37.3 treats onCreate as replacement and an existing window can return the other manager. Concurrent launches of the same class with the same ID can claim the wrong completion. | source | `TestQuirkCollidingActivityIDs` |
 | Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
 | Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
@@ -495,6 +510,7 @@ the pinned source only.
 | Windows: before Windows 8.1, reading the DPI keeps the device context | source | `TestHWNDDPI` |
 | Windows: `update_drag_hwnd_rgn_for_undecorated` turns the shadows off for the drag window whatever the new value is, since the value travels in `lparam` and both procedures read `wparam`. With the next change of size all four edges are cut out again | unmodified file with a simulated system | `TestResizingMatchesUpstream`, `TestNativeResizing` |
 | Windows: in a window without a frame the drag window stays over the edges in fullscreen, because only a maximised window is an exception | source | `TestResizingMatchesUpstream` |
+| GTK 3 leaves an existing submenu or icon label unchanged after SetText because the menu item contains a box | muda calls gtk_menu_item_set_label on the item | `TestLateAcceleratorAndBoxLabels`, `TestNativeRecording` |
 | GTK: the border for resizing is multiplied by the scale factor, though positions and sizes are logical, so it is twice as wide with a factor of 2 | unmodified file with simulated signals | `TestGtkMatchesUpstream` |
 | Linux: `make_key_event` populates both `text` and `text_with_all_modifiers` with the group-0/level-0 character (not the event's modified character) and takes `location` from the group-0/level-0 keyval | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
@@ -514,6 +530,11 @@ the pinned source only.
 | Windows: when a window is destroyed, its menu bar is too. The menu can be put on another window without an error, but nothing is shown there, and its submenus open nothing in the context menu | muda | `TestWindowDestroyedFirst`, scenarios "the only window is destroyed first", "one menu on two windows" and "the last window lets the bar go" |
 | Windows: muda asks for high contrast with `cbSize` 0 | source | `TestDarkMenuBar` |
 | Windows 8 and older: `hwnd_dpi` keeps the device context it takes | source | `TestHwndDPI` |
+| Windows: `set_tooltip` of a tray icon with a GUID does not send the GUID, so the shell looks for the icon by its window and number. The other calls send it | tray-icon | `TestQuirkTooltipWithoutTheGUID`, scenario "an icon with a GUID" |
+| Windows: a tray tooltip of 128 UTF-16 units or more is copied without the zero at the end | tray-icon | `TestQuirkLongTooltip`, scenario "tooltips" |
+| Windows: the first move over a tray icon sends Enter without starting the timer for Leave, and the timer uses up the position it looks at. A cursor that jumps off the icon after that sends no Leave, and the next visit begins with Move instead of Enter | tray-icon | `TestTimer`, `TestQuirkCursorCannotBeRead`, scenarios "the cursor leaves without a move on the icon" and "the timer looks once for each move" |
+| Windows: `set_visible` of a tray icon returns no error when the shell refuses, and `new` returns an icon that the shell has refused. It is added when the taskbar starts again | tray-icon | scenarios "an icon that the shell refuses", "the shell refuses the icon at first" and "the taskbar is not there yet" |
+| Windows: when the shell does not know the place of a tray icon, clicks and moves are lost and the menu does not open | tray-icon | scenario "the place of the icon" |
 | macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
 | macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
 | macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |
@@ -538,7 +559,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | The app takes a snapshot of plugins and checks membership before each callback. A callback may remove a plugin or request that the app close after this iteration. | Rust holds the plugin lock across callbacks and borrows the app during a turn. Reentry can deadlock or release a runtime that is still executing in Go. | `TestIterationCloseAndPluginRemoval` |
 | The app forwards device filtering through the handle during setup. | Rust unwraps a runtime already taken by the event loop and panics. | `TestAppRuntimeDuringSetup` |
 | The development asset reader confines paths to the configured directory. | Upstream joins the supplied path and reads the result, which can expose unrelated files. | `TestDevAssetsStayInsideRoot` |
-| macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on two hosted runners, with macOS 26.7.3 and macOS 15, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
 | A webview that is moved to a window that is gone gets `FailedToReceiveMessageError` from `Reparent` | tauri-runtime-wry drops the sender of the answer, and the caller panics (`rx.recv().unwrap()`). Read in the source | `runtimetest`, rules `WebviewIdentity` and `ClosedWindow` |
 | Windows: a click on a check item that is being changed at that moment, because a window handles a message inside of the change, does nothing and is logged: no toggle, no event. A click on another item sends its event as always | It panics in the window procedure and the process ends. For another item that happens too, if the busy item comes before it in the menu, as the search for the clicked item borrows each one. Read in the source (`find_by_id` in muda) | `TestClickOnABusyCheckItem` |
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |

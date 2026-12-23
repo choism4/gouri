@@ -103,6 +103,13 @@ func ParseColor(color string) (Color, error) {
 	return Color{R: uint8(r), G: uint8(g), B: uint8(b), A: uint8(a)}, nil
 }
 
+var colorObjectKeys = map[string]string{
+	"red":   "red",
+	"green": "green",
+	"blue":  "blue",
+	"alpha": "alpha",
+}
+
 func decodeColor(v any) (Color, error) {
 	switch x := v.(type) {
 	case string:
@@ -125,21 +132,26 @@ func decodeColor(v any) (Color, error) {
 				return Color{R: r, G: g, B: b, A: a}, nil
 			}
 		}
-	case map[string]any:
-		rv, okR := x["red"]
-		gv, okG := x["green"]
-		bv, okB := x["blue"]
-		if okR && okG && okB {
-			r, errR := serdeExpectU8(rv)
-			g, errG := serdeExpectU8(gv)
-			b, errB := serdeExpectU8(bv)
-			a := uint8(255)
-			var errA error
-			if av, okA := x["alpha"]; okA {
-				a, errA = serdeExpectU8(av)
-			}
-			if errR == nil && errG == nil && errB == nil && errA == nil {
-				return Color{R: r, G: g, B: b, A: a}, nil
+	default:
+		if obj, ok := asRawObject(v); ok {
+			fm, err := serdeMatchFields(obj, colorObjectKeys, "`red`, `green`, `blue`, `alpha`", false)
+			if err == nil {
+				rv, okR := fm["red"]
+				gv, okG := fm["green"]
+				bv, okB := fm["blue"]
+				if okR && okG && okB {
+					r, errR := serdeExpectU8(rv)
+					g, errG := serdeExpectU8(gv)
+					b, errB := serdeExpectU8(bv)
+					a := uint8(255)
+					var errA error
+					if av, okA := fm["alpha"]; okA {
+						a, errA = serdeExpectU8(av)
+					}
+					if errR == nil && errG == nil && errB == nil && errA == nil {
+						return Color{R: r, G: g, B: b, A: a}, nil
+					}
+				}
 			}
 		}
 	}
