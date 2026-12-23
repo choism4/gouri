@@ -33,8 +33,8 @@ func (e *FilterError) Unwrap() error { return e.Err }
 type FilterKind int
 
 const (
-	FilterWildWest FilterKind = iota
-	FilterProtected
+	FilterProtected FilterKind = iota
+	FilterWildWest
 )
 
 // pathMatcher abstracts *gitignore.Gitignore so unit tests can inject load or

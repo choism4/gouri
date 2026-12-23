@@ -93,6 +93,9 @@ func DeviceName(runner util.Runner, env *Env, serialNo string, consoleFn Emulato
 		if err != nil {
 			return "", &DeviceNameError{Kind: DeviceNameErrEmuFailed, Err: err}
 		}
+		if out.ExitCode != 0 {
+			return "", &DeviceNameError{Kind: DeviceNameErrEmuFailed, Err: &util.ExitError{Command: cmd, Output: out}}
+		}
 		name := strings.TrimSpace(strings.SplitN(stdout, "\n", 2)[0])
 		if name == "" {
 			if strings.HasPrefix(serialNo, "emulator-") && consoleFn != nil {
@@ -121,6 +124,9 @@ func DeviceName(runner util.Runner, env *Env, serialNo string, consoleFn Emulato
 	stdout, err := checkAuthorized(out)
 	if err != nil {
 		return "", &DeviceNameError{Kind: DeviceNameErrDumpsysFailed, Err: err}
+	}
+	if out.ExitCode != 0 {
+		return "", &DeviceNameError{Kind: DeviceNameErrDumpsysFailed, Err: &util.ExitError{Command: cmd, Output: out}}
 	}
 	caps := bluetoothNameRegex.FindStringSubmatch(stdout)
 	if caps == nil {

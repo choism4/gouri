@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -276,16 +277,18 @@ func BuildAPKsFromAABArgs(aabPath, outputPath string) []string {
 }
 
 // WaitDeviceBoot mirrors Device::wait_device_boot using runner and sleepFn.
+// Stops immediately when getprop returns a non-zero exit (e.g. emulator closed)
+// or a runner error (note: upstream retries without pause on start failure).
 func (d Device) WaitDeviceBoot(runner util.Runner, env *Env, sleepFn func(time.Duration)) {
 	if sleepFn == nil {
 		sleepFn = time.Sleep
 	}
 	for {
-		out, err := runAllowExit(runner, d.adb(env, "shell", "getprop", "init.svc.bootanim"))
+		out, err := util.RunCommand(runner, d.adb(env, "shell", "getprop", "init.svc.bootanim"))
 		if err != nil {
 			break
 		}
-		if out.ExitCode == 0 && strings.TrimSpace(string(out.Stdout)) == "stopped" {
+		if strings.TrimSpace(string(out.Stdout)) == "stopped" {
 			break
 		}
 		sleepFn(2 * time.Second)
@@ -374,6 +377,9 @@ type RunOptions struct {
 // RunWithApplicationIDSuffix mirrors Device::run_with_application_id_suffix
 // (without retired bundletool::install).
 func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env *Env, opts RunOptions) (util.CommandOutput, error) {
+	if opts.GOOS == "" {
+		opts.GOOS = runtime.GOOS
+	}
 	if opts.SleepFn == nil {
 		opts.SleepFn = time.Sleep
 	}
@@ -439,13 +445,15 @@ func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env 
 	return out, nil
 }
 
-// StacktraceCommands returns the logcat and ndk-stack commands matching Device::stacktrace.
+// StacktraceCommands returns the logcat and ndk-stack commands for Device::stacktrace.
+// Intended difference from upstream cargo-mobile2 0.22.5: `-sym <jnilibs>` is passed
+// to `ndk-stack` (where it belongs) instead of `adb logcat -d`.
 func (d Device) StacktraceCommands(cfg *Config, env *Env) (logcatCmd util.Command, stackCmd util.Command, err error) {
 	jnilibPath, err := util.UnprefixPathForOS(cfg.App().RootDir(), JniLibsPath(cfg, d.target), env.goos)
 	if err != nil {
 		return util.Command{}, util.Command{}, fmt.Errorf("developer error: jnilibs subdir not prefixed: %w", err)
 	}
-	logcatCmd = d.adb(env, "logcat", "-d", "-sym", jnilibPath)
+	logcatCmd = d.adb(env, "logcat", "-d")
 	stackEnv := env.ExplicitEnv()
 	sep := ":"
 	if env.goos == "windows" {
@@ -454,27 +462,33 @@ func (d Device) StacktraceCommands(cfg *Config, env *Env) (logcatCmd util.Comman
 	stackEnv["PATH"] = env.NDK.Home() + sep + env.Path()
 	stackCmd = util.Command{
 		Program: filepath.Join(env.NDK.Home(), OSConstsForOS(env.goos).NdkStack),
+		Args:    []string{"-sym", jnilibPath},
 		Env:     stackEnv,
 	}
 	return logcatCmd, stackCmd, nil
 }
 
 // Stacktrace runs logcat and ndk-stack via runner (no shell pipe).
+// Real stdin piping from logcat into ndk-stack awaits the extended util.Command
+// type (Part 2). When logcat exits non-zero, prints "  -- no stacktrace --" and
+// returns nil (matching upstream).
 func (d Device) Stacktrace(runner util.Runner, cfg *Config, env *Env, out io.Writer) error {
 	logcatCmd, stackCmd, err := d.StacktraceCommands(cfg, env)
 	if err != nil {
 		return err
 	}
 	if _, err := util.RunCommand(runner, logcatCmd); err != nil {
-		return &StacktraceError{
-			Command: fmt.Sprintf("%s %v | %s", logcatCmd.Program, logcatCmd.Args, stackCmd.Program),
-			Err:     err,
-		}
-	}
-	if _, err := util.RunCommand(runner, stackCmd); err != nil {
 		if out != nil {
 			fmt.Fprintln(out, "  -- no stacktrace --")
 		}
+		return nil
+	}
+	if stackOut, err := util.RunCommand(runner, stackCmd); err != nil {
+		if out != nil {
+			fmt.Fprintln(out, "  -- no stacktrace --")
+		}
+	} else if out != nil && len(stackOut.Stdout) > 0 {
+		_, _ = out.Write(stackOut.Stdout)
 	}
 	return nil
 }

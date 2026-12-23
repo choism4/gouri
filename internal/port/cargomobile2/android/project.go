@@ -125,6 +125,13 @@ func GenProject(
 		wrapper = util.DefaultTextWrapper()
 	}
 
+	if filter == nil {
+		return &ProjectError{
+			Kind: ProjectErrTemplateProcessingFailed,
+			Err:  fmt.Errorf("filter must not be nil"),
+		}
+	}
+
 	src := opts.TemplateDir
 	if src == "" {
 		pack, err := templating.LookupPlatform(TemplatePack)
@@ -235,6 +242,12 @@ func GenProject(
 		}
 		for _, ap := range assetPacks {
 			ap := ap
+			if ap.Name == "" || ap.DeliveryType == "" {
+				return &ProjectError{
+					Kind: ProjectErrTemplateProcessingFailed,
+					Err:  fmt.Errorf("asset pack requires non-empty name and delivery_type"),
+				}
+			}
 			apDest := filepath.Join(dest, ap.Name)
 			if err := bike.FilterAndProcess(assetPackSrc, apDest, func(m *bicycle.JsonMap) {
 				m.Insert("pack-name", ap.Name)
@@ -247,9 +260,12 @@ func GenProject(
 
 	sourceDest := filepath.Join(dest, "app")
 	for _, s := range meta.GetAppSources() {
-		sourceSrc := filepath.Join(cfg.App().RootDir(), s)
+		sourceSrc := s
+		if !filepath.IsAbs(s) {
+			sourceSrc = filepath.Join(cfg.App().RootDir(), s)
+		}
 		base := filepath.Base(sourceSrc)
-		if s == "" || base == "." || base == string(filepath.Separator) {
+		if s == "" || base == "." || base == ".." || base == string(filepath.Separator) {
 			return &ProjectError{Kind: ProjectErrAssetSourceInvalid, Src: sourceSrc}
 		}
 		if err := copyAppSource(sourceSrc, filepath.Join(sourceDest, base)); err != nil {
@@ -260,6 +276,19 @@ func GenProject(
 	mainDir := util.PrefixPathForOS(dest, "app/src/main/", goos)
 	if err := os.MkdirAll(mainDir, 0o755); err != nil {
 		return &ProjectError{Kind: ProjectErrDirectoryCreationFailed, Path: mainDir, Err: err}
+	}
+	// Safety departure from upstream: refuse to delete a real, non-empty
+	// app/src/main/assets directory (upstream removes all of app/src/main).
+	assetsPath := util.PrefixPathForOS(mainDir, "assets", goos)
+	if info, err := os.Lstat(assetsPath); err == nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir() {
+		if entries, err := os.ReadDir(assetsPath); err != nil {
+			return &ProjectError{Kind: ProjectErrDirectoryReadFailed, Path: assetsPath, Err: err}
+		} else if len(entries) > 0 {
+			return &ProjectError{
+				Kind: ProjectErrAssetDirSymlinkFailed,
+				Err:  fmt.Errorf("refusing to delete non-empty assets directory %q", assetsPath),
+			}
+		}
 	}
 	if err := util.ForceSymlinkRelative(runner, cfg.App().AssetDir(), mainDir, util.TargetDirectory); err != nil {
 		return &ProjectError{Kind: ProjectErrAssetDirSymlinkFailed, Err: err}
@@ -285,6 +314,16 @@ func InitHook(
 }
 
 func copyAppSource(src, dst string) error {
+	srcInfo, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	if !srcInfo.Mode().IsRegular() {
+		return fmt.Errorf("source %q is not a regular file", src)
+	}
+	if dstInfo, err := os.Stat(dst); err == nil && os.SameFile(srcInfo, dstInfo) {
+		return fmt.Errorf("source %q and destination %q are the same file", src, dst)
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -293,7 +332,8 @@ func copyAppSource(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	out, err := os.Create(dst)
+	perm := srcInfo.Mode().Perm()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, perm)
 	if err != nil {
 		return err
 	}
@@ -301,5 +341,8 @@ func copyAppSource(src, dst string) error {
 		out.Close()
 		return err
 	}
-	return out.Close()
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return os.Chmod(dst, perm)
 }

@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
@@ -404,6 +405,13 @@ func (e *NDKEnv) RequiredLibs(runner util.Runner, elf, triple string) ([]string,
 			Kind:    RequiredLibsErrCommandFailed,
 			Command: fmt.Sprintf("%s %v", cmd.Program, cmd.Args),
 			Err:     fmt.Errorf("exit status %d: %s", out.ExitCode, string(out.Stderr)),
+		}
+	}
+	if !utf8.Valid(out.Stdout) {
+		return nil, &RequiredLibsError{
+			Kind:    RequiredLibsErrCommandFailed,
+			Command: fmt.Sprintf("%s %v", cmd.Program, cmd.Args),
+			Err:     fmt.Errorf("invalid utf-8 sequence"),
 		}
 	}
 	seen := make(map[string]struct{})

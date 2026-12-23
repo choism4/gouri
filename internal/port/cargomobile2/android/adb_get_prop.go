@@ -59,5 +59,12 @@ func GetProp(runner util.Runner, env *Env, serialNo, prop string) (string, error
 	if err != nil {
 		return "", &GetPropError{Kind: GetPropErrLookupFailed, Prop: prop, Err: err}
 	}
+	if out.ExitCode != 0 {
+		return "", &GetPropError{
+			Kind: GetPropErrLookupFailed,
+			Prop: prop,
+			Err:  &util.ExitError{Command: cmd, Output: out},
+		}
+	}
 	return val, nil
 }

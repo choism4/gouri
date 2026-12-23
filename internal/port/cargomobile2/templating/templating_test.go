@@ -174,7 +174,7 @@ type fakeMatcher struct {
 	err   error
 }
 
-func (m fakeMatcher) IsEmpty() bool   { return false }
+func (m fakeMatcher) IsEmpty() bool      { return false }
 func (m fakeMatcher) NumIgnores() uint64 { return 1 }
 func (m fakeMatcher) MatchedPathOrAnyParentsChecked(string, bool) (gitignore.Match, error) {
 	return m.match, m.err

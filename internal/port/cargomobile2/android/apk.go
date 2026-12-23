@@ -6,10 +6,12 @@
 package android
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"strings"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
@@ -98,7 +100,7 @@ func BuildAPK(
 
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if os.IsNotExist(err) || errors.Is(err, exec.ErrNotFound) {
 			slog.Error("cargo-mobile2: `gradlew` not found. Make sure you have the Android SDK installed and added to your PATH")
 		}
 		return nil, &ApkError{Kind: ApkErrAssembleFailed, Command: cmdStr, Err: err}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
@@ -46,6 +47,9 @@ func AVDList(runner util.Runner, env *Env) ([]Emulator, error) {
 	}
 	if out.ExitCode != 0 {
 		return nil, &AVDListError{Command: cmdStr, Err: fmt.Errorf("exit status %d", out.ExitCode)}
+	}
+	if !utf8.Valid(out.Stdout) {
+		return nil, &AVDListError{Command: cmdStr, Err: fmt.Errorf("invalid utf-8 sequence")}
 	}
 	return ParseAVDList(string(out.Stdout)), nil
 }

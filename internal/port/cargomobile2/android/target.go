@@ -15,8 +15,6 @@ package android
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
@@ -199,15 +197,10 @@ func (t Target) SymlinkLibs(runner util.Runner, cfg *Config, ndkEnv *NDKEnv, src
 	if err != nil {
 		return &SymlinkLibsError{Kind: SymlinkLibsErrSymlinkFailed, Err: err}
 	}
-	if err := libs.SymlinkLib(runner, src); err != nil {
+	if err := libs.SymlinkLibAs(runner, src, cfg.SoName()); err != nil {
 		return &SymlinkLibsError{Kind: SymlinkLibsErrSymlinkFailed, Err: err}
 	}
-	destDir := JniLibsPath(cfg, t)
-	destLib := filepath.Join(destDir, filepath.Base(src))
-	if _, err := os.Stat(destLib); err != nil {
-		destLib = src
-	}
-	required, err := ndkEnv.RequiredLibs(runner, destLib, t.BinutilsTriple())
+	required, err := ndkEnv.RequiredLibs(runner, src, t.BinutilsTriple())
 	if err != nil {
 		return &SymlinkLibsError{Kind: SymlinkLibsErrRequiredLibsFailed, Err: err}
 	}
