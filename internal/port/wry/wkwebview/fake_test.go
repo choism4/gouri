@@ -994,9 +994,6 @@ func (f *fake) MessageBody(m ID) (string, bool) {
 func (f *fake) MessageFrame(m ID) ID {
 	return f.getter("MessageFrame", m, func(o *object) ID { return o.frameInfo })
 }
-func (f *fake) TaskFrame(task ID) ID {
-	return f.getter("TaskFrame", task, func(o *object) ID { return o.frameInfo })
-}
 func (f *fake) FrameURL(frame ID) (string, bool) {
 	o := f.live(frame, "FrameURL")
 	return o.url, o.url != ""

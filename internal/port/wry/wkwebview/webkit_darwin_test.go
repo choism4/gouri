@@ -168,7 +168,7 @@ func TestNativeSender(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, methods := range map[string][]string{
-		"WKURLSchemeTaskImpl": {"_frame"}, "WKFrameInfo": {"isMainFrame", "request", "webView"}, "WKScriptMessage": {"frameInfo"},
+		"WKFrameInfo": {"isMainFrame", "request", "webView"}, "WKScriptMessage": {"frameInfo"},
 	} {
 		for _, method := range methods {
 			if !get[bool](class(name), "instancesRespondToSelector:", objc.Sel(method)) {

@@ -7,7 +7,7 @@ package wkwebview
 
 import "github.com/choism4/gouri/internal/port/wry"
 
-// senderOf reads who sends a request from frame, a WKFrameInfo. webview is the one that the handler belongs to.
+// senderOf reads who sends a message from frame, a WKFrameInfo. webview is the one that the handler belongs to.
 // The result is nil without a frame or an address. It is a snapshot for the Extensions of the request.
 func senderOf(frame, webview ID) *wry.RequestSender {
 	if frame == 0 {

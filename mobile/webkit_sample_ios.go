@@ -75,7 +75,8 @@ func (w weakObject) alive() bool {
 // page is served from tauri, and calls its commands with a POST to ipc, as a page of Tauri does.
 const (
 	sampleOrigin = "tauri://localhost"
-	sampleInit   = `window.gouriPost = (body) => fetch("ipc://localhost/invoke", {method: "POST", body});`
+	sampleInit   = `window.gouriPost = (body) => fetch("ipc://localhost/invoke", {method: "POST", body});
+addEventListener("load", () => window.ipc.postMessage("sender"));`
 )
 
 func exerciseWebKit(id tao.WindowId, root uintptr) {
@@ -124,6 +125,7 @@ func exerciseWebKit(id tao.WindowId, root uintptr) {
 		}
 		respond(responder, "text/html", page)
 	}
+	named := false // the page has sent a message, and WebKit named the page
 	run := func(raw string) (result string) {
 		view := sampleViews[id]
 		if view == nil {
@@ -139,7 +141,7 @@ func exerciseWebKit(id tao.WindowId, root uintptr) {
 				result = frame
 			default:
 				record(frame) // a report of the page, each second
-				if closed != nil && !slices.ContainsFunc(closed, weakObject.alive) {
+				if closed != nil && named && !slices.ContainsFunc(closed, weakObject.alive) {
 					closed = nil
 					C.gouri_sample(0, 5)
 				}
@@ -149,13 +151,17 @@ func exerciseWebKit(id tao.WindowId, root uintptr) {
 	}
 	a.CustomProtocols["ipc"] = func(_ string, request wry.Request[[]byte], responder *wry.RequestAsyncResponder) {
 		origin, _ := request.Headers.GetStr("origin")
-		sender, _ := http.GetExtension[wry.RequestSender](request.Extensions)
-		if string(origin.Bytes()) != sampleOrigin || request.Method.String() != "POST" || sender != (wry.RequestSender{URL: url, MainFrame: true}) {
-			record(fmt.Sprintf("wrong-sender %s %s %+v", request.Method, origin.Bytes(), sender))
+		if string(origin.Bytes()) != sampleOrigin || request.Method.String() != "POST" {
+			record(fmt.Sprintf("wrong-origin %s %s", request.Method, origin.Bytes()))
 		}
 		respond(responder, "application/json", run(string(request.Body)))
 	}
-	a.IPCHandler = func(request wry.Request[string]) { record("unexpected message " + request.Body) }
+	a.IPCHandler = func(request wry.Request[string]) {
+		sender, _ := http.GetExtension[wry.RequestSender](request.Extensions)
+		if named = request.Body == "sender" && sender == (wry.RequestSender{URL: url, MainFrame: true}); !named {
+			record(fmt.Sprintf("wrong-sender %q %+v", request.Body, sender))
+		}
+	}
 	view, err := (wk.Backend{}).New(sampleRoot(root), &a, &p)
 	if err != nil {
 		panic(err)

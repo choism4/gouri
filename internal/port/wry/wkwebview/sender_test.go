@@ -10,7 +10,7 @@ import (
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
-// TestSender: the sender is what the frame says, whatever is in the URL and the headers of the request.
+// TestSender: the sender of a message is what the frame says. A protocol request has none, whatever its headers say.
 func TestSender(t *testing.T) {
 	for _, start := range platforms {
 		t.Run("", func(t *testing.T) {
@@ -38,24 +38,19 @@ func TestSender(t *testing.T) {
 					o.headers = [][2]string{{"Origin", "tauri://localhost"}, {"Referer", "tauri://localhost/"}}
 				}))
 				f.post(v.webview, "m", "tauri://localhost/", true)
-				got := []*http.Extensions{tasks[0].Extensions}
-				if test.want != nil {
-					got = append(got, messages[0].Extensions)
-				} else if len(messages) != 0 {
-					t.Errorf("%s: a message without a sender", test.name)
+				// WebKit has no public word about the sender of a protocol request.
+				if _, ok := http.GetExtension[wry.RequestSender](tasks[0].Extensions); ok {
+					t.Errorf("%s: a protocol request with a sender", test.name)
 				}
-				for i, extensions := range got {
-					sender, ok := http.GetExtension[wry.RequestSender](extensions)
-					if ok != (test.want != nil) || ok && sender != *test.want {
-						t.Errorf("iOS %v, %s, %d: %+v, %v", f.phone, test.name, i, sender, ok)
+				if test.want == nil {
+					if len(messages) != 0 {
+						t.Errorf("%s: a message without a sender", test.name)
 					}
+					continue
 				}
-			}
-			// A WebKit without the private API: the request arrives, and nobody is its sender.
-			f.changeFrame, f.fail["TaskFrame"], tasks = nil, true, nil
-			f.drop(f.start(v.webview, "tauri://localhost/x"))
-			if _, ok := http.GetExtension[wry.RequestSender](tasks[0].Extensions); ok {
-				t.Error("a sender from nowhere")
+				if sender, ok := http.GetExtension[wry.RequestSender](messages[0].Extensions); !ok || sender != *test.want {
+					t.Errorf("iOS %v, %s: %+v, %v", f.phone, test.name, sender, ok)
+				}
 			}
 			f.drop(other)
 		})
