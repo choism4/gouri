@@ -441,6 +441,12 @@ func (p *Plugin) RestoreState(label string, flags StateFlags) error {
 			if err := ctrl.ShowWindow(target); err != nil {
 				return err
 			}
+			// Showing does not bring the window forward; Tauri's plugin focuses it too.
+			if focus, ok := ctrl.(plugin.WindowFocusController); ok {
+				if err := focus.FocusWindow(target); err != nil {
+					return err
+				}
+			}
 		} else {
 			if err := ctrl.HideWindow(target); err != nil {
 				return err

@@ -1,0 +1,30 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+30	linux	method	TrayIcon::new	e1e4c831cfd3	unreviewed				
+50	linux	handler	TrayIcon::new::spawn	ce1832c7eafa	unreviewed				
+63	linux	method	TrayIcon::set_icon	ac793edabca2	unreviewed				
+65	linux	handler	TrayIcon::set_icon::update	d5907dc03c89	unreviewed				
+69	linux	method	TrayIcon::set_menu	24196fb446a2	unreviewed				
+73	linux	handler	TrayIcon::set_menu::update	facf0ae58fbd	unreviewed				
+77	linux	method	TrayIcon::set_tooltip	d458ff5cc801	unreviewed				
+83	linux	handler	TrayIcon::set_tooltip::update	a4ae84da642e	unreviewed				
+87	linux	method	TrayIcon::set_title	12c301d13980	unreviewed				
+93	linux	handler	TrayIcon::set_title::update	2da7968d8081	unreviewed				
+96	linux	method	TrayIcon::set_visible	75b4f6d44957	unreviewed				
+102	linux	handler	TrayIcon::set_visible::update	db799d56f048	unreviewed				
+106	linux	method	TrayIcon::set_temp_dir_path	9b4ed4cb9ff3	unreviewed				
+108	linux	method	TrayIcon::rect	73373f6f7cf2	unreviewed				
+113	linux	impl	<TrayIcon as Drop>	a699fee3f182	unreviewed				
+114	linux	method	<TrayIcon as Drop>::drop	399661bd83a0	unreviewed				
+123	linux	fn	watch_menu_changes	5e5a0335b600	unreviewed				
+134	linux	handler	watch_menu_changes::update	05bf04aa1d1c	unreviewed				
+150	linux	method	StatusNotifierTray::emit_click	049851e3514a	unreviewed				
+161	linux	impl	<StatusNotifierTray as ksni::Tray>	889ff601fa54	unreviewed				
+162	linux	method	<StatusNotifierTray as ksni::Tray>::id	e42ed23376cf	unreviewed				
+166	linux	method	<StatusNotifierTray as ksni::Tray>::activate	236c43f6e45e	unreviewed				
+170	linux	method	<StatusNotifierTray as ksni::Tray>::secondary_activate	b797c7160b67	unreviewed				
+174	linux	method	<StatusNotifierTray as ksni::Tray>::title	05b0bab89392	unreviewed				
+178	linux	method	<StatusNotifierTray as ksni::Tray>::status	a3ca1316d806	unreviewed				
+182	linux	method	<StatusNotifierTray as ksni::Tray>::icon_pixmap	3a5fd8ee6417	unreviewed				
+186	linux	method	<StatusNotifierTray as ksni::Tray>::tool_tip	bdff5fe822e8	unreviewed				
+195	linux	method	<StatusNotifierTray as ksni::Tray>::menu	2ba8e26f4120	unreviewed				
+202	linux	method	<StatusNotifierTray as ksni::Tray>::menu_about_to_show	7d6a5b59245c	unreviewed				

@@ -376,9 +376,11 @@ func (w *Window) Reload() error {
 }
 
 // liveHandlesOnMain returns the window's native handles if the window is still
-// open. It must be called on the main thread: Close and the windowWillClose:
-// delegate release the handles on the main thread after marking the window closed,
-// so a handle read here stays valid until the calling main-thread closure returns.
+// open. It must be called on the main thread: closing a window releases the handles
+// in a later turn of the main queue (cleanupWindowObjects), so a handle read here
+// stays valid until the calling main-thread closure returns, even if a hook that
+// AppKit runs inside one of its calls closes the window. Such a window must not be
+// ordered in again, so check isClosed before a call that would do that.
 func (w *Window) liveHandlesOnMain() (nsWin, webView pureobjc.ID, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -408,7 +410,7 @@ func (w *Window) onMainSync(fn func(nsWin, webView pureobjc.ID)) error {
 			return
 		}
 		err = nil
-		fn(nsWin, wv)
+		withRetained(nsWin, wv, fn)
 	})
 	return err
 }
@@ -420,14 +422,35 @@ func (w *Window) onMainAsync(fn func(nsWin, webView pureobjc.ID)) error {
 	if w.isClosed() {
 		return ErrWindowClosed
 	}
-	w.runOnMain(func() {
-		nsWin, wv, ok := w.liveHandlesOnMain()
-		if !ok {
-			return
-		}
-		fn(nsWin, wv)
-	})
+	w.runOnMain(func() { w.withLiveHandlesOnMain(fn) })
 	return nil
+}
+
+// onMainNextTurn is onMainAsync, except that fn never runs before it returns.
+func (w *Window) onMainNextTurn(fn func(nsWin, webView pureobjc.ID)) error {
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+	objc.DispatchMainAsync(func() { w.withLiveHandlesOnMain(fn) })
+	return nil
+}
+
+// withLiveHandlesOnMain runs fn with retained handles, or not at all if the window is
+// closed by now.
+func (w *Window) withLiveHandlesOnMain(fn func(nsWin, webView pureobjc.ID)) {
+	if nsWin, wv, ok := w.liveHandlesOnMain(); ok {
+		withRetained(nsWin, wv, fn)
+	}
+}
+
+// withRetained keeps the handles alive while fn runs. A native call in fn may run a
+// nested event loop, which also drains the main queue and with it a deferred release.
+func withRetained(nsWin, wv pureobjc.ID, fn func(nsWin, webView pureobjc.ID)) {
+	objc.Retain(nsWin)
+	objc.Retain(wv)
+	defer objc.Release(nsWin)
+	defer objc.Release(wv)
+	fn(nsWin, wv)
 }
 
 // SetTitle updates the native NSWindow title on the main thread.
@@ -465,14 +488,23 @@ func toPhysical(v, scale float64) int {
 	return int(math.Round(v * scale))
 }
 
-// Show makes the native NSWindow visible and brings it to the front on the main thread.
+// Show makes the native NSWindow visible in front of the application's other windows.
+// Like tao's set_visible it does not activate the application; Focus does.
 func (w *Window) Show() error {
-	return w.Focus()
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
+		nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
+		w.reapplyTrafficLightPositionOnMain()
+	})
 }
 
-// Focus makes the native NSWindow key, orders it to front, and activates the application.
+// Focus makes the native NSWindow key, orders it to front, and activates the
+// application. Like tao's set_focus it does nothing while the window is hidden or
+// minimized: call Show and Unminimize first.
 func (w *Window) Focus() error {
-	return w.onMainSync(func(nsWin, wv pureobjc.ID) {
+	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
+		if objc.SendBool(nsWin, objc.Sel("isMiniaturized")) || !objc.SendBool(nsWin, objc.Sel("isVisible")) {
+			return
+		}
 		nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
 		w.reapplyTrafficLightPositionOnMain()
 		if w.app != nil && !w.app.smokeTest {
@@ -667,9 +699,15 @@ func (w *Window) setFullscreenOnMain(nsWin pureobjc.ID, fullscreen bool) {
 		w.mu.Unlock()
 		if mask&required != required {
 			nsWin.Send(objc.Sel("setStyleMask:"), mask|required)
+			if w.isClosed() { // by a hook
+				return
+			}
 		}
 		if level != nsNormalWindowLevel {
 			nsWin.Send(objc.Sel("setLevel:"), nsNormalWindowLevel)
+		}
+		if w.isClosed() {
+			return // by a hook; going fullscreen would show the window again
 		}
 	}
 	nsWin.Send(objc.Sel("toggleFullScreen:"), pureobjc.ID(0))
@@ -699,23 +737,21 @@ func (w *Window) fullscreenSettledOnMain(nsWin pureobjc.ID, restore bool) {
 	}
 	w.mu.Unlock()
 
+	objc.Retain(nsWin)
+	defer objc.Release(nsWin)
 	if hasMask {
 		nsWin.Send(objc.Sel("setStyleMask:"), mask&^nsWindowStyleMaskFullScreen)
 	}
-	if hasLevel {
+	if hasLevel && !w.isClosed() {
 		nsWin.Send(objc.Sel("setLevel:"), level)
 	}
 	w.fsSettled.Add(1)
-	if target != nil {
+	if target != nil && !w.isClosed() {
 		// AppKit ignores toggleFullScreen: from inside the did-enter/did-exit
 		// callbacks; apply it on the next main-queue turn (tao dispatches the
 		// toggle asynchronously for the same reason).
 		want := *target
-		objc.DispatchMainAsync(func() {
-			if liveWin, _, ok := w.liveHandlesOnMain(); ok {
-				w.setFullscreenOnMain(liveWin, want)
-			}
-		})
+		_ = w.onMainNextTurn(func(nsWin, _ pureobjc.ID) { w.setFullscreenOnMain(nsWin, want) })
 	}
 }
 
@@ -1385,14 +1421,13 @@ func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, bgAct pure
 		unregisterDragView(wv)
 		wv.Send(objc.Sel("removeFromSuperview"))
 	}
-	objc.Release(ucc)
-	objc.Release(mh)
-	objc.Release(del)
-	objc.Release(navDel)
-	objc.Release(uiDel)
-	objc.Release(wv)
-	objc.Release(cv)
-	objc.Release(nsWin)
+	// A hook can close the window from inside a native call that a caller further up
+	// this stack is making with these objects, so release them when it has returned.
+	objc.DispatchMainAsync(func() {
+		for _, id := range []pureobjc.ID{ucc, mh, del, navDel, uiDel, wv, cv, nsWin} {
+			objc.Release(id)
+		}
+	})
 }
 
 func (w *Window) runOnMain(fn func()) {
@@ -2048,6 +2083,12 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		lastTheme:        appearanceThemeOnMain(webView),
 	}
 
+	// From here on AppKit can call hooks of the application, and those can close w.
+	for _, id := range []pureobjc.ID{nsWin, webView, containerView} {
+		objc.Retain(id)
+		defer objc.Release(id)
+	}
+
 	if mh != 0 {
 		msgHandlerMu.Lock()
 		msgHandlerWindows[mh] = w
@@ -2161,6 +2202,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 
 	nsWin.Send(objc.Sel("center"))
 
+	if w.isClosed() { // showing it would bring it back
+		return nil, ErrWindowClosed
+	}
 	if opts.IsVisible() {
 		if a.smokeTest {
 			// In smoke-test mode, avoid stealing focus while keeping the window in the window list
@@ -2170,9 +2214,12 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
 		}
 		w.reapplyTrafficLightPositionOnMain()
-		if opts.Fullscreen {
+		if opts.Fullscreen && !w.isClosed() {
 			w.setFullscreenOnMain(nsWin, true)
 		}
+	}
+	if w.isClosed() {
+		return nil, ErrWindowClosed
 	}
 
 	return w, nil

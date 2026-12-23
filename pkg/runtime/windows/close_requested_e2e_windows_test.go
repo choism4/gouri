@@ -10,6 +10,7 @@ import (
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // The page records every tauri://close-requested it receives in document.title.
@@ -31,8 +32,8 @@ func documentTitle(h *e2eApp, w *Window) string {
 			return
 		}
 		var raw *uint16
-		if hr, _, _ := comSyscall(wv.Vtbl.GetDocumentTitle, uintptr(unsafe.Pointer(wv)), uintptr(unsafe.Pointer(&raw))); SucceededHRESULT(hr) {
-			title = takeCOMString(raw)
+		if hr, _, _ := syswin32.ComSyscall(wv.Vtbl.GetDocumentTitle, uintptr(unsafe.Pointer(wv)), uintptr(unsafe.Pointer(&raw))); SucceededHRESULT(hr) {
+			title = syswin32.TakeCOMString(raw)
 		}
 	})
 	return title
@@ -68,7 +69,7 @@ func TestE2ECloseRequestFlowForTitleBarAndCloseWindow(t *testing.T) {
 		close func(t *testing.T, w *Window)
 	}{
 		{"titlebar", func(t *testing.T, w *Window) {
-			h.onMain(func() { _, _, _ = procPostMessageW.Call(w.HWND(), WM_CLOSE, 0, 0) })
+			h.onMain(func() { _, _, _ = syswin32.ProcPostMessageW.Call(w.HWND(), WM_CLOSE, 0, 0) })
 		}},
 		{"closewindow", func(t *testing.T, w *Window) {
 			if err := h.app.CloseWindow(w.id); err != nil {

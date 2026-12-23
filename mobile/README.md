@@ -9,7 +9,7 @@ See [the port sequence](PLAN.md) for the work needed to replace the fixture.
 
 Use an Android shared library and a static archive in the iOS application. The native host
 owns the UI thread in both cases. Keep cgo in the mobile entry package. Desktop builds
-continue to use CGO_ENABLED=0. Gate 1 lists the module with cgo off and on for every Go desktop target. It also parses Go imports and checks native filenames across tracked sources, including custom tags, tests, nested modules and vendor trees. Only mobile-constrained native code is allowed.
+continue to use CGO_ENABLED=0. Gate 1 lists the module with cgo off and on for every Go desktop target. It also parses Go imports and #cgo directives and checks native filenames in directories containing any Go source, including custom tags, tests, nested modules and vendor trees. Only mobile-constrained native code is allowed.
 
 These are headless results with Go 1.26.0, purego 0.11.3, NDK 28.2.13676358 and Apple SDK
 26.0. The negative probes built an empty main package with cgo disabled. The positive builds
@@ -112,7 +112,7 @@ JSON frames. This does not exercise the production Tauri IPC wire format, ACLs, 
 arbitrary origins or concurrent requests. Never load untrusted pages into this host.
 
 compare.py checks both traces for tall and wide hello/42 reports, pause, resume and a new
-successful report in order. It compares normalized transitions and requires a final landscape report. It permits a transient portrait after resume and one initial Go resume. tao ndk_glue.rs suppresses the first resume per activity ID, while the fixture logs every onResume. Logs and screenshots are uploaded per platform. Android handles configuration
+successful report in order. It compares normalized transitions and requires a final landscape report. It permits a transient portrait after resume and one initial Go resume. tao ndk_glue.rs suppresses the first resume per activity ID, and the A1 fixture now applies that rule. Logs and screenshots are uploaded per platform. The page activity handles configuration
 changes in place. iOS uses application callbacks in the probe. A rotation pass says nothing
 about full activity recreation or scene restoration. Emulator and simulator runs cannot
 establish physical-device behavior or store readiness.

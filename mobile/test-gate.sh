@@ -38,6 +38,19 @@ for ext in c m s syso; do
 done
 printf '//go:build !cgo\n\nTEXT ·F(SB),4,$0-0\n\tRET\n' > nocgo.s
 reject nocgo.s
+mkdir tagged testonly native
+printf '//go:build unusedtag\n\npackage tagged\n' > tagged/hidden.go
+echo 'package testonly' > testonly/only_test.go
+touch tagged/native.c testonly/native.m native/main.mm native/source.c
+git add -f tagged testonly native
+reject tagged/native.c
+reject testonly/native.m
+# No Go file lives in native/. Its sources are inert unless referenced.
+printf 'package x\n// #cgo LDFLAGS: ${SRCDIR}/native/source.c\nimport "C"\n' > linked.go
+reject linked.go
+printf 'package x\n/*\n#cgo LDFLAGS: ${SRCDIR}/native/libforeign.a\n*/\nimport "fmt"\n' > directive.go
+reject directive.go
+bash scripts/gate1.sh --cgo-only
 for dir in testdata/n _n; do
   mkdir -p "$dir"
   echo "package x; import _ \"example.org/test/$dir\"" > normal.go

@@ -1,0 +1,24 @@
+[package]
+name = "tauri-window-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Records what Tauri does to a window on Windows"
+
+# The versions the port ledger pins.
+[dependencies]
+tauri = { version = "=2.12.7", features = ["test"] }
+tauri-runtime = "=2.12.4"
+tauri-runtime-wry = "=2.12.5"
+tauri-utils = "=2.10.4"
+tao = "=0.37.3"
+wry = "=0.57.4"
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"]
+
+[profile.dev]
+debug = 0
+
+[workspace]

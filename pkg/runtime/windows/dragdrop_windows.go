@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"unsafe"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // OS file drag-and-drop (wry src/webview2/drag_drop.rs). WebView2 renders in
@@ -21,20 +22,20 @@ import (
 // and drop inside the page does not work while this handler is installed.
 
 var (
-	procOleInitialize    = ole32DLL.NewProc("OleInitialize")
-	procRegisterDragDrop = ole32DLL.NewProc("RegisterDragDrop")
-	procRevokeDragDrop   = ole32DLL.NewProc("RevokeDragDrop")
-	procReleaseStgMedium = ole32DLL.NewProc("ReleaseStgMedium")
-	procEnumChildWindows = user32DLL.NewProc("EnumChildWindows")
-	procScreenToClient   = user32DLL.NewProc("ScreenToClient")
+	procOleInitialize    = syswin32.Ole32DLL.NewProc("OleInitialize")
+	procRegisterDragDrop = syswin32.Ole32DLL.NewProc("RegisterDragDrop")
+	procRevokeDragDrop   = syswin32.Ole32DLL.NewProc("RevokeDragDrop")
+	procReleaseStgMedium = syswin32.Ole32DLL.NewProc("ReleaseStgMedium")
+	procEnumChildWindows = syswin32.User32DLL.NewProc("EnumChildWindows")
+	procScreenToClient   = syswin32.User32DLL.NewProc("ScreenToClient")
 
-	procRegisterClipboardFormatW = user32DLL.NewProc("RegisterClipboardFormatW")
-	procGlobalLock               = kernel32DLL.NewProc("GlobalLock")
-	procGlobalUnlock             = kernel32DLL.NewProc("GlobalUnlock")
-	procGlobalSize               = kernel32DLL.NewProc("GlobalSize")
-	procILCombine                = shell32DLL.NewProc("ILCombine")
-	procILFree                   = shell32DLL.NewProc("ILFree")
-	procSHGetPathFromIDListW     = shell32DLL.NewProc("SHGetPathFromIDListW")
+	procRegisterClipboardFormatW = syswin32.User32DLL.NewProc("RegisterClipboardFormatW")
+	procGlobalLock               = syswin32.Kernel32DLL.NewProc("GlobalLock")
+	procGlobalUnlock             = syswin32.Kernel32DLL.NewProc("GlobalUnlock")
+	procGlobalSize               = syswin32.Kernel32DLL.NewProc("GlobalSize")
+	procILCombine                = syswin32.Shell32DLL.NewProc("ILCombine")
+	procILFree                   = syswin32.Shell32DLL.NewProc("ILFree")
+	procSHGetPathFromIDListW     = syswin32.Shell32DLL.NewProc("SHGetPathFromIDListW")
 
 	cfShellIDListOnce sync.Once
 	cfShellIDList     uint16
@@ -120,7 +121,7 @@ var (
 
 func initDropTargetVtbl() {
 	dropVtblOnce.Do(func() {
-		v := (*dropTargetVtbl)(coTaskMemAlloc(unsafe.Sizeof(dropTargetVtbl{})))
+		v := (*dropTargetVtbl)(syswin32.CoTaskMemAlloc(unsafe.Sizeof(dropTargetVtbl{})))
 		v.QueryInterface = syscall.NewCallback(dropTargetQueryInterface)
 		v.AddRef = syscall.NewCallback(dropTargetAddRef)
 		v.Release = syscall.NewCallback(dropTargetRelease)
@@ -136,23 +137,23 @@ func lookupDropTarget(this uintptr) *dropTargetEntry {
 	if this == 0 {
 		return nil
 	}
-	stub := (*unmanagedCOMStub)(ptrFromUintptr(this))
+	stub := (*syswin32.UnmanagedCOMStub)(syswin32.PtrFromUintptr(this))
 	dropMu.Lock()
 	defer dropMu.Unlock()
-	return dropTargets[stub.id]
+	return dropTargets[stub.ID]
 }
 
 func newDropTarget(win *Window, parent uintptr) uintptr {
 	initDropTargetVtbl()
-	raw := coTaskMemAlloc(unsafe.Sizeof(unmanagedCOMStub{}))
-	stub := (*unmanagedCOMStub)(raw)
-	stub.vtbl = dropVtblAddr
+	raw := syswin32.CoTaskMemAlloc(unsafe.Sizeof(syswin32.UnmanagedCOMStub{}))
+	stub := (*syswin32.UnmanagedCOMStub)(raw)
+	stub.Vtbl = dropVtblAddr
 	entry := &dropTargetEntry{stub: raw, win: win, parent: parent}
 	entry.refs.Store(1)
 	dropMu.Lock()
 	dropNextID++
-	stub.id = dropNextID
-	dropTargets[stub.id] = entry
+	stub.ID = dropNextID
+	dropTargets[stub.ID] = entry
 	dropMu.Unlock()
 	return uintptr(raw)
 }
@@ -161,13 +162,13 @@ func dropTargetQueryInterface(this, riid, ppv uintptr) uintptr {
 	if ppv == 0 {
 		return HRESULT_E_POINTER
 	}
-	iid := *(*GUID)(ptrFromUintptr(riid))
+	iid := *(*GUID)(syswin32.PtrFromUintptr(riid))
 	if iid != iidIUnknown && iid != iidIDropTarget {
-		*(*uintptr)(ptrFromUintptr(ppv)) = 0
+		*(*uintptr)(syswin32.PtrFromUintptr(ppv)) = 0
 		return hresultNoIface
 	}
 	dropTargetAddRef(this)
-	*(*uintptr)(ptrFromUintptr(ppv)) = this
+	*(*uintptr)(syswin32.PtrFromUintptr(ppv)) = this
 	return HRESULT_S_OK
 }
 
@@ -188,11 +189,11 @@ func dropTargetRelease(this uintptr) uintptr {
 	if rem > 0 {
 		return uintptr(rem)
 	}
-	stub := (*unmanagedCOMStub)(ptrFromUintptr(this))
+	stub := (*syswin32.UnmanagedCOMStub)(syswin32.PtrFromUintptr(this))
 	dropMu.Lock()
-	delete(dropTargets, stub.id)
+	delete(dropTargets, stub.ID)
 	dropMu.Unlock()
-	coTaskMemFree(e.stub)
+	syswin32.CoTaskMemFree(e.stub)
 	return 0
 }
 
@@ -206,7 +207,7 @@ func (e *dropTargetEntry) dropPoint(pt uintptr) DragDropPosition {
 
 func setDropEffect(pdwEffect uintptr, effect uint32) {
 	if pdwEffect != 0 {
-		*(*uint32)(ptrFromUintptr(pdwEffect)) = effect
+		*(*uint32)(syswin32.PtrFromUintptr(pdwEffect)) = effect
 	}
 }
 
@@ -280,7 +281,7 @@ func dataObjectFilePaths(dataObj uintptr) []string {
 	if dataObj == 0 {
 		return nil
 	}
-	if paths := withHGlobalFormat(dataObj, cfHDROP, hdropPaths); len(paths) > 0 {
+	if paths := withHGlobalFormat(dataObj, cfHDROP, syswin32.HDropPaths); len(paths) > 0 {
 		return paths
 	}
 	cfShellIDListOnce.Do(func() {
@@ -318,7 +319,7 @@ func cidaPaths(h uintptr) []string {
 		return nil
 	}
 	defer procGlobalUnlock.Call(h)
-	raw := unsafe.Slice((*byte)(ptrFromUintptr(base)), int(size))
+	raw := unsafe.Slice((*byte)(syswin32.PtrFromUintptr(base)), int(size))
 	u32 := func(off int) (uint32, bool) {
 		if off < 0 || off+4 > len(raw) {
 			return 0, false
@@ -387,7 +388,7 @@ func (w *Window) installDropTargets() error {
 		target := newDropTarget(w, parent)
 		_, _, _ = procRevokeDragDrop.Call(child)
 		hr, _, _ := procRegisterDragDrop.Call(child, target)
-		comRelease(ptrFromUintptr(target)) // OLE holds its own reference on success
+		syswin32.ComRelease(syswin32.PtrFromUintptr(target)) // OLE holds its own reference on success
 		if !SucceededHRESULT(hr) {
 			if firstErr == nil {
 				firstErr = fmt.Errorf("RegisterDragDrop(%#x): HRESULT 0x%08x", child, uint32(hr))
@@ -402,10 +403,10 @@ func (w *Window) installDropTargets() error {
 }
 
 func isLiveChild(parent, child uintptr) bool {
-	if r, _, _ := procIsWindow.Call(child); r == 0 {
+	if r, _, _ := syswin32.ProcIsWindow.Call(child); r == 0 {
 		return false
 	}
-	r, _, _ := procIsChild.Call(parent, child)
+	r, _, _ := syswin32.ProcIsChild.Call(parent, child)
 	return r != 0
 }
 
@@ -451,11 +452,11 @@ func releaseDropTargets(parent uintptr) {
 // WebView2 never navigates to dropped content.
 func disableExternalDrop(ctrl *ICoreWebView2Controller) error {
 	var c4 uintptr
-	hr, _, _ := comSyscall(ctrl.Vtbl.QueryInterface, uintptr(unsafe.Pointer(ctrl)), uintptr(unsafe.Pointer(&iidController4)), uintptr(unsafe.Pointer(&c4)))
+	hr, _, _ := syswin32.ComSyscall(ctrl.Vtbl.QueryInterface, uintptr(unsafe.Pointer(ctrl)), uintptr(unsafe.Pointer(&iidController4)), uintptr(unsafe.Pointer(&c4)))
 	if !SucceededHRESULT(hr) || c4 == 0 {
 		return fmt.Errorf("QueryInterface(ICoreWebView2Controller4): HRESULT 0x%08x", uint32(hr))
 	}
-	defer comRelease(ptrFromUintptr(c4))
+	defer syswin32.ComRelease(syswin32.PtrFromUintptr(c4))
 	if hr := dropComCall(c4, slotController4PutAllowExternalDrop, 0); !SucceededHRESULT(hr) {
 		return fmt.Errorf("put_AllowExternalDrop: HRESULT 0x%08x", uint32(hr))
 	}
@@ -478,8 +479,8 @@ func oleInitialize() error {
 //go:uintptrescapes
 //go:noinline
 func dropComCall(obj uintptr, slot int, args ...uintptr) uintptr {
-	vtbl := *(*uintptr)(ptrFromUintptr(obj))
-	fn := *(*uintptr)(ptrFromUintptr(vtbl + uintptr(slot)*unsafe.Sizeof(uintptr(0))))
-	r1, _, _ := comSyscall(fn, append([]uintptr{obj}, args...)...)
+	vtbl := *(*uintptr)(syswin32.PtrFromUintptr(obj))
+	fn := *(*uintptr)(syswin32.PtrFromUintptr(vtbl + uintptr(slot)*unsafe.Sizeof(uintptr(0))))
+	r1, _, _ := syswin32.ComSyscall(fn, append([]uintptr{obj}, args...)...)
 	return r1
 }

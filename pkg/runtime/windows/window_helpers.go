@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"math"
 	"strings"
+
+	"github.com/choism4/gouri/pkg/core"
 )
 
 // DragDropPosition represents a 2D cursor position during a native OS file drag-and-drop operation.
@@ -46,44 +48,6 @@ func ParseWMMove(lParam uintptr) (x, y int) {
 	return x, y
 }
 
-// WindowChrome holds the window flags that decide the Win32 frame style, as
-// tao's WindowFlags do: each flag is independent, so a fixed-size window can
-// still be maximizable.
-type WindowChrome struct {
-	Decorated   bool
-	Resizable   bool
-	Maximizable bool
-	Minimizable bool
-}
-
-// ComputeChromeStyle returns style with the frame bits set from c. Matching
-// upstream tao (WindowFlags::to_window_styles), top-level windows retain
-// WS_CAPTION | WS_SYSMENU plus sizing / minimize / maximize bits even when
-// Decorated is false so Aero Snap, edge resizing, maximize animations, and
-// Windows 11 rounded corners/shadows remain active while WM_NCCALCSIZE removes
-// the visible non-client frame.
-func ComputeChromeStyle(style uint32, c WindowChrome) uint32 {
-	chromeMask := uint32(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME)
-	next := (style &^ (WS_POPUP | chromeMask)) | WS_CAPTION | WS_SYSMENU
-	if c.Resizable {
-		next |= WS_THICKFRAME
-	}
-	if c.Maximizable {
-		next |= WS_MAXIMIZEBOX
-	}
-	if c.Minimizable {
-		next |= WS_MINIMIZEBOX
-	}
-	return next
-}
-
-// AutoHideTaskbarEdges reports which monitor edges currently host an auto-hide taskbar.
-type AutoHideTaskbarEdges struct {
-	Left   bool
-	Top    bool
-	Right  bool
-	Bottom bool
-}
 
 // AdjustMaximizedUndecoratedRect clamps a maximized undecorated window's client
 // rectangle to workArea (preventing overlap with the taskbar) and reserves a
@@ -313,54 +277,6 @@ func MakePointsLParam(x, y int32) uintptr {
 	return uintptr(uint32(uint16(int16(x))) | uint32(uint16(int16(y)))<<16)
 }
 
-// NormalizeAppUserModelID trims whitespace from an application identifier before
-// passing it to SetCurrentProcessExplicitAppUserModelID. Returns "" when unset.
-func NormalizeAppUserModelID(identifier string) string {
-	return strings.TrimSpace(identifier)
-}
-
-// ValidateIconRGBA checks that (rgba, width, height) describes a valid tightly-packed
-// 32-bit RGBA bitmap buffer (4 bytes per pixel).
-func ValidateIconRGBA(rgba []byte, width, height int) error {
-	if width <= 0 || height <= 0 {
-		return fmt.Errorf("windows: icon dimensions must be positive (got %dx%d)", width, height)
-	}
-	pixelCount := int64(width) * int64(height)
-	if pixelCount <= 0 || pixelCount > (1<<24) {
-		return fmt.Errorf("windows: icon dimensions out of range (%dx%d)", width, height)
-	}
-	wantBytes := pixelCount * 4
-	if int64(len(rgba)) != wantBytes {
-		return fmt.Errorf("windows: icon RGBA buffer length %d does not match %dx%d*4 (%d)", len(rgba), width, height, wantBytes)
-	}
-	return nil
-}
-
-// BuildWin32IconBuffers converts tightly-packed top-down RGBA bytes into Win32
-// 32-bpp top-down color bytes (B, G, R, A byte order) and a 1-bpp WORD-aligned
-// AND mask marking fully transparent pixels (alpha == 0).
-func BuildWin32IconBuffers(rgba []byte, width, height int) (colorBits []byte, andMask []byte, err error) {
-	if err := ValidateIconRGBA(rgba, width, height); err != nil {
-		return nil, nil, err
-	}
-	colorBits = make([]byte, len(rgba))
-	stride := ((width + 15) / 16) * 2
-	andMask = make([]byte, stride*height)
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			off := (y*width + x) * 4
-			r, g, b, a := rgba[off], rgba[off+1], rgba[off+2], rgba[off+3]
-			colorBits[off] = b
-			colorBits[off+1] = g
-			colorBits[off+2] = r
-			colorBits[off+3] = a
-			if a == 0 {
-				andMask[y*stride+x/8] |= 0x80 >> uint(x%8)
-			}
-		}
-	}
-	return colorBits, andMask, nil
-}
 
 // DecodeIconRGBA decodes PNG (or PNG-payload ICO) bytes into tightly-packed
 // top-down straight-alpha RGBA bytes and pixel dimensions.
@@ -428,30 +344,33 @@ func extractLargestPNGFromICO(data []byte) ([]byte, bool) {
 	return best, len(best) > 0
 }
 
-// WMSetIconArgs returns the (wParam, lParam) pairs sent to WM_SETICON for a
-// window icon handle (hIcon == 0 clears the per-window override so Win32 falls
-// back to the registered window class icon).
-func WMSetIconArgs(hIcon uintptr) [2][2]uintptr {
-	return [2][2]uintptr{
-		{ICON_BIG, hIcon},
-		{ICON_SMALL, hIcon},
+
+// WebView2ColorFromHex parses a CSS hex color (#RGB/#RGBA/#RRGGBB/#RRGGBBAA)
+// into a COREWEBVIEW2_COLOR.
+func WebView2ColorFromHex(raw string) (COREWEBVIEW2_COLOR, bool) {
+	r, g, b, a, ok := core.ParseHexColor(raw)
+	if !ok {
+		return COREWEBVIEW2_COLOR{}, false
 	}
+	return COREWEBVIEW2_COLOR{A: a, R: r, G: g, B: b}, true
 }
 
-// ComputeFullscreenStyle strips overlapped frame bits and WS_MAXIMIZE from
-// curStyle and adds WS_POPUP so maximized-to-fullscreen transitions do not leave
-// stale maximized state active (matching tao window.rs).
-func ComputeFullscreenStyle(curStyle uint32) uint32 {
-	return (curStyle &^ uint32(WS_OVERLAPPEDWINDOW|WS_MAXIMIZE)) | WS_POPUP
-}
 
-// RestoreStyleAfterFullscreen returns the window style to apply before restoring
-// placement on fullscreen exit. When hasSavedPlacement is true, WS_MAXIMIZE is
-// cleared so SetWindowPlacement performs the maximize transition cleanly if the
-// saved placement had ShowCmd == SW_SHOWMAXIMIZED.
-func RestoreStyleAfterFullscreen(savedStyle uint32, hasSavedPlacement bool) uint32 {
-	if hasSavedPlacement {
-		return savedStyle &^ uint32(WS_MAXIMIZE)
+// ComputeCreateWindowParams computes Win32 extended style and initial top-left
+// coordinates for CreateWindowExW. Both normal and smoke-test modes use a real
+// standard overlapped top-level window (exStyle=0) at valid non-negative screen
+// coordinates so WebView2's CreateCoreWebView2Controller never rejects the HWND
+// with ERROR_INVALID_WINDOW_HANDLE (0x80070578).
+func ComputeCreateWindowParams(_ bool, outerW, outerH, screenW, screenH int) (exStyle uint32, x, y int32) {
+	if screenW > 0 && outerW > 0 {
+		if cx := (screenW - outerW) / 2; cx > 0 {
+			x = int32(cx)
+		}
 	}
-	return savedStyle
+	if screenH > 0 && outerH > 0 {
+		if cy := (screenH - outerH) / 2; cy > 0 {
+			y = int32(cy)
+		}
+	}
+	return 0, x, y
 }

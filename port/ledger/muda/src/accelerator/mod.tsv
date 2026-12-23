@@ -1,0 +1,41 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+109	macos,windows,linux,ios,android	method	Accelerator::new	c36f453953ea	unreviewed				
+115	macos,windows,linux,ios,android	method	Accelerator::generate_hash	f0e77a6fcd0b	unreviewed				
+142	macos,windows,linux,ios,android	method	Accelerator::id	6e91cf0ccd4b	unreviewed				
+147	macos,windows,linux,ios,android	method	Accelerator::modifiers	5f11038febf7	unreviewed				
+152	macos,windows,linux,ios,android	method	Accelerator::key	265a35c9f445	unreviewed				
+157	macos,windows,linux,ios,android	method	Accelerator::matches	0846bfd78d10	unreviewed				
+171	macos,windows,linux,ios,android	impl	<Accelerator as FromStr>	067defc4e3e1	unreviewed				
+173	macos,windows,linux,ios,android	method	<Accelerator as FromStr>::from_str	fb8fcd4ae3f0	unreviewed				
+178	macos,windows,linux,ios,android	impl	<Accelerator as TryFrom<&str>>	3c24b029eb94	unreviewed				
+181	macos,windows,linux,ios,android	method	<Accelerator as TryFrom<&str>>::try_from	6a1a7b9006bc	unreviewed				
+186	macos,windows,linux,ios,android	impl	<Accelerator as TryFrom<String>>	30b071c9bec6	unreviewed				
+189	macos,windows,linux,ios,android	method	<Accelerator as TryFrom<String>>::try_from	c615a5892d5e	unreviewed				
+194	macos,windows,linux,ios,android	fn	parse_accelerator	4c29e401a941	unreviewed				
+202	macos,windows,linux,ios,android	fn	split_key_and_modifiers	12bd195a1b92	unreviewed				
+228	macos,windows,linux,ios,android	fn	parse_modifiers	ad72b38c4243	unreviewed				
+242	macos,windows,linux,ios,android	fn	parse_modifier	7918263e313b	unreviewed				
+266	macos,windows,linux,ios,android	fn	parse_code	11edb0a4e328	unreviewed				
+278	macos,windows,linux,ios,android	fn	parse_named_code	e601bbc7e8ce	unreviewed				
+539	macos,windows,linux,ios,android	method	KeyAccelerator::new	283d25272be2	unreviewed				
+545	macos,windows,linux,ios,android	method	KeyAccelerator::generate_hash	d9b06dcceb7b	unreviewed				
+572	macos,windows,linux,ios,android	method	KeyAccelerator::id	6e91cf0ccd4b	unreviewed				
+577	macos,windows,linux,ios,android	method	KeyAccelerator::modifiers	5f11038febf7	unreviewed				
+582	macos,windows,linux,ios,android	method	KeyAccelerator::key	f7ceb05549dd	unreviewed				
+587	macos,windows,linux,ios,android	method	KeyAccelerator::matches	7fdac8c3e0ec	unreviewed				
+600	macos,windows,linux,ios,android	impl	<KeyAccelerator as FromStr>	428c3bdd6188	unreviewed				
+602	macos,windows,linux,ios,android	method	<KeyAccelerator as FromStr>::from_str	cb25c49e8192	unreviewed				
+607	macos,windows,linux,ios,android	impl	<KeyAccelerator as TryFrom<&str>>	c6639b8af93d	unreviewed				
+610	macos,windows,linux,ios,android	method	<KeyAccelerator as TryFrom<&str>>::try_from	341f128addfd	unreviewed				
+615	macos,windows,linux,ios,android	impl	<KeyAccelerator as TryFrom<String>>	3a07bf0a28cd	unreviewed				
+618	macos,windows,linux,ios,android	method	<KeyAccelerator as TryFrom<String>>::try_from	d972028396ed	unreviewed				
+623	macos,windows,linux,ios,android	fn	parse_key_accelerator	cbdb2e57bc77	unreviewed				
+630	macos,windows,linux,ios,android	fn	parse_key	763b0e9caa59	unreviewed				
+641	macos,windows,linux,ios,android	fn	parse_named_key	1c8e22b1ed9e	unreviewed				
+987	macos,windows,linux,ios,android	test	test_parse_accelerator	051de7f94644	unreviewed				
+988	macos,windows,linux,ios,android	macro	test_parse_accelerator::assert_parse_accelerator!	6d9c388adf67	unreviewed				
+1081	macos,windows,linux,ios,android	test	test_parse_accelerator_error	a77de460a996	unreviewed				
+1103	macos,windows,linux,ios,android	test	test_parse_key_accelerator_error	d5945f002b5d	unreviewed				
+1123	macos,windows,linux,ios,android	test	test_equality	6405f9a2761d	unreviewed				
+1142	macos,windows,linux,ios,android	test	test_parse_key_accelerator	ec95ad16d511	unreviewed				
+1190	macos,windows,linux,ios,android	test	test_key_accelerator_equality	63fe09a841cf	unreviewed				

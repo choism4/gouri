@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf16"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // DialogFilter describes a file extension filter group for Win32 file dialogs.
@@ -93,7 +94,7 @@ func ParseOpenFileNameResult(buf []uint16, allowMultiple bool) []string {
 		return nil
 	}
 	if !allowMultiple {
-		return []string{utf16SliceToString(buf)}
+		return []string{syswin32.UTF16SliceToString(buf)}
 	}
 
 	var segments []string
@@ -138,14 +139,6 @@ func joinWindowsPath(dir, name string) string {
 	return filepath.Join(dir, name)
 }
 
-func utf16SliceToString(buf []uint16) string {
-	for i, v := range buf {
-		if v == 0 {
-			return string(utf16.Decode(buf[:i]))
-		}
-	}
-	return string(utf16.Decode(buf))
-}
 
 // MessageBoxFlagsForKind maps Gouri/Tauri alert kinds ("info", "warning", "error")
 // to Win32 MessageBoxW icon flags.
