@@ -9,9 +9,11 @@ set -euo pipefail
 #   - the event is not pull_request (pushes to main, schedule, workflow_dispatch)
 #   - the pull request targets main
 #   - any changed file (including deleted files and both sides of a rename)
-#     is outside port/** (except port/reference/**), documentation (*.md, docs/**, LICENSE*),
-#     .github/workflows/mobile*.yml, mobile/** (when not imported), and
-#     internal/port/** packages not imported by ./pkg/... or ./cmd/...
+#     is outside port/** (except the three port/reference/windows-window files
+#     read by pkg/runtime/windows), documentation (*.md, docs/**, LICENSE*),
+#     .github/workflows/mobile*.yml, standalone .github/workflows/*-compare.yml
+#     workflows not referenced by ci.yml or bundles.yml, mobile/** (when not
+#     imported), and internal/port/** packages not imported by ./pkg/... or ./cmd/...
 #   - determining the changed files or imported packages fails
 #
 # Outputs (key=value lines on stdout, and appended to $GITHUB_OUTPUT if set):
@@ -191,6 +193,33 @@ is_doc_file() {
   return 1
 }
 
+is_standalone_compare_workflow() {
+  local p="$1"
+  local rest=""
+  case "$p" in
+    .github/workflows/*-compare.yml)
+      rest="${p#.github/workflows/}"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+  # Must be a direct child of .github/workflows/ (no subdirectories).
+  case "$rest" in
+    */*) return 1 ;;
+  esac
+  # Never treat ci.yml, bundles.yml, or any workflow referenced by them as standalone.
+  if [ "$rest" = "ci.yml" ] || [ "$rest" = "bundles.yml" ]; then
+    return 1
+  fi
+  for caller in .github/workflows/ci.yml .github/workflows/bundles.yml; do
+    if [ -f "$caller" ] && grep -Fq "$rest" "$caller"; then
+      return 1
+    fi
+  done
+  return 0
+}
+
 # Classify every changed path.
 COUNT=0
 TRIGGER=""
@@ -199,12 +228,33 @@ while IFS= read -r -d '' path; do
   COUNT=$((COUNT + 1))
 
   case "$path" in
-    port/reference/*)
-      TRIGGER="${path} (test fixture read by pkg/runtime/windows)"
+    # Exact port/reference files read or executed by tests in pkg/ or cmd/:
+    port/reference/windows-window/scenarios.txt)
+      TRIGGER="${path} (read by pkg/runtime/windows/tauri_reference_test.go and tauri_reference_e2e_windows_test.go)"
       break
+      ;;
+    port/reference/windows-window/tauri.txt)
+      TRIGGER="${path} (read by pkg/runtime/windows/tauri_reference_test.go and tauri_reference_e2e_windows_test.go)"
+      break
+      ;;
+    port/reference/windows-window/taskbar.ps1)
+      TRIGGER="${path} (executed by pkg/runtime/windows/tauri_reference_e2e_windows_test.go)"
+      break
+      ;;
+    port/reference/*)
+      # Other files under port/reference/** (README, probe sources, standalone
+      # keyboard/command harnesses) are not read by pkg/ or cmd/.
+      continue
       ;;
     port/*|.github/workflows/mobile*.yml)
       continue
+      ;;
+    .github/workflows/*-compare.yml)
+      if is_standalone_compare_workflow "$path"; then
+        continue
+      fi
+      TRIGGER="${path} (nested or referenced by ci.yml or bundles.yml)"
+      break
       ;;
     internal/port/*)
       if is_doc_file "$path"; then
@@ -246,5 +296,5 @@ fi
 if [ -n "$TRIGGER" ]; then
   emit "true" "Full CI required because change touches ${TRIGGER}." "$COUNT"
 else
-  emit "false" "Only unimported internal/port/**, port/** (except port/reference/**), mobile/**, mobile workflows, or documentation changed (${COUNT} path(s)); skipping installers, updater comparison, and Gate 4." "$COUNT"
+  emit "false" "Only unimported internal/port/**, port/** (except port/reference files read by pkg/runtime/windows), mobile/**, mobile or standalone *-compare.yml workflows, or documentation changed (${COUNT} path(s)); skipping installers, updater comparison, and Gate 4." "$COUNT"
 fi

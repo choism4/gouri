@@ -32,6 +32,7 @@
 package windows
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -102,9 +103,9 @@ type Hooks struct {
 	// It must not return before f has returned, unless f will never run because the
 	// thread is gone. Upstream posts f and returns at once when called from another
 	// thread. Methods here report errors that f finds, so they have to wait for it.
-	// It reports nothing itself: SetFullscreen notices that f has not run and returns
-	// ErrThreadGone; for the methods without a result the owner has to tell.
-	ExecuteInThread func(f func())
+	// The error says why f has not run, or not to its end. SetFullscreen returns it.
+	// The methods without a result drop it, so there the owner has to tell.
+	ExecuteInThread func(f func()) error
 	// ForceWindowActive replaces force_window_active. When nil, the translated one
 	// runs.
 	ForceWindowActive func(hwnd HWND)
@@ -207,7 +208,7 @@ func (w *Window) setFlag(flag WindowFlags, value bool) {
 	}
 	defer w.end()
 
-	w.hooks.ExecuteInThread(func() {
+	_ = w.hooks.ExecuteInThread(func() {
 		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) { f.Set(flag, value) })
 	})
 }
@@ -300,7 +301,7 @@ func (w *Window) SetOuterPosition(position dpi.Position) error {
 		return err
 	}
 
-	w.hooks.ExecuteInThread(func() {
+	_ = w.hooks.ExecuteInThread(func() {
 		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) { f.Set(Maximized, false) })
 	})
 	if w.isClosed() {
@@ -386,7 +387,7 @@ func (w *Window) SetInnerSize(size dpi.Size) error {
 		desiredHeight += heightOffset
 	}
 
-	w.hooks.ExecuteInThread(func() {
+	_ = w.hooks.ExecuteInThread(func() {
 		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) { f.Set(Maximized, false) })
 	})
 	if w.isClosed() {
@@ -583,7 +584,7 @@ func (w *Window) SetMinimized(minimized bool) {
 
 	isMinimized := w.IsMinimized()
 
-	w.hooks.ExecuteInThread(func() {
+	_ = w.hooks.ExecuteInThread(func() {
 		if w.isClosed() {
 			return
 		}
@@ -762,14 +763,11 @@ func (w *Window) setFullscreenInternal(fullscreen *Fullscreen, newMode tao.Video
 		toClose.Close()
 	}
 
-	err := ErrThreadGone
-	defer func() {
-		if errors.Is(err, ErrThreadGone) {
-			keepOld()
-		}
-		oldMode.Close()
-	}()
-	w.hooks.ExecuteInThread(func() {
+	defer func() { oldMode.Close() }()
+	ran := false
+	var err error
+	notRun := w.hooks.ExecuteInThread(func() {
+		ran = true
 		if w.isClosed() {
 			err = ErrWindowClosed
 			keepOld()
@@ -867,7 +865,10 @@ func (w *Window) setFullscreenInternal(fullscreen *Fullscreen, newMode tao.Video
 			}
 		}
 	})
-	return err
+	if !ran {
+		keepOld()
+	}
+	return cmp.Or(err, notRun)
 }
 
 // changeVideoMode changes the video mode if we're transitioning to or from
