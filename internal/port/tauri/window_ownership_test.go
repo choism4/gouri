@@ -6,6 +6,7 @@ package tauri
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -522,6 +523,114 @@ func TestMainThreadJobs(t *testing.T) {
 	}
 }
 
+// TestWindowMenuCalls: what the menu is asked for, and that only Windows gives it the theme.
+func TestWindowMenuCalls(t *testing.T) {
+	for _, system := range []string{"linux", "windows"} {
+		t.Run(system, func(t *testing.T) {
+			saveWindowGOOS(t, system)
+			_, win, disp, _, _ := newTestWindowEnv(t, "main")
+			menu := newTestMenu(t, "m")
+			defer menu.Close()
+			theme := tauriutils.ThemeDark
+			if _, err := win.SetMenu(menu); err != nil {
+				t.Fatal(err)
+			}
+			for _, call := range []func() error{win.HideMenu, win.ShowMenu, func() error { return win.SetTheme(&theme) }} {
+				if err := call(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := []string{"init main", "hide main", "show main"}
+			if system == "windows" {
+				want = append(want, "theme main")
+			}
+			if !slices.Equal(testMenus.calls, want) {
+				t.Errorf("calls %v, want %v", testMenus.calls, want)
+			}
+			if asked := slices.Contains(disp.calls, "Theme"); asked != (system == "windows") {
+				t.Errorf("asked for the theme: %t", asked)
+			}
+		})
+	}
+}
+
+// TestWindowBuilderSecondMenu: a second menu releases the first.
+func TestWindowBuilderSecondMenu(t *testing.T) {
+	saveWindowGOOS(t, "linux")
+	app, _, _, _, _ := newTestWindowEnv(t, "main")
+	first, second := newTestMenu(t, "first"), newTestMenu(t, "second")
+	b := NewWindowBuilder(app, "new").Menu(first).Menu(second)
+	wantMenus(t, "first", 1)
+	wantMenus(t, "second", 2)
+	b.Close()
+	wantMenus(t, "second", 1)
+	first.Close()
+	second.Close()
+}
+
+// TestWindowBuildGivesTheWebviewAway: from the moment the pending window has the webview, Build does not
+// close it any more, also if somebody else has taken it from there.
+func TestWindowBuildGivesTheWebviewAway(t *testing.T) {
+	saveWindowGOOS(t, "linux")
+	saveBuildHooks(t)
+	app, _, _, _, _ := newTestWindowEnv(t, "main")
+	released := 0
+	attributes := rt.NewWebviewAttributes(tauriutils.DefaultWebviewUrl())
+	attributes.Environment = rt.NewNativeRef("environment", nil, func() { released++ })
+	view, err := rt.NewPendingWebview(attributes, "view")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepareWindowFn = func(_ *AppManager, p *rt.PendingWindow) error {
+		if p.Webview != view {
+			t.Error("the pending window has another webview")
+		}
+		p.Webview = nil
+		return errTest
+	}
+	if _, _, err := NewWindowBuilder(app, "new").buildWithWebview(view); !errors.Is(err, errTest) {
+		t.Fatal(err)
+	}
+	if released != 0 {
+		t.Error("Build closed a webview that is not its own")
+	}
+	view.Close()
+	if released != 1 {
+		t.Errorf("released %d times", released)
+	}
+}
+
+// TestWindowBuildEffectsAndEvent: the effects of a configuration reach the system, and then the window
+// says that it is there.
+func TestWindowBuildEffectsAndEvent(t *testing.T) {
+	saveWindowGOOS(t, "linux")
+	app, _, _, _, _ := newTestWindowEnv(t, "main")
+	var log []string
+	before := windowEffectsHook
+	t.Cleanup(func() { windowEffectsHook = before })
+	windowEffectsHook = func(w *Window, effects *tauriutils.WindowEffectsConfig) error {
+		log = append(log, fmt.Sprint("effects ", w.Label(), " ", effects.Effects))
+		return nil
+	}
+	if _, err := app.ListenAny("tauri://window-created", func(e event.Event) { log = append(log, "created "+e.Payload()) }); err != nil {
+		t.Fatal(err)
+	}
+	cfg := tauriutils.DefaultWindowConfig()
+	cfg.Label = "new"
+	cfg.WindowEffects = &tauriutils.WindowEffectsConfig{Effects: []tauriutils.WindowEffect{tauriutils.WindowEffectBlur}}
+	b, err := WindowBuilderFromConfig(app, &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Build(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{fmt.Sprint("effects new ", cfg.WindowEffects.Effects), `created {"label":"new"}`}
+	if !slices.Equal(log, want) {
+		t.Errorf("%q, want %q", log, want)
+	}
+}
+
 // takingRuntime does what a runtime has to do: it takes the pending window and its webview, and from
 // then on closes what it does not use.
 type takingRuntime struct {
@@ -632,6 +741,10 @@ func TestWindowBuildWithTakingRuntime(t *testing.T) {
 				m.OnWindowClose("new")
 			} else if tc.err != nil && win != nil {
 				t.Error("a window and an error")
+			}
+			// A window that was there leaves its menu in the stash, as when it is closed.
+			if _, left := m.Menu.stash["m"]; tc.err != nil && left != (tc.name == "attach webview") {
+				t.Errorf("menu in the stash: %t", left)
 			}
 			m.Menu.clear()
 			wantMenus(t, "m", 1)
