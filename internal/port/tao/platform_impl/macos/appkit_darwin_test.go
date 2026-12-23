@@ -3,8 +3,6 @@
 package macos
 
 import (
-	"errors"
-	"fmt"
 	"testing"
 
 	pureobjc "github.com/ebitengine/purego/objc"
@@ -67,49 +65,47 @@ func TestNativeClasses(t *testing.T) {
 	}
 }
 
-// TestNativeMonitors reads the displays of this computer. It changes nothing. A child does it
-// on its main thread, since a monitor asks for its screen there and tests have no loop on it.
-func TestNativeMonitors(t *testing.T) {
-	out, _ := runChild(t, "monitors")
-	t.Logf("%s", out)
-}
+// inPlace does not hand calls over to the main thread, which has no loop in a test.
+type inPlace struct{ cocoa }
 
-func monitorsChild() (err error) {
-	failf := func(format string, args ...any) { err = errors.Join(err, fmt.Errorf(format, args...)) }
+func (inPlace) RunOnMain(fn func()) error { fn(); return nil }
+
+// TestNativeMonitors reads the displays of this computer. It changes nothing.
+func TestNativeMonitors(t *testing.T) {
+	sys = inPlace{}
+	defer func() { sys = native() }()
 	monitors := availableMonitors()
 	if len(monitors) == 0 {
-		fmt.Println("no display")
-		return nil
+		t.Skip("no display")
 	}
 	if !primaryMonitor().Equal(monitors[0]) {
-		failf("the first display is not the main one: %v", monitors)
+		t.Errorf("the first display is not the main one: %v", monitors)
 	}
 	for _, m := range monitors {
 		size, scale := m.Size(), m.ScaleFactor()
 		if size.Width == 0 || size.Height == 0 || scale < 1 {
-			failf("size %v, scale %v", size, scale)
+			t.Errorf("size %v, scale %v", size, scale)
 		}
 		if _, ok := sys.DisplayUUID(m.id); !ok {
-			failf("no UUID")
+			t.Error("no UUID")
 		}
 		at := sys.DisplayBounds(m.id).Origin
 		if found, ok := monitorFromPoint(at.X, at.Y); !ok || !found.Equal(m) {
-			failf("monitorFromPoint(%v) is %v, %v", at, found, ok)
+			t.Errorf("monitorFromPoint(%v) is %v, %v", at, found, ok)
 		}
 		modes := m.VideoModes()
 		if len(modes) == 0 {
-			failf("no video modes")
+			t.Error("no video modes")
 		}
 		for i := range modes {
 			mode := modes[i].Inner().(*VideoMode)
 			if mode.size.Width == 0 || mode.bitDepth == 0 || mode.refreshRate == 0 {
-				failf("video mode %v", mode)
+				t.Errorf("video mode %v", mode)
 			}
 			modes[i].Close()
 		}
-		fmt.Printf("scale %v, %d video modes\n", scale, len(modes))
+		t.Logf("scale %v, %d video modes", scale, len(modes))
 	}
-	return err
 }
 
 func TestNativeValues(t *testing.T) {

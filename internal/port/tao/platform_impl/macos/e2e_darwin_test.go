@@ -21,7 +21,7 @@ import (
 )
 
 // The tests in this file show windows, so they run on CI only, in a child process whose
-// main thread runs the loop of AppKit. The child monitors shows nothing and has no loop.
+// main thread runs the loop of AppKit.
 
 const (
 	childVariable = "GOURI_TAO_MACOS_CHILD"
@@ -38,13 +38,6 @@ func TestMain(m *testing.M) {
 	children := map[string]func() error{"window": windowChild, "scenarios": scenariosChild}
 	if child, ok := children[os.Getenv(childVariable)]; ok {
 		runApplication(child)
-	}
-	if os.Getenv(childVariable) == "monitors" {
-		if err := monitorsChild(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
