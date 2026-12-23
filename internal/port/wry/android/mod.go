@@ -352,8 +352,15 @@ func (p *MainPipe) DispatchContext(f func(Context)) {
 	var once sync.Once
 	run := func(c Context) { once.Do(func() { f(c) }) }
 	fail := func() { run(Context{}) }
-	id, _ := p.first()
-	m := message{kind: jni, id: id, run: run, failed: fail}
+	p.mu.Lock()
+	id, ok := p.firstLocked()
+	if !ok {
+		p.mu.Unlock()
+		fail()
+		return
+	}
+	m := message{kind: jni, id: id, run: run, failed: fail, plugin: p.proxies[id].lifetime}
+	p.mu.Unlock()
 	if p.host.OnUI() {
 		if err := p.host.WithEnv(func(e Env) error { _, err := p.handle(e, m); return err }); err != nil {
 			fail()

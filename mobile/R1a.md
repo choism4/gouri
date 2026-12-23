@@ -15,7 +15,13 @@ still separate. No new native functions are required.
 
 Registration can synchronously wait for its callback. To avoid deadlock,
 UI-thread dispatch enters a nested local frame immediately. Workers use
-the normal queue. Admission failure, frame failure and shutdown complete
+the normal queue. Their plugin calls keep the logical activity across
+configuration changes, including before a first view exists. A replacement
+wakes them after registration and any rebuild. At most eight such calls
+can wait per logical activity. An inline call can borrow the incoming
+activity without the outgoing view while a rebuild is pending. A final
+destroy invalidates the lifetime even when an ID is reused.
+Admission failure, frame failure and shutdown complete
 the callback once with nil arguments, outside the pipe lock.
 
 For IPC the native AndroidX listener supplies the main-frame bit and

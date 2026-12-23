@@ -64,7 +64,10 @@ type binding struct {
 	done chan struct{}
 }
 
+// A logical activity survives configuration changes, never a final destroy.
+type activityLifetime struct{ queued int }
 type proxy struct {
+	lifetime                   *activityLifetime
 	rotating, rebuilding       bool
 	pending                    *InnerWebView
 	installed                  string
@@ -117,7 +120,7 @@ func (p *MainPipe) register(e Env, id ActivityID, a, m Ref) (*proxy, error) {
 		e.DeleteGlobal(activity)
 		return nil, err
 	}
-	next := &proxy{activity: activity, manager: manager}
+	next := &proxy{lifetime: new(activityLifetime), activity: activity, manager: manager}
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
@@ -128,9 +131,10 @@ func (p *MainPipe) register(e Env, id ActivityID, a, m Ref) (*proxy, error) {
 	old := p.proxies[id]
 	if old != nil {
 		if !old.retiring {
+			next.lifetime = old.lifetime
 			next.webview, next.view, next.pending = old.webview, old.view, old.pending
 			// Rebuild joins the FIFO. Only this view waits for it.
-			if next.view != nil || next.pending != nil {
+			if next.view != nil || next.pending != nil || next.lifetime.queued > 0 {
 				var err error
 				if next.view != nil && !next.view.closed {
 					next.rebuilding = true
@@ -204,6 +208,9 @@ func (p *MainPipe) activityForManager(e Env, m Ref) (ActivityID, *proxy, error) 
 func (p *MainPipe) first() (ActivityID, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.firstLocked()
+}
+func (p *MainPipe) firstLocked() (ActivityID, bool) {
 	var first ActivityID
 	ok := false
 	for id := range p.proxies {
@@ -241,6 +248,9 @@ func (p *MainPipe) enqueueLocked(m message) error {
 		return err
 	}
 	p.queue = append(p.queue, m)
+	if m.plugin != nil {
+		m.plugin.queued++
+	}
 	if m.charged() {
 		m.view.unfinished++
 	}
@@ -271,6 +281,9 @@ func (m message) waits(r *proxy) bool {
 	if r == nil || r.retiring || (!r.rotating && !r.rebuilding) || m.kind == destroy || m.kind == remove {
 		return false
 	}
+	if m.plugin != nil {
+		return m.plugin == r.lifetime
+	}
 	// General dispatch has no view. Rebuild and receiver-specific
 	// callbacks already identify a physical activity.
 	if m.owner != nil || m.view == nil {
@@ -291,6 +304,14 @@ func (p *MainPipe) admit(m message, timeout <-chan time.Time) error {
 		r := p.proxies[m.id]
 		if m.owner != nil && (r != m.owner || r.rotating || r.retiring) {
 			return ErrGone
+		}
+		if m.plugin != nil {
+			if r == nil || r.lifetime != m.plugin || r.retiring {
+				return ErrGone
+			}
+			if m.plugin.queued >= 8 {
+				return ErrQueueFull
+			}
 		}
 		if m.kind == remove {
 			if m.view.closed || r == nil || (r.view != m.view && r.pending != m.view) {
@@ -342,6 +363,9 @@ func (p *MainPipe) take() (message, bool) {
 			continue
 		}
 		p.queue = slices.Delete(p.queue, i, i+1)
+		if m.plugin != nil {
+			m.plugin.queued--
+		}
 		if !m.lifecycle() && !m.parked {
 			p.normal--
 			p.notifyLocked()
@@ -438,6 +462,22 @@ func (p *MainPipe) handle(e Env, m message) (Value, error) {
 			}
 		}
 		return Value{}, nil
+	}
+	// Inline UI registration cannot wait for rebuild. The incoming
+	// activity is usable before its new view, but the outgoing one is not.
+	if m.plugin != nil {
+		if r == nil || r.lifetime != m.plugin || r.rotating || r.retiring {
+			p.mu.Unlock()
+			return Value{}, ErrGone
+		}
+		if r.rebuilding || r.instance == nil {
+			a, err := e.Local(r.activity)
+			p.mu.Unlock()
+			if err == nil {
+				m.run(Context{Env: e, Activity: a})
+			}
+			return Value{}, err
+		}
 	}
 	// General dispatch is process work. Keep it eligible without
 	// exposing a stale context during a gap or a terminal teardown.
@@ -738,6 +778,7 @@ const (
 )
 
 type message struct {
+	plugin   *activityLifetime
 	parked   bool
 	after    func()
 	kind     string

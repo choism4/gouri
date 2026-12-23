@@ -578,3 +578,49 @@ func TestRegistrationDispatch(t *testing.T) {
 		t.Fatal("registration lost on shutdown", calls)
 	}
 }
+
+func TestPluginContextAcrossRotation(t *testing.T) {
+	for _, withView := range []bool{false, true} {
+		f, p := newFake(t)
+		if withView {
+			f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+		} else {
+			must(t, p.AndroidSetup(f, 101))
+		}
+		var calls []Context
+		run := func(c Context) { calls = append(calls, c) }
+		worker := func() { f.ui = false; p.DispatchContext(run); f.ui = true }
+		worker()
+		must(t, p.Destroy(1, "", true))
+		worker()
+		must(t, p.Recv())
+		if len(calls) != 0 {
+			t.Fatal("lost registration during rotation", calls)
+		}
+		must(t, p.AndroidSetup(f, 201))
+		if !p.awake {
+			t.Fatal("replacement did not wake waiting plugin")
+		}
+		p.DispatchContext(run)
+		if len(calls) != 1 || calls[0].Activity != 201 || calls[0].WebView != 0 {
+			t.Fatal("inline registration got old view", calls)
+		}
+		must(t, p.Recv())
+		if len(calls) != 3 {
+			t.Fatal(calls)
+		}
+		for _, c := range calls[1:] {
+			if c.Activity != 201 || (c.WebView != 0) != withView {
+				t.Fatal(calls)
+			}
+		}
+		worker()
+		must(t, p.Destroy(1, "", false))
+		must(t, p.AndroidSetup(f, 301))
+		must(t, p.Recv())
+		if len(calls) != 4 || calls[3] != (Context{}) {
+			t.Fatal("recycled activity reached an old call", calls)
+		}
+		p.Shutdown(f)
+	}
+}
