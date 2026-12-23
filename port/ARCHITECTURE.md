@@ -302,6 +302,18 @@ Use pointer identity when checking if a webview is still registered after label 
 
 Judge a request by the committed address of the sending webview. A started navigation
 does not change that address. Refuse a direct request missing Origin or the invoke key.
+The runtime supplies CommittedSender in the native request extensions. A known subframe
+cannot invoke commands. WebKitGTK can report an unknown frame only when the invoke-key
+script was installed for the top frame alone. Its scheme handler uses the browser Origin
+for policy. Its message handler requires the transport origin to match the document
+committed at delivery. IsCurrent checks the captured generation at dispatch and reply.
+It returns false from commit until the new top-frame injection is ready.
+
+WebKitGTK cannot distinguish a previous document's message first delivered after a new
+document at the same origin commits and completes injection. That message can acquire
+the new document's generation and address. A message already associated with the old
+generation loses its reply when that generation ends. Native adapters must also check
+the generation when running work queued for the UI thread.
 
 App owns the main-thread Runtime. AppHandle.RuntimeType supplies the associated constructors
 of R and AppHandle.RuntimeHandle supplies the cross-thread operations described above.

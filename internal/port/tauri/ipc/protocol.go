@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/http"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
 )
@@ -44,15 +45,11 @@ type ProtocolBody struct {
 	Data []byte
 }
 
-// CommittedSender is a native request extension. The runtime takes this
-// snapshot from the sending frame at delivery, never from a navigation
-// proposal, URI, header or script. Only the main frame can issue commands.
-type CommittedSender struct {
-	Label     string
-	URL       string
-	MainFrame bool
-}
+// CommittedSender comes only from a native request extension.
+type CommittedSender = rt.CommittedSender
+
 type InvokeRequest struct {
+	schemeRequest   bool
 	Sender          CommittedSender `json:"-"`
 	Command         string
 	Callback, Error uint32
@@ -88,6 +85,7 @@ type Protocol struct {
 	Authority    *RuntimeAuthority
 	InvokeKey    string
 	Debug, Apple bool
+	WebKitGTK    bool
 	Isolation    *[32]byte
 }
 
@@ -120,6 +118,7 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 				fail(http.StatusInternalServerError, err.Error())
 				return
 			}
+			req.schemeRequest = true
 			req.Sender, _ = http.GetExtension[CommittedSender](r.Extensions)
 			p.onMessage(view, req, func(reply ProtocolReply) {
 				status, kind := responseOK, jsonType
@@ -163,7 +162,13 @@ func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(P
 		return
 	}
 	var once sync.Once
-	view.Dispatch(authorized, func(reply ProtocolReply) { once.Do(func() { respond(reply) }) })
+	view.Dispatch(authorized, func(reply ProtocolReply) {
+		once.Do(func() {
+			if req.DocumentCurrent() {
+				respond(reply)
+			}
+		})
+	})
 }
 
 // AuthorizedInvoke binds the checked command and ACL to this exact view.
@@ -175,19 +180,64 @@ type AuthorizedInvoke struct {
 }
 
 func (a AuthorizedInvoke) For(view ProtocolView) (InvokeRequest, []acl.ResolvedCommand, bool) {
-	if a.view == nil || a.view != view || !view.IsRegistered() {
+	if a.view == nil || a.view != view || !view.IsRegistered() || !a.req.DocumentCurrent() {
 		return InvokeRequest{}, nil, false
 	}
 	return a.req, a.entries, true
 }
 
+func hasSenderOrigin(u *url.URL) bool {
+	return u != nil && u.HasHost() && !u.CannotBeABase()
+}
 func sameSenderOrigin(a, b *url.URL) bool {
-	if a == nil || b == nil || !a.HasHost() || !b.HasHost() || a.CannotBeABase() || b.CannotBeABase() {
+	if !hasSenderOrigin(a) || !hasSenderOrigin(b) {
 		return false
 	}
 	ap, explicitA := a.Port()
 	bp, explicitB := b.Port()
 	return a.Scheme() == b.Scheme() && a.HostStr() == b.HostStr() && ap == bp && explicitA == explicitB
+}
+
+// DocumentCurrent checks the captured generation, including the interval
+// between a new commit and the installation of the invoke-key script.
+func (r InvokeRequest) DocumentCurrent() bool {
+	if current := r.Sender.IsCurrent; current != nil {
+		return current()
+	}
+	return !r.Sender.FrameUnknown
+}
+
+// On WebKitGTK, script messages identify the committed document, while
+// scheme requests carry a browser Origin. A known subframe never enters
+// this fallback. The native adapter also attests top-frame key injection.
+func (p Protocol) senderURL(req InvokeRequest) *url.URL {
+	s := req.Sender
+	if s.FrameUnknown {
+		if !p.WebKitGTK || s.MainFrame || !s.TopFrameOnly || s.IsCurrent == nil {
+			return nil
+		}
+		if req.schemeRequest {
+			// parseInvokeRequest requires Origin. The scheme route asks
+			// policy about that origin, never a path from the view.
+			if !hasSenderOrigin(req.URL) {
+				return nil
+			}
+			if s.URL != "" {
+				u, err := url.Parse(s.URL)
+				if err != nil || !sameSenderOrigin(u, req.URL) {
+					return nil
+				}
+			}
+			return req.URL
+		}
+	} else if !s.MainFrame {
+		return nil
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil || !sameSenderOrigin(u, req.URL) {
+		return nil
+	}
+	return u
 }
 
 // Authorize is shared by direct invocation, postMessage and the IPC scheme.
@@ -199,9 +249,11 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 	}
 	label := view.Label()
 	denied := "Command " + req.Command + " not allowed by ACL"
-	sender := req.Sender
-	u, err := url.Parse(sender.URL)
-	if !sender.MainFrame || sender.Label != label || err != nil || !sameSenderOrigin(u, req.URL) {
+	if !req.DocumentCurrent() {
+		return AuthorizedInvoke{}, ""
+	}
+	u := p.senderURL(req)
+	if req.Sender.Label != label || u == nil {
 		return AuthorizedInvoke{}, denied
 	}
 	req.URL = u
@@ -447,7 +499,7 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 	req.Sender, _ = http.GetExtension[CommittedSender](r.Extensions)
 	p.onMessage(view, req, func(reply ProtocolReply) {
 		// A delayed response must not reach a replacement with the same label.
-		if !view.IsRegistered() {
+		if !view.IsRegistered() || !req.DocumentCurrent() {
 			return
 		}
 		data := reply.Body.Data
