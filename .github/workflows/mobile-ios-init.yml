@@ -5,6 +5,7 @@ on:
     paths:
       - 'internal/port/tauricli/mobile/ios/**'
       - '.github/workflows/mobile-ios-init.yml'
+      - 'mobile/native_ios.m'
   workflow_dispatch:
 
 permissions:
@@ -35,125 +36,183 @@ jobs:
           package ios
 
           import (
-          	"os"
-          	"os/exec"
-          	"path/filepath"
-          	"strings"
-          	"testing"
+            "os"
+            "os/exec"
+            "path/filepath"
+            "strings"
+            "testing"
 
-          	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
-          	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
+            "github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+            cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
           )
 
-          type realRunner struct{}
+          type xcodegenRunner struct{}
 
-          func (realRunner) Run(cmd cmutil.Command) (cmutil.CommandOutput, error) {
-          	c := exec.Command(cmd.Program, cmd.Args...)
-          	if cmd.Dir != "" {
-          		c.Dir = cmd.Dir
-          	}
-          	if cmd.InheritStdio {
-          		c.Stdout = os.Stdout
-          		c.Stderr = os.Stderr
-          	}
-          	err := c.Run()
-          	return cmutil.CheckExitCode(cmd, cmutil.CommandOutput{}, err)
+          func (xcodegenRunner) Run(cmd cmutil.Command) (cmutil.CommandOutput, error) {
+            if cmd.Program != "xcodegen" {
+              return (&fakeRunner{}).Run(cmd)
+            }
+            c := exec.Command(cmd.Program, cmd.Args...)
+            if cmd.Dir != "" {
+              c.Dir = cmd.Dir
+            }
+            if cmd.InheritStdio {
+              c.Stdout = os.Stdout
+              c.Stderr = os.Stderr
+            }
+            err := c.Run()
+            return cmutil.CheckExitCode(cmd, cmutil.CommandOutput{}, err)
           }
 
           func TestCIGenerateForDualSDK(t *testing.T) {
-          	root := os.Getenv("IOS_INIT_CI_ROOT")
-          	if root == "" {
-          		t.Skip("IOS_INIT_CI_ROOT unset")
-          	}
-          	// Fresh Go module with real source and intentionally absent go.sum.
-          	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/iosinitci\n\ngo 1.26\n"), 0o644); err != nil {
-          		t.Fatal(err)
-          	}
-          	if err := os.WriteFile(filepath.Join(root, "app.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
-          		t.Fatal(err)
-          	}
-          	stubSrc := filepath.Join(root, "stub_start_app.c")
-          	if err := os.WriteFile(stubSrc, []byte("#include \"libapp.h\"\nvoid start_app(void) {}\n"), 0o644); err != nil {
-          		t.Fatal(err)
-          	}
-          	// Stub script writes distinct archive + generated header per PLATFORM_NAME/arch/CONFIGURATION.
-          	scriptPath := filepath.Join(root, "build_stub.sh")
-          	script := "#!/bin/sh\nset -eu\n" +
-          		"for arch in ${ARCHS:?}; do\n" +
-          		"  outdir=\"${SRCROOT}/Externals/${PLATFORM_NAME}/${arch}/${CONFIGURATION}\"\n" +
-          		"  mkdir -p \"${outdir}\"\n" +
-          		"  cat > \"${outdir}/libapp.h\" <<HDR\n" +
-          		"#pragma once\n" +
-          		"/* platform=${PLATFORM_NAME} arch=${arch} config=${CONFIGURATION} */\n" +
-          		"#ifdef __cplusplus\nextern \"C\" {\n#endif\n" +
-          		"void start_app(void);\n" +
-          		"#ifdef __cplusplus\n}\n#endif\n" +
-          		"HDR\n" +
-          		"  xcrun --sdk \"${PLATFORM_NAME}\" clang -arch \"${arch}\" -I\"${outdir}\" -DPLATFORM_TAG=\\\"${PLATFORM_NAME}\\\" -c \"" + stubSrc + "\" -o \"${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/stub_${PLATFORM_NAME}_${arch}.o\"\n" +
-          		"  rm -f \"${outdir}/libapp.a\"\n" +
-          		"  ar rcs \"${outdir}/libapp.a\" \"${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/stub_${PLATFORM_NAME}_${arch}.o\"\n" +
-          		"done\n"
-          	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
-          		t.Fatal(err)
-          	}
-          	stylized := "Demo App"
-          	a, err := app.FromRaw(root, app.Raw{
-          		Name:         "demo-app",
-          		StylizedName: &stylized,
-          		Identifier:   "com.example.demo-app",
-          	})
-          	if err != nil {
-          		t.Fatal(err)
-          	}
-          	ver := "1.0.0"
-          	if err := Init(InitCommandOptions{
-          		App:                a,
-          		TauriConfig:        TauriConfig{Version: &ver},
-          		TauriDir:           root,
-          		Runner:             realRunner{},
-          		Wrapper:            cmutil.DefaultTextWrapper(),
-          		GOOS:               "darwin",
-          		GOARCH:             "arm64",
-          		DeviceCtlAvailable: true,
-          		CI:                 true,
-          		SkipTargetsInstall: true,
-          		BuildPhaseMode:     BuildPhaseGoCArchive,
-          		Binary:             scriptPath,
-          		BuildArgs:          []string{"--"},
-          	}); err != nil {
-          		t.Fatal(err)
-          	}
-          	genDir := filepath.Join(root, "gen", "apple")
-          	// Verify main.mm consumes generated libapp.h (not bindings/bindings.h).
-          	mainMM, err := os.ReadFile(filepath.Join(genDir, "Sources", "demo-app", "main.mm"))
-          	if err != nil {
-          		t.Fatal(err)
-          	}
-          	if !strings.Contains(string(mainMM), `#include "libapp.h"`) || strings.Contains(string(mainMM), "bindings.h") {
-          		t.Fatalf("unexpected main.mm:\n%s", string(mainMM))
-          	}
-          	// Verify both input lists exist and every entry resolves to a real file.
-          	for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
-          		listPath := filepath.Join(genDir, "Externals", sdk, "go-sources.xcfilelist")
-          		raw, err := os.ReadFile(listPath)
-          		if err != nil {
-          			t.Fatalf("missing %s: %v", listPath, err)
-          		}
-          		entries := strings.Split(strings.TrimSpace(string(raw)), "\n")
-          		if len(entries) == 0 {
-          			t.Fatalf("empty input list %s", listPath)
-          		}
-          		for _, e := range entries {
-          			resolved := filepath.Join(genDir, filepath.FromSlash(strings.TrimPrefix(e, "$(SRCROOT)/")))
-          			if _, err := os.Stat(resolved); err != nil {
-          				t.Fatalf("%s entry %q does not resolve (%s): %v", listPath, e, resolved, err)
-          			}
-          		}
-          	}
+            root := os.Getenv("IOS_INIT_CI_ROOT")
+            if root == "" {
+              t.Skip("IOS_INIT_CI_ROOT unset")
+            }
+            // Fresh Go module with real source and intentionally absent go.sum.
+            if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/iosinitci\n\ngo 1.26\n"), 0o644); err != nil {
+              t.Fatal(err)
+            }
+            if err := os.WriteFile(filepath.Join(root, "app.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
+              t.Fatal(err)
+            }
+            // Compile the real non-ARC Objective-C boundary into the archive.
+            boundary, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "mobile", "native_ios.m"))
+            if err != nil {
+              t.Fatal(err)
+            }
+            stubSrc := filepath.Join(root, "stub_start_app.m")
+            stub := `
+          #include "libapp.h"
+          void log_stdout(void) {}
+          void start_app(void) {
+              gouri_log_stdout();
+              if (gouri_main_thread() && gouri_default_mode() && gouri_common_modes()) {
+                  (void)gouri_string_init(gouri_string_alloc(), "probe");
+              }
+          }
+          `
+            if err := os.WriteFile(stubSrc, append(boundary, []byte(stub)...), 0o644); err != nil {
+              t.Fatal(err)
+            }
+            // Stub script writes distinct archive + generated header per PLATFORM_NAME/arch/CONFIGURATION.
+            scriptPath := filepath.Join(root, "build_stub.sh")
+            script := "#!/bin/sh\nset -eu\n" +
+              "for arch in ${ARCHS:?}; do\n" +
+              "  outdir=\"${SRCROOT}/Externals/${PLATFORM_NAME}/${arch}/${CONFIGURATION}\"\n" +
+              "  mkdir -p \"${outdir}\"\n" +
+              "  cat > \"${outdir}/libapp.h\" <<HDR\n" +
+              "#pragma once\n" +
+              "/* platform=${PLATFORM_NAME} arch=${arch} config=${CONFIGURATION} */\n" +
+              "#ifdef __cplusplus\nextern \"C\" {\n#endif\n" +
+              "void start_app(void);\n" +
+              "#ifdef __cplusplus\n}\n#endif\n" +
+              "HDR\n" +
+              "  target=${arch}-apple-ios15.0\n" +
+              "  if [ \"$PLATFORM_NAME\" = iphonesimulator ]; then target=$target-simulator; fi\n" +
+              "  xcrun --sdk \"$PLATFORM_NAME\" clang -target \"$target\" -isysroot \"$SDKROOT\" -fno-objc-arc -I\"$outdir\" -c \"" + stubSrc + "\" -o \"${TARGET_TEMP_DIR}/boundary.o\"\n" +
+              "  rm -f \"${outdir}/libapp.a\"\n" +
+              "  ar rcs \"${outdir}/libapp.a\" \"${TARGET_TEMP_DIR}/boundary.o\"\n" +
+              "done\n"
+            if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
+              t.Fatal(err)
+            }
+            stylized := "Demo App"
+            a, err := app.FromRaw(root, app.Raw{
+              Name:         "demo-app",
+              StylizedName: &stylized,
+              Identifier:   "com.example.demo-app",
+            })
+            if err != nil {
+              t.Fatal(err)
+            }
+            ver := "1.0.0"
+            if err := Init(InitCommandOptions{
+              App:                a,
+              TauriConfig:        TauriConfig{Version: &ver},
+              TauriDir:           root,
+              Runner:             xcodegenRunner{},
+              Wrapper:            cmutil.DefaultTextWrapper(),
+              GOOS:               "darwin",
+              GOARCH:             "arm64",
+              DeviceCtlAvailable: true,
+              CI:                 true,
+              SkipTargetsInstall: true,
+              BuildPhaseMode:     BuildPhaseGoCArchive,
+              Binary:             scriptPath,
+              BuildArgs:          []string{"--"},
+            }); err != nil {
+              t.Fatal(err)
+            }
+            genDir := filepath.Join(root, "gen", "apple")
+            pbx, err := os.ReadFile(filepath.Join(genDir, "demo-app.xcodeproj", "project.pbxproj"))
+            if err != nil {
+              t.Fatal(err)
+            }
+            for _, marker := range []string{"go-sources.xcfilelist", "go-outputs-$(ARCHS).xcfilelist"} {
+              if !strings.Contains(string(pbx), marker) {
+                t.Fatalf("XcodeGen omitted %s", marker)
+              }
+            }
+            // Verify main.mm consumes generated libapp.h (not bindings/bindings.h).
+            mainMM, err := os.ReadFile(filepath.Join(genDir, "Sources", "demo-app", "main.mm"))
+            if err != nil {
+              t.Fatal(err)
+            }
+            if !strings.Contains(string(mainMM), `#include "libapp.h"`) || strings.Contains(string(mainMM), "bindings.h") {
+              t.Fatalf("unexpected main.mm:\n%s", string(mainMM))
+            }
+            // Verify both input lists exist and every entry resolves to a real file.
+            for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+              listPath := filepath.Join(genDir, "Externals", sdk, "go-sources.xcfilelist")
+              raw, err := os.ReadFile(listPath)
+              if err != nil {
+                t.Fatalf("missing %s: %v", listPath, err)
+              }
+              entries := strings.Split(strings.TrimSpace(string(raw)), "\n")
+              if len(entries) == 0 {
+                t.Fatalf("empty input list %s", listPath)
+              }
+              for _, e := range entries {
+                resolved := filepath.Join(genDir, filepath.FromSlash(strings.TrimPrefix(e, "$(SRCROOT)/")))
+                if _, err := os.Stat(resolved); err != nil {
+                  t.Fatalf("%s entry %q does not resolve (%s): %v", listPath, e, resolved, err)
+                }
+              }
+            }
           }
           EOF
           trap 'rm -f internal/port/tauricli/mobile/ios/ci_gen_tmp_test.go; rm -rf "$WORK"' EXIT
           IOS_INIT_CI_ROOT="$WORK" CGO_ENABLED=0 go test -v -run TestCIGenerateForDualSDK ./internal/port/tauricli/mobile/ios
+          check_archive() {
+            local archive="$1" header="$2" platform="$3"
+            test -s "$archive"
+            test -s "$header"
+            local obj="$WORK/$platform.o"
+            ar -p "$archive" boundary.o > "$obj"
+            test -s "$obj"
+            # Read the arm64 MH_OBJECT load commands directly. Both SDKs use
+            # the same CPU, so checking only the architecture is insufficient.
+            python3 - "$obj" "$platform" <<'PYTHON'
+          import pathlib, struct, sys
+          data = pathlib.Path(sys.argv[1]).read_bytes()
+          magic, cpu, _, kind, count, size, _, _ = struct.unpack_from("<8I", data)
+          if (magic, cpu, kind) != (0xfeedfacf, 0x0100000c, 1) or size > len(data) - 32:
+              sys.exit("expected an arm64 Mach-O object")
+          pos, platforms = 32, []
+          for _ in range(count):
+              cmd, length = struct.unpack_from("<II", data, pos)
+              if length < 8 or pos + length > 32 + size:
+                  sys.exit("invalid Mach-O load command")
+              if cmd == 0x32:  # LC_BUILD_VERSION
+                  if length < 24:
+                      sys.exit("short LC_BUILD_VERSION")
+                  platforms.append(struct.unpack_from("<I", data, pos + 8)[0])
+              pos += length
+          if pos != 32 + size or platforms != [{"IOS": 2, "IOSSIMULATOR": 7}[sys.argv[2]]]:
+              sys.exit(f"expected {sys.argv[2]}, found platforms {platforms}")
+          PYTHON
+          }
           PROJ="$WORK/gen/apple/demo-app.xcodeproj"
           xcodebuild \
             -project "$PROJ" \
@@ -166,7 +225,7 @@ jobs:
             build
           SIM_LIB="$WORK/gen/apple/Externals/iphonesimulator/arm64/debug/libapp.a"
           SIM_HDR="$WORK/gen/apple/Externals/iphonesimulator/arm64/debug/libapp.h"
-          test -f "$SIM_LIB" && test -f "$SIM_HDR"
+          check_archive "$SIM_LIB" "$SIM_HDR" IOSSIMULATOR
           SIM_LIB_SHA="$(shasum -a 256 "$SIM_LIB" | awk '{print $1}')"
           SIM_HDR_SHA="$(shasum -a 256 "$SIM_HDR" | awk '{print $1}')"
           xcodebuild \
@@ -180,13 +239,17 @@ jobs:
             build
           DEV_LIB="$WORK/gen/apple/Externals/iphoneos/arm64/debug/libapp.a"
           DEV_HDR="$WORK/gen/apple/Externals/iphoneos/arm64/debug/libapp.h"
-          test -f "$DEV_LIB" && test -f "$DEV_HDR"
+          check_archive "$DEV_LIB" "$DEV_HDR" IOS
           # Ensure device build did not overwrite or alter the simulator archive or header.
+          test -s "$SIM_LIB"
+          test -s "$SIM_HDR"
           test "$(shasum -a 256 "$SIM_LIB" | awk '{print $1}')" = "$SIM_LIB_SHA"
           test "$(shasum -a 256 "$SIM_HDR" | awk '{print $1}')" = "$SIM_HDR_SHA"
           # Ensure the two SDKs produced distinct archives and headers in the same tree.
-          ! cmp -s "$SIM_LIB" "$DEV_LIB"
-          ! cmp -s "$SIM_HDR" "$DEV_HDR"
+          DEV_LIB_SHA="$(shasum -a 256 "$DEV_LIB" | awk '{print $1}')"
+          DEV_HDR_SHA="$(shasum -a 256 "$DEV_HDR" | awk '{print $1}')"
+          test "$SIM_LIB_SHA" != "$DEV_LIB_SHA"
+          test "$SIM_HDR_SHA" != "$DEV_HDR_SHA"
           grep -q "platform=iphonesimulator arch=arm64" "$SIM_HDR"
           grep -q "platform=iphoneos arch=arm64" "$DEV_HDR"
-          echo "Dual-SDK coexistence verified: sim=$SIM_LIB_SHA dev=$(shasum -a 256 "$DEV_LIB" | awk '{print $1}')"
+          echo "Dual-SDK coexistence verified: sim=$SIM_LIB_SHA dev=$DEV_LIB_SHA"

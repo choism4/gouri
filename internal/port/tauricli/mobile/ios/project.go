@@ -4,43 +4,18 @@
 //
 // Translated from tauri-cli 2.12.6, src/mobile/ios/project.rs.
 //
-// Go build-phase replacement contract (mobile/I1.md:8-19 sentence-by-sentence mapping):
-//   - "The CLI template owner (C3 for iOS in the current plan, shared generator work with C2)
-//      must link the platform-specific Go c-archive, its generated header, UIKit, Foundation,
-//      CoreFoundation and the Objective-C runtime."
-//     -> Fulfilled in ApplyGoBuildContractFor (LIBRARY_SEARCH_PATHS + HEADER_SEARCH_PATHS
-//        per SDK and arch for libapp.a and libapp.h, plus Go build phase outputFiles)
-//        and project.yml dependencies / Xcode default Apple system frameworks.
-//   - "The example also links WebKit and Security."
-//     -> Fulfilled in templates/mobile/ios/project.yml lines 102 and 105
-//        (Security.framework and WebKit.framework).
-//   - "Keep simulator and device archives separate even for the same CPU."
-//     -> Fulfilled in ApplyGoBuildContractFor: Externals/iphoneos/<arch>/$(CONFIGURATION)
-//        and Externals/iphonesimulator/<arch>/$(CONFIGURATION) are distinct directories
-//        even when <arch> is arm64 on both SDKs; x86_64 is never emitted for iphoneos.
-//   - "The generated package main contains start_ios.go and native_ios.m, compiled without ARC."
-//     -> Owned by C5/C2 Go entry package generation (mobile/start_ios.go and
-//        mobile/native_ios.m are the reference implementation; C3 generates the Xcode
-//        host project and invokes the Go build command).
-//   - "Their private gouri_* symbols implement typed Foundation, NSString and UIKit calls
-//      inside the archive. Do not compile the Objective-C file again in Xcode."
-//     -> Fulfilled by Sources/{{app.name}}/main.mm importing only generated "libapp.h"
-//        (not native_ios.m) and Externals excludes: ["**/*.a", "**/*.h", "**/*.xcfilelist"]
-//        so nothing inside Externals is compiled or bundled by Xcode.
-//   - "Swift main.swift or CLI main.mm: Exactly one native main. Import the generated header
-//      and call start_app() on the original thread."
-//     -> Fulfilled in Generate (BuildPhaseGoCArchive): writes Sources/<app>/main.mm with
-//        `#include "libapp.h"` and `start_app();` on the process entry thread.
-//   - Upstream comparison mode (BuildPhaseUpstreamRust) keeps every byte of
-//     templates/mobile/ios/project.yml and main.mm verbatim from tauri-cli 2.12.6.
+// The Go host implements mobile/I1.md:8–19. Generate writes one main.mm
+// that calls start_app on the entry thread through libapp.h. The build
+// phase links libapp.a with UIKit, Foundation, CoreFoundation, libobjc,
+// WebKit and Security. The SDK and architecture select the archive directory.
+// The Go entry package owns start_ios.go and the non-ARC native_ios.m
+// boundary. Xcode must not compile that source again.
 //
-// Script sandbox contract:
-//   - WriteGoBuildInputs writes Externals/iphoneos/go-sources.xcfilelist and
-//     Externals/iphonesimulator/go-sources.xcfilelist during Init and before every
-//     build (via PrepareGoBuild), listing real Go sources, go.mod (when present),
-//     and go.sum (only when present).
-//   - Go build phase sets writable cache directories inside ${TARGET_TEMP_DIR}/go-cache
-//     (GOCACHE, GOMODCACHE, GOPATH) so the Xcode script sandbox allows writes.
+// Init writes input manifests. Call PrepareGoBuild before planning later
+// Xcode builds to pick up added or removed files. The script assigns the
+// Go caches beneath TARGET_TEMP_DIR. C5 owns the Go build command.
+//
+// Upstream comparison mode keeps the published Rust templates unchanged.
 //
 // Explicitly retired (Rust-only):
 //   - Target::install() / rustup target add when SkipTargetsInstall is false.
@@ -73,8 +48,8 @@ import (
 type BuildPhaseMode int
 
 const (
-	// BuildPhaseGoCArchive replaces only the `Build Rust Code` preBuildScript
-	// entry with the Go c-archive `Build Go Code` entry.
+	// BuildPhaseGoCArchive generates the Go build phase, target settings,
+	// file lists and native entry point.
 	BuildPhaseGoCArchive BuildPhaseMode = iota
 	// BuildPhaseUpstreamRust keeps the upstream `Build Rust Code` entry verbatim
 	// (used for byte-for-byte parity comparison against published cargo-tauri).
@@ -116,93 +91,115 @@ int main(int argc, char * argv[]) {
 }
 `
 
-// GoCArchiveBuildPhaseBlock is the default Go build phase replacement (both
-// arm64 simulator/device and x86_64 simulator). Prefer ApplyGoBuildContractFor
-// when active SDK, host archs, and existing input files are known.
-const GoCArchiveBuildPhaseBlock = `      - script: |
-          GOCACHE="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/build" GOMODCACHE="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/mod" GOPATH="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/gopath" {{ shell-escape tauri-binary }} {{ tauri-binary-args-str }} -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
-        name: Build Go Code
-        basedOnDependencyAnalysis: false
-        inputFileLists:
-          - $(SRCROOT)/Externals/${PLATFORM_NAME}/go-sources.xcfilelist
-        outputFiles:
-          - $(SRCROOT)/Externals/iphonesimulator/x86_64/${CONFIGURATION}/{{ lib-output-file-name }}
-          - $(SRCROOT)/Externals/iphonesimulator/x86_64/${CONFIGURATION}/libapp.h
-          - $(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/{{ lib-output-file-name }}
-          - $(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/libapp.h`
-
 // DefaultGoBinary is the default command name written into the Go build phase.
 const DefaultGoBinary = "gouri"
 
 // DefaultGoBuildArgs are the default arguments written into the Go build phase.
 var DefaultGoBuildArgs = []string{"ios", "xcode-script"}
 
-// ApplyGoBuildContractFor updates project.yml for Go c-archive builds per mobile/I1.md:
-//   - separates iphoneos and iphonesimulator archives and generated headers even on the same CPU (arm64)
-//   - never emits iphoneos with x86_64
-//   - when activeSDK is "iphoneos" or "iphonesimulator", declares outputs only for that SDK and activeArchs
-//   - when activeSDK is "", uses ${PLATFORM_NAME} for arm64 and scopes x86_64 strictly to iphonesimulator
-//   - declares writable Go cache directories under ${TARGET_TEMP_DIR}/go-cache
-//   - declares inputFiles only for existing entries passed in inputFiles
-//
-// Upstream comparison mode (BuildPhaseUpstreamRust) never calls this function.
-func ApplyGoBuildContractFor(projectYMLTemplate, activeSDK string, activeArchs, inputFiles []string) (string, error) {
-	if !strings.Contains(projectYMLTemplate, UpstreamRustBuildPhaseBlock) {
-		return "", fmt.Errorf("expected upstream Rust build phase block not found in project.yml template")
-	}
-	if !strings.Contains(projectYMLTemplate, UpstreamLibrarySearchPathsBlock) {
-		return "", fmt.Errorf("expected upstream LIBRARY_SEARCH_PATHS block not found in project.yml template")
-	}
-	if activeSDK != "" && activeSDK != "iphoneos" && activeSDK != "iphonesimulator" {
-		return "", fmt.Errorf("invalid activeSDK %q (expected \"\", \"iphoneos\", or \"iphonesimulator\")", activeSDK)
-	}
+// goTarget describes the architectures supported by one generated project.
+// An empty SDK permits both platforms. Devices always require arm64.
+type goTarget struct {
+	sdk   string
+	archs []string
+}
 
-	hasArm64 := false
-	hasX86 := false
-	for _, a := range activeArchs {
+func newGoTarget(sdk string, archs []string) (goTarget, error) {
+	if sdk != "" && sdk != "iphoneos" && sdk != "iphonesimulator" {
+		return goTarget{}, fmt.Errorf("invalid active SDK %q", sdk)
+	}
+	var arm, intel bool
+	for _, a := range archs {
 		switch a {
 		case "arm64":
-			hasArm64 = true
+			arm = true
 		case "x86_64":
-			if activeSDK != "iphoneos" {
-				hasX86 = true
+			intel = sdk != "iphoneos"
+		default:
+			return goTarget{}, fmt.Errorf("unsupported iOS architecture %q", a)
+		}
+	}
+	t := goTarget{sdk: sdk}
+	if arm {
+		t.archs = append(t.archs, "arm64")
+	}
+	if intel {
+		t.archs = append(t.archs, "x86_64")
+	}
+	if len(t.archs) == 0 {
+		return goTarget{}, fmt.Errorf("no valid active architectures for SDK %q", sdk)
+	}
+	if !arm {
+		t.sdk = "iphonesimulator"
+	}
+	return t, nil
+}
+
+func (t goTarget) platforms() []string {
+	if t.sdk != "" {
+		return []string{t.sdk}
+	}
+	return []string{"iphoneos", "iphonesimulator"}
+}
+
+func (t goTarget) architectures(sdk string) []string {
+	if sdk == "iphoneos" {
+		return []string{"arm64"}
+	}
+	return t.archs
+}
+
+// Xcode can narrow ARCHS at build time. Supply a list for each possible
+// nonempty selection, including either ordering of a universal simulator.
+func (t goTarget) writeOutputs(dir string) error {
+	for _, sdk := range t.platforms() {
+		names := t.architectures(sdk)
+		if len(names) == 2 {
+			names = []string{"arm64", "x86_64", "arm64 x86_64", "x86_64 arm64"}
+		}
+		for _, name := range names {
+			var b strings.Builder
+			for _, arch := range strings.Fields(name) {
+				for _, file := range []string{LibOutputFileName, "libapp.h"} {
+					fmt.Fprintf(&b, "$(SRCROOT)/Externals/%s/%s/$(CONFIGURATION)/%s\n", sdk, arch, file)
+				}
+			}
+			if err := writeManifest(filepath.Join(dir, "Externals", sdk, "go-outputs-"+name+".xcfilelist"), b.String()); err != nil {
+				return err
 			}
 		}
 	}
-	if !hasArm64 && !hasX86 {
-		return "", fmt.Errorf("no valid active architectures for SDK %q (got %v)", activeSDK, activeArchs)
-	}
+	return nil
+}
 
-	var searchLines []string
-	var outputLines []string
-	if hasX86 {
-		searchLines = append(searchLines,
-			`        LIBRARY_SEARCH_PATHS[arch=x86_64][sdk=iphonesimulator*]: $(inherited) $(PROJECT_DIR)/Externals/iphonesimulator/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)`,
-			`        HEADER_SEARCH_PATHS[arch=x86_64][sdk=iphonesimulator*]: $(inherited) $(PROJECT_DIR)/Externals/iphonesimulator/x86_64/$(CONFIGURATION)`,
-		)
-		// Never emit ${PLATFORM_NAME}/x86_64 (which would expand to iphoneos/x86_64).
-		outputLines = append(outputLines,
-			`          - $(SRCROOT)/Externals/iphonesimulator/x86_64/${CONFIGURATION}/{{ lib-output-file-name }}`,
-			`          - $(SRCROOT)/Externals/iphonesimulator/x86_64/${CONFIGURATION}/libapp.h`,
-		)
+// ApplyGoBuildContractFor patches the upstream template for the chosen target.
+func ApplyGoBuildContractFor(projectYMLTemplate, activeSDK string, activeArchs, inputFiles []string) (string, error) {
+	target, err := newGoTarget(activeSDK, activeArchs)
+	if err != nil {
+		return "", err
 	}
-	if hasArm64 {
-		searchLines = append(searchLines,
-			`        LIBRARY_SEARCH_PATHS[arch=arm64][sdk=iphonesimulator*]: $(inherited) $(PROJECT_DIR)/Externals/iphonesimulator/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)`,
-			`        LIBRARY_SEARCH_PATHS[arch=arm64][sdk=iphoneos*]: $(inherited) $(PROJECT_DIR)/Externals/iphoneos/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)`,
-			`        HEADER_SEARCH_PATHS[arch=arm64][sdk=iphonesimulator*]: $(inherited) $(PROJECT_DIR)/Externals/iphonesimulator/arm64/$(CONFIGURATION)`,
-			`        HEADER_SEARCH_PATHS[arch=arm64][sdk=iphoneos*]: $(inherited) $(PROJECT_DIR)/Externals/iphoneos/arm64/$(CONFIGURATION)`,
-		)
-		sdkExpr := "${PLATFORM_NAME}"
-		if activeSDK != "" {
-			sdkExpr = activeSDK
+	return target.render(projectYMLTemplate, inputFiles)
+}
+
+func (t goTarget) render(projectYMLTemplate string, inputFiles []string) (string, error) {
+	for _, block := range []string{UpstreamRustBuildPhaseBlock, UpstreamLibrarySearchPathsBlock, UpstreamExternalsSourcesBlock} {
+		if !strings.Contains(projectYMLTemplate, block) {
+			return "", fmt.Errorf("expected upstream iOS build block missing from project.yml")
 		}
-		outputLines = append(outputLines,
-			fmt.Sprintf(`          - $(SRCROOT)/Externals/%s/arm64/${CONFIGURATION}/{{ lib-output-file-name }}`, sdkExpr),
-			fmt.Sprintf(`          - $(SRCROOT)/Externals/%s/arm64/${CONFIGURATION}/libapp.h`, sdkExpr),
-		)
 	}
-
+	searchLines := []string{
+		"        SUPPORTED_PLATFORMS: " + strings.Join(t.platforms(), " "),
+		"        OTHER_LDFLAGS: $(inherited) -lobjc",
+	}
+	for _, sdk := range t.platforms() {
+		for _, arch := range t.architectures(sdk) {
+			cond := "[arch=" + arch + "][sdk=" + sdk + "*]"
+			dir := "$(PROJECT_DIR)/Externals/" + sdk + "/" + arch + "/$(CONFIGURATION)"
+			searchLines = append(searchLines,
+				"        LIBRARY_SEARCH_PATHS"+cond+`: '$(inherited) "`+dir+`" $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)'`,
+				"        HEADER_SEARCH_PATHS"+cond+`: '$(inherited) "`+dir+`"'`)
+		}
+	}
 	var inputSection string
 	if len(inputFiles) > 0 {
 		lines := make([]string, 0, len(inputFiles))
@@ -218,9 +215,10 @@ func ApplyGoBuildContractFor(projectYMLTemplate, activeSDK string, activeArchs, 
         basedOnDependencyAnalysis: false
 ` + inputSection + `        inputFileLists:
           - $(SRCROOT)/Externals/${PLATFORM_NAME}/go-sources.xcfilelist
-        outputFiles:
-` + strings.Join(outputLines, "\n")
+        outputFileLists:
+          - $(SRCROOT)/Externals/${PLATFORM_NAME}/go-outputs-$(ARCHS).xcfilelist`
 
+	projectYMLTemplate = strings.Replace(projectYMLTemplate, "      - sdk: UIKit.framework", "      - sdk: Foundation.framework\n      - sdk: CoreFoundation.framework\n      - sdk: UIKit.framework", 1)
 	out := strings.Replace(projectYMLTemplate, UpstreamExternalsSourcesBlock, GoExternalsSourcesBlock, 1)
 	out = strings.Replace(out, UpstreamLibrarySearchPathsBlock, strings.Join(searchLines, "\n"), 1)
 	out = strings.Replace(out, UpstreamRustBuildPhaseBlock, goPhase, 1)
@@ -239,93 +237,81 @@ func ReplaceRustBuildPhase(projectYMLTemplate string) (string, error) {
 	return ApplyGoBuildContractFor(projectYMLTemplate, "", []string{"arm64", "x86_64"}, nil)
 }
 
-// WriteGoBuildInputs writes Externals/iphoneos/go-sources.xcfilelist and
-// Externals/iphonesimulator/go-sources.xcfilelist under projectDir containing
-// every existing Go source file, go.mod (when present), and go.sum (only when
-// present), expressed as $(SRCROOT)/<relative-path>. Returns the manifest
-// entries (go.mod, and go.sum when present) for inputFiles:.
+// WriteGoBuildInputs includes all regular files because go:embed and native
+// compilers can read files with arbitrary extensions. Only this Xcode tree
+// is excluded. WalkDir does not descend into symlinked directories.
 func WriteGoBuildInputs(appRoot, projectDir string) ([]string, error) {
-	var allEntries []string
-	var manifestEntries []string
-
-	addIfExists := func(abs string, isManifest bool) error {
-		info, err := os.Stat(abs)
+	var entries, manifest []string
+	err := filepath.WalkDir(appRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			if os.IsNotExist(err) {
-				return nil
-			}
 			return err
 		}
-		if info.IsDir() {
+		if filepath.Clean(path) == filepath.Clean(projectDir) {
+			return filepath.SkipDir
+		}
+		if d.IsDir() {
 			return nil
 		}
-		rel, err := filepath.Rel(projectDir, abs)
+		info, err := os.Stat(path)
 		if err != nil {
 			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(projectDir, path)
+		if err != nil {
+			return err
+		}
+		if strings.ContainsAny(rel, "\r\n") {
+			return fmt.Errorf("cannot represent %q in an Xcode file list", rel)
 		}
 		entry := "$(SRCROOT)/" + filepath.ToSlash(rel)
-		allEntries = append(allEntries, entry)
-		if isManifest {
-			manifestEntries = append(manifestEntries, entry)
-		}
-		return nil
-	}
-
-	if err := addIfExists(filepath.Join(appRoot, "go.mod"), true); err != nil {
-		return nil, err
-	}
-	if err := addIfExists(filepath.Join(appRoot, "go.sum"), true); err != nil {
-		return nil, err
-	}
-
-	walkErr := filepath.WalkDir(appRoot, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		name := d.Name()
-		if d.IsDir() {
-			if path != appRoot && (strings.HasPrefix(name, ".") || name == "gen" || name == "node_modules" || name == "target") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		switch strings.ToLower(filepath.Ext(name)) {
-		case ".go", ".c", ".h", ".m", ".mm", ".s":
-			// Skip generated headers under Externals (handled above by skipping "gen").
-			rel, relErr := filepath.Rel(projectDir, path)
-			if relErr != nil {
-				return relErr
-			}
-			allEntries = append(allEntries, "$(SRCROOT)/"+filepath.ToSlash(rel))
+		entries = append(entries, entry)
+		if path == filepath.Join(appRoot, "go.mod") || path == filepath.Join(appRoot, "go.sum") {
+			manifest = append(manifest, entry)
 		}
 		return nil
 	})
-	if walkErr != nil {
-		return nil, walkErr
+	if err != nil {
+		return nil, err
 	}
-
-	sort.Strings(allEntries)
-	sort.Strings(manifestEntries)
-	var content strings.Builder
-	for _, entry := range allEntries {
-		content.WriteString(entry)
-		content.WriteByte('\n')
+	sort.Strings(entries)
+	content := strings.Join(entries, "\n")
+	if len(entries) > 0 {
+		content += "\n"
 	}
 	for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
-		dir := filepath.Join(projectDir, "Externals", sdk)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, fmt.Errorf("failed to create %s: %w", dir, err)
-		}
-		listPath := filepath.Join(dir, "go-sources.xcfilelist")
-		if err := os.WriteFile(listPath, []byte(content.String()), 0o644); err != nil {
-			return nil, fmt.Errorf("failed to write %s: %w", listPath, err)
+		if err := writeManifest(filepath.Join(projectDir, "Externals", sdk, "go-sources.xcfilelist"), content); err != nil {
+			return nil, err
 		}
 	}
-	return manifestEntries, nil
+	return manifest, nil
+}
+
+// Replace the manifest as a unit without following a pre-existing file link.
+func writeManifest(path, content string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".xcfilelist-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.WriteString(content)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 // PrepareGoBuild regenerates go-sources.xcfilelist for both SDKs right before
-// Xcode plans a build (C5/C7 build commands call this before xcodebuild).
+// Xcode plans a build. C5/C7 callers must invoke it before xcodebuild.
 func PrepareGoBuild(appRoot, projectDir string) ([]string, error) {
 	return WriteGoBuildInputs(appRoot, projectDir)
 }
@@ -420,6 +406,19 @@ func Generate(opts GenerateOptions) error {
 		defaultArchs = []string{"arm64"}
 	}
 
+	var target goTarget
+	if opts.BuildPhaseMode == BuildPhaseGoCArchive {
+		archs := opts.ActiveArchs
+		if len(archs) == 0 {
+			archs = defaultArchs
+		}
+		var targetErr error
+		target, targetErr = newGoTarget(opts.ActiveSDK, archs)
+		if targetErr != nil {
+			return targetErr
+		}
+		defaultArchs = target.archs
+	}
 	hbs := opts.Handlebars
 	data := opts.Data
 	if hbs == nil || data == nil {
@@ -481,19 +480,16 @@ func Generate(opts GenerateOptions) error {
 		tmplFS = sub
 	}
 
-	var goManifestInputs []string
 	if opts.BuildPhaseMode == BuildPhaseGoCArchive {
-		var inpErr error
-		goManifestInputs, inpErr = WriteGoBuildInputs(opts.Config.App().RootDir(), dest)
-		if inpErr != nil {
+		// Keep go.mod and go.sum in the refreshable lists. A second static
+		// declaration would outlive a removed file after PrepareGoBuild.
+		if _, inpErr := WriteGoBuildInputs(opts.Config.App().RootDir(), dest); inpErr != nil {
 			return fmt.Errorf("failed to write Go build input lists: %w", inpErr)
 		}
+		if err := target.writeOutputs(dest); err != nil {
+			return err
+		}
 	}
-	activeArchs := opts.ActiveArchs
-	if len(activeArchs) == 0 {
-		activeArchs = defaultArchs
-	}
-
 	createdDirs := make(map[string]struct{})
 	err := helpers.RenderWithGenerator(hbs, data.Inner(), tmplFS, ".", dest, func(rel string) (io.WriteCloser, error) {
 		mapped := mapIOSOutputPath(rel, opts.Config.App().Name())
@@ -515,7 +511,7 @@ func Generate(opts GenerateOptions) error {
 			if readErr != nil {
 				return nil, readErr
 			}
-			patched, patchErr := ApplyGoBuildContractFor(string(rawBytes), opts.ActiveSDK, activeArchs, goManifestInputs)
+			patched, patchErr := target.render(string(rawBytes), nil)
 			if patchErr != nil {
 				return nil, patchErr
 			}

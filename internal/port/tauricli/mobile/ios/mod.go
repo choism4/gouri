@@ -1036,120 +1036,55 @@ func rustPathWithExtension(p, newExt string) string {
 	return parent + base
 }
 
-// decodeInstalledRuntimesStrict mirrors serde_json::from_str::<InstalledRuntimesList>
-// (mod.rs:334-342, 416-448). Any syntax error, missing/null/wrong-case/duplicate
-// known field, or non-string runtime name returns false so the caller defaults
-// the entire list to empty.
-func decodeInstalledRuntimesStrict(data []byte) ([]string, bool) {
-	if err := handlebars.ValidateSerdeJSONIgnoreOverflow(data); err != nil {
-		return nil, false
-	}
+// serde derives accept a one-field struct as either a map or a tuple.
+// Unknown fields are skipped without decoding their values.
+func runtimeField(data []byte, field string) (json.RawMessage, bool) {
 	dec := json.NewDecoder(bytes.NewReader(data))
-	tok, err := dec.Token()
-	if err != nil {
+	start, err := dec.Token()
+	if err != nil || (start != json.Delim('{') && start != json.Delim('[')) {
 		return nil, false
 	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return nil, false
-	}
-	hasRuntimes := false
-	var names []string
+	var value json.RawMessage
 	for dec.More() {
-		kTok, err := dec.Token()
-		if err != nil {
-			return nil, false
-		}
-		key, ok := kTok.(string)
-		if !ok {
-			return nil, false
-		}
-		if key != "runtimes" {
-			var skip json.RawMessage
-			if err := dec.Decode(&skip); err != nil {
-				return nil, false
-			}
-			continue
-		}
-		if hasRuntimes {
-			return nil, false
-		}
-		hasRuntimes = true
-		aTok, err := dec.Token()
-		if err != nil {
-			return nil, false
-		}
-		if d, ok := aTok.(json.Delim); !ok || d != '[' {
-			return nil, false
-		}
-		for dec.More() {
-			oTok, err := dec.Token()
+		if start == json.Delim('{') {
+			key, err := dec.Token()
 			if err != nil {
 				return nil, false
 			}
-			if d, ok := oTok.(json.Delim); !ok || d != '{' {
-				return nil, false
+			if key != field {
+				var skip json.RawMessage
+				if dec.Decode(&skip) != nil {
+					return nil, false
+				}
+				continue
 			}
-			hasName := false
-			var name string
-			for dec.More() {
-				fkTok, err := dec.Token()
-				if err != nil {
-					return nil, false
-				}
-				fk, ok := fkTok.(string)
-				if !ok {
-					return nil, false
-				}
-				if fk != "name" {
-					var skip json.RawMessage
-					if err := dec.Decode(&skip); err != nil {
-						return nil, false
-					}
-					continue
-				}
-				if hasName {
-					return nil, false
-				}
-				hasName = true
-				vTok, err := dec.Token()
-				if err != nil {
-					return nil, false
-				}
-				s, ok := vTok.(string)
-				if !ok {
-					return nil, false
-				}
-				name = s
-			}
-			endObj, err := dec.Token()
-			if err != nil {
-				return nil, false
-			}
-			if d, ok := endObj.(json.Delim); !ok || d != '}' || !hasName {
-				return nil, false
-			}
-			names = append(names, name)
 		}
-		endArr, err := dec.Token()
-		if err != nil {
-			return nil, false
-		}
-		if d, ok := endArr.(json.Delim); !ok || d != ']' {
+		if value != nil || dec.Decode(&value) != nil {
 			return nil, false
 		}
 	}
-	endRoot, err := dec.Token()
-	if err != nil {
+	if _, err := dec.Token(); err != nil {
 		return nil, false
 	}
-	if d, ok := endRoot.(json.Delim); !ok || d != '}' {
+	_, err = dec.Token()
+	return value, value != nil && err == io.EOF
+}
+
+// A malformed record invalidates the whole list, including earlier successes.
+func decodeInstalledRuntimesStrict(data []byte) ([]string, bool) {
+	raw, ok := runtimeField(data, "runtimes")
+	var records []json.RawMessage
+	if !ok || json.Unmarshal(raw, &records) != nil || records == nil {
 		return nil, false
 	}
-	if _, err := dec.Token(); err != io.EOF {
-		return nil, false
-	}
-	if !hasRuntimes {
-		return nil, false
+	names := make([]string, 0, len(records))
+	for _, record := range records {
+		raw, ok := runtimeField(record, "name")
+		var name *string
+		if !ok || handlebars.ValidateSerdeJSONIgnoreOverflow(raw) != nil || json.Unmarshal(raw, &name) != nil || name == nil {
+			return nil, false
+		}
+		names = append(names, *name)
 	}
 	return names, true
 }

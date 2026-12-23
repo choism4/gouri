@@ -18,6 +18,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -361,6 +362,8 @@ func TestPbxprojAndSynchronizeExportOptions(t *testing.T) {
 func TestEnsureRuntimeAndFrameworkPaths(t *testing.T) {
 	// Strict typed JSON runtime detection (matches mod.rs:334-342, 416-448).
 	for _, okJSON := range []string{
+		`[[{"name":"iOS 18"}]]`, `{"runtimes":[["iOS"]]}`, `[[["iOS"]]]`,
+		`{"runtimes":[{"name":"iOS","unused":"\uD800"}]}`,
 		`{"runtimes":[{"name" : "iOS 18"}]}`,
 		`{"runtimes":[{"name":"iOS 18","extra":false,"extra":true}]}`,
 		`{"runtimes":[{"name":"watchOS 10"},{"name":"iOS 17.5"}]}`,
@@ -373,6 +376,8 @@ func TestEnsureRuntimeAndFrameworkPaths(t *testing.T) {
 		}
 	}
 	for _, badJSON := range []string{
+		`[[["iOS","extra"]]]`, `[[["iOS"]],null]`, `{"runtimes":[[null]]}`,
+		`{"runtimes":[{"name":"iOS\uD800"}]}`,
 		`{"runtimes":[],"extra":{"name":"iOS 17"}}`,
 		`{"runtimes":[{"name":"iOS 18"},{}]}`,
 		`{"runtimes":[{"name":123},{"name":"iOS 18"}]}`,
@@ -504,13 +509,12 @@ func TestFreshGoProjectInputsAndActiveOutputs(t *testing.T) {
 			`GOCACHE="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/build"`,
 			`GOMODCACHE="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/mod"`,
 			`GOPATH="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/gopath"`,
-			`$(SRCROOT)/../../go.mod`,
 		} {
 			if !strings.Contains(yml, want) {
 				t.Fatalf("goarch=%s project.yml missing %q:\n%s", goarch, want, yml)
 			}
 		}
-		for _, forbidden := range []string{"go.sum", "Externals/iphoneos/x86_64", "Externals/${PLATFORM_NAME}/x86_64"} {
+		for _, forbidden := range []string{"go.mod", "go.sum", "Externals/iphoneos/x86_64", "Externals/${PLATFORM_NAME}/x86_64"} {
 			if strings.Contains(yml, forbidden) {
 				t.Fatalf("goarch=%s project.yml must not contain %q:\n%s", goarch, forbidden, yml)
 			}
@@ -526,26 +530,6 @@ func TestFreshGoProjectInputsAndActiveOutputs(t *testing.T) {
 		if len(manifest) != 2 || !strings.HasSuffix(manifest[0], "go.mod") || !strings.HasSuffix(manifest[1], "go.sum") {
 			t.Fatalf("goarch=%s PrepareGoBuild manifest = %v", goarch, manifest)
 		}
-	}
-
-	// Single-SDK and single-arch output selection via ApplyGoBuildContractFor.
-	rawTpl, err := os.ReadFile(filepath.Join("..", "..", "templates", "mobile", "ios", "project.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	devOut, err := ApplyGoBuildContractFor(string(rawTpl), "iphoneos", []string{"arm64", "x86_64"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(devOut, "Externals/iphoneos/arm64/${CONFIGURATION}/{{ lib-output-file-name }}") || strings.Contains(devOut, "Externals/iphonesimulator/x86_64/${CONFIGURATION}/{{ lib-output-file-name }}") || strings.Contains(devOut, "Externals/iphoneos/x86_64") {
-		t.Fatalf("iphoneos output selection wrong:\n%s", devOut)
-	}
-	simX86, err := ApplyGoBuildContractFor(string(rawTpl), "iphonesimulator", []string{"x86_64"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(simX86, "Externals/iphonesimulator/x86_64/${CONFIGURATION}/{{ lib-output-file-name }}") || strings.Contains(simX86, "Externals/iphonesimulator/arm64/${CONFIGURATION}/{{ lib-output-file-name }}") {
-		t.Fatalf("single-arch simulator x86_64 output selection wrong:\n%s", simX86)
 	}
 }
 
@@ -658,8 +642,8 @@ func TestGenerateRealCLIFixturesAndGoBuildPhase(t *testing.T) {
 						`GOCACHE="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/build"`,
 						"inputFileLists:",
 						"go-sources.xcfilelist",
-						"$(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/libapp.a",
-						"$(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/libapp.h",
+						"outputFileLists:",
+						"$(SRCROOT)/Externals/${PLATFORM_NAME}/go-outputs-$(ARCHS).xcfilelist",
 					} {
 						if !strings.Contains(gotStr, wantSub) {
 							t.Errorf("%s/project.yml (Go mode) missing %q:\n%s", tc.name, wantSub, gotStr)
@@ -802,5 +786,128 @@ func TestReinitPreservesEditsAndCustomTemplateAndPods(t *testing.T) {
 	// ReplaceRustBuildPhase error on missing marker.
 	if _, err := ReplaceRustBuildPhase("no build phase here"); err == nil {
 		t.Fatal("expected error on missing build phase marker")
+	}
+}
+
+func TestInitGoTarget(t *testing.T) {
+	for _, tc := range []struct {
+		host, sdk       string
+		active          []string
+		want, platforms string
+	}{
+		{"amd64", "", nil, "arm64, x86_64", "iphoneos iphonesimulator"},
+		{"arm64", "", nil, "arm64", "iphoneos iphonesimulator"},
+		{"amd64", "iphoneos", []string{"arm64", "x86_64"}, "arm64", "iphoneos"},
+		{"arm64", "iphonesimulator", []string{"x86_64"}, "x86_64", "iphonesimulator"},
+		{"amd64", "iphonesimulator", []string{"arm64"}, "arm64", "iphonesimulator"},
+		{"arm64", "iphoneos", []string{"x86_64"}, "", ""},
+	} {
+		root := t.TempDir()
+		inputs := []string{"pkg/gen/types.go", "target/entry.go", "native.cc", "web/index.html", "assets/.hidden", "foo/bar baz", "gen/other/data"}
+		for _, input := range inputs {
+			path := filepath.Join(root, input)
+			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("data"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		a, err := app.FromRaw(root, app.Raw{Name: "demo", Identifier: "com.example.demo"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = Init(InitCommandOptions{
+			App: a, TauriDir: root, Runner: &fakeRunner{},
+			TauriConfig: TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{DevelopmentTeam: strPtr("TESTTEAM01")}}},
+			Wrapper:     cmutil.DefaultTextWrapper(), GOOS: "darwin", GOARCH: tc.host,
+			ActiveSDK: tc.sdk, ActiveArchs: tc.active, CI: true,
+			DeviceCtlAvailable: true, SkipTargetsInstall: true, BuildPhaseMode: BuildPhaseGoCArchive,
+		})
+		if tc.want == "" {
+			if err == nil {
+				t.Fatal("accepted x86_64 device")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(root, "gen", "apple")
+		read := func(n string) string {
+			t.Helper()
+			b, e := os.ReadFile(filepath.Join(dir, n))
+			if e != nil {
+				t.Fatal(e)
+			}
+			return string(b)
+		}
+		y := read("project.yml")
+		for _, v := range []string{
+			"ARCHS: [" + tc.want + "]",
+			"VALID_ARCHS: " + strings.ReplaceAll(tc.want, ", ", "  ") + " \n",
+			"SUPPORTED_PLATFORMS: " + tc.platforms + "\n",
+			"${ARCHS:?}", "go-outputs-$(ARCHS).xcfilelist",
+			"-lobjc", "sdk: Foundation.framework", "sdk: CoreFoundation.framework",
+		} {
+			if !strings.Contains(y, v) {
+				t.Fatalf("%+v missing %s in %s", tc, v, y)
+			}
+		}
+		for _, sdk := range strings.Fields(tc.platforms) {
+			prefix := "Externals/" + sdk + "/"
+			selections := []string{tc.want}
+			if strings.Contains(tc.want, ",") {
+				selections = []string{"arm64"}
+				if sdk == "iphonesimulator" {
+					selections = append(selections, "x86_64", "arm64 x86_64", "x86_64 arm64")
+				}
+			}
+			for _, sel := range selections {
+				list := read(prefix + "go-outputs-" + sel + ".xcfilelist")
+				var want string
+				for _, arch := range strings.Fields(sel) {
+					for _, key := range []string{"LIBRARY_SEARCH_PATHS", "HEADER_SEARCH_PATHS"} {
+						if !strings.Contains(y, key+"[arch="+arch+"][sdk="+sdk+"*]") {
+							t.Fatal(tc, key, arch, sdk)
+						}
+					}
+					for _, file := range []string{"libapp.a", "libapp.h"} {
+						want += "$(SRCROOT)/" + prefix + arch + "/$(CONFIGURATION)/" + file + "\n"
+					}
+				}
+				if list != want {
+					t.Fatalf("%q != %q", list, want)
+				}
+			}
+		}
+		for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+			list := read("Externals/" + sdk + "/go-sources.xcfilelist")
+			var got []string
+			for _, entry := range strings.Split(strings.TrimSuffix(list, "\n"), "\n") {
+				path := filepath.Join(dir, filepath.FromSlash(strings.TrimPrefix(entry, "$(SRCROOT)/")))
+				if _, err := os.Stat(path); err != nil {
+					t.Fatal(err)
+				}
+				rel, err := filepath.Rel(root, path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, filepath.ToSlash(rel))
+			}
+			if len(got) != len(inputs) {
+				t.Fatal(got)
+			}
+			for _, input := range inputs {
+				if !slices.Contains(got, input) {
+					t.Fatal(input, got)
+				}
+			}
+		}
+		if err := os.Symlink("missing", filepath.Join(root, "broken.go")); err == nil {
+			if _, err := PrepareGoBuild(root, dir); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("dangling input: %v", err)
+			}
+		}
 	}
 }
