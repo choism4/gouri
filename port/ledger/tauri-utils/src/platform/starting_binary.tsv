@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-22	macos,windows,linux,ios,android	method	StartingBinary::new	d88ef23db6c9	translated	unit		internal/port/tauriutils/starting_binary.go#newStartingBinary	Covered by TestStartingBinary
-47	macos,windows,linux,ios,android	method	StartingBinary::cloned	837929842974	translated	unit		internal/port/tauriutils/starting_binary.go#StartingBinary.Cloned	Covered by TestStartingBinary
-62	macos,windows,linux,ios,android	method	StartingBinary::has_symlink	4736a238de29	translated	unit		internal/port/tauriutils/starting_binary.go#startingBinaryHasSymlink	Covered by TestStartingBinary
-71	macos	method	StartingBinary::has_symlink#2	c7ef1c229745	translated	unit		internal/port/tauriutils/starting_binary.go#startingBinaryHasSymlink	Covered by TestStartingBinary
+22	macos,windows,linux,ios,android	method	StartingBinary::new	d88ef23db6c9	translated	unit		internal/port/tauriutils/starting_binary.go#newStartingBinary	Default features. Resolve once before main, retaining lookup failures. Awaiting independent review.
+47	macos,windows,linux,ios,android	method	StartingBinary::cloned	837929842974	translated	unit		internal/port/tauriutils/starting_binary.go#startingBinary.cloned	Copy cached path errors rather than exposing mutable state. Awaiting independent review.
+62	macos,windows,linux,ios,android	method	StartingBinary::has_symlink	4736a238de29	translated	unit		internal/port/tauriutils/starting_binary.go#symlinkAncestor	Non-macOS targets skip the symlink restriction. Awaiting independent review.
+71	macos	method	StartingBinary::has_symlink#2	c7ef1c229745	translated	unit		internal/port/tauriutils/starting_binary.go#symlinkAncestor	Default macOS feature set rejects links in executable or ancestor paths. Awaiting independent review.

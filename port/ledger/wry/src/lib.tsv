@@ -174,12 +174,12 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 2548	macos	method	<WebView as WebViewExtMacOS>::reparent	af770aa56137	not-applicable	read			Public wrapper around the platform web view, reviewed there, or Rust plumbing.
 2552	macos	method	<WebView as WebViewExtMacOS>::print_with_options	a6d3a9f882dd	not-applicable	read			Public wrapper around the platform web view, reviewed there, or Rust plumbing.
 2556	macos	method	<WebView as WebViewExtMacOS>::set_traffic_light_inset	12a6f2f18e44	not-applicable	read			Public wrapper around the platform web view, reviewed there, or Rust plumbing.
-2565	ios	trait-fn	trait WebViewExtIOS::webview	0cc50b9b309c	not-applicable	read			Rust trait/impl header; Go uses WebViewBuilder method or WebViewExtIOS interface in internal/port/wry/lib.go
-2567	ios	trait-fn	trait WebViewExtIOS::manager	01bd0acee0de	not-applicable	read			Rust trait/impl header; Go uses WebViewBuilder method or WebViewExtIOS interface in internal/port/wry/lib.go
-2571	ios	impl	<WebView as WebViewExtIOS>	9e1613ef2921	not-applicable	read			Rust trait/impl header; Go uses WebViewBuilder method or WebViewExtIOS interface in internal/port/wry/lib.go
-2572	ios	method	<WebView as WebViewExtIOS>::webview	3bf4b41614c9	translated	read		internal/port/wry/lib.go#WebViewExtIOS	Declared on WebViewExtIOS interface (RawWebView/Manager); concrete iOS WebView implementation not exercised in shared package
-2576	ios	method	<WebView as WebViewExtIOS>::manager	f344e79bd443	translated	read		internal/port/wry/lib.go#WebViewExtIOS	Declared on WebViewExtIOS interface (RawWebView/Manager); concrete iOS WebView implementation not exercised in shared package
+2565	ios	trait-fn	trait WebViewExtIOS::webview	0cc50b9b309c	not-applicable	read			Rust trait/impl header; Go uses WebViewExtIOS interface in internal/port/wry/lib.go
+2567	ios	trait-fn	trait WebViewExtIOS::manager	01bd0acee0de	not-applicable	read			Rust trait/impl header; Go uses WebViewExtIOS interface in internal/port/wry/lib.go
+2571	ios	impl	<WebView as WebViewExtIOS>	9e1613ef2921	not-applicable	read			Rust trait/impl header; Go uses WebViewExtIOS interface in internal/port/wry/lib.go
+2572	ios	method	<WebView as WebViewExtIOS>::webview	3bf4b41614c9	missing	read			*WebView does not implement WebViewExtIOS.RawWebView in shared package; declared on WebViewExtIOS interface only.
+2576	ios	method	<WebView as WebViewExtIOS>::manager	f344e79bd443	missing	read			*WebView does not implement WebViewExtIOS.Manager in shared package; declared on WebViewExtIOS interface only.
 2584	android	trait-fn	trait WebViewExtAndroid::handle	28b06a96dd6e	translated	read		internal/port/wry/lib.go#WebViewExtAndroid	Declaration only on WebViewExtAndroid interface.
-2588	android	impl	<WebView as WebViewExtAndroid>	cc94f6bec6bd	missing	read			*WebView does not implement WebViewExtAndroid in shared package.
-2589	android	method	<WebView as WebViewExtAndroid>::handle	b207e25923c8	missing	read			*WebView does not implement WebViewExtAndroid.Handle in shared package.
+2588	android	impl	<WebView as WebViewExtAndroid>	cc94f6bec6bd	translated	unit		internal/port/wry/lib.go#WebView.Handle	Android backend supplies the activity handle bound to the original view to prevent delivery to recycled IDs. Awaiting independent review.
+2589	android	method	<WebView as WebViewExtAndroid>::handle	b207e25923c8	translated	unit		internal/port/wry/lib.go#WebView.Handle	Android backend supplies the activity handle bound to the original view to prevent delivery to recycled IDs. Awaiting independent review.
 2656	macos,windows,linux,ios,android	test	tests::should_get_webview_version	fbffc78aeb65	translated	read		internal/port/wry/lib_test.go#TestShouldGetWebViewVersion	Upstream test translated against a fake backend; not independently checked yet.

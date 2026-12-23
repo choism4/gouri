@@ -286,6 +286,9 @@ fn f() { static INNER: Lazy<u32> = Lazy::new(|| 1); }
 
 // TestReviewsFollowTheBody changes upstream under a reviewed row.
 func TestReviewsFollowTheBody(t *testing.T) {
+	prev := legacyPkgCap
+	legacyPkgCap = map[string]int{}
+	t.Cleanup(func() { legacyPkgCap = prev })
 	const v1 = `
 #[cfg(feature = "a")]
 fn size() { one() }
@@ -535,6 +538,9 @@ func TestScanCrateReportsUnreachedFiles(t *testing.T) {
 // fixture is a repository with two reviewed rows and matching upstream entries.
 func fixture(t *testing.T) (string, map[string][]upstreamEntry) {
 	t.Helper()
+	prev := legacyPkgCap
+	legacyPkgCap = map[string]int{}
+	t.Cleanup(func() { legacyPkgCap = prev })
 	root := t.TempDir()
 	write(t, root, "port/upstream.json", `[{"name":"c","version":"1.0.0"}]`)
 	write(t, root, "internal/port/w.go", "package port\n\ntype W struct{}\n\nfunc (w *W) Show(m int) {\n\tswitch m {\n\tcase WM_SIZE:\n\t}\n}\n")
@@ -587,6 +593,9 @@ func TestCheck(t *testing.T) {
 }
 
 func TestCheckCoverage(t *testing.T) {
+	prev := legacyPkgCap
+	legacyPkgCap = map[string]int{}
+	t.Cleanup(func() { legacyPkgCap = prev })
 	root := t.TempDir()
 	write(t, root, "port/upstream.json", `[{"name":"c","version":"1.0.0"}]`)
 	write(t, root, "internal/port/w.go", `package port
@@ -687,6 +696,10 @@ func TestRowProblem(t *testing.T) {
 }
 
 func TestPkgRefRequiresInternalPort(t *testing.T) {
+	prev := legacyPkgCap
+	legacyPkgCap = map[string]int{}
+	t.Cleanup(func() { legacyPkgCap = prev })
+
 	root := t.TempDir()
 	write(t, root, "port/upstream.json", `[{"name":"c","version":"1.0.0"}]`)
 	write(t, root, "pkg/old.go", "package pkg\n\nfunc Old() {}\n")
@@ -721,16 +734,28 @@ func TestPkgRefRequiresInternalPort(t *testing.T) {
 		})
 	}
 
-	prev := publicPkgExempt
-	publicPkgExempt = []string{"c/src/exempt.rs"}
-	t.Cleanup(func() { publicPkgExempt = prev })
-	r := row{OS: osWindows, Status: stCovered, Evidence: "read", Go: "pkg/old.go#Old"}
-	if p := r.pkgProblem("c/src/exempt.rs"); p != "" {
-		t.Fatalf("exempt file rejected: %q", p)
+	// Exact cap passes.
+	write(t, root, "port/ledger/c/src/lib.tsv", header+"\n1\twindows\tfn\ta\th1\tcovered\tread\t\tpkg/old.go#Old\t\n")
+	l, err := openLedger(root)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if p := r.pkgProblem("c/src/other.rs"); p == "" {
-		t.Fatal("non-exempt file unexpectedly accepted")
+	legacyPkgCap = map[string]int{"c/src/lib.rs": 1}
+	if got := l.checkRows(); len(got) != 0 {
+		t.Fatalf("exact cap rejected: %q", got)
 	}
+	// Exceeding cap fails.
+	write(t, root, "port/ledger/c/src/lib.tsv", header+"\n"+
+		"1\twindows\tfn\ta\th1\tcovered\tread\t\tpkg/old.go#Old\t\n"+
+		"2\twindows\tfn\tb\th2\tcovered\tread\t\tpkg/old.go#Old\t\n")
+	l, _ = openLedger(root)
+	wantProblem(t, l.checkRows(), "exceeding legacy cap 1")
+	// Under cap fails (must lower cap).
+	legacyPkgCap = map[string]int{"c/src/lib.rs": 3}
+	wantProblem(t, l.checkRows(), "lower the cap")
+	// Zero cap fails (must remove entry).
+	legacyPkgCap = map[string]int{"c/src/lib.rs": 0}
+	wantProblem(t, l.checkRows(), "remove the entry")
 }
 
 func TestUpdateKeepsReviews(t *testing.T) {

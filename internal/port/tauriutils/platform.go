@@ -162,25 +162,6 @@ func targetTripleFor(goos, goarch, env string) (string, error) {
 	}
 }
 
-// CurrentExe returns the cached canonical path of the current executable,
-// mirroring tauri_utils::platform::current_exe.
-func CurrentExe() (string, error) {
-	return getStartingBinary().Cloned()
-}
-
-// ResourceDir computes the resource directory for the current executable,
-// mirroring tauri_utils::platform::resource_dir.
-func ResourceDir(packageInfo PackageInfo, env Env) (string, error) {
-	if runtime.GOOS == "android" {
-		return AndroidAssetProtocolURIPrefix, nil
-	}
-	exe, err := CurrentExe()
-	if err != nil {
-		return "", err
-	}
-	return ResourceDirFrom(exe, packageInfo, env)
-}
-
 func isCargoOutputDirectory(path string) bool {
 	_, err := os.Stat(filepath.Join(path, ".cargo-lock"))
 	return err == nil
@@ -246,4 +227,24 @@ func BundleTypeFromMarker(marker string, goos string) (BundleType, bool) {
 		}
 		return "", false
 	}
+}
+
+// CurrentExe returns the canonical path captured at startup.
+func CurrentExe() (string, error) { return startupBinary.cloned() }
+
+// ResourceDir resolves the running application's resources. Android assets
+// use a URI even when there is no executable path available.
+func ResourceDir(pkg PackageInfo, env Env) (string, error) {
+	return resourceDir(runtime.GOOS, CurrentExe, pkg, env)
+}
+
+func resourceDir(goos string, current func() (string, error), pkg PackageInfo, env Env) (string, error) {
+	if goos == "android" {
+		return AndroidAssetProtocolURIPrefix, nil
+	}
+	exe, err := current()
+	if err != nil {
+		return "", err
+	}
+	return resourceDirFromOS(goos, exe, pkg, env, isCargoOutputDirectory)
 }

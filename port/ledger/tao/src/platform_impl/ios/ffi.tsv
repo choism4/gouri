@@ -31,6 +31,6 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 416	ios	trait-fn	trait NSStringRust::UTF8String	5a0359283d96	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
 419	ios	impl	<id as NSStringRust>	bd594be30ebf	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
 420	ios	method	<id as NSStringRust>::initWithUTF8String_	cee0c0898384	translated	read		internal/port/tao/platform_impl/ios/ffi.go#NSStringRust	Host-supplied closure field on NSStringRust struct (ffi.go)
-424	ios	method	<id as NSStringRust>::stringByAppendingString_	ca96e0c03ab3	translated	read		internal/port/tao/platform_impl/ios/ffi.go#NSStringRust	Host-supplied closure field on NSStringRust struct (ffi.go)
+424	ios	method	<id as NSStringRust>::stringByAppendingString_	ca96e0c03ab3	not-applicable	read			Host-supplied ObjC selector closure field NSStringRust.StringByAppendingString; no Go method body to translate.
 428	ios	method	<id as NSStringRust>::init_str	116fb4b20186	translated	unit		internal/port/tao/platform_impl/ios/ffi.go#NSStringRust.InitStr	Verified against tao 0.37.3 src/platform_impl/ios/ffi.rs; exercised by ios_test.go
 433	ios	method	<id as NSStringRust>::UTF8String	b3495216aeb0	translated	read		internal/port/tao/platform_impl/ios/ffi.go#NSStringRust	Host-supplied closure field on NSStringRust struct (ffi.go)

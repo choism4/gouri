@@ -1,33 +1,33 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-77	android	macro	android_binding!	234102363653	not-applicable	read			JNI export macro lives in generated Android main package, not Go glue.
-84	android	fn	android_binding!::_____tao_store_package_name__	38bc3fe4f6be	not-applicable	read			Package name passed to android.New(pkg, hooks).
-130	android	fn	android_log	70d841d416b5	missing	read			No android_log helper in ndk_glue.go; logging is host-owned.
-143	android	fn	find_class	52c6c20df7c9	missing	read			Delegated to host Env.AppClass interface; no JNI find_class implementation in ndk_glue.go.
-169	android	method	AndroidContext::create_activity	788ab59b71a8	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.CreateActivity	100% covered; core logic in createActivity (71.1%).
-206	android	impl	<AndroidContext as Send>	6bc9b2de60a9	not-applicable	read			Rust auto-trait marker impl; Go synchronizes Glue with sync.Mutex.
-207	android	impl	<AndroidContext as Sync>	294ed5a5f873	not-applicable	read			Rust auto-trait marker impl; Go synchronizes Glue with sync.Mutex.
-225	android	fn	main_window_manager	8181f502caa9	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.MainWindowManager	100% covered in android tests.
-229	android	fn	activity_window_manager	91ac6eedaf2b	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.ActivityWindowManager	83.3% covered in android tests.
-233	android	fn	window_manager	77fc57dcc7b2	missing	read			No standalone window_manager helper; callers use MainWindowManager or ActivityWindowManager.
-237	android	fn	input_queue	284f180dc1e0	missing	read			Live getter upstream (only writer is commented out); missing in ndk_glue.go (4d6e30b8 translates this in the Android rest).
-241	android	fn	content_rect	1bae883226d4	missing	read			Live getter upstream (only writer is commented out); missing in ndk_glue.go (4d6e30b8 translates this in the Android rest).
-245	android	fn	activity_id	e4bf39305307	missing	read			No standalone activity_id helper; ActivityID is the map key in Glue.contexts.
-253	android	fn	main_android_context	51354d31d0c2	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.MainAndroidContext	100% covered in android tests.
-257	android	fn	next_available_activity	deb82f7fa152	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.NextAvailableActivity	100% covered in android tests.
-267	android	static	PIPE	25f305c6b080	missing	read			Real pipe owned by mobile/loop_host.go; not made inapplicable by numeric PipeIdent (4d6e30b8 translates this in the Android rest).
-273	android	fn	poll_events	e654a4cc1067	missing	read			Handled by host Native.Poll/Read boundary; no poll_events function in ndk_glue.go.
-287	android	fn	take_intent_urls	d4fa2921544c	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Events.TakeIntentURLs	100% covered in android tests.
-291	android	fn	wake	2e8c750a35c6	missing	read			Delegated to host Native.Wake interface; no standalone wake function in ndk_glue.go.
-331	android	fn	onFirstActivityCreate	a62854900e9a	missing	read			Once.Do hook alone does not perform output redirection or await looper publication (4d6e30b8 translates this in the Android rest).
-340	android	handler	onFirstActivityCreate::spawn	a969efcbb964	missing	read			Thread creation is host-owned via Hooks.First; not spawned inside ndk_glue.go.
-360	android	handler	onFirstActivityCreate::spawn#2	1e29ccf7dfde	missing	read			Thread creation is host-owned via Hooks.First; not spawned inside ndk_glue.go.
-390	android	fn	onCreate	95835f972d9e	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnCreate	94.7% covered in android tests.
-476	android	fn	onResume	bf76853f3bd8	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnResume	100% covered in android tests.
-489	android	fn	onPause	e4153cd8447f	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnPause	100% covered in android tests.
-497	android	fn	onWindowFocusChanged	68b849e2a2d8	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnWindowFocusChanged	100% covered in android tests.
-516	android	fn	onNewIntent	f55cec293ada	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnNewIntent	100% covered in android tests.
-520	android	fn	handle_intent	b8240b33d3f0	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Events.HandleIntent	87.2% covered in android tests.
-708	android	fn	onStart	cd58f1e1e059	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnStart	100% covered in android tests.
-717	android	fn	onStop	da800c106025	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnStop	100% covered in android tests.
-726	android	fn	onDestroy	cc04ca6b0ddd	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnDestroy	100% covered in android tests.
-754	android	fn	onLowMemory	f8bdadee7513	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnLowMemory	100% covered in android tests.
+77	android	macro	android_binding!	234102363653	unreviewed				
+84	android	fn	android_binding!::_____tao_store_package_name__	38bc3fe4f6be	unreviewed				
+130	android	fn	android_log	70d841d416b5	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#AndroidLog	Log priorities tested through an injected writer. Awaiting independent review.
+143	android	fn	find_class	52c6c20df7c9	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#FindClass	JNI local frame borrowed from the caller. Adapter tested with a fake. Awaiting independent review.
+169	android	method	AndroidContext::create_activity	788ab59b71a8	unreviewed				
+206	android	impl	<AndroidContext as Send>	6bc9b2de60a9	unreviewed				
+207	android	impl	<AndroidContext as Sync>	294ed5a5f873	unreviewed				
+225	android	fn	main_window_manager	8181f502caa9	unreviewed				
+229	android	fn	activity_window_manager	91ac6eedaf2b	unreviewed				
+233	android	fn	window_manager	77fc57dcc7b2	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.WindowManager	A local ref keeps the retired manager alive within the caller frame. Missing manager returns an error. Awaiting independent review.
+237	android	fn	input_queue	284f180dc1e0	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#InputQueue	Getter is live. Writers disabled in tao 0.37.3, so the queue is always absent. Awaiting independent review.
+241	android	fn	content_rect	1bae883226d4	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#ContentRect	Getter is live. Writers disabled in tao 0.37.3, so the rectangle stays zero. Awaiting independent review.
+245	android	fn	activity_id	e4bf39305307	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#ActivityIDOf	Return a JNI failure instead of panicking on unwrap. Awaiting independent review.
+253	android	fn	main_android_context	51354d31d0c2	unreviewed				
+257	android	fn	next_available_activity	deb82f7fa152	unreviewed				
+267	android	static	PIPE	25f305c6b080	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#NewEventPipe	Lazy descriptor pair per host. Host unregisters and closes both ends. Awaiting independent review.
+273	android	fn	poll_events	e654a4cc1067	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#PollEvents	One read of the bridge record. Expose short reads as errors rather than unwrap None. Awaiting independent review.
+287	android	fn	take_intent_urls	d4fa2921544c	unreviewed				
+291	android	fn	wake	2e8c750a35c6	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Wake	One write of the bridge record. Return a short-write error rather than panic. Awaiting independent review.
+331	android	fn	onFirstActivityCreate	a62854900e9a	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Glue.OnFirstActivityCreate,internal/port/tao/platform_impl/android/ndk_glue.go#Backend.StartMain	First hook supplies redirection and entry point. Registration failure returns an error instead of unwrap. Awaiting independent review.
+340	android	handler	onFirstActivityCreate::spawn	a969efcbb964	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#forwardLogs	Reader owns one descriptor until EOF or failure. No duplicate ownership of the raw descriptor. Awaiting independent review.
+360	android	handler	onFirstActivityCreate::spawn#2	1e29ccf7dfde	translated	unit		internal/port/tao/platform_impl/android/ndk_glue.go#Backend.StartMain	Attach registers the pipe and publishes the looper before signalling. Return registration errors instead of unwrap. Awaiting independent review.
+390	android	fn	onCreate	95835f972d9e	unreviewed				
+476	android	fn	onResume	bf76853f3bd8	unreviewed				
+489	android	fn	onPause	e4153cd8447f	unreviewed				
+497	android	fn	onWindowFocusChanged	68b849e2a2d8	unreviewed				
+516	android	fn	onNewIntent	f55cec293ada	unreviewed				
+520	android	fn	handle_intent	b8240b33d3f0	unreviewed				
+708	android	fn	onStart	cd58f1e1e059	unreviewed				
+717	android	fn	onStop	da800c106025	unreviewed				
+726	android	fn	onDestroy	cc04ca6b0ddd	unreviewed				
+754	android	fn	onLowMemory	f8bdadee7513	unreviewed				
