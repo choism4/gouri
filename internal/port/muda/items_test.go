@@ -308,18 +308,18 @@ func TestAttachLeavesNoBorrow(t *testing.T) {
 			}
 			return out
 		}
-		child := NewSubmenu(b, "", true)
+		child := made(NewSubmenu(b, "", true))
 		defer child.Close()
 		for _, want := range []error{errors.New("no"), nil} {
 			b.attachErr = want
 			b.during = func(string) {
-				if now := borrow(); !now.busy || now.pending == nil {
+				if now := borrow(); !now.mut || now.pending == nil {
 					t.Errorf("during an attach: %+v", now)
 				}
 			}
 			equal(t, "Append", m.Append(child), want)
 			b.during = nil
-			if after := borrow(); after.busy || after.pending != nil {
+			if after := borrow(); after.mut || after.pending != nil {
 				t.Errorf("after an attach that returned %v: %+v", want, after)
 			}
 		}

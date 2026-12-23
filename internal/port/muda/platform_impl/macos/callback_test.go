@@ -109,7 +109,7 @@ func TestClickBeforeReady(t *testing.T) {
 // TestHandlerChangesTheMenu: the handler removes and closes what was clicked.
 func TestHandlerChangesTheMenu(t *testing.T) {
 	f := newFake(t)
-	m, s := muda.NewMenu(f), submenu(f, "S")
+	m, s := newMenu(f), submenu(f, "S")
 	c := muda.NewCheckMenuItemWithID(f, muda.NewMenuId("c"), "C", true, false, nil)
 	must(t, m.Append(s))
 	must(t, s.Append(c))
@@ -214,7 +214,7 @@ func TestAboutPanel(t *testing.T) {
 // TestAttachWhileAttaching: upstream panics, because the item is borrowed.
 func TestAttachWhileAttaching(t *testing.T) {
 	f := newFake(t)
-	m, other, s, a, b := muda.NewMenu(f), muda.NewMenu(f), submenu(f, "S"), item(f, "a"), item(f, "b")
+	m, other, s, a, b := newMenu(f), newMenu(f), submenu(f, "S"), item(f, "a"), item(f, "b")
 	must(t, s.Append(a))
 	var errs []error
 	f.during = func(call string) {
@@ -244,7 +244,7 @@ func TestAttachWhileAttaching(t *testing.T) {
 // TestAttachedWhileChildrenChange: an instance made now would not have the child that is just coming.
 func TestAttachedWhileChildrenChange(t *testing.T) {
 	f := newFake(t)
-	m, s, a := muda.NewMenu(f), submenu(f, "S"), item(f, "a")
+	m, s, a := newMenu(f), submenu(f, "S"), item(f, "a")
 	attempts := 0
 	f.during = func(call string) {
 		if strings.HasPrefix(call, "menu2 addItem") || strings.HasPrefix(call, "menu2 removeItemAtIndex") {
@@ -278,7 +278,7 @@ func TestRemovedWhileAttaching(t *testing.T) {
 	}
 	setup := func(t *testing.T) (*fakeAppKit, *muda.Menu, *muda.Submenu, *muda.MenuItem, *muda.MenuItem) {
 		f := newFake(t)
-		m, s, a, b := muda.NewMenu(f), submenu(f, "S"), item(f, "a"), item(f, "b")
+		m, s, a, b := newMenu(f), submenu(f, "S"), item(f, "a"), item(f, "b")
 		must(t, s.Append(a))
 		must(t, s.Append(b))
 		return f, m, s, a, b
@@ -416,14 +416,26 @@ func TestContextMenus(t *testing.T) {
 	}
 	f.take()
 
-	// Everything happens while the menu is open, as with a timer of the application.
-	m := muda.NewMenu(f)
+	// Everything happens while the menu is open, as with a timer of the application. Its items cannot
+	// change, those of its submenu can.
+	m := newMenu(f)
+	must(t, m.Append(a))
+	must(t, m.Append(s))
 	receivedIDs()
 	f.tracking = func() bool {
-		must(t, m.Append(a))
-		must(t, m.Append(s))
+		for _, err := range []error{m.Append(a), m.Remove(s), InitForNSApp(m)} {
+			if !errors.Is(err, muda.ErrBusy) {
+				t.Errorf("error %v while the menu is open", err)
+			}
+		}
+		if _, ok := m.RemoveAt(0); ok {
+			t.Error("removed an item of an open menu")
+		}
+		equal(t, "menu", f.show(id(NSMenu(m))), "a S [a]")
+		must(t, s.Append(a))
+		a.SetText("b")
+		equal(t, "menu", f.show(native(m)), "b S [b b]")
 		f.click(f.get(native(m), "menu").items[0])
-		must(t, m.Remove(s))
 		viewObject.window = 0
 		f.release(window)
 		window = 0
@@ -446,7 +458,7 @@ func TestContextMenus(t *testing.T) {
 
 func TestClosedMenus(t *testing.T) {
 	f := newFake(t)
-	m, s := muda.NewMenu(f), submenu(f, "S")
+	m, s := newMenu(f), submenu(f, "S")
 	m.Close()
 	s.Close()
 	for _, err := range []error{InitForNSApp(m), RemoveForNSApp(m), SetAsWindowsMenuForNSApp(s), SetAsHelpMenuForNSApp(s)} {
@@ -470,14 +482,16 @@ type foreignMenu struct{ muda.PlatformMenu }
 func (foreignMenu) Destroy([]muda.MenuItemKind) {}
 func (foreignMenu) Close()                      {}
 
-func (otherBackend) NewMenu() muda.PlatformMenu                            { return foreignMenu{} }
-func (otherBackend) NewSubmenu(muda.MenuItemAction) muda.PlatformMenuItem  { return foreign{} }
+func (otherBackend) NewMenu() (muda.PlatformMenu, error) { return foreignMenu{}, nil }
+func (otherBackend) NewSubmenu(muda.MenuItemAction) (muda.PlatformMenuItem, error) {
+	return foreign{}, nil
+}
 func (otherBackend) NewMenuItem(muda.MenuItemAction) muda.PlatformMenuItem { return foreign{} }
 
 func TestForeignMenus(t *testing.T) {
 	f := newFake(t)
-	m, s := muda.NewMenu(otherBackend{f.b}), submenu(f, "S")
-	theirs := muda.NewSubmenu(otherBackend{f.b}, "x", true)
+	m, s := newMenu(otherBackend{f.b}), submenu(f, "S")
+	theirs := made(muda.NewSubmenu(otherBackend{f.b}, "x", true))
 	if s.Append(theirs) == nil {
 		t.Error("no error for an item of another backend")
 	}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -24,12 +25,11 @@ type scene struct {
 	about      *muda.PredefinedMenuItem
 	services   *muda.PredefinedMenuItem
 	closed     map[string]bool
-	broken     bool // something could not be created
 }
 
 func newScene(t testing.TB) *scene {
 	f := newFake(t)
-	z := &scene{f: f, m: muda.NewMenu(f), n: muda.NewMenu(f), s: submenu(f, "S"), u: submenu(f, "U"), v: submenu(f, "V"),
+	z := &scene{f: f, m: newMenu(f), n: newMenu(f), s: submenu(f, "S"), u: submenu(f, "U"), v: submenu(f, "V"),
 		a: item(f, "a"), b: item(f, "b"), c: item(f, "c"), x: item(f, "x"),
 		about: muda.NewAbout(f, testOS, 0, ptr("About"), nil), services: muda.NewServices(f, testOS, 0, ptr("Services")),
 		closed: map[string]bool{}}
@@ -76,6 +76,35 @@ func lists(items []muda.MenuItemKind) string {
 	return strings.Join(out, " ")
 }
 
+// freeOrphans frees what a submenu leaves behind when one of its children cannot be created, and only that:
+// instances for a menu that was never complete. See TestQuirkFailedChildLeaks. Whatever else is left over
+// at the end is an error.
+func (z *scene) freeOrphans() (freed int) {
+	var walk func(kinds []muda.MenuItemKind)
+	walk = func(kinds []muda.MenuItemKind) {
+		for _, kind := range kinds {
+			withItem(kind, func(p *PlatformMenuItem, children []muda.MenuItemKind) {
+				for _, parent := range slices.Collect(maps.Keys(p.nsMenuItems)) {
+					if !z.f.numbered[parent] {
+						freed += len(p.nsMenuItems[parent])
+						p.removeInstancesForParent(parent, children)
+					}
+				}
+			})
+			walk(kind.Items())
+			kind.Close()
+		}
+	}
+	z.f.pool(func() {
+		for _, item := range []muda.IsMenuItem{z.a, z.b, z.c, z.x, z.about, z.services, z.s, z.u, z.v} {
+			if item != muda.IsMenuItem(z.u) || !z.closed["U"] {
+				walk([]muda.MenuItemKind{item.Kind()})
+			}
+		}
+	})
+	return freed
+}
+
 // check compares the lists, the native menus and the instances that the platform items know.
 func (z *scene) check() (wrong []string) {
 	f := z.f
@@ -108,13 +137,13 @@ func (z *scene) check() (wrong []string) {
 			wrong = append(wrong, "an item is still busy")
 		}
 		for _, instance := range byParent(item.nsMenuItems) {
-			if !inMenus[instance] && !z.broken {
+			if !inMenus[instance] {
 				wrong = append(wrong, f.nameOf(instance)+" is in no menu")
 			}
 			delete(inMenus, instance)
 		}
 		for _, instance := range byParent(item.nsMenus) {
-			if !submenus[instance.menu] && !z.broken {
+			if !submenus[instance.menu] {
 				wrong = append(wrong, f.nameOf(instance.menu)+" is in no menu")
 			}
 			delete(submenus, instance.menu)
@@ -189,9 +218,7 @@ func interrupt(t *testing.T, op action, first int, one *action, second int, two 
 		if a == nil {
 			return
 		}
-		err := a.do(z)
-		notes = append(notes, fmt.Sprintf("%s: %v", a.name, err))
-		z.broken = z.broken || err != nil && strings.Contains(err.Error(), "Couldn't recognize")
+		notes = append(notes, fmt.Sprintf("%s: %v", a.name, a.do(z)))
 	}
 	z.f.during = func(call string) {
 		switch calls++; calls {
@@ -205,11 +232,12 @@ func interrupt(t *testing.T, op action, first int, one *action, second int, two 
 	}
 	err := op.do(z)
 	z.f.during = nil
-	if err != nil && !errors.Is(err, muda.ErrBusy) && !errors.Is(err, muda.ErrNotAChildOfThisMenu) {
-		z.broken = z.broken || strings.Contains(err.Error(), "Couldn't recognize")
-		if !z.broken {
-			t.Errorf("%s: %v", op.name, err)
-		}
+	noKey := strings.Contains(strings.Join(notes, " ")+fmt.Sprint(err), "Couldn't recognize")
+	if err != nil && !noKey && !errors.Is(err, muda.ErrBusy) && !errors.Is(err, muda.ErrNotAChildOfThisMenu) {
+		t.Errorf("%s: %v", op.name, err)
+	}
+	if freed := z.freeOrphans(); freed > 0 && !noKey {
+		t.Errorf("%s: %d instances for menus that do not exist", op.name, freed)
 	}
 	wrong := z.check()
 	// Everything still works on the instances there are.
@@ -219,16 +247,6 @@ func interrupt(t *testing.T, op action, first int, one *action, second int, two 
 		}
 	})
 	z.close()
-	if z.broken {
-		// What a submenu leaves behind when one of its children cannot be created, see
-		// TestQuirkFailedChildLeaks.
-		z.f.pool(func() { z.f.send(z.f.names["app"], "setServicesMenu:", id(0)) })
-		for _, o := range z.f.objects {
-			if o.refs >= 0 {
-				z.f.leaks++
-			}
-		}
-	}
 	if len(wrong) > 0 {
 		t.Errorf("%s, %s: %v\n%s", op.name, strings.Join(notes, ", "), err, strings.Join(wrong, "\n"))
 	}
@@ -275,7 +293,7 @@ func TestInterruptedAnywhere(t *testing.T) {
 // instance.
 func TestNestedRemovalsWhileCreating(t *testing.T) {
 	f := newFake(t)
-	m, s := muda.NewMenu(f), submenu(f, "S")
+	m, s := newMenu(f), submenu(f, "S")
 	a, b, c, d := item(f, "a"), item(f, "b"), item(f, "c"), item(f, "d")
 	for _, i := range []*muda.MenuItem{a, b, c, d} {
 		must(t, s.Append(i))
@@ -312,7 +330,7 @@ func TestNestedRemovalsWhileCreating(t *testing.T) {
 // cannot be created.
 func TestFailedCopyTakesTheOthersBack(t *testing.T) {
 	f := newFake(t)
-	m, s, a, x := muda.NewMenu(f), submenu(f, "S"), item(f, "a"), item(f, "x")
+	m, s, a, x := newMenu(f), submenu(f, "S"), item(f, "a"), item(f, "x")
 	must(t, s.Append(a))
 	must(t, m.Append(s))
 	f.during = func(call string) {

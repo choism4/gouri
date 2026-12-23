@@ -110,14 +110,14 @@ type PlatformMenu struct {
 	nsMenu nsMenuRef
 }
 
-// NewMenu is PlatformMenu::new. It panics off the main thread.
-func (b *Backend) NewMenu() muda.PlatformMenu {
+// NewMenu is PlatformMenu::new. Off the main thread it returns an error, where upstream panics.
+func (b *Backend) NewMenu() (muda.PlatformMenu, error) {
 	if !b.kit.isMainThread() {
-		panic("`muda::Menu` can only be created on the main thread")
+		return nil, errNotOnMainThread
 	}
 	m := &PlatformMenu{b: b}
 	b.kit.pool(func() { m.nsMenu = b.newRootNSMenu() })
-	return m
+	return m, nil
 }
 
 func (b *Backend) newRootNSMenu() nsMenuRef {
@@ -222,17 +222,18 @@ func (b *Backend) NewMenuItem(click muda.MenuItemAction) muda.PlatformMenuItem {
 	return &PlatformMenuItem{b: b, click: click, nsMenuItems: map[uint32][]id{}}
 }
 
-// NewSubmenu is PlatformMenuItem::new_submenu. It panics off the main thread.
-func (b *Backend) NewSubmenu(click muda.MenuItemAction) muda.PlatformMenuItem {
+// NewSubmenu is PlatformMenuItem::new_submenu. Off the main thread it returns an error, where upstream
+// panics.
+func (b *Backend) NewSubmenu(click muda.MenuItemAction) (muda.PlatformMenuItem, error) {
 	if !b.kit.isMainThread() {
-		panic("`muda::PlatformMenuItem` can only be created on the main thread")
+		return nil, errNotOnMainThread
 	}
 	p := &PlatformMenuItem{b: b, click: click, nsMenuItems: map[uint32][]id{}, nsMenus: map[uint32][]nsMenuRef{}}
 	b.kit.pool(func() {
 		nsMenu := b.newRootNSMenu()
 		p.nsMenu = &nsMenu
 	})
-	return p
+	return p, nil
 }
 
 func (p *PlatformMenuItem) isSubmenu() bool { return p.nsMenu != nil }
@@ -387,14 +388,15 @@ func (p *PlatformMenuItem) SetChecked(checked bool) {
 	p.each(func(item id) { p.b.kit.send(item, "setState:", state) })
 }
 
-// SetIcon sets or removes the icon. Where upstream panics, for an icon that cannot be an image, it logs
-// and changes nothing.
-func (p *PlatformMenuItem) SetIcon(icon *muda.IconType) {
+// SetIcon sets or removes the icon. The error is where upstream panics, for an icon that cannot be an
+// image. The native items then keep their images.
+func (p *PlatformMenuItem) SetIcon(icon *muda.IconType) (err error) {
 	p.each(func(item id) {
-		if err := p.b.menuItemSetIconType(item, icon); err != nil {
-			slog.Error("muda: cannot set the icon of a menu item", "error", err)
+		if err == nil {
+			err = p.b.menuItemSetIconType(item, icon)
 		}
 	})
+	return err
 }
 
 // withItem calls fn with the native side and the children of kind, and keeps both until fn returns.

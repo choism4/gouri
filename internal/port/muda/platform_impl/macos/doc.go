@@ -56,8 +56,7 @@
 // # Threads
 //
 // Everything belongs to the main thread. Only DispatchOnMainThread may be called from elsewhere. Creating
-// a native object off the main thread panics as upstream, because the constructors of muda return no
-// error; attaching there is an error.
+// or attaching a native object off the main thread is an error; upstream panics where it creates a menu.
 //
 // # Reentrancy
 //

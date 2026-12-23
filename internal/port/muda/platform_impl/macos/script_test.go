@@ -288,9 +288,9 @@ func (w *world) step(s step) (out any) {
 	physical := func(i int) *muda.Accelerator { a, _ := accelerator(s.at(i)); return a }
 	switch s.str(0) {
 	case "submenu":
-		w.items[name] = muda.MenuItemKindSubmenu{Item: muda.NewSubmenuWithID(w.make, muda.NewMenuId(name), s.str(2), s.bool(3))}
+		w.items[name] = muda.MenuItemKindSubmenu{Item: made(muda.NewSubmenuWithID(w.make, muda.NewMenuId(name), s.str(2), s.bool(3)))}
 	case "menu":
-		w.menus[name] = muda.NewMenuWithID(w.make, muda.NewMenuId(name))
+		w.menus[name] = made(muda.NewMenuWithID(w.make, muda.NewMenuId(name)))
 	case "item":
 		item := muda.NewMenuItemWithID(w.make, muda.NewMenuId(name), s.str(2), s.bool(3), physical(4))
 		if _, key := accelerator(s.at(4)); key != nil {
@@ -372,15 +372,15 @@ func (w *world) step(s step) (out any) {
 		switch item := w.item(name).(type) {
 		case *muda.IconMenuItem:
 			if native != nil {
-				item.SetNativeIcon(native)
+				must(w.t, item.SetNativeIcon(native))
 			} else {
-				item.SetIcon(icon)
+				must(w.t, item.SetIcon(icon))
 			}
 		case *muda.Submenu:
 			if native != nil {
-				item.SetNativeIcon(native)
+				must(w.t, item.SetNativeIcon(native))
 			} else {
-				item.SetIcon(icon)
+				must(w.t, item.SetIcon(icon))
 			}
 		}
 	case "click":

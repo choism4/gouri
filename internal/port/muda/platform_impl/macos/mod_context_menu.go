@@ -18,28 +18,16 @@ import (
 // errNotFromHere is for a menu that another backend made.
 var errNotFromHere = errors.New("the menu does not belong to the macOS backend")
 
-func withMenu(menu *muda.Menu, fn func(*PlatformMenu)) error {
+// withNative calls fn with the native side of a menu, inside with: its WithPlatform or WithPlatformMut.
+func withNative[T muda.PlatformContainer](with func(func(muda.PlatformContainer)) error, fn func(T)) error {
 	err := errNotFromHere
-	if closed := menu.WithPlatform(func(p muda.PlatformContainer) {
-		if m, ok := p.(*PlatformMenu); ok {
+	if refused := with(func(p muda.PlatformContainer) {
+		if p, ok := p.(T); ok {
 			err = nil
-			fn(m)
+			fn(p)
 		}
-	}); closed != nil {
-		return closed
-	}
-	return err
-}
-
-func withSubmenu(submenu *muda.Submenu, fn func(*PlatformMenuItem)) error {
-	err := errNotFromHere
-	if closed := submenu.WithPlatform(func(p muda.PlatformContainer) {
-		if i, ok := p.(*PlatformMenuItem); ok {
-			err = nil
-			fn(i)
-		}
-	}); closed != nil {
-		return closed
+	}); refused != nil {
+		return refused
 	}
 	return err
 }
@@ -47,31 +35,35 @@ func withSubmenu(submenu *muda.Submenu, fn func(*PlatformMenuItem)) error {
 // withNSMenu calls fn with the NSMenu that is reserved for context menus.
 func withNSMenu(menu muda.ContextMenu, fn func(b *Backend, nsMenu id)) error {
 	if m, ok := menu.AsMenu(); ok {
-		return withMenu(m, func(p *PlatformMenu) { fn(p.b, p.nsMenu.menu) })
+		return withNative(m.WithPlatform, func(p *PlatformMenu) { fn(p.b, p.nsMenu.menu) })
 	}
 	s, _ := menu.AsSubmenu()
-	return withSubmenu(s, func(p *PlatformMenuItem) { fn(p.b, p.nsMenu.menu) })
+	return withNative(s.WithPlatform, func(p *PlatformMenuItem) { fn(p.b, p.nsMenu.menu) })
 }
 
 // InitForNSApp is Menu::init_for_nsapp: menu becomes the menu bar.
-func InitForNSApp(menu *muda.Menu) error { return withMenu(menu, (*PlatformMenu).initForNSApp) }
+func InitForNSApp(menu *muda.Menu) error {
+	return withNative(menu.WithPlatformMut, (*PlatformMenu).initForNSApp)
+}
 
 // RemoveForNSApp is Menu::remove_for_nsapp. It removes the menu bar, also if that is another menu.
-func RemoveForNSApp(menu *muda.Menu) error { return withMenu(menu, (*PlatformMenu).removeForNSApp) }
+func RemoveForNSApp(menu *muda.Menu) error {
+	return withNative(menu.WithPlatformMut, (*PlatformMenu).removeForNSApp)
+}
 
 // SetAsWindowsMenuForNSApp is Submenu::set_as_windows_menu_for_nsapp. It does nothing unless submenu is
 // in the menu bar.
 func SetAsWindowsMenuForNSApp(submenu *muda.Submenu) error {
-	return withSubmenu(submenu, (*PlatformMenuItem).setAsWindowsMenuForNSApp)
+	return withNative(submenu.WithPlatformMut, (*PlatformMenuItem).setAsWindowsMenuForNSApp)
 }
 
 // SetAsHelpMenuForNSApp is Submenu::set_as_help_menu_for_nsapp. It does nothing unless submenu is in the
 // menu bar.
 func SetAsHelpMenuForNSApp(submenu *muda.Submenu) error {
-	return withSubmenu(submenu, (*PlatformMenuItem).setAsHelpMenuForNSApp)
+	return withNative(submenu.WithPlatformMut, (*PlatformMenuItem).setAsHelpMenuForNSApp)
 }
 
-// NSMenu is ContextMenu::ns_menu, or 0 if menu is closed. The pointer is valid as long as menu; retain it
+// NSMenu is ContextMenu::ns_menu, or 0 if menu is closed or being changed. The pointer is valid as long as menu; retain it
 // to keep it longer.
 func NSMenu(menu muda.ContextMenu) (nsMenu uintptr) {
 	_ = withNSMenu(menu, func(_ *Backend, m id) { nsMenu = uintptr(m) })
@@ -82,8 +74,9 @@ func NSMenu(menu muda.ContextMenu) (nsMenu uintptr) {
 // and true if an item was selected. position is relative to the top left corner of the window; nil is the
 // mouse pointer. view has to be a valid NSView. An error is where upstream panics: view is in no window.
 //
-// The menu stays alive until then, also if it is closed meanwhile. Upstream panics if it is changed
-// meanwhile; here that works.
+// The menu stays alive until then, also if it is closed meanwhile. Items cannot be added to it or removed
+// from it meanwhile; that is muda.ErrBusy, where upstream panics. Upstream also panics in ns_menu then,
+// but NSMenu works.
 func ShowContextMenuForNSView(menu muda.ContextMenu, view uintptr, position dpi.Position) (selected bool, err error) {
 	if closed := withNSMenu(menu, func(b *Backend, nsMenu id) {
 		b.kit.pool(func() { selected, err = b.showContextMenu(nsMenu, id(view), position) })

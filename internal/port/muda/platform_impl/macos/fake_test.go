@@ -27,10 +27,12 @@ type fakeAppKit struct {
 	objects map[id]*object
 	names   map[string]id // classes, constants and shared objects
 	next    id
-	numbers map[string]int
-	pools   [][]id
-	log     []string
-	queue   []func()
+	// numbered are the numbers of the menus that were ever complete.
+	numbered map[uint32]bool
+	numbers  map[string]int
+	pools    [][]id
+	log      []string
+	queue    []func()
 
 	offMainThread bool
 	macOS13       bool // no section headers
@@ -72,7 +74,7 @@ type object struct {
 }
 
 func newFake(t testing.TB) *fakeAppKit {
-	f := &fakeAppKit{t: t, objects: map[id]*object{}, names: map[string]id{}, numbers: map[string]int{}}
+	f := &fakeAppKit{t: t, objects: map[id]*object{}, names: map[string]id{}, numbers: map[string]int{}, numbered: map[uint32]bool{}}
 	f.b = newBackend(f)
 	f.shared("app").slots = map[string]id{}
 	f.objects[f.names["app"]].class = "NSApplication"
@@ -109,14 +111,18 @@ func newFake(t testing.TB) *fakeAppKit {
 }
 
 // fakeAppKit is a muda.PlatformBackend that knows which items it made.
-func (f *fakeAppKit) NewMenu() muda.PlatformMenu     { return f.b.NewMenu() }
-func (f *fakeAppKit) AppName() (string, bool)        { return f.b.AppName() }
-func (f *fakeAppKit) DispatchOnMainThread(fn func()) { f.b.DispatchOnMainThread(fn) }
+func (f *fakeAppKit) NewMenu() (muda.PlatformMenu, error) { return f.b.NewMenu() }
+func (f *fakeAppKit) AppName() (string, bool)             { return f.b.AppName() }
+func (f *fakeAppKit) DispatchOnMainThread(fn func())      { f.b.DispatchOnMainThread(fn) }
 func (f *fakeAppKit) NewMenuItem(a muda.MenuItemAction) muda.PlatformMenuItem {
 	return f.record(f.b.NewMenuItem(a))
 }
-func (f *fakeAppKit) NewSubmenu(a muda.MenuItemAction) muda.PlatformMenuItem {
-	return f.record(f.b.NewSubmenu(a))
+func (f *fakeAppKit) NewSubmenu(a muda.MenuItemAction) (muda.PlatformMenuItem, error) {
+	item, err := f.b.NewSubmenu(a)
+	if err != nil {
+		return nil, err
+	}
+	return f.record(item), nil
 }
 
 func (f *fakeAppKit) record(item muda.PlatformMenuItem) muda.PlatformMenuItem {
@@ -489,6 +495,7 @@ func (f *fakeAppKit) call(to id, s sel, args []any) any {
 		return changed()
 	case "setDelegate:":
 		o.delegate = args[0].(id)
+		f.numbered[f.b.menuIDs[o.delegate]] = true
 		return changed()
 	case "setImage:":
 		f.replace(&o.image, args[0].(id))
@@ -706,15 +713,15 @@ func logged(t testing.TB, want string, fn func()) {
 	equal(t, "log", strings.TrimSpace(out.String()), want)
 }
 
-func panics(t testing.TB, want string, fn func()) {
-	t.Helper()
-	defer func() {
-		if got := fmt.Sprint(recover()); got != want {
-			t.Errorf("panic %q, want %q", got, want)
-		}
-	}()
-	fn()
+// made is for constructors that cannot fail here.
+func made[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }
+
+func newMenu(b muda.PlatformBackend) *muda.Menu { return made(muda.NewMenu(b)) }
 
 func equal[T comparable](t testing.TB, what string, got, want T) {
 	t.Helper()
