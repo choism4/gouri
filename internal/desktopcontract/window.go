@@ -3,6 +3,7 @@ package desktopcontract
 
 import (
 	"fmt"
+
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -12,7 +13,9 @@ func CheckWindowDefaults(app interface {
 	core.App
 	WindowTitle(string) (string, error)
 	WindowInnerSize(string) (int, int, error)
+	WindowOuterSize(string) (int, int, error)
 	WindowScaleFactor(string) (float64, error)
+	CurrentMonitor(string) (*core.MonitorInfo, error)
 }) error {
 	hidden := false
 	opts := core.WindowOptions{Visible: &hidden}
@@ -36,8 +39,14 @@ func CheckWindowDefaults(app interface {
 		return err
 	}
 	scale, err := app.WindowScaleFactor(w.ID())
-	if err != nil || scale <= 0 || width != int(1024*scale+0.5) || height != int(768*scale+0.5) {
+	if err != nil || scale <= 0 {
 		return fmt.Errorf("default size %dx%d at %g: %v", width, height, scale, err)
+	}
+	wantW := int(1024*scale + 0.5)
+	wantH := int(768*scale + 0.5)
+	wantW, wantH = clampDefaultWindowSize(w, wantW, wantH)
+	if width != wantW || height != wantH {
+		return fmt.Errorf("default size %dx%d at %g, want %dx%d", width, height, scale, wantW, wantH)
 	}
 	return nil
 }
