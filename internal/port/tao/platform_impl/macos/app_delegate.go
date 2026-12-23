@@ -8,6 +8,7 @@ package macos
 import (
 	"log/slog"
 	"net/url"
+	"os"
 
 	"github.com/choism4/gouri/internal/port/tao"
 	rusturl "github.com/choism4/gouri/internal/port/url"
@@ -54,6 +55,7 @@ func (s *loopState) notify(event tao.Event) {
 	// Do not recursively borrow the application callback.
 	if s.inCallback {
 		s.QueueEvent(StaticEvent{event})
+		s.delegateWaits = true
 		return
 	}
 	s.batch(func() { s.dispatch(event) })
@@ -89,8 +91,26 @@ func (s *loopState) reopen(visible bool) bool {
 	return visible
 }
 
+// exitProcess is replaced by tests.
+var exitProcess = os.Exit
+
+// willTerminate handles applicationWillTerminate:. AppKit ends the process with code 0 when it
+// returns, so RunReturn does not get to go on with a panic.
+func (s *loopState) willTerminate() {
+	defer func() {
+		if s.firstPanic != nil {
+			exitProcess(2) // as after any other panic in Go
+		}
+	}()
+	defer s.stopAppOnPanic()
+	sys.AutoreleasePool(s.terminate)
+}
+
 func (s *loopState) terminate() {
 	if s.inCallback {
+		// The handler itself has asked AppKit to terminate, and is still running. It does not
+		// get LoopDestroyed, since the process ends before it returns; tao hangs here. Stopping
+		// matters only if AppKit should come back.
 		s.native.stopAndPost()
 		return
 	}

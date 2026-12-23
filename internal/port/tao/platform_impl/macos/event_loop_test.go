@@ -6,7 +6,9 @@ package macos
 import (
 	"os"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,17 +20,21 @@ type loopFake struct {
 	indicator  tao.ProgressBarState
 	transforms []bool
 	loopSystem
-	s      *loopState
-	stops  int
-	script func()
-	arms   []float64
+	s       *loopState
+	stops   int
+	wakes   atomic.Int32
+	foreign bool // the application has another delegate
+	chosen  ActivationPolicy
+	ignore  bool
+	script  func()
+	arms    []float64
 }
 
 func (f *loopFake) install(s *loopState) error { f.s = s; return nil }
 
 func (f *loopFake) run() { f.script() }
 
-func (f *loopFake) activate(ActivationPolicy, bool) {}
+func (f *loopFake) activate(p ActivationPolicy, ignore bool) { f.chosen, f.ignore = p, ignore }
 
 func (f *loopFake) arm(d float64) { f.arms = append(f.arms, d) }
 
@@ -36,7 +42,7 @@ func (f *loopFake) stopAndPost() { f.stops++ }
 
 func (f *loopFake) dispose() {}
 
-func (f *loopFake) wake() {}
+func (f *loopFake) wake() { f.wakes.Add(1) }
 
 func (f *loopFake) newSource() uintptr { return 1 }
 
@@ -79,7 +85,7 @@ func TestLoopReturn(t *testing.T) {
 
 func (f *loopFake) absoluteTime() float64 { return 100 }
 
-func (f *loopFake) ownsDelegate() bool { return true }
+func (f *loopFake) ownsDelegate() bool { return !f.foreign }
 
 func (f *loopFake) transform(show bool) { f.transforms = append(f.transforms, show) }
 
@@ -203,7 +209,7 @@ func TestLoopDPIAndDelegate(t *testing.T) {
 }
 
 func TestLoopPanicAndRestart(t *testing.T) {
-	_, f, l := fakeLoop(t)
+	kit, f, l := fakeLoop(t)
 	f.script = func() { l.ready = true; l.observe(beforeWaiting); l.observe(beforeWaiting) }
 	called := 0
 	func() {
@@ -217,6 +223,7 @@ func TestLoopPanicAndRestart(t *testing.T) {
 	if called != 1 || l.callback != nil || l.inCallback || f.stops != 1 {
 		t.Fatal(called, f.stops)
 	}
+	kit.wantPanic("callback", "TestLoopPanicAndRestart")
 	for i := int32(1); i <= 2; i++ {
 		if code := l.RunReturn(func(_ tao.Event, _ *tao.EventLoopWindowTarget, c *tao.ControlFlow) {
 			*c = tao.ControlFlowExitWithCode{Code: i}
@@ -285,18 +292,52 @@ func TestLoopDockAndTimer(t *testing.T) {
 	}
 }
 
+// TestLoopRecording checks what testdata/loop/compare.sh has recorded: the traces of tao and of
+// the translation are the same, and they show what the scenario is about.
 func TestLoopRecording(t *testing.T) {
 	if os.Getenv("GOURI_COMPARE_MACOS_LOOP") != "1" {
 		t.Skip("run testdata/loop/compare.sh on a macOS runner")
 	}
-	const want = "init\nwait\nwait-cancelled\nuser 7\ndeadline\nmain-cleared\nredraw\nredraw-cleared\ndestroyed\nloop-destroyed\nreturn 23\n"
-	for _, name := range []string{"tao", "go"} {
-		b, err := os.ReadFile("testdata/loop/target/" + name + ".txt")
+	read := func(name string) string {
+		b, err := os.ReadFile("testdata/loop/target/" + name)
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
-		if string(b) != want {
-			t.Errorf("%s trace %q, want %q", name, b, want)
+		return string(b)
+	}
+	// Where want is a list of lines, the order of the others is up to AppKit.
+	for name, want := range map[string][]string{
+		"basic":     {"init\nwait\nwait-cancelled\nuser 7\ndeadline\nmain-cleared\nredraw\nredraw-cleared\ndestroyed\nloop-destroyed\nreturn 23\nexit 0\n"},
+		"visible":   {"init\ndrawn\ndisplay\ndisplayed\ndrawn again\nloop-destroyed\nreturn 4\nexit 0\n"},
+		"twice":     {"1 init\n1 loop-destroyed\n1 return 1\n2 ", "2 loop-destroyed\n2 return 1\nexit 0\n"},
+		"delegate":  {"reopen answers true\n", "init\n", "reopen false\nreopen answers false\n", "opened https://example.org/a%20b file:///tmp/x\nreopen true\nreopen answers true\nopened https://example.org/activity\nactivity answers true\nloop-destroyed\nreturn 0\nexit 0\n"},
+		"policy":    {"policy 1\npolicy 0\nreturn 0\nexit 0\n"},
+		"terminate": {"init\nloop-destroyed\nexit 0\n"},
+	} {
+		reference, got := read("tao/"+name+".txt"), read("go/"+name+".txt")
+		if reference != got {
+			t.Errorf("%s:\ntao %q\ngo  %q", name, reference, got)
+		}
+		for _, lines := range want {
+			if !strings.Contains(reference, lines) {
+				t.Errorf("%s: tao does not print %q: %q", name, lines, reference)
+			}
+		}
+	}
+	for name, want := range map[string]string{
+		"panic":            "recovered handler failed\nuser 8\nreturn 5\nexit 0\n",
+		"dialog":           "reopen answers false\ndialog closed\nreopen, soon: true\nreturn 0\nexit 0\n",
+		"terminate-panic":  "loop-destroyed\nexit 2\n",
+		"terminate-inside": "terminate\nexit 0\n",
+		"command-key":      "key window: true\nkey up, command: true times: 1\nkey up, command: false times: 1\nreturn 0\nexit 0\n",
+	} {
+		if got := read("go/" + name + ".txt"); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	for _, name := range []string{"panic", "terminate-panic"} {
+		if log := read("go/" + name + ".err"); strings.Count(log, "tao: panic in the event loop") != 1 || !strings.Contains(log, "main.failingHandler") {
+			t.Errorf("%s: the panic and its place are not reported once: %q", name, log)
 		}
 	}
 }

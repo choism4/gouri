@@ -6,7 +6,9 @@
 package macos
 
 import (
+	"log/slog"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"sync"
 
@@ -102,12 +104,9 @@ func (l *EventLoop) RunReturn(f tao.EventHandler) (code int32) {
 	}()
 	sys.AutoreleasePool(func() {
 		s.callback = f
+		s.resumePanic() // of a callback between two runs; nothing would stop this one
 		s.native.run()
-		if p := s.firstPanic; p != nil {
-			s.firstPanic = nil
-			s.callback = nil
-			panic(p)
-		}
+		s.resumePanic()
 		code = s.exit()
 	})
 	return
@@ -146,9 +145,25 @@ func (s *loopState) dispose() {
 	s.redraw = nil
 }
 
-// stopAppOnPanic is deferred directly at the foreign callback boundary.
+// resumePanic goes on with the panic that a callback has left.
+func (s *loopState) resumePanic() {
+	if p := s.firstPanic; p != nil {
+		s.firstPanic = nil
+		s.callback = nil
+		panic(p)
+	}
+}
+
+// stopAppOnPanic is deferred directly at the foreign callback boundary. It logs each panic
+// where it happens, as the panic hook of Rust does: the value alone does not tell the place,
+// and AppKit may end the process before RunReturn goes on with it.
 func (s *loopState) stopAppOnPanic() {
-	if p := recover(); p != nil && s.firstPanic == nil {
+	p := recover()
+	if p == nil {
+		return
+	}
+	slog.Error("tao: panic in the event loop", "panic", p, "stack", string(debug.Stack()))
+	if s.firstPanic == nil {
 		s.firstPanic = p
 		if s.running {
 			// Even a second panic while stopping must stay on the Go side.
