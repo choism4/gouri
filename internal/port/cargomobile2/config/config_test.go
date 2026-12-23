@@ -96,7 +96,7 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "Cargo.toml"), []byte(cargoTOML), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	meta, err := LoadMetadata(root)
+	meta, err := LoadMetadataForOS(root, "darwin")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,9 +141,48 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(appleOff, "Cargo.toml"), []byte("[package]\nname=\"d\"\nversion=\"0.1.0\"\n[package.metadata.cargo-apple]\nsupported = false\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	offMeta, err := LoadMetadata(appleOff)
+	offMeta, err := LoadMetadataForOS(appleOff, "darwin")
 	if err != nil || offMeta.Apple.Supported || !offMeta.Android.Supported {
 		t.Fatalf("expected apple.supported=false android.supported=true, got apple=%v android=%v err=%v", offMeta.Apple.Supported, offMeta.Android.Supported, err)
+	}
+	// Positional tuple forms for pods and asset-packs work like Cargo/serde,
+	// and non-macOS hosts drop [package.metadata.cargo-apple] before typed decoding.
+	tupleDir := t.TempDir()
+	tupleCargo := strings.Join([]string{
+		"[package]",
+		`name = "game"`,
+		`version = "0.1.0"`,
+		"[package.metadata.cargo-android]",
+		`asset-packs = [["levels", "on-demand"]]`,
+		"[package.metadata.cargo-apple.ios]",
+		`pods = [["RealmSwift", "10.0"]]`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(tupleDir, "Cargo.toml"), []byte(tupleCargo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tm, err := LoadMetadataForOS(tupleDir, "darwin")
+	if err != nil || len(tm.Android.AssetPacks) != 1 || tm.Android.AssetPacks[0].Name != "levels" || tm.Android.AssetPacks[0].DeliveryType != "on-demand" ||
+		len(tm.Apple.IOS.Pods) != 1 || tm.Apple.IOS.Pods[0].Name != "RealmSwift" || tm.Apple.IOS.Pods[0].Version == nil || *tm.Apple.IOS.Pods[0].Version != "10.0" {
+		t.Fatalf("tuple Cargo.toml metadata = %+v err %v", tm, err)
+	}
+	badAppleDir := t.TempDir()
+	badAppleCargo := strings.Join([]string{
+		"[package]",
+		`name = "game"`,
+		`version = "0.1.0"`,
+		"[package.metadata.cargo-apple]",
+		"supported = 1",
+		"[package.metadata.cargo-android]",
+		`asset-packs = [["levels", "on-demand"]]`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(badAppleDir, "Cargo.toml"), []byte(badAppleCargo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, goos := range []string{"linux", "windows"} {
+		nm, err := LoadMetadataForOS(badAppleDir, goos)
+		if err != nil || !nm.Apple.Supported || len(nm.Android.AssetPacks) != 1 {
+			t.Fatalf("%s must ignore [package.metadata.cargo-apple]: meta=%+v err=%v", goos, nm, err)
+		}
 	}
 	bike := cfg.BuildABike(nil)
 	got, err := bike.Render("{{app.name}}:{{app.identifier}}", nil)
@@ -213,6 +252,12 @@ func TestRawAllKeysRoundTripAndStrictTOML(t *testing.T) {
 			cfg, err := FromRawForOS(t.TempDir(), r, goos)
 			if err != nil || cfg.Apple != nil {
 				t.Fatalf("%s FromRawForOS must leave Apple nil (%s): apple=%v err=%v", goos, appleBody, cfg.Apple, err)
+			}
+			// Also test populated Raw passed directly to FromRawForOS (kills `|| raw.Apple != nil`).
+			populated := Raw{App: rawApp(), Apple: &applecfg.Raw{DevelopmentTeam: strPtr("")}}
+			pcfg, err := FromRawForOS(t.TempDir(), populated, goos)
+			if err != nil || pcfg.Apple != nil {
+				t.Fatalf("%s FromRawForOS with populated Apple must ignore it: apple=%v err=%v", goos, pcfg.Apple, err)
 			}
 		}
 	}

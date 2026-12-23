@@ -123,20 +123,24 @@ func TestForceSymlinkAndErrors(t *testing.T) {
 	if err := ForceSymlinkForOS(rErr, src, dst, TargetFile, "linux"); err == nil || !strings.Contains(err.Error(), "denied") {
 		t.Fatalf("expected ln error, got %v", err)
 	}
-	// Windows native symlink path removes existing link/file and recreates link.
+	// Windows native symlink path replaces an existing dangling symlink and points to src.
 	if err := os.WriteFile(src, []byte("hello"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dst, []byte("old"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := ForceSymlinkForOS(nil, src, dst, TargetFile, "windows"); err == nil {
-		info, lerr := os.Lstat(dst)
-		if lerr != nil || info.Mode()&os.ModeSymlink == 0 {
-			t.Fatalf("expected symlink at %s, info=%v err=%v", dst, info, lerr)
+	if err := os.Symlink(filepath.Join(root, "dangling-target"), dst); err == nil {
+		if err := ForceSymlinkForOS(nil, src, dst, TargetFile, "windows"); err != nil {
+			// Skip only for Windows ERROR_PRIVILEGE_NOT_HELD (1314).
+			if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege") {
+				t.Skipf("symlink privilege unavailable on Windows: %v", err)
+			}
+			t.Fatalf("forceSymlinkNative failed: %v", err)
 		}
-	} else if runtime.GOOS != "windows" {
-		t.Fatalf("forceSymlinkNative on non-windows failed: %v", err)
+		target, rerr := os.Readlink(dst)
+		if rerr != nil || target != src {
+			t.Fatalf("replaced symlink target = %q err=%v, want %q", target, rerr, src)
+		}
+	} else if runtime.GOOS != "windows" || !strings.Contains(strings.ToLower(err.Error()), "privilege") {
+		t.Fatalf("failed to create initial symlink: %v", err)
 	}
 }
 
@@ -222,11 +226,21 @@ func TestReportAndTextWrapper(t *testing.T) {
 		t.Fatalf("initial/subsequent indent wrap = %q", got)
 	}
 	// CommandPresent on Linux falls back to exec.LookPath when sh returns exec.ErrNotFound.
+	binDir := t.TempDir()
+	fakeToolName := "gouri-fake-tool-probe"
+	if runtime.GOOS == "windows" {
+		fakeToolName += ".exe"
+	}
+	fakeToolPath := filepath.Join(binDir, fakeToolName)
+	if err := os.WriteFile(fakeToolPath, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	rNoSh := &fakeRunner{fn: func(Command) (CommandOutput, error) {
 		return CommandOutput{}, &exec.Error{Name: "sh", Err: exec.ErrNotFound}
 	}}
-	if !CommandPresent(rNoSh, "sh", "linux") {
-		t.Fatal("CommandPresent Linux fallback on exec.ErrNotFound must find sh on PATH")
+	if !CommandPresent(rNoSh, fakeToolName, "linux") {
+		t.Fatalf("CommandPresent Linux fallback on exec.ErrNotFound must find %s on PATH", fakeToolName)
 	}
 	// Short-last-line and OptimalFit gap balance.
 	if got := (TextWrapper{Width: 37}).Fill("This is a demo of the short last line penalty."); got != "This is a demo of the short last\nline penalty." {
