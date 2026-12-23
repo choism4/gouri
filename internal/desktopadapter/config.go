@@ -24,6 +24,10 @@ type Settings struct {
 	SmokeTest bool   // WithSmokeTest, which ignores the development server
 	UserAgent string // WithUserAgent, for windows without one of their own
 
+	// AppScheme says that something answers for gouri://. An application without a configuration
+	// opens its page only then.
+	AppScheme bool
+
 	EnvDevURL string // GOURI_DEV_URL
 	EnvDev    string // GOURI_DEV
 }
@@ -44,6 +48,10 @@ type Application struct {
 type Window struct {
 	Config     tauriutils.WindowConfig
 	DisableIPC bool
+
+	// NoFirstPage says that the window must not load anything on its own, as nothing can answer
+	// yet. Config.URL is about:blank then. The application loads a page itself later.
+	NoFirstPage bool
 }
 
 // InvalidLabelError is the refusal of a window label that the port does not know. The current
@@ -137,7 +145,7 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 		}
 	}
 
-	address, err := windowURL(cfg, o.URL, s)
+	address, page, err := windowURL(cfg, o.URL, s)
 	if err != nil {
 		return Window{}, fmt.Errorf("window %q: %w", w.Label, err)
 	}
@@ -203,7 +211,7 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 		agent = strings.TrimSpace(s.UserAgent)
 	}
 	w.UserAgent = optional(agent)
-	return Window{Config: w, DisableIPC: o.DisableIPC}, nil
+	return Window{Config: w, DisableIPC: o.DisableIPC, NoFirstPage: !page}, nil
 }
 
 // vibrancy translates WindowOptions.Vibrancy, which only macOS has. The current backend shows the
@@ -234,33 +242,39 @@ var macOSMaterials = []tauriutils.WindowEffect{
 
 // windowURL finds the first page of a window by the rules of the current backends. The result is
 // always a complete address, never WebviewUrlApp, for which the port would use tauri://localhost/.
-func windowURL(cfg *core.Config, own string, s Settings) (tauriutils.WebviewUrl, error) {
-	base := appBaseURL
+// page is false if the window has nothing to load.
+func windowURL(cfg *core.Config, own string, s Settings) (address tauriutils.WebviewUrl, page bool, err error) {
+	base, page := appBaseURL, cfg != nil || s.AppScheme
 	if dev := strings.TrimSpace(s.EnvDevURL); dev != "" {
-		base = dev
+		base, page = dev, true
 	} else if cfg != nil && !s.SmokeTest && (s.DevMode || isTruthy(s.EnvDev)) {
 		if dev := strings.TrimSpace(cfg.Build.DevURL); dev != "" {
 			base = dev
 		}
 	}
 
-	address := strings.TrimSpace(own)
+	target := strings.TrimSpace(own)
 	switch {
-	case address == "":
-		address = base
-	case strings.Contains(address, "://"), strings.HasPrefix(strings.ToLower(address), "about:"):
+	case target == "" && !page:
+		target = "about:blank"
+	case target == "" && strings.EqualFold(base, appBaseURL):
+		target = appBaseURL // the port keeps the case of a host it does not know
+	case target == "":
+		target = base
+	case strings.Contains(target, "://"), strings.HasPrefix(strings.ToLower(target), "about:"):
+		page = true
 	default:
-		address = resolveRelativeURL(base, address)
+		target, page = resolveRelativeURL(base, target), true
 	}
-	parsed, err := porturl.Parse(address)
+	parsed, err := porturl.Parse(target)
 	if err != nil {
-		return tauriutils.WebviewUrl{}, fmt.Errorf("invalid URL %q: %w", address, err)
+		return tauriutils.WebviewUrl{}, false, fmt.Errorf("invalid URL %q: %w", target, err)
 	}
 	kind := tauriutils.WebviewUrlCustomProtocol
 	if scheme := parsed.Scheme(); scheme == "http" || scheme == "https" {
 		kind = tauriutils.WebviewUrlExternal
 	}
-	return tauriutils.WebviewUrl{Kind: kind, Value: parsed.AsStr()}, nil
+	return tauriutils.WebviewUrl{Kind: kind, Value: parsed.AsStr()}, page, nil
 }
 
 func resolveRelativeURL(base, relative string) string {
