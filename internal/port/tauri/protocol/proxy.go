@@ -77,6 +77,14 @@ func (c *DevResponseCache) put(targetURL string, resp CachedResponse) {
 // ("ios" enables localhost vs Local Network permission hints, matching
 // cfg!(target_os = "ios")). A nil client uses http.DefaultClient; a nil cache
 // disables 304 response caching.
+//
+// Departures from upstream:
+//   - Response header keys are lowercased and sorted alphabetically for
+//     determinism (matching http::HeaderMap lowercase names; map iteration
+//     order is not reproduced).
+//   - Request errors from client.Do never carry an HTTP status code in net/http,
+//     so upstream's `e.status()` error branch (tauri.rs:220-221) has no Go
+//     equivalent.
 func ProxyDevRequest(
 	client *http.Client,
 	baseURL string,
@@ -96,6 +104,10 @@ func ProxyDevRequest(
 		return Response{}, err
 	}
 	for _, h := range req.Headers {
+		if strings.EqualFold(h.Name, "Host") {
+			httpReq.Host = h.Value
+			continue
+		}
 		httpReq.Header.Add(h.Name, h.Value)
 	}
 	if client == nil {
@@ -106,6 +118,9 @@ func ProxyDevRequest(
 		return Response{}, fmt.Errorf("Failed to request %s: %w%s", targetURL, err, devProxyErrorHint(targetURL, targetOS))
 	}
 	defer resp.Body.Close()
+
+	// Copy base.Headers so appending never mutates the caller's backing slice.
+	base.Headers = append([]Header(nil), base.Headers...)
 
 	if resp.StatusCode == http.StatusNotModified {
 		if cached, ok := cache.get(targetURL); ok {
@@ -142,7 +157,7 @@ func devProxyErrorHint(targetURL, targetOS string) string {
 	}
 	u, err := url.Parse(targetURL)
 	if err == nil {
-		host := u.Hostname()
+		host := strings.ToLower(u.Hostname())
 		if host == "localhost" || host == "127.0.0.1" || host == "::1" {
 			return ", the development server URL points to localhost, which on a physical device resolves to the device itself rather than your machine. Run `tauri ios dev --host` to expose the development server on your network address (it must be configured to listen on the `TAURI_DEV_HOST` address). If you are running on a simulator, make sure the development server is running."
 		}
@@ -158,8 +173,9 @@ func flattenHTTPHeaders(h http.Header) []Header {
 	sort.Strings(keys)
 	var out []Header
 	for _, k := range keys {
+		lower := strings.ToLower(k)
 		for _, v := range h[k] {
-			out = append(out, Header{Name: k, Value: v})
+			out = append(out, Header{Name: lower, Value: v})
 		}
 	}
 	return out

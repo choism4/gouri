@@ -123,15 +123,6 @@ var windowGOOS = runtime.GOOS
 // windowOfNSView is [view window], or 0. A test replaces it, since only macOS has one.
 var windowOfNSView = nsViewWindow
 
-func isDesktopOS(osName string) bool {
-	switch osName {
-	case "windows", "darwin", "linux", "dragonfly", "freebsd", "netbsd", "openbsd":
-		return true
-	default:
-		return false
-	}
-}
-
 // Package-level indirections over AppManager methods so unit tests can exercise
 // ownership cleanup on every buildWithWebview path without editing manager_*.go.
 var (
