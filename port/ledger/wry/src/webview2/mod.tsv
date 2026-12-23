@@ -54,21 +54,21 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1450	windows	method	InnerWebView::dettach_parent_subclass	e3c14406494e	not-applicable	read			Gouri owns the window procedure, so there is no subclass to attach or remove.
 1462	windows	method	InnerWebView::add_script_to_execute_on_document_created	e5d45e7628ec	divergent	read		internal/port/sys/webview2/com_windows.go#ICoreWebView2.AddScriptToExecuteOnDocumentCreated	wry waits until the script is registered; Gouri does not check the result. Scripts for the main frame only are not separated.
 1464	windows	handler	InnerWebView::add_script_to_execute_on_document_created::AddScriptToExecuteOnDocumentCreatedCompletedHandler	bd6c928c188b	missing	read			Gouri passes no completion handler, so it neither waits for the script nor sees its error.
-1477	windows	method	InnerWebView::execute_script	1ad894fb9645	divergent	read		pkg/runtime/windows/window_windows.go#Window.Eval,internal/port/sys/webview2/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
-1490	windows	handler	InnerWebView::execute_script::ExecuteScriptWithResultCompletedHandler	ea442c6f8819	divergent	read		pkg/runtime/windows/window_windows.go#Window.Eval,internal/port/sys/webview2/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
-1524	windows	handler	InnerWebView::execute_script::ExecuteScriptCompletedHandler	2e4d870eee61	divergent	read		pkg/runtime/windows/window_windows.go#Window.Eval,internal/port/sys/webview2/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
+1477	windows	method	InnerWebView::execute_script	1ad894fb9645	divergent	read		pkg/runtime/windows/webview_windows.go#Window.Eval,internal/port/sys/webview2/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
+1490	windows	handler	InnerWebView::execute_script::ExecuteScriptWithResultCompletedHandler	ea442c6f8819	divergent	read		pkg/runtime/windows/webview_windows.go#Window.Eval,internal/port/sys/webview2/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
+1524	windows	handler	InnerWebView::execute_script::ExecuteScriptCompletedHandler	2e4d870eee61	divergent	read		pkg/runtime/windows/webview_windows.go#Window.Eval,internal/port/sys/webview2/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
 1542	windows	method	InnerWebView::url_from_webview	8d436798e7ee	divergent	read		internal/port/sys/webview2/com_windows.go#ICoreWebView2.GetSource	Used internally; the window has no URL getter.
 1549	windows	method	InnerWebView::load_extensions	4568fe649c9e	missing	read			Browser extensions are missing.
 1560	windows	handler	InnerWebView::load_extensions::ProfileAddBrowserExtensionCompletedHandler	183c7414ae08	missing	read			Browser extensions are missing.
 1572	windows	method	InnerWebView::id	4bb049d90c0f	covered	read		pkg/runtime/windows/window_windows.go#Window.ID	
-1577	windows	method	InnerWebView::hwnd	8ad08c7d930c	divergent	read		pkg/runtime/windows/window_windows.go#Window.WebViewHWND	Returns WebView2's own child window because there is no container.
-1581	windows	method	InnerWebView::eval	8f92b166ead6	divergent	read		pkg/runtime/windows/window_windows.go#Window.Eval,internal/port/sys/webview2/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
+1577	windows	method	InnerWebView::hwnd	8ad08c7d930c	divergent	read		pkg/runtime/windows/webview_windows.go#Window.WebViewHWND	Returns WebView2's own child window because there is no container.
+1581	windows	method	InnerWebView::eval	8f92b166ead6	divergent	read		pkg/runtime/windows/webview_windows.go#Window.Eval,internal/port/sys/webview2/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
 1594	windows	method	InnerWebView::url	edb7b235082a	divergent	read		internal/port/sys/webview2/com_windows.go#ICoreWebView2.GetSource	Used internally; the window has no URL getter.
 1598	windows	method	InnerWebView::zoom	791946092340	missing	read			No zoom or history control on Windows.
-1602	windows	method	InnerWebView::load_url	0c1b61f94830	covered	read		pkg/runtime/windows/window_windows.go#Window.LoadURL	
+1602	windows	method	InnerWebView::load_url	0c1b61f94830	covered	read		pkg/runtime/windows/webview_windows.go#Window.LoadURL	
 1607	windows	method	InnerWebView::load_url_with_headers	8a987e982f7f	missing	read			Navigation with request headers is missing.
-1611	windows	method	InnerWebView::load_html	3a19ce68da49	covered	read		pkg/runtime/windows/window_windows.go#Window.LoadHTML	
-1616	windows	method	InnerWebView::reload	f0331ebabe12	covered	read		pkg/runtime/windows/window_windows.go#Window.Reload	
+1611	windows	method	InnerWebView::load_html	3a19ce68da49	covered	read		pkg/runtime/windows/webview_windows.go#Window.LoadHTML	
+1616	windows	method	InnerWebView::reload	f0331ebabe12	covered	read		pkg/runtime/windows/webview_windows.go#Window.Reload	
 1620	windows	method	InnerWebView::go_forward	db408d280595	missing	read			No zoom or history control on Windows.
 1624	windows	method	InnerWebView::go_back	c653a73024cb	missing	read			No zoom or history control on Windows.
 1628	windows	method	InnerWebView::can_go_forward	1df1777b3662	missing	read			No zoom or history control on Windows.
