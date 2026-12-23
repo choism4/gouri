@@ -20,28 +20,28 @@
 //   - macOS .app bundle: when currentBinary lives at <bundle>/Contents/MacOS/<bin>:
 //     1. First runs `/usr/bin/open -n -g <bundle> --args <args[1:]...>` with
 //        stdin=/dev/null; if exit status is 0, calls Exit(0).
-//     2. Otherwise reads `<bundle>/Contents/Info.plist` using a real XML and
-//        binary (`bplist00`) plist reader for the top-level `CFBundleExecutable`
-//        string; if found, spawns `<bundle>/Contents/MacOS/<CFBundleExecutable>`
-//        (preserving spaces and Rust Path::join semantics) with
+//     2. Otherwise reads `<bundle>/Contents/Info.plist` using the shared
+//        internal/port/plist reader (full-document validation for XML, binary
+//        `bplist00`, and OpenStep ASCII, matching plist 1.10.0) for the
+//        top-level `CFBundleExecutable` string; if present, spawns
+//        `<bundle>/Contents/MacOS/<CFBundleExecutable>` (preserving spaces,
+//        empty string, and Rust Path::join semantics) with
 //        stdin/stdout/stderr=/dev/null and process_group(0), and calls Exit(0)
-//        even if Spawn fails (logging the error).
+//        even if Spawn fails (logging the error). Incomplete or malformed
+//        plists are rejected as a whole and fall through to step 3.
 //     3. If neither path exited, falls through to spawning currentBinary directly
 //        with ArgsOS[1:], and calls Exit(0).
 
 package tauri
 
 import (
-	"bytes"
-	"encoding/binary"
-	"encoding/xml"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"path"
 	"strings"
-	"unicode/utf16"
+
+	"github.com/choism4/gouri/internal/port/plist"
 )
 
 // ErrSymlinkExecutableMacOS is returned on macOS when the startup executable path
@@ -178,259 +178,14 @@ func rustPathJoin(base, child string) string {
 	return base + "/" + child
 }
 
-// extractCFBundleExecutable reads the top-level CFBundleExecutable string from
-// either an XML or binary (`bplist00`) Apple property list.
+// extractCFBundleExecutable validates the full property list via internal/port/plist
+// and returns the top-level CFBundleExecutable string (including empty string,
+// matching Rust plist::Value::as_string()). Any malformed plist, non-dict root,
+// missing key, or non-string value returns ("", false).
 func extractCFBundleExecutable(data []byte) (string, bool) {
-	if bytes.HasPrefix(data, []byte("bplist00")) {
-		v, ok := readBinaryPlistTopLevelString(data, "CFBundleExecutable")
-		if !ok || v == "" {
-			return "", false
-		}
-		return v, true
-	}
-	v, ok := readXMLPlistTopLevelString(data, "CFBundleExecutable")
-	if !ok || v == "" {
+	v, err := plist.ReadTopLevelString(data, "CFBundleExecutable")
+	if err != nil {
 		return "", false
 	}
 	return v, true
-}
-
-// readXMLPlistTopLevelString parses an XML plist dictionary using encoding/xml
-// and returns the exact unescaped text of a top-level string value for targetKey,
-// ignoring keys inside nested dicts or arrays.
-func readXMLPlistTopLevelString(data []byte, targetKey string) (string, bool) {
-	dec := xml.NewDecoder(bytes.NewReader(data))
-	dictDepth := 0
-	arrayDepth := 0
-	var currentKey string
-	awaitValue := false
-	inRootPlist := false
-
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			if err == io.EOF {
-				return "", false
-			}
-			return "", false
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			switch t.Name.Local {
-			case "plist":
-				inRootPlist = true
-			case "dict":
-				if !inRootPlist {
-					return "", false
-				}
-				dictDepth++
-				if dictDepth > 1 && awaitValue {
-					// Top-level key maps to a nested dict, not a string.
-					awaitValue = false
-				}
-			case "array":
-				arrayDepth++
-				if dictDepth == 1 && arrayDepth == 1 && awaitValue {
-					awaitValue = false
-				}
-			case "key":
-				if dictDepth == 1 && arrayDepth == 0 {
-					var k string
-					if err := dec.DecodeElement(&k, &t); err != nil {
-						return "", false
-					}
-					currentKey = k
-					awaitValue = true
-				} else {
-					if err := dec.Skip(); err != nil {
-						return "", false
-					}
-				}
-			case "string":
-				if dictDepth == 1 && arrayDepth == 0 && awaitValue {
-					var val string
-					if err := dec.DecodeElement(&val, &t); err != nil {
-						return "", false
-					}
-					if currentKey == targetKey {
-						return val, true
-					}
-					awaitValue = false
-				} else {
-					if err := dec.Skip(); err != nil {
-						return "", false
-					}
-				}
-			default:
-				if dictDepth == 1 && arrayDepth == 0 && awaitValue {
-					awaitValue = false
-				}
-				if err := dec.Skip(); err != nil {
-					return "", false
-				}
-			}
-		case xml.EndElement:
-			switch t.Name.Local {
-			case "dict":
-				dictDepth--
-			case "array":
-				arrayDepth--
-			case "plist":
-				inRootPlist = false
-			}
-		}
-	}
-}
-
-// readBinaryPlistTopLevelString parses an Apple binary plist (`bplist00`)
-// trailer, offset table, and top-level dict to extract a top-level string value.
-func readBinaryPlistTopLevelString(data []byte, targetKey string) (string, bool) {
-	const trailerSize = 32
-	if len(data) < 8+trailerSize || !bytes.HasPrefix(data, []byte("bplist00")) {
-		return "", false
-	}
-	trailer := data[len(data)-trailerSize:]
-	offsetIntSize := int(trailer[6])
-	objRefSize := int(trailer[7])
-	numObjects := binary.BigEndian.Uint64(trailer[8:16])
-	topObject := binary.BigEndian.Uint64(trailer[16:24])
-	offsetTableOffset := binary.BigEndian.Uint64(trailer[24:32])
-
-	if offsetIntSize <= 0 || offsetIntSize > 8 || objRefSize <= 0 || objRefSize > 8 {
-		return "", false
-	}
-	if numObjects == 0 || topObject >= numObjects {
-		return "", false
-	}
-	tableEnd := uint64(len(data) - trailerSize)
-	if offsetTableOffset > tableEnd {
-		return "", false
-	}
-	tableSize := numObjects * uint64(offsetIntSize)
-	if numObjects > 0 && tableSize/uint64(offsetIntSize) != numObjects {
-		return "", false
-	}
-	if offsetTableOffset+tableSize > tableEnd {
-		return "", false
-	}
-
-	readUint := func(b []byte) uint64 {
-		var v uint64
-		for _, by := range b {
-			v = (v << 8) | uint64(by)
-		}
-		return v
-	}
-
-	objOffset := func(idx uint64) (int, bool) {
-		if idx >= numObjects {
-			return 0, false
-		}
-		pos := offsetTableOffset + idx*uint64(offsetIntSize)
-		if pos+uint64(offsetIntSize) > tableEnd {
-			return 0, false
-		}
-		off := readUint(data[pos : pos+uint64(offsetIntSize)])
-		if off >= offsetTableOffset {
-			return 0, false
-		}
-		return int(off), true
-	}
-
-	readString := func(idx uint64) (string, bool) {
-		off, ok := objOffset(idx)
-		if !ok || off >= len(data) {
-			return "", false
-		}
-		marker := data[off]
-		typ := marker & 0xF0
-		length := uint64(marker & 0x0F)
-		cur := off + 1
-		if length == 0x0F {
-			if cur >= len(data) {
-				return "", false
-			}
-			intMarker := data[cur]
-			if intMarker&0xF0 != 0x10 {
-				return "", false
-			}
-			intBytes := 1 << (intMarker & 0x0F)
-			cur++
-			if cur+intBytes > len(data) {
-				return "", false
-			}
-			length = readUint(data[cur : cur+intBytes])
-			cur += intBytes
-		}
-		switch typ {
-		case 0x50: // ASCII string
-			if uint64(cur)+length > uint64(offsetTableOffset) {
-				return "", false
-			}
-			return string(data[cur : cur+int(length)]), true
-		case 0x60: // UTF-16BE string
-			byteLen := length * 2
-			if length > 0 && byteLen/2 != length {
-				return "", false
-			}
-			if uint64(cur)+byteLen > uint64(offsetTableOffset) {
-				return "", false
-			}
-			u16 := make([]uint16, int(length))
-			for i := 0; i < int(length); i++ {
-				u16[i] = binary.BigEndian.Uint16(data[cur+i*2 : cur+i*2+2])
-			}
-			return string(utf16.Decode(u16)), true
-		default:
-			return "", false
-		}
-	}
-
-	topOff, ok := objOffset(topObject)
-	if !ok || topOff >= len(data) {
-		return "", false
-	}
-	marker := data[topOff]
-	if marker&0xF0 != 0xD0 { // top object must be a dict
-		return "", false
-	}
-	count := uint64(marker & 0x0F)
-	cur := topOff + 1
-	if count == 0x0F {
-		if cur >= len(data) {
-			return "", false
-		}
-		intMarker := data[cur]
-		if intMarker&0xF0 != 0x10 {
-			return "", false
-		}
-		intBytes := 1 << (intMarker & 0x0F)
-		cur++
-		if cur+intBytes > len(data) {
-			return "", false
-		}
-		count = readUint(data[cur : cur+intBytes])
-		cur += intBytes
-	}
-	refsBytes := count * 2 * uint64(objRefSize)
-	if count > 0 && refsBytes/(2*uint64(objRefSize)) != count {
-		return "", false
-	}
-	if uint64(cur)+refsBytes > uint64(offsetTableOffset) {
-		return "", false
-	}
-	for i := uint64(0); i < count; i++ {
-		kStart := cur + int(i)*objRefSize
-		vStart := cur + int(count+i)*objRefSize
-		kIdx := readUint(data[kStart : kStart+objRefSize])
-		vIdx := readUint(data[vStart : vStart+objRefSize])
-		k, ok := readString(kIdx)
-		if !ok {
-			continue
-		}
-		if k == targetKey {
-			return readString(vIdx)
-		}
-	}
-	return "", false
 }

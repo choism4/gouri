@@ -208,6 +208,89 @@ func TestProcessCurrentBinaryAndRestart(t *testing.T) {
 	if len(sBin.spawnCalls) != 1 || sBin.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/A&B" {
 		t.Fatalf("binary plist fallback got spawn=%+v", sBin.spawnCalls)
 	}
+	// 6d. Valid XML naming "雪 & Sugar" with nested "Sub" before root.
+	sUnicode := &fakeProcSys{
+		osName:     "darwin",
+		startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
+		openErr:    errors.New("no open"),
+		files: map[string][]byte{
+			"/Applications/Demo.app/Contents/Info.plist": []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Nested</key><dict><key>CFBundleExecutable</key><string>Sub</string></dict>
+<key>CFBundleExecutable</key><string>雪 &amp; Sugar</string>
+</dict></plist>`),
+		},
+	}
+	tauri.Restart(sUnicode, tauri.Env{ArgsOS: []string{"Old"}})
+	if len(sUnicode.spawnCalls) != 1 || sUnicode.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/雪 & Sugar" {
+		t.Fatalf("unicode XML fallback got spawn=%+v", sUnicode.spawnCalls)
+	}
+	// 6e. Truncated XML immediately before final </dict> MUST be rejected as a whole and fall back to startup path.
+	sTrunc := &fakeProcSys{
+		osName:     "darwin",
+		startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
+		openErr:    errors.New("no open"),
+		files: map[string][]byte{
+			"/Applications/Demo.app/Contents/Info.plist": []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>雪 &amp; Sugar</string>`),
+		},
+	}
+	tauri.Restart(sTrunc, tauri.Env{ArgsOS: []string{"Old"}})
+	if len(sTrunc.spawnCalls) != 1 || sTrunc.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/Old" || sTrunc.spawnCalls[0].NewProcessGroup {
+		t.Fatalf("truncated XML must fall back to direct startup spawn, got %+v", sTrunc.spawnCalls)
+	}
+	// 6f. Unrelated invalid <integer> entry invalidates the whole plist.
+	sBadInt := &fakeProcSys{
+		osName:     "darwin",
+		startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
+		openErr:    errors.New("no open"),
+		files: map[string][]byte{
+			"/Applications/Demo.app/Contents/Info.plist": []byte(`<plist version="1.0"><dict><key>CFBundleExecutable</key><string>New</string><key>Bad</key><integer>abc</integer></dict></plist>`),
+		},
+	}
+	tauri.Restart(sBadInt, tauri.Env{ArgsOS: []string{"Old"}})
+	if len(sBadInt.spawnCalls) != 1 || sBadInt.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/Old" || sBadInt.spawnCalls[0].NewProcessGroup {
+		t.Fatalf("invalid unrelated integer must fall back to startup spawn, got %+v", sBadInt.spawnCalls)
+	}
+	// 6g. Non-string value falls back to startup path.
+	sNonStr := &fakeProcSys{
+		osName:     "darwin",
+		startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
+		openErr:    errors.New("no open"),
+		files: map[string][]byte{
+			"/Applications/Demo.app/Contents/Info.plist": []byte(`<plist version="1.0"><dict><key>CFBundleExecutable</key><integer>42</integer></dict></plist>`),
+		},
+	}
+	tauri.Restart(sNonStr, tauri.Env{ArgsOS: []string{"Old"}})
+	if len(sNonStr.spawnCalls) != 1 || sNonStr.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/Old" || sNonStr.spawnCalls[0].NewProcessGroup {
+		t.Fatalf("non-string CFBundleExecutable must fall back, got %+v", sNonStr.spawnCalls)
+	}
+	// 6h. Trailing XML garbage after </plist> invalidates the whole plist.
+	sTrail := &fakeProcSys{
+		osName:     "darwin",
+		startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
+		openErr:    errors.New("no open"),
+		files: map[string][]byte{
+			"/Applications/Demo.app/Contents/Info.plist": []byte(`<plist version="1.0"><dict><key>CFBundleExecutable</key><string>New</string></dict></plist><junk/>`),
+		},
+	}
+	tauri.Restart(sTrail, tauri.Env{ArgsOS: []string{"Old"}})
+	if len(sTrail.spawnCalls) != 1 || sTrail.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/Old" || sTrail.spawnCalls[0].NewProcessGroup {
+		t.Fatalf("trailing XML garbage must fall back, got %+v", sTrail.spawnCalls)
+	}
+	// 6i. Empty string matches Rust plist::Value::as_string() -> joins and spawns macosDir + "/".
+	sEmpty := &fakeProcSys{
+		osName:     "darwin",
+		startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
+		openErr:    errors.New("no open"),
+		files: map[string][]byte{
+			"/Applications/Demo.app/Contents/Info.plist": []byte(`<plist version="1.0"><dict><key>CFBundleExecutable</key><string></string></dict></plist>`),
+		},
+	}
+	tauri.Restart(sEmpty, tauri.Env{ArgsOS: []string{"Old"}})
+	if len(sEmpty.spawnCalls) != 1 || sEmpty.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/" || !sEmpty.spawnCalls[0].NewProcessGroup {
+		t.Fatalf("empty CFBundleExecutable should match Rust join+spawn, got %+v", sEmpty.spawnCalls)
+	}
 	// 7. LaunchServices + Info.plist missing -> direct Spawn fallback.
 	sDir := &fakeProcSys{osName: "darwin", startupExe: "/Applications/Demo.app/Contents/MacOS/demo", openErr: errors.New("no open")}
 	tauri.Restart(sDir, tauri.Env{ArgsOS: []string{"demo", "x"}})
