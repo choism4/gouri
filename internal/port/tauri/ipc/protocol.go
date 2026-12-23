@@ -9,6 +9,7 @@ package ipc
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/subtle"
@@ -49,6 +50,7 @@ type ProtocolBody struct {
 type CommittedSender = rt.CommittedSender
 
 type InvokeRequest struct {
+	Context         context.Context `json:"-"`
 	schemeRequest   bool
 	Sender          CommittedSender `json:"-"`
 	Command         string
@@ -78,9 +80,17 @@ type ProtocolView interface {
 	Eval(string) error
 }
 
+// DocumentPolicy adds a host policy after sender validation. Authorize
+// returns the request context and the canonical spelling to check as well.
+type DocumentPolicy interface {
+	Scripts(window, view string, generated, user []rt.InitializationScript) []rt.InitializationScript
+	Authorize(window, view, document, command string) (context.Context, string, error)
+}
+
 // Protocol is installed for one manager. Lookup must acquire a live view or
 // return nil. The host owns the isolation key and must keep it immutable.
 type Protocol struct {
+	Policy       DocumentPolicy
 	Lookup       func(label string) ProtocolView
 	Authority    *RuntimeAuthority
 	InvokeKey    string
@@ -164,6 +174,11 @@ func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(P
 	var once sync.Once
 	view.Dispatch(authorized, func(reply ProtocolReply) {
 		once.Do(func() {
+			if p.Policy != nil {
+				if _, _, ok := authorized.For(view); !ok {
+					return
+				}
+			}
 			if req.DocumentCurrent() {
 				respond(reply)
 			}
@@ -177,10 +192,11 @@ type AuthorizedInvoke struct {
 	view    ProtocolView
 	req     InvokeRequest
 	entries []acl.ResolvedCommand
+	window  string
 }
 
 func (a AuthorizedInvoke) For(view ProtocolView) (InvokeRequest, []acl.ResolvedCommand, bool) {
-	if a.view == nil || a.view != view || !view.IsRegistered() || !a.req.DocumentCurrent() {
+	if a.view == nil || a.view != view || !view.IsRegistered() || a.window != view.WindowLabel() || !a.req.DocumentCurrent() || (a.req.Context != nil && a.req.Context.Err() != nil) {
 		return InvokeRequest{}, nil, false
 	}
 	return a.req, a.entries, true
@@ -265,6 +281,19 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		return AuthorizedInvoke{}, denied
 	}
 	window := view.WindowLabel()
+	if p.Policy != nil {
+		ctx, canonical, err := p.Policy.Authorize(window, label, u.String(), req.Command)
+		if err != nil {
+			return AuthorizedInvoke{}, err.Error()
+		}
+		if ctx == nil || ctx.Err() != nil {
+			return AuthorizedInvoke{}, ""
+		}
+		if canonical != req.Command && p.Authority.ResolveAccess(canonical, window, label, o) == nil {
+			return AuthorizedInvoke{}, denied
+		}
+		req.Context = ctx
+	}
 	entries := p.Authority.ResolveAccess(req.Command, window, label, o)
 	plugin := strings.HasPrefix(req.Command, "plugin:")
 	if (plugin || p.Authority.HasAppManifest() || !o.local) && req.Command != fetchChannelCommand && entries == nil {
@@ -283,7 +312,7 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		}
 		return AuthorizedInvoke{}, msg
 	}
-	return AuthorizedInvoke{view, req, entries}, ""
+	return AuthorizedInvoke{view, req, entries, window}, ""
 }
 func jsonString(s string) []byte {
 	var b bytes.Buffer
