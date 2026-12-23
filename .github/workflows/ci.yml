@@ -139,7 +139,7 @@ jobs:
       - name: Go vet (Linux / Windows — CLI and cross-platform packages)
         if: runner.os != 'macOS'
         shell: bash
-        run: CGO_ENABLED=0 go vet ./cmd/... ./pkg/...
+        run: CGO_ENABLED=0 go vet ./cmd/... ./pkg/... ./internal/...
 
       - name: Go test (macOS — full suite via Gate 1)
         if: runner.os == 'macOS'
@@ -187,7 +187,7 @@ jobs:
       - name: Windows runtime package, 20 shuffled runs (shell COM thread affinity)
         if: runner.os == 'Windows' && github.event_name != 'pull_request'
         shell: bash
-        run: CGO_ENABLED=0 go test -race=false -count=20 -shuffle=on -timeout 40m ./pkg/runtime/windows/
+        run: CGO_ENABLED=0 go test -race=false -count=20 -shuffle=on -timeout 40m ./internal/port/sys/... ./pkg/runtime/windows/
 
       # The CLI hook, config and build-output tests run the platform's own shell (cmd.exe /S /C
       # on Windows), process-tree kill and go build; none of them launches an app window.

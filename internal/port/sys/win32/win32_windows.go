@@ -654,6 +654,9 @@ func GetMonitorDPI(hMon uintptr) uint32 {
 	return GetSystemDPI()
 }
 
+// LoadAppIcons returns the window class icons: the executable's icon resource
+// 32512 at the system large/small icon sizes (as tao does for Tauri-bundled exes),
+// or the stock application icon when the executable carries none.
 func LoadAppIcons(hInst uintptr) (large, small uintptr) {
 	load := func(cxMetric, cyMetric uintptr) uintptr {
 		cx, _, _ := ProcGetSystemMetrics.Call(cxMetric)

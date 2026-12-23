@@ -866,4 +866,5 @@ func BuildEmbeddedWebViewRoots(envLookup func(string) string) []string {
 	return roots
 }
 
+// COREWEBVIEW2_MOVE_FOCUS_REASON values.
 const COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC = 0
