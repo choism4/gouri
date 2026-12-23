@@ -393,7 +393,9 @@ func (b WindowBuilder) WithTitle(title string) WindowBuilder {
 	return b
 }
 
-// WithFullscreen sets the window fullscreen state.
+// WithFullscreen sets the window fullscreen state. For Exclusive fullscreen,
+// the caller must keep the VideoMode open until Build returns; if the backend
+// stores it, it must call Clone().
 func (b WindowBuilder) WithFullscreen(fullscreen *Fullscreen) WindowBuilder {
 	b.Window.Fullscreen = fullscreen
 	return b
@@ -440,8 +442,9 @@ func (b WindowBuilder) WithAlwaysOnTop(alwaysOnTop bool) WindowBuilder {
 	return b
 }
 
-// WithWindowIcon sets the window icon. The caller retains ownership of
-// windowIcon; if the backend keeps it after Build, it must call Clone().
+// WithWindowIcon sets the window icon. The caller retains ownership and must
+// keep windowIcon open until Build returns; if the backend keeps it after
+// Build, it must call Clone().
 func (b WindowBuilder) WithWindowIcon(windowIcon *Icon) WindowBuilder {
 	b.Window.WindowIcon = windowIcon
 	return b

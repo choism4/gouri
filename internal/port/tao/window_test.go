@@ -111,6 +111,28 @@ func (w *recordingWindow) IsMinimizable() bool   { w.rec("IsMinimizable", nil); 
 func (w *recordingWindow) IsMaximizable() bool   { w.rec("IsMaximizable", nil); return false }
 func (w *recordingWindow) IsClosable() bool      { w.rec("IsClosable", nil); return true }
 func (w *recordingWindow) IsDecorated() bool     { w.rec("IsDecorated", nil); return false }
+func cloneFullscreen(fs *Fullscreen) *Fullscreen {
+	if fs == nil {
+		return nil
+	}
+	out := &Fullscreen{}
+	if fs.Exclusive != nil {
+		cp := fs.Exclusive.Clone()
+		out.Exclusive = &cp
+	}
+	if fs.Monitor != nil {
+		m := *fs.Monitor
+		out.Monitor = &m
+	}
+	return out
+}
+
+func closeFullscreen(fs *Fullscreen) {
+	if fs != nil && fs.Exclusive != nil {
+		fs.Exclusive.Close()
+	}
+}
+
 func (w *recordingWindow) SetFullscreen(fs *Fullscreen) error {
 	w.rec("SetFullscreen", fs)
 	if w.onSetFS != nil {
@@ -119,12 +141,14 @@ func (w *recordingWindow) SetFullscreen(fs *Fullscreen) error {
 	if w.fsErr != nil {
 		return w.fsErr
 	}
-	w.fullscreen = fs
+	prev := w.fullscreen
+	w.fullscreen = cloneFullscreen(fs)
+	closeFullscreen(prev)
 	return nil
 }
 func (w *recordingWindow) Fullscreen() *Fullscreen {
 	w.rec("Fullscreen", nil)
-	return w.fullscreen
+	return cloneFullscreen(w.fullscreen)
 }
 func (w *recordingWindow) SetDecorations(b bool)             { w.rec("SetDecorations", b) }
 func (w *recordingWindow) SetAlwaysOnBottom(b bool)          { w.rec("SetAlwaysOnBottom", b) }
@@ -182,7 +206,11 @@ func (w *recordingWindow) PrimaryMonitor() (MonitorHandle, bool) {
 	w.rec("PrimaryMonitor", nil)
 	return w.mon, true
 }
-func (w *recordingWindow) Close() { w.rec("Close", nil) }
+func (w *recordingWindow) Close() {
+	w.rec("Close", nil)
+	closeFullscreen(w.fullscreen)
+	w.fullscreen = nil
+}
 
 func TestDefaultWindowAttributes(t *testing.T) {
 	a := DefaultWindowAttributes()
@@ -430,8 +458,8 @@ func TestWindowForwardingAllMethods(t *testing.T) {
 		t.Errorf("SetFullscreen error: %v", err)
 	}
 	expect("SetFullscreen", fs)
-	if w.Fullscreen() != fs {
-		t.Error("Fullscreen mismatch")
+	if got := w.Fullscreen(); !got.Equal(fs) {
+		t.Errorf("Fullscreen mismatch: got %+v, want %+v", got, fs)
 	}
 	expect("Fullscreen", nil)
 	rw.fsErr = errors.New("mode change failed")
@@ -536,8 +564,8 @@ func TestWindowCloseOrder(t *testing.T) {
 	if !reflect.DeepEqual(got, []string{"Fullscreen", "SetFullscreen", "Close"}) || rw.calls[1].arg != (*Fullscreen)(nil) {
 		t.Errorf("exclusive Close call order = %+v, want Fullscreen -> SetFullscreen(nil) -> Close", rw.calls)
 	}
-	if rawMode.closeCount != 1 {
-		t.Errorf("expected retained exclusive VideoMode released once, got %d", rawMode.closeCount)
+	if got := rawMode.closeCount.Load(); got != 1 {
+		t.Errorf("expected retained exclusive VideoMode released once, got %d", got)
 	}
 
 	// Second Close call is a no-op.
@@ -573,6 +601,30 @@ func TestWindowCloseOrder(t *testing.T) {
 	}
 	if rwErr.calls[len(rwErr.calls)-1].name != "Close" {
 		t.Errorf("expected Close to still be called, got %+v", rwErr.calls)
+	}
+
+	// Ownership scenario: pick modes[0], SetFullscreen (fake clones), close list & pick;
+	// mode stays alive until Window.Close().
+	ownRaw := &fakeVideoMode{size: dpi.PhysicalSize{Width: 1920, Height: 1080}, bpp: 32, refresh: 60, monitor: m}
+	modes := []VideoMode{NewVideoMode(ownRaw)}
+	pick := modes[0]
+	ownRW := &recordingWindow{}
+	ownWin := WrapWindow(ownRW)
+	if err := ownWin.SetFullscreen(&Fullscreen{Exclusive: &pick}); err != nil {
+		t.Fatalf("SetFullscreen error: %v", err)
+	}
+	for i := range modes {
+		modes[i].Close()
+	}
+	pick.Close()
+	if got := ownRaw.closeCount.Load(); got != 0 {
+		t.Fatalf("mode freed while window is in exclusive fullscreen (closeCount=%d)", got)
+	}
+	if err := ownWin.Close(); err != nil {
+		t.Fatalf("Close error: %v", err)
+	}
+	if got := ownRaw.closeCount.Load(); got != 1 {
+		t.Fatalf("expected mode released once after Close, got %d", got)
 	}
 
 	// Borderless fullscreen: Fullscreen() -> Close() (no SetFullscreen).

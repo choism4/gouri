@@ -8,16 +8,18 @@ import (
 	"bytes"
 	"errors"
 	"math"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
 type fakePlatformIcon struct {
 	label      string
-	closeCount int
+	closeCount atomic.Int64
 }
 
 func (f *fakePlatformIcon) String() string { return f.label }
-func (f *fakePlatformIcon) Close()         { f.closeCount++ }
+func (f *fakePlatformIcon) Close()         { f.closeCount.Add(1) }
 
 type fakeIconBackend struct {
 	err    BadIcon
@@ -140,21 +142,134 @@ func TestIconFromRGBACopyAndClose(t *testing.T) {
 	}
 	icon2 := icon.Clone()
 	icon.Close()
-	if backend.last.closeCount != 0 {
-		t.Fatalf("closing first Icon copy closed platform icon (closeCount=%d)", backend.last.closeCount)
+	if got := backend.last.closeCount.Load(); got != 0 {
+		t.Fatalf("closing first Icon copy closed platform icon (closeCount=%d)", got)
 	}
 	// Closing the same handle twice must not release the other copy's ref.
 	icon.Close()
-	if backend.last.closeCount != 0 {
-		t.Fatalf("double-closing first Icon copy closed platform icon (closeCount=%d)", backend.last.closeCount)
+	if got := backend.last.closeCount.Load(); got != 0 {
+		t.Fatalf("double-closing first Icon copy closed platform icon (closeCount=%d)", got)
 	}
 	icon2.Close()
-	if backend.last.closeCount != 1 {
-		t.Errorf("expected platform icon closed exactly once, got %d", backend.last.closeCount)
+	if got := backend.last.closeCount.Load(); got != 1 {
+		t.Errorf("expected platform icon closed exactly once, got %d", got)
 	}
 
 	wantErr := BadIconOsError{Err: errors.New("denied")}
 	if _, err := IconFromRGBA(&fakeIconBackend{err: wantErr}, []byte{1, 2, 3, 4}, 1, 1); err != wantErr {
 		t.Errorf("expected %v, got %v", wantErr, err)
+	}
+}
+
+func TestIconOwnershipEdgeCasesAndRaces(t *testing.T) {
+	// Zero/nil checks.
+	if got := NewIcon(nil); got != (Icon{}) {
+		t.Fatalf("NewIcon(nil) should return zero Icon, got %+v", got)
+	}
+	var zero Icon
+	if got := zero.Clone(); got.Inner() != nil {
+		t.Fatalf("zero Icon.Clone() should return zero Icon, got %+v", got)
+	}
+	zero.Close()
+	var nilPtr *Icon
+	nilPtr.Close()
+
+	// Case 1: plain copy closed after original was closed while a Clone (window) holds a ref.
+	raw1 := &fakePlatformIcon{label: "c1"}
+	orig1 := NewIcon(raw1)
+	plainCopy1 := orig1
+	winRef1 := orig1.Clone()
+	orig1.Close()
+	plainCopy1.Close()
+	if got := raw1.closeCount.Load(); got != 0 {
+		t.Fatalf("closing plain copy released window's reference (closeCount=%d)", got)
+	}
+	winRef1.Close()
+	if got := raw1.closeCount.Load(); got != 1 {
+		t.Fatalf("expected closeCount=1 after window closes, got %d", got)
+	}
+
+	// Case 2a: Clone after Close when count is already 0 must not resurrect or double-free.
+	raw2 := &fakePlatformIcon{label: "c2"}
+	orig2 := NewIcon(raw2)
+	orig2.Close()
+	if got := raw2.closeCount.Load(); got != 1 {
+		t.Fatalf("expected closeCount=1, got %d", got)
+	}
+	deadClone := orig2.Clone()
+	if deadClone.Inner() != nil {
+		t.Fatal("Clone after Close should return zero Icon")
+	}
+	deadClone.Close()
+	if got := raw2.closeCount.Load(); got != 1 {
+		t.Fatalf("closing clone of closed handle double-freed (closeCount=%d)", got)
+	}
+
+	// Case 2b: Clone on a closed handle (via plain copy) while another Clone is alive must return zero and not leak.
+	raw2b := &fakePlatformIcon{label: "c2b"}
+	orig2b := NewIcon(raw2b)
+	copy2b := orig2b
+	live2b := orig2b.Clone()
+	orig2b.Close()
+	staleClone := copy2b.Clone()
+	if staleClone.Inner() != nil {
+		t.Fatal("Clone of closed plain copy while another ref is alive must return zero Icon")
+	}
+	staleClone.Close()
+	live2b.Close()
+	if got := raw2b.closeCount.Load(); got != 1 {
+		t.Fatalf("expected closeCount=1 (no leak), got %d", got)
+	}
+
+	// Case 3: closing one handle on several goroutines concurrently while a Clone is alive.
+	for iter := 0; iter < 100; iter++ {
+		raw3 := &fakePlatformIcon{label: "c3"}
+		h := NewIcon(raw3)
+		keep := h.Clone()
+		var wg sync.WaitGroup
+		for g := 0; g < 8; g++ {
+			hc := h
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				hc.Close()
+			}()
+		}
+		wg.Wait()
+		if got := raw3.closeCount.Load(); got != 0 {
+			t.Fatalf("iter %d: concurrent Close on same handle stole keep's ref (closeCount=%d)", iter, got)
+		}
+		keep.Close()
+		if got := raw3.closeCount.Load(); got != 1 {
+			t.Fatalf("iter %d: expected closeCount=1, got %d", iter, got)
+		}
+	}
+
+	// Concurrent Clone and Close on the same handle must never double-free or leak.
+	for iter := 0; iter < 100; iter++ {
+		raw4 := &fakePlatformIcon{label: "c4"}
+		h := NewIcon(raw4)
+		var wg sync.WaitGroup
+		clones := make([]Icon, 8)
+		for g := 0; g < 8; g++ {
+			g := g
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				clones[g] = h.Clone()
+			}()
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			h.Close()
+		}()
+		wg.Wait()
+		for g := range clones {
+			clones[g].Close()
+		}
+		if got := raw4.closeCount.Load(); got != 1 {
+			t.Fatalf("iter %d: concurrent Clone+Close expected closeCount=1, got %d", iter, got)
+		}
 	}
 }

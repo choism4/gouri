@@ -5,10 +5,29 @@
 package tao
 
 import (
+	"math"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 )
+
+func TestDpiReexports(t *testing.T) {
+	if got, err := PixelUnitMax().ToLogicalF64(1.0); err != nil || got.Value != math.MaxFloat64 {
+		t.Fatalf("PixelUnitMax() = (%+v, %v), want MaxFloat64", got, err)
+	}
+	if got, err := PixelUnitMin().ToLogicalF64(1.0); err != nil || got.Value != -math.MaxFloat64 {
+		t.Fatalf("PixelUnitMin() = (%+v, %v), want -MaxFloat64", got, err)
+	}
+	if got, err := PixelUnitZero().ToLogicalF64(1.0); err != nil || got.Value != 0 {
+		t.Fatalf("PixelUnitZero() = (%+v, %v), want 0", got, err)
+	}
+	if LogicalUnitMax().Value != math.MaxFloat64 || LogicalUnitMin().Value != -math.MaxFloat64 || LogicalUnitZero().Value != 0 {
+		t.Fatal("LogicalUnit re-export constants mismatch")
+	}
+	if PhysicalUnitMax().Value != math.MaxFloat64 || PhysicalUnitMin().Value != -math.MaxFloat64 || PhysicalUnitZero().Value != 0 {
+		t.Fatal("PhysicalUnit re-export constants mismatch")
+	}
+}
 
 func TestExtractWidthHeight(t *testing.T) {
 	w, h := ExtractWidthHeight(dpi.PhysicalSize{Width: 800, Height: 600})

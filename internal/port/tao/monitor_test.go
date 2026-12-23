@@ -6,6 +6,8 @@ package tao
 
 import (
 	"cmp"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -46,7 +48,7 @@ type fakeVideoMode struct {
 	refresh    uint16
 	monitor    MonitorHandle
 	debug      string
-	closeCount int
+	closeCount atomic.Int64
 }
 
 func (v *fakeVideoMode) String() string         { return v.debug }
@@ -58,7 +60,7 @@ func (v *fakeVideoMode) Equal(o PlatformVideoMode) bool {
 	ov, ok := o.(*fakeVideoMode)
 	return ok && v.size == ov.size && v.bpp == ov.bpp && v.refresh == ov.refresh && v.monitor.Equal(ov.monitor)
 }
-func (v *fakeVideoMode) Close() { v.closeCount++ }
+func (v *fakeVideoMode) Close() { v.closeCount.Add(1) }
 
 func TestVideoModeDisplayOrderingAndClose(t *testing.T) {
 	m1 := NewMonitorHandle(fakeMonitor{id: 1, name: "M1", hasName: true, size: dpi.PhysicalSize{Width: 1920, Height: 1080}, pos: dpi.PhysicalPosition{X: 0, Y: 0}, scaleFactor: 1.0})
@@ -105,16 +107,16 @@ func TestVideoModeDisplayOrderingAndClose(t *testing.T) {
 
 	vClone := v1080_60_32.Clone()
 	v1080_60_32.Close()
-	if f1080.closeCount != 0 {
-		t.Fatalf("closing first VideoMode copy closed platform mode (closeCount=%d)", f1080.closeCount)
+	if got := f1080.closeCount.Load(); got != 0 {
+		t.Fatalf("closing first VideoMode copy closed platform mode (closeCount=%d)", got)
 	}
 	v1080_60_32.Close()
-	if f1080.closeCount != 0 {
-		t.Fatalf("double-closing first VideoMode copy closed platform mode (closeCount=%d)", f1080.closeCount)
+	if got := f1080.closeCount.Load(); got != 0 {
+		t.Fatalf("double-closing first VideoMode copy closed platform mode (closeCount=%d)", got)
 	}
 	vClone.Close()
-	if f1080.closeCount != 1 {
-		t.Errorf("expected VideoMode closed exactly once, got %d", f1080.closeCount)
+	if got := f1080.closeCount.Load(); got != 1 {
+		t.Errorf("expected VideoMode closed exactly once, got %d", got)
 	}
 
 	if name, ok := m1.Name(); !ok || name != "M1" {
@@ -131,5 +133,88 @@ func TestVideoModeDisplayOrderingAndClose(t *testing.T) {
 	}
 	if m1.Equal(m2) || !m1.Equal(m1) {
 		t.Error("MonitorHandle.Equal mismatch")
+	}
+}
+
+func TestVideoModeOwnershipEdgeCasesAndRaces(t *testing.T) {
+	if got := NewVideoMode(nil); got != (VideoMode{}) {
+		t.Fatalf("NewVideoMode(nil) should return zero VideoMode, got %+v", got)
+	}
+	var zero VideoMode
+	if got := zero.Clone(); got.Inner() != nil {
+		t.Fatalf("zero VideoMode.Clone() should return zero VideoMode, got %+v", got)
+	}
+	zero.Close()
+	var nilPtr *VideoMode
+	nilPtr.Close()
+
+	// Case 1: picking modes[0], setting fullscreen (window clones), closing list and pick.
+	raw1 := &fakeVideoMode{size: dpi.PhysicalSize{Width: 1920, Height: 1080}, bpp: 32, refresh: 60}
+	modes := []VideoMode{NewVideoMode(raw1)}
+	pick := modes[0]
+	winRef := pick.Clone()
+	for i := range modes {
+		modes[i].Close()
+	}
+	pick.Close()
+	if got := raw1.closeCount.Load(); got != 0 {
+		t.Fatalf("closing list and pick released window's mode (closeCount=%d)", got)
+	}
+	winRef.Close()
+	if got := raw1.closeCount.Load(); got != 1 {
+		t.Fatalf("expected closeCount=1, got %d", got)
+	}
+
+	// Case 2a: Clone after Close at count 0.
+	raw2 := &fakeVideoMode{}
+	m2 := NewVideoMode(raw2)
+	m2.Close()
+	dead := m2.Clone()
+	if dead.Inner() != nil {
+		t.Fatal("Clone after Close should return zero VideoMode")
+	}
+	dead.Close()
+	if got := raw2.closeCount.Load(); got != 1 {
+		t.Fatalf("expected closeCount=1, got %d", got)
+	}
+
+	// Case 2b: Clone on closed plain copy while another Clone is alive.
+	raw2b := &fakeVideoMode{}
+	m2b := NewVideoMode(raw2b)
+	copy2b := m2b
+	live2b := m2b.Clone()
+	m2b.Close()
+	stale := copy2b.Clone()
+	if stale.Inner() != nil {
+		t.Fatal("Clone on closed plain copy while another ref is alive must return zero VideoMode")
+	}
+	stale.Close()
+	live2b.Close()
+	if got := raw2b.closeCount.Load(); got != 1 {
+		t.Fatalf("expected closeCount=1 (no leak), got %d", got)
+	}
+
+	// Case 3: concurrent Close on same VideoMode handle while Clone is alive.
+	for iter := 0; iter < 100; iter++ {
+		raw3 := &fakeVideoMode{}
+		h := NewVideoMode(raw3)
+		keep := h.Clone()
+		var wg sync.WaitGroup
+		for g := 0; g < 8; g++ {
+			hc := h
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				hc.Close()
+			}()
+		}
+		wg.Wait()
+		if got := raw3.closeCount.Load(); got != 0 {
+			t.Fatalf("iter %d: concurrent Close released keep's ref (closeCount=%d)", iter, got)
+		}
+		keep.Close()
+		if got := raw3.closeCount.Load(); got != 1 {
+			t.Fatalf("iter %d: expected closeCount=1, got %d", iter, got)
+		}
 	}
 }

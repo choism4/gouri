@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Translated from tao 0.37.3, src/lib.rs (extract_width_height).
-// Also contains sharedRef, a tiny atomic reference counter used by Icon and
-// VideoMode so copied/cloned handles match upstream Arc / retain semantics.
+// Also contains sharedRef and handleState, the atomic reference counter and
+// per-handle closed flag used by Icon and VideoMode. Calling Clone() creates a
+// new independent owner sharing one native count; a plain Go value copy shares
+// the same handle and closed flag and is NOT a second owner.
 
 package tao
 
@@ -15,9 +17,16 @@ import (
 	"github.com/choism4/gouri/internal/port/dpi"
 )
 
+// handleState stores the per-handle closed flag on the heap so plain Go copies
+// of a handle share the same flag and cannot release someone else's reference.
+// NewIcon/NewVideoMode and Clone each allocate a fresh handleState.
+type handleState struct {
+	released atomic.Bool
+}
+
 // sharedRef tracks shared ownership of a native handle (like Rust Arc /
-// Retained). It starts at count 1; Clone increments it, and release calls
-// destroy exactly once when the count reaches 0.
+// Retained). It starts at count 1; Clone increments it via CAS (refusing to
+// raise from 0), and release calls destroy exactly once when count hits 0.
 type sharedRef struct {
 	count atomic.Int64
 }
@@ -28,11 +37,19 @@ func newSharedRef() *sharedRef {
 	return r
 }
 
-func (r *sharedRef) retain() {
+func (r *sharedRef) retain() bool {
 	if r == nil {
-		return
+		return false
 	}
-	r.count.Add(1)
+	for {
+		n := r.count.Load()
+		if n <= 0 {
+			return false
+		}
+		if r.count.CompareAndSwap(n, n+1) {
+			return true
+		}
+	}
 }
 
 func (r *sharedRef) release(destroy func()) {
