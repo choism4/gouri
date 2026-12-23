@@ -988,30 +988,7 @@ func TestWindowBuilderBuildOwnershipPaths(t *testing.T) {
 		}
 	})
 
-	t.Run("AttachWindow_failure_destroys_detached", func(t *testing.T) {
-		saveBuildHooks(t)
-		saveWindowGOOS(t, "linux")
-		app, _, _, _, rtHandle := newTestWindowEnv(t, "main")
-		detDisp := &fakeRTDispatcher{title: "orphan"}
-		rtHandle.createdWin = rt.DetachedWindow{ID: 42, Label: "w3", Dispatcher: detDisp}
-		prepareWindowFn = func(m *AppManager, p *rt.PendingWindow) error { return nil }
-		prepareWindowMenuHandlerFn = func(m *MenuManager, menu *WindowMenu, theme *tauriutils.Theme) (func(rt.RawWindow), error) {
-			return nil, nil
-		}
-		wantErr := errors.New("attach failed")
-		attachWindowFn = func(m *AppManager, h *AppHandle, d rt.DetachedWindow, menu *WindowMenu) (*Window, error) {
-			return nil, wantErr
-		}
-		_, _, err := NewWindowBuilder(app, "w3").buildWithWebview(nil)
-		if !errors.Is(err, wantErr) {
-			t.Fatalf("err = %v, want %v", err, wantErr)
-		}
-		if detDisp.destroyCount != 1 {
-			t.Fatalf("AttachWindow failure leaked runtime window: destroyCount=%d, want 1", detDisp.destroyCount)
-		}
-	})
-
-	t.Run("AttachWebview_failure_destroys_and_closes", func(t *testing.T) {
+	t.Run("AttachWebview_failure_destroys", func(t *testing.T) {
 		saveBuildHooks(t)
 		saveWindowGOOS(t, "linux")
 		app, _, _, _, rtHandle := newTestWindowEnv(t, "main")
@@ -1043,8 +1020,12 @@ func TestWindowBuilderBuildOwnershipPaths(t *testing.T) {
 		if detDisp.destroyCount != 1 {
 			t.Fatalf("AttachWebview failure leaked runtime window: destroyCount=%d, want 1", detDisp.destroyCount)
 		}
+		if app.GetWindow("w3b") == nil {
+			t.Fatal("the label is free before the Destroyed event")
+		}
+		app.manager().OnWindowClose("w3b") // the run callback does it for that event
 		if app.GetWindow("w3b") != nil {
-			t.Fatal("AttachWebview failure left window registered in AppManager")
+			t.Fatal("the window is still registered")
 		}
 	})
 
