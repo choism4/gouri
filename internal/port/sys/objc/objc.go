@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin && !ios
 
 // Package objc provides reusable Zero-Cgo Objective-C, Foundation, AppKit, WebKit,
 // and GCD helpers built on top of github.com/ebitengine/purego/objc.

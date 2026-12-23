@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -159,6 +160,9 @@ func TestLinkIOSControlFlowAndOrder(t *testing.T) {
 // when GOURI_REAL_TAURI_BUILD_BIN points to a binary compiled from unmodified
 // tauri 2.12.7 build.rs and GOURI_REAL_TAURI_MANIFEST points to the extracted crate.
 func TestIOSDifferentialAgainstRealBuildScript(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("iOS linking differential test requires macOS (xcrun)")
+	}
 	bin := os.Getenv("GOURI_REAL_TAURI_BUILD_BIN")
 	manifest := os.Getenv("GOURI_REAL_TAURI_MANIFEST")
 	if bin == "" || manifest == "" {
