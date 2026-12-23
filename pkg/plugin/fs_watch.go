@@ -88,6 +88,7 @@ type fileIdentity struct {
 	volume, file uint64
 	born         int64 // 0 if it is not known or unique is set
 	unique       bool  // the number is never given to another file
+	failed       bool  // the system did not answer, so the rest is not all there may be
 }
 
 // known reports whether the system told enough to tell this file from all others.
@@ -550,7 +551,8 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 
 	// A removed and an added file are a rename if they are the same file, even if its
 	// content changed in the same interval. Known identities decide that alone. If neither is
-	// known, equal size and time have to do, as long as no other file fits as well.
+	// known, or one could not be read this time, equal size and time have to do, as long as no
+	// other file fits as well.
 	matchedRemoved := make(map[string]bool)
 	matchedAdded := make(map[string]bool)
 	var events []FSWatchEvent
@@ -592,8 +594,15 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 	}
 	pairRenames(func(a, b fsSnapshotEntry) bool { return a.id.known() && a.id == b.id })
 	pairRenames(func(a, b fsSnapshotEntry) bool {
+		if a.id.known() && b.id.known() || !a.sameContent(b) {
+			return false
+		}
 		// A file number without a creation time still says that two files differ.
-		return !a.id.known() && !b.id.known() && a.id.volume == b.id.volume && a.id.file == b.id.file && a.sameContent(b)
+		sameNumber := a.id.volume == b.id.volume && a.id.file == b.id.file
+		if a.id.failed || b.id.failed {
+			return sameNumber || a.id.file == 0 || b.id.file == 0
+		}
+		return !a.id.known() && !b.id.known() && sameNumber
 	})
 	sort.Strings(modified)
 

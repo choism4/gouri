@@ -56,6 +56,7 @@ func (*fileIdentifier) identify(path string, info os.FileInfo, _ fsSnapshotEntry
 	if errno == syscall.ENOENT || errno == 0 && x.ino != st.Ino {
 		return fileIdentity{}, fs.ErrNotExist // gone, or another file by now
 	}
+	id.failed = errno != 0 && errno != syscall.ENOSYS
 	if errno == 0 && x.mask&statxBtime != 0 {
 		id.born = x.btime.sec*1e9 + int64(x.btime.nsec)
 	}

@@ -3,6 +3,7 @@ package plugin
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"syscall"
@@ -11,10 +12,16 @@ import (
 	"unsafe"
 )
 
-// onLocalNTFS asks in another way than the watcher: by drive letter.
+// onLocalNTFS asks in another way than the watcher: by the folder where the volume is mounted, which
+// is not always the root of a drive.
 func onLocalNTFS(t *testing.T, dir string) bool {
-	root, err := syscall.UTF16PtrFromString(filepath.VolumeName(dir) + `\`)
+	path, err := syscall.UTF16PtrFromString(dir)
 	if err != nil {
+		t.Fatal(err)
+	}
+	mounted := make([]uint16, 1024)
+	root := &mounted[0]
+	if ok, _, err := kernel32.NewProc("GetVolumePathNameW").Call(uintptr(unsafe.Pointer(path)), uintptr(unsafe.Pointer(root)), uintptr(len(mounted))); ok == 0 {
 		t.Fatal(err)
 	}
 	const driveFixed = 3
@@ -48,9 +55,62 @@ func TestFileIdentityDependsOnTheVolume(t *testing.T) {
 		t.Errorf("identity %+v, known: want %v", id, want)
 	}
 	// The file could be opened, so an empty identity shows that nobody tried.
-	without := fileIdentifier{identifies: map[string]bool{dir: false}}
+	without := fileIdentifier{volumes: map[string]volumeAnswer{dir: hasNoIdentities}}
 	if id, err := without.identify(path, info, fsSnapshotEntry{}); id != (fileIdentity{}) || err != nil {
 		t.Errorf("volume without identities: %+v, %v, want nothing", id, err)
+	}
+}
+
+// The system does not answer in one of two scans, and a file is renamed in between.
+func TestFSWatchSeesRenameWhenAVolumeDoesNotAnswer(t *testing.T) {
+	real := askVolume
+	t.Cleanup(func() { askVolume = real })
+	for _, c := range []struct {
+		name          string
+		before, after int // how many answers are missing in each scan
+	}{
+		{"known to unknown", 0, 2},
+		{"unknown to known", 2, 0},
+		{"unknown twice", 2, 2},
+		{"answers when asked again", 1, 1},
+	} {
+		for _, recursive := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/recursive=%v", c.name, recursive), func(t *testing.T) {
+				dir := t.TempDir()
+				p := NewFSPlugin(WithFSAllowedDirs(dir))
+				defer p.Close()
+				a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+				if err := os.WriteFile(a, []byte("1"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				scan := func(missing int, prev map[string]fsSnapshotEntry) map[string]fsSnapshotEntry {
+					t.Helper()
+					askVolume = func(h syscall.Handle) volumeAnswer {
+						if missing > 0 {
+							missing--
+							return noAnswer
+						}
+						return real(h)
+					}
+					snap := p.takeWatchSnapshot([]string{dir}, recursive, prev)
+					if missing != 0 {
+						t.Errorf("%d answers were not asked for", missing)
+					}
+					return snap
+				}
+				before := scan(c.before, nil)
+				if err := os.Rename(a, b); err != nil {
+					t.Fatal(err)
+				}
+				after := scan(c.after, before)
+				if got, want := after[b].id.known(), c.after < 2 && onLocalNTFS(t, dir); got != want {
+					t.Errorf("identity after the rename known: %v, want %v", got, want)
+				}
+				if got, want := describeEvents(diffWatchSnapshots(before, after)), []string{"modify name [a b]"}; !reflect.DeepEqual(got, want) {
+					t.Errorf("events = %q, want %q", got, want)
+				}
+			})
+		}
 	}
 }
 
@@ -88,6 +148,30 @@ func serverOpens(t *testing.T) (uint64, bool) {
 
 // Every opened file is at least one question to the server and its answer.
 func TestFSWatchOpensNoFilesOnAShare(t *testing.T) {
+	t.Run("share", func(t *testing.T) { testFSWatchOnAShare(t, func(share string) string { return share }) })
+	t.Run("drive letter", func(t *testing.T) {
+		if os.Getenv("GITHUB_ACTIONS") == "" {
+			t.Skip("connects a drive letter, so it runs on a disposable computer only")
+		}
+		testFSWatchOnAShare(t, func(share string) string {
+			for letter := 'Z'; letter > 'D'; letter-- {
+				drive := string(letter) + ":"
+				if _, err := os.Stat(drive + `\`); err == nil {
+					continue
+				}
+				if out, err := exec.Command("net", "use", drive, share, "/persistent:no").CombinedOutput(); err != nil {
+					t.Fatalf("net use: %v\n%s", err, out)
+				}
+				t.Cleanup(func() { _ = exec.Command("net", "use", drive, "/delete", "/y").Run() })
+				return drive + `\`
+			}
+			t.Fatal("no free drive letter")
+			return ""
+		})
+	})
+}
+
+func testFSWatchOnAShare(t *testing.T, connect func(share string) string) {
 	dir := t.TempDir()
 	if len(dir) < 3 || dir[1] != ':' {
 		t.Skip("the folder for temporary files has no drive letter")
@@ -96,6 +180,7 @@ func TestFSWatchOpensNoFilesOnAShare(t *testing.T) {
 	if _, err := os.Stat(share); err != nil {
 		t.Skipf("no administrative share: %v", err)
 	}
+	share = connect(share)
 	const files = 200
 	at := time.Now().Add(-time.Hour).Truncate(time.Second)
 	put := func(name, text string, at time.Time) {

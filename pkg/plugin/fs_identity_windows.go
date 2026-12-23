@@ -18,9 +18,20 @@ var (
 // fileIdentifier reads the identities for one scan.
 type fileIdentifier struct {
 	// To open a file costs much more than to list it, above all on a server. All files of a folder
-	// are on its volume, so one look at the folder tells whether they have an identity.
-	identifies map[string]bool
+	// are on its volume, so one look at the folder tells whether they have identities.
+	volumes map[string]volumeAnswer
 }
+
+type volumeAnswer int
+
+const (
+	noAnswer volumeAnswer = iota // the system did not tell this time
+	hasIdentities
+	hasNoIdentities
+)
+
+// askVolume is a variable for tests, in which the system does not answer.
+var askVolume = isLocalNTFS
 
 // identify reads the identity of the file at path. The error is fs.ErrNotExist if the file that
 // info describes is not there anymore.
@@ -28,21 +39,24 @@ type fileIdentifier struct {
 // On a volume with identities the listing that info comes from has the file number, so if it is
 // that of prev, the file is not opened.
 func (f *fileIdentifier) identify(path string, info os.FileInfo, prev fsSnapshotEntry) (fileIdentity, error) {
-	if ok, err := f.folderIdentifies(filepath.Dir(path)); !ok {
+	switch answer, err := f.volumeOf(filepath.Dir(path)); {
+	case err != nil:
 		return fileIdentity{}, err
+	case answer != hasIdentities:
+		return fileIdentity{failed: answer == noAnswer}, nil
 	}
 	if prev.id.known() && os.SameFile(prev.info, info) {
 		return prev.id, nil
 	}
 	h, err := openForInfo(path, syscall.FILE_FLAG_OPEN_REPARSE_POINT)
 	if err != nil {
-		return fileIdentity{}, onlyNotExist(err)
+		return fileIdentity{failed: true}, onlyNotExist(err)
 	}
 	file := os.NewFile(uintptr(h), path)
 	defer func() { _ = file.Close() }()
 	var d syscall.ByHandleFileInformation
 	if err := syscall.GetFileInformationByHandle(h, &d); err != nil {
-		return fileIdentity{}, nil
+		return fileIdentity{failed: true}, nil
 	}
 	// Only the identity of the listed file belongs to its size and time.
 	if opened, err := file.Stat(); err != nil || !os.SameFile(info, opened) {
@@ -58,21 +72,27 @@ func (f *fileIdentifier) identify(path string, info os.FileInfo, prev fsSnapshot
 	}, nil
 }
 
-// folderIdentifies looks at the volume of a folder once.
-func (f *fileIdentifier) folderIdentifies(folder string) (bool, error) {
-	if ok, seen := f.identifies[folder]; seen {
-		return ok, nil
+// volumeOf asks once for each folder, and once more if there is no answer.
+func (f *fileIdentifier) volumeOf(folder string) (volumeAnswer, error) {
+	if answer, seen := f.volumes[folder]; seen {
+		return answer, nil
 	}
-	h, err := openForInfo(folder, 0)
-	if err != nil {
-		return false, onlyNotExist(err)
+	answer := noAnswer
+	for try := 0; try < 2 && answer == noAnswer; try++ {
+		h, err := openForInfo(folder, 0)
+		if os.IsNotExist(err) {
+			return noAnswer, err
+		}
+		if err == nil {
+			answer = askVolume(h)
+			_ = syscall.CloseHandle(h)
+		}
 	}
-	defer func() { _ = syscall.CloseHandle(h) }()
-	if f.identifies == nil {
-		f.identifies = make(map[string]bool)
+	if f.volumes == nil {
+		f.volumes = make(map[string]volumeAnswer)
 	}
-	f.identifies[folder] = isLocalNTFS(h)
-	return f.identifies[folder], nil
+	f.volumes[folder] = answer
+	return answer, nil
 }
 
 // onlyNotExist drops every other error: the identity is then unknown.
@@ -95,26 +115,30 @@ func openForInfo(path string, flags uint32) (syscall.Handle, error) {
 		syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS|flags, 0)
 }
 
-// isLocalNTFS reports whether h is surely on an NTFS volume of this computer. FAT, exFAT and ReFS
-// have no file numbers that survive a rename and are never given out again, and a server can call
-// anything NTFS.
-func isLocalNTFS(h syscall.Handle) bool {
+// isLocalNTFS tells whether h is on an NTFS volume of this computer. FAT, exFAT and ReFS have no file
+// numbers that survive a rename and are never given out again, and a server can call anything NTFS.
+func isLocalNTFS(h syscall.Handle) volumeAnswer {
 	var system [syscall.MAX_PATH + 1]uint16
-	ok, _, _ := procGetVolumeInformationByHandle.Call(uintptr(h), 0, 0, 0, 0, 0,
-		uintptr(unsafe.Pointer(&system[0])), uintptr(len(system)))
-	if ok == 0 || syscall.UTF16ToString(system[:]) != "NTFS" {
-		return false
+	if ok, _, _ := procGetVolumeInformationByHandle.Call(uintptr(h), 0, 0, 0, 0, 0,
+		uintptr(unsafe.Pointer(&system[0])), uintptr(len(system))); ok == 0 {
+		return noAnswer
+	}
+	if syscall.UTF16ToString(system[:]) != "NTFS" {
+		return hasNoIdentities
 	}
 	path := make([]uint16, 1024)
 	for range 2 {
 		n, _, _ := procGetFinalPathNameByHandle.Call(uintptr(h), uintptr(unsafe.Pointer(&path[0])), uintptr(len(path)), 0)
-		if n == 0 {
-			return false
+		switch {
+		case n == 0:
+			return noAnswer
+		case int(n) >= len(path):
+			path = make([]uint16, n+1)
+		case strings.HasPrefix(syscall.UTF16ToString(path), `\\?\UNC\`):
+			return hasNoIdentities
+		default:
+			return hasIdentities
 		}
-		if int(n) < len(path) {
-			return !strings.HasPrefix(syscall.UTF16ToString(path), `\\?\UNC\`)
-		}
-		path = make([]uint16, n+1)
 	}
-	return false
+	return noAnswer
 }

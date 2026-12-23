@@ -202,6 +202,11 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 		e.id.unique = true
 		return e
 	}
+	failed := func(size int, number uint64) fsSnapshotEntry {
+		e := file(size, 1, number, 0)
+		e.id.failed = true
+		return e
+	}
 	folder := file(1, 0, 0, 0) // with the size and time of the file
 	folder.isDir = true
 	replaced := []string{"create file [b]", "remove file [a]"}
@@ -236,6 +241,21 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 		{"same number, no creation times", snap{"a": file(1, 1, 2, 0)}, snap{"b": file(1, 1, 2, 0)}, renamed},
 		{"same number, no creation times, other content", snap{"a": file(1, 1, 2, 0)}, snap{"b": file(9, 1, 2, 0)}, replaced},
 		{"same number, given out once", snap{"a": once(1, 2)}, snap{"b": once(9, 2)}, append(renamed, "modify data [b]")},
+		{"known, then not read", snap{"a": once(1, 2)}, snap{"b": failed(1, 0)}, renamed},
+		{"not read, then known", snap{"a": failed(1, 0)}, snap{"b": once(1, 2)}, renamed},
+		{"not read twice", snap{"a": failed(1, 0)}, snap{"b": failed(1, 0)}, renamed},
+		{"known, then not read, other content", snap{"a": once(1, 2)}, snap{"b": failed(9, 0)}, replaced},
+		{"not read, then known, other content", snap{"a": failed(1, 0)}, snap{"b": once(9, 2)}, replaced},
+		{"known, then not read, two files fit", snap{"a": once(1, 2)}, snap{"b": failed(1, 0), "c": failed(1, 0)},
+			[]string{"create file [b]", "create file [c]", "remove file [a]"}},
+		{"not read, two known files fit", snap{"a": failed(1, 0)}, snap{"b": once(1, 2), "c": once(1, 4)},
+			[]string{"create file [b]", "create file [c]", "remove file [a]"}},
+		{"not read, but one of two is known to be another", snap{"a": failed(1, 0), "b": once(1, 2)}, snap{"c": once(1, 2), "d": once(1, 4)},
+			[]string{"modify name [b c]", "modify name [a d]"}},
+		{"only the number read, the same", snap{"a": file(1, 1, 2, 3)}, snap{"b": failed(1, 2)}, renamed},
+		{"only the number read, another", snap{"a": file(1, 1, 2, 3)}, snap{"b": failed(1, 4)}, replaced},
+		{"not renamed, then not read", snap{"a": once(1, 2)}, snap{"a": failed(1, 0)}, nil},
+		{"known, then on a volume without identities", snap{"a": once(1, 2)}, snap{"b": file(1, 0, 0, 0)}, replaced},
 		{"other number, given out once", snap{"a": once(1, 2)}, snap{"b": once(1, 4)}, replaced},
 	} {
 		if got := describeEvents(diffWatchSnapshots(c.before, c.after)); !reflect.DeepEqual(got, c.want) {
