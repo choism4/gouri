@@ -76,11 +76,14 @@ func TestNativeCloseAfterTheThreadEnded(t *testing.T) {
 	runLines(r, "icon i rgba:16x16:1")
 	icon := r.icons["i"]
 	trays := make(chan *TrayIcon)
+	threads := make(chan uintptr, 1)
 	onEndingThread(func() {
 		tray, err := newTrayIcon(System, trayicon.NewTrayIconId("gone"), trayicon.TrayIconAttributes{Icon: &icon})
 		if err != nil {
 			t.Error(err)
 		}
+		const synchronize = 0x100000
+		threads <- win32Call("OpenThread", synchronize, 0, uintptr(System.GetCurrentThreadId()))
 		trays <- tray
 	})
 	var tray *TrayIcon
@@ -91,11 +94,15 @@ func TestNativeCloseAfterTheThreadEnded(t *testing.T) {
 			nativeRunner.pump(5)
 		}
 	}
-	for end := time.Now().Add(10 * time.Second); win32Call("IsWindow", tray.hwnd) != 0; {
+	thread := <-threads
+	defer win32Call("CloseHandle", thread)
+	for end := time.Now().Add(10 * time.Second); win32Call("WaitForSingleObject", thread, 0) != 0; nativeRunner.pump(5) {
 		if time.Now().After(end) {
-			t.Fatal("the window did not end with its thread")
+			t.Fatal("the thread did not end")
 		}
-		nativeRunner.pump(5)
+	}
+	if win32Call("IsWindow", tray.hwnd) != 0 {
+		t.Fatal("the window did not end with its thread")
 	}
 	if tray.userData.gone.Load() {
 		t.Error("Windows sent WM_DESTROY; the comment at lost says it does not")
