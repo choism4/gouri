@@ -15,6 +15,7 @@ static jint attach(JavaVM *v,JNIEnv **e){return (*v)->AttachCurrentThreadAsDaemo
 static jint detach(JavaVM *v){return (*v)->DetachCurrentThread(v);}
 static int push(JNIEnv *e){return (*e)->PushLocalFrame(e,32);}
 static void pop(JNIEnv *e){(*e)->PopLocalFrame(e,NULL);}
+static int hasException(JNIEnv *e){return (*e)->ExceptionCheck(e);}
 static int clearException(JNIEnv *e){
  if (!(*e)->ExceptionCheck(e)) return 0;
  (*e)->ExceptionClear(e);
@@ -40,6 +41,44 @@ static uintptr_t stringOf(JNIEnv *e,char *s){return (uintptr_t)(*e)->NewStringUT
 static const char *chars(JNIEnv *e,uintptr_t s){return (*e)->GetStringUTFChars(e,(jstring)s,NULL);}
 static void done(JNIEnv *e,uintptr_t s,const char *p){(*e)->ReleaseStringUTFChars(e,(jstring)s,p);}
 static void logLine(char *tag,char *s){__android_log_write(ANDROID_LOG_INFO,tag,s);}
+static int same(JNIEnv *e,uintptr_t a,uintptr_t b){return (*e)->IsSameObject(e,(jobject)a,(jobject)b);}
+static uintptr_t exceptionText(JNIEnv *e){
+ jthrowable t=(*e)->ExceptionOccurred(e);
+ if(!t) return 0;
+ (*e)->ExceptionClear(e);
+ jmethodID m=method(e,(uintptr_t)t,"toString","()Ljava/lang/String;");
+ return m ? (uintptr_t)(*e)->CallObjectMethodA(e,t,m,NULL) : 0;
+}
+static int sdk(JNIEnv *e){
+ jclass c=(*e)->FindClass(e,"android/os/Build$VERSION");
+ if (!c) return 0;
+ jfieldID f=(*e)->GetStaticFieldID(e,c,"SDK_INT","I");
+ return f ? (*e)->GetStaticIntField(e,c,f) : 0;
+}
+static uintptr_t newMetrics(JNIEnv *e){
+ jclass c=(*e)->FindClass(e,"android/util/DisplayMetrics");
+ if (!c) return 0;
+ jmethodID m=(*e)->GetMethodID(e,c,"<init>","()V");
+ return m ? (uintptr_t)(*e)->NewObjectA(e,c,m,NULL) : 0;
+}
+static void realMetrics(JNIEnv *e,uintptr_t d,jmethodID m,uintptr_t metrics){
+ jvalue arg={.l=(jobject)metrics};
+ (*e)->CallVoidMethodA(e,(jobject)d,m,&arg);
+}
+static int field(JNIEnv *e,uintptr_t o,char *name){
+ jclass c=(*e)->GetObjectClass(e,(jobject)o);
+ if(!c) return 0;
+ jfieldID f=(*e)->GetFieldID(e,c,name,"I");
+ return f ? (*e)->GetIntField(e,(jobject)o,f) : 0;
+}
+static uintptr_t item(JNIEnv *e,uintptr_t o,jmethodID m,int index){
+ jvalue arg={.i=index};
+ return (uintptr_t)(*e)->CallObjectMethodA(e,(jobject)o,m,&arg);
+}
+static int length(JNIEnv *e,uintptr_t str){return (*e)->GetStringLength(e,(jstring)str);}
+static void copyString(JNIEnv *e,uintptr_t str,int n,jchar *buf){
+ (*e)->GetStringRegion(e,(jstring)str,0,n,buf);
+}
 int exerciseThread(JavaVM *);
 */
 import "C"
@@ -49,6 +88,7 @@ import (
 	"fmt"
 	"runtime"
 	"sync/atomic"
+	"unicode/utf16"
 	"unsafe"
 
 	a "github.com/choism4/gouri/internal/port/tao/platform_impl/android"
@@ -60,8 +100,15 @@ var globals atomic.Int32
 var javaVM atomic.Pointer[C.JavaVM]
 
 func (e env) check(op string) error {
-	if C.clearException(e.raw) != 0 {
-		return fmt.Errorf("Java exception in %s", op)
+	if C.hasException(e.raw) != 0 {
+		msg := C.exceptionText(e.raw)
+		text := "failed to read Java exception"
+		if C.clearException(e.raw) == 0 && msg != 0 {
+			text = e.stringValue(a.Ref(msg))
+		}
+		err := a.JniCallError{Source: fmt.Errorf("Java exception in %s", op), JavaException: text}
+		logLine("tao", err.Error())
+		return err
 	}
 	return nil
 }
@@ -82,7 +129,13 @@ func (e env) Global(r a.Ref) (a.Ref, error) {
 	return out, err
 }
 func (e env) Local(r a.Ref) (a.Ref, error) {
-	return e.ref("NewLocalRef", C.local(e.raw, C.uintptr_t(r)))
+	// The registry lock is held here. Never invoke Throwable.toString
+	// or any other Java method under that lock.
+	out := C.local(e.raw, C.uintptr_t(r))
+	if C.clearException(e.raw) != 0 || out == 0 {
+		return 0, errors.New("NewLocalRef failed")
+	}
+	return a.Ref(out), nil
 }
 func (e env) DeleteGlobal(r a.Ref) { C.release(e.raw, C.uintptr_t(r)); globals.Add(-1) }
 
@@ -172,10 +225,9 @@ func logLine(tag, line string) {
 	C.logLine(t, s)
 }
 
-// Fixture hooks. A2 supplies the real looper and intent handler.
+// The test proxy substitutes for the wry setup hook until A3.
 type hooks struct{}
 
-func (hooks) First() {}
 func (hooks) Setup(id a.ActivityID, activity a.Ref) {
 	err := withEnv(javaVM.Load(), func(e env, attached bool) error {
 		got, err := e.integer(activity, "setupForTest", "()I", 0)
@@ -189,12 +241,6 @@ func (hooks) Setup(id a.ActivityID, activity a.Ref) {
 	})
 	if err != nil {
 		panic(err)
-	}
-}
-func (hooks) Intent(a.Ref) {}
-func (hooks) Lifecycle(_ a.ActivityID, kind string) {
-	if kind == "resume" || kind == "pause" {
-		logLine("Probe", kind)
 	}
 }
 
@@ -226,6 +272,15 @@ func (e env) dispatch(op string, r a.Ref, focus bool) error {
 	id, err := e.integer(r, "getId", "()I", 0)
 	if err != nil {
 		return err
+	}
+	if op != "onCreate" {
+		current, err := glue.LocalActivity(e, id)
+		if err != nil || C.same(e.raw, C.uintptr_t(current), C.uintptr_t(r)) == 0 {
+			// Android can send trailing focus or stop notifications to the
+			// outgoing instance. Never apply them to a replacement.
+			logLine("A2", "stale-ignored")
+			return nil
+		}
 	}
 	switch op {
 	case "testCreate":
@@ -388,4 +443,151 @@ func (e env) testCreate(parent a.ActivityID, r a.Ref) error {
 	}
 	logLine("A1", "concurrent-destroy-ok")
 	return nil
+}
+
+// WindowManager metrics, mod.rs 969–1067.
+func (e env) SDK() int {
+	n := C.sdk(e.raw)
+	if e.check("SDK_INT") != nil {
+		return 0
+	}
+	return int(n)
+}
+func (e env) CurrentWindowMetrics(m a.Ref) (a.Ref, error) {
+	return e.object(m, "getCurrentWindowMetrics", "()Landroid/view/WindowMetrics;", 0)
+}
+func (e env) Bounds(m a.Ref) (a.Ref, error) {
+	return e.object(m, "getBounds", "()Landroid/graphics/Rect;", 0)
+}
+func (e env) Width(r a.Ref) (int32, error) {
+	n, err := e.integer(r, "width", "()I", 0)
+	return int32(n), err
+}
+func (e env) Height(r a.Ref) (int32, error) {
+	n, err := e.integer(r, "height", "()I", 0)
+	return int32(n), err
+}
+func (e env) DefaultDisplay(m a.Ref) (a.Ref, error) {
+	return e.object(m, "getDefaultDisplay", "()Landroid/view/Display;", 0)
+}
+func (e env) NewDisplayMetrics() (a.Ref, error) { return e.ref("DisplayMetrics", C.newMetrics(e.raw)) }
+func (e env) RealMetrics(d, m a.Ref) error {
+	method, err := e.method(d, "getRealMetrics", "(Landroid/util/DisplayMetrics;)V")
+	if err != nil {
+		return err
+	}
+	C.realMetrics(e.raw, C.uintptr_t(d), method, C.uintptr_t(m))
+	return e.check("getRealMetrics")
+}
+func (e env) field(m a.Ref, name string) (int32, error) {
+	key, free := cstr(name)
+	defer free()
+	n := C.field(e.raw, C.uintptr_t(m), key)
+	return int32(n), e.check(name)
+}
+func (e env) WidthPixels(m a.Ref) (int32, error)  { return e.field(m, "widthPixels") }
+func (e env) HeightPixels(m a.Ref) (int32, error) { return e.field(m, "heightPixels") }
+
+// A borrowed intent never escapes the UI callback. Copy UTF-16 before
+// leaving the local frame, including non-BMP text and embedded NULs.
+func (e env) stringValue(s a.Ref) string {
+	if s == 0 {
+		return ""
+	}
+	n := C.length(e.raw, C.uintptr_t(s))
+	if C.clearException(e.raw) != 0 || n <= 0 {
+		return ""
+	}
+	buf := make([]uint16, int(n))
+	C.copyString(e.raw, C.uintptr_t(s), n, (*C.jchar)(unsafe.Pointer(&buf[0])))
+	if C.clearException(e.raw) != 0 {
+		return ""
+	}
+	return string(utf16.Decode(buf))
+}
+
+type intentReader struct {
+	env
+	r a.Ref
+}
+
+func (i intentReader) text(r a.Ref, name string) (string, error) {
+	m, err := i.method(r, name, "()Ljava/lang/String;")
+	if err != nil {
+		return "", err
+	}
+	s := C.objectCall(i.raw, C.uintptr_t(r), m, 0)
+	if err := i.check(name); err != nil {
+		return "", err
+	}
+	return i.stringValue(a.Ref(s)), nil
+}
+func (i intentReader) Action() (string, error) { return i.text(i.r, "getAction") }
+func (i intentReader) MIME() string            { s, _ := i.text(i.r, "getType"); return s }
+func (i intentReader) Data() string            { s, _ := i.text(i.r, "getDataString"); return s }
+func (i intentReader) extra(r a.Ref, name, sig, key string) a.Ref {
+	k, free := cstr(key)
+	defer free()
+	s, err := i.ref("NewStringUTF", C.stringOf(i.raw, k))
+	if err != nil {
+		return 0
+	}
+	v, _ := i.object(r, name, sig, s)
+	return v
+}
+func (i intentReader) Text() string {
+	return i.stringValue(i.extra(i.r, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;", "android.intent.extra.TEXT"))
+}
+func (i intentReader) ClipURIs() ([]string, error) {
+	data, err := i.object(i.r, "getClipData", "()Landroid/content/ClipData;", 0)
+	if err != nil {
+		return nil, nil
+	}
+	count, err := i.integer(data, "getItemCount", "()I", 0)
+	if err != nil || count <= 0 {
+		return nil, nil
+	}
+	get, err := i.method(data, "getItemAt", "(I)Landroid/content/ClipData$Item;")
+	if err != nil {
+		return nil, err
+	}
+	var uris []string
+	for index := 0; index < int(count); index++ {
+		err = i.frame(func() error {
+			clip, err := i.ref("getItemAt", C.item(i.raw, C.uintptr_t(data), get, C.int(index)))
+			if err != nil {
+				return err
+			}
+			uri, err := i.object(clip, "getUri", "()Landroid/net/Uri;", 0)
+			if err != nil {
+				return nil
+			}
+			s, err := i.text(uri, "toString")
+			if err == nil {
+				uris = append(uris, s)
+			}
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return uris, nil
+}
+func (i intentReader) Stream() (string, error) {
+	extras, err := i.object(i.r, "getExtras", "()Landroid/os/Bundle;", 0)
+	if err != nil {
+		return "", nil
+	}
+	uri := i.extra(extras, "get", "(Ljava/lang/String;)Ljava/lang/Object;", "android.intent.extra.STREAM")
+	if uri == 0 {
+		return "", nil
+	}
+	return i.text(uri, "toString")
+}
+func (hooks) Intent(r a.Ref) {
+	err := host.WithEnv(func(e a.WindowEnv) error { return events.HandleIntent(host, intentReader{e.(env), r}) })
+	if err != nil {
+		panic(err)
+	}
 }

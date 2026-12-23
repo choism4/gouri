@@ -39,10 +39,10 @@ done
 
 # Separate process lifetime from the page comparison.
 adb logcat -c
-adb shell am start -W org.example.probe/.ExerciseActivity
+adb shell am start -W -n org.example.probe/.ExerciseActivity -a android.intent.action.VIEW -d https://example.org/entry
 for attempt in {1..90}; do
-  adb logcat -d -v raw A1:I Probe:I '*:S' > results/recreation.log
-  if grep -qx released-ok results/recreation.log; then break; fi
+  adb logcat -d -v raw A1:I A2:I Probe:I '*:S' > results/recreation.log
+  if grep -qx released-ok results/recreation.log && [[ $(grep -cx destroy results/recreation.log) == 2 ]]; then break; fi
   sleep 1
 done
 adb logcat -d > results/recreation-system.log
@@ -52,3 +52,9 @@ test "$(grep -cx thread-ok results/recreation.log)" = 6
 test "$(grep -cx panic-ok results/recreation.log)" = 6
 test "$(grep -cx resume results/recreation.log)" = 6
 test "$(grep -cx concurrent-destroy-ok results/recreation.log)" = 1
+
+test "$(grep -cx proxy-ok results/recreation.log)" = 1
+test "$(grep -cx destroy results/recreation.log)" = 2
+test "$(grep -cx stale-ignored results/recreation.log)" -ge 5
+grep -qx opened-ok results/recreation.log
+grep -qx metrics-ok results/recreation.log

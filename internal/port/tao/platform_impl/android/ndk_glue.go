@@ -2,12 +2,14 @@
 // Copyright 2021-2023 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
 // Translated from tao 0.37.3, src/platform_impl/android/ndk_glue.rs.
-// A2 supplies the looper, logging, input queue and intent consumer.
+// Native calls and thread creation are in the generated Android main package.
+// The input queue and content rect callbacks are commented out upstream.
 package android
 
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +37,7 @@ type Hooks interface {
 }
 
 type AndroidContext struct {
+	lifetime          *byte
 	Name              string
 	WindowCreated     bool // tao always inserts false and never sets it
 	setupDone         bool
@@ -75,7 +78,10 @@ func (g *Glue) OnCreate(e Env, id ActivityID, name string, app, activity, manage
 	}
 	g.mu.Lock()
 	old := g.contexts[id]
-	g.contexts[id] = AndroidContext{Name: name, activity: owned[0], manager: owned[1], resumed: old.resumed}
+	if old.lifetime == nil {
+		old.lifetime = new(byte)
+	}
+	g.contexts[id] = AndroidContext{lifetime: old.lifetime, Name: name, activity: owned[0], manager: owned[1], resumed: old.resumed}
 	owned = owned[2:]
 	if g.application == 0 {
 		g.application = owned[0]
@@ -89,6 +95,10 @@ func (g *Glue) OnCreate(e Env, id ActivityID, name string, app, activity, manage
 	// in the same critical section used to register it.
 	g.mu.Lock()
 	c := g.contexts[id]
+	if c.lifetime != old.lifetime {
+		g.mu.Unlock()
+		return errors.New("activity destroyed during setup")
+	}
 	c.setupDone = true
 	g.contexts[id] = c
 	ready := g.pending[id]
@@ -230,4 +240,153 @@ func (g *Glue) localActivity(e Env, id ActivityID) (Ref, error) {
 		return 0, errors.New("missing activity")
 	}
 	return e.Local(r)
+}
+
+// Additional ndk_glue.rs glue for the event loop. A local copy is valid
+// only in this callback. Never use a reclaimed global from a snapshot.
+func (g *Glue) firstNamed(name *string) (ActivityID, AndroidContext, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var first ActivityID
+	found := false
+	for id, c := range g.contexts {
+		if (name == nil || c.Name == *name) && (!found || id < first) {
+			first, found = id, true
+		}
+	}
+	return first, g.contexts[first], found
+}
+func (g *Glue) LocalActivity(e Env, id ActivityID) (Ref, error) { return g.localActivity(e, id) }
+
+const (
+	PipeIdent  = 0
+	InputIdent = 1
+)
+
+type Kind uint8
+
+const (
+	Resume Kind = iota
+	Pause
+	LowMemory
+	Focused
+	Unfocused
+	Created
+	Started
+	Resized
+	RedrawNeeded
+	Stopped
+	Destroyed
+	ContentRectChanged
+	Opened
+)
+
+// Fixed size pipe payload. No Go pointers cross the pipe.
+type Record struct {
+	Kind Kind
+	ID   ActivityID
+}
+type Events struct {
+	mu   sync.Mutex
+	urls []*url.URL
+}
+
+func (q *Events) TakeIntentURLs() []*url.URL {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	urls := q.urls
+	q.urls = nil
+	return urls
+}
+func (q *Events) Lifecycle(n Native, id ActivityID, kind string) error {
+	var k Kind
+	switch kind {
+	case "resume":
+		k = Resume
+	case "pause":
+		k = Pause
+	case "low-memory":
+		k = LowMemory
+	case "focused":
+		k = Focused
+	case "unfocused":
+		k = Unfocused
+	case "start":
+		k = Started
+	case "stop":
+		k = Stopped
+	case "destroy":
+		k = Destroyed
+	default:
+		return fmt.Errorf("unknown activity event %q", kind)
+	}
+	return n.Write(Record{k, id})
+}
+
+type IntentReader interface {
+	Action() (string, error)
+	MIME() string
+	Text() string
+	ClipURIs() ([]string, error)
+	Stream() (string, error)
+	Data() string
+}
+
+func (q *Events) HandleIntent(n Native, i IntentReader) error {
+	action, err := i.Action()
+	if err != nil {
+		return err
+	}
+	const view = "android.intent.action.VIEW"
+	switch action {
+	case view, "android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE":
+	default:
+		return nil
+	}
+	urls := make(map[string]*url.URL)
+	add := func(raw string) bool {
+		u, err := url.Parse(raw)
+		if err != nil || !u.IsAbs() {
+			return false
+		}
+		urls[u.String()] = u
+		return true
+	}
+	if i.MIME() == "text/plain" {
+		if text := i.Text(); text != "" && !add(text) {
+			var encoded strings.Builder
+			for _, b := range []byte(text) {
+				if b <= 32 || b >= 127 || strings.IndexByte("\"#%&<>?[\\]^`{|}", b) >= 0 {
+					fmt.Fprintf(&encoded, "%%%02X", b)
+				} else {
+					encoded.WriteByte(b)
+				}
+			}
+			add("data:text/plain," + encoded.String())
+		}
+	}
+	clips, err := i.ClipURIs()
+	if err != nil {
+		return err
+	}
+	for _, s := range clips {
+		add(s)
+	}
+	stream, err := i.Stream()
+	if err != nil {
+		return err
+	}
+	add(stream)
+	if action == view {
+		add(i.Data())
+	}
+	if len(urls) == 0 {
+		return nil
+	}
+	q.mu.Lock()
+	for _, u := range urls {
+		q.urls = append(q.urls, u)
+	}
+	q.mu.Unlock()
+	return n.Write(Record{Kind: Opened})
 }
