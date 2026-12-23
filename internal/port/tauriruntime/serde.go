@@ -12,7 +12,9 @@ package tauriruntime
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"slices"
 	"strconv"
@@ -76,7 +78,8 @@ func decodeVariant[T ~int](dst *T, data []byte, names ...string) error {
 }
 
 // decodeTagged is a derived enum without data and with #[serde(tag = "type")]: an object with the
-// name in "type", whose other keys are ignored, or an array with the name alone.
+// name in "type", whose other keys are ignored, or an array with the name alone. Unlike a struct, which
+// skips a value it does not know, serde reads everything here before it knows the variant.
 func decodeTagged[T ~int](dst *T, data []byte, names ...string) error {
 	members, isObject, err := split(data)
 	if err != nil {
@@ -85,6 +88,9 @@ func decodeTagged[T ~int](dst *T, data []byte, names ...string) error {
 	var tag json.RawMessage
 	for _, m := range members {
 		if isObject && m.key != "type" {
+			if err := checkContent(m.value); err != nil {
+				return err
+			}
 			continue
 		}
 		if tag != nil {
@@ -193,9 +199,13 @@ func split(data []byte) (members []member, isObject bool, err error) {
 	for dec.More() {
 		var m member
 		if isObject {
+			before := dec.InputOffset()
 			key, err := dec.Token()
 			if err != nil {
 				return nil, false, err
+			}
+			if !validText(data[before:dec.InputOffset()]) {
+				return nil, false, errUnicode
 			}
 			m.key = key.(string) // the decoder refuses anything else
 		}
@@ -216,12 +226,49 @@ func decodeString(data []byte) (string, error) {
 	if len(data) == 0 || data[0] != '"' {
 		return "", fmt.Errorf("invalid type: %s, expected a string", data)
 	}
-	if !utf8.Valid(data) || !surrogatesPaired(data) {
-		return "", fmt.Errorf("invalid unicode code point")
+	if !validText(data) {
+		return "", errUnicode
 	}
 	var s string
 	err := json.Unmarshal(data, &s)
 	return s, err
+}
+
+var errUnicode = errors.New("invalid unicode code point")
+
+// validText says whether all strings in a piece of JSON are Unicode: escapes are only in strings.
+func validText(data []byte) bool { return utf8.Valid(data) && surrogatesPaired(data) }
+
+// checkContent refuses a member of an object that serde_json cannot read into serde's buffer: text
+// that is not Unicode, a number too large for a float, and more than 126 levels, as the object itself
+// is one of the 127 that serde_json allows.
+func checkContent(data []byte) error {
+	if !validText(data) {
+		return errUnicode
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	for depth := 0; ; {
+		token, err := dec.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		switch token := token.(type) {
+		case json.Number:
+			if f, _ := token.Float64(); math.IsInf(f, 0) {
+				return fmt.Errorf("number out of range")
+			}
+		case json.Delim:
+			if token == '}' || token == ']' {
+				depth--
+			} else if depth++; depth > 126 {
+				return fmt.Errorf("recursion limit exceeded")
+			}
+		}
+	}
 }
 
 func surrogatesPaired(data []byte) bool {

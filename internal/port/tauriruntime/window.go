@@ -29,11 +29,13 @@ type WindowEventMoved struct{ Position dpi.PhysicalPosition }
 
 // WindowEventCloseRequested says that the window has been requested to close.
 type WindowEventCloseRequested struct {
-	// SignalTx keeps the window open if the first value it takes is true.
+	// SignalTx keeps the window open if the first value it takes is true. Listeners are called in no
+	// particular order, so of two that send different values either may win.
 	SignalTx Sender[bool]
 }
 
-// WindowEventDestroyed says that the window has been destroyed.
+// WindowEventDestroyed says that the window has been destroyed. It is the last event of a window, and
+// the window can already no longer be used: a getter fails in its handlers.
 type WindowEventDestroyed struct{}
 
 // WindowEventFocused says that the window gained (true) or lost focus.
