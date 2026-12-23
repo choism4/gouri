@@ -23,6 +23,7 @@ import (
 
 var (
 	procOleInitialize    = syswin32.Ole32DLL.NewProc("OleInitialize")
+	procOleUninitialize  = syswin32.Ole32DLL.NewProc("OleUninitialize")
 	procRegisterDragDrop = syswin32.Ole32DLL.NewProc("RegisterDragDrop")
 	procRevokeDragDrop   = syswin32.Ole32DLL.NewProc("RevokeDragDrop")
 	procReleaseStgMedium = syswin32.Ole32DLL.NewProc("ReleaseStgMedium")

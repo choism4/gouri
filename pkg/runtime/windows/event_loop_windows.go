@@ -238,6 +238,7 @@ func (a *App) ensureMainThreadInit() error {
 	if err := oleInitialize(); err != nil {
 		return err
 	}
+	a.oleInited = true
 
 	if err := registerWin32WindowClasses(); err != nil {
 		return err
@@ -302,6 +303,8 @@ func (a *App) cleanupOnExit() {
 	a.dispatchHWND = 0
 	comInited := a.comInited
 	a.comInited = false
+	oleInited := a.oleInited
+	a.oleInited = false
 	a.mainInited = false
 	a.initMu.Unlock()
 
@@ -312,6 +315,12 @@ func (a *App) cleanupOnExit() {
 		_, _, _ = syswin32.ProcDestroyWindow.Call(dHWND)
 	}
 
+	// Without the pair of oleInitialize the apartment outlives Run. Windows then closes it
+	// while the thread ends and releases the drop targets that OLE still has, which is a call
+	// into Go on a thread that the Go runtime has already given up: a crash without a message.
+	if oleInited {
+		_, _, _ = procOleUninitialize.Call()
+	}
 	if comInited {
 		syswin32.CoUninitialize()
 	}
