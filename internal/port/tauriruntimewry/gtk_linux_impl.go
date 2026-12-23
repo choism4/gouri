@@ -24,14 +24,16 @@ import (
 
 type systemLinux struct {
 	UnsupportedSystem
-	thread   func() uint64
-	load     func() (*gtkRuntime, error)
-	gtk      *gtkRuntime
-	backend  wry.WebViewBackend
-	factory  wry.WebContextFactory
-	mu       sync.Mutex
-	loop     *gtkLoop
-	starting bool
+	thread     func() uint64
+	load       func() (*gtkRuntime, error)
+	loadWebKit func() error
+	webKitErr  error
+	gtk        *gtkRuntime
+	backend    wry.WebViewBackend
+	factory    wry.WebContextFactory
+	mu         sync.Mutex
+	loop       *gtkLoop
+	starting   bool
 }
 
 // gtkLoop owns one display handle. X11 opens a separate connection. The
@@ -90,9 +92,15 @@ func (s *systemLinux) NewEventLoop(o EventLoopOptions) (tao.EventLoop, error) {
 	if err != nil {
 		return tao.EventLoop{}, err
 	}
+	// tao has now initialized GTK and acquired the default main context.
+	var webKitErr error
+	if s.loadWebKit != nil {
+		webKitErr = s.loadWebKit()
+	}
 	l := &gtkLoop{EventLoop: loop.Platform().(*linux.EventLoop), system: s}
 	l.display, l.displayErr = l.WindowTarget().(*linux.EventLoopWindowTarget).RawDisplayHandle06()
 	s.mu.Lock()
+	s.webKitErr = webKitErr
 	s.gtk = g
 	s.loop = l
 	s.mu.Unlock()
@@ -117,7 +125,21 @@ func (s *systemLinux) IconFromRGBA(b []byte, w, h uint32) (tao.PlatformIcon, tao
 
 func (s *systemLinux) Windows() tao.PlatformWindowBackend { return linux.Backend{} }
 
-func (s *systemLinux) Webviews() wry.WebViewBackend { return s.backend }
+type unavailableGTK struct {
+	wry.WebViewBackend
+	err error
+}
+
+func (u unavailableGTK) WebViewVersion() (string, error) { return "", u.err }
+
+func (s *systemLinux) Webviews() wry.WebViewBackend {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.webKitErr != nil {
+		return unavailableGTK{s.backend, s.webKitErr}
+	}
+	return s.backend
+}
 
 func (s *systemLinux) WebContexts() wry.WebContextFactory { return s.factory }
 

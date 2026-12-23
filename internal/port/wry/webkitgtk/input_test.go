@@ -123,8 +123,8 @@ func TestSyntheticMouseEvents(t *testing.T) {
 		if !answered || len(scripts) != 1 {
 			return fmt.Sprint(answered, len(scripts))
 		}
-		var fields []string
-		for _, name := range []string{"MouseEvent\\('", " button: ", "buttons: ", " x: ", " y: ", "detail: ", "ctrlKey: ", "shiftKey: ", "altKey: ", "metaKey: "} {
+		fields := []string{capturedButtonAction(t, scripts[0])}
+		for _, name := range []string{" button: ", "buttons: ", " x: ", " y: ", "detail: ", "ctrlKey: ", "shiftKey: ", "altKey: ", "metaKey: "} {
 			fields = append(fields, regexp.MustCompile(name + "([^',]*)").FindStringSubmatch(scripts[0])[1])
 		}
 		if strings.Contains(scripts[0], "{x}") || strings.Contains(scripts[0], "_key}") {
@@ -148,4 +148,14 @@ func TestSyntheticMouseEvents(t *testing.T) {
 		eq(t, "number", number(v), want)
 	}
 	eq(t, "not a number", number(math.NaN()), "NaN")
+}
+
+// Read the constructor in the captured JavaScript. The fake never executes it.
+func capturedButtonAction(t *testing.T, script string) string {
+	t.Helper()
+	match := regexp.MustCompile(`(?m)^\s*const ev = new MouseEvent\('(mousedown|mouseup)', \{$`).FindStringSubmatch(script)
+	if match == nil {
+		t.Fatalf("missing mouse event constructor in %q", script)
+	}
+	return match[1]
 }

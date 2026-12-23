@@ -242,3 +242,17 @@ func TestGTKContextLifetime(t *testing.T) {
 		t.Fatal(impl.closes)
 	}
 }
+
+func TestGTKUnavailableWebKit(t *testing.T) {
+	// A missing WebKit installation does not make the GTK loop unusable.
+	// The common runtime probes the version before allowing webview creation.
+	backend := fakeWebviews{newFakeSystem(OSLinux)}
+	s := &systemLinux{backend: backend, webKitErr: fmt.Errorf("no library")}
+	if _, err := s.Webviews().WebViewVersion(); err != s.webKitErr {
+		t.Fatal(err)
+	}
+	s.webKitErr = nil
+	if v, err := s.Webviews().WebViewVersion(); err != nil || v != "1" {
+		t.Fatal(v, err)
+	}
+}

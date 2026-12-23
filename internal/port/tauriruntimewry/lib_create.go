@@ -422,7 +422,7 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		builder.OnWebViewCreated(func(context any) error { return handler(c.system.CreationContext(context)) })
 	}
 
-	// The native references go last: from here on the builder and then wry own them.
+	// Transfer the platform references last. WebKitGTK only borrows its related view.
 	switch system {
 	case OSMacOS:
 		if configuration := attributes.WebviewConfiguration.Take(); configuration != nil {
@@ -433,7 +433,8 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 			builder.WithEnvironment(environment)
 		}
 	case OSLinux:
-		if relatedView := attributes.RelatedView.Take(); relatedView != nil {
+		// pending.Close releases this reference on both success and failure.
+		if relatedView := attributes.RelatedView.Get(); relatedView != nil {
 			builder.WithRelatedView(relatedView)
 		}
 	}

@@ -67,7 +67,7 @@ func TestRecordedMouse(t *testing.T) {
 			return strconv.Itoa(int(v))
 		}
 		got = append(got, fmt.Sprintf("app://localhost/two %q", strings.Join([]string{
-			field(`MouseEvent\('`), field(" button: "), field("buttons: "), whole("clientX: "), whole("clientY: "), field("detail: "),
+			capturedButtonAction(t, scripts[len(scripts)-1]), field(" button: "), field("buttons: "), whole("clientX: "), whole("clientY: "), field("detail: "),
 			field("ctrlKey: "), field("shiftKey: "), field("altKey: "), field("metaKey: "), "false",
 		}, " ")))
 	}
