@@ -235,7 +235,8 @@ func TestPR183ReviewRegressions(t *testing.T) {
 		t.Fatalf("res/**//*.txt: got=%+v errs=%v, want 0 files and 1 error", emptyAfterRec, emptyAfterRecErrs)
 	}
 
-	// Unreadable subdirectory order: visible sibling file comes before the error.
+	// Unreadable subdirectory order: ResourcePaths follows native depth-first
+	// directory order (os.Open + File.ReadDir without sorting), descending in place.
 	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
 		hideRoot := filepath.Join(tmp, "hideroot")
 		hideSub := filepath.Join(hideRoot, "aaa_hide")
@@ -249,14 +250,34 @@ func TestPR183ReviewRegressions(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer os.Chmod(hideSub, 0o755)
-		rpHide := NewResourcePaths([]string{hideRoot}, true)
-		first, firstErr, ok1 := rpHide.Next()
-		_, secondErr, ok2 := rpHide.Next()
-		if !ok1 || firstErr != nil || filepath.Base(first.Path) != "zzz_ok.txt" {
-			t.Fatalf("expected visible file zzz_ok.txt first, got ok=%v res=%+v err=%v", ok1, first, firstErr)
+
+		nativeEntries, err := osReadDirUnsorted(hideRoot)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if !ok2 || secondErr == nil {
-			t.Fatalf("expected unreadable subdir error second, got ok=%v err=%v", ok2, secondErr)
+		var wantOrder []string
+		for _, e := range nativeEntries {
+			if e.Name() == "aaa_hide" {
+				wantOrder = append(wantOrder, "ERR")
+			} else if e.Name() == "zzz_ok.txt" {
+				wantOrder = append(wantOrder, "zzz_ok.txt")
+			}
+		}
+		rpHide := NewResourcePaths([]string{hideRoot}, true)
+		var gotOrder []string
+		for {
+			r, rerr, ok := rpHide.Next()
+			if !ok {
+				break
+			}
+			if rerr != nil {
+				gotOrder = append(gotOrder, "ERR")
+			} else {
+				gotOrder = append(gotOrder, filepath.Base(r.Path))
+			}
+		}
+		if !reflect.DeepEqual(gotOrder, wantOrder) {
+			t.Fatalf("hideroot native order mismatch: got=%v want=%v", gotOrder, wantOrder)
 		}
 	}
 }
@@ -480,5 +501,82 @@ func TestCommittedReadLine1000AndResourcesV2(t *testing.T) {
 	}
 	if !reflect.DeepEqual(gotMapSet, wantMapSet) {
 		t.Fatalf("map res->out mismatch:\n got=%v\nwant=%v", gotMapSet, wantMapSet)
+	}
+}
+
+type fakeDirEntry struct {
+	name string
+	mode os.FileMode
+}
+
+func (f fakeDirEntry) Name() string               { return f.name }
+func (f fakeDirEntry) IsDir() bool                { return f.mode.IsDir() }
+func (f fakeDirEntry) Type() os.FileMode          { return f.mode.Type() }
+func (f fakeDirEntry) Info() (os.FileInfo, error) { return nil, errors.New("unused") }
+
+func TestWalkDirNoFollowNativeDepthFirstOrder(t *testing.T) {
+	sep := string(filepath.Separator)
+	root := "root"
+	errDenied := errors.New("permission denied")
+
+	// Directory "a_mid" sits between "z_first" and "b_last": walk must descend
+	// into "a_mid" in place (no sorting, no postponing subdirectories after files).
+	readable := func(dir string) ([]os.DirEntry, error) {
+		switch dir {
+		case root:
+			return []os.DirEntry{
+				fakeDirEntry{name: "z_first", mode: 0},
+				fakeDirEntry{name: "a_mid", mode: os.ModeDir},
+				fakeDirEntry{name: "link_dir", mode: os.ModeSymlink},
+				fakeDirEntry{name: "b_last", mode: 0},
+			}, nil
+		case root + sep + "a_mid":
+			return []os.DirEntry{
+				fakeDirEntry{name: "inner", mode: 0},
+			}, nil
+		default:
+			t.Fatalf("unexpected descend into %q", dir)
+			return nil, nil
+		}
+	}
+	gotReadable := walkDirNoFollowWith(root, readable)
+	wantReadable := []string{
+		root + sep + "z_first",
+		root + sep + "a_mid",
+		root + sep + "a_mid" + sep + "inner",
+		root + sep + "link_dir",
+		root + sep + "b_last",
+	}
+	if len(gotReadable) != len(wantReadable) {
+		t.Fatalf("readable len=%d want=%d: %+v", len(gotReadable), len(wantReadable), gotReadable)
+	}
+	for i, w := range wantReadable {
+		if gotReadable[i].err != nil || gotReadable[i].path != w {
+			t.Fatalf("readable[%d]=%+v, want path=%q", i, gotReadable[i], w)
+		}
+	}
+
+	// Same layout with unreadable "a_mid": error comes strictly between "z_first" and "b_last".
+	unreadable := func(dir string) ([]os.DirEntry, error) {
+		switch dir {
+		case root:
+			return []os.DirEntry{
+				fakeDirEntry{name: "z_first", mode: 0},
+				fakeDirEntry{name: "a_mid", mode: os.ModeDir},
+				fakeDirEntry{name: "b_last", mode: 0},
+			}, nil
+		case root + sep + "a_mid":
+			return nil, errDenied
+		default:
+			return nil, errors.New("unexpected dir")
+		}
+	}
+	gotErr := walkDirNoFollowWith(root, unreadable)
+	if len(gotErr) != 4 ||
+		gotErr[0].path != root+sep+"z_first" || gotErr[0].err != nil ||
+		gotErr[1].path != root+sep+"a_mid" || gotErr[1].err != nil ||
+		!errors.Is(gotErr[2].err, errDenied) ||
+		gotErr[3].path != root+sep+"b_last" || gotErr[3].err != nil {
+		t.Fatalf("unreadable order mismatch: %+v", gotErr)
 	}
 }
