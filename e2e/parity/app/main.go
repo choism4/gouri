@@ -116,7 +116,9 @@ func run(logger *slog.Logger) error {
 				return 400, nil, nil
 			}
 			if u.Path == "/index.html" {
+				host("slow-request", nil)
 				time.Sleep(4 * time.Second)
+				host("slow-answer", nil)
 			}
 			resp := protoRouter.Handle(ctx, method, "gouri://localhost"+u.Path, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data

@@ -128,6 +128,14 @@ func menuKeyLoading(r *run) {
 			return err
 		}
 		time.Sleep(300 * time.Millisecond)
+		// A key that goes elsewhere would look like one that the window has lost.
+		st, err := r.app.state()
+		if err != nil {
+			return err
+		}
+		if late, _ := st.Facts["late"].(map[string]any); late["foreground"] != true {
+			return findingf("window %q did not come to the foreground", "late")
+		}
 		return r.in.Chord('k', osinput.Primary()|osinput.Shift)
 	}
 	r.activate()
@@ -144,9 +152,15 @@ func menuKeyLoading(r *run) {
 		if err := r.page("main", "open", map[string]any{"label": "late", "url": "slow://localhost/index.html", "width": 420, "height": 420, "x": 30, "y": 60})(); err != nil {
 			return err
 		}
-		time.Sleep(1500 * time.Millisecond)
+		if err := r.app.waitHost("slow-request", 15*time.Second); err != nil {
+			return err
+		}
+		time.Sleep(500 * time.Millisecond)
 		if err := press(); err != nil {
 			return err
+		}
+		if r.app.sent("slow-answer") {
+			return fmt.Errorf("the page was answered before the key was pressed")
 		}
 		return r.app.waitPage("late", "ready", 15*time.Second)
 	})

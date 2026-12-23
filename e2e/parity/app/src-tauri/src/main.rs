@@ -54,7 +54,9 @@ fn main() {
                 let path = request.uri().path().to_string();
                 std::thread::spawn(move || {
                     if path == "/index.html" {
+                        host("slow-request", Value::Null);
                         std::thread::sleep(std::time::Duration::from_secs(4));
+                        host("slow-answer", Value::Null);
                     }
                     let (status, mime, body) = match assets.get(path) {
                         Some(asset) => (200, asset.mime_type, asset.bytes),

@@ -183,7 +183,7 @@
    {"step": "activate"},
    {"step": "choose", "events": ["host.menu"], "inputs": ["click 0"]},
    {"step": "press-main", "events": ["dom:main.keydown"], "inputs": ["chord k"]},
-   {"step": "press-loading", "events": ["runtime:late.ready"], "inputs": ["click 0", "chord k"]},
+   {"step": "press-loading", "events": ["host.slow-request", "host.slow-answer", "runtime:late.ready"], "inputs": ["click 0", "chord k"]},
    {"step": "press-loaded", "events": ["dom:late.keydown"], "inputs": ["click 0", "chord k"]}
   ],
   "system-menu": [

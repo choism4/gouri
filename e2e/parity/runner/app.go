@@ -251,6 +251,25 @@ func (a *app) ask(label, op string, args any, timeout time.Duration) (any, error
 	}
 }
 
+// sent says whether the app itself has reported an event.
+func (a *app) sent(event string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.ContainsFunc(a.messages, func(m message) bool { return m.Kind == "host" && m.Event == event })
+}
+
+func (a *app) waitHost(event string, timeout time.Duration) error {
+	for deadline := time.Now().Add(timeout); !a.sent(event); time.Sleep(20 * time.Millisecond) {
+		if !a.alive() {
+			return findingf("the app exited before its event %q", event)
+		}
+		if time.Now().After(deadline) {
+			return findingf("no event %q of the app within %s", event, timeout)
+		}
+	}
+	return nil
+}
+
 func (a *app) waitPage(label, event string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {

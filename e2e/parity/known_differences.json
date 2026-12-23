@@ -928,7 +928,7 @@
   ]},
   {"id": "W39", "os": "windows", "title": "A menu key that is pressed while the page has the focus chooses the menu item, and the page gets no keydown for it; on Tauri the page gets the key and the menu item is not chosen", "compatibility": true, "match": [
     {"at": ["menu-key-loading/press-main"], "key": "events.dom:main.keydown", "values": [["(fired) {\"alt\":false,\"code\":\"\",\"ctrl\":true,\"key\":\"K\",\"meta\":false,\"shift\":true,\"trusted\":true}", "(absent)"]]},
-    {"at": ["menu-key-loading/press-main", "menu-key-loading/press-loading", "menu-key-loading/press-loaded"], "key": "events.host.menu", "values": [["(absent)", "(fired) {\"id\":\"key\"}"]]},
+    {"at": ["menu-key-loading/press-main", "menu-key-loading/press-loaded"], "key": "events.host.menu", "values": [["(absent)", "(fired) {\"id\":\"key\"}"]]},
     {"at": ["menu-key-loading/press-loaded"], "key": "events.dom:late.keydown", "values": [["(fired) {\"alt\":false,\"code\":\"\",\"ctrl\":true,\"key\":\"K\",\"meta\":false,\"shift\":true,\"trusted\":true}", "(absent)"]]}
   ]},
   {"id": "W40", "os": "windows", "title": "The menu bar makes the window 20 pixels taller and the page keeps its size; on Tauri the window keeps its size and the page gets smaller", "match": [
@@ -952,7 +952,7 @@
     {"at": ["menu-key-loading/launch"], "key": "events.native.location-change@main#2:rect[3]", "values": [["679", "699"]], "flaky": true},
     {"at": ["menu-key-loading/launch"], "key": "events.native.location-change@main#3:rect[3]", "values": [["679", "699"]], "flaky": true}
   ]},
-  {"id": "W41", "os": "windows", "title": "Clicks and keys while the first page of a window is loading reach that page later; on Tauri they are lost", "match": [
+  {"id": "W41", "os": "windows", "title": "Clicks and keys while the first page of a window is loading reach that page later, and a menu key chooses its item; on Tauri they are lost", "match": [
     {"at": ["menu-key-loading/press-loading"], "key": "page.late.dom.active", "values": [["\"BODY\"", "\"text\""]]},
     {"at": ["menu-key-loading/press-loading"], "key": "events.dom:late.mousedown", "values": [["(absent)", "(fired) {\"button\":0,\"detail\":1,\"on\":\"text\",\"trusted\":true}"]]},
     {"at": ["menu-key-loading/press-loading"], "key": "events.dom:late.mouseup", "values": [["(absent)", "(fired) {\"button\":0,\"detail\":1,\"on\":\"text\",\"trusted\":true}"]]},
@@ -961,7 +961,8 @@
     {"at": ["menu-key-loading/press-loading"], "key": "events.dom:late.keydown#2", "values": [["(absent)", "(fired) {\"alt\":false,\"code\":\"\",\"ctrl\":true,\"key\":\"Shift\",\"meta\":false,\"shift\":true,\"trusted\":true}"]]},
     {"at": ["menu-key-loading/press-loading"], "key": "events.dom:late.keyup", "values": [["(absent)", "(fired) {\"alt\":false,\"code\":\"\",\"ctrl\":true,\"key\":\"K\",\"meta\":false,\"shift\":true,\"trusted\":true}"]]},
     {"at": ["menu-key-loading/press-loading"], "key": "events.dom:late.keyup#2", "values": [["(absent)", "(fired) {\"alt\":false,\"code\":\"\",\"ctrl\":true,\"key\":\"Shift\",\"meta\":false,\"shift\":false,\"trusted\":true}"]]},
-    {"at": ["menu-key-loading/press-loading"], "key": "events.dom:late.keyup#3", "values": [["(absent)", "(fired) {\"alt\":false,\"code\":\"\",\"ctrl\":false,\"key\":\"Control\",\"meta\":false,\"shift\":false,\"trusted\":true}"]]}
+    {"at": ["menu-key-loading/press-loading"], "key": "events.dom:late.keyup#3", "values": [["(absent)", "(fired) {\"alt\":false,\"code\":\"\",\"ctrl\":false,\"key\":\"Control\",\"meta\":false,\"shift\":false,\"trusted\":true}"]]},
+    {"at": ["menu-key-loading/press-loading"], "key": "events.host.menu", "values": [["(absent)", "(fired) {\"id\":\"key\"}"]]}
   ]},
   {"id": "M29", "os": "darwin", "title": "Showing the hidden window closes a text-input helper window of the system (TUINSWindow); on Tauri it does not", "match": [
     {"at": ["hidden-window/show"], "key": "events.native.NSWindowWillClose@TUINSWindow", "values": [["(absent)", "(fired) {}"]]}
