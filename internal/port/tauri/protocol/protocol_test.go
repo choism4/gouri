@@ -191,11 +191,22 @@ func strconvItoa(n int) string {
 }
 
 // osAssetFS implements AssetFS using os.Open. On Unix, opening a directory
-// succeeds and Read returns EISDIR (500). On Windows, os.Open on a directory
-// returns a permission/handle error mapped to 403 (matching Rust File::open).
+// succeeds and Read returns EISDIR (500). On Windows, Go's os.Open uses
+// FILE_FLAG_BACKUP_SEMANTICS and succeeds on directories (unlike Rust's
+// std::fs::File::open), so we explicitly Stat and return fs.ErrPermission on
+// Windows to match the AssetFS contract.
 type osAssetFS struct{}
 
 func (osAssetFS) Open(safePath string) (protocol.AssetFile, error) {
+	if runtime.GOOS == "windows" {
+		st, err := os.Stat(safePath)
+		if err != nil {
+			return nil, err
+		}
+		if st.IsDir() {
+			return nil, fs.ErrPermission
+		}
+	}
 	f, err := os.Open(safePath)
 	if err != nil {
 		return nil, err
@@ -928,6 +939,69 @@ func TestInvalidHeaderValuesRejected(t *testing.T) {
 		if origResp.Status != 500 || len(origResp.Headers) != 1 || origResp.Headers[0].Name != "content-type" {
 			t.Fatalf("asset bad origin %q got %+v", bad, origResp)
 		}
+
+		// tauri.rs: invalid windowOrigin -> 500 "failed to parse header value" and omits Access-Control-Allow-Origin.
+		tOrigResp := protocol.GetTauriResponse(&stubTauriProvider{
+			assets: map[string]protocol.TauriAsset{"/": {Bytes: []byte("ok"), MimeType: "text/html"}},
+		}, bad, false, nil, protocol.Request{URI: "tauri://localhost/"})
+		if tOrigResp.Status != 500 || string(tOrigResp.Body) != "failed to parse header value" || len(tOrigResp.Headers) != 1 || tOrigResp.Headers[0].Name != "content-type" {
+			t.Fatalf("tauri bad origin %q got %+v", bad, tOrigResp)
+		}
+
+		// tauri.rs: invalid asset MIME type -> 500 "failed to parse header value".
+		tMimeResp := protocol.GetTauriResponse(&stubTauriProvider{
+			assets: map[string]protocol.TauriAsset{"/": {Bytes: []byte("ok"), MimeType: bad}},
+		}, "http://tauri.localhost", false, nil, protocol.Request{URI: "tauri://localhost/"})
+		if tMimeResp.Status != 500 || string(tMimeResp.Body) != "failed to parse header value" {
+			t.Fatalf("tauri bad mime %q got %+v", bad, tMimeResp)
+		}
+
+		// tauri.rs: invalid asset CSP header -> 500 "failed to parse header value".
+		badCSP := bad
+		tCSPResp := protocol.GetTauriResponse(&stubTauriProvider{
+			assets: map[string]protocol.TauriAsset{"/": {Bytes: []byte("ok"), MimeType: "text/html", CSPHeader: &badCSP}},
+		}, "http://tauri.localhost", false, nil, protocol.Request{URI: "tauri://localhost/"})
+		if tCSPResp.Status != 500 || string(tCSPResp.Body) != "failed to parse header value" {
+			t.Fatalf("tauri bad csp %q got %+v", bad, tCSPResp)
+		}
+
+		// isolation.rs: invalid CSP header -> 500 with NO headers and "failed to get response".
+		isoCSPResp := protocol.GetIsolationResponse(&stubIsoProvider{
+			assets: map[string][]byte{"index.html": []byte("<html></html>")},
+			cspOut: bad,
+		}, "tauri", [32]byte{}, "http://tauri.localhost", false, false, protocol.Request{Path: "/"})
+		if isoCSPResp.Status != 500 || len(isoCSPResp.Headers) != 0 || string(isoCSPResp.Body) != "failed to get response" {
+			t.Fatalf("isolation bad csp %q got %+v", bad, isoCSPResp)
+		}
+	}
+
+	// obs-text bytes (>= 0x80) ARE accepted by http::HeaderValue::from_str.
+	obsVal := "val\x80ok"
+	tObs := protocol.GetTauriResponse(&stubTauriProvider{
+		secHeaders: []protocol.Header{{Name: "X-Obs", Value: obsVal}},
+		assets:     map[string]protocol.TauriAsset{"/": {Bytes: []byte("ok"), MimeType: "text/html"}},
+	}, "http://tauri.localhost", false, nil, protocol.Request{URI: "tauri://localhost/"})
+	if tObs.Status != 200 {
+		t.Fatalf("tauri obs-text rejected: %+v", tObs)
+	}
+	if v, ok := tObs.GetHeader("X-Obs"); !ok || v != obsVal {
+		t.Fatalf("tauri obs-text value got=(%q,%v), want %q", v, ok, obsVal)
+	}
+	iObs := protocol.GetIsolationResponse(&stubIsoProvider{
+		secHeaders: []protocol.Header{{Name: "X-Obs", Value: obsVal}},
+		assets:     map[string][]byte{"index.html": []byte("<html></html>")},
+	}, "tauri", [32]byte{}, "http://tauri.localhost", false, false, protocol.Request{Path: "/"})
+	if iObs.Status != 200 {
+		t.Fatalf("isolation obs-text rejected: %+v", iObs)
+	}
+	aObs := protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: "/f"}, protocol.AssetOptions{
+		WindowOrigin: obsVal,
+		Scope:        stubScope{},
+		Mime:         stubMime{},
+		FS:           singleFileFS{&shrinkingFile{reportedSize: 4, data: bytes.NewReader([]byte("abcd"))}},
+	})
+	if aObs.Status != 200 {
+		t.Fatalf("asset obs-text rejected: %+v", aObs)
 	}
 }
 
@@ -961,10 +1035,10 @@ func TestAssetErrorLogLines(t *testing.T) {
 		opts protocol.AssetOptions
 		want string
 	}{
-		{"invalid", "/UNSAFE_SENTINEL", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrNotExist}}, `asset protocol path "UNSAFE_SENTINEL" is not valid:`},
-		{"disallowed", "/DENIED_SENTINEL", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrNotExist}}, "asset protocol not configured to allow the path: DENIED_SENTINEL"},
-		{"missing", "/nope.txt", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrNotExist}}, "File does not exist at path: nope.txt"},
-		{"permission", "/priv.txt", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrPermission}}, `Missing OS permission to access path "priv.txt":`},
+		{"invalid", "/UNSAFE_SENTINEL", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrNotExist}}, `tauri: asset protocol path "UNSAFE_SENTINEL" is not valid:`},
+		{"disallowed", "/DENIED_SENTINEL", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrNotExist}}, "tauri: asset protocol not configured to allow the path: DENIED_SENTINEL"},
+		{"missing", "/nope.txt", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrNotExist}}, "tauri: File does not exist at path: nope.txt"},
+		{"permission", "/priv.txt", protocol.AssetOptions{WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: errFS{fs.ErrPermission}}, `tauri: Missing OS permission to access path "priv.txt":`},
 	}
 	for _, c := range cases {
 		ch.level = 0
@@ -1066,5 +1140,18 @@ func TestAssetSurvivingMutationsAndCapacity(t *testing.T) {
 	})
 	if len(rngResp.Body) != 10000 || cap(rngResp.Body) != 10000 {
 		t.Fatalf("range GET len=%d cap=%d, want (10000, 10000)", len(rngResp.Body), cap(rngResp.Body))
+	}
+
+	// 5. File that grows by 1 byte after Size() (>= AssetMagicLen, so full-read branch runs) keeps the last byte.
+	grown := append(bytes.Repeat([]byte("G"), 8192), '!')
+	sfGrow := &shrinkingFile{reportedSize: 8192, data: bytes.NewReader(grown)}
+	growResp := protocol.GetAssetResponse(protocol.Request{Method: "GET", Path: "/grow"}, protocol.AssetOptions{
+		WindowOrigin: "o", Scope: stubScope{}, Mime: stubMime{}, FS: singleFileFS{sfGrow},
+	})
+	if growResp.Status != 200 || !bytes.Equal(growResp.Body, grown) {
+		t.Fatalf("grown file got status=%d len=%d last=%q, want (200, 8193, '!')", growResp.Status, len(growResp.Body), growResp.Body[len(growResp.Body)-1])
+	}
+	if cl, _ := growResp.GetHeader("content-length"); cl != "8192" {
+		t.Fatalf("grown file content-length=%q, want 8192", cl)
 	}
 }

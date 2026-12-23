@@ -33,7 +33,7 @@ type SerializeOptions struct {
 }
 
 // EscapeJSONParse translates serialize_to_javascript::escape_json_parse.
-// Escapes only '\\' and '\” inside a single-quoted JSON.parse('...') call.
+// Escapes only `\\` and `'` inside a single-quoted JSON.parse('...') call.
 // Literal U+2028/U+2029 are NOT escaped, matching serialize-to-javascript 0.1.2.
 func EscapeJSONParse(rawJSON string, opts SerializeOptions) string {
 	var b strings.Builder

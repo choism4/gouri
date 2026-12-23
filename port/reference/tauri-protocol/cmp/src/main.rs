@@ -15,13 +15,7 @@ pub trait Runtime: Send + Sync + 'static {}
 pub struct MockRuntime;
 impl Runtime for MockRuntime {}
 
-pub mod ipc {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub struct CallbackFn(pub u32);
-
-    #[path = "../../tauri-2.12.7/src/ipc/format_callback.rs"]
-    pub mod format_callback;
-}
+include!(concat!(env!("OUT_DIR"), "/upstream_mounts.rs"));
 
 pub mod path {
     use std::path::{Component, Path, PathBuf};
@@ -225,9 +219,7 @@ impl<R: Runtime> Assets<R> for tauri_utils::assets::EmbeddedAssets {
 
 pub use tauri_utils::assets::EmbeddedAssets;
 
-// Include unmodified tauri 2.12.7 protocol/{mod,tauri,asset,isolation}.rs!
-#[path = "../../tauri-2.12.7/src/protocol/mod.rs"]
-pub mod protocol;
+// protocol module is mounted by build.rs via include!(.../upstream_mounts.rs).
 
 // Minimal xorshift64 PRNG for deterministic test generation.
 struct Rng(u64);
@@ -337,7 +329,8 @@ fn hex_encode(b: &[u8]) -> String {
 }
 
 fn main() {
-    let out_dir = PathBuf::from("../../fixtures");
+    let gen_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("generated");
+    let out_dir = gen_dir.join("fixtures");
     std::fs::create_dir_all(&out_dir).unwrap();
 
     let mut rng = Rng(0xDEADBEEF_CAFEBABE);
@@ -612,9 +605,10 @@ fn main() {
 
     // 5. protocol::asset (real temp files including >4 GiB sparse file!)
     {
-        let tmp_dir = PathBuf::from("../../tmpfiles");
+        let tmp_dir = gen_dir.join("tmpfiles");
         let _ = std::fs::remove_dir_all(&tmp_dir);
         std::fs::create_dir_all(&tmp_dir).unwrap();
+        let tmp_dir = tmp_dir.canonicalize().unwrap();
 
         let make_pattern = |len: usize| -> Vec<u8> {
             (0..len).map(|i| ((i * 31 + 7) & 0xFF) as u8).collect()

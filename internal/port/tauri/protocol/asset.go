@@ -25,6 +25,8 @@
 //   end computation guards uint64 underflow (matching release wrap -> 416).
 // - Range header is ignored unless it passes HeaderValue::to_str (only HTAB 0x09
 //   and 0x20..=0x7E; non-ASCII and other CTLs return 200 with full body).
+// - The Android-only external storage log line ("Failed to open Android external
+//   storage file ...") in asset.rs:62-69 is omitted.
 
 package protocol
 
@@ -83,11 +85,10 @@ type AssetFile interface {
 // Directory contract (matching Rust's std::fs::File::open):
 //   - On Unix, opening a directory succeeds and the subsequent Read fails with
 //     EISDIR, producing 500 text/plain (without exposing the full path).
-//   - On Windows, opening a directory fails with fs.ErrPermission
-//     (ERROR_ACCESS_DENIED, os error 5), producing 403 with an empty body.
-//
-// Implementations that emulate Windows semantics should return fs.ErrPermission
-// when asked to open a directory.
+//   - On Windows, Go's os.Open passes FILE_FLAG_BACKUP_SEMANTICS and succeeds
+//     on directories, unlike Rust's std::fs::File::open (ERROR_ACCESS_DENIED /
+//     PermissionDenied -> 403). Real AssetFS implementations on Windows MUST
+//     check Stat().IsDir() and return fs.ErrPermission.
 type AssetFS interface {
 	Open(safePath string) (AssetFile, error)
 }
@@ -142,13 +143,13 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 
 	safePath, err := opts.Scope.SafePath(decoded)
 	if err != nil {
-		slog.Error(fmt.Sprintf("asset protocol path %q is not valid: %v", decoded, err))
+		slog.Error(fmt.Sprintf("tauri: asset protocol path %q is not valid: %v", decoded, err))
 		resp.Status = 403
 		resp.Body = []byte{}
 		return resp, nil
 	}
 	if !opts.Scope.IsAllowed(safePath) {
-		slog.Error(fmt.Sprintf("asset protocol not configured to allow the path: %s", decoded))
+		slog.Error(fmt.Sprintf("tauri: asset protocol not configured to allow the path: %s", decoded))
 		resp.Status = 403
 		resp.Body = []byte{}
 		return resp, nil
@@ -157,13 +158,13 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 	file, err := opts.FS.Open(safePath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			slog.Error(fmt.Sprintf("File does not exist at path: %s", decoded))
+			slog.Error(fmt.Sprintf("tauri: File does not exist at path: %s", decoded))
 			resp.Status = 404
 			resp.Body = []byte{}
 			return resp, nil
 		}
 		if errors.Is(err, fs.ErrPermission) {
-			slog.Error(fmt.Sprintf("Missing OS permission to access path %q: %v", decoded, err))
+			slog.Error(fmt.Sprintf("tauri: Missing OS permission to access path %q: %v", decoded, err))
 			resp.Status = 403
 			resp.Body = []byte{}
 			return resp, nil

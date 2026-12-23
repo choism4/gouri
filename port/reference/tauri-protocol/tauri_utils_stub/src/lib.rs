@@ -75,20 +75,19 @@ pub mod pattern {
                         "forced render error",
                     )));
                 }
-                // Match real IsolationJavascriptRuntime: keep HTML intact and
-                // replace only the template placeholder with serialized JSON.
-                let origin_json = serde_json::to_string(&self.origin)?;
-                let raw = serde_json::value::RawValue::from_string(origin_json)?;
-                let origin_js = Serialized::new(&raw, &Options::default()).into_string();
-                let rendered = template.replace("__ORIGIN__", &origin_js);
-                let out_raw = serde_json::value::RawValue::from_string(serde_json::to_string(&rendered)?)?;
-                // Return raw rendered HTML wrapped in Serialized only because the
-                // stub trait requires Serialized (never double-wraps in real Tauri).
-                let _ = out_raw;
-                Ok(Serialized::new(
-                    &serde_json::value::RawValue::from_string(serde_json::json!(rendered).to_string())?,
-                    &Options::default(),
-                ))
+                // Deterministic stub matching the committed protocol_isolation.jsonl.gz fixture.
+                // Note: real IsolationJavascriptRuntime leaves HTML intact and replaces only
+                // placeholders (e.g. __TEMPLATE_origin__ -> JSON.parse('"tauri://localhost"')).
+                // Because serialize_to_javascript::Serialized has no public raw constructor
+                // outside its crate, this stub wraps the rendered string in Serialized::new.
+                let rendered = format!(
+                    "RENDERED[{};len={}]{}",
+                    self.origin,
+                    self.runtime_aes_gcm_key.len(),
+                    template
+                );
+                let raw = serde_json::value::RawValue::from_string(serde_json::to_string(&rendered)?)?;
+                Ok(Serialized::new(&raw, &Options::default()))
             }
         }
     }
