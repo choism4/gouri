@@ -31,17 +31,18 @@ func (UnsupportedSystem) SetSkipTaskbar(*tao.Window, bool) error {
 func (UnsupportedSystem) SetActivationPolicy(tao.EventLoop, tauriruntime.ActivationPolicy) {}
 func (UnsupportedSystem) SetActivationPolicyAtRuntime(tao.EventLoopWindowTarget, tauriruntime.ActivationPolicy) {
 }
-func (UnsupportedSystem) SetActivateIgnoringOtherApps(tao.EventLoop, bool)  {}
-func (UnsupportedSystem) SetDockVisibility(tao.EventLoopWindowTarget, bool) {}
-func (UnsupportedSystem) ShowApplication(tao.EventLoopWindowTarget)         {}
-func (UnsupportedSystem) HideApplication(tao.EventLoopWindowTarget)         {}
-func (UnsupportedSystem) SetBadgeLabel(*tao.Window, *string)                {}
-func (UnsupportedSystem) SetSimpleFullscreen(*tao.Window, bool)             {}
-func (UnsupportedSystem) SetTrafficLightInset(*tao.Window, dpi.Position)    {}
-func (UnsupportedSystem) SetTitlebarTransparent(*tao.Window, bool)          {}
-func (UnsupportedSystem) SetFullsizeContentView(*tao.Window, bool)          {}
-func (UnsupportedSystem) SetShadow(*tao.Window, bool)                       {}
-func (UnsupportedSystem) WebviewFrameSize(*wry.WebView) dpi.LogicalSize     { return dpi.LogicalSize{} }
+func (UnsupportedSystem) SetActivateIgnoringOtherApps(tao.EventLoop, bool)           {}
+func (UnsupportedSystem) SetDockVisibility(tao.EventLoop, bool)                      {}
+func (UnsupportedSystem) SetDockVisibilityAtRuntime(tao.EventLoopWindowTarget, bool) {}
+func (UnsupportedSystem) ShowApplication(tao.EventLoopWindowTarget)                  {}
+func (UnsupportedSystem) HideApplication(tao.EventLoopWindowTarget)                  {}
+func (UnsupportedSystem) SetBadgeLabel(*tao.Window, *string)                         {}
+func (UnsupportedSystem) SetSimpleFullscreen(*tao.Window, bool)                      {}
+func (UnsupportedSystem) SetTrafficLightInset(*tao.Window, dpi.Position)             {}
+func (UnsupportedSystem) SetTitlebarTransparent(*tao.Window, bool)                   {}
+func (UnsupportedSystem) SetFullsizeContentView(*tao.Window, bool)                   {}
+func (UnsupportedSystem) SetShadow(*tao.Window, bool)                                {}
+func (UnsupportedSystem) WebviewFrameSize(*wry.WebView) dpi.LogicalSize              { return dpi.LogicalSize{} }
 
 // For Windows.
 

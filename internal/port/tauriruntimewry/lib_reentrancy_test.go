@@ -199,3 +199,174 @@ func TestPluginAddedDuringAnEvent(t *testing.T) {
 		t.Errorf("got %q", log)
 	}
 }
+
+// allClosed fails unless each window and webview is closed once, and the loop too, before anything is cleaned up.
+func (s *fakeSystem) allClosed(t *testing.T, windows, webviews int, loop bool) {
+	t.Helper()
+	if len(s.windows) != windows || len(s.webviews) != webviews {
+		t.Errorf("%d windows and %d webviews", len(s.windows), len(s.webviews))
+	}
+	for _, w := range s.windows {
+		if w.closes != 1 {
+			t.Errorf("window %d is closed %d times", w.id, w.closes)
+		}
+	}
+	for _, v := range s.webviews {
+		if v.closes != 1 {
+			t.Errorf("webview %s is closed %d times", v.id, v.closes)
+		}
+	}
+	if closed := slices.Contains(s.take(), "close event loop"); closed != loop {
+		t.Errorf("the loop is closed: %t", closed)
+	}
+}
+
+// panics says what f panics with.
+func panics(f func()) (value any) {
+	defer func() { value = recover() }()
+	f()
+	return nil
+}
+
+// Upstream a runtime that creates a window is borrowed, so it cannot be dropped then. Here Close waits for
+// the end of the call.
+func TestCloseWhileAWindowIsCreated(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	for name, webviews := range map[string]int{"no webview": 0, "webview": 1} {
+		t.Run(name, func(t *testing.T) {
+			onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+				r := newRuntime(t, s)
+				_, err := r.CreateWindow(pendingWindow(t, s, "a", webviews == 1), func(tauriruntime.RawWindow) {
+					r.Close()
+					r.Close()
+					r.Handle().SetTheme(nil) // the end of a call inside of the other one is not yet the end
+					if s.windows[0].closes != 0 {
+						t.Error("the window is closed under the call that makes it")
+					}
+					if _, err := r.RunReturn(func(tauriruntime.RunEvent) {}); err != (tauriruntime.AlreadyUsedError{What: "runtime"}) {
+						t.Errorf("run: %v", err)
+					}
+				})
+				if err != nil {
+					t.Error(err)
+				}
+				s.allClosed(t, 1, webviews, true)
+				if _, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil); err != (tauriruntime.AlreadyUsedError{What: "runtime"}) {
+					t.Errorf("after the end: %v", err)
+				}
+			})
+		})
+	}
+}
+
+// Rust drops the window when a panic unwinds through create_window. The runtime can be used afterwards.
+func TestPanicWhileAWindowIsCreated(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		r := newRuntime(t, s)
+		if value := panics(func() {
+			_, _ = r.CreateWindow(pendingWindow(t, s, "a", true), func(tauriruntime.RawWindow) { panic("hook") })
+		}); value != "hook" {
+			t.Fatal(value)
+		}
+		s.allClosed(t, 1, 0, false)
+		if value := panics(func() {
+			_, _ = r.CreateWindow(pendingWindow(t, s, "b", false), func(tauriruntime.RawWindow) {
+				r.Close()
+				panic("closed")
+			})
+		}); value != "closed" {
+			t.Fatal(value)
+		}
+		s.allClosed(t, 2, 0, true)
+	})
+}
+
+// The steps after the native window or webview exists can panic too.
+func TestPanicAfterTheNativePart(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	transparent := func(t *testing.T, s *fakeSystem) *tauriruntime.PendingWindow {
+		p := pendingWindow(t, s, "a", true)
+		p.WindowBuilder = p.WindowBuilder.Transparent(true)
+		return p
+	}
+	t.Run("surface", func(t *testing.T) {
+		s := newFakeSystem(OSWindows)
+		r := newRuntime(t, s)
+		s.onCall = func(call string) {
+			if strings.HasPrefix(call, "surface draw") {
+				panic(call)
+			}
+		}
+		if panics(func() { _, _ = r.CreateWindow(transparent(t, s), nil) }) == nil {
+			t.Fatal("no panic")
+		}
+		s.wantTail(t, "surface close", "webview a close ", "window 100 close ")
+	})
+	t.Run("raw window", func(t *testing.T) {
+		s := newFakeSystem(OSWindows)
+		r := newRuntime(t, s)
+		s.onCall = func(call string) {
+			if strings.HasPrefix(call, "surface new") {
+				panic(call)
+			}
+		}
+		if panics(func() {
+			_, _ = r.Handle().(WryHandle).CreateTaoWindow(func() (string, TaoWindowBuilder) {
+				b := NewTaoWindowBuilder()
+				b.Window.Transparent = true
+				return "", b
+			})
+		}) == nil {
+			t.Fatal("no panic")
+		}
+		s.allClosed(t, 1, 0, false)
+	})
+	t.Run("webview", func(t *testing.T) {
+		s := newFakeSystem(OSLinux)
+		s.resize = fakeResize{s}
+		r := newRuntime(t, s)
+		s.onCall = func(call string) {
+			if strings.HasPrefix(call, "resize attach webview") {
+				panic(call)
+			}
+		}
+		if panics(func() { _, _ = r.CreateWindow(pendingWindow(t, s, "a", true), nil) }) == nil {
+			t.Fatal("no panic")
+		}
+		s.wantTail(t, "webview a close ", "window 100 close ")
+	})
+}
+
+// Close from the inside of other calls: while a webview is made, from WithWebview, from an iteration.
+func TestCloseInsideOtherCalls(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		r, w := openWindow(t, s)
+		s.onCall = func(call string) {
+			if strings.HasPrefix(call, "webview child ") {
+				r.Close()
+			}
+		}
+		if _, err := r.CreateWebview(w.ID, pendingWebview(t, "child")); err != nil {
+			t.Error(err)
+		}
+		s.onCall = nil
+		s.allClosed(t, 1, 2, true)
+	})
+	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		if !s.os.desktop() {
+			return
+		}
+		r, _ := openWindow(t, s)
+		if err := r.RunIteration(func(tauriruntime.RunEvent) {
+			r.Close()
+			if s.windows[0].closes != 0 {
+				t.Error("the window is closed under the loop")
+			}
+		}); err != nil {
+			t.Error(err)
+		}
+		s.allClosed(t, 1, 1, true)
+	})
+}

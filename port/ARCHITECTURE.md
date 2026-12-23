@@ -145,6 +145,11 @@ there: a resize handler that sets the title is enough. Instead:
 - After a native call the message looks the window or web view up again before it writes to the store. If it
   is gone or has moved, that is the newer state, and the message ends.
 
+**What is being made has an owner.** In Rust a local owns a new window or web view until it is in the store, so
+a panic in `after_window_creation` drops it, and the runtime cannot be dropped inside one of its own calls. In
+Go `createWindow` and the like release it in a deferred function unless it was handed over, and `Wry.Close`
+from a callback takes effect when the outermost call of the runtime returns.
+
 So the same calls come in the same order wherever upstream does not panic, and where it does, the call goes
 through. This also covers the mutexes that upstream holds over such calls and that would hang: the one of the
 web contexts while a web view is made, the one of the plugins during an event, and the window ID of a web view
@@ -597,6 +602,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Windows icons pad short AND masks to the minimum Win32 row storage | tao hands CreateIcon one byte per pixel, which can be shorter than a WORD-aligned row at width one | `TestWinIconRecording` |
 | Windows taskbar activation errors are reported and a destroyed HWND gets no further calls | tao unwraps COM activation and sends the value after the state even if the state call destroys the window | `TestShellLifetime` |
 | Windows software paint rejects overflowing sizes and failed allocations, restores the selected bitmap, and defers disposal through a paint | softbuffer assumes a valid allocation and a Rust borrow lasting through presentation. A Go callback can reenter and close or resize while GDI still uses the pixels | `TestPaintLifetime`, `TestNoDC` |
+| macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on two hosted runners, with macOS 26.7.3 and macOS 15, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
 | macOS: a reopen, opened addresses or an activity that come while the handler of the event loop runs wait until it returns, and the loop delivers them without waiting for something else | tao locks its handler a second time on the same thread and hangs. Read in the source | `TestLoopDelegateWakesTheLoop` |
 | macOS: the handler can ask AppKit to terminate the process. It does not get `LoopDestroyed` then | tao hangs, for the same reason. Read in the source | `TestLoopTerminateInsideTheHandler` |
 | macOS: a panic in the event loop, after which AppKit terminates the process, gives the exit code 2 | For a panic that an observer has caught, the process ends with 0. Read in the source. A panic inside `LoopDestroyed` itself goes through AppKit in tao, and what comes of it is not known yet | `TestLoopPanicWhileTerminating` |

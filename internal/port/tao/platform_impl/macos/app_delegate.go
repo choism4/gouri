@@ -44,6 +44,8 @@ func (s *loopState) notify(event tao.Event) {
 	s.batch(func() { s.dispatch(event) })
 }
 
+// openURLs leaves out what does not parse, silently, and sends the event
+// even when nothing is left, as upstream does.
 func (s *loopState) openURLs(inputs []string) {
 	var urls []*url.URL
 	for _, input := range inputs {
