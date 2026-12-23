@@ -1,0 +1,37 @@
+# Korean 2-set 한글
+down	5	g	m=ㅎ	 interpret Pressed/false/false/- | true 0 0 true
+up	5	g	-	 Released/false/false/- | true 0 0 true
+down	40	k	m=하	 interpret Pressed/false/false/- | true 0 0 true
+down	1	s	m=한	 interpret Pressed/false/false/- | true 0 0 true
+down	15	r	i=한,m=ㄱ	 interpret ime=한 Pressed/false/false/- | true 0 0 true
+down	46	m	m=그	 interpret Pressed/false/false/- | true 0 0 true
+down	3	f	m=글	 interpret Pressed/false/false/- | true 0 0 true
+down	49	 	i=글	 interpret ime=글 Pressed/false/false/- | false 9223372036854775807 0 false
+up	49	 	-	 Released/false/false/- | false 9223372036854775807 0 false
+# Japanese candidate navigation
+down	40	k	m=k	 interpret Pressed/false/false/- | true 0 0 true
+down	0	a	m=か	 interpret Pressed/false/false/- | true 0 0 true
+down	49	 	m=蚊	 interpret Pressed/false/false/- | true 0 0 true
+down	125		-	 interpret Pressed/false/false/- | false 9223372036854775807 0 true
+down	123		-	 interpret Pressed/false/false/- | false 9223372036854775807 0 true
+down	36		i=蚊	 interpret ime=蚊 Pressed/false/false/- | false 9223372036854775807 0 false
+# Accent dead key
+down	14		m=´	 interpret Pressed/false/true/- | true 0 0 true
+up	14		-	 Released/false/true/- | true 0 0 true
+down	14	é	i=é	 interpret ime=é Pressed/false/false/- | false 9223372036854775807 0 false
+repeat	14	é	i=é	 Pressed/true/false/- | false 9223372036854775807 0 false
+up	14	é	-	 Released/false/false/- | false 9223372036854775807 0 false
+# Cancel, unmark and repeat
+down	0	a	m=한😀	 interpret Pressed/false/false/- | true 0 2 true
+down	0	a	cmd	 interpret discard Pressed/false/false/a | false 9223372036854775807 0 false
+down	0	a	m=한	 interpret Pressed/false/false/- | true 0 0 true
+down	0	a	u	 interpret discard discard Pressed/false/false/a | false 9223372036854775807 0 false
+down	0	a	i=a	 interpret ime=a Pressed/false/false/a | false 9223372036854775807 0 false
+repeat	0	a	i=a	 Pressed/true/false/a | false 9223372036854775807 0 false
+up	0	a	-	 Released/false/false/- | false 9223372036854775807 0 false
+repeat	0	a	i=a	 interpret ime=a Pressed/true/false/a | false 9223372036854775807 0 false
+# Both shifts
+shift	56		-	 Pressed/false/false/- mods=4 | false 9223372036854775807 0 false
+shift	60		-	 Pressed/false/false/- mods=4 | false 9223372036854775807 0 false
+shift	56		-	 Released/false/false/- mods=4 | false 9223372036854775807 0 false
+release	60		-	 Released/false/false/- mods=0 | false 9223372036854775807 0 false

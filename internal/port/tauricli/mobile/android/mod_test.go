@@ -618,3 +618,36 @@ func TestInjectResourcesAndDeleteCodegenVars(t *testing.T) {
 		t.Fatalf("DeleteCodegenVars = %v", filtered)
 	}
 }
+
+func TestSyncDebugSuffixAndDetectTargetOK(t *testing.T) {
+	root := t.TempDir()
+	a := makeTestApp(t, root, "demo-app", "com.example.demo")
+	cfg, err := cmandroid.FromRaw(a, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gradlePath := filepath.Join(cfg.ProjectDir(), "app", "build.gradle.kts")
+	if err := os.MkdirAll(filepath.Dir(gradlePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	orig := "android {\n    buildTypes {\n        getByName(\"debug\") {\n            isDebuggable = true\n        }\n    }\n}\n"
+	if err := os.WriteFile(gradlePath, []byte(orig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	suffix := ".debug"
+	tcfg := &TauriConfig{Bundle: BundleConfig{Android: AndroidBundleConfig{DebugApplicationIDSuffix: &suffix}}}
+	if err := SyncDebugApplicationIDSuffix(cfg, tcfg); err != nil {
+		t.Fatalf("SyncDebugApplicationIDSuffix: %v", err)
+	}
+	got, err := os.ReadFile(gradlePath)
+	if err != nil || !strings.Contains(string(got), `applicationIdSuffix = ".debug"`) {
+		t.Fatalf("updated gradle err=%v:\n%s", err, got)
+	}
+
+	if _, ok := DetectTargetOK(nil, DevicePromptDeps{
+		DeviceList: func(*cmandroid.Env) ([]cmandroid.Device, error) { return nil, errors.New("no device") },
+		AVDList:    func(*cmandroid.Env) ([]cmandroid.Emulator, error) { return nil, errors.New("no emulator") },
+	}); ok {
+		t.Fatal("expected DetectTargetOK to return false when no device or emulator is available")
+	}
+}
