@@ -8,11 +8,22 @@ package linux
 import (
 	"os"
 	"testing"
+
+	"github.com/ebitengine/purego"
 )
 
 func TestLinuxRealGDKPuregoABI(t *testing.T) {
 	if os.Getenv("L_REAL_GDK") != "1" {
 		t.Skip("L_REAL_GDK != 1")
+	}
+	gdkLib, err := purego.Dlopen("libgdk-3.so.0", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
+	if err != nil {
+		t.Fatalf("dlopen libgdk-3.so.0: %v", err)
+	}
+	var gdkInitCheck func(argc uintptr, argv uintptr) int32
+	purego.RegisterLibFunc(&gdkInitCheck, gdkLib, "gdk_init_check")
+	if gdkInitCheck(0, 0) == 0 {
+		t.Fatal("gdk_init_check(0, 0) failed under xvfb-run")
 	}
 	if r := gdkKeySys.GdkKeyvalToUnicode('a'); r != 'a' {
 		t.Fatalf("gdk_keyval_to_unicode('a') = %q", r)

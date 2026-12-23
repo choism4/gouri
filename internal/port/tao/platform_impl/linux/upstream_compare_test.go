@@ -591,7 +591,7 @@ func TestUpstreamLinuxKeyboardCompare(t *testing.T) {
 func TestUpstreamLinuxCompareRejectsIncompleteAndCorrupted(t *testing.T) {
 	path := findLinuxCompareFile("testdata")
 	if path == "" {
-		t.Skip("committed fixture not added yet; will be enforced once runner recording is checked in")
+		t.Fatalf("missing committed fixture linux_keyboard.tsv(.gz) in testdata")
 	}
 	rc, err := openLinuxMaybeGzip(path)
 	if err != nil {
