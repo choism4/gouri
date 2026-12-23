@@ -1,19 +1,19 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-51	windows	impl	<WindowState as Send>	234e19399e33	not-applicable	read			Rust marker trait.
-52	windows	impl	<WindowState as Sync>	58b5f20b2585	not-applicable	read			Rust marker trait.
-125	windows	method	WindowState::new	ab8c93dbaafe	divergent	unit		internal/port/tao/platform_impl/windows/window.go#NewWindow	Only the fields the translated modules use exist; size limits, icons, theme and modifiers follow with their slices.
-165	windows	method	WindowState::window_flags	64f4c3a58ddd	translated	live		internal/port/tao/platform_impl/windows/window_state.go#WindowState.WindowFlags	Used by the runtime; nobody but its translator has checked it.
-169	windows	method	WindowState::set_window_flags	3c6a79e1ff38	divergent	live		internal/port/tao/platform_impl/windows/window_state.go#WindowState.SetWindowFlags	Applies the flags again when a hook changed them during the native calls. In tao no handler can run there, because events are buffered.
-181	windows	method	WindowState::set_window_flags_in_place	db90b0ca3c8f	translated	live		internal/port/tao/platform_impl/windows/window_state.go#WindowState.SetWindowFlagsInPlace	Used by the runtime; nobody but its translator has checked it.
-188	windows	method	WindowState::has_active_focus	117886d9b53d	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowState.HasActiveFocus	Unit tested, but the runtime does not call it yet.
-193	windows	method	WindowState::set_active	e84b2ed595b0	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowState.SetActive	Unit tested, but the runtime does not call it yet.
-200	windows	method	WindowState::set_focused	c2941d1ec554	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowState.SetFocused	Unit tested, but the runtime does not call it yet.
-208	windows	method	MouseProperties::cursor_flags	87c0b18f82d5	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#MouseProperties.CursorFlags	Unit tested, but the runtime does not call it yet.
-212	windows	method	MouseProperties::set_cursor_flags	2f7a94153d58	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#MouseProperties.SetCursorFlags	Unit tested, but the runtime does not call it yet.
-231	windows	method	WindowFlags::mask	8726ec7c6adf	translated	live		internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.mask	Used by the runtime; nobody but its translator has checked it.
-239	windows	method	WindowFlags::to_window_styles	4c38aa22ce02	translated	live		internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.ToWindowStyles	Used by the runtime; nobody but its translator has checked it.
-301	windows	method	WindowFlags::to_adjusted_window_styles	776c6a44f807	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.ToAdjustedWindowStyles	Unit tested, but the runtime does not call it yet.
+51	windows	impl	<WindowState as Send>	c219117a1744	not-applicable	read			Rust marker trait.
+52	windows	impl	<WindowState as Sync>	697d084c2e9a	not-applicable	read			Rust marker trait.
+125	windows	method	WindowState::new	4f596e4268f3	divergent	unit		internal/port/tao/platform_impl/windows/window.go#NewWindow	Only the fields the translated modules use exist; size limits, icons, theme and modifiers follow with their slices.
+165	windows	method	WindowState::window_flags	a1d571490fac	ported	live	Orca d8fb1e05-bf49-4b9f-9bba-bdc76b5d000c	internal/port/tao/platform_impl/windows/window_state.go#WindowState.WindowFlags	
+169	windows	method	WindowState::set_window_flags	be3a330c5857	divergent	live		internal/port/tao/platform_impl/windows/window_state.go#WindowState.SetWindowFlags	Applies the flags again when a hook changed them during the native calls. In tao no handler can run there, because events are buffered.
+181	windows	method	WindowState::set_window_flags_in_place	04e986a12a39	ported	live	Orca d8fb1e05-bf49-4b9f-9bba-bdc76b5d000c	internal/port/tao/platform_impl/windows/window_state.go#WindowState.SetWindowFlagsInPlace	
+188	windows	method	WindowState::has_active_focus	432ccab29c8c	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowState.HasActiveFocus	Unit tested, but the runtime does not call it yet.
+193	windows	method	WindowState::set_active	1e7290364ec0	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowState.SetActive	Unit tested, but the runtime does not call it yet.
+200	windows	method	WindowState::set_focused	11cd22afd910	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowState.SetFocused	Unit tested, but the runtime does not call it yet.
+208	windows	method	MouseProperties::cursor_flags	03ceedca3cb4	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#MouseProperties.CursorFlags	Unit tested, but the runtime does not call it yet.
+212	windows	method	MouseProperties::set_cursor_flags	8dfd465ead15	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#MouseProperties.SetCursorFlags	Unit tested, but the runtime does not call it yet.
+231	windows	method	WindowFlags::mask	8726ec7c6adf	ported	live	Orca d8fb1e05-bf49-4b9f-9bba-bdc76b5d000c	internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.mask	
+239	windows	method	WindowFlags::to_window_styles	ae784c5bae5d	ported	live	Orca d8fb1e05-bf49-4b9f-9bba-bdc76b5d000c	internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.ToWindowStyles	
+301	windows	method	WindowFlags::to_adjusted_window_styles	4b63ff43ddb0	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.ToAdjustedWindowStyles	Unit tested, but the runtime does not call it yet.
 312	windows	method	WindowFlags::apply_diff	670dcbc2ab83	divergent	live		internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.applyDiff	Every style write keeps WS_CLIPCHILDREN, which tao does not set.
-471	windows	method	WindowFlags::undecorated_with_shadows	1f9f5625c33b	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.UndecoratedWithShadows	Unit tested, but the runtime does not call it yet.
-476	windows	method	WindowFlags::contains_shadow	e5b733206470	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.ContainsShadow	Unit tested, but the runtime does not call it yet.
+471	windows	method	WindowFlags::undecorated_with_shadows	ffc11f400e3d	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.UndecoratedWithShadows	Unit tested, but the runtime does not call it yet.
+476	windows	method	WindowFlags::contains_shadow	165e57d0d219	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#WindowFlags.ContainsShadow	Unit tested, but the runtime does not call it yet.
 483	windows	method	CursorFlags::refresh_os_cursor	4a49f04b7411	translated	unit		internal/port/tao/platform_impl/windows/window_state.go#CursorFlags.refreshOSCursor	Unit tested, but the runtime does not call it yet.

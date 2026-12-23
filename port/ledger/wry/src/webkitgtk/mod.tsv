@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-81	linux	impl	<X11Data as Drop>	3ca02e1f3394	unreviewed				
-82	linux	method	<X11Data as Drop>::drop	930c6247d785	unreviewed				
+81	linux	impl	<X11Data as Drop>	8b6381043603	unreviewed				
+82	linux	method	<X11Data as Drop>::drop	56acb89346bf	unreviewed				
 100	linux	impl	<InnerWebView as Drop>	69db97a0f806	unreviewed				
 101	linux	method	<InnerWebView as Drop>::drop	a8b67c1bfedc	unreviewed				
-107	linux	method	InnerWebView::new	7f35cb55b493	unreviewed				
-125	linux	method	InnerWebView::new_as_child	c7f5b26b060d	unreviewed				
-144	linux	method	InnerWebView::new_x11	e95e75cfa92d	unreviewed				
-196	linux	method	InnerWebView::create_container_x11_window	a5fa5cd3b36f	unreviewed				
-228	linux	method	InnerWebView::create_gtk_window	cd1f0ae3a1c1	unreviewed				
-238	linux	signal	InnerWebView::create_gtk_window::connect_realize	4e5b176c655b	unreviewed				
-249	linux	method	InnerWebView::new_gtk	784a7e45305a	unreviewed				
+107	linux	method	InnerWebView::new	bb5eaa020c7d	unreviewed				
+125	linux	method	InnerWebView::new_as_child	91718778b3ea	unreviewed				
+144	linux	method	InnerWebView::new_x11	233603919124	unreviewed				
+196	linux	method	InnerWebView::create_container_x11_window	761c0190f274	unreviewed				
+228	linux	method	InnerWebView::create_gtk_window	bac60815d4de	unreviewed				
+238	linux	signal	InnerWebView::create_gtk_window::connect_realize	ac9faeb4de1d	unreviewed				
+249	linux	method	InnerWebView::new_gtk	1f6cefe56a75	unreviewed				
 362	linux	signal	InnerWebView::new_gtk::connect_load_changed	a409a4e14e90	unreviewed				
 402	linux	method	InnerWebView::create_webview	2a2af2f2949b	unreviewed				
 428	linux	method	InnerWebView::set_webview_settings	7af99bc3582d	unreviewed				
@@ -26,45 +26,49 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 691	linux	method	InnerWebView::add_to_container	dabdc7212298	unreviewed				
 731	linux	method	InnerWebView::attach_ipc_handler	72e26020f6a4	unreviewed				
 740	linux	signal	InnerWebView::attach_ipc_handler::connect_script_message_received	a14343c9e819	unreviewed				
-761	linux	method	InnerWebView::attach_inspector_handlers	e15d329ffe02	unreviewed				
-765	linux	signal	InnerWebView::attach_inspector_handlers::connect_bring_to_front	1e6fe8f72cd1	unreviewed				
-770	linux	signal	InnerWebView::attach_inspector_handlers::connect_closed	7335cf2fa486	unreviewed				
-777	linux	method	InnerWebView::id	322fe090cc1e	unreviewed				
-781	linux	method	InnerWebView::print	c920e8d8ca79	unreviewed				
-787	linux	method	InnerWebView::url	9c6e8b56faa4	unreviewed				
-791	linux	method	InnerWebView::eval	0f7b8293851d	unreviewed				
+761	linux	method	InnerWebView::attach_inspector_handlers	092aac93d728	unreviewed				
+765	linux	signal	InnerWebView::attach_inspector_handlers::connect_bring_to_front	6c0b02a4bc63	unreviewed				
+770	linux	signal	InnerWebView::attach_inspector_handlers::connect_closed	931233acfb54	unreviewed				
+777	linux	method	InnerWebView::id	1d87ade68b07	unreviewed				
+781	linux	method	InnerWebView::print	da01af67c5fd	unreviewed				
+787	linux	method	InnerWebView::url	62d1766fc1ab	unreviewed				
+791	linux	method	InnerWebView::eval	1a1f37200c33	unreviewed				
 828	linux	method	InnerWebView::init	7efdd537a027	unreviewed				
-849	linux	method	InnerWebView::open_devtools	58c0834938f5	unreviewed				
-858	linux	method	InnerWebView::close_devtools	ca79e372c98e	unreviewed				
-865	linux	method	InnerWebView::is_devtools_open	0e79335fcbf5	unreviewed				
-869	linux	method	InnerWebView::zoom	914f19af2e70	unreviewed				
-874	linux	method	InnerWebView::set_background_color	49f422ca4626	unreviewed				
-884	linux	method	InnerWebView::load_url	f27f3c4a98ae	unreviewed				
-889	linux	method	InnerWebView::load_url_with_headers	233fef14e861	unreviewed				
-906	linux	method	InnerWebView::load_html	b29613480325	unreviewed				
-911	linux	method	InnerWebView::reload	2439954a9b60	unreviewed				
-916	linux	method	InnerWebView::go_forward	afeaa7a17e03	unreviewed				
-921	linux	method	InnerWebView::go_back	480b7a6db97c	unreviewed				
-926	linux	method	InnerWebView::can_go_forward	72ee72a41643	unreviewed				
-930	linux	method	InnerWebView::can_go_back	6c78442759f1	unreviewed				
-934	linux	method	InnerWebView::clear_all_browsing_data	7ecb94bab1a2	unreviewed				
-949	linux	method	InnerWebView::bounds	dbe471792c9d	unreviewed				
-978	linux	method	InnerWebView::set_bounds	035da3cdcb31	unreviewed				
-1003	linux	method	InnerWebView::set_visible_x11	2561bcbdf7fb	unreviewed				
-1016	linux	method	InnerWebView::set_visible_gtk	e8fe5f6ac01d	unreviewed				
-1028	linux	method	InnerWebView::set_visible	b854aef0f8d4	unreviewed				
-1044	linux	method	InnerWebView::focus	457de89939d1	unreviewed				
-1049	linux	method	InnerWebView::focus_parent	a49af1f239a2	unreviewed				
+849	linux	method	InnerWebView::open_devtools	9df80147b11d	unreviewed				
+858	linux	method	InnerWebView::close_devtools	2e562478c158	unreviewed				
+865	linux	method	InnerWebView::is_devtools_open	49a6cd1e8e0c	unreviewed				
+869	linux	method	InnerWebView::zoom	8b42d6fc63dc	unreviewed				
+874	linux	method	InnerWebView::set_background_color	84ab0a17c4b5	unreviewed				
+884	linux	method	InnerWebView::load_url	325c262bcf6c	unreviewed				
+889	linux	method	InnerWebView::load_url_with_headers	3b984c046465	unreviewed				
+906	linux	method	InnerWebView::load_html	8a6cf3f3cd8f	unreviewed				
+911	linux	method	InnerWebView::reload	8a5add0e781d	unreviewed				
+916	linux	method	InnerWebView::go_forward	78e03ac0091c	unreviewed				
+921	linux	method	InnerWebView::go_back	72670cd6472b	unreviewed				
+926	linux	method	InnerWebView::can_go_forward	f149c7e98731	unreviewed				
+930	linux	method	InnerWebView::can_go_back	83a3bb51f807	unreviewed				
+934	linux	method	InnerWebView::clear_all_browsing_data	bd554e8046d9	unreviewed				
+949	linux	method	InnerWebView::bounds	9b9cac38ccc0	unreviewed				
+978	linux	method	InnerWebView::set_bounds	a151079d65c1	unreviewed				
+1003	linux	method	InnerWebView::set_visible_x11	57f44717066d	unreviewed				
+1016	linux	method	InnerWebView::set_visible_gtk	3542dbe5aabb	unreviewed				
+1028	linux	method	InnerWebView::set_visible	93243aa072c2	unreviewed				
+1044	linux	method	InnerWebView::focus	7c2c258d7853	unreviewed				
+1049	linux	method	InnerWebView::focus_parent	540644f98832	unreviewed				
 1057	linux	method	InnerWebView::cookie_from_soup_cookie	07a6abd60f2a	unreviewed				
 1100	linux	method	InnerWebView::cookie_into_soup_cookie	19e714500e0d	unreviewed				
-1135	linux	method	InnerWebView::cookies_for_url	65584cff1eff	unreviewed				
-1162	linux	method	InnerWebView::cookies	c6a71e815d27	unreviewed				
-1189	linux	method	InnerWebView::set_cookie	df24b85993bb	unreviewed				
-1211	linux	method	InnerWebView::delete_cookie	ee636d921b74	unreviewed				
-1233	linux	method	InnerWebView::reparent	8eeffa2fba3c	unreviewed				
-1264	linux	fn	platform_webview_version	f7df6c1b4170	unreviewed				
-1280	linux	impl	<SendEnteredSpan as Send>	b09758e1933f	unreviewed				
-1283	linux	fn	scale_factor_from_x11	06401a2d7185	unreviewed				
+1135	linux	method	InnerWebView::cookies_for_url	ed196eb16944	unreviewed				
+1142	linux	handler	InnerWebView::cookies_for_url::cookies	d7820fa2584c	unreviewed				
+1162	linux	method	InnerWebView::cookies	9d73512edff4	unreviewed				
+1169	linux	handler	InnerWebView::cookies::all_cookies	4121806284f5	unreviewed				
+1189	linux	method	InnerWebView::set_cookie	9de1eaec2aa3	unreviewed				
+1197	linux	handler	InnerWebView::set_cookie::add_cookie	ca4325cb5dfd	unreviewed				
+1211	linux	method	InnerWebView::delete_cookie	40b66b4a7056	unreviewed				
+1219	linux	handler	InnerWebView::delete_cookie::delete_cookie	5542a75835d8	unreviewed				
+1233	linux	method	InnerWebView::reparent	178c4aec41e4	unreviewed				
+1264	linux	fn	platform_webview_version	ee37f5629114	unreviewed				
+1280	linux	impl	<SendEnteredSpan as Send>	24aadd4c81b6	unreviewed				
+1283	linux	fn	scale_factor_from_x11	c15df80099ce	unreviewed				
 1308	linux	trait-fn	ffi::trait CookieManageExt::all_cookies	73f08438387a	unreviewed				
-1325	linux	fn	ffi::trait CookieManageExt::all_cookies::cookies_trampoline	5e3e1048a6b4	unreviewed				
+1325	linux	fn	ffi::trait CookieManageExt::all_cookies::cookies_trampoline	e8cece18a2a7	unreviewed				
 1360	linux	impl	ffi::<CookieManager as CookieManageExt>	5b66e5d0e9c6	unreviewed				

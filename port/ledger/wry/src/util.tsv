@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-6	macos,ios,android	method	Counter::new	6992f32b9a11	not-applicable	read			Id counter for private Objective-C data; Go finds objects by handle.
-10	macos,ios,android	method	Counter::next	08c18c96a840	not-applicable	read			Id counter for private Objective-C data; Go finds objects by handle.
+6	macos,ios,android	method	Counter::new	b76762a15f95	not-applicable	read			Id counter for private Objective-C data; Go finds objects by handle.
+10	macos,ios,android	method	Counter::next	a7a37ca94fd5	not-applicable	read			Id counter for private Objective-C data; Go finds objects by handle.

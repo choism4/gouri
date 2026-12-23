@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-9	linux	fn	to_gtk_mnemonic	42a81f2b1fbb	unreviewed				
-29	linux	fn	from_gtk_mnemonic	00c299f21873	unreviewed				
-54	linux	test	tests::converts_mnemonics	30eae1dec71a	unreviewed				
+9	linux	fn	to_gtk_mnemonic	331ec5288a4b	unreviewed				
+29	linux	fn	from_gtk_mnemonic	0ee6c3a09ba6	unreviewed				
+54	linux	test	tests::converts_mnemonics	d0eacd82a1a4	unreviewed				

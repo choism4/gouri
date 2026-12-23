@@ -1,16 +1,16 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-66	windows	method	Win32Brush::null	bf00f8697f61	unreviewed				
+66	windows	method	Win32Brush::null	5f524194a583	unreviewed				
 70	windows	method	Win32Brush::get_or_set	b82b44aa7f37	unreviewed				
 78	windows	impl	<Win32Brush as Drop>	e1be7a15412b	unreviewed				
 79	windows	method	<Win32Brush as Drop>::drop	36d629049521	unreviewed				
 84	windows	fn	background_brush	1c14c32fdb46	unreviewed				
 92	windows	fn	selected_background_brush	36c5978258a5	unreviewed				
-101	windows	fn	draw	89a23fdcb043	unreviewed				
+101	windows	fn	draw	dd840f119553	unreviewed				
 105	windows	branch	draw::on WM_NCACTIVATE	0d84a8993468	unreviewed				
 105	windows	branch	draw::on WM_NCPAINT	0d84a8993468	unreviewed				
 140	windows	branch	draw::on WM_UAHDRAWMENU	d1c49fbbefdd	unreviewed				
 165	windows	branch	draw::on WM_UAHDRAWMENUITEM	424146bafba9	unreviewed				
-270	windows	fn	should_use_dark_mode	4e1bee05e5eb	unreviewed				
+270	windows	fn	should_use_dark_mode	cdc2b9e87ff7	unreviewed				
 274	windows	static	HUXTHEME	ff6c53096641	unreviewed				
 276	windows	fn	should_apps_use_dark_mode	05584ecf5df5	unreviewed				
 296	windows	fn	is_dark_mode_allowed_for_window	cf7cadd72343	unreviewed				

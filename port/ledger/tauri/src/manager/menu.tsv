@@ -1,7 +1,8 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-32	macos,windows,linux	method	MenuManager::menu_lock	cd584753f42c	unreviewed				
-36	macos,windows,linux	method	MenuManager::menus_stash_lock	bbedfa04ae42	unreviewed				
-40	macos,windows,linux	method	MenuManager::is_menu_in_use	98bd91dd99ac	unreviewed				
-48	macos,windows,linux	method	MenuManager::insert_menu_into_stash	e14e18698e6d	unreviewed				
-54	macos,windows,linux	method	MenuManager::prepare_window_menu_creation_handler	1aad723ce7fc	unreviewed				
-93	macos,windows,linux	method	MenuManager::on_menu_event	123d46709314	unreviewed				
+32	macos,windows,linux	method	MenuManager::menu_lock	cd3e9360956b	unreviewed				
+36	macos,windows,linux	method	MenuManager::menus_stash_lock	c9a60b07bd7e	unreviewed				
+40	macos,windows,linux	method	MenuManager::is_menu_in_use	770cb9debf91	unreviewed				
+48	macos,windows,linux	method	MenuManager::insert_menu_into_stash	9d9050ce5bf3	unreviewed				
+54	macos,windows,linux	method	MenuManager::prepare_window_menu_creation_handler	de2d29f1b83a	unreviewed				
+71	macos,windows,linux	handler	MenuManager::prepare_window_menu_creation_handler::Some	e710976426e2	unreviewed				
+93	macos,windows,linux	method	MenuManager::on_menu_event	f204fe3997f5	unreviewed				

@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-10	macos,windows,linux,ios,android	method	Counter::new	6992f32b9a11	unreviewed				
-14	macos,windows,linux,ios,android	method	Counter::next	08c18c96a840	unreviewed				
+10	macos,windows,linux,ios,android	method	Counter::new	b76762a15f95	unreviewed				
+14	macos,windows,linux,ios,android	method	Counter::next	a7a37ca94fd5	unreviewed				

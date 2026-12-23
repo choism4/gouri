@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-30	macos	selector	WryWebViewParent::[keyDown:]	687f3eaf5bec	missing	read			wry forwards unhandled keys to the main menu; Gouri's container is a plain NSView.
-40	macos	selector	WryWebViewParent::[drawRect:]	ed2c778490ce	divergent	read		pkg/runtime/darwin/window.go#Window.reapplyTrafficLightPositionOnMain	wry repositions the traffic lights on every draw; Gouri after resize, focus and fullscreen notifications.
-50	macos,ios	method	WryWebViewParent::new	71310cc58005	divergent	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	A plain NSView instead of a subclass.
-59	macos	method	WryWebViewParent::set_traffic_light_inset	7eb18b37b949	covered	read		pkg/runtime/darwin/window.go#Window.SetTrafficLightPosition	
-74	macos	fn	inset_traffic_lights	f0e0e4c6b8b6	divergent	read		pkg/runtime/darwin/window.go#applyTrafficLightPositionOnMain,pkg/runtime/darwin/window.go#computeTrafficLightLayout	Without a minimize button upstream does nothing; Gouri moves the other buttons with a fixed spacing.
+30	macos	selector	WryWebViewParent::[keyDown:]	d122e960b97d	missing	read			wry forwards unhandled keys to the main menu; Gouri's container is a plain NSView.
+40	macos	selector	WryWebViewParent::[drawRect:]	07097163f86b	divergent	read		pkg/runtime/darwin/window.go#Window.reapplyTrafficLightPositionOnMain	wry repositions the traffic lights on every draw; Gouri after resize, focus and fullscreen notifications.
+50	macos,ios	method	WryWebViewParent::new	719a04b1513d	divergent	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	A plain NSView instead of a subclass.
+59	macos	method	WryWebViewParent::set_traffic_light_inset	75237f5f8dd4	covered	read		pkg/runtime/darwin/window.go#Window.SetTrafficLightPosition	
+74	macos	fn	inset_traffic_lights	f0ee2ae7fea7	divergent	read		pkg/runtime/darwin/window.go#applyTrafficLightPositionOnMain,pkg/runtime/darwin/window.go#computeTrafficLightLayout	Without a minimize button upstream does nothing; Gouri moves the other buttons with a fixed spacing.

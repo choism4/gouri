@@ -1,33 +1,33 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-77	android	macro	android_binding!	46f1891d5c01	unreviewed				
+77	android	macro	android_binding!	0f6a977274c1	unreviewed				
 84	android	fn	android_binding!::_____tao_store_package_name__	43c701995332	unreviewed				
-130	android	fn	android_log	1385284fd0b4	unreviewed				
+130	android	fn	android_log	3d6281bd155a	unreviewed				
 143	android	fn	find_class	2c5a97e41d52	unreviewed				
-169	android	method	AndroidContext::create_activity	44c343eb6808	unreviewed				
-206	android	impl	<AndroidContext as Send>	a105f4532d51	unreviewed				
-207	android	impl	<AndroidContext as Sync>	963832611f25	unreviewed				
-225	android	fn	main_window_manager	d5f8f3987824	unreviewed				
-229	android	fn	activity_window_manager	91bbadaa6f12	unreviewed				
-233	android	fn	window_manager	693ff43530fa	unreviewed				
-237	android	fn	input_queue	c875fd133d29	unreviewed				
-241	android	fn	content_rect	f750afcc8a20	unreviewed				
+169	android	method	AndroidContext::create_activity	57d135c943f8	unreviewed				
+206	android	impl	<AndroidContext as Send>	771342cd7016	unreviewed				
+207	android	impl	<AndroidContext as Sync>	ae251e37b8cb	unreviewed				
+225	android	fn	main_window_manager	fd3ba5d18368	unreviewed				
+229	android	fn	activity_window_manager	baba588cfbf2	unreviewed				
+233	android	fn	window_manager	02182a9438cf	unreviewed				
+237	android	fn	input_queue	6d9d45079278	unreviewed				
+241	android	fn	content_rect	59a55b06a2c3	unreviewed				
 245	android	fn	activity_id	a84c294384f5	unreviewed				
-253	android	fn	main_android_context	e05b987ce841	unreviewed				
-257	android	fn	next_available_activity	59c032081728	unreviewed				
-267	android	static	PIPE	a6c39c5a3e90	unreviewed				
-273	android	fn	poll_events	b1ba7aa8a8f3	unreviewed				
-287	android	fn	take_intent_urls	7171095f1bc4	unreviewed				
-291	android	fn	wake	6873f044d45b	unreviewed				
-331	android	fn	onFirstActivityCreate	a6dbfd6460b1	unreviewed				
+253	android	fn	main_android_context	845e9713269b	unreviewed				
+257	android	fn	next_available_activity	724b3dbd4672	unreviewed				
+267	android	static	PIPE	c3f43ce8241d	unreviewed				
+273	android	fn	poll_events	eaf89f4853ee	unreviewed				
+287	android	fn	take_intent_urls	5887564d7d96	unreviewed				
+291	android	fn	wake	2b71e578b66b	unreviewed				
+331	android	fn	onFirstActivityCreate	f6b27c7b8b4a	unreviewed				
 340	android	handler	onFirstActivityCreate::spawn	69be8fc928f9	unreviewed				
 360	android	handler	onFirstActivityCreate::spawn#2	e588a93e6dae	unreviewed				
-390	android	fn	onCreate	f777a5a4a44b	unreviewed				
-476	android	fn	onResume	16afff01d2d0	unreviewed				
-489	android	fn	onPause	effd31d0d3a8	unreviewed				
-497	android	fn	onWindowFocusChanged	63d5346ac512	unreviewed				
-516	android	fn	onNewIntent	261aa80b9398	unreviewed				
-520	android	fn	handle_intent	9f90bfc10d5f	unreviewed				
-708	android	fn	onStart	89b67bbf1a42	unreviewed				
-717	android	fn	onStop	cef873d2e202	unreviewed				
-726	android	fn	onDestroy	3fb9ffded06c	unreviewed				
-754	android	fn	onLowMemory	54d2b5624703	unreviewed				
+390	android	fn	onCreate	4933b1843f8e	unreviewed				
+476	android	fn	onResume	b079110420fb	unreviewed				
+489	android	fn	onPause	3984ad4ec27a	unreviewed				
+497	android	fn	onWindowFocusChanged	95ad6d68482f	unreviewed				
+516	android	fn	onNewIntent	34d02e335a64	unreviewed				
+520	android	fn	handle_intent	c4aa8cd24590	unreviewed				
+708	android	fn	onStart	7778a0a9b5cc	unreviewed				
+717	android	fn	onStop	bad009e980c9	unreviewed				
+726	android	fn	onDestroy	e2bfe54da84c	unreviewed				
+754	android	fn	onLowMemory	a7a40355d6c1	unreviewed				

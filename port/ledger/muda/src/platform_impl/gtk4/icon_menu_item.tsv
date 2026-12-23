@@ -1,13 +1,13 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-26	linux	impl	imp::<IconMenuItem as ObjectSubclass>	2f123bb50437	unreviewed				
+26	linux	impl	imp::<IconMenuItem as ObjectSubclass>	e36e2d2d581c	unreviewed				
 31	linux	method	imp::<IconMenuItem as ObjectSubclass>::class_init	ba61bce57111	unreviewed				
 37	linux	impl	imp::<IconMenuItem as ObjectImpl>	52cd8739294d	unreviewed				
 38	linux	impl	imp::<IconMenuItem as WidgetImpl>	09c1709e4d42	unreviewed				
 39	linux	impl	imp::<IconMenuItem as ButtonImpl>	4ce6a7f8082f	unreviewed				
-49	linux	method	IconMenuItem::new	c2462ba1c448	unreviewed				
-105	linux	method	IconMenuItem::set_label	1230f4754850	unreviewed				
-114	linux	method	IconMenuItem::set_icon	281235d163a5	unreviewed				
-136	linux	method	IconMenuItem::set_accelerator	6809cab40790	unreviewed				
+49	linux	method	IconMenuItem::new	a236d620a731	unreviewed				
+105	linux	method	IconMenuItem::set_label	9ea5f50766a9	unreviewed				
+114	linux	method	IconMenuItem::set_icon	f2d059c27dff	unreviewed				
+136	linux	method	IconMenuItem::set_accelerator	845c1edb2ec0	unreviewed				
 156	linux	method	IconMenuItem::add_menu_item_controllers	5183d365adef	unreviewed				
 163	linux	signal	IconMenuItem::add_menu_item_controllers::connect_enter	5570b3861cb6	unreviewed				
 171	linux	signal	IconMenuItem::add_menu_item_controllers::connect_leave	a1a9b45bf34c	unreviewed				

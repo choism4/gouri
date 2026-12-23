@@ -3,13 +3,13 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 20	macos,windows,linux,ios,android	method	<SubmenuBuilder as Default>::default	06b69627900e	unreviewed				
 33	macos,windows,linux,ios,android	impl	<SubmenuBuilder as std::fmt::Debug>	d09466b79440	unreviewed				
 34	macos,windows,linux,ios,android	method	<SubmenuBuilder as std::fmt::Debug>::fmt	0605abc778a2	unreviewed				
-43	macos,windows,linux,ios,android	method	SubmenuBuilder::new	540f1a311007	unreviewed				
-48	macos,windows,linux,ios,android	method	SubmenuBuilder::id	117d0c248828	unreviewed				
-56	macos,windows,linux,ios,android	method	SubmenuBuilder::text	76c2cd5b5035	unreviewed				
-62	macos,windows,linux,ios,android	method	SubmenuBuilder::enabled	2a308fecc931	unreviewed				
-68	macos,windows,linux,ios,android	method	SubmenuBuilder::item	016324629f84	unreviewed				
-74	macos,windows,linux,ios,android	method	SubmenuBuilder::items	eb8e3be7892f	unreviewed				
-82	macos,windows,linux,ios,android	method	SubmenuBuilder::icon	803d05f5a68c	unreviewed				
-108	macos,windows,linux,ios,android	method	SubmenuBuilder::native_icon	21e4417e1e5c	unreviewed				
-120	macos,windows,linux,ios,android	method	SubmenuBuilder::styled_text	8f08be16ed60	unreviewed				
-134	macos,windows,linux,ios,android	method	SubmenuBuilder::build	59b44d0029f8	unreviewed				
+43	macos,windows,linux,ios,android	method	SubmenuBuilder::new	7fd71778d9d2	unreviewed				
+48	macos,windows,linux,ios,android	method	SubmenuBuilder::id	6362eab16d17	unreviewed				
+56	macos,windows,linux,ios,android	method	SubmenuBuilder::text	375b9d5cafeb	unreviewed				
+62	macos,windows,linux,ios,android	method	SubmenuBuilder::enabled	97b882dbd8f4	unreviewed				
+68	macos,windows,linux,ios,android	method	SubmenuBuilder::item	40616732fad0	unreviewed				
+74	macos,windows,linux,ios,android	method	SubmenuBuilder::items	8e516cdbb3cd	unreviewed				
+82	macos,windows,linux,ios,android	method	SubmenuBuilder::icon	52e8e0b41d10	unreviewed				
+108	macos,windows,linux,ios,android	method	SubmenuBuilder::native_icon	4c4f23eea5f8	unreviewed				
+120	macos,windows,linux,ios,android	method	SubmenuBuilder::styled_text	1ca6ea272360	unreviewed				
+134	macos,windows,linux,ios,android	method	SubmenuBuilder::build	ac6a803e3894	unreviewed				

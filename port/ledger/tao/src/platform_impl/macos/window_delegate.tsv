@@ -1,130 +1,130 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 93	macos	impl	<PlatformSpecificWindowBuilderAttributes as Default>	7fd780e3b0ab	not-applicable	read			Rust defaults for builder options; Gouri uses core.WindowOptions zero values.
-95	macos	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	421c948e001d	covered	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	Same values for the options that exist; there is no option for a parent, resize increments, hiding the buttons or tabbing.
-114	macos	fn	create_view	371aab8dd99e	divergent	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	Gouri uses a plain NSView container, not an input view, and does not manage a content view that reports keyboard, mouse or IME events.
+95	macos	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	a091a03850d6	covered	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	Same values for the options that exist; there is no option for a parent, resize increments, hiding the buttons or tabbing.
+114	macos	fn	create_view	a8fb62455b59	divergent	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	Gouri uses a plain NSView container, not an input view, and does not manage a content view that reports keyboard, mouse or IME events.
 143	macos	fn	create_window	91d7abd69024	divergent	read		pkg/runtime/darwin/window.go#App.createWindowOnMain,pkg/runtime/darwin/window.go#computeWindowStyleMask	Gouri always centres and ignores the requested position, monitor, maximum size, maximized, focused:false, parent, hidden buttons, resize increments and tabbing; mouse-moved events stay off.
 316	macos	fn	screen_from_position	a87b13372848	missing	read			The requested monitor position is ignored at creation.
-335	macos	fn	get_ns_theme	aa82adc70393	divergent	read		pkg/runtime/darwin/window.go#appearanceThemeOnMain	tao reads the application appearance; Gouri reads the web view's.
-360	macos	fn	set_ns_theme	da6acc2424c5	divergent	read		pkg/runtime/darwin/window.go#setWindowThemeOnMain	tao sets NSApp.appearance, which also changes menus and panels; Gouri sets only the window.
-423	macos	method	WindowDelegate::new	4b9eff1baa44	divergent	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	tao applies fullscreen, maximized and visibility in a fixed order, also for hidden windows; Gouri applies fullscreen only to a visible window and never maximizes.
+335	macos	fn	get_ns_theme	5822f518325e	divergent	read		pkg/runtime/darwin/window.go#appearanceThemeOnMain	tao reads the application appearance; Gouri reads the web view's.
+360	macos	fn	set_ns_theme	6d7162d0c9e4	divergent	read		pkg/runtime/darwin/window.go#setWindowThemeOnMain	tao sets NSApp.appearance, which also changes menus and panels; Gouri sets only the window.
+423	macos	method	WindowDelegate::new	9e0b1de28ac8	divergent	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	tao applies fullscreen, maximized and visibility in a fixed order, also for hidden windows; Gouri applies fullscreen only to a visible window and never maximizes.
 536	macos	block	WindowDelegate::new::addObserver_selector_name_object	d0a6aca2ec0d	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@viewDidChangeEffectiveAppearance,pkg/runtime/darwin/window.go#Window.noteEffectiveAppearanceOnMain	tao observes the system theme notification; Gouri watches the web view's effective appearance, which also fires for a theme set by the app.
-571	macos	method	WindowDelegate::window	34e0dd98c002	not-applicable	read			Accessor or impl header; its methods are listed separately.
-575	macos	method	WindowDelegate::close	224ae21afcfd	covered	read		pkg/runtime/darwin/window.go#Window.Close	
-579	macos	method	WindowDelegate::set_style_mask	c3df54bddc48	divergent	read		pkg/runtime/darwin/window_flags.go#Window.setStyleMaskBit,pkg/runtime/darwin/window.go#Window.SetResizable,pkg/runtime/darwin/window.go#Window.SetDecorations	tao makes the view first responder after every mask change because key handling breaks otherwise; Gouri does not.
-589	macos	method	WindowDelegate::id	e382c5e37ab5	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
-593	macos	method	WindowDelegate::set_title	71bfd1f69ed0	covered	read		pkg/runtime/darwin/window.go#Window.SetTitle	
-601	macos	method	WindowDelegate::title	53e1583a92fb	covered	read		pkg/runtime/darwin/title_cursor.go#Window.Title	
-605	macos	method	WindowDelegate::set_visible	b5fbcc62e54f	covered	read		pkg/runtime/darwin/window.go#Window.Show,pkg/runtime/darwin/window.go#Window.Hide	
-614	macos	method	WindowDelegate::set_focus	d2e36eb6bcf4	covered	read		pkg/runtime/darwin/window.go#Window.Focus	The application is not activated in smoke-test mode.
-628	macos	method	WindowDelegate::set_focusable	b5e2fa39317e	covered	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagFocusable	
-633	macos	method	WindowDelegate::is_focused	1a90c21d9ff2	covered	read		pkg/runtime/darwin/window.go#Window.IsFocused	
-637	macos	method	WindowDelegate::request_redraw	a51162a6c122	missing	read			No redraw request or RedrawRequested event.
-641	macos	method	WindowDelegate::outer_position	b5fc098973cf	covered	read		pkg/runtime/darwin/window.go#Window.OuterPosition	
-651	macos	method	WindowDelegate::inner_position	05dad2c5dbb1	covered	read		pkg/runtime/darwin/window.go#Window.InnerPosition	
-662	macos	method	WindowDelegate::set_outer_position	e91fcb5a48f8	covered	read		pkg/runtime/darwin/window.go#Window.SetPosition	
-673	macos	method	WindowDelegate::inner_size	9b90f6ad5151	covered	read		pkg/runtime/darwin/window.go#Window.InnerSize	
-682	macos	method	WindowDelegate::outer_size	f5bfcfe75165	covered	read		pkg/runtime/darwin/window.go#Window.OuterSize	
-690	macos	method	WindowDelegate::set_inner_size	b30abb920a7d	covered	read		pkg/runtime/darwin/window.go#Window.SetSize	
-700	macos	method	WindowDelegate::set_min_inner_size	26660c5ab6f4	divergent	read		pkg/runtime/darwin/window.go#Window.SetMinSize	tao grows a window that is now too small; Gouri only stores the limit.
-711	macos	method	WindowDelegate::set_max_inner_size	e147fc3bb519	missing	read			No maximum size or combined constraints on macOS.
-722	macos	method	WindowDelegate::set_inner_size_constraints	8feaf195341e	missing	read			No maximum size or combined constraints on macOS.
-733	macos	method	WindowDelegate::set_resizable	1faf47c87588	covered	read		pkg/runtime/darwin/window.go#Window.SetResizable	
-748	macos	method	WindowDelegate::set_minimizable	7d33e4d87cc1	divergent	read		pkg/runtime/darwin/window_flags.go#Window.SetFlag@windowFlagMinimizable	tao changes the mask at once; Gouri defers the change while fullscreen.
-759	macos	method	WindowDelegate::set_maximizable	ab2546942de0	covered	read		pkg/runtime/darwin/window_flags.go#Window.SetFlag@windowFlagMaximizable	
-772	macos	method	WindowDelegate::set_closable	582ade586692	divergent	read		pkg/runtime/darwin/window_flags.go#Window.SetFlag@windowFlagClosable	tao changes the mask at once; Gouri defers the change while fullscreen.
-782	macos	method	WindowDelegate::set_cursor_icon	188f18c95cae	missing	read			No cursor icon, grab, visibility or position control on macOS.
-795	macos	method	WindowDelegate::set_cursor_grab	b2862afb329a	missing	read			No cursor icon, grab, visibility or position control on macOS.
-802	macos	method	WindowDelegate::set_cursor_visible	e64cedca2d4d	missing	read			No cursor icon, grab, visibility or position control on macOS.
-818	macos	method	WindowDelegate::cursor_position	171b87700d00	covered	read		pkg/runtime/darwin/title_cursor.go#App.CursorPosition	
-823	macos	method	WindowDelegate::scale_factor	7098b5116955	covered	read		pkg/runtime/darwin/window.go#Window.ScaleFactor	
-828	macos	method	WindowDelegate::set_cursor_position	0211c314413d	missing	read			No cursor icon, grab, visibility or position control on macOS.
-846	macos	method	WindowDelegate::set_background_color	14ddfd1d7c7a	divergent	read		pkg/runtime/darwin/window.go#Window.SetBackgroundColor	tao resets the color when given none; Gouri requires a color.
-869	macos	method	WindowDelegate::drag_window	7ad0be867dd7	divergent	read		pkg/runtime/darwin/window.go#Window.StartDragging	tao replaces a non-mouse current event with a synthetic left mouse down; Gouri passes the current event unchanged, so a drag started late can be ignored.
-899	macos	method	WindowDelegate::drag_resize_window	deaafcd61a00	not-applicable	read			Upstream returns NotSupported on macOS.
-904	macos	method	WindowDelegate::set_ignore_cursor_events	467648a7644b	covered	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagIgnoreCursorEvents	
-912	macos	method	WindowDelegate::is_zoomed	644bcdb945b1	divergent	read		pkg/runtime/darwin/window.go#Window.IsMaximized	tao compares the frame with the visible screen for windows AppKit cannot zoom; Gouri asks isZoomed only.
+571	macos	method	WindowDelegate::window	7a0fb60b2b78	not-applicable	read			Accessor or impl header; its methods are listed separately.
+575	macos	method	WindowDelegate::close	56307427376f	covered	read		pkg/runtime/darwin/window.go#Window.Close	
+579	macos	method	WindowDelegate::set_style_mask	f9b2482fa8a6	divergent	read		pkg/runtime/darwin/window_flags.go#Window.setStyleMaskBit,pkg/runtime/darwin/window.go#Window.SetResizable,pkg/runtime/darwin/window.go#Window.SetDecorations	tao makes the view first responder after every mask change because key handling breaks otherwise; Gouri does not.
+589	macos	method	WindowDelegate::id	979acbdf58b8	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
+593	macos	method	WindowDelegate::set_title	068f847e080b	covered	read		pkg/runtime/darwin/window.go#Window.SetTitle	
+601	macos	method	WindowDelegate::title	5816e966ab9a	covered	read		pkg/runtime/darwin/title_cursor.go#Window.Title	
+605	macos	method	WindowDelegate::set_visible	e253c813bc36	covered	read		pkg/runtime/darwin/window.go#Window.Show,pkg/runtime/darwin/window.go#Window.Hide	
+614	macos	method	WindowDelegate::set_focus	21fea09c691f	covered	read		pkg/runtime/darwin/window.go#Window.Focus	The application is not activated in smoke-test mode.
+628	macos	method	WindowDelegate::set_focusable	68034ca67cd6	covered	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagFocusable	
+633	macos	method	WindowDelegate::is_focused	957c52e0d270	covered	read		pkg/runtime/darwin/window.go#Window.IsFocused	
+637	macos	method	WindowDelegate::request_redraw	1156eeecc30b	missing	read			No redraw request or RedrawRequested event.
+641	macos	method	WindowDelegate::outer_position	8b2519ec490e	covered	read		pkg/runtime/darwin/window.go#Window.OuterPosition	
+651	macos	method	WindowDelegate::inner_position	3ad715038c85	covered	read		pkg/runtime/darwin/window.go#Window.InnerPosition	
+662	macos	method	WindowDelegate::set_outer_position	c4566849e7c9	covered	read		pkg/runtime/darwin/window.go#Window.SetPosition	
+673	macos	method	WindowDelegate::inner_size	b0c6a26574c2	covered	read		pkg/runtime/darwin/window.go#Window.InnerSize	
+682	macos	method	WindowDelegate::outer_size	be4b5069c0ad	covered	read		pkg/runtime/darwin/window.go#Window.OuterSize	
+690	macos	method	WindowDelegate::set_inner_size	69aa236cd12e	covered	read		pkg/runtime/darwin/window.go#Window.SetSize	
+700	macos	method	WindowDelegate::set_min_inner_size	7d9d7037ae38	divergent	read		pkg/runtime/darwin/window.go#Window.SetMinSize	tao grows a window that is now too small; Gouri only stores the limit.
+711	macos	method	WindowDelegate::set_max_inner_size	441e66599018	missing	read			No maximum size or combined constraints on macOS.
+722	macos	method	WindowDelegate::set_inner_size_constraints	1aa063d726fe	missing	read			No maximum size or combined constraints on macOS.
+733	macos	method	WindowDelegate::set_resizable	c05c9e426fac	covered	read		pkg/runtime/darwin/window.go#Window.SetResizable	
+748	macos	method	WindowDelegate::set_minimizable	ea66272e1c65	divergent	read		pkg/runtime/darwin/window_flags.go#Window.SetFlag@windowFlagMinimizable	tao changes the mask at once; Gouri defers the change while fullscreen.
+759	macos	method	WindowDelegate::set_maximizable	c75a507e77e1	covered	read		pkg/runtime/darwin/window_flags.go#Window.SetFlag@windowFlagMaximizable	
+772	macos	method	WindowDelegate::set_closable	a093b65ec12a	divergent	read		pkg/runtime/darwin/window_flags.go#Window.SetFlag@windowFlagClosable	tao changes the mask at once; Gouri defers the change while fullscreen.
+782	macos	method	WindowDelegate::set_cursor_icon	ca27773e463e	missing	read			No cursor icon, grab, visibility or position control on macOS.
+795	macos	method	WindowDelegate::set_cursor_grab	d45b22bf614b	missing	read			No cursor icon, grab, visibility or position control on macOS.
+802	macos	method	WindowDelegate::set_cursor_visible	2cad4499b4b3	missing	read			No cursor icon, grab, visibility or position control on macOS.
+818	macos	method	WindowDelegate::cursor_position	b02f07a01ad9	covered	read		pkg/runtime/darwin/title_cursor.go#App.CursorPosition	
+823	macos	method	WindowDelegate::scale_factor	8f3498cd7d06	covered	read		pkg/runtime/darwin/window.go#Window.ScaleFactor	
+828	macos	method	WindowDelegate::set_cursor_position	6971f02cd3fd	missing	read			No cursor icon, grab, visibility or position control on macOS.
+846	macos	method	WindowDelegate::set_background_color	a672ee856384	divergent	read		pkg/runtime/darwin/window.go#Window.SetBackgroundColor	tao resets the color when given none; Gouri requires a color.
+869	macos	method	WindowDelegate::drag_window	2d4b682de75e	divergent	read		pkg/runtime/darwin/window.go#Window.StartDragging	tao replaces a non-mouse current event with a synthetic left mouse down; Gouri passes the current event unchanged, so a drag started late can be ignored.
+899	macos	method	WindowDelegate::drag_resize_window	68626e855cbc	not-applicable	read			Upstream returns NotSupported on macOS.
+904	macos	method	WindowDelegate::set_ignore_cursor_events	112cedb29823	covered	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagIgnoreCursorEvents	
+912	macos	method	WindowDelegate::is_zoomed	446b90166122	divergent	read		pkg/runtime/darwin/window.go#Window.IsMaximized	tao compares the frame with the visible screen for windows AppKit cannot zoom; Gouri asks isZoomed only.
 939	macos	method	WindowDelegate::saved_style	3f2475f6ba58	covered	read		pkg/runtime/darwin/window.go#Window.setFullscreenOnMain	
-955	macos	method	WindowDelegate::restore_state_from_fullscreen	8000c9f0e0de	divergent	read		pkg/runtime/darwin/window.go#Window.fullscreenTransitionOnMain,pkg/runtime/darwin/window.go#Window.fullscreenSettledOnMain	tao also restores the maximized state; Gouri also restores the window level.
-966	macos	method	WindowDelegate::set_minimized	644096606cd0	divergent	read		pkg/runtime/darwin/window.go#Window.Minimize,pkg/runtime/darwin/window.go#Window.Unminimize	Minimizing a minimized window does nothing upstream; Gouri sends miniaturize: again.
-984	macos	method	WindowDelegate::set_maximized	2df80ae322c3	divergent	read		pkg/runtime/darwin/window.go#Window.Maximize,pkg/runtime/darwin/window.go#Window.Unmaximize	Gouri sends zoom: only; tao resizes borderless windows itself and remembers the request during fullscreen.
-994	macos	method	WindowDelegate::fullscreen	b0de8b04c8cd	divergent	read		pkg/runtime/darwin/window.go#Window.IsFullscreen	tao returns the mode and monitor; Gouri returns a boolean.
-999	macos	method	WindowDelegate::is_visible	b34d33197aeb	covered	read		pkg/runtime/darwin/window.go#Window.IsVisible	
-1004	macos	method	WindowDelegate::is_always_on_top	603a8d7c4190	covered	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagAlwaysOnTop	
-1009	macos	method	WindowDelegate::is_maximized	2b6f212ca868	divergent	read		pkg/runtime/darwin/window.go#Window.IsMaximized	tao compares the frame with the visible screen for windows AppKit cannot zoom; Gouri asks isZoomed only.
-1014	macos	method	WindowDelegate::is_minimized	fa3a9cc97caf	covered	read		pkg/runtime/darwin/window.go#Window.IsMinimized	
-1019	macos	method	WindowDelegate::is_resizable	7c4219ee7e3f	covered	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagResizable	
-1024	macos	method	WindowDelegate::is_minimizable	3f7b1b71266b	covered	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagMinimizable	
-1029	macos	method	WindowDelegate::is_maximizable	6b42a96d8321	covered	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagMaximizable	
-1043	macos	method	WindowDelegate::is_closable	28038d0eac99	covered	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagClosable	
-1048	macos	method	WindowDelegate::is_decorated	c0fc8cad37e7	divergent	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagDecorated	tao returns its own flag; Gouri reads the Titled bit.
-1053	macos	method	WindowDelegate::set_fullscreen	d04424949500	divergent	read		pkg/runtime/darwin/window.go#Window.SetFullscreen,pkg/runtime/darwin/window.go#Window.setFullscreenOnMain	No target monitor, no exclusive mode (display capture and video mode), and no switch between the modes.
-1246	macos	method	WindowDelegate::set_decorations	10673589fab5	divergent	read		pkg/runtime/darwin/window.go#Window.SetDecorations	tao replaces the whole mask; Gouri toggles the Titled bit only, so an undecorated window keeps its other bits.
-1278	macos	method	WindowDelegate::set_always_on_bottom	e2a52995ff24	divergent	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagAlwaysOnBottom	Same level; Gouri defers it while fullscreen.
-1288	macos	method	WindowDelegate::set_always_on_top	0224c8906943	divergent	read		pkg/runtime/darwin/window.go#Window.SetAlwaysOnTop	Same level; Gouri defers it while fullscreen.
-1298	macos	method	WindowDelegate::set_window_icon	5c3e61bc9b21	not-applicable	read			Upstream is a no-op on macOS.
-1310	macos	method	WindowDelegate::set_ime_position	e739a35528f9	missing	read			No counterpart in the macOS runtime.
-1325	macos	method	WindowDelegate::request_user_attention	0281416d2bf4	missing	read			No counterpart in the macOS runtime.
-1342	macos	method	WindowDelegate::current_monitor_inner	ee76c848b047	covered	read		pkg/runtime/darwin/monitor.go#App.CurrentMonitor	
-1356	macos	method	WindowDelegate::current_monitor	4eecb92b4bf5	covered	read		pkg/runtime/darwin/monitor.go#App.CurrentMonitor	
-1360	macos	method	WindowDelegate::monitor_from_point	d3ccbc05d918	divergent	read		pkg/runtime/darwin/monitor.go#App.MonitorFromPoint	See monitor from_point.
-1365	macos	method	WindowDelegate::available_monitors	82baf28d72f2	covered	read		pkg/runtime/darwin/monitor.go#App.AvailableMonitors	
-1370	macos	method	WindowDelegate::primary_monitor	422d094ff07a	covered	read		pkg/runtime/darwin/monitor.go#App.PrimaryMonitor	
-1377	macos	method	WindowDelegate::raw_window_handle_rwh_06	b3f260413363	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
-1386	macos	method	WindowDelegate::theme	99200e5af569	divergent	read		pkg/runtime/darwin/window.go#appearanceThemeOnMain	The theme is tracked for events only and there is no native getter.
-1390	macos	method	WindowDelegate::set_theme	c90131d6598c	divergent	read		pkg/runtime/darwin/window.go#Window.SetTheme	Per window in Gouri, for the whole application in tao.
-1399	macos	method	WindowDelegate::set_content_protection	0c4c61241bdf	covered	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagContentProtected	
-1409	macos	method	WindowDelegate::set_visible_on_all_workspaces	6e4b7f692dd4	covered	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagVisibleOnAllWorkspaces	
-1421	macos	method	WindowDelegate::set_progress_bar	1690e7d065fb	missing	read			No counterpart in the macOS runtime.
-1425	macos	method	WindowDelegate::set_badge_label	abc40f240f4f	missing	read			No counterpart in the macOS runtime.
+955	macos	method	WindowDelegate::restore_state_from_fullscreen	da785e6df8e6	divergent	read		pkg/runtime/darwin/window.go#Window.fullscreenTransitionOnMain,pkg/runtime/darwin/window.go#Window.fullscreenSettledOnMain	tao also restores the maximized state; Gouri also restores the window level.
+966	macos	method	WindowDelegate::set_minimized	60c11caa10ae	divergent	read		pkg/runtime/darwin/window.go#Window.Minimize,pkg/runtime/darwin/window.go#Window.Unminimize	Minimizing a minimized window does nothing upstream; Gouri sends miniaturize: again.
+984	macos	method	WindowDelegate::set_maximized	94f046c69e3e	divergent	read		pkg/runtime/darwin/window.go#Window.Maximize,pkg/runtime/darwin/window.go#Window.Unmaximize	Gouri sends zoom: only; tao resizes borderless windows itself and remembers the request during fullscreen.
+994	macos	method	WindowDelegate::fullscreen	8d09e6aa72bc	divergent	read		pkg/runtime/darwin/window.go#Window.IsFullscreen	tao returns the mode and monitor; Gouri returns a boolean.
+999	macos	method	WindowDelegate::is_visible	d5cf9b7838cb	covered	read		pkg/runtime/darwin/window.go#Window.IsVisible	
+1004	macos	method	WindowDelegate::is_always_on_top	437f5477e8ce	covered	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagAlwaysOnTop	
+1009	macos	method	WindowDelegate::is_maximized	e7543c117072	divergent	read		pkg/runtime/darwin/window.go#Window.IsMaximized	tao compares the frame with the visible screen for windows AppKit cannot zoom; Gouri asks isZoomed only.
+1014	macos	method	WindowDelegate::is_minimized	126a18c73651	covered	read		pkg/runtime/darwin/window.go#Window.IsMinimized	
+1019	macos	method	WindowDelegate::is_resizable	03f7f7a19e5e	covered	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagResizable	
+1024	macos	method	WindowDelegate::is_minimizable	90ac10f1a936	covered	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagMinimizable	
+1029	macos	method	WindowDelegate::is_maximizable	04f64677deef	covered	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagMaximizable	
+1043	macos	method	WindowDelegate::is_closable	6a0ae78385d7	covered	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagClosable	
+1048	macos	method	WindowDelegate::is_decorated	4e2c1de822c1	divergent	read		pkg/runtime/darwin/window_flags.go#Window.Flag@windowFlagDecorated	tao returns its own flag; Gouri reads the Titled bit.
+1053	macos	method	WindowDelegate::set_fullscreen	5da7c38fc8fb	divergent	read		pkg/runtime/darwin/window.go#Window.SetFullscreen,pkg/runtime/darwin/window.go#Window.setFullscreenOnMain	No target monitor, no exclusive mode (display capture and video mode), and no switch between the modes.
+1246	macos	method	WindowDelegate::set_decorations	ac11a9a113df	divergent	read		pkg/runtime/darwin/window.go#Window.SetDecorations	tao replaces the whole mask; Gouri toggles the Titled bit only, so an undecorated window keeps its other bits.
+1278	macos	method	WindowDelegate::set_always_on_bottom	a2dace9d8bbe	divergent	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagAlwaysOnBottom	Same level; Gouri defers it while fullscreen.
+1288	macos	method	WindowDelegate::set_always_on_top	b5ce6631846d	divergent	read		pkg/runtime/darwin/window.go#Window.SetAlwaysOnTop	Same level; Gouri defers it while fullscreen.
+1298	macos	method	WindowDelegate::set_window_icon	8c0bdad34d5d	not-applicable	read			Upstream is a no-op on macOS.
+1310	macos	method	WindowDelegate::set_ime_position	08f4f856a023	missing	read			No counterpart in the macOS runtime.
+1325	macos	method	WindowDelegate::request_user_attention	2fc63e3aba9d	missing	read			No counterpart in the macOS runtime.
+1342	macos	method	WindowDelegate::current_monitor_inner	c231f9c79f16	covered	read		pkg/runtime/darwin/monitor.go#App.CurrentMonitor	
+1356	macos	method	WindowDelegate::current_monitor	1d9dd4d8d372	covered	read		pkg/runtime/darwin/monitor.go#App.CurrentMonitor	
+1360	macos	method	WindowDelegate::monitor_from_point	69d18dda3298	divergent	read		pkg/runtime/darwin/monitor.go#App.MonitorFromPoint	See monitor from_point.
+1365	macos	method	WindowDelegate::available_monitors	3b176212e22d	covered	read		pkg/runtime/darwin/monitor.go#App.AvailableMonitors	
+1370	macos	method	WindowDelegate::primary_monitor	a74fd9c82f86	covered	read		pkg/runtime/darwin/monitor.go#App.PrimaryMonitor	
+1377	macos	method	WindowDelegate::raw_window_handle_rwh_06	7e1580748e5a	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
+1386	macos	method	WindowDelegate::theme	428f42b36e04	divergent	read		pkg/runtime/darwin/window.go#appearanceThemeOnMain	The theme is tracked for events only and there is no native getter.
+1390	macos	method	WindowDelegate::set_theme	27cfe6d6bca6	divergent	read		pkg/runtime/darwin/window.go#Window.SetTheme	Per window in Gouri, for the whole application in tao.
+1399	macos	method	WindowDelegate::set_content_protection	07c2f692022d	covered	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagContentProtected	
+1409	macos	method	WindowDelegate::set_visible_on_all_workspaces	74b2b4f5eaf5	covered	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagVisibleOnAllWorkspaces	
+1421	macos	method	WindowDelegate::set_progress_bar	1c49e3a5da58	missing	read			No counterpart in the macOS runtime.
+1425	macos	method	WindowDelegate::set_badge_label	b4e42c998b44	missing	read			No counterpart in the macOS runtime.
 1430	macos	impl	<WindowDelegate as WindowExtMacOS>	8a9b629ed06e	not-applicable	read			Accessor or impl header; its methods are listed separately.
-1432	macos	method	<WindowDelegate as WindowExtMacOS>::ns_window	7bf75f1fe16b	covered	read		pkg/runtime/darwin/window.go#Window.NSWindow	
-1437	macos	method	<WindowDelegate as WindowExtMacOS>::ns_view	23f8720753df	covered	read		pkg/runtime/darwin/window.go#Window.NSView	
-1442	macos	method	<WindowDelegate as WindowExtMacOS>::simple_fullscreen	58fa48bac2d7	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
-1447	macos	method	<WindowDelegate as WindowExtMacOS>::set_simple_fullscreen	4a239c9463d0	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
-1543	macos	method	<WindowDelegate as WindowExtMacOS>::has_shadow	34f4b8e33252	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
-1548	macos	method	<WindowDelegate as WindowExtMacOS>::set_has_shadow	46aa16dacd51	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
-1553	macos	method	<WindowDelegate as WindowExtMacOS>::set_traffic_light_inset	977f489706f4	divergent	read		pkg/runtime/darwin/window.go#Window.SetTrafficLightPosition	tao stores the inset for the next draw; Gouri also moves the buttons at once.
-1566	macos	method	<WindowDelegate as WindowExtMacOS>::set_is_document_edited	7b94c7ef1c1d	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
-1571	macos	method	<WindowDelegate as WindowExtMacOS>::is_document_edited	c01ea5b3180c	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
-1576	macos	method	<WindowDelegate as WindowExtMacOS>::set_allows_automatic_window_tabbing	05eaf269d2fa	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
-1582	macos	method	<WindowDelegate as WindowExtMacOS>::allows_automatic_window_tabbing	811b8c50efd8	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
-1588	macos	method	<WindowDelegate as WindowExtMacOS>::set_tabbing_identifier	83b3b5353f07	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
-1597	macos	method	<WindowDelegate as WindowExtMacOS>::tabbing_identifier	805c04caa802	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
-1603	macos	method	<WindowDelegate as WindowExtMacOS>::set_fullsize_content_view	7f0acd6fdd36	divergent	read		pkg/runtime/darwin/window.go#Window.SetTitleBarStyle	Reached only through the combined title bar style.
-1614	macos	method	<WindowDelegate as WindowExtMacOS>::set_titlebar_transparent	a166ea35e994	divergent	read		pkg/runtime/darwin/window.go#Window.SetTitleBarStyle	Reached only through the combined title bar style.
+1432	macos	method	<WindowDelegate as WindowExtMacOS>::ns_window	5bae5f91fc2e	covered	read		pkg/runtime/darwin/window.go#Window.NSWindow	
+1437	macos	method	<WindowDelegate as WindowExtMacOS>::ns_view	f3f32288fbf9	covered	read		pkg/runtime/darwin/window.go#Window.NSView	
+1442	macos	method	<WindowDelegate as WindowExtMacOS>::simple_fullscreen	bc5ccc520985	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
+1447	macos	method	<WindowDelegate as WindowExtMacOS>::set_simple_fullscreen	cbf6a53a4d37	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
+1543	macos	method	<WindowDelegate as WindowExtMacOS>::has_shadow	e5ac9cbb2724	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
+1548	macos	method	<WindowDelegate as WindowExtMacOS>::set_has_shadow	61cf4a8cd481	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
+1553	macos	method	<WindowDelegate as WindowExtMacOS>::set_traffic_light_inset	eae0a7677906	divergent	read		pkg/runtime/darwin/window.go#Window.SetTrafficLightPosition	tao stores the inset for the next draw; Gouri also moves the buttons at once.
+1566	macos	method	<WindowDelegate as WindowExtMacOS>::set_is_document_edited	39fe846fd26c	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
+1571	macos	method	<WindowDelegate as WindowExtMacOS>::is_document_edited	1137971200b6	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
+1576	macos	method	<WindowDelegate as WindowExtMacOS>::set_allows_automatic_window_tabbing	5778d5706687	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
+1582	macos	method	<WindowDelegate as WindowExtMacOS>::allows_automatic_window_tabbing	3d24a56bd84f	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
+1588	macos	method	<WindowDelegate as WindowExtMacOS>::set_tabbing_identifier	12d7705b845b	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
+1597	macos	method	<WindowDelegate as WindowExtMacOS>::tabbing_identifier	e1a914582dc6	missing	read			No counterpart after creation; the shadow can only be chosen at creation.
+1603	macos	method	<WindowDelegate as WindowExtMacOS>::set_fullsize_content_view	d99ae13ad9ee	divergent	read		pkg/runtime/darwin/window.go#Window.SetTitleBarStyle	Reached only through the combined title bar style.
+1614	macos	method	<WindowDelegate as WindowExtMacOS>::set_titlebar_transparent	427c296ec8cf	divergent	read		pkg/runtime/darwin/window.go#Window.SetTitleBarStyle	Reached only through the combined title bar style.
 1618	macos	method	<WindowDelegate as WindowExtMacOS>::set_badge_label	abc40f240f4f	missing	read			No counterpart in the macOS runtime.
 1624	macos	method	WindowDelegate::content_view	abe6f3180f3f	not-applicable	read			Accessor or impl header; its methods are listed separately.
-1627	macos	method	WindowDelegate::emit_event	aa6fd3fe7bf2	divergent	read		pkg/runtime/darwin/window.go#Window.emitEvent	Gouri runs the handler at once inside the delegate call; tao queues the event and delivers it in order from the loop.
-1635	macos	method	WindowDelegate::emit_static_scale_factor_changed_event	b6333cb94b96	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidChangeBackingProperties:	In tao the handler can change the new inner size.
-1650	macos	method	WindowDelegate::emit_resize_event	abaa4b8cad5f	covered	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidResize:	
+1627	macos	method	WindowDelegate::emit_event	21e082a82af3	divergent	read		pkg/runtime/darwin/window.go#Window.emitEvent	Gouri runs the handler at once inside the delegate call; tao queues the event and delivers it in order from the loop.
+1635	macos	method	WindowDelegate::emit_static_scale_factor_changed_event	e2b5115ca62f	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidChangeBackingProperties:	In tao the handler can change the new inner size.
+1650	macos	method	WindowDelegate::emit_resize_event	9c0eeafb362f	covered	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidResize:	
 1658	macos	method	WindowDelegate::emit_move_event	e3db4b374a9e	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidMove:	tao drops a move to the same position; Gouri reports it.
 1671	macos	method	WindowDelegate::get_scale_factor	08d94c343352	covered	read		pkg/runtime/darwin/window.go#Window.ScaleFactor	
 1675	macos	method	WindowDelegate::view_size	db488e9906d6	covered	read		pkg/runtime/darwin/window.go#Window.InnerSize	
-1682	macos	fn	collect_paths	8e7f6b9fcea4	divergent	read		pkg/runtime/darwin/dragdrop.go#extractPasteboardFilePaths	A pasteboard with only file URLs gives no paths upstream; Gouri reads them.
-1711	macos	impl	<WindowDelegate as NSObjectProtocol>	1b6b63334abb	not-applicable	read			Accessor or impl header; its methods are listed separately.
-1713	macos	impl	<WindowDelegate as NSWindowDelegate>	d869d1740f91	not-applicable	read			Accessor or impl header; its methods are listed separately.
-1715	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowShouldClose:]	7aa4d2799565	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowShouldClose:	tao always answers no and closes later from the loop; Gouri runs the handler inside the callback and returns its answer.
-1723	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowWillClose:]	ae17a0f7343f	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowWillClose:	tao detaches the delegate in an autorelease pool and queues Destroyed; Gouri emits it synchronously.
-1733	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidResize:]	246f55595582	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidResize:	tao also reports a move, and stays silent while it probes the zoom state.
-1745	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidMove:]	5eafac2480b1	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidMove:	tao drops a move to the same position; Gouri reports it.
-1752	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidChangeBackingProperties:]	9c00657cc0f0	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidChangeBackingProperties:	In tao the handler can change the new inner size.
-1759	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidBecomeKey:]	24266b4667fc	covered	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidBecomeKey:	
-1768	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidResignKey:]	5bcfc50d853f	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidResignKey:	tao also clears the keyboard modifiers; Gouri has no modifier state.
-1793	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowWillEnterFullScreen:]	67daa92f5c0c	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowWillEnterFullScreen:	tao records the maximized state and the monitor.
-1821	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowWillExitFullScreen:]	388789f8fe6c	covered	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowWillExitFullScreen:	
-1830	macos	selector	<WindowDelegate as NSWindowDelegate>::[window:willUseFullScreenPresentationOptions:]	1578120b1bdc	missing	read			Hides the menu bar and Dock for exclusive fullscreen, which Gouri does not have.
-1856	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidEnterFullScreen:]	2e37a18d3a34	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidEnterFullScreen:,pkg/runtime/darwin/window.go#Window.fullscreenSettledOnMain	Pending target handling is the same; tao also restores the maximized state after leaving.
-1873	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidExitFullScreen:]	509abcca221f	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidEnterFullScreen:,pkg/runtime/darwin/window.go#Window.fullscreenSettledOnMain	Pending target handling is the same; tao also restores the maximized state after leaving.
-1910	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidFailToEnterFullScreen:]	08d15b3cbc95	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidFailToEnterFullScreen:	tao retries after half a second when the first fullscreen at creation fails; Gouri gives up.
-1930	macos	impl	<WindowDelegate as NSDraggingDestination>	f7b49f204f15	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
-1933	macos	selector	<WindowDelegate as NSDraggingDestination>::[draggingEntered:]	1a1c2a409d94	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
-1946	macos	selector	<WindowDelegate as NSDraggingDestination>::[prepareForDragOperation:]	6ccbe880edc0	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
-1954	macos	selector	<WindowDelegate as NSDraggingDestination>::[performDragOperation:]	d6ac0e257a68	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
-1967	macos	selector	<WindowDelegate as NSDraggingDestination>::[concludeDragOperation:]	cd31e3799348	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
-1974	macos	selector	<WindowDelegate as NSDraggingDestination>::[draggingExited:]	df9c3a56b6a3	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
-1983	macos	selector	WindowDelegate::[markIsCheckingZoomedIn]	5c3e11999a06	missing	read			Suppresses resize events while the zoom state is probed; Gouri has no probe.
-1989	macos	selector	WindowDelegate::[clearIsCheckingZoomedIn]	74be24e00763	missing	read			Suppresses resize events while the zoom state is probed; Gouri has no probe.
-1996	macos	selector	WindowDelegate::[effectiveAppearanceDidChange:]	8ae5bbbe31fe	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@viewDidChangeEffectiveAppearance,pkg/runtime/darwin/window.go#Window.noteEffectiveAppearanceOnMain	tao observes the system theme notification; Gouri watches the web view's effective appearance, which also fires for a theme set by the app.
-2002	macos	selector	WindowDelegate::[effectiveAppearanceDidChangedOnMainThread:]	be6baa380363	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@viewDidChangeEffectiveAppearance,pkg/runtime/darwin/window.go#Window.noteEffectiveAppearanceOnMain	tao observes the system theme notification; Gouri watches the web view's effective appearance, which also fires for a theme set by the app.
-2014	macos	fn	set_min_inner_size	402f71baf33e	divergent	read		pkg/runtime/darwin/window.go#Window.SetMinSize	tao grows a window that is now too small; Gouri only stores the limit.
-2038	macos	fn	set_max_inner_size	b66ee7148a0d	missing	read			No maximum size or combined constraints on macOS.
+1682	macos	fn	collect_paths	402dac5440b2	divergent	read		pkg/runtime/darwin/dragdrop.go#extractPasteboardFilePaths	A pasteboard with only file URLs gives no paths upstream; Gouri reads them.
+1711	macos	impl	<WindowDelegate as NSObjectProtocol>	2a3620fb346a	not-applicable	read			Accessor or impl header; its methods are listed separately.
+1713	macos	impl	<WindowDelegate as NSWindowDelegate>	2187a205dc66	not-applicable	read			Accessor or impl header; its methods are listed separately.
+1715	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowShouldClose:]	26f17e319eff	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowShouldClose:	tao always answers no and closes later from the loop; Gouri runs the handler inside the callback and returns its answer.
+1723	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowWillClose:]	c61a863a55ee	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowWillClose:	tao detaches the delegate in an autorelease pool and queues Destroyed; Gouri emits it synchronously.
+1733	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidResize:]	5baf85f5dcca	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidResize:	tao also reports a move, and stays silent while it probes the zoom state.
+1745	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidMove:]	0e99222e2f05	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidMove:	tao drops a move to the same position; Gouri reports it.
+1752	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidChangeBackingProperties:]	2fd37b92f989	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidChangeBackingProperties:	In tao the handler can change the new inner size.
+1759	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidBecomeKey:]	68f529c24595	covered	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidBecomeKey:	
+1768	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidResignKey:]	5d0d261acda3	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidResignKey:	tao also clears the keyboard modifiers; Gouri has no modifier state.
+1793	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowWillEnterFullScreen:]	ecc23dcf23a5	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowWillEnterFullScreen:	tao records the maximized state and the monitor.
+1821	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowWillExitFullScreen:]	b015eb6d802c	covered	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowWillExitFullScreen:	
+1830	macos	selector	<WindowDelegate as NSWindowDelegate>::[window:willUseFullScreenPresentationOptions:]	af27de787e3b	missing	read			Hides the menu bar and Dock for exclusive fullscreen, which Gouri does not have.
+1856	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidEnterFullScreen:]	f1a2da534fa5	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidEnterFullScreen:,pkg/runtime/darwin/window.go#Window.fullscreenSettledOnMain	Pending target handling is the same; tao also restores the maximized state after leaving.
+1873	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidExitFullScreen:]	b310cd1cfd4a	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidEnterFullScreen:,pkg/runtime/darwin/window.go#Window.fullscreenSettledOnMain	Pending target handling is the same; tao also restores the maximized state after leaving.
+1910	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidFailToEnterFullScreen:]	ea33b7da2ee8	divergent	read		pkg/runtime/darwin/window.go#ensureWindowDelegateClass@windowDidFailToEnterFullScreen:	tao retries after half a second when the first fullscreen at creation fails; Gouri gives up.
+1930	macos	impl	<WindowDelegate as NSDraggingDestination>	87bce9a674eb	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
+1933	macos	selector	<WindowDelegate as NSDraggingDestination>::[draggingEntered:]	9444cd31d7ce	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
+1946	macos	selector	<WindowDelegate as NSDraggingDestination>::[prepareForDragOperation:]	6112de9d0c39	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
+1954	macos	selector	<WindowDelegate as NSDraggingDestination>::[performDragOperation:]	12e630ebdf5e	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
+1967	macos	selector	<WindowDelegate as NSDraggingDestination>::[concludeDragOperation:]	c9965bff67af	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
+1974	macos	selector	<WindowDelegate as NSDraggingDestination>::[draggingExited:]	85bdc3c96fc9	missing	read			Drops are handled by the web view only; a drop on window area it does not cover is ignored.
+1983	macos	selector	WindowDelegate::[markIsCheckingZoomedIn]	d4d3e7865a60	missing	read			Suppresses resize events while the zoom state is probed; Gouri has no probe.
+1989	macos	selector	WindowDelegate::[clearIsCheckingZoomedIn]	810f66fd1f3b	missing	read			Suppresses resize events while the zoom state is probed; Gouri has no probe.
+1996	macos	selector	WindowDelegate::[effectiveAppearanceDidChange:]	87e2cdaac23c	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@viewDidChangeEffectiveAppearance,pkg/runtime/darwin/window.go#Window.noteEffectiveAppearanceOnMain	tao observes the system theme notification; Gouri watches the web view's effective appearance, which also fires for a theme set by the app.
+2002	macos	selector	WindowDelegate::[effectiveAppearanceDidChangedOnMainThread:]	99632cbcc8d6	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@viewDidChangeEffectiveAppearance,pkg/runtime/darwin/window.go#Window.noteEffectiveAppearanceOnMain	tao observes the system theme notification; Gouri watches the web view's effective appearance, which also fires for a theme set by the app.
+2014	macos	fn	set_min_inner_size	92dd19c1027a	divergent	read		pkg/runtime/darwin/window.go#Window.SetMinSize	tao grows a window that is now too small; Gouri only stores the limit.
+2038	macos	fn	set_max_inner_size	cb8494d5fb03	missing	read			No maximum size or combined constraints on macOS.

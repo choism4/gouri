@@ -1,6 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-11	linux	fn	into_ksni_menu	274acf51f77d	unreviewed				
+11	linux	fn	into_ksni_menu	9024408e0be8	unreviewed				
 17	linux	fn	into_ksni_item	d9c833282357	unreviewed				
+21	linux	handler	into_ksni_item::Some	9ad3f4d3d6d8	unreviewed				
+25	linux	handler	into_ksni_item::Box::new	aa25fa768973	unreviewed				
+33	linux	handler	into_ksni_item::Some#2	fc4060595a8e	unreviewed				
+38	linux	handler	into_ksni_item::Box::new#2	aa25fa768973	unreviewed				
+64	linux	handler	into_ksni_item::Some#3	ccd04440c72e	unreviewed				
+70	linux	handler	into_ksni_item::Box::new#3	aa25fa768973	unreviewed				
 88	linux	fn	to_ksni_mnemonic	c049774362ff	unreviewed				
 105	linux	fn	icon_fields	fdf1d5737293	unreviewed				
 120	linux	fn	encode_png	d2460eaabd8b	unreviewed				

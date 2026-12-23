@@ -1,20 +1,20 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-31	linux	impl	<XConnection as Send>	f3477ee4f54c	unreviewed				
-32	linux	impl	<XConnection as Sync>	b072cf6cdc30	unreviewed				
-38	linux	method	XConnection::new	840df99af227	unreviewed				
-80	linux	method	XConnection::check_errors	c9693a9f0d8b	unreviewed				
-91	linux	method	XConnection::ignore_error	aee5ffa496a7	unreviewed				
+31	linux	impl	<XConnection as Send>	83fb23181185	unreviewed				
+32	linux	impl	<XConnection as Sync>	8ee2b52fd91e	unreviewed				
+38	linux	method	XConnection::new	642374f7d18a	unreviewed				
+80	linux	method	XConnection::check_errors	8e9753d59b5d	unreviewed				
+91	linux	method	XConnection::ignore_error	d6df81ffcfd9	unreviewed				
 96	linux	impl	<XConnection as fmt::Debug>	94adec2679ef	unreviewed				
 97	linux	method	<XConnection as fmt::Debug>::fmt	4efa581d648d	unreviewed				
 102	linux	impl	<XConnection as Drop>	75241a213a4a	unreviewed				
-104	linux	method	<XConnection as Drop>::drop	480250710a8f	unreviewed				
+104	linux	method	<XConnection as Drop>::drop	3bcb8add2f34	unreviewed				
 118	linux	impl	<XError as Error>	146aee2ffec2	unreviewed				
 120	linux	impl	<XError as fmt::Display>	3be7cf2be19f	unreviewed				
 121	linux	method	<XError as fmt::Display>::fmt	b17198c2f0e1	unreviewed				
 139	linux	impl	<XNotSupported as From<ffi::OpenError>>	d13d119ccadf	unreviewed				
-141	linux	method	<XNotSupported as From<ffi::OpenError>>::from	b899382a6708	unreviewed				
+141	linux	method	<XNotSupported as From<ffi::OpenError>>::from	19e7622e16ff	unreviewed				
 147	linux	method	XNotSupported::description	37de697721af	unreviewed				
 155	linux	impl	<XNotSupported as Error>	2e7bff7c72c6	unreviewed				
-157	linux	method	<XNotSupported as Error>::source	844e05b5f189	unreviewed				
+157	linux	method	<XNotSupported as Error>::source	5d7d945e03cf	unreviewed				
 165	linux	impl	<XNotSupported as fmt::Display>	774208eea137	unreviewed				
 166	linux	method	<XNotSupported as fmt::Display>::fmt	c18f7706977e	unreviewed				

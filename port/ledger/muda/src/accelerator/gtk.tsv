@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-11	linux	method	MenuAccelerator::to_gtk	0498b4373446	unreviewed				
-20	linux	method	Accelerator::to_gtk	e6a17be6635b	unreviewed				
-28	linux	method	KeyAccelerator::to_gtk	8806132d0c1e	unreviewed				
+11	linux	method	MenuAccelerator::to_gtk	3aaa083fa1f7	unreviewed				
+20	linux	method	Accelerator::to_gtk	cc194b4fb7d3	unreviewed				
+28	linux	method	KeyAccelerator::to_gtk	88ec71d0db6c	unreviewed				
 35	linux	fn	modifiers_to_gdk_modifier_type	1783f44cd49f	unreviewed				
 68	linux	fn	code_to_gdk_key	5963cb4e0efd	unreviewed				
 72	linux	fn	key_to_gdk_key	2a6d3e5a837e	unreviewed				

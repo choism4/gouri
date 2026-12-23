@@ -1,13 +1,13 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 23	macos,windows,linux,ios,android	impl	<IconMenuItemBuilder as Default>	a296e5a50f7b	unreviewed				
 24	macos,windows,linux,ios,android	method	<IconMenuItemBuilder as Default>::default	52e8ef372196	unreviewed				
-38	macos,windows,linux,ios,android	method	IconMenuItemBuilder::new	540f1a311007	unreviewed				
-43	macos,windows,linux,ios,android	method	IconMenuItemBuilder::id	117d0c248828	unreviewed				
-51	macos,windows,linux,ios,android	method	IconMenuItemBuilder::text	76c2cd5b5035	unreviewed				
-57	macos,windows,linux,ios,android	method	IconMenuItemBuilder::enabled	2a308fecc931	unreviewed				
-63	macos,windows,linux,ios,android	method	IconMenuItemBuilder::icon	30d3ea99820f	unreviewed				
-87	macos,windows,linux,ios,android	method	IconMenuItemBuilder::native_icon	bc1f82f8bbef	unreviewed				
-96	macos,windows,linux,ios,android	method	IconMenuItemBuilder::accelerator	3af4650f1790	unreviewed				
-112	macos,windows,linux,ios,android	method	IconMenuItemBuilder::key_accelerator	469c1a4be59a	unreviewed				
-131	macos,windows,linux,ios,android	method	IconMenuItemBuilder::styled_text	8f08be16ed60	unreviewed				
-145	macos,windows,linux,ios,android	method	IconMenuItemBuilder::build	e8b94f12805b	unreviewed				
+38	macos,windows,linux,ios,android	method	IconMenuItemBuilder::new	7fd71778d9d2	unreviewed				
+43	macos,windows,linux,ios,android	method	IconMenuItemBuilder::id	6362eab16d17	unreviewed				
+51	macos,windows,linux,ios,android	method	IconMenuItemBuilder::text	375b9d5cafeb	unreviewed				
+57	macos,windows,linux,ios,android	method	IconMenuItemBuilder::enabled	97b882dbd8f4	unreviewed				
+63	macos,windows,linux,ios,android	method	IconMenuItemBuilder::icon	84eefff1bba4	unreviewed				
+87	macos,windows,linux,ios,android	method	IconMenuItemBuilder::native_icon	e7360bf3a209	unreviewed				
+96	macos,windows,linux,ios,android	method	IconMenuItemBuilder::accelerator	b2ce4a57718e	unreviewed				
+112	macos,windows,linux,ios,android	method	IconMenuItemBuilder::key_accelerator	2c89a891269a	unreviewed				
+131	macos,windows,linux,ios,android	method	IconMenuItemBuilder::styled_text	1ca6ea272360	unreviewed				
+145	macos,windows,linux,ios,android	method	IconMenuItemBuilder::build	3d7d1290d154	unreviewed				

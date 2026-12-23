@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-23	windows	method	MenuAccelerator::to_accel	fd05919518a2	unreviewed				
-32	windows	method	Accelerator::to_accel	8c5ca19b4450	unreviewed				
-39	windows	method	KeyAccelerator::to_accel	0f836c55da80	unreviewed				
+23	windows	method	MenuAccelerator::to_accel	82e65ad56db7	unreviewed				
+32	windows	method	Accelerator::to_accel	f7fd75d4cf6f	unreviewed				
+39	windows	method	KeyAccelerator::to_accel	8aeeaeee52be	unreviewed				
 45	windows	fn	accelerator_to_accel	8b3e96502a0d	unreviewed				
 92	windows	fn	code_to_vk	5b7f9522466e	unreviewed				
 250	windows	fn	key_to_vk	e4e93acef76c	unreviewed				

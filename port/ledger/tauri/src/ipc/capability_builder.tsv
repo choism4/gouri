@@ -2,16 +2,16 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 17	macos,windows,linux,ios,android	trait-fn	trait RuntimeCapability::build	c11107b3688f	unreviewed				
 20	macos,windows,linux,ios,android	impl	<T as RuntimeCapability>	6414df93a6f3	unreviewed				
 21	macos,windows,linux,ios,android	method	<T as RuntimeCapability>::build	3de0ef9efa9b	unreviewed				
-31	macos,windows,linux,ios,android	method	CapabilityBuilder::new	1bdf02a7aa53	unreviewed				
-45	macos,windows,linux,ios,android	method	CapabilityBuilder::remote	d7a740474ee1	unreviewed				
-56	macos,windows,linux,ios,android	method	CapabilityBuilder::local	cd2cb0cc8d63	unreviewed				
-62	macos,windows,linux,ios,android	method	CapabilityBuilder::window	b8effd516006	unreviewed				
-68	macos,windows,linux,ios,android	method	CapabilityBuilder::windows	9b653e17fca8	unreviewed				
-74	macos,windows,linux,ios,android	method	CapabilityBuilder::webview	e4bc33a13713	unreviewed				
-80	macos,windows,linux,ios,android	method	CapabilityBuilder::webviews	2162b7d6efdf	unreviewed				
-89	macos,windows,linux,ios,android	method	CapabilityBuilder::permission	a36430af96cb	unreviewed				
-101	macos,windows,linux,ios,android	method	CapabilityBuilder::permission_scoped	53b43a8f4601	unreviewed				
-144	macos,windows,linux,ios,android	method	CapabilityBuilder::platform	657d9e772ad9	unreviewed				
-156	macos,windows,linux,ios,android	method	CapabilityBuilder::platforms	95238cb119cc	unreviewed				
+31	macos,windows,linux,ios,android	method	CapabilityBuilder::new	1a44c32de92c	unreviewed				
+45	macos,windows,linux,ios,android	method	CapabilityBuilder::remote	4b27f868cb6d	unreviewed				
+56	macos,windows,linux,ios,android	method	CapabilityBuilder::local	352fb61a5f14	unreviewed				
+62	macos,windows,linux,ios,android	method	CapabilityBuilder::window	fdc3723e621d	unreviewed				
+68	macos,windows,linux,ios,android	method	CapabilityBuilder::windows	99098419fc19	unreviewed				
+74	macos,windows,linux,ios,android	method	CapabilityBuilder::webview	ea3ff059d9ec	unreviewed				
+80	macos,windows,linux,ios,android	method	CapabilityBuilder::webviews	ba4484c20921	unreviewed				
+89	macos,windows,linux,ios,android	method	CapabilityBuilder::permission	1db7c331f817	unreviewed				
+101	macos,windows,linux,ios,android	method	CapabilityBuilder::permission_scoped	303f1759b75f	unreviewed				
+144	macos,windows,linux,ios,android	method	CapabilityBuilder::platform	f2ce0d7c355b	unreviewed				
+156	macos,windows,linux,ios,android	method	CapabilityBuilder::platforms	acf9c086b708	unreviewed				
 166	macos,windows,linux,ios,android	impl	<CapabilityBuilder as RuntimeCapability>	44bd4cc44636	unreviewed				
 167	macos,windows,linux,ios,android	method	<CapabilityBuilder as RuntimeCapability>::build	a51cd16f78da	unreviewed				

@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-6	macos	fn	other_mouse_down	fe3328608cae	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
-30	macos	fn	other_mouse_up	bfd48baff547	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
-55	macos	fn	create_js_mouse_event	39fed0fd19d6	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
+6	macos	fn	other_mouse_down	9167e3d24e5b	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
+30	macos	fn	other_mouse_up	0201ca3ea3c7	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
+55	macos	fn	create_js_mouse_event	a67eecd478b2	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.

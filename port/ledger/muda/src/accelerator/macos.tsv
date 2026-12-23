@@ -1,10 +1,10 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-12	macos	method	MenuAccelerator::key_equivalent	cdd3a6b58338	unreviewed				
-20	macos	method	MenuAccelerator::modifier_mask	f3cd34dfea79	unreviewed				
-29	macos	method	Accelerator::key_equivalent	683a11cad4af	unreviewed				
-33	macos	method	Accelerator::modifier_mask	4ffc233a9c2d	unreviewed				
-43	macos	method	KeyAccelerator::key_equivalent	592a98eafccb	unreviewed				
-47	macos	method	KeyAccelerator::modifier_mask	b85928691e35	unreviewed				
+12	macos	method	MenuAccelerator::key_equivalent	292cd4396ac7	unreviewed				
+20	macos	method	MenuAccelerator::modifier_mask	8794396a2dbe	unreviewed				
+29	macos	method	Accelerator::key_equivalent	6634a7ed68b9	unreviewed				
+33	macos	method	Accelerator::modifier_mask	ce2729f70353	unreviewed				
+43	macos	method	KeyAccelerator::key_equivalent	3ec9cb13f2cd	unreviewed				
+47	macos	method	KeyAccelerator::modifier_mask	2d79037c1711	unreviewed				
 52	macos	fn	modifiers_to_mask	3570e99f93db	unreviewed				
 70	macos	fn	code_key_equivalent	628bb42201e9	unreviewed				
 193	macos	fn	key_key_equivalent	72dd310b5eaa	unreviewed				

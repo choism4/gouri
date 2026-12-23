@@ -1,31 +1,31 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-49	windows,linux	fn	hit_test	5ea62eb1b9b9	divergent	read:windows		pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Opposite edges: where the borders overlap (width 10, border 8, x 5) both bits are set upstream, which gives NoWhere; Gouri takes the left or top edge. Points outside the window hit an edge upstream and nothing in Gouri.
-92	windows	method	windows::HitTestResult::to_win32	15fe0f0fcf03	divergent	read		pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Returns the Win32 code directly and never HTTRANSPARENT.
-117	windows	fn	windows::attach_resize_handler	5b761b4b763a	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-198	windows	fn	windows::subclass_parent	802d244de588	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-208	windows	branch	windows::subclass_parent::on WM_SIZE	5f7d59f6d69b	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-247	windows	branch	windows::subclass_parent::on WM_UPDATE_UNDECORATED_SHADOWS	e5ac5204a236	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-253	windows	branch	windows::subclass_parent::on WM_NCDESTROY	847364c44015	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-265	windows	fn	windows::drag_resize_window_proc	f10dab9fdf27	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-273	windows	branch	windows::drag_resize_window_proc::on WM_CREATE	e80683c1543a	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-280	windows	branch	windows::drag_resize_window_proc::on WM_NCHITTEST	4c6a36c7cc93	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-333	windows	branch	windows::drag_resize_window_proc::on WM_NCLBUTTONDOWN	ae9d9ed9a7d5	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-394	windows	branch	windows::drag_resize_window_proc::on WM_UPDATE_UNDECORATED_SHADOWS	2b756d7d61d1	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-400	windows	branch	windows::drag_resize_window_proc::on WM_NCDESTROY	5a5417d5bd95	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-413	windows	fn	windows::detach_resize_handler	c3ad436ac291	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-423	windows	fn	windows::set_drag_hwnd_rgn	4235ebeaceda	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-455	windows	fn	windows::update_drag_hwnd_rgn_for_undecorated	d95987ec8a41	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
-490	windows	fn	windows::is_maximized	8a40c208ccd8	covered	read		pkg/runtime/windows/window_windows.go#Window.IsMaximized	
-502	windows	fn	windows::GET_X_LPARAM	3640e3124f25	covered	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_NCHITTEST	
-509	windows	fn	windows::GET_Y_LPARAM	9507cb531e62	covered	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_NCHITTEST	
-557	windows	test	windows::tests::shadow_resize_hit_test_respects_the_window_region	3bffb5813112	missing	read			Tests the resize child window, which does not exist.
-595	windows	test	windows::tests::shadowless_resize_hit_test_keeps_edges_and_client_area	0b8da83c6125	missing	read			Tests the resize child window, which does not exist.
-632	linux	method	gtk::HitTestResult::to_gtk_edge	265d242aa08f	unreviewed				
-646	linux	method	gtk::HitTestResult::to_cursor	af969047f42a	unreviewed				
-665	linux	fn	gtk::resizable_window	b0894d3d94e6	unreviewed				
-671	linux	fn	gtk::hit_test_window	9a0c92b63e25	unreviewed				
-685	linux	fn	gtk::hit_test_window_root	553a9b6bf1c5	unreviewed				
-690	linux	fn	gtk::attach_resize_handler	6d169e2cd6d5	unreviewed				
-703	linux	signal	gtk::attach_resize_handler::connect_motion_notify_event	f6fe562f8694	unreviewed				
-725	linux	signal	gtk::attach_resize_handler::connect_button_press_event	ffd232c8745a	unreviewed				
-746	linux	signal	gtk::attach_resize_handler::connect_touch_event	82871560cf68	unreviewed				
+49	windows,linux	fn	hit_test	327a7c657098	divergent	read:windows		pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Opposite edges: where the borders overlap (width 10, border 8, x 5) both bits are set upstream, which gives NoWhere; Gouri takes the left or top edge. Points outside the window hit an edge upstream and nothing in Gouri.
+92	windows	method	windows::HitTestResult::to_win32	07683bb82eab	divergent	read		pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Returns the Win32 code directly and never HTTRANSPARENT.
+117	windows	fn	windows::attach_resize_handler	ecf006796ce4	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+198	windows	fn	windows::subclass_parent	7effa813535c	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+208	windows	branch	windows::subclass_parent::on WM_SIZE	72787955908b	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+247	windows	branch	windows::subclass_parent::on WM_UPDATE_UNDECORATED_SHADOWS	691af9c0630d	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+253	windows	branch	windows::subclass_parent::on WM_NCDESTROY	dd2cd92bf533	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+265	windows	fn	windows::drag_resize_window_proc	6ecb96d190df	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+273	windows	branch	windows::drag_resize_window_proc::on WM_CREATE	9ffbe9ef07bf	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+280	windows	branch	windows::drag_resize_window_proc::on WM_NCHITTEST	c0c65313984e	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+333	windows	branch	windows::drag_resize_window_proc::on WM_NCLBUTTONDOWN	f371a1ffe8e4	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+394	windows	branch	windows::drag_resize_window_proc::on WM_UPDATE_UNDECORATED_SHADOWS	82a8e7c839b2	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+400	windows	branch	windows::drag_resize_window_proc::on WM_NCDESTROY	f59c15f26229	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+413	windows	fn	windows::detach_resize_handler	2e8461b02db6	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+423	windows	fn	windows::set_drag_hwnd_rgn	11a4375b8030	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+455	windows	fn	windows::update_drag_hwnd_rgn_for_undecorated	3ed65b35e05c	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
+490	windows	fn	windows::is_maximized	a37ca0d9a3e2	covered	read		pkg/runtime/windows/window_windows.go#Window.IsMaximized	
+502	windows	fn	windows::GET_X_LPARAM	f723bf8053df	covered	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_NCHITTEST	
+509	windows	fn	windows::GET_Y_LPARAM	e1cdb30049da	covered	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_NCHITTEST	
+557	windows	test	windows::tests::shadow_resize_hit_test_respects_the_window_region	13593b46ce18	missing	read			Tests the resize child window, which does not exist.
+595	windows	test	windows::tests::shadowless_resize_hit_test_keeps_edges_and_client_area	3d71127976ad	missing	read			Tests the resize child window, which does not exist.
+632	linux	method	gtk::HitTestResult::to_gtk_edge	8303c1546459	unreviewed				
+646	linux	method	gtk::HitTestResult::to_cursor	8b64a0318fc2	unreviewed				
+665	linux	fn	gtk::resizable_window	183fb6c6ba38	unreviewed				
+671	linux	fn	gtk::hit_test_window	d08c39171880	unreviewed				
+685	linux	fn	gtk::hit_test_window_root	061e3a031cb2	unreviewed				
+690	linux	fn	gtk::attach_resize_handler	ac19824b0feb	unreviewed				
+703	linux	signal	gtk::attach_resize_handler::connect_motion_notify_event	18d27bf19702	unreviewed				
+725	linux	signal	gtk::attach_resize_handler::connect_button_press_event	f6340db9eb78	unreviewed				
+746	linux	signal	gtk::attach_resize_handler::connect_touch_event	eb69d230bc78	unreviewed				

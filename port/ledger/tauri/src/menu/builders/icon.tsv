@@ -1,9 +1,9 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-26	macos,windows,linux	method	IconMenuItemBuilder::new	791795471e4f	unreviewed				
-41	macos,windows,linux	method	IconMenuItemBuilder::with_id	f85acf023f5e	unreviewed				
-53	macos,windows,linux	method	IconMenuItemBuilder::id	caa0e62bb5cf	unreviewed				
-59	macos,windows,linux	method	IconMenuItemBuilder::enabled	2a308fecc931	unreviewed				
-65	macos,windows,linux	method	IconMenuItemBuilder::accelerator	7975216b56d8	unreviewed				
-74	macos,windows,linux	method	IconMenuItemBuilder::icon	4a9f259fbd7f	unreviewed				
-84	macos,windows,linux	method	IconMenuItemBuilder::native_icon	280b0c0dc985	unreviewed				
-91	macos,windows,linux	method	IconMenuItemBuilder::build	c202f04c5344	unreviewed				
+26	macos,windows,linux	method	IconMenuItemBuilder::new	8cd0bb3601a8	unreviewed				
+41	macos,windows,linux	method	IconMenuItemBuilder::with_id	d36129f3516d	unreviewed				
+53	macos,windows,linux	method	IconMenuItemBuilder::id	8f46c4d2f97b	unreviewed				
+59	macos,windows,linux	method	IconMenuItemBuilder::enabled	97b882dbd8f4	unreviewed				
+65	macos,windows,linux	method	IconMenuItemBuilder::accelerator	26afd8b0d887	unreviewed				
+74	macos,windows,linux	method	IconMenuItemBuilder::icon	3bf4830096ac	unreviewed				
+84	macos,windows,linux	method	IconMenuItemBuilder::native_icon	d65f272ea6ba	unreviewed				
+91	macos,windows,linux	method	IconMenuItemBuilder::build	e5ef2b236254	unreviewed				

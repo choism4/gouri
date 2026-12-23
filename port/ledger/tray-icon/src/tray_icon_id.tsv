@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-12	macos,windows,linux,ios,android	method	TrayIconId::new	1e2f9f2476f3	unreviewed				
-17	macos,windows,linux,ios,android	method	TrayIconId::new_unique	041effd1c1ac	unreviewed				
+12	macos,windows,linux,ios,android	method	TrayIconId::new	40fdc8a22708	unreviewed				
+17	macos,windows,linux,ios,android	method	TrayIconId::new_unique	bd2599e5aed0	unreviewed				
 22	macos,windows,linux,ios,android	impl	<TrayIconId as AsRef<str>>	17474b335c30	unreviewed				
 23	macos,windows,linux,ios,android	method	<TrayIconId as AsRef<str>>::as_ref	f34011b46d4c	unreviewed				
 28	macos,windows,linux,ios,android	impl	<TrayIconId as From<T>>	deaa547cf466	unreviewed				
@@ -19,4 +19,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 67	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&String>>::eq	f048ce30481a	unreviewed				
 72	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<&TrayIconId>>	eedba2b5f59c	unreviewed				
 73	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&TrayIconId>>::eq	aac28ba4fdb0	unreviewed				
-83	macos,windows,linux,ios,android	test	test::is_eq	a72742f23111	unreviewed				
+83	macos,windows,linux,ios,android	test	test::is_eq	c22e4efaec72	unreviewed				

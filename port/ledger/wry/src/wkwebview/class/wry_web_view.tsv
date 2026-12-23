@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-45	macos,ios	selector	WryWebView::[performKeyEquivalent:]	319943d786fe	missing	read			Only changes behavior for child web views, which Gouri does not have.
-60	macos	selector	WryWebView::[acceptsFirstMouse:]	29a389ce5dcd	covered	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@acceptsFirstMouse:	
-66	ios	selector	WryWebView::[inputAccessoryView]	ce340279744f	not-applicable	read			iOS only.
-74	macos,ios	impl	<WryWebView as NSObjectProtocol>	7de0b39ee682	not-applicable	read			Impl header.
-78	macos	impl	<WryWebView as NSDraggingDestination>	506e40ef38f2	not-applicable	read			Impl header.
-80	macos	selector	<WryWebView as NSDraggingDestination>::[draggingEntered:]	c1fab19334ec	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
-88	macos	selector	<WryWebView as NSDraggingDestination>::[draggingUpdated:]	a29119347b4d	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
-96	macos	selector	<WryWebView as NSDraggingDestination>::[performDragOperation:]	5e0bec89b1ae	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
-104	macos	selector	<WryWebView as NSDraggingDestination>::[draggingExited:]	48440278bc19	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
-113	macos	selector	WryWebView::[otherMouseDown:]	b0170f5c13c7	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
-118	macos	selector	WryWebView::[otherMouseUp:]	541531183843	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
-126	macos,ios	method	WryWebView::add_custom_task_key	b412222a047a	covered	read		pkg/runtime/darwin/scheme.go#registerSchemeTask,pkg/runtime/darwin/scheme.go#lookupSchemeTask	
-136	macos,ios	method	WryWebView::remove_custom_task_key	fa1fc1849bcc	covered	read		pkg/runtime/darwin/scheme.go#darwinSchemeTask.releaseFromRegistry	
-144	macos,ios	method	WryWebView::get_custom_task_uuid	9ecb517d7e05	covered	read		pkg/runtime/darwin/scheme.go#registerSchemeTask,pkg/runtime/darwin/scheme.go#lookupSchemeTask	
+45	macos,ios	selector	WryWebView::[performKeyEquivalent:]	a822c6644be8	missing	read			Only changes behavior for child web views, which Gouri does not have.
+60	macos	selector	WryWebView::[acceptsFirstMouse:]	f07f41310ac6	covered	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@acceptsFirstMouse:	
+66	ios	selector	WryWebView::[inputAccessoryView]	17bb956a4c62	not-applicable	read			iOS only.
+74	macos,ios	impl	<WryWebView as NSObjectProtocol>	b0fc293f47bd	not-applicable	read			Impl header.
+78	macos	impl	<WryWebView as NSDraggingDestination>	8022fb127275	not-applicable	read			Impl header.
+80	macos	selector	<WryWebView as NSDraggingDestination>::[draggingEntered:]	0e629dbb6f91	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
+88	macos	selector	<WryWebView as NSDraggingDestination>::[draggingUpdated:]	af4d3e868a44	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
+96	macos	selector	<WryWebView as NSDraggingDestination>::[performDragOperation:]	a7622692c889	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
+104	macos	selector	<WryWebView as NSDraggingDestination>::[draggingExited:]	008f05fec837	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass	See drag_drop: file drags only.
+113	macos	selector	WryWebView::[otherMouseDown:]	b06d254e4096	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
+118	macos	selector	WryWebView::[otherMouseUp:]	ed9df264bf7b	missing	read			Back and forward mouse buttons do not reach the page and do not navigate.
+126	macos,ios	method	WryWebView::add_custom_task_key	c59690f4295c	covered	read		pkg/runtime/darwin/scheme.go#registerSchemeTask,pkg/runtime/darwin/scheme.go#lookupSchemeTask	
+136	macos,ios	method	WryWebView::remove_custom_task_key	98de783035d6	covered	read		pkg/runtime/darwin/scheme.go#darwinSchemeTask.releaseFromRegistry	
+144	macos,ios	method	WryWebView::get_custom_task_uuid	2ad252fb00a3	covered	read		pkg/runtime/darwin/scheme.go#registerSchemeTask,pkg/runtime/darwin/scheme.go#lookupSchemeTask	

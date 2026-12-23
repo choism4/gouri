@@ -1,23 +1,29 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 93	macos,windows,linux,ios,android	impl	<WebviewManager as fmt::Debug>	a2096c0d81db	unreviewed				
 94	macos,windows,linux,ios,android	method	<WebviewManager as fmt::Debug>::fmt	b439458ca0c5	unreviewed				
-106	macos,windows,linux,ios,android	method	WebviewManager::register_uri_scheme_protocol	8e24d4276591	unreviewed				
-120	macos,windows,linux,ios,android	method	WebviewManager::webviews_lock	868693a52bbf	unreviewed				
+106	macos,windows,linux,ios,android	method	WebviewManager::register_uri_scheme_protocol	a664ac60b1a9	unreviewed				
+120	macos,windows,linux,ios,android	method	WebviewManager::webviews_lock	9e50e6841c98	unreviewed				
 124	macos,windows,linux,ios,android	method	WebviewManager::prepare_pending_webview	09f81ea40428	unreviewed				
 161	macos,windows,linux,ios,android	fn	WebviewManager::prepare_pending_webview::main_frame_script	ca40e52e77f5	unreviewed				
 237	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol	18620eefb629	unreviewed				
 275	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#2	fca5cc9b60d4	unreviewed				
 283	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#3	2ab02b96d865	unreviewed				
-369	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#4	d522c5aa677a	unreviewed				
+294	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::Box::new	050cb1f7bd9c	unreviewed				
+320	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::Box::new#2	960ffab8caf4	unreviewed				
+349	macos,ios	handler	WebviewManager::prepare_pending_webview::Box::new#3	1a83026b201f	unreviewed				
+369	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#4	d207ea5ec2c6	unreviewed				
 390	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#5	95282e09fb53	unreviewed				
 398	macos,windows,linux,ios,android	method	WebviewManager::initialization_script	9cc8f4aabe9a	unreviewed				
-455	macos,windows,linux,ios,android	method	WebviewManager::prepare_webview	2ff57112faac	unreviewed				
-529	android	handler	WebviewManager::prepare_webview::on_webview_created	16e7b08ba395	unreviewed				
-634	macos,windows,linux,ios,android	method	WebviewManager::attach_webview	227fb9688946	unreviewed				
+455	macos,windows,linux,ios,android	method	WebviewManager::prepare_webview	c27c4533eeaa	unreviewed				
+529	android	handler	WebviewManager::prepare_webview::on_webview_created	b90e4438ecd2	unreviewed				
+604	macos,windows,linux,ios,android	handler	WebviewManager::prepare_webview::Some	b7317de3a72b	unreviewed				
+634	macos,windows,linux,ios,android	method	WebviewManager::attach_webview	0d6582bd85e6	unreviewed				
 644	macos,windows,linux,ios,android	handler	WebviewManager::attach_webview::on_webview_event	14d75fd7cc6a	unreviewed				
-691	macos,windows,linux,ios,android	method	WebviewManager::eval_script_all	1a4c779dead7	unreviewed				
-699	macos,windows,linux,ios,android	method	WebviewManager::labels	487d85edf554	unreviewed				
-703	macos,windows,linux,ios,android	method	WebviewManager::invoke_key	ba8eb9eac599	unreviewed				
+662	macos,windows,linux,ios,android	handler	WebviewManager::attach_webview::run_on_main_thread	9730061fe788	unreviewed				
+673	ios	handler	WebviewManager::attach_webview::with_webview	890ade40abfd	unreviewed				
+691	macos,windows,linux,ios,android	method	WebviewManager::eval_script_all	c201af8647f2	unreviewed				
+699	macos,windows,linux,ios,android	method	WebviewManager::labels	17b40b6e9e67	unreviewed				
+703	macos,windows,linux,ios,android	method	WebviewManager::invoke_key	024cd27bcba4	unreviewed				
 710	macos,windows,linux,ios,android	method	Webview::emit_to_webview	91279136fbde	unreviewed				
 728	macos,windows,linux,ios,android	fn	on_webview_event	98ab91a6d444	unreviewed				
 730	macos,windows,linux,ios,android	branch	on_webview_event::on WebviewEvent::DragDrop	e0facb870dbf	unreviewed				
@@ -26,4 +32,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 745	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Drop	d3a7562ab710	unreviewed				
 760	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Leave	210c4388ca6f	unreviewed				
 768	macos,windows,linux,ios,android	fn	is_local_network_url	1db67a355264	unreviewed				
-781	macos,windows,linux,ios,android	test	tests::local_network_url	ac19ff1454a6	unreviewed				
+781	macos,windows,linux,ios,android	test	tests::local_network_url	837552efdf38	unreviewed				

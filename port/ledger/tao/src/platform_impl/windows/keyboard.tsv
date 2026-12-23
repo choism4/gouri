@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 75	windows	impl	<KeyEventBuilder as Default>	f39e6aa00d94	unreviewed				
 76	windows	method	<KeyEventBuilder as Default>::default	64f4ecc01f67	unreviewed				
-87	windows	method	KeyEventBuilder::process_message	78a2495c8b10	unreviewed				
+87	windows	method	KeyEventBuilder::process_message	3d54283203de	unreviewed				
 103	windows	branch	KeyEventBuilder::process_message::on WM_SETFOCUS	6ad2ad2ed5fe	unreviewed				
 109	windows	branch	KeyEventBuilder::process_message::on WM_KILLFOCUS	762c165aea39	unreviewed				
 115	windows	branch	KeyEventBuilder::process_message::on WM_KEYDOWN	504acc6e8ad7	unreviewed				
@@ -17,20 +17,20 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 522	windows	method	PartialKeyEventInfo::from_message	ee7f32ef322f	unreviewed				
 622	windows	method	PartialKeyEventInfo::finalize	dd12d5f3f4cc	unreviewed				
 687	windows	fn	destructure_key_lparam	027f249b0ba0	unreviewed				
-698	windows	fn	new_ex_scancode	767bc89f1ded	unreviewed				
-703	windows	fn	ex_scancode_from_lparam	56dc63f2c57d	unreviewed				
+698	windows	fn	new_ex_scancode	bed7e72469ad	unreviewed				
+703	windows	fn	ex_scancode_from_lparam	e58d56b9ba81	unreviewed				
 710	windows	fn	get_kbd_state	950beddbc7e4	unreviewed				
 720	windows	fn	get_async_kbd_state	8a1aecda5960	unreviewed				
 746	windows	fn	is_current_fake	3582be429123	unreviewed				
-791	windows	method	PendingEventQueue::add_pending	9b5142961dc0	unreviewed				
-806	windows	method	PendingEventQueue::complete_pending	1046d44def3d	unreviewed				
-827	windows	method	PendingEventQueue::complete_multi	8523cf536fab	unreviewed				
-847	windows	method	PendingEventQueue::remove_pending	b56a33a952c3	unreviewed				
+791	windows	method	PendingEventQueue::add_pending	6edeb3b11413	unreviewed				
+806	windows	method	PendingEventQueue::complete_pending	1f1ea439656b	unreviewed				
+827	windows	method	PendingEventQueue::complete_multi	1f4b8fd095b6	unreviewed				
+847	windows	method	PendingEventQueue::remove_pending	d33ef6c35e1d	unreviewed				
 863	windows	method	PendingEventQueue::drain_pending	b3ac46a06b91	unreviewed				
 867	windows	branch	PendingEventQueue::drain_pending::on PendingMessage::Complete	19190db78307	unreviewed				
 868	windows	branch	PendingEventQueue::drain_pending::on PendingMessage::Incomplete	8834afd1793b	unreviewed				
 878	windows	method	PendingEventQueue::next_token	e81df369e65a	unreviewed				
 889	windows	impl	<PendingEventQueue as Default>	bba0362643d3	unreviewed				
 890	windows	method	<PendingEventQueue as Default>::default	4cc1c82d90a7	unreviewed				
-906	windows	fn	next_kbd_msg	638691d7e0b9	unreviewed				
+906	windows	fn	next_kbd_msg	d7506aff7045	unreviewed				
 925	windows	fn	get_location	bc47563c6006	unreviewed				

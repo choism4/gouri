@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-20	windows	method	ImeContext::current	b0acd9fa211c	unreviewed				
-67	windows	method	ImeContext::get_composed_text	9baa884fb814	unreviewed				
-76	windows	method	ImeContext::get_composition_string	cf88904bb6db	unreviewed				
-86	windows	method	ImeContext::get_composition_data	ec70c73e519d	unreviewed				
+20	windows	method	ImeContext::current	54063eb80129	unreviewed				
+67	windows	method	ImeContext::get_composed_text	8897339c33cf	unreviewed				
+76	windows	method	ImeContext::get_composition_string	1961c95a2a9e	unreviewed				
+86	windows	method	ImeContext::get_composition_data	a3460be85460	unreviewed				
 159	windows	impl	<ImeContext as Drop>	cdc20a954c31	unreviewed				
 160	windows	method	<ImeContext as Drop>::drop	b330203ac265	unreviewed				

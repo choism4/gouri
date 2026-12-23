@@ -123,10 +123,19 @@ call that can send a message, call a delegate or run a nested loop:
 - AppKit, Win32 windows, WebView2 and GTK objects belong to one thread. The runtime locks it in
   `init` with `runtime.LockOSThread`.
 - `EventLoopThreadExecutor::execute_in_thread` is a hook: run now when on the owning thread,
-  otherwise hand over **and wait**. Upstream returns without waiting; in Go the callers return the
-  errors that upstream panics with, so the hook must not return before the function has run. If the
-  thread is gone the function never runs, and the caller must report that (`errWindowThreadGone`)
-  instead of success. Translated code never starts a goroutine that touches native objects.
+  otherwise hand over. Upstream then returns without waiting. The window slice waits, because its
+  methods return the errors that upstream panics with. That is only right for callers that can wait: if
+  the owning thread is itself waiting for the caller, both hang. Where that can happen (a worker the
+  owner joins, a native callback on another thread), post the function as upstream does and do not
+  return a result.
+- **A rejected function is an error, not a success.** The loop can end before a function is handed over
+  or while it is queued; then it never runs, not even later. The dispatcher returns an error
+  (`errWindowThreadGone` in `pkg/runtime/windows/dispatcher.go`, tao's `ErrThreadGone`), and every method that can return an error returns that one.
+  Nothing the function should have set may be used, a window it should have made above all.
+  Getters without an error return the zero value, and commands without one do nothing.
+- Translated code never starts a goroutine that touches native objects.
+- A window is created and entered in the list of the app in one turn on its thread
+  (`createAndRegisterOnMain`), so nothing sees it half registered.
 - Upstream collects events in an ordered queue (`event_loop/runner.rs`, `app_state.rs`) and calls the
   application between native callbacks. Gouri calls handlers inside them. The event loop slices
   introduce the queue; until then new code must not add handlers called from inside a callback.
@@ -144,7 +153,8 @@ call that can send a message, call a delegate or run a nested loop:
 - `syscall.NewCallback` on Windows amd64 and arm64 takes a function with exactly one result, of the
   size of a pointer and not floating point (`uintptr`), and arguments that are each at most the size
   of a pointer and not floating point. Anything else panics when the callback is created. A larger
-  struct arrives as a pointer on amd64, but in registers on arm64; see Struct layout.
+  struct arrives as a pointer on amd64. On arm64 that holds only above 16 bytes; up to there it arrives
+  in registers, so the arguments have to be declared one by one. See Struct layout.
 - Check the argument and result classes of every Objective-C method against purego before
   translating it.
 - Objective-C classes are registered once. A Go value is found from `self` through a map, removed in
@@ -220,6 +230,11 @@ call that can send a message, call a delegate or run a nested loop:
   system go on as requested. This is one rule for the whole port, so it alone does not make a ledger
   row `divergent`; the function says what it does.
 
+### Logging
+
+- `log::error!` and the like become `slog` calls of the same level on the default logger, with the crate
+  name in front of the message. Log after unlocking: a handler is code of the application.
+
 ## Upstream quirks
 
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
@@ -258,7 +273,8 @@ structure in all the same and sets `length`, so the later `SetWindowPlacement` w
 ### Swapping one module
 
 1. **Translate.** New files under `internal/port`, upstream tests, call-order tests. Nothing uses them.
-   Rows become `translated` with "Unit tested, but the runtime does not call it yet."
+   Rows become `translated`, with a note that the runtime does not call them yet. The evidence is
+   `unit` only where a test runs that function, which CI checks, and `read` otherwise.
 2. **Swap.** The adapter creates the translated object and forwards to it, and the code it replaces is
    deleted in the same pull request. There is no switch between old and new: two owners of one
    native state is exactly the kind of bug the port removes. All writers of a state move together (in
@@ -303,7 +319,7 @@ Copy it into the pull request and answer every line.
 | 3 | tao shared types: `event`, `event_loop`, `window` attributes, `monitor`, `icon`, `error` (T) | tao `src/*.rs` | |
 | 4 | wry shared types, `permissions`, `custom_protocol_workaround` (T) | wry `src/*.rs` | |
 | W1 | Window creation, size limits, position, monitors, DPI, undecorated shadow (S) | tao windows `window`, `monitor`, `dpi`, `util` | 1, 3 |
-| W2 | Event queue, exit, session end, taskbar restart, focus, theme (S) | tao windows `event_loop`, `runner`, `dark_mode` | W1 |
+| W2 | Event queue, exit, session end, taskbar restart, focus, theme, nested frame refreshes (retain marker) (S) | tao windows `event_loop`, `runner`, `dark_mode` | W1 |
 | W3 | WebView2 container window, environment, settings, theme, DevTools (S) | wry `webview2/mod` first half | 1, 4 |
 | W4 | WebView2 handlers: permission, new window, download, custom protocol, cookies, zoom, print (S) | wry `webview2/mod` second half | W3 |
 | W5 | Resize border of undecorated windows (S) | runtime-wry `undecorated_resizing` | W1, W3 |

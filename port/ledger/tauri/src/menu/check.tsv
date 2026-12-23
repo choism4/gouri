@@ -1,12 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-19	macos,windows,linux	method	CheckMenuItem::new	d8fd85566d27	unreviewed				
-49	macos,windows,linux	method	CheckMenuItem::with_id	12b3d563ce39	unreviewed				
-79	macos,windows,linux	method	CheckMenuItem::app_handle	d9c3c80ff083	unreviewed				
-84	macos,windows,linux	method	CheckMenuItem::id	887ab31d5831	unreviewed				
-89	macos,windows,linux	method	CheckMenuItem::text	c838d46501f6	unreviewed				
-96	macos,windows,linux	method	CheckMenuItem::set_text	3dd1cb263a40	unreviewed				
-102	macos,windows,linux	method	CheckMenuItem::is_enabled	3d1473470dcb	unreviewed				
-107	macos,windows,linux	method	CheckMenuItem::set_enabled	085a8f5babd6	unreviewed				
-112	macos,windows,linux	method	CheckMenuItem::set_accelerator	c0552ed85b8c	unreviewed				
-121	macos,windows,linux	method	CheckMenuItem::is_checked	d87082da0842	unreviewed				
-126	macos,windows,linux	method	CheckMenuItem::set_checked	e4203327b8b2	unreviewed				
+19	macos,windows,linux	method	CheckMenuItem::new	a011f43b65ec	unreviewed				
+49	macos,windows,linux	method	CheckMenuItem::with_id	984fb3fbe08d	unreviewed				
+79	macos,windows,linux	method	CheckMenuItem::app_handle	00e5e87fc13d	unreviewed				
+84	macos,windows,linux	method	CheckMenuItem::id	4ed472782a1b	unreviewed				
+89	macos,windows,linux	method	CheckMenuItem::text	6542b589694f	unreviewed				
+96	macos,windows,linux	method	CheckMenuItem::set_text	5d48bd42860a	unreviewed				
+102	macos,windows,linux	method	CheckMenuItem::is_enabled	99eb7ec8aa85	unreviewed				
+107	macos,windows,linux	method	CheckMenuItem::set_enabled	5f70f80f4ce8	unreviewed				
+112	macos,windows,linux	method	CheckMenuItem::set_accelerator	30f11673fbdb	unreviewed				
+121	macos,windows,linux	method	CheckMenuItem::is_checked	b78e3e76c4a0	unreviewed				
+126	macos,windows,linux	method	CheckMenuItem::set_checked	538a6a82a718	unreviewed				

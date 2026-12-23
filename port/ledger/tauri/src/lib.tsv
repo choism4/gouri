@@ -1,91 +1,91 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-70	ios	macro	ios_plugin_binding!	a2e4b1e46613	unreviewed				
-141	android	macro	android_binding!	7c4508d9c24e	unreviewed				
-170	android	fn	android_binding!::handlePluginResponse	87bbe3e9fe8d	unreviewed				
-182	android	fn	android_binding!::sendChannelData	538369e7d9c3	unreviewed				
-253	ios	fn	log_stdout	9ba0234c0e1a	unreviewed				
-277	macos,windows,linux,ios,android	impl	<W as Runtime>	7678cc66efbf	unreviewed				
-278	macos,windows,linux,ios,android	impl	<R as RuntimeHandle>	b519c855b4a1	unreviewed				
-308	macos,windows,linux,ios,android	macro	tauri_build_context!	ffe1b028ba48	unreviewed				
-317	macos,windows,linux,ios,android	fn	is_dev	fbd3ee60baba	unreviewed				
-324	macos,windows,linux,ios,android	trait-fn	trait Assets::setup	628fbab8c2da	unreviewed				
-329	macos,windows,linux,ios,android	trait-fn	trait Assets::get	6944a3312fb0	unreviewed				
-332	macos,windows,linux,ios,android	trait-fn	trait Assets::iter	67e59168fe75	unreviewed				
-335	macos,windows,linux,ios,android	trait-fn	trait Assets::csp_hashes	df670a40b1d5	unreviewed				
-338	macos,windows,linux,ios,android	impl	<EmbeddedAssets as Assets<R>>	299bb77fb2c4	unreviewed				
-339	macos,windows,linux,ios,android	method	<EmbeddedAssets as Assets<R>>::get	ff97e0512a2d	unreviewed				
-343	macos,windows,linux,ios,android	method	<EmbeddedAssets as Assets<R>>::iter	52fcd5a3be79	unreviewed				
-347	macos,windows,linux,ios,android	method	<EmbeddedAssets as Assets<R>>::csp_hashes	b312ead38ba3	unreviewed				
-382	macos,windows,linux,ios,android	impl	<DebugAppIcon as std::fmt::Debug>	23f317fc70cd	unreviewed				
-383	macos,windows,linux,ios,android	method	<DebugAppIcon as std::fmt::Debug>::fmt	65daa258434e	unreviewed				
-394	macos,windows,linux,ios,android	impl	<Context as fmt::Debug>	dd8b8c214b9b	unreviewed				
-395	macos,windows,linux,ios,android	method	<Context as fmt::Debug>::fmt	d26c40cf7869	unreviewed				
-414	macos,windows,linux,ios,android	method	Context::config	d1b90762c01b	unreviewed				
-438	macos,windows,linux,ios,android	method	Context::config_mut	00fb01af6d5f	unreviewed				
-444	macos,windows,linux,ios,android	method	Context::assets	59ea31d994e6	unreviewed				
-450	macos,windows,linux,ios,android	method	Context::set_assets	b4cb6bc52557	unreviewed				
-456	macos,windows,linux,ios,android	method	Context::default_window_icon	839e52e345f6	unreviewed				
-462	macos,windows,linux,ios,android	method	Context::set_default_window_icon	345cf9d1cd3f	unreviewed				
-470	macos,windows,linux	method	Context::tray_icon	2202c34bc6ac	unreviewed				
-478	macos,windows,linux	method	Context::set_tray_icon	96db8345c3cb	unreviewed				
-484	macos,windows,linux,ios,android	method	Context::package_info	37fc38d1f2e1	unreviewed				
-490	macos,windows,linux,ios,android	method	Context::package_info_mut	63797533ac4f	unreviewed				
-496	macos,windows,linux,ios,android	method	Context::pattern	7afa939e1fbb	unreviewed				
-507	macos,windows,linux,ios,android	method	Context::runtime_authority_mut	42c2bb5b0f38	unreviewed				
-514	macos,windows,linux,ios,android	method	Context::new	a22eb0c6225e	unreviewed				
-542	macos,windows,linux,ios,android	method	Context::with_config_parent	93612dfcd9d7	unreviewed				
-553	macos,windows,linux,ios,android	trait-fn	trait Manager::app_handle	09a574da595b	unreviewed				
-558	macos,windows,linux,ios,android	trait-fn	trait Manager::config	f18c26c61400	unreviewed				
-563	macos,windows,linux,ios,android	trait-fn	trait Manager::package_info	7411c1c1adf8	unreviewed				
-570	macos,windows,linux,ios,android	trait-fn	trait Manager::get_window	34549f49fa94	unreviewed				
-577	macos,windows,linux,ios,android	trait-fn	trait Manager::get_focused_window	021205b2cbed	unreviewed				
-584	macos,windows,linux,ios,android	trait-fn	trait Manager::windows	daf3728cc98c	unreviewed				
-591	macos,windows,linux,ios,android	trait-fn	trait Manager::get_webview	39960efe2c26	unreviewed				
-598	macos,windows,linux,ios,android	trait-fn	trait Manager::webviews	9494848845d8	unreviewed				
-603	macos,windows,linux,ios,android	trait-fn	trait Manager::get_webview_window	f980f426372d	unreviewed				
-615	macos,windows,linux,ios,android	trait-fn	trait Manager::webview_windows	75eafd787ab5	unreviewed				
-715	macos,windows,linux,ios,android	trait-fn	trait Manager::manage	e92ab6f3f405	unreviewed				
-742	macos,windows,linux,ios,android	trait-fn	trait Manager::unmanage	12e67c90d3be	unreviewed				
-756	macos,windows,linux,ios,android	trait-fn	trait Manager::state	499406d2e3ea	unreviewed				
-771	macos,windows,linux,ios,android	trait-fn	trait Manager::try_state	169d08a791f9	unreviewed				
-779	macos,windows,linux,ios,android	trait-fn	trait Manager::resources_table	ef603c27520c	unreviewed				
-782	macos,windows,linux,ios,android	trait-fn	trait Manager::env	b6bde9903a01	unreviewed				
-789	macos,windows,linux,ios,android	trait-fn	trait Manager::asset_protocol_scope	6e50c366170c	unreviewed				
-794	macos,windows,linux,ios,android	trait-fn	trait Manager::path	96dfa99c4e95	unreviewed				
-841	macos,windows,linux,ios,android	trait-fn	trait Manager::add_capability	8e0d87ccf1f4	unreviewed				
-876	macos,windows,linux,ios,android	trait-fn	trait Listener::listen	717d012317e5	unreviewed				
-885	macos,windows,linux,ios,android	trait-fn	trait Listener::once	bcc526e1b459	unreviewed				
-913	macos,windows,linux,ios,android	trait-fn	trait Listener::unlisten	b1cb03f6f7cc	unreviewed				
-938	macos,windows,linux,ios,android	trait-fn	trait Listener::listen_any	4e493cc9e686	unreviewed				
-951	macos,windows,linux,ios,android	trait-fn	trait Listener::once_any	31efebf686f9	unreviewed				
-974	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit	adb6d21d3c88	unreviewed				
-981	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_str	e1eaa7b3bfdb	unreviewed				
-1009	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_to	b176f6769bf2	unreviewed				
-1020	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_str_to	5aa0fe8a4a1c	unreviewed				
-1047	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_filter	243e6013decd	unreviewed				
-1058	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_str_filter	cca617c673b6	unreviewed				
-1088	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::manager	8fced744e7c2	unreviewed				
-1089	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::manager_owned	3cbe7fa60103	unreviewed				
-1090	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::runtime	d2c1501903b2	unreviewed				
-1091	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::managed_app_handle	63f63b879fd8	unreviewed				
-1093	android	trait-fn	sealed::trait ManagerBase::activity_name	3c902d1e7764	unreviewed				
-1095	ios	trait-fn	sealed::trait ManagerBase::scene_identifier	62c29ffb7acb	unreviewed				
-1102	macos,windows,linux	impl	<UnsafeSend as Send>	82ed19cb2a32	unreviewed				
-1106	macos,windows,linux	method	UnsafeSend::take	ffbf886e4f5f	unreviewed				
-1112	macos,windows,linux	macro	run_main_thread!	06981418e215	unreviewed				
-1137	macos,windows,linux,ios,android	impl	<crate::State as FunctionArg>	594cc4f251ac	unreviewed				
-1138	macos,windows,linux,ios,android	method	<crate::State as FunctionArg>::to_datatype	b9e3b7bd6ce3	unreviewed				
-1143	macos,windows,linux,ios,android	impl	<crate::AppHandle as FunctionArg>	fd1b6c6e9b5a	unreviewed				
-1144	macos,windows,linux,ios,android	method	<crate::AppHandle as FunctionArg>::to_datatype	b9e3b7bd6ce3	unreviewed				
-1149	macos,windows,linux,ios,android	impl	<crate::Window as FunctionArg>	e28bba5e521e	unreviewed				
-1150	macos,windows,linux,ios,android	method	<crate::Window as FunctionArg>::to_datatype	b9e3b7bd6ce3	unreviewed				
-1155	macos,windows,linux,ios,android	impl	<crate::Webview as FunctionArg>	26d4f6c3c987	unreviewed				
-1156	macos,windows,linux,ios,android	method	<crate::Webview as FunctionArg>::to_datatype	b9e3b7bd6ce3	unreviewed				
-1161	macos,windows,linux,ios,android	impl	<crate::WebviewWindow as FunctionArg>	e47eaa79746f	unreviewed				
-1162	macos,windows,linux,ios,android	method	<crate::WebviewWindow as FunctionArg>::to_datatype	b9e3b7bd6ce3	unreviewed				
-1184	macos,windows,linux,ios,android	test	tests::features_are_documented	55bc4b21863c	unreviewed				
-1196	macos,windows,linux,ios,android	test	tests::aliased_features_exist	284b9ba2a4b3	unreviewed				
-1227	macos,windows,linux,ios,android	test	test_utils::check_spawn_task	eb3ea6b7ee2a	unreviewed				
-1248	macos,windows,linux,ios,android	fn	z85::encode	e568a485ff13	unreviewed				
-1269	macos,windows,linux,ios,android	test	z85::tests::encode	3b9f07e68739	unreviewed				
-1281	macos,windows,linux,ios,android	fn	generate_invoke_key	973b4f93cc6a	unreviewed				
+70	ios	macro	ios_plugin_binding!	4d0d80e89d82	unreviewed				
+141	android	macro	android_binding!	7d0d5d8fe3cd	unreviewed				
+170	android	fn	android_binding!::handlePluginResponse	e98c6d6bb044	unreviewed				
+182	android	fn	android_binding!::sendChannelData	428e31ba80ec	unreviewed				
+253	ios	fn	log_stdout	d313a9653f90	unreviewed				
+277	macos,windows,linux,ios,android	impl	<W as Runtime>	14e27458a9c5	unreviewed				
+278	macos,windows,linux,ios,android	impl	<R as RuntimeHandle>	4cfe4cc4193b	unreviewed				
+308	macos,windows,linux,ios,android	macro	tauri_build_context!	dfb3c828d17f	unreviewed				
+317	macos,windows,linux,ios,android	fn	is_dev	141c667a5172	unreviewed				
+324	macos,windows,linux,ios,android	trait-fn	trait Assets::setup	f28956d783a9	unreviewed				
+329	macos,windows,linux,ios,android	trait-fn	trait Assets::get	77a72469b66e	unreviewed				
+332	macos,windows,linux,ios,android	trait-fn	trait Assets::iter	f6fad5b56d67	unreviewed				
+335	macos,windows,linux,ios,android	trait-fn	trait Assets::csp_hashes	446c706aa181	unreviewed				
+338	macos,windows,linux,ios,android	impl	<EmbeddedAssets as Assets<R>>	2cc81cd7cb55	unreviewed				
+339	macos,windows,linux,ios,android	method	<EmbeddedAssets as Assets<R>>::get	c9431fd45fca	unreviewed				
+343	macos,windows,linux,ios,android	method	<EmbeddedAssets as Assets<R>>::iter	7265b826ca28	unreviewed				
+347	macos,windows,linux,ios,android	method	<EmbeddedAssets as Assets<R>>::csp_hashes	e7f066813797	unreviewed				
+382	macos,windows,linux,ios,android	impl	<DebugAppIcon as std::fmt::Debug>	1c9960bb7766	unreviewed				
+383	macos,windows,linux,ios,android	method	<DebugAppIcon as std::fmt::Debug>::fmt	81eb67971887	unreviewed				
+394	macos,windows,linux,ios,android	impl	<Context as fmt::Debug>	7db7e200f005	unreviewed				
+395	macos,windows,linux,ios,android	method	<Context as fmt::Debug>::fmt	b5d2772dccd4	unreviewed				
+414	macos,windows,linux,ios,android	method	Context::config	885ddd9fafde	unreviewed				
+438	macos,windows,linux,ios,android	method	Context::config_mut	3fa60f777192	unreviewed				
+444	macos,windows,linux,ios,android	method	Context::assets	c7d9c1abd57d	unreviewed				
+450	macos,windows,linux,ios,android	method	Context::set_assets	f7d86f3aba82	unreviewed				
+456	macos,windows,linux,ios,android	method	Context::default_window_icon	289bbec4b410	unreviewed				
+462	macos,windows,linux,ios,android	method	Context::set_default_window_icon	1aa3211c1138	unreviewed				
+470	macos,windows,linux	method	Context::tray_icon	b0a14b0a598a	unreviewed				
+478	macos,windows,linux	method	Context::set_tray_icon	07b86860e2bf	unreviewed				
+484	macos,windows,linux,ios,android	method	Context::package_info	445ff37f4a07	unreviewed				
+490	macos,windows,linux,ios,android	method	Context::package_info_mut	b7632289a984	unreviewed				
+496	macos,windows,linux,ios,android	method	Context::pattern	ac8f4ba64967	unreviewed				
+507	macos,windows,linux,ios,android	method	Context::runtime_authority_mut	65dc6d8b0b5e	unreviewed				
+514	macos,windows,linux,ios,android	method	Context::new	67d5bce1e09e	unreviewed				
+542	macos,windows,linux,ios,android	method	Context::with_config_parent	045651070a67	unreviewed				
+553	macos,windows,linux,ios,android	trait-fn	trait Manager::app_handle	d90a230ea714	unreviewed				
+558	macos,windows,linux,ios,android	trait-fn	trait Manager::config	62bac5521f58	unreviewed				
+563	macos,windows,linux,ios,android	trait-fn	trait Manager::package_info	9876370e1aaa	unreviewed				
+570	macos,windows,linux,ios,android	trait-fn	trait Manager::get_window	9c44d3b74c64	unreviewed				
+577	macos,windows,linux,ios,android	trait-fn	trait Manager::get_focused_window	57d0cc43a23b	unreviewed				
+584	macos,windows,linux,ios,android	trait-fn	trait Manager::windows	0939c4675b16	unreviewed				
+591	macos,windows,linux,ios,android	trait-fn	trait Manager::get_webview	c4f54eabaa84	unreviewed				
+598	macos,windows,linux,ios,android	trait-fn	trait Manager::webviews	d7f6e84505a9	unreviewed				
+603	macos,windows,linux,ios,android	trait-fn	trait Manager::get_webview_window	815af34a93a4	unreviewed				
+615	macos,windows,linux,ios,android	trait-fn	trait Manager::webview_windows	4f1ff34490ae	unreviewed				
+715	macos,windows,linux,ios,android	trait-fn	trait Manager::manage	521d35c0e0e2	unreviewed				
+742	macos,windows,linux,ios,android	trait-fn	trait Manager::unmanage	72adcc583033	unreviewed				
+756	macos,windows,linux,ios,android	trait-fn	trait Manager::state	56b96727c5c9	unreviewed				
+771	macos,windows,linux,ios,android	trait-fn	trait Manager::try_state	d3e35a83259f	unreviewed				
+779	macos,windows,linux,ios,android	trait-fn	trait Manager::resources_table	f83aade204a8	unreviewed				
+782	macos,windows,linux,ios,android	trait-fn	trait Manager::env	49c680ae7f16	unreviewed				
+789	macos,windows,linux,ios,android	trait-fn	trait Manager::asset_protocol_scope	5f5d7709e23f	unreviewed				
+794	macos,windows,linux,ios,android	trait-fn	trait Manager::path	434ce7f40660	unreviewed				
+841	macos,windows,linux,ios,android	trait-fn	trait Manager::add_capability	43f9d4778164	unreviewed				
+876	macos,windows,linux,ios,android	trait-fn	trait Listener::listen	70a181193e0a	unreviewed				
+885	macos,windows,linux,ios,android	trait-fn	trait Listener::once	58f83406d038	unreviewed				
+913	macos,windows,linux,ios,android	trait-fn	trait Listener::unlisten	4ee5fd661bcb	unreviewed				
+938	macos,windows,linux,ios,android	trait-fn	trait Listener::listen_any	883638f3a422	unreviewed				
+951	macos,windows,linux,ios,android	trait-fn	trait Listener::once_any	2f49ffbca344	unreviewed				
+974	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit	814eb987b3e9	unreviewed				
+981	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_str	2e9d48094523	unreviewed				
+1009	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_to	cf6f4b84b0cb	unreviewed				
+1020	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_str_to	6c61fff1a48f	unreviewed				
+1047	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_filter	50ad7e1fe85a	unreviewed				
+1058	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_str_filter	b3751df8d136	unreviewed				
+1088	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::manager	6ba1860d7108	unreviewed				
+1089	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::manager_owned	2154aabc7c08	unreviewed				
+1090	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::runtime	09165c080844	unreviewed				
+1091	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::managed_app_handle	4f812f72568f	unreviewed				
+1093	android	trait-fn	sealed::trait ManagerBase::activity_name	40f091f80e0d	unreviewed				
+1095	ios	trait-fn	sealed::trait ManagerBase::scene_identifier	a437585dcfa8	unreviewed				
+1102	macos,windows,linux	impl	<UnsafeSend as Send>	9e1bd5083cc3	unreviewed				
+1106	macos,windows,linux	method	UnsafeSend::take	7f507dedba44	unreviewed				
+1112	macos,windows,linux	macro	run_main_thread!	f4435777cfed	unreviewed				
+1137	macos,windows,linux,ios,android	impl	<crate::State as FunctionArg>	b158f64f0b10	unreviewed				
+1138	macos,windows,linux,ios,android	method	<crate::State as FunctionArg>::to_datatype	3737c38ce08d	unreviewed				
+1143	macos,windows,linux,ios,android	impl	<crate::AppHandle as FunctionArg>	0b1394e580bf	unreviewed				
+1144	macos,windows,linux,ios,android	method	<crate::AppHandle as FunctionArg>::to_datatype	3737c38ce08d	unreviewed				
+1149	macos,windows,linux,ios,android	impl	<crate::Window as FunctionArg>	00ea022e17f5	unreviewed				
+1150	macos,windows,linux,ios,android	method	<crate::Window as FunctionArg>::to_datatype	3737c38ce08d	unreviewed				
+1155	macos,windows,linux,ios,android	impl	<crate::Webview as FunctionArg>	055d50199a62	unreviewed				
+1156	macos,windows,linux,ios,android	method	<crate::Webview as FunctionArg>::to_datatype	3737c38ce08d	unreviewed				
+1161	macos,windows,linux,ios,android	impl	<crate::WebviewWindow as FunctionArg>	f7be67278680	unreviewed				
+1162	macos,windows,linux,ios,android	method	<crate::WebviewWindow as FunctionArg>::to_datatype	3737c38ce08d	unreviewed				
+1184	macos,windows,linux,ios,android	test	tests::features_are_documented	bb265644b3e9	unreviewed				
+1196	macos,windows,linux,ios,android	test	tests::aliased_features_exist	0422742b26c6	unreviewed				
+1227	macos,windows,linux,ios,android	test	test_utils::check_spawn_task	6e2ad8ca5292	unreviewed				
+1248	macos,windows,linux,ios,android	fn	z85::encode	0292fc5a178c	unreviewed				
+1269	macos,windows,linux,ios,android	test	z85::tests::encode	bd4866e3fcc2	unreviewed				
+1281	macos,windows,linux,ios,android	fn	generate_invoke_key	05a7be461aa4	unreviewed				

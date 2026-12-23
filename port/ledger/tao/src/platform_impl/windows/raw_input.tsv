@@ -1,11 +1,11 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-19	windows	fn	get_raw_input_device_list	3b6309a7dac7	missing	read			Raw input device events are missing.
+19	windows	fn	get_raw_input_device_list	82dfb64319f4	missing	read			Raw input device events are missing.
 53	windows	impl	<RawDeviceInfo as From<RID_DEVICE_INFO>>	23a033073205	missing	read			Raw input device events are missing.
 54	windows	method	<RawDeviceInfo as From<RID_DEVICE_INFO>>::from	daa4d92d6ac6	missing	read			Raw input device events are missing.
-67	windows	fn	get_raw_input_device_info	f9bc0f023fdf	missing	read			Raw input device events are missing.
-92	windows	fn	get_raw_input_device_name	4b5962a658b4	missing	read			Raw input device events are missing.
-123	windows	fn	register_raw_input_devices	4d3c4c569c7c	missing	read			Raw input device events are missing.
-128	windows	fn	register_all_mice_and_keyboards_for_raw_input	bc6992707664	missing	read			Raw input device events are missing.
-162	windows	fn	get_raw_input_data	1c22c28fee3b	missing	read			Raw input device events are missing.
+67	windows	fn	get_raw_input_device_info	52882bccb2a8	missing	read			Raw input device events are missing.
+92	windows	fn	get_raw_input_device_name	831f87392847	missing	read			Raw input device events are missing.
+123	windows	fn	register_raw_input_devices	d8363d5d34cc	missing	read			Raw input device events are missing.
+128	windows	fn	register_all_mice_and_keyboards_for_raw_input	596935974d27	missing	read			Raw input device events are missing.
+162	windows	fn	get_raw_input_data	30840fafd875	missing	read			Raw input device events are missing.
 184	windows	fn	button_flags_to_element_state	4e7cd0bb30fa	missing	read			Raw input device events are missing.
-199	windows	fn	get_raw_mouse_button_state	05e15923c1d2	missing	read			Raw input device events are missing.
+199	windows	fn	get_raw_mouse_button_state	9e24f27340d0	missing	read			Raw input device events are missing.

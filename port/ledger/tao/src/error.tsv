@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-37	macos,windows,linux,ios,android	method	NotSupportedError::new	fba4bbe88847	unreviewed				
-44	macos,windows,linux,ios,android	method	OsError::new	09651fe40a16	unreviewed				
-50	macos,windows,linux,ios,android	macro	os_error!	5d0fa6ac8cf6	unreviewed				
+37	macos,windows,linux,ios,android	method	NotSupportedError::new	947f392b83e2	unreviewed				
+44	macos,windows,linux,ios,android	method	OsError::new	23392faf7491	unreviewed				
+50	macos,windows,linux,ios,android	macro	os_error!	b21e12fb6845	unreviewed				
 56	macos,windows,linux,ios,android	impl	<OsError as fmt::Display>	7848261d1eec	unreviewed				
 57	macos,windows,linux,ios,android	method	<OsError as fmt::Display>::fmt	6633cbb2d094	unreviewed				
 65	macos,windows,linux,ios,android	impl	<ExternalError as fmt::Display>	a5ede2afdfc5	unreviewed				

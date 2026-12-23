@@ -1,29 +1,29 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-61	ios	method	EventLoopWindowTarget::available_monitors	3704f5ce8f06	unreviewed				
-67	ios	method	EventLoopWindowTarget::monitor_from_point	525ea8ab2221	unreviewed				
-72	ios	method	EventLoopWindowTarget::primary_monitor	ef39767c9c58	unreviewed				
-81	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_05	30cdd81c98ff	unreviewed				
-87	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_06	8733ac02cb7b	unreviewed				
-93	ios	method	EventLoopWindowTarget::cursor_position	20dd38171a64	unreviewed				
-99	ios	method	EventLoopWindowTarget::set_badge_count	ef3ff5e6f3a8	unreviewed				
-112	ios	method	EventLoop::new	b60d51916cb0	unreviewed				
-141	ios	method	EventLoop::run	267a37833363	unreviewed				
-169	ios	method	EventLoop::create_proxy	453ef6799563	unreviewed				
-173	ios	method	EventLoop::window_target	85aba013086e	unreviewed				
-180	ios	method	EventLoop::idiom	98ad3c4a06c6	unreviewed				
-191	ios	impl	<EventLoopProxy as Send>	ce1772ea2d3a	unreviewed				
-192	ios	impl	<EventLoopProxy as Sync>	fd4b7c52e667	unreviewed				
+61	ios	method	EventLoopWindowTarget::available_monitors	f54d8029e7b6	unreviewed				
+67	ios	method	EventLoopWindowTarget::monitor_from_point	f2c9b92a7ddb	unreviewed				
+72	ios	method	EventLoopWindowTarget::primary_monitor	2b52fcea08ba	unreviewed				
+81	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_05	6d08b740031f	unreviewed				
+87	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_06	328140c73f18	unreviewed				
+93	ios	method	EventLoopWindowTarget::cursor_position	86869e49c782	unreviewed				
+99	ios	method	EventLoopWindowTarget::set_badge_count	ab38e552901d	unreviewed				
+112	ios	method	EventLoop::new	fc639d8fe4ef	unreviewed				
+141	ios	method	EventLoop::run	2f72bf479eea	unreviewed				
+169	ios	method	EventLoop::create_proxy	353754317c93	unreviewed				
+173	ios	method	EventLoop::window_target	40bcdbfb96c2	unreviewed				
+180	ios	method	EventLoop::idiom	b78ec05df8ec	unreviewed				
+191	ios	impl	<EventLoopProxy as Send>	874df8154a85	unreviewed				
+192	ios	impl	<EventLoopProxy as Sync>	6b291ce0c8b3	unreviewed				
 194	ios	impl	<EventLoopProxy as Clone>	639acba0adcb	unreviewed				
 195	ios	method	<EventLoopProxy as Clone>::clone	b32a9d8a1dea	unreviewed				
 200	ios	impl	<EventLoopProxy as Drop>	1c6f60511c97	unreviewed				
 201	ios	method	<EventLoopProxy as Drop>::drop	4e31c36dc6fe	unreviewed				
 210	ios	method	EventLoopProxy::new	e4173a5f53b3	unreviewed				
-213	ios	fn	EventLoopProxy::new::event_loop_proxy_handler	5ad8a0152868	unreviewed				
-229	ios	method	EventLoopProxy::send_event	1d4301591bfe	unreviewed				
+213	ios	fn	EventLoopProxy::new::event_loop_proxy_handler	280d51f44711	unreviewed				
+229	ios	method	EventLoopProxy::send_event	ce22d5d8673f	unreviewed				
 244	ios	fn	setup_control_flow_observers	3fb1120d31a5	unreviewed				
-247	ios	fn	setup_control_flow_observers::control_flow_begin_handler	1a2b9fb23a11	unreviewed				
-273	ios	fn	setup_control_flow_observers::control_flow_main_end_handler	2920b5d985bd	unreviewed				
-289	ios	fn	setup_control_flow_observers::control_flow_end_handler	ff84c2008fdb	unreviewed				
+247	ios	fn	setup_control_flow_observers::control_flow_begin_handler	a0a7a2d9473b	unreviewed				
+273	ios	fn	setup_control_flow_observers::control_flow_main_end_handler	7cf635278040	unreviewed				
+289	ios	fn	setup_control_flow_observers::control_flow_end_handler	96e685d431e5	unreviewed				
 343	ios	trait-fn	trait EventHandler::handle_nonuser_event	9fd0a68b5351	unreviewed				
 344	ios	trait-fn	trait EventHandler::handle_user_events	b5d99fe2e620	unreviewed				
 352	ios	impl	<EventLoopHandler as Debug>	ab88e36ec404	unreviewed				
@@ -31,4 +31,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 360	ios	impl	<EventLoopHandler as EventHandler>	5a50ace6cee7	unreviewed				
 365	ios	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	147553628a10	unreviewed				
 373	ios	method	<EventLoopHandler as EventHandler>::handle_user_events	2b0f81229e65	unreviewed				
-381	ios	fn	get_idiom	e7be3e9254b4	unreviewed				
+381	ios	fn	get_idiom	7668c42295af	unreviewed				

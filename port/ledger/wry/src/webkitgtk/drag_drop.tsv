@@ -8,7 +8,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 60	linux	method	DragDropController::leave	18910e12ff7b	unreviewed				
 64	linux	method	DragDropController::state	3ab57f1df488	unreviewed				
 68	linux	method	DragDropController::call	c2d94c63ce05	unreviewed				
-73	linux	fn	connect_drag_event	80d9ef5a47a2	unreviewed				
+73	linux	fn	connect_drag_event	08bc85c4e0e9	unreviewed				
 78	linux	signal	connect_drag_event::connect_drag_data_received	abe14f05f95f	unreviewed				
 94	linux	signal	connect_drag_event::connect_drag_motion	e2cc93d12308	unreviewed				
 106	linux	signal	connect_drag_event::connect_drag_drop	9f5e20cd737b	unreviewed				

@@ -1,9 +1,9 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-32	linux	method	WebContextImpl::new	30dcf7e417aa	unreviewed				
-54	linux	method	WebContextImpl::new_ephemeral	55b5906dd689	unreviewed				
-60	linux	method	WebContextImpl::create_context	b4734a976cd5	unreviewed				
-86	linux	method	WebContextImpl::set_allows_automation	119de68aaf1e	unreviewed				
-91	linux	method	WebContextImpl::set_web_extensions_directory	00a3f641a042	unreviewed				
+32	linux	method	WebContextImpl::new	a290fdcddda3	unreviewed				
+54	linux	method	WebContextImpl::new_ephemeral	bf3290a25456	unreviewed				
+60	linux	method	WebContextImpl::create_context	6b59e8ddbac3	unreviewed				
+86	linux	method	WebContextImpl::set_allows_automation	61c63ad0a3a0	unreviewed				
+91	linux	method	WebContextImpl::set_web_extensions_directory	bd3d7cdbe20f	unreviewed				
 101	linux	trait-fn	trait WebContextExt::context	a923aa9137b5	unreviewed				
 104	linux	trait-fn	trait WebContextExt::register_uri_scheme	71d78bcb05b2	unreviewed				
 109	linux	trait-fn	trait WebContextExt::load_uri	769fa197fb1f	unreviewed				
@@ -14,6 +14,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 126	linux	method	<super::WebContext as WebContextExt>::context	99b1d2e2bc89	unreviewed				
 130	linux	method	<super::WebContext as WebContextExt>::register_uri_scheme	fde76fffd857	unreviewed				
 144	linux	handler	<super::WebContext as WebContextExt>::register_uri_scheme::register_uri_scheme	9c17b4ca2dbb	unreviewed				
+218	linux	handler	<super::WebContext as WebContextExt>::register_uri_scheme::Box::new	d89593965e82	unreviewed				
+219	linux	handler	<super::WebContext as WebContextExt>::register_uri_scheme::invoke	4780e28f8c88	unreviewed				
 264	linux	method	<super::WebContext as WebContextExt>::load_uri	88202aed8024	unreviewed				
 283	linux	method	<super::WebContext as WebContextExt>::allows_automation	c583edb5f774	unreviewed				
 287	linux	method	<super::WebContext as WebContextExt>::register_automation	74418f62a5b2	unreviewed				
@@ -25,5 +27,5 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 365	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_failed	997683909f93	unreviewed				
 373	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_finished	ff396bdc1bb5	unreviewed				
 397	linux	method	MainThreadRequest::finish_with_response	14cf52548a08	unreviewed				
-402	linux	impl	<MainThreadRequest as Send>	3248d1cfdfdf	unreviewed				
-403	linux	impl	<MainThreadRequest as Sync>	f84a3aa88e67	unreviewed				
+402	linux	impl	<MainThreadRequest as Send>	ceb88245196f	unreviewed				
+403	linux	impl	<MainThreadRequest as Sync>	b455fbdef453	unreviewed				

@@ -1,8 +1,8 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 56	linux	impl	<PlatformSpecificWindowBuilderAttributes as Default>	7585891ad2b5	unreviewed				
 57	linux	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	8b16a34e096e	unreviewed				
-71	linux	impl	<PlatformSpecificWindowBuilderAttributes as Send>	ce443f79d9af	unreviewed				
-72	linux	impl	<PlatformSpecificWindowBuilderAttributes as Sync>	062ff1d0a6ee	unreviewed				
+71	linux	impl	<PlatformSpecificWindowBuilderAttributes as Send>	49702a65d133	unreviewed				
+72	linux	impl	<PlatformSpecificWindowBuilderAttributes as Sync>	ab65cf8441bb	unreviewed				
 77	linux	impl	<OsError as std::fmt::Display>	f314b37a7fd1	unreviewed				
 78	linux	method	<OsError as std::fmt::Display>::fmt	fea66fde2065	unreviewed				
-87	linux	method	DeviceId::dummy	040ba7fc388f	unreviewed				
+87	linux	method	DeviceId::dummy	c20bd3dbcdd1	unreviewed				

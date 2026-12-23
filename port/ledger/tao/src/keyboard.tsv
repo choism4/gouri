@@ -1,18 +1,18 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-88	macos,windows,linux,ios,android	method	ModifiersState::shift_key	d014a131701d	unreviewed				
-92	macos,windows,linux,ios,android	method	ModifiersState::control_key	141b6ce610a8	unreviewed				
-96	macos,windows,linux,ios,android	method	ModifiersState::alt_key	f6bd0a483b55	unreviewed				
-100	macos,windows,linux,ios,android	method	ModifiersState::super_key	e7b93c74478a	unreviewed				
-147	macos,windows,linux,ios,android	impl	modifiers_serde::<ModifiersState as Serialize>	b39c1f2b7a93	unreviewed				
-148	macos,windows,linux,ios,android	method	modifiers_serde::<ModifiersState as Serialize>::serialize	1c39651696d0	unreviewed				
-162	macos,windows,linux,ios,android	impl	modifiers_serde::<ModifiersState as Deserialize>	3bb2f40d8eaa	unreviewed				
-163	macos,windows,linux,ios,android	method	modifiers_serde::<ModifiersState as Deserialize>::deserialize	5647b58cf12f	unreviewed				
-663	macos,windows,linux,ios,android	method	KeyCode::to_scancode	faa9cb5c24af	unreviewed				
-667	macos,windows,linux,ios,android	method	KeyCode::from_scancode	c76e456bff94	unreviewed				
+88	macos,windows,linux,ios,android	method	ModifiersState::shift_key	df212bd30213	unreviewed				
+92	macos,windows,linux,ios,android	method	ModifiersState::control_key	2fba65fd725e	unreviewed				
+96	macos,windows,linux,ios,android	method	ModifiersState::alt_key	f44a2c410b3c	unreviewed				
+100	macos,windows,linux,ios,android	method	ModifiersState::super_key	c46b71e8a0c7	unreviewed				
+147	macos,windows,linux,ios,android	impl	modifiers_serde::<ModifiersState as Serialize>	9d207886367f	unreviewed				
+148	macos,windows,linux,ios,android	method	modifiers_serde::<ModifiersState as Serialize>::serialize	e615b952f61c	unreviewed				
+162	macos,windows,linux,ios,android	impl	modifiers_serde::<ModifiersState as Deserialize>	76bac7a19064	unreviewed				
+163	macos,windows,linux,ios,android	method	modifiers_serde::<ModifiersState as Deserialize>::deserialize	08f510f62378	unreviewed				
+663	macos,windows,linux,ios,android	method	KeyCode::to_scancode	13ccc228d2d5	unreviewed				
+667	macos,windows,linux,ios,android	method	KeyCode::from_scancode	6cd9ed68c7a6	unreviewed				
 672	macos,windows,linux,ios,android	impl	<KeyCode as FromStr>	392cc5fb6adc	unreviewed				
 674	macos,windows,linux,ios,android	method	<KeyCode as FromStr>::from_str	301478eddb5c	unreviewed				
 824	macos,windows,linux,ios,android	impl	<KeyCode as fmt::Display>	c2ea8f52e140	unreviewed				
 825	macos,windows,linux,ios,android	method	<KeyCode as fmt::Display>::fmt	308b711fe179	unreviewed				
-1568	macos,windows,linux,ios,android	method	Key::to_text	b5cdb85062e2	unreviewed				
+1568	macos,windows,linux,ios,android	method	Key::to_text	d584b4b84724	unreviewed				
 1581	macos,windows,linux,ios,android	impl	<Key as From<&str>>	5392da3bfa88	unreviewed				
 1582	macos,windows,linux,ios,android	method	<Key as From<&str>>::from	887584dd0e2b	unreviewed				

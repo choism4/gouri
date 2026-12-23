@@ -1,8 +1,8 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 24	linux	static	KEY_STRINGS	b9f804642fa5	unreviewed				
 27	linux	fn	insert_or_get_key_str	8a2d2f9fd050	unreviewed				
-38	linux	fn	raw_key_to_key	056820aa9b87	unreviewed				
-130	linux	fn	raw_key_to_location	562ac800c027	unreviewed				
-155	linux	fn	get_modifiers	ca15d924e4ca	unreviewed				
-185	linux	fn	make_key_event	fe63ff50d40e	unreviewed				
+38	linux	fn	raw_key_to_key	c6975eb94a13	unreviewed				
+130	linux	fn	raw_key_to_location	419ad14480c3	unreviewed				
+155	linux	fn	get_modifiers	76e00ec8cf2c	unreviewed				
+185	linux	fn	make_key_event	5c777ff863a5	unreviewed				
 255	linux	fn	hardware_keycode_to_keyval	b65b1c43cb9e	unreviewed				

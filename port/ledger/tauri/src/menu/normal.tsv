@@ -1,10 +1,10 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-19	macos,windows,linux	method	MenuItem::new	aec72be77029	unreviewed				
-48	macos,windows,linux	method	MenuItem::with_id	1b964c1b7e32	unreviewed				
-77	macos,windows,linux	method	MenuItem::app_handle	d9c3c80ff083	unreviewed				
-82	macos,windows,linux	method	MenuItem::id	887ab31d5831	unreviewed				
-87	macos,windows,linux	method	MenuItem::text	c838d46501f6	unreviewed				
-94	macos,windows,linux	method	MenuItem::set_text	3dd1cb263a40	unreviewed				
-100	macos,windows,linux	method	MenuItem::is_enabled	3d1473470dcb	unreviewed				
-105	macos,windows,linux	method	MenuItem::set_enabled	085a8f5babd6	unreviewed				
-110	macos,windows,linux	method	MenuItem::set_accelerator	c0552ed85b8c	unreviewed				
+19	macos,windows,linux	method	MenuItem::new	c00c80b42c4e	unreviewed				
+48	macos,windows,linux	method	MenuItem::with_id	21ef04407f04	unreviewed				
+77	macos,windows,linux	method	MenuItem::app_handle	00e5e87fc13d	unreviewed				
+82	macos,windows,linux	method	MenuItem::id	4ed472782a1b	unreviewed				
+87	macos,windows,linux	method	MenuItem::text	6542b589694f	unreviewed				
+94	macos,windows,linux	method	MenuItem::set_text	5d48bd42860a	unreviewed				
+100	macos,windows,linux	method	MenuItem::is_enabled	99eb7ec8aa85	unreviewed				
+105	macos,windows,linux	method	MenuItem::set_enabled	5f70f80f4ce8	unreviewed				
+110	macos,windows,linux	method	MenuItem::set_accelerator	30f11673fbdb	unreviewed				

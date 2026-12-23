@@ -6,25 +6,25 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 50	windows	method	<VideoMode as std::hash::Hash>::hash	784f41daa35c	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
 58	windows	impl	<VideoMode as std::fmt::Debug>	0053fb1fbc1b	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
 59	windows	method	<VideoMode as std::fmt::Debug>::fmt	b40d8ab5e1df	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
-70	windows	method	VideoMode::size	b41d59a6fc18	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
-74	windows	method	VideoMode::bit_depth	ca2718bef6fd	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
-78	windows	method	VideoMode::refresh_rate	a2b81fdc8271	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
-82	windows	method	VideoMode::monitor	235bac5d5078	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
-92	windows	fn	monitor_enum_proc	50cca2ba316c	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	
-103	windows	fn	available_monitors	663b1e54d707	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	A monitor whose GetMonitorInfo fails is skipped; upstream lists it.
-116	windows	fn	primary_monitor	11e7d171d728	covered	read		pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
-122	windows	fn	current_monitor	0c5c1d026912	covered	read		pkg/runtime/windows/monitor_windows.go#App.CurrentMonitor	
-127	windows	fn	from_point	2764d6c363db	covered	read		pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	
-145	windows	method	Window::available_monitors	28ad5d3c2c3e	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	
-149	windows	method	Window::primary_monitor	a307340d680f	covered	read		pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
-154	windows	method	Window::monitor_from_point	86fbb0cb57f9	covered	read		pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	
-159	windows	fn	get_monitor_info	e45d73da22ff	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
-176	windows	method	MonitorHandle::new	09d31b80a6e9	not-applicable	read			Gouri returns a value snapshot of a monitor, not a handle.
-181	windows	method	MonitorHandle::name	c3742d794e18	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
-189	windows	method	MonitorHandle::native_identifier	e9aeef5a6a29	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
-194	windows	method	MonitorHandle::hmonitor	31d36a8f0129	not-applicable	read			Gouri returns a value snapshot of a monitor, not a handle.
-199	windows	method	MonitorHandle::size	18e8d66189ec	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	A monitor that is gone has size 0x0 upstream; Gouri returns no monitor. The translated monitor.go is not what this reads yet.
-215	windows	method	MonitorHandle::position	2144b62c3548	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
-226	windows	method	MonitorHandle::scale_factor	d6fbc33d3cf5	covered	read		pkg/runtime/windows/win32_windows.go#getMonitorDPI,pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
-230	windows	method	MonitorHandle::dpi	54149faeaaf0	covered	read		pkg/runtime/windows/win32_windows.go#getMonitorDPI,pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
-235	windows	method	MonitorHandle::video_modes	8e600533feb3	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
+70	windows	method	VideoMode::size	a225bf736362	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
+74	windows	method	VideoMode::bit_depth	d8265866bc00	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
+78	windows	method	VideoMode::refresh_rate	313f02b5d1a0	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
+82	windows	method	VideoMode::monitor	ae93403812c0	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
+92	windows	fn	monitor_enum_proc	0826864546a3	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	
+103	windows	fn	available_monitors	5c2bd9f6f106	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	A monitor whose GetMonitorInfo fails is skipped; upstream lists it.
+116	windows	fn	primary_monitor	ef20775551bc	covered	read		pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
+122	windows	fn	current_monitor	72f43bab121e	covered	read		pkg/runtime/windows/monitor_windows.go#App.CurrentMonitor	
+127	windows	fn	from_point	a4a5ed7d3c9c	covered	read		pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	
+145	windows	method	Window::available_monitors	66988557778e	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	
+149	windows	method	Window::primary_monitor	089f2e2d4292	covered	read		pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
+154	windows	method	Window::monitor_from_point	a69de7106164	covered	read		pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	
+159	windows	fn	get_monitor_info	03eb4e9f738f	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
+176	windows	method	MonitorHandle::new	59034b7a3c46	not-applicable	read			Gouri returns a value snapshot of a monitor, not a handle.
+181	windows	method	MonitorHandle::name	2841fdd7b45e	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
+189	windows	method	MonitorHandle::native_identifier	a7ed4032f081	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
+194	windows	method	MonitorHandle::hmonitor	f3e6c8914626	not-applicable	read			Gouri returns a value snapshot of a monitor, not a handle.
+199	windows	method	MonitorHandle::size	9d9e91be1856	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	A monitor that is gone has size 0x0 upstream; Gouri returns no monitor. The translated monitor.go is not what this reads yet.
+215	windows	method	MonitorHandle::position	f14907be373f	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
+226	windows	method	MonitorHandle::scale_factor	e195b053e263	covered	read		pkg/runtime/windows/win32_windows.go#getMonitorDPI,pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
+230	windows	method	MonitorHandle::dpi	e3a39f33ec49	covered	read		pkg/runtime/windows/win32_windows.go#getMonitorDPI,pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	Same call. If it fails, tao assumes 96 DPI; Gouri uses the DPI of the system.
+235	windows	method	MonitorHandle::video_modes	b61844c8e22b	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.

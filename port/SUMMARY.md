@@ -11,31 +11,31 @@ be replaced; nobody claims that it behaves the same.
 
 | crate | os | entries | ported | translated | covered | divergent | missing | not-applicable | unreviewed |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| tao | macos | 572 | 0 | 0 | 73 | 91 | 227 | 181 | 0 |
-| tao | windows | 539 | 0 | 52 | 69 | 103 | 140 | 116 | 59 |
-| tao | linux | 274 | 0 | 0 | 0 | 0 | 0 | 0 | 274 |
+| tao | macos | 649 | 0 | 0 | 73 | 94 | 227 | 255 | 0 |
+| tao | windows | 562 | 28 | 37 | 69 | 107 | 146 | 116 | 59 |
+| tao | linux | 279 | 0 | 0 | 0 | 0 | 0 | 0 | 279 |
 | tao | shared | 225 | 0 | 0 | 9 | 8 | 21 | 132 | 55 |
-| wry | macos | 183 | 0 | 0 | 37 | 35 | 59 | 52 | 0 |
-| wry | windows | 167 | 0 | 0 | 15 | 62 | 55 | 35 | 0 |
-| wry | linux | 136 | 0 | 0 | 0 | 0 | 0 | 0 | 136 |
-| wry | shared | 87 | 0 | 0 | 9 | 17 | 17 | 44 | 0 |
-| tauri-runtime-wry | macos | 36 | 0 | 0 | 9 | 4 | 12 | 11 | 0 |
-| tauri-runtime-wry | windows | 56 | 0 | 0 | 11 | 6 | 32 | 7 | 0 |
+| wry | macos | 189 | 0 | 0 | 37 | 40 | 60 | 52 | 0 |
+| wry | windows | 169 | 0 | 0 | 15 | 64 | 55 | 35 | 0 |
+| wry | linux | 142 | 0 | 0 | 0 | 0 | 0 | 0 | 142 |
+| wry | shared | 89 | 0 | 0 | 10 | 18 | 17 | 44 | 0 |
+| tauri-runtime-wry | macos | 37 | 0 | 0 | 10 | 4 | 13 | 10 | 0 |
+| tauri-runtime-wry | windows | 56 | 0 | 0 | 11 | 6 | 33 | 6 | 0 |
 | tauri-runtime-wry | linux | 23 | 0 | 0 | 0 | 0 | 0 | 0 | 23 |
-| tauri-runtime-wry | shared | 438 | 0 | 0 | 47 | 113 | 74 | 204 | 0 |
+| tauri-runtime-wry | shared | 445 | 0 | 0 | 49 | 121 | 82 | 193 | 0 |
 | muda | macos | 99 | 0 | 0 | 0 | 0 | 0 | 0 | 99 |
 | muda | windows | 172 | 0 | 0 | 0 | 0 | 0 | 0 | 172 |
 | muda | linux | 236 | 0 | 0 | 0 | 0 | 0 | 0 | 236 |
-| muda | shared | 408 | 0 | 0 | 0 | 0 | 0 | 0 | 408 |
+| muda | shared | 411 | 0 | 0 | 0 | 0 | 0 | 0 | 411 |
 | tray-icon | macos | 43 | 0 | 0 | 0 | 0 | 0 | 0 | 43 |
 | tray-icon | windows | 71 | 0 | 0 | 0 | 0 | 0 | 0 | 71 |
-| tray-icon | linux | 48 | 0 | 0 | 0 | 0 | 0 | 0 | 48 |
+| tray-icon | linux | 60 | 0 | 0 | 0 | 0 | 0 | 0 | 60 |
 | tray-icon | shared | 74 | 0 | 0 | 0 | 0 | 0 | 0 | 74 |
-| tauri | macos | 41 | 0 | 0 | 0 | 0 | 0 | 0 | 41 |
-| tauri | windows | 22 | 0 | 0 | 0 | 0 | 0 | 0 | 22 |
+| tauri | macos | 51 | 0 | 0 | 0 | 0 | 0 | 0 | 51 |
+| tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
-| tauri | shared | 1731 | 0 | 0 | 0 | 0 | 0 | 0 | 1731 |
-| **total** | | **5692** | **0** | **52** | **279** | **439** | **637** | **782** | **3503** |
+| tauri | shared | 1780 | 0 | 0 | 0 | 0 | 0 | 0 | 1780 |
+| **total** | | **5899** | **28** | **37** | **283** | **462** | **654** | **843** | **3592** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 
@@ -47,11 +47,11 @@ be replaced; nobody claims that it behaves the same.
 | tao | android | 164 | 0 | 0 | 0 | 0 | 0 | 0 | 164 |
 | tao | ios+android | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
 | wry | ios | 97 | 0 | 0 | 0 | 0 | 0 | 1 | 96 |
-| wry | android | 135 | 0 | 0 | 0 | 0 | 0 | 0 | 135 |
+| wry | android | 139 | 0 | 0 | 0 | 0 | 0 | 0 | 139 |
 | tauri-runtime-wry | ios | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 7 |
 | tauri-runtime-wry | android | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 7 |
 | tauri-runtime-wry | ios+android | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 7 |
-| tauri | ios | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
-| tauri | android | 29 | 0 | 0 | 0 | 0 | 0 | 0 | 29 |
+| tauri | ios | 33 | 0 | 0 | 0 | 0 | 0 | 0 | 33 |
+| tauri | android | 33 | 0 | 0 | 0 | 0 | 0 | 0 | 33 |
 | tauri | ios+android | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
-| **total** | | **895** | **0** | **0** | **0** | **0** | **0** | **1** | **894** |
+| **total** | | **906** | **0** | **0** | **0** | **0** | **0** | **1** | **905** |

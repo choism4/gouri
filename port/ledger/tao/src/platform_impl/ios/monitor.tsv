@@ -1,38 +1,38 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-32	ios	impl	<NativeDisplayMode as Send>	732234ea0cd4	unreviewed				
+32	ios	impl	<NativeDisplayMode as Send>	05859252da02	unreviewed				
 34	ios	impl	<NativeDisplayMode as Drop>	0b54e38a45bc	unreviewed				
 35	ios	method	<NativeDisplayMode as Drop>::drop	309634d9593d	unreviewed				
 42	ios	impl	<NativeDisplayMode as Clone>	820b4efeb5b9	unreviewed				
 43	ios	method	<NativeDisplayMode as Clone>::clone	82a612d7e20f	unreviewed				
 51	ios	impl	<VideoMode as Clone>	e80567e58d08	unreviewed				
 52	ios	method	<VideoMode as Clone>::clone	9cd059472a03	unreviewed				
-64	ios	method	VideoMode::retained_new	39590028dabb	unreviewed				
-95	ios	method	VideoMode::size	b41d59a6fc18	unreviewed				
-99	ios	method	VideoMode::bit_depth	ca2718bef6fd	unreviewed				
-103	ios	method	VideoMode::refresh_rate	a2b81fdc8271	unreviewed				
-107	ios	method	VideoMode::monitor	235bac5d5078	unreviewed				
+64	ios	method	VideoMode::retained_new	ce12c03c8757	unreviewed				
+95	ios	method	VideoMode::size	a225bf736362	unreviewed				
+99	ios	method	VideoMode::bit_depth	d8265866bc00	unreviewed				
+103	ios	method	VideoMode::refresh_rate	313f02b5d1a0	unreviewed				
+107	ios	method	VideoMode::monitor	ae93403812c0	unreviewed				
 119	ios	impl	<Inner as Drop>	d1269258fbec	unreviewed				
 120	ios	method	<Inner as Drop>::drop	41e2da97e128	unreviewed				
 132	ios	impl	<MonitorHandle as Deref>	b886b83b1ed6	unreviewed				
 135	ios	method	<MonitorHandle as Deref>::deref	f4eb552f47e8	unreviewed				
 143	ios	impl	<MonitorHandle as DerefMut>	89320d94580c	unreviewed				
 144	ios	method	<MonitorHandle as DerefMut>::deref_mut	0c9a8ecc959c	unreviewed				
-152	ios	impl	<MonitorHandle as Send>	535808c550cd	unreviewed				
-153	ios	impl	<MonitorHandle as Sync>	06fe57718608	unreviewed				
+152	ios	impl	<MonitorHandle as Send>	23e5ededd4ee	unreviewed				
+153	ios	impl	<MonitorHandle as Sync>	d542899dfbca	unreviewed				
 155	ios	impl	<MonitorHandle as Clone>	0ed0ca585e94	unreviewed				
 156	ios	method	<MonitorHandle as Clone>::clone	e49a0523af62	unreviewed				
 161	ios	impl	<MonitorHandle as Drop>	9888da527697	unreviewed				
 162	ios	method	<MonitorHandle as Drop>::drop	e623c0231302	unreviewed				
 169	ios	impl	<MonitorHandle as fmt::Debug>	1d5dacefb172	unreviewed				
 170	ios	method	<MonitorHandle as fmt::Debug>::fmt	40fee14a5ac6	unreviewed				
-192	ios	method	MonitorHandle::retained_new	d5f5938237cf	unreviewed				
-204	ios	method	Inner::name	d6ed89f243b0	unreviewed				
-220	ios	method	Inner::size	058ea2215597	unreviewed				
-227	ios	method	Inner::position	edf5f00a39ea	unreviewed				
-234	ios	method	Inner::scale_factor	a4a086573ac6	unreviewed				
-241	ios	method	Inner::video_modes	2e878ebe09cf	unreviewed				
-261	ios	method	Inner::ui_screen	fd7487fffa6a	unreviewed				
-265	ios	method	Inner::preferred_video_mode	61841a8d11b6	unreviewed				
-276	ios	fn	main_uiscreen	1051d3057cab	unreviewed				
-282	ios	fn	mirrored_uiscreen	f28306d4efa9	unreviewed				
-288	ios	fn	uiscreens	f8223827c511	unreviewed				
+192	ios	method	MonitorHandle::retained_new	e670f13a20b0	unreviewed				
+204	ios	method	Inner::name	5aa472d52a34	unreviewed				
+220	ios	method	Inner::size	2b3cd434158f	unreviewed				
+227	ios	method	Inner::position	17500c105cf4	unreviewed				
+234	ios	method	Inner::scale_factor	3504d687002a	unreviewed				
+241	ios	method	Inner::video_modes	236d24bfc34b	unreviewed				
+261	ios	method	Inner::ui_screen	28c40e604af1	unreviewed				
+265	ios	method	Inner::preferred_video_mode	48575e50dcb4	unreviewed				
+276	ios	fn	main_uiscreen	fdb54d6a2290	unreviewed				
+282	ios	fn	mirrored_uiscreen	7fa98d41ab06	unreviewed				
+288	ios	fn	uiscreens	23bab6ffa102	unreviewed				

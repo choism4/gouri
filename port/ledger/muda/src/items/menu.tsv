@@ -3,50 +3,50 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 47	macos,windows,linux,ios,android	method	<Menu as Drop>::drop	2cbd474950f9	unreviewed				
 78	macos,windows,linux,ios,android	impl	<Menu as Default>	a92b6bd48c9e	unreviewed				
 79	macos,windows,linux,ios,android	method	<Menu as Default>::default	20ab362c3aae	unreviewed				
-86	macos,windows,linux,ios,android	method	Menu::new	ef509c6a1f95	unreviewed				
-91	macos,windows,linux,ios,android	method	Menu::with_id	2e8a80ad1e36	unreviewed				
+86	macos,windows,linux,ios,android	method	Menu::new	a143c4c378be	unreviewed				
+91	macos,windows,linux,ios,android	method	Menu::with_id	ebf2b640a057	unreviewed				
 95	macos,windows,linux,ios,android	method	Menu::new_inner	3120af6f65ee	unreviewed				
-106	macos,windows,linux,ios,android	method	Menu::with_items	88caeb9d0b53	unreviewed				
-113	macos,windows,linux,ios,android	method	Menu::with_id_and_items	6772a498be2b	unreviewed				
-123	macos,windows,linux,ios,android	method	Menu::id	dcccfb0fc982	unreviewed				
-134	macos,windows,linux,ios,android	method	Menu::append	34c0ee8e7358	unreviewed				
-145	macos,windows,linux,ios,android	method	Menu::append_items	840a6d5f5102	unreviewed				
-160	macos,windows,linux,ios,android	method	Menu::prepend	2edeca296a72	unreviewed				
-171	macos,windows,linux,ios,android	method	Menu::prepend_items	78f98e50e353	unreviewed				
-182	macos,windows,linux,ios,android	method	Menu::insert	765d797c2092	unreviewed				
-193	macos,windows,linux,ios,android	method	Menu::insert_items	f2e391eb5946	unreviewed				
+106	macos,windows,linux,ios,android	method	Menu::with_items	cafb938e7e17	unreviewed				
+113	macos,windows,linux,ios,android	method	Menu::with_id_and_items	d37546264a51	unreviewed				
+123	macos,windows,linux,ios,android	method	Menu::id	62021c24fce0	unreviewed				
+134	macos,windows,linux,ios,android	method	Menu::append	89d6b2c1bc8b	unreviewed				
+145	macos,windows,linux,ios,android	method	Menu::append_items	f92e122d0395	unreviewed				
+160	macos,windows,linux,ios,android	method	Menu::prepend	381f841cc6f7	unreviewed				
+171	macos,windows,linux,ios,android	method	Menu::prepend_items	87ffd8508953	unreviewed				
+182	macos,windows,linux,ios,android	method	Menu::insert	c579d40af0f7	unreviewed				
+193	macos,windows,linux,ios,android	method	Menu::insert_items	883b8830cebd	unreviewed				
 201	macos,windows,linux,ios,android	method	Menu::add_menu_item	7c801bcc4924	unreviewed				
-221	macos,windows,linux,ios,android	method	Menu::remove	6f2f4c3a3fea	unreviewed				
-237	macos,windows,linux,ios,android	method	Menu::remove_at	7267c7fe1c92	unreviewed				
-256	macos,windows,linux,ios,android	method	Menu::items	0016cc5f2688	unreviewed				
-306	linux	method	Menu::init_for_gtk_window	4abd7b77e50f	unreviewed				
-347	windows	method	Menu::init_for_hwnd	82190093c947	unreviewed				
-361	windows	method	Menu::init_for_hwnd_with_theme	afce3cc5cafb	unreviewed				
-379	windows	method	Menu::set_theme_for_hwnd	217f45d23769	unreviewed				
-389	windows	method	Menu::haccel	1c116af24c40	unreviewed				
-404	linux	method	Menu::remove_for_gtk_window	d399f1959b15	unreviewed				
-421	windows	method	Menu::remove_for_hwnd	0d33d398839d	unreviewed				
-436	linux	method	Menu::hide_for_gtk_window	59daab54307a	unreviewed				
-449	windows	method	Menu::hide_for_hwnd	94a263b9937f	unreviewed				
-464	linux	method	Menu::show_for_gtk_window	989c2ce18207	unreviewed				
-477	windows	method	Menu::show_for_hwnd	8f6005fa07ab	unreviewed				
-492	linux	method	Menu::is_visible_on_gtk_window	c38dbaca39b9	unreviewed				
-512	linux	method	Menu::gtk_menubar_for_gtk_window	39bf3090bc89	unreviewed				
-531	linux	method	Menu::gtk_menubar_for_gtk_window#2	1a8a5ef65480	unreviewed				
-544	windows	method	Menu::is_visible_on_hwnd	ab728fe3dedc	unreviewed				
-550	macos	method	Menu::init_for_nsapp	098ab332feb5	unreviewed				
-556	macos	method	Menu::remove_for_nsapp	879cff89997a	unreviewed				
+221	macos,windows,linux,ios,android	method	Menu::remove	caa70a6e3b3f	unreviewed				
+237	macos,windows,linux,ios,android	method	Menu::remove_at	9faf8f1f8262	unreviewed				
+256	macos,windows,linux,ios,android	method	Menu::items	4973b94c5bac	unreviewed				
+306	linux	method	Menu::init_for_gtk_window	9ef45d038e88	unreviewed				
+347	windows	method	Menu::init_for_hwnd	70e3eef1cfd6	unreviewed				
+361	windows	method	Menu::init_for_hwnd_with_theme	0da1227b06b4	unreviewed				
+379	windows	method	Menu::set_theme_for_hwnd	bc540a57a57d	unreviewed				
+389	windows	method	Menu::haccel	42c072fa68e3	unreviewed				
+404	linux	method	Menu::remove_for_gtk_window	5c8c1bae2a11	unreviewed				
+421	windows	method	Menu::remove_for_hwnd	7c420fe22ff2	unreviewed				
+436	linux	method	Menu::hide_for_gtk_window	7e8bc10a4b2c	unreviewed				
+449	windows	method	Menu::hide_for_hwnd	7bc28946e937	unreviewed				
+464	linux	method	Menu::show_for_gtk_window	e4d22008c76e	unreviewed				
+477	windows	method	Menu::show_for_hwnd	7474c8eeb364	unreviewed				
+492	linux	method	Menu::is_visible_on_gtk_window	ab6affa1946c	unreviewed				
+512	linux	method	Menu::gtk_menubar_for_gtk_window	af6c330c41a1	unreviewed				
+531	linux	method	Menu::gtk_menubar_for_gtk_window#2	f35a42b2bffe	unreviewed				
+544	windows	method	Menu::is_visible_on_hwnd	1d8662130f19	unreviewed				
+550	macos	method	Menu::init_for_nsapp	b718ccad575c	unreviewed				
+556	macos	method	Menu::remove_for_nsapp	0eba506e59bb	unreviewed				
 561	macos,windows,linux,ios,android	impl	<Menu as crate::sealed::Sealed>	9c8078d6c4cd	unreviewed				
 562	macos,windows,linux,ios,android	impl	<Menu as ContextMenu>	ef41841a4d0f	unreviewed				
-564	windows	method	<Menu as ContextMenu>::hpopupmenu	9a01129911cd	unreviewed				
-569	windows	method	<Menu as ContextMenu>::show_context_menu_for_hwnd	418363e9e3ba	unreviewed				
-575	windows	method	<Menu as ContextMenu>::attach_menu_subclass_for_hwnd	3e3b04ad982f	unreviewed				
-580	windows	method	<Menu as ContextMenu>::detach_menu_subclass_from_hwnd	f5c40066e7c3	unreviewed				
-594	linux	method	<Menu as ContextMenu>::show_context_menu_for_gtk_window	7908b50874c3	unreviewed				
-616	linux	method	<Menu as ContextMenu>::gtk_context_menu	11e1cb67d454	unreviewed				
-631	linux	method	<Menu as ContextMenu>::gtk_context_menu#2	ef7451a7b5e3	unreviewed				
-637	macos	method	<Menu as ContextMenu>::show_context_menu_for_nsview	36334f3db641	unreviewed				
-648	macos	method	<Menu as ContextMenu>::ns_menu	853265ba556b	unreviewed				
+564	windows	method	<Menu as ContextMenu>::hpopupmenu	58b10845e939	unreviewed				
+569	windows	method	<Menu as ContextMenu>::show_context_menu_for_hwnd	ec1d4beaede9	unreviewed				
+575	windows	method	<Menu as ContextMenu>::attach_menu_subclass_for_hwnd	11a876ea291b	unreviewed				
+580	windows	method	<Menu as ContextMenu>::detach_menu_subclass_from_hwnd	b2b14c8f5e2a	unreviewed				
+594	linux	method	<Menu as ContextMenu>::show_context_menu_for_gtk_window	da85d18eacdc	unreviewed				
+616	linux	method	<Menu as ContextMenu>::gtk_context_menu	6c9407b73766	unreviewed				
+631	linux	method	<Menu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	unreviewed				
+637	macos	method	<Menu as ContextMenu>::show_context_menu_for_nsview	2a9ed8df2af8	unreviewed				
+648	macos	method	<Menu as ContextMenu>::ns_menu	304ea9cec888	unreviewed				
 652	macos,windows,linux,ios,android	method	<Menu as ContextMenu>::as_menu	6a25d1b31787	unreviewed				
-657	macos,windows,linux,ios,android	method	<Menu as ContextMenu>::snapshot_handle	d9eaf627d0e4	unreviewed				
-673	macos,windows,linux,ios,android	fn	positions_of	2672f4a95889	unreviewed				
+657	macos,windows,linux,ios,android	method	<Menu as ContextMenu>::snapshot_handle	55f3a032abbc	unreviewed				
+673	macos,windows,linux,ios,android	fn	positions_of	7a6c5fd8aad4	unreviewed				

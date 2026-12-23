@@ -1,14 +1,14 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 21	windows	method	Pixel::convert_to_bgra	987587fc04ed	unreviewed				
 27	windows	method	RgbaIcon::into_windows_icon	d28c8745c414	unreviewed				
-67	windows	impl	<WinIcon as Send>	6efbad25638b	unreviewed				
-70	windows	method	WinIcon::as_raw_handle	aaa48efe1db3	unreviewed				
-74	windows	method	WinIcon::from_rgba	345f4f310f2a	unreviewed				
-79	windows	method	WinIcon::from_handle	753b22084827	unreviewed				
-86	windows	method	WinIcon::from_path	56c5f469469f	unreviewed				
+67	windows	impl	<WinIcon as Send>	9e91c7c64a56	unreviewed				
+70	windows	method	WinIcon::as_raw_handle	d78a8de4a434	unreviewed				
+74	windows	method	WinIcon::from_rgba	be445882615d	unreviewed				
+79	windows	method	WinIcon::from_handle	a3b90da321ef	unreviewed				
+86	windows	method	WinIcon::from_path	c46f49c1ac88	unreviewed				
 112	windows	method	WinIcon::from_resource_inner_name	9af126a9aebe	unreviewed				
-132	windows	method	WinIcon::from_resource	e356cc72991a	unreviewed				
-139	windows	method	WinIcon::from_resource_name	c62c9db98a64	unreviewed				
+132	windows	method	WinIcon::from_resource	8e462830049c	unreviewed				
+139	windows	method	WinIcon::from_resource_name	5883d8b88bce	unreviewed				
 148	windows	impl	<RaiiIcon as Drop>	2879caacca4b	unreviewed				
 149	windows	method	<RaiiIcon as Drop>::drop	e7b15a59e1d5	unreviewed				
 154	windows	impl	<WinIcon as fmt::Debug>	c16f692024e0	unreviewed				

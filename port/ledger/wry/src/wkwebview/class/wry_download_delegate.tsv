@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-26	macos,ios	impl	<WryDownloadDelegate as NSObjectProtocol>	135670389d5c	not-applicable	read			Impl header.
-28	macos,ios	impl	<WryDownloadDelegate as WKDownloadDelegate>	a55938ab725b	not-applicable	read			Impl header.
-30	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[download:decideDestinationUsingResponse:suggestedFilename:completionHandler:]	bc80c781c490	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	
-41	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[downloadDidFinish:]	2e8940db682a	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	
-46	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[download:didFailWithError:resumeData:]	9ee596b82a85	divergent	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	A download that fails before a destination was chosen is reported with the original request URL upstream; Gouri reports an empty URL, or nothing if it was cancelled.
-53	macos,ios	method	WryDownloadDelegate::new	0cf370d889c4	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	
+26	macos,ios	impl	<WryDownloadDelegate as NSObjectProtocol>	ffe38bce8964	not-applicable	read			Impl header.
+28	macos,ios	impl	<WryDownloadDelegate as WKDownloadDelegate>	cba2b60c1305	not-applicable	read			Impl header.
+30	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[download:decideDestinationUsingResponse:suggestedFilename:completionHandler:]	d4d6ce93943c	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	
+41	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[downloadDidFinish:]	0dfeb0e71451	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	
+46	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[download:didFailWithError:resumeData:]	e7a2abf9e07e	divergent	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	A download that fails before a destination was chosen is reported with the original request URL upstream; Gouri reports an empty URL, or nothing if it was cancelled.
+53	macos,ios	method	WryDownloadDelegate::new	e57d3707bead	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	
