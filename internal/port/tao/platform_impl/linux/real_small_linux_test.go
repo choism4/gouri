@@ -35,7 +35,34 @@ func TestLinuxRealSmallUnderXvfb(t *testing.T) {
 	for i := 0; i < 5000; i++ {
 		conn.Xlib.XSetErrorHandler(func(x11.Display, *x11.XErrorEvent) int32 { return 0 })
 	}
+	// A second tao connection replaces the process handler. Closing it
+	// must still let BadWindow reach the handler on the first connection.
+	var got x11.XErrorEvent
+	var from x11.Display
+	other, err := x11.NewXConnection(x11.DefaultLoader(), func(d x11.Display, e *x11.XErrorEvent) int32 {
+		from, got = d, *e
+		return 0
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Close()
+	xlib, err := purego.Dlopen("libX11.so.6", purego.RTLD_NOW|purego.RTLD_LOCAL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer purego.Dlclose(xlib)
+	var destroyWindow func(x11.Display, uintptr) int32
+	var syncDisplay func(x11.Display, int32) int32
+	purego.RegisterLibFunc(&destroyWindow, xlib, "XDestroyWindow")
+	purego.RegisterLibFunc(&syncDisplay, xlib, "XSync")
+	// None (zero) cannot name a window.
+	destroyWindow(conn.Display, 0)
+	syncDisplay(conn.Display, 0)
 	conn.Xlib.XSetErrorHandler(nil)
+	if from != conn.Display || got.Display != conn.Display || got.ErrorCode != 3 || got.RequestCode != 4 || got.ResourceID != 0 {
+		t.Fatalf("BadWindow after close: display=%#x event=%+v", from, got)
+	}
 	gdkLib, err := purego.Dlopen("libgdk-3.so.0", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
 	if err != nil {
 		t.Fatalf("dlopen libgdk-3.so.0: %v", err)

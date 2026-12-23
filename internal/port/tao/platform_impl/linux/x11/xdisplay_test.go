@@ -124,24 +124,36 @@ func TestXConnectionLifecycleAndErrors(t *testing.T) {
 }
 
 func TestOwnedDisplay(t *testing.T) {
-	lib := &fakeXlib{}
-	handler := func(Display, *XErrorEvent) int32 { return 7 }
-	if _, err := NewXConnection(fakeLoader{xlib: lib}, handler); err == nil || lib.handler(1, nil) != 0 {
-		t.Fatal("failed registration remains live")
-	}
-	lib.openDisp = 42
-	c, err := NewXConnection(fakeLoader{xlib: lib}, handler)
+	lib := &fakeXlib{openDisp: 41}
+	loader := fakeLoader{xlib: lib}
+	a, err := NewXConnection(loader, func(Display, *XErrorEvent) int32 { return 1 })
 	if err != nil {
 		t.Fatal(err)
 	}
-	copy := *c
-	if lib.handler(42, nil) != 7 {
-		t.Fatal("lost registration")
+	defer a.Close()
+	lib.openDisp = 42
+	b, err := NewXConnection(loader, func(Display, *XErrorEvent) int32 { return 2 })
+	if err != nil {
+		t.Fatal(err)
 	}
-	copy.Close()
-	c.Close()
-	if len(lib.closed) != 1 || c.Display != 0 || lib.handler(42, nil) != 0 {
-		t.Fatal(lib.closed)
+	alias := *b
+	alias.Close()
+	b.Close()
+	if len(lib.closed) != 1 || lib.closed[0] != 42 || b.Display != 0 || b.X11FD != -1 || !b.closed {
+		t.Fatalf("bad close: %v", lib.closed)
+	}
+	if lib.handler == nil || lib.handler(a.Display, nil) != 2 {
+		t.Fatal("closing B lost the process handler on A")
+	}
+	lib.openDisp = 0
+	if _, err := NewXConnection(loader, func(Display, *XErrorEvent) int32 { return 3 }); err == nil {
+		t.Fatal("expected failed open")
+	}
+	if lib.handler == nil || lib.handler(a.Display, nil) != 3 {
+		t.Fatal("failed open lost the latest handler on A")
+	}
+	if _, err := NewXConnection(loader, nil); err == nil || lib.handler != nil {
+		t.Fatal("explicit nil must restore the default")
 	}
 }
 
@@ -153,7 +165,10 @@ func TestOneTrampoline(t *testing.T) {
 	var installed uintptr
 	set := func(p uintptr) uintptr { installed = p; return 0 }
 	for i := int32(1); i <= 5000; i++ {
-		r.install(func(Display, *XErrorEvent) int32 { return i }, set, create)
+		prev := r.install(func(Display, *XErrorEvent) int32 { return i }, set, create)
+		if i == 1 && prev != nil || i > 1 && (prev == nil || prev(0, nil) != i-1) {
+			t.Fatal("wrong previous handler", i)
+		}
 		if installed != 9 || trampoline(0, nil) != i {
 			t.Fatal(i)
 		}

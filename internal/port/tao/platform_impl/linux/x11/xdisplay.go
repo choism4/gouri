@@ -16,7 +16,6 @@ package x11
 import (
 	"fmt"
 	"sync"
-	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/tao"
 )
@@ -27,7 +26,6 @@ type XErrorHandler func(display Display, event *XErrorEvent) int32
 // XConnection mirrors tao::platform_impl::linux::x11::XConnection.
 type XConnection struct{ *connectionState }
 type connectionState struct {
-	handler     *atomic.Pointer[XErrorHandler]
 	Xlib        Xlib
 	Xrandr      Xrandr220
 	Xrandr15    Xrandr // nil if XRandR 1.5 could not be opened
@@ -85,29 +83,17 @@ func NewXConnection(loader Loader, errorHandler XErrorHandler) (*XConnection, er
 	}
 
 	xlib.XInitThreads()
-	// The native slot is process-wide. Invalidate this registration without
-	// resetting a newer connection's handler or retaining a closed owner.
-	slot := new(atomic.Pointer[XErrorHandler])
-	if errorHandler == nil {
-		xlib.XSetErrorHandler(nil)
-	} else {
-		slot.Store(&errorHandler)
-		xlib.XSetErrorHandler(func(d Display, e *XErrorEvent) int32 {
-			if fn := slot.Load(); fn != nil {
-				return (*fn)(d, e)
-			}
-			return 0
-		})
-	}
+	// Xlib retains the latest handler process-wide, even on failed open or
+	// after Close. It must remain valid for errors from other displays.
+	xlib.XSetErrorHandler(errorHandler)
 
 	display := xlib.XOpenDisplay("")
 	if display == 0 {
-		slot.Store(nil)
 		return nil, &XNotSupportedError{Kind: XNotSupportedXOpenDisplayFailed}
 	}
 	fd := xlib.XConnectionNumber(display)
 
-	return &XConnection{&connectionState{handler: slot,
+	return &XConnection{&connectionState{
 		Xlib:        xlib,
 		Xrandr:      xrandr,
 		Xrandr15:    xrandr15,
@@ -176,7 +162,6 @@ func (c *XConnection) Close() {
 		return
 	}
 	c.closed = true
-	c.handler.Store(nil)
 	d := c.Display
 	c.Display = 0
 	c.X11FD = -1

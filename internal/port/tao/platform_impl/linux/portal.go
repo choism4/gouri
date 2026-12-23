@@ -52,16 +52,20 @@ type DBusSessionConn interface {
 }
 
 // DBusSessionOpener opens a new owned session D-Bus connection.
+// This package has no D-Bus transport yet. Callers must supply the opener.
 type DBusSessionOpener func() (DBusSessionConn, error)
 
-// ErrNoDBusSession is returned when no session D-Bus opener is configured.
+// ErrNoDBusTransport means no opener was supplied. No connection was attempted.
+var ErrNoDBusTransport = errors.New("portal: missing D-Bus transport (supply a DBusSessionOpener)")
+
+// ErrNoDBusSession indicates that the supplied opener returned no connection.
 var ErrNoDBusSession = errors.New("portal: no session D-Bus connection available")
 
 // PortalTheme mirrors portal::theme.
 // It always closes the session D-Bus connection before returning.
 func PortalTheme(open DBusSessionOpener) (tao.Theme, error) {
 	if open == nil {
-		return tao.ThemeLight, ErrNoDBusSession
+		return tao.ThemeLight, ErrNoDBusTransport
 	}
 	conn, err := open()
 	if err != nil {
@@ -94,7 +98,7 @@ func PortalTheme(open DBusSessionOpener) (tao.Theme, error) {
 // Returns the done channel of the background goroutine so callers/tests can wait.
 func ReceiveThemeChanged(open DBusSessionOpener, post func(func()), onTheme func(tao.Theme) bool) (<-chan struct{}, error) {
 	if open == nil {
-		return nil, ErrNoDBusSession
+		return nil, ErrNoDBusTransport
 	}
 	if post == nil {
 		return nil, errors.New("portal: missing GTK dispatcher")
