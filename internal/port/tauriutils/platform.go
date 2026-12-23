@@ -162,6 +162,25 @@ func targetTripleFor(goos, goarch, env string) (string, error) {
 	}
 }
 
+// CurrentExe returns the cached canonical path of the current executable,
+// mirroring tauri_utils::platform::current_exe.
+func CurrentExe() (string, error) {
+	return getStartingBinary().Cloned()
+}
+
+// ResourceDir computes the resource directory for the current executable,
+// mirroring tauri_utils::platform::resource_dir.
+func ResourceDir(packageInfo PackageInfo, env Env) (string, error) {
+	if runtime.GOOS == "android" {
+		return AndroidAssetProtocolURIPrefix, nil
+	}
+	exe, err := CurrentExe()
+	if err != nil {
+		return "", err
+	}
+	return ResourceDirFrom(exe, packageInfo, env)
+}
+
 func isCargoOutputDirectory(path string) bool {
 	_, err := os.Stat(filepath.Join(path, ".cargo-lock"))
 	return err == nil
