@@ -41,6 +41,8 @@ type event struct {
 	Data any    `json:"data,omitempty"`
 }
 
+type object map[string]any
+
 // How long nothing may happen before a step is over, and how long to wait at most.
 const (
 	quiet    = 500 * time.Millisecond
@@ -116,7 +118,7 @@ func (r *recorder) settle(wanted event) {
 			return
 		}
 	}
-	r.event("the probe gave up waiting", nil)
+	r.event(gaveUp, nil)
 }
 
 func (r *recorder) save(file string, run int, complete bool) {
@@ -135,7 +137,8 @@ func (r *recorder) save(file string, run int, complete bool) {
 	}
 }
 
-func loadTraces(dir, runtimeName string) ([]trace, error) {
+// loadTraces reads the runs of one side, and refuses them if one is not a whole run of the scenario.
+func loadTraces(dir, runtimeName, scenario string) ([]trace, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
 		return nil, err
@@ -150,16 +153,16 @@ func loadTraces(dir, runtimeName string) ([]trace, error) {
 		if err := json.Unmarshal(data, &t); err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		switch {
-		case t.Format != 2 || t.Runtime != runtimeName || len(t.Steps) == 0:
+		if t.Format != 2 || t.Runtime != runtimeName || len(t.Steps) == 0 {
 			return nil, fmt.Errorf("%s is not a trace of %s", file, runtimeName)
-		case !t.Complete:
-			return nil, fmt.Errorf("%s was cut off in the step %q", file, t.Steps[len(t.Steps)-1].Name)
+		}
+		if err := t.check(scenario); err != nil {
+			return nil, fmt.Errorf("%s is not a whole run: %w", file, err)
 		}
 		out = append(out, t)
 	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("no traces in %s", dir)
+	if err := checkRuns(out); err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
 	}
 	return out, nil
 }
@@ -205,17 +208,24 @@ func differences(tauri, gouri trace) []string {
 	return out
 }
 
-// compareDirs says whether each run of Gouri equals one whole run of Tauri. It returns the exit code.
-func compareDirs(tauriDir, gouriDir string) int {
-	tauri, err := loadTraces(tauriDir, "tauri")
+// compareDirs says whether each run of Gouri equals one whole run of Tauri. It returns the exit code: 1 for a
+// difference, 2 if there is something that cannot be compared.
+func compareDirs(scenario, tauriDir, gouriDir string) int {
+	tauri, err := loadTraces(tauriDir, "tauri", scenario)
 	if err != nil {
 		fmt.Println(err)
 		return 2
 	}
-	gouri, err := loadTraces(gouriDir, "gouri")
+	gouri, err := loadTraces(gouriDir, "gouri", scenario)
 	if err != nil {
 		fmt.Println(err)
 		return 2
+	}
+	for _, t := range slices.Concat(tauri, gouri) {
+		if t.OS != tauri[0].OS {
+			fmt.Printf("the traces are of %s and %s\n", tauri[0].OS, t.OS)
+			return 2
+		}
 	}
 	code := 0
 	for _, g := range gouri {

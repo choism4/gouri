@@ -23,8 +23,6 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-type object map[string]any
-
 // The first thread of the process has the event loop, and it lives as long as the process.
 func init() { runtime.LockOSThread() }
 
@@ -321,7 +319,7 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 func record(file string, run int) {
 	rec := newRecorder()
 	time.AfterFunc(wholeRun, func() {
-		rec.cut("the run took too long")
+		rec.cut(tooLong)
 		rec.save(file, run, false)
 		os.Exit(3)
 	})
