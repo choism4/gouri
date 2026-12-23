@@ -74,6 +74,30 @@ func marshalSerdeJSON(v any) string {
 	return j.b.String()
 }
 
+func replaceCasesPlaceholder(v any, casesDir string) any {
+	switch x := v.(type) {
+	case string:
+		if strings.HasPrefix(x, "<CASES>") {
+			return filepath.FromSlash(casesDir + strings.TrimPrefix(x, "<CASES>"))
+		}
+		return x
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = replaceCasesPlaceholder(item, casesDir)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			out[k] = replaceCasesPlaceholder(val, casesDir)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
 func normalizeJSONForCmp(t *testing.T, s string) any {
 	t.Helper()
 	var v any
@@ -104,7 +128,10 @@ func TestQ191Recording(t *testing.T) {
 			skipped++
 			continue
 		}
-		in := strings.ReplaceAll(r.In, "<CASES>", casesDir)
+		in := r.In
+		if strings.HasPrefix(in, "<CASES>") {
+			in = filepath.FromSlash(casesDir + strings.TrimPrefix(in, "<CASES>"))
+		}
 		var gotOK bool
 		var gotJSON string
 		var gotErr error
@@ -173,12 +200,11 @@ func TestQ191Recording(t *testing.T) {
 				r.I, r.K, gotOK, r.OK, gotErr, r.Err, in)
 		}
 		if gotOK {
-			wantStr := strings.ReplaceAll(string(r.Val), "<CASES>", casesDir)
-			want := normalizeJSONForCmp(t, wantStr)
+			want := replaceCasesPlaceholder(normalizeJSONForCmp(t, string(r.Val)), casesDir)
 			got := normalizeJSONForCmp(t, gotJSON)
 			if !reflect.DeepEqual(got, want) {
-				t.Fatalf("row %d (%s) value mismatch:\n  got : %s\n  want: %s\n  in  : %q",
-					r.I, r.K, gotJSON, wantStr, in)
+				t.Fatalf("row %d (%s) value mismatch:\n  got : %s\n  want: %#v\n  in  : %q",
+					r.I, r.K, gotJSON, want, in)
 			}
 		}
 		checked++
