@@ -11,8 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: parity-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: parity-${{ github.run_id }}
 
 env:
   GOURI_GUI_TESTS: "1"

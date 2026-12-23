@@ -80,6 +80,11 @@ func (r winRect) list() []any {
 	return []any{float64(r.L), float64(r.T), float64(r.R - r.L), float64(r.B - r.T)}
 }
 
+// call must keep every &x passed as a uintptr alive and in place: without the
+// directive the variable could stay on the goroutine stack, which moves when a
+// callback grows it, and the OS would write into freed memory.
+//
+//go:uintptrescapes
 func call(p *syscall.LazyProc, args ...uintptr) uintptr {
 	r, _, _ := p.Call(args...)
 	return r
@@ -122,6 +127,7 @@ func windowText(p *syscall.LazyProc, hwnd uintptr) string {
 	return syscall.UTF16ToString(buf[:])
 }
 
+//go:uintptrescapes
 func sendTimeout(hwnd uintptr, msg uint32, w, l uintptr) (uintptr, bool) {
 	var result uintptr
 	const abortIfHung = 0x0002
@@ -216,13 +222,31 @@ func hits(hwnd uintptr) map[string]any {
 		"bottomLeft": hitTest(hwnd, r.L-1, r.B+1), "bottomRight": hitTest(hwnd, r.R, r.B+1),
 		"center": hitTest(hwnd, mx, my), "icon": hitTest(hwnd, r.L+14, r.T+15),
 	}
-	if b, ok := dwmRect(hwnd, 5); ok && b.R > b.L { // DWMWA_CAPTION_BUTTON_BOUNDS, window relative
-		wr := rectOf(pGetWindowRect, hwnd)
-		w := (b.R - b.L) / 3
-		y := wr.T + b.T + (b.B-b.T)/2
-		out["minimizeButton"] = hitTest(hwnd, wr.L+b.L+w/2, y)
-		out["maximizeButton"] = hitTest(hwnd, wr.L+b.L+w+w/2, y)
-		out["closeButton"] = hitTest(hwnd, wr.L+b.L+2*w+w/2, y)
+	for name, p := range captionButtons(hwnd, r) {
+		out[name+"Button"] = float64(r.R) - p.X // distance from the right edge
+	}
+	return out
+}
+
+// captionButtons finds the centre of each caption button by asking the window
+// what every fourth pixel of its caption is.
+func captionButtons(hwnd uintptr, frame winRect) map[string]point {
+	names := map[string]string{"CLOSE": "close", "MAXBUTTON": "maximize", "MINBUTTON": "minimize"}
+	from, to := map[string]int32{}, map[string]int32{}
+	y := frame.T + 15
+	for x := frame.R - 4; x > frame.R-240 && x > frame.L; x -= 4 {
+		name := names[hitTest(hwnd, x, y)]
+		if name == "" {
+			continue
+		}
+		if _, ok := to[name]; !ok {
+			to[name] = x
+		}
+		from[name] = x
+	}
+	out := map[string]point{}
+	for name := range from {
+		out[name] = point{float64(from[name]+to[name]) / 2, float64(y)}
 	}
 	return out
 }
@@ -390,7 +414,7 @@ func windowFacts(hwnd uintptr, pid uint32) map[string]any {
 func (a *app) nativeState() (*nativeState, error) {
 	pid := uint32(a.pid())
 	st := &nativeState{Windows: map[string]*nativeWindow{}, Facts: map[string]any{}}
-	var order, helpers []string
+	var order, helpers, others []string
 	total := 0
 	for _, hwnd := range enumerate(0) { // EnumWindows is in z-order
 		if windowPID(hwnd) != pid {
@@ -401,8 +425,7 @@ func (a *app) nativeState() (*nativeState, error) {
 		key := windowKey(title)
 		if key == "" {
 			if visible {
-				total++
-				order = append(order, class)
+				others = append(others, class)
 			} else {
 				helpers = append(helpers, class)
 			}
@@ -422,17 +445,16 @@ func (a *app) nativeState() (*nativeState, error) {
 			frame = ext
 		}
 		w.Frame = rect{float64(frame.L), float64(frame.T), float64(frame.R - frame.L), float64(frame.B - frame.T)}
-		if b, ok := dwmRect(hwnd, 5); ok && b.R > b.L {
-			wr := rectOf(pGetWindowRect, hwnd)
-			third := float64(b.R-b.L) / 3
-			y := float64(wr.T+b.T) + float64(b.B-b.T)/2
-			x := float64(wr.L + b.L)
-			w.Minimize, w.Zoom, w.Close = point{x + third/2, y}, point{x + third*1.5, y}, point{x + third*2.5, y}
+		if visible && !w.Minimized {
+			b := captionButtons(hwnd, frame)
+			w.Close, w.Minimize, w.Zoom = b["close"], b["minimize"], b["maximize"]
 		}
 		st.Windows[key] = w
 		st.Facts[key] = windowFacts(hwnd, pid)
 	}
 	sort.Strings(helpers)
+	sort.Strings(others)
+	st.Facts["otherVisibleWindows"] = strings.Join(others, ", ")
 	st.Facts["windowCount"] = float64(total)
 	st.Facts["order"] = strings.Join(order, " > ")
 	st.Facts["helperWindows"] = strings.Join(helpers, ", ")
