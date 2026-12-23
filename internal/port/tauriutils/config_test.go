@@ -8,6 +8,7 @@
 package tauriutils
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -301,7 +302,11 @@ func TestVersionFromPackageJSON(t *testing.T) {
 	if err := os.WriteFile(pj, []byte(`{"version":"2.3.4-beta.1"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := UnmarshalConfigJSON(`{"identifier":"com.example.v","version":"` + strings.ReplaceAll(pj, `\`, `\\`) + `"}`)
+	pjJSON, err := json.Marshal(pj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := UnmarshalConfigJSON(`{"identifier":"com.example.v","version":` + string(pjJSON) + `}`)
 	if err != nil {
 		t.Fatal(err)
 	}
