@@ -67,6 +67,7 @@ var SetProgressIndicator = setProgressIndicator
 
 type handler struct {
 	ready, inCallback bool
+	delegateWaits     bool // a call of the delegate is in events
 	flow, prev        tao.ControlFlow
 	start             tao.Instant
 	callback          tao.EventHandler
@@ -192,7 +193,9 @@ func (s *loopState) deliver(w EventWrapper) {
 }
 
 func (s *loopState) drain() {
-	for {
+	// Between two runs there is no handler. User events wait for the next run; the others
+	// are lost, as in tao.
+	for s.callback != nil {
 		e, ok := s.queue.pop()
 		if !ok {
 			break
@@ -201,6 +204,7 @@ func (s *loopState) drain() {
 	}
 	pending := s.events
 	s.events = nil
+	s.delegateWaits = false
 	defer func() {
 		for _, e := range pending {
 			e.Close()
@@ -225,6 +229,11 @@ func (s *loopState) cleared() {
 		return
 	}
 	s.batch(s.drain)
+	if s.delegateWaits {
+		// It came after the queued events were taken, and the loop is about to sleep. A wake at
+		// that time would not do: the loop of a dialog in the handler uses it up.
+		s.native.wake()
+	}
 	_, exit := s.flow.(tao.ControlFlowExitWithCode)
 	if exit {
 		sys.AutoreleasePool(s.native.stopAndPost)

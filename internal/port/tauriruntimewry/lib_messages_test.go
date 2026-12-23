@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -61,6 +62,7 @@ func run(t *testing.T, r *Wry, s *fakeSystem) {
 
 // tao resets its runner after each run on every system but macOS, so the application gets Init again.
 func TestReadyOfEveryIteration(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r, _ := openWindow(t, s)
 		run(t, r, s)
@@ -84,6 +86,7 @@ func mustURL(t *testing.T, raw string) *url.URL {
 }
 
 func TestWindowSetters(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	dark := tauriutils.ThemeDark
 	icon := tauriruntime.Icon{RGBA: make([]byte, 4), Width: 1, Height: 1}
 	type d = tauriruntime.WindowDispatch
@@ -128,6 +131,8 @@ func TestWindowSetters(t *testing.T) {
 		{func(w d) error { return w.SetFullscreen(false) }, all("fullscreen off")},
 		{func(w d) error { return w.SetFullscreenOnMonitor(dpi.PhysicalPositionF64{X: 1919.6}) },
 			all("fullscreen " + fmt.Sprint(ptr(tao.NewMonitorHandle(loopMonitor{1}))))},
+		{func(w d) error { return w.SetFullscreenOnMonitor(dpi.PhysicalPositionF64{X: 5000}) }, // not logical
+			all("fullscreen " + fmt.Sprint(ptr(tao.NewMonitorHandle(loopMonitor{1}))))},
 		{func(w d) error { return w.SetFullscreenOnMonitor(dpi.PhysicalPositionF64{X: -1}) }, all()},
 		{func(w d) error { return w.SetSimpleFullscreen(true) }, map[OS][]string{OSMacOS: {"simple fullscreen true"}}},
 		{func(w d) error { return w.SetFocus() }, all("focus ")},
@@ -144,6 +149,8 @@ func TestWindowSetters(t *testing.T) {
 			all(fmt.Sprintf("resize drag %d", tao.ResizeDirectionSouthWest))},
 		{func(w d) error { return w.SetBadgeCount(ptr(int64(1<<40)), ptr("app.desktop")) }, map[OS][]string{
 			OSMacOS: {"badge label 1099511627776"}, OSLinux: {"badge count 1099511627776 app.desktop"}, OSIOS: {"badge count 2147483647 -"}}},
+		{func(w d) error { return w.SetBadgeCount(ptr(int64(-1<<40)), nil) }, map[OS][]string{
+			OSMacOS: {"badge label -1099511627776"}, OSLinux: {"badge count -1099511627776 -"}, OSIOS: {"badge count -2147483648 -"}}},
 		{func(w d) error { return w.SetBadgeCount(nil, nil) }, map[OS][]string{
 			OSMacOS: {"badge label -"}, OSLinux: {"badge count none -"}, OSIOS: {"badge count 0 -"}}},
 		{func(w d) error { return w.SetBadgeLabel(ptr("b")) }, map[OS][]string{OSMacOS: {"badge label b"}}},
@@ -195,6 +202,7 @@ func get[T any](v T, err error) any {
 }
 
 func TestWindowGetters(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r, w := openWindow(t, s)
 		d := w.Dispatcher
@@ -270,6 +278,7 @@ func TestWindowGetters(t *testing.T) {
 }
 
 func TestWebviewMessages(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r, w := openWindow(t, s)
 	d := w.Webview.Webview.Dispatcher
@@ -325,6 +334,7 @@ func TestWebviewMessages(t *testing.T) {
 
 // A webview that is a child resizes with its window if it was told to, and its events are its own.
 func TestChildWebview(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSWindows)
 	r, w := openWindow(t, s)
 	p := pendingWebview(t, "child")
@@ -373,6 +383,7 @@ func TestChildWebview(t *testing.T) {
 }
 
 func TestReparent(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r, a := openWindow(t, s)
 	b, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil)
@@ -438,6 +449,7 @@ func TestReparent(t *testing.T) {
 
 // Two goroutines reparent a webview at the same time while its handlers use the window ID.
 func TestReparentOffTheMainThread(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r, a := openWindow(t, s)
 	b, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil)
@@ -465,6 +477,7 @@ func TestReparentOffTheMainThread(t *testing.T) {
 }
 
 func TestFocusOnWindows(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSWindows)
 	r, w := openWindow(t, s)
 	isFocused := func(want bool) {
@@ -510,6 +523,8 @@ func TestFocusOnWindows(t *testing.T) {
 	a.lostFocus()
 	step(lost)
 	isFocused(false)
+	window.event(tao.WindowEventFocused{Focused: false})
+	step()
 	// The window itself gets the focus, and the runtime gives it to the last webview.
 	window.event(tao.WindowEventFocused{Focused: true})
 	window.event(tao.WindowEventFocused{Focused: true})
@@ -536,6 +551,7 @@ func TestFocusOnWindows(t *testing.T) {
 }
 
 func TestWindowEvents(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r, _ := openWindow(t, s)
 		turn(t, r, s)
@@ -567,6 +583,7 @@ func TestWindowEvents(t *testing.T) {
 
 // A transparent window on Windows is drawn, and lets go of its surface when it closes.
 func TestTransparentWindow(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSWindows)
 	r := newRuntime(t, s)
 	p, err := tauriruntime.NewPendingWindow(newWindowBuilder(s).Transparent(true).BackgroundColor(tauriutils.Color{A: 1}), "main")
@@ -588,6 +605,7 @@ func TestTransparentWindow(t *testing.T) {
 }
 
 func TestUndecoratedResizing(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSWindows)
 	s.resize = fakeResize{s}
 	r := newRuntime(t, s)
@@ -605,17 +623,34 @@ func TestUndecoratedResizing(t *testing.T) {
 	s.want(t, "window 100 new", "context new -", "context - automation false", "webview main new content in 100", "resize attach",
 		"window 100 resizable false", "resize detach", "window 100 decorations true", "resize detach",
 		"window 100 resizable true", "window 100 decorations false", "resize attach", "window 100 shadow true", "resize drag region true")
+	// A window that cannot be resized gets no handler, nor does a child webview or a window with decorations.
+	if err := errors.Join(d.SetResizable(false), d.SetDecorations(false)); err != nil {
+		t.Error(err)
+	}
+	if _, err := r.CreateWebview(w.ID, pendingWebview(t, "child")); err != nil {
+		t.Error(err)
+	}
+	if _, err := r.CreateWindow(pendingWindow(t, s, "decorated", true), nil); err != nil {
+		t.Error(err)
+	}
+	if log := s.take(); slices.Contains(log, "resize attach") {
+		t.Error(log)
+	}
 	r.Close()
 
 	s = newFakeSystem(OSLinux)
 	s.resize = fakeResize{s}
-	_, _ = openWindow(t, s)
-	r = newRuntime(t, s)
-	s.take()
+	r, _ = openWindow(t, s)
 	if _, err := r.CreateWindow(pendingWindow(t, s, "x", true), nil); err != nil {
 		t.Fatal(err)
 	}
 	if log := s.take(); log[len(log)-1] != "resize attach webview x" {
+		t.Error(log)
+	}
+	if _, err := r.CreateWebview(1, pendingWebview(t, "child")); err != nil {
+		t.Error(err)
+	}
+	if log := s.take(); slices.Contains(log, "resize attach webview child") {
 		t.Error(log)
 	}
 	r.Close()
@@ -627,11 +662,18 @@ func TestRawWindow(t *testing.T) {
 	h := r.Handle().(WryHandle)
 	weak, err := h.CreateTaoWindow(func() (string, TaoWindowBuilder) {
 		b := NewTaoWindowBuilder()
-		b.WindowBuilder = b.WithTitle("raw")
+		icon, err := taoIcon(s, tauriruntime.Icon{RGBA: make([]byte, 4), Width: 1, Height: 1})
+		if err != nil {
+			t.Error(err)
+		}
+		b.WindowBuilder = b.WithTitle("raw").WithWindowIcon(&icon)
 		return "raw", b
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if log := s.take(); !slices.Contains(log, "icon close") {
+		t.Errorf("the icon is not released: %q", log)
 	}
 	window, release := weak.Upgrade()
 	if window == nil || window.Title() != "raw" {
@@ -660,6 +702,7 @@ func TestRawWindow(t *testing.T) {
 }
 
 func TestApplicationMessages(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r, _ := openWindow(t, s)
 		h := r.Handle()
@@ -673,7 +716,7 @@ func TestApplicationMessages(t *testing.T) {
 		r.Show()
 		r.Hide()
 		mac := []string{"activation policy at runtime 1", "dock true", "show application", "hide application",
-			"activation policy 2", "ignore other apps true", "dock false", "show application", "hide application"}
+			"activation policy 2", "ignore other apps true", "dock at launch false", "show application", "hide application"}
 		if s.os != OSMacOS {
 			mac = nil
 		}
@@ -715,6 +758,7 @@ func TestApplicationMessages(t *testing.T) {
 }
 
 func TestIpcHandlerFollowsTheWebview(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r := newRuntime(t, s)
 	defer r.Close()

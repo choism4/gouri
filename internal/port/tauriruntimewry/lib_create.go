@@ -63,6 +63,18 @@ func createWindow(windowID tauriruntime.WindowID, webviewID WebviewID, eventLoop
 		return nil, tauriruntime.CreateWindowError{}
 	}
 	window := newSharedWindow(taoWindow, c)
+	w := &windowWrapper{
+		label:                pending.Label,
+		inner:                window,
+		windowEventListeners: eventListeners[WindowEventHandler]{},
+	}
+	// Upstream a local owns the window until it is returned, also while a panic unwinds.
+	created := false
+	defer func() {
+		if !created {
+			w.abandon()
+		}
+	}()
 
 	// The position of the builder is that of the content, which is below the title bar.
 	if system == OSMacOS && !isFullscreen && initialPosition != nil {
@@ -73,21 +85,16 @@ func createWindow(windowID tauriruntime.WindowID, webviewID WebviewID, eventLoop
 		afterWindowCreation(c.system.RawWindow(window.Window))
 	}
 
-	w := &windowWrapper{
-		label:                pending.Label,
-		inner:                window,
-		windowEventListeners: eventListeners[WindowEventHandler]{},
-	}
 	focusedWebview := &focusCell{}
 	if pending.Webview != nil {
 		webview, err := createWebview(webviewKindWindowContent, window, newWindowIDCell(windowID), webviewID, c, pending.Webview, focusedWebview)
 		if err != nil {
-			window.drop()
 			return nil, err
 		}
 		w.webviews = append(w.webviews, webview)
 	}
 	c.setWindowsFields(w, backgroundColor, isWindowTransparent, focusedWebview)
+	created = true
 	return w, nil
 }
 
@@ -435,6 +442,12 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 	if err != nil {
 		return nil, tauriruntime.CreateWebviewError{Err: err}
 	}
+	created := false
+	defer func() {
+		if !created { // a panic
+			_ = webview.Close()
+		}
+	}()
 
 	if system == OSLinux {
 		if webContext.gtkSenders == nil {
@@ -462,6 +475,7 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 	if automationEnabled && system != OSLinux {
 		key = webContextKey{}
 	}
+	created = true
 	return &webviewWrapper{
 		WebView:               webview,
 		gtkSender:             sender,

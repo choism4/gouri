@@ -661,6 +661,8 @@ type (
 	WebviewMessageReparent struct {
 		isWebviewMessage
 		WindowID tauriruntime.WindowID
+		// cell is the window of the dispatcher, which follows the webview.
+		cell *windowIDCell
 		Reply[error]
 	}
 	WebviewMessageSetAutoResize struct {

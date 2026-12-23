@@ -16,9 +16,14 @@ translation was written. "Main" is the main thread.
 | | every queued `DpiChangedProxy` | whoever takes the event from the queue | main |
 | **View** (`TaoView`) | `State.ns_view`, and the window as its content view | the state; the window when it is deallocated | main |
 | | **not** its window: `ViewState.ns_window` is a `Weak` | | |
+| **Marked text** | Tao copies the attributed string. Go keeps only its UTF-16 length, the only field read. | replaced on each interpreted key, mark or unmark, dropped with the view | main |
+| **Input event** | AppKit for the callback, plus the array passed to `interpretKeyEvents:`. The current event for cancel is retained separately. | callback pool and caller. The queue gets only Go values. | main |
+| **Text input arguments** | caller. The view copies characters before queuing anything. | caller | main |
+| **Tracking rectangle** | NSView. Its numeric tag belongs to the view state. | removed before adding another, or with the view | main |
 | **Cursor state** | the view, in an `Arc` | the view | main |
 | | the delegate only in a `Weak`; when the view is gone, setting the cursor does nothing | | |
 | **Input context** | `State.input_context`, an `IdRef` from `alloc`/`init` | the state | main |
+| **View input context** | the getter in `unmarkText` takes a temporary reference through `discardMarkedText` | same callback, including a nested close | main |
 | **Shared state** (`State`, `ViewState`, `WindowState`) | the Objective-C object, as its ivars | `dealloc`, fields in order of declaration | main |
 | **Display** (`MonitorHandle`) | nobody: it is a number, and the display can go away at any time | | any |
 | **Screen** (`NSScreen`) | the function that asked for it | the same function, on return | main; `MonitorHandle` hands its question over if the caller is elsewhere |
@@ -91,8 +96,11 @@ Only the current main-thread loop receives callbacks. Setting the delegate does
 not change the existing window delegate or view ownership.
 
 * Each call to RunReturn holds a handler until LoopDestroyed or a panic.
-  The first panic stops the application and posts a dummy event. It resumes in
-  Go after the native run call returns. A second RunReturn replaces the handler
+  Every panic is logged with its place where it happens. The first one stops the
+  application and posts a dummy event. It resumes in Go after the native run
+  call returns, or at the start of the next RunReturn if no run was on. AppKit
+  does not return from terminate:, so applicationWillTerminate: ends the process
+  with code 2 if there is a panic. A second RunReturn replaces the handler
   but keeps the control flow, including a previous exit code, as in tao.
 * The owner closes the loop explicitly after its last run. Copies share the
   same state. A close inside a callback requests a stop and delays disposal
@@ -107,9 +115,19 @@ not change the existing window delegate or view ownership.
   through delivery. A callback can close the window, in which case the loop
   discards any resize reply. An interrupted batch drops every remaining proxy.
   Redraw requests contain only the ID.
+* A call of the delegate while the handler runs waits in the queue. If it came
+  too late for the pass, the loop is woken after the handler has returned; the
+  loop of a dialog would use up an earlier wake. Window and user events that
+  come during a dialog in the last events of a pass have no such wake, as in
+  tao: under Wait they stay until something else happens. Without a handler, between two runs, user
+  events stay in their queue and all other events are dropped, as in tao.
+* One loop per process is what is tested. After the first loop is closed another
+  one can be created, but nothing shows that AppKit reports the launch again,
+  without which it does not start.
 * The Dock tile owns its content view, which retains the progress indicator.
   Its state is removed at dealloc. An asynchronous update copies the progress
-  and state before it is queued and checks that its loop is still current.
+  and state before it is queued. It draws for the loop that is current then, and
+  does nothing without one; tao needs no loop for this.
 
 The view supplies drawRect through HandleRedraw and queues its other events
 in order. Text input, pointer and drag events from the view belong to M5.

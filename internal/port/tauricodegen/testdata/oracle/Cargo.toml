@@ -1,0 +1,18 @@
+[package]
+name = "tauricodegen-oracle"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+base64 = "=0.23.1"
+brotli = { version = "=9.0.0", default-features = false, features = ["std"] }
+ico = "=0.6.0"
+png = "=0.18.1"
+quote = "1"
+serialize-to-javascript = "=0.1.2"
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.145"
+sha2 = "=0.11.0"
+tauri-codegen = { version = "=2.7.6", features = ["isolation"] }
+tauri-utils = { version = "=2.10.4", features = ["build-2", "html-manipulation-2", "isolation"] }

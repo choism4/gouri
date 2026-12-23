@@ -1,0 +1,239 @@
+{
+  "fuzzy": [
+    {
+      "matched": true,
+      "query": "pix",
+      "score": 184,
+      "target": "Pixel_8_API_35"
+    },
+    {
+      "matched": true,
+      "query": "pix",
+      "score": 184,
+      "target": "Pixel_7_API_34"
+    },
+    {
+      "matched": true,
+      "query": "p8",
+      "score": 132,
+      "target": "Pixel_8_API_35"
+    },
+    {
+      "matched": true,
+      "query": "8",
+      "score": 80,
+      "target": "Pixel_8_API_35"
+    },
+    {
+      "matched": true,
+      "query": "api35",
+      "score": 244,
+      "target": "Pixel_8_API_35"
+    },
+    {
+      "matched": true,
+      "query": "gal",
+      "score": 184,
+      "target": "Galaxy_S24"
+    },
+    {
+      "matched": true,
+      "query": "s24",
+      "score": 184,
+      "target": "Galaxy_S24"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "Pixel_8_API_35"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "Pixel_8_API_35"
+    },
+    {
+      "matched": false,
+      "query": "a",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": true,
+      "query": "emu",
+      "score": 192,
+      "target": "emulator-5554"
+    },
+    {
+      "matched": true,
+      "query": "SM",
+      "score": 112,
+      "target": "SM-G991B"
+    },
+    {
+      "matched": true,
+      "query": "sm",
+      "score": 96,
+      "target": "SM-G991B"
+    },
+    {
+      "matched": true,
+      "query": "mydev",
+      "score": 276,
+      "target": "My_Dev_Phone"
+    }
+  ],
+  "reverse_list": [
+    {
+      "forward": "tcp:8080",
+      "has_forward": true,
+      "output": "emulator-5554 tcp:8080 tcp:8080\nemulator-5554 tcp:1420 tcp:1420\n"
+    },
+    {
+      "forward": "tcp:1420",
+      "has_forward": true,
+      "output": "emulator-5554 tcp:8080 tcp:8080\nemulator-5554 tcp:1420 tcp:1420\n"
+    },
+    {
+      "forward": "tcp:80",
+      "has_forward": false,
+      "output": "emulator-5554 tcp:8080 tcp:8080\nemulator-5554 tcp:1420 tcp:1420\n"
+    },
+    {
+      "forward": "tcp:142",
+      "has_forward": false,
+      "output": "emulator-5554 tcp:8080 tcp:8080\nemulator-5554 tcp:1420 tcp:1420\n"
+    },
+    {
+      "forward": "tcp:1420",
+      "has_forward": false,
+      "output": ""
+    },
+    {
+      "forward": "tcp:5173",
+      "has_forward": true,
+      "output": "UsbFfs tcp:5173 tcp:1420\n"
+    },
+    {
+      "forward": "tcp:1420",
+      "has_forward": false,
+      "output": "UsbFfs tcp:5173 tcp:1420\n"
+    }
+  ],
+  "urls": [
+    {
+      "is_forward_host": true,
+      "is_localhost": true,
+      "port_or_default": 1420,
+      "replaced_v4": "http://192.168.1.42:1420/",
+      "replaced_v6": "http://[fe80::2]:1420/",
+      "url": "http://localhost:1420"
+    },
+    {
+      "is_forward_host": true,
+      "is_localhost": true,
+      "port_or_default": 1420,
+      "replaced_v4": "http://192.168.1.42:1420/",
+      "replaced_v6": "http://[fe80::2]:1420/",
+      "url": "http://LOCALHOST:1420"
+    },
+    {
+      "is_forward_host": true,
+      "is_localhost": true,
+      "port_or_default": 1420,
+      "replaced_v4": "http://192.168.1.42:1420/",
+      "replaced_v6": "http://[fe80::2]:1420/",
+      "url": "http://127.0.0.1:1420"
+    },
+    {
+      "is_forward_host": false,
+      "is_localhost": true,
+      "port_or_default": 1420,
+      "replaced_v4": "http://192.168.1.42:1420/",
+      "replaced_v6": "http://[fe80::2]:1420/",
+      "url": "http://0.0.0.0:1420"
+    },
+    {
+      "is_forward_host": false,
+      "is_localhost": true,
+      "port_or_default": 1420,
+      "replaced_v4": "http://192.168.1.42:1420/",
+      "replaced_v6": "http://[fe80::2]:1420/",
+      "url": "http://[::1]:1420"
+    },
+    {
+      "is_forward_host": false,
+      "is_localhost": true,
+      "port_or_default": 1420,
+      "replaced_v4": "http://192.168.1.42:1420/",
+      "replaced_v6": "http://[fe80::2]:1420/",
+      "url": "http://[::]:1420"
+    },
+    {
+      "is_forward_host": false,
+      "is_localhost": false,
+      "port_or_default": 1420,
+      "replaced_v4": "http://192.168.1.42:1420/",
+      "replaced_v6": "http://[fe80::2]:1420/",
+      "url": "http://[::ffff:127.0.0.1]:1420"
+    },
+    {
+      "is_forward_host": false,
+      "is_localhost": false,
+      "port_or_default": 1420,
+      "replaced_v4": "http://192.168.1.42:1420/",
+      "replaced_v6": "http://[fe80::2]:1420/",
+      "url": "http://192.168.0.10:1420"
+    },
+    {
+      "is_forward_host": false,
+      "is_localhost": false,
+      "port_or_default": 8080,
+      "replaced_v4": "http://192.168.1.42:8080/",
+      "replaced_v6": "http://[fe80::2]:8080/",
+      "url": "http://example.com:8080"
+    },
+    {
+      "is_forward_host": false,
+      "is_localhost": false,
+      "port_or_default": 1420,
+      "replaced_v4": "http://192.168.1.42:1420/",
+      "replaced_v6": "http://[fe80::2]:1420/",
+      "url": "http://[fe80::1]:1420"
+    },
+    {
+      "is_forward_host": false,
+      "is_localhost": false,
+      "port_or_default": 1420,
+      "replaced_v4": "tauri://192.168.1.42:1420",
+      "replaced_v6": "tauri://[fe80::2]:1420",
+      "url": "tauri://127.0.0.1:1420"
+    },
+    {
+      "is_forward_host": true,
+      "is_localhost": true,
+      "port_or_default": 1420,
+      "replaced_v4": "tauri://192.168.1.42:1420",
+      "replaced_v6": "tauri://[fe80::2]:1420",
+      "url": "tauri://localhost:1420"
+    },
+    {
+      "is_forward_host": true,
+      "is_localhost": true,
+      "port_or_default": 80,
+      "replaced_v4": "http://192.168.1.42/",
+      "replaced_v6": "http://[fe80::2]/",
+      "url": "http://127.0.0.1"
+    },
+    {
+      "is_forward_host": true,
+      "is_localhost": true,
+      "port_or_default": 443,
+      "replaced_v4": "https://192.168.1.42/app?x=1#y",
+      "replaced_v6": "https://[fe80::2]/app?x=1#y",
+      "url": "https://localhost/app?x=1#y"
+    }
+  ]
+}

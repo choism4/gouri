@@ -6,7 +6,8 @@
 //
 // Departures:
 //   - Reparent off the main thread does not hold the window ID while it waits. Upstream does, and then
-//     both threads wait for each other if a handler of the webview needs the ID meanwhile.
+//     both threads wait for each other if a handler of the webview needs the ID meanwhile. So the main
+//     thread sets the new ID itself, before it answers: a call there must not find the old window.
 //   - Reparent, CookiesForURL and MonitorFromPoint fail where upstream panics, if there is no answer.
 
 package tauriruntimewry
@@ -139,13 +140,9 @@ func (d WryWebviewDispatcher) Reparent(windowID tauriruntime.WindowID) error {
 		defer d.windowID.reparenting.Unlock()
 	}
 	moved, err := webviewGetter(d, func(tx Reply[error]) WebviewMessage {
-		return WebviewMessageReparent{WindowID: windowID, Reply: tx}
+		return WebviewMessageReparent{WindowID: windowID, cell: d.windowID, Reply: tx}
 	})
-	if err := cmp.Or(err, moved); err != nil {
-		return err
-	}
-	d.windowID.set(windowID)
-	return nil
+	return cmp.Or(err, moved)
 }
 
 func (d WryWebviewDispatcher) CookiesForURL(url *url.URL) ([]tauriruntime.Cookie, error) {

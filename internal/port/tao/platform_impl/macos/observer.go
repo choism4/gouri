@@ -59,6 +59,20 @@ type runLoop struct {
 	rl, begin, end, clock uintptr
 }
 
+// transformProcess shows the application in the Dock or removes it from there.
+func (n *runLoop) transformProcess(show bool) {
+	const (
+		kCurrentProcess                          = 2
+		kProcessTransformToForegroundApplication = 1
+		kProcessTransformToUIElementApplication  = 4
+	)
+	mode := int32(kProcessTransformToForegroundApplication)
+	if !show {
+		mode = kProcessTransformToUIElementApplication
+	}
+	n.cfAPI.transform(&[2]uint32{0, kCurrentProcess}, mode)
+}
+
 func (n *runLoop) setupObservers() error {
 	a := n.cfAPI
 	n.rl = a.main()

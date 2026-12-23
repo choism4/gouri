@@ -145,6 +145,11 @@ there: a resize handler that sets the title is enough. Instead:
 - After a native call the message looks the window or web view up again before it writes to the store. If it
   is gone or has moved, that is the newer state, and the message ends.
 
+**What is being made has an owner.** In Rust a local owns a new window or web view until it is in the store, so
+a panic in `after_window_creation` drops it, and the runtime cannot be dropped inside one of its own calls. In
+Go `createWindow` and the like release it in a deferred function unless it was handed over, and `Wry.Close`
+from a callback takes effect when the outermost call of the runtime returns.
+
 So the same calls come in the same order wherever upstream does not panic, and where it does, the call goes
 through. This also covers the mutexes that upstream holds over such calls and that would hang: the one of the
 web contexts while a web view is made, the one of the plugins during an event, and the window ID of a web view
@@ -225,7 +230,9 @@ only the entry goes on until then:
 `CreateWebview` in a window that is unknown or closed fails with `WindowNotFoundError` from the `Runtime`, and
 with `FailedToReceiveMessageError` from a handle or dispatcher.
 
-`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview. If
+`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview and
+before the main thread does anything else. What the system calls back until then finds the webview in its old
+window: it can be used and closed there, and then `Reparent` returns nil. If
 it fails with the webview taken from the old window, the webview is closed, so its error has to reach
 whoever keeps a window of their own for it. While it waits, tauri-runtime-wry holds the lock that every
 method of the dispatcher takes, so a main thread that uses the dispatcher at that moment hangs. A runtime
@@ -422,6 +429,9 @@ the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
+| On iOS the scale-change handler can change the view frame but the following resize carries the original suggestion. Its control-flow changes affect only a copy. | source | `TestDrawAndSuggestedSize`, `TestReentrantScaleAndReuse` |
+| On iOS the first scene adopts unattached windows even after legacy startup. Reconnection of an unmatched scene requests a new window. | source | `TestReadyBeforeScene`, `TestSceneLaunch` |
+| On iOS the run-loop entry mask contributes zero. Mode exits do no work. | source | `TestObserversAndProxy` |
 | Android activities use random IDs (wry 0.57.4 WryActivity.kt, startActivity). If an ID collides with a live activity, tao 0.37.3 treats onCreate as replacement and an existing window can return the other manager. Concurrent launches of the same class with the same ID can claim the wrong completion. | source | `TestQuirkCollidingActivityIDs` |
 | Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
 | Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
@@ -524,7 +534,14 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
-| macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| Windows icons pad short AND masks to the minimum Win32 row storage | tao hands CreateIcon one byte per pixel, which can be shorter than a WORD-aligned row at width one | `TestWinIconRecording` |
+| Windows taskbar activation errors are reported and a destroyed HWND gets no further calls | tao unwraps COM activation and sends the value after the state even if the state call destroys the window | `TestShellLifetime` |
+| Windows software paint rejects overflowing sizes and failed allocations, restores the selected bitmap, and defers disposal through a paint | softbuffer assumes a valid allocation and a Rust borrow lasting through presentation. A Go callback can reenter and close or resize while GDI still uses the pixels | `TestPaintLifetime`, `TestNoDC` |
+| macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on two hosted runners, with macOS 26.7.3 and macOS 15, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| macOS: a reopen, opened addresses or an activity that come while the handler of the event loop runs wait until it returns, and the loop delivers them without waiting for something else | tao locks its handler a second time on the same thread and hangs. Read in the source | `TestLoopDelegateWakesTheLoop` |
+| macOS: the handler can ask AppKit to terminate the process. It does not get `LoopDestroyed` then | tao hangs, for the same reason. Read in the source | `TestLoopTerminateInsideTheHandler` |
+| macOS: a panic in the event loop, after which AppKit terminates the process, gives the exit code 2 | For a panic that an observer has caught, the process ends with 0. Read in the source. A panic inside `LoopDestroyed` itself goes through AppKit in tao, and what comes of it is not known yet | `TestLoopPanicWhileTerminating` |
+| macOS: after a panic the loop can run again | The lock of the handler is poisoned, so tao cannot. Read in the source | `TestLoopPanicAndRestart` |
 | A webview that is moved to a window that is gone gets `FailedToReceiveMessageError` from `Reparent` | tauri-runtime-wry drops the sender of the answer, and the caller panics (`rx.recv().unwrap()`). Read in the source | `runtimetest`, rules `WebviewIdentity` and `ClosedWindow` |
 | Windows: a click on a check item that is being changed at that moment, because a window handles a message inside of the change, does nothing and is logged: no toggle, no event. A click on another item sends its event as always | It panics in the window procedure and the process ends. For another item that happens too, if the busy item comes before it in the menu, as the search for the clicked item borrows each one. Read in the source (`find_by_id` in muda) | `TestClickOnABusyCheckItem` |
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |

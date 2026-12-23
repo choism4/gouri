@@ -17,14 +17,13 @@ func setProgressIndicator(p tao.ProgressBarState) {
 		p.State = &v
 	}
 	p.DesktopFilename = nil
-	if owner := currentLoop; owner != nil {
-		_ = sys.ExecAsync(func() {
-			if s := currentLoop; s == owner {
-				defer s.stopAppOnPanic()
-				s.native.progress(p)
-			}
-		})
-	}
+	// Any thread may ask for this, but only the main thread looks at the loop.
+	_ = sys.ExecAsync(func() {
+		if s := currentLoop; s != nil {
+			defer s.stopAppOnPanic()
+			s.native.progress(p)
+		}
+	})
 }
 
 func progressRects(width, value float64) (NSRect, NSRect, NSRect) {
