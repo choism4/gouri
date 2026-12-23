@@ -7,6 +7,8 @@ import (
 	"sort"
 	"sync"
 	"unsafe"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
+	syswv2 "github.com/choism4/gouri/internal/port/sys/webview2"
 )
 
 // Menu accelerators (muda src/platform_impl/windows): each window gets an ACCEL
@@ -16,12 +18,12 @@ import (
 // and the command is posted to the window as an accelerator WM_COMMAND.
 
 var (
-	procCreateAcceleratorTableW = user32DLL.NewProc("CreateAcceleratorTableW")
-	procDestroyAcceleratorTable = user32DLL.NewProc("DestroyAcceleratorTable")
-	procTranslateAcceleratorW   = user32DLL.NewProc("TranslateAcceleratorW")
-	procGetAncestor             = user32DLL.NewProc("GetAncestor")
-	procGetKeyState             = user32DLL.NewProc("GetKeyState")
-	procGetMenuState            = user32DLL.NewProc("GetMenuState")
+	procCreateAcceleratorTableW = syswin32.User32DLL.NewProc("CreateAcceleratorTableW")
+	procDestroyAcceleratorTable = syswin32.User32DLL.NewProc("DestroyAcceleratorTable")
+	procTranslateAcceleratorW   = syswin32.User32DLL.NewProc("TranslateAcceleratorW")
+	procGetAncestor             = syswin32.User32DLL.NewProc("GetAncestor")
+	procGetKeyState             = syswin32.User32DLL.NewProc("GetKeyState")
+	procGetMenuState            = syswin32.User32DLL.NewProc("GetMenuState")
 
 	iidAcceleratorKeyPressedEventHandler = MustParseGUID("{B29C7E28-FA79-41A8-8E44-65811C76DCB2}")
 )
@@ -203,7 +205,7 @@ func attachAcceleratorForwarding(hwnd uintptr, ctrl *ICoreWebView2Controller) er
 	if hwnd == 0 || ctrl == nil {
 		return nil
 	}
-	handler := newCOMHandler(iidAcceleratorKeyPressedEventHandler, func(_, args uintptr) uintptr {
+	handler := syswv2.NewCOMHandler(iidAcceleratorKeyPressedEventHandler, func(_, args uintptr) uintptr {
 		if args == 0 {
 			return HRESULT_S_OK
 		}
@@ -223,13 +225,13 @@ func attachAcceleratorForwarding(hwnd uintptr, ctrl *ICoreWebView2Controller) er
 			return HRESULT_S_OK
 		}
 		comVtblCall(args, slotAccelArgsPutHandled, 1)
-		_, _, _ = procPostMessageW.Call(hwnd, WM_COMMAND, uintptr(cmd)|accelCommandHiWord<<16, 0)
+		_, _, _ = syswin32.ProcPostMessageW.Call(hwnd, WM_COMMAND, uintptr(cmd)|accelCommandHiWord<<16, 0)
 		return HRESULT_S_OK
 	})
 	var token EventRegistrationToken
-	hr, _, _ := comSyscall(ctrl.Vtbl.AddAcceleratorKeyPressed, uintptr(unsafe.Pointer(ctrl)), handler, uintptr(unsafe.Pointer(&token)))
+	hr, _, _ := syswin32.ComSyscall(ctrl.Vtbl.AddAcceleratorKeyPressed, uintptr(unsafe.Pointer(ctrl)), handler, uintptr(unsafe.Pointer(&token)))
 	if !SucceededHRESULT(hr) {
-		comRelease(ptrFromUintptr(handler))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(handler))
 		return fmt.Errorf("add_AcceleratorKeyPressed: HRESULT 0x%08x", uint32(hr))
 	}
 	accelMu.Lock()
@@ -253,17 +255,17 @@ func releaseWindowAccelerators(hwnd uintptr) {
 		_, _, _ = procDestroyAcceleratorTable.Call(st.table)
 	}
 	if st.ctrl != nil && st.token.Value != 0 {
-		_, _, _ = comSyscall(st.ctrl.Vtbl.RemoveAcceleratorKeyPressed, uintptr(unsafe.Pointer(st.ctrl)), uintptr(st.token.Value))
+		_, _, _ = syswin32.ComSyscall(st.ctrl.Vtbl.RemoveAcceleratorKeyPressed, uintptr(unsafe.Pointer(st.ctrl)), uintptr(st.token.Value))
 	}
 	if st.handler != 0 {
-		comRelease(ptrFromUintptr(st.handler))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(st.handler))
 	}
 }
 
 // comCall invokes vtable slot of a raw COM pointer.
 func comVtblCall(obj uintptr, slot int, args ...uintptr) uintptr {
-	vtbl := *(*uintptr)(ptrFromUintptr(obj))
-	fn := *(*uintptr)(ptrFromUintptr(vtbl + uintptr(slot)*unsafe.Sizeof(uintptr(0))))
-	r1, _, _ := comSyscall(fn, append([]uintptr{obj}, args...)...)
+	vtbl := *(*uintptr)(syswin32.PtrFromUintptr(obj))
+	fn := *(*uintptr)(syswin32.PtrFromUintptr(vtbl + uintptr(slot)*unsafe.Sizeof(uintptr(0))))
+	r1, _, _ := syswin32.ComSyscall(fn, append([]uintptr{obj}, args...)...)
 	return r1
 }

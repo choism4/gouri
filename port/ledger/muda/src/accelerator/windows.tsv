@@ -1,0 +1,20 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+23	windows	method	MenuAccelerator::to_accel	cc82423e3a15	unreviewed				
+32	windows	method	Accelerator::to_accel	7a397e7b614d	unreviewed				
+39	windows	method	KeyAccelerator::to_accel	cb163143b6a3	unreviewed				
+45	windows	fn	accelerator_to_accel	7ea65ceefd2d	unreviewed				
+92	windows	fn	code_to_vk	d65fb1df20d7	unreviewed				
+250	windows	fn	key_to_vk	42ab6bce4ca8	unreviewed				
+257	windows	fn	named_key_to_vk	b1e788f74565	unreviewed				
+364	windows	fn	character_to_vk	1cfe5665d1dd	unreviewed				
+381	windows	impl	<MenuAccelerator as fmt::Display>	c4a559bb39fd	unreviewed				
+382	windows	method	<MenuAccelerator as fmt::Display>::fmt	e8e2bd0c47d2	unreviewed				
+390	windows	impl	<Accelerator as fmt::Display>	b59f1f8d2b16	unreviewed				
+391	windows	method	<Accelerator as fmt::Display>::fmt	0d386a957612	unreviewed				
+401	windows	impl	<KeyAccelerator as fmt::Display>	5167a0b3366b	unreviewed				
+402	windows	method	<KeyAccelerator as fmt::Display>::fmt	3e3579ad6308	unreviewed				
+412	windows	fn	write_modifiers	47fc4f777249	unreviewed				
+436	windows	fn	code_display	de208a723a39	unreviewed				
+573	windows	fn	key_display	c493a412395f	unreviewed				
+580	windows	fn	named_key_display	52658cb64800	unreviewed				
+685	windows	fn	character_display	f6e3b508963b	unreviewed				

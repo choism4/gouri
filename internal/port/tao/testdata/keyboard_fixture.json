@@ -1,0 +1,4546 @@
+{
+  "source": "tao 0.37.3 src/keyboard.rs (compiled with rustc)",
+  "modifiers": {
+    "shift": 4,
+    "control": 32,
+    "alt": 256,
+    "super": 2048
+  },
+  "key_codes": [
+    {
+      "name": "Unidentified",
+      "display": "\"Unidentified\""
+    },
+    {
+      "name": "Backquote",
+      "display": "Backquote"
+    },
+    {
+      "name": "Backslash",
+      "display": "Backslash"
+    },
+    {
+      "name": "BracketLeft",
+      "display": "BracketLeft"
+    },
+    {
+      "name": "BracketRight",
+      "display": "BracketRight"
+    },
+    {
+      "name": "Comma",
+      "display": "Comma"
+    },
+    {
+      "name": "Digit0",
+      "display": "Digit0"
+    },
+    {
+      "name": "Digit1",
+      "display": "Digit1"
+    },
+    {
+      "name": "Digit2",
+      "display": "Digit2"
+    },
+    {
+      "name": "Digit3",
+      "display": "Digit3"
+    },
+    {
+      "name": "Digit4",
+      "display": "Digit4"
+    },
+    {
+      "name": "Digit5",
+      "display": "Digit5"
+    },
+    {
+      "name": "Digit6",
+      "display": "Digit6"
+    },
+    {
+      "name": "Digit7",
+      "display": "Digit7"
+    },
+    {
+      "name": "Digit8",
+      "display": "Digit8"
+    },
+    {
+      "name": "Digit9",
+      "display": "Digit9"
+    },
+    {
+      "name": "Equal",
+      "display": "Equal"
+    },
+    {
+      "name": "IntlBackslash",
+      "display": "IntlBackslash"
+    },
+    {
+      "name": "IntlRo",
+      "display": "IntlRo"
+    },
+    {
+      "name": "IntlYen",
+      "display": "IntlYen"
+    },
+    {
+      "name": "KeyA",
+      "display": "KeyA"
+    },
+    {
+      "name": "KeyB",
+      "display": "KeyB"
+    },
+    {
+      "name": "KeyC",
+      "display": "KeyC"
+    },
+    {
+      "name": "KeyD",
+      "display": "KeyD"
+    },
+    {
+      "name": "KeyE",
+      "display": "KeyE"
+    },
+    {
+      "name": "KeyF",
+      "display": "KeyF"
+    },
+    {
+      "name": "KeyG",
+      "display": "KeyG"
+    },
+    {
+      "name": "KeyH",
+      "display": "KeyH"
+    },
+    {
+      "name": "KeyI",
+      "display": "KeyI"
+    },
+    {
+      "name": "KeyJ",
+      "display": "KeyJ"
+    },
+    {
+      "name": "KeyK",
+      "display": "KeyK"
+    },
+    {
+      "name": "KeyL",
+      "display": "KeyL"
+    },
+    {
+      "name": "KeyM",
+      "display": "KeyM"
+    },
+    {
+      "name": "KeyN",
+      "display": "KeyN"
+    },
+    {
+      "name": "KeyO",
+      "display": "KeyO"
+    },
+    {
+      "name": "KeyP",
+      "display": "KeyP"
+    },
+    {
+      "name": "KeyQ",
+      "display": "KeyQ"
+    },
+    {
+      "name": "KeyR",
+      "display": "KeyR"
+    },
+    {
+      "name": "KeyS",
+      "display": "KeyS"
+    },
+    {
+      "name": "KeyT",
+      "display": "KeyT"
+    },
+    {
+      "name": "KeyU",
+      "display": "KeyU"
+    },
+    {
+      "name": "KeyV",
+      "display": "KeyV"
+    },
+    {
+      "name": "KeyW",
+      "display": "KeyW"
+    },
+    {
+      "name": "KeyX",
+      "display": "KeyX"
+    },
+    {
+      "name": "KeyY",
+      "display": "KeyY"
+    },
+    {
+      "name": "KeyZ",
+      "display": "KeyZ"
+    },
+    {
+      "name": "Minus",
+      "display": "Minus"
+    },
+    {
+      "name": "Plus",
+      "display": "Plus"
+    },
+    {
+      "name": "Period",
+      "display": "Period"
+    },
+    {
+      "name": "Quote",
+      "display": "Quote"
+    },
+    {
+      "name": "Semicolon",
+      "display": "Semicolon"
+    },
+    {
+      "name": "Slash",
+      "display": "Slash"
+    },
+    {
+      "name": "AltLeft",
+      "display": "AltLeft"
+    },
+    {
+      "name": "AltRight",
+      "display": "AltRight"
+    },
+    {
+      "name": "Backspace",
+      "display": "Backspace"
+    },
+    {
+      "name": "CapsLock",
+      "display": "CapsLock"
+    },
+    {
+      "name": "ContextMenu",
+      "display": "ContextMenu"
+    },
+    {
+      "name": "ControlLeft",
+      "display": "ControlLeft"
+    },
+    {
+      "name": "ControlRight",
+      "display": "ControlRight"
+    },
+    {
+      "name": "Enter",
+      "display": "Enter"
+    },
+    {
+      "name": "SuperLeft",
+      "display": "SuperLeft"
+    },
+    {
+      "name": "SuperRight",
+      "display": "SuperRight"
+    },
+    {
+      "name": "ShiftLeft",
+      "display": "ShiftLeft"
+    },
+    {
+      "name": "ShiftRight",
+      "display": "ShiftRight"
+    },
+    {
+      "name": "Space",
+      "display": "Space"
+    },
+    {
+      "name": "Tab",
+      "display": "Tab"
+    },
+    {
+      "name": "Convert",
+      "display": "Convert"
+    },
+    {
+      "name": "KanaMode",
+      "display": "KanaMode"
+    },
+    {
+      "name": "Lang1",
+      "display": "Lang1"
+    },
+    {
+      "name": "Lang2",
+      "display": "Lang2"
+    },
+    {
+      "name": "Lang3",
+      "display": "Lang3"
+    },
+    {
+      "name": "Lang4",
+      "display": "Lang4"
+    },
+    {
+      "name": "Lang5",
+      "display": "Lang5"
+    },
+    {
+      "name": "NonConvert",
+      "display": "NonConvert"
+    },
+    {
+      "name": "Delete",
+      "display": "Delete"
+    },
+    {
+      "name": "End",
+      "display": "End"
+    },
+    {
+      "name": "Help",
+      "display": "Help"
+    },
+    {
+      "name": "Home",
+      "display": "Home"
+    },
+    {
+      "name": "Insert",
+      "display": "Insert"
+    },
+    {
+      "name": "PageDown",
+      "display": "PageDown"
+    },
+    {
+      "name": "PageUp",
+      "display": "PageUp"
+    },
+    {
+      "name": "ArrowDown",
+      "display": "ArrowDown"
+    },
+    {
+      "name": "ArrowLeft",
+      "display": "ArrowLeft"
+    },
+    {
+      "name": "ArrowRight",
+      "display": "ArrowRight"
+    },
+    {
+      "name": "ArrowUp",
+      "display": "ArrowUp"
+    },
+    {
+      "name": "NumLock",
+      "display": "NumLock"
+    },
+    {
+      "name": "Numpad0",
+      "display": "Numpad0"
+    },
+    {
+      "name": "Numpad1",
+      "display": "Numpad1"
+    },
+    {
+      "name": "Numpad2",
+      "display": "Numpad2"
+    },
+    {
+      "name": "Numpad3",
+      "display": "Numpad3"
+    },
+    {
+      "name": "Numpad4",
+      "display": "Numpad4"
+    },
+    {
+      "name": "Numpad5",
+      "display": "Numpad5"
+    },
+    {
+      "name": "Numpad6",
+      "display": "Numpad6"
+    },
+    {
+      "name": "Numpad7",
+      "display": "Numpad7"
+    },
+    {
+      "name": "Numpad8",
+      "display": "Numpad8"
+    },
+    {
+      "name": "Numpad9",
+      "display": "Numpad9"
+    },
+    {
+      "name": "NumpadAdd",
+      "display": "NumpadAdd"
+    },
+    {
+      "name": "NumpadBackspace",
+      "display": "NumpadBackspace"
+    },
+    {
+      "name": "NumpadClear",
+      "display": "NumpadClear"
+    },
+    {
+      "name": "NumpadClearEntry",
+      "display": "NumpadClearEntry"
+    },
+    {
+      "name": "NumpadComma",
+      "display": "NumpadComma"
+    },
+    {
+      "name": "NumpadDecimal",
+      "display": "NumpadDecimal"
+    },
+    {
+      "name": "NumpadDivide",
+      "display": "NumpadDivide"
+    },
+    {
+      "name": "NumpadEnter",
+      "display": "NumpadEnter"
+    },
+    {
+      "name": "NumpadEqual",
+      "display": "NumpadEqual"
+    },
+    {
+      "name": "NumpadHash",
+      "display": "NumpadHash"
+    },
+    {
+      "name": "NumpadMemoryAdd",
+      "display": "NumpadMemoryAdd"
+    },
+    {
+      "name": "NumpadMemoryClear",
+      "display": "NumpadMemoryClear"
+    },
+    {
+      "name": "NumpadMemoryRecall",
+      "display": "NumpadMemoryRecall"
+    },
+    {
+      "name": "NumpadMemoryStore",
+      "display": "NumpadMemoryStore"
+    },
+    {
+      "name": "NumpadMemorySubtract",
+      "display": "NumpadMemorySubtract"
+    },
+    {
+      "name": "NumpadMultiply",
+      "display": "NumpadMultiply"
+    },
+    {
+      "name": "NumpadParenLeft",
+      "display": "NumpadParenLeft"
+    },
+    {
+      "name": "NumpadParenRight",
+      "display": "NumpadParenRight"
+    },
+    {
+      "name": "NumpadStar",
+      "display": "NumpadStar"
+    },
+    {
+      "name": "NumpadSubtract",
+      "display": "NumpadSubtract"
+    },
+    {
+      "name": "Escape",
+      "display": "Escape"
+    },
+    {
+      "name": "Fn",
+      "display": "Fn"
+    },
+    {
+      "name": "FnLock",
+      "display": "FnLock"
+    },
+    {
+      "name": "PrintScreen",
+      "display": "PrintScreen"
+    },
+    {
+      "name": "ScrollLock",
+      "display": "ScrollLock"
+    },
+    {
+      "name": "Pause",
+      "display": "Pause"
+    },
+    {
+      "name": "BrowserBack",
+      "display": "BrowserBack"
+    },
+    {
+      "name": "BrowserFavorites",
+      "display": "BrowserFavorites"
+    },
+    {
+      "name": "BrowserForward",
+      "display": "BrowserForward"
+    },
+    {
+      "name": "BrowserHome",
+      "display": "BrowserHome"
+    },
+    {
+      "name": "BrowserRefresh",
+      "display": "BrowserRefresh"
+    },
+    {
+      "name": "BrowserSearch",
+      "display": "BrowserSearch"
+    },
+    {
+      "name": "BrowserStop",
+      "display": "BrowserStop"
+    },
+    {
+      "name": "Eject",
+      "display": "Eject"
+    },
+    {
+      "name": "LaunchApp1",
+      "display": "LaunchApp1"
+    },
+    {
+      "name": "LaunchApp2",
+      "display": "LaunchApp2"
+    },
+    {
+      "name": "LaunchMail",
+      "display": "LaunchMail"
+    },
+    {
+      "name": "MediaPlayPause",
+      "display": "MediaPlayPause"
+    },
+    {
+      "name": "MediaSelect",
+      "display": "MediaSelect"
+    },
+    {
+      "name": "MediaStop",
+      "display": "MediaStop"
+    },
+    {
+      "name": "MediaTrackNext",
+      "display": "MediaTrackNext"
+    },
+    {
+      "name": "MediaTrackPrevious",
+      "display": "MediaTrackPrevious"
+    },
+    {
+      "name": "Power",
+      "display": "Power"
+    },
+    {
+      "name": "Sleep",
+      "display": "Sleep"
+    },
+    {
+      "name": "AudioVolumeDown",
+      "display": "AudioVolumeDown"
+    },
+    {
+      "name": "AudioVolumeMute",
+      "display": "AudioVolumeMute"
+    },
+    {
+      "name": "AudioVolumeUp",
+      "display": "AudioVolumeUp"
+    },
+    {
+      "name": "WakeUp",
+      "display": "WakeUp"
+    },
+    {
+      "name": "Hyper",
+      "display": "Hyper"
+    },
+    {
+      "name": "Turbo",
+      "display": "Turbo"
+    },
+    {
+      "name": "Abort",
+      "display": "Abort"
+    },
+    {
+      "name": "Resume",
+      "display": "Resume"
+    },
+    {
+      "name": "Suspend",
+      "display": "Suspend"
+    },
+    {
+      "name": "Again",
+      "display": "Again"
+    },
+    {
+      "name": "Copy",
+      "display": "Copy"
+    },
+    {
+      "name": "Cut",
+      "display": "Cut"
+    },
+    {
+      "name": "Find",
+      "display": "Find"
+    },
+    {
+      "name": "Open",
+      "display": "Open"
+    },
+    {
+      "name": "Paste",
+      "display": "Paste"
+    },
+    {
+      "name": "Props",
+      "display": "Props"
+    },
+    {
+      "name": "Select",
+      "display": "Select"
+    },
+    {
+      "name": "Undo",
+      "display": "Undo"
+    },
+    {
+      "name": "Hiragana",
+      "display": "Hiragana"
+    },
+    {
+      "name": "Katakana",
+      "display": "Katakana"
+    },
+    {
+      "name": "F1",
+      "display": "F1"
+    },
+    {
+      "name": "F2",
+      "display": "F2"
+    },
+    {
+      "name": "F3",
+      "display": "F3"
+    },
+    {
+      "name": "F4",
+      "display": "F4"
+    },
+    {
+      "name": "F5",
+      "display": "F5"
+    },
+    {
+      "name": "F6",
+      "display": "F6"
+    },
+    {
+      "name": "F7",
+      "display": "F7"
+    },
+    {
+      "name": "F8",
+      "display": "F8"
+    },
+    {
+      "name": "F9",
+      "display": "F9"
+    },
+    {
+      "name": "F10",
+      "display": "F10"
+    },
+    {
+      "name": "F11",
+      "display": "F11"
+    },
+    {
+      "name": "F12",
+      "display": "F12"
+    },
+    {
+      "name": "F13",
+      "display": "F13"
+    },
+    {
+      "name": "F14",
+      "display": "F14"
+    },
+    {
+      "name": "F15",
+      "display": "F15"
+    },
+    {
+      "name": "F16",
+      "display": "F16"
+    },
+    {
+      "name": "F17",
+      "display": "F17"
+    },
+    {
+      "name": "F18",
+      "display": "F18"
+    },
+    {
+      "name": "F19",
+      "display": "F19"
+    },
+    {
+      "name": "F20",
+      "display": "F20"
+    },
+    {
+      "name": "F21",
+      "display": "F21"
+    },
+    {
+      "name": "F22",
+      "display": "F22"
+    },
+    {
+      "name": "F23",
+      "display": "F23"
+    },
+    {
+      "name": "F24",
+      "display": "F24"
+    },
+    {
+      "name": "F25",
+      "display": "F25"
+    },
+    {
+      "name": "F26",
+      "display": "F26"
+    },
+    {
+      "name": "F27",
+      "display": "F27"
+    },
+    {
+      "name": "F28",
+      "display": "F28"
+    },
+    {
+      "name": "F29",
+      "display": "F29"
+    },
+    {
+      "name": "F30",
+      "display": "F30"
+    },
+    {
+      "name": "F31",
+      "display": "F31"
+    },
+    {
+      "name": "F32",
+      "display": "F32"
+    },
+    {
+      "name": "F33",
+      "display": "F33"
+    },
+    {
+      "name": "F34",
+      "display": "F34"
+    },
+    {
+      "name": "F35",
+      "display": "F35"
+    }
+  ],
+  "named_keys": [
+    {
+      "name": "Alt",
+      "to_text": null
+    },
+    {
+      "name": "AltGraph",
+      "to_text": null
+    },
+    {
+      "name": "CapsLock",
+      "to_text": null
+    },
+    {
+      "name": "Control",
+      "to_text": null
+    },
+    {
+      "name": "Fn",
+      "to_text": null
+    },
+    {
+      "name": "FnLock",
+      "to_text": null
+    },
+    {
+      "name": "NumLock",
+      "to_text": null
+    },
+    {
+      "name": "ScrollLock",
+      "to_text": null
+    },
+    {
+      "name": "Shift",
+      "to_text": null
+    },
+    {
+      "name": "Symbol",
+      "to_text": null
+    },
+    {
+      "name": "SymbolLock",
+      "to_text": null
+    },
+    {
+      "name": "Hyper",
+      "to_text": null
+    },
+    {
+      "name": "Super",
+      "to_text": null
+    },
+    {
+      "name": "Enter",
+      "to_text": "\r"
+    },
+    {
+      "name": "Tab",
+      "to_text": "\t"
+    },
+    {
+      "name": "Space",
+      "to_text": " "
+    },
+    {
+      "name": "ArrowDown",
+      "to_text": null
+    },
+    {
+      "name": "ArrowLeft",
+      "to_text": null
+    },
+    {
+      "name": "ArrowRight",
+      "to_text": null
+    },
+    {
+      "name": "ArrowUp",
+      "to_text": null
+    },
+    {
+      "name": "End",
+      "to_text": null
+    },
+    {
+      "name": "Home",
+      "to_text": null
+    },
+    {
+      "name": "PageDown",
+      "to_text": null
+    },
+    {
+      "name": "PageUp",
+      "to_text": null
+    },
+    {
+      "name": "Backspace",
+      "to_text": "\b"
+    },
+    {
+      "name": "Clear",
+      "to_text": null
+    },
+    {
+      "name": "Copy",
+      "to_text": null
+    },
+    {
+      "name": "CrSel",
+      "to_text": null
+    },
+    {
+      "name": "Cut",
+      "to_text": null
+    },
+    {
+      "name": "Delete",
+      "to_text": null
+    },
+    {
+      "name": "EraseEof",
+      "to_text": null
+    },
+    {
+      "name": "ExSel",
+      "to_text": null
+    },
+    {
+      "name": "Insert",
+      "to_text": null
+    },
+    {
+      "name": "Paste",
+      "to_text": null
+    },
+    {
+      "name": "Redo",
+      "to_text": null
+    },
+    {
+      "name": "Undo",
+      "to_text": null
+    },
+    {
+      "name": "Accept",
+      "to_text": null
+    },
+    {
+      "name": "Again",
+      "to_text": null
+    },
+    {
+      "name": "Attn",
+      "to_text": null
+    },
+    {
+      "name": "Cancel",
+      "to_text": null
+    },
+    {
+      "name": "ContextMenu",
+      "to_text": null
+    },
+    {
+      "name": "Escape",
+      "to_text": "\u001b"
+    },
+    {
+      "name": "Execute",
+      "to_text": null
+    },
+    {
+      "name": "Find",
+      "to_text": null
+    },
+    {
+      "name": "Help",
+      "to_text": null
+    },
+    {
+      "name": "Pause",
+      "to_text": null
+    },
+    {
+      "name": "Play",
+      "to_text": null
+    },
+    {
+      "name": "Props",
+      "to_text": null
+    },
+    {
+      "name": "Select",
+      "to_text": null
+    },
+    {
+      "name": "ZoomIn",
+      "to_text": null
+    },
+    {
+      "name": "ZoomOut",
+      "to_text": null
+    },
+    {
+      "name": "BrightnessDown",
+      "to_text": null
+    },
+    {
+      "name": "BrightnessUp",
+      "to_text": null
+    },
+    {
+      "name": "Eject",
+      "to_text": null
+    },
+    {
+      "name": "LogOff",
+      "to_text": null
+    },
+    {
+      "name": "Power",
+      "to_text": null
+    },
+    {
+      "name": "PowerOff",
+      "to_text": null
+    },
+    {
+      "name": "PrintScreen",
+      "to_text": null
+    },
+    {
+      "name": "Hibernate",
+      "to_text": null
+    },
+    {
+      "name": "Standby",
+      "to_text": null
+    },
+    {
+      "name": "WakeUp",
+      "to_text": null
+    },
+    {
+      "name": "AllCandidates",
+      "to_text": null
+    },
+    {
+      "name": "Alphanumeric",
+      "to_text": null
+    },
+    {
+      "name": "CodeInput",
+      "to_text": null
+    },
+    {
+      "name": "Compose",
+      "to_text": null
+    },
+    {
+      "name": "Convert",
+      "to_text": null
+    },
+    {
+      "name": "FinalMode",
+      "to_text": null
+    },
+    {
+      "name": "GroupFirst",
+      "to_text": null
+    },
+    {
+      "name": "GroupLast",
+      "to_text": null
+    },
+    {
+      "name": "GroupNext",
+      "to_text": null
+    },
+    {
+      "name": "GroupPrevious",
+      "to_text": null
+    },
+    {
+      "name": "ModeChange",
+      "to_text": null
+    },
+    {
+      "name": "NextCandidate",
+      "to_text": null
+    },
+    {
+      "name": "NonConvert",
+      "to_text": null
+    },
+    {
+      "name": "PreviousCandidate",
+      "to_text": null
+    },
+    {
+      "name": "Process",
+      "to_text": null
+    },
+    {
+      "name": "SingleCandidate",
+      "to_text": null
+    },
+    {
+      "name": "HangulMode",
+      "to_text": null
+    },
+    {
+      "name": "HanjaMode",
+      "to_text": null
+    },
+    {
+      "name": "JunjaMode",
+      "to_text": null
+    },
+    {
+      "name": "Eisu",
+      "to_text": null
+    },
+    {
+      "name": "Hankaku",
+      "to_text": null
+    },
+    {
+      "name": "Hiragana",
+      "to_text": null
+    },
+    {
+      "name": "HiraganaKatakana",
+      "to_text": null
+    },
+    {
+      "name": "KanaMode",
+      "to_text": null
+    },
+    {
+      "name": "KanjiMode",
+      "to_text": null
+    },
+    {
+      "name": "Katakana",
+      "to_text": null
+    },
+    {
+      "name": "Romaji",
+      "to_text": null
+    },
+    {
+      "name": "Zenkaku",
+      "to_text": null
+    },
+    {
+      "name": "ZenkakuHankaku",
+      "to_text": null
+    },
+    {
+      "name": "Soft1",
+      "to_text": null
+    },
+    {
+      "name": "Soft2",
+      "to_text": null
+    },
+    {
+      "name": "Soft3",
+      "to_text": null
+    },
+    {
+      "name": "Soft4",
+      "to_text": null
+    },
+    {
+      "name": "ChannelDown",
+      "to_text": null
+    },
+    {
+      "name": "ChannelUp",
+      "to_text": null
+    },
+    {
+      "name": "Close",
+      "to_text": null
+    },
+    {
+      "name": "MailForward",
+      "to_text": null
+    },
+    {
+      "name": "MailReply",
+      "to_text": null
+    },
+    {
+      "name": "MailSend",
+      "to_text": null
+    },
+    {
+      "name": "MediaClose",
+      "to_text": null
+    },
+    {
+      "name": "MediaFastForward",
+      "to_text": null
+    },
+    {
+      "name": "MediaPause",
+      "to_text": null
+    },
+    {
+      "name": "MediaPlay",
+      "to_text": null
+    },
+    {
+      "name": "MediaPlayPause",
+      "to_text": null
+    },
+    {
+      "name": "MediaRecord",
+      "to_text": null
+    },
+    {
+      "name": "MediaRewind",
+      "to_text": null
+    },
+    {
+      "name": "MediaStop",
+      "to_text": null
+    },
+    {
+      "name": "MediaTrackNext",
+      "to_text": null
+    },
+    {
+      "name": "MediaTrackPrevious",
+      "to_text": null
+    },
+    {
+      "name": "New",
+      "to_text": null
+    },
+    {
+      "name": "Open",
+      "to_text": null
+    },
+    {
+      "name": "Print",
+      "to_text": null
+    },
+    {
+      "name": "Save",
+      "to_text": null
+    },
+    {
+      "name": "SpellCheck",
+      "to_text": null
+    },
+    {
+      "name": "Key11",
+      "to_text": null
+    },
+    {
+      "name": "Key12",
+      "to_text": null
+    },
+    {
+      "name": "AudioBalanceLeft",
+      "to_text": null
+    },
+    {
+      "name": "AudioBalanceRight",
+      "to_text": null
+    },
+    {
+      "name": "AudioBassBoostDown",
+      "to_text": null
+    },
+    {
+      "name": "AudioBassBoostToggle",
+      "to_text": null
+    },
+    {
+      "name": "AudioBassBoostUp",
+      "to_text": null
+    },
+    {
+      "name": "AudioFaderFront",
+      "to_text": null
+    },
+    {
+      "name": "AudioFaderRear",
+      "to_text": null
+    },
+    {
+      "name": "AudioSurroundModeNext",
+      "to_text": null
+    },
+    {
+      "name": "AudioTrebleDown",
+      "to_text": null
+    },
+    {
+      "name": "AudioTrebleUp",
+      "to_text": null
+    },
+    {
+      "name": "AudioVolumeDown",
+      "to_text": null
+    },
+    {
+      "name": "AudioVolumeUp",
+      "to_text": null
+    },
+    {
+      "name": "AudioVolumeMute",
+      "to_text": null
+    },
+    {
+      "name": "MicrophoneToggle",
+      "to_text": null
+    },
+    {
+      "name": "MicrophoneVolumeDown",
+      "to_text": null
+    },
+    {
+      "name": "MicrophoneVolumeUp",
+      "to_text": null
+    },
+    {
+      "name": "MicrophoneVolumeMute",
+      "to_text": null
+    },
+    {
+      "name": "SpeechCorrectionList",
+      "to_text": null
+    },
+    {
+      "name": "SpeechInputToggle",
+      "to_text": null
+    },
+    {
+      "name": "LaunchApplication1",
+      "to_text": null
+    },
+    {
+      "name": "LaunchApplication2",
+      "to_text": null
+    },
+    {
+      "name": "LaunchCalendar",
+      "to_text": null
+    },
+    {
+      "name": "LaunchContacts",
+      "to_text": null
+    },
+    {
+      "name": "LaunchMail",
+      "to_text": null
+    },
+    {
+      "name": "LaunchMediaPlayer",
+      "to_text": null
+    },
+    {
+      "name": "LaunchMusicPlayer",
+      "to_text": null
+    },
+    {
+      "name": "LaunchPhone",
+      "to_text": null
+    },
+    {
+      "name": "LaunchScreenSaver",
+      "to_text": null
+    },
+    {
+      "name": "LaunchSpreadsheet",
+      "to_text": null
+    },
+    {
+      "name": "LaunchWebBrowser",
+      "to_text": null
+    },
+    {
+      "name": "LaunchWebCam",
+      "to_text": null
+    },
+    {
+      "name": "LaunchWordProcessor",
+      "to_text": null
+    },
+    {
+      "name": "BrowserBack",
+      "to_text": null
+    },
+    {
+      "name": "BrowserFavorites",
+      "to_text": null
+    },
+    {
+      "name": "BrowserForward",
+      "to_text": null
+    },
+    {
+      "name": "BrowserHome",
+      "to_text": null
+    },
+    {
+      "name": "BrowserRefresh",
+      "to_text": null
+    },
+    {
+      "name": "BrowserSearch",
+      "to_text": null
+    },
+    {
+      "name": "BrowserStop",
+      "to_text": null
+    },
+    {
+      "name": "AppSwitch",
+      "to_text": null
+    },
+    {
+      "name": "Call",
+      "to_text": null
+    },
+    {
+      "name": "Camera",
+      "to_text": null
+    },
+    {
+      "name": "CameraFocus",
+      "to_text": null
+    },
+    {
+      "name": "EndCall",
+      "to_text": null
+    },
+    {
+      "name": "GoBack",
+      "to_text": null
+    },
+    {
+      "name": "GoHome",
+      "to_text": null
+    },
+    {
+      "name": "HeadsetHook",
+      "to_text": null
+    },
+    {
+      "name": "LastNumberRedial",
+      "to_text": null
+    },
+    {
+      "name": "Notification",
+      "to_text": null
+    },
+    {
+      "name": "MannerMode",
+      "to_text": null
+    },
+    {
+      "name": "VoiceDial",
+      "to_text": null
+    },
+    {
+      "name": "TV",
+      "to_text": null
+    },
+    {
+      "name": "TV3DMode",
+      "to_text": null
+    },
+    {
+      "name": "TVAntennaCable",
+      "to_text": null
+    },
+    {
+      "name": "TVAudioDescription",
+      "to_text": null
+    },
+    {
+      "name": "TVAudioDescriptionMixDown",
+      "to_text": null
+    },
+    {
+      "name": "TVAudioDescriptionMixUp",
+      "to_text": null
+    },
+    {
+      "name": "TVContentsMenu",
+      "to_text": null
+    },
+    {
+      "name": "TVDataService",
+      "to_text": null
+    },
+    {
+      "name": "TVInput",
+      "to_text": null
+    },
+    {
+      "name": "TVInputComponent1",
+      "to_text": null
+    },
+    {
+      "name": "TVInputComponent2",
+      "to_text": null
+    },
+    {
+      "name": "TVInputComposite1",
+      "to_text": null
+    },
+    {
+      "name": "TVInputComposite2",
+      "to_text": null
+    },
+    {
+      "name": "TVInputHDMI1",
+      "to_text": null
+    },
+    {
+      "name": "TVInputHDMI2",
+      "to_text": null
+    },
+    {
+      "name": "TVInputHDMI3",
+      "to_text": null
+    },
+    {
+      "name": "TVInputHDMI4",
+      "to_text": null
+    },
+    {
+      "name": "TVInputVGA1",
+      "to_text": null
+    },
+    {
+      "name": "TVMediaContext",
+      "to_text": null
+    },
+    {
+      "name": "TVNetwork",
+      "to_text": null
+    },
+    {
+      "name": "TVNumberEntry",
+      "to_text": null
+    },
+    {
+      "name": "TVPower",
+      "to_text": null
+    },
+    {
+      "name": "TVRadioService",
+      "to_text": null
+    },
+    {
+      "name": "TVSatellite",
+      "to_text": null
+    },
+    {
+      "name": "TVSatelliteBS",
+      "to_text": null
+    },
+    {
+      "name": "TVSatelliteCS",
+      "to_text": null
+    },
+    {
+      "name": "TVSatelliteToggle",
+      "to_text": null
+    },
+    {
+      "name": "TVTerrestrialAnalog",
+      "to_text": null
+    },
+    {
+      "name": "TVTerrestrialDigital",
+      "to_text": null
+    },
+    {
+      "name": "TVTimer",
+      "to_text": null
+    },
+    {
+      "name": "AVRInput",
+      "to_text": null
+    },
+    {
+      "name": "AVRPower",
+      "to_text": null
+    },
+    {
+      "name": "ColorF0Red",
+      "to_text": null
+    },
+    {
+      "name": "ColorF1Green",
+      "to_text": null
+    },
+    {
+      "name": "ColorF2Yellow",
+      "to_text": null
+    },
+    {
+      "name": "ColorF3Blue",
+      "to_text": null
+    },
+    {
+      "name": "ColorF4Grey",
+      "to_text": null
+    },
+    {
+      "name": "ColorF5Brown",
+      "to_text": null
+    },
+    {
+      "name": "ClosedCaptionToggle",
+      "to_text": null
+    },
+    {
+      "name": "Dimmer",
+      "to_text": null
+    },
+    {
+      "name": "DisplaySwap",
+      "to_text": null
+    },
+    {
+      "name": "DVR",
+      "to_text": null
+    },
+    {
+      "name": "Exit",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteClear0",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteClear1",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteClear2",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteClear3",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteRecall0",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteRecall1",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteRecall2",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteRecall3",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteStore0",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteStore1",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteStore2",
+      "to_text": null
+    },
+    {
+      "name": "FavoriteStore3",
+      "to_text": null
+    },
+    {
+      "name": "Guide",
+      "to_text": null
+    },
+    {
+      "name": "GuideNextDay",
+      "to_text": null
+    },
+    {
+      "name": "GuidePreviousDay",
+      "to_text": null
+    },
+    {
+      "name": "Info",
+      "to_text": null
+    },
+    {
+      "name": "InstantReplay",
+      "to_text": null
+    },
+    {
+      "name": "Link",
+      "to_text": null
+    },
+    {
+      "name": "ListProgram",
+      "to_text": null
+    },
+    {
+      "name": "LiveContent",
+      "to_text": null
+    },
+    {
+      "name": "Lock",
+      "to_text": null
+    },
+    {
+      "name": "MediaApps",
+      "to_text": null
+    },
+    {
+      "name": "MediaAudioTrack",
+      "to_text": null
+    },
+    {
+      "name": "MediaLast",
+      "to_text": null
+    },
+    {
+      "name": "MediaSkipBackward",
+      "to_text": null
+    },
+    {
+      "name": "MediaSkipForward",
+      "to_text": null
+    },
+    {
+      "name": "MediaStepBackward",
+      "to_text": null
+    },
+    {
+      "name": "MediaStepForward",
+      "to_text": null
+    },
+    {
+      "name": "MediaTopMenu",
+      "to_text": null
+    },
+    {
+      "name": "NavigateIn",
+      "to_text": null
+    },
+    {
+      "name": "NavigateNext",
+      "to_text": null
+    },
+    {
+      "name": "NavigateOut",
+      "to_text": null
+    },
+    {
+      "name": "NavigatePrevious",
+      "to_text": null
+    },
+    {
+      "name": "NextFavoriteChannel",
+      "to_text": null
+    },
+    {
+      "name": "NextUserProfile",
+      "to_text": null
+    },
+    {
+      "name": "OnDemand",
+      "to_text": null
+    },
+    {
+      "name": "Pairing",
+      "to_text": null
+    },
+    {
+      "name": "PinPDown",
+      "to_text": null
+    },
+    {
+      "name": "PinPMove",
+      "to_text": null
+    },
+    {
+      "name": "PinPToggle",
+      "to_text": null
+    },
+    {
+      "name": "PinPUp",
+      "to_text": null
+    },
+    {
+      "name": "PlaySpeedDown",
+      "to_text": null
+    },
+    {
+      "name": "PlaySpeedReset",
+      "to_text": null
+    },
+    {
+      "name": "PlaySpeedUp",
+      "to_text": null
+    },
+    {
+      "name": "RandomToggle",
+      "to_text": null
+    },
+    {
+      "name": "RcLowBattery",
+      "to_text": null
+    },
+    {
+      "name": "RecordSpeedNext",
+      "to_text": null
+    },
+    {
+      "name": "RfBypass",
+      "to_text": null
+    },
+    {
+      "name": "ScanChannelsToggle",
+      "to_text": null
+    },
+    {
+      "name": "ScreenModeNext",
+      "to_text": null
+    },
+    {
+      "name": "Settings",
+      "to_text": null
+    },
+    {
+      "name": "SplitScreenToggle",
+      "to_text": null
+    },
+    {
+      "name": "STBInput",
+      "to_text": null
+    },
+    {
+      "name": "STBPower",
+      "to_text": null
+    },
+    {
+      "name": "Subtitle",
+      "to_text": null
+    },
+    {
+      "name": "Teletext",
+      "to_text": null
+    },
+    {
+      "name": "VideoModeNext",
+      "to_text": null
+    },
+    {
+      "name": "Wink",
+      "to_text": null
+    },
+    {
+      "name": "ZoomToggle",
+      "to_text": null
+    },
+    {
+      "name": "F1",
+      "to_text": null
+    },
+    {
+      "name": "F2",
+      "to_text": null
+    },
+    {
+      "name": "F3",
+      "to_text": null
+    },
+    {
+      "name": "F4",
+      "to_text": null
+    },
+    {
+      "name": "F5",
+      "to_text": null
+    },
+    {
+      "name": "F6",
+      "to_text": null
+    },
+    {
+      "name": "F7",
+      "to_text": null
+    },
+    {
+      "name": "F8",
+      "to_text": null
+    },
+    {
+      "name": "F9",
+      "to_text": null
+    },
+    {
+      "name": "F10",
+      "to_text": null
+    },
+    {
+      "name": "F11",
+      "to_text": null
+    },
+    {
+      "name": "F12",
+      "to_text": null
+    },
+    {
+      "name": "F13",
+      "to_text": null
+    },
+    {
+      "name": "F14",
+      "to_text": null
+    },
+    {
+      "name": "F15",
+      "to_text": null
+    },
+    {
+      "name": "F16",
+      "to_text": null
+    },
+    {
+      "name": "F17",
+      "to_text": null
+    },
+    {
+      "name": "F18",
+      "to_text": null
+    },
+    {
+      "name": "F19",
+      "to_text": null
+    },
+    {
+      "name": "F20",
+      "to_text": null
+    },
+    {
+      "name": "F21",
+      "to_text": null
+    },
+    {
+      "name": "F22",
+      "to_text": null
+    },
+    {
+      "name": "F23",
+      "to_text": null
+    },
+    {
+      "name": "F24",
+      "to_text": null
+    },
+    {
+      "name": "F25",
+      "to_text": null
+    },
+    {
+      "name": "F26",
+      "to_text": null
+    },
+    {
+      "name": "F27",
+      "to_text": null
+    },
+    {
+      "name": "F28",
+      "to_text": null
+    },
+    {
+      "name": "F29",
+      "to_text": null
+    },
+    {
+      "name": "F30",
+      "to_text": null
+    },
+    {
+      "name": "F31",
+      "to_text": null
+    },
+    {
+      "name": "F32",
+      "to_text": null
+    },
+    {
+      "name": "F33",
+      "to_text": null
+    },
+    {
+      "name": "F34",
+      "to_text": null
+    },
+    {
+      "name": "F35",
+      "to_text": null
+    }
+  ],
+  "from_str": [
+    {
+      "input": "`",
+      "key_code": "Backquote"
+    },
+    {
+      "input": "BACKQUOTE",
+      "key_code": "Backquote"
+    },
+    {
+      "input": "backquote",
+      "key_code": "Backquote"
+    },
+    {
+      "input": "Backquote",
+      "key_code": "Backquote"
+    },
+    {
+      "input": "BACKSLASH",
+      "key_code": "Backslash"
+    },
+    {
+      "input": "backslash",
+      "key_code": "Backslash"
+    },
+    {
+      "input": "Backslash",
+      "key_code": "Backslash"
+    },
+    {
+      "input": "[",
+      "key_code": "BracketLeft"
+    },
+    {
+      "input": "BRACKETLEFT",
+      "key_code": "BracketLeft"
+    },
+    {
+      "input": "bracketleft",
+      "key_code": "BracketLeft"
+    },
+    {
+      "input": "Bracketleft",
+      "key_code": "BracketLeft"
+    },
+    {
+      "input": "]",
+      "key_code": "BracketRight"
+    },
+    {
+      "input": "BRACKETRIGHT",
+      "key_code": "BracketRight"
+    },
+    {
+      "input": "bracketright",
+      "key_code": "BracketRight"
+    },
+    {
+      "input": "Bracketright",
+      "key_code": "BracketRight"
+    },
+    {
+      "input": ",",
+      "key_code": "Comma"
+    },
+    {
+      "input": "COMMA",
+      "key_code": "Comma"
+    },
+    {
+      "input": "comma",
+      "key_code": "Comma"
+    },
+    {
+      "input": "Comma",
+      "key_code": "Comma"
+    },
+    {
+      "input": "0",
+      "key_code": "Digit0"
+    },
+    {
+      "input": "1",
+      "key_code": "Digit1"
+    },
+    {
+      "input": "2",
+      "key_code": "Digit2"
+    },
+    {
+      "input": "3",
+      "key_code": "Digit3"
+    },
+    {
+      "input": "4",
+      "key_code": "Digit4"
+    },
+    {
+      "input": "5",
+      "key_code": "Digit5"
+    },
+    {
+      "input": "6",
+      "key_code": "Digit6"
+    },
+    {
+      "input": "7",
+      "key_code": "Digit7"
+    },
+    {
+      "input": "8",
+      "key_code": "Digit8"
+    },
+    {
+      "input": "9",
+      "key_code": "Digit9"
+    },
+    {
+      "input": "NUM0",
+      "key_code": "Numpad0"
+    },
+    {
+      "input": "num0",
+      "key_code": "Numpad0"
+    },
+    {
+      "input": "Num0",
+      "key_code": "Numpad0"
+    },
+    {
+      "input": "NUMPAD0",
+      "key_code": "Numpad0"
+    },
+    {
+      "input": "numpad0",
+      "key_code": "Numpad0"
+    },
+    {
+      "input": "Numpad0",
+      "key_code": "Numpad0"
+    },
+    {
+      "input": "NUM1",
+      "key_code": "Numpad1"
+    },
+    {
+      "input": "num1",
+      "key_code": "Numpad1"
+    },
+    {
+      "input": "Num1",
+      "key_code": "Numpad1"
+    },
+    {
+      "input": "NUMPAD1",
+      "key_code": "Numpad1"
+    },
+    {
+      "input": "numpad1",
+      "key_code": "Numpad1"
+    },
+    {
+      "input": "Numpad1",
+      "key_code": "Numpad1"
+    },
+    {
+      "input": "NUM2",
+      "key_code": "Numpad2"
+    },
+    {
+      "input": "num2",
+      "key_code": "Numpad2"
+    },
+    {
+      "input": "Num2",
+      "key_code": "Numpad2"
+    },
+    {
+      "input": "NUMPAD2",
+      "key_code": "Numpad2"
+    },
+    {
+      "input": "numpad2",
+      "key_code": "Numpad2"
+    },
+    {
+      "input": "Numpad2",
+      "key_code": "Numpad2"
+    },
+    {
+      "input": "NUM3",
+      "key_code": "Numpad3"
+    },
+    {
+      "input": "num3",
+      "key_code": "Numpad3"
+    },
+    {
+      "input": "Num3",
+      "key_code": "Numpad3"
+    },
+    {
+      "input": "NUMPAD3",
+      "key_code": "Numpad3"
+    },
+    {
+      "input": "numpad3",
+      "key_code": "Numpad3"
+    },
+    {
+      "input": "Numpad3",
+      "key_code": "Numpad3"
+    },
+    {
+      "input": "NUM4",
+      "key_code": "Numpad4"
+    },
+    {
+      "input": "num4",
+      "key_code": "Numpad4"
+    },
+    {
+      "input": "Num4",
+      "key_code": "Numpad4"
+    },
+    {
+      "input": "NUMPAD4",
+      "key_code": "Numpad4"
+    },
+    {
+      "input": "numpad4",
+      "key_code": "Numpad4"
+    },
+    {
+      "input": "Numpad4",
+      "key_code": "Numpad4"
+    },
+    {
+      "input": "NUM5",
+      "key_code": "Numpad5"
+    },
+    {
+      "input": "num5",
+      "key_code": "Numpad5"
+    },
+    {
+      "input": "Num5",
+      "key_code": "Numpad5"
+    },
+    {
+      "input": "NUMPAD5",
+      "key_code": "Numpad5"
+    },
+    {
+      "input": "numpad5",
+      "key_code": "Numpad5"
+    },
+    {
+      "input": "Numpad5",
+      "key_code": "Numpad5"
+    },
+    {
+      "input": "NUM6",
+      "key_code": "Numpad6"
+    },
+    {
+      "input": "num6",
+      "key_code": "Numpad6"
+    },
+    {
+      "input": "Num6",
+      "key_code": "Numpad6"
+    },
+    {
+      "input": "NUMPAD6",
+      "key_code": "Numpad6"
+    },
+    {
+      "input": "numpad6",
+      "key_code": "Numpad6"
+    },
+    {
+      "input": "Numpad6",
+      "key_code": "Numpad6"
+    },
+    {
+      "input": "NUM7",
+      "key_code": "Numpad7"
+    },
+    {
+      "input": "num7",
+      "key_code": "Numpad7"
+    },
+    {
+      "input": "Num7",
+      "key_code": "Numpad7"
+    },
+    {
+      "input": "NUMPAD7",
+      "key_code": "Numpad7"
+    },
+    {
+      "input": "numpad7",
+      "key_code": "Numpad7"
+    },
+    {
+      "input": "Numpad7",
+      "key_code": "Numpad7"
+    },
+    {
+      "input": "NUM8",
+      "key_code": "Numpad8"
+    },
+    {
+      "input": "num8",
+      "key_code": "Numpad8"
+    },
+    {
+      "input": "Num8",
+      "key_code": "Numpad8"
+    },
+    {
+      "input": "NUMPAD8",
+      "key_code": "Numpad8"
+    },
+    {
+      "input": "numpad8",
+      "key_code": "Numpad8"
+    },
+    {
+      "input": "Numpad8",
+      "key_code": "Numpad8"
+    },
+    {
+      "input": "NUM9",
+      "key_code": "Numpad9"
+    },
+    {
+      "input": "num9",
+      "key_code": "Numpad9"
+    },
+    {
+      "input": "Num9",
+      "key_code": "Numpad9"
+    },
+    {
+      "input": "NUMPAD9",
+      "key_code": "Numpad9"
+    },
+    {
+      "input": "numpad9",
+      "key_code": "Numpad9"
+    },
+    {
+      "input": "Numpad9",
+      "key_code": "Numpad9"
+    },
+    {
+      "input": "=",
+      "key_code": "Equal"
+    },
+    {
+      "input": "-",
+      "key_code": "Minus"
+    },
+    {
+      "input": "PLUS",
+      "key_code": "Plus"
+    },
+    {
+      "input": "plus",
+      "key_code": "Plus"
+    },
+    {
+      "input": "Plus",
+      "key_code": "Plus"
+    },
+    {
+      "input": ".",
+      "key_code": "Period"
+    },
+    {
+      "input": "PERIOD",
+      "key_code": "Period"
+    },
+    {
+      "input": "period",
+      "key_code": "Period"
+    },
+    {
+      "input": "Period",
+      "key_code": "Period"
+    },
+    {
+      "input": "'",
+      "key_code": "Quote"
+    },
+    {
+      "input": "QUOTE",
+      "key_code": "Quote"
+    },
+    {
+      "input": "quote",
+      "key_code": "Quote"
+    },
+    {
+      "input": "Quote",
+      "key_code": "Quote"
+    },
+    {
+      "input": "\\",
+      "key_code": "IntlBackslash"
+    },
+    {
+      "input": "A",
+      "key_code": "KeyA"
+    },
+    {
+      "input": "a",
+      "key_code": "KeyA"
+    },
+    {
+      "input": "B",
+      "key_code": "KeyB"
+    },
+    {
+      "input": "b",
+      "key_code": "KeyB"
+    },
+    {
+      "input": "C",
+      "key_code": "KeyC"
+    },
+    {
+      "input": "c",
+      "key_code": "KeyC"
+    },
+    {
+      "input": "D",
+      "key_code": "KeyD"
+    },
+    {
+      "input": "d",
+      "key_code": "KeyD"
+    },
+    {
+      "input": "E",
+      "key_code": "KeyE"
+    },
+    {
+      "input": "e",
+      "key_code": "KeyE"
+    },
+    {
+      "input": "F",
+      "key_code": "KeyF"
+    },
+    {
+      "input": "f",
+      "key_code": "KeyF"
+    },
+    {
+      "input": "G",
+      "key_code": "KeyG"
+    },
+    {
+      "input": "g",
+      "key_code": "KeyG"
+    },
+    {
+      "input": "H",
+      "key_code": "KeyH"
+    },
+    {
+      "input": "h",
+      "key_code": "KeyH"
+    },
+    {
+      "input": "I",
+      "key_code": "KeyI"
+    },
+    {
+      "input": "i",
+      "key_code": "KeyI"
+    },
+    {
+      "input": "J",
+      "key_code": "KeyJ"
+    },
+    {
+      "input": "j",
+      "key_code": "KeyJ"
+    },
+    {
+      "input": "K",
+      "key_code": "KeyK"
+    },
+    {
+      "input": "k",
+      "key_code": "KeyK"
+    },
+    {
+      "input": "L",
+      "key_code": "KeyL"
+    },
+    {
+      "input": "l",
+      "key_code": "KeyL"
+    },
+    {
+      "input": "M",
+      "key_code": "KeyM"
+    },
+    {
+      "input": "m",
+      "key_code": "KeyM"
+    },
+    {
+      "input": "N",
+      "key_code": "KeyN"
+    },
+    {
+      "input": "n",
+      "key_code": "KeyN"
+    },
+    {
+      "input": "O",
+      "key_code": "KeyO"
+    },
+    {
+      "input": "o",
+      "key_code": "KeyO"
+    },
+    {
+      "input": "P",
+      "key_code": "KeyP"
+    },
+    {
+      "input": "p",
+      "key_code": "KeyP"
+    },
+    {
+      "input": "Q",
+      "key_code": "KeyQ"
+    },
+    {
+      "input": "q",
+      "key_code": "KeyQ"
+    },
+    {
+      "input": "R",
+      "key_code": "KeyR"
+    },
+    {
+      "input": "r",
+      "key_code": "KeyR"
+    },
+    {
+      "input": "S",
+      "key_code": "KeyS"
+    },
+    {
+      "input": "s",
+      "key_code": "KeyS"
+    },
+    {
+      "input": "T",
+      "key_code": "KeyT"
+    },
+    {
+      "input": "t",
+      "key_code": "KeyT"
+    },
+    {
+      "input": "U",
+      "key_code": "KeyU"
+    },
+    {
+      "input": "u",
+      "key_code": "KeyU"
+    },
+    {
+      "input": "V",
+      "key_code": "KeyV"
+    },
+    {
+      "input": "v",
+      "key_code": "KeyV"
+    },
+    {
+      "input": "W",
+      "key_code": "KeyW"
+    },
+    {
+      "input": "w",
+      "key_code": "KeyW"
+    },
+    {
+      "input": "X",
+      "key_code": "KeyX"
+    },
+    {
+      "input": "x",
+      "key_code": "KeyX"
+    },
+    {
+      "input": "Y",
+      "key_code": "KeyY"
+    },
+    {
+      "input": "y",
+      "key_code": "KeyY"
+    },
+    {
+      "input": "Z",
+      "key_code": "KeyZ"
+    },
+    {
+      "input": "z",
+      "key_code": "KeyZ"
+    },
+    {
+      "input": ";",
+      "key_code": "Semicolon"
+    },
+    {
+      "input": "SEMICOLON",
+      "key_code": "Semicolon"
+    },
+    {
+      "input": "semicolon",
+      "key_code": "Semicolon"
+    },
+    {
+      "input": "Semicolon",
+      "key_code": "Semicolon"
+    },
+    {
+      "input": "/",
+      "key_code": "Slash"
+    },
+    {
+      "input": "SLASH",
+      "key_code": "Slash"
+    },
+    {
+      "input": "slash",
+      "key_code": "Slash"
+    },
+    {
+      "input": "Slash",
+      "key_code": "Slash"
+    },
+    {
+      "input": "BACKSPACE",
+      "key_code": "Backspace"
+    },
+    {
+      "input": "backspace",
+      "key_code": "Backspace"
+    },
+    {
+      "input": "Backspace",
+      "key_code": "Backspace"
+    },
+    {
+      "input": "CAPSLOCK",
+      "key_code": "CapsLock"
+    },
+    {
+      "input": "capslock",
+      "key_code": "CapsLock"
+    },
+    {
+      "input": "Capslock",
+      "key_code": "CapsLock"
+    },
+    {
+      "input": "CONTEXTMENU",
+      "key_code": "ContextMenu"
+    },
+    {
+      "input": "contextmenu",
+      "key_code": "ContextMenu"
+    },
+    {
+      "input": "Contextmenu",
+      "key_code": "ContextMenu"
+    },
+    {
+      "input": "ENTER",
+      "key_code": "Enter"
+    },
+    {
+      "input": "enter",
+      "key_code": "Enter"
+    },
+    {
+      "input": "Enter",
+      "key_code": "Enter"
+    },
+    {
+      "input": "SPACE",
+      "key_code": "Space"
+    },
+    {
+      "input": "space",
+      "key_code": "Space"
+    },
+    {
+      "input": "Space",
+      "key_code": "Space"
+    },
+    {
+      "input": "TAB",
+      "key_code": "Tab"
+    },
+    {
+      "input": "tab",
+      "key_code": "Tab"
+    },
+    {
+      "input": "Tab",
+      "key_code": "Tab"
+    },
+    {
+      "input": "CONVERT",
+      "key_code": "Convert"
+    },
+    {
+      "input": "convert",
+      "key_code": "Convert"
+    },
+    {
+      "input": "Convert",
+      "key_code": "Convert"
+    },
+    {
+      "input": "DELETE",
+      "key_code": "Delete"
+    },
+    {
+      "input": "delete",
+      "key_code": "Delete"
+    },
+    {
+      "input": "Delete",
+      "key_code": "Delete"
+    },
+    {
+      "input": "END",
+      "key_code": "End"
+    },
+    {
+      "input": "end",
+      "key_code": "End"
+    },
+    {
+      "input": "End",
+      "key_code": "End"
+    },
+    {
+      "input": "HELP",
+      "key_code": "Help"
+    },
+    {
+      "input": "help",
+      "key_code": "Help"
+    },
+    {
+      "input": "Help",
+      "key_code": "Help"
+    },
+    {
+      "input": "HOME",
+      "key_code": "Home"
+    },
+    {
+      "input": "home",
+      "key_code": "Home"
+    },
+    {
+      "input": "Home",
+      "key_code": "Home"
+    },
+    {
+      "input": "PAGEDOWN",
+      "key_code": "PageDown"
+    },
+    {
+      "input": "pagedown",
+      "key_code": "PageDown"
+    },
+    {
+      "input": "Pagedown",
+      "key_code": "PageDown"
+    },
+    {
+      "input": "PAGEUP",
+      "key_code": "PageUp"
+    },
+    {
+      "input": "pageup",
+      "key_code": "PageUp"
+    },
+    {
+      "input": "Pageup",
+      "key_code": "PageUp"
+    },
+    {
+      "input": "DOWN",
+      "key_code": "ArrowDown"
+    },
+    {
+      "input": "down",
+      "key_code": "ArrowDown"
+    },
+    {
+      "input": "Down",
+      "key_code": "ArrowDown"
+    },
+    {
+      "input": "ARROWDOWN",
+      "key_code": "ArrowDown"
+    },
+    {
+      "input": "arrowdown",
+      "key_code": "ArrowDown"
+    },
+    {
+      "input": "Arrowdown",
+      "key_code": "ArrowDown"
+    },
+    {
+      "input": "UP",
+      "key_code": "ArrowUp"
+    },
+    {
+      "input": "up",
+      "key_code": "ArrowUp"
+    },
+    {
+      "input": "Up",
+      "key_code": "ArrowUp"
+    },
+    {
+      "input": "ARROWUP",
+      "key_code": "ArrowUp"
+    },
+    {
+      "input": "arrowup",
+      "key_code": "ArrowUp"
+    },
+    {
+      "input": "Arrowup",
+      "key_code": "ArrowUp"
+    },
+    {
+      "input": "LEFT",
+      "key_code": "ArrowLeft"
+    },
+    {
+      "input": "left",
+      "key_code": "ArrowLeft"
+    },
+    {
+      "input": "Left",
+      "key_code": "ArrowLeft"
+    },
+    {
+      "input": "ARROWLEFT",
+      "key_code": "ArrowLeft"
+    },
+    {
+      "input": "arrowleft",
+      "key_code": "ArrowLeft"
+    },
+    {
+      "input": "Arrowleft",
+      "key_code": "ArrowLeft"
+    },
+    {
+      "input": "RIGHT",
+      "key_code": "ArrowRight"
+    },
+    {
+      "input": "right",
+      "key_code": "ArrowRight"
+    },
+    {
+      "input": "Right",
+      "key_code": "ArrowRight"
+    },
+    {
+      "input": "ARROWRIGHT",
+      "key_code": "ArrowRight"
+    },
+    {
+      "input": "arrowright",
+      "key_code": "ArrowRight"
+    },
+    {
+      "input": "Arrowright",
+      "key_code": "ArrowRight"
+    },
+    {
+      "input": "NUMLOCK",
+      "key_code": "NumLock"
+    },
+    {
+      "input": "numlock",
+      "key_code": "NumLock"
+    },
+    {
+      "input": "Numlock",
+      "key_code": "NumLock"
+    },
+    {
+      "input": "NUMADD",
+      "key_code": "NumpadAdd"
+    },
+    {
+      "input": "numadd",
+      "key_code": "NumpadAdd"
+    },
+    {
+      "input": "Numadd",
+      "key_code": "NumpadAdd"
+    },
+    {
+      "input": "NUMPADADD",
+      "key_code": "NumpadAdd"
+    },
+    {
+      "input": "numpadadd",
+      "key_code": "NumpadAdd"
+    },
+    {
+      "input": "Numpadadd",
+      "key_code": "NumpadAdd"
+    },
+    {
+      "input": "NUMBACKSPACE",
+      "key_code": "NumpadBackspace"
+    },
+    {
+      "input": "numbackspace",
+      "key_code": "NumpadBackspace"
+    },
+    {
+      "input": "Numbackspace",
+      "key_code": "NumpadBackspace"
+    },
+    {
+      "input": "NUMPADBACKSPACE",
+      "key_code": "NumpadBackspace"
+    },
+    {
+      "input": "numpadbackspace",
+      "key_code": "NumpadBackspace"
+    },
+    {
+      "input": "Numpadbackspace",
+      "key_code": "NumpadBackspace"
+    },
+    {
+      "input": "NUMCLEAR",
+      "key_code": "NumpadClear"
+    },
+    {
+      "input": "numclear",
+      "key_code": "NumpadClear"
+    },
+    {
+      "input": "Numclear",
+      "key_code": "NumpadClear"
+    },
+    {
+      "input": "NUMPADCLEAR",
+      "key_code": "NumpadClear"
+    },
+    {
+      "input": "numpadclear",
+      "key_code": "NumpadClear"
+    },
+    {
+      "input": "Numpadclear",
+      "key_code": "NumpadClear"
+    },
+    {
+      "input": "NUMCOMMA",
+      "key_code": "NumpadComma"
+    },
+    {
+      "input": "numcomma",
+      "key_code": "NumpadComma"
+    },
+    {
+      "input": "Numcomma",
+      "key_code": "NumpadComma"
+    },
+    {
+      "input": "NUMPADCOMMA",
+      "key_code": "NumpadComma"
+    },
+    {
+      "input": "numpadcomma",
+      "key_code": "NumpadComma"
+    },
+    {
+      "input": "Numpadcomma",
+      "key_code": "NumpadComma"
+    },
+    {
+      "input": "NUMDIVIDE",
+      "key_code": "NumpadDivide"
+    },
+    {
+      "input": "numdivide",
+      "key_code": "NumpadDivide"
+    },
+    {
+      "input": "Numdivide",
+      "key_code": "NumpadDivide"
+    },
+    {
+      "input": "NUMPADDIVIDE",
+      "key_code": "NumpadDivide"
+    },
+    {
+      "input": "numpaddivide",
+      "key_code": "NumpadDivide"
+    },
+    {
+      "input": "Numpaddivide",
+      "key_code": "NumpadDivide"
+    },
+    {
+      "input": "NUMSUBSTRACT",
+      "key_code": "NumpadSubtract"
+    },
+    {
+      "input": "numsubstract",
+      "key_code": "NumpadSubtract"
+    },
+    {
+      "input": "Numsubstract",
+      "key_code": "NumpadSubtract"
+    },
+    {
+      "input": "NUMPADSUBSTRACT",
+      "key_code": "NumpadSubtract"
+    },
+    {
+      "input": "numpadsubstract",
+      "key_code": "NumpadSubtract"
+    },
+    {
+      "input": "Numpadsubstract",
+      "key_code": "NumpadSubtract"
+    },
+    {
+      "input": "NUMENTER",
+      "key_code": "NumpadEnter"
+    },
+    {
+      "input": "numenter",
+      "key_code": "NumpadEnter"
+    },
+    {
+      "input": "Numenter",
+      "key_code": "NumpadEnter"
+    },
+    {
+      "input": "NUMPADENTER",
+      "key_code": "NumpadEnter"
+    },
+    {
+      "input": "numpadenter",
+      "key_code": "NumpadEnter"
+    },
+    {
+      "input": "Numpadenter",
+      "key_code": "NumpadEnter"
+    },
+    {
+      "input": "ESC",
+      "key_code": "Escape"
+    },
+    {
+      "input": "esc",
+      "key_code": "Escape"
+    },
+    {
+      "input": "Esc",
+      "key_code": "Escape"
+    },
+    {
+      "input": "ESCAPE",
+      "key_code": "Escape"
+    },
+    {
+      "input": "escape",
+      "key_code": "Escape"
+    },
+    {
+      "input": "Escape",
+      "key_code": "Escape"
+    },
+    {
+      "input": "FN",
+      "key_code": "Fn"
+    },
+    {
+      "input": "fn",
+      "key_code": "Fn"
+    },
+    {
+      "input": "Fn",
+      "key_code": "Fn"
+    },
+    {
+      "input": "FNLOCK",
+      "key_code": "FnLock"
+    },
+    {
+      "input": "fnlock",
+      "key_code": "FnLock"
+    },
+    {
+      "input": "Fnlock",
+      "key_code": "FnLock"
+    },
+    {
+      "input": "PRINTSCREEN",
+      "key_code": "PrintScreen"
+    },
+    {
+      "input": "printscreen",
+      "key_code": "PrintScreen"
+    },
+    {
+      "input": "Printscreen",
+      "key_code": "PrintScreen"
+    },
+    {
+      "input": "SCROLLLOCK",
+      "key_code": "ScrollLock"
+    },
+    {
+      "input": "scrolllock",
+      "key_code": "ScrollLock"
+    },
+    {
+      "input": "Scrolllock",
+      "key_code": "ScrollLock"
+    },
+    {
+      "input": "PAUSE",
+      "key_code": "Pause"
+    },
+    {
+      "input": "pause",
+      "key_code": "Pause"
+    },
+    {
+      "input": "Pause",
+      "key_code": "Pause"
+    },
+    {
+      "input": "VOLUMEMUTE",
+      "key_code": "AudioVolumeMute"
+    },
+    {
+      "input": "volumemute",
+      "key_code": "AudioVolumeMute"
+    },
+    {
+      "input": "Volumemute",
+      "key_code": "AudioVolumeMute"
+    },
+    {
+      "input": "VOLUMEDOWN",
+      "key_code": "AudioVolumeDown"
+    },
+    {
+      "input": "volumedown",
+      "key_code": "AudioVolumeDown"
+    },
+    {
+      "input": "Volumedown",
+      "key_code": "AudioVolumeDown"
+    },
+    {
+      "input": "VOLUMEUP",
+      "key_code": "AudioVolumeUp"
+    },
+    {
+      "input": "volumeup",
+      "key_code": "AudioVolumeUp"
+    },
+    {
+      "input": "Volumeup",
+      "key_code": "AudioVolumeUp"
+    },
+    {
+      "input": "MEDIANEXTTRACK",
+      "key_code": "MediaTrackNext"
+    },
+    {
+      "input": "medianexttrack",
+      "key_code": "MediaTrackNext"
+    },
+    {
+      "input": "Medianexttrack",
+      "key_code": "MediaTrackNext"
+    },
+    {
+      "input": "MEDIAPREVIOUSTRACK",
+      "key_code": "MediaTrackPrevious"
+    },
+    {
+      "input": "mediaprevioustrack",
+      "key_code": "MediaTrackPrevious"
+    },
+    {
+      "input": "Mediaprevioustrack",
+      "key_code": "MediaTrackPrevious"
+    },
+    {
+      "input": "MEDIAPLAYPAUSE",
+      "key_code": "MediaPlayPause"
+    },
+    {
+      "input": "mediaplaypause",
+      "key_code": "MediaPlayPause"
+    },
+    {
+      "input": "Mediaplaypause",
+      "key_code": "MediaPlayPause"
+    },
+    {
+      "input": "LAUNCHMAIL",
+      "key_code": "LaunchMail"
+    },
+    {
+      "input": "launchmail",
+      "key_code": "LaunchMail"
+    },
+    {
+      "input": "Launchmail",
+      "key_code": "LaunchMail"
+    },
+    {
+      "input": "SUSPEND",
+      "key_code": "Suspend"
+    },
+    {
+      "input": "suspend",
+      "key_code": "Suspend"
+    },
+    {
+      "input": "Suspend",
+      "key_code": "Suspend"
+    },
+    {
+      "input": "F1",
+      "key_code": "F1"
+    },
+    {
+      "input": "f1",
+      "key_code": "F1"
+    },
+    {
+      "input": "F2",
+      "key_code": "F2"
+    },
+    {
+      "input": "f2",
+      "key_code": "F2"
+    },
+    {
+      "input": "F3",
+      "key_code": "F3"
+    },
+    {
+      "input": "f3",
+      "key_code": "F3"
+    },
+    {
+      "input": "F4",
+      "key_code": "F4"
+    },
+    {
+      "input": "f4",
+      "key_code": "F4"
+    },
+    {
+      "input": "F5",
+      "key_code": "F5"
+    },
+    {
+      "input": "f5",
+      "key_code": "F5"
+    },
+    {
+      "input": "F6",
+      "key_code": "F6"
+    },
+    {
+      "input": "f6",
+      "key_code": "F6"
+    },
+    {
+      "input": "F7",
+      "key_code": "F7"
+    },
+    {
+      "input": "f7",
+      "key_code": "F7"
+    },
+    {
+      "input": "F8",
+      "key_code": "F8"
+    },
+    {
+      "input": "f8",
+      "key_code": "F8"
+    },
+    {
+      "input": "F9",
+      "key_code": "F9"
+    },
+    {
+      "input": "f9",
+      "key_code": "F9"
+    },
+    {
+      "input": "F10",
+      "key_code": "F10"
+    },
+    {
+      "input": "f10",
+      "key_code": "F10"
+    },
+    {
+      "input": "F11",
+      "key_code": "F11"
+    },
+    {
+      "input": "f11",
+      "key_code": "F11"
+    },
+    {
+      "input": "F12",
+      "key_code": "F12"
+    },
+    {
+      "input": "f12",
+      "key_code": "F12"
+    },
+    {
+      "input": "F13",
+      "key_code": "F13"
+    },
+    {
+      "input": "f13",
+      "key_code": "F13"
+    },
+    {
+      "input": "F14",
+      "key_code": "F14"
+    },
+    {
+      "input": "f14",
+      "key_code": "F14"
+    },
+    {
+      "input": "F15",
+      "key_code": "F15"
+    },
+    {
+      "input": "f15",
+      "key_code": "F15"
+    },
+    {
+      "input": "F16",
+      "key_code": "F16"
+    },
+    {
+      "input": "f16",
+      "key_code": "F16"
+    },
+    {
+      "input": "F17",
+      "key_code": "F17"
+    },
+    {
+      "input": "f17",
+      "key_code": "F17"
+    },
+    {
+      "input": "F18",
+      "key_code": "F18"
+    },
+    {
+      "input": "f18",
+      "key_code": "F18"
+    },
+    {
+      "input": "F19",
+      "key_code": "F19"
+    },
+    {
+      "input": "f19",
+      "key_code": "F19"
+    },
+    {
+      "input": "F20",
+      "key_code": "F20"
+    },
+    {
+      "input": "f20",
+      "key_code": "F20"
+    },
+    {
+      "input": "F21",
+      "key_code": "F21"
+    },
+    {
+      "input": "f21",
+      "key_code": "F21"
+    },
+    {
+      "input": "F22",
+      "key_code": "F22"
+    },
+    {
+      "input": "f22",
+      "key_code": "F22"
+    },
+    {
+      "input": "F23",
+      "key_code": "F23"
+    },
+    {
+      "input": "f23",
+      "key_code": "F23"
+    },
+    {
+      "input": "F24",
+      "key_code": "F24"
+    },
+    {
+      "input": "f24",
+      "key_code": "F24"
+    },
+    {
+      "input": "F25",
+      "key_code": "F25"
+    },
+    {
+      "input": "f25",
+      "key_code": "F25"
+    },
+    {
+      "input": "F26",
+      "key_code": "F26"
+    },
+    {
+      "input": "f26",
+      "key_code": "F26"
+    },
+    {
+      "input": "F27",
+      "key_code": "F27"
+    },
+    {
+      "input": "f27",
+      "key_code": "F27"
+    },
+    {
+      "input": "F28",
+      "key_code": "F28"
+    },
+    {
+      "input": "f28",
+      "key_code": "F28"
+    },
+    {
+      "input": "F29",
+      "key_code": "F29"
+    },
+    {
+      "input": "f29",
+      "key_code": "F29"
+    },
+    {
+      "input": "F30",
+      "key_code": "F30"
+    },
+    {
+      "input": "f30",
+      "key_code": "F30"
+    },
+    {
+      "input": "F31",
+      "key_code": "F31"
+    },
+    {
+      "input": "f31",
+      "key_code": "F31"
+    },
+    {
+      "input": "F32",
+      "key_code": "F32"
+    },
+    {
+      "input": "f32",
+      "key_code": "F32"
+    },
+    {
+      "input": "F33",
+      "key_code": "F33"
+    },
+    {
+      "input": "f33",
+      "key_code": "F33"
+    },
+    {
+      "input": "F34",
+      "key_code": "F34"
+    },
+    {
+      "input": "f34",
+      "key_code": "F34"
+    },
+    {
+      "input": "F35",
+      "key_code": "F35"
+    },
+    {
+      "input": "f35",
+      "key_code": "F35"
+    },
+    {
+      "input": "Unidentified",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "unidentified",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "BracketLeft",
+      "key_code": "BracketLeft"
+    },
+    {
+      "input": "BracketRight",
+      "key_code": "BracketRight"
+    },
+    {
+      "input": "Digit0",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "digit0",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Digit1",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "digit1",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Digit2",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "digit2",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Digit3",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "digit3",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Digit4",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "digit4",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Digit5",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "digit5",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Digit6",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "digit6",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Digit7",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "digit7",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Digit8",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "digit8",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Digit9",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "digit9",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Equal",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "equal",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "IntlBackslash",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "intlbackslash",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "IntlRo",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "intlro",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "IntlYen",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "intlyen",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyA",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keya",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyB",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyb",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyC",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyc",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyD",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyd",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyE",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keye",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyF",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyf",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyG",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyg",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyH",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyh",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyI",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyi",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyJ",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyj",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyK",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyk",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyL",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyl",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyM",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keym",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyN",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyn",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyO",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyo",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyP",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyp",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyQ",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyq",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyR",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyr",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyS",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keys",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyT",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyt",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyU",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyu",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyV",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyv",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyW",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyw",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyX",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyx",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyY",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyy",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyZ",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "keyz",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Minus",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "minus",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "AltLeft",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "altleft",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "AltRight",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "altright",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "CapsLock",
+      "key_code": "CapsLock"
+    },
+    {
+      "input": "ContextMenu",
+      "key_code": "ContextMenu"
+    },
+    {
+      "input": "ControlLeft",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "controlleft",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "ControlRight",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "controlright",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "SuperLeft",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "superleft",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "SuperRight",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "superright",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "ShiftLeft",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "shiftleft",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "ShiftRight",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "shiftright",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KanaMode",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "kanamode",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Lang1",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "lang1",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Lang2",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "lang2",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Lang3",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "lang3",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Lang4",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "lang4",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Lang5",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "lang5",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NonConvert",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "nonconvert",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Insert",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "insert",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "PageDown",
+      "key_code": "PageDown"
+    },
+    {
+      "input": "PageUp",
+      "key_code": "PageUp"
+    },
+    {
+      "input": "ArrowDown",
+      "key_code": "ArrowDown"
+    },
+    {
+      "input": "ArrowLeft",
+      "key_code": "ArrowLeft"
+    },
+    {
+      "input": "ArrowRight",
+      "key_code": "ArrowRight"
+    },
+    {
+      "input": "ArrowUp",
+      "key_code": "ArrowUp"
+    },
+    {
+      "input": "NumLock",
+      "key_code": "NumLock"
+    },
+    {
+      "input": "NumpadAdd",
+      "key_code": "NumpadAdd"
+    },
+    {
+      "input": "NumpadBackspace",
+      "key_code": "NumpadBackspace"
+    },
+    {
+      "input": "NumpadClear",
+      "key_code": "NumpadClear"
+    },
+    {
+      "input": "NumpadClearEntry",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadclearentry",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadComma",
+      "key_code": "NumpadComma"
+    },
+    {
+      "input": "NumpadDecimal",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpaddecimal",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadDivide",
+      "key_code": "NumpadDivide"
+    },
+    {
+      "input": "NumpadEnter",
+      "key_code": "NumpadEnter"
+    },
+    {
+      "input": "NumpadEqual",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadequal",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadHash",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadhash",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadMemoryAdd",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadmemoryadd",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadMemoryClear",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadmemoryclear",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadMemoryRecall",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadmemoryrecall",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadMemoryStore",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadmemorystore",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadMemorySubtract",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadmemorysubtract",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadMultiply",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadmultiply",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadParenLeft",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadparenleft",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadParenRight",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadparenright",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadStar",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadstar",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NumpadSubtract",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "numpadsubtract",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "FnLock",
+      "key_code": "FnLock"
+    },
+    {
+      "input": "PrintScreen",
+      "key_code": "PrintScreen"
+    },
+    {
+      "input": "ScrollLock",
+      "key_code": "ScrollLock"
+    },
+    {
+      "input": "BrowserBack",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "browserback",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "BrowserFavorites",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "browserfavorites",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "BrowserForward",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "browserforward",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "BrowserHome",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "browserhome",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "BrowserRefresh",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "browserrefresh",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "BrowserSearch",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "browsersearch",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "BrowserStop",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "browserstop",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Eject",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "eject",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "LaunchApp1",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "launchapp1",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "LaunchApp2",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "launchapp2",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "LaunchMail",
+      "key_code": "LaunchMail"
+    },
+    {
+      "input": "MediaPlayPause",
+      "key_code": "MediaPlayPause"
+    },
+    {
+      "input": "MediaSelect",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "mediaselect",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "MediaStop",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "mediastop",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "MediaTrackNext",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "mediatracknext",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "MediaTrackPrevious",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "mediatrackprevious",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Power",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "power",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Sleep",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "sleep",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "AudioVolumeDown",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "audiovolumedown",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "AudioVolumeMute",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "audiovolumemute",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "AudioVolumeUp",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "audiovolumeup",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "WakeUp",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "wakeup",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Hyper",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "hyper",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Turbo",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "turbo",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Abort",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "abort",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Resume",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "resume",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Again",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "again",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Copy",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "copy",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Cut",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "cut",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Find",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "find",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Open",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "open",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Paste",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "paste",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Props",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "props",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Select",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "select",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Undo",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "undo",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Hiragana",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "hiragana",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "Katakana",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "katakana",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": " ",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": " KeyA",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "KeyA ",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": " ENTER ",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "\tEnter",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "NO_SUCH_KEY",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "K",
+      "key_code": "Unidentified"
+    },
+    {
+      "input": "ſ",
+      "key_code": "KeyS"
+    }
+  ],
+  "native_key_codes": [
+    "Unidentified",
+    "Windows(16)",
+    "MacOS(36)",
+    "Gtk(65)",
+    "Android(-1)"
+  ]
+}

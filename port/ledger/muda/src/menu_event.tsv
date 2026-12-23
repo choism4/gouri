@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+27	macos,windows,linux,ios,android	method	MenuEvent::id	62021c24fce0	unreviewed				
+37	macos,windows,linux,ios,android	method	MenuEvent::receiver	9c46d1fa35e2	unreviewed				
+47	macos,windows,linux,ios,android	method	MenuEvent::set_event_handler	4ddc71722c44	unreviewed				
+55	macos,windows,linux,ios,android	method	MenuEvent::send	067c758253b1	unreviewed				

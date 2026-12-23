@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+17	macos	method	PlatformIcon::from_rgba	4d503d862376	unreviewed				
+21	macos	method	PlatformIcon::get_size	5d9fb2257cec	unreviewed				
+25	macos	method	PlatformIcon::to_png	76f1bf27ab3a	unreviewed				
+41	macos	method	PlatformIcon::to_nsimage	8376d09c9978	unreviewed				

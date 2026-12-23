@@ -330,6 +330,10 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	}
 	a.windows = append(a.windows, win)
 	a.mu.Unlock()
+	if win.isClosed() { // by a hook, before it was registered
+		a.removeWindow(win)
+		return nil, ErrWindowClosed
+	}
 
 	targetURL := a.resolveInitialURL(opts)
 	if targetURL != "" {
@@ -1045,7 +1049,10 @@ func (a *App) handleReopen(hasVisibleWindows bool) bool {
 	if !hasVisibleWindows {
 		wins := a.Windows()
 		if len(wins) > 0 {
+			// Each does one thing only, as in Tauri.
 			_ = wins[0].Show()
+			_ = wins[0].Unminimize()
+			_ = wins[0].Focus()
 		}
 	}
 	return true
@@ -1258,7 +1265,7 @@ func (a *App) SetWindowPosition(label string, x, y int) error {
 	return w.SetPosition(x, y)
 }
 
-// ShowWindow makes the window matching label visible.
+// ShowWindow makes the window matching label visible. It does not activate the application.
 func (a *App) ShowWindow(label string) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1276,7 +1283,8 @@ func (a *App) HideWindow(label string) error {
 	return w.Hide()
 }
 
-// FocusWindow focuses and brings to front the window matching label.
+// FocusWindow focuses and brings to front the window matching label, unless it is
+// hidden or minimized.
 func (a *App) FocusWindow(label string) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {

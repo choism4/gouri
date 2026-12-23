@@ -1,0 +1,22 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+37	macos,windows,linux,ios,android	impl	<CheckMenuItem as crate::sealed::Sealed>	75dc843ee2ea	unreviewed				
+38	macos,windows,linux,ios,android	impl	<CheckMenuItem as IsMenuItem>	9cf8ad71cda1	unreviewed				
+39	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::kind	364c1fd5a0e8	unreviewed				
+43	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::id	f2fbd3d2e314	unreviewed				
+47	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::into_id	a2a35c6593a8	unreviewed				
+54	macos,windows,linux,ios,android	method	CheckMenuItem::builder	e1aa7e6402ba	unreviewed				
+62	macos,windows,linux,ios,android	method	CheckMenuItem::new	b3f57ae90059	unreviewed				
+81	macos,windows,linux,ios,android	method	CheckMenuItem::with_id	b95af53dcd15	unreviewed				
+97	macos,windows,linux,ios,android	method	CheckMenuItem::new_inner	0e53293e8b16	unreviewed				
+126	macos,windows,linux,ios,android	method	CheckMenuItem::id	62021c24fce0	unreviewed				
+131	macos,windows,linux,ios,android	method	CheckMenuItem::text	2a3a2811382f	unreviewed				
+139	macos,windows,linux,ios,android	method	CheckMenuItem::set_text	03d8f91f0952	unreviewed				
+153	macos,windows,linux,ios,android	method	CheckMenuItem::set_styled_text	55854ba640eb	unreviewed				
+170	macos,windows,linux,ios,android	method	CheckMenuItem::is_enabled	e7f214001d2c	unreviewed				
+176	macos,windows,linux,ios,android	method	CheckMenuItem::set_enabled	3525efa1ea07	unreviewed				
+184	macos,windows,linux,ios,android	method	CheckMenuItem::set_accelerator	7868ab64019c	unreviewed				
+191	macos,windows,linux,ios,android	method	CheckMenuItem::set_key_accelerator	71142ce7a314	unreviewed				
+195	macos,windows,linux,ios,android	method	CheckMenuItem::set_accelerator_inner	04325de3af97	unreviewed				
+208	macos,windows,linux,ios,android	method	CheckMenuItem::is_checked	89ccf9527f5a	unreviewed				
+214	macos,windows,linux,ios,android	method	CheckMenuItem::set_checked	4441e3a96b14	unreviewed				
+220	macos,windows,linux,ios,android	method	CheckMenuItem::into_id	fc5c2c83214d	unreviewed				

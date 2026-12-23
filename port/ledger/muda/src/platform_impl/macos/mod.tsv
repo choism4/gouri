@@ -1,0 +1,65 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+46	macos	fn	dispatch_on_main_thread	60de0df5cde6	unreviewed				
+67	macos	impl	<MudaMenuDelegate as NSObjectProtocol>	a7fbf0aa9044	unreviewed				
+68	macos	impl	<MudaMenuDelegate as NSMenuDelegate>	14a6d3540e77	unreviewed				
+72	macos	method	MudaMenuDelegate::new	c13c5e11df59	unreviewed				
+77	macos	method	MudaMenuDelegate::menu_id	8b14391b4354	unreviewed				
+92	macos	method	NsMenuRef::new	c88edb0564f8	unreviewed				
+99	macos	impl	<NsMenuRef as std::fmt::Debug>	371176742682	unreviewed				
+100	macos	method	<NsMenuRef as std::fmt::Debug>::fmt	8c17802b8633	unreviewed				
+108	macos	impl	<NsMenuRef as Drop>	cee7db6cb850	unreviewed				
+109	macos	method	<NsMenuRef as Drop>::drop	f1dd3e4a1988	unreviewed				
+119	macos	method	PlatformMenu::new	530e4a454038	unreviewed				
+129	macos	method	PlatformMenu::attach	97c7648fc883	unreviewed				
+144	macos	method	PlatformMenu::remove_at	2490e78c19b4	unreviewed				
+151	macos	method	PlatformMenu::destroy	f7d3f07a9693	unreviewed				
+164	macos	method	PlatformMenu::init_for_nsapp	fcc7699e75a0	unreviewed				
+170	macos	method	PlatformMenu::remove_for_nsapp	64cf29c9ba6d	unreviewed				
+176	macos	method	PlatformMenu::show_context_menu_for_nsview	14ec5d2ecce3	unreviewed				
+185	macos	method	PlatformMenu::ns_menu	e4788ef82959	unreviewed				
+201	macos	method	PlatformMenuItem::new	ddbdad525afa	unreviewed				
+211	macos	method	PlatformMenuItem::new_submenu	4b4b87a4c8ab	unreviewed				
+231	macos	method	PlatformMenuItem::is_submenu	73ad1839e182	unreviewed				
+235	macos	method	PlatformMenuItem::destroy	b6b5f52148e5	unreviewed				
+260	macos	method	PlatformMenuItem::text	90a507a5dea4	unreviewed				
+268	macos	method	PlatformMenuItem::set_text	aecdc2dcfeb3	unreviewed				
+281	macos	method	PlatformMenuItem::set_styled_text	e20a69efd23b	unreviewed				
+304	macos	method	PlatformMenuItem::is_enabled	4977589feb47	unreviewed				
+312	macos	method	PlatformMenuItem::set_enabled	dbef6ebada49	unreviewed				
+320	macos	method	PlatformMenuItem::set_accelerator	7a27276d6a2c	unreviewed				
+349	macos	method	PlatformMenuItem::is_checked	397d5abd7605	unreviewed				
+357	macos	method	PlatformMenuItem::set_checked	1d1ddf71483c	unreviewed				
+373	macos	method	PlatformMenuItem::set_icon	0015606fae9c	unreviewed				
+382	macos	fn	remove_children_instances_for_parent	0dd191d126ac	unreviewed				
+392	macos	fn	remove_services_menu_for_nsapp	b36fa946739b	unreviewed				
+408	macos	method	PlatformMenuItem::attach	f0f89d57e877	unreviewed				
+443	macos	method	PlatformMenuItem::remove_at	c1b4b2da5f8d	unreviewed				
+458	macos	method	PlatformMenuItem::remove_instance_for_parent_at_position	f6aa74047280	unreviewed				
+480	macos	method	PlatformMenuItem::remove_ns_menu_for_parent_item	5818106b79d3	unreviewed				
+507	macos	method	PlatformMenuItem::remove_instances_for_parent	503f9fc31e37	unreviewed				
+528	macos	method	PlatformMenuItem::remove_ns_menu_item_for_parent	ebaa64538c89	unreviewed				
+545	macos	method	PlatformMenuItem::remove_from_nsapp_menu_slots	70005552d9f9	unreviewed				
+569	macos	method	PlatformMenuItem::show_context_menu_for_nsview	7b16a75ce890	unreviewed				
+577	macos	method	PlatformMenuItem::set_as_windows_menu_for_nsapp	e1c47101bfa5	unreviewed				
+587	macos	method	PlatformMenuItem::set_as_help_menu_for_nsapp	d3c39adb4f1a	unreviewed				
+600	macos	method	PlatformMenuItem::resolve_ns_menu_for_nsapp	7a02bc913806	unreviewed				
+623	macos	method	PlatformMenuItem::ns_menu	480f13d5d707	unreviewed				
+630	macos	method	PlatformMenuItem::create_ns_submenu	c86cd2bf26b4	unreviewed				
+680	macos	method	PlatformMenuItem::create_ns_item	591a213898ba	unreviewed				
+709	macos	method	PlatformMenuItem::create_ns_predefined_item	cbb7f62d1c74	unreviewed				
+755	macos	method	PlatformMenuItem::create_ns_check_item	318b0983213c	unreviewed				
+787	macos	method	PlatformMenuItem::create_ns_icon_item	ce3e7e02cc80	unreviewed				
+819	macos	method	NsMenuItem::action	9617759ab8eb	unreviewed				
+845	macos	method	NsMenuItem::show_about_panel	b86013dc1bd3	unreviewed				
+922	macos	method	PredefinedMenuItemType::selector	81100f9ca48e	unreviewed				
+956	macos	fn	build_attributed_title	b7872dac9177	unreviewed				
+987	macos	method	MenuItemKind::create_ns	9fce1d21df53	unreviewed				
+1019	macos	fn	menuitem_set_icon_type	b49b7e60c99d	unreviewed				
+1027	macos	fn	menuitem_set_icon	f60ec89e92b5	unreviewed				
+1036	macos	fn	menuitem_set_native_icon	dcf4c213d4c8	unreviewed				
+1060	macos	method	NativeIcon::named_img	c86d7d919e14	unreviewed				
+1130	macos	fn	show_context_menu	f5f3903c9ec5	unreviewed				
+1166	macos	fn	fit_menu_on_screen	679e454e43d4	unreviewed				
+1173	macos	fn	fit_anchor	dbdcb331b909	unreviewed				
+1194	macos	test	tests::fit_anchor_handles_bottom_and_right_overflow	e1812c7058f2	unreviewed				
+1205	macos	test	tests::fit_anchor_leaves_fitting_menu_alone	a0de7c8ee35a	unreviewed				
