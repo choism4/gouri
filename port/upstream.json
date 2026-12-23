@@ -27,6 +27,7 @@
      "src/webview/",
      "src/window/"
    ]},
+  {"name": "tauri-build", "version": "2.7.6", "sha256": "73d80784e874fa117b9b00a6680cf2f9b8a51bbd14406bea980cf8f328b00646"},
   {"name": "tauri-runtime", "version": "2.12.4", "sha256": "60c2b14bd5265b63993cdc34ad526fb836e0fd0cf64a4634a895db0784844d5e"},
   {"name": "tauri-utils", "version": "2.10.4", "sha256": "28d1d33d4453c5df0bf1672dbc7ada69d8ed74f56a4316d964a4aa73d4ecd3ad",
    "paths": ["src/platform.rs", "src/platform/"]},
