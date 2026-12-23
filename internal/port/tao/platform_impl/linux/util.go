@@ -49,7 +49,7 @@ type GDKGeometry struct {
 }
 
 // GdkUtilSys abstracts GDK display/seat/pointer/group calls for cursor_position.
-// This package has no cursor position transport yet. Callers must supply one.
+// The GTK backend implements this interface in gtk.go.
 type GdkUtilSys interface {
 	// GdkDisplayGetDefault returns a borrowed GdkDisplay* (0 when absent).
 	GdkDisplayGetDefault() uintptr
