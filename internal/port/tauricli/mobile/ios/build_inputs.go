@@ -24,7 +24,7 @@ func resolveConfigs(values []string) ([]string, error) {
 	out := make([]string, 0, len(values))
 	for _, v := range values {
 		if strings.HasPrefix(v, "{") {
-			if !json.Valid([]byte(v)) {
+			if _, err := tauriutils.ParseJSONValue(v, "inline config"); err != nil {
 				return nil, errors.New("invalid inline JSON config")
 			}
 			out = append(out, v)

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	u "github.com/choism4/gouri/internal/port/cargomobile2/util"
@@ -166,6 +167,11 @@ func snapshotKeychains(d SigningDeps) (keychainState, error) {
 		if e != nil {
 			return state, e
 		}
+		// security can skip one entry and still exit successfully. Never
+		// publish or restore a list if the visitor emitted diagnostics.
+		if len(out.Stderr) != 0 {
+			return state, errors.New("incomplete keychain snapshot: " + op + " reported a diagnostic")
+		}
 		paths, e := keychainPaths(out.Stdout)
 		if e != nil {
 			return state, e
@@ -198,6 +204,13 @@ func (k *Keychain) restore() error {
 	list := run(append([]string{"list-keychain", "-d", "user", "-s"}, k.previous.List...)...)
 	if e := errors.Join(deletion, def, list); e != nil {
 		return e
+	}
+	actual, e := snapshotKeychains(d)
+	if e != nil {
+		return e
+	}
+	if actual.Default != k.previous.Default || !slices.Equal(actual.List, k.previous.List) {
+		return errors.New("could not verify restored keychain search list and default")
 	}
 	if k.stateFile != "" {
 		return os.Remove(k.stateFile)

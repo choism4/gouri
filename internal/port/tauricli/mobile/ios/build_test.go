@@ -57,6 +57,19 @@ func (f *fakeIOSRunner) Run(cmd cmutil.Command) (cmutil.CommandOutput, error) {
 		if cmd.InheritStdio || cmd.Stdout != cmutil.Capture || cmd.Stderr != cmutil.Capture {
 			return cmutil.CommandOutput{}, errors.New("signing output not captured")
 		}
+		// Mirror the most recent successful setter for restore verification.
+		if len(cmd.Args) == 3 && (cmd.Args[0] == "list-keychain" || cmd.Args[0] == "default-keychain") {
+			for i := len(f.calls) - 2; i >= 0; i-- {
+				old := f.calls[i]
+				if old.Program == "security" && len(old.Args) >= 4 && old.Args[0] == cmd.Args[0] && old.Args[3] == "-s" {
+					var b strings.Builder
+					for _, name := range old.Args[4:] {
+						fmt.Fprintf(&b, "\"%s\"\n", name)
+					}
+					return cmutil.CommandOutput{Stdout: []byte(b.String())}, nil
+				}
+			}
+		}
 		if cmd.Args[0] == "default-keychain" && len(cmd.Args) == 3 {
 			return cmutil.CommandOutput{Stdout: []byte(`"/fake/login.keychain-db"`)}, nil
 		}

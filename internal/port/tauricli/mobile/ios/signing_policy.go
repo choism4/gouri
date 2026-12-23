@@ -251,7 +251,7 @@ func (p *signingPolicy) protect(ctx context.Context, runner u.Runner) u.Runner {
 		if err != nil || out.ExitCode != 0 && !c.Unchecked {
 			// ExitError retains Input, Env, argv and both streams. Do not wrap it.
 			if out.ExitCode != 0 {
-				return u.CommandOutput{}, fmt.Errorf("%s exited with status %d", c.Program, out.ExitCode)
+				return u.CommandOutput{ExitCode: out.ExitCode}, fmt.Errorf("%s exited with status %d", c.Program, out.ExitCode)
 			}
 			return u.CommandOutput{}, errors.New(p.redact(err.Error()))
 		}

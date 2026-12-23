@@ -93,7 +93,7 @@ func TestSessionSigning(t *testing.T) {
 			switch c.Args[0] {
 			case "list-keychain":
 				if len(c.Args) == 3 {
-					return u.CommandOutput{Stdout: []byte("    \"/first keychain\"\n    \"/second\"\n")}, nil
+					return u.CommandOutput{Stdout: []byte("\"" + strings.Join(list, "\"\n\"") + "\"\n")}, nil
 				}
 				list = slices.Clone(c.Args[4:])
 			case "default-keychain":
@@ -406,4 +406,93 @@ func TestSessionPublicSigningValues(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer b.Close()
+}
+
+func TestPartialKeychainSnapshot(t *testing.T) {
+	for _, stream := range []string{"stdout", "stderr", "default"} {
+		t.Run(stream, func(t *testing.T) {
+			dirs, d := testSession(t)
+			d.Environ = []string{"IOS_CERTIFICATE=Q0VSVElGSUNBVEU=", "IOS_CERTIFICATE_PASSWORD=FAKE_SECRET"}
+			d.Runner = u.NewRunnerFunc(func(c u.Command) (u.CommandOutput, error) {
+				if c.Program != "security" || len(c.Args) != 3 {
+					t.Fatalf("modified state after partial read: %s", c.Program)
+				}
+				out := u.CommandOutput{Stdout: []byte("\"/first\"\n")}
+				switch stream {
+				case "stdout":
+					out.Stdout = append(out.Stdout, []byte("SecKeychainGetPath failed")...)
+				case "stderr":
+					out.Stderr = []byte("SecKeychainGetPath failed")
+				case "default":
+					if c.Args[0] == "default-keychain" {
+						out.Stderr = []byte("SecKeychainGetPath failed")
+					}
+				}
+				return out, nil
+			})
+			if _, e := RunBuild(context.Background(), BuildOptions{ArchiveOnly: true}, cm.NoiseLevelPolite, dirs, d); e == nil {
+				t.Fatal("accepted partial snapshot")
+			}
+		})
+	}
+}
+
+func TestRestoreVerification(t *testing.T) {
+	for _, bad := range []string{"order", "default", "status", "stderr"} {
+		t.Run(bad, func(t *testing.T) {
+			dirs, d := testSession(t)
+			d.Environ = []string{"IOS_MOBILE_PROVISION=RkFLRQ=="}
+			active := filepath.Join(dirs.Tauri, "Library", "Application Support", "Gouri", "ios-signing", "active")
+			if e := os.MkdirAll(active, 0700); e != nil {
+				t.Fatal(e)
+			}
+			journal := filepath.Join(active, "lost.keychain-db.state")
+			if e := os.WriteFile(journal, []byte(`{"List":["/one","/two"],"Default":"/two"}`), 0600); e != nil {
+				t.Fatal(e)
+			}
+			d.Runner = u.NewRunnerFunc(func(c u.Command) (u.CommandOutput, error) {
+				if c.Program != "security" {
+					t.Fatal("continued after failed recovery")
+				}
+				out := u.CommandOutput{}
+				if len(c.Args) > 3 {
+					if bad == "status" {
+						out.ExitCode = 8
+					}
+				} else if c.Args[0] == "list-keychain" {
+					out.Stdout = []byte("\"/one\"\n\"/two\"")
+					if bad == "order" {
+						out.Stdout = []byte("\"/two\"\n\"/one\"")
+					}
+					if bad == "stderr" {
+						out.Stderr = []byte("one unreadable entry")
+					}
+				} else {
+					out.Stdout = []byte("\"/two\"")
+					if bad == "default" {
+						out.Stdout = []byte("\"/one\"")
+					}
+				}
+				return out, nil
+			})
+			_, e := RunBuild(context.Background(), BuildOptions{ArchiveOnly: true}, cm.NoiseLevelPolite, dirs, d)
+			if e == nil || !fileExists(journal) {
+				t.Fatal("failed restoration lost journal")
+			}
+			if bad == "status" && !strings.Contains(e.Error(), "status 8") {
+				t.Errorf("wrong status: %v", e)
+			}
+		})
+	}
+}
+func TestStrictInlineSettings(t *testing.T) {
+	for _, raw := range []string{`{"x":"\uD800"}`, `{"x":"\uDC00"}`, `{"x":1e999}`} {
+		dirs, d := testSession(t)
+		if _, err := RunBuild(context.Background(), BuildOptions{Config: []string{raw}, ArchiveOnly: true}, cm.NoiseLevelPolite, dirs, d); err == nil || len(d.Runner.(*fakeIOSRunner).calls) != 0 {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	if _, err := resolveConfigs([]string{`{"x":"\uD83D\uDE00","y":1.2e30}`}); err != nil {
+		t.Fatal(err)
+	}
 }

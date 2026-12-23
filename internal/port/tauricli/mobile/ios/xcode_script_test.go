@@ -17,6 +17,8 @@ import (
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	applecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
+	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -308,5 +310,84 @@ func TestValidateStaticLibMachO(t *testing.T) {
 	}
 	if err := ValidateStaticLib(notAr); err == nil || !strings.Contains(err.Error(), "does not include required runtime symbols") {
 		t.Fatalf("expected error for non-archive, got %v", err)
+	}
+}
+
+// Exercise the generated file lists as Xcode would. Only the native producer
+// and the format validator are replaced. Read options from the real server.
+func TestInitThroughXcodeScript(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{"go.mod": "module example.com/archive\n\ngo 1.26\n", "main.go": "package main\nfunc main() {}\n"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := app.FromRaw(root, app.Raw{Name: "archive", Identifier: "com.example.archive"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &fakeRunner{}
+	config := TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{DevelopmentTeam: strPtr("TESTTEAM01")}}}
+	if err = Init(InitCommandOptions{App: a, TauriConfig: config, TauriDir: root, Runner: runner, Wrapper: cmutil.DefaultTextWrapper(), GOOS: "darwin", GOARCH: "amd64", DeviceCtlAvailable: true, CI: true, SkipTargetsInstall: true, BuildPhaseMode: BuildPhaseGoCArchive}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := GetConfig(a, config, nil, mobile.CliOptions{}, root, GetConfigEnv{Runner: runner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := mobile.WriteOptions(mobile.TargetIos, root, mobile.CliOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	project := cfg.ProjectDir()
+	check := map[string]string{}
+	for _, tc := range []struct{ platform, sdk, archs, configuration string }{
+		{"iOS", "iphoneos", "arm64", "release"},
+		{"iOS Simulator", "iphonesimulator", "arm64 x86_64", "release"},
+		{"iOS Simulator", "iphonesimulator", "x86_64 arm64", "Debug"},
+	} {
+		args := []string{"-v", "--platform", tc.platform, "--sdk-root", filepath.Join(root, tc.sdk+".sdk"), "--framework-search-paths", "/frameworks", "--header-search-paths", "/headers", "--gcc-preprocessor-definitions", "", "--configuration", tc.configuration}
+		opts, err := ParseXcodeScriptArgs(append(args, strings.Fields(tc.archs)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		inputs := filepath.Join(project, "Externals", tc.sdk, "go-outputs-"+tc.archs+".xcfilelist")
+		manifest, err := os.ReadFile(inputs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(manifest)), "\n") {
+			dst := filepath.FromSlash(strings.NewReplacer("$(SRCROOT)", project, "$(CONFIGURATION)", tc.configuration).Replace(line))
+			check[dst] = tc.sdk + "/" + filepath.Base(filepath.Dir(filepath.Dir(dst))) + filepath.Ext(dst)
+		}
+		deps := XcodeScriptDeps{Cwd: func() (string, error) { return project, nil }, Chdir: func(string) error { return nil }, Config: cfg, HostGOARCH: "arm64", IsDir: func(string) bool { return true }, ValidateLib: func(string) error { return nil }, BuildGoLib: func(req XcodeScriptBuildRequest) error {
+			if req.Simulator != (tc.sdk == "iphonesimulator") {
+				t.Fatal("wrong SDK")
+			}
+			if err := os.MkdirAll(filepath.Dir(req.LibPath), 0755); err != nil {
+				return err
+			}
+			for _, ext := range []string{".a", ".h"} {
+				if err := os.WriteFile(strings.TrimSuffix(req.LibPath, ".a")+ext, []byte(tc.sdk+"/"+req.Arch+ext), 0600); err != nil {
+					return err
+				}
+			}
+			return nil
+		}}
+		if err = RunXcodeScript(opts, deps); err != nil {
+			t.Fatal(err)
+		}
+		for dst, want := range check {
+			if data, e := os.ReadFile(dst); e != nil || string(data) != want {
+				t.Fatalf("%s got %q, want %q (%v)", dst, data, want, e)
+			}
+		}
+		deps.BuildGoLib = func(req XcodeScriptBuildRequest) error {
+			return os.WriteFile(req.LibPath, []byte("archive only"), 0600)
+		}
+		if err = RunXcodeScript(opts, deps); err == nil {
+			t.Fatal("accepted missing header")
+		}
 	}
 }

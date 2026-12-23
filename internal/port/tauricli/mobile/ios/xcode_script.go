@@ -79,6 +79,9 @@ func ParseXcodeScriptArgs(args []string) (XcodeScriptOptions, error) {
 			continue
 		}
 		switch arg {
+		case "-v":
+			// Generated Xcode phases pass the global verbosity flag.
+			continue
 		case "--platform":
 			if i+1 >= len(args) {
 				return opts, errors.New("a value is required for '--platform <PLATFORM>' but none was supplied")
@@ -370,8 +373,45 @@ func RunXcodeScript(opts XcodeScriptOptions, deps XcodeScriptDeps) (result error
 
 	isysroot := "-isysroot " + opts.SDKRoot
 	simulator := opts.Platform == "iOS Simulator" || slices.Contains(opts.Arches, "Simulator")
-	arches := opts.Arches
+	sdk := "iphoneos"
 	if simulator {
+		sdk = "iphonesimulator"
+	}
+	// Init declares the Go source list as an input for the active SDK.
+	// Legacy Tauri projects have only the architecture-specific directories.
+	generated := false
+	if !macos && deps.Config != nil {
+		manifest := filepath.Join(deps.Config.ProjectDir(), "Externals", sdk, "go-sources.xcfilelist")
+		if _, err := os.Stat(manifest); err == nil {
+			generated = true
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	arches := opts.Arches
+	if generated {
+		if !filepath.IsLocal(opts.Configuration) || filepath.Base(opts.Configuration) != opts.Configuration || opts.Configuration == "." {
+			return errors.New("invalid Xcode configuration")
+		}
+		profile = cmapple.ProfileFromConfiguration(strings.ToLower(opts.Configuration))
+		// Respect the full ARCHS selected by Xcode, including both orderings
+		// of a universal simulator. Simulator itself is a platform marker.
+		arches = nil
+		for _, arch := range opts.Arches {
+			if arch == "Simulator" {
+				continue
+			}
+			if arch != "arm64" && !(simulator && arch == "x86_64") {
+				return fmt.Errorf("invalid architecture %q for %s", arch, sdk)
+			}
+			if !slices.Contains(arches, arch) {
+				arches = append(arches, arch)
+			}
+		}
+		if len(arches) == 0 {
+			return errors.New("missing Go build architecture")
+		}
+	} else if simulator {
 		if hostGOARCH == "arm64" {
 			arches = []string{"arm64"}
 		} else {
@@ -434,6 +474,18 @@ func RunXcodeScript(opts XcodeScriptOptions, deps XcodeScriptDeps) (result error
 		}
 		libName := deps.Config.App().LibName()
 		libPath := filepath.Join(outDir, "lib"+libName+".a")
+		if generated {
+			// A previous archive or header must not satisfy a new build.
+			if err := mkdirAll(outDir, 0755); err != nil {
+				return err
+			}
+			staging, err := os.MkdirTemp(outDir, "go-archive-*")
+			if err != nil {
+				return err
+			}
+			defer os.RemoveAll(staging)
+			libPath = filepath.Join(staging, LibOutputFileName)
+		}
 
 		goCmd := GoStaticLibCommand(arch, simulator, macos, libPath, targetEnv)
 		goCmd.Env["SDKROOT"] = opts.SDKRoot
@@ -497,6 +549,18 @@ func RunXcodeScript(opts XcodeScriptOptions, deps XcodeScriptDeps) (result error
 		}
 
 		projectDir := deps.Config.ProjectDir()
+		if generated {
+			dir := filepath.Join(projectDir, "Externals", sdk, arch, opts.Configuration)
+			if err := mkdirAll(dir, 0755); err != nil {
+				return err
+			}
+			for _, file := range []string{"libapp.h", LibOutputFileName} {
+				if err := copyFile(filepath.Join(filepath.Dir(libPath), file), filepath.Join(dir, file)); err != nil {
+					return fmt.Errorf("installing %s for %s/%s: %w", file, sdk, arch, err)
+				}
+			}
+			continue
+		}
 		externalsDir := filepath.Join(projectDir, "Externals", arch, profile.String())
 		if err := mkdirAll(externalsDir, 0o755); err != nil {
 			return fmt.Errorf("failed to create externals lib directory %s: %w", externalsDir, err)
