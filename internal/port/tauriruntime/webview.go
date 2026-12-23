@@ -27,6 +27,15 @@ import (
 // goos stands for the cfg attributes, so that a test can check every system.
 var goos = runtime.GOOS
 
+// CommittedSender is a native HTTP request extension for delivery to a
+// webview IPC handler. Capture the sending frame's committed document URL
+// at delivery. A proposed navigation, HTTP header or script is not a source.
+type CommittedSender struct {
+	Label     string
+	URL       string
+	MainFrame bool
+}
+
 // The handlers of a webview. Unless it says otherwise they run on the main thread, and what they are
 // given is borrowed for the call. None is called after the webview is gone.
 type (
