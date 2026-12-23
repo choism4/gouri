@@ -377,16 +377,13 @@ func RunXcodeScript(opts XcodeScriptOptions, deps XcodeScriptDeps) (result error
 	if simulator {
 		sdk = "iphonesimulator"
 	}
-	// Init declares the Go source list as an input for the active SDK.
-	// Legacy Tauri projects have only the architecture-specific directories.
 	generated := false
 	if !macos && deps.Config != nil {
-		manifest := filepath.Join(deps.Config.ProjectDir(), "Externals", sdk, "go-sources.xcfilelist")
-		if _, err := os.Stat(manifest); err == nil {
-			generated = true
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
+		useGo, e := goBuildPhase(deps.Config.ProjectDir())
+		if e != nil {
+			return e
 		}
+		generated = useGo
 	}
 	arches := opts.Arches
 	if generated {

@@ -24,19 +24,29 @@ type signingSession struct {
 }
 
 func privateFile(name string, data []byte) error {
+	_, err := writePrivateFile(name, data)
+	return err
+}
+
+// Snapshot identity on the open handle. On Windows an Lstat result can
+// lazily reopen the path after another file has taken its place.
+func writePrivateFile(name string, data []byte) (info os.FileInfo, err error) {
 	f, e := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if e != nil {
-		return e
+		return nil, e
 	}
 	_, e = f.Write(data)
 	if e == nil {
 		e = f.Sync()
 	}
+	if e == nil {
+		info, e = f.Stat()
+	}
 	e = errors.Join(e, f.Close())
 	if e != nil {
 		e = errors.Join(e, os.Remove(name))
 	}
-	return e
+	return info, e
 }
 
 func startSigning(d SigningDeps) (*signingSession, error) {

@@ -1477,6 +1477,10 @@ func runSecurityCommand(deps SigningDeps, args []string, label string) (cmutil.C
 // Departure: writes files with mode 0600 (upstream uses std::fs::write default umask)
 // and returns an error instead of panicking on invalid input.
 func decodeBase64ToFile(encoded, outPath string) error {
+	_, err := decodePrivateFile(encoded, outPath)
+	return err
+}
+func decodePrivateFile(encoded, outPath string) (os.FileInfo, error) {
 	cleaned := strings.Map(func(r rune) rune {
 		if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
 			return -1
@@ -1485,12 +1489,13 @@ func decodeBase64ToFile(encoded, outPath string) error {
 	}, encoded)
 	decoded, err := base64.StdEncoding.DecodeString(cleaned)
 	if err != nil {
-		return fmt.Errorf("failed to decode base64 certificate: %w", err)
+		return nil, fmt.Errorf("failed to decode base64 certificate: %w", err)
 	}
-	if err := privateFile(outPath, decoded); err != nil {
-		return fmt.Errorf("failed to write decoded certificate %s: %w", outPath, err)
+	info, err := writePrivateFile(outPath, decoded)
+	if err != nil {
+		return nil, fmt.Errorf("failed to write decoded certificate %s: %w", outPath, err)
 	}
-	return nil
+	return info, nil
 }
 
 // Keychain mirrors tauri_macos_sign::Keychain (2.4.3).
@@ -1792,10 +1797,7 @@ func NewProvisioningProfileFromBase64(encoded string, deps SigningDeps) (*Provis
 	if d.session != nil {
 		src = filepath.Join(d.session.dir, filepath.Base(outPath))
 	}
-	if err := decodeBase64ToFile(encoded, src); err != nil {
-		return nil, err
-	}
-	info, err := os.Lstat(src)
+	info, err := decodePrivateFile(encoded, src)
 	if err != nil {
 		return nil, err
 	}

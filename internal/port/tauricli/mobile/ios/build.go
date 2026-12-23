@@ -788,6 +788,17 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
+	// Refresh ignored input and output lists after the hook can generate sources,
+	// before Xcode plans its build phases (including --open).
+	useGo, err := goBuildPhase(cfg.ProjectDir())
+	if err != nil {
+		return nil, err
+	}
+	if useGo {
+		if _, err = PrepareGoBuild(cfg.App().RootDir(), cfg.ProjectDir()); err != nil {
+			return nil, err
+		}
+	}
 	handle, err := mobile.WriteOptions(mobile.TargetIos, dirs.Tauri, cliOpts, environ)
 	if err != nil {
 		return nil, err

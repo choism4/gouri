@@ -712,6 +712,11 @@ func TestRunBuildFlowsAndCleanup(t *testing.T) {
 		root := t.TempDir()
 		cfg, a := makeTestIOSConfig(t, root)
 		env, readSDK := makeFakeIOSEnv(t, root)
+		for name, text := range map[string]string{filepath.Join(cfg.ProjectDir(), "project.yml"): "        name: Build Go Code\n", filepath.Join(root, "go.mod"): "module example.com/test\n", filepath.Join(root, "main.go"): "package main\nfunc main(){}\n"} {
+			if err := os.WriteFile(name, []byte(text), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
 		opened := false
 		runtimeChecked := false
 		built, err := RunBuild(context.Background(), BuildOptions{
@@ -723,7 +728,10 @@ func TestRunBuildFlowsAndCleanup(t *testing.T) {
 			App:             a,
 			ReadSDKSettings: readSDK,
 			EnsureRuntime:   func() error { runtimeChecked = true; return nil },
-			OpenXcode:       func(dir string, _ *cm.Env) error { opened = dir == cfg.ProjectDir(); return nil },
+			OpenXcode: func(dir string, _ *cm.Env) error {
+				opened = dir == cfg.ProjectDir() && fileExists(filepath.Join(dir, "Externals", "iphonesimulator", "go-sources.xcfilelist"))
+				return nil
+			},
 		})
 		if err != nil {
 			t.Fatal(err)

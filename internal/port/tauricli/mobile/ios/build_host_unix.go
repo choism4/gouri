@@ -97,7 +97,7 @@ func runHost(ctx context.Context, c u.Command) (u.CommandOutput, error) {
 		// Never hang cleanup or report success if termination cannot be confirmed.
 		deadline = time.After(2 * time.Second)
 	}
-	for pending := 2; leader != nil || pending > 0 || alive; {
+	for pending := 2; leader != nil || pending > 0 || (alive && deadline != nil); {
 		select {
 		case <-cancel:
 			cancel = nil
@@ -121,6 +121,12 @@ func runHost(ctx context.Context, c u.Command) (u.CommandOutput, error) {
 			groupErr = errors.Join(groupErr, errors.New("timed out waiting for iOS child group and pipes"))
 			stdout.Close()
 			stderr.Close()
+		}
+		// A successful hook may intentionally leave a detached helper.
+		// Supervise it only until EOF unless shutdown was requested.
+		if ctx.Err() != nil && cancel != nil {
+			cancel = nil
+			stop()
 		}
 		if leader == nil && alive && tick == nil {
 			if syscall.Kill(group, 0) == syscall.ESRCH {

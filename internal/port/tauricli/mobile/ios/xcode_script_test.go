@@ -65,6 +65,17 @@ func TestRunXcodeScriptPathsEnvAndArches(t *testing.T) {
 	t.Setenv("NPM_TOKEN", "npm-test")
 	root := t.TempDir()
 	cfg, a := makeTestIOSConfig(t, root)
+	// Init can refresh lists without replacing an existing Rust phase.
+	if err := os.WriteFile(filepath.Join(cfg.ProjectDir(), "project.yml"), []byte("        name: Build Rust Code\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(cfg.ProjectDir(), "Externals", "iphoneos")
+	if err := os.MkdirAll(stale, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stale, "go-sources.xcfilelist"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
 	sdkRoot := filepath.Join(root, "Platforms", "iPhoneOS.platform", "Developer", "SDKs", "iPhoneOS.sdk")
 	includeDir := filepath.Join(sdkRoot, "usr", "include")
 	macosSDK := filepath.Join(root, "Platforms", "MacOSX.platform", "Developer", "SDKs", "MacOSX.sdk")
@@ -341,6 +352,12 @@ func TestInitThroughXcodeScript(t *testing.T) {
 	}
 	defer h.Close()
 	project := cfg.ProjectDir()
+	if err := InjectResources(cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := DetectTargetOK(nil, DeviceHooks{}); ok {
+		t.Fatal("detected device with no prompt")
+	}
 	check := map[string]string{}
 	for _, tc := range []struct{ platform, sdk, archs, configuration string }{
 		{"iOS", "iphoneos", "arm64", "release"},
@@ -355,6 +372,9 @@ func TestInitThroughXcodeScript(t *testing.T) {
 		inputs := filepath.Join(project, "Externals", tc.sdk, "go-outputs-"+tc.archs+".xcfilelist")
 		manifest, err := os.ReadFile(inputs)
 		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.RemoveAll(filepath.Join(project, "Externals", tc.sdk, "go-sources.xcfilelist")); err != nil {
 			t.Fatal(err)
 		}
 		for _, line := range strings.Split(strings.TrimSpace(string(manifest)), "\n") {

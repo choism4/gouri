@@ -72,8 +72,12 @@ func TestHostProcessGroup(t *testing.T) {
 					return
 				}
 				if actual, e := syscall.Getpgid(pid); e == nil && actual == group {
-					t.Error("child still running after return")
+					if fail != "closed-pipes" {
+						t.Error("child still running after return")
+					}
 					_ = syscall.Kill(pid, syscall.SIGKILL)
+				} else if fail == "closed-pipes" {
+					t.Error("successful hook lost its background helper")
 				}
 			})
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -83,6 +87,15 @@ func TestHostProcessGroup(t *testing.T) {
 				_, err := runHost(ctx, u.Command{Program: exe, Args: []string{selector}, Dir: dir, Env: map[string]string{"GOURI_TEST_PROCESS_ROLE": "leader", "FAIL_LEADER": fail}})
 				done <- err
 			}()
+			if fail == "closed-pipes" {
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+				if fileExists(filepath.Join(dir, "late")) {
+					t.Fatal("waited for a background helper after EOF")
+				}
+				return
+			}
 			if fail != "yes" {
 				for !fileExists(filepath.Join(dir, "orphan")) {
 					select {

@@ -282,6 +282,12 @@ func TestGetApp(t *testing.T) {
 }
 
 func TestDevHost(t *testing.T) {
+	if TargetIos.PlatformTarget() != "ios" || TargetAndroid.PlatformTarget() != "android" {
+		t.Fatal("wrong platform")
+	}
+	if h := DefaultDevHost(); h.HasOuter != (runtime.GOOS == "windows") || h.IP != nil {
+		t.Fatal(h)
+	}
 	if got, err := ParseDevHost(""); err != nil || got.String() != "<public network address>" {
 		t.Errorf("empty: %v %v", got, err)
 	}
