@@ -102,6 +102,8 @@ jobs:
           XML
           cat <<'PROP' > "$PROJ/gradle.properties"
           android.useAndroidX=true
+          android.builtInKotlin=false
+          android.newDsl=false
           PROP
           cat <<'SET' > "$PROJ/settings.gradle.kts"
           pluginManagement {
