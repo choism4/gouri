@@ -270,6 +270,7 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
     r.event("result", result.into());
   }));
   ok("post", page.dispatcher.eval_script("window.ipc.postMessage('evaluated')"));
+  rec.settle(Some(("result", Value::Null)));
   rec.settle(Some(("ipc", json!({"label": "main", "body": "evaluated", "uri": address("first.html")}))));
   rec.cut("navigation");
 

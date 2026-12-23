@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -77,6 +78,30 @@ tauri  01 exit: exit code = 7
 gouri  01 exit: exit code = 0`
 	if got != want {
 		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestOrdered(t *testing.T) {
+	focused := event{"WindowEvent", map[string]any{"event": "Focused", "value": true}}
+	lost := event{"WindowEvent", map[string]any{"event": "Focused", "value": false}}
+	resized := event{"WindowEvent", map[string]any{"event": "Resized"}}
+	protocol, ipc, result := event{"protocol", 1}, event{"ipc", 2}, event{"result", 3}
+	for _, c := range []struct{ in, want []event }{
+		{[]event{protocol, focused}, []event{focused, protocol}},
+		{[]event{focused, protocol}, []event{focused, protocol}},
+		{[]event{protocol, ipc, focused, lost}, []event{focused, lost, protocol, ipc}},
+		{[]event{ipc, result}, []event{result, ipc}},
+		{[]event{result, ipc}, []event{result, ipc}},
+		// These orders count.
+		{[]event{lost, focused}, []event{lost, focused}},
+		{[]event{resized, focused}, []event{resized, focused}},
+		{[]event{protocol, resized, focused}, []event{protocol, resized, focused}},
+		{[]event{ipc, protocol}, []event{ipc, protocol}},
+		{[]event{protocol, result}, []event{protocol, result}},
+	} {
+		if got := ordered(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%v: got %v, want %v", c.in, got, c.want)
+		}
 	}
 }
 

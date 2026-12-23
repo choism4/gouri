@@ -218,6 +218,7 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 		rec.event("result", result)
 	}))
 	ok("post", page.Dispatcher.EvalScript("window.ipc.postMessage('evaluated')"))
+	rec.settle(event{"result", nil})
 	rec.settle(event{"ipc", object{"label": "main", "body": "evaluated", "uri": address("first.html")}})
 	rec.cut("navigation")
 

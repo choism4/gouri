@@ -43,6 +43,13 @@ with step and place.
 A step ends when nothing has happened for half a second. The events `MainEventsCleared` are left out, as their
 number depends on the time.
 
+Two kinds of neighbouring events have no order, and `compare` puts them into one: `Focused` against what a page
+does (its requests, load events, title and messages), and the result of a script against a message of a page.
+They come from different processes of WebView2. Of 96 recordings of Tauri on Windows Server 2022 and 2025, 47 had
+`Focused` before the first request and 49 after it, and 5 had the result of the first script before the message
+of the second. How often each order occurs differs between Tauri and Gouri when the processor is busy; `compare`
+does not show that.
+
 ## What it does not show
 
 * Input: nobody clicks, types or drags, so neither the drag and drop events nor the focus listeners of the web
