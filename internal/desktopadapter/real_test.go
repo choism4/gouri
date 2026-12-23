@@ -22,7 +22,8 @@ import (
 )
 
 // The checks of desktopcontract on the port with real windows. The desktop jobs run them, as those
-// of the current backends. tauriruntimewry has no system for Linux yet, so that one is not here.
+// of the current backends. On Linux tauriruntimewry has windows but no webview yet, so that one is not
+// here.
 
 const realEnv = "GOURI_PORT_WINDOWS"
 

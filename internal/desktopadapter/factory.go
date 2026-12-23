@@ -9,6 +9,8 @@ type Factory struct {
 	DataDirectory string
 }
 
+// Build does not look at Window.GlobalTauri, which belongs to the scripts of step 7, nor at
+// Window.MacOSPrivateAPI: the port switches background throttling off with a public setting of WebKit.
 func (f Factory) Build(app *tauri.AppHandle, w Window) (*tauri.WebviewWindow, error) {
 	b, err := tauri.WebviewWindowBuilderFromConfig(app, &w.Config)
 	if err != nil {

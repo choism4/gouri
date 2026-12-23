@@ -150,6 +150,7 @@ func toTaoColor(color *tauriutils.Color) *RGBA {
 
 // monitor is From<MonitorHandleWrapper> for Monitor.
 func (c *Context) monitor(m tao.MonitorHandle) *tauriruntime.Monitor {
+	defer closeGTKMonitors(m)
 	var name *string
 	if n, ok := m.Name(); ok {
 		name = &n

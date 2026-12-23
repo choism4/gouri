@@ -182,7 +182,8 @@ func pageWindow(d *desk, label string) *tauri.WebviewWindow {
 // contractApp is what CheckWindowDefaults needs of a core.App. The rest comes with later steps.
 type contractApp struct {
 	core.App
-	port *desktopadapter.App
+	port  *desktopadapter.App
+	plain bool // its windows have no handle, which the check would give to the real system
 }
 
 func (a contractApp) Configure(c core.Config) error { return a.port.Configure(c) }
@@ -193,6 +194,9 @@ func (a contractApp) CreateWindow(o core.WindowOptions) (core.Window, error) {
 	if err != nil {
 		return nil, err // and not a nil *NativeWindow in the interface
 	}
+	if a.plain {
+		return struct{ core.Window }{w}, nil
+	}
 	return w, nil
 }
 
@@ -200,6 +204,13 @@ func (a contractApp) DispatchMainAsync(f func())               { a.port.Dispatch
 func (a contractApp) DispatchMainSync(f func())                { a.port.DispatchMainSync(f) }
 func (a contractApp) DestroyWindow(label string) error         { return a.port.DestroyWindow(label) }
 func (a contractApp) WindowTitle(label string) (string, error) { return a.port.WindowTitle(label) }
+
+func (a contractApp) WindowOuterSize(label string) (int, int, error) {
+	return a.port.WindowOuterSize(label)
+}
+func (a contractApp) CurrentMonitor(label string) (*core.MonitorInfo, error) {
+	return a.port.CurrentMonitor(label)
+}
 func (a contractApp) WindowInnerSize(label string) (int, int, error) {
 	return a.port.WindowInnerSize(label)
 }
@@ -213,7 +224,7 @@ func TestAdapterWindowContract(t *testing.T) {
 	for _, scale := range []float64{1, 1.25, 1.5, 2} {
 		onGlass(t, nil, func(d *desk, g *glass) {
 			g.scale = scale
-			if err := desktopcontract.CheckWindowDefaults(contractApp{port: d.App}); err != nil {
+			if err := desktopcontract.CheckWindowDefaults(contractApp{port: d.App, plain: true}); err != nil {
 				t.Errorf("scale %g: %v", scale, err)
 			}
 			d.want("destroyed main")
@@ -879,6 +890,21 @@ func TestAdapterWindowPolicy(t *testing.T) {
 			t.Error(err)
 		}
 		want("option", "main", "main", true)
+		// A late configuration can exclude the label of an open window, and give it back if the
+		// window was made with IPC.
+		quiet := core.WindowOptions{Label: "quiet", DisableIPC: true}
+		configure := func(windows ...core.WindowOptions) {
+			t.Helper()
+			if err := d.Configure(core.Config{Identifier: "org.example.demo", App: core.AppConfig{Windows: windows}}); err != nil {
+				t.Error(err)
+			}
+		}
+		configure(quiet, core.WindowOptions{Label: "a", DisableIPC: true}, core.WindowOptions{Label: "main"})
+		want("configured late", "a", "a", true)
+		want("the option stays", "main", "main", true)
+		configure(quiet)
+		want("free again", "a", "a", false)
+		want("the option stays", "main", "main", true)
 		go func() {
 			for i := range 3 { // each time a new window under the old label
 				pageWindow(d, "page")

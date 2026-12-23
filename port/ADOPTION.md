@@ -36,7 +36,8 @@ materialize the app once at first CreateWindow or Run, whichever comes first. A 
 window must already support setters and return creation errors. Preserve the existing
 rule that Run creates the configured windows in order only when none were created. Disable
 automatic duplication in the port setup list. Keep Bind live through the router. Specify
-late Configure behavior with a public test before freezing settings that cannot be changed.
+late Configure behavior with a public test before freezing settings that cannot be changed;
+the decision is in the table of differences.
 
 A public window points to one managed WebviewWindow and its generation. Take a snapshot
 before dispatch, drop locks before calling user code and check identity again on return.
@@ -55,7 +56,7 @@ A reused label must never redirect a stale handle or reply.
 | App.Emit(event, payload) | Deliver once per eligible view through the manager. Preserve the DOM CustomEvent named `gouri://<event>` with JSON detail, including nil as null and nil-slice normalization. Tauri listener IDs and event names are a separate subscription API. |
 | App.CreateWindow(opts) | WebviewWindowBuilder and Build, one label for both halves. Return the wrapper only after successful attachment. Clean up both halves on failure. |
 | App.Run() | Build and use the returning event loop (RunReturn), propagate setup and runtime errors, then clean up. Never exit the host process from the adapter. |
-| App.Quit() | Request app exit through AppHandle. Honor exit prevention, distinguish restart and drain teardown once. |
+| App.Quit() | Request app exit through AppHandle. Do not ask OnExitRequested, as today; only RequestExit asks. Distinguish restart and drain teardown once. |
 | Window.ID() | Label, stable even after close. Native identifiers are separate. |
 | Window.SetTitle(title) | Window.SetTitle. Preserve the void signature and report dispatch failures through the logger. |
 | Window.SetSize(width,height) | SetSize with physical inner pixels at current scale. Test nonpositive input and rounding. Creation dimensions are logical. |
@@ -249,6 +250,10 @@ surface. Record an explicit decision and a regression test before changing any o
 | Default empty configuration | Public config supplies main, product title, 1024 × 768 and resizable. Tauri defaults to 800 × 600 and Tauri App. Keep the public defaults at conversion. Reject labels outside the port alphabet in the opt-in build. |
 | Page URL and storage | Keep `gouri://localhost/` and platform HTTP(S) origin mappings for existing applications. Tauri normally serves `tauri://localhost/` or HTTP(S) on `tauri.localhost`. Changing origin affects storage, cookies, CSP, relative links and permissions. An application moving from Tauri loses access to its stored page data when the address changes, whichever backend it runs. Profile migration remains an open choice for the application owner and does not gate opt-in. Test development URLs and custom schemes separately. |
 | Close and exit | Native close requests use Tauri prevention and ordered teardown. Keep public Window.Close as unconditional Destroy. A user click and the plugin close command request closure and can be refused. Test reentry, repeated Close, Quit, restart and last-window exit. |
+| Quit, the last window and the tray | As today, neither `Quit` nor the end of the last window asks `OnExitRequested`. Tauri asks at the end of the last window, and an application in the tray keeps running by preventing that exit. An application of Gouri keeps its window instead: `OnWindowCloseRequested` returns false and hides it, and `Quit` ends the application. The scenes "in the tray" and "the user closes the last window" of `desktopcontract.Lifecycle` play this on the current backends and on the port. |
+| Late `Configure` | Works after the first `CreateWindow` or during `Run`, as today, for the windows that are made later. A setting that the port has used by then gives an error with its name if it changes: `identifier`, `version`, `mainBinaryName`, `app.security`, `plugins`, `build.devUrl` in development, and the first `assets`. The log names a change without effect. `TestAdapterConfigureLate`, `TestLateChanges`. |
+| Restart | Tauri starts the new process inside the last event of the loop and ends the old one. The adapter starts it when everything is let go, and `Run` returns, with an error if it could not be started. `TestAdapterRestart`, `TestRestartStartsTheProgram`. |
+| Smoke test and a plugin that prevents the exit | Open until the native loops are connected. A plugin of the port can prevent `Quit`, as in Tauri. The limit of a smoke test must end the loop in any case and report that a plugin prevented the exit. |
 | Events and arguments | Preserve Gouri DOM names, nil as null, normalized nil slices, lower-camel bindings and error strings. Use Tauri validation and payloads on Tauri calls. Decide how to expose an event name the Tauri parser refuses without silently renaming it. |
 | Native hooks and sizes | Keep published physical setters, logical creation and veto hooks. Tauri wins for unspecified native ordering. A missing load failure, frame type, live resize, child view or process callback blocks the affected platform until implemented or explicitly deprecated. |
 | Transport limits | Preserve the public direct URL default of 4096, 500 ms in-flight grace, response offload above 16 KiB, 30 s TTL, 512 entries and 256 MiB store. Tauri channels use direct execution for JSON below 8192 bytes and raw below 1024 bytes. Keep these independent and test one below, at and above every boundary. |
@@ -257,7 +262,7 @@ surface. Record an explicit decision and a regression test before changing any o
 | A closed window and refused addresses | One error for `Eval` and `LoadURL` on every system: `runtime: window is closed`. `SetTitle` and `SetSize` do nothing. `LoadURL` returns the parse error of the port for an address that is relative or malformed. The current backends partly accept or only log it. `TestAdapterWindowPage`. |
 | Windows that a page makes | Tauri has one registry, so these windows count for the end of the application, `OnWindowDestroyed` reports them, and `CreateWindow` refuses their label. `TestAdapterPageWindows`. |
 | IPC policy | Looked up for each request, by the webview and its present window, never copied into a window. A window has it when it was made before `Run`, by a page or again under an old label. An unknown webview gets an error. A policy or `DisableIPC` without a connected gate is refused at construction, in `Configure` or at creation until step 7 connects one. `DisableIPC` given only to `CreateWindow` ends with that window. `TestAdapterWindowPolicy`. |
-| `DisableIPC` in the configuration | Decided: the restriction belongs to the label. A window with the label of a configured window that has `DisableIPC` is blocked, whether a page or `CreateWindow` makes it. The options of a call can add the restriction and never take it away. The current backends go by the options of the call alone, so a `CreateWindow` that leaves the option out gets access there and loses it here. An application that wants the access back removes `disableIpc` from that window in its configuration. `CheckConfiguredDisableIPC` in `internal/desktopcontract` runs on both backends. |
+| `DisableIPC` in the configuration | Decided: the restriction belongs to the label. A window with the label of a configured window that has `DisableIPC` is blocked, whether a page or `CreateWindow` makes it. The options of a call can add the restriction and never take it away. The current backends go by the options of the call alone, so a `CreateWindow` that leaves the option out gets access there and loses it here. An application that wants the access back removes `disableIpc` from that window in its configuration. A late `Configure` can exclude the label of an open window at once. A window that was made without IPC stays without it. `CheckConfiguredDisableIPC` in `internal/desktopcontract` runs on both backends. |
 | Controls and queries of a window | `internal/desktopadapter/controller.go`. A method with a label finds the window that has it now, and an operation belongs to that window. It is done when the call returns, from any goroutine. Unknown labels, sizes, themes and flags have the error texts of the current backends. `CheckWindowControls` in `internal/desktopcontract` runs on both backends. |
 | Queries before the first window | Monitors, the cursor and the activation policy need the event loop. The first such call on the main thread builds the application, so what `Configure` can still change after it is as after a first window. |
 | `CloseWindow` | It asks as a click does, and the event loop handles it. The current backends ask at once on the main thread. A window is still there when the call returns. |
@@ -310,8 +315,8 @@ that is neither connected nor listed there with its step or its reason.
 
 `TestAdapter…` in `internal/port/tauri` tries the connected ones for three systems in
 memory. `TestPortRealWindows` in `internal/desktopadapter` opens real windows on the macOS
-and Windows machines of the desktop jobs. Linux follows when `tauriruntimewry` has a system
-for it.
+and Windows machines of the desktop jobs. Linux follows when `tauriruntimewry` has its
+webview.
 
 ## Pull request sequence and exit criteria
 

@@ -31,8 +31,9 @@ type fakeSystem struct {
 	mu  sync.Mutex
 	log []string
 
-	windows  []*loopWindow
-	webviews []*fakeWebview
+	monitorFactory func(int32) tao.PlatformMonitorHandle
+	windows        []*loopWindow
+	webviews       []*fakeWebview
 
 	// What a test can change.
 
@@ -335,11 +336,17 @@ func (l *fakeLoop) Close() {
 	l.mu.Unlock()
 	l.system.add("close event loop")
 }
+func (l *fakeLoop) monitor(n int32) tao.PlatformMonitorHandle {
+	if f := l.system.monitorFactory; f != nil {
+		return f(n)
+	}
+	return loopMonitor{n}
+}
 func (l *fakeLoop) AvailableMonitors() []tao.PlatformMonitorHandle {
-	return []tao.PlatformMonitorHandle{loopMonitor{0}, loopMonitor{1}}
+	return []tao.PlatformMonitorHandle{l.monitor(0), l.monitor(1)}
 }
 func (l *fakeLoop) PrimaryMonitor() (tao.MonitorHandle, bool) {
-	return tao.NewMonitorHandle(loopMonitor{0}), true
+	return tao.NewMonitorHandle(l.monitor(0)), true
 }
 func (l *fakeLoop) MonitorFromPoint(x, _ float64) (tao.PlatformMonitorHandle, bool) {
 	return loopMonitor{0}, x < 1920

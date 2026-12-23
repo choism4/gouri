@@ -4,7 +4,7 @@
 // The steps of probe/src/main.rs with the port. The two files are kept line for line alike where the
 // languages allow it.
 
-//go:build windows || (darwin && !ios)
+//go:build windows || (linux && !android) || (darwin && !ios)
 
 package main
 
@@ -23,7 +23,8 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-type object map[string]any
+// WebKitGTK is a separate slice. Both probes exercise bare windows on Linux.
+const bareGTK = runtime.GOOS == "linux"
 
 var graphicsStep func(*recorder, rt.RuntimeType, rt.RuntimeHandle)
 
@@ -179,21 +180,34 @@ func webviewFacts(rec *recorder, name string, w rt.DetachedWebview) {
 
 // script is what the application does, on a goroutine of its own.
 func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, main rt.DetachedWindow) {
-	page := main.Webview.Webview
+	var page rt.DetachedWebview
+	if !bareGTK {
+		page = main.Webview.Webview
+	}
 	loaded := func(name, label, file string) event {
 		return event{"ipc", object{"label": label, "body": "loaded " + name, "uri": address(file)}}
 	}
 	ok := func(name string, err error) { rec.fact(name, "ok", err) }
 	parse := func(file string) *url.URL { return must(url.Parse(address(file))) }
 
-	rec.settle(loaded("first", "main", "first.html"))
+	if bareGTK {
+		rec.settle(event{})
+	} else {
+		rec.settle(loaded("first", "main", "first.html"))
+	}
 	windowFacts(rec, main)
-	webviewFacts(rec, "main page", page)
+	if !bareGTK {
+		webviewFacts(rec, "main page", page)
+	}
 	rec.cut("setters")
 
 	d := main.Dispatcher
 	ok("set title", d.SetTitle("Second"))
 	ok("set size", d.SetSize(dpi.LogicalSize{Width: 500, Height: 400}))
+	// Let GTK finish the size change before requesting a second configure event.
+	if bareGTK {
+		rec.settle(event{})
+	}
 	ok("set position", d.SetPosition(dpi.LogicalPosition{X: 120, Y: 90}))
 	ok("set min size", d.SetMinSize(dpi.LogicalSize{Width: 300, Height: 200}))
 	ok("set maximizable", d.SetMaximizable(false))
@@ -201,7 +215,19 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	ok("set always on top", d.SetAlwaysOnTop(true))
 	rec.settle(event{})
 	windowFacts(rec, main)
-	webviewFacts(rec, "main page", page)
+	if !bareGTK {
+		webviewFacts(rec, "main page", page)
+	}
+	if bareGTK {
+		ok("disable", d.SetEnabled(false))
+		enabled, err := d.IsEnabled()
+		rec.fact("enabled after disable", enabled, err)
+		ok("enable", d.SetEnabled(true))
+		ok("center", d.Center())
+		rec.settle(event{})
+		centered, err := position(d.OuterPosition())
+		rec.fact("centered", centered, err)
+	}
 	rec.cut("main thread")
 
 	ok("run", handle.RunOnMainThread(func() {
@@ -212,21 +238,23 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	ok("run again", handle.RunOnMainThread(func() { rec.event("task 3", nil) }))
 	ok("user event", handle.CreateProxy().SendEvent("hello"))
 	rec.settle(event{"UserEvent", "hello"})
-	rec.cut("scripts")
+	if !bareGTK {
+		rec.cut("scripts")
 
-	ok("eval", page.Dispatcher.EvalScriptWithCallback("[1 + 1, document.title]", func(result string) {
-		rec.event("result", result)
-	}))
-	ok("post", page.Dispatcher.EvalScript("window.ipc.postMessage('evaluated')"))
-	rec.settle(event{"result", nil})
-	rec.settle(event{"ipc", object{"label": "main", "body": "evaluated", "uri": address("first.html")}})
-	rec.cut("navigation")
+		ok("eval", page.Dispatcher.EvalScriptWithCallback("[1 + 1, document.title]", func(result string) {
+			rec.event("result", result)
+		}))
+		ok("post", page.Dispatcher.EvalScript("window.ipc.postMessage('evaluated')"))
+		rec.settle(event{"result", nil})
+		rec.settle(event{"ipc", object{"label": "main", "body": "evaluated", "uri": address("first.html")}})
+		rec.cut("navigation")
 
-	ok("forbidden", page.Dispatcher.Navigate(parse("forbidden.html")))
-	rec.settle(event{"navigation", object{"label": "main", "url": address("forbidden.html")}})
-	ok("navigate", page.Dispatcher.Navigate(parse("second.html")))
-	rec.settle(loaded("second", "main", "second.html"))
-	webviewFacts(rec, "main page", page)
+		ok("forbidden", page.Dispatcher.Navigate(parse("forbidden.html")))
+		rec.settle(event{"navigation", object{"label": "main", "url": address("forbidden.html")}})
+		ok("navigate", page.Dispatcher.Navigate(parse("second.html")))
+		rec.settle(loaded("second", "main", "second.html"))
+		webviewFacts(rec, "main page", page)
+	}
 	rec.cut("window from the main thread")
 
 	// Made inside a task of the main thread, as tauri does in a command.
@@ -241,37 +269,39 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	listen(rec, other)
 	rec.settle(event{})
 	windowFacts(rec, other)
-	rec.cut("child web view")
+	if !bareGTK {
+		rec.cut("child web view")
 
-	p := pendingWebview(rec, "child", "child.html")
-	p.WebviewAttributes.Bounds = &rt.Rect{
-		Position: dpi.LogicalPosition{X: 20, Y: 10}, Size: dpi.LogicalSize{Width: 200, Height: 150},
+		p := pendingWebview(rec, "child", "child.html")
+		p.WebviewAttributes.Bounds = &rt.Rect{
+			Position: dpi.LogicalPosition{X: 20, Y: 10}, Size: dpi.LogicalSize{Width: 200, Height: 150},
+		}
+		p.WebviewAttributes.AutoResize = true
+		child := must(other.Dispatcher.CreateWebview(p))
+		rec.settle(loaded("child", "child", "child.html"))
+		webviewFacts(rec, "child", child)
+		ok("resize", other.Dispatcher.SetSize(dpi.LogicalSize{Width: 840, Height: 600}))
+		rec.settle(event{})
+		value, err := position(child.Dispatcher.Position())
+		rec.fact("child.position after", value, err)
+		value, err = size(child.Dispatcher.Size())
+		rec.fact("child.size after", value, err)
+		rec.cut("reparent")
+
+		ok("bounds", child.Dispatcher.SetBounds(rt.Rect{
+			Position: dpi.PhysicalPosition{X: 30, Y: 40}, Size: dpi.PhysicalSize{Width: 120, Height: 110},
+		}))
+		ok("hide", child.Dispatcher.Hide())
+		ok("show", child.Dispatcher.Show())
+		ok("reparent", child.Dispatcher.Reparent(main.ID))
+		rec.settle(event{})
+		webviewFacts(rec, "child", child)
+		ok("post", child.Dispatcher.EvalScript("window.ipc.postMessage('still here')"))
+		rec.settle(event{"ipc", object{"label": "child", "body": "still here", "uri": address("child.html")}})
+		ok("close child", child.Dispatcher.Close())
+		rec.settle(event{})
+		webviewFacts(rec, "child", child)
 	}
-	p.WebviewAttributes.AutoResize = true
-	child := must(other.Dispatcher.CreateWebview(p))
-	rec.settle(loaded("child", "child", "child.html"))
-	webviewFacts(rec, "child", child)
-	ok("resize", other.Dispatcher.SetSize(dpi.LogicalSize{Width: 840, Height: 600}))
-	rec.settle(event{})
-	value, err := position(child.Dispatcher.Position())
-	rec.fact("child.position after", value, err)
-	value, err = size(child.Dispatcher.Size())
-	rec.fact("child.size after", value, err)
-	rec.cut("reparent")
-
-	ok("bounds", child.Dispatcher.SetBounds(rt.Rect{
-		Position: dpi.PhysicalPosition{X: 30, Y: 40}, Size: dpi.PhysicalSize{Width: 120, Height: 110},
-	}))
-	ok("hide", child.Dispatcher.Hide())
-	ok("show", child.Dispatcher.Show())
-	ok("reparent", child.Dispatcher.Reparent(main.ID))
-	rec.settle(event{})
-	webviewFacts(rec, "child", child)
-	ok("post", child.Dispatcher.EvalScript("window.ipc.postMessage('still here')"))
-	rec.settle(event{"ipc", object{"label": "child", "body": "still here", "uri": address("child.html")}})
-	ok("close child", child.Dispatcher.Close())
-	rec.settle(event{})
-	webviewFacts(rec, "child", child)
 	rec.cut("close other")
 
 	// The first request is refused by the application, see record.
@@ -297,20 +327,32 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 		return closed
 	}
 	closing.Unlock()
-	ok("post", page.Dispatcher.EvalScript("window.ipc.postMessage('close me')"))
+	if bareGTK {
+		ok("post", handle.RunOnMainThread(func() { rec.event("close returned", closeWindow()) }))
+	} else {
+		ok("post", page.Dispatcher.EvalScript("window.ipc.postMessage('close me')"))
+	}
 	rec.settle(event{"ExitRequested", nil})
 	title, err = main.Dispatcher.Title()
 	rec.fact("main.title after", title, err)
-	address, err := page.Dispatcher.URL()
-	rec.fact("main page.url after", address, err)
+	if !bareGTK {
+		address, err := page.Dispatcher.URL()
+		rec.fact("main page.url after", address, err)
+	}
 	rec.cut("destroy a late window")
 
 	builder := runtimeType.NewWindowBuilder().Title("Late").InnerSize(300, 200).Visible(false)
 	pending := must(rt.NewPendingWindow(builder, "late"))
-	pending.SetWebview(pendingWebview(rec, "late", "late.html"))
+	if !bareGTK {
+		pending.SetWebview(pendingWebview(rec, "late", "late.html"))
+	}
 	late := must(handle.CreateWindow(pending, nil))
 	listen(rec, late)
-	rec.settle(loaded("late", "late", "late.html"))
+	if bareGTK {
+		rec.settle(event{})
+	} else {
+		rec.settle(loaded("late", "late", "late.html"))
+	}
 	visible, err := late.Dispatcher.IsVisible()
 	rec.fact("late.visible", visible, err)
 	ok("destroy", late.Dispatcher.Destroy())
@@ -327,17 +369,30 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 func record(file string, run int) {
 	rec := newRecorder()
 	time.AfterFunc(wholeRun, func() {
-		rec.cut("the run took too long")
+		rec.cut(tooLong)
 		rec.save(file, run, false)
 		os.Exit(3)
 	})
 
 	runtimeType := tauriruntimewry.Type{System: tauriruntimewry.NativeSystem()}
-	r := must(runtimeType.New(rt.RuntimeInitArgs{}))
+	args := rt.RuntimeInitArgs{}
+	if bareGTK {
+		id := "org.example.RuntimeProbe"
+		args.AppID = &id
+	}
+	r := must(runtimeType.New(args))
 	builder := runtimeType.NewWindowBuilder().Title("First").InnerSize(640, 480).Position(60, 80)
 	pending := must(rt.NewPendingWindow(builder, "main"))
-	pending.SetWebview(pendingWebview(rec, "main", "first.html"))
-	window := must(r.CreateWindow(pending, func(rt.RawWindow) { rec.event("after window creation", nil) }))
+	if !bareGTK {
+		pending.SetWebview(pendingWebview(rec, "main", "first.html"))
+	}
+	window := must(r.CreateWindow(pending, func(raw rt.RawWindow) {
+		if bareGTK {
+			rec.fact("GTK window", raw.GTKWindow != nil && raw.GTKWindow != uintptr(0), nil)
+			rec.fact("default box", raw.DefaultVBox != nil, nil)
+		}
+		rec.event("after window creation", nil)
+	}))
 	listen(rec, window)
 
 	var start sync.Once

@@ -1,0 +1,1622 @@
+{
+  "tauri_version": "2.12.7",
+  "os": "macos",
+  "identifier": "com.example.commands",
+  "app_name": "cmdtest",
+  "app_version": "1.2.3",
+  "cases": [
+    {
+      "name": "app_version_ok",
+      "cmd": "plugin:app|version",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": "1.2.3"
+    },
+    {
+      "name": "app_name_ok",
+      "cmd": "plugin:app|name",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": "cmdtest"
+    },
+    {
+      "name": "app_tauri_version_ok",
+      "cmd": "plugin:app|tauri_version",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": "2.12.7"
+    },
+    {
+      "name": "app_identifier_ok",
+      "cmd": "plugin:app|identifier",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": "com.example.commands"
+    },
+    {
+      "name": "app_bundle_type_ok",
+      "cmd": "plugin:app|bundle_type",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": "app"
+    },
+    {
+      "name": "app_supports_multiple_windows_ok",
+      "cmd": "plugin:app|supports_multiple_windows",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": true
+    },
+    {
+      "name": "app_default_window_icon_none",
+      "cmd": "plugin:app|default_window_icon",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "app_show_ok",
+      "cmd": "plugin:app|app_show",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "app_hide_ok",
+      "cmd": "plugin:app|app_hide",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "app_set_dock_visibility_true",
+      "cmd": "plugin:app|set_dock_visibility",
+      "body_kind": "json",
+      "body": {
+        "visible": true
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "app_set_dock_visibility_missing",
+      "cmd": "plugin:app|set_dock_visibility",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `visible` for command `set_dock_visibility`: command set_dock_visibility missing required key visible"
+    },
+    {
+      "name": "app_set_dock_visibility_null",
+      "cmd": "plugin:app|set_dock_visibility",
+      "body_kind": "json",
+      "body": {
+        "visible": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `visible` for command `set_dock_visibility`: invalid type: null, expected a boolean"
+    },
+    {
+      "name": "app_set_dock_visibility_wrong",
+      "cmd": "plugin:app|set_dock_visibility",
+      "body_kind": "json",
+      "body": {
+        "visible": "yes"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `visible` for command `set_dock_visibility`: invalid type: string \"yes\", expected a boolean"
+    },
+    {
+      "name": "app_exit_missing",
+      "cmd": "plugin:app|exit",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `code` for command `exit`: command exit missing required key code"
+    },
+    {
+      "name": "app_exit_null",
+      "cmd": "plugin:app|exit",
+      "body_kind": "json",
+      "body": {
+        "code": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `code` for command `exit`: invalid type: null, expected i32"
+    },
+    {
+      "name": "app_exit_wrong_str",
+      "cmd": "plugin:app|exit",
+      "body_kind": "json",
+      "body": {
+        "code": "1"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `code` for command `exit`: invalid type: string \"1\", expected i32"
+    },
+    {
+      "name": "app_exit_wrong_float",
+      "cmd": "plugin:app|exit",
+      "body_kind": "json",
+      "body": {
+        "code": 1.5
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `code` for command `exit`: invalid type: floating point `1.5`, expected i32"
+    },
+    {
+      "name": "app_remove_data_store_missing",
+      "cmd": "plugin:app|remove_data_store",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `uuid` for command `remove_data_store`: command remove_data_store missing required key uuid"
+    },
+    {
+      "name": "app_remove_data_store_null",
+      "cmd": "plugin:app|remove_data_store",
+      "body_kind": "json",
+      "body": {
+        "uuid": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `uuid` for command `remove_data_store`: invalid type: null, expected an array of length 16"
+    },
+    {
+      "name": "app_remove_data_store_short",
+      "cmd": "plugin:app|remove_data_store",
+      "body_kind": "json",
+      "body": {
+        "uuid": [
+          1,
+          2,
+          3
+        ]
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `uuid` for command `remove_data_store`: invalid length 3, expected an array of length 16"
+    },
+    {
+      "name": "app_remove_data_store_wrong",
+      "cmd": "plugin:app|remove_data_store",
+      "body_kind": "json",
+      "body": {
+        "uuid": "abc"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `uuid` for command `remove_data_store`: invalid type: string \"abc\", expected an array of length 16"
+    },
+    {
+      "name": "app_set_app_theme_wrong_int",
+      "cmd": "plugin:app|set_app_theme",
+      "body_kind": "json",
+      "body": {
+        "theme": 123
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `theme` for command `set_app_theme`: invalid type: integer `123`, expected a string"
+    },
+    {
+      "name": "app_set_app_theme_wrong_obj",
+      "cmd": "plugin:app|set_app_theme",
+      "body_kind": "json",
+      "body": {
+        "theme": {}
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `theme` for command `set_app_theme`: invalid type: map, expected a string"
+    },
+    {
+      "name": "image_new_missing",
+      "cmd": "plugin:image|new",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rgba` for command `new`: command new missing required key rgba"
+    },
+    {
+      "name": "image_new_null_rgba",
+      "cmd": "plugin:image|new",
+      "body_kind": "json",
+      "body": {
+        "height": 1,
+        "rgba": null,
+        "width": 1
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rgba` for command `new`: invalid type: null, expected a sequence"
+    },
+    {
+      "name": "image_new_missing_width",
+      "cmd": "plugin:image|new",
+      "body_kind": "json",
+      "body": {
+        "rgba": [
+          255,
+          0,
+          0,
+          255
+        ]
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `width` for command `new`: command new missing required key width"
+    },
+    {
+      "name": "image_new_wrong_height",
+      "cmd": "plugin:image|new",
+      "body_kind": "json",
+      "body": {
+        "height": -1,
+        "rgba": [
+          255,
+          0,
+          0,
+          255
+        ],
+        "width": 1
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `height` for command `new`: invalid value: integer `-1`, expected u32"
+    },
+    {
+      "name": "image_from_bytes_missing",
+      "cmd": "plugin:image|from_bytes",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `bytes` for command `from_bytes`: command from_bytes missing required key bytes"
+    },
+    {
+      "name": "image_from_bytes_null",
+      "cmd": "plugin:image|from_bytes",
+      "body_kind": "json",
+      "body": {
+        "bytes": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `bytes` for command `from_bytes`: invalid type: null, expected a sequence"
+    },
+    {
+      "name": "image_from_bytes_wrong",
+      "cmd": "plugin:image|from_bytes",
+      "body_kind": "json",
+      "body": {
+        "bytes": "nope"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `bytes` for command `from_bytes`: invalid type: string \"nope\", expected a sequence"
+    },
+    {
+      "name": "image_from_bytes_bad_png",
+      "cmd": "plugin:image|from_bytes",
+      "body_kind": "json",
+      "body": {
+        "bytes": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "failed to process image: The image format could not be determined"
+    },
+    {
+      "name": "image_from_path_missing",
+      "cmd": "plugin:image|from_path",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `from_path`: command from_path missing required key path"
+    },
+    {
+      "name": "image_from_path_null",
+      "cmd": "plugin:image|from_path",
+      "body_kind": "json",
+      "body": {
+        "path": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `from_path`: invalid type: null, expected path string"
+    },
+    {
+      "name": "image_from_path_wrong",
+      "cmd": "plugin:image|from_path",
+      "body_kind": "json",
+      "body": {
+        "path": 42
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `from_path`: invalid type: integer `42`, expected path string"
+    },
+    {
+      "name": "image_rgba_missing",
+      "cmd": "plugin:image|rgba",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rid` for command `rgba`: command rgba missing required key rid"
+    },
+    {
+      "name": "image_rgba_null",
+      "cmd": "plugin:image|rgba",
+      "body_kind": "json",
+      "body": {
+        "rid": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rid` for command `rgba`: invalid type: null, expected u32"
+    },
+    {
+      "name": "image_rgba_wrong",
+      "cmd": "plugin:image|rgba",
+      "body_kind": "json",
+      "body": {
+        "rid": "abc"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rid` for command `rgba`: invalid type: string \"abc\", expected u32"
+    },
+    {
+      "name": "image_rgba_bad_rid",
+      "cmd": "plugin:image|rgba",
+      "body_kind": "json",
+      "body": {
+        "rid": 999999
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "The resource id 999999 is invalid."
+    },
+    {
+      "name": "image_size_missing",
+      "cmd": "plugin:image|size",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rid` for command `size`: command size missing required key rid"
+    },
+    {
+      "name": "image_size_null",
+      "cmd": "plugin:image|size",
+      "body_kind": "json",
+      "body": {
+        "rid": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rid` for command `size`: invalid type: null, expected u32"
+    },
+    {
+      "name": "image_size_wrong",
+      "cmd": "plugin:image|size",
+      "body_kind": "json",
+      "body": {
+        "rid": -5
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rid` for command `size`: invalid value: integer `-5`, expected u32"
+    },
+    {
+      "name": "image_size_bad_rid",
+      "cmd": "plugin:image|size",
+      "body_kind": "json",
+      "body": {
+        "rid": 999999
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "The resource id 999999 is invalid."
+    },
+    {
+      "name": "path_normalize_empty",
+      "cmd": "plugin:path|normalize",
+      "body_kind": "json",
+      "body": {
+        "path": ""
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "."
+    },
+    {
+      "name": "path_normalize_dot",
+      "cmd": "plugin:path|normalize",
+      "body_kind": "json",
+      "body": {
+        "path": "."
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "."
+    },
+    {
+      "name": "path_normalize_dotdot",
+      "cmd": "plugin:path|normalize",
+      "body_kind": "json",
+      "body": {
+        "path": ".."
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": ".."
+    },
+    {
+      "name": "path_normalize_rel",
+      "cmd": "plugin:path|normalize",
+      "body_kind": "json",
+      "body": {
+        "path": "a/./b/../c/"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "a/c/"
+    },
+    {
+      "name": "path_normalize_missing",
+      "cmd": "plugin:path|normalize",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `normalize`: command normalize missing required key path"
+    },
+    {
+      "name": "path_normalize_null",
+      "cmd": "plugin:path|normalize",
+      "body_kind": "json",
+      "body": {
+        "path": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `normalize`: invalid type: null, expected a string"
+    },
+    {
+      "name": "path_normalize_wrong",
+      "cmd": "plugin:path|normalize",
+      "body_kind": "json",
+      "body": {
+        "path": 7
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `normalize`: invalid type: integer `7`, expected a string"
+    },
+    {
+      "name": "path_join_empty",
+      "cmd": "plugin:path|join",
+      "body_kind": "json",
+      "body": {
+        "paths": []
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "."
+    },
+    {
+      "name": "path_join_parts",
+      "cmd": "plugin:path|join",
+      "body_kind": "json",
+      "body": {
+        "paths": [
+          "a",
+          "",
+          "/b",
+          "c"
+        ]
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "a/b/c"
+    },
+    {
+      "name": "path_join_missing",
+      "cmd": "plugin:path|join",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `paths` for command `join`: command join missing required key paths"
+    },
+    {
+      "name": "path_join_null",
+      "cmd": "plugin:path|join",
+      "body_kind": "json",
+      "body": {
+        "paths": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `paths` for command `join`: invalid type: null, expected a sequence"
+    },
+    {
+      "name": "path_join_wrong",
+      "cmd": "plugin:path|join",
+      "body_kind": "json",
+      "body": {
+        "paths": "a/b"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `paths` for command `join`: invalid type: string \"a/b\", expected a sequence"
+    },
+    {
+      "name": "path_dirname_ok",
+      "cmd": "plugin:path|dirname",
+      "body_kind": "json",
+      "body": {
+        "path": "/a/b/c.txt"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "/a/b"
+    },
+    {
+      "name": "path_dirname_root",
+      "cmd": "plugin:path|dirname",
+      "body_kind": "json",
+      "body": {
+        "path": "/"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "path does not have a parent"
+    },
+    {
+      "name": "path_dirname_missing",
+      "cmd": "plugin:path|dirname",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `dirname`: command dirname missing required key path"
+    },
+    {
+      "name": "path_dirname_null",
+      "cmd": "plugin:path|dirname",
+      "body_kind": "json",
+      "body": {
+        "path": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `dirname`: invalid type: null, expected a string"
+    },
+    {
+      "name": "path_dirname_wrong",
+      "cmd": "plugin:path|dirname",
+      "body_kind": "json",
+      "body": {
+        "path": true
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `dirname`: invalid type: boolean `true`, expected a string"
+    },
+    {
+      "name": "path_extname_ok",
+      "cmd": "plugin:path|extname",
+      "body_kind": "json",
+      "body": {
+        "path": "/a/b/c.tar.gz"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "gz"
+    },
+    {
+      "name": "path_extname_none",
+      "cmd": "plugin:path|extname",
+      "body_kind": "json",
+      "body": {
+        "path": "/a/b/noext"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "path does not have an extension"
+    },
+    {
+      "name": "path_extname_root",
+      "cmd": "plugin:path|extname",
+      "body_kind": "json",
+      "body": {
+        "path": "/"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "path does not have an extension"
+    },
+    {
+      "name": "path_extname_missing",
+      "cmd": "plugin:path|extname",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `extname`: command extname missing required key path"
+    },
+    {
+      "name": "path_extname_null",
+      "cmd": "plugin:path|extname",
+      "body_kind": "json",
+      "body": {
+        "path": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `extname`: invalid type: null, expected a string"
+    },
+    {
+      "name": "path_extname_wrong",
+      "cmd": "plugin:path|extname",
+      "body_kind": "json",
+      "body": {
+        "path": 1
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `extname`: invalid type: integer `1`, expected a string"
+    },
+    {
+      "name": "path_basename_ok",
+      "cmd": "plugin:path|basename",
+      "body_kind": "json",
+      "body": {
+        "path": "/a/b/file.json"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "file.json"
+    },
+    {
+      "name": "path_basename_ext",
+      "cmd": "plugin:path|basename",
+      "body_kind": "json",
+      "body": {
+        "ext": ".json",
+        "path": "/a/b/file.json"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "file"
+    },
+    {
+      "name": "path_basename_ext_null",
+      "cmd": "plugin:path|basename",
+      "body_kind": "json",
+      "body": {
+        "ext": null,
+        "path": "/a/b/file.json"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "file.json"
+    },
+    {
+      "name": "path_basename_ext_wrong",
+      "cmd": "plugin:path|basename",
+      "body_kind": "json",
+      "body": {
+        "ext": 5,
+        "path": "/a/b/file.json"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `ext` for command `basename`: invalid type: integer `5`, expected a borrowed string"
+    },
+    {
+      "name": "path_basename_none",
+      "cmd": "plugin:path|basename",
+      "body_kind": "json",
+      "body": {
+        "path": "/"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "path does not have a basename"
+    },
+    {
+      "name": "path_basename_missing",
+      "cmd": "plugin:path|basename",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `basename`: command basename missing required key path"
+    },
+    {
+      "name": "path_is_absolute_true",
+      "cmd": "plugin:path|is_absolute",
+      "body_kind": "json",
+      "body": {
+        "path": "/abs/path"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": true
+    },
+    {
+      "name": "path_is_absolute_false",
+      "cmd": "plugin:path|is_absolute",
+      "body_kind": "json",
+      "body": {
+        "path": "rel/path"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": false
+    },
+    {
+      "name": "path_is_absolute_missing",
+      "cmd": "plugin:path|is_absolute",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `is_absolute`: command is_absolute missing required key path"
+    },
+    {
+      "name": "path_is_absolute_null",
+      "cmd": "plugin:path|is_absolute",
+      "body_kind": "json",
+      "body": {
+        "path": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `is_absolute`: invalid type: null, expected a string"
+    },
+    {
+      "name": "path_is_absolute_wrong",
+      "cmd": "plugin:path|is_absolute",
+      "body_kind": "json",
+      "body": {
+        "path": []
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `is_absolute`: invalid type: sequence, expected a string"
+    },
+    {
+      "name": "path_resolve_missing",
+      "cmd": "plugin:path|resolve",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `paths` for command `resolve`: command resolve missing required key paths"
+    },
+    {
+      "name": "path_resolve_null",
+      "cmd": "plugin:path|resolve",
+      "body_kind": "json",
+      "body": {
+        "paths": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `paths` for command `resolve`: invalid type: null, expected a sequence"
+    },
+    {
+      "name": "path_resolve_wrong",
+      "cmd": "plugin:path|resolve",
+      "body_kind": "json",
+      "body": {
+        "paths": 9
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `paths` for command `resolve`: invalid type: integer `9`, expected a sequence"
+    },
+    {
+      "name": "path_resolve_abs",
+      "cmd": "plugin:path|resolve",
+      "body_kind": "json",
+      "body": {
+        "paths": [
+          "/foo/bar",
+          "/tmp/file",
+          "baz"
+        ]
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": "/tmp/file/baz"
+    },
+    {
+      "name": "path_resolve_directory_missing",
+      "cmd": "plugin:path|resolve_directory",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `directory` for command `resolve_directory`: command resolve_directory missing required key directory"
+    },
+    {
+      "name": "path_resolve_directory_null",
+      "cmd": "plugin:path|resolve_directory",
+      "body_kind": "json",
+      "body": {
+        "directory": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `directory` for command `resolve_directory`: invalid type: null, expected u16"
+    },
+    {
+      "name": "path_resolve_directory_wrong_str",
+      "cmd": "plugin:path|resolve_directory",
+      "body_kind": "json",
+      "body": {
+        "directory": "Temp"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `directory` for command `resolve_directory`: invalid type: string \"Temp\", expected u16"
+    },
+    {
+      "name": "path_resolve_directory_wrong_num",
+      "cmd": "plugin:path|resolve_directory",
+      "body_kind": "json",
+      "body": {
+        "directory": 999
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `directory` for command `resolve_directory`: invalid value: 999, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23"
+    },
+    {
+      "name": "path_resolve_directory_wrong_path",
+      "cmd": "plugin:path|resolve_directory",
+      "body_kind": "json",
+      "body": {
+        "directory": 12,
+        "path": 123
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `path` for command `resolve_directory`: invalid type: integer `123`, expected path string"
+    },
+    {
+      "name": "resources_close_missing",
+      "cmd": "plugin:resources|close",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rid` for command `close`: command close missing required key rid"
+    },
+    {
+      "name": "resources_close_null",
+      "cmd": "plugin:resources|close",
+      "body_kind": "json",
+      "body": {
+        "rid": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rid` for command `close`: invalid type: null, expected u32"
+    },
+    {
+      "name": "resources_close_wrong",
+      "cmd": "plugin:resources|close",
+      "body_kind": "json",
+      "body": {
+        "rid": "1"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `rid` for command `close`: invalid type: string \"1\", expected u32"
+    },
+    {
+      "name": "resources_close_bad_rid",
+      "cmd": "plugin:resources|close",
+      "body_kind": "json",
+      "body": {
+        "rid": 999999
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "The resource id 999999 is invalid."
+    },
+    {
+      "name": "webview_get_all_ok",
+      "cmd": "plugin:webview|get_all_webviews",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": [
+        {
+          "label": "main",
+          "window_label": "main"
+        }
+      ]
+    },
+    {
+      "name": "webview_create_webview_unstable_err",
+      "cmd": "plugin:webview|create_webview",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "this feature requires the `unstable` flag on Cargo.toml"
+    },
+    {
+      "name": "webview_create_webview_window_missing",
+      "cmd": "plugin:webview|create_webview_window",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `options` for command `create_webview_window`: command create_webview_window missing required key options"
+    },
+    {
+      "name": "webview_create_webview_window_null",
+      "cmd": "plugin:webview|create_webview_window",
+      "body_kind": "json",
+      "body": {
+        "options": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `options` for command `create_webview_window`: invalid type: null, expected struct WindowConfig"
+    },
+    {
+      "name": "webview_create_webview_window_wrong",
+      "cmd": "plugin:webview|create_webview_window",
+      "body_kind": "json",
+      "body": {
+        "options": 42
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `options` for command `create_webview_window`: invalid type: integer `42`, expected struct WindowConfig"
+    },
+    {
+      "name": "webview_create_webview_window_dup",
+      "cmd": "plugin:webview|create_webview_window",
+      "body_kind": "json",
+      "body": {
+        "options": {
+          "label": "main"
+        }
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "a webview with label `main` already exists"
+    },
+    {
+      "name": "webview_position_ok",
+      "cmd": "plugin:webview|webview_position",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "name": "webview_position_null",
+      "cmd": "plugin:webview|webview_position",
+      "body_kind": "json",
+      "body": {
+        "label": null
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "name": "webview_position_empty",
+      "cmd": "plugin:webview|webview_position",
+      "body_kind": "json",
+      "body": {
+        "label": ""
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "name": "webview_position_main",
+      "cmd": "plugin:webview|webview_position",
+      "body_kind": "json",
+      "body": {
+        "label": "main"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "name": "webview_position_not_found",
+      "cmd": "plugin:webview|webview_position",
+      "body_kind": "json",
+      "body": {
+        "label": "nope"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "webview not found"
+    },
+    {
+      "name": "webview_position_wrong_label",
+      "cmd": "plugin:webview|webview_position",
+      "body_kind": "json",
+      "body": {
+        "label": 123
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `label` for command `webview_position`: invalid type: integer `123`, expected a string"
+    },
+    {
+      "name": "webview_size_ok",
+      "cmd": "plugin:webview|webview_size",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": {
+        "height": 0,
+        "width": 0
+      }
+    },
+    {
+      "name": "webview_size_not_found",
+      "cmd": "plugin:webview|webview_size",
+      "body_kind": "json",
+      "body": {
+        "label": "nope"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "webview not found"
+    },
+    {
+      "name": "webview_print_ok",
+      "cmd": "plugin:webview|print",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_print_not_found",
+      "cmd": "plugin:webview|print",
+      "body_kind": "json",
+      "body": {
+        "label": "nope"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "webview not found"
+    },
+    {
+      "name": "webview_set_size_physical_ok",
+      "cmd": "plugin:webview|set_webview_size",
+      "body_kind": "json",
+      "body": {
+        "value": {
+          "Physical": {
+            "height": 600,
+            "width": 800
+          }
+        }
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_size_logical_ok",
+      "cmd": "plugin:webview|set_webview_size",
+      "body_kind": "json",
+      "body": {
+        "value": {
+          "Logical": {
+            "height": 600.0,
+            "width": 800.5
+          }
+        }
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_size_missing",
+      "cmd": "plugin:webview|set_webview_size",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_size`: command set_webview_size missing required key value"
+    },
+    {
+      "name": "webview_set_size_null",
+      "cmd": "plugin:webview|set_webview_size",
+      "body_kind": "json",
+      "body": {
+        "value": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_size`: invalid type: null, expected string or map"
+    },
+    {
+      "name": "webview_set_size_wrong",
+      "cmd": "plugin:webview|set_webview_size",
+      "body_kind": "json",
+      "body": {
+        "value": "big"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_size`: unknown variant `big`, expected `Physical` or `Logical`"
+    },
+    {
+      "name": "webview_set_size_arg_before_lookup",
+      "cmd": "plugin:webview|set_webview_size",
+      "body_kind": "json",
+      "body": {
+        "label": "nope",
+        "value": "big"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_size`: unknown variant `big`, expected `Physical` or `Logical`"
+    },
+    {
+      "name": "webview_set_position_physical_ok",
+      "cmd": "plugin:webview|set_webview_position",
+      "body_kind": "json",
+      "body": {
+        "value": {
+          "Physical": {
+            "x": -10,
+            "y": 20
+          }
+        }
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_position_logical_ok",
+      "cmd": "plugin:webview|set_webview_position",
+      "body_kind": "json",
+      "body": {
+        "value": {
+          "Logical": {
+            "x": 1.5,
+            "y": 2.5
+          }
+        }
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_position_missing",
+      "cmd": "plugin:webview|set_webview_position",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_position`: command set_webview_position missing required key value"
+    },
+    {
+      "name": "webview_set_position_null",
+      "cmd": "plugin:webview|set_webview_position",
+      "body_kind": "json",
+      "body": {
+        "value": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_position`: invalid type: null, expected string or map"
+    },
+    {
+      "name": "webview_set_position_wrong",
+      "cmd": "plugin:webview|set_webview_position",
+      "body_kind": "json",
+      "body": {
+        "value": {}
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_position`: invalid value: map, expected map with a single key"
+    },
+    {
+      "name": "webview_set_focus_ok",
+      "cmd": "plugin:webview|set_webview_focus",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_auto_resize_ok",
+      "cmd": "plugin:webview|set_webview_auto_resize",
+      "body_kind": "json",
+      "body": {
+        "value": true
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_auto_resize_missing",
+      "cmd": "plugin:webview|set_webview_auto_resize",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_auto_resize`: command set_webview_auto_resize missing required key value"
+    },
+    {
+      "name": "webview_set_auto_resize_null",
+      "cmd": "plugin:webview|set_webview_auto_resize",
+      "body_kind": "json",
+      "body": {
+        "value": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_auto_resize`: invalid type: null, expected a boolean"
+    },
+    {
+      "name": "webview_set_auto_resize_wrong",
+      "cmd": "plugin:webview|set_webview_auto_resize",
+      "body_kind": "json",
+      "body": {
+        "value": "true"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_auto_resize`: invalid type: string \"true\", expected a boolean"
+    },
+    {
+      "name": "webview_hide_ok",
+      "cmd": "plugin:webview|webview_hide",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_show_ok",
+      "cmd": "plugin:webview|webview_show",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_zoom_ok",
+      "cmd": "plugin:webview|set_webview_zoom",
+      "body_kind": "json",
+      "body": {
+        "value": 1.25
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_zoom_int",
+      "cmd": "plugin:webview|set_webview_zoom",
+      "body_kind": "json",
+      "body": {
+        "value": 2
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_zoom_missing",
+      "cmd": "plugin:webview|set_webview_zoom",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_zoom`: command set_webview_zoom missing required key value"
+    },
+    {
+      "name": "webview_set_zoom_null",
+      "cmd": "plugin:webview|set_webview_zoom",
+      "body_kind": "json",
+      "body": {
+        "value": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_zoom`: invalid type: null, expected f64"
+    },
+    {
+      "name": "webview_set_zoom_wrong",
+      "cmd": "plugin:webview|set_webview_zoom",
+      "body_kind": "json",
+      "body": {
+        "value": "2"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_zoom`: invalid type: string \"2\", expected f64"
+    },
+    {
+      "name": "webview_set_bg_missing",
+      "cmd": "plugin:webview|set_webview_background_color",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_bg_null",
+      "cmd": "plugin:webview|set_webview_background_color",
+      "body_kind": "json",
+      "body": {
+        "value": null
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_bg_hex",
+      "cmd": "plugin:webview|set_webview_background_color",
+      "body_kind": "json",
+      "body": {
+        "value": "#112233"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_bg_arr3",
+      "cmd": "plugin:webview|set_webview_background_color",
+      "body_kind": "json",
+      "body": {
+        "value": [
+          1,
+          2,
+          3
+        ]
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_bg_arr4",
+      "cmd": "plugin:webview|set_webview_background_color",
+      "body_kind": "json",
+      "body": {
+        "value": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_bg_obj",
+      "cmd": "plugin:webview|set_webview_background_color",
+      "body_kind": "json",
+      "body": {
+        "value": {
+          "alpha": 4,
+          "blue": 3,
+          "green": 2,
+          "red": 1
+        }
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_set_bg_wrong",
+      "cmd": "plugin:webview|set_webview_background_color",
+      "body_kind": "json",
+      "body": {
+        "value": 123
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `value` for command `set_webview_background_color`: data did not match any variant of untagged enum InnerColor"
+    },
+    {
+      "name": "webview_clear_browsing_data_ok",
+      "cmd": "plugin:webview|clear_all_browsing_data",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_reparent_missing_window_arg",
+      "cmd": "plugin:webview|reparent",
+      "body_kind": "json",
+      "body": {},
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `window` for command `reparent`: command reparent missing required key window"
+    },
+    {
+      "name": "webview_reparent_null_window_arg",
+      "cmd": "plugin:webview|reparent",
+      "body_kind": "json",
+      "body": {
+        "window": null
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "invalid args `window` for command `reparent`: invalid type: null, expected a string"
+    },
+    {
+      "name": "webview_reparent_unknown_window_noop",
+      "cmd": "plugin:webview|reparent",
+      "body_kind": "json",
+      "body": {
+        "window": "missing"
+      },
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_reparent_not_found_webview",
+      "cmd": "plugin:webview|reparent",
+      "body_kind": "json",
+      "body": {
+        "label": "nope",
+        "window": "main"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "webview not found"
+    },
+    {
+      "name": "webview_toggle_devtools_ok",
+      "cmd": "plugin:webview|internal_toggle_devtools",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    },
+    {
+      "name": "webview_toggle_devtools_not_found",
+      "cmd": "plugin:webview|internal_toggle_devtools",
+      "body_kind": "json",
+      "body": {
+        "label": "nope"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "webview not found"
+    },
+    {
+      "name": "webview_close_not_found",
+      "cmd": "plugin:webview|webview_close",
+      "body_kind": "json",
+      "body": {
+        "label": "nope"
+      },
+      "ok": false,
+      "response_kind": "json",
+      "value": "webview not found"
+    },
+    {
+      "name": "webview_close_ok",
+      "cmd": "plugin:webview|webview_close",
+      "body_kind": "json",
+      "body": {},
+      "ok": true,
+      "response_kind": "json",
+      "value": null
+    }
+  ],
+  "dynamic": {
+    "image_new_rid": 1335150609,
+    "image_from_bytes_rid": 1126197481,
+    "image_from_path_rid": 2281841221,
+    "image_rgba_raw": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "image_size_ok": {
+      "height": 1,
+      "width": 1
+    },
+    "image_bad_rid_err": "The resource id 999999 is invalid.",
+    "resources_close_ok": null,
+    "resources_close_second_err": "The resource id 1335150609 is invalid.",
+    "path_resolve_cwd": "<CWD>",
+    "path_resolve_dir_temp": "<TEMP>/sub/file.txt",
+    "path_resolve_dir_app_config": "<HOME>/Library/Application Support/com.example.commands",
+    "path_resolve_dir_resource_up": "ERR:unknown path",
+    "path_resolve_dir_temp_empty": "<TEMP>"
+  }
+}

@@ -302,8 +302,9 @@ func AuthCredentialsFromEnv(lookup func(string) (string, bool)) (*cmapple.AuthCr
 }
 
 // ResolveIOSTargets mirrors call_for_targets_with_fallback in src/mobile/ios/build.rs:424-436.
+// An explicit empty list (Some(vec![]), used by run) builds nothing.
 func ResolveIOSTargets(opts BuildOptions, env *cm.Env, hooks DeviceHooks) ([]cmapple.Target, error) {
-	if opts.HasTargets && len(opts.Targets) > 0 {
+	if opts.HasTargets {
 		out := make([]cmapple.Target, 0, len(opts.Targets))
 		for _, name := range opts.Targets {
 			t, ok := cmapple.ForName(name)
@@ -339,6 +340,12 @@ type BuiltApplication struct {
 	exportOptionsTmp    string
 	keychain            *Keychain
 	provisioningProfile *ProvisioningProfile
+}
+
+func (b *BuiltApplication) closeOnCancel(ctx context.Context) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.stop = context.AfterFunc(ctx, func() { _ = b.Close() })
 }
 
 // Close releases all temporary files, keychains, and the options server owned by this build.
@@ -423,7 +430,14 @@ type BuildDeps struct {
 // Ensures all temporary certificates, keychains, provisioning profiles,
 // ExportOptions.plist files, and the options server are cleaned up on error
 // or cancellation. Only --open transfers ownership until Close or cancellation.
-func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, dirs BuildDirs, deps BuildDeps) (result *BuiltApplication, resultErr error) {
+func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, dirs BuildDirs, deps BuildDeps) (*BuiltApplication, error) {
+	return runBuild(ctx, opts, noiseLevel, dirs, deps, false)
+}
+
+// With keep, the result owns everything until Close or cancellation, as run.rs
+// holds the BuiltApplication of build::run while the app is built for a device:
+// the Xcode script reads the options and the export reads the plist.
+func runBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, dirs BuildDirs, deps BuildDeps, keep bool) (result *BuiltApplication, resultErr error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -556,6 +570,9 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 	// Keep the temporary plist path out of the reusable caller configuration.
 	copyConfig := *cfg
 	cfg = &copyConfig
+	if keep {
+		built.Config = cfg
+	}
 	if err = policy.checkJSON("project.pbxproj", cfg); err != nil {
 		return nil, err
 	}
@@ -571,19 +588,9 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 			return nil, err
 		}
 	}
-	resources := make([][]byte, len(deps.Resources))
-	for i, res := range deps.Resources {
-		if !filepath.IsLocal(res.TargetRel) {
-			return nil, errors.New("invalid iOS resource destination")
-		}
-		data, e := os.ReadFile(res.SourcePath)
-		if e != nil {
-			return nil, e
-		}
-		resources[i] = data
-		if err = policy.check(res.TargetRel, string(data)); err != nil {
-			return nil, err
-		}
+	resources, err := readResources(policy, deps.Resources)
+	if err != nil {
+		return nil, err
 	}
 	// Merge Info.plist following build.rs:235-268.
 	infoPlistPath := filepath.Join(cfg.ProjectDir(), cfg.Scheme(), "Info.plist")
@@ -757,14 +764,9 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
-	// A path component or heap setting can happen to contain a password.
-	// Refuse a verbatim copy in published options, without rewriting the
-	// environment of a hook or a build tool.
-	environ := policy.optionsEnv()
-	for key, v := range mobile.EnvVars(environ) {
-		if _, ok := policy.names[v]; ok {
-			return nil, policy.check("cli-options-server.json variable "+key, v)
-		}
+	environ, err := policy.publishedEnv(nil)
+	if err != nil {
+		return nil, err
 	}
 	if err = injectResources(cfg, deps.Resources, resources); err != nil {
 		return nil, err
@@ -812,10 +814,8 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 		if err = ctx.Err(); err != nil {
 			return nil, err
 		}
-		built.mu.Lock()
-		built.stop = context.AfterFunc(ctx, func() { _ = built.Close() })
-		built.mu.Unlock()
 		keepBuilt = true
+		built.closeOnCancel(ctx)
 		return built, nil
 	}
 
@@ -941,6 +941,10 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 	}
 	if err = ctx.Err(); err != nil {
 		return nil, err
+	}
+	if keep {
+		keepBuilt = true
+		built.closeOnCancel(ctx)
 	}
 	return built, nil
 }
