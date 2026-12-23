@@ -48,7 +48,7 @@ jobs:
       - name: Read both Win32 icon slots and activate the taskbar
         env:
           GOURI_GUI_TESTS: "1"
-        run: go test -count=1 -run '^TestNativeWinIcons$' ../../../internal/port/tao/platform_impl/windows
+        run: go test -count=1 -v -run '^TestNative' ../../../internal/port/tao/platform_impl/windows
       - name: Record both three times, in turns
         env:
           GOURI_GUI_TESTS: "1"
