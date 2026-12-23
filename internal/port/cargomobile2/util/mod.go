@@ -18,6 +18,7 @@ package util
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -227,7 +228,7 @@ func (e *RunAndSearchError) Unwrap() error { return e.Err }
 func RunAndSearch[T any](runner Runner, cmd Command, re *regexp.Regexp, fn func(output string, caps []string) (T, error)) (T, error) {
 	var zero T
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-	out, err := runner.Run(cmd)
+	out, err := RunCommand(runner, cmd)
 	if err != nil {
 		return zero, &RunAndSearchError{Command: cmdStr, Err: err}
 	}
@@ -239,17 +240,37 @@ func RunAndSearch[T any](runner Runner, cmd Command, re *regexp.Regexp, fn func(
 	return fn(text, caps)
 }
 
+// LookPath resolves name on PATH using os/exec.LookPath (no `which` binary required).
+func LookPath(name string) (string, bool) {
+	p, err := exec.LookPath(name)
+	return p, err == nil
+}
+
 // CommandPresent mirrors cargo_mobile2::util::command_present using Runner.
-// Passes args directly (never through a shell).
+// If runner is nil, falls back to os/exec.LookPath so minimal Linux systems
+// without `which` work accurately. Passes args directly (never through a shell).
 func CommandPresent(runner Runner, name, goos string) bool {
+	if runner == nil {
+		_, ok := LookPath(name)
+		return ok
+	}
 	var cmd Command
 	if goos == "windows" {
 		cmd = Command{Program: "where.exe", Args: []string{name}}
 	} else {
 		cmd = Command{Program: "which", Args: []string{name}}
 	}
-	out, err := runner.Run(cmd)
-	return err == nil && out.ExitCode == 0
+	_, err := RunCommand(runner, cmd)
+	return err == nil
+}
+
+// OpenInEditor mirrors cargo_mobile2::util::open_in_editor using an injectable
+// platform opener (os/macos, os/linux, or os/windows).
+func OpenInEditor(path string, openFn func(string) error) error {
+	if openFn == nil {
+		return fmt.Errorf("no editor opener configured for %q", path)
+	}
+	return openFn(path)
 }
 
 // CaptureGroupError mirrors cargo_mobile2::util::CaptureGroupError.
@@ -375,12 +396,12 @@ func GradlewCommand(runner Runner, projectDir string, env map[string]string, exi
 	gradlewPath := PrefixPathForOS(simp, gradlewName, goos)
 	args := []string{"--project-dir", simp}
 	if exists(gradlewPath) {
-		return Command{Program: gradlewPath, Args: args, Env: env}
+		return Command{Program: gradlewPath, Args: args, Env: env, InheritStdio: true}
 	}
-	if out, err := runner.Run(Command{Program: gradlewName, Args: []string{"-v"}}); err == nil && out.ExitCode == 0 {
-		return Command{Program: gradlewName, Args: args, Env: env}
+	if _, err := RunCommand(runner, Command{Program: gradlewName, Args: []string{"-v"}}); err == nil {
+		return Command{Program: gradlewName, Args: args, Env: env, InheritStdio: true}
 	}
-	return Command{Program: gradleName, Args: args, Env: env}
+	return Command{Program: gradleName, Args: args, Env: env, InheritStdio: true}
 }
 
 // HostGOOS returns runtime.GOOS (exists so tests stay uniform).

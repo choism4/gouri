@@ -8,6 +8,8 @@
 package osutil
 
 import (
+	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
@@ -23,9 +25,44 @@ const (
 	WindowsNDKStack = "ndk-stack.cmd"
 )
 
+// WindowsOpenFileWith mirrors src/os/windows/mod.rs::open_file_with.
+// Registry fallback (SHRegGetPathW) is injected via fallbackAppPath so tests
+// run headlessly without Win32 cgo calls.
+func WindowsOpenFileWith(runner util.Runner, app, targetPath string, env map[string]string, lookPath func(string) (string, bool), fallbackAppPath func() (string, error)) error {
+	if app != "Android Studio" {
+		return fmt.Errorf("open_file_with on Windows is only implemented for Android Studio, got %q", app)
+	}
+	appPath := ""
+	if lookPath != nil {
+		if p, ok := lookPath("studio.cmd"); ok {
+			appPath = p
+		}
+	}
+	if appPath == "" && fallbackAppPath != nil {
+		p, err := fallbackAppPath()
+		if err != nil {
+			return err
+		}
+		appPath = p
+	}
+	if appPath == "" {
+		return fmt.Errorf("Android Studio executable not found")
+	}
+	if abs, err := filepath.Abs(targetPath); err == nil {
+		targetPath = abs
+	}
+	_, err := util.RunCommand(runner, util.Command{
+		Program: appPath,
+		Args:    []string{targetPath},
+		Env:     env,
+		Detach:  true,
+	})
+	return err
+}
+
 // WindowsCommandPath mirrors src/os/windows/mod.rs::command_path using runner.
 func WindowsCommandPath(runner util.Runner, name string) (util.CommandOutput, error) {
-	return runner.Run(util.Command{Program: "where.exe", Args: []string{name}})
+	return util.RunCommand(runner, util.Command{Program: "where.exe", Args: []string{name}})
 }
 
 // WindowsCodeCommand mirrors src/os/windows/mod.rs::code_command.

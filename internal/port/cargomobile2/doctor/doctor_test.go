@@ -21,7 +21,8 @@ type fakeRunner struct {
 func (f *fakeRunner) Run(cmd util.Command) (util.CommandOutput, error) {
 	f.calls = append(f.calls, cmd)
 	if f.fn != nil {
-		return f.fn(cmd)
+		out, err := f.fn(cmd)
+		return util.CheckExitCode(cmd, out, err)
 	}
 	return util.CommandOutput{}, nil
 }
@@ -76,5 +77,9 @@ func TestDoctorExecAndSections(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in doctor output:\n%s", want, out)
 		}
+	}
+	emptySec := section.CheckDeviceList(nil, func() ([]string, error) { return nil, nil })
+	if !strings.Contains(emptySec.Format(util.DefaultTextWrapper()), "No connected devices were found") {
+		t.Fatalf("expected empty device list fallback, got %q", emptySec.Format(util.DefaultTextWrapper()))
 	}
 }

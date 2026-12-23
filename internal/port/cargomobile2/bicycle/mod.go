@@ -9,8 +9,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
+	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/handlebars"
 )
@@ -110,6 +111,9 @@ func (b *Bicycle) ProcessAction(action Action, insertData func(*JsonMap)) error 
 		if err != nil {
 			return &ProcessingError{Kind: ProcErrTemplateRead, Src: action.Src, Err: err}
 		}
+		if !utf8.Valid(raw) {
+			return &ProcessingError{Kind: ProcErrTemplateRead, Src: action.Src, Err: fmt.Errorf("stream did not contain valid UTF-8")}
+		}
 		rendered, err := b.Render(string(raw), insertData)
 		if err != nil {
 			return &ProcessingError{Kind: ProcErrTemplateRender, Src: action.Src, Err: err}
@@ -179,18 +183,34 @@ func (b *Bicycle) FilterAndProcess(src, dest string, insertData func(*JsonMap), 
 }
 
 // TransformPath mirrors Bicycle::transform_path.
-// Normalizes backslashes to forward slashes before rendering so Windows path
-// separators do not look like handlebars escapes.
+// On Windows it normalizes backslashes to forward slashes before rendering so
+// separators do not look like handlebars escapes, then restores verbatim prefix.
+// On Unix backslashes are left untouched; `..` and empty results are preserved.
 func (b *Bicycle) TransformPath(path string, insertData func(*JsonMap)) (string, error) {
-	simp := strings.TrimPrefix(path, `\\?\`)
-	slashPath := strings.ReplaceAll(simp, `\`, `/`)
-	if !strings.Contains(slashPath, "{{") {
+	return b.TransformPathForOS(path, insertData, runtime.GOOS)
+}
+
+// TransformPathForOS mirrors Bicycle::transform_path for an explicit GOOS.
+func (b *Bicycle) TransformPathForOS(path string, insertData func(*JsonMap), goos string) (string, error) {
+	isWin := goos == "windows"
+	if !strings.Contains(path, "{{") {
 		return path, nil
 	}
-	rendered, err := b.Render(slashPath, insertData)
+	verbatim := ""
+	work := path
+	if isWin && strings.HasPrefix(work, `\\?\`) {
+		verbatim = `\\?\`
+		work = work[4:]
+	}
+	if isWin {
+		work = strings.ReplaceAll(work, `\`, `/`)
+	}
+	rendered, err := b.Render(work, insertData)
 	if err != nil {
 		return "", err
 	}
-	cleaned := filepath.Clean(filepath.FromSlash(rendered))
-	return cleaned, nil
+	if isWin {
+		rendered = strings.ReplaceAll(rendered, `/`, `\`)
+	}
+	return verbatim + rendered, nil
 }

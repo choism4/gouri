@@ -22,7 +22,8 @@ type fakeRunner struct {
 func (f *fakeRunner) Run(cmd util.Command) (util.CommandOutput, error) {
 	f.calls = append(f.calls, cmd)
 	if f.fn != nil {
-		return f.fn(cmd)
+		out, err := f.fn(cmd)
+		return util.CheckExitCode(cmd, out, err)
 	}
 	return util.CommandOutput{ExitCode: 0}, nil
 }
@@ -43,7 +44,7 @@ func TestGitInitAndAuthor(t *testing.T) {
 		t.Fatalf("git init cmd = %+v", r.calls[0])
 	}
 	name, err := g.UserName()
-	if err != nil || name != "Alice\n" {
+	if err != nil || name != "Alice" {
 		t.Fatalf("UserName = %q err %v", name, err)
 	}
 	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
@@ -71,10 +72,132 @@ func TestEnsureLFSPresent(t *testing.T) {
 	}
 	want := []util.Command{
 		{Program: "which", Args: []string{"git-lfs"}},
-		{Program: "git", Args: []string{"lfs", "install"}},
+		{Program: "git", Args: []string{"lfs", "install"}, InheritStdio: true},
 	}
 	if !reflect.DeepEqual(rOK.calls, want) {
 		t.Fatalf("calls = %+v, want %+v", rOK.calls, want)
+	}
+}
+
+type rawExitRunner struct{ code int }
+
+func (r rawExitRunner) Run(util.Command) (util.CommandOutput, error) {
+	return util.CommandOutput{Stderr: []byte("fatal"), ExitCode: r.code}, nil
+}
+
+func TestRunnerExitCodeFailures(t *testing.T) {
+	dir := t.TempDir()
+	g := New(dir, rawExitRunner{code: 128})
+	if err := g.Init(); err == nil {
+		t.Fatal("git.Init must fail on exit 128")
+	}
+	if _, err := RepoFromPath(dir, rawExitRunner{code: 128}).Status(); err == nil {
+		t.Fatal("Repo.Status must fail on exit 128")
+	}
+	if err := NewSubmodule("https://example.com/a.git", "sub").Init(g, nil, "linux"); err == nil {
+		t.Fatal("Submodule.Init must fail on exit 128")
+	}
+	if err := RepoFromPath(filepath.Join(dir, "missing"), rawExitRunner{code: 128}).Update("https://example.com/a.git", "main"); err == nil {
+		t.Fatal("Repo.Update clone must fail on exit 128")
+	}
+}
+
+func TestGitTrimUnicodeSubmoduleAndAbsPath(t *testing.T) {
+	r := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
+		if len(c.Args) >= 4 && c.Args[3] == "user.name" {
+			return util.CommandOutput{Stdout: []byte("Watashi\n")}, nil
+		}
+		if len(c.Args) >= 4 && c.Args[3] == "user.email" {
+			return util.CommandOutput{Stdout: []byte("watashi@example.com\r\n")}, nil
+		}
+		return util.CommandOutput{}, nil
+	}}
+	g := New("/root", r)
+	if name, err := g.UserName(); err != nil || name != "Watashi" {
+		t.Fatalf("UserName = %q err %v (must trim trailing newline)", name, err)
+	}
+	if email, err := g.UserEmail(); err != nil || email != "watashi@example.com" {
+		t.Fatalf("UserEmail = %q err %v (must trim trailing newline)", email, err)
+	}
+	sub := NewSubmodule("https://example.com/팩.git", "/abs/sub")
+	if name, ok := sub.Name(); !ok || name != "팩" {
+		t.Fatalf("Unicode submodule name = %q %v", name, ok)
+	}
+	commit := "abc123"
+	rSub := &fakeRunner{}
+	gSub := New(t.TempDir(), rSub)
+	if err := sub.Init(gSub, &commit, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	last := rSub.calls[len(rSub.calls)-1]
+	if !reflect.DeepEqual(last.Args, []string{"-C", "/abs/sub", "checkout", "abc123"}) {
+		t.Fatalf("absolute submodule path checkout args = %v", last.Args)
+	}
+
+	// Existing repo Update runs fetch --depth 1, reset --hard origin/<branch>, clean -dfx --exclude /target.
+	existing := t.TempDir()
+	rUpd := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
+		if len(c.Args) >= 3 && c.Args[2] == "rev-parse" {
+			if c.Args[3] == "HEAD" {
+				return util.CommandOutput{Stdout: []byte("aaa\n")}, nil
+			}
+			return util.CommandOutput{Stdout: []byte("bbb\n")}, nil
+		}
+		if len(c.Args) >= 3 && c.Args[2] == "log" {
+			return util.CommandOutput{Stdout: []byte("deadbeef\n")}, nil
+		}
+		return util.CommandOutput{}, nil
+	}}
+	repo := RepoFromPath(existing, rUpd)
+	if err := repo.Update("https://example.com/a.git", "release"); err != nil {
+		t.Fatal(err)
+	}
+	wantUpd := []string{"fetch --depth 1", "reset --hard origin/release", "clean -dfx --exclude /target"}
+	for i, w := range wantUpd {
+		got := strings.Join(rUpd.calls[i].Args[2:], " ")
+		if got != w {
+			t.Fatalf("update call %d = %q, want %q", i, got, w)
+		}
+	}
+	if st, err := repo.Status(); err != nil || !st.IsStale() {
+		t.Fatalf("Status = %v err %v, want Stale", st, err)
+	}
+	if h, err := repo.LatestHash(); err != nil || h != "deadbeef" {
+		t.Fatalf("LatestHash = %q err %v", h, err)
+	}
+	if !strings.Contains(strings.Join(rUpd.calls[len(rUpd.calls)-1].Args, " "), "--pretty=%H") {
+		t.Fatalf("LatestHash must pass --pretty=%%H, got %v", rUpd.calls[len(rUpd.calls)-1].Args)
+	}
+
+	// Submodule already in index & initialized skips add/update; LFS calls git-lfs.
+	subRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(subRoot, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(subRoot, ".gitmodules"), []byte("[submodule \"pkg\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(subRoot, ".git", "config"), []byte("[submodule \"pkg\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rInit := &fakeRunner{}
+	sLFS := Submodule{Remote: "https://example.com/pkg.git", Path: "pkg", LFS: true}
+	if err := sLFS.Init(New(subRoot, rInit), nil, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	if len(rInit.calls) != 2 || rInit.calls[0].Program != "which" || rInit.calls[1].Program != "git" {
+		t.Fatalf("initialized LFS submodule calls = %+v", rInit.calls)
+	}
+	// In index but not initialized runs submodule update --init --recursive.
+	if err := os.Remove(filepath.Join(subRoot, ".git", "config")); err != nil {
+		t.Fatal(err)
+	}
+	rNotInit := &fakeRunner{}
+	if err := NewSubmodule("https://example.com/pkg.git", "pkg").Init(New(subRoot, rNotInit), nil, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	if len(rNotInit.calls) != 1 || strings.Join(rNotInit.calls[0].Args[2:], " ") != "submodule update --init --recursive" {
+		t.Fatalf("uninitialized submodule calls = %+v", rNotInit.calls)
 	}
 }
 

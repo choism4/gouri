@@ -7,7 +7,7 @@
 package osutil
 
 import (
-	"path/filepath"
+	"path"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
@@ -24,7 +24,7 @@ const (
 
 // MacOSCommandPath mirrors src/os/macos/mod.rs::command_path using runner.
 func MacOSCommandPath(runner util.Runner, name string) (util.CommandOutput, error) {
-	return runner.Run(util.Command{Program: "command", Args: []string{"-v", name}})
+	return util.RunCommand(runner, util.Command{Program: "command", Args: []string{"-v", name}})
 }
 
 // MacOSCodeCommand mirrors src/os/macos/mod.rs::code_command.
@@ -34,21 +34,22 @@ func MacOSCodeCommand() util.Command {
 
 // OpenInXcode mirrors src/os/macos/mod.rs::open_in_xcode using runner (detached).
 func OpenInXcode(runner util.Runner, path string) error {
-	_, err := runner.Run(util.Command{Program: "xed", Args: []string{path}, Detach: true})
+	_, err := util.RunCommand(runner, util.Command{Program: "xed", Args: []string{path}, Detach: true})
 	return err
 }
 
 // MacOSOpenFileWith mirrors src/os/macos/mod.rs::open_file_with using runner.
-func MacOSOpenFileWith(runner util.Runner, app, path string, env map[string]string, xcodeDeveloperDir string) error {
+// Uses POSIX forward-slash path rules regardless of host OS.
+func MacOSOpenFileWith(runner util.Runner, app, targetPath string, env map[string]string, xcodeDeveloperDir string) error {
 	if app == "Xcode" && xcodeDeveloperDir != "" {
-		appDir := filepath.Dir(filepath.Dir(xcodeDeveloperDir))
-		if filepath.Ext(appDir) == ".app" {
+		appDir := path.Dir(path.Dir(xcodeDeveloperDir))
+		if path.Ext(appDir) == ".app" {
 			app = appDir
 		}
 	}
-	_, err := runner.Run(util.Command{
+	_, err := util.RunCommand(runner, util.Command{
 		Program: "open",
-		Args:    []string{"-a", app, path},
+		Args:    []string{"-a", app, targetPath},
 		Env:     env,
 		Detach:  true,
 	})

@@ -193,6 +193,21 @@ func IsAbsForOS(p, goos string) bool {
 	return isAbsForOS(p, goos)
 }
 
+// RustFileNameForOS mirrors Rust std::path::Path::file_name() semantics for the
+// given GOOS: returns ("", false) for empty paths, root/prefix, ".", and paths
+// ending in "..", and strips interior "." and trailing separators.
+func RustFileNameForOS(p, goos string) (string, bool) {
+	comps := rustComponents(p, goos)
+	if len(comps) == 0 {
+		return "", false
+	}
+	last := comps[len(comps)-1]
+	if last.kind != "normal" {
+		return "", false
+	}
+	return last.text, true
+}
+
 // pathComp represents a Rust Path::components() entry with its byte range in the original string.
 type pathComp struct {
 	kind  string // "prefix", "root", "cur", "parent", "normal"

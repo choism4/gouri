@@ -104,14 +104,14 @@ func (r Repo) Status() (RepoStatus, error) {
 		return RepoStale, nil
 	}
 	g := r.Git()
-	if _, err := r.Runner.Run(g.Command("fetch", "origin")); err != nil {
+	if _, err := util.RunCommand(r.Runner, g.Command("fetch", "origin")); err != nil {
 		return RepoStale, &RepoError{Kind: RepoErrFetchFailed, Err: err}
 	}
-	local, err := r.Runner.Run(g.Command("rev-parse", "HEAD"))
+	local, err := util.RunCommand(r.Runner, g.Command("rev-parse", "HEAD"))
 	if err != nil {
 		return RepoStale, &RepoError{Kind: RepoErrRevParseLocalFailed, Err: err}
 	}
-	remote, err := r.Runner.Run(g.Command("rev-parse", "@{u}"))
+	remote, err := util.RunCommand(r.Runner, g.Command("rev-parse", "@{u}"))
 	if err != nil {
 		return RepoStale, &RepoError{Kind: RepoErrRevParseRemoteFailed, Err: err}
 	}
@@ -123,7 +123,7 @@ func (r Repo) Status() (RepoStatus, error) {
 
 // LatestSubject mirrors Repo::latest_subject.
 func (r Repo) LatestSubject() (string, error) {
-	out, err := r.Runner.Run(r.Git().Command("log", "-1", "--pretty=%s"))
+	out, err := util.RunCommand(r.Runner, r.Git().Command("log", "-1", "--pretty=%s"))
 	if err != nil {
 		return "", &RepoError{Kind: RepoErrLogFailed, Err: err}
 	}
@@ -132,7 +132,7 @@ func (r Repo) LatestSubject() (string, error) {
 
 // LatestHash mirrors Repo::latest_hash.
 func (r Repo) LatestHash() (string, error) {
-	out, err := r.Runner.Run(r.Git().Command("log", "-1", "--pretty=%H"))
+	out, err := util.RunCommand(r.Runner, r.Git().Command("log", "-1", "--pretty=%H"))
 	if err != nil {
 		return "", &RepoError{Kind: RepoErrLogFailed, Err: err}
 	}
@@ -148,19 +148,19 @@ func (r Repo) Update(url, branch string) error {
 				return &RepoError{Kind: RepoErrParentDirCreationFailed, Path: parent, Err: err}
 			}
 		}
-		if _, err := r.Runner.Run(New(parent, r.Runner).Command("clone", "--depth", "1", "--single-branch", url, r.Path)); err != nil {
+		if _, err := util.RunCommand(r.Runner, New(parent, r.Runner).Command("clone", "--depth", "1", "--single-branch", url, r.Path)); err != nil {
 			return &RepoError{Kind: RepoErrCloneFailed, Err: err}
 		}
 		return nil
 	}
 	g := r.Git()
-	if _, err := r.Runner.Run(g.Command("fetch", "--depth", "1")); err != nil {
+	if _, err := util.RunCommand(r.Runner, g.Command("fetch", "--depth", "1")); err != nil {
 		return &RepoError{Kind: RepoErrFetchFailed, Err: err}
 	}
-	if _, err := r.Runner.Run(g.Command("reset", "--hard", "origin/"+branch)); err != nil {
+	if _, err := util.RunCommand(r.Runner, g.Command("reset", "--hard", "origin/"+branch)); err != nil {
 		return &RepoError{Kind: RepoErrResetFailed, Err: err}
 	}
-	if _, err := r.Runner.Run(g.Command("clean", "-dfx", "--exclude", "/target")); err != nil {
+	if _, err := util.RunCommand(r.Runner, g.Command("clean", "-dfx", "--exclude", "/target")); err != nil {
 		return &RepoError{Kind: RepoErrCleanFailed, Err: err}
 	}
 	return nil

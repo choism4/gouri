@@ -45,7 +45,7 @@ func (g Git) Init() error {
 	if _, err := os.Stat(filepath.Join(g.Root, ".git")); err == nil {
 		return nil
 	}
-	_, err := g.Runner.Run(g.Command("init"))
+	_, err := util.RunCommand(g.Runner, g.Command("init"))
 	return err
 }
 
@@ -83,20 +83,20 @@ func (g Git) Modules() (*string, error) {
 	return &s, nil
 }
 
-// UserName mirrors Git::user_name.
+// UserName mirrors Git::user_name (trims trailing newline matching duct::read).
 func (g Git) UserName() (string, error) {
-	out, err := g.Runner.Run(g.Command("config", "user.name"))
+	out, err := util.RunCommand(g.Runner, g.Command("config", "user.name"))
 	if err != nil {
 		return "", err
 	}
-	return string(out.Stdout), nil
+	return strings.TrimRight(string(out.Stdout), "\r\n"), nil
 }
 
-// UserEmail mirrors Git::user_email.
+// UserEmail mirrors Git::user_email (trims trailing newline matching duct::read).
 func (g Git) UserEmail() (string, error) {
-	out, err := g.Runner.Run(g.Command("config", "user.email"))
+	out, err := util.RunCommand(g.Runner, g.Command("config", "user.email"))
 	if err != nil {
 		return "", err
 	}
-	return string(out.Stdout), nil
+	return strings.TrimRight(string(out.Stdout), "\r\n"), nil
 }

@@ -50,21 +50,85 @@ func TestBicycleTraverseAndProcess(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil {
 		t.Fatalf("copied file missing: %v", err)
 	}
+	if info, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil || info.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("run.sh must preserve executable mode, err=%v mode=%v", err, info.Mode())
+	}
+	// Parent directory CreateDirectory action must precede child directory.
+	acts, err := Traverse(src, dst, nil, DefaultTemplateExt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dirs []string
+	for _, a := range acts {
+		if a.IsCreateDirectory() {
+			dirs = append(dirs, a.Dest)
+		}
+	}
+	// Mirror Rust VecDeque::push_front order: child directory precedes parent directory.
+	if len(dirs) < 2 || dirs[0] != filepath.Join(dst, "{{sub}}") || dirs[1] != dst {
+		t.Fatalf("directory order wrong (expected child before parent matching VecDeque::push_front): %v", dirs)
+	}
 }
 
 func TestTransformPathNormalizesBackslashes(t *testing.T) {
 	bike := New(nil, nil, nil)
-	got, err := bike.TransformPath(`C:\work\{{name}}\file.txt`, func(m *JsonMap) {
+	// Windows preserves \\?\ prefix and converts backslashes.
+	gotWin, err := bike.TransformPathForOS(`\\?\C:\work\{{name}}\file.txt`, func(m *JsonMap) {
 		m.Insert("name", "app")
-	})
-	if err != nil {
-		t.Fatal(err)
+	}, "windows")
+	if err != nil || gotWin != `\\?\C:\work\app\file.txt` {
+		t.Fatalf("TransformPath windows = %q err %v", gotWin, err)
 	}
-	if !filepath.IsAbs(got) && !contains(got, "app") {
-		t.Fatalf("TransformPath = %q", got)
+	// Unix leaves backslashes untouched (so `\{{` escapes handlebars) and keeps ".." and empty results.
+	gotUnix, err := bike.TransformPathForOS(`a\b/{{up}}`, func(m *JsonMap) {
+		m.Insert("up", "..")
+	}, "linux")
+	if err != nil || gotUnix != `a\b/..` {
+		t.Fatalf("TransformPath unix = %q err %v", gotUnix, err)
+	}
+	gotEsc, err := bike.TransformPathForOS(`a\b\{{up}}`, func(m *JsonMap) {
+		m.Insert("up", "..")
+	}, "linux")
+	if err != nil || gotEsc != `a\b{{up}}` {
+		t.Fatalf("TransformPath unix escaped = %q err %v", gotEsc, err)
+	}
+	gotEmpty, err := bike.TransformPathForOS(`{{empty}}`, func(m *JsonMap) {
+		m.Insert("empty", "")
+	}, "linux")
+	if err != nil || gotEmpty != "" {
+		t.Fatalf("TransformPath empty = %q err %v", gotEmpty, err)
 	}
 }
 
-func contains(s, sub string) bool {
-	return len(s) >= len(sub) && (s == sub || len(s) > 0 && (s[:len(sub)] == sub || contains(s[1:], sub)))
+func TestTraverseSymlinkDotHBSAndInvalidUTF8(t *testing.T) {
+	src := t.TempDir()
+	realDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(realDir, "inside.txt"), []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realDir, filepath.Join(src, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, ".hbs"), []byte("dot"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dst := t.TempDir()
+	bike := New(nil, nil, nil)
+	if err := bike.Process(src, dst, nil); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dst, "linked", "inside.txt")); err != nil || string(data) != "ok" {
+		t.Fatalf("symlinked dir not followed: %q err %v", string(data), err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dst, ".hbs")); err != nil || string(data) != "dot" {
+		t.Fatalf(".hbs file mismatch: %q err %v", string(data), err)
+	}
+	// Invalid UTF-8 template must be rejected.
+	badSrc := t.TempDir()
+	if err := os.WriteFile(filepath.Join(badSrc, "bad.hbs"), []byte{0xff, 0xfe}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := bike.Process(badSrc, t.TempDir(), nil); err == nil {
+		t.Fatal("expected invalid UTF-8 template error")
+	}
 }

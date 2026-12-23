@@ -99,7 +99,7 @@ func ExecInit(opts InitOptions, hooks InitHooks) error {
 		if opts.NonInteractive {
 			args = append(args, "--force")
 		}
-		if _, err := hooks.Runner.Run(util.Command{Program: codeBin, Args: args}); err != nil {
+		if _, err := util.RunCommand(hooks.Runner, util.Command{Program: codeBin, Args: args}); err != nil {
 			return fmt.Errorf("Failed to install CodeLLDB extension: %w", err)
 		}
 	}

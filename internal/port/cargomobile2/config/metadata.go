@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
 // Translated from cargo-mobile2 0.22.5, src/config/metadata.rs.
+//
+// NOTE: Awaits the dedicated internal/port/toml package being translated in
+// parallel. Every Cargo.toml metadata key read by upstream cargo-android and
+// cargo-apple (including ios and macos sections) is mapped here.
 
 package config
 
@@ -9,7 +13,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/android"
@@ -64,55 +67,109 @@ func LoadMetadata(projectRoot string) (Metadata, error) {
 		Apple:   applecfg.DefaultMetadata(),
 		Android: android.DefaultMetadata(),
 	}
+	wrap := func(err error) (Metadata, error) {
+		return Metadata{}, &MetadataError{Kind: MetadataErrParseFailed, Path: path, Err: err}
+	}
 	if sec, ok := sections["package.metadata.cargo-apple"]; ok {
 		if v, ok := sec["supported"]; ok {
-			b, err := strconv.ParseBool(v)
+			b, err := parseTOMLBoolStrict(v)
 			if err != nil {
-				return Metadata{}, &MetadataError{Kind: MetadataErrParseFailed, Path: path, Err: err}
+				return wrap(err)
 			}
 			m.Apple.Supported = b
 		}
 	}
 	if sec, ok := sections["package.metadata.cargo-apple.ios"]; ok {
-		if v, ok := sec["frameworks"]; ok {
-			arr, err := parseTOMLStringArray(v)
-			if err != nil {
-				return Metadata{}, &MetadataError{Kind: MetadataErrParseFailed, Path: path, Err: err}
-			}
-			m.Apple.IOS.Frameworks = arr
+		if err := readApplePlatformSection(sec, &m.Apple.IOS); err != nil {
+			return wrap(err)
 		}
-		if v, ok := sec["features"]; ok {
-			arr, err := parseTOMLStringArray(v)
-			if err != nil {
-				return Metadata{}, &MetadataError{Kind: MetadataErrParseFailed, Path: path, Err: err}
-			}
-			m.Apple.IOS.Features = arr
+	}
+	if sec, ok := sections["package.metadata.cargo-apple.macos"]; ok {
+		if err := readApplePlatformSection(sec, &m.Apple.MacOS); err != nil {
+			return wrap(err)
 		}
 	}
 	if sec, ok := sections["package.metadata.cargo-android"]; ok {
-		if v, ok := sec["supported"]; ok {
-			b, err := strconv.ParseBool(v)
-			if err != nil {
-				return Metadata{}, &MetadataError{Kind: MetadataErrParseFailed, Path: path, Err: err}
-			}
-			m.Android.Supported = b
-		}
-		if v, ok := sec["vulkan-validation"]; ok {
-			b, err := strconv.ParseBool(v)
-			if err != nil {
-				return Metadata{}, &MetadataError{Kind: MetadataErrParseFailed, Path: path, Err: err}
-			}
-			m.Android.VulkanValidation = &b
-		}
-		if v, ok := sec["app-sources"]; ok {
-			arr, err := parseTOMLStringArray(v)
-			if err != nil {
-				return Metadata{}, &MetadataError{Kind: MetadataErrParseFailed, Path: path, Err: err}
-			}
-			m.Android.AppSources = arr
+		if err := readAndroidMetadataSection(sec, &m.Android); err != nil {
+			return wrap(err)
 		}
 	}
 	return m, nil
+}
+
+func readApplePlatformSection(sec map[string]string, dst *applecfg.Platform) error {
+	if v, ok := sec["no-default-features"]; ok {
+		b, err := parseTOMLBoolStrict(v)
+		if err != nil {
+			return err
+		}
+		dst.NoDefaultFeatures = b
+	}
+	for _, pair := range []struct {
+		key string
+		dst *[]string
+	}{
+		{"cargo-args", &dst.CargoArgs},
+		{"features", &dst.Features},
+		{"libraries", &dst.Libraries},
+		{"frameworks", &dst.Frameworks},
+		{"valid-archs", &dst.ValidArchs},
+		{"vendor-frameworks", &dst.VendorFrameworks},
+		{"vendor-sdks", &dst.VendorSDKs},
+		{"asset-catalogs", &dst.AssetCatalogs},
+		{"pod-options", &dst.PodOptions},
+		{"additional-targets", &dst.AdditionalTargets},
+		{"command-line-arguments", &dst.CommandLineArguments},
+	} {
+		if err := readOptStrArray(sec, pair.key, pair.dst); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func readAndroidMetadataSection(sec map[string]string, dst *android.Metadata) error {
+	if v, ok := sec["supported"]; ok {
+		b, err := parseTOMLBoolStrict(v)
+		if err != nil {
+			return err
+		}
+		dst.Supported = b
+	}
+	if v, ok := sec["no-default-features"]; ok {
+		b, err := parseTOMLBoolStrict(v)
+		if err != nil {
+			return err
+		}
+		dst.NoDefaultFeatures = b
+	}
+	if err := readOptBool(sec, "vulkan-validation", &dst.VulkanValidation); err != nil {
+		return err
+	}
+	if err := readOptStr(sec, "app-activity-name", &dst.AppActivityName); err != nil {
+		return err
+	}
+	if err := readOptStr(sec, "app-theme-parent", &dst.AppThemeParent); err != nil {
+		return err
+	}
+	for _, pair := range []struct {
+		key string
+		dst *[]string
+	}{
+		{"cargo-args", &dst.CargoArgs},
+		{"features", &dst.Features},
+		{"app-sources", &dst.AppSources},
+		{"app-plugins", &dst.AppPlugins},
+		{"project-dependencies", &dst.ProjectDependencies},
+		{"app-dependencies", &dst.AppDependencies},
+		{"app-dependencies-platform", &dst.AppDependenciesPlatform},
+		{"app-permissions", &dst.AppPermissions},
+	} {
+		if err := readOptStrArray(sec, pair.key, pair.dst); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func parseTOMLStringArray(val string) ([]string, error) {
