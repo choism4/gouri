@@ -564,7 +564,8 @@ func TestByteForByteMatchesUpstreamFixtures(t *testing.T) {
 			UseLegacyBuildSystem: boolPtr(false),
 			PlistPairs:           pairs,
 		}, "/opt/My Tools/it's tauri/tauri", []string{"tauri", "ios", "xcode-script"}, meta)
-		// Normalize prefix-path output on Windows when comparing against Unix-generated fixture.
+		// Normalize only the Windows root prefix when comparing against the Unix-generated fixture;
+		// do not replace all backslashes, or shell-escaped `'\''` becomes `'/''`.
 		if runtime.GOOS == "windows" {
 			ymlPath := filepath.Join(out, "project.yml")
 			raw, err := os.ReadFile(ymlPath)
@@ -572,7 +573,6 @@ func TestByteForByteMatchesUpstreamFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			norm := strings.ReplaceAll(string(raw), `C:\work\my app\src-tauri\`, `/work/my app/src-tauri/`)
-			norm = strings.ReplaceAll(norm, `\`, `/`)
 			if err := os.WriteFile(ymlPath, []byte(norm), 0o644); err != nil {
 				t.Fatal(err)
 			}
