@@ -250,7 +250,7 @@ func TestFilterMatcherErrorProtectsAllAndPassesHostSeparator(t *testing.T) {
 		}
 	}
 
-	// 3. Match error protects every existing file, and non-windows passes false.
+	// 3. Match error protects the affected action, and non-windows passes false.
 	for _, goos := range []string{"linux", "darwin"} {
 		gotWin = true
 		fMatchErr, err := newFilterWithLoader(root, false, false, goos, func(path string, winSep bool) (pathMatcher, []error) {
@@ -264,7 +264,7 @@ func TestFilterMatcherErrorProtectsAllAndPassesHostSeparator(t *testing.T) {
 			t.Fatalf("expected windowsSeparators=false for goos=%s", goos)
 		}
 		if fMatchErr.Allow(bicycle.Action{Kind: bicycle.ActionCopyFile, Dest: filepath.Join(root, "app.log")}) {
-			t.Fatalf("match error on %s must protect every existing file", goos)
+			t.Fatalf("match error on %s must protect the affected action", goos)
 		}
 	}
 }
