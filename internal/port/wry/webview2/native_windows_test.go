@@ -8,9 +8,11 @@ package webview2
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -189,7 +191,14 @@ var nativeParentProc = &WndProc{Fn: func(sys Sys, hwnd HWND, msg uint32, wparam,
 
 func newNativeScene(t *testing.T) *nativeScene {
 	guitest.Require(t)
-	runtime.LockOSThread() // for good: the thread ends with the test
+	runtime.LockOSThread()    // for good: the thread ends with the test
+	if !nativeApartments[t] { // a test can have several scenes
+		nativeApartments[t] = true
+		t.Cleanup(func() { // the last one of the test
+			delete(nativeApartments, t)
+			closeApartment(t)
+		})
+	}
 	watchdog := time.AfterFunc(90*time.Second, func() { panic(t.Name() + ": WebView2 does not answer") })
 	t.Cleanup(func() { watchdog.Stop() })
 	s := &nativeScene{t: t, attributes: wry.DefaultWebViewAttributes(), platform: wry.DefaultPlatformSpecificWebViewAttributes()}
@@ -198,6 +207,35 @@ func newNativeScene(t *testing.T) *nativeScene {
 	s.attributes.Context = wry.NewWebContext(ptr(nativeDataDirectory))
 	s.parent = s.addWindow(640, 480)
 	return s
+}
+
+var (
+	nativeApartments = map[*testing.T]bool{}
+
+	procOleInitialize      = win32.Ole32DLL.NewProc("OleInitialize")
+	procOleUninitialize    = win32.Ole32DLL.NewProc("OleUninitialize")
+	procCoGetApartmentType = win32.Ole32DLL.NewProc("CoGetApartmentType")
+
+	procGetClassNameW            = win32.User32DLL.NewProc("GetClassNameW")
+	procGetWindowThreadProcessId = win32.User32DLL.NewProc("GetWindowThreadProcessId")
+	procGetAncestor              = win32.User32DLL.NewProc("GetAncestor")
+)
+
+// closeApartment does what doc.go asks of the owner of a thread that ends.
+func closeApartment(t *testing.T) {
+	t.Helper()
+	for range 10 { // more than any test has OleInitialize; it does nothing without one
+		_, _, _ = procOleUninitialize.Call()
+	}
+	for range 100 {
+		var kind, qualifier int32
+		r, _, _ := procCoGetApartmentType.Call(uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&qualifier)))
+		if int32(r) < 0 || kind == 1 { // none, or only the multithreaded one of other threads
+			return
+		}
+		win32.CoUninitialize()
+	}
+	t.Error("the apartment of the thread stays open")
 }
 
 // nativeDataDirectory is shared by the tests: the browser still has files in it open for
@@ -278,14 +316,31 @@ func (s *nativeScene) size(w InnerWebView) wry.Size {
 // of their fake systems behind.
 func (s *nativeScene) checkTables() {
 	s.t.Helper()
-	_ = s.sys.DestroyWindow(s.parent)
+	err := s.sys.DestroyWindow(s.parent) // an error if the test has destroyed it
+	if win32.IsValidWindow(uintptr(s.parent)) {
+		s.t.Errorf("the parent %s is left: %v", describeWindow(s.parent), err)
+	}
 	equal(s.t, "options left", len(optionsObjects), 0)
-	for key := range windowLives {
-		equal(s.t, "window left", key.sys == Sys(s.sys), false)
+	for key, life := range windowLives {
+		if key.sys == Sys(s.sys) {
+			s.t.Errorf("window left: %s, gone %v, parent %s, DestroyWindow of it: %v", describeWindow(key.hwnd), life.gone, describeWindow(s.parent), err)
+		}
 	}
 	for _, entry := range subclassEntries {
 		equal(s.t, "box left", entry.parent.sys == Sys(s.sys), false)
 	}
+}
+
+// describeWindow says what a number stands for now: the class, the thread and the parent.
+func describeWindow(hwnd HWND) string {
+	if !win32.IsValidWindow(uintptr(hwnd)) {
+		return fmt.Sprintf("%#x (no window)", hwnd)
+	}
+	var class [64]uint16
+	_, _, _ = procGetClassNameW.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&class[0])), uintptr(len(class)))
+	thread, _, _ := procGetWindowThreadProcessId.Call(uintptr(hwnd), 0)
+	parent, _, _ := procGetAncestor.Call(uintptr(hwnd), 1)
+	return fmt.Sprintf("%#x (%s, thread %d, this is %d, below %#x)", hwnd, syscall.UTF16ToString(class[:]), thread, NativeSys{}.GetCurrentThreadId(), parent)
 }
 
 type nativeWindow HWND
@@ -303,12 +358,16 @@ func (h nativeHandlers) AttachHandlers(_ HWND, webview WebView2, _ *wry.WebViewA
 	}
 	return nil
 }
-func (nativeHandlers) AttachIPCHandler(WebView2, func(wry.Request[string])) error { return nil }
+func (nativeHandlers) AttachIPCHandler(WebView2, func(wry.Request[string]), func() bool) error {
+	return nil
+}
 func (nativeHandlers) AttachCustomProtocolHandler(WebView2, Environment, HWND, string, string, *wry.WebViewAttributes) error {
 	return nil
 }
-func (nativeHandlers) AddScriptToExecuteOnDocumentCreated(WebView2, string) error { return nil }
-func (nativeHandlers) AttachClipboardPermission(WebView2) error                   { return nil }
+func (nativeHandlers) AddScriptToExecuteOnDocumentCreated(WebView2, string, func() bool) error {
+	return nil
+}
+func (nativeHandlers) AttachClipboardPermission(WebView2) error { return nil }
 func (nativeHandlers) AttachPermissionHandler(WebView2, func(wry.PermissionKind) wry.PermissionResponse) error {
 	return nil
 }
@@ -912,7 +971,12 @@ func TestNativeParentOfAnotherThread(t *testing.T) {
 	// Windows lets this thread destroy the container, when it gets to its messages.
 	t.Logf("container gone at once: %v", w.container.gone)
 	equal(t, "FocusParent", w.FocusParent(), ErrWebViewClosed)
-	s.pump(100 * time.Millisecond)
+	// A container that is still there at the end would fail every later test.
+	for range 500 {
+		if s.pump(10 * time.Millisecond); w.container.gone {
+			break
+		}
+	}
 	equal(t, "container gone", w.container.gone, true)
 	equal(t, "FocusParent", w.FocusParent(), ErrWebViewClosed)
 	_ = w.Close()

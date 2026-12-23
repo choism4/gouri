@@ -27,6 +27,7 @@
      "src/process.rs",
      "src/protocol/",
      "src/resources/",
+     "src/scope/fs.rs",
      "src/state.rs",
      "src/tray/",
      "src/vibrancy/",
@@ -53,8 +54,10 @@
      "src/mobile/android/mod.rs",
      "src/mobile/android/run.rs",
      "src/mobile/ios/build.rs",
+     "src/mobile/ios/dev.rs",
      "src/mobile/ios/mod.rs",
      "src/mobile/ios/project.rs",
+     "src/mobile/ios/run.rs",
      "src/mobile/ios/xcode_script.rs",
      "src/mobile/mod.rs"
    ],
