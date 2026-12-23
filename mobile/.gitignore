@@ -6,3 +6,4 @@ gen/
 Cargo.lock
 dist/
 node_modules/
+.kotlin/

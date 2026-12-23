@@ -1,6 +1,7 @@
 // Adapted from tauri-cli 2.12.6 templates/mobile/android/app/build.gradle.kts
 plugins { id("com.android.application") version "8.10.1"; id("org.jetbrains.kotlin.android") version "2.1.21" }
 android {
+    buildFeatures { buildConfig = true }
     sourceSets["main"].java.srcDir("build/generated/wry")
     namespace = "org.example.probe"
     compileSdk = 35

@@ -6,6 +6,7 @@ package main
 #include <stdint.h>
 #include <unistd.h>
 int registerWeb(int);
+static int sameReceiver(JNIEnv *e,uintptr_t a,uintptr_t b){return (*e)->IsSameObject(e,(jobject)a,(jobject)b);}
 */
 import "C"
 
@@ -61,21 +62,24 @@ func (h *uiHost) Wake() error {
 
 //export WebReady
 func WebReady() C.int {
-	return protect(func() error {
+	status := protect(func() error {
 		var buf [1]byte
-		_, err := ui.reader.Read(buf[:])
-		if err == nil {
-			err = views.Recv()
+		if _, err := ui.reader.Read(buf[:]); err != nil {
+			return err
 		}
-		if err != nil {
-			// Returning zero from the NDK callback unregisters the descriptor.
+		return views.Recv()
+	})
+	if status != 0 {
+		// Returning zero from the NDK callback unregisters the descriptor.
+		// Also unwind after a panic recovered at the Go callback boundary.
+		protect(func() error {
 			cleanup := ui.WithEnv(func(e w.Env) error { views.Shutdown(e); return nil })
 			ui.mu.Lock()
 			defer ui.mu.Unlock()
-			return errors.Join(err, cleanup, ui.reader.Close(), ui.writer.Close())
-		}
-		return nil
-	})
+			return errors.Join(cleanup, ui.reader.Close(), ui.writer.Close())
+		})
+	}
+	return status
 }
 
 //export WebDestroy
@@ -91,7 +95,10 @@ func WebDestroy(raw *C.JNIEnv, activity, id C.uintptr_t) C.int {
 			if err != nil {
 				return err
 			}
-			if err = views.Destroy(w.ActivityID(key.Int), e.stringValue(a.Ref(id)), changing.Int != 0); err != nil {
+			if err = views.DestroyMatched(w.ActivityID(key.Int), e.stringValue(a.Ref(id)), changing.Int != 0, func(global w.Ref) bool { return C.sameReceiver(raw, C.uintptr_t(global), activity) != 0 }); err != nil {
+				if errors.Is(err, w.ErrGone) {
+					return nil
+				}
 				return err
 			}
 			if changing.Int == 0 {

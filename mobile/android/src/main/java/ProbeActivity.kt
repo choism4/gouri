@@ -5,6 +5,9 @@ import android.os.Bundle
 import android.util.Log
 import android.webkit.WebView
 
+// The K1 fixture shares the APK with the standalone tao probes.
+internal typealias BuildConfig = org.example.probe.BuildConfig
+
 class ProbeActivity : WryActivity() {
     private external fun buildView()
     private var replaced = false

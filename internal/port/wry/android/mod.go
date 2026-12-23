@@ -28,9 +28,15 @@ var _ wry.WebViewExtAndroid = (*InnerWebView)(nil)
 // Destroy is the UI notification, queued behind earlier operations. Capture
 // the proxy, since the activity ID alone may be reused before delivery.
 func (p *MainPipe) Destroy(id ActivityID, webID string, changing bool) error {
+	return p.DestroyMatched(id, webID, changing, nil)
+}
+
+// DestroyMatched checks the actual receiver before queuing removal. The
+// predicate must be JNI IsSameObject only, since it runs under the mutex.
+func (p *MainPipe) DestroyMatched(id ActivityID, webID string, changing bool, same func(Ref) bool) error {
 	p.mu.Lock()
 	owner := p.proxies[id]
-	if owner == nil || (webID != "" && owner.view != nil && owner.view.id != webID) {
+	if owner == nil || (same != nil && !same(owner.activity)) || (webID != "" && owner.view != nil && owner.view.id != webID) {
 		p.mu.Unlock()
 		return ErrGone
 	}
@@ -193,7 +199,10 @@ func (v *InnerWebView) Request(req wry.Request[[]byte], documentStart bool, inje
 			v.pipe.mu.Lock()
 			defer v.pipe.mu.Unlock()
 			r := v.pipe.proxies[v.activity]
-			return resp, r == owner && !r.retiring && r.view == v && r.instance == instance
+			if r == owner && !r.retiring && r.view == v && r.instance == instance {
+				return resp, true
+			}
+			return wry.Response[[]byte]{}, false
 		case <-time.After(3 * v.pipe.timeout):
 		case <-v.pipe.done:
 		}

@@ -243,7 +243,7 @@ func TestRotationWorkerAndShutdown(t *testing.T) {
 	go func() {
 		done <- v.Handle().(JniHandle).Exec(func(ctx Context) {
 			if ctx.Activity != 201 || ctx.WebView != f.globals[p.proxies[1].webview] {
-				t.Fatal("wrong instance", ctx)
+				t.Error("wrong instance", ctx)
 			}
 			f.mark("worker")
 		})
@@ -434,7 +434,7 @@ func TestWorkerInRotationGap(t *testing.T) {
 	must(t, p.Recv())
 	worker := make(chan error, 1)
 	go func() {
-		worker <- v.Handle().(JniHandle).Exec(func(Context) { t.Fatal("paired a replaced activity with the old view") })
+		worker <- v.Handle().(JniHandle).Exec(func(Context) { t.Error("paired a replaced activity with the old view") })
 	}()
 	must(t, <-worker)
 	must(t, p.AndroidSetup(f, 201))
@@ -462,4 +462,16 @@ func TestDuplicateIDAndShutdown(t *testing.T) {
 	if !errors.Is(<-done, ErrGone) || len(p.queue) != 0 {
 		t.Fatal("shutdown retained pending work")
 	}
+}
+
+func TestOldReceiverCannotDestroyRotatedProxy(t *testing.T) {
+	f, p := newFake(t)
+	v := f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+	must(t, p.AndroidSetup(f, 201))
+	must(t, p.Recv())
+	err := p.DestroyMatched(1, v.ID(), false, func(global Ref) bool { return f.globals[global] == 101 })
+	if !errors.Is(err, ErrGone) || len(f.globals) != 3 {
+		t.Fatal(err, f.globals)
+	}
+	f.empty(t, p, 1)
 }
