@@ -147,6 +147,14 @@ func TestReview162BlockersAndEdgeCases(t *testing.T) {
 	if !gi2.Matched("gen/a.txt", false).IsIgnore() {
 		t.Fatalf("gen/** must match gen/a.txt")
 	}
+	if got := gi2.globs[0].Actual(); got != "gen/**/*" {
+		t.Fatalf("gen/** must expand Actual() to gen/**/*, got %q", got)
+	}
+	// Rust Path::parent("foo") returns Some(""), so "**/\n" ignores bare filenames via parent.
+	giParent := giFromStr(t, "/proj", "**/\n")
+	if !giParent.MatchedPathOrAnyParents("foo", false).IsIgnore() {
+		t.Fatalf("**/ must ignore bare filename via empty parent (matching Rust Path::parent)")
+	}
 
 	gi3 := giFromStr(t, "/proj", "foo/**/bar\n")
 	if gi3.Matched("foo bar", false).IsIgnore() {
