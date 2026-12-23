@@ -403,7 +403,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 }
 
 func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
-	if runtime.GOOS == "ios" && m.context.IOSWebviewCreated == nil && m.context.IOS == nil && nativeIOS == nil {
+	if runtime.GOOS == "ios" && m.context.IOSWebviewCreated == nil && m.context.IOS == nil && defaultIOSBridge() == nil {
 		return nil, MissingSliceError{"iOS on_webview_created"}
 	}
 	v, e := newWebview(w, d, https)

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	jni "github.com/choism4/gouri/internal/port/wry/android"
@@ -73,16 +74,26 @@ func (p *pendingPluginCalls) take(id int32) pluginReply {
 	return f
 }
 func rejectMobile(f pluginReply, err error) { data, _ := json.Marshal(err.Error()); f(false, data) }
+
+// Both platforms cross a serde_json::Value boundary before handing a
+// response to application code. Resolve duplicate keys first and reject
+// malformed Unicode instead of substituting replacement characters.
+func mobileJSON(data []byte) (json.RawMessage, error) {
+	tree, err := serdejson.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	text, err := serdejson.Marshal(serdejson.Generic(tree))
+	return json.RawMessage(text), err
+}
 func (p *pendingPluginCalls) answer(id int32, ok bool, data string) {
 	f := p.take(id)
 	if f == nil {
 		return
 	}
-	raw := json.RawMessage(data)
+	raw, err := mobileJSON([]byte(data))
 	// A malformed Android answer panics in Rust. Never unwind across JNI.
-	if !json.Valid(raw) {
-		var v any
-		err := json.Unmarshal(raw, &v)
+	if err != nil {
 		rejectMobile(f, fmt.Errorf("%v, data: %s", err, data))
 		return
 	}
@@ -117,10 +128,11 @@ func sendChannelData(lookup func(uint32) ipc.Channel, id uint64, data string) er
 		return nil
 	}
 	defer ch.Close()
-	if !json.Valid([]byte(data)) {
-		return errors.New("invalid plugin channel JSON")
+	raw, err := mobileJSON([]byte(data))
+	if err != nil {
+		return err
 	}
-	return ch.SendValue(json.RawMessage(data))
+	return ch.SendValue(raw)
 }
 
 // The native runtime supplies the local JNI frame. Only string creation,
@@ -209,9 +221,8 @@ func (p *PluginAPI[C]) mobileConfig() (string, error) {
 	if len(p.raw) == 0 {
 		return "null", nil
 	}
-	var b bytes.Buffer
-	err := json.Compact(&b, p.raw)
-	return b.String(), err
+	raw, err := mobileJSON(p.raw)
+	return string(raw), err
 }
 func (p *PluginAPI[C]) RegisterAndroidPlugin(identifier, class string) (PluginHandle, error) {
 	if p.handle == nil || p.handle.handle == nil {
@@ -292,7 +303,7 @@ func (p PluginHandle) runCommand(os, cmd string, data json.RawMessage, f pluginR
 			return MissingSliceError{"iOS run_plugin_command"}
 		}
 		id := mobileCalls.reserve(f)
-		if err := b.RunPluginCommand(id, p.name, cmd, string(data), iosPluginResponse, SendChannelData); err != nil && mobileCalls.take(id) != nil {
+		if err := b.RunPluginCommand(id, p.name, cmd, string(data), HandleIOSPluginResponse, SendChannelData); err != nil && mobileCalls.take(id) != nil {
 			return err
 		}
 	default:
@@ -312,7 +323,7 @@ func decodePluginResponse(ok bool, data json.RawMessage, dst any) error {
 	if dst == nil {
 		dst = new(any)
 	}
-	if err := json.Unmarshal(data, dst); err != nil {
+	if err := ipc.NewInvokeResponseBodyJSON(string(data)).DeserializeInto(dst); err != nil {
 		return fmt.Errorf("failed to deserialize response: %w", err)
 	}
 	if !ok {
@@ -345,7 +356,11 @@ func (p PluginHandle) RunMobilePluginAsync(command string, payload any) <-chan M
 func (p PluginHandle) mobileRequest(os, command string, payload any) <-chan MobilePluginResponse {
 	done := make(chan MobilePluginResponse, 1)
 	finish := func(r MobilePluginResponse) { done <- r; close(done) }
-	data, err := json.Marshal(payload)
+	encoded, err := serdejson.Marshal(payload)
+	var data json.RawMessage
+	if err == nil {
+		data, err = mobileJSON([]byte(encoded))
+	}
 	if err != nil {
 		finish(MobilePluginResponse{err: fmt.Errorf("failed to serialize payload: %w", err)})
 		return done

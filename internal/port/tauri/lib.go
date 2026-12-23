@@ -363,8 +363,8 @@ func managerSceneIdentifier(m Manager) (string, bool, error) {
 type IOSPluginBinding func() uintptr
 
 func LogStdout() error {
-	if nativeIOS == nil {
+	if defaultIOSBridge() == nil {
 		return MissingSliceError{"iOS log_stdout"}
 	}
-	return nativeIOS.LogStdout()
+	return defaultIOSBridge().LogStdout()
 }

@@ -2,7 +2,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 12	android	impl	<PathResolver as Clone>	79b26f7ddbb9	translated	unit		internal/port/tauri/path/android.go#PathResolver.Clone	Internal bridge. Native scheduling still needs device verification.
 13	android	method	<PathResolver as Clone>::clone	868076b38566	translated	unit		internal/port/tauri/path/android.go#PathResolver.Clone	Internal bridge. Native scheduling still needs device verification.
 44	android	method	PathResolver::file_name	eca854bc0a38	translated	unit		internal/port/tauri/path/android.go#PathResolver.androidFileName	Internal bridge. Native scheduling still needs device verification.
-64	android	method	PathResolver::app_handle	a9591344a5eb	translated	read		internal/port/tauri/lib.go#managerRef.Path	The app supplies its plugin handle and directory override to the leaf resolver to avoid an import cycle.
+64	android	method	PathResolver::app_handle	a9591344a5eb	translated	read		internal/port/tauri/lib.go#managerRef.Path	The resolver holds the plugin handle. To avoid a package cycle the application reads the handle and supplies the directory overrides through managerRef.Path.
 68	android	method	PathResolver::call_resolve	1a247bcaafc5	translated	unit		internal/port/tauri/path/android.go#PathResolver.callResolve	Internal bridge. Native scheduling still needs device verification.
 77	android	method	PathResolver::audio_dir	d5ded23b8241	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.AudioDir	Internal bridge. Native scheduling still needs device verification.
 82	android	method	PathResolver::cache_dir	c9ae04b94419	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.CacheDir	Internal bridge. Native scheduling still needs device verification.

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauri/path"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
@@ -492,4 +494,260 @@ func TestMobilePlatformHandles(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.queued(mobileIOSView{})
+}
+
+func TestMobileValueBoundary(t *testing.T) {
+	for _, bad := range []string{`"\ud800"`, `1e400`, `{"v":}`} {
+		if _, err := mobileJSON([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	raw, err := mobileJSON([]byte(`{"z":4,"a":"<&>","z":5}`))
+	if err != nil || string(raw) != `{"a":"<&>","z":5}` {
+		t.Fatal(string(raw), err)
+	}
+	if err := decodePluginResponse(false, json.RawMessage(`{"Code":"wrong","message":"ok"}`), nil); err == nil || err.Error() != "ok" {
+		t.Fatal(err)
+	}
+	var result int
+	if err := decodePluginResponse(true, json.RawMessage("null"), &result); err == nil {
+		t.Fatal("null as an integer")
+	}
+}
+
+// Pin the simulated UI worker and reuse the same local reference numbers
+// in every frame. A native call after PopLocalFrame is a test failure.
+type frameRuntime struct {
+	rt.RuntimeHandle
+	queue             chan func()
+	active            bool
+	locals            int
+	created, released int
+	owner             string
+	fail              string
+	view              pluginRef
+	calls             []string
+	id                int32
+}
+
+func (f *frameRuntime) check() {
+	if !f.active {
+		panic("JNI outside local frame")
+	}
+	if runtime.GOOS == "linux" {
+		id, err := os.Readlink("/proc/thread-self")
+		if err != nil || id != f.owner {
+			panic("JNI on wrong thread")
+		}
+	}
+}
+func (f *frameRuntime) alloc() pluginRef {
+	f.check()
+	f.locals++
+	f.created++
+	return pluginRef(f.locals)
+}
+func (f *frameRuntime) RunOnAndroidContext(fn func(any, any, any)) {
+	done := make(chan struct{})
+	f.queue <- func() {
+		defer close(done)
+		f.active = true
+		defer func() { f.released += f.locals; f.locals = 0; f.active = false }()
+		activity := f.alloc()
+		var v any
+		if f.view != 0 {
+			v = f.alloc()
+		}
+		fn(f, activity, v)
+	}
+	<-done
+}
+func (f *frameRuntime) FindClass(env, activity any, name string) (any, error) {
+	f.check()
+	if env != f || activity != pluginRef(1) || name != "app/tauri/PathPlugin" {
+		panic("wrong class lookup")
+	}
+	return f.alloc(), nil
+}
+func (f *frameRuntime) String(s string) (pluginRef, error) {
+	f.calls = append(f.calls, s)
+	return f.alloc(), nil
+}
+func (f *frameRuntime) New(c pluginRef, s string, args ...pluginRef) (pluginRef, error) {
+	if c != 2 || args[0] != 1 || s != "(Landroid/app/Activity;)V" {
+		panic("bad PathPlugin constructor")
+	}
+	return f.alloc(), nil
+}
+func (f *frameRuntime) Call(r pluginRef, name, sig string, args ...pluginArg) (pluginValue, error) {
+	f.check()
+	f.calls = append(f.calls, name)
+	if name == f.fail {
+		return pluginValue{}, errors.New("Java exception")
+	}
+	switch name {
+	case "getPluginManager":
+		return pluginValue{Object: f.alloc()}, nil
+	case "load":
+		if r != 4 || !reflect.DeepEqual(args, []pluginArg{{}, {Object: 5}, {Object: 3}, {Object: 6}}) {
+			panic("load before webview")
+		}
+	case "runCommand":
+		f.id = args[0].Int
+	default:
+		panic(name)
+	}
+	return pluginValue{}, nil
+}
+
+func TestMobilePathRegistrationAndRotation(t *testing.T) {
+	guitest.Headless(t, "Pinned fake JNI worker and local reference counter")
+	f := &frameRuntime{queue: make(chan func())}
+	quit := make(chan struct{})
+	go func() {
+		defer close(quit)
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		if runtime.GOOS == "linux" {
+			f.owner, _ = os.Readlink("/proc/thread-self")
+		}
+		for fn := range f.queue {
+			fn()
+		}
+	}()
+	defer func() { close(f.queue); <-quit }()
+	h := mobileAPI(nil, nil).handle
+	h.handle = f
+	h.core.state = NewStateManager()
+	p := mobilePathPlugin("android")
+	f.fail = "load"
+	if err := p.Initialize(h, nil); err == nil {
+		t.Fatal("failed registration succeeded")
+	}
+	if _, ok := TryState[*path.PathResolver](h); ok || f.locals != 0 || f.created != f.released {
+		t.Fatal("published failed resolver or leaked frame")
+	}
+	f.fail = ""
+	f.calls = nil
+	if err := p.Initialize(h, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(f.calls, ",") != "getPluginManager,path,null,load" || f.created != 12 || f.released != 12 {
+		t.Fatal(f.calls, f.created, f.released)
+	}
+	resolver, ok := TryState[*path.PathResolver](h)
+	if !ok || *resolver.Get() != h.Path() {
+		t.Fatal("missing resolver")
+	}
+	handle := h.Path().Android.(PluginHandle)
+	if handle.name != "path" || handle.App() != h {
+		t.Fatal("wrong path owner")
+	}
+	f.view = 2
+	old := handle.mobileRequest("android", "getDataDir", nil)
+	oldID := f.id
+	f.view = 3
+	next := handle.mobileRequest("android", "getDataDir", nil)
+	if oldID == f.id || f.active || f.locals != 0 || f.created != 24 || f.released != 24 {
+		t.Fatal(f.created, f.released)
+	}
+	denied := `{"code":"denied","message":"permission"}`
+	answer := `{"path":"dir"}`
+	HandleAndroidPluginResponse(f.id, &answer, nil)
+	HandleAndroidPluginResponse(oldID, nil, &denied)
+	var data struct {
+		Path string `json:"path"`
+	}
+	if err := (<-old).Decode(&data); err == nil || err.Error() != "[denied] - permission" {
+		t.Fatal(err)
+	}
+	if err := (<-next).Decode(&data); err != nil || data.Path != "dir" {
+		t.Fatal(data, err)
+	}
+}
+
+func TestMobileSwiftABI(t *testing.T) {
+	guitest.Headless(t, "Swift functions are Go fakes counting borrowed objects")
+	retained := map[string]int{}
+	calls := 0
+	b := SwiftBridge[string]{
+		String: func(s string) (string, error) { retained[s]++; return s, nil },
+		Release: func(s string) {
+			retained[s]--
+			if retained[s] == 0 {
+				delete(retained, s)
+			}
+		},
+		HasRegister: func() bool { return true },
+		Register: func(name string, ptr uintptr, config string, view uintptr) {
+			if name != "example" || ptr != 17 || view != 22 || config != `{"a":1}` || retained[name] != 1 || retained[config] != 1 {
+				t.Fatal(name, ptr, config, view, retained)
+			}
+			calls++
+		},
+		Created: func(view, controller uintptr) bool { return view == 22 && controller == 23 },
+		Run: func(id int32, name, cmd, data string) bool {
+			if len(retained) != 3 || name != "example" || cmd != "goNow" || data != `"<&>"` {
+				t.Fatal(retained, name, cmd, data)
+			}
+			HandleIOSPluginResponse(id, 1, "42")
+			HandleIOSPluginResponse(id, 0, "null")
+			return true
+		},
+		Scenes: func() bool { return true },
+		Log:    func() bool { return false },
+	}
+	p := mobileAPI(nil, b)
+	p.handle.core.webviews = map[string]*Webview{"x": {detached: rt.DetachedWebview{Dispatcher: mobileView{b: &fakeSwift{}}}}}
+	if _, err := p.RegisterIOSPlugin(func() uintptr { return 17 }); err != nil || len(retained) != 0 || calls != 1 {
+		t.Fatal(err, retained, calls)
+	}
+	if _, err := p.RegisterIOSPlugin(func() uintptr { return 0 }); err == nil || len(retained) != 0 {
+		t.Fatal("nil plugin or leaked strings", err, retained)
+	}
+	if err := b.OnWebviewCreated(uintptr(22), uintptr(23)); err != nil {
+		t.Fatal(err)
+	}
+	if b.OnWebviewCreated(uintptr(22), uintptr(0)) == nil || b.LogStdout() == nil || !b.SupportsMultipleScenes() {
+		t.Fatal("invalid Swift exports")
+	}
+	var dst int
+	if err := (<-p.mobileRequest("ios", "goNow", "<&>")).Decode(&dst); err != nil || dst != 42 || len(retained) != 0 {
+		t.Fatal(err, dst, retained)
+	}
+	b.Run = func(int32, string, string, string) bool { return false }
+	p.handle.core.context.IOS = b
+	if err := (<-p.mobileRequest("ios", "goNow", nil)).Decode(nil); err == nil || len(retained) != 0 {
+		t.Fatal("missing Swift export", err, retained)
+	}
+}
+
+func TestMobilePathDispatch(t *testing.T) {
+	guitest.Headless(t, "Fake path plugin and in-memory command resolver")
+	h := mobileAPI(nil, nil).handle
+	h.core.state = NewStateManager()
+	p := mobilePathPlugin("ios")
+	if err := p.Initialize(h, nil); err != nil {
+		t.Fatal(err)
+	}
+	if p.InitializationScript.Script != path.InitScript("ios") {
+		t.Fatal("wrong separators")
+	}
+	for _, c := range []struct{ cmd, input, want string }{
+		{"join", `{"paths":["abc"]}`, `"abc"`},
+		{"normalize", `{"path":"abc"}`, `"abc"`},
+		{"basename", `{"path":"a.txt","ext":".txt"}`, `"a"`},
+		{"extname", `{"path":"a.txt"}`, `"txt"`},
+		{"is_absolute", `{"path":"abc"}`, `false`},
+		{"dirname", `{"path":"abc/xyz"}`, `"abc"`},
+		{"resolve", `{"paths":[]}`, ""},
+		{"resolve_directory", `{"directory":12}`, ""},
+	} {
+		var got ipc.InvokeResponse
+		n := 0
+		r := ipc.NewInvokeResolver(nil, func(_ ipc.Webview, _ string, v ipc.InvokeResponse, _, _ ipc.CallbackFn) { got = v; n++ }, c.cmd, 1, 2)
+		if !p.ExtendAPI(ipc.Invoke{Message: ipc.NewInvokeMessage(nil, c.cmd, ipc.NewInvokeBodyJSON(json.RawMessage(c.input)), nil), Resolver: r}) || n != 1 || got.IsErr || got.Ok.JSON == "" || c.want != "" && got.Ok.JSON != c.want {
+			t.Errorf("%s: %+v", c.cmd, got)
+		}
+	}
 }

@@ -81,3 +81,11 @@ func TestAndroidFileName(t *testing.T) {
 		t.Fatal("no name")
 	}
 }
+
+func TestAndroidURIExtension(t *testing.T) {
+	p := &androidPaths{response: `{"name":"photo.png"}`}
+	r := &PathResolver{Android: p, Env: OSEnv{GOOS: "android"}}
+	if ext, err := Extname(r, "content://pictures/37"); err != nil || ext != "png" || p.command != "getFileNameFromUri" {
+		t.Fatal(ext, err, p)
+	}
+}
