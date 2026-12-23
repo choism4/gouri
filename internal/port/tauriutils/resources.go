@@ -404,42 +404,52 @@ func fixedGlobPrefix(pattern string) string {
 	return b.String()
 }
 
+type dirReader func(dir string) ([]os.DirEntry, error)
+
+func osReadDirUnsorted(dir string) ([]os.DirEntry, error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := f.ReadDir(-1)
+	closeErr := f.Close()
+	if err != nil {
+		return entries, err
+	}
+	if closeErr != nil {
+		return entries, closeErr
+	}
+	return entries, nil
+}
+
 // walkDirNoFollow mirrors walkdir::WalkDir::new(root) default follow_links(false):
 // the root itself may be a symlink to a directory (already verified via os.Stat),
 // child symlinks are NOT followed, paths are appended component-by-component
-// without cleaning (preserving e.g. "via/../select/keep"), and unreadable
-// subdirectories yield an error item after visible sibling files while traversal
-// continues.
+// without cleaning (preserving e.g. "via/../select/keep"), and directories are
+// walked depth-first in native directory order (os.Open + File.ReadDir without
+// sorting), closing each handle and descending in place when a directory entry
+// is encountered.
 func walkDirNoFollow(root string) []walkQueueItem {
+	return walkDirNoFollowWith(root, osReadDirUnsorted)
+}
+
+func walkDirNoFollowWith(root string, readDir dirReader) []walkQueueItem {
 	var out []walkQueueItem
 	var walk func(dir string)
 	walk = func(dir string) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			out = append(out, walkQueueItem{err: err})
-			return
-		}
-		sort.Slice(entries, func(i, j int) bool {
-			return entries[i].Name() < entries[j].Name()
-		})
-		var subdirs []string
+		entries, err := readDir(dir)
 		for _, e := range entries {
 			p := appendRawComponent(dir, e.Name())
+			out = append(out, walkQueueItem{path: p})
 			if e.Type()&os.ModeSymlink != 0 {
-				out = append(out, walkQueueItem{path: p})
 				continue
 			}
 			if e.IsDir() {
-				out = append(out, walkQueueItem{path: p})
-				subdirs = append(subdirs, p)
-			} else {
-				out = append(out, walkQueueItem{path: p})
+				walk(p)
 			}
 		}
-		// Descend after emitting sibling files so visible entries precede errors
-		// from unreadable subdirectories (matching upstream order).
-		for _, sd := range subdirs {
-			walk(sd)
+		if err != nil {
+			out = append(out, walkQueueItem{err: err})
 		}
 	}
 	walk(root)

@@ -1,169 +1,169 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 35	macos	method	Id::dummy	b1939fc07eca	not-applicable	read			Placeholder id for upstream unit tests of the public API.
-42	macos	fn	get_window_id	794d29cb5263	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
-62	macos	selector	TaoWindow::[setStyleMask:]	4fe4b1692d76	missing	read			tao re-applies the disabled zoom button after every mask change; in Gouri a non-maximizable window can get its zoom button back.
-72	macos	selector	TaoWindow::[canBecomeMainWindow]	446f5fe4ccb6	covered	read		pkg/runtime/darwin/window_native.go#ensureNSWindowClass@canBecomeMainWindow	
-77	macos	selector	TaoWindow::[canBecomeKeyWindow]	2ba5ad4a2bc5	covered	read		pkg/runtime/darwin/window_native.go#ensureNSWindowClass@canBecomeKeyWindow	
-82	macos	selector	TaoWindow::[sendEvent:]	c5a5f6ea0a25	missing	read			Dragging a window that is movable by its background; Gouri always sets setMovableByWindowBackground: to false.
-102	macos	method	Window::new	dfa159b40493	divergent	read		pkg/runtime/darwin/window_native.go#App.createWindowOnMain	See window_delegate create_window.
-115	macos	method	Window::id	850d1dd80d32	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
-116	macos	handler	Window::id::get_on_main	848c36383736	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
-119	macos	method	Window::set_title	9167ce657a3e	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-122	macos	handler	Window::set_title::get_on_main	640b24f7f4b6	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-125	macos	method	Window::title	a3bd91a92fe0	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-126	macos	handler	Window::title::get_on_main	9c37c53b7377	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-129	macos	method	Window::set_visible	d5ee9d4fa1e5	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-132	macos	handler	Window::set_visible::get_on_main	5161db11e0d7	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-135	macos	method	Window::set_focus	775493f58443	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-136	macos	handler	Window::set_focus::get_on_main	2f4cb31fc112	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-140	macos	method	Window::set_focusable	f862d49503f3	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-143	macos	handler	Window::set_focusable::get_on_main	02e0a3bfde08	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-147	macos	method	Window::is_focused	3dff3adef6ac	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-148	macos	handler	Window::is_focused::get_on_main	2a967c4694fa	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-151	macos	method	Window::request_redraw	7dc66e889f36	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-154	macos	handler	Window::request_redraw::get_on_main	5d8486397b41	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-157	macos	method	Window::outer_position	a53c43f2599e	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-160	macos	handler	Window::outer_position::get_on_main	a4f5972c1bdf	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-163	macos	method	Window::inner_position	34f3950e7a28	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-166	macos	handler	Window::inner_position::get_on_main	67b0d9c76282	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-169	macos	method	Window::set_outer_position	b337565c77bc	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-172	macos	handler	Window::set_outer_position::get_on_main	9a57d33c9640	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-176	macos	method	Window::inner_size	225e5706583d	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-177	macos	handler	Window::inner_size::get_on_main	f34e8d6d0775	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-181	macos	method	Window::outer_size	eaf26047fd6f	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-182	macos	handler	Window::outer_size::get_on_main	de60850be0ee	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-186	macos	method	Window::set_inner_size	b474d8612fa7	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-189	macos	handler	Window::set_inner_size::get_on_main	23889174a3c3	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-192	macos	method	Window::set_min_inner_size	82df49bb53a0	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-195	macos	handler	Window::set_min_inner_size::get_on_main	656ed6433a41	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-198	macos	method	Window::set_max_inner_size	48db023d2fc5	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-201	macos	handler	Window::set_max_inner_size::get_on_main	3d5bf87b9b04	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-204	macos	method	Window::set_inner_size_constraints	001814025eec	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-207	macos	handler	Window::set_inner_size_constraints::get_on_main	458bba1a2ddc	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-211	macos	method	Window::set_resizable	84995db86719	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-214	macos	handler	Window::set_resizable::get_on_main	21c7df54c8e4	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-218	macos	method	Window::set_minimizable	5fe383335eba	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-221	macos	handler	Window::set_minimizable::get_on_main	a2698f2fa7d9	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-225	macos	method	Window::set_maximizable	5fcf27b420d1	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-228	macos	handler	Window::set_maximizable::get_on_main	639d05367d33	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-232	macos	method	Window::set_closable	cda8ac6aa4b5	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-235	macos	handler	Window::set_closable::get_on_main	79ca072921f0	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-238	macos	method	Window::set_cursor_icon	a04eddd4315b	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-241	macos	handler	Window::set_cursor_icon::get_on_main	150ee8f419e2	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-245	macos	method	Window::set_cursor_grab	9a844f94298e	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-248	macos	handler	Window::set_cursor_grab::get_on_main	9ba5742fb66c	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-252	macos	method	Window::set_cursor_visible	1407b2f39914	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-255	macos	handler	Window::set_cursor_visible::get_on_main	9b8aaa3f24dc	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-259	macos	method	Window::cursor_position	907aff4d27c1	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-262	macos	handler	Window::cursor_position::get_on_main	05208d722ced	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-266	macos	method	Window::scale_factor	eb6442f4cf32	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-269	macos	handler	Window::scale_factor::get_on_main	4a25fd6c545b	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-273	macos	method	Window::set_cursor_position	7b4de9f896e4	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-276	macos	handler	Window::set_cursor_position::get_on_main	d54cff0817c4	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-280	macos	method	Window::set_background_color	113c4f163640	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-283	macos	handler	Window::set_background_color::get_on_main	cc5ae0bd358b	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-287	macos	method	Window::drag_window	0e4d3bc56d74	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-288	macos	handler	Window::drag_window::get_on_main	22021ee6f8ff	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-291	macos	method	Window::drag_resize_window	93b7355dec85	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-294	macos	handler	Window::drag_resize_window::get_on_main	df2c8a69da19	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-298	macos	method	Window::set_ignore_cursor_events	94bc6b167922	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-301	macos	handler	Window::set_ignore_cursor_events::get_on_main	de7ef43e7915	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-305	macos	method	Window::set_minimized	ca0254b6abf9	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-308	macos	handler	Window::set_minimized::get_on_main	ceff29f6b620	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-312	macos	method	Window::set_maximized	7f4116f5b00c	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-315	macos	handler	Window::set_maximized::get_on_main	0092884b5108	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-319	macos	method	Window::fullscreen	1a6c94ea8c60	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-320	macos	handler	Window::fullscreen::get_on_main	28e895e67a30	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-324	macos	method	Window::is_visible	9abe2f7bbf66	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-325	macos	handler	Window::is_visible::get_on_main	f79401626dcf	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-329	macos	method	Window::is_always_on_top	58af1b6c1f73	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-332	macos	handler	Window::is_always_on_top::get_on_main	167fa36749a6	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-336	macos	method	Window::is_maximized	e4c8190240c3	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-339	macos	handler	Window::is_maximized::get_on_main	90fef6895420	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-343	macos	method	Window::is_minimized	07a40e25a576	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-346	macos	handler	Window::is_minimized::get_on_main	febb4e485d90	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-350	macos	method	Window::is_resizable	ed1955098c35	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-353	macos	handler	Window::is_resizable::get_on_main	1e7cf125584f	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-357	macos	method	Window::is_minimizable	348bca03e334	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-360	macos	handler	Window::is_minimizable::get_on_main	c5055d77668a	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-364	macos	method	Window::is_maximizable	9ec6806875a6	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-367	macos	handler	Window::is_maximizable::get_on_main	047ee92a130e	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-371	macos	method	Window::is_closable	8583094e180b	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-372	macos	handler	Window::is_closable::get_on_main	5eb455415bb2	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-376	macos	method	Window::is_decorated	69d8703a14eb	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-379	macos	handler	Window::is_decorated::get_on_main	6ce33457651b	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-383	macos	method	Window::set_fullscreen	3da2d05f4faa	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-386	macos	handler	Window::set_fullscreen::get_on_main	3abbba2cbe55	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-390	macos	method	Window::set_decorations	ec785218a917	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-393	macos	handler	Window::set_decorations::get_on_main	8558bdd160f0	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-397	macos	method	Window::set_always_on_bottom	3bb13912fcde	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-400	macos	handler	Window::set_always_on_bottom::get_on_main	54f2dcb4e1a3	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-404	macos	method	Window::set_always_on_top	b7d918bf3b82	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-407	macos	handler	Window::set_always_on_top::get_on_main	afa65d34ef32	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-411	macos	method	Window::set_window_icon	281610ac6894	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-414	macos	handler	Window::set_window_icon::get_on_main	740a0618fa93	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-418	macos	method	Window::set_ime_position	4cf127868cb4	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-421	macos	handler	Window::set_ime_position::get_on_main	d060b98c48f4	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-425	macos	method	Window::request_user_attention	c9cac4f6cf09	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-428	macos	handler	Window::request_user_attention::get_on_main	5a0e7ea3ebeb	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-432	macos	method	Window::current_monitor	a77caafc896a	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-435	macos	handler	Window::current_monitor::get_on_main	e0e167b31e52	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-439	macos	method	Window::monitor_from_point	05bfa8470af2	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-442	macos	handler	Window::monitor_from_point::get_on_main	9edeb69eeb10	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-446	macos	method	Window::available_monitors	bc5508baeacf	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-449	macos	handler	Window::available_monitors::get_on_main	550e5bfacd6e	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-453	macos	method	Window::primary_monitor	ff6850be6e11	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-456	macos	handler	Window::primary_monitor::get_on_main	e92d07e5b638	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+42	macos	fn	get_window_id	794d29cb5263	translated	unit		internal/port/tao/platform_impl/macos/window.go#getWindowId	The runtime does not use it yet. The code in use: tao identifies a window by its NSWindow pointer; Gouri by its label.
+62	macos	selector	TaoWindow::[setStyleMask:]	4fe4b1692d76	translated	unit		internal/port/tao/platform_impl/macos/window.go#windowSetStyleMask	The runtime does not use it yet.
+72	macos	selector	TaoWindow::[canBecomeMainWindow]	446f5fe4ccb6	translated	unit		internal/port/tao/platform_impl/macos/window.go#windowCanBecomeMain	The runtime does not use it yet.
+77	macos	selector	TaoWindow::[canBecomeKeyWindow]	2ba5ad4a2bc5	translated	unit		internal/port/tao/platform_impl/macos/window.go#windowCanBecomeKey	The runtime does not use it yet.
+82	macos	selector	TaoWindow::[sendEvent:]	c5a5f6ea0a25	translated	unit		internal/port/tao/platform_impl/macos/window.go#windowSendEvent	The runtime does not use it yet.
+102	macos	method	Window::new	dfa159b40493	translated	unit		internal/port/tao/platform_impl/macos/window.go#NewWindow	The runtime does not use it yet. The code in use: See window_delegate create_window.
+115	macos	method	Window::id	850d1dd80d32	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Id	The runtime does not use it yet. The code in use: tao identifies a window by its NSWindow pointer; Gouri by its label.
+116	macos	handler	Window::id::get_on_main	848c36383736	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Id	The runtime does not use it yet. The code in use: tao identifies a window by its NSWindow pointer; Gouri by its label.
+119	macos	method	Window::set_title	9167ce657a3e	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTitle	The runtime does not use it yet.
+122	macos	handler	Window::set_title::get_on_main	640b24f7f4b6	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTitle	The runtime does not use it yet.
+125	macos	method	Window::title	a3bd91a92fe0	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Title	The runtime does not use it yet.
+126	macos	handler	Window::title::get_on_main	9c37c53b7377	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Title	The runtime does not use it yet.
+129	macos	method	Window::set_visible	d5ee9d4fa1e5	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetVisible	The runtime does not use it yet.
+132	macos	handler	Window::set_visible::get_on_main	5161db11e0d7	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetVisible	The runtime does not use it yet.
+135	macos	method	Window::set_focus	775493f58443	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetFocus	The runtime does not use it yet.
+136	macos	handler	Window::set_focus::get_on_main	2f4cb31fc112	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetFocus	The runtime does not use it yet.
+140	macos	method	Window::set_focusable	f862d49503f3	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetFocusable	The runtime does not use it yet.
+143	macos	handler	Window::set_focusable::get_on_main	02e0a3bfde08	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetFocusable	The runtime does not use it yet.
+147	macos	method	Window::is_focused	3dff3adef6ac	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsFocused	The runtime does not use it yet.
+148	macos	handler	Window::is_focused::get_on_main	2a967c4694fa	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsFocused	The runtime does not use it yet.
+151	macos	method	Window::request_redraw	7dc66e889f36	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.RequestRedraw	The runtime does not use it yet.
+154	macos	handler	Window::request_redraw::get_on_main	5d8486397b41	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.RequestRedraw	The runtime does not use it yet.
+157	macos	method	Window::outer_position	a53c43f2599e	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.OuterPosition	The runtime does not use it yet.
+160	macos	handler	Window::outer_position::get_on_main	a4f5972c1bdf	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.OuterPosition	The runtime does not use it yet.
+163	macos	method	Window::inner_position	34f3950e7a28	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.InnerPosition	The runtime does not use it yet.
+166	macos	handler	Window::inner_position::get_on_main	67b0d9c76282	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.InnerPosition	The runtime does not use it yet.
+169	macos	method	Window::set_outer_position	b337565c77bc	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetOuterPosition	The runtime does not use it yet.
+172	macos	handler	Window::set_outer_position::get_on_main	9a57d33c9640	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetOuterPosition	The runtime does not use it yet.
+176	macos	method	Window::inner_size	225e5706583d	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.InnerSize	The runtime does not use it yet.
+177	macos	handler	Window::inner_size::get_on_main	f34e8d6d0775	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.InnerSize	The runtime does not use it yet.
+181	macos	method	Window::outer_size	eaf26047fd6f	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.OuterSize	The runtime does not use it yet.
+182	macos	handler	Window::outer_size::get_on_main	de60850be0ee	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.OuterSize	The runtime does not use it yet.
+186	macos	method	Window::set_inner_size	b474d8612fa7	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetInnerSize	The runtime does not use it yet.
+189	macos	handler	Window::set_inner_size::get_on_main	23889174a3c3	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetInnerSize	The runtime does not use it yet.
+192	macos	method	Window::set_min_inner_size	82df49bb53a0	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMinInnerSize	The runtime does not use it yet.
+195	macos	handler	Window::set_min_inner_size::get_on_main	656ed6433a41	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMinInnerSize	The runtime does not use it yet.
+198	macos	method	Window::set_max_inner_size	48db023d2fc5	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMaxInnerSize	The runtime does not use it yet.
+201	macos	handler	Window::set_max_inner_size::get_on_main	3d5bf87b9b04	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMaxInnerSize	The runtime does not use it yet.
+204	macos	method	Window::set_inner_size_constraints	001814025eec	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetInnerSizeConstraints	The runtime does not use it yet.
+207	macos	handler	Window::set_inner_size_constraints::get_on_main	458bba1a2ddc	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetInnerSizeConstraints	The runtime does not use it yet.
+211	macos	method	Window::set_resizable	84995db86719	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetResizable	The runtime does not use it yet.
+214	macos	handler	Window::set_resizable::get_on_main	21c7df54c8e4	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetResizable	The runtime does not use it yet.
+218	macos	method	Window::set_minimizable	5fe383335eba	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMinimizable	The runtime does not use it yet.
+221	macos	handler	Window::set_minimizable::get_on_main	a2698f2fa7d9	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMinimizable	The runtime does not use it yet.
+225	macos	method	Window::set_maximizable	5fcf27b420d1	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMaximizable	The runtime does not use it yet.
+228	macos	handler	Window::set_maximizable::get_on_main	639d05367d33	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMaximizable	The runtime does not use it yet.
+232	macos	method	Window::set_closable	cda8ac6aa4b5	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetClosable	The runtime does not use it yet.
+235	macos	handler	Window::set_closable::get_on_main	79ca072921f0	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetClosable	The runtime does not use it yet.
+238	macos	method	Window::set_cursor_icon	a04eddd4315b	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetCursorIcon	The runtime does not use it yet.
+241	macos	handler	Window::set_cursor_icon::get_on_main	150ee8f419e2	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetCursorIcon	The runtime does not use it yet.
+245	macos	method	Window::set_cursor_grab	9a844f94298e	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetCursorGrab	The runtime does not use it yet.
+248	macos	handler	Window::set_cursor_grab::get_on_main	9ba5742fb66c	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetCursorGrab	The runtime does not use it yet.
+252	macos	method	Window::set_cursor_visible	1407b2f39914	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetCursorVisible	The runtime does not use it yet.
+255	macos	handler	Window::set_cursor_visible::get_on_main	9b8aaa3f24dc	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetCursorVisible	The runtime does not use it yet.
+259	macos	method	Window::cursor_position	907aff4d27c1	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.CursorPosition	The runtime does not use it yet.
+262	macos	handler	Window::cursor_position::get_on_main	05208d722ced	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.CursorPosition	The runtime does not use it yet.
+266	macos	method	Window::scale_factor	eb6442f4cf32	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.ScaleFactor	The runtime does not use it yet.
+269	macos	handler	Window::scale_factor::get_on_main	4a25fd6c545b	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.ScaleFactor	The runtime does not use it yet.
+273	macos	method	Window::set_cursor_position	7b4de9f896e4	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetCursorPosition	The runtime does not use it yet.
+276	macos	handler	Window::set_cursor_position::get_on_main	d54cff0817c4	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetCursorPosition	The runtime does not use it yet.
+280	macos	method	Window::set_background_color	113c4f163640	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetBackgroundColor	The runtime does not use it yet.
+283	macos	handler	Window::set_background_color::get_on_main	cc5ae0bd358b	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetBackgroundColor	The runtime does not use it yet.
+287	macos	method	Window::drag_window	0e4d3bc56d74	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.DragWindow	The runtime does not use it yet.
+288	macos	handler	Window::drag_window::get_on_main	22021ee6f8ff	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.DragWindow	The runtime does not use it yet.
+291	macos	method	Window::drag_resize_window	93b7355dec85	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.DragResizeWindow	The runtime does not use it yet.
+294	macos	handler	Window::drag_resize_window::get_on_main	df2c8a69da19	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.DragResizeWindow	The runtime does not use it yet.
+298	macos	method	Window::set_ignore_cursor_events	94bc6b167922	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetIgnoreCursorEvents	The runtime does not use it yet.
+301	macos	handler	Window::set_ignore_cursor_events::get_on_main	de7ef43e7915	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetIgnoreCursorEvents	The runtime does not use it yet.
+305	macos	method	Window::set_minimized	ca0254b6abf9	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMinimized	The runtime does not use it yet.
+308	macos	handler	Window::set_minimized::get_on_main	ceff29f6b620	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMinimized	The runtime does not use it yet.
+312	macos	method	Window::set_maximized	7f4116f5b00c	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMaximized	The runtime does not use it yet.
+315	macos	handler	Window::set_maximized::get_on_main	0092884b5108	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetMaximized	The runtime does not use it yet.
+319	macos	method	Window::fullscreen	1a6c94ea8c60	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Fullscreen	The runtime does not use it yet.
+320	macos	handler	Window::fullscreen::get_on_main	28e895e67a30	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Fullscreen	The runtime does not use it yet.
+324	macos	method	Window::is_visible	9abe2f7bbf66	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsVisible	The runtime does not use it yet.
+325	macos	handler	Window::is_visible::get_on_main	f79401626dcf	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsVisible	The runtime does not use it yet.
+329	macos	method	Window::is_always_on_top	58af1b6c1f73	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsAlwaysOnTop	The runtime does not use it yet.
+332	macos	handler	Window::is_always_on_top::get_on_main	167fa36749a6	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsAlwaysOnTop	The runtime does not use it yet.
+336	macos	method	Window::is_maximized	e4c8190240c3	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsMaximized	The runtime does not use it yet.
+339	macos	handler	Window::is_maximized::get_on_main	90fef6895420	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsMaximized	The runtime does not use it yet.
+343	macos	method	Window::is_minimized	07a40e25a576	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsMinimized	The runtime does not use it yet.
+346	macos	handler	Window::is_minimized::get_on_main	febb4e485d90	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsMinimized	The runtime does not use it yet.
+350	macos	method	Window::is_resizable	ed1955098c35	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsResizable	The runtime does not use it yet.
+353	macos	handler	Window::is_resizable::get_on_main	1e7cf125584f	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsResizable	The runtime does not use it yet.
+357	macos	method	Window::is_minimizable	348bca03e334	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsMinimizable	The runtime does not use it yet.
+360	macos	handler	Window::is_minimizable::get_on_main	c5055d77668a	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsMinimizable	The runtime does not use it yet.
+364	macos	method	Window::is_maximizable	9ec6806875a6	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsMaximizable	The runtime does not use it yet.
+367	macos	handler	Window::is_maximizable::get_on_main	047ee92a130e	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsMaximizable	The runtime does not use it yet.
+371	macos	method	Window::is_closable	8583094e180b	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsClosable	The runtime does not use it yet.
+372	macos	handler	Window::is_closable::get_on_main	5eb455415bb2	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsClosable	The runtime does not use it yet.
+376	macos	method	Window::is_decorated	69d8703a14eb	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsDecorated	The runtime does not use it yet.
+379	macos	handler	Window::is_decorated::get_on_main	6ce33457651b	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsDecorated	The runtime does not use it yet.
+383	macos	method	Window::set_fullscreen	3da2d05f4faa	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetFullscreen	The runtime does not use it yet.
+386	macos	handler	Window::set_fullscreen::get_on_main	3abbba2cbe55	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetFullscreen	The runtime does not use it yet.
+390	macos	method	Window::set_decorations	ec785218a917	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetDecorations	The runtime does not use it yet.
+393	macos	handler	Window::set_decorations::get_on_main	8558bdd160f0	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetDecorations	The runtime does not use it yet.
+397	macos	method	Window::set_always_on_bottom	3bb13912fcde	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetAlwaysOnBottom	The runtime does not use it yet.
+400	macos	handler	Window::set_always_on_bottom::get_on_main	54f2dcb4e1a3	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetAlwaysOnBottom	The runtime does not use it yet.
+404	macos	method	Window::set_always_on_top	b7d918bf3b82	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetAlwaysOnTop	The runtime does not use it yet.
+407	macos	handler	Window::set_always_on_top::get_on_main	afa65d34ef32	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetAlwaysOnTop	The runtime does not use it yet.
+411	macos	method	Window::set_window_icon	281610ac6894	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetWindowIcon	The runtime does not use it yet.
+414	macos	handler	Window::set_window_icon::get_on_main	740a0618fa93	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetWindowIcon	The runtime does not use it yet.
+418	macos	method	Window::set_ime_position	4cf127868cb4	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetImePosition	The runtime does not use it yet.
+421	macos	handler	Window::set_ime_position::get_on_main	d060b98c48f4	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetImePosition	The runtime does not use it yet.
+425	macos	method	Window::request_user_attention	c9cac4f6cf09	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.RequestUserAttention	The runtime does not use it yet.
+428	macos	handler	Window::request_user_attention::get_on_main	5a0e7ea3ebeb	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.RequestUserAttention	The runtime does not use it yet.
+432	macos	method	Window::current_monitor	a77caafc896a	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.CurrentMonitor	The runtime does not use it yet.
+435	macos	handler	Window::current_monitor::get_on_main	e0e167b31e52	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.CurrentMonitor	The runtime does not use it yet.
+439	macos	method	Window::monitor_from_point	05bfa8470af2	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.MonitorFromPoint	The runtime does not use it yet.
+442	macos	handler	Window::monitor_from_point::get_on_main	9edeb69eeb10	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.MonitorFromPoint	The runtime does not use it yet.
+446	macos	method	Window::available_monitors	bc5508baeacf	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.AvailableMonitors	The runtime does not use it yet.
+449	macos	handler	Window::available_monitors::get_on_main	550e5bfacd6e	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.AvailableMonitors	The runtime does not use it yet.
+453	macos	method	Window::primary_monitor	ff6850be6e11	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.PrimaryMonitor	The runtime does not use it yet.
+456	macos	handler	Window::primary_monitor::get_on_main	e92d07e5b638	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.PrimaryMonitor	The runtime does not use it yet.
 461	macos	method	Window::raw_window_handle_rwh_04	542f12c3c398	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
 470	macos	method	Window::raw_window_handle_rwh_05	c1cfaecf62cf	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
 479	macos	method	Window::raw_display_handle_rwh_05	40f6bf7b2b63	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
 485	macos	method	Window::raw_window_handle_rwh_06	cf003cfdaa91	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
 495	macos	method	Window::raw_display_handle_rwh_06	a8bedcbeb111	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-502	macos	method	Window::theme	877c7fb65cbf	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-503	macos	handler	Window::theme::get_on_main	2ac4383aeee6	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-506	macos	method	Window::set_theme	d200294d00bc	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-509	macos	handler	Window::set_theme::get_on_main	42e38ec84296	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-512	macos	method	Window::set_content_protection	6e279206cdc4	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-515	macos	handler	Window::set_content_protection::get_on_main	31136ef1ebe4	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-518	macos	method	Window::set_visible_on_all_workspaces	ff5c03221a7d	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-521	macos	handler	Window::set_visible_on_all_workspaces::get_on_main	92966279e046	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-524	macos	method	Window::set_progress_bar	a0d27d64eba4	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-527	macos	handler	Window::set_progress_bar::get_on_main	2c4de63bdfb0	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-530	macos	method	Window::set_badge_label	eb4d14c16469	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-533	macos	handler	Window::set_badge_label::get_on_main	ae9a089fafa9	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+502	macos	method	Window::theme	877c7fb65cbf	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Theme	The runtime does not use it yet.
+503	macos	handler	Window::theme::get_on_main	2ac4383aeee6	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Theme	The runtime does not use it yet.
+506	macos	method	Window::set_theme	d200294d00bc	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTheme	The runtime does not use it yet.
+509	macos	handler	Window::set_theme::get_on_main	42e38ec84296	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTheme	The runtime does not use it yet.
+512	macos	method	Window::set_content_protection	6e279206cdc4	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetContentProtection	The runtime does not use it yet.
+515	macos	handler	Window::set_content_protection::get_on_main	31136ef1ebe4	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetContentProtection	The runtime does not use it yet.
+518	macos	method	Window::set_visible_on_all_workspaces	ff5c03221a7d	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetVisibleOnAllWorkspaces	The runtime does not use it yet.
+521	macos	handler	Window::set_visible_on_all_workspaces::get_on_main	92966279e046	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetVisibleOnAllWorkspaces	The runtime does not use it yet.
+524	macos	method	Window::set_progress_bar	a0d27d64eba4	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetProgressBar	The runtime does not use it yet.
+527	macos	handler	Window::set_progress_bar::get_on_main	2c4de63bdfb0	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetProgressBar	The runtime does not use it yet.
+530	macos	method	Window::set_badge_label	eb4d14c16469	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetBadgeLabel	The runtime does not use it yet.
+533	macos	handler	Window::set_badge_label::get_on_main	ae9a089fafa9	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetBadgeLabel	The runtime does not use it yet.
 537	macos	impl	<Window as WindowExtMacOS>	79fbc73ee604	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-539	macos	method	<Window as WindowExtMacOS>::ns_window	42b495afea3d	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-542	macos	handler	<Window as WindowExtMacOS>::ns_window::get_on_main	9818cbb04476	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-546	macos	method	<Window as WindowExtMacOS>::ns_view	53941e590785	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-549	macos	handler	<Window as WindowExtMacOS>::ns_view::get_on_main	747d2af1d240	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-553	macos	method	<Window as WindowExtMacOS>::simple_fullscreen	126e4b7cf546	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-556	macos	handler	<Window as WindowExtMacOS>::simple_fullscreen::get_on_main	f493407d67e0	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-560	macos	method	<Window as WindowExtMacOS>::set_simple_fullscreen	d849460b14a3	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-563	macos	handler	<Window as WindowExtMacOS>::set_simple_fullscreen::get_on_main	57639ccb6360	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-567	macos	method	<Window as WindowExtMacOS>::has_shadow	bb753a6b1e47	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-568	macos	handler	<Window as WindowExtMacOS>::has_shadow::get_on_main	b1636c2deced	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-572	macos	method	<Window as WindowExtMacOS>::set_has_shadow	5207781d1fd9	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-575	macos	handler	<Window as WindowExtMacOS>::set_has_shadow::get_on_main	b3f54999272e	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-579	macos	method	<Window as WindowExtMacOS>::set_traffic_light_inset	eff0637fb8fb	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-583	macos	handler	<Window as WindowExtMacOS>::set_traffic_light_inset::get_on_main	d2574abb385a	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-587	macos	method	<Window as WindowExtMacOS>::set_is_document_edited	15c439744477	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-590	macos	handler	<Window as WindowExtMacOS>::set_is_document_edited::get_on_main	efa99aab14f5	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-594	macos	method	<Window as WindowExtMacOS>::is_document_edited	ba87b3705c44	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-597	macos	handler	<Window as WindowExtMacOS>::is_document_edited::get_on_main	fb2b51dc0947	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-601	macos	method	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing	9197e5e2d290	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-604	macos	handler	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing::get_on_main	09ae0446a601	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-608	macos	method	<Window as WindowExtMacOS>::allows_automatic_window_tabbing	30239aee1d12	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-611	macos	handler	<Window as WindowExtMacOS>::allows_automatic_window_tabbing::get_on_main	dcd9c6d35cc0	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-615	macos	method	<Window as WindowExtMacOS>::set_tabbing_identifier	c84ef5acb9b0	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-618	macos	handler	<Window as WindowExtMacOS>::set_tabbing_identifier::get_on_main	7a3280af5959	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-622	macos	method	<Window as WindowExtMacOS>::tabbing_identifier	08c8323a22fe	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-625	macos	handler	<Window as WindowExtMacOS>::tabbing_identifier::get_on_main	39684ffc0299	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-629	macos	method	<Window as WindowExtMacOS>::set_fullsize_content_view	21777158fbd9	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-632	macos	handler	<Window as WindowExtMacOS>::set_fullsize_content_view::get_on_main	267317b5f1ba	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-636	macos	method	<Window as WindowExtMacOS>::set_titlebar_transparent	ffe121b0eec9	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-639	macos	handler	<Window as WindowExtMacOS>::set_titlebar_transparent::get_on_main	1bfc47d67b54	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-642	macos	method	<Window as WindowExtMacOS>::set_badge_label	8c8999457359	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-645	macos	handler	<Window as WindowExtMacOS>::set_badge_label::get_on_main	ae9a089fafa9	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-649	macos	impl	<Window as Drop>	70e9c4448e7f	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-650	macos	method	<Window as Drop>::drop	acd19ebe7883	divergent	read		pkg/runtime/darwin/window.go#cleanupWindowObjects	tao closes on the main thread when the last handle drops; Gouri closes only through Close or the delegate, so an unreferenced Go window stays open.
-653	macos	handler	<Window as Drop>::drop::get_on_main	c4fbe5df848d	divergent	read		pkg/runtime/darwin/window.go#cleanupWindowObjects	tao closes on the main thread when the last handle drops; Gouri closes only through Close or the delegate, so an unreferenced Go window stays open.
+539	macos	method	<Window as WindowExtMacOS>::ns_window	42b495afea3d	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.NSWindow	The runtime does not use it yet.
+542	macos	handler	<Window as WindowExtMacOS>::ns_window::get_on_main	9818cbb04476	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.NSWindow	The runtime does not use it yet.
+546	macos	method	<Window as WindowExtMacOS>::ns_view	53941e590785	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.NSView	The runtime does not use it yet.
+549	macos	handler	<Window as WindowExtMacOS>::ns_view::get_on_main	747d2af1d240	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.NSView	The runtime does not use it yet.
+553	macos	method	<Window as WindowExtMacOS>::simple_fullscreen	126e4b7cf546	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SimpleFullscreen	The runtime does not use it yet.
+556	macos	handler	<Window as WindowExtMacOS>::simple_fullscreen::get_on_main	f493407d67e0	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SimpleFullscreen	The runtime does not use it yet.
+560	macos	method	<Window as WindowExtMacOS>::set_simple_fullscreen	d849460b14a3	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetSimpleFullscreen	The runtime does not use it yet.
+563	macos	handler	<Window as WindowExtMacOS>::set_simple_fullscreen::get_on_main	57639ccb6360	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetSimpleFullscreen	The runtime does not use it yet.
+567	macos	method	<Window as WindowExtMacOS>::has_shadow	bb753a6b1e47	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.HasShadow	The runtime does not use it yet.
+568	macos	handler	<Window as WindowExtMacOS>::has_shadow::get_on_main	b1636c2deced	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.HasShadow	The runtime does not use it yet.
+572	macos	method	<Window as WindowExtMacOS>::set_has_shadow	5207781d1fd9	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetHasShadow	The runtime does not use it yet.
+575	macos	handler	<Window as WindowExtMacOS>::set_has_shadow::get_on_main	b3f54999272e	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetHasShadow	The runtime does not use it yet.
+579	macos	method	<Window as WindowExtMacOS>::set_traffic_light_inset	eff0637fb8fb	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTrafficLightInset	The runtime does not use it yet.
+583	macos	handler	<Window as WindowExtMacOS>::set_traffic_light_inset::get_on_main	d2574abb385a	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTrafficLightInset	The runtime does not use it yet.
+587	macos	method	<Window as WindowExtMacOS>::set_is_document_edited	15c439744477	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetIsDocumentEdited	The runtime does not use it yet.
+590	macos	handler	<Window as WindowExtMacOS>::set_is_document_edited::get_on_main	efa99aab14f5	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetIsDocumentEdited	The runtime does not use it yet.
+594	macos	method	<Window as WindowExtMacOS>::is_document_edited	ba87b3705c44	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsDocumentEdited	The runtime does not use it yet.
+597	macos	handler	<Window as WindowExtMacOS>::is_document_edited::get_on_main	fb2b51dc0947	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.IsDocumentEdited	The runtime does not use it yet.
+601	macos	method	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing	9197e5e2d290	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetAllowsAutomaticWindowTabbing	The runtime does not use it yet.
+604	macos	handler	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing::get_on_main	09ae0446a601	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetAllowsAutomaticWindowTabbing	The runtime does not use it yet.
+608	macos	method	<Window as WindowExtMacOS>::allows_automatic_window_tabbing	30239aee1d12	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.AllowsAutomaticWindowTabbing	The runtime does not use it yet.
+611	macos	handler	<Window as WindowExtMacOS>::allows_automatic_window_tabbing::get_on_main	dcd9c6d35cc0	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.AllowsAutomaticWindowTabbing	The runtime does not use it yet.
+615	macos	method	<Window as WindowExtMacOS>::set_tabbing_identifier	c84ef5acb9b0	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTabbingIdentifier	The runtime does not use it yet.
+618	macos	handler	<Window as WindowExtMacOS>::set_tabbing_identifier::get_on_main	7a3280af5959	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTabbingIdentifier	The runtime does not use it yet.
+622	macos	method	<Window as WindowExtMacOS>::tabbing_identifier	08c8323a22fe	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.TabbingIdentifier	The runtime does not use it yet.
+625	macos	handler	<Window as WindowExtMacOS>::tabbing_identifier::get_on_main	39684ffc0299	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.TabbingIdentifier	The runtime does not use it yet.
+629	macos	method	<Window as WindowExtMacOS>::set_fullsize_content_view	21777158fbd9	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetFullsizeContentView	The runtime does not use it yet.
+632	macos	handler	<Window as WindowExtMacOS>::set_fullsize_content_view::get_on_main	267317b5f1ba	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetFullsizeContentView	The runtime does not use it yet.
+636	macos	method	<Window as WindowExtMacOS>::set_titlebar_transparent	ffe121b0eec9	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTitlebarTransparent	The runtime does not use it yet.
+639	macos	handler	<Window as WindowExtMacOS>::set_titlebar_transparent::get_on_main	1bfc47d67b54	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTitlebarTransparent	The runtime does not use it yet.
+642	macos	method	<Window as WindowExtMacOS>::set_badge_label	8c8999457359	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetBadgeLabel	The runtime does not use it yet.
+645	macos	handler	<Window as WindowExtMacOS>::set_badge_label::get_on_main	ae9a089fafa9	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetBadgeLabel	The runtime does not use it yet.
+649	macos	impl	<Window as Drop>	70e9c4448e7f	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Close	The runtime does not use it yet.
+650	macos	method	<Window as Drop>::drop	acd19ebe7883	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Close	The runtime does not use it yet. The code in use: tao closes on the main thread when the last handle drops; Gouri closes only through Close or the delegate, so an unreferenced Go window stays open.
+653	macos	handler	<Window as Drop>::drop::get_on_main	c4fbe5df848d	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Close	The runtime does not use it yet. The code in use: tao closes on the main thread when the last handle drops; Gouri closes only through Close or the delegate, so an unreferenced Go window stays open.
