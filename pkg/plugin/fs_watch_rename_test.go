@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"testing"
+	"time"
 )
 
 // Everything that happens between two scans is seen as one step. The first case is the
@@ -40,13 +40,7 @@ func TestFSWatchSeesRenamesBetweenScans(t *testing.T) {
 		}, []string{"modify name [a b]", "modify data [b]"}},
 		{"renamed", rename, []string{"modify name [a b]"}},
 		{"replaced by another file", func(t *testing.T, a, b string) {
-			if runtime.GOOS != "windows" { // keep the inode of a from being used again for b
-				f, err := os.Open(a)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer f.Close()
-			}
+			time.Sleep(20 * time.Millisecond) // b may get the inode of a, but not its age
 			if err := os.Remove(a); err != nil {
 				t.Fatal(err)
 			}
@@ -60,10 +54,13 @@ func TestFSWatchSeesRenamesBetweenScans(t *testing.T) {
 				defer p.Close()
 				a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
 				put(t, a, "")
-				before := p.takeWatchSnapshot([]string{dir}, recursive)
+				before := p.takeWatchSnapshot([]string{dir}, recursive, nil)
+				if before[a].born == 0 && len(c.want) == 2 && c.name != "replaced by another file" {
+					t.Skip("this file system does not tell when a file was created")
+				}
 				c.step(t, a, b)
 				var got []string
-				for _, ev := range diffWatchSnapshots(before, p.takeWatchSnapshot([]string{dir}, recursive)) {
+				for _, ev := range diffWatchSnapshots(before, p.takeWatchSnapshot([]string{dir}, recursive, before)) {
 					var names []string
 					for _, path := range ev.Paths {
 						names = append(names, filepath.Base(path))

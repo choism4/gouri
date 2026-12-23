@@ -84,7 +84,15 @@ type fsSnapshotEntry struct {
 	isDir   bool
 	size    int64
 	modTime int64
-	info    os.FileInfo // identifies the file, for os.SameFile
+	info    os.FileInfo // with born, identifies the file
+	born    int64       // creation time, 0 if unknown
+}
+
+// sameFile reports whether two entries are the same file, whatever its name and
+// content. The number of a deleted file can be given to the next new one at once, so the
+// creation time has to agree too. Where it is not known, the answer is no.
+func (e fsSnapshotEntry) sameFile(o fsSnapshotEntry) bool {
+	return e.born != 0 && e.born == o.born && os.SameFile(e.info, o.info)
 }
 
 type fsWatcherHandle struct {
@@ -231,7 +239,7 @@ func (p *FSPlugin) startWatch(ctx context.Context, payload json.RawMessage, imme
 
 	// Capture initial baseline snapshot synchronously before returning watch ID
 	// so mutations immediately after watch() returns are reliably observed.
-	baseline := p.takeWatchSnapshot(resolvedRoots, recursive)
+	baseline := p.takeWatchSnapshot(resolvedRoots, recursive, nil)
 
 	id := p.nextWatchID.Add(1)
 	var ch *ipc.Channel[FSWatchEvent]
@@ -317,7 +325,7 @@ func (p *FSPlugin) runWatchLoop(
 			debounceCh = nil
 			flushPending()
 		case <-ticker.C:
-			curr := p.takeWatchSnapshot(roots, recursive)
+			curr := p.takeWatchSnapshot(roots, recursive, prev)
 			events := diffWatchSnapshots(prev, curr)
 			prev = curr
 			if len(events) == 0 {
@@ -381,8 +389,20 @@ func (p *FSPlugin) deliverWatchEvent(ch *ipc.Channel[FSWatchEvent], ev FSWatchEv
 	}
 }
 
-func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]fsSnapshotEntry {
+// takeWatchSnapshot scans roots. prev is the snapshot before it, if any; it saves asking
+// again for the creation time of the files already in there.
+func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool, prev map[string]fsSnapshotEntry) map[string]fsSnapshotEntry {
 	snap := make(map[string]fsSnapshotEntry)
+	defer func() {
+		for path, e := range snap {
+			if old, ok := prev[path]; ok && os.SameFile(old.info, e.info) {
+				e.born = old.born
+			} else {
+				e.born = birthTime(path, e.info)
+			}
+			snap[path] = e
+		}
+	}()
 	for _, root := range roots {
 		info, err := os.Stat(root)
 		if err != nil {
@@ -501,9 +521,9 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 	sort.Strings(added)
 	sort.Strings(removed)
 
-	// Pair a removed with an added file if it is the same one: first by the identity the
-	// file system gives it, which also holds when the content changed in the same
-	// interval, then by size and time, for file systems whose identities do not last.
+	// Pair a removed with an added file if it is the same one, even if its content changed
+	// in the same interval. Where the file system does not tell, equal size and time have
+	// to do.
 	matchedRemoved := make(map[string]bool)
 	matchedAdded := make(map[string]bool)
 	var events []FSWatchEvent
@@ -533,7 +553,7 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 			}
 		}
 	}
-	pairRenames(func(before, after fsSnapshotEntry) bool { return os.SameFile(before.info, after.info) })
+	pairRenames(fsSnapshotEntry.sameFile)
 	pairRenames(func(before, after fsSnapshotEntry) bool {
 		return before.size == after.size && before.modTime == after.modTime
 	})
