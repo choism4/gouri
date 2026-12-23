@@ -42,6 +42,13 @@ func (d *Documents) ask(n int) string {
 	return got
 }
 
+// said gives the sender of a message, which must not wait.
+func (d *Documents) said(sender CommittedSender, value string) CommittedSender {
+	got := CommittedSender{URL: "waits"}
+	d.Message(sender, value, func(s CommittedSender) { got = s })
+	return got
+}
+
 func patience(t *testing.T, d time.Duration) {
 	old := documentPatience
 	documentPatience = d
@@ -210,6 +217,53 @@ func TestDocumentsMeanwhile(t *testing.T) {
 	}
 }
 
+// A commit is still being handled on another goroutine when its document sends its first requests.
+func TestDocumentsWaitForTheEnd(t *testing.T) {
+	patience(t, time.Hour)
+	const a = "https://example.org/a"
+	gtk := CommittedSender{Label: "main", URL: a, FrameUnknown: true, TopFrameOnly: true, IsCurrent: func() bool { return true }}
+	for name, sender := range map[string]CommittedSender{"main frame": mainFrame(a), "gtk": gtk} {
+		d := NewDocuments("main")
+		d.WebKitGTK = sender.FrameUnknown
+		inside, on := make(chan bool), make(chan bool)
+		first := true
+		d.OnEnd(func() {
+			if first {
+				first = false
+				inside <- true
+				<-on
+			}
+		})
+		done := make(chan bool)
+		go func() { u, _ := url.Parse(a); d.Commit(u); close(done) }()
+		<-inside
+		d.Announce(sender, d.Prefix()+value(1)+":"+a)
+		var got []string
+		add := func(by string) func(CommittedSender) {
+			return func(s CommittedSender) {
+				if s.URL != "" && s.FrameUnknown != sender.FrameUnknown {
+					t.Error(name, "a message gets the sender of a request")
+				}
+				got = append(got, fmt.Sprint(by, " ", s.URL, " ", s.IsCurrent != nil && s.IsCurrent()))
+			}
+		}
+		d.Message(sender, value(1), add("message"))
+		for range documentWaiters - 1 {
+			d.Sender(value(1), func(CommittedSender) {})
+		}
+		d.Message(sender, value(1), add("second"))
+		if len(got) != 0 {
+			t.Errorf("%s: %q before the end", name, got)
+		}
+		d.Sender(value(1), add("too many"))
+		close(on)
+		<-done
+		if want := []string{"too many  false", "message " + a + " true", "second " + a + " true"}; !slices.Equal(got, want) || d.count != 0 {
+			t.Errorf("%s: %q, want %q, %d wait", name, got, want, d.count)
+		}
+	}
+}
+
 func TestDocumentsAnnounce(t *testing.T) {
 	patience(t, time.Hour)
 	const page = "https://example.org/a?q#h"
@@ -337,7 +391,7 @@ func TestDocumentsMessages(t *testing.T) {
 	const page = "https://example.org/"
 	d := NewDocuments("main")
 	// The announcement was lost. The system names the main frame, so the message does the same.
-	s := d.Message(mainFrame(page), value(1))
+	s := d.said(mainFrame(page), value(1))
 	if d.ask(1) != page || s.IsCurrent == nil || !s.IsCurrent() {
 		t.Error("a message of the main frame", s)
 	}
@@ -348,17 +402,17 @@ func TestDocumentsMessages(t *testing.T) {
 	}
 	// Old values and strange ones change nothing where the system knows better.
 	for _, v := range []string{value(1), "", "x"} {
-		if s := d.Message(mainFrame(page), v); s.IsCurrent != nil || !s.MainFrame {
+		if s := d.said(mainFrame(page), v); s.IsCurrent != nil || !s.MainFrame {
 			t.Error(v, s)
 		}
 	}
-	if s := d.Message(CommittedSender{Label: "main", URL: page}, value(2)); s.MainFrame || d.ask(2) != "waits" {
+	if s := d.said(CommittedSender{Label: "main", URL: page}, value(2)); s.MainFrame || d.ask(2) != "waits" {
 		t.Error("a subframe announces")
 	}
 	native := true
 	from := mainFrame(page)
 	from.IsCurrent = func() bool { return native }
-	s = d.Message(from, value(3))
+	s = d.said(from, value(3))
 	if native = false; s.IsCurrent() {
 		t.Error("what the adapter says is lost")
 	}
@@ -367,11 +421,11 @@ func TestDocumentsMessages(t *testing.T) {
 	d = NewDocuments("main")
 	d.WebKitGTK = true
 	d.Announce(unknown, d.Prefix()+value(4)+":"+page)
-	if s := d.Message(unknown, value(4)); !s.FrameUnknown || s.URL != page {
+	if s := d.said(unknown, value(4)); !s.FrameUnknown || s.URL != page {
 		t.Error(s)
 	}
 	for _, v := range []string{value(5), ""} {
-		if s := d.Message(unknown, v); s.Label != "" || s.IsCurrent != nil {
+		if s := d.said(unknown, v); s.Label != "" || s.IsCurrent != nil {
 			t.Error("a message without the value", v, s)
 		}
 	}

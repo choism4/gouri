@@ -347,9 +347,15 @@ scheme. One rule holds for all systems (internal/port/tauri/ipc/document.go):
   exempt from the permission list as in Tauri, but not from this.
 - Some systems tell about a commit after the first message of its document. A commit and an
   announcement belong together if they name the same address, in either order, and each is
-  used once. Every other commit ends the live document, whatever was expected.
+  used once. Every other commit ends the live document, whatever was expected. One gap
+  is left: an announcement without a commit, as after a renewed value or a page from the
+  page cache, still expects one, and a reload of the same address uses it up. Then the old
+  value counts until the new document announces itself, unless the adapter's IsCurrent
+  knows better.
 - The value ends with the next commit, the next announcement and the web view, whichever
   comes first. A value never counts twice. Channel data that was not fetched goes with it.
+- A document gets its first request and its first message when everything that ends with the
+  last one has ended, also on another thread.
 - A request can overtake the announcement. One with the invoke key and an unknown value
   waits, up to 10 seconds. A request that is refused, or whose document ends, gets an
   answer all the same, with the headers for other origins: the script takes only a failed
