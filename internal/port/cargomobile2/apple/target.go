@@ -13,6 +13,7 @@ package apple
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf16"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
@@ -490,14 +492,28 @@ type simctlRuntime struct {
 	Version     string `json:"version"`
 }
 
-// ParseSDKSettingsVersion extracts the top-level XML plist "Version" string value
-// from SDKSettings.plist bytes without cgo or external tools.
+// ParseSDKSettingsVersion extracts the top-level plist "Version" string value
+// from XML or binary (bplist00) SDKSettings.plist bytes without cgo or external tools.
 func ParseSDKSettingsVersion(data []byte) (string, error) {
+	if bytes.HasPrefix(data, []byte("bplist00")) {
+		return parseBinaryPlistVersion(data)
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("empty plist")}
+	}
+	return parseXMLPlistVersion(data)
+}
+
+func parseXMLPlistVersion(data []byte) (string, error) {
 	dec := xml.NewDecoder(bytes.NewReader(data))
+	sawRootValue := false
 	inRootDict := false
 	dictDepth := 0
 	var lastKey string
-	expectString := false
+	expectValue := false
+	foundVersion := false
+	var versionVal string
+	versionIsString := false
 
 	for {
 		tok, err := dec.Token()
@@ -513,9 +529,16 @@ func ParseSDKSettingsVersion(data []byte) (string, error) {
 			case "plist":
 				continue
 			case "dict":
+				sawRootValue = true
 				dictDepth++
 				if dictDepth == 1 {
 					inRootDict = true
+				} else if inRootDict && dictDepth == 2 && expectValue {
+					expectValue = false
+					if lastKey == "Version" {
+						foundVersion = true
+						versionIsString = false
+					}
 				}
 			case "key":
 				if inRootDict && dictDepth == 1 {
@@ -524,21 +547,30 @@ func ParseSDKSettingsVersion(data []byte) (string, error) {
 						return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: err}
 					}
 					lastKey = k
-					expectString = (lastKey == "Version")
+					expectValue = true
 				}
 			case "string":
-				if inRootDict && dictDepth == 1 && expectString {
+				sawRootValue = true
+				if inRootDict && dictDepth == 1 && expectValue {
 					var v string
 					if err := dec.DecodeElement(&v, &el); err != nil {
 						return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: err}
 					}
-					return v, nil
+					expectValue = false
+					if lastKey == "Version" {
+						foundVersion = true
+						versionIsString = true
+						versionVal = v
+					}
 				}
-				expectString = false
 			default:
-				if inRootDict && dictDepth == 1 && expectString {
-					// Version key exists but is not a string.
-					return "", &SdkError{Kind: SdkErrMissingSdkVersion}
+				sawRootValue = true
+				if inRootDict && dictDepth == 1 && expectValue {
+					expectValue = false
+					if lastKey == "Version" {
+						foundVersion = true
+						versionIsString = false
+					}
 				}
 			}
 		case xml.EndElement:
@@ -550,7 +582,181 @@ func ParseSDKSettingsVersion(data []byte) (string, error) {
 			}
 		}
 	}
+	if !sawRootValue {
+		return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("plist contains no value")}
+	}
+	if foundVersion && versionIsString {
+		return versionVal, nil
+	}
 	return "", &SdkError{Kind: SdkErrMissingSdkVersion}
+}
+
+func readBEUint(b []byte) uint64 {
+	var v uint64
+	for _, c := range b {
+		v = (v << 8) | uint64(c)
+	}
+	return v
+}
+
+func parseBPListCount(data []byte, pos int, lowNibble byte) (int, int, error) {
+	if lowNibble < 0x0F {
+		return int(lowNibble), pos + 1, nil
+	}
+	if pos+1 >= len(data) {
+		return 0, 0, &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("truncated bplist length marker")}
+	}
+	intMarker := data[pos+1]
+	if intMarker&0xF0 != 0x10 {
+		return 0, 0, &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("invalid bplist length int marker 0x%02x", intMarker)}
+	}
+	shift := intMarker & 0x0F
+	if shift > 3 {
+		return 0, 0, &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("bplist length int size too large")}
+	}
+	byteLen := 1 << shift
+	start := pos + 2
+	if start+byteLen > len(data) {
+		return 0, 0, &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("truncated bplist length value")}
+	}
+	n := readBEUint(data[start : start+byteLen])
+	if n > uint64(len(data)) {
+		return 0, 0, &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("bplist length %d exceeds file size", n)}
+	}
+	return int(n), start + byteLen, nil
+}
+
+func parseBPListString(data []byte, offset uint64, maxOffset uint64) (string, bool, error) {
+	if offset >= maxOffset {
+		return "", false, &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("bplist object offset out of range")}
+	}
+	pos := int(offset)
+	marker := data[pos]
+	kind := marker & 0xF0
+	if kind != 0x50 && kind != 0x60 {
+		return "", false, nil
+	}
+	count, bodyStart, err := parseBPListCount(data, pos, marker&0x0F)
+	if err != nil {
+		return "", false, err
+	}
+	if kind == 0x50 {
+		end := bodyStart + count
+		if end > int(maxOffset) || end < bodyStart {
+			return "", false, &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("truncated bplist ASCII string")}
+		}
+		return string(data[bodyStart:end]), true, nil
+	}
+	// 0x60: UTF-16BE string; count is in UTF-16 code units.
+	byteLen := count * 2
+	end := bodyStart + byteLen
+	if end > int(maxOffset) || end < bodyStart {
+		return "", false, &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("truncated bplist UTF-16 string")}
+	}
+	units := make([]uint16, count)
+	for i := 0; i < count; i++ {
+		units[i] = binary.BigEndian.Uint16(data[bodyStart+i*2 : bodyStart+i*2+2])
+	}
+	return string(utf16.Decode(units)), true, nil
+}
+
+func parseBinaryPlistVersion(data []byte) (string, error) {
+	if len(data) < 40 {
+		return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("bplist too short")}
+	}
+	trailer := data[len(data)-32:]
+	offsetIntSize := int(trailer[6])
+	objectRefSize := int(trailer[7])
+	numObjects := binary.BigEndian.Uint64(trailer[8:16])
+	topObject := binary.BigEndian.Uint64(trailer[16:24])
+	offsetTableOffset := binary.BigEndian.Uint64(trailer[24:32])
+
+	if offsetIntSize < 1 || offsetIntSize > 8 || objectRefSize < 1 || objectRefSize > 8 {
+		return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("invalid bplist trailer sizes")}
+	}
+	tableEnd := uint64(len(data) - 32)
+	if offsetTableOffset < 8 || offsetTableOffset > tableEnd {
+		return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("invalid bplist offset table offset")}
+	}
+	if topObject >= numObjects {
+		return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("invalid bplist top object index")}
+	}
+	tableBytes := tableEnd - offsetTableOffset
+	if numObjects > tableBytes/uint64(offsetIntSize) {
+		return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("truncated bplist offset table")}
+	}
+
+	readOffset := func(idx uint64) (uint64, error) {
+		if idx >= numObjects {
+			return 0, &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("bplist object ref out of bounds")}
+		}
+		p := offsetTableOffset + idx*uint64(offsetIntSize)
+		off := readBEUint(data[p : p+uint64(offsetIntSize)])
+		if off < 8 || off >= offsetTableOffset {
+			return 0, &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("bplist object offset %d out of bounds", off)}
+		}
+		return off, nil
+	}
+
+	topOff, err := readOffset(topObject)
+	if err != nil {
+		return "", err
+	}
+	topMarker := data[topOff]
+	if topMarker&0xF0 != 0xD0 {
+		// Valid bplist whose root is not a dictionary -> missing Version.
+		return "", &SdkError{Kind: SdkErrMissingSdkVersion}
+	}
+	count, refsStart, err := parseBPListCount(data, int(topOff), topMarker&0x0F)
+	if err != nil {
+		return "", err
+	}
+	refsEnd := refsStart + count*2*objectRefSize
+	if refsEnd > int(offsetTableOffset) || refsEnd < refsStart {
+		return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("truncated bplist dict refs")}
+	}
+
+	found := false
+	var versionValRef uint64
+	for i := 0; i < count; i++ {
+		kp := refsStart + i*objectRefSize
+		vp := refsStart + (count+i)*objectRefSize
+		kRef := readBEUint(data[kp : kp+objectRefSize])
+		vRef := readBEUint(data[vp : vp+objectRefSize])
+		kOff, err := readOffset(kRef)
+		if err != nil {
+			return "", err
+		}
+		key, isStr, err := parseBPListString(data, kOff, offsetTableOffset)
+		if err != nil {
+			return "", err
+		}
+		if !isStr {
+			return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: fmt.Errorf("bplist dict key is not a string")}
+		}
+		if _, err := readOffset(vRef); err != nil {
+			return "", err
+		}
+		if key == "Version" {
+			found = true
+			versionValRef = vRef
+		}
+	}
+	if !found {
+		return "", &SdkError{Kind: SdkErrMissingSdkVersion}
+	}
+	vOff, err := readOffset(versionValRef)
+	if err != nil {
+		return "", err
+	}
+	val, isStr, err := parseBPListString(data, vOff, offsetTableOffset)
+	if err != nil {
+		return "", err
+	}
+	if !isStr {
+		return "", &SdkError{Kind: SdkErrMissingSdkVersion}
+	}
+	return val, nil
 }
 
 // ValidateSDK mirrors Target::validate_sdk using runner and reading SDKSettings.plist.

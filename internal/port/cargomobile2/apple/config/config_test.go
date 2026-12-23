@@ -89,6 +89,14 @@ func TestRawDetectAndPrompt(t *testing.T) {
 		t.Fatalf("Prompt team[0] = %v, want TESTTEAM01", rawPromptZero.DevelopmentTeam)
 	}
 
+	rawPromptOOB, err := Prompt(r, util.NewPrompter(strings.NewReader("2\n"), &out), util.DefaultTextWrapper())
+	if err != nil {
+		t.Fatalf("Prompt out-of-bounds index error: %v", err)
+	}
+	if rawPromptOOB.DevelopmentTeam == nil || *rawPromptOOB.DevelopmentTeam != "2" {
+		t.Fatalf("Prompt team[2] = %v, want literal \"2\"", rawPromptOOB.DevelopmentTeam)
+	}
+
 	// Empty list + empty first line then manual team ID.
 	rEmpty := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
 		return util.CommandOutput{}, nil

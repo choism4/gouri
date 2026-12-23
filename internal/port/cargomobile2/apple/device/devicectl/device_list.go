@@ -272,7 +272,7 @@ type deviceListResult struct {
 }
 
 type deviceListOutput struct {
-	Result deviceListResult `json:"result"`
+	Result *deviceListResult `json:"result"`
 }
 
 // ParseDeviceList parses the JSON file written by `xcrun devicectl list devices --json-output`.
@@ -280,6 +280,12 @@ func ParseDeviceList(data []byte) ([]FoundDevice, error) {
 	var parsed deviceListOutput
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		return nil, &DeviceListError{Kind: ErrInvalidDeviceList, Cause: err}
+	}
+	if parsed.Result == nil {
+		return nil, &DeviceListError{Kind: ErrInvalidDeviceList, Cause: fmt.Errorf("missing field `result`")}
+	}
+	if parsed.Result.Devices == nil {
+		return nil, &DeviceListError{Kind: ErrInvalidDeviceList, Cause: fmt.Errorf("missing or null field `devices`")}
 	}
 	var out []FoundDevice
 	for i := range parsed.Result.Devices {

@@ -87,7 +87,7 @@ type installResult struct {
 }
 
 type installOutput struct {
-	Result installResult `json:"result"`
+	Result *installResult `json:"result"`
 }
 
 // ParseInstallOutput extracts the first installed application bundle ID from
@@ -96,6 +96,12 @@ func ParseInstallOutput(data []byte) (string, error) {
 	var parsed installOutput
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+	}
+	if parsed.Result == nil {
+		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("missing field `result`")}
+	}
+	if parsed.Result.InstalledApplications == nil {
+		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("missing or null field `installedApplications`")}
 	}
 	if len(parsed.Result.InstalledApplications) == 0 {
 		return "", &RunError{Kind: ErrMissingInstalledApplication}

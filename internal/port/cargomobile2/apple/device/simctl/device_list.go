@@ -64,6 +64,9 @@ func ParseDeviceList(stdout []byte) ([]Device, error) {
 	if err := json.Unmarshal(stdout, &parsed); err != nil {
 		return nil, &DeviceListError{Kind: ErrInvalidDeviceList, Cause: err}
 	}
+	if parsed.Devices == nil {
+		return nil, &DeviceListError{Kind: ErrInvalidDeviceList, Cause: fmt.Errorf("missing or null field `devices`")}
+	}
 	seen := make(map[Device]struct{})
 	var devices []Device
 	for key, list := range parsed.Devices {
