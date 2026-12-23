@@ -431,3 +431,53 @@ func TestBuildLookupCredential(t *testing.T) {
 		t.Fatal("unsafe feature")
 	}
 }
+
+func TestSigningCredentialSources(t *testing.T) {
+	for _, key := range []string{"RELEASE_STORE_PASSWORD", "ANDROID_KEY_BASE64"} {
+		t.Run(key, func(t *testing.T) {
+			const marker = "fake-release-72319"
+			f := fakeBuild(t)
+			f.meta.BeforeBuildCommand = []string{"compile"}
+			if key == "ANDROID_KEY_BASE64" {
+				t.Setenv(key, marker)
+				f.deps.Environ = nil
+			} else {
+				f.deps.SigningEnv = map[string]string{key: marker}
+			}
+			f.tool = func(c util.Command) (util.CommandOutput, error) {
+				return util.CommandOutput{Stdout: []byte("tool output " + c.Env[key])}, nil
+			}
+			if err := f.run(); err != nil {
+				t.Fatal(err)
+			}
+			if len(f.commands) < 3 {
+				t.Fatal("missing hook, Go or Gradle")
+			}
+			for i, c := range f.commands {
+				v, ok := c.Env[key]
+				if !c.ReplaceEnv || (i < 2 && ok) || (i >= 2 && v != marker) {
+					t.Fatalf("unexpected signing scope for command %d", i)
+				}
+			}
+			logs := strings.Join(f.logs, "\n")
+			if strings.Contains(logs, marker) || !strings.Contains(logs, "tool output <redacted>") {
+				t.Fatal("credential was not redacted")
+			}
+			path := filepath.Join(f.project, "app", "tauri.properties")
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			version := "2.1.0-" + marker
+			f.meta.TauriConfig.Version = &version
+			err = f.run()
+			if err == nil || strings.Contains(err.Error(), marker) || !strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "tauri.properties") {
+				t.Fatal("missing safe refusal")
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || string(after) != string(before) {
+				t.Fatal("refusal modified properties")
+			}
+		})
+	}
+}

@@ -20,9 +20,10 @@ import (
 
 // Keep every spelling even when a later environment overrides an earlier one.
 type signingPolicy struct {
-	values []string
-	names  map[string]string
-	host   map[string]string
+	values   []string
+	names    map[string]string
+	host     map[string]string
+	declared map[string]bool
 }
 
 func environment(entries []string) map[string]string {
@@ -67,10 +68,18 @@ func newSigningPolicy(deps BuildDeps) signingPolicy {
 		q := strconv.Quote(v)
 		unique[q[1:len(q)-1]] = k
 	}
+	// A project may choose its own signing names. Protect earlier values
+	// under those same names even when SigningEnv overrides them for Gradle.
+	p.declared = make(map[string]bool)
+	for k := range deps.SigningEnv {
+		if !signingMetadata(k) && !crossVariable(k) {
+			p.declared[strings.ToUpper(k)] = true
+		}
+	}
 	for _, entries := range [][]string{process, deps.Environ} {
 		for _, entry := range entries {
 			k, v, ok := strings.Cut(entry, "=")
-			if ok && IsSigningSecretKey(k) {
+			if ok && (IsSigningSecretKey(k) || p.declared[strings.ToUpper(k)]) {
 				add(k, v)
 			}
 		}
@@ -84,7 +93,7 @@ func newSigningPolicy(deps BuildDeps) signingPolicy {
 		}
 	}
 	for k, v := range deps.SigningEnv {
-		if IsSigningSecretKey(k) {
+		if p.declared[strings.ToUpper(k)] {
 			add(k, v)
 		}
 	}
@@ -209,7 +218,7 @@ func (p signingPolicy) protect(deps BuildDeps, gradle bool) util.Runner {
 			if crossVariable(k) || strings.EqualFold(k, "TAURI_ENV_DEBUG") {
 				continue
 			}
-			if !gradle && signingVariable(k) {
+			if !gradle && (signingVariable(k) || p.declared[strings.ToUpper(k)]) {
 				continue
 			}
 			env[k] = v
@@ -218,7 +227,7 @@ func (p signingPolicy) protect(deps BuildDeps, gradle bool) util.Runner {
 			if gradle && crossVariable(k) {
 				continue
 			}
-			if !gradle && signingVariable(k) {
+			if !gradle && (signingVariable(k) || p.declared[strings.ToUpper(k)]) {
 				continue
 			}
 			env[k] = v

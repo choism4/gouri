@@ -19,7 +19,8 @@
 
 // Package android applies one signing policy per RunBuild. Snapshot process and
 // supplied environment values before parsing overlays, including overridden
-// values. Check caller arguments, options and file inputs before handoff.
+// values. SigningEnv declares credentials by default, except known aliases,
+// keystore paths and Go cross-build settings. Check caller arguments, options and file inputs before handoff.
 // Generated paths, template text and JSON field names are not credentials.
 // Remove only named signing variables from hooks and Go, never value matches.
 // Capture subprocess output and filter it, callbacks and errors before release.
@@ -569,7 +570,7 @@ func GoBuildCommand(
 
 // Enumerate only signing credentials. LookupEnv cannot enumerate its keys.
 var signingCredentials = []string{
-	"ANDROID_KEY_PASSWORD", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_STORE_PASSWORD", "ANDROID_SIGNING_KEY_PASSWORD", "ANDROID_SIGNING_STORE_PASSWORD", "ANDROID_SIGNING_KEY", "ANDROID_KEYSTORE_BASE64", "ANDROID_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "TAURI_SIGNING_PASSWORD", "KEY_PASSWORD", "STORE_PASSWORD", "KEYSTORE_PASSWORD", "SIGNING_KEY",
+	"ANDROID_KEY_PASSWORD", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_STORE_PASSWORD", "ANDROID_SIGNING_KEY_PASSWORD", "ANDROID_SIGNING_STORE_PASSWORD", "ANDROID_SIGNING_KEY", "ANDROID_KEYSTORE_BASE64", "ANDROID_KEY_BASE64", "ANDROID_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "TAURI_SIGNING_PASSWORD", "KEY_PASSWORD", "STORE_PASSWORD", "KEYSTORE_PASSWORD", "SIGNING_KEY",
 }
 
 func IsSigningSecretKey(name string) bool {
@@ -581,12 +582,16 @@ func IsSigningSecretKey(name string) bool {
 	return false
 }
 
-func signingVariable(name string) bool {
+func signingMetadata(name string) bool {
 	switch strings.ToUpper(name) {
 	case "ANDROID_KEY_ALIAS", "ANDROID_KEYSTORE", "ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_FILE", "ANDROID_SIGNING_KEY_ALIAS", "ANDROID_SIGNING_STORE_FILE", "KEY_ALIAS", "KEYSTORE_PATH", "STORE_FILE":
 		return true
 	}
-	return IsSigningSecretKey(name)
+	return false
+}
+
+func signingVariable(name string) bool {
+	return signingMetadata(name) || IsSigningSecretKey(name)
 }
 
 func FormatFinished(outputs []string, kind string) string {
