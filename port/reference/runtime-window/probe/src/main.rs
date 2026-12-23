@@ -112,7 +112,7 @@ impl Recorder {
     let id = format!("tauri-{}-{run}", std::process::id());
     let trace = json!({
       "format": 2, "runtime": "tauri", "os": std::env::consts::OS.replace("macos", "darwin"),
-      "scenario": "runtime-window", "run": run, "runId": id, "recording": id, "build": "tauri",
+      "scenario": (if with_webkitgtk() { "runtime-window-webkitgtk" } else { "runtime-window" }), "run": run, "runId": id, "recording": id, "build": "tauri",
       "steps": t.steps, "complete": t.complete,
     });
     let file = std::env::args().nth(1).expect("the file to write");
@@ -234,7 +234,7 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
   };
   let ok = |name: &str, r: Result<()>| rec.fact(name, r.map(|()| "ok"));
 
-  if cfg!(target_os = "linux") { rec.settle(None); } else { rec.settle(Some(loaded("first", "main", "first.html"))); }
+  if cfg!(target_os = "linux") && !with_webkitgtk() { rec.settle(None); } else { rec.settle(Some(loaded("first", "main", "first.html"))); }
   window_facts(&rec, &main);
   if let Some(page) = page { webview_facts(&rec, "main page", page); }
   rec.cut("setters");
@@ -369,10 +369,10 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
 
   let builder = WindowBuilderWrapper::new().title("Late").inner_size(300.0, 200.0).visible(false);
   let mut pending = PendingWindow::new(builder, "late").unwrap();
-  if !cfg!(target_os = "linux") { pending.set_webview(pending_webview(&rec, "late", "late.html")); }
+  if !cfg!(target_os = "linux") || with_webkitgtk() { pending.set_webview(pending_webview(&rec, "late", "late.html")); }
   let late = handle.create_window(pending, None::<NoHook>).unwrap();
   listen(&rec, &late);
-  if cfg!(target_os = "linux") { rec.settle(None); } else { rec.settle(Some(loaded("late", "late", "late.html"))); }
+  if cfg!(target_os = "linux") && !with_webkitgtk() { rec.settle(None); } else { rec.settle(Some(loaded("late", "late", "late.html"))); }
   rec.fact("late.visible", late.dispatcher.is_visible());
   ok("destroy", late.dispatcher.destroy());
   rec.settle(Some(("ExitRequested", Value::Null)));
@@ -381,6 +381,10 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
   rec.cut("exit");
 
   ok("exit", handle.request_exit(7));
+}
+
+fn with_webkitgtk() -> bool {
+  cfg!(target_os = "linux") && std::env::var("GOURI_PROBE_WEBKITGTK").as_deref() == Ok("1")
 }
 
 fn main() {
@@ -410,7 +414,7 @@ fn main() {
   let runtime = Rt::new(args).unwrap();
   let builder = WindowBuilderWrapper::new().title("First").inner_size(640.0, 480.0).position(60.0, 80.0);
   let mut pending = PendingWindow::new(builder, "main").unwrap();
-  if !cfg!(target_os = "linux") { pending.set_webview(pending_webview(&rec, "main", "first.html")); }
+  if !cfg!(target_os = "linux") || with_webkitgtk() { pending.set_webview(pending_webview(&rec, "main", "first.html")); }
   let r = rec.clone();
   let window = runtime
     .create_window(pending, Some(move |_raw: RawWindow| {

@@ -9,13 +9,21 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 )
+
+func scenarioName() string {
+	if runtime.GOOS == "linux" && os.Getenv("GOURI_PROBE_WEBKITGTK") == "1" {
+		return "runtime-window-webkitgtk"
+	}
+	return "runtime-window"
+}
 
 func main() {
 	args := os.Args[1:]
 	if len(args) == 3 && args[0] == "compare" {
-		os.Exit(compareDirs("runtime-window", args[1], args[2]))
+		os.Exit(compareDirs(scenarioName(), args[1], args[2]))
 	}
 	run := 1
 	if len(args) == 2 {

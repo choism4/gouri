@@ -126,7 +126,7 @@ func (r *recorder) save(file string, run int, complete bool) {
 	defer r.mu.Unlock()
 	id := fmt.Sprintf("gouri-%d-%d", os.Getpid(), run)
 	data, err := json.MarshalIndent(trace{
-		Format: 2, Runtime: "gouri", OS: runtime.GOOS, Scenario: "runtime-window", Run: run,
+		Format: 2, Runtime: "gouri", OS: runtime.GOOS, Scenario: scenarioName(), Run: run,
 		RunID: id, Recording: id, Build: "gouri", Steps: r.steps, Complete: complete,
 	}, "", "  ")
 	if err == nil {
