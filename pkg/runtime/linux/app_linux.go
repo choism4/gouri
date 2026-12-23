@@ -84,9 +84,7 @@ type App struct {
 	directInflight               *ipc.DirectInflightTracker
 }
 
-// NewApp creates a new Linux Gouri runtime App and dynamically loads the GTK3
-// and WebKitGTK shared libraries (preferring WebKit2GTK 4.1 with 4.0 fallback).
-func NewApp(opts ...Option) (*App, error) {
+func newNativeApp(opts ...Option) (*App, error) {
 	libs, err := loadNativeLibs()
 	if err != nil {
 		return nil, err

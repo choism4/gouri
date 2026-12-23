@@ -1,4 +1,4 @@
-//go:build linux && (!gouri_port || android)
+//go:build linux && !gouri_port
 
 package runtime
 
