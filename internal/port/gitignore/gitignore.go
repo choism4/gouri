@@ -7,11 +7,14 @@ package gitignore
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const utf8BOM = "\ufeff"
@@ -123,7 +126,7 @@ func (g *Gitignore) MatchedPathOrAnyParentsChecked(path string, isDir bool) (Mat
 		return Match{Kind: MatchNone}, nil
 	}
 	p := g.strip(path)
-	if hasRoot(p) {
+	if hasRoot(p, g.windowsSeparators) {
 		return Match{Kind: MatchNone}, ErrPathNotUnderRoot
 	}
 	if m := g.matchedStripped(p, isDir); !m.IsNone() {
@@ -165,12 +168,12 @@ func normalizeSeps(p string, win bool) string {
 	return strings.ReplaceAll(p, `\`, "/")
 }
 
-func hasRoot(p string) bool {
+func hasRoot(p string, win bool) bool {
 	if strings.HasPrefix(p, "/") {
 		return true
 	}
-	// Windows drive letter prefix like C:/ or C:
-	if len(p) >= 2 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':' {
+	// Windows drive letter prefix like C:/ or C: only when Windows separators are enabled.
+	if win && len(p) >= 2 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':' {
 		return true
 	}
 	return false
@@ -224,16 +227,24 @@ func parentDir(p string) (string, bool) {
 		return "", false
 	}
 	// Match Rust std::path::Path::parent() on relative normalized paths:
-	// "a/b/c" -> ("a/b", true), "a/b" -> ("a", true), "a" -> ("", true), "" -> ("", false).
-	trimmed := strings.TrimRight(p, "/")
-	if trimmed == "" {
+	// "a/b/c" -> ("a/b", true), "a/b" -> ("a", true), "a" -> ("", true), "" -> ("", false),
+	// "gen//keep.txt" -> ("gen", true), "gen/./keep.txt" -> ("gen", true).
+	cur := strings.TrimRight(p, "/")
+	if cur == "" {
 		return "", false
 	}
-	i := strings.LastIndexByte(trimmed, '/')
+	i := strings.LastIndexByte(cur, '/')
 	if i < 0 {
 		return "", true
 	}
-	return trimmed[:i], true
+	parent := strings.TrimRight(cur[:i], "/")
+	for parent == "." || strings.HasSuffix(parent, "/.") {
+		if parent == "." {
+			return "", true
+		}
+		parent = strings.TrimRight(parent[:len(parent)-2], "/")
+	}
+	return parent, true
 }
 
 func (g *Gitignore) strip(path string) string {
@@ -309,24 +320,43 @@ func (b *Builder) AddFile(path string) []error {
 	return b.AddReader(path, f)
 }
 
-// AddReader reads gitignore lines from r, stripping a leading UTF-8 BOM from line 0.
+// AddReader reads gitignore lines from r matching ignore::GitignoreBuilder::add
+// (src/gitignore.rs:403-423):
+//   - no artificial line length cap (unlike bufio.Scanner)
+//   - strips trailing `\n` or `\r\n` (matching BufRead::lines)
+//   - validates UTF-8 per line; on the first invalid UTF-8 line or read error,
+//     records the error and stops reading (keeping prior valid rules)
+//   - strips leading UTF-8 BOM (`\ufeff`) characters from line 0
 func (b *Builder) AddReader(from string, r io.Reader) []error {
 	var errs []error
-	sc := bufio.NewScanner(r)
-	sc.Buffer(nil, 4<<20)
+	br := bufio.NewReader(r)
 	lineNo := 0
-	for sc.Scan() {
-		line := sc.Text()
+	for {
+		raw, err := br.ReadBytes('\n')
+		if len(raw) == 0 && err == io.EOF {
+			break
+		}
+		if err != nil && err != io.EOF {
+			errs = append(errs, fmt.Errorf("%s:%d: %w", from, lineNo+1, err))
+			break
+		}
+		raw = bytes.TrimSuffix(raw, []byte{'\n'})
+		raw = bytes.TrimSuffix(raw, []byte{'\r'})
+		if !utf8.Valid(raw) {
+			errs = append(errs, fmt.Errorf("%s:%d: stream did not contain valid UTF-8", from, lineNo+1))
+			break
+		}
+		line := string(raw)
 		if lineNo == 0 {
-			line = strings.TrimPrefix(line, utf8BOM)
+			line = strings.TrimLeft(line, utf8BOM)
 		}
 		lineNo++
-		if err := b.AddLine(from, line); err != nil {
-			errs = append(errs, err)
+		if lerr := b.AddLine(from, line); lerr != nil {
+			errs = append(errs, fmt.Errorf("%s:%d: %w", from, lineNo, lerr))
 		}
-	}
-	if err := sc.Err(); err != nil {
-		errs = append(errs, err)
+		if err == io.EOF {
+			break
+		}
 	}
 	return errs
 }

@@ -1,4 +1,4 @@
-// Copyright (c) 2014 Alex Crichton
+// Copyright (c) Individual contributors
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
@@ -21,7 +21,8 @@ func MarshalTable(t *Table) (string, error) {
 		return "", nil
 	}
 	var b strings.Builder
-	if err := writeDocumentTable(&b, nil, t, false); err != nil {
+	var path []string
+	if err := writeDocumentTable(&b, &path, t, false); err != nil {
 		return "", err
 	}
 	return b.String(), nil
@@ -40,7 +41,7 @@ func isArrayOfTables(v Value) bool {
 	return true
 }
 
-func writeDocumentTable(b *strings.Builder, prefix []string, t *Table, hasHeader bool) error {
+func writeDocumentTable(b *strings.Builder, prefix *[]string, t *Table, hasHeader bool) error {
 	var children []Entry
 	wroteBody := false
 	for _, e := range t.entries {
@@ -77,20 +78,22 @@ func writeDocumentTable(b *strings.Builder, prefix []string, t *Table, hasHeader
 		}
 		firstChild = false
 		wroteBody = false
-		path := append(append([]string(nil), prefix...), e.Key)
+		*prefix = append(*prefix, e.Key)
 		switch v := e.Value.(type) {
 		case *Table:
 			// Skip pure-implicit header if it has only subtables/arrays-of-tables
 			// matching toml 1.0.6's Table header suppression.
 			if tableOnlyHasTables(v) {
-				if err := writeDocumentTable(b, path, v, false); err != nil {
+				if err := writeDocumentTable(b, prefix, v, false); err != nil {
+					*prefix = (*prefix)[:len(*prefix)-1]
 					return err
 				}
 			} else {
 				b.WriteByte('[')
-				writeDottedKey(b, path)
+				writeDottedKey(b, *prefix)
 				b.WriteString("]\n")
-				if err := writeDocumentTable(b, path, v, false); err != nil {
+				if err := writeDocumentTable(b, prefix, v, false); err != nil {
+					*prefix = (*prefix)[:len(*prefix)-1]
 					return err
 				}
 			}
@@ -100,13 +103,15 @@ func writeDocumentTable(b *strings.Builder, prefix []string, t *Table, hasHeader
 					b.WriteByte('\n')
 				}
 				b.WriteString("[[")
-				writeDottedKey(b, path)
+				writeDottedKey(b, *prefix)
 				b.WriteString("]]\n")
-				if err := writeDocumentTable(b, path, it.(*Table), true); err != nil {
+				if err := writeDocumentTable(b, prefix, it.(*Table), true); err != nil {
+					*prefix = (*prefix)[:len(*prefix)-1]
 					return err
 				}
 			}
 		}
+		*prefix = (*prefix)[:len(*prefix)-1]
 	}
 	return nil
 }
@@ -152,26 +157,34 @@ func writeKey(b *strings.Builder, key string) {
 			return
 		}
 	}
-	// TomlKeyBuilder::as_default: basic_pretty -> literal -> basic
+	// TomlKeyBuilder::as_default: unquoted -> basic_pretty -> literal -> basic.
+	// Tab (0x09) is allowed unescaped in both literal and basic keys.
 	hasEscape := false
 	hasEscapeCodes := false
 	hasDQ := false
 	hasSQ := false
-	for _, r := range key {
-		switch r {
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		switch c {
 		case '"':
 			hasDQ = true
 		case '\'':
 			hasSQ = true
 		case '\\':
 			hasEscape = true
+		case '\t':
+			// allowed unescaped
 		default:
-			if r < 0x20 || r == 0x7f {
+			if c <= 0x1f || c == 0x7f {
 				hasEscapeCodes = true
 			}
 		}
 	}
-	if !hasEscapeCodes && !hasSQ && (hasDQ || hasEscape) {
+	if !hasEscapeCodes && !hasEscape && !hasDQ {
+		writeBasicString(b, key)
+		return
+	}
+	if !hasEscapeCodes && !hasSQ {
 		b.WriteByte('\'')
 		b.WriteString(key)
 		b.WriteByte('\'')
@@ -257,30 +270,73 @@ func writeTomlString(b *strings.Builder, s string) {
 	}
 }
 
+// writeMLBasicString matches toml_writer-1.0.6+spec-1.1.0/src/string.rs:240-310.
+// Escapes every double quote that would extend a run past 2 consecutive quotes.
 func writeMLBasicString(b *strings.Builder, s string, hasNewline bool) {
 	b.WriteString(`"""`)
 	if hasNewline {
 		b.WriteByte('\n')
 	}
-	for _, r := range s {
-		switch r {
-		case '\b':
-			b.WriteString(`\b`)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\n':
-			b.WriteByte('\n')
-		case '\f':
-			b.WriteString(`\f`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\\':
-			b.WriteString(`\\`)
-		default:
-			if r < 0x20 || r == 0x7f {
-				fmt.Fprintf(b, `\u%04X`, r)
+	stream := s
+	for len(stream) > 0 {
+		unescapedEnd := 0
+		escapedStr := ""
+		hasEscaped := false
+		seqDQ := 0
+		for i := 0; i < len(stream); i++ {
+			c := stream[i]
+			if c == '"' {
+				seqDQ++
+				if seqDQ > 2 {
+					escapedStr = `\"`
+					hasEscaped = true
+					break
+				}
 			} else {
-				b.WriteRune(r)
+				seqDQ = 0
+			}
+			switch c {
+			case 0x08:
+				escapedStr = `\b`
+				hasEscaped = true
+			case 0x09:
+				escapedStr = `\t`
+				hasEscaped = true
+			case 0x0a:
+				// allowed unescaped in ml_basic
+			case 0x0c:
+				escapedStr = `\f`
+				hasEscaped = true
+			case 0x0d:
+				escapedStr = `\r`
+				hasEscaped = true
+			case 0x22:
+				// double quote handled above
+			case 0x5c:
+				escapedStr = `\\`
+				hasEscaped = true
+			default:
+				if c <= 0x1f || c == 0x7f {
+					escapedStr = ""
+					hasEscaped = false
+					goto flush
+				}
+			}
+			if hasEscaped {
+				break
+			}
+			unescapedEnd = i + 1
+		}
+	flush:
+		b.WriteString(stream[:unescapedEnd])
+		if hasEscaped {
+			b.WriteString(escapedStr)
+			stream = stream[unescapedEnd+1:]
+		} else {
+			stream = stream[unescapedEnd:]
+			if len(stream) > 0 {
+				fmt.Fprintf(b, `\u%04X`, uint32(stream[0]))
+				stream = stream[1:]
 			}
 		}
 	}
@@ -340,11 +396,8 @@ func writeValue(b *strings.Builder, v Value) error {
 func writeFloat(b *strings.Builder, f float64) {
 	switch {
 	case math.IsNaN(f):
-		if math.Signbit(f) {
-			b.WriteString("-nan")
-		} else {
-			b.WriteString("nan")
-		}
+		// Match toml_writer: normalize all parsed NaN values to "nan".
+		b.WriteString("nan")
 	case math.IsInf(f, 1):
 		b.WriteString("inf")
 	case math.IsInf(f, -1):

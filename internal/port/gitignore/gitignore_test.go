@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -280,6 +281,114 @@ func TestCommittedRustSampleFixture(t *testing.T) {
 	}
 	if checked < 500 {
 		t.Fatalf("expected at least 500 sample checks, got %d", checked)
+	}
+}
+
+func TestReview170BlockersAndComplexity(t *testing.T) {
+	// 1. Byte-level matching (?-u): 한.txt is 3 UTF-8 bytes + ".txt".
+	b := NewBuilder(".")
+	if err := b.AddString("", "*.txt\n!???.txt\n"); err != nil {
+		t.Fatal(err)
+	}
+	gi, err := b.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !gi.Matched("한.txt", false).IsWhitelist() {
+		t.Fatalf("한.txt should be whitelisted by !???.txt (3 UTF-8 bytes)")
+	}
+	b2 := NewBuilder(".")
+	_ = b2.AddString("", "?.txt\n")
+	gi2, _ := b2.Build()
+	if gi2.Matched("한.txt", false).IsIgnore() {
+		t.Fatalf("?.txt must not match 3-byte 한.txt")
+	}
+	if !gi2.Matched("\xff.txt", false).IsIgnore() {
+		t.Fatalf("?.txt must match single raw byte 0xff")
+	}
+	// ASCII-only case folding when case-insensitive: ä must not match Ä.
+	b3 := NewBuilder(".").CaseInsensitive(true)
+	_ = b3.AddString("", "ä\n")
+	gi3, _ := b3.Build()
+	if gi3.Matched("Ä", false).IsIgnore() {
+		t.Fatalf("ASCII-only case folding must not fold ä to Ä")
+	}
+
+	// 2. Empty alternatives elided while retaining surrounding tokens.
+	b4 := NewBuilder(".")
+	_ = b4.AddString("", "*.txt\n!{,}user.txt\n")
+	gi4, _ := b4.Build()
+	if !gi4.Matched("user.txt", false).IsWhitelist() {
+		t.Fatalf("!{,}user.txt must whitelist user.txt")
+	}
+	// Nested empty alternatives.
+	b4n := NewBuilder(".")
+	_ = b4n.AddString("", "*.txt\n!{{,},{}}user.txt\n")
+	gi4n, _ := b4n.Build()
+	if !gi4n.Matched("user.txt", false).IsWhitelist() {
+		t.Fatalf("!{{,},{}}user.txt must whitelist user.txt")
+	}
+
+	// 3a. Invalid UTF-8 stops AddReader with a partial error, keeping earlier rules.
+	b5 := NewBuilder(".")
+	errs := b5.AddReader(".gitignore", strings.NewReader("*.txt\n!user.txt\n\xff\nuser.txt\n"))
+	if len(errs) == 0 {
+		t.Fatalf("expected invalid UTF-8 error")
+	}
+	gi5, _ := b5.Build()
+	if !gi5.Matched("user.txt", false).IsWhitelist() {
+		t.Fatalf("rule after invalid UTF-8 must not be loaded; user.txt must remain whitelisted")
+	}
+
+	// 3b. Comment line over 4 MiB must not stop AddReader (no bufio.Scanner limit).
+	huge := "*.txt\n#" + strings.Repeat("A", (4<<20)+1024) + "\n!user.txt\n"
+	b6 := NewBuilder(".")
+	if errs := b6.AddReader(".gitignore", strings.NewReader(huge)); len(errs) != 0 {
+		t.Fatalf("unexpected error on >4 MiB comment line: %v", errs)
+	}
+	gi6, _ := b6.Build()
+	if !gi6.Matched("user.txt", false).IsWhitelist() {
+		t.Fatalf("!user.txt after >4 MiB comment line must whitelist user.txt")
+	}
+
+	// 3c. Unix c:file.txt is NOT rooted; doubled slashes in gen//keep.txt still match parent gen/.
+	b7 := NewBuilder(".")
+	_ = b7.AddString("", "*.txt\n")
+	gi7, _ := b7.Build()
+	m, err := gi7.MatchedPathOrAnyParentsChecked("c:file.txt", false)
+	if err != nil || !m.IsIgnore() {
+		t.Fatalf("c:file.txt on Unix should match *.txt without error, got %v, %v", m, err)
+	}
+	b8 := NewBuilder(".")
+	_ = b8.AddString("", "gen/\n!gen/keep.txt\n")
+	gi8, _ := b8.Build()
+	if !gi8.MatchedPathOrAnyParents("gen//keep.txt", false).IsIgnore() {
+		t.Fatalf("gen//keep.txt must match ignored parent gen/")
+	}
+	bDot := NewBuilder(".")
+	_ = bDot.AddString("", "[^a]\n")
+	giDot, _ := bDot.Build()
+	if giDot.MatchedPathOrAnyParents("gen/./keep.txt", false).IsIgnore() {
+		t.Fatalf("gen/./keep.txt parent should skip '.' and not match [^a]")
+	}
+
+	// 5. Shared continuation state across alternatives: {a,a}^18 z against 18 a's + b.
+	pat := strings.Repeat("{a,a}", 18) + "z"
+	path := strings.Repeat("a", 18) + "b"
+	bp := NewBuilder(".")
+	if err := bp.AddLine("", pat); err != nil {
+		t.Fatal(err)
+	}
+	gip, _ := bp.Build()
+	var allocBytes uint64
+	allocs := testing.AllocsPerRun(10, func() {
+		if gip.Matched(path, false).IsIgnore() {
+			t.Fatal("should not match")
+		}
+	})
+	_ = allocBytes
+	if allocs > 20 {
+		t.Fatalf("too many allocations (%v) for alternating NFA match", allocs)
 	}
 }
 

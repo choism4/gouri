@@ -2,13 +2,18 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from globset 0.4.20, src/glob.rs.
+//
+// Matching uses a byte-level Thompson NFA matching globset's `(?-u)` regex
+// semantics (one `?` or class matches one byte, ASCII-only case folding when
+// enabled, empty alternations elided while retaining surrounding tokens, and
+// shared continuation states across alternatives for O(states * len(path))
+// worst-case time and O(states) memory).
 
 package gitignore
 
 import (
 	"errors"
 	"fmt"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -64,10 +69,33 @@ type token struct {
 	alternates [][]token
 }
 
+type opKind uint8
+
+const (
+	opByte opKind = iota
+	opAny
+	opAnyNoSlash
+	opClass
+	opSplit
+	opJump
+	opMatch
+)
+
+type nfaInst struct {
+	op   opKind
+	b    byte
+	ci   bool
+	cls  *[256]bool
+	out1 int
+	out2 int
+}
+
 type compiledGlob struct {
-	glob   string
-	tokens []token
-	opts   globOptions
+	glob     string
+	opts     globOptions
+	matchAll bool
+	prog     []nfaInst
+	start    int
 }
 
 type globParser struct {
@@ -97,11 +125,26 @@ func parseGlob(pattern string, opts globOptions) (*compiledGlob, error) {
 	if len(p.branches) > 1 {
 		return nil, ErrUnclosedAlternates
 	}
-	return &compiledGlob{
-		glob:   pattern,
-		tokens: p.branches[0],
-		opts:   opts,
-	}, nil
+	tokens := p.branches[0]
+	cg := &compiledGlob{
+		glob: pattern,
+		opts: opts,
+	}
+	// Special case matching globset::Tokens::to_regex_with: single `**` matches everything.
+	if len(tokens) == 1 && tokens[0].kind == tokRecursivePrefix {
+		cg.matchAll = true
+		return cg, nil
+	}
+	c := &nfaCompiler{opts: opts}
+	start, _, err := c.emitSeq(tokens)
+	if err != nil {
+		return nil, err
+	}
+	matchIdx := c.add(nfaInst{op: opMatch})
+	c.patchAll(c.pending, matchIdx)
+	cg.prog = c.prog
+	cg.start = start
+	return cg, nil
 }
 
 func (p *globParser) bump() (rune, bool) {
@@ -346,171 +389,337 @@ func (p *globParser) parseClass() error {
 	}
 }
 
-func (g *compiledGlob) match(path string) bool {
-	// Special case matching globset: single RecursivePrefix (`**`) matches everything.
-	if len(g.tokens) == 1 && g.tokens[0].kind == tokRecursivePrefix {
-		return true
+// patchRef points at either out1 (slot 1) or out2 (slot 2) of prog[idx].
+type patchRef struct {
+	idx  int
+	slot uint8
+}
+
+type nfaCompiler struct {
+	opts    globOptions
+	prog    []nfaInst
+	pending []patchRef
+}
+
+func (c *nfaCompiler) add(inst nfaInst) int {
+	idx := len(c.prog)
+	c.prog = append(c.prog, inst)
+	return idx
+}
+
+func (c *nfaCompiler) patchAll(refs []patchRef, target int) {
+	for _, r := range refs {
+		if r.slot == 1 {
+			c.prog[r.idx].out1 = target
+		} else {
+			c.prog[r.idx].out2 = target
+		}
 	}
-	return matchSeqMemo(g.tokens, path, g.opts)
 }
 
-type memoKey struct {
-	tok int
-	pos int
-}
+func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err error) {
+	start = -1
+	var pend []patchRef
+	emitFrag := func(fragStart int, fragOut []patchRef) {
+		if start < 0 {
+			start = fragStart
+		} else {
+			c.patchAll(pend, fragStart)
+		}
+		pend = fragOut
+		nonEmpty = true
+	}
 
-// matchSeqMemo executes tokens against path from position 0 to len(path) with
-// memoization over (tokenIndex, byteOffset) for O(T * N) worst-case runtime.
-func matchSeqMemo(tokens []token, path string, opts globOptions) bool {
-	memo := make(map[memoKey]bool)
-	var rec func(ti, pi int) bool
-	rec = func(ti, pi int) bool {
-		if ti == len(tokens) {
-			return pi == len(path)
-		}
-		k := memoKey{ti, pi}
-		if res, ok := memo[k]; ok {
-			return res
-		}
-		tok := tokens[ti]
-		res := false
+	for _, tok := range tokens {
 		switch tok.kind {
 		case tokLiteral:
-			if pi < len(path) {
-				r, sz := utf8.DecodeRuneInString(path[pi:])
-				if runeEqual(r, tok.lit, opts.caseInsensitive) {
-					res = rec(ti+1, pi+sz)
+			var buf [utf8.UTFMax]byte
+			n := utf8.EncodeRune(buf[:], tok.lit)
+			var litStart int
+			var litPend []patchRef
+			for i := 0; i < n; i++ {
+				idx := c.add(nfaInst{op: opByte, b: buf[i], ci: c.opts.caseInsensitive})
+				if i == 0 {
+					litStart = idx
+				} else {
+					c.patchAll(litPend, idx)
 				}
+				litPend = []patchRef{{idx: idx, slot: 1}}
 			}
+			emitFrag(litStart, litPend)
+
 		case tokAny:
-			if pi < len(path) {
-				r, sz := utf8.DecodeRuneInString(path[pi:])
-				if !opts.literalSeparator || r != '/' {
-					res = rec(ti+1, pi+sz)
-				}
+			op := opAny
+			if c.opts.literalSeparator {
+				op = opAnyNoSlash
 			}
+			idx := c.add(nfaInst{op: op})
+			emitFrag(idx, []patchRef{{idx: idx, slot: 1}})
+
 		case tokZeroOrMore:
-			// Match 0..N runes (stopping at '/' if literalSeparator).
-			for p := pi; ; {
-				if rec(ti+1, p) {
-					res = true
-					break
-				}
-				if p >= len(path) {
-					break
-				}
-				r, sz := utf8.DecodeRuneInString(path[p:])
-				if opts.literalSeparator && r == '/' {
-					break
-				}
-				p += sz
+			// (?:[^/]*|.*)
+			op := opAny
+			if c.opts.literalSeparator {
+				op = opAnyNoSlash
 			}
+			sp := c.add(nfaInst{op: opSplit})
+			body := c.add(nfaInst{op: op, out1: sp})
+			c.prog[sp].out1 = body
+			emitFrag(sp, []patchRef{{idx: sp, slot: 2}})
+
 		case tokRecursivePrefix:
-			// (?:/?|.*/) -> matches "", "/", or anything ending in "/"
-			if rec(ti+1, pi) {
-				res = true
-			} else {
-				for p := pi; p < len(path); p++ {
-					if path[p] == '/' && rec(ti+1, p+1) {
-						res = true
-						break
-					}
-				}
-			}
+			// (?:/?|.*/) -> matches "", "/", or <any bytes>/
+			slash := c.add(nfaInst{op: opByte, b: '/'})
+			anyOp := c.add(nfaInst{op: opAny})
+			anySplit := c.add(nfaInst{op: opSplit, out1: anyOp, out2: slash})
+			c.prog[anyOp].out1 = anySplit
+			top := c.add(nfaInst{op: opSplit, out1: anySplit})
+			// Match empty string via top.out2, or "/" via anySplit->slash, or .*/ via anySplit->anyOp->slash.
+			emitFrag(top, []patchRef{{idx: top, slot: 2}, {idx: slash, slot: 1}})
+
 		case tokRecursiveSuffix:
 			// /.*
-			if pi < len(path) && path[pi] == '/' {
-				res = true
-				if ti+1 < len(tokens) {
-					res = false
-					for p := pi + 1; ; p++ {
-						if rec(ti+1, p) {
-							res = true
-							break
-						}
-						if p >= len(path) {
-							break
-						}
-					}
-				}
-			}
+			slash := c.add(nfaInst{op: opByte, b: '/'})
+			sp := c.add(nfaInst{op: opSplit})
+			body := c.add(nfaInst{op: opAny, out1: sp})
+			c.prog[slash].out1 = sp
+			c.prog[sp].out1 = body
+			emitFrag(slash, []patchRef{{idx: sp, slot: 2}})
+
 		case tokRecursiveZeroOrMore:
 			// (?:/|/.*/)
-			if pi < len(path) && path[pi] == '/' {
-				for p := pi + 1; ; p++ {
-					if (p == pi+1 || path[p-1] == '/') && rec(ti+1, p) {
-						res = true
-						break
-					}
-					if p >= len(path) {
-						break
-					}
-				}
-			}
+			slash1 := c.add(nfaInst{op: opByte, b: '/'})
+			sp := c.add(nfaInst{op: opSplit})
+			slash2 := c.add(nfaInst{op: opByte, b: '/'})
+			anyLoop := c.add(nfaInst{op: opSplit})
+			anyBody := c.add(nfaInst{op: opAny, out1: anyLoop})
+			c.prog[slash1].out1 = sp
+			c.prog[sp].out1 = anyLoop
+			c.prog[anyLoop].out1 = anyBody
+			c.prog[anyLoop].out2 = slash2
+			emitFrag(slash1, []patchRef{{idx: sp, slot: 2}, {idx: slash2, slot: 1}})
+
 		case tokClass:
-			if pi < len(path) {
-				r, sz := utf8.DecodeRuneInString(path[pi:])
-				if matchClass(r, tok.negated, tok.ranges, opts.caseInsensitive) {
-					res = rec(ti+1, pi+sz)
-				}
+			bm, err := compileByteClass(tok.negated, tok.ranges, c.opts.caseInsensitive)
+			if err != nil {
+				return 0, false, err
 			}
+			idx := c.add(nfaInst{op: opClass, cls: bm})
+			emitFrag(idx, []patchRef{{idx: idx, slot: 1}})
+
 		case tokAlternates:
+			// Compile each alternative; match globset::tokens_to_regex:
+			// empty alternatives are dropped unless opts.emptyAlternates is true.
+			// If no alternative remains, emit nothing (preserving surrounding tokens).
+			type altFrag struct {
+				start int
+				pend  []patchRef
+				empty bool
+			}
+			var frags []altFrag
 			for _, alt := range tok.alternates {
-				if len(alt) == 0 && !opts.emptyAlternates {
+				savedLen := len(c.prog)
+				savedPend := c.pending
+				c.pending = nil
+				aStart, aNonEmpty, err := c.emitSeq(alt)
+				if err != nil {
+					return 0, false, err
+				}
+				aPend := c.pending
+				c.pending = savedPend
+				if !aNonEmpty {
+					// Discard nothing emitted.
+					c.prog = c.prog[:savedLen]
+					if c.opts.emptyAlternates {
+						frags = append(frags, altFrag{empty: true})
+					}
 					continue
 				}
-				// Concatenate alt + remaining tokens so backtracking across the
-				// alternation boundary works identically to regex `(?:alt1|alt2)rest`.
-				combined := make([]token, 0, len(alt)+len(tokens)-ti-1)
-				combined = append(combined, alt...)
-				combined = append(combined, tokens[ti+1:]...)
-				if matchSeqMemo(combined, path[pi:], opts) {
-					res = true
-					break
+				frags = append(frags, altFrag{start: aStart, pend: aPend})
+			}
+			if len(frags) == 0 {
+				continue
+			}
+			if len(frags) == 1 {
+				if frags[0].empty {
+					continue
+				}
+				emitFrag(frags[0].start, frags[0].pend)
+				continue
+			}
+			// Chain split nodes so all alternatives share the single continuation state.
+			var allPend []patchRef
+			entry := -1
+			prevSplit := -1
+			for i, f := range frags {
+				if i < len(frags)-1 {
+					sp := c.add(nfaInst{op: opSplit})
+					if f.empty {
+						allPend = append(allPend, patchRef{idx: sp, slot: 1})
+					} else {
+						c.prog[sp].out1 = f.start
+						allPend = append(allPend, f.pend...)
+					}
+					if entry < 0 {
+						entry = sp
+					} else {
+						c.prog[prevSplit].out2 = sp
+					}
+					prevSplit = sp
+				} else {
+					if f.empty {
+						allPend = append(allPend, patchRef{idx: prevSplit, slot: 2})
+					} else {
+						c.prog[prevSplit].out2 = f.start
+						allPend = append(allPend, f.pend...)
+					}
 				}
 			}
+			emitFrag(entry, allPend)
 		}
-		memo[k] = res
-		return res
 	}
-	return rec(0, 0)
+
+	if !nonEmpty {
+		return -1, false, nil
+	}
+	c.pending = pend
+	return start, true, nil
 }
 
-func runeEqual(a, b rune, caseInsensitive bool) bool {
-	if a == b {
-		return true
+// compileByteClass mirrors globset's `(?-u)` regex class emission:
+// non-ASCII chars are encoded to raw UTF-8 bytes inside `[...]`, and ASCII-only
+// case folding applies when ci is true.
+func compileByteClass(negated bool, ranges []charRange, ci bool) (*[256]bool, error) {
+	var bm [256]bool
+	mark := func(b byte) {
+		bm[b] = true
+		if ci {
+			if b >= 'a' && b <= 'z' {
+				bm[b-('a'-'A')] = true
+			} else if b >= 'A' && b <= 'Z' {
+				bm[b+('a'-'A')] = true
+			}
+		}
 	}
-	if !caseInsensitive {
-		return false
-	}
-	return unicode.ToLower(a) == unicode.ToLower(b)
-}
-
-func matchClass(r rune, negated bool, ranges []charRange, caseInsensitive bool) bool {
-	hit := false
-	for _, cr := range ranges {
-		if caseInsensitive {
-			// Match globset (?i)(?-u) / Unicode simple case folding on ranges.
-			if r >= cr.start && r <= cr.end {
-				hit = true
-				break
+	for _, r := range ranges {
+		var b0, b1 [utf8.UTFMax]byte
+		n0 := utf8.EncodeRune(b0[:], r.start)
+		if r.start == r.end {
+			for i := 0; i < n0; i++ {
+				mark(b0[i])
 			}
-			lr := unicode.ToLower(r)
-			ls := unicode.ToLower(cr.start)
-			le := unicode.ToLower(cr.end)
-			if lr >= ls && lr <= le {
-				hit = true
-				break
-			}
-		} else {
-			if r >= cr.start && r <= cr.end {
-				hit = true
-				break
-			}
+			continue
+		}
+		n1 := utf8.EncodeRune(b1[:], r.end)
+		for i := 0; i < n0-1; i++ {
+			mark(b0[i])
+		}
+		lo, hi := b0[n0-1], b1[0]
+		if lo > hi {
+			return nil, &InvalidRangeError{Start: r.start, End: r.end}
+		}
+		for b := int(lo); b <= int(hi); b++ {
+			mark(byte(b))
+		}
+		for i := 1; i < n1; i++ {
+			mark(b1[i])
 		}
 	}
 	if negated {
-		return !hit
+		for i := 0; i < 256; i++ {
+			bm[i] = !bm[i]
+		}
 	}
-	return hit
+	return &bm, nil
+}
+
+func (g *compiledGlob) match(path string) bool {
+	if g.matchAll {
+		return true
+	}
+	if len(g.prog) == 0 {
+		return len(path) == 0
+	}
+	if g.start < 0 {
+		return len(path) == 0
+	}
+	n := len(g.prog)
+	seen := make([]int, n)
+	curr := make([]int, 0, n)
+	next := make([]int, 0, n)
+	stack := make([]int, 0, n)
+	gen := 1
+	addState := func(dst *[]int, s int) {
+		stack = append(stack[:0], s)
+		for len(stack) > 0 {
+			st := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if seen[st] == gen {
+				continue
+			}
+			seen[st] = gen
+			inst := g.prog[st]
+			switch inst.op {
+			case opSplit:
+				stack = append(stack, inst.out2, inst.out1)
+			case opJump:
+				stack = append(stack, inst.out1)
+			default:
+				*dst = append(*dst, st)
+			}
+		}
+	}
+
+	addState(&curr, g.start)
+	for i := 0; i < len(path); i++ {
+		if len(curr) == 0 {
+			return false
+		}
+		b := path[i]
+		gen++
+		next = next[:0]
+		for _, st := range curr {
+			inst := g.prog[st]
+			switch inst.op {
+			case opByte:
+				if byteEqual(b, inst.b, inst.ci) {
+					addState(&next, inst.out1)
+				}
+			case opAny:
+				addState(&next, inst.out1)
+			case opAnyNoSlash:
+				if b != '/' {
+					addState(&next, inst.out1)
+				}
+			case opClass:
+				if inst.cls[b] {
+					addState(&next, inst.out1)
+				}
+			}
+		}
+		curr, next = next, curr
+	}
+	for _, st := range curr {
+		if g.prog[st].op == opMatch {
+			return true
+		}
+	}
+	return false
+}
+
+func byteEqual(a, b byte, ci bool) bool {
+	if a == b {
+		return true
+	}
+	if !ci {
+		return false
+	}
+	return asciiToLower(a) == asciiToLower(b)
+}
+
+func asciiToLower(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + ('a' - 'A')
+	}
+	return b
 }

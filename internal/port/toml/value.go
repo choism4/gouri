@@ -1,4 +1,4 @@
-// Copyright (c) 2014 Alex Crichton
+// Copyright (c) Individual contributors
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
@@ -46,6 +46,7 @@ func (DatetimeValue) TypeName() string { return "datetime" }
 // ArrayValue is Value::Array.
 type ArrayValue struct {
 	Items         []Value
+	itemSpans     []Span
 	arrayOfTables bool
 }
 
@@ -66,6 +67,7 @@ type Table struct {
 	dotted   bool
 	inline   bool
 	span     Span
+	input    string
 	keySpans map[string]Span
 	valSpans map[string]Span
 }
