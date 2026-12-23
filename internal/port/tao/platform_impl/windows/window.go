@@ -6,13 +6,7 @@
 // Creation, class registration, InitData and forceWindowActive live in
 // window_create.go, Drop for Window in window_lifetime.go.
 //
-// Not translated here (deferred to W6 / W2 / COM slices):
-// - set_cursor_icon, set_cursor_grab, set_cursor_visible, cursor_position,
-//   set_cursor_position (W6)
-// - handle_os_dragging, drag_window, drag_resize_window, begin_resize_drag,
-//   ResizeDirection::to_win32 (W6)
-// - set_ime_position_physical, set_ime_position, reset_dead_keys (W6)
-// - request_user_attention (W2)
+// Not translated here:
 // - set_progress_bar, set_overlay_icon, com_initialized, taskbar_mark_fullscreen,
 //   set_skip_taskbar COM implementation (COM slice; exposed via Hooks)
 // - raw_window_handle_* / raw_display_handle_* (Rust crate interop)
@@ -32,6 +26,7 @@
 package windows
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -102,9 +97,14 @@ type Hooks struct {
 	// It must not return before f has returned, unless f will never run because the
 	// thread is gone. Upstream posts f and returns at once when called from another
 	// thread. Methods here report errors that f finds, so they have to wait for it.
-	// It reports nothing itself: SetFullscreen notices that f has not run and returns
-	// ErrThreadGone; for the methods without a result the owner has to tell.
-	ExecuteInThread func(f func())
+	// The error says why f has not run, or not to its end. SetFullscreen returns it.
+	// The methods without a result drop it, so there the owner has to tell.
+	ExecuteInThread func(f func()) error
+	// PostToThread is the same function of upstream for the methods that have nothing
+	// to report: called from another thread, it returns without waiting for f. The
+	// thread of the window can then be waiting for the caller. When nil,
+	// ExecuteInThread is used.
+	PostToThread func(f func()) error
 	// ForceWindowActive replaces force_window_active. When nil, the translated one
 	// runs.
 	ForceWindowActive func(hwnd HWND)
@@ -114,7 +114,7 @@ type Hooks struct {
 	// SetSkipTaskbar is set_skip_taskbar (ITaskbarList). It is a hook until the
 	// COM slice lands.
 	SetSkipTaskbar func(hwnd HWND, skip bool) error
-	// TryWindowTheme is dark_mode::try_window_theme (deferred to W2).
+	// TryWindowTheme is dark_mode::try_window_theme, for the creation.
 	// When nil, ThemeLight is returned.
 	TryWindowTheme func(hwnd HWND, preferred *tao.Theme, redrawTitleBar bool) tao.Theme
 }
@@ -207,7 +207,7 @@ func (w *Window) setFlag(flag WindowFlags, value bool) {
 	}
 	defer w.end()
 
-	w.hooks.ExecuteInThread(func() {
+	_ = w.hooks.ExecuteInThread(func() {
 		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) { f.Set(flag, value) })
 	})
 }
@@ -300,7 +300,7 @@ func (w *Window) SetOuterPosition(position dpi.Position) error {
 		return err
 	}
 
-	w.hooks.ExecuteInThread(func() {
+	_ = w.hooks.ExecuteInThread(func() {
 		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) { f.Set(Maximized, false) })
 	})
 	if w.isClosed() {
@@ -386,7 +386,7 @@ func (w *Window) SetInnerSize(size dpi.Size) error {
 		desiredHeight += heightOffset
 	}
 
-	w.hooks.ExecuteInThread(func() {
+	_ = w.hooks.ExecuteInThread(func() {
 		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) { f.Set(Maximized, false) })
 	})
 	if w.isClosed() {
@@ -482,7 +482,7 @@ func (w *Window) SetInnerSizeConstraints(constraints tao.WindowSizeConstraints) 
 	return w.reapplyInnerSize(old, change)
 }
 
-// ScaleFactor returns the cached scale factor (updated by WM_DPICHANGED in W2).
+// ScaleFactor returns the cached scale factor (updated by WM_DPICHANGED).
 func (w *Window) ScaleFactor() float64 {
 	w.state.mu.Lock()
 	defer w.state.mu.Unlock()
@@ -490,9 +490,8 @@ func (w *Window) ScaleFactor() float64 {
 }
 
 // applySizeConstraints fills mmi from WindowState.sizeConstraints, matching the
-// WM_GETMINMAXINFO branch of event_loop.rs. Provided here so W1 tests exercise
-// size limits and undecorated shadow offsets end to end; W2 wires WM_GETMINMAXINFO
-// to call it.
+// WM_GETMINMAXINFO branch of event_loop.rs. The window procedure
+// calls it.
 func (w *Window) applySizeConstraints(mmi *MINMAXINFO) error {
 	w.state.mu.Lock()
 	windowFlags := w.state.windowFlags
@@ -583,7 +582,7 @@ func (w *Window) SetMinimized(minimized bool) {
 
 	isMinimized := w.IsMinimized()
 
-	w.hooks.ExecuteInThread(func() {
+	_ = w.hooks.ExecuteInThread(func() {
 		if w.isClosed() {
 			return
 		}
@@ -762,14 +761,11 @@ func (w *Window) setFullscreenInternal(fullscreen *Fullscreen, newMode tao.Video
 		toClose.Close()
 	}
 
-	err := ErrThreadGone
-	defer func() {
-		if errors.Is(err, ErrThreadGone) {
-			keepOld()
-		}
-		oldMode.Close()
-	}()
-	w.hooks.ExecuteInThread(func() {
+	defer func() { oldMode.Close() }()
+	ran := false
+	var err error
+	notRun := w.hooks.ExecuteInThread(func() {
+		ran = true
 		if w.isClosed() {
 			err = ErrWindowClosed
 			keepOld()
@@ -867,7 +863,10 @@ func (w *Window) setFullscreenInternal(fullscreen *Fullscreen, newMode tao.Video
 			}
 		}
 	})
-	return err
+	if !ran {
+		keepOld()
+	}
+	return cmp.Or(err, notRun)
 }
 
 // changeVideoMode changes the video mode if we're transitioning to or from
@@ -1102,4 +1101,242 @@ func positionOnMonitorPhysical(p, origin tao.PhysicalPosition, size tao.Physical
 		return p, math.Sqrt(dx + dy), true, nil
 	}
 	return tao.PhysicalPosition{}, 0, false, nil
+}
+
+// postToThread runs f on the thread of the window, later if this is another one. f does
+// not run if the window has been closed by then: its handle can belong to another one,
+// and the cursor to a window that is still there.
+func (w *Window) postToThread(f func()) {
+	post := w.hooks.PostToThread
+	if post == nil {
+		post = w.hooks.ExecuteInThread
+	}
+	_ = post(func() {
+		if w.begin() {
+			defer w.end()
+			f()
+		}
+	})
+}
+
+// SetCursorIcon is set_cursor_icon.
+func (w *Window) SetCursorIcon(cursor tao.CursorIcon) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
+	w.state.mu.Lock()
+	w.state.mouse.Cursor = cursor
+	w.state.mu.Unlock()
+	w.postToThread(func() {
+		// Without such a cursor this hides it, as upstream.
+		sys.SetCursor(sys.LoadCursor(toWindowsCursor(cursor)))
+	})
+}
+
+// SetCursorGrab is set_cursor_grab.
+func (w *Window) SetCursorGrab(grab bool) error {
+	return w.setCursorFlags(func(f *CursorFlags) { f.Set(CursorGrabbed, grab) })
+}
+
+// SetCursorVisible is set_cursor_visible. As upstream, it does not report an error.
+func (w *Window) SetCursorVisible(visible bool) {
+	_ = w.setCursorFlags(func(f *CursorFlags) { f.Set(CursorHidden, !visible) })
+}
+
+func (w *Window) setCursorFlags(f func(*CursorFlags)) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+
+	var err error
+	notRun := w.hooks.ExecuteInThread(func() {
+		if w.isClosed() {
+			err = ErrWindowClosed
+			return
+		}
+		// Locked during the native calls, as upstream. They only post messages.
+		w.state.mu.Lock()
+		defer w.state.mu.Unlock()
+		err = w.state.mouse.SetCursorFlags(w.hwnd, f)
+	})
+	return cmp.Or(err, notRun)
+}
+
+// CursorPosition is cursor_position, in screen coordinates.
+func (w *Window) CursorPosition() (dpi.PhysicalPositionF64, error) { return cursorPosition() }
+
+// SetCursorPosition is set_cursor_position, relative to the client area.
+func (w *Window) SetCursorPosition(position dpi.Position) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+
+	phys, err := position.ToPhysicalI32(w.ScaleFactor())
+	if err != nil {
+		return err
+	}
+	point, ok := sys.ClientToScreen(w.hwnd, POINT{X: phys.X, Y: phys.Y})
+	if !ok {
+		return errors.New("ClientToScreen failed")
+	}
+	return sys.SetCursorPos(point.X, point.Y)
+}
+
+// handleOSDragging is handle_os_dragging. The window procedure ends the drag at
+// WM_EXITSIZEMOVE.
+//
+// Upstream passes the address of the cursor position, where the message has the position
+// itself: what Windows and the window procedure read there is not defined. This passes
+// the position.
+func (w *Window) handleOSDragging(hitTest uint32) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
+	w.postToThread(func() {
+		w.state.mu.Lock()
+		dragging := w.state.dragging
+		w.state.dragging = true
+		w.state.mu.Unlock()
+		if dragging {
+			return
+		}
+
+		pos, _ := sys.GetCursorPos()
+
+		// ReleaseCapture needs to execute on the main thread
+		sys.ReleaseCapture()
+		if w.isClosed() {
+			return
+		}
+		sys.PostMessage(w.hwnd, WM_NCLBUTTONDOWN, uintptr(hitTest), makeLParam(int16(pos.X), int16(pos.Y)))
+	})
+}
+
+// DragWindow is drag_window.
+func (w *Window) DragWindow() { w.handleOSDragging(HTCAPTION) }
+
+// DragResizeWindow is drag_resize_window.
+func (w *Window) DragResizeWindow(direction tao.ResizeDirection) {
+	w.handleOSDragging(resizeDirectionToWin32(direction))
+}
+
+// BeginResizeDrag is begin_resize_drag.
+func (w *Window) BeginResizeDrag(edge uintptr, button uint32, x, y int32) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
+	sys.ReleaseCapture()
+	if w.isClosed() {
+		return
+	}
+	sys.PostMessage(w.hwnd, button, edge, makeLParam(int16(x), int16(y)))
+}
+
+// resizeDirectionToWin32 is ResizeDirection::to_win32.
+func resizeDirectionToWin32(direction tao.ResizeDirection) uint32 {
+	switch direction {
+	case tao.ResizeDirectionEast:
+		return HTRIGHT
+	case tao.ResizeDirectionNorth:
+		return HTTOP
+	case tao.ResizeDirectionNorthEast:
+		return HTTOPRIGHT
+	case tao.ResizeDirectionNorthWest:
+		return HTTOPLEFT
+	case tao.ResizeDirectionSouth:
+		return HTBOTTOM
+	case tao.ResizeDirectionSouthEast:
+		return HTBOTTOMRIGHT
+	case tao.ResizeDirectionSouthWest:
+		return HTBOTTOMLEFT
+	default: // West
+		return HTLEFT
+	}
+}
+
+// setIMEPositionPhysical is set_ime_position_physical. Setting the first form sends
+// messages. If the window is closed in one of them, the second is left out, where
+// upstream goes on. The context is released in any case.
+func (w *Window) setIMEPositionPhysical(x, y int32) {
+	if sys.GetSystemMetrics(SM_IMMENABLED) == 0 {
+		return
+	}
+	himc := kbdSys.ImmGetContext(w.hwnd)
+	defer func() { kbdSys.ImmReleaseContext(w.hwnd, himc) }()
+	sys.ImmSetCompositionWindow(himc, COMPOSITIONFORM{DwStyle: CFS_POINT, PtCurrentPos: POINT{X: x, Y: y}})
+	if w.isClosed() {
+		return
+	}
+	// The composition form only moves the composition window; the candidate list has its
+	// own form and stays where it was until it is given one.
+	sys.ImmSetCandidateWindow(himc, CANDIDATEFORM{DwIndex: 0, DwStyle: CFS_CANDIDATEPOS, PtCurrentPos: POINT{X: x, Y: y}})
+}
+
+// SetImePosition is set_ime_position.
+func (w *Window) SetImePosition(spot dpi.Position) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+
+	phys, err := spot.ToPhysicalI32(w.ScaleFactor())
+	if err != nil {
+		return err
+	}
+	w.setIMEPositionPhysical(phys.X, phys.Y)
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+	return nil
+}
+
+// RequestUserAttention is request_user_attention. nil ends the request.
+func (w *Window) RequestUserAttention(requestType *tao.UserAttentionType) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
+	// active window could be minimized, so we skip requesting attention if it is not
+	// minimized
+	if w.hwnd == sys.GetActiveWindow() && !w.hasFlag(Minimized) {
+		return
+	}
+	flags, count := FLASHW_STOP, uint32(0)
+	if requestType != nil {
+		switch *requestType {
+		case tao.UserAttentionTypeCritical:
+			flags, count = FLASHW_ALL|FLASHW_TIMERNOFG, math.MaxUint32
+		case tao.UserAttentionTypeInformational:
+			flags, count = FLASHW_TRAY, 4
+		}
+	}
+	w.postToThread(func() { sys.FlashWindowEx(w.hwnd, flags, count) })
+}
+
+// ResetDeadKeys is reset_dead_keys.
+//
+// ToUnicode consumes the dead-key by default, so we are constructing a fake (but valid)
+// key input which we can call ToUnicode with.
+//
+// The dead key belongs to the thread, not to a window. For a closed window this does
+// nothing, as the other methods: the key can be meant for the next window.
+func (w *Window) ResetDeadKeys() {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
+	var kbdState [256]byte
+	var charBuff [8]uint16
+	scancode := sys.MapVirtualKey(uint32(VK_SPACE), MAPVK_VK_TO_VSC)
+	sys.ToUnicode(uint32(VK_SPACE), scancode, &kbdState, charBuff[:], 0)
 }

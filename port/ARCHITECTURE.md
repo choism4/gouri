@@ -31,7 +31,7 @@ Upstream paths are kept, including `platform_impl`, so the Go path follows from 
 | `wry/src/*.rs` | `internal/port/wry` |
 | `wry/src/{webview2,wkwebview,webkitgtk}/*.rs` | `internal/port/wry/{webview2,wkwebview,webkitgtk}` |
 | `muda/src/…`, `tray-icon/src/…` | `internal/port/muda/…`, `internal/port/trayicon/…` |
-| `tauri-runtime-wry/src/*.rs` | `internal/port/runtimewry` |
+| `tauri-runtime-wry/src/*.rs` | `internal/port/tauriruntimewry` |
 | app, manager, window, webview, ipc, menu, tray of `tauri` | `internal/port/tauri/…` |
 | the `windows` and `webview2-com` crates | `internal/port/sys/win32`, `internal/port/sys/webview2` |
 | `objc2` and its framework crates | `internal/port/sys/objc` |
@@ -81,6 +81,7 @@ tagged `darwin`, with the AppKit half in separate `darwin && !ios` files, as ups
 | trait used for dispatch | interface declared where it is consumed |
 | trait used as an extension (`WindowExtWindows`) | plain methods |
 | generic event type `T` | dropped; the user event is always the runtime's message type |
+| `std::time::Instant` | `tao.Instant` with `tao.InstantNow`, never `time.Time`: on Windows `time.Now` stands still for up to 15.6 ms, so a short wait that starts again can get the end of the one before. `time.Duration` stays |
 | `as` cast from float to integer | truncate toward zero, saturate at the limits of the target type, NaN becomes 0 (`1.9 as i32` is 1). Go leaves out-of-range conversions undefined, so write the saturation out. Do not round: where a value is rounded, upstream does that in a step of its own, as `dpi` does with `f64::round` (half away from zero, `math.Round`) before its cast |
 | `unwrap`, `expect`, `assert!` on system results | error returned or logged; see Panics |
 | `#[cfg(feature)]` | the features tauri enables by default are translated; others are not-applicable |
@@ -251,6 +252,25 @@ call that can send a message, call a delegate or run a nested loop:
   `GetWindowRect` fails in `WM_WINDOWPOSCHANGING`, the move is not adjusted, but a window that belongs at
   the bottom still goes there. This is one rule for the whole port, so it alone does not make a ledger
   row `divergent`; the function says what it does.
+- **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and has changed
+  nothing. There is no exception and no change that is kept for later. In the menu types every setter of an
+  item, a submenu and a menu returns an error and holds the exclusive borrow of the item for its whole run,
+  and so do adding and removing for the container. A call from inside of such a run, or from another
+  goroutine, is `ErrBusy`. In the menu and tray types `WithPlatform` stands for `borrow` and `WithPlatformMut` for `borrow_mut`, and a
+  platform package uses the one that upstream uses there. A call that upstream refuses before it borrows
+  returns that error, such as removing an item that is in another menu. Only the drop of the last owner is
+  never refused, as in Rust.
+- **Attaching and removing borrow the item and everything in it before anything changes.** Upstream borrows
+  each item when it comes to it and panics halfway. So a native copy is made, filled and filed without a
+  change in between, and all copies of an item always show the same.
+- **When the platform refuses an icon, the item keeps the one it has**, in the state and in every native
+  item. Upstream panics after it has changed the state. A platform package prepares what can fail before it
+  changes the first native item. An accelerator that is refused stays in the state, because upstream
+  returns that error itself; see the quirks below.
+- **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
+  number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
+  pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,
+  `TestIconDimensionsOverflowRefused` of trayicon.
 
 ### Logging
 
@@ -264,7 +284,9 @@ Behaviour that looks like a mistake and is matched on purpose. Add a row when a 
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
 it. "Muda" means a program with the published crate did the same, recorded in or run from
 [platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
-that package are compared with. "Source" means it was read in the pinned source only.
+that package are compared with. "Tray-icon" means the same for the
+[scripts of the tray](../internal/port/trayicon/platform_impl/macos/testdata). "Source" means it was read in
+the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
@@ -285,15 +307,33 @@ that package are compared with. "Source" means it was read in the pinned source 
 | macOS: entering and leaving fullscreen in one turn of the loop queues two toggles, and the second comes in the middle of the first transition | source | `TestQuirkFullscreenOnAndOffAtOnce` |
 | macOS: leaving simple fullscreen makes the window lower by its title bar, since the rectangle of the content is saved as that of the window | source | `TestSimpleFullscreen` |
 | macOS: a new position of the traffic lights shows only after the view is drawn again | source | `TestQuirkTrafficLightInsetWaitsForDrawing` |
+| macOS: a position given for a web view that fills the window is used all the same and moves it | source | `TestFrame` |
+| macOS: focusing the parent of a web view that fills the window does nothing, because that view is no longer in the window | source | `TestQuirkFocusParentOfAFullWebView` |
+| macOS: the callback of a script that waits for the first page is never called | source | `TestEval` |
+| macOS: when a web view and one that shares its content controller are open and the first is closed first, its message handler stays on the controller | source | `TestSharedController` |
+| macOS: a message to the native side ends at its first NUL character | source | `TestMessages` |
+| macOS: a second web view with the id of an open one takes its entry over, and whichever closes first removes it | source | `TestSameIDTwice` |
+| macOS: of several response headers with one name only the last is sent, and a `Content-Length` of the application replaces the right one | source | `TestQuirkContentLength`, `TestSchemeRequest` |
+| macOS: the cookies for an address leave out those of a parent domain, and all of them when the host is an IP address | source | `TestCookies` |
+| macOS: a cookie without a policy is reported as `SameSite=None`, and `SameSite=None` is not passed on when a cookie is set | source | `TestCookieFromWebKit`, `TestCookieIntoWebKit` |
+| macOS: a cookie set with an explicit `secure` or `httpOnly` of false gets the attribute, because `NSHTTPCookie` only looks whether there is a value | source, and `NSHTTPCookie` itself | `TestNativeCookies` |
+| macOS: printing changes the margins in the shared print settings of the application | source | `TestSmallMethods` |
+| macOS: moving a web view to another window keeps its frame and leaves the old container behind | source | `TestReparent` |
 | Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
 | Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
 | Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
 | Windows: a background color with any alpha but 0 is opaque | source | `TestThemeAndBackground`, `TestNativeSettings` |
 | Windows: before Windows 8.1, reading the DPI keeps the device context | source | `TestHWNDDPI` |
+| Windows: `update_drag_hwnd_rgn_for_undecorated` turns the shadows off for the drag window whatever the new value is, since the value travels in `lparam` and both procedures read `wparam`. With the next change of size all four edges are cut out again | unmodified file with a simulated system | `TestResizingMatchesUpstream`, `TestNativeResizing` |
+| Windows: in a window without a frame the drag window stays over the edges in fullscreen, because only a maximised window is an exception | source | `TestResizingMatchesUpstream` |
+| GTK: the border for resizing is multiplied by the scale factor, though positions and sizes are logical, so it is twice as wide with a factor of 2 | unmodified file with simulated signals | `TestGtkMatchesUpstream` |
 | Linux: `make_key_event` populates both `text` and `text_with_all_modifiers` with the group-0/level-0 character (not the event's modified character) and takes `location` from the group-0/level-0 keyval | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `keycode_from_scancode` maps 12 keys (`Again`, `Props`, `Undo`, `Select`, `Copy`, `Open`, `Paste`, `Find`, `Cut`, `Help`, `WakeUp`, `Eject`) that `keycode_to_scancode` omits | source | `TestLinuxKeycodeRoundtripAndTruncation` |
+| Tauri matches a command denial by origin alone, even when the window and webview labels differ | source | `TestDeniedOnOrigin` |
+| Tauri caches a global scope by object type across plugins until a new global scope arrives | source | `TestAddCapabilityAssignsFreshScopeIDs` |
+| The isolation message path turns decrypted bytes into a JSON array. The custom protocol keeps them as bytes | source | `TestMessageHandler`, `TestParseInvokeRequestIsolation` |
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
@@ -305,6 +345,9 @@ that package are compared with. "Source" means it was read in the pinned source 
 | macOS: every instance of the services item brings a new services menu, and only the last one is that of the application | muda, not run yet | `TestServicesMenus` |
 | macOS: taking an item out of a submenu ends the tracking of every menu of that submenu | source | `TestSubmenuCalls` |
 | macOS: an item in several menus reports the text, state and check mark of one instance, which differ when a menu around it is disabled. Upstream takes the first that its `HashMap` gives, the port the one in the menu that was created first | muda | scripts |
+| macOS: `set_icon` of a tray icon shows an icon that is no template, also after `set_icon_as_template(true)`. Hiding and showing the tray icon makes it a template again | tray-icon | `TestScriptsMatchUpstream`, script 3 |
+| macOS: when the event handler closes or hides the tray icon during a click, the click goes on and opens the menu from the status item that was removed | tray-icon | `TestScriptsMatchUpstream` |
+| macOS: a right click on a tray icon without a menu leaves the button highlighted, because only the release of the left button ends that | tray-icon | `TestScriptsMatchUpstream` |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
@@ -316,6 +359,9 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
+| Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
+| Windows: the data for the subclass of the parent is released when a second attach replaces it or the system refuses the subclass | It is leaked. Read in the source | `TestResizingInterruptedAnywhere`, `TestNativeResizing` |
 
 ## What stays and what goes
 
@@ -492,3 +538,4 @@ Outside a function-by-function translation:
 | raw-window-handle traits | an interface between Rust crates | `NativeHandle` |
 | Linked frameworks | no linker without cgo | `purego.Dlopen` at start, with an error when a symbol is missing |
 | `regex-automata` 10 MiB NFA size and `regex-syntax` nesting limits in `globset` | Go does not link `regex-automata` | `internal/port/gitignore` enforces nesting depth `<= 248` and a conservative estimated NFA budget `<= 10 MiB` (280 bytes/class, 32 bytes/other instruction), failing closed at `Builder.Build()` with an empty matcher; Go may refuse earlier than Rust, never later |
+| `Path::components().collect::<PathBuf>()` / `PathBuf::push` on Windows verbatim paths (`\\?\...`) | `tauri/src/scope/fs.rs` is not in `port/upstream.json` yet; behavior depends on Rust's standard library | `internal/port/tauri/scope` (`collectPathComponents`) reproduces `rust-lang/rust` 1.100.1 (`20ddd0171`, `library/std/src/path.rs:1370-1408,710-775`, `library/std/src/sys/path/windows_prefix.rs:62-120`; identical `_push` logic in 1.98.1): verbatim prefixes (`Verbatim`, `VerbatimDisk`, `VerbatimUNC`) remove `.` and pop the preceding `Normal` component on `..` (dropping `..` at root), and because `_push` re-parses each chunk without a verbatim prefix, `/` inside a chunk also splits and triggers `.`/`..`/root; non-verbatim paths keep `..`. Re-verify when upgrading the compared Rust version. |

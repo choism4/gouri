@@ -363,8 +363,17 @@ type win32 interface {
 	MapVirtualKey(code, mapType uint32) uint32
 	SendInput(inputs []INPUT) uint32
 	PostMessage(hwnd HWND, msg uint32, wParam, lParam uintptr) bool
+
+	eventLoopWin32
 }
 
 // sys is the operating system. It is nil outside Windows, where only tests use
 // this package and install a fake.
 var sys win32
+
+func boolArg(b bool) uintptr {
+	if b {
+		return 1
+	}
+	return 0
+}

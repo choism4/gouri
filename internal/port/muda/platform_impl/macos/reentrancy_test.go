@@ -8,6 +8,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -24,12 +26,11 @@ type scene struct {
 	about      *muda.PredefinedMenuItem
 	services   *muda.PredefinedMenuItem
 	closed     map[string]bool
-	broken     bool // something could not be created
 }
 
 func newScene(t testing.TB) *scene {
 	f := newFake(t)
-	z := &scene{f: f, m: muda.NewMenu(f), n: muda.NewMenu(f), s: submenu(f, "S"), u: submenu(f, "U"), v: submenu(f, "V"),
+	z := &scene{f: f, m: newMenu(f), n: newMenu(f), s: submenu(f, "S"), u: submenu(f, "U"), v: submenu(f, "V"),
 		a: item(f, "a"), b: item(f, "b"), c: item(f, "c"), x: item(f, "x"),
 		about: muda.NewAbout(f, testOS, 0, ptr("About"), nil), services: muda.NewServices(f, testOS, 0, ptr("Services")),
 		closed: map[string]bool{}}
@@ -76,6 +77,35 @@ func lists(items []muda.MenuItemKind) string {
 	return strings.Join(out, " ")
 }
 
+// freeOrphans frees what a submenu leaves behind when one of its children cannot be created, and only that:
+// instances for a menu that was never complete. See TestQuirkFailedChildLeaks. Whatever else is left over
+// at the end is an error.
+func (z *scene) freeOrphans() (freed int) {
+	var walk func(kinds []muda.MenuItemKind)
+	walk = func(kinds []muda.MenuItemKind) {
+		for _, kind := range kinds {
+			withItem(kind, func(p *PlatformMenuItem, children []muda.MenuItemKind) {
+				for _, parent := range slices.Collect(maps.Keys(p.nsMenuItems)) {
+					if !z.f.numbered[parent] {
+						freed += len(p.nsMenuItems[parent])
+						p.removeInstancesForParent(parent, children)
+					}
+				}
+			})
+			walk(kind.Items())
+			kind.Close()
+		}
+	}
+	z.f.pool(func() {
+		for _, item := range []muda.IsMenuItem{z.a, z.b, z.c, z.x, z.about, z.services, z.s, z.u, z.v} {
+			if item != muda.IsMenuItem(z.u) || !z.closed["U"] {
+				walk([]muda.MenuItemKind{item.Kind()})
+			}
+		}
+	})
+	return freed
+}
+
 // check compares the lists, the native menus and the instances that the platform items know.
 func (z *scene) check() (wrong []string) {
 	f := z.f
@@ -94,7 +124,7 @@ func (z *scene) check() (wrong []string) {
 		if z.closed[name] {
 			continue
 		}
-		native := id(NSMenu(menu))
+		native := native(menu)
 		walk(native)
 		if got, want := f.show(native), lists(menu.Items()); got != want {
 			wrong = append(wrong, fmt.Sprintf("%s shows %s, its list is %s", name, got, want))
@@ -104,17 +134,14 @@ func (z *scene) check() (wrong []string) {
 		return wrong // what is in a submenu that only another menu owns cannot be reached from here
 	}
 	for _, item := range f.items {
-		if item.busy || len(item.missed) > 0 {
-			wrong = append(wrong, "an item is still busy")
-		}
 		for _, instance := range byParent(item.nsMenuItems) {
-			if !inMenus[instance] && !z.broken {
+			if !inMenus[instance] {
 				wrong = append(wrong, f.nameOf(instance)+" is in no menu")
 			}
 			delete(inMenus, instance)
 		}
 		for _, instance := range byParent(item.nsMenus) {
-			if !submenus[instance.menu] && !z.broken {
+			if !submenus[instance.menu] {
 				wrong = append(wrong, f.nameOf(instance.menu)+" is in no menu")
 			}
 			delete(submenus, instance.menu)
@@ -134,10 +161,11 @@ type action struct {
 }
 
 func removeFirst(menu container) error {
-	if removed, ok := menu.RemoveAt(0); ok {
+	removed, err := menu.RemoveAt(0)
+	if removed != nil {
 		removed.Close()
 	}
-	return nil
+	return err
 }
 
 func setAccelerator(name string) func(z *scene) error {
@@ -189,9 +217,7 @@ func interrupt(t *testing.T, op action, first int, one *action, second int, two 
 		if a == nil {
 			return
 		}
-		err := a.do(z)
-		notes = append(notes, fmt.Sprintf("%s: %v", a.name, err))
-		z.broken = z.broken || err != nil && strings.Contains(err.Error(), "Couldn't recognize")
+		notes = append(notes, fmt.Sprintf("%s: %v", a.name, a.do(z)))
 	}
 	z.f.during = func(call string) {
 		switch calls++; calls {
@@ -205,11 +231,12 @@ func interrupt(t *testing.T, op action, first int, one *action, second int, two 
 	}
 	err := op.do(z)
 	z.f.during = nil
-	if err != nil && !errors.Is(err, muda.ErrBusy) && !errors.Is(err, muda.ErrNotAChildOfThisMenu) {
-		z.broken = z.broken || strings.Contains(err.Error(), "Couldn't recognize")
-		if !z.broken {
-			t.Errorf("%s: %v", op.name, err)
-		}
+	noKey := strings.Contains(strings.Join(notes, " ")+fmt.Sprint(err), "Couldn't recognize")
+	if err != nil && !noKey && !errors.Is(err, muda.ErrBusy) && !errors.Is(err, muda.ErrNotAChildOfThisMenu) {
+		t.Errorf("%s: %v", op.name, err)
+	}
+	if freed := z.freeOrphans(); freed > 0 && !noKey {
+		t.Errorf("%s: %d instances for menus that do not exist", op.name, freed)
 	}
 	wrong := z.check()
 	// Everything still works on the instances there are.
@@ -219,16 +246,6 @@ func interrupt(t *testing.T, op action, first int, one *action, second int, two 
 		}
 	})
 	z.close()
-	if z.broken {
-		// What a submenu leaves behind when one of its children cannot be created, see
-		// TestQuirkFailedChildLeaks.
-		z.f.pool(func() { z.f.send(z.f.names["app"], "setServicesMenu:", id(0)) })
-		for _, o := range z.f.objects {
-			if o.refs >= 0 {
-				z.f.leaks++
-			}
-		}
-	}
 	if len(wrong) > 0 {
 		t.Errorf("%s, %s: %v\n%s", op.name, strings.Join(notes, ", "), err, strings.Join(wrong, "\n"))
 	}
@@ -271,39 +288,35 @@ func TestInterruptedAnywhere(t *testing.T) {
 	}
 }
 
-// TestNestedRemovalsWhileCreating: the second removal comes while the first two are applied to the new
-// instance.
-func TestNestedRemovalsWhileCreating(t *testing.T) {
+// TestRemovalsWhileCreating: upstream panics, because the submenu is borrowed until its instance is filed.
+func TestRemovalsWhileCreating(t *testing.T) {
 	f := newFake(t)
-	m, s := muda.NewMenu(f), submenu(f, "S")
-	a, b, c, d := item(f, "a"), item(f, "b"), item(f, "c"), item(f, "d")
-	for _, i := range []*muda.MenuItem{a, b, c, d} {
-		must(t, s.Append(i))
-	}
-	stage := 0
+	m, s := newMenu(f), submenu(f, "S")
+	a, b := item(f, "a"), item(f, "b")
+	must(t, s.Append(a))
+	must(t, s.Append(b))
+	calls := 0
 	f.during = func(call string) {
-		switch {
-		case stage == 0 && strings.HasPrefix(call, "menu3 addItem:"):
-			stage = 1
-			must(t, s.Remove(a))
-			must(t, s.Remove(c))
-			stage = 2
-		case stage == 2 && strings.HasPrefix(call, "menu3 removeItemAtIndex:"):
-			stage = 3
-			must(t, s.Remove(d))
+		if strings.HasPrefix(call, "menu3 ") {
+			calls++
+			if removed, err := s.RemoveAt(0); removed != nil || !errors.Is(err, muda.ErrBusy) {
+				t.Errorf("RemoveAt during %s = %v, %v", call, removed, err)
+			}
+			if err := s.Remove(b); !errors.Is(err, muda.ErrBusy) {
+				t.Errorf("Remove during %s = %v", call, err)
+			}
 		}
 	}
 	must(t, m.Append(s))
-	equal(t, "stage", stage, 3)
+	f.during = nil
+	if calls < 4 {
+		t.Errorf("only %d calls", calls)
+	}
+	equal(t, "menu", f.show(native(m)), "S [a b]")
+	must(t, s.Remove(a))
 	equal(t, "menu", f.show(native(m)), "S [b]")
 	equal(t, "context menu", f.show(native(s)), "b")
-	f.during = nil
-	f.take()
-	a.SetEnabled(false)
-	c.SetEnabled(false)
-	d.SetEnabled(false)
-	f.expect()
-	for _, i := range []interface{ Close() }{m, s, a, b, c, d} {
+	for _, i := range []interface{ Close() }{m, s, a, b} {
 		i.Close()
 	}
 }
@@ -312,16 +325,14 @@ func TestNestedRemovalsWhileCreating(t *testing.T) {
 // cannot be created.
 func TestFailedCopyTakesTheOthersBack(t *testing.T) {
 	f := newFake(t)
-	m, s, a, x := muda.NewMenu(f), submenu(f, "S"), item(f, "a"), item(f, "x")
+	icon := made(muda.IconFromRGBA(f.b, []byte{1, 2, 3, 4}, 1, 1))
+	defer icon.Close()
+	m, s, a, x := newMenu(f), submenu(f, "S"), item(f, "a"), muda.NewIconMenuItem(f, "x", true, &icon, nil)
 	must(t, s.Append(a))
 	must(t, m.Append(s))
 	f.during = func(call string) {
 		if strings.HasPrefix(call, "menu3 insertItem:atIndex:") {
-			f.during = nil
-			bad, _ := accelerator([]any{0.0, "code", "AltLeft"})
-			if x.SetAccelerator(bad) == nil {
-				t.Error("AltLeft is a key of a menu")
-			}
+			f.during, f.badImages = nil, true
 		}
 	}
 	if err := s.Insert(x, 0); err == nil {
@@ -337,11 +348,270 @@ func TestFailedCopyTakesTheOthersBack(t *testing.T) {
 	if !slices.Contains(last, "menu3 removeItemAtIndex: 0") {
 		t.Errorf("calls %q", last)
 	}
-	good, _ := accelerator([]any{0.0, "code", "KeyX"})
-	must(t, x.SetAccelerator(good))
+	f.badImages = false
 	must(t, s.Insert(x, 0))
 	equal(t, "menu", f.show(native(m)), "S [x a]")
 	for _, i := range []interface{ Close() }{m, s, a, x} {
 		i.Close()
+	}
+}
+
+// copies returns what every native instance of an item shows.
+func copies(f *fakeAppKit, item muda.IsMenuItem) (out []string) {
+	kind := item.Kind()
+	defer kind.Close()
+	withItem(kind, func(p *PlatformMenuItem, _ []muda.MenuItemKind) {
+		for _, instance := range byParent(p.nsMenuItems) {
+			o := f.get(instance, "copy")
+			text := fmt.Sprintf("%q enabled %t state %d key %q %d", o.title, o.enabled, o.state, o.key, o.mask)
+			if o.attributed != 0 {
+				text += " styled " + f.objects[o.attributed].text
+			}
+			if o.image != 0 {
+				text += fmt.Sprintf(" image %s %v", f.objects[o.image].text+f.objects[o.image].class, f.objects[o.image].size)
+			}
+			if o.submenu != 0 {
+				text += fmt.Sprintf(" menu %q", f.objects[o.submenu].title)
+			}
+			out = append(out, text)
+		}
+	})
+	return out
+}
+
+// itemSetters are all setters of item. Those of the two sets set different values.
+func itemSetters(item muda.IsMenuItem, set int, icon *muda.Icon) (out []func() error) {
+	text, enabled, native := []string{"one", "two"}[set], set == 1, []muda.NativeIcon{muda.NativeIconAdd, muda.NativeIconRemove}[set]
+	if i, ok := item.(interface{ SetText(string) error }); ok {
+		out = append(out, func() error { return i.SetText(text) })
+	}
+	if i, ok := item.(interface {
+		SetStyledText([]muda.StyledTextPart) error
+		SetEnabled(bool) error
+	}); ok {
+		out = append(out,
+			func() error {
+				return i.SetStyledText([]muda.StyledTextPart{{Text: text, Style: muda.TextStyleSecondary}})
+			},
+			func() error { return i.SetEnabled(enabled) })
+	}
+	if i, ok := item.(interface {
+		SetAccelerator(*muda.Accelerator) error
+		SetKeyAccelerator(*muda.KeyAccelerator) error
+	}); ok {
+		code, _ := accelerator([]any{0.0, "code", []string{"KeyA", "KeyB"}[set]})
+		_, key := accelerator([]any{0.0, "key", []string{"x", "y"}[set]})
+		out = append(out, func() error { return i.SetAccelerator(code) }, func() error { return i.SetKeyAccelerator(key) })
+	}
+	if i, ok := item.(interface{ SetChecked(bool) error }); ok {
+		out = append(out, func() error { return i.SetChecked(enabled) })
+	}
+	if i, ok := item.(interface {
+		SetIcon(*muda.Icon) error
+		SetNativeIcon(*muda.NativeIconValue) error
+	}); ok {
+		value := muda.NativeIconFromKind(native)
+		out = append(out, func() error { return i.SetIcon(icon) }, func() error { return i.SetNativeIcon(&value) })
+	}
+	return out
+}
+
+// TestCopiesNeverDiffer calls every setter, and what adds and removes copies, during every native step of
+// each of them. Afterwards all copies show the same, a new copy too, and a call that was refused has changed
+// nothing.
+func TestCopiesNeverDiffer(t *testing.T) {
+	slogDiscard(t)
+	kinds := map[string]func(f *fakeAppKit) muda.IsMenuItem{
+		"normal":     func(f *fakeAppKit) muda.IsMenuItem { return item(f, "i") },
+		"check":      func(f *fakeAppKit) muda.IsMenuItem { return muda.NewCheckMenuItem(f, "i", true, false, nil) },
+		"icon":       func(f *fakeAppKit) muda.IsMenuItem { return muda.NewIconMenuItem(f, "i", true, nil, nil) },
+		"predefined": func(f *fakeAppKit) muda.IsMenuItem { return muda.NewCopy(f, testOS, 0, nil) },
+		"submenu":    func(f *fakeAppKit) muda.IsMenuItem { return submenu(f, "i") },
+	}
+	for name, create := range kinds {
+		t.Run(name, func(t *testing.T) {
+			// run does operation op, and nested during its at-th native step.
+			run := func(op, at, nested int) (steps, operations int, shows string, nestedErr error) {
+				f := newFake(t)
+				i := create(f)
+				icons := []muda.Icon{made(muda.IconFromRGBA(f.b, make([]byte, 4), 1, 1)), made(muda.IconFromRGBA(f.b, make([]byte, 8), 2, 1))}
+				a, b, c, outer, leaf := newMenu(f), newMenu(f), newMenu(f), submenu(f, "outer"), item(f, "leaf")
+				if s, ok := i.(*muda.Submenu); ok {
+					must(t, s.Append(leaf))
+				}
+				must(t, outer.Append(i))
+				must(t, a.Append(i))
+				must(t, a.Append(outer))
+				must(t, b.Append(i))
+				all := func(set int) []func() error {
+					list := itemSetters(i, set, &icons[set])
+					list = append(list,
+						func() error { return c.Append(i) },
+						func() error { return c.Append(outer) },
+						func() error { return a.Remove(i) },
+						func() error { return a.Remove(outer) },
+						func() error { return removeFirst(b) },
+						func() error { b.Close(); return nil },
+						func() error { return outer.SetText([]string{"other", "another"}[set]) })
+					if name == "check" {
+						list = append(list, func() error {
+							kind := i.Kind()
+							defer kind.Close()
+							snapshot := kind.Snapshot()
+							defer snapshot.Close()
+							snapshot.(muda.CheckMenuItemSnapshot).Activate.Invoke()
+							return nil
+						}, func() error {
+							var first id
+							kind := i.Kind()
+							withItem(kind, func(p *PlatformMenuItem, _ []muda.MenuItemKind) { p.first(func(o id) { first = o }) })
+							kind.Close()
+							if first != 0 && f.objects[first].enabled {
+								f.click(first)
+							}
+							return nil
+						})
+					}
+					return list
+				}
+				first, second := all(0), all(1)
+				f.during = func(string) {
+					if steps++; steps == at {
+						nestedErr = second[nested]()
+					}
+				}
+				if err := first[op](); err != nil && !errors.Is(err, muda.ErrBusy) {
+					// The nested one may have taken away what this one removes.
+					if !errors.Is(err, muda.ErrNotAChildOfThisMenu) {
+						t.Errorf("operation %d with %d at %d: %v", op, nested, at, err)
+					}
+				}
+				f.during = nil
+				last := newMenu(f)
+				must(t, last.Append(i))
+				shown := copies(f, i)
+				for _, copy := range shown {
+					if copy != shown[len(shown)-1] {
+						t.Errorf("operation %d with %d at step %d (%v): the copies show\n  %s", op, nested, at, nestedErr, strings.Join(shown, "\n  "))
+						break
+					}
+				}
+				for _, o := range []interface{ Close() }{a, b, c, last, outer, leaf, i.(interface{ Close() }), &icons[0], &icons[1]} {
+					o.Close()
+				}
+				return steps, len(first), shown[len(shown)-1], nestedErr
+			}
+			_, operations, _, _ := run(0, 0, 0)
+			total, busy := 0, 0
+			for op := range operations {
+				steps, _, alone, _ := run(op, 0, 0)
+				for at := 1; at <= steps; at++ {
+					for nested := range operations {
+						_, _, shows, err := run(op, at, nested)
+						total++
+						if errors.Is(err, muda.ErrBusy) {
+							busy++
+							equal(t, fmt.Sprintf("operation %d with a refused %d at step %d", op, nested, at), shows, alone)
+						}
+					}
+				}
+				if t.Failed() {
+					return
+				}
+			}
+			t.Logf("%d nested calls, %d refused", total, busy)
+		})
+	}
+}
+
+// slogDiscard is for clicks that are refused, which are logged.
+func slogDiscard(t *testing.T) {
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.DiscardHandler))
+	t.Cleanup(func() { slog.SetDefault(old) })
+}
+
+// TestClickWhileBorrowed: a check item is clicked while something changes it. Upstream panics.
+func TestClickWhileBorrowed(t *testing.T) {
+	f := newFake(t)
+	m, c := newMenu(f), muda.NewCheckMenuItemWithID(f, muda.NewMenuId("c"), "c", true, false, nil)
+	must(t, m.Append(c))
+	receivedIDs()
+	clicks := 0
+	f.during = func(call string) {
+		if strings.HasSuffix(call, `setTitle: "x"`) {
+			f.during = nil
+			clicks++
+			logged(t, `level=ERROR msg="muda: a check item was clicked while it was being changed" error="`+muda.ErrBusy.Error()+`"`,
+				func() { f.click(f.get(native(m), "menu").items[0]) })
+		}
+	}
+	must(t, c.SetText("x"))
+	equal(t, "clicks", clicks, 1)
+	equal(t, "checked", c.IsChecked(), false)
+	equal(t, "events", len(receivedIDs()), 0)
+	f.click(f.get(native(m), "menu").items[0])
+	equal(t, "checked", c.IsChecked(), true)
+	equal(t, "events", len(receivedIDs()), 1)
+	c.Close()
+	m.Close()
+}
+
+// TestPanicDuringSetter: a panic comes out of every native step of every setter, of an item with several
+// native copies. Nothing is held for good, no borrow stays, and the next call works. Left out are the calls
+// that make a string or an image before, because no code of the application runs in those.
+func TestPanicDuringSetter(t *testing.T) {
+	slogDiscard(t)
+	for name, create := range map[string]func(f *fakeAppKit) muda.IsMenuItem{
+		"normal":  func(f *fakeAppKit) muda.IsMenuItem { return item(f, "i") },
+		"check":   func(f *fakeAppKit) muda.IsMenuItem { return muda.NewCheckMenuItem(f, "i", true, false, nil) },
+		"icon":    func(f *fakeAppKit) muda.IsMenuItem { return muda.NewIconMenuItem(f, "i", true, nil, nil) },
+		"submenu": func(f *fakeAppKit) muda.IsMenuItem { return submenu(f, "i") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := func(op, at int) (steps, operations int) {
+				f := newFake(t) // which counts at the end of the test
+				i := create(f)
+				icon := made(muda.IconFromRGBA(f.b, make([]byte, 4), 1, 1))
+				a, b := newMenu(f), newMenu(f)
+				must(t, a.Append(i))
+				must(t, b.Append(i))
+				setters := itemSetters(i, 0, &icon)
+				f.during = func(call string) {
+					if !strings.HasPrefix(call, "item") && !strings.HasPrefix(call, "menu") {
+						return
+					}
+					if steps++; steps == at {
+						panic(call)
+					}
+				}
+				func() {
+					defer func() {
+						if r := recover(); (r != nil) != (at > 0) {
+							t.Errorf("setter %d, step %d: recovered %v", op, at, r)
+						}
+					}()
+					must(t, setters[op]())
+				}()
+				f.during = nil
+				for _, set := range itemSetters(i, 1, &icon) {
+					must(t, set())
+				}
+				if shown := copies(f, i); len(shown) != 2 || shown[0] != shown[1] {
+					t.Errorf("setter %d, step %d: the copies show %q", op, at, shown)
+				}
+				for _, o := range []interface{ Close() }{a, b, i.(interface{ Close() }), &icon} {
+					o.Close()
+				}
+				return steps, len(setters)
+			}
+			_, operations := run(0, 0)
+			for op := range operations {
+				steps, _ := run(op, 0)
+				for at := 1; at <= steps; at++ {
+					run(op, at)
+				}
+			}
+		})
 	}
 }

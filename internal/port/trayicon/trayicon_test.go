@@ -337,8 +337,8 @@ func TestBuilderTrayIconAndCallOrder(t *testing.T) {
 	if err := ti.ShowMenu(); err != nil {
 		t.Fatal(err)
 	}
-	gotRect, ok := ti.Rect()
-	if !ok || gotRect != fb.rect {
+	gotRect, ok, err := ti.Rect()
+	if err != nil || !ok || gotRect != fb.rect {
 		t.Fatalf("Rect = (%+v, %v)", gotRect, ok)
 	}
 
@@ -441,8 +441,8 @@ func TestClosedHandleAllMethods(t *testing.T) {
 			t.Errorf("%s on closed tray = %v, want ErrClosed", name, err)
 		}
 	}
-	if _, ok := ti.Rect(); ok {
-		t.Fatal("Rect on closed tray must return ok=false")
+	if _, ok, err := ti.Rect(); ok || err != ErrClosed {
+		t.Fatalf("Rect on a closed tray = %t, %v", ok, err)
 	}
 	var nilTray *TrayIcon
 	if nilTray.WithPlatform(func(PlatformTrayIcon) {}) != ErrClosed || nilTray.WithPlatformMut(func(PlatformTrayIcon) {}) != ErrClosed {
@@ -452,6 +452,88 @@ func TestClosedHandleAllMethods(t *testing.T) {
 		t.Fatal("nil TrayIcon Clone/ID mismatch")
 	}
 	nilTray.Close()
+}
+
+// boundTray is a platform tray icon of one thread.
+type boundTray struct {
+	*fakeTrayIcon
+	err error
+}
+
+func (b *boundTray) CheckThread() error { return b.err }
+
+type boundBackend struct {
+	*fakeBackend
+	tray *boundTray
+}
+
+func (b *boundBackend) NewTrayIcon(id TrayIconId, attrs TrayIconAttributes) (PlatformTrayIcon, error) {
+	tray, err := b.fakeBackend.NewTrayIcon(id, attrs)
+	if err != nil {
+		return nil, err
+	}
+	b.tray = &boundTray{fakeTrayIcon: tray.(*fakeTrayIcon)}
+	return b.tray, nil
+}
+
+// TestThreadChecker: every call but Close asks first, and is refused without a trace.
+func TestThreadChecker(t *testing.T) {
+	b := &boundBackend{fakeBackend: &fakeBackend{t: t}}
+	ti, err := NewTrayIcon(b, DefaultTrayIconAttributes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := map[string]func() error{
+		"SetIcon":                 func() error { return ti.SetIcon(nil) },
+		"SetMenu":                 func() error { return ti.SetMenu(nil) },
+		"SetTooltip":              func() error { return ti.SetTooltip(nil) },
+		"SetTitle":                func() error { return ti.SetTitle(nil) },
+		"SetVisible":              func() error { return ti.SetVisible(false) },
+		"SetTempDirPath":          func() error { return ti.SetTempDirPath(nil) },
+		"SetIconAsTemplate":       func() error { return ti.SetIconAsTemplate(true) },
+		"SetIconWithAsTemplate":   func() error { return ti.SetIconWithAsTemplate(nil, true) },
+		"SetShowMenuOnLeftClick":  func() error { return ti.SetShowMenuOnLeftClick(true) },
+		"SetShowMenuOnRightClick": func() error { return ti.SetShowMenuOnRightClick(true) },
+		"ShowMenu":                ti.ShowMenu,
+		"Rect":                    func() error { _, _, err := ti.Rect(); return err },
+		"WithPlatform":            func() error { return ti.WithPlatform(func(PlatformTrayIcon) {}) },
+		"WithPlatformMut":         func() error { return ti.WithPlatformMut(func(PlatformTrayIcon) {}) },
+	}
+	before := len(b.log)
+	b.tray.err = ErrNotMainThread
+	for name, call := range calls {
+		if err := call(); err != ErrNotMainThread {
+			t.Errorf("%s = %v", name, err)
+		}
+	}
+	if len(b.log) != before {
+		t.Errorf("calls: %q", b.log[before:])
+	}
+	b.tray.err = nil
+	for name, call := range calls {
+		if err := call(); err != nil {
+			t.Errorf("%s = %v", name, err)
+		}
+	}
+	b.tray.err = ErrNotMainThread
+	ti.Close()
+	if !b.tray.closed {
+		t.Error("Close was refused")
+	}
+}
+
+// TestSetMenuError: SetMenu passes on the error of the platform.
+func TestSetMenuError(t *testing.T) {
+	fb := &fakeBackend{t: t}
+	ti, err := NewTrayIcon(fb, DefaultTrayIconAttributes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb.setErr = muda.ErrBusy
+	if err := ti.SetMenu(nil); err != muda.ErrBusy {
+		t.Errorf("error %v", err)
+	}
+	ti.Close()
 }
 
 func TestBorrowRulesAndReentrancy(t *testing.T) {
@@ -482,7 +564,9 @@ func TestBorrowRulesAndReentrancy(t *testing.T) {
 	if len(showMenuErrors) != 2 || showMenuErrors[0] != ErrBusy || showMenuErrors[1] != ErrBusy {
 		t.Fatalf("ShowMenu reentrancy errors = %v, want [ErrBusy ErrBusy]", showMenuErrors)
 	}
-	_, _ = ti.Rect()
+	if _, _, err := ti.Rect(); err != nil {
+		t.Fatal(err)
+	}
 	if rectErr != ErrBusy {
 		t.Fatalf("Rect reentrancy SetTitle err = %v, want ErrBusy", rectErr)
 	}
@@ -728,5 +812,16 @@ func TestGlobalEventHandlerAndReceiver(t *testing.T) {
 	e2, ok2 := r.TryRecv()
 	if !ok1 || !ok2 || e1.ID().Value != "g1" || e2.ID().Value != "g2" {
 		t.Fatalf("global FIFO mismatch: (%+v,%v) (%+v,%v)", e1, ok1, e2, ok2)
+	}
+}
+
+func TestVariantDuplicates(t *testing.T) {
+	const fields = `"id":"i","position":[1,2],"rect":[[3,4],[5,6]],"button":"Left","button":"Right"`
+	var event TrayIconEvent
+	if err := event.UnmarshalJSON([]byte(`{"type":"Enter",` + fields + `}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := event.UnmarshalJSON([]byte(`{"type":"DoubleClick",` + fields + `}`)); err == nil {
+		t.Fatal("duplicate button")
 	}
 }

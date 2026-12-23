@@ -25,8 +25,8 @@ type fakeBackend struct {
 	queue  []func()
 	queued bool // DispatchOnMainThread waits for run
 
-	attachErr, accelErr error
-	during              func(call string) // runs inside each native call
+	attachErr, accelErr, iconErr, newErr error
+	during                               func(call string) // runs inside each native call
 }
 
 func newFakeBackend(t testing.TB) *fakeBackend {
@@ -49,12 +49,28 @@ func (b *fakeBackend) add(kind string, action MenuItemAction) *fakeNative {
 	return &fakeNative{b: b, name: name, action: action}
 }
 
-func (b *fakeBackend) NewMenu() PlatformMenu { return b.add("menu", MenuItemAction{}) }
+func (b *fakeBackend) NewMenu() (PlatformMenu, error) {
+	if b.newErr != nil {
+		return nil, b.newErr
+	}
+	return b.add("menu", MenuItemAction{}), nil
+}
 func (b *fakeBackend) NewMenuItem(a MenuItemAction) PlatformMenuItem {
 	return b.add("item", a)
 }
-func (b *fakeBackend) NewSubmenu(a MenuItemAction) PlatformMenuItem {
-	return b.add("submenu", a)
+func (b *fakeBackend) NewSubmenu(a MenuItemAction) (PlatformMenuItem, error) {
+	if b.newErr != nil {
+		return nil, b.newErr
+	}
+	return b.add("submenu", a), nil
+}
+
+// made is for constructors that do not fail in a test.
+func made[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }
 func (b *fakeBackend) AppName() (string, bool) { return b.appName, b.appName != "" }
 func (b *fakeBackend) DispatchOnMainThread(fn func()) {
@@ -207,7 +223,10 @@ func (n *fakeNative) IsChecked() (bool, bool) {
 	return *n.checked, true
 }
 func (n *fakeNative) SetChecked(checked bool) { n.call("checked %t", checked) }
-func (n *fakeNative) SetIcon(icon *IconType)  { n.call("icon %s", iconString(icon)) }
+func (n *fakeNative) SetIcon(icon *IconType) error {
+	n.call("icon %s", iconString(icon))
+	return n.b.iconErr
+}
 func (n *fakeNative) Attach(k MenuItemKind, op AddOp) error {
 	n.call("attach %s %s", nativeName(k), opString(op))
 	return n.b.attachErr
@@ -281,5 +300,12 @@ func equalSlices[T comparable](t *testing.T, what string, got, want []T) {
 	t.Helper()
 	if !slices.Equal(got, want) {
 		t.Errorf("%s = %v, want %v", what, got, want)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
 	}
 }

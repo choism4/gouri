@@ -1,55 +1,17 @@
-// Copyright 2020-2023 Tauri Programme within The Commons Conservancy
-// SPDX-License-Identifier: Apache-2.0 OR MIT
-// Adapted from wry 0.57.4 WryActivity.kt and RustWebViewClient.kt.
-// Only the local protocol, IPC and pause/resume are exercised.
+// The same K1 lifecycle and UI pipe as the recreation exercise.
 package org.example.probe
 
 import android.os.Bundle
 import android.util.Log
-import android.webkit.*
+import org.example.probe.a3.WryActivity
 
-const val PAGE = "http://tauri.localhost/"
-
-class MainActivity : GlueActivity() {
+class MainActivity : WryActivity() {
     private external fun probe(input: String): String
-    private lateinit var view: WebView
+    private external fun buildPage()
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         Log.i("Probe", probe("callback"))
-        view = WebView(this)
-        view.settings.javaScriptEnabled = true
-        view.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest) =
-                WebResourceResponse("text/html", "utf-8",
-                    (if (req.url.toString() == PAGE) probe("page") else "").byteInputStream())
-        }
-        Ipc(view) { message ->
-            val reply = probe(message)
-            if (reply.startsWith("{")) {
-                runOnUiThread {
-                    if (!isDestroyed) reply.lineSequence().forEach {
-                        view.evaluateJavascript("receive($it)", null)
-                    }
-                }
-            } else Log.i("Probe", reply)
-        }
-        setContentView(view)
-        view.loadUrl(PAGE)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        view.onPause()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        view.onResume()
-    }
-
-    override fun onDestroy() {
-        view.destroy()
-        super.onDestroy()
+        if (savedInstanceState == null) buildPage()
     }
 }
