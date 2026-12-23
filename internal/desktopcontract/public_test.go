@@ -30,6 +30,10 @@ type appContract interface {
 	plugin.WindowThemeController
 	plugin.WindowChromeController
 	plugin.WindowLifecycleController
+	plugin.WindowFlagsController
+	// window_state.WindowDecorationsController is intentionally omitted:
+	// no desktop App (darwin, linux, windows) implements IsWindowDecorated or
+	// SetWindowDecorated today, so window_state does not save or restore the frame.
 	AppIdentifier() string
 	core.MainThreadDispatcher
 	core.MonitorProvider

@@ -1,49 +1,49 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-47	linux	trait-fn	trait EventLoopBuilderExtUnix::with_any_thread	608feaa0862f	unreviewed				
-52	linux	trait-fn	trait EventLoopBuilderExtUnix::with_app_id	1fdf1a6aade3	unreviewed				
-55	linux	impl	<EventLoopBuilder as EventLoopBuilderExtUnix>	db12cd3ed645	unreviewed				
-57	linux	method	<EventLoopBuilder as EventLoopBuilderExtUnix>::with_any_thread	163310ceb8b4	unreviewed				
-62	linux	method	<EventLoopBuilder as EventLoopBuilderExtUnix>::with_app_id	b8ca8d04e7d1	unreviewed				
-73	linux	trait-fn	trait WindowExtUnix::new_from_gtk_window	b5e48961f6a3	unreviewed				
-79	linux	trait-fn	trait WindowExtUnix::gtk_window	e97d9a2e72ca	unreviewed				
-83	linux	trait-fn	trait WindowExtUnix::default_vbox	02927d6290ac	unreviewed				
-86	linux	trait-fn	trait WindowExtUnix::set_skip_taskbar	30d5e7a85da3	unreviewed				
-88	linux	trait-fn	trait WindowExtUnix::set_badge_count	43b9a16a785e	unreviewed				
-91	linux	impl	<Window as WindowExtUnix>	d4e3fb986b80	unreviewed				
-92	linux	method	<Window as WindowExtUnix>::gtk_window	eb692de63634	unreviewed				
-96	linux	method	<Window as WindowExtUnix>::default_vbox	dea9e01ee071	unreviewed				
-100	linux	method	<Window as WindowExtUnix>::set_skip_taskbar	b4250cbd2b2e	unreviewed				
-104	linux	method	<Window as WindowExtUnix>::new_from_gtk_window	fdf0f5679f07	unreviewed				
-112	linux	method	<Window as WindowExtUnix>::set_badge_count	a11cab3998a7	unreviewed				
-119	linux	trait-fn	trait WindowBuilderExtUnix::with_skip_taskbar	7df7cfa3016c	unreviewed				
-122	linux	trait-fn	trait WindowBuilderExtUnix::with_transient_for	dd9ad74aa5e2	unreviewed				
-129	linux	trait-fn	trait WindowBuilderExtUnix::with_transparent_draw	de9132d9b28f	unreviewed				
-134	linux	trait-fn	trait WindowBuilderExtUnix::with_double_buffered	55c141c3c79b	unreviewed				
-139	linux	trait-fn	trait WindowBuilderExtUnix::with_rgba_visual	cedf990adc1e	unreviewed				
-146	linux	trait-fn	trait WindowBuilderExtUnix::with_app_paintable	62d9f51d690b	unreviewed				
-153	linux	trait-fn	trait WindowBuilderExtUnix::with_cursor_moved_event	5ee2cbc902f8	unreviewed				
-157	linux	trait-fn	trait WindowBuilderExtUnix::with_default_vbox	00d5a75e08ac	unreviewed				
-160	linux	impl	<WindowBuilder as WindowBuilderExtUnix>	b8431378e0e5	unreviewed				
-161	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_skip_taskbar	186062052cd2	unreviewed				
-166	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_transient_for	6d7e1a680399	unreviewed				
-172	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_transparent_draw	ee9180551562	unreviewed				
-177	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_double_buffered	ead07ece0ed6	unreviewed				
-182	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_rgba_visual	64c8873314b8	unreviewed				
-187	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_app_paintable	d62bd21c062c	unreviewed				
-192	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_cursor_moved_event	9fbee3a2ad79	unreviewed				
-197	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_default_vbox	5bf9a44f4628	unreviewed				
-206	linux	trait-fn	trait EventLoopWindowTargetExtUnix::is_wayland	dc96c943c34d	unreviewed				
-210	linux	trait-fn	trait EventLoopWindowTargetExtUnix::is_x11	ecb15d206270	unreviewed				
-213	linux	trait-fn	trait EventLoopWindowTargetExtUnix::xlib_xconnection	cfc1ec262b6e	unreviewed				
-224	linux	trait-fn	trait EventLoopWindowTargetExtUnix::gtk_app	7128c5ba16f1	unreviewed				
-227	linux	trait-fn	trait EventLoopWindowTargetExtUnix::set_badge_count	43b9a16a785e	unreviewed				
-230	linux	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>	9b43396ca2c9	unreviewed				
-232	linux	method	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>::is_wayland	c948014300cb	unreviewed				
-238	linux	method	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>::is_x11	5f4f777d30c3	unreviewed				
-244	linux	method	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>::xlib_xconnection	3284148097d1	unreviewed				
-268	linux	method	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>::gtk_app	51940cdf792a	unreviewed				
-273	linux	method	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>::set_badge_count	4ee6a55417f3	unreviewed				
-279	linux	fn	x_error_callback	e778b332fa68	unreviewed				
-300	linux	trait-fn	trait MonitorHandleExtUnix::gdk_monitor	7dd51a097768	unreviewed				
-303	linux	impl	<MonitorHandle as MonitorHandleExtUnix>	dd65bd1771ef	unreviewed				
-305	linux	method	<MonitorHandle as MonitorHandleExtUnix>::gdk_monitor	92adf8d61af2	unreviewed				
+47	linux	trait-fn	trait EventLoopBuilderExtUnix::with_any_thread	608feaa0862f	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+52	linux	trait-fn	trait EventLoopBuilderExtUnix::with_app_id	1fdf1a6aade3	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+55	linux	impl	<EventLoopBuilder as EventLoopBuilderExtUnix>	db12cd3ed645	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+57	linux	method	<EventLoopBuilder as EventLoopBuilderExtUnix>::with_any_thread	163310ceb8b4	translated	unit		internal/port/tao/platform/unix.go#WithAnyThread	Not wired into the runtime or independently reviewed.
+62	linux	method	<EventLoopBuilder as EventLoopBuilderExtUnix>::with_app_id	b8ca8d04e7d1	translated	unit		internal/port/tao/platform/unix.go#WithAppID	Not wired into the runtime or independently reviewed.
+73	linux	trait-fn	trait WindowExtUnix::new_from_gtk_window	b5e48961f6a3	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+79	linux	trait-fn	trait WindowExtUnix::gtk_window	e97d9a2e72ca	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+83	linux	trait-fn	trait WindowExtUnix::default_vbox	02927d6290ac	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+86	linux	trait-fn	trait WindowExtUnix::set_skip_taskbar	30d5e7a85da3	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+88	linux	trait-fn	trait WindowExtUnix::set_badge_count	43b9a16a785e	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+91	linux	impl	<Window as WindowExtUnix>	d4e3fb986b80	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+92	linux	method	<Window as WindowExtUnix>::gtk_window	eb692de63634	translated	read		internal/port/tao/platform/unix.go#GTKWindow	Not wired into the runtime or independently reviewed.
+96	linux	method	<Window as WindowExtUnix>::default_vbox	dea9e01ee071	translated	read		internal/port/tao/platform/unix.go#DefaultVBox	Not wired into the runtime or independently reviewed.
+100	linux	method	<Window as WindowExtUnix>::set_skip_taskbar	b4250cbd2b2e	translated	read		internal/port/tao/platform/unix.go#SetSkipTaskbar	Not wired into the runtime or independently reviewed.
+104	linux	method	<Window as WindowExtUnix>::new_from_gtk_window	fdf0f5679f07	translated	read		internal/port/tao/platform/unix.go#NewFromGTKWindow	Not wired into the runtime or independently reviewed.
+112	linux	method	<Window as WindowExtUnix>::set_badge_count	a11cab3998a7	translated	read		internal/port/tao/platform/unix.go#SetWindowBadgeCount	Not wired into the runtime or independently reviewed.
+119	linux	trait-fn	trait WindowBuilderExtUnix::with_skip_taskbar	7df7cfa3016c	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+122	linux	trait-fn	trait WindowBuilderExtUnix::with_transient_for	dd9ad74aa5e2	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+129	linux	trait-fn	trait WindowBuilderExtUnix::with_transparent_draw	de9132d9b28f	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+134	linux	trait-fn	trait WindowBuilderExtUnix::with_double_buffered	55c141c3c79b	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+139	linux	trait-fn	trait WindowBuilderExtUnix::with_rgba_visual	cedf990adc1e	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+146	linux	trait-fn	trait WindowBuilderExtUnix::with_app_paintable	62d9f51d690b	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+153	linux	trait-fn	trait WindowBuilderExtUnix::with_cursor_moved_event	5ee2cbc902f8	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+157	linux	trait-fn	trait WindowBuilderExtUnix::with_default_vbox	00d5a75e08ac	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+160	linux	impl	<WindowBuilder as WindowBuilderExtUnix>	b8431378e0e5	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+161	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_skip_taskbar	186062052cd2	translated	unit		internal/port/tao/platform/unix.go#WithSkipTaskbar	Not wired into the runtime or independently reviewed.
+166	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_transient_for	6d7e1a680399	translated	unit		internal/port/tao/platform/unix.go#WithTransientFor,internal/port/tao/platform/unix.go#WithTransientForRaw,internal/port/tao/platform_impl/linux/window.go#EventLoopWindowTarget.RetainTransientParent	Not wired into the runtime or independently reviewed. A raw GtkWindow is retained until the build succeeds, fails or the loop closes.
+172	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_transparent_draw	ee9180551562	translated	unit		internal/port/tao/platform/unix.go#WithTransparentDraw	Not wired into the runtime or independently reviewed.
+177	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_double_buffered	ead07ece0ed6	translated	unit		internal/port/tao/platform/unix.go#WithDoubleBuffered	Not wired into the runtime or independently reviewed.
+182	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_rgba_visual	64c8873314b8	translated	unit		internal/port/tao/platform/unix.go#WithRGBAVisual	Not wired into the runtime or independently reviewed.
+187	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_app_paintable	d62bd21c062c	translated	unit		internal/port/tao/platform/unix.go#WithAppPaintable	Not wired into the runtime or independently reviewed.
+192	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_cursor_moved_event	9fbee3a2ad79	translated	unit		internal/port/tao/platform/unix.go#WithCursorMovedEvent	Not wired into the runtime or independently reviewed.
+197	linux	method	<WindowBuilder as WindowBuilderExtUnix>::with_default_vbox	5bf9a44f4628	translated	unit		internal/port/tao/platform/unix.go#WithDefaultVBox	Not wired into the runtime or independently reviewed.
+206	linux	trait-fn	trait EventLoopWindowTargetExtUnix::is_wayland	dc96c943c34d	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+210	linux	trait-fn	trait EventLoopWindowTargetExtUnix::is_x11	ecb15d206270	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+213	linux	trait-fn	trait EventLoopWindowTargetExtUnix::xlib_xconnection	cfc1ec262b6e	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+224	linux	trait-fn	trait EventLoopWindowTargetExtUnix::gtk_app	7128c5ba16f1	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+227	linux	trait-fn	trait EventLoopWindowTargetExtUnix::set_badge_count	43b9a16a785e	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+230	linux	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>	9b43396ca2c9	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+232	linux	method	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>::is_wayland	c948014300cb	translated	read		internal/port/tao/platform/unix.go#IsWayland	Not wired into the runtime or independently reviewed.
+238	linux	method	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>::is_x11	5f4f777d30c3	translated	read		internal/port/tao/platform/unix.go#IsX11	Not wired into the runtime or independently reviewed.
+244	linux	method	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>::xlib_xconnection	3284148097d1	translated	read		internal/port/tao/platform/unix.go#XlibXConnection	Not wired into the runtime or independently reviewed.
+268	linux	method	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>::gtk_app	51940cdf792a	translated	read		internal/port/tao/platform/unix.go#GTKApp	Not wired into the runtime or independently reviewed.
+273	linux	method	<EventLoopWindowTarget as EventLoopWindowTargetExtUnix>::set_badge_count	4ee6a55417f3	translated	read		internal/port/tao/platform/unix.go#SetTargetBadgeCount	Not wired into the runtime or independently reviewed.
+279	linux	fn	x_error_callback	e778b332fa68	translated	read		internal/port/tao/platform/unix.go#xErrorCallback	Not wired into the runtime or independently reviewed.
+300	linux	trait-fn	trait MonitorHandleExtUnix::gdk_monitor	7dd51a097768	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+303	linux	impl	<MonitorHandle as MonitorHandleExtUnix>	dd65bd1771ef	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+305	linux	method	<MonitorHandle as MonitorHandleExtUnix>::gdk_monitor	92adf8d61af2	translated	read		internal/port/tao/platform/unix.go#GDKMonitor	Not wired into the runtime or independently reviewed.

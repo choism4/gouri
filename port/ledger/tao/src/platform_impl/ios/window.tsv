@@ -1,102 +1,102 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-48	ios	impl	<Inner as Drop>	db2300e1a4a3	unreviewed				
-49	ios	method	<Inner as Drop>::drop	b5e859458112	unreviewed				
-78	ios	method	Inner::set_title	78cba019b64a	unreviewed				
-82	ios	method	Inner::title	9a98b089ccc1	unreviewed				
-85	ios	method	Inner::set_visible	612394ba2da9	unreviewed				
-96	ios	method	Inner::set_focus	386408d32fb0	unreviewed				
-107	ios	block	Inner::set_focus::RcBlock	b0e7c5f2e64f	unreviewed				
-133	ios	method	Inner::set_focusable	2f4689566a78	unreviewed				
-137	ios	method	Inner::is_focused	e85283ee8414	unreviewed				
-147	ios	method	Inner::is_always_on_top	f2ff8b597d69	unreviewed				
-152	ios	method	Inner::request_redraw	d9dadb076f5d	unreviewed				
-170	ios	method	Inner::inner_position	436f19a5467c	unreviewed				
-182	ios	method	Inner::outer_position	e169d9724355	unreviewed				
-194	ios	method	Inner::set_outer_position	0cf768bb93f8	unreviewed				
-211	ios	method	Inner::inner_size	9de4d58c63d1	unreviewed				
-223	ios	method	Inner::outer_size	f70f92b16a53	unreviewed				
-235	ios	method	Inner::set_inner_size	d53d1cdf102a	unreviewed				
-239	ios	method	Inner::set_min_inner_size	7433c1d78b7b	unreviewed				
-242	ios	method	Inner::set_max_inner_size	ff1611190237	unreviewed				
-245	ios	method	Inner::set_inner_size_constraints	ec858df38136	unreviewed				
-249	ios	method	Inner::set_resizable	8167904f3b1d	unreviewed				
-253	ios	method	Inner::set_minimizable	405c5add916d	unreviewed				
-257	ios	method	Inner::set_maximizable	acffc5521ab1	unreviewed				
-261	ios	method	Inner::set_closable	3518fc37b570	unreviewed				
-265	ios	method	Inner::scale_factor	23e57172a67f	unreviewed				
-272	ios	method	Inner::set_cursor_icon	35ff61a1d881	unreviewed				
-276	ios	method	Inner::set_cursor_position	b49b92379366	unreviewed				
-280	ios	method	Inner::set_cursor_grab	7d3b8eb45b65	unreviewed				
-284	ios	method	Inner::set_cursor_visible	bc81c2cee601	unreviewed				
-288	ios	method	Inner::cursor_position	3ab5d0f94b0a	unreviewed				
-293	ios	method	Inner::drag_window	97be0b555bb7	unreviewed				
-297	ios	method	Inner::drag_resize_window	21a5daadf4f6	unreviewed				
-301	ios	method	Inner::set_ignore_cursor_events	932ec99c4ed3	unreviewed				
-305	ios	method	Inner::set_minimized	ffca1887a9d1	unreviewed				
-309	ios	method	Inner::set_maximized	e0fc2ccab2f6	unreviewed				
-313	ios	method	Inner::is_maximized	d0fae11a407a	unreviewed				
-318	ios	method	Inner::is_minimized	be1f39712e7f	unreviewed				
-323	ios	method	Inner::is_visible	6f12d6af9e71	unreviewed				
-327	ios	method	Inner::is_resizable	7a33ea644916	unreviewed				
-332	ios	method	Inner::is_minimizable	c69127b72e01	unreviewed				
-337	ios	method	Inner::is_maximizable	847761b3ee40	unreviewed				
-342	ios	method	Inner::is_closable	49480f2ae883	unreviewed				
-347	ios	method	Inner::is_decorated	65383a360757	unreviewed				
-352	ios	method	Inner::set_fullscreen	448b2847d486	unreviewed				
-388	ios	method	Inner::fullscreen	b8b8f177d4ac	unreviewed				
-408	ios	method	Inner::set_decorations	4cb4478a333c	unreviewed				
-412	ios	method	Inner::set_always_on_bottom	e5e1a51adb4e	unreviewed				
-416	ios	method	Inner::set_always_on_top	fd18a355acd9	unreviewed				
-420	ios	method	Inner::set_window_icon	6bd12724e3ba	unreviewed				
-424	ios	method	Inner::set_ime_position	638a0c68e301	unreviewed				
-428	ios	method	Inner::request_user_attention	899b19f5c466	unreviewed				
-432	ios	method	Inner::set_background_color	8baa8fab80db	unreviewed				
-435	ios	method	Inner::current_monitor_inner	796baf82d366	unreviewed				
-444	ios	method	Inner::current_monitor	9e424d1c75c3	unreviewed				
-448	ios	method	Inner::available_monitors	2a23f5384a03	unreviewed				
-453	ios	method	Inner::monitor_from_point	8398209219d5	unreviewed				
-458	ios	method	Inner::primary_monitor	59a05a6e9bca	unreviewed				
-463	ios	method	Inner::id	a2b51b7067e1	unreviewed				
-468	ios	method	Inner::raw_window_handle_rwh_04	33fbb5d1e012	unreviewed				
-477	ios	method	Inner::raw_window_handle_rwh_05	594e894e382c	unreviewed				
-486	ios	method	Inner::raw_display_handle_rwh_05	54151a6570ea	unreviewed				
-491	ios	method	Inner::raw_window_handle_rwh_06	059a730f8045	unreviewed				
-500	ios	method	Inner::raw_display_handle_rwh_06	fcbbc28f46b2	unreviewed				
-506	ios	method	Inner::theme	fc6b205508a9	unreviewed				
-511	ios	method	Inner::set_badge_count	1a975f2237cf	unreviewed				
-517	ios	method	Inner::scene_identifier	e4b5dcbb25dc	unreviewed				
-532	ios	impl	<Window as Drop>	0e851f55c119	unreviewed				
-533	ios	method	<Window as Drop>::drop	e3ab44d28862	unreviewed				
-540	ios	impl	<Window as Send>	fccea4aff297	unreviewed				
-541	ios	impl	<Window as Sync>	dabdd3ce4f7b	unreviewed				
-543	ios	impl	<Window as Deref>	18b085c8776f	unreviewed				
-546	ios	method	<Window as Deref>::deref	5e02245ca744	unreviewed				
-554	ios	impl	<Window as DerefMut>	8a2cbb4a989b	unreviewed				
-555	ios	method	<Window as DerefMut>::deref_mut	ff2973009a1e	unreviewed				
-564	ios	method	Window::new	4f086f915fff	unreviewed				
-665	ios	method	Inner::ui_window	3c7b6028cee0	unreviewed				
-668	ios	method	Inner::ui_view_controller	f1f0b0c2efe1	unreviewed				
-671	ios	method	Inner::ui_view	cfce1834a799	unreviewed				
-674	ios	method	Inner::window	7bcad67cbbb1	unreviewed				
-678	ios	method	Inner::set_scale_factor	7af137c0aaa0	unreviewed				
-689	ios	method	Inner::set_valid_orientations	7c09526d1ed3	unreviewed				
-701	ios	method	Inner::set_prefers_home_indicator_hidden	4339f06d876d	unreviewed				
-711	ios	method	Inner::set_preferred_screen_edges_deferring_system_gestures	55b658a83a8b	unreviewed				
-721	ios	method	Inner::set_prefers_status_bar_hidden	d1a64fb68244	unreviewed				
-734	ios	method	Inner::screen_frame	0e4bfa30b924	unreviewed				
-739	ios	method	Inner::to_screen_space	f34a14026c5d	unreviewed				
-750	ios	method	Inner::from_screen_space	4daccbfe56c6	unreviewed				
-761	ios	method	Inner::safe_area_screen_space	9298b0ff11a1	unreviewed				
-814	ios	method	WindowId::dummy	bfecee010cc6	unreviewed				
-821	ios	impl	<WindowId as Send>	9ef1e1f65928	unreviewed				
-822	ios	impl	<WindowId as Sync>	99774847d073	unreviewed				
-824	ios	impl	<WindowId as From<&AnyObject>>	047fbde3f30a	unreviewed				
-825	ios	method	<WindowId as From<&AnyObject>>::from	57544261b9dc	unreviewed				
-832	ios	impl	<WindowId as From<&mutAnyObject>>	eebf93ce3105	unreviewed				
-833	ios	method	<WindowId as From<&mutAnyObject>>::from	8a40a377e3cc	unreviewed				
-840	ios	impl	<WindowId as From<id>>	16d19d3ad561	unreviewed				
-841	ios	method	<WindowId as From<id>>::from	4321197b0ea9	unreviewed				
-846	ios	impl	<WindowId as From<Retained<UIWindow>>>	e71c9310e012	unreviewed				
-847	ios	method	<WindowId as From<Retained<UIWindow>>>::from	7741c533f86d	unreviewed				
-865	ios	impl	<PlatformSpecificWindowBuilderAttributes as Default>	88af30bb16ad	unreviewed				
-866	ios	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	de55c012c3f9	unreviewed				
+48	ios	impl	<Inner as Drop>	db2300e1a4a3	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Close	Independent recheck pending. Explicit main-thread Close replaces Drop. Invalidate the identity before reentry.
+49	ios	method	<Inner as Drop>::drop	b5e859458112	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Close	Independent recheck pending. Explicit main-thread Close replaces Drop. Invalidate the identity before reentry.
+78	ios	method	Inner::set_title	78cba019b64a	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetTitle	Independent recheck pending.
+82	ios	method	Inner::title	9a98b089ccc1	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Title	Independent recheck pending.
+85	ios	method	Inner::set_visible	612394ba2da9	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetVisible	Independent recheck pending.
+96	ios	method	Inner::set_focus	386408d32fb0	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetFocus	Independent recheck pending.
+107	ios	block	Inner::set_focus::RcBlock	b0e7c5f2e64f	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetFocus	Independent recheck pending. Activation errors go to slog.
+133	ios	method	Inner::set_focusable	2f4689566a78	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetFocusable	Independent recheck pending.
+137	ios	method	Inner::is_focused	e85283ee8414	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.IsFocused	Independent recheck pending.
+147	ios	method	Inner::is_always_on_top	f2ff8b597d69	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.IsAlwaysOnTop	Independent recheck pending.
+152	ios	method	Inner::request_redraw	d9dadb076f5d	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.RequestRedraw	Independent recheck pending.
+170	ios	method	Inner::inner_position	436f19a5467c	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.InnerPosition	Independent recheck pending.
+182	ios	method	Inner::outer_position	e169d9724355	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.OuterPosition	Independent recheck pending.
+194	ios	method	Inner::set_outer_position	0cf768bb93f8	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetOuterPosition	Independent recheck pending.
+211	ios	method	Inner::inner_size	9de4d58c63d1	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.InnerSize	Independent recheck pending.
+223	ios	method	Inner::outer_size	f70f92b16a53	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.OuterSize	Independent recheck pending.
+235	ios	method	Inner::set_inner_size	d53d1cdf102a	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetInnerSize	Independent recheck pending.
+239	ios	method	Inner::set_min_inner_size	7433c1d78b7b	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetMinInnerSize	Independent recheck pending.
+242	ios	method	Inner::set_max_inner_size	ff1611190237	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetMaxInnerSize	Independent recheck pending.
+245	ios	method	Inner::set_inner_size_constraints	ec858df38136	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetInnerSizeConstraints	Independent recheck pending.
+249	ios	method	Inner::set_resizable	8167904f3b1d	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetResizable	Independent recheck pending.
+253	ios	method	Inner::set_minimizable	405c5add916d	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetMinimizable	Independent recheck pending.
+257	ios	method	Inner::set_maximizable	acffc5521ab1	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetMaximizable	Independent recheck pending.
+261	ios	method	Inner::set_closable	3518fc37b570	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetClosable	Independent recheck pending.
+265	ios	method	Inner::scale_factor	23e57172a67f	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.ScaleFactor	Independent recheck pending.
+272	ios	method	Inner::set_cursor_icon	35ff61a1d881	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetCursorIcon	Independent recheck pending.
+276	ios	method	Inner::set_cursor_position	b49b92379366	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetCursorPosition	Independent recheck pending.
+280	ios	method	Inner::set_cursor_grab	7d3b8eb45b65	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetCursorGrab	Independent recheck pending.
+284	ios	method	Inner::set_cursor_visible	bc81c2cee601	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetCursorVisible	Independent recheck pending.
+288	ios	method	Inner::cursor_position	3ab5d0f94b0a	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.CursorPosition	Independent recheck pending.
+293	ios	method	Inner::drag_window	97be0b555bb7	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.DragWindow	Independent recheck pending.
+297	ios	method	Inner::drag_resize_window	21a5daadf4f6	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.DragResizeWindow	Independent recheck pending.
+301	ios	method	Inner::set_ignore_cursor_events	932ec99c4ed3	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetIgnoreCursorEvents	Independent recheck pending.
+305	ios	method	Inner::set_minimized	ffca1887a9d1	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetMinimized	Independent recheck pending.
+309	ios	method	Inner::set_maximized	e0fc2ccab2f6	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetMaximized	Independent recheck pending.
+313	ios	method	Inner::is_maximized	d0fae11a407a	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.IsMaximized	Independent recheck pending.
+318	ios	method	Inner::is_minimized	be1f39712e7f	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.IsMinimized	Independent recheck pending.
+323	ios	method	Inner::is_visible	6f12d6af9e71	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.IsVisible	Independent recheck pending.
+327	ios	method	Inner::is_resizable	7a33ea644916	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.IsResizable	Independent recheck pending.
+332	ios	method	Inner::is_minimizable	c69127b72e01	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.IsMinimizable	Independent recheck pending.
+337	ios	method	Inner::is_maximizable	847761b3ee40	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.IsMaximizable	Independent recheck pending.
+342	ios	method	Inner::is_closable	49480f2ae883	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.IsClosable	Independent recheck pending.
+347	ios	method	Inner::is_decorated	65383a360757	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.IsDecorated	Independent recheck pending.
+352	ios	method	Inner::set_fullscreen	448b2847d486	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetFullscreen	Independent recheck pending.
+388	ios	method	Inner::fullscreen	b8b8f177d4ac	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Fullscreen	Independent recheck pending.
+408	ios	method	Inner::set_decorations	4cb4478a333c	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetDecorations	Independent recheck pending.
+412	ios	method	Inner::set_always_on_bottom	e5e1a51adb4e	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetAlwaysOnBottom	Independent recheck pending.
+416	ios	method	Inner::set_always_on_top	fd18a355acd9	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetAlwaysOnTop	Independent recheck pending.
+420	ios	method	Inner::set_window_icon	6bd12724e3ba	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetWindowIcon	Independent recheck pending.
+424	ios	method	Inner::set_ime_position	638a0c68e301	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetImePosition	Independent recheck pending.
+428	ios	method	Inner::request_user_attention	899b19f5c466	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.RequestUserAttention	Independent recheck pending.
+432	ios	method	Inner::set_background_color	8baa8fab80db	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetBackgroundColor	Independent recheck pending.
+435	ios	method	Inner::current_monitor_inner	796baf82d366	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.CurrentMonitor	Independent recheck pending.
+444	ios	method	Inner::current_monitor	9e424d1c75c3	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.CurrentMonitor	Independent recheck pending.
+448	ios	method	Inner::available_monitors	2a23f5384a03	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.AvailableMonitors	Independent recheck pending.
+453	ios	method	Inner::monitor_from_point	8398209219d5	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.MonitorFromPoint	Independent recheck pending.
+458	ios	method	Inner::primary_monitor	59a05a6e9bca	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.PrimaryMonitor	Independent recheck pending.
+463	ios	method	Inner::id	a2b51b7067e1	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Id	Independent recheck pending.
+468	ios	method	Inner::raw_window_handle_rwh_04	33fbb5d1e012	not-applicable	read			Rust raw-window-handle crate interop only. UIKit pointers are available through the three borrowed getters.
+477	ios	method	Inner::raw_window_handle_rwh_05	594e894e382c	not-applicable	read			Rust raw-window-handle crate interop only. UIKit pointers are available through the three borrowed getters.
+486	ios	method	Inner::raw_display_handle_rwh_05	54151a6570ea	not-applicable	read			Rust raw-window-handle crate interop only. UIKit pointers are available through the three borrowed getters.
+491	ios	method	Inner::raw_window_handle_rwh_06	059a730f8045	not-applicable	read			Rust raw-window-handle crate interop only. UIKit pointers are available through the three borrowed getters.
+500	ios	method	Inner::raw_display_handle_rwh_06	fcbbc28f46b2	not-applicable	read			Rust raw-window-handle crate interop only. UIKit pointers are available through the three borrowed getters.
+506	ios	method	Inner::theme	fc6b205508a9	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Theme	Independent recheck pending.
+511	ios	method	Inner::set_badge_count	1a975f2237cf	translated	read		internal/port/tao/platform_impl/ios/badge.go#Window.SetBadgeCount	Independent recheck pending.
+517	ios	method	Inner::scene_identifier	e4b5dcbb25dc	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SceneIdentifier	Independent recheck pending.
+532	ios	impl	<Window as Drop>	0e851f55c119	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Close	Independent recheck pending. Explicit main-thread Close replaces Drop. Invalidate the identity before reentry.
+533	ios	method	<Window as Drop>::drop	e3ab44d28862	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Close	Independent recheck pending. Explicit main-thread Close replaces Drop. Invalidate the identity before reentry.
+540	ios	impl	<Window as Send>	fccea4aff297	not-applicable	read			Go uses pointer receivers and main thread checks in place of Rust marker and dereference traits.
+541	ios	impl	<Window as Sync>	dabdd3ce4f7b	not-applicable	read			Go uses pointer receivers and main thread checks in place of Rust marker and dereference traits.
+543	ios	impl	<Window as Deref>	18b085c8776f	not-applicable	read			Go uses pointer receivers and main thread checks in place of Rust marker and dereference traits.
+546	ios	method	<Window as Deref>::deref	5e02245ca744	not-applicable	read			Go uses pointer receivers and main thread checks in place of Rust marker and dereference traits.
+554	ios	impl	<Window as DerefMut>	8a2cbb4a989b	not-applicable	read			Go uses pointer receivers and main thread checks in place of Rust marker and dereference traits.
+555	ios	method	<Window as DerefMut>::deref_mut	ff2973009a1e	not-applicable	read			Go uses pointer receivers and main thread checks in place of Rust marker and dereference traits.
+564	ios	method	Window::new	4f086f915fff	translated	read		internal/port/tao/platform_impl/ios/window.go#EventLoop.NewWindow	Independent recheck pending. Native allocation failures return errors and release previous claims.
+665	ios	method	Inner::ui_window	3c7b6028cee0	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.UIWindow	Independent recheck pending.
+668	ios	method	Inner::ui_view_controller	f1f0b0c2efe1	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.UIViewController	Independent recheck pending.
+671	ios	method	Inner::ui_view	cfce1834a799	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.UIView	Independent recheck pending.
+674	ios	method	Inner::window	7bcad67cbbb1	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.UIWindow	Independent recheck pending.
+678	ios	method	Inner::set_scale_factor	7af137c0aaa0	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetScaleFactor	Independent recheck pending.
+689	ios	method	Inner::set_valid_orientations	7c09526d1ed3	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetValidOrientations	Independent recheck pending.
+701	ios	method	Inner::set_prefers_home_indicator_hidden	4339f06d876d	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetPrefersHomeIndicatorHidden	Independent recheck pending.
+711	ios	method	Inner::set_preferred_screen_edges_deferring_system_gestures	55b658a83a8b	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetPreferredScreenEdgesDeferringSystemGestures	Independent recheck pending.
+721	ios	method	Inner::set_prefers_status_bar_hidden	d1a64fb68244	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.SetPrefersStatusBarHidden	Independent recheck pending.
+734	ios	method	Inner::screen_frame	0e4bfa30b924	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.screenFrame	Independent recheck pending.
+739	ios	method	Inner::to_screen_space	f34a14026c5d	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.convert	Independent recheck pending.
+750	ios	method	Inner::from_screen_space	4daccbfe56c6	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.convert	Independent recheck pending.
+761	ios	method	Inner::safe_area_screen_space	9298b0ff11a1	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.safeArea	Independent recheck pending.
+814	ios	method	WindowId::dummy	bfecee010cc6	translated	read		internal/port/tao/platform_impl/ios/window.go#DummyWindowID	Independent recheck pending.
+821	ios	impl	<WindowId as Send>	9ef1e1f65928	not-applicable	read			Go uses pointer receivers and main thread checks in place of Rust marker and dereference traits.
+822	ios	impl	<WindowId as Sync>	99774847d073	not-applicable	read			Go uses pointer receivers and main thread checks in place of Rust marker and dereference traits.
+824	ios	impl	<WindowId as From<&AnyObject>>	047fbde3f30a	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Id	Independent recheck pending. All handle forms use the numeric window pointer.
+825	ios	method	<WindowId as From<&AnyObject>>::from	57544261b9dc	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Id	Independent recheck pending. All handle forms use the numeric window pointer.
+832	ios	impl	<WindowId as From<&mutAnyObject>>	eebf93ce3105	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Id	Independent recheck pending. All handle forms use the numeric window pointer.
+833	ios	method	<WindowId as From<&mutAnyObject>>::from	8a40a377e3cc	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Id	Independent recheck pending. All handle forms use the numeric window pointer.
+840	ios	impl	<WindowId as From<id>>	16d19d3ad561	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Id	Independent recheck pending. All handle forms use the numeric window pointer.
+841	ios	method	<WindowId as From<id>>::from	4321197b0ea9	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Id	Independent recheck pending. All handle forms use the numeric window pointer.
+846	ios	impl	<WindowId as From<Retained<UIWindow>>>	e71c9310e012	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Id	Independent recheck pending. All handle forms use the numeric window pointer.
+847	ios	method	<WindowId as From<Retained<UIWindow>>>::from	7741c533f86d	translated	read		internal/port/tao/platform_impl/ios/window.go#Window.Id	Independent recheck pending. All handle forms use the numeric window pointer.
+865	ios	impl	<PlatformSpecificWindowBuilderAttributes as Default>	88af30bb16ad	translated	read		internal/port/tao/platform_impl/ios/window.go#EventLoop.NewWindow	Independent recheck pending. The zero builder selects UIView.
+866	ios	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	de55c012c3f9	translated	read		internal/port/tao/platform_impl/ios/window.go#EventLoop.NewWindow	Independent recheck pending. The zero builder selects UIView.

@@ -1,34 +1,34 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-61	ios	method	EventLoopWindowTarget::available_monitors	2a23f5384a03	unreviewed				
-67	ios	method	EventLoopWindowTarget::monitor_from_point	54276c8ea8c6	unreviewed				
-72	ios	method	EventLoopWindowTarget::primary_monitor	59a05a6e9bca	unreviewed				
-81	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_05	c728639f052e	unreviewed				
-87	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_06	f63b6d0d9d12	unreviewed				
-93	ios	method	EventLoopWindowTarget::cursor_position	e3a703023807	unreviewed				
-99	ios	method	EventLoopWindowTarget::set_badge_count	1a975f2237cf	unreviewed				
-112	ios	method	EventLoop::new	bd4a99926bef	unreviewed				
-141	ios	method	EventLoop::run	7a137231c834	unreviewed				
-169	ios	method	EventLoop::create_proxy	ece7b2e4d59d	unreviewed				
-173	ios	method	EventLoop::window_target	db86594c0d8c	unreviewed				
-180	ios	method	EventLoop::idiom	90f76f00abe5	unreviewed				
-191	ios	impl	<EventLoopProxy as Send>	db7f391018ba	unreviewed				
-192	ios	impl	<EventLoopProxy as Sync>	90164a3185f6	unreviewed				
-194	ios	impl	<EventLoopProxy as Clone>	3f7ea95665c6	unreviewed				
-195	ios	method	<EventLoopProxy as Clone>::clone	5e20bcb1fb40	unreviewed				
-200	ios	impl	<EventLoopProxy as Drop>	362b8eb48084	unreviewed				
-201	ios	method	<EventLoopProxy as Drop>::drop	ce2e45f625b0	unreviewed				
-210	ios	method	EventLoopProxy::new	96532f8369d8	unreviewed				
-213	ios	fn	EventLoopProxy::new::event_loop_proxy_handler	a943f245238d	unreviewed				
-229	ios	method	EventLoopProxy::send_event	d19fff04c85a	unreviewed				
-244	ios	fn	setup_control_flow_observers	4e09a1fdea7d	unreviewed				
-247	ios	fn	setup_control_flow_observers::control_flow_begin_handler	68173804c69e	unreviewed				
-273	ios	fn	setup_control_flow_observers::control_flow_main_end_handler	23b5ada4aadb	unreviewed				
-289	ios	fn	setup_control_flow_observers::control_flow_end_handler	2083982b5164	unreviewed				
-343	ios	trait-fn	trait EventHandler::handle_nonuser_event	ebbb9fe18e7a	unreviewed				
-344	ios	trait-fn	trait EventHandler::handle_user_events	bc8cb5b38cbd	unreviewed				
-352	ios	impl	<EventLoopHandler as Debug>	2872d207e513	unreviewed				
-353	ios	method	<EventLoopHandler as Debug>::fmt	668e77a207dd	unreviewed				
-360	ios	impl	<EventLoopHandler as EventHandler>	ab9ac4850b3b	unreviewed				
-365	ios	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	eaa540b45874	unreviewed				
-373	ios	method	<EventLoopHandler as EventHandler>::handle_user_events	58ce378ddd80	unreviewed				
-381	ios	fn	get_idiom	f87da5201875	unreviewed				
+61	ios	method	EventLoopWindowTarget::available_monitors	2a23f5384a03	translated	read		internal/port/tao/platform_impl/ios/monitor.go#EventLoop.AvailableMonitors	Independent recheck pending.
+67	ios	method	EventLoopWindowTarget::monitor_from_point	54276c8ea8c6	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.MonitorFromPoint	Independent recheck pending.
+72	ios	method	EventLoopWindowTarget::primary_monitor	59a05a6e9bca	translated	read		internal/port/tao/platform_impl/ios/monitor.go#EventLoop.PrimaryMonitor	Independent recheck pending.
+81	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_05	c728639f052e	not-applicable	read			Rust raw-window-handle crate interop only. UIKit pointers are available through the three borrowed getters.
+87	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_06	f63b6d0d9d12	not-applicable	read			Rust raw-window-handle crate interop only. UIKit pointers are available through the three borrowed getters.
+93	ios	method	EventLoopWindowTarget::cursor_position	e3a703023807	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.CursorPosition	Independent recheck pending.
+99	ios	method	EventLoopWindowTarget::set_badge_count	1a975f2237cf	translated	read		internal/port/tao/platform_impl/ios/badge.go#EventLoop.SetBadgeCount	Independent recheck pending.
+112	ios	method	EventLoop::new	bd4a99926bef	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#NewEventLoop	Independent recheck pending.
+141	ios	method	EventLoop::run	7a137231c834	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.Run	Independent recheck pending.
+169	ios	method	EventLoop::create_proxy	ece7b2e4d59d	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.CreateProxy	Independent recheck pending.
+173	ios	method	EventLoop::window_target	db86594c0d8c	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.WindowTarget	Independent recheck pending.
+180	ios	method	EventLoop::idiom	90f76f00abe5	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.Idiom	Independent recheck pending.
+191	ios	impl	<EventLoopProxy as Send>	db7f391018ba	not-applicable	read			Rust thread markers. The proxy protects its mailbox with a mutex.
+192	ios	impl	<EventLoopProxy as Sync>	90164a3185f6	not-applicable	read			Rust thread markers. The proxy protects its mailbox with a mutex.
+194	ios	impl	<EventLoopProxy as Clone>	3f7ea95665c6	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#Proxy.Clone	Independent recheck pending.
+195	ios	method	<EventLoopProxy as Clone>::clone	5e20bcb1fb40	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#Proxy.Clone	Independent recheck pending.
+200	ios	impl	<EventLoopProxy as Drop>	362b8eb48084	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#Proxy.Close	Independent recheck pending. Explicit proxy Close invalidates the source.
+201	ios	method	<EventLoopProxy as Drop>::drop	ce2e45f625b0	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#Proxy.Close	Independent recheck pending. Explicit proxy Close invalidates the source.
+210	ios	method	EventLoopProxy::new	96532f8369d8	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.CreateProxy	Independent recheck pending.
+213	ios	fn	EventLoopProxy::new::event_loop_proxy_handler	a943f245238d	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.CreateProxy	Independent recheck pending. The app archive provides C function addresses and a no-op source callback.
+229	ios	method	EventLoopProxy::send_event	d19fff04c85a	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#Proxy.SendEvent	Independent recheck pending.
+244	ios	fn	setup_control_flow_observers	4e09a1fdea7d	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.Prepare	Independent recheck pending. The app archive provides C function addresses and a no-op source callback.
+247	ios	fn	setup_control_flow_observers::control_flow_begin_handler	68173804c69e	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.Wakeup	Independent recheck pending. The native boundary logs panics. An out-of-turn event or the rest of a panicking batch is lost. See mobile/I2.md.
+273	ios	fn	setup_control_flow_observers::control_flow_main_end_handler	23b5ada4aadb	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.MainEventsCleared	Independent recheck pending. The native boundary logs panics. An out-of-turn event or the rest of a panicking batch is lost. See mobile/I2.md.
+289	ios	fn	setup_control_flow_observers::control_flow_end_handler	2083982b5164	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.EventsCleared	Independent recheck pending. The native boundary logs panics. An out-of-turn event or the rest of a panicking batch is lost. See mobile/I2.md.
+343	ios	trait-fn	trait EventHandler::handle_nonuser_event	ebbb9fe18e7a	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.deliver	Independent recheck pending. The native boundary logs panics. An out-of-turn event or the rest of a panicking batch is lost. See mobile/I2.md.
+344	ios	trait-fn	trait EventHandler::handle_user_events	bc8cb5b38cbd	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.drainUsers	Independent recheck pending. The native boundary logs panics. An out-of-turn event or the rest of a panicking batch is lost. See mobile/I2.md.
+352	ios	impl	<EventLoopHandler as Debug>	2872d207e513	not-applicable	read			Rust-only Debug formatter for the boxed callback.
+353	ios	method	<EventLoopHandler as Debug>::fmt	668e77a207dd	not-applicable	read			Rust-only Debug formatter for the boxed callback.
+360	ios	impl	<EventLoopHandler as EventHandler>	ab9ac4850b3b	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.deliver	Independent recheck pending. The native boundary logs panics. An out-of-turn event or the rest of a panicking batch is lost. See mobile/I2.md.
+365	ios	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	eaa540b45874	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.deliver	Independent recheck pending. The native boundary logs panics. An out-of-turn event or the rest of a panicking batch is lost. See mobile/I2.md.
+373	ios	method	<EventLoopHandler as EventHandler>::handle_user_events	58ce378ddd80	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.drainUsers	Independent recheck pending. The native boundary logs panics. An out-of-turn event or the rest of a panicking batch is lost. See mobile/I2.md.
+381	ios	fn	get_idiom	f87da5201875	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.Idiom	Independent recheck pending.
