@@ -595,6 +595,8 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
+| iOS rejects an empty WebKit borrow and retains the view controller through the callback | In tauri-runtime-wry lib.rs 3917–3929 Rust borrows the window while calling the handler. Go permits a reentrant close. Passing a zero or released pointer is unsafe. | `TestIOSBorrow` |
+| iOS requires WebKit evidence of a main frame and a committed address for script messages | lib.rs 5281 forwards the request. A URL supplied by the page cannot establish the sender for a privileged command. | `TestIOSMessageSender` |
 | Windows icons pad short AND masks to the minimum Win32 row storage | tao hands CreateIcon one byte per pixel, which can be shorter than a WORD-aligned row at width one | `TestWinIconRecording` |
 | Windows taskbar activation errors are reported and a destroyed HWND gets no further calls | tao unwraps COM activation and sends the value after the state even if the state call destroys the window | `TestShellLifetime` |
 | Windows software paint rejects overflowing sizes and failed allocations, restores the selected bitmap, and defers disposal through a paint | softbuffer assumes a valid allocation and a Rust borrow lasting through presentation. A Go callback can reenter and close or resize while GDI still uses the pixels | `TestPaintLifetime`, `TestNoDC` |

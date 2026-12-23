@@ -2,9 +2,10 @@ import XCTest
 
 class Rotate: XCTestCase {
     func testBoth() {
-        for name in ["probe", "baseline", "scene"] {
+        for name in ["probe", "baseline", "scene", "runtime"] {
             let app = XCUIApplication(bundleIdentifier: "org.example." + name)
             XCUIDevice.shared.orientation = .portrait
+            if name == "runtime" { app.launchEnvironment["GOURI_RUNTIME_SAMPLE"] = "1" }
             app.launch()
             XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
             sleep(8)

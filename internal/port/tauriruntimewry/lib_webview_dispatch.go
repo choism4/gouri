@@ -52,6 +52,25 @@ func (d WryWebviewDispatcher) WithWebview(f func(webview any)) error {
 	if f == nil {
 		return errNil("function")
 	}
+	if d.context.system.OS() == OSIOS {
+		// Inline callers can receive an error. Queued delivery cannot return
+		// a later failure, but must never expose a dead pointer.
+		var failure error = invalidIOSBorrow{}
+		inline := d.context.onMainThread()
+		err := d.send(WebviewMessageWithWebview{F: func(v any) {
+			if _, ok := v.(invalidIOSBorrow); ok {
+				return
+			}
+			if inline {
+				failure = nil
+			}
+			f(v)
+		}})
+		if err != nil || !inline {
+			return err
+		}
+		return failure
+	}
 	return d.send(WebviewMessageWithWebview{F: f})
 }
 
