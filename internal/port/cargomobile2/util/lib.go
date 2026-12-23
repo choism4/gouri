@@ -154,6 +154,9 @@ func (c Command) streams() (Stream, Stream, Stream) {
 	return resolve(c.Stdin, Discard), resolve(c.Stdout, Capture), resolve(c.Stderr, Capture)
 }
 
+// Streams reports the stream modes in effect, for runners outside this package.
+func (c Command) Streams() (stdin, stdout, stderr Stream) { return c.streams() }
+
 func validate(c Command) error {
 	if c.PipeTo != nil && (c.PipeTo.PipeTo != nil || c.Detach || c.PipeTo.Detach) {
 		return &StartError{errors.New("unsupported mobile pipeline")}

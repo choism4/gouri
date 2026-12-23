@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 15	linux	impl	<tao::window::Window as super::WindowExt>	69aa1d2e7ca8	not-applicable	read			Impl header.
-16	linux	method	<tao::window::Window as super::WindowExt>::set_enabled	7882356db687	translated	unit		internal/port/tauriruntimewry/window_linux_impl.go#WindowSetEnabledLinux	Not wired into the runtime or checked by another reviewer yet.
-20	linux	method	<tao::window::Window as super::WindowExt>::is_enabled	feddf84547d1	translated	unit		internal/port/tauriruntimewry/window_linux_impl.go#WindowIsEnabledLinux	Not wired into the runtime or checked by another reviewer yet.
-24	linux	method	<tao::window::Window as super::WindowExt>::center	c2f412f0521a	translated	unit		internal/port/tauriruntimewry/window_linux_impl.go#WindowCenterLinux	Not wired into the runtime or checked by another reviewer yet.
+16	linux	method	<tao::window::Window as super::WindowExt>::set_enabled	7882356db687	translated	unit		internal/port/tauriruntimewry/window_linux_impl.go#WindowSetEnabledLinux	Called by the Linux runtime adapter. Awaiting independent review.
+20	linux	method	<tao::window::Window as super::WindowExt>::is_enabled	feddf84547d1	translated	unit		internal/port/tauriruntimewry/window_linux_impl.go#WindowIsEnabledLinux	Called by the Linux runtime adapter. Awaiting independent review.
+24	linux	method	<tao::window::Window as super::WindowExt>::center	c2f412f0521a	translated	unit		internal/port/tauriruntimewry/window_linux_impl.go#WindowCenterLinux	Called by the Linux runtime adapter. Awaiting independent review.

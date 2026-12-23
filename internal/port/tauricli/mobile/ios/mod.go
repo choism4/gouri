@@ -59,6 +59,7 @@ import (
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/handlebars"
+	"github.com/choism4/gouri/internal/port/sublimefuzzy"
 	"github.com/choism4/gouri/internal/port/tauricli/helpers"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
@@ -1144,6 +1145,183 @@ type DeviceHooks struct {
 	ConnectedDevicePrompt func(env *cm.Env, target *string) (device.Device, error)
 	SimulatorPrompt       func(env *cm.Env, target *string) (device.Simulator, error)
 	DevicePrompt          func(env *cm.Env, target *string) (device.Device, error)
+}
+
+// MinDeviceMatchScore mirrors MIN_DEVICE_MATCH_SCORE in src/mobile/mod.rs.
+const MinDeviceMatchScore = 0
+
+// LookupTargetFunc resolves an Apple target triple/arch to device.TargetInfo.
+type LookupTargetFunc func(arch string) (device.TargetInfo, bool)
+
+// DefaultDeviceHooks wires DeviceHooks to ConnectedDevicePrompt, SimulatorPrompt, and DevicePrompt.
+func DefaultDeviceHooks(
+	runner cmutil.Runner,
+	goos string,
+	goarch string,
+	prompter *cmutil.Prompter,
+	confirm mobile.ConfirmFunc,
+	lookupTarget LookupTargetFunc,
+	stdout io.Writer,
+) DeviceHooks {
+	return DeviceHooks{
+		ConnectedDevicePrompt: func(env *cm.Env, target *string) (device.Device, error) {
+			return ConnectedDevicePrompt(runner, goos, env, prompter, lookupTarget, target, stdout)
+		},
+		SimulatorPrompt: func(env *cm.Env, target *string) (device.Simulator, error) {
+			return SimulatorPrompt(runner, env, prompter, confirm, target)
+		},
+		DevicePrompt: func(env *cm.Env, target *string) (device.Device, error) {
+			return DevicePrompt(runner, goos, env, goarch, prompter, confirm, lookupTarget, target, stdout)
+		},
+	}
+}
+
+func selectDeviceByTarget[T any](items []T, name func(T) string, target string) (T, bool) {
+	var zero T
+	if len(items) == 0 {
+		return zero, false
+	}
+	// Matches Rust: items.into_iter().rev().map(...).max_by_key(|(_, score)| *score).
+	// On ties, max_by_key returns the last element seen in reversed order (earliest in original).
+	bestScore := 0
+	bestIdx := -1
+	for i := len(items) - 1; i >= 0; i-- {
+		score := 0
+		if s, ok := sublimefuzzy.BestMatchScore(target, name(items[i])); ok {
+			score = s
+		}
+		if bestIdx < 0 || score >= bestScore {
+			bestScore = score
+			bestIdx = i
+		}
+	}
+	if bestScore > MinDeviceMatchScore {
+		return items[bestIdx], true
+	}
+	return zero, false
+}
+
+// ConnectedDevicePrompt mirrors connected_device_prompt in src/mobile/ios/mod.rs:286-331.
+func ConnectedDevicePrompt(
+	runner cmutil.Runner,
+	goos string,
+	env *cm.Env,
+	prompter *cmutil.Prompter,
+	lookupTarget LookupTargetFunc,
+	target *string,
+	stdout io.Writer,
+) (device.Device, error) {
+	deviceList, err := device.ListDevices(runner, goos, env, lookupTarget)
+	if err != nil {
+		return device.Device{}, fmt.Errorf("Failed to detect connected iOS devices: %s", err)
+	}
+	if len(deviceList) == 0 {
+		return device.Device{}, errors.New("No connected iOS devices detected")
+	}
+	var selected device.Device
+	if target != nil {
+		d, ok := selectDeviceByTarget(deviceList, func(d device.Device) string { return d.Name() }, *target)
+		if !ok {
+			return device.Device{}, fmt.Errorf("Could not find an iOS device matching %s", *target)
+		}
+		selected = d
+	} else {
+		index := 0
+		if len(deviceList) > 1 {
+			if prompter == nil {
+				return device.Device{}, errors.New("failed to prompt for device: no prompter configured")
+			}
+			choices := make([]string, len(deviceList))
+			for i, d := range deviceList {
+				choices[i] = d.String()
+			}
+			index, err = prompter.List("Detected iOS devices", choices, "device", nil, "Device")
+			if err != nil {
+				return device.Device{}, fmt.Errorf("failed to prompt for device: %w", err)
+			}
+		}
+		selected = deviceList[index]
+	}
+	if stdout != nil {
+		_, _ = fmt.Fprintf(stdout, "Detected connected device: %s with target %q\n", selected.String(), selected.Target().Triple)
+	}
+	return selected, nil
+}
+
+// SimulatorPrompt mirrors simulator_prompt in src/mobile/ios/mod.rs:344-401.
+func SimulatorPrompt(
+	runner cmutil.Runner,
+	env *cm.Env,
+	prompter *cmutil.Prompter,
+	confirm mobile.ConfirmFunc,
+	target *string,
+) (device.Simulator, error) {
+	simList, err := device.ListSimulators(runner, env)
+	if err != nil {
+		return device.Simulator{}, fmt.Errorf("Failed to detect connected iOS Simulator devices: %s", err)
+	}
+	if len(simList) == 0 {
+		slog.Warn("No available iOS Simulator detected")
+		if confirm != nil && confirm("Would you like to install the latest iOS runtime?", false) {
+			if _, err := cmutil.RunCommand(runner, cmutil.Command{
+				Program:      "xcodebuild",
+				Args:         []string{"-downloadPlatform", "iOS"},
+				InheritStdio: true,
+			}); err != nil {
+				return device.Simulator{}, fmt.Errorf("failed to run xcodebuild -downloadPlatform iOS: %w", err)
+			}
+			return SimulatorPrompt(runner, env, prompter, confirm, target)
+		}
+		return device.Simulator{}, errors.New("No available iOS Simulator detected")
+	}
+	if target != nil {
+		sim, ok := selectDeviceByTarget(simList, func(s device.Simulator) string { return s.Name }, *target)
+		if !ok {
+			return device.Simulator{}, fmt.Errorf("Could not find an iOS Simulator matching %s", *target)
+		}
+		return sim, nil
+	}
+	if len(simList) > 1 {
+		if prompter == nil {
+			return device.Simulator{}, errors.New("failed to prompt for simulator: no prompter configured")
+		}
+		choices := make([]string, len(simList))
+		for i, s := range simList {
+			choices[i] = s.String()
+		}
+		index, err := prompter.List("Detected iOS simulators", choices, "simulator", nil, "Simulator")
+		if err != nil {
+			return device.Simulator{}, fmt.Errorf("failed to prompt for simulator: %w", err)
+		}
+		return simList[index], nil
+	}
+	return simList[0], nil
+}
+
+// DevicePrompt mirrors device_prompt in src/mobile/ios/mod.rs:403-414.
+func DevicePrompt(
+	runner cmutil.Runner,
+	goos string,
+	env *cm.Env,
+	goarch string,
+	prompter *cmutil.Prompter,
+	confirm mobile.ConfirmFunc,
+	lookupTarget LookupTargetFunc,
+	target *string,
+	stdout io.Writer,
+) (device.Device, error) {
+	if dev, err := ConnectedDevicePrompt(runner, goos, env, prompter, lookupTarget, target, stdout); err == nil {
+		return dev, nil
+	}
+	sim, err := SimulatorPrompt(runner, env, prompter, confirm, target)
+	if err != nil {
+		return device.Device{}, err
+	}
+	slog.Info("Starting simulator " + sim.Name)
+	if err := sim.StartDetached(runner, env); err != nil {
+		return device.Device{}, fmt.Errorf("failed to start simulator: %w", err)
+	}
+	return device.DeviceFromSimulator(sim, goarch, lookupTarget)
 }
 
 // DetectTargetOK mirrors detect_target_ok in src/mobile/ios/mod.rs.
