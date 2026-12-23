@@ -6,8 +6,13 @@ addEventListener('message', async ({ data: { route, key, callback, error } }) =>
     parent.postMessage(await ask(key, from), '*')
     return
   }
-  webkit.messageHandlers.ipc.postMessage(JSON.stringify({
-    cmd: 'secret', callback, error, payload: { from }, options: {}, __TAURI_INVOKE_KEY__: key
-  }))
+  try {
+    const port = window.webkit ? webkit.messageHandlers.ipc : window.ipc
+    port.postMessage(JSON.stringify({
+      cmd: 'secret', callback, error, payload: { from }, options: {}, __TAURI_INVOKE_KEY__: key
+    }))
+  } catch (e) {
+    parent.postMessage('the frame cannot send: ' + e, '*')
+  }
 })
 </script>

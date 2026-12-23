@@ -57,3 +57,14 @@ drain the queued creation, the subsequent close cancels that construction.
 A panic in the window hook unwinds before the webview is queued. The shared
 runtime retains historical IDs as upstream does. An ID alone owns no JNI
 references and does not keep an entry in the live window store.
+
+A VIEW intent for `https://example.org/document` starts the application
+of `port/reference/runtime-window/document` instead, with the whole
+manager on the web view of the emulator. The page gets large channel
+answers once. A subframe with the invoke key, a request without the value
+of its document and one with the value of the last document are refused.
+The listener drops the message of the subframe without an answer, so the
+page waits five seconds for none. WebView does not show the body of a
+request, so these requests to the scheme carry nothing in theirs. Each
+step writes PASS or FAIL. This run has no counterpart with Tauri here;
+the macOS comparison has one.

@@ -5,6 +5,8 @@ async function ask(key, from, value) {
     'Content-Type': 'application/json', 'Tauri-Callback': '1', 'Tauri-Error': '2', 'Tauri-Invoke-Key': key
   }
   if (value) headers['Gouri-Document'] = value
-  const answer = await fetch('ipc://localhost/secret', { method: 'POST', headers, body: JSON.stringify({ from }) })
+  // The address that Android and Windows give a scheme.
+  const base = location.protocol === 'http:' ? 'http://ipc.localhost/' : 'ipc://localhost/'
+  const answer = await fetch(base + 'secret', { method: 'POST', headers, body: JSON.stringify({ from }) })
   return [answer.status, answer.headers.get('Tauri-Response'), await answer.text()]
 }

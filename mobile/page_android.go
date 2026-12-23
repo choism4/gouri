@@ -16,7 +16,7 @@ import (
 )
 
 var firstFixture sync.Once
-var runtimeFixture = make(chan bool, 1)
+var runtimeFixture = make(chan string, 1) // the program for the first activity
 var webRegistered = make(chan struct{})
 
 func (e webEnv) TaoEnv() a.Env { return e.env }

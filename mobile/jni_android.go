@@ -239,7 +239,23 @@ func (hooks) Setup(id a.ActivityID, activity a.Ref) {
 			return err
 		}
 		class := e.stringValue(name)
-		firstFixture.Do(func() { runtimeFixture <- class == "MainActivity" })
+		fixture := ""
+		if class == "MainActivity" {
+			fixture = "page"
+			intent, err := e.object(activity, "getIntent", "()Landroid/content/Intent;", 0)
+			if err != nil {
+				return err
+			}
+			// A start from the launcher has no data: getDataString is null then.
+			data, err := intentReader{e, intent}.text(intent, "getDataString")
+			if err != nil {
+				return err
+			}
+			if data == "https://example.org/document" {
+				fixture = "document"
+			}
+		}
+		firstFixture.Do(func() { runtimeFixture <- fixture })
 		if class == "a3.ProbeActivity" || class == "MainActivity" {
 			return setupWeb(e, activity)
 		}
