@@ -9,6 +9,9 @@ export interface WindowOptions {
   height?: number;
   minWidth?: number;
   minHeight?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  parent?: Window | string;
   x?: number;
   y?: number;
   center?: boolean;
@@ -85,6 +88,7 @@ export declare class Window {
   outerSize(): Promise<PhysicalSize>;
   innerSize(): Promise<PhysicalSize>;
   scaleFactor(): Promise<number>;
+  theme(): Promise<Theme | null>;
   setTheme(theme?: Theme | null): Promise<void>;
   setResizable(resizable: boolean): Promise<void>;
   isResizable(): Promise<boolean>;

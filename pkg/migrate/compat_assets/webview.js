@@ -1,4 +1,5 @@
 import { invoke } from './core.js';
+import { listen, once } from './event.js';
 import { PhysicalPosition, PhysicalSize, Window, getAllWindows, getCurrentWindow } from './window.js';
 
 export { PhysicalPosition };
@@ -32,11 +33,11 @@ export class Webview {
   }
 
   async listen(event, handler) {
-    return this.window.listen(event, handler);
+    return listen(event, handler, { target: { kind: 'Webview', label: this.label } });
   }
 
   async once(event, handler) {
-    return this.window.once(event, handler);
+    return once(event, handler, { target: { kind: 'Webview', label: this.label } });
   }
 
   async emit(event, payload) {
@@ -81,7 +82,7 @@ export class Webview {
   }
 
   async setZoom(scaleFactor) {
-    await invoke('plugin:webview|set_webview_zoom', {
+    return invoke('plugin:webview|set_webview_zoom', {
       label: this.label,
       value: Number(scaleFactor),
       scaleFactor: Number(scaleFactor),

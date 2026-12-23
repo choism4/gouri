@@ -720,7 +720,8 @@ func resolveWindowInitialURL(
 ) string {
 	baseURL, hasBase := resolveWindowBaseURL(cfg, hasCfg, smokeTest, devMode, hasGouriScheme, envDevURL, envDev)
 
-	if explicit := strings.TrimSpace(opts.URL); explicit != "" {
+	// Tauri's prepare_webview ignores "index.html" to simplify the URL.
+	if explicit := strings.TrimSpace(opts.URL); explicit != "" && !(explicit == "index.html" && baseURL != "") {
 		lower := strings.ToLower(explicit)
 		if strings.Contains(explicit, "://") || strings.HasPrefix(lower, "about:") {
 			return explicit

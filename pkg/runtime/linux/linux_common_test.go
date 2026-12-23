@@ -517,6 +517,14 @@ func TestSmokeTestWiringAndURLResolution(t *testing.T) {
 		t.Fatalf("relative prod URL = %q, want gouri://localhost/?window=prefs", got)
 	}
 
+	// index.html is the base URL itself.
+	if got := resolveWindowInitialURL(core.WindowOptions{URL: "index.html"}, cfg, true, false, false, true, "", ""); got != defaultGouriEntryURL {
+		t.Fatalf("index.html = %q, want %q", got, defaultGouriEntryURL)
+	}
+	if got := resolveWindowInitialURL(core.WindowOptions{URL: "index.html"}, cfg, true, false, true, true, "", ""); got != "http://localhost:1420" {
+		t.Fatalf("index.html in dev = %q, want http://localhost:1420", got)
+	}
+
 	// Window label extraction fallback chain.
 	if got := extractWindowLabelFromIPC([]byte(`{"windowLabel":"aux"}`), "main"); got != "aux" {
 		t.Fatalf("extractWindowLabelFromIPC explicit = %q, want aux", got)

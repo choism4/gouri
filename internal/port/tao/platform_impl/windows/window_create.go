@@ -540,6 +540,13 @@ func (g *creationGuard) end() {
 	}
 }
 
+// SelectInitialMonitorAndPosition is the part of init that places a window, for the
+// runtime, which does not create its windows with InitWindow yet. Without a position,
+// or with one on no monitor, x and y are CW_USEDEFAULT.
+func SelectInitialMonitorAndPosition(position dpi.Position, windowFlags WindowFlags) (MonitorHandle, int32, int32, error) {
+	return selectInitialMonitorAndPosition(position, windowFlags)
+}
+
 func selectInitialMonitorAndPosition(position dpi.Position, windowFlags WindowFlags) (MonitorHandle, int32, int32, error) {
 	if position != nil {
 		var bestMonitor MonitorHandle

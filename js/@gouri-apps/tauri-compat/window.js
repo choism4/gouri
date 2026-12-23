@@ -61,8 +61,12 @@ function normalizeDragDropEvent(eventType, ev) {
   return { ...ev, payload: normalized };
 }
 
+// Events that upstream delivers inside the object that created the window.
+const localTauriEvents = ['tauri://created', 'tauri://error'];
+
 export class Window {
   constructor(label, options = {}) {
+    this.listeners = Object.create(null);
     this.label = label || 'main';
     const doc = typeof document !== 'undefined' ? document : undefined;
     this._title = options?.title ? String(options.title) : (doc?.title || 'Gouri');
@@ -71,8 +75,6 @@ export class Window {
     this._maximized = false;
     this._fullscreen = Boolean(options?.fullscreen ?? false);
     this._focused = true;
-    this._closeListeners = new Set();
-    this._closeDispatchUnlisten = null;
     windowRegistry.set(this.label, this);
   }
 
@@ -105,19 +107,57 @@ export class Window {
     });
   }
 
+  /** Kind of the event target this object listens for. */
+  get _eventTarget() {
+    return { kind: 'Window', label: this.label };
+  }
+
+  // Like upstream: these two concern the creation by this object, so they stay
+  // in it and need no command.
+  _handleTauriEvent(event, handler) {
+    if (!localTauriEvents.includes(event)) {
+      return false;
+    }
+    (this.listeners[event] ??= []).push(handler);
+    return true;
+  }
+
+  _unlistenLocal(event, handler) {
+    return () => {
+      const listeners = this.listeners[event];
+      const at = listeners.indexOf(handler);
+      if (at >= 0) listeners.splice(at, 1);
+    };
+  }
+
   async listen(event, handler) {
-    return listen(event, handler, { target: { kind: 'Window', label: this.label } });
+    if (this._handleTauriEvent(event, handler)) {
+      return this._unlistenLocal(event, handler);
+    }
+    return listen(event, handler, { target: this._eventTarget });
   }
 
   async once(event, handler) {
-    return once(event, handler, { target: { kind: 'Window', label: this.label } });
+    if (this._handleTauriEvent(event, handler)) {
+      return this._unlistenLocal(event, handler);
+    }
+    return once(event, handler, { target: this._eventTarget });
   }
 
   async emit(event, payload) {
+    if (localTauriEvents.includes(event)) {
+      for (const handler of this.listeners[event] ?? []) {
+        handler({ event, id: -1, payload });
+      }
+      return;
+    }
     return emit(event, payload);
   }
 
   async emitTo(target, event, payload) {
+    if (localTauriEvents.includes(event)) {
+      return this.emit(event, payload);
+    }
     return emitTo(target, event, payload);
   }
 
@@ -130,86 +170,54 @@ export class Window {
     if (typeof document !== 'undefined') {
       document.title = this._title;
     }
-    await invoke('plugin:window|set_title', { label: this.label, title: this._title });
+    return invoke('plugin:window|set_title', { label: this.label, title: this._title });
   }
 
   async show() {
     this._visible = true;
-    await invoke('plugin:window|show', { label: this.label });
+    return invoke('plugin:window|show', { label: this.label });
   }
 
   async hide() {
     this._visible = false;
-    await invoke('plugin:window|hide', { label: this.label });
+    return invoke('plugin:window|hide', { label: this.label });
   }
 
+  // The backend emits tauri://close-requested first, as for the close button.
   async close() {
-    if (this._closeListeners && this._closeListeners.size > 0) {
-      const prevented = await this._runCloseRequestedHandlers({
-        event: TauriEvent.WINDOW_CLOSE_REQUESTED,
-        windowLabel: this.label,
-        payload: null,
-      });
-      if (prevented) {
-        return;
-      }
-      await this.destroy();
-      return;
-    }
     this._visible = false;
-    await invoke('plugin:window|close', { label: this.label });
+    return invoke('plugin:window|close', { label: this.label });
   }
 
   async destroy() {
     this._visible = false;
     windowRegistry.delete(this.label);
-    await invoke('plugin:window|destroy', { label: this.label });
-  }
-
-  async _runCloseRequestedHandlers(ev) {
-    if (ev?.payload && typeof ev.payload === 'object' && ev.payload.blocked === true) {
-      return true;
-    }
-    let prevented = false;
-    const closeEvent = {
-      ...ev,
-      preventDefault() {
-        prevented = true;
-      },
-      isPreventDefault() {
-        return prevented;
-      },
-    };
-    const handlers = [...this._closeListeners];
-    for (const fn of handlers) {
-      await fn(closeEvent);
-    }
-    return prevented;
+    return invoke('plugin:window|destroy', { label: this.label });
   }
 
   async minimize() {
     this._minimized = true;
-    await invoke('plugin:window|minimize', { label: this.label });
+    return invoke('plugin:window|minimize', { label: this.label });
   }
 
   async unminimize() {
     this._minimized = false;
-    await invoke('plugin:window|unminimize', { label: this.label });
+    return invoke('plugin:window|unminimize', { label: this.label });
   }
 
   async maximize() {
     this._maximized = true;
-    await invoke('plugin:window|maximize', { label: this.label });
+    return invoke('plugin:window|maximize', { label: this.label });
   }
 
   async unmaximize() {
     this._maximized = false;
-    await invoke('plugin:window|unmaximize', { label: this.label });
+    return invoke('plugin:window|unmaximize', { label: this.label });
   }
 
   async toggleMaximize() {
     this._maximized = !this._maximized;
-    await invoke('plugin:window|toggle_maximize', { label: this.label });
+    return invoke('plugin:window|toggle_maximize', { label: this.label });
   }
 
   async isVisible() {
@@ -236,39 +244,39 @@ export class Window {
 
   async setFullscreen(fullscreen) {
     this._fullscreen = Boolean(fullscreen);
-    await invoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
+    return invoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
   }
 
   async setFocus() {
     this._focused = true;
-    await invoke('plugin:window|set_focus', { label: this.label });
+    return invoke('plugin:window|set_focus', { label: this.label });
   }
 
   // Like @tauri-apps/api: the value is the tauri::Size / tauri::Position enum
   // ({ Logical: {...} } or { Physical: {...} }) and errors reject.
   async setSize(size) {
-    await invoke('plugin:window|set_size', {
+    return invoke('plugin:window|set_size', {
       label: this.label,
       value: size instanceof Size ? size : new Size(size),
     });
   }
 
   async setMinSize(size) {
-    await invoke('plugin:window|set_min_size', {
+    return invoke('plugin:window|set_min_size', {
       label: this.label,
       value: size instanceof Size ? size : size ? new Size(size) : null,
     });
   }
 
   async setPosition(position) {
-    await invoke('plugin:window|set_position', {
+    return invoke('plugin:window|set_position', {
       label: this.label,
       value: position instanceof Position ? position : new Position(position),
     });
   }
 
   async center() {
-    await invoke('plugin:window|center', { label: this.label });
+    return invoke('plugin:window|center', { label: this.label });
   }
 
   async outerPosition() {
@@ -302,20 +310,24 @@ export class Window {
     );
   }
 
+  async theme() {
+    return invoke('plugin:window|theme', { label: this.label });
+  }
+
   async setTheme(theme) {
-    await invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
+    return invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
   }
 
   async setResizable(resizable) {
-    await invoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
+    return invoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
   }
 
   async setAlwaysOnTop(alwaysOnTop) {
-    await invoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
+    return invoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
   }
 
   async setDecorations(decorations) {
-    await invoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
+    return invoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
   }
 
   async isResizable() {
@@ -343,15 +355,15 @@ export class Window {
   }
 
   async setMaximizable(maximizable) {
-    await invoke('plugin:window|set_maximizable', { label: this.label, value: Boolean(maximizable) });
+    return invoke('plugin:window|set_maximizable', { label: this.label, value: Boolean(maximizable) });
   }
 
   async setMinimizable(minimizable) {
-    await invoke('plugin:window|set_minimizable', { label: this.label, value: Boolean(minimizable) });
+    return invoke('plugin:window|set_minimizable', { label: this.label, value: Boolean(minimizable) });
   }
 
   async setClosable(closable) {
-    await invoke('plugin:window|set_closable', { label: this.label, value: Boolean(closable) });
+    return invoke('plugin:window|set_closable', { label: this.label, value: Boolean(closable) });
   }
 
   async isEnabled() {
@@ -359,35 +371,35 @@ export class Window {
   }
 
   async setEnabled(enabled) {
-    await invoke('plugin:window|set_enabled', { label: this.label, value: Boolean(enabled) });
+    return invoke('plugin:window|set_enabled', { label: this.label, value: Boolean(enabled) });
   }
 
   async setFocusable(focusable) {
-    await invoke('plugin:window|set_focusable', { label: this.label, value: Boolean(focusable) });
+    return invoke('plugin:window|set_focusable', { label: this.label, value: Boolean(focusable) });
   }
 
   async setAlwaysOnBottom(alwaysOnBottom) {
-    await invoke('plugin:window|set_always_on_bottom', { label: this.label, value: Boolean(alwaysOnBottom) });
+    return invoke('plugin:window|set_always_on_bottom', { label: this.label, value: Boolean(alwaysOnBottom) });
   }
 
   async setIgnoreCursorEvents(ignore) {
-    await invoke('plugin:window|set_ignore_cursor_events', { label: this.label, value: Boolean(ignore) });
+    return invoke('plugin:window|set_ignore_cursor_events', { label: this.label, value: Boolean(ignore) });
   }
 
   async setContentProtected(protected_) {
-    await invoke('plugin:window|set_content_protected', { label: this.label, value: Boolean(protected_) });
+    return invoke('plugin:window|set_content_protected', { label: this.label, value: Boolean(protected_) });
   }
 
   async setSkipTaskbar(skip) {
-    await invoke('plugin:window|set_skip_taskbar', { label: this.label, value: Boolean(skip) });
+    return invoke('plugin:window|set_skip_taskbar', { label: this.label, value: Boolean(skip) });
   }
 
   async setVisibleOnAllWorkspaces(visible) {
-    await invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
+    return invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
   }
 
   async startDragging() {
-    await invoke('plugin:window|start_dragging', { label: this.label });
+    return invoke('plugin:window|start_dragging', { label: this.label });
   }
 
   async onMoved(handler) {
@@ -398,56 +410,31 @@ export class Window {
     return this.listen(TauriEvent.WINDOW_RESIZED, handler);
   }
 
+  // Like upstream: every call is a listener of its own, which destroys the window
+  // unless its handler prevents that. The backend keeps the window open while one is
+  // registered.
   async onCloseRequested(handler) {
     if (typeof handler !== 'function') {
       throw new TypeError('onCloseRequested(handler): handler must be a function');
     }
-    const wasEmpty = this._closeListeners.size === 0;
-    this._closeListeners.add(handler);
-
-    if (wasEmpty) {
-      this._closeDispatchUnlisten = await this.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async (ev) => {
-        const prevented = await this._runCloseRequestedHandlers(ev);
-        if (!prevented) {
-          await this.destroy();
-        }
+    return this.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async (event) => {
+      if (event?.payload?.blocked === true) {
+        return; // the application has refused already
+      }
+      let prevented = false;
+      await handler({
+        ...event,
+        preventDefault() {
+          prevented = true;
+        },
+        isPreventDefault() {
+          return prevented;
+        },
       });
-      try {
-        await invoke('plugin:window|set_close_listener', {
-          label: this.label,
-          enabled: true,
-        });
-      } catch (err) {
-        // Not armed natively: undo the registration and reject like upstream.
-        this._closeListeners.delete(handler);
-        this._closeDispatchUnlisten();
-        this._closeDispatchUnlisten = null;
-        throw err;
+      if (!prevented) {
+        await this.destroy();
       }
-    }
-
-    let disposed = false;
-    return () => {
-      if (disposed) {
-        return;
-      }
-      disposed = true;
-      this._closeListeners.delete(handler);
-      if (this._closeListeners.size === 0) {
-        if (typeof this._closeDispatchUnlisten === 'function') {
-          this._closeDispatchUnlisten();
-          this._closeDispatchUnlisten = null;
-        }
-        // UnlistenFn is synchronous; report a failed disarm instead of
-        // leaving an unhandled rejection.
-        invoke('plugin:window|set_close_listener', {
-          label: this.label,
-          enabled: false,
-        }).catch((err) => {
-          console.error(`onCloseRequested unlisten: disarming the close listener of window "${this.label}" failed:`, err);
-        });
-      }
-    };
+    });
   }
 
   async onFocusChanged(handler) {
@@ -455,7 +442,7 @@ export class Window {
       this.listen(TauriEvent.WINDOW_FOCUS, (ev) => {
         handler({
           ...ev,
-          payload: typeof ev.payload === 'boolean' ? ev.payload : true,
+          payload: true,
         });
       }),
       this.listen(TauriEvent.WINDOW_BLUR, (ev) => {

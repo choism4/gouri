@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 func init() {
@@ -89,10 +90,12 @@ func scenarioCloseRequested(app *App, _ *slog.Logger) error {
 	}
 
 	// JS onCloseRequested listener active: close() emits and keeps the window.
-	if _, err := open("listened"); err != nil {
+	listened, err := open("listened")
+	if err != nil {
 		return err
 	}
-	if err := app.SetCloseRequestedListener("listened", true); err != nil {
+	if _, err := ipc.HandleEventListen(ipc.WithCallerWebview(context.Background(), listened.callerWebview()), json.RawMessage(
+		`{"event":"tauri://close-requested","target":{"kind":"Window","label":"listened"},"handler":1}`)); err != nil {
 		return err
 	}
 	if err := app.CloseWindow("listened"); err != nil {

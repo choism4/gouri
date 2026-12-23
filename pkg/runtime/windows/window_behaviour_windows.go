@@ -129,18 +129,25 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 		case windowFlagIgnoreCursorEvents:
 			w.native.SetIgnoreCursorEvents(value)
 		case windowFlagContentProtected:
-			affinity := uintptr(wdaNone)
-			if value {
-				affinity = wdaExcludeFromCapture
-			}
-			if r, _, e := procSetWindowDisplayAffinity.Call(hwnd, affinity); r == 0 {
-				return fmt.Errorf("SetWindowDisplayAffinity: %v", e)
-			}
+			return setContentProtected(hwnd, value)
 		case windowFlagSkipTaskbar:
 			return setTaskbarTab(hwnd, !value)
 		}
 		return nil
 	})
+}
+
+// setContentProtected includes the window in screen captures or excludes it. It is a
+// variable so that a test can make it fail. UI thread.
+var setContentProtected = func(hwnd uintptr, protected bool) error {
+	affinity := uintptr(wdaNone)
+	if protected {
+		affinity = wdaExcludeFromCapture
+	}
+	if r, _, e := procSetWindowDisplayAffinity.Call(hwnd, affinity); r == 0 {
+		return fmt.Errorf("SetWindowDisplayAffinity: %v", e)
+	}
+	return nil
 }
 
 func boolArg(v bool) uintptr {

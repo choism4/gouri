@@ -702,7 +702,12 @@ func RunCloseRequestedChild() int {
 		}
 
 		// A JS onCloseRequested listener defers the close to the page.
-		_ = app.SetCloseRequestedListener("listener", true)
+		if w, ok := app.WindowByLabel("listener"); !ok {
+			fail("no window to listen in")
+		} else if _, err := ipc.HandleEventListen(ipc.WithCallerWebview(context.Background(), w.callerWebview()), json.RawMessage(
+			`{"event":"tauri://close-requested","target":{"kind":"Window","label":"listener"},"handler":1}`)); err != nil {
+			fail("listen: %v", err)
+		}
 		before := hookCalls.Load()
 		_ = app.CloseWindow("listener")
 		waitCalls(before + 1)

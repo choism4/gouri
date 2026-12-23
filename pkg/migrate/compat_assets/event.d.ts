@@ -7,6 +7,7 @@ export declare const TauriEvent: {
   readonly WINDOW_BLUR: 'tauri://blur';
   readonly WINDOW_SCALE_FACTOR_CHANGED: 'tauri://scale-change';
   readonly WINDOW_THEME_CHANGED: 'tauri://theme-changed';
+  readonly WINDOW_CREATED: 'tauri://window-created';
   readonly WEBVIEW_CREATED: 'tauri://webview-created';
   readonly DRAG_ENTER: 'tauri://drag-enter';
   readonly DRAG_OVER: 'tauri://drag-over';

@@ -48,6 +48,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunDropTargetsChild())
 	case "geometry":
 		os.Exit(linuxrt.RunGeometryChild())
+	case "create_options":
+		os.Exit(linuxrt.RunCreateOptionsChild())
 	case "menu_accel":
 		os.Exit(linuxrt.RunMenuAcceleratorChild())
 	case "close_requested":
@@ -143,6 +145,14 @@ func TestLinuxWebViewKeepsWebKitDropTargets(t *testing.T) {
 	out, err := runLinuxChild(t, "drop_targets")
 	if err != nil || !strings.Contains(out, "DROP_TARGETS_OK") {
 		t.Fatalf("web view drop target wiring is wrong (err=%v):\n%s", err, out)
+	}
+}
+
+func TestLinuxWindowCreationOptions(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "create_options")
+	if err != nil || !strings.Contains(out, "CREATE_OPTIONS_OK") {
+		t.Fatalf("window creation options are wrong (err=%v):\n%s", err, out)
 	}
 }
 

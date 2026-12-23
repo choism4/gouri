@@ -1,5 +1,5 @@
 import { invoke } from './core.js';
-import { listen } from './event.js';
+import { _listenDom } from './event.js';
 
 function normalizeIconPayload(icon) {
   if (icon == null) {
@@ -47,7 +47,7 @@ export class TrayIcon {
     const instance = new TrayIcon(rid, id);
     if (typeof action === 'function') {
       try {
-        instance._unlisten = await listen('tauri://tray-event', (ev) => {
+        instance._unlisten = await _listenDom('tauri://tray-event', (ev) => {
           if (ev?.payload?.id === id) {
             action(ev.payload);
           }
@@ -68,11 +68,11 @@ export class TrayIcon {
   }
 
   static async removeById(id) {
-    await invoke('plugin:tray|remove_by_id', { id });
+    return invoke('plugin:tray|remove_by_id', { id });
   }
 
   async setIcon(icon) {
-    await invoke('plugin:tray|set_icon', {
+    return invoke('plugin:tray|set_icon', {
       rid: this.rid,
       id: this.id,
       icon: normalizeIconPayload(icon),
@@ -80,7 +80,7 @@ export class TrayIcon {
   }
 
   async setTooltip(tooltip) {
-    await invoke('plugin:tray|set_tooltip', {
+    return invoke('plugin:tray|set_tooltip', {
       rid: this.rid,
       id: this.id,
       tooltip: tooltip ?? '',
@@ -88,7 +88,7 @@ export class TrayIcon {
   }
 
   async setTitle(title) {
-    await invoke('plugin:tray|set_title', {
+    return invoke('plugin:tray|set_title', {
       rid: this.rid,
       id: this.id,
       title: title ?? '',
@@ -96,7 +96,7 @@ export class TrayIcon {
   }
 
   async setMenu(menu) {
-    await invoke('plugin:tray|set_menu', {
+    return invoke('plugin:tray|set_menu', {
       rid: this.rid,
       id: this.id,
       menu: normalizeMenuPayload(menu),
@@ -104,7 +104,7 @@ export class TrayIcon {
   }
 
   async setVisible(visible) {
-    await invoke('plugin:tray|set_visible', {
+    return invoke('plugin:tray|set_visible', {
       rid: this.rid,
       id: this.id,
       visible: Boolean(visible),
@@ -112,7 +112,7 @@ export class TrayIcon {
   }
 
   async setIconAsTemplate(asTemplate) {
-    await invoke('plugin:tray|set_icon_as_template', {
+    return invoke('plugin:tray|set_icon_as_template', {
       rid: this.rid,
       id: this.id,
       asTemplate: Boolean(asTemplate),
@@ -120,7 +120,7 @@ export class TrayIcon {
   }
 
   async setShowMenuOnLeftClick(onLeft) {
-    await invoke('plugin:tray|set_show_menu_on_left_click', {
+    return invoke('plugin:tray|set_show_menu_on_left_click', {
       rid: this.rid,
       id: this.id,
       onLeft: Boolean(onLeft),
@@ -128,7 +128,7 @@ export class TrayIcon {
   }
 
   async setMenuOnLeftClick(onLeft) {
-    await this.setShowMenuOnLeftClick(onLeft);
+    return this.setShowMenuOnLeftClick(onLeft);
   }
 
   async close() {
@@ -136,6 +136,6 @@ export class TrayIcon {
       this._unlisten();
       this._unlisten = null;
     }
-    await TrayIcon.removeById(this.id);
+    return TrayIcon.removeById(this.id);
   }
 }

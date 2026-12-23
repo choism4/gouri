@@ -45,7 +45,4 @@ func TestWindowCreatePassesDragDropEnabled(t *testing.T) {
 			t.Errorf("window %q IsDragDropEnabled = %v, want %v", o.Label, o.IsDragDropEnabled(), want[o.Label])
 		}
 	}
-	if ctrl.got[2].DragDropEnabled != nil {
-		t.Errorf("unset dragDropEnabled should stay nil, got %v", *ctrl.got[2].DragDropEnabled)
-	}
 }

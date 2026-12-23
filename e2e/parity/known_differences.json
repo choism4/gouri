@@ -22,95 +22,11 @@
   "windows-147-accel-edit-caret-right": ["accel-edit/caret-right", "accel-edit/copy", "accel-edit/focus-field", "accel-edit/launch", "accel-edit/paste", "accel-edit/select-all", "accel-edit/type", "accel-edit/undo", "alt-f4/activate", "alt-f4/launch", "alt-f4/place", "chrome/activate", "chrome/hover-pointer", "chrome/hover-right-edge", "chrome/hover-text", "chrome/launch", "chrome/place", "close-veto/activate", "close-veto/guard", "close-veto/launch", "close-veto/place", "close-veto/unguard", "close-veto/vetoed-api", "close-veto/vetoed-button", "ctrl-w/activate", "ctrl-w/launch", "ctrl-w/place", "ctrl-w/press", "ctrl-w/press-again", "dpi/activate", "dpi/launch", "dpi/place", "dpi/scale-back", "dpi/scale-up", "drag-region/activate", "drag-region/double-click", "drag-region/double-click-again", "drag-region/drag-held", "drag-region/drag-released", "drag-region/launch", "drag-region/place", "file-drop/activate", "file-drop/click-after", "file-drop/drop", "file-drop/hover", "file-drop/launch", "file-drop/leave", "file-drop/place", "file-drop/re-enter", "file-drop/source-opens", "focus/activate", "focus/back-to-main", "focus/click-main", "focus/click-second", "focus/launch", "focus/open-second", "focus/other-app", "focus/place", "hidden-window/activate", "hidden-window/close-main", "hidden-window/hide", "hidden-window/launch", "hidden-window/place", "hidden-window/show", "html-fullscreen/activate", "html-fullscreen/click-after", "html-fullscreen/enter", "html-fullscreen/escape", "html-fullscreen/launch", "html-fullscreen/place", "html-fullscreen/supported", "key-find/activate", "key-find/launch", "key-find/place", "key-find/press", "key-find/press-again", "key-reload/activate", "key-reload/launch", "key-reload/place", "key-reload/press", "key-reload/press-again", "last-close/activate", "last-close/launch", "last-close/place", "launch/launch", "maximize/activate", "maximize/api-maximize", "maximize/api-restore", "maximize/button-maximize", "maximize/button-maximize-again", "maximize/button-restore", "maximize/launch", "maximize/place", "maximize/titlebar-maximize", "maximize/titlebar-restore", "maximize/unminimize-maximized", "min-size/activate", "min-size/launch", "min-size/place", "min-size/right-held", "min-size/right-released", "minimize/activate", "minimize/api-minimize", "minimize/api-set-focus", "minimize/api-set-focus-again", "minimize/api-unminimize", "minimize/api-unminimize-again", "minimize/button-minimize", "minimize/click-after", "minimize/launch", "minimize/place", "os-fullscreen/activate", "os-fullscreen/api-enter", "os-fullscreen/api-leave", "os-fullscreen/launch", "os-fullscreen/place", "resize-edge/activate", "resize-edge/corner-held", "resize-edge/corner-released", "resize-edge/launch", "resize-edge/left-held", "resize-edge/left-released", "resize-edge/place", "resize-edge/right-held", "resize-edge/right-released", "second-window/activate", "second-window/click-main", "second-window/close-button", "second-window/launch", "second-window/open", "second-window/place", "second-window/watch", "system-menu/activate", "system-menu/click-after", "system-menu/escape", "system-menu/escape-again", "system-menu/launch", "system-menu/open", "system-menu/place", "tray/activate", "tray/choose-first", "tray/create", "tray/escape", "tray/launch", "tray/left-click", "tray/place", "tray/right-click"]
  },
  "differences": [
-  {"id": "M01", "os": "darwin", "title": "window.theme() is missing from Gouri's window API; Tauri returns \"light\"", "match": [
-    {"at": ["@darwin-6-hidden-window-activate"], "key": "page.hidden.api.window.theme", "values": [["\"light\"", "\"unsupported\""]]},
-    {"at": ["@darwin-145-accel-edit-caret-right"], "key": "page.main.api.window.theme", "values": [["\"light\"", "\"unsupported\""]]},
-    {"at": ["@darwin-6-focus-back-to-main"], "key": "page.second.api.window.theme", "values": [["\"light\"", "\"unsupported\""]]}
-  ]},
-  {"id": "M02", "os": "darwin", "title": "Commands without a result resolve to undefined; Tauri resolves them to null", "match": [
-    {"at": ["close-veto/vetoed-api"], "key": "events.reply:main.close:value", "values": [["null", "(absent)"]]},
-    {"at": ["minimize/api-minimize"], "key": "events.reply:main.minimize:value", "values": [["null", "(absent)"]]},
-    {"at": ["os-fullscreen/api-enter", "os-fullscreen/api-leave", "os-fullscreen/api-leave-again"], "key": "events.reply:main.setFullscreen:value", "values": [["null", "(absent)"]]},
-    {"at": ["maximize/api-maximize", "maximize/api-restore"], "key": "events.reply:main.toggleMaximize:value", "values": [["null", "(absent)"]]}
-  ]},
-  {"id": "M03", "os": "darwin", "title": "tauri://focus and tauri://blur carry true or false; Tauri sends null", "match": [
-    {"at": ["hidden-window/hide"], "key": "events.runtime:hidden.tauri://blur:payload", "values": [["null", "false"]]},
-    {"at": ["hidden-window/show"], "key": "events.runtime:hidden.tauri://focus:payload", "values": [["null", "true"]]},
-    {"at": ["file-drop/leave", "file-drop/source-opens", "focus/open-second", "focus/other-app", "hidden-window/show", "menu-hide/press", "menu-minimize/press", "minimize/api-minimize", "minimize/button-minimize", "second-window/open"], "key": "events.runtime:main.tauri://blur:payload", "values": [["null", "false"]]},
-    {"at": ["file-drop/hover", "file-drop/re-enter", "focus/back-to-main", "focus/click-main", "hidden-window/hide", "minimize/api-unminimize", "minimize/api-unminimize-again", "second-window/close-button"], "key": "events.runtime:main.tauri://focus:payload", "values": [["null", "true"]]},
-    {"at": ["focus/click-main"], "key": "events.runtime:second.tauri://blur:payload", "values": [["null", "false"]]}
-  ]},
-  {"id": "M04", "os": "darwin", "title": "tauri://window-created and tauri://webview-created never fire", "match": [
-    {"at": ["focus/open-second", "second-window/open"], "key": "events.runtime:main.tauri://webview-created", "values": [["(fired) {\"payload.label\":\"second\"}", "(absent)"]]},
-    {"at": ["focus/open-second", "second-window/open"], "key": "events.runtime:main.tauri://window-created", "values": [["(fired) {\"payload.label\":\"second\"}", "(absent)"]]}
-  ]},
-  {"id": "M05", "os": "darwin", "title": "tauri://destroyed carries {\"label\": ...}; Tauri sends null", "match": [
-    {"at": ["second-window/close-button"], "key": "events.runtime:main.tauri://destroyed:payload", "values": [["null", "(absent)"]]},
-    {"at": ["second-window/close-button"], "key": "events.runtime:main.tauri://destroyed:payload.label", "values": [["(absent)", "\"second\""]]}
-  ]},
-  {"id": "M06", "os": "darwin", "title": "window.close() vetoed by the page never reaches the host close-requested callback", "match": [
-    {"at": ["close-veto/vetoed-api"], "key": "events.host.close-requested", "values": [["(fired) {\"label\":\"main\"}", "(absent)"]]}
-  ]},
   {"id": "M07", "os": "darwin", "title": "Closing the last window exits without an exit-requested callback; Tauri asks first", "match": [
     {"at": ["close-veto/allowed-button", "last-close/close-button", "menu-close/press", "tray/quit"], "key": "events.host.exit-requested", "values": [["(fired) {\"code\":null}", "(absent)"]]}
   ]},
-  {"id": "M08", "os": "darwin", "title": "A page opened with url \"index.html\" sees location.pathname \"/index.html\"; Tauri serves it as \"/\"", "match": [
-    {"at": ["@darwin-6-focus-back-to-main"], "key": "page.second.dom.path", "values": [["\"/\"", "\"/index.html\""]]}
-  ]},
-  {"id": "M09", "os": "darwin", "title": "The action callback of a menu item given inline to Menu.new() is never called", "match": [
-    {"at": ["tray/choose-first"], "key": "events.runtime:main.menu", "values": [["(fired) {\"id\":\"first\"}", "(absent)"]]}
-  ]},
-  {"id": "W01", "os": "windows", "title": "window.theme() is missing from Gouri's window API; Tauri returns \"light\"", "match": [
-    {"at": ["@windows-6-hidden-window-activate"], "key": "page.hidden.api.window.theme", "values": [["\"light\"", "(absent)"]]},
-    {"at": ["@windows-6-hidden-window-activate"], "key": "page.hidden.api.window.theme.$kind", "values": [["(absent)", "\"no such method\""]]},
-    {"at": ["@windows-6-hidden-window-activate"], "key": "page.hidden.api.window.theme.text", "values": [["(absent)", "\"\""]]},
-    {"at": ["@windows-144-accel-edit-caret-right"], "key": "page.main.api.window.theme", "values": [["\"light\"", "(absent)"]]},
-    {"at": ["@windows-144-accel-edit-caret-right"], "key": "page.main.api.window.theme.$kind", "values": [["(absent)", "\"no such method\""]]},
-    {"at": ["@windows-144-accel-edit-caret-right"], "key": "page.main.api.window.theme.text", "values": [["(absent)", "\"\""]]},
-    {"at": ["@windows-6-focus-back-to-main"], "key": "page.second.api.window.theme", "values": [["\"light\"", "(absent)"]]},
-    {"at": ["@windows-6-focus-back-to-main"], "key": "page.second.api.window.theme.$kind", "values": [["(absent)", "\"no such method\""]]},
-    {"at": ["@windows-6-focus-back-to-main"], "key": "page.second.api.window.theme.text", "values": [["(absent)", "\"\""]]}
-  ]},
-  {"id": "W02", "os": "windows", "title": "Commands without a result resolve to undefined; Tauri resolves them to null", "match": [
-    {"at": ["close-veto/vetoed-api"], "key": "events.reply:main.close:value", "values": [["null", "(absent)"]]},
-    {"at": ["close-veto/vetoed-api"], "key": "events.reply:main.close:value.$kind", "values": [["(absent)", "\"undefined\""]]},
-    {"at": ["close-veto/vetoed-api"], "key": "events.reply:main.close:value.text", "values": [["(absent)", "\"\""]]},
-    {"at": ["minimize/api-minimize"], "key": "events.reply:main.minimize:value", "values": [["null", "(absent)"]]},
-    {"at": ["minimize/api-minimize"], "key": "events.reply:main.minimize:value.$kind", "values": [["(absent)", "\"undefined\""]]},
-    {"at": ["minimize/api-minimize"], "key": "events.reply:main.minimize:value.text", "values": [["(absent)", "\"\""]]},
-    {"at": ["os-fullscreen/api-enter", "os-fullscreen/api-leave"], "key": "events.reply:main.setFullscreen:value", "values": [["null", "(absent)"]]},
-    {"at": ["os-fullscreen/api-enter", "os-fullscreen/api-leave"], "key": "events.reply:main.setFullscreen:value.$kind", "values": [["(absent)", "\"undefined\""]]},
-    {"at": ["os-fullscreen/api-enter", "os-fullscreen/api-leave"], "key": "events.reply:main.setFullscreen:value.text", "values": [["(absent)", "\"\""]]},
-    {"at": ["maximize/api-maximize", "maximize/api-restore"], "key": "events.reply:main.toggleMaximize:value", "values": [["null", "(absent)"]]},
-    {"at": ["maximize/api-maximize", "maximize/api-restore"], "key": "events.reply:main.toggleMaximize:value.$kind", "values": [["(absent)", "\"undefined\""]]},
-    {"at": ["maximize/api-maximize", "maximize/api-restore"], "key": "events.reply:main.toggleMaximize:value.text", "values": [["(absent)", "\"\""]]}
-  ]},
-  {"id": "W03", "os": "windows", "title": "tauri://focus and tauri://blur carry true or false; Tauri sends null", "match": [
-    {"at": ["hidden-window/activate", "hidden-window/hide"], "key": "events.runtime:hidden.tauri://blur:payload", "values": [["null", "false"]]},
-    {"at": ["hidden-window/show"], "key": "events.runtime:hidden.tauri://focus:payload", "values": [["null", "true"]]},
-    {"at": ["file-drop/source-opens", "focus/open-second", "focus/other-app", "hidden-window/show", "key-find/press", "minimize/api-minimize", "minimize/button-minimize", "second-window/open", "tray/left-click"], "key": "events.runtime:main.tauri://blur:payload", "values": [["null", "false"]]},
-    {"at": ["file-drop/click-after", "focus/back-to-main", "focus/click-main", "hidden-window/activate", "hidden-window/hide", "key-find/press-again", "minimize/api-unminimize", "minimize/api-unminimize-again", "second-window/close-button"], "key": "events.runtime:main.tauri://focus:payload", "values": [["null", "true"]]},
-    {"at": ["focus/click-main"], "key": "events.runtime:second.tauri://blur:payload", "values": [["null", "false"]]}
-  ]},
-  {"id": "W04", "os": "windows", "title": "tauri://window-created and tauri://webview-created never fire", "match": [
-    {"at": ["focus/open-second", "second-window/open"], "key": "events.runtime:main.tauri://webview-created", "values": [["(fired) {\"payload.label\":\"second\"}", "(absent)"]]},
-    {"at": ["focus/open-second", "second-window/open"], "key": "events.runtime:main.tauri://window-created", "values": [["(fired) {\"payload.label\":\"second\"}", "(absent)"]]}
-  ]},
-  {"id": "W05", "os": "windows", "title": "tauri://destroyed carries {\"label\": ...}; Tauri sends null", "match": [
-    {"at": ["second-window/close-button"], "key": "events.runtime:main.tauri://destroyed:payload", "values": [["null", "(absent)"]]},
-    {"at": ["second-window/close-button"], "key": "events.runtime:main.tauri://destroyed:payload.label", "values": [["(absent)", "\"second\""]]}
-  ]},
-  {"id": "W06", "os": "windows", "title": "window.close() vetoed by the page never reaches the host close-requested callback", "match": [
-    {"at": ["close-veto/vetoed-api"], "key": "events.host.close-requested", "values": [["(fired) {\"label\":\"main\"}", "(absent)"]]}
-  ]},
   {"id": "W07", "os": "windows", "title": "Closing the last window exits without an exit-requested callback; Tauri asks first", "match": [
     {"at": ["alt-f4/press", "close-veto/allowed-button", "last-close/close-button", "tray/quit"], "key": "events.host.exit-requested", "values": [["(fired) {\"code\":null}", "(absent)"]]}
-  ]},
-  {"id": "W08", "os": "windows", "title": "A page opened with url \"index.html\" sees location.pathname \"/index.html\"; Tauri serves it as \"/\"", "match": [
-    {"at": ["@windows-6-focus-back-to-main"], "key": "page.second.dom.path", "values": [["\"/\"", "\"/index.html\""]]}
-  ]},
-  {"id": "W09", "os": "windows", "title": "The action callback of a menu item given inline to Menu.new() is never called", "match": [
-    {"at": ["tray/choose-first"], "key": "events.runtime:main.menu", "values": [["(fired) {\"id\":\"first\"}", "(absent)"]]}
   ]},
   {"id": "M10", "os": "darwin", "title": "JavaScript element fullscreen is off (WKPreferences elementFullscreenEnabled): requestFullscreen() does not exist, so HTML5 fullscreen does nothing", "match": [
     {"at": ["html-fullscreen/enter"], "key": "events.dom:main.fullscreenchange", "values": [["(fired) {\"element\":\"fs-target\"}", "(absent)"]]},
@@ -466,31 +382,6 @@
     {"at": ["@darwin-142-accel-edit-caret-right"], "key": "native.main.webviews[0].draggedTypes", "values": [["\"\\\"Apple HTML pasteboard type\\\" \\\"Apple PDF pasteboard type\\\" \\\"Apple URL pasteboard type\\\" \\\"Apple Web Archive pasteboard type\\\" \\\"Apple WebKit dummy pasteboard type\\\" \\\"Apple files promise pasteboard type\\\" \\\"NSColor pasteboard type\\\" \\\"NSFilenamesPboardType\\\" \\\"NSStringPboardType\\\" \\\"NeXT RTFD pasteboard type\\\" \\\"NeXT Rich Text Format v1.0 pasteboard type\\\" \\\"NeXT TIFF v4.0 pasteboard type\\\" \\\"WebURLsWithTitlesPboardType\\\" \\\"com.apple.webarchive\\\" \\\"public.png\\\" \\\"public.url\\\" \\\"public.url-name\\\"\"", "\"\\\"Apple HTML pasteboard type\\\" \\\"Apple PDF pasteboard type\\\" \\\"Apple URL pasteboard type\\\" \\\"Apple Web Archive pasteboard type\\\" \\\"Apple WebKit dummy pasteboard type\\\" \\\"Apple files promise pasteboard type\\\" \\\"NSColor pasteboard type\\\" \\\"NSFilenamesPboardType\\\" \\\"NSStringPboardType\\\" \\\"NeXT RTFD pasteboard type\\\" \\\"NeXT Rich Text Format v1.0 pasteboard type\\\" \\\"NeXT TIFF v4.0 pasteboard type\\\" \\\"WebURLsWithTitlesPboardType\\\" \\\"com.apple.webarchive\\\" \\\"public.file-url\\\" \\\"public.png\\\" \\\"public.url\\\" \\\"public.url-name\\\"\""]]},
     {"at": ["@darwin-6-focus-back-to-main"], "key": "native.second.webviews[0].draggedTypes", "values": [["\"\\\"Apple HTML pasteboard type\\\" \\\"Apple PDF pasteboard type\\\" \\\"Apple URL pasteboard type\\\" \\\"Apple Web Archive pasteboard type\\\" \\\"Apple WebKit dummy pasteboard type\\\" \\\"Apple files promise pasteboard type\\\" \\\"NSColor pasteboard type\\\" \\\"NSFilenamesPboardType\\\" \\\"NSStringPboardType\\\" \\\"NeXT RTFD pasteboard type\\\" \\\"NeXT Rich Text Format v1.0 pasteboard type\\\" \\\"NeXT TIFF v4.0 pasteboard type\\\" \\\"WebURLsWithTitlesPboardType\\\" \\\"com.apple.webarchive\\\" \\\"public.png\\\" \\\"public.url\\\" \\\"public.url-name\\\"\"", "\"\\\"Apple HTML pasteboard type\\\" \\\"Apple PDF pasteboard type\\\" \\\"Apple URL pasteboard type\\\" \\\"Apple Web Archive pasteboard type\\\" \\\"Apple WebKit dummy pasteboard type\\\" \\\"Apple files promise pasteboard type\\\" \\\"NSColor pasteboard type\\\" \\\"NSFilenamesPboardType\\\" \\\"NSStringPboardType\\\" \\\"NeXT RTFD pasteboard type\\\" \\\"NeXT Rich Text Format v1.0 pasteboard type\\\" \\\"NeXT TIFF v4.0 pasteboard type\\\" \\\"WebURLsWithTitlesPboardType\\\" \\\"com.apple.webarchive\\\" \\\"public.file-url\\\" \\\"public.png\\\" \\\"public.url\\\" \\\"public.url-name\\\"\""]]}
   ]},
-  {"id": "M19", "os": "darwin", "title": "x and y of new WebviewWindow() are ignored: the window opens centred", "match": [
-    {"at": ["@darwin-5-focus-back-to-main"], "key": "native.second.content[0]", "values": [["30", "750"]]},
-    {"at": ["@darwin-5-focus-back-to-main"], "key": "native.second.content[1]", "values": [["60", "184"]]},
-    {"at": ["@darwin-5-focus-back-to-main"], "key": "native.second.frame[0]", "values": [["30", "750"]]},
-    {"at": ["@darwin-5-focus-back-to-main"], "key": "native.second.frame[1]", "values": [["60", "156"]]},
-    {"at": ["focus/click-second"], "key": "page.main.api.cursor.x", "values": [["175", "895"]]},
-    {"at": ["focus/click-second"], "key": "page.main.api.cursor.y", "values": [["378", "474"]]},
-    {"at": ["focus/click-second"], "key": "page.second.api.cursor.x", "values": [["175", "895"]]},
-    {"at": ["focus/click-second"], "key": "page.second.api.cursor.y", "values": [["378", "474"]]},
-    {"at": ["@darwin-5-focus-back-to-main"], "key": "page.second.api.window.innerPosition.x", "values": [["30", "750"]]},
-    {"at": ["@darwin-5-focus-back-to-main"], "key": "page.second.api.window.innerPosition.y", "values": [["60", "184"]]},
-    {"at": ["@darwin-5-focus-back-to-main"], "key": "page.second.api.window.outerPosition.x", "values": [["30", "750"]]},
-    {"at": ["@darwin-5-focus-back-to-main"], "key": "page.second.api.window.outerPosition.y", "values": [["60", "156"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r0c5.brightness", "values": [["247", "243"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r1c2.brightness", "values": [["231", "236"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r1c4.brightness", "values": [["250", "238"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r1c5.brightness", "values": [["250", "234"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r2c0.brightness", "values": [["230", "245"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r2c1.brightness", "values": [["233", "247"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r2c2.brightness", "values": [["230", "245"], ["231", "245"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r2c4.brightness", "values": [["250", "242"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r2c5.brightness", "values": [["250", "242"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r3c4.brightness", "values": [["250", "241"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r3c5.brightness", "values": [["249", "233"]]}
-  ]},
   {"id": "M20", "os": "darwin", "title": "Leaving fullscreen keeps the page focused; on Tauri the web view loses first responder and the page blurs", "match": [
     {"at": ["os-fullscreen/api-leave", "os-fullscreen/api-leave-again"], "key": "events.dom:main.window-blur", "values": [["(fired) {\"trusted\":true}", "(absent)"]]},
     {"at": ["os-fullscreen/api-leave-again"], "key": "events.dom:main.window-focus", "values": [["(fired) {\"trusted\":true}", "(absent)"]]},
@@ -724,29 +615,6 @@
     {"at": ["@windows-5-drag-region-double-click"], "key": "events.runtime:main.tauri://move:payload.y", "values": [["-8", "23"]]},
     {"at": ["drag-region/double-click-again", "drag-region/drag-released"], "key": "events.runtime:main.tauri://move:payload.y", "values": [["70", "101"]]}
   ]},
-  {"id": "W18", "os": "windows", "title": "x and y of new WebviewWindow() are ignored: the window opens centred", "match": [
-    {"at": ["focus/open-second"], "key": "events.native.location-change@second:rect[0]", "values": [["30", "294"]]},
-    {"at": ["focus/open-second"], "key": "events.native.location-change@second:rect[1]", "values": [["60", "154"]]},
-    {"at": ["@windows-5-focus-back-to-main"], "key": "native.second.client[0]", "values": [["38", "302"]]},
-    {"at": ["@windows-5-focus-back-to-main"], "key": "native.second.client[1]", "values": [["91", "185"]]},
-    {"at": ["@windows-5-focus-back-to-main"], "key": "native.second.frame[0]", "values": [["37", "301"]]},
-    {"at": ["@windows-5-focus-back-to-main"], "key": "native.second.frame[1]", "values": [["60", "154"]]},
-    {"at": ["@windows-5-focus-back-to-main"], "key": "native.second.outer[0]", "values": [["30", "294"]]},
-    {"at": ["@windows-5-focus-back-to-main"], "key": "native.second.outer[1]", "values": [["60", "154"]]},
-    {"at": ["focus/click-second"], "key": "page.main.api.cursor.x", "values": [["183", "447"]]},
-    {"at": ["focus/click-second"], "key": "page.main.api.cursor.y", "values": [["381", "475"]]},
-    {"at": ["focus/click-second"], "key": "page.second.api.cursor.x", "values": [["183", "447"]]},
-    {"at": ["focus/click-second"], "key": "page.second.api.cursor.y", "values": [["381", "475"]]},
-    {"at": ["@windows-5-focus-back-to-main"], "key": "page.second.api.window.innerPosition.x", "values": [["38", "302"]]},
-    {"at": ["@windows-5-focus-back-to-main"], "key": "page.second.api.window.innerPosition.y", "values": [["91", "185"]]},
-    {"at": ["@windows-5-focus-back-to-main"], "key": "page.second.api.window.outerPosition.x", "values": [["30", "294"]]},
-    {"at": ["@windows-5-focus-back-to-main"], "key": "page.second.api.window.outerPosition.y", "values": [["60", "154"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r1c3.brightness", "values": [["240", "232"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r1c4.brightness", "values": [["250", "243"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r2c3.brightness", "values": [["245", "240"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r2c4.brightness", "values": [["250", "243"]]},
-    {"at": ["focus/click-second", "focus/open-second"], "key": "screen.main.r3c2.brightness", "values": [["250", "245"]]}
-  ]},
   {"id": "W19", "os": "windows", "title": "A centred window is placed 20 pixels lower than on Tauri", "match": [
     {"at": ["hidden-window/hide", "hidden-window/show"], "key": "events.native.location-change@hidden:rect[1]", "values": [["144", "164"]]},
     {"at": ["accel-edit/launch", "alt-f4/launch", "chrome/launch", "close-veto/launch", "ctrl-w/launch", "dpi/launch", "drag-region/launch", "file-drop/launch", "focus/launch", "hidden-window/launch", "html-fullscreen/launch", "key-find/launch", "key-reload/launch", "last-close/launch", "maximize/launch", "min-size/launch", "minimize/launch", "os-fullscreen/launch", "resize-edge/launch", "second-window/launch", "system-menu/launch", "tray/launch"], "key": "events.native.location-change@main:rect[1]", "values": [["24", "44"]]},
@@ -851,7 +719,7 @@
   {"id": "W36", "os": "windows", "title": "A window reports one more location change while it is created or opened", "match": [
     {"at": ["hidden-window/launch"], "key": "events.native.location-change@hidden", "values": [["(absent)", "(fired) {\"rect[0]\":254,\"rect[1]\":164,\"rect[2]\":516,\"rect[3]\":439}"]]},
     {"at": ["accel-edit/launch", "alt-f4/launch", "chrome/launch", "close-veto/launch", "ctrl-w/launch", "dpi/launch", "drag-region/launch", "file-drop/launch", "focus/launch", "hidden-window/launch", "html-fullscreen/launch", "key-find/launch", "key-reload/launch", "last-close/launch", "launch/launch", "maximize/launch", "min-size/launch", "minimize/launch", "os-fullscreen/launch", "resize-edge/launch", "second-window/launch", "system-menu/launch", "tray/launch"], "key": "events.native.location-change@main", "values": [["(absent)", "(fired) {\"rect[0]\":54,\"rect[1]\":44,\"rect[2]\":916,\"rect[3]\":679}"]]},
-    {"at": ["focus/open-second"], "key": "events.native.location-change@second", "values": [["(absent)", "(fired) {\"rect[0]\":294,\"rect[1]\":154,\"rect[2]\":436,\"rect[3]\":459}"]]},
+    {"at": ["focus/open-second"], "key": "events.native.location-change@second", "values": [["(absent)", "(fired) {\"rect[0]\":30,\"rect[1]\":60,\"rect[2]\":436,\"rect[3]\":459}"]]},
     {"at": ["second-window/open"], "key": "events.native.location-change@second", "values": [["(absent)", "(fired) {\"rect[0]\":184,\"rect[1]\":124,\"rect[2]\":656,\"rect[3]\":519}"]]}
   ]},
   {"id": "W37", "os": "windows", "title": "Entering and leaving fullscreen passes through one more state: a first tauri://resize with the size of the old rectangle in the new style, and a tauri://move; Tauri's first resize already has the final size", "match": [

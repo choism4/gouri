@@ -1,5 +1,4 @@
 import { invoke } from './core.js';
-import { emit } from './event.js';
 import { Window, getAllWindows, getCurrentWindow } from './window.js';
 
 const webviewWindowRegistry = new Map();
@@ -31,16 +30,20 @@ export class WebviewWindow extends Window {
     super(label, options);
     webviewWindowRegistry.set(this.label, this);
     if (!skipCreateInvoke) {
-      const createArgs = { ...(options ?? {}), label: this.label };
-      invoke('plugin:window|create', createArgs)
-        .then(() => {
-          emit('tauri://created', { label: this.label }).catch(() => {});
-        })
-        .catch((err) => {
-          const msg = err instanceof Error ? err.message : String(err);
-          emit('tauri://error', msg).catch(() => {});
-        });
+      invoke('plugin:webview|create_webview_window', {
+        options: {
+          ...options,
+          parent: typeof options?.parent === 'string' ? options.parent : options?.parent?.label,
+          label: this.label,
+        },
+      })
+        .then(() => this.emit('tauri://created'))
+        .catch((err) => this.emit('tauri://error', err));
     }
+  }
+
+  get _eventTarget() {
+    return { kind: 'WebviewWindow', label: this.label };
   }
 
   static getCurrent() {

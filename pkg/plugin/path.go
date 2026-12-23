@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -43,6 +45,16 @@ const (
 	CmdPathResolveDirectory = "plugin:path|resolve_directory"
 	// CmdPathResolve resolves a sequence of paths against the working directory (upstream resolve()).
 	CmdPathResolve = "plugin:path|resolve"
+	// CmdPathNormalize normalizes a path removing "." and ".." segments (upstream normalize()).
+	CmdPathNormalize = "plugin:path|normalize"
+	// CmdPathJoin joins path segments and normalizes the result (upstream join()).
+	CmdPathJoin = "plugin:path|join"
+	// CmdPathDirname returns the parent directory of a path (upstream dirname()).
+	CmdPathDirname = "plugin:path|dirname"
+	// CmdPathExtname returns the file extension without leading "." (upstream extname()).
+	CmdPathExtname = "plugin:path|extname"
+	// CmdPathBasename returns the final path element with optional suffix stripped (upstream basename()).
+	CmdPathBasename = "plugin:path|basename"
 	// CmdPathIsAbsolute reports whether a path is absolute (upstream isAbsolute()).
 	CmdPathIsAbsolute = "plugin:path|is_absolute"
 	// CmdPathResolveResource is the IPC command name for resolving a bundled resource path.
@@ -164,8 +176,13 @@ func (p *PathPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdPathRuntimeDir, p.handleRuntimeDir)
 	b.Bind(CmdPathResolveResource, p.handleResolveResource)
 	b.Bind(CmdPathResolveDirectory, p.handleResolveDirectory)
-	b.Bind(CmdPathResolve, handlePathResolve)
-	b.Bind(CmdPathIsAbsolute, handlePathIsAbsolute)
+	b.Bind(CmdPathResolve, p.handlePathResolve)
+	b.Bind(CmdPathNormalize, p.handlePathNormalize)
+	b.Bind(CmdPathJoin, p.handlePathJoin)
+	b.Bind(CmdPathDirname, p.handlePathDirname)
+	b.Bind(CmdPathExtname, p.handlePathExtname)
+	b.Bind(CmdPathBasename, p.handlePathBasename)
+	b.Bind(CmdPathIsAbsolute, p.handlePathIsAbsolute)
 	return nil
 }
 
@@ -196,11 +213,12 @@ func (p *PathPlugin) handleResolveDirectory(_ context.Context, payload json.RawM
 	if strings.ContainsRune(*args.Path, '\x00') {
 		return nil, codedErr(ErrCodeInvalidArgs, "resolve_directory path contains NUL byte")
 	}
-	// Rust's PathBuf::join replaces the base when the joined path is absolute.
-	if filepath.IsAbs(*args.Path) {
-		return filepath.Clean(*args.Path), nil
+	style := p.pathStyle()
+	path := *args.Path
+	if args.Directory == BaseDirResource {
+		path = resourceRelativePath(style, path)
 	}
-	return filepath.Join(base, *args.Path), nil
+	return rustpath.Simplified(style, rustpath.Push(style, base, path)), nil
 }
 
 func (p *PathPlugin) resolveBaseDirectory(dir BaseDirectory) (string, error) {
@@ -219,13 +237,96 @@ func (p *PathPlugin) resolveBaseDirectory(dir BaseDirectory) (string, error) {
 }
 
 type pathResolveArgs struct {
-	Paths []string `json:"paths"`
+	Paths []string
 }
+
+// UnmarshalJSON refuses a call without paths.
+func (a *pathResolveArgs) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		Paths *[]string `json:"paths"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if raw.Paths == nil {
+		return errors.New("missing required key paths")
+	}
+	a.Paths = *raw.Paths
+	return nil
+}
+
+// pathStyle is the syntax std::path has on this system.
+func (p *PathPlugin) pathStyle() rustpath.Style { return p.goos == "windows" }
+
+// resourceRelativePath is the part of upstream resolve_path that finds a resource
+// where the bundler puts it: a leading root becomes "_root_" and ".." "_up_".
+func resourceRelativePath(style rustpath.Style, path string) string {
+	out := ""
+	comps := rustpath.NewComponents(style, path)
+	for {
+		c, ok := comps.Next()
+		if !ok {
+			return out
+		}
+		switch c.Kind {
+		case rustpath.RootDir:
+			out = rustpath.Push(style, out, "_root_")
+		case rustpath.ParentDir:
+			out = rustpath.Push(style, out, "_up_")
+		case rustpath.Normal:
+			out = rustpath.Push(style, out, c.Text)
+		}
+	}
+}
+
+// normalizePath is upstream normalize_path. A ".." that has nothing to remove is
+// dropped, also from a relative path.
+func normalizePath(style rustpath.Style, path string) string {
+	return normalizeComponents(style, path, func(buf, name string) string {
+		return rustpath.Push(style, buf, name)
+	})
+}
+
+// normalizePathNoAbsolute is upstream normalize_path_no_absolute.
+func normalizePathNoAbsolute(style rustpath.Style, path string) string {
+	return normalizeComponents(style, path, func(buf, name string) string {
+		// Only add a separator if it doesn't have one already or if current normalized
+		// path is empty, this ensures it won't have an unwanted leading separator
+		if buf != "" && !endsWithSlash(buf) {
+			buf += style.Separator()
+		}
+		return buf + name
+	})
+}
+
+func normalizeComponents(style rustpath.Style, path string, push func(buf, name string) string) string {
+	out := ""
+	comps := rustpath.NewComponents(style, path)
+	for {
+		c, ok := comps.Next()
+		if !ok {
+			return out
+		}
+		switch c.Kind {
+		case rustpath.Prefix:
+			out = c.Text
+		case rustpath.RootDir:
+			out = rustpath.Push(style, out, c.Text)
+		case rustpath.ParentDir:
+			out = rustpath.Pop(style, out)
+		case rustpath.Normal:
+			out = push(out, c.Text)
+		}
+	}
+}
+
+// endsWithSlash looks for either slash on every system, as upstream does.
+func endsWithSlash(p string) bool { return strings.HasSuffix(p, "/") || strings.HasSuffix(p, `\`) }
 
 // handlePathResolve implements upstream plugin:path|resolve: starting at the
 // current directory each path is pushed in turn (an absolute path replaces
 // the result so far) and the result is normalized.
-func handlePathResolve(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *PathPlugin) handlePathResolve(_ context.Context, payload json.RawMessage) (any, error) {
 	var args pathResolveArgs
 	if err := json.Unmarshal(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "resolve payload: %v", err)
@@ -234,26 +335,124 @@ func handlePathResolve(_ context.Context, payload json.RawMessage) (any, error) 
 	if err != nil {
 		return nil, codedErrf(ErrCodeInternal, "resolve: current directory: %v", err)
 	}
+	style := p.pathStyle()
 	for _, seg := range args.Paths {
-		if filepath.IsAbs(seg) {
-			cur = seg
-		} else {
-			cur = filepath.Join(cur, seg)
-		}
+		cur = rustpath.Push(style, cur, seg)
 	}
-	return filepath.Clean(cur), nil
+	return rustpath.Simplified(style, normalizePath(style, cur)), nil
 }
 
-type pathIsAbsoluteArgs struct {
-	Path string `json:"path"`
+type pathSingleArg struct {
+	Path string
 }
 
-func handlePathIsAbsolute(_ context.Context, payload json.RawMessage) (any, error) {
-	var args pathIsAbsoluteArgs
+// UnmarshalJSON refuses a call without a path.
+func (a *pathSingleArg) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		Path *string `json:"path"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if raw.Path == nil {
+		return errors.New("missing required key path")
+	}
+	a.Path = *raw.Path
+	return nil
+}
+
+func (p *PathPlugin) handlePathIsAbsolute(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathSingleArg
 	if err := json.Unmarshal(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "is_absolute payload: %v", err)
 	}
-	return filepath.IsAbs(args.Path), nil
+	return rustpath.IsAbsolute(p.pathStyle(), args.Path), nil
+}
+
+func (p *PathPlugin) handlePathNormalize(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathSingleArg
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "normalize payload: %v", err)
+	}
+	style := p.pathStyle()
+	out := rustpath.Simplified(style, normalizePathNoAbsolute(style, args.Path))
+	switch {
+	// Node.js behavior is to return `".."` for `normalize("..")`
+	// and `"."` for `normalize("")` or `normalize(".")`
+	case out == "" && args.Path == "..":
+		return "..", nil
+	case out == "" && (args.Path == "" || args.Path == "."):
+		return ".", nil
+	}
+	// Upstream asks whether the result does not end in "/" or does not end in "\\",
+	// which is always so: normalize("/") is "//".
+	if endsWithSlash(args.Path) {
+		out += style.Separator()
+	}
+	return out, nil
+}
+
+func (p *PathPlugin) handlePathJoin(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathResolveArgs
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "join payload: %v", err)
+	}
+	style := p.pathStyle()
+	var b strings.Builder
+	for _, seg := range args.Paths {
+		b.WriteString(seg)
+		if seg != "" && !endsWithSlash(seg) {
+			b.WriteString(style.Separator())
+		}
+	}
+	out := rustpath.Simplified(style, normalizePathNoAbsolute(style, b.String()))
+	if out == "" {
+		return ".", nil
+	}
+	return out, nil
+}
+
+func (p *PathPlugin) handlePathDirname(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathSingleArg
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "dirname payload: %v", err)
+	}
+	style := p.pathStyle()
+	parent, ok := rustpath.Parent(style, args.Path)
+	if !ok {
+		return nil, errors.New("path does not have a parent")
+	}
+	return rustpath.Simplified(style, parent), nil
+}
+
+func (p *PathPlugin) handlePathExtname(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathSingleArg
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "extname payload: %v", err)
+	}
+	ext, ok := rustpath.Extension(p.pathStyle(), args.Path)
+	if !ok {
+		return nil, errors.New("path does not have an extension")
+	}
+	return ext, nil
+}
+
+func (p *PathPlugin) handlePathBasename(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathSingleArg
+	var opt struct {
+		Ext *string `json:"ext"`
+	}
+	if err := errors.Join(json.Unmarshal(payload, &args), json.Unmarshal(payload, &opt)); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "basename payload: %v", err)
+	}
+	name, ok := rustpath.FileName(p.pathStyle(), args.Path)
+	if !ok {
+		return nil, errors.New("path does not have a basename")
+	}
+	if opt.Ext != nil {
+		name = strings.TrimSuffix(name, *opt.Ext)
+	}
+	return name, nil
 }
 
 func (p *PathPlugin) handleHomeDir(_ context.Context, _ json.RawMessage) (any, error) {

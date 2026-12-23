@@ -25,6 +25,8 @@ const (
 	nsWindowStyleMaskFullSizeContentView = uintptr(1 << 15)
 	nsBackingStoreBuffered               = uintptr(2)
 
+	nsWindowAbove = uintptr(1) // NSWindowOrderingMode
+
 	nsWindowTitleVisible = uintptr(0)
 	nsWindowTitleHidden  = uintptr(1)
 
@@ -351,6 +353,13 @@ func (w *Window) reapplyTrafficLightPositionOnMain() {
 }
 
 func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
+	var parent *Window
+	if opts.Parent != "" {
+		var ok bool
+		if parent, ok = a.WindowByLabel(opts.Parent); !ok {
+			return nil, fmt.Errorf("darwin: parent of window %q: window not found", opts.Label)
+		}
+	}
 	delCls, err := ensureWindowDelegateClass()
 	if err != nil {
 		return nil, err
@@ -613,6 +622,16 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if opts.MinWidth > 0 || opts.MinHeight > 0 {
 		nsWin.Send(objc.Sel("setContentMinSize:"), objc.NSMakeSize(float64(opts.MinWidth), float64(opts.MinHeight)))
 	}
+	if opts.MaxWidth != nil || opts.MaxHeight != nil {
+		limit := objc.NSMakeSize(math.MaxFloat64, math.MaxFloat64)
+		if opts.MaxWidth != nil {
+			limit.Width = *opts.MaxWidth
+		}
+		if opts.MaxHeight != nil {
+			limit.Height = *opts.MaxHeight
+		}
+		nsWin.Send(objc.Sel("setContentMaxSize:"), limit)
+	}
 
 	titleBarStyle := strings.ToLower(strings.TrimSpace(opts.TitleBarStyle))
 	if titleBarStyle == "overlay" || titleBarStyle == "transparent" {
@@ -660,6 +679,13 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if opts.AlwaysOnTop {
 		nsWin.Send(objc.Sel("setLevel:"), nsFloatingWindowLevel)
 	}
+	for _, flag := range createBehaviourFlags(opts) {
+		w.setBehaviourFlagOnMain(nsWin, flag.name, flag.value)
+	}
+	if parent != nil {
+		// Can bring the window on screen, so contentProtected is applied before.
+		parent.nsWindow.Send(objc.Sel("addChildWindow:ordered:"), nsWin, nsWindowAbove)
+	}
 	if !opts.IsMaximizable() {
 		w.notMaximizable = true
 		if zoomBtn := nsWin.Send(objc.Sel("standardWindowButton:"), uintptr(2)); zoomBtn != 0 {
@@ -687,7 +713,11 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		}
 	}
 
-	nsWin.Send(objc.Sel("center"))
+	if pos, ok := opts.Position(); ok {
+		setLogicalPositionOnMain(nsWin, pos.X, pos.Y)
+	} else {
+		nsWin.Send(objc.Sel("center"))
+	}
 
 	if w.isClosed() { // showing it would bring it back
 		return nil, ErrWindowClosed
@@ -697,13 +727,18 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			// In smoke-test mode, avoid stealing focus while keeping the window in the window list
 			// so WebKit executes JavaScript immediately.
 			nsWin.Send(objc.Sel("orderBack:"), pureobjc.ID(0))
-		} else {
+		} else if opts.IsFocused() {
 			nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
+		} else {
+			nsWin.Send(objc.Sel("orderFront:"), pureobjc.ID(0))
 		}
 		w.reapplyTrafficLightPositionOnMain()
 		if opts.Fullscreen && !w.isClosed() {
 			w.setFullscreenOnMain(nsWin, true)
 		}
+	}
+	if opts.Maximized && !opts.Fullscreen && !w.isClosed() && !objc.SendBool(nsWin, objc.Sel("isZoomed")) {
+		nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
 	}
 	if w.isClosed() {
 		return nil, ErrWindowClosed
@@ -761,6 +796,9 @@ func computeWindowStyleMask(opts core.WindowOptions) uintptr {
 	}
 	if strings.EqualFold(strings.TrimSpace(opts.TitleBarStyle), "overlay") {
 		styleMask |= nsWindowStyleMaskFullSizeContentView
+	}
+	if !opts.IsClosable() {
+		styleMask &^= nsWindowStyleMaskClosable
 	}
 	return styleMask
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"runtime"
 	"sort"
 	"strings"
@@ -660,7 +661,7 @@ type Position struct {
 
 // WindowOptions configures a native application window at creation.
 //
-// Units follow Tauri: Width, Height, MinWidth and MinHeight are logical pixels
+// Units follow Tauri: Width, Height and their limits are logical pixels
 // (tauri.conf.json app.windows[]), scaled by the window's DPI when it is
 // created. Every runtime geometry setter and getter after creation (SetSize,
 // SetPosition, SetMinSize, InnerSize, OuterSize, InnerPosition, OuterPosition)
@@ -673,6 +674,13 @@ type WindowOptions struct {
 	// MinWidth/MinHeight are the logical minimum inner size.
 	MinWidth             int       `json:"minWidth,omitempty"`
 	MinHeight            int       `json:"minHeight,omitempty"`
+	// MaxWidth/MaxHeight are the logical maximum inner size.
+	MaxWidth  *float64 `json:"maxWidth,omitempty"`
+	MaxHeight *float64 `json:"maxHeight,omitempty"`
+	// Parent is the label of an open window this one belongs to: its owner on
+	// Windows, the window it is a child of on macOS, the one it is transient for on
+	// Linux. Creation fails when there is none with this label.
+	Parent string `json:"parent,omitempty"`
 	Resizable            bool      `json:"resizable"`
 	Visible              *bool     `json:"visible,omitempty"`
 	TitleBarStyle        string    `json:"titleBarStyle,omitempty"`
@@ -691,6 +699,25 @@ type WindowOptions struct {
 	Decorations          *bool     `json:"decorations,omitempty"`
 	AlwaysOnTop          bool      `json:"alwaysOnTop,omitempty"`
 	SkipTaskbar          bool      `json:"skipTaskbar,omitempty"`
+	// X and Y are the logical position of the outer top-left corner. As in Tauri
+	// they count only together, and Center wins over them.
+	X *float64 `json:"x,omitempty"`
+	Y *float64 `json:"y,omitempty"`
+	// Maximized opens the window maximized (Fullscreen wins over it on Windows).
+	Maximized      bool `json:"maximized,omitempty"`
+	AlwaysOnBottom bool `json:"alwaysOnBottom,omitempty"`
+	// VisibleOnAllWorkspaces has no effect on Windows, as in Tauri.
+	VisibleOnAllWorkspaces bool `json:"visibleOnAllWorkspaces,omitempty"`
+	// ContentProtected keeps the window out of screen captures. Creation fails
+	// when the system cannot do that (always on Linux): an application that asks
+	// for it must not get an unprotected window instead.
+	ContentProtected bool `json:"contentProtected,omitempty"`
+	// Closable enables the close button (default true).
+	Closable *bool `json:"closable,omitempty"`
+	// Focusable lets the window take the focus at all (default true).
+	Focusable *bool `json:"focusable,omitempty"`
+	// Focus gives the window the focus when it opens (default true).
+	Focus *bool `json:"focus,omitempty"`
 	Shadow               *bool     `json:"shadow,omitempty"`
 	Maximizable          *bool     `json:"maximizable,omitempty"`
 	Minimizable          *bool     `json:"minimizable,omitempty"`
@@ -747,6 +774,37 @@ func (w WindowOptions) IsDragDropEnabled() bool {
 		return true
 	}
 	return *w.DragDropEnabled
+}
+
+// IsClosable reports whether the window close control is enabled (nil defaults true).
+func (w WindowOptions) IsClosable() bool { return w.Closable == nil || *w.Closable }
+
+// IsFocusable reports whether the window can take the focus (nil defaults true).
+func (w WindowOptions) IsFocusable() bool { return w.Focusable == nil || *w.Focusable }
+
+// IsFocused reports whether the window takes the focus when it opens (nil defaults true).
+func (w WindowOptions) IsFocused() bool { return w.Focus == nil || *w.Focus }
+
+// ClampSize brings Width and Height within the limits, as tao does before it
+// creates a window. The maximum wins over the minimum.
+func (w *WindowOptions) ClampSize() {
+	clamp := func(size, low int, high *float64) int {
+		size = max(size, low)
+		if high != nil && float64(size) > *high {
+			size = max(1, int(math.Round(*high)))
+		}
+		return size
+	}
+	w.Width, w.Height = clamp(w.Width, w.MinWidth, w.MaxWidth), clamp(w.Height, w.MinHeight, w.MaxHeight)
+}
+
+// Position returns the requested logical position, or false when there is none:
+// one coordinate alone is not a position, and Center wins over it.
+func (w WindowOptions) Position() (Position, bool) {
+	if w.X == nil || w.Y == nil || w.Center {
+		return Position{}, false
+	}
+	return Position{X: *w.X, Y: *w.Y}, true
 }
 
 // IsMinimizable reports whether the window minimize control is enabled (nil defaults true).
@@ -853,6 +911,9 @@ func ParseConfig(data []byte) (Config, error) {
 		}
 		if w.MinHeight < 0 {
 			return Config{}, fmt.Errorf("config: window %q minHeight must be non-negative, got %d", w.Label, w.MinHeight)
+		}
+		if w.MaxWidth != nil && *w.MaxWidth < 0 || w.MaxHeight != nil && *w.MaxHeight < 0 {
+			return Config{}, fmt.Errorf("config: window %q maxWidth and maxHeight must be non-negative", w.Label)
 		}
 		if bc := strings.TrimSpace(w.BackgroundColor); bc != "" {
 			if _, _, _, _, ok := ParseHexColor(bc); !ok {

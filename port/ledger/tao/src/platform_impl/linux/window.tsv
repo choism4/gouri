@@ -73,7 +73,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1000	linux	method	Window::set_skip_taskbar	e3e1be492eae	unreviewed				
 1011	linux	method	Window::set_progress_bar	4a3bb18d7ff0	unreviewed				
 1020	linux	method	Window::set_badge_count	b591d6977c84	unreviewed				
-1029	linux	method	Window::theme	543ff74c183e	unreviewed				
+1029	linux	method	Window::theme	543ff74c183e	divergent	read		pkg/runtime/linux/theme_get_linux.go#Window.Theme	Temporary getter that reads gtk-application-prefer-dark-theme, which is one setting for all windows, and not the portal; replaced by the Linux window slice.
 1042	linux	method	Window::set_theme	12826f2c2b5e	unreviewed				
 1055	linux	impl	<Window as Send>	ee691dccbd09	unreviewed				
 1056	linux	impl	<Window as Sync>	89873f9640e3	unreviewed				

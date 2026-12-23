@@ -1,5 +1,5 @@
 import { Channel, invoke } from './core.js';
-import { listen } from './event.js';
+import { _listenDom } from './event.js';
 
 import { BaseDirectory } from './path.js';
 
@@ -248,7 +248,7 @@ async function startWatch(cmd, paths, cb, options = {}) {
     }
   });
 
-  const unlisten = await listen('fs://watch-event', (ev) => {
+  const unlisten = await _listenDom('fs://watch-event', (ev) => {
     if (unwatchCalled || typeof cb !== 'function') return;
     const payload = ev?.payload;
     if (payload && (watchId === 0 || payload.id === watchId)) {

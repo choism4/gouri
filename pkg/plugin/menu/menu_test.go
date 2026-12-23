@@ -281,25 +281,26 @@ func TestMenuPluginIPCCommands(t *testing.T) {
 		t.Fatalf("unexpected items list: %+v", itemsRes)
 	}
 
+	// What a command finds is a new resource for the same item.
 	gotRes := invoke(CmdGet, map[string]any{"rid": menuRID, "kind": "Menu", "id": "new-doc"}).([]any)
-	if gotRes[0].(uint64) != miRID || gotRes[2].(string) != "MenuItem" {
+	if gotRes[0].(uint64) == miRID || invoke(CmdText, map[string]any{"rid": gotRes[0], "kind": "MenuItem"}) != "New Document" || gotRes[2].(string) != "MenuItem" {
 		t.Fatalf("unexpected get result: %+v", gotRes)
 	}
 
 	// Text, Enabled, Checked getters & setters.
-	if got := invoke(CmdText, map[string]any{"rid": miRID}).(string); got != "New Document" {
+	if got := invoke(CmdText, map[string]any{"kind": "MenuItem", "rid": miRID}).(string); got != "New Document" {
 		t.Fatalf("text = %q", got)
 	}
-	invoke(CmdSetText, map[string]any{"rid": miRID, "text": "New File"})
-	if got := invoke(CmdText, map[string]any{"rid": miRID}).(string); got != "New File" {
+	invoke(CmdSetText, map[string]any{"kind": "MenuItem", "rid": miRID, "text": "New File"})
+	if got := invoke(CmdText, map[string]any{"kind": "MenuItem", "rid": miRID}).(string); got != "New File" {
 		t.Fatalf("text after set = %q", got)
 	}
 
-	if got := invoke(CmdIsEnabled, map[string]any{"rid": miRID}).(bool); !got {
+	if got := invoke(CmdIsEnabled, map[string]any{"kind": "MenuItem", "rid": miRID}).(bool); !got {
 		t.Fatal("expected enabled=true")
 	}
-	invoke(CmdSetEnabled, map[string]any{"rid": miRID, "enabled": false})
-	if got := invoke(CmdIsEnabled, map[string]any{"rid": miRID}).(bool); got {
+	invoke(CmdSetEnabled, map[string]any{"kind": "MenuItem", "rid": miRID, "enabled": false})
+	if got := invoke(CmdIsEnabled, map[string]any{"kind": "MenuItem", "rid": miRID}).(bool); got {
 		t.Fatal("expected enabled=false")
 	}
 
@@ -312,7 +313,7 @@ func TestMenuPluginIPCCommands(t *testing.T) {
 	}
 
 	// Popup, SetAsAppMenu, SetAsWindowMenu.
-	invoke(CmdPopup, map[string]any{"rid": menuRID, "at": map[string]any{"x": 100, "y": 200}})
+	invoke(CmdPopup, map[string]any{"kind": "Menu", "rid": menuRID, "at": map[string]any{"x": 100, "y": 200}})
 	if be.popupCount != 1 || be.lastPopupPos == nil || be.lastPopupPos.X != 100 {
 		t.Fatalf("unexpected popup state: count=%d pos=%+v", be.popupCount, be.lastPopupPos)
 	}
@@ -336,8 +337,8 @@ func TestMenuPluginIPCCommands(t *testing.T) {
 	}
 
 	// Remove item.
-	invoke(CmdRemove, map[string]any{"rid": menuRID, "item": []any{preRID, "Predefined"}})
-	afterRemove := invoke(CmdItems, map[string]any{"rid": menuRID}).([][]any)
+	invoke(CmdRemove, map[string]any{"kind": "Menu", "rid": menuRID, "item": []any{preRID, "Predefined"}})
+	afterRemove := invoke(CmdItems, map[string]any{"rid": menuRID, "kind": "Menu"}).([][]any)
 	if len(afterRemove) != 2 {
 		t.Fatalf("len after remove = %d, want 2", len(afterRemove))
 	}
@@ -350,6 +351,7 @@ func TestPopupSubmenuKeepsItemsOwnedByInstalledMenu(t *testing.T) {
 	sub := NewSubmenu(SubmenuOptions{ID: "sub", Text: "Sub", Items: []Item{child}})
 	root := New(MenuOptions{ID: "root", Items: []Item{sub}, Backend: be})
 	p.RegisterMenu(root)
+	p.noWebview.Set(sub.RID(), sub)
 	if _, err := root.NativeHandle(); err != nil {
 		t.Fatalf("NativeHandle: %v", err)
 	}
@@ -437,6 +439,9 @@ func TestPredefinedServicesBringAllToFrontAndNSAppSubmenuCommands(t *testing.T) 
 	help := NewSubmenu(SubmenuOptions{ID: "help", Text: "Help"})
 	root := New(MenuOptions{ID: "app", Items: []Item{win, help}, Backend: be})
 	p.RegisterMenu(root)
+	for _, res := range []resource{win, help, root} {
+		p.noWebview.Set(res.RID(), res)
+	}
 
 	for cmd, sub := range map[string]*Submenu{CmdSetAsWindowsMenuForNSApp: win, CmdSetAsHelpMenuForNSApp: help} {
 		raw, _ := json.Marshal(map[string]any{"rid": sub.RID()})

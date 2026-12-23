@@ -83,42 +83,60 @@
     }
   }
 
-  // ---- events (plugin:event|listen / unlisten are served in the page: Gouri
-  // delivers events to each webview as DOM events, see ipc.FormatEmitJS)
-  var listenerSeq = 0;
-  var listeners = new Map();
+  // ---- events (crates/tauri/src/event/mod.rs event_initialization_script and
+  // unlisten_js_script). The backend evaluates a script that adds a listener
+  // after plugin:event|listen was allowed, see internal/port/tauri/event.
+  var LISTENERS = "__internal_unstable_listeners_object_id__";
+  Object.defineProperty(global, "__internal_unstable_listeners_function_id__", {
+    value: function (eventData, ids) {
+      var listeners = (global[LISTENERS] && global[LISTENERS][eventData.event]) || {};
+      for (var i = 0; i < ids.length; i++) {
+        var listener = listeners[ids[i]];
+        if (listener) {
+          eventData.id = ids[i];
+          global.__TAURI_INTERNALS__.runCallback(listener.handlerId, eventData);
+        }
+      }
+    },
+  });
 
-  function eventListen(args) {
-    var event = args && args.event;
-    var handler = args && args.handler;
-    if (typeof event !== "string" || event.length === 0) {
-      return Promise.reject("ERR_INVALID_ARGS: event name must be a non-empty string");
-    }
-    if (typeof handler !== "number") {
-      return Promise.reject("ERR_INVALID_ARGS: handler must be a callback id");
-    }
-    listenerSeq += 1;
-    var eventId = listenerSeq;
+  // An application that answers commands itself may not know plugin:event|listen.
+  // It never delivered events any other way than in the DOM, so listen there.
+  // A refused command is not unknown and stays refused.
+  var DOM_LISTENER_IDS = 4294967296;
+  var domListenerSeq = DOM_LISTENER_IDS;
+  var domListeners = new Map();
+
+  function isUnknownCommand(err) {
+    return /^ERR_UNKNOWN_COMMAND|^unknown command/.test(String(rawError(err)));
+  }
+
+  function listenDom(event, handler) {
+    domListenerSeq += 1;
+    var eventId = domListenerSeq;
     var domListener = function (domEvent) {
-      runCallback(handler, {
-        event: event,
-        id: eventId,
-        payload: domEvent ? domEvent.detail : undefined,
-      });
+      runCallback(handler, { event: event, id: eventId, payload: domEvent ? domEvent.detail : undefined });
     };
-    listeners.set(eventId, { event: event, handler: handler, domListener: domListener });
+    domListeners.set(eventId, { event: event, handler: handler, domListener: domListener });
     global.addEventListener("gouri://" + event, domListener);
-    return Promise.resolve(eventId);
+    return eventId;
   }
 
   function unregisterListener(event, eventId) {
-    var entry = listeners.get(eventId);
-    if (!entry || entry.event !== event) {
+    var entry = domListeners.get(eventId);
+    if (entry) {
+      if (entry.event === event) {
+        domListeners.delete(eventId);
+        global.removeEventListener("gouri://" + event, entry.domListener);
+        unregisterCallback(entry.handler);
+      }
       return;
     }
-    listeners.delete(eventId);
-    global.removeEventListener("gouri://" + event, entry.domListener);
-    unregisterCallback(entry.handler);
+    var listeners = (global[LISTENERS] || {})[event];
+    var listener = listeners && listeners[eventId];
+    if (listener) {
+      global.__TAURI_INTERNALS__.unregisterCallback(listener.handlerId);
+    }
   }
 
   // ---- invoke: rejects with the raw command error like Tauri (not an Error)
@@ -133,13 +151,8 @@
     if (payload === undefined) {
       payload = {};
     }
-    if (cmd === "plugin:event|listen") {
-      return eventListen(payload);
-    }
-    if (cmd === "plugin:event|unlisten") {
-      if (payload && typeof payload.event === "string") {
-        unregisterListener(payload.event, payload.eventId);
-      }
+    if (cmd === "plugin:event|unlisten" && payload && payload.eventId > DOM_LISTENER_IDS) {
+      unregisterListener(payload.event, payload.eventId);
       return Promise.resolve(null);
     }
     var pending;
@@ -150,6 +163,9 @@
       return Promise.reject(rawError(err));
     }
     return Promise.resolve(pending).then(undefined, function (err) {
+      if (cmd === "plugin:event|listen" && isUnknownCommand(err)) {
+        return listenDom(payload.event, payload.handler);
+      }
       throw rawError(err);
     });
   }

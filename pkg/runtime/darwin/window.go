@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/internal/port/sys/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
@@ -50,6 +51,7 @@ type Window struct {
 	trafficLightPos  *objc.NSPoint
 	hasCustomBG      bool
 	bgColor          [4]float64
+	resources        ipc.ResourceTable
 	jsCloseListener  atomic.Bool
 	destroyedEmitted atomic.Bool
 	lastTheme        string // guarded by mu; last theme reported via tauri://theme-changed
@@ -287,13 +289,18 @@ func (w *Window) IsVisible() bool {
 func (w *Window) SetPosition(x, y int) error {
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		scale := windowScaleOnMain(nsWin)
-		lx, ly := float64(x)/scale, float64(y)/scale
-		topY := ly
-		if h, ok := primaryScreenHeightOnMain(); ok {
-			topY = h - ly
-		}
-		nsWin.Send(objc.Sel("setFrameTopLeftPoint:"), objc.NSMakePoint(lx, topY))
+		setLogicalPositionOnMain(nsWin, float64(x)/scale, float64(y)/scale)
 	})
+}
+
+// setLogicalPositionOnMain puts the outer top-left corner at a logical position
+// with the origin at the top left of the primary screen. Main thread.
+func setLogicalPositionOnMain(nsWin pureobjc.ID, x, y float64) {
+	topY := y
+	if h, ok := primaryScreenHeightOnMain(); ok {
+		topY = h - y
+	}
+	nsWin.Send(objc.Sel("setFrameTopLeftPoint:"), objc.NSMakePoint(x, topY))
 }
 
 // StartDragging initiates a native macOS window drag using the current AppKit NSEvent.
@@ -631,15 +638,39 @@ func (w *Window) SetTrafficLightPosition(x, y float64) error {
 	})
 }
 
+// callerWebview is the window as pkg/ipc needs it.
+func (w *Window) callerWebview() ipc.CallerWebview {
+	c := ipc.CallerWebview{Label: w.id, Resources: &w.resources, Eval: func(js string) error {
+		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) {
+			return err
+		}
+		return nil
+	}}
+	if w.app != nil {
+		c.Events = &w.app.events
+	}
+	return c
+}
+
+// emitEvent sends an event about this window: to the listeners for it, in any
+// window, and as a DOM event to its own page.
 func (w *Window) emitEvent(event string, payload any) {
+	w.emitNativeEvent(event, payload, payload)
+}
+
+// emitNativeEvent is emitEvent for events whose Tauri payload is not what Gouri
+// has always put into the DOM event.
+func (w *Window) emitNativeEvent(event string, payload, domPayload any) {
 	if w == nil {
 		return
 	}
-	js, err := buildEmitJS(event, payload)
-	if err != nil {
+	if w.app == nil {
+		if js, err := buildEmitJS(event, domPayload); err == nil {
+			_ = w.Eval(js)
+		}
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.app.emit(event, payload, domPayload, []*Window{w}, ipc.EventFilterForNative(event, w.id))
 }
 
 func (w *Window) emitDestroyed() {
@@ -652,14 +683,17 @@ func (w *Window) emitDestroyed() {
 				cb(w.id)
 			})
 		}
-		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
+		// The DOM event goes to every page with the label; listeners get null and
+		// tell windows apart by the target they registered with.
+		_ = w.app.emit("tauri://destroyed", nil, map[string]any{"label": w.id}, w.app.windowList(), ipc.EventFilterForNative("tauri://destroyed", w.id))
+		w.app.events.RemoveWebview(w.id)
 	}
 }
 
 // closeRequested runs the close-requested flow shared by the native close
 // button and App.CloseWindow (Tauri on_close_requested): the Go
 // OnWindowCloseRequested hook may block the close, tauri://close-requested is
-// emitted, and an active JS onCloseRequested listener takes over (it calls
+// emitted, and a page that listens for it takes over (it calls
 // destroy unless preventDefault was used). It reports whether the window may
 // close now.
 func (w *Window) closeRequested() bool {
@@ -674,8 +708,17 @@ func (w *Window) closeRequested() bool {
 			}
 		}
 	}
+	intercepted := w.interceptsClose()
 	w.emitEvent("tauri://close-requested", nil)
-	return !w.jsCloseListener.Load()
+	return !intercepted
+}
+
+// interceptsClose reports whether a page takes over the closing of the window: one
+// listens for tauri://close-requested of this window (Window::has_js_listener), or
+// asked for it with set_close_listener, as pages that use the DOM event do.
+func (w *Window) interceptsClose() bool {
+	return w.jsCloseListener.Load() ||
+		w.app != nil && ipc.HasListenerForNative(&w.app.events, "tauri://close-requested", w.id)
 }
 
 // Close removes the WKScriptMessageHandler, closes the NSWindow, and releases Objective-C resources.

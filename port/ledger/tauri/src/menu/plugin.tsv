@@ -1,33 +1,33 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 48	macos,windows,linux	method	AboutMetadata::into_metadata	8918b0d6df1a	unreviewed				
-106	macos,windows,linux	method	SubmenuPayload::create_item	9710307736b1	unreviewed				
-146	macos,windows,linux	method	CheckMenuItemPayload::create_item	bfa47be50c96	unreviewed				
-194	macos,windows,linux	method	IconMenuItemPayload::create_item	6f0f61b70345	unreviewed				
-241	macos,windows,linux	method	MenuItemPayload::create_item	d44c0164e627	unreviewed				
+106	macos,windows,linux	method	SubmenuPayload::create_item	9710307736b1	divergent	read		pkg/plugin/menu/menu.go#creation.create	The icon of a submenu is ignored.
+146	macos,windows,linux	method	CheckMenuItemPayload::create_item	bfa47be50c96	covered	read		pkg/plugin/menu/menu.go#creation.create	
+194	macos,windows,linux	method	IconMenuItemPayload::create_item	6f0f61b70345	divergent	read		pkg/plugin/menu/menu.go#creation.create	The item is made, but the icon is not shown.
+241	macos,windows,linux	method	MenuItemPayload::create_item	d44c0164e627	covered	read		pkg/plugin/menu/menu.go#creation.create	
 277	macos,windows,linux	method	PredefinedMenuItemPayload::create_item	7d875f52cbc2	unreviewed				
-326	macos,windows,linux	method	MenuItemPayloadKind::with_item	c064399996e5	unreviewed				
-360	macos,windows,linux	fn	new	be98b19fcf43	unreviewed				
-470	macos,windows,linux	fn	append	78e503bf4cd4	unreviewed				
-497	macos,windows,linux	fn	prepend	d6bae406377a	unreviewed				
-524	macos,windows,linux	fn	insert	ea6b9fec71f8	unreviewed				
-554	macos,windows,linux	fn	remove	75d54ed46869	unreviewed				
-578	macos,windows,linux	macro	make_item_resource!	3e93f31825bc	unreviewed				
-593	macos,windows,linux	fn	remove_at	628808b89978	unreviewed				
-620	macos,windows,linux	fn	items	5c4edd475722	unreviewed				
-641	macos,windows,linux	fn	get	5d56bf76c79e	unreviewed				
+326	macos,windows,linux	method	MenuItemPayloadKind::with_item	c064399996e5	covered	read		pkg/plugin/menu/menu.go#creation.resolve,pkg/plugin/menu/menu.go#inlineKind	
+360	macos,windows,linux	fn	new	be98b19fcf43	covered	read		pkg/plugin/menu/menu.go#Plugin.handleNew	A failed command also forgets the channels of the items it made before the failure.
+470	macos,windows,linux	fn	append	78e503bf4cd4	covered	read		pkg/plugin/menu/menu.go#Plugin.handleAppend,pkg/plugin/menu/menu.go#Plugin.addItems	
+497	macos,windows,linux	fn	prepend	d6bae406377a	covered	read		pkg/plugin/menu/menu.go#Plugin.handlePrepend,pkg/plugin/menu/menu.go#Plugin.addItems	
+524	macos,windows,linux	fn	insert	ea6b9fec71f8	covered	read		pkg/plugin/menu/menu.go#Plugin.handleInsert,pkg/plugin/menu/menu.go#Plugin.addItems	
+554	macos,windows,linux	fn	remove	75d54ed46869	covered	read		pkg/plugin/menu/menu.go#Plugin.handleRemove	
+578	macos,windows,linux	macro	make_item_resource!	3e93f31825bc	covered	read		pkg/plugin/menu/menu.go#Plugin.addResource	
+593	macos,windows,linux	fn	remove_at	628808b89978	covered	read		pkg/plugin/menu/menu.go#Plugin.handleRemoveAt	
+620	macos,windows,linux	fn	items	5c4edd475722	covered	read		pkg/plugin/menu/menu.go#Plugin.handleItems	
+641	macos,windows,linux	fn	get	5d56bf76c79e	covered	read		pkg/plugin/menu/menu.go#Plugin.handleGet	
 668	macos,windows,linux	fn	popup	9947e6df7ca8	unreviewed				
 699	macos,windows,linux	fn	create_default	6aa38096a3d6	unreviewed				
-711	macos,windows,linux	fn	set_as_app_menu	30c19562f90f	unreviewed				
-726	macos,windows,linux	fn	set_as_window_menu	c7baeb04372f	unreviewed				
-749	macos,windows,linux	fn	text	6f059015cf4b	unreviewed				
-755	macos,windows,linux	fn	set_text	e02e56dba933	unreviewed				
-766	macos,windows,linux	fn	is_enabled	bd12c2a2e9d3	unreviewed				
-776	macos,windows,linux	fn	set_enabled	3960fe36f1dd	unreviewed				
+711	macos,windows,linux	fn	set_as_app_menu	30c19562f90f	divergent	read		pkg/plugin/menu/menu.go#Plugin.handleSetAsAppMenu	Answers null; upstream returns the menu that was installed before.
+726	macos,windows,linux	fn	set_as_window_menu	c7baeb04372f	divergent	read		pkg/plugin/menu/menu.go#Plugin.handleSetAsWindowMenu	Answers null; upstream returns the menu that was installed before.
+749	macos,windows,linux	fn	text	6f059015cf4b	covered	read		pkg/plugin/menu/menu.go#Plugin.handleText	
+755	macos,windows,linux	fn	set_text	e02e56dba933	covered	read		pkg/plugin/menu/menu.go#Plugin.handleSetText	
+766	macos,windows,linux	fn	is_enabled	bd12c2a2e9d3	covered	read		pkg/plugin/menu/menu.go#Plugin.handleIsEnabled	
+776	macos,windows,linux	fn	set_enabled	3960fe36f1dd	covered	read		pkg/plugin/menu/menu.go#Plugin.handleSetEnabled	
 793	macos,windows,linux	fn	set_accelerator	a04c48204828	unreviewed				
 810	macos,windows,linux	fn	set_as_windows_menu_for_nsapp	3bf91309d53d	unreviewed				
 827	macos,windows,linux	fn	set_as_help_menu_for_nsapp	2cb5a629b9e8	unreviewed				
-845	macos,windows,linux	fn	is_checked	5e6862d7485b	unreviewed				
-852	macos,windows,linux	fn	set_checked	bc60a965d404	unreviewed				
+845	macos,windows,linux	fn	is_checked	5e6862d7485b	covered	read		pkg/plugin/menu/menu.go#Plugin.handleIsChecked	
+852	macos,windows,linux	fn	set_checked	bc60a965d404	covered	read		pkg/plugin/menu/menu.go#Plugin.handleSetChecked	
 863	macos,windows,linux	fn	set_icon	f374f66025b0	unreviewed				
 892	macos,windows,linux	fn	remove_menu_channel	3db498efa3bb	unreviewed				
 896	macos,windows,linux	fn	init	47224f94f069	unreviewed				

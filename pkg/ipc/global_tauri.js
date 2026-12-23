@@ -256,8 +256,6 @@ function isTauri() {
   __m["app.js"] = (function () {
 const { getWindow, invoke } = __m["core.js"];
 
-const GOURI_COMPAT_TAURI_VERSION = '2.0.0-gouri';
-
 /**
  * Gets the application version via `plugin:app|version`.
  *
@@ -296,17 +294,48 @@ async function getName() {
 }
 
 /**
- * Returns the compatible Tauri API version provided by `@gouri-apps/tauri-compat`.
+ * Gets the Tauri version this runtime is compatible with.
  *
  * @returns {Promise<string>}
  */
 async function getTauriVersion() {
-  return GOURI_COMPAT_TAURI_VERSION;
+  return invoke('plugin:app|tauri_version');
+}
+
+/**
+ * Gets the application identifier of the configuration.
+ *
+ * @returns {Promise<string>}
+ */
+async function getIdentifier() {
+  return invoke('plugin:app|identifier');
+}
+
+/**
+ * Gets the type of the bundle the application is packaged in, `null` when it is
+ * not known.
+ *
+ * @returns {Promise<string | null>}
+ */
+async function getBundleType() {
+  return invoke('plugin:app|bundle_type');
+}
+
+/**
+ * Whether the application can have several windows.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function supportsMultipleWindows() {
+  return invoke('plugin:app|supports_multiple_windows');
 }
     return __ns({
+      "getBundleType": function () { return getBundleType; },
+      "getIdentifier": function () { return getIdentifier; },
       "getName": function () { return getName; },
       "getTauriVersion": function () { return getTauriVersion; },
       "getVersion": function () { return getVersion; },
+      "supportsMultipleWindows": function () { return supportsMultipleWindows; },
     });
   })();
   __m["dpi.js"] = (function () {
@@ -447,7 +476,7 @@ class Position {
     });
   })();
   __m["event.js"] = (function () {
-const { getWindow } = __m["core.js"];
+const { getWindow, invoke, transformCallback } = __m["core.js"];
 
 const TauriEvent = Object.freeze({
   WINDOW_RESIZED: 'tauri://resize',
@@ -458,6 +487,7 @@ const TauriEvent = Object.freeze({
   WINDOW_BLUR: 'tauri://blur',
   WINDOW_SCALE_FACTOR_CHANGED: 'tauri://scale-change',
   WINDOW_THEME_CHANGED: 'tauri://theme-changed',
+  WINDOW_CREATED: 'tauri://window-created',
   WEBVIEW_CREATED: 'tauri://webview-created',
   DRAG_ENTER: 'tauri://drag-enter',
   DRAG_OVER: 'tauri://drag-over',
@@ -498,19 +528,14 @@ function createCustomEvent(name, payload) {
 }
 
 /**
- * Listens to a Gouri event (`CustomEvent("gouri://" + event)` on `window`) and
- * invokes `handler` with a Tauri-compatible `{ event, id, payload }` object.
+ * Listens to the DOM event the runtime dispatches in the page
+ * (`CustomEvent("gouri://" + event)`). Compat modules use it for messages that
+ * upstream sends on a channel, so that they need no event permission; `listen`
+ * uses it where there is no runtime (plain browsers and tests).
  *
- * @template T
- * @param {string} event
- * @param {(event: { event: string, id: number, payload: T }) => void} handler
- * @param {Record<string, unknown>} [_options]
- * @returns {Promise<() => void>}
+ * @internal
  */
-async function listen(event, handler, _options) {
-  if (typeof handler !== 'function') {
-    throw new TypeError('listen: handler must be a function');
-  }
+async function _listenDom(event, handler) {
   const target = getEventTarget();
   const channel = toChannelName(event);
   const id = nextListenerId++;
@@ -518,11 +543,7 @@ async function listen(event, handler, _options) {
   let active = true;
   const listener = (domEvent) => {
     if (!active) return;
-    handler({
-      event,
-      id,
-      payload: domEvent?.detail,
-    });
+    handler({ event, id, payload: domEvent?.detail });
   };
 
   target.addEventListener(channel, listener);
@@ -534,36 +555,80 @@ async function listen(event, handler, _options) {
   };
 }
 
+function normalizeTarget(target) {
+  return typeof target === 'string' ? { kind: 'AnyLabel', label: target } : target;
+}
+
+function hasEventCommands(win) {
+  return typeof win?.__TAURI_INTERNALS__?.invoke === 'function';
+}
+
+async function unlistenEvent(event, eventId) {
+  const win = getWindow();
+  win.__TAURI_EVENT_PLUGIN_INTERNALS__?.unregisterListener(event, eventId);
+  await win.__TAURI_INTERNALS__.invoke('plugin:event|unlisten', { event, eventId });
+}
+
 /**
- * Listens to a single occurrence of a Gouri event, then automatically unlistens.
+ * Listens to an event, like `@tauri-apps/api/event` `listen`: the backend
+ * registers the callback (`plugin:event|listen`, so the page needs the
+ * permission) for the events of `options.target`, or for all events without it.
  *
  * @template T
  * @param {string} event
  * @param {(event: { event: string, id: number, payload: T }) => void} handler
- * @param {Record<string, unknown>} [options]
+ * @param {{ target?: string | { kind: string, label?: string } }} [options]
+ * @returns {Promise<() => void>}
+ */
+async function listen(event, handler, options) {
+  if (typeof handler !== 'function') {
+    throw new TypeError('listen: handler must be a function');
+  }
+  const win = getWindow();
+  if (!hasEventCommands(win)) {
+    return _listenDom(event, handler);
+  }
+  const eventId = await win.__TAURI_INTERNALS__.invoke('plugin:event|listen', {
+    event,
+    target: normalizeTarget(options?.target) ?? { kind: 'Any' },
+    handler: transformCallback(handler),
+  });
+  return async () => unlistenEvent(event, eventId);
+}
+
+/**
+ * Listens to a single occurrence of an event, then stops listening.
+ *
+ * @template T
+ * @param {string} event
+ * @param {(event: { event: string, id: number, payload: T }) => void} handler
+ * @param {{ target?: string | { kind: string, label?: string } }} [options]
  * @returns {Promise<() => void>}
  */
 async function once(event, handler, options) {
   if (typeof handler !== 'function') {
     throw new TypeError('once: handler must be a function');
   }
-  let unlisten = () => {};
-  unlisten = await listen(
-    event,
-    (payload) => {
+  if (!hasEventCommands(getWindow())) {
+    const unlisten = await _listenDom(event, (ev) => {
       unlisten();
-      handler(payload);
+      handler(ev);
+    });
+    return unlisten;
+  }
+  return listen(
+    event,
+    (ev) => {
+      unlistenEvent(event, ev.id);
+      handler(ev);
     },
     options
   );
-  return unlisten;
 }
 
 /**
- * Broadcasts an event to all windows via Go IPC (`plugin:event|emit`), or
- * `window.__GOURI_INTERNALS__.emit` when present. Falls back to local
- * `CustomEvent("gouri://" + event, { detail: payload })` dispatch only when
- * running outside a WebView/test harness without `__GOURI_INTERNALS__`.
+ * Emits an event to all listeners (`plugin:event|emit`), or dispatches it in
+ * the page where there is no runtime.
  *
  * @param {string} event
  * @param {unknown} [payload]
@@ -574,16 +639,16 @@ async function emit(event, payload) {
   const win = getWindow();
   const internals = win?.__GOURI_INTERNALS__;
 
-  if (typeof internals?.emit === 'function') {
-    await internals.emit(event, payload);
-    return;
-  }
-
   if (typeof internals?.invoke === 'function') {
-    await internals.invoke('plugin:event|emit', {
+    await invoke('plugin:event|emit', {
       event,
       payload: payload === undefined ? null : payload,
     });
+    return;
+  }
+
+  if (typeof internals?.emit === 'function') {
+    await internals.emit(event, payload);
     return;
   }
 
@@ -597,45 +662,30 @@ async function emit(event, payload) {
   );
 }
 
-function extractTargetLabel(target) {
-  if (typeof target === 'string') {
-    return target;
-  }
-  if (target && typeof target === 'object' && typeof target.label === 'string') {
-    return target.label;
-  }
-  return undefined;
-}
-
 /**
- * Emits an event to a specific target window/label via Go IPC (`plugin:event|emit_to`),
- * delegating to `window.__GOURI_INTERNALS__.emitTo` or `window.__GOURI_INTERNALS__.invoke`.
- * Falls back to local `CustomEvent` dispatch only when `__GOURI_INTERNALS__` is absent.
+ * Emits an event to the listeners of a target (`plugin:event|emit_to`). A label
+ * alone is `{ kind: 'AnyLabel', label }`.
  *
- * @param {string | Record<string, unknown>} target
+ * @param {string | { kind: string, label?: string }} target
  * @param {string} event
  * @param {unknown} [payload]
  * @returns {Promise<void>}
  */
 async function emitTo(target, event, payload) {
   toChannelName(event);
-  const win = getWindow();
-  const internals = win?.__GOURI_INTERNALS__;
+  const internals = getWindow()?.__GOURI_INTERNALS__;
 
-  if (typeof internals?.emitTo === 'function') {
-    await internals.emitTo(target, event, payload);
-    return;
-  }
-
-  const targetLabel = extractTargetLabel(target);
   if (typeof internals?.invoke === 'function') {
-    const resolvedLabel = targetLabel ?? (typeof target === 'string' ? target : '');
-    await internals.invoke('plugin:event|emit_to', {
-      label: resolvedLabel,
-      target: resolvedLabel,
+    await invoke('plugin:event|emit_to', {
+      target: normalizeTarget(target),
       event,
       payload: payload === undefined ? null : payload,
     });
+    return;
+  }
+
+  if (typeof internals?.emitTo === 'function') {
+    await internals.emitTo(target, event, payload);
     return;
   }
 
@@ -643,6 +693,7 @@ async function emitTo(target, event, payload) {
 }
     return __ns({
       "TauriEvent": function () { return TauriEvent; },
+      "_listenDom": function () { return _listenDom; },
       "emit": function () { return emit; },
       "emitTo": function () { return emitTo; },
       "listen": function () { return listen; },
@@ -650,8 +701,7 @@ async function emitTo(target, event, payload) {
     });
   })();
   __m["menu.js"] = (function () {
-const { invoke } = __m["core.js"];
-const { listen } = __m["event.js"];
+const { Channel, invoke } = __m["core.js"];
 
 function normalizeItemRef(item) {
   if (!item) {
@@ -661,13 +711,6 @@ function normalizeItemRef(item) {
     return [item.rid, item.kind];
   }
   return item;
-}
-
-function normalizeItemsArg(items) {
-  if (Array.isArray(items)) {
-    return items.map(normalizeItemRef);
-  }
-  return [normalizeItemRef(items)];
 }
 
 function extractTuple(res, fallbackId = '') {
@@ -692,6 +735,8 @@ function wrapReturnedItem(entry) {
       return new Submenu(rid, id);
     case 'Check':
       return new CheckMenuItem(rid, id);
+    case 'Icon':
+      return new IconMenuItem(rid, id);
     case 'Predefined':
       return new PredefinedMenuItem(rid, id);
     default:
@@ -699,19 +744,67 @@ function wrapReturnedItem(entry) {
   }
 }
 
-async function attachActionListener(id, action) {
-  if (typeof action !== 'function') {
-    return;
+function isMenuItemInstance(item) {
+  return Boolean(
+    item &&
+      typeof item === 'object' &&
+      !Array.isArray(item) &&
+      typeof item.rid === 'number' &&
+      typeof item.kind === 'string'
+  );
+}
+
+// Like transformImage of @tauri-apps/api/image: an Image goes as its resource id.
+function transformImage(image) {
+  return image && typeof image === 'object' && typeof image.rid === 'number' ? image.rid : image;
+}
+
+// The images of an item: its icon and that of the About dialog.
+function prepareImages(options) {
+  if (options.icon) {
+    options.icon = transformImage(options.icon);
   }
-  try {
-    await listen('tauri://menu-event', (ev) => {
-      if (ev?.payload?.id === id) {
-        action(id, ev.payload);
-      }
-    });
-  } catch {
-    // Event bridge may not be installed in minimal non-DOM environments.
+  if (options.item && typeof options.item === 'object' && options.item.About?.icon) {
+    options.item = {
+      ...options.item,
+      About: { ...options.item.About, icon: transformImage(options.item.About.icon) },
+    };
   }
+  return options;
+}
+
+// Like prepareItem and injectChannel of @tauri-apps/api/menu: an inline item goes
+// to the backend inside the command that takes it, with a channel for its action.
+function prepareItem(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return item;
+  }
+  if (isMenuItemInstance(item)) {
+    return [item.rid, item.kind];
+  }
+  const { action, ...options } = item;
+  prepareImages(options);
+  if (Array.isArray(options.items)) {
+    options.items = options.items.map(prepareItem);
+  } else if (action) {
+    options.handler = new Channel(action);
+  }
+  return options;
+}
+
+function prepareItems(items) {
+  return (Array.isArray(items) ? items : [items]).map(prepareItem);
+}
+
+// Like newMenu of @tauri-apps/api/menu.
+async function newMenu(kind, opts) {
+  const { action, ...options } = opts ?? {};
+  prepareImages(options);
+  if (Array.isArray(options.items)) {
+    options.items = options.items.map(prepareItem);
+  }
+  const res = await invoke('plugin:menu|new', { kind, options, handler: new Channel(action) });
+  return extractTuple(res, options.id ?? '');
 }
 
 class BaseMenuItem {
@@ -726,7 +819,7 @@ class BaseMenuItem {
   }
 
   async setText(text) {
-    await invoke('plugin:menu|set_text', { rid: this.rid, kind: this.kind, text });
+    return invoke('plugin:menu|set_text', { rid: this.rid, kind: this.kind, text });
   }
 
   async isEnabled() {
@@ -734,7 +827,7 @@ class BaseMenuItem {
   }
 
   async setEnabled(enabled) {
-    await invoke('plugin:menu|set_enabled', { rid: this.rid, kind: this.kind, enabled: Boolean(enabled) });
+    return invoke('plugin:menu|set_enabled', { rid: this.rid, kind: this.kind, enabled: Boolean(enabled) });
   }
 }
 
@@ -744,10 +837,7 @@ class MenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'MenuItem', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('MenuItem', options);
     return new MenuItem(rid, id);
   }
 }
@@ -758,10 +848,7 @@ class CheckMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'Check', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('Check', options);
     return new CheckMenuItem(rid, id);
   }
 
@@ -770,7 +857,18 @@ class CheckMenuItem extends BaseMenuItem {
   }
 
   async setChecked(checked) {
-    await invoke('plugin:menu|set_checked', { rid: this.rid, kind: this.kind, checked: Boolean(checked) });
+    return invoke('plugin:menu|set_checked', { rid: this.rid, kind: this.kind, checked: Boolean(checked) });
+  }
+}
+
+class IconMenuItem extends BaseMenuItem {
+  constructor(rid, id) {
+    super(rid, id, 'Icon');
+  }
+
+  static async new(options) {
+    const { rid, id } = await newMenu('Icon', options);
+    return new IconMenuItem(rid, id);
   }
 }
 
@@ -780,8 +878,7 @@ class PredefinedMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const res = await invoke('plugin:menu|new', { kind: 'Predefined', options: options ?? {} });
-    const { rid, id } = extractTuple(res, options?.id ?? '');
+    const { rid, id } = await newMenu('Predefined', options);
     return new PredefinedMenuItem(rid, id);
   }
 }
@@ -792,38 +889,34 @@ class Submenu extends BaseMenuItem {
   }
 
   static async new(options) {
-    const opts = { ...(options ?? {}) };
-    if (Array.isArray(opts.items)) {
-      opts.items = opts.items.map(normalizeItemRef);
-    }
-    const res = await invoke('plugin:menu|new', { kind: 'Submenu', options: opts });
-    const { rid, id } = extractTuple(res, opts.id ?? '');
+    const { rid, id } = await newMenu('Submenu', options);
     return new Submenu(rid, id);
   }
 
   async append(items) {
-    await invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async prepend(items) {
-    await invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async insert(items, position) {
-    await invoke('plugin:menu|insert', {
+    return invoke('plugin:menu|insert', {
       rid: this.rid,
       kind: this.kind,
-      items: normalizeItemsArg(items),
+      items: prepareItems(items),
       position,
     });
   }
 
   async remove(item) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
+    return invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
   }
 
   async removeAt(position) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, position });
+    const removed = await invoke('plugin:menu|remove_at', { rid: this.rid, kind: this.kind, position });
+    return wrapReturnedItem(removed);
   }
 
   async items() {
@@ -837,7 +930,7 @@ class Submenu extends BaseMenuItem {
   }
 
   async popup(at, window) {
-    await invoke('plugin:menu|popup', {
+    return invoke('plugin:menu|popup', {
       rid: this.rid,
       kind: this.kind,
       ...(at ? { at } : {}),
@@ -847,12 +940,12 @@ class Submenu extends BaseMenuItem {
 
   /** macOS only: makes this submenu NSApp's Window menu. No-op elsewhere. */
   async setAsWindowsMenuForNSApp() {
-    await invoke('plugin:menu|set_as_windows_menu_for_nsapp', { rid: this.rid });
+    return invoke('plugin:menu|set_as_windows_menu_for_nsapp', { rid: this.rid });
   }
 
   /** macOS only: makes this submenu NSApp's Help menu. No-op elsewhere. */
   async setAsHelpMenuForNSApp() {
-    await invoke('plugin:menu|set_as_help_menu_for_nsapp', { rid: this.rid });
+    return invoke('plugin:menu|set_as_help_menu_for_nsapp', { rid: this.rid });
   }
 }
 
@@ -864,12 +957,7 @@ class Menu {
   }
 
   static async new(options) {
-    const opts = { ...(options ?? {}) };
-    if (Array.isArray(opts.items)) {
-      opts.items = opts.items.map(normalizeItemRef);
-    }
-    const res = await invoke('plugin:menu|new', { kind: 'Menu', options: opts });
-    const { rid, id } = extractTuple(res, opts.id ?? '');
+    const { rid, id } = await newMenu('Menu', options);
     return new Menu(rid, id);
   }
 
@@ -878,28 +966,29 @@ class Menu {
   }
 
   async append(items) {
-    await invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async prepend(items) {
-    await invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async insert(items, position) {
-    await invoke('plugin:menu|insert', {
+    return invoke('plugin:menu|insert', {
       rid: this.rid,
       kind: this.kind,
-      items: normalizeItemsArg(items),
+      items: prepareItems(items),
       position,
     });
   }
 
   async remove(item) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
+    return invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
   }
 
   async removeAt(position) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, position });
+    const removed = await invoke('plugin:menu|remove_at', { rid: this.rid, kind: this.kind, position });
+    return wrapReturnedItem(removed);
   }
 
   async items() {
@@ -913,7 +1002,7 @@ class Menu {
   }
 
   async popup(at, window) {
-    await invoke('plugin:menu|popup', {
+    return invoke('plugin:menu|popup', {
       rid: this.rid,
       kind: this.kind,
       ...(at ? { at } : {}),
@@ -922,11 +1011,11 @@ class Menu {
   }
 
   async setAsAppMenu() {
-    await invoke('plugin:menu|set_as_app_menu', { rid: this.rid, kind: this.kind });
+    return invoke('plugin:menu|set_as_app_menu', { rid: this.rid, kind: this.kind });
   }
 
   async setAsWindowMenu(window) {
-    await invoke('plugin:menu|set_as_window_menu', {
+    return invoke('plugin:menu|set_as_window_menu', {
       rid: this.rid,
       kind: this.kind,
       ...(window ? { window: typeof window === 'string' ? window : window.label } : {}),
@@ -935,6 +1024,7 @@ class Menu {
 }
     return __ns({
       "CheckMenuItem": function () { return CheckMenuItem; },
+      "IconMenuItem": function () { return IconMenuItem; },
       "Menu": function () { return Menu; },
       "MenuItem": function () { return MenuItem; },
       "PredefinedMenuItem": function () { return PredefinedMenuItem; },
@@ -1127,103 +1217,58 @@ async function isAbsolute(path) {
   return invoke('plugin:path|is_absolute', { path });
 }
 
-function normalizePosix(rawPath) {
-  const input = String(rawPath ?? '').replace(/\\/g, '/');
-  if (input.length === 0) return '.';
-
-  const isAbsolute = input.startsWith('/');
-  const trailingSlash = input.length > 1 && input.endsWith('/');
-  const parts = input.split('/');
-  const resolved = [];
-
-  for (const part of parts) {
-    if (!part || part === '.') continue;
-    if (part === '..') {
-      if (resolved.length > 0 && resolved[resolved.length - 1] !== '..') {
-        resolved.pop();
-      } else if (!isAbsolute) {
-        resolved.push('..');
-      }
-    } else {
-      resolved.push(part);
-    }
-  }
-
-  let out = (isAbsolute ? '/' : '') + resolved.join('/');
-  if (out.length === 0) out = isAbsolute ? '/' : '.';
-  if (trailingSlash && !out.endsWith('/')) out += '/';
-  return out;
+/**
+ * Normalizes the given path, resolving `..` and `.` segments.
+ *
+ * @param {string} path
+ * @returns {Promise<string>}
+ */
+async function normalize(path) {
+  return invoke('plugin:path|normalize', { path });
 }
 
 /**
- * Joins path segments together and normalizes the result.
+ * Joins all given path segments together, then normalizes the resulting path.
  *
  * @param {...string} paths
  * @returns {Promise<string>}
  */
 async function join(...paths) {
-  const nonEmpty = paths.filter((p) => typeof p === 'string' && p.length > 0);
-  if (nonEmpty.length === 0) return '.';
-  return normalizePosix(nonEmpty.join('/'));
+  return invoke('plugin:path|join', { paths });
 }
 
 /**
- * Normalizes the given path, resolving `..` and `.` segments.
+ * Returns the parent directory of a path: the empty string for a single
+ * relative name. Rejects when there is none.
  *
- * @param {string} targetPath
+ * @param {string} path
  * @returns {Promise<string>}
  */
-async function normalize(targetPath) {
-  return normalizePosix(targetPath);
+async function dirname(path) {
+  return invoke('plugin:path|dirname', { path });
 }
 
 /**
- * Returns the parent directory of a path.
+ * Returns the extension of the path, without the leading `.`. Rejects when
+ * there is none.
  *
- * @param {string} targetPath
+ * @param {string} path
  * @returns {Promise<string>}
  */
-async function dirname(targetPath) {
-  const raw = String(targetPath ?? '').replace(/\\/g, '/');
-  if (raw.length === 0) return '.';
-  const trimmed = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
-  const idx = trimmed.lastIndexOf('/');
-  if (idx === -1) return '.';
-  if (idx === 0) return '/';
-  return trimmed.slice(0, idx);
+async function extname(path) {
+  return invoke('plugin:path|extname', { path });
 }
 
 /**
- * Returns the last portion of a path, optionally stripping a trailing extension.
+ * Returns the last portion of a path, without `ext` when it ends in it.
+ * Rejects when there is none.
  *
- * @param {string} targetPath
+ * @param {string} path
  * @param {string} [ext]
  * @returns {Promise<string>}
  */
-async function basename(targetPath, ext) {
-  const raw = String(targetPath ?? '').replace(/\\/g, '/');
-  if (raw.length === 0) return '';
-  const trimmed = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
-  if (trimmed === '/') return '';
-  const idx = trimmed.lastIndexOf('/');
-  const base = idx === -1 ? trimmed : trimmed.slice(idx + 1);
-  if (ext && base.endsWith(ext)) {
-    return base.slice(0, base.length - ext.length);
-  }
-  return base;
-}
-
-/**
- * Returns the extension of a path, including the leading `.`.
- *
- * @param {string} targetPath
- * @returns {Promise<string>}
- */
-async function extname(targetPath) {
-  const base = await basename(targetPath);
-  const dot = base.lastIndexOf('.');
-  if (dot <= 0) return '';
-  return base.slice(dot);
+async function basename(path, ext) {
+  return invoke('plugin:path|basename', { path, ext });
 }
     return __ns({
       "BaseDirectory": function () { return BaseDirectory; },
@@ -1264,7 +1309,7 @@ async function extname(targetPath) {
   })();
   __m["tray.js"] = (function () {
 const { invoke } = __m["core.js"];
-const { listen } = __m["event.js"];
+const { _listenDom } = __m["event.js"];
 
 function normalizeIconPayload(icon) {
   if (icon == null) {
@@ -1312,7 +1357,7 @@ class TrayIcon {
     const instance = new TrayIcon(rid, id);
     if (typeof action === 'function') {
       try {
-        instance._unlisten = await listen('tauri://tray-event', (ev) => {
+        instance._unlisten = await _listenDom('tauri://tray-event', (ev) => {
           if (ev?.payload?.id === id) {
             action(ev.payload);
           }
@@ -1333,11 +1378,11 @@ class TrayIcon {
   }
 
   static async removeById(id) {
-    await invoke('plugin:tray|remove_by_id', { id });
+    return invoke('plugin:tray|remove_by_id', { id });
   }
 
   async setIcon(icon) {
-    await invoke('plugin:tray|set_icon', {
+    return invoke('plugin:tray|set_icon', {
       rid: this.rid,
       id: this.id,
       icon: normalizeIconPayload(icon),
@@ -1345,7 +1390,7 @@ class TrayIcon {
   }
 
   async setTooltip(tooltip) {
-    await invoke('plugin:tray|set_tooltip', {
+    return invoke('plugin:tray|set_tooltip', {
       rid: this.rid,
       id: this.id,
       tooltip: tooltip ?? '',
@@ -1353,7 +1398,7 @@ class TrayIcon {
   }
 
   async setTitle(title) {
-    await invoke('plugin:tray|set_title', {
+    return invoke('plugin:tray|set_title', {
       rid: this.rid,
       id: this.id,
       title: title ?? '',
@@ -1361,7 +1406,7 @@ class TrayIcon {
   }
 
   async setMenu(menu) {
-    await invoke('plugin:tray|set_menu', {
+    return invoke('plugin:tray|set_menu', {
       rid: this.rid,
       id: this.id,
       menu: normalizeMenuPayload(menu),
@@ -1369,7 +1414,7 @@ class TrayIcon {
   }
 
   async setVisible(visible) {
-    await invoke('plugin:tray|set_visible', {
+    return invoke('plugin:tray|set_visible', {
       rid: this.rid,
       id: this.id,
       visible: Boolean(visible),
@@ -1377,7 +1422,7 @@ class TrayIcon {
   }
 
   async setIconAsTemplate(asTemplate) {
-    await invoke('plugin:tray|set_icon_as_template', {
+    return invoke('plugin:tray|set_icon_as_template', {
       rid: this.rid,
       id: this.id,
       asTemplate: Boolean(asTemplate),
@@ -1385,7 +1430,7 @@ class TrayIcon {
   }
 
   async setShowMenuOnLeftClick(onLeft) {
-    await invoke('plugin:tray|set_show_menu_on_left_click', {
+    return invoke('plugin:tray|set_show_menu_on_left_click', {
       rid: this.rid,
       id: this.id,
       onLeft: Boolean(onLeft),
@@ -1393,7 +1438,7 @@ class TrayIcon {
   }
 
   async setMenuOnLeftClick(onLeft) {
-    await this.setShowMenuOnLeftClick(onLeft);
+    return this.setShowMenuOnLeftClick(onLeft);
   }
 
   async close() {
@@ -1401,7 +1446,7 @@ class TrayIcon {
       this._unlisten();
       this._unlisten = null;
     }
-    await TrayIcon.removeById(this.id);
+    return TrayIcon.removeById(this.id);
   }
 }
     return __ns({
@@ -1471,8 +1516,12 @@ function normalizeDragDropEvent(eventType, ev) {
   return { ...ev, payload: normalized };
 }
 
+// Events that upstream delivers inside the object that created the window.
+const localTauriEvents = ['tauri://created', 'tauri://error'];
+
 class Window {
   constructor(label, options = {}) {
+    this.listeners = Object.create(null);
     this.label = label || 'main';
     const doc = typeof document !== 'undefined' ? document : undefined;
     this._title = options?.title ? String(options.title) : (doc?.title || 'Gouri');
@@ -1481,8 +1530,6 @@ class Window {
     this._maximized = false;
     this._fullscreen = Boolean(options?.fullscreen ?? false);
     this._focused = true;
-    this._closeListeners = new Set();
-    this._closeDispatchUnlisten = null;
     windowRegistry.set(this.label, this);
   }
 
@@ -1515,19 +1562,57 @@ class Window {
     });
   }
 
+  /** Kind of the event target this object listens for. */
+  get _eventTarget() {
+    return { kind: 'Window', label: this.label };
+  }
+
+  // Like upstream: these two concern the creation by this object, so they stay
+  // in it and need no command.
+  _handleTauriEvent(event, handler) {
+    if (!localTauriEvents.includes(event)) {
+      return false;
+    }
+    (this.listeners[event] ??= []).push(handler);
+    return true;
+  }
+
+  _unlistenLocal(event, handler) {
+    return () => {
+      const listeners = this.listeners[event];
+      const at = listeners.indexOf(handler);
+      if (at >= 0) listeners.splice(at, 1);
+    };
+  }
+
   async listen(event, handler) {
-    return listen(event, handler, { target: { kind: 'Window', label: this.label } });
+    if (this._handleTauriEvent(event, handler)) {
+      return this._unlistenLocal(event, handler);
+    }
+    return listen(event, handler, { target: this._eventTarget });
   }
 
   async once(event, handler) {
-    return once(event, handler, { target: { kind: 'Window', label: this.label } });
+    if (this._handleTauriEvent(event, handler)) {
+      return this._unlistenLocal(event, handler);
+    }
+    return once(event, handler, { target: this._eventTarget });
   }
 
   async emit(event, payload) {
+    if (localTauriEvents.includes(event)) {
+      for (const handler of this.listeners[event] ?? []) {
+        handler({ event, id: -1, payload });
+      }
+      return;
+    }
     return emit(event, payload);
   }
 
   async emitTo(target, event, payload) {
+    if (localTauriEvents.includes(event)) {
+      return this.emit(event, payload);
+    }
     return emitTo(target, event, payload);
   }
 
@@ -1540,86 +1625,54 @@ class Window {
     if (typeof document !== 'undefined') {
       document.title = this._title;
     }
-    await invoke('plugin:window|set_title', { label: this.label, title: this._title });
+    return invoke('plugin:window|set_title', { label: this.label, title: this._title });
   }
 
   async show() {
     this._visible = true;
-    await invoke('plugin:window|show', { label: this.label });
+    return invoke('plugin:window|show', { label: this.label });
   }
 
   async hide() {
     this._visible = false;
-    await invoke('plugin:window|hide', { label: this.label });
+    return invoke('plugin:window|hide', { label: this.label });
   }
 
+  // The backend emits tauri://close-requested first, as for the close button.
   async close() {
-    if (this._closeListeners && this._closeListeners.size > 0) {
-      const prevented = await this._runCloseRequestedHandlers({
-        event: TauriEvent.WINDOW_CLOSE_REQUESTED,
-        windowLabel: this.label,
-        payload: null,
-      });
-      if (prevented) {
-        return;
-      }
-      await this.destroy();
-      return;
-    }
     this._visible = false;
-    await invoke('plugin:window|close', { label: this.label });
+    return invoke('plugin:window|close', { label: this.label });
   }
 
   async destroy() {
     this._visible = false;
     windowRegistry.delete(this.label);
-    await invoke('plugin:window|destroy', { label: this.label });
-  }
-
-  async _runCloseRequestedHandlers(ev) {
-    if (ev?.payload && typeof ev.payload === 'object' && ev.payload.blocked === true) {
-      return true;
-    }
-    let prevented = false;
-    const closeEvent = {
-      ...ev,
-      preventDefault() {
-        prevented = true;
-      },
-      isPreventDefault() {
-        return prevented;
-      },
-    };
-    const handlers = [...this._closeListeners];
-    for (const fn of handlers) {
-      await fn(closeEvent);
-    }
-    return prevented;
+    return invoke('plugin:window|destroy', { label: this.label });
   }
 
   async minimize() {
     this._minimized = true;
-    await invoke('plugin:window|minimize', { label: this.label });
+    return invoke('plugin:window|minimize', { label: this.label });
   }
 
   async unminimize() {
     this._minimized = false;
-    await invoke('plugin:window|unminimize', { label: this.label });
+    return invoke('plugin:window|unminimize', { label: this.label });
   }
 
   async maximize() {
     this._maximized = true;
-    await invoke('plugin:window|maximize', { label: this.label });
+    return invoke('plugin:window|maximize', { label: this.label });
   }
 
   async unmaximize() {
     this._maximized = false;
-    await invoke('plugin:window|unmaximize', { label: this.label });
+    return invoke('plugin:window|unmaximize', { label: this.label });
   }
 
   async toggleMaximize() {
     this._maximized = !this._maximized;
-    await invoke('plugin:window|toggle_maximize', { label: this.label });
+    return invoke('plugin:window|toggle_maximize', { label: this.label });
   }
 
   async isVisible() {
@@ -1646,39 +1699,39 @@ class Window {
 
   async setFullscreen(fullscreen) {
     this._fullscreen = Boolean(fullscreen);
-    await invoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
+    return invoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
   }
 
   async setFocus() {
     this._focused = true;
-    await invoke('plugin:window|set_focus', { label: this.label });
+    return invoke('plugin:window|set_focus', { label: this.label });
   }
 
   // Like @tauri-apps/api: the value is the tauri::Size / tauri::Position enum
   // ({ Logical: {...} } or { Physical: {...} }) and errors reject.
   async setSize(size) {
-    await invoke('plugin:window|set_size', {
+    return invoke('plugin:window|set_size', {
       label: this.label,
       value: size instanceof Size ? size : new Size(size),
     });
   }
 
   async setMinSize(size) {
-    await invoke('plugin:window|set_min_size', {
+    return invoke('plugin:window|set_min_size', {
       label: this.label,
       value: size instanceof Size ? size : size ? new Size(size) : null,
     });
   }
 
   async setPosition(position) {
-    await invoke('plugin:window|set_position', {
+    return invoke('plugin:window|set_position', {
       label: this.label,
       value: position instanceof Position ? position : new Position(position),
     });
   }
 
   async center() {
-    await invoke('plugin:window|center', { label: this.label });
+    return invoke('plugin:window|center', { label: this.label });
   }
 
   async outerPosition() {
@@ -1712,20 +1765,24 @@ class Window {
     );
   }
 
+  async theme() {
+    return invoke('plugin:window|theme', { label: this.label });
+  }
+
   async setTheme(theme) {
-    await invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
+    return invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
   }
 
   async setResizable(resizable) {
-    await invoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
+    return invoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
   }
 
   async setAlwaysOnTop(alwaysOnTop) {
-    await invoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
+    return invoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
   }
 
   async setDecorations(decorations) {
-    await invoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
+    return invoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
   }
 
   async isResizable() {
@@ -1753,15 +1810,15 @@ class Window {
   }
 
   async setMaximizable(maximizable) {
-    await invoke('plugin:window|set_maximizable', { label: this.label, value: Boolean(maximizable) });
+    return invoke('plugin:window|set_maximizable', { label: this.label, value: Boolean(maximizable) });
   }
 
   async setMinimizable(minimizable) {
-    await invoke('plugin:window|set_minimizable', { label: this.label, value: Boolean(minimizable) });
+    return invoke('plugin:window|set_minimizable', { label: this.label, value: Boolean(minimizable) });
   }
 
   async setClosable(closable) {
-    await invoke('plugin:window|set_closable', { label: this.label, value: Boolean(closable) });
+    return invoke('plugin:window|set_closable', { label: this.label, value: Boolean(closable) });
   }
 
   async isEnabled() {
@@ -1769,35 +1826,35 @@ class Window {
   }
 
   async setEnabled(enabled) {
-    await invoke('plugin:window|set_enabled', { label: this.label, value: Boolean(enabled) });
+    return invoke('plugin:window|set_enabled', { label: this.label, value: Boolean(enabled) });
   }
 
   async setFocusable(focusable) {
-    await invoke('plugin:window|set_focusable', { label: this.label, value: Boolean(focusable) });
+    return invoke('plugin:window|set_focusable', { label: this.label, value: Boolean(focusable) });
   }
 
   async setAlwaysOnBottom(alwaysOnBottom) {
-    await invoke('plugin:window|set_always_on_bottom', { label: this.label, value: Boolean(alwaysOnBottom) });
+    return invoke('plugin:window|set_always_on_bottom', { label: this.label, value: Boolean(alwaysOnBottom) });
   }
 
   async setIgnoreCursorEvents(ignore) {
-    await invoke('plugin:window|set_ignore_cursor_events', { label: this.label, value: Boolean(ignore) });
+    return invoke('plugin:window|set_ignore_cursor_events', { label: this.label, value: Boolean(ignore) });
   }
 
   async setContentProtected(protected_) {
-    await invoke('plugin:window|set_content_protected', { label: this.label, value: Boolean(protected_) });
+    return invoke('plugin:window|set_content_protected', { label: this.label, value: Boolean(protected_) });
   }
 
   async setSkipTaskbar(skip) {
-    await invoke('plugin:window|set_skip_taskbar', { label: this.label, value: Boolean(skip) });
+    return invoke('plugin:window|set_skip_taskbar', { label: this.label, value: Boolean(skip) });
   }
 
   async setVisibleOnAllWorkspaces(visible) {
-    await invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
+    return invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
   }
 
   async startDragging() {
-    await invoke('plugin:window|start_dragging', { label: this.label });
+    return invoke('plugin:window|start_dragging', { label: this.label });
   }
 
   async onMoved(handler) {
@@ -1808,56 +1865,31 @@ class Window {
     return this.listen(TauriEvent.WINDOW_RESIZED, handler);
   }
 
+  // Like upstream: every call is a listener of its own, which destroys the window
+  // unless its handler prevents that. The backend keeps the window open while one is
+  // registered.
   async onCloseRequested(handler) {
     if (typeof handler !== 'function') {
       throw new TypeError('onCloseRequested(handler): handler must be a function');
     }
-    const wasEmpty = this._closeListeners.size === 0;
-    this._closeListeners.add(handler);
-
-    if (wasEmpty) {
-      this._closeDispatchUnlisten = await this.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async (ev) => {
-        const prevented = await this._runCloseRequestedHandlers(ev);
-        if (!prevented) {
-          await this.destroy();
-        }
+    return this.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async (event) => {
+      if (event?.payload?.blocked === true) {
+        return; // the application has refused already
+      }
+      let prevented = false;
+      await handler({
+        ...event,
+        preventDefault() {
+          prevented = true;
+        },
+        isPreventDefault() {
+          return prevented;
+        },
       });
-      try {
-        await invoke('plugin:window|set_close_listener', {
-          label: this.label,
-          enabled: true,
-        });
-      } catch (err) {
-        // Not armed natively: undo the registration and reject like upstream.
-        this._closeListeners.delete(handler);
-        this._closeDispatchUnlisten();
-        this._closeDispatchUnlisten = null;
-        throw err;
+      if (!prevented) {
+        await this.destroy();
       }
-    }
-
-    let disposed = false;
-    return () => {
-      if (disposed) {
-        return;
-      }
-      disposed = true;
-      this._closeListeners.delete(handler);
-      if (this._closeListeners.size === 0) {
-        if (typeof this._closeDispatchUnlisten === 'function') {
-          this._closeDispatchUnlisten();
-          this._closeDispatchUnlisten = null;
-        }
-        // UnlistenFn is synchronous; report a failed disarm instead of
-        // leaving an unhandled rejection.
-        invoke('plugin:window|set_close_listener', {
-          label: this.label,
-          enabled: false,
-        }).catch((err) => {
-          console.error(`onCloseRequested unlisten: disarming the close listener of window "${this.label}" failed:`, err);
-        });
-      }
-    };
+    });
   }
 
   async onFocusChanged(handler) {
@@ -1865,7 +1897,7 @@ class Window {
       this.listen(TauriEvent.WINDOW_FOCUS, (ev) => {
         handler({
           ...ev,
-          payload: typeof ev.payload === 'boolean' ? ev.payload : true,
+          payload: true,
         });
       }),
       this.listen(TauriEvent.WINDOW_BLUR, (ev) => {
@@ -2017,6 +2049,7 @@ const EffectState = Object.freeze({
   })();
   __m["webview.js"] = (function () {
 const { invoke } = __m["core.js"];
+const { listen, once } = __m["event.js"];
 const { PhysicalPosition, PhysicalSize, Window, getAllWindows, getCurrentWindow } = __m["window.js"];
 
 
@@ -2049,11 +2082,11 @@ class Webview {
   }
 
   async listen(event, handler) {
-    return this.window.listen(event, handler);
+    return listen(event, handler, { target: { kind: 'Webview', label: this.label } });
   }
 
   async once(event, handler) {
-    return this.window.once(event, handler);
+    return once(event, handler, { target: { kind: 'Webview', label: this.label } });
   }
 
   async emit(event, payload) {
@@ -2098,7 +2131,7 @@ class Webview {
   }
 
   async setZoom(scaleFactor) {
-    await invoke('plugin:webview|set_webview_zoom', {
+    return invoke('plugin:webview|set_webview_zoom', {
       label: this.label,
       value: Number(scaleFactor),
       scaleFactor: Number(scaleFactor),
@@ -2122,7 +2155,6 @@ async function getAllWebviews() {
   })();
   __m["webviewWindow.js"] = (function () {
 const { invoke } = __m["core.js"];
-const { emit } = __m["event.js"];
 const { Window, getAllWindows, getCurrentWindow } = __m["window.js"];
 
 const webviewWindowRegistry = new Map();
@@ -2154,16 +2186,20 @@ class WebviewWindow extends Window {
     super(label, options);
     webviewWindowRegistry.set(this.label, this);
     if (!skipCreateInvoke) {
-      const createArgs = { ...(options ?? {}), label: this.label };
-      invoke('plugin:window|create', createArgs)
-        .then(() => {
-          emit('tauri://created', { label: this.label }).catch(() => {});
-        })
-        .catch((err) => {
-          const msg = err instanceof Error ? err.message : String(err);
-          emit('tauri://error', msg).catch(() => {});
-        });
+      invoke('plugin:webview|create_webview_window', {
+        options: {
+          ...options,
+          parent: typeof options?.parent === 'string' ? options.parent : options?.parent?.label,
+          label: this.label,
+        },
+      })
+        .then(() => this.emit('tauri://created'))
+        .catch((err) => this.emit('tauri://error', err));
     }
+  }
+
+  get _eventTarget() {
+    return { kind: 'WebviewWindow', label: this.label };
   }
 
   static getCurrent() {
@@ -2448,7 +2484,7 @@ async function confirm(messageText, options) {
   })();
   __m["plugin-fs.js"] = (function () {
 const { Channel, invoke } = __m["core.js"];
-const { listen } = __m["event.js"];
+const { _listenDom } = __m["event.js"];
 
 const { BaseDirectory } = __m["path.js"];
 
@@ -2696,7 +2732,7 @@ async function startWatch(cmd, paths, cb, options = {}) {
     }
   });
 
-  const unlisten = await listen('fs://watch-event', (ev) => {
+  const unlisten = await _listenDom('fs://watch-event', (ev) => {
     if (unwatchCalled || typeof cb !== 'function') return;
     const payload = ev?.payload;
     if (payload && (watchId === 0 || payload.id === watchId)) {
@@ -2771,7 +2807,7 @@ async function watchImmediate(paths, cb, options) {
   })();
   __m["plugin-global-shortcut.js"] = (function () {
 const { invoke } = __m["core.js"];
-const { listen } = __m["event.js"];
+const { _listenDom } = __m["event.js"];
 
 const handlersByShortcut = new Map();
 let globalUnlisten = null;
@@ -2781,7 +2817,7 @@ async function ensureShortcutListener() {
     return;
   }
   try {
-    globalUnlisten = await listen('tauri://global-shortcut', (ev) => {
+    globalUnlisten = await _listenDom('tauri://global-shortcut', (ev) => {
       const payload = ev?.payload;
       if (!payload || typeof payload.shortcut !== 'string') {
         return;
@@ -2977,7 +3013,7 @@ async function attachConsole() {
   })();
   __m["plugin-notification.js"] = (function () {
 const { invoke } = __m["core.js"];
-const { listen } = __m["event.js"];
+const { _listenDom } = __m["event.js"];
 
 /**
  * Checks whether notification permission is granted.
@@ -3027,7 +3063,7 @@ async function sendNotification(options) {
  * @returns {Promise<{ unregister: () => Promise<void> }>}
  */
 async function onAction(cb) {
-  const unlisten = await listen('plugin:notification|action', (ev) => {
+  const unlisten = await _listenDom('plugin:notification|action', (ev) => {
     if (typeof cb === 'function' && ev?.payload) {
       cb(ev.payload);
     }

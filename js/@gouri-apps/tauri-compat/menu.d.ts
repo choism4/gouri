@@ -24,26 +24,33 @@ export interface MenuItemOptions {
   text: string;
   enabled?: boolean;
   accelerator?: string;
-  action?: (id: string, payload?: unknown) => void;
+  action?: (id: string) => void;
 }
 
 export interface CheckMenuItemOptions extends MenuItemOptions {
   checked?: boolean;
 }
 
+export interface IconMenuItemOptions extends MenuItemOptions {
+  icon?: string | Uint8Array | ArrayBuffer | number[] | null;
+}
+
 export interface PredefinedMenuItemOptions {
   id?: string;
   text?: string;
   item: PredefinedMenuItemKind;
+  action?: (id: string) => void;
 }
 
 export type AnyMenuItem =
   | MenuItem
   | CheckMenuItem
+  | IconMenuItem
   | PredefinedMenuItem
   | Submenu
   | MenuItemOptions
   | CheckMenuItemOptions
+  | IconMenuItemOptions
   | PredefinedMenuItemOptions
   | SubmenuOptions;
 
@@ -90,6 +97,18 @@ export declare class CheckMenuItem {
   setChecked(checked: boolean): Promise<void>;
 }
 
+export declare class IconMenuItem {
+  readonly rid: number;
+  readonly id: string;
+  readonly kind: 'Icon';
+  constructor(rid: number, id: string);
+  static new(options: IconMenuItemOptions): Promise<IconMenuItem>;
+  text(): Promise<string>;
+  setText(text: string): Promise<void>;
+  isEnabled(): Promise<boolean>;
+  setEnabled(enabled: boolean): Promise<void>;
+}
+
 export declare class PredefinedMenuItem {
   readonly rid: number;
   readonly id: string;
@@ -116,9 +135,9 @@ export declare class Submenu {
   prepend(items: AnyMenuItem | AnyMenuItem[]): Promise<void>;
   insert(items: AnyMenuItem | AnyMenuItem[], position: number): Promise<void>;
   remove(item: AnyMenuItem): Promise<void>;
-  removeAt(position: number): Promise<void>;
-  items(): Promise<Array<MenuItem | CheckMenuItem | PredefinedMenuItem | Submenu>>;
-  get(id: string): Promise<MenuItem | CheckMenuItem | PredefinedMenuItem | Submenu | null>;
+  removeAt(position: number): Promise<MenuItem | CheckMenuItem | IconMenuItem | PredefinedMenuItem | Submenu | null>;
+  items(): Promise<Array<MenuItem | CheckMenuItem | IconMenuItem | PredefinedMenuItem | Submenu>>;
+  get(id: string): Promise<MenuItem | CheckMenuItem | IconMenuItem | PredefinedMenuItem | Submenu | null>;
   popup(at?: PopupPosition, window?: string | { label: string }): Promise<void>;
   /** macOS only: makes this submenu NSApp's Window menu. No-op elsewhere. */
   setAsWindowsMenuForNSApp(): Promise<void>;
@@ -137,9 +156,9 @@ export declare class Menu {
   prepend(items: AnyMenuItem | AnyMenuItem[]): Promise<void>;
   insert(items: AnyMenuItem | AnyMenuItem[], position: number): Promise<void>;
   remove(item: AnyMenuItem): Promise<void>;
-  removeAt(position: number): Promise<void>;
-  items(): Promise<Array<MenuItem | CheckMenuItem | PredefinedMenuItem | Submenu>>;
-  get(id: string): Promise<MenuItem | CheckMenuItem | PredefinedMenuItem | Submenu | null>;
+  removeAt(position: number): Promise<MenuItem | CheckMenuItem | IconMenuItem | PredefinedMenuItem | Submenu | null>;
+  items(): Promise<Array<MenuItem | CheckMenuItem | IconMenuItem | PredefinedMenuItem | Submenu>>;
+  get(id: string): Promise<MenuItem | CheckMenuItem | IconMenuItem | PredefinedMenuItem | Submenu | null>;
   popup(at?: PopupPosition, window?: string | { label: string }): Promise<void>;
   setAsAppMenu(): Promise<void>;
   setAsWindowMenu(window?: string | { label: string }): Promise<void>;

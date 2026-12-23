@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -537,14 +538,23 @@ func ensureDeleteEventTrampoline() uintptr {
 				win.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
 				return 1 // GDK_EVENT_STOP / TRUE prevents window destruction
 			}
+			intercepted := win.interceptsClose()
 			win.emitEvent("tauri://close-requested", nil)
-			if win.jsCloseListener.Load() {
-				return 1 // Defer destruction to JS onCloseRequested -> plugin:window|destroy
+			if intercepted {
+				return 1 // The page decides, with plugin:window|destroy
 			}
 			return 0 // GDK_EVENT_PROPAGATE / FALSE allows normal close
 		})
 	})
 	return deleteEventTrampoline
+}
+
+// interceptsClose reports whether a page takes over the closing of the window: one
+// listens for tauri://close-requested of this window (Window::has_js_listener), or
+// asked for it with set_close_listener, as pages that use the DOM event do.
+func (w *Window) interceptsClose() bool {
+	return w.jsCloseListener.Load() ||
+		w.app != nil && ipc.HasListenerForNative(&w.app.events, "tauri://close-requested", w.id)
 }
 
 func ensureFocusInTrampoline() uintptr {
@@ -583,6 +593,14 @@ func ensureConfigureTrampoline() uintptr {
 			windowRegistryMu.RLock()
 			win := windowByID[userData]
 			windowRegistryMu.RUnlock()
+			if win != nil && win.maximizeOnFirstConfigure.CompareAndSwap(true, false) {
+				// tao does both here, not at creation, to prevent Wayland protocol
+				// errors about mismatched xdg_surface buffer sizes.
+				if gtkWin, _, ok := win.liveHandles(); ok {
+					win.libs.gtkWindowMaximize(gtkWin)
+					win.libs.gtkWindowSetResizable(gtkWin, gbool(win.resizableAfterMaximize))
+				}
+			}
 			if win != nil && eventPtr != 0 {
 				ev := (*gdkEventConfigure)(ptrFromUintptr(eventPtr))
 				x, y, width, height := int(ev.X), int(ev.Y), int(ev.Width), int(ev.Height)
@@ -865,8 +883,13 @@ type Window struct {
 	msgSignalID      uintptr
 	destroySigID     uintptr
 	winSigIDs        []uintptr
+	firstDrawSigID   uintptr // also in winSigIDs
+
+	maximizeOnFirstConfigure atomic.Bool
+	resizableAfterMaximize   bool
 	webViewSigIDs    []uintptr
 	menuActionIDs    []uintptr
+	resources        ipc.ResourceTable
 	jsCloseListener  atomic.Bool
 	destroyedEmitted atomic.Bool
 	// alwaysOnTop, notMaximizable and notMinimizable track flags GTK cannot
@@ -1799,15 +1822,39 @@ func applyGTKWindowIconOnMain(l *nativeLibs, gtkWin uintptr, data []byte) error 
 	return nil
 }
 
+// callerWebview is the window as pkg/ipc needs it.
+func (w *Window) callerWebview() ipc.CallerWebview {
+	c := ipc.CallerWebview{Label: w.id, Resources: &w.resources, Eval: func(js string) error {
+		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) {
+			return err
+		}
+		return nil
+	}}
+	if w.app != nil {
+		c.Events = &w.app.events
+	}
+	return c
+}
+
+// emitEvent sends an event about this window: to the listeners for it, in any
+// window, and as a DOM event to its own page.
 func (w *Window) emitEvent(event string, payload any) {
+	w.emitNativeEvent(event, payload, payload)
+}
+
+// emitNativeEvent is emitEvent for events whose Tauri payload is not what Gouri
+// has always put into the DOM event.
+func (w *Window) emitNativeEvent(event string, payload, domPayload any) {
 	if w == nil {
 		return
 	}
-	js, err := buildEmitJS(event, payload)
-	if err != nil {
+	if w.app == nil {
+		if js, err := buildEmitJS(event, domPayload); err == nil {
+			_ = w.Eval(js)
+		}
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.app.emit(event, payload, domPayload, []*Window{w}, ipc.EventFilterForNative(event, w.id))
 }
 
 func (w *Window) handleFocusChanged(focused bool) {
@@ -1825,9 +1872,9 @@ func (w *Window) handleFocusChanged(focused bool) {
 	w.mu.Unlock()
 
 	if focused {
-		w.emitEvent("tauri://focus", true)
+		w.emitNativeEvent("tauri://focus", nil, true)
 	} else {
-		w.emitEvent("tauri://blur", false)
+		w.emitNativeEvent("tauri://blur", nil, false)
 	}
 	if w.app != nil {
 		if cb := w.app.getOnWindowFocusChanged(); cb != nil {
@@ -1984,7 +2031,10 @@ func (w *Window) emitDestroyed() {
 				cb(w.id)
 			})
 		}
-		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
+		// The DOM event goes to every page with the label; listeners get null and
+		// tell windows apart by the target they registered with.
+		_ = w.app.emit("tauri://destroyed", nil, map[string]any{"label": w.id}, w.app.windowList(), ipc.EventFilterForNative("tauri://destroyed", w.id))
+		w.app.events.RemoveWebview(w.id)
 	}
 }
 
@@ -2232,6 +2282,7 @@ func (w *Window) handleNativeIPCMessage(raw []byte, origin, pageURL string) {
 }
 
 func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
+	ctx = ipc.WithCallerWebview(ctx, w.callerWebview())
 	defer func() {
 		if r := recover(); r != nil {
 			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
@@ -2466,6 +2517,13 @@ func (a *App) handleDirectIPCEntry(ctx context.Context, winLabel, method, rawURL
 }
 
 func (a *App) dispatchDirectIPCEntry(ctx context.Context, w *Window, parsed ipc.DirectIPCRequest) ipc.ResponseEntry {
+	caller := w
+	if caller == nil {
+		caller, _ = a.WindowByLabel(ipc.NativeWindowLabelFromContext(ctx))
+	}
+	if caller != nil {
+		ctx = ipc.WithCallerWebview(ctx, caller.callerWebview())
+	}
 	req := core.InvokeRequest{
 		ID:   parsed.ID,
 		Cmd:  parsed.Cmd,
@@ -2581,10 +2639,23 @@ func (w *Window) tryHandleMainThreadWindowIPC(raw []byte, origin, pageURL string
 }
 
 func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
+	var parent *Window
+	if opts.Parent != "" {
+		var ok bool
+		if parent, ok = a.WindowByLabel(opts.Parent); !ok {
+			return nil, fmt.Errorf("linux: parent of window %q: window not found", opts.Label)
+		}
+	}
 	a.applyAppIdentity()
 	l := a.libs
 	if err := ensureGTKInitialized(l); err != nil {
 		return nil, err
+	}
+	// Before anything exists: a window must not open without an option it was asked for.
+	for _, flag := range createBehaviourFlags(opts) {
+		if err := l.checkBehaviourFlag(flag.name, flag.value); err != nil {
+			return nil, fmt.Errorf("window %q: %s: %w", opts.Label, flag.name, err)
+		}
 	}
 
 	a.mu.RLock()
@@ -2694,8 +2765,19 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		}
 	}
 	l.gtkWindowSetDefaultSize(gtkWin, int32(opts.Width), int32(opts.Height))
-	l.gtkWindowSetResizable(gtkWin, gbool(opts.Resizable))
-	l.gtkWindowSetPosition(gtkWin, gtkWinPosCenter)
+	// A window that opens maximized becomes unresizable only once it is maximized; see
+	// maximizeOnFirstConfigure.
+	l.gtkWindowSetResizable(gtkWin, gbool(opts.Resizable || opts.Maximized))
+	if !opts.IsClosable() {
+		if set := l.windowFlags().gtkWindowSetDeletable; set != nil {
+			set(gtkWin, 0)
+		}
+	}
+	if pos, ok := opts.Position(); ok {
+		l.gtkWindowMove(gtkWin, int32(math.Round(pos.X)), int32(math.Round(pos.Y)))
+	} else {
+		l.gtkWindowSetPosition(gtkWin, gtkWinPosCenter)
+	}
 
 	if opts.MinWidth > 0 || opts.MinHeight > 0 {
 		minW := int32(opts.MinWidth)
@@ -2708,10 +2790,27 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		}
 		l.gtkWidgetSetSizeRequest(gtkWin, minW, minH)
 	}
+	if opts.MaxWidth != nil || opts.MaxHeight != nil {
+		// GTK takes the minimum from the size request.
+		limit := func(v *float64) int32 {
+			if v == nil {
+				return 1 << 30
+			}
+			return int32(math.Round(min(*v, 1<<30)))
+		}
+		hints := gdkGeometry{maxWidth: limit(opts.MaxWidth), maxHeight: limit(opts.MaxHeight)}
+		l.behaviour().gtkWindowSetGeometryHints(gtkWin, 0, &hints, gdkHintMaxSize)
+	}
+	if parent != nil {
+		l.behaviour().gtkWindowSetTransientFor(gtkWin, parent.gtkWin)
+	}
 
 	titleBarStyle := strings.ToLower(strings.TrimSpace(opts.TitleBarStyle))
 	if !opts.HasDecorations() || titleBarStyle == "overlay" || titleBarStyle == "transparent" || opts.HiddenTitle {
 		l.gtkWindowSetDecorated(gtkWin, 0)
+	}
+	if opts.AlwaysOnBottom {
+		l.behaviour().gtkWindowSetKeepBelow(gtkWin, 1)
 	}
 	if opts.AlwaysOnTop && l.gtkWindowSetKeepAbove != nil {
 		l.gtkWindowSetKeepAbove(gtkWin, 1)
@@ -2723,6 +2822,13 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		if l.gtkWindowSetSkipPagerHint != nil {
 			l.gtkWindowSetSkipPagerHint(gtkWin, 1)
 		}
+	}
+
+	if opts.VisibleOnAllWorkspaces {
+		l.behaviour().gtkWindowStick(gtkWin)
+	}
+	if !opts.IsFocusable() || !opts.IsFocused() {
+		l.behaviour().gtkWindowSetAcceptFocus(gtkWin, 0)
 	}
 
 	if opts.Transparent {
@@ -2771,6 +2877,10 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		alwaysOnTop:    opts.AlwaysOnTop,
 		notMaximizable: !opts.IsMaximizable(),
 		notMinimizable: !opts.IsMinimizable(),
+	}
+	if opts.Maximized {
+		w.maximizeOnFirstConfigure.Store(true)
+		w.resizableAfterMaximize = opts.Resizable
 	}
 	if !opts.IsMaximizable() || !opts.IsMinimizable() {
 		if err := w.applyWMFunctionsOnMain(gtkWin, opts.IsMaximizable(), opts.IsMinimizable()); err != nil {
@@ -2858,14 +2968,20 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		)
 	}
 
+	if opts.IsFocusable() && !opts.IsFocused() {
+		// Restore accept-focus after the window has been drawn.
+		w.firstDrawSigID = l.gSignalConnectData(gtkWin, "draw", ensureFirstDrawTrampoline(), regID, 0, 0)
+		w.winSigIDs = append(w.winSigIDs, w.firstDrawSigID)
+	}
+
+	if opts.Theme != "" {
+		_ = w.SetTheme(opts.Theme)
+	}
 	if opts.IsVisible() {
 		l.gtkWidgetShowAll(gtkWin)
 		if opts.Fullscreen && l.gtkWindowFullscreen != nil {
 			l.gtkWindowFullscreen(gtkWin)
 		}
-	}
-	if opts.Theme != "" {
-		_ = w.SetTheme(opts.Theme)
 	}
 
 	return w, nil

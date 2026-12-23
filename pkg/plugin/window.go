@@ -1,10 +1,14 @@
 package plugin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"math"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -18,7 +22,13 @@ const (
 	CmdWindowList = "plugin:window|list"
 	// CmdWindowGetAllWindows is a Tauri-compat alias for CmdWindowList.
 	CmdWindowGetAllWindows = "plugin:window|get_all_windows"
-	// CmdWindowCreate dynamically creates a new window.
+	// CmdWebviewCreateWebviewWindow is Tauri's create_webview_window: it takes
+	// {"options": WindowConfig} and answers null.
+	CmdWebviewCreateWebviewWindow = "plugin:webview|create_webview_window"
+	// CmdWindowCreate is the route earlier compat versions used for the same: it
+	// takes the options themselves and answers {"label"}. Tauri's command of this
+	// name creates a window without a web view, which Gouri does not have, so the
+	// IPC policy asks for the grant of CmdWebviewCreateWebviewWindow.
 	CmdWindowCreate = "plugin:window|create"
 	// CmdWindowSetTitle sets the title of the window matching label.
 	CmdWindowSetTitle = "plugin:window|set_title"
@@ -91,6 +101,8 @@ const (
 	CmdWindowSetMinSize = "plugin:window|set_min_size"
 	// CmdWindowSetTheme sets the native appearance theme ("dark", "light", or system default) of the window matching label.
 	CmdWindowSetTheme = "plugin:window|set_theme"
+	// CmdWindowTheme returns the effective appearance theme ("dark" or "light") of the window matching label.
+	CmdWindowTheme = "plugin:window|theme"
 	// CmdWindowSetAlwaysOnTop sets whether the window matching label stays above other windows.
 	CmdWindowSetAlwaysOnTop = "plugin:window|set_always_on_top"
 	// CmdWindowSetDecorations enables or disables native title bar and window chrome for the window matching label.
@@ -233,6 +245,12 @@ type WindowThemeController interface {
 	SetWindowTheme(label, theme string) error
 }
 
+// WindowThemeGetter is an optional extension for reading a window's effective appearance theme
+// ("dark" or "light"). *darwin.App, *windows.App, and *linux.App implement this interface directly.
+type WindowThemeGetter interface {
+	WindowTheme(label string) (string, error)
+}
+
 // WindowChromeController is an optional extension for toggling always-on-top floating level
 // and native window decorations. *darwin.App, *windows.App, and *linux.App implement this interface directly.
 type WindowChromeController interface {
@@ -329,6 +347,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowExists, p.handleExists)
 	b.Bind(CmdWindowList, p.handleList)
 	b.Bind(CmdWindowGetAllWindows, p.handleList)
+	b.Bind(CmdWebviewCreateWebviewWindow, p.handleCreateWebviewWindow)
 	b.Bind(CmdWindowCreate, p.handleCreate)
 	b.Bind(CmdWindowSetTitle, p.handleSetTitle)
 	b.Bind(CmdWindowTitle, p.handleTitle)
@@ -364,6 +383,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowSetResizable, p.handleSetResizable)
 	b.Bind(CmdWindowSetMinSize, p.handleSetMinSize)
 	b.Bind(CmdWindowSetTheme, p.handleSetTheme)
+	b.Bind(CmdWindowTheme, p.handleTheme)
 	b.Bind(CmdWindowSetAlwaysOnTop, p.handleSetAlwaysOnTop)
 	b.Bind(CmdWindowSetDecorations, p.handleSetDecorations)
 	b.Bind(CmdWindowCurrentMonitor, p.handleCurrentMonitor)
@@ -384,34 +404,6 @@ type windowSetTitleArgs struct {
 	Title *string `json:"title"`
 	// Value is the key @tauri-apps/api sends (setter!(set_title, &str)).
 	Value *string `json:"value"`
-}
-
-type windowCreateArgs struct {
-	Label                string         `json:"label"`
-	Title                string         `json:"title"`
-	URL                  string         `json:"url"`
-	UserAgent            string         `json:"userAgent"`
-	DisableIPC           bool           `json:"disableIpc"`
-	Width                int            `json:"width"`
-	Height               int            `json:"height"`
-	MinWidth             int            `json:"minWidth"`
-	MinHeight            int            `json:"minHeight"`
-	Visible              *bool          `json:"visible"`
-	Resizable            *bool          `json:"resizable"`
-	TitleBarStyle        string         `json:"titleBarStyle"`
-	HiddenTitle          bool           `json:"hiddenTitle"`
-	Transparent          bool           `json:"transparent"`
-	Decorations          *bool          `json:"decorations"`
-	AlwaysOnTop          bool           `json:"alwaysOnTop"`
-	SkipTaskbar          bool           `json:"skipTaskbar"`
-	Shadow               *bool          `json:"shadow"`
-	Maximizable          *bool          `json:"maximizable"`
-	Minimizable          *bool          `json:"minimizable"`
-	Center               bool           `json:"center"`
-	Theme                string         `json:"theme"`
-	TrafficLightPosition *core.Position `json:"trafficLightPosition"`
-	Vibrancy             string         `json:"vibrancy"`
-	DragDropEnabled      *bool          `json:"dragDropEnabled"`
 }
 
 type windowEmitToArgs struct {
@@ -476,71 +468,109 @@ func (p *WindowPlugin) handleList(ctx context.Context, _ json.RawMessage) (any, 
 	return labels, nil
 }
 
-func (p *WindowPlugin) handleCreate(ctx context.Context, payload json.RawMessage) (any, error) {
-	var args windowCreateArgs
+// handleCreateWebviewWindow is create_webview_window of webview/plugin.rs: options is
+// a WindowConfig, and what serde refuses is refused before a window exists.
+func (p *WindowPlugin) handleCreateWebviewWindow(_ context.Context, payload json.RawMessage) (any, error) {
+	const invalid = "invalid args `options` for command `create_webview_window`: "
+	var args struct {
+		Options json.RawMessage `json:"options"`
+	}
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, invalid+"%v", err)
+	}
+	if len(args.Options) == 0 {
+		return nil, codedErr(ErrCodeInvalidArgs, invalid+"command create_webview_window missing required key options")
+	}
+	var cfg tauriutils.WindowConfig
+	if err := json.Unmarshal(args.Options, &cfg); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, invalid+"%v", err)
+	}
+	return nil, p.create(cfg, core.WindowOptions{})
+}
+
+// handleCreate is the older combined command. Its arguments are the fields of a
+// WindowConfig, as strictly read, and two that only Gouri has.
+func (p *WindowPlugin) handleCreate(_ context.Context, payload json.RawMessage) (any, error) {
+	if len(bytes.TrimSpace(payload)) == 0 {
+		payload = json.RawMessage("{}")
+	}
+	var cfg tauriutils.WindowConfig
+	var own core.WindowOptions
+	if err := cfg.Decode(payload, map[string]any{"disableIpc": &own.DisableIPC, "vibrancy": &own.Vibrancy}); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window create options: %v", err)
 	}
-	label := strings.TrimSpace(args.Label)
-	if label == "" {
-		return nil, codedErr(ErrCodeInvalidArgs, "window create requires non-empty \"label\"")
+	if err := p.create(cfg, own); err != nil {
+		return nil, err
 	}
-	if args.Width < 0 || args.Height < 0 || args.MinWidth < 0 || args.MinHeight < 0 {
-		return nil, codedErr(ErrCodeInvalidArgs, "window dimensions must be non-negative")
+	return map[string]string{"label": cfg.Label}, nil
+}
+
+// create makes a window with a web view, as WebviewWindowBuilder::from_config and
+// build do. opts has the options only Gouri has. Every option goes to the runtime
+// with the creation; nothing is changed afterwards from here.
+func (p *WindowPlugin) create(cfg tauriutils.WindowConfig, opts core.WindowOptions) error {
+	for _, v := range []*float64{&cfg.Width, &cfg.Height, cfg.MinWidth, cfg.MinHeight, cfg.MaxWidth, cfg.MaxHeight} {
+		if v != nil && *v < 0 {
+			return codedErr(ErrCodeInvalidArgs, "window dimensions must be non-negative")
+		}
 	}
 	if p.controller == nil {
-		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
-	}
-	if p.controller.WindowExists(label) {
-		return nil, codedErrf(ErrCodeInvalidArgs, "window %q already exists", label)
+		return codedErr(ErrCodeUnsupported, "window controller is not configured")
 	}
 	createCtrl, ok := p.controller.(WindowCreateController)
 	if !ok {
-		return nil, codedErr(ErrCodeUnsupported, "window controller does not support create")
+		return codedErr(ErrCodeUnsupported, "window controller does not support create")
+	}
+	if cfg.Parent != nil {
+		if *cfg.Parent == "" || !p.controller.WindowExists(*cfg.Parent) {
+			return errors.New("window not found")
+		}
+		opts.Parent = *cfg.Parent
+	}
+	// is_label_valid. The runtimes take an empty label for the main window.
+	if cfg.Label == "" || !ipc.IsEventNameValid(cfg.Label) {
+		return codedErr(ErrCodeInvalidArgs, "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`.")
+	}
+	if p.controller.WindowExists(cfg.Label) {
+		return codedErrf(ErrCodeInvalidArgs, "a window with label `%s` already exists", cfg.Label)
 	}
 
-	resizable := true
-	if args.Resizable != nil {
-		resizable = *args.Resizable
+	opts.Label, opts.Title, opts.URL = cfg.Label, cfg.Title, cfg.URL
+	// The runtimes take 0 for no size at all.
+	opts.Width, opts.Height = max(1, int(math.Round(cfg.Width))), max(1, int(math.Round(cfg.Height)))
+	opts.MinWidth, opts.MinHeight = int(math.Round(valueOr(cfg.MinWidth, 0))), int(math.Round(valueOr(cfg.MinHeight, 0)))
+	opts.MaxWidth, opts.MaxHeight = cfg.MaxWidth, cfg.MaxHeight
+	opts.X, opts.Y, opts.Center = cfg.X, cfg.Y, cfg.Center
+	opts.UserAgent = valueOr(cfg.UserAgent, "")
+	opts.Theme = valueOr(cfg.Theme, "")
+	opts.BackgroundThrottling = valueOr(cfg.BackgroundThrottling, "")
+	opts.TitleBarStyle, opts.HiddenTitle = cfg.TitleBarStyle, cfg.HiddenTitle
+	opts.Transparent, opts.Shadow, opts.Decorations = cfg.Transparent, &cfg.Shadow, &cfg.Decorations
+	opts.Fullscreen, opts.Maximized, opts.Visible = cfg.Fullscreen, cfg.Maximized, &cfg.Visible
+	opts.AcceptFirstMouse, opts.DragDropEnabled = cfg.AcceptFirstMouse, &cfg.DragDropEnabled
+	opts.AlwaysOnTop, opts.AlwaysOnBottom = cfg.AlwaysOnTop, cfg.AlwaysOnBottom
+	opts.VisibleOnAllWorkspaces, opts.SkipTaskbar = cfg.VisibleOnAllWorkspaces, cfg.SkipTaskbar
+	opts.ContentProtected = cfg.ContentProtected
+	opts.Resizable, opts.Maximizable, opts.Minimizable = cfg.Resizable, &cfg.Maximizable, &cfg.Minimizable
+	opts.Closable, opts.Focusable, opts.Focus = &cfg.Closable, &cfg.Focusable, &cfg.Focus
+	if cfg.BackgroundColor != nil {
+		opts.BackgroundColor = cfg.BackgroundColor.Hex()
+	}
+	if at := cfg.TrafficLightPosition; at != nil {
+		opts.TrafficLightPosition = &core.Position{X: at.X, Y: at.Y}
 	}
 
-	opts := core.WindowOptions{
-		Label:                label,
-		Title:                args.Title,
-		URL:                  args.URL,
-		UserAgent:            args.UserAgent,
-		DisableIPC:           args.DisableIPC,
-		Width:                args.Width,
-		Height:               args.Height,
-		MinWidth:             args.MinWidth,
-		MinHeight:            args.MinHeight,
-		Resizable:            resizable,
-		Visible:              args.Visible,
-		TitleBarStyle:        args.TitleBarStyle,
-		HiddenTitle:          args.HiddenTitle,
-		Transparent:          args.Transparent,
-		Decorations:          args.Decorations,
-		AlwaysOnTop:          args.AlwaysOnTop,
-		SkipTaskbar:          args.SkipTaskbar,
-		Shadow:               args.Shadow,
-		Maximizable:          args.Maximizable,
-		Minimizable:          args.Minimizable,
-		Center:               args.Center,
-		Theme:                args.Theme,
-		TrafficLightPosition: args.TrafficLightPosition,
-		Vibrancy:             args.Vibrancy,
-		DragDropEnabled:      args.DragDropEnabled,
+	if _, err := createCtrl.CreateWindow(opts); err != nil {
+		return codedErrf(ErrCodeInternal, "window create %q: %v", cfg.Label, err)
 	}
+	return nil
+}
 
-	win, err := createCtrl.CreateWindow(opts)
-	if err != nil {
-		return nil, codedErrf(ErrCodeInternal, "window create %q: %v", label, err)
+func valueOr[T any](v *T, or T) T {
+	if v == nil {
+		return or
 	}
-	createdLabel := label
-	if win != nil && strings.TrimSpace(win.ID()) != "" {
-		createdLabel = win.ID()
-	}
-	return map[string]string{"label": createdLabel}, nil
+	return *v
 }
 
 func (p *WindowPlugin) handleSetTitle(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -749,9 +779,9 @@ func (p *WindowPlugin) handleEmitTo(ctx context.Context, payload json.RawMessage
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window emit_to options: %v", err)
 	}
-	event := strings.TrimSpace(args.Event)
-	if event == "" {
-		return nil, codedErr(ErrCodeInvalidArgs, "window emit_to requires non-empty \"event\"")
+	event, err := eventName(args.Event)
+	if err != nil {
+		return nil, err
 	}
 	if p.controller == nil {
 		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
@@ -1225,6 +1255,25 @@ func (p *WindowPlugin) handleSetTheme(ctx context.Context, payload json.RawMessa
 		return nil, codedErrf(ErrCodeNotFound, "window set_theme %q: %v", label, err)
 	}
 	return nil, nil
+}
+
+func (p *WindowPlugin) handleTheme(ctx context.Context, payload json.RawMessage) (any, error) {
+	label, err := decodeWindowLabel(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	if p.controller == nil {
+		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+	}
+	themeCtrl, ok := p.controller.(WindowThemeGetter)
+	if !ok {
+		return nil, codedErr(ErrCodeUnsupported, "window controller does not support theme")
+	}
+	theme, err := themeCtrl.WindowTheme(label)
+	if err != nil {
+		return nil, codedErrf(ErrCodeNotFound, "window theme %q: %v", label, err)
+	}
+	return theme, nil
 }
 
 type windowSetAlwaysOnTopArgs struct {

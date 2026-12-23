@@ -371,13 +371,10 @@ test('listen(), once(), and emit() deliver Tauri-shaped Event<T> objects over go
   assert.deepEqual(onceEvents[0].payload, { ok: true });
 });
 
-test('emit() and emitTo() delegate to __GOURI_INTERNALS__ when present', async () => {
+test('emit() and emitTo() delegate to __GOURI_INTERNALS__.emit where there is no invoke', async () => {
   const emitted = [];
   const emittedTo = [];
   installMockWindow({
-    async invoke() {
-      return null;
-    },
     async emit(event, payload) {
       emitted.push({ event, payload });
     },
@@ -497,11 +494,12 @@ test('TauriEvent exposes all standard Tauri v2 window and drag-drop event consta
   assert.equal(TauriEvent.DRAG_LEAVE, 'tauri://drag-leave');
 
   installMockWindow({});
+  // A page may emit these names too: what it sends is what arrives.
   const seen = [];
   const unlisten = await listen(TauriEvent.WINDOW_FOCUS, (ev) => seen.push(ev.payload));
-  await emit(TauriEvent.WINDOW_FOCUS, true);
+  await emit(TauriEvent.WINDOW_FOCUS, { value: 7 });
   unlisten();
-  assert.deepEqual(seen, [true]);
+  assert.deepEqual(seen, [{ value: 7 }]);
 });
 
 test('plugin-dialog ask(), message(), and confirm() invoke plugin:dialog|* and support browser fallbacks', async () => {
@@ -701,8 +699,11 @@ test('window subpath provides geometry types, Window IPC calls, events, and grac
   ]) {
     await assert.rejects(call(), /window command not registered/, `${name} must reject`);
   }
+  window.__TAURI_INTERNALS__ = { invoke: async () => { throw new Error('window command not registered'); } };
   await assert.rejects(rejectWin.onCloseRequested(() => {}), /window command not registered/);
-  assert.equal(rejectWin._closeListeners.size, 0, 'failed onCloseRequested must not stay registered');
+  await assert.rejects(rejectWin.onCloseRequested(() => {}), /window command not registered/, 'a failed one must not make the next look registered');
+  const [a, b] = await Promise.allSettled([rejectWin.onCloseRequested(() => {}), rejectWin.onCloseRequested(() => {})]);
+  assert.deepEqual([a.status, b.status], ['rejected', 'rejected']);
 });
 
 test('webviewWindow and webview subpaths expose classes, singletons, and PhysicalPosition', async () => {
@@ -733,10 +734,23 @@ test('webviewWindow and webview subpaths expose classes, singletons, and Physica
   await wv.clearAllBrowsingData();
 });
 
-test('app and path subpaths invoke plugin:app|* and plugin:path|* and compute pure-JS paths', async () => {
+test('app and path subpaths invoke plugin:app|* and plugin:path|*', async () => {
+  const pathCalls = [];
   installMockWindow({
     async invoke(cmd, args) {
+      if (/^plugin:path\|(join|normalize|dirname|basename|extname)$/.test(cmd)) {
+        pathCalls.push([cmd.split('|')[1], args]);
+        return 'answer';
+      }
       switch (cmd) {
+        case 'plugin:app|tauri_version':
+          return '2.12.7';
+        case 'plugin:app|identifier':
+          return 'com.acme.app';
+        case 'plugin:app|bundle_type':
+          return null;
+        case 'plugin:app|supports_multiple_windows':
+          return true;
         case 'plugin:app|version':
           return '0.109.0';
         case 'plugin:app|name':
@@ -766,7 +780,10 @@ test('app and path subpaths invoke plugin:app|* and plugin:path|* and compute pu
 
   assert.equal(await getVersion(), '0.109.0');
   assert.equal(await getName(), 'AcmeApp');
-  assert.equal(typeof (await getTauriVersion()), 'string');
+  assert.equal(await getTauriVersion(), '2.12.7');
+  assert.equal(await compatRoot.app.getIdentifier(), 'com.acme.app');
+  assert.equal(await compatRoot.app.getBundleType(), null);
+  assert.equal(await compatRoot.app.supportsMultipleWindows(), true);
 
   assert.equal(sep(), '/');
   assert.equal(delimiter(), ':');
@@ -782,12 +799,31 @@ test('app and path subpaths invoke plugin:app|* and plugin:path|* and compute pu
   assert.equal(await documentDir(), '/Users/dev/Documents');
   assert.equal(await downloadDir(), '/Users/dev/Downloads');
 
-  assert.equal(await join('/Users/dev', 'Movies', '../Documents/clip.mp4'), '/Users/dev/Documents/clip.mp4');
-  assert.equal(await normalize('/a/b/../c/./d'), '/a/c/d');
-  assert.equal(await dirname('/Users/dev/clip.mp4'), '/Users/dev');
-  assert.equal(await basename('/Users/dev/clip.mp4'), 'clip.mp4');
-  assert.equal(await basename('/Users/dev/clip.mp4', '.mp4'), 'clip');
-  assert.equal(await extname('/Users/dev/clip.mp4'), '.mp4');
+  // The system's path rules are the backend's business.
+  assert.equal(await join('/Users/dev', '', '../clip.mp4'), 'answer');
+  await normalize('/a/b/../c/./d');
+  await dirname('clip.mp4');
+  await basename('/Users/dev/clip.mp4');
+  await basename('/Users/dev/clip.mp4', '.mp4');
+  await extname('/Users/dev/clip.mp4');
+  assert.deepEqual(pathCalls, [
+    ['join', { paths: ['/Users/dev', '', '../clip.mp4'] }],
+    ['normalize', { path: '/a/b/../c/./d' }],
+    ['dirname', { path: 'clip.mp4' }],
+    ['basename', { path: '/Users/dev/clip.mp4', ext: undefined }],
+    ['basename', { path: '/Users/dev/clip.mp4', ext: '.mp4' }],
+    ['extname', { path: '/Users/dev/clip.mp4' }],
+  ]);
+
+  // A page that may not ask gets no answer from the library either.
+  installMockWindow({
+    async invoke(cmd) {
+      throw `ipc permission denied: ${cmd}`;
+    },
+  });
+  for (const call of [getTauriVersion, () => join('a', 'b'), () => dirname('/a/b')]) {
+    await assert.rejects(call, /permission denied/);
+  }
 });
 
 test('path getters use resolve_directory and reject instead of inventing a fallback path', async () => {
@@ -896,7 +932,7 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
           return ['project-manager', 'hub'];
         case 'plugin:window|exists':
           return args.label === 'project-manager' || args.label === 'hub';
-        case 'plugin:window|create':
+        case 'plugin:webview|create_webview_window':
         case 'plugin:event|emit_to':
           return null;
         case 'plugin:event|emit':
@@ -915,7 +951,7 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
   assert.equal(curWebviewWin.label, 'project-manager');
   assert.ok(curWebviewWin instanceof WebviewWindow);
 
-  // getAllWindows / getAllWebviewWindows invoke plugin:window|list (not plugin:window|create)
+  // getAllWindows / getAllWebviewWindows create nothing
   const allWins = await getAllWindows();
   assert.deepEqual(
     allWins.map((w) => w.label),
@@ -928,7 +964,7 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
   );
   assert.ok(calls.some((c) => c.cmd === 'plugin:window|list'));
   assert.equal(
-    calls.some((c) => c.cmd === 'plugin:window|create'),
+    calls.some((c) => /create/.test(c.cmd)),
     false
   );
 
@@ -939,22 +975,22 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
     calls.some((c) => c.cmd === 'plugin:window|exists' && c.args.label === 'does-not-exist')
   );
 
-  // new WebviewWindow invokes plugin:window|create and emits tauri://created
+  // new WebviewWindow invokes create_webview_window and tells its own object
+  // tauri://created, without a payload and without an event command.
   const hubWin = new WebviewWindow('hub', { url: '/hub', title: 'Hub' });
   assert.equal(hubWin.label, 'hub');
-  let createdPayload = null;
-  await hubWin.once('tauri://created', (ev) => {
-    createdPayload = ev.payload;
-  });
+  const created = [];
+  await hubWin.once('tauri://created', (ev) => created.push(ev));
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(createdPayload, { label: 'hub' });
+  assert.deepEqual(created, [{ event: 'tauri://created', id: -1, payload: undefined }]);
+  assert.equal(calls.some((c) => c.cmd.startsWith('plugin:event|')), false);
   assert.ok(
     calls.some(
       (c) =>
-        c.cmd === 'plugin:window|create' &&
-        c.args.label === 'hub' &&
-        c.args.url === '/hub' &&
-        c.args.title === 'Hub'
+        c.cmd === 'plugin:webview|create_webview_window' &&
+        c.args.options.label === 'hub' &&
+        c.args.options.url === '/hub' &&
+        c.args.options.title === 'Hub'
     )
   );
 
@@ -974,8 +1010,8 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
     calls.some(
       (c) =>
         c.cmd === 'plugin:event|emit_to' &&
-        c.args.label === 'main' &&
-        c.args.target === 'main' &&
+        c.args.target.kind === 'AnyLabel' &&
+        c.args.target.label === 'main' &&
         c.args.event === 'project-opened' &&
         c.args.payload?.id === 1
     )
@@ -984,22 +1020,18 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
     calls.some(
       (c) =>
         c.cmd === 'plugin:event|emit_to' &&
-        c.args.label === 'hub' &&
-        c.args.target === 'hub' &&
+        c.args.target.kind === 'Window' &&
+        c.args.target.label === 'hub' &&
         c.args.event === 'sync-state' &&
         c.args.payload?.ok === true
     )
   );
 
   // IPC denial/errors from emit() and emitTo() propagate instead of silently falling back
-  const errWin = installMockWindow({
-    async invoke(cmd, args) {
-      if (cmd === 'plugin:window|create') {
+  installMockWindow({
+    async invoke(cmd) {
+      if (cmd === 'plugin:webview|create_webview_window') {
         throw new Error('duplicate label');
-      }
-      if (cmd === 'plugin:event|emit' && args?.event === 'tauri://error') {
-        errWin.dispatchEvent(new CustomEvent(`gouri://${args.event}`, { detail: args.payload }));
-        return null;
       }
       throw new Error(`ERR_UNAUTHORIZED: denied ${cmd}`);
     },
@@ -1106,19 +1138,52 @@ test('pkg/ipc/bridge.js exposes __TAURI_INTERNALS__ and includes windowLabel on 
   const seen = [];
   const handlerId = mockWin.__TAURI_INTERNALS__.transformCallback((ev) => seen.push(ev));
   const postedBefore = posted.length;
-  const eventId = await mockWin.__TAURI_INTERNALS__.invoke('plugin:event|listen', {
+  const listening = mockWin.__TAURI_INTERNALS__.invoke('plugin:event|listen', {
     event: 'sync',
     target: { kind: 'Any' },
     handler: handlerId,
   });
-  assert.equal(posted.length, postedBefore);
-  mockWin.dispatchEvent(new CustomEvent('gouri://sync', { detail: { n: 1 } }));
+  // The backend decides whether the page may listen, registers it and answers the id.
+  assert.equal(posted.length, postedBefore + 1);
+  assert.equal(posted.at(-1).cmd, 'plugin:event|listen');
+  mockWin.__internal_unstable_listeners_object_id__ = { sync: { 5: { handlerId } } };
+  mockWin.__GOURI_INTERNALS__.resolve({ id: posted.at(-1).id, ok: true, data: 5 });
+  const eventId = await listening;
+  assert.equal(eventId, 5);
+  const deliver = (payload, ids) =>
+    mockWin.__internal_unstable_listeners_function_id__({ event: 'sync', payload }, ids);
+  mockWin.dispatchEvent(new CustomEvent('gouri://sync', { detail: { n: 0 } }));
+  deliver({ n: 9 }, [6]);
+  assert.equal(seen.length, 0);
+  deliver({ n: 1 }, [5, 6]);
   assert.deepEqual(JSON.parse(JSON.stringify(seen)), [{ event: 'sync', id: eventId, payload: { n: 1 } }]);
   mockWin.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener('sync', eventId);
-  await mockWin.__TAURI_INTERNALS__.invoke('plugin:event|unlisten', { event: 'sync', eventId });
-  mockWin.dispatchEvent(new CustomEvent('gouri://sync', { detail: { n: 2 } }));
-  assert.equal(seen.length, 1);
   assert.equal(mockWin.__TAURI_INTERNALS__.callbacks.has(handlerId), false);
+
+  // Refused stays refused; there is no way round through the DOM.
+  const refused = mockWin.__TAURI_INTERNALS__.invoke('plugin:event|listen', {
+    event: 'sync',
+    target: { kind: 'Any' },
+    handler: handlerId,
+  });
+  mockWin.__GOURI_INTERNALS__.resolve({ id: posted.at(-1).id, ok: false, error: 'ipc permission denied: x' });
+  await assert.rejects(refused, (e) => e === 'ipc permission denied: x');
+
+  // A backend that does not know the command only ever emitted in the DOM.
+  const domSeen = [];
+  const domHandler = mockWin.__TAURI_INTERNALS__.transformCallback((ev) => domSeen.push(ev.payload));
+  const unknown = mockWin.__TAURI_INTERNALS__.invoke('plugin:event|listen', {
+    event: 'sync',
+    target: { kind: 'Any' },
+    handler: domHandler,
+  });
+  mockWin.__GOURI_INTERNALS__.resolve({ id: posted.at(-1).id, ok: false, error: 'ERR_UNKNOWN_COMMAND: x' });
+  const domId = await unknown;
+  mockWin.dispatchEvent(new CustomEvent('gouri://sync', { detail: 3 }));
+  await mockWin.__TAURI_INTERNALS__.invoke('plugin:event|unlisten', { event: 'sync', eventId: domId });
+  mockWin.dispatchEvent(new CustomEvent('gouri://sync', { detail: 4 }));
+  assert.deepEqual(domSeen, [3]);
+  assert.equal(mockWin.__TAURI_INTERNALS__.callbacks.has(domHandler), false);
   assert.equal(
     mockWin.__TAURI_INTERNALS__.convertFileSrc('/tmp/sample file.bin'),
     'asset://localhost/%2Ftmp%2Fsample%20file.bin'
@@ -1286,9 +1351,12 @@ test('menu compat creates Menu/Submenu/MenuItem/CheckMenuItem/PredefinedMenuItem
   assert.equal(await check.isChecked(), true);
   await check.setChecked(false);
 
+  // The page wide event is not what runs an action; the channel of the item is.
   win.dispatchEvent(
     new CustomEvent('gouri://tauri://menu-event', { detail: { id: 'open' } })
   );
+  assert.deepEqual(clicked, []);
+  calls.find((c) => c.args.options?.id === 'open').args.handler.onmessage('open');
   assert.deepEqual(clicked, ['open']);
   assert.equal(calls.some((c) => c.cmd === 'plugin:menu|set_as_app_menu'), true);
   assert.equal(calls.some((c) => c.cmd === 'plugin:menu|set_checked'), true);
@@ -1657,7 +1725,7 @@ test('plugin-log and webview.setZoom compat parity', async () => {
   assert.equal(received[0].message, 'warn msg');
 });
 
-test('onCloseRequested round-trip registers close listener, respects preventDefault(), and calls destroy() when allowed', async () => {
+test('onCloseRequested respects preventDefault() and calls destroy() when allowed', async () => {
   const calls = [];
   const win = installMockWindow({
     windowLabel: 'editor',
@@ -1676,10 +1744,6 @@ test('onCloseRequested round-trip registers close listener, respects preventDefa
       ev.preventDefault();
     }
   });
-
-  assert.ok(
-    calls.some((c) => c.cmd === 'plugin:window|set_close_listener' && c.args.label === 'editor' && c.args.enabled === true)
-  );
 
   // When preventDefault() is called, destroy must NOT be invoked.
   win.dispatchEvent(new CustomEvent('gouri://tauri://close-requested', { detail: null }));
@@ -1700,9 +1764,10 @@ test('onCloseRequested round-trip registers close listener, respects preventDefa
   );
 
   unlisten();
-  assert.ok(
-    calls.some((c) => c.cmd === 'plugin:window|set_close_listener' && c.args.label === 'editor' && c.args.enabled === false)
-  );
+  calls.length = 0;
+  win.dispatchEvent(new CustomEvent('gouri://tauri://close-requested', { detail: null }));
+  await editorWin.close();
+  assert.deepEqual(calls.map((c) => c.cmd), ['plugin:window|close']);
 });
 
 test('plugin-opener openUrl, openPath, and revealItemInDir invoke plugin:opener|* commands', async () => {

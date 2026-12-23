@@ -1278,7 +1278,8 @@ func TestWindowPluginIPC(t *testing.T) {
 		Cmd:  plugin.CmdWindowEmitTo,
 		Args: json.RawMessage(`{"target":"settings","event":"sync-theme","payload":{"dark":true}}`),
 	})
-	if !emitResp.OK || len(ctrl.emitCalls) != 1 || ctrl.emitCalls[0].label != "settings" || ctrl.emitCalls[0].event != "sync-theme" {
+	if !emitResp.OK || len(ctrl.emitCalls) != 1 ||
+		ctrl.emitCalls[0].label != "settings" || ctrl.emitCalls[0].event != "sync-theme" {
 		t.Fatalf("emit_to = %+v calls=%+v", emitResp, ctrl.emitCalls)
 	}
 

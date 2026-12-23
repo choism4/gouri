@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 21	macos,windows,linux,ios,android	fn	get_all_webviews	827b251e8144	unreviewed				
-34	macos,windows,linux,ios,android	fn	create_webview_window	f1d4fedf2fac	unreviewed				
+34	macos,windows,linux,ios,android	fn	create_webview_window	f1d4fedf2fac	divergent	read		pkg/plugin/window.go#WindowPlugin.handleCreateWebviewWindow,internal/port/tauriutils/window_config.go#WindowConfig.Decode	All of WindowConfig is decoded, but options without a counterpart in core.WindowOptions have no effect (data directory, proxy, incognito, window effects and prevent overflow, among others). An empty label and negative sizes are errors.
 51	macos,windows,linux	fn	desktop_commands::get_webview	5ca9c5bdfa76	unreviewed				
 64	macos,windows,linux	macro	desktop_commands::getter!	d15073ecc814	unreviewed				
 79	macos,windows,linux	macro	desktop_commands::setter!	e810627cc4c5	unreviewed				

@@ -1103,3 +1103,8 @@ func positionOnMonitorPhysical(p, origin tao.PhysicalPosition, size tao.Physical
 	}
 	return tao.PhysicalPosition{}, 0, false, nil
 }
+
+// RemoveDontFocus is the end of init: only the first show leaves the focus alone.
+func (w *Window) RemoveDontFocus() {
+	w.state.SetWindowFlagsInPlace(func(f *WindowFlags) { f.Set(MarkerDontFocus, false) })
+}

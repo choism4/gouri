@@ -51,7 +51,8 @@ func TestPathResolveDirectoryMatchesFSBaseDirResolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp := call(plugin.CmdPathResolveDirectory, `{"directory":14,"path":"db/main.sqlite"}`); !resp.OK || resp.Data != filepath.Join(appData, "db", "main.sqlite") {
+	// PathBuf::push leaves the separators of the path as they are, on Windows too.
+	if resp := call(plugin.CmdPathResolveDirectory, `{"directory":14,"path":"db/main.sqlite"}`); !resp.OK || resp.Data != appData+string(filepath.Separator)+"db/main.sqlite" {
 		t.Errorf("resolve_directory with path = %+v", resp)
 	}
 	if resp := call(plugin.CmdPathResolveDirectory, `{"directory":11,"path":"assets/a.png"}`); !resp.OK || resp.Data != filepath.Join(resDir, "assets", "a.png") {

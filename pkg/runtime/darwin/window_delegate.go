@@ -87,7 +87,7 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							winDelegateMu.RUnlock()
 							if win != nil {
 								win.reapplyTrafficLightPositionOnMain()
-								win.emitEvent("tauri://focus", true)
+								win.emitNativeEvent("tauri://focus", nil, true)
 								if win.app != nil {
 									if cb := win.app.getOnWindowFocusChanged(); cb != nil {
 										callVoidCallbackSafe(win.app.Logger(), "on_window_focus_changed_panic", func() {
@@ -107,7 +107,7 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							win := delegateWindows[self]
 							winDelegateMu.RUnlock()
 							if win != nil {
-								win.emitEvent("tauri://blur", false)
+								win.emitNativeEvent("tauri://blur", nil, false)
 								if win.app != nil {
 									if cb := win.app.getOnWindowFocusChanged(); cb != nil {
 										callVoidCallbackSafe(win.app.Logger(), "on_window_focus_changed_panic", func() {

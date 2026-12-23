@@ -1,5 +1,5 @@
 import { invoke } from './core.js';
-import { listen } from './event.js';
+import { _listenDom } from './event.js';
 
 const handlersByShortcut = new Map();
 let globalUnlisten = null;
@@ -9,7 +9,7 @@ async function ensureShortcutListener() {
     return;
   }
   try {
-    globalUnlisten = await listen('tauri://global-shortcut', (ev) => {
+    globalUnlisten = await _listenDom('tauri://global-shortcut', (ev) => {
       const payload = ev?.payload;
       if (!payload || typeof payload.shortcut !== 'string') {
         return;

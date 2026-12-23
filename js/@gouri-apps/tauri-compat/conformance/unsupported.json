@@ -9,16 +9,13 @@
    "exit": "no Gouri backend command yet",
    "fetchDataStoreIdentifiers": "no Gouri backend command yet",
    "fetchProfileIdentifiers": "no Gouri backend command yet",
-   "getBundleType": "no Gouri backend command yet",
-   "getIdentifier": "no Gouri backend command yet",
    "hide": "no Gouri backend command yet",
    "onBackButtonPress": "Android-only",
    "removeDataStore": "no Gouri backend command yet",
    "removeProfile": "no Gouri backend command yet",
    "setDockVisibility": "no Gouri backend command yet",
    "setTheme": "no Gouri backend command yet",
-   "show": "no Gouri backend command yet",
-   "supportsMultipleWindows": "no Gouri backend command yet"
+   "show": "no Gouri backend command yet"
   },
   "@tauri-apps/api/core": {
    "PluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
@@ -29,13 +26,13 @@
    "requestPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend"
   },
   "@tauri-apps/api/event": {
-   "TauriEvent.WINDOW_CREATED": "Gouri does not emit this event",
    "TauriEvent.WINDOW_RESUMED": "Gouri does not emit this event",
    "TauriEvent.WINDOW_SUSPENDED": "Gouri does not emit this event"
   },
   "@tauri-apps/api/menu": {
    "CheckMenuItem.prototype.setAccelerator": "no Gouri backend command yet",
-   "IconMenuItem": "no Gouri backend command yet",
+   "IconMenuItem.prototype.setAccelerator": "no Gouri backend command yet",
+   "IconMenuItem.prototype.setIcon": "no Gouri backend command yet",
    "MenuItem.prototype.setAccelerator": "no Gouri backend command yet",
    "NativeIcon": "no Gouri backend command yet",
    "Submenu.prototype.setIcon": "no Gouri backend command yet",
@@ -67,7 +64,6 @@
   "@tauri-apps/api/window": {
    "CloseRequestedEvent": "no Gouri backend command yet",
    "Window.getFocusedWindow": "no Gouri backend command yet",
-   "Window.prototype._handleTauriEvent": "no Gouri backend command yet",
    "Window.prototype.activityName": "mobile-only (Android activity / iOS scene)",
    "Window.prototype.clearEffects": "no Gouri backend command yet",
    "Window.prototype.onThemeChanged": "no Gouri backend command yet",
@@ -90,8 +86,7 @@
    "Window.prototype.setSimpleFullscreen": "no Gouri backend command yet",
    "Window.prototype.setSizeConstraints": "no Gouri backend command yet",
    "Window.prototype.setTitleBarStyle": "no Gouri backend command yet",
-   "Window.prototype.startResizeDragging": "no Gouri backend command yet",
-   "Window.prototype.theme": "no Gouri backend command yet"
+   "Window.prototype.startResizeDragging": "no Gouri backend command yet"
   },
   "@tauri-apps/plugin-clipboard-manager": {
    "readImage": "no Gouri backend command yet",

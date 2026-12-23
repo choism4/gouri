@@ -42,7 +42,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 390	windows	fn	PRIMARYLANGID	7a28ad35f881	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
 397	windows	fn	RGB	93e86e37ef13	covered	read		pkg/runtime/windows/window_helpers.go#ColorRefFromRGB	
 401	windows	fn	get_instance_handle	637ac5efcb0f	translated	unit		internal/port/tao/platform_impl/windows/util.go#getInstanceHandle	Translated and unit tested; Windows impl uses GetModuleHandleExW(FROM_ADDRESS|UNCHANGED_REFCOUNT); runtime does not call it yet.
-419	windows	fn	get_frame_thickness	b2ffd9f6ac7d	translated	unit		internal/port/tao/platform_impl/windows/util.go#getFrameThickness	Translated and unit tested; runtime does not call it yet.
+419	windows	fn	get_frame_thickness	b2ffd9f6ac7d	translated	unit		internal/port/tao/platform_impl/windows/util.go#getFrameThickness	The runtime calls it for a new window with a position only; compared with upstream by its translator only.
 425	windows	fn	calculate_insets_for_dpi	cfe2fc274612	translated	unit		internal/port/tao/platform_impl/windows/util.go#calculateInsetsForDPI	Translated and unit tested; runtime does not call it yet.
 454	windows	fn	calculate_window_insets	8608e8ed3fb2	translated	unit		internal/port/tao/platform_impl/windows/util.go#calculateWindowInsets	Translated and unit tested; runtime does not call it yet.
 463	windows	fn	window_size_offsets	fa61ec405740	translated	unit		internal/port/tao/platform_impl/windows/util.go#windowSizeOffsets	Translated and unit tested; runtime does not call it yet.

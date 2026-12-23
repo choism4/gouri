@@ -3,14 +3,17 @@
 package windows
 
 import (
+	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/guitest"
-	"github.com/choism4/gouri/pkg/core"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 // The page records every tauri://close-requested it receives in document.title.
@@ -49,6 +52,13 @@ func waitTitle(t *testing.T, h *e2eApp, w *Window, prefix string) string {
 	return title
 }
 
+// listenForClose does what a page does for onCloseRequested.
+func listenForClose(w *Window) error {
+	_, err := ipc.HandleEventListen(ipc.WithCallerWebview(context.Background(), w.callerWebview()), json.RawMessage(
+		`{"event":"tauri://close-requested","target":{"kind":"Window","label":"`+w.id+`"},"handler":1}`))
+	return err
+}
+
 func windowOpen(h *e2eApp, label string) bool {
 	_, ok := h.app.WindowByLabel(label)
 	return ok
@@ -83,7 +93,7 @@ func TestE2ECloseRequestFlowForTitleBarAndCloseWindow(t *testing.T) {
 			// the window stays (the listener decides whether to destroy it).
 			w := h.openWindow(t, "listened-"+c.name, closeRequestedPage, core.WindowOptions{})
 			waitTitle(t, h, w, "none")
-			if err := h.app.SetCloseRequestedListener(w.id, true); err != nil {
+			if err := listenForClose(w); err != nil {
 				t.Fatal(err)
 			}
 			c.close(t, w)

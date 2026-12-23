@@ -935,7 +935,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	}
 	// wry moves the focus into every new web view it creates as focused, which is
 	// Tauri's default. That activates the window, even a hidden one.
-	if !w.app.smokeTest {
+	if w.focusWebView && !w.app.smokeTest {
 		w.moveFocusToWebView()
 	}
 	if _, err := w.open(); err != nil {

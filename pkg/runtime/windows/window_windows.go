@@ -5,12 +5,14 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sync"
 	"sync/atomic"
 	"unsafe"
 
 	taowin "github.com/choism4/gouri/internal/port/tao/platform_impl/windows"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
@@ -34,6 +36,8 @@ type Window struct {
 	// window's current DPI, physical (SetMinSize) is used as is.
 	minWidth   int
 	minHeight  int
+	// maxWidth/maxHeight is the logical maximum inner size, nil for none.
+	maxWidth, maxHeight *float64
 	minLogical bool
 	// dragDropEnabled is fixed at creation (Tauri dragDropEnabled).
 	dragDropEnabled      bool
@@ -48,6 +52,8 @@ type Window struct {
 	mu                sync.Mutex
 	closed            bool
 	focused           bool
+	focusWebView      bool // move the focus into the web view once it exists
+	resources        ipc.ResourceTable
 	jsCloseListener   atomic.Bool
 	destroyedEmitted  atomic.Bool
 	hasFocusState     bool
@@ -569,6 +575,20 @@ func (w *Window) minInnerSizeAt(dpi uint32) (int, int) {
 	return w.minWidth, w.minHeight
 }
 
+// maxInnerSizeAt returns the maximum inner size in physical pixels at dpi, and
+// whether each of the two is limited.
+func (w *Window) maxInnerSizeAt(dpi uint32) (width, height int, hasWidth, hasHeight bool) {
+	at := func(v *float64) (int, bool) {
+		if v == nil {
+			return 0, false
+		}
+		return int(math.Round(min(*v*float64(dpi)/96, math.MaxInt16))), true
+	}
+	width, hasWidth = at(w.maxWidth)
+	height, hasHeight = at(w.maxHeight)
+	return width, height, hasWidth, hasHeight
+}
+
 // SetTheme configures the Windows DWM dark/light title bar attribute ("dark", "light", "auto", "system", or "").
 // When theme is empty/"auto"/"system", the window tracks the OS dark mode setting dynamically.
 func (w *Window) SetTheme(theme string) error {
@@ -801,22 +821,54 @@ func (w *Window) closeRequested() {
 		w.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
 		return
 	}
+	intercepted := w.interceptsClose()
 	w.emitEvent("tauri://close-requested", nil)
-	if w.jsCloseListener.Load() {
-		return
+	if !intercepted {
+		_ = w.Close()
 	}
-	_ = w.Close()
 }
 
+// interceptsClose reports whether a page takes over the closing of the window: one
+// listens for tauri://close-requested of this window (Window::has_js_listener), or
+// asked for it with set_close_listener, as pages that use the DOM event do.
+func (w *Window) interceptsClose() bool {
+	return w.jsCloseListener.Load() ||
+		w.app != nil && ipc.HasListenerForNative(&w.app.events, "tauri://close-requested", w.id)
+}
+
+// callerWebview is the window as pkg/ipc needs it.
+func (w *Window) callerWebview() ipc.CallerWebview {
+	c := ipc.CallerWebview{Label: w.id, Resources: &w.resources, Eval: func(js string) error {
+		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) {
+			return err
+		}
+		return nil
+	}}
+	if w.app != nil {
+		c.Events = &w.app.events
+	}
+	return c
+}
+
+// emitEvent sends an event about this window: to the listeners for it, in any
+// window, and as a DOM event to its own page.
 func (w *Window) emitEvent(event string, payload any) {
+	w.emitNativeEvent(event, payload, payload)
+}
+
+// emitNativeEvent is emitEvent for events whose Tauri payload is not what Gouri
+// has always put into the DOM event.
+func (w *Window) emitNativeEvent(event string, payload, domPayload any) {
 	if w == nil {
 		return
 	}
-	js, err := BuildEmitJS(event, payload)
-	if err != nil {
+	if w.app == nil {
+		if js, err := BuildEmitJS(event, domPayload); err == nil {
+			_ = w.Eval(js)
+		}
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.app.emit(event, payload, domPayload, []*Window{w}, ipc.EventFilterForNative(event, w.id))
 }
 
 func (w *Window) handleFocusChanged(focused bool) {
@@ -834,9 +886,9 @@ func (w *Window) handleFocusChanged(focused bool) {
 	w.mu.Unlock()
 
 	if focused {
-		w.emitEvent("tauri://focus", true)
+		w.emitNativeEvent("tauri://focus", nil, true)
 	} else {
-		w.emitEvent("tauri://blur", false)
+		w.emitNativeEvent("tauri://blur", nil, false)
 	}
 	if w.app != nil {
 		if cb := w.app.getOnWindowFocusChanged(); cb != nil {
@@ -857,7 +909,10 @@ func (w *Window) emitDestroyed() {
 				cb(w.id)
 			})
 		}
-		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
+		// The DOM event goes to every page with the label; listeners get null and
+		// tell windows apart by the target they registered with.
+		_ = w.app.emit("tauri://destroyed", nil, map[string]any{"label": w.id}, w.app.windowList(), ipc.EventFilterForNative("tauri://destroyed", w.id))
+		w.app.events.RemoveWebview(w.id)
 	}
 }
 

@@ -70,7 +70,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1365	macos	method	WindowDelegate::available_monitors	9460acb4abe8	covered	read		pkg/runtime/darwin/monitor.go#App.AvailableMonitors	
 1370	macos	method	WindowDelegate::primary_monitor	bd9780067f96	covered	read		pkg/runtime/darwin/monitor.go#App.PrimaryMonitor	
 1377	macos	method	WindowDelegate::raw_window_handle_rwh_06	e828151b22c0	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
-1386	macos	method	WindowDelegate::theme	0b846a3be2c5	divergent	read		pkg/runtime/darwin/window_native.go#appearanceThemeOnMain	The theme is tracked for events only and there is no native getter.
+1386	macos	method	WindowDelegate::theme	0b846a3be2c5	divergent	read		pkg/runtime/darwin/theme_get.go#Window.Theme,pkg/runtime/darwin/window_native.go#appearanceThemeOnMain	Reads the appearance of the window when asked; tao answers with the theme its delegate last stored, which set_theme changes for the application.
 1390	macos	method	WindowDelegate::set_theme	ccfa584aceb5	divergent	read		pkg/runtime/darwin/window.go#Window.SetTheme	Per window in Gouri, for the whole application in tao.
 1399	macos	method	WindowDelegate::set_content_protection	7902f89d6185	covered	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagContentProtected	
 1409	macos	method	WindowDelegate::set_visible_on_all_workspaces	1e607ba1db34	covered	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagVisibleOnAllWorkspaces	

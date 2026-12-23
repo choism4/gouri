@@ -1,5 +1,4 @@
-import { invoke } from './core.js';
-import { listen } from './event.js';
+import { Channel, invoke } from './core.js';
 
 function normalizeItemRef(item) {
   if (!item) {
@@ -9,13 +8,6 @@ function normalizeItemRef(item) {
     return [item.rid, item.kind];
   }
   return item;
-}
-
-function normalizeItemsArg(items) {
-  if (Array.isArray(items)) {
-    return items.map(normalizeItemRef);
-  }
-  return [normalizeItemRef(items)];
 }
 
 function extractTuple(res, fallbackId = '') {
@@ -40,6 +32,8 @@ function wrapReturnedItem(entry) {
       return new Submenu(rid, id);
     case 'Check':
       return new CheckMenuItem(rid, id);
+    case 'Icon':
+      return new IconMenuItem(rid, id);
     case 'Predefined':
       return new PredefinedMenuItem(rid, id);
     default:
@@ -47,19 +41,67 @@ function wrapReturnedItem(entry) {
   }
 }
 
-async function attachActionListener(id, action) {
-  if (typeof action !== 'function') {
-    return;
+function isMenuItemInstance(item) {
+  return Boolean(
+    item &&
+      typeof item === 'object' &&
+      !Array.isArray(item) &&
+      typeof item.rid === 'number' &&
+      typeof item.kind === 'string'
+  );
+}
+
+// Like transformImage of @tauri-apps/api/image: an Image goes as its resource id.
+function transformImage(image) {
+  return image && typeof image === 'object' && typeof image.rid === 'number' ? image.rid : image;
+}
+
+// The images of an item: its icon and that of the About dialog.
+function prepareImages(options) {
+  if (options.icon) {
+    options.icon = transformImage(options.icon);
   }
-  try {
-    await listen('tauri://menu-event', (ev) => {
-      if (ev?.payload?.id === id) {
-        action(id, ev.payload);
-      }
-    });
-  } catch {
-    // Event bridge may not be installed in minimal non-DOM environments.
+  if (options.item && typeof options.item === 'object' && options.item.About?.icon) {
+    options.item = {
+      ...options.item,
+      About: { ...options.item.About, icon: transformImage(options.item.About.icon) },
+    };
   }
+  return options;
+}
+
+// Like prepareItem and injectChannel of @tauri-apps/api/menu: an inline item goes
+// to the backend inside the command that takes it, with a channel for its action.
+function prepareItem(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return item;
+  }
+  if (isMenuItemInstance(item)) {
+    return [item.rid, item.kind];
+  }
+  const { action, ...options } = item;
+  prepareImages(options);
+  if (Array.isArray(options.items)) {
+    options.items = options.items.map(prepareItem);
+  } else if (action) {
+    options.handler = new Channel(action);
+  }
+  return options;
+}
+
+function prepareItems(items) {
+  return (Array.isArray(items) ? items : [items]).map(prepareItem);
+}
+
+// Like newMenu of @tauri-apps/api/menu.
+async function newMenu(kind, opts) {
+  const { action, ...options } = opts ?? {};
+  prepareImages(options);
+  if (Array.isArray(options.items)) {
+    options.items = options.items.map(prepareItem);
+  }
+  const res = await invoke('plugin:menu|new', { kind, options, handler: new Channel(action) });
+  return extractTuple(res, options.id ?? '');
 }
 
 class BaseMenuItem {
@@ -74,7 +116,7 @@ class BaseMenuItem {
   }
 
   async setText(text) {
-    await invoke('plugin:menu|set_text', { rid: this.rid, kind: this.kind, text });
+    return invoke('plugin:menu|set_text', { rid: this.rid, kind: this.kind, text });
   }
 
   async isEnabled() {
@@ -82,7 +124,7 @@ class BaseMenuItem {
   }
 
   async setEnabled(enabled) {
-    await invoke('plugin:menu|set_enabled', { rid: this.rid, kind: this.kind, enabled: Boolean(enabled) });
+    return invoke('plugin:menu|set_enabled', { rid: this.rid, kind: this.kind, enabled: Boolean(enabled) });
   }
 }
 
@@ -92,10 +134,7 @@ export class MenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'MenuItem', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('MenuItem', options);
     return new MenuItem(rid, id);
   }
 }
@@ -106,10 +145,7 @@ export class CheckMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'Check', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('Check', options);
     return new CheckMenuItem(rid, id);
   }
 
@@ -118,7 +154,18 @@ export class CheckMenuItem extends BaseMenuItem {
   }
 
   async setChecked(checked) {
-    await invoke('plugin:menu|set_checked', { rid: this.rid, kind: this.kind, checked: Boolean(checked) });
+    return invoke('plugin:menu|set_checked', { rid: this.rid, kind: this.kind, checked: Boolean(checked) });
+  }
+}
+
+export class IconMenuItem extends BaseMenuItem {
+  constructor(rid, id) {
+    super(rid, id, 'Icon');
+  }
+
+  static async new(options) {
+    const { rid, id } = await newMenu('Icon', options);
+    return new IconMenuItem(rid, id);
   }
 }
 
@@ -128,8 +175,7 @@ export class PredefinedMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const res = await invoke('plugin:menu|new', { kind: 'Predefined', options: options ?? {} });
-    const { rid, id } = extractTuple(res, options?.id ?? '');
+    const { rid, id } = await newMenu('Predefined', options);
     return new PredefinedMenuItem(rid, id);
   }
 }
@@ -140,38 +186,34 @@ export class Submenu extends BaseMenuItem {
   }
 
   static async new(options) {
-    const opts = { ...(options ?? {}) };
-    if (Array.isArray(opts.items)) {
-      opts.items = opts.items.map(normalizeItemRef);
-    }
-    const res = await invoke('plugin:menu|new', { kind: 'Submenu', options: opts });
-    const { rid, id } = extractTuple(res, opts.id ?? '');
+    const { rid, id } = await newMenu('Submenu', options);
     return new Submenu(rid, id);
   }
 
   async append(items) {
-    await invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async prepend(items) {
-    await invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async insert(items, position) {
-    await invoke('plugin:menu|insert', {
+    return invoke('plugin:menu|insert', {
       rid: this.rid,
       kind: this.kind,
-      items: normalizeItemsArg(items),
+      items: prepareItems(items),
       position,
     });
   }
 
   async remove(item) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
+    return invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
   }
 
   async removeAt(position) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, position });
+    const removed = await invoke('plugin:menu|remove_at', { rid: this.rid, kind: this.kind, position });
+    return wrapReturnedItem(removed);
   }
 
   async items() {
@@ -185,7 +227,7 @@ export class Submenu extends BaseMenuItem {
   }
 
   async popup(at, window) {
-    await invoke('plugin:menu|popup', {
+    return invoke('plugin:menu|popup', {
       rid: this.rid,
       kind: this.kind,
       ...(at ? { at } : {}),
@@ -195,12 +237,12 @@ export class Submenu extends BaseMenuItem {
 
   /** macOS only: makes this submenu NSApp's Window menu. No-op elsewhere. */
   async setAsWindowsMenuForNSApp() {
-    await invoke('plugin:menu|set_as_windows_menu_for_nsapp', { rid: this.rid });
+    return invoke('plugin:menu|set_as_windows_menu_for_nsapp', { rid: this.rid });
   }
 
   /** macOS only: makes this submenu NSApp's Help menu. No-op elsewhere. */
   async setAsHelpMenuForNSApp() {
-    await invoke('plugin:menu|set_as_help_menu_for_nsapp', { rid: this.rid });
+    return invoke('plugin:menu|set_as_help_menu_for_nsapp', { rid: this.rid });
   }
 }
 
@@ -212,12 +254,7 @@ export class Menu {
   }
 
   static async new(options) {
-    const opts = { ...(options ?? {}) };
-    if (Array.isArray(opts.items)) {
-      opts.items = opts.items.map(normalizeItemRef);
-    }
-    const res = await invoke('plugin:menu|new', { kind: 'Menu', options: opts });
-    const { rid, id } = extractTuple(res, opts.id ?? '');
+    const { rid, id } = await newMenu('Menu', options);
     return new Menu(rid, id);
   }
 
@@ -226,28 +263,29 @@ export class Menu {
   }
 
   async append(items) {
-    await invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async prepend(items) {
-    await invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async insert(items, position) {
-    await invoke('plugin:menu|insert', {
+    return invoke('plugin:menu|insert', {
       rid: this.rid,
       kind: this.kind,
-      items: normalizeItemsArg(items),
+      items: prepareItems(items),
       position,
     });
   }
 
   async remove(item) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
+    return invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
   }
 
   async removeAt(position) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, position });
+    const removed = await invoke('plugin:menu|remove_at', { rid: this.rid, kind: this.kind, position });
+    return wrapReturnedItem(removed);
   }
 
   async items() {
@@ -261,7 +299,7 @@ export class Menu {
   }
 
   async popup(at, window) {
-    await invoke('plugin:menu|popup', {
+    return invoke('plugin:menu|popup', {
       rid: this.rid,
       kind: this.kind,
       ...(at ? { at } : {}),
@@ -270,11 +308,11 @@ export class Menu {
   }
 
   async setAsAppMenu() {
-    await invoke('plugin:menu|set_as_app_menu', { rid: this.rid, kind: this.kind });
+    return invoke('plugin:menu|set_as_app_menu', { rid: this.rid, kind: this.kind });
   }
 
   async setAsWindowMenu(window) {
-    await invoke('plugin:menu|set_as_window_menu', {
+    return invoke('plugin:menu|set_as_window_menu', {
       rid: this.rid,
       kind: this.kind,
       ...(window ? { window: typeof window === 'string' ? window : window.label } : {}),

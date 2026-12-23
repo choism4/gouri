@@ -1,4 +1,4 @@
-import { getWindow } from './core.js';
+import { getWindow, invoke, transformCallback } from './core.js';
 
 export const TauriEvent = Object.freeze({
   WINDOW_RESIZED: 'tauri://resize',
@@ -9,6 +9,7 @@ export const TauriEvent = Object.freeze({
   WINDOW_BLUR: 'tauri://blur',
   WINDOW_SCALE_FACTOR_CHANGED: 'tauri://scale-change',
   WINDOW_THEME_CHANGED: 'tauri://theme-changed',
+  WINDOW_CREATED: 'tauri://window-created',
   WEBVIEW_CREATED: 'tauri://webview-created',
   DRAG_ENTER: 'tauri://drag-enter',
   DRAG_OVER: 'tauri://drag-over',
@@ -49,19 +50,14 @@ function createCustomEvent(name, payload) {
 }
 
 /**
- * Listens to a Gouri event (`CustomEvent("gouri://" + event)` on `window`) and
- * invokes `handler` with a Tauri-compatible `{ event, id, payload }` object.
+ * Listens to the DOM event the runtime dispatches in the page
+ * (`CustomEvent("gouri://" + event)`). Compat modules use it for messages that
+ * upstream sends on a channel, so that they need no event permission; `listen`
+ * uses it where there is no runtime (plain browsers and tests).
  *
- * @template T
- * @param {string} event
- * @param {(event: { event: string, id: number, payload: T }) => void} handler
- * @param {Record<string, unknown>} [_options]
- * @returns {Promise<() => void>}
+ * @internal
  */
-export async function listen(event, handler, _options) {
-  if (typeof handler !== 'function') {
-    throw new TypeError('listen: handler must be a function');
-  }
+export async function _listenDom(event, handler) {
   const target = getEventTarget();
   const channel = toChannelName(event);
   const id = nextListenerId++;
@@ -69,11 +65,7 @@ export async function listen(event, handler, _options) {
   let active = true;
   const listener = (domEvent) => {
     if (!active) return;
-    handler({
-      event,
-      id,
-      payload: domEvent?.detail,
-    });
+    handler({ event, id, payload: domEvent?.detail });
   };
 
   target.addEventListener(channel, listener);
@@ -85,36 +77,80 @@ export async function listen(event, handler, _options) {
   };
 }
 
+function normalizeTarget(target) {
+  return typeof target === 'string' ? { kind: 'AnyLabel', label: target } : target;
+}
+
+function hasEventCommands(win) {
+  return typeof win?.__TAURI_INTERNALS__?.invoke === 'function';
+}
+
+async function unlistenEvent(event, eventId) {
+  const win = getWindow();
+  win.__TAURI_EVENT_PLUGIN_INTERNALS__?.unregisterListener(event, eventId);
+  await win.__TAURI_INTERNALS__.invoke('plugin:event|unlisten', { event, eventId });
+}
+
 /**
- * Listens to a single occurrence of a Gouri event, then automatically unlistens.
+ * Listens to an event, like `@tauri-apps/api/event` `listen`: the backend
+ * registers the callback (`plugin:event|listen`, so the page needs the
+ * permission) for the events of `options.target`, or for all events without it.
  *
  * @template T
  * @param {string} event
  * @param {(event: { event: string, id: number, payload: T }) => void} handler
- * @param {Record<string, unknown>} [options]
+ * @param {{ target?: string | { kind: string, label?: string } }} [options]
+ * @returns {Promise<() => void>}
+ */
+export async function listen(event, handler, options) {
+  if (typeof handler !== 'function') {
+    throw new TypeError('listen: handler must be a function');
+  }
+  const win = getWindow();
+  if (!hasEventCommands(win)) {
+    return _listenDom(event, handler);
+  }
+  const eventId = await win.__TAURI_INTERNALS__.invoke('plugin:event|listen', {
+    event,
+    target: normalizeTarget(options?.target) ?? { kind: 'Any' },
+    handler: transformCallback(handler),
+  });
+  return async () => unlistenEvent(event, eventId);
+}
+
+/**
+ * Listens to a single occurrence of an event, then stops listening.
+ *
+ * @template T
+ * @param {string} event
+ * @param {(event: { event: string, id: number, payload: T }) => void} handler
+ * @param {{ target?: string | { kind: string, label?: string } }} [options]
  * @returns {Promise<() => void>}
  */
 export async function once(event, handler, options) {
   if (typeof handler !== 'function') {
     throw new TypeError('once: handler must be a function');
   }
-  let unlisten = () => {};
-  unlisten = await listen(
-    event,
-    (payload) => {
+  if (!hasEventCommands(getWindow())) {
+    const unlisten = await _listenDom(event, (ev) => {
       unlisten();
-      handler(payload);
+      handler(ev);
+    });
+    return unlisten;
+  }
+  return listen(
+    event,
+    (ev) => {
+      unlistenEvent(event, ev.id);
+      handler(ev);
     },
     options
   );
-  return unlisten;
 }
 
 /**
- * Broadcasts an event to all windows via Go IPC (`plugin:event|emit`), or
- * `window.__GOURI_INTERNALS__.emit` when present. Falls back to local
- * `CustomEvent("gouri://" + event, { detail: payload })` dispatch only when
- * running outside a WebView/test harness without `__GOURI_INTERNALS__`.
+ * Emits an event to all listeners (`plugin:event|emit`), or dispatches it in
+ * the page where there is no runtime.
  *
  * @param {string} event
  * @param {unknown} [payload]
@@ -125,16 +161,16 @@ export async function emit(event, payload) {
   const win = getWindow();
   const internals = win?.__GOURI_INTERNALS__;
 
-  if (typeof internals?.emit === 'function') {
-    await internals.emit(event, payload);
-    return;
-  }
-
   if (typeof internals?.invoke === 'function') {
-    await internals.invoke('plugin:event|emit', {
+    await invoke('plugin:event|emit', {
       event,
       payload: payload === undefined ? null : payload,
     });
+    return;
+  }
+
+  if (typeof internals?.emit === 'function') {
+    await internals.emit(event, payload);
     return;
   }
 
@@ -148,45 +184,30 @@ export async function emit(event, payload) {
   );
 }
 
-function extractTargetLabel(target) {
-  if (typeof target === 'string') {
-    return target;
-  }
-  if (target && typeof target === 'object' && typeof target.label === 'string') {
-    return target.label;
-  }
-  return undefined;
-}
-
 /**
- * Emits an event to a specific target window/label via Go IPC (`plugin:event|emit_to`),
- * delegating to `window.__GOURI_INTERNALS__.emitTo` or `window.__GOURI_INTERNALS__.invoke`.
- * Falls back to local `CustomEvent` dispatch only when `__GOURI_INTERNALS__` is absent.
+ * Emits an event to the listeners of a target (`plugin:event|emit_to`). A label
+ * alone is `{ kind: 'AnyLabel', label }`.
  *
- * @param {string | Record<string, unknown>} target
+ * @param {string | { kind: string, label?: string }} target
  * @param {string} event
  * @param {unknown} [payload]
  * @returns {Promise<void>}
  */
 export async function emitTo(target, event, payload) {
   toChannelName(event);
-  const win = getWindow();
-  const internals = win?.__GOURI_INTERNALS__;
+  const internals = getWindow()?.__GOURI_INTERNALS__;
 
-  if (typeof internals?.emitTo === 'function') {
-    await internals.emitTo(target, event, payload);
-    return;
-  }
-
-  const targetLabel = extractTargetLabel(target);
   if (typeof internals?.invoke === 'function') {
-    const resolvedLabel = targetLabel ?? (typeof target === 'string' ? target : '');
-    await internals.invoke('plugin:event|emit_to', {
-      label: resolvedLabel,
-      target: resolvedLabel,
+    await invoke('plugin:event|emit_to', {
+      target: normalizeTarget(target),
       event,
       payload: payload === undefined ? null : payload,
     });
+    return;
+  }
+
+  if (typeof internals?.emitTo === 'function') {
+    await internals.emitTo(target, event, payload);
     return;
   }
 

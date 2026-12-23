@@ -3,7 +3,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 22	macos,windows,linux,ios,android	macro	getter!	11dfb72fa331	unreviewed				
 31	macos,windows,linux,ios,android	macro	setter!	14afacd5fbcb	unreviewed				
 61	macos,windows,linux,ios,android	fn	commands::get_all_windows	77d5f8c83f62	unreviewed				
-66	macos,windows,linux,ios,android	fn	commands::create	2fe2d9966913	unreviewed				
+66	macos,windows,linux,ios,android	fn	commands::create	2fe2d9966913	divergent	read		pkg/plugin/window.go#WindowPlugin.handleCreate,pkg/ipc/policy.go#combinedCommands	Gouri has no window without a web view: the command also loads a page and answers with the label, so it needs the permission of create_webview_window.
 71	macos,windows,linux,ios,android	fn	commands::scale_factor	c75450b367f3	unreviewed				
 72	macos,windows,linux,ios,android	fn	commands::inner_position	46baf6c38c0c	unreviewed				
 73	macos,windows,linux,ios,android	fn	commands::outer_position	eae18ca10636	unreviewed				
@@ -14,7 +14,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 78	macos,windows,linux,ios,android	fn	commands::is_visible	352773685465	unreviewed				
 79	macos,windows,linux,ios,android	fn	commands::is_enabled	6ae143114f46	unreviewed				
 80	macos,windows,linux,ios,android	fn	commands::title	4c8959e6eb75	unreviewed				
-81	macos,windows,linux,ios,android	fn	commands::theme	13cc65a275a6	unreviewed				
+81	macos,windows,linux,ios,android	fn	commands::theme	13cc65a275a6	divergent	read		pkg/plugin/window.go#WindowPlugin.handleTheme	The getters behind it are temporary (theme_get*.go) and go with the window slices. They read the system when asked, while tao answers with the theme it last reported; on Linux the answer is the same for every window.
 83	android	fn	commands::activity_name	6aa90c52f8f8	unreviewed				
 85	ios	fn	commands::scene_identifier	44a4a6e34d96	unreviewed				
 87	macos,windows,linux,ios,android	fn	commands::set_resizable	c814a9ff8e43	unreviewed				

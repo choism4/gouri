@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/port/dpi"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 	taowin "github.com/choism4/gouri/internal/port/tao/platform_impl/windows"
 	"github.com/choism4/gouri/pkg/core"
@@ -46,14 +47,28 @@ var errClosedDuringCreation = fmt.Errorf("%w while it was being created", ErrWin
 
 func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	// tao window.rs init. VISIBLE follows once the window is set up.
-	flags := taowin.OnTaskbar | taowin.Closable | taowin.Focusable
+	flags := taowin.Closable // set_closable follows, as upstream
+	var owner uintptr
+	if opts.Parent != "" {
+		parent, ok := a.WindowByLabel(opts.Parent)
+		if ok {
+			owner = parent.HWND()
+		}
+		if owner == 0 {
+			return nil, fmt.Errorf("windows: parent of window %q: window not found", opts.Label)
+		}
+	}
+	flags.Set(taowin.Popup, owner != 0)
+	flags.Set(taowin.OnTaskbar, owner == 0)
 	flags.Set(taowin.MarkerDecorations, opts.HasDecorations())
+	flags.Set(taowin.AlwaysOnBottom, opts.AlwaysOnBottom)
 	flags.Set(taowin.AlwaysOnTop, opts.AlwaysOnTop)
 	flags.Set(taowin.Transparent, opts.Transparent)
 	flags.Set(taowin.Resizable, opts.Resizable)
 	flags.Set(taowin.Minimizable, opts.IsMinimizable())
 	flags.Set(taowin.Maximizable, opts.IsMaximizable())
-	flags.Set(taowin.MarkerDontFocus, a.smokeTest)
+	flags.Set(taowin.Focusable, opts.IsFocusable())
+	flags.Set(taowin.MarkerDontFocus, a.smokeTest || !opts.IsFocused())
 	decorated := opts.HasDecorations()
 	// The web view is a child of this window, whose background must not be painted
 	// over it. Upstream puts the web view in a container window with this style.
@@ -66,6 +81,17 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	// Window options are logical; scale them by the DPI the window will open on.
 	// The menu bar is attached after creation, which grows the frame to match.
 	createDPI := syswin32.GetSystemDPI()
+	position, positioned := opts.Position()
+	var posX, posY int32
+	if positioned {
+		place := flags
+		place.Set(taowin.MarkerUndecoratedShadow, opts.HasShadow())
+		monitor, px, py, err := taowin.SelectInitialMonitorAndPosition(dpi.LogicalPosition{X: position.X, Y: position.Y}, place)
+		if err != nil {
+			return nil, fmt.Errorf("windows: position of window %q: %w", opts.Label, err)
+		}
+		posX, posY, createDPI = px, py, monitor.DPI()
+	}
 	physW := LogicalToPhysical(opts.Width, createDPI)
 	physH := LogicalToPhysical(opts.Height, createDPI)
 	outerW, outerH := syswin32.ComputeWindowOuterSize(physW, physH, style, exStyle, decorated, false, createDPI)
@@ -76,6 +102,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		outerH = int32(physH)
 	}
 	_, x, y := ComputeCreateWindowParams(a.smokeTest, int(outerW), int(outerH), int(screenW), int(screenH))
+	if positioned {
+		x, y = posX, posY
+	}
 
 	hInst := syswin32.GetModuleHandle()
 	classNamePtr := syswin32.UTF16Ptr(gouriWindowClassName)
@@ -89,7 +118,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		uintptr(y),
 		uintptr(outerW),
 		uintptr(outerH),
-		0,
+		owner,
 		0,
 		hInst,
 		0,
@@ -129,6 +158,8 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		minWidth:   opts.MinWidth,
 		minHeight:  opts.MinHeight,
 		minLogical: true,
+		maxWidth:   opts.MaxWidth,
+		maxHeight:  opts.MaxHeight,
 		// Tauri dragDropEnabled (default true): OS file drops become tauri://drag-*.
 		dragDropEnabled:      opts.IsDragDropEnabled(),
 		transparent:          opts.Transparent,
@@ -143,6 +174,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		hasCustomBG:          hasCustomBG,
 		bgColor:              parsedBG,
 		skipTaskbar:          opts.SkipTaskbar,
+		focusWebView:         opts.IsFocused(),
 		hwnd:                 hwnd,
 	}
 
@@ -156,6 +188,18 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		hwndWindows[hwnd] = w
 		hwndRegistryMu.Unlock()
 	})
+
+	// Before anything can show the window. Upstream ignores a failure; a window
+	// that was to be protected must not open without protection.
+	if opts.ContentProtected {
+		if err := setContentProtected(hwnd, true); err != nil {
+			w.abandonOnMain()
+			return nil, fmt.Errorf("windows: contentProtected: %w", err)
+		}
+	}
+	if opts.VisibleOnAllWorkspaces {
+		a.logger.Warn("window_option_unsupported", "window", w.id, "option", windowFlagVisibleOnAllWorkspaces)
+	}
 
 	syswin32.SetDwmDarkMode(hwnd, darkVal)
 	a.mu.RLock()
@@ -204,6 +248,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if opts.IsVisible() || a.smokeTest {
 		w.showOnMain(hwnd)
 	}
+	if !opts.IsClosable() {
+		w.native.SetClosable(false)
+	}
 	if opts.Fullscreen {
 		if err := w.SetFullscreen(true); err != nil {
 			a.logger.Warn("window_fullscreen_failed", "window", w.id, "error", err.Error())
@@ -211,6 +258,11 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		if _, err := w.open(); err == nil && !a.smokeTest {
 			forceWindowActive(hwnd)
 		}
+	} else if opts.Maximized {
+		w.native.SetMaximized(true)
+	}
+	if !a.smokeTest {
+		w.native.RemoveDontFocus()
 	}
 	// Showing or resizing the window runs application hooks, which can close it.
 	if _, err := w.open(); err != nil {
@@ -226,4 +278,13 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	})
 
 	return w, nil
+}
+
+// abandonOnMain destroys a window whose creation failed. Nobody has heard of it, so
+// nobody is told it is gone, and the application does not end with it. UI thread.
+func (w *Window) abandonOnMain() {
+	w.destroyedEmitted.Store(true)
+	if res, ok := w.detachResources(); ok {
+		cleanupWin32AndCOM(res, true)
+	}
 }

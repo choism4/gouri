@@ -5,7 +5,11 @@ package linux
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/ebitengine/purego"
 )
 
 // Window flag names of plugin.WindowFlagsController handled here.
@@ -24,6 +28,16 @@ type cairoRectangleInt struct {
 	x, y, width, height int32
 }
 
+// gdkGeometry is GdkGeometry.
+type gdkGeometry struct {
+	minWidth, minHeight, maxWidth, maxHeight, baseWidth, baseHeight, widthInc, heightInc int32
+
+	minAspect, maxAspect float64
+	winGravity           int32
+}
+
+const gdkHintMaxSize int32 = 1 << 2 // GDK_HINT_MAX_SIZE
+
 // behaviourLibs holds the optional GTK and cairo symbols for the behaviour
 // flags. cairo is a dependency of GDK, so its symbols resolve from the GDK
 // handle.
@@ -34,6 +48,8 @@ type behaviourLibs struct {
 	gtkWindowSetKeepBelow            func(window uintptr, setting int32)
 	gtkWindowStick                   func(window uintptr)
 	gtkWindowUnstick                 func(window uintptr)
+	gtkWindowSetTransientFor         func(window, parent uintptr)
+	gtkWindowSetGeometryHints        func(window, widget uintptr, geometry *gdkGeometry, mask int32)
 	gtkWidgetInputShapeCombineRegion func(widget, region uintptr)
 	cairoRegionCreateRectangle       func(rect *cairoRectangleInt) uintptr
 	cairoRegionDestroy               func(region uintptr)
@@ -56,6 +72,8 @@ func (l *nativeLibs) behaviour() *behaviourLibs {
 		bindOptional(&behaviourSyms.gtkWindowSetKeepBelow, r.GTK, "gtk_window_set_keep_below")
 		bindOptional(&behaviourSyms.gtkWindowStick, r.GTK, "gtk_window_stick")
 		bindOptional(&behaviourSyms.gtkWindowUnstick, r.GTK, "gtk_window_unstick")
+		bindOptional(&behaviourSyms.gtkWindowSetTransientFor, r.GTK, "gtk_window_set_transient_for")
+		bindOptional(&behaviourSyms.gtkWindowSetGeometryHints, r.GTK, "gtk_window_set_geometry_hints")
 		bindOptional(&behaviourSyms.gtkWidgetInputShapeCombineRegion, r.GTK, "gtk_widget_input_shape_combine_region")
 		bindOptional(&behaviourSyms.cairoRegionCreateRectangle, r.GDK, "cairo_region_create_rectangle")
 		bindOptional(&behaviourSyms.cairoRegionDestroy, r.GDK, "cairo_region_destroy")
@@ -72,19 +90,17 @@ func isBehaviourFlag(flag string) bool {
 	return false
 }
 
-// setBehaviourFlag applies a behaviour flag the way tao and Tauri do on Linux.
-func (w *Window) setBehaviourFlag(flag string, value bool) error {
-	if flag == windowFlagContentProtected {
+// checkBehaviourFlag reports whether a behaviour flag can be set here.
+func (l *nativeLibs) checkBehaviourFlag(flag string, value bool) error {
+	syms := l.behaviour()
+	var missing string
+	switch flag {
+	case windowFlagContentProtected:
 		// Neither X11 nor Wayland lets a client keep its window out of screen
 		// capture (tao: unsupported). Off is what every window already is.
 		if value {
 			return fmt.Errorf("linux: no display server API excludes a window from capture: %w", errors.ErrUnsupported)
 		}
-		return nil
-	}
-	syms := w.libs.behaviour()
-	var missing string
-	switch flag {
 	case windowFlagEnabled:
 		if syms.gtkWidgetSetSensitive == nil {
 			missing = "gtk_widget_set_sensitive"
@@ -102,7 +118,7 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 			missing = "gtk_widget_input_shape_combine_region"
 		}
 	case windowFlagSkipTaskbar:
-		if w.libs.gtkWindowSetSkipTaskbarHint == nil {
+		if l.gtkWindowSetSkipTaskbarHint == nil {
 			missing = "gtk_window_set_skip_taskbar_hint"
 		}
 	case windowFlagVisibleOnAllWorkspaces:
@@ -113,7 +129,73 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 	if missing != "" {
 		return fmt.Errorf("linux: %s is unavailable", missing)
 	}
+	return nil
+}
 
+type behaviourFlag struct {
+	name  string
+	value bool
+}
+
+// createBehaviourFlags lists the behaviour flags a new window needs.
+func createBehaviourFlags(opts core.WindowOptions) []behaviourFlag {
+	var flags []behaviourFlag
+	if opts.ContentProtected {
+		flags = append(flags, behaviourFlag{windowFlagContentProtected, true})
+	}
+	if !opts.IsFocusable() || !opts.IsFocused() {
+		flags = append(flags, behaviourFlag{windowFlagFocusable, false})
+	}
+	if opts.AlwaysOnBottom {
+		flags = append(flags, behaviourFlag{windowFlagAlwaysOnBottom, true})
+	}
+	if opts.VisibleOnAllWorkspaces {
+		flags = append(flags, behaviourFlag{windowFlagVisibleOnAllWorkspaces, true})
+	}
+	return flags
+}
+
+var (
+	firstDrawTrampolineOnce sync.Once
+	firstDrawTrampoline     uintptr
+)
+
+// ensureFirstDrawTrampoline returns the "draw" handler that lets a window opened
+// without focus take it from then on.
+func ensureFirstDrawTrampoline() uintptr {
+	firstDrawTrampolineOnce.Do(func() {
+		firstDrawTrampoline = purego.NewCallback(func(_widget, _cairo, userData uintptr) uintptr {
+			windowRegistryMu.RLock()
+			win := windowByID[userData]
+			windowRegistryMu.RUnlock()
+			if win == nil {
+				return 0
+			}
+			gtkWin, _, ok := win.liveHandles()
+			if !ok {
+				return 0
+			}
+			win.mu.Lock()
+			id := win.firstDrawSigID
+			win.firstDrawSigID = 0
+			win.winSigIDs = slices.DeleteFunc(win.winSigIDs, func(s uintptr) bool { return s == id })
+			win.mu.Unlock()
+			if id != 0 {
+				win.libs.behaviour().gtkWindowSetAcceptFocus(gtkWin, 1)
+				win.libs.gSignalHandlerDisconnect(gtkWin, id)
+			}
+			return 0
+		})
+	})
+	return firstDrawTrampoline
+}
+
+// setBehaviourFlag applies a behaviour flag the way tao and Tauri do on Linux.
+func (w *Window) setBehaviourFlag(flag string, value bool) error {
+	if err := w.libs.checkBehaviourFlag(flag, value); err != nil || flag == windowFlagContentProtected {
+		return err
+	}
+	syms := w.libs.behaviour()
 	err := ErrWindowClosed
 	DispatchMainSync(func() {
 		gtkWin, wv, ok := w.liveHandles()

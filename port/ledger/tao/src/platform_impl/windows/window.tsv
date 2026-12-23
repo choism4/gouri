@@ -113,5 +113,5 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1526	windows	fn	force_window_active	b03f2d0981c0	translated	unit		internal/port/tao/platform_impl/windows/window_create.go#forceWindowActive	Translated and unit tested; runtime does not call it yet.
 1555	windows	fn	set_skip_taskbar	937a41f8708a	covered	live		pkg/runtime/windows/window_behaviour_windows.go#setTaskbarTab	
 1568	windows	method	ResizeDirection::to_win32	15177efb99a3	divergent	read		pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Only the hit-test codes exist; there is no direction type because resize drag is missing.
-1584	windows	fn	position_on_monitor	18f880ae1b52	translated	unit		internal/port/tao/platform_impl/windows/window.go#positionOnMonitor	Unit tested, but the runtime does not call it yet.
+1584	windows	fn	position_on_monitor	18f880ae1b52	translated	unit		internal/port/tao/platform_impl/windows/window.go#positionOnMonitor	The runtime calls it for a new window with a position; compared with upstream by its translator only.
 1614	windows	test	tests::logical_position_is_closest_to_the_monitor_it_was_derived_from	6d461afd6819	translated	unit		internal/port/tao/platform_impl/windows/window_test.go#TestLogicalPositionIsClosestToTheMonitorItWasDerivedFrom	The upstream test, carried over. Nobody but its translator has checked it.
