@@ -249,6 +249,14 @@ call that can send a message, call a delegate or run a nested loop:
   `GetWindowRect` fails in `WM_WINDOWPOSCHANGING`, the move is not adjusted, but a window that belongs at
   the bottom still goes there. This is one rule for the whole port, so it alone does not make a ledger
   row `divergent`; the function says what it does.
+- **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and changes
+  nothing. The menu and tray types have `WithPlatform` for `borrow` and `WithPlatformMut` for `borrow_mut`,
+  and a platform package uses the one that upstream uses there. Setters without an error only change
+  properties of native objects that exist, so those of menu items work in that case.
+- **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
+  number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
+  pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,
+  `TestIconDimensionsOverflowRefused` of trayicon.
 
 ### Logging
 

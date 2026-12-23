@@ -48,35 +48,46 @@ func (v *menuValue) children() children {
 }
 
 // NewMenu creates an empty menu.
-func NewMenu(backend PlatformBackend) *Menu { return newMenuInner(backend, nil) }
+func NewMenu(backend PlatformBackend) (*Menu, error) { return newMenuInner(backend, nil) }
 
 // NewMenuWithID creates an empty menu with the given id.
-func NewMenuWithID(backend PlatformBackend, id MenuId) *Menu { return newMenuInner(backend, &id) }
+func NewMenuWithID(backend PlatformBackend, id MenuId) (*Menu, error) {
+	return newMenuInner(backend, &id)
+}
 
-func newMenuInner(backend PlatformBackend, id *MenuId) *Menu {
+func newMenuInner(backend PlatformBackend, optionalID *MenuId) (*Menu, error) {
+	id := NextId(optionalID)
+	platform, err := backend.NewMenu()
+	if err != nil {
+		return nil, err
+	}
 	return &Menu{ref: newOwner(menuValue{
-		id:       NextId(id),
+		id:       id,
 		state:    NewStateCell(MenuState{}),
-		platform: backend.NewMenu(),
+		platform: platform,
 		dispatch: backend.DispatchOnMainThread,
 	}, func(v *menuValue) {
 		v.children().destroy()
 		v.state.Close()
 		v.platform.Close()
-	})}
+	})}, nil
 }
 
 // NewMenuWithItems creates a menu with items.
 func NewMenuWithItems(backend PlatformBackend, items []IsMenuItem) (*Menu, error) {
-	return NewMenu(backend).withItems(items)
+	return newMenuInnerWithItems(backend, nil, items)
 }
 
 // NewMenuWithIDAndItems creates a menu with the given id and items.
 func NewMenuWithIDAndItems(backend PlatformBackend, id MenuId, items []IsMenuItem) (*Menu, error) {
-	return NewMenuWithID(backend, id).withItems(items)
+	return newMenuInnerWithItems(backend, &id, items)
 }
 
-func (m *Menu) withItems(items []IsMenuItem) (*Menu, error) {
+func newMenuInnerWithItems(backend PlatformBackend, id *MenuId, items []IsMenuItem) (*Menu, error) {
+	m, err := newMenuInner(backend, id)
+	if err != nil {
+		return nil, err
+	}
 	if err := m.AppendItems(items); err != nil {
 		m.Close()
 		return nil, err
@@ -176,12 +187,26 @@ func (m *Menu) Items() (items []MenuItemKind) {
 	return items
 }
 
-// WithPlatform calls fn with the native menu, which stays alive until fn returns.
+// WithPlatform calls fn with the native menu, which stays alive until fn returns. It is
+// platform.borrow(), for what upstream does with that, showing a context menu for one: until fn returns,
+// Append, Insert and Remove and WithPlatformMut fail with ErrBusy and RemoveAt returns false, where
+// upstream panics. The event of a selected item is to be sent after that, so that its handler can change
+// the menu. WithPlatform calls can be nested. Setters of the items work meanwhile, and Close, which then
+// takes effect at the end.
 func (m *Menu) WithPlatform(fn func(PlatformContainer)) error {
-	if !m.handle().with(func(v *menuValue) { fn(v.platform) }) {
-		return ErrClosed
-	}
-	return nil
+	return m.withBorrow(func(b *platformBorrow) func() { return b.borrow() }, fn)
+}
+
+// WithPlatformMut is WithPlatform for what upstream does with platform.borrow_mut(). It fails with ErrBusy
+// also inside of WithPlatform, and WithPlatform fails inside of it.
+func (m *Menu) WithPlatformMut(fn func(PlatformContainer)) error {
+	return m.withBorrow(func(b *platformBorrow) func() { return b.borrowMut(nil) }, fn)
+}
+
+func (m *Menu) withBorrow(borrow func(*platformBorrow) func(), fn func(PlatformContainer)) error {
+	err := ErrClosed
+	m.handle().with(func(v *menuValue) { err = v.borrow.during(borrow, func() { fn(v.platform) }) })
+	return err
 }
 
 // AsMenu implements ContextMenu.
@@ -214,23 +239,43 @@ type children struct {
 	borrow    *platformBorrow
 }
 
-// platformBorrow is the borrow of the native side of a Menu or Submenu while a child is added or
-// removed. Owner thread only.
+// platformBorrow counts the borrows of the RefCell with the native side of a Menu or Submenu, as far as
+// they matter here: WithPlatform, WithPlatformMut, and adding and removing a child. Owner thread only.
 type platformBorrow struct {
-	busy bool
+	readers int
+	mut     bool
 	// pending is the child that is being attached. It is in the list of children only afterwards, but the
 	// native call may already look for cycles.
 	pending MenuItemKind
 }
 
-// borrowPlatform is platform.borrow_mut(). It returns the end of the borrow, or nil where upstream
-// panics. pending is the child that is being attached, or nil.
-func (c children) borrowPlatform(pending MenuItemKind) func() {
-	if c.borrow.busy {
+// borrow is platform.borrow(). It returns the end of the borrow, or nil where upstream panics.
+func (b *platformBorrow) borrow() func() {
+	if b.mut {
 		return nil
 	}
-	*c.borrow = platformBorrow{busy: true, pending: pending}
-	return func() { *c.borrow = platformBorrow{} }
+	b.readers++
+	return func() { b.readers-- }
+}
+
+// borrowMut is platform.borrow_mut(). It returns the end of the borrow, or nil where upstream panics.
+// pending is the child that is being attached, or nil.
+func (b *platformBorrow) borrowMut(pending MenuItemKind) func() {
+	if b.mut || b.readers > 0 {
+		return nil
+	}
+	b.mut, b.pending = true, pending
+	return func() { b.mut, b.pending = false, nil }
+}
+
+func (b *platformBorrow) during(borrow func(*platformBorrow) func(), fn func()) error {
+	release := borrow(b)
+	if release == nil {
+		return ErrBusy
+	}
+	defer release()
+	fn()
+	return nil
 }
 
 // add is the end of add_menu_item. It takes ownership of kind.
@@ -261,7 +306,7 @@ func (c children) add(kind MenuItemKind, op AddOp) error {
 }
 
 func (c children) attach(kind MenuItemKind, op AddOp) error {
-	release := c.borrowPlatform(kind)
+	release := c.borrow.borrowMut(kind)
 	if release == nil {
 		return ErrBusy
 	}
@@ -270,7 +315,7 @@ func (c children) attach(kind MenuItemKind, op AddOp) error {
 }
 
 func (c children) remove(id MenuId) error {
-	if c.borrow.busy {
+	if c.borrow.mut || c.borrow.readers > 0 {
 		return ErrBusy
 	}
 	var positions []int
@@ -288,7 +333,7 @@ func (c children) remove(id MenuId) error {
 }
 
 func (c children) removeAt(position int) (MenuItemKind, bool) {
-	release := c.borrowPlatform(nil)
+	release := c.borrow.borrowMut(nil)
 	if release == nil {
 		return nil, false
 	}

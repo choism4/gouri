@@ -33,6 +33,6 @@ var (
 	// ErrInvalidPosition is where upstream panics in Vec::insert, after the native insertion.
 	ErrInvalidPosition = errors.New("The position is past the end of this `Menu` or `Submenu`")
 	// ErrBusy is where upstream panics with a BorrowMutError: the platform code that adds or removes
-	// an item changes the same menu again.
-	ErrBusy = errors.New("This `Menu` or `Submenu` is being changed already")
+	// an item changes the same menu again, or something changes it inside of its WithPlatform.
+	ErrBusy = errors.New("This `Menu` or `Submenu` is being shown or changed already")
 )

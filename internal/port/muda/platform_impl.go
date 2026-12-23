@@ -13,9 +13,12 @@ import "slices"
 // owner thread only, the one that made them; the shared code calls DispatchOnMainThread from any
 // goroutine.
 type PlatformBackend interface {
-	NewMenu() PlatformMenu
+	// NewMenu and NewSubmenu return an error where upstream panics, which it does on macOS off the main
+	// thread. No error does not mean that every system call worked: on Windows upstream goes on with a
+	// menu that has no handle.
+	NewMenu() (PlatformMenu, error)
 	NewMenuItem(action MenuItemAction) PlatformMenuItem
-	NewSubmenu(action MenuItemAction) PlatformMenuItem
+	NewSubmenu(action MenuItemAction) (PlatformMenuItem, error)
 	// AppName returns the name of the running application. Only used on macOS, for About, Hide and Quit.
 	AppName() (string, bool)
 	// DispatchOnMainThread runs fn on the owner thread, now or later. A fn it cannot run any more
@@ -27,8 +30,8 @@ type PlatformBackend interface {
 //
 // The items passed in are borrowed for the call. What a backend keeps, it clones: MenuItemKind for
 // an item with its children, PlatformItemRef for the native item alone. An error from Attach means
-// that nothing was attached. While Attach or RemoveAt runs, another change of the same container
-// fails with ErrBusy.
+// that nothing was attached. While Attach or RemoveAt runs, another change of the same container and
+// its WithPlatform fail with ErrBusy; the item that is attached or removed can still be used.
 type PlatformContainer interface {
 	Attach(item MenuItemKind, op AddOp) error
 	RemoveAt(position int, item MenuItemKind)
@@ -56,7 +59,8 @@ type PlatformMenuItem interface {
 	SetAccelerator(text string, accelerator *MenuAccelerator) error
 	IsChecked() (bool, bool)
 	SetChecked(checked bool)
-	SetIcon(icon *IconType)
+	// SetIcon returns an error where upstream panics, for an icon the system cannot use.
+	SetIcon(icon *IconType) error
 	// Close is Drop.
 	Close()
 }
