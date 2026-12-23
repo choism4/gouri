@@ -1,0 +1,156 @@
+// Copyright 2019-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from tauri 2.12.7, src/manager/mod.rs.
+
+package tauri
+
+import (
+	"runtime"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/choism4/gouri/internal/port/tauri/event"
+	"github.com/choism4/gouri/internal/port/tauri/resources"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+)
+
+func TestStringReplaceWithCallback(t *testing.T) {
+	for _, c := range []struct{ src, pattern, want string }{
+		{"tauri is awesome, tauri is amazing", "tauri", "1 is awesome, 2 is amazing"},
+		{"한글", "", "1한2글3"}, {"aaaaa", "aa", "12a"}, {"abc", "x", "abc"},
+	} {
+		n := 0
+		if got := replaceWithCallback(c.src, c.pattern, func() string { n++; return strconv.Itoa(n) }); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
+	}
+}
+
+func TestCheckGetURL(t *testing.T) {
+	dev := "http://localhost:4000"
+	ctx := &Context{}
+	ctx.Config.Build.DevURL = &dev
+	m, err := newAppManager(ctx, NewBuilder(appFactory{}).owner.Load())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(https bool, want string) {
+		t.Helper()
+		got, e := m.AppURL(https)
+		if e != nil || got.String() != want {
+			t.Fatalf("got %v, %v, want %s", got, e, want)
+		}
+	}
+	if runtime.GOOS == "windows" || runtime.GOOS == "android" {
+		check(false, "http://tauri.localhost/")
+		check(true, "https://tauri.localhost/")
+	} else {
+		check(false, "tauri://localhost")
+		check(true, "tauri://localhost")
+	}
+	m.context.Config.Build.FrontendDist = &tauriutils.FrontendDist{Kind: tauriutils.FrontendDistURL, URL: "https://example.org/site"}
+	check(false, "https://example.org/site")
+	m.context.Dev = true
+	check(false, "http://localhost:4000/")
+}
+
+type eventSource interface {
+	Emitter
+	Listener
+}
+
+func setupEvents(t *testing.T, anyTarget bool) (*App, []eventSource, *[]string) {
+	t.Helper()
+	app, err := fakeBuilder(&mockLoop{}).Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Close)
+	cfg := tauriutils.DefaultWindowConfig()
+	cfg.Label = "main-webview-window"
+	ww, err := configuredMock(app, &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	win := &Window{managerRef: managerRef{app.app, resources.NewTable(), event.TargetOfWindow("main-window")}, detached: rt.DetachedWindow{Label: "main-window", Dispatcher: &appWindowDispatch{}}}
+	view := &Webview{managerRef: managerRef{app.app, resources.NewTable(), event.TargetOfWebview("main-webview")}, window: win, detached: rt.DetachedWebview{Label: "main-webview", Dispatcher: appViewDispatch{}}}
+	app.manager().publishWindow(win)
+	app.manager().publishWebview(view)
+	sources := []eventSource{app, win, view, ww}
+	var got []string
+	for i, src := range sources {
+		id := []string{"app", "window", "webview", "webview_window"}[i]
+		register := func(name string, listen func(string, func(event.Event)) (event.EventId, error)) {
+			_, err := listen("event", func(e event.Event) {
+				if e.Payload() != `"global-payload"` {
+					t.Errorf("unexpected payload %q", e.Payload())
+				}
+				got = append(got, name)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		register(id, src.Listen)
+		if anyTarget {
+			register(id+"_any", src.ListenAny)
+		}
+	}
+	return app, sources, &got
+}
+
+func TestManagerEmit(t *testing.T) {
+	_, sources, got := setupEvents(t, true)
+	want := []string{"app", "app_any", "window", "window_any", "webview", "webview_any", "webview_window", "webview_window_any"}
+	slices.Sort(want)
+	for _, src := range sources {
+		*got = nil
+		if e := src.Emit("event", "global-payload"); e != nil {
+			t.Fatal(e)
+		}
+		slices.Sort(*got)
+		if !slices.Equal(*got, want) {
+			t.Fatalf("%T got %v", src, *got)
+		}
+	}
+}
+
+func TestManagerEmitTo(t *testing.T) {
+	app, sources, got := setupEvents(t, false)
+	for i, src := range sources {
+		check := func(target event.EventTarget, id string) {
+			t.Helper()
+			*got = nil
+			if err := src.EmitTo(target, "event", "global-payload"); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(*got, []string{id}) {
+				t.Fatalf("%T to %v got %v", src, target, *got)
+			}
+		}
+		check(event.TargetOfApp(), "app")
+		check(event.TargetOfLabeled("main-window"), "window")
+		check(event.TargetOfLabeled("main-webview"), "webview")
+		check(event.TargetOfLabeled("main-webview-window"), "webview_window")
+		cfg := tauriutils.DefaultWindowConfig()
+		cfg.Label = "other" + strconv.Itoa(i)
+		other, e := configuredMock(app, &cfg)
+		if e != nil {
+			t.Fatal(e)
+		}
+		_, e = other.Listen("event", func(e event.Event) {
+			if e.Payload() != `"global-payload"` {
+				t.Error("wrong payload")
+			}
+			*got = append(*got, cfg.Label)
+		})
+		if e != nil {
+			t.Fatal(e)
+		}
+		check(event.TargetOfLabeled(cfg.Label), cfg.Label)
+	}
+}

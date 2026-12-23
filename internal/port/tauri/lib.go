@@ -297,3 +297,55 @@ func (r managerRef) AssetProtocolScope() protocol.AssetScope {
 	}
 	return nil
 }
+
+// runtimeOrDispatch mirrors the three variants used by ManagerBase. App
+// relinquishes its Runtime before running setup inside Run or RunReturn.
+type runtimeOrDispatch struct {
+	loop       rt.Runtime
+	handle     rt.RuntimeHandle
+	dispatcher rt.WindowDispatch
+}
+
+func managerRuntime(m Manager) runtimeOrDispatch {
+	switch v := m.(type) {
+	case *App:
+		if v.runtime != nil {
+			return runtimeOrDispatch{loop: v.runtime}
+		}
+	case *Window:
+		return runtimeOrDispatch{dispatcher: v.Dispatcher()}
+	case *WebviewWindow:
+		return runtimeOrDispatch{dispatcher: v.Window.Dispatcher()}
+	}
+	return runtimeOrDispatch{handle: m.AppHandle().RuntimeHandle()}
+}
+
+// A webview follows its current parent for mobile identifiers even though
+// its runtime is the application handle. App and AppHandle have no parent.
+func managerWindow(m Manager) *Window {
+	switch v := m.(type) {
+	case *Window:
+		return v
+	case *Webview:
+		return v.Window()
+	case *WebviewWindow:
+		return v.Window
+	default:
+		return nil
+	}
+}
+
+func managerActivityName(m Manager) (string, bool, error) {
+	if w := managerWindow(m); w != nil {
+		name, err := w.Dispatcher().ActivityName()
+		return name, true, err
+	}
+	return "", false, nil
+}
+func managerSceneIdentifier(m Manager) (string, bool, error) {
+	if w := managerWindow(m); w != nil {
+		name, err := w.Dispatcher().SceneIdentifier()
+		return name, true, err
+	}
+	return "", false, nil
+}

@@ -44,13 +44,26 @@ func mainScript(s string) rt.InitializationScript {
 	return rt.InitializationScript{Script: s, ForMainFrameOnly: true}
 }
 
-func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) error {
-	a := &p.WebviewAttributes
+func scriptOS() string {
 	osName := runtime.GOOS
 	if osName == "darwin" {
 		osName = "macos"
 	}
-	osValue := templateValue(osName)
+	return templateValue(osName)
+}
+
+func defaultInvokeScript(key string) string {
+	return script("ipc-protocol",
+		"__RAW_process_ipc_message_fn__", script("process-ipc-message-fn"),
+		"__TEMPLATE_os_name__", scriptOS(),
+		"__TEMPLATE_fetch_channel_data_command__", templateValue(ipc.FetchChannelDataCommand),
+		"__TEMPLATE_invoke_key__", templateValue(key),
+	)
+}
+
+func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) error {
+	a := &p.WebviewAttributes
+	osValue := scriptOS()
 	scheme := "http"
 	if a.UseHTTPSScheme {
 		scheme = "https"
@@ -67,16 +80,6 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 	if m.context.Config.App.Security.FreezePrototype {
 		freeze = script("freeze_prototype")
 	}
-	invoke := script("ipc-protocol",
-		"__RAW_process_ipc_message_fn__", script("process-ipc-message-fn"),
-		"__TEMPLATE_os_name__", osValue,
-		"__TEMPLATE_fetch_channel_data_command__", templateValue(ipc.FetchChannelDataCommand),
-		"__TEMPLATE_invoke_key__", templateValue(m.key),
-	)
-	if m.hooks.script != nil {
-		invoke = strings.ReplaceAll(*m.hooks.script, "__INVOKE_KEY__", serdejson.Quote(m.key))
-	}
-	invoke += m.hooks.appendScript
 	init := script("init",
 		"__RAW_freeze_prototype__", freeze,
 		"__RAW_pattern_script__", pattern,
@@ -84,7 +87,7 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 		"__RAW_core_script__", script("core", "__TEMPLATE_os_name__", osValue, "__TEMPLATE_protocol_scheme__", templateValue(scheme)),
 		"__RAW_event_initialization_script__", event.EventInitializationScript(m.listeners.FunctionName(), m.listeners.ListenersObjectName()),
 	)
-	out := []rt.InitializationScript{mainScript(marker), mainScript(invoke), mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
+	out := []rt.InitializationScript{mainScript(marker), mainScript(m.hooks.script), mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
 	out = append(out, m.plugins.scripts()...)
 	if origin != "" {
 		out = append(out, mainScript(script("isolation", "__TEMPLATE_isolation_src__", templateValue(origin), "__TEMPLATE_style__", templateValue("#__tauri_isolation__ { display: none !important }"))))

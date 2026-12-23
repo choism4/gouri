@@ -88,19 +88,19 @@ type applicationOptions struct {
 }
 
 type appHooks struct {
-	async        map[string]AsyncProtocol
-	appendScript string
-	menu         []func(*AppHandle, MenuEvent)
-	tray         []func(*AppHandle, TrayIconEvent)
-	page         func(*Webview, PageLoadPayload)
-	permission   func(*Webview, rt.PermissionKind) rt.PermissionResponse
-	terminated   func(*Webview)
-	windows      []func(*Window, WindowEvent)
-	views        []func(*Webview, WebviewEvent)
-	protocols    map[string]rt.UriSchemeProtocolHandler
-	invoke       InvokeHandler
-	interceptor  ipc.ChannelInterceptorFn
-	script       *string
+	async       map[string]AsyncProtocol
+	invokeKey   string
+	menu        []func(*AppHandle, MenuEvent)
+	tray        []func(*AppHandle, TrayIconEvent)
+	page        func(*Webview, PageLoadPayload)
+	permission  func(*Webview, rt.PermissionKind) rt.PermissionResponse
+	terminated  func(*Webview)
+	windows     []func(*Window, WindowEvent)
+	views       []func(*Webview, WebviewEvent)
+	protocols   map[string]rt.UriSchemeProtocolHandler
+	invoke      InvokeHandler
+	interceptor ipc.ChannelInterceptorFn
+	script      string
 }
 
 type Builder struct {
@@ -116,7 +116,17 @@ func own(o *applicationOptions) *Builder {
 }
 
 func NewBuilder(factory rt.RuntimeType) *Builder {
-	return own(&applicationOptions{defaultMenu: true, factory: factory, state: NewStateManager(), activate: true, filter: rt.DefaultDeviceEventFilter(), configured: buildConfiguredWindow, hooks: appHooks{protocols: map[string]rt.UriSchemeProtocolHandler{}}})
+	key := generateInvokeKey()
+	return own(&applicationOptions{
+		defaultMenu: true, factory: factory, state: NewStateManager(), activate: true,
+		filter: rt.DefaultDeviceEventFilter(), configured: buildConfiguredWindow,
+		setup: func(*App) error { return nil },
+		hooks: appHooks{
+			protocols: map[string]rt.UriSchemeProtocolHandler{},
+			invoke:    func(ipc.Invoke) bool { return false },
+			invokeKey: key, script: defaultInvokeScript(key),
+		},
+	})
 }
 
 func (b *Builder) take() (*applicationOptions, error) {
@@ -201,19 +211,11 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	if ctx == nil || o.factory == nil {
 		return nil, errors.New("tauri: missing context or runtime factory")
 	}
-	m := &AppManager{
-		context: ctx, factory: o.factory, state: o.state,
-		windows: map[string]*Window{}, webviews: map[string]*Webview{},
-		listeners: event.NewListeners(), channels: ipc.NewChannelDataIpcQueue(),
-		key: generateInvokeKey(), hooks: o.hooks, protocols: o.hooks.protocols,
-		invoke: o.hooks.invoke, interceptor: o.hooks.interceptor,
+	m, e := newAppManager(ctx, o)
+	if e != nil {
+		return nil, e
 	}
-	m.plugins.entries = o.plugins.entries
-	m.Menu.listeners = o.hooks.menu
-	m.Tray.listeners = o.hooks.tray
-	m.Menu.windows = make(map[string]func(*Window, MenuEvent))
-	m.Menu.stash = make(map[string]*Menu)
-	m.Tray.handlers = make(map[string]func(*TrayIcon, TrayIconEvent))
+	ctx = m.context
 	if mode := ctx.Config.Bundle.Windows.WebviewInstallMode; runtime.GOOS == "windows" && mode.Type == "fixedRuntime" {
 		if exe, e := os.Executable(); e == nil {
 			folder := mode.Path
@@ -590,11 +592,13 @@ func (a *App) Run(cb RunCallback) error {
 }
 
 func (b *Builder) InvokeSystem(script string) (*Builder, error) {
-	return b.with(func(o *applicationOptions) { o.hooks.script = &script; o.hooks.appendScript = "" })
+	return b.with(func(o *applicationOptions) {
+		o.hooks.script = strings.ReplaceAll(script, "__INVOKE_KEY__", `"`+o.hooks.invokeKey+`"`)
+	})
 }
 
 func (b *Builder) AppendInvokeInitializationScript(script string) (*Builder, error) {
-	return b.with(func(o *applicationOptions) { o.hooks.appendScript += script })
+	return b.with(func(o *applicationOptions) { o.hooks.script += script })
 }
 
 func (b *Builder) ChannelInterceptor(f ipc.ChannelInterceptorFn) (*Builder, error) {
@@ -625,16 +629,36 @@ func (b *Builder) Run(c *Context) error {
 	return a.Run(nil)
 }
 
-func (a *App) Handle() *AppHandle                   { return a.app }
-func (a *App) RunOnMainThread(f func()) error       { return a.app.RunOnMainThread(f) }
-func (a *App) PrimaryMonitor() (*rt.Monitor, error) { return a.runtime.PrimaryMonitor(), nil }
+func (a *App) Handle() *AppHandle                { return a.app }
+func (a *App) RunOnMainThread(f func()) error    { return a.app.RunOnMainThread(f) }
+func (h *AppHandle) DisplayHandle() (any, error) { return h.handle.DisplayHandle() }
+func (a *App) DisplayHandle() (any, error)       { return a.app.DisplayHandle() }
+func (a *App) PrimaryMonitor() (*rt.Monitor, error) {
+	if a.runtime == nil {
+		return a.app.PrimaryMonitor()
+	}
+	return a.runtime.PrimaryMonitor(), nil
+}
 func (a *App) MonitorFromPoint(x, y float64) (*rt.Monitor, error) {
+	if a.runtime == nil {
+		return a.app.MonitorFromPoint(x, y)
+	}
 	return a.runtime.MonitorFromPoint(x, y), nil
 }
 
-func (a *App) AvailableMonitors() ([]rt.Monitor, error)         { return a.runtime.AvailableMonitors(), nil }
-func (a *App) CursorPosition() (dpi.PhysicalPositionF64, error) { return a.runtime.CursorPosition() }
-func (h *AppHandle) PrimaryMonitor() (*rt.Monitor, error)       { return h.handle.PrimaryMonitor() }
+func (a *App) AvailableMonitors() ([]rt.Monitor, error) {
+	if a.runtime == nil {
+		return a.app.AvailableMonitors()
+	}
+	return a.runtime.AvailableMonitors(), nil
+}
+func (a *App) CursorPosition() (dpi.PhysicalPositionF64, error) {
+	if a.runtime == nil {
+		return a.app.CursorPosition()
+	}
+	return a.runtime.CursorPosition()
+}
+func (h *AppHandle) PrimaryMonitor() (*rt.Monitor, error) { return h.handle.PrimaryMonitor() }
 func (h *AppHandle) MonitorFromPoint(x, y float64) (*rt.Monitor, error) {
 	return h.handle.MonitorFromPoint(x, y)
 }
@@ -653,12 +677,44 @@ func (h *AppHandle) SetTheme(v *tauriutils.Theme)                { h.handle.SetT
 func (h *AppHandle) Show() error                                 { return h.handle.Show() }
 func (h *AppHandle) Hide() error                                 { return h.handle.Hide() }
 func (h *AppHandle) SetDeviceEventFilter(v rt.DeviceEventFilter) { h.handle.SetDeviceEventFilter(v) }
-func (a *App) SetActivationPolicy(v rt.ActivationPolicy)         { a.runtime.SetActivationPolicy(v) }
-func (a *App) SetDockVisibility(v bool)                          { a.runtime.SetDockVisibility(v) }
-func (a *App) SetTheme(v *tauriutils.Theme)                      { a.runtime.SetTheme(v) }
-func (a *App) Show()                                             { a.runtime.Show() }
-func (a *App) Hide()                                             { a.runtime.Hide() }
-func (a *App) SetDeviceEventFilter(v rt.DeviceEventFilter)       { a.runtime.SetDeviceEventFilter(v) }
+func (a *App) SetActivationPolicy(v rt.ActivationPolicy) {
+	if a.runtime == nil {
+		_ = a.app.SetActivationPolicy(v)
+		return
+	}
+	a.runtime.SetActivationPolicy(v)
+}
+func (a *App) SetDockVisibility(v bool) {
+	if a.runtime == nil {
+		_ = a.app.SetDockVisibility(v)
+		return
+	}
+	a.runtime.SetDockVisibility(v)
+}
+func (a *App) SetTheme(v *tauriutils.Theme) {
+	if a.runtime == nil {
+		a.app.SetTheme(v)
+		return
+	}
+	a.runtime.SetTheme(v)
+}
+func (a *App) Show() error {
+	r := managerRuntime(a)
+	if r.loop == nil {
+		return r.handle.Show()
+	}
+	r.loop.Show()
+	return nil
+}
+func (a *App) Hide() error {
+	r := managerRuntime(a)
+	if r.loop == nil {
+		return r.handle.Hide()
+	}
+	r.loop.Hide()
+	return nil
+}
+func (a *App) SetDeviceEventFilter(v rt.DeviceEventFilter) { a.runtime.SetDeviceEventFilter(v) }
 
 type AssetResolver struct{ m *AppManager }
 

@@ -202,7 +202,18 @@ func (m *AppManager) eventPlugin() (*Plugin, error) {
 // handwritten implementation of the trait, which need not use the builder.
 type PluginBuilder struct{ owner *atomic.Pointer[Plugin] }
 
-func NewPluginBuilder(name string) *PluginBuilder { return ownPlugin(&Plugin{Name: name}) }
+func NewPluginBuilder(name string) *PluginBuilder {
+	return ownPlugin(&Plugin{
+		Name:           name,
+		ExtendAPI:      func(ipc.Invoke) bool { return false },
+		OnNavigation:   func(*Webview, *url.URL) bool { return true },
+		OnPageLoad:     func(*Webview, PageLoadPayload) {},
+		WindowCreated:  func(*Window) {},
+		WebviewCreated: func(*Webview) {},
+		OnEvent:        func(*AppHandle, RunEvent) {},
+		protocols:      map[string]rt.UriSchemeProtocolHandler{},
+	})
+}
 func ownPlugin(p *Plugin) *PluginBuilder {
 	b := &PluginBuilder{new(atomic.Pointer[Plugin])}
 	b.owner.Store(p)

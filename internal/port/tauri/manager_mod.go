@@ -46,6 +46,34 @@ type AppManager struct {
 	interceptor ipc.ChannelInterceptorFn
 }
 
+// newAppManager is AppManager::with_handlers. Each instance has its own
+// registries and isolation key, including when generated context is reused.
+func newAppManager(ctx *Context, o *applicationOptions) (*AppManager, error) {
+	context := *ctx
+	ctx = &context
+	if ctx.Pattern.Kind == PatternIsolation {
+		key, err := GenerateIsolationKey()
+		if err != nil {
+			return nil, err
+		}
+		ctx.Pattern.Key = key
+	}
+	m := &AppManager{
+		context: ctx, factory: o.factory, state: o.state,
+		windows: map[string]*Window{}, webviews: map[string]*Webview{},
+		listeners: event.NewListeners(), channels: ipc.NewChannelDataIpcQueue(),
+		key: o.hooks.invokeKey, hooks: o.hooks, protocols: o.hooks.protocols,
+		invoke: o.hooks.invoke, interceptor: o.hooks.interceptor,
+	}
+	m.plugins.entries = o.plugins.entries
+	m.Menu.listeners = o.hooks.menu
+	m.Tray.listeners = o.hooks.tray
+	m.Menu.windows = make(map[string]func(*Window, MenuEvent))
+	m.Menu.stash = make(map[string]*Menu)
+	m.Tray.handlers = make(map[string]func(*TrayIcon, TrayIconEvent))
+	return m, nil
+}
+
 func (m *AppManager) GetWindow(label string) *Window {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -198,6 +226,27 @@ func (m *AppManager) GetAsset(path string, https bool) (protocol.TauriAsset, err
 	return protocol.TauriAsset{}, &Error{Kind: ErrKindAssetNotFound, Arg0: path}
 }
 
+func replaceWithCallback(original, pattern string, replacement func() string) string {
+	var b strings.Builder
+	if pattern == "" {
+		for _, r := range original {
+			b.WriteString(replacement())
+			b.WriteRune(r)
+		}
+		b.WriteString(replacement())
+		return b.String()
+	}
+	for {
+		before, after, ok := strings.Cut(original, pattern)
+		b.WriteString(before)
+		if !ok {
+			return b.String()
+		}
+		b.WriteString(replacement())
+		original = after
+	}
+}
+
 func (m *AppManager) setCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils.CspHash, https bool) ([]byte, *string) {
 	directives := csp.ToDirectiveMap()
 	for _, pair := range [][2]string{{"script-src", tauriutils.ScriptNonceToken}, {"style-src", tauriutils.StyleNonceToken}} {
@@ -205,21 +254,14 @@ func (m *AppManager) setCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils
 		if !m.context.Config.App.Security.DangerousDisableAssetCspModification.CanModify(d) {
 			continue
 		}
-		parts := bytes.Split(data, []byte(token))
 		var values []string
-		if len(parts) > 1 {
-			var b bytes.Buffer
-			b.Write(parts[0])
-			for _, part := range parts[1:] {
-				var raw [8]byte
-				rand.Read(raw[:])
-				n := strconv.FormatUint(binary.LittleEndian.Uint64(raw[:]), 10)
-				b.WriteString(n)
-				b.Write(part)
-				values = append(values, "'nonce-"+n+"'")
-			}
-			data = b.Bytes()
-		}
+		data = []byte(replaceWithCallback(string(data), token, func() string {
+			var raw [8]byte
+			rand.Read(raw[:])
+			n := strconv.FormatUint(binary.LittleEndian.Uint64(raw[:]), 10)
+			values = append(values, "'nonce-"+n+"'")
+			return n
+		}))
 		for _, h := range hashes {
 			if h.Directive() == d {
 				values = append(values, h.Hash())

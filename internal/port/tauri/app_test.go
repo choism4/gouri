@@ -547,3 +547,202 @@ func TestLocalNetworkURL(t *testing.T) {
 		}
 	}
 }
+
+type appProbeHandle struct {
+	rt.RuntimeHandle
+	calls []string
+}
+
+func (h *appProbeHandle) DisplayHandle() (any, error) { return h, nil }
+func (h *appProbeHandle) PrimaryMonitor() (*rt.Monitor, error) {
+	h.calls = append(h.calls, "monitor")
+	return nil, nil
+}
+func (h *appProbeHandle) Show() error                  { h.calls = append(h.calls, "show"); return nil }
+func (h *appProbeHandle) Hide() error                  { h.calls = append(h.calls, "hide"); return nil }
+func (h *appProbeHandle) SetDockVisibility(bool) error { h.calls = append(h.calls, "dock"); return nil }
+func (h *appProbeHandle) SetActivationPolicy(rt.ActivationPolicy) error {
+	h.calls = append(h.calls, "policy")
+	return nil
+}
+func (h *appProbeHandle) SetTheme(*tauriutils.Theme) { h.calls = append(h.calls, "theme") }
+
+func TestAppRuntimeDuringSetup(t *testing.T) {
+	loop := &mockLoop{}
+	b := fakeBuilder(loop)
+	handle := &appProbeHandle{}
+	b, err := b.Setup(func(a *App) error {
+		if managerRuntime(a).handle != handle {
+			t.Fatal("setup lost the handle")
+		}
+		if _, e := a.PrimaryMonitor(); e != nil {
+			return e
+		}
+		if e := a.Show(); e != nil {
+			return e
+		}
+		if e := a.Hide(); e != nil {
+			return e
+		}
+		a.SetDockVisibility(false)
+		var policy rt.ActivationPolicy
+		a.SetActivationPolicy(policy)
+		a.SetTheme(nil)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := b.Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.app.handle = handle
+	if managerRuntime(a).loop != loop || managerRuntime(a.app).handle != handle {
+		t.Fatal("runtime variants before run")
+	}
+	for _, m := range []Manager{a, a.app} {
+		if _, ok, e := managerActivityName(m); e != nil || ok {
+			t.Fatal("unexpected activity")
+		}
+		if _, ok, e := managerSceneIdentifier(m); e != nil || ok {
+			t.Fatal("unexpected scene")
+		}
+	}
+	for _, display := range []func() (any, error){a.DisplayHandle, a.app.DisplayHandle} {
+		if v, e := display(); e != nil || v != handle {
+			t.Fatal("display handle")
+		}
+	}
+	if _, err := a.RunReturn(nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(handle.calls, ",") != "monitor,show,hide,dock,policy,theme" {
+		t.Fatal(handle.calls)
+	}
+}
+
+func TestApplicationConstructors(t *testing.T) {
+	scripts := []string{"first"}
+	icon := []byte{1}
+	ctx := NewContext(tauriutils.Config{}, nil, nil, icon, tauriutils.PackageInfo{}, Pattern{Kind: PatternIsolation, Key: "placeholder"}, nil, scripts)
+	scripts[0] = "changed"
+	icon[0] = 2
+	if ctx.GlobalScripts[0] != "first" || ctx.AppIcon[0] != 1 || ctx.TrayIcon != nil || ctx.ConfigParent != nil {
+		t.Fatal("context defaults or alias")
+	}
+	var previous string
+	for range 2 {
+		b := fakeBuilder(&mockLoop{})
+		keyBeforeBuild := b.owner.Load().hooks.invokeKey
+		if len(keyBeforeBuild) != 20 || !strings.Contains(b.owner.Load().hooks.script, keyBeforeBuild) {
+			t.Fatal("invoke script missing builder key")
+		}
+		plugin := NewPluginBuilder("example").Build()
+		if plugin.ExtendAPI(ipc.Invoke{}) || !plugin.OnNavigation(nil, nil) {
+			t.Fatal("wrong plugin defaults")
+		}
+		plugin.OnPageLoad(nil, PageLoadPayload{})
+		plugin.WindowCreated(nil)
+		plugin.WebviewCreated(nil)
+		plugin.OnEvent(nil, RunEvent{})
+		if plugin.Name != "example" || plugin.InitializationScript != nil {
+			t.Fatal("plugin defaults")
+		}
+		b, err := b.Plugin(plugin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := b.Build(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.InvokeKey() != keyBeforeBuild || a.manager().RunInvokeHandler(ipc.Invoke{}) {
+			t.Fatal("builder defaults")
+		}
+		if !mobileOS && (!a.SupportsMultipleWindows() || !a.app.SupportsMultipleWindows()) {
+			t.Fatal("desktop window support")
+		}
+		key := a.manager().context.Pattern.Key
+		if len(key) != 36 || key[14] != '4' || key == previous || ctx.Pattern.Key != "placeholder" {
+			t.Fatal("isolation key was not generated per build")
+		}
+		previous = key
+		a.Close()
+	}
+}
+
+type mobileWindowProbe struct{ appWindowDispatch }
+
+func (*mobileWindowProbe) ActivityName() (string, error)    { return "activity", nil }
+func (*mobileWindowProbe) SceneIdentifier() (string, error) { return "scene", nil }
+
+type viewEventProbe struct {
+	appViewDispatch
+	callback func(rt.WebviewEvent)
+}
+
+func (p *viewEventProbe) OnWebviewEvent(f func(rt.WebviewEvent)) rt.WebviewEventID {
+	p.callback = f
+	return 0
+}
+
+func TestManagerUntilDestroyed(t *testing.T) {
+	b := fakeBuilder(&mockLoop{})
+	var trace []string
+	b, _ = b.OnWindowEvent(func(_ *Window, e WindowEvent) {
+		if _, ok := e.(rt.WindowEventCloseRequested); ok {
+			trace = append(trace, "close")
+		}
+	})
+	b, _ = b.OnWebviewEvent(func(*Webview, WebviewEvent) { trace = append(trace, "webview") })
+	a, err := b.Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	cfg := tauriutils.DefaultWindowConfig()
+	ww, err := configuredMock(a, &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := ww.Window
+	d := w.Dispatcher().(*appWindowDispatch)
+	next := &mobileWindowProbe{}
+	dst := &Window{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWindow("dst")}, detached: rt.DetachedWindow{Label: "dst", Dispatcher: next}}
+	a.manager().publishWindow(dst)
+	probe := &viewEventProbe{}
+	v := &Webview{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWebview("child")}, window: w, detached: rt.DetachedWebview{Label: "child", Dispatcher: probe}}
+	a.manager().publishWebview(v)
+	for range 2 {
+		tx, rx := rt.NewChannel[bool]()
+		e := rt.WindowEventCloseRequested{SignalTx: tx}
+		a.dispatch(rt.RunEventWindowEvent{Label: w.Label(), Event: e}, nil)
+		d.cb(e)
+		if _, veto := rx.TryRecv(); veto {
+			t.Fatal("unexpected veto")
+		}
+		rx.Close()
+	}
+	probe.callback(rt.WebviewEventDragDrop{Event: rt.DragDropEventLeave{}})
+	if strings.Join(trace, ",") != "close,close,webview" || a.GetWindow(w.Label()) != w || a.GetWebview("child") != v {
+		t.Fatal(trace)
+	}
+	// Model the successful move reported by the webview slice.
+	v.window = dst
+	a.dispatch(rt.RunEventWindowEvent{Label: w.Label(), Event: rt.WindowEventDestroyed{}}, nil)
+	if a.GetWindow(w.Label()) != nil || a.GetWebview(ww.Webview.Label()) != nil || a.GetWebview("child") != v {
+		t.Fatal("wrong views removed on destruction")
+	}
+	if managerRuntime(dst).dispatcher != next || managerRuntime(ww).dispatcher != d {
+		t.Fatal("window dispatcher")
+	}
+	for _, owner := range []Manager{dst, v} {
+		if name, ok, e := managerActivityName(owner); !ok || name != "activity" || e != nil {
+			t.Fatal("activity")
+		}
+		if id, ok, e := managerSceneIdentifier(owner); !ok || id != "scene" || e != nil {
+			t.Fatal("scene")
+		}
+	}
+}
