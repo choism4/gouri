@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/wry"
 )
@@ -215,6 +216,10 @@ func (s *gtkTestBuilder) ownWidget(p any) any { return p }
 func TestGTKBuilderCopy(t *testing.T) {
 	s := &gtkTestBuilder{fakeSystem: newFakeSystem(OSLinux)}
 	b := newWindowBuilder(s).TransientFor(uintptr(9))
+	b, err := b.Icon(tauriruntime.Icon{RGBA: make([]byte, 4), Width: 1, Height: 1})
+	if err != nil || s.held != 1 {
+		t.Fatalf("icon replacement lost parent: %v, held %d", err, s.held)
+	}
 	other := b.Clone()
 	b = b.TransientFor(uintptr(10))
 	if s.held != 2 {

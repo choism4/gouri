@@ -403,10 +403,11 @@ func (b WindowBuilderWrapper) TabbingIdentifier(identifier string) tauriruntime.
 
 func (b WindowBuilderWrapper) Icon(icon tauriruntime.Icon) (tauriruntime.WindowBuilder, error) {
 	i, err := taoIcon(b.system, icon)
-	b.Close()
 	if err != nil {
+		b.Close()
 		return nil, err
 	}
+	b.inner.Window.WindowIcon.Close()
 	b.inner.WindowBuilder = b.inner.WithWindowIcon(&i)
 	return b, nil
 }
