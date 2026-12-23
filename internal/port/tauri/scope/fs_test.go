@@ -5,9 +5,12 @@
 package scope
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/glob"
@@ -210,8 +213,14 @@ func TestHiddenFilesCaseInsensitiveDotDotAndSymlinks(t *testing.T) {
 		t.Fatal("expected case-insensitive match for hello.txt")
 	}
 	// Hidden files refused on Unix by default (require_literal_leading_dot == true).
-	if s.IsAllowed(dotFile) {
-		t.Fatal("expected .env to be refused by default on Unix")
+	if runtime.GOOS != "windows" {
+		if s.IsAllowed(dotFile) {
+			t.Fatal("expected .env to be refused by default on Unix")
+		}
+	} else {
+		if !s.IsAllowed(dotFile) {
+			t.Fatal("expected .env to be allowed by default on Windows")
+		}
 	}
 	// Symlink escaping to secret/ must be refused.
 	if s.IsAllowed(linkToSecret) {
@@ -260,5 +269,99 @@ func TestHiddenFilesCaseInsensitiveDotDotAndSymlinks(t *testing.T) {
 	pats := s.AllowedPatternStrings()
 	if !slices.IsSorted(pats) {
 		t.Fatalf("AllowedPatternStrings not sorted: %v", pats)
+	}
+}
+
+func TestIsForbiddenReturnsTrueOnResolveError(t *testing.T) {
+	s := newEmptyForOS(false)
+	if err := s.AllowDirectory("/allow", true); err != nil {
+		t.Fatal(err)
+	}
+	s.resolveFn = func(string, bool) (string, error) {
+		return "", errors.New("simulated readlink/canonicalize error")
+	}
+	if !s.IsForbidden("/allow/file.txt") {
+		t.Fatal("IsForbidden must return true when resolution fails")
+	}
+	if s.IsAllowed("/allow/file.txt") {
+		t.Fatal("IsAllowed must return false when resolution fails")
+	}
+}
+
+func TestPatternSnapshotsAreIndependent(t *testing.T) {
+	s := newEmptyForOS(false)
+	if err := s.AllowFile("/allow/ok.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ForbidFile("/allow/deny.txt"); err != nil {
+		t.Fatal(err)
+	}
+	other, err := glob.New("/unrelated/pattern")
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := s.AllowedPatterns()
+	if len(allowed) != 1 {
+		t.Fatalf("expected 1 allowed pattern, got %d", len(allowed))
+	}
+	*allowed[0] = *other
+	if !s.IsAllowed("/allow/ok.txt") {
+		t.Fatal("mutating AllowedPatterns() snapshot altered live scope decision")
+	}
+	forbidden := s.ForbiddenPatterns()
+	if len(forbidden) != 1 {
+		t.Fatalf("expected 1 forbidden pattern, got %d", len(forbidden))
+	}
+	*forbidden[0] = *other
+	if !s.IsForbidden("/allow/deny.txt") {
+		t.Fatal("mutating ForbiddenPatterns() snapshot altered live scope decision")
+	}
+}
+
+func TestListenerPanicResetsEmittingFlag(t *testing.T) {
+	s := newEmptyForOS(false)
+	id := s.Listen(func(Event) { panic("boom") })
+	func() {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected listener panic")
+			}
+		}()
+		_ = s.AllowFile("/first")
+	}()
+	s.Unlisten(id)
+	var seen []string
+	s.Listen(func(ev Event) { seen = append(seen, ev.Path) })
+	if err := s.AllowFile("/second"); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 1 || seen[0] != "/second" {
+		t.Fatalf("scope wedged after recovered listener panic: seen=%v", seen)
+	}
+}
+
+type prefixParser struct {
+	root string
+}
+
+func (p prefixParser) Parse(raw string) (string, error) {
+	if rest, ok := strings.CutPrefix(raw, "$APP/"); ok {
+		return filepath.Join(p.root, rest), nil
+	}
+	return "", errors.New("unknown base variable")
+}
+
+func TestNewWithPathParser(t *testing.T) {
+	s, err := New(prefixParser{root: "/appdir"}, staticConfig{
+		allow: []string{"$APP/ok.txt", "$BAD/skip.txt"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.IsAllowed("/appdir/ok.txt") {
+		t.Fatal("parsed $APP/ok.txt must be allowed")
+	}
+	if s.IsAllowed("$BAD/skip.txt") || s.IsAllowed("/skip.txt") {
+		t.Fatal("unparseable entry must be skipped")
 	}
 }

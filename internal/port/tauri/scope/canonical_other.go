@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-//go:build !darwin
+//go:build !darwin && !windows
 
 package scope
 
@@ -14,4 +14,20 @@ func canonicalizeUnixPath(path string) (string, error) {
 		return "", err
 	}
 	return filepath.Abs(real)
+}
+
+func canonicalizeWindowsPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", err
+	}
+	return ensureWindowsVerbatim(real), nil
+}
+
+func tryCanonicalizeIfExistsWindows(p string) (string, error) {
+	return p, nil
 }

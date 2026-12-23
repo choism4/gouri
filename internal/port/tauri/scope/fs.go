@@ -9,7 +9,6 @@ package scope
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -64,6 +63,7 @@ type pendingAction struct {
 }
 
 // Scope is a mutable filesystem access scope matching tauri::scope::fs::Scope.
+// Scope contains mutexes and must not be copied after first use; pass *Scope.
 type Scope struct {
 	allowedMu   sync.Mutex
 	allowed     map[string]*glob.Pattern
@@ -71,6 +71,7 @@ type Scope struct {
 	forbidden   map[string]*glob.Pattern
 	matchOpts   glob.MatchOptions
 	isWindows   bool
+	resolveFn   func(string, bool) (string, error) // test seam; nil uses tryResolveSymlinkAndCanonicalize
 
 	listenersMu sync.Mutex
 	listeners   map[ScopeEventID]func(Event)
@@ -83,7 +84,10 @@ type Scope struct {
 // New creates a new Scope from config using parser (matching Scope::new).
 // If parser returns an error for a configured path, that path is skipped,
 // matching `if let Ok(path) = manager.path().parse(path)`.
-// A nil parser passes paths through unchanged.
+// A nil parser treats config entries as already pre-parsed strings and passes
+// them through verbatim: it does NOT expand base directory variables (such as
+// $APPDATA) or strip ParentDir components as tauri::path::PathResolver::parse
+// (src/path/mod.rs:290) does.
 func New(parser PathParser, config FsScopeConfig) (*Scope, error) {
 	return newForOS(parser, config, runtime.GOOS == "windows")
 }
@@ -158,13 +162,16 @@ func (s *Scope) String() string {
 	return fmt.Sprintf("Scope{allowed_patterns: %v, forbidden_patterns: %v}", s.AllowedPatternStrings(), s.ForbiddenPatternStrings())
 }
 
-// AllowedPatterns returns a copy of the allowed patterns.
+// AllowedPatterns returns independent clones of the allowed patterns so
+// callers cannot mutate live scope state (matching Rust HashSet::clone).
 func (s *Scope) AllowedPatterns() []*glob.Pattern {
 	s.allowedMu.Lock()
 	defer s.allowedMu.Unlock()
 	out := make([]*glob.Pattern, 0, len(s.allowed))
 	for _, p := range s.allowed {
-		out = append(out, p)
+		if cloned, err := glob.New(p.AsStr()); err == nil {
+			out = append(out, cloned)
+		}
 	}
 	return out
 }
@@ -181,13 +188,16 @@ func (s *Scope) AllowedPatternStrings() []string {
 	return out
 }
 
-// ForbiddenPatterns returns a copy of the forbidden patterns.
+// ForbiddenPatterns returns independent clones of the forbidden patterns so
+// callers cannot mutate live scope state (matching Rust HashSet::clone).
 func (s *Scope) ForbiddenPatterns() []*glob.Pattern {
 	s.forbiddenMu.Lock()
 	defer s.forbiddenMu.Unlock()
 	out := make([]*glob.Pattern, 0, len(s.forbidden))
 	for _, p := range s.forbidden {
-		out = append(out, p)
+		if cloned, err := glob.New(p.AsStr()); err == nil {
+			out = append(out, cloned)
+		}
 	}
 	return out
 }
@@ -259,14 +269,18 @@ func (s *Scope) emit(ev Event) {
 		return
 	}
 
-	s.listenersMu.Lock()
-	for _, fn := range s.listeners {
-		if fn != nil {
-			fn(ev)
+	func() {
+		s.listenersMu.Lock()
+		defer func() {
+			s.emitting.Store(false)
+			s.listenersMu.Unlock()
+		}()
+		for _, fn := range s.listeners {
+			if fn != nil {
+				fn(ev)
+			}
 		}
-	}
-	s.emitting.Store(false)
-	s.listenersMu.Unlock()
+	}()
 
 	s.pendingMu.Lock()
 	pending := s.pending
@@ -353,11 +367,18 @@ func (s *Scope) ForbidFile(path string) error {
 	return nil
 }
 
+func (s *Scope) resolvePath(path string) (string, error) {
+	if s.resolveFn != nil {
+		return s.resolveFn(path, s.isWindows)
+	}
+	return tryResolveSymlinkAndCanonicalize(path, s.isWindows)
+}
+
 // IsAllowed reports whether path is allowed by this scope.
 // Returns false if path is explicitly forbidden, neither allowed nor forbidden,
 // or if symlink resolution/canonicalization fails.
 func (s *Scope) IsAllowed(path string) bool {
-	resolved, err := tryResolveSymlinkAndCanonicalize(path, s.isWindows)
+	resolved, err := s.resolvePath(path)
 	if err != nil {
 		return false
 	}
@@ -371,7 +392,7 @@ func (s *Scope) IsAllowed(path string) bool {
 // IsForbidden reports whether path is explicitly forbidden by this scope.
 // Returns true if symlink resolution/canonicalization fails (e.g., unreadable link).
 func (s *Scope) IsForbidden(path string) bool {
-	resolved, err := tryResolveSymlinkAndCanonicalize(path, s.isWindows)
+	resolved, err := s.resolvePath(path)
 	if err != nil {
 		return true
 	}
@@ -457,6 +478,9 @@ func tryResolveSymlinkAndCanonicalize(path string, isWindows bool) (string, erro
 		}
 		p = target
 	}
+	if isWindows {
+		return tryCanonicalizeIfExistsWindows(p)
+	}
 	// Rust path.exists() returns false on any metadata error (ENOENT, ELOOP, etc.).
 	if _, err := os.Stat(p); err != nil {
 		return p, nil
@@ -466,16 +490,7 @@ func tryResolveSymlinkAndCanonicalize(path string, isWindows bool) (string, erro
 
 func canonicalizePath(path string, isWindows bool) (string, error) {
 	if isWindows {
-		// On Windows, EvalSymlinks/Abs do not add \\?\ verbatim prefix; match Rust std::fs::canonicalize.
-		abs, err := filepath.Abs(path)
-		if err != nil {
-			return "", err
-		}
-		real, err := filepath.EvalSymlinks(abs)
-		if err != nil {
-			return "", err
-		}
-		return ensureWindowsVerbatim(real), nil
+		return canonicalizeWindowsPath(path)
 	}
 	// On Unix, require path to exist first, then resolve symlinks (and on-disk casing on Darwin) and make absolute.
 	if _, err := os.Lstat(path); err != nil {

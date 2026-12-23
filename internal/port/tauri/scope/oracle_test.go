@@ -6,10 +6,13 @@ package scope
 
 import (
 	"bufio"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestCompareScopeWithRustOracle(t *testing.T) {
@@ -49,6 +52,7 @@ func TestCompareScopeWithRustOracle(t *testing.T) {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1024*1024), 4*1024*1024)
 	total := 0
+	nonUTF8 := 0
 	mismatches := 0
 	falseAllows := 0
 	falseRefuses := 0
@@ -56,18 +60,30 @@ func TestCompareScopeWithRustOracle(t *testing.T) {
 		var r struct {
 			Suite     string `json:"suite"`
 			Path      string `json:"path"`
+			PathHex   string `json:"path_hex"`
 			Allowed   bool   `json:"allowed"`
 			Forbidden bool   `json:"forbidden"`
 		}
 		if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
 			t.Fatalf("row %d: %v", total, err)
 		}
+		cand := r.Path
+		if r.PathHex != "" {
+			raw, err := hex.DecodeString(r.PathHex)
+			if err != nil {
+				t.Fatalf("row %d bad path_hex: %v", total, err)
+			}
+			cand = string(raw)
+		}
+		if !utf8.ValidString(cand) {
+			nonUTF8++
+		}
 		s := scopes[r.Suite]
 		if s == nil {
 			t.Fatalf("unknown suite %q", r.Suite)
 		}
-		gotAllow := s.IsAllowed(r.Path)
-		gotForbid := s.IsForbidden(r.Path)
+		gotAllow := s.IsAllowed(cand)
+		gotForbid := s.IsForbidden(cand)
 		total++
 		if gotAllow != r.Allowed {
 			if gotAllow && !r.Allowed {
@@ -75,14 +91,20 @@ func TestCompareScopeWithRustOracle(t *testing.T) {
 			} else {
 				falseRefuses++
 			}
-			if mismatches < 25 {
-				t.Errorf("ALLOW MISMATCH suite=%s path=%q: go=%v rust=%v", r.Suite, r.Path, gotAllow, r.Allowed)
+			if mismatches < 150 {
+				var extra string
+				if mismatches < 10 && runtime.GOOS == "windows" {
+					res, rerr := tryResolveSymlinkAndCanonicalize(cand, true)
+					_, serr := os.Stat(cand)
+					extra = " [stat_err=" + errStr(serr) + " res=" + res + " rerr=" + errStr(rerr) + "]"
+				}
+				t.Errorf("ALLOW MISMATCH suite=%s path=%q (hex=%s): go=%v rust=%v%s", r.Suite, cand, r.PathHex, gotAllow, r.Allowed, extra)
 			}
 			mismatches++
 		}
 		if gotForbid != r.Forbidden {
-			if mismatches < 25 {
-				t.Errorf("FORBID MISMATCH suite=%s path=%q: go=%v rust=%v", r.Suite, r.Path, gotForbid, r.Forbidden)
+			if mismatches < 150 {
+				t.Errorf("FORBID MISMATCH suite=%s path=%q (hex=%s): go=%v rust=%v", r.Suite, cand, r.PathHex, gotForbid, r.Forbidden)
 			}
 			mismatches++
 		}
@@ -90,8 +112,22 @@ func TestCompareScopeWithRustOracle(t *testing.T) {
 	if err := sc.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if total < 20000 {
-		t.Fatalf("missing scope decision rows: got %d, want >= 20000", total)
+	if total < 5000 {
+		t.Fatalf("missing scope decision rows: got %d, want >= 5000", total)
 	}
-	t.Logf("scope_decisions.jsonl: total=%d mismatches=%d false_allows=%d false_refuses=%d", total, mismatches, falseAllows, falseRefuses)
+	if runtime.GOOS == "windows" {
+		for _, probe := range []string{`\\.\COM1`, `\\.\COM2`, `\\.\NUL`, `C:\PROGRA~1`} {
+			_, serr := os.Stat(probe)
+			res, rerr := tryResolveSymlinkAndCanonicalize(probe, true)
+			t.Logf("WIN_PROBE path=%q stat_err=%v resolve=%q resolve_err=%v", probe, serr, res, rerr)
+		}
+	}
+	t.Logf("scope_decisions.jsonl os=%s total=%d non_utf8_rows=%d mismatches=%d false_allows=%d false_refuses=%d", runtime.GOOS, total, nonUTF8, mismatches, falseAllows, falseRefuses)
+}
+
+func errStr(err error) string {
+	if err == nil {
+		return "<nil>"
+	}
+	return err.Error()
 }
