@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/wry"
 )
@@ -231,5 +232,122 @@ func TestQueueModel(t *testing.T) {
 				t.Fatal(f.globals, len(p.queue))
 			}
 		})
+	}
+}
+
+// The reference is a plain FIFO of Rust sends. The configuration gap
+// holds only A's commands, releasing them when its setup reaches the head.
+// No proxy, queue, wake or readiness state from MainPipe enters the oracle.
+func TestRustFIFO(t *testing.T) {
+	for seed := uint64(1); seed <= 64; seed++ {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			f, p := newFake(t)
+			defer p.Shutdown(f)
+			a := f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+			b := f.create(t, p, 102, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+			var got, want, held []int
+			a.platform.OnWebViewCreated = func(any) error { got = append(got, 0); return nil }
+			rng := rand.New(rand.NewPCG(seed, 7))
+			rotate := rng.IntN(4)
+			rebuild := rotate + 1 + rng.IntN(7-rotate)
+			for i := 0; i < 8; i++ {
+				if i == rotate {
+					must(t, p.Destroy(1, "", true))
+				}
+				if i == rebuild {
+					must(t, p.AndroidSetup(f, 201))
+					want = append(want, 0)
+					want = append(want, held...)
+				}
+				v := b
+				if rng.IntN(2) == 0 {
+					v = a
+				}
+				if v == a && i < rebuild {
+					held = append(held, i+1)
+				} else {
+					want = append(want, i+1)
+				}
+				must(t, v.Handle().(JniHandle).Exec(func(Context) { got = append(got, i+1) }))
+				if i >= rotate && rng.IntN(4) == 0 {
+					must(t, p.Recv())
+				}
+			}
+			must(t, p.Recv())
+			if !slices.Equal(got, want) {
+				t.Fatal(got, want)
+			}
+		})
+	}
+}
+
+func TestCloseIsTerminal(t *testing.T) {
+	f, p := newFake(t)
+	v := f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+	n := len(f.constructors)
+	for range 10000 {
+		must(t, v.Close())
+		must(t, p.Destroy(1, v.id, true))
+	}
+	if len(p.queue) != 2 {
+		t.Fatal("duplicate lifecycle messages", len(p.queue))
+	}
+	must(t, p.AndroidSetup(f, 201))
+	must(t, p.Recv())
+	if len(f.constructors) != n || len(f.globals) != 2 || !errors.Is(v.Reload(), ErrGone) {
+		t.Fatal(f.constructors, f.globals)
+	}
+	f.empty(t, p, 1)
+}
+
+func TestParkedCapacityAndAdmissionDeadline(t *testing.T) {
+	f, p := newFake(t)
+	defer p.Shutdown(f)
+	a := f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+	b := f.create(t, p, 102, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+	for range 4 {
+		must(t, a.Reload())
+	}
+	must(t, p.Destroy(1, a.id, true))
+	for range 4 {
+		must(t, a.Reload())
+	}
+	must(t, p.Recv())
+	f.ui = false
+	full := make(chan error, 1)
+	go func() { full <- a.Reload() }()
+	select {
+	case err := <-full:
+		if !errors.Is(err, ErrQueueFull) {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("blocked on parked capacity")
+	}
+	f.ui = true
+	for range 8 {
+		must(t, b.Reload())
+	}
+	p.timeout = 5 * time.Millisecond
+	f.ui = false
+	go func() { _, err := b.URL(); full <- err }()
+	select {
+	case err := <-full:
+		if !errors.As(err, new(wry.ReceiverTimeoutError)) {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("admission exceeded deadline")
+	}
+	f.ui = true
+	f.trace = nil
+	must(t, p.Recv())
+	if len(f.trace) != 8 {
+		t.Fatal("healthy view blocked", f.trace)
+	}
+	must(t, p.AndroidSetup(f, 201))
+	must(t, p.Recv())
+	if !slices.Equal(f.trace[len(f.trace)-8:], []string{"reload", "reload", "reload", "reload", "reload", "reload", "reload", "reload"}) {
+		t.Fatal(f.trace)
 	}
 }

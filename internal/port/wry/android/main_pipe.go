@@ -64,7 +64,7 @@ type binding struct {
 }
 
 type proxy struct {
-	rotating                   bool
+	rotating, rebuilding       bool
 	pending                    *InnerWebView
 	installed                  string
 	retiring                   bool
@@ -83,7 +83,7 @@ type MainPipe struct {
 	devtools    bool
 	queue       []message
 	normal      int
-	space       *sync.Cond
+	space       chan struct{}
 	awake       bool
 	drains      int
 	generation  uint64
@@ -99,12 +99,12 @@ type MainPipe struct {
 
 func NewMainPipe(host Host, pkg string, devtools bool) *MainPipe {
 	p := &MainPipe{host: host, packageName: strings.ReplaceAll(pkg, ".", "/"), devtools: devtools, done: make(chan struct{}), proxies: make(map[ActivityID]*proxy), evals: make(map[int32]pendingEval), ids: wry.NewCounter(), evalIDs: wry.NewCounter(), timeout: 10 * time.Second}
-	p.space = sync.NewCond(&p.mu)
+	p.space = make(chan struct{})
 	return p
 }
 
 var ErrGone = errors.New("webview no longer exists")
-var ErrQueueFull = errors.New("UI thread cannot wait on its own full queue")
+var ErrQueueFull = errors.New("Android WebView queue is full")
 
 func (p *MainPipe) register(e Env, id ActivityID, a, m Ref) (*proxy, error) {
 	activity, err := e.Global(a)
@@ -128,11 +128,12 @@ func (p *MainPipe) register(e Env, id ActivityID, a, m Ref) (*proxy, error) {
 	if old != nil {
 		if !old.retiring {
 			next.webview, next.view, next.pending = old.webview, old.view, old.pending
-			// Rebuild before any commands parked during configuration change.
+			// Rebuild joins the FIFO. Only this view waits for it.
 			if next.view != nil || next.pending != nil {
 				var err error
-				if next.view != nil {
-					err = p.enqueueLocked(message{kind: create, id: id, owner: next, view: next.view}, true)
+				if next.view != nil && !next.view.closed {
+					next.rebuilding = true
+					err = p.enqueueLocked(message{kind: create, id: id, owner: next, view: next.view})
 				} else {
 					err = p.wakeLocked()
 				}
@@ -147,6 +148,7 @@ func (p *MainPipe) register(e Env, id ActivityID, a, m Ref) (*proxy, error) {
 		p.cancelLocked(old)
 	}
 	p.proxies[id] = next
+	p.parkLocked(id, next)
 	p.mu.Unlock()
 	if old != nil {
 		if old.retiring && old.webview != 0 {
@@ -229,56 +231,121 @@ func (p *MainPipe) wakeLocked() error {
 	}
 	return nil
 }
-func (p *MainPipe) enqueueLocked(m message, front bool) error {
+func (p *MainPipe) notifyLocked() {
+	close(p.space)
+	p.space = make(chan struct{})
+}
+func (p *MainPipe) enqueueLocked(m message) error {
 	if err := p.wakeLocked(); err != nil {
 		return err
 	}
-	if front {
-		p.queue = slices.Insert(p.queue, 0, m)
-	} else {
-		p.queue = append(p.queue, m)
-	}
-	if !m.lifecycle() {
+	p.queue = append(p.queue, m)
+	if !m.lifecycle() && !m.parked {
 		p.normal++
 	}
 	return nil
 }
-func (p *MainPipe) send(m message) error {
+
+// Once charged to a view, a parked command keeps its slot through dispatch.
+// It never consumes ordinary capacity during a second rapid rotation.
+func (p *MainPipe) parkLocked(id ActivityID, r *proxy) {
+	if !r.rotating && !r.rebuilding {
+		return
+	}
+	for i := range p.queue {
+		m := &p.queue[i]
+		if m.id == id && !m.lifecycle() && !m.parked && m.waits(r) {
+			m.parked = true
+			p.normal--
+		}
+	}
+	p.notifyLocked()
+}
+func (m message) waits(r *proxy) bool {
+	if r == nil || r.retiring || (!r.rotating && !r.rebuilding) || m.kind == destroy || m.kind == remove {
+		return false
+	}
+	if m.owner != nil {
+		return false
+	} // rebuild or work scoped to an exact receiver
+	if m.view == nil {
+		return m.kind == jni
+	}
+	return !m.view.closed && (m.view == r.view || m.view == r.pending)
+}
+
+func (p *MainPipe) send(m message) error { return p.admit(m, nil) }
+func (p *MainPipe) admit(m message, timeout <-chan time.Time) error {
 	ui := p.host.OnUI()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for !p.closed && !m.lifecycle() && p.normal == 8 {
+	for {
+		if p.closed {
+			return ErrGone
+		}
+		r := p.proxies[m.id]
+		if m.owner != nil && (r != m.owner || r.rotating || r.retiring) {
+			return ErrGone
+		}
+		if m.kind == remove {
+			if m.view.closed || r == nil || (r.view != m.view && r.pending != m.view) {
+				return nil
+			}
+			if err := p.enqueueLocked(m); err != nil {
+				return err
+			}
+			m.view.closed = true
+			p.notifyLocked()
+			return nil
+		}
+		if m.view != nil && (m.view.closed || r == nil || r.retiring || (r.view != m.view && r.pending != m.view) || (r.pending != nil && r.pending != m.view)) {
+			return ErrGone
+		}
+		if m.waits(r) {
+			count := 0
+			for _, queued := range p.queue {
+				if queued.parked && queued.id == m.id {
+					count++
+				}
+			}
+			if count >= 8 {
+				return ErrQueueFull
+			}
+			m.parked = true
+			return p.enqueueLocked(m)
+		}
+		if p.normal < 8 {
+			return p.enqueueLocked(m)
+		}
 		if ui {
 			return ErrQueueFull
 		}
-		p.space.Wait()
-	}
-	if m.owner != nil && (p.proxies[m.id] != m.owner || m.owner.rotating || m.owner.retiring) {
-		return ErrGone
-	}
-	if m.view != nil && m.kind != remove {
-		r := p.proxies[m.id]
-		if r == nil || r.retiring || (r.view != m.view && r.pending != m.view) || (r.pending != nil && r.pending != m.view) {
-			return ErrGone
+		space := p.space
+		p.mu.Unlock()
+		select {
+		case <-space:
+			p.mu.Lock()
+		case <-timeout:
+			p.mu.Lock()
+			return queryTimeout()
 		}
 	}
-	return p.enqueueLocked(m, false)
 }
 
-// A parked view cannot block other activities or lifecycle notifications.
-// Setup inserts the rebuild before the parked commands and wakes us again.
+// Take the first eligible command. A rebuild stays behind earlier work
+// for other activities, then unblocks its own view's original FIFO entries.
 func (p *MainPipe) take() (message, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for i, m := range p.queue {
 		r := p.proxies[m.id]
-		if r != nil && r.rotating && !r.retiring && m.kind != destroy && m.kind != remove && (m.view != nil || m.owner != nil || m.kind == jni) && (m.view == nil || m.view == r.view || m.view == r.pending) {
+		if m.waits(r) {
 			continue
 		}
 		p.queue = slices.Delete(p.queue, i, i+1)
-		if !m.lifecycle() {
+		if !m.lifecycle() && !m.parked {
 			p.normal--
-			p.space.Signal()
+			p.notifyLocked()
 		}
 		return m, true
 	}
@@ -322,6 +389,13 @@ func (p *MainPipe) handle(e Env, m message) (Value, error) {
 		p.mu.Unlock()
 		return Value{}, ErrGone
 	}
+	if m.kind == create && m.view.closed {
+		if r.view == m.view {
+			r.rebuilding = false
+		}
+		p.mu.Unlock()
+		return Value{}, ErrGone
+	}
 	if m.kind == remove && r != nil && r.pending == m.view && r.view != m.view {
 		r.pending = nil
 		p.mu.Unlock()
@@ -352,6 +426,9 @@ func (p *MainPipe) handle(e Env, m message) (Value, error) {
 		if m.kind == destroy {
 			e.DeleteGlobal(r.activity)
 			e.DeleteGlobal(r.manager)
+			if m.after != nil {
+				m.after()
+			}
 		}
 		return Value{}, nil
 	}
@@ -579,6 +656,7 @@ func (p *MainPipe) create(e Env, a Ref, r *proxy, v *InnerWebView) error {
 		return ErrGone
 	}
 	old := r.webview
+	r.rebuilding = false
 	r.webview = global
 	published = true
 	p.mu.Unlock()
@@ -646,6 +724,8 @@ const (
 )
 
 type message struct {
+	parked   bool
+	after    func()
 	kind     string
 	id       ActivityID
 	owner    *proxy

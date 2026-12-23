@@ -87,26 +87,9 @@ func WebDestroy(raw *C.JNIEnv, activity, id C.uintptr_t) C.int {
 	return protect(func() error {
 		e := webEnv{env{raw}}
 		return e.frame(func() error {
-			key, err := e.Call(w.Ref(activity), "getId", "()I")
-			if err != nil {
-				return err
-			}
-			changing, err := e.Call(w.Ref(activity), "isChangingConfigurations", "()Z")
-			if err != nil {
-				return err
-			}
-			if err = views.DestroyMatched(w.ActivityID(key.Int), e.stringValue(a.Ref(id)), changing.Int != 0, func(global w.Ref) bool { return C.sameReceiver(raw, C.uintptr_t(global), activity) != 0 }); err != nil {
-				if errors.Is(err, w.ErrGone) {
-					return nil
-				}
-				return err
-			}
-			if changing.Int == 0 {
-				return views.Dispatch(func(w.Context) {
-					logLine("A3", fmt.Sprintf("globals-%d", globals.Load()))
-				})
-			}
-			return nil
+			return destroyWebView(views, e, w.Ref(activity), e.stringValue(a.Ref(id)), func(global w.Ref) bool { return C.sameReceiver(raw, C.uintptr_t(global), activity) != 0 }, func() {
+				logLine("A3", fmt.Sprintf("globals-%d", globals.Load()))
+			})
 		})
 	})
 }

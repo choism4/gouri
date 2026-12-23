@@ -34,17 +34,27 @@ func (p *MainPipe) Destroy(id ActivityID, webID string, changing bool) error {
 // DestroyMatched checks the actual receiver before queuing removal. The
 // predicate must be JNI IsSameObject only, since it runs under the mutex.
 func (p *MainPipe) DestroyMatched(id ActivityID, webID string, changing bool, same func(Ref) bool) error {
+	return p.DestroyObserved(id, webID, changing, same, nil)
+}
+
+// DestroyObserved executes the diagnostic only after final release. There is
+// no second send that could fail the activity callback under saturation.
+func (p *MainPipe) DestroyObserved(id ActivityID, webID string, changing bool, same func(Ref) bool, after func()) error {
 	p.mu.Lock()
 	owner := p.proxies[id]
 	defer p.mu.Unlock()
 	if owner == nil || owner.retiring || (same != nil && !same(owner.activity)) || (same == nil && webID != "" && owner.installed != webID && (owner.view == nil || owner.view.id != webID)) {
 		return ErrGone
 	}
-	if err := p.enqueueLocked(message{kind: destroy, id: id, owner: owner, changing: changing}, false); err != nil {
+	if changing && owner.rotating {
+		return nil
+	}
+	if err := p.enqueueLocked(message{kind: destroy, id: id, owner: owner, changing: changing, after: after}); err != nil {
 		return err
 	}
 	owner.retiring = !changing
 	owner.rotating = changing
+	p.parkLocked(id, owner)
 	p.cancelLocked(owner)
 	return nil
 }
@@ -63,6 +73,7 @@ func (p *MainPipe) AndroidSetup(e Env, activity Ref) error {
 }
 
 type InnerWebView struct {
+	closed   bool // protected by pipe.mu
 	pipe     *MainPipe
 	activity ActivityID
 	id       string
@@ -135,7 +146,7 @@ func (p *MainPipe) New(w wry.HasWindowHandle, a *wry.WebViewAttributes, pl *wry.
 			return nil, errors.New("duplicate live webview ID")
 		}
 	}
-	if err = p.enqueueLocked(message{kind: create, id: activity, view: v}, false); err != nil {
+	if err = p.enqueueLocked(message{kind: create, id: activity, view: v}); err != nil {
 		p.mu.Unlock()
 		return nil, err
 	}
@@ -194,9 +205,12 @@ func (v *InnerWebView) Request(req wry.Request[[]byte], documentStart bool, inje
 	return wry.Response[[]byte]{}, false
 }
 func (v *InnerWebView) send(m message) error { m.id = v.activity; m.view = v; return v.pipe.send(m) }
+func queryTimeout() error                    { return wry.ReceiverTimeoutError{Err: errors.New("main pipe timeout")} }
 func (p *MainPipe) query(m message) (Value, error) {
 	m.reply = make(chan result, 1)
-	if err := p.send(m); err != nil {
+	timer := time.NewTimer(p.timeout)
+	defer timer.Stop()
+	if err := p.admit(m, timer.C); err != nil {
 		return Value{}, err
 	}
 	select {
@@ -204,8 +218,8 @@ func (p *MainPipe) query(m message) (Value, error) {
 		return r.value, r.err
 	case <-p.done:
 		return Value{}, ErrGone
-	case <-time.After(p.timeout):
-		return Value{}, wry.ReceiverTimeoutError{Err: errors.New("main pipe timeout")}
+	case <-timer.C:
+		return Value{}, queryTimeout()
 	}
 }
 func (v *InnerWebView) query(kind, text string) (Value, error) {
@@ -329,7 +343,7 @@ func (p *MainPipe) Shutdown(e Env) {
 	}
 	p.queue = nil
 	p.normal = 0
-	p.space.Broadcast()
+	p.notifyLocked()
 	p.mu.Unlock()
 	for _, r := range live {
 		if r.webview != 0 {
