@@ -372,3 +372,112 @@ func TestBuildRefusesSecretLockPath(t *testing.T) {
 		t.Fatal("expected refusal before lock and options")
 	}
 }
+
+func TestBuildSigningEnvironment(t *testing.T) {
+	f := fakeBuild(t)
+	f.meta.BeforeBuildCommand = []string{"build"}
+	f.meta.RawConfigJSON = []byte(`{"bundle":{"android":{"minSdkVersion":27}}}`)
+	f.opts.Open = true
+	f.deps.SigningEnv = map[string]string{"ANDROID_KEY_ALIAS": "demo", "ANDROID_KEYSTORE_PATH": "app", "ANDROID_KEY_PASSWORD": "android"}
+	keep := map[string]string{"PATH": "/home/u/upload-tools/bin:/usr/bin", "NODE_OPTIONS": "--max-old-space-size=4096", "NPM_TOKEN": "fake-npm", "SENTRY_AUTH_TOKEN": "fake-sentry", "VITE_MAPS_API_KEY": "fake-maps", "USE_KEYSTORE": "1", "npm_config_password_store": "a"}
+	for k, v := range keep {
+		f.deps.Environ = append(f.deps.Environ, k+"="+v)
+	}
+	f.deps.Environ = append(f.deps.Environ, "KEY_ALIAS=upload", "ANDROID_KEYSTORE_PASSWORD=4096")
+	f.deps.OpenAndroidStudio = func(_ *ca.Config, e *ca.Env) error {
+		for k := range e.ExplicitEnv() {
+			if signingVariable(k) {
+				t.Fatalf("IDE received %s", k)
+			}
+		}
+		return nil
+	}
+	if err := f.run(); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range f.commands {
+		if i < 2 {
+			for k, v := range keep {
+				if c.Env[k] != v {
+					t.Errorf("lost %s", k)
+				}
+			}
+		}
+		for _, k := range []string{"KEY_ALIAS", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEYSTORE_PATH", "ANDROID_KEY_PASSWORD"} {
+			if _, ok := c.Env[k]; ok != (i >= 2) {
+				t.Fatalf("command %d signing scope %s", i, k)
+			}
+		}
+	}
+}
+func TestBuildLookupCredential(t *testing.T) {
+	f := fakeBuild(t)
+	old := f.deps.EnvOpts.LookupEnv
+	f.deps.EnvOpts.LookupEnv = func(k string) (string, bool) {
+		if k == "ANDROID_KEY_PASSWORD" {
+			return "fake-sensitive", true
+		}
+		return old(k)
+	}
+	version := "2.1.0-fake-sensitive"
+	f.meta.TauriConfig.Version = &version
+	err := f.run()
+	if err == nil || !strings.Contains(err.Error(), "ANDROID_KEY_PASSWORD") || !strings.Contains(err.Error(), "tauri.properties") || strings.Contains(err.Error(), "fake-sensitive") {
+		t.Fatal("missing safe diagnosis")
+	}
+	f.opts.Features = []string{"fake-sensitive"}
+	f.meta.TauriConfig.Version = nil
+	if err := f.run(); err == nil || len(f.commands) != 0 || len(f.options) != 0 {
+		t.Fatal("unsafe feature")
+	}
+}
+
+func TestSigningCredentialSources(t *testing.T) {
+	for _, key := range []string{"RELEASE_STORE_PASSWORD", "ANDROID_KEY_BASE64"} {
+		t.Run(key, func(t *testing.T) {
+			const marker = "fake-release-72319"
+			f := fakeBuild(t)
+			f.meta.BeforeBuildCommand = []string{"compile"}
+			if key == "ANDROID_KEY_BASE64" {
+				t.Setenv(key, marker)
+				f.deps.Environ = nil
+			} else {
+				f.deps.SigningEnv = map[string]string{key: marker}
+			}
+			f.tool = func(c util.Command) (util.CommandOutput, error) {
+				return util.CommandOutput{Stdout: []byte("tool output " + c.Env[key])}, nil
+			}
+			if err := f.run(); err != nil {
+				t.Fatal(err)
+			}
+			if len(f.commands) < 3 {
+				t.Fatal("missing hook, Go or Gradle")
+			}
+			for i, c := range f.commands {
+				v, ok := c.Env[key]
+				if !c.ReplaceEnv || (i < 2 && ok) || (i >= 2 && v != marker) {
+					t.Fatalf("unexpected signing scope for command %d", i)
+				}
+			}
+			logs := strings.Join(f.logs, "\n")
+			if strings.Contains(logs, marker) || !strings.Contains(logs, "tool output <redacted>") {
+				t.Fatal("credential was not redacted")
+			}
+			path := filepath.Join(f.project, "app", "tauri.properties")
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			version := "2.1.0-" + marker
+			f.meta.TauriConfig.Version = &version
+			err = f.run()
+			if err == nil || strings.Contains(err.Error(), marker) || !strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "tauri.properties") {
+				t.Fatal("missing safe refusal")
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || string(after) != string(before) {
+				t.Fatal("refusal modified properties")
+			}
+		})
+	}
+}

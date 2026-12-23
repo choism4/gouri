@@ -21,7 +21,6 @@ import (
 var (
 	accelTestUser32             = syscall.NewLazyDLL("user32.dll")
 	procAccelSendInput          = accelTestUser32.NewProc("SendInput")
-	procAccelSetForeground      = accelTestUser32.NewProc("SetForegroundWindow")
 	procAccelSetFocus           = accelTestUser32.NewProc("SetFocus")
 	procAccelGetForeground      = accelTestUser32.NewProc("GetForegroundWindow")
 	procAccelGetFocus           = accelTestUser32.NewProc("GetFocus")
@@ -66,27 +65,6 @@ func pressChord(t *testing.T, vks ...uint16) {
 	}
 }
 
-// bringToForeground makes hwnd the foreground window so injected keys reach its
-// thread. SetForegroundWindow is refused to a process that did not receive the
-// last input event; a synthetic Alt press lifts that lock (documented in the
-// SetForegroundWindow remarks).
-func bringToForeground(t *testing.T, hwnd uintptr) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		procAccelSetForeground.Call(hwnd)
-		if fg, _, _ := procAccelGetForeground.Call(); fg == hwnd {
-			return
-		}
-		// Only while another window is foreground: an Alt tap in our own window
-		// would enter menu-bar mode and swallow the chord under test.
-		pressChord(t, 0x12) // VK_MENU
-		time.Sleep(100 * time.Millisecond)
-	}
-	fg, _, _ := procAccelGetForeground.Call()
-	t.Fatalf("window %#x never became the foreground window (foreground is %#x)", hwnd, fg)
-}
-
 func setupAcceleratorMenu(t *testing.T, label string) (*winrt.Window, <-chan string) {
 	t.Helper()
 	_, win := startRuntimeWindowFull(t, label)
@@ -120,10 +98,9 @@ func expectFired(t *testing.T, fired <-chan string, want string) {
 
 func TestWindowsMenuAcceleratorFiresWithWindowFocus(t *testing.T) {
 	guitest.Require(t)
-	guitest.LockDesktop(t)
 	win, fired := setupAcceleratorMenu(t, "accel-native")
 	hwnd := win.HWND()
-	bringToForeground(t, hwnd)
+	guitest.Foreground(t, hwnd)
 	if err := winrt.RunOnWindowThread(hwnd, func() { procAccelSetFocus.Call(hwnd) }); err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +189,6 @@ func threadFocus(hwnd uintptr) uintptr {
 
 func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 	guitest.Require(t)
-	guitest.LockDesktop(t)
 	win, fired := setupAcceleratorMenu(t, "accel-webview")
 	hwnd := win.HWND()
 	child := findWebViewInputChild(t, hwnd)
@@ -223,7 +199,7 @@ func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 	// retry until our window is foreground with a WebView2 window focused.
 	focused := false
 	for attempt := 0; attempt < 5 && !focused; attempt++ {
-		bringToForeground(t, hwnd)
+		guitest.Foreground(t, hwnd)
 		clickClientCenter(t, hwnd)
 		deadline := time.Now().Add(2 * time.Second)
 		for time.Now().Before(deadline) {
@@ -235,9 +211,8 @@ func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
-		fg, _, _ := procAccelGetForeground.Call()
 		f := threadFocus(child)
-		t.Logf("attempt %d: foreground %#x (ours %#x), focus %#x (%s)", attempt+1, fg, hwnd, f, accelClassName(f))
+		t.Logf("attempt %d: foreground %s (ours %#x), focus %#x (%s)", attempt+1, guitest.ForegroundWindow(), hwnd, f, accelClassName(f))
 	}
 	if !focused {
 		t.Fatal("keyboard focus never reached the WebView2 content")

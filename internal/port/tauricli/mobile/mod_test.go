@@ -17,10 +17,10 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+	"github.com/choism4/gouri/internal/port/tauricli/mobile/internal/testchild"
 )
 
 func TestDetectsLocalhostDevURLs(t *testing.T) {
@@ -418,11 +418,7 @@ func TestEnsureInitAndGradlew(t *testing.T) {
 }
 
 func TestDevChildKillAndRealProcessCleanup(t *testing.T) {
-	prog, execErr := os.Executable()
-	if execErr != nil {
-		panic(execErr)
-	}
-	args := []string{"-test.run=^TestDevSleepingChild$"}
+	prog, args := testchild.Sleep()
 	h, err := StartOSProcess(prog, args, t.TempDir(), nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -606,12 +602,6 @@ func TestOptionsServerSecurityAndLifecycle(t *testing.T) {
 	}
 	if got, err := os.ReadFile(serverFile); err != nil || !strings.Contains(string(got), "other") {
 		t.Fatalf("Close removed replaced server file: got=%q err=%v", got, err)
-	}
-}
-
-func TestDevSleepingChild(t *testing.T) {
-	if len(os.Args) == 2 && os.Args[1] == "-test.run=^TestDevSleepingChild$" {
-		time.Sleep(30 * time.Second)
 	}
 }
 

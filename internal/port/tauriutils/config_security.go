@@ -99,9 +99,9 @@ func decodeCsp(v any) (Csp, error) {
 		return Csp{IsPolicy: true, Policy: s}, nil
 	}
 	if obj, ok := asRawObject(v); ok {
-		dm := make(map[string]CspDirectiveSources, len(obj.pairs))
+		dm := make(map[string]CspDirectiveSources, len(obj.Pairs))
 		okAll := true
-		for _, kv := range obj.pairs {
+		for _, kv := range obj.Pairs {
 			src, err := decodeCspDirectiveSources(kv.Val)
 			if err != nil {
 				okAll = false

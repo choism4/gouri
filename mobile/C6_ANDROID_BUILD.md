@@ -36,12 +36,18 @@ The ledger entries are in `port/ledger/tauri-cli/src/{mobile/android/build,build
 ## Signing boundary
 
 One policy per RunBuild snapshots nonempty signing values from the process
-and supplied environment (keys recognized by IsSigningSecretKey), and from
-SigningEnv except ignored Go cross variables. It keeps overridden values too.
+and supplied environments including EnvOpts.LookupEnv and SigningEnv.
+IsSigningSecretKey enumerates password and key material names. The policy
+keeps overridden credentials too. Aliases and keystore paths are signing
+metadata only. Hooks and Go receive independent tokens such as NPM_TOKEN,
+SENTRY_AUTH_TOKEN and VITE_MAPS_API_KEY and retain PATH even on a value match.
 Only Gradle receives signing variables. Commands replace the parent environment
 so GOOS, GOARCH, CGO_ENABLED, CGO_LDFLAGS and CC stay scoped to Go compilation.
-The policy checks tool arguments and IDE options before delivery and checks
-properties, configuration, Gradle edits and copied assets before each write.
+The policy checks caller arguments and IDE options before delivery, then
+checks the version, configuration values, suffix and copied asset bytes
+before writing. It excludes generated command paths, template text, JSON
+field names and preexisting Gradle text so a password like android does
+not reject the Android build itself. Refusals identify the variable and sink.
 Refusing a later file does not roll back earlier safe writes.
 
 Diagnostics and returned errors are filtered. Hook and compiler stdout and
