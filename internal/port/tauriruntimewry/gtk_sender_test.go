@@ -23,9 +23,16 @@ type gtkSenderFake struct {
 	url        string
 }
 
-func (s *gtkSenderFake) committedGTK(*http.Extensions) (string, func() bool) {
-	gen := s.generation.Load()
-	return s.url, func() bool { return gen == s.generation.Load() && gen != 0 }
+// gtkTestPage stands for webkitgtk.CommittedPage, for a test with several webviews.
+type gtkTestPage struct{ generation *atomic.Uint64 }
+
+func (s *gtkSenderFake) committedGTK(ext *http.Extensions) (string, func() bool) {
+	generation := &s.generation
+	if page, ok := http.GetExtension[gtkTestPage](ext); ok {
+		generation = page.generation
+	}
+	gen := generation.Load()
+	return s.url, func() bool { return gen == generation.Load() && gen != 0 }
 }
 
 func TestGTKSender(t *testing.T) {

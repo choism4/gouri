@@ -21,7 +21,8 @@ const fakePackage = "internal/port/tauriruntimewry"
 var harmless = []string{
 	"internal/guitest",
 	"internal/port/dpi", "internal/port/http", "internal/port/serdejson", "internal/port/tao", "internal/port/tauriruntime",
-	"internal/port/tauriruntime/runtimetest", "internal/port/tauriutils", "internal/port/url",
+	"internal/port/tauriruntime/runtimetest", "internal/port/tauriutils", "internal/port/tauriutils/acl", "internal/port/url",
+	"internal/port/tauri/ipc", // the messages, not the application in internal/port/tauri
 	"internal/port/wry",
 	// These two are below windowPackages. TestHarmlessBelowWindows checks that they are plain Go.
 	"internal/port/tao/platform_impl/android", "internal/port/wry/android",
@@ -335,6 +336,8 @@ func (holder) open() { helper() }
 		{"fake system", "", "", "", mark + `New(fakeSystem{}).CreateWindow()`, ""},
 		{"wry itself", `import "` + module + `internal/port/wry"`, "", "", mark + `New(fakeSystem{}).CreateWindow()`, ""},
 		{"Android's Go half", `import "` + module + `internal/port/wry/android"`, "", "", mark + `New(fakeSystem{}).CreateWindow()`, ""},
+		{"the messages of the application", `import "` + module + `internal/port/tauri/ipc"`, "", "", mark + `New(fakeSystem{}).CreateWindow()`, ""},
+		{"the application", `import "` + module + `internal/port/tauri"`, "", "", mark, "internal/port/tauri"},
 		{"below it", `import "` + module + `internal/port/wry/android/jni"`, "", "", mark, "wry/android/jni"},
 		{"no mark", "", "", "", `New(fakeSystem{}).CreateWindow()`, "without guitest.Require"},
 		{"NativeSystem", "", "", "", mark + `New(NativeSystem()).CreateWindow()`, "NativeSystem"},
