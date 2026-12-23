@@ -436,6 +436,43 @@ func TestWindowCommandsUseTheEventLoop(t *testing.T) {
 	}
 }
 
+// TestWindowPluginCloseAndNull: close asks and destroy does not, and the overlay icon is taken away with null.
+func TestWindowPluginCloseAndNull(t *testing.T) {
+	saveWindowGOOS(t, "windows")
+	_, win, disp, _, _ := newTestWindowEnv(t, "main")
+	for _, tc := range [][3]string{
+		{"close", `{}`, "Close"},
+		{"destroy", `{}`, "Destroy"},
+		{"primary_monitor", `{}`, "PrimaryMonitor"},
+		{"set_overlay_icon", `{"value":null}`, "SetOverlayIcon(nil)"},
+		{"set_overlay_icon", `{}`, "SetOverlayIcon(nil)"},
+		{"set_overlay_icon", `{"value":{"rgba":[1,2,3,4],"width":1,"height":1}}`, "SetOverlayIcon(1x1)"},
+	} {
+		disp.calls = nil
+		handled, ok, answer := invokeWindowCmd(t, win, tc[0], ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(tc[1])})
+		if !handled || !ok || answer != "null" || !slices.Equal(disp.calls, []string{tc[2]}) {
+			t.Errorf("%s %s: ok %t, answer %s, calls %v, want %s", tc[0], tc[1], ok, answer, disp.calls, tc[2])
+		}
+	}
+}
+
+// TestWindowArgsDuplicate: a field may have two names, but only one value.
+func TestWindowArgsDuplicate(t *testing.T) {
+	decode := structure("Test", false, shapeField{[]string{"first", "other"}, scalar[string], required})
+	pair := func(key string) serdejson.Pair { return serdejson.Pair{Key: key, Val: "v"} }
+	for _, tc := range []struct {
+		pairs []serdejson.Pair
+		want  string
+	}{
+		{[]serdejson.Pair{pair("other")}, "<nil>"},
+		{[]serdejson.Pair{pair("first"), pair("other")}, "duplicate field `first`"},
+	} {
+		if _, err := decode(&serdejson.Object{Pairs: tc.pairs}); fmt.Sprint(err) != tc.want {
+			t.Errorf("%v: %v, want %s", tc.pairs, err, tc.want)
+		}
+	}
+}
+
 // TestWindowCommandsAreComplete: each command of the permission table has a function, and no more.
 func TestWindowCommandsAreComplete(t *testing.T) {
 	want := []string{}
