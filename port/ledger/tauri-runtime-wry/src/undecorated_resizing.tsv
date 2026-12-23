@@ -16,8 +16,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 423	windows	fn	windows::set_drag_hwnd_rgn	bcfa992c9698	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
 455	windows	fn	windows::update_drag_hwnd_rgn_for_undecorated	afbd39512ac8	missing	read			Gouri tests the edge in the main window procedure, but the web view covers the client area and gets the mouse first.
 490	windows	fn	windows::is_maximized	a1f7a737b8b9	covered	read		pkg/runtime/windows/window_windows.go#Window.IsMaximized	
-502	windows	fn	windows::GET_X_LPARAM	89bc01e8cd9b	covered	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_NCHITTEST	
-509	windows	fn	windows::GET_Y_LPARAM	d7ed0243e9e2	covered	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_NCHITTEST	
+502	windows	fn	windows::GET_X_LPARAM	89bc01e8cd9b	covered	read		pkg/runtime/windows/event_loop_windows.go#gouriWindowProc@WM_NCHITTEST	
+509	windows	fn	windows::GET_Y_LPARAM	d7ed0243e9e2	covered	read		pkg/runtime/windows/event_loop_windows.go#gouriWindowProc@WM_NCHITTEST	
 557	windows	test	windows::tests::shadow_resize_hit_test_respects_the_window_region	b510cccf07ff	missing	read			Tests the resize child window, which does not exist.
 595	windows	test	windows::tests::shadowless_resize_hit_test_keeps_edges_and_client_area	36eac0a1f642	missing	read			Tests the resize child window, which does not exist.
 632	linux	method	gtk::HitTestResult::to_gtk_edge	ca18502ed43a	unreviewed				

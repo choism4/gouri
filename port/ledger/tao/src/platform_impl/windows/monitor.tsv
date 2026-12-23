@@ -25,6 +25,6 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 194	windows	method	MonitorHandle::hmonitor	5bfb7e9ce82f	not-applicable	read			Gouri returns a value snapshot of a monitor, not a handle.
 199	windows	method	MonitorHandle::size	2975a9a06ee2	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	A monitor that is gone has size 0x0 upstream; Gouri returns no monitor. The translated monitor.go is not what this reads yet.
 215	windows	method	MonitorHandle::position	c32e4fb01413	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
-226	windows	method	MonitorHandle::scale_factor	9f5230c98689	covered	read		pkg/runtime/windows/win32_windows.go#getMonitorDPI,pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
-230	windows	method	MonitorHandle::dpi	00f9954ec8bc	covered	read		pkg/runtime/windows/win32_windows.go#getMonitorDPI,pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	Same call. If it fails, tao assumes 96 DPI; Gouri uses the DPI of the system.
+226	windows	method	MonitorHandle::scale_factor	9f5230c98689	covered	read		internal/port/sys/win32/win32_windows.go#GetMonitorDPI,pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
+230	windows	method	MonitorHandle::dpi	00f9954ec8bc	covered	read		internal/port/sys/win32/win32_windows.go#GetMonitorDPI,pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	Same call. If it fails, tao assumes 96 DPI; Gouri uses the DPI of the system.
 235	windows	method	MonitorHandle::video_modes	63ddf0b81a00	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
