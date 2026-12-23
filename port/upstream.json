@@ -49,6 +49,7 @@
    "paths": [
      "src/build.rs",
      "src/helpers/plist.rs",
+     "src/icon.rs",
      "src/mobile/android/android_studio_script.rs",
      "src/mobile/android/build.rs",
      "src/mobile/android/dev.rs",

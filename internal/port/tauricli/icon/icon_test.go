@@ -191,8 +191,9 @@ func TestFullGenerationAndManifestAndCustomPNG(t *testing.T) {
 	// 3. Non-square rejected without --fit; accepted with --fit cover.
 	rectPath := filepath.Join(root, "rect.png")
 	savePNG(t, rectPath, solidRect(64, 32, color.NRGBA{255, 0, 0, 255}))
-	if err := Run(Options{Input: rectPath, Output: filepath.Join(root, "bad")}, "", nil); err == nil || !strings.Contains(err.Error(), "must be square") {
-		t.Fatalf("expected non-square error, got %v", err)
+	const wantNonSquareErr = "Source image must be square; pass `--fit cover` or `--fit contain` to convert a non-square source"
+	if err := Run(Options{Input: rectPath, Output: filepath.Join(root, "bad")}, "", nil); err == nil || err.Error() != wantNonSquareErr {
+		t.Fatalf("expected non-square error %q, got %v", wantNonSquareErr, err)
 	}
 	customOut := filepath.Join(root, "custom-icons")
 	if err := Run(Options{Input: rectPath, Output: customOut, Fit: FitCover, PNG: []uint32{16, 64}}, customOut, nil); err != nil {
@@ -206,5 +207,153 @@ func TestFullGenerationAndManifestAndCustomPNG(t *testing.T) {
 	// 4. Rejects size 0.
 	if err := Run(Options{Input: src, Output: customOut, PNG: []uint32{0}}, customOut, nil); err == nil {
 		t.Fatal("expected size 0 error")
+	}
+}
+
+func TestResizeLanczosPremulContentBoundsAndRoundMask(t *testing.T) {
+	// Lanczos3 support is 3.0 (kills support=2.0 mutation).
+	if lanczos3Kernel(2.5) == 0 {
+		t.Fatal("lanczos3Kernel(2.5) must be non-zero for support 3.0")
+	}
+	if lanczos3Kernel(3.0) != 0 {
+		t.Fatal("lanczos3Kernel(3.0) must be zero at support boundary")
+	}
+
+	// Premultiply + demultiply alpha on semi-transparent solid image:
+	// skipping premul or demul shifts RGB dramatically.
+	semi := solidRect(16, 16, color.NRGBA{200, 100, 50, 128})
+	resizedSemi := resizeImage(semi, 8, 8)
+	gotSemi := resizedSemi.NRGBAAt(4, 4)
+	if absDiff(gotSemi.R, 200) > 4 || absDiff(gotSemi.G, 100) > 4 || absDiff(gotSemi.B, 50) > 4 || gotSemi.A != 128 {
+		t.Fatalf("semi-transparent resize shifted color: got %+v, want near {200,100,50,128}", gotSemi)
+	}
+	// Edge between opaque red and transparent green: premul must prevent green bleed.
+	edge := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			if x < 8 {
+				edge.SetNRGBA(x, y, color.NRGBA{255, 0, 0, 255})
+			} else {
+				edge.SetNRGBA(x, y, color.NRGBA{0, 255, 0, 0})
+			}
+		}
+	}
+	resizedEdge := resizeImage(edge, 8, 8)
+	mid := resizedEdge.NRGBAAt(4, 4)
+	if mid.G > 10 {
+		t.Fatalf("transparent green bled into adjacent edge pixel without premultiplication: %+v", mid)
+	}
+
+	// contentBounds ignores fully transparent pixels.
+	canvas := image.NewNRGBA(image.Rect(0, 0, 20, 20))
+	for y := 4; y < 10; y++ {
+		for x := 6; x < 14; x++ {
+			canvas.SetNRGBA(x, y, color.NRGBA{255, 0, 0, 255})
+		}
+	}
+	bx, by, bw, bh, ok := contentBounds(canvas)
+	if !ok || bx != 6 || by != 4 || bw != 8 || bh != 6 {
+		t.Fatalf("contentBounds = (%d,%d,%d,%d,%v), want (6,4,8,6,true)", bx, by, bw, bh, ok)
+	}
+
+	// resizeAsset centers the cropped content horizontally and vertically.
+	asset := resizeAsset(canvas, 32, 50)
+	if asset.NRGBAAt(2, 16).A != 0 {
+		t.Fatalf("expected left margin transparent, got %+v", asset.NRGBAAt(2, 16))
+	}
+	if asset.NRGBAAt(16, 16).A != 255 {
+		t.Fatalf("expected centered pixel opaque, got %+v", asset.NRGBAAt(16, 16))
+	}
+
+	// applyRoundMask zeroes out corners outside radius.
+	masked := applyRoundMask(solidRect(64, 64, color.NRGBA{10, 20, 30, 255}), 64, 0, 16)
+	if masked.NRGBAAt(0, 0).A != 0 {
+		t.Fatalf("expected corner (0,0) masked out, got %+v", masked.NRGBAAt(0, 0))
+	}
+	if masked.NRGBAAt(32, 32).A != 255 {
+		t.Fatalf("expected center (32,32) opaque, got %+v", masked.NRGBAAt(32, 32))
+	}
+}
+
+func absDiff(a, b uint8) int {
+	d := int(a) - int(b)
+	if d < 0 {
+		return -d
+	}
+	return d
+}
+
+func TestICOBMPChannelsAndANDMask(t *testing.T) {
+	// Top half opaque red, bottom half transparent blue.
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			if y < 8 {
+				img.SetNRGBA(x, y, color.NRGBA{255, 0, 0, 255})
+			} else {
+				img.SetNRGBA(x, y, color.NRGBA{0, 0, 255, 0})
+			}
+		}
+	}
+	bmp := encodeICOBMP(img)
+	decoded := decodeICOBMP(t, "test16", bmp, 16, 16)
+	top := decoded.NRGBAAt(2, 2)
+	if top.R != 255 || top.G != 0 || top.B != 0 || top.A != 255 {
+		t.Fatalf("BMP top pixel = %+v, want {255,0,0,255}", top)
+	}
+	bot := decoded.NRGBAAt(2, 14)
+	if bot.A != 0 {
+		t.Fatalf("BMP bottom pixel alpha = %d, want 0", bot.A)
+	}
+	// Check 1-bpp AND mask (stored bottom-up after 40-byte header + 16*16*4 XOR data).
+	andOff := 40 + 16*16*4
+	// Bottom row (y=15, transparent) is the first AND mask row -> bits should be 1.
+	if bmp[andOff] != 0xff {
+		t.Fatalf("expected transparent bottom row AND mask 0xff, got 0x%02x", bmp[andOff])
+	}
+	// Top row (y=0, opaque) is the last AND mask row -> bits should be 0.
+	if bmp[andOff+15*4] != 0x00 {
+		t.Fatalf("expected opaque top row AND mask 0x00, got 0x%02x", bmp[andOff+15*4])
+	}
+}
+
+func TestICNSPackBitsRoundTripAndSVGSourceStub(t *testing.T) {
+	// Mix solid runs (triggers RLE) and varying gradient pixels (triggers literal runs).
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			if y < 8 {
+				img.SetNRGBA(x, y, color.NRGBA{200, 10, 50, 255})
+			} else {
+				img.SetNRGBA(x, y, color.NRGBA{uint8(x * 15), uint8(y * 13), uint8((x + y) * 7), uint8(x * 16)})
+			}
+		}
+	}
+	rgb, mask := encodeICNSRGBWithMask(img)
+	decoded := decodeICNSRGBMask(t, "icns16", 16, rgb, mask)
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			if got, want := decoded.NRGBAAt(x, y), img.NRGBAAt(x, y); got != want {
+				t.Fatalf("ICNS PackBits mismatch at (%d,%d): got %+v want %+v", x, y, got, want)
+			}
+		}
+	}
+	// Verify rgb/alpha % syntax in parseBGColor (kills parseAlpha % mutation).
+	c, err := parseBGColor("rgb(255 0 128 / 50%)")
+	if err != nil || androidColor(c) != "#80FF0080" {
+		t.Fatalf("parseBGColor percent alpha: got %+v (%v), want #80FF0080", c, err)
+	}
+	// Verify 4-digit hex #f808 -> #88FF8800.
+	c4, err := parseBGColor("#f808")
+	if err != nil || androidColor(c4) != "#88FF8800" {
+		t.Fatalf("parseBGColor #f808: got %+v (%v), want #88FF8800", c4, err)
+	}
+	// Verify SVGSource stub preserves Source shape and returns ErrSVGUnsupported.
+	var svgSrc Source = SVGSource{Path: "x.svg", Fit: FitContain}
+	if w, h := svgSrc.dimensions(); w != 0 || h != 0 {
+		t.Fatalf("SVGSource dims = %dx%d, want 0x0", w, h)
+	}
+	if _, err := svgSrc.resizeExact(64); !errors.Is(err, ErrSVGUnsupported) {
+		t.Fatalf("SVGSource.resizeExact err = %v, want ErrSVGUnsupported", err)
 	}
 }

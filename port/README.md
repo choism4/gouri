@@ -136,3 +136,8 @@ Found in review and left for later. None of them hides a row; each says what the
   with, which differ (see `create_window`). W1 needs that comparison.
 - The marker that keeps a fullscreen window's state through a frame refresh is a single bit, as upstream. One
   refresh inside another is not tested; that belongs to slice W2.
+- `tauri-cli 2.12.6 src/icon.rs`: SVG input (`read_source` SVG branch, `rasterize_svg`, `Source::Svg`
+  rendering, and the two SVG unit tests) is not translated yet because it needs a port of
+  `resvg`/`usvg`/`tiny-skia`/`fontdb`. Supplying a `.svg` file returns `ErrSVGUnsupported`. The PNG path
+  is implemented behind `gouri_port` with the `Source` interface kept in the upstream shape so SVG can be
+  added later without rework.
