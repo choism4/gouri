@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	kt "github.com/choism4/gouri/internal/port/keyboardtypes"
@@ -188,6 +189,109 @@ func TestCycles(t *testing.T) {
 	if err := outer.Append(inner); err != nil {
 		t.Error(err)
 	}
+}
+
+// nested runs steps, each from inside the native call that the one before it makes.
+func (b *fakeBackend) nested(steps ...func()) {
+	b.during = func(string) {
+		if len(steps) > 0 {
+			step := steps[0]
+			steps = steps[1:]
+			step()
+		}
+	}
+	first := steps[0]
+	steps = steps[1:]
+	first()
+	b.during = nil
+	equal(b.t.(*testing.T), "steps left", len(steps), 0)
+}
+
+// A backend may change the tree from inside Attach. The edge being made is in no list of children yet,
+// but it counts. The last owners go at the end of each test, so a cycle also leaves native items open.
+func TestCyclesFromInsideAttach(t *testing.T) {
+	run := func(name string, test func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu)) {
+		t.Run(name, func(t *testing.T) {
+			b := newFakeBackend(t)
+			s1, s2, s3 := NewSubmenu(b, "", true), NewSubmenu(b, "", true), NewSubmenu(b, "", true)
+			test(t, b, s1, s2, s3)
+			b.take()
+			s1.Close()
+			s2.Close()
+			s3.Close()
+			equal(t, "native items left", len(b.open), 0)
+		})
+	}
+	want := func(t *testing.T, what string, err, want error) {
+		t.Helper()
+		if !errors.Is(err, want) {
+			t.Errorf("%s = %v, want %v", what, err, want)
+		}
+	}
+
+	run("two", func(t *testing.T, b *fakeBackend, s1, s2, _ *Submenu) {
+		b.nested(
+			func() { want(t, "1 to 2", s1.Append(s2), nil) },
+			func() {
+				want(t, "2 to 1", s2.Append(s1), ErrWouldCreateCycle)
+				want(t, "2 to 1 at a wrong position", s2.Insert(s1, 7), ErrWouldCreateCycle)
+				// The refused change of the busy parent does not end the first one.
+				want(t, "1 to 2 again", s1.Append(s2), ErrBusy)
+				want(t, "2 to 1 after that", s2.Append(s1), ErrWouldCreateCycle)
+			})
+		b.expect("submenu1 attach submenu2 end")
+		want(t, "2 to 1 afterwards", s2.Append(s1), ErrWouldCreateCycle)
+		b.expect()
+	})
+	run("three", func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu) {
+		b.nested(
+			func() { want(t, "1 to 2", s1.Append(s2), nil) },
+			func() { want(t, "2 to 3", s2.Append(s3), nil) },
+			func() {
+				want(t, "3 to 1", s3.Append(s1), ErrWouldCreateCycle)
+				want(t, "3 to 2", s3.Append(s2), ErrWouldCreateCycle)
+			})
+		b.expect("submenu1 attach submenu2 end", "submenu2 attach submenu3 end")
+	})
+	run("three, the last edge made before", func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu) {
+		want(t, "2 to 3", s2.Append(s3), nil)
+		b.nested(
+			func() { want(t, "1 to 2", s1.Append(s2), nil) },
+			func() { want(t, "3 to 1", s3.Append(s1), ErrWouldCreateCycle) })
+		b.expect("submenu2 attach submenu3 end", "submenu1 attach submenu2 end")
+	})
+	run("three, the first edge made before", func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu) {
+		want(t, "1 to 2", s1.Append(s2), nil)
+		b.nested(
+			func() { want(t, "2 to 3", s2.Append(s3), nil) },
+			func() { want(t, "3 to 1", s3.Append(s1), ErrWouldCreateCycle) })
+		b.expect("submenu1 attach submenu2 end", "submenu2 attach submenu3 end")
+	})
+	run("no cycle", func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu) {
+		leaf, menu := newNormal(b, "leaf"), NewMenu(b)
+		defer leaf.Close()
+		defer menu.Close()
+		b.nested(
+			func() { want(t, "1 to 2", s1.Append(s2), nil) },
+			func() {
+				want(t, "leaf to the child", s2.Append(leaf), nil)
+				want(t, "leaf to an unrelated submenu", s3.Append(leaf), nil)
+				want(t, "the busy parent to an unrelated submenu", s3.Append(s1), nil)
+				want(t, "the busy parent to a menu", menu.Append(s1), nil)
+				want(t, "the child to a menu", menu.Append(s2), nil)
+			})
+		b.expect("submenu1 attach submenu2 end", "submenu2 attach item4 end", "submenu3 attach item4 end",
+			"submenu3 attach submenu1 end", "menu5 attach submenu1 end", "menu5 attach submenu2 end")
+		equal(t, "children", strings.Join([]string{ids(s1.Items()), ids(s2.Items()), ids(s3.Items())}, ", "), s2.ID().Value+", leaf, leaf "+s1.ID().Value)
+	})
+	run("failed attach", func(t *testing.T, b *fakeBackend, s1, s2, _ *Submenu) {
+		b.attachErr = errors.New("no")
+		b.nested(
+			func() { want(t, "1 to 2", s1.Append(s2), b.attachErr) },
+			func() { want(t, "2 to 1", s2.Append(s1), ErrWouldCreateCycle) })
+		b.attachErr = nil
+		want(t, "2 to 1 afterwards", s2.Append(s1), nil)
+	})
 }
 
 func TestMenuIdentifiersAndCasts(t *testing.T) {
@@ -753,6 +857,59 @@ func TestAcceleratorMatches(t *testing.T) {
 	equal(t, "key matches another key", k.Matches(kt.ModifiersAlt, kt.KeyCharacter{Value: "b"}), false)
 	equal(t, "equal", k.Equal(NewKeyAccelerator(kt.ModifiersAlt, kt.KeyCharacter{Value: "a"})), true)
 	equal(t, "not equal", k.Equal(NewKeyAccelerator(0, kt.KeyCharacter{Value: "a"})), false)
+}
+
+// Go lets a caller pass a pointer to a key, which Rust has no counterpart for. It is copied.
+func TestKeyAcceleratorOwnsItsKey(t *testing.T) {
+	b := newFakeBackend(t)
+	character, named := kt.KeyCharacter{Value: "A"}, kt.KeyNamed{Value: kt.NamedKeyEnter}
+	for name, test := range map[string]struct {
+		pointer, value, changed kt.Key
+		change                  func()
+	}{
+		"character": {&character, character, kt.KeyCharacter{Value: "B"}, func() { character.Value = "B" }},
+		"named":     {&named, named, kt.KeyNamed{Value: kt.NamedKeyTab}, func() { named.Value = kt.NamedKeyTab }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			const mods = kt.ModifiersControl
+			a, want := NewKeyAccelerator(mods, test.pointer), NewKeyAccelerator(mods, test.value)
+			item := NewMenuItemBuilder().KeyAccelerator(&a).Build(b)
+			defer item.Close()
+			kind := item.Kind()
+			defer kind.Close()
+			args := kind.PlatformAttachArgs()
+			defer args.Close()
+			equal(t, "matches the pointer", a.Matches(mods, test.pointer), true)
+			equal(t, "the value form matches the pointer", want.Matches(mods, test.pointer), true)
+
+			test.change()
+			for what, got := range map[string]KeyAccelerator{"accelerator": a, "projected shortcut": *args.Accelerator.Logical} {
+				equal(t, what+" id", got.ID(), want.ID())
+				equal(t, what+" key", got.Key(), test.value)
+				equal(t, what+" equals itself", got.Equal(got), true)
+				equal(t, what+" equals the value form", got.Equal(want) && want.Equal(got), true)
+				equal(t, what+" matches its key", got.Matches(mods, test.value), true)
+				equal(t, what+" matches the changed key", got.Matches(mods, test.pointer) || got.Matches(mods, test.changed), false)
+			}
+		})
+	}
+	equal(t, "id as in the crate", NewKeyAccelerator(kt.ModifiersControl, &kt.KeyCharacter{Value: "A"}).ID(), 1515560601)
+}
+
+// A nil pointer is no key, like a plain nil.
+func TestKeyAcceleratorWithoutKey(t *testing.T) {
+	none := NewKeyAccelerator(0, nil)
+	for name, key := range map[string]kt.Key{"nil": nil, "character": (*kt.KeyCharacter)(nil), "named": (*kt.KeyNamed)(nil)} {
+		t.Run(name, func(t *testing.T) {
+			a := NewKeyAccelerator(0, key)
+			equal(t, "key", a.Key(), nil)
+			equal(t, "id", a.ID(), none.ID())
+			equal(t, "equal", a.Equal(none) && none.Equal(a), true)
+			equal(t, "matches", a.Matches(0, key) && none.Matches(0, key), true)
+			enter := NewKeyAccelerator(0, kt.KeyNamed{Value: kt.NamedKeyEnter})
+			equal(t, "equals or matches a key", a.Equal(enter) || enter.Equal(a) || enter.Matches(0, key) || a.Matches(0, enter.Key()), false)
+		})
+	}
 }
 
 func TestIconFromRGBACopies(t *testing.T) {

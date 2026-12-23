@@ -49,7 +49,7 @@ func submenuChildren(i *item[SubmenuState], platform PlatformContainer) children
 		read:     func(fn func(*[]MenuItemKind)) { i.state.Read(func(s *SubmenuState) { fn(&s.Children) }) },
 		mut:      func(fn func(*[]MenuItemKind)) { i.state.Mut(func(s *SubmenuState) { fn(&s.Children) }) },
 		platform: platform,
-		busy:     &i.busy,
+		borrow:   &i.borrow,
 	}
 }
 
@@ -291,9 +291,17 @@ func (s *Submenu) isEqualTo(other *Submenu) bool {
 	return s.handle().sameValue(other.handle())
 }
 
+// contains also counts the child that s is just attaching. Upstream panics where that matters: Windows
+// has borrowed both native items by then.
 func (s *Submenu) contains(other *Submenu) bool {
 	found := false
-	for _, child := range s.Items() {
+	items := s.Items()
+	s.withChildren(func(c children) {
+		if c.borrow.pending != nil {
+			items = append(items, c.borrow.pending.Clone())
+		}
+	})
+	for _, child := range items {
 		if submenu, ok := AsSubmenu(child); ok && !found {
 			found = submenu.isEqualTo(other) || submenu.contains(other)
 		}

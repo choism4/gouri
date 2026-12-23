@@ -12,7 +12,8 @@ import "errors"
 var (
 	// ErrNotAChildOfThisMenu is Error::NotAChildOfThisMenu.
 	ErrNotAChildOfThisMenu = errors.New("This menu item is not a child of this `Menu` or `Submenu`")
-	// ErrWouldCreateCycle is Error::WouldCreateCycle.
+	// ErrWouldCreateCycle is Error::WouldCreateCycle. It is also where the platform code that is attaching
+	// a submenu tries to attach the parent to it, directly or further down.
 	ErrWouldCreateCycle = errors.New("Adding this submenu would create a cycle; a submenu cannot contain itself")
 	// ErrNotInitialized is Error::NotInitialized (Windows / GTK).
 	ErrNotInitialized = errors.New("This menu has not been initialized")

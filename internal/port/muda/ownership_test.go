@@ -480,11 +480,42 @@ func TestWeakState(t *testing.T) {
 		t.Error("no state while a snapshot is open")
 	}
 	snapshot.Close()
-	equal(t, "state of the last owner", state.PtrEq(state.Clone()), true)
+	clone := state.Clone()
+	equal(t, "state of the last owner", state.PtrEq(clone), true)
 	state.Close()
-	if _, ok = weak.Upgrade(); !ok {
-		t.Error("the clone above should own the state")
+	upgraded, ok := weak.Upgrade()
+	if !ok {
+		t.Error("the clone should own the state")
 	}
+	clone.Close()
+	upgraded.Read(func(s *CheckMenuItemState) { equal(t, "checked at the end", s.Checked, true) })
+	upgraded.Close()
+	if _, ok = weak.Upgrade(); ok {
+		t.Error("the state came back")
+	}
+}
+
+// A click action that stays behind must not keep the pixels of an icon or the About data.
+func TestDeadStateKeepsNothing(t *testing.T) {
+	b := newFakeBackend(t)
+	icon := b.icon()
+	about := NewAbout(b, TargetOSMacOS, 0, nil, &AboutMetadata{Icon: &icon, Authors: []string{"a"}})
+	check := NewCheckMenuItem(b, "c", true, false, nil)
+	icon.Close()
+	aboutState, checkState := native(about).action.Predef, native(check).action.CheckState
+	plain := NewStateCell([]int{1})
+	plainState := plain.Downgrade()
+
+	b.take()
+	about.Close()
+	check.Close()
+	plain.Close()
+	b.expect("icon1 close", "item2 close", "item3 close")
+	if got := aboutState.state.value.value; got.PredefinedItemType.About != nil || got.Text != "" {
+		t.Errorf("about state = %+v", got)
+	}
+	equal(t, "check state", checkState.state.value.value.Text, "")
+	equal(t, "plain state", len(plainState.state.value.value), 0)
 }
 
 func TestWeakStateIsGoneWithTheLastOwner(t *testing.T) {
@@ -602,6 +633,19 @@ func TestBuildersReleaseTheirIconOnce(t *testing.T) {
 			builder := NewSubmenuBuilder().Icon(icon)
 			builder.Clone().Close()
 			return builder
+		},
+		"submenu, clone": func(b *fakeBackend, icon Icon) interface{ Close() } {
+			builder := NewSubmenuBuilder().Icon(icon)
+			clone := builder.Clone()
+			icon.Close()
+			builder.Close()
+			b.expect() // the clone has an owner of its own
+			submenu, err := clone.Build(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.expect("submenu2 icon icon1")
+			return submenu
 		},
 		"about": func(b *fakeBackend, icon Icon) interface{ Close() } {
 			builder := NewAboutMetadataBuilder().Icon(&icon).Icon(nil).Icon(&icon)

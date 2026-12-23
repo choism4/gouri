@@ -97,8 +97,7 @@ type item[S any] struct {
 	state    StateCell[S]
 	platform PlatformItemRef
 	dispatch func(func())
-	// busy is the borrow of the native item while a child is added or removed. Owner thread only.
-	busy bool
+	borrow   platformBorrow
 }
 
 // newItem returns the first handle.

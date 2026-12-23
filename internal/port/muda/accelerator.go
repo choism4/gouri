@@ -131,8 +131,28 @@ type KeyAccelerator struct {
 	id   uint32
 }
 
-// NewKeyAccelerator creates a KeyAccelerator and computes its hash id.
+// ownedKey returns key as a value. A pointer to a key is a kt.Key too, but what it points to can change.
+// A nil pointer becomes nil, which is no key.
+func ownedKey(key kt.Key) kt.Key {
+	switch k := key.(type) {
+	case *kt.KeyCharacter:
+		if k == nil {
+			return nil
+		}
+		return *k
+	case *kt.KeyNamed:
+		if k == nil {
+			return nil
+		}
+		return *k
+	}
+	return key
+}
+
+// NewKeyAccelerator creates a KeyAccelerator and computes its hash id. It copies a key that is given as
+// a pointer.
 func NewKeyAccelerator(mods kt.Modifiers, key kt.Key) KeyAccelerator {
+	key = ownedKey(key)
 	keyDebug := "<nil>"
 	if key != nil {
 		if ch, ok := key.(kt.KeyCharacter); ok {
@@ -174,6 +194,7 @@ func (a KeyAccelerator) Matches(modifiers kt.Modifiers, key kt.Key) bool {
 	if a.mods != (modifiers & baseMods) {
 		return false
 	}
+	key = ownedKey(key)
 	if a.key == nil || key == nil {
 		return a.key == key
 	}

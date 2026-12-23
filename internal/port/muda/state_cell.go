@@ -23,7 +23,7 @@ type StateCell[T any] struct {
 	ref *owner[stateValue[T]]
 }
 
-// WeakStateCell refers to a state without keeping it alive. It needs no Close.
+// WeakStateCell refers to a state without keeping it or what it holds alive. It needs no Close.
 type WeakStateCell[T any] struct {
 	state *shared[stateValue[T]]
 }
@@ -33,13 +33,17 @@ func NewStateCell[T any](state T) StateCell[T] {
 	return newStateCell(state, nil)
 }
 
-// newStateCell is NewStateCell for a state that owns something, which drop closes.
+// newStateCell is NewStateCell for a state that owns something, which drop closes. The last owner also
+// empties the state, because a weak reference still points to it.
 func newStateCell[T any](state T, drop func(*T)) StateCell[T] {
-	var dropValue func(*stateValue[T])
-	if drop != nil {
-		dropValue = func(s *stateValue[T]) { drop(&s.value) }
-	}
-	return StateCell[T]{ref: newOwner(stateValue[T]{value: state}, dropValue)}
+	return StateCell[T]{ref: newOwner(stateValue[T]{value: state}, func(s *stateValue[T]) {
+		// No lock: nothing reads a state without owners.
+		last := s.value
+		s.value = *new(T)
+		if drop != nil {
+			drop(&last)
+		}
+	})}
 }
 
 // Clone returns another owner of the same state.

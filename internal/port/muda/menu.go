@@ -35,8 +35,7 @@ type menuValue struct {
 	state    StateCell[MenuState]
 	platform PlatformMenu
 	dispatch func(func())
-	// busy is the borrow of the native menu while a child is added or removed. Owner thread only.
-	busy bool
+	borrow   platformBorrow
 }
 
 func (v *menuValue) children() children {
@@ -44,7 +43,7 @@ func (v *menuValue) children() children {
 		read:     func(fn func(*[]MenuItemKind)) { v.state.Read(func(s *MenuState) { fn(&s.Children) }) },
 		mut:      func(fn func(*[]MenuItemKind)) { v.state.Mut(func(s *MenuState) { fn(&s.Children) }) },
 		platform: v.platform,
-		busy:     &v.busy,
+		borrow:   &v.borrow,
 	}
 }
 
@@ -212,17 +211,26 @@ func (m *Menu) SnapshotHandle() (handle MenuSnapshotHandle) {
 type children struct {
 	read, mut func(func(*[]MenuItemKind))
 	platform  PlatformContainer
-	busy      *bool
+	borrow    *platformBorrow
+}
+
+// platformBorrow is the borrow of the native side of a Menu or Submenu while a child is added or
+// removed. Owner thread only.
+type platformBorrow struct {
+	busy bool
+	// pending is the child that is being attached. It is in the list of children only afterwards, but the
+	// native call may already look for cycles.
+	pending MenuItemKind
 }
 
 // borrowPlatform is platform.borrow_mut(). It returns the end of the borrow, or nil where upstream
-// panics.
-func (c children) borrowPlatform() func() {
-	if *c.busy {
+// panics. pending is the child that is being attached, or nil.
+func (c children) borrowPlatform(pending MenuItemKind) func() {
+	if c.borrow.busy {
 		return nil
 	}
-	*c.busy = true
-	return func() { *c.busy = false }
+	*c.borrow = platformBorrow{busy: true, pending: pending}
+	return func() { *c.borrow = platformBorrow{} }
 }
 
 // add is the end of add_menu_item. It takes ownership of kind.
@@ -253,7 +261,7 @@ func (c children) add(kind MenuItemKind, op AddOp) error {
 }
 
 func (c children) attach(kind MenuItemKind, op AddOp) error {
-	release := c.borrowPlatform()
+	release := c.borrowPlatform(kind)
 	if release == nil {
 		return ErrBusy
 	}
@@ -262,7 +270,7 @@ func (c children) attach(kind MenuItemKind, op AddOp) error {
 }
 
 func (c children) remove(id MenuId) error {
-	if *c.busy {
+	if c.borrow.busy {
 		return ErrBusy
 	}
 	var positions []int
@@ -280,7 +288,7 @@ func (c children) remove(id MenuId) error {
 }
 
 func (c children) removeAt(position int) (MenuItemKind, bool) {
-	release := c.borrowPlatform()
+	release := c.borrowPlatform(nil)
 	if release == nil {
 		return nil, false
 	}

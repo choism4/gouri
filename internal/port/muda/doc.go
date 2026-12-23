@@ -19,9 +19,11 @@
 //     the item: a snapshot, a queued action or the parent menu may hold an owner too.
 //   - A function never takes over the handle it is given. It makes its own owner if it keeps something.
 //     A handle that a function returns belongs to the caller.
+//   - The exception is a builder: the items given to a SubmenuBuilder are borrowed until Build, as
+//     upstream. Keep them open until then. An icon given to a builder is owned by it as usual.
 //   - Closing twice does nothing. A closed handle can be used, but does nothing: getters return the zero
 //     value, Clone returns nil, and functions with an error return ErrClosed. It does not reach the
-//     native side.
+//     native side. Only the identifier stays readable: ID still returns it.
 //   - A handle closed by a call from its own backend stays alive until that call returns.
 //
 // # Threads
