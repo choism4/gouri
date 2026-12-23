@@ -2,7 +2,7 @@ import XCTest
 
 class Rotate: XCTestCase {
     func testBoth() {
-        for name in ["probe", "baseline"] {
+        for name in ["probe", "baseline", "scene"] {
             let app = XCUIApplication(bundleIdentifier: "org.example." + name)
             XCUIDevice.shared.orientation = .portrait
             app.launch()

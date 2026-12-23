@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-36	macos,windows,linux,android	trait-fn	trait EventLoopExtRunReturn::run_return	c417c1ef9be8	unreviewed				
-41	macos,windows,linux,android	impl	<EventLoop as EventLoopExtRunReturn>	1764885f2651	unreviewed				
-44	macos,windows,linux,android	method	<EventLoop as EventLoopExtRunReturn>::run_return	7dee0a3e9073	unreviewed				
+36	macos,windows,linux,android	trait-fn	trait EventLoopExtRunReturn::run_return	c417c1ef9be8	missing	read			No shared EventLoopExtRunReturn interface in internal/port/tao/platform/; concrete RunReturn exists on windows, android, and linux (PR 242) EventLoop (macOS pending).
+41	macos,windows,linux,android	impl	<EventLoop as EventLoopExtRunReturn>	1764885f2651	missing	read			No shared EventLoopExtRunReturn interface in internal/port/tao/platform/; concrete RunReturn exists on windows, android, and linux (PR 242) EventLoop (macOS pending).
+44	macos,windows,linux,android	method	<EventLoop as EventLoopExtRunReturn>::run_return	7dee0a3e9073	missing	read			No shared EventLoopExtRunReturn interface in internal/port/tao/platform/; concrete RunReturn exists on windows, android, and linux (PR 242) EventLoop (macOS pending).
