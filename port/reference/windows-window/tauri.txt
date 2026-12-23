@@ -237,10 +237,10 @@ skip-taskbar | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 r
 skip-taskbar | taskbar | taskbar button=0
 skip-taskbar | skip-taskbar off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
 skip-taskbar | taskbar | taskbar button=1
-skip-taskbar-created | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar-created | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
 skip-taskbar-created | taskbar | taskbar button=0
 skip-taskbar-created | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
-skip-taskbar-created | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar-created | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
 skip-taskbar-created | taskbar | taskbar button=0
 skip-taskbar-created | restart-explorer | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
 skip-taskbar-created | taskbar | taskbar button=0

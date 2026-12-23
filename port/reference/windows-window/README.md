@@ -39,8 +39,10 @@ cargo build --locked --manifest-path probe/Cargo.toml
 probe/target/debug/tauri-window-probe.exe scenarios.txt > tauri.txt
 ```
 
-Record twice and compare. The current file was recorded on GitHub's `windows-latest`, Windows Server
-2025 (10.0.26100), in [run 51247069631](https://github.com/choism4/gouri/actions/runs/51247069631); two
-passes gave the same output. The probe waits 500 ms after each step. It shows one Windows version, one
+Record twice and compare. Always run the whole file in one go: which window is in front when a
+scenario starts, and so whether Windows lets a new window take the foreground, depends on the scenario
+before it. The current file was recorded on GitHub's `windows-latest`, Windows Server 2025 (10.0.26100),
+in [run 51250519628](https://github.com/choism4/gouri/actions/runs/51250519628); two machines gave the
+same output. The probe waits 500 ms after each step. It shows one Windows version, one
 monitor and 100% scaling, and nobody at the keyboard. It says nothing about other versions, several
 monitors, other scale factors or the look of an animation.
