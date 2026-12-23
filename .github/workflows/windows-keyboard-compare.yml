@@ -2,6 +2,7 @@ name: Windows keyboard compare
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'port/reference/windows-keyboard/**'
       - 'internal/port/tao/platform_impl/windows/keyboard*.go'
@@ -24,6 +25,7 @@ concurrency:
 jobs:
   compare:
     name: Compare unmodified tao 0.37.3 Windows keyboard with Go
+    if: github.event.action != 'closed'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
