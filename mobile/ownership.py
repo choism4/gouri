@@ -37,6 +37,7 @@ def inventory():
                     or re.search(r"(^|/)(android|ios|mobile)([/._-]|$)", path)
                     or path.endswith((".swift", ".kt", ".rs")) and
                     re.search(rb'\b(android|ios|mobile|cargo_mobile2)\b', data)
+                    or path == "src/inject_initialization_scripts.rs"
                     or path.startswith(("src/ipc/", "src/event/"))):
                 yield pin + "/" + path
 
