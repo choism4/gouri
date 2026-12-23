@@ -319,6 +319,11 @@ the pinned source only.
 | macOS: a cookie set with an explicit `secure` or `httpOnly` of false gets the attribute, because `NSHTTPCookie` only looks whether there is a value | source, and `NSHTTPCookie` itself | `TestNativeCookies` |
 | macOS: printing changes the margins in the shared print settings of the application | source | `TestSmallMethods` |
 | macOS: moving a web view to another window keeps its frame and leaves the old container behind | source | `TestReparent` |
+| macOS: a link that asks for a download skips the navigation handler, and is cancelled when there is no download handler | source | `TestQuirkDownloadLinkSkipsTheNavigationHandler` |
+| macOS: the number for a download whose name is taken goes before the first dot, so `a.tar.gz` becomes `a (1).tar.gz` and `.profile` becomes ` (1).profile` | source | `TestDownloadPolicy` |
+| macOS: a finished download is reported without its path | source | `TestDownloadCompleted` |
+| macOS: the position of a drag is counted in the window and turned over with the height of the web view, so it is wrong for a child web view that does not start at the bottom left | source | `TestQuirkDragPositionOfAChild` |
+| macOS: the place of a window that a page opens ignores where the screen starts, so it is wrong on every screen but the primary one | source | `TestQuirkPopupIgnoresTheOriginOfTheScreen` |
 | Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
 | Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
 | Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
