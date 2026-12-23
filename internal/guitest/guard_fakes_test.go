@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 // fakePackage is the one package of windowPackages in which a test may be marked with
 // guitest.Headless. The runtime there gets its windows from a System, which is NativeSystem or a fake of
 // the tests. In exchange a marked test must not reach a real name: one that is declared in a real file.
+// The same goes for the packages whose tests import it, and names that they take from it.
 const fakePackage = "internal/port/tauriruntimewry"
 
 // harmless are the packages of this module that a file of fakePackage may import without being a real
@@ -63,6 +65,8 @@ type realNames struct {
 	methods map[string]string        // the same for methods of types that are not real themselves
 	uses    map[string][]ast.Node    // what is behind the other names
 	calls   map[string][]methodOfAny // the methods of the other types, by name
+
+	imported bool // the names are of a package that imports fakePackage, see importedNames
 }
 
 type methodOfAny struct {
@@ -71,7 +75,61 @@ type methodOfAny struct {
 }
 
 func newRealNames(sources []source, tests []*ast.File) *realNames {
-	r := &realNames{map[string]string{}, map[string]string{}, map[string][]ast.Node{}, map[string][]methodOfAny{}}
+	return collectNames(sources, tests, realFile)
+}
+
+// importedNames is newRealNames for a package whose tests import fakePackage. What is real there are
+// the names of fakePackage that lead to a real one, under the name of each import.
+func importedNames(fake, sources []source, tests []*ast.File) *realNames {
+	r := collectNames(sources, tests, func(string, *ast.File) string { return "" })
+	r.imported = true
+	names := newRealNames(fake, nil)
+	files := slices.Clone(tests)
+	for _, s := range sources {
+		files = append(files, s.file)
+	}
+	for _, file := range files {
+		as, ok := importedAs(file, fakePackage)
+		if !ok {
+			continue
+		}
+		for _, s := range fake {
+			for name, node := range declared(s.file) {
+				if why := names.reach(node); names.real[name] != "" || why != "" {
+					if why = names.real[name]; why == "" {
+						why = "leads to a real one"
+					}
+					if as == "." {
+						r.real[name] = why
+					} else {
+						r.real[as+"."+name] = why
+					}
+				}
+			}
+		}
+	}
+	return r
+}
+
+// importedAs is the name under which file imports the package dir of this module.
+func importedAs(file *ast.File, dir string) (name string, ok bool) {
+	for _, spec := range file.Imports {
+		if p, err := strconv.Unquote(spec.Path.Value); err == nil && p == "github.com/choism4/gouri/"+dir {
+			if spec.Name != nil {
+				return spec.Name.Name, true
+			}
+			return path.Base(dir), true
+		}
+	}
+	return "", false
+}
+
+func importsFake(files []*ast.File) bool {
+	return slices.ContainsFunc(files, func(f *ast.File) bool { _, ok := importedAs(f, fakePackage); return ok })
+}
+
+func collectNames(sources []source, tests []*ast.File, realFile func(string, *ast.File) string) *realNames {
+	r := &realNames{real: map[string]string{}, methods: map[string]string{}, uses: map[string][]ast.Node{}, calls: map[string][]methodOfAny{}}
 	files := slices.Clone(sources)
 	for _, file := range tests {
 		files = append(files, source{"", file})
@@ -179,6 +237,17 @@ func (r *realNames) follow(node ast.Node, seen map[ast.Node]bool) (found string)
 		}
 		switch n := n.(type) {
 		case *ast.SelectorExpr:
+			if r.imported {
+				if x, ok := n.X.(*ast.Ident); ok {
+					name(x.Name + "." + n.Sel.Name)
+				}
+				if found == "" {
+					name(n.Sel.Name) // an external test names the functions of its package like this
+				}
+				if found != "" {
+					return false
+				}
+			}
 			if why := r.methods[n.Sel.Name]; why != "" {
 				found = "the method " + n.Sel.Name + ", whose file " + why
 				return false
@@ -372,7 +441,7 @@ func (holder) open() { helper() }
 		}
 		test := parse("package p\n" + tc.imports + "\nfunc TestX(t *testing.T) {\n" + tc.body + "\n}\n" + tests)
 		got := ""
-		for _, v := range checkPackage(fakePackage, []*ast.File{test}, sources) {
+		for _, v := range checkPackage(fakePackage, []*ast.File{test}, map[string][]source{fakePackage: sources}) {
 			got += v.fn.Name.Name + " " + v.what + "\n"
 		}
 		if (got == "") != (tc.want == "") || !strings.Contains(got, tc.want) {
@@ -387,5 +456,69 @@ func (holder) open() { helper() }
 	}
 	if len(checkPackage(fakePackage, []*ast.File{test}, nil)) != 1 || len(checkPackage(fakePackage+"/below", []*ast.File{test}, nil)) != 1 {
 		t.Error("the mark is accepted without the files of the package, or below it")
+	}
+}
+
+// TestGuardChecksHeadlessWithImportedSystems shows the same for a package whose tests import fakePackage.
+func TestGuardChecksHeadlessWithImportedSystems(t *testing.T) {
+	const (
+		module = "github.com/choism4/gouri/"
+		wry    = `import wry "` + module + fakePackage + `"`
+		mark   = `guitest.Headless(t, "a fake system")` + "\n"
+		tests  = `
+type fakeSystem struct{}
+func helper() any { return wry.NativeSystem() }
+var shared = helper()
+type holder struct{}
+func (holder) open() { helper() }
+func unused() { helper() }
+`
+	)
+	parse := func(src string) *ast.File {
+		file, err := parser.ParseFile(token.NewFileSet(), "x.go", src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	fake := []source{
+		{"lib.go", parse("package tauriruntimewry\ntype System interface{}\nfunc New(System) {}\nfunc Default() { New(NativeSystem()) }")},
+		{"system_macos.go", parse("package tauriruntimewry\nfunc NativeSystem() System { return nil }")},
+	}
+	for _, tc := range []struct {
+		name, imports, own, body, want string
+	}{
+		{"fake system", wry, "", mark + `wry.New(fakeSystem{}).CreateWindow()`, ""},
+		{"with wry itself", wry + "\n" + `import "` + module + `internal/port/wry"`, "", mark, ""},
+		{"no mark", wry, "", `wry.New(fakeSystem{}).CreateWindow()`, "without guitest.Require"},
+		{"NativeSystem", wry, "", mark + `wry.New(wry.NativeSystem())`, "wry.NativeSystem"},
+		{"as a value", wry, "", mark + `f := wry.NativeSystem; wry.New(f())`, "wry.NativeSystem"},
+		{"through a helper", wry, "", mark + `wry.New(helper())`, "via helper"},
+		{"through a variable", wry, "", mark + `wry.New(shared)`, "via shared"},
+		{"through a method", wry, "", mark + `holder{}.open()`, "holder.open"},
+		{"through fakePackage", wry, "", mark + `wry.Default()`, "wry.Default"},
+		{"without a name", `import "` + module + fakePackage + `"`, "", mark + `tauriruntimewry.NativeSystem()`, "tauriruntimewry.NativeSystem"},
+		{"with a dot", `import . "` + module + fakePackage + `"`, "", mark + `NativeSystem()`, "NativeSystem"},
+		{"through the package itself", wry, "package p\n" + wry + "\nfunc Start() { wry.New(wry.NativeSystem()) }", mark + `p.Start()`, "via Start"},
+		{"unused in the package itself", wry, "package p\n" + wry + "\nfunc Start() { wry.New(wry.NativeSystem()) }", mark, ""},
+		{"input", wry, "", mark + `procSendInput.Call()`, "after guitest.Headless"},
+		{"another window package", wry + "\n" + `import "` + module + `internal/port/tao/platform_impl/macos"`, "", mark, "platform_impl/macos"},
+		{"below fakePackage", `import "` + module + fakePackage + `/below"`, "", mark, "below"},
+	} {
+		test := parse("package p\n" + tc.imports + "\nfunc TestX(t *testing.T) {\n" + tc.body + "\n}\n" + tests)
+		sources := map[string][]source{fakePackage: fake}
+		if tc.own != "" {
+			sources["p"] = []source{{"p.go", parse(tc.own)}}
+		}
+		got := ""
+		for _, v := range checkPackage("p", []*ast.File{test}, sources) {
+			got += v.fn.Name.Name + " " + v.what + "\n"
+		}
+		if (got == "") != (tc.want == "") || !strings.Contains(got, tc.want) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+		if tc.want == "" && len(checkPackage("p", []*ast.File{test}, nil)) != 1 {
+			t.Errorf("%s: the mark is accepted without the files of fakePackage", tc.name)
+		}
 	}
 }
