@@ -7,7 +7,7 @@ import sys
 import tarfile
 import urllib.request
 
-pins = "tao-0.37.3 wry-0.57.4 tauri-2.12.7 tauri-runtime-wry-2.12.5 tauri-cli-2.12.6 tauri-build-2.7.6 tauri-macros-2.7.6 cargo-mobile2-0.22.5".split()
+pins = "tao-0.37.3 wry-0.57.4 tauri-2.12.7 tauri-runtime-wry-2.12.5 tauri-cli-2.12.6 tauri-build-2.7.6 tauri-macros-2.7.6 cargo-mobile2-0.22.5 tao-macros-0.1.4 tauri-utils-2.10.4 tauri-plugin-2.8.0 tauri-runtime-2.12.4".split()
 here = Path(__file__).parent
 
 
@@ -33,7 +33,7 @@ def inventory():
         for path, data in files(pin):
             if not (path.startswith(("src/", "templates/", "mobile/")) or path == "build.rs"):
                 continue
-            if (pin.startswith("cargo-mobile2") or path.startswith(("mobile/", "src/wkwebview/"))
+            if (pin.startswith(("cargo-mobile2", "tao-macros")) or path.startswith(("mobile/", "src/wkwebview/"))
                     or re.search(r"(^|/)(android|ios|mobile)([/._-]|$)", path)
                     or path.endswith((".swift", ".kt", ".rs")) and
                     re.search(rb'\b(android|ios|mobile|cargo_mobile2)\b', data)

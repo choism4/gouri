@@ -33,6 +33,12 @@ platform functions to the specified adapter PRs. Test assets and desktop-only br
 inside these trees require a recorded disposition, not a second translation. This check
 is independent of the architecture ledger. D3 and D4 denote desktop slices 3 and 4.
 
+The inventory includes tao-macros 0.1.4 (A1 JNI symbol generation), tauri-utils
+2.10.4 (C1 platform/config, manifest and Swift build helpers, R2 ACL schema)
+and tauri-runtime 2.12.4 (R1 runtime, window and webview contracts) from
+Tauri 2.12.7 Cargo.lock. C8 owns tauri-plugin 2.8.0 native build hooks from
+the pinned plugins workspace Cargo.lock.
+
 ## Dependency order
 
 Each row is a PR. Satisfied rows can run concurrently. Paths are relative to crate src
@@ -77,15 +83,15 @@ modules including embedded resources. Test configuration against CLI fixtures. M
 follow M1 independently for src/android and src/apple respectively. Test device selection,
 ABI and SDK mapping and generated build commands. Retire Rust-only tool checks explicitly.
 
-1. C1 can start independently. It owns tauri-macros 2.7.6 src/mobile.rs 75–90 (android_binding! and start_app), tauri-build 2.7.6 src/mobile.rs (manifest hooks) and translates mod.rs and init.rs into target discovery, project metadata and deterministic template rendering. Test repeated generation without overwriting app edits.
-2. C2 after C1 and M2 implements **gouri android init** from android/{mod,project,check_java_gradle_versions}.rs. Render templates/mobile/android, keep resources, manifest and MainActivity, replace RustPlugin.kt and BuildTask.kt with Go ABI build hooks. Set 16 KiB ELF alignment for both supported ABIs. Verify SDK, NDK, Gradle and JDK compatibility.
+1. C1 after M1 uses cargo-mobile2 config, environment, options, OS and reserved name helpers. It owns tauri-macros 2.7.6 src/mobile.rs 75–90 (android_binding! and start_app), tauri-build 2.7.6 src/mobile.rs (manifest hooks) and translates mod.rs and init.rs into target discovery, project metadata and deterministic template rendering. Test repeated generation without overwriting app edits.
+2. C2 after C1, M2 and K2 implements **gouri android init** from android/{mod,project,check_java_gradle_versions}.rs. Render templates/mobile/android, keep resources, manifest and MainActivity, replace RustPlugin.kt and BuildTask.kt with Go ABI build hooks. Set 16 KiB ELF alignment for both supported ABIs. Verify SDK, NDK, Gradle and JDK compatibility.
 3. C3 after C1 and M3 implements **gouri ios init** from ios/{mod,project}.rs. Render templates/mobile/ios including XcodeGen, Podfile, plist, storyboard, entitlements and bindings. Replace the Rust build phase. Check Xcode and SDK selection.
 4. C4 after C2 and A4 implements **gouri android dev** from android/{dev,run,android_studio_script}.rs. Device selection, adb reverse, reload, logs and per-ABI rebuilds must survive reconnection.
 5. C5 after C3 and I5 implements **gouri ios dev** from ios/{dev,run,xcode_script}.rs. Select simulator or provisioned phone, propagate platform and architecture, forward dev URLs and restart cleanly.
 6. C6 after C2 and A4 implements **gouri android build** from android/build.rs. Bundle ABI-specific libraries and assets, split APKs or AAB, apply shrink rules, separate debug signing from release keystore configuration and verify signatures. Verify LOAD alignment and APK zip alignment on a 16 KiB target. Keep credentials out of generated projects and logs.
 7. C7 after C3 and I5 implements **gouri ios build** from ios/build.rs and signing helpers in ios/mod.rs. Separate simulator app, device archive and IPA export. Match team, bundle ID, certificate, profile, capabilities and entitlements. Audit stat, fstat and mach_absolute_time usage and declare applicable approved reasons in PrivacyInfo.xcprivacy before distribution. Test unsigned builds and verify signed archives separately with protected signing infrastructure.
 
-8. C8 after C1 owns plugin generators and native plugin templates. Compile the generated examples with K2 or K3.
+8. C8 after C1, K2 and K3 owns plugin generators and native plugin templates. Compile the generated examples with K2 or K3.
 
 ## Official plugin track
 
