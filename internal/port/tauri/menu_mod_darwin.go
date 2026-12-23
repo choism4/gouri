@@ -14,6 +14,9 @@ import (
 	"github.com/choism4/gouri/internal/port/muda/platform_impl/macos"
 )
 
+// showContextMenuForNSView is a variable for a test, which cannot open a menu.
+var showContextMenuForNSView = macos.ShowContextMenuForNSView
+
 type macosMenus struct{ *macos.Backend }
 
 func newMenuSystem(*AppHandle) (menuSystem, error) {
@@ -31,7 +34,7 @@ func (macosMenus) popup(menu muda.ContextMenu, w *Window, position dpi.Position)
 	if err != nil {
 		return nil // as upstream
 	}
-	_, err = macos.ShowContextMenuForNSView(menu, number, position)
+	_, err = showContextMenuForNSView(menu, number, position)
 	return err
 }
 

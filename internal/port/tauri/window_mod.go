@@ -31,6 +31,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/wry/wkwebview"
 )
 
 // Type aliases matching src/window/mod.rs re-exports.
@@ -119,6 +120,9 @@ type windowMenuHooks interface {
 // windowGOOS mirrors cfg(target_os) checks; tests may temporarily override it.
 var windowGOOS = runtime.GOOS
 
+// windowOfNSView is [view window], or 0. A test replaces it, since only macOS has one.
+var windowOfNSView = nsViewWindow
+
 func isDesktopOS(osName string) bool {
 	switch osName {
 	case "windows", "darwin", "linux", "dragonfly", "freebsd", "netbsd", "openbsd":
@@ -149,14 +153,12 @@ var (
 // When nil (vibrancy not yet wired), applying effects is a documented no-op.
 var windowEffectsHook func(w *Window, effects *tauriutils.WindowEffectsConfig) error
 
-// rawWindowHandleProvider is an optional interface on rt.WindowDispatch values
-// that return a structured raw handle wrapper.
+// appKitWindowHandle is what the runtime gives on macOS: raw_window_handle::AppKitWindowHandle.
+type appKitWindowHandle = wkwebview.AppKitWindowHandle
+
+// windowRawHandleWin32 is one form of the handle that the runtime gives on Windows. The other is a uintptr.
 type windowRawHandleWin32 interface {
 	HWND() uintptr
-}
-type windowRawHandleAppKit interface {
-	NSWindow() uintptr
-	NSView() uintptr
 }
 
 func wrapRuntimeErr(err error) error {
@@ -611,23 +613,28 @@ func (w *Window) HWND() (uintptr, error) {
 	}
 	return 0, &Error{Kind: ErrKindInvalidWindowHandle}
 }
+
+// NSWindow is ns_window. The window is borrowed. A view that is in no window is ErrKindInvalidWindowHandle, where
+// upstream panics.
 func (w *Window) NSWindow() (uintptr, error) {
-	h, err := w.detached.Dispatcher.WindowHandle()
+	view, err := w.NSView()
 	if err != nil {
-		return 0, wrapRuntimeErr(err)
+		return 0, err
 	}
-	if wh, ok := h.(windowRawHandleAppKit); ok {
-		return wh.NSWindow(), nil
+	if window := windowOfNSView(view); window != 0 {
+		return window, nil
 	}
 	return 0, &Error{Kind: ErrKindInvalidWindowHandle}
 }
+
+// NSView is ns_view. The view is borrowed.
 func (w *Window) NSView() (uintptr, error) {
 	h, err := w.detached.Dispatcher.WindowHandle()
 	if err != nil {
 		return 0, wrapRuntimeErr(err)
 	}
-	if wh, ok := h.(windowRawHandleAppKit); ok {
-		return wh.NSView(), nil
+	if h, ok := h.(appKitWindowHandle); ok && h.NSView != 0 {
+		return uintptr(h.NSView), nil
 	}
 	return 0, &Error{Kind: ErrKindInvalidWindowHandle}
 }
