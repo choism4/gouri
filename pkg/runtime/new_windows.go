@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows && !gouri_port
 
 package runtime
 

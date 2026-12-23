@@ -59,26 +59,26 @@ type ProtocolHandlerFunc func(ctx context.Context, method, rawURL string, header
 
 // AppOptions holds platform-neutral configuration passed to NewApp.
 type AppOptions struct {
-	Logger          *slog.Logger
+	Logger           *slog.Logger
 	InitScripts      []string
 	Router           func(ctx context.Context, raw []byte) (evalJS string, err error)
 	DirectIPCHandler ipc.DirectIPCHandler
 	Scheme           string
-	AssetProvider   core.AssetProvider
-	ProtocolHandler ProtocolHandlerFunc
+	AssetProvider    core.AssetProvider
+	ProtocolHandler  ProtocolHandlerFunc
 	// ExtraProtocolHandlers holds handlers for additional URI schemes (for
 	// example Tauri's "asset" protocol) registered next to Scheme.
-	ExtraProtocolHandlers map[string]ProtocolHandlerFunc
-	SmokeTest       bool
-	SmokeTimeout    time.Duration
-	DevMode         bool
-	MenuItems              []core.MenuItem
-	MenuHandler            func(id string)
-	OnWindowCloseRequested func(label string) bool
-	OnExitRequested        func() bool
-	OnOpenURLs             func(urls []string)
-	OnReopen               func(hasVisibleWindows bool) bool
-	UserAgent              string
+	ExtraProtocolHandlers        map[string]ProtocolHandlerFunc
+	SmokeTest                    bool
+	SmokeTimeout                 time.Duration
+	DevMode                      bool
+	MenuItems                    []core.MenuItem
+	MenuHandler                  func(id string)
+	OnWindowCloseRequested       func(label string) bool
+	OnExitRequested              func() bool
+	OnOpenURLs                   func(urls []string)
+	OnReopen                     func(hasVisibleWindows bool) bool
+	UserAgent                    string
 	OnNavigation                 core.NavigationHandler
 	OnPageLoad                   core.PageLoadHandler
 	OnDownload                   core.DownloadHandler
@@ -352,8 +352,16 @@ func WithIPCPolicy(policy *ipc.IPCPolicy) AppOption {
 	}
 }
 
-// NewApp constructs the native OS runtime implementing core.App for the active GOOS.
+// NewApp constructs the selected desktop runtime. The experimental gouri_port
+// build reports a setup error until its runtime is available. Direct platform
+// constructors continue to use their native implementation.
 func NewApp(opts ...AppOption) (core.App, error) {
+	return makeApp(newPlatformApp, opts...)
+}
+
+// Only the selected constructor receives the completed options. A construction
+// error is terminal, even if the owner failed partway through initialization.
+func makeApp(create func(AppOptions) (core.App, error), opts ...AppOption) (core.App, error) {
 	cfg := AppOptions{
 		Scheme: "gouri",
 	}
@@ -365,5 +373,5 @@ func NewApp(opts ...AppOption) (core.App, error) {
 	if strings.TrimSpace(cfg.Scheme) == "" {
 		cfg.Scheme = "gouri"
 	}
-	return newPlatformApp(cfg)
+	return create(cfg)
 }
