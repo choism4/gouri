@@ -7,7 +7,7 @@ package swiftrs
 import (
 	"fmt"
 	"os"
-	"path/filepath"
+	"path"
 	"runtime"
 	"slices"
 	"strings"
@@ -394,7 +394,7 @@ func TestLinkXcode27AndGlobalize(t *testing.T) {
 	if slices.Contains(swiftBuildArgs, "-Xswiftc") {
 		t.Fatalf("unexpected -Xswiftc on xcode27 cross-compile: %v", swiftBuildArgs)
 	}
-	if !slices.Contains(lines, "cargo:rustc-link-search=native="+filepath.Dir(productsArchive)) {
+	if !slices.Contains(lines, "cargo:rustc-link-search=native="+path.Dir(productsArchive)) {
 		t.Fatalf("expected out/Products search path, got %v", lines)
 	}
 	wantObjcopy := []string{
