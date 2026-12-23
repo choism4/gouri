@@ -1,0 +1,10 @@
+# scheme
+close: in scheme true
+left: 0 children
+navigation: app://localhost/one
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+# another web view
+eval: "two"
+load: again started app://localhost/two
+load: again finished app://localhost/two
+scheme: id=again GET app://localhost/two origin=- x-test=- type=- body=""
