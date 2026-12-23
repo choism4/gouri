@@ -4,12 +4,12 @@
 //
 // Translated from tauri-cli 2.12.6, src/mobile/mod.rs.
 //
-// Not translated in slice C1 (belong to dev/build slices C4-C7):
-//   - DevChild (subprocess handle for dev)
-//   - local_ip_address, use_network_address_for_dev_url (interactive network selection)
-//   - env() (cargo_mobile2::env::Env host SDK discovery)
+// Partially translated in slice C1 and extended in slice C4 (dev/run/options server):
+//   - DevChild, local_ip_address, use_network_address_for_dev_url
 //   - RejectOrigin, OptionsHandle, write_options, fetch_options, read_options
-//     (WebSocket JSON-RPC options server/client for IDE build scripts)
+//     (pure-Go loopback WebSocket JSON-RPC 2.0 server and client; no external deps)
+// Not translated:
+//   - env() (cargo_mobile2::env::Env host SDK discovery; callers use android.ValidateEnv)
 //
 // Note on build tags: upstream gates Target::Ios with #[cfg(target_os = "macos")].
 // Go keeps TargetIos available on all platforms so headless tests on macOS,
@@ -34,11 +34,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"unicode/utf16"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
@@ -164,6 +167,71 @@ type CliOptions struct {
 	TargetDevice *TargetDevice     `json:"target_device"`
 }
 
+// serde encodes OsString as native code units. []byte would become
+// a base64 string in encoding/json, so use an array of numeric units.
+type nativeString struct {
+	Unix    *[]uint16 `json:"Unix,omitempty"`
+	Windows *[]uint16 `json:"Windows,omitempty"`
+}
+type plainOptions CliOptions
+type wireOptions struct {
+	plainOptions
+	Vars map[string]nativeString `json:"vars"`
+}
+
+func (o CliOptions) MarshalJSON() ([]byte, error) {
+	if o.Features == nil {
+		o.Features = []string{}
+	}
+	if o.Args == nil {
+		o.Args = []string{}
+	}
+	if o.Config == nil {
+		o.Config = []json.RawMessage{}
+	}
+	w := wireOptions{plainOptions: plainOptions(o), Vars: make(map[string]nativeString, len(o.Vars))}
+	for k, v := range o.Vars {
+		if runtime.GOOS == "windows" {
+			units := utf16.Encode([]rune(v))
+			w.Vars[k] = nativeString{Windows: &units}
+		} else {
+			units := make([]uint16, len(v))
+			for i, b := range []byte(v) {
+				units[i] = uint16(b)
+			}
+			w.Vars[k] = nativeString{Unix: &units}
+		}
+	}
+	return json.Marshal(w)
+}
+func (o *CliOptions) UnmarshalJSON(data []byte) error {
+	var w wireOptions
+	if err := json.Unmarshal(data, &w); err != nil {
+		return err
+	}
+	vars := make(map[string]string, len(w.Vars))
+	for k, v := range w.Vars {
+		switch {
+		case runtime.GOOS == "windows" && v.Windows != nil && v.Unix == nil:
+			vars[k] = string(utf16.Decode(*v.Windows))
+		case runtime.GOOS != "windows" && v.Unix != nil && v.Windows == nil:
+			b := make([]byte, len(*v.Unix))
+			for i, n := range *v.Unix {
+				if n > 255 {
+					return errors.New("invalid Unix environment byte")
+				}
+				b[i] = byte(n)
+			}
+			vars[k] = string(b)
+		default:
+			return errors.New("invalid native environment value")
+		}
+	}
+	*o = CliOptions(w.plainOptions)
+	o.Vars = vars
+	return nil
+}
+
 func isSpecialScheme(scheme string) bool {
 	switch strings.ToLower(scheme) {
 	case "http", "https", "ws", "wss", "ftp", "file":
@@ -264,7 +332,11 @@ func parseWHATWGIPv4(host string) (net.IP, bool) {
 //   - Domain comparison is case-insensitive.
 //   - IPv4-mapped IPv6 addresses (::ffff:127.0.0.1, ::ffff:0.0.0.0) are NOT equal
 //     to Ipv6Addr::LOCALHOST / UNSPECIFIED in Rust.
-func IsLocalhostURL(u *url.URL) bool {
+func IsLocalhostURL(u *url.URL) bool { return isLocalhost(u, true) }
+
+// Studio forwards only localhost and the IPv4 loopback address.
+func IsForwardHost(u *url.URL) bool { return isLocalhost(u, false) }
+func isLocalhost(u *url.URL, dev bool) bool {
 	if u == nil {
 		return false
 	}
@@ -276,7 +348,7 @@ func IsLocalhostURL(u *url.URL) bool {
 		// Non-special schemes (e.g. tauri://127.0.0.1) keep IPv4 as Host::Domain,
 		// not Host::Ipv4, but still parse bracketed IPv6 literals as Host::Ipv6.
 		if strings.Contains(host, ":") {
-			return isExactIPv6Localhost(host)
+			return dev && isExactIPv6Localhost(host)
 		}
 		return host == "localhost"
 	}
@@ -289,15 +361,28 @@ func IsLocalhostURL(u *url.URL) bool {
 	}
 	if ip := net.ParseIP(host); ip != nil {
 		if strings.Contains(host, ":") {
-			return isExactIPv6Localhost(host)
+			return dev && isExactIPv6Localhost(host)
 		}
 		v4 := ip.To4()
-		return v4 != nil && (v4.Equal(net.IPv4(127, 0, 0, 1)) || v4.Equal(net.IPv4zero))
+		return v4 != nil && (v4.Equal(net.IPv4(127, 0, 0, 1)) || dev && v4.Equal(net.IPv4zero))
 	}
 	if v4, ok := parseWHATWGIPv4(host); ok {
-		return v4.Equal(net.IPv4(127, 0, 0, 1)) || v4.Equal(net.IPv4zero)
+		return v4.Equal(net.IPv4(127, 0, 0, 1)) || dev && v4.Equal(net.IPv4zero)
 	}
 	return false
+}
+
+// IsUnspecifiedIPv4 also recognizes shortened and radix-prefixed IPv4 forms.
+func IsUnspecifiedIPv4(u *url.URL) bool {
+	if u == nil || !isSpecialScheme(u.Scheme) || strings.Contains(u.Hostname(), ":") {
+		return false
+	}
+	host, err := url.PathUnescape(u.Hostname())
+	if err != nil {
+		return false
+	}
+	ip, ok := parseWHATWGIPv4(normalizeFullwidthASCII(host))
+	return ok && ip.Equal(net.IPv4zero)
 }
 
 // isExactIPv6Localhost checks for ::1 and :: without matching IPv4-mapped
@@ -690,6 +775,329 @@ func LogFinished(outputs []string, kind string) {
 	slog.Info(fmt.Sprintf("tauri-cli: Finished %d %s%s at:\n%s", len(outputs), kind, plural, b.String()))
 }
 
+// ChildHandle mirrors cargo_mobile2::ChildHandle for dev subprocess lifecycle.
+type ChildHandle interface {
+	Kill() error
+	Wait() (int, error)
+}
+
+// DevProcess mirrors crate::interface::DevProcess.
+type DevProcess interface {
+	Kill() error
+	Wait() (int, error)
+	ManuallyKilledProcess() bool
+}
+
+// DevChild mirrors crate::mobile::DevChild.
+type DevChild struct {
+	child                 ChildHandle
+	manuallyKilledProcess atomic.Bool
+}
+
+// NewDevChild wraps a ChildHandle in a DevChild.
+func NewDevChild(handle ChildHandle) *DevChild {
+	return &DevChild{child: handle}
+}
+
+// Kill kills the underlying child process and marks manuallyKilledProcess true.
+func (c *DevChild) Kill() error {
+	if err := c.child.Kill(); err != nil {
+		return err
+	}
+	c.manuallyKilledProcess.Store(true)
+	return nil
+}
+
+// Wait waits for the underlying child process and returns its exit code.
+func (c *DevChild) Wait() (int, error) {
+	return c.child.Wait()
+}
+
+// ManuallyKilledProcess reports whether Kill succeeded on this DevChild.
+func (c *DevChild) ManuallyKilledProcess() bool {
+	return c.manuallyKilledProcess.Load()
+}
+
+// OSChildHandle implements ChildHandle over a real *exec.Cmd with process-group
+// cleanup on Unix and Process.Kill on Windows.
+type OSChildHandle struct {
+	cmd      *exec.Cmd
+	waitOnce sync.Once
+	exitCode int
+	waitErr  error
+}
+
+// StartOSProcess starts a real child process without shell quoting.
+func StartOSProcess(program string, args []string, dir string, env []string, stdout, stderr io.Writer) (*OSChildHandle, error) {
+	cmd := exec.Command(program, args...)
+	cmd.Dir = dir
+	if env != nil {
+		cmd.Env = env
+	}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	setProcessGroup(cmd)
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return &OSChildHandle{cmd: cmd}, nil
+}
+
+// Kill terminates the started process (and its Unix process group).
+func (h *OSChildHandle) Kill() error {
+	return killProcessTree(h.cmd)
+}
+
+// Wait waits once for process exit and caches the exit code and error.
+func (h *OSChildHandle) Wait() (int, error) {
+	h.waitOnce.Do(func() {
+		err := h.cmd.Wait()
+		if err != nil {
+			var exitErr *exec.ExitError
+			if errors.As(err, &exitErr) {
+				h.exitCode = exitErr.ExitCode()
+				h.waitErr = nil
+				return
+			}
+			h.waitErr = err
+			return
+		}
+		h.exitCode = 0
+	})
+	return h.exitCode, h.waitErr
+}
+
+// PID returns the OS process id of the child, or 0 if not started.
+func (h *OSChildHandle) PID() int {
+	if h == nil || h.cmd == nil || h.cmd.Process == nil {
+		return 0
+	}
+	return h.cmd.Process.Pid
+}
+
+// LocalIPDeps supplies injectable network enumeration and prompting for LocalIPAddress.
+type LocalIPDeps struct {
+	ListNetIfas   func() ([]net.IP, error)
+	DetectLocalIP func() (net.IP, error)
+	SelectIP      func(prompt string, addresses []net.IP) (int, error)
+	Log           func(string)
+}
+
+func (d LocalIPDeps) withDefaults() LocalIPDeps {
+	if d.ListNetIfas == nil {
+		d.ListNetIfas = defaultListNetIfas
+	}
+	if d.DetectLocalIP == nil {
+		d.DetectLocalIP = defaultDetectLocalIP
+	}
+	return d
+}
+
+func defaultListNetIfas() ([]net.IP, error) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]net.IP, 0, len(addrs))
+	for _, a := range addrs {
+		if ipn, ok := a.(*net.IPNet); ok && ipn.IP != nil {
+			out = append(out, ipn.IP)
+		}
+	}
+	return out, nil
+}
+
+func defaultDetectLocalIP() (net.IP, error) {
+	conn, err := net.Dial("udp4", "8.8.8.8:80")
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if la, ok := conn.LocalAddr().(*net.UDPAddr); ok && la.IP != nil {
+		return la.IP, nil
+	}
+	return nil, errors.New("failed to determine local IP address")
+}
+
+// LocalIPCache caches a single resolved local IP like upstream's OnceLock<IpAddr>.
+type LocalIPCache struct {
+	once sync.Once
+	ip   net.IP
+	err  error
+}
+
+// Get mirrors local_ip_address(force) with OnceLock caching.
+func (c *LocalIPCache) Get(force bool, deps LocalIPDeps) (net.IP, error) {
+	c.once.Do(func() {
+		c.ip, c.err = LocalIPAddress(force, deps)
+	})
+	return c.ip, c.err
+}
+
+// LocalIPAddress mirrors local_ip_address in src/mobile/mod.rs.
+// Returns an error instead of panicking when no external IP is detected or
+// network enumeration / prompting fails.
+func LocalIPAddress(force bool, deps LocalIPDeps) (net.IP, error) {
+	d := deps.withDefaults()
+	promptForIP := func() (net.IP, error) {
+		raw, err := d.ListNetIfas()
+		if err != nil {
+			return nil, fmt.Errorf("failed to list networks: %w", err)
+		}
+		var addresses []net.IP
+		for _, ip := range raw {
+			if ip == nil {
+				continue
+			}
+			if v4 := ip.To4(); v4 != nil {
+				if !v4.Equal(net.IPv4(127, 0, 0, 1)) {
+					addresses = append(addresses, v4)
+				}
+			} else if strings.HasSuffix(ip.String(), "::2") {
+				addresses = append(addresses, ip)
+			}
+		}
+		switch len(addresses) {
+		case 0:
+			return nil, errors.New("No external IP detected.")
+		case 1:
+			return addresses[0], nil
+		default:
+			if d.SelectIP == nil {
+				return nil, errors.New("failed to select external IP: not a terminal")
+			}
+			idx, err := d.SelectIP(
+				"Failed to detect external IP, What IP should we use to access your development server?",
+				addresses,
+			)
+			if err != nil {
+				return nil, fmt.Errorf("failed to select external IP: %w", err)
+			}
+			if idx < 0 || idx >= len(addresses) {
+				return nil, fmt.Errorf("selected IP index %d out of range", idx)
+			}
+			return addresses[idx], nil
+		}
+	}
+
+	var ip net.IP
+	var err error
+	if force {
+		ip, err = promptForIP()
+	} else {
+		ip, err = d.DetectLocalIP()
+		if err != nil || ip == nil {
+			ip, err = promptForIP()
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	msg := fmt.Sprintf("Using %s to access the development server.", ip)
+	if d.Log != nil {
+		d.Log(msg)
+	} else {
+		slog.Info(msg)
+	}
+	return ip, nil
+}
+
+// DevURLConfig mirrors crate::mobile::DevUrlConfig.
+type DevURLConfig struct {
+	NoDevServerWait bool
+}
+
+// SetURLIPHost replaces only the host portion of u with ip, preserving port,
+// path, query, and fragment (matching Rust url::Url::set_ip_host).
+func SetURLIPHost(u *url.URL, ip net.IP) error {
+	if u == nil || ip == nil {
+		return errors.New("invalid URL or IP")
+	}
+	port := u.Port()
+	var host string
+	if ip.To4() != nil {
+		host = ip.To4().String()
+	} else {
+		host = "[" + ip.String() + "]"
+	}
+	if port != "" {
+		u.Host = host + ":" + port
+	} else {
+		u.Host = host
+	}
+	return nil
+}
+
+// UseNetworkAddressForDevURL mirrors use_network_address_for_dev_url in src/mobile/mod.rs.
+// Returns the updated DevURLConfig, scoped environment additions (TAURI_DEV_HOST
+// and TRUNK_SERVE_ADDRESS) without mutating process env, and any error.
+func UseNetworkAddressForDevURL(
+	devURL *url.URL,
+	host *net.IP,
+	noDevServer bool,
+	forceIPPrompt bool,
+	deps LocalIPDeps,
+	reload func(newURL *url.URL) error,
+) (DevURLConfig, map[string]string, error) {
+	var ip net.IP
+	if devURL != nil {
+		if IsLocalhostURL(devURL) {
+			if host != nil && *host != nil {
+				ip = *host
+			} else {
+				resolved, err := LocalIPAddress(forceIPPrompt, deps)
+				if err != nil {
+					return DevURLConfig{}, nil, err
+				}
+				ip = resolved
+			}
+			msg := fmt.Sprintf(
+				"Replacing devUrl host with %s. If your frontend is not listening on that address, try configuring your development server to use the `TAURI_DEV_HOST` environment variable or 0.0.0.0 as host.",
+				ip,
+			)
+			if deps.Log != nil {
+				deps.Log(msg)
+			} else {
+				slog.Info(msg)
+			}
+			cloned := *devURL
+			if err := SetURLIPHost(&cloned, ip); err != nil {
+				return DevURLConfig{}, nil, fmt.Errorf("failed to set the host of %s to %s", devURL.String(), ip)
+			}
+			*devURL = cloned
+			if reload != nil {
+				if err := reload(&cloned); err != nil {
+					return DevURLConfig{}, nil, err
+				}
+			}
+		}
+	} else if !noDevServer {
+		if host != nil && *host != nil {
+			ip = *host
+		} else {
+			resolved, err := LocalIPAddress(forceIPPrompt, deps)
+			if err != nil {
+				return DevURLConfig{}, nil, err
+			}
+			ip = resolved
+			if host != nil {
+				*host = ip
+			}
+		}
+	}
+
+	cfg := DevURLConfig{}
+	envAdd := map[string]string{}
+	if ip != nil {
+		envAdd["TAURI_DEV_HOST"] = ip.String()
+		envAdd["TRUNK_SERVE_ADDRESS"] = ip.String()
+		if ip.To4() == nil {
+			cfg.NoDevServerWait = true
+		}
+	}
+	return cfg, envAdd, nil
+}
+
 // OptionsHandle mirrors crate::mobile::OptionsHandle.
 // Call Close() to stop the loopback options server and delete the server file
 // if its contents still match what this handle wrote.
@@ -905,7 +1313,7 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// RejectOrigin middleware: browsers always send Origin on WS upgrades.
-		if r.Header.Get("Origin") != "" {
+		if _, present := r.Header["Origin"]; present {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
