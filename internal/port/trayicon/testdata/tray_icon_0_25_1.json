@@ -1,0 +1,155 @@
+{
+  "badIconErrors": [
+    "The length of the `rgba` argument (3) isn't divisible by 4, making it impossible to interpret as 32bpp RGBA pixels.",
+    "The specified dimensions (2x2) don't match the number of pixels supplied by the `rgba` argument (1). For those dimensions, the expected pixel count is 4."
+  ],
+  "events": [
+    {
+      "button": "Left",
+      "buttonState": "Down",
+      "id": "id",
+      "position": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "rect": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "size": {
+          "height": 0,
+          "width": 0
+        }
+      },
+      "type": "Click"
+    },
+    {
+      "button": "Right",
+      "id": "dc",
+      "position": {
+        "x": 12.25,
+        "y": 34.5
+      },
+      "rect": {
+        "position": {
+          "x": -5.5,
+          "y": 2.0
+        },
+        "size": {
+          "height": 20,
+          "width": 18
+        }
+      },
+      "type": "DoubleClick"
+    },
+    {
+      "id": "en",
+      "position": {
+        "x": 1.0,
+        "y": 2.0
+      },
+      "rect": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "size": {
+          "height": 0,
+          "width": 0
+        }
+      },
+      "type": "Enter"
+    },
+    {
+      "id": "mv",
+      "position": {
+        "x": 3.0,
+        "y": 4.0
+      },
+      "rect": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "size": {
+          "height": 0,
+          "width": 0
+        }
+      },
+      "type": "Move"
+    },
+    {
+      "id": "lv",
+      "position": {
+        "x": 5.0,
+        "y": 6.0
+      },
+      "rect": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "size": {
+          "height": 0,
+          "width": 0
+        }
+      },
+      "type": "Leave"
+    }
+  ],
+  "rejectCases": [
+    {
+      "error": "missing field `type` at line 1 column 2",
+      "input": "{}"
+    },
+    {
+      "error": "missing field `buttonState`",
+      "input": "{\"type\":\"Click\",\"id\":\"x\",\"position\":{\"x\":0,\"y\":0},\"rect\":{\"size\":{\"width\":0,\"height\":0},\"position\":{\"x\":0,\"y\":0}},\"button\":\"Left\"}"
+    },
+    {
+      "error": "unknown variant `Bad`, expected one of `Left`, `Right`, `Middle`",
+      "input": "{\"type\":\"Click\",\"id\":\"x\",\"position\":{\"x\":0,\"y\":0},\"rect\":{\"size\":{\"width\":0,\"height\":0},\"position\":{\"x\":0,\"y\":0}},\"button\":\"Bad\",\"buttonState\":\"Up\"}"
+    },
+    {
+      "error": "missing field `button`",
+      "input": "{\"type\":\"DoubleClick\",\"id\":\"x\",\"position\":{\"x\":0,\"y\":0},\"rect\":{\"size\":{\"width\":0,\"height\":0},\"position\":{\"x\":0,\"y\":0}}}"
+    },
+    {
+      "error": "unknown variant `Unknown`, expected one of `Click`, `DoubleClick`, `Enter`, `Move`, `Leave` at line 1 column 17",
+      "input": "{\"type\":\"Unknown\",\"id\":\"x\",\"position\":{\"x\":0,\"y\":0},\"rect\":{\"size\":{\"width\":0,\"height\":0},\"position\":{\"x\":0,\"y\":0}}}"
+    },
+    {
+      "error": "missing field `x`",
+      "input": "{\"type\":\"Enter\",\"id\":\"x\",\"position\":{},\"rect\":{\"size\":{\"width\":0,\"height\":0},\"position\":{\"x\":0,\"y\":0}}}"
+    },
+    {
+      "error": "missing field `x`",
+      "input": "{\"type\":\"Enter\",\"id\":\"x\",\"position\":{\"X\":1,\"Y\":2},\"rect\":{\"size\":{\"width\":0,\"height\":0},\"position\":{\"x\":0,\"y\":0}}}"
+    },
+    {
+      "error": "missing field `height`",
+      "input": "{\"type\":\"Enter\",\"id\":\"x\",\"position\":{\"x\":1,\"y\":2},\"rect\":{\"size\":{\"width\":0},\"position\":{\"x\":0,\"y\":0}}}"
+    },
+    {
+      "error": "missing field `width`",
+      "input": "{\"type\":\"Enter\",\"id\":\"x\",\"position\":{\"x\":1,\"y\":2},\"rect\":{\"size\":{\"Width\":0,\"Height\":0},\"position\":{\"x\":0,\"y\":0}}}"
+    },
+    {
+      "error": "invalid type: null, expected f64",
+      "input": "{\"type\":\"Enter\",\"id\":\"x\",\"position\":{\"x\":null,\"y\":2},\"rect\":{\"size\":{\"width\":0,\"height\":0},\"position\":{\"x\":0,\"y\":0}}}"
+    },
+    {
+      "error": "missing field `position`",
+      "input": "{\"type\":\"Enter\",\"id\":\"x\",\"position\":{\"x\":1,\"y\":2},\"rect\":{\"size\":{\"width\":0,\"height\":0}}}"
+    },
+    {
+      "error": "missing field `size`",
+      "input": "{\"type\":\"Enter\",\"id\":\"x\",\"position\":{\"x\":1,\"y\":2},\"rect\":{\"position\":{\"x\":0,\"y\":0}}}"
+    },
+    {
+      "error": null,
+      "input": "{\"type\":\"Enter\",\"id\":\"x\",\"position\":{\"x\":1,\"y\":2},\"rect\":{\"size\":{\"width\":0,\"height\":0},\"position\":{\"x\":0,\"y\":0}},\"extra\":1}"
+    }
+  ]
+}

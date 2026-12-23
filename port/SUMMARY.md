@@ -27,15 +27,15 @@ be replaced; nobody claims that it behaves the same.
 | muda | windows | 172 | 0 | 0 | 0 | 0 | 0 | 0 | 172 |
 | muda | linux | 236 | 0 | 0 | 0 | 0 | 0 | 0 | 236 |
 | muda | shared | 411 | 0 | 0 | 0 | 0 | 0 | 0 | 411 |
-| tray-icon | macos | 43 | 0 | 0 | 0 | 0 | 0 | 0 | 43 |
-| tray-icon | windows | 71 | 0 | 0 | 0 | 0 | 0 | 0 | 71 |
-| tray-icon | linux | 60 | 0 | 0 | 0 | 0 | 0 | 0 | 60 |
-| tray-icon | shared | 74 | 0 | 0 | 0 | 0 | 0 | 0 | 74 |
+| tray-icon | macos | 43 | 0 | 0 | 0 | 0 | 1 | 0 | 42 |
+| tray-icon | windows | 71 | 0 | 0 | 0 | 0 | 5 | 0 | 66 |
+| tray-icon | linux | 60 | 0 | 0 | 0 | 0 | 1 | 0 | 59 |
+| tray-icon | shared | 74 | 0 | 54 | 0 | 0 | 0 | 20 | 0 |
 | tauri | macos | 51 | 0 | 0 | 0 | 0 | 0 | 0 | 51 |
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1780 | 0 | 0 | 0 | 0 | 0 | 0 | 1780 |
-| **total** | | **5899** | **30** | **624** | **207** | **379** | **526** | **668** | **3465** |
+| **total** | | **5899** | **30** | **678** | **207** | **379** | **533** | **688** | **3384** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 
