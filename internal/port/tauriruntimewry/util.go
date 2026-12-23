@@ -14,6 +14,7 @@
 package tauriruntimewry
 
 import (
+	"sync"
 	"unicode/utf16"
 )
 
@@ -73,45 +74,109 @@ func GetFunctionImpl(sys UtilSys, library, function string) uintptr {
 	return sys.GetProcAddress(module, function[:len(function)-1])
 }
 
-// HwndDPI mirrors util::hwnd_dpi (src/util.rs:69-109).
-// Fallback chain:
-//  1. user32!GetDpiForWindow (Windows 10 1607+); 0 -> 96
-//  2. shcore!GetDpiForMonitor (Windows 8.1+); invalid monitor / error -> 96
-//  3. IsProcessDPIAware() -> GetDC / GetDeviceCaps(LOGPIXELSX) / ReleaseDC;
-//     unaware or invalid HDC -> 96.
-func HwndDPI(sys UtilSys, hwnd uintptr) uint32 {
-	if GetFunctionImpl(sys, "user32.dll", "GetDpiForWindow\x00") != 0 {
-		dpi := sys.CallGetDpiForWindow(hwnd)
+type resolvedSym struct {
+	once sync.Once
+	addr uintptr
+}
+
+// UtilResolver mirrors the three LazyLock statics in src/util.rs
+// (GET_DPI_FOR_WINDOW, GET_DPI_FOR_MONITOR, GET_SYSTEM_METRICS_FOR_DPI),
+// resolving each (library, function) pair at most once including misses (0).
+type UtilResolver struct {
+	sys UtilSys
+	mu  sync.Mutex
+	// Cached LazyLock-equivalent slots keyed by library+"\x00"+function.
+	syms map[string]*resolvedSym
+}
+
+// NewUtilResolver constructs a caching resolver over sys.
+func NewUtilResolver(sys UtilSys) *UtilResolver {
+	return &UtilResolver{
+		sys:  sys,
+		syms: make(map[string]*resolvedSym),
+	}
+}
+
+func (r *UtilResolver) getFunction(library, function string) uintptr {
+	if r == nil || r.sys == nil {
+		return 0
+	}
+	key := library + "\x00" + function
+	r.mu.Lock()
+	slot, ok := r.syms[key]
+	if !ok {
+		slot = &resolvedSym{}
+		r.syms[key] = slot
+	}
+	r.mu.Unlock()
+	slot.once.Do(func() {
+		slot.addr = GetFunctionImpl(r.sys, library, function)
+	})
+	return slot.addr
+}
+
+// GetDpiForWindowFunc mirrors static GET_DPI_FOR_WINDOW (cached once, including 0).
+func (r *UtilResolver) GetDpiForWindowFunc() uintptr {
+	return r.getFunction("user32.dll", "GetDpiForWindow\x00")
+}
+
+// GetDpiForMonitorFunc mirrors static GET_DPI_FOR_MONITOR (cached once, including 0).
+func (r *UtilResolver) GetDpiForMonitorFunc() uintptr {
+	return r.getFunction("shcore.dll", "GetDpiForMonitor\x00")
+}
+
+// GetSystemMetricsForDPIFunc mirrors static GET_SYSTEM_METRICS_FOR_DPI (cached once, including 0).
+func (r *UtilResolver) GetSystemMetricsForDPIFunc() uintptr {
+	return r.getFunction("user32.dll", "GetSystemMetricsForDpi\x00")
+}
+
+// HwndDPI mirrors util::hwnd_dpi (src/util.rs:69-109) with cached symbol resolution.
+func (r *UtilResolver) HwndDPI(hwnd uintptr) uint32 {
+	if r.GetDpiForWindowFunc() != 0 {
+		dpi := r.sys.CallGetDpiForWindow(hwnd)
 		if dpi == 0 {
 			return UserDefaultScreenDPI
 		}
 		return dpi
 	}
-	if GetFunctionImpl(sys, "shcore.dll", "GetDpiForMonitor\x00") != 0 {
-		monitor := sys.MonitorFromWindow(hwnd, MonitorDefaultToNearest)
+	if r.GetDpiForMonitorFunc() != 0 {
+		monitor := r.sys.MonitorFromWindow(hwnd, MonitorDefaultToNearest)
 		if monitor == 0 {
 			return UserDefaultScreenDPI
 		}
-		if dpiX, ok := sys.CallGetDpiForMonitor(monitor, MDTEffectiveDPI); ok {
+		if dpiX, ok := r.sys.CallGetDpiForMonitor(monitor, MDTEffectiveDPI); ok {
 			return dpiX
 		}
 		return UserDefaultScreenDPI
 	}
-	if sys.IsProcessDPIAware() {
-		hdc := sys.GetDC(hwnd)
+	if r.sys.IsProcessDPIAware() {
+		hdc := r.sys.GetDC(hwnd)
 		if hdc == 0 {
 			return UserDefaultScreenDPI
 		}
-		defer sys.ReleaseDC(hwnd, hdc)
-		return uint32(sys.GetDeviceCaps(hdc, LogPixelsX))
+		defer r.sys.ReleaseDC(hwnd, hdc)
+		return uint32(r.sys.GetDeviceCaps(hdc, LogPixelsX))
 	}
 	return UserDefaultScreenDPI
 }
 
-// GetSystemMetricsForDPI mirrors util::get_system_metrics_for_dpi (src/util.rs:112-121).
-func GetSystemMetricsForDPI(sys UtilSys, nIndex int32, dpi uint32) int32 {
-	if GetFunctionImpl(sys, "user32.dll", "GetSystemMetricsForDpi\x00") != 0 {
-		return sys.CallGetSystemMetricsForDpi(nIndex, dpi)
+// GetSystemMetricsForDPI mirrors util::get_system_metrics_for_dpi with cached symbol resolution.
+func (r *UtilResolver) GetSystemMetricsForDPI(nIndex int32, dpi uint32) int32 {
+	if r.GetSystemMetricsForDPIFunc() != 0 {
+		return r.sys.CallGetSystemMetricsForDpi(nIndex, dpi)
 	}
-	return sys.GetSystemMetrics(nIndex)
+	return r.sys.GetSystemMetrics(nIndex)
+}
+
+// HwndDPI mirrors util::hwnd_dpi (src/util.rs:69-109).
+// Prefer UtilResolver.HwndDPI when calling repeatedly so LoadLibraryW and
+// GetProcAddress execute only once per symbol (including missing symbols).
+func HwndDPI(sys UtilSys, hwnd uintptr) uint32 {
+	return NewUtilResolver(sys).HwndDPI(hwnd)
+}
+
+// GetSystemMetricsForDPI mirrors util::get_system_metrics_for_dpi (src/util.rs:112-121).
+// Prefer UtilResolver.GetSystemMetricsForDPI when calling repeatedly.
+func GetSystemMetricsForDPI(sys UtilSys, nIndex int32, dpi uint32) int32 {
+	return NewUtilResolver(sys).GetSystemMetricsForDPI(nIndex, dpi)
 }

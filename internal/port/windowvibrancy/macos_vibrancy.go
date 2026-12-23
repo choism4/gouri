@@ -79,7 +79,10 @@ func ApplyVibrancyMacOS(sys MacOSVibrancySys, nsView uintptr, appearance NSVisua
 	bounds := sys.Bounds(nsView)
 	blurred := sys.InitVisualEffectView(bounds, NSViewTagBlurView)
 	if blurred == 0 {
-		return nil
+		return &Error{
+			Kind:    ErrNoWindowHandle,
+			Message: "failed to allocate NSVisualEffectView",
+		}
 	}
 	defer sys.Release(blurred)
 

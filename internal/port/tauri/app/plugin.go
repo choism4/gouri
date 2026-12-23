@@ -28,18 +28,20 @@ const (
 	ThemeDark  Theme = "dark"
 )
 
-// ParseTheme validates an optional Theme command argument.
+// ParseTheme validates an optional Theme command argument matching
+// tauri-utils/src/lib.rs:244-255: nil stays nil; lowercased "dark" maps to
+// ThemeDark; every other string maps to ThemeLight.
 func ParseTheme(raw *string) (*Theme, error) {
 	if raw == nil {
 		return nil, nil
 	}
-	switch Theme(*raw) {
-	case ThemeLight, ThemeDark:
-		t := Theme(*raw)
-		return &t, nil
-	default:
-		return nil, fmt.Errorf("unknown variant `%s`, expected `light` or `dark`", *raw)
+	var t Theme
+	if strings.ToLower(*raw) == "dark" {
+		t = ThemeDark
+	} else {
+		t = ThemeLight
 	}
+	return &t, nil
 }
 
 // ParseUUID16 validates a 16-byte data store identifier argument.
@@ -203,6 +205,9 @@ func RemoveDataStore(h AppPluginHost, uuidBytes []byte) error {
 }
 
 // DefaultWindowIcon mirrors app::plugin::default_window_icon.
+// Note: upstream inserts an owned icon clone into the invoking webview's
+// resource table on every call. Adapters implementing AppPluginHost must return
+// a fresh per-invocation resource ID bound to the invoking webview's table.
 func DefaultWindowIcon(h AppPluginHost) (*ResourceID, error) {
 	if h == nil {
 		return nil, ErrMissingHost
@@ -265,6 +270,8 @@ func SupportsMultipleWindows(h AppPluginHost) (bool, error) {
 }
 
 // CheckCommandArgs validates known app plugin command names (lowercase/snake_case).
+// CheckCommandArgs reports whether name is a known command in plugin.rs.
+// Note: this trims surrounding whitespace and must not be used as an exact dispatcher.
 func CheckCommandArgs(name string) bool {
 	switch strings.TrimSpace(name) {
 	case "version", "name", "tauri_version", "identifier",

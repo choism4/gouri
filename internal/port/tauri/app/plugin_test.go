@@ -98,13 +98,26 @@ func TestAppPluginCommandsAndValidation(t *testing.T) {
 	if icon, _ := app.DefaultWindowIcon(h); icon == nil || *icon != 7 {
 		t.Fatal(icon)
 	}
-	bad := "sepia"
-	if err := app.SetAppTheme(h, &bad); err == nil {
-		t.Fatal("expected theme parse error")
+	// Theme parsing matches tauri-utils/src/lib.rs:244-255: nil->nil, dark (any case)->Dark, else->Light.
+	if err := app.SetAppTheme(h, nil); err != nil || h.theme != nil {
+		t.Fatalf("nil theme got (%v, %v)", h.theme, err)
 	}
-	dark := "dark"
-	if err := app.SetAppTheme(h, &dark); err != nil || h.theme == nil || *h.theme != app.ThemeDark {
-		t.Fatalf("theme got (%v, %v)", h.theme, err)
+	for _, tc := range []struct {
+		raw  string
+		want app.Theme
+	}{
+		{"dark", app.ThemeDark},
+		{"DARK", app.ThemeDark},
+		{"Dark", app.ThemeDark},
+		{"Light", app.ThemeLight},
+		{"light", app.ThemeLight},
+		{"auto", app.ThemeLight},
+		{"sepia", app.ThemeLight},
+	} {
+		raw := tc.raw
+		if err := app.SetAppTheme(h, &raw); err != nil || h.theme == nil || *h.theme != tc.want {
+			t.Fatalf("theme(%q) got (%v, %v) want %v", tc.raw, h.theme, err, tc.want)
+		}
 	}
 	_ = app.SetDockVisibility(h, false)
 	if bt, _ := app.BundleTypeCmd(h); bt == nil || *bt != app.BundleTypeApp {

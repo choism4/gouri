@@ -26,6 +26,9 @@ import "errors"
 // ErrNotMainThread is returned when WindowSetEnabledMacOS(false) runs off the main thread.
 var ErrNotMainThread = errors.New("`Window::set_enabled` can only be called on the main thread")
 
+// ErrSheetAllocFailed is returned when InitSheetWindow returns 0.
+var ErrSheetAllocFailed = errors.New("failed to allocate sheet NSWindow")
+
 // WindowMacSys abstracts the AppKit calls used by src/window/macos.rs.
 type WindowMacSys interface {
 	IsMainThread() bool
@@ -51,7 +54,7 @@ func WindowSetEnabledMacOS(sys WindowMacSys, nsWindow uintptr, enabled bool) err
 		}
 		sheet := sys.InitSheetWindow(frame)
 		if sheet == 0 {
-			return nil
+			return ErrSheetAllocFailed
 		}
 		defer sys.Release(sheet)
 		sys.SetAlphaValue(sheet, 0.5)

@@ -167,6 +167,8 @@ func (f *fakeMacVib) Release(v uintptr)                                         
 type fakeMacGlass struct {
 	mainThread  bool
 	ver         float64
+	bgPtr       uintptr
+	glassPtr    uintptr
 	assoc       map[string]uintptr
 	released    []uintptr
 	found       uintptr
@@ -178,11 +180,21 @@ func (f *fakeMacGlass) IsMainThread() bool                                   { r
 func (f *fakeMacGlass) AppKitVersion() float64                               { return f.ver }
 func (f *fakeMacGlass) Bounds(uintptr) NSRect                                { return NSRect{Width: 100, Height: 80} }
 func (f *fakeMacGlass) ColorRGBA(float64, float64, float64, float64) uintptr { return 0x55 }
-func (f *fakeMacGlass) CreateBackgroundBox(NSRect) uintptr                   { return 0x222 }
-func (f *fakeMacGlass) InitGlassEffectView(NSRect, int64) uintptr            { return 0x333 }
-func (f *fakeMacGlass) SetGlassStyle(uintptr, NSGlassEffectViewStyle)        {}
-func (f *fakeMacGlass) SetCornerRadius(uintptr, float64)                     {}
-func (f *fakeMacGlass) SetTintColor(uintptr, uintptr)                        {}
+func (f *fakeMacGlass) CreateBackgroundBox(NSRect) uintptr {
+	if f.bgPtr != 0 {
+		return f.bgPtr
+	}
+	return 0x222
+}
+func (f *fakeMacGlass) InitGlassEffectView(NSRect, int64) uintptr {
+	if f.glassPtr != 0 {
+		return f.glassPtr
+	}
+	return 0x333
+}
+func (f *fakeMacGlass) SetGlassStyle(uintptr, NSGlassEffectViewStyle) {}
+func (f *fakeMacGlass) SetCornerRadius(uintptr, float64)              {}
+func (f *fakeMacGlass) SetTintColor(uintptr, uintptr)                 {}
 func (f *fakeMacGlass) SetEffectIsInteractive(_ uintptr, v bool) bool {
 	f.interactive = &v
 	return true
@@ -264,6 +276,24 @@ func TestMacOSVersionBoundariesAndOwnership(t *testing.T) {
 	mg.found = 0x333
 	if ok, err := ClearLiquidGlass(mg, h); err != nil || !ok || mg.assoc[BackgroundViewKey] != 0 || mg.assoc[MovedContentKey] != 0 {
 		t.Fatalf("ClearLiquidGlass ok=%v err=%v assoc=%v", ok, err, mg.assoc)
+	}
+	// Opaque background added then glass alloc fails -> background removed + released + error returned.
+	mgRollback := &fakeMacGlassZeroGlass{fakeMacGlass: fakeMacGlass{mainThread: true, ver: 2685.0}}
+	if err := ApplyLiquidGlass(mgRollback, h, LiquidGlassOptions{Style: GlassRegular, Opaque: &op}); err == nil {
+		t.Fatal("expected error when InitGlassEffectView returns 0")
+	}
+	if !reflect.DeepEqual(mgRollback.removed, []uintptr{0x222}) || !reflect.DeepEqual(mgRollback.released, []uintptr{0x222}) {
+		t.Fatalf("opaque rollback removed=%v released=%v", mgRollback.removed, mgRollback.released)
+	}
+	// Zero background box allocation returns error.
+	mgNoBG := &fakeMacGlassZeroBG{fakeMacGlass: fakeMacGlass{mainThread: true, ver: 2685.0}}
+	if err := ApplyLiquidGlass(mgNoBG, h, LiquidGlassOptions{Style: GlassRegular, Opaque: &op}); err == nil {
+		t.Fatal("expected error when CreateBackgroundBox returns 0")
+	}
+	// Zero NSVisualEffectView allocation returns error.
+	vZero := &fakeMacVibZero{fakeMacVib: fakeMacVib{mainThread: true, ver: 1671.0}}
+	if err := ApplyVibrancy(vZero, h, MaterialHeaderView, nil, nil); err == nil {
+		t.Fatal("expected error when InitVisualEffectView returns 0")
 	}
 
 	// Tagged subclass wrappers
@@ -352,3 +382,15 @@ func TestEnumDiscriminantsMatchFixture(t *testing.T) {
 		t.Fatalf("checked %d enum discriminants, want 46", checked)
 	}
 }
+
+type fakeMacGlassZeroGlass struct{ fakeMacGlass }
+
+func (f *fakeMacGlassZeroGlass) InitGlassEffectView(NSRect, int64) uintptr { return 0 }
+
+type fakeMacGlassZeroBG struct{ fakeMacGlass }
+
+func (f *fakeMacGlassZeroBG) CreateBackgroundBox(NSRect) uintptr { return 0 }
+
+type fakeMacVibZero struct{ fakeMacVib }
+
+func (f *fakeMacVibZero) InitVisualEffectView(NSRect, int64) uintptr { return 0 }

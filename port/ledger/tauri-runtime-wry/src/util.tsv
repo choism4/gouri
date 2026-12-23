@@ -2,8 +2,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 25	windows	fn	imp::encode_wide	a7eb55ad9e5c	translated	unit		internal/port/tauriruntimewry/util.go#EncodeWide	Not wired into the runtime or checked by another reviewer yet.
 31	windows	fn	imp::get_function_impl	4d92a9ad9d3b	translated	unit		internal/port/tauriruntimewry/util.go#GetFunctionImpl	Not wired into the runtime or checked by another reviewer yet; abstracts LoadLibraryExA/GetProcAddress via UtilSys.
 44	windows	macro	imp::get_function!	547398191d4d	not-applicable	read			Macro replaced by direct calls to GetFunctionImpl.
-61	windows	static	imp::GET_DPI_FOR_WINDOW	102e780963e1	not-applicable	read			Lazy static replaced by UtilSys.GetDpiForWindowFunc.
-63	windows	static	imp::GET_DPI_FOR_MONITOR	397fb5a77aa7	not-applicable	read			Lazy static replaced by UtilSys.GetDpiForMonitorFunc.
-65	windows	static	imp::GET_SYSTEM_METRICS_FOR_DPI	78d644fa9ea3	not-applicable	read			Lazy static replaced by UtilSys.GetSystemMetricsForDPIFunc.
+61	windows	static	imp::GET_DPI_FOR_WINDOW	102e780963e1	translated	unit		internal/port/tauriruntimewry/util.go#UtilResolver.GetDpiForWindowFunc	Not wired into the runtime or checked by another reviewer yet; caches hit and miss once per resolver.
+63	windows	static	imp::GET_DPI_FOR_MONITOR	397fb5a77aa7	translated	unit		internal/port/tauriruntimewry/util.go#UtilResolver.GetDpiForMonitorFunc	Not wired into the runtime or checked by another reviewer yet; caches hit and miss once per resolver.
+65	windows	static	imp::GET_SYSTEM_METRICS_FOR_DPI	78d644fa9ea3	translated	unit		internal/port/tauriruntimewry/util.go#UtilResolver.GetSystemMetricsForDPIFunc	Not wired into the runtime or checked by another reviewer yet; caches hit and miss once per resolver.
 69	windows	fn	imp::hwnd_dpi	bb5714b76b94	translated	unit		internal/port/tauriruntimewry/util.go#HwndDPI	Not wired into the runtime or checked by another reviewer yet; includes GetDpiForWindow, GetDpiForMonitor, and GetDC/GetDeviceCaps fallbacks.
 114	windows	fn	imp::get_system_metrics_for_dpi	8fe41f61dfd8	translated	unit		internal/port/tauriruntimewry/util.go#GetSystemMetricsForDPI	Not wired into the runtime or checked by another reviewer yet.

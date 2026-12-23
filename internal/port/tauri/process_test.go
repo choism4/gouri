@@ -5,6 +5,7 @@
 package tauri_test
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
@@ -17,25 +18,25 @@ import (
 )
 
 type fakeProcSys struct {
-	osName     string
-	allowSym   bool
-	exe        string
-	exeErr     error
-	hasSym     bool
-	files      map[string][]byte
-	openErr    error
-	openCode   int
-	openStderr []byte
-	runCalls   []tauri.SpawnSpec
-	spawnCalls []tauri.SpawnSpec
-	spawnErr   error
-	exited     []int
+	osName       string
+	startupCalls int
+	startupExe   string
+	startupErr   error
+	files        map[string][]byte
+	openErr      error
+	openCode     int
+	openStderr   []byte
+	runCalls     []tauri.SpawnSpec
+	spawnCalls   []tauri.SpawnSpec
+	spawnErr     error
+	exited       []int
 }
 
-func (f *fakeProcSys) OS() string                               { return f.osName }
-func (f *fakeProcSys) AllowSymlinkMacOS() bool                  { return f.allowSym }
-func (f *fakeProcSys) CurrentExe() (string, error)              { return f.exe, f.exeErr }
-func (f *fakeProcSys) HasSymlinkComponent(string) (bool, error) { return f.hasSym, nil }
+func (f *fakeProcSys) OS() string { return f.osName }
+func (f *fakeProcSys) StartupBinary() (string, error) {
+	f.startupCalls++
+	return f.startupExe, f.startupErr
+}
 func (f *fakeProcSys) ReadFile(p string) ([]byte, error) {
 	if b, ok := f.files[p]; ok {
 		return b, nil
@@ -52,64 +53,167 @@ func (f *fakeProcSys) Spawn(s tauri.SpawnSpec) error {
 }
 func (f *fakeProcSys) Exit(code int) { f.exited = append(f.exited, code) }
 
-func TestProcessCurrentBinaryAndRestart(t *testing.T) {
-	// 1. Linux AppImage overrides CurrentExe.
-	ai := "/tmp/App.AppImage"
-	sLin := &fakeProcSys{osName: "linux", exe: "/usr/bin/other"}
-	if got, err := tauri.CurrentBinary(sLin, tauri.Env{AppImage: &ai}); err != nil || got != ai {
-		t.Fatalf("AppImage got (%q, %v)", got, err)
+// buildBinaryPlistDict builds a valid bplist00 containing a single top-level
+// dict of ASCII key->value pairs for deterministic cross-OS tests.
+func buildBinaryPlistDict(pairs [][2]string) []byte {
+	var buf []byte
+	buf = append(buf, "bplist00"...)
+	var offsets []uint64
+	// Object 0: dict with count pairs; keys are 1..n, values are n+1..2n.
+	offsets = append(offsets, uint64(len(buf)))
+	n := len(pairs)
+	buf = append(buf, byte(0xD0|n))
+	for i := 0; i < n; i++ {
+		buf = append(buf, byte(1+i))
 	}
-	// 2. macOS symlink rejected by default, allowed when flagged.
-	sSym := &fakeProcSys{osName: "darwin", exe: "/link/app", hasSym: true}
+	for i := 0; i < n; i++ {
+		buf = append(buf, byte(1+n+i))
+	}
+	// Key strings
+	for _, p := range pairs {
+		offsets = append(offsets, uint64(len(buf)))
+		buf = append(buf, byte(0x50|len(p[0])))
+		buf = append(buf, p[0]...)
+	}
+	// Value strings
+	for _, p := range pairs {
+		offsets = append(offsets, uint64(len(buf)))
+		buf = append(buf, byte(0x50|len(p[1])))
+		buf = append(buf, p[1]...)
+	}
+	// Extended length helper not needed for short strings (<15 bytes? Handle >=15!).
+	// Wait: use explicit length encoding so arbitrary strings work cleanly.
+	_ = buf
+	var out []byte
+	out = append(out, "bplist00"...)
+	var offs []uint64
+	writeASCIIStr := func(s string) {
+		offs = append(offs, uint64(len(out)))
+		if len(s) < 0x0F {
+			out = append(out, byte(0x50|len(s)))
+		} else {
+			out = append(out, 0x5F, 0x10, byte(len(s)))
+		}
+		out = append(out, s...)
+	}
+	offs = append(offs, uint64(len(out)))
+	out = append(out, byte(0xD0|n))
+	for i := 0; i < n; i++ {
+		out = append(out, byte(1+i))
+	}
+	for i := 0; i < n; i++ {
+		out = append(out, byte(1+n+i))
+	}
+	for _, p := range pairs {
+		writeASCIIStr(p[0])
+	}
+	for _, p := range pairs {
+		writeASCIIStr(p[1])
+	}
+	tableOff := uint64(len(out))
+	for _, off := range offs {
+		var b [2]byte
+		binary.BigEndian.PutUint16(b[:], uint16(off))
+		out = append(out, b[:]...)
+	}
+	var trailer [32]byte
+	trailer[6] = 2 // offsetIntSize
+	trailer[7] = 1 // objRefSize
+	binary.BigEndian.PutUint64(trailer[8:16], uint64(len(offs)))
+	binary.BigEndian.PutUint64(trailer[16:24], 0) // topObject
+	binary.BigEndian.PutUint64(trailer[24:32], tableOff)
+	out = append(out, trailer[:]...)
+	return out
+}
+
+func TestProcessCurrentBinaryAndRestart(t *testing.T) {
+	// 1. Linux AppImage overrides StartupBinary without calling it.
+	ai := "/tmp/App.AppImage"
+	sLin := &fakeProcSys{osName: "linux", startupExe: "/usr/bin/other"}
+	if got, err := tauri.CurrentBinary(sLin, tauri.Env{AppImage: &ai}); err != nil || got != ai || sLin.startupCalls != 0 {
+		t.Fatalf("AppImage got (%q, %v) startupCalls=%d", got, err, sLin.startupCalls)
+	}
+	// 2. Startup error is cached/propagated; Restart skips spawn and exits 0.
+	sMiss := &fakeProcSys{osName: "linux", startupErr: errors.New("initial lookup failed")}
+	tauri.Restart(sMiss, tauri.Env{ArgsOS: []string{"app", "--a"}})
+	if len(sMiss.spawnCalls) != 0 || !reflect.DeepEqual(sMiss.exited, []int{0}) {
+		t.Fatalf("startup err spawns=%v exited=%v", sMiss.spawnCalls, sMiss.exited)
+	}
+	// 3. After updater deletes/replaces original file on disk, Restart still uses cached canonical path.
+	sRepl := &fakeProcSys{osName: "linux", startupExe: "/opt/Runner"}
+	tauri.Restart(sRepl, tauri.Env{ArgsOS: []string{"runner", "--x"}})
+	if len(sRepl.spawnCalls) != 1 || sRepl.spawnCalls[0].Path != "/opt/Runner" || !reflect.DeepEqual(sRepl.exited, []int{0}) {
+		t.Fatalf("replacement restart spawn=%+v exit=%v", sRepl.spawnCalls, sRepl.exited)
+	}
+	// 4. macOS symlink rejection error from StartupBinary propagates.
+	sSym := &fakeProcSys{osName: "darwin", startupErr: tauri.ErrSymlinkExecutableMacOS}
 	if _, err := tauri.CurrentBinary(sSym, tauri.Env{}); !errors.Is(err, tauri.ErrSymlinkExecutableMacOS) {
 		t.Fatalf("expected symlink error, got %v", err)
 	}
-	sSym.allowSym = true
-	if got, err := tauri.CurrentBinary(sSym, tauri.Env{}); err != nil || got != "/link/app" {
-		t.Fatalf("allowed symlink got (%q, %v)", got, err)
-	}
-	// 3. Deleted/missing executable skips spawn and still exits 0.
-	sMiss := &fakeProcSys{osName: "linux", exeErr: errors.New("deleted")}
-	tauri.Restart(sMiss, tauri.Env{ArgsOS: []string{"app", "--a"}})
-	if len(sMiss.spawnCalls) != 0 || !reflect.DeepEqual(sMiss.exited, []int{0}) {
-		t.Fatalf("missing exe spawns=%v exited=%v", sMiss.spawnCalls, sMiss.exited)
-	}
-	// 4. macOS bundle LaunchServices success.
-	sLS := &fakeProcSys{osName: "darwin", exe: "/Applications/Demo.app/Contents/MacOS/demo"}
-	tauri.Restart(sLS, tauri.Env{ArgsOS: []string{"demo", "--flag", "1"}})
+	// 5. macOS bundle LaunchServices success with empty, spaced, "--", and Japanese args.
+	sLS := &fakeProcSys{osName: "darwin", startupExe: "/Applications/Demo.app/Contents/MacOS/demo"}
+	tauri.Restart(sLS, tauri.Env{ArgsOS: []string{"demo", "", "two words", "--", "日本語"}})
 	if len(sLS.runCalls) != 1 || sLS.runCalls[0].Path != "/usr/bin/open" ||
-		!reflect.DeepEqual(sLS.runCalls[0].Args, []string{"-n", "-g", "/Applications/Demo.app", "--args", "--flag", "1"}) ||
+		!reflect.DeepEqual(sLS.runCalls[0].Args, []string{"-n", "-g", "/Applications/Demo.app", "--args", "", "two words", "--", "日本語"}) ||
 		!sLS.runCalls[0].NullStdin || len(sLS.spawnCalls) != 0 || !reflect.DeepEqual(sLS.exited, []int{0}) {
 		t.Fatalf("LaunchServices got run=%+v spawn=%+v exit=%v", sLS.runCalls, sLS.spawnCalls, sLS.exited)
 	}
-	// 5. LaunchServices failure -> Info.plist CFBundleExecutable fallback.
-	sPlist := &fakeProcSys{
+	// 6a. LaunchServices failure -> XML Info.plist with entity A&amp;B unescaped to A&B.
+	sXML := &fakeProcSys{
 		osName:     "darwin",
-		exe:        "/Applications/Demo.app/Contents/MacOS/old-bin",
+		startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
 		openCode:   1,
 		openStderr: []byte("LS failed"),
 		files: map[string][]byte{
-			"/Applications/Demo.app/Contents/Info.plist": []byte(`<plist><dict><key>CFBundleExecutable</key><string>new-bin</string></dict></plist>`),
+			"/Applications/Demo.app/Contents/Info.plist": []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>A&amp;B</string></dict></plist>`),
 		},
 	}
-	tauri.Restart(sPlist, tauri.Env{ArgsOS: []string{"old-bin", "arg1"}})
-	if len(sPlist.spawnCalls) != 1 || sPlist.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/new-bin" ||
-		!sPlist.spawnCalls[0].NullStdin || !sPlist.spawnCalls[0].NullStdout || !sPlist.spawnCalls[0].NullStderr ||
-		!sPlist.spawnCalls[0].NewProcessGroup || !reflect.DeepEqual(sPlist.exited, []int{0}) {
-		t.Fatalf("Info.plist fallback got spawn=%+v exit=%v", sPlist.spawnCalls, sPlist.exited)
+	tauri.Restart(sXML, tauri.Env{ArgsOS: []string{"Old", "arg1"}})
+	if len(sXML.spawnCalls) != 1 || sXML.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/A&B" ||
+		!sXML.spawnCalls[0].NullStdin || !sXML.spawnCalls[0].NullStdout || !sXML.spawnCalls[0].NullStderr ||
+		!sXML.spawnCalls[0].NewProcessGroup || !reflect.DeepEqual(sXML.exited, []int{0}) {
+		t.Fatalf("XML entity fallback got spawn=%+v exit=%v", sXML.spawnCalls, sXML.exited)
 	}
-	// 6. LaunchServices + Info.plist missing -> direct Spawn fallback.
-	sDir := &fakeProcSys{osName: "darwin", exe: "/Applications/Demo.app/Contents/MacOS/demo", openErr: errors.New("no open")}
+	// 6b. XML Info.plist with nested dict containing CFBundleExecutable=Helper before root Main.
+	sNested := &fakeProcSys{
+		osName:     "darwin",
+		startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
+		openErr:    errors.New("no open"),
+		files: map[string][]byte{
+			"/Applications/Demo.app/Contents/Info.plist": []byte(`<plist version="1.0"><dict>
+<key>Nested</key><dict><key>CFBundleExecutable</key><string>Helper</string></dict>
+<key>CFBundleExecutable</key><string>Main App</string>
+</dict></plist>`),
+		},
+	}
+	tauri.Restart(sNested, tauri.Env{ArgsOS: []string{"Old"}})
+	if len(sNested.spawnCalls) != 1 || sNested.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/Main App" {
+		t.Fatalf("nested XML fallback got spawn=%+v", sNested.spawnCalls)
+	}
+	// 6c. Binary plist (bplist00) naming A&B.
+	sBin := &fakeProcSys{
+		osName:     "darwin",
+		startupExe: "/Applications/Demo.app/Contents/MacOS/Old",
+		openErr:    errors.New("no open"),
+		files: map[string][]byte{
+			"/Applications/Demo.app/Contents/Info.plist": buildBinaryPlistDict([][2]string{
+				{"CFBundleName", "Demo"},
+				{"CFBundleExecutable", "A&B"},
+			}),
+		},
+	}
+	tauri.Restart(sBin, tauri.Env{ArgsOS: []string{"Old"}})
+	if len(sBin.spawnCalls) != 1 || sBin.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/A&B" {
+		t.Fatalf("binary plist fallback got spawn=%+v", sBin.spawnCalls)
+	}
+	// 7. LaunchServices + Info.plist missing -> direct Spawn fallback.
+	sDir := &fakeProcSys{osName: "darwin", startupExe: "/Applications/Demo.app/Contents/MacOS/demo", openErr: errors.New("no open")}
 	tauri.Restart(sDir, tauri.Env{ArgsOS: []string{"demo", "x"}})
 	if len(sDir.spawnCalls) != 1 || sDir.spawnCalls[0].Path != "/Applications/Demo.app/Contents/MacOS/demo" ||
 		!reflect.DeepEqual(sDir.spawnCalls[0].Args, []string{"x"}) {
 		t.Fatalf("direct fallback got spawn=%+v", sDir.spawnCalls)
-	}
-	// 7. Linux "(deleted)" path forwarded verbatim.
-	sDel := &fakeProcSys{osName: "linux", exe: "/tmp/app (deleted)"}
-	tauri.Restart(sDel, tauri.Env{ArgsOS: []string{"app", "hello"}})
-	if len(sDel.spawnCalls) != 1 || sDel.spawnCalls[0].Path != "/tmp/app (deleted)" {
-		t.Fatalf("linux deleted got spawn=%+v", sDel.spawnCalls)
 	}
 }
 

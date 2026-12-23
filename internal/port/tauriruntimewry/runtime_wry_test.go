@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -122,6 +123,43 @@ func TestUtilEncodeWideAndDPIFallbacks(t *testing.T) {
 	s3c := &fakeUtilSys{dpiAware: false}
 	if got := HwndDPI(s3c, 99); got != UserDefaultScreenDPI {
 		t.Fatalf("dpi unaware got %d want 96", got)
+	}
+	// 4. Caching per UtilResolver: repeated calls resolve each symbol once (both hit and miss).
+	sHit := &fakeUtilSys{libs: map[string]uintptr{"user32.dll": 1}, procs: map[string]uintptr{"GetDpiForWindow": 10}, dpiWindow: 144}
+	rHit := NewUtilResolver(sHit)
+	for i := 0; i < 3; i++ {
+		if got := rHit.HwndDPI(99); got != 144 {
+			t.Fatalf("cached HwndDPI #%d = %d want 144", i, got)
+		}
+	}
+	loadCount, procCount := 0, 0
+	for _, c := range sHit.calls {
+		if strings.HasPrefix(c, "LoadLibraryW:") {
+			loadCount++
+		}
+		if strings.HasPrefix(c, "GetProcAddress:") {
+			procCount++
+		}
+	}
+	if loadCount != 1 || procCount != 1 {
+		t.Fatalf("expected 1 LoadLibraryW and 1 GetProcAddress across 3 calls, got %d / %d (%v)", loadCount, procCount, sHit.calls)
+	}
+	// Missing symbols are also cached once (never retried on every call).
+	sMiss := &fakeUtilSys{dpiAware: true, hdc: 55, devCaps: 120}
+	rMiss := NewUtilResolver(sMiss)
+	for i := 0; i < 3; i++ {
+		if got := rMiss.HwndDPI(99); got != 120 {
+			t.Fatalf("cached miss HwndDPI #%d = %d want 120", i, got)
+		}
+	}
+	missLoads := 0
+	for _, c := range sMiss.calls {
+		if strings.HasPrefix(c, "LoadLibraryW:") {
+			missLoads++
+		}
+	}
+	if missLoads != 2 { // once for user32.dll, once for shcore.dll
+		t.Fatalf("expected 2 LoadLibraryW across 3 miss calls, got %d (%v)", missLoads, sMiss.calls)
 	}
 	// GetSystemMetricsForDPI
 	sm1 := &fakeUtilSys{libs: map[string]uintptr{"user32.dll": 1}, procs: map[string]uintptr{"GetSystemMetricsForDpi": 30}, metricsDPI: 44, metrics: 33}
@@ -337,6 +375,10 @@ func TestWindowsMacLinuxWindowOps(t *testing.T) {
 	wantMac := []string{"Frame", "InitSheetWindow", "SetAlphaValue", "BeginSheet", "Release"}
 	if !reflect.DeepEqual(ms2.calls, wantMac) || !reflect.DeepEqual(ms2.released, []uintptr{0xBEEF}) || ms2.alpha != 0.5 {
 		t.Fatalf("macOS disable calls=%v released=%v alpha=%v", ms2.calls, ms2.released, ms2.alpha)
+	}
+	msFail := &fakeMacWinSys{mainThread: true, sheetPtr: 0}
+	if err := WindowSetEnabledMacOS(msFail, 10, false); !errors.Is(err, ErrSheetAllocFailed) {
+		t.Fatalf("zero sheet err = %v", err)
 	}
 	ms3 := &fakeMacWinSys{mainThread: true, attached: 0xCAFE}
 	if WindowIsEnabledMacOS(ms3, 10) {

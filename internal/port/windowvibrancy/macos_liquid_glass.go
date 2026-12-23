@@ -52,7 +52,8 @@ type MacOSLiquidGlassSys interface {
 	IsMainThread() bool
 	AppKitVersion() float64
 	Bounds(nsView uintptr) NSRect
-	ColorRGBA(r, g, b, a float64) uintptr // owned/autoreleased tint NSColor handle
+	// ColorRGBA returns an autoreleased (borrowed) NSColor handle; callers must NOT release it.
+	ColorRGBA(r, g, b, a float64) uintptr
 	// CreateBackgroundBox creates an owned NSBox configured as opaque custom box (+1 retain).
 	CreateBackgroundBox(bounds NSRect) uintptr
 	// InitGlassEffectView creates an owned NSGlassEffectViewTagged (+1 retain).
@@ -74,6 +75,9 @@ type MacOSLiquidGlassSys interface {
 	AddSubviewPositionedRelativeTo(parent, child uintptr, mode int64, relativeTo uintptr)
 	ViewWithTag(parent uintptr, tag int64) uintptr
 	RemoveFromSuperview(view uintptr)
+	// MovedContentKey uses OBJC_ASSOCIATION_ASSIGN (non-owning). Native adapters
+	// must keep opts.ContentView retained locally across reentrant hierarchy
+	// changes and until ClearLiquidGlassMacOS returns.
 	SetAssociatedObject(obj uintptr, key string, value uintptr, policy uintptr)
 	GetAssociatedObject(obj uintptr, key string) uintptr
 	Release(obj uintptr)
@@ -125,18 +129,28 @@ func ApplyLiquidGlassMacOS(sys MacOSLiquidGlassSys, nsView uintptr, opts LiquidG
 	var bg uintptr
 	if useOpaque {
 		bg = sys.CreateBackgroundBox(bounds)
-		if bg != 0 {
-			defer sys.Release(bg)
-			if radius > 0.0 {
-				applyCornerRadiusLayer(sys, bg, radius)
+		if bg == 0 {
+			return &Error{
+				Kind:    ErrNoWindowHandle,
+				Message: "failed to allocate opaque background box",
 			}
-			sys.AddSubviewPositionedRelativeTo(nsView, bg, NSWindowOrderingBelow, 0)
 		}
+		defer sys.Release(bg)
+		if radius > 0.0 {
+			applyCornerRadiusLayer(sys, bg, radius)
+		}
+		sys.AddSubviewPositionedRelativeTo(nsView, bg, NSWindowOrderingBelow, 0)
 	}
 
 	glass := sys.InitGlassEffectView(bounds, NSViewTagGlassView)
 	if glass == 0 {
-		return nil
+		if bg != 0 {
+			sys.RemoveFromSuperview(bg)
+		}
+		return &Error{
+			Kind:    ErrNoWindowHandle,
+			Message: "failed to allocate NSGlassEffectView",
+		}
 	}
 	defer sys.Release(glass)
 
