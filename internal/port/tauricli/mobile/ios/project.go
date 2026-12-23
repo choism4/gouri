@@ -81,6 +81,10 @@ const UpstreamLibrarySearchPathsBlock = `        LIBRARY_SEARCH_PATHS[arch=x86_6
 const UpstreamExternalsSourcesBlock = `      - path: Externals
         excludes: ["**/*.a"]`
 
+// UpstreamFileGroupsLine is the exact fileGroups line in
+// templates/mobile/ios/project.yml (line 6).
+const UpstreamFileGroupsLine = `fileGroups: [{{join file-groups}}]`
+
 // GoExternalsSourcesBlock excludes static archives, generated headers, and
 // xcfilelist manifests under Externals from being copied as app resources.
 const GoExternalsSourcesBlock = `      - path: Externals
@@ -105,8 +109,9 @@ var DefaultGoBuildArgs = []string{"ios", "xcode-script"}
 // goTarget describes the architectures supported by one generated project.
 // An empty SDK permits both platforms. Devices always require arm64.
 type goTarget struct {
-	sdk   string
-	archs []string
+	sdk            string
+	archs          []string
+	omitFileGroups bool
 }
 
 func newGoTarget(sdk string, archs []string) (goTarget, error) {
@@ -224,6 +229,16 @@ func (t goTarget) render(projectYMLTemplate string, inputFiles []string) (string
           - $(SRCROOT)/Externals/${PLATFORM_NAME}/go-outputs-$(ARCHS).xcfilelist`
 
 	projectYMLTemplate = strings.Replace(projectYMLTemplate, "      - sdk: UIKit.framework", "      - sdk: Foundation.framework\n      - sdk: CoreFoundation.framework\n      - sdk: UIKit.framework", 1)
+	if t.omitFileGroups {
+		// XcodeGen refuses a fileGroups path that does not exist on disk and offers
+		// no excludes filter on fileGroups, so omit the Rust-assumed ../../src entry
+		// in Go mode when <root>/src is absent.
+		if strings.Contains(projectYMLTemplate, UpstreamFileGroupsLine+"\r\n") {
+			projectYMLTemplate = strings.Replace(projectYMLTemplate, UpstreamFileGroupsLine+"\r\n", "", 1)
+		} else {
+			projectYMLTemplate = strings.Replace(projectYMLTemplate, UpstreamFileGroupsLine+"\n", "", 1)
+		}
+	}
 	out := strings.Replace(projectYMLTemplate, UpstreamExternalsSourcesBlock, GoExternalsSourcesBlock, 1)
 	out = strings.Replace(out, UpstreamLibrarySearchPathsBlock, strings.Join(searchLines, "\n"), 1)
 	out = strings.Replace(out, UpstreamRustBuildPhaseBlock, goPhase, 1)
@@ -697,6 +712,9 @@ func Generate(opts GenerateOptions) error {
 		target, targetErr = newGoTarget(opts.ActiveSDK, archs)
 		if targetErr != nil {
 			return targetErr
+		}
+		if info, statErr := os.Stat(filepath.Join(opts.Config.App().RootDir(), "src")); statErr != nil || !info.IsDir() {
+			target.omitFileGroups = true
 		}
 		defaultArchs = target.archs
 	}
