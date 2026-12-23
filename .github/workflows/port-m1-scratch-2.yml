@@ -1,0 +1,55 @@
+name: port-m1-scratch-2
+on:
+  push:
+    branches: [choism4/port-m1-scratch-2]
+permissions:
+  contents: read
+concurrency:
+  group: port-m1-scratch-2
+  cancel-in-progress: true
+env:
+  CGO_ENABLED: "0"
+  GOURI_GUI_TESTS: "1"
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: System
+        run: sw_vers; system_profiler SPDisplaysDataType | head -30; rustc --version
+      - name: Native window
+        run: |
+          set -o pipefail
+          go test -count=1 -v -run 'Native' ./internal/port/tao/platform_impl/macos 2>&1 | tee native.log
+      - name: Runtime
+        if: always()
+        run: |
+          set -o pipefail
+          go test -count=1 -v -timeout 25m ./pkg/runtime/darwin 2>&1 | tee runtime.log
+      - name: Record Tauri
+        if: always()
+        run: |
+          cd port/reference/macos-window
+          cargo build --locked --manifest-path probe/Cargo.toml
+          probe/target/debug/tauri-window-probe-macos focus | tee "$GITHUB_WORKSPACE/focus.txt"
+          probe/target/debug/tauri-window-probe-macos scenarios.txt > "$GITHUB_WORKSPACE/recorded.txt"
+          wc -l "$GITHUB_WORKSPACE/recorded.txt"
+      - name: Compare
+        if: always()
+        run: |
+          set -o pipefail
+          GOURI_TAURI_REFERENCE=1 GOURI_TAURI_RECORDING="$GITHUB_WORKSPACE/recorded.txt" go test -count=1 -v -timeout 30m -run TestE2EMatchesTauri ./internal/port/tao/platform_impl/macos 2>&1 | tee compare.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m1-new
+          path: |
+            recorded.txt
+            focus.txt
+            compare.log
+            native.log
+            runtime.log

@@ -27,6 +27,9 @@ mod probe {
 
     pub fn main() {
         let file = std::env::args().nth(1).expect("path of scenarios.txt");
+        if file == "focus" {
+            return focus();
+        }
         let text = std::fs::read_to_string(&file).unwrap();
         tauri::Builder::default()
             .setup(move |app| {
@@ -48,6 +51,96 @@ mod probe {
                     api.prevent_exit();
                 }
             });
+    }
+
+    /// Prints where the keyboard focus is, and the buttons of the title bar, after each change.
+    fn focus() {
+        tauri::Builder::default()
+            .setup(move |app| {
+                let app = app.handle().clone();
+                std::thread::spawn(move || {
+                    sleep(Duration::from_millis(1500));
+                    focus_steps(&app);
+                    std::process::exit(0);
+                });
+                Ok(())
+            })
+            .build(mock_context::<Wry, _>(noop_assets()))
+            .unwrap()
+            .run(|_, event| {
+                if let RunEvent::ExitRequested { api, .. } = event {
+                    api.prevent_exit();
+                }
+            });
+    }
+
+    fn focus_steps(app: &AppHandle) {
+        type Step = (&'static str, fn(&WebviewWindow) -> tauri::Result<()>);
+        let steps: &[Step] = &[
+            ("title", |w| w.set_title("other")),
+            ("resizable off", |w| w.set_resizable(false)),
+            ("resizable on", |w| w.set_resizable(true)),
+            ("minimizable off", |w| w.set_minimizable(false)),
+            ("closable off", |w| w.set_closable(false)),
+            ("maximizable off", |w| w.set_maximizable(false)),
+            ("decorations off", |w| w.set_decorations(false)),
+            ("decorations on", |w| w.set_decorations(true)),
+            ("size", |w| w.set_size(LogicalSize::new(500.0, 380.0))),
+            ("maximize", |w| w.maximize()),
+            ("unmaximize", |w| w.unmaximize()),
+            ("fullscreen on", |w| w.set_fullscreen(true)),
+            ("fullscreen off", |w| w.set_fullscreen(false)),
+            ("simple-fullscreen on", |w| w.set_simple_fullscreen(true)),
+            ("simple-fullscreen off", |w| w.set_simple_fullscreen(false)),
+            ("hide", |w| w.hide()),
+            ("show", |w| w.show()),
+        ];
+        for inset in [false, true] {
+            let url = WebviewUrl::External("about:blank".parse().unwrap());
+            let mut b = WebviewWindowBuilder::new(app, format!("focus-{inset}"), url).inner_size(480.0, 360.0);
+            if inset {
+                b = b
+                    .title_bar_style(TitleBarStyle::Overlay)
+                    .traffic_light_position(LogicalPosition::new(20.0, 30.0));
+            }
+            let w = b.build().unwrap();
+            sleep(SETTLE_FULLSCREEN);
+            println!("inset={inset} | created | {}", responder(app, &w));
+            for (name, step) in steps {
+                // The web view has the focus before each change, as after a click in the page.
+                let v: &tauri::Webview = w.as_ref();
+                v.set_focus().unwrap();
+                sleep(SETTLE);
+                let before = responder(app, &w);
+                step(&w).unwrap();
+                sleep(SETTLE_FULLSCREEN);
+                println!("inset={inset} | {name} | {before} -> {}", responder(app, &w));
+            }
+            w.destroy().unwrap();
+            sleep(SETTLE_FULLSCREEN);
+        }
+    }
+
+    fn responder(app: &AppHandle, w: &WebviewWindow) -> String {
+        let w = w.clone();
+        on_main(app, move || unsafe {
+            let ns = &*(w.ns_window().unwrap() as *mut AnyObject);
+            let first: *mut AnyObject = msg_send![ns, firstResponder];
+            let content: *mut AnyObject = msg_send![ns, contentView];
+            let name = if first.is_null() { "none".to_owned() } else { (*first).class().name().to_string_lossy().into_owned() };
+            let button: *mut AnyObject = msg_send![ns, standardWindowButton: 0usize];
+            let at = if button.is_null() {
+                "no button".to_owned()
+            } else {
+                let r: NSRect = msg_send![button, frame];
+                let bar: *mut AnyObject = msg_send![button, superview];
+                let container: *mut AnyObject = msg_send![bar, superview];
+                let c: NSRect = msg_send![container, frame];
+                format!("button={},{} bar={}", r.origin.x, r.origin.y, c.size.height)
+            };
+            let key: bool = msg_send![ns, isKeyWindow];
+            format!("{name}{} key={key} {at}", if first == content { " (content view)" } else { "" })
+        })
     }
 
     /// Runs f on the main thread, in one turn of its loop.
