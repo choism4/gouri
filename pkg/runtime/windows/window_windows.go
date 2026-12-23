@@ -2652,6 +2652,8 @@ func (w *Window) onNavigationStarting(args *ICoreWebView2NavigationStartingEvent
 		return
 	}
 	navURL := args.GetUri()
+	// Before the hook: a load it refuses has started too, and never commits.
+	w.htmlDoc.Started(args.GetNavigationId(), isHTMLStringURL(navURL))
 	if onNav := w.app.getOnNavigation(); onNav != nil {
 		req := core.NavigationRequest{
 			WindowLabel:    w.id,
@@ -2668,7 +2670,6 @@ func (w *Window) onNavigationStarting(args *ICoreWebView2NavigationStartingEvent
 			return
 		}
 	}
-	w.htmlDoc.Started(args.GetNavigationId(), isHTMLStringURL(navURL))
 	w.mu.Lock()
 	w.lastNavURL = navURL
 	w.mu.Unlock()

@@ -7,6 +7,7 @@ package htmldoc
 // the thread that owns the webview.
 type Tracker struct {
 	expected int // loads that were announced and have not started
+	older    int // those of them announced before load token started
 	loading  bool
 	token    uint64
 	current  bool
@@ -24,13 +25,14 @@ func (t *Tracker) Failed() {
 }
 
 // Cancel forgets the loads that were announced and have not started.
-func (t *Tracker) Cancel() { t.expected = 0 }
+func (t *Tracker) Cancel() { t.expected, t.older = 0, 0 }
 
 // Started records the start of navigation token. blank tells whether it can be
 // an announced load, judged by its address.
 func (t *Tracker) Started(token uint64, blank bool) {
 	if t.expected > 0 && blank {
 		t.expected--
+		t.older = t.expected
 		t.loading, t.token = true, token
 		return
 	}
@@ -39,10 +41,14 @@ func (t *Tracker) Started(token uint64, blank bool) {
 	}
 }
 
-// Committed records that navigation token replaced the document.
+// Committed records that navigation token replaced the document. Loads announced
+// before this one started are void then: a webview may drop a replaced load
+// without reporting its start.
 func (t *Tracker) Committed(token uint64) {
 	t.current = t.loading && token == t.token
 	if t.current {
+		t.expected = max(0, t.expected-t.older)
+		t.older = 0
 		t.loading = false
 	}
 }

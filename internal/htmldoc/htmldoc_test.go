@@ -104,3 +104,35 @@ func TestFailedLoadIsForgotten(t *testing.T) {
 		t.Fatal("a blank page took the place of the failed load")
 	}
 }
+
+func TestLoadDroppedWithoutAStartIsForgotten(t *testing.T) {
+	// WebKitGTK does not report a load that the next one replaced early.
+	var tr Tracker
+	tr.Expect()
+	tr.Expect()
+	tr.Started(2, true)
+	tr.Committed(2)
+	if !tr.Current() {
+		t.Fatal("the second document is not own")
+	}
+	tr.Started(3, false)
+	tr.Committed(3)
+	tr.Started(4, true)
+	tr.Committed(4)
+	if tr.Current() {
+		t.Fatal("a blank page took the place of the dropped load")
+	}
+}
+
+func TestLoadAnnouncedBeforeTheCommitStaysValid(t *testing.T) {
+	var tr Tracker
+	tr.Expect()
+	tr.Started(1, true)
+	tr.Expect()
+	tr.Committed(1)
+	tr.Started(2, true)
+	tr.Committed(2)
+	if !tr.Current() {
+		t.Fatal("the document announced between start and commit is not own")
+	}
+}
