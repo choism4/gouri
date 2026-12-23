@@ -8,8 +8,12 @@ case $1 in
 android)
  case $2 in arm64) triple=aarch64; abi=arm64-v8a;; amd64) triple=x86_64; abi=x86_64;; *) echo "unsupported Android ABI $2" >&2; exit 2;; esac
  export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$(uname | tr A-Z a-z)-x86_64/bin/${triple}-linux-android24-clang"
+ package=${ANDROID_PACKAGE:-org.example.probe}
+ [[ $package =~ ^[a-zA-Z_][a-zA-Z_0-9]*(\.[a-zA-Z_][a-zA-Z_0-9]*)+$ ]] || exit 2
+ prefix=${package//_/_1}
+ export CGO_CFLAGS="-DJNI_PREFIX=Java_${prefix//./_}_Rust"
  export CGO_LDFLAGS="-Wl,-z,max-page-size=16384"
- go build -trimpath -buildmode=c-shared -o "$out/libprobe.so" .
+ go build -trimpath -ldflags="-X main.packageName=$package" -buildmode=c-shared -o "$out/libprobe.so" .
  "${CC%/*}/llvm-readelf" -lW "$out/libprobe.so" > "$out/segments"
  awk '$1 == "LOAD" {n++; if ($NF != "0x4000" && $NF != "0x10000") bad=1} END {exit (!n || bad)}' "$out/segments" || {
    echo "Expected 16 KiB aligned LOAD segments" >&2

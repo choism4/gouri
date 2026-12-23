@@ -4,20 +4,18 @@
 // Only the local protocol, IPC and pause/resume are exercised.
 package org.example.probe
 
-import android.app.Activity
 import android.os.Bundle
 import android.util.Log
 import android.webkit.*
 
 const val PAGE = "http://tauri.localhost/"
 
-class MainActivity : Activity() {
+class MainActivity : GlueActivity() {
     private external fun probe(input: String): String
     private lateinit var view: WebView
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        System.loadLibrary("probe")
         Log.i("Probe", probe("callback"))
         view = WebView(this)
         view.settings.javaScriptEnabled = true
@@ -42,13 +40,11 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        Log.i("Probe", probe("pause"))
         view.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        Log.i("Probe", probe("resume"))
         view.onResume()
     }
 
