@@ -390,9 +390,9 @@ func (i fakeID) String() string                     { return strconv.Itoa(int(i)
 
 type fakeIcons struct{ s *fakeSystem }
 
-func (f fakeIcons) IconFromRGBA(rgba []byte, _, _ uint32) (tao.PlatformIcon, tao.BadIcon) {
-	if len(rgba)%4 != 0 {
-		return nil, tao.BadIconByteCountNotDivisibleBy4{ByteCount: len(rgba)}
+func (f fakeIcons) IconFromRGBA(rgba []byte, width, height uint32) (tao.PlatformIcon, tao.BadIcon) {
+	if _, err := tao.NewRgbaIconFromRGBA(rgba, width, height); err != nil {
+		return nil, err
 	}
 	f.s.add("icon new")
 	return fakeIcon{f.s}, nil
