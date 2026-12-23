@@ -400,7 +400,7 @@ func (s *Scope) IsAllowed(path string) bool {
 	if err != nil {
 		return false
 	}
-	norm := normalizeComponents(resolved, s.isWindows)
+	norm := collectPathComponents(resolved, s.isWindows)
 	if s.anyMatch(s.forbidden, &s.forbiddenMu, norm) {
 		return false
 	}
@@ -414,7 +414,7 @@ func (s *Scope) IsForbidden(path string) bool {
 	if err != nil {
 		return true
 	}
-	norm := normalizeComponents(resolved, s.isWindows)
+	norm := collectPathComponents(resolved, s.isWindows)
 	return s.anyMatch(s.forbidden, &s.forbiddenMu, norm)
 }
 
@@ -430,7 +430,7 @@ func (s *Scope) anyMatch(m map[string]*glob.Pattern, mu *sync.Mutex, path string
 }
 
 func pushPattern(list map[string]*glob.Pattern, pattern string, build func(string) (*glob.Pattern, error), isWindows bool) error {
-	pathStr := normalizeComponents(pattern, isWindows)
+	pathStr := collectPathComponents(pattern, isWindows)
 	pat, err := build(pathStr)
 	if err != nil {
 		return err
@@ -467,7 +467,7 @@ func canonicalizeParent(path string, isWindows bool) (string, bool) {
 	for {
 		if canon, err := canonicalizePath(cur, isWindows); err == nil {
 			if failedComponents != "" {
-				return joinComponents(canon, failedComponents, isWindows), true
+				return collectPathComponents(joinComponents(canon, failedComponents, isWindows), isWindows), true
 			}
 			return canon, true
 		}
@@ -557,11 +557,30 @@ func escapedPatternWith(p, appendStr string, isWindows bool) (*glob.Pattern, err
 	return glob.New(glob.Escape(p) + sep + appendStr)
 }
 
-// normalizeComponents reproduces Rust PathBuf::components().collect::<PathBuf>()
-// without collapsing ".." (unlike filepath.Clean).
-func normalizeComponents(raw string, isWindows bool) string {
+// collectPathComponents reproduces Rust's Path::components().collect::<PathBuf>()
+// (and PathBuf::push), translated from rust-lang/rust 1.100.1 (commit 20ddd0171):
+//   - library/std/src/path.rs:1370-1408 (PathBuf::_push for verbatim prefixes)
+//   - library/std/src/path.rs:237-240 (Prefix::is_verbatim)
+//   - library/std/src/path.rs:710-775 (verbatim separator and component rules)
+//   - library/std/src/sys/path/windows_prefix.rs:62-120 (parse_prefix)
+//
+// On Windows verbatim paths (\\?\..., \\?\X:, \\?\UNC\server\share — NOT \\.\
+// DeviceNS, NOT //?/, NOT plain X: or \\server\share):
+//   - Outer Components splits on '\' only (is_verbatim_sep); PathBuf::_push
+//     (path.rs:1373) then re-parses each chunk via path.components() without a
+//     verbatim prefix, so '/' also splits inside a chunk and triggers '.'/'..'/RootDir.
+//   - '.' (CurDir) is removed.
+//   - '..' (ParentDir) pops the previous Normal component if present; otherwise
+//     it is dropped (never pushed).
+//   - Normal components are preserved byte-for-byte (including trailing dots,
+//     trailing spaces, and names like "a..b " or "..double").
+//
+// On Unix and non-verbatim Windows paths, '..' is NOT collapsed.
+// Note: this behavior depends on Rust's standard library (verified on rustc 1.100.1,
+// with identical _push logic in rustc 1.98.1).
+func collectPathComponents(raw string, isWindows bool) string {
 	if isWindows {
-		return normalizeWindowsComponents(raw)
+		return collectWindowsPathComponents(raw)
 	}
 	if raw == "" {
 		return ""
@@ -591,12 +610,61 @@ func normalizeComponents(raw string, isWindows bool) string {
 	return strings.Join(kept, "/")
 }
 
-func normalizeWindowsComponents(raw string) string {
+func collectWindowsPathComponents(raw string) string {
 	if raw == "" {
 		return ""
 	}
+	prefix, isVerbatim, hasRoot, rest := splitWindowsPrefixVerbatim(raw)
+	if isVerbatim {
+		// Outer Components splits on '\' only (is_verbatim_sep), yielding each
+		// chunk as a Component::Normal; then PathBuf::_push (path.rs:1373)
+		// re-parses each chunk via path.components() without a verbatim prefix,
+		// so both '\' and '/' act as separators inside the chunk.
+		parts := strings.Split(rest, `\`)
+		var kept []string
+		for _, chunk := range parts {
+			if chunk == "" || chunk == "." {
+				continue
+			}
+			if chunk == ".." {
+				if len(kept) > 0 {
+					kept = kept[:len(kept)-1]
+				}
+				continue
+			}
+			if strings.HasPrefix(chunk, "/") {
+				// Inner Component::RootDir triggers buf.truncate(1); buf.push(RootDir).
+				kept = kept[:0]
+				hasRoot = true
+			}
+			for _, seg := range strings.Split(chunk, "/") {
+				switch seg {
+				case "", ".":
+					continue
+				case "..":
+					if len(kept) > 0 {
+						kept = kept[:len(kept)-1]
+					}
+				default:
+					kept = append(kept, seg)
+				}
+			}
+		}
+		var b strings.Builder
+		b.WriteString(prefix)
+		if hasRoot {
+			b.WriteByte('\\')
+		} else if len(kept) > 0 {
+			// PathBuf::_push sets need_sep = !is_drive() && len() > 0.
+			b.WriteByte('\\')
+		}
+		b.WriteString(strings.Join(kept, `\`))
+		return b.String()
+	}
+
+	// Non-verbatim Windows paths accept both '\' and '/' as separators and do NOT collapse '..'.
 	s := strings.ReplaceAll(raw, "/", `\`)
-	prefix, hasRoot, rest := splitWindowsPrefix(s)
+	prefix, hasRoot, rest = splitWindowsPrefix(s)
 	parts := strings.Split(rest, `\`)
 	var kept []string
 	for _, seg := range parts {
@@ -618,6 +686,48 @@ func normalizeWindowsComponents(raw string) string {
 	}
 	b.WriteString(strings.Join(kept, `\`))
 	return b.String()
+}
+
+// splitWindowsPrefixVerbatim matches rust-lang/rust 1.100.1
+// library/std/src/sys/path/windows_prefix.rs:62-120 for verbatim prefixes.
+// A prefix is verbatim only when it begins with literal "\\?\" (no '/' in the
+// first 4 bytes).
+func splitWindowsPrefixVerbatim(s string) (prefix string, isVerbatim bool, hasRoot bool, rest string) {
+	if strings.HasPrefix(s, `\\?\`) {
+		// Verbatim UNC: \\?\UNC\server\share (case-sensitive "UNC\" per windows_prefix.rs:82)
+		if strings.HasPrefix(s, `\\?\UNC\`) {
+			after := s[8:]
+			idx1 := strings.IndexByte(after, '\\')
+			if idx1 < 0 {
+				return s, true, false, ""
+			}
+			afterShare := after[idx1+1:]
+			idx2 := strings.IndexByte(afterShare, '\\')
+			if idx2 < 0 {
+				return s, true, false, ""
+			}
+			pEnd := 8 + idx1 + 1 + idx2
+			return s[:pEnd], true, true, s[pEnd+1:]
+		}
+		// Verbatim disk: \\?\C: (exact drive prefix followed by end or '\')
+		if len(s) >= 6 && isASCIIAlpha(s[4]) && s[5] == ':' {
+			if len(s) == 6 {
+				return s[:6], true, false, ""
+			}
+			if s[6] == '\\' {
+				return s[:6], true, true, s[7:]
+			}
+		}
+		// Generic verbatim: \\?\name
+		after := s[4:]
+		idx := strings.IndexByte(after, '\\')
+		if idx < 0 {
+			return s, true, false, ""
+		}
+		return s[:4+idx], true, true, s[4+idx+1:]
+	}
+	prefix, hasRoot, rest = splitWindowsPrefix(strings.ReplaceAll(s, "/", `\`))
+	return prefix, false, hasRoot, rest
 }
 
 func splitWindowsPrefix(s string) (prefix string, hasRoot bool, rest string) {
