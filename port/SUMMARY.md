@@ -43,7 +43,7 @@ be replaced; nobody claims that it behaves the same.
 
 | crate | os | entries | ported | translated | covered | divergent | missing | not-applicable | unreviewed |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| tao | ios | 406 | 0 | 0 | 0 | 0 | 0 | 0 | 406 |
+| tao | ios | 406 | 0 | 2 | 0 | 0 | 0 | 0 | 404 |
 | tao | android | 164 | 0 | 0 | 0 | 0 | 0 | 0 | 164 |
 | tao | ios+android | 2 | 0 | 2 | 0 | 0 | 0 | 0 | 0 |
 | wry | ios | 97 | 0 | 2 | 0 | 0 | 0 | 1 | 94 |
@@ -54,4 +54,4 @@ be replaced; nobody claims that it behaves the same.
 | tauri | ios | 33 | 0 | 0 | 0 | 0 | 0 | 0 | 33 |
 | tauri | android | 33 | 0 | 0 | 0 | 0 | 0 | 0 | 33 |
 | tauri | ios+android | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
-| **total** | | **906** | **0** | **8** | **0** | **0** | **0** | **1** | **897** |
+| **total** | | **906** | **0** | **10** | **0** | **0** | **0** | **1** | **895** |
