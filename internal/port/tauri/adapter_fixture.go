@@ -25,14 +25,26 @@ func fakePair(a *App, label, viewLabel string) (*Window, *Webview, error) {
 	if e != nil {
 		return nil, nil, e
 	}
-	p.SetWebview(v)
+	// A webview that is made with its window gets the label of the window. Another one is added to it.
+	same := viewLabel == label
+	if same {
+		p.SetWebview(v)
+	} else {
+		defer v.Close()
+	}
 	d, e := a.app.RuntimeHandle().CreateWindow(p, nil)
 	if e != nil {
 		return nil, nil, e
 	}
+	var detached rt.DetachedWebview
+	if same {
+		detached = d.Webview.Webview
+	} else if detached, e = d.Dispatcher.CreateWebview(v); e != nil {
+		return nil, nil, e
+	}
 	w := &Window{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWindow(label)}, detached: d}
 	a.manager().publishWindow(w)
-	view := &Webview{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWebview(viewLabel)}, window: w, detached: d.Webview.Webview}
+	view := &Webview{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWebview(viewLabel)}, window: w, detached: detached}
 	return w, view, a.manager().publishWebview(view)
 }
 func configuredMock(a *App, c *tauriutils.WindowConfig) (*WebviewWindow, error) {
@@ -57,4 +69,17 @@ func AdapterBuilderForTest(factory recordingRuntime) *Builder {
 	o.defaultMenu = false
 	o.core = []func() (*Plugin, error){}
 	return b
+}
+
+// AdapterPairForTest binds the prepared callbacks to one live fake view.
+func AdapterPairForTest(a *App, p *rt.PendingWebview) (*Webview, error) {
+	id := new(viewIdentity)
+	if err := a.manager().prepareWebview(a, p, "main", id); err != nil {
+		return nil, err
+	}
+	_, w, err := fakePair(a, "main", p.Label)
+	if err == nil {
+		w.identity = id
+	}
+	return w, err
 }
