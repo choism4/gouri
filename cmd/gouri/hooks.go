@@ -134,7 +134,8 @@ func hookCommand(appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, 
 
 // runBlockingHook runs a hook to completion, failing on a non-zero exit like tauri-cli.
 // Cancelling ctx (Ctrl-C, SIGTERM) stops the hook's whole process tree. What a hook
-// leaves running when it ends by itself goes on.
+// leaves running when it ends by itself goes on. The hook has the input of gouri, so it can ask
+// the user something.
 func runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCommand, debug bool, stdout, stderr io.Writer) error {
 	if hook.IsEmpty() {
 		return nil
@@ -143,12 +144,14 @@ func runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCo
 	if err != nil {
 		return fmt.Errorf("%s `%s`: %w", name, hook.Script, err)
 	}
+	cmd.Stdin = os.Stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.WaitDelay = 3 * time.Second
 	fmt.Fprintf(stdout, "gouri: running %s `%s`\n", name, hook.Script)
-	p, err := startHook(ctx, cmd)
+	p, err := proctree.StartForeground(ctx, cmd)
 	if err == nil {
+		noteMissingJob(p)
 		defer p.Release()
 		err = p.Wait()
 	}
@@ -165,12 +168,12 @@ func runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCo
 	return nil
 }
 
-func startHook(ctx context.Context, cmd *exec.Cmd) (*proctree.Process, error) {
-	p, err := proctree.Start(ctx, cmd)
-	if err == nil && p.NoJob != nil {
-		fmt.Fprintf(cmd.Stderr, "gouri: processes of the hook may outlive it: %v\n", p.NoJob)
+// noteMissingJob tells the user when stopping the hook may miss a process. It does not use the
+// writers of the hook, which is already running and may be writing.
+func noteMissingJob(p *proctree.Process) {
+	if p.NoJob != nil {
+		fmt.Fprintf(os.Stderr, "gouri: processes of the hook may outlive it: %v\n", p.NoJob)
 	}
-	return p, err
 }
 
 // backgroundHook is a running beforeDevCommand that lives for the whole dev session.
@@ -189,10 +192,15 @@ func startBackgroundHook(appDir string, hook *core.HookCommand, stdout, stderr i
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	fmt.Fprintf(stdout, "gouri dev: running beforeDevCommand `%s`\n", hook.Script)
-	p, err := startHook(context.Background(), cmd)
+	// Watchers end when their input does. The pipe stays open and empty until the hook has ended.
+	if _, err := cmd.StdinPipe(); err != nil {
+		return nil, fmt.Errorf("beforeDevCommand `%s`: %w", hook.Script, err)
+	}
+	p, err := proctree.Start(context.Background(), cmd)
 	if err != nil {
 		return nil, fmt.Errorf("beforeDevCommand `%s`: %w", hook.Script, err)
 	}
+	noteMissingJob(p)
 	return &backgroundHook{process: p}, nil
 }
 

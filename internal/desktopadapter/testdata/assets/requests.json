@@ -1,0 +1,16 @@
+[
+ {"method":"GET","path":"/","status":200,"body":"home","inner":"home"},
+ {"method":"GET","path":"/docs/view?src=x","status":200,"body":"home","inner":"home"},
+ {"method":"GET","path":"/docs","status":200,"body":"home","inner":"manual"},
+ {"method":"GET","path":"/missing.js","status":404,"body":"not found","inner":"home"},
+ {"method":"GET","path":"/file%20a.txt","status":200,"body":"abcdef","inner":"abcdef"},
+ {"method":"GET","path":"/100%25.txt","status":200,"body":"percent","inner":"percent"},
+ {"method":"GET","path":"/empty.txt","status":200,"body":"","inner":""},
+ {"method":"GET","path":"/file%20a.txt","headers":{"Range":"bytes=1-3"},"status":206,"body":"bcd","inner":"abcdef"},
+ {"method":"GET","path":"/file%20a.txt","headers":{"Range":"bytes=-2"},"status":206,"body":"ef","inner":"abcdef"},
+ {"method":"GET","path":"/file%20a.txt","headers":{"Range":"bytes=20-"},"status":416,"body":"","inner":"abcdef"},
+ {"method":"HEAD","path":"/file%20a.txt","headers":{"Range":"bytes=0-1"},"status":206,"body":"","inner":"abcdef"},
+ {"method":"HEAD","path":"/missing.js","status":404,"body":"","inner":"home"},
+ {"method":"HEAD","path":"/","status":200,"body":"","inner":"home"},
+ {"method":"GET","path":"/","headers":{"If-None-Match":"\"v1\""},"status":200,"body":"home","inner":"home"}
+]

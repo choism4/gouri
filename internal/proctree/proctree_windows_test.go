@@ -3,6 +3,7 @@
 package proctree
 
 import (
+	"bytes"
 	"context"
 	"os/exec"
 	"syscall"
@@ -34,6 +35,24 @@ func TestEndOfGouriEndsTheTree(t *testing.T) {
 	}
 	if !ended(childPID()) {
 		t.Error("the tree lives on")
+	}
+}
+
+// What a hook has left running may still start a process outside the job.
+func TestLeavingTheJobAfterRelease(t *testing.T) {
+	t.Parallel()
+	cmd, _ := command(t, "leave on input")
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := start(t, context.Background(), cmd)
+	p.Release()
+	_ = in.Close()
+	if err := p.Wait(); err != nil || out.String() != "" {
+		t.Errorf("%v, %s", err, out.String())
 	}
 }
 

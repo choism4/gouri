@@ -1,10 +1,12 @@
 package proctree
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,6 +49,21 @@ func TestMain(m *testing.M) {
 		time.Sleep(30 * time.Second)
 	case "left holding the output":
 		child(true)
+	case "line":
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		fmt.Print(line)
+	case "all input":
+		_, _ = io.Copy(os.Stdout, os.Stdin)
+		fmt.Print("end")
+	case "leave on input":
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		cmd := exec.Command(os.Args[0])
+		cmd.Env = append(os.Environ(), "PROCTREE_TEST=nothing")
+		leave(cmd)
+		if err := cmd.Run(); err != nil {
+			fmt.Print(err)
+			os.Exit(9)
+		}
 	case "output":
 		fmt.Print("one\r\ntwo\x00")
 		fmt.Fprint(os.Stderr, "three")
@@ -95,9 +112,17 @@ func command(t *testing.T, what string) (cmd *exec.Cmd, childPID func() int) {
 	}
 }
 
+// modes are the two ways to start a command.
+var modes = map[string]func(context.Context, *exec.Cmd) (*Process, error){"background": Start, "foreground": StartForeground}
+
 func start(t *testing.T, ctx context.Context, cmd *exec.Cmd) *Process {
 	t.Helper()
-	p, err := Start(ctx, cmd)
+	return startAs(t, "background", ctx, cmd)
+}
+
+func startAs(t *testing.T, mode string, ctx context.Context, cmd *exec.Cmd) *Process {
+	t.Helper()
+	p, err := modes[mode](ctx, cmd)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,9 +145,15 @@ func ended(pid int) bool {
 }
 
 func TestStopEndsTheTree(t *testing.T) {
+	for mode := range modes {
+		t.Run(mode, func(t *testing.T) { testStopEndsTheTree(t, mode) })
+	}
+}
+
+func testStopEndsTheTree(t *testing.T, mode string) {
 	t.Parallel()
 	cmd, childPID := command(t, "parent")
-	p := start(t, context.Background(), cmd)
+	p := startAs(t, mode, context.Background(), cmd)
 	pid := childPID()
 	begin := time.Now()
 	p.Stop()
@@ -139,12 +170,17 @@ func TestStopEndsTheTree(t *testing.T) {
 }
 
 func TestContextEndsTheTree(t *testing.T) {
+	t.Run("background", func(t *testing.T) { testContextEndsTheTree(t, Run) })
+	t.Run("foreground", func(t *testing.T) { testContextEndsTheTree(t, RunForeground) })
+}
+
+func testContextEndsTheTree(t *testing.T, run func(context.Context, *exec.Cmd) error) {
 	t.Parallel()
 	cmd, childPID := command(t, "parent")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	result := make(chan error, 1)
-	go func() { result <- Run(ctx, cmd) }()
+	go func() { result <- run(ctx, cmd) }()
 	pid := childPID()
 	cancel()
 	select {
@@ -243,6 +279,83 @@ func TestOutputAndExitCode(t *testing.T) {
 	}
 	if out.String() != "one\r\ntwo\x00" || errs.String() != "three" {
 		t.Errorf("output %q and %q", out.String(), errs.String())
+	}
+}
+
+func TestNothingEndsAfterRelease(t *testing.T) {
+	t.Parallel()
+	cmd, childPID := command(t, "parent")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := start(t, ctx, cmd)
+	pid := childPID()
+	p.Release()
+	cancel()
+	begin := time.Now()
+	p.Stop()
+	if took := time.Since(begin); took > time.Second {
+		t.Errorf("Stop took %s", took)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if !alive(pid) || !alive(cmd.Process.Pid) {
+		t.Error("the tree has ended")
+	}
+	_ = cmd.Process.Kill()
+	<-p.Done()
+	if err := p.Wait(); errors.Is(err, context.Canceled) {
+		t.Errorf("Wait: %v", err)
+	}
+}
+
+func TestInput(t *testing.T) {
+	t.Parallel()
+	for mode := range modes {
+		// The input stays open: the command must not need its end.
+		cmd, _ := command(t, "line")
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := startAs(t, mode, context.Background(), cmd)
+		if _, err := io.WriteString(in, "yes\nno\n"); err != nil {
+			t.Error(err)
+		}
+		if err := p.Wait(); err != nil || out.String() != "yes\n" {
+			t.Errorf("%s, a line: %q, %v", mode, out.String(), err)
+		}
+
+		cmd, _ = command(t, "all input")
+		out.Reset()
+		cmd.Stdout = &out
+		if in, err = cmd.StdinPipe(); err != nil {
+			t.Fatal(err)
+		}
+		p = startAs(t, mode, context.Background(), cmd)
+		select {
+		case <-p.Done():
+			t.Errorf("%s: it ended before its input", mode)
+		case <-time.After(300 * time.Millisecond):
+		}
+		_ = in.Close()
+		if err := p.Wait(); err != nil || out.String() != "end" {
+			t.Errorf("%s, the end of the input: %q, %v", mode, out.String(), err)
+		}
+
+		// Without an input, as when gouri was started with it closed.
+		cmd, _ = command(t, "all input")
+		out.Reset()
+		cmd.Stdout = &out
+		closed, err := os.Open(os.Args[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = closed.Close()
+		cmd.Stdin = closed
+		if err := startAs(t, mode, context.Background(), cmd).Wait(); err != nil || out.String() != "end" {
+			t.Errorf("%s, a closed input: %q, %v", mode, out.String(), err)
+		}
 	}
 }
 
