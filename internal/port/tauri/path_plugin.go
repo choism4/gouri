@@ -8,6 +8,7 @@ package tauri
 
 import (
 	"encoding/json"
+	"fmt"
 	"runtime"
 
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -24,6 +25,15 @@ func pathPlugin() (*Plugin, error) {
 
 // Mobile setup must register PathPlugin before the first directory call.
 // As in path/plugin.rs, iOS uses the application resolver directly.
+func invalidBaseDirectoryError(dir uint16, goos string) *ipc.InvokeError {
+	expected := "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23"
+	if goos == "android" {
+		expected = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"
+	}
+	e := ipc.InvokeErrorFromString(fmt.Sprintf("invalid args `directory` for command `resolve_directory`: invalid value: %d, expected one of: %s", dir, expected))
+	return &e
+}
+
 func mobilePathPlugin(os string) *Plugin {
 	var resolver *path.PathResolver
 	p := &Plugin{Name: "path", InitializationScript: &rt.InitializationScript{Script: path.InitScript(os), ForMainFrameOnly: true}}
@@ -56,19 +66,20 @@ func mobilePathPlugin(os string) *Plugin {
 		var err error
 		switch cmd {
 		case "resolve_directory":
-			var directory path.BaseDirectory
+			var directory uint16
 			var rel *string
 			if !arg("directory", &directory) {
 				return true
 			}
-			if os == "android" && directory > path.BaseDirectoryAppLog && directory != path.BaseDirectoryHome {
-				_ = i.Resolver.Reject("invalid directory on Android")
+			if directory < uint16(path.BaseDirectoryAudio) || directory > uint16(path.BaseDirectoryTemplate) ||
+				(os == "android" && directory > uint16(path.BaseDirectoryAppLog) && directory != uint16(path.BaseDirectoryHome)) {
+				_ = i.Resolver.InvokeError(*invalidBaseDirectoryError(directory, os))
 				return true
 			}
 			if !arg("path", &rel) {
 				return true
 			}
-			value, err = path.ResolveDirectory(resolver, directory, rel)
+			value, err = path.ResolveDirectory(resolver, path.BaseDirectory(directory), rel)
 		case "join", "resolve":
 			var paths []string
 			if !arg("paths", &paths) {

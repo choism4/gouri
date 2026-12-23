@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -814,7 +815,17 @@ func TestAndroidPathDispatch(t *testing.T) {
 	h.Path().Env.GOOS = "android"
 	h.Path().Android = homePlugin{}
 	for _, tc := range []struct{ cmd, input, want string }{
-		{"resolve_directory", `{"directory":18}`, "error"},
+		{"resolve_directory", `{"directory":0}`, "invalid args `directory` for command `resolve_directory`: invalid value: 0, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"},
+		{"resolve_directory", `{"directory":18}`, "invalid args `directory` for command `resolve_directory`: invalid value: 18, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"},
+		{"resolve_directory", `{"directory":19}`, "invalid args `directory` for command `resolve_directory`: invalid value: 19, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"},
+		{"resolve_directory", `{"directory":20}`, "invalid args `directory` for command `resolve_directory`: invalid value: 20, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"},
+		{"resolve_directory", `{"directory":22}`, "invalid args `directory` for command `resolve_directory`: invalid value: 22, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"},
+		{"resolve_directory", `{"directory":23}`, "invalid args `directory` for command `resolve_directory`: invalid value: 23, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"},
+		{"resolve_directory", `{"directory":24}`, "invalid args `directory` for command `resolve_directory`: invalid value: 24, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"},
+		{"resolve_directory", `{"directory":65535}`, "invalid args `directory` for command `resolve_directory`: invalid value: 65535, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"},
+		{"resolve_directory", `{"directory":65536}`, "invalid args `directory` for command `resolve_directory`: invalid value: integer `65536`, expected u16"},
+		{"resolve_directory", `{"directory":-1}`, "invalid args `directory` for command `resolve_directory`: invalid value: integer `-1`, expected u16"},
+		{"resolve_directory", `{"directory":"x"}`, `invalid args ` + "`directory`" + ` for command ` + "`resolve_directory`" + `: invalid type: string "x", expected u16`},
 		{"resolve_directory", `{"directory":21,"path":"part"}`, `"/home/part"`},
 		{"resolve_directory", `{}`, "error"},
 		{"extname", `{"path":"filename"}`, "error"},
@@ -830,8 +841,236 @@ func TestAndroidPathDispatch(t *testing.T) {
 			}
 			continue
 		}
+		if strings.HasPrefix(tc.want, "invalid args ") {
+			wantJSON, _ := json.Marshal(tc.want)
+			if !ok || n != 1 || !reply.IsErr || string(reply.Err.Value) != string(wantJSON) {
+				t.Errorf("%s %s: got n=%d isErr=%v val=%s, want %s", tc.cmd, tc.input, n, reply.IsErr, reply.Err.Value, wantJSON)
+			}
+			continue
+		}
 		if !ok || n != 1 || reply.IsErr != (tc.want == "error") || !reply.IsErr && reply.Ok.JSON != tc.want {
 			t.Error(tc, n, reply)
 		}
 	}
+}
+
+type blockingMobileJNI struct {
+	mobileJNI
+	entered chan struct{}
+	proceed chan struct{}
+}
+
+func (b *blockingMobileJNI) Call(r pluginRef, name, sig string, args ...pluginArg) (pluginValue, error) {
+	if name == "load" {
+		close(b.entered)
+		<-b.proceed
+	}
+	return b.mobileJNI.Call(r, name, sig, args...)
+}
+
+type blockingFakeSwift struct {
+	fakeSwift
+	entered chan struct{}
+	proceed chan struct{}
+}
+
+func (b *blockingFakeSwift) RegisterPlugin(name string, init IOSPluginBinding, config string, v any) error {
+	close(b.entered)
+	<-b.proceed
+	return b.fakeSwift.RegisterPlugin(name, init, config, v)
+}
+
+type queuedAndroidRuntime struct {
+	rt.RuntimeHandle
+	mu     sync.Mutex
+	queued func(env, activity, view any)
+}
+
+func (q *queuedAndroidRuntime) FindClass(env, activity any, name string) (any, error) {
+	if m, ok := env.(interface{ mark(string) error }); ok {
+		_ = m.mark("class " + name)
+	}
+	return pluginRef(3), nil
+}
+
+func (q *queuedAndroidRuntime) RunOnAndroidContext(f func(env, activity, view any)) {
+	q.mu.Lock()
+	q.queued = f
+	q.mu.Unlock()
+}
+
+func (q *queuedAndroidRuntime) takeQueued() func(env, activity, view any) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.queued
+}
+
+type refuseIOSView struct {
+	rt.WebviewDispatch
+	err    error
+	mu     sync.Mutex
+	queued func(any)
+}
+
+func (v *refuseIOSView) WithWebview(f func(any)) error {
+	if v.err != nil {
+		return v.err
+	}
+	v.mu.Lock()
+	v.queued = f
+	v.mu.Unlock()
+	return nil
+}
+
+func (v *refuseIOSView) takeQueued() func(any) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.queued
+}
+
+func TestRegisterPluginLoopEndAndRefusal(t *testing.T) {
+	guitest.Headless(t, "Simulated runtime loop termination and refusal")
+
+	t.Run("AndroidLoopEndsBeforeClosureRuns", func(t *testing.T) {
+		qr := &queuedAndroidRuntime{}
+		h := &AppHandle{handle: qr, core: &AppManager{context: &Context{}}}
+		h.app = h
+		api := &PluginAPI[struct{}]{PluginHandle: PluginHandle{"example", h}}
+		resCh := make(chan error, 1)
+		go func() {
+			_, err := api.RegisterAndroidPlugin("org.example", "MyPlugin")
+			resCh <- err
+		}()
+		waitFor(t, func() bool {
+			h.core.jobs.mu.Lock()
+			defer h.core.jobs.mu.Unlock()
+			return len(h.core.jobs.pending) == 1 && qr.takeQueued() != nil
+		})
+		h.core.jobs.end()
+		if err := <-resCh; err == nil || !strings.Contains(err.Error(), "failed to receive Android plugin registration result") {
+			t.Fatalf("got %v, want dropped-registration error", err)
+		}
+		// Running the discarded closure later must be a safe no-op.
+		qr.takeQueued()(&mobileJNI{}, pluginRef(1), pluginRef(2))
+	})
+
+	t.Run("AndroidLoopEndsWhileClosureRuns", func(t *testing.T) {
+		qr := &queuedAndroidRuntime{}
+		h := &AppHandle{handle: qr, core: &AppManager{context: &Context{}}}
+		h.app = h
+		api := &PluginAPI[struct{}]{PluginHandle: PluginHandle{"example", h}}
+		resCh := make(chan error, 1)
+		go func() {
+			_, err := api.RegisterAndroidPlugin("org.example", "MyPlugin")
+			resCh <- err
+		}()
+		waitFor(t, func() bool { return qr.takeQueued() != nil })
+		e := &blockingMobileJNI{entered: make(chan struct{}), proceed: make(chan struct{})}
+		_ = e.mark("enter")
+		doneRun := make(chan struct{})
+		go func() {
+			defer close(doneRun)
+			qr.takeQueued()(e, pluginRef(1), pluginRef(2))
+		}()
+		<-e.entered
+		h.core.jobs.end()
+		select {
+		case err := <-resCh:
+			t.Fatalf("jobs.end() returned early while closure was running: %v", err)
+		default:
+		}
+		close(e.proceed)
+		<-doneRun
+		if err := <-resCh; err != nil {
+			t.Fatalf("unexpected error after in-flight closure finished: %v", err)
+		}
+	})
+
+	t.Run("AndroidRefusedAfterLoopEnd", func(t *testing.T) {
+		qr := &queuedAndroidRuntime{}
+		h := &AppHandle{handle: qr, core: &AppManager{context: &Context{}}}
+		h.app = h
+		h.core.jobs.end()
+		api := &PluginAPI[struct{}]{PluginHandle: PluginHandle{"example", h}}
+		if _, err := api.RegisterAndroidPlugin("org.example", "MyPlugin"); err == nil || !strings.Contains(err.Error(), "failed to receive Android plugin registration result") {
+			t.Fatalf("got %v, want dropped-registration error", err)
+		}
+	})
+
+	t.Run("IOSLoopEndsBeforeClosureRuns", func(t *testing.T) {
+		v, _ := testView(t)
+		dv := &refuseIOSView{}
+		v.detached.Dispatcher = dv
+		v.AppHandle().core.context.IOS = &fakeSwift{}
+		api := &PluginAPI[struct{}]{PluginHandle: PluginHandle{"example", v.AppHandle()}}
+		resCh := make(chan error, 1)
+		go func() {
+			_, err := api.RegisterIOSPlugin(func() uintptr { return 1 })
+			resCh <- err
+		}()
+		waitFor(t, func() bool {
+			v.AppHandle().core.jobs.mu.Lock()
+			defer v.AppHandle().core.jobs.mu.Unlock()
+			return len(v.AppHandle().core.jobs.pending) == 1 && dv.takeQueued() != nil
+		})
+		v.AppHandle().core.jobs.end()
+		if err := <-resCh; err == nil || !strings.Contains(err.Error(), "failed to receive iOS plugin registration result") {
+			t.Fatalf("got %v, want dropped-registration error", err)
+		}
+		dv.takeQueued()(uintptr(1))
+	})
+
+	t.Run("IOSLoopEndsWhileClosureRuns", func(t *testing.T) {
+		v, _ := testView(t)
+		dv := &refuseIOSView{}
+		v.detached.Dispatcher = dv
+		swift := &blockingFakeSwift{entered: make(chan struct{}), proceed: make(chan struct{})}
+		v.AppHandle().core.context.IOS = swift
+		api := &PluginAPI[struct{}]{PluginHandle: PluginHandle{"example", v.AppHandle()}}
+		resCh := make(chan error, 1)
+		go func() {
+			_, err := api.RegisterIOSPlugin(func() uintptr { return 1 })
+			resCh <- err
+		}()
+		waitFor(t, func() bool { return dv.takeQueued() != nil })
+		doneRun := make(chan struct{})
+		go func() {
+			defer close(doneRun)
+			dv.takeQueued()(uintptr(1))
+		}()
+		<-swift.entered
+		v.AppHandle().core.jobs.end()
+		select {
+		case err := <-resCh:
+			t.Fatalf("jobs.end() returned early while closure was running: %v", err)
+		default:
+		}
+		close(swift.proceed)
+		<-doneRun
+		if err := <-resCh; err != nil {
+			t.Fatalf("unexpected error after in-flight closure finished: %v", err)
+		}
+	})
+
+	t.Run("IOSRefusedAtOnce", func(t *testing.T) {
+		v, _ := testView(t)
+		v.detached.Dispatcher = &refuseIOSView{err: errors.New("closed")}
+		v.AppHandle().core.context.IOS = &fakeSwift{}
+		api := &PluginAPI[struct{}]{PluginHandle: PluginHandle{"example", v.AppHandle()}}
+		if _, err := api.RegisterIOSPlugin(func() uintptr { return 1 }); err == nil || err.Error() != "the webview is unreachable" {
+			t.Fatalf("got %v, want the webview is unreachable", err)
+		}
+	})
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("timed out waiting for queued job")
 }
