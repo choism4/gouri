@@ -10,7 +10,7 @@ saw to a trace. `compare` then says whether each run of Gouri equals one whole r
 | `run.go` | the translation. Nothing of Gouri's public API is used |
 | `probe/src/macos.rs`, `run_macos.go` | the scenario `macos` on both sides |
 | `probe-document/`, `run_document_macos.go` | the scenario `document`, with the whole of tauri 2.12.7 and of `internal/port/tauri` |
-| `document/` | the pages and the steps of that scenario, one copy for both sides |
+| `document/` | the pages and the steps of that scenario, one copy for both sides, and the application of the port |
 | `trace.go` | the trace, and the comparison |
 | `require.go`, `require_macos.go`, `require_document.go` | what a trace has to contain before it is compared |
 
@@ -37,9 +37,9 @@ value of the document before.
 
 Four of these requests have another answer on purpose: Tauri answers whoever has the invoke key, and the port
 refuses the subframe on both routes, a request without a value, and one with an old value
-(`port/ARCHITECTURE.md`). `require_document.go` names both answers. Each side must give exactly its own, and
+(`port/ARCHITECTURE.md`). `document/steps.json` has both answers. Each side must give exactly its own, and
 whether the command ran is recorded as well; only then are the two left out of the comparison. No page can read
-the private value, so `run_document_macos.go` takes it from the requests, in front of the port. Neither it nor
+the private value, so `document/document.go` takes it from the requests, in front of the port. Neither it nor
 the invoke key is written to the trace. The number of values is: one for each document. With every report both
 programs also check that the address of the last commit is the one that the document had when it began, because
 the port pairs a document with its commit by that address.

@@ -1,8 +1,8 @@
 // Copyright Gouri contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The scenario "document" with the unmodified tauri: the commands of run_document_macos.go, and the same
-//! page and steps (../document). It opens a window: see README.md.
+//! The scenario "document" with the unmodified tauri: the commands of ../document/document.go, and
+//! the same pages and steps. It opens a window: see README.md.
 
 #[path = "../../probe/src/recorder.rs"]
 #[allow(dead_code)]

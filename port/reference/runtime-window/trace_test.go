@@ -332,33 +332,6 @@ func TestDepartures(t *testing.T) {
 	}
 }
 
-// Both programs take their steps from one file.
-func TestStepsOfTheDocument(t *testing.T) {
-	data, err := os.ReadFile("document/steps.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var steps []struct {
-		Name, Script string
-		Asks, Loads  bool
-	}
-	if err := json.Unmarshal(data, &steps); err != nil {
-		t.Fatal(err)
-	}
-	want := documentSteps("darwin")
-	if len(want) != len(steps)+2 {
-		t.Fatalf("%d steps, not %d", len(steps), len(want)-2)
-	}
-	for i, s := range steps {
-		w := want[i+1]
-		_, departs := w.departs["ran"]
-		_, runs := w.exact["ran"]
-		if s.Name != w.name || s.Asks != (departs || runs) || s.Loads != (s.Name == "navigation") {
-			t.Errorf("%+v does not fit %q", s, w.name)
-		}
-	}
-}
-
 func TestDifferences(t *testing.T) {
 	made := func(first, second event, code int) trace {
 		return trace{Steps: []step{
