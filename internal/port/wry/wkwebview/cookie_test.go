@@ -90,7 +90,7 @@ func TestCookieIntoWebKit(t *testing.T) {
 
 func TestCookies(t *testing.T) {
 	f := newFake(t)
-	v, _, _ := f.webview()
+	v, _ := f.webview()
 	f.jar = []nativeCookie{
 		{Name: "exact", Domain: "example.com"}, {Name: "dotted", Domain: ".example.com"}, {Name: "sub", Domain: "a.example.com"},
 		{Name: "secure", Domain: "example.com", Secure: true}, {Name: "local", Domain: "localhost", Secure: true},
@@ -150,7 +150,7 @@ func TestCookies(t *testing.T) {
 // store, and does not count on WebKit to have one.
 func TestCookiesHoldTheStore(t *testing.T) {
 	f := newFake(t)
-	v, _, _ := f.webview(func(o *options) { o.Incognito = true })
+	v, _ := f.webview(func(o *options) { o.Incognito = true })
 	store := v.dataStore
 	inside := 0
 	f.onCall = func(_ int, name string) {
@@ -172,7 +172,7 @@ func TestCookiesHoldTheStore(t *testing.T) {
 // TestCookiesTooLate has an answer that comes after the time is up.
 func TestCookiesTooLate(t *testing.T) {
 	f := newFake(t)
-	v, _, _ := f.webview()
+	v, _ := f.webview()
 	var late []func()
 	f.cookies = func(call func()) { late = append(late, call) }
 	start := time.Now()
