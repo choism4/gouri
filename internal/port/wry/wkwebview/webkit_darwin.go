@@ -89,6 +89,7 @@ func withBlock(fn any, call func(pureobjc.Block)) {
 
 func (cocoa) Retain(id ID) ID          { return retained(obj(id)) }
 func (cocoa) Release(id ID)            { objc.Release(obj(id)) }
+func (cocoa) Autorelease(id ID) ID     { return ID(send(id, "autorelease")) }
 func (cocoa) AutoreleasePool(f func()) { objc.AutoreleasePool(f) }
 func (cocoa) IsMainThread() bool       { return objc.IsMainThread() }
 
@@ -115,6 +116,7 @@ func (cocoa) OperatingSystemVersion() (major, minor, patch int) {
 // classes are registered once, with the first object.
 var classes = sync.OnceValue(func() (c struct {
 	webview, parent, message, title, scheme pureobjc.Class
+	navigation, download, ui, window        pureobjc.Class
 	err                                     error
 }) {
 	if c.err = objc.LoadFrameworks(); c.err != nil {
@@ -174,6 +176,52 @@ var classes = sync.OnceValue(func() (c struct {
 		}),
 		method("webView:stopURLSchemeTask:", func(self objcID, _ selector, _, task objcID) { stopTask(ID(self), ID(task)) }),
 	)
+	c.navigation = register("WryNavigationDelegate", "NSObject", []string{"WKNavigationDelegate"},
+		method("webView:decidePolicyForNavigationAction:decisionHandler:", func(self objcID, _ selector, _, action, handler objcID) {
+			navigationDecidePolicy(ID(self), ID(action), ID(handler))
+		}),
+		method("webView:decidePolicyForNavigationResponse:decisionHandler:", func(self objcID, _ selector, _, response, handler objcID) {
+			navigationDecidePolicyResponse(ID(self), ID(response), ID(handler))
+		}),
+		method("webView:didFinishNavigation:", func(self objcID, _ selector, _, _ objcID) { navigationDidFinish(ID(self)) }),
+		method("webView:didCommitNavigation:", func(self objcID, _ selector, webview, _ objcID) { navigationDidCommit(ID(self), ID(webview)) }),
+		method("webView:navigationAction:didBecomeDownload:", func(self objcID, _ selector, _, _, download objcID) {
+			navigationActionDidBecomeDownload(ID(self), ID(download))
+		}),
+		method("webView:navigationResponse:didBecomeDownload:", func(self objcID, _ selector, _, _, download objcID) {
+			navigationResponseDidBecomeDownload(ID(self), ID(download))
+		}),
+		method("webViewWebContentProcessDidTerminate:", func(self objcID, _ selector, _ objcID) { navigationProcessDidTerminate(ID(self)) }),
+	)
+	c.download = register("WryDownloadDelegate", "NSObject", []string{"WKDownloadDelegate"},
+		method("download:decideDestinationUsingResponse:suggestedFilename:completionHandler:",
+			func(self objcID, _ selector, download, _, name, handler objcID) {
+				downloadDecideDestination(ID(self), ID(download), text(name), ID(handler))
+			}),
+		method("downloadDidFinish:", func(self objcID, _ selector, download objcID) { downloadFinished(ID(self), ID(download)) }),
+		method("download:didFailWithError:resumeData:", func(self objcID, _ selector, download, err, _ objcID) {
+			downloadFailed(ID(self), ID(download), text(send(ID(err), "localizedDescription")))
+		}),
+	)
+	c.ui = register("WryWebViewUIDelegate", "NSObject", []string{"WKUIDelegate"},
+		method("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
+			func(self objcID, _ selector, _, params, _, handler objcID) {
+				uiRunOpenPanel(ID(self), ID(params), ID(handler))
+			}),
+		method("webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
+			func(self objcID, _ selector, _, _, _ objcID, captureType int, handler objcID) {
+				uiRequestMediaCapturePermission(ID(self), captureType, ID(handler))
+			}),
+		method("webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:",
+			func(self objcID, _ selector, webview, config, action, features objcID) objcID {
+				return obj(uiCreateWebView(ID(self), ID(webview), ID(config), ID(action), ID(features)))
+			}),
+	)
+	c.window = register("WryNSWindowDelegate", "NSObject", []string{"NSWindowDelegate"},
+		method("windowWillClose:", func(self objcID, _ selector, notification objcID) {
+			popupWillClose(ID(self), ID(send(ID(notification), "object")))
+		}),
+	)
 	return c
 })
 
@@ -199,6 +247,15 @@ func (cocoa) AllocDocumentTitleChangedObserver() ID {
 }
 func (cocoa) AllocURLSchemeHandler() ID {
 	return alloc(func() pureobjc.Class { return classes().scheme })
+}
+func (cocoa) AllocWryNavigationDelegate() ID {
+	return alloc(func() pureobjc.Class { return classes().navigation })
+}
+func (cocoa) AllocWryDownloadDelegate() ID {
+	return alloc(func() pureobjc.Class { return classes().download })
+}
+func (cocoa) AllocWryWebViewUIDelegate() ID {
+	return alloc(func() pureobjc.Class { return classes().ui })
 }
 func (cocoa) InitObject(id ID) ID { return ID(send(id, "init")) }
 
@@ -479,6 +536,51 @@ func (cocoa) NewHTTPURLResponse(url ID, status int, version string, headers map[
 	}
 	return ID(send(ID(send(class("NSHTTPURLResponse"), "alloc")), "initWithURL:statusCode:HTTPVersion:headerFields:",
 		obj(url), status, objc.NSString(version), fields))
+}
+
+// callBlock calls a block that Go did not make, which Block.Invoke cannot. The address of its function is
+// in the block, as the Block ABI of Clang has it.
+func callBlock(block ID, argument uintptr) {
+	if block == 0 {
+		return
+	}
+	literal := *(**struct {
+		isa             uintptr
+		flags, reserved int32
+		invoke          uintptr
+	})(unsafe.Pointer(&block))
+	purego.SyscallN(literal.invoke, uintptr(block), argument)
+}
+
+func (cocoa) CallBlockInt(block ID, value int) { callBlock(block, uintptr(value)) }
+func (cocoa) CallBlockID(block, value ID)      { callBlock(block, uintptr(value)) }
+
+func (cocoa) ActionRequest(action ID) ID { return retained(send(action, "request")) }
+func (cocoa) ActionRespondsToShouldPerformDownload(action ID) bool {
+	return responds(action, "shouldPerformDownload")
+}
+func (cocoa) ActionShouldPerformDownload(action ID) bool {
+	return get[bool](action, "shouldPerformDownload")
+}
+func (cocoa) NavigationResponseCanShowMIMEType(response ID) bool {
+	return get[bool](response, "canShowMIMEType")
+}
+func (cocoa) NavigationResponseHeader(response ID, name string) (string, bool) {
+	r := ID(send(response, "response"))
+	if !get[bool](r, "isKindOfClass:", obj(class("NSHTTPURLResponse"))) {
+		return "", false
+	}
+	return str(send(ID(send(r, "allHeaderFields")), "valueForKey:", objc.NSString(name)))
+}
+
+func (cocoa) DownloadSetDelegate(download, delegate ID) {
+	send(download, "setDelegate:", obj(delegate))
+}
+func (cocoa) DownloadOriginalRequest(download ID) ID {
+	return retained(send(download, "originalRequest"))
+}
+func (cocoa) FileURLWithPath(path string) ID {
+	return retained(send(class("NSURL"), "fileURLWithPath:isDirectory:", objc.NSString(path), false))
 }
 
 func (cocoa) MessageBody(message ID) (string, bool) {
