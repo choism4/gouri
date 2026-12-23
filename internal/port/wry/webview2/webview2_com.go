@@ -127,3 +127,40 @@ func (c *completion[T]) drop() {
 	value, _ := c.receive()
 	value.Release()
 }
+
+// reply is completion for an answer that is not an object: a completion handler that
+// makes a value inside Invoke, and the channel it sends it through.
+//
+// Not upstream: wait_for_async_operation panics on an answer after the wait has ended.
+type reply[T any] struct {
+	invoked, dropped, sent bool
+	value                  T
+	err                    error
+}
+
+// invoke is Invoke of the handler. result has the borrowed arguments.
+func (r *reply[T]) invoke(result func() (T, error)) HRESULT {
+	if r.invoked {
+		return S_OK
+	}
+	r.invoked = true
+	if r.dropped {
+		return E_UNEXPECTED
+	}
+	value, err := result()
+	if r.dropped { // the wait ended inside result
+		return E_UNEXPECTED
+	}
+	r.value, r.err, r.sent = value, err, true
+	return S_OK
+}
+
+func (r *reply[T]) wait(sys Sys, stopped func() bool) (T, error) {
+	if err := waitWithPump(sys, func() bool { return r.sent }, stopped); err != nil {
+		var none T
+		return none, err
+	}
+	return r.value, r.err
+}
+
+func (r *reply[T]) drop() { r.dropped = true }

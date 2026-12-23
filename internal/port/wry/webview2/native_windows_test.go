@@ -189,7 +189,14 @@ var nativeParentProc = &WndProc{Fn: func(sys Sys, hwnd HWND, msg uint32, wparam,
 
 func newNativeScene(t *testing.T) *nativeScene {
 	guitest.Require(t)
-	runtime.LockOSThread() // for good: the thread ends with the test
+	runtime.LockOSThread()    // for good: the thread ends with the test
+	if !nativeApartments[t] { // a test can have several scenes
+		nativeApartments[t] = true
+		t.Cleanup(func() { // the last one of the test
+			delete(nativeApartments, t)
+			closeApartment(t)
+		})
+	}
 	watchdog := time.AfterFunc(90*time.Second, func() { panic(t.Name() + ": WebView2 does not answer") })
 	t.Cleanup(func() { watchdog.Stop() })
 	s := &nativeScene{t: t, attributes: wry.DefaultWebViewAttributes(), platform: wry.DefaultPlatformSpecificWebViewAttributes()}
@@ -198,6 +205,31 @@ func newNativeScene(t *testing.T) *nativeScene {
 	s.attributes.Context = wry.NewWebContext(ptr(nativeDataDirectory))
 	s.parent = s.addWindow(640, 480)
 	return s
+}
+
+var (
+	nativeApartments = map[*testing.T]bool{}
+
+	procOleInitialize      = win32.Ole32DLL.NewProc("OleInitialize")
+	procOleUninitialize    = win32.Ole32DLL.NewProc("OleUninitialize")
+	procCoGetApartmentType = win32.Ole32DLL.NewProc("CoGetApartmentType")
+)
+
+// closeApartment does what doc.go asks of the owner of a thread that ends.
+func closeApartment(t *testing.T) {
+	t.Helper()
+	for range 10 { // more than any test has OleInitialize; it does nothing without one
+		_, _, _ = procOleUninitialize.Call()
+	}
+	for range 100 {
+		var kind, qualifier int32
+		r, _, _ := procCoGetApartmentType.Call(uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&qualifier)))
+		if int32(r) < 0 || kind == 1 { // none, or only the multithreaded one of other threads
+			return
+		}
+		win32.CoUninitialize()
+	}
+	t.Error("the apartment of the thread stays open")
 }
 
 // nativeDataDirectory is shared by the tests: the browser still has files in it open for
@@ -303,12 +335,16 @@ func (h nativeHandlers) AttachHandlers(_ HWND, webview WebView2, _ *wry.WebViewA
 	}
 	return nil
 }
-func (nativeHandlers) AttachIPCHandler(WebView2, func(wry.Request[string])) error { return nil }
+func (nativeHandlers) AttachIPCHandler(WebView2, func(wry.Request[string]), func() bool) error {
+	return nil
+}
 func (nativeHandlers) AttachCustomProtocolHandler(WebView2, Environment, HWND, string, string, *wry.WebViewAttributes) error {
 	return nil
 }
-func (nativeHandlers) AddScriptToExecuteOnDocumentCreated(WebView2, string) error { return nil }
-func (nativeHandlers) AttachClipboardPermission(WebView2) error                   { return nil }
+func (nativeHandlers) AddScriptToExecuteOnDocumentCreated(WebView2, string, func() bool) error {
+	return nil
+}
+func (nativeHandlers) AttachClipboardPermission(WebView2) error { return nil }
 func (nativeHandlers) AttachPermissionHandler(WebView2, func(wry.PermissionKind) wry.PermissionResponse) error {
 	return nil
 }
