@@ -1102,10 +1102,11 @@ func UseNetworkAddressForDevURL(
 // Call Close() to stop the loopback options server and delete the server file
 // if its contents still match what this handle wrote.
 type OptionsHandle struct {
-	mu     sync.Mutex
-	closed bool
-	peers  map[net.Conn]struct{}
-
+	// HTTP Server.Close leaves hijacked WebSockets to the handler.
+	mu                 sync.Mutex
+	closing            bool
+	clients            map[net.Conn]struct{}
+	closeErr           error
 	server             *http.Server
 	listener           net.Listener
 	addr               string
@@ -1124,27 +1125,29 @@ func (h *OptionsHandle) ServerFile() string { return h.serverFile }
 // Close stops the WebSocket JSON-RPC server and removes cli-options-server.json
 // only if its contents still match this session (matching Drop for OptionsHandle).
 func (h *OptionsHandle) Close() error {
-	var closeErr error
+	if h == nil {
+		return nil
+	}
 	h.closeOnce.Do(func() {
 		h.mu.Lock()
-		h.closed = true
-		for c := range h.peers {
+		h.closing = true
+		for c := range h.clients {
 			_ = c.Close()
 		}
 		h.mu.Unlock()
 		if h.server != nil {
-			closeErr = h.server.Close()
+			h.closeErr = h.server.Close()
 		} else if h.listener != nil {
-			closeErr = h.listener.Close()
+			h.closeErr = h.listener.Close()
 		}
 		h.wg.Wait()
 		if h.serverFile != "" {
 			if raw, err := os.ReadFile(h.serverFile); err == nil && string(raw) == h.serverFileContents {
-				_ = os.Remove(h.serverFile)
+				h.closeErr = errors.Join(h.closeErr, os.Remove(h.serverFile))
 			}
 		}
 	})
-	return closeErr
+	return h.closeErr
 }
 
 const alphanumericAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -1292,8 +1295,9 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 	options.Vars = mergedVars
 	snapshot, err := json.Marshal(options)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("cannot serialize build options: %w", err)
 	}
+	h := &OptionsHandle{clients: make(map[net.Conn]struct{})}
 
 	token, err := randomAlphanumericToken(32)
 	if err != nil {
@@ -1306,10 +1310,10 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 	}
 	addr := ln.Addr().String()
 
-	h := &OptionsHandle{listener: ln, addr: addr, serverFile: OptionsServerFile(target, tauriDir), peers: make(map[net.Conn]struct{})}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// RejectOrigin middleware: browsers always send Origin on WS upgrades.
+		// Match upstream headers().contains_key("origin") by rejecting presence even if empty.
 		if _, present := r.Header["Origin"]; present {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
@@ -1328,20 +1332,28 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
-		conn, rw, err := hj.Hijack()
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-
+		// Serialize hijacking with shutdown so no handler can join after Wait.
 		h.mu.Lock()
-		if h.closed {
+		if h.closing {
 			h.mu.Unlock()
 			return
 		}
-		h.peers[conn] = struct{}{}
+		conn, rw, err := hj.Hijack()
+		if err == nil {
+			h.clients[conn] = struct{}{}
+			h.wg.Add(1)
+		}
 		h.mu.Unlock()
-		defer func() { h.mu.Lock(); delete(h.peers, conn); h.mu.Unlock() }()
+		if err != nil {
+			return
+		}
+		defer func() {
+			_ = conn.Close()
+			h.mu.Lock()
+			delete(h.clients, conn)
+			h.mu.Unlock()
+			h.wg.Done()
+		}()
 		resp := "HTTP/1.1 101 Switching Protocols\r\n" +
 			"Upgrade: websocket\r\n" +
 			"Connection: Upgrade\r\n" +
@@ -1390,7 +1402,10 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 						rpcResp.Result = json.RawMessage(snapshot)
 					}
 				}
-				b, _ := json.Marshal(rpcResp)
+				b, e := json.Marshal(rpcResp)
+				if e != nil {
+					return
+				}
 				if err := wsWriteFrame(conn, 0x1, b, false); err != nil {
 					return
 				}
@@ -1399,7 +1414,7 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 	})
 
 	srv := &http.Server{Handler: mux}
-	h.server = srv
+	h.server, h.listener, h.addr, h.serverFile = srv, ln, addr, OptionsServerFile(target, tauriDir)
 	infoBytes, err := json.Marshal(OptionsServerInfo{Addr: addr, Token: token})
 	if err != nil {
 		_ = ln.Close()

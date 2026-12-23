@@ -8,8 +8,11 @@
 package mobile
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -17,6 +20,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
@@ -278,6 +282,12 @@ func TestGetApp(t *testing.T) {
 }
 
 func TestDevHost(t *testing.T) {
+	if TargetIos.PlatformTarget() != "ios" || TargetAndroid.PlatformTarget() != "android" {
+		t.Fatal("wrong platform")
+	}
+	if h := DefaultDevHost(); h.HasOuter != (runtime.GOOS == "windows") || h.IP != nil {
+		t.Fatal(h)
+	}
 	if got, err := ParseDevHost(""); err != nil || got.String() != "<public network address>" {
 		t.Errorf("empty: %v %v", got, err)
 	}
@@ -566,6 +576,9 @@ func TestOptionsServerSecurityAndLifecycle(t *testing.T) {
 	if err := json.Unmarshal(raw, &info); err != nil {
 		t.Fatal(err)
 	}
+	if len(info.Token) != 32 {
+		t.Fatalf("token length = %d, want 32", len(info.Token))
+	}
 	wrongToken := strings.Repeat("x", len(info.Token))
 	if _, err := requestOptionsWS(info.Addr, wrongToken, nil, nil); err == nil || !strings.Contains(err.Error(), "-32001") {
 		t.Fatalf("expected invalid token -32001, got %v", err)
@@ -573,9 +586,12 @@ func TestOptionsServerSecurityAndLifecycle(t *testing.T) {
 	if _, err := requestOptionsWSParams(info.Addr, []string{}, nil, nil); err == nil {
 		t.Fatal("expected error for empty params")
 	}
-	// Origin header rejected (403 Forbidden).
+	// Origin header rejected (403 Forbidden), including an empty Origin header.
 	if _, err := requestOptionsWS(info.Addr, info.Token, map[string]string{"Origin": "https://example.com"}, nil); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("expected 403 for Origin header, got %v", err)
+	}
+	if _, err := requestOptionsWS(info.Addr, info.Token, map[string]string{"Origin": ""}, nil); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("expected 403 for empty Origin header, got %v", err)
 	}
 
 	// Closing removes server file and stops listener.
@@ -635,4 +651,47 @@ func TestDevOverlays(t *testing.T) {
 	if err != nil || strings.Join(got, ";") != `{"a":1};{"a":2};{"a":2};{"a":null}` {
 		t.Fatalf("overlays %v %v", got, err)
 	}
+}
+
+func TestOptionsConnections(t *testing.T) {
+	root := t.TempDir()
+	h, e := WriteOptions(TargetIos, root, CliOptions{}, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer h.Close()
+	c, e := net.DialTimeout("tcp", h.Addr(), time.Second)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer c.Close()
+	if _, e = fmt.Fprintf(c, "GET / HTTP/1.1\r\nHost: %s\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", h.Addr()); e != nil {
+		t.Fatal(e)
+	}
+	reader := bufio.NewReader(c)
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		line, e := reader.ReadString('\n')
+		if e != nil {
+			t.Fatal(e)
+		}
+		if line == "\r\n" {
+			break
+		}
+	}
+	if e = h.Close(); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = reader.ReadByte(); !errors.Is(e, io.EOF) {
+		t.Fatalf("open connection after Close: %v", e)
+	}
+	if other, e := WriteOptions(TargetIos, root, CliOptions{Config: []json.RawMessage{[]byte("missing.json")}}, nil); e == nil {
+		other.Close()
+		t.Fatal("accepted unserializable options")
+	}
+}
+
+func TestLogFinished(t *testing.T) {
+	LogFinished(nil, "APK")
+	LogFinished([]string{"a.apk", "b.apk"}, "APK")
 }

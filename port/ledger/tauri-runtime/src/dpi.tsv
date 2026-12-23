@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+17	macos,windows,linux,ios,android	impl	<Rect as Default>	830c96879b8c	translated	unit		internal/port/tauriruntime/dpi.go#DefaultRect	no runtime uses it yet
+18	macos,windows,linux,ios,android	method	<Rect as Default>::default	d0cdbba34b05	translated	unit		internal/port/tauriruntime/dpi.go#DefaultRect	no runtime uses it yet
+35	macos,windows,linux,ios,android	impl	<PhysicalRect as Default>	b193e1d4b701	translated	unit		internal/port/tauriruntime/dpi.go#DefaultPhysicalRect	no runtime uses it yet
+36	macos,windows,linux,ios,android	method	<PhysicalRect as Default>::default	861e0bb8c83e	translated	unit		internal/port/tauriruntime/dpi.go#DefaultPhysicalRect	no runtime uses it yet
+53	macos,windows,linux,ios,android	impl	<LogicalRect as Default>	186e7cc6be96	translated	unit		internal/port/tauriruntime/dpi.go#DefaultLogicalRect	no runtime uses it yet
+54	macos,windows,linux,ios,android	method	<LogicalRect as Default>::default	861e0bb8c83e	translated	unit		internal/port/tauriruntime/dpi.go#DefaultLogicalRect	no runtime uses it yet

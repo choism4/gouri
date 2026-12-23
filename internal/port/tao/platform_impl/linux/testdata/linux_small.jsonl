@@ -1,0 +1,19 @@
+{"case":"color_scheme","input":0,"theme":"Light"}
+{"case":"color_scheme","input":1,"theme":"Dark"}
+{"case":"color_scheme","input":2,"theme":"Light"}
+{"case":"color_scheme","input":3,"theme":"Light"}
+{"case":"color_scheme","input":4,"theme":"Light"}
+{"case":"color_scheme","input":99,"theme":"Light"}
+{"case":"color_scheme","input":4294967295,"theme":"Light"}
+{"case":"xnot_desc","kind":"LibraryOpenError","text":"Failed to load one of xlib's shared libraries"}
+{"case":"xnot_desc","kind":"XOpenDisplayFailed","text":"Failed to open connection to X server"}
+{"case":"literal","key":"portal_bus_name","value":"org.freedesktop.portal.Desktop"}
+{"case":"literal","key":"portal_object_path","value":"/org/freedesktop/portal/desktop"}
+{"case":"literal","key":"portal_interface","value":"org.freedesktop.portal.Settings"}
+{"case":"literal","key":"portal_read_method","value":"Read"}
+{"case":"literal","key":"portal_signal","value":"SettingChanged"}
+{"case":"literal","key":"portal_namespace","value":"org.freedesktop.appearance"}
+{"case":"literal","key":"portal_key","value":"color-scheme"}
+{"case":"literal","key":"unity_lib_4","value":"libunity.so.4"}
+{"case":"literal","key":"unity_lib_6","value":"libunity.so.6"}
+{"case":"literal","key":"unity_lib_9","value":"libunity.so.9"}
