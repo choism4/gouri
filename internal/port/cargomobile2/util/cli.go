@@ -24,37 +24,21 @@ import (
 // VersionShort mirrors cargo_mobile2::util::cli::VERSION_SHORT.
 const VersionShort = "v0.22.5"
 
-// Command describes a single external program invocation without shell quoting.
-type Command struct {
-	Program      string
-	Args         []string
-	Dir          string            // optional working directory
-	Env          map[string]string // explicit environment overrides
-	Detach       bool              // run detached with null stdio
-	InheritStdio bool              // inherit parent stdin/stdout/stderr (e.g. ln, git lfs install, gradlew)
-}
-
 // CommandOutput captures stdout, stderr, and exit code returned by a Runner.
 type CommandOutput struct {
-	Stdout   []byte
-	Stderr   []byte
-	ExitCode int
+	Stdout        []byte
+	Stderr        []byte
+	ExitCode      int
+	PipeExitCodes []int // left and right, in pipeline order
+	Signal        int   // Unix signal number if ExitCode is -1
 }
 
 // ExitError is returned whenever a command exits with a non-zero status code.
-// It carries the command, exit code, and captured output. No Runner caller sees
-// a nil error paired with a non-zero ExitCode.
+// It carries the command, exit code, and captured output. Unchecked commands return their status directly.
 type ExitError struct {
 	Command  Command
 	ExitCode int
 	Output   CommandOutput
-}
-
-func (e *ExitError) Error() string {
-	if len(e.Output.Stderr) > 0 {
-		return fmt.Sprintf("command %s exited with status %d: %s", e.Command.Program, e.ExitCode, strings.TrimSpace(string(e.Output.Stderr)))
-	}
-	return fmt.Sprintf("command %s exited with status %d", e.Command.Program, e.ExitCode)
 }
 
 // CheckExitCode enforces the Runner contract in one place: if err is nil and
@@ -63,7 +47,7 @@ func CheckExitCode(cmd Command, out CommandOutput, err error) (CommandOutput, er
 	if err != nil {
 		return out, err
 	}
-	if out.ExitCode != 0 {
+	if out.ExitCode != 0 && !cmd.Unchecked {
 		return out, &ExitError{Command: cmd, ExitCode: out.ExitCode, Output: out}
 	}
 	return out, nil
@@ -72,7 +56,7 @@ func CheckExitCode(cmd Command, out CommandOutput, err error) (CommandOutput, er
 // Runner executes external commands. Production hosts supply an os/exec runner;
 // tests supply a fake.
 //
-// Contract: a non-zero exit code MUST always be returned as a non-nil *ExitError
+// Contract: a checked non-zero exit code MUST always be returned as a non-nil *ExitError
 // (carrying Command, ExitCode, and Output). Enforce this in one place via
 // CheckExitCode or RunCommand.
 type Runner interface {
@@ -80,7 +64,7 @@ type Runner interface {
 }
 
 // RunCommand executes cmd via runner and enforces CheckExitCode so callers
-// never see a nil error paired with a non-zero ExitCode.
+// get an error for checked non-zero exits.
 func RunCommand(runner Runner, cmd Command) (CommandOutput, error) {
 	out, err := runner.Run(cmd)
 	return CheckExitCode(cmd, out, err)

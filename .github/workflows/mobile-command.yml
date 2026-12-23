@@ -1,0 +1,29 @@
+name: Mobile command comparison
+
+on:
+  pull_request:
+    paths:
+      - 'internal/port/cargomobile2/util/**'
+      - 'port/reference/mobile-command/**'
+      - '.github/workflows/mobile-command.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  duct:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 ./internal/port/cargomobile2/util/...
+      - run: cargo build --locked --manifest-path port/reference/mobile-command/Cargo.toml
+      - run: go run ./port/reference/mobile-command ./port/reference/mobile-command/target/debug/reference.exe
