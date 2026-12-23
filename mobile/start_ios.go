@@ -32,8 +32,6 @@ import (
 	"github.com/ebitengine/purego"
 )
 
-var bootstrap ios.Bootstrap
-
 type appleHost struct{}
 
 func (appleHost) IsMainThread() bool         { return C.gouri_main_thread() != 0 }
@@ -43,10 +41,8 @@ func (appleHost) OperatingSystemVersion() (int, int, int) {
 	C.gouri_version(&a, &b, &c)
 	return int(a), int(b), int(c)
 }
-func (appleHost) Prepare()    {} // I2 registers delegates and control-flow observers here.
-func (appleHost) WillLaunch() {} // I2 installs the handler before entering UIKit.
 
-func nsStrings() ios.NSStringRust {
+func (appleHost) Strings() ios.NSStringRust {
 	return ios.NSStringRust{
 		Alloc: func() uintptr { return uintptr(C.gouri_string_alloc()) },
 		InitWithUTF8String: func(obj uintptr, s string) uintptr {
@@ -102,5 +98,14 @@ func start_app() {
 	if major <= 0 || api.CFRunLoopGetMain() == 0 || api.DefaultMode == 0 || api.CommonModes == 0 {
 		panic("invalid iOS bootstrap")
 	}
-	bootstrap.Run(host, nsStrings(), api)
+	runSample(host, api)
+}
+
+//export gouri_event
+func gouri_event(kind C.int, a, b, c C.uintptr_t) {
+	ios.GuardCallback(func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		nativeEvent(int(kind), uintptr(a), uintptr(b), uintptr(c))
+	}, func(failure any) { fmt.Fprintln(os.Stderr, "UIKit callback:", failure) })
 }

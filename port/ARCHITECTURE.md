@@ -264,6 +264,9 @@ it. "Source" means it was read in the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
+| On iOS the scale-change handler can change the view frame but the following resize carries the original suggestion. Its control-flow changes affect only a copy. | source | `TestDrawAndSuggestedSize`, `TestReentrantScaleAndReuse` |
+| On iOS the first scene adopts unattached windows even after legacy startup. Reconnection of an unmatched scene requests a new window. | source | `TestReadyBeforeScene`, `TestSceneLaunch` |
+| On iOS the run-loop entry mask contributes zero. Mode exits do no work. | source | `TestObserversAndProxy` |
 | Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
 | Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
 | Windows: any change that writes the styles, hiding included, enables a disabled window again | Tauri | `disabled-*` scenarios |
