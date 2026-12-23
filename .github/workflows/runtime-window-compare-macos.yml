@@ -69,7 +69,7 @@ jobs:
         run: ./runtime-window compare tauri gouri
       - name: Compare the steps of macOS
         if: always()
-        run: ./runtime-window compare tauri-macos gouri-macos
+        run: ./runtime-window compare tauri-macos gouri-macos macos
       - name: Collect crash reports
         if: failure()
         run: cp ~/Library/Logs/DiagnosticReports/runtime-window* logs/ 2>/dev/null || true

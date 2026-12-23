@@ -4,71 +4,293 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-func recorded(size int) *recorder {
+// recorded is a run that has just what the scenario needs, written by the recorder itself.
+func recorded(scenario, system string, size int) *recorder {
 	r := newRecorder()
+	r.scenario = scenario
+	steps := scenarios[scenario](system)
 	r.event("Ready", nil)
-	r.event("WindowEvent", map[string]any{"label": "main", "event": "Resized", "value": []int{size, 2}})
-	r.fact("title", "x", nil)
-	r.fact("gone", "x", os.ErrClosed)
-	r.cut("exit")
-	r.fact("exit code", int32(7), nil)
+	for i, s := range steps {
+		if i > 0 {
+			r.cut(s.name)
+		}
+		for _, e := range s.events {
+			r.event(e.Name, e.Data)
+		}
+		for _, name := range s.values {
+			r.fact(name, []int{size, 2}, nil)
+		}
+		for _, name := range s.nulls {
+			r.fact(name, nil, nil)
+		}
+		for _, name := range s.calls {
+			r.fact(name, "ok", nil)
+		}
+		for _, name := range s.errors {
+			r.fact(name, nil, os.ErrClosed)
+		}
+		for name, value := range s.exact {
+			r.fact(name, value, nil)
+		}
+	}
+	r.event("Exit", nil)
 	r.cut("")
 	return r
 }
 
-func write(t *testing.T, name string, r *recorder, run int, complete bool) string {
+// put writes the trace as a run of the side, and changes it first.
+func put(t *testing.T, dir, side, scenario, system string, r *recorder, run int, change func(*trace)) {
 	t.Helper()
-	dir := t.TempDir()
-	file := filepath.Join(dir, "1.json")
-	r.save(file, run, complete)
+	file := filepath.Join(dir, fmt.Sprintf("%d.json", run))
+	r.save(file, run, true)
 	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	data = []byte(strings.Replace(string(data), `"runtime": "gouri"`, `"runtime": "`+name+`"`, 1))
+	var all trace
+	if err := json.Unmarshal(data, &all); err != nil {
+		t.Fatal(err)
+	}
+	all.Runtime, all.Scenario, all.OS = side, scenario, system
+	if change != nil {
+		change(&all)
+	}
+	if data, err = json.Marshal(all); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(file, data, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// three writes three runs. The change is made to the second one.
+func three(t *testing.T, side, scenario, system string, size int, change func(*trace)) string {
+	t.Helper()
+	dir := t.TempDir()
+	for run := 1; run <= 3; run++ {
+		c := change
+		if run != 2 {
+			c = nil
+		}
+		put(t, dir, side, scenario, system, recorded(scenario, system, size), run, c)
 	}
 	return dir
 }
 
+func forEach(t *testing.T, f func(t *testing.T, scenario, system string)) {
+	for scenario := range scenarios {
+		for _, system := range []string{"windows", "darwin", "linux"} {
+			if strings.HasSuffix(scenario, "-macos") && system != "darwin" {
+				continue
+			}
+			t.Run(scenario+" "+system, func(t *testing.T) { t.Parallel(); f(t, scenario, system) })
+		}
+	}
+}
+
 func TestCompare(t *testing.T) {
-	tauri := write(t, "tauri", recorded(1), 1, true)
-	for name, c := range map[string]struct {
-		dir  string
-		code int
-	}{
-		"equal":           {write(t, "gouri", recorded(1), 1, true), 0},
-		"another value":   {write(t, "gouri", recorded(3), 1, true), 1},
-		"cut off":         {write(t, "gouri", recorded(1), 1, false), 2},
-		"not Gouri":       {tauri, 2},
-		"nothing to read": {t.TempDir(), 2},
+	forEach(t, func(t *testing.T, scenario, system string) {
+		tauri := three(t, "tauri", scenario, system, 1, nil)
+		for name, c := range map[string]struct {
+			dir  string
+			code int
+		}{
+			"equal":           {three(t, "gouri", scenario, system, 1, nil), 0},
+			"another value":   {three(t, "gouri", scenario, system, 3, nil), 1},
+			"not Gouri":       {tauri, 2},
+			"nothing to read": {t.TempDir(), 2},
+		} {
+			if code := compareDirs(scenario, tauri, c.dir); code != c.code {
+				t.Errorf("%s: %d", name, code)
+			}
+		}
+	})
+	other := three(t, "gouri", "runtime-window", "darwin", 1, nil)
+	if code := compareDirs("runtime-window", three(t, "tauri", "runtime-window", "windows", 1, nil), other); code != 2 {
+		t.Errorf("two systems: %d", code)
+	}
+}
+
+// Both sides have the same fault, so a comparison alone would call them equal.
+func TestCompareRefusesEqualFaults(t *testing.T) {
+	last := func(t *trace) *step { return &t.Steps[len(t.Steps)-1] }
+	host := func(s *step, change func([]event) []event) { s.Streams["host"] = change(s.Streams["host"]) }
+	faults := map[string]func(*trace){
+		"only one timeout": func(t *trace) {
+			t.Steps = []step{{Name: "launch", Streams: map[string][]event{"host": {{gaveUp, nil}}}}}
+		},
+		"a timeout in a whole run": func(t *trace) {
+			host(&t.Steps[2], func(e []event) []event { return append(e, event{gaveUp, nil}) })
+		},
+		"the run took too long": func(t *trace) { last(t).Name = tooLong },
+		"cut off":               func(t *trace) { t.Complete = false },
+		"another scenario":      func(t *trace) { t.Scenario = "launch" },
+		"the same run twice":    func(t *trace) { t.Run = 1 },
+		"a copied recording":    func(t *trace) { t.RunID = strings.TrimSuffix(t.RunID, "2") + "1" },
+		"no recording":          func(t *trace) { t.RunID = "" },
+		"a step is missing":     func(t *trace) { t.Steps = slices.Delete(t.Steps, 1, 2) },
+		"the end is missing":    func(t *trace) { t.Steps = t.Steps[:len(t.Steps)-1] },
+		"one step more":         func(t *trace) { t.Steps = append(t.Steps, step{Name: "more"}) },
+		"no Ready":              func(t *trace) { host(&t.Steps[0], func(e []event) []event { return e[1:] }) },
+		"Ready twice":           func(t *trace) { host(&t.Steps[0], func(e []event) []event { return append(e, e[0]) }) },
+		"a late Ready": func(t *trace) {
+			host(&t.Steps[0], func(e []event) []event { return e[1:] })
+			host(&t.Steps[1], func(e []event) []event { return append(e, event{"Ready", nil}) })
+		},
+		"no Exit":     func(t *trace) { host(last(t), func(e []event) []event { return e[:len(e)-1] }) },
+		"Exit twice":  func(t *trace) { host(last(t), func(e []event) []event { return append(e, event{"Exit", nil}) }) },
+		"after Exit":  func(t *trace) { host(last(t), func(e []event) []event { return append(e, event{"title", nil}) }) },
+		"other code":  func(t *trace) { last(t).Facts["exit code"] = 0 },
+		"extra error": func(t *trace) { t.Steps[1].Facts["more"] = "(error)" },
+		"extra null":  func(t *trace) { t.Steps[1].Facts["more"] = nil },
+	}
+	forEach(t, func(t *testing.T, scenario, system string) {
+		refused := func(name string, change func(*trace)) {
+			t.Helper()
+			a, b := three(t, "tauri", scenario, system, 1, change), three(t, "gouri", scenario, system, 1, change)
+			if code := compareDirs(scenario, a, b); code != 2 {
+				t.Errorf("%s: %d", name, code)
+			}
+		}
+		for name, change := range faults {
+			refused(name, change)
+		}
+		whole := three(t, "tauri", scenario, system, 1, nil)
+		if err := os.Remove(filepath.Join(whole, "3.json")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadTraces(whole, "tauri", scenario); err == nil {
+			t.Error("two runs are accepted")
+		}
+		// Every single thing that the scenario needs.
+		r := recorded(scenario, system, 1)
+		all := trace{Runtime: "tauri", OS: system, Scenario: scenario, Complete: true, Steps: r.steps}
+		if err := all.check(scenario); err != nil {
+			t.Fatal(err)
+		}
+		for i, s := range all.Steps {
+			for name, value := range s.Facts {
+				delete(s.Facts, name)
+				if all.check(scenario) == nil {
+					t.Errorf("step %q is accepted without the fact %q", s.Name, name)
+				}
+				s.Facts[name] = "(error)"
+				if all.check(scenario) == nil && value != "(error)" {
+					t.Errorf("step %q is accepted with an error as %q", s.Name, name)
+				}
+				s.Facts[name] = value
+			}
+			events := s.Streams["host"]
+			for j := range events {
+				s.Streams["host"] = slices.Delete(slices.Clone(events), j, j+1)
+				if all.check(scenario) == nil {
+					t.Errorf("step %d %q is accepted without the event %v", i, s.Name, events[j])
+				}
+			}
+			s.Streams["host"] = events
+		}
+	})
+}
+
+// The steps that both programs make are the steps that a trace needs.
+func TestStepsOfThePrograms(t *testing.T) {
+	want := []string{}
+	for _, s := range commonSteps("windows")[1:] {
+		want = append(want, s.name)
+	}
+	for _, file := range []string{"run.go", "probe/src/main.rs"} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, m := range regexp.MustCompile(`rec\.cut\("([^"]+)"\)`).FindAllStringSubmatch(string(data), -1) {
+			if m[1] != tooLong {
+				got = append(got, m[1])
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s has the steps %q, not %q", file, got, want)
+		}
+	}
+	linux := slices.DeleteFunc(want, func(name string) bool {
+		return slices.Contains([]string{"scripts", "navigation", "child web view", "reparent"}, name)
+	})
+	for i, s := range commonSteps("linux")[1:] {
+		if i >= len(linux) || s.name != linux[i] {
+			t.Errorf("step %d of Linux is %q", i+1, s.name)
+		}
+	}
+}
+
+// The same for the scenario "macos", whose steps are in a list.
+func TestStepsOfTheMacOSPrograms(t *testing.T) {
+	var changes, windows []string
+	for _, s := range macosSteps("darwin")[1:] {
+		if label, ok := strings.CutPrefix(s.name, "window "); !ok {
+			changes = append(changes, s.name)
+		} else if !strings.HasSuffix(label, " ends") {
+			windows = append(windows, label)
+		}
+	}
+	native := append(append(nativeValues("a"), buttonValues("a")...), "a.badge")
+	slices.Sort(native)
+	for file, find := range map[string][3]string{
+		"run_macos.go":       {`\{"([^"]+)", \d+, func|rec\.cut\("([^"]+)"\)`, `\{"([^"]+)", \d+, builder`, `out\["([^"]+)"\]|"([a-z]+ button)"`},
+		"probe/src/macos.rs": {`\("([^"]+)", \d+, Box|rec\.cut\("([^"]+)"\)`, `\("([^"]+)", \d+, new`, `out\.push\(\("([^"]+)"|"([a-z]+ button)"`},
 	} {
-		if code := compareDirs(tauri, c.dir); code != c.code {
-			t.Errorf("%s: %d", name, code)
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := func(pattern string) (out []string) {
+			for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(string(data), -1) {
+				if name := strings.Join(m[1:], ""); name != "" {
+					out = append(out, name)
+				}
+			}
+			return
+		}
+		// The red button is after the windows, and is written with its own cut.
+		if got := all(find[0]); !slices.Equal(got, changes) {
+			t.Errorf("%s has the steps %q, not %q", file, got, changes)
+		}
+		if got := all(find[1]); !slices.Equal(got, windows) {
+			t.Errorf("%s has the windows %q, not %q", file, got, windows)
+		}
+		var asked []string
+		for _, name := range all(find[2]) {
+			if !slices.Contains(asked, "a."+name) {
+				asked = append(asked, "a."+name)
+			}
+		}
+		slices.Sort(asked)
+		if !slices.Equal(asked, native) {
+			t.Errorf("%s asks AppKit for %q, not %q", file, asked, native)
 		}
 	}
 }
 
 func TestDifferences(t *testing.T) {
-	load := func(dir, name string) trace {
-		all, err := loadTraces(dir, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return all[0]
+	made := func(first, second event, code int) trace {
+		return trace{Steps: []step{
+			{Name: "launch", Streams: map[string][]event{"host": {first, second}}},
+			{Name: "exit", Facts: map[string]any{"exit code": code}},
+		}}
 	}
-	a, b := recorded(1), recorded(1)
-	b.steps[0].Streams["host"][0], b.steps[0].Streams["host"][1] = b.steps[0].Streams["host"][1], b.steps[0].Streams["host"][0]
-	b.steps[1].Facts["exit code"] = 0
-	got := strings.Join(differences(load(write(t, "tauri", a, 1, true), "tauri"), load(write(t, "gouri", b, 1, true), "gouri")), "\n")
+	ready, resized := event{"Ready", nil}, event{"WindowEvent", object{"event": "Resized", "label": "main", "value": []int{1, 2}}}
+	got := strings.Join(differences(made(ready, resized, 7), made(resized, ready, 0)), "\n")
 	want := `tauri  00 launch: event 00 Ready null
 tauri  00 launch: event 01 WindowEvent {"event":"Resized","label":"main","value":[1,2]}
 gouri  00 launch: event 00 WindowEvent {"event":"Resized","label":"main","value":[1,2]}

@@ -23,8 +23,6 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-type object map[string]any
-
 // The first thread of the process has the event loop, and it lives as long as the process.
 func init() { runtime.LockOSThread() }
 
@@ -326,13 +324,10 @@ var (
 // record opens the first window and runs the event loop.
 func record(file string, run int, scenario string) {
 	rec := newRecorder()
-	rec.scenario = "runtime-window"
+	rec.scenario = scenarioNames[scenario]
 	macos := scenario == "macos" && macosScript != nil
-	if macos {
-		rec.scenario = "runtime-window-macos"
-	}
 	time.AfterFunc(wholeRun, func() {
-		rec.cut("the run took too long")
+		rec.cut(tooLong)
 		rec.save(file, run, false)
 		os.Exit(3)
 	})

@@ -12,15 +12,19 @@ import (
 	"strconv"
 )
 
+// scenarioNames are the names in the traces.
+var scenarioNames = map[string]string{"common": "runtime-window", "macos": "runtime-window-macos"}
+
 func main() {
 	args := os.Args[1:]
+	scenario := "common"
+	if n := len(args) - 1; n >= 2 && (args[n] == "common" || args[n] == "macos") {
+		args, scenario = args[:n], args[n]
+	}
 	if len(args) == 3 && args[0] == "compare" {
-		os.Exit(compareDirs(args[1], args[2]))
+		os.Exit(compareDirs(scenarioNames[scenario], args[1], args[2]))
 	}
-	run, scenario := 1, "common"
-	if len(args) == 3 && (args[2] == "common" || args[2] == "macos") {
-		args, scenario = args[:2], args[2]
-	}
+	run := 1
 	if len(args) == 2 {
 		n, err := strconv.Atoi(args[1])
 		if err != nil {
@@ -29,7 +33,7 @@ func main() {
 		run = n
 	}
 	if len(args) == 0 || len(args) > 2 {
-		fmt.Fprintf(os.Stderr, "usage: %[1]s FILE [RUN [common|macos]]\n       %[1]s compare TAURI-DIR GOURI-DIR\n", filepath.Base(os.Args[0]))
+		fmt.Fprintf(os.Stderr, "usage: %[1]s FILE [RUN [common|macos]]\n       %[1]s compare TAURI-DIR GOURI-DIR [common|macos]\n", filepath.Base(os.Args[0]))
 		os.Exit(2)
 	}
 	if os.Getenv("GOURI_GUI_TESTS") != "1" {
