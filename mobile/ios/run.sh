@@ -32,8 +32,8 @@ xcodebuild test -scheme Rotation -destination "platform=iOS Simulator,id=$device
   -parallel-testing-enabled NO -resultBundlePath "$out/test.xcresult"
 trap - EXIT
 collect
-printf 'main-thread\nsignal-ok\n' | diff -u - "$out/entry.log"
-printf 'connected\nmain-thread\nsignal-ok\n' | diff -u - "$out/scene-entry.log"
+printf 'main-thread\nsignal-ok\ndetached\n' | diff -u - "$out/entry.log"
+printf 'connected\nmain-thread\nsignal-ok\ndetached\n' | diff -u - "$out/scene-entry.log"
 cd ../..
 python3 - <<'PYTEST'
 from pathlib import Path

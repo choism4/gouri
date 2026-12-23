@@ -19,6 +19,7 @@ import (
 var loop *ios.EventLoop
 
 func runSample(h appleHost, api ios.Frameworks) {
+	installWebKit()
 	loop = ios.NewEventLoop(h, api, ios.Callbacks{
 		Begin: uintptr(C.gouri_callback(0)), MainEnd: uintptr(C.gouri_callback(1)), End: uintptr(C.gouri_callback(2)),
 		Timer: uintptr(C.gouri_callback(3)), Perform: uintptr(C.gouri_callback(4)),
@@ -36,6 +37,8 @@ func runSample(h appleHost, api ios.Frameworks) {
 			attachSample(&name)
 		case t.EventWindow:
 			switch e.Event.(type) {
+			case t.WindowEventDestroyed:
+				closeSample(e.WindowId)
 			case t.WindowEventSuspended:
 				C.gouri_sample(0, 1)
 			case t.WindowEventResumed:
@@ -50,7 +53,9 @@ func attachSample(requester *string) {
 	if err != nil {
 		panic(err)
 	}
-	C.gouri_sample(C.uintptr_t(w.(*ios.Window).UIView()), 0)
+	root := w.(*ios.Window).UIView()
+	C.gouri_sample(C.uintptr_t(root), 0)
+	exerciseWebKit(t.NewWindowId(w.Id()), webID(root))
 }
 
 func (h appleHost) Version() ios.NSOperatingSystemVersion {
