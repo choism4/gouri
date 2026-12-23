@@ -103,6 +103,8 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 		mismatches := 0
 		falseAllows := 0
 		falseRefuses := 0
+		expectedWPTUnsupported := map[int]bool{344: true, 345: true, 346: true, 347: true, 357: true}
+		gotWPTUnsupported := map[int]bool{}
 		unsupportedRefuses := 0
 		unsupportedMatchTrue := 0
 		unsupportedMatchFalse := 0
@@ -126,6 +128,10 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 			pat, perr := compileFromStringOrInit(r.PatternRaw, r.BaseURL, r.IgnoreCase)
 			if perr != nil && isUnsupportedRegExpErr(perr) {
 				if r.OK {
+					gotWPTUnsupported[i] = true
+					if !expectedWPTUnsupported[i] {
+						t.Errorf("unexpected new unsupported_regexp WPT line %d pat=%s err=%v", i, string(r.PatternRaw), perr)
+					}
 					unsupportedRefuses++
 					matchLabel := "<nil>"
 					if r.MatchOK == nil {
@@ -236,6 +242,11 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 				mismatches++
 			}
 		}
+		for idx := range expectedWPTUnsupported {
+			if !gotWPTUnsupported[idx] {
+				t.Errorf("expected unsupported_regexp WPT line %d was not seen", idx)
+			}
+		}
 		t.Logf("urlpattern_wpt.jsonl: total=%d mismatches=%d false_allows=%d false_refuses=%d unsupported_regexp_refuses=%d (rust_match=%d rust_nonmatch=%d no_match_result=%d)",
 			len(lines), mismatches, falseAllows, falseRefuses, unsupportedRefuses, unsupportedMatchTrue, unsupportedMatchFalse, unsupportedNoMatch)
 	})
@@ -263,6 +274,8 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 		mismatches := 0
 		falseAllows := 0
 		falseRefuses := 0
+		expectedRemoteUnsupported := map[string]bool{`http://example.com/(\d+)`: true}
+		gotRemoteUnsupported := map[string]bool{}
 		unsupportedRefuses := 0
 		omittedDecisions := 0
 		omittedRustAllows := 0
@@ -270,6 +283,10 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 		for idx, r := range rows {
 			pat, perr := ParseRemoteURLPattern(r.Pattern)
 			if perr != nil && isUnsupportedRegExpErr(perr) && r.OK {
+				gotRemoteUnsupported[r.Pattern] = true
+				if !expectedRemoteUnsupported[r.Pattern] {
+					t.Errorf("unexpected new unsupported_regexp remote idx=%d pat=%q err=%v", idx, r.Pattern, perr)
+				}
 				unsupportedRefuses++
 				allowCount := 0
 				for _, tc := range r.Results {
@@ -311,6 +328,11 @@ func TestCompareURLPatternWithRustOracle(t *testing.T) {
 					t.Errorf("remote pat=%q url=%q: got=%v want=%v", r.Pattern, tc.URL, got, tc.Match)
 					mismatches++
 				}
+			}
+		}
+		for pat := range expectedRemoteUnsupported {
+			if !gotRemoteUnsupported[pat] {
+				t.Errorf("expected unsupported_regexp remote pattern %q was not seen", pat)
 			}
 		}
 		t.Logf("remote_url_patterns.json: patterns=%d decisions=%d mismatches=%d false_allows=%d false_refuses=%d unsupported_regexp_refuses=%d (omitted_decisions=%d omitted_rust_allows=%d)",

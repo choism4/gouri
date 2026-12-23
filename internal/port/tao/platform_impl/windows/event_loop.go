@@ -19,6 +19,22 @@ var SetRetainStateOnSizeMsgID = sync.OnceValue(func() uint32 {
 	return sys.RegisterWindowMessage("Tao::SetRetainMaximized")
 })
 
+// DestroyMsgID is DESTROY_MSG_ID, sent by a Window when it wants to be destroyed by
+// the thread that owns it. WPARAM and LPARAM are unused. See Window.OnDestroyMsg.
+func DestroyMsgID() uint32 { return destroyMsgID() }
+
+var destroyMsgID = sync.OnceValue(func() uint32 {
+	return sys.RegisterWindowMessage("Tao::DestroyMsg")
+})
+
+// ChangeThemeMsgID is CHANGE_THEME_MSG_ID, sent when the preferred theme changed.
+// WPARAM and LPARAM are unused. Its handler, update_theme, arrives with W2.
+func ChangeThemeMsgID() uint32 { return changeThemeMsgID() }
+
+var changeThemeMsgID = sync.OnceValue(func() uint32 {
+	return sys.RegisterWindowMessage("Tao::ChangeTheme")
+})
+
 // OnEnterSizeMove handles WM_ENTERSIZEMOVE.
 func (w *Window) OnEnterSizeMove() {
 	w.state.SetWindowFlagsInPlace(func(f *WindowFlags) { f.Set(MarkerInSizeMove, true) })

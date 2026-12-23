@@ -184,10 +184,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -rnE --include='*.go' --exclude-dir='.git' --exclude-dir='node_modules' '^[[:space:]]*import[[:space:]]+"C"|^[[:space:]]*"C"[[:space:]]*$' .; then
-            echo "FAIL: Cgo import \"C\" detected. Gouri must remain Zero-Cgo." >&2
-            exit 1
-          fi
+          bash scripts/gate1.sh --cgo-only
           if command -v shasum >/dev/null 2>&1; then
             tr -d '\r' < pkg/core/interfaces.sha256 | shasum -a 256 -c -
           else
