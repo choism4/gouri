@@ -1,33 +1,23 @@
-// Win32 and WebView2 types, constants, errors, and platform interface used by
-// the translated files in internal/port/wry/webview2.
+// Copyright 2020-2023 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //
-// Upstream gets these from the windows and webview2-com crates; this file is
-// not a translation. Defining Sys here keeps this package free of build tags
-// and decoupled from pkg/ until internal/port/sys/webview2 lands (PR #151).
+// The part of the windows and webview2-com crates that the translated files use.
+// Not a translation. Behind an interface, as in the other packages of the port.
 
 package webview2
 
-import (
-	"errors"
-	"fmt"
+// Handles.
+type (
+	HWND      = uintptr
+	HINSTANCE = uintptr
+	HDC       = uintptr
+	HMONITOR  = uintptr
 )
 
-// HWND is a Win32 window handle.
-type HWND = uintptr
-
-// HINSTANCE is a Win32 module instance handle.
-type HINSTANCE = uintptr
-
-// HDC is a Win32 device context handle.
-type HDC = uintptr
-
-// HMONITOR is a Win32 monitor handle.
-type HMONITOR = uintptr
-
-// HRESULT is a COM status code.
+// HRESULT is a COM status code. Zero and above is success.
 type HRESULT = int32
 
-// Well-known HRESULT values.
 const (
 	S_OK          HRESULT = 0
 	E_NOINTERFACE HRESULT = -2147467262 // 0x80004002
@@ -45,45 +35,56 @@ type POINT struct {
 	X, Y int32
 }
 
-// WndProc is a Win32 window procedure callback.
-type WndProc func(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
-
-// SubclassProc is a Win32 ComCtl32 subclass procedure callback.
-type SubclassProc func(hwnd HWND, msg uint32, wparam, lparam uintptr, uidSubclass uintptr, dwRefData uintptr) uintptr
-
-// WNDCLASSEXW is the Win32 WNDCLASSEXW fields used by createContainerHWND.
-type WNDCLASSEXW struct {
-	CbSize        uint32
-	Style         uint32
-	LpfnWndProc   WndProc
-	WndProcID     uintptr // stable identity used to compare class procedures for staleness
-	CbClsExtra    int32
-	CbWndExtra    int32
-	HInstance     HINSTANCE
-	HIcon         uintptr
-	HCursor       uintptr
-	HbrBackground uintptr
-	LpszMenuName  string
-	LpszClassName string
-	HIconSm       uintptr
+// MSG is the Win32 MSG.
+type MSG struct {
+	Hwnd    HWND
+	Message uint32
+	WParam  uintptr
+	LParam  uintptr
+	Time    uint32
+	Pt      POINT
 }
 
-// Win32 constants used by wry src/webview2/mod.rs and util.rs.
+// WndProc is a window procedure. Its address identifies it, so there is one variable
+// per procedure and Sys makes one native callback for each.
+type WndProc struct {
+	Fn func(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
+}
+
+// SubclassProc is a subclass procedure, identified like a WndProc.
+type SubclassProc struct {
+	Fn func(sys Sys, hwnd HWND, msg uint32, wparam, lparam, uidSubclass, dwRefData uintptr) uintptr
+}
+
+// WNDCLASSEXW has the fields of the Win32 structure that upstream sets to something
+// other than zero. Sys fills in cbSize.
+type WNDCLASSEXW struct {
+	Style         uint32
+	LpfnWndProc   *WndProc
+	HInstance     HINSTANCE
+	LpszClassName string
+}
+
 const (
-	WM_USER         uint32 = 0x0400
-	WM_DESTROY      uint32 = 0x0002
-	WM_MOVE         uint32 = 0x0003
-	WM_SIZE         uint32 = 0x0005
-	WM_SETFOCUS     uint32 = 0x0007
-	WM_MOVING       uint32 = 0x0216
-	GW_CHILD        uint32 = 5
-	CS_VREDRAW      uint32 = 0x0001
-	CS_HREDRAW      uint32 = 0x0002
+	WM_DESTROY   uint32 = 0x0002
+	WM_MOVE      uint32 = 0x0003
+	WM_SIZE      uint32 = 0x0005
+	WM_SETFOCUS  uint32 = 0x0007
+	WM_NCCREATE  uint32 = 0x0081
+	WM_NCDESTROY uint32 = 0x0082
+	WM_MOVING    uint32 = 0x0216
+	WM_USER      uint32 = 0x0400
+
+	GW_CHILD uint32 = 5
+
+	CS_VREDRAW uint32 = 0x0001
+	CS_HREDRAW uint32 = 0x0002
+
 	WS_CHILD        uint32 = 0x40000000
 	WS_VISIBLE      uint32 = 0x10000000
 	WS_CLIPCHILDREN uint32 = 0x02000000
 
-	CW_USEDEFAULT int32 = -2147483648 // int32(0x80000000)
+	CW_USEDEFAULT int32 = -2147483648
 
 	SWP_NOSIZE         uint32 = 0x0001
 	SWP_NOMOVE         uint32 = 0x0002
@@ -101,7 +102,6 @@ const (
 
 	COINIT_APARTMENTTHREADED uint32 = 0x2
 
-	MAX_LOCALE_NAME            int    = 85
 	LOCALE_ALLOW_NEUTRAL_NAMES uint32 = 0x08000000
 
 	MONITOR_DEFAULTTONEAREST uint32 = 2
@@ -109,7 +109,6 @@ const (
 	LOGPIXELSX               int32  = 88
 )
 
-// WebView2 constants used by wry src/webview2/mod.rs.
 const (
 	COREWEBVIEW2_SCROLLBAR_STYLE_DEFAULT        int32 = 0
 	COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY int32 = 1
@@ -124,80 +123,60 @@ const (
 	COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW    int32 = 1
 )
 
-// Parent/dispatcher subclass IDs and messages (wry src/webview2/mod.rs:44-48).
-const (
-	ParentSubclassID             uint32 = WM_USER + 0x64
-	ParentDestroyMessage         uint32 = WM_USER + 0x65
-	MainThreadDispatcherSubclass uint32 = WM_USER + 0x66
-	ExecMsgName                  string = "Wry::ExecMsg"
-)
-
 // Color is COREWEBVIEW2_COLOR.
 type Color struct {
 	A, R, G, B uint8
 }
 
-// OsVersion is the major/minor OS version returned by windows_version::OsVersion::current().
+// OsVersion is windows_version::OsVersion.
 type OsVersion struct {
-	Major uint32
-	Minor uint32
+	Major, Minor uint32
 }
 
-// COMError wraps an HRESULT from a Windows/WebView2 COM call so callers can
-// match E_NOINTERFACE and other specific codes.
-type COMError struct {
-	Op   string
-	Code HRESULT
-}
-
-func (e *COMError) Error() string {
-	return fmt.Sprintf("%s: HRESULT 0x%08x", e.Op, uint32(e.Code))
-}
-
-// IsNoInterface reports whether err represents HRESULT E_NOINTERFACE.
-func IsNoInterface(err error) bool {
-	var ce *COMError
-	return errors.As(err, &ce) && ce.Code == E_NOINTERFACE
-}
-
-// Sentinel errors returned by this package.
-var (
-	ErrUnsupportedWindowHandle = errors.New("unsupported window handle")
-	ErrWebViewClosed           = errors.New("webview or parent window closed during operation")
-	ErrNoSystemBackend         = errors.New("no webview2 system backend provided")
-	ErrNilEnvironment          = &COMError{Op: "CreateCoreWebView2EnvironmentWithOptions", Code: E_POINTER}
-	ErrNilController           = &COMError{Op: "CreateCoreWebView2Controller", Code: E_POINTER}
-)
-
-// COMObject provides explicit AddRef/Release lifetime semantics matching the
-// windows crate: Clone returns an AddRef'd reference, and Release decrements
-// the reference count.
+// COMObject is an interface pointer. AddRef and Release act on the object at once and
+// do not know who holds what; Owned does.
 type COMObject interface {
+	AddRef()
 	Release()
 }
 
-// EnvironmentOptions is CoreWebView2EnvironmentOptions.
-type EnvironmentOptions interface {
-	COMObject
-	SetAdditionalBrowserArguments(args string) error
-	SetAreBrowserExtensionsEnabled(enabled bool) error
-	SetLanguage(lang string) error
-	SetScrollBarStyle(style int32) error
+// A method that returns an interface pointer returns an owned one: the caller
+// releases it. The As methods are the cast of the windows crate (QueryInterface).
+// Upstream uses some casts as an Option and some as a Result, hence the two forms.
+
+// EnvironmentOptions are the options that upstream sets on
+// CoreWebView2EnvironmentOptions::default(). The COM object that carries them to
+// WebView2 is part of the binding. It must answer the interfaces
+// ICoreWebView2EnvironmentOptions to ICoreWebView2EnvironmentOptions8 and give the
+// other options the defaults of webview2-com 0.39.1, src/options.rs.
+type EnvironmentOptions struct {
+	AdditionalBrowserArguments  string
+	AreBrowserExtensionsEnabled bool
+	Language                    string
+	ScrollBarStyle              int32
 }
+
+// EnvironmentCompleted is Invoke of
+// ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler. As in COM, env is
+// borrowed for the call and may be nil, and the result goes back to WebView2.
+type EnvironmentCompleted func(errorCode HRESULT, env Environment) HRESULT
+
+// ControllerCompleted is Invoke of
+// ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, with the same rules.
+type ControllerCompleted func(errorCode HRESULT, controller Controller) HRESULT
 
 // Environment is ICoreWebView2Environment.
 type Environment interface {
 	COMObject
-	Clone() Environment
 	AsEnvironment10() (Environment10, bool)
-	CreateCoreWebView2Controller(hwnd HWND, completed func(hr HRESULT, controller Controller)) error
+	CreateCoreWebView2Controller(hwnd HWND, completed ControllerCompleted) error
 }
 
 // Environment10 is ICoreWebView2Environment10.
 type Environment10 interface {
 	COMObject
 	CreateCoreWebView2ControllerOptions() (ControllerOptions, error)
-	CreateCoreWebView2ControllerWithOptions(hwnd HWND, options ControllerOptions, completed func(hr HRESULT, controller Controller)) error
+	CreateCoreWebView2ControllerWithOptions(hwnd HWND, options ControllerOptions, completed ControllerCompleted) error
 }
 
 // ControllerOptions is ICoreWebView2ControllerOptions.
@@ -217,7 +196,6 @@ type ControllerOptions3 interface {
 // Controller is ICoreWebView2Controller.
 type Controller interface {
 	COMObject
-	Clone() Controller
 	Close() error
 	CoreWebView2() (WebView2, error)
 	AsController2() (Controller2, error)
@@ -238,7 +216,6 @@ type Controller2 interface {
 // WebView2 is ICoreWebView2.
 type WebView2 interface {
 	COMObject
-	Clone() WebView2
 	Settings() (Settings, error)
 	Navigate(uri string) error
 	NavigateToString(html string) error
@@ -317,18 +294,19 @@ type Settings9 interface {
 	SetIsNonClientRegionSupportEnabled(enabled bool) error
 }
 
-// Sys provides the Win32, COM, and WebView2 runtime calls needed by slice W3.
-// Every method maps directly to an upstream call in wry 0.57.4
-// src/webview2/mod.rs or src/webview2/util.rs.
+// Sys has the calls into Win32, COM and the WebView2 loader. A method that can fail
+// returns a WindowsError. The value must be comparable: it is part of map keys.
 type Sys interface {
-	// Module and class registration
-	GetInstanceHandle() HINSTANCE
+	// Class of the container window.
+	GetInstanceHandle() HINSTANCE // util.rs get_instance_handle: the module of this code
 	RegisterClassExW(class *WNDCLASSEXW) uint16
+	// GetClassInfoExW returns a LpfnWndProc that is equal to the one registered if the
+	// class has the native callback of that one, and any other pointer or nil if not.
 	GetClassInfoExW(hinstance HINSTANCE, className string) (WNDCLASSEXW, bool)
 	UnregisterClassW(className string, hinstance HINSTANCE) error
 
-	// Window management
-	CreateWindowExW(exStyle uint32, className, windowName string, style uint32, x, y, width, height int32, parent HWND, menu uintptr, hinstance HINSTANCE, param uintptr) (HWND, error)
+	// Windows. Upstream passes no name, menu or parameter to CreateWindowExW.
+	CreateWindowExW(exStyle uint32, className string, style uint32, x, y, width, height int32, parent HWND, hinstance HINSTANCE) (HWND, error)
 	DestroyWindow(hwnd HWND) error
 	SetWindowPos(hwnd, hwndInsertAfter HWND, x, y, cx, cy int32, flags uint32) error
 	GetClientRect(hwnd HWND) (RECT, error)
@@ -337,27 +315,33 @@ type Sys interface {
 	SetFocus(hwnd HWND) (HWND, error)
 	GetWindow(hwnd HWND, cmd uint32) (HWND, error)
 	SetParent(child, newParent HWND) (HWND, error)
-	DefWindowProcW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
-	RegisterWindowMessageA(name string) uint32
-	SendMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
 
-	// ComCtl32 subclassing
-	SetWindowSubclass(hwnd HWND, proc SubclassProc, uidSubclass uintptr, dwRefData uintptr) bool
-	RemoveWindowSubclass(hwnd HWND, proc SubclassProc, uidSubclass uintptr) bool
+	// Messages. GetMessageA is called without filters and returns the BOOL as it is.
+	DefWindowProcW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
+	SendMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
+	GetMessageA(msg *MSG) int32
+	TranslateMessage(msg *MSG) bool
+	DispatchMessageA(msg *MSG) uintptr
+	LastError() error // windows::core::Error::from_thread
+
+	// Subclasses (comctl32).
+	SetWindowSubclass(hwnd HWND, proc *SubclassProc, uidSubclass, dwRefData uintptr) bool
+	RemoveWindowSubclass(hwnd HWND, proc *SubclassProc, uidSubclass uintptr) bool
 	DefSubclassProc(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
 
-	// COM & locale
-	CoInitializeEx(reserved uintptr, dwCoInit uint32) error
+	// COM and locale. LCIDToLocaleName returns the name without the zeros after it, or
+	// nothing if the call fails.
+	CoInitializeEx(coInit uint32) error
 	GetUserDefaultUILanguage() uint16
 	LCIDToLocaleName(locale uint32, flags uint32) string
+	ErrorMessage(code HRESULT) string // the message of windows::core::Error
 
-	// WebView2 runtime & options
-	NewEnvironmentOptions() (EnvironmentOptions, error)
-	CreateCoreWebView2EnvironmentWithOptions(browserExecutableFolder, userDataFolder string, options EnvironmentOptions, completed func(hr HRESULT, env Environment)) error
-	GetAvailableCoreWebView2BrowserVersionString(browserExecutableFolder string) (string, error)
-	WaitWithPump(done func() bool) error
+	// WebView2 loader. A nil folder is a null pointer, an empty one an empty string.
+	// completed is not called anymore, or late, or during the call, as WebView2 likes.
+	CreateCoreWebView2EnvironmentWithOptions(browserExecutableFolder *string, userDataFolder string, options EnvironmentOptions, completed EnvironmentCompleted) error
+	GetAvailableCoreWebView2BrowserVersionString(browserExecutableFolder *string) (string, error)
 
-	// DPI helpers (src/webview2/util.rs)
+	// DPI (util.rs). Has reports whether the system has the function.
 	HasGetDpiForWindow() bool
 	GetDpiForWindow(hwnd HWND) uint32
 	HasGetDpiForMonitor() bool
@@ -367,6 +351,5 @@ type Sys interface {
 	IsProcessDPIAware() bool
 	GetDeviceCaps(hdc HDC, index int32) int32
 
-	// OS version (windows_version::OsVersion::current)
 	OsVersion() OsVersion
 }

@@ -1,60 +1,87 @@
 // Copyright 2020-2023 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
+
+// Package webview2 is the translation of the first half of wry 0.57.4,
+// src/webview2/mod.rs, and of src/webview2/util.rs: the container window, the
+// WebView2 environment and controller, settings, theme, background color, memory
+// usage level, DevTools, bounds, visibility, focus, reparenting and the version.
 //
-// Package webview2 is the pure-Go translation of slice W3 (first half of
-// wry 0.57.4, src/webview2/mod.rs, and src/webview2/util.rs): container window,
-// WebView2 environment, controller, settings, theme, background color, memory
-// usage level, DevTools, bounds, visibility, focus, reparent, and version.
+// The package has no build tag and does not import pkg/. Every native call goes
+// through Sys, so tests on any system see the exact calls. The second half
+// (handlers, IPC, custom protocols, permissions, cookies, scripts, drag and drop,
+// extensions) is slice W4 and plugs in through Handlers. The runtime does not use
+// this package yet.
 //
-// This package carries no build tags and does not import pkg/. All Win32 and
-// WebView2 calls go through the Sys interface declared in win32.go so headless
-// tests on any OS can verify call order, error cleanup, COM reference counts,
-// and reentrant close handling. The real implementation on top of
-// internal/port/sys/webview2 is deferred to the W3 swap slice.
+// # Threads
 //
-// # Ownership, retained references, and release threads (wry 0.57.4)
+// Every function, method and callback here runs on the thread that owns the parent
+// window, like the !Send InnerWebView of upstream. The state of a web view therefore
+// has no lock. Only the two process-wide tables do, as two user interface threads
+// may exist. Reentrancy on the one thread is what the rules below are about.
 //
-//   - InnerWebView: owned by caller (WebView); single owner; Close() (Drop,
-//     mod.rs:76-89) runs on the owning UI thread, guarded against double close
-//     and close-during-reentrancy.
-//   - Container HWND (WRY_WEBVIEW): owned by InnerWebView when isChild is true
-//     (DestroyWindow in Close(), mod.rs:84-86); owned by the parent HWND when
-//     isChild is false.
-//   - env (Environment): owned by InnerWebView (cloned from pl_attrs.environment
-//     or received from CreateCoreWebView2EnvironmentWithOptions). Environment()
-//     returns an AddRef'd clone. Released in Close() or on error/close-during-pump
-//     on the owning UI thread.
-//   - controller (Controller): owned by InnerWebView; parent subclass holds a
-//     second AddRef'd clone when !isChild (mod.rs:1444). Controller() returns an
-//     AddRef'd clone. Close() invokes controller.Close() then Release() on the
-//     owning UI thread; the subclass clone is released on WM_DESTROY or
-//     PARENT_DESTROY_MESSAGE (mod.rs:1421-1427).
-//   - webview (WebView2): owned by InnerWebView (from controller.CoreWebView2()).
-//     WebView() returns an AddRef'd clone. Released in Close() or on error on
-//     the owning UI thread.
-//   - EnvironmentOptions, ControllerOptions, ControllerOptions3, Environment10,
-//     Settings/Settings2..6/9, Controller2, WebView13, Profile, WebView19:
-//     local to the calling function and released via defer before return on the
-//     owning UI thread.
-//   - Parent subclass (ParentSubclassID): attached to the parent HWND when
-//     !isChild. dwRefData stores an opaque uint64 ID (never a Go pointer) looked
-//     up in a mutex-guarded map holding the cloned Controller. Removed and
-//     released once on WM_DESTROY or PARENT_DESTROY_MESSAGE on the owning UI
-//     thread.
-//   - W4 plug-ins (drag_drop_controller, event registration tokens, completion
-//     handlers): deferred to W4; plug into W4Hooks.
+// # Ownership
 //
-// # W4 plug-in points (out of scope for W3)
+// Line numbers are those of mod.rs. "Pin" is a reference held for one operation.
 //
-//   - W4Hooks.AttachHandlers: attach_handlers, attach_ipc_handler,
-//     attach_custom_protocol_handler, clipboard and permission_handler
-//     (mod.rs:554-627, 721-1281).
-//   - W4Hooks.AddInitScript: add_script_to_execute_on_document_created
-//     (mod.rs:549-552, 1462-1473).
-//   - W4Hooks.LoadURLWithHeaders: load_url_with_headers (mod.rs:638-640,
-//     1607-1609, 1998-2027).
-//   - W4Hooks.LoadExtensions: load_extensions (mod.rs:662-668, 1549-1568).
-//   - W4Hooks.AttachDragDrop: SetAllowExternalDrop(false), DragDropController,
-//     and main-thread dispatcher subclass (mod.rs:172-184, 1290-1362).
+// Environment. Owned by InnerWebView (field env, 72). Either a clone of
+// pl_attrs.environment (145) or the reference taken by the completion handler (392).
+// pl_attrs owns its own reference, which New takes over and releases before it
+// returns, on success and on failure, as the move in Rust does. WebView2 keeps
+// private references of its own. Released last of the three fields of Drop.
+//
+// Environment options (373). Belong to the binding: made and released inside the
+// statement that creates the environment, before the pump. WebView2 may keep a
+// reference longer.
+//
+// Controller. Owned by InnerWebView (field controller, 70) from the completion
+// handler on (428). A second reference is owned by the subclass of the parent (1444),
+// for web views that fill it. Drop calls Close (84) and gives the field back after
+// the window is gone; the subclass gives its reference back on WM_DESTROY or
+// PARENT_DESTROY_MESSAGE of the parent (1421), whichever is first. When creation
+// fails nobody calls Close: the last Release closes it.
+//
+// WebView. Owned by InnerWebView (field webview, 71) from CoreWebView2 on (486).
+//
+// Environment10, controller options and options3 (442). Local, released before the
+// pump. Settings and Settings2 to 9 (680), Controller2 (2041), WebView13 and Profile
+// (2055), WebView19 (1962). Local to one function.
+//
+// Completion handlers (392, 428). The COM object is owned by WebView2 once the
+// create call returns, so it can outlive the wait, the function and the window. The
+// receiving end is owned by the function. The object passed to Invoke is borrowed
+// for the call; the handler takes a reference and either hands it to the receiver,
+// or gives it back and answers E_UNEXPECTED if the receiver is gone. A second Invoke
+// does nothing. See completion.
+//
+// Container window. A child of the parent window, so the parent destroys it. The
+// InnerWebView owns it too if it is a child web view, and destroys it in Drop (86). It
+// can die earlier: with its parent, or through window.close() in the page (732). A
+// container that fills its parent outlives its web view, and so does the container
+// of a web view whose creation failed.
+//
+// Parent subclass. Owned by the parent window. There is one slot per window (the ID
+// and procedure are fixed), so a second web view that fills the same parent takes it
+// over. The reference data is a number, not an address; see parent_subclass.go.
+//
+// Drag and drop controller (74). Shared by InnerWebView and, in W4, the subclass of
+// the container. Whoever drops first takes it out of the shared cell. See
+// DragDropCell.
+//
+// # Drop
+//
+// Drop runs once however many copies of the InnerWebView are closed, and in this
+// order: revoke the drop targets, close the controller, destroy the container or
+// detach from the parent, release controller, web view and environment.
+//
+// # Reentrancy
+//
+// A native call may dispatch messages, and in Gouri a handler may then close the web
+// view or its window, which upstream excludes by queueing events. So an operation
+// pins what it uses, looks again whether the web view is still open before its next
+// call, and gives way if a handler has made the same change with a newer value.
+//
+// While a web view is made there is no InnerWebView to close. Host.IsClosed and the
+// destruction of the container say that it is not wanted anymore. Creation then ends
+// with ErrWebViewClosed and, unlike a failure, takes everything back it has made.
 package webview2

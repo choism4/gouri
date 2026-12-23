@@ -2,512 +2,415 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Translated from wry 0.57.4, src/webview2/mod.rs (first half: container
-// window, environment, controller, settings, theme, background color, memory
-// usage level, DevTools, bounds, visibility, focus, reparent, and version).
+// Translated from wry 0.57.4, src/webview2/mod.rs, the first half: container window,
+// environment, controller, settings, theme, background color, memory usage level,
+// DevTools, bounds, visibility, focus, reparenting and version.
 //
-// Handlers, IPC, custom protocols, cookies, zoom, history, print, clear
-// browsing data, drag-and-drop, and browser extension loading are left for W4
-// and connect through W4Hooks. See doc.go for the ownership table and W4
-// plug-in points.
+// Missing, for slice W4: the functions behind Handlers, eval, url, zoom, load_*, reload,
+// go_*, can_go_*, cookies, print, clear_all_browsing_data, and EXEC_MSG_ID with the
+// main thread dispatcher. See doc.go for who owns what.
 
 package webview2
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
-const containerClassName = "WRY_WEBVIEW"
-
-// containerWndProcID is a stable identity token representing defaultWindowProc
-// when comparing WNDCLASSEXW.WndProcID for stale DLL class detection.
-const containerWndProcID uintptr = 1
-
-// W4Hooks holds optional plug-in points implemented by slice W4.
-// Any nil field is skipped cleanly by W3.
-type W4Hooks struct {
-	// IsClosed, if non-nil, is checked after every operation that can run a
-	// nested message loop or send a window message during construction.
-	IsClosed func() bool
-
-	// AttachHandlers installs window-close, title, page-load, navigation,
-	// new-window, download, IPC, custom-protocol, clipboard, and permission
-	// handlers (mod.rs:554-627, 721-1281).
-	AttachHandlers func(hwnd HWND, webview WebView2, env Environment, attrs *wry.WebViewAttributes, plAttrs *wry.PlatformSpecificWebViewAttributes, webviewID string) error
-
-	// AddInitScript adds an initialization script (mod.rs:549-552, 1462-1473).
-	AddInitScript func(webview WebView2, script string) error
-
-	// LoadURLWithHeaders navigates with HTTP headers (mod.rs:638-640, 1998-2027).
-	LoadURLWithHeaders func(webview WebView2, env Environment, url string, headers *wry.HeaderMap) error
-
-	// LoadExtensions loads browser extensions (mod.rs:662-668, 1549-1568).
-	LoadExtensions func(webview WebView2, extensionPath string) error
-
-	// AttachDragDrop disables external drop, creates DragDropController, attaches
-	// the main-thread dispatcher subclass, and returns a release function called
-	// first in InnerWebView.Close() (mod.rs:172-184, 1290-1362).
-	AttachDragDrop func(hwnd HWND, controller Controller, handler any) (release func(), err error)
-}
-
-func (h *W4Hooks) isClosed() bool {
-	return h != nil && h.IsClosed != nil && h.IsClosed()
-}
-
-// parentSubclassEntry keeps the cloned controller alive for the parent
-// window subclass. dwRefData stores an opaque uint64 ID, never a Go pointer.
-type parentSubclassEntry struct {
-	sys        Sys
-	controller Controller
-	proc       SubclassProc
-}
-
-var (
-	parentSubclassesMu sync.Mutex
-	parentSubclasses   = map[uintptr]*parentSubclassEntry{}
-	nextSubclassID     atomic.Uintptr
+const (
+	parentSubclassID     = uintptr(WM_USER + 0x64)
+	parentDestroyMessage = WM_USER + 0x65
 )
 
-func storeParentSubclass(entry *parentSubclassEntry) uintptr {
-	id := nextSubclassID.Add(1)
-	if id == 0 {
-		id = nextSubclassID.Add(1)
+const containerClassName = "WRY_WEBVIEW"
+
+// Errors of a wrong integration. Upstream has no such case.
+var (
+	ErrIncompleteHost     = errors.New("webview2: Host needs Sys and Handlers")
+	ErrInvalidEnvironment = errors.New("webview2: the environment must be an Owned[Environment]")
+)
+
+// Handlers are the functions of mod.rs that slice W4 translates. newInHWND and
+// initWebView call them where upstream does and under the same conditions. Objects
+// are borrowed for the call; Retain what is kept.
+//
+// attributes is &mut WebViewAttributes: a handler that is moved out of it upstream may
+// be set to nil.
+type Handlers interface {
+	// AttachHandlers is attach_handlers (721). Always called.
+	AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.WebViewAttributes, env Environment) error
+	// AttachIPCHandler is attach_ipc_handler (993), if there is a handler.
+	AttachIPCHandler(webview WebView2, handler func(wry.Request[string])) error
+	// AttachCustomProtocolHandler is attach_custom_protocol_handler (1045), if there
+	// are custom protocols. It takes the map out of attributes.
+	AttachCustomProtocolHandler(webview WebView2, env Environment, hwnd HWND, webviewID, httpOrHTTPS string, attributes *wry.WebViewAttributes) error
+	// AddScriptToExecuteOnDocumentCreated is the function of that name (1462), once per
+	// script. It waits for the answer with a message pump.
+	AddScriptToExecuteOnDocumentCreated(webview WebView2, js string) error
+	// AttachClipboardPermission is the first PermissionRequested handler (555), if
+	// the clipboard is enabled.
+	AttachClipboardPermission(webview WebView2) error
+	// AttachPermissionHandler is the second one (575), if there is a handler.
+	AttachPermissionHandler(webview WebView2, handler func(wry.PermissionKind) wry.PermissionResponse) error
+	// LoadURLWithHeaders is load_url_with_headers (1998), instead of Navigate if there
+	// are headers. The address is already rewritten.
+	LoadURLWithHeaders(webview WebView2, env Environment, url string, headers *wry.HeaderMap) error
+	// LoadExtensions is load_extensions (1549), if extensions are enabled and there is a
+	// path.
+	LoadExtensions(webview WebView2, extensionPath string) error
+	// AttachDragDrop is the closure in new_in_hwnd (172-184), if there is a handler. It
+	// ignores every error. The dispatcher subclass must Take the cell on WM_DESTROY of
+	// the container (1334).
+	AttachDragDrop(hwnd HWND, controller Controller, handler func(wry.DragDropEvent) bool) *DragDropCell
+}
+
+// DragDropCell is the Rc<Cell<Option<DragDropController>>> that the web view shares with
+// the subclass of its container.
+type DragDropCell struct {
+	drop func()
+}
+
+// NewDragDropCell returns a cell with a controller that drop revokes.
+func NewDragDropCell(drop func()) *DragDropCell { return &DragDropCell{drop: drop} }
+
+// Take takes the controller out and drops it. Later calls find the cell empty.
+func (c *DragDropCell) Take() {
+	if c == nil || c.drop == nil {
+		return
 	}
-	parentSubclassesMu.Lock()
-	parentSubclasses[id] = entry
-	parentSubclassesMu.Unlock()
-	return id
+	drop := c.drop
+	c.drop = nil
+	drop()
 }
 
-func takeParentSubclass(id uintptr) (*parentSubclassEntry, bool) {
-	parentSubclassesMu.Lock()
-	entry, ok := parentSubclasses[id]
-	if ok {
-		delete(parentSubclasses, id)
-	}
-	parentSubclassesMu.Unlock()
-	return entry, ok
+// Host is what a web view needs from outside.
+type Host struct {
+	Sys      Sys
+	Handlers Handlers
+	// IsClosed reports that the window is closed or closing. Only creation asks, as
+	// there is no InnerWebView to close yet. It may be nil: a destroyed parent is
+	// noticed without it.
+	IsClosed func() bool
 }
 
-func peekParentSubclass(id uintptr) (*parentSubclassEntry, bool) {
-	parentSubclassesMu.Lock()
-	entry, ok := parentSubclasses[id]
-	parentSubclassesMu.Unlock()
-	return entry, ok
-}
-
-// RegisterExecMsg registers the "Wry::ExecMsg" window message (EXEC_MSG_ID,
-// mod.rs:47-48).
-func RegisterExecMsg(sys Sys) uint32 {
-	return sys.RegisterWindowMessageA(ExecMsgName)
-}
-
-// InnerWebView is the translated wry::webview2::InnerWebView (mod.rs:61-74).
-// All native calls must occur on the owning UI thread. mu protects the Go
-// fields against reentrant Close() calls and is never held across a native call.
+// InnerWebView is the InnerWebView of upstream. Copies are the same web view.
 type InnerWebView struct {
-	sys Sys
-	id  string
-
-	mu              sync.Mutex
-	closed          bool
-	parent          HWND
-	hwnd            HWND
-	isChild         bool
-	controller      Controller
-	webview         WebView2
-	env             Environment
-	dragDropRelease func()
+	*innerWebView
 }
 
-// Close translates Drop for InnerWebView (mod.rs:76-89).
-// It is safe to call more than once or reentrantly from inside a message loop:
-// only the first caller executes teardown, with mu unlocked during native calls.
-func (w *InnerWebView) Close() {
-	if w == nil {
-		return
-	}
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
-		return
+type innerWebView struct {
+	sys        Sys
+	id         string
+	parent     HWND
+	container  *container // hwnd
+	isChild    bool
+	controller Owned[Controller]
+	webview    Owned[WebView2]
+	env        Owned[Environment]
+	// Shared with the subclass of the container window, which drops the controller on
+	// WM_DESTROY: the container can be destroyed before the web view is dropped (by
+	// destroying its parent window), and the drop targets must be revoked before that.
+	dragDropController *DragDropCell
+
+	closed bool
+	// Count the changes, so that one that was overtaken by a nested one notices.
+	parentChanges, boundsChanges, visibleChanges uint
+}
+
+// Close is Drop (76-90). Only the first call does something, also if a later one comes
+// from inside it or through a copy. The error is always nil; wry.InnerWebView has one.
+func (w InnerWebView) Close() error {
+	if w.IsClosed() {
+		return nil
 	}
 	w.closed = true
-	releaseDragDrop := w.dragDropRelease
-	controller := w.controller
-	webview := w.webview
-	env := w.env
-	hwnd := w.hwnd
-	parent := w.parent
-	isChild := w.isChild
-	sys := w.sys
-	w.dragDropRelease = nil
-	w.controller = nil
-	w.webview = nil
-	w.env = nil
-	w.hwnd = 0
-	w.parent = 0
-	w.mu.Unlock()
-
-	// Revoke drop targets while the windows they are registered on still exist.
-	if releaseDragDrop != nil {
-		releaseDragDrop()
-	}
-	if controller != nil {
-		_ = controller.Close()
-		controller.Release()
-	}
-	if webview != nil {
-		webview.Release()
-	}
-	if env != nil {
-		env.Release()
-	}
-	if isChild {
-		if hwnd != 0 && sys != nil {
-			_ = sys.DestroyWindow(hwnd)
-		}
+	// Revoke the drop targets while the windows they are registered on still exist.
+	w.dragDropController.Take()
+	_ = w.controller.Get().Close()
+	if w.isChild {
+		w.container.destroy()
 	} else {
-		if parent != 0 && sys != nil {
-			detachParentSubclass(sys, parent)
+		detachParentSubclass(w.sys, w.parent)
+	}
+	w.controller.Release()
+	w.webview.Release()
+	w.env.Release()
+	return nil
+}
+
+// IsClosed reports whether Close has been called. Not in upstream.
+func (w InnerWebView) IsClosed() bool { return w.innerWebView == nil || w.closed }
+
+// New is InnerWebView::new (94). The web view fills the window.
+//
+// The reference in platformAttributes.Environment, an Owned[Environment], is used up in
+// every case, as platformAttributes is moved in.
+func New(host Host, window wry.HasWindowHandle, attributes wry.WebViewAttributes, platformAttributes wry.PlatformSpecificWebViewAttributes) (InnerWebView, error) {
+	return newWithHandle(host, window, attributes, platformAttributes, false)
+}
+
+// NewAsChild is InnerWebView::new_as_child (107).
+func NewAsChild(host Host, parent wry.HasWindowHandle, attributes wry.WebViewAttributes, platformAttributes wry.PlatformSpecificWebViewAttributes) (InnerWebView, error) {
+	return newWithHandle(host, parent, attributes, platformAttributes, true)
+}
+
+func newWithHandle(host Host, window wry.HasWindowHandle, attributes wry.WebViewAttributes, platformAttributes wry.PlatformSpecificWebViewAttributes, isChild bool) (InnerWebView, error) {
+	var given Owned[Environment]
+	if platformAttributes.Environment != nil {
+		var ok bool
+		if given, ok = platformAttributes.Environment.(Owned[Environment]); !ok || given.IsEmpty() {
+			return InnerWebView{}, ErrInvalidEnvironment
 		}
 	}
-}
-
-// IsClosed reports whether Close has been initiated on w.
-func (w *InnerWebView) IsClosed() bool {
-	if w == nil {
-		return true
+	defer given.Release()
+	if host.Sys == nil || host.Handlers == nil {
+		return InnerWebView{}, ErrIncompleteHost
 	}
-	w.mu.Lock()
-	closed := w.closed
-	w.mu.Unlock()
-	return closed
-}
-
-// New translates InnerWebView::new (mod.rs:94-104).
-func New(
-	sys Sys,
-	window wry.HasWindowHandle,
-	attrs wry.WebViewAttributes,
-	plAttrs wry.PlatformSpecificWebViewAttributes,
-	hooks *W4Hooks,
-) (*InnerWebView, error) {
-	hwnd, err := extractWin32HWND(window)
+	hwnd, err := win32Handle(window)
 	if err != nil {
-		return nil, err
+		return InnerWebView{}, err
 	}
-	return newInHWND(sys, hwnd, attrs, plAttrs, false, hooks)
+	return newInHWND(host, hwnd, attributes, platformAttributes, given, isChild)
 }
 
-// NewAsChild translates InnerWebView::new_as_child (mod.rs:107-118).
-func NewAsChild(
-	sys Sys,
-	parent wry.HasWindowHandle,
-	attrs wry.WebViewAttributes,
-	plAttrs wry.PlatformSpecificWebViewAttributes,
-	hooks *W4Hooks,
-) (*InnerWebView, error) {
-	hwnd, err := extractWin32HWND(parent)
+func win32Handle(window wry.HasWindowHandle) (HWND, error) {
+	if window == nil {
+		return 0, wry.UnsupportedWindowHandleError{}
+	}
+	handle, err := window.WindowHandle()
 	if err != nil {
-		return nil, err
+		return 0, wry.WindowHandleError{Err: err}
 	}
-	return newInHWND(sys, hwnd, attrs, plAttrs, true, hooks)
+	if hwnd, ok := handle.(HWND); ok && hwnd != 0 {
+		return hwnd, nil
+	}
+	return 0, wry.UnsupportedWindowHandleError{}
 }
 
-func extractWin32HWND(h wry.HasWindowHandle) (HWND, error) {
-	if h == nil {
-		return 0, ErrUnsupportedWindowHandle
-	}
-	raw, err := h.WindowHandle()
-	if err != nil {
-		return 0, err
-	}
-	hwnd, ok := raw.(HWND)
-	if !ok || hwnd == 0 {
-		return 0, ErrUnsupportedWindowHandle
-	}
-	return hwnd, nil
-}
-
-// newInHWND translates InnerWebView::new_in_hwnd (mod.rs:121-199).
+// newInHWND is InnerWebView::new_in_hwnd (121).
+//
+// Upstream quirk: a failure before the InnerWebView exists drops what the function has,
+// and nothing more. The container stays on its parent, visible if the web view is, and so
+// does a web view that has already been attached to the parent, page and all.
 func newInHWND(
-	sys Sys,
+	host Host,
 	parent HWND,
-	attrs wry.WebViewAttributes,
-	plAttrs wry.PlatformSpecificWebViewAttributes,
+	attributes wry.WebViewAttributes,
+	platformAttributes wry.PlatformSpecificWebViewAttributes,
+	givenEnvironment Owned[Environment],
 	isChild bool,
-	hooks *W4Hooks,
-) (*InnerWebView, error) {
-	if sys == nil {
-		return nil, ErrNoSystemBackend
+) (InnerWebView, error) {
+	sys := host.Sys
+	var (
+		window         *container
+		env            Owned[Environment]
+		controller     Owned[Controller]
+		webview        Owned[WebView2]
+		parentSubclass uintptr
+	)
+	stopped := func() bool {
+		return host.IsClosed != nil && host.IsClosed() || window != nil && window.gone
 	}
-	if parent == 0 {
-		return nil, ErrUnsupportedWindowHandle
-	}
-
-	_ = sys.CoInitializeEx(0, COINIT_APARTMENTTHREADED)
-	if hooks.isClosed() {
-		return nil, ErrWebViewClosed
-	}
-
-	hwnd, err := createContainerHWND(sys, parent, &attrs, isChild)
-	if err != nil {
-		return nil, err
-	}
-	cleanupHWND := true
-	defer func() {
-		if cleanupHWND {
-			_ = sys.DestroyWindow(hwnd)
-		}
-	}()
-	if hooks.isClosed() {
-		return nil, ErrWebViewClosed
-	}
-
-	dropHandler := attrs.DragDropHandler
-	attrs.DragDropHandler = nil
-	bounds := attrs.Bounds
-
-	var id string
-	if attrs.ID != nil {
-		id = *attrs.ID
-	} else {
-		id = strconv.FormatInt(int64(hwnd), 10)
-	}
-
-	var backgroundColor *wry.RGBA
-	if attrs.Transparent {
-		c := wry.RGBA{R: 0, G: 0, B: 0, A: 0}
-		backgroundColor = &c
-	} else if attrs.BackgroundColor != nil {
-		c := *attrs.BackgroundColor
-		backgroundColor = &c
-	}
-
-	var env Environment
-	if plAttrs.Environment != nil {
-		existing, ok := plAttrs.Environment.(Environment)
-		if !ok {
-			return nil, fmt.Errorf("webview2: invalid environment type %T", plAttrs.Environment)
-		}
-		env = existing.Clone()
-	} else {
-		env, err = createEnvironment(sys, &attrs, plAttrs, hooks)
-		if err != nil {
-			return nil, err
-		}
-	}
-	cleanupEnv := true
-	defer func() {
-		if cleanupEnv && env != nil {
-			env.Release()
-		}
-	}()
-	if hooks.isClosed() {
-		return nil, ErrWebViewClosed
-	}
-
-	controller, err := createController(sys, hwnd, env, attrs.Incognito, backgroundColor, plAttrs.ProfileName, hooks)
-	if err != nil {
-		return nil, err
-	}
-	cleanupController := true
-	defer func() {
-		if cleanupController && controller != nil {
-			_ = controller.Close()
-			controller.Release()
-		}
-	}()
-	if hooks.isClosed() {
-		return nil, ErrWebViewClosed
-	}
-
-	webview, subclassAttached, err := initWebView(sys, parent, hwnd, id, attrs, env, controller, plAttrs, isChild, hooks)
-	if err != nil {
-		if subclassAttached {
-			detachParentSubclass(sys, parent)
-		}
-		return nil, err
-	}
-	cleanupWebView := true
-	defer func() {
-		if cleanupWebView && webview != nil {
-			webview.Release()
-		}
-	}()
-	if hooks.isClosed() {
-		if subclassAttached {
-			detachParentSubclass(sys, parent)
-		}
-		return nil, ErrWebViewClosed
-	}
-
-	var releaseDragDrop func()
-	if dropHandler != nil && hooks != nil && hooks.AttachDragDrop != nil {
-		releaseDragDrop, err = hooks.AttachDragDrop(hwnd, controller, dropHandler)
-		if err != nil {
-			if subclassAttached {
+	// fail drops the locals. If the window is closing, it takes back the rest too.
+	fail := func(err error) (InnerWebView, error) {
+		if stopped() {
+			if !controller.IsEmpty() {
+				_ = controller.Get().Close()
+			}
+			if parentSubclass != 0 && subclassSlot(sys, parent) == parentSubclass {
 				detachParentSubclass(sys, parent)
 			}
-			return nil, err
-		}
-		if hooks.isClosed() {
-			if releaseDragDrop != nil {
-				releaseDragDrop()
+			if window != nil {
+				window.destroy()
 			}
-			if subclassAttached {
-				detachParentSubclass(sys, parent)
-			}
-			return nil, ErrWebViewClosed
 		}
+		webview.Release()
+		controller.Release()
+		env.Release()
+		return InnerWebView{}, intoError(err)
 	}
 
-	w := &InnerWebView{
-		sys:             sys,
-		id:              id,
-		parent:          parent,
-		hwnd:            hwnd,
-		isChild:         isChild,
-		controller:      controller,
-		webview:         webview,
-		env:             env,
-		dragDropRelease: releaseDragDrop,
+	_ = sys.CoInitializeEx(COINIT_APARTMENTTHREADED)
+	if stopped() {
+		return fail(ErrWebViewClosed)
 	}
 
-	// Ownership has moved into w; disable partial defers before final sizing.
-	cleanupHWND = false
-	cleanupEnv = false
-	cleanupController = false
-	cleanupWebView = false
+	window, err := createContainerHWND(sys, parent, &attributes, isChild, host.IsClosed)
+	if err != nil {
+		return fail(err)
+	}
+	hwnd := window.hwnd
+	if stopped() {
+		return fail(ErrWebViewClosed)
+	}
 
-	if isChild {
+	dropHandler := attributes.DragDropHandler
+	attributes.DragDropHandler = nil
+	bounds := attributes.Bounds
+
+	id := strconv.FormatInt(int64(hwnd), 10)
+	if attributes.ID != nil {
+		id = *attributes.ID
+	}
+
+	backgroundColor := attributes.BackgroundColor
+	if attributes.Transparent {
+		backgroundColor = &wry.RGBA{}
+	}
+
+	if !givenEnvironment.IsEmpty() {
+		env = givenEnvironment.Clone()
+	} else if env, err = createEnvironment(sys, &attributes, &platformAttributes, stopped); err != nil {
+		return fail(err)
+	}
+	if stopped() {
+		return fail(ErrWebViewClosed)
+	}
+
+	controller, err = createController(sys, hwnd, env.Get(), attributes.Incognito, backgroundColor, platformAttributes.ProfileName, stopped)
+	if err != nil {
+		return fail(err)
+	}
+	if stopped() {
+		return fail(ErrWebViewClosed)
+	}
+
+	webview, parentSubclass, err = initWebView(host, stopped, parent, hwnd, id, &attributes, env.Get(), controller.Get(), &platformAttributes, isChild)
+	if err != nil {
+		return fail(err)
+	}
+
+	var dragDropController *DragDropCell
+	if dropHandler != nil {
+		dragDropController = host.Handlers.AttachDragDrop(hwnd, controller.Get(), dropHandler)
+	}
+
+	w := InnerWebView{&innerWebView{
+		sys:                sys,
+		id:                 id,
+		parent:             parent,
+		container:          window,
+		isChild:            isChild,
+		controller:         controller,
+		webview:            webview,
+		env:                env,
+		dragDropController: dragDropController,
+	}}
+
+	err = ErrWebViewClosed
+	switch {
+	case stopped():
+	case isChild:
 		target := wry.DefaultRect()
 		if bounds != nil {
 			target = *bounds
 		}
-		if err := w.SetBounds(target); err != nil {
-			w.Close()
-			return nil, err
-		}
-	} else {
-		if err := w.ResizeToParent(); err != nil {
-			w.Close()
-			_ = sys.DestroyWindow(hwnd)
-			return nil, err
-		}
+		err = w.setBounds(target, stopped)
+	default:
+		err = w.resizeToParent(stopped)
 	}
-	if hooks.isClosed() || w.IsClosed() {
-		w.Close()
-		return nil, ErrWebViewClosed
+	if err == nil && stopped() {
+		err = ErrWebViewClosed
 	}
-
+	if err != nil {
+		_ = w.Close()
+		if stopped() {
+			window.destroy()
+		}
+		return InnerWebView{}, err
+	}
 	return w, nil
 }
 
-// createContainerHWND translates InnerWebView::create_container_hwnd (mod.rs:203-328).
-func createContainerHWND(sys Sys, parent HWND, attrs *wry.WebViewAttributes, isChild bool) (HWND, error) {
-	defaultWindowProc := func(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
-		if msg == WM_SETFOCUS {
-			// Fix dioxus issue #2900: forward focus to the first child window
-			// (the WebView2 document window).
-			if child, err := sys.GetWindow(hwnd, GW_CHILD); err == nil && child != 0 {
-				_, _ = sys.SetFocus(child)
-			}
+// defaultWindowProc is default_window_proc (208).
+var defaultWindowProc = &WndProc{Fn: func(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
+	switch msg {
+	case WM_SETFOCUS:
+		// Fix https://github.com/DioxusLabs/dioxus/issues/2900
+		// Get the first child window of the window
+		if child, err := sys.GetWindow(hwnd, GW_CHILD); err == nil {
+			// Set focus to the child window(WebView document)
+			_, _ = sys.SetFocus(child)
 		}
-		return sys.DefWindowProcW(hwnd, msg, wparam, lparam)
+	case WM_NCCREATE: // not upstream
+		containerCreated(sys, hwnd)
+	case WM_NCDESTROY: // not upstream
+		containerDestroyed(sys, hwnd)
 	}
+	return sys.DefWindowProcW(hwnd, msg, wparam, lparam)
+}}
 
+// createContainerHWND is create_container_hwnd (203).
+func createContainerHWND(sys Sys, parent HWND, attributes *wry.WebViewAttributes, isChild bool, isClosed func() bool) (*container, error) {
 	hinstance := sys.GetInstanceHandle()
 	class := WNDCLASSEXW{
-		CbSize:        uint32(0), // populated by real backend if needed
 		Style:         CS_HREDRAW | CS_VREDRAW,
 		LpfnWndProc:   defaultWindowProc,
-		WndProcID:     containerWndProcID,
 		HInstance:     hinstance,
 		LpszClassName: containerClassName,
 	}
 
-	// If registration fails, the class already exists in this module or was
-	// left behind by an unloaded DLL with a stale window procedure.
+	// This fails when the class is registered under this module already: by
+	// an earlier WebView, or by a module that was loaded at this address
+	// before and is gone, since a DLL's classes outlive its unload. The
+	// second names a procedure that is not ours, so replace it.
+	ownClass := true
 	if sys.RegisterClassExW(&class) == 0 {
 		registered, ok := sys.GetClassInfoExW(hinstance, containerClassName)
-		stale := ok && registered.WndProcID != containerWndProcID
-		if stale {
-			if err := sys.UnregisterClassW(containerClassName, hinstance); err == nil {
-				sys.RegisterClassExW(&class)
+		ownClass = ok && registered.LpfnWndProc == defaultWindowProc
+		if ok && !ownClass {
+			// A class that still has a window is in use cannot be unregistered,
+			// and the window is created on it as before.
+			if sys.UnregisterClassW(containerClassName, hinstance) == nil {
+				ownClass = sys.RegisterClassExW(&class) != 0
 			}
 		}
 	}
 
 	windowStyles := WS_CHILD | WS_CLIPCHILDREN
-	if attrs.Visible {
+	if attributes.Visible {
 		windowStyles |= WS_VISIBLE
 	}
 
-	winDPI := HWNDDPI(sys, parent)
-	scaleFactor := DPIToScaleFactor(winDPI)
+	scaleFactor := DPIToScaleFactor(HWNDDPI(sys, parent))
 
-	var x, y, width, height int32
-	if isChild {
-		if attrs.Bounds != nil {
-			pos, err := posToPhysicalF64CastI32(attrs.Bounds.Position, scaleFactor)
-			if err != nil {
-				return 0, err
-			}
-			sz, err := sizeToPhysicalU32CastI32(attrs.Bounds.Size, scaleFactor)
-			if err != nil {
-				return 0, err
-			}
-			x, y = pos.X, pos.Y
-			width, height = sz.Width, sz.Height
-		} else {
-			x, y = CW_USEDEFAULT, CW_USEDEFAULT
-			width, height = CW_USEDEFAULT, CW_USEDEFAULT
-		}
-	} else {
-		pb, err := parentBounds(sys, parent)
+	x, y, width, height := CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT
+	if !isChild {
+		size, err := parentBounds(sys, parent)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
-		x, y = 0, 0
-		width, height = pb.Width, pb.Height
+		x, y, width, height = 0, 0, size.Width, size.Height
+	} else if attributes.Bounds != nil {
+		position, err := posToPhysicalF64CastI32(attributes.Bounds.Position, scaleFactor)
+		if err != nil {
+			return nil, err
+		}
+		size, err := sizeToPhysicalU32CastI32(attributes.Bounds.Size, scaleFactor)
+		if err != nil {
+			return nil, err
+		}
+		x, y, width, height = position.X, position.Y, size.Width, size.Height
 	}
 
-	hwnd, err := sys.CreateWindowExW(
-		0,
-		containerClassName,
-		"",
-		windowStyles,
-		x, y, width, height,
-		parent,
-		0,
-		hinstance,
-		0,
-	)
+	hwnd, err := sys.CreateWindowExW(0, containerClassName, windowStyles, x, y, width, height, parent, hinstance)
 	if err != nil {
-		return 0, err
+		return nil, err
+	}
+	window := containerOf(sys, hwnd, ownClass)
+	if window.gone || isClosed != nil && isClosed() {
+		return window, nil // the caller looks too
 	}
 
-	if err := sys.SetWindowPos(
-		hwnd,
-		HWND_TOP,
-		0, 0, 0, 0,
-		SWP_ASYNCWINDOWPOS|SWP_NOACTIVATE|SWP_NOOWNERZORDER|SWP_NOSIZE,
-	); err != nil {
-		_ = sys.DestroyWindow(hwnd)
-		return 0, err
-	}
-
-	return hwnd, nil
+	err = sys.SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0,
+		SWP_ASYNCWINDOWPOS|SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOOWNERZORDER|SWP_NOSIZE)
+	return window, err
 }
 
 // buildAdditionalBrowserArgs produces the WebView2 additional browser args
@@ -553,344 +456,265 @@ func buildAdditionalBrowserArgs(attrs *wry.WebViewAttributes, plAttrs *wry.Platf
 	return b.String()
 }
 
-// createEnvironment translates InnerWebView::create_environment (mod.rs:332-412).
-func createEnvironment(
-	sys Sys,
-	attrs *wry.WebViewAttributes,
-	plAttrs wry.PlatformSpecificWebViewAttributes,
-	hooks *W4Hooks,
-) (Environment, error) {
+// createEnvironment is create_environment (332).
+func createEnvironment(sys Sys, attributes *wry.WebViewAttributes, platformAttributes *wry.PlatformSpecificWebViewAttributes, stopped func() bool) (Owned[Environment], error) {
 	var dataDirectory string
-	if attrs.Context != nil {
-		if dd := attrs.Context.DataDirectory(); dd != nil {
-			dataDirectory = *dd
+	if attributes.Context != nil {
+		if directory := attributes.Context.DataDirectory(); directory != nil {
+			dataDirectory = *directory
 		}
 	}
 
-	additionalBrowserArgs := buildAdditionalBrowserArgs(attrs, &plAttrs)
+	options := EnvironmentOptions{
+		AdditionalBrowserArguments:  buildAdditionalBrowserArgs(attributes, platformAttributes),
+		AreBrowserExtensionsEnabled: platformAttributes.BrowserExtensionsEnabled,
+		// Get user's system language
+		Language:       sys.LCIDToLocaleName(uint32(sys.GetUserDefaultUILanguage()), LOCALE_ALLOW_NEUTRAL_NAMES),
+		ScrollBarStyle: COREWEBVIEW2_SCROLLBAR_STYLE_DEFAULT,
+	}
+	if platformAttributes.ScrollBarStyle == wry.ScrollBarStyleFluentOverlay {
+		options.ScrollBarStyle = COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY
+	}
 
-	options, err := sys.NewEnvironmentOptions()
+	completed := &completion[Environment]{sys: sys}
+	defer completed.drop()
+	if err := sys.CreateCoreWebView2EnvironmentWithOptions(nil, dataDirectory, options, completed.invoke); err != nil {
+		return Owned[Environment]{}, err
+	}
+	if err := waitWithPump(sys, completed.ready, stopped); err != nil {
+		return Owned[Environment]{}, err
+	}
+	return completed.receive()
+}
+
+// createController is create_controller (416).
+func createController(sys Sys, hwnd HWND, env Environment, incognito bool, backgroundColor *wry.RGBA, profileName *string, stopped func() bool) (Owned[Controller], error) {
+	completed := &completion[Controller]{sys: sys}
+	defer completed.drop()
+	if err := requestController(hwnd, env, incognito, backgroundColor, profileName, completed.invoke, stopped); err != nil {
+		return Owned[Controller]{}, err
+	}
+	if err := waitWithPump(sys, completed.ready, stopped); err != nil {
+		return Owned[Controller]{}, err
+	}
+	return completed.receive()
+}
+
+// requestController is the unsafe block of create_controller (440). It is a function
+// of its own so that the options are dropped before the pump.
+func requestController(hwnd HWND, env Environment, incognito bool, backgroundColor *wry.RGBA, profileName *string, handler ControllerCompleted, stopped func() bool) error {
+	env10, ok := env.AsEnvironment10()
+	if !ok {
+		return env.CreateCoreWebView2Controller(hwnd, handler)
+	}
+	defer env10.Release()
+
+	options, err := env10.CreateCoreWebView2ControllerOptions()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer options.Release()
 
-	if err := options.SetAdditionalBrowserArguments(additionalBrowserArgs); err != nil {
-		return nil, err
-	}
-	if err := options.SetAreBrowserExtensionsEnabled(plAttrs.BrowserExtensionsEnabled); err != nil {
-		return nil, err
-	}
-
-	lcid := sys.GetUserDefaultUILanguage()
-	lang := sys.LCIDToLocaleName(uint32(lcid), LOCALE_ALLOW_NEUTRAL_NAMES)
-	if err := options.SetLanguage(lang); err != nil {
-		return nil, err
-	}
-
-	scrollBarStyle := COREWEBVIEW2_SCROLLBAR_STYLE_DEFAULT
-	if plAttrs.ScrollBarStyle == wry.ScrollBarStyleFluentOverlay {
-		scrollBarStyle = COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY
-	}
-	if err := options.SetScrollBarStyle(scrollBarStyle); err != nil {
-		return nil, err
-	}
-
-	var (
-		done   bool
-		resEnv Environment
-		resErr error
-	)
-	if err := sys.CreateCoreWebView2EnvironmentWithOptions("", dataDirectory, options, func(hr HRESULT, env Environment) {
-		done = true
-		if hr != S_OK {
-			if env != nil {
-				env.Release()
+	if backgroundColor != nil {
+		if options3, ok := options.AsControllerOptions3(); ok {
+			color := Color{R: backgroundColor.R, G: backgroundColor.G, B: backgroundColor.B, A: backgroundColor.A}
+			if color.A != 0 {
+				color.A = 255
 			}
-			resErr = &COMError{Op: "CreateCoreWebView2EnvironmentWithOptions", Code: hr}
-			return
-		}
-		if env == nil {
-			resErr = ErrNilEnvironment
-			return
-		}
-		resEnv = env
-	}); err != nil {
-		return nil, err
-	}
-
-	if err := sys.WaitWithPump(func() bool { return done }); err != nil {
-		if resEnv != nil {
-			resEnv.Release()
-		}
-		return nil, err
-	}
-	if resErr != nil {
-		return nil, resErr
-	}
-	if hooks.isClosed() {
-		if resEnv != nil {
-			resEnv.Release()
-		}
-		return nil, ErrWebViewClosed
-	}
-	return resEnv, nil
-}
-
-// createController translates InnerWebView::create_controller (mod.rs:416-471).
-func createController(
-	sys Sys,
-	hwnd HWND,
-	env Environment,
-	incognito bool,
-	backgroundColor *wry.RGBA,
-	profileName *string,
-	hooks *W4Hooks,
-) (Controller, error) {
-	var (
-		done    bool
-		resCtrl Controller
-		resErr  error
-	)
-	completed := func(hr HRESULT, controller Controller) {
-		done = true
-		if hr != S_OK {
-			if controller != nil {
-				_ = controller.Close()
-				controller.Release()
-			}
-			resErr = &COMError{Op: "CreateCoreWebView2Controller", Code: hr}
-			return
-		}
-		if controller == nil {
-			resErr = ErrNilController
-			return
-		}
-		resCtrl = controller
-	}
-
-	if env10, ok := env.AsEnvironment10(); ok {
-		func() {
-			defer env10.Release()
-			opts, err := env10.CreateCoreWebView2ControllerOptions()
+			err := options3.SetDefaultBackgroundColor(color)
+			options3.Release()
 			if err != nil {
-				resErr = err
-				done = true
-				return
+				return err
 			}
-			defer opts.Release()
-
-			if backgroundColor != nil {
-				if opts3, ok := opts.AsControllerOptions3(); ok {
-					a := backgroundColor.A
-					if a != 0 {
-						a = 255
-					}
-					err := opts3.SetDefaultBackgroundColor(Color{
-						R: backgroundColor.R,
-						G: backgroundColor.G,
-						B: backgroundColor.B,
-						A: a,
-					})
-					opts3.Release()
-					if err != nil {
-						resErr = err
-						done = true
-						return
-					}
-				}
-			}
-
-			if err := opts.SetIsInPrivateModeEnabled(incognito); err != nil {
-				resErr = err
-				done = true
-				return
-			}
-
-			if profileName != nil {
-				if err := opts.SetProfileName(*profileName); err != nil {
-					resErr = err
-					done = true
-					return
-				}
-			}
-
-			if err := env10.CreateCoreWebView2ControllerWithOptions(hwnd, opts, completed); err != nil {
-				resErr = err
-				done = true
-			}
-		}()
-		if resErr != nil && done {
-			return nil, resErr
-		}
-	} else {
-		if err := env.CreateCoreWebView2Controller(hwnd, completed); err != nil {
-			return nil, err
 		}
 	}
 
-	if err := sys.WaitWithPump(func() bool { return done }); err != nil {
-		if resCtrl != nil {
-			_ = resCtrl.Close()
-			resCtrl.Release()
+	if err := options.SetIsInPrivateModeEnabled(incognito); err != nil {
+		return err
+	}
+	if profileName != nil {
+		if err := options.SetProfileName(*profileName); err != nil {
+			return err
 		}
-		return nil, err
 	}
-	if resErr != nil {
-		return nil, resErr
+	if stopped() {
+		return ErrWebViewClosed
 	}
-	if hooks.isClosed() {
-		if resCtrl != nil {
-			_ = resCtrl.Close()
-			resCtrl.Release()
-		}
-		return nil, ErrWebViewClosed
-	}
-	return resCtrl, nil
+	return env10.CreateCoreWebView2ControllerWithOptions(hwnd, options, handler)
 }
 
-// initWebView translates InnerWebView::init_webview (mod.rs:475-671).
-// Returns (webview, subclassAttached, err) so the caller can detach the parent
-// subclass if a later step fails or observes a reentrant close.
+// initWebView is init_webview (475). It also returns the reference data of the parent
+// subclass if it has attached one, on failure too.
 func initWebView(
-	sys Sys,
-	parent HWND,
-	hwnd HWND,
+	host Host,
+	stopped func() bool,
+	parent, hwnd HWND,
 	webviewID string,
-	attrs wry.WebViewAttributes,
+	attributes *wry.WebViewAttributes,
 	env Environment,
 	controller Controller,
-	plAttrs wry.PlatformSpecificWebViewAttributes,
+	platformAttributes *wry.PlatformSpecificWebViewAttributes,
 	isChild bool,
-	hooks *W4Hooks,
-) (WebView2, bool, error) {
-	webview, err := controller.CoreWebView2()
+) (result Owned[WebView2], parentSubclass uintptr, err error) {
+	sys, handlers := host.Sys, host.Handlers
+
+	object, err := controller.CoreWebView2()
 	if err != nil {
-		return nil, false, err
+		return result, 0, err
 	}
-	cleanup := true
+	owned := Own(object)
 	defer func() {
-		if cleanup {
-			webview.Release()
+		if err != nil {
+			owned.Release()
 		}
 	}()
+	webview := owned.Get()
 
-	// Theme (ignore E_NOINTERFACE per mod.rs:489-499).
-	if plAttrs.Theme != nil {
-		if err := SetTheme(webview, *plAttrs.Theme); err != nil && !IsNoInterface(err) {
-			return nil, false, err
+	// Each step may have closed the window. Then the next one must not run.
+	step := func(err error) error {
+		if err == nil && stopped() {
+			return ErrWebViewClosed
+		}
+		return err
+	}
+	if err = step(nil); err != nil {
+		return result, 0, err
+	}
+
+	// Theme
+	if platformAttributes.Theme != nil {
+		err = setTheme(webview, *platformAttributes.Theme)
+		// Ignore cast error
+		if isNoInterface(err) {
+			err = nil
+		}
+		// Return error if other things went wrong
+		if err = step(err); err != nil {
+			return result, 0, err
 		}
 	}
 
 	// Background color
-	if attrs.BackgroundColor != nil && !attrs.Transparent {
-		if err := SetBackgroundColor(sys, controller, *attrs.BackgroundColor); err != nil {
-			return nil, false, err
+	if attributes.BackgroundColor != nil && !attributes.Transparent {
+		if err = step(setBackgroundColor(sys, controller, *attributes.BackgroundColor)); err != nil {
+			return result, 0, err
 		}
 	}
 
 	// Transparent
-	if attrs.Transparent && !isWindows7(sys) {
-		if err := SetBackgroundColor(sys, controller, wry.RGBA{R: 0, G: 0, B: 0, A: 0}); err != nil {
-			return nil, false, err
+	if attributes.Transparent && !isWindows7(sys) {
+		if err = step(setBackgroundColor(sys, controller, wry.RGBA{})); err != nil {
+			return result, 0, err
 		}
 	}
 
-	// WebView settings
-	if err := setWebViewSettings(webview, &attrs, &plAttrs); err != nil {
-		return nil, false, err
+	// Webview Settings
+	if err = step(setWebViewSettings(webview, attributes, platformAttributes)); err != nil {
+		return result, 0, err
 	}
 
-	// W4 plug-in: handlers, IPC, custom protocols, clipboard, permissions
-	if hooks != nil && hooks.AttachHandlers != nil {
-		if err := hooks.AttachHandlers(hwnd, webview, env, &attrs, &plAttrs, webviewID); err != nil {
-			return nil, false, err
-		}
-		if hooks.isClosed() {
-			return nil, false, ErrWebViewClosed
+	// Webview handlers
+	if err = step(handlers.AttachHandlers(hwnd, webview, attributes, env)); err != nil {
+		return result, 0, err
+	}
+
+	// IPC handler
+	if handler := attributes.IPCHandler; handler != nil {
+		attributes.IPCHandler = nil
+		if err = step(handlers.AttachIPCHandler(webview, handler)); err != nil {
+			return result, 0, err
 		}
 	}
 
+	// Custom protocols handler
 	httpOrHTTPS := "http"
-	if plAttrs.UseHTTPS {
+	if platformAttributes.UseHTTPS {
 		httpOrHTTPS = "https"
 	}
-
-	// W4 plug-in: initialization scripts
-	if hooks != nil && hooks.AddInitScript != nil {
-		for _, s := range attrs.InitializationScripts {
-			if err := hooks.AddInitScript(webview, s.Script); err != nil {
-				return nil, false, err
-			}
-			if hooks.isClosed() {
-				return nil, false, ErrWebViewClosed
-			}
+	// The names are needed below, and the handler takes the map.
+	customProtocols := make(map[string]struct{}, len(attributes.CustomProtocols))
+	for name := range attributes.CustomProtocols {
+		customProtocols[name] = struct{}{}
+	}
+	if len(attributes.CustomProtocols) != 0 {
+		if err = step(handlers.AttachCustomProtocolHandler(webview, env, hwnd, webviewID, httpOrHTTPS, attributes)); err != nil {
+			return result, 0, err
 		}
 	}
 
-	// Initial navigation
-	if attrs.URL != nil {
-		targetURL := *attrs.URL
-		if protocol, _, ok := strings.Cut(targetURL, "://"); ok {
-			if _, registered := attrs.CustomProtocols[protocol]; registered {
-				targetURL = wry.ApplyURIWorkAround(targetURL, httpOrHTTPS, protocol)
+	// Initialize main and subframe scripts
+	for _, script := range attributes.InitializationScripts {
+		if err = step(handlers.AddScriptToExecuteOnDocumentCreated(webview, script.Script)); err != nil {
+			return result, 0, err
+		}
+	}
+
+	// Enable clipboard
+	if attributes.Clipboard {
+		if err = step(handlers.AttachClipboardPermission(webview)); err != nil {
+			return result, 0, err
+		}
+	}
+
+	// Permission handler
+	if handler := attributes.PermissionHandler; handler != nil {
+		attributes.PermissionHandler = nil
+		if err = step(handlers.AttachPermissionHandler(webview, handler)); err != nil {
+			return result, 0, err
+		}
+	}
+
+	// Navigation
+	if attributes.URL != nil {
+		url := *attributes.URL
+		if protocol, _, ok := strings.Cut(url, "://"); ok {
+			if _, ok := customProtocols[protocol]; ok {
+				// WebView2 supports non-standard protocols only on Windows 10+, so we have to use this workaround
+				// See https://github.com/MicrosoftEdge/WebView2Feedback/issues/73
+				url = wry.ApplyURIWorkAround(url, httpOrHTTPS, protocol)
 			}
 		}
-		if attrs.Headers != nil && hooks != nil && hooks.LoadURLWithHeaders != nil {
-			if err := hooks.LoadURLWithHeaders(webview, env, targetURL, attrs.Headers); err != nil {
-				return nil, false, err
-			}
-		} else if attrs.Headers == nil {
-			if err := webview.Navigate(targetURL); err != nil {
-				return nil, false, err
-			}
+
+		if attributes.Headers != nil {
+			err = handlers.LoadURLWithHeaders(webview, env, url, attributes.Headers)
+		} else {
+			err = webview.Navigate(url)
 		}
-		if hooks.isClosed() {
-			return nil, false, ErrWebViewClosed
-		}
-	} else if attrs.HTML != nil {
-		if err := webview.NavigateToString(*attrs.HTML); err != nil {
-			return nil, false, err
-		}
-		if hooks.isClosed() {
-			return nil, false, ErrWebViewClosed
-		}
+	} else if attributes.HTML != nil {
+		err = webview.NavigateToString(*attributes.HTML)
+	}
+	if err = step(err); err != nil {
+		return result, 0, err
 	}
 
 	// Subclass parent for resizing and focus
-	subclassAttached := false
 	if !isChild {
-		attachParentSubclass(sys, parent, controller)
-		subclassAttached = true
+		parentSubclass = attachParentSubclass(sys, parent, controller)
+		if err = step(nil); err != nil {
+			return result, parentSubclass, err
+		}
 	}
 
-	if err := controller.SetIsVisible(attrs.Visible); err != nil {
-		return nil, subclassAttached, err
-	}
-	if hooks.isClosed() {
-		return nil, subclassAttached, ErrWebViewClosed
+	if err = step(controller.SetIsVisible(attributes.Visible)); err != nil {
+		return result, parentSubclass, err
 	}
 
-	if attrs.Focused {
-		// Ignore this error since it fails when the window is minimized.
+	if attributes.Focused {
+		// Ignore this error since it fails when the window is minimized
 		_ = controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
-		if hooks.isClosed() {
-			return nil, subclassAttached, ErrWebViewClosed
+		if err = step(nil); err != nil {
+			return result, parentSubclass, err
 		}
 	}
 
-	// W4 plug-in: extension loading
-	if plAttrs.BrowserExtensionsEnabled && plAttrs.ExtensionPath != nil && hooks != nil && hooks.LoadExtensions != nil {
-		if err := hooks.LoadExtensions(webview, *plAttrs.ExtensionPath); err != nil {
-			return nil, subclassAttached, err
-		}
-		if hooks.isClosed() {
-			return nil, subclassAttached, ErrWebViewClosed
+	// Extension loading
+	if platformAttributes.BrowserExtensionsEnabled && platformAttributes.ExtensionPath != nil {
+		if err = step(handlers.LoadExtensions(webview, *platformAttributes.ExtensionPath)); err != nil {
+			return result, parentSubclass, err
 		}
 	}
 
-	cleanup = false
-	return webview, subclassAttached, nil
+	return owned, parentSubclass, nil
 }
 
 // setWebViewSettings translates InnerWebView::set_webview_settings (mod.rs:675-717).
@@ -988,465 +812,369 @@ func parentBounds(sys Sys, hwnd HWND) (dpi.PhysicalSizeI32, error) {
 	}, nil
 }
 
-// parentSubclassProc translates InnerWebView::parent_subclass_proc (mod.rs:1373-1434).
-func parentSubclassProc(hwnd HWND, msg uint32, wparam, lparam, _ uintptr, dwRefData uintptr) uintptr {
-	entry, ok := peekParentSubclass(dwRefData)
-	if !ok {
-		return 0
-	}
-	sys := entry.sys
+// parentSubclassProc is parent_subclass_proc (1373).
+var parentSubclassProc = &SubclassProc{}
 
+func init() { parentSubclassProc.Fn = parentSubclass }
+
+// Not upstream: the messages use a reference of their own, as a call can close the web
+// view and drop the box, and stop when that has happened. Data without a box, left by a
+// RemoveWindowSubclass that failed, forwards the message.
+func parentSubclass(sys Sys, hwnd HWND, msg uint32, wparam, lparam, _, dwRefData uintptr) uintptr {
 	switch msg {
-	case WM_SIZE:
-		if wparam != SIZE_MINIMIZED {
-			pb, err := parentBounds(sys, hwnd)
-			if err != nil {
-				return sys.DefSubclassProc(hwnd, msg, wparam, lparam)
+	case WM_SIZE, WM_SETFOCUS, WM_MOVE, WM_MOVING:
+		if entry := lookupSubclassEntry(dwRefData); entry != nil {
+			controller := entry.controller.Clone()
+			switch msg {
+			case WM_SIZE:
+				if wparam != SIZE_MINIMIZED {
+					entry.sizes++
+					size := entry.sizes
+					overtaken := func() bool {
+						return entry.sizes != size || lookupSubclassEntry(dwRefData) != entry
+					}
+					resizeWithParent(sys, hwnd, controller.Get(), overtaken)
+				}
+			case WM_SETFOCUS:
+				_ = controller.Get().MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+			default:
+				_ = controller.Get().NotifyParentWindowPositionChanged()
 			}
-			_ = entry.controller.SetBounds(RECT{
-				Left:   0,
-				Top:    0,
-				Right:  pb.Width,
-				Bottom: pb.Height,
-			})
-			if childHWND, err := entry.controller.ParentWindow(); err == nil {
-				_ = sys.SetWindowPos(
-					childHWND,
-					0,
-					0, 0, pb.Width, pb.Height,
-					SWP_ASYNCWINDOWPOS|SWP_NOACTIVATE|SWP_NOZORDER,
-				)
-			}
+			controller.Release()
 		}
 
-	case WM_SETFOCUS:
-		_ = entry.controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
-
-	case WM_MOVE, WM_MOVING:
-		_ = entry.controller.NotifyParentWindowPositionChanged()
-
-	case WM_DESTROY, ParentDestroyMessage:
-		if removed, found := takeParentSubclass(dwRefData); found {
-			sys.RemoveWindowSubclass(hwnd, removed.proc, uintptr(ParentSubclassID))
-			removed.controller.Release()
-		}
+	case WM_DESTROY, parentDestroyMessage:
+		sys.RemoveWindowSubclass(hwnd, parentSubclassProc, parentSubclassID)
+		dropSubclassEntry(dwRefData)
 	}
 
 	return sys.DefSubclassProc(hwnd, msg, wparam, lparam)
 }
 
-// attachParentSubclass translates InnerWebView::attach_parent_subclass (mod.rs:1438-1448).
-func attachParentSubclass(sys Sys, parent HWND, controller Controller) {
-	entry := &parentSubclassEntry{
-		sys:        sys,
-		controller: controller.Clone(),
-		proc:       parentSubclassProc,
+// resizeWithParent is the WM_SIZE arm of parent_subclass_proc (1383).
+func resizeWithParent(sys Sys, parent HWND, controller Controller, overtaken func() bool) {
+	size, err := parentBounds(sys, parent)
+	if err != nil || overtaken() {
+		return
 	}
-	id := storeParentSubclass(entry)
-	if !sys.SetWindowSubclass(parent, entry.proc, uintptr(ParentSubclassID), id) {
-		if removed, ok := takeParentSubclass(id); ok {
-			removed.controller.Release()
-		}
+	_ = controller.SetBounds(RECT{Right: size.Width, Bottom: size.Height})
+	if overtaken() {
+		return
+	}
+	if hwnd, err := controller.ParentWindow(); err == nil && !overtaken() {
+		_ = sys.SetWindowPos(hwnd, 0, 0, 0, size.Width, size.Height,
+			SWP_ASYNCWINDOWPOS|SWP_NOACTIVATE|SWP_NOZORDER)
 	}
 }
 
-// detachParentSubclass translates InnerWebView::dettach_parent_subclass (mod.rs:1450-1458).
+// attachParentSubclass is attach_parent_subclass (1438). It returns the reference data, 0
+// if the call failed. The box, which upstream leaks then, is dropped.
+//
+// Upstream quirk: a window has one slot. A second web view that fills the same parent
+// takes it, and the first does not follow the size of the parent anymore.
+func attachParentSubclass(sys Sys, parent HWND, controller Controller) uintptr {
+	data := newSubclassEntry(sys, parent, controller)
+	if !sys.SetWindowSubclass(parent, parentSubclassProc, parentSubclassID, data) {
+		dropSubclassEntry(data)
+		return 0
+	}
+	installSubclassEntry(data)
+	return data
+}
+
+// detachParentSubclass is dettach_parent_subclass (1450).
+//
+// Upstream quirk: this empties the slot of the parent, whoever has it. If two web views
+// fill the same parent and the first is dropped, the second loses its slot.
 func detachParentSubclass(sys Sys, parent HWND) {
-	sys.SendMessageW(parent, ParentDestroyMessage, 0, 0)
-	sys.RemoveWindowSubclass(parent, parentSubclassProc, uintptr(ParentSubclassID))
+	sys.SendMessageW(parent, parentDestroyMessage, 0, 0)
+	sys.RemoveWindowSubclass(parent, parentSubclassProc, parentSubclassID)
+	// Not upstream: the message may not have arrived.
+	dropSubclassEntry(subclassSlot(sys, parent))
 }
 
-// ID translates InnerWebView::id (mod.rs:1572-1574).
-func (w *InnerWebView) ID() string {
-	return w.id
-}
+// ID is InnerWebView::id (1572).
+func (w InnerWebView) ID() wry.WebViewID { return w.id }
 
-// HWND translates InnerWebView::hwnd (mod.rs:1577-1579).
-func (w *InnerWebView) HWND() HWND {
-	w.mu.Lock()
-	hwnd := w.hwnd
-	w.mu.Unlock()
-	return hwnd
-}
+// HWND is InnerWebView::hwnd (1577).
+func (w InnerWebView) HWND() HWND { return w.container.hwnd }
 
-// Controller returns an AddRef'd clone of the underlying Controller, or nil if closed.
-func (w *InnerWebView) Controller() Controller {
-	w.mu.Lock()
-	c := w.controller
-	var out Controller
-	if !w.closed && c != nil {
-		out = c.Clone()
-	}
-	w.mu.Unlock()
-	return out
-}
+// Controller returns a new reference to the field controller, empty after Close.
+func (w InnerWebView) Controller() Owned[Controller] { return w.controller.Clone() }
 
-// WebView returns an AddRef'd clone of the underlying WebView2, or nil if closed.
-func (w *InnerWebView) WebView() WebView2 {
-	w.mu.Lock()
-	wv := w.webview
-	var out WebView2
-	if !w.closed && wv != nil {
-		out = wv.Clone()
-	}
-	w.mu.Unlock()
-	return out
-}
+// WebView returns a new reference to the field webview, empty after Close.
+func (w InnerWebView) WebView() Owned[WebView2] { return w.webview.Clone() }
 
-// Environment returns an AddRef'd clone of the underlying Environment, or nil if closed.
-func (w *InnerWebView) Environment() Environment {
-	w.mu.Lock()
-	env := w.env
-	var out Environment
-	if !w.closed && env != nil {
-		out = env.Clone()
-	}
-	w.mu.Unlock()
-	return out
-}
+// Environment returns a new reference to the field env, empty after Close.
+func (w InnerWebView) Environment() Owned[Environment] { return w.env.Clone() }
 
-// Bounds translates InnerWebView::bounds (mod.rs:1640-1660).
-func (w *InnerWebView) Bounds() (wry.Rect, error) {
-	w.mu.Lock()
-	if w.closed || w.controller == nil {
-		w.mu.Unlock()
+// Bounds is InnerWebView::bounds (1640).
+func (w InnerWebView) Bounds() (wry.Rect, error) {
+	if w.IsClosed() {
 		return wry.Rect{}, ErrWebViewClosed
 	}
-	sys := w.sys
-	isChild := w.isChild
-	hwnd := w.hwnd
-	parent := w.parent
-	controller := w.controller.Clone()
-	w.mu.Unlock()
-	defer controller.Release()
-
 	bounds := wry.DefaultRect()
 	var rect RECT
 	var err error
-	if isChild {
-		rect, err = sys.GetClientRect(hwnd)
-		if err != nil {
-			return wry.Rect{}, err
+	if w.isChild {
+		if rect, err = w.sys.GetClientRect(w.container.hwnd); err != nil {
+			return wry.Rect{}, intoError(err)
 		}
-		pts := []POINT{{X: rect.Left, Y: rect.Top}}
-		sys.MapWindowPoints(hwnd, parent, pts)
-		bounds.Position = tao.PhysicalPosition{X: pts[0].X, Y: pts[0].Y}
+		point := []POINT{{X: rect.Left, Y: rect.Top}}
+		w.sys.MapWindowPoints(w.container.hwnd, w.parent, point)
+		bounds.Position = tao.PhysicalPosition{X: point[0].X, Y: point[0].Y}
 	} else {
-		rect, err = controller.Bounds()
-		if err != nil {
-			return wry.Rect{}, err
+		controller := w.controller.Clone()
+		defer controller.Release()
+		if rect, err = controller.Get().Bounds(); err != nil {
+			return wry.Rect{}, intoError(err)
 		}
 	}
-
-	sz := dpi.PhysicalSizeI32{Width: rect.Right - rect.Left, Height: rect.Bottom - rect.Top}.CastU32()
-	bounds.Size = wry.PhysicalSize{Width: sz.Width, Height: sz.Height}
+	size := dpi.PhysicalSizeI32{Width: rect.Right - rect.Left, Height: rect.Bottom - rect.Top}.CastU32()
+	bounds.Size = wry.PhysicalSize{Width: size.Width, Height: size.Height}
 	return bounds, nil
 }
 
-// SetBoundsInner translates InnerWebView::set_bounds_inner (mod.rs:1662-1687).
-func (w *InnerWebView) SetBoundsInner(size dpi.PhysicalSizeI32, position dpi.PhysicalPosition) error {
-	w.mu.Lock()
-	if w.closed || w.controller == nil {
-		w.mu.Unlock()
-		return ErrWebViewClosed
-	}
-	sys := w.sys
-	hwnd := w.hwnd
-	controller := w.controller.Clone()
-	w.mu.Unlock()
-	defer controller.Release()
-
-	if err := controller.SetBounds(RECT{
-		Top:    0,
-		Left:   0,
-		Right:  size.Width,
-		Bottom: size.Height,
-	}); err != nil {
-		return err
-	}
-	if w.IsClosed() {
-		return ErrWebViewClosed
-	}
-
-	return sys.SetWindowPos(
-		hwnd,
-		0,
-		position.X, position.Y, size.Width, size.Height,
-		SWP_ASYNCWINDOWPOS|SWP_NOACTIVATE|SWP_NOZORDER,
-	)
+// SetBoundsInner is InnerWebView::set_bounds_inner (1662).
+func (w InnerWebView) SetBoundsInner(size dpi.PhysicalSizeI32, position dpi.PhysicalPosition) error {
+	return w.setBoundsInner(size, position, w.IsClosed)
 }
 
-// SetBounds translates InnerWebView::set_bounds (mod.rs:1689-1695).
-func (w *InnerWebView) SetBounds(bounds wry.Rect) error {
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
+func (w InnerWebView) setBoundsInner(size dpi.PhysicalSizeI32, position dpi.PhysicalPosition, stopped func() bool) error {
+	if stopped() {
 		return ErrWebViewClosed
 	}
-	sys := w.sys
-	hwnd := w.hwnd
-	w.mu.Unlock()
+	w.boundsChanges++
+	change := w.boundsChanges
+	controller := w.controller.Clone()
+	defer controller.Release()
 
-	winDPI := HWNDDPI(sys, hwnd)
-	scaleFactor := DPIToScaleFactor(winDPI)
+	if err := controller.Get().SetBounds(RECT{Right: size.Width, Bottom: size.Height}); err != nil {
+		return intoError(err)
+	}
+	if stopped() {
+		return ErrWebViewClosed
+	}
+	if w.boundsChanges != change {
+		return nil
+	}
+	return intoError(w.sys.SetWindowPos(w.container.hwnd, 0, position.X, position.Y, size.Width, size.Height,
+		SWP_ASYNCWINDOWPOS|SWP_NOACTIVATE|SWP_NOZORDER))
+}
+
+// SetBounds is InnerWebView::set_bounds (1689).
+func (w InnerWebView) SetBounds(bounds wry.Rect) error { return w.setBounds(bounds, w.IsClosed) }
+
+func (w InnerWebView) setBounds(bounds wry.Rect, stopped func() bool) error {
+	if stopped() {
+		return ErrWebViewClosed
+	}
+	scaleFactor := DPIToScaleFactor(HWNDDPI(w.sys, w.container.hwnd))
 	size, err := sizeToPhysicalI32(bounds.Size, scaleFactor)
 	if err != nil {
 		return err
 	}
-	pos, err := posToPhysicalI32(bounds.Position, scaleFactor)
+	position, err := posToPhysicalI32(bounds.Position, scaleFactor)
 	if err != nil {
 		return err
 	}
-	return w.SetBoundsInner(size, pos)
+	return w.setBoundsInner(size, position, stopped)
 }
 
-// ResizeToParent translates InnerWebView::resize_to_parent (mod.rs:1698-1701).
-func (w *InnerWebView) ResizeToParent() error {
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
-		return ErrWebViewClosed
-	}
-	sys := w.sys
-	parent := w.parent
-	w.mu.Unlock()
-
-	pb, err := parentBounds(sys, parent)
+// resizeToParent is InnerWebView::resize_to_parent (1698).
+func (w InnerWebView) resizeToParent(stopped func() bool) error {
+	size, err := parentBounds(w.sys, w.parent)
 	if err != nil {
-		return err
+		return intoError(err)
 	}
-	return w.SetBoundsInner(pb, dpi.PhysicalPosition{X: 0, Y: 0})
+	return w.setBoundsInner(size, dpi.PhysicalPosition{}, stopped)
 }
 
-// SetVisible translates InnerWebView::set_visible (mod.rs:1703-1717).
-func (w *InnerWebView) SetVisible(visible bool) error {
-	w.mu.Lock()
-	if w.closed || w.controller == nil {
-		w.mu.Unlock()
-		return ErrWebViewClosed
-	}
-	sys := w.sys
-	hwnd := w.hwnd
-	controller := w.controller.Clone()
-	w.mu.Unlock()
-	defer controller.Release()
-
-	cmd := SW_HIDE
-	if visible {
-		cmd = SW_SHOW
-	}
-	_ = sys.ShowWindow(hwnd, cmd)
+// SetVisible is InnerWebView::set_visible (1703).
+func (w InnerWebView) SetVisible(visible bool) error {
 	if w.IsClosed() {
 		return ErrWebViewClosed
 	}
-	return controller.SetIsVisible(visible)
+	w.visibleChanges++
+	change := w.visibleChanges
+	controller := w.controller.Clone()
+	defer controller.Release()
+
+	command := SW_HIDE
+	if visible {
+		command = SW_SHOW
+	}
+	_ = w.sys.ShowWindow(w.container.hwnd, command)
+	if w.IsClosed() {
+		return ErrWebViewClosed
+	}
+	if w.visibleChanges != change {
+		return nil
+	}
+	return intoError(controller.Get().SetIsVisible(visible))
 }
 
-// Focus translates InnerWebView::focus (mod.rs:1719-1726).
-func (w *InnerWebView) Focus() error {
-	w.mu.Lock()
-	if w.closed || w.controller == nil {
-		w.mu.Unlock()
+// Focus is InnerWebView::focus (1719).
+func (w InnerWebView) Focus() error {
+	if w.IsClosed() {
 		return ErrWebViewClosed
 	}
 	controller := w.controller.Clone()
-	w.mu.Unlock()
 	defer controller.Release()
-
-	return controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+	return intoError(controller.Get().MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC))
 }
 
-// FocusParent translates InnerWebView::focus_parent (mod.rs:1728-1737).
-func (w *InnerWebView) FocusParent() error {
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
+// FocusParent is InnerWebView::focus_parent (1728).
+func (w InnerWebView) FocusParent() error {
+	if w.IsClosed() {
 		return ErrWebViewClosed
 	}
-	sys := w.sys
-	parent := w.parent
-	w.mu.Unlock()
-
-	if parent != 0 {
-		_, err := sys.SetFocus(parent)
-		return err
+	if w.parent != 0 {
+		_, err := w.sys.SetFocus(w.parent)
+		return intoError(err)
 	}
 	return nil
 }
 
-// Reparent translates InnerWebView::reparent (mod.rs:1915-1930).
-func (w *InnerWebView) Reparent(parent HWND) error {
-	w.mu.Lock()
-	if w.closed || w.controller == nil {
-		w.mu.Unlock()
+// Reparent is InnerWebView::reparent (1915).
+func (w InnerWebView) Reparent(parent HWND) error {
+	if w.IsClosed() {
 		return ErrWebViewClosed
 	}
-	sys := w.sys
-	hwnd := w.hwnd
-	isChild := w.isChild
-	previousParent := w.parent
+	w.parentChanges++
+	change := w.parentChanges
 	controller := w.controller.Clone()
-	w.mu.Unlock()
 	defer controller.Release()
 
-	if _, err := sys.SetParent(hwnd, parent); err != nil {
-		return err
+	if _, err := w.sys.SetParent(w.container.hwnd, parent); err != nil {
+		return intoError(err)
 	}
-
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
+	if w.IsClosed() {
 		return ErrWebViewClosed
 	}
+	if w.parentChanges != change {
+		return nil
+	}
+	previousParent := w.parent
 	w.parent = parent
-	w.mu.Unlock()
 
-	if !isChild {
-		detachParentSubclass(sys, previousParent)
+	if !w.isChild {
+		detachParentSubclass(w.sys, previousParent)
 		if w.IsClosed() {
 			return ErrWebViewClosed
 		}
-		attachParentSubclass(sys, parent, controller)
-		return w.ResizeToParent()
+		if w.parentChanges != change {
+			return nil
+		}
+		attachParentSubclass(w.sys, parent, controller.Get())
+		return w.resizeToParent(w.IsClosed)
 	}
 	return nil
 }
 
-// SetTheme translates InnerWebView::set_theme (mod.rs:1953-1955).
-func (w *InnerWebView) SetTheme(theme wry.Theme) error {
-	w.mu.Lock()
-	if w.closed || w.webview == nil {
-		w.mu.Unlock()
+// SetTheme is InnerWebView::set_theme (1953).
+func (w InnerWebView) SetTheme(theme wry.Theme) error {
+	if w.IsClosed() {
 		return ErrWebViewClosed
 	}
 	webview := w.webview.Clone()
-	w.mu.Unlock()
 	defer webview.Release()
-
-	return SetTheme(webview, theme)
+	return intoError(setTheme(webview.Get(), theme))
 }
 
-// SetBackgroundColor translates InnerWebView::set_background_color (mod.rs:1957-1959).
-func (w *InnerWebView) SetBackgroundColor(backgroundColor wry.RGBA) error {
-	w.mu.Lock()
-	if w.closed || w.controller == nil {
-		w.mu.Unlock()
+// SetBackgroundColor is InnerWebView::set_background_color (1957).
+func (w InnerWebView) SetBackgroundColor(backgroundColor wry.RGBA) error {
+	if w.IsClosed() {
 		return ErrWebViewClosed
 	}
-	sys := w.sys
 	controller := w.controller.Clone()
-	w.mu.Unlock()
 	defer controller.Release()
-
-	return SetBackgroundColor(sys, controller, backgroundColor)
+	return intoError(setBackgroundColor(w.sys, controller.Get(), backgroundColor))
 }
 
-// SetMemoryUsageLevel translates InnerWebView::set_memory_usage_level (mod.rs:1961-1970).
-func (w *InnerWebView) SetMemoryUsageLevel(level wry.MemoryUsageLevel) error {
-	w.mu.Lock()
-	if w.closed || w.webview == nil {
-		w.mu.Unlock()
+// SetMemoryUsageLevel is InnerWebView::set_memory_usage_level (1961).
+func (w InnerWebView) SetMemoryUsageLevel(level wry.MemoryUsageLevel) error {
+	if w.IsClosed() {
 		return ErrWebViewClosed
 	}
-	webview := w.webview.Clone()
-	w.mu.Unlock()
-	defer webview.Release()
-
-	wv19, err := webview.AsWebView19()
+	base := w.webview.Clone()
+	defer base.Release()
+	webview, err := base.Get().AsWebView19()
 	if err != nil {
-		return err
+		return intoError(err)
 	}
-	defer wv19.Release()
-
-	nativeLevel := COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+	defer webview.Release()
+	// https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2memoryusagetargetlevel
+	target := COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
 	if level == wry.MemoryUsageLevelLow {
-		nativeLevel = COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+		target = COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
 	}
-	return wv19.SetMemoryUsageTargetLevel(nativeLevel)
+	return intoError(webview.SetMemoryUsageTargetLevel(target))
 }
 
-// OpenDevtools translates InnerWebView::open_devtools (mod.rs:1973-1975).
-func (w *InnerWebView) OpenDevtools() {
-	w.mu.Lock()
-	if w.closed || w.webview == nil {
-		w.mu.Unlock()
+// OpenDevtools is InnerWebView::open_devtools (1973). Upstream compiles the three DevTools
+// methods only into debug builds or with the feature devtools; the caller decides that.
+func (w InnerWebView) OpenDevtools() {
+	if w.IsClosed() {
 		return
 	}
 	webview := w.webview.Clone()
-	w.mu.Unlock()
 	defer webview.Release()
-
-	_ = webview.OpenDevToolsWindow()
+	_ = webview.Get().OpenDevToolsWindow()
 }
 
-// CloseDevtools translates InnerWebView::close_devtools (mod.rs:1978).
-// Upstream is a no-op on WebView2.
-func (w *InnerWebView) CloseDevtools() {}
+// CloseDevtools is InnerWebView::close_devtools (1978), which does nothing.
+func (w InnerWebView) CloseDevtools() {}
 
-// IsDevtoolsOpen translates InnerWebView::is_devtools_open (mod.rs:1981-1983).
-// Upstream always returns false on WebView2.
-func (w *InnerWebView) IsDevtoolsOpen() bool {
-	return false
-}
+// IsDevtoolsOpen is InnerWebView::is_devtools_open (1981), which is always false.
+func (w InnerWebView) IsDevtoolsOpen() bool { return false }
 
-// SetBackgroundColor translates set_background_color (mod.rs:2030-2049).
-// Raises non-zero alpha (or any alpha on Windows 7) to 255.
-func SetBackgroundColor(sys Sys, controller Controller, backgroundColor wry.RGBA) error {
-	a := backgroundColor.A
-	if isWindows7(sys) || a != 0 {
-		a = 255
+// setBackgroundColor is set_background_color (2030).
+func setBackgroundColor(sys Sys, controller Controller, backgroundColor wry.RGBA) error {
+	color := Color{R: backgroundColor.R, G: backgroundColor.G, B: backgroundColor.B, A: backgroundColor.A}
+	if isWindows7(sys) || color.A != 0 {
+		color.A = 255
 	}
-	ctrl2, err := controller.AsController2()
+	controller2, err := controller.AsController2()
 	if err != nil {
 		return err
 	}
-	defer ctrl2.Release()
-
-	return ctrl2.SetDefaultBackgroundColor(Color{
-		R: backgroundColor.R,
-		G: backgroundColor.G,
-		B: backgroundColor.B,
-		A: a,
-	})
+	defer controller2.Release()
+	return controller2.SetDefaultBackgroundColor(color)
 }
 
-// SetTheme translates set_theme (mod.rs:2053-2065).
-func SetTheme(webview WebView2, theme wry.Theme) error {
-	wv13, err := webview.AsWebView13()
+// setTheme is set_theme (2053).
+func setTheme(base WebView2, theme wry.Theme) error {
+	webview, err := base.AsWebView13()
 	if err != nil {
 		return err
 	}
-	defer wv13.Release()
-
-	profile, err := wv13.Profile()
+	defer webview.Release()
+	profile, err := webview.Profile()
 	if err != nil {
 		return err
 	}
 	defer profile.Release()
-
 	scheme := COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO
 	switch theme {
 	case wry.ThemeDark:
 		scheme = COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK
 	case wry.ThemeLight:
 		scheme = COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT
-	case wry.ThemeAuto:
-		scheme = COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO
 	}
 	return profile.SetPreferredColorScheme(scheme)
 }
 
-// PlatformWebViewVersion translates platform_webview_version (mod.rs:2067-2071).
+// PlatformWebViewVersion is platform_webview_version (2067).
 func PlatformWebViewVersion(sys Sys) (string, error) {
-	if sys == nil {
-		return "", ErrNoSystemBackend
-	}
-	return sys.GetAvailableCoreWebView2BrowserVersionString("")
+	version, err := sys.GetAvailableCoreWebView2BrowserVersionString(nil)
+	return version, intoError(err)
 }
 
-// isWindows7 translates is_windows_7 (mod.rs:2074-2078).
+// isWindows7 is is_windows_7 (2074).
 func isWindows7(sys Sys) bool {
 	v := sys.OsVersion()
+	// windows 7 is 6.1
 	return v.Major == 6 && v.Minor == 1
 }
 

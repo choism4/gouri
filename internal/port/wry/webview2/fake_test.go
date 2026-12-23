@@ -5,749 +5,926 @@
 package webview2
 
 import (
+	"bytes"
 	"fmt"
-	"sync"
+	"runtime"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/choism4/gouri/internal/port/wry"
 )
 
-type fakeRef struct {
-	name string
-	sys  *fakeSys
-	refs int
+// fakeSys is a small Windows with a WebView2. It holds the code to the rules of the real
+// one, and panics when one is broken:
+//
+//   - every call comes from the thread that made it;
+//   - no COM method runs on an object without references, not even at its end, after a
+//     handler that ran inside it has released some;
+//   - a completion handler borrows its argument;
+//   - the pump never waits for a message that cannot come.
+//
+// Windows are a tree. Their messages go through the subclasses, the last one first, to the
+// procedure of the class, and DestroyWindow takes the children along.
+type fakeSys struct {
+	thread uint64
+
+	calls []string         // everything that ran, in order
+	count map[string]int   // how often each call ran
+	fail  map[string]error // error of a call, by name or by name#n for the n-th
+	on    map[string]func()
+
+	windows  map[HWND]*fakeWindow
+	lastHWND HWND
+	classes  map[string]WNDCLASSEXW
+	chain    []fakeFrame
+	focus    HWND
+	unknown  []string // calls on windows that do not exist
+
+	queue   []func() // posted messages, nil is WM_QUIT
+	getFail bool     // GetMessageA returns -1
+	pumping int
+
+	objects     []*fakeObject
+	controllers []*fakeController
+
+	// How WebView2 answers: "inline", "posted", "twice", "never". A held answer stays in
+	// late until the test delivers it.
+	answer                string
+	late                  []func() HRESULT
+	answers               []HRESULT // what the handlers returned
+	envHR, controllerHR   HRESULT
+	envNil, controllerNil bool
+
+	missing map[string]bool // interfaces that do not exist
+
+	noSubclass bool // SetWindowSubclass fails
+	stuck      bool // RemoveWindowSubclass fails
+
+	dpiForWindow, dpiForMonitor uint32
+	hasDpiForWindow             bool
+	hasDpiForMonitor            bool
+	monitorHR                   HRESULT
+	monitor                     HMONITOR
+	dc                          HDC
+	dpiAware                    bool
+	deviceCaps                  int32
+	os                          OsVersion
+
+	options       EnvironmentOptions
+	browserFolder *string
+	dataFolder    string
 }
 
-func newFakeRef(sys *fakeSys, name string) *fakeRef {
-	r := &fakeRef{name: name, sys: sys, refs: 1}
-	sys.trackRef(r)
-	return r
-}
-
-func (r *fakeRef) addRef() {
-	if r.refs <= 0 {
-		panic(fmt.Sprintf("AddRef on released object %s", r.name))
-	}
-	r.refs++
-}
-
-func (r *fakeRef) release() {
-	r.refs--
-	if r.refs < 0 {
-		panic(fmt.Sprintf("double Release on object %s", r.name))
-	}
+type fakeWindow struct {
+	hwnd, parent  HWND
+	class         string
+	style         uint32
+	x, y, w, h    int32
+	created       [4]int32
+	visible       bool
+	subclasses    []fakeSubclass
+	parentProc    func(msg uint32, wparam, lparam uintptr)
+	positionFlags []uint32
 }
 
 type fakeSubclass struct {
-	proc SubclassProc
-	uid  uintptr
-	ref  uintptr
+	proc     *SubclassProc
+	uid, ref uintptr
 }
 
-type fakeSys struct {
-	mu          sync.Mutex
-	calls       []string
-	fail        map[string]error
-	on          map[string]func()
-	refs        []*fakeRef
-	liveHWNDs   map[HWND]bool
-	subclasses  map[HWND]*fakeSubclass
-	lastClass   *WNDCLASSEXW
-	classExists bool
-	classProcID uintptr
-	unregErr    error
-
-	osVersion         OsVersion
-	hasGetDpiForWin   bool
-	dpiForWin         uint32
-	hasGetDpiForMon   bool
-	monitorHandle     HMONITOR
-	dpiForMon         uint32
-	dpiForMonHR       HRESULT
-	dcHandle          HDC
-	dpiAware          bool
-	deviceCapsDPI     int32
-	uiLang            uint16
-	localeName        string
-	clientRect        RECT
-	mapPointsDelta    POINT
-	childWindow       HWND
-	nextHWND          HWND
-	browserVersion    string
-	execMsgID         uint32
-	lastBrowserArgs   string
-	lastExtEnabled    bool
-	lastLang          string
-	lastScrollBar     int32
-	lastDataDir       string
-	lastIncognito     bool
-	lastProfileName   string
-	lastOptsBG        *Color
-	lastCtrlBG        *Color
-	lastTheme         int32
-	lastNavURL        string
-	lastNavHTML       string
-	lastMemLevel      int32
-	lastBounds        RECT
-	lastWindowPos     [4]int32
-	lastWindowStyles  uint32
-	lastWindowPosFlag uint32
-	lastShowCmd       int32
-	lastVisible       bool
-	lastMoveFocus     int32
-	setSubclassOK     bool
-	hasEnv10          bool
-	hasOpts3          bool
-	hasSettings2      bool
-	hasSettings3      bool
-	hasSettings4      bool
-	hasSettings5      bool
-	hasSettings6      bool
-	hasSettings9      bool
-	envHR             HRESULT
-	nilEnv            bool
-	ctrlHR            HRESULT
-	nilCtrl           bool
-	settingsLog       []string
-	ctrlClosed        int
-	pumpCount         int
-	pumpOp            string
-	defWindowProc     func(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
-	defSubclassProc   func(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
-	parentCtrlHWND    HWND
+type fakeFrame struct {
+	hwnd HWND
+	rest []fakeSubclass
 }
+
+func threadID() uint64 {
+	var buf [64]byte
+	n := runtime.Stack(buf[:], false)
+	var id uint64
+	fmt.Sscanf(string(bytes.TrimPrefix(buf[:n], []byte("goroutine "))), "%d", &id)
+	return id
+}
+
+const errInvalidWindow HRESULT = -2147023496 // 0x80070578
+const errNoClass HRESULT = -2147023489       // 0x8007057F
+const errClosed HRESULT = -2147019873        // 0x8007139F, what WebView2 answers after Close
 
 func newFakeSys() *fakeSys {
 	return &fakeSys{
+		thread:          threadID(),
+		count:           map[string]int{},
 		fail:            map[string]error{},
 		on:              map[string]func(){},
-		liveHWNDs:       map[HWND]bool{},
-		subclasses:      map[HWND]*fakeSubclass{},
-		osVersion:       OsVersion{Major: 10, Minor: 0},
-		hasGetDpiForWin: true,
-		dpiForWin:       96,
-		uiLang:          0x0409,
-		localeName:      "en-US",
-		clientRect:      RECT{Left: 0, Top: 0, Right: 800, Bottom: 600},
-		nextHWND:        1000,
-		browserVersion:  "120.0.0.0",
-		execMsgID:       0xC123,
-		setSubclassOK:   true,
-		hasEnv10:        true,
-		hasOpts3:        true,
-		hasSettings2:    true,
-		hasSettings3:    true,
-		hasSettings4:    true,
-		hasSettings5:    true,
-		hasSettings6:    true,
-		hasSettings9:    true,
-		envHR:           S_OK,
-		ctrlHR:          S_OK,
-		parentCtrlHWND:  1001,
+		windows:         map[HWND]*fakeWindow{},
+		lastHWND:        100,
+		classes:         map[string]WNDCLASSEXW{},
+		answer:          "posted",
+		missing:         map[string]bool{},
+		hasDpiForWindow: true,
+		dpiForWindow:    96,
+		os:              OsVersion{Major: 10},
 	}
 }
 
-func (s *fakeSys) trackRef(r *fakeRef) {
-	s.mu.Lock()
-	s.refs = append(s.refs, r)
-	s.mu.Unlock()
-}
-
-func (s *fakeSys) record(op string) error {
-	s.mu.Lock()
-	s.calls = append(s.calls, op)
-	fn := s.on[op]
-	err := s.fail[op]
-	s.mu.Unlock()
-	if fn != nil {
-		fn()
+func (s *fakeSys) checkThread() {
+	if id := threadID(); id != s.thread {
+		panic(fmt.Sprintf("call on goroutine %d, the windows belong to %d", id, s.thread))
 	}
-	return err
 }
 
-func (s *fakeSys) assertNoLeaks(t *testing.T) {
-	t.Helper()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, r := range s.refs {
-		if r.refs != 0 {
-			t.Errorf("COM object %s leaked with refcount=%d", r.name, r.refs)
+// call records a call and lets a handler of the test run inside it.
+func (s *fakeSys) call(name string) error {
+	s.checkThread()
+	s.calls = append(s.calls, name)
+	op, _, _ := strings.Cut(name, "(")
+	s.count[op]++
+	nth := fmt.Sprintf("%s#%d", op, s.count[op])
+	for _, key := range []string{op, nth} {
+		if f := s.on[key]; f != nil {
+			delete(s.on, key)
+			f()
 		}
 	}
-	for hwnd := range s.liveHWNDs {
-		t.Errorf("container HWND %d leaked", hwnd)
+	for _, key := range []string{op, nth} {
+		if err := s.fail[key]; err != nil {
+			return err
+		}
 	}
-	for hwnd := range s.subclasses {
-		t.Errorf("parent subclass on HWND %d leaked", hwnd)
-	}
-	parentSubclassesMu.Lock()
-	remaining := len(parentSubclasses)
-	parentSubclassesMu.Unlock()
-	if remaining != 0 {
-		t.Errorf("parentSubclasses map leaked %d entries", remaining)
-	}
-}
-
-// assertNoLeaksAllowParentOwned verifies all COM refs and parent subclasses
-// are released, while allowing the parent-owned non-child container HWND
-// (destroyed when the parent HWND is destroyed per mod.rs:84-88).
-func (s *fakeSys) assertNoLeaksAllowParentOwned(t *testing.T, containerHWND HWND) {
-	t.Helper()
-	s.mu.Lock()
-	delete(s.liveHWNDs, containerHWND)
-	s.mu.Unlock()
-	s.assertNoLeaks(t)
-}
-
-func (s *fakeSys) GetInstanceHandle() HINSTANCE {
-	_ = s.record("GetInstanceHandle")
-	return 0x400000
-}
-
-func (s *fakeSys) RegisterClassExW(class *WNDCLASSEXW) uint16 {
-	_ = s.record("RegisterClassExW")
-	cp := *class
-	s.lastClass = &cp
-	if s.classExists {
-		return 0
-	}
-	s.classExists = true
-	s.classProcID = class.WndProcID
-	return 1
-}
-
-func (s *fakeSys) GetClassInfoExW(_ HINSTANCE, className string) (WNDCLASSEXW, bool) {
-	_ = s.record("GetClassInfoExW")
-	if !s.classExists {
-		return WNDCLASSEXW{}, false
-	}
-	return WNDCLASSEXW{LpszClassName: className, WndProcID: s.classProcID}, true
-}
-
-func (s *fakeSys) UnregisterClassW(_ string, _ HINSTANCE) error {
-	if err := s.record("UnregisterClassW"); err != nil {
-		return err
-	}
-	if s.unregErr != nil {
-		return s.unregErr
-	}
-	s.classExists = false
-	s.classProcID = 0
 	return nil
 }
 
-func (s *fakeSys) CreateWindowExW(_ uint32, _, _ string, style uint32, x, y, width, height int32, _ HWND, _ uintptr, _ HINSTANCE, _ uintptr) (HWND, error) {
-	s.lastWindowStyles = style
-	s.lastWindowPos = [4]int32{x, y, width, height}
-	if err := s.record("CreateWindowExW"); err != nil {
+func (s *fakeSys) window(op string, hwnd HWND) (*fakeWindow, error) {
+	if w := s.windows[hwnd]; w != nil {
+		return w, nil
+	}
+	s.unknown = append(s.unknown, fmt.Sprintf("%s(%d)", op, hwnd))
+	return nil, WindowsError{Code: errInvalidWindow}
+}
+
+// addParent makes a window of the application.
+func (s *fakeSys) addParent(width, height int32) HWND {
+	s.lastHWND++
+	s.windows[s.lastHWND] = &fakeWindow{hwnd: s.lastHWND, w: width, h: height, visible: true}
+	return s.lastHWND
+}
+
+func (s *fakeSys) children(parent HWND) []*fakeWindow {
+	var out []*fakeWindow
+	for hwnd := HWND(0); hwnd <= s.lastHWND; hwnd++ {
+		if w := s.windows[hwnd]; w != nil && w.parent == parent && parent != 0 {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func (s *fakeSys) send(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
+	w := s.windows[hwnd]
+	if w == nil {
+		return 0
+	}
+	chain := slices.Clone(w.subclasses)
+	slices.Reverse(chain)
+	return s.dispatch(hwnd, chain, msg, wparam, lparam)
+}
+
+func (s *fakeSys) dispatch(hwnd HWND, chain []fakeSubclass, msg uint32, wparam, lparam uintptr) uintptr {
+	if len(chain) > 0 {
+		s.chain = append(s.chain, fakeFrame{hwnd, chain[1:]})
+		defer func() { s.chain = s.chain[:len(s.chain)-1] }()
+		return chain[0].proc.Fn(s, hwnd, msg, wparam, lparam, chain[0].uid, chain[0].ref)
+	}
+	w := s.windows[hwnd]
+	if w == nil {
+		return 0
+	}
+	if w.parentProc != nil {
+		w.parentProc(msg, wparam, lparam)
+	}
+	if class, ok := s.classes[w.class]; ok && class.LpfnWndProc != nil {
+		return class.LpfnWndProc.Fn(s, hwnd, msg, wparam, lparam)
+	}
+	return 0
+}
+
+// destroy is DestroyWindow: WM_DESTROY from the top down, then WM_NCDESTROY from the
+// bottom up.
+func (s *fakeSys) destroy(hwnd HWND) {
+	if s.windows[hwnd] == nil {
+		return
+	}
+	s.send(hwnd, WM_DESTROY, 0, 0)
+	for _, child := range s.children(hwnd) {
+		s.destroy(child.hwnd)
+	}
+	s.send(hwnd, WM_NCDESTROY, 0, 0)
+	delete(s.windows, hwnd)
+}
+
+func (s *fakeSys) resize(hwnd HWND, width, height int32) {
+	w := s.windows[hwnd]
+	w.w, w.h = width, height
+	s.send(hwnd, WM_SIZE, 0, 0)
+}
+
+// --- Sys ---
+
+func (s *fakeSys) GetInstanceHandle() HINSTANCE { s.checkThread(); return 0x400000 }
+
+func (s *fakeSys) RegisterClassExW(class *WNDCLASSEXW) uint16 {
+	if s.call("RegisterClassExW") != nil {
+		return 0
+	}
+	if _, ok := s.classes[class.LpszClassName]; ok {
+		return 0
+	}
+	s.classes[class.LpszClassName] = *class
+	return 1
+}
+
+func (s *fakeSys) GetClassInfoExW(_ HINSTANCE, name string) (WNDCLASSEXW, bool) {
+	_ = s.call("GetClassInfoExW")
+	class, ok := s.classes[name]
+	return class, ok
+}
+
+func (s *fakeSys) UnregisterClassW(name string, _ HINSTANCE) error {
+	if err := s.call("UnregisterClassW"); err != nil {
+		return err
+	}
+	for _, w := range s.windows {
+		if w.class == name {
+			return WindowsError{Code: -2147023484} // ERROR_CLASS_HAS_WINDOWS
+		}
+	}
+	delete(s.classes, name)
+	return nil
+}
+
+func (s *fakeSys) CreateWindowExW(exStyle uint32, class string, style uint32, x, y, width, height int32, parent HWND, hinstance HINSTANCE) (HWND, error) {
+	if exStyle != 0 || hinstance != 0x400000 {
+		panic("CreateWindowExW: wrong style or module")
+	}
+	if _, ok := s.classes[class]; !ok {
+		return 0, WindowsError{Code: errNoClass}
+	}
+	if _, err := s.window("CreateWindowExW", parent); err != nil {
 		return 0, err
 	}
-	s.nextHWND++
-	hwnd := s.nextHWND
-	s.liveHWNDs[hwnd] = true
+	s.lastHWND++
+	hwnd := s.lastHWND
+	s.windows[hwnd] = &fakeWindow{
+		hwnd: hwnd, parent: parent, class: class, style: style,
+		x: x, y: y, w: width, h: height, created: [4]int32{x, y, width, height}, visible: style&WS_VISIBLE != 0,
+	}
+	s.send(hwnd, WM_NCCREATE, 0, 0)
+	if err := s.call("CreateWindowExW"); err != nil {
+		s.destroy(hwnd)
+		return 0, err
+	}
 	return hwnd, nil
 }
 
 func (s *fakeSys) DestroyWindow(hwnd HWND) error {
-	err := s.record("DestroyWindow")
-	delete(s.liveHWNDs, hwnd)
-	return err
+	if err := s.call("DestroyWindow"); err != nil {
+		return err
+	}
+	if _, err := s.window("DestroyWindow", hwnd); err != nil {
+		return err
+	}
+	s.destroy(hwnd)
+	return nil
 }
 
-func (s *fakeSys) SetWindowPos(_ HWND, _ HWND, x, y, cx, cy int32, flags uint32) error {
-	s.lastWindowPos = [4]int32{x, y, cx, cy}
-	s.lastWindowPosFlag = flags
-	return s.record("SetWindowPos")
+func (s *fakeSys) SetWindowPos(hwnd, after HWND, x, y, cx, cy int32, flags uint32) error {
+	w, err := s.window("SetWindowPos", hwnd)
+	if err != nil {
+		return err
+	}
+	if err := s.call("SetWindowPos"); err != nil {
+		return err
+	}
+	if after != HWND_TOP {
+		panic("SetWindowPos: not on top")
+	}
+	w.positionFlags = append(w.positionFlags, flags)
+	if flags&SWP_NOMOVE == 0 {
+		w.x, w.y = x, y
+	}
+	if flags&SWP_NOSIZE == 0 {
+		w.w, w.h = cx, cy
+	}
+	return nil
 }
 
-func (s *fakeSys) GetClientRect(_ HWND) (RECT, error) {
-	if err := s.record("GetClientRect"); err != nil {
+func (s *fakeSys) GetClientRect(hwnd HWND) (RECT, error) {
+	if err := s.call("GetClientRect"); err != nil {
 		return RECT{}, err
 	}
-	return s.clientRect, nil
+	w, err := s.window("GetClientRect", hwnd)
+	if err != nil {
+		return RECT{}, err
+	}
+	return RECT{Right: w.w, Bottom: w.h}, nil
 }
 
-func (s *fakeSys) MapWindowPoints(_, _ HWND, points []POINT) int32 {
-	_ = s.record("MapWindowPoints")
+func (s *fakeSys) MapWindowPoints(from, to HWND, points []POINT) int32 {
+	_ = s.call("MapWindowPoints")
+	w, err := s.window("MapWindowPoints", from)
+	if err != nil || w.parent != to {
+		return 0
+	}
 	for i := range points {
-		points[i].X += s.mapPointsDelta.X
-		points[i].Y += s.mapPointsDelta.Y
+		points[i].X += w.x
+		points[i].Y += w.y
 	}
-	return 0
+	return 1
 }
 
-func (s *fakeSys) ShowWindow(_ HWND, cmdShow int32) bool {
-	s.lastShowCmd = cmdShow
-	_ = s.record("ShowWindow")
-	return true
+func (s *fakeSys) ShowWindow(hwnd HWND, command int32) bool {
+	_ = s.call(fmt.Sprintf("ShowWindow(%d)", command))
+	w, err := s.window("ShowWindow", hwnd)
+	if err != nil {
+		return false
+	}
+	was := w.visible
+	w.visible = command != SW_HIDE
+	return was
 }
 
-func (s *fakeSys) SetFocus(_ HWND) (HWND, error) {
-	if err := s.record("SetFocus"); err != nil {
+func (s *fakeSys) SetFocus(hwnd HWND) (HWND, error) {
+	if err := s.call("SetFocus"); err != nil {
 		return 0, err
 	}
-	return 0, nil
-}
-
-func (s *fakeSys) GetWindow(_ HWND, _ uint32) (HWND, error) {
-	if err := s.record("GetWindow"); err != nil {
+	if _, err := s.window("SetFocus", hwnd); err != nil {
 		return 0, err
 	}
-	return s.childWindow, nil
+	was := s.focus
+	s.focus = hwnd
+	return was, nil
 }
 
-func (s *fakeSys) SetParent(_, _ HWND) (HWND, error) {
-	if err := s.record("SetParent"); err != nil {
+func (s *fakeSys) GetWindow(hwnd HWND, command uint32) (HWND, error) {
+	if err := s.call("GetWindow"); err != nil {
 		return 0, err
 	}
-	return 0, nil
-}
-
-func (s *fakeSys) DefWindowProcW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
-	_ = s.record("DefWindowProcW")
-	if s.defWindowProc != nil {
-		return s.defWindowProc(hwnd, msg, wparam, lparam)
+	if children := s.children(hwnd); command == GW_CHILD && len(children) > 0 {
+		return children[len(children)-1].hwnd, nil
 	}
-	return 0
+	return 0, WindowsError{}
 }
 
-func (s *fakeSys) RegisterWindowMessageA(_ string) uint32 {
-	_ = s.record("RegisterWindowMessageA")
-	return s.execMsgID
+func (s *fakeSys) SetParent(child, parent HWND) (HWND, error) {
+	w, err := s.window("SetParent", child)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := s.window("SetParent", parent); err != nil {
+		return 0, err
+	}
+	if s.fail["SetParent"] == nil {
+		w.parent, parent = parent, w.parent
+	}
+	return parent, s.call("SetParent")
+}
+
+func (s *fakeSys) DefWindowProcW(HWND, uint32, uintptr, uintptr) uintptr {
+	s.checkThread()
+	return 7
 }
 
 func (s *fakeSys) SendMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
-	_ = s.record(fmt.Sprintf("SendMessageW(%d)", msg))
-	if sc, ok := s.subclasses[hwnd]; ok && sc.proc != nil {
-		return sc.proc(hwnd, msg, wparam, lparam, sc.uid, sc.ref)
+	_ = s.call(fmt.Sprintf("SendMessageW(%#x)", msg))
+	return s.send(hwnd, msg, wparam, lparam)
+}
+
+func (s *fakeSys) GetMessageA(msg *MSG) int32 {
+	_ = s.call("GetMessageA")
+	if s.getFail {
+		return -1
 	}
+	if len(s.queue) == 0 {
+		panic("GetMessageA would wait for ever")
+	}
+	if s.queue[0] == nil {
+		s.queue = s.queue[1:]
+		return 0
+	}
+	msg.Message = 0xC000
+	return 1
+}
+
+func (s *fakeSys) TranslateMessage(*MSG) bool { s.checkThread(); return false }
+
+func (s *fakeSys) DispatchMessageA(msg *MSG) uintptr {
+	if msg.Message != 0xC000 {
+		panic("DispatchMessageA without a message")
+	}
+	message := s.queue[0]
+	s.queue = s.queue[1:]
+	message()
+	_ = s.call("DispatchMessageA")
 	return 0
 }
 
-func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc SubclassProc, uidSubclass, dwRefData uintptr) bool {
-	_ = s.record("SetWindowSubclass")
-	if !s.setSubclassOK {
+func (s *fakeSys) LastError() error { return WindowsError{Code: errInvalidWindow, Message: "last"} }
+
+func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc *SubclassProc, uid, ref uintptr) bool {
+	_ = s.call("SetWindowSubclass")
+	w, err := s.window("SetWindowSubclass", hwnd)
+	if err != nil || s.noSubclass {
 		return false
 	}
-	s.subclasses[hwnd] = &fakeSubclass{proc: proc, uid: uidSubclass, ref: dwRefData}
+	for i, sub := range w.subclasses {
+		if sub.proc == proc && sub.uid == uid {
+			w.subclasses[i].ref = ref
+			return true
+		}
+	}
+	w.subclasses = append(w.subclasses, fakeSubclass{proc, uid, ref})
 	return true
 }
 
-func (s *fakeSys) RemoveWindowSubclass(hwnd HWND, _ SubclassProc, _ uintptr) bool {
-	_ = s.record("RemoveWindowSubclass")
-	if _, ok := s.subclasses[hwnd]; !ok {
+func (s *fakeSys) RemoveWindowSubclass(hwnd HWND, proc *SubclassProc, uid uintptr) bool {
+	_ = s.call("RemoveWindowSubclass")
+	w := s.windows[hwnd]
+	if w == nil || s.stuck {
 		return false
 	}
-	delete(s.subclasses, hwnd)
-	return true
+	before := len(w.subclasses)
+	w.subclasses = slices.DeleteFunc(w.subclasses, func(sub fakeSubclass) bool {
+		return sub.proc == proc && sub.uid == uid
+	})
+	return len(w.subclasses) != before
 }
 
 func (s *fakeSys) DefSubclassProc(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
-	_ = s.record("DefSubclassProc")
-	if s.defSubclassProc != nil {
-		return s.defSubclassProc(hwnd, msg, wparam, lparam)
+	s.calls = append(s.calls, "DefSubclassProc")
+	if len(s.chain) == 0 || s.chain[len(s.chain)-1].hwnd != hwnd {
+		panic("DefSubclassProc outside a subclass procedure")
 	}
-	return 0
+	return s.dispatch(hwnd, s.chain[len(s.chain)-1].rest, msg, wparam, lparam)
 }
 
-func (s *fakeSys) CoInitializeEx(_ uintptr, _ uint32) error {
-	return s.record("CoInitializeEx")
-}
-
-func (s *fakeSys) GetUserDefaultUILanguage() uint16 {
-	_ = s.record("GetUserDefaultUILanguage")
-	return s.uiLang
-}
-
-func (s *fakeSys) LCIDToLocaleName(_ uint32, _ uint32) string {
-	_ = s.record("LCIDToLocaleName")
-	return s.localeName
-}
-
-func (s *fakeSys) NewEnvironmentOptions() (EnvironmentOptions, error) {
-	if err := s.record("NewEnvironmentOptions"); err != nil {
-		return nil, err
+func (s *fakeSys) CoInitializeEx(coInit uint32) error {
+	if coInit != COINIT_APARTMENTTHREADED {
+		panic("CoInitializeEx: not a single-threaded apartment")
 	}
-	return &fakeEnvOpts{r: newFakeRef(s, "EnvOptions"), sys: s}, nil
+	return s.call("CoInitializeEx")
 }
 
-func (s *fakeSys) CreateCoreWebView2EnvironmentWithOptions(_, dataDir string, _ EnvironmentOptions, completed func(hr HRESULT, env Environment)) error {
-	s.lastDataDir = dataDir
-	if err := s.record("CreateCoreWebView2EnvironmentWithOptions"); err != nil {
+func (s *fakeSys) GetUserDefaultUILanguage() uint16 { return 0x409 }
+
+func (s *fakeSys) LCIDToLocaleName(locale uint32, flags uint32) string {
+	if locale != 0x409 || flags != LOCALE_ALLOW_NEUTRAL_NAMES {
+		panic("LCIDToLocaleName: wrong arguments")
+	}
+	return "en-US"
+}
+
+func (s *fakeSys) ErrorMessage(code HRESULT) string {
+	return fmt.Sprintf("message %08x", uint32(code))
+}
+
+func (s *fakeSys) CreateCoreWebView2EnvironmentWithOptions(folder *string, data string, options EnvironmentOptions, completed EnvironmentCompleted) error {
+	s.browserFolder, s.dataFolder, s.options = folder, data, options
+	deliver := func() HRESULT {
+		var env Environment
+		if !s.envNil {
+			object := newObject(s, "Environment")
+			env = &fakeEnvironment{object}
+			defer object.Release()
+		}
+		return completed(s.envHR, env)
+	}
+	return s.request("CreateCoreWebView2EnvironmentWithOptions", deliver)
+}
+
+// request makes an asynchronous call: it answers as the test wants, then fails if it does.
+func (s *fakeSys) request(op string, deliver func() HRESULT) error {
+	invoke := func() { s.answers = append(s.answers, deliver()) }
+	switch s.answer {
+	case "inline":
+		invoke()
+	case "posted":
+		if s.fail[op] == nil {
+			s.queue = append(s.queue, func() {}, invoke)
+		}
+	case "twice":
+		s.queue = append(s.queue, func() { invoke(); invoke() })
+	case "never":
+		s.late = append(s.late, deliver)
+	}
+	return s.call(op)
+}
+
+func (s *fakeSys) GetAvailableCoreWebView2BrowserVersionString(folder *string) (string, error) {
+	if folder != nil {
+		panic("version of a fixed folder")
+	}
+	return "120.0.0.0", s.call("GetAvailableCoreWebView2BrowserVersionString")
+}
+
+func (s *fakeSys) HasGetDpiForWindow() bool    { return s.hasDpiForWindow }
+func (s *fakeSys) GetDpiForWindow(HWND) uint32 { _ = s.call("GetDpiForWindow"); return s.dpiForWindow }
+func (s *fakeSys) HasGetDpiForMonitor() bool   { return s.hasDpiForMonitor }
+func (s *fakeSys) GetDC(HWND) HDC              { return s.dc }
+func (s *fakeSys) IsProcessDPIAware() bool     { return s.dpiAware }
+func (s *fakeSys) GetDeviceCaps(_ HDC, i int32) int32 {
+	if i != LOGPIXELSX {
+		panic("GetDeviceCaps: wrong index")
+	}
+	return s.deviceCaps
+}
+func (s *fakeSys) MonitorFromWindow(_ HWND, flags uint32) HMONITOR {
+	if flags != MONITOR_DEFAULTTONEAREST {
+		panic("MonitorFromWindow: wrong flags")
+	}
+	return s.monitor
+}
+func (s *fakeSys) GetDpiForMonitor(_ HMONITOR, kind uint32) (uint32, uint32, HRESULT) {
+	if kind != MDT_EFFECTIVE_DPI {
+		panic("GetDpiForMonitor: wrong type")
+	}
+	return s.dpiForMonitor, s.dpiForMonitor + 1, s.monitorHR
+}
+func (s *fakeSys) OsVersion() OsVersion { return s.os }
+
+// --- COM ---
+
+// fakeObject is the identity of an object. Its interfaces share the count, as in COM.
+type fakeObject struct {
+	sys     *fakeSys
+	name    string
+	refs    int
+	onFinal func()
+}
+
+func newObject(s *fakeSys, name string) *fakeObject {
+	o := &fakeObject{sys: s, name: name, refs: 1}
+	s.objects = append(s.objects, o)
+	return o
+}
+
+func (o *fakeObject) alive(op string) {
+	o.sys.checkThread()
+	if o.refs <= 0 {
+		panic(fmt.Sprintf("%s.%s on an object without references", o.name, op))
+	}
+}
+
+func (o *fakeObject) AddRef() { o.alive("AddRef"); o.refs++ }
+
+func (o *fakeObject) Release() {
+	o.alive("Release")
+	o.refs--
+	if o.refs == 0 && o.onFinal != nil {
+		o.onFinal()
+	}
+}
+
+// method runs a COM method. The object must be there before it and after it.
+func (o *fakeObject) method(name string) error {
+	o.alive(name)
+	err := o.sys.call(name)
+	o.alive(name + " (while it runs)")
+	return err
+}
+
+// cast is QueryInterface.
+func (o *fakeObject) cast(name string) bool {
+	o.alive("QueryInterface")
+	if o.sys.missing[name] {
+		return false
+	}
+	o.refs++
+	return true
+}
+
+func (o *fakeObject) castResult(name string) error {
+	if err := o.method("As" + name); err != nil {
 		return err
 	}
-	s.pumpOp = "WaitWithPump(env)"
-	if s.nilEnv || s.envHR != S_OK {
-		completed(s.envHR, nil)
-		return nil
+	if !o.cast(name) {
+		return WindowsError{Code: E_NOINTERFACE, Message: "No such interface supported"}
 	}
-	completed(S_OK, &fakeEnv{r: newFakeRef(s, "Env"), sys: s})
 	return nil
 }
 
-func (s *fakeSys) GetAvailableCoreWebView2BrowserVersionString(_ string) (string, error) {
-	if err := s.record("GetAvailableCoreWebView2BrowserVersionString"); err != nil {
-		return "", err
-	}
-	return s.browserVersion, nil
+type fakeEnvironment struct{ *fakeObject }
+
+func (e *fakeEnvironment) AsEnvironment10() (Environment10, bool) {
+	return e, e.cast("Environment10")
 }
 
-func (s *fakeSys) WaitWithPump(done func() bool) error {
-	s.pumpCount++
-	op := s.pumpOp
-	if op == "" {
-		op = "WaitWithPump"
+func (e *fakeEnvironment) CreateCoreWebView2ControllerOptions() (ControllerOptions, error) {
+	if err := e.method("CreateCoreWebView2ControllerOptions"); err != nil {
+		return nil, err
 	}
-	s.pumpOp = ""
-	if err := s.record(op); err != nil {
+	return &fakeOptions{newObject(e.sys, "ControllerOptions")}, nil
+}
+
+func (e *fakeEnvironment) CreateCoreWebView2ControllerWithOptions(hwnd HWND, options ControllerOptions, completed ControllerCompleted) error {
+	options.(*fakeOptions).alive("use")
+	return e.create("CreateCoreWebView2ControllerWithOptions", hwnd, completed)
+}
+
+func (e *fakeEnvironment) CreateCoreWebView2Controller(hwnd HWND, completed ControllerCompleted) error {
+	return e.create("CreateCoreWebView2Controller", hwnd, completed)
+}
+
+func (e *fakeEnvironment) create(op string, hwnd HWND, completed ControllerCompleted) error {
+	e.alive(op)
+	s := e.sys
+	if _, err := s.window(op, hwnd); err != nil {
 		return err
 	}
-	if !done() {
-		return fmt.Errorf("WaitWithPump did not complete")
+	err := s.request(op, func() HRESULT {
+		if s.controllerNil {
+			return completed(s.controllerHR, nil)
+		}
+		c := &fakeController{fakeObject: newObject(s, "Controller"), hwnd: hwnd, bounds: RECT{Right: -1}, focusReason: -1}
+		c.webview = &fakeWebView{fakeObject: newObject(s, "WebView2"), controller: c, settings: map[string]any{}, theme: -1, memory: -1}
+		// WebView2 keeps the web view of a controller until that is closed.
+		c.onFinal = c.close
+		s.controllers = append(s.controllers, c)
+		defer c.Release()
+		return completed(s.controllerHR, c)
+	})
+	e.alive(op + " (while it runs)")
+	return err
+}
+
+type fakeOptions struct{ *fakeObject }
+
+func (o *fakeOptions) AsControllerOptions3() (ControllerOptions3, bool) {
+	return o, o.cast("ControllerOptions3")
+}
+func (o *fakeOptions) SetDefaultBackgroundColor(c Color) error {
+	return o.method(fmt.Sprintf("Options.SetDefaultBackgroundColor(%v)", c))
+}
+func (o *fakeOptions) SetIsInPrivateModeEnabled(v bool) error {
+	return o.method(fmt.Sprintf("SetIsInPrivateModeEnabled(%v)", v))
+}
+func (o *fakeOptions) SetProfileName(v string) error {
+	return o.method(fmt.Sprintf("SetProfileName(%s)", v))
+}
+
+type fakeController struct {
+	*fakeObject
+	hwnd        HWND
+	webview     *fakeWebView
+	closed      int // 1 once the page is closed, by Close or by the last Release
+	closeCalls  int
+	bounds      RECT
+	visible     bool
+	focusReason int32
+	moved       int
+	background  *Color
+}
+
+func (c *fakeController) close() {
+	if c.closed == 0 {
+		c.closed++
+		c.webview.Release()
+	}
+}
+
+// method fails after Close, as in WebView2.
+func (c *fakeController) method(name string) error {
+	if err := c.fakeObject.method(name); err != nil {
+		return err
+	}
+	if c.closed > 0 {
+		return WindowsError{Code: errClosed}
 	}
 	return nil
 }
 
-func (s *fakeSys) HasGetDpiForWindow() bool { return s.hasGetDpiForWin }
-func (s *fakeSys) GetDpiForWindow(_ HWND) uint32 {
-	_ = s.record("GetDpiForWindow")
-	return s.dpiForWin
+func (c *fakeController) Close() error {
+	c.closeCalls++
+	err := c.fakeObject.method("Controller.Close")
+	c.close()
+	return err
 }
-func (s *fakeSys) HasGetDpiForMonitor() bool { return s.hasGetDpiForMon }
-func (s *fakeSys) MonitorFromWindow(_ HWND, _ uint32) HMONITOR {
-	_ = s.record("MonitorFromWindow")
-	return s.monitorHandle
-}
-func (s *fakeSys) GetDpiForMonitor(_ HMONITOR, _ uint32) (uint32, uint32, HRESULT) {
-	_ = s.record("GetDpiForMonitor")
-	return s.dpiForMon, s.dpiForMon, s.dpiForMonHR
-}
-func (s *fakeSys) GetDC(_ HWND) HDC {
-	_ = s.record("GetDC")
-	return s.dcHandle
-}
-func (s *fakeSys) IsProcessDPIAware() bool {
-	_ = s.record("IsProcessDPIAware")
-	return s.dpiAware
-}
-func (s *fakeSys) GetDeviceCaps(_ HDC, _ int32) int32 {
-	_ = s.record("GetDeviceCaps")
-	return s.deviceCapsDPI
-}
-func (s *fakeSys) OsVersion() OsVersion { return s.osVersion }
-
-// --- Fake COM objects ---
-
-type fakeEnvOpts struct {
-	r   *fakeRef
-	sys *fakeSys
-}
-
-func (o *fakeEnvOpts) Release() { o.r.release() }
-func (o *fakeEnvOpts) SetAdditionalBrowserArguments(args string) error {
-	o.sys.lastBrowserArgs = args
-	return o.sys.record("SetAdditionalBrowserArguments")
-}
-func (o *fakeEnvOpts) SetAreBrowserExtensionsEnabled(enabled bool) error {
-	o.sys.lastExtEnabled = enabled
-	return o.sys.record("SetAreBrowserExtensionsEnabled")
-}
-func (o *fakeEnvOpts) SetLanguage(lang string) error {
-	o.sys.lastLang = lang
-	return o.sys.record("SetLanguage")
-}
-func (o *fakeEnvOpts) SetScrollBarStyle(style int32) error {
-	o.sys.lastScrollBar = style
-	return o.sys.record("SetScrollBarStyle")
-}
-
-type fakeEnv struct {
-	r   *fakeRef
-	sys *fakeSys
-}
-
-func (e *fakeEnv) Release() { e.r.release() }
-func (e *fakeEnv) Clone() Environment {
-	e.r.addRef()
-	return e
-}
-func (e *fakeEnv) AsEnvironment10() (Environment10, bool) {
-	if !e.sys.hasEnv10 {
-		return nil, false
-	}
-	e.r.addRef()
-	return &fakeEnv10{r: e.r, sys: e.sys}, true
-}
-func (e *fakeEnv) CreateCoreWebView2Controller(_ HWND, completed func(hr HRESULT, controller Controller)) error {
-	if err := e.sys.record("CreateCoreWebView2Controller"); err != nil {
-		return err
-	}
-	e.sys.pumpOp = "WaitWithPump(ctrl)"
-	if e.sys.nilCtrl || e.sys.ctrlHR != S_OK {
-		completed(e.sys.ctrlHR, nil)
-		return nil
-	}
-	completed(S_OK, &fakeCtrl{r: newFakeRef(e.sys, "Ctrl"), sys: e.sys})
-	return nil
-}
-
-type fakeEnv10 struct {
-	r   *fakeRef
-	sys *fakeSys
-}
-
-func (e *fakeEnv10) Release() { e.r.release() }
-func (e *fakeEnv10) CreateCoreWebView2ControllerOptions() (ControllerOptions, error) {
-	if err := e.sys.record("CreateCoreWebView2ControllerOptions"); err != nil {
+func (c *fakeController) CoreWebView2() (WebView2, error) {
+	if err := c.method("CoreWebView2"); err != nil {
 		return nil, err
 	}
-	return &fakeCtrlOpts{r: newFakeRef(e.sys, "CtrlOpts"), sys: e.sys}, nil
+	c.webview.AddRef()
+	return c.webview, nil
 }
-func (e *fakeEnv10) CreateCoreWebView2ControllerWithOptions(_ HWND, _ ControllerOptions, completed func(hr HRESULT, controller Controller)) error {
-	if err := e.sys.record("CreateCoreWebView2ControllerWithOptions"); err != nil {
-		return err
-	}
-	e.sys.pumpOp = "WaitWithPump(ctrl)"
-	if e.sys.nilCtrl || e.sys.ctrlHR != S_OK {
-		completed(e.sys.ctrlHR, nil)
-		return nil
-	}
-	completed(S_OK, &fakeCtrl{r: newFakeRef(e.sys, "Ctrl"), sys: e.sys})
-	return nil
-}
-
-type fakeCtrlOpts struct {
-	r   *fakeRef
-	sys *fakeSys
-}
-
-func (o *fakeCtrlOpts) Release() { o.r.release() }
-func (o *fakeCtrlOpts) AsControllerOptions3() (ControllerOptions3, bool) {
-	if !o.sys.hasOpts3 {
-		return nil, false
-	}
-	o.r.addRef()
-	return o, true
-}
-func (o *fakeCtrlOpts) SetDefaultBackgroundColor(color Color) error {
-	c := color
-	o.sys.lastOptsBG = &c
-	return o.sys.record("CtrlOpts3.SetDefaultBackgroundColor")
-}
-func (o *fakeCtrlOpts) SetIsInPrivateModeEnabled(enabled bool) error {
-	o.sys.lastIncognito = enabled
-	return o.sys.record("SetIsInPrivateModeEnabled")
-}
-func (o *fakeCtrlOpts) SetProfileName(name string) error {
-	o.sys.lastProfileName = name
-	return o.sys.record("SetProfileName")
-}
-
-type fakeCtrl struct {
-	r   *fakeRef
-	sys *fakeSys
-}
-
-func (c *fakeCtrl) Release() { c.r.release() }
-func (c *fakeCtrl) Clone() Controller {
-	c.r.addRef()
-	return c
-}
-func (c *fakeCtrl) Close() error {
-	c.sys.ctrlClosed++
-	return c.sys.record("Controller.Close")
-}
-func (c *fakeCtrl) CoreWebView2() (WebView2, error) {
-	if err := c.sys.record("Controller.CoreWebView2"); err != nil {
+func (c *fakeController) AsController2() (Controller2, error) {
+	if err := c.castResult("Controller2"); err != nil {
 		return nil, err
 	}
-	return &fakeWebView2{r: newFakeRef(c.sys, "WebView2"), sys: c.sys}, nil
-}
-func (c *fakeCtrl) AsController2() (Controller2, error) {
-	if err := c.sys.record("Controller.AsController2"); err != nil {
-		return nil, err
-	}
-	c.r.addRef()
 	return c, nil
 }
-func (c *fakeCtrl) SetDefaultBackgroundColor(color Color) error {
-	cp := color
-	c.sys.lastCtrlBG = &cp
-	return c.sys.record("Controller2.SetDefaultBackgroundColor")
+func (c *fakeController) SetDefaultBackgroundColor(color Color) error {
+	c.background = &color
+	return c.method("Controller2.SetDefaultBackgroundColor")
 }
-func (c *fakeCtrl) Bounds() (RECT, error) {
-	if err := c.sys.record("Controller.Bounds"); err != nil {
-		return RECT{}, err
-	}
-	return c.sys.lastBounds, nil
+func (c *fakeController) Bounds() (RECT, error) {
+	return c.bounds, c.method("Controller.Bounds")
 }
-func (c *fakeCtrl) SetBounds(rect RECT) error {
-	c.sys.lastBounds = rect
-	return c.sys.record("Controller.SetBounds")
+func (c *fakeController) SetBounds(r RECT) error {
+	c.bounds = r
+	return c.method("Controller.SetBounds")
 }
-func (c *fakeCtrl) ParentWindow() (HWND, error) {
-	if err := c.sys.record("Controller.ParentWindow"); err != nil {
-		return 0, err
-	}
-	return c.sys.parentCtrlHWND, nil
+func (c *fakeController) ParentWindow() (HWND, error) {
+	return c.hwnd, c.method("ParentWindow")
 }
-func (c *fakeCtrl) SetIsVisible(visible bool) error {
-	c.sys.lastVisible = visible
-	return c.sys.record("Controller.SetIsVisible")
+func (c *fakeController) SetIsVisible(v bool) error {
+	c.visible = v
+	return c.method(fmt.Sprintf("SetIsVisible(%v)", v))
 }
-func (c *fakeCtrl) MoveFocus(reason int32) error {
-	c.sys.lastMoveFocus = reason
-	return c.sys.record("Controller.MoveFocus")
+func (c *fakeController) MoveFocus(reason int32) error {
+	c.focusReason = reason
+	return c.method("MoveFocus")
 }
-func (c *fakeCtrl) NotifyParentWindowPositionChanged() error {
-	return c.sys.record("Controller.NotifyParentWindowPositionChanged")
+func (c *fakeController) NotifyParentWindowPositionChanged() error {
+	c.moved++
+	return c.method("NotifyParentWindowPositionChanged")
 }
 
-type fakeWebView2 struct {
-	r   *fakeRef
-	sys *fakeSys
+type fakeWebView struct {
+	*fakeObject
+	controller *fakeController
+	settings   map[string]any
+	order      []string
+	theme      int32
+	memory     int32
+	url, html  string
+	devtools   int
 }
 
-func (w *fakeWebView2) Release() { w.r.release() }
-func (w *fakeWebView2) Clone() WebView2 {
-	w.r.addRef()
-	return w
-}
-func (w *fakeWebView2) Settings() (Settings, error) {
-	if err := w.sys.record("WebView2.Settings"); err != nil {
+func (w *fakeWebView) Settings() (Settings, error) {
+	if err := w.method("Settings"); err != nil {
 		return nil, err
 	}
-	return &fakeSettings{r: newFakeRef(w.sys, "Settings"), sys: w.sys}, nil
+	return &fakeSettings{newObject(w.sys, "Settings"), w}, nil
 }
-func (w *fakeWebView2) Navigate(uri string) error {
-	w.sys.lastNavURL = uri
-	return w.sys.record("WebView2.Navigate")
+func (w *fakeWebView) Navigate(url string) error {
+	w.url = url
+	return w.method("Navigate")
 }
-func (w *fakeWebView2) NavigateToString(html string) error {
-	w.sys.lastNavHTML = html
-	return w.sys.record("WebView2.NavigateToString")
+func (w *fakeWebView) NavigateToString(html string) error {
+	w.html = html
+	return w.method("NavigateToString")
 }
-func (w *fakeWebView2) OpenDevToolsWindow() error {
-	return w.sys.record("WebView2.OpenDevToolsWindow")
+func (w *fakeWebView) OpenDevToolsWindow() error {
+	w.devtools++
+	return w.method("OpenDevToolsWindow")
 }
-func (w *fakeWebView2) AsWebView13() (WebView13, error) {
-	if err := w.sys.record("WebView2.AsWebView13"); err != nil {
+func (w *fakeWebView) AsWebView13() (WebView13, error) {
+	if err := w.castResult("WebView13"); err != nil {
 		return nil, err
 	}
-	w.r.addRef()
 	return w, nil
 }
-func (w *fakeWebView2) Profile() (Profile, error) {
-	if err := w.sys.record("WebView13.Profile"); err != nil {
+func (w *fakeWebView) AsWebView19() (WebView19, error) {
+	if err := w.castResult("WebView19"); err != nil {
 		return nil, err
 	}
-	return &fakeProfile{r: newFakeRef(w.sys, "Profile"), sys: w.sys}, nil
-}
-func (w *fakeWebView2) AsWebView19() (WebView19, error) {
-	if err := w.sys.record("WebView2.AsWebView19"); err != nil {
-		return nil, err
-	}
-	w.r.addRef()
 	return w, nil
 }
-func (w *fakeWebView2) SetMemoryUsageTargetLevel(level int32) error {
-	w.sys.lastMemLevel = level
-	return w.sys.record("WebView19.SetMemoryUsageTargetLevel")
+func (w *fakeWebView) Profile() (Profile, error) {
+	if err := w.method("Profile"); err != nil {
+		return nil, err
+	}
+	return &fakeProfile{newObject(w.sys, "Profile"), w}, nil
+}
+func (w *fakeWebView) SetMemoryUsageTargetLevel(level int32) error {
+	w.memory = level
+	return w.method("SetMemoryUsageTargetLevel")
 }
 
 type fakeProfile struct {
-	r   *fakeRef
-	sys *fakeSys
+	*fakeObject
+	webview *fakeWebView
 }
 
-func (p *fakeProfile) Release() { p.r.release() }
 func (p *fakeProfile) SetPreferredColorScheme(scheme int32) error {
-	p.sys.lastTheme = scheme
-	return p.sys.record("Profile.SetPreferredColorScheme")
+	p.webview.theme = scheme
+	return p.method("SetPreferredColorScheme")
 }
 
 type fakeSettings struct {
-	r   *fakeRef
-	sys *fakeSys
+	*fakeObject
+	webview *fakeWebView
 }
 
-func (s *fakeSettings) Release() { s.r.release() }
-func (s *fakeSettings) rec(op string) error {
-	s.sys.settingsLog = append(s.sys.settingsLog, op)
-	return s.sys.record(op)
+func (s *fakeSettings) set(name string, v any) error {
+	s.webview.settings[name] = v
+	s.webview.order = append(s.webview.order, name)
+	return s.method(name)
 }
-func (s *fakeSettings) SetIsStatusBarEnabled(v bool) error {
-	return s.rec(fmt.Sprintf("SetIsStatusBarEnabled(%v)", v))
-}
+func (s *fakeSettings) SetIsStatusBarEnabled(v bool) error { return s.set("SetIsStatusBarEnabled", v) }
 func (s *fakeSettings) SetAreDefaultContextMenusEnabled(v bool) error {
-	return s.rec(fmt.Sprintf("SetAreDefaultContextMenusEnabled(%v)", v))
+	return s.set("SetAreDefaultContextMenusEnabled", v)
 }
 func (s *fakeSettings) SetIsZoomControlEnabled(v bool) error {
-	return s.rec(fmt.Sprintf("SetIsZoomControlEnabled(%v)", v))
+	return s.set("SetIsZoomControlEnabled", v)
 }
-func (s *fakeSettings) SetAreDevToolsEnabled(v bool) error {
-	return s.rec(fmt.Sprintf("SetAreDevToolsEnabled(%v)", v))
-}
-func (s *fakeSettings) SetIsScriptEnabled(v bool) error {
-	return s.rec(fmt.Sprintf("SetIsScriptEnabled(%v)", v))
-}
-func (s *fakeSettings) AsSettings2() (Settings2, bool) {
-	if !s.sys.hasSettings2 {
-		return nil, false
-	}
-	s.r.addRef()
-	return s, true
-}
-func (s *fakeSettings) SetUserAgent(v string) error {
-	return s.rec(fmt.Sprintf("SetUserAgent(%s)", v))
-}
-func (s *fakeSettings) AsSettings3() (Settings3, bool) {
-	if !s.sys.hasSettings3 {
-		return nil, false
-	}
-	s.r.addRef()
-	return s, true
-}
+func (s *fakeSettings) SetAreDevToolsEnabled(v bool) error { return s.set("SetAreDevToolsEnabled", v) }
+func (s *fakeSettings) SetIsScriptEnabled(v bool) error    { return s.set("SetIsScriptEnabled", v) }
+func (s *fakeSettings) SetUserAgent(v string) error        { return s.set("SetUserAgent", v) }
 func (s *fakeSettings) SetAreBrowserAcceleratorKeysEnabled(v bool) error {
-	return s.rec(fmt.Sprintf("SetAreBrowserAcceleratorKeysEnabled(%v)", v))
-}
-func (s *fakeSettings) AsSettings4() (Settings4, bool) {
-	if !s.sys.hasSettings4 {
-		return nil, false
-	}
-	s.r.addRef()
-	return s, true
+	return s.set("SetAreBrowserAcceleratorKeysEnabled", v)
 }
 func (s *fakeSettings) SetIsGeneralAutofillEnabled(v bool) error {
-	return s.rec(fmt.Sprintf("SetIsGeneralAutofillEnabled(%v)", v))
+	return s.set("SetIsGeneralAutofillEnabled", v)
 }
-func (s *fakeSettings) AsSettings5() (Settings5, bool) {
-	if !s.sys.hasSettings5 {
-		return nil, false
-	}
-	s.r.addRef()
-	return s, true
-}
-func (s *fakeSettings) SetIsPinchZoomEnabled(v bool) error {
-	return s.rec(fmt.Sprintf("SetIsPinchZoomEnabled(%v)", v))
-}
-func (s *fakeSettings) AsSettings6() (Settings6, bool) {
-	if !s.sys.hasSettings6 {
-		return nil, false
-	}
-	s.r.addRef()
-	return s, true
-}
+func (s *fakeSettings) SetIsPinchZoomEnabled(v bool) error { return s.set("SetIsPinchZoomEnabled", v) }
 func (s *fakeSettings) SetIsSwipeNavigationEnabled(v bool) error {
-	return s.rec(fmt.Sprintf("SetIsSwipeNavigationEnabled(%v)", v))
-}
-func (s *fakeSettings) AsSettings9() (Settings9, bool) {
-	if !s.sys.hasSettings9 {
-		return nil, false
-	}
-	s.r.addRef()
-	return s, true
+	return s.set("SetIsSwipeNavigationEnabled", v)
 }
 func (s *fakeSettings) SetIsNonClientRegionSupportEnabled(v bool) error {
-	return s.rec(fmt.Sprintf("SetIsNonClientRegionSupportEnabled(%v)", v))
+	return s.set("SetIsNonClientRegionSupportEnabled", v)
+}
+func (s *fakeSettings) AsSettings2() (Settings2, bool) { return s, s.cast("Settings2") }
+func (s *fakeSettings) AsSettings3() (Settings3, bool) { return s, s.cast("Settings3") }
+func (s *fakeSettings) AsSettings4() (Settings4, bool) { return s, s.cast("Settings4") }
+func (s *fakeSettings) AsSettings5() (Settings5, bool) { return s, s.cast("Settings5") }
+func (s *fakeSettings) AsSettings6() (Settings6, bool) { return s, s.cast("Settings6") }
+func (s *fakeSettings) AsSettings9() (Settings9, bool) { return s, s.cast("Settings9") }
+
+// --- Handlers ---
+
+// fakeHandlers records the calls of slice W4 between the native ones, and like the real
+// one it takes the custom protocols out of the attributes.
+type fakeHandlers struct {
+	sys      *fakeSys
+	url      string
+	headers  *wry.HeaderMap
+	protocol string
+	revoked  int
+	cell     *DragDropCell
+}
+
+func (h *fakeHandlers) call(webview WebView2, name string) error {
+	webview.(*fakeWebView).alive(name)
+	return h.sys.call(name)
+}
+func (h *fakeHandlers) AttachHandlers(hwnd HWND, webview WebView2, _ *wry.WebViewAttributes, env Environment) error {
+	env.(*fakeEnvironment).alive("AttachHandlers")
+	if h.sys.windows[hwnd] == nil {
+		panic("AttachHandlers: no window")
+	}
+	return h.call(webview, "AttachHandlers")
+}
+func (h *fakeHandlers) AttachIPCHandler(webview WebView2, handler func(wry.Request[string])) error {
+	if handler == nil {
+		panic("no handler")
+	}
+	return h.call(webview, "AttachIPCHandler")
+}
+func (h *fakeHandlers) AttachCustomProtocolHandler(webview WebView2, _ Environment, _ HWND, id, httpOrHTTPS string, attributes *wry.WebViewAttributes) error {
+	h.protocol = httpOrHTTPS + " " + id
+	clear(attributes.CustomProtocols)
+	attributes.CustomProtocols = nil
+	return h.call(webview, "AttachCustomProtocolHandler")
+}
+func (h *fakeHandlers) AddScriptToExecuteOnDocumentCreated(webview WebView2, js string) error {
+	return h.call(webview, "AddScript("+js+")")
+}
+func (h *fakeHandlers) AttachClipboardPermission(webview WebView2) error {
+	return h.call(webview, "AttachClipboardPermission")
+}
+func (h *fakeHandlers) AttachPermissionHandler(webview WebView2, handler func(wry.PermissionKind) wry.PermissionResponse) error {
+	if handler == nil {
+		panic("no handler")
+	}
+	return h.call(webview, "AttachPermissionHandler")
+}
+func (h *fakeHandlers) LoadURLWithHeaders(webview WebView2, _ Environment, url string, headers *wry.HeaderMap) error {
+	h.url, h.headers = url, headers
+	return h.call(webview, "LoadURLWithHeaders")
+}
+func (h *fakeHandlers) LoadExtensions(webview WebView2, path string) error {
+	return h.call(webview, "LoadExtensions("+path+")")
+}
+func (h *fakeHandlers) AttachDragDrop(hwnd HWND, controller Controller, _ func(wry.DragDropEvent) bool) *DragDropCell {
+	controller.(*fakeController).alive("AttachDragDrop")
+	h.cell = NewDragDropCell(func() {
+		h.revoked++
+		if h.sys.windows[hwnd] == nil {
+			panic("drop targets revoked after their window was destroyed")
+		}
+		_ = h.sys.call("RevokeDragDrop")
+	})
+	// The dispatcher subclass of the container has the other half of the cell.
+	h.sys.windows[hwnd].subclasses = append(h.sys.windows[hwnd].subclasses, fakeSubclass{proc: &SubclassProc{
+		Fn: func(_ Sys, hwnd HWND, msg uint32, w, l, _, _ uintptr) uintptr {
+			if msg == WM_DESTROY {
+				h.cell.Take()
+			}
+			return h.sys.DefSubclassProc(hwnd, msg, w, l)
+		},
+	}})
+	_ = h.sys.call("AttachDragDrop")
+	return h.cell
 }
 
 type fakeHandle struct {
@@ -756,3 +933,47 @@ type fakeHandle struct {
 }
 
 func (h fakeHandle) WindowHandle() (any, error) { return h.raw, h.err }
+
+// --- Checks ---
+
+// checkReleased fails if anything of the package or of WebView2 is left.
+func (s *fakeSys) checkReleased(t *testing.T) {
+	t.Helper()
+	for _, o := range s.objects {
+		if o.refs != 0 {
+			t.Errorf("%s still has %d references", o.name, o.refs)
+		}
+	}
+	for _, c := range s.controllers {
+		if c.closed != 1 {
+			t.Errorf("a controller was closed %d times", c.closed)
+		}
+	}
+	for hwnd, w := range s.windows {
+		if len(w.subclasses) != 0 && w.class == "" {
+			t.Errorf("window %d is still subclassed", hwnd)
+		}
+	}
+	s.checkTables(t)
+}
+
+// checkTables fails if a table of the package still has something of this system that
+// belongs to no living window.
+func (s *fakeSys) checkTables(t *testing.T) {
+	t.Helper()
+	for _, e := range subclassEntries {
+		if e.parent.sys == Sys(s) {
+			t.Errorf("a box for window %d is left", e.parent.hwnd)
+		}
+	}
+	for key := range subclassSlots {
+		if key.sys == Sys(s) {
+			t.Errorf("a slot for window %d is left", key.hwnd)
+		}
+	}
+	for key := range containers {
+		if key.sys == Sys(s) && s.windows[key.hwnd] == nil {
+			t.Errorf("container %d is still known", key.hwnd)
+		}
+	}
+}
