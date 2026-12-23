@@ -236,11 +236,12 @@ func DefinePermissions(pattern, pkgName, outDir string, finder GlobPathFinder, p
 	for _, p := range matches {
 		abs, err := filepath.Abs(p)
 		if err != nil {
-			return nil, &Error{Kind: ErrReadFile, Path: p, Err: err}
+			// Match tauri-utils src/acl/build.rs:78 flat_map(|p| p.canonicalize()).
+			continue
 		}
 		real, err := filepath.EvalSymlinks(abs)
 		if err != nil {
-			return nil, &Error{Kind: ErrReadFile, Path: abs, Err: err}
+			continue
 		}
 		p = real
 		ext := strings.TrimPrefix(filepath.Ext(p), ".")

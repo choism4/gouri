@@ -472,6 +472,17 @@ func TestSchemaAndBuildHelpers(t *testing.T) {
 	if !ok || props0["identifier"] == nil {
 		t.Fatalf("scoped plugin clause properties missing or null: %#v", clause0["properties"])
 	}
+	then0, _ := clause0["then"].(map[string]any)
+	thenProps, _ := then0["properties"].(map[string]any)
+	for _, field := range []string{"allow", "deny"} {
+		fSchema, ok := thenProps[field].(map[string]any)
+		if !ok || fSchema["items"] == nil {
+			t.Fatalf("scoped plugin %s schema missing items: %#v", field, thenProps[field])
+		}
+		if _, hasType := fSchema["type"]; hasType {
+			t.Fatalf("scoped plugin %s schema must not add type constraint (Rust emits items only so null is allowed): %#v", field, fSchema)
+		}
+	}
 	fallbackClause, _ := allOf[1].(map[string]any)
 	fbProps, ok := fallbackClause["properties"].(map[string]any)
 	if !ok || fbProps["identifier"] == nil {
@@ -601,14 +612,8 @@ func TestPR171ReviewFixes(t *testing.T) {
 	if err := os.WriteFile(permFile, []byte(`{"permission":[{"identifier":"allow-x","commands":{"allow":["x"]}}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	rel, err := filepath.Rel(cwd, permFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Chdir(tmp)
+	rel := filepath.Base(permFile)
 	outDir := filepath.Join(tmp, "out")
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -643,6 +648,11 @@ func TestPR171ReviewFixes(t *testing.T) {
 	var listed2 []string
 	if err := json.Unmarshal(list2Bytes, &listed2); err != nil || len(listed2) != 1 || listed2[0] != "..perm.json" {
 		t.Fatalf("expected relative ..perm.json, got %v err=%v", listed2, err)
+	}
+	// Missing path failing canonicalization is skipped (matching build.rs:78 flat_map).
+	missingPath := filepath.Join(tmp, "does-not-exist.json")
+	if gotSkip, err := DefinePermissions(missingPath, "pkg3", outDir, staticFinder{paths: []string{missingPath}}, nil, nil); err != nil || len(gotSkip) != 0 {
+		t.Fatalf("expected missing path skipped without error, got %+v err=%v", gotSkip, err)
 	}
 }
 

@@ -135,7 +135,6 @@ func (m Manifest) ParseGlobalScopeSchema() (*ScopeSchema, error) {
 	delete(root, "$schema")
 	delete(root, "title")
 	schema := map[string]any{
-		"type":  "array",
 		"items": root,
 	}
 	return &ScopeSchema{Schema: schema, Definitions: defs}, nil

@@ -4,6 +4,8 @@
 
 [![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.4.1](https://img.shields.io/badge/version-v0.4.1-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#아키텍처) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
 
+> 데스크톱은 cgo를 사용하지 않습니다. [모바일 실험](mobile/README.md)에서만 cgo 브리지를 사용합니다.
+
 **독립형 순수 Go 데스크톱 앱 프레임워크 (zero cgo 웹뷰) — Rust Tauri 대안 Go 런타임으로 캐시 부담을 100× 이상 줄입니다.** 비대한 `target/` 디렉터리 대신 순수 Go(`CGO_ENABLED=0`)로 네이티브 데스크톱 앱을 배포하세요: 1초 미만의 증분 컴파일 루프, 병렬 워크트리 간 단일 `GOCACHE` 공유, 완전한 Zero-Cgo, `gouri://` 바이너리 스트리밍, 에이전트 네이티브 `--smoke-test` 실 웹뷰 검증까지 기본 제공합니다. 인터랙티브 [Worktree 캐시 & 빌드 계산기](https://choism4.github.io/gouri/)도 직접 확인해 보세요.
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)

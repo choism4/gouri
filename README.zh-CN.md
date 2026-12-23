@@ -4,6 +4,8 @@
 
 [![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.4.1](https://img.shields.io/badge/version-v0.4.1-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#架构设计) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
 
+> 桌面端不使用 cgo。仅[移动端实验](mobile/README.md)使用 cgo 桥接。
+
 **独立的纯 Go 零 CGO 桌面应用运行时与 Go WebView 框架 — 轻量级 Rust Tauri 替代方案，编译缓存轻 100× 以上。** 用纯 Go（`CGO_ENABLED=0`）直接构建原生桌面应用，彻底告别庞大的 `target/` 目录：亚秒级增量编译、多并行 worktree 共享同一份 `GOCACHE`、零 Cgo 依赖、原生 `gouri://` 二进制流式传输，以及面向编码 Agent 的内置 `--smoke-test` 真实 WebView 验证。欢迎体验在线交互式 [Worktree 缓存与构建计算器](https://choism4.github.io/gouri/)。
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
