@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -402,7 +403,7 @@ func TestEveryScenarioCanBeSame(t *testing.T) {
 }
 
 func TestTheManifestNamesTheCommitOfABinary(t *testing.T) {
-	exe, err := os.Executable()
+	exe, err := exec.LookPath("go") // a Go binary that was not built from this repository
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +417,6 @@ func TestTheManifestNamesTheCommitOfABinary(t *testing.T) {
 	if _, err := readManifest(out, testCommit, "windows", "gouri"); err == nil {
 		t.Error("the builds of another system were accepted")
 	}
-	// A test binary carries no commit, or that of this repository.
 	if err := writeManifest([]string{"-commit", testCommit, "-os", "darwin", "-out", out, "gouri=" + exe}); err == nil {
 		t.Error("a Go binary of an unknown commit was accepted")
 	}
