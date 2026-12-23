@@ -5,10 +5,14 @@ package android
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -516,7 +520,11 @@ func TestDeviceRunLogcatStacktraceAndSelection(t *testing.T) {
 	root := t.TempDir()
 	cfg := testConfig(t, root)
 	cfg.logcatFilterSpecs = []string{"*:S"}
-	env := testEnv(t, "/sdk", "/ndk", "linux", "amd64")
+	sdk, ndk := "/sdk", "/ndk"
+	if runtime.GOOS == "windows" {
+		sdk, ndk = `C:\sdk`, `C:\ndk`
+	}
+	env := testEnv(t, sdk, ndk, runtime.GOOS, "amd64")
 	arm64, _ := ForName("aarch64")
 	dev := newDevice("emulator-5554", "Pixel", "sdk_model", arm64, StatusConnected)
 
@@ -531,8 +539,16 @@ func TestDeviceRunLogcatStacktraceAndSelection(t *testing.T) {
 	}
 
 	var calls []string
+	var getpropCalls int
 	r := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
 		calls = append(calls, c.Program+" "+strings.Join(c.Args, " "))
+		if strings.Contains(strings.Join(c.Args, " "), "getprop") {
+			getpropCalls++
+			if getpropCalls > 5 {
+				t.Errorf("unexpected unbounded getprop retries: %v", c.Args)
+				return util.CommandOutput{ExitCode: 1}, nil
+			}
+		}
 		if strings.Contains(strings.Join(c.Args, " "), "init.svc.bootanim") {
 			return util.CommandOutput{Stdout: []byte("stopped\n")}, nil
 		}
@@ -548,7 +564,7 @@ func TestDeviceRunLogcatStacktraceAndSelection(t *testing.T) {
 		BuildAppBundle:      false,
 		Activity:            "com.example.demo_app.MainActivity",
 		ApplicationIDSuffix: &suffix,
-		GOOS:                "linux",
+		GOOS:                runtime.GOOS,
 		Exists:              func(string) bool { return true },
 		SleepFn:             func(time.Duration) {},
 	}); err != nil {
@@ -558,16 +574,30 @@ func TestDeviceRunLogcatStacktraceAndSelection(t *testing.T) {
 	if !strings.Contains(lastCall, "logcat -v color -s demo-app:I --pid 1234 *:S") {
 		t.Fatalf("unexpected logcat call: %q (all: %v)", lastCall, calls)
 	}
+	if !strings.Contains(strings.Join(calls, "\n"), "init.svc.bootanim") {
+		t.Fatalf("emulator APK run must wait for bootanim, calls: %v", calls)
+	}
 
 	logcatCmd, stackCmd, err := dev.StacktraceCommands(cfg, env)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(logcatCmd.Args, []string{"-s", "emulator-5554", "logcat", "-d", "-sym", "gen/android/app/src/main/jniLibs/arm64-v8a"}) {
+	if !reflect.DeepEqual(logcatCmd.Args, []string{"-s", "emulator-5554", "logcat", "-d"}) {
 		t.Fatalf("stacktrace logcat args = %v", logcatCmd.Args)
 	}
-	if stackCmd.Program != "/ndk/ndk-stack" || !strings.HasPrefix(stackCmd.Env["PATH"], "/ndk:") {
-		t.Fatalf("stackCmd = %+v", stackCmd)
+	wantStackProg := filepath.Join(ndk, OSConstsForOS(runtime.GOOS).NdkStack)
+	wantSym := "gen/android/app/src/main/jniLibs/arm64-v8a"
+	wantPathPrefix := ndk + ":"
+	if runtime.GOOS == "windows" {
+		// Upstream Path::join and strip_prefix preserve interior '/' from literals
+		// and insert '\' between joined segments on Windows.
+		wantSym = `gen/android\app/src/main/jniLibs/arm64-v8a`
+		wantPathPrefix = ndk + ";"
+	}
+	if stackCmd.Program != wantStackProg ||
+		!reflect.DeepEqual(stackCmd.Args, []string{"-sym", wantSym}) ||
+		!strings.HasPrefix(stackCmd.Env["PATH"], wantPathPrefix) {
+		t.Fatalf("stackCmd = %+v (want program=%q sym=%q pathPrefix=%q)", stackCmd, wantStackProg, wantSym, wantPathPrefix)
 	}
 
 	// Device selection through cargomobile2.PromptDevice.
@@ -608,19 +638,24 @@ func TestJniLibsAndSymlinkLibsAndCLIRetiredHelpers(t *testing.T) {
 	brokenLink := filepath.Join(libs.Path(), "broken.so")
 	validLink := filepath.Join(libs.Path(), "valid.so")
 	if err := os.Symlink(filepath.Join(root, "nope.so"), brokenLink); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(validTarget, validLink); err != nil {
-		t.Fatal(err)
-	}
-	if err := RemoveBrokenLinks(cfg); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(brokenLink); !os.IsNotExist(err) {
-		t.Fatalf("expected broken symlink removed")
-	}
-	if _, err := os.Lstat(validLink); err != nil {
-		t.Fatalf("expected valid symlink kept: %v", err)
+		if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege") {
+			t.Logf("symlink privilege unavailable on Windows, skipping RemoveBrokenLinks check: %v", err)
+		} else {
+			t.Fatal(err)
+		}
+	} else {
+		if err := os.Symlink(validTarget, validLink); err != nil {
+			t.Fatal(err)
+		}
+		if err := RemoveBrokenLinks(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(brokenLink); !os.IsNotExist(err) {
+			t.Fatalf("expected broken symlink removed")
+		}
+		if _, err := os.Lstat(validLink); err != nil {
+			t.Fatalf("expected valid symlink kept: %v", err)
+		}
 	}
 
 	// SymlinkLibs invokes ln for both app .so and libc++_shared.so when readelf lists it.
@@ -640,11 +675,47 @@ func TestJniLibsAndSymlinkLibsAndCLIRetiredHelpers(t *testing.T) {
 		t.Fatal(err)
 	}
 	ndkEnv.ndkHome = filepath.Join(root, "ndk")
-	if err := arm64.SymlinkLibs(r, cfg, ndkEnv, validTarget); err != nil {
-		t.Fatal(err)
-	}
-	if len(r.calls) != 3 {
-		t.Fatalf("expected 3 runner calls (ln app, readelf, ln libcxx), got %d: %+v", len(r.calls), r.calls)
+	symErr := arm64.SymlinkLibs(r, cfg, ndkEnv, validTarget)
+	if runtime.GOOS != "windows" {
+		if symErr != nil {
+			t.Fatal(symErr)
+		}
+		if len(r.calls) != 3 {
+			t.Fatalf("expected 3 runner calls (ln app, readelf, ln libcxx), got %d: %+v", len(r.calls), r.calls)
+		}
+		// App symlink must use lib<lib_name>.so and readelf must inspect src directly.
+		if got := r.calls[0].Args[len(r.calls[0].Args)-1]; filepath.Base(got) != cfg.SoName() {
+			t.Fatalf("app symlink dest = %q, want base %q", got, cfg.SoName())
+		}
+		if r.calls[1].Args[1] != validTarget {
+			t.Fatalf("readelf must inspect real lib %q, got %q", validTarget, r.calls[1].Args[1])
+		}
+	} else {
+		// On Windows ForceSymlink uses native os.Symlink without invoking `ln`.
+		if symErr != nil {
+			if strings.Contains(strings.ToLower(symErr.Error()), "privilege") {
+				t.Logf("symlink privilege unavailable on Windows, skipping SymlinkLibs native symlink assertions: %v", symErr)
+			} else {
+				t.Fatal(symErr)
+			}
+		} else {
+			if len(r.calls) != 1 {
+				t.Fatalf("expected 1 runner call (readelf only on Windows), got %d: %+v", len(r.calls), r.calls)
+			}
+			if r.calls[0].Args[1] != validTarget {
+				t.Fatalf("readelf must inspect real lib %q, got %q", validTarget, r.calls[0].Args[1])
+			}
+			for name, wantTarget := range map[string]string{
+				cfg.SoName():       validTarget,
+				"libc++_shared.so": fakeLibcxx,
+			} {
+				gotTarget, rerr := os.Readlink(filepath.Join(libs.Path(), name))
+				if rerr != nil || gotTarget != wantTarget {
+					t.Fatalf("windows symlink %s = (%q, %v), want %q", name, gotTarget, rerr, wantTarget)
+				}
+			}
+			t.Logf("created native Windows symlinks for %s and libc++_shared.so", cfg.SoName())
+		}
 	}
 
 	// CLI helpers.
@@ -701,7 +772,7 @@ func TestGenProjectViaInitHooks(t *testing.T) {
 	r := &fakeRunner{}
 	bike := bicycle.New(nil, nil, bicycle.NewJsonMap())
 	var out bytes.Buffer
-	err := cm.ExecInit(cm.InitOptions{GOOS: "linux", Cwd: appDir}, cm.InitHooks{
+	err := cm.ExecInit(cm.InitOptions{GOOS: runtime.GOOS, Cwd: appDir}, cm.InitHooks{
 		RootDir:       appDir,
 		AssetDir:      cfg.App().AssetDir(),
 		FreshlyMinted: true,
@@ -711,38 +782,56 @@ func TestGenProjectViaInitHooks(t *testing.T) {
 		AndroidInit: InitHook(cfg, &meta, bike, r, GenOptions{
 			TemplateDir:          tplDir,
 			AssetPackTemplateDir: packTplDir,
-			GOOS:                 "linux",
+			GOOS:                 runtime.GOOS,
 			Out:                  &out,
 		}),
 	})
-	if err != nil {
+	if err != nil && !(runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege")) {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(cfg.ProjectDir(), "settings.gradle"))
-	if err != nil {
-		t.Fatal(err)
+	got, rerr := os.ReadFile(filepath.Join(cfg.ProjectDir(), "settings.gradle"))
+	if rerr != nil {
+		t.Fatal(rerr)
 	}
-	if want := "root=../../;win=false;vk=false;packs=pack1,"; string(got) != want {
+	wantWin := "false"
+	if runtime.GOOS == "windows" {
+		wantWin = "true"
+	}
+	if want := "root=../../;win=" + wantWin + ";vk=false;packs=pack1,"; string(got) != want {
 		t.Fatalf("settings.gradle = %q, want %q", string(got), want)
 	}
-	gotPack, err := os.ReadFile(filepath.Join(cfg.ProjectDir(), "pack1", "build.gradle"))
-	if err != nil || string(gotPack) != "pack1:install-time" {
-		t.Fatalf("pack build.gradle = %q err %v", string(gotPack), err)
+	gotPack, rerr := os.ReadFile(filepath.Join(cfg.ProjectDir(), "pack1", "build.gradle"))
+	if rerr != nil || string(gotPack) != "pack1:install-time" {
+		t.Fatalf("pack build.gradle = %q err %v", string(gotPack), rerr)
 	}
-	gotSrc, err := os.ReadFile(filepath.Join(cfg.ProjectDir(), "app", "extra.kt"))
-	if err != nil || string(gotSrc) != "class Extra" {
-		t.Fatalf("copied app source = %q err %v", string(gotSrc), err)
+	gotSrc, rerr := os.ReadFile(filepath.Join(cfg.ProjectDir(), "app", "extra.kt"))
+	if rerr != nil || string(gotSrc) != "class Extra" {
+		t.Fatalf("copied app source = %q err %v", string(gotSrc), rerr)
 	}
-	if !strings.Contains(out.String(), "APK from app bundle") {
-		t.Fatalf("expected asset-pack action request report, got %q", out.String())
-	}
-	if len(r.calls) == 0 || r.calls[len(r.calls)-1].Program != "ln" {
-		t.Fatalf("expected final relative ln call for asset dir, got %+v", r.calls)
-	}
-	lnCall := r.calls[len(r.calls)-1]
-	wantLNArgs := []string{"-n", "-s", "-f", "../../../../../assets", filepath.Join(cfg.ProjectDir(), "app/src/main/assets")}
-	if !reflect.DeepEqual(lnCall.Args, wantLNArgs) {
-		t.Fatalf("ln args = %v, want %v", lnCall.Args, wantLNArgs)
+	if runtime.GOOS != "windows" {
+		if !strings.Contains(out.String(), "APK from app bundle") {
+			t.Fatalf("expected asset-pack action request report, got %q", out.String())
+		}
+		if len(r.calls) == 0 || r.calls[len(r.calls)-1].Program != "ln" {
+			t.Fatalf("expected final relative ln call for asset dir, got %+v", r.calls)
+		}
+		lnCall := r.calls[len(r.calls)-1]
+		wantLNArgs := []string{"-n", "-s", "-f", "../../../../../assets", filepath.Join(cfg.ProjectDir(), "app/src/main/assets")}
+		if !reflect.DeepEqual(lnCall.Args, wantLNArgs) {
+			t.Fatalf("ln args = %v, want %v", lnCall.Args, wantLNArgs)
+		}
+	} else if err != nil {
+		t.Logf("symlink privilege unavailable on Windows, skipping asset dir symlink check: %v", err)
+	} else {
+		if !strings.Contains(out.String(), "APK from app bundle") {
+			t.Fatalf("expected asset-pack action request report, got %q", out.String())
+		}
+		assetsLink := filepath.Join(cfg.ProjectDir(), "app", "src", "main", "assets")
+		gotTarget, lerr := os.Readlink(assetsLink)
+		if lerr != nil || gotTarget != `..\..\..\..\..\assets` {
+			t.Fatalf("windows assets symlink = (%q, %v), want %q", gotTarget, lerr, `..\..\..\..\..\assets`)
+		}
+		t.Logf("created native Windows asset symlink %s -> %s", assetsLink, gotTarget)
 	}
 }
 
@@ -859,5 +948,765 @@ func TestDeviceRunAppBundleAndCLIBuild(t *testing.T) {
 	all, err := GetTargetsOrAll(nil)
 	if err != nil || len(all) != 4 {
 		t.Fatalf("GetTargetsOrAll(nil) = %v err %v", all, err)
+	}
+}
+
+func isDupStdio(c util.Command) bool {
+	return c.Stdin == util.Duplicate && c.Stdout == util.Duplicate && c.Stderr == util.Duplicate
+}
+
+func assertCmd(t *testing.T, got util.Command, wantProg string, wantArgs []string, wantEnv map[string]string, wantInherit bool) {
+	t.Helper()
+	if got.Program != wantProg {
+		t.Fatalf("Program = %q, want %q", got.Program, wantProg)
+	}
+	if !reflect.DeepEqual(got.Args, wantArgs) {
+		t.Fatalf("Args = %v, want %v", got.Args, wantArgs)
+	}
+	if got.ReplaceEnv {
+		t.Fatalf("ReplaceEnv must be false (additive env) for %s %v", got.Program, got.Args)
+	}
+	gotInherit := got.InheritStdio || isDupStdio(got)
+	if gotInherit != wantInherit {
+		t.Fatalf("inherited stdio = %v (streams=%d/%d/%d), want %v for %s %v", gotInherit, got.Stdin, got.Stdout, got.Stderr, wantInherit, got.Program, got.Args)
+	}
+	if wantEnv != nil && !reflect.DeepEqual(got.Env, wantEnv) {
+		t.Fatalf("Env = %v, want %v for %s %v", got.Env, wantEnv, got.Program, got.Args)
+	}
+}
+
+func TestPR172Part1AdbFailuresAndBootWait(t *testing.T) {
+	env := testEnv(t, "/sdk", "/ndk", "linux", "amd64")
+	wantEnv := env.ExplicitEnv()
+
+	// 1. Failing getprop ro.product.model returns error (not empty model).
+	rModelFail := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
+		assertCmd(t, c, "/sdk/platform-tools/adb", c.Args, wantEnv, false)
+		switch strings.Join(c.Args, " ") {
+		case "devices":
+			return util.CommandOutput{Stdout: []byte("List of devices attached\nSER00001\tdevice\n")}, nil
+		case "-s SER00001 shell getprop ro.product.model":
+			return util.CommandOutput{ExitCode: 1}, nil
+		default:
+			return util.CommandOutput{ExitCode: 1}, nil
+		}
+	}}
+	if _, err := DeviceList(rModelFail, env, nil); err == nil {
+		t.Fatal("expected error when ro.product.model exits 1")
+	}
+
+	// 2. Failing `emu avd name` must NOT call ro.boot.qemu.avd_name; DeviceList falls back to model.
+	var calledBootProp bool
+	rEmuFail := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
+		j := strings.Join(c.Args, " ")
+		switch j {
+		case "devices":
+			return util.CommandOutput{Stdout: []byte("List of devices attached\nemulator-5554\tdevice\n")}, nil
+		case "-s emulator-5554 shell getprop ro.product.model":
+			return util.CommandOutput{Stdout: []byte("sdk_gphone\n")}, nil
+		case "-s emulator-5554 emu avd name":
+			return util.CommandOutput{ExitCode: 1, Stdout: []byte("ignored")}, nil
+		case "-s emulator-5554 shell getprop ro.boot.qemu.avd_name":
+			calledBootProp = true
+			return util.CommandOutput{Stdout: []byte("WrongFallback\n")}, nil
+		case "-s emulator-5554 shell getprop ro.product.cpu.abi":
+			return util.CommandOutput{Stdout: []byte("arm64-v8a\n")}, nil
+		default:
+			return util.CommandOutput{ExitCode: 1}, nil
+		}
+	}}
+	devs, err := DeviceList(rEmuFail, env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calledBootProp {
+		t.Fatal("emu avd name exit 1 must not query ro.boot.qemu.avd_name")
+	}
+	if len(devs) != 1 || devs[0].Name() != "sdk_gphone" || devs[0].Model() != "sdk_gphone" {
+		t.Fatalf("unexpected fallback device: %+v", devs)
+	}
+
+	// 3. Empty `emu avd name` (exit 0) + failing ro.boot.qemu.avd_name falls back to model.
+	rBootPropFail := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
+		switch strings.Join(c.Args, " ") {
+		case "devices":
+			return util.CommandOutput{Stdout: []byte("List of devices attached\nemulator-5554\tdevice\n")}, nil
+		case "-s emulator-5554 shell getprop ro.product.model":
+			return util.CommandOutput{Stdout: []byte("sdk_gphone\n")}, nil
+		case "-s emulator-5554 emu avd name":
+			return util.CommandOutput{Stdout: []byte("\n")}, nil
+		case "-s emulator-5554 shell getprop ro.boot.qemu.avd_name":
+			return util.CommandOutput{ExitCode: 1}, nil
+		case "-s emulator-5554 shell getprop ro.product.cpu.abi":
+			return util.CommandOutput{Stdout: []byte("arm64-v8a\n")}, nil
+		default:
+			return util.CommandOutput{ExitCode: 1}, nil
+		}
+	}}
+	devs, err = DeviceList(rBootPropFail, env, nil)
+	if err != nil || len(devs) != 1 || devs[0].Name() != "sdk_gphone" {
+		t.Fatalf("expected fallback to model on failed boot prop, got %+v err %v", devs, err)
+	}
+
+	// 4. Failing dumpsys bluetooth_manager with text must NOT use the text.
+	rDumpFail := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{ExitCode: 1, Stdout: []byte("  name: FakeName\n")}, nil
+	}}
+	if _, err := DeviceName(rDumpFail, env, "SER00001", nil); err == nil {
+		t.Fatal("expected error when dumpsys exits 1 even with matching text")
+	}
+
+	// 5. WaitDeviceBoot ends immediately on non-zero exit (emulator gone).
+	arm64, _ := ForName("aarch64")
+	emu := newDevice("emulator-5554", "AVD", "sdk", arm64, StatusConnected)
+	rGone := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{ExitCode: 1}, nil
+	}}
+	sleeps := 0
+	emu.WaitDeviceBoot(rGone, env, func(time.Duration) { sleeps++ })
+	if len(rGone.calls) != 1 || sleeps != 0 {
+		t.Fatalf("WaitDeviceBoot should stop after 1 failing call, calls=%d sleeps=%d", len(rGone.calls), sleeps)
+	}
+	assertCmd(t, rGone.calls[0], "/sdk/platform-tools/adb", []string{"-s", "emulator-5554", "shell", "getprop", "init.svc.bootanim"}, wantEnv, false)
+
+	// 6. WaitDeviceBoot retries when running, stops on stopped (bounded so a broken
+	//    boot property mutation fails fast instead of looping indefinitely).
+	attempts := 0
+	rBoot := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		attempts++
+		if attempts > 5 {
+			t.Errorf("WaitDeviceBoot retried without end (%d attempts)", attempts)
+			return util.CommandOutput{ExitCode: 1}, nil
+		}
+		if attempts == 1 {
+			return util.CommandOutput{Stdout: []byte("running\n")}, nil
+		}
+		return util.CommandOutput{Stdout: []byte("stopped\n")}, nil
+	}}
+	sleeps = 0
+	emu.WaitDeviceBoot(rBoot, env, func(time.Duration) { sleeps++ })
+	if attempts != 2 || sleeps != 1 {
+		t.Fatalf("WaitDeviceBoot attempts=%d sleeps=%d, want 2 and 1", attempts, sleeps)
+	}
+}
+
+func TestPR172Part1ProjectSafetyAndMetadata(t *testing.T) {
+	root := t.TempDir()
+	tplDir := filepath.Join(root, "tpl")
+	if err := os.MkdirAll(tplDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tplDir, "README.md"), []byte("tpl"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	appDir := filepath.Join(root, "app")
+	if err := os.MkdirAll(appDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig(t, appDir)
+	bike := bicycle.New(nil, nil, bicycle.NewJsonMap())
+
+	// 1. nil filter returns error before anything is written.
+	meta := DefaultMetadata()
+	if err := GenProject(cfg, &meta, bike, nil, &fakeRunner{}, GenOptions{TemplateDir: tplDir, GOOS: "linux"}); err == nil {
+		t.Fatal("expected error for nil filter")
+	}
+	if _, err := os.Stat(cfg.ProjectDir()); err == nil {
+		t.Fatal("nil filter must fail before creating project dir")
+	}
+
+	// 2. Zero-value templating.Filter{} is Protected (not WildWest).
+	var zeroFilter templating.Filter
+	if zeroFilter.Kind != templating.FilterProtected {
+		t.Fatalf("zero-value Filter.Kind = %v, want FilterProtected", zeroFilter.Kind)
+	}
+	if zeroFilter.Allow(bicycle.Action{Kind: bicycle.ActionCopyFile, Dest: filepath.Join(appDir, "x")}) {
+		t.Fatal("zero-value Filter{} must not allow writes")
+	}
+
+	// 3. Folder in app-sources must NOT truncate an existing file of the same name.
+	if err := os.MkdirAll(filepath.Join(appDir, "app-src", "res"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	existing := filepath.Join(cfg.ProjectDir(), "app", "res")
+	if err := os.MkdirAll(filepath.Dir(existing), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(existing, []byte("MY FILE"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	metaDir := DefaultMetadata()
+	metaDir.AppSources = []string{"app-src/res"}
+	if err := GenProject(cfg, &metaDir, bike, &templating.Filter{Kind: templating.FilterWildWest}, &fakeRunner{}, GenOptions{TemplateDir: tplDir, GOOS: "linux"}); err == nil {
+		t.Fatal("expected error for directory in app-sources")
+	}
+	data, err := os.ReadFile(existing)
+	if err != nil || string(data) != "MY FILE" {
+		t.Fatalf("existing file damaged: %q err %v", string(data), err)
+	}
+
+	// 4. `src/..` in app-sources rejected.
+	metaDots := DefaultMetadata()
+	metaDots.AppSources = []string{"app-src/.."}
+	if err := GenProject(cfg, &metaDots, bike, &templating.Filter{Kind: templating.FilterWildWest}, &fakeRunner{}, GenOptions{TemplateDir: tplDir, GOOS: "linux"}); err == nil {
+		t.Fatal("expected error for src/.. in app-sources")
+	}
+
+	// 5. Absolute app-sources path copies and preserves 0755 mode.
+	absSrc := filepath.Join(root, "tool.sh")
+	if err := os.WriteFile(absSrc, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	metaAbs := DefaultMetadata()
+	metaAbs.AppSources = []string{absSrc}
+	if err := GenProject(cfg, &metaAbs, bike, &templating.Filter{Kind: templating.FilterWildWest}, &fakeRunner{}, GenOptions{TemplateDir: tplDir, GOOS: "linux"}); err != nil {
+		t.Fatalf("absolute app-sources failed: %v", err)
+	}
+	copied := filepath.Join(cfg.ProjectDir(), "app", "tool.sh")
+	info, err := os.Stat(copied)
+	if err != nil {
+		t.Fatalf("copied stat err %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		if info.Mode().Perm() != 0o755 {
+			t.Fatalf("copied mode = %v, want 0755", info.Mode().Perm())
+		}
+	} else {
+		t.Logf("NTFS does not preserve POSIX 0755 mode bit on Windows (got %v)", info.Mode().Perm())
+	}
+
+	// 6. Real non-empty app/src/main/assets dir stops with an error instead of deleting.
+	assetsDir := filepath.Join(cfg.ProjectDir(), "app", "src", "main", "assets")
+	// Remove any dangling symlink left by step 5 on symlink-capable Windows hosts.
+	if fi, lerr := os.Lstat(assetsDir); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+		_ = os.Remove(assetsDir)
+	}
+	if err := os.MkdirAll(assetsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(assetsDir, "keep.txt")
+	if err := os.WriteFile(keep, []byte("precious"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	metaEmpty := DefaultMetadata()
+	if err := GenProject(cfg, &metaEmpty, bike, &templating.Filter{Kind: templating.FilterWildWest}, &fakeRunner{}, GenOptions{TemplateDir: tplDir, GOOS: "linux"}); err == nil {
+		t.Fatal("expected error refusing to delete non-empty assets dir")
+	}
+	if got, err := os.ReadFile(keep); err != nil || string(got) != "precious" {
+		t.Fatalf("user asset lost: %q err %v", string(got), err)
+	}
+
+	// 7. app-sources naming the destination itself fails instead of truncating.
+	sameDst := filepath.Join(cfg.ProjectDir(), "app", "same.kt")
+	if err := os.WriteFile(sameDst, []byte("keep me"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	metaSame := DefaultMetadata()
+	metaSame.AppSources = []string{sameDst}
+	if err := GenProject(cfg, &metaSame, bike, &templating.Filter{Kind: templating.FilterWildWest}, &fakeRunner{}, GenOptions{TemplateDir: tplDir, GOOS: "linux"}); err == nil {
+		t.Fatal("expected error for app-sources naming target itself")
+	}
+	if got, err := os.ReadFile(sameDst); err != nil || string(got) != "keep me" {
+		t.Fatalf("same-file truncated: %q err %v", string(got), err)
+	}
+
+	// 8. AssetPackInfo required fields and Metadata JSON supported defaults.
+	var ap AssetPackInfo
+	if err := json.Unmarshal([]byte(`{}`), &ap); err == nil {
+		t.Fatal("expected missing name/delivery_type error")
+	}
+	if err := json.Unmarshal([]byte(`{"name":"p"}`), &ap); err == nil {
+		t.Fatal("expected missing delivery_type error")
+	}
+	if err := json.Unmarshal([]byte(`{"name":null,"delivery_type":"install-time"}`), &ap); err == nil {
+		t.Fatal("expected null name error")
+	}
+	var m Metadata
+	if err := json.Unmarshal([]byte(`{}`), &m); err != nil || !m.Supported {
+		t.Fatalf("Metadata {} = %+v err %v, want Supported=true", m, err)
+	}
+	if err := json.Unmarshal([]byte(`{"supported":null}`), &m); err == nil {
+		t.Fatal("expected error for supported: null")
+	}
+	var mFalse Metadata
+	if err := json.Unmarshal([]byte(`{"supported":false}`), &mFalse); err != nil || mFalse.Supported {
+		t.Fatalf("Metadata false = %+v err %v", mFalse, err)
+	}
+}
+
+func TestPR172Part1FullCommandRecordersAndFollowUps(t *testing.T) {
+	root := t.TempDir()
+	cfg := testConfig(t, root)
+	env := testEnv(t, "/sdk", "/ndk", "linux", "amd64")
+	wantEnv := env.ExplicitEnv()
+	arm64, _ := ForName("aarch64")
+	dev := newDevice("emulator-5554", "AVD", "sdk", arm64, StatusConnected)
+
+	// Verify exact Env, InheritStdio, and Args across all commands in RunWithApplicationIDSuffix.
+	var getpropCalls int
+	r := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
+		j := strings.Join(c.Args, " ")
+		if strings.Contains(j, "getprop") {
+			getpropCalls++
+			if getpropCalls > 5 {
+				t.Errorf("unexpected unbounded getprop retries: %v", c.Args)
+				return util.CommandOutput{ExitCode: 1}, nil
+			}
+		}
+		if strings.Contains(j, "init.svc.bootanim") {
+			return util.CommandOutput{Stdout: []byte("stopped\n")}, nil
+		}
+		if strings.Contains(j, "pidof") {
+			return util.CommandOutput{Stdout: []byte("42\n")}, nil
+		}
+		return util.CommandOutput{}, nil
+	}}
+	// Use empty GOOS to confirm follow-up #3 defaults to runtime.GOOS.
+	if _, err := dev.RunWithApplicationIDSuffix(r, cfg, env, RunOptions{
+		NoiseLevel:     cm.NoiseLevelPolite,
+		Profile:        cm.ProfileDebug,
+		BuildAppBundle: true,
+		Activity:       ".Main",
+		ToolsDir:       "/tools",
+		Exists:         func(string) bool { return true },
+		SleepFn:        func(time.Duration) {},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var sawBuildAPKs, sawInstallAPKs, sawWake, sawPidof, sawBoot, sawStart, sawLogcat bool
+	for _, c := range r.calls {
+		j := strings.Join(c.Args, " ")
+		switch {
+		case strings.Contains(j, "build-apks"):
+			sawBuildAPKs = true
+			if !isDupStdio(c) || !strings.Contains(j, "--connected-device") {
+				t.Fatalf("bad build-apks cmd: %+v", c)
+			}
+		case strings.Contains(j, "install-apks"):
+			sawInstallAPKs = true
+			if !isDupStdio(c) || !strings.Contains(j, "--apks=") {
+				t.Fatalf("bad install-apks cmd: %+v", c)
+			}
+		case strings.Contains(j, "init.svc.bootanim"):
+			sawBoot = true
+			assertCmd(t, c, "/sdk/platform-tools/adb", []string{"-s", "emulator-5554", "shell", "getprop", "init.svc.bootanim"}, wantEnv, false)
+		case strings.Contains(j, "am start"):
+			sawStart = true
+			assertCmd(t, c, "/sdk/platform-tools/adb", []string{"-s", "emulator-5554", "shell", "am", "start", "-n", "com.example.demo_app/.Main"}, wantEnv, true)
+		case strings.Contains(j, "KEYCODE_WAKEUP"):
+			sawWake = true
+			assertCmd(t, c, "/sdk/platform-tools/adb", []string{"-s", "emulator-5554", "shell", "input", "keyevent", "KEYCODE_WAKEUP"}, wantEnv, true)
+		case strings.Contains(j, "pidof"):
+			sawPidof = true
+			// Upstream src/android/device.rs:479 omits -s <serial> for pidof.
+			assertCmd(t, c, "/sdk/platform-tools/adb", []string{"shell", "pidof", "-s", "com.example.demo_app"}, wantEnv, false)
+		case strings.Contains(j, "logcat"):
+			sawLogcat = true
+			// Upstream src/android/device.rs:498 omits -s <serial> for logcat.
+			assertCmd(t, c, "/sdk/platform-tools/adb", []string{"logcat", "-v", "color", "-s", "demo-app:W", "--pid", "42"}, wantEnv, true)
+		}
+	}
+	if !sawBuildAPKs || !sawInstallAPKs || !sawBoot || !sawStart || !sawWake || !sawPidof || !sawLogcat {
+		t.Fatalf("missing call(s): build=%v install=%v boot=%v start=%v wake=%v pidof=%v logcat=%v", sawBuildAPKs, sawInstallAPKs, sawBoot, sawStart, sawWake, sawPidof, sawLogcat)
+	}
+
+	// Verify InstallAPK uses `install -r` with InheritStdio and ExplicitEnv, AND picks newest APK.
+	apkDir := filepath.Join(cfg.ProjectDir(), "app/build/outputs/apk/arm64/release")
+	if err := os.MkdirAll(apkDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	apkPaths := APKsPaths(cfg, cm.ProfileRelease, arm64.Arch, "linux")
+	if len(apkPaths) < 2 {
+		t.Fatalf("expected >=2 release APK candidate paths, got %v", apkPaths)
+	}
+	older := time.Now().Add(-10 * time.Minute)
+	newer := time.Now()
+	if err := os.WriteFile(apkPaths[0], []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(apkPaths[0], older, older)
+	newestAPK := apkPaths[len(apkPaths)-1]
+	if err := os.WriteFile(newestAPK, []byte("b"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(newestAPK, newer, newer)
+	rAPK := &fakeRunner{}
+	if err := dev.InstallAPK(rAPK, cfg, env, cm.ProfileRelease, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	assertCmd(t, rAPK.calls[0], "/sdk/platform-tools/adb", []string{"-s", "emulator-5554", "install", "-r", newestAPK}, wantEnv, true)
+
+	// Verify Stacktrace prints "-- no stacktrace --" and returns nil when logcat fails.
+	nativeSDK, nativeNDK := "/sdk", "/ndk"
+	wantNativeADB := "/sdk/platform-tools/adb"
+	wantNativeStack := "/ndk/ndk-stack"
+	if runtime.GOOS == "windows" {
+		nativeSDK, nativeNDK = `C:\sdk`, `C:\ndk`
+		wantNativeStack = filepath.Join(nativeNDK, OSConstsForOS("windows").NdkStack)
+	}
+	nativeEnv := testEnv(t, nativeSDK, nativeNDK, runtime.GOOS, "amd64")
+	if runtime.GOOS == "windows" {
+		wantNativeADB = ADBCommand(nativeEnv).Program
+	}
+	var stBuf bytes.Buffer
+	rStFail := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{ExitCode: 1}, nil
+	}}
+	if err := dev.Stacktrace(rStFail, cfg, nativeEnv, &stBuf); err != nil || !strings.Contains(stBuf.String(), "no stacktrace") {
+		t.Fatalf("Stacktrace on logcat fail: buf=%q err=%v", stBuf.String(), err)
+	}
+	assertCmd(t, rStFail.calls[0], wantNativeADB, []string{"-s", "emulator-5554", "logcat", "-d"}, nativeEnv.ExplicitEnv(), false)
+	if rStFail.calls[0].PipeTo == nil || rStFail.calls[0].PipeTo.Program != wantNativeStack {
+		t.Fatalf("Stacktrace must pipe to ndk-stack (%q), got PipeTo=%+v", wantNativeStack, rStFail.calls[0].PipeTo)
+	}
+
+	// Verify AVDList and RequiredLibs reject invalid UTF-8 output.
+	rBadUTF := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{Stdout: []byte{0xff, 0xfe}}, nil
+	}}
+	if _, err := AVDList(rBadUTF, env); err == nil {
+		t.Fatal("expected AVDList invalid utf-8 error")
+	}
+	if _, err := env.NDK.RequiredLibs(rBadUTF, "/x.so", arm64.BinutilsTriple()); err == nil {
+		t.Fatal("expected RequiredLibs invalid utf-8 error")
+	}
+
+	// Verify BuildAPK/BuildAAB recognize exec.ErrNotFound.
+	rNotFound := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{}, exec.ErrNotFound
+	}}
+	if _, err := BuildAPK(rNotFound, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, []Target{arm64}, true, func(string) bool { return false }, "linux"); err == nil {
+		t.Fatal("expected BuildAPK error on exec.ErrNotFound")
+	}
+
+	// Verify source.properties BOM, CR line ends, and UTF-16 surrogate pairs.
+	spPath := filepath.Join(root, "bom.properties")
+	if err := os.WriteFile(spPath, []byte("\ufeffPkg.Desc = \\uD83D\\uDE00\rPkg.Revision = 25.2.9519653\r"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sp, err := SourcePropsFromPath(spPath)
+	if err != nil || sp.Pkg.Revision.String() != "25.2.9519653" {
+		t.Fatalf("BOM/CR source.properties = %+v err %v", sp, err)
+	}
+	spBad := filepath.Join(root, "bad_surr.properties")
+	if err := os.WriteFile(spBad, []byte("Pkg.Desc = \\uD83D\nPkg.Revision = 25.2.9519653\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SourcePropsFromPath(spBad); err == nil {
+		t.Fatal("expected unpaired surrogate error")
+	}
+
+	// Extra mutation-killers for review-172 Blocker 4:
+	// 1. checkAuthorized: exit code 0 with "error: device unauthorized" on stderr is NOT unauthorized.
+	if _, err := checkAuthorized(util.CommandOutput{ExitCode: 0, Stdout: []byte("ok\n"), Stderr: []byte("error: device unauthorized")}); err != nil {
+		t.Fatalf("exit 0 must not trigger unauthorized error: %v", err)
+	}
+	// 2. Relative symlink inside jniLibs pointing to sibling file must be kept; dir source rejected; ELOOP kept.
+	armDir, _ := NewJniLibs(cfg, arm64)
+	sibFile := filepath.Join(armDir.Path(), "sibling.so")
+	if err := os.WriteFile(sibFile, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	relLink := filepath.Join(armDir.Path(), "rel.so")
+	if err := os.Symlink("sibling.so", relLink); err != nil {
+		t.Fatal(err)
+	}
+	loopA := filepath.Join(armDir.Path(), "loopA.so")
+	loopB := filepath.Join(armDir.Path(), "loopB.so")
+	if err := os.Symlink("loopB.so", loopA); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("loopA.so", loopB); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveBrokenLinks(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(relLink); err != nil {
+		t.Fatalf("valid relative symlink inside jniLibs must be kept: %v", err)
+	}
+	if _, err := os.Lstat(loopA); err != nil {
+		t.Fatalf("ELOOP symlink (non-ENOENT) must be kept: %v", err)
+	}
+	if err := armDir.SymlinkLib(&fakeRunner{}, armDir.Path()); err == nil {
+		t.Fatal("SymlinkLib must reject a directory source")
+	}
+	// 3. BuildAPK calls RemoveBrokenLinks before Gradle.
+	stale := filepath.Join(armDir.Path(), "stale.so")
+	if err := os.Symlink(filepath.Join(root, "does-not-exist.so"), stale); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildAPK(&fakeRunner{}, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, []Target{arm64}, true, func(string) bool { return true }, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(stale); !os.IsNotExist(err) {
+		t.Fatal("BuildAPK must clean broken jniLibs symlink before Gradle")
+	}
+	// 4. ANDROID_SDK_ROOT non-directory rejected (must remain EnvErrAndroidHomeNotSet, not EnvErrNDKEnv).
+	if _, err := FromEnvWith(
+		testCoreEnv(t),
+		func(k string) (string, bool) {
+			if k == "ANDROID_SDK_ROOT" {
+				return "/bad-root", true
+			}
+			return "", false
+		},
+		func(string) bool { return false },
+		nil, nil, "linux", "amd64",
+	); err == nil {
+		t.Fatal("expected error when ANDROID_SDK_ROOT is not a directory")
+	} else {
+		var eerr *EnvError
+		if !errors.As(err, &eerr) || eerr.Kind != EnvErrAndroidHomeNotSet {
+			t.Fatalf("expected EnvErrAndroidHomeNotSet for non-dir ANDROID_SDK_ROOT, got %v", err)
+		}
+	}
+	// 5. Emulator.Start (non-detached) uses DupStdio and Detach=false.
+	rEmu := &fakeRunner{}
+	if _, err := NewEmulator("Pixel_8").Start(rEmu, env); err != nil {
+		t.Fatal(err)
+	}
+	if !isDupStdio(rEmu.calls[0]) || rEmu.calls[0].Detach || rEmu.calls[0].ReplaceEnv {
+		t.Fatalf("Emulator.Start must use DupStdio=true Detach=false ReplaceEnv=false, got %+v", rEmu.calls[0])
+	}
+	// 6. NDK r19.0 accepted.
+	if _, err := NewNDKEnvFrom(
+		func(string) (string, bool) { return "/ndk", true },
+		func(string) bool { return true },
+		func(string) bool { return true },
+		func(string) (Revision, error) { return Revision{Triple: util.VersionTriple{Major: 19, Minor: 0}}, nil },
+		"linux", "amd64",
+	); err != nil {
+		t.Fatalf("NDK r19.0 must be accepted: %v", err)
+	}
+	// 7. armv7 SymlinkLibs invokes arm-linux-androideabi-readelf (binutils triple, not Triple).
+	armv7, _ := ForName("armv7")
+	ndk21, err := NewNDKEnvFrom(
+		func(string) (string, bool) { return "/ndk", true },
+		func(string) bool { return true },
+		func(string) bool { return true },
+		func(string) (Revision, error) { return Revision{Triple: util.VersionTriple{Major: 21, Minor: 0}}, nil },
+		"linux", "amd64",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rArm := &fakeRunner{}
+	if err := armv7.SymlinkLibs(rArm, cfg, ndk21, sibFile); err != nil {
+		if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege") {
+			t.Logf("symlink privilege unavailable on Windows, skipping armv7 SymlinkLibs readelf check: %v", err)
+		} else {
+			t.Fatal(err)
+		}
+	} else {
+		readelfIdx := 1
+		if runtime.GOOS == "windows" {
+			readelfIdx = 0
+		}
+		if len(rArm.calls) <= readelfIdx || !strings.HasSuffix(rArm.calls[readelfIdx].Program, "arm-linux-androideabi-readelf") {
+			t.Fatalf("armv7 readelf = %+v, want arm-linux-androideabi-readelf at index %d", rArm.calls, readelfIdx)
+		}
+	}
+}
+
+func TestPR172Part2ExecutorTimeoutsLiveHandlesAndPipe(t *testing.T) {
+	root := t.TempDir()
+	cfg := testConfig(t, root)
+	env := testEnv(t, "/sdk", "/ndk", "linux", "amd64")
+	arm64, _ := ForName("aarch64")
+	dev := newDevice("emulator-5554", "AVD", "sdk", arm64, StatusConnected)
+
+	// 1. Timed queries (GetProp, DeviceName emu/dumpsys, WaitDeviceBoot, WakeScreen)
+	//    use Start + WaitTimeout(3s) with additive env.
+	var timedGetprop int
+	rec := &util.Recorder{Respond: func(inv util.Invocation) util.Response {
+		j := strings.Join(inv.Command.Args, " ")
+		if strings.Contains(j, "getprop") {
+			timedGetprop++
+			if timedGetprop > 5 {
+				t.Errorf("unexpected unbounded getprop retries: %v", inv.Command.Args)
+				return util.Response{Output: util.CommandOutput{ExitCode: 1}}
+			}
+		}
+		if strings.Contains(j, "init.svc.bootanim") {
+			return util.Response{Output: util.CommandOutput{Stdout: []byte("stopped\n")}}
+		}
+		if strings.Contains(j, "dumpsys") {
+			return util.Response{Output: util.CommandOutput{Stdout: []byte("  name: Pixel 9\n")}}
+		}
+		return util.Response{Output: util.CommandOutput{Stdout: []byte("ok\n")}}
+	}}
+	if _, err := GetProp(rec, env, "SER00001", "ro.product.model"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DeviceName(rec, env, "SER00001", nil); err != nil {
+		t.Fatal(err)
+	}
+	dev.WaitDeviceBoot(rec, env, func(time.Duration) {})
+	if err := dev.WakeScreen(rec, env); err != nil {
+		t.Fatal(err)
+	}
+	events := rec.Events()
+	var timedCount int
+	for _, ev := range events {
+		if ev.Operation == "wait-timeout" && ev.Timeout == 3*time.Second {
+			timedCount++
+		}
+	}
+	if timedCount != 4 {
+		t.Fatalf("expected 4 wait-timeout(3s) calls, got %d (events=%v)", timedCount, events)
+	}
+	for _, inv := range rec.Calls() {
+		if inv.Command.ReplaceEnv {
+			t.Fatalf("ReplaceEnv must be false on %s %v", inv.Command.Program, inv.Command.Args)
+		}
+	}
+	// Verify runTimed kills and errors on actual timeout.
+	block := make(chan struct{})
+	defer close(block)
+	recTO := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{Until: block}
+	}}
+	if _, err := runTimed(recTO, ADBCommand(env, "shell", "getprop", "x"), 20*time.Millisecond); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("expected timeout error from runTimed, got %v", err)
+	}
+	sawKill := false
+	for _, ev := range recTO.Events() {
+		if ev.Operation == "kill" {
+			sawKill = true
+		}
+	}
+	if !sawKill {
+		t.Fatalf("runTimed must call Kill on timeout, events=%v", recTO.Events())
+	}
+
+	// Verify apk.Build and aab.Build log the missing-program hint when StartError wraps os.ErrNotExist.
+	var logBuf bytes.Buffer
+	origLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, nil)))
+	t.Cleanup(func() { slog.SetDefault(origLogger) })
+	recMissing := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{StartErr: &util.StartError{Err: os.ErrNotExist}}
+	}}
+	if _, err := BuildAPK(recMissing, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, []Target{arm64}, false, func(string) bool { return true }, "linux"); err == nil {
+		t.Fatal("expected BuildAPK error for missing gradlew")
+	}
+	if !strings.Contains(logBuf.String(), "`gradlew` not found") {
+		t.Fatalf("BuildAPK missing-program hint not logged for wrapped os.ErrNotExist: %q", logBuf.String())
+	}
+	logBuf.Reset()
+	if _, err := BuildAAB(recMissing, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, []Target{arm64}, false, func(string) bool { return true }, "linux"); err == nil {
+		t.Fatal("expected BuildAAB error for missing gradlew")
+	}
+	if !strings.Contains(logBuf.String(), "`gradlew` not found") {
+		t.Fatalf("BuildAAB missing-program hint not logged for wrapped os.ErrNotExist: %q", logBuf.String())
+	}
+
+	// 2. Live handles: StartRunWithApplicationIDSuffix and Emulator.StartLive return while still running.
+	liveDone := make(chan struct{})
+	var liveGetprop int
+	recLive := &util.Recorder{Respond: func(inv util.Invocation) util.Response {
+		j := strings.Join(inv.Command.Args, " ")
+		if strings.Contains(j, "getprop") {
+			liveGetprop++
+			if liveGetprop > 5 {
+				t.Errorf("unexpected unbounded getprop retries: %v", inv.Command.Args)
+				return util.Response{Output: util.CommandOutput{ExitCode: 1}}
+			}
+		}
+		if strings.Contains(j, "init.svc.bootanim") {
+			return util.Response{Output: util.CommandOutput{Stdout: []byte("stopped\n")}}
+		}
+		if strings.Contains(j, "pidof") {
+			return util.Response{Output: util.CommandOutput{Stdout: []byte("99\n")}}
+		}
+		if strings.Contains(j, "logcat") || strings.Contains(inv.Command.Program, "emulator") {
+			return util.Response{Until: liveDone}
+		}
+		return util.Response{}
+	}}
+	logH, err := dev.StartRunWithApplicationIDSuffix(recLive, cfg, env, RunOptions{
+		NoiseLevel: cm.NoiseLevelPolite,
+		Profile:    cm.ProfileDebug,
+		Activity:   ".Main",
+		GOOS:       "linux",
+		Exists:     func(string) bool { return true },
+		SleepFn:    func(time.Duration) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-logH.Done():
+		t.Fatal("logcat handle finished before liveDone closed")
+	default:
+	}
+	emuH, err := NewEmulator("Pixel_8").StartLive(recLive, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-emuH.Done():
+		t.Fatal("emulator handle finished before liveDone closed")
+	default:
+	}
+	close(liveDone)
+	if _, err := logH.Wait(); err != nil {
+		t.Fatalf("logH.Wait err = %v", err)
+	}
+	if _, err := emuH.Wait(); err != nil {
+		t.Fatalf("emuH.Wait err = %v", err)
+	}
+
+	// 3. Real pipe in Stacktrace: logcat stdout -> ndk-stack stdin, additive env on both sides.
+	nativeNDK := "/ndk"
+	nativeSDK := "/sdk"
+	wantSym := "gen/android/app/src/main/jniLibs/arm64-v8a"
+	wantPathPrefix := "/ndk:"
+	if runtime.GOOS == "windows" {
+		nativeSDK, nativeNDK = `C:\sdk`, `C:\ndk`
+		wantSym = `gen/android\app/src/main/jniLibs/arm64-v8a`
+		wantPathPrefix = `C:\ndk;`
+	}
+	nativeEnv := testEnv(t, nativeSDK, nativeNDK, runtime.GOOS, "amd64")
+	recPipe := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{Output: util.CommandOutput{PipeExitCodes: []int{0, 0}}}
+	}}
+	var stOut bytes.Buffer
+	if err := dev.Stacktrace(recPipe, cfg, nativeEnv, &stOut); err != nil {
+		t.Fatal(err)
+	}
+	pCalls := recPipe.Calls()
+	if len(pCalls) != 1 || pCalls[0].Operation != "start" {
+		t.Fatalf("expected single start pipe call, got %v", pCalls)
+	}
+	left := pCalls[0].Command
+	if left.PipeTo == nil {
+		t.Fatal("expected PipeTo to be set on logcat command")
+	}
+	right := *left.PipeTo
+	if left.Stdout != util.Inherit || right.Stdin != util.Inherit {
+		t.Fatalf("pipe must connect inherited endpoints (left.Stdout=%d right.Stdin=%d)", left.Stdout, right.Stdin)
+	}
+	if left.ReplaceEnv || right.ReplaceEnv {
+		t.Fatal("pipe sides must use additive env (ReplaceEnv=false)")
+	}
+	if !reflect.DeepEqual(right.Args, []string{"-sym", wantSym}) || !strings.HasPrefix(right.Env["PATH"], wantPathPrefix) {
+		t.Fatalf("bad ndk-stack side: args=%v path=%q (want sym=%q prefix=%q)", right.Args, right.Env["PATH"], wantSym, wantPathPrefix)
+	}
+	// Start failure returns *StacktraceError.
+	recStartFail := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{StartErr: errors.New("no adb")}
+	}}
+	if err := dev.Stacktrace(recStartFail, cfg, nativeEnv, &stOut); err == nil {
+		t.Fatal("expected StacktraceError on start failure")
+	}
+	// Exit failure prints "-- no stacktrace --" and returns nil.
+	recExitFail := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{Output: util.CommandOutput{PipeExitCodes: []int{1, 0}}}
+	}}
+	stOut.Reset()
+	if err := dev.Stacktrace(recExitFail, cfg, nativeEnv, &stOut); err != nil || !strings.Contains(stOut.String(), "no stacktrace") {
+		t.Fatalf("Stacktrace exit failure: out=%q err=%v", stOut.String(), err)
 	}
 }

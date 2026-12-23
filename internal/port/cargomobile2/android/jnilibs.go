@@ -141,12 +141,17 @@ func RemoveBrokenLinks(cfg *Config) error {
 
 // SymlinkLib mirrors JniLibs::symlink_lib using runner (no shell quoting).
 func (j *JniLibs) SymlinkLib(runner util.Runner, src string) error {
-	slog.Info("cargo-mobile2: symlinking lib", "src", src, "dir", j.path)
+	return j.SymlinkLibAs(runner, src, filepath.Base(src))
+}
+
+// SymlinkLibAs symlinks src into jniLibs/<abi>/<name> (so Android finds lib<name>.so).
+func (j *JniLibs) SymlinkLibAs(runner util.Runner, src, name string) error {
+	slog.Info("cargo-mobile2: symlinking lib", "src", src, "dir", j.path, "name", name)
 	info, err := os.Stat(src)
 	if err != nil || !info.Mode().IsRegular() {
 		return &SymlinkLibError{Kind: SymlinkLibErrSourceMissing, Source: src}
 	}
-	dest := filepath.Join(j.path, filepath.Base(src))
+	dest := filepath.Join(j.path, name)
 	if err := util.ForceSymlink(runner, src, dest, util.TargetFile); err != nil {
 		return &SymlinkLibError{Kind: SymlinkLibErrSymlinkFailed, Err: err}
 	}

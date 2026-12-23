@@ -7,6 +7,7 @@ package org.example.probe
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -68,6 +69,9 @@ open class GlueActivity : Activity() {
 
 // Original test activity. A Java thread enters Go, which starts a native pthread.
 class ExerciseActivity : GlueActivity() {
+    companion object {
+        private var outgoing: ExerciseActivity? = null
+    }
     private var round = 0
     private var started = false
     private val returned = CountDownLatch(1)
@@ -76,15 +80,27 @@ class ExerciseActivity : GlueActivity() {
     fun finishChildForTest(): Int {
         val child = checkNotNull(ChildActivity.registered)
         check(child.resumed.await(10, TimeUnit.SECONDS))
-        runOnUiThread { child.finish() }
-        check(child.destroyed.await(10, TimeUnit.SECONDS))
-        return child.id
+        val before = child.resources.configuration.orientation
+        Log.i("A1", "rotate-child-$before")
+        check(ChildActivity.replaced.await(30, TimeUnit.SECONDS))
+        val replacement = checkNotNull(ChildActivity.registered)
+        check(replacement !== child && replacement.id == child.id)
+        check(replacement.resumed.await(10, TimeUnit.SECONDS))
+        check(replacement.resources.configuration.orientation != before)
+        check(!isDestroyed && !isFinishing)
+        Log.i("A1", "rotation-ok")
+        runOnUiThread { replacement.finish() }
+        check(replacement.destroyed.await(10, TimeUnit.SECONDS))
+        return replacement.id
     }
     fun throwForTest(): Int = throw IllegalArgumentException("expected")
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         round = state?.getInt("round") ?: 0
+        // Deliver one stale callback for each replaced activity.
+        outgoing?.let { Rust.onResume(it) }
+        outgoing = null
     }
 
     override fun onSaveInstanceState(state: Bundle) {
@@ -118,6 +134,7 @@ class ExerciseActivity : GlueActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (isChangingConfigurations) outgoing = this
         if (isFinishing) Rust.testReleased()
     }
 }
@@ -126,13 +143,23 @@ class ExerciseActivity : GlueActivity() {
 class ChildActivity : GlueActivity() {
     companion object {
         @Volatile var registered: ChildActivity? = null
+        val replaced = CountDownLatch(1)
+        private var creations = 0
     }
     val resumed = CountDownLatch(1)
     val destroyed = CountDownLatch(1)
 
     override fun setupForTest(): Int {
         check(registered == null)
+        if (creations++ == 0) {
+            // Let the worker register its waiter before publishing the proxy.
+            val start = SystemClock.elapsedRealtime()
+            Thread.sleep(300)
+            check(SystemClock.elapsedRealtime() - start >= 300)
+            Log.i("A1", "slow-setup-ok")
+        }
         registered = this
+        if (creations == 2) replaced.countDown()
         return id
     }
 

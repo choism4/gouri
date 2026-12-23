@@ -9,6 +9,7 @@ package cargomobile2
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -125,5 +126,6 @@ func ExecInit(opts InitOptions, hooks InitHooks) error {
 			return fmt.Errorf("Failed to open project in editor: %w", err)
 		}
 	}
+	slog.Info("Project initialized successfully", "root", hooks.RootDir)
 	return nil
 }

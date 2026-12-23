@@ -106,6 +106,10 @@ func ParseDeviceLines(rawList string) []ParseDeviceLine {
 // Returns sorted deduplicated Device slice matching Rust BTreeSet<Device>.
 func DeviceList(runner util.Runner, env *Env, consoleFn EmulatorConsoleFn) ([]Device, error) {
 	cmd := ADBCommand(env, "devices")
+	cmd.Stdin = util.Discard
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
+	cmd.Unchecked = true
 	cmdStr := cmd.Program + " devices"
 	out, err := runAllowExit(runner, cmd)
 	if err != nil {

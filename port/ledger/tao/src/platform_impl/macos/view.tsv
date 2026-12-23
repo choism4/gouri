@@ -1,14 +1,14 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 52	macos	impl	<CursorState as Default>	dec0af0abcaa	missing	read			A new view shows the arrow cursor; Gouri keeps no cursor state and has no cursor rectangles.
 53	macos	method	<CursorState as Default>::default	e44381c724c1	missing	read			A new view shows the arrow cursor; Gouri keeps no cursor state and has no cursor rectangles.
-85	macos	method	ViewState::get_scale_factor	ee87abd25adf	covered	read		pkg/runtime/darwin/window.go#windowScaleOnMain	
+85	macos	method	ViewState::get_scale_factor	ee87abd25adf	covered	read		pkg/runtime/darwin/window_native.go#windowScaleOnMain	
 90	macos	fn	new_view	2db892281bc3	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 111	macos	block	new_view::addObserver_selector_name_object	e41a4b118819	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 121	macos	fn	set_ime_position	47d2f5049146	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 133	macos	fn	is_arrow_key	a4177223a5ee	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 150	macos	selector	TaoView::[viewDidMoveToWindow]	e01376ced3e5	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 172	macos	selector	TaoView::[frameDidChange:]	6d133ae14448	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
-193	macos	selector	TaoView::[drawRect:]	795ff713a1c5	divergent	read		pkg/runtime/darwin/window.go#Window.reapplyTrafficLightPositionOnMain	tao repositions the traffic lights on every draw; Gouri after resize, focus and fullscreen notifications.
+193	macos	selector	TaoView::[drawRect:]	795ff713a1c5	divergent	read		pkg/runtime/darwin/window_native.go#Window.reapplyTrafficLightPositionOnMain	tao repositions the traffic lights on every draw; Gouri after resize, focus and fullscreen notifications.
 209	macos	selector	TaoView::[acceptsFirstResponder]	43b230d31f68	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 217	macos	selector	TaoView::[touchBar]	bca9dbf86039	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 222	macos	selector	TaoView::[resetCursorRects]	9ee67c79382e	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
@@ -53,5 +53,5 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 970	macos	fn	other_mouse_button	5b831569f22b	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 977	macos	fn	mouse_click	ddbf51a28310	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 997	macos	fn	mouse_motion	78a767817bd7	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
-1036	macos	fn	inset_traffic_lights	dd3d44fc7ea8	covered	read		pkg/runtime/darwin/window.go#applyTrafficLightPositionOnMain,pkg/runtime/darwin/window.go#computeTrafficLightLayout	
-1072	macos	fn	reapply_traffic_light_inset	5d0834efafa5	covered	read		pkg/runtime/darwin/window.go#Window.reapplyTrafficLightPositionOnMain	
+1036	macos	fn	inset_traffic_lights	dd3d44fc7ea8	covered	read		pkg/runtime/darwin/window_native.go#applyTrafficLightPositionOnMain,pkg/runtime/darwin/window_native.go#computeTrafficLightLayout	
+1072	macos	fn	reapply_traffic_light_inset	5d0834efafa5	covered	read		pkg/runtime/darwin/window_native.go#Window.reapplyTrafficLightPositionOnMain	

@@ -16,6 +16,7 @@
 package util
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -246,22 +247,37 @@ func LookPath(name string) (string, bool) {
 	return p, err == nil
 }
 
-// CommandPresent mirrors cargo_mobile2::util::command_present using Runner.
-// If runner is nil, falls back to os/exec.LookPath so minimal Linux systems
-// without `which` work accurately. Passes args directly (never through a shell).
+// CommandPresent mirrors cargo_mobile2::util::command_present using Runner:
+//   - darwin: `command -v <name>` (InheritStdio, matching src/os/macos/mod.rs)
+//   - windows: `where.exe <name>` (matching src/os/windows/mod.rs)
+//   - linux/other: `sh -c 'command -v "$1"' sh <name>` (avoids shell
+//     interpolation of name; falls back to exec.LookPath if `sh` is missing on a
+//     minimal Linux host)
+//
+// When runner is nil, uses os/exec.LookPath.
 func CommandPresent(runner Runner, name, goos string) bool {
 	if runner == nil {
 		_, ok := LookPath(name)
 		return ok
 	}
 	var cmd Command
-	if goos == "windows" {
+	switch goos {
+	case "darwin":
+		cmd = Command{Program: "command", Args: []string{"-v", name}, InheritStdio: true}
+	case "windows":
 		cmd = Command{Program: "where.exe", Args: []string{name}}
-	} else {
-		cmd = Command{Program: "which", Args: []string{name}}
+	default:
+		cmd = Command{Program: "sh", Args: []string{"-c", `command -v "$1"`, "sh", name}}
 	}
 	_, err := RunCommand(runner, cmd)
-	return err == nil
+	if err == nil {
+		return true
+	}
+	if goos != "darwin" && goos != "windows" && (os.IsNotExist(err) || errors.Is(err, exec.ErrNotFound)) {
+		_, ok := LookPath(name)
+		return ok
+	}
+	return false
 }
 
 // OpenInEditor mirrors cargo_mobile2::util::open_in_editor using an injectable
@@ -396,12 +412,12 @@ func GradlewCommand(runner Runner, projectDir string, env map[string]string, exi
 	gradlewPath := PrefixPathForOS(simp, gradlewName, goos)
 	args := []string{"--project-dir", simp}
 	if exists(gradlewPath) {
-		return Command{Program: gradlewPath, Args: args, Env: env, InheritStdio: true}
+		return Cmd(AddEnv(env), gradlewPath, args...).DupStdio()
 	}
-	if _, err := RunCommand(runner, Command{Program: gradlewName, Args: []string{"-v"}}); err == nil {
-		return Command{Program: gradlewName, Args: args, Env: env, InheritStdio: true}
+	if _, err := RunCommand(runner, Cmd(AddEnv(nil), gradlewName, "-v").DupStdio()); err == nil {
+		return Cmd(AddEnv(env), gradlewName, args...).DupStdio()
 	}
-	return Command{Program: gradleName, Args: args, Env: env, InheritStdio: true}
+	return Cmd(AddEnv(env), gradleName, args...).DupStdio()
 }
 
 // HostGOOS returns runtime.GOOS (exists so tests stay uniform).

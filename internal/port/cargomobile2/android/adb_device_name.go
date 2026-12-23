@@ -84,14 +84,21 @@ type EmulatorConsoleFn func(port uint16) (string, bool)
 func DeviceName(runner util.Runner, env *Env, serialNo string, consoleFn EmulatorConsoleFn) (string, error) {
 	if strings.HasPrefix(serialNo, "emulator") {
 		cmd := ADBCommand(env, "-s", serialNo, "emu", "avd", "name")
+		cmd.Stdin = util.Discard
+		cmd.Stdout = util.Capture
+		cmd.Stderr = util.Capture
+		cmd.Unchecked = true
 		cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-		out, err := runAllowExit(runner, cmd)
+		out, err := runTimed(runner, cmd, adbQueryTimeout)
 		if err != nil {
 			return "", &DeviceNameError{Kind: DeviceNameErrCommandFailed, Command: cmdStr, Err: err}
 		}
 		stdout, err := checkAuthorized(out)
 		if err != nil {
 			return "", &DeviceNameError{Kind: DeviceNameErrEmuFailed, Err: err}
+		}
+		if out.ExitCode != 0 {
+			return "", &DeviceNameError{Kind: DeviceNameErrEmuFailed, Err: &util.ExitError{Command: cmd, Output: out}}
 		}
 		name := strings.TrimSpace(strings.SplitN(stdout, "\n", 2)[0])
 		if name == "" {
@@ -113,14 +120,21 @@ func DeviceName(runner util.Runner, env *Env, serialNo string, consoleFn Emulato
 	}
 
 	cmd := ADBCommand(env, "-s", serialNo, "shell", "dumpsys", "bluetooth_manager")
+	cmd.Stdin = util.Discard
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
+	cmd.Unchecked = true
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-	out, err := runAllowExit(runner, cmd)
+	out, err := runTimed(runner, cmd, adbQueryTimeout)
 	if err != nil {
 		return "", &DeviceNameError{Kind: DeviceNameErrCommandFailed, Command: cmdStr, Err: err}
 	}
 	stdout, err := checkAuthorized(out)
 	if err != nil {
 		return "", &DeviceNameError{Kind: DeviceNameErrDumpsysFailed, Err: err}
+	}
+	if out.ExitCode != 0 {
+		return "", &DeviceNameError{Kind: DeviceNameErrDumpsysFailed, Err: &util.ExitError{Command: cmd, Output: out}}
 	}
 	caps := bluetoothNameRegex.FindStringSubmatch(stdout)
 	if caps == nil {

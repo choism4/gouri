@@ -412,6 +412,38 @@ func formatSerdeJSONFloat(f float64) string {
 	return b.String()
 }
 
+// ParseSerdeJSON parses JSON bytes strictly following serde_json::from_str rules:
+// rejects invalid UTF-8, raw control chars (< 0x20), unknown escapes, lone UTF-16
+// surrogates, leading zeros, trailing decimal points, overflowing floats (e.g. 2e999),
+// trailing/leading commas, and trailing data.
+func ParseSerdeJSON(data []byte) (Value, error) {
+	if !utf8.Valid(data) {
+		return nil, fmt.Errorf("invalid UTF-8 in JSON")
+	}
+	return parseSerdeJSON(string(data))
+}
+
+// ValidateSerdeJSONIgnoreOverflow validates JSON bytes strictly following
+// serde_json::from_str::<T> rules for serde derive structs where unknown fields
+// are skipped with IgnoredAny (accepts syntactically valid overflowing floats
+// such as 2e999 while still rejecting invalid UTF-8, raw control chars, unknown
+// escapes, lone UTF-16 surrogates, leading zeros, trailing commas, and trailing data).
+func ValidateSerdeJSONIgnoreOverflow(data []byte) error {
+	if !utf8.Valid(data) {
+		return fmt.Errorf("invalid UTF-8 in JSON")
+	}
+	p := &serdeJSONParser{s: string(data), remainingDepth: 128, allowLargeFloat: true}
+	p.skipWS()
+	if _, err := p.parseValue(); err != nil {
+		return err
+	}
+	p.skipWS()
+	if p.pos != len(p.s) {
+		return fmt.Errorf("trailing characters at %d", p.pos)
+	}
+	return nil
+}
+
 // parseSerdeJSON parses a JSON literal strictly following serde_json::from_str rules:
 // rejects raw control chars (< 0x20), unknown escapes, lone UTF-16 surrogates,
 // leading zeros, trailing decimal points, overflowing floats (e.g. 1E400), and
@@ -431,9 +463,10 @@ func parseSerdeJSON(s string) (Value, error) {
 }
 
 type serdeJSONParser struct {
-	s              string
-	pos            int
-	remainingDepth int
+	s               string
+	pos             int
+	remainingDepth  int
+	allowLargeFloat bool
 }
 
 func (p *serdeJSONParser) skipWS() {
@@ -719,6 +752,9 @@ func (p *serdeJSONParser) parseNumber() (NumberValue, error) {
 	}
 	f, err := strconv.ParseFloat(raw, 64)
 	if math.IsInf(f, 0) || math.IsNaN(f) {
+		if p.allowLargeFloat && math.IsInf(f, 0) {
+			return NumberValue{Raw: raw, F64: f}, nil
+		}
 		return NumberValue{}, fmt.Errorf("number out of range: %s", raw)
 	}
 	if err != nil {

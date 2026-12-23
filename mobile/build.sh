@@ -1,6 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
+if [[ $1 == android ]]; then CGO_ENABLED=0 go run ./render; fi
 export CGO_ENABLED=1 GOOS=$1 GOARCH=$2
 out=${OUT:-build}/$1-$2-${3:-native}
 mkdir -p "$out"

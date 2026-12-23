@@ -29,6 +29,35 @@ type AssetPackInfo struct {
 	DeliveryType string `json:"delivery_type"`
 }
 
+// UnmarshalJSON requires both `name` and `delivery_type` (matching serde).
+func (a *AssetPackInfo) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	nv, ok := fields["name"]
+	if !ok {
+		return fmt.Errorf("missing field `name`")
+	}
+	if err := json.Unmarshal(nv, &a.Name); err != nil {
+		return err
+	}
+	if bytes.Equal(bytes.TrimSpace(nv), []byte("null")) {
+		return fmt.Errorf("invalid type: null, expected a string for field `name`")
+	}
+	dv, ok := fields["delivery_type"]
+	if !ok {
+		return fmt.Errorf("missing field `delivery_type`")
+	}
+	if err := json.Unmarshal(dv, &a.DeliveryType); err != nil {
+		return err
+	}
+	if bytes.Equal(bytes.TrimSpace(dv), []byte("null")) {
+		return fmt.Errorf("invalid type: null, expected a string for field `delivery_type`")
+	}
+	return nil
+}
+
 // Metadata mirrors cargo_mobile2::android::config::Metadata.
 type Metadata struct {
 	Supported               bool              `json:"supported"`
@@ -46,6 +75,28 @@ type Metadata struct {
 	AppThemeParent          *string           `json:"app-theme-parent"`
 	EnvVars                 map[string]string `json:"env-vars"`
 	VulkanValidation        *bool             `json:"vulkan-validation"`
+}
+
+// UnmarshalJSON defaults `supported` to true when omitted and rejects null,
+// matching serde `#[serde(default = "default_true")] pub supported: bool`.
+func (m *Metadata) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return fmt.Errorf("invalid type: null, expected Metadata object")
+	}
+	type metadataAlias Metadata
+	tmp := metadataAlias(DefaultMetadata())
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if sv, ok := fields["supported"]; ok && bytes.Equal(bytes.TrimSpace(sv), []byte("null")) {
+		return fmt.Errorf("invalid type: null, expected a boolean for field `supported`")
+	}
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*m = Metadata(tmp)
+	return nil
 }
 
 // DefaultMetadata mirrors Metadata::default.

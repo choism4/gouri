@@ -7,9 +7,16 @@
 // cmd/gouri in later slices C2/C4/C6):
 //   - Input, Command, ApkSubcommand, AabSubcommand, Exec impl
 //   - Command::Check and Command::Build (Cargo/rustup compilation)
+//   - bundletool::install (Linux/Windows need a clear missing-bundletool error
+//     and an explicit owner decision on installation)
+//   - Early NDK API-level compiler check during project generation
+//   - Rust linker/toolchain equivalents Go projects still need:
+//     `-landroid -llog -lOpenSLES`, CXX/AR, API level in compiler name,
+//     GOARM=7 for 32-bit ARM, and required output name `lib<name>.so`
+//   - EmulatorConsoleFn production TCP implementation (currently nil fallback)
 //
 // Preserved here as pure helpers for later slices:
-//   - GetTargetsOrAll, EnsureInit, EnvWithMetadataVars, OpenInAndroidStudioCommand
+//   - EnsureInit, GetTargetsOrAll, ApplyMetadataEnvVars
 
 package android
 
