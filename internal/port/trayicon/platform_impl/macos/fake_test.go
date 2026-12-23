@@ -419,7 +419,7 @@ func (f *fakeAppKit) mouse(target id, name sel, button int) {
 	event, object := f.make("NSEvent", "event", 1)
 	object.number = button
 	object.window, _ = f.make("NSWindow", f.numbered("window"), -1)
-	f.pool(func() { f.b.nativeMouseEvent(target, name, event) })
+	f.pool(func() { f.b.nativeMouse(target, name, event) })
 	f.release(event)
 }
 
