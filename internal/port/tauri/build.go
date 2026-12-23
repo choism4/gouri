@@ -143,9 +143,13 @@ func RenderProguard(projectDir, packageUnescaped string) (string, error) {
 
 func renderProguardWithTemplate(tmpl, projectDir, packageUnescaped string) (string, error) {
 	tauriProguard := strings.ReplaceAll(tmpl, "$PACKAGE", packageUnescaped)
-	// Do not call filepath.Join on projectDir so "link/../project" follows symlinks like Rust PathBuf::join.
-	sep := string(os.PathSeparator)
-	outPath := projectDir + sep + "app" + sep + "proguard-tauri.pro"
+	// Resolve symlinks in projectDir before joining so "link/../sibling" follows
+	// the symlink on Windows too (Win32 CreateFileW otherwise collapses ".." lexically).
+	canonDir, err := filepath.EvalSymlinks(projectDir)
+	if err != nil {
+		return "", fmt.Errorf("failed to write proguard-tauri.pro: %w", err)
+	}
+	outPath := filepath.Join(canonDir, "app", "proguard-tauri.pro")
 	if err := os.WriteFile(outPath, []byte(tauriProguard), 0o644); err != nil {
 		return "", fmt.Errorf("failed to write proguard-tauri.pro: %w", err)
 	}

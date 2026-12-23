@@ -30,10 +30,10 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 219	macos	method	Handler::handle_scale_factor_changed_event	73775ed106e1	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
 245	macos	method	Handler::handle_proxy	149a8ab7399b	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
 261	macos	method	AppState::set_callback	ac3394024fa1	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-271	macos	method	AppState::exit	dbeadd6c8d67	divergent	read		pkg/runtime/darwin/app.go#App.handleWillTerminate	tao sends LoopDestroyed through the callback; Gouri runs its shutdown handler.
+271	macos	method	AppState::exit	dbeadd6c8d67	divergent	read		pkg/runtime/darwin/app_delegate.go#App.handleWillTerminate	tao sends LoopDestroyed through the callback; Gouri runs its shutdown handler.
 283	macos	method	AppState::launched	6249411242b2	divergent	read		pkg/runtime/darwin/app.go#App.Run	Gouri sets the policy and activates before running the loop, not after launch.
-308	macos	method	AppState::open_urls	3c8e953c3c11	covered	read		pkg/runtime/darwin/app.go#App.handleOpenURLs	
-312	macos	method	AppState::reopen	c06a7659e311	divergent	read		pkg/runtime/darwin/app.go#App.handleReopen	See applicationShouldHandleReopen:.
+308	macos	method	AppState::open_urls	3c8e953c3c11	covered	read		pkg/runtime/darwin/app_delegate.go#App.handleOpenURLs	
+312	macos	method	AppState::reopen	c06a7659e311	divergent	read		pkg/runtime/darwin/app_delegate.go#App.handleReopen	See applicationShouldHandleReopen:.
 318	macos	method	AppState::wakeup	b922aaa8f35f	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
 354	macos	method	AppState::queue_redraw	345279e4d834	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
 365	macos	method	AppState::handle_redraw	c8eae93a81fb	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
@@ -41,4 +41,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 385	macos	method	AppState::queue_events	63cf6bf82b2e	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
 392	macos	method	AppState::cleared	4fc0afa712a4	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
 440	macos	fn	window_activation_hack	3ff7033960d7	missing	read			tao re-orders visible windows front after launch so that an unbundled app gets focus.
-456	macos	fn	apply_activation_policy	ba047b82c7f8	covered	read		pkg/runtime/darwin/app.go#App.ensureNSAppOnMain	
+456	macos	fn	apply_activation_policy	ba047b82c7f8	covered	read		pkg/runtime/darwin/app_delegate.go#App.ensureNSAppOnMain	
