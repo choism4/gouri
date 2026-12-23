@@ -14,13 +14,11 @@ static int pollOnce(int timeout){return ALooper_pollOnce(timeout,NULL,NULL,NULL)
 import "C"
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
-	"runtime"
-	"strings"
 
 	"time"
 
@@ -70,55 +68,31 @@ func (*androidHost) WithEnv(run func(a.WindowEnv) error) error {
 	return withEnv(javaVM.Load(), func(e env, _ bool) error { return run(e) })
 }
 
-func redirectLogs() error {
+func redirectLogs() (io.ReadCloser, error) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer writer.Close()
 	if C.dup2(C.int(writer.Fd()), 1) < 0 || C.dup2(C.int(writer.Fd()), 2) < 0 {
 		reader.Close()
-		return errors.New("redirecting stdout or stderr failed")
+		return nil, errors.New("redirecting stdout or stderr failed")
 	}
-	go func() {
-		defer reader.Close()
-		lines := bufio.NewReader(reader)
-		for {
-			s, err := lines.ReadString('\n')
-			if len(s) > 0 && !strings.ContainsRune(s, 0) {
-				logLine("RustStdoutStderr", s)
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	return nil
+	return reader, nil
 }
 
 var host = newHost()
 var events a.Events
 
 func (hooks) First() {
-	if err := redirectLogs(); err != nil {
-		panic(err)
-	}
-	ready := make(chan error, 1)
-	go func() {
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		b := &a.Backend{Native: host, Glue: glue, Events: &events, Exit: func(code int32, err error) {
-			if err != nil {
-				logLine("A2", err.Error())
-				os.Exit(1)
-			}
-			os.Exit(int(code))
-		}}
-		l, err := b.Attach()
-		ready <- err
+	b := &a.Backend{Native: host, Glue: glue, Events: &events, Exit: func(code int32, err error) {
 		if err != nil {
-			return
+			logLine("A2", err.Error())
+			os.Exit(1)
 		}
+		os.Exit(int(code))
+	}}
+	err := b.StartMain(redirectLogs, func(_ int32, tag, line string) { logLine(tag, line) }, func(l *a.EventLoop) {
 		if <-runtimeFixture {
 			protectFor("tauri-runtime-wry", func() error { return runPage(b, l) })
 			return
@@ -157,8 +131,8 @@ func (hooks) First() {
 				}
 			}
 		})
-	}()
-	if err := <-ready; err != nil {
+	})
+	if err != nil {
 		panic(err)
 	}
 }

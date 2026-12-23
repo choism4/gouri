@@ -288,6 +288,67 @@ listener. A nil interface or a zero
 comment says so; else there is a `New…` or `Default…` function. Enums are in upstream order, so their zero
 value is the first variant and not always the default.
 
+### The application contract
+
+The cyclic part of tauri 2.12.7 lives in one Go package, `internal/port/tauri`. Flatten a
+module path by joining its components with underscores. Keep one implementation file per
+Rust file. The owners below can work in parallel. Each owns the matching ledger rows and
+tests too. A call into an unfinished slice returns `MissingSliceError` naming the module.
+For a required interface with no error result, an unimplemented operation panics with that
+error. Constructors must fail before handing out a partially usable object.
+
+| Owner | Go files in tauri | Boundary |
+|---|---|---|
+| Application | lib.go, app.go, plugin.go, manager_mod.go, manager_window.go, manager_webview.go, manager_menu.go, manager_tray.go | Context, Builder, App, AppHandle, Manager, Listener, Emitter, Plugin and all registries |
+| Window | window_mod.go, window_plugin.go | Window, WindowMenu, newWindow and windowPlugin |
+| Webview | webview_mod.go, webview_webview_window.go, webview_plugin.go | Webview, WebviewWindow, newWebview, buildConfiguredWindow and webviewPlugin |
+| Menu | menu_*.go | Menu, MenuEvent, initForWindow and menuPlugin |
+| Tray | tray_*.go | TrayIcon as a resources.Resource, TrayIconEvent and trayPlugin |
+| App commands | app_plugin.go | appPlugin |
+| Command registration | image_plugin.go, path_plugin.go, resources_plugin.go | imagePlugin, pathPlugin and resourcesPlugin adapt the existing leaf commands |
+
+The leaf packages ipc, event, protocol, path, image and resources keep their own files.
+Their interfaces point inward through method sets, with no imports of the application.
+The adapters above only register commands. Keep each command body in its existing leaf
+plugin.go. Scope decisions use ipc.RuntimeAuthority and the protocol scope interfaces.
+StateManager stays in state.go. Both event and tauri use taurierr for the error types,
+re-exported by aliases in tauri. A Webview implements ipc.Webview and event.WebviewEmitter.
+Adapter methods for event.PluginApp accept raw JSON and delegate to Emitter. A plugin
+factory returns (*Plugin, error). Its ExtendAPI takes ipc.Invoke and reports whether it
+handled the command. The application owns registration order.
+
+**Managers and runtime.** The unexported manager method seals Manager. App, AppHandle,
+Window, Webview and WebviewWindow embed managerRef with the same app pointer, their own
+target and the appropriate resource table. Use Manage, TryState and ManagedState for the
+generic operations. Registry snapshots copy maps, retaining the same handle pointers.
+Never hold a registry lock while entering a dispatcher, plugin, script or user closure.
+Use pointer identity when checking if a webview is still registered after label reuse.
+
+Judge a request by the committed address of the sending webview. A started navigation
+does not change that address. Refuse a direct request missing Origin or the invoke key.
+
+App owns the main-thread Runtime. AppHandle.RuntimeType supplies the associated constructors
+of R and AppHandle.RuntimeHandle supplies the cross-thread operations described above.
+Window construction calls AppManager.PrepareWindow on the pending value, then
+Menu.PrepareWindowMenuCreationHandler on the manager's Menu field, creates through the
+runtime and calls AttachWindow. For an attached webview, call PrepareWebview before
+transferring the pending value and AttachWebview after the owning window is registered.
+Preparation borrows and mutates in place. The builder closes the pending value if preparation
+fails. CreateWindow and CreateWebview consume it even on error. The two attachment methods
+call newWindow and newWebview respectively. These constructors set up managerRef and native
+dispatch fields. The manager registers callbacks and publishes the handle. Tray creation
+records the resource ID with AppManager.Tray.Register.
+
+**Moves and callbacks.** A consuming builder stores its state behind a shared pointer.
+Taking that state invalidates all copies, including on a failed build. A consuming setter
+returns a fresh owner. Reuse returns an error. Close releases untransferred native values
+and clears callbacks once. App.Run and RunReturn consume App. RunIteration borrows it.
+Go function values retain captures. Remove a one-shot closure before invoking it and release
+unused captures on replacement, failed initialization or shutdown. Plugin OnDrop is explicit.
+Native releases follow the runtime contract above. No finalizer decides callback order.
+Wrap system failures with the corresponding ErrorKind and cause. Report setup errors
+through SetupError. Keep unimplemented calls distinct from successful optional hooks.
+
 ### Callbacks
 
 - `syscall.NewCallback` and `purego.NewCallback` slots are never freed and there are 2000 of them.
@@ -537,6 +598,9 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Windows icons pad short AND masks to the minimum Win32 row storage | tao hands CreateIcon one byte per pixel, which can be shorter than a WORD-aligned row at width one | `TestWinIconRecording` |
 | Windows taskbar activation errors are reported and a destroyed HWND gets no further calls | tao unwraps COM activation and sends the value after the state even if the state call destroys the window | `TestShellLifetime` |
 | Windows software paint rejects overflowing sizes and failed allocations, restores the selected bitmap, and defers disposal through a paint | softbuffer assumes a valid allocation and a Rust borrow lasting through presentation. A Go callback can reenter and close or resize while GDI still uses the pixels | `TestPaintLifetime`, `TestNoDC` |
+| The app takes a snapshot of plugins and checks membership before each callback. A callback may remove a plugin or request that the app close after this iteration. | Rust holds the plugin lock across callbacks and borrows the app during a turn. Reentry can deadlock or release a runtime that is still executing in Go. | `TestIterationCloseAndPluginRemoval` |
+| The app forwards device filtering through the handle during setup. | Rust unwraps a runtime already taken by the event loop and panics. | `TestAppRuntimeDuringSetup` |
+| The development asset reader confines paths to the configured directory. | Upstream joins the supplied path and reads the result, which can expose unrelated files. | `TestDevAssetsStayInsideRoot` |
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on two hosted runners, with macOS 26.7.3 and macOS 15, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
 | macOS: a reopen, opened addresses or an activity that come while the handler of the event loop runs wait until it returns, and the loop delivers them without waiting for something else | tao locks its handler a second time on the same thread and hangs. Read in the source | `TestLoopDelegateWakesTheLoop` |
 | macOS: the handler can ask AppKit to terminate the process. It does not get `LoopDestroyed` then | tao hangs, for the same reason. Read in the source | `TestLoopTerminateInsideTheHandler` |

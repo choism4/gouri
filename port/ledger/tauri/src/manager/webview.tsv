@@ -1,35 +1,35 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-93	macos,windows,linux,ios,android	impl	<WebviewManager as fmt::Debug>	d394f2cc70f5	unreviewed				
-94	macos,windows,linux,ios,android	method	<WebviewManager as fmt::Debug>::fmt	0f93e651db41	unreviewed				
-106	macos,windows,linux,ios,android	method	WebviewManager::register_uri_scheme_protocol	ab50cff51380	unreviewed				
-120	macos,windows,linux,ios,android	method	WebviewManager::webviews_lock	d05d7d640992	unreviewed				
-124	macos,windows,linux,ios,android	method	WebviewManager::prepare_pending_webview	f56552f53abb	unreviewed				
-161	macos,windows,linux,ios,android	fn	WebviewManager::prepare_pending_webview::main_frame_script	2149b63df602	unreviewed				
-237	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol	47808b67e926	unreviewed				
-275	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#2	1c42522cb9ed	unreviewed				
-283	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#3	b3ac76c0068b	unreviewed				
-294	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::Box::new	b3b16fbc6a58	unreviewed				
-320	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::Box::new#2	44af95fb6e8f	unreviewed				
-349	macos,ios	handler	WebviewManager::prepare_pending_webview::Box::new#3	bc3a5e8fd017	unreviewed				
-369	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#4	41f8b6988b95	unreviewed				
-390	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#5	e8562db7f6b3	unreviewed				
-398	macos,windows,linux,ios,android	method	WebviewManager::initialization_script	36b286027d64	unreviewed				
-455	macos,windows,linux,ios,android	method	WebviewManager::prepare_webview	dae5008fa49e	unreviewed				
-529	android	handler	WebviewManager::prepare_webview::on_webview_created	e05ebbd26bf4	unreviewed				
-604	macos,windows,linux,ios,android	handler	WebviewManager::prepare_webview::Some	ac4ee1edacc9	unreviewed				
-634	macos,windows,linux,ios,android	method	WebviewManager::attach_webview	0f7e922e505b	unreviewed				
-644	macos,windows,linux,ios,android	handler	WebviewManager::attach_webview::on_webview_event	860bb5945c04	unreviewed				
-662	macos,windows,linux,ios,android	handler	WebviewManager::attach_webview::run_on_main_thread	90caa54d48aa	unreviewed				
-673	ios	handler	WebviewManager::attach_webview::with_webview	91fdf5418223	unreviewed				
-691	macos,windows,linux,ios,android	method	WebviewManager::eval_script_all	59801e0502c4	unreviewed				
-699	macos,windows,linux,ios,android	method	WebviewManager::labels	3db3d48b5154	unreviewed				
-703	macos,windows,linux,ios,android	method	WebviewManager::invoke_key	e637c3a81fa8	unreviewed				
-710	macos,windows,linux,ios,android	method	Webview::emit_to_webview	3b97fa5d60ed	unreviewed				
-728	macos,windows,linux,ios,android	fn	on_webview_event	49b7df7ef3b2	unreviewed				
-730	macos,windows,linux,ios,android	branch	on_webview_event::on WebviewEvent::DragDrop	231ac590e4b8	unreviewed				
-731	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Enter	67df5850612a	unreviewed				
-738	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Over	a26a62d4109b	unreviewed				
-745	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Drop	ac07a47f1b57	unreviewed				
-760	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Leave	8793b17776ac	unreviewed				
-768	macos,windows,linux,ios,android	fn	is_local_network_url	3bae93268dd9	unreviewed				
-781	macos,windows,linux,ios,android	test	tests::local_network_url	ca5b227e053d	unreviewed				
+93	macos,windows,linux,ios,android	impl	<WebviewManager as fmt::Debug>	d394f2cc70f5	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
+94	macos,windows,linux,ios,android	method	<WebviewManager as fmt::Debug>::fmt	0f93e651db41	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
+106	macos,windows,linux,ios,android	method	WebviewManager::register_uri_scheme_protocol	ab50cff51380	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareProtocols	Internal only. Pending independent review and runtime integration.
+120	macos,windows,linux,ios,android	method	WebviewManager::webviews_lock	d05d7d640992	translated	read		internal/port/tauri/manager_mod.go#AppManager.Webviews	Internal only. Pending independent review and runtime integration.
+124	macos,windows,linux,ios,android	method	WebviewManager::prepare_pending_webview	f56552f53abb	translated	read		internal/port/tauri/manager_webview.go#AppManager.PrepareWebview	Default features. Host provides asset scope and filesystem. Native mobile creation remains separate.
+161	macos,windows,linux,ios,android	fn	WebviewManager::prepare_pending_webview::main_frame_script	2149b63df602	translated	read		internal/port/tauri/manager_webview.go#mainScript	Internal only. Pending independent review and runtime integration.
+237	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol	47808b67e926	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareProtocols	Internal only. Pending independent review and runtime integration.
+275	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#2	1c42522cb9ed	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareProtocols	Internal only. Pending independent review and runtime integration.
+283	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#3	b3ac76c0068b	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareProtocols	Internal only. Pending independent review and runtime integration.
+294	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::Box::new	b3b16fbc6a58	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareHooks	Internal only. Pending independent review and runtime integration.
+320	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::Box::new#2	44af95fb6e8f	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareHooks	Internal only. Pending independent review and runtime integration.
+349	macos,ios	handler	WebviewManager::prepare_pending_webview::Box::new#3	bc3a5e8fd017	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareHooks	Internal only. Pending independent review and runtime integration.
+369	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#4	41f8b6988b95	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareProtocols	Internal only. Pending independent review and runtime integration.
+390	macos,windows,linux,ios,android	handler	WebviewManager::prepare_pending_webview::register_uri_scheme_protocol#5	e8562db7f6b3	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareProtocols	Internal only. Pending independent review and runtime integration.
+398	macos,windows,linux,ios,android	method	WebviewManager::initialization_script	36b286027d64	translated	unit		internal/port/tauri/manager_webview.go#AppManager.initializationScripts	Internal only. Pending independent review and runtime integration.
+455	macos,windows,linux,ios,android	method	WebviewManager::prepare_webview	dae5008fa49e	translated	read		internal/port/tauri/manager_webview.go#AppManager.PrepareWebview	Default features. Host provides asset scope and filesystem. Native mobile creation remains separate.
+529	android	handler	WebviewManager::prepare_webview::on_webview_created	e05ebbd26bf4	missing	read			PrepareWebview requires AndroidWebviewCreated. Device bridge pending.
+604	macos,windows,linux,ios,android	handler	WebviewManager::prepare_webview::Some	ac4ee1edacc9	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareHooks	Internal only. Pending independent review and runtime integration.
+634	macos,windows,linux,ios,android	method	WebviewManager::attach_webview	0f7e922e505b	translated	read		internal/port/tauri/manager_webview.go#AppManager.AttachWebview	Internal only. Pending independent review and runtime integration.
+644	macos,windows,linux,ios,android	handler	WebviewManager::attach_webview::on_webview_event	860bb5945c04	translated	unit		internal/port/tauri/manager_webview.go#AppManager.publishWebview	Internal only. Pending independent review and runtime integration.
+662	macos,windows,linux,ios,android	handler	WebviewManager::attach_webview::run_on_main_thread	90caa54d48aa	translated	unit		internal/port/tauri/manager_webview.go#AppManager.publishWebview	Internal only. Pending independent review and runtime integration.
+673	ios	handler	WebviewManager::attach_webview::with_webview	91fdf5418223	missing	read			The iOS creation hook is required. Native callback pending.
+691	macos,windows,linux,ios,android	method	WebviewManager::eval_script_all	59801e0502c4	translated	read		internal/port/tauri/manager_webview.go#AppManager.EvalScriptAll	Internal only. Pending independent review and runtime integration.
+699	macos,windows,linux,ios,android	method	WebviewManager::labels	3db3d48b5154	translated	read		internal/port/tauri/manager_mod.go#AppManager.Webviews	Internal only. Pending independent review and runtime integration.
+703	macos,windows,linux,ios,android	method	WebviewManager::invoke_key	e637c3a81fa8	translated	read		internal/port/tauri/manager_mod.go#AppManager.InvokeKey	Internal only. Pending independent review and runtime integration.
+710	macos,windows,linux,ios,android	method	Webview::emit_to_webview	3b97fa5d60ed	translated	unit		internal/port/tauri/manager_webview.go#AppManager.publishWebview	Internal only. Pending independent review and runtime integration.
+728	macos,windows,linux,ios,android	fn	on_webview_event	49b7df7ef3b2	translated	unit		internal/port/tauri/manager_webview.go#AppManager.publishWebview	Internal only. Pending independent review and runtime integration.
+730	macos,windows,linux,ios,android	branch	on_webview_event::on WebviewEvent::DragDrop	231ac590e4b8	translated	read		internal/port/tauri/manager_webview.go#AppManager.publishWebview	Internal only. Pending independent review and runtime integration.
+731	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Enter	67df5850612a	translated	read		internal/port/tauri/manager_window.go#AppManager.dragPayload	Internal only. Pending independent review and runtime integration.
+738	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Over	a26a62d4109b	translated	read		internal/port/tauri/manager_window.go#AppManager.dragPayload	Internal only. Pending independent review and runtime integration.
+745	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Drop	ac07a47f1b57	translated	unit		internal/port/tauri/manager_window.go#AppManager.dragPayload	TestDropScope checks file and directory grants. Only window drops allow recursion. A missing hook raises MissingSliceError.
+760	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Leave	8793b17776ac	translated	read		internal/port/tauri/manager_window.go#AppManager.dragPayload	Internal only. Pending independent review and runtime integration.
+768	macos,windows,linux,ios,android	fn	is_local_network_url	3bae93268dd9	translated	unit		internal/port/tauri/manager_webview.go#isLocalNetworkURL	Checks host variants including opaque hosts.
+781	macos,windows,linux,ios,android	test	tests::local_network_url	ca5b227e053d	translated	unit		internal/port/tauri/app_test.go#TestLocalNetworkURL	Checks host variants including opaque hosts.

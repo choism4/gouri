@@ -211,7 +211,7 @@ jobs:
       - name: Go test (Linux / Windows — pure-Go core packages)
         if: runner.os != 'macOS'
         shell: bash
-        run: CGO_ENABLED=0 go test -race=false ./internal/guitest ./pkg/core ./pkg/ipc ./pkg/plugin ./pkg/protocol ./pkg/runtime
+        run: CGO_ENABLED=0 go test -race=false ./internal/desktopadapter ./internal/guitest ./pkg/core ./pkg/ipc ./pkg/plugin ./pkg/protocol ./pkg/runtime
 
       - name: Go test (Linux — plugins with X11 clipboard tools)
         if: runner.os == 'Linux' && needs.runners.outputs.run_full == 'true'

@@ -420,7 +420,7 @@ func TestFailedEvalAndStaleHandle(t *testing.T) {
 	f.fail = ""
 	f.empty(t, p, 1)
 	f.create(t, p, 201, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
-	if err := v.Handle().(JniHandle).Exec(func(Context) { t.Fatal("crossed into another view") }); !errors.Is(err, ErrGone) {
+	if err := wry.NewWebView(v).Handle().(JniHandle).Exec(func(Context) { t.Fatal("crossed into another view") }); !errors.Is(err, ErrGone) {
 		t.Fatal(err)
 	}
 	must(t, p.Recv())
