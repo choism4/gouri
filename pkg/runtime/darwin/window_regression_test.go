@@ -430,6 +430,9 @@ func scenarioHookClosesNewWindow(app *App, _ *slog.Logger) error {
 		if inside && app.WindowExists(label) {
 			return scenarioErrorf("%s: the closed window is registered", label)
 		}
+		if !inside && fullscreen {
+			return scenarioErrorf("%s: no hook ran during creation; the case proves nothing", label)
+		}
 		if !inside {
 			if err != nil {
 				return err
@@ -446,15 +449,14 @@ func scenarioHookClosesNewWindow(app *App, _ *slog.Logger) error {
 // it. The request then runs from the main queue, and changes the style mask first,
 // which calls the resize hook that closes the window.
 func scenarioHookClosesInQueuedFullscreen(app *App, _ *slog.Logger) error {
-	wc, err := app.CreateWindow(core.WindowOptions{Label: "queued", Width: 500, Height: 400, Resizable: true, Decorations: boolPtr(false), AlwaysOnTop: true})
+	activateForFullscreen(app)
+	w, nsWin, err := openFullscreenWindow(app, core.WindowOptions{Label: "queued", Width: 500, Height: 400, Resizable: true, Decorations: boolPtr(false), AlwaysOnTop: true})
 	if err != nil {
 		return err
 	}
-	w := wc.(*Window)
 	if err := fullscreenStep(w, "queued", true); err != nil {
 		return err
 	}
-	nsWin, _ := nativeHandles(w)
 	closed := false // main thread only
 	app.SetOnWindowResized(func(id string, _, _ int) {
 		// The window has left fullscreen, which took its title bar away again. That it
