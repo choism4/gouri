@@ -80,10 +80,22 @@ func TestMatchesUpstream(t *testing.T) {
 		}
 	}
 	t.Logf("%d lines, %d different", len(wants), different)
-	if len(wants) < 1000 {
-		t.Errorf("the reference has only %d lines", len(wants))
+	for name, lines := range map[string][]string{"upstream": wants, "go": gots} {
+		scenarios := 0
+		for _, line := range lines {
+			if strings.HasPrefix(line, "scenario ") {
+				scenarios++
+			}
+		}
+		if scenarios != scenarioCount {
+			t.Errorf("%s ran %d scenarios, not %d", name, scenarios, scenarioCount)
+		}
 	}
 }
+
+// scenarioCount is how many testdata/scenarios.txt has. Change it with the file, so that none is lost
+// on both sides.
+const scenarioCount = 27
 
 func TestScenarioProcess(t *testing.T) {
 	path := os.Getenv("MUDA_SCENARIO_OUTPUT")

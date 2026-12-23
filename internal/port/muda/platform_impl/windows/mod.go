@@ -40,7 +40,13 @@ func NewBackend(sys Sys, dispatch func(func())) *Backend {
 }
 
 // NewMenu implements muda.PlatformBackend.
-func (b *Backend) NewMenu() (muda.PlatformMenu, error) { return newPlatformMenu(b.sys), nil }
+func (b *Backend) NewMenu() (muda.PlatformMenu, error) {
+	m, err := newPlatformMenu(b.sys)
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
 
 // NewMenuItem implements muda.PlatformBackend.
 func (b *Backend) NewMenuItem(action muda.MenuItemAction) muda.PlatformMenuItem {
@@ -49,7 +55,11 @@ func (b *Backend) NewMenuItem(action muda.MenuItemAction) muda.PlatformMenuItem 
 
 // NewSubmenu implements muda.PlatformBackend.
 func (b *Backend) NewSubmenu(action muda.MenuItemAction) (muda.PlatformMenuItem, error) {
-	return newPlatformSubmenu(b.sys, action), nil
+	i, err := newPlatformSubmenu(b.sys, action)
+	if err != nil {
+		return nil, err
+	}
+	return i, nil
 }
 
 // AppName implements muda.PlatformBackend. Only macOS asks.
@@ -156,17 +166,21 @@ type PlatformMenu struct {
 	closed bool
 }
 
-func newPlatformMenu(sys Sys) *PlatformMenu {
+func newPlatformMenu(sys Sys) (*PlatformMenu, error) {
+	hmenu, hpopupmenu, err := newContainers(sys)
+	if err != nil {
+		return nil, err
+	}
 	m := &PlatformMenu{
 		sys:              sys,
 		id:               counter.Next(),
-		hmenu:            newContainer(sys, sys.CreateMenu),
-		hpopupmenu:       newContainer(sys, sys.CreatePopupMenu),
+		hmenu:            hmenu,
+		hpopupmenu:       hpopupmenu,
 		windows:          &windowSet{},
 		acceleratorTable: &acceleratorTable{sys: sys, owners: 1, entries: map[uint32]ACCEL{}},
 	}
 	m.data = newSubclassTarget(m)
-	return m
+	return m, nil
 }
 
 // Close is Drop, and then the drop of the fields.
@@ -245,6 +259,9 @@ func (m *PlatformMenu) InitForHwndWithTheme(hwnd HWND, theme muda.MenuTheme) err
 	if m.windows.get(hwnd) != nil {
 		return muda.ErrAlreadyInitialized
 	}
+	if err := m.hmenu.check(); err != nil {
+		return err
+	}
 	w := watch(m.sys, hwnd)
 	if w == nil {
 		return ErrNotAWindowOfThisThread
@@ -263,12 +280,12 @@ func (m *PlatformMenu) InitForHwnd(hwnd HWND) error {
 
 // setMenu is SetMenu and DrawMenuBar, which upstream always calls together. menu is nil for none. Both
 // calls send messages, in which the window may be destroyed. If the menu is changed again there,
-// drawing once more does no harm.
+// drawing once more does no harm. The caller has checked the menu.
 func (m *PlatformMenu) setMenu(w *window, menu *container) {
 	switch {
 	case menu == nil:
 		m.sys.SetMenu(w.hwnd, 0)
-	case menu.alive(): // otherwise SetMenu would fail
+	case !menu.gone: // otherwise SetMenu would fail
 		m.sys.SetMenu(w.hwnd, menu.handle)
 	}
 	if w.alive() {
@@ -328,6 +345,11 @@ func (m *PlatformMenu) showOrHide(hwnd HWND, menu *container) error {
 	state := m.windows.get(hwnd)
 	if state == nil {
 		return muda.ErrNotInitialized
+	}
+	if menu != nil {
+		if err := menu.check(); err != nil {
+			return err
+		}
 	}
 	w := state.window.retain()
 	defer w.release()
@@ -431,13 +453,15 @@ func newPlatformMenuItem(sys Sys, click muda.MenuItemAction) *PlatformMenuItem {
 	return &PlatformMenuItem{sys: sys, id: counter.Next(), click: click, acceleratorTables: acceleratorTables{}}
 }
 
-func newPlatformSubmenu(sys Sys, click muda.MenuItemAction) *PlatformMenuItem {
+func newPlatformSubmenu(sys Sys, click muda.MenuItemAction) (*PlatformMenuItem, error) {
+	hmenu, hpopupmenu, err := newContainers(sys)
+	if err != nil {
+		return nil, err
+	}
 	i := newPlatformMenuItem(sys, click)
-	i.isSubmenu = true
-	i.hmenu = newContainer(sys, sys.CreateMenu)
-	i.hpopupmenu = newContainer(sys, sys.CreatePopupMenu)
+	i.isSubmenu, i.hmenu, i.hpopupmenu = true, hmenu, hpopupmenu
 	i.data = newSubclassTarget(i)
-	return i
+	return i, nil
 }
 
 // Close is Drop, and then the drop of the fields.
@@ -730,10 +754,20 @@ func (i *PlatformMenuItem) DetachMenuSubclassFromHwnd(hwnd HWND) {
 // menu bars before it knows the new parent. That is last here, because a handler may change the item or
 // click on it meanwhile.
 func attachItem(sys Sys, hmenu, hpopupmenu *container, windows *windowSet, tables acceleratorTables, children *[]muda.PlatformItemRef, item muda.MenuItemKind, op muda.AddOp) error {
-	args := item.PlatformAttachArgs()
-	defer args.Close()
 	ref := item.Platform()
 	child := platformItem(ref)
+	// Nothing sends a message before the redraw at the end, so one look at the menus is enough.
+	for _, menu := range []*container{hmenu, hpopupmenu, child.hmenu} {
+		if menu == nil { // of an item
+			continue
+		}
+		if err := menu.check(); err != nil {
+			ref.Close()
+			return err
+		}
+	}
+	args := item.PlatformAttachArgs()
+	defer args.Close()
 
 	id := child.commandID()
 	flags := uint32(MF_STRING)
@@ -741,7 +775,7 @@ func attachItem(sys Sys, hmenu, hpopupmenu *container, windows *windowSet, table
 	case muda.MenuItemKindSubmenu:
 		// With the number of a menu that is gone, Windows makes an ordinary row, unless another
 		// menu has that number now. It would open that menu.
-		if child.hmenu.alive() {
+		if !child.hmenu.gone {
 			flags = MF_POPUP
 		}
 	case muda.MenuItemKindPredefined:
@@ -777,7 +811,7 @@ func attachItem(sys Sys, hmenu, hpopupmenu *container, windows *windowSet, table
 		}
 		info := createIconItemInfo(child.hbitmap.get())
 		for _, menu := range []*container{hmenu, hpopupmenu} {
-			if menu.alive() {
+			if !menu.gone {
 				sys.SetMenuItemInfoW(menu.handle, id, false, info)
 			}
 		}
@@ -796,10 +830,10 @@ func attachItem(sys Sys, hmenu, hpopupmenu *container, windows *windowSet, table
 	return nil
 }
 
-// insertInto inserts a row.
+// insertInto inserts a row. The caller has checked the menu.
 func insertInto(menu *container, op muda.AddOp, flags, id uint32, text []uint16) {
 	switch {
-	case !menu.alive():
+	case menu.gone:
 	case op.Kind == muda.AddOpAppend:
 		menu.sys.AppendMenuW(menu.handle, flags, uintptr(id), text)
 	default:

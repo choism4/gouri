@@ -9,6 +9,8 @@
 package windows
 
 import (
+	"errors"
+	"log/slog"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -29,6 +31,15 @@ type window struct {
 	kept bool
 }
 
+// Upstream has neither step, so it has no such errors.
+var (
+	// ErrMenuNotMarked means that no menu was made, because Windows refused to store its tag.
+	ErrMenuNotMarked = errors.New("Windows did not take the mark of a new menu")
+	// ErrMenuNotChecked means that nothing was done, because Windows did not say whether the number of
+	// the menu still belongs to it. Another try may work.
+	ErrMenuNotChecked = errors.New("Windows did not say whether the menu is still there")
+)
+
 type handleKey struct {
 	sys    Sys
 	handle uintptr
@@ -42,6 +53,8 @@ var handles struct {
 	watched map[uintptr]*window // by reference data
 	menus   map[handleKey]*container
 	targets map[uintptr]any // *PlatformMenu or *PlatformMenuItem, by reference data
+	// leftover menus are closed, but Windows did not say whether they are still there; see destroy.
+	leftover []*container
 	// last is the last reference data. None is used twice.
 	last uintptr
 }
@@ -152,7 +165,10 @@ type container struct {
 
 // newContainer makes a menu with create. The row of a submenu is found by the number of its menu, also
 // after that is destroyed. So a new menu with such a number is given back, after another one is made.
-func newContainer(sys Sys, create func() HMENU) *container {
+//
+// Without its tag a menu could not be used or destroyed later, so then there is an error and no menu.
+func newContainer(sys Sys, create func() HMENU) (*container, error) {
+	destroyLeftover(sys)
 	var refused []HMENU
 	handle := create()
 	for handle != 0 && inUse(sys, handle) {
@@ -173,9 +189,33 @@ func newContainer(sys Sys, create func() HMENU) *container {
 		handles.last++
 		c.tag = handles.last
 		handles.Unlock()
-		sys.SetMenuInfo(handle, &MENUINFO{CbSize: menuInfoSize, FMask: MIM_MENUDATA, DwMenuData: c.tag})
+		if !sys.SetMenuInfo(handle, &MENUINFO{CbSize: menuInfoSize, FMask: MIM_MENUDATA, DwMenuData: c.tag}) {
+			c.discard()
+			return nil, ErrMenuNotMarked
+		}
 	}
-	return c
+	return c, nil
+}
+
+// newContainers makes the two menus of a menu or submenu, or none.
+func newContainers(sys Sys) (bar, popup *container, err error) {
+	if bar, err = newContainer(sys, sys.CreateMenu); err != nil {
+		return nil, nil, err
+	}
+	if popup, err = newContainer(sys, sys.CreatePopupMenu); err != nil {
+		bar.discard()
+		return nil, nil, err
+	}
+	return bar, popup, nil
+}
+
+// discard destroys a menu that is empty and that nobody else has seen, so there is nothing to ask.
+func (c *container) discard() {
+	c.forget()
+	if !c.gone {
+		c.gone = true
+		c.sys.DestroyMenu(c.handle)
+	}
 }
 
 const menuInfoSize = uint32(unsafe.Sizeof(MENUINFO{}))
@@ -186,12 +226,30 @@ func inUse(sys Sys, handle HMENU) bool {
 	return handles.menus[handleKey{sys, handle}] != nil
 }
 
-// alive asks Windows, which destroys menus together with a window or with a menu they are in, but not
-// what is in a menu that another menu or window still has.
+// check asks Windows, which destroys menus together with a window or with a menu they are in, but not
+// what is in a menu that another menu or window still has. It sets gone, and fails if Windows knows the
+// number but does not say whose menu it is. That is no reason to give the menu up, nor to use it.
+func (c *container) check() error {
+	if c.gone {
+		return nil
+	}
+	info := MENUINFO{CbSize: menuInfoSize, FMask: MIM_MENUDATA}
+	switch {
+	case c.sys.GetMenuInfo(c.handle, &info):
+		c.gone = info.DwMenuData != c.tag
+	case c.sys.IsMenu(c.handle):
+		return ErrMenuNotChecked
+	default:
+		c.gone = true
+	}
+	return nil
+}
+
+// alive is check for callers that can only leave the menu out.
 func (c *container) alive() bool {
-	if !c.gone {
-		info := MENUINFO{CbSize: menuInfoSize, FMask: MIM_MENUDATA}
-		c.gone = !c.sys.GetMenuInfo(c.handle, &info) || info.DwMenuData != c.tag
+	if err := c.check(); err != nil {
+		slog.Error("muda: a menu is left out", "menu", c.handle, "error", err)
+		return false
 	}
 	return !c.gone
 }
@@ -208,15 +266,40 @@ func (c *container) forget() {
 // destroy destroys the menu if Windows has not done it, and gives up its number. DestroyMenu also
 // destroys every menu that is still in it, and those belong to someone else, so they are taken out
 // first. RemoveMenu can leave some behind when an item is in the menu more than once; see removeRow.
+//
+// If Windows does not say whether it is still our menu, it stays, with its number, until the next menu
+// is made.
 func (c *container) destroy() {
+	if c.check() != nil {
+		handles.Lock()
+		defer handles.Unlock()
+		handles.leftover = append(handles.leftover, c)
+		return
+	}
 	defer c.forget()
-	if !c.alive() {
+	if c.gone {
 		return
 	}
 	for c.sys.GetMenuItemCount(c.handle) > 0 && c.sys.RemoveMenu(c.handle, 0, MF_BYPOSITION) {
 	}
 	c.gone = true
 	c.sys.DestroyMenu(c.handle)
+}
+
+func destroyLeftover(sys Sys) {
+	handles.Lock()
+	var again []*container
+	handles.leftover = slices.DeleteFunc(handles.leftover, func(c *container) bool {
+		if c.sys != sys {
+			return false
+		}
+		again = append(again, c)
+		return true
+	})
+	handles.Unlock()
+	for _, c := range again {
+		c.destroy()
+	}
 }
 
 // newSubclassTarget returns the reference data for the subclass of a menu or submenu.

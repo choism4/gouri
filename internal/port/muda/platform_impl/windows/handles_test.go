@@ -4,6 +4,7 @@
 package windows
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -565,4 +566,113 @@ func TestStateOfADeadMenu(t *testing.T) {
 	s.AppendMenuW(stranger, MF_STRING, uintptr(i.commandID()), encodeWide("stranger"))
 	_, known := i.IsChecked()
 	equal(t, "state known", known, false)
+}
+
+// The tag is a step that upstream does not have. If Windows refuses it for either menu, none is left.
+func TestMenuWithoutATag(t *testing.T) {
+	s := newFakeSys(t)
+	b := s.backend()
+	menus := func() (n int) {
+		for _, o := range s.objects {
+			if o.kind == "menu" || o.kind == "popup" {
+				n++
+			}
+		}
+		return n
+	}
+	for _, kind := range []string{"menu", "submenu"} {
+		for first := range 2 {
+			s.skipTags, s.refuseTags = first, 1
+			var err error
+			if kind == "menu" {
+				_, err = muda.NewMenu(b)
+			} else {
+				_, err = muda.NewSubmenu(b, "sub", true)
+			}
+			equal(t, "error", errors.Is(err, ErrMenuNotMarked), true)
+			equal(t, "menus left", menus(), 0)
+			checkNothingLeft(t, s)
+		}
+	}
+	menu := newMenuOf(b)
+	equal(t, "menus", menus(), 2)
+	menu.Close()
+}
+
+// A menu whose tag cannot be read is neither used nor given up.
+func TestTagThatCannotBeRead(t *testing.T) {
+	s := newFakeSys(t)
+	b := s.backend()
+	w, second := s.newWindow(), s.newWindow()
+	item, other := newItem(b, "item"), newItem(b, "other")
+	sub := newSub(b, "sub")
+	menu := newMenuOf(b, item, sub)
+	must(t, InitForHwnd(menu, w.number))
+	s.take()
+
+	s.refuseInfo = true
+	equal(t, "InitForHwnd", InitForHwnd(menu, second.number), ErrMenuNotChecked)
+	equal(t, "watching", second.subclass(&watchSubclassProc, watchSubclassID) != nil, false)
+	equal(t, "ShowForHwnd", ShowForHwnd(menu, w.number), ErrMenuNotChecked)
+	equal(t, "ShowContextMenuForHwnd", ShowContextMenuForHwnd(menu, w.number, nil), false)
+	equal(t, "Append", menu.Append(other), ErrMenuNotChecked)
+	equal(t, "parents", len(platformItemOf(menu, 0).parents), 2)
+	equal(t, "text", other.Text(), "other")
+	s.take()
+	item.SetText("left out")
+	s.expect("DrawMenuBar(window1)")
+
+	// The same with the menu of the submenu only.
+	s.refuseInfo = false
+	_, n := native(sub)
+	fresh := newMenuOf(b)
+	s.refuseInfoOf = n.hmenu.handle
+	equal(t, "Append of a submenu", fresh.Append(sub), ErrMenuNotChecked)
+	equal(t, "popup", s.shape(Hpopupmenu(fresh)), "[]")
+	s.refuseInfoOf = 0
+	must(t, fresh.Append(sub))
+	fresh.Close()
+
+	// It works again, and nothing was lost.
+	must(t, InitForHwnd(menu, second.number))
+	must(t, menu.Append(other))
+	item.SetText("new")
+	equal(t, "menu bar", s.shape(s.GetMenu(second.number)), "[new sub[] other]")
+
+	// Closed meanwhile, the menus stay until the next one is made. Submenus in them are not destroyed.
+	m, _ := native(menu)
+	bar, popup := s.objects[m.hmenu.handle], s.objects[m.hpopupmenu.handle]
+	s.refuseInfo = true
+	menu.Close()
+	equal(t, "destroyed", bar.dead || popup.dead, false)
+	still := newMenuOf(b)
+	equal(t, "destroyed", bar.dead || popup.dead, false)
+	s.refuseInfo = false
+	next := newMenuOf(b)
+	equal(t, "destroyed", bar.dead && popup.dead, true)
+	equal(t, "the submenu is alive", n.hmenu.alive(), true)
+	closeEach(still, next, sub, item, other)
+	checkNothingLeft(t, s)
+}
+
+// Quirk: the menu is shown, but its items do nothing. The window is not watched for nothing.
+func TestQuirkRefusedSubclass(t *testing.T) {
+	s := newFakeSys(t)
+	b := s.backend()
+	w := s.newWindow()
+	item := newItem(b, "item")
+	menu := newMenuOf(b, item)
+	watching := func() bool { return w.subclass(&watchSubclassProc, watchSubclassID) != nil }
+	s.refuseSubclass = true
+	AttachMenuSubclassForHwnd(menu, w.number)
+	equal(t, "watching without a menu bar", watching(), false)
+	must(t, InitForHwnd(menu, w.number))
+	equal(t, "menu bar", s.shape(s.GetMenu(w.number)), "[item]")
+	s.click(w, s.GetMenu(w.number), 0)
+	equalList(t, "events", events())
+	equal(t, "watching", watching(), true)
+	must(t, RemoveForHwnd(menu, w.number))
+	equal(t, "watching after RemoveForHwnd", watching(), false)
+	closeEach(menu, item)
+	checkNothingLeft(t, s)
 }

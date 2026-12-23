@@ -52,9 +52,15 @@ type fakeSys struct {
 	taskDialog   bool
 	refuseIcon   bool
 	refuseMenus  int
-	stockIcons   map[int32]bool
-	cursor       POINT
-	images       map[HBITMAP]bool
+	refuseTags   int
+	skipTags     int // before refuseTags counts
+	refuseInfo   bool
+	refuseInfoOf HMENU
+	// refuseSubclass is for the subclass with the menu, not for the one that watches.
+	refuseSubclass bool
+	stockIcons     map[int32]bool
+	cursor         POINT
+	images         map[HBITMAP]bool
 
 	menusMade []*PlatformMenu
 	itemsMade []*PlatformMenuItem
@@ -163,8 +169,11 @@ type testBackend struct {
 
 func (b *testBackend) NewMenu() (muda.PlatformMenu, error) {
 	m, err := b.Backend.NewMenu()
+	if err != nil {
+		return nil, err
+	}
 	b.fake.menusMade = append(b.fake.menusMade, m.(*PlatformMenu))
-	return m, err
+	return m, nil
 }
 
 func (b *testBackend) NewMenuItem(action muda.MenuItemAction) muda.PlatformMenuItem {
@@ -173,7 +182,10 @@ func (b *testBackend) NewMenuItem(action muda.MenuItemAction) muda.PlatformMenuI
 
 func (b *testBackend) NewSubmenu(action muda.MenuItemAction) (muda.PlatformMenuItem, error) {
 	i, err := b.Backend.NewSubmenu(action)
-	return b.item(i), err
+	if err != nil {
+		return nil, err
+	}
+	return b.item(i), nil
 }
 
 func (b *testBackend) item(i muda.PlatformMenuItem) muda.PlatformMenuItem {
@@ -343,7 +355,7 @@ func (w *fakeWindow) subclass(proc *SubclassProc, id uintptr) *fakeSubclass {
 
 func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc *SubclassProc, id, data uintptr) bool {
 	w := s.window("SetWindowSubclass", hwnd)
-	if w.foreign || w.dead {
+	if w.foreign || w.dead || s.refuseSubclass && proc == &menuSubclassProc {
 		return false
 	}
 	if proc == &menuSubclassProc {
@@ -589,19 +601,31 @@ func (s *fakeSys) GetMenuInfo(menu HMENU, info *MENUINFO) bool {
 	if info.CbSize != uint32(unsafe.Sizeof(*info)) || info.FMask != MIM_MENUDATA {
 		s.t.Errorf("GetMenuInfo with %+v", info)
 	}
-	m := s.objects[menu]
-	if m == nil || m.kind != "menu" && m.kind != "popup" {
+	if !s.IsMenu(menu) || s.refuseInfo || s.refuseInfoOf == menu {
 		return false
 	}
-	info.DwMenuData = m.tag
+	info.DwMenuData = s.objects[menu].tag
 	return true
+}
+
+// IsMenu takes any number too.
+func (s *fakeSys) IsMenu(menu HMENU) bool {
+	m := s.objects[menu]
+	return m != nil && (m.kind == "menu" || m.kind == "popup")
 }
 
 func (s *fakeSys) SetMenuInfo(menu HMENU, info *MENUINFO) bool {
 	if info.CbSize != uint32(unsafe.Sizeof(*info)) || info.FMask != MIM_MENUDATA {
 		s.t.Errorf("SetMenuInfo with %+v", info)
 	}
-	s.menu("SetMenuInfo", menu).tag = info.DwMenuData
+	m := s.menu("SetMenuInfo", menu)
+	if s.skipTags > 0 {
+		s.skipTags--
+	} else if s.refuseTags > 0 {
+		s.refuseTags--
+		return false
+	}
+	m.tag = info.DwMenuData
 	return true
 }
 

@@ -85,6 +85,7 @@ var (
 	procGetWindowDC             = user32.NewProc("GetWindowDC")
 	procGetWindowRect           = user32.NewProc("GetWindowRect")
 	procInsertMenuW             = user32.NewProc("InsertMenuW")
+	procIsMenu                  = user32.NewProc("IsMenu")
 	procIsProcessDPIAware       = user32.NewProc("IsProcessDPIAware")
 	procLoadImageW              = user32.NewProc("LoadImageW")
 	procMapWindowPoints         = user32.NewProc("MapWindowPoints")
@@ -149,6 +150,7 @@ func boolArg(b bool) uintptr {
 func (system) CreateMenu() HMENU           { return call(procCreateMenu) }
 func (system) CreatePopupMenu() HMENU      { return call(procCreatePopupMenu) }
 func (system) DestroyMenu(menu HMENU) bool { return call(procDestroyMenu, menu) != 0 }
+func (system) IsMenu(menu HMENU) bool      { return call(procIsMenu, menu) != 0 }
 
 func (system) AppendMenuW(menu HMENU, flags uint32, id uintptr, text []uint16) bool {
 	return call(procAppendMenuW, menu, uintptr(flags), id, uintptr(unsafe.Pointer(&text[0]))) != 0

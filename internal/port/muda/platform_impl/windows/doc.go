@@ -87,8 +87,13 @@
 //   - The menu is found from the subclass by a number, not by its address, so a message after Close is safe.
 //   - A menu that is destroyed takes out rows that RemoveMenu left behind, as DestroyMenu would destroy a
 //     submenu that is still in use elsewhere.
-//   - InitForHwnd fails for a window that does not take a subclass, one of another thread for example. It
-//     could not be told from the next window with its number.
+//   - InitForHwnd fails for a window that does not take the subclass that watches it, one of another thread
+//     for example. It could not be told from the next window with its number. If only the subclass with the
+//     menu is refused, it does what upstream does: the menu is shown, and its items do nothing.
+//   - Upstream has no tags, so nothing can go wrong with them. Here a menu that does not take its tag is
+//     not made (ErrMenuNotMarked). While Windows does not tell the tag of a menu that is there, attaching
+//     and showing fail (ErrMenuNotChecked), other changes leave that menu out and log it, and a closed menu
+//     is destroyed when the next one is made.
 //   - The AND mask of an icon with a width of 1 is made as long as CreateIcon reads it. Upstream lets it read
 //     past the end.
 //   - A panic in a handler does not leave the window procedure; it is logged and the message passes on.

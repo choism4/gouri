@@ -89,7 +89,7 @@ func TestNativeWindowDestroysItsMenus(t *testing.T) {
 
 // A menu that someone else makes does not have the tag, whatever its number.
 func TestNativeMenuOfSomeoneElse(t *testing.T) {
-	c := newContainer(System, System.CreatePopupMenu)
+	c := made(newContainer(System, System.CreatePopupMenu))
 	equal(t, "alive", c.alive(), true)
 	other := System.CreatePopupMenu()
 	stale := &container{sys: System, handle: other, tag: c.tag}

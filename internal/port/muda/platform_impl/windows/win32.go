@@ -427,6 +427,7 @@ type Sys interface {
 	CreateMenu() HMENU
 	CreatePopupMenu() HMENU
 	DestroyMenu(menu HMENU) bool
+	IsMenu(menu HMENU) bool
 	AppendMenuW(menu HMENU, flags uint32, id uintptr, text []uint16) bool
 	InsertMenuW(menu HMENU, position, flags uint32, id uintptr, text []uint16) bool
 	RemoveMenu(menu HMENU, position, flags uint32) bool
