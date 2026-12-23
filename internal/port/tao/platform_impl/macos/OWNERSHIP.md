@@ -110,8 +110,11 @@ not change the existing window delegate or view ownership.
   through delivery. A callback can close the window, in which case the loop
   discards any resize reply. An interrupted batch drops every remaining proxy.
   Redraw requests contain only the ID.
-* A call of the delegate while the handler runs waits in the queue and wakes the
-  loop, which may be about to sleep. Without a handler, between two runs, user
+* A call of the delegate while the handler runs waits in the queue. If it came
+  too late for the pass, the loop is woken after the handler has returned; the
+  loop of a dialog would use up an earlier wake. Window and user events that
+  come during a dialog in the last events of a pass have no such wake, as in
+  tao: under Wait they stay until something else happens. Without a handler, between two runs, user
   events stay in their queue and all other events are dropped, as in tao.
 * One loop per process is what is tested. After the first loop is closed another
   one can be created, but nothing shows that AppKit reports the launch again,

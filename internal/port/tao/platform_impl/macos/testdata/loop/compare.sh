@@ -22,6 +22,8 @@ for scenario in basic visible twice delegate policy terminate; do
   record target/debug/macos-loop-reference tao "$scenario"
   record target/go-loop go "$scenario"
 done
+# Only to see what tao does: nothing compares it.
+record target/debug/macos-loop-reference tao terminate-panic
 for scenario in panic dialog terminate-panic terminate-inside command-key; do
   record target/go-loop go "$scenario"
 done

@@ -251,7 +251,7 @@ func terminate() {
 	fmt.Println("returned")
 }
 
-// The rest is for this side alone. tao hangs in dialog and terminate-inside, where the
+// The rest is not compared with tao, which hangs in dialog and terminate-inside, where the
 // delegate is called while the handler runs.
 
 // panics has a panic come out of the run. The next run works.
@@ -303,7 +303,8 @@ func dialog() {
 			opened = true
 			later(func() {
 				reopen(false)
-				app().Send(objc.Sel("abortModal"))
+				// The loop of the dialog goes on, and uses up a wake that came with the call.
+				later(stopModal)
 			})
 			alert := o.ID(objc.Class("NSAlert")).Send(objc.Sel("new"))
 			alert.Send(objc.Sel("setMessageText:"), objc.NSString("probe"))
@@ -322,6 +323,17 @@ func dialog() {
 	fmt.Println("return", code)
 }
 
+// stopModal ends a dialog, which looks at this after the next event. abortModal would raise an
+// exception through the frames of Go.
+func stopModal() {
+	app().Send(objc.Sel("stopModal"))
+	event := o.ID(objc.Class("NSEvent")).Send(objc.Sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"),
+		uint(15), objc.NSPoint{}, uint(0), float64(0), 0, o.ID(0), int16(0), 0, 0)
+	app().Send(objc.Sel("postEvent:atStart:"), event, true)
+}
+
+// terminatePanic fails in the last event. The Rust program does the same, only to record what
+// happens there: its panic goes through AppKit.
 func terminatePanic() {
 	el, loop := newLoop()
 	defer el.Close()

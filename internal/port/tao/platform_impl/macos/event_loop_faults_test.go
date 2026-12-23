@@ -3,6 +3,7 @@
 package macos
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -115,43 +116,78 @@ func TestLoopTerminateInsideTheHandler(t *testing.T) {
 	}
 }
 
-// What the delegate gets while the handler runs waits in the queue. The loop may be about to
-// sleep, so each of them wakes it once.
+// What the delegate gets while the handler runs waits in the queue. Whatever the handler does
+// at that time, also if it runs a dialog whose loop uses up every wake, the events come in the
+// same pass, or the loop is woken once after the handler has returned.
 func TestLoopDelegateWakesTheLoop(t *testing.T) {
-	for name, call := range map[string]func(l *EventLoop){
+	calls := map[string]func(l *EventLoop){
 		"reopen":   func(l *EventLoop) { l.reopen(false) },
 		"URLs":     func(l *EventLoop) { l.openURLs([]string{"https://example.org/"}) },
 		"activity": func(l *EventLoop) { l.continueActivity("https://example.org/") },
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, f, l := fakeLoop(t)
-			f.script = func() {
-				l.launched()
-				l.observe(beforeWaiting)
-				l.observe(afterWaiting)
-				l.observe(beforeWaiting)
-			}
-			asked, delivered, wakes := false, 0, int32(0)
-			l.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, _ *tao.ControlFlow) {
-				switch e.(type) {
-				case tao.EventRedrawEventsCleared:
-					if !asked {
-						asked = true
-						before := f.wakes.Load()
-						call(l)
-						wakes = f.wakes.Load() - before
-						if delivered != 0 {
-							t.Error("delivered inside the handler")
-						}
+	}
+	// The events of one pass, and whether the queued events are still to come then.
+	phases := map[string]bool{
+		"NewEvents": true, "User": true, "Device": false, "MainEventsCleared": false,
+		"RedrawRequested": false, "RedrawEventsCleared": false,
+	}
+	phase := func(e tao.Event) string {
+		return strings.TrimPrefix(fmt.Sprintf("%T", e), "tao.Event")
+	}
+	for name, call := range calls {
+		for at, samePass := range phases {
+			t.Run(name+" in "+at, func(t *testing.T) {
+				_, f, l := fakeLoop(t)
+				proxy := l.CreateProxy()
+				asked, inside, delivered := false, false, 0
+				after := func(pass string, wantDelivered int, wantWakes int32) {
+					if wakes := f.wakes.Swap(0); delivered != wantDelivered || wakes != wantWakes {
+						t.Errorf("%s: delivered %d times, %d wakes, want %d and %d", pass, delivered, wakes, wantDelivered, wantWakes)
 					}
-				case tao.EventReopen, tao.EventOpened:
-					delivered++
+				}
+				f.script = func() {
+					l.launched()
+					l.observe(beforeWaiting)
+					_ = proxy.SendEvent(1)
+					l.deviceEvents(1, 0, 0, 0)
+					l.QueueRedraw(tao.NewWindowId(Id(1)))
+					f.wakes.Store(0)
+					asked = true
+					l.observe(afterWaiting)
+					l.observe(beforeWaiting)
+					if samePass {
+						after("first pass", 1, 0)
+					} else {
+						after("first pass", 0, 1)
+					}
+					l.observe(afterWaiting)
+					l.observe(beforeWaiting)
+					after("second pass", 1, 0)
+				}
+				l.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, _ *tao.ControlFlow) {
+					if inside {
+						t.Error("called inside itself with", e)
+					}
+					inside = true
+					defer func() { inside = false }()
+					switch e.(type) {
+					case tao.EventReopen, tao.EventOpened:
+						delivered++
+					}
+					if asked && phase(e) == at {
+						asked = false
+						call(l)
+						// The loop of a dialog.
+						l.observe(beforeWaiting)
+						f.wakes.Store(0)
+						l.observe(afterWaiting)
+						l.observe(beforeWaiting)
+					}
+				})
+				if asked {
+					t.Error("the pass has no", at)
 				}
 			})
-			if wakes != 1 || delivered != 1 {
-				t.Errorf("%d wakes, delivered %d times", wakes, delivered)
-			}
-		})
+		}
 	}
 }
 

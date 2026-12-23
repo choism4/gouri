@@ -37,7 +37,8 @@ fn main() {
         Some("twice") => twice(),
         Some("delegate") => delegate(),
         Some("policy") => policy(),
-        Some("terminate") => terminate(),
+        Some("terminate") => terminate(false),
+        Some("terminate-panic") => terminate(true),
         other => panic!("scenario {other:?}"),
     }
 }
@@ -201,7 +202,7 @@ fn policy() {
     println!("return {code}");
 }
 
-fn terminate() {
+fn terminate(fail: bool) {
     let mut el = new_loop();
     el.run_return(|event, _, flow| match event {
         Event::NewEvents(StartCause::Init) => {
@@ -209,7 +210,12 @@ fn terminate() {
             *flow = ControlFlow::Wait;
             later(|| app().terminate(None));
         }
-        Event::LoopDestroyed => println!("loop-destroyed"),
+        Event::LoopDestroyed => {
+            println!("loop-destroyed");
+            if fail {
+                panic!("handler failed");
+            }
+        }
         _ => (),
     });
     println!("returned");

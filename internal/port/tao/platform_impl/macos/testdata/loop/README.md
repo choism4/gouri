@@ -23,13 +23,14 @@ These run on both sides, and the traces have to be the same:
 | policy | the activation policy, read back |
 | terminate | `terminate:` delivers LoopDestroyed and ends the process with 0 |
 
-These run on the Go side alone. tao hangs in dialog and terminate-inside, since
-it locks its handler twice, and the other three are about what is Go's own:
+For these only the trace of the Go side is checked. tao hangs in dialog and
+terminate-inside, since it locks its handler twice. For terminate-panic its trace
+is recorded as well, to see what comes of a panic that goes through AppKit:
 
 | Scenario | What it shows |
 |---|---|
 | panic | a panic of the handler comes out of the run and is logged with its place; the next run works |
-| dialog | a reopen during an alert that the handler has opened comes soon after it |
+| dialog | a reopen during an alert that the handler has opened, which stays open for a moment longer, comes soon after it |
 | terminate-panic | a panic in LoopDestroyed is logged and ends the process with 2 |
 | terminate-inside | `terminate:` called by the handler ends the process |
 | command-key | the key window gets a key release once, with and without Command |

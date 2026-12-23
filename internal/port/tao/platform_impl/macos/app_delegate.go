@@ -55,8 +55,7 @@ func (s *loopState) notify(event tao.Event) {
 	// Do not recursively borrow the application callback.
 	if s.inCallback {
 		s.QueueEvent(StaticEvent{event})
-		// The handler may be past the queued events, and the loop about to sleep.
-		s.native.wake()
+		s.delegateWaits = true
 		return
 	}
 	s.batch(func() { s.dispatch(event) })
