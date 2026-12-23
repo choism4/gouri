@@ -6,12 +6,8 @@ package ios
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"log/slog"
-	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -20,11 +16,9 @@ import (
 	"testing"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
-	appletarget "github.com/choism4/gouri/internal/port/cargomobile2/apple"
-	cmapplecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/device"
-	cmapp "github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/sublimefuzzy"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -41,27 +35,10 @@ func testLookupTarget(arch string) (device.TargetInfo, bool) {
 	}
 }
 
-func testAppleConfig(t *testing.T, root string) *cmapplecfg.Config {
-	t.Helper()
-	appCfg, err := cmapp.FromRaw(root, cmapp.Raw{
-		Name:       "testapp",
-		Identifier: "com.example.testapp",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	team := "TESTTEAM01"
-	cfg, err := cmapplecfg.FromRaw(appCfg, &cmapplecfg.Raw{DevelopmentTeam: &team})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cfg
-}
-
 type fakeAppSettings struct{}
 
-func (fakeAppSettings) AppName() (string, bool) { return "testapp", true }
-func (fakeAppSettings) LibName() (string, bool) { return "testapp", true }
+func (fakeAppSettings) AppName() (string, bool) { return "Demo", true }
+func (fakeAppSettings) LibName() (string, bool) { return "Demo", true }
 func (fakeAppSettings) OutDir(bool, string, string) (string, error) {
 	return "", nil
 }
@@ -127,7 +104,7 @@ func TestC5OracleSublimeFuzzy(t *testing.T) {
 		t.Fatalf("unexpected fuzzy case count: %d", len(doc.FuzzyCases))
 	}
 	for _, tc := range doc.FuzzyCases {
-		score, ok := BestMatchScore(tc.Query, tc.Target)
+		score, ok := sublimefuzzy.BestMatchScore(tc.Query, tc.Target)
 		if ok != tc.Matched || score != tc.Score {
 			t.Errorf("BestMatchScore(%q, %q) = (%d, %v), want (%d, %v)", tc.Query, tc.Target, score, ok, tc.Score, tc.Matched)
 		}
@@ -254,26 +231,31 @@ func TestDeviceSelectionScenarios(t *testing.T) {
 		t.Fatalf("runtime install retry failed: sim=%+v err=%v cmds=%+v", sim, err, r.cmds)
 	}
 
-	// 8. DetectTargetOK + OpenAndWait.
+	// 8. The simulator that is chosen cannot be started.
+	r = makeRunner(emptyDevsJSON, oneSimJSON)
+	listing := r.fn
+	r.fn = func(cmd cmutil.Command) (cmutil.CommandOutput, error) {
+		if cmd.Detach {
+			return cmutil.CommandOutput{}, errors.New("no display")
+		}
+		return listing(cmd)
+	}
+	if _, err = DevicePrompt(r, "darwin", env, "arm64", nil, nil, testLookupTarget, nil, nil); err == nil || !strings.Contains(err.Error(), "failed to start simulator") {
+		t.Fatalf("start error: %v", err)
+	}
+
+	// 9. DetectTargetOK through the same prompts.
 	r = makeRunner(oneDevJSON, emptySimsJSON)
-	ti, ok := DetectTargetOK(r, "darwin", env, "arm64", nil, nil, testLookupTarget, &bytes.Buffer{})
+	ti, ok := DetectTargetOK(env, DefaultDeviceHooks(r, "darwin", "arm64", nil, nil, testLookupTarget, nil))
 	if !ok || ti.Triple != "aarch64-apple-ios" {
 		t.Fatalf("DetectTargetOK = (%+v, %v)", ti, ok)
-	}
-	waited := false
-	cfg := testAppleConfig(t, t.TempDir())
-	if err := OpenAndWait(r, cfg, env, "/Applications/Xcode.app/Contents/Developer", func() error {
-		waited = true
-		return nil
-	}); err != nil || !waited || !r.hasProgram("open", "-a /Applications/Xcode.app") {
-		t.Fatalf("OpenAndWait failed: waited=%v err=%v cmds=%+v", waited, err, r.cmds)
 	}
 }
 
 func TestParseDevAndRunArgs(t *testing.T) {
 	env := map[string]string{
 		"TAURI_CLI_PORT":                  "1444",
-		"TAURI_CLI_NO_DEV_SERVER_WAIT":    "1",
+		"TAURI_CLI_NO_DEV_SERVER_WAIT":    "true",
 		"TAURI_DEV_ROOT_CERTIFICATE_PATH": "/tmp/root.pem",
 	}
 	opts, err := ParseDevArgs([]string{
@@ -286,7 +268,7 @@ func TestParseDevAndRunArgs(t *testing.T) {
 		"--config", "override.json",
 		"My iPhone",
 		"--", "--extra-flag", "val",
-	}, func(k string) string { return env[k] })
+	}, func(k string) (string, bool) { v, ok := env[k]; return v, ok })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,6 +304,68 @@ func TestParseDevAndRunArgs(t *testing.T) {
 	runOpts, err := ParseRunArgs([]string{"-r", "-f", "a,b", "--no-watch", "--open", "--ignore-version-mismatches", "Sim", "--", "--x"})
 	if err != nil || !runOpts.Release || !runOpts.NoWatch || !runOpts.Open || !runOpts.IgnoreVersionMismatches || *runOpts.Device != "Sim" || !reflect.DeepEqual(runOpts.Args, []string{"--x"}) {
 		t.Fatalf("ParseRunArgs mismatch: %+v err=%v", runOpts, err)
+	}
+}
+
+func TestArgumentsAsClapReadsThem(t *testing.T) {
+	env := func(pairs ...string) func(string) (string, bool) {
+		return func(k string) (string, bool) {
+			for i := 0; i < len(pairs); i += 2 {
+				if pairs[i] == k {
+					return pairs[i+1], true
+				}
+			}
+			return "", false
+		}
+	}
+	port := func(o DevOptions) uint16 {
+		if o.Port == nil {
+			return 0
+		}
+		return *o.Port
+	}
+	for _, tc := range []struct {
+		args []string
+		env  func(string) (string, bool)
+		want func(DevOptions) bool // nil: refused
+	}{
+		{args: []string{"-oe"}, want: func(o DevOptions) bool { return o.Open && o.ExitOnPanic }},
+		{args: []string{"-ofa,b"}, want: func(o DevOptions) bool { return o.Open && reflect.DeepEqual(o.Features, []string{"a", "b"}) }},
+		{args: []string{"-f", "a", "b,c", "-f", "d", "--", "x"}, want: func(o DevOptions) bool {
+			return reflect.DeepEqual(o.Features, []string{"a", "b", "c", "d"}) && o.Device == nil && reflect.DeepEqual(o.Args, []string{"x"})
+		}},
+		{args: []string{"-c={}", "-c{}", "--config={}", "-c", "{}"}, want: func(o DevOptions) bool { return reflect.DeepEqual(o.Config, []string{"{}", "{}", "{}", "{}"}) }},
+		{args: []string{"--host", "10.0.0.2", "phone"}, want: func(o DevOptions) bool { return o.Host.String() == "10.0.0.2" && *o.Device == "phone" }},
+		{args: []string{"--host="}, want: func(o DevOptions) bool { return o.Host.HasOuter && o.Host.IP == nil }},
+		{args: []string{"--port=1"}, env: env("TAURI_CLI_PORT", "bad"), want: func(o DevOptions) bool { return port(o) == 1 }},
+		{env: env("TAURI_CLI_PORT", "7"), want: func(o DevOptions) bool { return port(o) == 7 }},
+		{env: env("TAURI_CLI_NO_DEV_SERVER_WAIT", "false"), want: func(o DevOptions) bool { return !o.NoDevServerWait }},
+		{args: []string{"--no-dev-server-wait"}, env: env("TAURI_CLI_NO_DEV_SERVER_WAIT", "false"), want: func(o DevOptions) bool { return o.NoDevServerWait }},
+		{env: env("TAURI_CLI_NO_DEV_SERVER_WAIT", "off")},
+		{env: env("TAURI_CLI_PORT", "bad")},
+		{args: []string{"-c", "--open"}},
+		{args: []string{"-c"}},
+		{args: []string{"--port=1", "--port=2"}},
+		{args: []string{"--port", "70000"}},
+		{args: []string{"--host", "a.b"}},
+		{args: []string{"--open", "--open"}},
+		{args: []string{"-oo"}},
+		{args: []string{"--open=true"}},
+		{args: []string{"--unknown"}},
+		{args: []string{"-ox"}},
+		{args: []string{"one", "two"}},
+	} {
+		o, err := ParseDevArgs(tc.args, tc.env)
+		if tc.want == nil && err == nil || tc.want != nil && (err != nil || !tc.want(o)) {
+			t.Errorf("%q: %+v, error %v", tc.args, o, err)
+		}
+	}
+	o, err := ParseRunArgs([]string{"-rofa,b", "-c{}", "phone"})
+	if err != nil || !o.Release || !o.Open || len(o.Features) != 2 || len(o.Config) != 1 || *o.Device != "phone" {
+		t.Errorf("run arguments: %+v, error %v", o, err)
+	}
+	if _, err = ParseRunArgs([]string{"-r", "--release"}); err == nil {
+		t.Error("accepted a repeated flag")
 	}
 }
 
@@ -367,303 +411,5 @@ func TestShouldUseNetworkAddressAndRestartRules(t *testing.T) {
 		if ShouldRestartForChange(wantFalse, tauriDir, nil, nil) {
 			t.Errorf("expected NO restart for %q", wantFalse)
 		}
-	}
-}
-
-type fakeTargetOps struct {
-	buildErr error
-	calls    []string
-}
-
-func (f *fakeTargetOps) Build(_ cmutil.Runner, _ *device.Device, _ *cmapplecfg.Config, _ *cm.Env, _ cm.NoiseLevel, _ cm.Profile, _ bool) error {
-	f.calls = append(f.calls, "build")
-	return f.buildErr
-}
-func (f *fakeTargetOps) Archive(_ cmutil.Runner, _ *cmapplecfg.Config, _ *cm.Env, _ cm.NoiseLevel, _ cm.Profile, _ *string, _ bool) error {
-	f.calls = append(f.calls, "archive")
-	return nil
-}
-func (f *fakeTargetOps) Export(_ cmutil.Runner, _ *cmapplecfg.Config, _ *cm.Env, _ cm.NoiseLevel, _ bool) error {
-	f.calls = append(f.calls, "export")
-	return nil
-}
-
-type fakeDevInterface struct{ outDir string }
-
-func (fakeDevInterface) AppSettings() mobile.AppSettings { return fakeAppSettings{} }
-func (f fakeDevInterface) OutDir(bool, string, string) (string, error) {
-	return f.outDir, nil
-}
-
-type fakeCoordinator struct {
-	setupEnv  map[string]string
-	setupArgs []string
-	locked    string
-	killed    int
-}
-
-func (f *fakeCoordinator) Setup(devOpts *RootDevOptions, _ *DevTauriConfig, _ Dirs, scopedEnv map[string]string) error {
-	f.setupEnv = scopedEnv
-	f.setupArgs = append([]string(nil), devOpts.Args...)
-	return nil
-}
-func (f *fakeCoordinator) KillBeforeDevProcess() { f.killed++ }
-func (f *fakeCoordinator) AcquireLock(lockPath, _ string) (io.Closer, error) {
-	f.locked = lockPath
-	return io.NopCloser(nil), nil
-}
-func (f *fakeCoordinator) MobileDev(ctx context.Context, cfg *DevTauriConfig, opts MobileOptions, _ Dirs, run func(MobileOptions, *DevTauriConfig) (DevProcess, error)) error {
-	_, err := run(opts, cfg)
-	return err
-}
-
-type fakeOptionsServer struct{ called int }
-
-func (f *fakeOptionsServer) WriteOptions(target mobile.Target, _ string, _ mobile.CliOptions) (io.Closer, error) {
-	if target != mobile.TargetIos {
-		return nil, errors.New("wrong target")
-	}
-	f.called++
-	return io.NopCloser(nil), nil
-}
-
-type fakeNetwork struct {
-	called  bool
-	overlay string
-}
-
-func (f *fakeNetwork) UseNetworkAddressForDevURL(u *url.URL, _ *mobile.DevHost, _ bool, _ string) (*url.URL, string, error) {
-	f.called = true
-	return u, "192.168.1.42", nil
-}
-func (f *fakeNetwork) DevURLOverlay(u *url.URL) string {
-	f.overlay = `{"build":{"devUrl":"` + u.String() + `"}}`
-	return f.overlay
-}
-
-type fakeDevSession struct {
-	replaces      int
-	closedHandles int
-	lastErr       error
-}
-
-func (s *fakeDevSession) Replace(_ context.Context, launch func() (DevProcess, io.Closer, error)) error {
-	s.replaces++
-	_, h, err := launch()
-	if h != nil {
-		_ = h.Close()
-		s.closedHandles++
-	}
-	s.lastErr = err
-	return err
-}
-func (s *fakeDevSession) Close() error { return nil }
-
-type fakeBuilder struct {
-	gotOpts BuildOptions
-	cfg     *cmapplecfg.Config
-	watcher AppWatcher
-}
-
-func (f *fakeBuilder) Build(opts BuildOptions, _ cm.NoiseLevel, _ Dirs) (BuiltApplication, error) {
-	f.gotOpts = opts
-	return BuiltApplication{Config: f.cfg, Watcher: f.watcher}, nil
-}
-
-func TestDevCommandOpenWarningAndSdkFallbackAndRunCommand(t *testing.T) {
-	tmp := t.TempDir()
-	runtimesOK := []byte(`{"runtimes":[{"name":"iOS 18.0"}]}`)
-	oneSimJSON := []byte(`{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-18-0":[{"name":"iPhone 16","udid":"SIM-1"}]}}`)
-	emptyDevsJSON := []byte(`{"result":{"devices":[]}}`)
-
-	makeRunner := func() *recordingRunner {
-		return &recordingRunner{fn: func(cmd cmutil.Command) (cmutil.CommandOutput, error) {
-			if cmd.Program == "xcrun" && len(cmd.Args) >= 3 && cmd.Args[0] == "simctl" && cmd.Args[2] == "runtimes" {
-				return cmutil.CommandOutput{Stdout: runtimesOK}, nil
-			}
-			if cmd.Program == "xcrun" && len(cmd.Args) >= 2 && cmd.Args[0] == "simctl" && cmd.Args[1] == "list" {
-				return cmutil.CommandOutput{Stdout: oneSimJSON}, nil
-			}
-			if cmd.Program == "xcrun" && len(cmd.Args) >= 2 && cmd.Args[0] == "devicectl" {
-				for i, a := range cmd.Args {
-					if a == "--json-output" && i+1 < len(cmd.Args) {
-						_ = os.WriteFile(cmd.Args[i+1], emptyDevsJSON, 0o600)
-					}
-				}
-			}
-			return cmutil.CommandOutput{}, nil
-		}}
-	}
-
-	var logBuf bytes.Buffer
-	oldLogger := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, nil)))
-	defer slog.SetDefault(oldLogger)
-
-	certPath := filepath.Join(tmp, "root.pem")
-	coord := &fakeCoordinator{}
-	optSrv := &fakeOptionsServer{}
-	openedXcode := false
-	err := DevCommand(context.Background(), DevOptions{
-		Open:                true,
-		RootCertificatePath: &certPath,
-	}, cm.NoiseLevelPolite, DevDeps{
-		Runner:       makeRunner(),
-		GOOS:         "darwin",
-		GOARCH:       "arm64",
-		Dirs:         Dirs{Tauri: tmp},
-		LookupTarget: testLookupTarget,
-		TargetOps:    &fakeTargetOps{},
-		LoadEnv: func() (*cm.Env, error) {
-			return cm.NewEnvForOS(func(k string) (string, bool) {
-				switch k {
-				case "HOME":
-					return "/home/test", true
-				case "PATH":
-					return "/usr/bin:/bin", true
-				}
-				return "", false
-			}, "darwin")
-		},
-		LoadTauriConfig: func([]string, string) (DevTauriConfig, error) {
-			return DevTauriConfig{Raw: mobile.TauriConfig{Identifier: "com.example.testapp"}}, nil
-		},
-		NewInterface: func(DevTauriConfig, string, string) (DevInterface, error) {
-			return fakeDevInterface{outDir: tmp}, nil
-		},
-		OptionsServer: optSrv,
-		Coordinator:   coord,
-		OpenAndWait: func(*cmapplecfg.Config, *cm.Env) error {
-			openedXcode = true
-			return nil
-		},
-		ReadFile:   func(string) ([]byte, error) { return []byte("CERTDATA"), nil },
-		FileExists: func(string) bool { return false },
-	})
-	if err != nil || !openedXcode || optSrv.called != 1 {
-		t.Fatalf("DevCommand --open failed: err=%v opened=%v optSrv=%d", err, openedXcode, optSrv.called)
-	}
-	if coord.setupEnv["TAURI_DEV_ROOT_CERTIFICATE"] != "CERTDATA" {
-		t.Fatalf("missing TAURI_DEV_ROOT_CERTIFICATE: %+v", coord.setupEnv)
-	}
-	if !strings.Contains(logBuf.String(), "To develop on physical phones you need the `--host` option") {
-		t.Fatalf("expected PHYSICAL_IPHONE_DEV_WARNING in logs, got %q", logBuf.String())
-	}
-	if !strings.HasSuffix(coord.locked, "lock.ios") || !reflect.DeepEqual(coord.setupArgs, []string{"--lib"}) {
-		t.Fatalf("unexpected lock=%q args=%v", coord.locked, coord.setupArgs)
-	}
-
-	// SDK build failure falls back to opening Xcode instead of killing dev server.
-	coord2 := &fakeCoordinator{}
-	openedXcode = false
-	err = DevCommand(context.Background(), DevOptions{Host: mobile.DevHost{HasOuter: true, IP: net.ParseIP("10.0.0.2")}}, cm.NoiseLevelPolite, DevDeps{
-		Runner:       makeRunner(),
-		GOOS:         "darwin",
-		GOARCH:       "arm64",
-		Dirs:         Dirs{Tauri: tmp},
-		LookupTarget: testLookupTarget,
-		TargetOps:    &fakeTargetOps{buildErr: &appletarget.SdkError{Kind: appletarget.SdkErrNotInstalled, Version: "18.0"}},
-		LoadEnv: func() (*cm.Env, error) {
-			return cm.NewEnvForOS(func(k string) (string, bool) {
-				switch k {
-				case "HOME":
-					return "/home/test", true
-				case "PATH":
-					return "/usr/bin:/bin", true
-				}
-				return "", false
-			}, "darwin")
-		},
-		LoadTauriConfig: func([]string, string) (DevTauriConfig, error) {
-			return DevTauriConfig{Raw: mobile.TauriConfig{Identifier: "com.example.testapp"}}, nil
-		},
-		NewInterface:  func(DevTauriConfig, string, string) (DevInterface, error) { return fakeDevInterface{outDir: tmp}, nil },
-		OptionsServer: &fakeOptionsServer{},
-		Network:       &fakeNetwork{},
-		Coordinator:   coord2,
-		OpenAndWait:   func(*cmapplecfg.Config, *cm.Env) error { openedXcode = true; return nil },
-		FileExists:    func(string) bool { return false },
-	})
-	if err != nil || !openedXcode || coord2.killed != 0 {
-		t.Fatalf("SDK fallback failed: err=%v opened=%v killed=%d", err, openedXcode, coord2.killed)
-	}
-
-	// Non-SDK run error kills beforeDevCommand process and passes optHandle to DevSession.Replace for cleanup.
-	coord3 := &fakeCoordinator{}
-	sess3 := &fakeDevSession{}
-	net3 := &fakeNetwork{}
-	devURL3, _ := url.Parse("http://192.168.1.42:1430")
-	err = DevCommand(context.Background(), DevOptions{Host: mobile.DevHost{HasOuter: true, IP: net.ParseIP("192.168.1.42")}}, cm.NoiseLevelPolite, DevDeps{
-		Runner:       makeRunner(),
-		GOOS:         "darwin",
-		GOARCH:       "arm64",
-		Dirs:         Dirs{Tauri: tmp},
-		LookupTarget: testLookupTarget,
-		TargetOps:    &fakeTargetOps{buildErr: errors.New("device disconnected")},
-		LoadEnv: func() (*cm.Env, error) {
-			return cm.NewEnvForOS(func(k string) (string, bool) {
-				switch k {
-				case "HOME":
-					return "/home/test", true
-				case "PATH":
-					return "/usr/bin:/bin", true
-				}
-				return "", false
-			}, "darwin")
-		},
-		LoadTauriConfig: func([]string, string) (DevTauriConfig, error) {
-			return DevTauriConfig{DevURL: devURL3, Raw: mobile.TauriConfig{Identifier: "com.example.testapp"}}, nil
-		},
-		NewInterface:  func(DevTauriConfig, string, string) (DevInterface, error) { return fakeDevInterface{outDir: tmp}, nil },
-		OptionsServer: &fakeOptionsServer{},
-		Network:       net3,
-		Session:       sess3,
-		Coordinator:   coord3,
-		FileExists:    func(string) bool { return false },
-	})
-	if err == nil || coord3.killed == 0 || !strings.Contains(err.Error(), "failed to run iOS app:") {
-		t.Fatalf("non-SDK error handling mismatch: err=%v killed=%d", err, coord3.killed)
-	}
-	if sess3.replaces != 1 || sess3.closedHandles != 1 || !strings.Contains(net3.overlay, "192.168.1.42:1430") {
-		t.Fatalf("DevSession/DevURLOverlay mismatch: sess=%+v overlay=%q", sess3, net3.overlay)
-	}
-
-	// RunCommand passes empty non-nil Targets slice to skip IPA build.
-	tops := &fakeTargetOps{}
-	builder := &fakeBuilder{cfg: testAppleConfig(t, tmp)}
-	err = RunCommand(context.Background(), RunOptions{NoWatch: true, Args: []string{"--x"}}, cm.NoiseLevelPolite, RunDeps{
-		Runner:       makeRunner(),
-		GOOS:         "darwin",
-		GOARCH:       "arm64",
-		Dirs:         Dirs{Tauri: tmp},
-		LookupTarget: testLookupTarget,
-		TargetOps:    tops,
-		LoadEnv: func() (*cm.Env, error) {
-			return cm.NewEnvForOS(func(k string) (string, bool) {
-				switch k {
-				case "HOME":
-					return "/home/test", true
-				case "PATH":
-					return "/usr/bin:/bin", true
-				}
-				return "", false
-			}, "darwin")
-		},
-		Builder: builder,
-		LoadTauriConfig: func([]string, string) (DevTauriConfig, error) {
-			return DevTauriConfig{Raw: mobile.TauriConfig{Identifier: "com.example.testapp"}}, nil
-		},
-	})
-	if err != nil {
-		t.Fatalf("RunCommand failed: %v", err)
-	}
-	if builder.gotOpts.Targets == nil || len(builder.gotOpts.Targets) != 0 {
-		t.Fatalf("expected non-nil empty Targets slice, got %#v", builder.gotOpts.Targets)
-	}
-	if builder.gotOpts.TargetDevice == nil || builder.gotOpts.TargetDevice.ID != "SIM-1" {
-		t.Fatalf("expected TargetDevice SIM-1, got %+v", builder.gotOpts.TargetDevice)
-	}
-	if len(tops.calls) < 2 || tops.calls[0] != "build" || tops.calls[1] != "archive" {
-		t.Fatalf("unexpected TargetOps calls: %v", tops.calls)
 	}
 }

@@ -1,8 +1,8 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 103	macos	fn	command	bb2d33e06ded	missing	read			C5/C7 subcommand dispatch not wired in C3; Init entry point is project.go#Init
 122	macos	fn	get_config	3fc50acf725a	translated	unit		internal/port/tauricli/mobile/ios/mod.go#GetConfig	C3 translation; not wired into cmd/gouri yet
-286	macos	fn	connected_device_prompt	c5c0c895f881	translated	unit		internal/port/tauricli/mobile/ios/mod.go#ConnectedDevicePrompt	C5 translation; uses cargomobile2/apple/device and BestMatchScore (sublime_fuzzy 0.7.0)
-344	macos	fn	simulator_prompt	64824ce8df49	translated	unit		internal/port/tauricli/mobile/ios/mod.go#SimulatorPrompt	C5 translation; uses cargomobile2/apple/device and BestMatchScore (sublime_fuzzy 0.7.0)
+286	macos	fn	connected_device_prompt	c5c0c895f881	translated	unit		internal/port/tauricli/mobile/ios/mod.go#ConnectedDevicePrompt	C5 translation; uses cargomobile2/apple/device and internal/port/sublimefuzzy
+344	macos	fn	simulator_prompt	64824ce8df49	translated	unit		internal/port/tauricli/mobile/ios/mod.go#SimulatorPrompt	C5 translation; uses cargomobile2/apple/device and internal/port/sublimefuzzy
 403	macos	fn	device_prompt	945fd77227c1	translated	unit		internal/port/tauricli/mobile/ios/mod.go#DevicePrompt	C5 translation; tries ConnectedDevicePrompt then SimulatorPrompt + StartDetached
 416	macos	fn	ensure_ios_runtime_installed	9bb66c12546d	translated	unit		internal/port/tauricli/mobile/ios/mod.go#EnsureIOSRuntimeInstalled	C3 translation; not wired into cmd/gouri yet
 452	macos	fn	detect_target_ok	27ee3ab30c50	translated	unit		internal/port/tauricli/mobile/ios/mod.go#DetectTargetOK	Wraps DeviceHooks.DevicePrompt

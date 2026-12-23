@@ -4,20 +4,11 @@
 //
 // Translated from tauri-cli 2.12.6, src/mobile/ios/dev.rs.
 //
-// Shared dev infrastructure from PR #211 (choism4/port-c4-android-dev) is
-// consumed through interfaces matching its exact contract (09cc3ff1 + DevSession):
-//   - DevProcess (Kill, Wait, ManuallyKilledProcess)
-//   - OptionsServer (WriteOptions returning io.Closer; *mobile.OptionsHandle satisfies it)
-//   - NetworkAddrResolver (UseNetworkAddressForDevURL, DevURLOverlay)
-//   - DevSession (Replace(ctx, launch) returning (DevProcess, optionsHandle, error), Close)
-//   - DevCoordinator (Setup, KillBeforeDevProcess, AcquireLock, MobileDev)
-//
-// External slices consumed through small interfaces:
-//   - ResourceInjector (tauri-utils ResourcePaths, PR #183)
-//   - PlistMerger (helpers/plist.rs merge_plist)
-//
-// Global env mutation (`set_var("TAURI_DEV_ROOT_CERTIFICATE", ...)`) is kept
-// in a scoped map returned via DevContext/Deps instead of mutating process state.
+// The network address, the options server, the configuration overlays and the
+// owner of the running app are those of package mobile. The lock, the property
+// list, the resources and the rules for private values are those of build.go.
+// Variables that dev.rs sets for the whole process are kept in a map instead.
+// It goes to Setup, to every tool, and to the options for the Xcode script.
 // Nothing in cmd/gouri calls this package yet.
 
 package ios
@@ -33,14 +24,16 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
+	"runtime"
 	"strings"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
-	appletarget "github.com/choism4/gouri/internal/port/cargomobile2/apple"
+	cmapple "github.com/choism4/gouri/internal/port/cargomobile2/apple"
 	cmapplecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/device"
+	cmos "github.com/choism4/gouri/internal/port/cargomobile2/os"
 	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/tauricli/helpers"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -109,145 +102,25 @@ func (o DevOptions) ToRootDevOptions() RootDevOptions {
 
 // ParseDevArgs parses CLI arguments for `ios dev` matching the clap attributes
 // on src/mobile/ios/dev.rs::Options.
-func ParseDevArgs(args []string, getenv func(string) string) (DevOptions, error) {
-	if getenv == nil {
-		getenv = func(string) string { return "" }
-	}
-	opts := DevOptions{
-		Host: mobile.DefaultDevHost(),
-	}
-	if v := getenv("TAURI_CLI_NO_DEV_SERVER_WAIT"); v != "" && v != "false" && v != "0" {
-		opts.NoDevServerWait = true
-	}
-	if v := getenv("TAURI_CLI_PORT"); v != "" {
-		p, err := strconv.ParseUint(v, 10, 16)
-		if err != nil {
-			return opts, fmt.Errorf("invalid TAURI_CLI_PORT %q: %w", v, err)
-		}
-		pu := uint16(p)
-		opts.Port = &pu
-	}
-	if v := getenv("TAURI_DEV_ROOT_CERTIFICATE_PATH"); v != "" {
-		cp := v
-		opts.RootCertificatePath = &cp
-	}
-
-	afterDash := false
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if afterDash {
-			opts.Args = append(opts.Args, arg)
-			continue
-		}
-		if arg == "--" {
-			afterDash = true
-			continue
-		}
-		switch {
-		case arg == "-f" || arg == "--features":
-			for i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
-				i++
-				for _, part := range strings.Split(args[i], ",") {
-					if part != "" {
-						opts.Features = append(opts.Features, part)
-					}
-				}
-			}
-		case strings.HasPrefix(arg, "--features="):
-			val := strings.TrimPrefix(arg, "--features=")
-			for _, part := range strings.Split(val, ",") {
-				if part != "" {
-					opts.Features = append(opts.Features, part)
-				}
-			}
-		case arg == "-e" || arg == "--exit-on-panic":
-			opts.ExitOnPanic = true
-		case arg == "-c" || arg == "--config":
-			if i+1 >= len(args) {
-				return opts, fmt.Errorf("a value is required for '%s' but none was supplied", arg)
-			}
-			i++
-			opts.Config = append(opts.Config, args[i])
-		case strings.HasPrefix(arg, "--config="):
-			opts.Config = append(opts.Config, strings.TrimPrefix(arg, "--config="))
-		case arg == "--release":
-			opts.ReleaseMode = true
-		case arg == "--no-dev-server-wait":
-			opts.NoDevServerWait = true
-		case arg == "--no-watch":
-			opts.NoWatch = true
-		case arg == "--additional-watch-folders":
-			if i+1 >= len(args) {
-				return opts, fmt.Errorf("a value is required for '--additional-watch-folders' but none was supplied")
-			}
-			i++
-			opts.AdditionalWatchFolders = append(opts.AdditionalWatchFolders, args[i])
-		case strings.HasPrefix(arg, "--additional-watch-folders="):
-			opts.AdditionalWatchFolders = append(opts.AdditionalWatchFolders, strings.TrimPrefix(arg, "--additional-watch-folders="))
-		case arg == "-o" || arg == "--open":
-			opts.Open = true
-		case arg == "--force-ip-prompt":
-			opts.ForceIPPrompt = true
-		case arg == "--host":
-			raw := ""
-			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
-				i++
-				raw = args[i]
-			}
-			h, err := mobile.ParseDevHost(raw)
-			if err != nil {
-				return opts, fmt.Errorf("invalid value %q for '--host': %w", raw, err)
-			}
-			opts.Host = h
-		case strings.HasPrefix(arg, "--host="):
-			raw := strings.TrimPrefix(arg, "--host=")
-			h, err := mobile.ParseDevHost(raw)
-			if err != nil {
-				return opts, fmt.Errorf("invalid value %q for '--host': %w", raw, err)
-			}
-			opts.Host = h
-		case arg == "--no-dev-server":
-			opts.NoDevServer = true
-		case arg == "--port":
-			if i+1 >= len(args) {
-				return opts, fmt.Errorf("a value is required for '--port' but none was supplied")
-			}
-			i++
-			p, err := strconv.ParseUint(args[i], 10, 16)
-			if err != nil {
-				return opts, fmt.Errorf("invalid value %q for '--port': %w", args[i], err)
-			}
-			pu := uint16(p)
-			opts.Port = &pu
-		case strings.HasPrefix(arg, "--port="):
-			raw := strings.TrimPrefix(arg, "--port=")
-			p, err := strconv.ParseUint(raw, 10, 16)
-			if err != nil {
-				return opts, fmt.Errorf("invalid value %q for '--port': %w", raw, err)
-			}
-			pu := uint16(p)
-			opts.Port = &pu
-		case arg == "--root-certificate-path":
-			if i+1 >= len(args) {
-				return opts, fmt.Errorf("a value is required for '--root-certificate-path' but none was supplied")
-			}
-			i++
-			cp := args[i]
-			opts.RootCertificatePath = &cp
-		case strings.HasPrefix(arg, "--root-certificate-path="):
-			cp := strings.TrimPrefix(arg, "--root-certificate-path=")
-			opts.RootCertificatePath = &cp
-		case strings.HasPrefix(arg, "-"):
-			return opts, fmt.Errorf("unexpected argument %q found", arg)
-		default:
-			if opts.Device != nil {
-				return opts, fmt.Errorf("unexpected argument %q found", arg)
-			}
-			d := arg
-			opts.Device = &d
-		}
-	}
-	return opts, nil
+func ParseDevArgs(args []string, lookupEnv func(string) (string, bool)) (DevOptions, error) {
+	opts := DevOptions{Host: mobile.DefaultDevHost()}
+	err := parseOptions(args, lookupEnv, []*cliOption{
+		{long: "features", short: 'f', set: appendSplit(&opts.Features), most: -1, repeat: true},
+		{long: "exit-on-panic", short: 'e', flag: &opts.ExitOnPanic},
+		{long: "config", short: 'c', set: appendTo(&opts.Config), least: 1, most: 1, repeat: true},
+		{long: "release", flag: &opts.ReleaseMode},
+		{long: "no-dev-server-wait", env: "TAURI_CLI_NO_DEV_SERVER_WAIT", flag: &opts.NoDevServerWait},
+		{long: "no-watch", flag: &opts.NoWatch},
+		{long: "additional-watch-folders", set: appendTo(&opts.AdditionalWatchFolders), least: 1, most: 1, repeat: true},
+		{long: "open", short: 'o', flag: &opts.Open},
+		{long: "force-ip-prompt", flag: &opts.ForceIPPrompt},
+		{long: "host", most: 1, set: func(v string) (err error) { opts.Host, err = mobile.ParseDevHost(v); return }},
+		{long: "no-dev-server", flag: &opts.NoDevServer},
+		{long: "port", env: "TAURI_CLI_PORT", set: setPort(&opts.Port), least: 1, most: 1},
+		{long: "root-certificate-path", env: "TAURI_DEV_ROOT_CERTIFICATE_PATH", least: 1, most: 1,
+			set: func(v string) error { opts.RootCertificatePath = &v; return nil }},
+	}, &opts.Device, &opts.Args)
+	return opts, err
 }
 
 // Dirs mirrors crate::helpers::app_paths::Dirs.
@@ -260,11 +133,11 @@ type Dirs struct {
 // ios/dev.rs and ios/run.rs.
 type DevTauriConfig struct {
 	TauriConfig
-	DevURL           *url.URL
-	InfoPlistPath    *string
-	FileAssociations []string
-	Metadata         ConfigMetadata
-	Raw              mobile.TauriConfig
+	DevURL                *url.URL
+	InfoPlistPath         *string
+	FileAssociationsPlist map[string]any // file_associations_plist of tauri-utils
+	Metadata              ConfigMetadata
+	Raw                   mobile.TauriConfig
 }
 
 // MobileOptions mirrors crate::interface::MobileOptions.
@@ -277,49 +150,17 @@ type MobileOptions struct {
 	AdditionalWatchFolders []string
 }
 
-// DevProcess abstracts crate::interface::DevProcess (shared with PR #211).
-type DevProcess interface {
-	Kill() error
-	Wait() (int, error)
-	ManuallyKilledProcess() bool
-}
-
-// OptionsServer abstracts write_options / OptionsHandle (shared with PR #211).
-type OptionsServer interface {
-	WriteOptions(target mobile.Target, tauriDir string, opts mobile.CliOptions) (io.Closer, error)
-}
-
-// NetworkAddrResolver abstracts use_network_address_for_dev_url and DevURLOverlay (shared with PR #211).
-type NetworkAddrResolver interface {
-	UseNetworkAddressForDevURL(devURL *url.URL, host *mobile.DevHost, forceIPPrompt bool, tauriDir string) (*url.URL, string, error)
-	DevURLOverlay(u *url.URL) string
-}
-
-// DevSession abstracts mobile.DevSession (zero value ready; Replace runs reload,
-// build, WriteOptions, and launch under one child at a time, cleaning up the
-// returned options handle even on failure).
-type DevSession interface {
-	Replace(ctx context.Context, launch func() (DevProcess, io.Closer, error)) error
-	Close() error
-}
-
-// DevCoordinator abstracts crate::dev::{setup, kill_before_dev_process}, flock,
-// and AppInterface::mobile_dev (shared with PR #211).
+// DevCoordinator stands for crate::dev::{setup, kill_before_dev_process} and
+// AppInterface::mobile_dev. Setup and MobileDev return when ctx ends.
 type DevCoordinator interface {
-	Setup(devOpts *RootDevOptions, tauriCfg *DevTauriConfig, dirs Dirs, scopedEnv map[string]string) error
+	// Setup may change devOpts, as setup does with the port of the built-in
+	// server. New entries in Config are JSON. scopedEnv is for beforeDevCommand.
+	Setup(ctx context.Context, devOpts *RootDevOptions, tauriCfg *DevTauriConfig, dirs Dirs, scopedEnv map[string]string) error
+	// KillBeforeDevProcess can be called more than once.
 	KillBeforeDevProcess()
-	AcquireLock(lockPath, label string) (io.Closer, error)
-	MobileDev(ctx context.Context, tauriCfg *DevTauriConfig, opts MobileOptions, dirs Dirs, run func(MobileOptions, *DevTauriConfig) (DevProcess, error)) error
-}
-
-// ResourceInjector abstracts inject_resources (tauri-utils ResourcePaths, PR #183).
-type ResourceInjector interface {
-	InjectResources(cfg *cmapplecfg.Config, tauriCfg TauriConfig) error
-}
-
-// PlistMerger abstracts helpers::plist::merge_plist.
-type PlistMerger interface {
-	MergeAndWriteXML(srcPaths []string, destPath string, fileAssociations []string) error
+	// MobileDev calls run once, or again for each change unless opts.NoWatch.
+	// run ends the previous app itself, and the command ends the last one.
+	MobileDev(ctx context.Context, tauriCfg *DevTauriConfig, opts MobileOptions, dirs Dirs, run func(MobileOptions, *DevTauriConfig) (mobile.DevProcess, error)) error
 }
 
 // DevInterface abstracts the AppInterface calls made by dev.rs.
@@ -328,7 +169,10 @@ type DevInterface interface {
 	OutDir(debug bool, target string, tauriDir string) (string, error)
 }
 
-// DevDeps injects all host/environment/shared-dev dependencies for ios dev.
+// DevDeps connects ios dev to its host. DevCommand names each required part
+// that is missing and starts nothing. Optional are GOOS and GOARCH (the running
+// host), XcodeDeveloperDir, Prompter and Confirm (without them a question is an
+// error or a no), OpenXcode, Environ and EnvLookup (the process), Stdout and ReadFile.
 type DevDeps struct {
 	Runner            cmutil.Runner
 	GOOS              string
@@ -340,23 +184,36 @@ type DevDeps struct {
 	LookupTarget      LookupTargetFunc
 	TargetOps         device.TargetOps
 	LoadEnv           func() (*cm.Env, error)
-	LoadTauriConfig   func(configArgs []string, tauriDir string) (DevTauriConfig, error)
-	NewInterface      func(cfg DevTauriConfig, target string, tauriDir string) (DevInterface, error)
-	SetWorkingDir     func(dir string) error
-	EnsureInit        func(cfg TauriConfig, appName, projectDir string, target mobile.Target, ci bool) error
-	Resources         ResourceInjector
-	Plists            PlistMerger
-	OptionsServer     OptionsServer
-	Network           NetworkAddrResolver
-	ResolveDevConfig  func(config []string, readFile func(string) ([]byte, error)) ([]string, error)
-	Session           DevSession
-	Coordinator       DevCoordinator
-	OpenAndWait       func(cfg *cmapplecfg.Config, env *cm.Env) error
-	Stdout            io.Writer
-	Stderr            io.Writer
-	ReadFile          func(path string) ([]byte, error)
-	FileExists        func(path string) bool
-	WriteFile         func(path string, data []byte, perm os.FileMode) error
+	// LoadTauriConfig gets the overlays as JSON. It is called again when the
+	// network address replaces the host of devUrl.
+	LoadTauriConfig func(configArgs []string, tauriDir string) (DevTauriConfig, error)
+	NewInterface    func(cfg DevTauriConfig, target string, tauriDir string) (DevInterface, error)
+	SetWorkingDir   func(dir string) error
+	EnsureInit      func(cfg TauriConfig, appName, projectDir string, target mobile.Target, ci bool) error
+	Resources       func(cfg DevTauriConfig) ([]ResourceEntry, error)
+	LocalIP         mobile.LocalIPDeps
+	Coordinator     DevCoordinator
+	OpenXcode       func(projectDir string, env *cm.Env) error
+	Environ         []string
+	EnvLookup       func(string) (string, bool)
+	Stdout          io.Writer
+	ReadFile        func(path string) ([]byte, error)
+}
+
+func (d DevDeps) check(open bool) error {
+	return checkParts("ios dev",
+		commandPart{"Runner", d.Runner != nil},
+		commandPart{"Dirs.Tauri", d.Dirs.Tauri != ""},
+		commandPart{"LookupTarget", open || d.LookupTarget != nil},
+		commandPart{"TargetOps", open || d.TargetOps != nil},
+		commandPart{"LoadEnv", d.LoadEnv != nil},
+		commandPart{"LoadTauriConfig", d.LoadTauriConfig != nil},
+		commandPart{"NewInterface", d.NewInterface != nil},
+		commandPart{"SetWorkingDir", d.SetWorkingDir != nil},
+		commandPart{"EnsureInit", d.EnsureInit != nil},
+		commandPart{"Resources", d.Resources != nil},
+		commandPart{"Coordinator", d.Coordinator != nil},
+	)
 }
 
 // ShouldUseNetworkAddress mirrors the exact condition in dev.rs:285-296.
@@ -367,13 +224,7 @@ func ShouldUseNetworkAddress(opts DevOptions, selected *device.Device, devURL *u
 	if selected != nil && selected.Kind() != device.DeviceKindSimulator {
 		return true
 	}
-	if devURL != nil {
-		host := devURL.Hostname()
-		if ip := net.ParseIP(host); ip != nil && ip.To4() != nil && ip.Equal(net.IPv4zero) {
-			return true
-		}
-	}
-	return false
+	return mobile.IsUnspecifiedIPv4(devURL)
 }
 
 // SourcePlistPaths collects the exact plist merge order in dev.rs:220-237.
@@ -432,49 +283,84 @@ func ShouldRestartForChange(changedPath, tauriDir string, configFiles, additiona
 	return false
 }
 
-// DevCommand mirrors dev::command in src/mobile/ios/dev.rs:137-146.
-func DevCommand(ctx context.Context, opts DevOptions, noise cm.NoiseLevel, deps DevDeps) error {
-	err := runDevCommand(ctx, opts, noise, deps)
-	if err != nil && deps.Coordinator != nil {
+// DevCommand mirrors dev::command in src/mobile/ios/dev.rs:137-146. It returns
+// the error of ctx when that ends. By then the app, its log reader, the options
+// server and the lock are gone, and KillBeforeDevProcess has been called. As
+// upstream, a successful --no-watch run leaves beforeDevCommand to the
+// Coordinator, since the app on the device still loads from it.
+func DevCommand(ctx context.Context, opts DevOptions, noise cm.NoiseLevel, deps DevDeps) (err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	policy := newSigningPolicy(BuildDeps{Environ: deps.Environ, EnvLookup: deps.EnvLookup})
+	defer func() { err = policy.clean(err) }()
+	if err := deps.check(opts.Open); err != nil {
+		return err
+	}
+	if err = runDevCommand(ctx, opts, noise, deps, policy); err != nil {
 		deps.Coordinator.KillBeforeDevProcess()
 	}
 	return err
 }
 
-func runDevCommand(ctx context.Context, opts DevOptions, noise cm.NoiseLevel, deps DevDeps) error {
-	readFile := deps.ReadFile
-	if readFile == nil {
-		readFile = os.ReadFile
+func runDevCommand(ctx context.Context, opts DevOptions, noise cm.NoiseLevel, deps DevDeps, policy *signingPolicy) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
+	if deps.ReadFile == nil {
+		deps.ReadFile = os.ReadFile
+	}
+	if deps.GOOS == "" {
+		deps.GOOS = runtime.GOOS
+	}
+	if deps.GOARCH == "" {
+		deps.GOARCH = runtime.GOARCH
+	}
+	deps.Prompter = contextPrompter(ctx, deps.Prompter)
+	deps.Confirm = contextConfirm(ctx, deps.Confirm)
+
+	// clap reads the configuration files before the command starts.
+	config, err := mobile.ResolveDevConfig(opts.Config, deps.ReadFile)
+	if err != nil {
+		return err
+	}
+	opts.Config = config
+
 	scopedEnv := map[string]string{}
 	if opts.RootCertificatePath != nil {
-		data, err := readFile(*opts.RootCertificatePath)
+		data, err := deps.ReadFile(*opts.RootCertificatePath)
 		if err != nil {
 			return fmt.Errorf("failed to read root certificate file %s: %w", *opts.RootCertificatePath, err)
+		}
+		if err := policy.check("TAURI_DEV_ROOT_CERTIFICATE", string(data)); err != nil {
+			return err
 		}
 		scopedEnv["TAURI_DEV_ROOT_CERTIFICATE"] = string(data)
 	}
 
-	if deps.LoadEnv == nil {
-		return errors.New("failed to load iOS environment: no env loader configured")
-	}
 	env, err := deps.LoadEnv()
 	if err != nil {
 		return fmt.Errorf("failed to load iOS environment: %w", err)
 	}
+	for k, v := range env.ExplicitEnv() {
+		policy.observe(k, v)
+	}
+	// From here on every tool has an owner.
+	deps.Runner = &toolRunner{ctx: ctx, inner: deps.Runner, policy: policy, scoped: scopedEnv}
 
 	var selected *device.Device
 	if !opts.Open {
-		d, err := DevicePrompt(deps.Runner, deps.GOOS, env, deps.GOARCH, deps.Prompter, deps.Confirm, deps.LookupTarget, opts.Device, deps.Stdout)
+		selected, err = selectDevice(ctx, policy, deps.Runner, deps.GOOS, env, deps.GOARCH, deps.Prompter, deps.Confirm, deps.LookupTarget, opts.Device, deps.Stdout)
 		if err != nil {
-			slog.Error(err.Error())
-		} else {
-			selected = &d
+			return err
 		}
 	}
-
 	if selected != nil {
-		if err := EnsureIOSRuntimeInstalled(deps.Runner, deps.Confirm); err != nil {
+		err := EnsureIOSRuntimeInstalled(deps.Runner, deps.Confirm)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -487,80 +373,118 @@ func runDevCommand(ctx context.Context, opts DevOptions, noise cm.NoiseLevel, de
 	devOpts.Target = &targetTriple
 	devOpts.Args = append(devOpts.Args, "--lib")
 
-	if deps.LoadTauriConfig == nil {
-		return errors.New("no Tauri config loader configured")
-	}
-	tauriCfg, err := deps.LoadTauriConfig(opts.Config, deps.Dirs.Tauri)
+	tauriCfg, err := deps.LoadTauriConfig(devOpts.Config, deps.Dirs.Tauri)
 	if err != nil {
 		return err
-	}
-	if deps.NewInterface == nil {
-		return errors.New("no dev interface factory configured")
 	}
 	iface, err := deps.NewInterface(tauriCfg, targetTriple, deps.Dirs.Tauri)
 	if err != nil {
 		return err
 	}
-
 	appCfg, err := mobile.GetApp(mobile.TargetIos, tauriCfg.Raw, iface.AppSettings(), deps.Dirs.Tauri)
 	if err != nil {
 		return err
 	}
+	lookupEnv := deps.EnvLookup
+	if lookupEnv == nil {
+		lookupEnv = func(k string) (string, bool) { v, ok := policy.host[k]; return v, ok }
+	}
 	cfg, _, err := GetConfig(appCfg, tauriCfg.TauriConfig, devOpts.Features, mobile.CliOptions{
-		Dev:      true,
-		Features: append([]string(nil), devOpts.Features...),
-		Args:     append([]string(nil), devOpts.Args...),
-		Config:   configRawMessages(devOpts.Config),
+		Dev:        true,
+		Features:   append([]string(nil), devOpts.Features...),
+		Args:       append([]string(nil), devOpts.Args...),
+		NoiseLevel: noise,
+		Config:     stringsToRawJSON(devOpts.Config),
 	}, deps.Dirs.Tauri, GetConfigEnv{
-		Runner: deps.Runner,
-		EnvSetter: func(k, v string) {
-			scopedEnv[k] = v
-		},
+		Runner:    deps.Runner,
+		EnvLookup: lookupEnv,
+		EnvSetter: func(k, v string) { scopedEnv[k] = v },
 	})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		return err
 	}
 
-	if deps.SetWorkingDir != nil {
-		if err := deps.SetWorkingDir(deps.Dirs.Tauri); err != nil {
-			return fmt.Errorf("failed to set current directory to Tauri directory: %w", err)
-		}
+	if err := deps.SetWorkingDir(deps.Dirs.Tauri); err != nil {
+		return fmt.Errorf("failed to set current directory to Tauri directory: %w", err)
 	}
+	if err := deps.EnsureInit(tauriCfg.TauriConfig, cfg.App().Name(), cfg.ProjectDir(), mobile.TargetIos, false); err != nil {
+		return err
+	}
+	if err := writeDevProject(cfg, tauriCfg, !opts.ReleaseMode, deps, policy); err != nil {
+		return err
+	}
+	return runDev(ctx, iface, opts, devOpts, &tauriCfg, selected, env, cfg, noise, deps, policy, scopedEnv)
+}
 
-	if deps.EnsureInit != nil {
-		if err := deps.EnsureInit(tauriCfg.TauriConfig, cfg.App().Name(), cfg.ProjectDir(), mobile.TargetIos, false); err != nil {
-			return err
-		}
+// selectDevice is the start of dev.rs and run.rs: an error of the prompt is
+// logged and the command goes on without a device.
+func selectDevice(ctx context.Context, policy *signingPolicy, runner cmutil.Runner, goos string, env *cm.Env, goarch string, prompter *cmutil.Prompter, confirm mobile.ConfirmFunc, lookup LookupTargetFunc, name *string, stdout io.Writer) (*device.Device, error) {
+	d, err := DevicePrompt(runner, goos, env, goarch, prompter, confirm, lookup, name, stdout)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
-	if deps.Resources != nil {
-		if err := deps.Resources.InjectResources(cfg, tauriCfg.TauriConfig); err != nil {
-			return err
-		}
+	if err != nil {
+		slog.Error(policy.redact(err.Error()))
+		return nil, nil
+	}
+	return &d, nil
+}
+
+// writeDevProject mirrors dev.rs:213-268: resources, Info.plist, project.pbxproj.
+func writeDevProject(cfg *cmapplecfg.Config, tauriCfg DevTauriConfig, debug bool, deps DevDeps, policy *signingPolicy) error {
+	resources, err := deps.Resources(tauriCfg)
+	if err != nil {
+		return err
+	}
+	contents, err := readResources(policy, resources)
+	if err != nil {
+		return err
+	}
+	if err := injectResources(cfg, resources, contents); err != nil {
+		return err
 	}
 
 	infoPlistPath := filepath.Join(cfg.ProjectDir(), cfg.Scheme(), "Info.plist")
-	if deps.Plists != nil {
-		srcPlists := SourcePlistPaths(infoPlistPath, deps.Dirs.Tauri, tauriCfg, deps.FileExists)
-		if err := deps.Plists.MergeAndWriteXML(srcPlists, infoPlistPath, tauriCfg.FileAssociations); err != nil {
-			return fmt.Errorf("failed to save merged Info.plist file %s: %w", infoPlistPath, err)
-		}
+	var sources []helpers.PlistKind
+	for _, p := range SourcePlistPaths(infoPlistPath, deps.Dirs.Tauri, tauriCfg, nil) {
+		sources = append(sources, helpers.PlistPath(p))
+	}
+	if len(tauriCfg.FileAssociationsPlist) > 0 {
+		sources = append(sources, helpers.PlistDict(tauriCfg.FileAssociationsPlist))
+	}
+	merged, err := helpers.MergePlist(sources)
+	if err != nil {
+		return err
+	}
+	if err := policy.checkJSON(infoPlistPath, merged); err != nil {
+		return err
+	}
+	data, err := helpers.MarshalPlistXML(merged)
+	if err == nil {
+		err = os.WriteFile(infoPlistPath, data, 0o644)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to save merged Info.plist file %s: %w", infoPlistPath, err)
 	}
 
-	pbxPath := filepath.Join(cfg.ProjectDir(), fmt.Sprintf("%s.xcodeproj", cfg.App().Name()), "project.pbxproj")
-	if deps.FileExists == nil || deps.FileExists(pbxPath) {
-		pbx, err := LoadPbxproj(cfg)
-		if err == nil {
-			entitlements := map[string]any{}
-			SynchronizeProjectConfig(cfg, tauriCfg.Metadata, pbx, entitlements, ProjectConfig{}, !opts.ReleaseMode)
-			if pbx.HasChanges() {
-				if err := pbx.Save(); err != nil {
-					return fmt.Errorf("failed to save pbxproj file %s: %w", pbx.Path, err)
-				}
-			}
-		}
+	pbx, err := LoadPbxproj(cfg)
+	if err != nil {
+		return err
 	}
-
-	return runDev(ctx, iface, opts, devOpts, &tauriCfg, selected, env, cfg, noise, deps, scopedEnv)
+	SynchronizeProjectConfig(cfg, tauriCfg.Metadata, pbx, map[string]any{}, ProjectConfig{}, debug)
+	if !pbx.HasChanges() {
+		return nil
+	}
+	if err := policy.check(pbx.Path, pbx.Serialize()); err != nil {
+		return err
+	}
+	if err := pbx.Save(); err != nil {
+		return fmt.Errorf("failed to save pbxproj file %s: %w", pbx.Path, err)
+	}
+	return nil
 }
 
 func runDev(
@@ -574,207 +498,193 @@ func runDev(
 	cfg *cmapplecfg.Config,
 	noise cm.NoiseLevel,
 	deps DevDeps,
+	policy *signingPolicy,
 	scopedEnv map[string]string,
-) error {
-	if ShouldUseNetworkAddress(opts, selected, tauriCfg.DevURL) && deps.Network != nil {
-		updated, devHost, err := deps.Network.UseNetworkAddressForDevURL(tauriCfg.DevURL, &opts.Host, opts.ForceIPPrompt, deps.Dirs.Tauri)
-		if err != nil {
-			return err
-		}
-		tauriCfg.DevURL = updated
-		if devHost != "" {
-			scopedEnv["TAURI_DEV_HOST"] = devHost
-		}
-	}
-
-	if deps.Coordinator != nil {
-		if err := deps.Coordinator.Setup(&devOpts, tauriCfg, deps.Dirs, scopedEnv); err != nil {
+) (result error) {
+	if ShouldUseNetworkAddress(opts, selected, tauriCfg.DevURL) {
+		if err := useNetworkAddress(ctx, opts, &devOpts, tauriCfg, deps, policy, scopedEnv); err != nil {
 			return err
 		}
 	}
 
-	outDir, err := iface.OutDir(!devOpts.ReleaseMode, derefString(devOpts.Target), deps.Dirs.Tauri)
+	err := deps.Coordinator.Setup(ctx, &devOpts, tauriCfg, deps.Dirs, scopedEnv)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		return err
 	}
-	if deps.Coordinator != nil {
-		lock, err := deps.Coordinator.AcquireLock(filepath.Join(outDir, "lock.ios"), "iOS")
+	for _, overlay := range devOpts.Config {
+		if !json.Valid([]byte(overlay)) {
+			return errors.New("the dev server setup returned a configuration that is not JSON")
+		}
+	}
+
+	outDir, err := iface.OutDir(!devOpts.ReleaseMode, *devOpts.Target, deps.Dirs.Tauri)
+	if err != nil {
+		return err
+	}
+	optionsDir := filepath.Dir(mobile.OptionsServerFile(mobile.TargetIos, deps.Dirs.Tauri))
+	lockDirs := []string{optionsDir}
+	if filepath.Clean(outDir) != optionsDir {
+		lockDirs = append(lockDirs, outDir)
+	}
+	for _, dir := range lockDirs {
+		lock, err := lockDir(dir)
 		if err != nil {
 			return err
 		}
-		defer lock.Close()
+		defer func() { result = errors.Join(result, unlockBuild(lock)) }()
 	}
 
-	setHost := opts.Host.HasOuter
-	open := opts.Open
-	openXcode := func() (DevProcess, error) {
-		if !setHost {
+	var session mobile.DevSession
+	defer func() { result = errors.Join(result, session.Close()) }()
+	defer context.AfterFunc(ctx, func() { _ = session.Close() })()
+
+	opener := deps.OpenXcode
+	if opener == nil {
+		opener = func(dir string, env *cm.Env) error {
+			return cmos.MacOSOpenFileWith(deps.Runner, "Xcode", dir, env.ExplicitEnv(), deps.XcodeDeveloperDir)
+		}
+	}
+	// OpenAndWait logs an error of the opener. Like open_and_wait, dev then goes
+	// on serving, so that the project can be opened by hand.
+	openXcode := func() {
+		if !opts.Host.HasOuter {
 			slog.Warn(PhysicalIPhoneDevWarning)
 		}
-		if deps.OpenAndWait != nil {
-			return nil, deps.OpenAndWait(cfg, env)
-		}
-		return nil, OpenAndWait(deps.Runner, cfg, env, deps.XcodeDeveloperDir, nil)
+		_ = OpenAndWait(cfg, env, func(dir string, env *cm.Env) error { return policy.clean(opener(dir, env)) })
 	}
 
-	mobOpts := MobileOptions{
+	run := func(cur MobileOptions, _ *DevTauriConfig) (mobile.DevProcess, error) {
+		var app mobile.DevProcess
+		waiting := false
+		err := session.Replace(ctx, func() (mobile.DevProcess, io.Closer, error) {
+			options, err := serveDevOptions(cur, devOpts, noise, deps, policy, scopedEnv)
+			if err != nil {
+				return nil, nil, err
+			}
+			// Replace holds the session, so a build that is cancelled needs
+			// its own way to stop the server.
+			defer context.AfterFunc(ctx, func() { _ = options.Close() })()
+
+			if !opts.Open && selected != nil {
+				app, err = startApp(*selected, deps.Runner, deps.GOOS, deps.TargetOps, cfg, env, noise, profileFor(cur.Debug), deps.Stdout)
+				if err == nil {
+					return app, options, options.Close() // used only while the app is built
+				}
+				var runErr *device.RunError
+				var sdkErr *cmapple.SdkError
+				if !errors.As(err, &runErr) || runErr.Kind != device.ErrBuildFailed || !errors.As(runErr, &sdkErr) || ctx.Err() != nil {
+					return nil, options, fmt.Errorf("failed to run iOS app: %w", err)
+				}
+				slog.Warn(policy.redact(sdkErr.Error()))
+			}
+			openXcode()
+			waiting = true
+			return nil, options, nil
+		})
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			deps.Coordinator.KillBeforeDevProcess()
+			return nil, policy.clean(err)
+		}
+		if waiting {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		return app, nil
+	}
+
+	err = deps.Coordinator.MobileDev(ctx, tauriCfg, MobileOptions{
 		Debug:                  !opts.ReleaseMode,
 		Features:               append([]string(nil), opts.Features...),
 		Args:                   append([]string(nil), opts.Args...),
 		Config:                 append([]string(nil), devOpts.Config...),
 		NoWatch:                opts.NoWatch,
 		AdditionalWatchFolders: append([]string(nil), opts.AdditionalWatchFolders...),
+	}, deps.Dirs, run)
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
-
-	callback := func(cur MobileOptions, curCfg *DevTauriConfig) (DevProcess, error) {
-		var launchedProc DevProcess
-		launch := func() (DevProcess, io.Closer, error) {
-			cfgList := append([]string(nil), devOpts.Config...)
-			if deps.ResolveDevConfig != nil {
-				rf := deps.ReadFile
-				if rf == nil {
-					rf = os.ReadFile
-				}
-				resolved, err := deps.ResolveDevConfig(cfgList, rf)
-				if err != nil {
-					return nil, nil, err
-				}
-				cfgList = resolved
-			}
-			if curCfg != nil && curCfg.DevURL != nil && deps.Network != nil {
-				if overlay := deps.Network.DevURLOverlay(curCfg.DevURL); overlay != "" {
-					cfgList = append(cfgList, overlay)
-				}
-			}
-			var optHandle io.Closer
-			if deps.OptionsServer != nil {
-				cliOpts := mobile.CliOptions{
-					Dev:      true,
-					Features: append([]string(nil), cur.Features...),
-					Args:     append([]string(nil), cur.Args...),
-					Config:   configRawMessages(cfgList),
-				}
-				h, err := deps.OptionsServer.WriteOptions(mobile.TargetIos, deps.Dirs.Tauri, cliOpts)
-				if err != nil {
-					return nil, h, err
-				}
-				optHandle = h
-			}
-
-			if open || selected == nil {
-				proc, err := openXcode()
-				return proc, optHandle, err
-			}
-
-			proc, err := runDevice(selected, cur, cfg, noise, env, deps)
-			if err == nil {
-				return proc, optHandle, nil
-			}
-			var runErr *device.RunError
-			var sdkErr *appletarget.SdkError
-			if errors.As(err, &runErr) && runErr.Kind == device.ErrBuildFailed && errors.As(runErr, &sdkErr) {
-				slog.Warn(sdkErr.Error())
-				xproc, xerr := openXcode()
-				return xproc, optHandle, xerr
-			}
-			if deps.Coordinator != nil {
-				deps.Coordinator.KillBeforeDevProcess()
-			}
-			// Return optHandle even on failure so DevSession.Replace cleans it up.
-			return nil, optHandle, fmt.Errorf("failed to run iOS app: %w", err)
-		}
-
-		if deps.Session != nil {
-			err := deps.Session.Replace(ctx, func() (DevProcess, io.Closer, error) {
-				p, h, err := launch()
-				launchedProc = p
-				return p, h, err
-			})
-			return launchedProc, err
-		}
-		p, h, err := launch()
-		if err != nil && h != nil {
-			_ = h.Close()
-		} else if h != nil {
-			defer h.Close()
-		}
-		return p, err
-	}
-
-	if deps.Coordinator == nil {
-		proc, err := callback(mobOpts, tauriCfg)
-		if err != nil {
-			return err
-		}
-		if proc != nil {
-			_, err = proc.Wait()
-		}
-		return err
-	}
-	return deps.Coordinator.MobileDev(ctx, tauriCfg, mobOpts, deps.Dirs, callback)
+	return err
 }
 
-func runDevice(
-	selected *device.Device,
-	opts MobileOptions,
-	cfg *cmapplecfg.Config,
-	noise cm.NoiseLevel,
-	env *cm.Env,
-	deps DevDeps,
-) (DevProcess, error) {
-	profile := cm.ProfileRelease
-	if opts.Debug {
-		profile = cm.ProfileDebug
+// useNetworkAddress keeps all results of use_network_address_for_dev_url: the
+// host for the built-in server, the overlay with the new devUrl, and the two
+// variables that tell the frontend where to listen.
+func useNetworkAddress(ctx context.Context, opts DevOptions, devOpts *RootDevOptions, tauriCfg *DevTauriConfig, deps DevDeps, policy *signingPolicy, scopedEnv map[string]string) error {
+	local := deps.LocalIP
+	if ask := local.SelectIP; ask != nil {
+		local.SelectIP = func(prompt string, addresses []net.IP) (int, error) {
+			return await(ctx, func() (int, error) { return ask(prompt, addresses) })
+		}
 	}
-	h, err := selected.RunHandle(deps.Runner, deps.GOOS, deps.TargetOps, cfg, env, noise, false, profile, deps.Stdout)
+	if local.Log != nil {
+		local.Log = policy.logger(local.Log)
+	}
+	var devURL *url.URL
+	if tauriCfg.DevURL != nil {
+		clone := *tauriCfg.DevURL
+		devURL = &clone
+	}
+	_, vars, err := mobile.UseNetworkAddressForDevURL(devURL, &devOpts.Host, devOpts.NoDevServer, opts.ForceIPPrompt, local, func(u *url.URL) error {
+		devOpts.Config = append(devOpts.Config, mobile.DevURLOverlay(u))
+		reloaded, err := deps.LoadTauriConfig(devOpts.Config, deps.Dirs.Tauri)
+		if err == nil {
+			*tauriCfg = reloaded
+		}
+		return err
+	})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		return err
+	}
+	tauriCfg.DevURL = devURL
+	for k, v := range vars {
+		scopedEnv[k] = v
+	}
+	return nil
+}
+
+func serveDevOptions(cur MobileOptions, devOpts RootDevOptions, noise cm.NoiseLevel, deps DevDeps, policy *signingPolicy, scopedEnv map[string]string) (*mobile.OptionsHandle, error) {
+	options := mobile.CliOptions{
+		Dev:        true,
+		Features:   append([]string(nil), cur.Features...),
+		Args:       append([]string(nil), cur.Args...),
+		NoiseLevel: noise,
+		Vars:       map[string]string{},
+		Config:     stringsToRawJSON(devOpts.Config),
+	}
+	if err := policy.checkJSON("cli-options-server.json response", options); err != nil {
+		return nil, err
+	}
+	environ, err := policy.publishedEnv(scopedEnv)
 	if err != nil {
 		return nil, err
 	}
-	return utilHandleProcess{h: h}, nil
+	return mobile.WriteOptions(mobile.TargetIos, deps.Dirs.Tauri, options, environ)
 }
 
-type utilHandleProcess struct {
-	h *cmutil.Handle
-}
-
-func (p utilHandleProcess) Kill() error {
-	if p.h == nil {
-		return nil
+func profileFor(debug bool) cm.Profile {
+	if debug {
+		return cm.ProfileDebug
 	}
-	return p.h.Kill()
+	return cm.ProfileRelease
 }
 
-func (p utilHandleProcess) Wait() (int, error) {
-	if p.h == nil {
-		return 0, nil
+// startApp builds and launches the app. The process is its log reader.
+func startApp(d device.Device, runner cmutil.Runner, goos string, ops device.TargetOps, cfg *cmapplecfg.Config, env *cm.Env, noise cm.NoiseLevel, profile cm.Profile, stdout io.Writer) (mobile.DevProcess, error) {
+	h, err := d.RunHandle(runner, goos, ops, cfg, env, noise, false, profile, stdout)
+	if err != nil {
+		return nil, err
 	}
-	out, err := p.h.Wait()
-	return out.ExitCode, err
-}
-
-func (p utilHandleProcess) ManuallyKilledProcess() bool {
-	return false
-}
-
-func derefString(p *string) string {
-	if p == nil {
-		return ""
+	if h == nil {
+		return nil, errors.New("the launch returned no process")
 	}
-	return *p
-}
-
-func configRawMessages(vals []string) []json.RawMessage {
-	if len(vals) == 0 {
-		return nil
-	}
-	out := make([]json.RawMessage, len(vals))
-	for i, v := range vals {
-		if json.Valid([]byte(v)) {
-			out[i] = json.RawMessage(v)
-		} else {
-			b, _ := json.Marshal(v)
-			out[i] = json.RawMessage(b)
-		}
-	}
-	return out
+	return mobile.NewDevChild(appChild{h}), nil
 }

@@ -50,7 +50,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmapple "github.com/choism4/gouri/internal/port/cargomobile2/apple"
@@ -58,9 +57,9 @@ import (
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/device"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/teams"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
-	cmos "github.com/choism4/gouri/internal/port/cargomobile2/os"
 	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/handlebars"
+	"github.com/choism4/gouri/internal/port/sublimefuzzy"
 	"github.com/choism4/gouri/internal/port/tauricli/helpers"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
@@ -1177,189 +1176,6 @@ func DefaultDeviceHooks(
 	}
 }
 
-type fuzzyQueryChar struct {
-	original rune
-	lower    rune
-}
-
-type fuzzyOccurrence struct {
-	targetIdx int
-	isStart   bool
-	ch        rune
-}
-
-type fuzzyMatch struct {
-	score       int
-	consecutive int
-	firstIdx    int
-	lastIdx     int
-}
-
-type fuzzyCacheKey struct {
-	queryIdx    int
-	targetIdx   int
-	consecutive int
-}
-
-// BestMatchScore translates sublime_fuzzy 0.7.0 best_match(query, target)
-// (src/scoring.rs, src/parsing.rs, src/matching.rs, src/search.rs) with
-// DEFAULT_SCORING: bonus_consecutive=8, bonus_word_start=72, bonus_match_case=8,
-// penalty_distance=4, case-insensitive.
-func BestMatchScore(query, target string) (int, bool) {
-	// process_query(query)
-	origQ := []rune(query)
-	lowQ := []rune(strings.ToLower(query))
-	nQ := len(origQ)
-	if len(lowQ) < nQ {
-		nQ = len(lowQ)
-	}
-	qChars := make([]fuzzyQueryChar, 0, nQ)
-	querySet := make(map[rune]bool, nQ)
-	for i := 0; i < nQ; i++ {
-		if unicode.IsSpace(origQ[i]) {
-			continue
-		}
-		qChars = append(qChars, fuzzyQueryChar{original: origQ[i], lower: lowQ[i]})
-		querySet[lowQ[i]] = true
-	}
-	if len(qChars) == 0 || target == "" {
-		return 0, false
-	}
-
-	// build_occurrences(&qChars, target, true)
-	origT := []rune(target)
-	lowT := []rune(strings.ToLower(target))
-	nT := len(origT)
-	if len(lowT) < nT {
-		nT = len(lowT)
-	}
-	occs := make(map[rune][]fuzzyOccurrence)
-	prevIsUpper := false
-	prevIsSep := true
-	prevIsStart := false
-	for i := 0; i < nT; i++ {
-		oc := origT[i]
-		lc := lowT[i]
-		isStart := false
-		isSep := !unicode.IsLetter(oc) && !unicode.IsDigit(oc)
-		isUpper := unicode.IsUpper(oc)
-		if isSep {
-			prevIsUpper = false
-			prevIsSep = true
-			prevIsStart = false
-			if querySet[lc] {
-				occs[lc] = append(occs[lc], fuzzyOccurrence{targetIdx: i, isStart: isStart, ch: oc})
-			}
-			continue
-		}
-		if prevIsSep {
-			isStart = true
-		} else if !prevIsStart && prevIsUpper != isUpper {
-			isStart = true
-		}
-		if querySet[lc] {
-			occs[lc] = append(occs[lc], fuzzyOccurrence{targetIdx: i, isStart: isStart, ch: oc})
-		}
-		prevIsStart = isStart
-		prevIsSep = isSep
-		prevIsUpper = isUpper
-	}
-
-	const (
-		bonusConsecutive = 8
-		bonusWordStart   = 72
-		bonusMatchCase   = 8
-		penaltyDistance  = 4
-	)
-	cache := make(map[fuzzyCacheKey]*fuzzyMatch, len(qChars)*len(qChars))
-	var matchFn func(queryIdx int, occ fuzzyOccurrence, consecutive int) *fuzzyMatch
-	matchFn = func(queryIdx int, occ fuzzyOccurrence, consecutive int) *fuzzyMatch {
-		key := fuzzyCacheKey{queryIdx: queryIdx, targetIdx: occ.targetIdx, consecutive: consecutive}
-		if cached, ok := cache[key]; ok {
-			return cached
-		}
-		caseBonus := 0
-		if qChars[queryIdx-1].original == occ.ch {
-			caseBonus = bonusMatchCase
-		}
-		score := consecutive*bonusConsecutive + caseBonus
-		if occ.isStart {
-			score += bonusWordStart
-		}
-		thisMatch := &fuzzyMatch{
-			score:       score,
-			consecutive: consecutive,
-			firstIdx:    occ.targetIdx,
-			lastIdx:     occ.targetIdx,
-		}
-		if queryIdx >= len(qChars) {
-			cache[key] = thisMatch
-			return thisMatch
-		}
-		nextOccs, ok := occs[qChars[queryIdx].lower]
-		if !ok {
-			cache[key] = nil
-			return nil
-		}
-		var best *fuzzyMatch
-		for _, no := range nextOccs {
-			if no.targetIdx <= occ.targetIdx {
-				continue
-			}
-			dist := no.targetIdx - occ.targetIdx
-			newConsec := 0
-			if dist == 1 {
-				newConsec = consecutive + 1
-			}
-			sub := matchFn(queryIdx+1, no, newConsec)
-			if sub == nil {
-				continue
-			}
-			// Rust Iterator::max returns the last element with the maximum key.
-			if best == nil || sub.score >= best.score {
-				best = sub
-			}
-		}
-		if best == nil {
-			cache[key] = nil
-			return nil
-		}
-		// Match::extend_with
-		thisMatch.score += best.score
-		thisMatch.consecutive += best.consecutive
-		dist := best.firstIdx - thisMatch.lastIdx
-		if dist == 1 {
-			thisMatch.consecutive++
-			thisMatch.score += thisMatch.consecutive * bonusConsecutive
-		} else if dist > 1 {
-			thisMatch.consecutive = 0
-			thisMatch.score -= (dist - 1) * penaltyDistance
-		}
-		thisMatch.lastIdx = best.lastIdx
-		cache[key] = thisMatch
-		return thisMatch
-	}
-
-	firstOccs, ok := occs[qChars[0].lower]
-	if !ok {
-		return 0, false
-	}
-	var best *fuzzyMatch
-	for _, occ := range firstOccs {
-		m := matchFn(1, occ, 0)
-		if m == nil {
-			continue
-		}
-		if best == nil || m.score >= best.score {
-			best = m
-		}
-	}
-	if best == nil {
-		return 0, false
-	}
-	return best.score, true
-}
-
 func selectDeviceByTarget[T any](items []T, name func(T) string, target string) (T, bool) {
 	var zero T
 	if len(items) == 0 {
@@ -1371,7 +1187,7 @@ func selectDeviceByTarget[T any](items []T, name func(T) string, target string) 
 	bestIdx := -1
 	for i := len(items) - 1; i >= 0; i-- {
 		score := 0
-		if s, ok := BestMatchScore(target, name(items[i])); ok {
+		if s, ok := sublimefuzzy.BestMatchScore(target, name(items[i])); ok {
 			score = s
 		}
 		if bestIdx < 0 || score >= bestScore {

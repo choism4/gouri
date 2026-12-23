@@ -4,9 +4,8 @@
 //
 // Translated from tauri-cli 2.12.6, src/mobile/ios/run.rs.
 //
-// Calls the iOS build step (being translated concurrently on
-// choism4/port-ios-build) through the small AppBuilder interface so neither
-// branch edits build.rs/xcode_script.rs files owned by the other.
+// The build is the one of build.go. Its result stays open while the app is
+// built for the device, as BuiltApplication does in run.rs.
 // Nothing in cmd/gouri calls this package yet.
 
 package ios
@@ -16,11 +15,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
-	"strings"
+	"runtime"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
-	cmapplecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/device"
 	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
@@ -43,86 +40,16 @@ type RunOptions struct {
 // on src/mobile/ios/run.rs::Options.
 func ParseRunArgs(args []string) (RunOptions, error) {
 	var opts RunOptions
-	afterDash := false
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if afterDash {
-			opts.Args = append(opts.Args, arg)
-			continue
-		}
-		if arg == "--" {
-			afterDash = true
-			continue
-		}
-		switch {
-		case arg == "-r" || arg == "--release":
-			opts.Release = true
-		case arg == "-f" || arg == "--features":
-			for i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
-				i++
-				for _, part := range strings.Split(args[i], ",") {
-					if part != "" {
-						opts.Features = append(opts.Features, part)
-					}
-				}
-			}
-		case strings.HasPrefix(arg, "--features="):
-			val := strings.TrimPrefix(arg, "--features=")
-			for _, part := range strings.Split(val, ",") {
-				if part != "" {
-					opts.Features = append(opts.Features, part)
-				}
-			}
-		case arg == "-c" || arg == "--config":
-			if i+1 >= len(args) {
-				return opts, fmt.Errorf("a value is required for '%s' but none was supplied", arg)
-			}
-			i++
-			opts.Config = append(opts.Config, args[i])
-		case strings.HasPrefix(arg, "--config="):
-			opts.Config = append(opts.Config, strings.TrimPrefix(arg, "--config="))
-		case arg == "--no-watch":
-			opts.NoWatch = true
-		case arg == "--additional-watch-folders":
-			if i+1 >= len(args) {
-				return opts, fmt.Errorf("a value is required for '--additional-watch-folders' but none was supplied")
-			}
-			i++
-			opts.AdditionalWatchFolders = append(opts.AdditionalWatchFolders, args[i])
-		case strings.HasPrefix(arg, "--additional-watch-folders="):
-			opts.AdditionalWatchFolders = append(opts.AdditionalWatchFolders, strings.TrimPrefix(arg, "--additional-watch-folders="))
-		case arg == "-o" || arg == "--open":
-			opts.Open = true
-		case arg == "--ignore-version-mismatches":
-			opts.IgnoreVersionMismatches = true
-		case strings.HasPrefix(arg, "-"):
-			return opts, fmt.Errorf("unexpected argument %q found", arg)
-		default:
-			if opts.Device != nil {
-				return opts, fmt.Errorf("unexpected argument %q found", arg)
-			}
-			d := arg
-			opts.Device = &d
-		}
-	}
-	return opts, nil
-}
-
-// BuildOptions mirrors the fields of super::build::Options constructed by run.rs:79-97.
-type BuildOptions struct {
-	Debug                   bool
-	Targets                 []string // empty non-nil slice skips IPA build
-	Features                []string
-	Config                  []string
-	BuildNumber             *uint32
-	Open                    bool
-	CI                      bool
-	ExportMethod            *string
-	Args                    []string
-	IgnoreVersionMismatches bool
-	NoSign                  bool
-	ArchiveOnly             bool
-	TargetDevice            *mobile.TargetDevice
+	err := parseOptions(args, nil, []*cliOption{
+		{long: "release", short: 'r', flag: &opts.Release},
+		{long: "features", short: 'f', set: appendSplit(&opts.Features), most: -1, repeat: true},
+		{long: "config", short: 'c', set: appendTo(&opts.Config), least: 1, most: 1, repeat: true},
+		{long: "no-watch", flag: &opts.NoWatch},
+		{long: "additional-watch-folders", set: appendTo(&opts.AdditionalWatchFolders), least: 1, most: 1, repeat: true},
+		{long: "open", short: 'o', flag: &opts.Open},
+		{long: "ignore-version-mismatches", flag: &opts.IgnoreVersionMismatches},
+	}, &opts.Device, &opts.Args)
+	return opts, err
 }
 
 // WatcherOptions mirrors crate::interface::WatcherOptions.
@@ -131,126 +58,158 @@ type WatcherOptions struct {
 	AdditionalWatchFolders []string
 }
 
-// AppWatcher abstracts AppInterface::watch used by run.rs:130-140.
-type AppWatcher interface {
-	Watch(ctx context.Context, tauriCfg *DevTauriConfig, opts WatcherOptions, runner func(*DevTauriConfig) (DevProcess, error), dirs Dirs) error
-}
-
-// BuiltApplication mirrors the result of super::build::run consumed by run.rs.
-type BuiltApplication struct {
-	Config  *cmapplecfg.Config
-	Watcher AppWatcher
-}
-
-// AppBuilder abstracts super::build::run (translated concurrently on choism4/port-ios-build).
-type AppBuilder interface {
-	Build(opts BuildOptions, noise cm.NoiseLevel, dirs Dirs) (BuiltApplication, error)
-}
-
-// RunDeps injects all external dependencies for ios run.
+// RunDeps connects ios run to its host. RunCommand names each required part
+// that is missing and starts nothing. BuildDeps is what RunBuild needs; its Env
+// comes from LoadEnv. Optional are GOOS, Prompter, Confirm and Stdout, as in DevDeps.
 type RunDeps struct {
-	Runner          cmutil.Runner
+	BuildDeps
 	GOOS            string
-	GOARCH          string
 	Dirs            Dirs
 	Prompter        *cmutil.Prompter
 	Confirm         mobile.ConfirmFunc
 	LookupTarget    LookupTargetFunc
 	TargetOps       device.TargetOps
 	LoadEnv         func() (*cm.Env, error)
-	Builder         AppBuilder
 	LoadTauriConfig func(configArgs []string, tauriDir string) (DevTauriConfig, error)
-	Stdout          io.Writer
+	// Watch is AppInterface::watch (run.rs:130-140). It calls run once and again
+	// for each change, and returns when ctx ends. run ends the previous app.
+	Watch  func(ctx context.Context, tauriCfg *DevTauriConfig, opts WatcherOptions, run func(*DevTauriConfig) (mobile.DevProcess, error), dirs Dirs) error
+	Stdout io.Writer
 }
 
-// RunCommand mirrors run::command in src/mobile/ios/run.rs:63-144.
-func RunCommand(ctx context.Context, opts RunOptions, noise cm.NoiseLevel, deps RunDeps) error {
-	if deps.LoadEnv == nil {
-		return errors.New("failed to load iOS environment: no env loader configured")
+func (d RunDeps) check(opts RunOptions) error {
+	return checkParts("ios run",
+		commandPart{"Runner", d.Runner != nil},
+		commandPart{"Dirs.Tauri", d.Dirs.Tauri != ""},
+		commandPart{"LookupTarget", opts.Open || d.LookupTarget != nil},
+		commandPart{"TargetOps", opts.Open || d.TargetOps != nil},
+		commandPart{"LoadEnv", d.LoadEnv != nil},
+		commandPart{"LoadTauriConfig", d.LoadTauriConfig != nil},
+		commandPart{"Config or GetConfig", d.Config != nil || d.GetConfig != nil},
+		commandPart{"EnsureInit", d.EnsureInit != nil},
+		commandPart{"SetupBuild", d.SetupBuild != nil},
+		commandPart{"OpenXcode", !opts.Open || d.OpenXcode != nil},
+		commandPart{"Watch", opts.Open || opts.NoWatch || d.Watch != nil},
+	)
+}
+
+// RunCommand mirrors run::command in src/mobile/ios/run.rs:63-144. When it
+// returns, the log reader, the options server, the signing files and the lock
+// are gone. With --open it lasts until ctx ends, as open_and_wait does.
+func RunCommand(ctx context.Context, opts RunOptions, noise cm.NoiseLevel, deps RunDeps) (result error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	policy := newSigningPolicy(deps.BuildDeps)
+	defer func() { result = policy.clean(result) }()
+	if err := deps.check(opts); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if deps.GOOS == "" {
+		deps.GOOS = runtime.GOOS
+	}
+	goarch := deps.HostGOARCH
+	if goarch == "" {
+		goarch = runtime.GOARCH
+	}
+	deps.Prompter = contextPrompter(ctx, deps.Prompter)
+	deps.Confirm = contextConfirm(ctx, deps.Confirm)
+	config, err := resolveConfigs(opts.Config)
+	if err != nil {
+		return err
 	}
 	env, err := deps.LoadEnv()
 	if err != nil {
 		return fmt.Errorf("failed to load iOS environment: %w", err)
 	}
+	for k, v := range env.ExplicitEnv() {
+		policy.observe(k, v)
+	}
+	deps.Env = env
+	scopedEnv := map[string]string{}
+	tools := &toolRunner{ctx: ctx, inner: deps.Runner, policy: policy, scoped: scopedEnv}
 
 	var selected *device.Device
+	var targetDevice *mobile.TargetDevice
 	if !opts.Open {
-		d, err := DevicePrompt(deps.Runner, deps.GOOS, env, deps.GOARCH, deps.Prompter, deps.Confirm, deps.LookupTarget, opts.Device, deps.Stdout)
+		selected, err = selectDevice(ctx, policy, tools, deps.GOOS, env, goarch, deps.Prompter, deps.Confirm, deps.LookupTarget, opts.Device, deps.Stdout)
 		if err != nil {
-			slog.Error(err.Error())
-		} else {
-			selected = &d
+			return err
 		}
+	}
+	if selected != nil {
+		targetDevice = &mobile.TargetDevice{ID: selected.ID(), Name: selected.Name()}
 	}
 
-	if deps.Builder == nil {
-		return errors.New("no iOS app builder configured")
+	if deps.EnsureRuntime == nil {
+		deps.EnsureRuntime = func() error { return EnsureIOSRuntimeInstalled(tools, deps.Confirm) }
 	}
-	var targetDev *mobile.TargetDevice
-	if selected != nil {
-		targetDev = &mobile.TargetDevice{
-			ID:   selected.ID(),
-			Name: selected.Name(),
-		}
-	}
-	built, err := deps.Builder.Build(BuildOptions{
+	built, err := runBuild(ctx, BuildOptions{
 		Debug:                   !opts.Release,
-		Targets:                 []string{}, // skips IPA build since there's no target
+		HasTargets:              true, // and none: skips the IPA build
 		Features:                append([]string(nil), opts.Features...),
-		Config:                  append([]string(nil), opts.Config...),
-		BuildNumber:             nil,
+		Config:                  config,
 		Open:                    opts.Open,
-		CI:                      false,
-		ExportMethod:            nil,
 		Args:                    append([]string(nil), opts.Args...),
 		IgnoreVersionMismatches: opts.IgnoreVersionMismatches,
-		NoSign:                  false,
-		ArchiveOnly:             false,
-		TargetDevice:            targetDev,
-	}, noise, deps.Dirs)
+		TargetDevice:            targetDevice,
+	}, noise, BuildDirs{Tauri: deps.Dirs.Tauri}, deps.BuildDeps, true)
+	if ctx.Err() != nil {
+		return errors.Join(ctx.Err(), built.Close())
+	}
 	if err != nil {
 		return err
 	}
-
-	if deps.LoadTauriConfig == nil {
-		return errors.New("no Tauri config loader configured")
+	defer func() { result = errors.Join(result, built.Close()) }()
+	if opts.Open {
+		<-ctx.Done()
+		return ctx.Err()
 	}
-	tauriCfg, err := deps.LoadTauriConfig(opts.Config, deps.Dirs.Tauri)
+	scopedEnv["TAURI_IOS_PROJECT_PATH"] = built.Config.ProjectDir()
+	scopedEnv["TAURI_IOS_APP_NAME"] = built.Config.App().Name()
+
+	tauriCfg, err := deps.LoadTauriConfig(config, deps.Dirs.Tauri)
 	if err != nil {
 		return err
 	}
-
-	// options.open is handled by the build command; when a device is selected,
-	// run the app on that device.
-	if selected != nil {
-		profile := cm.ProfileDebug
-		if opts.Release {
-			profile = cm.ProfileRelease
-		}
-		runner := func(_ *DevTauriConfig) (DevProcess, error) {
-			h, err := selected.RunHandle(deps.Runner, deps.GOOS, deps.TargetOps, built.Config, env, noise, false, profile, deps.Stdout)
-			if err != nil {
-				return nil, fmt.Errorf("failed to run iOS app: %w", err)
-			}
-			return utilHandleProcess{h: h}, nil
-		}
-		if opts.NoWatch {
-			proc, err := runner(&tauriCfg)
-			if err != nil {
-				return err
-			}
-			if proc != nil {
-				_, err = proc.Wait()
-				if err != nil {
-					return fmt.Errorf("failed to run iOS app: %w", err)
-				}
-			}
-		} else if built.Watcher != nil {
-			return built.Watcher.Watch(ctx, &tauriCfg, WatcherOptions{
-				Config:                 append([]string(nil), opts.Config...),
-				AdditionalWatchFolders: append([]string(nil), opts.AdditionalWatchFolders...),
-			}, runner, deps.Dirs)
-		}
+	if selected == nil {
+		return ctx.Err() // selectDevice has logged why
 	}
-	return nil
+
+	var session mobile.DevSession
+	defer func() { result = errors.Join(result, session.Close()) }()
+	defer context.AfterFunc(ctx, func() { _ = session.Close() })()
+	run := func(*DevTauriConfig) (mobile.DevProcess, error) {
+		var app mobile.DevProcess
+		err := session.Replace(ctx, func() (mobile.DevProcess, io.Closer, error) {
+			var err error
+			app, err = startApp(*selected, tools, deps.GOOS, deps.TargetOps, built.Config, env, noise, profileFor(!opts.Release), deps.Stdout)
+			if err != nil {
+				return nil, nil, fmt.Errorf("failed to run iOS app: %w", err)
+			}
+			return app, nil, nil
+		})
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			return nil, policy.clean(err)
+		}
+		return app, nil
+	}
+	if opts.NoWatch {
+		_, err = run(&tauriCfg)
+	} else {
+		err = deps.Watch(ctx, &tauriCfg, WatcherOptions{
+			Config:                 append([]string(nil), config...),
+			AdditionalWatchFolders: append([]string(nil), opts.AdditionalWatchFolders...),
+		}, run, deps.Dirs)
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }

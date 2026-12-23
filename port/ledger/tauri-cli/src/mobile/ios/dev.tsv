@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-120	macos	impl	<DevOptions as From<Options>>	1e2a778643ba	translated	unit		internal/port/tauricli/mobile/ios/dev.go#DevOptions.ToRootDevOptions	C5 translation; not wired into cmd/gouri yet
-121	macos	method	<DevOptions as From<Options>>::from	7252de1eaa79	translated	unit		internal/port/tauricli/mobile/ios/dev.go#DevOptions.ToRootDevOptions	C5 translation; not wired into cmd/gouri yet
-140	macos	fn	command	e574e95d2d95	translated	unit		internal/port/tauricli/mobile/ios/dev.go#DevCommand	C5 translation; shared dev parts consumed via interfaces (PR #211)
-150	macos	fn	run_command	0089b385771a	translated	unit		internal/port/tauricli/mobile/ios/dev.go#runDevCommand	C5 translation; root cert kept in scoped env map instead of set_var
-286	macos	fn	run_dev	e1990532e3d4	translated	unit		internal/port/tauricli/mobile/ios/dev.go#runDev	C5 translation; shared dev parts consumed via interfaces (PR #211)
-385	macos	fn	run	7e91989002a9	translated	unit		internal/port/tauricli/mobile/ios/dev.go#runDevice	C5 translation; uses internal/port/cargomobile2/apple/device RunHandle
+120	macos	impl	<DevOptions as From<Options>>	1e2a778643ba	translated	unit		internal/port/tauricli/mobile/ios/dev.go#DevOptions.ToRootDevOptions	Not wired into cmd/gouri yet
+121	macos	method	<DevOptions as From<Options>>::from	7252de1eaa79	translated	unit		internal/port/tauricli/mobile/ios/dev.go#DevOptions.ToRootDevOptions	Not wired into cmd/gouri yet
+140	macos	fn	command	e574e95d2d95	translated	unit		internal/port/tauricli/mobile/ios/dev.go#DevCommand	Names every part that is not connected. Private values are taken out of the error
+150	macos	fn	run_command	0089b385771a	translated	unit		internal/port/tauricli/mobile/ios/dev.go#runDevCommand	Variables are kept in a map for setup, the tools and the options server instead of set_var
+286	macos	fn	run_dev	e1990532e3d4	divergent	unit		internal/port/tauricli/mobile/ios/dev.go#runDev	Ends with its context, also in the open case. mobile::DevSession owns the app and the options server; the lock is that of the build and does not wait
+385	macos	fn	run	7e91989002a9	translated	unit		internal/port/tauricli/mobile/ios/dev.go#startApp	Shared with run.rs; the tools run in a process group of their own (process.go)
