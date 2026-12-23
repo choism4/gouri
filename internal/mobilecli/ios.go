@@ -145,7 +145,7 @@ func runIOS(ctx context.Context, subcmd string, args []string, root string, nois
 	case "open":
 		return runIOSOpen(ctx, args, root, hooks)
 	default:
-		return fmt.Errorf("unknown ios command %q", subcmd)
+		return usageErrorf("unknown ios command %q", subcmd)
 	}
 }
 
@@ -228,7 +228,7 @@ func runIOSBuild(ctx context.Context, args []string, root string, noise cm.Noise
 	}
 	opts, err := ios.ParseBuildArgs(args, hooks.envLookup)
 	if err != nil {
-		return err
+		return argError{err: err}
 	}
 	resolved, err := resolveOverlays(invokingDir(root), opts.Config)
 	if err != nil {
@@ -263,7 +263,7 @@ func runIOSDev(ctx context.Context, args []string, root string, noise cm.NoiseLe
 	}
 	opts, err := ios.ParseDevArgs(args, hooks.envLookup)
 	if err != nil {
-		return err
+		return argError{err: err}
 	}
 	resolved, err := resolveOverlays(invokingDir(root), opts.Config)
 	if err != nil {
@@ -332,7 +332,7 @@ func runIOSRun(ctx context.Context, args []string, root string, noise cm.NoiseLe
 	}
 	opts, err := ios.ParseRunArgs(args)
 	if err != nil {
-		return err
+		return argError{err: err}
 	}
 	resolved, err := resolveOverlays(invokingDir(root), opts.Config)
 	if err != nil {
@@ -380,7 +380,7 @@ func runIOSXcodeScript(ctx context.Context, args []string, root string, out io.W
 	}
 	opts, err := ios.ParseXcodeScriptArgs(args)
 	if err != nil {
-		return err
+		return argError{err: err}
 	}
 	tauriDir := resolveScriptRoot(root, "gen/apple")
 	p, err := loadResolved(tauriDir, "ios", nil)

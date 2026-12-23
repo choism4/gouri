@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
+	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/tauricli/helpers"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/android"
@@ -306,7 +308,8 @@ func TestDefaultHookWiring(t *testing.T) {
 		t.Fatalf("expected context.Canceled, got %v", err)
 	}
 
-	// 7. android build with relative -c overlay from a different cwd resolves once.
+	// 7. android build resolves relative -c overlay into JSON, sets WriteOptions
+	// and Resources, and emits a single trailing newline in LogFinished.
 	invoking := t.TempDir()
 	origWD, err := os.Getwd()
 	if err != nil {
@@ -322,10 +325,127 @@ func TestDefaultHookWiring(t *testing.T) {
 	if err := os.Chdir(invoking); err != nil {
 		t.Fatal(err)
 	}
+	out.Reset()
+	var gotBuildOpts android.BuildOptions
+	var gotBuildDeps android.BuildDeps
 	err = runAndroid(context.Background(), "build", []string{"-c", "cfg/over.json"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
 		runner: runner, envLookup: envLookup,
+		runBuild: func(o android.BuildOptions, _ cm.NoiseLevel, _ android.BuildDirs, _ android.BuildConfigMeta, d android.BuildDeps) (*android.BuiltApplication, error) {
+			gotBuildOpts = o
+			gotBuildDeps = d
+			d.LogFinished([]string{"/a.apk"}, "APK")
+			return &android.BuiltApplication{}, nil
+		},
 	})
-	if err == nil || strings.Contains(err.Error(), "no such file or directory") {
-		t.Fatalf("expected overlay to resolve against invoking cwd (not fail with ENOENT): %v", err)
+	if err != nil {
+		t.Fatalf("android build spy failed: %v", err)
+	}
+	if len(gotBuildOpts.Config) != 1 || !strings.HasPrefix(gotBuildOpts.Config[0], "{") || !strings.Contains(gotBuildOpts.Config[0], `"2.3.4"`) {
+		t.Fatalf("opts.Config must contain resolved JSON, got %v", gotBuildOpts.Config)
+	}
+	if gotBuildDeps.WriteOptions == nil || gotBuildDeps.Resources == nil {
+		t.Fatalf("android build must wire WriteOptions and Resources")
+	}
+	if got := out.String(); !strings.HasSuffix(got, "/a.apk\n") || strings.HasSuffix(got, "\n\n") {
+		t.Fatalf("LogFinished emitted wrong trailing newlines: %q", got)
+	}
+}
+
+func TestPR279ReviewFixes(t *testing.T) {
+	root := writeMinimalProject(t, `,"build":{"beforeDevCommand":"echo dev","frontendDist":"dist"}`)
+	runner := &recordingExecutor{}
+	envLookup := func(k string) (string, bool) { return "/tmp", k == "HOME" || k == "PATH" }
+	valErr := errors.New("ANDROID_HOME not set")
+	failValidate := func(bool, *cm.Env, android.EnvOpts) (*cmandroid.Env, map[string]string, error) {
+		return nil, nil, valErr
+	}
+
+	// 1. validateEnv errors fail immediately in dev, run, and android-studio-script
+	// without creating gen/android or starting beforeDevCommand.
+	var out, diag bytes.Buffer
+	var hookStarted int
+	hookFn := func(context.Context, util.Runner, util.Command, bool, io.Writer, io.Writer) (func(), error) {
+		hookStarted++
+		return nil, nil
+	}
+	if err := runAndroid(context.Background(), "dev", []string{"--no-watch", "--open"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
+		runner: runner, envLookup: envLookup, validateEnv: failValidate, hookProcess: hookFn,
+	}); !errors.Is(err, valErr) {
+		t.Fatalf("android dev validateEnv err = %v, want %v", err, valErr)
+	}
+	if _, err := os.Stat(filepath.Join(root, "gen", "android")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("android dev must not create gen/android when validateEnv fails")
+	}
+	if hookStarted != 0 {
+		t.Fatalf("android dev must not start beforeDevCommand when validateEnv fails")
+	}
+	if err := runAndroid(context.Background(), "run", []string{"--no-watch"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
+		runner: runner, envLookup: envLookup, validateEnv: failValidate,
+	}); !errors.Is(err, valErr) {
+		t.Fatalf("android run validateEnv err = %v, want %v", err, valErr)
+	}
+	if err := runAndroid(context.Background(), "android-studio-script", nil, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
+		runner: runner, envLookup: envLookup, validateEnv: failValidate,
+	}); !errors.Is(err, valErr) {
+		t.Fatalf("android-studio-script validateEnv err = %v, want %v", err, valErr)
+	}
+
+	// 2. android run without --no-watch/--open fails explicitly on missing Watch.
+	if err := runAndroid(context.Background(), "run", nil, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
+		runner: runner, envLookup: envLookup, validateEnv: failValidate,
+	}); err == nil || !strings.Contains(err.Error(), "Watch") {
+		t.Fatalf("android run missing Watch err = %v", err)
+	}
+
+	// 3. runAndroid handles nil ctx safely (mutation #05).
+	if err := runAndroid(nil, "open", []string{"--help"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
+		runner: runner, envLookup: envLookup,
+	}); err != nil {
+		t.Fatalf("runAndroid(nil, open --help) = %v", err)
+	}
+
+	// 4. envAdd overrides HookCommand defaults in runAndroidDev SetupDev.
+	var gotEnv map[string]string
+	err := runAndroid(context.Background(), "dev", []string{"--no-watch", "--open"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
+		runner: runner, envLookup: envLookup,
+		validateEnv: func(bool, *cm.Env, android.EnvOpts) (*cmandroid.Env, map[string]string, error) {
+			return &cmandroid.Env{}, nil, nil
+		},
+		hookProcess: func(_ context.Context, _ util.Runner, cmd util.Command, _ bool, _, _ io.Writer) (func(), error) {
+			gotEnv = cmd.Env
+			return nil, nil
+		},
+		runDev: func(_ context.Context, _ android.DevOptions, _ cm.NoiseLevel, d android.DevDeps) (android.DevRunState, error) {
+			return android.DevRunState{}, d.SetupDev(&android.RootDevOptions{}, d.TauriConfig, map[string]string{
+				"TAURI_ENV_DEBUG": "false",
+				"TAURI_DEV_HOST":  "192.168.1.5",
+			})
+		},
+	})
+	if err != nil {
+		t.Fatalf("runAndroidDev env override failed: %v", err)
+	}
+	if gotEnv["TAURI_ENV_DEBUG"] != "false" || gotEnv["TAURI_DEV_HOST"] != "192.168.1.5" {
+		t.Fatalf("envAdd must override HookCommand defaults, got %+v", gotEnv)
+	}
+
+	// 5. Base .conf.json parses JSON5 comments matching tauri-utils config-json5.
+	json5Dir := t.TempDir()
+	confWithComments := "{\n// line comment\n\"productName\":\"Demo\",/* block */\"identifier\":\"com.example.demo\",\n}\n"
+	if err := os.WriteFile(filepath.Join(json5Dir, "gouri.conf.json"), []byte(confWithComments), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := load(json5Dir, "android", nil); err != nil || p.ProductName != "Demo" || p.Identifier != "com.example.demo" {
+		t.Fatalf("load JSON5 comments in base .conf.json: p=%+v err=%v", p, err)
+	}
+
+	// 6. open and android/ios subcommand arg errors return exit code 2.
+	for _, err := range []error{
+		func() error { _, e := openArgs("ios", []string{"--bad"}, envLookup); return e }(),
+		runAndroid(context.Background(), "build", []string{"--no-such-flag"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{runner: runner, envLookup: envLookup}),
+		runAndroid(context.Background(), "dev", []string{"--no-such-flag"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{runner: runner, envLookup: envLookup}),
+		runAndroid(context.Background(), "run", []string{"--no-such-flag"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{runner: runner, envLookup: envLookup}),
+	} {
+		assertExitCode(t, err, 2)
 	}
 }
