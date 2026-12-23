@@ -1,0 +1,256 @@
+// Copyright 2018-2023 the Deno authors. All rights reserved. MIT license.
+// Copyright 2019-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from tauri 2.12.7, src/resources/mod.rs.
+
+// Package resources implements Tauri's concurrent resource table and plugin close logic.
+package resources
+
+import (
+	"crypto/rand"
+	"encoding/binary"
+	"fmt"
+	"reflect"
+	"sync"
+)
+
+// ResourceId mirrors tauri::resources::ResourceId (u32).
+type ResourceId = uint32
+
+// Resource mirrors tauri::resources::Resource.
+//
+// Ownership and closing contract (Go has no Arc::drop destructor):
+//   - A Resource stored in a ResourceTable is owned by the table until removed.
+//   - ResourceTable.Close(rid) removes the entry and invokes Close() once on
+//     that resource (outside the table lock so Close() may touch the table).
+//   - ResourceTable.CloseAll() removes every entry and invokes Close() on each.
+//   - ResourceTable.Take / TakeAny remove and return the resource WITHOUT
+//     calling Close(); the caller becomes responsible for calling Close().
+//   - ResourceTable.Clear() removes all entries WITHOUT calling Close()
+//     (matching upstream ResourceTable::clear).
+//   - Callers holding a value returned by Get / GetAny must not close it unless
+//     they also removed it via Take / TakeAny or own the lifetime externally.
+type Resource interface {
+	// ResourceName returns a string representation of the resource (defaulting
+	// to the Go type name when empty).
+	ResourceName() string
+	// Close performs resource-specific cleanup after removal from the table.
+	Close()
+}
+
+// BadResourceIdError mirrors tauri::Error::BadResourceId.
+type BadResourceIdError struct {
+	ID ResourceId
+}
+
+func (e *BadResourceIdError) Error() string {
+	return fmt.Sprintf("The resource id %d is invalid.", e.ID)
+}
+
+// ResourceEntry is an (id, name) snapshot entry returned by ResourceTable.Names.
+type ResourceEntry struct {
+	ID   ResourceId
+	Name string
+}
+
+// ResourceTable mirrors tauri::resources::ResourceTable.
+//
+// Unlike Rust's single-threaded `&mut self` methods (which Tauri wraps in a
+// Mutex per app/window/webview), ResourceTable guards its map with a
+// sync.RWMutex so concurrent Add/Get/Take/Close/CloseAll calls are race-free.
+type ResourceTable struct {
+	mu    sync.RWMutex
+	index map[ResourceId]Resource
+}
+
+// NewTable returns an initialized empty ResourceTable.
+func NewTable() *ResourceTable {
+	return &ResourceTable{index: make(map[ResourceId]Resource)}
+}
+
+func (t *ResourceTable) ensureInitLocked() {
+	if t.index == nil {
+		t.index = make(map[ResourceId]Resource)
+	}
+}
+
+func newRandomRID() ResourceId {
+	var buf [4]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		panic(fmt.Sprintf("failed to get random bytes: %v", err))
+	}
+	return binary.NativeEndian.Uint32(buf[:])
+}
+
+func resourceDisplayName(r Resource) string {
+	if r == nil {
+		return ""
+	}
+	if n := r.ResourceName(); n != "" {
+		return n
+	}
+	return reflect.TypeOf(r).String()
+}
+
+// Add inserts resource into the table under a fresh random ResourceId,
+// matching ResourceTable::add / add_arc / add_arc_dyn.
+func (t *ResourceTable) Add(resource Resource) ResourceId {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.ensureInitLocked()
+	rid := newRandomRID()
+	for _, exists := t.index[rid]; exists; _, exists = t.index[rid] {
+		rid = newRandomRID()
+	}
+	t.index[rid] = resource
+	return rid
+}
+
+// Has reports whether any resource with rid exists in the table.
+func (t *ResourceTable) Has(rid ResourceId) bool {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	_, ok := t.index[rid]
+	return ok
+}
+
+// Get retrieves the resource with rid, checking that its dynamic type matches T.
+// Returns *BadResourceIdError if rid is missing or holds a different type.
+func Get[T Resource](t *ResourceTable, rid ResourceId) (T, error) {
+	var zero T
+	t.mu.RLock()
+	res, ok := t.index[rid]
+	t.mu.RUnlock()
+	if !ok {
+		return zero, &BadResourceIdError{ID: rid}
+	}
+	typed, ok := res.(T)
+	if !ok {
+		return zero, &BadResourceIdError{ID: rid}
+	}
+	return typed, nil
+}
+
+// GetAny retrieves the resource with rid without narrowing its type.
+// Returns *BadResourceIdError if rid is missing.
+func (t *ResourceTable) GetAny(rid ResourceId) (Resource, error) {
+	t.mu.RLock()
+	res, ok := t.index[rid]
+	t.mu.RUnlock()
+	if !ok {
+		return nil, &BadResourceIdError{ID: rid}
+	}
+	return res, nil
+}
+
+// Replace replaces the resource at rid with a new resource.
+//
+// Departure from upstream: Rust panics (`assert!(result.is_some())`) if rid is
+// missing; Go returns *BadResourceIdError instead (per port panic rule).
+func (t *ResourceTable) Replace(rid ResourceId, resource Resource) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, ok := t.index[rid]; !ok {
+		return &BadResourceIdError{ID: rid}
+	}
+	t.index[rid] = resource
+	return nil
+}
+
+// Take removes and returns the resource of type T at rid WITHOUT calling Close().
+// If rid exists with a different type, it is NOT removed from the table and
+// *BadResourceIdError is returned (matching ResourceTable::take).
+func Take[T Resource](t *ResourceTable, rid ResourceId) (T, error) {
+	var zero T
+	t.mu.Lock()
+	res, ok := t.index[rid]
+	if !ok {
+		t.mu.Unlock()
+		return zero, &BadResourceIdError{ID: rid}
+	}
+	typed, ok := res.(T)
+	if !ok {
+		t.mu.Unlock()
+		return zero, &BadResourceIdError{ID: rid}
+	}
+	delete(t.index, rid)
+	t.mu.Unlock()
+	return typed, nil
+}
+
+// TakeAny removes and returns the resource at rid WITHOUT calling Close().
+// Returns *BadResourceIdError if rid is missing.
+func (t *ResourceTable) TakeAny(rid ResourceId) (Resource, error) {
+	t.mu.Lock()
+	res, ok := t.index[rid]
+	if !ok {
+		t.mu.Unlock()
+		return nil, &BadResourceIdError{ID: rid}
+	}
+	delete(t.index, rid)
+	t.mu.Unlock()
+	return res, nil
+}
+
+// Names returns a snapshot of (id, name) pairs for all resources currently stored.
+func (t *ResourceTable) Names() []ResourceEntry {
+	t.mu.RLock()
+	entries := make([]ResourceEntry, 0, len(t.index))
+	for id, res := range t.index {
+		entries = append(entries, ResourceEntry{ID: id, Name: resourceDisplayName(res)})
+	}
+	t.mu.RUnlock()
+	return entries
+}
+
+// Close removes rid from the table and calls Close() on the resource outside
+// the table lock. Returns *BadResourceIdError if rid is missing.
+func (t *ResourceTable) Close(rid ResourceId) error {
+	t.mu.Lock()
+	res, ok := t.index[rid]
+	if !ok {
+		t.mu.Unlock()
+		return &BadResourceIdError{ID: rid}
+	}
+	delete(t.index, rid)
+	t.mu.Unlock()
+	if res != nil {
+		res.Close()
+	}
+	return nil
+}
+
+// CloseAll removes every resource from the table and calls Close() on each
+// outside the table lock.
+func (t *ResourceTable) CloseAll() {
+	t.mu.Lock()
+	items := make([]Resource, 0, len(t.index))
+	for id, res := range t.index {
+		items = append(items, res)
+		delete(t.index, id)
+	}
+	t.mu.Unlock()
+	for _, res := range items {
+		if res != nil {
+			res.Close()
+		}
+	}
+}
+
+// Clear removes all stored resources WITHOUT calling Close(), matching upstream
+// ResourceTable::clear.
+func (t *ResourceTable) Clear() {
+	t.mu.Lock()
+	clear(t.index)
+	t.mu.Unlock()
+}
+
+// ScopeTables holds the three per-object resource tables owned by an app,
+// a window, and a webview.
+type ScopeTables struct {
+	App     *ResourceTable
+	Window  *ResourceTable
+	Webview *ResourceTable
+}

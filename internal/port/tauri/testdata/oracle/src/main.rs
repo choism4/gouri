@@ -1,0 +1,613 @@
+use std::io::Write;
+use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf};
+
+use image::load_from_memory;
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct Recordings {
+    path_normalize: Vec<KV>,
+    path_join: Vec<JoinCase>,
+    path_dirname: Vec<OptKV>,
+    path_extname: Vec<OptKV>,
+    path_basename: Vec<BaseCase>,
+    path_is_absolute: Vec<BoolKV>,
+    path_resolve_sample: Vec<JoinCase>,
+    dirs_os: String,
+    dirs_values: Vec<OptKV>,
+    images: Vec<ImageCase>,
+}
+
+#[derive(Serialize)]
+struct KV {
+    input: String,
+    output: String,
+}
+
+#[derive(Serialize)]
+struct OptKV {
+    input: String,
+    output: Option<String>,
+}
+
+#[derive(Serialize)]
+struct BoolKV {
+    input: String,
+    output: bool,
+}
+
+#[derive(Serialize)]
+struct JoinCase {
+    inputs: Vec<String>,
+    output: String,
+}
+
+#[derive(Serialize)]
+struct BaseCase {
+    input: String,
+    ext: Option<String>,
+    output: Option<String>,
+}
+
+#[derive(Serialize)]
+struct ImageCase {
+    name: String,
+    data_hex: String,
+    ok: bool,
+    width: u32,
+    height: u32,
+    rgba_hex: String,
+    err: String,
+}
+
+// Verbatim logic from tauri 2.12.7 src/path/plugin.rs.
+fn normalize_path(path: &Path) -> PathBuf {
+    let mut components = path.components().peekable();
+    let mut ret = if let Some(c @ Component::Prefix(..)) = components.peek().copied() {
+        components.next();
+        PathBuf::from(c.as_os_str())
+    } else {
+        PathBuf::new()
+    };
+    for component in components {
+        match component {
+            Component::Prefix(..) => unreachable!(),
+            Component::RootDir => ret.push(component.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                ret.pop();
+            }
+            Component::Normal(c) => ret.push(c),
+        }
+    }
+    ret
+}
+
+fn normalize_path_no_absolute(path: &Path) -> PathBuf {
+    let mut components = path.components().peekable();
+    let mut ret = if let Some(c @ Component::Prefix(..)) = components.peek().copied() {
+        components.next();
+        PathBuf::from(c.as_os_str())
+    } else {
+        PathBuf::new()
+    };
+    for component in components {
+        match component {
+            Component::Prefix(..) => unreachable!(),
+            Component::RootDir => ret.push(component.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                ret.pop();
+            }
+            Component::Normal(c) => {
+                let mut p = ret.to_string_lossy().to_string();
+                if !p.is_empty() && !p.ends_with('/') && !p.ends_with('\\') {
+                    p.push(MAIN_SEPARATOR);
+                }
+                if let Some(c) = c.to_str() {
+                    p.push_str(c);
+                }
+                ret = PathBuf::from(p);
+            }
+        }
+    }
+    ret
+}
+
+fn plugin_normalize(path: &str) -> String {
+    let mut p = dunce::simplified(&normalize_path_no_absolute(Path::new(path)))
+        .to_string_lossy()
+        .to_string();
+    if p.is_empty() && path == ".." {
+        "..".into()
+    } else if p.is_empty() && (path.is_empty() || path == ".") {
+        ".".into()
+    } else {
+        if (path.ends_with('/') || path.ends_with('\\')) && (!p.ends_with('/') || !p.ends_with('\\'))
+        {
+            p.push(MAIN_SEPARATOR);
+        }
+        p
+    }
+}
+
+fn plugin_join(paths: &[&str]) -> String {
+    let path = PathBuf::from(
+        paths
+            .iter()
+            .map(|s| {
+                let mut p = (*s).to_string();
+                if !p.is_empty() && !p.ends_with('/') && !p.ends_with('\\') {
+                    p.push(MAIN_SEPARATOR);
+                }
+                p
+            })
+            .collect::<String>(),
+    );
+    let p = dunce::simplified(&normalize_path_no_absolute(&path))
+        .to_string_lossy()
+        .to_string();
+    if p.is_empty() { ".".into() } else { p }
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        s.push_str(&format!("{b:02x}"));
+    }
+    s
+}
+
+fn make_png(
+    w: u32,
+    h: u32,
+    ct: png::ColorType,
+    bd: png::BitDepth,
+    interlace: bool,
+    palette: Option<&[u8]>,
+    trns: Option<&[u8]>,
+    pixels: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(ct);
+        enc.set_depth(bd);
+        if interlace {
+            enc.set_adaptive_filter(png::AdaptiveFilterType::NonAdaptive);
+            enc.set_source_gamma(png::ScaledFloat::new(1.0 / 2.2));
+        }
+        if let Some(p) = palette {
+            enc.set_palette(p);
+        }
+        if let Some(t) = trns {
+            enc.set_trns(t);
+        }
+        // png 0.17 Encoder does not expose set_interlaced directly in some builds;
+        // set raw interlace byte in IHDR via helper below when interlace == true.
+        let mut writer = enc.write_header().unwrap();
+        writer.write_image_data(pixels).unwrap();
+    }
+    let _ = interlace;
+    out
+}
+
+fn build_interlaced_rgba8_2x2() -> Vec<u8> {
+    // Valid Adam7 interlaced 2x2 RGBA8 PNG (constructed explicitly so IHDR byte 12 = 1).
+    fn chunk(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(12 + data.len());
+        buf.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        buf.extend_from_slice(tag);
+        buf.extend_from_slice(data);
+        let crc = crc32(&buf[4..]);
+        buf.extend_from_slice(&crc.to_be_bytes());
+        buf
+    }
+    fn crc32(data: &[u8]) -> u32 {
+        let mut c: u32 = 0xffff_ffff;
+        for &b in data {
+            c ^= b as u32;
+            for _ in 0..8 {
+                c = if c & 1 != 0 {
+                    0xedb8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
+            }
+        }
+        !c
+    }
+    fn zlib_store(raw: &[u8]) -> Vec<u8> {
+        let mut z = vec![0x78, 0x01, 0x01];
+        let len = raw.len() as u16;
+        z.extend_from_slice(&len.to_le_bytes());
+        z.extend_from_slice(&(!len).to_le_bytes());
+        z.extend_from_slice(raw);
+        let mut a: u32 = 1;
+        let mut b: u32 = 0;
+        for &x in raw {
+            a = (a + x as u32) % 65521;
+            b = (b + a) % 65521;
+        }
+        z.extend_from_slice(&((b << 16) | a).to_be_bytes());
+        z
+    }
+    // 2x2 Adam7 passes:
+    //   Pass 1: (0,0)
+    //   Pass 4: (1,0)
+    //   Pass 6: (0,1), (1,1) -> 1 row of 2 pixels
+    // Wait: Adam7 exact pass layout for 2x2:
+    //   Pass 1 (start 0,0 step 8,8): (0,0) -> 1 row x 1 px
+    //   Pass 2 (start 4,0 step 8,8): empty
+    //   Pass 3 (start 0,4 step 4,8): empty
+    //   Pass 4 (start 2,0 step 4,4): empty
+    //   Pass 5 (start 0,2 step 2,4): empty
+    //   Pass 6 (start 1,0 step 2,2): (1,0) -> 1 row x 1 px
+    //   Pass 7 (start 0,1 step 1,2): (0,1), (1,1) -> 1 row x 2 px
+    let mut raw = Vec::new();
+    raw.push(0); // pass 1 filter
+    raw.extend_from_slice(&[255, 0, 0, 255]); // (0,0) red
+    raw.push(0); // pass 6 filter
+    raw.extend_from_slice(&[0, 255, 0, 200]); // (1,0) green translucent
+    raw.push(0); // pass 7 filter
+    raw.extend_from_slice(&[0, 0, 255, 128, 255, 255, 0, 0]); // (0,1) blue, (1,1) transparent yellow
+
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&2u32.to_be_bytes());
+    ihdr.extend_from_slice(&2u32.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 1]); // RGBA8, interlace=Adam7
+    png.extend_from_slice(&chunk(b"IHDR", &ihdr));
+    png.extend_from_slice(&chunk(b"IDAT", &zlib_store(&raw)));
+    png.extend_from_slice(&chunk(b"IEND", &[]));
+    png
+}
+
+fn build_ico(entries: Vec<(u8, u8, u16, Vec<u8>)>) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    let mut offset = 6 + entries.len() * 16;
+    let mut payloads = Vec::new();
+    for (w, h, bpp, data) in entries {
+        out.push(w);
+        out.push(h);
+        out.push(0);
+        out.push(0);
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&bpp.to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(offset as u32).to_le_bytes());
+        offset += data.len();
+        payloads.push(data);
+    }
+    for p in payloads {
+        out.extend_from_slice(&p);
+    }
+    out
+}
+
+fn build_dib_32(w: i32, h: i32, bgra_rows_bottom_up: &[u8], and_mask: &[u8]) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(&40u32.to_le_bytes());
+    b.extend_from_slice(&w.to_le_bytes());
+    b.extend_from_slice(&(h * 2).to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes()); // planes
+    b.extend_from_slice(&32u16.to_le_bytes()); // bpp
+    b.extend_from_slice(&0u32.to_le_bytes()); // BI_RGB
+    b.extend_from_slice(&((bgra_rows_bottom_up.len() + and_mask.len()) as u32).to_le_bytes());
+    b.extend_from_slice(&[0u8; 16]);
+    b.extend_from_slice(bgra_rows_bottom_up);
+    b.extend_from_slice(and_mask);
+    b
+}
+
+fn build_dib_24_2x2() -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(&40u32.to_le_bytes());
+    b.extend_from_slice(&2i32.to_le_bytes());
+    b.extend_from_slice(&4i32.to_le_bytes()); // 2 * height
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&24u16.to_le_bytes());
+    b.extend_from_slice(&0u32.to_le_bytes());
+    // 2px * 3 = 6 bytes padded to 8 per row; 2 rows = 16 bytes; AND mask 4 bytes/row * 2 = 8 bytes.
+    b.extend_from_slice(&24u32.to_le_bytes());
+    b.extend_from_slice(&[0u8; 16]);
+    // Bottom row (y=1): (0,1)=blue, (1,1)=white
+    b.extend_from_slice(&[255, 0, 0, 255, 255, 255, 0, 0]);
+    // Top row (y=0): (0,0)=red, (1,0)=green
+    b.extend_from_slice(&[0, 0, 255, 0, 255, 0, 0, 0]);
+    // AND mask (bottom row: pixel (1,1) masked=transparent -> 0b0100_0000 = 0x40; top row: opaque 0x00)
+    b.extend_from_slice(&[0x40, 0, 0, 0, 0x00, 0, 0, 0]);
+    b
+}
+
+fn build_dib_8_2x2() -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(&40u32.to_le_bytes());
+    b.extend_from_slice(&2i32.to_le_bytes());
+    b.extend_from_slice(&4i32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&8u16.to_le_bytes());
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&0u32.to_le_bytes()); // xppm
+    b.extend_from_slice(&0u32.to_le_bytes()); // yppm
+    b.extend_from_slice(&2u32.to_le_bytes()); // clrUsed = 2
+    b.extend_from_slice(&0u32.to_le_bytes()); // clrImportant
+    // Palette BGRA: idx 0 = red, idx 1 = green
+    b.extend_from_slice(&[0, 0, 255, 0, 0, 255, 0, 0]);
+    // Bottom row: [1, 0] padded to 4
+    b.extend_from_slice(&[1, 0, 0, 0]);
+    // Top row: [0, 1] padded to 4
+    b.extend_from_slice(&[0, 1, 0, 0]);
+    // AND mask: bottom row (0,1) opaque, (1,1) transparent (0x40); top row opaque
+    b.extend_from_slice(&[0x40, 0, 0, 0, 0x00, 0, 0, 0]);
+    b
+}
+
+fn record_image(name: &str, data: Vec<u8>) -> ImageCase {
+    match load_from_memory(&data) {
+        Ok(img) => {
+            let (w, h) = (img.width(), img.height());
+            let rgba = img.into_rgba8().into_raw();
+            ImageCase {
+                name: name.into(),
+                data_hex: hex_encode(&data),
+                ok: true,
+                width: w,
+                height: h,
+                rgba_hex: hex_encode(&rgba),
+                err: String::new(),
+            }
+        }
+        Err(e) => ImageCase {
+            name: name.into(),
+            data_hex: hex_encode(&data),
+            ok: false,
+            width: 0,
+            height: 0,
+            rgba_hex: String::new(),
+            err: e.to_string(),
+        },
+    }
+}
+
+fn main() {
+    let norm_inputs = vec![
+        "", ".", "..", "/", "//", "a/b/c", "a/b/", "a/b/../c", "a/./b", "/foo/bar/../baz/",
+        "foo/bar/../../..", "a/b/c/",
+    ];
+    let path_normalize = norm_inputs
+        .into_iter()
+        .map(|s| KV {
+            input: s.into(),
+            output: plugin_normalize(s),
+        })
+        .collect();
+
+    let join_inputs = vec![
+        vec![""],
+        vec!["", ""],
+        vec!["a"],
+        vec!["", "a"],
+        vec!["a", "b"],
+        vec!["a", "", "b"],
+        vec!["a", "/b", "c"],
+        vec!["a", "b/c", "d"],
+        vec!["a/", "b"],
+        vec!["a", "..", "b"],
+        vec!["/a/b", "../c"],
+    ];
+    let path_join = join_inputs
+        .into_iter()
+        .map(|v| JoinCase {
+            inputs: v.iter().map(|s| s.to_string()).collect(),
+            output: plugin_join(&v),
+        })
+        .collect();
+
+    let dir_inputs = vec!["", ".", "..", "/", "a", "a/", "a/b", "a/b/", "/a/b", "/a"];
+    let path_dirname = dir_inputs
+        .iter()
+        .map(|s| OptKV {
+            input: (*s).into(),
+            output: Path::new(s)
+                .parent()
+                .map(|p| dunce::simplified(p).to_string_lossy().into_owned()),
+        })
+        .collect();
+
+    let ext_inputs = vec![
+        "file.txt",
+        "file.tar.gz",
+        ".hidden",
+        ".hidden.png",
+        "foo.",
+        "noext",
+        "dir/file.png/",
+        "dir/file.png/.",
+        "..",
+        "/",
+    ];
+    let path_extname = ext_inputs
+        .iter()
+        .map(|s| OptKV {
+            input: (*s).into(),
+            output: Path::new(s)
+                .file_name()
+                .and_then(|fn_| Path::new(fn_).extension())
+                .and_then(|e| e.to_str())
+                .map(String::from),
+        })
+        .collect();
+
+    let base_cases = vec![
+        ("/path/to/some-json-file.json", Some(".json")),
+        ("/path/to/some-json-file.json", Some("json")),
+        ("/path/to/some-json-file.html.json", Some(".json")),
+        ("/path/to/some-json-file.json.json", Some(".json")),
+        ("/path/to/some-json-file.json.html", Some(".json")),
+        ("/path/to/dir/", None),
+        ("/", None),
+        ("..", None),
+    ];
+    let path_basename = base_cases
+        .into_iter()
+        .map(|(p, ext)| BaseCase {
+            input: p.into(),
+            ext: ext.map(String::from),
+            output: Path::new(p).file_name().map(|fn_| {
+                let s = fn_.to_string_lossy().into_owned();
+                if let Some(e) = ext {
+                    s.strip_suffix(e).unwrap_or(&s).to_string()
+                } else {
+                    s
+                }
+            }),
+        })
+        .collect();
+
+    let abs_inputs = vec!["", "/", "/a/b", "a/b", "./a", "C:\\foo"];
+    let path_is_absolute = abs_inputs
+        .into_iter()
+        .map(|s| BoolKV {
+            input: s.into(),
+            output: Path::new(s).is_absolute(),
+        })
+        .collect();
+
+    let resolve_samples = vec![
+        vec!["/foo/bar", "/tmp/file", "baz"],
+        vec!["/a/b/c", "../d", "./e"],
+    ];
+    let path_resolve_sample = resolve_samples
+        .into_iter()
+        .map(|v| {
+            let mut p = PathBuf::from("/fake-cwd");
+            for s in &v {
+                p.push(s);
+            }
+            JoinCase {
+                inputs: v.iter().map(|s| s.to_string()).collect(),
+                output: dunce::simplified(&normalize_path(&p))
+                    .to_string_lossy()
+                    .into_owned(),
+            }
+        })
+        .collect();
+
+    let dirs_values = vec![
+        OptKV { input: "home".into(), output: dirs::home_dir().map(|p| p.to_string_lossy().into_owned()) },
+        OptKV { input: "cache".into(), output: dirs::cache_dir().map(|p| p.to_string_lossy().into_owned()) },
+        OptKV { input: "config".into(), output: dirs::config_dir().map(|p| p.to_string_lossy().into_owned()) },
+        OptKV { input: "data".into(), output: dirs::data_dir().map(|p| p.to_string_lossy().into_owned()) },
+        OptKV { input: "data_local".into(), output: dirs::data_local_dir().map(|p| p.to_string_lossy().into_owned()) },
+        OptKV { input: "executable".into(), output: dirs::executable_dir().map(|p| p.to_string_lossy().into_owned()) },
+        OptKV { input: "font".into(), output: dirs::font_dir().map(|p| p.to_string_lossy().into_owned()) },
+        OptKV { input: "runtime".into(), output: dirs::runtime_dir().map(|p| p.to_string_lossy().into_owned()) },
+        OptKV { input: "template".into(), output: dirs::template_dir().map(|p| p.to_string_lossy().into_owned()) },
+    ];
+
+    let rgba8 = make_png(
+        2, 2, png::ColorType::Rgba, png::BitDepth::Eight, false, None, None,
+        &[255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 64, 10, 20, 30, 0],
+    );
+    let rgb8 = make_png(
+        2, 1, png::ColorType::Rgb, png::BitDepth::Eight, false, None, None,
+        &[12, 34, 56, 200, 100, 50],
+    );
+    let gray8 = make_png(
+        2, 1, png::ColorType::Grayscale, png::BitDepth::Eight, false, None, None,
+        &[0, 180],
+    );
+    let gray_alpha8 = make_png(
+        2, 1, png::ColorType::GrayscaleAlpha, png::BitDepth::Eight, false, None, None,
+        &[100, 128, 250, 255],
+    );
+    let pal_opaque = make_png(
+        2, 2, png::ColorType::Indexed, png::BitDepth::Eight, false,
+        Some(&[255, 0, 0, 0, 255, 0, 0, 0, 255]), None,
+        &[0, 1, 2, 0],
+    );
+    let pal_trns = make_png(
+        2, 2, png::ColorType::Indexed, png::BitDepth::Eight, false,
+        Some(&[255, 0, 0, 0, 255, 0, 0, 0, 255]),
+        Some(&[255, 128, 0]),
+        &[0, 1, 2, 1],
+    );
+    // 16-bit PNGs with non-0x0101 values to expose rounding vs truncation!
+    let rgba16_px: Vec<u8> = [
+        0x1280u16, 0x7f80, 0x80ff, 0xfe80,
+        0x0080, 0x01ff, 0xab55, 0x40c0,
+    ].iter().flat_map(|v| v.to_be_bytes()).collect();
+    let rgba16 = make_png(
+        2, 1, png::ColorType::Rgba, png::BitDepth::Sixteen, false, None, None, &rgba16_px,
+    );
+    let gray16_px: Vec<u8> = [0x0080u16, 0x80c0]
+        .iter().flat_map(|v| v.to_be_bytes()).collect();
+    let gray16 = make_png(
+        2, 1, png::ColorType::Grayscale, png::BitDepth::Sixteen, false, None, None, &gray16_px,
+    );
+    let interlaced = build_interlaced_rgba8_2x2();
+    let ico_png = build_ico(vec![(2, 2, 32, rgba8.clone())]);
+    // 32bpp BGRA with nonzero alpha
+    let ico_32_alpha = build_ico(vec![(
+        2, 2, 32,
+        build_dib_32(2, 2, &[255, 0, 0, 128, 0, 255, 0, 255, 0, 0, 255, 200, 10, 20, 30, 0], &[0, 0, 0, 0, 0, 0, 0, 0]),
+    )]);
+    // 32bpp BGRA with ALL alpha == 0 + AND mask
+    let ico_32_mask = build_ico(vec![(
+        2, 2, 32,
+        build_dib_32(2, 2, &[255, 0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 10, 20, 30, 0], &[0x40, 0, 0, 0, 0x00, 0, 0, 0]),
+    )]);
+    let ico_24 = build_ico(vec![(2, 2, 24, build_dib_24_2x2())]);
+    let ico_8 = build_ico(vec![(2, 2, 8, build_dib_8_2x2())]);
+    let ico_multi = build_ico(vec![
+        (1, 1, 32, make_png(1, 1, png::ColorType::Rgba, png::BitDepth::Eight, false, None, None, &[1, 2, 3, 255])),
+        (2, 2, 32, rgba8.clone()),
+    ]);
+    let jpeg_header = vec![0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0x00, 0x01];
+    let gif_header = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;".to_vec();
+
+    let images = vec![
+        record_image("png_rgba8", rgba8),
+        record_image("png_rgb8", rgb8),
+        record_image("png_gray8", gray8),
+        record_image("png_gray_alpha8", gray_alpha8),
+        record_image("png_palette_opaque", pal_opaque),
+        record_image("png_palette_trns", pal_trns),
+        record_image("png_rgba16", rgba16),
+        record_image("png_gray16", gray16),
+        record_image("png_interlaced_rgba8", interlaced),
+        record_image("ico_png_2x2", ico_png),
+        record_image("ico_dib32_alpha", ico_32_alpha),
+        record_image("ico_dib32_zero_alpha_mask", ico_32_mask),
+        record_image("ico_dib24_mask", ico_24),
+        record_image("ico_dib8_palette_mask", ico_8),
+        record_image("ico_multi_select_largest", ico_multi),
+        record_image("reject_jpeg", jpeg_header),
+        record_image("reject_gif", gif_header),
+    ];
+
+    let rec = Recordings {
+        path_normalize,
+        path_join,
+        path_dirname,
+        path_extname,
+        path_basename,
+        path_is_absolute,
+        path_resolve_sample,
+        dirs_os: std::env::consts::OS.into(),
+        dirs_values,
+        images,
+    };
+
+    let out_path = Path::new("../recordings.json");
+    let mut f = std::fs::File::create(out_path).unwrap();
+    f.write_all(serde_json::to_string_pretty(&rec).unwrap().as_bytes())
+        .unwrap();
+    f.write_all(b"\n").unwrap();
+    println!("wrote {}", out_path.display());
+}

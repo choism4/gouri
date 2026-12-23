@@ -1,0 +1,497 @@
+{
+  "path_normalize": [
+    {
+      "input": "",
+      "output": "."
+    },
+    {
+      "input": ".",
+      "output": "."
+    },
+    {
+      "input": "..",
+      "output": ".."
+    },
+    {
+      "input": "/",
+      "output": "//"
+    },
+    {
+      "input": "//",
+      "output": "//"
+    },
+    {
+      "input": "a/b/c",
+      "output": "a/b/c"
+    },
+    {
+      "input": "a/b/",
+      "output": "a/b/"
+    },
+    {
+      "input": "a/b/../c",
+      "output": "a/c"
+    },
+    {
+      "input": "a/./b",
+      "output": "a/b"
+    },
+    {
+      "input": "/foo/bar/../baz/",
+      "output": "/foo/baz/"
+    },
+    {
+      "input": "foo/bar/../../..",
+      "output": ""
+    },
+    {
+      "input": "a/b/c/",
+      "output": "a/b/c/"
+    }
+  ],
+  "path_join": [
+    {
+      "inputs": [
+        ""
+      ],
+      "output": "."
+    },
+    {
+      "inputs": [
+        "",
+        ""
+      ],
+      "output": "."
+    },
+    {
+      "inputs": [
+        "a"
+      ],
+      "output": "a"
+    },
+    {
+      "inputs": [
+        "",
+        "a"
+      ],
+      "output": "a"
+    },
+    {
+      "inputs": [
+        "a",
+        "b"
+      ],
+      "output": "a/b"
+    },
+    {
+      "inputs": [
+        "a",
+        "",
+        "b"
+      ],
+      "output": "a/b"
+    },
+    {
+      "inputs": [
+        "a",
+        "/b",
+        "c"
+      ],
+      "output": "a/b/c"
+    },
+    {
+      "inputs": [
+        "a",
+        "b/c",
+        "d"
+      ],
+      "output": "a/b/c/d"
+    },
+    {
+      "inputs": [
+        "a/",
+        "b"
+      ],
+      "output": "a/b"
+    },
+    {
+      "inputs": [
+        "a",
+        "..",
+        "b"
+      ],
+      "output": "b"
+    },
+    {
+      "inputs": [
+        "/a/b",
+        "../c"
+      ],
+      "output": "/a/c"
+    }
+  ],
+  "path_dirname": [
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": ".",
+      "output": ""
+    },
+    {
+      "input": "..",
+      "output": ""
+    },
+    {
+      "input": "/",
+      "output": null
+    },
+    {
+      "input": "a",
+      "output": ""
+    },
+    {
+      "input": "a/",
+      "output": ""
+    },
+    {
+      "input": "a/b",
+      "output": "a"
+    },
+    {
+      "input": "a/b/",
+      "output": "a"
+    },
+    {
+      "input": "/a/b",
+      "output": "/a"
+    },
+    {
+      "input": "/a",
+      "output": "/"
+    }
+  ],
+  "path_extname": [
+    {
+      "input": "file.txt",
+      "output": "txt"
+    },
+    {
+      "input": "file.tar.gz",
+      "output": "gz"
+    },
+    {
+      "input": ".hidden",
+      "output": null
+    },
+    {
+      "input": ".hidden.png",
+      "output": "png"
+    },
+    {
+      "input": "foo.",
+      "output": ""
+    },
+    {
+      "input": "noext",
+      "output": null
+    },
+    {
+      "input": "dir/file.png/",
+      "output": "png"
+    },
+    {
+      "input": "dir/file.png/.",
+      "output": "png"
+    },
+    {
+      "input": "..",
+      "output": null
+    },
+    {
+      "input": "/",
+      "output": null
+    }
+  ],
+  "path_basename": [
+    {
+      "input": "/path/to/some-json-file.json",
+      "ext": ".json",
+      "output": "some-json-file"
+    },
+    {
+      "input": "/path/to/some-json-file.json",
+      "ext": "json",
+      "output": "some-json-file."
+    },
+    {
+      "input": "/path/to/some-json-file.html.json",
+      "ext": ".json",
+      "output": "some-json-file.html"
+    },
+    {
+      "input": "/path/to/some-json-file.json.json",
+      "ext": ".json",
+      "output": "some-json-file.json"
+    },
+    {
+      "input": "/path/to/some-json-file.json.html",
+      "ext": ".json",
+      "output": "some-json-file.json.html"
+    },
+    {
+      "input": "/path/to/dir/",
+      "ext": null,
+      "output": "dir"
+    },
+    {
+      "input": "/",
+      "ext": null,
+      "output": null
+    },
+    {
+      "input": "..",
+      "ext": null,
+      "output": null
+    }
+  ],
+  "path_is_absolute": [
+    {
+      "input": "",
+      "output": false
+    },
+    {
+      "input": "/",
+      "output": true
+    },
+    {
+      "input": "/a/b",
+      "output": true
+    },
+    {
+      "input": "a/b",
+      "output": false
+    },
+    {
+      "input": "./a",
+      "output": false
+    },
+    {
+      "input": "C:\\foo",
+      "output": false
+    }
+  ],
+  "path_resolve_sample": [
+    {
+      "inputs": [
+        "/foo/bar",
+        "/tmp/file",
+        "baz"
+      ],
+      "output": "/tmp/file/baz"
+    },
+    {
+      "inputs": [
+        "/a/b/c",
+        "../d",
+        "./e"
+      ],
+      "output": "/a/b/d/e"
+    }
+  ],
+  "dirs_os": "macos",
+  "dirs_values": [
+    {
+      "input": "home",
+      "output": "/Users/example"
+    },
+    {
+      "input": "cache",
+      "output": "/Users/example/Library/Caches"
+    },
+    {
+      "input": "config",
+      "output": "/Users/example/Library/Application Support"
+    },
+    {
+      "input": "data",
+      "output": "/Users/example/Library/Application Support"
+    },
+    {
+      "input": "data_local",
+      "output": "/Users/example/Library/Application Support"
+    },
+    {
+      "input": "executable",
+      "output": null
+    },
+    {
+      "input": "font",
+      "output": "/Users/example/Library/Fonts"
+    },
+    {
+      "input": "runtime",
+      "output": null
+    },
+    {
+      "input": "template",
+      "output": null
+    }
+  ],
+  "images": [
+    {
+      "name": "png_rgba8",
+      "data_hex": "89504e470d0a1a0a0000000d494844520000000200000002080600000072b60d240000001d494441547801011200edff00ff0000ff00ff0080000000ff400a141e0037c104f9f1fa06e60000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 2,
+      "rgba_hex": "ff0000ff00ff00800000ff400a141e00",
+      "err": ""
+    },
+    {
+      "name": "png_rgb8",
+      "data_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd00000012494441547801010700f8ff000c2238c86432052b01c5716d67420000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 1,
+      "rgba_hex": "0c2238ffc86432ff",
+      "err": ""
+    },
+    {
+      "name": "png_gray8",
+      "data_hex": "89504e470d0a1a0a0000000d4948445200000002000000010800000000d14920560000000e494441547801010300fcff0000b400b700b5411b6a730000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 1,
+      "rgba_hex": "000000ffb4b4b4ff",
+      "err": ""
+    },
+    {
+      "name": "png_gray_alpha8",
+      "data_hex": "89504e470d0a1a0a0000000d49484452000000020000000108040000005e2bb70100000010494441547801010500faff006480faff060802decf4b4d300000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 1,
+      "rgba_hex": "64646480fafafaff",
+      "err": ""
+    },
+    {
+      "name": "png_palette_opaque",
+      "data_hex": "89504e470d0a1a0a0000000d49484452000000020000000208030000004568fd1600000009504c5445ff000000ff000000ff2d4acd8a00000011494441547801010600f9ff000001000200000e000453cf51580000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 2,
+      "rgba_hex": "ff0000ff00ff00ff0000ffffff0000ff",
+      "err": ""
+    },
+    {
+      "name": "png_palette_trns",
+      "data_hex": "89504e470d0a1a0a0000000d49484452000000020000000208030000004568fd1600000009504c5445ff000000ff000000ff2d4acd8a0000000374524e53ff80007f6d687800000011494441547801010600f9ff000001000201000f0005186a22490000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 2,
+      "rgba_hex": "ff0000ff00ff00800000ff0000ff0080",
+      "err": ""
+    },
+    {
+      "name": "png_rgba16",
+      "data_hex": "89504e470d0a1a0a0000000d4948445200000002000000011006000000a4b2a3c90000001c494441547801011100eeff0012807f8080fffe80008001ffab5540c042f0080f73a1cc140000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 1,
+      "rgba_hex": "127f80fe0002ab40",
+      "err": ""
+    },
+    {
+      "name": "png_gray16",
+      "data_hex": "89504e470d0a1a0a0000000d494844520000000200000001100000000081d9fc1500000010494441547801010500faff00008080c0034501c1fb9b52160000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 1,
+      "rgba_hex": "000000ff808080ff",
+      "err": ""
+    },
+    {
+      "name": "png_interlaced_rgba8",
+      "data_hex": "89504e470d0a1a0a0000000d494844520000000200000002080600000105b13db20000001e494441547801011300ecff00ff0000ff0000ff00c8000000ff80ffff0000442907438b6b56e00000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 2,
+      "rgba_hex": "ff0000ff00ff00c80000ff80ffff0000",
+      "err": ""
+    },
+    {
+      "name": "ico_png_2x2",
+      "data_hex": "0000010001000202000001002000560000001600000089504e470d0a1a0a0000000d494844520000000200000002080600000072b60d240000001d494441547801011200edff00ff0000ff00ff0080000000ff400a141e0037c104f9f1fa06e60000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 2,
+      "rgba_hex": "ff0000ff00ff00800000ff400a141e00",
+      "err": ""
+    },
+    {
+      "name": "ico_dib32_alpha",
+      "data_hex": "0000010001000202000001002000400000001600000028000000020000000400000001002000000000001800000000000000000000000000000000000000ff00008000ff00ff0000ffc80a141e000000000000000000",
+      "ok": true,
+      "width": 2,
+      "height": 2,
+      "rgba_hex": "ff0000c81e140a000000ff8000ff00ff",
+      "err": ""
+    },
+    {
+      "name": "ico_dib32_zero_alpha_mask",
+      "data_hex": "0000010001000202000001002000400000001600000028000000020000000400000001002000000000001800000000000000000000000000000000000000ff00000000ff00000000ff000a141e004000000000000000",
+      "ok": true,
+      "width": 2,
+      "height": 2,
+      "rgba_hex": "ff0000001e140a000000ff0000ff0000",
+      "err": ""
+    },
+    {
+      "name": "ico_dib24_mask",
+      "data_hex": "0000010001000202000001001800400000001600000028000000020000000400000001001800000000001800000000000000000000000000000000000000ff0000ffffff00000000ff00ff0000004000000000000000",
+      "ok": true,
+      "width": 2,
+      "height": 2,
+      "rgba_hex": "ff0000ff00ff00ff0000ffffffffff00",
+      "err": ""
+    },
+    {
+      "name": "ico_dib8_palette_mask",
+      "data_hex": "00000100010002020000010008004000000016000000280000000200000004000000010008000000000010000000000000000000000002000000000000000000ff0000ff000001000000000100004000000000000000",
+      "ok": true,
+      "width": 2,
+      "height": 2,
+      "rgba_hex": "ff0000ff00ff00ff00ff00ffff000000",
+      "err": ""
+    },
+    {
+      "name": "ico_multi_select_largest",
+      "data_hex": "000001000200010100000100200049000000260000000202000001002000560000006f00000089504e470d0a1a0a0000000d49484452000000010000000108060000001f15c48900000010494441547801010500faff00010203ff01140106519a3b6d0000000049454e44ae42608289504e470d0a1a0a0000000d494844520000000200000002080600000072b60d240000001d494441547801011200edff00ff0000ff00ff0080000000ff400a141e0037c104f9f1fa06e60000000049454e44ae426082",
+      "ok": true,
+      "width": 2,
+      "height": 2,
+      "rgba_hex": "ff0000ff00ff00800000ff400a141e00",
+      "err": ""
+    },
+    {
+      "name": "reject_jpeg",
+      "data_hex": "ffd8ffe000104a4649460001",
+      "ok": false,
+      "width": 0,
+      "height": 0,
+      "rgba_hex": "",
+      "err": "The image format Jpeg is not supported"
+    },
+    {
+      "name": "reject_gif",
+      "data_hex": "47494638396101000100800000000000ffffff2c00000000010001000002024401003b",
+      "ok": false,
+      "width": 0,
+      "height": 0,
+      "rgba_hex": "",
+      "err": "The image format Gif is not supported"
+    }
+  ]
+}

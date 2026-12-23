@@ -1,0 +1,18 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	macos,windows,linux,ios,android	trait-fn	trait Resource::name	988c90629321	translated	unit		internal/port/tauri/resources/mod.go#Resource	interface method; not yet wired into runtime or independently checked
+38	macos,windows,linux,ios,android	trait-fn	trait Resource::close	045972f992c8	translated	unit		internal/port/tauri/resources/mod.go#Resource	interface method; not yet wired into runtime or independently checked
+43	macos,windows,linux,ios,android	fn	dyn Resource::is	12a16b757521	not-applicable	read			Go type assertion replaces Rust TypeId check inside Get/Take
+48	macos,windows,linux,ios,android	fn	dyn Resource::downcast_arc	0a67c7892c59	not-applicable	read			Go generic type assertion replaces Rust unsafe downcast_arc
+81	macos,windows,linux,ios,android	method	ResourceTable::new_random_rid	42bf5eda9e8a	translated	unit		internal/port/tauri/resources/mod.go#newRandomRID	uses crypto/rand; not yet wired into runtime or independently checked
+93	macos,windows,linux,ios,android	method	ResourceTable::add	e9976b02486e	translated	unit		internal/port/tauri/resources/mod.go#ResourceTable.Add	not yet wired into runtime or independently checked
+103	macos,windows,linux,ios,android	method	ResourceTable::add_arc	2a9a9023e1df	not-applicable	read			Go values are GC references; covered by ResourceTable.Add
+114	macos,windows,linux,ios,android	method	ResourceTable::add_arc_dyn	39b7a078c7f2	not-applicable	read			Go interfaces are GC references; covered by ResourceTable.Add
+126	macos,windows,linux,ios,android	method	ResourceTable::has	09a8b840fe8e	translated	unit		internal/port/tauri/resources/mod.go#ResourceTable.Has	not yet wired into runtime or independently checked
+133	macos,windows,linux,ios,android	method	ResourceTable::get	361b46d2d9dd	translated	unit		internal/port/tauri/resources/mod.go#Get	not yet wired into runtime or independently checked
+144	macos,windows,linux,ios,android	method	ResourceTable::get_any	8dffbea43df1	translated	unit		internal/port/tauri/resources/mod.go#ResourceTable.GetAny	not yet wired into runtime or independently checked
+155	macos,windows,linux,ios,android	method	ResourceTable::replace	e185e3e7754f	translated	unit		internal/port/tauri/resources/mod.go#ResourceTable.Replace	returns BadResourceIdError instead of panicking on missing rid; not yet wired
+172	macos,windows,linux,ios,android	method	ResourceTable::take	a8684924944a	translated	unit		internal/port/tauri/resources/mod.go#Take	not yet wired into runtime or independently checked
+186	macos,windows,linux,ios,android	method	ResourceTable::take_any	4345caf6ceb1	translated	unit		internal/port/tauri/resources/mod.go#ResourceTable.TakeAny	not yet wired into runtime or independently checked
+197	macos,windows,linux,ios,android	method	ResourceTable::names	63a09bee601c	translated	unit		internal/port/tauri/resources/mod.go#ResourceTable.Names	not yet wired into runtime or independently checked
+210	macos,windows,linux,ios,android	method	ResourceTable::close	1052431a3885	translated	unit		internal/port/tauri/resources/mod.go#ResourceTable.Close	calls Close outside lock; not yet wired or independently checked
+220	macos,windows,linux,ios,android	method	ResourceTable::clear	d5f730c89ea2	translated	unit		internal/port/tauri/resources/mod.go#ResourceTable.Clear	drops without calling Close; CloseAll also provided; not yet wired
