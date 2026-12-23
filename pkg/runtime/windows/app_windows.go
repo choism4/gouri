@@ -328,6 +328,11 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	}
 	a.windows = append(a.windows, win)
 	a.mu.Unlock()
+	if _, err := win.open(); err != nil {
+		// Closed from a hook or another goroutine before it was in the list.
+		a.removeWindow(win)
+		return nil, errClosedDuringCreation
+	}
 
 	targetURL := a.resolveInitialURL(opts)
 	if targetURL != "" {
@@ -554,20 +559,27 @@ func (a *App) ensureMainThreadInit() error {
 	}
 
 	hInst := getModuleHandle()
+	// The same window as tao's create_event_target_window: not message-only but
+	// top-level and WS_VISIBLE, which nobody sees because a layered window is not
+	// drawn before it is given its attributes. Windows then treats the program as one
+	// that still has a window on the desktop while its real windows are hidden, and
+	// lets it bring one to the front by showing it. WS_EX_TOOLWINDOW keeps it off the
+	// taskbar also after Explorer restarts.
 	dispatchHWND, _, lastErr := procCreateWindowExW.Call(
-		0,
+		WS_EX_NOACTIVATE|wsExTransparent|wsExLayered|WS_EX_TOOLWINDOW,
 		uintptr(unsafe.Pointer(utf16Ptr(gouriDispatchClassName))),
 		0,
-		0,
+		0, // WS_OVERLAPPED
 		0, 0, 0, 0,
-		HWND_MESSAGE,
+		0,
 		0,
 		hInst,
 		0,
 	)
 	if dispatchHWND == 0 {
-		return fmt.Errorf("windows: create dispatch message window: %v", lastErr)
+		return fmt.Errorf("windows: create dispatch window: %v", lastErr)
 	}
+	setWindowLongStyle(dispatchHWND, WS_VISIBLE|WS_POPUP)
 
 	hwndRegistryMu.Lock()
 	hwndDispatch[dispatchHWND] = a
@@ -1153,7 +1165,8 @@ func (a *App) RequestExit() bool {
 	return true
 }
 
-// HandleReopen invokes the OnReopen hook (or shows the primary window when no windows are visible).
+// HandleReopen invokes the OnReopen hook, or brings the primary window to the user
+// when no window is visible.
 func (a *App) HandleReopen(hasVisibleWindows bool) bool {
 	if cb := a.getOnReopen(); cb != nil {
 		return callBoolCallbackSafe(a.Logger(), "on_reopen_panic", true, func() bool {
@@ -1163,7 +1176,11 @@ func (a *App) HandleReopen(hasVisibleWindows bool) bool {
 	if !hasVisibleWindows {
 		wins := a.Windows()
 		if len(wins) > 0 {
+			// Show alone does not activate, and Focus alone skips hidden and
+			// minimized windows.
 			_ = wins[0].Show()
+			_ = wins[0].Unminimize()
+			_ = wins[0].Focus()
 		}
 	}
 	return true
@@ -1278,7 +1295,7 @@ func (a *App) SetWindowPosition(label string, x, y int) error {
 	return w.SetPosition(x, y)
 }
 
-// ShowWindow makes the window matching label visible.
+// ShowWindow makes the window matching label visible, see Window.Show.
 func (a *App) ShowWindow(label string) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1296,7 +1313,7 @@ func (a *App) HideWindow(label string) error {
 	return w.Hide()
 }
 
-// FocusWindow focuses and brings to front the window matching label.
+// FocusWindow brings the window matching label to the front, see Window.Focus.
 func (a *App) FocusWindow(label string) error {
 	w, ok := a.WindowByLabel(label)
 	if !ok {
@@ -1928,6 +1945,11 @@ func gouriDispatchProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 }
 
 const (
+	wsExTransparent = 0x00000020
+	wsExLayered     = 0x00080000
+)
+
+const (
 	wmWindowPosChanging = 0x0046
 	wmSysCommand        = 0x0112
 )
@@ -1941,6 +1963,9 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		if msg == uintptr(taowin.SetRetainStateOnSizeMsgID()) {
 			win.native.OnSetRetainStateOnSize(wParam)
 			return 0
+		}
+		if msg == taskbarCreatedMsg() && msg != 0 {
+			win.onTaskbarCreated(hwnd)
 		}
 		switch msg {
 		case WM_SIZE:

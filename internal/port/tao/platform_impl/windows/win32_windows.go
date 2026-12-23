@@ -20,6 +20,7 @@ var (
 	procGetActiveWindow          = user32DLL.NewProc("GetActiveWindow")
 	procGetClientRect            = user32DLL.NewProc("GetClientRect")
 	procGetClipCursor            = user32DLL.NewProc("GetClipCursor")
+	procGetForegroundWindow      = user32DLL.NewProc("GetForegroundWindow")
 	procGetMonitorInfoW          = user32DLL.NewProc("GetMonitorInfoW")
 	procGetSystemMenu            = user32DLL.NewProc("GetSystemMenu")
 	procGetSystemMetrics         = user32DLL.NewProc("GetSystemMetrics")
@@ -79,6 +80,11 @@ func (user32) GetActiveWindow() HWND {
 	return r
 }
 
+func (user32) GetForegroundWindow() HWND {
+	r, _, _ := procGetForegroundWindow.Call()
+	return r
+}
+
 func (user32) GetClientRect(hwnd HWND) (rect RECT, ok bool) {
 	r, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rect)))
 	return rect, r != 0
@@ -106,7 +112,9 @@ func (user32) GetSystemMetrics(index int32) int32 {
 }
 
 func (user32) GetWindowPlacement(hwnd HWND) (WINDOWPLACEMENT, bool) {
-	// Upstream passes a zeroed struct. The documentation asks for Length to be set.
+	// Upstream passes a zeroed struct although the documentation asks for Length.
+	// Windows accepts that and fills in Length, so the saved placement can be set
+	// again (port/reference/windows-window, scenario "placement"): no difference.
 	p := WINDOWPLACEMENT{Length: uint32(unsafe.Sizeof(WINDOWPLACEMENT{}))}
 	r, _, _ := procGetWindowPlacement.Call(hwnd, uintptr(unsafe.Pointer(&p)))
 	return p, r != 0

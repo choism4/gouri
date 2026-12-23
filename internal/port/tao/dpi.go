@@ -3,11 +3,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Translated from the dpi crate, version 0.1.2, src/lib.rs (re-exported by tao 0.37.3
-// as tao::dpi). The dpi crate is licensed Apache-2.0 AND MIT.
+// as tao::dpi). That file is Apache-2.0; the crate's MIT part is its src/libm.rs,
+// which is not translated.
 
 package tao
 
-import "math"
+import (
+	"fmt"
+	"math"
+)
 
 // PhysicalPosition is dpi::PhysicalPosition<i32>.
 type PhysicalPosition struct{ X, Y int32 }
@@ -21,16 +25,27 @@ type LogicalPosition struct{ X, Y float64 }
 // Position is the dpi::Position enum: exactly one of PhysicalPosition or
 // LogicalPosition.
 type Position interface {
-	// ToPhysical is Position::to_physical::<i32>.
-	ToPhysical(scaleFactor float64) PhysicalPosition
+	// ToPhysical is Position::to_physical::<i32>. The error is for an invalid scale
+	// factor, for which upstream panics.
+	ToPhysical(scaleFactor float64) (PhysicalPosition, error)
+}
+
+// ValidateScaleFactor reports whether scaleFactor is usable: a normal number greater
+// than zero.
+func ValidateScaleFactor(scaleFactor float64) bool {
+	const minNormal = 0x1p-1022
+	return scaleFactor >= minNormal && scaleFactor <= math.MaxFloat64
 }
 
 // ToPhysical returns p unchanged.
-func (p PhysicalPosition) ToPhysical(float64) PhysicalPosition { return p }
+func (p PhysicalPosition) ToPhysical(float64) (PhysicalPosition, error) { return p, nil }
 
 // ToPhysical scales p and rounds half away from zero, as Pixel::from_f64 does.
-func (p LogicalPosition) ToPhysical(scaleFactor float64) PhysicalPosition {
-	return PhysicalPosition{X: pixelI32(p.X * scaleFactor), Y: pixelI32(p.Y * scaleFactor)}
+func (p LogicalPosition) ToPhysical(scaleFactor float64) (PhysicalPosition, error) {
+	if !ValidateScaleFactor(scaleFactor) {
+		return PhysicalPosition{}, fmt.Errorf("invalid scale factor %v", scaleFactor)
+	}
+	return PhysicalPosition{X: pixelI32(p.X * scaleFactor), Y: pixelI32(p.Y * scaleFactor)}, nil
 }
 
 // pixelI32 is `round(f) as i32`. Rust float casts saturate and turn NaN into 0,

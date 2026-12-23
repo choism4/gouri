@@ -219,23 +219,26 @@ func (w *Window) AttachCompositionVisual(visual uintptr, zOrder core.NativeZOrde
 	}
 	var opErr error
 	w.app.dispatchMainSync(func() {
-		w.mu.Lock()
-		root := w.dcompRootVisual
-		wvVis := w.dcompWebVisual
-		dev := w.dcompDevice
-		closed := w.closed
-		w.mu.Unlock()
-		if closed {
-			opErr = ErrWindowClosed
+		if _, opErr = w.open(); opErr != nil {
 			return
 		}
-		if root == nil || dev == nil {
-			opErr = errors.New("windows: DirectComposition is not active on this window")
+		root := hold(w, &w.dcompRootVisual)
+		if root == nil {
+			opErr = errCompositionInactive
 			return
 		}
+		defer root.Release()
+		dev := hold(w, &w.dcompDevice)
+		if dev == nil {
+			opErr = errCompositionInactive
+			return
+		}
+		defer dev.Release()
+		wvVis := hold(w, &w.dcompWebVisual)
 		insertAbove := zOrder != core.NativeZOrderBelow
 		var ref uintptr
 		if wvVis != nil {
+			defer wvVis.Release()
 			ref = uintptr(unsafe.Pointer(wvVis))
 		}
 		if err := root.AddVisual(visual, insertAbove, ref); err != nil {
@@ -247,22 +250,21 @@ func (w *Window) AttachCompositionVisual(visual uintptr, zOrder core.NativeZOrde
 	return opErr
 }
 
+var errCompositionInactive = errors.New("windows: DirectComposition is not active on this window")
+
 // CommitComposition commits pending DirectComposition visual tree changes.
 func (w *Window) CommitComposition() error {
 	var opErr error
 	w.app.dispatchMainSync(func() {
-		w.mu.Lock()
-		dev := w.dcompDevice
-		closed := w.closed
-		w.mu.Unlock()
-		if closed {
-			opErr = ErrWindowClosed
+		if _, opErr = w.open(); opErr != nil {
 			return
 		}
+		dev := hold(w, &w.dcompDevice)
 		if dev == nil {
-			opErr = errors.New("windows: DirectComposition is not active on this window")
+			opErr = errCompositionInactive
 			return
 		}
+		defer dev.Release()
 		opErr = dev.Commit()
 	})
 	return opErr
@@ -275,21 +277,13 @@ func (w *Window) Reload() error {
 		w.mu.Unlock()
 		return ErrWindowClosed
 	}
-	wv := w.webView
 	w.mu.Unlock()
-	if wv == nil {
-		return nil
-	}
 	w.app.dispatchMainAsync(func() {
-		w.mu.Lock()
-		if w.closed || w.webView != wv {
-			w.mu.Unlock()
-			return
-		}
-		w.mu.Unlock()
-		if err := wv.Reload(); err != nil {
-			w.app.logger.Error("webview2_reload_failed", "window", w.id, "error", err.Error())
-		}
+		w.withWebView(func(wv *ICoreWebView2) {
+			if err := wv.Reload(); err != nil {
+				w.app.logger.Error("webview2_reload_failed", "window", w.id, "error", err.Error())
+			}
+		})
 	})
 	return nil
 }
@@ -310,7 +304,8 @@ func (w *Window) SetTitle(title string) {
 }
 
 // SetSize sets the inner (client) size in physical pixels (tao set_inner_size with a
-// PhysicalSize). Logical sizes are converted by the caller with ScaleFactor.
+// PhysicalSize). Logical sizes are converted by the caller with ScaleFactor. As in
+// Tauri on Windows the minimum size limits the user, not this call.
 func (w *Window) SetSize(width, height int) {
 	if width <= 0 || height <= 0 {
 		return
@@ -327,10 +322,6 @@ func (w *Window) SetSize(width, height int) {
 		if w.native.IsMaximized() {
 			w.native.SetMaximized(false)
 		}
-		// Not in tao, whose WM_WINDOWPOSCHANGING handler skips the clamping
-		// DefWindowProcW does: a size below the minimum becomes the minimum.
-		minW, minH := w.minInnerSizeAt(getWindowDPI(hwnd))
-		width, height := max(width, minW), max(height, minH)
 		style, exStyle := w.native.State().WindowFlags().ToWindowStyles()
 		decorated := w.native.IsDecorated()
 		// width/height are the physical client size (tao set_inner_size semantics).
@@ -368,12 +359,7 @@ func (w *Window) SetPosition(x, y int) error {
 			0, 0,
 			SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE,
 		)
-		w.mu.Lock()
-		ctrl := w.controller
-		w.mu.Unlock()
-		if ctrl != nil {
-			ctrl.NotifyParentWindowPositionChanged()
-		}
+		w.notifyControllerMoved()
 	})
 	return nil
 }
@@ -388,8 +374,10 @@ func (w *Window) open() (uintptr, error) {
 	return w.hwnd, nil
 }
 
-// Show makes the native Win32 window visible (tao set_visible). Windows activates
-// a window it shows, but unlike Focus this never takes the foreground by force.
+// Show makes the window visible (tao set_visible). Windows usually activates a
+// hidden window that is shown, but a window that is visible already, behind others
+// or minimized, stays where it is. To bring a window to the user whatever its state,
+// call Show, Unminimize and Focus.
 func (w *Window) Show() error {
 	hwnd, err := w.open()
 	if err != nil {
@@ -403,46 +391,28 @@ func (w *Window) Show() error {
 func (w *Window) showOnMain(hwnd uintptr) {
 	w.mu.Lock()
 	w.wantVis = true
-	ctrl := w.controller
-	skipTaskbar := w.skipTaskbar
 	w.mu.Unlock()
 
 	w.native.SetVisible(true)
-	if skipTaskbar {
-		// Showing a window adds its taskbar button.
-		if err := setTaskbarTab(hwnd, false); err != nil {
-			w.app.logger.Warn("window_skip_taskbar_failed", "window", w.id, "error", err.Error())
-		}
-	}
 	_, _, _ = procUpdateWindow.Call(hwnd)
-	if ctrl != nil {
-		_ = ctrl.PutIsVisible(true)
-		w.resizeWebViewToClient()
-	}
+	w.resizeWebViewToClient()
 }
 
-// Focus shows the Win32 window, brings it to front, and gives it keyboard focus.
+// Focus brings the window to the foreground (tao set_focus). As in Tauri it does
+// nothing for a hidden or minimized window; see Show.
 func (w *Window) Focus() error {
-	hwnd, err := w.open()
-	if err != nil {
+	if _, err := w.open(); err != nil {
 		return err
 	}
-	w.app.dispatchMainSync(func() {
-		w.showOnMain(hwnd)
-		if w.app.smokeTest {
-			return
-		}
-		// tao set_focus: only a window that is not already in front is forced,
-		// through force_window_active.
-		if fg, _, _ := procGetForegroundWindow.Call(); fg != hwnd {
-			forceWindowActive(hwnd)
-		}
-		_, _, _ = procSetFocus.Call(hwnd)
-	})
+	if w.app.smokeTest {
+		return nil
+	}
+	w.app.dispatchMainSync(w.native.SetFocus)
 	return nil
 }
 
-// Hide hides the Win32 window and pauses WebView2 visibility on the main thread.
+// Hide hides the window (tao set_visible). As in Tauri the web view is not told: the
+// page keeps running as if it were visible.
 func (w *Window) Hide() error {
 	w.mu.Lock()
 	if w.closed || w.hwnd == 0 {
@@ -453,12 +423,6 @@ func (w *Window) Hide() error {
 	w.mu.Unlock()
 
 	w.app.dispatchMainSync(func() {
-		w.mu.Lock()
-		ctrl := w.controller
-		w.mu.Unlock()
-		if ctrl != nil {
-			_ = ctrl.PutIsVisible(false)
-		}
 		w.native.SetVisible(false)
 	})
 	return nil
@@ -584,6 +548,9 @@ func (w *Window) SetFullscreen(fullscreen bool) error {
 			return
 		}
 		if err = w.native.SetFullscreen(mode); err != nil {
+			return
+		}
+		if _, err = w.open(); err != nil {
 			return
 		}
 		w.applyDwmChromeOnMain(hwnd)
@@ -863,13 +830,10 @@ func (w *Window) SetBackgroundColor(r, g, b, a float64) error {
 	hwnd := w.hwnd
 	w.hasCustomBG = true
 	w.bgColor = color
-	ctrl := w.controller
 	w.mu.Unlock()
 
 	w.app.dispatchMainSync(func() {
-		if ctrl != nil {
-			w.applyController2BackgroundColorOnMain(ctrl)
-		}
+		w.withController(w.applyController2BackgroundColorOnMain)
 		_, _, _ = procInvalidateRect.Call(hwnd, 0, 1)
 		_, _, _ = procUpdateWindow.Call(hwnd)
 	})
@@ -1076,23 +1040,13 @@ func (w *Window) handleFocusChanged(focused bool) {
 // moveFocusToWebView forwards keyboard focus from the parent HWND into WebView2.
 // MoveFocus fails while the window is minimized; that is expected and not logged.
 func (w *Window) moveFocusToWebView() {
-	w.mu.Lock()
-	ctrl := w.controller
-	closed := w.closed
-	w.mu.Unlock()
-	if closed || ctrl == nil {
-		return
-	}
-	_ = ctrl.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+	w.withController(func(ctrl *ICoreWebView2Controller) {
+		_ = ctrl.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+	})
 }
 
 func (w *Window) notifyControllerMoved() {
-	w.mu.Lock()
-	ctrl := w.controller
-	w.mu.Unlock()
-	if ctrl != nil {
-		ctrl.NotifyParentWindowPositionChanged()
-	}
+	w.withController(func(ctrl *ICoreWebView2Controller) { ctrl.NotifyParentWindowPositionChanged() })
 }
 
 // Eval evaluates JavaScript inside the window's WebView2 instance on the main thread.
@@ -1108,19 +1062,14 @@ func (w *Window) Eval(js string) error {
 		w.mu.Unlock()
 		return nil
 	}
-	wv := w.webView
 	w.mu.Unlock()
 
 	w.app.dispatchMainAsync(func() {
-		w.mu.Lock()
-		if w.closed || w.webView != wv {
-			w.mu.Unlock()
-			return
-		}
-		w.mu.Unlock()
-		if err := wv.ExecuteScript(js); err != nil {
-			w.app.logger.Error("eval_script_failed", "window", w.id, "error", err.Error())
-		}
+		w.withWebView(func(wv *ICoreWebView2) {
+			if err := wv.ExecuteScript(js); err != nil {
+				w.app.logger.Error("eval_script_failed", "window", w.id, "error", err.Error())
+			}
+		})
 	})
 	return nil
 }
@@ -1146,19 +1095,14 @@ func (w *Window) LoadURL(rawURL string) error {
 		w.mu.Unlock()
 		return nil
 	}
-	wv := w.webView
 	w.mu.Unlock()
 
 	w.app.dispatchMainAsync(func() {
-		w.mu.Lock()
-		if w.closed || w.webView != wv {
-			w.mu.Unlock()
-			return
-		}
-		w.mu.Unlock()
-		if err := wv.Navigate(rawURL); err != nil {
-			w.app.logger.Error("load_url_failed", "window", w.id, "url", rawURL, "error", err.Error())
-		}
+		w.withWebView(func(wv *ICoreWebView2) {
+			if err := wv.Navigate(rawURL); err != nil {
+				w.app.logger.Error("load_url_failed", "window", w.id, "url", rawURL, "error", err.Error())
+			}
+		})
 	})
 	return nil
 }
@@ -1177,19 +1121,14 @@ func (w *Window) LoadHTML(html, _ string) error {
 		w.mu.Unlock()
 		return nil
 	}
-	wv := w.webView
 	w.mu.Unlock()
 
 	w.app.dispatchMainAsync(func() {
-		w.mu.Lock()
-		if w.closed || w.webView != wv {
-			w.mu.Unlock()
-			return
-		}
-		w.mu.Unlock()
-		if err := wv.NavigateToString(html); err != nil {
-			w.app.logger.Error("load_html_failed", "window", w.id, "error", err.Error())
-		}
+		w.withWebView(func(wv *ICoreWebView2) {
+			if err := wv.NavigateToString(html); err != nil {
+				w.app.logger.Error("load_html_failed", "window", w.id, "error", err.Error())
+			}
+		})
 	})
 	return nil
 }
@@ -1463,6 +1402,8 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 	}
 }
 
+var errClosedDuringCreation = fmt.Errorf("%w while it was being created", ErrWindowClosed)
+
 func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	// tao window.rs init. VISIBLE follows once the window is set up.
 	flags := taowin.OnTaskbar | taowin.Closable | taowin.Focusable
@@ -1567,6 +1508,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 
 	taowin.NewWindow(hwnd, flags, extraStyle, taowin.Hooks{
 		ExecuteInThread:       a.dispatchMainSync,
+		ForceWindowActive:     forceWindowActive,
 		TaskbarMarkFullscreen: markTaskbarFullscreenWindow,
 	}, func(native *taowin.Window) {
 		w.native = native
@@ -1603,6 +1545,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&before)))
 	a.applyCoreMenuOnMain(w)
 	notifyWindowCreated(hwnd, w.id)
+	if _, err := w.open(); err != nil {
+		return nil, errClosedDuringCreation
+	}
 	var after RECT
 	_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&after)))
 	if dh := (before.Bottom - before.Top) - (after.Bottom - after.Top); dh > 0 {
@@ -1611,6 +1556,11 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(wr.Right-wr.Left), uintptr(wr.Bottom-wr.Top+dh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
 	}
 
+	if opts.SkipTaskbar {
+		if err := setTaskbarTab(hwnd, false); err != nil {
+			a.logger.Warn("window_skip_taskbar_failed", "window", w.id, "error", err.Error())
+		}
+	}
 	if opts.IsVisible() || a.smokeTest {
 		w.showOnMain(hwnd)
 	}
@@ -1618,9 +1568,13 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		if err := w.SetFullscreen(true); err != nil {
 			a.logger.Warn("window_fullscreen_failed", "window", w.id, "error", err.Error())
 		}
-		if opts.IsVisible() && !a.smokeTest {
+		if _, err := w.open(); err == nil && !a.smokeTest {
 			forceWindowActive(hwnd)
 		}
+	}
+	// Showing or resizing the window runs application hooks, which can close it.
+	if _, err := w.open(); err != nil {
+		return nil, errClosedDuringCreation
 	}
 
 	a.ensureWebView2EnvironmentOnMain(func(env *ICoreWebView2Environment, err error) {
@@ -1875,20 +1829,12 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 	return true
 }
 
-func (w *Window) getCompositionController() *ICoreWebView2CompositionController {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.closed {
-		return nil
-	}
-	return w.compController
-}
-
 func (w *Window) handleCompositionMouseMessage(hwnd, msg, wParam, lParam uintptr) (uintptr, bool) {
-	compCtrl := w.getCompositionController()
+	compCtrl := hold(w, &w.compController)
 	if compCtrl == nil {
 		return 0, false
 	}
+	defer compCtrl.Release()
 	ev, ok := TranslateWin32MouseMessage(msg, wParam, lParam)
 	if !ok {
 		return 0, false
@@ -1932,10 +1878,11 @@ func (w *Window) handleCompositionSetCursor(hwnd, lParam uintptr) bool {
 	if uint16(lParam&0xFFFF) != HTCLIENT {
 		return false
 	}
-	compCtrl := w.getCompositionController()
+	compCtrl := hold(w, &w.compController)
 	if compCtrl == nil {
 		return false
 	}
+	defer compCtrl.Release()
 	hCursor, err := compCtrl.GetCursor()
 	if err != nil || hCursor == 0 {
 		return false
@@ -1945,14 +1892,15 @@ func (w *Window) handleCompositionSetCursor(hwnd, lParam uintptr) bool {
 }
 
 func (w *Window) syncCompositionCursorOnMain() {
-	w.mu.Lock()
-	if w.closed || w.hwnd == 0 || w.compController == nil {
-		w.mu.Unlock()
+	hwnd, err := w.open()
+	if err != nil {
 		return
 	}
-	hwnd := w.hwnd
-	compCtrl := w.compController
-	w.mu.Unlock()
+	compCtrl := hold(w, &w.compController)
+	if compCtrl == nil {
+		return
+	}
+	defer compCtrl.Release()
 
 	hCursor, err := compCtrl.GetCursor()
 	if err != nil || hCursor == 0 {
@@ -2018,7 +1966,6 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		ctrl.Release()
 		return
 	}
-	wantVis := w.wantVis
 	w.mu.Unlock()
 
 	wv, err := ctrl.GetCoreWebView2()
@@ -2310,6 +2257,14 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	hwnd := w.hwnd
 	w.mu.Unlock()
 
+	// From here on Close releases the window's references, also from a hook that
+	// runs inside one of the calls below. Ours keep both objects valid; calls on a
+	// closed controller only fail.
+	ctrl.AddRef()
+	defer ctrl.Release()
+	wv.AddRef()
+	defer wv.Release()
+
 	if aErr := attachAcceleratorForwarding(hwnd, ctrl); aErr != nil {
 		w.app.logger.Error("webview2_add_accelerator_handler_failed", "window", w.id, "error", aErr.Error())
 	}
@@ -2325,16 +2280,23 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	}
 	w.applyController2BackgroundColorOnMain(ctrl)
 	w.resizeWebViewToClient()
-	if visErr := ctrl.PutIsVisible(wantVis || w.app.smokeTest); visErr != nil {
+	if _, err := w.open(); err != nil {
+		// Closed by a hook meanwhile: drop what was registered after Close cleaned up.
+		releaseWindowAccelerators(hwnd)
+		releaseDropTargets(hwnd)
+		return
+	}
+	// wry: the web view is visible also while its window is hidden.
+	if visErr := ctrl.PutIsVisible(true); visErr != nil {
 		w.app.logger.Error("webview2_put_visible_failed", "window", w.id, "error", visErr.Error())
 	}
-	// The parent usually received WM_SETFOCUS before the controller existed (the
-	// window is shown while the controller is created asynchronously), so forward
-	// the focus it already holds now, as wry does for a focused webview.
-	if hwnd := w.HWND(); hwnd != 0 {
-		if focus, _, _ := procGetFocus.Call(); focus == hwnd {
-			w.moveFocusToWebView()
-		}
+	// wry moves the focus into every new web view it creates as focused, which is
+	// Tauri's default. That activates the window, even a hidden one.
+	if !w.app.smokeTest {
+		w.moveFocusToWebView()
+	}
+	if _, err := w.open(); err != nil {
+		return
 	}
 
 	if w.app.traceLifecycle() {
@@ -2370,14 +2332,15 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 }
 
 func (w *Window) resizeWebViewToClient() {
-	w.mu.Lock()
-	hwnd := w.hwnd
-	ctrl := w.controller
-	closed := w.closed
-	w.mu.Unlock()
-	if closed || hwnd == 0 || ctrl == nil {
+	hwnd, err := w.open()
+	if err != nil {
 		return
 	}
+	ctrl := hold(w, &w.controller)
+	if ctrl == nil {
+		return
+	}
+	defer ctrl.Release()
 	var rc RECT
 	_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
 	if rc.Right <= rc.Left {
@@ -2425,12 +2388,7 @@ func (w *Window) onWebMessageReceived(args *ICoreWebView2WebMessageReceivedEvent
 
 	pageURL := args.GetSource()
 	if pageURL == "" {
-		w.mu.Lock()
-		wv := w.webView
-		w.mu.Unlock()
-		if wv != nil {
-			pageURL = wv.GetSource()
-		}
+		w.withWebView(func(wv *ICoreWebView2) { pageURL = wv.GetSource() })
 	}
 	origin := ipc.OriginFromURL(pageURL)
 
@@ -3148,12 +3106,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 			}
 		}
 		var pageURL string
-		w.mu.Lock()
-		wv := w.webView
-		w.mu.Unlock()
-		if wv != nil {
-			pageURL = wv.GetSource()
-		}
+		w.withWebView(func(wv *ICoreWebView2) { pageURL = wv.GetSource() })
 
 		deferral, defErr := args.GetDeferral()
 		if defErr != nil {

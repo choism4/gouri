@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"errors"
 	"testing"
 	"time"
 	"unsafe"
@@ -138,5 +139,45 @@ func TestE2EWindowStateFollowsNative(t *testing.T) {
 	must(t, "Show", w.Show())
 	if s := h.nativeState(w); !s.visible || s.style&WS_MAXIMIZEBOX != 0 || s.style&WS_CLIPCHILDREN == 0 {
 		t.Errorf("after Show: visible %v style 0x%08x; want visible, no maximize box, WS_CLIPCHILDREN", s.visible, s.style)
+	}
+}
+
+// TestE2EBringToFront brings a window to the user the way a second-instance callback
+// does, and through HandleReopen, from every state it can be in. Another window of
+// the app is in front before.
+func TestE2EBringToFront(t *testing.T) {
+	guitest.Require(t)
+	h := startE2EApp(t)
+	w := h.openWindow(t, "main", "<p>main</p>", core.WindowOptions{Resizable: true})
+	other := h.openWindow(t, "other", "<p>other</p>", core.WindowOptions{Width: 200, Height: 150})
+	secondInstance := func() error {
+		return errors.Join(h.app.ShowWindow("main"), h.app.UnminimizeWindow("main"), h.app.FocusWindow("main"))
+	}
+	reopen := func() error { h.app.HandleReopen(false); return nil }
+	inFront := func() bool {
+		fg, _, _ := procGetForegroundWindow.Call()
+		return fg == w.HWND() && h.nativeState(w).visible && !w.IsMinimized()
+	}
+	for _, tc := range []struct {
+		name    string
+		prepare func() error
+	}{
+		{"behind another window", func() error { return nil }},
+		{"minimized", w.Minimize},
+		{"hidden", w.Hide},
+		{"minimized and hidden", func() error { return errors.Join(w.Minimize(), w.Hide()) }},
+	} {
+		for how, bring := range map[string]func() error{"second instance": secondInstance, "reopen": reopen} {
+			t.Run(tc.name+", "+how, func(t *testing.T) {
+				must(t, "prepare", tc.prepare())
+				must(t, "Focus the other window", other.Focus())
+				waitFor(t, 5*time.Second, "the other window in front", func() bool {
+					fg, _, _ := procGetForegroundWindow.Call()
+					return fg == other.HWND()
+				})
+				must(t, "bring to front", bring())
+				waitFor(t, 5*time.Second, "the window in front", inFront)
+			})
+		}
 	}
 }

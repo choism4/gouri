@@ -86,7 +86,6 @@ var (
 	procCreateDIBSection = gdi32DLL.NewProc("CreateDIBSection")
 	procCreateBitmap     = gdi32DLL.NewProc("CreateBitmap")
 	procDeleteObject     = gdi32DLL.NewProc("DeleteObject")
-	procSetFocus          = user32DLL.NewProc("SetFocus")
 	procReleaseCapture    = user32DLL.NewProc("ReleaseCapture")
 	procMessageBoxW       = user32DLL.NewProc("MessageBoxW")
 

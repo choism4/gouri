@@ -8,6 +8,7 @@
 package windows
 
 import (
+	"fmt"
 	"unicode/utf16"
 
 	"github.com/choism4/gouri/internal/port/tao"
@@ -35,12 +36,13 @@ func currentMonitor(hwnd HWND) MonitorHandle {
 }
 
 // nativeIdentifier is the device name, NUL terminated for ChangeDisplaySettingsExW.
-func (m MonitorHandle) nativeIdentifier() []uint16 {
+// Upstream panics when the monitor is gone.
+func (m MonitorHandle) nativeIdentifier() ([]uint16, error) {
 	info, ok := sys.GetMonitorInfo(m)
 	if !ok {
-		return nil
+		return nil, fmt.Errorf("monitor %#x is gone", uintptr(m))
 	}
-	return append(trimNUL(info.SzDevice[:]), 0)
+	return append(trimNUL(info.SzDevice[:]), 0), nil
 }
 
 // Name returns the device name, "" when the monitor is gone.

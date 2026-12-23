@@ -158,6 +158,7 @@ type win32 interface {
 	ClipCursor(rect *RECT) bool
 	EnableMenuItem(menu uintptr, item, flags uint32)
 	GetActiveWindow() HWND
+	GetForegroundWindow() HWND
 	GetClientRect(hwnd HWND) (RECT, bool)
 	GetClipCursor() (RECT, bool)
 	GetMonitorInfo(monitor MonitorHandle) (MONITORINFOEXW, bool)

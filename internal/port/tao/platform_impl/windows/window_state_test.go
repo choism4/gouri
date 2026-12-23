@@ -27,6 +27,9 @@ var monitors = map[MonitorHandle]RECT{
 // fakeUser32 records calls and answers the messages Windows would send back.
 type fakeUser32 struct {
 	win       *Window
+	onSize    func() // an application's resize hook, run by WM_SIZE
+	onBounds  func() // the same, for the WM_SIZE of a move to other bounds
+	front     HWND
 	calls     []string
 	rect      RECT
 	placement WINDOWPLACEMENT
@@ -75,6 +78,7 @@ func (f *fakeUser32) ClipCursor(r *RECT) bool {
 }
 func (f *fakeUser32) EnableMenuItem(_ uintptr, _, flags uint32) { f.log("EnableClose(%v)", flags == 0) }
 func (f *fakeUser32) GetActiveWindow() HWND                     { return f.active }
+func (f *fakeUser32) GetForegroundWindow() HWND                 { return f.front }
 func (f *fakeUser32) GetClientRect(HWND) (RECT, bool) {
 	return RECT{0, 0, f.rect.Right - f.rect.Left, f.rect.Bottom - f.rect.Top}, true
 }
@@ -118,9 +122,9 @@ func (f *fakeUser32) SetWindowLong(_ HWND, index int32, v uint32) {
 func (f *fakeUser32) SetWindowPlacement(_ HWND, p WINDOWPLACEMENT) {
 	f.log("SetWindowPlacement(show=%d)", p.ShowCmd)
 	if p.ShowCmd == uint32(SW_MAXIMIZE) {
-		f.win.OnSize(SIZE_MAXIMIZED)
+		f.size(SIZE_MAXIMIZED)
 	} else {
-		f.win.OnSize(0)
+		f.size(0)
 	}
 }
 func (f *fakeUser32) SetWindowPos(_, after HWND, x, y, cx, cy int32, flags uint32) {
@@ -130,12 +134,21 @@ func (f *fakeUser32) SetWindowPos(_, after HWND, x, y, cx, cy int32, flags uint3
 	case flags&SWP_FRAMECHANGED != 0:
 		f.log("FrameChanged(activate=%v)", flags&SWP_NOACTIVATE == 0)
 		// Windows sends WM_SIZE for the new client area. It must not reset MAXIMIZED.
-		f.win.OnSize(0)
+		f.size(0)
 	case flags&SWP_NOZORDER == 0:
 		f.log("ZOrder(%d)", int(p.HwndInsertAfter))
 	default:
 		f.rect = RECT{p.X, p.Y, p.X + p.Cx, p.Y + p.Cy}
 		f.log("Bounds(%d,%d %dx%d)", p.X, p.Y, p.Cx, p.Cy)
+		if f.onBounds != nil {
+			f.onBounds()
+		}
+	}
+}
+func (f *fakeUser32) size(wParam uintptr) {
+	f.win.OnSize(wParam)
+	if f.onSize != nil {
+		f.onSize()
 	}
 }
 func (f *fakeUser32) ShowCursor(show bool) { f.log("ShowCursor(%v)", show) }
@@ -144,13 +157,13 @@ func (f *fakeUser32) ShowWindow(_ HWND, cmd int32) {
 	f.log("%s", name)
 	switch cmd {
 	case SW_MAXIMIZE:
-		f.win.OnSize(SIZE_MAXIMIZED)
+		f.size(SIZE_MAXIMIZED)
 	case SW_MINIMIZE:
 		f.iconic = true
-		f.win.OnSize(1) // SIZE_MINIMIZED
+		f.size(1) // SIZE_MINIMIZED
 	case SW_RESTORE:
 		f.iconic = false
-		f.win.OnSize(0)
+		f.size(0)
 	}
 }
 
@@ -165,6 +178,7 @@ func newTestWindow(t *testing.T, flags WindowFlags) (*Window, *fakeUser32) {
 	f := install(t)
 	hooks := Hooks{
 		ExecuteInThread:       func(fn func()) { fn() },
+		ForceWindowActive:     func(HWND) { f.log("ForceActive") },
 		TaskbarMarkFullscreen: func(_ HWND, on bool) { f.log("Taskbar(%v)", on) },
 	}
 	w := NewWindow(testWindow, flags, WS_CLIPCHILDREN, hooks, func(w *Window) { f.win = w })
@@ -398,5 +412,169 @@ func TestStructSizes(t *testing.T) {
 		if s[0] != s[1] {
 			t.Errorf("sizeof %s = %d, want %d", name, s[0], s[1])
 		}
+	}
+}
+
+func TestFullscreenIsCopied(t *testing.T) {
+	w, _ := newTestWindow(t, normalFlags|Visible)
+	mode := &VideoMode{BitDepth: 32, Monitor: leftMonitor}
+	arg := &Fullscreen{Exclusive: mode}
+	if err := w.SetFullscreen(arg); err != nil {
+		t.Fatal(err)
+	}
+	mode.Monitor, arg.Exclusive = sideMonitor, nil
+	got := w.Fullscreen()
+	if got.Exclusive == nil || got.Exclusive.Monitor != leftMonitor {
+		t.Fatalf("changing the argument changed the state: %+v", got)
+	}
+	got.Exclusive.Monitor = sideMonitor
+	if w.Fullscreen().Exclusive.Monitor != leftMonitor {
+		t.Error("changing the result changed the state")
+	}
+}
+
+func TestExclusiveFullscreenOnMissingMonitor(t *testing.T) {
+	w, f := newTestWindow(t, normalFlags|Visible)
+	f.take()
+	err := w.SetFullscreen(&Fullscreen{Exclusive: &VideoMode{Monitor: 99}})
+	if err == nil || w.Fullscreen() != nil {
+		t.Errorf("error %v, fullscreen %v; want an error and no change", err, w.Fullscreen())
+	}
+	// In particular no ChangeDisplaySettingsEx without a name, which would be the
+	// primary display.
+	wantCalls(t, "calls", f.take())
+}
+
+func TestFullscreenAfterTheThreadEnded(t *testing.T) {
+	w, _ := newTestWindow(t, normalFlags|Visible)
+	w.hooks.ExecuteInThread = func(func()) {}
+	if err := w.SetFullscreen(&Fullscreen{}); err == nil || w.Fullscreen() != nil {
+		t.Errorf("error %v, fullscreen %v; want an error and no change", err, w.Fullscreen())
+	}
+}
+
+// Upstream saves the placement on every change of mode or monitor, so leaving goes
+// back to the first fullscreen rectangle, not to the window's own.
+func TestQuirkSwitchingMonitorReplacesTheSavedPlacement(t *testing.T) {
+	w, f := newTestWindow(t, normalFlags|Visible)
+	f.placement.RcNormalPosition = f.rect
+	for _, m := range []MonitorHandle{leftMonitor, sideMonitor} {
+		if err := w.SetFullscreen(&Fullscreen{Monitor: m}); err != nil {
+			t.Fatal(err)
+		}
+		if m == leftMonitor {
+			f.placement.RcNormalPosition = f.rect // now the fullscreen rectangle
+		}
+	}
+	if got := w.state.savedWindow.Placement.RcNormalPosition; got != monitors[leftMonitor] {
+		t.Errorf("saved %v, want the rectangle of the first monitor", got)
+	}
+}
+
+// Upstream does not look whether the monitor of a borderless request still exists. It
+// asks for an empty rectangle at 0,0, and WM_WINDOWPOSCHANGING then takes the monitor
+// that point is on, the primary one, as where the window is going.
+func TestQuirkFullscreenOnMissingMonitor(t *testing.T) {
+	w, f := newTestWindow(t, normalFlags|Visible)
+	if err := w.SetFullscreen(&Fullscreen{Monitor: MonitorHandle(0xdead)}); err != nil {
+		t.Fatal(err)
+	}
+	if f.rect != monitors[leftMonitor] || w.Fullscreen() == nil || w.Fullscreen().Monitor != leftMonitor {
+		t.Errorf("rect %v, fullscreen %v; want the primary monitor", f.rect, w.Fullscreen())
+	}
+}
+
+func TestSetFocus(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		flags WindowFlags
+		front HWND
+		want  []string
+	}{
+		{"background", normalFlags | Visible, 1, []string{"ForceActive"}},
+		{"already in front", normalFlags | Visible, testWindow, nil},
+		{"hidden", normalFlags, 1, nil},
+		{"minimized", normalFlags | Visible | Minimized, 1, nil},
+	} {
+		w, f := newTestWindow(t, tc.flags)
+		f.front = tc.front
+		f.take()
+		w.SetFocus()
+		wantCalls(t, tc.name, f.take(), tc.want...)
+	}
+}
+
+// lastStyles returns the style bits of the last frame change.
+func lastStyles(calls []string) (style string) {
+	for _, c := range calls {
+		if strings.HasPrefix(c, "Style(") {
+			style = c
+		}
+	}
+	return style
+}
+
+func TestChangesFromAResizeHook(t *testing.T) {
+	once := func(f *fakeUser32, change func()) {
+		f.onSize = func() { f.onSize = nil; change() }
+	}
+	t.Run("a flag while maximizing", func(t *testing.T) {
+		w, f := newTestWindow(t, normalFlags|Visible)
+		once(f, func() { w.SetResizable(false) })
+		w.SetMaximized(true)
+		if w.IsResizable() || !w.IsMaximized() {
+			t.Fatalf("resizable %v, maximized %v; want false, true", w.IsResizable(), w.IsMaximized())
+		}
+		if got, want := lastStyles(f.take()), style((normalStyle|WS_VISIBLE|WS_MAXIMIZE)&^WS_THICKFRAME); got != want {
+			t.Errorf("window ends with %s, want %s", got, want)
+		}
+	})
+	t.Run("the same flag every time", func(t *testing.T) {
+		w, f := newTestWindow(t, normalFlags|Visible)
+		f.onSize = func() { w.SetResizable(false) }
+		w.SetMaximized(true) // must come to an end
+		if w.IsResizable() {
+			t.Error("still resizable")
+		}
+	})
+	for _, inBounds := range []bool{false, true} {
+		t.Run(fmt.Sprintf("leaving fullscreen while entering, moved %v", inBounds), func(t *testing.T) {
+			w, f := newTestWindow(t, normalFlags|Visible)
+			leave := func() {
+				if err := w.SetFullscreen(nil); err != nil {
+					t.Error(err)
+				}
+			}
+			if inBounds {
+				f.onBounds = func() { f.onBounds = nil; leave() }
+			} else {
+				once(f, leave)
+			}
+			if err := w.SetFullscreen(&Fullscreen{}); err != nil {
+				t.Fatal(err)
+			}
+			calls := f.take()
+			if w.Fullscreen() != nil || w.hasFlag(MarkerBorderlessFullscreen) {
+				t.Error("still fullscreen")
+			}
+			if got, want := lastStyles(calls), style(normalStyle|WS_VISIBLE); got != want {
+				t.Errorf("window ends with %s, want %s", got, want)
+			}
+			if last := calls[len(calls)-1]; last == "Taskbar(true)" {
+				t.Error("the taskbar was told last that the window is fullscreen")
+			}
+			moved := strings.Contains(strings.Join(calls, " "), "Bounds(")
+			restored := strings.Contains(strings.Join(calls, " "), "SetWindowPlacement(")
+			if moved != inBounds || restored != inBounds {
+				t.Errorf("moved %v, restored %v; want both %v", moved, restored, inBounds)
+			}
+		})
+	}
+}
+
+func TestPositionOnMonitorRejectsZeroDPI(t *testing.T) {
+	size := tao.PhysicalSize{Width: 1920, Height: 1080}
+	if _, _, ok, err := positionOnMonitor(tao.LogicalPosition{X: 5, Y: 5}, 0, tao.PhysicalPosition{}, size, 0); ok || err == nil {
+		t.Errorf("ok %v, error %v; want an error", ok, err)
 	}
 }

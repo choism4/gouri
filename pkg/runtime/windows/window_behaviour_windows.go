@@ -5,6 +5,7 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"unsafe"
 )
 
@@ -20,7 +21,6 @@ const (
 )
 
 const (
-	lwaAlpha                = 0x00000002
 	wdaNone                 = 0x00000000
 	wdaExcludeFromCapture   = 0x00000011
 	slotTaskbarListHrInit   = 3
@@ -31,10 +31,10 @@ const (
 )
 
 var (
-	procEnableWindow               = user32DLL.NewProc("EnableWindow")
-	procIsWindowEnabled            = user32DLL.NewProc("IsWindowEnabled")
-	procSetLayeredWindowAttributes = user32DLL.NewProc("SetLayeredWindowAttributes")
-	procSetWindowDisplayAffinity   = user32DLL.NewProc("SetWindowDisplayAffinity")
+	procEnableWindow             = user32DLL.NewProc("EnableWindow")
+	procIsWindowEnabled          = user32DLL.NewProc("IsWindowEnabled")
+	procSetWindowDisplayAffinity = user32DLL.NewProc("SetWindowDisplayAffinity")
+	procRegisterWindowMessageW   = user32DLL.NewProc("RegisterWindowMessageW")
 
 	clsidTaskbarList = MustParseGUID("{56FDF344-FD6D-11D0-958A-006097C9A090}")
 	iidITaskbarList  = MustParseGUID("{56FDF342-FD6D-11D0-958A-006097C9A090}")
@@ -67,6 +67,23 @@ func setTaskbarTab(hwnd uintptr, show bool) error {
 		return fmt.Errorf("ITaskbarList::%s: HRESULT 0x%08x", name, uint32(hr))
 	}
 	return nil
+}
+
+// taskbarCreatedMsg is the message Explorer broadcasts when it has made a new
+// taskbar, which knows nothing of the buttons removed from the previous one.
+var taskbarCreatedMsg = sync.OnceValue(func() uintptr {
+	r, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(utf16Ptr("TaskbarCreated"))))
+	return r
+})
+
+// onTaskbarCreated is tao's S_U_TASKBAR_RESTART branch.
+func (w *Window) onTaskbarCreated(hwnd uintptr) {
+	w.mu.Lock()
+	skipTaskbar := w.skipTaskbar
+	w.mu.Unlock()
+	if skipTaskbar {
+		_ = setTaskbarTab(hwnd, false)
+	}
 }
 
 func isBehaviourFlag(flag string) bool {
@@ -111,11 +128,6 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 			w.native.SetAlwaysOnBottom(value)
 		case windowFlagIgnoreCursorEvents:
 			w.native.SetIgnoreCursorEvents(value)
-			if value {
-				// Not in tao: a layered window is not drawn until its attributes
-				// are set, so give it full opacity.
-				_, _, _ = procSetLayeredWindowAttributes.Call(hwnd, 0, 255, lwaAlpha)
-			}
 		case windowFlagContentProtected:
 			affinity := uintptr(wdaNone)
 			if value {

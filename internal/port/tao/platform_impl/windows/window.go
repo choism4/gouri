@@ -8,6 +8,7 @@
 package windows
 
 import (
+	"errors"
 	"fmt"
 	"math"
 
@@ -26,6 +27,19 @@ func (f *Fullscreen) isExclusive() bool { return f != nil && f.Exclusive != nil 
 
 func (f *Fullscreen) isBorderless() bool { return f != nil && f.Exclusive == nil }
 
+// clone copies f and the video mode it points to. Upstream passes the enum by value.
+func (f *Fullscreen) clone() *Fullscreen {
+	if f == nil {
+		return nil
+	}
+	c := *f
+	if f.Exclusive != nil {
+		mode := *f.Exclusive
+		c.Exclusive = &mode
+	}
+	return &c
+}
+
 func (f *Fullscreen) equal(o *Fullscreen) bool {
 	if f == nil || o == nil {
 		return f == o
@@ -40,7 +54,13 @@ func (f *Fullscreen) equal(o *Fullscreen) bool {
 type Hooks struct {
 	// ExecuteInThread is EventLoopThreadExecutor::execute_in_thread: it runs f on
 	// the thread that owns the window, directly when already there.
+	//
+	// It must not return before f has returned, unless f will never run because the
+	// thread is gone. Upstream posts f and returns at once when called from another
+	// thread. Methods here report errors that f finds, so they have to wait for it.
 	ExecuteInThread func(f func())
+	// ForceWindowActive is force_window_active.
+	ForceWindowActive func(hwnd HWND)
 	// TaskbarMarkFullscreen is taskbar_mark_fullscreen (ITaskbarList2). It is a
 	// hook until the COM slice lands.
 	TaskbarMarkFullscreen func(hwnd HWND, fullscreen bool)
@@ -82,6 +102,20 @@ func (w *Window) hasFlag(flag WindowFlags) bool { return w.state.WindowFlags().C
 
 // SetVisible shows or hides the window.
 func (w *Window) SetVisible(visible bool) { w.setFlag(Visible, visible) }
+
+// SetFocus brings the window to the foreground. As upstream, it does nothing for a
+// hidden or a minimized window.
+func (w *Window) SetFocus() {
+	windowFlags := w.state.WindowFlags()
+
+	isVisible := windowFlags.Contains(Visible)
+	isMinimized := windowFlags.Contains(Minimized)
+	isForeground := w.hwnd == sys.GetForegroundWindow()
+
+	if isVisible && !isMinimized && !isForeground {
+		w.hooks.ForceWindowActive(w.hwnd)
+	}
+}
 
 // SetFocusable sets whether the window can be activated.
 func (w *Window) SetFocusable(focusable bool) { w.setFlag(Focusable, focusable) }
@@ -141,10 +175,13 @@ func (w *Window) IsDecorated() bool { return w.hasFlag(MarkerDecorations) }
 // Fullscreen returns the fullscreen mode, nil for none.
 func (w *Window) Fullscreen() *Fullscreen { return w.state.Fullscreen() }
 
-// SetFullscreen enters, changes or (nil) leaves fullscreen.
+var errWindowThreadGone = errors.New("the thread of the window does not run anymore")
+
+// SetFullscreen enters, changes or (nil) leaves fullscreen. It keeps no reference
+// to its argument.
 //
-// Upstream panics when the display mode cannot be changed. Here the previous
-// fullscreen state is kept and the error is returned.
+// Upstream panics when the monitor of the display mode is gone or the mode cannot
+// be changed. Here the previous fullscreen state is kept and the error is returned.
 func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 	w.state.mu.Lock()
 	oldFullscreen := w.state.fullscreen
@@ -162,15 +199,37 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 		return nil
 	}
 
+	fullscreen = fullscreen.clone()
 	w.state.fullscreen = fullscreen
+	w.state.fullscreenChanges++
+	change := w.state.fullscreenChanges
 	w.state.mu.Unlock()
 
-	var err error
+	// superseded reports that another SetFullscreen ran meanwhile, from a handler of
+	// one of the messages the calls below send. Upstream runs handlers only after
+	// this method has returned, so there the later change also wins.
+	superseded := func() bool {
+		w.state.mu.Lock()
+		defer w.state.mu.Unlock()
+		return w.state.fullscreenChanges != change
+	}
+	keepOld := func() {
+		w.state.mu.Lock()
+		defer w.state.mu.Unlock()
+		if w.state.fullscreenChanges == change {
+			w.state.fullscreen = oldFullscreen
+		}
+	}
+
+	err := errWindowThreadGone
+	defer func() {
+		if errors.Is(err, errWindowThreadGone) {
+			keepOld()
+		}
+	}()
 	w.hooks.ExecuteInThread(func() {
 		if err = changeVideoMode(oldFullscreen, fullscreen); err != nil {
-			w.state.mu.Lock()
-			w.state.fullscreen = oldFullscreen
-			w.state.mu.Unlock()
+			keepOld()
 			return
 		}
 
@@ -189,6 +248,9 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 			f.Set(MarkerExclusiveFullscreen, fullscreen.isExclusive())
 			f.Set(MarkerBorderlessFullscreen, fullscreen.isBorderless())
 		})
+		if superseded() {
+			return
+		}
 
 		// Update window bounds
 		if fullscreen != nil {
@@ -223,6 +285,9 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 			}
 		}
 
+		if superseded() {
+			return
+		}
 		w.hooks.TaskbarMarkFullscreen(w.hwnd, fullscreen != nil)
 	})
 	return err
@@ -235,7 +300,12 @@ func changeVideoMode(old, fullscreen *Fullscreen) error {
 	switch {
 	case fullscreen.isExclusive():
 		mode := fullscreen.Exclusive
-		res = sys.ChangeDisplaySettingsEx(mode.Monitor.nativeIdentifier(), &mode.NativeVideoMode, CDS_FULLSCREEN)
+		// Without a name Windows would change the primary display instead.
+		displayName, err := mode.Monitor.nativeIdentifier()
+		if err != nil {
+			return err
+		}
+		res = sys.ChangeDisplaySettingsEx(displayName, &mode.NativeVideoMode, CDS_FULLSCREEN)
 	case old.isExclusive():
 		res = sys.ChangeDisplaySettingsEx(nil, nil, CDS_FULLSCREEN)
 	default:
@@ -261,16 +331,19 @@ func (w *Window) SetRTL(rtl bool) { w.setFlag(RightToLeftLayout, rtl) }
 
 // positionOnMonitor converts position to physical pixels with the scale factor of
 // a monitor and returns it with its distance to the monitor's origin, or false if
-// the monitor doesn't contain it.
-func positionOnMonitor(position tao.Position, dpi uint32, origin tao.PhysicalPosition, size tao.PhysicalSize, frameThickness int32) (tao.PhysicalPosition, float64, bool) {
-	p := position.ToPhysical(dpiToScaleFactor(dpi))
+// the monitor doesn't contain it. A dpi of 0 is an error.
+func positionOnMonitor(position tao.Position, dpi uint32, origin tao.PhysicalPosition, size tao.PhysicalSize, frameThickness int32) (tao.PhysicalPosition, float64, bool, error) {
+	p, err := position.ToPhysical(dpiToScaleFactor(dpi))
+	if err != nil {
+		return tao.PhysicalPosition{}, 0, false, err
+	}
 	x, y, width, height := origin.X, origin.Y, int32(size.Width), int32(size.Height)
 
 	// Only the starting position x needs to be accounted
 	if x <= p.X+frameThickness && p.X <= x+width && y <= p.Y && p.Y <= y+height {
 		dx := float64(p.X-x) * float64(p.X-x)
 		dy := float64(p.Y-y) * float64(p.Y-y)
-		return p, math.Sqrt(dx + dy), true
+		return p, math.Sqrt(dx + dy), true, nil
 	}
-	return tao.PhysicalPosition{}, 0, false
+	return tao.PhysicalPosition{}, 0, false, nil
 }

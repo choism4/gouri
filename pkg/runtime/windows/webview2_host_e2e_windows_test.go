@@ -192,13 +192,21 @@ func TestE2EWindowGeometryIsPhysicalAndRoundTrips(t *testing.T) {
 		t.Fatalf("InnerSize drifted after get->set: %dx%d -> %dx%d", iw, ih, iw2, ih2)
 	}
 
-	// Min size is a physical inner size: shrinking below it clamps the client area.
+	// Min size is a physical inner size. It limits what the user can drag the window
+	// to; as in Tauri on Windows, SetSize goes below it.
 	if err := w.SetMinSize(360, 260); err != nil {
 		t.Fatal(err)
 	}
-	w.SetSize(100, 100)
-	time.Sleep(200 * time.Millisecond)
-	if cw, ch := w.InnerSize(); cw != 360 || ch != 260 {
-		t.Fatalf("InnerSize after SetSize below min = %dx%d, want clamped to min inner 360x260", cw, ch)
+	var mmi MINMAXINFO
+	h.onMain(func() {
+		_, _, _ = procSendMessageW.Call(w.HWND(), WM_GETMINMAXINFO, 0, uintptr(unsafe.Pointer(&mmi)))
+	})
+	if wantW, wantH := 360+ow-420, 260+oh-300; int(mmi.MinTrackSize.X) != wantW || int(mmi.MinTrackSize.Y) != wantH {
+		t.Fatalf("smallest size the user can drag to = %v, want %dx%d (360x260 plus the frame)", mmi.MinTrackSize, wantW, wantH)
 	}
+	w.SetSize(200, 150)
+	waitFor(t, 5*time.Second, "SetSize below the minimum", func() bool {
+		cw, ch := w.InnerSize()
+		return cw == 200 && ch == 150
+	})
 }

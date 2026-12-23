@@ -42,8 +42,6 @@ func (w *Window) OnWindowPosChanging(windowPos *WINDOWPOS) {
 				coverMonitor(windowPos, fullscreen.Exclusive.Monitor)
 			} else if newMonitor != 0 && newMonitor != fullscreen.Monitor {
 				coverMonitor(windowPos, newMonitor)
-				// A new value rather than a write through the pointer, which the
-				// caller of SetFullscreen may still hold.
 				w.state.fullscreen = &Fullscreen{Monitor: newMonitor}
 			}
 		}
@@ -66,8 +64,8 @@ func (w *Window) requestedRect(p *WINDOWPOS) (RECT, bool) {
 		return newRect, true
 	}
 
-	// Upstream panics here. A panic must not cross the window procedure, so an
-	// unreadable window keeps what was requested.
+	// Upstream panics here. A window procedure has no caller to return an error to,
+	// so for an unreadable window the move goes on as requested.
 	curRect, ok := sys.GetWindowRect(w.hwnd)
 	if !ok {
 		return RECT{}, false

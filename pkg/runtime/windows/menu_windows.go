@@ -325,6 +325,14 @@ func (a *App) applyCoreMenuOnMain(w *Window) {
 		}
 		return
 	}
+	if _, err := w.open(); err != nil {
+		// Changing the menu bar resizes the client area, and a resize hook closed
+		// the window. Its attached menu was destroyed with it.
+		if old != nil {
+			_, _, _ = procDestroyMenu.Call(old.hMenu)
+		}
+		return
+	}
 	var accels []WindowAccelerator
 	if mb != nil {
 		accels = mb.accels

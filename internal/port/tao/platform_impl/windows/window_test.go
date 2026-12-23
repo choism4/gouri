@@ -15,9 +15,12 @@ import (
 func TestLogicalPositionIsClosestToTheMonitorItWasDerivedFrom(t *testing.T) {
 	// 1920x1080 @ 100% primary, 3840x2160 @ 150% to its right; physical x = 1920 is logical 1280.
 	position := tao.LogicalPosition{X: 1280, Y: 0}
-	_, primaryDistance, inPrimary := positionOnMonitor(position, 96, tao.PhysicalPosition{}, tao.PhysicalSize{Width: 1920, Height: 1080}, 0)
-	physical, externalDistance, inExternal := positionOnMonitor(position, 144, tao.PhysicalPosition{X: 1920}, tao.PhysicalSize{Width: 3840, Height: 2160}, 0)
+	_, primaryDistance, inPrimary, err1 := positionOnMonitor(position, 96, tao.PhysicalPosition{}, tao.PhysicalSize{Width: 1920, Height: 1080}, 0)
+	physical, externalDistance, inExternal, err2 := positionOnMonitor(position, 144, tao.PhysicalPosition{X: 1920}, tao.PhysicalSize{Width: 3840, Height: 2160}, 0)
 
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
 	// both monitors contain the position, so only the distance tells them apart
 	if !inPrimary || !inExternal {
 		t.Fatalf("contained: primary %v, external %v; want both", inPrimary, inExternal)

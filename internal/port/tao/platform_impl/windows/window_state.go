@@ -25,6 +25,10 @@ type WindowState struct {
 	fullscreen  *Fullscreen
 	windowFlags WindowFlags
 
+	// flagChanges and fullscreenChanges count the changes, see SetWindowFlags.
+	flagChanges       uint64
+	fullscreenChanges uint64
+
 	// Used by WM_NCACTIVATE, WM_SETFOCUS and WM_KILLFOCUS.
 	isActive  bool
 	isFocused bool
@@ -143,22 +147,42 @@ func (s *WindowState) WindowFlags() WindowFlags {
 func (s *WindowState) Fullscreen() *Fullscreen {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.fullscreen
+	return s.fullscreen.clone()
 }
 
 // SetWindowFlags changes the flags and makes the native window match. The lock
 // is released first: applying the difference sends messages that come back to
 // the window procedure, which takes the lock again. Must run on the window's
 // thread.
+//
+// Those messages can also run application hooks, and a hook can change the flags
+// again. Upstream delivers events only after this method has returned, so there the
+// second change simply comes later. Here it runs in the middle, and the rest of the
+// first change would then overwrite its styles: apply it once more at the end.
 func (s *WindowState) SetWindowFlags(window HWND, f func(*WindowFlags)) {
 	s.mu.Lock()
 	oldFlags := s.windowFlags
 	f(&s.windowFlags)
 	newFlags := s.windowFlags
 	extra := s.extraStyle
+	if oldFlags.mask() != newFlags.mask() {
+		s.flagChanges++
+	}
+	change := s.flagChanges
 	s.mu.Unlock()
 
 	oldFlags.applyDiff(window, newFlags, extra)
+	for {
+		s.mu.Lock()
+		nested, current := s.flagChanges != change, s.windowFlags
+		change = s.flagChanges
+		s.mu.Unlock()
+		if !nested {
+			return
+		}
+		newFlags.applyDiff(window, current, extra)
+		newFlags = current
+	}
 }
 
 // SetWindowFlagsInPlace changes the flags without touching the native window.
