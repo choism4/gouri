@@ -2,7 +2,7 @@ name: Mobile comparison
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
-    paths: ['internal/port/tauriruntimewry/system_android*.go', 'scripts/gate1.sh', 'scripts/check-native.go', 'mobile/**', '!mobile/*.md', '.github/workflows/mobile.yml']
+    paths: ['internal/port/tauriruntimewry/*android*.go', 'internal/port/wry/secure/Ipc.kt', 'internal/port/wry/android/**', 'scripts/gate1.sh', 'scripts/check-native.go', 'mobile/**', '!mobile/*.md', '.github/workflows/mobile.yml']
   workflow_dispatch:
 permissions:
   contents: read
