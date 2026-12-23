@@ -1,0 +1,584 @@
+package desktopadapter
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/tauri"
+	port "github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+type boundView struct {
+	*policyView
+	run func(func()) error
+}
+
+func (v *boundView) RunOnMainThread(f func()) error {
+	if v.run != nil {
+		return v.run(f)
+	}
+	f()
+	return nil
+}
+
+type bindingFixture struct {
+	*Bindings
+	p   port.Protocol
+	v   *boundView
+	req port.InvokeRequest
+	d   document
+}
+
+func fixture8(t *testing.T, o BindingOptions) *bindingFixture {
+	t.Helper()
+	p, v, r := policyFixture(t, IPCOptions{Policy: allowPolicy("read")}, "read")
+	view := &boundView{policyView: v}
+	p.Lookup = func(string) port.ProtocolView { return view }
+	b := NewBindings(o)
+	c := &tauri.Context{Authority: p.Authority, DocumentPolicy: p.Policy}
+	if _, err := b.Connect(nil, c, Application{}); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := p.Authorize(view, r)
+	checked, _, ok := a.For(view)
+	if !ok {
+		t.Fatal("not authorized")
+	}
+	return &bindingFixture{b, p, view, r, bindingDocument(view, checked)}
+}
+
+func (f *bindingFixture) request(t *testing.T, method, path string) http.Response[[]byte] {
+	t.Helper()
+	builder := http.NewRequestBuilder().Method(method).URI(appBaseURL + path).Extension(f.req.Sender)
+	if f.req.URL != nil {
+		builder.Header("Origin", ipc.OriginFromURL(f.req.URL.String()))
+	}
+	if f.req.InvokeKey != "" {
+		builder.Header("Tauri-Invoke-Key", f.req.InvokeKey)
+	}
+	r, e := http.BuildRequest(builder, []byte(nil))
+	if e != nil {
+		t.Fatal(e)
+	}
+	got := make(chan http.Response[[]byte], 1)
+	f.Scheme(f.p, func(string, http.Request[[]byte], func(http.Response[[]byte])) { t.Error("IPC reached assets") })(f.v.label, r, func(reply http.Response[[]byte]) { got <- reply })
+	select {
+	case res := <-got:
+		return res
+	case <-time.After(time.Second):
+		t.Fatal("missing response")
+		panic("unreachable")
+	}
+}
+
+func TestAdapterReceipt(t *testing.T) {
+	for _, name := range []string{"owner", "replacement", "window", "another view", "old generation", "no generation", "stale", "old context", "origin", "policy", "port", "key", "child", "missing origin", "foreign", "no view", "replay", "head", "options", "method", "corrupt"} {
+		t.Run(name, func(t *testing.T) {
+			f := fixture8(t, BindingOptions{})
+			ctx, cancel := context.WithCancel(f.d.ctx)
+			defer cancel()
+			f.d.ctx = ctx
+			oldLive := true
+			f.d.current = func() bool { return oldLive }
+			data := []byte("sealed")
+			token, ok := f.responses.put(f.d, ipc.ResponseEntry{Data: data, OK: true, IsBinary: true})
+			if !ok {
+				t.Fatal("store")
+			}
+			data[0] = 'x'
+			path := "__ipc_res__/" + token
+			method := "GET"
+			want := 403
+			switch name {
+			case "owner":
+				want = 200
+			case "replacement":
+				copy := *f.v
+				f.p.Lookup = func(string) port.ProtocolView { return &copy }
+			case "window":
+				f.v.window = "two"
+			case "another view":
+				f.v = &boundView{policyView: &policyView{window: "two", label: "two"}}
+				f.req.Sender.Label = "two"
+				f.p.Lookup = func(string) port.ProtocolView { return f.v }
+			case "old generation":
+				oldLive = false
+			case "no generation":
+				f.req.Sender.IsCurrent = nil
+			case "stale":
+				f.req.Sender.IsCurrent = func() bool { return false }
+			case "old context":
+				cancel()
+			case "origin":
+				f.req.URL, _ = url.Parse("http://localhost:8123/")
+				f.req.Sender.URL = f.req.URL.String()
+			case "policy":
+				f.p.Policy.(*policySlot).current.Load().Policy.DefaultDeny = true
+				f.p.Policy.(*policySlot).current.Load().Policy.Rules = nil
+			case "port":
+				f.p.Authority = nil
+			case "key":
+				f.req.InvokeKey = ""
+			case "child":
+				f.req.Sender.MainFrame = false
+			case "missing origin":
+				f.req.URL = nil
+			case "foreign":
+				f.req.URL, _ = url.Parse("https://example.org/")
+			case "no view":
+				f.p.Lookup = func(string) port.ProtocolView { return nil }
+			case "replay":
+				f.request(t, method, path)
+				want = 404
+			case "head":
+				method = "HEAD"
+				want = 200
+			case "options":
+				method = "OPTIONS"
+				want = 204
+			case "method":
+				method = "DELETE"
+				want = 405
+			case "corrupt":
+				path += "%2F"
+				want = 400
+			}
+			got := f.request(t, method, path)
+			if int(got.Status.Uint16()) != want {
+				t.Fatalf("status %d want %d", got.Status.Uint16(), want)
+			}
+			if (name == "owner") != (string(got.Body) == "sealed") {
+				t.Fatal("incorrect body")
+			}
+			if (f.responses.lookup(token) == nil) != (name == "owner" || name == "replay" || name == "head") {
+				t.Fatal("incorrect consumption")
+			}
+		})
+	}
+}
+
+func TestAdapterQueueLimits(t *testing.T) {
+	now := time.Unix(0, 0)
+	f := fixture8(t, BindingOptions{Store: ipc.ResponseStoreConfig{MaxEntries: 2, MaxBytes: 8, Threshold: 2, TTL: time.Second, Now: func() time.Time { return now }}})
+	q := f.responses
+	put := func(s string, ok bool) string {
+		t.Helper()
+		tok, stored := q.put(f.d, ipc.ResponseEntry{OK: true, Data: []byte(s)})
+		if stored != ok {
+			t.Fatalf("length %d", len(s))
+		}
+		return tok
+	}
+	put("12", false)
+	a := put("123", true)
+	b := put("12345", true)
+	if q.store.TotalBytes() != 8 || q.lookup(a) == nil {
+		t.Fatal("exact byte limit")
+	}
+	put("123456789", false)
+	if q.lookup(a) == nil {
+		t.Fatal("oversize evicted a live response")
+	}
+	c := put("123", true)
+	if q.lookup(a) != nil || q.lookup(b) == nil {
+		t.Fatal("FIFO")
+	}
+	now = now.Add(time.Second)
+	if q.lookup(c) == nil {
+		t.Fatal("expired at TTL")
+	}
+	now = now.Add(time.Nanosecond)
+	if q.lookup(c) != nil || q.fifo.Len() != 0 {
+		t.Fatal("expired metadata")
+	}
+	put("12345678", true)
+	d := put("123", true)
+	if q.fifo.Len() != 1 || q.lookup(d) == nil {
+		t.Fatal("byte pressure")
+	}
+	f.d.current = nil
+	put("123", false)
+	f.d.current = func() bool { return false }
+	put("123", false)
+	f.d.current = func() bool { return true }
+	f.d.origin = "file://"
+	put("123", false)
+}
+
+func TestAdapterDefaultStore(t *testing.T) {
+	now := time.Unix(0, 0)
+	f := fixture8(t, BindingOptions{Store: ipc.ResponseStoreConfig{Now: func() time.Time { return now }}})
+	q := f.responses
+	entry := ipc.ResponseEntry{Data: make([]byte, 16*1024)}
+	if _, ok := q.put(f.d, entry); ok {
+		t.Fatal("threshold")
+	}
+	entry.Data = append(entry.Data, 0)
+	first, ok := q.put(f.d, entry)
+	if !ok {
+		t.Fatal("threshold + 1")
+	}
+	for range 511 {
+		if _, ok = q.put(f.d, ipc.ResponseEntry{IsBinary: true, Data: []byte{0}}); !ok {
+			t.Fatal("binary")
+		}
+	}
+	if q.lookup(first) == nil {
+		t.Fatal("before count limit")
+	}
+	last, _ := q.put(f.d, entry)
+	if q.lookup(first) != nil || len(q.index) != 512 {
+		t.Fatal("count limit")
+	}
+	now = now.Add(30 * time.Second)
+	if q.lookup(last) == nil {
+		t.Fatal("TTL boundary")
+	}
+	now = now.Add(time.Nanosecond)
+	if q.lookup(last) != nil {
+		t.Fatal("stale")
+	}
+}
+
+func TestAdapterSingleConsumer(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	q := f.responses
+	token, _ := q.put(f.d, ipc.ResponseEntry{IsBinary: true, OK: true, Data: []byte("answer")})
+	el := q.lookup(token)
+	var count atomic.Int32
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() {
+			if q.read(el, f.d, "GET").Status.Uint16() == 200 {
+				count.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if count.Load() != 1 {
+		t.Fatal(count.Load())
+	}
+}
+
+type bindingExample struct{}
+
+func (bindingExample) Read(x string) string { return x + "!" }
+
+func TestAdapterBindings(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	if err := f.BindStruct(bindingExample{}); err != nil {
+		t.Fatal(err)
+	}
+	req := core.InvokeRequest{ID: "q", Cmd: "read", Args: json.RawMessage(`["ok"]`)}
+	first := f.execute(f.d.ctx, req, false)
+	if !first.OK || string(first.Data) != `"ok!"` {
+		t.Fatal(string(first.Data))
+	}
+	f.Bind("read", func(context.Context, json.RawMessage) (any, error) { panic("probe") })
+	got := f.request(t, "GET", "__ipc__/read")
+	if !strings.Contains(string(got.Body), ipc.ErrCodeHandlerPanic) {
+		t.Fatal("panic lost")
+	}
+	f.Bind("read", func(c context.Context, args json.RawMessage) (any, error) {
+		if ipc.NativeWindowLabelFromContext(c) != "main" || string(args) != "123" {
+			return nil, errors.New("bad identity or arguments")
+		}
+		if _, ok := ipc.HeaderFromContext(c, "Tauri-Invoke-Key"); ok {
+			return nil, errors.New("private header")
+		}
+		return ipc.NewRawBinary([]byte{1, 2, 3}, ""), nil
+	})
+	got = f.request(t, "GET", "__ipc__/read?w=foreign&a=123")
+	if string(got.Body) != "\x01\x02\x03" {
+		t.Fatal("binary")
+	}
+	for _, name := range []string{"absent", "key", "frame", "policy"} {
+		f := fixture8(t, BindingOptions{Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse {
+			t.Error("unexpected handler")
+			return core.InvokeResponse{}
+		}})
+		switch name {
+		case "absent":
+			f.req.URL = nil
+		case "key":
+			f.req.InvokeKey = ""
+		case "frame":
+			f.req.Sender.MainFrame = false
+		case "policy":
+			f.p.Policy.(*policySlot).current.Load().Policy = &ipc.IPCPolicy{DefaultDeny: true}
+		}
+		got = f.request(t, "GET", "__ipc__/read")
+		if name == "policy" {
+			if got.Status.Uint16() != 200 || !strings.HasPrefix(string(got.Body), ipc.ErrCodePermissionDenied+": ") {
+				t.Fatal("policy text")
+			}
+		} else if got.Status.Uint16() != 403 {
+			t.Fatal(name)
+		}
+	}
+}
+
+func TestAdapterCommandSchedule(t *testing.T) {
+	for _, mode := range []string{"sync", "async", "cancel before", "cancel during", "navigate", "closed"} {
+		f := fixture8(t, BindingOptions{Async: map[string]bool{"read": mode == "async"}})
+		ctx, cancel := context.WithCancel(f.d.ctx)
+		f.d.ctx = ctx
+		count := 0
+		called := make(chan bool, 1)
+		replies := make(chan bool, 1)
+		f.v.run = func(fn func()) error {
+			count++
+			if mode == "cancel before" {
+				cancel()
+			}
+			if mode == "closed" {
+				return errors.New("closed")
+			}
+			fn()
+			return nil
+		}
+		active := true
+		f.d.current = func() bool { return active }
+		f.Bind("read", func(context.Context, json.RawMessage) (any, error) {
+			called <- true
+			if mode == "cancel during" {
+				cancel()
+			}
+			if mode == "navigate" {
+				active = false
+			}
+			return "x", nil
+		})
+		f.dispatch(f.d, core.InvokeRequest{Cmd: "read"}, func(e ipc.ResponseEntry) { replies <- e.OK }, func() {})
+		if mode == "async" {
+			select {
+			case ok := <-replies:
+				if !ok || count != 0 {
+					t.Fatal("async")
+				}
+			case <-time.After(time.Second):
+				t.Fatal("not delivered")
+			}
+		} else {
+			if count != 1 || (len(called) == 0) != (mode == "closed" || mode == "cancel before") || (len(replies) == 1) != (mode == "sync" || mode == "closed") {
+				t.Fatal(mode)
+			}
+		}
+		cancel()
+	}
+}
+
+func TestAdapterLegacyRouter(t *testing.T) {
+	for _, capture := range []bool{false, true} {
+		f := fixture8(t, BindingOptions{Router: func(c context.Context, raw []byte) (string, error) {
+			var r core.InvokeRequest
+			if err := json.Unmarshal(raw, &r); err != nil {
+				t.Fatal(err)
+			}
+			if !capture {
+				c = context.Background()
+			}
+			return ipc.FormatResolveJSContext(c, core.NewInvokeResponse(r.ID, r.Args))
+		}})
+		got := f.request(t, "GET", "__ipc__/read?id=5&a=123")
+		if capture && string(got.Body) != "123" || !capture && string(got.Body) != `{"id":"5","ok":true,"data":123}` {
+			t.Fatal(string(got.Body))
+		}
+	}
+}
+
+func TestAdapterReceiptAtTake(t *testing.T) {
+	for _, name := range []string{"view", "reparented", "context", "registration", "generation", "changed origin", "stale receipt"} {
+		t.Run(name, func(t *testing.T) {
+			f := fixture8(t, BindingOptions{})
+			q := f.responses
+			token, _ := q.put(f.d, ipc.ResponseEntry{OK: true, IsBinary: true, Data: []byte("test")})
+			el := q.lookup(token)
+			now := f.d
+			switch name {
+			case "view":
+				copy := *f.v
+				now.view = &copy
+			case "reparented":
+				now.window = "moved"
+			case "context":
+				ctx, cancel := context.WithCancel(now.ctx)
+				cancel()
+				now.ctx = ctx
+			case "registration":
+				f.v.closed = true
+			case "changed origin":
+				now.origin = "https://different.example"
+			case "generation":
+				now.current = func() bool { return false }
+			case "stale receipt":
+				if q.read(el, now, "GET").Status.Uint16() != 200 {
+					t.Fatal("first read")
+				}
+			}
+			got := q.read(el, now, "GET")
+			if name == "stale receipt" {
+				if got.Status.Uint16() != 404 || string(got.Body) != "ipc response not found" {
+					t.Fatal("stale receipt")
+				}
+			} else if got.Status.Uint16() != 403 || q.lookup(token) == nil {
+				t.Fatal("invalid lease")
+			}
+		})
+	}
+}
+
+func TestAdapterRouteLabels(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	token, _ := f.responses.put(f.d, ipc.ResponseEntry{OK: true, IsBinary: true, Data: []byte("test")})
+	h := f.Scheme(f.p, nil)
+	for _, mode := range []string{"other label", "duplicate", "missing policy", "unknown sender", "wrong verb", "wrong header", "method"} {
+		b := http.NewRequestBuilder().URI(appBaseURL+"__ipc_res__/"+token).Header("Tauri-Invoke-Key", f.p.InvokeKey).Header("Origin", f.d.origin)
+		label := f.v.label
+		if mode != "unknown sender" {
+			b.Extension(f.req.Sender)
+		}
+		switch mode {
+		case "other label":
+			label = "other"
+		case "duplicate":
+			b.Header("Origin", f.d.origin)
+		case "missing policy":
+			p := f.p
+			p.Policy = nil
+			h = f.Scheme(p, nil)
+		case "wrong verb":
+			b.Method("DELETE").Header("X-Gouri-Response-Method", "GET")
+		case "wrong header":
+			b.Method("POST").Header("X-Gouri-Response-Method", "HEAD")
+		case "method":
+			b.Method("POST")
+		}
+		req, e := http.BuildRequest(b, []byte(nil))
+		if e != nil {
+			t.Fatal(e)
+		}
+		var code uint16
+		h(label, req, func(res http.Response[[]byte]) { code = res.Status.Uint16() })
+		if code < 400 || f.responses.lookup(token) == nil {
+			t.Fatal(mode, code)
+		}
+		h = f.Scheme(f.p, nil)
+	}
+}
+
+func TestAdapterDirectRaw(t *testing.T) {
+	f := fixture8(t, BindingOptions{Direct: ipc.NewDirectIPCHandlerFromRaw(func(c context.Context, cmd string, a json.RawMessage) ipc.RawIPCResponse {
+		if ipc.WindowLabelFromContext(c) != "main" || cmd != "read" || string(a) != "1" {
+			t.Fatal("bad command")
+		}
+		return ipc.RawIPCResponse{Data: []byte{1, 0, 2}, OK: true, IsBinary: true}
+	})})
+	f.Bind("read", func(context.Context, json.RawMessage) (any, error) { t.Fatal("wrong precedence"); return nil, nil })
+	got := f.request(t, "GET", "__ipc__/read?a=1")
+	if string(got.Body) != "\x01\x00\x02" {
+		t.Fatal("raw response")
+	}
+}
+
+func TestAdapterOutOfOrder(t *testing.T) {
+	for _, method := range []string{"GET", "HEAD"} {
+		f := fixture8(t, BindingOptions{})
+		q := f.responses
+		e := ipc.ResponseEntry{IsBinary: true, OK: true, Data: []byte{1}}
+		first, _ := q.put(f.d, e)
+		last, _ := q.put(f.d, e)
+		if q.read(q.lookup(last), f.d, method).Status.Uint16() != 200 || q.lookup(first) == nil || q.lookup(last) != nil {
+			t.Fatal(method)
+		}
+		f.v.window = "two"
+		if _, ok := q.put(f.d, e); ok {
+			t.Fatal("moved view")
+		}
+	}
+}
+
+func TestAdapterLegacyBinary(t *testing.T) {
+	f := fixture8(t, BindingOptions{Store: ipc.ResponseStoreConfig{Threshold: 64}})
+	for _, n := range []int{48, 49} {
+		f.Bind("read", func(context.Context, json.RawMessage) (any, error) { return ipc.BinaryResponse(make([]byte, n)), nil })
+		for _, env := range []bool{false, true} {
+			e := f.execute(f.d.ctx, core.InvokeRequest{Cmd: "read"}, env)
+			if !e.OK || e.IsBinary != (!env || n > 48) {
+				t.Fatal(n, env)
+			}
+		}
+	}
+}
+
+func TestAdapterAmbiguousEndpoint(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	token, _ := f.responses.put(f.d, ipc.ResponseEntry{IsBinary: true, OK: true, Data: []byte("one")})
+	b := http.NewRequestBuilder().URI("gouri://__ipc__/__ipc_res__/"+token).Extension(f.req.Sender).Header("Origin", f.d.origin).Header("Tauri-Invoke-Key", f.req.InvokeKey)
+	r, err := http.BuildRequest(b, []byte(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var code uint16
+	f.Scheme(f.p, nil)(f.v.label, r, func(res http.Response[[]byte]) { code = res.Status.Uint16() })
+	if code != 400 || f.responses.lookup(token) == nil {
+		t.Fatal(code)
+	}
+}
+
+func TestAdapterDirectCancellation(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.p.Policy.(*policySlot).current.Load().DocumentContext = func(string, string) context.Context { return ctx }
+	f.Bind("read", func(context.Context, json.RawMessage) (any, error) { cancel(); return "late", nil })
+	got := f.request(t, "POST", "__ipc__/read")
+	if got.Status.Uint16() != 403 || len(got.Body) != 0 {
+		t.Fatal("cancelled load")
+	}
+}
+
+// The two live checks can observe different parents if a reparent happens
+// between them. The two captured identities must agree independently.
+func TestAdapterReceiptReparentBetweenChecks(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	q := f.responses
+	move := false
+	f.d.current = func() bool {
+		if move {
+			f.v.window = "next"
+		}
+		return true
+	}
+	token, _ := q.put(f.d, ipc.ResponseEntry{OK: true, IsBinary: true, Data: []byte("one")})
+	move = true
+	now := f.d
+	now.window = "next"
+	if q.read(q.lookup(token), now, "GET").Status.Uint16() != 403 || q.lookup(token) == nil {
+		t.Fatal("mixed window snapshots")
+	}
+}
+
+// Simulate an index replacement between lookup and take without relying
+// on the token generator ever returning a particular value.
+func TestAdapterReceiptIndexReplacement(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	q := f.responses
+	token, _ := q.put(f.d, ipc.ResponseEntry{OK: true, IsBinary: true, Data: []byte("one")})
+	old := q.lookup(token)
+	q.remove(old)
+	q.index[token] = q.fifo.PushBack(old.Value)
+	if q.read(old, f.d, "GET").Status.Uint16() != 404 || q.lookup(token) == nil || q.store.Len() != 1 {
+		t.Fatal("replaced receipt")
+	}
+}

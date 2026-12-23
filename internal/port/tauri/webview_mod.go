@@ -555,6 +555,9 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			_ = resolver.Reject("Command handler panicked")
 		}
 	}()
+	if host := w.manager().context.DesktopIPC; host != nil && host.Invoke(w, req, resolver) {
+		return
+	}
 	body := ipc.InvokeBody{JSON: req.Body.Data}
 	if req.Body.Raw {
 		body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: req.Body.Data}

@@ -78,6 +78,9 @@ func SetIPCPolicy(c *tauri.Context, p *ipc.IPCPolicy) error {
 	}
 	next := *s.current.Load()
 	next.Policy = copyPolicy(p)
+	if b, ok := c.DesktopIPC.(*Bindings); ok {
+		b.commands.SetPolicy(copyPolicy(next.Policy))
+	}
 	s.current.Store(&next)
 	return nil
 }
@@ -172,7 +175,7 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		// BridgeScript normally appends Gouri's emulation of the Tauri
 		// internals. Here the port has installed the real internals already.
 		// Install just the SDK on its invoke function, with no second transport.
-		addBridge(rt.InitializationScript{Script: `window.__GOURI_INTERNALS__ = {invoke: window.__TAURI_INTERNALS__.invoke};` + "\n" + strings.TrimSuffix(bridge, internals)})
+		addBridge(rt.InitializationScript{Script: `window.__GOURI_INTERNALS__ = {invoke: window.__GOURI_INVOKE__ || window.__TAURI_INTERNALS__.invoke};` + "\n" + strings.TrimSuffix(bridge, internals)})
 		if d.global {
 			addBridge(rt.InitializationScript{Script: global})
 		}

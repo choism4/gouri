@@ -256,6 +256,28 @@ func (p Protocol) senderURL(req InvokeRequest) *url.URL {
 	return u
 }
 
+// AuthorizeScheme checks native metadata for a host transport without
+// requiring Tauri's callback numbers. The host parses the command once.
+func (p Protocol) AuthorizeScheme(view ProtocolView, command string, r http.Request[[]byte]) (AuthorizedInvoke, string) {
+	if p.Policy == nil || view == nil {
+		return AuthorizedInvoke{}, ""
+	}
+	origin, err := readHeader(r.Headers, "Origin", "Origin")
+	if err != nil {
+		return AuthorizedInvoke{}, ""
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return AuthorizedInvoke{}, ""
+	}
+	key, err := readHeader(r.Headers, invokeKeyHeader, "Tauri invoke key")
+	if err != nil {
+		return AuthorizedInvoke{}, ""
+	}
+	sender, _ := http.GetExtension[CommittedSender](r.Extensions)
+	return p.Authorize(view, InvokeRequest{Command: command, Sender: sender, URL: u, InvokeKey: key, schemeRequest: true})
+}
+
 // Authorize is shared by direct invocation, postMessage and the IPC scheme.
 // Empty denial means drop without responding. A transport Origin only
 // corroborates the native sender. Use the committed document for ACL lookup.

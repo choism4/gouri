@@ -90,6 +90,12 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 	)
 	keyScript := mainScript(m.hooks.script)
 	keyScript.InvokeKeyScript = true
+	if host := m.context.DesktopIPC; host != nil {
+		keyScript.Script, e = host.KeyScript(keyScript.Script, a.UseHTTPSScheme)
+		if e != nil {
+			return e
+		}
+	}
 	out := []rt.InitializationScript{mainScript(marker), keyScript, mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
 	out = append(out, m.plugins.scripts()...)
 	if origin != "" {
@@ -359,6 +365,9 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		}
 		return v
 	}}
+	if host := m.context.DesktopIPC; host != nil {
+		p.RegisterUriSchemeProtocol("gouri", host.Scheme(transport, custom["gouri"]))
+	}
 	if _, ok := custom["tauri"]; !ok {
 		handler := p.WebResourceRequestHandler
 		p.WebResourceRequestHandler = nil

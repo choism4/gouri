@@ -1,0 +1,256 @@
+package desktopadapter
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/choism4/gouri/internal/port/tauri"
+	port "github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+// BindingOptions has the public WithRouter and WithDirectIPCHandler forms.
+// WithRawIPCHandler supplies ipc.NewDirectIPCHandlerFromRaw as Direct.
+// Async is native registration metadata. A caller cannot choose its executor.
+type BindingOptions struct {
+	Router func(context.Context, []byte) (string, error)
+	Direct ipc.DirectIPCHandler
+	Async  map[string]bool
+	Store  ipc.ResponseStoreConfig
+}
+
+type Bindings struct {
+	options   BindingOptions
+	commands  *ipc.Router
+	responses *responseQueue
+}
+
+func NewBindings(o BindingOptions) *Bindings {
+	o.Async = maps.Clone(o.Async)
+	return &Bindings{o, ipc.NewRouter(), newResponseQueue(o.Store)}
+}
+func (b *Bindings) Bind(name string, h core.InvokeHandler) { b.commands.Bind(name, h) }
+func (b *Bindings) BindStruct(v any) error                 { return b.commands.BindStruct(v) }
+
+// Connect follows ConnectIPC in the owner's connection list. Scheme
+// wrapping happens per view, after all custom schemes have been registered.
+func (b *Bindings) Connect(builder *tauri.Builder, c *tauri.Context, _ Application) (*tauri.Builder, error) {
+	if c == nil || c.Authority == nil {
+		return nil, errors.New("bindings require an IPC authority")
+	}
+	slot, ok := c.DocumentPolicy.(*policySlot)
+	if !ok || c.DesktopIPC != nil {
+		return nil, errors.New("bindings require a single desktop IPC policy")
+	}
+	b.commands.SetPolicy(copyPolicy(slot.current.Load().Policy))
+	c.DesktopIPC = b
+	return builder, nil
+}
+
+//go:embed bindings.js
+var bindingScript string
+
+// KeyScript keeps the credential in the marked closure. Only a fixed
+// application endpoint receives it, regardless of the page's base URL.
+func (b *Bindings) KeyScript(script string, https bool) (string, error) {
+	const anchor = "const processIpcMessage ="
+	if strings.Count(script, anchor) != 1 {
+		return "", errors.New("desktop IPC requires the standard invoke script")
+	}
+	base := "gouri://localhost"
+	if runtime.GOOS == "windows" || runtime.GOOS == "android" {
+		base = "http://gouri.localhost"
+		if https {
+			base = "https://gouri.localhost"
+		}
+	}
+	js := strings.ReplaceAll(bindingScript, "__DESKTOP_BASE__", strconv.Quote(base))
+	js = strings.ReplaceAll(js, "__DIRECT_LIMIT__", strconv.Itoa(ipc.DefaultDirectIPCMaxURLLength))
+	return strings.Replace(script, anchor, js+"\n"+anchor, 1), nil
+}
+
+func entryError(msg string) ipc.ResponseEntry {
+	return ipc.ResponseEntry{Data: []byte(msg), ContentType: "text/plain; charset=utf-8"}
+}
+func (b *Bindings) execute(ctx context.Context, r core.InvokeRequest, envelope bool) (out ipc.ResponseEntry) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			out = entryError(fmt.Sprintf("%s: command %q panicked: %v", ipc.ErrCodeHandlerPanic, r.Cmd, rec))
+		}
+	}()
+	var response core.InvokeResponse
+	switch {
+	case b.options.Direct != nil:
+		response = b.options.Direct(ctx, r)
+	case b.options.Router != nil:
+		captureCtx, take := ipc.WithDirectResponseCapture(ctx)
+		raw := ipc.BuildRawRequestEnvelope(r.ID, r.Cmd, r.Args, ipc.NativeWindowLabelFromContext(ctx))
+		js, err := b.options.Router(captureCtx, raw)
+		if entry, ok := take(); ok {
+			return entry
+		}
+		if err != nil {
+			return entryError(err.Error())
+		}
+		if js == "" {
+			return ipc.ResponseEntry{OK: true, Data: []byte("null")}
+		}
+		if entry, ok := ipc.DecodeEvalJSResponse(js, nil); ok && json.Valid(entry.Data) {
+			return entry
+		}
+		return entryError(ipc.ErrCodeInternal + ": unsupported router response on direct IPC")
+	default:
+		response = b.commands.Handle(ctx, r)
+	}
+	// Legacy binary maps follow FormatResolveJSWithStore on the envelope
+	// route. Small maps go through normal JSON sizing, while direct replies
+	// and RawBinary use the binary representation at every size.
+	if envelope && response.OK {
+		var encoded string
+		var legacy bool
+		switch m := response.Data.(type) {
+		case map[string]string:
+			encoded, legacy = m[ipc.BinaryResponseKey]
+			legacy = legacy && len(m) == 1
+		case map[string]any:
+			encoded, legacy = m[ipc.BinaryResponseKey].(string)
+			legacy = legacy && len(m) == 1
+		}
+		if legacy && len(encoded) <= b.responses.store.Threshold() {
+			data, err := json.Marshal(response.Data)
+			if err != nil {
+				return entryError(err.Error())
+			}
+			response.Data = json.RawMessage(data)
+		}
+	}
+	entry, err := ipc.EncodeDirectResponseEntry(response)
+	if err != nil {
+		return entryError(err.Error())
+	}
+	return entry
+}
+
+type commandView interface {
+	port.ProtocolView
+	RunOnMainThread(func()) error
+}
+
+type document struct {
+	view                    commandView
+	window, origin, command string
+	current                 func() bool
+	ctx                     context.Context
+	envelope                bool
+}
+
+func bindingDocument(v commandView, r port.InvokeRequest) document {
+	return document{v, ipc.NativeWindowLabelFromContext(r.Context), ipc.OriginFromContext(r.Context), r.Command, r.Sender.IsCurrent, r.Context, false}
+}
+func (d document) live() bool {
+	return d.ctx.Err() == nil && d.view.IsRegistered() && d.view.WindowLabel() == d.window && (d.current == nil || d.current())
+}
+
+func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.ResponseEntry), cancelled func()) {
+	req.Args = slices.Clone(req.Args)
+	run := func() {
+		if !d.live() {
+			cancelled()
+			return
+		}
+		out := b.execute(d.ctx, req, d.envelope)
+		if d.live() {
+			done(out)
+		} else {
+			cancelled()
+		}
+	}
+	if b.options.Async[req.Cmd] {
+		go run()
+		return
+	}
+	if err := d.view.RunOnMainThread(run); err != nil {
+		if d.live() {
+			done(entryError(err.Error()))
+		} else {
+			cancelled()
+		}
+	}
+}
+
+func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.InvokeResolver) bool {
+	if strings.HasPrefix(r.Command, "plugin:") && !b.commands.Has(r.Command) {
+		return false
+	}
+	if r.Context == nil {
+		return true
+	}
+	headers, ok := publicHeaders(r.Headers)
+	if !ok {
+		_ = resolver.Reject(ipc.ErrCodeInvalidArgs + ": ambiguous headers")
+		return true
+	}
+	id := headers[ipc.HeaderIPCReqID]
+	envelope := id != ""
+	if !envelope {
+		id = strconv.FormatUint(uint64(r.Callback), 10)
+	}
+	d := bindingDocument(w, r)
+	d.envelope = envelope
+	d.ctx = ipc.WithHeaders(d.ctx, headers)
+	args := r.Body.Data
+	if r.Body.Raw {
+		args = json.RawMessage(port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON())
+	}
+	b.dispatch(d, core.InvokeRequest{ID: id, Cmd: r.Command, Args: args}, func(entry ipc.ResponseEntry) {
+		if !envelope {
+			if !entry.OK {
+				_ = resolver.Reject(string(entry.Data))
+			} else if entry.IsBinary {
+				_ = resolver.Resolve(port.NewInvokeResponseBodyRaw(slices.Clone(entry.Data)))
+			} else {
+				_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(entry.Data)))
+			}
+			return
+		}
+		if token, ok := b.responses.put(d, entry); ok {
+			_ = resolver.ResolveAny(map[string]string{"id": id, "token": token})
+			return
+		}
+		data, err := envelopeBytes(id, entry)
+		if err != nil {
+			_ = resolver.Reject(err.Error())
+			return
+		}
+		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
+	}, func() { /* A departed document has no live callback. */ })
+	return true
+}
+
+func envelopeBytes(id string, e ipc.ResponseEntry) ([]byte, error) {
+	if e.IsEnvelope {
+		if !json.Valid(e.Data) {
+			return nil, errors.New("invalid IPC envelope")
+		}
+		return slices.Clone(e.Data), nil
+	}
+	r := core.InvokeResponse{ID: id, OK: e.OK}
+	switch {
+	case !e.OK:
+		r.Error = string(e.Data)
+	case e.IsBinary:
+		r.Data = ipc.BinaryResponse(e.Data)
+	default:
+		r.Data = json.RawMessage(e.Data)
+	}
+	return json.Marshal(r)
+}
