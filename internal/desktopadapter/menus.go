@@ -27,7 +27,7 @@ var (
 // Menus is the backend of pkg/plugin/menu on the menus of the port. Put it into Options.Menus.
 //
 // The public objects are the only registry: Menus keeps what is native for them and tells the public
-// menu about a click, and the menu plugin of the port, which has a registry of its own, is taken out.
+// menu about a click, and the menu and tray plugins of the port, which have registries of their own, are taken out.
 //
 // All fields belong to the owner thread. No lock is held, neither here nor by the callers, so the code
 // of the application can call back from everywhere.
@@ -44,6 +44,8 @@ type Menus struct {
 	installed *nativeMenu                   // the bar of the application on macOS
 	shared    map[*menu.Menu]*nativeMenu    // what popups, NativeHandle and macOS use
 	bars      map[*tauri.Window]*nativeMenu // the others
+	kept      map[*nativeMenu]bool          // those of tray icons
+	trays     *Trays                        // nil without Options.Trays
 	nodes     map[uint64][]*menuNode        // by RID
 	clicks    map[string]click
 	last      uint64
@@ -88,6 +90,7 @@ type menuNode struct {
 func (m *Menus) init(a *App) {
 	m.app, m.barPerWindow = a, a.opts.Settings.GOOS != "darwin"
 	m.shared, m.bars = map[*menu.Menu]*nativeMenu{}, map[*tauri.Window]*nativeMenu{}
+	m.kept, m.trays = map[*nativeMenu]bool{}, a.opts.Trays
 	m.nodes, m.clicks = map[uint64][]*menuNode{}, map[string]click{}
 }
 
@@ -97,6 +100,13 @@ func (m *Menus) connect(b *tauri.Builder, context *tauri.Context, _ Application)
 	b, err := b.OnMenuEvent(func(_ *tauri.AppHandle, e tauri.MenuEvent) { m.clicked(e.ID) })
 	if err != nil {
 		return nil, err
+	}
+	if m.trays != nil {
+		// This also makes the port listen to the tray icons of the system.
+		b, err = b.OnTrayIconEvent(func(_ *tauri.AppHandle, e tauri.TrayIconEvent) { m.trays.event(e) })
+		if err != nil {
+			return nil, err
+		}
 	}
 	b, err = b.OnWindowEvent(func(w *tauri.Window, e tauri.WindowEvent) {
 		if _, ok := e.(tauriruntime.WindowEventDestroyed); ok {
@@ -121,6 +131,7 @@ func (m *Menus) connect(b *tauri.Builder, context *tauri.Context, _ Application)
 	plugin.Initialize = func(h *tauri.AppHandle, _ json.RawMessage) error {
 		m.handle = h
 		h.RemovePlugin("menu")
+		h.RemovePlugin("tray")
 		return nil
 	}
 	if m.app.opts.MenuKeysFromPage {
@@ -159,6 +170,9 @@ func (m *Menus) end() {
 		return
 	}
 	m.ended = true
+	if m.trays != nil {
+		m.trays.end()
+	}
 	for _, n := range m.shared {
 		m.close(n)
 	}
@@ -201,6 +215,11 @@ func (m *Menus) SyncMenu(p *menu.Menu) (handle uintptr, err error) {
 		for _, bar := range m.bars {
 			if bar.menu == p {
 				err = errors.Join(err, m.sync(bar))
+			}
+		}
+		for n := range m.kept {
+			if n.menu == p {
+				err = errors.Join(err, m.sync(n))
 			}
 		}
 		return err

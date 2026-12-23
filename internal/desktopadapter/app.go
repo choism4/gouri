@@ -68,6 +68,8 @@ type Options struct {
 	IPC IPCGate
 	// Menus is the backend of the menu plugin. It serves this application only.
 	Menus *Menus
+	// Trays is the backend of the tray plugin. It needs Menus.
+	Trays *Trays
 	// MenuKeysFromPage reports a menu item whose key is pressed while the page has the focus, on
 	// Windows, and keeps the key from the page. Tauri leaves the key to the page. It needs Menus.
 	MenuKeysFromPage bool
@@ -147,10 +149,17 @@ func New(collect func() (Options, error)) (*App, error) {
 			o.Builder = tauri.NewBuilder
 		}
 		a := &App{opts: o}
+		if o.Trays != nil && o.Menus == nil {
+			return nil, fmt.Errorf("%w: tray icons without menus", desktopowner.ErrUnavailable)
+		}
 		if o.Menus != nil {
 			o.Menus.init(a)
 			a.opts.Connect = append(slices.Clip(o.Connect), o.Menus.connect)
 			desktopowner.SetMenus(o.Menus)
+			if o.Trays != nil {
+				o.Trays.init(o.Menus)
+				desktopowner.SetTrays(o.Trays)
+			}
 		}
 		return a, nil
 	})

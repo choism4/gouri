@@ -1,5 +1,5 @@
-name: Menus of the public package on the port (real windows)
-# The same program with the backend of today and with the menus of the port.
+name: Menus and tray icons of the public packages on the port (real windows)
+# The same program with the backend of today and with the menus and tray icons of the port.
 # port/reference/menu-adapter/README.md says what it does.
 on:
   pull_request:
@@ -8,7 +8,10 @@ on:
       - 'internal/desktopadapter/**'
       - 'internal/port/muda/**'
       - 'internal/port/tauri/*menu*'
+      - 'internal/port/tauri/*tray*'
+      - 'internal/port/trayicon/**'
       - 'pkg/plugin/menu/**'
+      - 'pkg/plugin/tray/**'
       - '.github/workflows/menu-adapter.yml'
   workflow_dispatch:
 
@@ -49,12 +52,23 @@ jobs:
         run: |
           bash e2e/gate4/ci/macos-grant-input.sh "$PWD/out/today.exe"
           bash e2e/gate4/ci/macos-grant-input.sh "$PWD/out/port.exe"
+      # The taskbar of Server 2022 shows new icons once this is set. That of Server 2025 hides them in a
+      # menu, where the mouse does not reach them.
+      - name: Show every tray icon
+        if: matrix.os == 'windows-2022'
+        run: |
+          reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' //v AutoRestartShell //t REG_DWORD //d 0 //f
+          taskkill //f //im explorer.exe || true
+          reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer' //v EnableAutoTray //t REG_DWORD //d 0 //f
+          powershell -c "Start-Process explorer.exe"; sleep 8
       - name: Run each three times, in turns
+        env:
+          TRAY: ${{ matrix.os != 'windows-latest' }}
         run: |
           failed=0
           record() {
             echo "== $1, run $run"
-            "$PWD/out/${2}" ${3:-} > "out/$1-$run.txt" 2> "out/$1-$run.log" || { echo "::error::$1, run $run: exit $?"; failed=1; tail -60 "out/$1-$run.log"; }
+            "$PWD/out/${2}" -tray="$TRAY" ${3:-} > "out/$1-$run.txt" 2> "out/$1-$run.log" || { echo "::error::$1, run $run: exit $?"; failed=1; tail -60 "out/$1-$run.log"; }
             cat "out/$1-$run.txt"
           }
           for run in 1 2 3; do

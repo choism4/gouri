@@ -32,6 +32,8 @@ type application struct {
 	main   func(func()) // runs on the main thread and waits
 }
 
+var withTray = flag.Bool("tray", true, "also use a tray icon, which the mouse has to reach")
+
 var menuKeys = flag.Bool("menu-keys", true, "report the item whose key is pressed in the page (only with the port)")
 
 func init() { runtime.LockOSThread() }
@@ -239,6 +241,10 @@ func script(l *log, app application, first *menu.Menu, check *menu.CheckMenuItem
 	wait("replace", replaced)
 	click(mainTitle, 0)
 	l.expect("bar replaced while a context menu is open", "second next")
+
+	if *withTray {
+		trayScript(l, n, in, item)
+	}
 
 	done = popup()
 	app.quit()

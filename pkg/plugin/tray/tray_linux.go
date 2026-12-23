@@ -41,7 +41,7 @@ var (
 	sharedLinuxBackend     *linuxBackend
 )
 
-func defaultBackend() Backend {
+func hookBackend() *linuxBackend {
 	sharedLinuxBackendOnce.Do(func() {
 		sharedLinuxBackend = &linuxBackend{
 			entries: make(map[uintptr]*linuxTrayEntry),
@@ -52,7 +52,7 @@ func defaultBackend() Backend {
 
 // SetLinuxHook installs an optional StatusNotifierItem/D-Bus hook for Linux tray updates.
 func SetLinuxHook(hook LinuxHook) {
-	b := defaultBackend().(*linuxBackend)
+	b := hookBackend()
 	b.mu.Lock()
 	b.hook = hook
 	b.mu.Unlock()

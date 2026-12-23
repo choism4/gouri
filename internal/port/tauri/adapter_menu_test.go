@@ -28,6 +28,7 @@ type menuDesk struct {
 	*desk
 	native *tauri.MemoryMenus
 	menus  *desktopadapter.Menus
+	trays  *desktopadapter.Trays
 	macOS  bool
 }
 
@@ -39,10 +40,10 @@ func withMenus(t *testing.T, test func(*menuDesk)) {
 	goos := map[string]string{"macOS": "darwin", "Windows": "windows", "Linux": "linux"}
 	onEach(t, func(k *desk, o *desktopadapter.Options) {
 		name := k.t.Name()[strings.LastIndex(k.t.Name(), "/")+1:]
-		d = menuDesk{desk: k, menus: &desktopadapter.Menus{}, macOS: name == "macOS"}
+		d = menuDesk{desk: k, menus: &desktopadapter.Menus{}, trays: &desktopadapter.Trays{}, macOS: name == "macOS"}
 		d.native = &tauri.MemoryMenus{T: k.t, Os: systems[name], Thread: func() bool { return goroutine() == k.system.owner }}
 		o.Settings.GOOS = goos[name]
-		o.Menus = d.menus
+		o.Menus, o.Trays = d.menus, d.trays
 		o.OnWindowDestroyed = nil // only the menus write down events
 		o.Windows = func(h *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
 			k.handle = h
@@ -60,8 +61,13 @@ func withMenus(t *testing.T, test func(*menuDesk)) {
 		if n := d.native.Left(); n != 0 {
 			k.t.Errorf("%d native objects are left", n)
 		}
-		if err := errors.Join(d.menus.DestroyMenu(1)); err != nil {
-			k.t.Error("DestroyMenu after the end:", err)
+		for i, icon := range d.native.Trays {
+			if !icon.Closed {
+				k.t.Errorf("tray icon %d is left", i)
+			}
+		}
+		if err := errors.Join(d.menus.DestroyMenu(1), d.trays.Remove(1)); err != nil {
+			k.t.Error("a release after the end:", err)
 		}
 	})
 }

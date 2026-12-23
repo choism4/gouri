@@ -114,6 +114,11 @@ type Backend interface {
 	Remove(handle uintptr) error
 }
 
+// leftClickBackend is a Backend that opens the menu itself. The others ask ShowMenuOnLeftClick at each click.
+type leftClickBackend interface {
+	SetShowMenuOnLeftClick(handle uintptr, enable bool) error
+}
+
 var nextTrayRID atomic.Uint64
 
 // TrayIcon represents an active OS system tray / menu bar status icon.
@@ -278,11 +283,16 @@ func (t *TrayIcon) ShowMenuOnLeftClick() bool {
 // SetShowMenuOnLeftClick configures whether a left click opens the attached menu.
 func (t *TrayIcon) SetShowMenuOnLeftClick(enable bool) error {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	if t.removed {
+		t.mu.Unlock()
 		return fmt.Errorf("%s: tray icon %q has been removed", plugin.ErrCodeNotFound, t.id)
 	}
 	t.menuOnLeftClick = enable
+	h, b := t.handle, t.backend
+	t.mu.Unlock()
+	if b, ok := b.(leftClickBackend); ok {
+		return b.SetShowMenuOnLeftClick(h, enable)
+	}
 	return nil
 }
 
