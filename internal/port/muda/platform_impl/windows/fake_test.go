@@ -450,7 +450,7 @@ func (s *fakeSys) SendInput(inputs []KEYBDINPUT) uint32 {
 		}
 		keys = append(keys, fmt.Sprintf("%s%x", sign, in.Vk))
 	}
-	s.write("SendInput(%s)", strings.Join(keys, " "))
+	s.write("keys(%s)", strings.Join(keys, " "))
 	return uint32(len(inputs))
 }
 

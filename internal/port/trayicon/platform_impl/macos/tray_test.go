@@ -219,7 +219,7 @@ func TestPanicInHandler(t *testing.T) {
 	f.take()
 	// The view has gone, or was never one of this package.
 	f.pool(func() {
-		f.b.nativeMouseEvent(target, "mouseDown:", 0)
+		f.b.nativeMouse(target, "mouseDown:", 0)
 		f.b.nativeUpdateTrackingAreas(target)
 	})
 	f.b.nativeDealloc(target)

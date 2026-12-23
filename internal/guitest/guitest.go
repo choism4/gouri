@@ -24,10 +24,13 @@ func SkipReason(what string) string {
 	return fmt.Sprintf("%s opens native windows or sends OS input; set %s=1 to run it (CI sets it; do not run it on a desktop someone is using)", what, Env)
 }
 
-// Require skips the calling test unless GUI tests are enabled.
+// Require skips the calling test unless GUI tests are enabled. On Windows it then waits for
+// its turn: see LockDesktop. Call it before anything that needs a cleanup, so that the
+// windows of the test are closed when the next one starts.
 func Require(t testing.TB) {
 	t.Helper()
 	if !Enabled() {
 		t.Skip("skipping GUI test: " + SkipReason("this test"))
 	}
+	LockDesktop(t)
 }

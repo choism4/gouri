@@ -67,7 +67,7 @@ func registerClass(b *Backend) error {
 	for _, name := range []sel{"mouseDown:", "mouseUp:", "rightMouseDown:", "rightMouseUp:", "otherMouseDown:",
 		"otherMouseUp:", "mouseEntered:", "mouseExited:", "mouseMoved:"} {
 		methods = append(methods, pureobjc.MethodDef{Cmd: objc.Sel(string(name)), Fn: func(self pureobjc.ID, _ pureobjc.SEL, event pureobjc.ID) {
-			objc.AutoreleasePool(func() { b.nativeMouseEvent(id(self), name, id(event)) })
+			objc.AutoreleasePool(func() { b.nativeMouse(id(self), name, id(event)) })
 		}})
 	}
 	if _, err := pureobjc.RegisterClass(classTrayTarget, view, nil, nil, methods); err != nil {
