@@ -7,7 +7,6 @@
 package tauri
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/binary"
 	"maps"
@@ -121,6 +120,9 @@ func (m *AppManager) HasProtocol(scheme string) bool {
 func (m *AppManager) RunInvokeHandler(i ipc.Invoke) bool { return m.invoke != nil && m.invoke(i) }
 func (m *AppManager) ExtendAPI(name string, i ipc.Invoke) bool {
 	for _, p := range m.plugins.snapshot() {
+		if !m.plugins.registered(p) {
+			continue
+		}
 		if p.Name == name {
 			return p.ExtendAPI != nil && p.ExtendAPI(i)
 		}
@@ -160,7 +162,7 @@ func (m *AppManager) OnWindowClose(label string) {
 	if w == nil {
 		return
 	}
-	defer w.table.CloseAll()
+	// The window listener retains its table through the final Destroyed event.
 	for k, v := range m.Webviews() {
 		if v.Window() == w {
 			m.OnWebviewClose(k)
@@ -194,7 +196,7 @@ func decodeAssetPath(s string) string {
 	if b.Len() == 0 {
 		return "index.html"
 	}
-	return strings.TrimPrefix(strings.ToValidUTF8(b.String(), "�"), "/")
+	return strings.TrimPrefix(string([]rune(b.String())), "/")
 }
 
 func (m *AppManager) GetAsset(path string, https bool) (protocol.TauriAsset, error) {
@@ -209,7 +211,7 @@ func (m *AppManager) GetAsset(path string, https bool) (protocol.TauriAsset, err
 			}
 			out := protocol.TauriAsset{Bytes: slices.Clone(data)}
 			if strings.HasSuffix(key.String(), ".html") {
-				out.Bytes = bytes.ToValidUTF8(out.Bytes, []byte("�"))
+				out.Bytes = []byte(string([]rune(string(out.Bytes))))
 				sec := m.context.Config.App.Security
 				csp := sec.Csp
 				if m.context.Dev && sec.DevCsp != nil {

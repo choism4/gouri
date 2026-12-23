@@ -13,8 +13,6 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/tauri/event"
-	"github.com/choism4/gouri/internal/port/tauri/resources"
-	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
@@ -34,7 +32,7 @@ func TestCheckGetURL(t *testing.T) {
 	dev := "http://localhost:4000"
 	ctx := &Context{}
 	ctx.Config.Build.DevURL = &dev
-	m, err := newAppManager(ctx, NewBuilder(appFactory{}).owner.Load())
+	m, err := newAppManager(ctx, fakeBuilder().owner.Load())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +63,7 @@ type eventSource interface {
 
 func setupEvents(t *testing.T, anyTarget bool) (*App, []eventSource, *[]string) {
 	t.Helper()
-	app, err := fakeBuilder(&mockLoop{}).Build(&Context{})
+	app, err := fakeBuilder().Build(&Context{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,10 +74,10 @@ func setupEvents(t *testing.T, anyTarget bool) (*App, []eventSource, *[]string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	win := &Window{managerRef: managerRef{app.app, resources.NewTable(), event.TargetOfWindow("main-window")}, detached: rt.DetachedWindow{Label: "main-window", Dispatcher: &appWindowDispatch{}}}
-	view := &Webview{managerRef: managerRef{app.app, resources.NewTable(), event.TargetOfWebview("main-webview")}, window: win, detached: rt.DetachedWebview{Label: "main-webview", Dispatcher: appViewDispatch{}}}
-	app.manager().publishWindow(win)
-	app.manager().publishWebview(view)
+	win, view, err := fakePair(app, "main-window", "main-webview")
+	if err != nil {
+		t.Fatal(err)
+	}
 	sources := []eventSource{app, win, view, ww}
 	var got []string
 	for i, src := range sources {
@@ -152,5 +150,16 @@ func TestManagerEmitTo(t *testing.T) {
 			t.Fatal(e)
 		}
 		check(event.TargetOfLabeled(cfg.Label), cfg.Label)
+	}
+}
+
+func TestAssetReplacementPerInvalidByte(t *testing.T) {
+	if got := decodeAssetPath("/%ff%ff"); got != "��" {
+		t.Fatal(got)
+	}
+	m := &AppManager{context: &Context{Assets: tauriutils.NewEmbeddedAssets(map[string][]byte{"/index.html": {0xff, 0xff}}, nil, nil)}}
+	asset, err := m.GetAsset("/", false)
+	if err != nil || string(asset.Bytes) != "��" {
+		t.Fatal(err, asset.Bytes)
 	}
 }

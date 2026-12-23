@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-90	macos,windows,linux,ios,android	method	ExitRequestApi::prevent_exit	a327b77da16e	translated	unit		internal/port/tauri/app.go#RunEvent.PreventExit	Internal only. Pending independent review and runtime integration.
+90	macos,windows,linux,ios,android	method	ExitRequestApi::prevent_exit	a327b77da16e	translated	unit		internal/port/tauri/app.go#RunEvent.PreventExit	TestPreventExitAndCleanup vetoes one request and checks the next exit code and cleanup.
 103	macos,windows,linux,ios,android	method	CloseRequestApi::prevent_close	e94d3b0c2f85	translated	unit		internal/port/tauri/app.go#RunEvent.PreventClose	Internal only. Pending independent review and runtime integration.
 172	macos,windows,linux,ios,android	impl	<WindowEvent as From<RuntimeWindowEvent>>	8c898ee8b660	translated	read		internal/port/tauri/app.go#App.dispatch	Runtime event values retained directly. User messages dispatch to menu and tray listeners before plugins.
 173	macos,windows,linux,ios,android	method	<WindowEvent as From<RuntimeWindowEvent>>::from	34d1220bb13b	translated	read		internal/port/tauri/app.go#App.dispatch	Runtime event values retained directly. User messages dispatch to menu and tray listeners before plugins.
@@ -46,7 +46,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 658	macos	method	AppHandle::set_activation_policy	fc868cd7eedf	translated	read		internal/port/tauri/app.go#AppHandle.SetActivationPolicy	Internal only. Pending independent review and runtime integration.
 678	macos	method	AppHandle::set_dock_visibility	d87f48574e26	translated	read		internal/port/tauri/app.go#AppHandle.SetDockVisibility	Internal only. Pending independent review and runtime integration.
 692	macos,windows,linux,ios,android	method	AppHandle::set_device_event_filter	df11df4ddd2f	translated	read		internal/port/tauri/app.go#AppHandle.SetDeviceEventFilter	Internal only. Pending independent review and runtime integration.
-698	ios	method	AppHandle::supports_multiple_windows	718368432360	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+698	ios	method	AppHandle::supports_multiple_windows	718368432360	translated	read		internal/port/tauri/app.go#managerRef.SupportsMultipleWindows	Requires the scene or SDK hook. A missing hook raises MissingSliceError.
 700	ios	handler	AppHandle::supports_multiple_windows::run_on_main_thread	d9adae55c11b	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
 709	macos,windows,linux,ios,android	impl	<AppHandle as Manager<R>>	ce5c7c834dbd	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 710	macos,windows,linux,ios,android	method	<AppHandle as Manager<R>>::resources_table	c557c2570b25	translated	read		internal/port/tauri/lib.go#managerRef.ResourcesTable	Internal only. Pending independent review and runtime integration.
@@ -82,7 +82,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1250	macos,windows,linux,ios,android	method	App::available_monitors	d682e2b69e3e	translated	read		internal/port/tauri/app.go#App.AvailableMonitors	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux,ios,android	method	App::cursor_position	5af1853f561a	translated	read		internal/port/tauri/app.go#App.CursorPosition	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux,ios,android	method	App::set_theme	1d5bbee55844	translated	read		internal/port/tauri/app.go#App.SetTheme	Internal only. Pending independent review and runtime integration.
-1250	windows	handler	App::set_theme::run_on_main_thread	068725ae72b9	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1250	windows	handler	App::set_theme::run_on_main_thread	068725ae72b9	missing	read			The required SetWindowMenuTheme hook owns native scheduling. Windows menu integration is pending.
 1250	macos,windows,linux,ios,android	method	App::default_window_icon	73365f888793	translated	read		internal/port/tauri/lib.go#managerRef.DefaultWindowIcon	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux	method	App::menu	9302506afc16	translated	read		internal/port/tauri/manager_menu.go#managerRef.Menu	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux	method	App::set_menu	2d437dbb6fc7	translated	read		internal/port/tauri/app.go#App.SetMenu	Internal only. Pending independent review and runtime integration.
@@ -96,7 +96,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1250	macos,windows,linux,ios,android	method	App::cleanup_before_exit	5fae01828d50	translated	unit		internal/port/tauri/app.go#managerRef.CleanupBeforeExit	Explicit resource close replaces dropping the Rust owners. No public caller yet.
 1250	macos,windows,linux,ios,android	method	App::invoke_key	95c5f22fa95e	translated	read		internal/port/tauri/app.go#App.InvokeKey	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux	method	App::supports_multiple_windows	cdcf96d964cc	translated	unit		internal/port/tauri/app.go#managerRef.SupportsMultipleWindows	Both desktop owners report support for multiple windows.
-1250	android	method	App::supports_multiple_windows#2	751bf7eedf68	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1250	android	method	App::supports_multiple_windows#2	751bf7eedf68	translated	read		internal/port/tauri/app.go#managerRef.SupportsMultipleWindows	Requires the scene or SDK hook. A missing hook raises MissingSliceError.
 1250	android	handler	App::supports_multiple_windows::run_on_android_context	f0913305bdb6	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
 1250	macos,windows,linux,ios,android	impl	<App as Listener<R>>	b45101475c45	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 1250	macos,windows,linux,ios,android	method	<App as Listener<R>>::listen	caa650470b96	translated	read		internal/port/tauri/lib.go#managerRef.Listen	Internal only. Pending independent review and runtime integration.
@@ -115,7 +115,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1251	macos,windows,linux,ios,android	method	AppHandle::available_monitors	d682e2b69e3e	translated	read		internal/port/tauri/app.go#AppHandle.AvailableMonitors	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux,ios,android	method	AppHandle::cursor_position	5af1853f561a	translated	read		internal/port/tauri/app.go#AppHandle.CursorPosition	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux,ios,android	method	AppHandle::set_theme	1d5bbee55844	translated	read		internal/port/tauri/app.go#AppHandle.SetTheme	Internal only. Pending independent review and runtime integration.
-1251	windows	handler	AppHandle::set_theme::run_on_main_thread	068725ae72b9	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1251	windows	handler	AppHandle::set_theme::run_on_main_thread	068725ae72b9	missing	read			The required SetWindowMenuTheme hook owns native scheduling. Windows menu integration is pending.
 1251	macos,windows,linux,ios,android	method	AppHandle::default_window_icon	73365f888793	translated	read		internal/port/tauri/lib.go#managerRef.DefaultWindowIcon	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux	method	AppHandle::menu	9302506afc16	translated	read		internal/port/tauri/manager_menu.go#managerRef.Menu	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux	method	AppHandle::set_menu	2d437dbb6fc7	translated	read		internal/port/tauri/manager_menu.go#AppHandle.SetMenu	Internal only. Pending independent review and runtime integration.
@@ -129,7 +129,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1251	macos,windows,linux,ios,android	method	AppHandle::cleanup_before_exit	5fae01828d50	translated	unit		internal/port/tauri/app.go#managerRef.CleanupBeforeExit	Explicit resource close replaces dropping the Rust owners. No public caller yet.
 1251	macos,windows,linux,ios,android	method	AppHandle::invoke_key	95c5f22fa95e	translated	read		internal/port/tauri/manager_mod.go#AppManager.InvokeKey	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux	method	AppHandle::supports_multiple_windows#2	cdcf96d964cc	translated	unit		internal/port/tauri/app.go#managerRef.SupportsMultipleWindows	Both desktop owners report support for multiple windows.
-1251	android	method	AppHandle::supports_multiple_windows#3	751bf7eedf68	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1251	android	method	AppHandle::supports_multiple_windows#3	751bf7eedf68	translated	read		internal/port/tauri/app.go#managerRef.SupportsMultipleWindows	Requires the scene or SDK hook. A missing hook raises MissingSliceError.
 1251	android	handler	AppHandle::supports_multiple_windows::run_on_android_context	f0913305bdb6	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
 1251	macos,windows,linux,ios,android	impl	<AppHandle as Listener<R>>	909c7ae06430	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 1251	macos,windows,linux,ios,android	method	<AppHandle as Listener<R>>::listen	caa650470b96	translated	read		internal/port/tauri/lib.go#managerRef.Listen	Internal only. Pending independent review and runtime integration.
@@ -139,10 +139,10 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1258	macos,windows,linux,ios,android	method	App::register_core_plugins	a7794c6e4d05	translated	read		internal/port/tauri/app.go#Builder.Build	Internal setup sequence. Native event routing and command factories depend on adjacent slices.
 1274	macos,windows,linux,ios,android	method	App::run_on_main_thread	c1963db16df5	translated	read		internal/port/tauri/app.go#App.RunOnMainThread	Internal only. Pending independent review and runtime integration.
 1279	macos,windows,linux,ios,android	method	App::handle	b5f4caf13a96	translated	read		internal/port/tauri/app.go#App.Handle	Internal only. Pending independent review and runtime integration.
-1285	ios	method	App::supports_multiple_windows#3	2c6fd6881d6c	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1285	ios	method	App::supports_multiple_windows#3	2c6fd6881d6c	translated	read		internal/port/tauri/app.go#managerRef.SupportsMultipleWindows	Requires the scene or SDK hook. A missing hook raises MissingSliceError.
 1304	macos	method	App::set_activation_policy	881fe42ae616	translated	unit		internal/port/tauri/app.go#App.SetActivationPolicy	TestAppRuntimeDuringSetup exercises the handle path after the runtime is moved.
 1325	macos	method	App::set_dock_visibility	b9ccd2aea3b6	translated	unit		internal/port/tauri/app.go#App.SetDockVisibility	TestAppRuntimeDuringSetup exercises the handle path after the runtime is moved.
-1354	macos,windows,linux,ios,android	method	App::set_device_event_filter	16c93f82415a	translated	read		internal/port/tauri/app.go#App.SetDeviceEventFilter	Internal only. Pending independent review and runtime integration.
+1354	macos,windows,linux,ios,android	method	App::set_device_event_filter	16c93f82415a	translated	unit		internal/port/tauri/app.go#App.SetDeviceEventFilter	Use the runtime handle during setup instead of panicking on a consumed runtime. See TestAppRuntimeDuringSetup.
 1384	macos,windows,linux,ios,android	method	App::run	7339f13f142b	translated	read		internal/port/tauri/app.go#App.Run	Internal only. Pending independent review and runtime integration.
 1423	macos,windows,linux,ios,android	method	App::run_return	ff8d6e47a002	translated	unit		internal/port/tauri/app.go#App.RunReturn	Internal only. Pending independent review and runtime integration.
 1433	macos,windows,linux,ios,android	method	App::make_run_event_loop_callback	8636bf03c391	translated	read		internal/port/tauri/app.go#App.runCallback	Internal only. Pending independent review and runtime integration.
@@ -150,7 +150,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1449	macos,windows,linux,ios,android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::Exit	cfeec7261c3a	translated	read		internal/port/tauri/app.go#App.runCallback	Internal only. Pending independent review and runtime integration.
 1461	android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::ExitRequested	5422cb5273a4	translated	read		internal/port/tauri/app.go#App.runCallback	Internal only. Pending independent review and runtime integration.
 1491	android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::ExitRequested#2	1b42c986620f	translated	read		internal/port/tauri/app.go#App.runCallback	Internal only. Pending independent review and runtime integration.
-1527	macos,windows,linux	method	App::run_iteration	dddbd20d24e0	translated	unit		internal/port/tauri/app.go#App.RunIteration	Internal only. Pending independent review and runtime integration.
+1527	macos,windows,linux	method	App::run_iteration	dddbd20d24e0	translated	unit		internal/port/tauri/app.go#App.RunIteration	Defer reentrant Close until the borrowed turn ends. See TestIterationCloseAndPluginRemoval.
 1538	macos,windows,linux	handler	App::run_iteration::run_iteration	45bb0fc40e1f	translated	unit		internal/port/tauri/app.go#App.RunIteration	Internal only. Pending independent review and runtime integration.
 1636	macos,windows,linux,ios,android	impl	<Builder as Default>	20efc6b2b626	not-applicable	read			Rust compile-time or feature-specific wrapper. Runtime selection in Go is explicit.
 1637	macos,windows,linux,ios,android	method	<Builder as Default>::default	57868994538f	not-applicable	read			Rust compile-time or feature-specific wrapper. Runtime selection in Go is explicit.

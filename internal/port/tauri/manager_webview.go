@@ -157,6 +157,12 @@ func (m *AppManager) PrepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: "data URLs are not supported without the `webview-data-url` feature."}
 	}
 	p.URL = u.String()
+	if runtime.GOOS == "android" {
+		if m.context.AndroidWebviewCreated == nil {
+			return MissingSliceError{"Android on_webview_created"}
+		}
+		p.WithOnWebviewCreated(m.context.AndroidWebviewCreated)
+	}
 	if e = m.initializationScripts(p, windowLabel); e != nil {
 		return e
 	}
@@ -201,6 +207,9 @@ func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
 		}
 		if w := m.GetWebview(label); w != nil {
 			for _, plugin := range m.plugins.snapshot() {
+				if !m.plugins.registered(plugin) {
+					continue
+				}
 				if plugin.OnNavigation != nil && !plugin.OnNavigation(w, u) {
 					return false
 				}
@@ -215,6 +224,9 @@ func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
 				f(w, payload)
 			}
 			for _, plugin := range m.plugins.snapshot() {
+				if !m.plugins.registered(plugin) {
+					continue
+				}
 				if plugin.OnPageLoad != nil {
 					plugin.OnPageLoad(w, payload)
 				}
@@ -296,12 +308,15 @@ func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
 			go func() {
 				res := protocol.GetTauriResponse(m, origin, m.context.Dev && mobileOS, nil, protocolRequest(r))
 				out := runtimeResponse(res)
-				if handler != nil {
+				if handler != nil && out.Status.Uint16() != 500 {
 					handler(r, &out)
 				}
 				reply(out)
 			}()
 		})
+	}
+	if m.context.Config.App.Security.AssetProtocol.Enable && m.context.AssetProtocol == nil && custom["asset"] == nil {
+		return MissingSliceError{"enabled asset protocol"}
 	}
 	if options := m.context.AssetProtocol; options != nil && custom["asset"] == nil {
 		opt := *options
@@ -333,18 +348,23 @@ func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
 }
 
 func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
+	if runtime.GOOS == "ios" && m.context.IOSWebviewCreated == nil {
+		return nil, MissingSliceError{"iOS on_webview_created"}
+	}
 	v, e := newWebview(w, d, https)
 	if e != nil {
 		return nil, e
 	}
-	m.publishWebview(v)
+	if err := m.publishWebview(v); err != nil {
+		return nil, err
+	}
 	return v, nil
 }
 
-func (m *AppManager) publishWebview(w *Webview) {
+func (m *AppManager) publishWebview(w *Webview) error {
 	w.Dispatcher().OnWebviewEvent(func(e WebviewEvent) {
 		if v, ok := e.(rt.WebviewEventDragDrop); ok {
-			name, data := m.dragPayload(v.Event)
+			name, data := m.dragPayload(v.Event, false)
 			_ = w.EmitFilter("tauri://"+name, data, func(t event.EventTarget) bool {
 				return t.Label == w.Label() && (t.Kind == event.TargetWebview || t.Kind == event.TargetWebviewWindow)
 			})
@@ -358,12 +378,22 @@ func (m *AppManager) publishWebview(w *Webview) {
 	m.mu.Unlock()
 	_ = w.Dispatcher().RunOnMainThread(func() {
 		for _, p := range m.plugins.snapshot() {
+			if !m.plugins.registered(p) {
+				continue
+			}
 			if p.WebviewCreated != nil {
 				p.WebviewCreated(w)
 			}
 		}
 	})
+	if runtime.GOOS == "ios" {
+		if err := w.Dispatcher().WithWebview(m.context.IOSWebviewCreated); err != nil {
+			m.OnWebviewClose(w.Label())
+			return err
+		}
+	}
 	_ = w.Emit("tauri://webview-created", map[string]string{"label": w.Label()})
+	return nil
 }
 
 const marker = `

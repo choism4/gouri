@@ -39,7 +39,10 @@ type Context struct {
 	BuildTray              func(*AppHandle, *tauriutils.TrayIconConfig) error
 	TranslateAccelerator   func(msg, accelerator uintptr) bool
 	DefaultMenu            func(*AppHandle) (*Menu, error)
-	AllowDrop              func(string)
+	AllowDrop              DropHandler
+	SetWindowMenuTheme     func(*Window, *Menu, *tauriutils.Theme)
+	AndroidWebviewCreated  rt.OnWebviewCreatedHandler
+	IOSWebviewCreated      func(any)
 	Assets                 Assets
 	MainThread             func() bool
 	RestartProcess         func() error
@@ -256,7 +259,10 @@ func z85(data []byte) string {
 	return string(out)
 }
 
-type Scopes struct{ AllowDrop func(string) }
+// DropHandler mirrors allow_file and allow_directory. Only a directory
+// dropped on the window grants recursive access.
+type DropHandler func(path string, directory, recursive bool)
+type Scopes struct{ AllowDrop DropHandler }
 
 func (c *Context) SetAssets(a Assets) Assets               { old := c.Assets; c.Assets = a; return old }
 func (c *Context) WithConfigParent(parent string) *Context { c.ConfigParent = &parent; return c }

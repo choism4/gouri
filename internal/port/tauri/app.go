@@ -42,10 +42,11 @@ type App struct {
 }
 
 type appLoop struct {
-	runtime             rt.Runtime
-	ranSetup, finishing bool
-	setupHook           func(*App) error
-	configured          func(*App, *tauriutils.WindowConfig) (*WebviewWindow, error)
+	runtime                 rt.Runtime
+	ranSetup, finishing     bool
+	iterating, closePending bool
+	setupHook               func(*App) error
+	configured              func(*App, *tauriutils.WindowConfig) (*WebviewWindow, error)
 }
 
 type RunEvent struct{ Runtime rt.RunEvent }
@@ -216,6 +217,8 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 		return nil, e
 	}
 	ctx = m.context
+	// A configured icon requires the tray feature even without a listener.
+	o.tray = o.tray || ctx.Config.App.TrayIcon != nil
 	if mode := ctx.Config.Bundle.Windows.WebviewInstallMode; runtime.GOOS == "windows" && mode.Type == "fixedRuntime" {
 		if exe, e := os.Executable(); e == nil {
 			folder := mode.Path
@@ -369,6 +372,9 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 		}
 	}
 	for _, p := range m.plugins.snapshot() {
+		if !m.plugins.registered(p) {
+			continue
+		}
 		if e = p.initialize(h); e != nil {
 			return nil, e
 		}
@@ -428,6 +434,8 @@ func (h *AppHandle) Restart() error {
 	select {}
 }
 
+// CleanupBeforeExit uses CloseAll to release the Go owners. In Rust,
+// clearing a table drops its entries without calling Resource::close.
 func (r managerRef) CleanupBeforeExit() {
 	m := r.manager()
 	m.Tray.mu.Lock()
@@ -447,6 +455,10 @@ func (r managerRef) CleanupBeforeExit() {
 }
 
 func (a *App) Close() {
+	if a.iterating {
+		a.closePending = true
+		return
+	}
 	if a.runtime != nil {
 		r := a.runtime
 		a.runtime = nil
@@ -505,6 +517,9 @@ func (a *App) dispatch(x rt.RunEvent, cb RunCallback) {
 	}
 	e := RunEvent{x}
 	for _, p := range m.plugins.snapshot() {
+		if !m.plugins.registered(p) {
+			continue
+		}
 		if p.OnEvent != nil {
 			p.OnEvent(a.app, e)
 		}
@@ -562,9 +577,17 @@ func (a *App) runCallback(cb RunCallback) func(rt.RunEvent) {
 }
 
 func (a *App) RunIteration(cb RunCallback) error {
-	if a.runtime == nil {
+	if a.runtime == nil || a.iterating {
 		return errMoved
 	}
+	// Rust borrows the app for the entire turn. Defer a reentrant Close.
+	a.iterating = true
+	defer func() {
+		a.iterating = false
+		if a.closePending {
+			a.Close()
+		}
+	}()
 	if !a.ranSetup {
 		if e := a.setup(); e != nil {
 			panic("Failed to setup app: " + e.Error())
@@ -574,7 +597,7 @@ func (a *App) RunIteration(cb RunCallback) error {
 }
 
 func (a *App) RunReturn(cb RunCallback) (int32, error) {
-	if a.runtime == nil {
+	if a.runtime == nil || a.iterating {
 		return 0, errMoved
 	}
 	r := a.runtime
@@ -583,7 +606,7 @@ func (a *App) RunReturn(cb RunCallback) (int32, error) {
 }
 
 func (a *App) Run(cb RunCallback) error {
-	if a.runtime == nil {
+	if a.runtime == nil || a.iterating {
 		return errMoved
 	}
 	r := a.runtime
@@ -672,8 +695,29 @@ func (h *AppHandle) SetActivationPolicy(v rt.ActivationPolicy) error {
 	return h.handle.SetActivationPolicy(v)
 }
 
-func (h *AppHandle) SetDockVisibility(v bool) error              { return h.handle.SetDockVisibility(v) }
-func (h *AppHandle) SetTheme(v *tauriutils.Theme)                { h.handle.SetTheme(v) }
+func (h *AppHandle) SetDockVisibility(v bool) error { return h.handle.SetDockVisibility(v) }
+func (h *AppHandle) SetTheme(v *tauriutils.Theme) {
+	h.applyMenuTheme(v)
+	h.handle.SetTheme(v)
+}
+func (h *AppHandle) applyMenuTheme(v *tauriutils.Theme) {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	for _, w := range h.Windows() {
+		menu := w.Menu()
+		if menu == nil {
+			continue
+		}
+		f := h.core.context.SetWindowMenuTheme
+		if f == nil {
+			closeMenu(menu)
+			panic(MissingSliceError{"Windows menu theme"})
+		}
+		// The platform hook borrows both handles and schedules the native change.
+		func() { defer closeMenu(menu); f(w, menu, v) }()
+	}
+}
 func (h *AppHandle) Show() error                                 { return h.handle.Show() }
 func (h *AppHandle) Hide() error                                 { return h.handle.Hide() }
 func (h *AppHandle) SetDeviceEventFilter(v rt.DeviceEventFilter) { h.handle.SetDeviceEventFilter(v) }
@@ -696,6 +740,7 @@ func (a *App) SetTheme(v *tauriutils.Theme) {
 		a.app.SetTheme(v)
 		return
 	}
+	a.app.applyMenuTheme(v)
 	a.runtime.SetTheme(v)
 }
 func (a *App) Show() error {
@@ -714,7 +759,15 @@ func (a *App) Hide() error {
 	r.loop.Hide()
 	return nil
 }
-func (a *App) SetDeviceEventFilter(v rt.DeviceEventFilter) { a.runtime.SetDeviceEventFilter(v) }
+func (a *App) SetDeviceEventFilter(v rt.DeviceEventFilter) {
+	// The Rust unwrap panics after Run consumes the runtime. The handle
+	// still owns a route to the same loop throughout setup.
+	if a.runtime == nil {
+		a.app.SetDeviceEventFilter(v)
+		return
+	}
+	a.runtime.SetDeviceEventFilter(v)
+}
 
 type AssetResolver struct{ m *AppManager }
 
