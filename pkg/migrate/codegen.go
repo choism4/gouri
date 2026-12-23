@@ -168,7 +168,7 @@ func Run(opts Options) (Report, error) {
 		filesWritten = append(filesWritten, overlayPath)
 	}
 
-	caps, capWarnings, err := ScanCapabilities(srcTauriDir)
+	caps, capWarnings, err := scanCapabilities(srcTauriDir, cfg.App.Security)
 	if err != nil {
 		return Report{}, err
 	}
@@ -274,7 +274,11 @@ func Run(opts Options) (Report, error) {
 		}
 		filesWritten = append(filesWritten, distWritten...)
 
-		capWritten, capSyncWarnings, capErr := SyncCapabilities(srcTauriDir, outDir)
+		security, secErr := securityByPlatform(confRes)
+		if secErr != nil {
+			return Report{}, fmt.Errorf("read translated configuration: %w", secErr)
+		}
+		capWritten, capSyncWarnings, capErr := syncCapabilities(srcTauriDir, outDir, security)
 		if capErr != nil {
 			return Report{}, fmt.Errorf("sync capabilities: %w", capErr)
 		}

@@ -3,7 +3,6 @@ package migrate
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -68,6 +67,7 @@ type tauriConfigRaw struct {
 		Security        *struct {
 			CSP           json.RawMessage           `json:"csp"`
 			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
+			Capabilities  []json.RawMessage         `json:"capabilities"`
 		} `json:"security"`
 	} `json:"app"`
 	Tauri *struct {
@@ -208,6 +208,11 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 		projectRoot:  opts.ProjectRoot,
 		fileName:     filepath.Base(confPath),
 	}
+	declared, declaredWarnings, err := scanDeclaredCommands(opts.SrcTauriDir)
+	if err != nil {
+		return res, err
+	}
+	tctx.declaredCommands = declared
 	if tctx.projectRoot == "" {
 		tctx.projectRoot = filepath.Dir(opts.SrcTauriDir)
 	}
@@ -216,6 +221,7 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 		return res, err
 	}
 	cfg, confBytes, warnings, err := translateConfig(baseJSON, baseValue, tctx)
+	warnings = append(warnings, declaredWarnings...)
 	res.Warnings = warnings
 	if err != nil {
 		return res, err
@@ -323,6 +329,8 @@ type translateContext struct {
 	frontendDir  string
 	projectRoot  string
 	fileName     string
+	// declaredCommands are the application commands that need a permission.
+	declaredCommands []string
 }
 
 // rebase converts a path that Tauri resolves against srcTauriDir into one relative to the
@@ -499,6 +507,11 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		assetProtocol = raw.Tauri.Security.AssetProtocol
 	}
 
+	var capabilities []json.RawMessage
+	if raw.App != nil && raw.App.Security != nil {
+		capabilities = raw.App.Security.Capabilities
+	}
+
 	csp, cspWarnings := normalizeCSP(rawCSP)
 	warnings = append(warnings, cspWarnings...)
 	// app.withGlobalTauri (build.withGlobalTauri in v1) carries over: Gouri
@@ -660,6 +673,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Security: core.SecurityConfig{
 				CSP:           csp,
 				AssetProtocol: assetProtocol,
+				Capabilities:  capabilities,
+				// The commands build.rs declares need a permission.
+				DeclaredCommands: tctx.declaredCommands,
 			},
 		},
 		Bundle: core.BundleConfig{
@@ -1070,75 +1086,6 @@ func cspTokenDedupKey(tok string) string {
 
 func isCSPNoneOnly(sources []string) bool {
 	return len(sources) == 1 && strings.EqualFold(sources[0], "'none'")
-}
-
-type capabilityFileRaw struct {
-	Identifier  string            `json:"identifier"`
-	Permissions []json.RawMessage `json:"permissions"`
-}
-
-// ScanCapabilities scans <srcTauriDir>/capabilities/*.json and maps detected Tauri
-// permissions to Gouri built-in plugins deterministically.
-func ScanCapabilities(srcTauriDir string) ([]CapabilityMapping, []string, error) {
-	capDir := filepath.Join(srcTauriDir, "capabilities")
-	entries, err := os.ReadDir(capDir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil, nil
-		}
-		return nil, nil, fmt.Errorf("read capabilities dir: %w", err)
-	}
-
-	var files []string
-	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".json") {
-			files = append(files, entry.Name())
-		}
-	}
-	sort.Strings(files)
-
-	var mappings []CapabilityMapping
-	var warnings []string
-
-	for _, name := range files {
-		fullPath := filepath.Join(capDir, name)
-		data, err := os.ReadFile(fullPath)
-		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("failed to read capability file %s: %v", name, err))
-			continue
-		}
-
-		var raw capabilityFileRaw
-		if err := json.Unmarshal(data, &raw); err != nil {
-			warnings = append(warnings, fmt.Sprintf("failed to parse capability file %s: %v", name, err))
-			continue
-		}
-
-		for _, permRaw := range raw.Permissions {
-			permName := extractPermissionName(permRaw)
-			if permName == "" {
-				continue
-			}
-			plugin, supported, note := mapTauriPermission(permName)
-			mappings = append(mappings, CapabilityMapping{
-				CapabilityFile: filepath.ToSlash(filepath.Join("capabilities", name)),
-				CapabilityID:   raw.Identifier,
-				Permission:     permName,
-				GouriPlugin:    plugin,
-				Supported:      supported,
-				Note:           note,
-			})
-		}
-	}
-
-	sort.Slice(mappings, func(i, j int) bool {
-		if mappings[i].CapabilityFile != mappings[j].CapabilityFile {
-			return mappings[i].CapabilityFile < mappings[j].CapabilityFile
-		}
-		return mappings[i].Permission < mappings[j].Permission
-	})
-
-	return mappings, warnings, nil
 }
 
 func extractPermissionName(raw json.RawMessage) string {

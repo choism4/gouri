@@ -65,7 +65,7 @@ func TestSyncCapabilitiesAndMainEnforcesThem(t *testing.T) {
 	}
 	for _, want := range []string{
 		"//go:embed all:capabilities",
-		`ipc.ParseTauriCapabilitiesFS(embeddedCapabilities, "capabilities")`,
+		`ipc.LoadCapabilities(embeddedCapabilities, "capabilities", cfg.App.Security)`,
 		"router.SetPolicy(ipcPolicy)",
 		"gourirt.WithIPCPolicy(ipcPolicy)",
 	} {
@@ -124,7 +124,7 @@ func TestSyncCapabilitiesRemovesRevokedCapabilities(t *testing.T) {
 	if _, _, err := SyncCapabilities(src, out); err != nil {
 		t.Fatal(err)
 	}
-	if left, _ := capabilityFileNames(filepath.Join(out, "capabilities")); len(left) != 0 {
+	if left, _, _ := capabilityFileNames(filepath.Join(out, "capabilities")); len(left) != 0 {
 		t.Fatalf("capabilities left after the source directory was removed: %v", left)
 	}
 }

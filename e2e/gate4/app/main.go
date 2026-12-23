@@ -483,6 +483,14 @@ func run(workDir string, dragDropDisabled, withGlobalTauri bool, logger *slog.Lo
 
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
+		// The harness calls window commands of every kind. Written with fields
+		// that older pkg/ trees know, for the v0.4.0 crash check.
+		gourirt.WithIPCPolicy(&ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{
+			ID:              "harness",
+			Windows:         []string{"*"},
+			AllowedOrigins:  []string{"gouri://localhost", "http://gouri.localhost", "https://gouri.localhost"},
+			AllowedCommands: []string{"*"},
+		}}}),
 		gourirt.WithInitScript(ipc.BridgeScript()),
 		gourirt.WithMenu(menu),
 		gourirt.WithMenuHandler(func(id string) {

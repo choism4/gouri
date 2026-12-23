@@ -1,13 +1,17 @@
 package migrate
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -15,9 +19,22 @@ import (
 // even when the Tauri project defines no capability files.
 const capabilitiesKeepFile = ".gitkeep"
 
-// SyncCapabilities copies every Tauri capability file (*.json, *.toml) from
-// <srcTauriDir>/capabilities into <outDir>/capabilities so the generated
-// main.go can embed and enforce them with ipc.ParseTauriCapabilitiesFS.
+// tauri1Capability gives a migrated Tauri 1 project the core commands, which
+// Tauri 1 did not restrict.
+const tauri1Capability = `{
+  "identifier": "default",
+  "description": "Written by gouri migrate: Tauri 1 has no capabilities. Add the plugin permissions the application needs.",
+  "windows": ["*"],
+  "permissions": [
+    "core:default"
+  ]
+}
+`
+
+// SyncCapabilities copies every Tauri capability file (*.json, *.json5, *.toml,
+// subfolders included) from <srcTauriDir>/capabilities into
+// <outDir>/capabilities so the generated main.go can embed and enforce them
+// with ipc.LoadCapabilities.
 // Capability files are the source of truth: <outDir>/capabilities is mirrored,
 // so existing copies are overwritten and capability files that no longer exist
 // in the source (revoked capabilities) are removed and reported as warnings.
@@ -25,6 +42,12 @@ const capabilitiesKeepFile = ".gitkeep"
 // uses; validation problems are returned as warnings so the migration report
 // shows them before the app refuses to start.
 func SyncCapabilities(srcTauriDir, outDir string) (written []string, warnings []string, err error) {
+	return syncCapabilities(srcTauriDir, outDir, map[string]core.SecurityConfig{"": {}})
+}
+
+// syncCapabilities also checks the files against app.security of the
+// translated configuration; platforms maps "" and each overlay file to it.
+func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.SecurityConfig) (written []string, warnings []string, err error) {
 	dstDir := filepath.Join(outDir, "capabilities")
 	if err := os.MkdirAll(dstDir, 0o755); err != nil {
 		return nil, nil, fmt.Errorf("create %s: %w", dstDir, err)
@@ -37,64 +60,210 @@ func SyncCapabilities(srcTauriDir, outDir string) (written []string, warnings []
 		written = append(written, keep)
 	}
 
-	srcDir := filepath.Join(srcTauriDir, "capabilities")
-	names, err := capabilityFileNames(srcDir)
-	missing := errors.Is(err, os.ErrNotExist)
-	if err != nil && !missing {
-		return nil, nil, fmt.Errorf("read capabilities dir: %w", err)
+	isTauri1, allowlist, err := tauri1Allowlist(srcTauriDir)
+	if err != nil {
+		return nil, nil, err
 	}
+	if isTauri1 {
+		existing, _, err := capabilityFileNames(dstDir)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(existing) == 0 {
+			dst := filepath.Join(dstDir, "default.json")
+			if err := os.WriteFile(dst, []byte(tauri1Capability), 0o644); err != nil {
+				return nil, nil, fmt.Errorf("write %s: %w", dst, err)
+			}
+			written = append(written, dst)
+			msg := "Tauri 1 has an allowlist instead of capabilities: capabilities/default.json grants the core commands only; add the plugin permissions the application needs"
+			if len(allowlist) > 0 {
+				msg += " (the allowlist has " + strings.Join(allowlist, ", ") + ")"
+			}
+			warnings = append(warnings, msg)
+		}
+		return written, warnings, nil
+	}
+
+	srcDir := filepath.Join(srcTauriDir, "capabilities")
+	names, ignored, err := sourceCapabilityFiles(srcTauriDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	warnings = append(warnings, ignored...)
 	removed, err := removeStaleCapabilities(dstDir, names)
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, name := range removed {
-		warnings = append(warnings, fmt.Sprintf("removed capabilities/%s: it no longer exists in src-tauri/capabilities", name))
-	}
-	if missing {
-		return written, append(warnings, "no src-tauri/capabilities directory: Tauri denies every plugin command without capabilities; the migrated app only enforces the remote-origin gate until capabilities are added to capabilities/"), nil
+		warnings = append(warnings, fmt.Sprintf("removed capabilities/%s: it is not an active file in src-tauri/capabilities", name))
 	}
 	for _, name := range names {
-		data, rErr := os.ReadFile(filepath.Join(srcDir, name))
+		data, rErr := os.ReadFile(filepath.Join(srcDir, filepath.FromSlash(name)))
 		if rErr != nil {
 			return nil, nil, fmt.Errorf("read capability %s: %w", name, rErr)
 		}
-		dst := filepath.Join(dstDir, name)
+		dst := filepath.Join(dstDir, filepath.FromSlash(name))
+		if mErr := os.MkdirAll(filepath.Dir(dst), 0o755); mErr != nil {
+			return nil, nil, fmt.Errorf("create %s: %w", filepath.Dir(dst), mErr)
+		}
 		if wErr := os.WriteFile(dst, data, 0o644); wErr != nil {
 			return nil, nil, fmt.Errorf("write %s: %w", dst, wErr)
 		}
 		written = append(written, dst)
 	}
-	if _, pErr := ipc.ParseTauriCapabilitiesDir(dstDir); pErr != nil {
-		warnings = append(warnings, fmt.Sprintf("capabilities will be rejected at startup: %v", pErr))
+
+	overlays := make([]string, 0, len(platforms))
+	for name := range platforms {
+		overlays = append(overlays, name)
+	}
+	sort.Strings(overlays)
+	for _, name := range overlays {
+		where := ""
+		if name != "" {
+			where = " (" + name + ")"
+		}
+		policy, pErr := ipc.LoadCapabilities(os.DirFS(outDir), "capabilities", platforms[name])
+		switch {
+		case pErr != nil:
+			warnings = append(warnings, fmt.Sprintf("capabilities will be rejected at startup%s: %v", where, pErr))
+		case policy == nil || len(policy.Rules) == 0:
+			warnings = append(warnings, fmt.Sprintf("the project has no capability%s: core and plugin commands are refused, as in Tauri; add a file such as src-tauri/capabilities/default.json and run gouri migrate again", where))
+		}
 	}
 	return written, warnings, nil
 }
 
-// capabilityFileNames lists the capability files (*.json, *.toml, not hidden)
-// directly inside dir, sorted.
-func capabilityFileNames(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
+// securityByPlatform returns app.security of the translated configuration and
+// of every platform overlay.
+func securityByPlatform(res ProjectConfigResult) (map[string]core.SecurityConfig, error) {
+	out := map[string]core.SecurityConfig{"": res.Config.App.Security}
+	base, err := decodeGenericObject(res.ConfigJSON)
 	if err != nil {
 		return nil, err
 	}
-	var names []string
-	for _, e := range entries {
-		if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+	for name, patchJSON := range res.PlatformOverlays {
+		patch, err := decodeGenericObject(patchJSON)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		merged, err := json.Marshal(core.MergePatch(base, patch))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		cfg, err := core.ParseConfig(merged)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		out[name] = cfg.App.Security
+	}
+	return out, nil
+}
+
+// sourceCapabilityFiles lists the capability files Tauri reads in the project,
+// and says why other files in the folder have no effect.
+func sourceCapabilityFiles(srcTauriDir string) (names, warnings []string, err error) {
+	all, other, err := capabilityFileNames(filepath.Join(srcTauriDir, "capabilities"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("read capabilities dir: %w", err)
+	}
+	withJSON5 := cargoHasFeature(srcTauriDir, "config-json5")
+	for _, name := range all {
+		if strings.EqualFold(path.Ext(name), ".json5") && !withJSON5 {
+			warnings = append(warnings, fmt.Sprintf("capabilities/%s has no effect: Tauri reads .json5 only with the cargo feature config-json5, which Cargo.toml does not enable; it was not copied", name))
 			continue
 		}
-		switch strings.ToLower(filepath.Ext(e.Name())) {
-		case ".json", ".toml":
-			names = append(names, e.Name())
+		names = append(names, name)
+	}
+	for _, name := range other {
+		if ext := strings.ToLower(path.Ext(name)); ext == ".md" || ext == ".txt" {
+			continue
+		}
+		warnings = append(warnings, fmt.Sprintf("capabilities/%s has no effect: Tauri reads .json, .toml and .json5 files only", name))
+	}
+	return names, warnings, nil
+}
+
+// cargoHasFeature reports whether a tauri dependency in Cargo.toml enables
+// feature.
+func cargoHasFeature(srcTauriDir, feature string) bool {
+	data, err := os.ReadFile(filepath.Join(srcTauriDir, "Cargo.toml"))
+	if err != nil {
+		return false
+	}
+	manifest, err := parseTOML(data)
+	if err != nil {
+		return false
+	}
+	for _, table := range []string{"dependencies", "build-dependencies"} {
+		deps, _ := manifest[table].(map[string]any)
+		for _, crate := range []string{"tauri", "tauri-build"} {
+			dep, _ := deps[crate].(map[string]any)
+			features, _ := dep["features"].([]any)
+			for _, f := range features {
+				if f == feature {
+					return true
+				}
+			}
 		}
 	}
+	return false
+}
+
+// capabilityFileNames lists the capability files in dir and its subfolders as
+// sorted slash-separated paths, following links as Tauri's glob does. other
+// holds the files that have no effect because of their type.
+func capabilityFileNames(dir string) (names, other []string, err error) {
+	seen := map[string]bool{}
+	var walk func(rel string) error
+	walk = func(rel string) error {
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		real, err := filepath.EvalSymlinks(full)
+		if err != nil {
+			return err
+		}
+		if seen[real] {
+			return fmt.Errorf("%s links back to a folder that contains it", full)
+		}
+		seen[real] = true
+		defer delete(seen, real)
+		entries, err := os.ReadDir(full)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			name := path.Join(rel, e.Name())
+			info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name)))
+			if err != nil {
+				return err
+			}
+			switch {
+			case info.IsDir():
+				if err := walk(name); err != nil {
+					return err
+				}
+			case ipc.IsCapabilityFile(name):
+				names = append(names, name)
+			case path.Base(path.Dir(name)) != "schemas" && !strings.HasPrefix(e.Name(), "."):
+				other = append(other, name)
+			}
+		}
+		return nil
+	}
+	if err := walk("."); err != nil {
+		return nil, nil, err
+	}
 	sort.Strings(names)
-	return names, nil
+	sort.Strings(other)
+	return names, other, nil
 }
 
 // removeStaleCapabilities deletes capability files in dstDir that are not in
 // keep, so a capability revoked in the Tauri project is not still embedded.
 func removeStaleCapabilities(dstDir string, keep []string) ([]string, error) {
-	existing, err := capabilityFileNames(dstDir)
+	existing, _, err := capabilityFileNames(dstDir)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", dstDir, err)
 	}
@@ -107,10 +276,84 @@ func removeStaleCapabilities(dstDir string, keep []string) ([]string, error) {
 		if _, ok := want[n]; ok {
 			continue
 		}
-		if err := os.Remove(filepath.Join(dstDir, n)); err != nil {
+		if err := os.Remove(filepath.Join(dstDir, filepath.FromSlash(n))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, fmt.Errorf("remove stale capability %s: %w", n, err)
 		}
 		removed = append(removed, n)
 	}
 	return removed, nil
+}
+
+type capabilityFileRaw struct {
+	Identifier   string              `json:"identifier"`
+	Permissions  []json.RawMessage   `json:"permissions"`
+	Capabilities []capabilityFileRaw `json:"capabilities"`
+}
+
+// ScanCapabilities maps the permissions in the capability files of
+// <srcTauriDir>/capabilities to Gouri built-in plugins deterministically.
+func ScanCapabilities(srcTauriDir string) ([]CapabilityMapping, []string, error) {
+	return scanCapabilities(srcTauriDir, core.SecurityConfig{})
+}
+
+// scanCapabilities adds the capabilities written out in the configuration.
+func scanCapabilities(srcTauriDir string, security core.SecurityConfig) ([]CapabilityMapping, []string, error) {
+	files, _, err := sourceCapabilityFiles(srcTauriDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	var mappings []CapabilityMapping
+	var warnings []string
+	add := func(source string, data []byte) {
+		var list []capabilityFileRaw
+		if err := json.Unmarshal(data, &list); err != nil {
+			var one capabilityFileRaw
+			if err := json.Unmarshal(data, &one); err != nil {
+				warnings = append(warnings, fmt.Sprintf("failed to parse capability %s: %v", source, err))
+				return
+			}
+			list = append(one.Capabilities, one)
+		}
+		for _, raw := range list {
+			for _, permRaw := range raw.Permissions {
+				permName := extractPermissionName(permRaw)
+				if permName == "" {
+					continue
+				}
+				plugin, supported, note := mapTauriPermission(permName)
+				mappings = append(mappings, CapabilityMapping{
+					CapabilityFile: source,
+					CapabilityID:   raw.Identifier,
+					Permission:     permName,
+					GouriPlugin:    plugin,
+					Supported:      supported,
+					Note:           note,
+				})
+			}
+		}
+	}
+	for _, name := range files {
+		data, err := os.ReadFile(filepath.Join(srcTauriDir, "capabilities", filepath.FromSlash(name)))
+		if err == nil {
+			data, err = tauriConfigBytesToJSON(name, data)
+		}
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("failed to read capability file %s: %v", name, err))
+			continue
+		}
+		add("capabilities/"+name, data)
+	}
+	for _, entry := range security.Capabilities {
+		if strings.HasPrefix(strings.TrimSpace(string(entry)), "{") {
+			add("app.security.capabilities", entry)
+		}
+	}
+
+	sort.SliceStable(mappings, func(i, j int) bool {
+		if mappings[i].CapabilityFile != mappings[j].CapabilityFile {
+			return mappings[i].CapabilityFile < mappings[j].CapabilityFile
+		}
+		return mappings[i].Permission < mappings[j].Permission
+	})
+	return mappings, warnings, nil
 }

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 const devPollInterval = 400 * time.Millisecond
@@ -398,6 +399,9 @@ func isWatchedFile(path string) bool {
 		return false
 	}
 	if base == core.ConfigFileName || (strings.HasPrefix(base, "gouri.") && strings.HasSuffix(base, ".conf.json")) {
+		return true
+	}
+	if slash := "/" + filepath.ToSlash(filepath.Dir(path)) + "/"; strings.Contains(slash, "/capabilities/") && ipc.IsCapabilityFile(base) {
 		return true
 	}
 	switch strings.ToLower(filepath.Ext(base)) {

@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -389,7 +390,8 @@ func goBuildArgs(projectDir, outputBin string, release bool) []string {
 		args = append(args, "-mod=mod")
 	}
 	if release {
-		ldflags := "-s -w"
+		// The mark makes the program ignore GOURI_DEV, GOURI_DEV_URL and devUrl.
+		ldflags := "-s -w " + buildmode.LinkerFlag
 		if resolveTargetOS() == "windows" {
 			// GUI subsystem, like Tauri's release `windows_subsystem = "windows"`: without it
 			// every launch of the packaged app also opens a console window.

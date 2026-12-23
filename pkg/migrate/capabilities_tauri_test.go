@@ -1,0 +1,242 @@
+package migrate
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+const tauri2Conf = `{"productName":"x","version":"1.0.0","identifier":"com.example.x","build":{"frontendDist":"../dist"},"app":{"windows":[{"title":"x"}],"security":{"csp":null%s}}}`
+
+func conf2(security string) string { return strings.Replace(tauri2Conf, "%s", security, 1) }
+
+// migrated migrates a small project and returns the policy its main.go loads.
+func migrated(t *testing.T, files map[string]string) (pol *ipc.IPCPolicy, cfg core.Config, warnings string, outDir string) {
+	t.Helper()
+	root := t.TempDir()
+	base := map[string]string{
+		"package.json":          `{"name":"x"}`,
+		"dist/index.html":       "<!doctype html>",
+		"src-tauri/Cargo.toml":  "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\ntauri = \"2\"\n",
+		"src-tauri/src/main.rs": "#[tauri::command]\nfn ping() -> String { String::new() }\n#[tauri::command]\nfn pong_all() -> String { String::new() }\nfn main() {}\n",
+	}
+	for name, body := range files {
+		base[name] = body
+	}
+	for name, body := range base {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return remigrate(t, root)
+}
+
+func remigrate(t *testing.T, root string) (*ipc.IPCPolicy, core.Config, string, string) {
+	t.Helper()
+	out := filepath.Join(root, "out")
+	no := false
+	rep, err := Run(Options{SourcePath: root, OutputDir: out, NoCompat: true, InitMod: &no})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := core.LoadConfig(filepath.Join(out, "gouri.conf.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pol, err := ipc.LoadCapabilities(os.DirFS(out), "capabilities", cfg.App.Security)
+	if err != nil {
+		t.Fatalf("the migrated program does not start: %v", err)
+	}
+	return pol, cfg, strings.Join(rep.Warnings, "\n"), out
+}
+
+func allows(pol *ipc.IPCPolicy, cmd string) bool {
+	return pol.AuthorizeNative("main", "gouri://localhost", "", cmd) == nil
+}
+
+const capRemove = `{"identifier":"%s","windows":["main"],"permissions":["fs:allow-remove"]}`
+
+func capNamed(id string) string { return strings.Replace(capRemove, "%s", id, 1) }
+
+func TestMigrateReadsSubfolders(t *testing.T) {
+	files := map[string]string{
+		"src-tauri/tauri.conf.json":                conf2(""),
+		"src-tauri/capabilities/nested/deep.json":  capNamed("deep"),
+		"src-tauri/capabilities/schemas/gone.json": `not a capability`,
+		"src-tauri/capabilities/notes.yaml":        "x",
+	}
+	pol, _, warnings, _ := migrated(t, files)
+	if !allows(pol, "plugin:fs|remove") {
+		t.Error("the file in the subfolder is not used")
+	}
+	if !strings.Contains(warnings, "notes.yaml") {
+		t.Errorf("a file without effect is not reported: %s", warnings)
+	}
+}
+
+func TestMigrateFollowsLinkedFolders(t *testing.T) {
+	root := t.TempDir()
+	shared := filepath.Join(root, "shared")
+	caps := filepath.Join(root, "src-tauri", "capabilities")
+	for _, d := range []string{shared, caps} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(shared, "a.json"), []byte(capNamed("a")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(shared, filepath.Join(caps, "linked")); err != nil {
+		t.Skipf("links are not available: %v", err)
+	}
+	names, _, err := capabilityFileNames(caps)
+	if err != nil || !reflect.DeepEqual(names, []string{"linked/a.json"}) {
+		t.Errorf("names = %v, %v", names, err)
+	}
+	if err := os.Symlink(caps, filepath.Join(caps, "loop")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := capabilityFileNames(caps); err == nil {
+		t.Error("a folder that contains itself is accepted")
+	}
+}
+
+func TestMigrateJSON5NeedsTheCargoFeature(t *testing.T) {
+	files := map[string]string{
+		"src-tauri/tauri.conf.json":          conf2(""),
+		"src-tauri/capabilities/fs.json5":    `{identifier: 'a', windows: ['main'], permissions: ['fs:allow-remove']}`,
+		"src-tauri/capabilities/main.json":   `{"identifier":"m","windows":["main"],"permissions":[]}`,
+		"src-tauri/capabilities/sub/fs.toml": "identifier = \"b\"\nwindows = [\"main\"]\npermissions = [\"fs:allow-mkdir\"]\n",
+	}
+	pol, _, warnings, _ := migrated(t, files)
+	if allows(pol, "plugin:fs|remove") || !strings.Contains(warnings, "fs.json5") {
+		t.Errorf("without the feature Tauri ignores the file: %s", warnings)
+	}
+	if !allows(pol, "plugin:fs|mkdir") {
+		t.Error("the toml file is not used")
+	}
+	files["src-tauri/Cargo.toml"] = "[package]\nname = \"x\"\n[dependencies]\ntauri = { version = \"2\", features = [\"config-json5\"] }\n"
+	if pol, _, _, _ := migrated(t, files); !allows(pol, "plugin:fs|remove") {
+		t.Error("with the feature the file is not used")
+	}
+}
+
+func TestMigrateKeepsTheCapabilityList(t *testing.T) {
+	two := map[string]string{
+		"src-tauri/capabilities/main.json":  capNamed("main"),
+		"src-tauri/capabilities/debug.json": `{"identifier":"debug","windows":["main"],"permissions":["fs:allow-mkdir"]}`,
+	}
+	with := func(security string) map[string]string {
+		files := map[string]string{"src-tauri/tauri.conf.json": conf2(security)}
+		for k, v := range two {
+			files[k] = v
+		}
+		return files
+	}
+	pol, _, _, _ := migrated(t, with(`,"capabilities":["main"]`))
+	if !allows(pol, "plugin:fs|remove") || allows(pol, "plugin:fs|mkdir") {
+		t.Error("the list does not select")
+	}
+	// Written out in the configuration, with no folder at all.
+	pol, _, warnings, _ := migrated(t, map[string]string{
+		"src-tauri/tauri.conf.json": conf2(`,"capabilities":[` + capNamed("inline") + `]`),
+	})
+	if !allows(pol, "plugin:fs|remove") || allows(pol, "plugin:fs|mkdir") {
+		t.Error("the capability in the configuration does not count")
+	}
+	if strings.Contains(warnings, "capabilit") {
+		t.Errorf("unexpected warning: %s", warnings)
+	}
+	// Another list on one platform reaches the overlay.
+	files := with("")
+	files["src-tauri/tauri.windows.conf.json"] = `{"app":{"security":{"capabilities":["missing"]}}}`
+	_, _, warnings, out := migrated(t, files)
+	overlay, err := os.ReadFile(filepath.Join(out, "gouri.windows.conf.json"))
+	if err != nil || !strings.Contains(string(overlay), `"missing"`) {
+		t.Errorf("overlay = %s, %v", overlay, err)
+	}
+	if !strings.Contains(warnings, "gouri.windows.conf.json") || !strings.Contains(warnings, `"missing"`) {
+		t.Errorf("the unknown name is not reported: %s", warnings)
+	}
+}
+
+func TestMigrateWithoutCapabilities(t *testing.T) {
+	pol, _, warnings, _ := migrated(t, map[string]string{"src-tauri/tauri.conf.json": conf2("")})
+	if pol != nil || allows(pol, "plugin:fs|remove") || allows(pol, "plugin:window|close") || !allows(pol, "ping") {
+		t.Errorf("policy = %+v", pol)
+	}
+	if !strings.Contains(warnings, "src-tauri/capabilities/default.json") {
+		t.Errorf("the warning does not name the file: %s", warnings)
+	}
+}
+
+func TestMigrateTauri1(t *testing.T) {
+	const v1 = `{"package":{"productName":"x","version":"1.0.0"},"build":{"distDir":"../dist"},"tauri":{"bundle":{"identifier":"com.example.x"},"allowlist":{"fs":{"readFile":true,"scope":["$HOME"]},"dialog":{"open":true,"save":false}},"windows":[{"title":"x"}]}}`
+	pol, _, warnings, out := migrated(t, map[string]string{"src-tauri/tauri.conf.json": v1})
+	if !allows(pol, "plugin:window|title") || allows(pol, "plugin:fs|read_text_file") || !allows(pol, "ping") {
+		t.Errorf("policy = %+v", pol)
+	}
+	if !strings.Contains(warnings, "dialog.open, fs.readFile") || strings.Contains(warnings, "dialog.save") {
+		t.Errorf("the warning does not list the allowlist: %s", warnings)
+	}
+	// The developer's file stays when migrate runs again.
+	file := filepath.Join(out, "capabilities", "default.json")
+	if err := os.WriteFile(file, []byte(capNamed("default")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if pol, _, _, _ := remigrate(t, filepath.Dir(out)); !allows(pol, "plugin:fs|remove") {
+		t.Error("the changed file was overwritten")
+	}
+}
+
+func TestMigrateDeclaredCommands(t *testing.T) {
+	build := func(manifest string) string {
+		return "// AppManifest::new().commands(&[\"commented\"])\nfn main() {\n  tauri_build::try_build(tauri_build::Attributes::new()" + manifest + ").unwrap();\n}\n"
+	}
+	granted := `{"identifier":"m","windows":["main"],"permissions":["allow-pong-all"]}`
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  []string
+		warn  string
+	}{
+		"nothing declared": {map[string]string{"src-tauri/build.rs": build("")}, nil, ""},
+		"written out": {map[string]string{
+			"src-tauri/build.rs": build(".app_manifest(\n tauri_build::AppManifest::new().commands(&[\n \"ping\", \"pong_all\",\n ]))"),
+		}, []string{"ping", "pong_all"}, ""},
+		"constant": {map[string]string{"src-tauri/build.rs": build(".app_manifest(tauri_build::AppManifest::new().commands(COMMANDS))")},
+			[]string{"ping", "pong_all"}, "declaredCommands"},
+		"constant, generated files": {map[string]string{
+			"src-tauri/build.rs": build(".app_manifest(tauri_build::AppManifest::new().commands(COMMANDS))"),
+			"src-tauri/permissions/autogenerated/pong_all.toml": "x", "src-tauri/permissions/autogenerated/extra.toml": "x",
+		}, []string{"extra", "pong_all"}, ""},
+		"own permission files": {map[string]string{"src-tauri/permissions/mine.toml": "x"}, []string{"ping", "pong_all"}, "mine.toml"},
+	} {
+		tc.files["src-tauri/tauri.conf.json"] = conf2("")
+		tc.files["src-tauri/capabilities/m.json"] = `{"identifier":"m","windows":["main"],"permissions":[]}`
+		if tc.want != nil {
+			tc.files["src-tauri/capabilities/m.json"] = granted
+		}
+		pol, cfg, warnings, _ := migrated(t, tc.files)
+		if !reflect.DeepEqual(cfg.App.Security.DeclaredCommands, tc.want) {
+			t.Errorf("%s: declared %v, want %v", name, cfg.App.Security.DeclaredCommands, tc.want)
+		}
+		if (tc.warn == "") != !strings.Contains(warnings, "declare") && tc.warn != "mine.toml" || !strings.Contains(warnings, tc.warn) {
+			t.Errorf("%s: warnings: %s", name, warnings)
+		}
+		if got := allows(pol, "ping"); got != (tc.want == nil) {
+			t.Errorf("%s: ping allowed = %v", name, got)
+		}
+		if !allows(pol, "pong_all") {
+			t.Errorf("%s: pong_all refused", name)
+		}
+	}
+}

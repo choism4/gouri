@@ -37,6 +37,11 @@ var embeddedDist embed.FS
 //go:embed gouri.conf.json
 var configBytes []byte
 
+// Without a capability file, core and plugin commands are refused.
+//
+//go:embed all:capabilities
+var embeddedCapabilities embed.FS
+
 type PingArgs struct {
 	Msg string `json:"msg"`
 }
@@ -172,7 +177,7 @@ func main() {
 		os.Exit(1)
 	}
 	devMode := false
-	if devURL := os.Getenv("GOURI_DEV_URL"); devURL != "" {
+	if devURL := os.Getenv("GOURI_DEV_URL"); devURL != "" && gourirt.IsDevelopment() {
 		cfg.Build.DevURL = devURL
 		devMode = true
 	}
@@ -207,7 +212,14 @@ func main() {
 		os.Exit(1)
 	}
 
+	ipcPolicy, err := ipc.LoadCapabilities(embeddedCapabilities, "capabilities", cfg.App.Security)
+	if err != nil {
+		logger.Error("capabilities_invalid", "error", err.Error())
+		os.Exit(1)
+	}
+
 	router := ipc.NewRouter()
+	router.SetPolicy(ipcPolicy)
 	if err := plugin.RegisterAllOnRouter(router, plugin.WithAllowedDirs(probeDir)); err != nil {
 		logger.Error("register_plugins_failed", "error", err.Error())
 		os.Exit(1)
@@ -215,6 +227,7 @@ func main() {
 
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
+		gourirt.WithIPCPolicy(ipcPolicy),
 		gourirt.WithInitScript(ipc.BridgeScript()),
 		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
 			resp := router.HandleRaw(ctx, raw)

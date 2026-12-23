@@ -918,6 +918,7 @@ func runE2EMultiWindowPluginsChild() int {
 
 	app, err := darwin.NewApp(
 		darwin.WithLogger(logger),
+		darwin.WithIPCPolicy(ipc.AllowAll()),
 		darwin.WithInitScript(ipc.BridgeScript()),
 		darwin.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
 			resp := router.HandleRaw(ctx, raw)
