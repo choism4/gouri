@@ -986,12 +986,16 @@ func (t *ITaskbarList2) MarkFullscreenWindow(hwnd uintptr, fullscreen bool) uint
 	return r1
 }
 
-// AddScriptToExecuteOnDocumentCreated registers js and calls done when WebView2
-// has registered it. A document that starts to load before that may run without
-// it. done is not called when an error is returned.
-func (w *ICoreWebView2) AddScriptToExecuteOnDocumentCreated(js string, done func()) error {
-	handler := newCOMHandler(IIDCoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler, func(_, _ uintptr) uintptr {
-		done()
+// AddScriptToExecuteOnDocumentCreated registers js and calls done with the result
+// when WebView2 has finished. A document that starts to load before that may run
+// without js. done is not called when an error is returned.
+func (w *ICoreWebView2) AddScriptToExecuteOnDocumentCreated(js string, done func(error)) error {
+	handler := newCOMHandler(IIDCoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler, func(hr, _ uintptr) uintptr {
+		var err error
+		if !SucceededHRESULT(hr) {
+			err = fmt.Errorf("AddScriptToExecuteOnDocumentCreated failed: HRESULT 0x%08x", uint32(hr))
+		}
+		done(err)
 		return HRESULT_S_OK
 	})
 	defer comRelease(ptrFromUintptr(handler))

@@ -87,6 +87,7 @@ type Window struct {
 	dcompRootVisual   *IDCompositionVisual
 	dcompWebVisual    *IDCompositionVisual
 	webView           *ICoreWebView2
+	starting          *windowCOMResources // the webview until its start scripts are registered
 	msgToken          EventRegistrationToken
 	resToken          EventRegistrationToken
 	navToken          EventRegistrationToken
@@ -1514,6 +1515,16 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 		fullScreenH:   w.fullScreenHandlerPtr,
 		cursorH:       w.cursorHandlerPtr,
 	}
+	if s := w.starting; s != nil {
+		// Closed while the start scripts are being registered. The fields above
+		// have only what the window itself holds by then.
+		s.hwnd, s.customIcon = res.hwnd, res.customIcon
+		s.compCtrl, s.cursorTok, s.cursorH = res.compCtrl, res.cursorTok, res.cursorH
+		s.dcompDevice, s.dcompTarget = res.dcompDevice, res.dcompTarget
+		s.dcompRootVisual, s.dcompWebVisual = res.dcompRootVisual, res.dcompWebVisual
+		res = *s
+		w.starting = nil
+	}
 	w.hwnd = 0
 	w.customIcon = 0
 	w.controller = nil
@@ -2477,37 +2488,59 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		closeReqH:     closeReqHandlerPtr,
 		fullScreenH:   fullScreenHandlerPtr,
 	}
-	// The window shows its first page when all scripts are registered: a page that
-	// starts to load earlier may run without them, and so without the bridge.
-	// Until then the calls of the application wait in the pending fields.
-	left := len(initScripts)
-	if left == 0 {
-		w.showFirstPageOnMain(res, schemes, 0)
-		return
-	}
-	registered := func() {
-		if left--; left == 0 {
-			w.showFirstPageOnMain(res, schemes, len(initScripts))
-		}
-	}
-	for _, script := range initScripts {
-		if sErr := wv.AddScriptToExecuteOnDocumentCreated(script, registered); sErr != nil {
-			w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
-			registered()
-		}
-	}
-}
-
-// showFirstPageOnMain gives the finished webview to the window and loads what the
-// application asked for in the meantime.
-func (w *Window) showFirstPageOnMain(res windowCOMResources, schemes []string, scripts int) {
-	ctrl, wv := res.ctrl, res.wv
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
 		cleanupWin32AndCOM(res, false)
 		return
 	}
+	w.starting = &res
+	w.mu.Unlock()
+
+	// The window shows its first page when all scripts are registered: a page that
+	// starts to load earlier may run without them, and so without the bridge.
+	// Until then the calls of the application wait in the pending fields.
+	left := len(initScripts)
+	if left == 0 {
+		w.showFirstPageOnMain(schemes, 0)
+		return
+	}
+	closed := func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.closed
+	}
+	registered := func(err error) {
+		if err != nil && !closed() {
+			w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", err.Error())
+		}
+		if left--; left == 0 {
+			w.showFirstPageOnMain(schemes, len(initScripts))
+		}
+	}
+	wv.AddRef() // closing the window releases the webview, also during the loop
+	defer wv.Release()
+	for _, script := range initScripts {
+		if closed() {
+			return
+		}
+		if err := wv.AddScriptToExecuteOnDocumentCreated(script, registered); err != nil {
+			registered(err)
+		}
+	}
+}
+
+// showFirstPageOnMain gives the finished webview to the window and loads what the
+// application asked for in the meantime. It does nothing for a closed window.
+func (w *Window) showFirstPageOnMain(schemes []string, scripts int) {
+	w.mu.Lock()
+	if w.closed || w.starting == nil {
+		w.mu.Unlock()
+		return
+	}
+	res := *w.starting
+	w.starting = nil
+	ctrl, wv := res.ctrl, res.wv
 	w.controller = ctrl
 	w.webView = wv
 	w.msgToken = res.msgTok
