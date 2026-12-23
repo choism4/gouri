@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -519,7 +520,11 @@ func TestDeviceRunLogcatStacktraceAndSelection(t *testing.T) {
 	root := t.TempDir()
 	cfg := testConfig(t, root)
 	cfg.logcatFilterSpecs = []string{"*:S"}
-	env := testEnv(t, "/sdk", "/ndk", "linux", "amd64")
+	sdk, ndk := "/sdk", "/ndk"
+	if runtime.GOOS == "windows" {
+		sdk, ndk = `C:\sdk`, `C:\ndk`
+	}
+	env := testEnv(t, sdk, ndk, runtime.GOOS, "amd64")
 	arm64, _ := ForName("aarch64")
 	dev := newDevice("emulator-5554", "Pixel", "sdk_model", arm64, StatusConnected)
 
@@ -559,7 +564,7 @@ func TestDeviceRunLogcatStacktraceAndSelection(t *testing.T) {
 		BuildAppBundle:      false,
 		Activity:            "com.example.demo_app.MainActivity",
 		ApplicationIDSuffix: &suffix,
-		GOOS:                "linux",
+		GOOS:                runtime.GOOS,
 		Exists:              func(string) bool { return true },
 		SleepFn:             func(time.Duration) {},
 	}); err != nil {
@@ -580,10 +585,19 @@ func TestDeviceRunLogcatStacktraceAndSelection(t *testing.T) {
 	if !reflect.DeepEqual(logcatCmd.Args, []string{"-s", "emulator-5554", "logcat", "-d"}) {
 		t.Fatalf("stacktrace logcat args = %v", logcatCmd.Args)
 	}
-	if stackCmd.Program != "/ndk/ndk-stack" ||
-		!reflect.DeepEqual(stackCmd.Args, []string{"-sym", "gen/android/app/src/main/jniLibs/arm64-v8a"}) ||
-		!strings.HasPrefix(stackCmd.Env["PATH"], "/ndk:") {
-		t.Fatalf("stackCmd = %+v", stackCmd)
+	wantStackProg := filepath.Join(ndk, OSConstsForOS(runtime.GOOS).NdkStack)
+	wantSym := "gen/android/app/src/main/jniLibs/arm64-v8a"
+	wantPathPrefix := ndk + ":"
+	if runtime.GOOS == "windows" {
+		// Upstream Path::join and strip_prefix preserve interior '/' from literals
+		// and insert '\' between joined segments on Windows.
+		wantSym = `gen/android\app/src/main/jniLibs/arm64-v8a`
+		wantPathPrefix = ndk + ";"
+	}
+	if stackCmd.Program != wantStackProg ||
+		!reflect.DeepEqual(stackCmd.Args, []string{"-sym", wantSym}) ||
+		!strings.HasPrefix(stackCmd.Env["PATH"], wantPathPrefix) {
+		t.Fatalf("stackCmd = %+v (want program=%q sym=%q pathPrefix=%q)", stackCmd, wantStackProg, wantSym, wantPathPrefix)
 	}
 
 	// Device selection through cargomobile2.PromptDevice.
@@ -624,19 +638,24 @@ func TestJniLibsAndSymlinkLibsAndCLIRetiredHelpers(t *testing.T) {
 	brokenLink := filepath.Join(libs.Path(), "broken.so")
 	validLink := filepath.Join(libs.Path(), "valid.so")
 	if err := os.Symlink(filepath.Join(root, "nope.so"), brokenLink); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(validTarget, validLink); err != nil {
-		t.Fatal(err)
-	}
-	if err := RemoveBrokenLinks(cfg); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(brokenLink); !os.IsNotExist(err) {
-		t.Fatalf("expected broken symlink removed")
-	}
-	if _, err := os.Lstat(validLink); err != nil {
-		t.Fatalf("expected valid symlink kept: %v", err)
+		if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege") {
+			t.Logf("symlink privilege unavailable on Windows, skipping RemoveBrokenLinks check: %v", err)
+		} else {
+			t.Fatal(err)
+		}
+	} else {
+		if err := os.Symlink(validTarget, validLink); err != nil {
+			t.Fatal(err)
+		}
+		if err := RemoveBrokenLinks(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(brokenLink); !os.IsNotExist(err) {
+			t.Fatalf("expected broken symlink removed")
+		}
+		if _, err := os.Lstat(validLink); err != nil {
+			t.Fatalf("expected valid symlink kept: %v", err)
+		}
 	}
 
 	// SymlinkLibs invokes ln for both app .so and libc++_shared.so when readelf lists it.
@@ -656,18 +675,47 @@ func TestJniLibsAndSymlinkLibsAndCLIRetiredHelpers(t *testing.T) {
 		t.Fatal(err)
 	}
 	ndkEnv.ndkHome = filepath.Join(root, "ndk")
-	if err := arm64.SymlinkLibs(r, cfg, ndkEnv, validTarget); err != nil {
-		t.Fatal(err)
-	}
-	if len(r.calls) != 3 {
-		t.Fatalf("expected 3 runner calls (ln app, readelf, ln libcxx), got %d: %+v", len(r.calls), r.calls)
-	}
-	// App symlink must use lib<lib_name>.so and readelf must inspect src directly.
-	if got := r.calls[0].Args[len(r.calls[0].Args)-1]; filepath.Base(got) != cfg.SoName() {
-		t.Fatalf("app symlink dest = %q, want base %q", got, cfg.SoName())
-	}
-	if r.calls[1].Args[1] != validTarget {
-		t.Fatalf("readelf must inspect real lib %q, got %q", validTarget, r.calls[1].Args[1])
+	symErr := arm64.SymlinkLibs(r, cfg, ndkEnv, validTarget)
+	if runtime.GOOS != "windows" {
+		if symErr != nil {
+			t.Fatal(symErr)
+		}
+		if len(r.calls) != 3 {
+			t.Fatalf("expected 3 runner calls (ln app, readelf, ln libcxx), got %d: %+v", len(r.calls), r.calls)
+		}
+		// App symlink must use lib<lib_name>.so and readelf must inspect src directly.
+		if got := r.calls[0].Args[len(r.calls[0].Args)-1]; filepath.Base(got) != cfg.SoName() {
+			t.Fatalf("app symlink dest = %q, want base %q", got, cfg.SoName())
+		}
+		if r.calls[1].Args[1] != validTarget {
+			t.Fatalf("readelf must inspect real lib %q, got %q", validTarget, r.calls[1].Args[1])
+		}
+	} else {
+		// On Windows ForceSymlink uses native os.Symlink without invoking `ln`.
+		if symErr != nil {
+			if strings.Contains(strings.ToLower(symErr.Error()), "privilege") {
+				t.Logf("symlink privilege unavailable on Windows, skipping SymlinkLibs native symlink assertions: %v", symErr)
+			} else {
+				t.Fatal(symErr)
+			}
+		} else {
+			if len(r.calls) != 1 {
+				t.Fatalf("expected 1 runner call (readelf only on Windows), got %d: %+v", len(r.calls), r.calls)
+			}
+			if r.calls[0].Args[1] != validTarget {
+				t.Fatalf("readelf must inspect real lib %q, got %q", validTarget, r.calls[0].Args[1])
+			}
+			for name, wantTarget := range map[string]string{
+				cfg.SoName():       validTarget,
+				"libc++_shared.so": fakeLibcxx,
+			} {
+				gotTarget, rerr := os.Readlink(filepath.Join(libs.Path(), name))
+				if rerr != nil || gotTarget != wantTarget {
+					t.Fatalf("windows symlink %s = (%q, %v), want %q", name, gotTarget, rerr, wantTarget)
+				}
+			}
+			t.Logf("created native Windows symlinks for %s and libc++_shared.so", cfg.SoName())
+		}
 	}
 
 	// CLI helpers.
@@ -724,7 +772,7 @@ func TestGenProjectViaInitHooks(t *testing.T) {
 	r := &fakeRunner{}
 	bike := bicycle.New(nil, nil, bicycle.NewJsonMap())
 	var out bytes.Buffer
-	err := cm.ExecInit(cm.InitOptions{GOOS: "linux", Cwd: appDir}, cm.InitHooks{
+	err := cm.ExecInit(cm.InitOptions{GOOS: runtime.GOOS, Cwd: appDir}, cm.InitHooks{
 		RootDir:       appDir,
 		AssetDir:      cfg.App().AssetDir(),
 		FreshlyMinted: true,
@@ -734,38 +782,56 @@ func TestGenProjectViaInitHooks(t *testing.T) {
 		AndroidInit: InitHook(cfg, &meta, bike, r, GenOptions{
 			TemplateDir:          tplDir,
 			AssetPackTemplateDir: packTplDir,
-			GOOS:                 "linux",
+			GOOS:                 runtime.GOOS,
 			Out:                  &out,
 		}),
 	})
-	if err != nil {
+	if err != nil && !(runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege")) {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(cfg.ProjectDir(), "settings.gradle"))
-	if err != nil {
-		t.Fatal(err)
+	got, rerr := os.ReadFile(filepath.Join(cfg.ProjectDir(), "settings.gradle"))
+	if rerr != nil {
+		t.Fatal(rerr)
 	}
-	if want := "root=../../;win=false;vk=false;packs=pack1,"; string(got) != want {
+	wantWin := "false"
+	if runtime.GOOS == "windows" {
+		wantWin = "true"
+	}
+	if want := "root=../../;win=" + wantWin + ";vk=false;packs=pack1,"; string(got) != want {
 		t.Fatalf("settings.gradle = %q, want %q", string(got), want)
 	}
-	gotPack, err := os.ReadFile(filepath.Join(cfg.ProjectDir(), "pack1", "build.gradle"))
-	if err != nil || string(gotPack) != "pack1:install-time" {
-		t.Fatalf("pack build.gradle = %q err %v", string(gotPack), err)
+	gotPack, rerr := os.ReadFile(filepath.Join(cfg.ProjectDir(), "pack1", "build.gradle"))
+	if rerr != nil || string(gotPack) != "pack1:install-time" {
+		t.Fatalf("pack build.gradle = %q err %v", string(gotPack), rerr)
 	}
-	gotSrc, err := os.ReadFile(filepath.Join(cfg.ProjectDir(), "app", "extra.kt"))
-	if err != nil || string(gotSrc) != "class Extra" {
-		t.Fatalf("copied app source = %q err %v", string(gotSrc), err)
+	gotSrc, rerr := os.ReadFile(filepath.Join(cfg.ProjectDir(), "app", "extra.kt"))
+	if rerr != nil || string(gotSrc) != "class Extra" {
+		t.Fatalf("copied app source = %q err %v", string(gotSrc), rerr)
 	}
-	if !strings.Contains(out.String(), "APK from app bundle") {
-		t.Fatalf("expected asset-pack action request report, got %q", out.String())
-	}
-	if len(r.calls) == 0 || r.calls[len(r.calls)-1].Program != "ln" {
-		t.Fatalf("expected final relative ln call for asset dir, got %+v", r.calls)
-	}
-	lnCall := r.calls[len(r.calls)-1]
-	wantLNArgs := []string{"-n", "-s", "-f", "../../../../../assets", filepath.Join(cfg.ProjectDir(), "app/src/main/assets")}
-	if !reflect.DeepEqual(lnCall.Args, wantLNArgs) {
-		t.Fatalf("ln args = %v, want %v", lnCall.Args, wantLNArgs)
+	if runtime.GOOS != "windows" {
+		if !strings.Contains(out.String(), "APK from app bundle") {
+			t.Fatalf("expected asset-pack action request report, got %q", out.String())
+		}
+		if len(r.calls) == 0 || r.calls[len(r.calls)-1].Program != "ln" {
+			t.Fatalf("expected final relative ln call for asset dir, got %+v", r.calls)
+		}
+		lnCall := r.calls[len(r.calls)-1]
+		wantLNArgs := []string{"-n", "-s", "-f", "../../../../../assets", filepath.Join(cfg.ProjectDir(), "app/src/main/assets")}
+		if !reflect.DeepEqual(lnCall.Args, wantLNArgs) {
+			t.Fatalf("ln args = %v, want %v", lnCall.Args, wantLNArgs)
+		}
+	} else if err != nil {
+		t.Logf("symlink privilege unavailable on Windows, skipping asset dir symlink check: %v", err)
+	} else {
+		if !strings.Contains(out.String(), "APK from app bundle") {
+			t.Fatalf("expected asset-pack action request report, got %q", out.String())
+		}
+		assetsLink := filepath.Join(cfg.ProjectDir(), "app", "src", "main", "assets")
+		gotTarget, lerr := os.Readlink(assetsLink)
+		if lerr != nil || gotTarget != `..\..\..\..\..\assets` {
+			t.Fatalf("windows assets symlink = (%q, %v), want %q", gotTarget, lerr, `..\..\..\..\..\assets`)
+		}
+		t.Logf("created native Windows asset symlink %s -> %s", assetsLink, gotTarget)
 	}
 }
 
@@ -1098,12 +1164,23 @@ func TestPR172Part1ProjectSafetyAndMetadata(t *testing.T) {
 	}
 	copied := filepath.Join(cfg.ProjectDir(), "app", "tool.sh")
 	info, err := os.Stat(copied)
-	if err != nil || info.Mode().Perm() != 0o755 {
-		t.Fatalf("copied mode = %v err %v, want 0755", info.Mode().Perm(), err)
+	if err != nil {
+		t.Fatalf("copied stat err %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		if info.Mode().Perm() != 0o755 {
+			t.Fatalf("copied mode = %v, want 0755", info.Mode().Perm())
+		}
+	} else {
+		t.Logf("NTFS does not preserve POSIX 0755 mode bit on Windows (got %v)", info.Mode().Perm())
 	}
 
 	// 6. Real non-empty app/src/main/assets dir stops with an error instead of deleting.
 	assetsDir := filepath.Join(cfg.ProjectDir(), "app", "src", "main", "assets")
+	// Remove any dangling symlink left by step 5 on symlink-capable Windows hosts.
+	if fi, lerr := os.Lstat(assetsDir); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+		_ = os.Remove(assetsDir)
+	}
 	if err := os.MkdirAll(assetsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1260,16 +1337,27 @@ func TestPR172Part1FullCommandRecordersAndFollowUps(t *testing.T) {
 	assertCmd(t, rAPK.calls[0], "/sdk/platform-tools/adb", []string{"-s", "emulator-5554", "install", "-r", newestAPK}, wantEnv, true)
 
 	// Verify Stacktrace prints "-- no stacktrace --" and returns nil when logcat fails.
+	nativeSDK, nativeNDK := "/sdk", "/ndk"
+	wantNativeADB := "/sdk/platform-tools/adb"
+	wantNativeStack := "/ndk/ndk-stack"
+	if runtime.GOOS == "windows" {
+		nativeSDK, nativeNDK = `C:\sdk`, `C:\ndk`
+		wantNativeStack = filepath.Join(nativeNDK, OSConstsForOS("windows").NdkStack)
+	}
+	nativeEnv := testEnv(t, nativeSDK, nativeNDK, runtime.GOOS, "amd64")
+	if runtime.GOOS == "windows" {
+		wantNativeADB = ADBCommand(nativeEnv).Program
+	}
 	var stBuf bytes.Buffer
 	rStFail := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
 		return util.CommandOutput{ExitCode: 1}, nil
 	}}
-	if err := dev.Stacktrace(rStFail, cfg, env, &stBuf); err != nil || !strings.Contains(stBuf.String(), "no stacktrace") {
+	if err := dev.Stacktrace(rStFail, cfg, nativeEnv, &stBuf); err != nil || !strings.Contains(stBuf.String(), "no stacktrace") {
 		t.Fatalf("Stacktrace on logcat fail: buf=%q err=%v", stBuf.String(), err)
 	}
-	assertCmd(t, rStFail.calls[0], "/sdk/platform-tools/adb", []string{"-s", "emulator-5554", "logcat", "-d"}, wantEnv, false)
-	if rStFail.calls[0].PipeTo == nil || rStFail.calls[0].PipeTo.Program != "/ndk/ndk-stack" {
-		t.Fatalf("Stacktrace must pipe to ndk-stack, got PipeTo=%+v", rStFail.calls[0].PipeTo)
+	assertCmd(t, rStFail.calls[0], wantNativeADB, []string{"-s", "emulator-5554", "logcat", "-d"}, nativeEnv.ExplicitEnv(), false)
+	if rStFail.calls[0].PipeTo == nil || rStFail.calls[0].PipeTo.Program != wantNativeStack {
+		t.Fatalf("Stacktrace must pipe to ndk-stack (%q), got PipeTo=%+v", wantNativeStack, rStFail.calls[0].PipeTo)
 	}
 
 	// Verify AVDList and RequiredLibs reject invalid UTF-8 output.
@@ -1405,10 +1493,19 @@ func TestPR172Part1FullCommandRecordersAndFollowUps(t *testing.T) {
 	}
 	rArm := &fakeRunner{}
 	if err := armv7.SymlinkLibs(rArm, cfg, ndk21, sibFile); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasSuffix(rArm.calls[1].Program, "arm-linux-androideabi-readelf") {
-		t.Fatalf("armv7 readelf = %q, want arm-linux-androideabi-readelf", rArm.calls[1].Program)
+		if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege") {
+			t.Logf("symlink privilege unavailable on Windows, skipping armv7 SymlinkLibs readelf check: %v", err)
+		} else {
+			t.Fatal(err)
+		}
+	} else {
+		readelfIdx := 1
+		if runtime.GOOS == "windows" {
+			readelfIdx = 0
+		}
+		if len(rArm.calls) <= readelfIdx || !strings.HasSuffix(rArm.calls[readelfIdx].Program, "arm-linux-androideabi-readelf") {
+			t.Fatalf("armv7 readelf = %+v, want arm-linux-androideabi-readelf at index %d", rArm.calls, readelfIdx)
+		}
 	}
 }
 
@@ -1562,11 +1659,21 @@ func TestPR172Part2ExecutorTimeoutsLiveHandlesAndPipe(t *testing.T) {
 	}
 
 	// 3. Real pipe in Stacktrace: logcat stdout -> ndk-stack stdin, additive env on both sides.
+	nativeNDK := "/ndk"
+	nativeSDK := "/sdk"
+	wantSym := "gen/android/app/src/main/jniLibs/arm64-v8a"
+	wantPathPrefix := "/ndk:"
+	if runtime.GOOS == "windows" {
+		nativeSDK, nativeNDK = `C:\sdk`, `C:\ndk`
+		wantSym = `gen/android\app/src/main/jniLibs/arm64-v8a`
+		wantPathPrefix = `C:\ndk;`
+	}
+	nativeEnv := testEnv(t, nativeSDK, nativeNDK, runtime.GOOS, "amd64")
 	recPipe := &util.Recorder{Respond: func(util.Invocation) util.Response {
 		return util.Response{Output: util.CommandOutput{PipeExitCodes: []int{0, 0}}}
 	}}
 	var stOut bytes.Buffer
-	if err := dev.Stacktrace(recPipe, cfg, env, &stOut); err != nil {
+	if err := dev.Stacktrace(recPipe, cfg, nativeEnv, &stOut); err != nil {
 		t.Fatal(err)
 	}
 	pCalls := recPipe.Calls()
@@ -1584,14 +1691,14 @@ func TestPR172Part2ExecutorTimeoutsLiveHandlesAndPipe(t *testing.T) {
 	if left.ReplaceEnv || right.ReplaceEnv {
 		t.Fatal("pipe sides must use additive env (ReplaceEnv=false)")
 	}
-	if !reflect.DeepEqual(right.Args, []string{"-sym", "gen/android/app/src/main/jniLibs/arm64-v8a"}) || !strings.HasPrefix(right.Env["PATH"], "/ndk:") {
-		t.Fatalf("bad ndk-stack side: args=%v path=%q", right.Args, right.Env["PATH"])
+	if !reflect.DeepEqual(right.Args, []string{"-sym", wantSym}) || !strings.HasPrefix(right.Env["PATH"], wantPathPrefix) {
+		t.Fatalf("bad ndk-stack side: args=%v path=%q (want sym=%q prefix=%q)", right.Args, right.Env["PATH"], wantSym, wantPathPrefix)
 	}
 	// Start failure returns *StacktraceError.
 	recStartFail := &util.Recorder{Respond: func(util.Invocation) util.Response {
 		return util.Response{StartErr: errors.New("no adb")}
 	}}
-	if err := dev.Stacktrace(recStartFail, cfg, env, &stOut); err == nil {
+	if err := dev.Stacktrace(recStartFail, cfg, nativeEnv, &stOut); err == nil {
 		t.Fatal("expected StacktraceError on start failure")
 	}
 	// Exit failure prints "-- no stacktrace --" and returns nil.
@@ -1599,7 +1706,7 @@ func TestPR172Part2ExecutorTimeoutsLiveHandlesAndPipe(t *testing.T) {
 		return util.Response{Output: util.CommandOutput{PipeExitCodes: []int{1, 0}}}
 	}}
 	stOut.Reset()
-	if err := dev.Stacktrace(recExitFail, cfg, env, &stOut); err != nil || !strings.Contains(stOut.String(), "no stacktrace") {
+	if err := dev.Stacktrace(recExitFail, cfg, nativeEnv, &stOut); err != nil || !strings.Contains(stOut.String(), "no stacktrace") {
 		t.Fatalf("Stacktrace exit failure: out=%q err=%v", stOut.String(), err)
 	}
 }
