@@ -11,3 +11,16 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_window_state::Builder::new().build())
 }
+
+/// Compiles only while the runtime enables the binding features tao enables.
+#[cfg(target_os = "macos")]
+pub fn inherited_features() {
+    use objc2_app_kit::NSEvent;
+    let _ = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure;
+}
+
+/// Compiles only while the runtime enables the binding features tao enables.
+#[cfg(windows)]
+pub fn inherited_features() {
+    let _ = windows::Win32::UI::HiDpi::GetDpiForWindow;
+}

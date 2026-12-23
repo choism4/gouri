@@ -40,6 +40,8 @@ On Windows, copy `host/host.manifest` next to the executable as
   handlers, then asks Go to destroy the window unless one prevented it.
 - When the last window is gone Rust fires `ExitRequested`, then `Exit`, then asks
   Go to stop the loop. `run()` ends the process, as upstream does.
+- The manifest keeps the `objc2-*` and `windows` features that tao, wry and the
+  original crate enable, because apps compile against them without declaring them.
 - An operation Go cannot perform returns an error and logs it. Creation options
   that are not forwarded are named in a warning.
 
