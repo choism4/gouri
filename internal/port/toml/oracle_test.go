@@ -1,4 +1,4 @@
-// Copyright (c) 2014 Alex Crichton
+// Copyright (c) Individual contributors
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 

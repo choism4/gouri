@@ -28,9 +28,13 @@ func platformCommand(program, dir string, args []string, env map[string]string, 
 		var failure error = syscall.ENOENT
 		path = ""
 		for _, part := range strings.Split(search, ":") {
-			file := filepath.Join(part, program)
-			if !filepath.IsAbs(file) {
-				file = filepath.Join(dir, file)
+			// Keep .. until the kernel traverses preceding symbolic links.
+			if part == "" {
+				part = "."
+			}
+			file := part + "/" + program
+			if !filepath.IsAbs(file) && dir != "" {
+				file = dir + "/" + file
 			}
 			info, err := os.Stat(file)
 			if err != nil {
@@ -43,10 +47,14 @@ func platformCommand(program, dir string, args []string, env map[string]string, 
 				failure = syscall.EACCES
 				continue
 			}
-			path, err = filepath.Abs(file)
-			if err != nil {
-				return nil, err
+			if !filepath.IsAbs(file) {
+				cwd, err := os.Getwd()
+				if err != nil {
+					return nil, err
+				}
+				file = cwd + "/" + file
 			}
+			path = file
 			break
 		}
 		if path == "" {

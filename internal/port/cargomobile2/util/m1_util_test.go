@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -93,8 +95,14 @@ func TestGradlewCommand(t *testing.T) {
 		t.Fatalf("project gradlew = %+v", cmd)
 	}
 	cmd2 := GradlewCommand(r, "/work/gen/android", env, func(string) bool { return false }, "linux")
-	if cmd2.Program != "gradlew" {
+	if cmd2.Program != "gradlew" || cmd2.ReplaceEnv || cmd2.Stdin != Duplicate || cmd2.Stdout != Duplicate || cmd2.Stderr != Duplicate {
 		t.Fatalf("PATH gradlew = %+v", cmd2)
+	}
+	// Verify gradlew -v probe uses inherited env only (AddEnv(nil)) and DupStdio().
+	if len(r.calls) == 0 || r.calls[0].Program != "gradlew" || !reflect.DeepEqual(r.calls[0].Args, []string{"-v"}) ||
+		r.calls[0].ReplaceEnv || len(r.calls[0].Env) != 0 ||
+		r.calls[0].Stdin != Duplicate || r.calls[0].Stdout != Duplicate || r.calls[0].Stderr != Duplicate {
+		t.Fatalf("gradlew -v probe cmd = %+v", r.calls)
 	}
 	cmd3 := GradlewCommand(r, `C:\work\gen\android`, env, func(string) bool { return false }, "windows")
 	if cmd3.Program != "gradle.bat" {
@@ -107,19 +115,38 @@ func TestForceSymlinkAndErrors(t *testing.T) {
 	root := t.TempDir()
 	src := filepath.Join(root, "src file")
 	dst := filepath.Join(root, "dst link")
-	if err := ForceSymlink(r, src, dst, TargetFile); err != nil {
+	if err := ForceSymlinkForOS(r, src, dst, TargetFile, "linux"); err != nil {
 		t.Fatal(err)
 	}
 	want := Command{Program: "ln", Args: []string{"-n", "-s", "-f", src, dst}, InheritStdio: true}
 	if !reflect.DeepEqual(r.calls[0], want) {
 		t.Fatalf("ln cmd = %+v, want %+v", r.calls[0], want)
 	}
-	if err := ForceSymlink(r, "", dst, TargetDirectory); err == nil || !strings.Contains(err.Error(), "Neither the source nor target") {
+	if err := ForceSymlinkForOS(r, "", dst, TargetDirectory, "linux"); err == nil || !strings.Contains(err.Error(), "Neither the source nor target") {
 		t.Fatalf("expected missing filename error, got %v", err)
 	}
 	rErr := &fakeRunner{fn: func(Command) (CommandOutput, error) { return CommandOutput{}, errors.New("denied") }}
-	if err := ForceSymlink(rErr, src, dst, TargetFile); err == nil || !strings.Contains(err.Error(), "denied") {
+	if err := ForceSymlinkForOS(rErr, src, dst, TargetFile, "linux"); err == nil || !strings.Contains(err.Error(), "denied") {
 		t.Fatalf("expected ln error, got %v", err)
+	}
+	// Windows native symlink path replaces an existing dangling symlink and points to src.
+	if err := os.WriteFile(src, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "dangling-target"), dst); err == nil {
+		if err := ForceSymlinkForOS(nil, src, dst, TargetFile, "windows"); err != nil {
+			// Skip only for Windows ERROR_PRIVILEGE_NOT_HELD (1314).
+			if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege") {
+				t.Skipf("symlink privilege unavailable on Windows: %v", err)
+			}
+			t.Fatalf("forceSymlinkNative failed: %v", err)
+		}
+		target, rerr := os.Readlink(dst)
+		if rerr != nil || target != src {
+			t.Fatalf("replaced symlink target = %q err=%v, want %q", target, rerr, src)
+		}
+	} else if runtime.GOOS != "windows" || !strings.Contains(strings.ToLower(err.Error()), "privilege") {
+		t.Fatalf("failed to create initial symlink: %v", err)
 	}
 }
 
@@ -188,6 +215,47 @@ func TestReportAndTextWrapper(t *testing.T) {
 	if got := ReportError("", "").Format(DefaultTextWrapper()); got != "error:\n    \n" {
 		t.Fatalf("ReportError empty = %q, want %q", got, "error:\\n    \\n")
 	}
+	// Invalid UTF-8 bytes must be replaced with U+FFFD and never panic.
+	if got := ReportError("m", "error: \xff file").Format(TextWrapper{Width: 80}); !strings.Contains(got, "error: \uFFFD file") {
+		t.Fatalf("invalid UTF-8 report = %q", got)
+	}
+	// Upstream uses WordSplitter::NoHyphenation (never splits at '-').
+	if got := (TextWrapper{Width: 10}).Fill("abcd foo-bar"); got != "abcd\nfoo-bar" {
+		t.Fatalf("NoHyphenation wrap = %q, want %q", got, "abcd\nfoo-bar")
+	}
+	// Digit after '/' suppresses break-after (UAX #14 LB25).
+	if got := (TextWrapper{Width: 6}).Fill("xx a/1b"); got != "xx\na/1b" {
+		t.Fatalf("digit after slash wrap = %q, want %q", got, "xx\na/1b")
+	}
+	// First-line width uses InitialIndent while subsequent lines use SubsequentIndent.
+	if got := (TextWrapper{Width: 10, InitialIndent: ">> ", SubsequentIndent: ".... "}).Fill("aaa bbb ccc ddd"); got != ">> aaa bbb\n.... ccc\n.... ddd" {
+		t.Fatalf("initial/subsequent indent wrap = %q", got)
+	}
+	// CommandPresent on Linux falls back to exec.LookPath when sh returns exec.ErrNotFound.
+	binDir := t.TempDir()
+	fakeToolName := "gouri-fake-tool-probe"
+	if runtime.GOOS == "windows" {
+		fakeToolName += ".exe"
+	}
+	fakeToolPath := filepath.Join(binDir, fakeToolName)
+	if err := os.WriteFile(fakeToolPath, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	rNoSh := &fakeRunner{fn: func(Command) (CommandOutput, error) {
+		return CommandOutput{}, &exec.Error{Name: "sh", Err: exec.ErrNotFound}
+	}}
+	if !CommandPresent(rNoSh, fakeToolName, "linux") {
+		t.Fatalf("CommandPresent Linux fallback on exec.ErrNotFound must find %s on PATH", fakeToolName)
+	}
+	// Short-last-line and OptimalFit gap balance.
+	if got := (TextWrapper{Width: 37}).Fill("This is a demo of the short last line penalty."); got != "This is a demo of the short last\nline penalty." {
+		t.Fatalf("OptimalFit short last line = %q", got)
+	}
+	// Overflow penalty vs gap penalty (textwrap optimal_fit doc example: width 53 keeps single line).
+	if got := (TextWrapper{Width: 53}).Fill("foo " + strings.Repeat("x", 50)); got != "foo "+strings.Repeat("x", 50) {
+		t.Fatalf("OptimalFit overflow tie-break = %q", got)
+	}
 	// textwrap 0.16.4 behavior: Hangul syllable breaking, slash break-after,
 	// OptimalFit short-last-line avoidance, and Report initial indent wrapping.
 	if got := (TextWrapper{Width: 8}).Fill("안녕하세요"); got != "안녕하세\n요" {
@@ -255,10 +323,10 @@ func TestRunnerExitCodeContract(t *testing.T) {
 	if err := ForceSymlink(rawNonZeroRunner{code: 128}, filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b"), TargetFile); err == nil {
 		t.Fatal("ForceSymlink must fail on exit 128")
 	}
-	// GradlewCommand sets InheritStdio: true.
+	// GradlewCommand uses DupStdio() (duplicated parent streams) with additive env.
 	gw := GradlewCommand(&fakeRunner{}, "/work/gen/android", nil, func(string) bool { return true }, "linux")
-	if !gw.InheritStdio {
-		t.Fatalf("GradlewCommand must set InheritStdio: true, got %+v", gw)
+	if gw.ReplaceEnv || gw.Stdin != Duplicate || gw.Stdout != Duplicate || gw.Stderr != Duplicate {
+		t.Fatalf("GradlewCommand must use DupStdio() and AddEnv, got %+v", gw)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -38,6 +39,10 @@ func marker(name string) {
 
 func child(name string) {
 	switch name {
+	case "lookup":
+		exe, err := os.Executable()
+		must(err)
+		fmt.Print(filepath.Base(filepath.Dir(exe)))
 	case "left":
 		fmt.Print("pipe")
 		mark("left-finished")
@@ -86,6 +91,17 @@ func probe(name, exe string) error {
 	c := u.Cmd(u.AddEnv(nil), exe, "child", name)
 	c.Stdout, c.Stderr = u.Capture, u.Capture
 	switch name {
+	case "lookup", "batch", "batch-invalid":
+		path := os.Getenv("PROBE_TOOLS")
+		env := u.AddEnv(map[string]string{"Path": path, "PATH": "unused"})
+		c = u.Cmd(env, "sample-tool", "child", "lookup")
+		if name == "batch" {
+			c = u.Cmd(env, "gradlew.bat", "assemble", "project folder", "", `trailing\`, "50%", "a&b", `one"two`)
+		}
+		if name == "batch-invalid" {
+			c = u.Cmd(env, "gradlew.bat", "line\nbreak")
+		}
+		c.Stdout, c.Stderr = u.Capture, u.Capture
 	case "pipe", "dup-pipe":
 		c = u.Cmd(u.AddEnv(nil), exe, "child", "left")
 		right := u.Cmd(u.AddEnv(nil), exe, "child", "right")
@@ -148,7 +164,7 @@ func probe(name, exe string) error {
 			mark("release")
 		}
 		_, err = h.Wait()
-		if _, again := h.Wait(); err == nil || again != err {
+		if _, again := h.Wait(); err == nil || again == nil || again.Error() != err.Error() {
 			panic("wait")
 		}
 		if name == "tree" {
@@ -185,11 +201,24 @@ func run(bin string, args ...string) [2]string {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PROBE_AMBIENT=yes", "PROBE_VALUE=ambient", "FORCE_COLOR=ambient")
+	if runtime.GOOS == "windows" {
+		exe, err := os.Executable()
+		must(err)
+		data, err := os.ReadFile(exe)
+		must(err)
+		for _, folder := range []string{"parent", "child"} {
+			destination := filepath.Join(dir, folder)
+			must(os.Mkdir(destination, 0700))
+			must(os.WriteFile(filepath.Join(destination, "sample-tool.exe"), data, 0700))
+			must(os.WriteFile(filepath.Join(destination, "gradlew.bat"), []byte("@echo off\r\necho "+folder+" %*\r\n"), 0600))
+		}
+		cmd.Env = append(cmd.Env, "PATH="+filepath.Join(dir, "parent"), "PROBE_TOOLS="+filepath.Join(dir, "child"))
+	}
 	cmd.Stdin = strings.NewReader("parent")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		panic(fmt.Sprintf("%v %s", err, stderr.String()))
+		panic("comparison driver failed")
 	}
 	return [2]string{stdout.String(), stderr.String()}
 }
@@ -208,11 +237,19 @@ func main() {
 		exe, err := os.Executable()
 		must(err)
 		failed := false
-		for _, name := range strings.Fields("replace overlay vars hooks fail unchecked missing input null ignore inherit reverse mixed read blank invalid drop kill tree pipe dup-pipe") {
+		cases := strings.Fields("replace overlay vars hooks fail unchecked missing input null ignore inherit reverse mixed read blank invalid drop kill tree pipe dup-pipe")
+		if runtime.GOOS == "windows" {
+			cases = append(cases, "lookup", "batch", "batch-invalid")
+		}
+		for _, name := range cases {
 			want := run(reference, name, exe)
 			got := run(exe, "probe", name, exe)
 			if got != want {
-				fmt.Printf("FAIL %s Go %q duct %q\n", name, got, want)
+				for i, stream := range []string{"stdout", "stderr"} {
+					if got[i] != want[i] {
+						fmt.Println("FAIL", name, stream)
+					}
+				}
 				failed = true
 			} else {
 				fmt.Println("ok", name)

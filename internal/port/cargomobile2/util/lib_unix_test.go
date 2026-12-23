@@ -48,3 +48,28 @@ func TestDetachedSession(t *testing.T) {
 	}
 	t.Fatal("detached process did not report its own process group")
 }
+
+func TestLinkedExecutable(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.MkdirAll("actual/sub", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("actual/sub", "alias"); err != nil {
+		t.Fatal(err)
+	}
+	for path, value := range map[string]string{"actual/exe": "correct", "exe": "wrong"} {
+		if err := os.WriteFile(path, []byte("#!/bin/sh\necho "+value+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ program, path, dir string }{
+		{"alias/../exe", "", "actual"}, {"alias/../exe", "", ""}, {"exe", "alias/..", "."}, {"exe", dir + "/alias/..", "actual"}, {"exe", ".", "alias/.."},
+	} {
+		c := Cmd(FullEnv(map[string]string{"PATH": tc.path}), tc.program)
+		c.Dir = tc.dir
+		if got, err := (Host{}).Read(c); err != nil || got != "correct" {
+			t.Error("linked lookup", tc.program, tc.dir)
+		}
+	}
+}

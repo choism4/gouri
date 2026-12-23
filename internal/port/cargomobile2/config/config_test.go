@@ -96,7 +96,7 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "Cargo.toml"), []byte(cargoTOML), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	meta, err := LoadMetadata(root)
+	meta, err := LoadMetadataForOS(root, "darwin")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,9 +141,48 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(appleOff, "Cargo.toml"), []byte("[package]\nname=\"d\"\nversion=\"0.1.0\"\n[package.metadata.cargo-apple]\nsupported = false\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	offMeta, err := LoadMetadata(appleOff)
+	offMeta, err := LoadMetadataForOS(appleOff, "darwin")
 	if err != nil || offMeta.Apple.Supported || !offMeta.Android.Supported {
 		t.Fatalf("expected apple.supported=false android.supported=true, got apple=%v android=%v err=%v", offMeta.Apple.Supported, offMeta.Android.Supported, err)
+	}
+	// Positional tuple forms for pods and asset-packs work like Cargo/serde,
+	// and non-macOS hosts drop [package.metadata.cargo-apple] before typed decoding.
+	tupleDir := t.TempDir()
+	tupleCargo := strings.Join([]string{
+		"[package]",
+		`name = "game"`,
+		`version = "0.1.0"`,
+		"[package.metadata.cargo-android]",
+		`asset-packs = [["levels", "on-demand"]]`,
+		"[package.metadata.cargo-apple.ios]",
+		`pods = [["RealmSwift", "10.0"]]`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(tupleDir, "Cargo.toml"), []byte(tupleCargo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tm, err := LoadMetadataForOS(tupleDir, "darwin")
+	if err != nil || len(tm.Android.AssetPacks) != 1 || tm.Android.AssetPacks[0].Name != "levels" || tm.Android.AssetPacks[0].DeliveryType != "on-demand" ||
+		len(tm.Apple.IOS.Pods) != 1 || tm.Apple.IOS.Pods[0].Name != "RealmSwift" || tm.Apple.IOS.Pods[0].Version == nil || *tm.Apple.IOS.Pods[0].Version != "10.0" {
+		t.Fatalf("tuple Cargo.toml metadata = %+v err %v", tm, err)
+	}
+	badAppleDir := t.TempDir()
+	badAppleCargo := strings.Join([]string{
+		"[package]",
+		`name = "game"`,
+		`version = "0.1.0"`,
+		"[package.metadata.cargo-apple]",
+		"supported = 1",
+		"[package.metadata.cargo-android]",
+		`asset-packs = [["levels", "on-demand"]]`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(badAppleDir, "Cargo.toml"), []byte(badAppleCargo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, goos := range []string{"linux", "windows"} {
+		nm, err := LoadMetadataForOS(badAppleDir, goos)
+		if err != nil || !nm.Apple.Supported || len(nm.Android.AssetPacks) != 1 {
+			t.Fatalf("%s must ignore [package.metadata.cargo-apple]: meta=%+v err=%v", goos, nm, err)
+		}
 	}
 	bike := cfg.BuildABike(nil)
 	got, err := bike.Render("{{app.name}}:{{app.identifier}}", nil)
@@ -190,12 +229,37 @@ func TestRawAllKeysRoundTripAndStrictTOML(t *testing.T) {
 	if strings.Contains(string(data), `\a`) {
 		t.Fatalf("Write emitted invalid TOML escape \\a: %s", string(data))
 	}
-	parsed, err := ParseRawTOML(string(data))
+	parsed, err := ParseRawTOMLForOS(string(data), "darwin")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(parsed, orig) {
 		t.Fatalf("roundtrip mismatch:\ngot:  %+v\nwant: %+v", parsed, orig)
+	}
+	// On Linux and Windows, bad [apple] tables must be ignored (matches #[cfg(target_os = "macos")]).
+	for _, goos := range []string{"linux", "windows"} {
+		for _, appleBody := range []string{
+			`development-team = ""`,
+			`project-dir = "../up"`,
+			`development-team = 1`,
+			`development-team = "TEAM1"`,
+		} {
+			doc := "[app]\nname=\"demo\"\nidentifier=\"com.example.demo\"\n[apple]\n" + appleBody + "\n"
+			r, err := ParseRawTOMLForOS(doc, goos)
+			if err != nil {
+				t.Fatalf("%s must ignore [apple] (%s), got err: %v", goos, appleBody, err)
+			}
+			cfg, err := FromRawForOS(t.TempDir(), r, goos)
+			if err != nil || cfg.Apple != nil {
+				t.Fatalf("%s FromRawForOS must leave Apple nil (%s): apple=%v err=%v", goos, appleBody, cfg.Apple, err)
+			}
+			// Also test populated Raw passed directly to FromRawForOS (kills `|| raw.Apple != nil`).
+			populated := Raw{App: rawApp(), Apple: &applecfg.Raw{DevelopmentTeam: strPtr("")}}
+			pcfg, err := FromRawForOS(t.TempDir(), populated, goos)
+			if err != nil || pcfg.Apple != nil {
+				t.Fatalf("%s FromRawForOS with populated Apple must ignore it: apple=%v err=%v", goos, pcfg.Apple, err)
+			}
+		}
 	}
 	// Strict bool check: `no-default-features = 1` must fail.
 	if _, err := ParseRawTOML("[app]\nname=\"a\"\nidentifier=\"com.a.b\"\n[android]\nno-default-features = 1\n"); err == nil {
@@ -271,12 +335,18 @@ func TestApplePlistPairsRecursiveAndNestedDict(t *testing.T) {
 		`  ] } },`,
 		"]",
 	}, "\n") + "\n"
-	parsed, err := ParseRawTOML(src)
+	parsed, err := ParseRawTOMLForOS(src, "darwin")
 	if err != nil {
 		t.Fatalf("ParseRawTOML nested plist failed: %v", err)
 	}
 	if parsed.Apple == nil || len(parsed.Apple.PlistPairs) != 3 {
 		t.Fatalf("unexpected plist-pairs: %+v", parsed.Apple)
+	}
+	// Array/tuple form of PListPair (`[["K", "V"]]`) works like serde.
+	tupleDoc := "[app]\nname=\"d\"\nidentifier=\"com.a.b\"\n[apple]\ndevelopment-team=\"T\"\nplist-pairs = [[\"K\", \"V\"]]\n"
+	tupleParsed, err := ParseRawTOMLForOS(tupleDoc, "darwin")
+	if err != nil || len(tupleParsed.Apple.PlistPairs) != 1 || tupleParsed.Apple.PlistPairs[0].Key != "K" || tupleParsed.Apple.PlistPairs[0].Value != applecfg.PlistString("V") {
+		t.Fatalf("tuple plist-pairs = %+v err %v", tupleParsed.Apple, err)
 	}
 	// Verify custom nested dictionary string serialization (matches apple/config/raw.rs).
 	cfg, err := FromRawForOS(t.TempDir(), parsed, "darwin")
@@ -312,7 +382,7 @@ func TestApplePlistPairsRecursiveAndNestedDict(t *testing.T) {
 			t.Fatalf("MarshalRawTOML missing %s in:\n%s", want, tomlDoc)
 		}
 	}
-	reParsed, err := ParseRawTOML(tomlDoc)
+	reParsed, err := ParseRawTOMLForOS(tomlDoc, "darwin")
 	if err != nil {
 		t.Fatalf("re-parsing serialized plist TOML failed: %v", err)
 	}
@@ -332,7 +402,7 @@ func TestApplePlistPairsRecursiveAndNestedDict(t *testing.T) {
 	}
 	for _, pair := range invalid {
 		doc := "[app]\nname=\"d\"\nidentifier=\"com.a.b\"\n[apple]\ndevelopment-team=\"T\"\nplist-pairs = [" + pair + "]\n"
-		if _, err := ParseRawTOML(doc); err == nil {
+		if _, err := ParseRawTOMLForOS(doc, "darwin"); err == nil {
 			t.Fatalf("expected error for invalid plist pair %s", pair)
 		}
 	}

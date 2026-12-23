@@ -145,6 +145,11 @@ call that can send a message, call a delegate or run a nested loop:
   Nothing the function should have set may be used, a window it should have made above all.
   Getters without an error return the zero value, and commands without one do nothing.
 - Translated code never starts a goroutine that touches native objects.
+- **Menu snapshots reach the native side later than upstream.** On Windows and macOS muda's
+  `dispatch_on_main_thread` runs the function at once, on the calling thread, despite its name. Here
+  `DispatchOnMainThread` hands it to the owner thread. So after a snapshot of a check item is activated,
+  the native check mark changes in a later turn, and with the state it has by then. What the last
+  snapshot or queued action leaves behind (state, icon, native item) is also released there.
 - A window is created and entered in the list of the app in one turn on its thread
   (`createAndRegisterOnMain`), so nothing sees it half registered.
 - Upstream collects events in an ordered queue (`event_loop/runner.rs`, `app_state.rs`) and calls the
@@ -268,6 +273,9 @@ it. "Source" means it was read in the pinned source only.
 | Windows: the page of a hidden window is not told that it is hidden | Tauri | `page-*` scenarios |
 | Windows: a borderless fullscreen request for a monitor that is gone makes the window fullscreen on the primary monitor instead of failing | source | `TestQuirkFullscreenOnMissingMonitor` |
 | Windows: switching from one fullscreen monitor or mode to another replaces the saved placement, so leaving returns to the first fullscreen rectangle | source | `TestQuirkSwitchingMonitorReplacesTheSavedPlacement` |
+| `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
+| `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
+| An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
@@ -277,7 +285,7 @@ structure in all the same and sets `length`, so the later `SetWindowPlacement` w
 | Gouri today | Decision |
 |---|---|
 | `pkg/core`, `pkg/ipc`, `pkg/plugin` command names and payloads | stay; they are the public API |
-| `pkg/runtime/darwin/objc`; COM and WebView2 bindings (moved from `com_layout.go`, `com_windows.go`) | stay in `internal/port/sys` (`internal/port/sys/win32`, `internal/port/sys/webview2` on Windows) |
+| `pkg/runtime/darwin/objc` (moved to `internal/port/sys/objc`); COM and WebView2 bindings (moved from `com_layout.go`, `com_windows.go`) | stay in `internal/port/sys` (`internal/port/sys/objc`, `internal/port/sys/win32`, `internal/port/sys/webview2`) |
 | `pkg/runtime/<os>` `App` and `Window` types and exported methods | stay as adapters |
 | window, event loop and frame code inside them | replaced file by file by the tao slices |
 | web view creation, handlers and custom schemes | replaced by the wry slices |
@@ -377,6 +385,18 @@ Windows shared files and owning lanes after slice 1:
 | `options_windows.go` | Shared adapter | Public `Option` constructors configure both window and WebView2 fields on `App` |
 | `aliases.go` | Shared adapter | Re-exports moved `internal/port/sys/{win32,webview2}` names for backwards compatibility |
 
+macOS shared files and owning lanes after slice 2:
+
+| File / symbol | Owner | Why it is shared |
+|---|---|---|
+| `window.go` (`type Window`, `ID`, `onMainSync`, `onMainAsync`, `onMainNextTurn`, `liveHandlesOnMain`, `withLiveHandlesOnMain`, `emitEvent`, `Close`, `cleanupFromDelegate`, `cleanupWindowObjects`) | Lane C (window) | `Window` holds `webView`/`ucc`/`msgHandler`/`navDelegate`/`uiDelegate` fields alongside `NSWindow` state; handle/dispatch helpers serve both lanes; `emitEvent` calls `Window.Eval` (`webview.go`); `Close`, `cleanupFromDelegate`, and `cleanupWindowObjects` tear down both window and web view objects and registries together (calling `unregisterDragView` in `dragdrop.go`) |
+| `window_native.go` (`App.createWindowOnMain`) | Lane C (window) | Creates both `NSWindow` and `WKWebView`, calling `buildWindowInitScripts`, `disableWebKit60FPSCapOnMain`, `disableWebKitBackgroundThrottlingOnMain`, `enableWebInspectorOnMain`, `ensureDragWebViewClass`, `ensureMsgHandlerClass`, `ensureNavDelegateClass`, `ensureUIDelegateClass`, `newObjCSchemeHandler`, and `registerDragView` |
+| `app_delegate.go` (`App.cleanupOnExit`) | Lane C (window) | Tears down windows, app delegate, menu target, and registered scheme handlers via `releaseObjCSchemeHandler` (`scheme.go`) |
+| `dragdrop.go` (`GouriWKWebView`: `viewDidChangeEffectiveAppearance`, `acceptsFirstMouse:`) | Lane D (web view) | `WKWebView` subclass handles file drag-and-drop and also forwards effective-appearance theme changes (`Window.noteEffectiveAppearanceOnMain`) and `acceptsFirstMouse:` |
+| `app.go` (`type App`, `schemeHandlers`/`objcSchemeHandlers`/`ownedSchemeIDs` fields, `Logger`, `WindowByLabel`, `getIPCPolicy`, `callBoolCallbackSafe`, `callVoidCallbackSafe`, `WindowWKWebView`, `WindowWebViewHandle`, `SetWebviewZoom`, `AttachNativeChildView`, `DetachNativeChildView`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds scheme handler state, shared helpers, and forwarding methods for both window and web view operations |
+| `options.go` (`SchemeTask`, `SchemeHandler`, `SchemeHandlerFunc`, `Option` constructors, `isTruthy`) | Shared adapter | Public `Option` constructors configure both window and web view fields on `App`; `isTruthy` is read by `createWindowOnMain` (`window_native.go`) |
+| `menu.go` | Shared adapter | Builds `NSMenu` and routes menu actions through `App` |
+
 ## Open pull requests
 
 Read, not changed. The JavaScript modules, plugin commands and Gate 4 tests in these are written
@@ -434,3 +454,4 @@ Outside a function-by-function translation:
 | Generic user events | one runtime, one type | the runtime's message type |
 | raw-window-handle traits | an interface between Rust crates | `NativeHandle` |
 | Linked frameworks | no linker without cgo | `purego.Dlopen` at start, with an error when a symbol is missing |
+| `regex-automata` 10 MiB NFA size and `regex-syntax` nesting limits in `globset` | Go does not link `regex-automata` | `internal/port/gitignore` enforces nesting depth `<= 248` and a conservative estimated NFA budget `<= 10 MiB` (280 bytes/class, 32 bytes/other instruction), failing closed at `Builder.Build()` with an empty matcher; Go may refuse earlier than Rust, never later |

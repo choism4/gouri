@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
 // Translated from cargo-mobile2 0.22.5, src/os/linux/mod.rs.
-// Note: upstream uses `sh -c "command -v {name}"`; here LinuxCommandPath passes
-// args directly to `which` via util.Runner (no shell interpolation).
+// Note: upstream uses `sh -c "command -v {name}"`; here LinuxCommandPath uses
+// `sh -c 'command -v "$1"' sh <name>` via util.Runner (no shell interpolation).
 
 package osutil
 

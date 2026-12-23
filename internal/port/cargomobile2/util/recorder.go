@@ -6,6 +6,7 @@
 package util
 
 import (
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -57,6 +58,9 @@ func (r *Recorder) Events() []HandleEvent {
 }
 
 func (r *Recorder) launch(op string, c Command) (*Handle, error) {
+	if err := validate(c); err != nil {
+		return nil, err
+	}
 	c = c.snapshot()
 	r.mu.Lock()
 	index := len(r.calls)
@@ -69,6 +73,11 @@ func (r *Recorder) launch(op string, c Command) (*Handle, error) {
 	if res.StartErr != nil {
 		return nil, &StartError{res.StartErr}
 	}
+	res.Output = res.Output.snapshot()
+	codes := res.Output.PipeExitCodes
+	if c.PipeTo == nil && len(codes) != 0 || c.PipeTo != nil && (len(codes) != 2 || res.Output.Signal != 0 || res.Output.ExitCode != 0) {
+		return nil, &StartError{errors.New("pipeline response requires exactly two PipeExitCodes and no aggregate status")}
+	}
 	killed := make(chan struct{})
 	kill := sync.OnceFunc(func() {
 		close(killed)
@@ -78,10 +87,29 @@ func (r *Recorder) launch(op string, c Command) (*Handle, error) {
 			select {
 			case <-res.Until:
 			case <-killed:
-				return CheckExitCode(c, CommandOutput{ExitCode: -1}, nil)
+				if c.PipeTo == nil {
+					return CheckExitCode(c, CommandOutput{ExitCode: -1}, nil)
+				}
+				codes[0], codes[1] = -1, -1
 			}
 		}
 		_, out, stderr := c.streams()
+		if right := c.PipeTo; right != nil {
+			_, ro, re := right.streams()
+			if ro == Capture {
+				out = Capture
+			}
+			if re == Capture {
+				stderr = Capture
+			}
+			// Duct prefers a checked failure, then a nonzero status, right first.
+			if codes[1] != 0 && (!right.Unchecked || codes[0] == 0 || c.Unchecked) {
+				c = *right
+				res.Output.ExitCode = codes[1]
+			} else {
+				res.Output.ExitCode = codes[0]
+			}
+		}
 		if out != Capture {
 			res.Output.Stdout = nil
 		}
@@ -111,8 +139,21 @@ func (r *Recorder) Run(c Command) (CommandOutput, error) {
 func (r *Recorder) Read(c Command) (string, error) {
 	c.Stdout = Capture
 	h, err := r.launch("read", c)
-	if err != nil {
+	if err != nil || c.Detach {
 		return "", err
 	}
 	return readText(h.Wait())
 }
+
+// Formatters deliberately omit values even for %#v in failed assertions.
+func (Invocation) String() string      { return "Invocation" }
+func (Invocation) GoString() string    { return "Invocation" }
+func (Command) String() string         { return "Command" }
+func (Command) GoString() string       { return "Command" }
+func (CommandOutput) String() string   { return "CommandOutput" }
+func (CommandOutput) GoString() string { return "CommandOutput" }
+func (Response) String() string        { return "Response" }
+func (Response) GoString() string      { return "Response" }
+func (*ExitError) GoString() string    { return "ExitError" }
+func (*Recorder) String() string       { return "Recorder" }
+func (*Recorder) GoString() string     { return "Recorder" }

@@ -35,6 +35,26 @@ fn probe(case: &str, child: &str) -> io::Result<()> {
             left.pipe(right).start()?.wait()?;
             panic!("expected pipe failure")
         }
+        "lookup" | "batch" | "batch-invalid" => {
+            let path = env::var_os("PROBE_TOOLS").unwrap();
+            let tool = match case {
+                "lookup" => duct::cmd("sample-tool", ["child", "lookup"]),
+                "batch" => duct::cmd(
+                    "gradlew.bat",
+                    [
+                        "assemble",
+                        "project folder",
+                        "",
+                        r"trailing\",
+                        "50%",
+                        "a&b",
+                        r#"one"two"#,
+                    ],
+                ),
+                _ => duct::cmd("gradlew.bat", ["line\nbreak"]),
+            };
+            tool.env("Path", path).env("PATH", "unused")
+        }
         "replace" => c.full_env(full).env("FORCE_COLOR", "--force-color"),
         "overlay" => c
             .env("PROBE_VALUE", "inner")

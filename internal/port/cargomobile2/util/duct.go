@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -84,7 +85,8 @@ func (e *ExitError) Error() string {
 
 // Handle is safe to wait on repeatedly or while another goroutine kills it.
 // Losing the last reference neither waits nor kills. The waiter still reaps.
-type Handle struct {
+type Handle struct{ *completion }
+type completion struct {
 	observe func(string, time.Duration) // recorder only
 	done    chan struct{}
 	kill    func() error
@@ -93,7 +95,7 @@ type Handle struct {
 }
 
 func supervise(kill func() error, wait func() (CommandOutput, error)) *Handle {
-	h := &Handle{done: make(chan struct{}), kill: kill}
+	h := &Handle{&completion{done: make(chan struct{}), kill: kill}}
 	go func() { h.out, h.err = wait(); close(h.done) }()
 	return h
 }
@@ -103,7 +105,24 @@ func (h *Handle) Wait() (CommandOutput, error) {
 		h.observe("wait", 0)
 	}
 	<-h.done
-	return h.out, h.err
+	return h.result()
+}
+
+func (o CommandOutput) snapshot() CommandOutput {
+	o.Stdout = slices.Clone(o.Stdout)
+	o.Stderr = slices.Clone(o.Stderr)
+	o.PipeExitCodes = slices.Clone(o.PipeExitCodes)
+	return o
+}
+func (h *Handle) result() (CommandOutput, error) {
+	err := h.err
+	if e, ok := err.(*ExitError); ok {
+		clone := *e
+		clone.Command = e.Command.snapshot()
+		clone.Output = e.Output.snapshot()
+		err = &clone
+	}
+	return h.out.snapshot(), err
 }
 
 // WaitTimeout leaves the child running on timeout.
@@ -120,8 +139,8 @@ func (h *Handle) WaitTimeout(d time.Duration) (*CommandOutput, error) {
 			return nil, nil
 		}
 	}
-	o := h.out
-	return &o, h.err
+	o, err := h.result()
+	return &o, err
 }
 
 // Kill signals only the immediate child or children. It does not wait for
@@ -138,6 +157,9 @@ func (h *Handle) Kill() error {
 }
 
 func (Host) Start(c Command) (*Handle, error) {
+	if err := validate(c); err != nil {
+		return nil, err
+	}
 	c = c.snapshot()
 	if c.PipeTo == nil {
 		return startChild(c, nil, nil)
@@ -175,6 +197,9 @@ func (Host) Start(c Command) (*Handle, error) {
 		result.PipeExitCodes = []int{l.ExitCode, r.ExitCode}
 		result.Stdout = append(l.Stdout, r.Stdout...)
 		result.Stderr = append(l.Stderr, r.Stderr...)
+		if e, ok := err.(*ExitError); ok {
+			e.Output = result
+		}
 		return result, err
 	}), nil
 }
@@ -192,7 +217,11 @@ func startChild(c Command, reader, writer *os.File) (*Handle, error) {
 	}
 	path := c.Program
 	if c.Dir != "" && !filepath.IsAbs(path) && strings.ContainsAny(path, string(filepath.Separator)+"/") {
-		abs, err := filepath.Abs(path)
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return nil, &StartError{err}
+		}
+		abs, err := filepath.Abs(resolved)
 		if err != nil {
 			return nil, &StartError{err}
 		}
