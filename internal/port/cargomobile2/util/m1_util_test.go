@@ -95,8 +95,14 @@ func TestGradlewCommand(t *testing.T) {
 		t.Fatalf("project gradlew = %+v", cmd)
 	}
 	cmd2 := GradlewCommand(r, "/work/gen/android", env, func(string) bool { return false }, "linux")
-	if cmd2.Program != "gradlew" {
+	if cmd2.Program != "gradlew" || cmd2.ReplaceEnv || cmd2.Stdin != Duplicate || cmd2.Stdout != Duplicate || cmd2.Stderr != Duplicate {
 		t.Fatalf("PATH gradlew = %+v", cmd2)
+	}
+	// Verify gradlew -v probe uses inherited env only (AddEnv(nil)) and DupStdio().
+	if len(r.calls) == 0 || r.calls[0].Program != "gradlew" || !reflect.DeepEqual(r.calls[0].Args, []string{"-v"}) ||
+		r.calls[0].ReplaceEnv || len(r.calls[0].Env) != 0 ||
+		r.calls[0].Stdin != Duplicate || r.calls[0].Stdout != Duplicate || r.calls[0].Stderr != Duplicate {
+		t.Fatalf("gradlew -v probe cmd = %+v", r.calls)
 	}
 	cmd3 := GradlewCommand(r, `C:\work\gen\android`, env, func(string) bool { return false }, "windows")
 	if cmd3.Program != "gradle.bat" {
@@ -317,10 +323,10 @@ func TestRunnerExitCodeContract(t *testing.T) {
 	if err := ForceSymlink(rawNonZeroRunner{code: 128}, filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b"), TargetFile); err == nil {
 		t.Fatal("ForceSymlink must fail on exit 128")
 	}
-	// GradlewCommand sets InheritStdio: true.
+	// GradlewCommand uses DupStdio() (duplicated parent streams) with additive env.
 	gw := GradlewCommand(&fakeRunner{}, "/work/gen/android", nil, func(string) bool { return true }, "linux")
-	if !gw.InheritStdio {
-		t.Fatalf("GradlewCommand must set InheritStdio: true, got %+v", gw)
+	if gw.ReplaceEnv || gw.Stdin != Duplicate || gw.Stdout != Duplicate || gw.Stderr != Duplicate {
+		t.Fatalf("GradlewCommand must use DupStdio() and AddEnv, got %+v", gw)
 	}
 }
 

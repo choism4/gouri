@@ -412,12 +412,12 @@ func GradlewCommand(runner Runner, projectDir string, env map[string]string, exi
 	gradlewPath := PrefixPathForOS(simp, gradlewName, goos)
 	args := []string{"--project-dir", simp}
 	if exists(gradlewPath) {
-		return Command{Program: gradlewPath, Args: args, Env: env, InheritStdio: true}
+		return Cmd(AddEnv(env), gradlewPath, args...).DupStdio()
 	}
-	if _, err := RunCommand(runner, Command{Program: gradlewName, Args: []string{"-v"}}); err == nil {
-		return Command{Program: gradlewName, Args: args, Env: env, InheritStdio: true}
+	if _, err := RunCommand(runner, Cmd(AddEnv(nil), gradlewName, "-v").DupStdio()); err == nil {
+		return Cmd(AddEnv(env), gradlewName, args...).DupStdio()
 	}
-	return Command{Program: gradleName, Args: args, Env: env, InheritStdio: true}
+	return Cmd(AddEnv(env), gradleName, args...).DupStdio()
 }
 
 // HostGOOS returns runtime.GOOS (exists so tests stay uniform).
