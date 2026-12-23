@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-18	linux	impl	<Pixbuf as From<PlatformIcon>>	399639aa39af	unreviewed				
-19	linux	method	<Pixbuf as From<PlatformIcon>>::from	86343fc73380	unreviewed				
-37	linux	method	PlatformIcon::from_rgba	44620ce39e6a	unreviewed				
-48	linux	method	PlatformIcon::to_pixbuf	a25c6831458e	unreviewed				
-60	linux	method	PlatformIcon::to_pixbuf_scale	acbd7e8756fa	unreviewed				
+18	linux	impl	<Pixbuf as From<PlatformIcon>>	399639aa39af	divergent	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	Use GDK-owned pixel storage and copy by stride. Return an error on failed allocation or scaling instead of panicking.
+19	linux	method	<Pixbuf as From<PlatformIcon>>::from	86343fc73380	divergent	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	Use GDK-owned pixel storage and copy by stride. Return an error on failed allocation or scaling instead of panicking.
+37	linux	method	PlatformIcon::from_rgba	44620ce39e6a	translated	unit		internal/port/muda/platform_impl/gtk/icon.go#Backend.IconFromRGBA	Internal GTK backend. Native integration requires Linux CI.
+48	linux	method	PlatformIcon::to_pixbuf	a25c6831458e	divergent	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	Use GDK-owned pixel storage and copy by stride. Return an error on failed allocation or scaling instead of panicking.
+60	linux	method	PlatformIcon::to_pixbuf_scale	acbd7e8756fa	divergent	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	Use GDK-owned pixel storage and copy by stride. Return an error on failed allocation or scaling instead of panicking.

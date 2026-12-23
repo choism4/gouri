@@ -88,21 +88,21 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1917	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_extensions_path	4b023bcc9146	translated	unit		internal/port/wry/lib.go#WebViewBuilder.WithExtensionsPath	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
 1922	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_environment	6dbcfcd38282	missing	read			No option for this.
 1927	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_profile_name	8fb7cbfb109e	translated	unit		internal/port/wry/lib.go#WebViewBuilder.WithProfileName	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
-1950	android	trait-fn	trait WebViewBuilderExtAndroid::on_webview_created	055c59fbaaa8	unreviewed				
+1950	android	trait-fn	trait WebViewBuilderExtAndroid::on_webview_created	055c59fbaaa8	translated	read		internal/port/wry/lib.go#WebViewBuilder.OnWebViewCreated	Declared and implemented on WebViewBuilder.
 1966	android	trait-fn	trait WebViewBuilderExtAndroid::with_asset_loader	825b392f57ee	translated	read		internal/port/wry/lib.go#WebViewBuilder.WithAssetLoader	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
 1974	android	trait-fn	trait WebViewBuilderExtAndroid::with_https_scheme	20d3764622bb	translated	read		internal/port/wry/lib.go#WebViewBuilder.WithHTTPSScheme	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
-1978	android	impl	<WebViewBuilder as WebViewBuilderExtAndroid>	d35e96988e2a	unreviewed				
-1979	android	method	<WebViewBuilder as WebViewBuilderExtAndroid>::on_webview_created	b2fb2cd98efc	unreviewed				
+1978	android	impl	<WebViewBuilder as WebViewBuilderExtAndroid>	d35e96988e2a	translated	read		internal/port/wry/lib.go#WebViewBuilder.OnWebViewCreated	Implemented on WebViewBuilder.
+1979	android	method	<WebViewBuilder as WebViewBuilderExtAndroid>::on_webview_created	b2fb2cd98efc	translated	unit		internal/port/wry/lib.go#WebViewBuilder.OnWebViewCreated	75% covered in wry tests.
 1992	android	method	<WebViewBuilder as WebViewBuilderExtAndroid>::with_asset_loader	2f87e1289419	translated	unit		internal/port/wry/lib.go#WebViewBuilder.WithAssetLoader	Android asset response is 200 OK. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
-1998	android	handler	<WebViewBuilder as WebViewBuilderExtAndroid>::with_asset_loader::Box::new	da7ad35fee2c	unreviewed				
+1998	android	handler	<WebViewBuilder as WebViewBuilderExtAndroid>::with_asset_loader::Box::new	da7ad35fee2c	translated	unit		internal/port/wry/lib.go#WebViewBuilder.WithAssetLoader	77.8% covered in wry tests.
 2006	android	method	<WebViewBuilder as WebViewBuilderExtAndroid>::with_https_scheme	f6c7b4e0d24d	translated	unit		internal/port/wry/lib.go#WebViewBuilder.WithHTTPSScheme	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
 2043	linux	trait-fn	trait WebViewBuilderExtUnix::build_gtk	a5068e0b8d23	translated	read		internal/port/wry/lib.go#WebViewBuilder.BuildGTK	Supported variant set. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
 2048	linux	trait-fn	trait WebViewBuilderExtUnix::with_extensions_path	80aea1ae6cee	translated	read		internal/port/wry/lib.go#WebViewBuilder.WithExtensionsPath	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
-2052	linux	trait-fn	trait WebViewBuilderExtUnix::with_related_view	708495b5d9f5	unreviewed				
-2062	linux	impl	<WebViewBuilder as WebViewBuilderExtUnix>	a4648b3473f6	unreviewed				
+2052	linux	trait-fn	trait WebViewBuilderExtUnix::with_related_view	708495b5d9f5	translated	read		internal/port/wry/lib.go#WebViewBuilder.WithRelatedView	Declared and implemented on WebViewBuilder.
+2062	linux	impl	<WebViewBuilder as WebViewBuilderExtUnix>	a4648b3473f6	translated	read		internal/port/wry/lib.go#WebViewBuilder.WithRelatedView	Implemented on WebViewBuilder.
 2063	linux	method	<WebViewBuilder as WebViewBuilderExtUnix>::build_gtk	d7b0f33249d7	translated	unit		internal/port/wry/lib.go#WebViewBuilder.BuildGTK	Supported variant set. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
 2073	linux	method	<WebViewBuilder as WebViewBuilderExtUnix>::with_extensions_path	6a722888c875	translated	unit		internal/port/wry/lib.go#WebViewBuilder.WithExtensionsPath	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
-2078	linux	method	<WebViewBuilder as WebViewBuilderExtUnix>::with_related_view	7f15163d0b8a	unreviewed				
+2078	linux	method	<WebViewBuilder as WebViewBuilderExtUnix>::with_related_view	7f15163d0b8a	translated	unit		internal/port/wry/lib.go#WebViewBuilder.WithRelatedView	75% covered in wry tests.
 2095	macos,windows,linux,ios,android	method	WebView::id	865a7d66e841	translated	unit		internal/port/wry/lib.go#WebView.ID	Forwarding only. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
 2100	macos,windows,linux,ios,android	method	WebView::url	b1a9a85bfaa5	translated	unit		internal/port/wry/lib.go#WebView.URL	Forwarding only. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
 2105	macos,windows,linux,ios,android	method	WebView::evaluate_script	499ffb39c848	translated	unit		internal/port/wry/lib.go#WebView.EvaluateScript	Forwarding only. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
@@ -148,12 +148,12 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 2424	windows	method	<WebView as WebViewExtWindows>::reparent	83df859670a3	not-applicable	read			Public wrapper around the platform web view, reviewed there, or Rust plumbing.
 2429	windows	method	<WebView as WebViewExtWindows>::hwnd	03febc72e3f9	not-applicable	read			Public wrapper around the platform web view, reviewed there, or Rust plumbing.
 2447	linux	trait-fn	trait WebViewExtUnix::new_gtk	d9f939719c2b	translated	read		internal/port/wry/lib.go#NewGTK	Release mode / static forwarding only. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
-2452	linux	trait-fn	trait WebViewExtUnix::webview	d0c84fa0305d	unreviewed				
-2455	linux	trait-fn	trait WebViewExtUnix::reparent	4d7bf9717241	unreviewed				
-2461	linux	impl	<WebView as WebViewExtUnix>	cd6d6b774f90	unreviewed				
+2452	linux	trait-fn	trait WebViewExtUnix::webview	d0c84fa0305d	translated	read		internal/port/wry/lib.go#WebViewExtUnix	Declaration only on WebViewExtUnix interface.
+2455	linux	trait-fn	trait WebViewExtUnix::reparent	4d7bf9717241	translated	read		internal/port/wry/lib.go#WebViewExtUnix	Declaration only on WebViewExtUnix interface (ReparentWidget).
+2461	linux	impl	<WebView as WebViewExtUnix>	cd6d6b774f90	missing	read			*WebView does not implement WebViewExtUnix in shared package; webkitgtk is separate.
 2462	linux	method	<WebView as WebViewExtUnix>::new_gtk	3fa484acf7ef	translated	unit		internal/port/wry/lib.go#NewGTK	Release mode / static forwarding only. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
-2469	linux	method	<WebView as WebViewExtUnix>::webview	f7cafd19d400	unreviewed				
-2473	linux	method	<WebView as WebViewExtUnix>::reparent	c0d7a32cf9ed	unreviewed				
+2469	linux	method	<WebView as WebViewExtUnix>::webview	f7cafd19d400	missing	read			*WebView does not implement WebViewExtUnix.RawWebView in shared package; webkitgtk is separate.
+2473	linux	method	<WebView as WebViewExtUnix>::reparent	c0d7a32cf9ed	missing	read			*WebView does not implement WebViewExtUnix.ReparentWidget in shared package; webkitgtk is separate.
 2485	macos,ios	trait-fn	trait WebViewExtDarwin::print_with_options	1d85cd1629cd	not-applicable	read			Public wrapper around the platform web view, reviewed there, or Rust plumbing.
 2489	macos,ios	trait-fn	trait WebViewExtDarwin::fetch_data_store_identifiers	c652420eb574	translated	read		internal/port/wry/lib.go#FetchDataStoreIdentifiers	Static forwarding only via optional DarwinDataStoreBackend. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
 2495	macos,ios	trait-fn	trait WebViewExtDarwin::remove_data_store	79854f8c7df7	translated	read		internal/port/wry/lib.go#RemoveDataStore	Static forwarding only via optional DarwinDataStoreBackend. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
@@ -179,7 +179,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 2571	ios	impl	<WebView as WebViewExtIOS>	9e1613ef2921	not-applicable	read			Impl header.
 2572	ios	method	<WebView as WebViewExtIOS>::webview	3bf4b41614c9	translated	unit		internal/port/wry/wkwebview/mod.go#InnerWebView.RawWebView	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. The same function as on macOS. The Owned is empty after Close.
 2576	ios	method	<WebView as WebViewExtIOS>::manager	f344e79bd443	translated	unit		internal/port/wry/wkwebview/mod.go#InnerWebView.Manager	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. The same function as on macOS. The Owned is empty after Close.
-2584	android	trait-fn	trait WebViewExtAndroid::handle	28b06a96dd6e	unreviewed				
-2588	android	impl	<WebView as WebViewExtAndroid>	cc94f6bec6bd	unreviewed				
-2589	android	method	<WebView as WebViewExtAndroid>::handle	b207e25923c8	unreviewed				
+2584	android	trait-fn	trait WebViewExtAndroid::handle	28b06a96dd6e	translated	read		internal/port/wry/lib.go#WebViewExtAndroid	Declaration only on WebViewExtAndroid interface.
+2588	android	impl	<WebView as WebViewExtAndroid>	cc94f6bec6bd	missing	read			*WebView does not implement WebViewExtAndroid in shared package.
+2589	android	method	<WebView as WebViewExtAndroid>::handle	b207e25923c8	missing	read			*WebView does not implement WebViewExtAndroid.Handle in shared package.
 2656	macos,windows,linux,ios,android	test	tests::should_get_webview_version	fbffc78aeb65	missing	read			Upstream test, not carried over.

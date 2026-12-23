@@ -1003,7 +1003,12 @@ func (f *fake) FrameURL(frame ID) (string, bool) {
 }
 func (f *fake) FrameIsMain(frame ID) bool { return f.live(frame, "FrameIsMain").main }
 func (f *fake) FrameWebView(frame ID) ID {
-	return f.getter("FrameWebView", frame, func(o *object) ID { return o.from })
+	return f.getter("FrameWebView", frame, func(o *object) ID {
+		if o.from != 0 && f.objects[o.from].refs <= 0 {
+			return 0 // it is weak
+		}
+		return o.from
+	})
 }
 
 // sender makes the WKFrameInfo of a page.
