@@ -4,6 +4,21 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+### Security
+- **Pages of other servers could be taken for the application's own (`pkg/ipc`, `pkg/runtime`).** The check was too generous, and every server on `localhost` was trusted, also in finished programs. A page of another site that a window opened could then call the commands of the application and its plugins. Affected are all versions so far, in particular applications whose windows can open pages of other sites or whose policy lists an address with `:*` as the port. Only the application's `gouri://` pages, documents it loads with `LoadHTML` and, during development, the exact `devUrl` are its own. *What to do:* update, and remove `http://localhost:*` and `http://127.0.0.1:*` from your own `AllowedOrigins`. If your application serves its interface from its own HTTP server, add `gourirt.WithLocalOrigins("http://127.0.0.1:<port>")`.
+- **Without a capability file, every core and plugin command was allowed.** Such an application now refuses these commands, as Tauri does; commands it registered itself keep working from its own pages. In v0.4.1 and earlier a program without a policy also answered pages of other sites. *What to do:* add `capabilities/default.json` and load it with `ipc.LoadCapabilities`. The error message and the log line contain the file and the permission that is missing. `ipc.AllowAll()` switches the checks off on purpose.
+- **Capability files were not read the way Tauri reads them.** Files in subfolders and `.json5` files were left out, `app.security.capabilities` and capabilities written in `tauri.conf.json` had no effect, an empty `platforms` list counted as active, and a denied command was denied only in the windows of that file. Migrated applications could therefore allow more than the original, or refuse what it allowed. In v0.4.1 and earlier a `deny-` permission even allowed its command, and `gouri migrate` did not install a policy. *What to do:* run `gouri migrate` again, or load the files with `ipc.LoadCapabilities` in your `main.go`, and check the windows of your application.
+- **New projects no longer give the page access to the home and temporary folders.** The `main.go` written by `gouri init`, and by `gouri migrate` up to v0.4.1, let the page read files there. *What to do:* existing projects should remove `protocol.WithLocalFileRoot(...)` for these folders from their `main.go`, and allow only the folders the page needs.
+
+### Added
+- `ipc.LoadCapabilities`, `ipc.AllowAll`, `runtime.WithLocalOrigins` and `runtime.IsDevelopment`.
+- `app.security.capabilities` and `app.security.declaredCommands` in `gouri.conf.json`. When the second is set, the application's own commands need a permission too; `gouri migrate` fills it from `AppManifest::commands`.
+- `gouri init` writes `capabilities/default.json`, and `gouri dev` restarts when a capability file changes.
+
+### Changed
+- `gouri build` marks its programs as production builds. They ignore `GOURI_DEV` and `GOURI_DEV_URL` and never open the `devUrl`; `WithDevMode` still switches on the developer tools. A log line says what was ignored.
+- When only the runtime or only the router has a policy, it decides for all calls. When both have one, both must allow, as before.
+
 ### Fixed
 - **macOS: clicking a tray or app menu item after the menu changed could crash (`pkg/plugin/menu`).** Every `append`/`insert`/`remove`/`popup`/`NativeHandle` rebuilt a new `NSMenu` and released the old one together with its click target, while `NSStatusItem`, `NSApp.mainMenu` and open popups kept the old menu whose items' weak target now pointed at freed memory. Menus are now rebuilt in place on one stable `NSMenu`/target, and `Destroy` detaches items before releasing the target.
 - **macOS: menu item updates raced with menu rebuilds (`pkg/plugin/menu`).** `setText`/`setEnabled`/`setChecked` read the native item maps off the main thread while a rebuild replaced them, which crashed under concurrent use; the lookup now runs on the main thread.
