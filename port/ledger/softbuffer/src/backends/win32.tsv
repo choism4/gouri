@@ -1,0 +1,34 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+37	windows	impl	<Buffer as Send>	ed0efea9e012	not-applicable	read			Rust trait marker. Go uses explicit lifetimes.
+39	windows	impl	<Buffer as Drop>	faf6827b52c1	not-applicable	read			Rust trait marker. Go uses explicit lifetimes.
+40	windows	method	<Buffer as Drop>::drop	302155d35a3c	divergent	unit		internal/port/softbuffer/win32.go#buffer.drop	Restore the stock bitmap before deletion to avoid leaking a selected object.
+50	windows	method	Buffer::new	b3a573e9492b	divergent	unit		internal/port/softbuffer/win32.go#newBuffer	Return an error and unwind on failed DC creation, DIB creation or selection instead of panicking.
+117	windows	method	Buffer::pixels	33f40840a2a6	missing	read			Outside the Windows runtime draw path. No caller in tauri-runtime-wry.
+127	windows	method	Buffer::pixels_mut	42fbd27bcd7d	translated	unit		internal/port/softbuffer/win32.go#Frame.BufferMut	Headless tests replace the native calls.
+159	windows	impl	<Win32Impl as Drop>	b7e89e0c779f	not-applicable	read			Rust trait marker. Go uses explicit lifetimes.
+160	windows	method	<Win32Impl as Drop>::drop	bc345d5889cc	divergent	unit		internal/port/softbuffer/win32.go#Surface.Close	Defer disposal during a paint to keep borrowed pixels valid.
+174	windows	method	Win32Impl::present_with_damage	d0457b91e922	translated	unit		internal/port/softbuffer/win32.go#Frame.Present	Only the full-window rectangle used by Tauri is implemented.
+209	windows	impl	<Win32Impl as SurfaceInterface<D,W>>	aceadaae20f9	not-applicable	read			Rust trait marker. Go uses explicit lifetimes.
+214	windows	method	<Win32Impl as SurfaceInterface<D,W>>::new	ab5ed6816b51	translated	unit		internal/port/softbuffer/win32.go#newSurface	Borrow the HWND from the runtime owner. GetDC and ReleaseDC run on the same allocator thread.
+245	windows	method	<Win32Impl as SurfaceInterface<D,W>>::window	c2c4595256c4	missing	read			Outside the Windows runtime draw path. No caller in tauri-runtime-wry.
+249	windows	method	<Win32Impl as SurfaceInterface<D,W>>::resize	f7cddf5b65a1	divergent	unit		internal/port/softbuffer/win32.go#Frame.Resize	Reject sizes that overflow the DIB byte count or addressable memory.
+268	windows	method	<Win32Impl as SurfaceInterface<D,W>>::buffer_mut	28445e1af872	divergent	unit		internal/port/softbuffer/win32.go#Frame.BufferMut	Report a missing size instead of panicking. Flush GDI before reusing pixel memory.
+277	windows	method	<Win32Impl as SurfaceInterface<D,W>>::fetch	7e3eb01bdf2c	missing	read			Outside the Windows runtime draw path. No caller in tauri-runtime-wry.
+284	windows	impl	<BufferImpl as BufferInterface>	b4170ad71320	not-applicable	read			Rust trait marker. Go uses explicit lifetimes.
+286	windows	method	<BufferImpl as BufferInterface>::pixels	bc2d3b0696de	missing	read			Outside the Windows runtime draw path. No caller in tauri-runtime-wry.
+291	windows	method	<BufferImpl as BufferInterface>::pixels_mut	5393ced4a73d	translated	unit		internal/port/softbuffer/win32.go#Frame.BufferMut	Headless tests replace the native calls.
+295	windows	method	<BufferImpl as BufferInterface>::age	6e7acfd48e64	missing	read			Outside the Windows runtime draw path. No caller in tauri-runtime-wry.
+302	windows	method	<BufferImpl as BufferInterface>::present	d4dfaf392ac7	translated	unit		internal/port/softbuffer/win32.go#Frame.Present	Headless tests replace the native calls.
+314	windows	method	<BufferImpl as BufferInterface>::present_with_damage	bf5c96dea1bc	translated	unit		internal/port/softbuffer/win32.go#Frame.Present	Only full-window damage is implemented.
+332	windows	method	Allocator::get	79ec0f811b20	translated	read		internal/port/softbuffer/win32.go#allocator	Headless tests replace the native calls.
+340	windows	handler	Allocator::get::spawn	b32cf12ec233	translated	read		internal/port/softbuffer/win32.go#allocator	Headless tests replace the native calls.
+354	windows	method	Allocator::send_command	f047f3df5bdd	translated	unit		internal/port/softbuffer/win32.go#allocate	Headless tests replace the native calls.
+359	windows	method	Allocator::get_dc	eb72e64e652e	translated	unit		internal/port/softbuffer/win32.go#newSurface	Headless tests replace the native calls.
+370	windows	method	Allocator::allocate	5bdfb78e509e	translated	unit		internal/port/softbuffer/win32.go#newBuffer	Headless tests replace the native calls.
+381	windows	method	Allocator::deallocate	67c7a157d675	translated	unit		internal/port/softbuffer/win32.go#buffer.drop	Headless tests replace the native calls.
+386	windows	method	Allocator::release	04dc30e5e6d9	translated	unit		internal/port/softbuffer/win32.go#Surface.drop	Headless tests replace the native calls.
+424	windows	impl	<Command as Send>	1e5892d1f5ba	not-applicable	read			Rust trait marker. Go uses explicit lifetimes.
+430	windows	method	Command::handle	b704b80c3f68	translated	unit		internal/port/softbuffer/win32.go#allocate	Commands are closures sent to the locked allocator thread.
+462	windows	impl	<OnlyUsedFromOrigin as Send>	161da42acce3	not-applicable	read			Rust trait marker. Go uses explicit lifetimes.
+464	windows	impl	<OnlyUsedFromOrigin as From<T>>	f7f3856082ab	not-applicable	read			Rust trait marker. Go uses explicit lifetimes.
+465	windows	method	<OnlyUsedFromOrigin as From<T>>::from	0804454ca8ad	not-applicable	read			Native handles are passed directly to the allocator closures.
