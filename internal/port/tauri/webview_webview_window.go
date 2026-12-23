@@ -81,7 +81,8 @@ func (b *WebviewWindowBuilder) Build() (*WebviewWindow, error) {
 	}
 	// buildWithWebview owns p even on failure. A runtime can keep it
 	// inside the parent pending window after CreateWindow returns.
-	win, d, e := s.win.buildWithWebview(p)
+	defer p.cancel()
+	win, d, e := s.win.buildWithWebview(p.PendingWebview)
 	if e != nil {
 		return nil, e
 	}
@@ -89,11 +90,11 @@ func (b *WebviewWindowBuilder) Build() (*WebviewWindow, error) {
 	// Rust unwraps the first view. Report a missing attachment instead.
 	if d == nil {
 		_ = win.Dispatcher().Destroy()
-		s.manager.manager().OnWindowClose(win.Label())
+		s.manager.manager().closeWindow(win)
 		return nil, errors.New("window created without its webview")
 	}
 	v := s.manager.GetWebview(d.Webview.Label)
-	if v == nil || v.Window() != win {
+	if win.isClosed() || s.manager.GetWindow(win.Label()) != win || v == nil || v.identity != p.identity || v.Window() != win {
 		return nil, errors.New("webview no longer attached to its window")
 	}
 	return pairWindowView(win, v), nil
@@ -131,18 +132,18 @@ func (b *WebviewWindowBuilder) WindowFeatures(features rt.NewWindowFeatures) *We
 		op := features.Opener()
 		switch runtime.GOOS {
 		case "darwin":
-			s.view = s.view.WithWebviewConfiguration(retainOpener(op.TargetConfiguration))
+			s.view = s.view.WithWebviewConfiguration(retainOpener(op.TargetConfiguration, s.manager.AppHandle().RunOnMainThread))
 		case "windows":
-			s.view = s.view.WithEnvironment(retainOpener(op.Environment))
+			s.view = s.view.WithEnvironment(retainOpener(op.Environment, s.manager.AppHandle().RunOnMainThread))
 		case "linux", "freebsd", "dragonfly", "netbsd", "openbsd":
-			s.view = s.view.WithRelatedView(retainOpener(op.WebView))
+			s.view = s.view.WithRelatedView(retainOpener(op.WebView, s.manager.AppHandle().RunOnMainThread))
 		}
 	})
 }
 
 // Native adapters clone a retained opener on its owner thread. Plain
 // Go handles have no native release operation.
-func retainOpener(ref any) rt.NativeRef {
+func retainOpener(ref any, onOwner func(func()) error) rt.NativeRef {
 	if h, ok := ref.(interface{ CloneNativeRef() rt.NativeRef }); ok {
 		return h.CloneNativeRef()
 	}
@@ -151,7 +152,7 @@ func retainOpener(ref any) rt.NativeRef {
 		Release()
 	}); ok {
 		h.Retain()
-		return rt.NewNativeRef(ref, nil, h.Release)
+		return rt.NewNativeRef(ref, onOwner, h.Release)
 	}
 	return rt.NewNativeRef(ref, nil, nil)
 }

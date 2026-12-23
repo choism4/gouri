@@ -78,15 +78,15 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1580	macos,windows,linux,ios,android	method	Webview::resolve_command_scope	bae1fb464845	translated	read		internal/port/tauri/webview_mod.go#ResolveWebviewCommandScope	Internal only, awaiting independent review.
 1626	macos,windows,linux	method	Webview::print	620fd406d19a	translated	read		internal/port/tauri/webview_mod.go#Webview.Print	Internal only, awaiting independent review.
 1638	macos,windows,linux	method	Webview::cursor_position	0590c0a74cf8	translated	read		internal/port/tauri/webview_mod.go#Webview.CursorPosition	Internal only, awaiting independent review.
-1643	macos,windows,linux	method	Webview::close	c75cf6141d45	translated	unit		internal/port/tauri/webview_mod.go#Webview.Close	Internal only, awaiting independent review.
+1643	macos,windows,linux	method	Webview::close	c75cf6141d45	translated	unit		internal/port/tauri/webview_mod.go#Webview.Close	Remove only this webview generation. A late close must leave the replacement alive.
 1650	macos,windows,linux	method	Webview::set_bounds	21c9edcdede4	translated	read		internal/port/tauri/webview_mod.go#Webview.SetBounds	Internal only, awaiting independent review.
 1659	macos,windows,linux	method	Webview::set_size	0c3a60249142	translated	read		internal/port/tauri/webview_mod.go#Webview.SetSize	Internal only, awaiting independent review.
 1668	macos,windows,linux	method	Webview::set_position	53561c113d2a	translated	read		internal/port/tauri/webview_mod.go#Webview.SetPosition	Internal only, awaiting independent review.
 1677	macos,windows,linux	method	Webview::set_focus	e1f157605340	translated	read		internal/port/tauri/webview_mod.go#Webview.SetFocus	Internal only, awaiting independent review.
 1682	macos,windows,linux	method	Webview::hide	0bb2ab2cf0f8	translated	read		internal/port/tauri/webview_mod.go#Webview.Hide	Internal only, awaiting independent review.
 1687	macos,windows,linux	method	Webview::show	32e50ee049d4	translated	read		internal/port/tauri/webview_mod.go#Webview.Show	Internal only, awaiting independent review.
-1732	macos,windows,linux	method	Webview::reparent	49777730adbb	translated	unit		internal/port/tauri/webview_mod.go#Webview.Reparent	Unstable API as in the reference build. Owner changes before runtime dispatch. Internal only.
-1754	macos,windows,linux	method	Webview::set_auto_resize	1444ad9dff78	translated	read		internal/port/tauri/webview_mod.go#Webview.SetAutoResize	Internal only, awaiting independent review.
+1732	macos,windows,linux	method	Webview::reparent	49777730adbb	translated	unit		internal/port/tauri/webview_mod.go#Webview.Reparent	Owner changes before dispatch. The runtime closes a detached view on failure, so retire that generation and its resources.
+1754	macos,windows,linux	method	Webview::set_auto_resize	1444ad9dff78	translated	unit		internal/port/tauri/webview_mod.go#Webview.SetAutoResize	Internal only, awaiting independent review.
 1763	macos,windows,linux	method	Webview::bounds	bbd78a34063d	translated	read		internal/port/tauri/webview_mod.go#Webview.Bounds	Internal only, awaiting independent review.
 1771	macos,windows,linux	method	Webview::position	07f7c8c3720a	translated	read		internal/port/tauri/webview_mod.go#Webview.Position	Internal only, awaiting independent review.
 1776	macos,windows,linux	method	Webview::size	44f5676e84d8	translated	read		internal/port/tauri/webview_mod.go#Webview.Size	Internal only, awaiting independent review.
@@ -100,7 +100,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1903	macos,windows,linux,ios,android	method	Webview::reload	127fed627a62	translated	read		internal/port/tauri/webview_mod.go#Webview.Reload	Internal only, awaiting independent review.
 1945	macos,windows,linux,ios,android	method	Webview::convert_file_src	21cf56ec75d2	translated	unit		internal/port/tauri/webview_mod.go#Webview.ConvertFileSrc	Internal only, awaiting independent review.
 1961	macos,windows,linux,ios,android	method	Webview::is_local_url	3a3c41e878d0	translated	unit		internal/port/tauri/webview_mod.go#Webview.IsLocalURL	Internal only, awaiting independent review.
-2005	macos,windows,linux,ios,android	method	Webview::on_message	73f77988d6f2	translated	unit		internal/port/tauri/webview_mod.go#Webview.OnMessage	As in ipc.Protocol, refuse missing keys and opaque origins without logging keys. Native plugin responses use the shared invoke resolver.
+2005	macos,windows,linux,ios,android	method	Webview::on_message	73f77988d6f2	translated	unit		internal/port/tauri/webview_mod.go#Webview.OnMessage	Require native committed main-frame metadata for both transports. Recover synchronous Go handler panics without exposing details or replying twice.
 2029	macos,windows,linux,ios,android	handler	Webview::on_message::Arc::new	fce8b625784f	translated	read		internal/port/tauri/webview_mod.go#Webview.invoke	As in ipc.Protocol, missing keys and opaque origins are refused and keys are never printed. Internal only.
 2129	ios,android	fn	Webview::on_message::load_channels	b38d194e0c16	translated	read		internal/port/tauri/webview_mod.go#Webview.invoke	Channel loading translated. Native plugin responses use the shared invoke resolver.
 2173	macos,windows,linux,ios,android	method	Webview::eval	e3bc04c4c733	translated	read		internal/port/tauri/webview_mod.go#Webview.Eval	Internal only, awaiting independent review.
@@ -111,13 +111,13 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 2265	macos,windows,linux,ios,android	method	Webview::open_devtools	beaa822287ed	translated	read		internal/port/tauri/webview_mod.go#Webview.OpenDevtools	Internal only, awaiting independent review.
 2303	macos,windows,linux,ios,android	method	Webview::close_devtools	62795c2aec1a	translated	read		internal/port/tauri/webview_mod.go#Webview.CloseDevtools	Internal only, awaiting independent review.
 2339	macos,windows,linux,ios,android	method	Webview::is_devtools_open	4cf443331fd9	translated	read		internal/port/tauri/webview_mod.go#Webview.IsDevtoolsOpen	Internal only, awaiting independent review.
-2354	macos,windows,linux,ios,android	method	Webview::set_zoom	95a4f4137d0b	translated	read		internal/port/tauri/webview_mod.go#Webview.SetZoom	Internal only, awaiting independent review.
+2354	macos,windows,linux,ios,android	method	Webview::set_zoom	95a4f4137d0b	translated	unit		internal/port/tauri/webview_mod.go#Webview.SetZoom	Internal only, awaiting independent review.
 2370	macos,windows,linux,ios,android	method	Webview::set_background_color	f9cb9847b4c5	translated	read		internal/port/tauri/webview_mod.go#Webview.SetBackgroundColor	Internal only, awaiting independent review.
 2397	macos,windows,linux,ios,android	method	Webview::clear_all_browsing_data	63a8d53bc0d3	translated	read		internal/port/tauri/webview_mod.go#Webview.ClearAllBrowsingData	Internal only, awaiting independent review.
 2418	macos,windows,linux,ios,android	method	Webview::cookies_for_url	a467ebd5c8e9	translated	read		internal/port/tauri/webview_mod.go#Webview.CookiesForURL	Internal only, awaiting independent review.
 2447	macos,windows,linux,ios,android	method	Webview::cookies	b141cbb7a737	translated	read		internal/port/tauri/webview_mod.go#Webview.Cookies	Internal only, awaiting independent review.
 2456	macos,windows,linux,ios,android	method	Webview::set_cookie	ea40fe67779f	translated	read		internal/port/tauri/webview_mod.go#Webview.SetCookie	Internal only, awaiting independent review.
-2469	macos,windows,linux,ios,android	method	Webview::delete_cookie	164488a7f3e9	translated	read		internal/port/tauri/webview_mod.go#Webview.DeleteCookie	Internal only, awaiting independent review.
+2469	macos,windows,linux,ios,android	method	Webview::delete_cookie	164488a7f3e9	translated	unit		internal/port/tauri/webview_mod.go#Webview.DeleteCookie	Internal only, awaiting independent review.
 2478	macos,windows,linux,ios,android	impl	<Webview as Listener<R>>	8c03814c95f2	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
 2500	macos,windows,linux,ios,android	method	<Webview as Listener<R>>::listen	c05ece5de3f3	translated	read		internal/port/tauri/lib.go#managerRef.Listen	Internal only, awaiting independent review.
 2517	macos,windows,linux,ios,android	method	<Webview as Listener<R>>::once	727f3ee06d26	translated	read		internal/port/tauri/lib.go#managerRef.Once	Internal only, awaiting independent review.
@@ -136,11 +136,11 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 2606	macos,windows,linux,ios,android	method	<Webview as CommandArg<,R>>::from_command	87edee077d85	translated	read		internal/port/tauri/webview_mod.go#WebviewFromCommand	Internal only, awaiting independent review.
 2619	macos,windows,linux,ios,android	method	ResolvedScope::global_scope	ac5d1f901acb	translated	read		internal/port/tauri/webview_mod.go#ResolveWebviewCommandScope	Scope fields are read directly. Internal only.
 2624	macos,windows,linux,ios,android	method	ResolvedScope::command_scope	1932d305cb79	translated	read		internal/port/tauri/webview_mod.go#ResolveWebviewCommandScope	Scope fields are read directly. Internal only.
-2634	macos,windows,linux,ios,android	test	tests::no_permission_handler_preserves_runtime_default	00397caec38d	not-applicable	read			Upstream test case. Headless checks are in webview_mod_test.go.
-2658	macos,windows,linux,ios,android	test	tests::webview_is_send_sync	c928cfae81c8	not-applicable	read			Upstream test case. Headless checks are in webview_mod_test.go.
-2664	macos,windows,linux,ios,android	test	tests::convert_file_src_matches_js	355c3aa531d0	not-applicable	read			Upstream test case. Headless checks are in webview_mod_test.go.
-2724	macos,linux,ios,android	test	tests::convert_file_src_rejects_non_utf8_path	1436c16f2035	not-applicable	read			Upstream test case. Headless checks are in webview_mod_test.go.
-2736	macos,windows,linux,ios,android	test	tests::tauri_protocol_is_local	9904277aacfa	not-applicable	read			Upstream test case. Headless checks are in webview_mod_test.go.
-2751	windows,android	test	tests::windows_custom_protocol_rejects_spoofed_domain	2fa78c7e24fc	not-applicable	read			Upstream test case. Headless checks are in webview_mod_test.go.
-2782	macos,windows,linux,ios,android	test	tests::remote_origin_blocked_for_custom_commands_without_app_manifest	7bc314e8286a	not-applicable	read			Upstream test case. Headless checks are in webview_mod_test.go.
-2839	macos	test	tests::test_webview_window_has_set_simple_fullscreen_method	e3ecbda4d661	not-applicable	read			Upstream test case. Headless checks are in webview_mod_test.go.
+2634	macos,windows,linux,ios,android	test	tests::no_permission_handler_preserves_runtime_default	00397caec38d	not-applicable	read			TestWebviewOwnership checks the unchanged default handler.
+2658	macos,windows,linux,ios,android	test	tests::webview_is_send_sync	c928cfae81c8	not-applicable	read			Rust compile-time Send and Sync bounds have no direct Go equivalent. Builder concurrency alone does not establish these bounds.
+2664	macos,windows,linux,ios,android	test	tests::convert_file_src_matches_js	355c3aa531d0	not-applicable	read			TestWebviewRecording checks the asset URL against the Rust recording.
+2724	macos,linux,ios,android	test	tests::convert_file_src_rejects_non_utf8_path	1436c16f2035	not-applicable	read			TestWebviewRecording rejects invalid UTF-8.
+2736	macos,windows,linux,ios,android	test	tests::tauri_protocol_is_local	9904277aacfa	not-applicable	read			TestWebviewOrigins covers app and custom protocols.
+2751	windows,android	test	tests::windows_custom_protocol_rejects_spoofed_domain	2fa78c7e24fc	not-applicable	read			TestWebviewOrigins covers Windows host matching.
+2782	macos,windows,linux,ios,android	test	tests::remote_origin_blocked_for_custom_commands_without_app_manifest	7bc314e8286a	not-applicable	read			TestWebviewInvokeLifetime checks the remote command denial.
+2839	macos	test	tests::test_webview_window_has_set_simple_fullscreen_method	e3ecbda4d661	not-applicable	read			TestWebviewSimpleFullscreen calls the macOS dispatcher on a fake window.

@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,7 +43,17 @@ type ProtocolBody struct {
 	Raw  bool
 	Data []byte
 }
+
+// CommittedSender is a native request extension. The runtime takes this
+// snapshot from the sending frame at delivery, never from a navigation
+// proposal, URI, header or script. Only the main frame can issue commands.
+type CommittedSender struct {
+	Label     string
+	URL       string
+	MainFrame bool
+}
 type InvokeRequest struct {
+	Sender          CommittedSender `json:"-"`
 	Command         string
 	Callback, Error uint32
 	URL             *url.URL
@@ -66,7 +75,7 @@ type ProtocolView interface {
 	IsRegistered() bool
 	WindowLabel() string
 	IsLocalURL(*url.URL) bool
-	Dispatch(InvokeRequest, []acl.ResolvedCommand, func(ProtocolReply))
+	Dispatch(AuthorizedInvoke, func(ProtocolReply))
 	SendChannel(uint32, ProtocolBody) error
 	FormatRaw(uint32, string) (string, error)
 	Eval(string) error
@@ -111,7 +120,8 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 				fail(http.StatusInternalServerError, err.Error())
 				return
 			}
-			p.onMessage(view, label, req, func(reply ProtocolReply) {
+			req.Sender, _ = http.GetExtension[CommittedSender](r.Extensions)
+			p.onMessage(view, req, func(reply ProtocolReply) {
 				status, kind := responseOK, jsonType
 				if reply.IsErr {
 					status = responseError
@@ -144,25 +154,63 @@ func validInvokeKey(expected, received string) bool {
 
 // Adapter for the checks in webview/mod.rs:2005–2109. Locality comes from
 // the manager's configured URLs and protocols, never a flag sent by JavaScript.
-func (p Protocol) onMessage(view ProtocolView, label string, req InvokeRequest, respond func(ProtocolReply)) {
-	local := view.IsLocalURL(req.URL)
-	// Security: do not print either key in diagnostics.
-	if !validInvokeKey(p.InvokeKey, req.InvokeKey) {
-		slog.Warn("IPC request refused because the invoke key is missing or incorrect")
+func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(ProtocolReply)) {
+	authorized, denial := p.Authorize(view, req)
+	if authorized.view == nil {
+		if denial != "" {
+			respond(ProtocolReply{IsErr: true, Body: ProtocolBody{Data: jsonString(denial)}})
+		}
 		return
 	}
-	o := RemoteOrigin(req.URL.String())
-	if local && req.URL.HasHost() && !req.URL.CannotBeABase() {
+	var once sync.Once
+	view.Dispatch(authorized, func(reply ProtocolReply) { once.Do(func() { respond(reply) }) })
+}
+
+// AuthorizedInvoke binds the checked command and ACL to this exact view.
+// There is no public constructor for an unchecked dispatch.
+type AuthorizedInvoke struct {
+	view    ProtocolView
+	req     InvokeRequest
+	entries []acl.ResolvedCommand
+}
+
+func (a AuthorizedInvoke) For(view ProtocolView) (InvokeRequest, []acl.ResolvedCommand, bool) {
+	if a.view == nil || a.view != view || !view.IsRegistered() {
+		return InvokeRequest{}, nil, false
+	}
+	return a.req, a.entries, true
+}
+
+func sameSenderOrigin(a, b *url.URL) bool {
+	if a == nil || b == nil || !a.HasHost() || !b.HasHost() || a.CannotBeABase() || b.CannotBeABase() {
+		return false
+	}
+	ap, explicitA := a.Port()
+	bp, explicitB := b.Port()
+	return a.Scheme() == b.Scheme() && a.HostStr() == b.HostStr() && ap == bp && explicitA == explicitB
+}
+
+// Authorize is shared by direct invocation, postMessage and the IPC scheme.
+// Empty denial means drop without responding. A transport Origin only
+// corroborates the native sender. Use the committed document for ACL lookup.
+func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInvoke, string) {
+	if !validInvokeKey(p.InvokeKey, req.InvokeKey) || !view.IsRegistered() {
+		return AuthorizedInvoke{}, ""
+	}
+	label := view.Label()
+	denied := "Command " + req.Command + " not allowed by ACL"
+	sender := req.Sender
+	u, err := url.Parse(sender.URL)
+	if !sender.MainFrame || sender.Label != label || err != nil || !sameSenderOrigin(u, req.URL) {
+		return AuthorizedInvoke{}, denied
+	}
+	req.URL = u
+	o := RemoteOrigin(u.String())
+	if view.IsLocalURL(u) {
 		o = LocalOrigin()
 	}
 	if p.Authority == nil || o == (Origin{}) {
-		if p.Authority == nil {
-			slog.Warn("IPC request refused because no authority is installed")
-		} else {
-			slog.Warn("IPC request refused because its origin is unknown or opaque")
-		}
-		respond(ProtocolReply{IsErr: true, Body: ProtocolBody{Data: jsonString("Command " + req.Command + " not allowed by ACL")}})
-		return
+		return AuthorizedInvoke{}, denied
 	}
 	window := view.WindowLabel()
 	entries := p.Authority.ResolveAccess(req.Command, window, label, o)
@@ -181,11 +229,9 @@ func (p Protocol) onMessage(view ProtocolView, label string, req InvokeRequest, 
 			}
 			msg = p.Authority.ResolveAccessMessage(key, name, window, label, o)
 		}
-		respond(ProtocolReply{IsErr: true, Body: ProtocolBody{Data: jsonString(msg)}})
-		return
+		return AuthorizedInvoke{}, msg
 	}
-	var once sync.Once
-	view.Dispatch(req, entries, func(reply ProtocolReply) { once.Do(func() { respond(reply) }) })
+	return AuthorizedInvoke{view, req, entries}, ""
 }
 func jsonString(s string) []byte {
 	var b bytes.Buffer
@@ -398,7 +444,8 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 		return
 	}
 	callback, failure, cmd := req.Callback, req.Error, req.Command
-	p.onMessage(view, label, req, func(reply ProtocolReply) {
+	req.Sender, _ = http.GetExtension[CommittedSender](r.Extensions)
+	p.onMessage(view, req, func(reply ProtocolReply) {
 		// A delayed response must not reach a replacement with the same label.
 		if !view.IsRegistered() {
 			return
