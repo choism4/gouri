@@ -68,8 +68,17 @@ func main() {
 			mobile[os+"_"+arch] = true
 		}
 	}
+	paths := strings.Split(string(files), "\x00")
+	// Go selects native files only in a Go package directory. Include tests
+	// and every build tag, even in otherwise hidden directories.
+	goDirs := make(map[string]bool)
+	for _, path := range paths {
+		if filepath.Ext(path) == ".go" {
+			goDirs[filepath.Dir(path)] = true
+		}
+	}
 	failed := false
-	for _, path := range strings.Split(string(files), "\x00") {
+	for _, path := range paths {
 		ext := filepath.Ext(path)
 		base := strings.TrimSuffix(filepath.Base(path), ext)
 		if ext == ".go" {
@@ -77,11 +86,19 @@ func main() {
 			if err != nil {
 				panic(err)
 			}
-			f, err := parser.ParseFile(token.NewFileSet(), path, data, parser.ImportsOnly)
+			f, err := parser.ParseFile(token.NewFileSet(), path, data, parser.ImportsOnly|parser.ParseComments)
 			if err != nil {
 				panic(err)
 			}
 			cgo := false
+			for _, group := range f.Comments {
+				for _, line := range strings.Split(group.Text(), "\n") {
+					fields := strings.Fields(line)
+					if len(fields) > 0 && fields[0] == "#cgo" {
+						cgo = true
+					}
+				}
+			}
 			for _, imp := range f.Imports {
 				name, _ := strconv.Unquote(imp.Path.Value)
 				if name == "C" {
@@ -93,6 +110,9 @@ func main() {
 			}
 			base = strings.TrimSuffix(base, "_test")
 		} else {
+			if !goDirs[filepath.Dir(path)] {
+				continue
+			}
 			switch strings.ToLower(ext) {
 			case ".c", ".cc", ".cpp", ".cxx", ".m", ".mm", ".s", ".sx", ".syso", ".f", ".for", ".f90", ".swig", ".swigcxx":
 			default:

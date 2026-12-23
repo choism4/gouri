@@ -9,7 +9,7 @@ See [the port sequence](PLAN.md) for the work needed to replace the fixture.
 
 Use an Android shared library and a static archive in the iOS application. The native host
 owns the UI thread in both cases. Keep cgo in the mobile entry package. Desktop builds
-continue to use CGO_ENABLED=0. Gate 1 lists the module with cgo off and on for every Go desktop target. It also parses Go imports and checks native filenames across tracked sources, including custom tags, tests, nested modules and vendor trees. Only mobile-constrained native code is allowed.
+continue to use CGO_ENABLED=0. Gate 1 lists the module with cgo off and on for every Go desktop target. It also parses Go imports and #cgo directives and checks native filenames in directories containing any Go source, including custom tags, tests, nested modules and vendor trees. Only mobile-constrained native code is allowed.
 
 These are headless results with Go 1.26.0, purego 0.11.3, NDK 28.2.13676358 and Apple SDK
 26.0. The negative probes built an empty main package with cgo disabled. The positive builds
