@@ -111,6 +111,11 @@ func (q *ChannelDataIpcQueue) Insert(webviewLabel string, body InvokeResponseBod
 // isAlive runs while the queue mutex is held, so a closing webview either fails
 // the check or has the entry purged by RemoveWebviewEntries right afterward.
 func (q *ChannelDataIpcQueue) InsertIf(webviewLabel string, body InvokeResponseBody, isAlive func() bool) (uint32, bool) {
+	return q.insertOwned(webviewLabel, body.snapshot(), isAlive)
+}
+
+// Send and SendValue have already taken a snapshot before calling onMessage.
+func (q *ChannelDataIpcQueue) insertOwned(webviewLabel string, body InvokeResponseBody, isAlive func() bool) (uint32, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if isAlive != nil && !isAlive() {
@@ -395,7 +400,7 @@ func (id JavaScriptChannelID) ChannelOn(webview Webview) Channel {
 			currentIndex := counter.Add(1) - 1
 
 			if interceptor := webview.ChannelInterceptor(); interceptor != nil {
-				if interceptor(webview, callbackFn, int(currentIndex), body) {
+				if interceptor(webview, callbackFn, int(currentIndex), body.snapshot()) {
 					return nil
 				}
 			}
@@ -417,7 +422,7 @@ func (id JavaScriptChannelID) ChannelOn(webview Webview) Channel {
 				if queue == nil {
 					return ErrMissingChannelQueue
 				}
-				dataID, ok := queue.InsertIf(webview.Label(), body, webview.IsRegistered)
+				dataID, ok := queue.insertOwned(webview.Label(), body, webview.IsRegistered)
 				if !ok {
 					return nil
 				}
@@ -463,7 +468,7 @@ func ChannelFromCallbackFn(webview Webview, callback CallbackFn) Channel {
 				if queue == nil {
 					return ErrMissingChannelQueue
 				}
-				dataID, ok := queue.InsertIf(webview.Label(), body, webview.IsRegistered)
+				dataID, ok := queue.insertOwned(webview.Label(), body, webview.IsRegistered)
 				if !ok {
 					return nil
 				}
@@ -523,7 +528,7 @@ func Fetch(webview Webview, headers http.Header, cache *ChannelDataIpcQueue) (Re
 		if id, err := parseRustU32(raw); err == nil {
 			if cache != nil {
 				if data, ok := cache.Remove(webview.Label(), id); ok {
-					return NewResponse(data), nil
+					return Response{body: data}, nil
 				}
 			}
 			return Response{}, errors.New("data not found")

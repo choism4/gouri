@@ -18,7 +18,7 @@
 //     ErrResolverConsumed when the resolver was already consumed instead of
 //     panicking with "resolver consumed". The lock is released before calling
 //     the responder so a re-entrant responder cannot deadlock.
-//   - InvokeBody.ToResponseBody returns an error if JSON validation/compaction
+//   - InvokeBody.ToResponseBody returns an error if JSON validation or serialization
 //     fails instead of panicking via unwrap().
 //
 // Unanswered invokes (matches upstream):
@@ -37,6 +37,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"reflect"
+	"slices"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
@@ -136,11 +140,15 @@ func (b InvokeBody) ToResponseBody() (InvokeResponseBody, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		raw = json.RawMessage("null")
 	}
-	var compact bytes.Buffer
-	if err := json.Compact(&compact, raw); err != nil {
+	tree, err := serdejson.Parse(raw)
+	if err != nil {
 		return InvokeResponseBody{}, err
 	}
-	return NewInvokeResponseBodyJSON(compact.String()), nil
+	text, err := serdejson.Marshal(serdejson.Generic(tree))
+	if err != nil {
+		return InvokeResponseBody{}, err
+	}
+	return NewInvokeResponseBodyJSON(text), nil
 }
 
 // InvokeResponseBodyKind identifies the variant of InvokeResponseBody.
@@ -175,21 +183,50 @@ func (b InvokeResponseBody) Body() (InvokeResponseBody, error) {
 
 // DeserializeInto mirrors InvokeResponseBody::deserialize.
 //
-// For InvokeResponseBodyJSON, dst is decoded with encoding/json.Unmarshal.
-// For InvokeResponseBodyRaw, upstream uses Vec<u8>::into_deserializer() (a
-// sequence of u8 integers, NOT base64). In Go, *[]byte receives a copy of the
-// raw bytes directly (matching Vec<u8> in tests::deserialize_invoke_response_body);
-// other targets are decoded from the JSON array-of-numbers form so e.g. *[]uint16
-// succeeds and *string fails with a type error.
+// Direct JSON decoding keeps repeated keys until the destination type is
+// known. Raw bodies are sequences of u8, including for wider integer targets.
 func (b InvokeResponseBody) DeserializeInto(dst any) error {
-	if b.Kind == InvokeResponseBodyJSON {
-		return json.Unmarshal([]byte(b.normalized().JSON), dst)
+	out := reflect.ValueOf(dst)
+	if out.Kind() != reflect.Pointer || out.IsNil() {
+		return errors.New("expected a destination pointer")
 	}
-	if out, ok := dst.(*[]byte); ok {
-		*out = append([]byte(nil), b.Raw...)
-		return nil
+	next := reflect.New(out.Elem().Type()).Elem()
+	var v any
+	var err error
+	if b.Kind == InvokeResponseBodyRaw {
+		if bytes, ok := dst.(*[]byte); ok {
+			*bytes = append([]byte{}, b.Raw...)
+			return nil
+		}
+		seq := make([]any, len(b.Raw))
+		for i, x := range b.Raw {
+			seq[i] = uint64(x)
+		}
+		v = seq
+	} else {
+		raw := []byte(b.normalized().JSON)
+		if next.Kind() == reflect.Struct && !out.Type().Implements(reflect.TypeFor[json.Unmarshaler]()) && bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+			fields, indices := structFields(next.Type())
+			values, err := serdejson.DecodeStruct(raw, fields...)
+			if err != nil {
+				return err
+			}
+			if err := decodeFields(next, fields, indices, values); err != nil {
+				return err
+			}
+			out.Elem().Set(next)
+			return nil
+		}
+		v, err = serdejson.Parse(raw)
+		if err != nil {
+			return err
+		}
 	}
-	return json.Unmarshal([]byte(marshalBytesAsJSONArray(b.Raw)), dst)
+	if err := decodeArg(v, next); err != nil {
+		return err
+	}
+	out.Elem().Set(next)
+	return nil
 }
 
 // Request mirrors crate::ipc::Request<'a>.
@@ -240,7 +277,7 @@ type Response struct {
 
 // NewResponse mirrors Response::new.
 func NewResponse(body InvokeResponseBody) Response {
-	return Response{body: body}
+	return Response{body: body.snapshot()}
 }
 
 // Body implements IpcResponse for Response.
@@ -316,17 +353,24 @@ func InvokeErrorFromValue(v any) InvokeError {
 	return InvokeError{Value: json.RawMessage(raw)}
 }
 
+// snapshot gives a receiver its own bytes when Rust would move the body.
+func (b InvokeResponseBody) snapshot() InvokeResponseBody {
+	b.Raw = slices.Clone(b.Raw)
+	return b
+}
+
 func (b InvokeResponseBody) normalized() InvokeResponseBody {
 	if b.Kind == InvokeResponseBodyJSON && b.JSON == "" {
 		b.JSON = "null"
 	}
-	return b
+	return b.snapshot()
 }
 
 func (e InvokeError) normalized() InvokeError {
 	if len(e.Value) == 0 {
 		e.Value = json.RawMessage("null")
 	}
+	e.Value = slices.Clone(e.Value)
 	return e
 }
 
@@ -544,30 +588,15 @@ func NewInvokeMessage(webview Webview, command string, payload InvokeBody, heade
 	if headers == nil {
 		headers = make(http.Header)
 	}
-	return InvokeMessage{
-		webview: webview,
-		command: command,
-		payload: payload,
-		headers: headers,
-	}
+	return InvokeMessage{webview: webview, command: command, payload: payload, headers: headers}.Clone()
 }
 
 // Clone mirrors Clone for InvokeMessage.
 func (m InvokeMessage) Clone() InvokeMessage {
-	var jsonCopy json.RawMessage
-	if m.payload.JSON != nil {
-		jsonCopy = append(json.RawMessage(nil), m.payload.JSON...)
-	}
-	var rawCopy []byte
-	if m.payload.Raw != nil {
-		rawCopy = append([]byte(nil), m.payload.Raw...)
-	}
-	return InvokeMessage{
-		webview: m.webview,
-		command: m.command,
-		payload: InvokeBody{Kind: m.payload.Kind, JSON: jsonCopy, Raw: rawCopy},
-		headers: m.headers.Clone(),
-	}
+	m.payload.JSON = slices.Clone(m.payload.JSON)
+	m.payload.Raw = slices.Clone(m.payload.Raw)
+	m.headers = m.headers.Clone()
+	return m
 }
 
 // Command mirrors InvokeMessage::command.

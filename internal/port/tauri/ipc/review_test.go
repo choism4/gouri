@@ -284,3 +284,94 @@ func TestCommandVisitors(t *testing.T) {
 		t.Fatal(b, err)
 	}
 }
+
+func TestQueuedBytesAreOwned(t *testing.T) {
+	for _, viaID := range []bool{false, true} {
+		q := NewChannelDataIpcQueue()
+		w := newFakeWebview("w", q)
+		var c Channel
+		if viaID {
+			c = (JavaScriptChannelID{Callback: 3}).ChannelOn(w)
+		} else {
+			c = ChannelFromCallbackFn(w, 3)
+		}
+		b := NewInvokeResponseBodyRaw(make([]byte, MaxRawDirectExecuteThreshold))
+		b.Raw[0] = 11
+		if err := c.Send(b); err != nil {
+			t.Fatal(err)
+		}
+		b.Raw[0] = 22
+		if err := c.SendValue(b); err != nil {
+			t.Fatal(err)
+		}
+		b.Raw[0] = 33
+		q.Insert("w", b)
+		b.Raw[0] = 44
+		for id, want := range []byte{11, 22, 33} {
+			got, ok := q.Remove("w", uint32(id))
+			if !ok || len(got.Raw) == 0 || got.Raw[0] != want {
+				t.Fatalf("viaID=%t payload %d changed", viaID, id)
+			}
+		}
+		c.Close()
+	}
+}
+
+func TestBodySnapshots(t *testing.T) {
+	b := NewInvokeResponseBodyRaw([]byte{1})
+	r := NewResponse(b)
+	var saved InvokeResponseBody
+	c := NewChannel(func(v InvokeResponseBody) error { saved = v; return nil })
+	defer c.Close()
+	if err := c.Send(b); err != nil {
+		t.Fatal(err)
+	}
+	reply := InvokeResponseFromResult(b, nil)
+	m := NewInvokeMessage(nil, "", InvokeBody{Kind: InvokeBodyRaw, Raw: b.Raw}, nil)
+	b.Raw[0] = 2
+	first, _ := r.Body()
+	first.Raw[0] = 3
+	second, _ := r.Body()
+	if second.Raw[0] != 1 || saved.Raw[0] != 1 || reply.Ok.Raw[0] != 1 || m.Payload().Raw[0] != 1 {
+		t.Fatal("shared response bytes")
+	}
+}
+
+func TestResponseVisitors(t *testing.T) {
+	type item struct {
+		Path string  `json:"path"`
+		N    int32   `json:"n"`
+		Opt  *string `json:"opt"`
+	}
+	x := item{Path: "old"}
+	for _, raw := range []string{`{}`, `{"Path":"p","n":1}`, `{"path":null,"n":1}`, `{"path":"p","n":1,"\u006e":2}`, `["p",1]`, `{"path":"p","n":2147483648}`} {
+		if NewInvokeResponseBodyJSON(raw).DeserializeInto(&x) == nil || x.Path != "old" {
+			t.Fatalf("accepted or partially wrote %s", raw)
+		}
+	}
+	for _, raw := range []string{`{"path":"p","n":1,"extra":2e999,"extra":2}`, `["p",1,null]`} {
+		x = item{}
+		if err := NewInvokeResponseBodyJSON(raw).DeserializeInto(&x); err != nil || x.Path != "p" || x.N != 1 || x.Opt != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+	}
+	var data []byte
+	for _, raw := range []string{`"AQI="`, `null`, `[256]`, `[1,null]`} {
+		if NewInvokeResponseBodyJSON(raw).DeserializeInto(&data) == nil {
+			t.Fatalf("accepted %s", raw)
+		}
+	}
+	for _, body := range []InvokeResponseBody{NewInvokeResponseBodyJSON("[1,255]"), NewInvokeResponseBodyRaw([]byte{1, 255})} {
+		var wide []uint16
+		if err := body.DeserializeInto(&wide); err != nil || len(wide) != 2 || wide[1] != 255 {
+			t.Fatal("integer sequence", err)
+		}
+		if body.DeserializeInto(new([1]byte)) == nil {
+			t.Fatal("truncated sequence")
+		}
+	}
+	v, err := NewInvokeBodyJSON([]byte(`{"n":1,"n":1e0}`)).ToResponseBody()
+	if err != nil || v.JSON != `{"n":1.0}` {
+		t.Fatal(v.JSON, err)
+	}
+}

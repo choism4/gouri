@@ -183,6 +183,35 @@ func CommandArgFromJSON(c CommandItem, dst any) *InvokeError {
 	return nil
 }
 
+func structFields(typ reflect.Type) ([]serdejson.Field, []int) {
+	var fields []serdejson.Field
+	var indices []int
+	for i := 0; i < typ.NumField(); i++ {
+		f := typ.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if !f.IsExported() || name == "-" {
+			continue
+		}
+		if name == "" {
+			name = f.Name
+		}
+		fields = append(fields, serdejson.Field{Name: name, Optional: f.Type.Kind() == reflect.Pointer})
+		indices = append(indices, i)
+	}
+	return fields, indices
+}
+
+func decodeFields(out reflect.Value, fields []serdejson.Field, indices []int, values map[string]any) error {
+	for j, f := range fields {
+		if x, ok := values[f.Name]; ok {
+			if err := decodeArg(x, out.Field(indices[j])); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // decodeArg maps the buffered Value into Go types. Custom enum visitors
 // implement json.Unmarshaler. Sequence elements use the same rules as fields.
 func decodeArg(v any, out reflect.Value) error {
@@ -213,20 +242,7 @@ func decodeArg(v any, out reflect.Value) error {
 	}
 	switch out.Kind() {
 	case reflect.Struct:
-		var fields []serdejson.Field
-		var indices []int
-		for i := 0; i < typ.NumField(); i++ {
-			f := typ.Field(i)
-			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-			if !f.IsExported() || name == "-" {
-				continue
-			}
-			if name == "" {
-				name = f.Name
-			}
-			fields = append(fields, serdejson.Field{Name: name, Optional: f.Type.Kind() == reflect.Pointer})
-			indices = append(indices, i)
-		}
+		fields, indices := structFields(typ)
 		// Option fields may be absent from a map. In a positional struct
 		// the slot itself is required and null represents None.
 		switch x := v.(type) {
@@ -242,13 +258,7 @@ func decodeArg(v any, out reflect.Value) error {
 		if err != nil {
 			return err
 		}
-		for j, f := range fields {
-			if x, ok := values[f.Name]; ok {
-				if err := decodeArg(x, out.Field(indices[j])); err != nil {
-					return err
-				}
-			}
-		}
+		return decodeFields(out, fields, indices, values)
 	case reflect.Slice, reflect.Array:
 		seq, ok := v.([]any)
 		if !ok {
