@@ -123,7 +123,8 @@ func TestGetConfig(t *testing.T) {
 	res, err := GetConfig(a, tcfg, []string{"f2"}, cliOpts, EnvOpts{
 		LookupEnv: func(string) (string, bool) { return "", false },
 		Stat: func(p string) (os.FileInfo, error) {
-			if p == projDir || p == srcMain {
+			switch filepath.ToSlash(p) {
+			case filepath.ToSlash(projDir), filepath.ToSlash(srcMain):
 				return fakeFileInfo{isDir: true}, nil
 			}
 			return nil, os.ErrNotExist
@@ -144,8 +145,8 @@ func TestGetConfig(t *testing.T) {
 	if res.Env["WRY_ANDROID_PACKAGE"] != "com.`in`.demo_app" ||
 		res.Env["TAURI_ANDROID_PACKAGE_UNESCAPED"] != "com.in.demo_app" ||
 		res.Env["WRY_ANDROID_LIBRARY"] != "demo_app" ||
-		res.Env["TAURI_ANDROID_PROJECT_PATH"] != projDir ||
-		res.Env["WRY_ANDROID_KOTLIN_FILES_OUT_DIR"] != filepath.Join(srcMain, "generated") {
+		filepath.ToSlash(res.Env["TAURI_ANDROID_PROJECT_PATH"]) != filepath.ToSlash(projDir) ||
+		filepath.ToSlash(res.Env["WRY_ANDROID_KOTLIN_FILES_OUT_DIR"]) != filepath.ToSlash(filepath.Join(srcMain, "generated")) {
 		t.Fatalf("unexpected env map: %v", res.Env)
 	}
 	if !slices.Equal(res.Config.LogcatFilterSpecs(), []string{"RustStdoutStderr", "*:D"}) {
@@ -158,7 +159,7 @@ func TestGetConfig(t *testing.T) {
 	// Project exists but srcMain missing -> exact upstream error message.
 	_, err = GetConfig(a, tcfg, nil, &taurimobile.CliOptions{NoiseLevel: cm.NoiseLevelFranklyQuitePedantic}, EnvOpts{
 		Stat: func(p string) (os.FileInfo, error) {
-			if p == projDir {
+			if filepath.ToSlash(p) == filepath.ToSlash(projDir) {
 				return fakeFileInfo{isDir: true}, nil
 			}
 			return nil, os.ErrNotExist
@@ -246,7 +247,7 @@ func TestEnsureEnvAndValidateEnv(t *testing.T) {
 	opts := EnvOpts{
 		LookupEnv: func(k string) (string, bool) { v, ok := envMap[k]; return v, ok },
 		Stat: func(p string) (os.FileInfo, error) {
-			switch p {
+			switch filepath.ToSlash(p) {
 			case "/Applications/Android Studio.app/Contents/jbr/Contents/Home",
 				"/Users/u/Library/Android/sdk",
 				"/Users/u/Library/Android/sdk/ndk/29.0.13846066":
@@ -255,7 +256,7 @@ func TestEnsureEnvAndValidateEnv(t *testing.T) {
 			return nil, os.ErrNotExist
 		},
 		ReadDir: func(p string) ([]os.DirEntry, error) {
-			if p == "/Users/u/Library/Android/sdk/ndk" {
+			if filepath.ToSlash(p) == "/Users/u/Library/Android/sdk/ndk" {
 				return []os.DirEntry{
 					fakeDirEntry{name: "27.0.1", isDir: true},
 					fakeDirEntry{name: "29.0.13846066", isDir: true},
@@ -271,9 +272,9 @@ func TestEnsureEnvAndValidateEnv(t *testing.T) {
 		GOARCH: "arm64",
 	}
 	_, overrides, err := ValidateEnv(true, baseEnv, opts)
-	if overrides["JAVA_HOME"] != "/Applications/Android Studio.app/Contents/jbr/Contents/Home" ||
-		overrides["ANDROID_HOME"] != "/Users/u/Library/Android/sdk" ||
-		overrides["NDK_HOME"] != "/Users/u/Library/Android/sdk/ndk/29.0.13846066" {
+	if filepath.ToSlash(overrides["JAVA_HOME"]) != "/Applications/Android Studio.app/Contents/jbr/Contents/Home" ||
+		filepath.ToSlash(overrides["ANDROID_HOME"]) != "/Users/u/Library/Android/sdk" ||
+		filepath.ToSlash(overrides["NDK_HOME"]) != "/Users/u/Library/Android/sdk/ndk/29.0.13846066" {
 		t.Fatalf("unexpected overrides: %v", overrides)
 	}
 	if err == nil || !strings.Contains(err.Error(), "At least NDK r19 is required (you currently have NDK r18)") {
@@ -285,7 +286,7 @@ func TestEnsureEnvAndValidateEnv(t *testing.T) {
 		return cmandroid.Revision{Triple: util.VersionTriple{Major: 29, Minor: 0, Patch: 13846066}}, nil
 	}
 	aenv, _, err := ValidateEnv(true, baseEnv, opts)
-	if err != nil || aenv.NDK.Home() != "/Users/u/Library/Android/sdk/ndk/29.0.13846066" {
+	if err != nil || filepath.ToSlash(aenv.NDK.Home()) != "/Users/u/Library/Android/sdk/ndk/29.0.13846066" {
 		t.Fatalf("ValidateEnv accept failed: err=%v aenv=%+v", err, aenv)
 	}
 

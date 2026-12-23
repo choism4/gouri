@@ -7,6 +7,7 @@ package android
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -84,7 +85,7 @@ func TestCheckJavaGradleVersions(t *testing.T) {
 		return VersionCheckDeps{
 			LookupEnv: func(k string) (string, bool) { v, ok := env[k]; return v, ok },
 			ReadFile: func(p string) ([]byte, error) {
-				if v, ok := files[p]; ok {
+				if v, ok := files[filepath.ToSlash(p)]; ok {
 					return []byte(v), nil
 				}
 				return nil, os.ErrNotExist
@@ -92,7 +93,7 @@ func TestCheckJavaGradleVersions(t *testing.T) {
 			LookPath:     func(string) (string, error) { return "/usr/bin/java", nil },
 			EvalSymlinks: func(string) (string, error) { return "/usr/lib/jvm/jdk25/bin/java", nil },
 			Stat: func(p string) (os.FileInfo, error) {
-				if _, ok := files[p]; ok {
+				if _, ok := files[filepath.ToSlash(p)]; ok {
 					return nil, nil
 				}
 				return nil, os.ErrNotExist
