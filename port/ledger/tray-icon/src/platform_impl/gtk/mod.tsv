@@ -1,14 +1,14 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-24	linux	method	TrayIcon::new	fe98d572cf20	unreviewed				
-54	linux	method	TrayIcon::set_icon	59ec45553999	unreviewed				
-75	linux	method	TrayIcon::set_menu	0dfc654c449f	unreviewed				
-82	linux	method	TrayIcon::set_tooltip	558a00ffa926	unreviewed				
-86	linux	method	TrayIcon::set_title	a9d6dbc5ad7c	unreviewed				
-91	linux	method	TrayIcon::set_visible	352f24ef6cf2	unreviewed				
-101	linux	method	TrayIcon::set_temp_dir_path	5b1c3606e640	unreviewed				
-105	linux	method	TrayIcon::rect	98a2c927c818	unreviewed				
-109	linux	method	TrayIcon::app_indicator	1495f260e923	unreviewed				
-114	linux	impl	<TrayIcon as Drop>	13c0957ce4e7	unreviewed				
-115	linux	method	<TrayIcon as Drop>::drop	248adbd0f594	unreviewed				
-125	linux	fn	temp_icon_path	9f81099cbb97	unreviewed				
-143	linux	test	temp_icon_path_preference_order	1efbc6badc9f	unreviewed				
+24	linux	method	TrayIcon::new	fe98d572cf20	divergent	unit		internal/port/trayicon/platform_impl/gtk/mod.go#Backend.NewTrayIcon	native_linux.go Load reports a missing library rather than panicking. Exclusive private files instead of truncating existing targets.
+54	linux	method	TrayIcon::set_icon	59ec45553999	divergent	unit		internal/port/trayicon/platform_impl/gtk/mod.go#indicator.SetIcon	Avoid symlink or file clobber. Commit only after successful PNG output to preserve the live icon on I/O failure.
+75	linux	method	TrayIcon::set_menu	0dfc654c449f	divergent	unit		internal/port/trayicon/platform_impl/gtk/mod.go#indicator.SetMenu	None does not call the native setter. Keep the old owner while AppIndicator still shows its menu to avoid a dangling GTK reference.
+82	linux	method	TrayIcon::set_tooltip	558a00ffa926	translated	read		internal/port/trayicon/platform_impl/gtk/mod.go#indicator.SetTooltip	Internal GTK backend. Native integration requires Linux CI.
+86	linux	method	TrayIcon::set_title	a9d6dbc5ad7c	translated	unit		internal/port/trayicon/platform_impl/gtk/mod.go#indicator.SetTitle	Internal GTK backend. Native integration requires Linux CI.
+91	linux	method	TrayIcon::set_visible	352f24ef6cf2	translated	unit		internal/port/trayicon/platform_impl/gtk/mod.go#indicator.SetVisible	Internal GTK backend. Native integration requires Linux CI.
+101	linux	method	TrayIcon::set_temp_dir_path	5b1c3606e640	translated	unit		internal/port/trayicon/platform_impl/gtk/mod.go#indicator.SetTempDirPath	Internal GTK backend. Native integration requires Linux CI.
+105	linux	method	TrayIcon::rect	98a2c927c818	translated	unit		internal/port/trayicon/platform_impl/gtk/mod.go#indicator.Rect	Internal GTK backend. Native integration requires Linux CI.
+109	linux	method	TrayIcon::app_indicator	1495f260e923	translated	unit		internal/port/trayicon/platform_impl/gtk/mod.go#indicator.AppIndicator	Internal GTK backend. Native integration requires Linux CI.
+114	linux	impl	<TrayIcon as Drop>	13c0957ce4e7	divergent	unit		internal/port/trayicon/platform_impl/gtk/mod.go#indicator.Close	Release owned native reference after Passive and remove only a file we created.
+115	linux	method	<TrayIcon as Drop>::drop	248adbd0f594	divergent	unit		internal/port/trayicon/platform_impl/gtk/mod.go#indicator.Close	Verify file identity before removal and never unlink a foreign path.
+125	linux	fn	temp_icon_path	9f81099cbb97	divergent	unit		internal/port/trayicon/platform_impl/gtk/mod.go#tempIconPath	Reject path separators and unsafe temporary directories. Create private directories and files.
+143	linux	test	temp_icon_path_preference_order	1efbc6badc9f	translated	unit		internal/port/trayicon/platform_impl/gtk/mod_test.go#TestTempPreference	Internal GTK backend. Native integration requires Linux CI.
