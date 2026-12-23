@@ -41,6 +41,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	cmapplecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/deps"
@@ -76,14 +77,27 @@ const UpstreamRustBuildPhaseBlock = `      - script: |
           - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/{{ lib-output-file-name }}
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/{{ lib-output-file-name }}`
 
-// GoCArchiveBuildPhaseBlock is the exact replacement for UpstreamRustBuildPhaseBlock.
+// UpstreamLibrarySearchPathsBlock is the exact LIBRARY_SEARCH_PATHS lines in
+// templates/mobile/ios/project.yml (lines 88-89).
+const UpstreamLibrarySearchPathsBlock = `        LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)`
+
+// GoCArchiveBuildPhaseBlock is the default Go build phase replacement (both
+// arm64 and x86_64). Prefer ApplyGoBuildContract when valid host archs are known.
 const GoCArchiveBuildPhaseBlock = `      - script: |
           {{ shell-escape tauri-binary }} {{ tauri-binary-args-str }} -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
         name: Build Go Code
         basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/../../go.mod
+          - $(SRCROOT)/../../go.sum
+        inputFileLists:
+          - $(SRCROOT)/Externals/${PLATFORM_NAME}/go-sources.xcfilelist
         outputFiles:
-          - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/{{ lib-output-file-name }}
-          - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/{{ lib-output-file-name }}`
+          - $(SRCROOT)/Externals/${PLATFORM_NAME}/x86_64/${CONFIGURATION}/{{ lib-output-file-name }}
+          - $(SRCROOT)/Externals/${PLATFORM_NAME}/x86_64/${CONFIGURATION}/libapp.h
+          - $(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/{{ lib-output-file-name }}
+          - $(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/libapp.h`
 
 // DefaultGoBinary is the default command name written into the Go build phase.
 const DefaultGoBinary = "gouri"
@@ -91,13 +105,70 @@ const DefaultGoBinary = "gouri"
 // DefaultGoBuildArgs are the default arguments written into the Go build phase.
 var DefaultGoBuildArgs = []string{"ios", "xcode-script"}
 
-// ReplaceRustBuildPhase replaces ONLY the `Build Rust Code` preBuildScript block
-// in a project.yml template with GoCArchiveBuildPhaseBlock.
-func ReplaceRustBuildPhase(projectYMLTemplate string) (string, error) {
+// ApplyGoBuildContract updates project.yml for Go c-archive builds per mobile/I1.md:
+//   - separates iphoneos and iphonesimulator archives and generated headers even on the same CPU (arm64)
+//   - declares outputFiles only for architectures present in validArchs
+//   - declares sandboxed inputFiles and inputFileLists for Go sources, module/build caches, and headers
+//
+// Upstream comparison mode (BuildPhaseUpstreamRust) never calls this function.
+func ApplyGoBuildContract(projectYMLTemplate string, validArchs []string) (string, error) {
 	if !strings.Contains(projectYMLTemplate, UpstreamRustBuildPhaseBlock) {
 		return "", fmt.Errorf("expected upstream Rust build phase block not found in project.yml template")
 	}
-	return strings.Replace(projectYMLTemplate, UpstreamRustBuildPhaseBlock, GoCArchiveBuildPhaseBlock, 1), nil
+	if !strings.Contains(projectYMLTemplate, UpstreamLibrarySearchPathsBlock) {
+		return "", fmt.Errorf("expected upstream LIBRARY_SEARCH_PATHS block not found in project.yml template")
+	}
+	hasX86 := false
+	for _, a := range validArchs {
+		if a == "x86_64" {
+			hasX86 = true
+		}
+	}
+
+	var searchLines []string
+	var outputLines []string
+	if hasX86 {
+		searchLines = append(searchLines,
+			`        LIBRARY_SEARCH_PATHS[arch=x86_64][sdk=iphonesimulator*]: $(inherited) $(PROJECT_DIR)/Externals/iphonesimulator/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)`,
+			`        HEADER_SEARCH_PATHS[arch=x86_64][sdk=iphonesimulator*]: $(inherited) $(PROJECT_DIR)/Externals/iphonesimulator/x86_64/$(CONFIGURATION)`,
+		)
+		outputLines = append(outputLines,
+			`          - $(SRCROOT)/Externals/${PLATFORM_NAME}/x86_64/${CONFIGURATION}/{{ lib-output-file-name }}`,
+			`          - $(SRCROOT)/Externals/${PLATFORM_NAME}/x86_64/${CONFIGURATION}/libapp.h`,
+		)
+	}
+	searchLines = append(searchLines,
+		`        LIBRARY_SEARCH_PATHS[arch=arm64][sdk=iphonesimulator*]: $(inherited) $(PROJECT_DIR)/Externals/iphonesimulator/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)`,
+		`        LIBRARY_SEARCH_PATHS[arch=arm64][sdk=iphoneos*]: $(inherited) $(PROJECT_DIR)/Externals/iphoneos/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)`,
+		`        HEADER_SEARCH_PATHS[arch=arm64][sdk=iphonesimulator*]: $(inherited) $(PROJECT_DIR)/Externals/iphonesimulator/arm64/$(CONFIGURATION)`,
+		`        HEADER_SEARCH_PATHS[arch=arm64][sdk=iphoneos*]: $(inherited) $(PROJECT_DIR)/Externals/iphoneos/arm64/$(CONFIGURATION)`,
+	)
+	outputLines = append(outputLines,
+		`          - $(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/{{ lib-output-file-name }}`,
+		`          - $(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/libapp.h`,
+	)
+
+	goPhase := `      - script: |
+          {{ shell-escape tauri-binary }} {{ tauri-binary-args-str }} -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
+        name: Build Go Code
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/../../go.mod
+          - $(SRCROOT)/../../go.sum
+        inputFileLists:
+          - $(SRCROOT)/Externals/${PLATFORM_NAME}/go-sources.xcfilelist
+        outputFiles:
+` + strings.Join(outputLines, "\n")
+
+	out := strings.Replace(projectYMLTemplate, UpstreamLibrarySearchPathsBlock, strings.Join(searchLines, "\n"), 1)
+	out = strings.Replace(out, UpstreamRustBuildPhaseBlock, goPhase, 1)
+	return out, nil
+}
+
+// ReplaceRustBuildPhase replaces the upstream Rust build phase block and search
+// paths with the Go c-archive contract for both arm64 and x86_64.
+func ReplaceRustBuildPhase(projectYMLTemplate string) (string, error) {
+	return ApplyGoBuildContract(projectYMLTemplate, []string{"arm64", "x86_64"})
 }
 
 // GenerateOptions configures Generate (mirroring src/mobile/ios/project.rs::generate).
@@ -270,7 +341,7 @@ func Generate(opts GenerateOptions) error {
 			if readErr != nil {
 				return nil, readErr
 			}
-			patched, patchErr := ReplaceRustBuildPhase(string(rawBytes))
+			patched, patchErr := ApplyGoBuildContract(string(rawBytes), defaultArchs)
 			if patchErr != nil {
 				return nil, patchErr
 			}
@@ -299,6 +370,10 @@ func Generate(opts GenerateOptions) error {
 		rawTpl, err := os.ReadFile(tplPath)
 		if err != nil {
 			return fmt.Errorf("failed to read custom Xcode project template %s: %w", tplPath, err)
+		}
+		// Match project.rs:179-191: validate UTF-8 BEFORE opening/truncating project.yml.
+		if !utf8.Valid(rawTpl) {
+			return fmt.Errorf("failed to read custom Xcode project template %s: stream did not contain valid UTF-8", tplPath)
 		}
 		outFile := filepath.Join(dest, "project.yml")
 		f, err := os.Create(outFile)

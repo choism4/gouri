@@ -13,9 +13,11 @@
 //   - LoadPbxproj / SynchronizeProjectConfig / SynchronizeExportOptions
 //     (minimal faithful pbxproj section parser & plist dictionary merging)
 //   - MergePlistDict / MergeEntitlements helpers
-//   - InjectResources
 //   - EnsureIOSRuntimeInstalled (via util.RunCommand)
 //   - Device/simulator prompt hooks (plugged in by C5 dev/run and C7 build)
+//
+// Resource injection (InjectResources) is intentionally omitted here because it
+// depends on tauri-utils ResourcePaths (awaiting PR #183).
 //
 // Plug-in points left for later slices:
 //   - C5 (ios dev, run, xcode-script): Dev/Run/XcodeScript commands,
@@ -30,6 +32,7 @@
 package ios
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -45,7 +48,6 @@ import (
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/teams"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
-	"github.com/choism4/gouri/internal/port/tauricli/helpers"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -389,13 +391,18 @@ func GetConfig(
 	var vendorFrameworks []string
 	var frameworks []string
 	for _, fw := range tauriCfg.Bundle.IOS.Frameworks {
-		ext := filepath.Ext(fw)
-		if ext == "" {
-			frameworks = append(frameworks, fw)
-		} else if ext == ".framework" {
-			base := filepath.Base(fw)
-			frameworks = append(frameworks, strings.TrimSuffix(base, ext))
-		} else {
+		// Match Rust std::path::Path::file_name() / extension() semantics (mod.rs:239-264):
+		//   - trailing slashes are stripped before finding the final component
+		//   - ".hidden" has no extension -> frameworks gets ".hidden" (renders .hidden.framework)
+		//   - "foo." has an empty extension -> frameworks gets "foo." (renders foo..framework)
+		//   - "Thing.framework/" has extension "framework" -> frameworks gets "Thing"
+		fileName, stem, ext := rustPathFileNameAndExt(fw)
+		switch ext {
+		case "":
+			frameworks = append(frameworks, fileName)
+		case "framework":
+			frameworks = append(frameworks, stem)
+		default:
 			joined := cmutil.PrefixPath(tauriDir, fw)
 			vendorFrameworks = append(vendorFrameworks, cmutil.RelativizePath(joined, cfg.ProjectDir()))
 		}
@@ -953,40 +960,32 @@ func SynchronizeExportOptions(
 	}
 }
 
-// InjectResources copies configured bundle resources into <projectDir>/assets,
-// mirroring inject_resources in src/mobile/ios/mod.rs.
-func InjectResources(cfg *cmapplecfg.Config, tauriCfg TauriConfig, tauriDir string) error {
-	assetDir := filepath.Join(cfg.ProjectDir(), "assets")
-	if err := os.MkdirAll(assetDir, 0o755); err != nil {
-		return fmt.Errorf("failed to create asset directory %s: %w", assetDir, err)
+// rustPathFileNameAndExt mirrors Rust std::path::Path::file_name(), file_stem(),
+// and extension() for POSIX framework paths.
+func rustPathFileNameAndExt(p string) (fileName, stem, ext string) {
+	trimmed := strings.TrimRight(p, "/")
+	if trimmed == "" || trimmed == "." || trimmed == ".." {
+		return p, p, ""
 	}
-	if tauriCfg.Bundle.Resources == nil {
-		return nil
+	if i := strings.LastIndexByte(trimmed, '/'); i >= 0 {
+		fileName = trimmed[i+1:]
+	} else {
+		fileName = trimmed
 	}
-	for _, p := range tauriCfg.Bundle.Resources.List {
-		src := cmutil.PrefixPath(tauriDir, p)
-		dst := filepath.Join(assetDir, filepath.Base(p))
-		if err := helpers.CopyFile(src, dst); err != nil {
-			return err
-		}
+	if fileName == "." || fileName == ".." {
+		return fileName, fileName, ""
 	}
-	keys := make([]string, 0, len(tauriCfg.Bundle.Resources.Map))
-	for k := range tauriCfg.Bundle.Resources.Map {
-		keys = append(keys, k)
+	dot := strings.LastIndexByte(fileName, '.')
+	if dot <= 0 || dot == len(fileName)-1 {
+		// No extension (".hidden" has leading dot only) or empty extension ("foo.").
+		return fileName, fileName, ""
 	}
-	sort.Strings(keys)
-	for _, srcRel := range keys {
-		dstRel := tauriCfg.Bundle.Resources.Map[srcRel]
-		src := cmutil.PrefixPath(tauriDir, srcRel)
-		dst := filepath.Join(assetDir, filepath.FromSlash(dstRel))
-		if err := helpers.CopyFile(src, dst); err != nil {
-			return err
-		}
-	}
-	return nil
+	return fileName, fileName[:dot], fileName[dot+1:]
 }
 
 // EnsureIOSRuntimeInstalled mirrors ensure_ios_runtime_installed using runner.
+// Decodes `xcrun simctl list runtimes --json` as typed JSON, defaulting to an
+// empty runtime list on malformed JSON (matching src/mobile/ios/mod.rs:416-448).
 func EnsureIOSRuntimeInstalled(runner cmutil.Runner, confirm mobile.ConfirmFunc) error {
 	out, err := cmutil.RunCommand(runner, cmutil.Command{
 		Program: "xcrun",
@@ -995,8 +994,16 @@ func EnsureIOSRuntimeInstalled(runner cmutil.Runner, confirm mobile.ConfirmFunc)
 	if err != nil {
 		return fmt.Errorf("failed to run xcrun simctl list runtimes --json: %w", err)
 	}
-	if strings.Contains(string(out.Stdout), `"name":"iOS`) || strings.Contains(string(out.Stdout), `"name": "iOS`) {
-		return nil
+	var parsed struct {
+		Runtimes []struct {
+			Name string `json:"name"`
+		} `json:"runtimes"`
+	}
+	_ = json.Unmarshal(out.Stdout, &parsed)
+	for _, rt := range parsed.Runtimes {
+		if strings.HasPrefix(rt.Name, "iOS") {
+			return nil
+		}
 	}
 	slog.Warn("iOS platform not installed")
 	if confirm != nil && confirm("Would you like to install the latest iOS runtime?", false) {

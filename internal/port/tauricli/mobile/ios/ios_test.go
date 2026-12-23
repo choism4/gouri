@@ -358,33 +358,25 @@ func TestPbxprojAndSynchronizeExportOptions(t *testing.T) {
 	}
 }
 
-func TestInjectResourcesAndEnsureRuntime(t *testing.T) {
-	root := t.TempDir()
-	srcFile := filepath.Join(root, "data.txt")
-	if err := os.WriteFile(srcFile, []byte("hello"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	a, _ := app.FromRaw(root, app.Raw{Name: "demo", StylizedName: strPtr("Demo"), Identifier: "com.example.demo"})
-	cfg, _ := cmapplecfg.FromRaw(a, &cmapplecfg.Raw{DevelopmentTeam: strPtr("TESTTEAM01")})
-	tcfg := TauriConfig{Bundle: BundleConfig{Resources: &BundleResources{
-		List: []string{"data.txt"},
-		Map:  map[string]string{"data.txt": "sub/mapped.txt"},
-	}}}
-	if err := InjectResources(cfg, tcfg, root); err != nil {
-		t.Fatal(err)
-	}
-	for _, rel := range []string{"assets/data.txt", "assets/sub/mapped.txt"} {
-		data, err := os.ReadFile(filepath.Join(cfg.ProjectDir(), filepath.FromSlash(rel)))
-		if err != nil || string(data) != "hello" {
-			t.Fatalf("resource %s = (%q, %v)", rel, data, err)
-		}
-	}
-
+func TestEnsureRuntimeAndFrameworkPaths(t *testing.T) {
+	// Typed JSON runtime detection (matches mod.rs:416-448).
 	rOK := &fakeRunner{fn: func(cmutil.Command) (cmutil.CommandOutput, error) {
-		return cmutil.CommandOutput{Stdout: []byte(`{"runtimes":[{"name":"iOS 17.2"}]}`)}, nil
+		return cmutil.CommandOutput{Stdout: []byte(`{"runtimes":[{"name" : "iOS 18"}]}`)}, nil
 	}}
 	if err := EnsureIOSRuntimeInstalled(rOK, nil); err != nil {
-		t.Fatal(err)
+		t.Fatalf("spaced JSON runtime name should pass: %v", err)
+	}
+	rExtraOnly := &fakeRunner{fn: func(cmutil.Command) (cmutil.CommandOutput, error) {
+		return cmutil.CommandOutput{Stdout: []byte(`{"runtimes":[],"extra":{"name":"iOS 17"}}`)}, nil
+	}}
+	if err := EnsureIOSRuntimeInstalled(rExtraOnly, func(string, bool) bool { return false }); err == nil {
+		t.Fatal("extra.name iOS 17 must not count as installed runtime")
+	}
+	rBadJSON := &fakeRunner{fn: func(cmutil.Command) (cmutil.CommandOutput, error) {
+		return cmutil.CommandOutput{Stdout: []byte(`{malformed "name":"iOS 18"`)}, nil
+	}}
+	if err := EnsureIOSRuntimeInstalled(rBadJSON, func(string, bool) bool { return false }); err == nil {
+		t.Fatal("malformed simctl JSON must default to no installed runtimes")
 	}
 	rMiss := &fakeRunner{fn: func(cmutil.Command) (cmutil.CommandOutput, error) {
 		return cmutil.CommandOutput{Stdout: []byte(`{"runtimes":[{"name":"watchOS 10"}]}`)}, nil
@@ -398,6 +390,37 @@ func TestInjectResourcesAndEnsureRuntime(t *testing.T) {
 	last := rMiss.calls[len(rMiss.calls)-1]
 	if last.Program != "xcodebuild" || strings.Join(last.Args, " ") != "-downloadPlatform iOS" || !last.InheritStdio {
 		t.Fatalf("unexpected download call: %+v", last)
+	}
+
+	// Framework path edge cases (matches mod.rs:239-264 / std::path::Path semantics).
+	root := t.TempDir()
+	a, err := app.FromRaw(root, app.Raw{Name: "fw-app", StylizedName: strPtr("FW App"), Identifier: "com.example.fw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, meta, err := GetConfig(
+		a,
+		TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{
+			DevelopmentTeam: strPtr("TESTTEAM01"),
+			Frameworks:      []string{".hidden", "foo.", "Thing.framework/", "vendor/Other.xcframework"},
+		}}},
+		nil,
+		mobile.CliOptions{},
+		root,
+		GetConfigEnv{
+			EnvLookup: func(string) (string, bool) { return "", false },
+			EnvSetter: func(string, string) {},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantFW := []string{".hidden", "foo.", "Thing"}
+	if strings.Join(meta.IOS.Frameworks, ",") != strings.Join(wantFW, ",") {
+		t.Fatalf("IOS.Frameworks = %v, want %v", meta.IOS.Frameworks, wantFW)
+	}
+	if len(meta.IOS.VendorFrameworks) != 1 || !strings.HasSuffix(meta.IOS.VendorFrameworks[0], "Other.xcframework") {
+		t.Fatalf("IOS.VendorFrameworks = %v, want Other.xcframework", meta.IOS.VendorFrameworks)
 	}
 }
 
@@ -490,10 +513,36 @@ func TestGenerateRealCLIFixturesAndGoBuildPhase(t *testing.T) {
 					return nil
 				}
 				if mode == BuildPhaseGoCArchive && filepath.ToSlash(rel) == "project.yml" {
-					expectedGo := strings.Replace(string(want), "node tauri ios xcode-script", "gouri ios xcode-script", 1)
-					expectedGo = strings.Replace(expectedGo, "name: Build Rust Code", "name: Build Go Code", 1)
-					if string(got) != expectedGo {
-						t.Errorf("%s/project.yml (Go mode) unexpected diff:\nGOT:\n%s\nWANT:\n%s", tc.name, got, expectedGo)
+					gotStr := string(got)
+					// Go mode separates device and simulator archives/headers on arm64, omits x86_64 outputs on arm64-only hosts, and declares sandbox inputs.
+					for _, wantSub := range []string{
+						"gouri ios xcode-script",
+						"name: Build Go Code",
+						"Externals/iphonesimulator/arm64/$(CONFIGURATION)",
+						"Externals/iphoneos/arm64/$(CONFIGURATION)",
+						"HEADER_SEARCH_PATHS[arch=arm64][sdk=iphonesimulator*]",
+						"HEADER_SEARCH_PATHS[arch=arm64][sdk=iphoneos*]",
+						"inputFiles:",
+						"$(SRCROOT)/../../go.mod",
+						"inputFileLists:",
+						"go-sources.xcfilelist",
+						"$(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/libapp.a",
+						"$(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/libapp.h",
+					} {
+						if !strings.Contains(gotStr, wantSub) {
+							t.Errorf("%s/project.yml (Go mode) missing %q:\n%s", tc.name, wantSub, gotStr)
+						}
+					}
+					for _, badSub := range []string{
+						"Externals/x86_64",
+						"Externals/${PLATFORM_NAME}/x86_64",
+						"LIBRARY_SEARCH_PATHS[arch=x86_64]",
+						"HEADER_SEARCH_PATHS[arch=x86_64]",
+						"Externals/arm64/",
+					} {
+						if strings.Contains(gotStr, badSub) {
+							t.Errorf("%s/project.yml (Go mode on arm64 host) unexpectedly contains %q:\n%s", tc.name, badSub, gotStr)
+						}
 					}
 					return nil
 				}
@@ -584,6 +633,38 @@ func TestReinitPreservesEditsAndCustomTemplateAndPods(t *testing.T) {
 	}
 	if !sawPod {
 		t.Fatalf("expected pod install call: %+v", r.calls)
+	}
+
+	// Invalid UTF-8 custom template must error BEFORE truncating/overwriting project.yml.
+	badTpl := filepath.Join(root, "bad_utf8.yml")
+	if err := os.WriteFile(badTpl, []byte{0x61, 0x62, 0x63, 0xff}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(yml, []byte("KEEP"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.calls = nil
+	if err := Generate(GenerateOptions{
+		TauriConfig:        TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{Template: &badTpl}}},
+		Config:             cfg,
+		Metadata:           meta,
+		Runner:             r,
+		Wrapper:            cmutil.DefaultTextWrapper(),
+		GOOS:               "darwin",
+		GOARCH:             "arm64",
+		DeviceCtlAvailable: true,
+		NonInteractive:     true,
+		SkipTargetsInstall: true,
+	}); err == nil || !strings.Contains(err.Error(), "valid UTF-8") {
+		t.Fatalf("expected invalid UTF-8 error, got %v", err)
+	}
+	if b, _ := os.ReadFile(yml); string(b) != "KEEP" {
+		t.Fatalf("invalid UTF-8 template overwrote project.yml: %q", b)
+	}
+	for _, c := range r.calls {
+		if c.Program == "xcodegen" || c.Program == "pod" {
+			t.Fatalf("generator must not run on invalid UTF-8 template: %+v", r.calls)
+		}
 	}
 
 	// ReplaceRustBuildPhase error on missing marker.
