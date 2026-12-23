@@ -586,6 +586,10 @@ func writeManifest(path, content string) error {
 		return err
 	}
 	defer os.Remove(f.Name())
+	if err := f.Chmod(0o644); err != nil {
+		_ = f.Close()
+		return err
+	}
 	_, err = f.WriteString(content)
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
