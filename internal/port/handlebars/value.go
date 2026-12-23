@@ -432,7 +432,7 @@ func ValidateSerdeJSONIgnoreOverflow(data []byte) error {
 	if !utf8.Valid(data) {
 		return fmt.Errorf("invalid UTF-8 in JSON")
 	}
-	p := &serdeJSONParser{s: string(data), allowLargeFloat: true}
+	p := &serdeJSONParser{s: string(data), remainingDepth: 128, allowLargeFloat: true}
 	p.skipWS()
 	if _, err := p.parseValue(); err != nil {
 		return err
@@ -449,7 +449,7 @@ func ValidateSerdeJSONIgnoreOverflow(data []byte) error {
 // leading zeros, trailing decimal points, overflowing floats (e.g. 1E400), and
 // trailing/leading commas; normalizes numbers identically to serde_json::Value::Number.
 func parseSerdeJSON(s string) (Value, error) {
-	p := &serdeJSONParser{s: s}
+	p := &serdeJSONParser{s: s, remainingDepth: 128}
 	p.skipWS()
 	v, err := p.parseValue()
 	if err != nil {
@@ -465,6 +465,7 @@ func parseSerdeJSON(s string) (Value, error) {
 type serdeJSONParser struct {
 	s               string
 	pos             int
+	remainingDepth  int
 	allowLargeFloat bool
 }
 
@@ -601,6 +602,11 @@ func (p *serdeJSONParser) parseHex4() (rune, error) {
 }
 
 func (p *serdeJSONParser) parseArray() (ArrayValue, error) {
+	p.remainingDepth--
+	if p.remainingDepth == 0 {
+		return nil, fmt.Errorf("recursion limit exceeded")
+	}
+	defer func() { p.remainingDepth++ }()
 	p.pos++ // skip '['
 	p.skipWS()
 	arr := ArrayValue{}
@@ -631,6 +637,11 @@ func (p *serdeJSONParser) parseArray() (ArrayValue, error) {
 }
 
 func (p *serdeJSONParser) parseObject() (*ObjectValue, error) {
+	p.remainingDepth--
+	if p.remainingDepth == 0 {
+		return nil, fmt.Errorf("recursion limit exceeded")
+	}
+	defer func() { p.remainingDepth++ }()
 	p.pos++ // skip '{'
 	p.skipWS()
 	obj := NewObjectValue()
