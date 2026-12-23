@@ -5,6 +5,7 @@
 package tauri
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -22,6 +23,14 @@ type headless struct {
 	t    testing.TB
 	os   muda.TargetOS
 	made int // menus and items
+	// failAt is the number of the menu that cannot be made.
+	failAt int
+	// fail is what making a tray icon and setting an icon return.
+	fail error
+	// noRect is true for a tray icon that has no place.
+	noRect bool
+	// tempDirs are the folders of the tray icons; Rust does not print them.
+	tempDirs []string
 	// icons and trays count the others.
 	icons, trays int
 	// onMain says if the caller is on the main thread; every call has to be. Icons are made anywhere.
@@ -236,11 +245,21 @@ func (s *headless) newMenu(kind string, action *muda.MenuItemAction) *headlessMe
 	return m
 }
 
-func (s *headless) NewMenu() (muda.PlatformMenu, error) { return s.newMenu("menu", nil), nil }
+var errHeadless = errors.New("the system makes no menu")
+
+func (s *headless) NewMenu() (muda.PlatformMenu, error) {
+	if s.made+1 == s.failAt {
+		return nil, errHeadless
+	}
+	return s.newMenu("menu", nil), nil
+}
 func (s *headless) NewMenuItem(a muda.MenuItemAction) muda.PlatformMenuItem {
 	return s.newMenu("item", &a)
 }
 func (s *headless) NewSubmenu(a muda.MenuItemAction) (muda.PlatformMenuItem, error) {
+	if s.made+1 == s.failAt {
+		return nil, errHeadless
+	}
 	return s.newMenu("submenu", &a), nil
 }
 
@@ -294,7 +313,7 @@ func (m *headlessMenu) IsChecked() (bool, bool) { return false, false }
 func (m *headlessMenu) SetChecked(checked bool) { m.s.native(m.name, "set_checked %v", checked) }
 func (m *headlessMenu) SetIcon(icon *muda.IconType) error {
 	m.s.native(m.name, "set_icon %s", iconTypeText(icon))
-	return nil
+	return m.s.fail
 }
 
 func menuNumber(menu muda.ContextMenu) (name string) {
@@ -352,6 +371,12 @@ type headlessTray struct {
 }
 
 func (s headlessTrays) NewTrayIcon(id trayicon.TrayIconId, a trayicon.TrayIconAttributes) (trayicon.PlatformTrayIcon, error) {
+	if s.fail != nil {
+		return nil, s.fail
+	}
+	if a.TempDirPath != nil {
+		s.tempDirs = append(s.tempDirs, *a.TempDirPath)
+	}
 	t := &headlessTray{s: s.headless, name: fmt.Sprintf("tray %q", id)}
 	if a.Menu != nil {
 		t.menu = a.Menu.CloneContextMenu()
@@ -393,7 +418,9 @@ func (t *headlessTray) SetVisible(visible bool) error {
 	t.log("set_visible %v", visible)
 	return nil
 }
-func (t *headlessTray) SetTempDirPath(*string) {}
+func (t *headlessTray) SetTempDirPath(path *string) {
+	t.s.tempDirs = append(t.s.tempDirs, optionText(path))
+}
 func (t *headlessTray) SetIconAsTemplate(isTemplate bool) {
 	t.log("set_icon_as_template %v", isTemplate)
 }
@@ -409,7 +436,7 @@ func (t *headlessTray) SetShowMenuOnRightClick(enable bool) {
 }
 func (t *headlessTray) ShowMenu() { t.log("show_menu") }
 func (t *headlessTray) Rect() (trayicon.Rect, bool) {
-	return trayicon.Rect{Position: dpi.PhysicalPositionF64{X: 1.5, Y: -2.5}, Size: dpi.PhysicalSize{Width: 3, Height: 4}}, true
+	return trayicon.Rect{Position: dpi.PhysicalPositionF64{X: 1.5, Y: -2.5}, Size: dpi.PhysicalSize{Width: 3, Height: 4}}, !t.s.noRect
 }
 func (t *headlessTray) Close() {
 	t.s.hold(t.key, false)

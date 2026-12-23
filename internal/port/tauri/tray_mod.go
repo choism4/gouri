@@ -435,9 +435,6 @@ func (t *TrayIcon) OnMenuEvent(f func(*AppHandle, MenuEvent)) { t.inner.app.OnMe
 func (t *TrayIcon) OnTrayIconEvent(f func(*TrayIcon, TrayIconEvent)) {
 	m := &t.inner.app.manager().Tray
 	m.mu.Lock()
-	if m.handlers == nil {
-		m.handlers = map[string]func(*TrayIcon, TrayIconEvent){}
-	}
 	m.handlers[t.inner.id] = f
 	m.mu.Unlock()
 	setTrayListenerDrop(t.inner.app, t.inner.id, nil)

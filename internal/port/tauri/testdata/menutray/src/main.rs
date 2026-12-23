@@ -190,13 +190,22 @@ fn api(app: &App<R>, name: &str) {
             result("bad icon", SubmenuBuilder::with_id(app, "s3", "S").submenu_icon(Image::new_owned(vec![1], 1, 1)).build());
         }
         "item builders" => {
-            result("item", MenuItemBuilder::with_id("a", "A").build(app));
-            result("check", CheckMenuItemBuilder::with_id("c", "C").checked(false).enabled(false).accelerator("Alt+F4").build(app));
-            result("check default", CheckMenuItemBuilder::new("C").id("c2").build(app));
-            result("icon", IconMenuItemBuilder::with_id("i", "I").icon(image(3)).accelerator("nonsense").build(app));
-            result("icon then native", IconMenuItemBuilder::new("I").id("i2").icon(image(3)).native_icon(NativeIcon::Remove).build(app));
-            result("native then icon", IconMenuItemBuilder::with_id("i3", "I").native_icon(NativeIcon::Remove).icon(image(3)).enabled(false).build(app));
-            result("no icon", IconMenuItemBuilder::with_id("i4", "I").build(app));
+            let a = result("item", MenuItemBuilder::with_id("a", "A").build(app)).unwrap();
+            let c = CheckMenuItemBuilder::with_id("c", "C").checked(false).enabled(false).accelerator("Alt+F4").build(app);
+            let c = result("check", c).unwrap();
+            let c2 = result("check default", CheckMenuItemBuilder::new("C").id("c2").build(app)).unwrap();
+            let i = IconMenuItemBuilder::with_id("i", "I").icon(image(3)).accelerator("nonsense").build(app);
+            let i = result("icon", i).unwrap();
+            let i2 = IconMenuItemBuilder::new("I").id("i2").icon(image(3)).native_icon(NativeIcon::Remove).accelerator("F5").build(app);
+            let i2 = result("icon then native", i2).unwrap();
+            let i3 = IconMenuItemBuilder::with_id("i3", "I").native_icon(NativeIcon::Remove).icon(image(3)).enabled(false).build(app);
+            let i3 = result("native then icon", i3).unwrap();
+            let i4 = result("no icon", IconMenuItemBuilder::with_id("i4", "I").build(app)).unwrap();
+            let off = result("submenu off", SubmenuBuilder::with_id(app, "s", "S").enabled(false).build()).unwrap();
+            let on = result("submenu", SubmenuBuilder::with_id(app, "s2", "S").build()).unwrap();
+            let items: [&dyn IsMenuItem<R>; 9] = [&a, &c, &c2, &i, &i2, &i3, &i4, &off, &on];
+            result("menu", Menu::with_id_and_items(app, "m", &items));
+            println!("  end");
         }
         "menu methods" => {
             let a = MenuItem::with_id(app, "a", "A", true, None::<&str>).unwrap();

@@ -539,20 +539,31 @@ func (r *replay) api(name string) {
 		menu, err = NewSubmenuBuilderWithID(app, "s3", "S").SubmenuIcon(image.NewOwned([]byte{1}, 1, 1)).Build()
 		built(r, "bad icon", menu, err)
 	case "item builders":
-		item, err := NewMenuItemBuilderWithID("a", "A").Build(app)
-		built(r, "item", item, err)
-		check, err := NewCheckMenuItemBuilderWithID("c", "C").Checked(false).Enabled(false).Accelerator("Alt+F4").Build(app)
-		built(r, "check", check, err)
-		check, err = NewCheckMenuItemBuilder("C").ID("c2").Build(app)
-		built(r, "check default", check, err)
-		icon, err := NewIconMenuItemBuilderWithID("i", "I").Icon(seed(3)).Accelerator("nonsense").Build(app)
-		built(r, "icon", icon, err)
-		icon, err = NewIconMenuItemBuilder("I").ID("i2").Icon(seed(3)).NativeIcon(NativeIconRemove).Build(app)
-		built(r, "icon then native", icon, err)
-		icon, err = NewIconMenuItemBuilderWithID("i3", "I").NativeIcon(NativeIconRemove).Icon(seed(3)).Enabled(false).Build(app)
-		built(r, "native then icon", icon, err)
-		icon, err = NewIconMenuItemBuilderWithID("i4", "I").Build(app)
-		built(r, "no icon", icon, err)
+		a, err := NewMenuItemBuilderWithID("a", "A").Build(app)
+		r.result("item", err)
+		c, err := NewCheckMenuItemBuilderWithID("c", "C").Checked(false).Enabled(false).Accelerator("Alt+F4").Build(app)
+		r.result("check", err)
+		c2, err := NewCheckMenuItemBuilder("C").ID("c2").Build(app)
+		r.result("check default", err)
+		i, err := NewIconMenuItemBuilderWithID("i", "I").Icon(seed(3)).Accelerator("nonsense").Build(app)
+		r.result("icon", err)
+		i2, err := NewIconMenuItemBuilder("I").ID("i2").Icon(seed(3)).NativeIcon(NativeIconRemove).Accelerator("F5").Build(app)
+		r.result("icon then native", err)
+		i3, err := NewIconMenuItemBuilderWithID("i3", "I").NativeIcon(NativeIconRemove).Icon(seed(3)).Enabled(false).Build(app)
+		r.result("native then icon", err)
+		i4, err := NewIconMenuItemBuilderWithID("i4", "I").Build(app)
+		r.result("no icon", err)
+		off, err := NewSubmenuBuilderWithID(app, "s", "S").Enabled(false).Build()
+		r.result("submenu off", err)
+		on, err := NewSubmenuBuilderWithID(app, "s2", "S").Build()
+		r.result("submenu", err)
+		items := []IsMenuItem{a, c, c2, i, i2, i3, i4, off, on}
+		menu, err := NewMenuWithIDAndItems(app, "m", items...)
+		built(r, "menu", menu, err)
+		r.println("  end")
+		for _, item := range slices.Backward(items) {
+			item.Close()
+		}
 	case "menu methods":
 		r.menuMethods()
 	case "clones":
@@ -741,7 +752,7 @@ func TestMenuTrayRecording(t *testing.T) {
 		t.Fatal(err)
 	}
 	scenarios := strings.Split("\n"+string(recording), "\nscenario ")[1:]
-	if len(scenarios) != 28 {
+	if len(scenarios) != 29 {
 		t.Fatal(len(scenarios), " scenarios")
 	}
 	for _, where := range []string{"main thread", "other thread"} {

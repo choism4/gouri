@@ -36,6 +36,13 @@ menu|new {"kind":"Check","handler":"__CHANNEL__:0"}
 menu|new {"kind":"Icon","handler":"__CHANNEL__:0"}
   #11 item emit "10"
   ok ["$11","10"]
+menu|append {"rid":"$1","kind":"Menu","items":[["$2","MenuItem"],["$3","Submenu"],["$4","Check"],["$5","Icon"],["$6","Predefined"]]}
+  #1 attach #2 at the end: "" enabled=true checked=false accelerator=none icon=none
+  #1 attach #3 at the end: "" enabled=true checked=false accelerator=none icon=none
+  #1 attach #4 at the end: "" enabled=true checked=false accelerator=none icon=none
+  #1 attach #5 at the end: "" enabled=true checked=false accelerator=none icon=User
+  #1 attach #6 at the end: "&Copy" enabled=true checked=false accelerator=64+KeyC icon=none Copy
+  ok null
 scenario new with every option
 menu|new {"kind":"Menu","options":{"id":"m","text":"ignored","enabled":false,"items":[]},"handler":"__CHANNEL__:0"}
   #12 menu
@@ -72,6 +79,17 @@ menu|new {"kind":"MenuItem","options":{"id":"empty","text":"","accelerator":""},
 menu|new {"kind":"MenuItem","options":{"id":"a","text":"the same id again"},"handler":"__CHANNEL__:0"}
   #22 item emit "a"
   ok ["$11","a"]
+menu|append {"rid":"$1","kind":"Menu","items":[["$2","MenuItem"],["$3","Submenu"],["$4","Submenu"],["$5","Check"],["$6","Icon"],["$7","Icon"],["$8","Predefined"],["$9","MenuItem"],["$10","MenuItem"]]}
+  #12 attach #13 at the end: "&A" enabled=false checked=false accelerator=576+KeyA icon=none
+  #12 attach #14 at the end: "S" enabled=false checked=false accelerator=none icon=Folder
+  #12 attach #15 at the end: "S" enabled=true checked=false accelerator=none icon=1x1:[7, 0, 0, 255]
+  #12 attach #16 at the end: "C" enabled=true checked=true accelerator=1+F4 icon=none
+  #12 attach #17 at the end: "I" enabled=true checked=false accelerator=0+F1 icon=1x1:[1, 0, 0, 255]
+  #12 attach #18 at the end: "N" enabled=false checked=false accelerator=none icon=Add
+  #12 attach #19 at the end: "Leave" enabled=true checked=false accelerator=64+KeyQ icon=none Quit
+  #12 attach #20 at the end: "bad accelerator" enabled=true checked=false accelerator=none icon=none
+  #12 attach #21 at the end: "" enabled=true checked=false accelerator=none icon=none
+  ok null
 scenario every predefined item
 menu|new {"kind":"Predefined","options":{"item":"Separator"},"handler":"__CHANNEL__:0"}
   #23 item predefined
@@ -868,7 +886,7 @@ menu|set_icon {"rid":"$2","kind":"Icon","icon":"$2"}
   error "The resource id $2 is invalid."
 menu|set_icon {"rid":"$2","kind":"Icon","icon":12345}
   error "The resource id 12345 is invalid."
-menu|set_icon {"rid":"$2","kind":"Icon","icon":"/no/such/file.png"}
+menu|set_icon {"rid":"$2","kind":"Icon","icon":"/no-such-file.png"}
   error "No such file or directory (os error 2)"
 tray|new {"options":{"id":"t","icon":"$1"},"handler":"__CHANNEL__:0"}
   tray "t" new menu=none icon=2x1:[1, 2, 3, 4, 5, 6, 7, 8] tooltip=None title=None template=false left=true right=true
@@ -1316,22 +1334,46 @@ menu|set_as_app_menu {}
   error "invalid args `rid` for command `set_as_app_menu`: command set_as_app_menu missing required key rid"
 menu|set_as_window_menu {"rid":"$1","window":1}
   error "invalid args `window` for command `set_as_window_menu`: invalid type: integer `1`, expected a string"
+scenario an item that cannot be made
+menu|new {"kind":"Menu","options":{"id":"m","items":[{"id":"a","text":"A"},{"id":"b","text":"B","icon":{"rgba":[1],"width":1,"height":1}},{"id":"c","text":"C"}]},"handler":"__CHANNEL__:0"}
+  #178 item emit "a"
+  #178 drop
+  error "invalid icon: RGBA buffer has 1 bytes but a 1x1 image needs 4"
+menu|new {"kind":"Submenu","options":{"id":"s","text":"S","items":[{"id":"a","text":"A"},{"id":"b","text":"B","icon":{"rgba":[1],"width":1,"height":1}}]},"handler":"__CHANNEL__:0"}
+  #179 item emit "a"
+  #179 drop
+  error "invalid icon: RGBA buffer has 1 bytes but a 1x1 image needs 4"
+menu|new {"kind":"Menu","options":{"id":"m","items":[{"id":"d","text":"D"},{"id":"s","text":"S","items":[{"id":"a","text":"A"},{"id":"b","text":"B","icon":{"rgba":[1],"width":1,"height":1}}]}]},"handler":"__CHANNEL__:0"}
+  #180 item emit "d"
+  #181 item emit "a"
+  #181 drop
+  #180 drop
+  error "invalid icon: RGBA buffer has 1 bytes but a 1x1 image needs 4"
+menu|new {"kind":"Menu","options":{"id":"m"},"handler":"__CHANNEL__:0"}
+  #182 menu
+  ok ["$1","m"]
+menu|append {"rid":"$1","kind":"Menu","items":[{"id":"a","text":"A"},{"id":"b","text":"B","icon":{"rgba":[1],"width":1,"height":1}},{"id":"c","text":"C"}]}
+  #183 item emit "a"
+  #182 attach #183 at the end: "A" enabled=true checked=false accelerator=none icon=none
+  error "invalid icon: RGBA buffer has 1 bytes but a 1x1 image needs 4"
+menu|items {"rid":"$1","kind":"Menu"}
+  ok [["$2","a","MenuItem"]]
 scenario a tray icon with defaults
 tray|new {"options":{},"handler":"__CHANNEL__:0"}
-  tray "11371-2" new menu=none icon=none tooltip=None title=None template=false left=true right=true
-  ok ["$1","11371-2"]
+  tray "89262-2" new menu=none icon=none tooltip=None title=None template=false left=true right=true
+  ok ["$1","89262-2"]
 scenario a tray icon and its setters
 menu|new {"kind":"Menu","options":{"id":"m"},"handler":"__CHANNEL__:0"}
-  #178 menu
+  #184 menu
   ok ["$1","m"]
 menu|new {"kind":"Submenu","options":{"id":"s","text":"S"},"handler":"__CHANNEL__:0"}
-  #179 submenu emit "s"
+  #185 submenu emit "s"
   ok ["$2","s"]
 tray|new {"options":{"id":"t","menu":["$1","Menu"],"icon":{"rgba":[1,0,0,255],"width":1,"height":1},"tooltip":"tip","title":"ti","tempDirPath":"dir","iconAsTemplate":true,"menuOnLeftClick":false},"handler":"__CHANNEL__:0"}
-  tray "t" new menu=#178 icon=1x1:[1, 0, 0, 255] tooltip=Some("tip") title=Some("ti") template=true left=false right=true
+  tray "t" new menu=#184 icon=1x1:[1, 0, 0, 255] tooltip=Some("tip") title=Some("ti") template=true left=false right=true
   ok ["$3","t"]
 tray|new {"options":{"id":"u","menu":["$2","Submenu"],"menuOnLeftClick":false,"showMenuOnLeftClick":true},"handler":"__CHANNEL__:0"}
-  tray "u" new menu=#179 icon=none tooltip=None title=None template=false left=true right=true
+  tray "u" new menu=#185 icon=none tooltip=None title=None template=false left=true right=true
   ok ["$4","u"]
 tray|get_by_id {"id":"t"}
   ok "$3"
@@ -1353,7 +1395,7 @@ tray|set_icon {"rid":"$3","icon":{"rgba":[1],"width":1,"height":1}}
 tray|set_icon {"rid":"$3","icon":"Add"}
   error "No such file or directory (os error 2)"
 tray|set_menu {"rid":"$3","menu":["$2","Submenu"]}
-  tray "t" set_menu #179
+  tray "t" set_menu #185
   ok null
 tray|set_menu {"rid":"$3","menu":null}
   tray "t" set_menu none
@@ -1362,7 +1404,7 @@ tray|set_menu {"rid":"$3"}
   tray "t" set_menu none
   ok null
 tray|set_menu {"rid":"$3","menu":["$1","Menu"]}
-  tray "t" set_menu #178
+  tray "t" set_menu #184
   ok null
 tray|set_menu {"rid":"$3","menu":["$1","Submenu"]}
   error "The resource id $1 is invalid."
@@ -1481,7 +1523,7 @@ tray|get_by_id {"id":"t"}
   ok null
 scenario arguments of the tray that do not fit
 menu|new {"kind":"MenuItem","options":{"id":"a","text":"A"},"handler":"__CHANNEL__:0"}
-  #180 item emit "a"
+  #186 item emit "a"
   ok ["$1","a"]
 tray|new {}
   error "invalid args `options` for command `new`: command new missing required key options"
@@ -1499,18 +1541,18 @@ tray|new {"options":{"menu":["$1","Menu"]},"handler":"__CHANNEL__:0"}
   error "The resource id $1 is invalid."
 tray|new {"options":{"menu":[1]},"handler":"__CHANNEL__:0"}
   error "invalid args `options` for command `new`: invalid length 1, expected a tuple of size 2"
-tray|new {"options":{"icon":"/no/such.png"},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"icon":"/no-such-file.png"},"handler":"__CHANNEL__:0"}
   error "No such file or directory (os error 2)"
 tray|new {"options":{"icon":{}},"handler":"__CHANNEL__:0"}
   error "invalid args `options` for command `new`: data did not match any variant of untagged enum JsImage"
 tray|new {"options":{"iconAsTemplate":1},"handler":"__CHANNEL__:0"}
   error "invalid args `options` for command `new`: invalid type: integer `1`, expected a boolean"
 tray|new {"options":{"icon":{"rgba":[1],"width":1,"height":1}},"handler":"__CHANNEL__:0"}
-  tray "11371-10" new menu=none icon=none tooltip=None title=None template=false left=true right=true
-  ok ["$2","11371-10"]
+  tray "89262-10" new menu=none icon=none tooltip=None title=None template=false left=true right=true
+  ok ["$2","89262-10"]
 tray|new {"options":{"unknown":1,"icon_as_template":true},"handler":"__CHANNEL__:0"}
-  tray "11371-11" new menu=none icon=none tooltip=None title=None template=false left=true right=true
-  ok ["$3","11371-11"]
+  tray "89262-11" new menu=none icon=none tooltip=None title=None template=false left=true right=true
+  ok ["$3","89262-11"]
 tray|get_by_id {}
   error "invalid args `id` for command `get_by_id`: command get_by_id missing required key id"
 tray|get_by_id {"id":null}
@@ -1524,8 +1566,8 @@ tray|remove_by_id {"id":"none"}
 tray|new {"options":{"tempDirPath":1},"handler":"__CHANNEL__:0"}
   error "invalid args `options` for command `new`: invalid type: integer `1`, expected path string"
 tray|new {"options":{"tempDirPath":"dir"},"handler":"__CHANNEL__:0"}
-  tray "11371-12" new menu=none icon=none tooltip=None title=None template=false left=true right=true
-  ok ["$4","11371-12"]
+  tray "89262-12" new menu=none icon=none tooltip=None title=None template=false left=true right=true
+  ok ["$4","89262-12"]
 tray|set_visible {"visible":true}
   error "invalid args `rid` for command `set_visible`: command set_visible missing required key rid"
 tray|set_visible {"rid":1,"visible":true}
@@ -1534,15 +1576,9 @@ tray|set_visible {"rid":"$1","visible":true}
   error "The resource id $1 is invalid."
 scenario menu builder (api)
 api menu builder
-  #181 item emit "x"
-  #182 item emit "t"
-  #183 item toggle "c"
-  #184 item predefined
-  #185 item predefined
-  #186 item predefined
-  #187 item predefined
-  #188 item predefined
-  #189 item predefined
+  #187 item emit "x"
+  #188 item emit "t"
+  #189 item toggle "c"
   #190 item predefined
   #191 item predefined
   #192 item predefined
@@ -1555,43 +1591,43 @@ api menu builder
   #199 item predefined
   #200 item predefined
   #201 item predefined
-  #202 item emit "i"
-  #203 item emit "n"
-  #204 menu
-  #204 attach #182 at the end: "T" enabled=true checked=false accelerator=none icon=none
-  #204 attach #183 at the end: "C" enabled=true checked=true accelerator=none icon=none
-  #204 attach #184 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
-  #204 attach #185 at the end: "&Copy" enabled=true checked=false accelerator=64+KeyC icon=none Copy
-  #204 attach #186 at the end: "Cu&t" enabled=true checked=false accelerator=64+KeyX icon=none Cut
-  #204 attach #187 at the end: "&Paste" enabled=true checked=false accelerator=64+KeyV icon=none Paste
-  #204 attach #188 at the end: "Select &All" enabled=true checked=false accelerator=64+KeyA icon=none SelectAll
-  #204 attach #189 at the end: "Undo" enabled=true checked=false accelerator=64+KeyZ icon=none Undo
-  #204 attach #190 at the end: "Redo" enabled=true checked=false accelerator=576+KeyZ icon=none Redo
-  #204 attach #191 at the end: "&Minimize" enabled=true checked=false accelerator=64+KeyM icon=none Minimize
-  #204 attach #192 at the end: "Zoom" enabled=true checked=false accelerator=none icon=none Maximize
-  #204 attach #193 at the end: "Toggle Full Screen" enabled=true checked=false accelerator=72+KeyF icon=none Fullscreen
-  #204 attach #194 at the end: "Hide recorder" enabled=true checked=false accelerator=64+KeyH icon=none Hide
-  #204 attach #195 at the end: "Hide Others" enabled=true checked=false accelerator=65+KeyH icon=none HideOthers
-  #204 attach #196 at the end: "Show All" enabled=true checked=false accelerator=none icon=none ShowAll
-  #204 attach #197 at the end: "C&lose Window" enabled=true checked=false accelerator=64+KeyW icon=none CloseWindow
-  #204 attach #198 at the end: "Quit recorder" enabled=true checked=false accelerator=64+KeyQ icon=none Quit
-  #204 attach #199 at the end: "About recorder" enabled=true checked=false accelerator=none icon=none About(None)
-  #204 attach #200 at the end: "Services" enabled=true checked=false accelerator=none icon=none Services
-  #204 attach #201 at the end: "Bring All to Front" enabled=true checked=false accelerator=none icon=none BringAllToFront
-  #204 attach #202 at the end: "I" enabled=true checked=false accelerator=none icon=1x1:[1, 0, 0, 255]
-  #204 attach #203 at the end: "N" enabled=true checked=false accelerator=none icon=Folder
-  #204 attach #181 at the end: "extra" enabled=false checked=false accelerator=576+KeyX icon=none
-  #204 attach #181 at the end: "extra" enabled=false checked=false accelerator=576+KeyX icon=none
+  #202 item predefined
+  #203 item predefined
+  #204 item predefined
+  #205 item predefined
+  #206 item predefined
+  #207 item predefined
+  #208 item emit "i"
+  #209 item emit "n"
+  #210 menu
+  #210 attach #188 at the end: "T" enabled=true checked=false accelerator=none icon=none
+  #210 attach #189 at the end: "C" enabled=true checked=true accelerator=none icon=none
+  #210 attach #190 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
+  #210 attach #191 at the end: "&Copy" enabled=true checked=false accelerator=64+KeyC icon=none Copy
+  #210 attach #192 at the end: "Cu&t" enabled=true checked=false accelerator=64+KeyX icon=none Cut
+  #210 attach #193 at the end: "&Paste" enabled=true checked=false accelerator=64+KeyV icon=none Paste
+  #210 attach #194 at the end: "Select &All" enabled=true checked=false accelerator=64+KeyA icon=none SelectAll
+  #210 attach #195 at the end: "Undo" enabled=true checked=false accelerator=64+KeyZ icon=none Undo
+  #210 attach #196 at the end: "Redo" enabled=true checked=false accelerator=576+KeyZ icon=none Redo
+  #210 attach #197 at the end: "&Minimize" enabled=true checked=false accelerator=64+KeyM icon=none Minimize
+  #210 attach #198 at the end: "Zoom" enabled=true checked=false accelerator=none icon=none Maximize
+  #210 attach #199 at the end: "Toggle Full Screen" enabled=true checked=false accelerator=72+KeyF icon=none Fullscreen
+  #210 attach #200 at the end: "Hide recorder" enabled=true checked=false accelerator=64+KeyH icon=none Hide
+  #210 attach #201 at the end: "Hide Others" enabled=true checked=false accelerator=65+KeyH icon=none HideOthers
+  #210 attach #202 at the end: "Show All" enabled=true checked=false accelerator=none icon=none ShowAll
+  #210 attach #203 at the end: "C&lose Window" enabled=true checked=false accelerator=64+KeyW icon=none CloseWindow
+  #210 attach #204 at the end: "Quit recorder" enabled=true checked=false accelerator=64+KeyQ icon=none Quit
+  #210 attach #205 at the end: "About recorder" enabled=true checked=false accelerator=none icon=none About(None)
+  #210 attach #206 at the end: "Services" enabled=true checked=false accelerator=none icon=none Services
+  #210 attach #207 at the end: "Bring All to Front" enabled=true checked=false accelerator=none icon=none BringAllToFront
+  #210 attach #208 at the end: "I" enabled=true checked=false accelerator=none icon=1x1:[1, 0, 0, 255]
+  #210 attach #209 at the end: "N" enabled=true checked=false accelerator=none icon=Folder
+  #210 attach #187 at the end: "extra" enabled=false checked=false accelerator=576+KeyX icon=none
+  #210 attach #187 at the end: "extra" enabled=false checked=false accelerator=576+KeyX icon=none
   build ok
   id "m"
   items MenuItem "t", Check "c", Predefined "107", Predefined "108", Predefined "109", Predefined "110", Predefined "111", Predefined "112", Predefined "113", Predefined "114", Predefined "115", Predefined "116", Predefined "117", Predefined "118", Predefined "119", Predefined "120", Predefined "121", Predefined "122", Predefined "123", Predefined "124", Icon "i", Icon "n", MenuItem "x", MenuItem "x"
-  #204 destroy with #182 #183 #184 #185 #186 #187 #188 #189 #190 #191 #192 #193 #194 #195 #196 #197 #198 #199 #200 #201 #202 #203 #181 #181
-  #182 drop
-  #183 drop
-  #184 drop
-  #185 drop
-  #186 drop
-  #187 drop
+  #210 destroy with #188 #189 #190 #191 #192 #193 #194 #195 #196 #197 #198 #199 #200 #201 #202 #203 #204 #205 #206 #207 #208 #209 #187 #187
   #188 drop
   #189 drop
   #190 drop
@@ -1608,15 +1644,15 @@ api menu builder
   #201 drop
   #202 drop
   #203 drop
-  #181 drop
+  #204 drop
+  #205 drop
+  #206 drop
+  #207 drop
+  #208 drop
+  #209 drop
+  #187 drop
 scenario submenu builder (api)
 api submenu builder
-  #205 item predefined
-  #206 item predefined
-  #207 item predefined
-  #208 item predefined
-  #209 item predefined
-  #210 item predefined
   #211 item predefined
   #212 item predefined
   #213 item predefined
@@ -1628,35 +1664,35 @@ api submenu builder
   #219 item predefined
   #220 item predefined
   #221 item predefined
-  #222 submenu emit "s"
-  #222 set_icon 1x1:[2, 0, 0, 255]
-  #222 attach #205 at the end: "copy" enabled=true checked=false accelerator=64+KeyC icon=none Copy
-  #222 attach #206 at the end: "cut" enabled=true checked=false accelerator=64+KeyX icon=none Cut
-  #222 attach #207 at the end: "paste" enabled=true checked=false accelerator=64+KeyV icon=none Paste
-  #222 attach #208 at the end: "select all" enabled=true checked=false accelerator=64+KeyA icon=none SelectAll
-  #222 attach #209 at the end: "undo" enabled=true checked=false accelerator=64+KeyZ icon=none Undo
-  #222 attach #210 at the end: "redo" enabled=true checked=false accelerator=576+KeyZ icon=none Redo
-  #222 attach #211 at the end: "minimize" enabled=true checked=false accelerator=64+KeyM icon=none Minimize
-  #222 attach #212 at the end: "maximize" enabled=true checked=false accelerator=none icon=none Maximize
-  #222 attach #213 at the end: "fullscreen" enabled=true checked=false accelerator=72+KeyF icon=none Fullscreen
-  #222 attach #214 at the end: "hide" enabled=true checked=false accelerator=64+KeyH icon=none Hide
-  #222 attach #215 at the end: "hide others" enabled=true checked=false accelerator=65+KeyH icon=none HideOthers
-  #222 attach #216 at the end: "show all" enabled=true checked=false accelerator=none icon=none ShowAll
-  #222 attach #217 at the end: "close window" enabled=true checked=false accelerator=64+KeyW icon=none CloseWindow
-  #222 attach #218 at the end: "quit" enabled=true checked=false accelerator=64+KeyQ icon=none Quit
-  #222 attach #219 at the end: "about" enabled=true checked=false accelerator=none icon=none About(n|1|s|c|(c)|l|w|wl|cr authors=a|b icon=1x1:[9, 0, 0, 255])
-  #222 attach #220 at the end: "services" enabled=true checked=false accelerator=none icon=none Services
-  #222 attach #221 at the end: "front" enabled=true checked=false accelerator=none icon=none BringAllToFront
+  #222 item predefined
+  #223 item predefined
+  #224 item predefined
+  #225 item predefined
+  #226 item predefined
+  #227 item predefined
+  #228 submenu emit "s"
+  #228 set_icon 1x1:[2, 0, 0, 255]
+  #228 attach #211 at the end: "copy" enabled=true checked=false accelerator=64+KeyC icon=none Copy
+  #228 attach #212 at the end: "cut" enabled=true checked=false accelerator=64+KeyX icon=none Cut
+  #228 attach #213 at the end: "paste" enabled=true checked=false accelerator=64+KeyV icon=none Paste
+  #228 attach #214 at the end: "select all" enabled=true checked=false accelerator=64+KeyA icon=none SelectAll
+  #228 attach #215 at the end: "undo" enabled=true checked=false accelerator=64+KeyZ icon=none Undo
+  #228 attach #216 at the end: "redo" enabled=true checked=false accelerator=576+KeyZ icon=none Redo
+  #228 attach #217 at the end: "minimize" enabled=true checked=false accelerator=64+KeyM icon=none Minimize
+  #228 attach #218 at the end: "maximize" enabled=true checked=false accelerator=none icon=none Maximize
+  #228 attach #219 at the end: "fullscreen" enabled=true checked=false accelerator=72+KeyF icon=none Fullscreen
+  #228 attach #220 at the end: "hide" enabled=true checked=false accelerator=64+KeyH icon=none Hide
+  #228 attach #221 at the end: "hide others" enabled=true checked=false accelerator=65+KeyH icon=none HideOthers
+  #228 attach #222 at the end: "show all" enabled=true checked=false accelerator=none icon=none ShowAll
+  #228 attach #223 at the end: "close window" enabled=true checked=false accelerator=64+KeyW icon=none CloseWindow
+  #228 attach #224 at the end: "quit" enabled=true checked=false accelerator=64+KeyQ icon=none Quit
+  #228 attach #225 at the end: "about" enabled=true checked=false accelerator=none icon=none About(n|1|s|c|(c)|l|w|wl|cr authors=a|b icon=1x1:[9, 0, 0, 255])
+  #228 attach #226 at the end: "services" enabled=true checked=false accelerator=none icon=none Services
+  #228 attach #227 at the end: "front" enabled=true checked=false accelerator=none icon=none BringAllToFront
   build ok
   items Predefined "125", Predefined "126", Predefined "127", Predefined "128", Predefined "129", Predefined "130", Predefined "131", Predefined "132", Predefined "133", Predefined "134", Predefined "135", Predefined "136", Predefined "137", Predefined "138", Predefined "139", Predefined "140", Predefined "141"
-  #222 destroy with #205 #206 #207 #208 #209 #210 #211 #212 #213 #214 #215 #216 #217 #218 #219 #220 #221
-  #222 drop
-  #205 drop
-  #206 drop
-  #207 drop
-  #208 drop
-  #209 drop
-  #210 drop
+  #228 destroy with #211 #212 #213 #214 #215 #216 #217 #218 #219 #220 #221 #222 #223 #224 #225 #226 #227
+  #228 drop
   #211 drop
   #212 drop
   #213 drop
@@ -1668,165 +1704,192 @@ api submenu builder
   #219 drop
   #220 drop
   #221 drop
-  #223 submenu emit "s2"
-  #223 set_icon Add
-  native ok
-  #223 destroy with
+  #222 drop
   #223 drop
+  #224 drop
+  #225 drop
+  #226 drop
+  #227 drop
+  #229 submenu emit "s2"
+  #229 set_icon Add
+  native ok
+  #229 destroy with
+  #229 drop
   bad icon error "invalid icon: RGBA buffer has 1 bytes but a 1x1 image needs 4"
 scenario item builders (api)
 api item builders
-  #224 item emit "a"
+  #230 item emit "a"
   item ok
-  #224 drop
-  #225 item toggle "c"
+  #231 item toggle "c"
   check ok
-  #225 drop
-  #226 item toggle "c2"
+  #232 item toggle "c2"
   check default ok
-  #226 drop
-  #227 item emit "i"
+  #233 item emit "i"
   icon ok
-  #227 drop
-  #228 item emit "i2"
+  #234 item emit "i2"
   icon then native ok
-  #228 drop
-  #229 item emit "i3"
+  #235 item emit "i3"
   native then icon ok
-  #229 drop
-  #230 item emit "i4"
+  #236 item emit "i4"
   no icon ok
-  #230 drop
-scenario menu methods (api)
-api menu methods
-  #231 item emit "a"
-  #232 item toggle "b"
-  #233 item emit "c"
-  #234 item predefined
-  #235 menu
-  #235 attach #231 at the end: "A" enabled=true checked=false accelerator=none icon=none
-  #235 attach #232 at the end: "B" enabled=true checked=true accelerator=8+KeyB icon=none
-  #235 attach #233 at the end: "C" enabled=true checked=false accelerator=none icon=Home
-  append ok
-  #235 attach #233 at 0: "C" enabled=true checked=false accelerator=none icon=Home
-  #235 attach #234 at 1: "" enabled=true checked=false accelerator=none icon=none Separator
-  prepend ok
-  #235 attach #231 at 1: "A" enabled=true checked=false accelerator=none icon=none
-  #235 attach #232 at 2: "B" enabled=true checked=true accelerator=8+KeyB icon=none
-  insert ok
-  items Icon "c", MenuItem "a", Check "b", Predefined "142", MenuItem "a", Check "b", Icon "c"
-  get Some("Check \"b\"")
-  get nothing None
-  #235 remove #233 at 0
-  remove_at Some("Icon \"c\"")
-  remove_at nothing None
-  #235 remove #231 at 3
-  #235 remove #231 at 0
-  remove ok
-  remove error "menu error: This menu item is not a child of this `Menu` or `Submenu`"
-  remove again error "menu error: This menu item is not a child of this `Menu` or `Submenu`"
-  #236 submenu emit "s"
-  #236 destroy with
-  #236 drop
-  into itself error "menu error: Adding this submenu would create a cycle; a submenu cannot contain itself"
-  text "A" "B" "C" ""
-  enabled true checked true
-  #233 set_icon 1x1:[4, 0, 0, 255]
-  icon ok
-  bad icon error "invalid icon: RGBA buffer has 3 bytes but a 1x1 image needs 4"
-  #233 set_icon none
-  no native icon ok
+  #237 submenu emit "s"
+  submenu off ok
+  #238 submenu emit "s2"
+  submenu ok
+  #239 menu
+  #239 attach #230 at the end: "A" enabled=true checked=false accelerator=none icon=none
+  #239 attach #231 at the end: "C" enabled=false checked=false accelerator=1+F4 icon=none
+  #239 attach #232 at the end: "C" enabled=true checked=true accelerator=none icon=none
+  #239 attach #233 at the end: "I" enabled=true checked=false accelerator=none icon=1x1:[3, 0, 0, 255]
+  #239 attach #234 at the end: "I" enabled=true checked=false accelerator=0+F5 icon=Remove
+  #239 attach #235 at the end: "I" enabled=false checked=false accelerator=none icon=1x1:[3, 0, 0, 255]
+  #239 attach #236 at the end: "I" enabled=true checked=false accelerator=none icon=none
+  #239 attach #237 at the end: "S" enabled=false checked=false accelerator=none icon=none
+  #239 attach #238 at the end: "S" enabled=true checked=false accelerator=none icon=none
+  menu ok
+  #239 destroy with #230 #231 #232 #233 #234 #235 #236 #237 #238
   end
-  #235 destroy with #232 #234 #232 #233
+  #238 destroy with
+  #238 drop
+  #237 destroy with
+  #237 drop
+  #236 drop
+  #235 drop
   #234 drop
   #233 drop
   #232 drop
   #231 drop
+  #230 drop
+scenario menu methods (api)
+api menu methods
+  #240 item emit "a"
+  #241 item toggle "b"
+  #242 item emit "c"
+  #243 item predefined
+  #244 menu
+  #244 attach #240 at the end: "A" enabled=true checked=false accelerator=none icon=none
+  #244 attach #241 at the end: "B" enabled=true checked=true accelerator=8+KeyB icon=none
+  #244 attach #242 at the end: "C" enabled=true checked=false accelerator=none icon=Home
+  append ok
+  #244 attach #242 at 0: "C" enabled=true checked=false accelerator=none icon=Home
+  #244 attach #243 at 1: "" enabled=true checked=false accelerator=none icon=none Separator
+  prepend ok
+  #244 attach #240 at 1: "A" enabled=true checked=false accelerator=none icon=none
+  #244 attach #241 at 2: "B" enabled=true checked=true accelerator=8+KeyB icon=none
+  insert ok
+  items Icon "c", MenuItem "a", Check "b", Predefined "142", MenuItem "a", Check "b", Icon "c"
+  get Some("Check \"b\"")
+  get nothing None
+  #244 remove #242 at 0
+  remove_at Some("Icon \"c\"")
+  remove_at nothing None
+  #244 remove #240 at 3
+  #244 remove #240 at 0
+  remove ok
+  remove error "menu error: This menu item is not a child of this `Menu` or `Submenu`"
+  remove again error "menu error: This menu item is not a child of this `Menu` or `Submenu`"
+  #245 submenu emit "s"
+  #245 destroy with
+  #245 drop
+  into itself error "menu error: Adding this submenu would create a cycle; a submenu cannot contain itself"
+  text "A" "B" "C" ""
+  enabled true checked true
+  #242 set_icon 1x1:[4, 0, 0, 255]
+  icon ok
+  bad icon error "invalid icon: RGBA buffer has 3 bytes but a 1x1 image needs 4"
+  #242 set_icon none
+  no native icon ok
+  end
+  #244 destroy with #241 #243 #241 #242
+  #243 drop
+  #242 drop
+  #241 drop
+  #240 drop
 scenario clones (api)
 api clones
-  #237 item emit "a"
-  #238 menu
-  #238 attach #237 at the end: "A" enabled=true checked=false accelerator=none icon=none
+  #246 item emit "a"
+  #247 menu
+  #247 attach #246 at the end: "A" enabled=true checked=false accelerator=none icon=none
   item dropped
   menu dropped
-  #238 destroy with #237
-  #237 drop
+  #247 destroy with #246
+  #246 drop
   clone dropped
 scenario application menu (api)
 api application menu
-  #239 menu
-  #240 menu
+  #248 menu
+  #249 menu
   before None
-  #239 init for the application
+  #248 init for the application
   set None
   now Some("first")
-  #239 remove for the application
-  #240 init for the application
-  #239 destroy with
+  #248 remove for the application
+  #249 init for the application
+  #248 destroy with
   set Some("first")
   hide ok
   show ok
-  #240 remove for the application
-  #240 destroy with
+  #249 remove for the application
+  #249 destroy with
   remove Some("second")
   remove None
 scenario default menu (api)
 api default menu
-  #241 item predefined
-  #242 item predefined
-  #243 item predefined
-  #244 item predefined
-  #245 submenu emit "__tauri_window_menu__"
-  #245 attach #241 at the end: "&Minimize" enabled=true checked=false accelerator=64+KeyM icon=none Minimize
-  #245 attach #242 at the end: "Zoom" enabled=true checked=false accelerator=none icon=none Maximize
-  #245 attach #243 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
-  #245 attach #244 at the end: "C&lose Window" enabled=true checked=false accelerator=64+KeyW icon=none CloseWindow
-  #246 submenu emit "__tauri_help_menu__"
-  #247 item predefined
-  #248 item predefined
-  #249 item predefined
   #250 item predefined
   #251 item predefined
   #252 item predefined
   #253 item predefined
-  #254 item predefined
-  #255 submenu emit "155"
-  #255 attach #247 at the end: "About recorder" enabled=true checked=false accelerator=none icon=none About(test|0.1.0|-|-|-|-|-|-|- authors=- icon=none)
-  #255 attach #248 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
-  #255 attach #249 at the end: "Services" enabled=true checked=false accelerator=none icon=none Services
-  #255 attach #250 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
-  #255 attach #251 at the end: "Hide recorder" enabled=true checked=false accelerator=64+KeyH icon=none Hide
-  #255 attach #252 at the end: "Hide Others" enabled=true checked=false accelerator=65+KeyH icon=none HideOthers
-  #255 attach #253 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
-  #255 attach #254 at the end: "Quit recorder" enabled=true checked=false accelerator=64+KeyQ icon=none Quit
+  #254 submenu emit "__tauri_window_menu__"
+  #254 attach #250 at the end: "&Minimize" enabled=true checked=false accelerator=64+KeyM icon=none Minimize
+  #254 attach #251 at the end: "Zoom" enabled=true checked=false accelerator=none icon=none Maximize
+  #254 attach #252 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
+  #254 attach #253 at the end: "C&lose Window" enabled=true checked=false accelerator=64+KeyW icon=none CloseWindow
+  #255 submenu emit "__tauri_help_menu__"
   #256 item predefined
-  #257 submenu emit "157"
-  #257 attach #256 at the end: "C&lose Window" enabled=true checked=false accelerator=64+KeyW icon=none CloseWindow
+  #257 item predefined
   #258 item predefined
   #259 item predefined
   #260 item predefined
   #261 item predefined
   #262 item predefined
   #263 item predefined
-  #264 item predefined
-  #265 submenu emit "165"
-  #265 attach #258 at the end: "Undo" enabled=true checked=false accelerator=64+KeyZ icon=none Undo
-  #265 attach #259 at the end: "Redo" enabled=true checked=false accelerator=576+KeyZ icon=none Redo
-  #265 attach #260 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
-  #265 attach #261 at the end: "Cu&t" enabled=true checked=false accelerator=64+KeyX icon=none Cut
-  #265 attach #262 at the end: "&Copy" enabled=true checked=false accelerator=64+KeyC icon=none Copy
-  #265 attach #263 at the end: "&Paste" enabled=true checked=false accelerator=64+KeyV icon=none Paste
-  #265 attach #264 at the end: "Select &All" enabled=true checked=false accelerator=64+KeyA icon=none SelectAll
-  #266 item predefined
-  #267 submenu emit "167"
-  #267 attach #266 at the end: "Toggle Full Screen" enabled=true checked=false accelerator=72+KeyF icon=none Fullscreen
-  #268 menu
-  #268 attach #255 at the end: "test" enabled=true checked=false accelerator=none icon=none
-  #268 attach #257 at the end: "File" enabled=true checked=false accelerator=none icon=none
-  #268 attach #265 at the end: "Edit" enabled=true checked=false accelerator=none icon=none
-  #268 attach #267 at the end: "View" enabled=true checked=false accelerator=none icon=none
-  #268 attach #245 at the end: "Window" enabled=true checked=false accelerator=none icon=none
-  #268 attach #246 at the end: "Help" enabled=true checked=false accelerator=none icon=none
+  #264 submenu emit "155"
+  #264 attach #256 at the end: "About recorder" enabled=true checked=false accelerator=none icon=none About(test|0.1.0|-|-|-|-|-|-|- authors=- icon=none)
+  #264 attach #257 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
+  #264 attach #258 at the end: "Services" enabled=true checked=false accelerator=none icon=none Services
+  #264 attach #259 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
+  #264 attach #260 at the end: "Hide recorder" enabled=true checked=false accelerator=64+KeyH icon=none Hide
+  #264 attach #261 at the end: "Hide Others" enabled=true checked=false accelerator=65+KeyH icon=none HideOthers
+  #264 attach #262 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
+  #264 attach #263 at the end: "Quit recorder" enabled=true checked=false accelerator=64+KeyQ icon=none Quit
+  #265 item predefined
+  #266 submenu emit "157"
+  #266 attach #265 at the end: "C&lose Window" enabled=true checked=false accelerator=64+KeyW icon=none CloseWindow
+  #267 item predefined
+  #268 item predefined
+  #269 item predefined
+  #270 item predefined
+  #271 item predefined
+  #272 item predefined
+  #273 item predefined
+  #274 submenu emit "165"
+  #274 attach #267 at the end: "Undo" enabled=true checked=false accelerator=64+KeyZ icon=none Undo
+  #274 attach #268 at the end: "Redo" enabled=true checked=false accelerator=576+KeyZ icon=none Redo
+  #274 attach #269 at the end: "" enabled=true checked=false accelerator=none icon=none Separator
+  #274 attach #270 at the end: "Cu&t" enabled=true checked=false accelerator=64+KeyX icon=none Cut
+  #274 attach #271 at the end: "&Copy" enabled=true checked=false accelerator=64+KeyC icon=none Copy
+  #274 attach #272 at the end: "&Paste" enabled=true checked=false accelerator=64+KeyV icon=none Paste
+  #274 attach #273 at the end: "Select &All" enabled=true checked=false accelerator=64+KeyA icon=none SelectAll
+  #275 item predefined
+  #276 submenu emit "167"
+  #276 attach #275 at the end: "Toggle Full Screen" enabled=true checked=false accelerator=72+KeyF icon=none Fullscreen
+  #277 menu
+  #277 attach #264 at the end: "test" enabled=true checked=false accelerator=none icon=none
+  #277 attach #266 at the end: "File" enabled=true checked=false accelerator=none icon=none
+  #277 attach #274 at the end: "Edit" enabled=true checked=false accelerator=none icon=none
+  #277 attach #276 at the end: "View" enabled=true checked=false accelerator=none icon=none
+  #277 attach #254 at the end: "Window" enabled=true checked=false accelerator=none icon=none
+  #277 attach #255 at the end: "Help" enabled=true checked=false accelerator=none icon=none
   Submenu "155" "test"
   items Predefined "147", Predefined "148", Predefined "149", Predefined "150", Predefined "151", Predefined "152", Predefined "153", Predefined "154"
   Submenu "157" "File"
@@ -1839,52 +1902,52 @@ api default menu
   items Predefined "143", Predefined "144", Predefined "145", Predefined "146"
   Submenu "__tauri_help_menu__" "Help"
   items 
-  #268 init for the application
-  #245 set as the windows menu
-  #246 set as the help menu
-  #268 remove for the application
-  #268 destroy with #255 #257 #265 #267 #245 #246
-  #255 destroy with #247 #248 #249 #250 #251 #252 #253 #254
-  #255 drop
-  #247 drop
-  #248 drop
-  #249 drop
-  #250 drop
-  #251 drop
-  #252 drop
-  #253 drop
-  #254 drop
-  #257 destroy with #256
-  #257 drop
+  #277 init for the application
+  #254 set as the windows menu
+  #255 set as the help menu
+  #277 remove for the application
+  #277 destroy with #264 #266 #274 #276 #254 #255
+  #264 destroy with #256 #257 #258 #259 #260 #261 #262 #263
+  #264 drop
   #256 drop
-  #265 destroy with #258 #259 #260 #261 #262 #263 #264
-  #265 drop
+  #257 drop
   #258 drop
   #259 drop
   #260 drop
   #261 drop
   #262 drop
   #263 drop
-  #264 drop
-  #267 destroy with #266
-  #267 drop
+  #266 destroy with #265
   #266 drop
-  #245 destroy with #241 #242 #243 #244
-  #245 drop
-  #241 drop
-  #242 drop
-  #243 drop
-  #244 drop
-  #246 destroy with
-  #246 drop
+  #265 drop
+  #274 destroy with #267 #268 #269 #270 #271 #272 #273
+  #274 drop
+  #267 drop
+  #268 drop
+  #269 drop
+  #270 drop
+  #271 drop
+  #272 drop
+  #273 drop
+  #276 destroy with #275
+  #276 drop
+  #275 drop
+  #254 destroy with #250 #251 #252 #253
+  #254 drop
+  #250 drop
+  #251 drop
+  #252 drop
+  #253 drop
+  #255 destroy with
+  #255 drop
 scenario tray (api)
 api tray
-  #269 menu
-  tray "t" new menu=#269 icon=1x1:[5, 0, 0, 255] tooltip=Some("tip") title=Some("title") template=true left=false right=true
+  #278 menu
+  tray "t" new menu=#278 icon=1x1:[5, 0, 0, 255] tooltip=Some("tip") title=Some("title") template=true left=false right=true
   id "t" found true false
   rect {"position":{"Physical":{"x":2,"y":-3}},"size":{"Physical":{"width":3,"height":4}}}
   tray "t" set_menu none
-  #269 destroy with
+  #278 destroy with
   menu ok
   tray "t" set_tooltip None
   tooltip ok

@@ -65,7 +65,7 @@ func (m *menuList[N]) popupInner(w *Window, position dpi.Position) error {
 
 func (m *menuList[N]) innerContextOwned() (muda.ContextMenu, error) {
 	var hold menuHandle[N]
-	if m == nil || !m.retain(&hold) {
+	if !m.retain(&hold) {
 		return nil, menuError(muda.ErrClosed)
 	}
 	defer hold.Close()
@@ -215,7 +215,7 @@ func (m *menuList[N]) Get(id string) (MenuItemKind, bool) {
 // Items returns a list of menu items that has been added to this menu.
 func (m *menuList[N]) Items() ([]MenuItemKind, error) {
 	var hold menuHandle[N]
-	if m == nil || !m.retain(&hold) {
+	if !m.retain(&hold) {
 		return nil, menuError(muda.ErrClosed)
 	}
 	defer hold.Close()

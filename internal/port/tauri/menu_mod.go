@@ -201,7 +201,7 @@ func (h *menuHandle[N]) retain(to *menuHandle[N]) bool {
 
 // Close gives up this owner. Later calls do nothing.
 func (h *menuHandle[N]) Close() {
-	if h == nil || h.inner == nil || h.closed.Swap(true) || h.inner.refs.Add(-1) != 0 {
+	if h.inner == nil || h.closed.Swap(true) || h.inner.refs.Add(-1) != 0 {
 		return
 	}
 	inner := h.inner
@@ -218,7 +218,7 @@ func (h *menuHandle[N]) Close() {
 
 // ID returns the identifier. It works on a closed handle too.
 func (h *menuHandle[N]) ID() string {
-	if h == nil || h.inner == nil {
+	if h.inner == nil {
 		return ""
 	}
 	return h.inner.id
@@ -226,7 +226,7 @@ func (h *menuHandle[N]) ID() string {
 
 // AppHandle returns the application this belongs to.
 func (h *menuHandle[N]) AppHandle() *AppHandle {
-	if h == nil || h.inner == nil {
+	if h.inner == nil {
 		return nil
 	}
 	return h.inner.app
@@ -235,7 +235,7 @@ func (h *menuHandle[N]) AppHandle() *AppHandle {
 // onMain runs f on the main thread with the native object, which stays alive meanwhile.
 func onMain[N nativeMenuObject, T any](h *menuHandle[N], f func(*menuInner[N]) T) (T, error) {
 	var hold menuHandle[N]
-	if h == nil || !h.retain(&hold) {
+	if !h.retain(&hold) {
 		var none T
 		return none, menuError(muda.ErrClosed)
 	}

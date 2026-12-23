@@ -57,7 +57,7 @@ func TestTraySettersOfEachSystem(t *testing.T) {
 		{muda.TargetOSLinux, []string{icon}},
 	} {
 		s := newMenuApp(t, x.os)
-		tray := need[*TrayIcon](t)(NewTrayIconBuilderWithID("t").Build(s.app))
+		tray := need[*TrayIcon](t)(NewTrayIconBuilderWithID("t").TempDirPath("first").Build(s.app))
 		s.menus.take()
 		if err := errors.Join(tray.SetTempDirPath(ref("dir")), tray.SetIconAsTemplate(true), tray.SetIconWithAsTemplate(ref(seed(1)), true),
 			tray.SetShowMenuOnLeftClick(false)); err != nil {
@@ -70,9 +70,56 @@ func TestTraySettersOfEachSystem(t *testing.T) {
 		if got := s.menus.take(); got != want {
 			t.Errorf("%v:\n%s\nwant\n%s", x.os, got, want)
 		}
+		dirs := []string{"first"}
+		if x.os == muda.TargetOSLinux {
+			dirs = append(dirs, `Some("dir")`)
+		}
+		if !slices.Equal(s.menus.tempDirs, dirs) {
+			t.Errorf("%v: %q, want %q", x.os, s.menus.tempDirs, dirs)
+		}
+		s.menus.noRect = true
+		if r, err := tray.Rect(); r != nil || err != nil {
+			t.Error("a place from nowhere", r, err)
+		}
 		tray.Close()
 		s.end()
 	}
+}
+
+func TestTrayHandles(t *testing.T) {
+	var none *TrayIcon
+	none.Close()
+	for _, tray := range []*TrayIcon{none, new(TrayIcon)} {
+		if tray.Clone() != nil || tray.ID() != "" {
+			t.Error("nothing has a clone or an id")
+		}
+	}
+	new(TrayIcon).Close()
+	wantKind(t, "the zero value", new(TrayIcon).SetVisible(true), ErrKindTray, trayicon.ErrClosed)
+	wantKind(t, "the zero value", new(TrayIcon).SetShowMenuOnLeftClick(true), ErrKindTray, trayicon.ErrClosed)
+
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	// An icon that is not valid changes nothing, and the builder has a copy of the pixels.
+	pixels := []byte{1, 0, 0, 255}
+	b := NewTrayIconBuilderWithID("t").Icon(image.New(pixels, 1, 1)).Icon(image.NewOwned([]byte{1, 2}, 1, 1))
+	pixels[0] = 9
+	dropped := 0
+	b.setListener(func(*TrayIcon, TrayIconEvent) {}, func() { dropped++ })
+	tray := need[*TrayIcon](t)(b.Build(s.app))
+	if out := s.menus.take(); !strings.Contains(out, "icon=1x1:[1, 0, 0, 255] ") {
+		t.Error(out)
+	}
+	if dropped != 0 {
+		t.Error("the listener is released too early")
+	}
+	for range 2 {
+		tray.OnTrayIconEvent(func(*TrayIcon, TrayIconEvent) {})
+	}
+	if dropped != 1 {
+		t.Errorf("the listener is released %d times", dropped)
+	}
+	tray.Close()
+	s.end()
 }
 
 func trayCalls(tray *TrayIcon) map[string]error {

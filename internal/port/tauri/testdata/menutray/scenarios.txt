@@ -16,6 +16,7 @@ menu|new {"kind":"Predefined","handler":"__CHANNEL__:0"}
 menu|new {"kind":"Submenu","handler":"__CHANNEL__:0"}
 menu|new {"kind":"Check","handler":"__CHANNEL__:0"}
 menu|new {"kind":"Icon","handler":"__CHANNEL__:0"}
+menu|append {"rid":"$1","kind":"Menu","items":[["$2","MenuItem"],["$3","Submenu"],["$4","Check"],["$5","Icon"],["$6","Predefined"]]}
 
 scenario new with every option
 menu|new {"kind":"Menu","options":{"id":"m","text":"ignored","enabled":false,"items":[]},"handler":"__CHANNEL__:0"}
@@ -29,6 +30,7 @@ menu|new {"kind":"Predefined","options":{"id":"ignored","item":"Quit","text":"Le
 menu|new {"kind":"MenuItem","options":{"id":"bad","text":"bad accelerator","accelerator":"Nope+X"},"handler":"__CHANNEL__:0"}
 menu|new {"kind":"MenuItem","options":{"id":"empty","text":"","accelerator":""},"handler":"__CHANNEL__:0"}
 menu|new {"kind":"MenuItem","options":{"id":"a","text":"the same id again"},"handler":"__CHANNEL__:0"}
+menu|append {"rid":"$1","kind":"Menu","items":[["$2","MenuItem"],["$3","Submenu"],["$4","Submenu"],["$5","Check"],["$6","Icon"],["$7","Icon"],["$8","Predefined"],["$9","MenuItem"],["$10","MenuItem"]]}
 
 scenario every predefined item
 menu|new {"kind":"Predefined","options":{"item":"Separator"},"handler":"__CHANNEL__:0"}
@@ -311,7 +313,7 @@ menu|set_icon {"rid":"$2","kind":"Icon","icon":[137,80,78,71,13,10,26,10,0,0,0,1
 menu|set_icon {"rid":"$2","kind":"Icon","icon":[1,2,3]}
 menu|set_icon {"rid":"$2","kind":"Icon","icon":"$2"}
 menu|set_icon {"rid":"$2","kind":"Icon","icon":12345}
-menu|set_icon {"rid":"$2","kind":"Icon","icon":"/no/such/file.png"}
+menu|set_icon {"rid":"$2","kind":"Icon","icon":"/no-such-file.png"}
 tray|new {"options":{"id":"t","icon":"$1"},"handler":"__CHANNEL__:0"}
 resources|close {"rid":"$1"}
 menu|set_icon {"rid":"$2","kind":"Icon","icon":"$1"}
@@ -482,6 +484,14 @@ menu|set_accelerator {"rid":"$2","kind":"MenuItem","accelerator":1}
 menu|set_as_app_menu {}
 menu|set_as_window_menu {"rid":"$1","window":1}
 
+scenario an item that cannot be made
+menu|new {"kind":"Menu","options":{"id":"m","items":[{"id":"a","text":"A"},{"id":"b","text":"B","icon":{"rgba":[1],"width":1,"height":1}},{"id":"c","text":"C"}]},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"s","text":"S","items":[{"id":"a","text":"A"},{"id":"b","text":"B","icon":{"rgba":[1],"width":1,"height":1}}]},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"id":"m","items":[{"id":"d","text":"D"},{"id":"s","text":"S","items":[{"id":"a","text":"A"},{"id":"b","text":"B","icon":{"rgba":[1],"width":1,"height":1}}]}]},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"id":"m"},"handler":"__CHANNEL__:0"}
+menu|append {"rid":"$1","kind":"Menu","items":[{"id":"a","text":"A"},{"id":"b","text":"B","icon":{"rgba":[1],"width":1,"height":1}},{"id":"c","text":"C"}]}
+menu|items {"rid":"$1","kind":"Menu"}
+
 scenario a tray icon with defaults
 tray|new {"options":{},"handler":"__CHANNEL__:0"}
 
@@ -561,7 +571,7 @@ tray|new {"options":{"id":1},"handler":"__CHANNEL__:0"}
 tray|new {"options":{"menu":["$1","MenuItem"]},"handler":"__CHANNEL__:0"}
 tray|new {"options":{"menu":["$1","Menu"]},"handler":"__CHANNEL__:0"}
 tray|new {"options":{"menu":[1]},"handler":"__CHANNEL__:0"}
-tray|new {"options":{"icon":"/no/such.png"},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"icon":"/no-such-file.png"},"handler":"__CHANNEL__:0"}
 tray|new {"options":{"icon":{}},"handler":"__CHANNEL__:0"}
 tray|new {"options":{"iconAsTemplate":1},"handler":"__CHANNEL__:0"}
 tray|new {"options":{"icon":{"rgba":[1],"width":1,"height":1}},"handler":"__CHANNEL__:0"}

@@ -7,6 +7,7 @@ package tauri
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"regexp"
@@ -189,6 +190,11 @@ func TestMenuBusyAndClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantKind(t, "append inside append", busy, ErrKindMenu, muda.ErrBusy)
+	s.menus.during.call, s.menus.during.f = "#1 remove", func() { _, _, busy = a.menu.RemoveAt(0) }
+	if err := errors.Join(a.menu.Append(a.sep), a.menu.Remove(a.sep)); err != nil {
+		t.Fatal(err)
+	}
+	wantKind(t, "remove inside remove", busy, ErrKindMenu, muda.ErrBusy)
 	items := need[[]MenuItemKind](t)(a.menu.Items())
 	var ids []string
 	for _, item := range items {
@@ -479,6 +485,11 @@ func TestWindowMenus(t *testing.T) {
 			t.Error(h)
 		}
 	}
+	s.menus.os = muda.TargetOSLinux
+	if _, err := menu.HPopupMenu(); !errors.Is(err, errors.ErrUnsupported) {
+		t.Error("an HMENU on Linux:", err)
+	}
+	s.menus.os = muda.TargetOSWindows
 	// There is no menu of the application. Upstream has the methods on macOS only, and its commands do nothing.
 	for _, set := range []func() error{sub.SetAsHelpMenuForNSApp, sub.SetAsWindowsMenuForNSApp} {
 		if err := set(); !errors.Is(err, errors.ErrUnsupported) {
@@ -559,6 +570,10 @@ func TestMenuChannels(t *testing.T) {
 			t.Errorf("%s: %q, want %q", what, got, want)
 		}
 	}
+	if answer, _ := s.invoke("menu|new", `{"kind":"Predefined","handler":"__CHANNEL__:10"}`); !answer.IsErr {
+		t.Error("made a predefined item of no kind")
+	}
+	check("not made", "10 end")
 	a := create(`{"kind":"MenuItem","options":{"id":"a","text":"A"},"handler":"__CHANNEL__:11"}`)
 	menu("a")
 	menu("a")
@@ -727,6 +742,127 @@ func TestMenuResourceNames(t *testing.T) {
 	}
 	if NativeIconUserGuest.String() != "UserGuest" || NativeIcon(200).String() != "NativeIcon(200)" || ref(NativeIcon(200)).inner() != nil {
 		t.Error("the names of the native icons")
+	}
+	s.end()
+}
+
+// The system can fail to make a menu, and what was made before is released.
+func TestMenuThatCannotBeMade(t *testing.T) {
+	for failAt := 1; failAt <= 28; failAt++ {
+		s := newMenuApp(t, muda.TargetOSMacOS)
+		s.menus.failAt = failAt
+		menu, err := DefaultMenu(s.app.AppHandle())
+		switch failAt { // the submenus and the menu; the others are items
+		case 5, 6, 15, 17, 25, 27, 28:
+			wantKind(t, fmt.Sprint("number ", failAt), err, ErrKindMenu, errHeadless)
+			if menu != nil {
+				t.Error("an error and a menu")
+			}
+		default:
+			if err != nil {
+				t.Error(failAt, err)
+			} else {
+				menu.Close()
+			}
+		}
+		s.end()
+	}
+}
+
+// Another owner is not affected by a second Close, and what never was a menu has no native object.
+func TestMenuHandles(t *testing.T) {
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	a := newAllItems(t, s.app)
+	b := allItems{a.menu.Clone(), a.sub.Clone(), a.item.Clone(), a.check.Clone(), a.icon.Clone(), a.sep.Clone()}
+	a.close()
+	a.close()
+	for name, err := range b.calls(s) {
+		if err != nil {
+			t.Error(name, err)
+		}
+	}
+	b.close()
+	zero := allItems{new(Menu), new(Submenu), new(MenuItem), new(CheckMenuItem), new(IconMenuItem), new(PredefinedMenuItem)}
+	for name, err := range zero.calls(s) {
+		wantKind(t, name, err, ErrKindMenu, muda.ErrClosed)
+	}
+	zero.close()
+	for _, item := range zero.each() {
+		if item.ID() != "" || item.Kind().ID() != "" {
+			t.Error("the zero value has an id")
+		}
+	}
+	if zero.menu.AppHandle() != nil {
+		t.Error("the zero value has an application")
+	}
+	var none allItems
+	if none.menu.Clone() != nil || none.sub.Clone() != nil || none.item.Clone() != nil || none.check.Clone() != nil || none.icon.Clone() != nil || none.sep.Clone() != nil {
+		t.Error("nothing has a clone")
+	}
+	s.end()
+}
+
+// oddHandle has a cursor that cannot be found, which does not mean that the loop has ended.
+type oddHandle struct{ *mainThread }
+
+func (h oddHandle) CursorPosition() (p dpi.PhysicalPositionF64, err error) {
+	return p, rt.FailedToGetCursorPositionError{}
+}
+
+func TestMainThreadWaits(t *testing.T) {
+	main := newMainThread(t)
+	h := &AppHandle{handle: oddHandle{main}}
+	main.hold(true)
+	time.AfterFunc(20*time.Millisecond, func() { main.hold(false) })
+	v, err := runMainThread(h, func() int { time.Sleep(20 * time.Millisecond); return 5 })
+	if v != 5 || err != nil {
+		t.Error(v, err)
+	}
+	// While f runs, the end of the loop does not stop it.
+	h.handle = main
+	v, err = runMainThread(h, func() int {
+		time.Sleep(20 * time.Millisecond)
+		go main.end()
+		time.Sleep(20 * time.Millisecond)
+		return 6
+	})
+	if v != 6 || err != nil {
+		t.Error(v, err)
+	}
+}
+
+func TestMenuFailures(t *testing.T) {
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	s.menus.fail = errHeadless
+	_, err := NewSubmenuWithIDAndIcon(s.app, "s", "S", true, ref(seed(1)))
+	wantKind(t, "a submenu without its icon", err, ErrKindMenu, errHeadless)
+	_, err = NewTrayIconBuilder().Icon(seed(1)).Build(s.app)
+	wantKind(t, "a tray icon", err, ErrKindTray, errHeadless)
+	s.menus.fail = nil
+
+	menu := need[*Menu](t)(NewMenu(s.app))
+	if v, err := addMenu(s.view, menu, errHeadless); v != nil || err != errHeadless || menu.Clone() != nil {
+		t.Error("a menu that comes with an error is not released:", v, err)
+	}
+
+	known, missing := &Error{Kind: ErrKindAnyhow}, MissingSliceError{"x"}
+	for _, wrap := range []func(error) error{menuError, trayError, menuRuntimeError} {
+		if wrap(nil) != nil || wrap(known) != error(known) {
+			t.Error("a known error is changed")
+		}
+	}
+	if menuError(missing) != error(missing) || trayError(missing) != error(missing) {
+		t.Error("an unfinished slice looks like an error of the system")
+	}
+
+	// A webview of another kind.
+	answer := make(chan ipc.InvokeResponse, 1)
+	commandHandler(menuCommands)(ipc.Invoke{
+		Message:  ipc.NewInvokeMessage(nil, "create_default", ipc.DefaultInvokeBody(), nil),
+		Resolver: ipc.NewInvokeResolver(nil, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) { answer <- r }, "", 0, 1),
+	})
+	if r := <-answer; !r.IsErr {
+		t.Error("a command without a webview")
 	}
 	s.end()
 }

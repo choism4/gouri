@@ -808,7 +808,7 @@ var menuCommands = map[string]command{
 				return nil, err
 			}
 			item, ok, err := m.RemoveAt(position.int())
-			if err != nil || !ok {
+			if !ok {
 				return nil, err
 			}
 			return addItem(w.ResourcesTable(), item), nil
