@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-7	ios	fn	keycode_to_scancode	5721985ff9c7	unreviewed				
-11	ios	fn	keycode_from_scancode	25f65039d789	unreviewed				
+7	ios	fn	keycode_to_scancode	5721985ff9c7	translated	read		internal/port/tao/platform_impl/ios/keycode.go#KeyCodeToScancode	Translated; exercised by internal/port/tao/ios_keycode_test.go (external package test so ios folder keeps only keycode.go); runtime does not call it yet.
+11	ios	fn	keycode_from_scancode	25f65039d789	translated	read		internal/port/tao/platform_impl/ios/keycode.go#KeyCodeFromScancode	Translated; exercised by internal/port/tao/ios_keycode_test.go (external package test so ios folder keeps only keycode.go); runtime does not call it yet.

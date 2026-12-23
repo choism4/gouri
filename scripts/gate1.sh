@@ -11,11 +11,23 @@ if [ -L "$DEFAULT_MODCACHE" ] && [ ! -e "$DEFAULT_MODCACHE" ]; then
 fi
 
 echo "==> [Gate 1.1] Checking for forbidden Cgo imports (\"C\")..."
-if grep -rnE --include='*.go' --exclude-dir='.git' --exclude-dir='node_modules' '^[[:space:]]*import[[:space:]]+"C"|^[[:space:]]*"C"[[:space:]]*$' .; then
-  echo "FAIL: Cgo import \"C\" detected. Gouri must remain Zero-Cgo." >&2
-  exit 1
+CGO_ENABLED=0 go run scripts/check-native.go
+# Also ask the loader about both the shipped build and cgo-only packages.
+targets=$(go tool dist list | grep -E '^(darwin|windows|linux)/')
+for target in $targets; do
+  for enabled in 0 1; do
+    native=$(GOOS=${target%/*} GOARCH=${target#*/} CGO_ENABLED=$enabled go list -deps -f \
+      '{{if and .Module .Module.Main (or .CgoFiles .CFiles .CXXFiles .MFiles .FFiles .SFiles .SwigFiles .SwigCXXFiles .SysoFiles)}}{{.ImportPath}}{{end}}' ./...)
+    if [[ -n $native ]]; then
+      echo "FAIL: native code in $native for $target CGO_ENABLED=$enabled" >&2
+      exit 1
+    fi
+  done
+done
+echo "PASS: No native files selected on desktop."
+if [[ ${1:-} == --cgo-only ]]; then
+  exit 0
 fi
-echo "PASS: Zero Cgo imports detected."
 
 echo "==> [Gate 1.2] Verifying locked pkg/core/interfaces.go checksum..."
 shasum -a 256 -c pkg/core/interfaces.sha256
