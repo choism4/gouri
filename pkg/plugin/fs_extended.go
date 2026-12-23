@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -50,7 +51,7 @@ func (p *FSPlugin) handleReadFile(ctx context.Context, payload json.RawMessage) 
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(resolved)
+	data, err := scopedfile.ReadFile(resolved)
 	if err != nil {
 		return nil, mapFSError("readFile", args.Path, err)
 	}
@@ -131,7 +132,7 @@ func (p *FSPlugin) handleWriteFile(ctx context.Context, payload json.RawMessage)
 		default:
 			flags |= os.O_TRUNC
 		}
-		f, err := os.OpenFile(resolved, flags, perm)
+		f, err := scopedfile.Open(resolved, flags, perm)
 		if err != nil {
 			return nil, mapFSError("writeFile", args.Path, err)
 		}
@@ -170,11 +171,11 @@ func (p *FSPlugin) handleRename(ctx context.Context, payload json.RawMessage) (a
 	if args.OldPath == "" || args.NewPath == "" {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs rename requires non-empty oldPath and newPath")
 	}
-	oldResolved, err := p.resolveAndValidatePath(ctx, args.OldPath, args.OldPathBaseDir)
+	oldResolved, err := p.resolveScopedPath(ctx, args.OldPath, args.OldPathBaseDir, false)
 	if err != nil {
 		return nil, err
 	}
-	newResolved, err := p.resolveAndValidatePath(ctx, args.NewPath, args.NewPathBaseDir)
+	newResolved, err := p.resolveScopedPath(ctx, args.NewPath, args.NewPathBaseDir, false)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +206,7 @@ func (p *FSPlugin) handleLstat(ctx context.Context, payload json.RawMessage) (an
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
+	resolved, err := p.resolveScopedPath(ctx, args.Path, args.BaseDir, false)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +271,7 @@ func (p *FSPlugin) handleOpen(ctx context.Context, payload json.RawMessage) (any
 		perm = os.FileMode(*args.Mode) & os.ModePerm
 	}
 
-	f, err := os.OpenFile(resolved, flags, perm)
+	f, err := scopedfile.Open(resolved, flags, perm)
 	if err != nil {
 		return nil, mapFSError("open", args.Path, err)
 	}

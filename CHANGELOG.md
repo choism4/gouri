@@ -5,6 +5,8 @@ All notable changes to Gouri are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Apps using filesystem, asset or opener scopes could apply the wrong rule to a file or create a file outside the intended folder. Gouri now checks the name stored on disk and resolves links before creating files. Review allow and deny patterns because ASCII letters now match either case, including on Linux. On Windows, use ordinary file names without trailing spaces, dots or stream names.
+- Removing or renaming a symbolic link could change its target instead. These commands now act on the link itself. Directory listings and `lstat` identify links directly. Apps that need the target's details should use `stat`.
 - **macOS: clicking a tray or app menu item after the menu changed could crash (`pkg/plugin/menu`).** Every `append`/`insert`/`remove`/`popup`/`NativeHandle` rebuilt a new `NSMenu` and released the old one together with its click target, while `NSStatusItem`, `NSApp.mainMenu` and open popups kept the old menu whose items' weak target now pointed at freed memory. Menus are now rebuilt in place on one stable `NSMenu`/target, and `Destroy` detaches items before releasing the target.
 - **macOS: menu item updates raced with menu rebuilds (`pkg/plugin/menu`).** `setText`/`setEnabled`/`setChecked` read the native item maps off the main thread while a rebuild replaced them, which crashed under concurrent use; the lookup now runs on the main thread.
 - **Menu: popping up a `Submenu` detached its items from the installed menu (`pkg/plugin/menu`).** Later `setText`/`setEnabled`/`setChecked` calls on those items silently stopped updating the native menu.

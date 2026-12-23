@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -663,19 +662,15 @@ func readFullLocalFile(realPath string) ([]byte, string, error) {
 	return data, DetectMIME(realPath, data), nil
 }
 
-func detectLocalFileMIME(realPath string) string {
+func detectLocalFileMIME(f *os.File) string {
+	realPath := f.Name()
 	if ext := strings.ToLower(filepath.Ext(realPath)); ext != "" {
 		if mt := DetectMIME(realPath, nil); mt != defaultMIMEType {
 			return mt
 		}
 	}
-	f, err := os.Open(realPath)
-	if err != nil {
-		return DetectMIME(realPath, nil)
-	}
-	defer f.Close()
 	var buf [512]byte
-	n, _ := io.ReadFull(f, buf[:])
+	n, _ := f.ReadAt(buf[:], 0)
 	return DetectMIME(realPath, buf[:n])
 }
 

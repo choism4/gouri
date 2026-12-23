@@ -266,3 +266,26 @@ func TestOpenerScopePairsPathWithAppAndNormalizesURLs(t *testing.T) {
 		t.Fatalf("backend saw urls=%v paths=%v", backend.urls, backend.paths)
 	}
 }
+
+func TestScopedFileConsumers(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "Report.TXT")
+	if err := os.WriteFile(file, []byte("data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	backend := &recordingOpener{}
+	op := plugin.NewOpenerPlugin(plugin.WithOpenerPluginBackend(backend))
+	pattern, _ := json.Marshal(filepath.ToSlash(filepath.Join(root, "*.txt")))
+	r := aclRouter(t, `{"identifier":"default","windows":["main"],"permissions":[
+ {"identifier":"opener:allow-open-path","allow":[{"path":`+string(pattern)+`}]},
+ {"identifier":"fs:allow-read-text-file","allow":[{"path":`+string(pattern)+`}]}
+ ]}`, plugin.NewFSPlugin(), op)
+	for _, cmd := range []string{"plugin:opener|open_path", "plugin:fs|read_text_file"} {
+		if resp, ok := invokeOK(t, r, cmd, map[string]string{"path": file}); !ok {
+			t.Errorf("%s: %+v", cmd, resp)
+		}
+	}
+	if len(backend.paths) != 1 || filepath.Base(backend.paths[0]) != "Report.TXT" {
+		t.Fatalf("opened %q", backend.paths)
+	}
+}

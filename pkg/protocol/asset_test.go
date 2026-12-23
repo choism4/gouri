@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/protocol"
 )
 
@@ -103,5 +104,19 @@ func TestLocalFileResponsesAreNotWorldReadable(t *testing.T) {
 	resp = router.Handle(context.Background(), http.MethodGet, u, map[string]string{"origin": "http://localhost:5173"}, nil)
 	if resp.Headers["Access-Control-Allow-Origin"] != "http://localhost:5173" {
 		t.Fatalf("dev origin ACAO = %q", resp.Headers["Access-Control-Allow-Origin"])
+	}
+}
+
+func TestAssetScopeFileName(t *testing.T) {
+	root := t.TempDir()
+	scope := plugin.NewFSScope(core.FsScopeConfig{Allow: []string{filepath.Join(root, "*.txt")}}, nil)
+	handler := protocol.NewAssetHandler(scope)
+	file := filepath.Join(root, "Report.TXT")
+	if err := os.WriteFile(file, []byte("abcdef"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	resp := handler.Handle(context.Background(), http.MethodGet, tauriConvertFileSrc(file), map[string]string{"Range": "bytes=1-3"}, nil)
+	if resp.StatusCode != http.StatusPartialContent || string(resp.Data) != "bcd" {
+		t.Fatalf("range = %d %q", resp.StatusCode, resp.Data)
 	}
 }

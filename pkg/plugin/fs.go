@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -270,7 +272,7 @@ func (p *FSPlugin) handleReadTextFile(ctx context.Context, payload json.RawMessa
 		return nil, err
 	}
 
-	data, err := os.ReadFile(resolved)
+	data, err := scopedfile.ReadFile(resolved)
 	if err != nil {
 		return nil, mapFSError("readTextFile", args.Path, err)
 	}
@@ -385,7 +387,7 @@ func (p *FSPlugin) handleRemove(ctx context.Context, payload json.RawMessage) (a
 		return nil, codedErr(ErrCodeInvalidArgs, "fs remove requires non-empty \"path\"")
 	}
 
-	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
+	resolved, err := p.resolveScopedPath(ctx, args.Path, args.BaseDir, false)
 	if err != nil {
 		return nil, err
 	}
@@ -433,12 +435,6 @@ func (p *FSPlugin) handleReadDir(ctx context.Context, payload json.RawMessage) (
 		isSymlink := entry.Type()&os.ModeSymlink != 0
 		isDir := entry.IsDir()
 		isFile := entry.Type().IsRegular()
-		if isSymlink {
-			if info, statErr := os.Stat(filepath.Join(resolved, entry.Name())); statErr == nil {
-				isDir = info.IsDir()
-				isFile = info.Mode().IsRegular()
-			}
-		}
 		out = append(out, FSDirEntry{
 			Name:        entry.Name(),
 			IsDirectory: isDir,
@@ -475,11 +471,16 @@ func (p *FSPlugin) handleCopyFile(ctx context.Context, payload json.RawMessage) 
 		return nil, err
 	}
 
-	info, err := os.Stat(src)
+	in, err := scopedfile.Open(src, os.O_RDONLY, 0)
 	if err != nil {
 		return nil, mapFSError("copyFile", args.FromPath, err)
 	}
-	data, err := os.ReadFile(src)
+	defer in.Close()
+	info, err := in.Stat()
+	if err != nil {
+		return nil, mapFSError("copyFile", args.FromPath, err)
+	}
+	data, err := io.ReadAll(in)
 	if err != nil {
 		return nil, mapFSError("copyFile", args.FromPath, err)
 	}
@@ -490,7 +491,15 @@ func (p *FSPlugin) handleCopyFile(ctx context.Context, payload json.RawMessage) 
 	if err := os.MkdirAll(filepath.Dir(dst), defaultDirMode); err != nil {
 		return nil, mapFSError("copyFile", args.ToPath, err)
 	}
-	if err := os.WriteFile(dst, data, perm); err != nil {
+	out, err := scopedfile.Open(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, perm)
+	if err != nil {
+		return nil, mapFSError("copyFile", args.ToPath, err)
+	}
+	_, err = out.Write(data)
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return nil, mapFSError("copyFile", args.ToPath, err)
 	}
 	return nil, nil
@@ -524,6 +533,14 @@ func decodePathArgs(payload json.RawMessage, op string) (fsPathArgs, error) {
 }
 
 func (p *FSPlugin) resolveAndValidatePath(ctx context.Context, rawPath string, baseDir *BaseDirectory) (string, error) {
+	return p.resolveScopedPath(ctx, rawPath, baseDir, true)
+}
+
+// Directory entry operations resolve the parent but keep the final link.
+func (p *FSPlugin) resolveScopedPath(ctx context.Context, rawPath string, baseDir *BaseDirectory, followFinal bool) (string, error) {
+	if !validFSPath(rawPath) {
+		return "", codedErr(ErrCodeInvalidArgs, "invalid path")
+	}
 	target := rawPath
 	if baseDir != nil && *baseDir != 0 {
 		resolver := p.baseDirResolver
@@ -542,7 +559,7 @@ func (p *FSPlugin) resolveAndValidatePath(ctx context.Context, rawPath string, b
 		return "", codedErrf(ErrCodeInvalidArgs, "invalid path %q: %v", rawPath, err)
 	}
 
-	resolvedTarget, err := resolvePathWithSymlinks(absTarget)
+	resolvedTarget, err := resolveFSPath(absTarget, followFinal)
 	if err != nil {
 		return "", codedErrf(ErrCodeInvalidArgs, "resolve path %q: %v", rawPath, err)
 	}
@@ -577,33 +594,6 @@ func (p *FSPlugin) resolveAndValidatePath(ctx context.Context, rawPath string, b
 	return resolvedTarget, nil
 }
 
-// resolvePathWithSymlinks resolves symlinks on the deepest existing ancestor of absPath
-// so paths whose target file does not yet exist still resolve parent symlinks (e.g. macOS /var -> /private/var).
-func resolvePathWithSymlinks(absPath string) (string, error) {
-	clean := filepath.Clean(absPath)
-	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
-		return resolved, nil
-	}
-
-	var tail []string
-	cur := clean
-	for {
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			break
-		}
-		tail = append(tail, filepath.Base(cur))
-		cur = parent
-		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
-			for i := len(tail) - 1; i >= 0; i-- {
-				resolved = filepath.Join(resolved, tail[i])
-			}
-			return filepath.Clean(resolved), nil
-		}
-	}
-	return clean, nil
-}
-
 func isPathWithinRoot(target, root string) bool {
 	rel, err := filepath.Rel(root, target)
 	if err != nil || rel == "" {
@@ -634,7 +624,7 @@ func writeTextFile(path, contents string, perm os.FileMode, opts writeTextFileAr
 			flags |= os.O_TRUNC
 		}
 
-		f, err := os.OpenFile(path, flags, perm)
+		f, err := scopedfile.Open(path, flags, perm)
 		if err != nil {
 			return err
 		}

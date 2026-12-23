@@ -141,7 +141,7 @@ func resolvePatternLiteralPrefix(pat string) string {
 	if prefix == "" {
 		return pat
 	}
-	real, err := filepath.EvalSymlinks(filepath.FromSlash(prefix))
+	real, err := resolvePathWithSymlinks(filepath.FromSlash(prefix))
 	if err != nil {
 		return pat
 	}
@@ -300,7 +300,7 @@ func matchGlobComponent(pat, s string, leadingDot bool) bool {
 				pi = end + 1
 				si++
 			default:
-				if si >= len(sr) || sr[si] != pr[pi] {
+				if si >= len(sr) || asciiLower(sr[si]) != asciiLower(pr[pi]) {
 					return false
 				}
 				pi++
@@ -312,6 +312,14 @@ func matchGlobComponent(pat, s string, leadingDot bool) bool {
 	return rec(0, 0)
 }
 
+// glob::MatchOptions::default folds ASCII letters only.
+func asciiLower(c rune) rune {
+	if c >= 'A' && c <= 'Z' {
+		return c + ('a' - 'A')
+	}
+	return c
+}
+
 func matchCharClass(class []rune, c rune) bool {
 	negate := false
 	if len(class) > 0 && class[0] == '!' {
@@ -321,13 +329,14 @@ func matchCharClass(class []rune, c rune) bool {
 	matched := false
 	for i := 0; i < len(class); i++ {
 		if i+2 < len(class) && class[i+1] == '-' {
-			if c >= class[i] && c <= class[i+2] {
+			lo, hi := asciiLower(class[i]), asciiLower(class[i+2])
+			if (c >= class[i] && c <= class[i+2]) || (lo >= 'a' && lo <= 'z' && hi >= 'a' && hi <= 'z' && asciiLower(c) >= lo && asciiLower(c) <= hi) {
 				matched = true
 			}
 			i += 2
 			continue
 		}
-		if class[i] == c {
+		if asciiLower(class[i]) == asciiLower(c) {
 			matched = true
 		}
 	}
@@ -370,25 +379,32 @@ func NewFSScope(cfg core.FsScopeConfig, resolver BaseDirResolver) *FSScope {
 // components, match an allow pattern after symlink resolution, and match no
 // deny pattern (checked on the lexical and the resolved path).
 func (s *FSScope) IsAllowed(path string) bool {
-	if s == nil || !filepath.IsAbs(path) || hasParentDirComponent(path) {
-		return false
+	_, ok := s.ResolveAllowedPath(path)
+	return ok
+}
+
+// ResolveAllowedPath returns the path checked against the scope for use by
+// consumers that would otherwise have to look up the original name again.
+func (s *FSScope) ResolveAllowedPath(path string) (string, bool) {
+	if s == nil || !validFSPath(path) || !filepath.IsAbs(path) || hasParentDirComponent(path) {
+		return "", false
 	}
 	lexical := filepath.Clean(path)
 	resolved, err := resolvePathWithSymlinks(lexical)
 	if err != nil {
-		return false
+		return "", false
 	}
 	for _, candidate := range []string{lexical, resolved} {
 		for _, pat := range s.deny {
 			if fsGlobMatch(pat, filepath.ToSlash(candidate), s.leadingDot) {
-				return false
+				return "", false
 			}
 		}
 	}
 	for _, pat := range s.allow {
 		if fsGlobMatch(pat, filepath.ToSlash(resolved), s.leadingDot) {
-			return true
+			return resolved, true
 		}
 	}
-	return false
+	return "", false
 }
