@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 29	macos,ios	impl	<WryWebViewDelegate as NSObjectProtocol>	7d89dc05dd6b	not-applicable	read			Impl header.
 31	macos,ios	impl	<WryWebViewDelegate as WKScriptMessageHandler>	9f237be0a6ff	not-applicable	read			Impl header.
-34	macos,ios	selector	<WryWebViewDelegate as WKScriptMessageHandler>::[userContentController:didReceiveScriptMessage:]	8f1f4472870e	divergent	read		pkg/runtime/darwin/window.go#ensureMsgHandlerClass,pkg/runtime/darwin/window.go#extractScriptMessageBody	Gouri also checks the caller's permission here, accepts JSON objects as well as strings, and runs commands on other goroutines.
-77	macos,ios	method	WryWebViewDelegate::new	b2799a79009f	covered	read		pkg/runtime/darwin/window.go#ensureMsgHandlerClass,pkg/runtime/darwin/window.go#App.createWindowOnMain@addScriptMessageHandler:name:	
+34	macos,ios	selector	<WryWebViewDelegate as WKScriptMessageHandler>::[userContentController:didReceiveScriptMessage:]	8f1f4472870e	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_delegate.go#messageDidReceive	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+77	macos,ios	method	WryWebViewDelegate::new	b2799a79009f	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_delegate.go#newWryWebViewDelegate	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. Upstream catches the exception for a second handler of the same name; here the controllers that have one are remembered.
