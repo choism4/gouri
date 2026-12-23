@@ -55,6 +55,8 @@ jobs:
           go build -o runtime-window.exe .
           cargo build --locked --manifest-path probe/Cargo.toml
           mkdir tauri gouri
+      - name: Tests of the comparison itself
+        run: go test -count=1 .
       - name: Read both Win32 icon slots and activate the taskbar
         env:
           GOURI_GUI_TESTS: "1"
