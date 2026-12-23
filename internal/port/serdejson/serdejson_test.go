@@ -23,7 +23,7 @@ func TestBufferedAndIgnored(t *testing.T) {
 	if _, err := Parse([]byte(deep)); err != nil {
 		t.Fatal(err)
 	}
-	for _, x := range []string{"2e999", `"\ud800"`, deep} {
+	for _, x := range []string{"2e999", `"\ud800"`, deep, strings.Repeat("[", 11000) + strings.Repeat("]", 11000)} {
 		data := []byte(`{"a":"ok","x":` + x + `}`)
 		if _, err := DecodeStruct(data, field); err != nil {
 			t.Fatal(err)

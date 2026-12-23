@@ -1,6 +1,8 @@
 // Copyright Gouri contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+// Go serializer for the subset of serde_json 1.0.154 used by the port.
+
 package serdejson
 
 import (
