@@ -254,9 +254,14 @@ func TestConcurrentCloneAndClose(t *testing.T) {
 		t.Run(typ.name, func(t *testing.T) {
 			b := newFakeBackend(t)
 			h := typ.make(b)
+			// All handles first: closing a plain copy closes h, which then cannot be cloned.
+			var clones, copies [8]handleFuncs
+			for i := range clones {
+				clones[i], copies[i] = h.clone(), h.copy()
+			}
 			var wg sync.WaitGroup
-			for range 8 {
-				clone, cp := h.clone(), h.copy()
+			for i := range clones {
+				clone, cp := clones[i], copies[i]
 				wg.Go(func() {
 					for range 50 {
 						inner := clone.clone()
