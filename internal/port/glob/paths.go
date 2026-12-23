@@ -252,6 +252,8 @@ func fillTodo(todo *[]todoEntry, patterns []*Pattern, idx int, pw pathWrapper, o
 		if !curdir {
 			nextPath = joinGlobPath(pw.path, s)
 		}
+		// Match glob 0.3.4: an empty interior component after a directory (e.g. res//*.txt)
+		// joins as "res/" and continues; after "**" it matches no file name (res/**//*.txt).
 		// Keep ancestor chain only for cycle detection under recursive **; literal
 		// traversal like a/b/../c is always allowed unless it hits a real cycle.
 		nextPW := pathWrapperFromPath(nextPath, pw.ancestors)
@@ -340,6 +342,9 @@ func joinGlobPath(base, elem string) string {
 	return base + sep + elem
 }
 
+// splitTerminatorSep mirrors Rust str::split_terminator(path::is_separator):
+// preserves interior empty segments (e.g. "res/**//*.txt" -> ["res", "**", "", "*.txt"])
+// and drops only a trailing empty segment after a terminal separator.
 func splitTerminatorSep(s string, isWindows bool) []string {
 	if s == "" {
 		return nil
@@ -348,13 +353,7 @@ func splitTerminatorSep(s string, isWindows bool) []string {
 	start := 0
 	for i := 0; i < len(s); i++ {
 		if isGlobSep(s[i], isWindows) {
-			if i > start {
-				out = append(out, s[start:i])
-			} else if i == start {
-				// Match Rust split_terminator: consecutive separators yield empty segment
-				// which we skip only if trailing. Wait: Rust Pattern::new("") on empty segment
-				// is valid and matches nothing unless it's trailing. Skip empty between //.
-			}
+			out = append(out, s[start:i])
 			start = i + 1
 		}
 	}

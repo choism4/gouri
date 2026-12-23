@@ -4,6 +4,10 @@
 //
 // Translated from tauri-utils 2.10.4, src/resources.rs.
 // Uses internal/port/glob (glob 0.3.4) for pattern matching during directory walks.
+// Departure: real symlink cycles during recursive "**" glob traversal are pruned
+// by internal/port/glob via an active-ancestor os.SameFile chain instead of
+// expanding until the OS symlink loop limit (ELOOP). Non-cyclic linked
+// directories are followed identically to upstream.
 
 package tauriutils
 
@@ -85,6 +89,7 @@ func resourceRelPathForOS(path string, isWindows bool) string {
 			dest = append(dest, seg)
 		}
 	}
+	// Safe: splitComponents already dropped "" / "." and every ".." was replaced with "_up_".
 	return filepath.Join(dest...)
 }
 
@@ -299,21 +304,23 @@ func (r *ResourcePaths) resourceFromPath(path string) (Resource, error) {
 		return Resource{}, err
 	}
 	var target string
+	isWin := runtime.GOOS == "windows"
 	if r.hasCurrentDest {
 		switch r.currentMode {
 		case 1: // Walk
 			if r.currentPattern != "" {
-				parentPrefix := ".." + string(filepath.Separator)
-				if rel, err := filepath.Rel(r.currentPattern, path); err == nil && rel != ".." && !strings.HasPrefix(rel, parentPrefix) {
-					target = filepath.Join(r.currentDest, rel)
+				// Strip literal prefix component-wise without calling filepath.Rel/Clean,
+				// so symlink + ".." components (e.g. via/../select) stay intact.
+				if rel, ok := stripPrefixComponents(path, r.currentPattern, isWin); ok {
+					target = appendRawComponent(r.currentDest, rel)
 				} else {
-					target = filepath.Join(r.currentDest, path)
+					target = appendRawComponent(r.currentDest, path)
 				}
 			} else {
-				target = filepath.Join(r.currentDest, path)
+				target = appendRawComponent(r.currentDest, path)
 			}
 		case 2: // Glob
-			target = filepath.Join(r.currentDest, filepath.Base(path))
+			target = appendRawComponent(r.currentDest, filepath.Base(path))
 		default:
 			if r.currentDest == "" {
 				target = filepath.Base(path)
@@ -325,6 +332,39 @@ func (r *ResourcePaths) resourceFromPath(path string) (Resource, error) {
 		target = ResourceRelPath(path)
 	}
 	return Resource{Path: path, Target: target}, nil
+}
+
+// appendRawComponent appends tail to base using the native separator without
+// calling filepath.Join or filepath.Clean, preserving ".." and symlink components.
+func appendRawComponent(base, tail string) string {
+	if base == "" {
+		return tail
+	}
+	if tail == "" {
+		return base
+	}
+	sep := string(filepath.Separator)
+	if strings.HasSuffix(base, sep) || (runtime.GOOS == "windows" && strings.HasSuffix(base, "/")) {
+		return base + tail
+	}
+	return base + sep + tail
+}
+
+// stripPrefixComponents mimics Rust Path::strip_prefix component-by-component
+// without cleaning ".." or resolving symlinks.
+func stripPrefixComponents(path, prefix string, isWin bool) (string, bool) {
+	pp, pr, pparts := splitComponents(path, isWin)
+	xp, xr, xparts := splitComponents(prefix, isWin)
+	if pp != xp || pr != xr || len(xparts) > len(pparts) {
+		return "", false
+	}
+	for i := range xparts {
+		if pparts[i] != xparts[i] {
+			return "", false
+		}
+	}
+	rem := pparts[len(xparts):]
+	return strings.Join(rem, string(filepath.Separator)), true
 }
 
 func fixedGlobPrefix(pattern string) string {
@@ -366,8 +406,10 @@ func fixedGlobPrefix(pattern string) string {
 
 // walkDirNoFollow mirrors walkdir::WalkDir::new(root) default follow_links(false):
 // the root itself may be a symlink to a directory (already verified via os.Stat),
-// child symlinks are NOT followed, and unreadable subdirectories yield an error
-// item while traversal continues to sibling entries.
+// child symlinks are NOT followed, paths are appended component-by-component
+// without cleaning (preserving e.g. "via/../select/keep"), and unreadable
+// subdirectories yield an error item after visible sibling files while traversal
+// continues.
 func walkDirNoFollow(root string) []walkQueueItem {
 	var out []walkQueueItem
 	var walk func(dir string)
@@ -380,18 +422,24 @@ func walkDirNoFollow(root string) []walkQueueItem {
 		sort.Slice(entries, func(i, j int) bool {
 			return entries[i].Name() < entries[j].Name()
 		})
+		var subdirs []string
 		for _, e := range entries {
-			p := filepath.Join(dir, e.Name())
+			p := appendRawComponent(dir, e.Name())
 			if e.Type()&os.ModeSymlink != 0 {
 				out = append(out, walkQueueItem{path: p})
 				continue
 			}
 			if e.IsDir() {
 				out = append(out, walkQueueItem{path: p})
-				walk(p)
+				subdirs = append(subdirs, p)
 			} else {
 				out = append(out, walkQueueItem{path: p})
 			}
+		}
+		// Descend after emitting sibling files so visible entries precede errors
+		// from unreadable subdirectories (matching upstream order).
+		for _, sd := range subdirs {
+			walk(sd)
 		}
 	}
 	walk(root)

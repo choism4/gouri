@@ -193,6 +193,72 @@ func TestPR183ReviewRegressions(t *testing.T) {
 	if _, err := ea.GetWithError(NewAssetKey("absent.html")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected os.ErrNotExist, got %v", err)
 	}
+
+	// Blocker 1 (round 2): descending through symlink + ".." must NOT clean the path.
+	outside := filepath.Join(tmp, "outside")
+	inside := filepath.Join(outside, "inside")
+	outSelect := filepath.Join(outside, "select")
+	localSelect := filepath.Join(tmp, "select")
+	for _, d := range []string{inside, outSelect, localSelect} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(outSelect, "keep"), []byte("OUTSIDE"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(localSelect, "keep"), []byte("LOCAL"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(inside, filepath.Join(tmp, "via")); err != nil {
+		t.Fatal(err)
+	}
+	viaMap, viaErrs := NewResourcePathsFromMap(map[string]string{"via/../select": "out"}, true).Collect()
+	wantViaPath := "via" + string(filepath.Separator) + ".." + string(filepath.Separator) + "select" + string(filepath.Separator) + "keep"
+	wantViaTarget := "out" + string(filepath.Separator) + "keep"
+	if len(viaErrs) != 0 || len(viaMap) != 1 || viaMap[0].Path != wantViaPath || viaMap[0].Target != wantViaTarget {
+		t.Fatalf("via/../select map mismatch: res=%+v errs=%v, want path=%q target=%q", viaMap, viaErrs, wantViaPath, wantViaTarget)
+	}
+	data, err := os.ReadFile(viaMap[0].Path)
+	if err != nil || string(data) != "OUTSIDE" {
+		t.Fatalf("via/../select read %q (err=%v), want OUTSIDE", string(data), err)
+	}
+	// List form keeps "_up_" for ".." components.
+	upList, upErrs := NewResourcePaths([]string{"res/sub/../a.txt"}, false).Collect()
+	if len(upErrs) != 0 || len(upList) != 1 || upList[0].Target != filepath.Join("res", "sub", "_up_", "a.txt") {
+		t.Fatalf("res/sub/../a.txt list mismatch: res=%+v errs=%v", upList, upErrs)
+	}
+
+	// Blocker 2 (round 2): interior empty component after ** matches 0 files (1 error).
+	emptyAfterRec, emptyAfterRecErrs := NewResourcePaths([]string{"res/**//*.txt"}, false).Collect()
+	if len(emptyAfterRec) != 0 || len(emptyAfterRecErrs) != 1 {
+		t.Fatalf("res/**//*.txt: got=%+v errs=%v, want 0 files and 1 error", emptyAfterRec, emptyAfterRecErrs)
+	}
+
+	// Unreadable subdirectory order: visible sibling file comes before the error.
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		hideRoot := filepath.Join(tmp, "hideroot")
+		hideSub := filepath.Join(hideRoot, "aaa_hide")
+		if err := os.MkdirAll(hideSub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(hideRoot, "zzz_ok.txt"), []byte("ok"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(hideSub, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(hideSub, 0o755)
+		rpHide := NewResourcePaths([]string{hideRoot}, true)
+		first, firstErr, ok1 := rpHide.Next()
+		_, secondErr, ok2 := rpHide.Next()
+		if !ok1 || firstErr != nil || filepath.Base(first.Path) != "zzz_ok.txt" {
+			t.Fatalf("expected visible file zzz_ok.txt first, got ok=%v res=%+v err=%v", ok1, first, firstErr)
+		}
+		if !ok2 || secondErr == nil {
+			t.Fatalf("expected unreadable subdir error second, got ok=%v err=%v", ok2, secondErr)
+		}
+	}
 }
 
 func TestCommittedPart1Sample(t *testing.T) {
