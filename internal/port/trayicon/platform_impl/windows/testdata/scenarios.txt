@@ -1,0 +1,507 @@
+# Run by upstream/src/main.rs on the published tray-icon crate and by scenario_test.go on the Go
+# translation. README.md has the words. After "scenario" there are no icons and menus, and the shell
+# gives every icon the place 100,200 to 124,240.
+
+scenario an icon with everything
+icon i rgba:16x16:1
+menu m open quit
+tray a id=a icon=i tooltip="Hello" title=Title menu=m
+window a
+rect a
+
+scenario an icon with nothing
+tray a id=a
+rect a
+showmenu a
+mouse a leftup
+mouse a rightup
+
+scenario the ids and numbers come from one counter
+tray a id=a
+tray b
+tray c id=c
+mouse b leftdown
+drop b
+tray d id=
+mouse d leftdown
+
+scenario two icons are independent
+tray a id=a tooltip="A"
+tray b id=b tooltip="B"
+mouse a move
+mouse b move
+settooltip a "A2"
+drop a
+mouse b leftdown
+taskbar b
+
+scenario every button
+cursor 105 210
+tray a id=a
+mouse a leftdown
+mouse a leftup
+mouse a leftdouble
+mouse a rightdown
+mouse a rightup
+mouse a rightdouble
+mouse a middledown
+mouse a middleup
+mouse a middledouble
+mouse a 0
+mouse a 523
+mouse a 123
+send a 6002 7 513
+send a 6002 1 4294967809
+
+scenario the place of the icon
+cursor 50 60
+tray a id=a
+shell rect 1900 1040 1924 1080
+rect a
+mouse a leftdown
+shell rect -200 -100 -176 -60
+rect a
+mouse a leftdown
+shell rect 30 40 10 20
+rect a
+mouse a leftdown
+shell refuse rect
+rect a
+mouse a leftdown
+mouse a move
+shell refuse
+mouse a move
+
+scenario enter, move and leave
+cursor 300 300
+tray a id=a
+cursor 110 210
+mouse a move
+wait 60
+mouse a move
+wait 60
+mouse a move
+cursor 111 210
+mouse a move
+mouse a move
+wait 60
+cursor 112 211
+mouse a move
+cursor 300 300
+wait 60
+mouse a move
+mouse a move
+
+scenario the cursor leaves without a move on the icon
+cursor 110 210
+tray a id=a
+mouse a move
+cursor 300 300
+wait 60
+mouse a move
+wait 60
+
+scenario the timer looks once for each move
+cursor 110 210
+tray a id=a
+mouse a move
+mouse a move
+wait 60
+cursor 300 300
+wait 60
+mouse a move
+wait 60
+
+scenario the edges of the icon
+cursor 110 210
+tray a id=a
+mouse a move
+cursor 100 200
+mouse a move
+wait 60
+cursor 123 239
+mouse a move
+wait 60
+cursor 124 239
+mouse a move
+wait 60
+cursor 110 210
+mouse a move
+cursor 110 240
+mouse a move
+wait 60
+cursor 110 210
+mouse a move
+cursor 99 210
+mouse a move
+wait 60
+cursor 110 210
+mouse a move
+cursor 110 199
+mouse a move
+wait 60
+
+scenario the shell does not know the place while the timer runs
+cursor 110 210
+tray a id=a
+mouse a move
+mouse a move
+shell refuse rect
+wait 60
+shell refuse
+cursor 300 300
+wait 60
+mouse a move
+wait 60
+
+scenario the timer comes from someone else
+cursor 110 210
+tray a id=a
+mouse a move
+mouse a move
+cursor 300 300
+send a 275 6007 0
+send a 275 6007 0
+wait 60
+send a 275 1 0
+send a 275 4294973303 0
+
+scenario tooltips
+tray a id=a tooltip=""
+settooltip a "one\ntwo"
+settooltip a "ümlaut 漢字 😀"
+settooltip a none
+settooltip a "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+settooltip a "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+settooltip a "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+settooltip a "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀"
+settooltip a "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀"
+taskbar a
+
+scenario a long tooltip from the start
+tray a id=a tooltip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+tray b id=b tooltip="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀"
+
+scenario the title does nothing
+tray a id=a title="Title"
+settitle a "Other"
+settitle a none
+
+scenario icons are kept while the shell may ask again
+icon i rgba:16x16:1
+icon j rgba:16x16:2
+tray a id=a icon=i
+look i
+drop i
+look i
+taskbar a
+seticon a j
+look i
+drop j
+look j
+taskbar a
+seticon a none
+look j
+taskbar a
+
+scenario one icon for two
+icon i rgba:16x16:1
+tray a id=a icon=i
+tray b id=b icon=i
+drop i
+drop a
+look i
+seticon b none
+look i
+
+scenario an icon that the shell refuses
+icon i rgba:16x16:1
+icon j rgba:16x16:2
+tray a id=a icon=i
+shell refuse modify
+seticon a j
+drop i
+drop j
+look i
+look j
+settooltip a "refused"
+setvisible a 0
+shell refuse
+taskbar a
+
+scenario kinds of icons
+icon i rgba:16x16:1
+look i
+icon i rgba:2x2:3
+look i
+icon i rgba:32x8:3
+look i
+icon i rgba:3x5:200
+look i
+icon i rgba:1x1:3
+look i
+icon i rgba:256x256:3
+look i
+icon i rgba:0x0:3
+icon i short:15
+icon i short:12
+icon i short:20
+icon i handle:16x16
+look i
+tray a id=a icon=i
+drop i
+look i
+drop a
+look i
+
+scenario icons from files and resources (needs Windows)
+icon i path:icon.ico
+look i
+icon i path:icon.ico:16x16
+look i
+icon i path:icon.ico:24x24
+look i
+icon i path:icon.ico:300x20
+look i
+icon i path:missing.ico
+icon i path:scenarios.txt
+icon i resource:12345
+icon i resource:12345:16x16
+icon i name:nothing
+icon i name:nothing:16x16
+
+scenario visible
+icon i rgba:16x16:1
+tray a id=a icon=i tooltip="tip"
+setvisible a 0
+setvisible a 0
+taskbar a
+setvisible a 1
+taskbar a
+send a 6005 2 0
+taskbar a
+send a 6005 4294967297 0
+taskbar a
+
+scenario an icon with a GUID
+icon i rgba:16x16:1
+tray a id=a icon=i tooltip="tip" guid=0123456789abcdeffedcba9876543210
+rect a
+settooltip a "other"
+seticon a none
+setvisible a 0
+taskbar a
+mouse a leftdown
+
+scenario the taskbar is started again
+icon i rgba:16x16:1
+menu m open
+tray a id=a icon=i tooltip="tip" menu=m left=0
+taskbar gone
+settooltip a "lost"
+seticon a none
+setvisible a 0
+rect a
+mouse a leftdown
+taskbar a
+taskbar new
+taskbar a
+rect a
+settooltip a "back"
+mouse a leftup
+
+scenario the taskbar is not there yet
+taskbar gone
+icon i rgba:16x16:1
+tray a id=a icon=i tooltip="tip"
+tray b id=b
+drop b
+taskbar new
+taskbar a
+
+scenario the shell refuses the icon at first
+shell refuse add
+tray a id=a tooltip="tip"
+shell refuse
+settooltip a "other"
+taskbar a
+
+scenario the menu opens on both clicks
+cursor 150 300
+menu m open quit
+tray a id=a menu=m
+mouse a leftdown
+keys look esc
+mouse a leftup
+wait 30
+keys look down enter
+mouse a rightup
+wait 30
+keys look down down enter
+mouse a leftup
+wait 30
+mouse a middleup
+mouse a leftdouble
+
+scenario only the right click
+cursor 150 300
+menu m open quit
+tray a id=a menu=m left=0
+mouse a leftup
+keys esc
+mouse a rightup
+wait 30
+left a 1
+keys esc
+mouse a leftup
+wait 30
+right a 0
+mouse a rightup
+left a 0
+mouse a leftup
+
+scenario the menu is shown by the program
+cursor 700 500
+menu m open quit
+tray a id=a menu=m left=0 right=0
+shell rect 200 400 224 440
+keys look down enter
+showmenu a
+wait 30
+shell refuse rect
+showmenu a
+
+scenario another menu
+cursor 150 300
+menu m open quit
+menu n other
+submenu s deep
+tray a id=a menu=m
+setmenu a n
+keys down enter
+mouse a leftup
+wait 30
+drop n
+keys down enter
+mouse a leftup
+wait 30
+setmenu a s
+keys down enter
+mouse a leftup
+wait 30
+drop s
+keys down enter
+showmenu a
+wait 30
+setmenu a none
+mouse a leftup
+showmenu a
+setmenu a m
+setmenu a m
+keys down enter
+mouse a rightup
+wait 30
+
+scenario one menu for two icons
+cursor 150 300
+menu m open
+tray a id=a menu=m
+tray b id=b menu=m
+drop a
+keys down enter
+mouse b leftup
+wait 30
+
+scenario closed inside an event
+cursor 110 210
+menu m open
+tray a id=a menu=m
+on click drop a
+mouse a leftdown
+tray a id=a
+on enter drop a
+mouse a move
+tray a id=a
+mouse a move
+on move drop a
+mouse a move
+wait 60
+tray a id=a
+mouse a move
+mouse a move
+on leave drop a
+cursor 300 300
+wait 60
+tray a id=a
+on doubleclick drop a
+mouse a rightdouble
+
+scenario changed inside an event
+cursor 150 300
+icon i rgba:16x16:1
+menu m open
+menu n other
+tray a id=a menu=m
+on click seticon a i
+mouse a leftdown
+on click settooltip a "inside"
+mouse a leftdown
+on click setvisible a 0
+mouse a leftdown
+on click rect a
+mouse a leftdown
+on click right a 0
+mouse a rightup
+right a 1
+on click setmenu a none
+mouse a rightup
+on click setmenu a n
+keys down enter
+mouse a rightup
+wait 30
+on click mouse a middledown
+mouse a leftdown
+
+scenario inside an open menu
+cursor 150 300
+menu m open
+menu n other
+tray a id=a menu=m
+keys "settooltip a inside" "seticon a none" "mouse a middledown" down enter
+mouse a leftup
+wait 30
+keys "drop a"
+mouse a leftup
+wait 60
+tray a id=a menu=m
+keys "taskbar a" esc
+showmenu a
+wait 30
+
+scenario the window is destroyed by someone else
+menu m open
+icon i rgba:16x16:1
+tray a id=a menu=m icon=i tooltip="tip"
+drop i
+destroy a
+look i
+settooltip a "other"
+setvisible a 0
+rect a
+showmenu a
+left a 0
+
+scenario messages that mean nothing to it
+tray a id=a
+send a 0 0 0
+send a 1 0 0
+send a 129 0 0
+send a 26 0 0
+send a 21 0 0
+send a 736 9437328 0
+send a 794 0 0
+send a 6001 0 0
+send a 6007 0 0
+send a 6010 0 0
+send a 16 0 0
+rect a

@@ -642,7 +642,7 @@ func (r *PathResolver) AppBinaryDir() (string, error) {
 	// AppImage, use $APPIMAGE so relative overrides resolve beside the AppImage
 	// file rather than inside the read-only mount.
 	if r.effectiveGOOS() == "linux" {
-		if appImage, ok := r.getenv("APPIMAGE"); ok && appImage != "" {
+		if appImage, ok := r.getenv("APPIMAGE"); ok {
 			dir, ok := rustParent(appImage, "linux")
 			if !ok {
 				return "", ErrNoParent
