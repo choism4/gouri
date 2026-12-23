@@ -86,6 +86,7 @@ type fakeWindow struct {
 	subclasses    []fakeSubclass
 	parentProc    func(msg uint32, wparam, lparam uintptr)
 	positionFlags []uint32
+	abort         func() // answers a controller request that is still open
 }
 
 type fakeSubclass struct {
@@ -215,6 +216,9 @@ func (s *fakeSys) destroy(hwnd HWND) {
 		return
 	}
 	s.send(hwnd, WM_DESTROY, 0, 0)
+	if w := s.windows[hwnd]; w != nil && w.abort != nil {
+		w.abort()
+	}
 	for _, child := range s.children(hwnd) {
 		s.destroy(child.hwnd)
 	}
@@ -635,10 +639,25 @@ func (e *fakeEnvironment) CreateCoreWebView2Controller(hwnd HWND, completed Cont
 func (e *fakeEnvironment) create(op string, hwnd HWND, completed ControllerCompleted) error {
 	e.alive(op)
 	s := e.sys
-	if _, err := s.window(op, hwnd); err != nil {
+	window, err := s.window(op, hwnd)
+	if err != nil {
 		return err
 	}
-	err := s.request(op, func() HRESULT {
+	// Real WebView2 answers E_ABORT at once when the window is destroyed first.
+	open := true
+	if s.answer == "posted" {
+		window.abort = func() {
+			if open {
+				open = false
+				s.answers = append(s.answers, completed(-2147467260, nil))
+			}
+		}
+	}
+	err = s.request(op, func() HRESULT {
+		if !open {
+			return S_OK
+		}
+		open = s.answer == "twice"
 		if s.controllerNil {
 			return completed(s.controllerHR, nil)
 		}

@@ -217,9 +217,11 @@ func newInHWND(
 	stopped := func() bool {
 		return host.IsClosed != nil && host.IsClosed() || window != nil && window.gone
 	}
-	// fail drops the locals. If the window is closing, it takes back the rest too.
+	// fail drops the locals. If the window is closing, it takes back the rest too, and
+	// that is the error: WebView2 answers E_ABORT when the container is destroyed.
 	fail := func(err error) (InnerWebView, error) {
 		if stopped() {
+			err = ErrWebViewClosed
 			if !controller.IsEmpty() {
 				_ = controller.Get().Close()
 			}
@@ -319,6 +321,9 @@ func newInHWND(
 		err = ErrWebViewClosed
 	}
 	if err != nil {
+		if stopped() { // before Close, which ends the container of a child
+			err = ErrWebViewClosed
+		}
 		_ = w.Close()
 		if stopped() {
 			window.destroy()

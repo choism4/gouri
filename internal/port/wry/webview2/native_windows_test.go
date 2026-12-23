@@ -264,11 +264,21 @@ func (s *nativeScene) size(w InnerWebView) wry.Size {
 	return bounds.Size
 }
 
+// checkTables destroys the parent and looks for what is left. The other tests leave things
+// of their fake systems behind.
 func (s *nativeScene) checkTables() {
 	s.t.Helper()
+	_ = s.sys.DestroyWindow(s.parent)
 	equal(s.t, "options left", len(optionsObjects), 0)
-	equal(s.t, "containers left", len(containers), 0)
-	equal(s.t, "boxes left", len(subclassEntries)+len(subclassSlots), 0)
+	for key := range containers {
+		equal(s.t, "container left", key.sys == Sys(s.sys), false)
+	}
+	for _, entry := range subclassEntries {
+		equal(s.t, "box left", entry.parent.sys == Sys(s.sys), false)
+	}
+	for key := range subclassSlots {
+		equal(s.t, "slot left", key.sys == Sys(s.sys), false)
+	}
 }
 
 type nativeWindow HWND
@@ -543,10 +553,10 @@ func TestNativeCloseWhileCreating(t *testing.T) {
 					}
 					t.Logf("%v", err)
 					s.pump(2 * time.Second) // the late answer
-					child, childErr := s.sys.GetWindow(s.parent, GW_CHILD)
-					if childErr == nil {
-						t.Errorf("container %#x left", child)
+					if left, err := s.sys.GetWindow(s.parent, GW_CHILD); err == nil {
+						t.Errorf("container %#x left", left)
 					}
+					s.checkTables()
 				})
 			}
 		}

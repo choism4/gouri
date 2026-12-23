@@ -377,7 +377,9 @@ func TestCloseInsideCreation(t *testing.T) {
 						if !w.IsClosed() {
 							t.Error("an open web view besides the error")
 						}
-						if !errors.Is(err, ErrWebViewClosed) && how == "closing" && op != "GetClientRect#1" {
+						// Only the container and IsClosed tell, and neither is there yet.
+						unnoticed := op == "GetClientRect#1" && how == "destroyed"
+						if !errors.Is(err, ErrWebViewClosed) && !unnoticed {
 							t.Errorf("error %v", err)
 						}
 						for _, call := range s.sys.calls[at:] {
