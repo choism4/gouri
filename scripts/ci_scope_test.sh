@@ -53,9 +53,14 @@ run_case "pr_to_main"         "pull_request" "main"                $'port/SUMMAR
 run_case "port_ledger_only"   "pull_request" "choism4/port-ledger" $'port/SUMMARY.md\nport/ledger/tao/src/window.tsv\n' "false" "skipping"
 run_case "docs_only"          "pull_request" "choism4/port-ledger" $'README.md\ndocs/guide.md\nLICENSE\n'               "false" "skipping"
 run_case "unimported_port"    "pull_request" "choism4/port-ledger" $'internal/port/wry/lib.go\ninternal/port/http/uri.go\n' "false" "skipping"
-run_case "imported_port_pkg"  "pull_request" "choism4/port-ledger" $'internal/port/sys/win32/layout.go\n'               "true"  "imported internal/port package internal/port/sys/win32"
-run_case "imported_port_doc"  "pull_request" "choism4/port-ledger" $'internal/port/tao/README.md\ninternal/port/tao/LICENSE\n' "false" "skipping"
-run_case "mixed_unimp_pkg"    "pull_request" "choism4/port-ledger" $'port/SUMMARY.md\ninternal/port/wry/lib.go\npkg/core/config.go\n' "true" "pkg/core/config.go"
+run_case "imported_port_pkg"   "pull_request" "choism4/port-ledger" $'internal/port/sys/win32/layout.go\n'                  "true"  "under imported internal/port package internal/port/sys/win32"
+run_case "imported_port_sub"   "pull_request" "choism4/port-ledger" $'internal/port/tao/templates/window.tmpl\n'            "true"  "under imported internal/port package internal/port/tao"
+run_case "imported_port_tdata" "pull_request" "choism4/port-ledger" $'internal/port/tao/testdata/keyboard_fixture.json\n' "true"  "under imported internal/port package internal/port/tao"
+run_case "imported_port_doc"   "pull_request" "choism4/port-ledger" $'internal/port/tao/README.md\ninternal/port/tao/LICENSE\n' "false" "skipping"
+run_case "unimported_port_sub" "pull_request" "choism4/port-ledger" $'internal/port/wry/testdata/a.json\n'                "false" "skipping"
+run_case "mobile_unimported"   "pull_request" "choism4/port-ledger" $'mobile/android/MainActivity.kt\n'                     "false" "skipping"
+run_case "mobile_workflow"     "pull_request" "choism4/port-ledger" $'.github/workflows/mobile.yml\n.github/workflows/mobile-ios.yml\n' "false" "skipping"
+run_case "mixed_unimp_pkg"     "pull_request" "choism4/port-ledger" $'port/SUMMARY.md\ninternal/port/wry/lib.go\npkg/core/config.go\n' "true" "pkg/core/config.go"
 run_case "cmd_change"         "pull_request" "choism4/port-ledger" $'cmd/gouri/main.go\n'                               "true"  "cmd/gouri/main.go"
 run_case "gomod_change"       "pull_request" "choism4/port-ledger" $'go.mod\n'                                          "true"  "go.mod"
 run_case "script_change"      "pull_request" "choism4/port-ledger" $'scripts/ci_scope.sh\n'                             "true"  "scripts/ci_scope.sh"
@@ -108,6 +113,63 @@ if EVENT_NAME=pull_request BASE_REF=choism4/port-ledger BASE_SHA="" HEAD_SHA="" 
   exit 1
 fi
 echo "PASS [missing_sha_exits_nonzero]: exited non-zero for CI fallback to full"
+
+# Case E: mobile imported package (with nested non-package file) -> full CI
+IMPORTS_MOB="${TMP_DIR}/imports_mob.txt"
+cat "$IMPORTS" > "$IMPORTS_MOB"
+echo "mobile/bridge" >> "$IMPORTS_MOB"
+printf 'mobile/bridge/templates/view.xml\n' > "${TMP_DIR}/mob_imp.files"
+out_mob="$(EVENT_NAME=pull_request BASE_REF=choism4/port-ledger bash "$SCRIPT" --files-file "${TMP_DIR}/mob_imp.files" --imports-file "$IMPORTS_MOB")"
+printf '%s\n' "$out_mob" | grep -q '^run_full=true$' || { echo "FAIL [mobile_imported_sub]: $out_mob" >&2; exit 1; }
+echo "PASS [mobile_imported_sub]: $(printf '%s\n' "$out_mob" | grep '^reason=')"
+
+# Case F: transitive test-helper import detected via go list -deps -test
+TMEM="${TMP_DIR}/modtest"
+mkdir -p "$TMEM/pkg/a" "$TMEM/internal/testhelper" "$TMEM/internal/port/deep" "$TMEM/mobile/mbridge/res"
+cat > "$TMEM/go.mod" <<'EOF'
+module example.com/scopetest
+
+go 1.25.0
+EOF
+cat > "$TMEM/internal/port/deep/deep.go" <<'EOF'
+package deep
+func Val() int { return 1 }
+EOF
+cat > "$TMEM/internal/testhelper/helper.go" <<'EOF'
+package testhelper
+import "example.com/scopetest/internal/port/deep"
+func Helper() int { return deep.Val() }
+EOF
+cat > "$TMEM/pkg/a/a.go" <<'EOF'
+package a
+EOF
+cat > "$TMEM/pkg/a/a_test.go" <<'EOF'
+package a
+import (
+	"testing"
+	"example.com/scopetest/internal/testhelper"
+)
+func TestA(t *testing.T) { _ = testhelper.Helper() }
+EOF
+cat > "$TMEM/mobile/mbridge/mbridge.go" <<'EOF'
+package mbridge
+EOF
+mkdir -p "$TMEM/cmd/app"
+cat > "$TMEM/cmd/app/main.go" <<'EOF'
+package main
+import _ "example.com/scopetest/mobile/mbridge"
+func main() {}
+EOF
+printf 'internal/port/deep/templates/item.tmpl\n' > "${TMP_DIR}/tdeep.files"
+out_tdeep="$(cd "$TMEM" && EVENT_NAME=pull_request BASE_REF=choism4/port-ledger bash "$SCRIPT" --files-file "${TMP_DIR}/tdeep.files")"
+printf '%s\n' "$out_tdeep" | grep -q '^run_full=true$' || { echo "FAIL [transitive_test_helper_dep]: $out_tdeep" >&2; exit 1; }
+printf '%s\n' "$out_tdeep" | grep -qF 'internal/port/deep' || { echo "FAIL [transitive_test_helper_dep_reason]: $out_tdeep" >&2; exit 1; }
+echo "PASS [transitive_test_helper_dep]: $(printf '%s\n' "$out_tdeep" | grep '^reason=')"
+
+printf 'mobile/mbridge/res/config.json\n' > "${TMP_DIR}/tmob.files"
+out_tmob="$(cd "$TMEM" && EVENT_NAME=pull_request BASE_REF=choism4/port-ledger bash "$SCRIPT" --files-file "${TMP_DIR}/tmob.files")"
+printf '%s\n' "$out_tmob" | grep -q '^run_full=true$' || { echo "FAIL [live_mobile_imported_parent]: $out_tmob" >&2; exit 1; }
+echo "PASS [live_mobile_imported_parent]: $(printf '%s\n' "$out_tmob" | grep '^reason=')"
 
 echo "==> [3/3] Live go list check on this repository..."
 printf 'internal/port/wry/lib.go\n' > "${TMP_DIR}/live_wry.files"

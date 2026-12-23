@@ -9,7 +9,8 @@ set -euo pipefail
 #   - the event is not pull_request (pushes to main, schedule, workflow_dispatch)
 #   - the pull request targets main
 #   - any changed file (including deleted files and both sides of a rename)
-#     is outside port/**, documentation (*.md, docs/**, LICENSE*), and
+#     is outside port/**, documentation (*.md, docs/**, LICENSE*),
+#     .github/workflows/mobile*.yml, mobile/** (when not imported), and
 #     internal/port/** packages not imported by ./pkg/... or ./cmd/...
 #   - determining the changed files or imported packages fails
 #
@@ -140,13 +141,39 @@ else
     os="${spec%/*}"
     arch="${spec#*/}"
     CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-      go list -f '{{range .Deps}}{{.}}{{"\n"}}{{end}}{{range .TestImports}}{{.}}{{"\n"}}{{end}}{{range .XTestImports}}{{.}}{{"\n"}}{{end}}' \
-      ./pkg/... ./cmd/... >> "${TMP_DIR}/raw_imports.txt"
+      go list -deps -test -f '{{.ImportPath}}' ./pkg/... ./cmd/... >> "${TMP_DIR}/raw_imports.txt"
   done
-  # Strip module prefix so entries match repo-relative directories (e.g. internal/port/tao).
-  awk -v pfx="${MODULE}/" 'index($0, pfx "internal/port") == 1 { print substr($0, length(pfx) + 1) }' \
-    "${TMP_DIR}/raw_imports.txt" | sort -u > "$TMP_IMPORTS"
+  # Strip test-variant suffix (" [pkg.test]") and module prefix so entries match
+  # repo-relative directories (e.g. internal/port/tao, mobile/bridge).
+  awk -v pfx="${MODULE}/" '
+    {
+      sub(/ \[.*/, "", $0)
+      if ($0 == pfx "internal/port" || index($0, pfx "internal/port/") == 1 ||
+          $0 == pfx "mobile" || index($0, pfx "mobile/") == 1) {
+        print substr($0, length(pfx) + 1)
+      }
+    }
+  ' "${TMP_DIR}/raw_imports.txt" | sort -u > "$TMP_IMPORTS"
 fi
+
+is_imported_dir_or_parent() {
+  local path="$1"
+  local stop="$2"
+  local check_dir="${path%/*}"
+  while :; do
+    if grep -Fxq "$check_dir" "$TMP_IMPORTS"; then
+      MATCHED_IMPORT_DIR="$check_dir"
+      return 0
+    fi
+    if [ "$check_dir" = "$stop" ]; then
+      return 1
+    fi
+    case "$check_dir" in
+      */*) check_dir="${check_dir%/*}" ;;
+      *) return 1 ;;
+    esac
+  done
+}
 
 is_doc_file() {
   local p="$1"
@@ -172,16 +199,27 @@ while IFS= read -r -d '' path; do
   COUNT=$((COUNT + 1))
 
   case "$path" in
-    port/*)
+    port/*|.github/workflows/mobile*.yml)
       continue
       ;;
     internal/port/*)
       if is_doc_file "$path"; then
         continue
       fi
-      dir="${path%/*}"
-      if grep -Fxq "$dir" "$TMP_IMPORTS"; then
-        TRIGGER="${path} (imported internal/port package ${dir})"
+      MATCHED_IMPORT_DIR=""
+      if is_imported_dir_or_parent "$path" "internal/port"; then
+        TRIGGER="${path} (under imported internal/port package ${MATCHED_IMPORT_DIR})"
+        break
+      fi
+      continue
+      ;;
+    mobile/*)
+      if is_doc_file "$path"; then
+        continue
+      fi
+      MATCHED_IMPORT_DIR=""
+      if is_imported_dir_or_parent "$path" "mobile"; then
+        TRIGGER="${path} (under imported mobile package ${MATCHED_IMPORT_DIR})"
         break
       fi
       continue
@@ -204,5 +242,5 @@ fi
 if [ -n "$TRIGGER" ]; then
   emit "true" "Full CI required because change touches ${TRIGGER}." "$COUNT"
 else
-  emit "false" "Only unimported internal/port/**, port/**, or documentation changed (${COUNT} path(s)); skipping installers, updater comparison, and Gate 4." "$COUNT"
+  emit "false" "Only unimported internal/port/**, port/**, mobile/**, mobile workflows, or documentation changed (${COUNT} path(s)); skipping installers, updater comparison, and Gate 4." "$COUNT"
 fi
