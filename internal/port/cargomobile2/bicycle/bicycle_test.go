@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/choism4/gouri/internal/port/rustpath"
 )
 
 func TestBicycleRenderAndStrictMode(t *testing.T) {
@@ -106,6 +108,20 @@ func TestTransformPathNormalizesBackslashes(t *testing.T) {
 	}, "linux")
 	if err != nil || gotDot != "/a/N" {
 		t.Fatalf("TransformPath dot/slashes = %q err %v, want /a/N", gotDot, err)
+	}
+	// Network share preserves both leading separators; verbatim body preserves literal forward slash.
+	if got := collectRustPath(`\\srv\shr\a\b`, rustpath.Windows); got != `\\srv\shr\a\b` {
+		t.Fatalf("collectRustPath UNC = %q, want \\\\srv\\shr\\a\\b", got)
+	}
+	if got := collectRustPath(`\\?\C:\work\a/b\c`, rustpath.Windows); got != `\\?\C:\work\a/b\c` {
+		t.Fatalf("collectRustPath verbatim slash = %q, want \\\\?\\C:\\work\\a/b\\c", got)
+	}
+	// Verbatim disk path with reserved name stays verbatim.
+	gotVerb, err := bike.TransformPathForOS(`\\?\C:\con\{{name}}\file.txt`, func(m *JsonMap) {
+		m.Insert("name", "app")
+	}, "windows")
+	if err != nil || gotVerb != `\\?\C:\con\app\file.txt` {
+		t.Fatalf("TransformPath verbatim reserved = %q err %v", gotVerb, err)
 	}
 }
 

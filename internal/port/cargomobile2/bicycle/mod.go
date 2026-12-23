@@ -15,6 +15,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/handlebars"
+	"github.com/choism4/gouri/internal/port/rustpath"
 )
 
 // EscapeFn mirrors cargo_mobile2::bicycle::EscapeFn.
@@ -193,7 +194,10 @@ func (b *Bicycle) TransformPath(path string, insertData func(*JsonMap)) (string,
 
 // TransformPathForOS mirrors Bicycle::transform_path for an explicit GOOS.
 func (b *Bicycle) TransformPathForOS(path string, insertData func(*JsonMap), goos string) (string, error) {
-	isWin := goos == "windows"
+	sys := rustpath.Unix
+	if goos == "windows" {
+		sys = rustpath.Windows
+	}
 	work := util.RustPathToForwardSlashesForOS(path, goos)
 	if !strings.Contains(work, "{{") {
 		return path, nil
@@ -202,62 +206,33 @@ func (b *Bicycle) TransformPathForOS(path string, insertData func(*JsonMap), goo
 	if err != nil {
 		return "", err
 	}
-	if isWin {
+	if sys == rustpath.Windows {
 		rendered = strings.ReplaceAll(rendered, `/`, `\`)
 		// Mirror Rust Component::Prefix Disk handling: prefix `\\?\` when root is a disk prefix.
-		if len(rendered) >= 3 && ((rendered[0] >= 'A' && rendered[0] <= 'Z') || (rendered[0] >= 'a' && rendered[0] <= 'z')) && rendered[1] == ':' && rendered[2] == '\\' {
-			return `\\?\` + normalizeRustPathComponents(rendered, true), nil
+		if sys.Prefix(rendered).Kind == rustpath.Disk && len(rendered) >= 3 && rendered[2] == '\\' {
+			return `\\?\` + collectRustPath(rendered, sys), nil
 		}
 	}
-	return normalizeRustPathComponents(rendered, isWin), nil
+	return collectRustPath(rendered, sys), nil
 }
 
-// normalizeRustPathComponents mirrors Rust PathBuf::from(s).components().collect():
-// collapses redundant separators, drops interior "." components, and trims trailing
-// separators while preserving leading "/", "..", and empty "".
-func normalizeRustPathComponents(p string, isWin bool) string {
-	if p == "" {
-		return ""
-	}
-	sep := "/"
-	isSep := func(b byte) bool { return b == '/' }
-	if isWin {
-		sep = `\`
-		isSep = func(b byte) bool { return b == '/' || b == '\\' }
-	}
-	hasRoot := isSep(p[0])
-	i := 0
-	for i < len(p) && isSep(p[i]) {
-		i++
-	}
-	var parts []string
-	first := !hasRoot
-	for i < len(p) {
-		start := i
-		for i < len(p) && !isSep(p[i]) {
-			i++
+// collectRustPath mirrors Rust PathBuf::from(s).components().collect::<PathBuf>(),
+// preserving both leading separators of a network share and literal forward slashes
+// inside a verbatim prefix body.
+func collectRustPath(p string, sys rustpath.System) string {
+	var b strings.Builder
+	need := false
+	it := sys.Components(p)
+	for {
+		c, ok := it.Next()
+		if !ok {
+			break
 		}
-		seg := p[start:i]
-		for i < len(p) && isSep(p[i]) {
-			i++
+		if need && c.Kind != rustpath.RootDir {
+			b.WriteString(sys.Separator())
 		}
-		if seg == "." {
-			if first {
-				parts = append(parts, seg)
-				first = false
-			}
-			continue
-		}
-		if seg != "" {
-			parts = append(parts, seg)
-			first = false
-		}
+		b.WriteString(c.Text)
+		need = c.Kind != rustpath.RootDir && (c.Kind != rustpath.PrefixComponent || c.Prefix.Kind != rustpath.Disk)
 	}
-	if hasRoot {
-		if len(parts) == 0 {
-			return sep
-		}
-		return sep + strings.Join(parts, sep)
-	}
-	return strings.Join(parts, sep)
+	return b.String()
 }

@@ -97,6 +97,17 @@ func TestUnprefixAndRelativizePath(t *testing.T) {
 	if got := RelativizePathForOS(`C:\work\app`, `C:\work\app\gen\android\my_app`, "windows"); got != `..\..\..\` {
 		t.Errorf("windows relativize: got %q, want %q", got, `..\..\..\`)
 	}
+	// Verbatim disk path with literal forward slash in body must not panic or split.
+	if got := RelativizePathForOS(`\\?\C:\work\a/b\c`, `\\?\C:\work\a/b\c`, "windows"); got != "" {
+		t.Errorf("verbatim literal slash self-relativize: got %q, want empty", got)
+	}
+	// Incomplete share is no longer UNC (PR 214 / rustpath).
+	if IsAbsForOS(`\\srv`, "windows") || IsAbsForOS(`///a/b`, "windows") {
+		t.Errorf("incomplete share or triple-slash must not be absolute on Windows")
+	}
+	if fn, ok := RustFileNameForOS(`\\srv`, "windows"); !ok || fn != "srv" {
+		t.Errorf("incomplete share file name = (%q, %v), want (srv, true)", fn, ok)
+	}
 }
 
 func TestNormalizeAndUnderRootSymlink(t *testing.T) {
