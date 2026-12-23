@@ -51,6 +51,7 @@ const (
 // reaches.
 func Foreground(t testing.TB, hwnd uintptr) {
 	t.Helper()
+	refuseHeadless(t, "guitest.Foreground")
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		_, _, _ = procSetForegroundWindow.Call(hwnd)
 		if fg, _, _ := procGetForegroundWindow.Call(); fg == hwnd {
