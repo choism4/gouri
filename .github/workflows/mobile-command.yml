@@ -2,6 +2,7 @@ name: Mobile command comparison
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'internal/port/cargomobile2/util/**'
       - 'port/reference/mobile-command/**'
@@ -10,8 +11,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   duct:
+    if: github.event.action != 'closed'
     runs-on: windows-latest
     timeout-minutes: 12
     env:

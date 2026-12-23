@@ -5,6 +5,7 @@ name: muda Windows compare
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'internal/port/muda/platform_impl/windows/**'
       - '.github/workflows/muda-windows-compare.yml'
@@ -23,6 +24,7 @@ env:
 
 jobs:
   compare:
+    if: github.event.action != 'closed'
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
