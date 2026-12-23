@@ -194,6 +194,10 @@ jobs:
             tr -d '\r' < pkg/core/interfaces.sha256 | sha256sum -c -
           fi
 
+      - name: Compare the desktop scheme handlers without opening a window
+        shell: bash
+        run: go test -p 2 -count=1 -run '^(TestAdapter|TestScheme)' ./internal/desktopadapter/... ./internal/port/tauri
+
       - name: Go vet (macOS — full repo)
         if: runner.os == 'macOS'
         shell: bash
