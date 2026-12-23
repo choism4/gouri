@@ -1,0 +1,71 @@
+{"kind":"window_config_default","value":{"acceptFirstMouse":false,"allowLinkPreview":true,"alwaysOnBottom":false,"alwaysOnTop":false,"browserExtensionsEnabled":false,"center":false,"closable":true,"contentProtected":false,"create":true,"decorations":true,"disableInputAccessoryView":false,"dragDropEnabled":true,"focus":true,"focusable":true,"fullscreen":false,"generalAutofillEnabled":true,"height":600.0,"hiddenTitle":false,"incognito":false,"javascriptDisabled":false,"label":"main","limitNavigationsToAppBoundDomains":false,"maximizable":true,"maximized":false,"minimizable":true,"noRedirectionBitmap":false,"resizable":true,"scrollBarStyle":"default","shadow":true,"skipTaskbar":false,"title":"Tauri App","titleBarStyle":"Visible","transparent":false,"url":"index.html","useHttpsScheme":false,"visible":true,"visibleOnAllWorkspaces":false,"width":800.0,"zoomHotkeysEnabled":false}}
+{"error":"window not found","kind":"from_config_missing_parent"}
+{"diff_label_eq":false,"kind":"window_equality","main_label":"main","same_label_eq":true,"second_label":"second"}
+{"kind":"effects_builder","value":{"color":[1,2,3,4],"effects":["mica"],"interactive":true,"radius":12.5,"state":"active"}}
+{"kind":"monitor_json","value":{"name":"Primary","position":{"x":10,"y":20},"scaleFactor":2.0,"size":{"height":1080,"width":1920},"workArea":{"position":{"x":0,"y":24},"size":{"height":1056,"width":1920}}}}
+{"kind":"dpi_json","pos_logical":{"Logical":{"x":12.5,"y":-4.0}},"pos_physical":{"Physical":{"x":-10,"y":20}},"size_logical":{"Logical":{"height":600.0,"width":800.0}},"size_physical":{"Physical":{"height":1200,"width":1600}},"theme_dark":"dark","theme_light":"light"}
+{"case":"set_effects_ok","cmd":"plugin:window|set_effects","kind":"ipc_serde_only","ok":true}
+{"case":"set_effects_null","cmd":"plugin:window|set_effects","kind":"ipc_serde_only","ok":true}
+{"case":"get_all_windows_ok","cmd":"plugin:window|get_all_windows","kind":"ipc","ok":true,"value":["main","second"]}
+{"case":"scale_factor_ok","cmd":"plugin:window|scale_factor","kind":"ipc","ok":true,"value":1.0}
+{"case":"scale_factor_empty_label","cmd":"plugin:window|scale_factor","kind":"ipc","ok":true,"value":1.0}
+{"case":"scale_factor_missing_label","cmd":"plugin:window|scale_factor","kind":"ipc","ok":false,"value":"window not found"}
+{"case":"scale_factor_bad_label_type","cmd":"plugin:window|scale_factor","kind":"ipc","ok":false,"value":"invalid args `label` for command `scale_factor`: invalid type: integer `123`, expected a string"}
+{"case":"inner_position_ok","cmd":"plugin:window|inner_position","kind":"ipc","ok":true,"value":{"x":0,"y":0}}
+{"case":"outer_position_ok","cmd":"plugin:window|outer_position","kind":"ipc","ok":true,"value":{"x":0,"y":0}}
+{"case":"inner_size_ok","cmd":"plugin:window|inner_size","kind":"ipc","ok":true,"value":{"height":0,"width":0}}
+{"case":"outer_size_ok","cmd":"plugin:window|outer_size","kind":"ipc","ok":true,"value":{"height":0,"width":0}}
+{"case":"is_focused_ok","cmd":"plugin:window|is_focused","kind":"ipc","ok":true,"value":false}
+{"case":"is_resizable_ok","cmd":"plugin:window|is_resizable","kind":"ipc","ok":true,"value":false}
+{"case":"is_visible_ok","cmd":"plugin:window|is_visible","kind":"ipc","ok":true,"value":true}
+{"case":"is_enabled_ok","cmd":"plugin:window|is_enabled","kind":"ipc","ok":true,"value":true}
+{"case":"title_ok","cmd":"plugin:window|title","kind":"ipc","ok":true,"value":""}
+{"case":"theme_ok","cmd":"plugin:window|theme","kind":"ipc","ok":true,"value":"light"}
+{"case":"monitor_from_point_ok","cmd":"plugin:window|monitor_from_point","kind":"ipc","ok":true,"value":null}
+{"case":"monitor_from_point_missing_y","cmd":"plugin:window|monitor_from_point","kind":"ipc","ok":false,"value":"invalid args `y` for command `monitor_from_point`: command monitor_from_point missing required key y"}
+{"case":"monitor_from_point_bad_x","cmd":"plugin:window|monitor_from_point","kind":"ipc","ok":false,"value":"invalid args `x` for command `monitor_from_point`: invalid type: string \"bad\", expected f64"}
+{"case":"set_resizable_ok","cmd":"plugin:window|set_resizable","kind":"ipc","ok":true,"value":null}
+{"case":"set_resizable_bad","cmd":"plugin:window|set_resizable","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_resizable`: invalid type: string \"no\", expected a boolean"}
+{"case":"set_resizable_missing","cmd":"plugin:window|set_resizable","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_resizable`: command set_resizable missing required key value"}
+{"case":"set_resizable_raw","cmd":"plugin:window|set_resizable","kind":"ipc","ok":false,"value":"invalid args `label` for command `set_resizable`: command set_resizable expected a value for key label but the IPC call used a bytes payload"}
+{"case":"set_title_ok","cmd":"plugin:window|set_title","kind":"ipc","ok":true,"value":null}
+{"case":"set_title_bad","cmd":"plugin:window|set_title","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_title`: invalid type: integer `42`, expected a borrowed string"}
+{"case":"set_size_logical","cmd":"plugin:window|set_size","kind":"ipc","ok":true,"value":null}
+{"case":"set_size_physical","cmd":"plugin:window|set_size","kind":"ipc","ok":true,"value":null}
+{"case":"set_size_untagged_rejected","cmd":"plugin:window|set_size","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_size`: invalid value: map, expected map with a single key"}
+{"case":"set_size_bad_variant","cmd":"plugin:window|set_size","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_size`: unknown variant `Pixels`, expected `Physical` or `Logical`"}
+{"case":"set_min_size_null","cmd":"plugin:window|set_min_size","kind":"ipc","ok":true,"value":null}
+{"case":"set_min_size_absent","cmd":"plugin:window|set_min_size","kind":"ipc","ok":true,"value":null}
+{"case":"set_max_size_null","cmd":"plugin:window|set_max_size","kind":"ipc","ok":true,"value":null}
+{"case":"set_position_logical","cmd":"plugin:window|set_position","kind":"ipc","ok":true,"value":null}
+{"case":"set_position_physical","cmd":"plugin:window|set_position","kind":"ipc","ok":true,"value":null}
+{"case":"set_position_untagged_rejected","cmd":"plugin:window|set_position","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_position`: invalid value: map, expected map with a single key"}
+{"case":"set_background_color_hex3","cmd":"plugin:window|set_background_color","kind":"ipc","ok":true,"value":null}
+{"case":"set_background_color_arr4","cmd":"plugin:window|set_background_color","kind":"ipc","ok":true,"value":null}
+{"case":"set_background_color_obj","cmd":"plugin:window|set_background_color","kind":"ipc","ok":true,"value":null}
+{"case":"set_background_color_null","cmd":"plugin:window|set_background_color","kind":"ipc","ok":true,"value":null}
+{"case":"set_background_color_bad","cmd":"plugin:window|set_background_color","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_background_color`: Invalid hex color, must only contain hexadecimal digits, for example: #fff, #ffffff, or #ffffffff"}
+{"case":"set_theme_dark_upper","cmd":"plugin:window|set_theme","kind":"ipc","ok":true,"value":null}
+{"case":"set_theme_other_is_light","cmd":"plugin:window|set_theme","kind":"ipc","ok":true,"value":null}
+{"case":"set_theme_null","cmd":"plugin:window|set_theme","kind":"ipc","ok":true,"value":null}
+{"case":"set_theme_bad_type","cmd":"plugin:window|set_theme","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_theme`: invalid type: integer `1`, expected a string"}
+{"case":"set_effects_missing_effects","cmd":"plugin:window|set_effects","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_effects`: missing field `effects`"}
+{"case":"set_title_bar_style_overlay","cmd":"plugin:window|set_title_bar_style","kind":"ipc","ok":true,"value":null}
+{"case":"set_title_bar_style_unknown","cmd":"plugin:window|set_title_bar_style","kind":"ipc","ok":true,"value":null}
+{"case":"set_badge_count_ok","cmd":"plugin:window|set_badge_count","kind":"ipc","ok":true,"value":null}
+{"case":"set_badge_count_null","cmd":"plugin:window|set_badge_count","kind":"ipc","ok":true,"value":null}
+{"case":"set_badge_count_float_rejected","cmd":"plugin:window|set_badge_count","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_badge_count`: invalid type: floating point `1.5`, expected i64"}
+{"case":"set_badge_count_neg_zero_rejected","cmd":"plugin:window|set_badge_count","kind":"ipc","ok":false,"value":"invalid args `value` for command `set_badge_count`: invalid type: floating point `-0.0`, expected i64"}
+{"case":"set_progress_bar_ok","cmd":"plugin:window|set_progress_bar","kind":"ipc","ok":true,"value":null}
+{"case":"set_cursor_icon_ok","cmd":"plugin:window|set_cursor_icon","kind":"ipc","ok":true,"value":null}
+{"case":"set_cursor_icon_bad","cmd":"plugin:window|set_cursor_icon","kind":"ipc","ok":true,"value":null}
+{"case":"start_resize_dragging_ok","cmd":"plugin:window|start_resize_dragging","kind":"ipc","ok":true,"value":null}
+{"case":"start_resize_dragging_bad","cmd":"plugin:window|start_resize_dragging","kind":"ipc","ok":false,"value":"invalid args `value` for command `start_resize_dragging`: unknown variant `Up`, expected one of `East`, `North`, `NorthEast`, `NorthWest`, `South`, `SouthEast`, `SouthWest`, `West`"}
+{"case":"request_user_attention_ok","cmd":"plugin:window|request_user_attention","kind":"ipc","ok":false,"value":"invalid args `value` for command `request_user_attention`: invalid type: string \"Critical\", expected internally tagged enum UserAttentionType"}
+{"case":"request_user_attention_null","cmd":"plugin:window|request_user_attention","kind":"ipc","ok":true,"value":null}
+{"case":"create_bad_options","cmd":"plugin:window|create","kind":"ipc","ok":false,"value":"invalid args `options` for command `create`: invalid type: string \"nope\", expected struct WindowConfig"}
+{"case":"create_bad_label","cmd":"plugin:window|create","kind":"ipc","ok":false,"value":"runtime error: Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`."}
+{"case":"create_ok","cmd":"plugin:window|create","kind":"ipc","ok":true,"value":null}
+{"case":"toggle_maximize_ok","cmd":"plugin:window|toggle_maximize","kind":"ipc","ok":true,"value":null}
+{"case":"internal_toggle_maximize_ok","cmd":"plugin:window|internal_toggle_maximize","kind":"ipc","ok":true,"value":null}
+{"kind":"ipc_after_create","labels":["created-by-plugin","main","second"],"ok":true}
