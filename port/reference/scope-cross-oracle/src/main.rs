@@ -256,6 +256,23 @@ fn main() {
         eprintln!("RUST_PROBE path={dd_sec:?} exists={} canon={:?}", dd_sec.exists(), fs::canonicalize(&dd_sec));
         let dd_ok = allow.join(r"sub\..\a.txt");
         eprintln!("RUST_PROBE path={dd_ok:?} exists={} canon={:?}", dd_ok.exists(), fs::canonicalize(&dd_ok));
+        let canon_allow_str = fs::canonicalize(&allow).unwrap().to_string_lossy().into_owned();
+        let verb_dot_file = PathBuf::from(format!(r"{canon_allow_str}\a..b "));
+        match File::create(&verb_dot_file).and_then(|mut f| f.write_all(b"x")) {
+            Ok(_) => {
+                eprintln!("RUST_PROBE created verbatim file {verb_dot_file:?} exists={} canon={:?}", verb_dot_file.exists(), fs::canonicalize(&verb_dot_file));
+                raw_paths.push(verb_dot_file.clone());
+            }
+            Err(e) => eprintln!("RUST_PROBE verbatim file create failed {verb_dot_file:?}: {e}"),
+        }
+        let verb_a_dotdot = PathBuf::from(format!(r"{canon_allow_str}\a.txt.."));
+        let verb_sub_dotdot = PathBuf::from(format!(r"{canon_allow_str}\sub\..\a.txt"));
+        let verb_miss_sp = PathBuf::from(format!(r"{canon_allow_str}\miss.. "));
+        let plain_trailing_slash = PathBuf::from(format!(r"{}\allow\a.txt\", root.to_string_lossy()));
+        for pp in [&verb_a_dotdot, &verb_sub_dotdot, &verb_miss_sp, &plain_trailing_slash] {
+            eprintln!("RUST_PROBE path={pp:?} exists={} canon={:?}", pp.exists(), fs::canonicalize(pp));
+            raw_paths.push(pp.clone());
+        }
         if symlink_file(secret.join("key.pem"), allow.join("esc_file")).is_ok() {
             symlinks_created += 1;
             raw_paths.push(allow.join("esc_file"));

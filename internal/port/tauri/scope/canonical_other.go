@@ -13,10 +13,12 @@ func canonicalizeUnixPath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Safe: EvalSymlinks has already resolved symlinks to a real path.
 	return filepath.Abs(real)
 }
 
 func canonicalizeWindowsPath(path string) (string, error) {
+	// Fallback only reached when unit tests exercise Windows-mode paths on non-Windows.
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", err

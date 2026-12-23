@@ -7,6 +7,7 @@
 package scope
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -19,7 +20,8 @@ var (
 )
 
 const (
-	winVolumeNameDOS = 0x0
+	winVolumeNameDOS         = 0x0
+	winErrorSharingViolation = syscall.Errno(32)
 )
 
 func canonicalizeUnixPath(path string) (string, error) {
@@ -27,47 +29,11 @@ func canonicalizeUnixPath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Safe: EvalSymlinks has already resolved symlinks and normalized the target.
 	return filepath.Abs(real)
 }
 
-// normalizeVerbatimDiskDotDot mirrors Rust's Windows path handling: on verbatim
-// disk paths (\\?\X:\...), strip the prefix before calling Win32 normalization
-// so embedded ".." / "." / "/" behave the same as Rust std::fs::metadata and
-// std::fs::canonicalize.
-func normalizeVerbatimDiskDotDot(path string) string {
-	if len(path) >= 6 && strings.HasPrefix(path, `\\?\`) && isASCIIAlpha(path[4]) && path[5] == ':' {
-		rest := path[4:]
-		if strings.Contains(rest, `..`) || strings.Contains(rest, `/`) || strings.Contains(rest, `\.\`) || strings.Contains(rest, `\\`) {
-			if full, err := syscall.FullPath(rest); err == nil {
-				return `\\?\` + full
-			}
-		}
-	}
-	return path
-}
-
-// canonicalizeWindowsPath matches Rust std::fs::canonicalize on Windows by
-// calling CreateFileW + GetFinalPathNameByHandleW (VOLUME_NAME_DOS) directly.
-func canonicalizeWindowsPath(path string) (string, error) {
-	target := normalizeVerbatimDiskDotDot(path)
-	ptr, err := syscall.UTF16PtrFromString(target)
-	if err != nil {
-		return "", err
-	}
-	h, err := syscall.CreateFile(
-		ptr,
-		0,
-		syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE,
-		nil,
-		syscall.OPEN_EXISTING,
-		syscall.FILE_FLAG_BACKUP_SEMANTICS,
-		0,
-	)
-	if err != nil {
-		return "", err
-	}
-	defer syscall.CloseHandle(h)
-
+func getFinalPathNameByHandle(h syscall.Handle) (string, error) {
 	buf := make([]uint16, 260)
 	for {
 		r1, _, callErr := procGetFinalPathNameByHandleW.Call(
@@ -86,14 +52,14 @@ func canonicalizeWindowsPath(path string) (string, error) {
 	}
 }
 
-// tryCanonicalizeIfExistsWindows matches Rust `if !path.exists() { Ok(path) } else { fs::canonicalize(path) }`
-// on Windows, including device paths like \\.\NUL and \\.\COM2 where Rust's
-// metadata check returns false (ERROR_INVALID_PARAMETER).
-func tryCanonicalizeIfExistsWindows(p string) (string, error) {
-	target := normalizeVerbatimDiskDotDot(p)
-	ptr, err := syscall.UTF16PtrFromString(target)
+// canonicalizeWindowsPath matches Rust std::fs::canonicalize on Windows by
+// calling CreateFileW + GetFinalPathNameByHandleW (VOLUME_NAME_DOS) directly.
+// Already-verbatim paths (\\?\...) are passed through unchanged, matching
+// Rust library/std/src/sys/path/windows.rs:112-121.
+func canonicalizeWindowsPath(path string) (string, error) {
+	ptr, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
-		return p, nil
+		return "", err
 	}
 	h, err := syscall.CreateFile(
 		ptr,
@@ -105,33 +71,73 @@ func tryCanonicalizeIfExistsWindows(p string) (string, error) {
 		0,
 	)
 	if err != nil {
-		// Does not exist or cannot be opened (matches path.exists() == false).
-		return p, nil
+		return "", err
 	}
 	defer syscall.CloseHandle(h)
+	return getFinalPathNameByHandle(h)
+}
 
-	// Verify file info can be queried (fails on device handles like \\.\NUL / \\.\COM2,
-	// matching Rust std::fs::metadata returning Err -> exists() == false).
+type realWinFSAPI struct{}
+
+func (realWinFSAPI) Open(path string) (uintptr, error) {
+	ptr, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	h, err := syscall.CreateFile(
+		ptr,
+		0,
+		syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE,
+		nil,
+		syscall.OPEN_EXISTING,
+		syscall.FILE_FLAG_BACKUP_SEMANTICS,
+		0,
+	)
+	return uintptr(h), err
+}
+
+func (realWinFSAPI) Close(h uintptr) error {
+	return syscall.CloseHandle(syscall.Handle(h))
+}
+
+func (realWinFSAPI) GetFileInfo(h uintptr) error {
 	var info syscall.ByHandleFileInformation
-	if err := syscall.GetFileInformationByHandle(h, &info); err != nil {
-		return p, nil
-	}
+	return syscall.GetFileInformationByHandle(syscall.Handle(h), &info)
+}
 
-	buf := make([]uint16, 260)
-	for {
-		r1, _, _ := procGetFinalPathNameByHandleW.Call(
-			uintptr(h),
-			uintptr(unsafe.Pointer(&buf[0])),
-			uintptr(len(buf)),
-			winVolumeNameDOS,
-		)
-		if r1 == 0 {
-			// Device path or handle without DOS volume path.
-			return p, nil
-		}
-		if int(r1) < len(buf) {
-			return syscall.UTF16ToString(buf[:r1]), nil
-		}
-		buf = make([]uint16, int(r1)+1)
+func (realWinFSAPI) GetFinalPath(h uintptr) (string, error) {
+	return getFinalPathNameByHandle(syscall.Handle(h))
+}
+
+func (realWinFSAPI) FindFirstFile(path string) (bool, error) {
+	// Never let Win32 wildcard expansion match an unrelated file.
+	if strings.ContainsAny(path, "*?") {
+		return false, nil
 	}
+	ptr, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return false, err
+	}
+	var data syscall.Win32finddata
+	sh, err := syscall.FindFirstFile(ptr, &data)
+	if err != nil {
+		return false, err
+	}
+	_ = syscall.FindClose(sh)
+	return true, nil
+}
+
+func (realWinFSAPI) IsAccessOrSharingErr(err error) bool {
+	return errors.Is(err, syscall.ERROR_ACCESS_DENIED) || errors.Is(err, winErrorSharingViolation)
+}
+
+func (realWinFSAPI) Canonicalize(path string) (string, error) {
+	return canonicalizeWindowsPath(path)
+}
+
+// tryCanonicalizeIfExistsWindows matches Rust `if !path.exists() { Ok(path) } else { fs::canonicalize(path) }`
+// on Windows, including FindFirstFile fallback on access/sharing errors and
+// propagating GetFinalPathNameByHandleW errors after positive metadata.
+func tryCanonicalizeIfExistsWindows(p string) (string, error) {
+	return tryResolveWindowsWithAPI(p, realWinFSAPI{})
 }

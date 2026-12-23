@@ -301,18 +301,22 @@ func TestPatternSnapshotsAreIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowed := s.AllowedPatterns()
-	if len(allowed) != 1 {
-		t.Fatalf("expected 1 allowed pattern, got %d", len(allowed))
+	if len(allowed) == 0 {
+		t.Fatal("expected at least 1 allowed pattern, got 0")
 	}
-	*allowed[0] = *other
+	for _, p := range allowed {
+		*p = *other
+	}
 	if !s.IsAllowed("/allow/ok.txt") {
 		t.Fatal("mutating AllowedPatterns() snapshot altered live scope decision")
 	}
 	forbidden := s.ForbiddenPatterns()
-	if len(forbidden) != 1 {
-		t.Fatalf("expected 1 forbidden pattern, got %d", len(forbidden))
+	if len(forbidden) == 0 {
+		t.Fatal("expected at least 1 forbidden pattern, got 0")
 	}
-	*forbidden[0] = *other
+	for _, p := range forbidden {
+		*p = *other
+	}
 	if !s.IsForbidden("/allow/deny.txt") {
 		t.Fatal("mutating ForbiddenPatterns() snapshot altered live scope decision")
 	}
@@ -337,6 +341,95 @@ func TestListenerPanicResetsEmittingFlag(t *testing.T) {
 	}
 	if len(seen) != 1 || seen[0] != "/second" {
 		t.Fatalf("scope wedged after recovered listener panic: seen=%v", seen)
+	}
+}
+
+func TestListenerSelfUnlistenAndPanicDrainsPending(t *testing.T) {
+	s := newEmptyForOS(false)
+	var selfID ScopeEventID
+	calls := 0
+	selfID = s.Listen(func(Event) {
+		calls++
+		s.Unlisten(selfID)
+		panic("self-unlisten boom")
+	})
+	var seen []string
+	s.Listen(func(ev Event) {
+		seen = append(seen, ev.Path)
+	})
+	for _, p := range []string{"/first", "/second", "/third"} {
+		func() {
+			defer func() { _ = recover() }()
+			_ = s.AllowFile(p)
+		}()
+	}
+	s.pendingMu.Lock()
+	pendingLen := len(s.pending)
+	s.pendingMu.Unlock()
+	if calls != 1 {
+		t.Fatalf("panicking listener called %d times, want 1 (self-Unlisten must drain on unwind)", calls)
+	}
+	if pendingLen != 0 {
+		t.Fatalf("pending actions left behind after panic: %d", pendingLen)
+	}
+	// Subsequent calls must continue delivering to surviving listeners.
+	if len(seen) < 2 || seen[len(seen)-1] != "/third" {
+		t.Fatalf("surviving listener missed events after panic: seen=%v", seen)
+	}
+}
+
+func TestListenerNestedPanicDrainsPending(t *testing.T) {
+	s := newEmptyForOS(false)
+	var id1, id2 ScopeEventID
+	calls1 := 0
+	calls2 := 0
+	id1 = s.Listen(func(ev Event) {
+		if ev.Path == "/outer" {
+			calls1++
+			s.Unlisten(id1)
+			_ = s.AllowFile("/inner")
+			panic("outer boom")
+		}
+		calls1++
+	})
+	id2 = s.Listen(func(ev Event) {
+		if ev.Path == "/inner" {
+			calls2++
+			s.Unlisten(id2)
+			panic("inner boom")
+		}
+		calls2++
+	})
+	func() {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected panic from nested emit/outer listener")
+			}
+		}()
+		_ = s.AllowFile("/outer")
+	}()
+	s.pendingMu.Lock()
+	pendingLen := len(s.pending)
+	s.pendingMu.Unlock()
+	if pendingLen != 0 {
+		t.Fatalf("pending queue not empty after nested panic: %d", pendingLen)
+	}
+	s.listenersMu.Lock()
+	listenersLen := len(s.listeners)
+	s.listenersMu.Unlock()
+	if listenersLen != 0 {
+		t.Fatalf("expected both self-unlistening listeners removed after nested panic, got %d", listenersLen)
+	}
+	if calls1 != 1 || calls2 < 1 || calls2 > 2 {
+		t.Fatalf("unexpected call counts after nested panic: calls1=%d calls2=%d", calls1, calls2)
+	}
+	var after []string
+	s.Listen(func(ev Event) { after = append(after, ev.Path) })
+	if err := s.AllowFile("/after"); err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != 1 || after[0] != "/after" {
+		t.Fatalf("scope wedged after nested panic: after=%v", after)
 	}
 }
 

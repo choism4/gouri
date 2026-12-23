@@ -261,6 +261,10 @@ func (s *Scope) Unlisten(id ScopeEventID) {
 	s.listenersMu.Unlock()
 }
 
+// emit notifies listeners of ev. If a listener panics, the defer resets
+// emitting, releases listenersMu, and drains all pending removals,
+// registrations, and queued events (preserving FIFO order even across nested
+// panics) before the panic continues unwinding.
 func (s *Scope) emit(ev Event) {
 	if s.emitting.Swap(true) {
 		s.pendingMu.Lock()
@@ -274,6 +278,7 @@ func (s *Scope) emit(ev Event) {
 		defer func() {
 			s.emitting.Store(false)
 			s.listenersMu.Unlock()
+			s.drainPending()
 		}()
 		for _, fn := range s.listeners {
 			if fn != nil {
@@ -281,13 +286,26 @@ func (s *Scope) emit(ev Event) {
 			}
 		}
 	}()
+}
 
+func (s *Scope) drainPending() {
 	s.pendingMu.Lock()
 	pending := s.pending
 	s.pending = nil
 	s.pendingMu.Unlock()
 
-	for _, action := range pending {
+	for i, action := range pending {
+		if i+1 < len(pending) && action.kind == pendingEmit {
+			rest := append([]pendingAction(nil), pending[i+1:]...)
+			defer func() {
+				s.pendingMu.Lock()
+				s.pending = append(rest, s.pending...)
+				s.pendingMu.Unlock()
+				s.drainPending()
+			}()
+			s.emit(action.event)
+			return
+		}
 		switch action.kind {
 		case pendingUnlisten:
 			s.Unlisten(action.id)
