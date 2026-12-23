@@ -78,4 +78,8 @@ func TestDoctorExecAndSections(t *testing.T) {
 			t.Errorf("missing %q in doctor output:\n%s", want, out)
 		}
 	}
+	emptySec := section.CheckDeviceList(nil, func() ([]string, error) { return nil, nil })
+	if !strings.Contains(emptySec.Format(util.DefaultTextWrapper()), "No connected devices were found") {
+		t.Fatalf("expected empty device list fallback, got %q", emptySec.Format(util.DefaultTextWrapper()))
+	}
 }

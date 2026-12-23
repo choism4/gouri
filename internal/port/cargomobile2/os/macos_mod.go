@@ -7,7 +7,7 @@
 package osutil
 
 import (
-	"path/filepath"
+	"path"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
@@ -39,16 +39,17 @@ func OpenInXcode(runner util.Runner, path string) error {
 }
 
 // MacOSOpenFileWith mirrors src/os/macos/mod.rs::open_file_with using runner.
-func MacOSOpenFileWith(runner util.Runner, app, path string, env map[string]string, xcodeDeveloperDir string) error {
+// Uses POSIX forward-slash path rules regardless of host OS.
+func MacOSOpenFileWith(runner util.Runner, app, targetPath string, env map[string]string, xcodeDeveloperDir string) error {
 	if app == "Xcode" && xcodeDeveloperDir != "" {
-		appDir := filepath.Dir(filepath.Dir(xcodeDeveloperDir))
-		if filepath.Ext(appDir) == ".app" {
+		appDir := path.Dir(path.Dir(xcodeDeveloperDir))
+		if path.Ext(appDir) == ".app" {
 			app = appDir
 		}
 	}
 	_, err := util.RunCommand(runner, util.Command{
 		Program: "open",
-		Args:    []string{"-a", app, path},
+		Args:    []string{"-a", app, targetPath},
 		Env:     env,
 		Detach:  true,
 	})

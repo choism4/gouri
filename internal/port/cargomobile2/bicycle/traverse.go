@@ -43,19 +43,37 @@ type PathTransform func(path string) (string, error)
 // NoTransform mirrors bicycle::no_transform.
 func NoTransform(path string) (string, error) { return path, nil }
 
+// rustFileStem mirrors Rust std::path::Path::file_stem (keeps leading-dot names like ".name").
+func rustFileStem(name string) string {
+	if name == "" || name == "." || name == ".." {
+		return ""
+	}
+	dot := strings.LastIndexByte(name, '.')
+	if dot <= 0 {
+		return name
+	}
+	return name[:dot]
+}
+
+// rustExt mirrors Rust std::path::Path::extension (returns "" for ".hbs").
+func rustExt(name string) string {
+	dot := strings.LastIndexByte(name, '.')
+	if dot <= 0 {
+		return ""
+	}
+	return name[dot+1:]
+}
+
 func appendPath(base, other string, stripExt bool) string {
 	tail := filepath.Base(other)
 	if stripExt {
-		ext := filepath.Ext(tail)
-		if ext != "" {
-			tail = strings.TrimSuffix(tail, ext)
-		}
+		tail = rustFileStem(tail)
 	}
 	return filepath.Join(base, tail)
 }
 
 func fileAction(src, dest string, transform PathTransform, templateExt string) (Action, error) {
-	isTemplate := templateExt != "" && strings.TrimPrefix(filepath.Ext(src), ".") == templateExt
+	isTemplate := templateExt != "" && rustExt(filepath.Base(src)) == templateExt
 	if isTemplate {
 		d, err := transform(appendPath(dest, src, true))
 		if err != nil {
@@ -143,7 +161,8 @@ func traverseDir(src, dest string, transform PathTransform, templateExt string, 
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	for _, entry := range entries {
 		p := filepath.Join(src, entry.Name())
-		if entry.IsDir() {
+		// Use os.Stat (not entry.IsDir()) to follow symlinks to directories, matching Rust path.is_dir().
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
 			if err := traverseDir(p, appendPath(dest, p, false), transform, templateExt, front, back); err != nil {
 				return err
 			}
