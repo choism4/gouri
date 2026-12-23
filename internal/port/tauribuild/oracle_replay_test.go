@@ -13,8 +13,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/choism4/gouri/internal/port/toml"
 )
 
 type oracleRecord struct {
@@ -23,74 +21,6 @@ type oracleRecord struct {
 	Error      *string           `json:"error"`
 	Directives []string          `json:"directives"`
 	Files      map[string]string `json:"files"`
-}
-
-type simpleCargoParser struct{}
-
-func (simpleCargoParser) ParseManifest(path string) (CargoManifest, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return CargoManifest{}, err
-	}
-	tbl, err := toml.Parse(string(raw))
-	if err != nil {
-		return CargoManifest{}, err
-	}
-	var m CargoManifest
-	if pkgVal, ok := tbl.Get("package"); ok {
-		if pkgTbl, ok := pkgVal.(*toml.Table); ok {
-			if n, ok := pkgTbl.Get("name"); ok {
-				if s, ok := n.(toml.StringValue); ok {
-					m.PackageName = string(s)
-					m.HasPackage = true
-				}
-			}
-		}
-	}
-	m.Dependencies = parseDepMap(tbl, "dependencies")
-	m.BuildDependencies = parseDepMap(tbl, "build-dependencies")
-	if tVal, ok := tbl.Get("target"); ok {
-		if tTbl, ok := tVal.(*toml.Table); ok {
-			m.TargetDeps = make(map[string]CargoTargetDeps, tTbl.Len())
-			for _, e := range tTbl.Entries() {
-				if sub, ok := e.Value.(*toml.Table); ok {
-					m.TargetDeps[e.Key] = CargoTargetDeps{
-						Dependencies:      parseDepMap(sub, "dependencies"),
-						BuildDependencies: parseDepMap(sub, "build-dependencies"),
-					}
-				}
-			}
-		}
-	}
-	return m, nil
-}
-
-func parseDepMap(tbl *toml.Table, key string) map[string]CargoDependency {
-	v, ok := tbl.Get(key)
-	if !ok {
-		return nil
-	}
-	sub, ok := v.(*toml.Table)
-	if !ok {
-		return nil
-	}
-	out := make(map[string]CargoDependency, sub.Len())
-	for _, e := range sub.Entries() {
-		var dep CargoDependency
-		if dt, ok := e.Value.(*toml.Table); ok {
-			if fv, ok := dt.Get("features"); ok {
-				if arr, ok := fv.(*toml.ArrayValue); ok {
-					for _, item := range arr.Items {
-						if s, ok := item.(toml.StringValue); ok {
-							dep.Features = append(dep.Features, string(s))
-						}
-					}
-				}
-			}
-		}
-		out[e.Key] = dep
-	}
-	return out
 }
 
 func writeTestFile(t *testing.T, path, content string) {
@@ -189,7 +119,10 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 				"OUT_DIR":             outDir,
 			}
 			attrs := NewAttributes()
-			writeRoot := work
+			writeRoot := outDir
+			targetWriteRoot := filepath.Join(work, "target")
+			androidWriteRoot := outDir
+			expectNoAllowedCommands := true
 
 			switch rec.Scenario {
 			case "linux_minimal_dev":
@@ -209,6 +142,7 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 				if err := os.MkdirAll(filepath.Join(proj, "app"), 0o755); err != nil {
 					t.Fatal(err)
 				}
+				androidWriteRoot = proj
 				envVars["CARGO_CFG_TARGET_OS"] = "android"
 				envVars["TARGET"] = "aarch64-linux-android"
 				envVars["TAURI_ANDROID_PROJECT_PATH"] = proj
@@ -263,30 +197,52 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 				attrs = attrs.ConfigPath("my configs/tauri.conf.json")
 			case "out_dir_missing_build_ancestor":
 				outDir = filepath.Join(work, "flat-out")
+				writeRoot = outDir
 				if err := os.MkdirAll(outDir, 0o755); err != nil {
 					t.Fatal(err)
 				}
 				writeTestFile(t, filepath.Join(work, "tauri.conf.json"), oracleBaseConf("com.example.flat"))
 				writeTestFile(t, filepath.Join(work, "Cargo.toml"), oracleBaseCargo("", ""))
 				envVars["OUT_DIR"] = outDir
+			case "global_api_script_env":
+				setup(oracleBaseConf("com.example.api"), oracleBaseCargo("", ""))
+				myAPI := filepath.Join(work, "my-api.js")
+				tauriAPI := filepath.Join(work, "tauri-api.js")
+				writeTestFile(t, myAPI, "console.log('my');\n")
+				writeTestFile(t, tauriAPI, "console.log('tauri');\n")
+				envVars["DEP_MY_GLOBAL_API_SCRIPT_PATH"] = myAPI
+				envVars["DEP_TAURI_GLOBAL_API_SCRIPT_PATH"] = tauriAPI
+			case "remove_unused_commands_project_dir":
+				setup(oracleBaseConf("com.example.rm"), oracleBaseCargo("", ""))
+				writeTestFile(t, filepath.Join(work, "permissions", "can-read.toml"), "[[permission]]\nidentifier = \"can-read\"\ncommands.allow = [\"read_file\"]\n")
+				writeTestFile(t, filepath.Join(work, "capabilities", "default.json"), `{"identifier":"default","windows":["main"],"permissions":["can-read"]}`)
+				envVars["REMOVE_UNUSED_COMMANDS"] = work
+				expectNoAllowedCommands = false
+			case "remove_unused_commands_nonexistent_true":
+				setup(oracleBaseConf("com.example.rmbad"), oracleBaseCargo("", ""))
+				writeTestFile(t, filepath.Join(work, "permissions", "can-read.toml"), "[[permission]]\nidentifier = \"can-read\"\ncommands.allow = [\"read_file\"]\n")
+				writeTestFile(t, filepath.Join(work, "capabilities", "default.json"), `{"identifier":"default","windows":["main"],"permissions":["can-read"]}`)
+				envVars["REMOVE_UNUSED_COMMANDS"] = "true"
+				expectNoAllowedCommands = false
+			case "manifest_error_before_acl_error":
+				setup(oracleBaseConf("com.example.order"), oracleBaseCargo(`"isolation"`, ""))
+				writeTestFile(t, filepath.Join(work, "capabilities", "default.json"), `{"identifier":"default","windows":["main"],"permissions":["missing-perm"]}`)
+			case "resource_map_relative_watch":
+				setup(`{"productName":"Demo App","version":"1.2.3","identifier":"com.example.mapwatch","bundle":{"resources":{"assets/data.txt":"nested/data.txt"}}}`, oracleBaseCargo("", ""))
+				writeTestFile(t, filepath.Join(work, "assets", "data.txt"), "mapped-data")
 			default:
 				t.Fatalf("unhandled oracle scenario %q", rec.Scenario)
 			}
 
+			// Exercise real in-package defaults (no fake TOML, GlobFinder, ManifestParser,
+			// ResourceResolver, or GlobalAPIScriptsSaver).
 			deps := Deps{
 				Env:              newFakeEnv(work, envVars),
 				JSON:             stdJSONCodec{},
-				TOML:             portTOMLParser{},
-				GlobFinder:       testGlobFinder{root: work},
-				ManifestParser:   simpleCargoParser{},
-				ResourceResolver: fakeResourceResolver{root: work},
 				WindowsResource:  func() WindowsResourceCompiler { return newFakeWinRes() },
 				WriteRoot:        writeRoot,
-			}
-			// Keep acl_app_and_inlined_plugin_ok WriteRoot constrained to outDir
-			// so we also verify zero writes to CWD/permissions or CWD/gen.
-			if rec.Scenario == "acl_app_and_inlined_plugin_ok" {
-				deps.WriteRoot = outDir
+				TargetWriteRoot:  targetWriteRoot,
+				AndroidWriteRoot: androidWriteRoot,
 			}
 
 			res, err := TryBuild(attrs, deps)
@@ -303,9 +259,11 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 			if !rec.OK && rec.Error != nil {
 				gotErr := normPath(err.Error())
 				wantErr := *rec.Error
-				if rec.Scenario == "out_dir_missing_build_ancestor" {
-					// Go quotes path with %q rather than Rust Debug {:?}; verify core message & path.
-					if !strings.Contains(gotErr, "failed to resolve the target directory from") || !strings.Contains(gotErr, "flat-out") {
+				if rec.Scenario == "out_dir_missing_build_ancestor" || rec.Scenario == "remove_unused_commands_nonexistent_true" {
+					if rec.Scenario == "out_dir_missing_build_ancestor" && (!strings.Contains(gotErr, "failed to resolve the target directory from") || !strings.Contains(gotErr, "flat-out")) {
+						t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
+					}
+					if rec.Scenario == "remove_unused_commands_nonexistent_true" && !strings.Contains(gotErr, "true/tauri.conf.json") {
 						t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
 					}
 				} else if gotErr != wantErr {
@@ -313,15 +271,13 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 				}
 			}
 
+			// Compare directives on BOTH success and failure to catch early directive mismatches.
 			gotDirs := make([]string, len(res.Directives))
 			for i, d := range res.Directives {
 				gotDirs[i] = normPath(d.Raw)
 			}
-			wantDirs := rec.Directives
-			if rec.Scenario == "acl_app_and_inlined_plugin_ok" {
-				// Documented safety departure: autogenerated app permissions stay under
-				// WriteRoot (outDir), so CWD/permissions is never created and therefore
-				// not emitted as cargo:rerun-if-changed=permissions.
+			wantDirs := append([]string(nil), rec.Directives...)
+			if rec.Scenario == "acl_app_and_inlined_plugin_ok" || rec.Scenario == "acl_missing_allow_prefix_suggestion" {
 				if pathExists(filepath.Join(work, "permissions")) {
 					t.Fatalf("safety violation: created CWD permissions dir outside WriteRoot")
 				}
@@ -334,20 +290,25 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 				wantDirs = filtered
 			}
 			if rec.Scenario == "android_gradle_generation" {
-				// Go sorts DEP_*_ANDROID_LIBRARY_PATH deterministically.
+				// Compare directive sets only for android_gradle_generation because upstream
+				// iterates std::env::vars_os() in arbitrary order.
 				sort.Strings(gotDirs)
-				wantSorted := append([]string(nil), wantDirs...)
-				sort.Strings(wantSorted)
-				wantDirs = wantSorted
+				sort.Strings(wantDirs)
 			}
-			if rec.OK && !reflect.DeepEqual(gotDirs, wantDirs) {
+			if !reflect.DeepEqual(gotDirs, wantDirs) {
 				t.Fatalf("directives mismatch:\ngot:  %v\nwant: %v", gotDirs, wantDirs)
+			}
+
+			// Verify no unexpected allowed-commands.json when REMOVE_UNUSED_COMMANDS is unset.
+			if rec.OK && expectNoAllowedCommands {
+				if pathExists(filepath.Join(outDir, "allowed-commands.json")) {
+					t.Fatalf("unexpected allowed-commands.json when REMOVE_UNUSED_COMMANDS is unset")
+				}
 			}
 
 			for rel, wantContent := range rec.Files {
 				checkRel := rel
 				if rec.Scenario == "acl_app_and_inlined_plugin_ok" && strings.HasPrefix(rel, "permissions/") {
-					// Documented safety departure: autogenerated app permissions stay under WriteRoot (outDir).
 					if pathExists(filepath.Join(work, rel)) {
 						t.Fatalf("safety violation: wrote %s outside WriteRoot", rel)
 					}
@@ -359,7 +320,6 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 				}
 				gotContent := norm(string(b))
 				if rec.Scenario == "android_gradle_generation" {
-					// Compare line sets for deterministic env var ordering and cross-OS path separators.
 					workEsc := strings.ReplaceAll(work, `\`, `\\`)
 					normGradle := func(s string) string {
 						s = strings.ReplaceAll(s, workEsc, "<WORK>")
@@ -375,9 +335,13 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 					}
 					continue
 				}
-				if strings.HasSuffix(rel, "allowed-commands.json") {
+				if strings.HasSuffix(rel, ".json") || strings.HasSuffix(rel, "__global-api-script.js") {
 					var g, w any
-					if err := json.Unmarshal([]byte(gotContent), &g); err != nil {
+					workEsc := strings.ReplaceAll(work, `\`, `\\`)
+					normJSON := strings.ReplaceAll(string(b), workEsc, "<WORK>")
+					normJSON = strings.ReplaceAll(normJSON, work, "<WORK>")
+					normJSON = strings.ReplaceAll(normJSON, `\\`, "/")
+					if err := json.Unmarshal([]byte(normJSON), &g); err != nil {
 						t.Fatal(err)
 					}
 					if err := json.Unmarshal([]byte(wantContent), &w); err != nil {

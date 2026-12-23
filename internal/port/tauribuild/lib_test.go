@@ -12,10 +12,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/choism4/gouri/internal/port/glob"
 	"github.com/choism4/gouri/internal/port/tauriutils"
-	"github.com/choism4/gouri/internal/port/toml"
 )
 
 type fakeEnv struct {
@@ -75,91 +74,12 @@ func (stdJSONCodec) Marshal(v any) (string, error) {
 	return string(b), err
 }
 
-type portTOMLParser struct{}
-
-func (portTOMLParser) ParseTOML(data []byte, dst any) error {
-	tbl, err := toml.Parse(string(data))
-	if err != nil {
-		return err
+func writeMinimalCargo(t *testing.T, dir, pkgName string) {
+	t.Helper()
+	content := "[package]\nname = \"" + pkgName + "\"\nversion = \"1.0.0\"\nedition = \"2024\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "Cargo.toml"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	b, err := json.Marshal(tomlValueToAny(tbl))
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, dst)
-}
-
-func tomlValueToAny(v toml.Value) any {
-	switch x := v.(type) {
-	case toml.StringValue:
-		return string(x)
-	case toml.IntegerValue:
-		return int64(x)
-	case toml.FloatValue:
-		return float64(x)
-	case toml.BooleanValue:
-		return bool(x)
-	case toml.DatetimeValue:
-		return toml.Datetime(x).String()
-	case *toml.ArrayValue:
-		out := make([]any, len(x.Items))
-		for i, item := range x.Items {
-			out[i] = tomlValueToAny(item)
-		}
-		return out
-	case *toml.Table:
-		out := make(map[string]any, x.Len())
-		for _, e := range x.Entries() {
-			out[e.Key] = tomlValueToAny(e.Value)
-		}
-		return out
-	default:
-		return nil
-	}
-}
-
-// testGlobFinder matches filesystem paths under a root directory using
-// internal/port/glob (never Go's filepath.Glob).
-type testGlobFinder struct {
-	root string
-}
-
-func (f testGlobFinder) GlobPaths(pattern string) ([]string, error) {
-	base := f.root
-	pat := filepath.ToSlash(pattern)
-	if !filepath.IsAbs(pattern) {
-		pat = filepath.ToSlash(filepath.Join(f.root, pattern))
-	}
-	// Resolve deepest non-glob prefix as walk root when pattern is absolute.
-	walkRoot := base
-	if filepath.IsAbs(pattern) {
-		if idx := strings.IndexAny(pat, "*?["); idx >= 0 {
-			prefix := pat[:idx]
-			if slash := strings.LastIndexByte(prefix, '/'); slash >= 0 {
-				walkRoot = filepath.FromSlash(prefix[:slash+1])
-			}
-		} else {
-			walkRoot = pattern
-		}
-	}
-	if _, err := os.Stat(walkRoot); err != nil {
-		return nil, nil
-	}
-	p, err := glob.New(pat)
-	if err != nil {
-		return nil, err
-	}
-	var matches []string
-	_ = filepath.WalkDir(walkRoot, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if p.Matches(filepath.ToSlash(path)) {
-			matches = append(matches, path)
-		}
-		return nil
-	})
-	return matches, nil
 }
 
 type fakeWinRes struct {
@@ -189,40 +109,6 @@ func (w *fakeWinRes) SetIconWithID(p, id string)                 { w.iconPath = 
 func (w *fakeWinRes) Compile() error {
 	w.compiled = true
 	return w.compileErr
-}
-
-type fakeResourceResolver struct {
-	root string
-}
-
-func (r fakeResourceResolver) ExternalBinaries(paths []string, targetTriple string, _ tauriutils.Target) []string {
-	out := make([]string, len(paths))
-	for i, p := range paths {
-		out[i] = p + "-" + targetTriple
-	}
-	return out
-}
-
-func (r fakeResourceResolver) ResolvePaths(patterns []string, _ bool) (ResolvedResources, error) {
-	var res ResolvedResources
-	for _, p := range patterns {
-		res.Entries = append(res.Entries, ResourceEntry{SourcePath: p, TargetPath: p})
-		res.RerunIfChanged = append(res.RerunIfChanged, p)
-	}
-	return res, nil
-}
-
-func (r fakeResourceResolver) ResolveMap(mapping map[string]string, _ bool) (ResolvedResources, error) {
-	var res ResolvedResources
-	for src, dst := range mapping {
-		full := src
-		if !filepath.IsAbs(src) {
-			full = filepath.Join(r.root, src)
-		}
-		res.Entries = append(res.Entries, ResourceEntry{SourcePath: full, TargetPath: dst})
-		res.RerunIfChanged = append(res.RerunIfChanged, full)
-	}
-	return res, nil
 }
 
 func TestTargetDirFromOutDirUpstream(t *testing.T) {
@@ -378,6 +264,7 @@ func TestWindowsResourceFieldsAndStaticMetabuild(t *testing.T) {
     "icon": ["icons/icon.png", "icons/icon.ico"]
   }
 }`
+	writeMinimalCargo(t, tmp, "widget-pkg")
 	if err := os.WriteFile(filepath.Join(tmp, "tauri.conf.json"), []byte(conf), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -396,8 +283,6 @@ func TestWindowsResourceFieldsAndStaticMetabuild(t *testing.T) {
 	deps := Deps{
 		Env:             env,
 		JSON:            stdJSONCodec{},
-		TOML:            portTOMLParser{},
-		GlobFinder:      testGlobFinder{root: tmp},
 		WindowsResource: func() WindowsResourceCompiler { return winRes },
 		WriteRoot:       filepath.Join(tmp, "target"),
 	}
@@ -427,7 +312,7 @@ func TestWindowsResourceFieldsAndStaticMetabuild(t *testing.T) {
 	if winRes.kv["CompanyName"] != "acme" || winRes.kv["LegalCopyright"] != "Copyright Acme" {
 		t.Fatalf("unexpected company/copyright: %+v", winRes.kv)
 	}
-	if winRes.iconID != "32512" || winRes.iconPath != iconPath {
+	if winRes.iconID != "32512" || winRes.iconPath != rustJoin(tmp, "icons/icon.ico") {
 		t.Fatalf("unexpected icon: (%q, %q)", winRes.iconPath, winRes.iconID)
 	}
 	hasMeta := false
@@ -460,6 +345,7 @@ func TestWindowsGnuCopiesWebView2Loader(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, "icons", "icon.ico"), []byte("ico"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	writeMinimalCargo(t, tmp, "gnu-pkg")
 	conf := `{"identifier":"com.acme.gnu","bundle":{"publisher":"Acme Inc"}}`
 	if err := os.WriteFile(filepath.Join(tmp, "tauri.conf.json"), []byte(conf), 0o644); err != nil {
 		t.Fatal(err)
@@ -477,8 +363,6 @@ func TestWindowsGnuCopiesWebView2Loader(t *testing.T) {
 	deps := Deps{
 		Env:             env,
 		JSON:            stdJSONCodec{},
-		TOML:            portTOMLParser{},
-		GlobFinder:      testGlobFinder{root: tmp},
 		WindowsResource: func() WindowsResourceCompiler { return winRes },
 		WriteRoot:       filepath.Join(tmp, "target"),
 	}
@@ -559,6 +443,7 @@ func TestConfigPathSpacesAndUnknownFieldHint(t *testing.T) {
 	if err := os.WriteFile(confPath, []byte(`{"identifier":"com.example.spaced"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	writeMinimalCargo(t, tmp, "spaced-pkg")
 	outDir := filepath.Join(tmp, "target", "debug", "build", "app-1", "out")
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -570,11 +455,9 @@ func TestConfigPathSpacesAndUnknownFieldHint(t *testing.T) {
 		"OUT_DIR":             outDir,
 	})
 	deps := Deps{
-		Env:        env,
-		JSON:       stdJSONCodec{},
-		TOML:       portTOMLParser{},
-		GlobFinder: testGlobFinder{root: tmp},
-		WriteRoot:  filepath.Join(tmp, "target"),
+		Env:       env,
+		JSON:      stdJSONCodec{},
+		WriteRoot: filepath.Join(tmp, "target"),
 	}
 	res, err := TryBuild(NewAttributes().ConfigPath(confPath), deps)
 	if err != nil {
@@ -613,6 +496,7 @@ func TestTryBuildResourceMapAndSidecar(t *testing.T) {
     "externalBin": ["` + filepath.ToSlash(filepath.Join(tmp, "tool")) + `"]
   }
 }`
+	writeMinimalCargo(t, tmp, "resmap-pkg")
 	if err := os.WriteFile(filepath.Join(tmp, "tauri.conf.json"), []byte(conf), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -623,12 +507,9 @@ func TestTryBuildResourceMapAndSidecar(t *testing.T) {
 		"OUT_DIR":             outDir,
 	})
 	deps := Deps{
-		Env:              env,
-		JSON:             stdJSONCodec{},
-		TOML:             portTOMLParser{},
-		GlobFinder:       testGlobFinder{root: tmp},
-		ResourceResolver: fakeResourceResolver{root: tmp},
-		WriteRoot:        filepath.Join(tmp, "target"),
+		Env:       env,
+		JSON:      stdJSONCodec{},
+		WriteRoot: filepath.Join(tmp, "target"),
 	}
 	res, err := TryBuild(NewAttributes().ConfigPath(filepath.Join(tmp, "tauri.conf.json")), deps)
 	if err != nil {
@@ -646,8 +527,236 @@ func TestTryBuildResourceMapAndSidecar(t *testing.T) {
 	for i, d := range res.Directives {
 		rawDirs[i] = d.Raw
 	}
-	if !slices.Contains(rawDirs, "cargo:rerun-if-changed="+filepath.Join(tmp, "src.txt")) {
-		t.Fatalf("expected rerun-if-changed for resource in %v", rawDirs)
+	// Default ResourceResolver preserves relative watch path matching Rust ResourcePaths.
+	if !slices.Contains(rawDirs, "cargo:rerun-if-changed=src.txt") {
+		t.Fatalf("expected relative rerun-if-changed=src.txt for resource in %v", rawDirs)
+	}
+}
+
+func TestNoSilentSkipsAndDefaults(t *testing.T) {
+	tmp := t.TempDir()
+	outDir := filepath.Join(tmp, "target", "debug", "build", "app-1", "out")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeMinimalCargo(t, tmp, "demo")
+	if err := os.WriteFile(filepath.Join(tmp, "tauri.conf.json"), []byte(`{"identifier":"com.example.defaults"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	env := newFakeEnv(tmp, map[string]string{
+		"CARGO_CFG_TARGET_OS": "linux",
+		"TARGET":              "x86_64-unknown-linux-gnu",
+		"DEP_TAURI_DEV":       "true",
+		"OUT_DIR":             outDir,
+	})
+
+	// Missing JSONCodec returns an explicit error naming JSONCodec.
+	if _, err := TryBuild(NewAttributes().ConfigPath(filepath.Join(tmp, "tauri.conf.json")), Deps{Env: env, WriteRoot: outDir}); err == nil || !strings.Contains(err.Error(), "JSONCodec") {
+		t.Fatalf("expected JSONCodec error, got %v", err)
+	}
+
+	// Empty build with NO GlobalAPIScriptsSaver still writes __global-api-script.js = [].
+	deps := Deps{Env: env, JSON: stdJSONCodec{}, WriteRoot: outDir}
+	if _, err := TryBuild(NewAttributes().ConfigPath(filepath.Join(tmp, "tauri.conf.json")), deps); err != nil {
+		t.Fatalf("TryBuild failed: %v", err)
+	}
+	apiBytes, err := os.ReadFile(filepath.Join(outDir, GlobalAPIScriptFileListPath))
+	if err != nil || string(apiBytes) != "[]" {
+		t.Fatalf("expected __global-api-script.js = [], got %q err=%v", apiBytes, err)
+	}
+
+	// Default ResourceResolver suffixes .exe on Windows.
+	bins := defaultResourceResolver{cwd: tmp}.ExternalBinaries([]string{"bin/helper"}, "x86_64-pc-windows-msvc", tauriutils.TargetWindows)
+	if len(bins) != 1 || bins[0] != "bin/helper-x86_64-pc-windows-msvc.exe" {
+		t.Fatalf("expected .exe suffix on Windows, got %v", bins)
+	}
+}
+
+func TestExecutableModesAndNoRewriteUnchanged(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX 0755 executable bits are Unix-only")
+	}
+	tmp := t.TempDir()
+	outDir := filepath.Join(tmp, "target", "debug", "build", "app-1", "out")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeMinimalCargo(t, tmp, "mode-pkg")
+	if err := os.WriteFile(filepath.Join(tmp, "sidecar-x86_64-apple-darwin"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fwSrc := filepath.Join(tmp, "Local.framework")
+	if err := os.MkdirAll(fwSrc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fwSrc, "Local"), []byte("macho"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "res.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conf := `{
+  "identifier": "com.example.modes",
+  "bundle": {
+    "externalBin": ["sidecar"],
+    "resources": {"res.txt": "mapped/res.txt"},
+    "macOS": {"frameworks": ["` + filepath.ToSlash(fwSrc) + `"]}
+  }
+}`
+	if err := os.WriteFile(filepath.Join(tmp, "tauri.conf.json"), []byte(conf), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := newFakeEnv(tmp, map[string]string{
+		"CARGO_CFG_TARGET_OS": "macos",
+		"TARGET":              "x86_64-apple-darwin",
+		"DEP_TAURI_DEV":       "true",
+		"OUT_DIR":             outDir,
+	})
+	deps := Deps{
+		Env:             env,
+		JSON:            stdJSONCodec{},
+		WriteRoot:       outDir,
+		TargetWriteRoot: filepath.Join(tmp, "target"),
+	}
+	attrs := NewAttributes().ConfigPath(filepath.Join(tmp, "tauri.conf.json"))
+	if _, err := TryBuild(attrs, deps); err != nil {
+		t.Fatalf("first TryBuild failed: %v", err)
+	}
+
+	sidecarDst := filepath.Join(tmp, "target", "debug", "sidecar")
+	fwDst := filepath.Join(tmp, "target", "Frameworks", "Local.framework", "Local")
+	resDst := filepath.Join(tmp, "target", "debug", "mapped", "res.txt")
+	aclDst := filepath.Join(outDir, "acl-manifests.json")
+	capsDst := filepath.Join(outDir, "capabilities.json")
+
+	for _, p := range []string{sidecarDst, fwDst} {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o755 {
+			t.Fatalf("expected %s mode 0755, got %04o", p, info.Mode().Perm())
+		}
+	}
+
+	// Set older mtimes and verify second run does not rewrite unchanged outputs.
+	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	tracked := []string{sidecarDst, fwDst, resDst, aclDst, capsDst}
+	for _, p := range tracked {
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := TryBuild(attrs, deps); err != nil {
+		t.Fatalf("second TryBuild failed: %v", err)
+	}
+	for _, p := range tracked {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !info.ModTime().Equal(old) {
+			t.Fatalf("expected unchanged file %s mtime %v, got %v", p, old, info.ModTime())
+		}
+	}
+}
+
+func TestAuthorizedRootsAndOutsideSentinels(t *testing.T) {
+	tmp := t.TempDir()
+	outDir := filepath.Join(tmp, "target", "debug", "build", "app-1", "out")
+	androidDir := filepath.Join(tmp, "android")
+	sentinel := filepath.Join(tmp, "outside-sentinel.txt")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(androidDir, "app", "src", "main"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sentinel, []byte("untouched"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manifestFile := filepath.Join(androidDir, "app", "src", "main", "AndroidManifest.xml")
+	if err := os.WriteFile(manifestFile, []byte("<manifest><application><activity/></application></manifest>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeMinimalCargo(t, tmp, "auth-pkg")
+	conf := `{
+  "identifier": "com.example.auth",
+  "bundle": {
+    "fileAssociations": [{"ext": ["demo"]}]
+  }
+}`
+	if err := os.WriteFile(filepath.Join(tmp, "tauri.conf.json"), []byte(conf), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := newFakeEnv(tmp, map[string]string{
+		"CARGO_CFG_TARGET_OS":        "android",
+		"TARGET":                     "aarch64-linux-android",
+		"DEP_TAURI_DEV":              "true",
+		"OUT_DIR":                    outDir,
+		"TAURI_ANDROID_PROJECT_PATH": androidDir,
+	})
+	attrs := NewAttributes().ConfigPath(filepath.Join(tmp, "tauri.conf.json"))
+
+	// Without AndroidWriteRoot, Android Gradle/manifest writes are refused.
+	if _, err := TryBuild(attrs, Deps{Env: env, JSON: stdJSONCodec{}, WriteRoot: outDir}); err == nil {
+		t.Fatal("expected refusal without AndroidWriteRoot")
+	}
+	// With AndroidWriteRoot authorized, writes succeed and outside sentinel stays untouched.
+	deps := Deps{Env: env, JSON: stdJSONCodec{}, WriteRoot: outDir, AndroidWriteRoot: androidDir}
+	if _, err := TryBuild(attrs, deps); err != nil {
+		t.Fatalf("TryBuild with AndroidWriteRoot failed: %v", err)
+	}
+	if got, err := os.ReadFile(sentinel); err != nil || string(got) != "untouched" {
+		t.Fatalf("outside sentinel modified: %q err=%v", got, err)
+	}
+}
+
+func TestAbsoluteInputPathsNoDoubling(t *testing.T) {
+	absIcon := "/abs/icons/icon.ico"
+	if got := rustJoin("/proj", absIcon); got != absIcon {
+		t.Fatalf("rustJoin(%q, %q) = %q, want %q", "/proj", absIcon, got, absIcon)
+	}
+	absWin := `C:\abs\icons\icon.ico`
+	if got := rustJoin(`C:\proj`, absWin); got != absWin {
+		t.Fatalf("rustJoin(%q, %q) = %q, want %q", `C:\proj`, absWin, got, absWin)
+	}
+
+	tmp := t.TempDir()
+	outDir := filepath.Join(tmp, "target", "debug", "build", "app-1", "out")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	iconFile := filepath.Join(tmp, "abs-icon.ico")
+	if err := os.WriteFile(iconFile, []byte("ico"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeMinimalCargo(t, tmp, "abs-pkg")
+	conf := `{"identifier":"com.example.abs","bundle":{"icon":["` + filepath.ToSlash(iconFile) + `"]}}`
+	if err := os.WriteFile(filepath.Join(tmp, "tauri.conf.json"), []byte(conf), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	winRes := newFakeWinRes()
+	env := newFakeEnv(tmp, map[string]string{
+		"CARGO_CFG_TARGET_OS":   "windows",
+		"CARGO_CFG_TARGET_ENV":  "msvc",
+		"CARGO_CFG_TARGET_ARCH": "x86_64",
+		"TARGET":                "x86_64-pc-windows-msvc",
+		"DEP_TAURI_DEV":         "true",
+		"OUT_DIR":               outDir,
+	})
+	deps := Deps{
+		Env:             env,
+		JSON:            stdJSONCodec{},
+		WindowsResource: func() WindowsResourceCompiler { return winRes },
+		WriteRoot:       outDir,
+	}
+	if _, err := TryBuild(NewAttributes().ConfigPath(filepath.Join(tmp, "tauri.conf.json")), deps); err != nil {
+		t.Fatalf("TryBuild failed: %v", err)
+	}
+	if filepath.ToSlash(winRes.iconPath) != filepath.ToSlash(iconFile) {
+		t.Fatalf("expected single absolute icon path %q, got %q", iconFile, winRes.iconPath)
 	}
 }
 

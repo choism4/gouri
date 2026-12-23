@@ -143,9 +143,10 @@ func readPluginsManifests(deps Deps) (map[string]acl.Manifest, error) {
 	var permMap map[string][]acl.PermissionFile
 	var scopeMap map[string]json.RawMessage
 	var err error
+	tomlParser := deps.tomlParser()
 
 	if deps.Env == nil {
-		permMap, err = acl.ReadPermissions(deps.TOML)
+		permMap, err = acl.ReadPermissions(tomlParser)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read plugin permissions: %w", err)
 		}
@@ -154,7 +155,7 @@ func readPluginsManifests(deps Deps) (map[string]acl.Manifest, error) {
 			return nil, fmt.Errorf("failed to read global scope schemas: %w", err)
 		}
 	} else {
-		permMap, err = readPermissionsFromEnv(deps.Env, deps.TOML)
+		permMap, err = readPermissionsFromEnv(deps.Env, tomlParser)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read plugin permissions: %w", err)
 		}
@@ -280,11 +281,13 @@ func addPermissionFilesPathDirective(res *BuildResult, outDir, pkgName string) {
 	res.addDirective(DirectivePermissionFilesPath, "", listPath, "cargo:PERMISSION_FILES_PATH="+listPath)
 }
 
-func inlinePlugins(outDir, writeRoot string, plugins map[string]InlinedPlugin, deps Deps, res *BuildResult) (inlinedPluginsACL, error) {
+func inlinePlugins(outDir, writeRoot, cwd string, plugins map[string]InlinedPlugin, deps Deps, res *BuildResult) (inlinedPluginsACL, error) {
 	result := inlinedPluginsACL{
 		manifests:       make(map[string]acl.Manifest, len(plugins)),
 		permissionFiles: make(map[string][]acl.PermissionFile, len(plugins)),
 	}
+	finder := deps.globFinder(cwd)
+	tomlParser := deps.tomlParser()
 	names := make([]string, 0, len(plugins))
 	for name := range plugins {
 		names = append(names, name)
@@ -293,7 +296,7 @@ func inlinePlugins(outDir, writeRoot string, plugins map[string]InlinedPlugin, d
 
 	for _, name := range names {
 		plugin := plugins[name]
-		pluginsRoot, err := safeJoinUnder(writeRoot, filepath.Join(outDir, "plugins"))
+		pluginsRoot, err := safeJoinUnder(writeRoot, rustJoin(outDir, "plugins"))
 		if err != nil {
 			return inlinedPluginsACL{}, err
 		}
@@ -307,6 +310,11 @@ func inlinePlugins(outDir, writeRoot string, plugins map[string]InlinedPlugin, d
 
 		var permissionFiles []acl.PermissionFile
 		if len(plugin.commands) > 0 {
+			for _, cmd := range plugin.commands {
+				if err := validateSafeSegment(cmd); err != nil {
+					return inlinedPluginsACL{}, fmt.Errorf("invalid plugin command name %q: %w", cmd, err)
+				}
+			}
 			auto, err := acl.AutogenerateCommandPermissions(pluginOutDir, plugin.commands, "", false)
 			if err != nil {
 				return inlinedPluginsACL{}, err
@@ -323,13 +331,16 @@ func inlinePlugins(outDir, writeRoot string, plugins map[string]InlinedPlugin, d
 					quoted[i] = fmt.Sprintf("%q", p)
 				}
 				content := fmt.Sprintf("# Automatically generated - DO NOT EDIT!\n[default]\npermissions = [%s]\n", strings.Join(quoted, ","))
-				defaultPath := filepath.Join(pluginOutDir, "default.toml")
+				defaultPath, err := safeJoinUnder(pluginOutDir, "default.toml")
+				if err != nil {
+					return inlinedPluginsACL{}, err
+				}
 				if err := tauriutils.WriteIfChanged(defaultPath, []byte(content)); err != nil {
 					return inlinedPluginsACL{}, fmt.Errorf("unable to autogenerate %q: %w", defaultPath, err)
 				}
 			}
 			pat := filepath.Join(glob.Escape(pluginOutDir), "*")
-			pfs, err := acl.DefinePermissions(pat, name, pluginOutDir, deps.GlobFinder, deps.TOML, func(string) bool { return true })
+			pfs, err := acl.DefinePermissions(pat, name, pluginOutDir, finder, tomlParser, func(string) bool { return true })
 			if err != nil {
 				return inlinedPluginsACL{}, err
 			}
@@ -338,19 +349,19 @@ func inlinePlugins(outDir, writeRoot string, plugins map[string]InlinedPlugin, d
 		}
 
 		if plugin.hasPattern {
-			pfs, err := acl.DefinePermissions(plugin.permissionsPathPattern, name, pluginOutDir, deps.GlobFinder, deps.TOML, func(string) bool { return true })
+			pfs, err := acl.DefinePermissions(plugin.permissionsPathPattern, name, pluginOutDir, finder, tomlParser, func(string) bool { return true })
 			if err != nil {
 				return inlinedPluginsACL{}, err
 			}
 			addPermissionFilesPathDirective(res, pluginOutDir, name)
 			permissionFiles = append(permissionFiles, pfs...)
 		} else {
-			defaultPermsPath := filepath.Join("permissions", name)
-			if pathExists(defaultPermsPath) {
-				res.addRerunIfChanged(defaultPermsPath)
+			defaultPermsRel := filepath.Join("permissions", name)
+			if pathExists(rustJoin(cwd, defaultPermsRel)) {
+				res.addRerunIfChanged(defaultPermsRel)
 			}
-			pat := filepath.Join(glob.Escape(defaultPermsPath), "**", "*")
-			pfs, err := acl.DefinePermissions(pat, name, pluginOutDir, deps.GlobFinder, deps.TOML, func(string) bool { return true })
+			pat := filepath.Join(glob.Escape(defaultPermsRel), "**", "*")
+			pfs, err := acl.DefinePermissions(pat, name, pluginOutDir, finder, tomlParser, func(string) bool { return true })
 			if err != nil {
 				return inlinedPluginsACL{}, err
 			}
@@ -369,8 +380,8 @@ type appManifestACL struct {
 	permissionFiles []acl.PermissionFile
 }
 
-func appManifestPermissions(outDir, writeRoot string, manifest AppManifest, inlinedPlugins map[string]InlinedPlugin, deps Deps, res *BuildResult) (appManifestACL, error) {
-	appOutDir, err := safeJoinUnder(writeRoot, filepath.Join(outDir, "app-manifest"))
+func appManifestPermissions(outDir, writeRoot, cwd string, manifest AppManifest, inlinedPlugins map[string]InlinedPlugin, deps Deps, res *BuildResult) (appManifestACL, error) {
+	appOutDir, err := safeJoinUnder(writeRoot, rustJoin(outDir, "app-manifest"))
 	if err != nil {
 		return appManifestACL{}, err
 	}
@@ -378,9 +389,16 @@ func appManifestPermissions(outDir, writeRoot string, manifest AppManifest, inli
 		return appManifestACL{}, err
 	}
 	const pkgName = "__app__"
+	finder := deps.globFinder(cwd)
+	tomlParser := deps.tomlParser()
 
 	var permissionFiles []acl.PermissionFile
 	if len(manifest.commands) > 0 {
+		for _, cmd := range manifest.commands {
+			if err := validateSafeSegment(cmd); err != nil {
+				return appManifestACL{}, fmt.Errorf("invalid app command name %q: %w", cmd, err)
+			}
+		}
 		// Departure for safety: upstream writes ./permissions/autogenerated in CWD.
 		autoPath, err := safeJoinUnder(writeRoot, filepath.Join("permissions", "autogenerated"))
 		if err != nil {
@@ -389,7 +407,7 @@ func appManifestPermissions(outDir, writeRoot string, manifest AppManifest, inli
 		if _, err := acl.AutogenerateCommandPermissions(autoPath, manifest.commands, "", false); err != nil {
 			return appManifestACL{}, err
 		}
-		pfs, err := acl.DefinePermissions(filepath.Join(autoPath, "*"), pkgName, appOutDir, deps.GlobFinder, deps.TOML, func(string) bool { return true })
+		pfs, err := acl.DefinePermissions(filepath.Join(autoPath, "*"), pkgName, appOutDir, finder, tomlParser, func(string) bool { return true })
 		if err != nil {
 			return appManifestACL{}, err
 		}
@@ -398,7 +416,7 @@ func appManifestPermissions(outDir, writeRoot string, manifest AppManifest, inli
 	}
 
 	if manifest.hasPattern {
-		pfs, err := acl.DefinePermissions(manifest.permissionsPathPattern, pkgName, appOutDir, deps.GlobFinder, deps.TOML, func(string) bool { return true })
+		pfs, err := acl.DefinePermissions(manifest.permissionsPathPattern, pkgName, appOutDir, finder, tomlParser, func(string) bool { return true })
 		if err != nil {
 			return appManifestACL{}, err
 		}
@@ -406,22 +424,18 @@ func appManifestPermissions(outDir, writeRoot string, manifest AppManifest, inli
 		permissionFiles = append(permissionFiles, pfs...)
 	} else {
 		defaultPermsPath := "permissions"
-		if pathExists(defaultPermsPath) {
+		if pathExists(rustJoin(cwd, defaultPermsPath)) {
 			res.addRerunIfChanged(defaultPermsPath)
 		}
-		cwd, err := deps.env().Getwd()
-		if err != nil {
-			return appManifestACL{}, err
-		}
-		permsRoot := filepath.Join(cwd, "permissions")
+		permsRoot := rustJoin(cwd, "permissions")
 		var excluded []string
 		for name := range inlinedPlugins {
-			if real, err := filepath.EvalSymlinks(filepath.Join(permsRoot, name)); err == nil {
+			if real, err := filepath.EvalSymlinks(rustJoin(permsRoot, name)); err == nil {
 				excluded = append(excluded, real)
 			}
 		}
 		pat := filepath.Join(defaultPermsPath, "**", "*")
-		pfs, err := acl.DefinePermissions(pat, pkgName, appOutDir, deps.GlobFinder, deps.TOML, func(p string) bool {
+		pfs, err := acl.DefinePermissions(pat, pkgName, appOutDir, finder, tomlParser, func(p string) bool {
 			for _, ex := range excluded {
 				if isWithinRoot(ex, p) {
 					return false
@@ -548,13 +562,20 @@ func BuildACL(outDir string, target tauriutils.Target, config tauriutils.Config,
 	if err != nil {
 		return err
 	}
+	env := deps.env()
+	cwd, err := env.Getwd()
+	if err != nil {
+		return fmt.Errorf("resolve current dir for ACL build: %w", err)
+	}
+	finder := deps.globFinder(cwd)
+	tomlParser := deps.tomlParser()
 
 	aclManifests, err := readPluginsManifests(deps)
 	if err != nil {
 		return err
 	}
 
-	appACL, err := appManifestPermissions(outDir, writeRoot, attrs.appManifest, attrs.inlinedPlugins, deps, res)
+	appACL, err := appManifestPermissions(outDir, writeRoot, cwd, attrs.appManifest, attrs.inlinedPlugins, deps, res)
 	if err != nil {
 		return err
 	}
@@ -565,7 +586,7 @@ func BuildACL(outDir string, target tauriutils.Target, config tauriutils.Config,
 		aclManifests[acl.AppACLKey] = appACL.manifest
 	}
 
-	inlinedACL, err := inlinePlugins(outDir, writeRoot, attrs.inlinedPlugins, deps, res)
+	inlinedACL, err := inlinePlugins(outDir, writeRoot, cwd, attrs.inlinedPlugins, deps, res)
 	if err != nil {
 		return err
 	}
@@ -577,12 +598,14 @@ func BuildACL(outDir string, target tauriutils.Target, config tauriutils.Config,
 	if err != nil {
 		return err
 	}
-	outManifestsPath, err := safeJoinUnder(writeRoot, filepath.Join(outDir, acl.ACLManifestsFileName))
+	outManifestsPath, err := safeJoinUnder(writeRoot, rustJoin(outDir, acl.ACLManifestsFileName))
 	if err != nil {
 		return err
 	}
 	if manifestsPath != outManifestsPath {
-		if err := copyFileRaw(manifestsPath, outManifestsPath); err != nil {
+		if data, err := os.ReadFile(manifestsPath); err != nil {
+			return err
+		} else if err := tauriutils.WriteIfChanged(outManifestsPath, data); err != nil {
 			return err
 		}
 	}
@@ -591,26 +614,25 @@ func BuildACL(outDir string, target tauriutils.Target, config tauriutils.Config,
 	if err != nil {
 		return err
 	}
+	if _, err := safeJoinUnder(schemaDir, acl.CapabilitiesSchemaFileName); err != nil {
+		return err
+	}
 	if err := acl.GenerateCapabilitySchema(aclManifests, acl.Target(target), schemaDir); err != nil {
 		return err
 	}
 
 	var capabilitiesFromFiles map[string]acl.Capability
 	if attrs.hasCapabilitiesPattern {
-		capabilitiesFromFiles, err = acl.ParseCapabilities(attrs.capabilitiesPathPattern, deps.GlobFinder, deps.TOML)
+		capabilitiesFromFiles, err = acl.ParseCapabilities(attrs.capabilitiesPathPattern, finder, tomlParser)
 		if err != nil {
 			return err
 		}
 	} else {
-		cwd, err := deps.env().Getwd()
-		if err != nil {
-			return fmt.Errorf("resolve current dir for capabilities watch path: %w", err)
-		}
-		capDir := filepath.Join(cwd, "capabilities")
+		capDir := rustJoin(cwd, "capabilities")
 		if pathExists(capDir) || len(config.App.Security.Capabilities) == 0 {
 			res.addRerunIfChanged(capDir)
 		}
-		capabilitiesFromFiles, err = acl.ParseCapabilities("./capabilities/**/*", deps.GlobFinder, deps.TOML)
+		capabilitiesFromFiles, err = acl.ParseCapabilities("./capabilities/**/*", finder, tomlParser)
 		if err != nil {
 			return err
 		}
@@ -620,12 +642,12 @@ func BuildACL(outDir string, target tauriutils.Target, config tauriutils.Config,
 	if err != nil {
 		return fmt.Errorf("failed to resolve the capabilities from the Tauri configuration file: %w", err)
 	}
-	capabilities, err := acl.GetCapabilities(configuredCaps, capabilitiesFromFiles, nil, deps.TOML)
+	capabilities, err := acl.GetCapabilities(configuredCaps, capabilitiesFromFiles, nil, tomlParser)
 	if err != nil {
 		return fmt.Errorf("failed to resolve the capabilities from the Tauri configuration file: %w", err)
 	}
 
-	if err := validateCapabilities(aclManifests, capabilities, deps.env()); err != nil {
+	if err := validateCapabilities(aclManifests, capabilities, env); err != nil {
 		return err
 	}
 
@@ -633,35 +655,122 @@ func BuildACL(outDir string, target tauriutils.Target, config tauriutils.Config,
 	if err != nil {
 		return err
 	}
-	outCapsPath, err := safeJoinUnder(writeRoot, filepath.Join(outDir, acl.CapabilitiesFileName))
+	outCapsPath, err := safeJoinUnder(writeRoot, rustJoin(outDir, acl.CapabilitiesFileName))
 	if err != nil {
 		return err
 	}
 	if capsPath != outCapsPath {
-		if err := copyFileRaw(capsPath, outCapsPath); err != nil {
+		if data, err := os.ReadFile(capsPath); err != nil {
+			return err
+		} else if err := tauriutils.WriteIfChanged(outCapsPath, data); err != nil {
 			return err
 		}
 	}
 
-	// Note: tauri_utils::acl::build::generate_allowed_commands's Cargo env/config
-	// plumbing is not ported in internal/port/tauriutils/acl; emit the watch
-	// directive, compute allowed commands with ComputeAllowedCommands, and write
-	// allowed-commands.json strictly inside writeRoot.
+	permissionsMap := make(map[string][]acl.PermissionFile, len(inlinedACL.permissionFiles)+1)
+	for k, v := range inlinedACL.permissionFiles {
+		permissionsMap[k] = v
+	}
+	if hasAppManifest {
+		permissionsMap[acl.AppACLKey] = appACL.permissionFiles
+	}
+
+	return generateAllowedCommands(outDir, writeRoot, capabilitiesFromFiles, permissionsMap, deps, res)
+}
+
+// generateAllowedCommands translates tauri_utils::acl::build::generate_allowed_commands
+// (tauri-utils 2.10.4 src/acl/build.rs:408-516).
+func generateAllowedCommands(
+	outDir, writeRoot string,
+	capabilitiesFromFiles map[string]acl.Capability,
+	permissionsMap map[string][]acl.PermissionFile,
+	deps Deps,
+	res *BuildResult,
+) error {
+	env := deps.env()
 	res.addRerunIfEnvChanged(acl.RemoveUnusedCommandsEnvVar)
-	allowed := acl.ComputeAllowedCommands(aclManifests, capabilities)
+
+	allowedPath, err := safeJoinUnder(writeRoot, rustJoin(outDir, acl.AllowedCommandsFileName))
+	if err != nil {
+		return err
+	}
+
+	configDir, hasEnv := env.LookupEnv(acl.RemoveUnusedCommandsEnvVar)
+	shouldGenerate := hasEnv && len(permissionsMap) > 0
+	if !shouldGenerate {
+		if err := os.Remove(allowedPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+
+	capabilitiesPath := rustJoin(configDir, "capabilities")
+	if pathExists(capabilitiesPath) {
+		res.addRerunIfChanged(capabilitiesPath)
+	}
+
+	targetTriple, ok := env.LookupEnv("TARGET")
+	if !ok {
+		return fmt.Errorf("TARGET is not set")
+	}
+	target := tauriutils.TargetFromTriple(targetTriple)
+	rawConfig, configPaths, err := tauriutils.ReadFromWithFormats(target, configDir, deps.configFormats())
+	if err != nil {
+		return err
+	}
+	for _, p := range configPaths {
+		res.addRerunIfChanged(p)
+	}
+
+	codec, err := deps.requireJSON()
+	if err != nil {
+		return err
+	}
+	if envCfg, ok := env.LookupEnv("TAURI_CONFIG"); ok {
+		mergeVal, err := codec.ParseValue(envCfg)
+		if err != nil {
+			return err
+		}
+		tauriutils.Merge(&rawConfig, mergeVal)
+	}
+	res.addRerunIfEnvChanged("TAURI_CONFIG")
+
+	config, err := codec.DecodeConfig(rawConfig)
+	if err != nil {
+		return err
+	}
+
+	aclMap := make(map[string]acl.Manifest, len(permissionsMap))
+	for k, perms := range permissionsMap {
+		shortKey := strings.TrimPrefix(k, "tauri-plugin-")
+		aclMap[shortKey] = acl.NewManifest(perms, nil)
+	}
+
+	tomlParser := deps.tomlParser()
+	if capabilitiesFromFiles == nil {
+		finder := deps.globFinder(configDir)
+		pat := filepath.Join(glob.Escape(capabilitiesPath), "**", "*")
+		capabilitiesFromFiles, err = acl.ParseCapabilities(pat, finder, tomlParser)
+		if err != nil {
+			return err
+		}
+	}
+
+	configuredCaps, err := convertCapabilityEntries(config.App.Security.Capabilities, codec)
+	if err != nil {
+		return err
+	}
+	capabilities, err := acl.GetCapabilities(configuredCaps, capabilitiesFromFiles, nil, tomlParser)
+	if err != nil {
+		return err
+	}
+
+	allowed := acl.ComputeAllowedCommands(aclMap, capabilities)
 	allowedJSON, err := codec.Marshal(allowed)
 	if err != nil {
 		return err
 	}
-	allowedPath, err := safeJoinUnder(writeRoot, filepath.Join(outDir, acl.AllowedCommandsFileName))
-	if err != nil {
-		return err
-	}
-	if err := tauriutils.WriteIfChanged(allowedPath, []byte(allowedJSON)); err != nil {
-		return err
-	}
-
-	return nil
+	return tauriutils.WriteIfChanged(allowedPath, []byte(allowedJSON))
 }
 
 func convertCapabilityEntries(entries []tauriutils.CapabilityEntry, codec JSONCodec) ([]acl.CapabilityEntry, error) {

@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-124	macos,windows,linux,ios,android	fn	copy_file	cfb84bef28f3	translated	unit		internal/port/tauribuild/lib.go#copyFile	Unchecked by independent reviewer; constrained to WriteRoot
-139	macos,windows,linux,ios,android	fn	copy_binaries	f016bb155720	translated	unit		internal/port/tauribuild/lib.go#copyBinaries	Unchecked by independent reviewer; uses ResourceResolver and WriteRoot containment
-171	macos,windows,linux,ios,android	fn	copy_resources	75ad5530d83f	translated	unit		internal/port/tauribuild/lib.go#copyResources	Unchecked by independent reviewer; uses ResourceResolver and WriteRoot containment
-193	macos,linux,ios,android	fn	symlink_dir	2a81cb578e33	translated	read		internal/port/tauribuild/lib.go#copyDir	Unchecked; inlined as os.Symlink inside copyDir
-199	windows	fn	symlink_dir#2	8376b3a07af4	translated	read		internal/port/tauribuild/lib.go#copyDir	Unchecked; inlined as os.Symlink inside copyDir (requires Windows symlink privilege)
-205	macos,linux,ios,android	fn	symlink_file	633ad9ac8fd3	translated	read		internal/port/tauribuild/lib.go#copyDir	Unchecked; inlined as os.Symlink inside copyDir
-211	windows	fn	symlink_file#2	75ca5d1f0a56	translated	read		internal/port/tauribuild/lib.go#copyDir	Unchecked; inlined as os.Symlink inside copyDir (requires Windows symlink privilege)
-215	macos,windows,linux,ios,android	fn	copy_dir	d723bc1bb1a3	translated	unit		internal/port/tauribuild/lib.go#copyDir	Unchecked by independent reviewer; constrained to WriteRoot
-238	macos,windows,linux,ios,android	fn	copy_framework_from	df6ffd2614c7	translated	unit		internal/port/tauribuild/lib.go#copyFrameworkFrom	Unchecked by independent reviewer; constrained to WriteRoot
+124	macos,windows,linux,ios,android	fn	copy_file	cfb84bef28f3	translated	unit		internal/port/tauribuild/lib.go#copyFile	Unchecked by independent reviewer; delegates to copyFileIfChanged (preserves mode, skips unchanged, constrained to targetWriteRoot)
+139	macos,windows,linux,ios,android	fn	copy_binaries	f016bb155720	translated	unit		internal/port/tauribuild/lib.go#copyBinaries	Unchecked by independent reviewer; default ResourceResolver adds Windows .exe suffix; preserves mode and skips unchanged
+171	macos,windows,linux,ios,android	fn	copy_resources	75ad5530d83f	translated	unit		internal/port/tauribuild/lib.go#copyResources	Unchecked by independent reviewer; relative watch paths via defaultResourceResolver; skips unchanged
+193	macos,linux,ios,android	fn	symlink_dir	2a81cb578e33	translated	read		internal/port/tauribuild/defaults.go#copyDirIfChanged	Unchecked; inlined as os.Symlink inside copyDirIfChanged
+199	windows	fn	symlink_dir#2	8376b3a07af4	translated	read		internal/port/tauribuild/defaults.go#copyDirIfChanged	Unchecked; inlined as os.Symlink inside copyDirIfChanged (requires Windows symlink privilege)
+205	macos,linux,ios,android	fn	symlink_file	633ad9ac8fd3	translated	read		internal/port/tauribuild/defaults.go#copyDirIfChanged	Unchecked; inlined as os.Symlink inside copyDirIfChanged
+211	windows	fn	symlink_file#2	75ca5d1f0a56	translated	read		internal/port/tauribuild/defaults.go#copyDirIfChanged	Unchecked; inlined as os.Symlink inside copyDirIfChanged (requires Windows symlink privilege)
+215	macos,windows,linux,ios,android	fn	copy_dir	d723bc1bb1a3	translated	unit		internal/port/tauribuild/lib.go#copyDir	Unchecked by independent reviewer; syncs without wholesale removal, preserves mode and skips unchanged
+238	macos,windows,linux,ios,android	fn	copy_framework_from	df6ffd2614c7	translated	unit		internal/port/tauribuild/lib.go#copyFrameworkFrom	Unchecked by independent reviewer; constrained to targetWriteRoot
 250	macos,windows,linux,ios,android	fn	copy_frameworks	6aaf95c1469e	translated	unit		internal/port/tauribuild/lib.go#copyFrameworks	Unchecked by independent reviewer; HomeDir and system roots configurable in Deps
-295	macos,windows,linux,ios,android	fn	target_dir_from_out_dir	41db066dfcf0	translated	unit		internal/port/tauribuild/lib.go#targetDirFromOutDir	Unchecked by independent reviewer; supports both POSIX and Windows separators
+295	macos,windows,linux,ios,android	fn	target_dir_from_out_dir	41db066dfcf0	translated	unit		internal/port/tauribuild/lib.go#targetDirFromOutDir	Unchecked by independent reviewer; uses internal/port/rustpath for POSIX and Windows paths
 304	macos,windows,linux,ios,android	fn	cfg_alias	0b5453086991	translated	unit		internal/port/tauribuild/lib.go#cfgAlias	Unchecked by independent reviewer; emits cargo directives as data instead of stdout
 349	macos,windows,linux,ios,android	impl	<WindowsAttributes as Default>	c608c08fd0c8	translated	unit		internal/port/tauribuild/lib.go#NewWindowsAttributes	Unchecked by independent reviewer; Go constructor replaces Rust Default impl
 350	macos,windows,linux,ios,android	method	<WindowsAttributes as Default>::default	f82d05a8c6eb	translated	unit		internal/port/tauribuild/lib.go#NewWindowsAttributes	Unchecked by independent reviewer; Go constructor replaces Rust Default impl
@@ -29,7 +29,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 597	macos,windows,linux,ios,android	method	Attributes::codegen	a02d354f7029	translated	read		internal/port/tauribuild/lib.go#Attributes.Codegen	Unchecked; CodegenContext.tryBuild tested directly
 619	macos,windows,linux,ios,android	fn	is_dev	f24a5464b867	translated	unit		internal/port/tauribuild/lib.go#IsDev	Unchecked; returns error instead of panicking when DEP_TAURI_DEV is unset
 647	macos,windows,linux,ios,android	fn	build	86276ca8cb84	translated	unit		internal/port/tauribuild/lib.go#Build	Unchecked; returns error with unknown-field hint instead of calling os.Exit(1)
-665	macos,windows,linux,ios,android	fn	try_build	41a7816ebfbf	translated	unit		internal/port/tauribuild/lib.go#TryBuild	Unchecked; directives returned as data, writes constrained to WriteRoot, external crates via Deps interfaces
+665	macos,windows,linux,ios,android	fn	try_build	41a7816ebfbf	translated	unit		internal/port/tauribuild/lib.go#TryBuild	Unchecked; defaults for TOML/glob/Cargo.toml/resources/global-API-scripts, explicit errors for JSONCodec/WindowsResourceCompiler/CodegenRunner, separate WriteRoot/TargetWriteRoot/AndroidWriteRoot
 944	macos,windows,linux,ios,android	fn	to_winres_version	689b730fb775	translated	unit		internal/port/tauribuild/lib.go#toWinresVersion	Unchecked by independent reviewer; paired with parseSemverToWinres
 950	macos,windows,linux,ios,android	fn	should_static_link_vc_runtime	20e2db5d93f1	translated	unit		internal/port/tauribuild/lib.go#shouldStaticLinkVCRuntime	Unchecked; deprecation warning returned as DirectiveWarning data
 970	macos,windows,linux,ios,android	test	tests::target_dir_from_stable_out_dir	32da47f65c10	translated	unit		internal/port/tauribuild/lib_test.go#TestTargetDirFromOutDirUpstream	Unchecked by independent reviewer

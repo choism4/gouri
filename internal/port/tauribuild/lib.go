@@ -15,8 +15,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -255,6 +253,11 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 	}
 	target := tauriutils.TargetFromTriple(targetTriple)
 
+	cwd, err := env.Getwd()
+	if err != nil {
+		return res, err
+	}
+
 	var configRoot string
 	if attrs.hasConfigPath {
 		parent, ok := rustParent(attrs.configPath)
@@ -263,10 +266,6 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 		}
 		configRoot = parent
 	} else {
-		cwd, err := env.Getwd()
-		if err != nil {
-			return res, err
-		}
 		configRoot = cwd
 	}
 
@@ -310,14 +309,16 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 	if writeRoot == "" {
 		writeRoot = outDir
 	}
+	targetWriteRoot := deps.targetWriteRoot(writeRoot)
+	androidWriteRoot := deps.androidWriteRoot(writeRoot)
 
 	if projectDir, ok := env.LookupEnv("TAURI_ANDROID_PROJECT_PATH"); ok {
 		gradleSettingsPath := osJoinPath(projectDir, "tauri.settings.gradle")
 		appBuildGradlePath := osJoinPath(osJoinPath(projectDir, "app"), "tauri.build.gradle.kts")
-		if _, err := ensureWithinRoot(writeRoot, gradleSettingsPath); err != nil {
+		if _, err := ensureWithinRoot(androidWriteRoot, gradleSettingsPath); err != nil {
 			return res, fmt.Errorf("failed to resolve tauri.settings.gradle: %w", err)
 		}
-		if _, err := ensureWithinRoot(writeRoot, appBuildGradlePath); err != nil {
+		if _, err := ensureWithinRoot(androidWriteRoot, appBuildGradlePath); err != nil {
 			return res, fmt.Errorf("failed to resolve tauri.build.gradle.kts: %w", err)
 		}
 		sortedEnv := append([]string(nil), env.ListEnv()...)
@@ -336,8 +337,15 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 				if err := deps.MobileHooks.UpdateAndroidManifest("tauri-file-associations", "activity", generateFileAssociationIntentFilters(converted)); err != nil {
 					return res, err
 				}
-			} else if err := UpdateAndroidManifestFileAssociations(env.LookupEnv, converted); err != nil {
-				return res, err
+			} else {
+				sep := string(os.PathSeparator)
+				manifestPath := strings.TrimSuffix(projectDir, sep) + sep + filepath.FromSlash("app/src/main/AndroidManifest.xml")
+				if _, err := ensureWithinRoot(androidWriteRoot, manifestPath); err != nil {
+					return res, fmt.Errorf("failed to resolve AndroidManifest.xml: %w", err)
+				}
+				if err := UpdateAndroidManifestFileAssociations(env.LookupEnv, converted); err != nil {
+					return res, err
+				}
 			}
 		}
 	}
@@ -348,35 +356,36 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 	}
 	cfgAlias("dev", dev, &res)
 
-	var manifest CargoManifest
-	if deps.ManifestParser != nil {
-		cargoTomlPath, err := filepath.EvalSymlinks("Cargo.toml")
-		if err != nil {
-			cargoTomlPath = "Cargo.toml"
-			// Fall back to Abs error if file missing, matching Path::new("Cargo.toml").canonicalize()?.
-			if _, statErr := os.Stat(cargoTomlPath); statErr != nil {
-				return res, statErr
-			}
-			cargoTomlPath, err = filepath.Abs(cargoTomlPath)
-			if err != nil {
-				return res, err
-			}
+	cargoTomlInput := rustJoin(cwd, "Cargo.toml")
+	cargoTomlPath, err := filepath.EvalSymlinks(cargoTomlInput)
+	if err != nil {
+		if _, statErr := os.Stat(cargoTomlInput); statErr != nil {
+			return res, statErr
 		}
-		manifest, err = deps.ManifestParser.ParseManifest(cargoTomlPath)
+		cargoTomlPath, err = filepath.Abs(cargoTomlInput)
 		if err != nil {
 			return res, err
 		}
-		if err := CheckManifest(config, &manifest); err != nil {
-			return res, err
-		}
+	}
+	manifest, err := deps.manifestParser().ParseManifest(cargoTomlPath)
+	if err != nil {
+		return res, err
+	}
+	if err := CheckManifest(config, &manifest); err != nil {
+		return res, err
 	}
 
 	if err := BuildACL(outDir, target, config, attrs, deps, &res); err != nil {
 		return res, err
 	}
 
+	scripts := collectGlobalAPIScripts(env)
 	if deps.GlobalAPIScriptsSaver != nil {
-		if err := deps.GlobalAPIScriptsSaver.SaveGlobalAPIScriptsPaths(outDir, nil); err != nil {
+		if err := deps.GlobalAPIScriptsSaver.SaveGlobalAPIScriptsPaths(outDir, scripts); err != nil {
+			return res, err
+		}
+	} else {
+		if err := defaultSaveGlobalAPIScriptsPaths(outDir, writeRoot, scripts, jsonCodec); err != nil {
 			return res, err
 		}
 	}
@@ -395,11 +404,10 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 		return res, fmt.Errorf("failed to resolve the target directory from %q", outDir)
 	}
 
+	resolver := deps.resourceResolver(cwd)
+
 	if config.Bundle.ExternalBin != nil && len(*config.Bundle.ExternalBin) > 0 {
-		if deps.ResourceResolver == nil {
-			return res, errors.New("ResourceResolver is not configured for bundle.externalBin")
-		}
-		if _, err := ensureWithinRoot(writeRoot, targetDir); err != nil {
+		if _, err := ensureWithinRoot(targetWriteRoot, targetDir); err != nil {
 			return res, err
 		}
 		var pkgName *string
@@ -407,12 +415,12 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 			name := manifest.PackageName
 			pkgName = &name
 		}
-		binPatterns := deps.ResourceResolver.ExternalBinaries(*config.Bundle.ExternalBin, targetTriple, target)
-		resolved, err := deps.ResourceResolver.ResolvePaths(binPatterns, true)
+		binPatterns := resolver.ExternalBinaries(*config.Bundle.ExternalBin, targetTriple, target)
+		resolved, err := resolver.ResolvePaths(binPatterns, true)
 		if err != nil {
 			return res, err
 		}
-		if err := copyBinaries(resolved, targetTriple, targetDir, pkgName, writeRoot, &res); err != nil {
+		if err := copyBinaries(resolved, targetTriple, targetDir, pkgName, targetWriteRoot, cwd, &res); err != nil {
 			return res, err
 		}
 	}
@@ -434,22 +442,19 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 	}
 	hasResources := (resources.IsMap && len(resources.Map) > 0) || (!resources.IsMap && len(resources.List) > 0)
 	if hasResources {
-		if deps.ResourceResolver == nil {
-			return res, errors.New("ResourceResolver is not configured for bundle.resources")
-		}
-		if _, err := ensureWithinRoot(writeRoot, targetDir); err != nil {
+		if _, err := ensureWithinRoot(targetWriteRoot, targetDir); err != nil {
 			return res, err
 		}
 		var resolved ResolvedResources
 		if resources.IsMap {
-			resolved, err = deps.ResourceResolver.ResolveMap(resources.Map, true)
+			resolved, err = resolver.ResolveMap(resources.Map, true)
 		} else {
-			resolved, err = deps.ResourceResolver.ResolvePaths(resources.List, true)
+			resolved, err = resolver.ResolvePaths(resources.List, true)
 		}
 		if err != nil {
 			return res, err
 		}
-		if err := copyResources(resolved, targetDir, writeRoot, &res); err != nil {
+		if err := copyResources(resolved, targetDir, targetWriteRoot, cwd, &res); err != nil {
 			return res, err
 		}
 	}
@@ -457,11 +462,10 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 	if strings.Contains(targetTriple, "darwin") {
 		if config.Bundle.MacOS.Frameworks != nil && len(*config.Bundle.MacOS.Frameworks) > 0 {
 			frameworksDir := filepath.Join(filepath.Dir(targetDir), "Frameworks")
-			if _, err := ensureWithinRoot(writeRoot, frameworksDir); err != nil {
+			if _, err := ensureWithinRoot(targetWriteRoot, frameworksDir); err != nil {
 				return res, err
 			}
-			_ = os.RemoveAll(frameworksDir)
-			if err := copyFrameworks(frameworksDir, *config.Bundle.MacOS.Frameworks, writeRoot, deps); err != nil {
+			if err := copyFrameworks(frameworksDir, *config.Bundle.MacOS.Frameworks, targetWriteRoot, deps); err != nil {
 				return res, err
 			}
 			res.addRustcLinkArg("-Wl,-rpath,@executable_path/../Frameworks")
@@ -489,7 +493,7 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 					break
 				}
 			}
-			windowIconPath = filepath.Join(configRoot, iconRel)
+			windowIconPath = rustJoin(configRoot, iconRel)
 		}
 
 		if deps.WindowsResource == nil {
@@ -589,10 +593,10 @@ func TryBuild(attrs Attributes, deps Deps) (BuildResult, error) {
 					loader := filepath.Join(p, "out", targetArch, "WebView2Loader.dll")
 					if pathExists(loader) && (newLayout || strings.Contains(p, "webview2-com-sys")) {
 						dest := filepath.Join(targetDir, "WebView2Loader.dll")
-						if _, err := ensureWithinRoot(writeRoot, dest); err != nil {
+						if _, err := ensureWithinRoot(targetWriteRoot, dest); err != nil {
 							return res, err
 						}
-						if err := copyFileRaw(loader, dest); err != nil {
+						if err := copyFileIfChanged(loader, dest, targetWriteRoot); err != nil {
 							return res, err
 						}
 						break
@@ -628,83 +632,47 @@ func cfgAlias(alias string, hasFeature bool, res *BuildResult) {
 }
 
 func copyFile(from, to, writeRoot string) error {
-	info, err := os.Stat(from)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("%q does not exist", from)
-		}
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%q is not a file", from)
-	}
-	safeTo, err := ensureWithinRoot(writeRoot, to)
-	if err != nil {
-		return err
-	}
-	destDir := filepath.Dir(safeTo)
-	if err := os.MkdirAll(destDir, 0o755); err != nil {
-		return err
-	}
-	return copyFileRaw(from, safeTo)
+	return copyFileIfChanged(from, to, writeRoot)
 }
 
-func copyFileRaw(from, to string) error {
-	src, err := os.Open(from)
-	if err != nil {
-		return err
-	}
-	defer src.Close()
-	dst, err := os.Create(to)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(dst, src); err != nil {
-		_ = dst.Close()
-		return err
-	}
-	return dst.Close()
-}
-
-func copyBinaries(binaries ResolvedResources, targetTriple, targetDir string, packageName *string, writeRoot string, res *BuildResult) error {
+func copyBinaries(binaries ResolvedResources, targetTriple, targetDir string, packageName *string, writeRoot, cwd string, res *BuildResult) error {
 	suffix := "-" + targetTriple
 	for _, entry := range binaries.Entries {
 		src := entry.SourcePath
 		res.addRerunIfChanged(src)
+		srcFull := src
+		if cwd != "" && !hostRustSystem().IsAbsolute(src) && !filepath.IsAbs(src) {
+			srcFull = rustJoin(cwd, src)
+		}
 		fileName := strings.ReplaceAll(filepath.Base(src), suffix, "")
 		if packageName != nil && *packageName == fileName {
 			return fmt.Errorf("Cannot define a sidecar with the same name as the Cargo package name `%s`. Please change the sidecar name in the filesystem and the Tauri configuration.", fileName)
 		}
 		dest := filepath.Join(targetDir, fileName)
-		safeDest, err := ensureWithinRoot(writeRoot, dest)
-		if err != nil {
-			return err
-		}
-		if pathExists(safeDest) {
-			if err := os.Remove(safeDest); err != nil {
-				return err
-			}
-		}
-		if err := copyFile(src, safeDest, writeRoot); err != nil {
+		if err := copyFileIfChanged(srcFull, dest, writeRoot); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func copyResources(resources ResolvedResources, targetDir, writeRoot string, res *BuildResult) error {
+func copyResources(resources ResolvedResources, targetDir, writeRoot, cwd string, res *BuildResult) error {
 	canonDir, err := filepath.EvalSymlinks(targetDir)
 	if err != nil {
 		return err
 	}
 	for _, entry := range resources.Entries {
-		src, err := filepath.EvalSymlinks(entry.SourcePath)
+		srcPath := entry.SourcePath
+		if cwd != "" && !hostRustSystem().IsAbsolute(srcPath) && !filepath.IsAbs(srcPath) {
+			srcPath = rustJoin(cwd, srcPath)
+		}
+		src, err := filepath.EvalSymlinks(srcPath)
 		if err != nil {
 			return err
 		}
 		target := filepath.Join(canonDir, entry.TargetPath)
 		if src != target {
-			if err := copyFile(src, target, writeRoot); err != nil {
+			if err := copyFileIfChanged(src, target, writeRoot); err != nil {
 				return err
 			}
 		}
@@ -716,34 +684,7 @@ func copyResources(resources ResolvedResources, targetDir, writeRoot string, res
 }
 
 func copyDir(from, to, writeRoot string) error {
-	safeTo, err := ensureWithinRoot(writeRoot, to)
-	if err != nil {
-		return err
-	}
-	return filepath.WalkDir(from, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		rel, err := filepath.Rel(from, path)
-		if err != nil {
-			return err
-		}
-		destPath := filepath.Join(safeTo, rel)
-		if _, err := ensureWithinRoot(writeRoot, destPath); err != nil {
-			return err
-		}
-		if d.Type()&os.ModeSymlink != 0 {
-			linkTarget, err := os.Readlink(path)
-			if err != nil {
-				return err
-			}
-			return os.Symlink(linkTarget, destPath)
-		}
-		if d.IsDir() {
-			return os.Mkdir(destPath, 0o755)
-		}
-		return copyFileRaw(path, destPath)
-	})
+	return copyDirIfChanged(from, to, writeRoot)
 }
 
 func copyFrameworkFrom(srcDir, framework, destDir, writeRoot string) (bool, error) {
@@ -817,77 +758,24 @@ func copyFrameworks(destDir string, frameworks []string, writeRoot string, deps 
 	return nil
 }
 
-// targetDirFromOutDir mirrors src/lib.rs target_dir_from_out_dir.
-// Works for both POSIX and Windows separators regardless of host OS.
+// targetDirFromOutDir mirrors src/lib.rs target_dir_from_out_dir using
+// internal/port/rustpath for both POSIX and Windows separators.
 func targetDirFromOutDir(outDir string) (string, bool) {
-	sep := byte(0)
-	if strings.Contains(outDir, `\`) && !strings.Contains(outDir, "/") {
-		sep = '\\'
-	} else if strings.Contains(outDir, "/") && !strings.Contains(outDir, `\`) {
-		sep = '/'
-	}
-	if sep != 0 {
-		s := string(sep)
-		cur := strings.TrimRight(outDir, s)
-		for cur != "" {
-			idx := strings.LastIndexByte(cur, sep)
-			var base, parent string
-			if idx < 0 {
-				base = cur
-				parent = ""
-			} else {
-				base = cur[idx+1:]
-				parent = cur[:idx]
-			}
-			if base == "build" {
-				if parent == "" {
-					return "", false
-				}
-				return parent, true
-			}
-			if idx < 0 {
-				return "", false
-			}
-			cur = parent
+	sys := rustSystemFor(outDir)
+	for _, anc := range sys.Ancestors(outDir) {
+		if name, ok := sys.FileName(anc); ok && name == "build" {
+			return sys.Parent(anc)
 		}
-		return "", false
 	}
-
-	cur := filepath.Clean(outDir)
-	for {
-		if filepath.Base(cur) == "build" {
-			parent := filepath.Dir(cur)
-			if parent == cur {
-				return "", false
-			}
-			return parent, true
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return "", false
-		}
-		cur = parent
-	}
+	return "", false
 }
 
-// rustParent mirrors std::path::Path::parent() for config_path validation:
-// "tauri.conf.json" -> ("", true); "/" or "" -> ("", false); "dir/tauri.conf.json" -> ("dir", true).
+// rustParent mirrors std::path::Path::parent() using internal/port/rustpath.
 func rustParent(p string) (string, bool) {
 	if p == "" {
 		return "", false
 	}
-	clean := strings.TrimRight(p, `/\`)
-	if clean == "" {
-		return "", false
-	}
-	idx := strings.LastIndexAny(clean, `/\`)
-	if idx < 0 {
-		return "", true
-	}
-	if idx == 0 {
-		return clean[:1], true
-	}
-	return clean[:idx], true
+	return rustSystemFor(p).Parent(p)
 }
 
 func toWinresVersion(major, minor, patch uint64, build string) uint64 {

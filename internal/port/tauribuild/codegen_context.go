@@ -76,21 +76,21 @@ func (c CodegenContext) tryBuild(deps Deps, res *BuildResult) (string, error) {
 	if config.Build.FrontendDist != nil {
 		switch config.Build.FrontendDist.Kind {
 		case tauriutils.FrontendDistDirectory:
-			distPath := filepath.Join(configParent, config.Build.FrontendDist.Directory)
+			distPath := rustJoin(configParent, config.Build.FrontendDist.Directory)
 			if pathExists(distPath) {
 				res.addRerunIfChanged(distPath)
 			}
 		case tauriutils.FrontendDistFiles:
 			for _, p := range config.Build.FrontendDist.Files {
-				res.addRerunIfChanged(filepath.Join(configParent, p))
+				res.addRerunIfChanged(rustJoin(configParent, p))
 			}
 		}
 	}
 	for _, icon := range config.Bundle.Icon {
-		res.addRerunIfChanged(filepath.Join(configParent, icon))
+		res.addRerunIfChanged(rustJoin(configParent, icon))
 	}
 	if config.App.TrayIcon != nil {
-		res.addRerunIfChanged(filepath.Join(configParent, config.App.TrayIcon.IconPath))
+		res.addRerunIfChanged(rustJoin(configParent, config.App.TrayIcon.IconPath))
 	}
 
 	hostOS := deps.HostOS
@@ -98,12 +98,12 @@ func (c CodegenContext) tryBuild(deps Deps, res *BuildResult) (string, error) {
 		hostOS = runtime.GOOS
 	}
 	if hostOS == "darwin" || hostOS == "macos" {
-		infoPlistPath := filepath.Join(configParent, "Info.plist")
+		infoPlistPath := rustJoin(configParent, "Info.plist")
 		if pathExists(infoPlistPath) {
 			res.addRerunIfChanged(infoPlistPath)
 		}
 		if config.Bundle.MacOS.InfoPlist != nil {
-			p := filepath.Join(configParent, *config.Bundle.MacOS.InfoPlist)
+			p := rustJoin(configParent, *config.Bundle.MacOS.InfoPlist)
 			if pathExists(p) {
 				res.addRerunIfChanged(p)
 			}
@@ -138,7 +138,7 @@ func (c CodegenContext) tryBuild(deps Deps, res *BuildResult) (string, error) {
 	if writeRoot == "" {
 		writeRoot = outDir
 	}
-	out, err := safeJoinUnder(writeRoot, filepath.Join(outDir, c.outFile))
+	out, err := safeJoinUnder(writeRoot, rustJoin(outDir, c.outFile))
 	if err != nil {
 		return "", fmt.Errorf("`Codegen` output path rejected: %w", err)
 	}
@@ -149,7 +149,7 @@ func (c CodegenContext) tryBuild(deps Deps, res *BuildResult) (string, error) {
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(out, []byte(code+"\n"), 0o644); err != nil {
+	if err := tauriutils.WriteIfChanged(out, []byte(code+"\n")); err != nil {
 		return "", fmt.Errorf("Unable to create output file during tauri-build %s: %w", out, err)
 	}
 	return out, nil

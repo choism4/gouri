@@ -84,10 +84,10 @@ func TestCodegenContext(t *testing.T) {
 	}
 	for _, want := range []string{
 		"cargo:rerun-if-changed=" + distDir,
-		"cargo:rerun-if-changed=" + filepath.Join(tmp, "icons/a.png"),
-		"cargo:rerun-if-changed=" + filepath.Join(tmp, "icons/tray.png"),
-		"cargo:rerun-if-changed=" + filepath.Join(tmp, "Info.plist"),
-		"cargo:rerun-if-changed=" + filepath.Join(tmp, "Extra.plist"),
+		"cargo:rerun-if-changed=" + rustJoin(tmp, "icons/a.png"),
+		"cargo:rerun-if-changed=" + rustJoin(tmp, "icons/tray.png"),
+		"cargo:rerun-if-changed=" + rustJoin(tmp, "Info.plist"),
+		"cargo:rerun-if-changed=" + rustJoin(tmp, "Extra.plist"),
 	} {
 		if !slices.Contains(rawDirs, want) {
 			t.Errorf("missing directive %q in %v", want, rawDirs)
@@ -115,5 +115,15 @@ func TestCodegenContext(t *testing.T) {
 	delete(env.vars, "OUT_DIR")
 	if _, err := NewCodegenContext().tryBuild(deps, &res); err == nil || err.Error() != "unable to find OUT_DIR during tauri-build" {
 		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Absolute asset/icon/plist paths are not doubled.
+	absIcon := "/abs/icon.png"
+	absPlist := "/abs/Info.plist"
+	if got := rustJoin("/proj", absIcon); got != absIcon {
+		t.Fatalf("expected %q, got %q", absIcon, got)
+	}
+	if got := rustJoin("/proj", absPlist); got != absPlist {
+		t.Fatalf("expected %q, got %q", absPlist, got)
 	}
 }
