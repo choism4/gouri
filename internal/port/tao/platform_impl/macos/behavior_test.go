@@ -1113,3 +1113,31 @@ func TestPanicInTheApplicationStaysInGo(t *testing.T) {
 	}
 	f.errs = nil
 }
+
+func TestSmallThings(t *testing.T) {
+	f := newFake(t)
+	w := f.window()
+	other := f.window()
+	defer other.Close()
+	view := views[f.native(w).content]
+	equal(t, "scale of the view", view.scaleFactor(), 2)
+	equal(t, "first responder", viewAcceptsFirstResponder(view.self), true)
+	equal(t, "main thread", isMainThread(), true)
+	equal(t, "window ids", w.Id().Compare(other.Id()), -1)
+	equal(t, "window ids", w.Id().Equal(other.Id()), false)
+	equal(t, "monitor", MonitorHandle{2}.String(),
+		`MonitorHandle { name: "Monitor #40002", native_identifier: 2, size: {1920 1080}, position: {1440 0}, scale_factor: 1 }`)
+	mode := VideoMode{size: dpi.PhysicalSize{Width: 1, Height: 2}, bitDepth: 32, refreshRate: 60, monitor: MonitorHandle{2}}
+	if s := mode.String(); !strings.HasPrefix(s, "VideoMode { size: (1, 2), bit_depth: 32, refresh_rate: 60, monitor: MonitorHandle") {
+		t.Error(s)
+	}
+	equal(t, "code", OsError{CGError: 1000}.Error(), "CGError 1000")
+
+	// A view can outlive its window.
+	f.Retain(view.self)
+	w.Close()
+	equal(t, "scale without a window", view.scaleFactor(), 1)
+	view.setImePosition(0, 1, 1)
+	viewDrawRect(view.self)
+	f.Release(view.self)
+}

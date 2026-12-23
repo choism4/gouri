@@ -12,6 +12,7 @@ translation was written. "Main" is the main thread.
 | | **not** by the notification centre, which watches for the theme | | |
 | **Window** (`TaoWindow`) | `State.ns_window`. `setReleasedWhenClosed(false)`, so `close` does not release it | the state, when the delegate is deallocated | main |
 | | AppKit, while it is on screen or in a transition | AppKit | main |
+| | `performSelector:withObject:afterDelay:`, after a failed start in fullscreen | Foundation, after the call, or `windowWillClose:`, which cancels it | main |
 | | every queued `DpiChangedProxy` | whoever takes the event from the queue | main |
 | **View** (`TaoView`) | `State.ns_view`, and the window as its content view | the state; the window when it is deallocated | main |
 | | **not** its window: `ViewState.ns_window` is a `Weak` | | |
@@ -42,3 +43,25 @@ translation was written. "Main" is the main thread.
   reference is released at once.
 - **`Fullscreen` follows the rule for closable handles.** The caller keeps the one it passes in,
   `SetFullscreen` clones it, and checks for an empty handle after cloning.
+
+## What an application can do from inside
+
+AppKit calls the delegate from inside `setFrame:`, `setStyleMask:`, `makeKeyAndOrderFront:`, `close` and
+others. Upstream collects the events and runs the application later. `AppState` may do the same or call it at
+once, so each operation has to stand three things:
+
+- **The window is closed.** What the operation does after that must not show the window again, capture a display
+  or queue anything. A display captured by the operation that was cut short is given back.
+- **The same operation is called again.** `setFullscreen` keeps the later wish and applies it when the first is
+  done. Size limits and simple fullscreen stop, and leave the later call its result. In all cases the outcome
+  is that of upstream, where the later call runs after the first.
+- **It panics.** The panic is logged and does not pass through AppKit.
+
+`Destroyed` is the last event of a window, also when it is closed inside the callback that made another.
+
+## Departures from upstream
+
+- A block that waits in the main queue does nothing if the window was closed before it ran, and closing cancels
+  a delayed `toggleFullScreen:`. Upstream sends these messages to the closed window.
+- A failed system call is an error, not a panic, and changes no state. A display is given back if its mode
+  cannot be set.

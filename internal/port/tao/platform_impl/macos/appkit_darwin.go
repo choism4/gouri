@@ -50,6 +50,8 @@ func (cocoa) Release(id ID)            { objc.Release(obj(id)) }
 func (cocoa) AutoreleasePool(f func()) { objc.AutoreleasePool(f) }
 func (cocoa) IsMainThread() bool       { return objc.IsMainThread() }
 
+// RunOnMain waits, like upstream, also when the loop of the main thread has ended and fn will
+// never run. Only the event loop (slice M2) can know that and return ErrThreadGone.
 func (cocoa) RunOnMain(fn func()) error {
 	if err := objc.LoadFrameworks(); err != nil {
 		return fmt.Errorf("%w: %w", ErrThreadGone, err)
