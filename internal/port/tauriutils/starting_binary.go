@@ -24,13 +24,18 @@ type startingBinary struct {
 	err  error
 }
 
+type invalidDataError struct{ msg string }
+
+func (e invalidDataError) Error() string { return e.msg }
+func (e invalidDataError) Unwrap() error { return os.ErrInvalid }
+
 func newStartingBinary(goos string, executable func() (string, error)) startingBinary {
 	path, err := executable()
 	if err != nil {
 		return startingBinary{err: err}
 	}
 	if link := symlinkAncestor(goos, path); link != "" {
-		return startingBinary{err: fmt.Errorf("StartingBinary found current_exe() that contains a symlink on a non-allowed platform: %s", link)}
+		return startingBinary{err: invalidDataError{msg: fmt.Sprintf("StartingBinary found current_exe() that contains a symlink on a non-allowed platform: %s", link)}}
 	}
 	resolved, err := canonicalStartup(path)
 	return startingBinary{resolved, err}
@@ -45,6 +50,9 @@ func (b startingBinary) cloned() (string, error) {
 	if errors.As(b.err, &pe) {
 		copyErr := *pe
 		return "", &copyErr
+	}
+	if errors.Is(b.err, os.ErrInvalid) {
+		return "", invalidDataError{msg: b.err.Error()}
 	}
 	return "", errors.New(b.err.Error())
 }
