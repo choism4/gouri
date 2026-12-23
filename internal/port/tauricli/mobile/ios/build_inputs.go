@@ -87,19 +87,44 @@ func (h BuildHook) run(r u.Runner, triple string, debug bool) error {
 	return err
 }
 
+// readResources reads every resource before anything is written, so that one
+// with private material stops the command first.
+func readResources(p *signingPolicy, entries []ResourceEntry) ([][]byte, error) {
+	contents := make([][]byte, len(entries))
+	for i, res := range entries {
+		if !filepath.IsLocal(res.TargetRel) {
+			return nil, errors.New("invalid iOS resource destination")
+		}
+		data, err := os.ReadFile(res.SourcePath)
+		if err != nil {
+			return nil, err
+		}
+		if err = p.check(res.TargetRel, string(data)); err != nil {
+			return nil, err
+		}
+		contents[i] = data
+	}
+	return contents, nil
+}
+
 func (b *BuiltApplication) lock(dir string) error {
-	if dir == "" {
-		return errors.New("missing iOS build directory")
-	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-	l, err := lockBuild(filepath.Join(dir, "lock.ios"))
+	l, err := lockDir(dir)
 	if err != nil {
 		return err
 	}
 	b.locks = append(b.locks, l)
 	return nil
+}
+
+// lockDir takes <dir>/lock.ios, which dev, run and build share.
+func lockDir(dir string) (*os.File, error) {
+	if dir == "" {
+		return nil, errors.New("missing iOS build directory")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return nil, err
+	}
+	return lockBuild(filepath.Join(dir, "lock.ios"))
 }
 
 // Freeze the lookup results before checking inputs. Both the process and

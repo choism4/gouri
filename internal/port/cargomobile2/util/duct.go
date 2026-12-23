@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -92,15 +93,28 @@ type completion struct {
 	kill    func() error
 	out     CommandOutput
 	err     error
+	begin   func() // starts the waiter
 }
 
 func supervise(kill func() error, wait func() (CommandOutput, error)) *Handle {
-	h := &Handle{&completion{done: make(chan struct{}), kill: kill}}
-	go func() { h.out, h.err = wait(); close(h.done) }()
+	h := NewHandle(kill, wait)
+	h.begin()
 	return h
 }
-func (h *Handle) Done() <-chan struct{} { return h.done }
+
+// NewHandle lets another process owner stand behind a Handle. Wait runs once,
+// and not before the first Wait, WaitTimeout or Done: until then an ended child
+// is not reaped, so its number still belongs to it when Kill is called.
+func NewHandle(kill func() error, wait func() (CommandOutput, error)) *Handle {
+	h := &Handle{&completion{done: make(chan struct{}), kill: kill}}
+	h.begin = sync.OnceFunc(func() {
+		go func() { h.out, h.err = wait(); close(h.done) }()
+	})
+	return h
+}
+func (h *Handle) Done() <-chan struct{} { h.begin(); return h.done }
 func (h *Handle) Wait() (CommandOutput, error) {
+	h.begin()
 	if h.observe != nil {
 		h.observe("wait", 0)
 	}
@@ -127,6 +141,7 @@ func (h *Handle) result() (CommandOutput, error) {
 
 // WaitTimeout leaves the child running on timeout.
 func (h *Handle) WaitTimeout(d time.Duration) (*CommandOutput, error) {
+	h.begin()
 	if h.observe != nil {
 		h.observe("wait-timeout", d)
 	}

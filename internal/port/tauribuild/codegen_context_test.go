@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
@@ -387,9 +388,6 @@ func main() {
 		t.Fatal(err)
 	}
 	freshOut := filepath.Join(tmp, "fresh-outside-out")
-	if err := os.MkdirAll(freshOut, 0o755); err != nil {
-		t.Fatal(err)
-	}
 	freshEnv := newFakeEnv(projDir, map[string]string{
 		"DEP_TAURI_DEV":           "false",
 		"OUT_DIR":                 freshOut,
@@ -401,8 +399,8 @@ func main() {
 	if _, err := NewCodegenContext().tryBuild(Deps{Env: freshEnv, HostOS: "linux", WriteRoot: outsideRoot}, &BuildResult{}); err == nil || !strings.Contains(err.Error(), "outside output root") {
 		t.Fatalf("expected WriteRoot rejection, got %v", err)
 	}
-	if entries, err := os.ReadDir(freshOut); err != nil || len(entries) != 0 {
-		t.Fatalf("WriteRoot rejection still wrote inside freshOut: entries=%v err=%v", entries, err)
+	if _, err := os.Stat(freshOut); !os.IsNotExist(err) {
+		t.Fatalf("WriteRoot rejection created freshOut outside WriteRoot: stat err=%v", err)
 	}
 
 	// 6. Verify TryBuild runs CodegenContext at the end when Attributes.Codegen is set.
@@ -604,8 +602,62 @@ func TestCodegenReview254FixesAndMutations(t *testing.T) {
 	// Missing parent/package.json must NOT read otherWD/package.json.
 	missVerProj := t.TempDir()
 	writeTestFile(t, filepath.Join(missVerProj, "tauri.conf.json"), `{"identifier":"com.example.miss","version":"package.json"}`)
-	if _, _, err := (defaultCodegenRunner{deps: Deps{Env: verEnv, HostOS: "linux"}}).GetConfig(filepath.Join(missVerProj, "tauri.conf.json")); err == nil {
-		t.Fatal("expected error when parent/package.json is missing even if cwd/package.json exists")
+	if _, _, err := (defaultCodegenRunner{deps: Deps{Env: verEnv, HostOS: "linux"}}).GetConfig(filepath.Join(missVerProj, "tauri.conf.json")); err == nil || !strings.Contains(err.Error(), "must be a semver string") {
+		t.Fatalf("expected semver error when parent/package.json is missing, got %v", err)
+	}
+	// Chained version file must NOT resolve a second file from process cwd
+	// (tauri-utils 2.10.4 src/config.rs:3972-3975 parses extracted version directly as semver).
+	chainProj := t.TempDir()
+	writeTestFile(t, filepath.Join(chainProj, "tauri.conf.json"), `{"identifier":"com.example.chain","version":"package.json"}`)
+	writeTestFile(t, filepath.Join(chainProj, "package.json"), `{"version":"other.json"}`)
+	writeTestFile(t, filepath.Join(otherWD, "other.json"), `{"version":"8.8.8"}`)
+	if _, _, err := (defaultCodegenRunner{deps: Deps{Env: verEnv, HostOS: "linux"}}).GetConfig(filepath.Join(chainProj, "tauri.conf.json")); err == nil || !strings.Contains(err.Error(), "must be a semver string") {
+		t.Fatalf("expected semver error for chained version file, got %v", err)
+	}
+	// Direct semver version must NOT read an unrelated file of the same name from process cwd.
+	directProj := t.TempDir()
+	writeTestFile(t, filepath.Join(directProj, "tauri.conf.json"), `{"identifier":"com.example.direct","version":"1.2.3"}`)
+	writeTestFile(t, filepath.Join(otherWD, "1.2.3"), `not-json`)
+	directCfg, _, err := (defaultCodegenRunner{deps: Deps{Env: verEnv, HostOS: "linux"}}).GetConfig(filepath.Join(directProj, "tauri.conf.json"))
+	if err != nil {
+		t.Fatalf("GetConfig direct semver with colliding cwd file failed: %v", err)
+	}
+	if directCfg.Version == nil || *directCfg.Version != "1.2.3" {
+		t.Fatalf("direct version = %v, want 1.2.3", directCfg.Version)
+	}
+	// Absolute version file path reads that exact file (kills N02).
+	absVerFile := filepath.Join(t.TempDir(), "abs-package.json")
+	writeTestFile(t, absVerFile, `{"version":"5.6.7"}`)
+	absProj := t.TempDir()
+	absJSON, err := json.Marshal(map[string]string{"identifier": "com.example.abs", "version": absVerFile})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(absProj, "tauri.conf.json"), string(absJSON))
+	absCfg, _, err := (defaultCodegenRunner{deps: Deps{Env: verEnv, HostOS: "linux"}}).GetConfig(filepath.Join(absProj, "tauri.conf.json"))
+	if err != nil {
+		t.Fatalf("GetConfig absolute version file failed: %v", err)
+	}
+	if absCfg.Version == nil || *absCfg.Version != "5.6.7" {
+		t.Fatalf("absolute version file = %v, want 5.6.7", absCfg.Version)
+	}
+	// Symlink + ".." in version file resolves symlink before ".." (no lexical cleaning).
+	linkProj := t.TempDir()
+	subDeep := filepath.Join(linkProj, "sub", "deep")
+	if err := os.MkdirAll(subDeep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(linkProj, "real.json"), `{"version":"1.1.1"}`)
+	writeTestFile(t, filepath.Join(linkProj, "sub", "real.json"), `{"version":"4.5.6"}`)
+	if err := os.Symlink(subDeep, filepath.Join(linkProj, "link")); err == nil {
+		writeTestFile(t, filepath.Join(linkProj, "tauri.conf.json"), `{"identifier":"com.example.link","version":"link/../real.json"}`)
+		linkCfg, _, err := (defaultCodegenRunner{deps: Deps{Env: verEnv, HostOS: "linux"}}).GetConfig(filepath.Join(linkProj, "tauri.conf.json"))
+		if err != nil {
+			t.Fatalf("GetConfig symlink+.. version file failed: %v", err)
+		}
+		if linkCfg.Version == nil || *linkCfg.Version != "4.5.6" {
+			t.Fatalf("symlink+.. version = %v, want 4.5.6", linkCfg.Version)
+		}
 	}
 	// Non-object config root fails cleanly.
 	arrProj := t.TempDir()
@@ -657,21 +709,128 @@ func TestCodegenReview254FixesAndMutations(t *testing.T) {
 			t.Fatalf("symlinked tauri-codegen-assets wrote outside: %v", entries)
 		}
 
-		// Symlinked existing file inside tauri-codegen-assets pointing outside WriteRoot.
+		// Symlinked cache file inside tauri-codegen-assets (dangling) pointing outside WriteRoot.
+		symProj := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(symProj, "dist"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(symProj, "icons"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(symProj, "dist", "index.html"), "<html>sym</html>")
+		if err := os.WriteFile(filepath.Join(symProj, "icons", "icon.png"), makeTestRGBA8PNG(2, 2), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(symProj, "tauri.conf.json"), `{"identifier":"com.example.sym","build":{"frontendDist":"dist"},"bundle":{"icon":["icons/icon.png"]}}`)
+		seedOut := t.TempDir()
+		if _, err := NewCodegenContext().OutFile("seed.go").tryBuild(Deps{
+			Env:       newFakeEnv(symProj, map[string]string{"DEP_TAURI_DEV": "false", "OUT_DIR": seedOut}),
+			HostOS:    "linux",
+			WriteRoot: seedOut,
+		}, &BuildResult{}); err != nil {
+			t.Fatalf("seed tryBuild failed: %v", err)
+		}
+		var iconHash, assetHash string
+		seedEntries, err := os.ReadDir(seedOut)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, de := range seedEntries {
+			if !de.IsDir() && len(de.Name()) == 64 {
+				iconHash = de.Name()
+				break
+			}
+		}
+		assetEntries, err := os.ReadDir(filepath.Join(seedOut, tauricodegen.TargetPath))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, de := range assetEntries {
+			if !de.IsDir() && len(de.Name()) == 64 {
+				assetHash = de.Name()
+				break
+			}
+		}
+		if iconHash == "" || assetHash == "" {
+			t.Fatalf("failed to locate seed hashes: icon=%q asset=%q", iconHash, assetHash)
+		}
+
+		// Dangling symlink directly in OUT_DIR (cached icon filename), with both explicit WriteRoot and WriteRoot=="" fallback.
+		pwnIcon := filepath.Join(outside, "pwned-icon")
+		symIconOut := t.TempDir()
+		if err := os.Symlink(pwnIcon, filepath.Join(symIconOut, iconHash)); err != nil {
+			t.Fatal(err)
+		}
+		for _, wr := range []string{symIconOut, ""} {
+			_, err = NewCodegenContext().OutFile("ctx.go").tryBuild(Deps{
+				Env:       newFakeEnv(symProj, map[string]string{"DEP_TAURI_DEV": "false", "OUT_DIR": symIconOut}),
+				HostOS:    "linux",
+				WriteRoot: wr,
+			}, &BuildResult{})
+			if err == nil || !strings.Contains(err.Error(), "outside output root") {
+				t.Fatalf("expected dangling icon symlink refusal (WriteRoot=%q), got %v", wr, err)
+			}
+			if _, statErr := os.Stat(pwnIcon); !os.IsNotExist(statErr) {
+				t.Fatalf("dangling icon symlink created file outside WriteRoot (WriteRoot=%q): %v", wr, statErr)
+			}
+		}
+
+		// Dangling symlink inside OUT_DIR/tauri-codegen-assets (cached asset filename).
+		pwnAsset := filepath.Join(outside, "pwned-asset")
 		fileSymOut := t.TempDir()
 		assetsDir := filepath.Join(fileSymOut, tauricodegen.TargetPath)
 		if err := os.MkdirAll(assetsDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(sentinel, filepath.Join(assetsDir, "existing-entry")); err != nil {
+		if err := os.Symlink(pwnAsset, filepath.Join(assetsDir, assetHash)); err != nil {
 			t.Fatal(err)
 		}
-		_, err = (defaultCodegenRunner{deps: Deps{
-			Env:       newFakeEnv(t.TempDir(), map[string]string{"OUT_DIR": fileSymOut}),
+		_, err = NewCodegenContext().OutFile("ctx.go").tryBuild(Deps{
+			Env:       newFakeEnv(symProj, map[string]string{"DEP_TAURI_DEV": "false", "OUT_DIR": fileSymOut}),
+			HostOS:    "linux",
 			WriteRoot: fileSymOut,
-		}}).GenerateContext(CodegenInput{Config: dirCfg, ConfigParent: distDir})
+		}, &BuildResult{})
 		if err == nil || !strings.Contains(err.Error(), "outside output root") {
-			t.Fatalf("expected symlinked cache entry refusal, got %v", err)
+			t.Fatalf("expected dangling asset symlink refusal, got %v", err)
+		}
+		if _, statErr := os.Stat(pwnAsset); !os.IsNotExist(statErr) {
+			t.Fatalf("dangling asset symlink created file outside WriteRoot: %v", statErr)
+		}
+	}
+
+	// Missing or empty OUT_DIR in Deps.Env must NOT fall through to process os.Getenv("OUT_DIR").
+	procOut := t.TempDir()
+	t.Setenv("OUT_DIR", procOut)
+	noOutProj := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(noOutProj, "dist"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(noOutProj, "icons"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(noOutProj, "dist", "index.html"), "<html>no-out</html>")
+	if err := os.WriteFile(filepath.Join(noOutProj, "icons", "icon.png"), makeTestRGBA8PNG(2, 2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(noOutProj, "tauri.conf.json"), `{"identifier":"com.example.noout","build":{"frontendDist":"dist"},"bundle":{"icon":["icons/icon.png"]}}`)
+	for _, tc := range []struct {
+		name string
+		vars map[string]string
+	}{
+		{name: "missing", vars: map[string]string{"DEP_TAURI_DEV": "false"}},
+		{name: "empty", vars: map[string]string{"DEP_TAURI_DEV": "false", "OUT_DIR": ""}},
+	} {
+		wr := t.TempDir()
+		_, err := NewCodegenContext().OutFile("noout.go").tryBuild(Deps{
+			Env:       newFakeEnv(noOutProj, tc.vars),
+			HostOS:    "linux",
+			WriteRoot: wr,
+		}, &BuildResult{})
+		if err == nil || !strings.Contains(err.Error(), "OUT_DIR") {
+			t.Fatalf("%s OUT_DIR: expected OUT_DIR error, got %v", tc.name, err)
+		}
+		if entries, err := os.ReadDir(procOut); err != nil || len(entries) != 0 {
+			t.Fatalf("%s OUT_DIR fell through to process OUT_DIR: entries=%v err=%v", tc.name, entries, err)
 		}
 	}
 

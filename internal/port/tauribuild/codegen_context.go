@@ -197,100 +197,93 @@ func (r defaultCodegenRunner) GetConfig(cfgPath string) (tauriutils.Config, stri
 		}
 		tauriutils.Merge(&doc, patch)
 	}
-	if err := resolveConfigVersionRelativeTo(&doc, parent); err != nil {
+	resolvedVer, hasResolvedVer, err := resolveConfigVersionRelativeTo(&doc, parent)
+	if err != nil {
 		return tauriutils.Config{}, "", &tauricodegen.CodegenConfigError{Kind: tauricodegen.ErrConfigJSON, Err: err}
 	}
 	cfg, err := codec.DecodeConfig(doc)
 	if err != nil {
 		return tauriutils.Config{}, "", &tauricodegen.CodegenConfigError{Kind: tauricodegen.ErrConfigJSON, Err: err}
 	}
+	if hasResolvedVer {
+		cfg.Version = resolvedVer
+	}
 	return cfg, parent, nil
 }
 
-// resolveConfigVersionRelativeTo resolves a relative `version` file reference
-// (e.g. "package.json") against parent without mutating process-wide cwd.
-// When parent/<ver> does not exist, it prevents decodeVersionString from
-// accidentally reading an unrelated file at the process cwd.
-func resolveConfigVersionRelativeTo(doc *any, parent string) error {
+// resolveConfigVersionRelativeTo resolves a `version` string relative to
+// parent without mutating process-wide cwd, matching tauri-utils 2.10.4
+// src/config.rs:3956-3991 (PackageVersionVisitor::visit_str).
+//
+// Relative paths are joined without lexical cleaning (rustJoin) so the OS
+// resolves symlinks before `..` just as Rust does after set_current_dir.
+// The extracted `version` field inside a referenced JSON file is validated
+// directly as semver (no recursive file lookup), and when handled here the
+// `version` key is removed from doc so decodeVersionString never probes the
+// process cwd for a file with the same name.
+func resolveConfigVersionRelativeTo(doc *any, parent string) (*string, bool, error) {
 	m, ok := (*doc).(map[string]any)
 	if !ok {
-		return nil
+		return nil, false, nil
 	}
-	ver, ok := m["version"].(string)
+	rawVer, exists := m["version"]
+	if !exists || rawVer == nil {
+		return nil, false, nil
+	}
+	ver, ok := rawVer.(string)
 	if !ok || ver == "" {
-		return nil
+		return nil, false, nil
 	}
 	sys := hostRustSystem()
 	if sys.IsAbsolute(ver) {
-		return nil
+		return nil, false, nil
 	}
-	resolved := filepath.Join(parent, ver)
+	resolved := rustJoin(parent, ver)
 	if pathExists(resolved) {
 		data, err := os.ReadFile(resolved)
 		if err != nil {
-			return fmt.Errorf("failed to read version JSON file: %s", ver)
+			return nil, false, fmt.Errorf("failed to read version JSON file: %s", ver)
 		}
 		parsed, err := serdejson.Parse(data)
 		if err != nil {
-			return fmt.Errorf("failed to read version JSON file: %s", ver)
+			return nil, false, fmt.Errorf("failed to read version JSON file: %s", ver)
 		}
 		obj, ok := serdejson.Generic(parsed).(map[string]any)
 		if !ok {
-			return fmt.Errorf("`tauri.conf.json > version` value is not a path to a JSON object")
+			return nil, false, fmt.Errorf("`tauri.conf.json > version` value is not a path to a JSON object")
 		}
 		vv, ok := obj["version"]
 		if !ok {
-			return fmt.Errorf("JSON must contain a `version` field")
+			return nil, false, fmt.Errorf("JSON must contain a `version` field")
 		}
 		vs, ok := vv.(string)
 		if !ok {
-			return fmt.Errorf("`%s > version` must be a string", ver)
+			return nil, false, fmt.Errorf("`%s > version` must be a string", ver)
 		}
-		m["version"] = vs
-		return nil
+		norm, err := tauriutils.ParseSemver(vs)
+		if err != nil {
+			return nil, false, fmt.Errorf("`tauri.conf.json > version` must be a semver string")
+		}
+		delete(m, "version")
+		return &norm, true, nil
 	}
-	// If parent/<ver> is absent but process cwd happens to have <ver>,
-	// fail explicitly instead of silently reading the wrong project's file.
-	if pathExists(ver) {
-		return fmt.Errorf("`tauri.conf.json > version` must be a semver string")
-	}
-	return nil
-}
-
-func ensureCodegenAssetsWithinRoot(writeRoot, outDir string) error {
-	if _, err := ensureWithinRoot(writeRoot, outDir); err != nil {
-		return err
-	}
-	assetsDir := filepath.Join(outDir, tauricodegen.TargetPath)
-	if _, err := ensureWithinRoot(writeRoot, assetsDir); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(assetsDir)
+	norm, err := tauriutils.ParseSemver(ver)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
+		return nil, false, fmt.Errorf("`tauri.conf.json > version` must be a semver string")
 	}
-	for _, de := range entries {
-		if _, err := ensureWithinRoot(writeRoot, filepath.Join(assetsDir, de.Name())); err != nil {
-			return err
-		}
-	}
-	return nil
+	delete(m, "version")
+	return &norm, true, nil
 }
 
 func (r defaultCodegenRunner) GenerateContext(in CodegenInput) (string, error) {
 	env := r.deps.env()
 	outDir, hasOutDir := env.LookupEnv("OUT_DIR")
-	if hasOutDir && outDir != "" {
-		writeRoot := r.deps.WriteRoot
-		if writeRoot == "" {
-			writeRoot = outDir
-		}
-		if err := ensureCodegenAssetsWithinRoot(writeRoot, outDir); err != nil {
-			return "", fmt.Errorf("`Codegen` output dir rejected: %w", err)
-		}
+	if !hasOutDir {
+		outDir = ""
+	}
+	writeRoot := r.deps.WriteRoot
+	if outDir != "" && writeRoot == "" {
+		writeRoot = outDir
 	}
 	codec, err := r.deps.requireJSON()
 	if err != nil {
@@ -312,6 +305,7 @@ func (r defaultCodegenRunner) GenerateContext(in CodegenInput) (string, error) {
 		Config:       tauriConfigAdapter{cfg: in.Config, caps: caps},
 		ConfigParent: in.ConfigParent,
 		OutDir:       outDir,
+		WriteRoot:    writeRoot,
 		Package: tauricodegen.PackageInfo{
 			Name:        pkgName,
 			Version:     pkgVer,

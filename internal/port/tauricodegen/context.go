@@ -169,6 +169,9 @@ type ContextData struct {
 	Config       Config
 	ConfigParent string
 	OutDir       string
+	// WriteRoot, when non-empty, confines every directory creation and file
+	// write under OutDir to stay within WriteRoot without following symlinks.
+	WriteRoot    string
 	Package      PackageInfo
 	// Target defaults to TAURI_ENV_TARGET_TRIPLE or the current OS.
 	Target acl.Target
@@ -323,6 +326,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 		WithFreezePrototype(data.Config.AppFreezePrototype()).
 		WithDangerousDisableAssetCSPModification(data.Config.AppDangerousDisableAssetCSPModification())
 	options.OutDir = data.OutDir
+	options.WriteRoot = data.WriteRoot
 	options.Compress = data.Compress
 	options.DebugProfile = data.Dev
 	options.Compressor = data.Compressor
@@ -390,7 +394,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 		embedded = &EmbeddedAssets{CSPHashes: CspHashes{InlineScripts: make(map[string][]string)}}
 	}
 
-	outDir, err := ensureOutDir(data.OutDir)
+	outDir, err := ensureOutDirWithRoot(data.OutDir, data.WriteRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +410,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 		iconPath := findIcon(data.Config, data.ConfigParent, func(s string) bool {
 			return strings.HasSuffix(s, ".png")
 		}, "icons/icon.png")
-		icon, err := NewCachedIcon(outDir, iconPath)
+		icon, err := newCachedIconWithRoot(outDir, data.WriteRoot, iconPath)
 		if err != nil {
 			return nil, err
 		}
@@ -422,7 +426,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 				return strings.HasSuffix(s, ".png")
 			}, "icons/icon.png")
 		}
-		icon, err := NewRawCachedIcon(outDir, iconPath)
+		icon, err := newRawCachedIconWithRoot(outDir, data.WriteRoot, iconPath)
 		if err != nil {
 			return nil, err
 		}
@@ -443,7 +447,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 
 	if target.IsDesktop() {
 		if trayPath, ok := data.Config.AppTrayIconPath(); ok {
-			icon, err := NewCachedIcon(outDir, sys.Join(data.ConfigParent, trayPath))
+			icon, err := newCachedIconWithRoot(outDir, data.WriteRoot, sys.Join(data.ConfigParent, trayPath))
 			if err != nil {
 				return nil, err
 			}
@@ -456,7 +460,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 		if err != nil {
 			return nil, err
 		}
-		cached, err := NewCached(outDir, plistBytes)
+		cached, err := newCachedWithRoot(outDir, data.WriteRoot, plistBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -569,7 +573,7 @@ func WriteGeneratedContext(ctx *GeneratedContext, outFile string) error {
 	if err := os.MkdirAll(filepath.Dir(outFile), 0o755); err != nil {
 		return &EmbeddedAssetsError{Kind: ErrAssetWrite, Path: outFile, Err: err}
 	}
-	if err := writeIfChanged(outFile, ctx.GoSource); err != nil {
+	if err := writeIfChangedUnderRoot("", outFile, ctx.GoSource); err != nil {
 		return &EmbeddedAssetsError{Kind: ErrAssetWrite, Path: outFile, Err: err}
 	}
 	return nil
