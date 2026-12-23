@@ -1,0 +1,8 @@
+[package]
+name = "tray_icon_oracle"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+tray-icon = { version = "=0.25.1", default-features = false, features = ["serde"] }

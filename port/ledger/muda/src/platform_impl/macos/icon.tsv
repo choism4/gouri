@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-17	macos	method	PlatformIcon::from_rgba	4d503d862376	unreviewed				
-21	macos	method	PlatformIcon::get_size	5d9fb2257cec	unreviewed				
-25	macos	method	PlatformIcon::to_png	76f1bf27ab3a	unreviewed				
-41	macos	method	PlatformIcon::to_nsimage	8376d09c9978	unreviewed				
+17	macos	method	PlatformIcon::from_rgba	4d503d862376	translated	unit		internal/port/muda/platform_impl/macos/icon.go#Backend.IconFromRGBA	Runtime does not use it yet.
+21	macos	method	PlatformIcon::get_size	5d9fb2257cec	translated	unit		internal/port/muda/platform_impl/macos/icon.go#PlatformIcon.getSize	Runtime does not use it yet.
+25	macos	method	PlatformIcon::to_png	76f1bf27ab3a	translated	unit		internal/port/muda/platform_impl/macos/icon.go#PlatformIcon.toPNG	An icon that cannot be an image is an error; upstream panics. Runtime does not use it yet.
+41	macos	method	PlatformIcon::to_nsimage	8376d09c9978	translated	unit		internal/port/muda/platform_impl/macos/icon.go#PlatformIcon.toNSImage	Runtime does not use it yet.

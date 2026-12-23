@@ -20,16 +20,4 @@ func (w AndroidWindow[C]) ContentRect() glue.Rect { return w.Native.ContentRect(
 func (w AndroidWindow[C]) Config() C              { return w.Native.Config() }
 func (w AndroidWindow[C]) ActivityName() string   { return w.Native.ActivityName() }
 
-type AndroidAttributes struct {
-	ActivityName, CreatedByActivityName *string
-}
-
-func (b AndroidAttributes) WithActivityName(name string) AndroidAttributes {
-	b.ActivityName = &name
-	return b
-}
-
-func (b AndroidAttributes) WithCreatedByActivityName(name string) AndroidAttributes {
-	b.CreatedByActivityName = &name
-	return b
-}
+type AndroidAttributes = glue.PlatformSpecificWindowBuilderAttributes
