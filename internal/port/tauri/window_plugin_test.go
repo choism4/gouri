@@ -440,6 +440,7 @@ func TestWindowCommandsUseTheEventLoop(t *testing.T) {
 func TestWindowPluginCloseAndNull(t *testing.T) {
 	saveWindowGOOS(t, "windows")
 	_, win, disp, _, _ := newTestWindowEnv(t, "main")
+	disp.monitor = nil
 	for _, tc := range [][3]string{
 		{"close", `{}`, "Close"},
 		{"destroy", `{}`, "Destroy"},

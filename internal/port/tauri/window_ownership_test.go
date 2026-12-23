@@ -523,6 +523,27 @@ func TestMainThreadJobs(t *testing.T) {
 	}
 }
 
+type trackedReference struct{ released *int }
+
+func (r trackedReference) Release()     { *r.released++ }
+func (trackedReference) String() string { return "reference" }
+
+// TestWindowParentReference: the reference to the GTK window of the parent is given back after its use.
+func TestWindowParentReference(t *testing.T) {
+	saveWindowGOOS(t, "linux")
+	_, win, disp, factory, _ := newTestWindowEnv(t, "main")
+	released := 0
+	disp.gtkWin = trackedReference{&released}
+	b, err := NewWindowBuilder(win, "new").Parent(win)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if !slices.Contains(factory.lastBuilder.calls, "TransientFor(reference)") || released != 1 {
+		t.Errorf("calls %v, released %d times", factory.lastBuilder.calls, released)
+	}
+}
+
 // TestWindowMenuCalls: what the menu is asked for, and that only Windows gives it the theme.
 func TestWindowMenuCalls(t *testing.T) {
 	for _, system := range []string{"linux", "windows"} {
