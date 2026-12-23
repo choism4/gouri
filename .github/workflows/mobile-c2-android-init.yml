@@ -1,0 +1,250 @@
+name: Mobile C2 (gouri android init)
+on:
+  pull_request:
+    paths:
+      - 'internal/port/tauricli/mobile/android/**'
+      - 'internal/port/tauricli/templates/mobile/android/**'
+      - 'mobile/C2_ANDROID_INIT.md'
+      - '.github/workflows/mobile-c2-android-init.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('mobile-c2-android-init-pr-{0}', github.event.pull_request.number) || format('mobile-c2-android-init-{0}-{1}', github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  c2-android-init:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+        with:
+          go-version: '1.26.2'
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify tauri-cli 2.12.6 crate checksum and embedded templates
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/c2"
+          mkdir -p "$WORK"
+          python3 - <<'PY'
+          import hashlib, json, os, tarfile, urllib.request
+          work = os.environ["RUNNER_TEMP"] + "/c2"
+          idx_url = "https://index.crates.io/ta/ur/tauri-cli"
+          with urllib.request.urlopen(urllib.request.Request(idx_url, headers={"User-Agent": "gouri-ci"})) as r:
+              idx_cksum = next(json.loads(l)["cksum"] for l in r.read().decode().splitlines() if json.loads(l)["vers"] == "2.12.6")
+          url = "https://static.crates.io/crates/tauri-cli/tauri-cli-2.12.6.crate"
+          with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "gouri-ci"})) as r:
+              raw = r.read()
+          got = hashlib.sha256(raw).hexdigest()
+          assert got == idx_cksum, f"tauri-cli checksum mismatch: {got} != {idx_cksum}"
+          p = f"{work}/tauri-cli-2.12.6.crate"
+          with open(p, "wb") as f:
+              f.write(raw)
+          with tarfile.open(p, "r:gz") as tf:
+              tf.extractall(work)
+          print(f"tauri-cli 2.12.6 verified sha256={got}")
+          PY
+          diff -ruN "$WORK/tauri-cli-2.12.6/templates/mobile/android" internal/port/tauricli/templates/mobile/android
+
+      - name: Compare generated tree file-by-file against unmodified @tauri-apps/cli 2.12.6
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/c2"
+          CLI_DIR="$WORK/cli-npm"
+          mkdir -p "$CLI_DIR"
+          npm --prefix "$CLI_DIR" install --no-save @tauri-apps/cli@2.12.6
+          REF="$WORK/ref-app"
+          mkdir -p "$REF/src-tauri/src" "$REF/dist"
+          cat <<'TOML' > "$REF/src-tauri/Cargo.toml"
+          [package]
+          name = "c2-app"
+          version = "1.2.3"
+          edition = "2021"
+
+          [lib]
+          name = "c2_app_lib"
+          crate-type = ["staticlib", "cdylib", "rlib"]
+          TOML
+          echo 'pub fn run() {}' > "$REF/src-tauri/src/lib.rs"
+          cat <<'JSON' > "$REF/src-tauri/tauri.conf.json"
+          {
+            "$schema": "https://schema.tauri.app/config/2",
+            "productName": "Demo App",
+            "version": "1.2.3",
+            "identifier": "com.example.in.c2_app2",
+            "build": { "frontendDist": "../dist" }
+          }
+          JSON
+          echo '<!doctype html><title>c2</title>' > "$REF/dist/index.html"
+          NDK_VER=$(ls -1 "$ANDROID_HOME/ndk" | sort | tail -n 1)
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VER" >> "$GITHUB_ENV"
+          echo "Using NDK_HOME=$ANDROID_HOME/ndk/$NDK_VER"
+          (cd "$REF" && ANDROID_HOME="$ANDROID_HOME" NDK_HOME="$ANDROID_HOME/ndk/$NDK_VER" "$CLI_DIR/node_modules/.bin/tauri" android init --ci --skip-targets-install)
+          REAL_OUT="$REF/src-tauri/gen/android"
+          BUILD_TASK="$REAL_OUT/buildSrc/src/main/java/com/example/in/c2_app2/kotlin/BuildTask.kt"
+          REAL_BIN=$(python3 -c 'import re,sys; s=open(sys.argv[1]).read(); print(re.search(r"val executable = \"\"\"(.*?)\"\"\"", s).group(1))' "$BUILD_TASK")
+          REAL_ARGS=$(python3 -c 'import re,sys; s=open(sys.argv[1]).read(); m=re.search(r"val args = listOf\((.*?)\)", s).group(1); print(",".join(re.findall(r"\"([^\"]*)\"", m)))' "$BUILD_TASK")
+          echo "real BuildTask binary=$REAL_BIN args=$REAL_ARGS"
+          GOURI_REAL_TAURI_CLI_DIR="$REAL_OUT" \
+          GOURI_REAL_APP_NAME="c2-app" \
+          GOURI_REAL_STYLIZED_NAME="Demo App" \
+          GOURI_REAL_APP_ID="com.example.in.c2_app2" \
+          GOURI_REAL_BINARY="$REAL_BIN" \
+          GOURI_REAL_ARGS="$REAL_ARGS" \
+          GOURI_REAL_MIN_SDK="24" \
+          go test -count=1 -v ./internal/port/tauricli/mobile/android/...
+          bash scripts/lint_skill_pr.sh
+          bash scripts/gate1.sh --cgo-only
+
+      - name: Generate C2 project and build universalDebug APK with 16 KiB alignment check
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'platforms;android-37.0' 'build-tools;35.0.0'
+          WORK="$RUNNER_TEMP/c2-gradle"
+          APP_ROOT="$WORK/src-tauri"
+          mkdir -p "$APP_ROOT" "$WORK/go-probe"
+          cat <<'MOD' > "$WORK/go-probe/go.mod"
+          module example.com/c2probe
+
+          go 1.26
+          MOD
+          cat <<'GO' > "$WORK/go-probe/main.go"
+          package main
+
+          import "C"
+
+          //export c2_probe_marker
+          func c2_probe_marker() C.int { return 16 }
+
+          func main() {}
+          GO
+          HOOK="$WORK/go-android-hook.sh"
+          cat <<'SH' > "$HOOK"
+          #!/usr/bin/env bash
+          set -euo pipefail
+          echo "hook invoked: GOOS=$GOOS GOARCH=$GOARCH CGO_ENABLED=$CGO_ENABLED CGO_LDFLAGS=$CGO_LDFLAGS ABI=$GOURI_ANDROID_ABI TARGET=$GOURI_ANDROID_TARGET RELEASE=$GOURI_ANDROID_RELEASE args=$*"
+          [[ "$GOOS" == "android" ]]
+          [[ "$CGO_ENABLED" == "1" ]]
+          [[ "$CGO_LDFLAGS" == *"-Wl,-z,max-page-size=16384"* ]]
+          case "$GOURI_ANDROID_ABI" in
+            arm64-v8a) TRIPLE=aarch64-linux-android ;;
+            x86_64)    TRIPLE=x86_64-linux-android ;;
+            *) echo "unexpected ABI: $GOURI_ANDROID_ABI" >&2; exit 2 ;;
+          esac
+          export CC="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${TRIPLE}24-clang"
+          OUT_DIR="$PWD/gen/android/app/src/main/jniLibs/$GOURI_ANDROID_ABI"
+          mkdir -p "$OUT_DIR"
+          (cd "$PWD/../go-probe" && go build -buildmode=c-shared -o "$OUT_DIR/libc2_app_lib.so" .)
+          SH
+          chmod +x "$HOOK"
+
+          TMP_MAIN="$PWD/_c2_gen_tmp"
+          trap 'rm -rf "$TMP_MAIN"' EXIT
+          mkdir -p "$TMP_MAIN"
+          cat <<'GO' > "$TMP_MAIN/main.go"
+          package main
+
+          import (
+            "fmt"
+            "io/fs"
+            "os"
+            "path/filepath"
+
+            cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
+            "github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+            "github.com/choism4/gouri/internal/port/cargomobile2/util"
+            "github.com/choism4/gouri/internal/port/tauri"
+            "github.com/choism4/gouri/internal/port/tauribuild"
+            taurimobile "github.com/choism4/gouri/internal/port/tauricli/mobile"
+            tcandroid "github.com/choism4/gouri/internal/port/tauricli/mobile/android"
+            "github.com/choism4/gouri/internal/port/wry"
+          )
+
+          func main() {
+            appRoot, hook := os.Args[1], os.Args[2]
+            stylized := "Demo App"
+            libName := "c2_app_lib"
+            a, err := app.FromRaw(appRoot, app.Raw{
+              Name:         "c2-app",
+              StylizedName: &stylized,
+              LibName:      &libName,
+              Identifier:   "com.example.in.c2_app2",
+            })
+            if err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
+            minSDK := uint32(24)
+            cfg, err := cmandroid.FromRaw(a, &cmandroid.Raw{MinSDKVersion: &minSDK})
+            if err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
+            meta := cmandroid.DefaultMetadata()
+            hbs, data := taurimobile.NewHandlebars(a)
+            data.Insert("tauri-binary", hook)
+            data.Insert("tauri-binary-args", []string{"build-hook"})
+            data.Insert("tauri-binary-args-str", "build-hook")
+            data.Insert("android", cfg)
+            if err := tcandroid.Generate(cfg, &meta, hbs, data, util.DefaultTextWrapper(), tcandroid.GenerateOptions{SkipTargetsInstall: true}); err != nil {
+              fmt.Fprintln(os.Stderr, err); os.Exit(1)
+            }
+            ver := "1.2.3"
+            if err := tcandroid.GenerateTauriProperties(cfg, &tcandroid.TauriConfig{Version: &ver}, false); err != nil {
+              fmt.Fprintln(os.Stderr, err); os.Exit(1)
+            }
+            proj := cfg.ProjectDir()
+            genDir := filepath.Join(proj, "app/src/main/java/com/example/in/c2_app2/generated")
+            if err := os.MkdirAll(genDir, 0o755); err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
+            escapedPkg := "com.example.`in`.c2_app2"
+            unescapedPkg := "com.example.in.c2_app2"
+            if _, err := wry.RenderAndroidKotlin(genDir, escapedPkg, libName, nil); err != nil {
+              fmt.Fprintln(os.Stderr, err); os.Exit(1)
+            }
+            if _, err := tauri.RenderAndroidCodegen(genDir, escapedPkg, libName); err != nil {
+              fmt.Fprintln(os.Stderr, err); os.Exit(1)
+            }
+            if _, err := tauri.RenderProguard(proj, unescapedPkg); err != nil {
+              fmt.Fprintln(os.Stderr, err); os.Exit(1)
+            }
+            libOut := filepath.Join(proj, "tauri-android")
+            if err := fs.WalkDir(tauri.AndroidFiles, "mobile/android", func(p string, d fs.DirEntry, err error) error {
+              if err != nil { return err }
+              rel := p[len("mobile/android"):]
+              dst := filepath.Join(libOut, rel)
+              if d.IsDir() { return os.MkdirAll(dst, 0o755) }
+              b, err := fs.ReadFile(tauri.AndroidFiles, p)
+              if err != nil { return err }
+              return os.WriteFile(dst, b, 0o644)
+            }); err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
+            if _, err := tauribuild.GenerateGradleFiles(proj, []string{"DEP_TAURI_ANDROID_LIBRARY_PATH=" + libOut}); err != nil {
+              fmt.Fprintln(os.Stderr, err); os.Exit(1)
+            }
+          }
+          GO
+          go run ./_c2_gen_tmp "$APP_ROOT" "$HOOK"
+          rm -rf "$TMP_MAIN"
+          trap - EXIT
+
+          PROJ="$APP_ROOT/gen/android"
+          (cd "$PROJ" && ./gradlew --no-daemon :app:assembleUniversalDebug)
+          APK="$PROJ/app/build/outputs/apk/universal/debug/app-universal-debug.apk"
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$APK"
+          READELF="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for abi in arm64-v8a x86_64; do
+            entry="lib/$abi/libc2_app_lib.so"
+            unzip -lv "$APK" "$entry" | awk '$2=="Stored" {n++} END {exit n!=1}'
+            unzip -p "$APK" "$entry" > "$WORK/$abi.so"
+            "$READELF" -lW "$WORK/$abi.so" | awk -v abi="$abi" '
+              $1 == "LOAD" {print abi, $0; n++; if ($NF != "0x4000" && $NF != "0x10000") bad=1}
+              END {exit (!n || bad)}'
+          done
+          echo "PASS: APK built via generated gradlew + Go hooks and verified 16 KiB aligned for arm64-v8a and x86_64"
