@@ -651,6 +651,36 @@ fn main() {
         let len = u32::from_be_bytes(png_bad_anc_crc[pos-4..pos].try_into().unwrap()) as usize;
         png_bad_anc_crc[pos + 4 + len] ^= 0xff;
     }
+    // 12. Review reproducer: 1x2 32-bit BI_RGB top-down (biHeight=-4) with first AND bit set (expects alpha [255, 0]).
+    let make_repro = |height: i32| -> Vec<u8> {
+        let mut b = vec![0u8; 78];
+        b[2] = 1; b[4] = 1; b[6] = 1; b[7] = 2; b[10] = 1; b[12] = 32;
+        b[14] = 56; b[18] = 22; b[22] = 40; b[26] = 1;
+        b[30..34].copy_from_slice(&height.to_le_bytes());
+        b[34] = 1; b[36] = 32;
+        b[65] = 255; b[69] = 255; b[70] = 128;
+        b
+    };
+    let ico_top_down_mask_bottom = make_repro(-4);
+    let ico_reject_unhalved_height = make_repro(2);
+    // 13. 16-bit BI_BITFIELDS 5-6-5 with RGB masks (0xF800, 0x07E0, 0x001F).
+    let mut dib16_565 = Vec::new();
+    dib16_565.extend_from_slice(&40u32.to_le_bytes());
+    dib16_565.extend_from_slice(&2i32.to_le_bytes());
+    dib16_565.extend_from_slice(&2i32.to_le_bytes());
+    dib16_565.extend_from_slice(&1u16.to_le_bytes());
+    dib16_565.extend_from_slice(&16u16.to_le_bytes());
+    dib16_565.extend_from_slice(&3u32.to_le_bytes()); // BI_BITFIELDS
+    dib16_565.extend_from_slice(&8u32.to_le_bytes());
+    dib16_565.extend_from_slice(&[0u8; 16]);
+    dib16_565.extend_from_slice(&0xF800u32.to_le_bytes()); // R mask
+    dib16_565.extend_from_slice(&0x07E0u32.to_le_bytes()); // G mask
+    dib16_565.extend_from_slice(&0x001Fu32.to_le_bytes()); // B mask
+    // Pixel 0: max red + mid green (31<<11 | 32<<5 = 0xFC00), Pixel 1: max green (63<<5 = 0x07E0)
+    dib16_565.extend_from_slice(&0xFC00u16.to_le_bytes());
+    dib16_565.extend_from_slice(&0x07E0u16.to_le_bytes());
+    dib16_565.extend_from_slice(&[0u8; 4]); // AND mask
+    let ico_dib16_bitfields_565 = build_ico(vec![(2, 1, 16, dib16_565)]);
 
     let images = vec![
         record_image("png_rgba8", rgba8),
@@ -671,14 +701,17 @@ fn main() {
         record_image("ico_depth_over_size", ico_depth_over_size),
         record_image("ico_dib24_mask", ico_24),
         record_image("ico_dib16_rgb555", ico_16bpp),
+        record_image("ico_dib16_bitfields_565", ico_dib16_bitfields_565),
         record_image("ico_dib8_palette_mask", ico_8),
         record_image("ico_dib2_palette_mask", ico_2bpp),
         record_image("ico_top_down", ico_top_down),
+        record_image("ico_top_down_mask_bottom", ico_top_down_mask_bottom),
         record_image("ico_width_zero_256", ico_width_zero),
         record_image("ico_multi_select_largest", ico_multi),
         record_image("ico_reject_rgb_png", ico_reject_rgb_png),
         record_image("ico_reject_dim_mismatch", ico_reject_dim_mismatch),
         record_image("ico_reject_short_data", ico_reject_short_data),
+        record_image("ico_reject_unhalved_height", ico_reject_unhalved_height),
         record_image("reject_jpeg", jpeg_header),
         record_image("reject_gif", gif_header),
     ];

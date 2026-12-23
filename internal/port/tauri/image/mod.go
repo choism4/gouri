@@ -35,6 +35,7 @@ import (
 	stdimage "image"
 	"image/color"
 	"image/png"
+	"math/bits"
 	"os"
 
 	"github.com/choism4/gouri/internal/port/tauri/resources"
@@ -297,6 +298,34 @@ var lookup5BitTo8Bit = [32]byte{
 	132, 140, 148, 156, 165, 173, 181, 189, 197, 206, 214, 222, 230, 239, 247, 255,
 }
 
+// lookup6BitTo8Bit matches image 0.25.10 src/codecs/bmp/decoder.rs.
+var lookup6BitTo8Bit = [64]byte{
+	0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 45, 49, 53, 57, 61,
+	65, 69, 73, 77, 81, 85, 89, 93, 97, 101, 105, 109, 113, 117, 121, 125,
+	130, 134, 138, 142, 146, 150, 154, 158, 162, 166, 170, 174, 178, 182, 186, 190,
+	194, 198, 202, 206, 210, 215, 219, 223, 227, 231, 235, 239, 243, 247, 251, 255,
+}
+
+func scaleMaskChannel(px, mask uint32) byte {
+	if mask == 0 {
+		return 0
+	}
+	shift := bits.TrailingZeros32(mask)
+	val := (px & mask) >> shift
+	width := bits.OnesCount32(mask)
+	switch width {
+	case 8:
+		return byte(val)
+	case 6:
+		return lookup6BitTo8Bit[val&0x3f]
+	case 5:
+		return lookup5BitTo8Bit[val&0x1f]
+	default:
+		maxVal := (uint32(1) << width) - 1
+		return byte((val*255 + maxVal/2) / maxVal)
+	}
+}
+
 func icoMatchesDims(entry icoEntry, w, h uint32) bool {
 	if w > 256 {
 		w = 256
@@ -415,19 +444,23 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 	compression := binary.LittleEndian.Uint32(payload[16:20])
 	clrUsed := binary.LittleEndian.Uint32(payload[32:36])
 
-	if planes != 1 || compression != 0 || wSigned <= 0 || hSigned == 0 {
-		return Image{}, fmt.Errorf("failed to process image: unsupported ICO DIB (planes=%d compression=%d %dx%d)", planes, compression, wSigned, hSigned)
+	const (
+		biRGB       = 0
+		biBitfields = 3
+	)
+	if planes != 1 || (compression != biRGB && !(compression == biBitfields && (bpp == 16 || bpp == 32))) || wSigned <= 0 || hSigned == 0 {
+		return Image{}, fmt.Errorf("failed to process image: unsupported ICO DIB (planes=%d compression=%d bpp=%d %dx%d)", planes, compression, bpp, wSigned, hSigned)
 	}
 	w := int(wSigned)
-	// In ICO DIBs, biHeight is normally 2 * imageHeight (XOR + AND mask).
-	h := int(hSigned)
-	if h < 0 {
-		h = -h
+	// Match image 0.25.10 src/codecs/bmp/decoder.rs:637-653,865-873:
+	// unconditionally halve abs(biHeight) for ICO-embedded BMPs so mismatched
+	// entries fail dimension validation.
+	absH := int64(hSigned)
+	if absH < 0 {
+		absH = -absH
 	}
-	if h%2 == 0 && uint32(h/2) == entry.height {
-		h /= 2
-	}
-	if !icoMatchesDims(entry, uint32(w), uint32(h)) {
+	h := int(absH / 2)
+	if h <= 0 || !icoMatchesDims(entry, uint32(w), uint32(h)) {
 		return Image{}, fmt.Errorf("failed to process image: Entry(%d, %d) and BMP(%d, %d) dimensions do not match!",
 			entry.width, entry.height, w, h)
 	}
@@ -436,6 +469,27 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 	}
 
 	pos := int(headerSize)
+	var rMask, gMask, bMask, aMask uint32
+	if compression == biBitfields {
+		if headerSize == 40 {
+			if pos+12 > len(payload) {
+				return Image{}, errors.New("failed to process image: truncated ICO BI_BITFIELDS masks")
+			}
+			rMask = binary.LittleEndian.Uint32(payload[pos : pos+4])
+			gMask = binary.LittleEndian.Uint32(payload[pos+4 : pos+8])
+			bMask = binary.LittleEndian.Uint32(payload[pos+8 : pos+12])
+			pos += 12
+		} else if headerSize >= 52 {
+			rMask = binary.LittleEndian.Uint32(payload[40:44])
+			gMask = binary.LittleEndian.Uint32(payload[44:48])
+			bMask = binary.LittleEndian.Uint32(payload[48:52])
+			if headerSize >= 56 {
+				aMask = binary.LittleEndian.Uint32(payload[52:56])
+			}
+		} else {
+			return Image{}, errors.New("failed to process image: invalid BI_BITFIELDS header size")
+		}
+	}
 	var palette []color.NRGBA
 	if bpp <= 8 {
 		numColors := int(clrUsed)
@@ -487,21 +541,44 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 			do := (y*w + x) * 4
 			switch bpp {
 			case 32:
-				out[do] = row[x*4+2]
-				out[do+1] = row[x*4+1]
-				out[do+2] = row[x*4]
-				out[do+3] = row[x*4+3]
+				if compression == biBitfields {
+					px := binary.LittleEndian.Uint32(row[x*4 : x*4+4])
+					out[do] = scaleMaskChannel(px, rMask)
+					out[do+1] = scaleMaskChannel(px, gMask)
+					out[do+2] = scaleMaskChannel(px, bMask)
+					if aMask != 0 {
+						out[do+3] = scaleMaskChannel(px, aMask)
+					} else {
+						out[do+3] = 0xff
+					}
+				} else {
+					out[do] = row[x*4+2]
+					out[do+1] = row[x*4+1]
+					out[do+2] = row[x*4]
+					out[do+3] = row[x*4+3]
+				}
 			case 24:
 				out[do] = row[x*3+2]
 				out[do+1] = row[x*3+1]
 				out[do+2] = row[x*3]
 				out[do+3] = 0xff
 			case 16:
-				px := binary.LittleEndian.Uint16(row[x*2 : x*2+2])
-				out[do] = lookup5BitTo8Bit[(px>>10)&0x1f]
-				out[do+1] = lookup5BitTo8Bit[(px>>5)&0x1f]
-				out[do+2] = lookup5BitTo8Bit[px&0x1f]
-				out[do+3] = 0xff
+				px := uint32(binary.LittleEndian.Uint16(row[x*2 : x*2+2]))
+				if compression == biBitfields {
+					out[do] = scaleMaskChannel(px, rMask)
+					out[do+1] = scaleMaskChannel(px, gMask)
+					out[do+2] = scaleMaskChannel(px, bMask)
+					if aMask != 0 {
+						out[do+3] = scaleMaskChannel(px, aMask)
+					} else {
+						out[do+3] = 0xff
+					}
+				} else {
+					out[do] = lookup5BitTo8Bit[(px>>10)&0x1f]
+					out[do+1] = lookup5BitTo8Bit[(px>>5)&0x1f]
+					out[do+2] = lookup5BitTo8Bit[px&0x1f]
+					out[do+3] = 0xff
+				}
 			case 8:
 				idx := int(row[x])
 				if idx < len(palette) {
@@ -540,18 +617,16 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 		}
 	}
 
-	// Apply AND mask at every depth including 32bpp (matching image 0.25.10
-	// src/codecs/ico/decoder.rs:344-362).
+	// Apply AND mask at every depth including 32bpp, ALWAYS indexing the mask
+	// bottom-up regardless of biHeight sign (matching image 0.25.10
+	// src/codecs/ico/decoder.rs:348-361).
 	if andData != nil {
 		for y := 0; y < h; y++ {
-			srcY := y
-			if !topDown {
-				srcY = h - 1 - y
-			}
-			maskRow := andData[srcY*andRowStride:]
+			dstY := h - 1 - y
+			maskRow := andData[y*andRowStride:]
 			for x := 0; x < w; x++ {
 				if (maskRow[x/8]>>uint(7-(x%8)))&1 == 1 {
-					out[(y*w+x)*4+3] = 0
+					out[(dstY*w+x)*4+3] = 0
 				}
 			}
 		}

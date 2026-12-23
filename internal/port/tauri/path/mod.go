@@ -527,8 +527,9 @@ func ResourceDirFrom(
 	}
 	exeDir := rustDirname(exe, goos)
 	if isCargoOutDir == nil {
+		sys := rustSystem(goos)
 		isCargoOutDir = func(dir string) bool {
-			_, err := os.Stat(filepath.Join(dir, ".cargo-lock"))
+			_, err := os.Stat(sys.Join(dir, ".cargo-lock"))
 			return err == nil
 		}
 	}
