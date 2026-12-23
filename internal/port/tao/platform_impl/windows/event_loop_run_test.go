@@ -47,7 +47,7 @@ type loopFake struct {
 	windows map[HWND]func(msg MSG)
 
 	postFails  bool
-	until      time.Duration // the last one sent to the wait thread
+	until      tao.Instant // the last one sent to the wait thread
 	createErr  error
 	noAnswer   bool // the wait thread does not say its id
 	destroyErr bool // DestroyWindow fails
@@ -454,24 +454,23 @@ func TestRunExitAndPoll(t *testing.T) {
 func TestRunWaitUntil(t *testing.T) {
 	f := installLoopFake(t)
 	l := newLoop(t, f)
-	until := time.Now().Add(20 * time.Millisecond)
-	start := f.PerformanceCounter()
+	until := f.InstantNow().Add(20 * time.Millisecond)
 	f.idle = func() { f.PostMessage(loopWindow, newEventsMsg, 0, 0) } // the wait thread, early
-	var reached, resume time.Duration
+	var reached tao.Instant
 	events, _ := f.run(l, func(e string, cf *tao.ControlFlow) {
 		switch e {
 		case "New(Init)":
 			*cf = tao.ControlFlowWaitUntil{Instant: until}
 		case "New(ResumeTimeReached)":
-			reached, resume = f.PerformanceCounter(), l.target.runner.resume
+			reached = f.InstantNow()
 			*cf = tao.ControlFlowExit
 		}
 	})
-	if f.until != resume {
-		t.Errorf("the wait thread waits until %v, the event loop until %v", f.until, resume)
+	if f.until != until {
+		t.Errorf("the wait thread waits %v longer than asked", f.until.Sub(until))
 	}
-	if reached < resume || resume < start || slices.Contains(events, "New(WaitCancelled)") {
-		t.Errorf("started at %v, resumed at %v instead of %v, events %v", start, reached, resume, events)
+	if reached.Compare(until) < 0 || slices.Contains(events, "New(WaitCancelled)") {
+		t.Errorf("resumed %v after the moment, events %v", reached.Sub(until), events)
 	}
 	calls := f.take()
 	set, cancel := slices.Index(calls, "PostThreadMessage(77,0xc105)"), slices.Index(calls, "PostThreadMessage(77,0xc106)")
@@ -492,7 +491,7 @@ func TestNewEventsRestoresAnInternalPaint(t *testing.T) {
 		l := newLoop(t, f)
 		r := l.target.runner
 		r.setEventHandler(func(tao.Event, *tao.ControlFlow) {})
-		r.controlFlow = tao.ControlFlowWaitUntil{Instant: time.Now().Add(time.Hour)}
+		r.controlFlow = tao.ControlFlowWaitUntil{Instant: f.InstantNow().Add(time.Hour)}
 		f.update = update
 		f.post(MSG{Hwnd: 0x55, Message: WM_KEYDOWN})
 		ThreadEventTargetCallback(loopWindow, newEventsMsg, 0, 0)
@@ -1006,11 +1005,11 @@ type waitFake struct {
 	translated MSG
 }
 
-// waitNow is the performance counter of waitFake.
-const waitNow = 1000 * time.Hour
+// waitNow is the time of waitFake.
+var waitNow = tao.Instant{}.Add(1000 * time.Hour)
 
-func (f *waitFake) PerformanceCounter() time.Duration { return waitNow }
-func (f *waitFake) GetCurrentThreadId() uint32        { return 5 }
+func (f *waitFake) InstantNow() tao.Instant    { return waitNow }
+func (f *waitFake) GetCurrentThreadId() uint32 { return 5 }
 func (f *waitFake) GetMessage(msg *MSG, _ HWND, _, _ uint32) bool {
 	f.log("GetMessage")
 	if len(f.script) == 0 {
@@ -1022,7 +1021,7 @@ func (f *waitFake) GetMessage(msg *MSG, _ HWND, _, _ uint32) bool {
 }
 func (f *waitFake) PeekMessage(msg *MSG, _ HWND, _, _, remove uint32) bool {
 	f.log("PeekMessage(%d)", remove)
-	if len(f.peek) == 0 {
+	if len(f.peek) == 0 || remove == PM_NOREMOVE {
 		return false
 	}
 	*msg, f.peek = f.peek[0], f.peek[1:]
@@ -1056,7 +1055,7 @@ func TestWaitThread(t *testing.T) {
 	hour := "MsgWait(3599999,0x4bf,4)" // 1 ms less, for the loop to wait precisely
 	until := func(d time.Duration) func(*MSG) bool {
 		return func(m *MSG) bool {
-			*m = MSG{Message: waitUntilMsg, LParam: waitUntilInstants.put(waitNow + d)}
+			*m = MSG{Message: waitUntilMsg, LParam: waitUntilInstants.put(waitNow.Add(d))}
 			return true
 		}
 	}
@@ -1097,7 +1096,8 @@ func TestWaitThread(t *testing.T) {
 			sys = f
 			defer func() { sys = old }()
 			waitThread(9, loopWindow)
-			wantCalls(t, "calls", f.take(), tc.want...)
+			// The queue is there before the event loop learns where to send messages.
+			wantCalls(t, "calls", f.take(), append([]string{"PeekMessage(0)"}, tc.want...)...)
 			if len(waitUntilInstants.values) != 0 {
 				t.Error("instants left")
 			}
@@ -1106,24 +1106,6 @@ func TestWaitThread(t *testing.T) {
 	done := make(chan bool)
 	startWaitThread(func() { close(done) })
 	<-done
-}
-
-func TestCountsToDuration(t *testing.T) {
-	for _, tc := range []struct {
-		counts, frequency int64
-		want              time.Duration
-	}{
-		{0, 10_000_000, 0},
-		{1, 10_000_000, 100},
-		{25_000_001, 10_000_000, 2500*time.Millisecond + 100},
-		{7, 3_000_000, 2333},
-		// 100 years, where counts times a second does not fit.
-		{100 * 365 * 86400 * 10_000_000, 10_000_000, 100 * 365 * 24 * time.Hour},
-	} {
-		if got := countsToDuration(tc.counts, tc.frequency); got != tc.want {
-			t.Errorf("%d at %d: %v, want %v", tc.counts, tc.frequency, got, tc.want)
-		}
-	}
 }
 
 func TestDur2timeout(t *testing.T) {

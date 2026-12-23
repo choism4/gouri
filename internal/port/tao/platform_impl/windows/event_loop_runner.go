@@ -16,17 +16,13 @@
 // - If that resize fails, it is logged. Upstream panics.
 // - A caught panic is logged with its stack, which is lost when it is raised again.
 //   Upstream's panic hook prints it at the same moment.
-// - The time of ControlFlow::WaitUntil is converted to the performance counter when the
-//   handler returns (resumeTime). Rust's Instant is that counter already.
 
 package windows
 
 import (
 	"log/slog"
 	"maps"
-	"math"
 	"runtime/debug"
-	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -41,7 +37,7 @@ type eventLoopRunner struct {
 
 	controlFlow       tao.ControlFlow
 	runnerState       runnerState
-	lastEventsCleared time.Time
+	lastEventsCleared tao.Instant
 
 	// eventHandler is nil while it runs, and when there is none.
 	eventHandler func(tao.Event, *tao.ControlFlow)
@@ -53,10 +49,6 @@ type eventLoopRunner struct {
 	// windows is not in upstream: ownedWindowsSet for looking up a handle, which is
 	// also right during ownedWindows.
 	windows map[HWND]*Window
-
-	// resume is resumeInstant on the performance counter. See resumeTime.
-	resumeInstant time.Time
-	resume        time.Duration
 
 	panicError *panicError
 }
@@ -101,7 +93,7 @@ func newEventLoopRunner(threadMsgTarget HWND, waitThreadID uint32) *eventLoopRun
 		waitThreadID:      waitThreadID,
 		runnerState:       stateUninitialized,
 		controlFlow:       tao.ControlFlowPoll{},
-		lastEventsCleared: time.Now(),
+		lastEventsCleared: sys.InstantNow(),
 		ownedWindowsSet:   map[HWND]*Window{},
 		windows:           map[HWND]*Window{},
 	}
@@ -168,26 +160,6 @@ func (r *eventLoopRunner) registerWindow(window HWND, w *Window) {
 func (r *eventLoopRunner) removeWindow(window HWND) {
 	delete(r.ownedWindowsSet, window)
 	delete(r.windows, window)
-}
-
-// resumeTime is the time of ControlFlow::WaitUntil on the performance counter, which is
-// what Rust's Instant reads. time.Now moves only with the timer of Windows, by default
-// every 15.6 ms: a loop that waits for it to pass a given moment is late and keeps the
-// processor busy until then.
-//
-// An instant is converted once, when it first gets here. That is right after the handler
-// has returned, so that an instant made there from time.Now is as far away as the handler
-// said, unless the timer moved in between. As time.Now can be behind, it can still be
-// before the instant when the event loop resumes.
-func (r *eventLoopRunner) resumeTime(instant time.Time) time.Duration {
-	if !instant.Equal(r.resumeInstant) {
-		remaining := time.Until(instant)
-		now := sys.PerformanceCounter()
-		r.resumeInstant = instant
-		// Sub stops at the limits of a Duration, and so does this.
-		r.resume = now + min(remaining, math.MaxInt64-now)
-	}
-	return r.resume
 }
 
 // ownedWindows calls f for every window. f may add windows, which are not visited. If it
@@ -262,9 +234,6 @@ func (r *eventLoopRunner) callEventHandler(event tao.Event) {
 		}
 		r.eventHandler = eventHandler
 		r.controlFlow = controlFlow
-		if c, ok := controlFlow.(tao.ControlFlowWaitUntil); ok {
-			r.resumeTime(c.Instant)
-		}
 	})
 }
 
@@ -380,7 +349,7 @@ func (r *eventLoopRunner) callNewEvents(init bool) {
 			startCause = tao.StartCausePoll{}
 		case tao.ControlFlowWaitUntil:
 			requestedResume := c.Instant
-			if sys.PerformanceCounter() < r.resumeTime(requestedResume) {
+			if sys.InstantNow().Compare(requestedResume) < 0 {
 				startCause = tao.StartCauseWaitCancelled{RequestedResume: &requestedResume, Start: r.lastEventsCleared}
 			} else {
 				startCause = tao.StartCauseResumeTimeReached{RequestedResume: requestedResume, Start: r.lastEventsCleared}
@@ -396,7 +365,7 @@ func (r *eventLoopRunner) callNewEvents(init bool) {
 
 func (r *eventLoopRunner) callRedrawEventsCleared() {
 	r.callEventHandler(tao.EventRedrawEventsCleared{})
-	r.lastEventsCleared = time.Now()
+	r.lastEventsCleared = sys.InstantNow()
 }
 
 func (r *eventLoopRunner) bufferedEventFromEvent(event tao.Event) bufferedEvent {

@@ -5,8 +5,9 @@
 package windows
 
 import (
-	"time"
 	"unsafe"
+
+	"github.com/choism4/gouri/internal/port/tao"
 )
 
 // RAWINPUTDEVICE is the Win32 RAWINPUTDEVICE.
@@ -146,6 +147,8 @@ const (
 	RI_MOUSE_WHEEL              uint16 = 0x0400
 
 	WHEEL_DELTA = 120
+
+	WM_USER uint32 = 0x0400
 )
 
 // eventLoopWin32 is the part of win32 for the event loop, dark mode and raw input.
@@ -168,8 +171,8 @@ type eventLoopWin32 interface {
 	// GetUpdateRect reports whether there is an update region.
 	GetUpdateRect(hwnd HWND) bool
 	GetCursorPos() (POINT, error)
-	// PerformanceCounter is QueryPerformanceCounter as the time since some fixed moment.
-	PerformanceCounter() time.Duration
+	// InstantNow is Instant::now.
+	InstantNow() tao.Instant
 
 	// Raw input. The device functions return Windows' status, ^0 for an error.
 	RegisterRawInputDevices(devices []RAWINPUTDEVICE) bool

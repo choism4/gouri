@@ -6,8 +6,9 @@ import (
 	"runtime"
 	"sync"
 	"syscall"
-	"time"
 	"unsafe"
+
+	"github.com/choism4/gouri/internal/port/tao"
 )
 
 var (
@@ -25,8 +26,6 @@ var (
 	procValidateRect                = user32DLL.NewProc("ValidateRect")
 	procGetUpdateRect               = user32DLL.NewProc("GetUpdateRect")
 	procGetCursorPos                = user32DLL.NewProc("GetCursorPos")
-	procQueryPerformanceCounter     = kernel32DLL.NewProc("QueryPerformanceCounter")
-	procQueryPerformanceFrequency   = kernel32DLL.NewProc("QueryPerformanceFrequency")
 	procRegisterRawInputDevices     = user32DLL.NewProc("RegisterRawInputDevices")
 	procGetRawInputData             = user32DLL.NewProc("GetRawInputData")
 	procGetRawInputDeviceList       = user32DLL.NewProc("GetRawInputDeviceList")
@@ -58,12 +57,12 @@ func (user32) ThreadEventTargetProc() uintptr { return threadEventTargetProc() }
 
 func (user32) GetMessage(msg *MSG, hwnd HWND, msgMin, msgMax uint32) bool {
 	r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(msg)), hwnd, uintptr(msgMin), uintptr(msgMax))
-	return int32(r) != 0
+	return isTrue(r)
 }
 
 func (user32) PeekMessage(msg *MSG, hwnd HWND, msgMin, msgMax, remove uint32) bool {
 	r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(msg)), hwnd, uintptr(msgMin), uintptr(msgMax), uintptr(remove))
-	return int32(r) != 0
+	return isTrue(r)
 }
 
 func (user32) TranslateMessage(msg *MSG) {
@@ -76,7 +75,7 @@ func (user32) DispatchMessage(msg *MSG) {
 
 func (user32) PostThreadMessage(threadID, msg uint32, wParam, lParam uintptr) bool {
 	r, _, _ := procPostThreadMessageW.Call(uintptr(threadID), uintptr(msg), wParam, lParam)
-	return int32(r) != 0
+	return isTrue(r)
 }
 
 func (user32) MsgWaitForMultipleObjectsEx(milliseconds, wakeMask, flags uint32) uint32 {
@@ -94,31 +93,19 @@ func (user32) ValidateRect(hwnd HWND) { _, _, _ = procValidateRect.Call(hwnd, 0)
 func (user32) GetUpdateRect(hwnd HWND) bool {
 	var rect RECT
 	r, _, _ := procGetUpdateRect.Call(hwnd, uintptr(unsafe.Pointer(&rect)), 0)
-	return int32(r) != 0
+	return isTrue(r)
 }
 
 func (user32) GetCursorPos() (POINT, error) {
 	var pt POINT
 	r, _, err := procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
-	if int32(r) == 0 {
+	if !isTrue(r) {
 		return POINT{}, err
 	}
 	return pt, nil
 }
 
-// performanceFrequency is the number of counts in a second. It never changes and is not
-// 0 on any supported Windows.
-var performanceFrequency = sync.OnceValue(func() int64 {
-	var f int64
-	_, _, _ = procQueryPerformanceFrequency.Call(uintptr(unsafe.Pointer(&f)))
-	return f
-})
-
-func (user32) PerformanceCounter() time.Duration {
-	var c int64
-	_, _, _ = procQueryPerformanceCounter.Call(uintptr(unsafe.Pointer(&c)))
-	return countsToDuration(c, performanceFrequency())
-}
+func (user32) InstantNow() tao.Instant { return tao.InstantNow() }
 
 func (user32) RegisterRawInputDevices(devices []RAWINPUTDEVICE) bool {
 	if len(devices) == 0 {
@@ -126,7 +113,7 @@ func (user32) RegisterRawInputDevices(devices []RAWINPUTDEVICE) bool {
 	}
 	r, _, _ := procRegisterRawInputDevices.Call(uintptr(unsafe.Pointer(&devices[0])), uintptr(len(devices)), unsafe.Sizeof(devices[0]))
 	runtime.KeepAlive(devices)
-	return int32(r) != 0
+	return isTrue(r)
 }
 
 func (user32) GetRawInputData(handle uintptr, data *RAWINPUT) uint32 {
@@ -228,13 +215,17 @@ func (user32) DwmSetWindowAttributeBool(hwnd HWND, attribute uint32, value bool)
 	_, _, _ = procDwmSetWindowAttribute.Call(hwnd, uintptr(attribute), uintptr(unsafe.Pointer(&v)), unsafe.Sizeof(v))
 }
 
+// HKEY_CURRENT_USER is 0x80000001 as a LONG, which becomes a handle with its sign. That
+// of package syscall has none, so it is another number on 64 bits.
+var HKEY_CURRENT_USER = int32(-0x7FFFFFFF)
+
 func (user32) RegGetCurrentUserDWORD(subKey, value string) (uint32, bool) {
 	const RRF_RT_REG_DWORD = 0x00000010
 	key, name := encodeWide(subKey), encodeWide(value)
 	var data uint32
 	size := uint32(unsafe.Sizeof(data))
 	r, _, _ := procRegGetValueW.Call(
-		uintptr(syscall.HKEY_CURRENT_USER),
+		uintptr(HKEY_CURRENT_USER),
 		uintptr(unsafe.Pointer(&key[0])),
 		uintptr(unsafe.Pointer(&name[0])),
 		RRF_RT_REG_DWORD,
@@ -253,5 +244,5 @@ func (user32) GetHighContrastFlags() (uint32, bool) {
 		lpszDefaultScheme *byte
 	}
 	r, _, _ := procSystemParametersInfoA.Call(SPI_GETHIGHCONTRAST, unsafe.Sizeof(hc), uintptr(unsafe.Pointer(&hc)), 0)
-	return hc.dwFlags, int32(r) != 0
+	return hc.dwFlags, isTrue(r)
 }

@@ -10,7 +10,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/tao"
@@ -60,9 +59,7 @@ func install(t *testing.T) *fakeUser32 {
 	return f
 }
 
-var counterStart = time.Now()
-
-func (f *fakeUser32) PerformanceCounter() time.Duration { return time.Since(counterStart) }
+func (f *fakeUser32) InstantNow() tao.Instant { return tao.InstantNow() }
 
 func (f *fakeUser32) log(format string, args ...any) {
 	f.calls = append(f.calls, fmt.Sprintf(format, args...))

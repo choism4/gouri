@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -101,7 +100,7 @@ func TestRunnerTransitions(t *testing.T) {
 			f := installLoopFake(t)
 			r, got := newTestRunner(nil)
 			r.runnerState = from
-			before := time.Now().Add(-time.Minute) // the clock of Windows can stand still in between
+			before := sys.InstantNow().Add(-time.Minute)
 			r.lastEventsCleared = before
 			if panicOf(func() { r.moveStateTo(runnerState(to)) }) != nil {
 				*got = append(*got, mustFail)
@@ -112,7 +111,7 @@ func TestRunnerTransitions(t *testing.T) {
 			if r.runnerState != runnerState(to) {
 				t.Errorf("%d to %d: state %d", from, to, r.runnerState)
 			}
-			if slices.Contains(events, cleared) != r.lastEventsCleared.After(before) {
+			if slices.Contains(events, cleared) != (r.lastEventsCleared.Compare(before) > 0) {
 				t.Errorf("%d to %d: the start of the next wait is %v", from, to, r.lastEventsCleared.Sub(before))
 			}
 			// NewEvents asks for the WM_PAINT that ends the turn.
@@ -224,6 +223,7 @@ func TestRunnerRedrawRequested(t *testing.T) {
 }
 
 func TestRunnerCatchUnwind(t *testing.T) {
+	installLoopFake(t)
 	r := newEventLoopRunner(0, 0)
 	if !r.catchUnwind(func() {}) || r.takePanicError() != nil {
 		t.Error("no panic")
@@ -298,8 +298,9 @@ func TestRunnerControlFlow(t *testing.T) {
 
 func TestRunnerStartCause(t *testing.T) {
 	installLoopFake(t)
-	start := time.Now().Add(-time.Second)
-	past, future := time.Now().Add(-time.Millisecond), time.Now().Add(time.Hour)
+	now := sys.InstantNow()
+	start := now.Add(-time.Second)
+	past, future := now.Add(-time.Millisecond), now.Add(time.Hour)
 	for _, tc := range []struct {
 		flow tao.ControlFlow
 		want tao.StartCause
@@ -321,76 +322,92 @@ func TestRunnerStartCause(t *testing.T) {
 	}
 }
 
-// The time of WaitUntil is measured on the performance counter from the moment the
-// handler has returned.
-func TestRunnerResumeTime(t *testing.T) {
-	f := &counterFake{loopFake: installLoopFake(t), now: time.Hour}
-	l := newLoop(t, f.loopFake)
+// A handler that asks for the same wait again gets all of it, however short it is and
+// however soon it asks.
+func TestRunnerWaitsAgain(t *testing.T) {
+	const interval, frames = 5 * time.Millisecond, 100
+	f := &clockFake{loopFake: installLoopFake(t)}
 	sys = f
-	set := tao.ControlFlow(tao.ControlFlowWait{})
-	r, got := newTestRunner(func(_ tao.Event, cf *tao.ControlFlow) { *cf = set })
+	began := f.now
+	var r *eventLoopRunner
+	r, got := newTestRunner(func(e tao.Event, cf *tao.ControlFlow) {
+		if _, ok := e.(tao.EventNewEvents); ok {
+			*cf = tao.ControlFlowWaitUntil{Instant: sys.InstantNow().Add(interval)}
+		}
+	})
 	r.poll()
-
-	until := time.Now().Add(time.Minute)
-	set = tao.ControlFlowWaitUntil{Instant: until}
 	r.redrawEventsCleared()
-	// time.Until comes after until was made, so it can only be less.
-	resume := r.resume
-	if late := time.Hour + time.Minute - resume; late < 0 || late > 30*time.Second {
-		t.Fatalf("resumes at %v", resume)
-	}
-	if !r.resumeInstant.Equal(until) {
-		t.Error("not converted when the handler returned")
-	}
-	for _, tc := range []struct {
-		now  time.Duration
-		want string
-	}{{resume - 1, "New(WaitCancelled)"}, {resume, "New(ResumeTimeReached)"}} {
-		*got, f.now = nil, tc.now
+	for i := range frames {
+		until := r.controlFlow.(tao.ControlFlowWaitUntil).Instant
+		if left := until.Sub(f.now); left != interval {
+			t.Fatalf("wait %d: %v left of %v", i, left, interval)
+		}
+		f.now = until
+		*got = nil
 		r.poll()
 		r.redrawEventsCleared()
-		if (*got)[0] != tc.want {
-			t.Errorf("at %v: %v, want %v", tc.now-resume, (*got)[0], tc.want)
+		if (*got)[0] != "New(ResumeTimeReached)" {
+			t.Fatalf("wait %d: %v", i, *got)
 		}
-		if r.resume != resume {
-			t.Error("the same instant was converted again")
+	}
+	if d := f.now.Sub(began); d != frames*interval {
+		t.Errorf("%d waits of %v took %v", frames, interval, d)
+	}
+}
+
+// A moment that stays the same is not moved by what happens before it.
+func TestRunnerKeepsTheMoment(t *testing.T) {
+	f := &clockFake{loopFake: installLoopFake(t)}
+	l := newLoop(t, f.loopFake)
+	sys = f
+	until := f.now.Add(time.Second)
+	var causes []tao.StartCause
+	r := l.target.runner
+	r.setEventHandler(func(e tao.Event, cf *tao.ControlFlow) {
+		if e, ok := e.(tao.EventNewEvents); ok {
+			causes = append(causes, e.Cause)
+		}
+		*cf = tao.ControlFlowWaitUntil{Instant: until}
+	})
+	r.poll()
+	for _, after := range []time.Duration{0, 1, 300 * time.Millisecond, time.Second - 1, time.Second, time.Hour} {
+		r.redrawEventsCleared()
+		processControlFlow(r)
+		if f.until != until {
+			t.Errorf("the wait thread waits %v longer", f.until.Sub(until))
+		}
+		start := r.lastEventsCleared
+		f.now = until.Add(after - time.Second)
+		r.sendEvent(tao.EventUser{Event: after}) // an unrelated message
+		r.poll()
+		want := tao.StartCause(tao.StartCauseWaitCancelled{Start: start, RequestedResume: &until})
+		if after >= time.Second {
+			want = tao.StartCauseResumeTimeReached{Start: start, RequestedResume: until}
+		}
+		if got := causes[len(causes)-1]; !got.Equal(want) {
+			t.Errorf("after %v: %#v, want %#v", after, got, want)
 		}
 	}
 	// The event loop waits for the last bit itself, and not longer.
-	l.target.runner.setEventHandler(func(tao.Event, *tao.ControlFlow) {})
-	l.target.runner.controlFlow = set
-	l.target.runner.resumeInstant, l.target.runner.resume = until, resume
-	f.now, f.step = resume-5, 1
-	l.target.runner.runnerState = stateHandlingMainEvents // no NewEvents that read the counter
+	f.now, f.step = until.Add(-5), 1
+	r.runnerState = stateHandlingMainEvents // no NewEvents, which would read the clock
 	ThreadEventTargetCallback(loopWindow, newEventsMsg, 0, 0)
-	if f.now != resume+1 {
-		t.Errorf("waited until %v after the moment", f.now-1-resume)
+	if f.now != until.Add(1) {
+		t.Errorf("waited until %v after the moment", f.now.Add(-1).Sub(until))
 	}
-	l.target.runner.resetRunner()
-	f.step = 0
-
-	// The limits of a Duration.
-	if got := r.resumeTime(time.Now().AddDate(400, 0, 0)); got != math.MaxInt64 {
-		t.Errorf("far future: %v", got)
-	}
-	if got := r.resumeTime(time.Now().AddDate(-400, 0, 0)); got > 0 {
-		t.Errorf("far past: %v", got)
-	}
-	if got := r.resumeTime(time.Time{}); got > 0 {
-		t.Errorf("zero time: %v", got)
-	}
+	r.resetRunner()
 }
 
-// counterFake has a performance counter that tests set.
-type counterFake struct {
+// clockFake has a clock that tests set.
+type clockFake struct {
 	*loopFake
-	now  time.Duration
+	now  tao.Instant
 	step time.Duration // added by each reading
 }
 
-func (f *counterFake) PerformanceCounter() time.Duration {
+func (f *clockFake) InstantNow() tao.Instant {
 	now := f.now
-	f.now += f.step
+	f.now = f.now.Add(f.step)
 	return now
 }
 

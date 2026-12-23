@@ -7,6 +7,7 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -23,12 +24,13 @@ import (
 // visible and Windows sends no WM_PAINT. There nativeSys makes the one that ends a turn.
 type nativeSys struct {
 	user32
-	waiting atomic.Int64
+	waiting atomic.Pointer[tao.Instant]
 
 	loopThread uint32
 	// Only the thread of the event loop uses these.
 	noScreen bool
 	paint    HWND // wants a WM_PAINT
+	painted  int  // WM_PAINT messages that Windows has made
 }
 
 func (n *nativeSys) RedrawWindow(hwnd HWND, flags uint32) bool {
@@ -43,12 +45,17 @@ func (n *nativeSys) GetMessage(msg *MSG, hwnd HWND, msgMin, msgMax uint32) bool 
 		n.paint = 0
 		return true
 	}
-	return n.user32.GetMessage(msg, hwnd, msgMin, msgMax)
+	ok := n.user32.GetMessage(msg, hwnd, msgMin, msgMax)
+	if msg.Message == WM_PAINT && n.GetCurrentThreadId() == n.loopThread {
+		n.painted++
+	}
+	return ok
 }
 
 func (n *nativeSys) PostThreadMessage(threadID, msg uint32, wParam, lParam uintptr) bool {
 	if msg == cancelWaitUntilMsgID() {
-		n.waiting.Store(int64(n.PerformanceCounter()))
+		now := n.InstantNow()
+		n.waiting.Store(&now)
 	}
 	return n.user32.PostThreadMessage(threadID, msg, wParam, lParam)
 }
@@ -105,10 +112,18 @@ func withNativeLoop(t *testing.T, f func(n *nativeSys, l *EventLoop)) {
 			}
 		}()
 		if !n.IsWindowVisible(l.target.thread.hwnd) {
+			// On the desktop of a CI runner the window has to be visible, or a missing
+			// WS_VISIBLE would go unnoticed.
+			if os.Getenv("GOURI_GUI_TESTS") == "1" {
+				t.Error("the message window is not visible on a desktop")
+			}
 			n.noScreen = true
 			t.Log("no screen: the test makes the WM_PAINT messages")
 		}
 		f(n, l)
+		if !n.noScreen && n.painted == 0 {
+			t.Error("Windows has sent no WM_PAINT")
+		}
 	})
 	for _, c := range []chan struct{}{done, waitThreadEnded} {
 		if c == waitThreadEnded && !created {
@@ -199,31 +214,37 @@ func TestNativeWaitUntil(t *testing.T) {
 	for _, interval := range []time.Duration{5 * time.Millisecond, 16 * time.Millisecond, 33 * time.Millisecond} {
 		withNativeLoop(t, func(n *nativeSys, l *EventLoop) {
 			var late, busy []time.Duration
-			var asked time.Duration
+			var asked, began, ended tao.Instant
 			runNative(l, func(e tao.Event, cf *tao.ControlFlow) {
-				now := n.PerformanceCounter()
+				now := n.InstantNow()
 				start, ok := e.(tao.EventNewEvents)
 				if !ok {
 					return
 				}
 				switch start.Cause.(type) {
 				case tao.StartCauseInit:
+					began = now
 				case tao.StartCauseResumeTimeReached:
-					late = append(late, now-asked-interval)
-					busy = append(busy, now-time.Duration(n.waiting.Load()))
+					late = append(late, now.Sub(asked)-interval)
+					busy = append(busy, now.Sub(*n.waiting.Load()))
 				default:
 					return // another message; the wait goes on
 				}
 				if len(late) == frames {
+					ended = now
 					*cf = tao.ControlFlowExit
 					return
 				}
-				asked = n.PerformanceCounter()
-				*cf = tao.ControlFlowWaitUntil{Instant: time.Now().Add(interval)}
+				asked = tao.InstantNow()
+				*cf = tao.ControlFlowWaitUntil{Instant: asked.Add(interval)}
 			})
 			if len(late) != frames {
 				t.Errorf("%v: %d frames", interval, len(late))
 				return
+			}
+			// No wait is shorter than asked, whatever the timer of Windows does.
+			if slices.Min(late) < 0 || ended.Sub(began) < frames*interval {
+				t.Errorf("%d waits of %v took %v, one of them %v less than asked", frames, interval, ended.Sub(began), -slices.Min(late))
 			}
 			t.Logf("WaitUntil %v, %d times: late %s; busy %s", interval, frames, spread(late), spread(busy))
 			if m := median(busy); m > 5*time.Millisecond {
@@ -278,6 +299,10 @@ func TestNativeOtherThreads(t *testing.T) {
 			})
 		}
 		go func() { wg.Wait(); _ = proxy.SendEvent("exit") }()
+		want := make([]int, each)
+		for i := range want {
+			want[i] = i
+		}
 		var events [senders][]int
 		runNative(l, func(e tao.Event, cf *tao.ControlFlow) {
 			if u, ok := e.(tao.EventUser); ok {
@@ -290,8 +315,8 @@ func TestNativeOtherThreads(t *testing.T) {
 		})
 		for s := range senders {
 			for what, got := range map[string][]int{"functions": functions[s], "events": events[s]} {
-				if len(got) != each || !slices.IsSorted(got) {
-					t.Errorf("sender %d: %d %s, in order %v", s, len(got), what, slices.IsSorted(got))
+				if !slices.Equal(got, want) {
+					t.Errorf("sender %d: %s %v, want each number up to %d once and in order", s, what, got, each-1)
 				}
 			}
 		}
@@ -359,17 +384,17 @@ func TestNativeFullQueue(t *testing.T) {
 
 // The performance counter goes on in steps far below a millisecond, at the speed of the
 // other clock.
-func TestNativePerformanceCounter(t *testing.T) {
-	first := user32{}.PerformanceCounter()
+func TestNativeInstant(t *testing.T) {
+	first := tao.InstantNow()
 	began := time.Now()
 	last, step := first, time.Hour
-	for last-first < 200*time.Millisecond {
-		now := user32{}.PerformanceCounter()
-		if now < last {
-			t.Fatalf("goes back from %v to %v", last, now)
+	for last.Sub(first) < 200*time.Millisecond {
+		now := tao.InstantNow()
+		if now.Compare(last) < 0 {
+			t.Fatalf("goes back by %v", last.Sub(now))
 		}
-		if now > last {
-			step = min(step, now-last)
+		if now != last {
+			step = min(step, now.Sub(last))
 		}
 		last = now
 	}
@@ -377,7 +402,7 @@ func TestNativePerformanceCounter(t *testing.T) {
 		t.Errorf("smallest step %v", step)
 	}
 	// time.Now has steps of up to 15.6 ms at both ends.
-	if d := (last - first) - time.Since(began); d.Abs() > 50*time.Millisecond {
-		t.Errorf("%v away from time.Now after %v", d, last-first)
+	if d := last.Sub(first) - time.Since(began); d.Abs() > 50*time.Millisecond {
+		t.Errorf("%v away from time.Now after %v", d, last.Sub(first))
 	}
 }

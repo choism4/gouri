@@ -23,8 +23,9 @@
 // - An unknown WM_INPUT_DEVICE_CHANGE is ignored. Upstream panics.
 // - A function that arrives while a panic is waiting to be raised again does not run, as
 //   upstream. Whoever waits for it is told.
-// - The wait thread reads the performance counter itself instead of through an instant
-//   (eventLoopRunner.resumeTime).
+// - The wait thread makes its message queue before it tells its number. Upstream does it
+//   after that: a WaitUntil that is sent in between is refused, and the event loop sleeps
+//   until the next message.
 // - Close during a run takes effect when the run ends. In Rust it does not compile, nor
 //   does a second run inside the first one or a use on another thread; those panic.
 // - The process is ended by a function of the owner, as port/ARCHITECTURE.md asks.
@@ -335,10 +336,14 @@ func getWaitThreadID() (uint32, error) {
 func waitThread(parentThreadID uint32, msgWindowID HWND) {
 	var msg MSG
 
+	// The first call that asks for messages makes the queue of a thread. Without one,
+	// PostThreadMessageW fails.
+	sys.PeekMessage(&msg, 0, WM_USER, WM_USER, PM_NOREMOVE)
+
 	curThreadID := sys.GetCurrentThreadId()
 	sys.PostThreadMessage(parentThreadID, sendWaitThreadIDMsgID(), 0, uintptr(curThreadID))
 
-	var waitUntil *time.Duration
+	var waitUntil *tao.Instant
 	for {
 		// Zeroing out the message ensures that an instant is not looked up twice if
 		// MsgWaitForMultipleObjectsEx returns early and there aren't additional
@@ -367,7 +372,7 @@ func waitThread(parentThreadID uint32, msgWindowID HWND) {
 		}
 
 		if waitUntil != nil {
-			if remaining := *waitUntil - sys.PerformanceCounter(); remaining > 0 {
+			if remaining := waitUntil.Sub(sys.InstantNow()); remaining > 0 {
 				// MsgWaitForMultipleObjects tends to overshoot just a little bit. We
 				// subtract 1 millisecond from the requested time and spinlock for the
 				// remainder to compensate for that.
@@ -399,13 +404,6 @@ func dur2timeout(dur time.Duration) uint32 {
 	return uint32(ms)
 }
 
-// countsToDuration converts a reading of the performance counter. The seconds go first, as
-// in Rust: counts times a second does not fit in 64 bits for long.
-func countsToDuration(counts, frequency int64) time.Duration {
-	return time.Duration(counts/frequency)*time.Second +
-		time.Duration(counts%frequency)*time.Second/time.Duration(frequency)
-}
-
 // valueTable holds what messages stand for. It replaces Box::into_raw and from_raw.
 type valueTable[T any] struct {
 	mu     sync.Mutex
@@ -433,9 +431,8 @@ func (t *valueTable[T]) take(id uintptr) (T, bool) {
 	return v, ok
 }
 
-// waitUntilInstants are the instants on their way to wait threads, on the performance
-// counter.
-var waitUntilInstants valueTable[time.Duration]
+// waitUntilInstants are the instants on their way to wait threads.
+var waitUntilInstants valueTable[tao.Instant]
 
 // threadTarget is the window that receives the messages of the event loop's thread, with
 // the functions and user events on their way there. Every executor and proxy shares it.
@@ -713,7 +710,7 @@ func processControlFlow(runner *eventLoopRunner) {
 	case tao.ControlFlowPoll:
 		sys.PostMessage(runner.threadMsgTarget, processNewEventsMsgID(), 0, 0)
 	case tao.ControlFlowWaitUntil:
-		id := waitUntilInstants.put(runner.resumeTime(c.Instant))
+		id := waitUntilInstants.put(c.Instant)
 		if !sys.PostThreadMessage(runner.waitThreadID, waitUntilMsgID(), 0, id) {
 			waitUntilInstants.take(id)
 		}
@@ -847,7 +844,7 @@ func (d *threadMsgTargetData) onMessage(window HWND, msg uint32, wparam, lparam 
 		// passed before emitting NewEvents
 		if c, ok := runner.controlFlow.(tao.ControlFlowWaitUntil); ok {
 			var next MSG
-			for resume := runner.resumeTime(c.Instant); sys.PerformanceCounter() < resume; {
+			for sys.InstantNow().Compare(c.Instant) < 0 {
 				if sys.PeekMessage(&next, 0, 0, 0, PM_NOREMOVE) {
 					// This works around a "feature" in PeekMessageW. If the message
 					// PeekMessageW gets is a WM_PAINT message that had RDW_INTERNALPAINT
