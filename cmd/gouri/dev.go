@@ -100,13 +100,13 @@ type devProject struct {
 }
 
 // build stages frontend assets and compiles the app with the current config layers.
-func (p devProject) build(binPath string) error {
+func (p devProject) build(binPath string, stderr io.Writer) error {
 	targetOS := resolveTargetOS()
 	targetArch := resolveTargetArch()
 	cfg, cliPatch, err := loadProjectConfig(p.dir, targetOS, p.overrides)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return runGoBuild(p.dir, binPath, false)
+			return runGoBuild(p.dir, binPath, false, stderr)
 		}
 		return err
 	}
@@ -114,12 +114,12 @@ func (p devProject) build(binPath string) error {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
 	compile := func() error {
-		return runGoBuild(p.dir, binPath, false)
+		return runGoBuild(p.dir, binPath, false, stderr)
 	}
 	if targetOS == "windows" {
 		compile = func() error {
 			return withWindowsResources(p.dir, cfg, targetArch, func(string) error {
-				return runGoBuild(p.dir, binPath, false)
+				return runGoBuild(p.dir, binPath, false, stderr)
 			})
 		}
 	}
@@ -210,7 +210,7 @@ func runDevSmokeTest(parent context.Context, proj devProject, timeout time.Durat
 	defer os.RemoveAll(tmpDir)
 
 	binPath := filepath.Join(tmpDir, "gouri-smoke"+hostExeSuffix())
-	if err := proj.build(binPath); err != nil {
+	if err := proj.build(binPath, stderr); err != nil {
 		return err
 	}
 
@@ -244,10 +244,12 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 	var child *exec.Cmd
 	var childDone chan error
 
+	buildStderr := stderr
 	startApp := func() error {
-		if err := proj.build(binPath); err != nil {
+		if err := proj.build(binPath, buildStderr); err != nil {
 			return err
 		}
+		buildStderr = io.Discard // warn once, not after every change
 		cmd := exec.Command(binPath)
 		cmd.Dir = absDir
 		cmd.Env = devChildEnv(false, 0, devURL)

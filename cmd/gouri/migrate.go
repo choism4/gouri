@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/migrate"
@@ -148,10 +149,10 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 		fmt.Fprintf(w, "  Compat shim: %s\n", r.CompatDir)
 	}
 	if r.GoModPath != "" {
-		fmt.Fprintf(w, "  go.mod:      %s\n", r.GoModPath)
+		fmt.Fprintf(w, "  go.mod:      %s\n", r.GoModPath+keptNote(r, r.GoModPath))
 	}
 	if r.MainGoPath != "" {
-		fmt.Fprintf(w, "  main.go:     %s\n", r.MainGoPath)
+		fmt.Fprintf(w, "  main.go:     %s\n", r.MainGoPath+keptNote(r, r.MainGoPath))
 	}
 	if r.GouriRepoReplace != "" {
 		fmt.Fprintf(w, "  Gouri repo:  %s\n", r.GouriRepoReplace)
@@ -182,6 +183,18 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 	for _, f := range r.FilesWritten {
 		fmt.Fprintf(w, "    - %s\n", f)
 	}
+	if len(r.FilesKept) > 0 {
+		fmt.Fprintln(w, "  Files kept (they existed before and were not changed):")
+		for _, f := range r.FilesKept {
+			fmt.Fprintf(w, "    - %s\n", f)
+		}
+		if slices.Contains(r.FilesKept, r.GoModPath) {
+			fmt.Fprintf(w, "    go.mod keeps its Gouri version. To raise it, run in the output folder: go get %s@%s\n", gouriModulePath, migrate.DefaultGouriModuleVersion)
+		}
+		if slices.Contains(r.FilesKept, r.MainGoPath) {
+			fmt.Fprintln(w, "    main.go does not get what new versions generate. For a new one, move it away, run gouri migrate again and bring your own changes back.")
+		}
+	}
 	if r.MainGoPath != "" {
 		dirHint := formatNextStepDir(r.SourcePath, r.OutputDir)
 		fmt.Fprintln(w, "  Next steps:")
@@ -204,6 +217,14 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 		fmt.Fprintln(w, "    1. Install the skill:   gouri skill install")
 		fmt.Fprintf(w, "    2. Run in your agent:   /tauri-to-gouri %s\n", sourceHint)
 	}
+}
+
+// keptNote marks a file that existed before the migration.
+func keptNote(r migrate.Report, path string) string {
+	if slices.Contains(r.FilesKept, path) {
+		return " (kept, not changed)"
+	}
+	return ""
 }
 
 func formatNextStepDir(sourcePath, outputDir string) string {

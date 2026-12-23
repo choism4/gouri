@@ -26,6 +26,8 @@ import (
 const DefaultDirectInflightGrace = 500 * time.Millisecond
 
 // maxKeptAnswers limits the memory that the answers of finished calls hold.
+// Calls stopped before they finished are not counted: their answers can hold
+// more until the grace period ends.
 const maxKeptAnswers = 64 << 20
 
 // DirectInflightTracker coordinates in-flight single-hop /__ipc__/<cmd> calls

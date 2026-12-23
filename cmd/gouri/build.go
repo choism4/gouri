@@ -212,7 +212,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 	if err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
-	if err := runGoBuild(absDir, binaryPath, true); err != nil {
+	if err := runGoBuild(absDir, binaryPath, true, stderr); err != nil {
 		return err
 	}
 	if err := os.Chmod(binaryPath, 0o755); err != nil {
@@ -403,7 +403,9 @@ func goBuildArgs(projectDir, outputBin string, release bool) []string {
 	return args
 }
 
-func runGoBuild(projectDir, outputBin string, release bool) error {
+// runGoBuild compiles the application and warns on stderr when it contains an
+// old Gouri library.
+func runGoBuild(projectDir, outputBin string, release bool, stderr io.Writer) error {
 	env := goEnv()
 	ensureGoSumIfMissing(projectDir, env)
 
@@ -422,6 +424,7 @@ func runGoBuild(projectDir, outputBin string, release bool) error {
 		}
 		return fmt.Errorf("go build failed: %w", err)
 	}
+	warnOldGouri(outputBin, stderr)
 	return nil
 }
 
