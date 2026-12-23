@@ -204,7 +204,7 @@ once, but only one swap per system and crate at a time.
 | 1 | Split `pkg/runtime/windows` into window, web view and adapter files; move COM and WebView2 bindings to `sys` (moves only) | | 0 |
 | 2 | The same for `pkg/runtime/darwin`, with `!ios` tags | | |
 | 3 | tao shared types: `event`, `event_loop`, `window` attributes, `monitor`, `icon`, `error` (T) | tao `src/*.rs` | |
-| 4 | wry shared types and `inject_initialization_scripts`, `permissions`, `custom_protocol_workaround` (T) | wry `src/*.rs` | |
+| 4 | wry shared types, `permissions`, `custom_protocol_workaround` (T) | wry `src/*.rs` | |
 | W1 | Window creation, size limits, position, monitors, DPI, undecorated shadow (S) | tao windows `window`, `monitor`, `dpi`, `util` | 1, 3 |
 | W2 | Event queue, exit, session end, taskbar restart, focus, theme (S) | tao windows `event_loop`, `runner`, `dark_mode` | W1 |
 | W3 | WebView2 container window, environment, settings, theme, DevTools (S) | wry `webview2/mod` first half | 1, 4 |

@@ -1,69 +1,69 @@
 line	os	kind	id	status	evidence	go	note
-35	windows	trait-fn	trait EventLoopBuilderExtWindows::with_any_thread	unreviewed			
-58	windows	trait-fn	trait EventLoopBuilderExtWindows::with_dpi_aware	unreviewed			
-87	windows	trait-fn	trait EventLoopBuilderExtWindows::with_msg_hook	unreviewed			
-102	windows	trait-fn	trait EventLoopBuilderExtWindows::with_theme	unreviewed			
-105	windows	impl	<EventLoopBuilder as EventLoopBuilderExtWindows>	unreviewed			
-107	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_any_thread	unreviewed			
-113	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_dpi_aware	unreviewed			
-119	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_msg_hook	unreviewed			
-128	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_theme	unreviewed			
-137	windows	trait-fn	trait WindowExtWindows::hinstance	unreviewed			
-141	windows	trait-fn	trait WindowExtWindows::hwnd	unreviewed			
-156	windows	trait-fn	trait WindowExtWindows::set_enable	unreviewed			
-159	windows	trait-fn	trait WindowExtWindows::set_taskbar_icon	unreviewed			
-162	windows	trait-fn	trait WindowExtWindows::set_overlay_icon	unreviewed			
-165	windows	trait-fn	trait WindowExtWindows::theme	unreviewed			
-172	windows	trait-fn	trait WindowExtWindows::reset_dead_keys	unreviewed			
-175	windows	trait-fn	trait WindowExtWindows::begin_resize_drag	unreviewed			
-178	windows	trait-fn	trait WindowExtWindows::set_skip_taskbar	unreviewed			
-183	windows	trait-fn	trait WindowExtWindows::set_undecorated_shadow	unreviewed			
-186	windows	trait-fn	trait WindowExtWindows::has_undecorated_shadow	unreviewed			
-191	windows	trait-fn	trait WindowExtWindows::set_rtl	unreviewed			
-194	windows	impl	<Window as WindowExtWindows>	unreviewed			
-196	windows	method	<Window as WindowExtWindows>::hinstance	unreviewed			
-201	windows	method	<Window as WindowExtWindows>::hwnd	unreviewed			
-206	windows	method	<Window as WindowExtWindows>::set_enable	unreviewed			
-213	windows	method	<Window as WindowExtWindows>::set_taskbar_icon	unreviewed			
-218	windows	method	<Window as WindowExtWindows>::theme	unreviewed			
-223	windows	method	<Window as WindowExtWindows>::reset_dead_keys	unreviewed			
-228	windows	method	<Window as WindowExtWindows>::begin_resize_drag	unreviewed			
-233	windows	method	<Window as WindowExtWindows>::set_skip_taskbar	unreviewed			
-238	windows	method	<Window as WindowExtWindows>::set_undecorated_shadow	unreviewed			
-243	windows	method	<Window as WindowExtWindows>::has_undecorated_shadow	unreviewed			
-248	windows	method	<Window as WindowExtWindows>::set_rtl	unreviewed			
-253	windows	method	<Window as WindowExtWindows>::set_overlay_icon	unreviewed			
-265	windows	trait-fn	trait WindowBuilderExtWindows::with_parent_window	unreviewed			
-277	windows	trait-fn	trait WindowBuilderExtWindows::with_owner_window	unreviewed			
-288	windows	trait-fn	trait WindowBuilderExtWindows::with_menu	unreviewed			
-291	windows	trait-fn	trait WindowBuilderExtWindows::with_taskbar_icon	unreviewed			
-294	windows	trait-fn	trait WindowBuilderExtWindows::with_no_redirection_bitmap	unreviewed			
-302	windows	trait-fn	trait WindowBuilderExtWindows::with_drag_and_drop	unreviewed			
-305	windows	trait-fn	trait WindowBuilderExtWindows::with_skip_taskbar	unreviewed			
-308	windows	trait-fn	trait WindowBuilderExtWindows::with_window_classname	unreviewed			
-314	windows	trait-fn	trait WindowBuilderExtWindows::with_undecorated_shadow	unreviewed			
-317	windows	trait-fn	trait WindowBuilderExtWindows::with_rtl	unreviewed			
-320	windows	impl	<WindowBuilder as WindowBuilderExtWindows>	unreviewed			
-322	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_parent_window	unreviewed			
-328	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_owner_window	unreviewed			
-334	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_menu	unreviewed			
-340	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_taskbar_icon	unreviewed			
-346	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_no_redirection_bitmap	unreviewed			
-352	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_drag_and_drop	unreviewed			
-358	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_skip_taskbar	unreviewed			
-364	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_window_classname	unreviewed			
-370	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_undecorated_shadow	unreviewed			
-376	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_rtl	unreviewed			
-385	windows	trait-fn	trait MonitorHandleExtWindows::native_id	unreviewed			
-388	windows	trait-fn	trait MonitorHandleExtWindows::hmonitor	unreviewed			
-391	windows	impl	<MonitorHandle as MonitorHandleExtWindows>	unreviewed			
-393	windows	method	<MonitorHandle as MonitorHandleExtWindows>::native_id	unreviewed			
-398	windows	method	<MonitorHandle as MonitorHandleExtWindows>::hmonitor	unreviewed			
-408	windows	trait-fn	trait DeviceIdExtWindows::persistent_identifier	unreviewed			
-411	windows	impl	<DeviceId as DeviceIdExtWindows>	unreviewed			
-413	windows	method	<DeviceId as DeviceIdExtWindows>::persistent_identifier	unreviewed			
-427	windows	trait-fn	trait IconExtWindows::from_path	unreviewed			
-436	windows	trait-fn	trait IconExtWindows::from_resource	unreviewed			
-439	windows	impl	<Icon as IconExtWindows>	unreviewed			
-440	windows	method	<Icon as IconExtWindows>::from_path	unreviewed			
-445	windows	method	<Icon as IconExtWindows>::from_resource	unreviewed			
+35	windows	trait-fn	trait EventLoopBuilderExtWindows::with_any_thread	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+58	windows	trait-fn	trait EventLoopBuilderExtWindows::with_dpi_aware	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+87	windows	trait-fn	trait EventLoopBuilderExtWindows::with_msg_hook	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+102	windows	trait-fn	trait EventLoopBuilderExtWindows::with_theme	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+105	windows	impl	<EventLoopBuilder as EventLoopBuilderExtWindows>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+107	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_any_thread	missing	read		The event loop only runs on the thread locked at start.
+113	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_dpi_aware	divergent	read	pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit	Always per-monitor aware; upstream lets the app turn it off.
+119	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_msg_hook	missing	read		No message hook; menu accelerators are translated in the message loop itself.
+128	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_theme	missing	read		No theme for the whole app, only per window.
+137	windows	trait-fn	trait WindowExtWindows::hinstance	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+141	windows	trait-fn	trait WindowExtWindows::hwnd	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+156	windows	trait-fn	trait WindowExtWindows::set_enable	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+159	windows	trait-fn	trait WindowExtWindows::set_taskbar_icon	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+162	windows	trait-fn	trait WindowExtWindows::set_overlay_icon	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+165	windows	trait-fn	trait WindowExtWindows::theme	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+172	windows	trait-fn	trait WindowExtWindows::reset_dead_keys	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+175	windows	trait-fn	trait WindowExtWindows::begin_resize_drag	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+178	windows	trait-fn	trait WindowExtWindows::set_skip_taskbar	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+183	windows	trait-fn	trait WindowExtWindows::set_undecorated_shadow	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+186	windows	trait-fn	trait WindowExtWindows::has_undecorated_shadow	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+191	windows	trait-fn	trait WindowExtWindows::set_rtl	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+194	windows	impl	<Window as WindowExtWindows>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+196	windows	method	<Window as WindowExtWindows>::hinstance	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+201	windows	method	<Window as WindowExtWindows>::hwnd	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+206	windows	method	<Window as WindowExtWindows>::set_enable	ported	read	pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagEnabled	
+213	windows	method	<Window as WindowExtWindows>::set_taskbar_icon	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+218	windows	method	<Window as WindowExtWindows>::theme	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+223	windows	method	<Window as WindowExtWindows>::reset_dead_keys	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+228	windows	method	<Window as WindowExtWindows>::begin_resize_drag	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+233	windows	method	<Window as WindowExtWindows>::set_skip_taskbar	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+238	windows	method	<Window as WindowExtWindows>::set_undecorated_shadow	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+243	windows	method	<Window as WindowExtWindows>::has_undecorated_shadow	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+248	windows	method	<Window as WindowExtWindows>::set_rtl	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+253	windows	method	<Window as WindowExtWindows>::set_overlay_icon	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+265	windows	trait-fn	trait WindowBuilderExtWindows::with_parent_window	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+277	windows	trait-fn	trait WindowBuilderExtWindows::with_owner_window	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+288	windows	trait-fn	trait WindowBuilderExtWindows::with_menu	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+291	windows	trait-fn	trait WindowBuilderExtWindows::with_taskbar_icon	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+294	windows	trait-fn	trait WindowBuilderExtWindows::with_no_redirection_bitmap	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+302	windows	trait-fn	trait WindowBuilderExtWindows::with_drag_and_drop	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+305	windows	trait-fn	trait WindowBuilderExtWindows::with_skip_taskbar	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+308	windows	trait-fn	trait WindowBuilderExtWindows::with_window_classname	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+314	windows	trait-fn	trait WindowBuilderExtWindows::with_undecorated_shadow	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+317	windows	trait-fn	trait WindowBuilderExtWindows::with_rtl	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+320	windows	impl	<WindowBuilder as WindowBuilderExtWindows>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+322	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_parent_window	missing	read		No parent or owner window.
+328	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_owner_window	missing	read		No parent or owner window.
+334	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_menu	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain@applyCoreMenuOnMain	The menu is attached after creation and the window is grown to keep its client size.
+340	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_taskbar_icon	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain@defaultIcon	One icon for title bar and taskbar.
+346	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_no_redirection_bitmap	missing	read		The flag exists in the translated state, but nothing sets it.
+352	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_drag_and_drop	ported	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain@dragDropEnabled	
+358	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_skip_taskbar	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain@skipTaskbar	Applied right after the window is shown, and again on every show; upstream does it once, before.
+364	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_window_classname	missing	read		One class for all windows and no custom class name.
+370	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_undecorated_shadow	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain@HasShadow	The shadow comes from a DWM margin instead of the insets upstream leaves in WM_NCCALCSIZE.
+376	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_rtl	missing	read		No creation option for a right to left layout.
+385	windows	trait-fn	trait MonitorHandleExtWindows::native_id	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+388	windows	trait-fn	trait MonitorHandleExtWindows::hmonitor	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+391	windows	impl	<MonitorHandle as MonitorHandleExtWindows>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+393	windows	method	<MonitorHandle as MonitorHandleExtWindows>::native_id	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+398	windows	method	<MonitorHandle as MonitorHandleExtWindows>::hmonitor	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+408	windows	trait-fn	trait DeviceIdExtWindows::persistent_identifier	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+411	windows	impl	<DeviceId as DeviceIdExtWindows>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+413	windows	method	<DeviceId as DeviceIdExtWindows>::persistent_identifier	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+427	windows	trait-fn	trait IconExtWindows::from_path	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+436	windows	trait-fn	trait IconExtWindows::from_resource	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+439	windows	impl	<Icon as IconExtWindows>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+440	windows	method	<Icon as IconExtWindows>::from_path	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+445	windows	method	<Icon as IconExtWindows>::from_resource	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.

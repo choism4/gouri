@@ -7,6 +7,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -43,6 +44,7 @@ func must(t *testing.T, what string, err error) {
 // TestE2EFullscreenRoundTrip checks against real windows that fullscreen covers the
 // monitor without a frame and that leaving it brings back exactly what was there.
 func TestE2EFullscreenRoundTrip(t *testing.T) {
+	guitest.Require(t)
 	h := startE2EApp(t)
 	// Closing the last window quits the app.
 	h.openWindow(t, "keep-alive", "<p>keep</p>", core.WindowOptions{})
@@ -100,6 +102,7 @@ func TestE2EFullscreenRoundTrip(t *testing.T) {
 // TestE2EWindowStateFollowsNative checks that flags stay in step with changes made
 // by the system and that changing one flag leaves the others alone.
 func TestE2EWindowStateFollowsNative(t *testing.T) {
+	guitest.Require(t)
 	h := startE2EApp(t)
 	w := h.openWindow(t, "state", "<p>state</p>", core.WindowOptions{Resizable: true})
 

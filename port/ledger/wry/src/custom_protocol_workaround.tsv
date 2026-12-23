@@ -4,4 +4,4 @@ line	os	kind	id	status	evidence	go	note
 30	windows,android	fn	revert_uri_work_around	divergent	read	pkg/runtime/windows/scheme_logic.go#ResolveCustomScheme	Gouri recognises the http(s)://scheme.localhost form of a request but serves the app from the real scheme.
 37	windows,android	fn	original_uri_prefix	missing	read		Page URLs are not rewritten to http(s)://scheme.localhost, so the page origin differs from Tauri's on Windows.
 41	windows,android	fn	work_around_uri_prefix	divergent	read	pkg/runtime/windows/scheme_logic.go#ResolveCustomScheme	Gouri recognises the http(s)://scheme.localhost form of a request but serves the app from the real scheme.
-50	windows,android	test	tests::checks_if_custom_protocol_uri	unreviewed			
+50	windows,android	test	tests::checks_if_custom_protocol_uri	missing	read		Tests the http://scheme.localhost rewriting, which does not exist.
