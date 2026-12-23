@@ -1,0 +1,109 @@
+name: macOS keyboard compare
+
+on:
+  pull_request:
+    paths:
+      - 'port/reference/macos-keyboard/**'
+      - 'internal/port/tao/platform_impl/macos/**'
+      - '.github/workflows/macos-keyboard-compare.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compare:
+    name: Compare unmodified tao 0.37.3 macOS keyboard with Go
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Verify runner architecture
+        run: |
+          arch=$(uname -m)
+          echo "runner arch: $arch"
+          test "$arch" = "arm64"
+
+      - name: Download and verify tao 0.37.3 from crates.io
+        run: |
+          set -euo pipefail
+          expected=$(python3 -c "import json; print([x['sha256'] for x in json.load(open('port/upstream.json')) if x['name']=='tao' and x['version']=='0.37.3'][0].lower())")
+          index_cksum=$(curl -fsSL https://index.crates.io/3/t/tao | python3 -c "import json,sys; print([json.loads(l)['cksum'] for l in sys.stdin if l.strip() and json.loads(l)['vers']=='0.37.3'][0].lower())")
+          if [ "$index_cksum" != "$expected" ]; then
+            echo "registry index cksum $index_cksum != port/upstream.json sha256 $expected" >&2
+            exit 1
+          fi
+          archive="$RUNNER_TEMP/tao-0.37.3.crate"
+          curl -fsSL https://static.crates.io/crates/tao/tao-0.37.3.crate -o "$archive"
+          actual=$(shasum -a 256 "$archive" | awk '{print tolower($1)}')
+          if [ "$actual" != "$expected" ]; then
+            echo "downloaded crate sha256 $actual != expected $expected" >&2
+            exit 1
+          fi
+          echo "Verified tao-0.37.3.crate sha256: $actual"
+          mkdir -p "$RUNNER_TEMP/tao-src"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/tao-src"
+          echo "TAO_CRATE_DIR=$RUNNER_TEMP/tao-src/tao-0.37.3" >> "$GITHUB_ENV"
+
+      - name: Build and run unmodified upstream Rust probe (with leaks check)
+        working-directory: port/reference/macos-keyboard/probe
+        run: |
+          set -euo pipefail
+          out_dir="$RUNNER_TEMP/m5-compare"
+          mkdir -p "$out_dir"
+          cargo build --release
+          bin="target/release/tao-macos-keyboard-probe"
+          if command -v leaks >/dev/null 2>&1; then
+            set +e
+            leaks --atExit -- "$bin" --out "$out_dir/macos_keyboard.tsv" > "$out_dir/leaks.txt" 2>&1
+            rc=$?
+            set -e
+            cat "$out_dir/leaks.txt"
+            if [ "$rc" -ne 0 ]; then
+              if grep -qiE "cannot examine|permission|debugger|authorization" "$out_dir/leaks.txt"; then
+                echo "leaks could not attach due to runner policy; running direct probe with CFGetRetainCount assertions"
+                "$bin" --out "$out_dir/macos_keyboard.tsv"
+              else
+                echo "leaks failed with exit code $rc" >&2
+                exit "$rc"
+              fi
+            fi
+          else
+            "$bin" --out "$out_dir/macos_keyboard.tsv"
+          fi
+          ls -lh "$out_dir"
+          echo "M5_COMPARE_DIR=$out_dir" >> "$GITHUB_ENV"
+
+      - name: Compare Go translation with upstream recordings
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          go test -v -count=1 -run TestUpstreamMacOSKeyboardCompare ./internal/port/tao/platform_impl/macos/...
+
+      - name: Verify real purego Carbon ABI and retain count on main thread
+        env:
+          CGO_ENABLED: '0'
+          M5_REAL_CARBON: '1'
+        run: |
+          set -euo pipefail
+          go test -v -count=1 -run TestMacOSRealCarbonCurrentLayout ./internal/port/tao/platform_impl/macos/...
+
+      - name: Upload recordings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-keyboard-compare
+          path: ${{ runner.temp }}/m5-compare
+          if-no-files-found: warn
