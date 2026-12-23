@@ -53,18 +53,19 @@ func envOrDefault(getenv LookupEnv, name string) string {
 
 func canonicalizeOutDir(rawOutDir string) (string, error) {
 	// Rust PathBuf::from("").canonicalize() fails with NotFound; Go filepath.Abs("") returns cwd.
+	// Call EvalSymlinks BEFORE Abs so "link/../out" resolves the symlink and "missing/../out" fails.
 	if rawOutDir == "" {
 		return "", fmt.Errorf("Failed to canonicalize `WRY_ANDROID_KOTLIN_FILES_OUT_DIR` path %s", rawOutDir)
 	}
-	abs, err := filepath.Abs(rawOutDir)
+	canon, err := filepath.EvalSymlinks(rawOutDir)
 	if err != nil {
 		return "", fmt.Errorf("Failed to canonicalize `WRY_ANDROID_KOTLIN_FILES_OUT_DIR` path %s", rawOutDir)
 	}
-	canon, err := filepath.EvalSymlinks(abs)
+	abs, err := filepath.Abs(canon)
 	if err != nil {
 		return "", fmt.Errorf("Failed to canonicalize `WRY_ANDROID_KOTLIN_FILES_OUT_DIR` path %s", rawOutDir)
 	}
-	return canon, nil
+	return abs, nil
 }
 
 // splitFileAtDot matches Rust std::path::Path::file_stem / extension.

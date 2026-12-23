@@ -188,7 +188,10 @@ func TestMainMissingAndEmptyEnv(t *testing.T) {
 }
 
 func TestRenderSubstitutionAndRewriteSemantics(t *testing.T) {
-	outDir := t.TempDir()
+	outDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	pkg := "com.example.`in`.my_app_1"
 	lib := "my_app_1_lib"
 	env := mapEnv(map[string]string{
@@ -288,6 +291,25 @@ func TestRenderSubstitutionAndRewriteSemantics(t *testing.T) {
 	if len(res4.Written) != 1 || res4.Written[0] != wvPath {
 		t.Fatalf("changed init should rewrite only RustWebView.kt, got %v", res4.Written)
 	}
+
+	// Same-length change must still rewrite (catches length-only comparison bugs).
+	res5, err := RenderAndroidKotlin(outDir, pkg, lib, mapEnv(map[string]string{
+		"WRY_IPC_CLASS_EXTENSION":               "// ipc ext",
+		"WRY_RUSTWEBVIEW_CLASS_INIT":            "// webview init v3",
+		"WRY_RUSTWEBVIEW_CLASS_EXTENSION":       "// webview ext",
+		"WRY_RUSTWEBVIEWCLIENT_CLASS_EXTENSION": "// client ext",
+		"WRY_WRYACTIVITY_CLASS_EXTENSION":       "// activity ext",
+	}))
+	if err != nil {
+		t.Fatalf("fifth render: %v", err)
+	}
+	if len(res5.Written) != 1 || res5.Written[0] != wvPath {
+		t.Fatalf("same-length change should rewrite only RustWebView.kt, got %v", res5.Written)
+	}
+	wvGot, _ := os.ReadFile(wvPath)
+	if !strings.Contains(string(wvGot), "// webview init v3") {
+		t.Fatalf("same-length update was not written to RustWebView.kt")
+	}
 }
 
 func TestUnknownExtensionQuirkAndReplacementOrder(t *testing.T) {
@@ -346,13 +368,39 @@ func TestUnknownExtensionQuirkAndReplacementOrder(t *testing.T) {
 	if string(gotOrder) != wantOrder {
 		t.Fatalf("order got %q, want %q", string(gotOrder), wantOrder)
 	}
+
+	// Verify {{class-extension}} runs before {{class-init}}:
+	if err := os.WriteFile(filepath.Join(srcDir, "extinit.txt"), []byte("{{class-extension}}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Main(mapEnv(map[string]string{
+		"CARGO_CFG_TARGET_OS":              "android",
+		"CARGO_MANIFEST_DIR":               manifest,
+		"WRY_ANDROID_KOTLIN_FILES_OUT_DIR": outDir,
+		"WRY_ANDROID_PACKAGE":              "com.example.a",
+		"WRY_ANDROID_LIBRARY":              "lib",
+		"WRY_EXTINIT_CLASS_EXTENSION":      "E={{class-init}}",
+		"WRY_EXTINIT_CLASS_INIT":           "INITVAL",
+	}))
+	if err != nil {
+		t.Fatalf("Main extinit: %v", err)
+	}
+	gotExtInit, _ := os.ReadFile(filepath.Join(outDir, "extinit.txt"))
+	wantExtInit := "String::new()E=INITVAL"
+	if string(gotExtInit) != wantExtInit {
+		t.Fatalf("extinit got %q, want %q", string(gotExtInit), wantExtInit)
+	}
 }
 
 func TestSymlinkCanonicalization(t *testing.T) {
 	base := t.TempDir()
-	realOut := filepath.Join(base, "real")
-	if err := os.Mkdir(realOut, 0o755); err != nil {
-		t.Fatal(err)
+	realParent := filepath.Join(base, "real_parent")
+	realOut := filepath.Join(realParent, "real")
+	siblingOut := filepath.Join(realParent, "sibling")
+	for _, d := range []string{realOut, siblingOut} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	linkOut := filepath.Join(base, "link")
 	if err := os.Symlink(realOut, linkOut); err != nil {
@@ -367,6 +415,25 @@ func TestSymlinkCanonicalization(t *testing.T) {
 		if filepath.Dir(p) != wantCanon {
 			t.Fatalf("expected canonical dir %s, got %s", wantCanon, p)
 		}
+	}
+
+	// "link/../sibling" must follow the symlink before resolving "..".
+	viaParent := linkOut + string(os.PathSeparator) + ".." + string(os.PathSeparator) + "sibling"
+	resSib, err := RenderAndroidKotlin(viaParent, "com.example.app_1", "app_1", nil)
+	if err != nil {
+		t.Fatalf("RenderAndroidKotlin via symlink parent: %v", err)
+	}
+	wantSib, _ := filepath.EvalSymlinks(siblingOut)
+	for _, p := range resSib.Written {
+		if filepath.Dir(p) != wantSib {
+			t.Fatalf("expected sibling dir %s, got %s", wantSib, p)
+		}
+	}
+
+	// "missing/../real" must fail because "missing" does not exist.
+	missingViaParent := filepath.Join(base, "missing") + string(os.PathSeparator) + ".." + string(os.PathSeparator) + "real_parent"
+	if _, err := RenderAndroidKotlin(missingViaParent, "com.example.app_1", "app_1", nil); err == nil {
+		t.Fatalf("expected canonicalize error for %s", missingViaParent)
 	}
 }
 
