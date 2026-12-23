@@ -25,6 +25,8 @@ import (
 
 type object map[string]any
 
+var graphicsStep func(*recorder, rt.RuntimeType, rt.RuntimeHandle)
+
 // The first thread of the process has the event loop, and it lives as long as the process.
 func init() { runtime.LockOSThread() }
 
@@ -312,6 +314,9 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	rec.fact("late.visible", visible, err)
 	ok("destroy", late.Dispatcher.Destroy())
 	rec.settle(event{"ExitRequested", nil})
+	if graphicsStep != nil {
+		graphicsStep(rec, runtimeType, handle)
+	}
 	rec.cut("exit")
 
 	ok("exit", handle.RequestExit(7))
