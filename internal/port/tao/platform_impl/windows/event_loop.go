@@ -15,8 +15,15 @@
 // Departures from upstream:
 // - Upstream panics if it cannot read a rectangle or the DPI of its window. Here that is
 //   logged, and the message gets the default handling.
-// - After an event the window can be gone, and its handle can belong to another one. The
-//   native calls that would follow are left out.
+// - After an event, or a call in which Windows sends messages, the window can be gone, and
+//   its handle can belong to another one. The native calls and the events that would
+//   follow are left out, except those that end something. Upstream goes on with the
+//   handle.
+// - A change of the scale factor during another one wins: the rest of the older one is
+//   left out. In upstream the older one, which ends later, sets its rectangle last.
+// - A window can end while WM_NCCREATE is handled, when windowDatas does not have it yet.
+//   windowCreations has it then, and the creation fails. Upstream registers the drop
+//   target before GWL_USERDATA is set, too, and does not notice.
 // - WM_NCDESTROY lets go of the window also while a panic waits to be raised again.
 //   Upstream then leaves the window registered.
 // - A message that must come with a structure but has none is left alone, and so is
@@ -177,15 +184,18 @@ type windowData struct {
 	runner          *eventLoopRunner
 	keyEventBuilder *KeyEventBuilder
 	fileDropHandler *FileDropHandler // nil for none
+	dropRevoked     bool
 	userdataRemoved bool
 	recurseDepth    int
 	preferredTheme  *atomic.Pointer[tao.Theme] // event_loop_preferred_theme
 }
 
-// windowDatas has the data of each window of an event loop.
+// windowDatas has the data of each window of an event loop. windowCreations has the
+// windows whose WM_NCCREATE is being handled. An entry is removed only by its owner.
 var (
-	windowDatasMu sync.Mutex
-	windowDatas   = map[HWND]*windowData{}
+	windowDatasMu   sync.Mutex
+	windowDatas     = map[HWND]*windowData{}
+	windowCreations = map[HWND]*InitData{}
 )
 
 func windowDataOf(window HWND) *windowData {
@@ -197,7 +207,12 @@ func windowDataOf(window HWND) *windowData {
 	return nil
 }
 
+// sendEvent does nothing once the window is gone: the event would be about whatever
+// window has the handle now.
 func (d *windowData) sendEvent(window HWND, event tao.WindowEvent) {
+	if d.gone() {
+		return
+	}
 	d.runner.sendEvent(tao.EventWindow{WindowId: rootWindowID(window), Event: event})
 }
 
@@ -211,14 +226,18 @@ func (d *windowData) drop() {
 }
 
 // abandon undoes createWindowData for a window that fails before the window procedure
-// has its data, so that WM_DESTROY will not do it.
+// has its data, so that WM_DESTROY will not do it. The runner does not know the window yet.
 func (d *windowData) abandon() {
 	d.revokeDragDrop()
-	d.runner.removeWindow(d.window.hwnd)
 	d.drop()
 }
 
+// revokeDragDrop does its work once, and not when the window is gone.
 func (d *windowData) revokeDragDrop() {
+	if d.dropRevoked || d.gone() {
+		return
+	}
+	d.dropRevoked = true
 	// Upstream asks also for windows without a drop target, which does nothing.
 	sys.RevokeDragDrop(d.window.hwnd)
 }
@@ -243,9 +262,6 @@ func PublicWindowCallback(window HWND, msg uint32, wparam, lparam uintptr) uintp
 			// gives up at WM_CREATE.
 			return lresultFailed
 		}
-		windowDatasMu.Lock()
-		windowDatas[window] = initData.userdata
-		windowDatasMu.Unlock()
 		return sys.DefWindowProc(window, msg, wparam, lparam)
 	case data == nil && msg == WM_CREATE:
 		return lresultFailed
@@ -256,6 +272,9 @@ func PublicWindowCallback(window HWND, msg uint32, wparam, lparam uintptr) uintp
 		}
 		return sys.DefWindowProc(window, msg, wparam, lparam)
 	case data == nil:
+		if msg == WM_DESTROY || msg == WM_NCDESTROY {
+			endCreation(window, msg)
+		}
 		return sys.DefWindowProc(window, msg, wparam, lparam)
 	}
 
@@ -276,12 +295,46 @@ func (d *InitData) createUserdata(window HWND) (ok bool) {
 	if d.Options.target == nil {
 		return false
 	}
+	windowDatasMu.Lock()
+	windowCreations[window] = d
+	windowDatasMu.Unlock()
+
 	// OnNCCreate keeps a panic for InitWindow. While the runner has one, nothing runs.
 	d.Options.target.runner.catchUnwind(func() { ok, _ = d.OnNCCreate(window) })
+
+	windowDatasMu.Lock()
+	if windowCreations[window] == d {
+		delete(windowCreations, window)
+	}
+	if ok {
+		windowDatas[window] = d.userdata
+	}
+	windowDatasMu.Unlock()
 	if !ok && d.userdata != nil {
 		d.userdata.abandon()
 	}
 	return ok
+}
+
+// endCreation notes that a window ends while its WM_NCCREATE is being handled. The
+// creation notices it at its next step and undoes what it has done.
+func endCreation(window HWND, msg uint32) {
+	windowDatasMu.Lock()
+	d := windowCreations[window]
+	windowDatasMu.Unlock()
+	if d == nil {
+		return
+	}
+	if msg == WM_DESTROY {
+		if d.userdata != nil {
+			d.userdata.revokeDragDrop()
+		}
+		return
+	}
+	d.ended = true
+	if d.created != nil {
+		d.created.OnNCDestroy()
+	}
 }
 
 func (d *windowData) callbackInner(window HWND, msg uint32, wparam, lparam uintptr) uintptr {
@@ -304,6 +357,9 @@ func (d *windowData) callbackInner(window HWND, msg uint32, wparam, lparam uintp
 	})
 
 	catchUnwind(func() {
+		if d.gone() {
+			return
+		}
 		for _, event := range d.keyEventBuilder.ProcessMessage(window, msg, wparam, lparam, &result) {
 			d.sendEvent(window, tao.WindowEventKeyboardInput{
 				DeviceId:    deviceID,
@@ -314,6 +370,9 @@ func (d *windowData) callbackInner(window HWND, msg uint32, wparam, lparam uintp
 	})
 
 	catchUnwind(func() {
+		if d.gone() {
+			return
+		}
 		switch handled, value := d.onMessage(window, msg, wparam, lparam); handled {
 		case procDefault:
 			result = ProcResult{Kind: ProcResultDefWindowProc}
@@ -343,13 +402,17 @@ func (d *windowData) removeUserdata(window HWND) {
 	}
 	d.userdataRemoved = true
 	windowDatasMu.Lock()
-	delete(windowDatas, window)
+	if windowDatas[window] == d {
+		delete(windowDatas, window)
+	}
 	windowDatasMu.Unlock()
-	if _, registered := d.runner.ownedWindowsSet[window]; registered {
+	if d.runner.windows[window] == d.window {
 		d.revokeDragDrop()
-		d.runner.removeWindow(window)
+		d.runner.removeWindow(window, d.window)
 	}
 	d.window.OnNCDestroy()
+	// A key message that is being handled must not look for the next one of the window.
+	d.keyEventBuilder.Close()
 }
 
 // gone reports whether the window was destroyed while one of its messages was handled.
@@ -426,6 +489,9 @@ func (d *windowData) mouseInput(window HWND, button tao.MouseButton, elementStat
 	} else {
 		d.releaseMouse()
 	}
+	if d.gone() {
+		return
+	}
 	modifiers := d.updateModifiers(window)
 	d.sendEvent(window, tao.WindowEventMouseInput{
 		DeviceId:  deviceID,
@@ -476,7 +542,7 @@ func (d *windowData) onMessage(window HWND, msg uint32, wparam, lparam uintptr) 
 	case WM_DESTROY:
 		d.revokeDragDrop()
 		d.sendEvent(window, tao.WindowEventDestroyed{})
-		d.runner.removeWindow(window)
+		d.runner.removeWindow(window, d.window)
 		return procValue, 0
 
 	case WM_NCDESTROY:
@@ -489,7 +555,9 @@ func (d *windowData) onMessage(window HWND, msg uint32, wparam, lparam uintptr) 
 			sys.RedrawWindow(window, RDW_INTERNALPAINT)
 		} else {
 			managingRedraw := flushPaintMessages(window, d.runner)
-			d.runner.sendEvent(tao.EventRedrawRequested{WindowId: rootWindowID(window)})
+			if !d.gone() {
+				d.runner.sendEvent(tao.EventRedrawRequested{WindowId: rootWindowID(window)})
+			}
 			if managingRedraw {
 				d.runner.redrawEventsCleared()
 				processControlFlow(d.runner)
@@ -560,6 +628,9 @@ func (d *windowData) onMessage(window HWND, msg uint32, wparam, lparam uintptr) 
 	case WM_MOUSEWHEEL:
 		value := float32(int16(hiword(uint32(wparam)))) / WHEEL_DELTA
 		modifiers := d.updateModifiers(window)
+		if d.gone() {
+			return procValue, 0
+		}
 		scrollLines, ok := sys.SystemParameter(SPI_GETWHEELSCROLLLINES)
 		if !ok || scrollLines == WHEEL_PAGESCROLL {
 			// TODO: figure out how to handle page scrolls
@@ -576,6 +647,9 @@ func (d *windowData) onMessage(window HWND, msg uint32, wparam, lparam uintptr) 
 	case WM_MOUSEHWHEEL:
 		value := float32(int16(hiword(uint32(wparam)))) / WHEEL_DELTA
 		modifiers := d.updateModifiers(window)
+		if d.gone() {
+			return procValue, 0
+		}
 		scrollCharacters, ok := sys.SystemParameter(SPI_GETWHEELSCROLLCHARS)
 		if !ok {
 			scrollCharacters = defaultScrollCharactersPerWheelDelta
@@ -746,10 +820,12 @@ func (d *windowData) onMouseMove(window HWND, lparam uintptr) {
 	if mouseWasOutsideWindow {
 		d.sendEvent(window, tao.WindowEventCursorEntered{DeviceId: deviceID})
 
-		// Calling TrackMouseEvent in order to receive mouse leave events.
-		if !d.gone() {
-			sys.TrackMouseLeave(window)
+		if d.gone() {
+			return
 		}
+
+		// Calling TrackMouseEvent in order to receive mouse leave events.
+		sys.TrackMouseLeave(window)
 	}
 
 	x, y := getXLParam(lparam), getYLParam(lparam)
@@ -911,6 +987,10 @@ func (d *windowData) onDPIChanged(window HWND, newDPI uint32, suggestedRect RECT
 	if math.Abs(newScaleFactor-oldScaleFactor) < epsilon {
 		return
 	}
+	change := state.nextDPIChange()
+	// superseded reports that the window is gone or its scale factor has changed again,
+	// also if it is back to the one before. The rectangle for that one is set already.
+	superseded := func() bool { return d.gone() || state.lastDPIChange() != change }
 
 	style := sys.GetWindowLong(window, GWL_STYLE)
 	// if the window isn't decorated, remove WS_SIZEBOX and WS_CAPTION so
@@ -951,7 +1031,7 @@ func (d *windowData) onDPIChanged(window HWND, newDPI uint32, suggestedRect RECT
 	}
 
 	d.sendEvent(window, tao.WindowEventScaleFactorChanged{ScaleFactor: newScaleFactor, NewInnerSize: &newInnerSize})
-	if d.gone() {
+	if superseded() {
 		return
 	}
 
@@ -961,7 +1041,7 @@ func (d *windowData) onDPIChanged(window HWND, newDPI uint32, suggestedRect RECT
 	// Unset maximized if we're changing the window's size.
 	if newInnerSize != oldInnerSize {
 		state.SetWindowFlags(window, func(f *WindowFlags) { f.Set(Maximized, false) })
-		if d.gone() {
+		if superseded() {
 			return
 		}
 	}

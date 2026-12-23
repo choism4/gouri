@@ -51,6 +51,7 @@ type WindowState struct {
 	flagChanges       uint64
 	fullscreenChanges uint64
 	constraintChanges uint64
+	dpiChanges        uint64 // counts WM_DPICHANGED with another scale factor
 
 	// life is shared with the Window, nil for a state without one.
 	life *lifetime
@@ -543,4 +544,19 @@ func sameRect(a, b *RECT) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+// nextDPIChange starts a change of the scale factor and returns its number.
+func (s *WindowState) nextDPIChange() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dpiChanges++
+	return s.dpiChanges
+}
+
+// lastDPIChange is the number of the newest change of the scale factor.
+func (s *WindowState) lastDPIChange() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dpiChanges
 }

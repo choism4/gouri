@@ -100,6 +100,11 @@ type Hooks struct {
 	// The error says why f has not run, or not to its end. SetFullscreen returns it.
 	// The methods without a result drop it, so there the owner has to tell.
 	ExecuteInThread func(f func()) error
+	// PostToThread is the same function of upstream for the methods that have nothing
+	// to report: called from another thread, it returns without waiting for f. The
+	// thread of the window can then be waiting for the caller. When nil,
+	// ExecuteInThread is used.
+	PostToThread func(f func()) error
 	// ForceWindowActive replaces force_window_active. When nil, the translated one
 	// runs.
 	ForceWindowActive func(hwnd HWND)
@@ -1098,6 +1103,22 @@ func positionOnMonitorPhysical(p, origin tao.PhysicalPosition, size tao.Physical
 	return tao.PhysicalPosition{}, 0, false, nil
 }
 
+// postToThread runs f on the thread of the window, later if this is another one. f does
+// not run if the window has been closed by then: its handle can belong to another one,
+// and the cursor to a window that is still there.
+func (w *Window) postToThread(f func()) {
+	post := w.hooks.PostToThread
+	if post == nil {
+		post = w.hooks.ExecuteInThread
+	}
+	_ = post(func() {
+		if w.begin() {
+			defer w.end()
+			f()
+		}
+	})
+}
+
 // SetCursorIcon is set_cursor_icon.
 func (w *Window) SetCursorIcon(cursor tao.CursorIcon) {
 	if !w.begin() {
@@ -1108,7 +1129,7 @@ func (w *Window) SetCursorIcon(cursor tao.CursorIcon) {
 	w.state.mu.Lock()
 	w.state.mouse.Cursor = cursor
 	w.state.mu.Unlock()
-	w.hooks.ExecuteInThread(func() {
+	w.postToThread(func() {
 		// Without such a cursor this hides it, as upstream.
 		sys.SetCursor(sys.LoadCursor(toWindowsCursor(cursor)))
 	})
@@ -1130,8 +1151,8 @@ func (w *Window) setCursorFlags(f func(*CursorFlags)) error {
 	}
 	defer w.end()
 
-	err := ErrThreadGone
-	w.hooks.ExecuteInThread(func() {
+	var err error
+	notRun := w.hooks.ExecuteInThread(func() {
 		if w.isClosed() {
 			err = ErrWindowClosed
 			return
@@ -1141,7 +1162,7 @@ func (w *Window) setCursorFlags(f func(*CursorFlags)) error {
 		defer w.state.mu.Unlock()
 		err = w.state.mouse.SetCursorFlags(w.hwnd, f)
 	})
-	return err
+	return cmp.Or(err, notRun)
 }
 
 // CursorPosition is cursor_position, in screen coordinates.
@@ -1177,10 +1198,7 @@ func (w *Window) handleOSDragging(hitTest uint32) {
 	}
 	defer w.end()
 
-	w.hooks.ExecuteInThread(func() {
-		if w.isClosed() {
-			return
-		}
+	w.postToThread(func() {
 		w.state.mu.Lock()
 		dragging := w.state.dragging
 		w.state.dragging = true
@@ -1244,17 +1262,22 @@ func resizeDirectionToWin32(direction tao.ResizeDirection) uint32 {
 	}
 }
 
-// setIMEPositionPhysical is set_ime_position_physical.
+// setIMEPositionPhysical is set_ime_position_physical. Setting the first form sends
+// messages. If the window is closed in one of them, the second is left out, where
+// upstream goes on. The context is released in any case.
 func (w *Window) setIMEPositionPhysical(x, y int32) {
 	if sys.GetSystemMetrics(SM_IMMENABLED) == 0 {
 		return
 	}
 	himc := kbdSys.ImmGetContext(w.hwnd)
+	defer func() { kbdSys.ImmReleaseContext(w.hwnd, himc) }()
 	sys.ImmSetCompositionWindow(himc, COMPOSITIONFORM{DwStyle: CFS_POINT, PtCurrentPos: POINT{X: x, Y: y}})
+	if w.isClosed() {
+		return
+	}
 	// The composition form only moves the composition window; the candidate list has its
 	// own form and stays where it was until it is given one.
 	sys.ImmSetCandidateWindow(himc, CANDIDATEFORM{DwIndex: 0, DwStyle: CFS_CANDIDATEPOS, PtCurrentPos: POINT{X: x, Y: y}})
-	kbdSys.ImmReleaseContext(w.hwnd, himc)
 }
 
 // SetImePosition is set_ime_position.
@@ -1269,6 +1292,9 @@ func (w *Window) SetImePosition(spot dpi.Position) error {
 		return err
 	}
 	w.setIMEPositionPhysical(phys.X, phys.Y)
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
 	return nil
 }
 
@@ -1293,18 +1319,22 @@ func (w *Window) RequestUserAttention(requestType *tao.UserAttentionType) {
 			flags, count = FLASHW_TRAY, 4
 		}
 	}
-	w.hooks.ExecuteInThread(func() {
-		if !w.isClosed() {
-			sys.FlashWindowEx(w.hwnd, flags, count)
-		}
-	})
+	w.postToThread(func() { sys.FlashWindowEx(w.hwnd, flags, count) })
 }
 
 // ResetDeadKeys is reset_dead_keys.
 //
 // ToUnicode consumes the dead-key by default, so we are constructing a fake (but valid)
 // key input which we can call ToUnicode with.
+//
+// The dead key belongs to the thread, not to a window. For a closed window this does
+// nothing, as the other methods: the key can be meant for the next window.
 func (w *Window) ResetDeadKeys() {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
 	var kbdState [256]byte
 	var charBuff [8]uint16
 	scancode := sys.MapVirtualKey(uint32(VK_SPACE), MAPVK_VK_TO_VSC)

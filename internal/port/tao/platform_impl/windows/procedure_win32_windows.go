@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"unsafe"
+
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 var (
@@ -35,7 +37,7 @@ var (
 	procCreateSolidBrush           = gdi32DLL.NewProc("CreateSolidBrush")
 	procSHAppBarMessage            = shell32DLL.NewProc("SHAppBarMessage")
 	procDragQueryFileW             = shell32DLL.NewProc("DragQueryFileW")
-	procDragFinish                 = shell32DLL.NewProc("DragFinish")
+	procReleaseStgMedium           = ole32DLL.NewProc("ReleaseStgMedium")
 	procOleInitialize              = ole32DLL.NewProc("OleInitialize")
 	procRegisterDragDrop           = ole32DLL.NewProc("RegisterDragDrop")
 	procRevokeDragDrop             = ole32DLL.NewProc("RevokeDragDrop")
@@ -234,7 +236,7 @@ func (user32) ReleaseDropTarget(handler *FileDropHandler) {
 	}
 }
 
-func (user32) GetHDrop(dataObj uintptr) (hdrop uintptr, hr uint32) {
+func (user32) GetHDrop(dataObj uintptr) (medium STGMEDIUM, hr uint32) {
 	const CF_HDROP, DVASPECT_CONTENT, TYMED_HGLOBAL, slotGetData = 15, 1, 1, 3
 	format := struct {
 		cfFormat uint16
@@ -243,15 +245,12 @@ func (user32) GetHDrop(dataObj uintptr) (hdrop uintptr, hr uint32) {
 		lindex   int32
 		tymed    uint32
 	}{cfFormat: CF_HDROP, dwAspect: DVASPECT_CONTENT, lindex: -1, tymed: TYMED_HGLOBAL}
-	var medium struct {
-		tymed          uint32
-		hGlobal        uintptr
-		pUnkForRelease uintptr
-	}
 	vtbl := *structAt[uintptr](dataObj)
 	getData := *structAt[uintptr](vtbl + slotGetData*unsafe.Sizeof(uintptr(0)))
-	r, _, _ := syscall.SyscallN(getData, dataObj, uintptr(unsafe.Pointer(&format)), uintptr(unsafe.Pointer(&medium)))
-	return medium.hGlobal, uint32(r)
+	// The provider can deliver messages to a window procedure of this thread, which can
+	// move the stack. Unlike syscall.SyscallN, ComSyscall keeps medium off the stack.
+	r, _, _ := syswin32.ComSyscall(getData, dataObj, uintptr(unsafe.Pointer(&format)), uintptr(unsafe.Pointer(&medium)))
+	return medium, uint32(r)
 }
 
 func (user32) DragQueryFile(hdrop uintptr, index uint32, buf []uint16) uint32 {
@@ -260,7 +259,9 @@ func (user32) DragQueryFile(hdrop uintptr, index uint32, buf []uint16) uint32 {
 	return uint32(r)
 }
 
-func (user32) DragFinish(hdrop uintptr) { _, _, _ = procDragFinish.Call(hdrop) }
+func (user32) ReleaseStgMedium(medium *STGMEDIUM) {
+	_, _, _ = procReleaseStgMedium.Call(uintptr(unsafe.Pointer(medium)))
+}
 
 // dropTargetObject is the COM object of a FileDropHandler. It is in COM's memory and has a
 // number instead of a Go pointer.

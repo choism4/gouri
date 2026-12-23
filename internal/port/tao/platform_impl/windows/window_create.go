@@ -118,6 +118,8 @@ type InitData struct {
 	// userdata is what on_nccreate returns, for windows of an event loop.
 	userdata *windowData
 
+	// ended reports that the window ended during its WM_NCCREATE. See endCreation.
+	ended bool
 	// created is the Window createWindow has made, also when a later step failed.
 	created *Window
 	// err is the first error of OnNCCreate and OnCreate. CreateWindowExW can only say
@@ -184,6 +186,10 @@ func (d *InitData) createWindow(hwnd HWND) (*Window, error) {
 	// is not posted, and nothing the window owns released, while it is being created.
 	w.life.begin()
 	d.created = w
+	if d.ended {
+		w.life.finishDestroy()
+		return nil, ErrWindowClosed
+	}
 	w.state.sizeConstraints = d.Attributes.InnerSizeConstraints
 	// Upstream gives WindowState::new no taskbar icon; on_create sets it.
 	w.state.windowIcon.icon, w.state.windowIcon.handle = windowIcon, windowIconHandle
@@ -243,10 +249,24 @@ func (d *InitData) createLoopWindowData(target *EventLoopWindowTarget, win *Wind
 				"Make sure other crates are not using multithreaded COM library " +
 				"on the same thread or disable drag and drop support.")
 		}
-		d.userdata.fileDropHandler = NewFileDropHandler(win.hwnd, target.runner.sendEvent)
-		if hr := sys.RegisterDragDrop(win.hwnd, d.userdata.fileDropHandler); int32(hr) < 0 {
+		// Both of these let Windows send messages, in which the window can end.
+		if win.life.isDestroyed() {
+			return ErrWindowClosed
+		}
+		open := func() bool { return !win.life.isDestroyed() }
+		d.userdata.fileDropHandler = NewFileDropHandler(win.hwnd, open, target.runner.sendEvent)
+		hr := sys.RegisterDragDrop(win.hwnd, d.userdata.fileDropHandler)
+		if win.life.isDestroyed() {
+			// OLE keeps its reference in a property of the window. There is nothing to
+			// revoke anymore, and the handle can belong to another window.
+			return ErrWindowClosed
+		}
+		if int32(hr) < 0 {
 			return fmt.Errorf("RegisterDragDrop failed: HRESULT %#08x", hr)
 		}
+	}
+	if win.life.isDestroyed() {
+		return ErrWindowClosed
 	}
 	target.runner.registerWindow(win.hwnd, win)
 	return nil
@@ -373,8 +393,8 @@ func ownInputs(attrs *tao.WindowAttributes, plAttrs *PlatformSpecificWindowBuild
 
 // CreateWindow is Window::new: it creates a window whose messages become events of the
 // event loop. It must run on the thread of the event loop. The owner supplies the hooks
-// that are not translated yet; ExecuteInThread and TryWindowTheme are those of the event
-// loop.
+// that are not translated yet; ExecuteInThread, PostToThread and TryWindowTheme are those
+// of the event loop.
 func CreateWindow(target *EventLoopWindowTarget, attrs tao.WindowAttributes, plAttrs PlatformSpecificWindowBuilderAttributes, hooks Hooks) (*Window, error) {
 	executor := target.Executor()
 	if !executor.InEventLoopThread() {
@@ -388,7 +408,7 @@ func CreateWindow(target *EventLoopWindowTarget, attrs tao.WindowAttributes, plA
 		}
 		return err
 	}
-
+	hooks.PostToThread = executor.ExecuteInThread
 	return InitWindow(attrs, plAttrs, hooks, InitOptions{
 		WndProc:                 sys.PublicWindowProc(),
 		EventLoopPreferredTheme: target.preferredTheme.Load,
@@ -585,7 +605,7 @@ func (g *creationGuard) end() {
 		// The window procedure let the creation succeed although OnNCCreate failed or
 		// was not called. Nobody would answer DestroyMsgID. This is the owning thread.
 		// If the window is gone already, the handle can belong to another one.
-		if w == nil || !w.life.isDestroyed() {
+		if !g.data.ended && (w == nil || !w.life.isDestroyed()) {
 			sys.DestroyWindow(g.handle)
 		}
 		if w != nil {

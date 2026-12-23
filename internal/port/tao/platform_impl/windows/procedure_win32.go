@@ -184,6 +184,13 @@ const (
 	RPC_E_CHANGED_MODE uint32 = 0x80010106
 )
 
+// STGMEDIUM is the Win32 STGMEDIUM with an HGLOBAL.
+type STGMEDIUM struct {
+	Tymed          uint32
+	HGlobal        uintptr
+	PUnkForRelease uintptr
+}
+
 // procedureWin32 is the part of win32 for the window procedure, the cursor, the input
 // method and the drop target.
 type procedureWin32 interface {
@@ -235,10 +242,13 @@ type procedureWin32 interface {
 	RevokeDragDrop(hwnd HWND) uint32
 	// ReleaseDropTarget drops the reference RegisterDragDrop's caller has.
 	ReleaseDropTarget(handler *FileDropHandler)
-	// GetHDrop is IDataObject::GetData for CF_HDROP.
-	GetHDrop(dataObj uintptr) (hdrop uintptr, hr uint32)
+	// GetHDrop is IDataObject::GetData for CF_HDROP. If it succeeds, the medium belongs to
+	// the caller, who releases it with ReleaseStgMedium.
+	GetHDrop(dataObj uintptr) (medium STGMEDIUM, hr uint32)
+	// ReleaseStgMedium releases PUnkForRelease if there is one, and otherwise frees the
+	// memory.
+	ReleaseStgMedium(medium *STGMEDIUM)
 	// DragQueryFile returns the length of the path of a file if buf is nil, and the
 	// number of files for the index 0xFFFFFFFF.
 	DragQueryFile(hdrop uintptr, index uint32, buf []uint16) uint32
-	DragFinish(hdrop uintptr)
 }
