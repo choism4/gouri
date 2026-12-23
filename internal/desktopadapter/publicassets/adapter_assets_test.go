@@ -433,7 +433,7 @@ func TestAdapterSchemePrecedence(t *testing.T) {
 		if c.Assets != nil {
 			t.Fatal("implicit assets registered beside an explicit gouri handler")
 		}
-		if r := request(t, handlers["gouri"], "GET", "gouri://localhost/"); r.Status.Uint16() != 202 || string(r.Body) != "handler" {
+		if r := request(t, handlers["gouri"], "GET", "gouri://localhost/", nil); r.Status.Uint16() != 202 || string(r.Body) != "handler" {
 			t.Fatal("configured assets took precedence")
 		}
 	}
