@@ -1,13 +1,24 @@
 // Copyright cargo-mobile2 contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
-// Translated from cargo-mobile2 0.22.5, src/android/target.rs (target metadata
-// and discovery; generate_cargo_config/compile_lib/check/symlink_libs/build
-// belong to later slices C2/C4/C6).
+// Translated from cargo-mobile2 0.22.5, src/android/target.rs.
+//
+// Explicitly retired (Rust/Cargo/rustup-only; Go projects need `go build`
+// with GOOS=android/GOARCH/CGO_ENABLED=1/CC=<ndk clang> instead):
+//   - Target::generate_cargo_config (writes .cargo/config.toml linker settings)
+//   - Target::compile_lib (invokes `cargo build` / `cargo check`)
+//   - Target::check (calls compile_lib in Check mode)
+//   - Target::build (calls compile_lib in Build mode and symlink_libs)
+//   - Target::install_all (invokes `rustup target add`)
 
 package android
 
-import cm "github.com/choism4/gouri/internal/port/cargomobile2"
+import (
+	"fmt"
+
+	cm "github.com/choism4/gouri/internal/port/cargomobile2"
+	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+)
 
 // DefaultTargetKey mirrors Target::DEFAULT_KEY.
 const DefaultTargetKey = "aarch64"
@@ -143,4 +154,71 @@ func (t Target) ArchUpperCamelCase() string {
 	default:
 		return t.Arch
 	}
+}
+
+// SymlinkLibsErrorKind tags SymlinkLibsError.
+type SymlinkLibsErrorKind int
+
+const (
+	SymlinkLibsErrRequiredLibsFailed SymlinkLibsErrorKind = iota
+	SymlinkLibsErrLibcxxSharedPathFailed
+	SymlinkLibsErrSymlinkFailed
+)
+
+// SymlinkLibsError mirrors cargo_mobile2::android::target::SymlinkLibsError.
+type SymlinkLibsError struct {
+	Kind SymlinkLibsErrorKind
+	Err  error
+}
+
+func (e *SymlinkLibsError) Error() string {
+	switch e.Kind {
+	case SymlinkLibsErrRequiredLibsFailed:
+		return fmt.Sprintf("Failed to get required libs: %v", e.Err)
+	case SymlinkLibsErrLibcxxSharedPathFailed:
+		return e.Err.Error()
+	default:
+		return e.Err.Error()
+	}
+}
+
+func (e *SymlinkLibsError) Unwrap() error { return e.Err }
+
+func (e *SymlinkLibsError) Report() util.Report {
+	return util.ReportError("Failed to symlink libs", e)
+}
+
+// SymlinkLibs mirrors Target::symlink_libs.
+// Given an already-built shared library path `src` (in Go, built by `go build -buildmode=c-shared`),
+// creates jniLibs/<abi>/<so_name> and, if `libc++_shared.so` is listed as DT_NEEDED by readelf,
+// also symlinks libc++_shared.so from the NDK into jniLibs/<abi>/.
+func (t Target) SymlinkLibs(runner util.Runner, cfg *Config, ndkEnv *NDKEnv, src string) error {
+	libs, err := NewJniLibs(cfg, t)
+	if err != nil {
+		return &SymlinkLibsError{Kind: SymlinkLibsErrSymlinkFailed, Err: err}
+	}
+	if err := libs.SymlinkLibAs(runner, src, cfg.SoName()); err != nil {
+		return &SymlinkLibsError{Kind: SymlinkLibsErrSymlinkFailed, Err: err}
+	}
+	required, err := ndkEnv.RequiredLibs(runner, src, t.BinutilsTriple())
+	if err != nil {
+		return &SymlinkLibsError{Kind: SymlinkLibsErrRequiredLibsFailed, Err: err}
+	}
+	needsLibcxx := false
+	for _, r := range required {
+		if r == "libc++_shared.so" {
+			needsLibcxx = true
+			break
+		}
+	}
+	if needsLibcxx {
+		libcxx, err := ndkEnv.LibcxxSharedPath(t)
+		if err != nil {
+			return &SymlinkLibsError{Kind: SymlinkLibsErrLibcxxSharedPathFailed, Err: err}
+		}
+		if err := libs.SymlinkLib(runner, libcxx); err != nil {
+			return &SymlinkLibsError{Kind: SymlinkLibsErrSymlinkFailed, Err: err}
+		}
+	}
+	return nil
 }
