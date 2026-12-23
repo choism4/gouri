@@ -12,6 +12,8 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/handlebars"
 )
 
 // DeviceInfo mirrors ios_deploy::DeviceInfo.
@@ -61,12 +63,12 @@ func decodeStrictDeviceInfo(raw json.RawMessage) (*DeviceInfo, error) {
 		if !ok {
 			return nil, fmt.Errorf("expected string key")
 		}
-		if seen[key] {
-			return nil, fmt.Errorf("duplicate field `%s`", key)
-		}
-		seen[key] = true
 		switch key {
 		case "DeviceIdentifier", "DeviceName", "modelArch", "modelName":
+			if seen[key] {
+				return nil, fmt.Errorf("duplicate field `%s`", key)
+			}
+			seen[key] = true
 			vTok, err := dec.Token()
 			if err != nil {
 				return nil, err
@@ -122,6 +124,9 @@ func decodeStrictDeviceInfo(raw json.RawMessage) (*DeviceInfo, error) {
 }
 
 func decodeStrictEvent(chunk string) (Event, error) {
+	if err := handlebars.ValidateSerdeJSONIgnoreOverflow([]byte(chunk)); err != nil {
+		return Event{}, err
+	}
 	dec := json.NewDecoder(strings.NewReader(chunk))
 	tok, err := dec.Token()
 	if err != nil {
@@ -143,12 +148,12 @@ func decodeStrictEvent(chunk string) (Event, error) {
 		if !ok {
 			return Event{}, fmt.Errorf("expected string key")
 		}
-		if seen[key] {
-			return Event{}, fmt.Errorf("duplicate field `%s`", key)
-		}
-		seen[key] = true
 		switch key {
 		case "Event":
+			if seen[key] {
+				return Event{}, fmt.Errorf("duplicate field `%s`", key)
+			}
+			seen[key] = true
 			vTok, err := dec.Token()
 			if err != nil {
 				return Event{}, err
@@ -160,6 +165,10 @@ func decodeStrictEvent(chunk string) (Event, error) {
 			ev.Event = s
 			hasEvent = true
 		case "Device":
+			if seen[key] {
+				return Event{}, fmt.Errorf("duplicate field `%s`", key)
+			}
+			seen[key] = true
 			if err := dec.Decode(&rawDevice); err != nil {
 				return Event{}, err
 			}

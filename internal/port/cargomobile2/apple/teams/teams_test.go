@@ -162,6 +162,20 @@ func TestTeamsErrors(t *testing.T) {
 		t.Fatalf("expected Developer: lookup to be skipped after Development: parse failure, calls=%+v", rOrder.calls)
 	}
 
+	// Mismatched PEM tags fail immediately before the second security command.
+	rMismatch := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		if len(cmd.Args) == 5 && cmd.Args[4] == "Development:" {
+			return util.CommandOutput{Stdout: []byte("-----BEGIN OTHER-----\nAAAA\n-----END ELSE-----\n")}, nil
+		}
+		return util.CommandOutput{}, errors.New("second should not run")
+	}}
+	if _, err := FindDevelopmentTeams(rMismatch); err == nil || !strings.Contains(err.Error(), "mismatched PEM tags") {
+		t.Fatalf("expected mismatched PEM tags error, got %v", err)
+	}
+	if len(rMismatch.calls) != 1 {
+		t.Fatalf("expected Developer: lookup skipped on mismatched PEM tags, calls=%+v", rMismatch.calls)
+	}
+
 	call := 0
 	r2 := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
 		call++

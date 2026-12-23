@@ -108,9 +108,21 @@ func TestDeviceListParsingAndQuirks(t *testing.T) {
 		`{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-15-5":[null]}}`,
 		`{"devices":{"com.apple.CoreSimulator.SimRuntime.watchOS-9":[{}]}}`,
 		`{"devices":{"com.apple.CoreSimulator.SimRuntime.watchOS-9":[{"name":null,"udid":"A"}]}}`,
+		`{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-17-0":[{"name":"i","udid":"1","name":"i2"}]}}`,
+		`{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-17-0":[{"name":"\uDFFF","udid":"1"}]}}`,
 	} {
 		if _, err := ParseDeviceList([]byte(bad)); err == nil {
 			t.Fatalf("expected strict parse error for %s", bad)
+		}
+	}
+	// Duplicate unknown fields and overflowing floats in ignored fields are accepted (serde IgnoredAny).
+	for _, okJSON := range []string{
+		`{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-17-0":[{"name":"i","udid":"1","other":false,"other":"z"}]}}`,
+		`{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-17-0":[{"name":"i","udid":"1","other":2e999}]}}`,
+	} {
+		got, err := ParseDeviceList([]byte(okJSON))
+		if err != nil || len(got) != 1 || got[0].UDID != "1" {
+			t.Fatalf("expected serde IgnoredAny acceptance for %s, got (%+v, %v)", okJSON, got, err)
 		}
 	}
 }

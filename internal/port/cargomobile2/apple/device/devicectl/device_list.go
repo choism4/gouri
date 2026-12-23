@@ -19,6 +19,7 @@ import (
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/handlebars"
 )
 
 // cpuTypeARM64 is mach-o CPU_TYPE_ARM64 (CPU_TYPE_ARM | CPU_ARCH_ABI64).
@@ -167,12 +168,15 @@ func (d *maybeDeviceListDevice) legacyHardware() *hardwareProperties {
 			return nil
 		}
 		key, ok := kTok.(string)
-		if !ok || seen[key] {
+		if !ok {
 			return nil
 		}
-		seen[key] = true
 		switch key {
 		case "udid", "platform", "productType":
+			if seen[key] {
+				return nil
+			}
+			seen[key] = true
 			vTok, err := dec.Token()
 			if err != nil {
 				return nil
@@ -193,6 +197,10 @@ func (d *maybeDeviceListDevice) legacyHardware() *hardwareProperties {
 				hasProductType = true
 			}
 		case "cpuType":
+			if seen[key] {
+				return nil
+			}
+			seen[key] = true
 			var rawCPU json.RawMessage
 			if err := dec.Decode(&rawCPU); err != nil {
 				return nil
@@ -244,11 +252,14 @@ func decodeStrictLegacyCPUType(raw []byte) (string, bool) {
 			return "", false
 		}
 		key, ok := kTok.(string)
-		if !ok || seen[key] {
+		if !ok {
 			return "", false
 		}
-		seen[key] = true
 		if key == "name" {
+			if seen[key] {
+				return "", false
+			}
+			seen[key] = true
 			vTok, err := dec.Token()
 			if err != nil {
 				return "", false
@@ -377,6 +388,9 @@ type deviceListOutput struct {
 }
 
 func decodeStrictDeviceListOutput(data []byte) ([]maybeDeviceListDevice, error) {
+	if err := handlebars.ValidateSerdeJSONIgnoreOverflow(data); err != nil {
+		return nil, err
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	tok, err := dec.Token()
 	if err != nil {
@@ -397,10 +411,6 @@ func decodeStrictDeviceListOutput(data []byte) ([]maybeDeviceListDevice, error) 
 		if !ok {
 			return nil, fmt.Errorf("expected string key")
 		}
-		if seenRoot[key] {
-			return nil, fmt.Errorf("duplicate field `%s`", key)
-		}
-		seenRoot[key] = true
 		if key != "result" {
 			var skip json.RawMessage
 			if err := dec.Decode(&skip); err != nil {
@@ -408,6 +418,10 @@ func decodeStrictDeviceListOutput(data []byte) ([]maybeDeviceListDevice, error) 
 			}
 			continue
 		}
+		if seenRoot[key] {
+			return nil, fmt.Errorf("duplicate field `%s`", key)
+		}
+		seenRoot[key] = true
 		hasResult = true
 		rTok, err := dec.Token()
 		if err != nil {
@@ -427,10 +441,6 @@ func decodeStrictDeviceListOutput(data []byte) ([]maybeDeviceListDevice, error) 
 			if !ok {
 				return nil, fmt.Errorf("expected string key in `result`")
 			}
-			if seenRes[rKey] {
-				return nil, fmt.Errorf("duplicate field `%s`", rKey)
-			}
-			seenRes[rKey] = true
 			if rKey != "devices" {
 				var skip json.RawMessage
 				if err := dec.Decode(&skip); err != nil {
@@ -438,6 +448,10 @@ func decodeStrictDeviceListOutput(data []byte) ([]maybeDeviceListDevice, error) 
 				}
 				continue
 			}
+			if seenRes[rKey] {
+				return nil, fmt.Errorf("duplicate field `%s`", rKey)
+			}
+			seenRes[rKey] = true
 			hasDevices = true
 			aTok, err := dec.Token()
 			if err != nil {

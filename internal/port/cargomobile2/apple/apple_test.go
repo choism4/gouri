@@ -233,7 +233,7 @@ func TestTargetOpsAdapterBindsSelectedTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := r.calls[len(r.calls)-1]
-	if last.Program != "xcodebuild" || last.Stdout != util.Duplicate || last.Stderr != util.Duplicate || !last.ReplaceEnv || !strings.Contains(strings.Join(last.Args, " "), "-sdk iphonesimulator") {
+	if last.Program != "xcodebuild" || len(last.Args) != 0 || last.Stdout != util.Duplicate || last.Stderr != util.Duplicate || !last.ReplaceEnv || !strings.Contains(strings.Join(last.Argv(), " "), "-sdk iphonesimulator") {
 		t.Fatalf("unexpected simulator archive call: %+v", last)
 	}
 }
@@ -335,6 +335,49 @@ func TestParseSDKSettingsVersionEdgeCases(t *testing.T) {
 	cyc := []byte{98, 112, 108, 105, 115, 116, 48, 48, 210, 1, 2, 0, 6, 85, 79, 116, 104, 101, 114, 87, 86, 101, 114, 115, 105, 111, 110, 162, 4, 5, 16, 1, 16, 2, 84, 49, 55, 46, 50, 8, 13, 19, 27, 30, 32, 34, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 39}
 	if _, err := ParseSDKSettingsVersion(cyc); err == nil {
 		t.Fatal("expected error for cyclic bplist")
+	}
+	// Strict XML scalar validation on unused keys, OpenStep delimiters/trailing events, and binary null/fill/set markers.
+	for _, badXML := range []string{
+		`<plist><dict><key>Version</key><string>17</string><key>X</key><date>bad</date></dict></plist>`,
+		`<plist><dict><key>Version</key><string>17</string><key>X</key><real>bad</real></dict></plist>`,
+		`<plist><dict><key>Version</key><string>17</string><key>X</key><integer>abc</integer></dict></plist>`,
+		`<plist><dict><key>Version</key><string>17</string><key>X</key><data>??</data></dict></plist>`,
+		`<plist><dict><key>Version</key><string>17</string><key>X</key><true>bad</true></dict></plist>`,
+		`<plist><dict><key>Version</key><string>17</string><key>X</key><false>x</false></dict></plist>`,
+	} {
+		if _, err := ParseSDKSettingsVersion([]byte(badXML)); err == nil {
+			t.Fatalf("expected parse error for %s", badXML)
+		} else if se, ok := err.(*SdkError); !ok || se.Kind != SdkErrParseSdkSettings {
+			t.Fatalf("expected SdkErrParseSdkSettings for %s, got %v", badXML, err)
+		}
+	}
+	if ver, err := ParseSDKSettingsVersion([]byte(`<plist><dict><key>Version</key><string>17</string><key>X</key><real>1e309</real></dict></plist>`)); err != nil || ver != "17" {
+		t.Fatalf("real overflow 1e309 = (%q, %v), want (17, nil)", ver, err)
+	}
+	if _, err := ParseSDKSettingsVersion([]byte(`{Version="17.3";}`)); err == nil {
+		t.Fatal("expected parse error for compact OpenStep {Version=\"17.3\";}")
+	}
+	if _, err := ParseSDKSettingsVersion([]byte(`{Version="17"; Junk={X=1;};}`)); err == nil {
+		t.Fatal("expected parse error for OpenStep trailing }")
+	}
+	if ver, err := ParseSDKSettingsVersion([]byte(`{Version = "17.2";}`)); err != nil || ver != "17.2" {
+		t.Fatalf("spaced OpenStep = (%q, %v), want (17.2, nil)", ver, err)
+	}
+	for _, marker := range []byte{0x00, 0x0F, 0xC0} {
+		b := []byte{
+			'b', 'p', 'l', 'i', 's', 't', '0', '0',
+			marker,
+			8,
+			0, 0, 0, 0, 0, 0, 1, 1,
+			0, 0, 0, 0, 0, 0, 0, 1,
+			0, 0, 0, 0, 0, 0, 0, 0,
+			0, 0, 0, 0, 0, 0, 0, 9,
+		}
+		if _, err := ParseSDKSettingsVersion(b); err == nil {
+			t.Fatalf("expected parse error for binary plist root marker 0x%02x", marker)
+		} else if se, ok := err.(*SdkError); !ok || se.Kind != SdkErrParseSdkSettings {
+			t.Fatalf("expected SdkErrParseSdkSettings for marker 0x%02x, got %v", marker, err)
+		}
 	}
 	// Strict runtimes: valid row followed by {} must fail.
 	x86, _ := ForName("x86_64")
@@ -478,12 +521,44 @@ func TestXcodebuildArgsBuildArchiveExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := r.calls[len(r.calls)-1]
-	lastJoined := strings.Join(last.Args, " ")
+	lastJoined := strings.Join(last.Argv(), " ")
+	if len(last.Args) != 0 {
+		t.Fatalf("expected xcodebuild args in BeforeSpawn (empty Cmd.Args), got %v", last.Args)
+	}
 	if !strings.Contains(lastJoined, "platform=iOS Simulator,name=iPhone 15") || !strings.Contains(lastJoined, "ARCHS=x86_64") || !last.ReplaceEnv || last.Stdout != util.Duplicate || last.Stderr != util.Duplicate {
 		t.Fatalf("unexpected intel sim build call: %+v", last)
 	}
 	if _, hasFC := last.Env["FORCE_COLOR"]; hasFC {
 		t.Fatalf("FORCE_COLOR must not be set on Build (overwritten by inner full_env in duct 1.1.2)")
+	}
+
+	// Failed Build/Archive/Export with credentials must print only ["xcodebuild"] exited with code 37.
+	failCreds := AuthCredentials{KeyID: "TESTKEYID99", KeyPath: "/tmp/synthetic-key.p8", KeyIssuerID: "TESTISSUER88"}
+	rFail := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		if cmd.Program == "xcodebuild" {
+			return util.CommandOutput{ExitCode: 37}, nil
+		}
+		return util.CommandOutput{}, nil
+	}}
+	failBC := NewBuildConfig().AllowProvisioningUpdates().AuthenticationCredentials(failCreds)
+	err := target.BuildWithReader(rFail, nil, &dev, cfg, env, cm.ProfileRelease, failBC, "arm64")
+	if err == nil {
+		t.Fatal("expected exit 37 error from Build")
+	}
+	errMsg := err.Error()
+	if !strings.Contains(errMsg, `command ["xcodebuild"] exited with code 37`) {
+		t.Fatalf("unexpected Build error format: %s", errMsg)
+	}
+	for _, secret := range []string{"TESTKEYID99", "synthetic-key.p8", "TESTISSUER88", cfg.ProjectDir()} {
+		if strings.Contains(errMsg, secret) {
+			t.Fatalf("Build error disclosed %q: %s", secret, errMsg)
+		}
+	}
+	gotArgv := strings.Join(rFail.calls[len(rFail.calls)-1].Argv(), " ")
+	for _, want := range []string{"TESTKEYID99", "synthetic-key.p8", "TESTISSUER88"} {
+		if !strings.Contains(gotArgv, want) {
+			t.Fatalf("child argv missing %q: %s", want, gotArgv)
+		}
 	}
 }
 
