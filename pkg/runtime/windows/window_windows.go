@@ -2917,7 +2917,7 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 			Cmd string `json:"cmd"`
 		}
 		if json.Unmarshal(raw, &meta) == nil && meta.ID != "" && meta.Cmd != "" {
-			if inflight, claimed := w.app.directInflight.Claim(w.id, meta.ID, meta.Cmd); claimed {
+			if inflight, claimed := w.app.directInflight.Claim(w.id, meta.ID, meta.Cmd, ipc.OriginFromContext(ctx)); claimed {
 				if entry, ok := inflight.Wait(ctx); ok {
 					evalJS := ipc.FormatResolveEntryJSWithStore(meta.ID, entry, respStore)
 					if evalErr := w.Eval(evalJS); evalErr != nil && !errors.Is(evalErr, ErrWindowClosed) {
@@ -3296,7 +3296,7 @@ func (w *Window) serveDirectIPC(method, rawURL string, headers map[string]string
 	var inflightCall *ipc.DirectInflightCall
 	if w.app.directInflight != nil {
 		if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
-			inflightCall = w.app.directInflight.Begin(w.id, reqIDMeta, cmdMeta, cancel)
+			inflightCall = w.app.directInflight.Begin(w.id, reqIDMeta, cmdMeta, from.Origin, cancel)
 		}
 	}
 	go func() {

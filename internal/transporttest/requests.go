@@ -146,6 +146,15 @@ func CheckRequests(t *testing.T, r Routes) {
 func CheckMessages(t *testing.T, r Routes, send func(raw []byte) (log string)) {
 	t.Helper()
 	ran := r.Ran
+	// The answer to a request went out, the page gave the request up and sends
+	// the same call as a message. Send reports the end of a request as the
+	// webview does.
+	own := map[string]string{"Origin": OwnPage, "X-Gouri-Invoke-Key": invokekey.Value()}
+	r.Send(Request{http.MethodPost, OwnPage + "/__ipc__/own_command?id=stopped&w=main", own, "{}"})
+	send(invokekey.Message(`{"id":"stopped","cmd":"own_command"}`))
+	if n := ran(); n != 1 {
+		t.Errorf("a command whose request the page gave up ran %d times", n)
+	}
 	// A page that cannot fetch a stored response asks for it in a message.
 	token := r.Store()
 	stored := func() bool {

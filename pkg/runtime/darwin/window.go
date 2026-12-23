@@ -72,7 +72,7 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
         if (typeof cmd !== "string" || cmd.length === 0) {
           return Promise.reject(new Error("ERR_INVALID_ARGS: command must be a non-empty string"));
         }
-        const id = "gouri_" + (nextId++);
+        const id = gouriPageID + (nextId++);
         const windowLabel = window.__GOURI_INTERNALS__.currentWindowLabel();
         const postFallback = function() {
           return new Promise(function(resolve, reject) {
@@ -1548,7 +1548,7 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 			Cmd string `json:"cmd"`
 		}
 		if json.Unmarshal(raw, &meta) == nil && meta.ID != "" && meta.Cmd != "" {
-			if inflight, claimed := w.app.directInflight.Claim(w.id, meta.ID, meta.Cmd); claimed {
+			if inflight, claimed := w.app.directInflight.Claim(w.id, meta.ID, meta.Cmd, ipc.OriginFromContext(ctx)); claimed {
 				if entry, ok := inflight.Wait(ctx); ok {
 					evalJS := ipc.FormatResolveEntryJSWithStore(meta.ID, entry, respStore)
 					if evalErr := w.Eval(evalJS); evalErr != nil && !errors.Is(evalErr, ErrWindowClosed) {

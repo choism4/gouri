@@ -204,7 +204,7 @@ func TestCustomProtocolRequestsCarryTheRuntimeSettings(t *testing.T) {
 	f := newPolicyFixture(t)
 	f.app.SetIPCPolicy(grantRemove(t))
 	WithLocalOrigins("http://127.0.0.1:8080")(f.app)
-	ctx := SchemeTaskContext(&webView2SchemeTask{app: f.app})
+	ctx := SchemeTaskContext(&webView2SchemeTask{app: f.app, win: f.win})
 	if !ipc.IsAppOrigin(ctx, "http://127.0.0.1:8080") || ipc.IsAppOrigin(ctx, "http://127.0.0.1:8081") {
 		t.Error("the application's own origins are not on the context")
 	}
@@ -248,9 +248,9 @@ func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
 			return token
 		},
 		Begin: func() func() bool {
-			running := f.app.directInflight.Begin("main", "1", "own_command", func() {})
+			running := f.app.directInflight.Begin("main", "1", "own_command", transporttest.OwnPage, func() {})
 			return func() bool {
-				got, ok := f.app.directInflight.Claim("main", "1", "own_command")
+				got, ok := f.app.directInflight.Claim("main", "1", "own_command", transporttest.OwnPage)
 				return ok && got == running
 			}
 		},

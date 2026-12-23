@@ -425,7 +425,7 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 		var inflightCall *ipc.DirectInflightCall
 		if h.app.directInflight != nil && win != nil {
 			if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
-				inflightCall = h.app.directInflight.Begin(win.id, reqIDMeta, cmdMeta, cancel)
+				inflightCall = h.app.directInflight.Begin(win.id, reqIDMeta, cmdMeta, from.Origin, cancel)
 			}
 		}
 		rawID := task.Raw()

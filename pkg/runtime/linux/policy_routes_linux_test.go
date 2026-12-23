@@ -233,11 +233,14 @@ func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
 		return n
 	}
 	f.app.directInflight = ipc.NewDirectInflightTracker(0)
+	number := uintptr(0)
 	routes := transporttest.Routes{
 		Send: func(r transporttest.Request) transporttest.Answer {
-			task := &waitingSchemeTask{mockSchemeTask: mockSchemeTask{url: r.URL, method: r.Method, headers: r.Headers, body: []byte(r.Body), windowLabel: "main"}, done: make(chan struct{})}
+			number++
+			task := &waitingSchemeTask{number: number, mockSchemeTask: mockSchemeTask{url: r.URL, method: r.Method, headers: r.Headers, body: []byte(r.Body), windowLabel: "main"}, done: make(chan struct{})}
 			h.StartURLSchemeTask(task)
 			<-task.done
+			h.StopURLSchemeTask(task)
 			return transporttest.Answer{Status: task.statusCode, Headers: task.respHeaders, Body: string(task.respBody)}
 		},
 		Ran: ran,
@@ -246,9 +249,9 @@ func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
 			return token
 		},
 		Begin: func() func() bool {
-			running := f.app.directInflight.Begin("main", "1", "own_command", func() {})
+			running := f.app.directInflight.Begin("main", "1", "own_command", transporttest.OwnPage, func() {})
 			return func() bool {
-				got, ok := f.app.directInflight.Claim("main", "1", "own_command")
+				got, ok := f.app.directInflight.Claim("main", "1", "own_command", transporttest.OwnPage)
 				return ok && got == running
 			}
 		},
@@ -263,8 +266,11 @@ func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
 
 type waitingSchemeTask struct {
 	mockSchemeTask
-	done chan struct{}
+	number uintptr
+	done   chan struct{}
 }
+
+func (w *waitingSchemeTask) Raw() uintptr { return w.number }
 
 func (w *waitingSchemeTask) Respond(status int, headers map[string]string, body []byte) error {
 	defer close(w.done)

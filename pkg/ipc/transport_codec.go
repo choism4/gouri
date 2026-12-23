@@ -63,6 +63,9 @@ const TransportCodecJS = `
     }
     return data === undefined ? null : data;
   }
+  // Numbers of calls differ between pages, so that a page cannot be taken for
+  // the one before it in the same window.
+  const gouriPageID = "gouri_" + Array.from(crypto.getRandomValues(new Uint32Array(2)), function(n) { return n.toString(36); }).join("") + "_";
   // The invoke key is only in this closure. WebView2 also runs init scripts in
   // frames; a frame of another site gets no key.
   const gouriInvokeKey = (function() {

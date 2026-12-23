@@ -17,7 +17,7 @@ func TestDirectInflightTracker_NormalFastPath(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	call := tr.Begin("main", "req_1", "ping", cancel)
+	call := tr.Begin("main", "req_1", "ping", "gouri://localhost", cancel)
 	if call == nil {
 		t.Fatalf("expected non-nil call")
 	}
@@ -29,9 +29,6 @@ func TestDirectInflightTracker_NormalFastPath(t *testing.T) {
 	if !deliver {
 		t.Fatalf("expected deliverDirect=true on normal fast path")
 	}
-	if tr.HasActive() || tr.Len() != 0 {
-		t.Fatalf("expected empty tracker after normal Complete, got active=%v len=%d", tr.HasActive(), tr.Len())
-	}
 	if ctx.Err() != nil {
 		t.Fatalf("context should not be cancelled on normal Complete")
 	}
@@ -42,7 +39,7 @@ func TestDirectInflightTracker_AbortThenClaimThenComplete(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	call := tr.Begin("main", "gouri_3", "waitEvent", cancel)
+	call := tr.Begin("main", "gouri_3", "waitEvent", "gouri://localhost", cancel)
 	tr.Abort(call)
 
 	// Abort must NOT cancel ctx immediately while within grace window.
@@ -51,15 +48,15 @@ func TestDirectInflightTracker_AbortThenClaimThenComplete(t *testing.T) {
 	}
 
 	// Wrong command must NOT be able to claim the in-flight execution.
-	if _, ok := tr.Claim("main", "gouri_3", "otherCmd"); ok {
+	if _, ok := tr.Claim("main", "gouri_3", "otherCmd", "gouri://localhost"); ok {
 		t.Fatalf("Claim succeeded with mismatched command name")
 	}
 	// Wrong window must NOT be able to claim.
-	if _, ok := tr.Claim("secondary", "gouri_3", "waitEvent"); ok {
+	if _, ok := tr.Claim("secondary", "gouri_3", "waitEvent", "gouri://localhost"); ok {
 		t.Fatalf("Claim succeeded with mismatched window label")
 	}
 
-	claimed, ok := tr.Claim("main", "gouri_3", "waitEvent")
+	claimed, ok := tr.Claim("main", "gouri_3", "waitEvent", "gouri://localhost")
 	if !ok || claimed != call {
 		t.Fatalf("expected Claim to succeed for matching window+id+cmd")
 	}
@@ -98,7 +95,7 @@ func TestDirectInflightTracker_AbortThenCompleteThenClaim(t *testing.T) {
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	call := tr.Begin("main", "gouri_4", "fastCmd", cancel)
+	call := tr.Begin("main", "gouri_4", "fastCmd", "gouri://localhost", cancel)
 	tr.Abort(call)
 
 	want := ResponseEntry{Data: []byte(`"done"`), OK: true}
@@ -110,7 +107,7 @@ func TestDirectInflightTracker_AbortThenCompleteThenClaim(t *testing.T) {
 		t.Fatalf("expected aborted completed call to remain claimable during grace")
 	}
 
-	claimed, ok := tr.Claim("main", "gouri_4", "fastCmd")
+	claimed, ok := tr.Claim("main", "gouri_4", "fastCmd", "gouri://localhost")
 	if !ok {
 		t.Fatalf("expected Claim to retrieve completed entry during grace")
 	}
@@ -123,35 +120,71 @@ func TestDirectInflightTracker_AbortThenCompleteThenClaim(t *testing.T) {
 	}
 }
 
-// The webview gives the request up while the response is on its way.
-func TestDirectInflightTracker_CompleteThenAbortThenClaim(t *testing.T) {
-	tr := NewDirectInflightTracker(300 * time.Millisecond)
-	call := tr.Begin("main", "gouri_4", "save", func() {})
-	if !tr.Complete(call, ResponseEntry{Data: []byte("1"), OK: true}) {
-		t.Fatal("the response was not delivered")
-	}
-	tr.Abort(call)
-	if !tr.HasActive() {
-		t.Fatal("the messages do not look for the call")
-	}
-	claimed, ok := tr.Claim("main", "gouri_4", "save")
-	if !ok {
-		t.Fatal("the fallback runs the command a second time")
-	}
-	if entry, ok := claimed.Wait(context.Background()); !ok || string(entry.Data) != "1" {
-		t.Fatalf("response = %+v, %v", entry, ok)
-	}
-	if tr.HasActive() || tr.Len() != 0 {
-		t.Fatal("the call is still tracked")
-	}
-	// Nobody asks: the call goes away by itself.
-	call = tr.Begin("main", "gouri_5", "save", func() {})
-	tr.Complete(call, ResponseEntry{OK: true})
-	tr.Abort(call)
-	for deadline := time.Now().Add(5 * time.Second); tr.HasActive(); time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the response is kept")
+// Whether the page received the answer is unknown, so the call stays for a while.
+func TestDirectInflightTracker_FinishedCallsStayClaimable(t *testing.T) {
+	const own = "gouri://localhost"
+	gone := func(tr *DirectInflightTracker) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); tr.HasActive() || tr.Len() != 0 || tr.kept != 0; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("still kept: %d calls, %d bytes", tr.Len(), tr.kept)
+			}
 		}
+	}
+	tr := NewDirectInflightTracker(time.Minute)
+	big := make([]byte, 1<<20)
+	for _, aborted := range []bool{false, true} {
+		call := tr.Begin("main", "1", "save", own, func() {})
+		if !tr.Complete(call, ResponseEntry{Data: big, OK: true}) {
+			t.Fatal("the answer was not sent")
+		}
+		if aborted {
+			tr.Abort(call)
+		}
+		if _, ok := tr.Claim("main", "1", "save", "https://example.com"); ok {
+			t.Fatal("a page of another site got the answer")
+		}
+		claimed, ok := tr.Claim("main", "1", "save", own)
+		if !ok {
+			t.Fatal("the fallback runs the command a second time")
+		}
+		if entry, _ := claimed.Wait(context.Background()); !entry.OK || &entry.Data[0] != &big[0] {
+			t.Fatal("the answer is another one or a copy")
+		}
+		gone(tr)
+	}
+
+	// The answers of finished calls hold a limited amount of memory.
+	for _, id := range []string{"1", "2"} {
+		tr.Complete(tr.Begin("main", id, "save", own, func() {}), ResponseEntry{Data: make([]byte, maxKeptAnswers/2+1), OK: true})
+	}
+	first, _ := tr.Claim("main", "1", "save", own)
+	second, ok := tr.Claim("main", "2", "save", own)
+	if !ok {
+		t.Fatal("a call with a large answer is not known any more")
+	}
+	if entry, _ := first.Wait(context.Background()); !entry.OK {
+		t.Error("the first answer is gone")
+	}
+	if entry, _ := second.Wait(context.Background()); entry.OK || !strings.Contains(string(entry.Data), "the command ran") {
+		t.Errorf("second answer: %.80s", entry.Data)
+	}
+	gone(tr)
+
+	// A page with the same number of a call takes the place of the first.
+	tr.Complete(tr.Begin("main", "1", "save", own, func() {}), ResponseEntry{Data: big, OK: true})
+	tr.Begin("main", "1", "save", own, func() {})
+	if tr.kept != 0 || tr.Len() != 1 {
+		t.Errorf("after a second call with the number: %d calls, %d bytes", tr.Len(), tr.kept)
+	}
+	tr.CancelWindow("main")
+
+	// Nobody asks: the call goes away by itself.
+	tr = NewDirectInflightTracker(20 * time.Millisecond)
+	tr.Complete(tr.Begin("main", "1", "save", own, func() {}), ResponseEntry{Data: big, OK: true})
+	gone(tr)
+	if _, ok := tr.Claim("main", "1", "save", own); ok {
+		t.Error("claimed after the time")
 	}
 }
 
@@ -160,7 +193,7 @@ func TestDirectInflightTracker_AbortGraceExpiresAndCancels(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	call := tr.Begin("main", "gouri_5", "slowNavAway", cancel)
+	call := tr.Begin("main", "gouri_5", "slowNavAway", "gouri://localhost", cancel)
 	tr.Abort(call)
 
 	select {
@@ -172,7 +205,7 @@ func TestDirectInflightTracker_AbortGraceExpiresAndCancels(t *testing.T) {
 	if tr.HasActive() || tr.Len() != 0 {
 		t.Fatalf("expected tracker empty after grace expiry, got active=%v len=%d", tr.HasActive(), tr.Len())
 	}
-	if _, ok := tr.Claim("main", "gouri_5", "slowNavAway"); ok {
+	if _, ok := tr.Claim("main", "gouri_5", "slowNavAway", "gouri://localhost"); ok {
 		t.Fatalf("expired call should not be claimable")
 	}
 }
@@ -184,8 +217,8 @@ func TestDirectInflightTracker_CancelWindow(t *testing.T) {
 	ctxOther, cancelOther := context.WithCancel(context.Background())
 	defer cancelOther()
 
-	_ = tr.Begin("main", "req_m", "cmd1", cancelMain)
-	callOther := tr.Begin("other", "req_o", "cmd2", cancelOther)
+	_ = tr.Begin("main", "req_m", "cmd1", "gouri://localhost", cancelMain)
+	callOther := tr.Begin("other", "req_o", "cmd2", "gouri://localhost", cancelOther)
 
 	tr.CancelWindow("main")
 
@@ -201,8 +234,9 @@ func TestDirectInflightTracker_CancelWindow(t *testing.T) {
 	if !tr.Complete(callOther, ResponseEntry{Data: []byte("null"), OK: true}) {
 		t.Fatalf("other window call should still deliver directly")
 	}
-	if tr.Len() != 0 || tr.HasActive() {
-		t.Fatalf("expected empty tracker after completing other window call")
+	tr.CancelWindow("other")
+	if tr.HasActive() || tr.Len() != 0 {
+		t.Fatalf("a finished call outlives its window")
 	}
 }
 

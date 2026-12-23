@@ -354,7 +354,7 @@ func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
 			var inflightCall *ipc.DirectInflightCall
 			if a.directInflight != nil && win != nil {
 				if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
-					inflightCall = a.directInflight.Begin(win.id, reqIDMeta, cmdMeta, cancel)
+					inflightCall = a.directInflight.Begin(win.id, reqIDMeta, cmdMeta, from.Origin, cancel)
 				}
 			}
 			rawID := task.Raw()

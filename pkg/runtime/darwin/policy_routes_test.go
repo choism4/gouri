@@ -17,6 +17,7 @@ import (
 	"github.com/choism4/gouri/internal/transporttest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	pureobjc "github.com/ebitengine/purego/objc"
 )
 
 // These tests check that every way a page can send a command asks the policy
@@ -235,11 +236,14 @@ func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
 		return n
 	}
 	f.app.directInflight = ipc.NewDirectInflightTracker(0)
+	number := pureobjc.ID(0)
 	routes := transporttest.Routes{
 		Send: func(r transporttest.Request) transporttest.Answer {
-			task := &mockSchemeTask{url: r.URL, method: r.Method, headers: r.Headers, body: []byte(r.Body), windowLabel: "main", doneCh: make(chan struct{})}
+			number++
+			task := &mockSchemeTask{rawID: number, url: r.URL, method: r.Method, headers: r.Headers, body: []byte(r.Body), windowLabel: "main", doneCh: make(chan struct{})}
 			h.StartURLSchemeTask(task)
 			<-task.doneCh
+			h.StopURLSchemeTask(task)
 			return transporttest.Answer{Status: task.statusCode, Headers: task.respHeaders, Body: string(task.respBody)}
 		},
 		Ran: ran,
@@ -248,9 +252,9 @@ func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
 			return token
 		},
 		Begin: func() func() bool {
-			running := f.app.directInflight.Begin("main", "1", "own_command", func() {})
+			running := f.app.directInflight.Begin("main", "1", "own_command", transporttest.OwnPage, func() {})
 			return func() bool {
-				got, ok := f.app.directInflight.Claim("main", "1", "own_command")
+				got, ok := f.app.directInflight.Claim("main", "1", "own_command", transporttest.OwnPage)
 				return ok && got == running
 			}
 		},

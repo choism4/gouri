@@ -76,7 +76,7 @@ const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS +
         if (typeof cmd !== "string" || cmd.length === 0) {
           return Promise.reject(new Error("ERR_INVALID_ARGS: command must be a non-empty string"));
         }
-        const id = "gouri_" + (nextId++);
+        const id = gouriPageID + (nextId++);
         const windowLabel = window.__GOURI_INTERNALS__.currentWindowLabel();
         const postFallback = function() {
           return new Promise(function(resolve, reject) {

@@ -19,7 +19,7 @@ Applications have to change something for this version. Read *Security* and *Cha
   - If a folder changes during a command, refresh the listing before retrying. On Windows a short interval remains between checking both folders and moving a file between them. On local NTFS this matters if another program running as the same user changes a folder during that interval. Network shares may behave differently.
 - **Commands are accepted only from the script Gouri injects.** Other requests to the command addresses, for example from a frame or a link, could run a command. The script now sends a random key, new at every start, as in Tauri; requests need the method POST and are judged by the page that sends them, and arguments in the address are ignored. *What to do:* if your page contains its own copy of the bridge script, remove it and use `window.__GOURI__` or `@tauri-apps/api`. The error message says so.
 - **Binary handlers, local files and events are for the application's own pages.** Pages of other sites, also those a capability allows, no longer get `/binary/` addresses and files of `WithLocalFileRoot`; give them a command instead. They receive events only with `core:event:allow-listen`. Bundled files can still be shown by other pages, but not read. A binary handler must only read, see `docs/security-model.md`.
-- **Two policies now keep the limits of both.** With one policy on the runtime and one on the router, the file and address limits of one of them could be lost, also for nested routers. *What to do:* check that both policies allow the folders and addresses your application needs.
+- **Two policies are now both applied, with the limits of both.** With one policy on the runtime and one on the router, the file and address limits of one of them could be lost, also for nested routers. Paths and addresses that only one of them allows are refused now; `$HOME/**` in one and `$HOME/a` in the other allow nothing. *What to do:* install one policy, or write the same entries in both.
 
 ### Added
 - `ipc.LoadCapabilities`, `ipc.AllowAll`, `runtime.WithLocalOrigins` and `runtime.IsDevelopment`.
@@ -30,7 +30,11 @@ Applications have to change something for this version. Read *Security* and *Cha
 - `gouri build` marks its programs as production builds. They ignore `GOURI_DEV` and `GOURI_DEV_URL` and never open the `devUrl`; `WithDevMode` still switches on the developer tools. A log line says what was ignored.
 - When only the runtime or only the router has a policy, it decides for all calls. When both have one, both must allow, as before.
 
-- An application can stop at the start with a clear error where it used to continue: an unknown name in a `deny` permission or in `platforms`, a capability file that cannot be read (also in a subfolder), a linked folder below `capabilities`, or a list in `app.security.capabilities` together with a policy that `ipc.LoadCapabilities` did not make. An unknown `allow` permission is a warning in the log.
+- An application stops at the start, with an error that says what to do, where it used to continue:
+  - a misspelt permission of `core`, or an unknown name in `platforms`;
+  - a `deny` for something Gouri does not have. This includes Tauri plugins without a counterpart, such as `single-instance` and `localhost`, and your own plugin. Remove the entry. An unknown `allow` permission of a plugin is a warning in the log;
+  - a capability file that cannot be read, also in a subfolder, and a linked folder or a broken link below `capabilities`;
+  - a list in `app.security.capabilities` together with a policy that `ipc.LoadCapabilities` did not make.
 - What counts as an own page is narrower:
   - `about:blank`, also in a frame, is refused. A document loaded with `LoadHTML` counts, but only in the main frame; with a base address it counts as a page of that address. To load modules, files or binary answers it needs the base address `gouri://localhost/`.
   - Pages of a custom protocol need `gourirt.WithLocalOrigins("myapp://localhost")`.
@@ -41,6 +45,7 @@ Applications have to change something for this version. Read *Security* and *Cha
 - A Content-Security-Policy that blocks direct requests no longer breaks large and binary answers; they arrive as messages, which is slower. Keep `gouri:` in `connect-src`.
 
 ### Fixed
+- **A command could run twice when the page gave up its request.** If a page stopped its own requests, for example with `window.stop()`, at the moment a command finished, the call was sent again as a message and ran again. It now receives the first answer.
 - **macOS: clicking a tray or app menu item after the menu changed could crash (`pkg/plugin/menu`).** Every `append`/`insert`/`remove`/`popup`/`NativeHandle` rebuilt a new `NSMenu` and released the old one together with its click target, while `NSStatusItem`, `NSApp.mainMenu` and open popups kept the old menu whose items' weak target now pointed at freed memory. Menus are now rebuilt in place on one stable `NSMenu`/target, and `Destroy` detaches items before releasing the target.
 - **macOS: menu item updates raced with menu rebuilds (`pkg/plugin/menu`).** `setText`/`setEnabled`/`setChecked` read the native item maps off the main thread while a rebuild replaced them, which crashed under concurrent use; the lookup now runs on the main thread.
 - **Menu: popping up a `Submenu` detached its items from the installed menu (`pkg/plugin/menu`).** Later `setText`/`setEnabled`/`setChecked` calls on those items silently stopped updating the native menu.

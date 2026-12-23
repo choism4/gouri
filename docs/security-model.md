@@ -109,7 +109,9 @@ app, err := gourirt.NewApp(gourirt.WithIPCPolicy(policy) /* ... */)
   permitting the command.
 - **Runtime and router.** A policy can be installed with `WithIPCPolicy`,
   with `router.SetPolicy`, or both. One policy decides for all calls; two
-  must both allow. An application that dispatches calls with its own function
+  must both allow, every deny counts, and of the allowed paths and addresses
+  only those written in both remain. `$HOME/**` in one and `$HOME/a` in the
+  other allow nothing, not `$HOME/a`; write the same entry in both. An application that dispatches calls with its own function
   instead of an `ipc.Router` has to use `WithIPCPolicy`.
 - Enforcement happens both where the bridge is injected into the WebView and
   where commands are dispatched in Go, so removing or tampering with the

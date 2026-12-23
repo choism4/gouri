@@ -77,7 +77,7 @@ const win = { navigator: { platform: "test", userAgent: "test" },
     }
     return Promise.resolve({ ok: false, status: 404, headers: { get() { return null; } } });
   },
-  console, setTimeout, clearTimeout, btoa, atob, ArrayBuffer, Uint8Array };
+  console, setTimeout, clearTimeout, btoa, atob, ArrayBuffer, Uint8Array, Uint32Array, crypto: globalThis.crypto };
 win.window = win; win.self = win; win.globalThis = win;
 vm.createContext(win);
 for (let i = 0; i < scripts.length - 1; i++) vm.runInContext(scripts[i], win);
@@ -204,6 +204,7 @@ function settle(p, what) {
   frame.__GOURI_INTERNALS__.invoke("from_frame").catch(() => {});
   await new Promise((r) => setTimeout(r, 5));
   if (posted.length !== 1 || posted[0].__GOURI_INVOKE_KEY__ !== "") fail("a frame of another site got the key: " + JSON.stringify(posted));
+  if (fetched[0].url.includes("id=" + posted[0].id + "&")) fail("the first calls of two pages have the same number: " + posted[0].id);
 })();
 `
 

@@ -18,7 +18,15 @@ import (
 // underlying scheme task (for example when a concurrent download navigation
 // interrupts subresource loads on the same page). If no fallback arrives before
 // the grace window elapses, the invocation's context is cancelled.
+//
+// A finished call stays claimable for the same time, because no webview says
+// whether the page received the answer. A page can give up its request while the
+// answer is on its way (window.stop()) and then sends the call as a message,
+// which must not run the command a second time.
 const DefaultDirectInflightGrace = 500 * time.Millisecond
+
+// maxKeptAnswers limits the memory that the answers of finished calls hold.
+const maxKeptAnswers = 64 << 20
 
 // DirectInflightTracker coordinates in-flight single-hop /__ipc__/<cmd> calls
 // with postMessage fallbacks on the same window so aborted direct fetches
@@ -29,6 +37,7 @@ type DirectInflightTracker struct {
 
 	mu    sync.Mutex
 	calls map[string]*DirectInflightCall
+	kept  int // bytes of the answers in calls that were delivered
 }
 
 // DirectInflightCall represents a single tracked direct-scheme IPC execution.
@@ -36,6 +45,8 @@ type DirectInflightCall struct {
 	key         string
 	windowLabel string
 	cmd         string
+	origin      string
+	kept        int
 	cancel      context.CancelFunc
 	done        chan struct{}
 
@@ -81,9 +92,19 @@ func directInflightKey(windowLabel, reqID string) string {
 	return windowLabel + "\x00" + reqID
 }
 
-// Begin registers an in-flight direct IPC call for (windowLabel, reqID, cmd).
+// removeLocked takes call out of the list. t.mu is held.
+func (t *DirectInflightTracker) removeLocked(call *DirectInflightCall) {
+	if t.calls[call.key] == call {
+		delete(t.calls, call.key)
+		t.active.Add(-1)
+		t.kept -= call.kept
+	}
+}
+
+// Begin registers an in-flight direct IPC call for (windowLabel, reqID, cmd)
+// from a page of origin.
 // Returns nil when tracking is not applicable (nil tracker, empty reqID or cmd).
-func (t *DirectInflightTracker) Begin(windowLabel, reqID, cmd string, cancel context.CancelFunc) *DirectInflightCall {
+func (t *DirectInflightTracker) Begin(windowLabel, reqID, cmd, origin string, cancel context.CancelFunc) *DirectInflightCall {
 	if t == nil || reqID == "" || cmd == "" {
 		return nil
 	}
@@ -92,6 +113,7 @@ func (t *DirectInflightTracker) Begin(windowLabel, reqID, cmd string, cancel con
 		key:         key,
 		windowLabel: windowLabel,
 		cmd:         cmd,
+		origin:      origin,
 		cancel:      cancel,
 		done:        make(chan struct{}),
 	}
@@ -103,9 +125,9 @@ func (t *DirectInflightTracker) Begin(windowLabel, reqID, cmd string, cancel con
 			prev.graceTimer = nil
 		}
 		prev.mu.Unlock()
-	} else {
-		t.active.Add(1)
+		t.removeLocked(prev)
 	}
+	t.active.Add(1)
 	t.calls[key] = call
 	t.mu.Unlock()
 	return call
@@ -130,32 +152,19 @@ func (t *DirectInflightTracker) Complete(call *DirectInflightCall, entry Respons
 	}
 	stopped := call.stopped
 	claimed := call.claimed
-	if !stopped && !claimed {
-		// Normal single-hop fast path: remove immediately and respond directly.
-		if t.calls[call.key] == call {
-			delete(t.calls, call.key)
-			t.active.Add(-1)
+	if !stopped && !claimed && t.calls[call.key] == call {
+		if t.kept+len(entry.Data) > maxKeptAnswers {
+			// Too much to keep. A fallback learns that the command ran.
+			call.entry = ResponseEntry{Data: []byte(ErrCodeInternal + ": the command ran, but the page gave up the request for its answer")}
+		} else {
+			call.kept = len(entry.Data)
+			t.kept += call.kept
 		}
-		call.mu.Unlock()
-		t.mu.Unlock()
-		return true
+		call.graceTimer = time.AfterFunc(t.grace, func() { t.expire(call) })
 	}
-	if claimed {
-		// Already handed off to postMessage; Claim deleted the map entry.
-		if t.calls[call.key] == call {
-			delete(t.calls, call.key)
-			t.active.Add(-1)
-		}
-		call.mu.Unlock()
-		t.mu.Unlock()
-		return false
-	}
-	// Stopped but not yet claimed: keep in t.calls until Claim arrives or
-	// the abort grace timer expires so an imminent postMessage fallback can
-	// still retrieve the completed entry without re-running the handler.
 	call.mu.Unlock()
 	t.mu.Unlock()
-	return false
+	return !stopped && !claimed
 }
 
 // Abort notifies the tracker that the webview aborted the underlying scheme
@@ -170,23 +179,14 @@ func (t *DirectInflightTracker) Abort(call *DirectInflightCall) {
 	var cancelNow context.CancelFunc
 	t.mu.Lock()
 	call.mu.Lock()
-	if call.claimed || call.stopped {
+	if call.claimed || call.stopped || call.finished {
 		call.mu.Unlock()
 		t.mu.Unlock()
 		return
 	}
 	call.stopped = true
-	if call.finished && t.calls[call.key] == nil {
-		// The response was on its way when the webview gave the request up. Keep
-		// it for the fallback, or the command would run a second time.
-		t.calls[call.key] = call
-		t.active.Add(1)
-	}
 	if t.grace <= 0 {
-		if t.calls[call.key] == call {
-			delete(t.calls, call.key)
-			t.active.Add(-1)
-		}
+		t.removeLocked(call)
 		cancelNow = call.cancel
 	} else {
 		call.graceTimer = time.AfterFunc(t.grace, func() {
@@ -214,10 +214,7 @@ func (t *DirectInflightTracker) expire(call *DirectInflightCall) {
 		return
 	}
 	call.graceTimer = nil
-	if t.calls[call.key] == call {
-		delete(t.calls, call.key)
-		t.active.Add(-1)
-	}
+	t.removeLocked(call)
 	cancelNow = call.cancel
 	call.mu.Unlock()
 	t.mu.Unlock()
@@ -227,9 +224,10 @@ func (t *DirectInflightTracker) expire(call *DirectInflightCall) {
 	}
 }
 
-// Claim hands off an in-flight (or recently aborted) direct IPC call to a
-// postMessage fallback matching the same windowLabel, reqID, and cmd.
-func (t *DirectInflightTracker) Claim(windowLabel, reqID, cmd string) (*DirectInflightCall, bool) {
+// Claim hands off an in-flight, recently aborted or recently finished direct IPC
+// call to a postMessage fallback matching the same windowLabel, reqID, cmd and
+// origin of the page.
+func (t *DirectInflightTracker) Claim(windowLabel, reqID, cmd, origin string) (*DirectInflightCall, bool) {
 	if t == nil || reqID == "" || cmd == "" {
 		return nil, false
 	}
@@ -241,7 +239,7 @@ func (t *DirectInflightTracker) Claim(windowLabel, reqID, cmd string) (*DirectIn
 		return nil, false
 	}
 	call.mu.Lock()
-	if call.cmd != cmd || call.claimed {
+	if call.cmd != cmd || call.origin != origin || call.claimed {
 		call.mu.Unlock()
 		t.mu.Unlock()
 		return nil, false
@@ -251,8 +249,7 @@ func (t *DirectInflightTracker) Claim(windowLabel, reqID, cmd string) (*DirectIn
 		call.graceTimer.Stop()
 		call.graceTimer = nil
 	}
-	delete(t.calls, key)
-	t.active.Add(-1)
+	t.removeLocked(call)
 	call.mu.Unlock()
 	t.mu.Unlock()
 	return call, true
@@ -266,7 +263,7 @@ func (t *DirectInflightTracker) CancelWindow(windowLabel string) {
 	}
 	var cancels []context.CancelFunc
 	t.mu.Lock()
-	for key, call := range t.calls {
+	for _, call := range t.calls {
 		if call.windowLabel != windowLabel {
 			continue
 		}
@@ -280,8 +277,7 @@ func (t *DirectInflightTracker) CancelWindow(windowLabel string) {
 		}
 		call.stopped = true
 		call.mu.Unlock()
-		delete(t.calls, key)
-		t.active.Add(-1)
+		t.removeLocked(call)
 	}
 	t.mu.Unlock()
 

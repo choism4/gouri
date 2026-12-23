@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -157,14 +158,18 @@ func TestMigrateKeepsTheCapabilityList(t *testing.T) {
 		t.Errorf("unexpected warning: %s", warnings)
 	}
 	// Another list on one platform reaches the overlay.
+	other := "windows"
+	if runtime.GOOS == other {
+		other = "linux"
+	}
 	files := with("")
-	files["src-tauri/tauri.windows.conf.json"] = `{"app":{"security":{"capabilities":["missing"]}}}`
+	files["src-tauri/tauri."+other+".conf.json"] = `{"app":{"security":{"capabilities":["missing"]}}}`
 	_, _, warnings, out := migrated(t, files)
-	overlay, err := os.ReadFile(filepath.Join(out, "gouri.windows.conf.json"))
+	overlay, err := os.ReadFile(filepath.Join(out, "gouri."+other+".conf.json"))
 	if err != nil || !strings.Contains(string(overlay), `"missing"`) {
 		t.Errorf("overlay = %s, %v", overlay, err)
 	}
-	if !strings.Contains(warnings, "gouri.windows.conf.json") || !strings.Contains(warnings, `"missing"`) {
+	if !strings.Contains(warnings, "gouri."+other+".conf.json") || !strings.Contains(warnings, `"missing"`) {
 		t.Errorf("the unknown name is not reported: %s", warnings)
 	}
 }

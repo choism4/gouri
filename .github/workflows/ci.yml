@@ -138,6 +138,19 @@ jobs:
         shell: bash
         run: CGO_ENABLED=0 go test -race=false -count=1 -timeout 15m ./pkg/runtime/windows/... ./pkg/plugin/...
 
+      # The only proof that a packaged page receives large and binary answers. A
+      # development server and the headless tests do not show a fault here, so the
+      # step fails if the test is skipped or renamed. Linux: the linux-gtk job.
+      - name: Packaged page in a real web view (macOS, Windows)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=windows
+          if [ "$RUNNER_OS" = macOS ]; then dir=darwin; fi
+          CGO_ENABLED=0 go test -count=1 -v -run 'OwnPagesInAWebView$' "./pkg/runtime/$dir" 2>&1 | tee packaged-page.log
+          grep -qE -- '--- PASS: Test[A-Za-z0-9]*OwnPagesInAWebView' packaged-page.log
+
       # The file-drop E2E failed intermittently with RPC_E_WRONG_THREAD when its shell
       # COM calls ran on whichever OS thread the test goroutine was on. That depends
       # on the COM state earlier tests leave on Go's pooled threads, so repeat the
@@ -316,3 +329,4 @@ jobs:
             grep -- '--- SKIP' linux-gtk.log >&2
             exit 1
           fi
+          grep -q -- '--- PASS: TestLinuxOwnPagesInAWebView' linux-gtk.log
