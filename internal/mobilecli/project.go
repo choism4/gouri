@@ -14,16 +14,28 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
-	"github.com/choism4/gouri/internal/port/heck"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/android"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/ios"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
+
+type argError struct{ err error }
+
+func (e argError) Error() string { return e.err.Error() }
+func (e argError) Unwrap() error { return e.err }
+func (argError) ExitCode() int   { return 2 }
+
+func usageErrorf(format string, args ...any) error {
+	return argError{err: fmt.Errorf(format, args...)}
+}
+
+var errHelp = errors.New("help requested")
 
 type project struct {
 	root                    string
@@ -56,30 +68,87 @@ func extraConfig(path string, b []byte) ([]byte, error) {
 	return json.Marshal(value)
 }
 
+func parseConfigFile(path string, b []byte) ([]byte, error) {
+	switch filepath.Ext(path) {
+	case ".toml":
+		v, err := tauriutils.ParseTOMLValue(string(b), path)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(v)
+	case ".json5":
+		v, err := tauriutils.ParseJSON5Value(string(b), path)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(v)
+	default:
+		return b, nil
+	}
+}
+
+func configCandidates(prefix, target string) []string {
+	capPrefix := strings.ToUpper(prefix[:1]) + prefix[1:]
+	if target == "" {
+		return []string{
+			prefix + ".conf.json",
+			prefix + ".conf.json5",
+			capPrefix + ".toml",
+		}
+	}
+	return []string{
+		prefix + "." + target + ".conf.json",
+		prefix + "." + target + ".conf.json5",
+		capPrefix + "." + target + ".toml",
+	}
+}
+
+func findFirstExisting(root string, names []string) (string, []byte, error) {
+	for _, name := range names {
+		p := filepath.Join(root, name)
+		b, err := os.ReadFile(p)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", nil, err
+		}
+		return p, b, nil
+	}
+	return "", nil, os.ErrNotExist
+}
+
 func load(root, target string, configs []string) (*project, error) {
 	overlays := append([]string(nil), configs...)
 	var base []byte
+	var basePath string
 	var err error
-	for _, name := range []string{"gouri", "tauri"} {
-		base, err = os.ReadFile(filepath.Join(root, name+".conf.json"))
+	for _, prefix := range []string{"gouri", "tauri"} {
+		basePath, base, err = findFirstExisting(root, configCandidates(prefix, ""))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		platform := filepath.Join(root, name+"."+target+".conf.json")
-		if _, err = os.Stat(platform); err == nil {
-			overlays = append([]string{platform}, overlays...)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return nil, err
+		base, err = parseConfigFile(basePath, base)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", basePath, err)
+		}
+		if platPath, _, pErr := findFirstExisting(root, configCandidates(prefix, target)); pErr == nil {
+			overlays = append([]string{platPath}, overlays...)
+		} else if !errors.Is(pErr, os.ErrNotExist) {
+			return nil, pErr
 		}
 		break
 	}
 	if base == nil {
-		return nil, errors.New("run in a project containing gouri.conf.json or tauri.conf.json")
+		return nil, errors.New("run in a project containing gouri.conf.json, gouri.conf.json5, Gouri.toml, tauri.conf.json, tauri.conf.json5, or Tauri.toml")
 	}
 	for n, s := range overlays {
+		if s == "" {
+			return nil, errors.New("config overlay path cannot be empty")
+		}
 		if !strings.HasPrefix(strings.TrimSpace(s), "{") && !filepath.IsAbs(s) {
 			overlays[n] = filepath.Join(root, s)
 		}
@@ -96,7 +165,7 @@ func load(root, target string, configs []string) (*project, error) {
 	if p.ProductName == "" || p.Identifier == "" {
 		return nil, errors.New("productName and identifier are required")
 	}
-	p.app, err = app.FromRaw(root, app.Raw{Name: heck.ToKebabCase(p.ProductName), StylizedName: &p.ProductName, Identifier: p.Identifier})
+	p.app, err = mobile.AppFromProductName(root, p.ProductName, p.Identifier)
 	return p, err
 }
 
@@ -105,44 +174,120 @@ type initOptions struct {
 	configs       []string
 }
 
+func parseCIEnv() (bool, error) {
+	v, ok := os.LookupEnv("CI")
+	if !ok || v == "" {
+		return false, nil
+	}
+	switch v {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	default:
+		return false, usageErrorf("invalid value %q for 'CI' [possible values: true, false]", v)
+	}
+}
+
 func initArgs(target string, args []string) (initOptions, error) {
-	opts := initOptions{ci: os.Getenv("CI") == "true"}
+	ci, err := parseCIEnv()
+	if err != nil {
+		return initOptions{}, err
+	}
+	opts := initOptions{ci: ci}
 	for len(args) > 0 {
 		arg := args[0]
 		args = args[1:]
 		switch {
+		case arg == "-h" || arg == "--help":
+			return opts, errHelp
 		case arg == "--ci":
 			opts.ci = true
 		case arg == "--skip-targets-install": // Go does not install rustup targets.
-		case (arg == "--reinstall-deps" || arg == "-r") && target == "ios":
+		case arg == "--reinstall-deps" && target == "ios":
 			opts.reinstall = true
-		case arg == "--config" || arg == "-c":
-			if len(args) == 0 || args[0] == "" {
-				return opts, errors.New("missing --config value")
+		case arg == "--config":
+			if len(args) == 0 {
+				return opts, usageErrorf("a value is required for '--config' but none was supplied")
 			}
 			opts.configs = append(opts.configs, args[0])
 			args = args[1:]
-		case strings.HasPrefix(arg, "--config=") && arg != "--config=":
+		case strings.HasPrefix(arg, "--config="):
+			// Pass empty --config= through to config error handling like clap.
 			opts.configs = append(opts.configs, strings.TrimPrefix(arg, "--config="))
+		case len(arg) > 1 && arg[0] == '-' && arg[1] != '-':
+			rest := arg[1:]
+			for len(rest) > 0 {
+				ch, size := utf8.DecodeRuneInString(rest)
+				rest = rest[size:]
+				switch {
+				case ch == 'h':
+					return opts, errHelp
+				case ch == 'r' && target == "ios":
+					opts.reinstall = true
+				case ch == 'c':
+					if rest != "" {
+						opts.configs = append(opts.configs, strings.TrimPrefix(rest, "="))
+						rest = ""
+					} else if len(args) == 0 {
+						return opts, usageErrorf("a value is required for '-c' but none was supplied")
+					} else {
+						opts.configs = append(opts.configs, args[0])
+						args = args[1:]
+					}
+				default:
+					return opts, usageErrorf("unexpected %s init option '-%c'", target, ch)
+				}
+			}
 		default:
-			return opts, fmt.Errorf("unexpected %s init option %q", target, arg)
+			return opts, usageErrorf("unexpected %s init option %q", target, arg)
 		}
 	}
 	return opts, nil
 }
 
-func Run(target string, args []string, root string, out, diagnostics io.Writer) error {
-	if target != "android" && target != "ios" {
-		return errors.New("unknown mobile target")
+func hasHelpFlag(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		if arg == "-h" || arg == "--help" {
+			return true
+		}
 	}
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		_, err := fmt.Fprintf(out, "gouri %s init [--ci] [--config <JSON or path>]\n", target)
+	return false
+}
+
+func printHelp(out io.Writer, target, subcmd string) error {
+	if subcmd == "init" {
+		if target == "ios" {
+			_, err := fmt.Fprintln(out, "gouri ios init [--ci] [-r|--reinstall-deps] [-c|--config <JSON or path>]")
+			return err
+		}
+		_, err := fmt.Fprintln(out, "gouri android init [--ci] [-c|--config <JSON or path>]")
 		return err
 	}
+	_, err := fmt.Fprintf(out, "gouri %s init [--ci] [--config <JSON or path>]\n", target)
+	return err
+}
+
+func Run(target string, args []string, root string, out, diagnostics io.Writer) error {
+	if target != "android" && target != "ios" {
+		return usageErrorf("unknown mobile target %q", target)
+	}
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+		return printHelp(out, target, "")
+	}
 	if args[0] != "init" {
-		return fmt.Errorf("unknown %s command %q", target, args[0])
+		if hasHelpFlag(args[1:]) {
+			return printHelp(out, target, args[0])
+		}
+		return usageErrorf("unknown %s command %q", target, args[0])
 	}
 	opts, err := initArgs(target, args[1:])
+	if errors.Is(err, errHelp) {
+		return printHelp(out, target, "init")
+	}
 	if err != nil {
 		return err
 	}
@@ -158,7 +303,7 @@ func Run(target string, args []string, root string, out, diagnostics io.Writer) 
 		if _, _, err = android.ValidateEnv(opts.ci, base, android.EnvOpts{}); err != nil {
 			return err
 		}
-		return p.initAndroid(out)
+		return p.initAndroid(out, diagnostics)
 	}
 	if runtime.GOOS != "darwin" {
 		return errors.New("iOS project generation requires macOS and Xcode")
@@ -173,7 +318,7 @@ func (p *project) androidConfig() android.TauriConfig {
 	return android.TauriConfig{Version: p.Version, Bundle: android.BundleConfig{Android: p.Bundle.Android}}
 }
 
-func (p *project) initAndroid(out io.Writer) error {
+func (p *project) initAndroid(out, diagnostics io.Writer) error {
 	cfg := p.androidConfig()
 	r, err := android.GetConfig(p.app, &cfg, p.Build.Features, &mobile.CliOptions{}, android.EnvOpts{})
 	if err != nil {
@@ -193,5 +338,8 @@ func (p *project) initAndroid(out io.Writer) error {
 	if err = android.GenerateTauriProperties(r.Config, &cfg, false); err != nil {
 		return err
 	}
-	return p.androidSources(r)
+	if err = p.androidSources(r); err != nil {
+		return err
+	}
+	return util.ReportVictory("Project generated successfully!", "Make cool apps! 🌻 🐕 🎉").PrintTo(util.DefaultTextWrapper(), out, diagnostics)
 }
