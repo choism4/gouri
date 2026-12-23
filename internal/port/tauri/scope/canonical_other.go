@@ -27,3 +27,7 @@ func canonicalizeWindowsPath(path string) (string, error) {
 	}
 	return ensureWindowsVerbatim(real), nil
 }
+
+func tryCanonicalizeIfExistsWindows(p string) (string, error) {
+	return p, nil
+}

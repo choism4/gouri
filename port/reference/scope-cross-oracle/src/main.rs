@@ -269,6 +269,24 @@ fn main() {
             symlinks_created += 1;
             raw_paths.push(allow.join("broken_secret"));
         }
+        // NTFS directory junctions (no admin/dev-mode privilege needed).
+        for (name, target) in [("junc_secret", &secret), ("junc_sub", &sub)] {
+            let link = allow.join(name);
+            let status = std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J", &link.to_string_lossy(), &target.to_string_lossy()])
+                .output();
+            if let Ok(out) = status {
+                if out.status.success() {
+                    symlinks_created += 1;
+                    raw_paths.push(link.clone());
+                    raw_paths.push(link.join("key.pem"));
+                    raw_paths.push(link.join("b.txt"));
+                    eprintln!("windows junction created: {} -> {}", link.display(), target.display());
+                } else {
+                    eprintln!("windows junction failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+                }
+            }
+        }
     }
 
     let canon_root = fs::canonicalize(&root).unwrap();

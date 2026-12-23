@@ -478,6 +478,9 @@ func tryResolveSymlinkAndCanonicalize(path string, isWindows bool) (string, erro
 		}
 		p = target
 	}
+	if isWindows {
+		return tryCanonicalizeIfExistsWindows(p)
+	}
 	// Rust path.exists() returns false on any metadata error (ENOENT, ELOOP, etc.).
 	if _, err := os.Stat(p); err != nil {
 		return p, nil
