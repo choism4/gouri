@@ -6,7 +6,10 @@
 package ios_deploy
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 )
@@ -37,6 +40,163 @@ func (e Event) deviceInfo() *DeviceInfo {
 	return nil
 }
 
+func decodeStrictDeviceInfo(raw json.RawMessage) (*DeviceInfo, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return nil, fmt.Errorf("expected object for `Device`")
+	}
+	seen := make(map[string]bool)
+	var info DeviceInfo
+	var hasID, hasName, hasArch, hasModel bool
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		key, ok := kTok.(string)
+		if !ok {
+			return nil, fmt.Errorf("expected string key")
+		}
+		if seen[key] {
+			return nil, fmt.Errorf("duplicate field `%s`", key)
+		}
+		seen[key] = true
+		switch key {
+		case "DeviceIdentifier", "DeviceName", "modelArch", "modelName":
+			vTok, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			s, ok := vTok.(string)
+			if !ok {
+				return nil, fmt.Errorf("expected string for `%s`", key)
+			}
+			switch key {
+			case "DeviceIdentifier":
+				info.DeviceIdentifier = s
+				hasID = true
+			case "DeviceName":
+				info.DeviceName = s
+				hasName = true
+			case "modelArch":
+				info.ModelArch = s
+				hasArch = true
+			case "modelName":
+				info.ModelName = s
+				hasModel = true
+			}
+		default:
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return nil, err
+			}
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := endObj.(json.Delim); !ok || d != '}' {
+		return nil, fmt.Errorf("expected end of `Device` object")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, fmt.Errorf("trailing data in `Device` object")
+	}
+	if !hasID {
+		return nil, fmt.Errorf("missing field `DeviceIdentifier`")
+	}
+	if !hasName {
+		return nil, fmt.Errorf("missing field `DeviceName`")
+	}
+	if !hasArch {
+		return nil, fmt.Errorf("missing field `modelArch`")
+	}
+	if !hasModel {
+		return nil, fmt.Errorf("missing field `modelName`")
+	}
+	return &info, nil
+}
+
+func decodeStrictEvent(chunk string) (Event, error) {
+	dec := json.NewDecoder(strings.NewReader(chunk))
+	tok, err := dec.Token()
+	if err != nil {
+		return Event{}, err
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return Event{}, fmt.Errorf("expected object for event")
+	}
+	seen := make(map[string]bool)
+	var ev Event
+	var rawDevice json.RawMessage
+	var hasEvent, hasDevice bool
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return Event{}, err
+		}
+		key, ok := kTok.(string)
+		if !ok {
+			return Event{}, fmt.Errorf("expected string key")
+		}
+		if seen[key] {
+			return Event{}, fmt.Errorf("duplicate field `%s`", key)
+		}
+		seen[key] = true
+		switch key {
+		case "Event":
+			vTok, err := dec.Token()
+			if err != nil {
+				return Event{}, err
+			}
+			s, ok := vTok.(string)
+			if !ok {
+				return Event{}, fmt.Errorf("expected string for `Event`")
+			}
+			ev.Event = s
+			hasEvent = true
+		case "Device":
+			if err := dec.Decode(&rawDevice); err != nil {
+				return Event{}, err
+			}
+			hasDevice = true
+		default:
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return Event{}, err
+			}
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
+		return Event{}, err
+	}
+	if d, ok := endObj.(json.Delim); !ok || d != '}' {
+		return Event{}, fmt.Errorf("expected end of event object")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return Event{}, fmt.Errorf("trailing data after event object")
+	}
+	if !hasEvent {
+		return Event{}, fmt.Errorf("missing field `Event`")
+	}
+	if ev.Event == "DeviceDetected" {
+		if !hasDevice {
+			return Event{}, fmt.Errorf("missing field `Device`")
+		}
+		info, err := decodeStrictDeviceInfo(rawDevice)
+		if err != nil {
+			return Event{}, err
+		}
+		ev.Device = info
+	}
+	return ev, nil
+}
+
 // parseEventList mirrors Event::parse_list (splits concatenated JSON objects on "}{").
 func parseEventList(s string) []Event {
 	var docs []Event
@@ -44,13 +204,9 @@ func parseEventList(s string) []Event {
 		if chunk == "" {
 			return
 		}
-		var ev Event
-		if err := json.Unmarshal([]byte(chunk), &ev); err != nil {
+		ev, err := decodeStrictEvent(chunk)
+		if err != nil {
 			slog.Error("failed to parse `ios-deploy` event", "error", err, "raw", chunk)
-			return
-		}
-		if ev.Event == "DeviceDetected" && ev.Device == nil {
-			slog.Error("failed to parse `ios-deploy` event: missing Device field", "raw", chunk)
 			return
 		}
 		slog.Debug("parsed `ios-deploy` event", "event", ev.Event)

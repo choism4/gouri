@@ -236,8 +236,14 @@ func RunDeploy(runner util.Runner, goos, goarch string, cfg *config.Config, env 
 	if err != nil {
 		return &CLIError{Kind: CLIErrDevicePromptFailed, Cause: err}
 	}
-	if err := picked.Run(runner, goos, targetOpsAdapter{goarch: goarch}, cfg, env, noiseLevel, nonInteractive, profile, out); err != nil {
+	h, err := picked.RunHandle(runner, goos, targetOpsAdapter{target: TargetFromInfo(picked.Target()), goarch: goarch}, cfg, env, noiseLevel, nonInteractive, profile, out)
+	if err != nil {
 		return &CLIError{Kind: CLIErrRunFailed, Cause: err}
+	}
+	if h != nil {
+		if _, err := h.Wait(); err != nil {
+			return &CLIError{Kind: CLIErrRunFailed, Cause: &device.RunError{Kind: device.ErrDeployFailed, Msg: err.Error(), Cause: err}}
+		}
 	}
 	return nil
 }
@@ -247,7 +253,8 @@ func RunPod(runner util.Runner, cfg *config.Config, args []string) error {
 	podArgs := make([]string, 0, len(args)+1)
 	podArgs = append(podArgs, args...)
 	podArgs = append(podArgs, fmt.Sprintf("--project-directory=%s", cfg.ProjectDir()))
-	if _, err := util.RunCommand(runner, util.Command{Program: "pod", Args: podArgs}); err != nil {
+	// Inherit stdio (matching cli.rs:395-398).
+	if _, err := util.RunCommand(runner, util.Cmd(util.AddEnv(nil), "pod", podArgs...)); err != nil {
 		return &CLIError{Kind: CLIErrPodCommandFailed, Cause: err}
 	}
 	return nil
@@ -290,7 +297,9 @@ func BuildXcodeScriptEnv(args XcodeScriptArgs, goarch string) (string, []string,
 	if info, err := os.Stat(includeDir); err != nil || !info.IsDir() {
 		return "", nil, nil, &CLIError{Kind: CLIErrIncludeDirInvalid, Path: includeDir}
 	}
-	macosSDKRoot := filepath.Join(args.SDKRoot, "../../../../MacOSX.platform/Developer/SDKs/MacOSX.sdk")
+	// Retain parent components verbatim (matching Rust PathBuf::join in cli.rs:433-446),
+	// so symlinked SDK roots resolve the same way as upstream.
+	macosSDKRoot := util.PrefixPath(args.SDKRoot, "../../../../MacOSX.platform/Developer/SDKs/MacOSX.sdk")
 	if info, err := os.Stat(macosSDKRoot); err != nil || !info.IsDir() {
 		return "", nil, nil, &CLIError{Kind: CLIErrMacosSdkRootInvalid, Path: macosSDKRoot}
 	}

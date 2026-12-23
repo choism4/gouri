@@ -1,0 +1,395 @@
+// Copyright (c) 2014 Alex Crichton
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from toml 1.0.6+spec-1.1.0 (src/ser/) and toml_writer
+// 1.0.6+spec-1.1.0 (src/string.rs, src/value.rs).
+
+package toml
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+)
+
+// MarshalTable serializes an ordered *Table matching toml::to_string in
+// toml 1.0.6+spec-1.1.0 (with preserve_order).
+func MarshalTable(t *Table) (string, error) {
+	if t == nil {
+		return "", nil
+	}
+	var b strings.Builder
+	if err := writeDocumentTable(&b, nil, t, false); err != nil {
+		return "", err
+	}
+	return b.String(), nil
+}
+
+func isArrayOfTables(v Value) bool {
+	arr, ok := v.(*ArrayValue)
+	if !ok || len(arr.Items) == 0 {
+		return false
+	}
+	for _, it := range arr.Items {
+		if _, ok := it.(*Table); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func writeDocumentTable(b *strings.Builder, prefix []string, t *Table, hasHeader bool) error {
+	var children []Entry
+	wroteBody := false
+	for _, e := range t.entries {
+		switch v := e.Value.(type) {
+		case *Table:
+			children = append(children, e)
+		case *ArrayValue:
+			if isArrayOfTables(v) {
+				children = append(children, e)
+			} else {
+				writeKey(b, e.Key)
+				b.WriteString(" = ")
+				if err := writeValue(b, v); err != nil {
+					return err
+				}
+				b.WriteByte('\n')
+				wroteBody = true
+			}
+		default:
+			writeKey(b, e.Key)
+			b.WriteString(" = ")
+			if err := writeValue(b, v); err != nil {
+				return err
+			}
+			b.WriteByte('\n')
+			wroteBody = true
+		}
+	}
+
+	firstChild := true
+	for _, e := range children {
+		if hasHeader || wroteBody || !firstChild {
+			b.WriteByte('\n')
+		}
+		firstChild = false
+		wroteBody = false
+		path := append(append([]string(nil), prefix...), e.Key)
+		switch v := e.Value.(type) {
+		case *Table:
+			// Skip pure-implicit header if it has only subtables/arrays-of-tables
+			// matching toml 1.0.6's Table header suppression.
+			if tableOnlyHasTables(v) {
+				if err := writeDocumentTable(b, path, v, false); err != nil {
+					return err
+				}
+			} else {
+				b.WriteByte('[')
+				writeDottedKey(b, path)
+				b.WriteString("]\n")
+				if err := writeDocumentTable(b, path, v, false); err != nil {
+					return err
+				}
+			}
+		case *ArrayValue:
+			for i, it := range v.Items {
+				if i > 0 {
+					b.WriteByte('\n')
+				}
+				b.WriteString("[[")
+				writeDottedKey(b, path)
+				b.WriteString("]]\n")
+				if err := writeDocumentTable(b, path, it.(*Table), true); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func tableOnlyHasTables(t *Table) bool {
+	if len(t.entries) == 0 {
+		return false
+	}
+	for _, e := range t.entries {
+		switch v := e.Value.(type) {
+		case *Table:
+		case *ArrayValue:
+			if !isArrayOfTables(v) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func writeDottedKey(b *strings.Builder, path []string) {
+	for i, k := range path {
+		if i > 0 {
+			b.WriteByte('.')
+		}
+		writeKey(b, k)
+	}
+}
+
+func writeKey(b *strings.Builder, key string) {
+	if key != "" {
+		bare := true
+		for i := 0; i < len(key); i++ {
+			if !isUnquotedKeyByte(key[i]) {
+				bare = false
+				break
+			}
+		}
+		if bare {
+			b.WriteString(key)
+			return
+		}
+	}
+	// TomlKeyBuilder::as_default: basic_pretty -> literal -> basic
+	hasEscape := false
+	hasEscapeCodes := false
+	hasDQ := false
+	hasSQ := false
+	for _, r := range key {
+		switch r {
+		case '"':
+			hasDQ = true
+		case '\'':
+			hasSQ = true
+		case '\\':
+			hasEscape = true
+		default:
+			if r < 0x20 || r == 0x7f {
+				hasEscapeCodes = true
+			}
+		}
+	}
+	if !hasEscapeCodes && !hasSQ && (hasDQ || hasEscape) {
+		b.WriteByte('\'')
+		b.WriteString(key)
+		b.WriteByte('\'')
+		return
+	}
+	writeBasicString(b, key)
+}
+
+// writeTomlString matches toml_writer::TomlStringBuilder::as_default:
+// as_basic_pretty -> as_literal -> as_ml_basic_pretty -> as_ml_literal ->
+// (ml_basic if newline else basic).
+func writeTomlString(b *strings.Builder, s string) {
+	hasEscapeCodes := false
+	hasEscape := false
+	hasNewline := false
+	seqDQ, maxSeqDQ := 0, 0
+	seqSQ, maxSeqSQ := 0, 0
+	for _, r := range s {
+		switch r {
+		case '"':
+			seqDQ++
+			if seqDQ > maxSeqDQ {
+				maxSeqDQ = seqDQ
+			}
+			seqSQ = 0
+		case '\'':
+			seqSQ++
+			if seqSQ > maxSeqSQ {
+				maxSeqSQ = seqSQ
+			}
+			seqDQ = 0
+		case '\\':
+			hasEscape = true
+			seqDQ, seqSQ = 0, 0
+		case '\n':
+			hasNewline = true
+			seqDQ, seqSQ = 0, 0
+		case '\r':
+			// toml_writer emits ml_basic for bare CR without a leading newline.
+			seqDQ, seqSQ = 0, 0
+			hasEscapeCodes = true
+			continue
+		default:
+			seqDQ, seqSQ = 0, 0
+			if r == '\t' {
+				continue
+			}
+			if r < 0x20 || r == 0x7f {
+				hasEscapeCodes = true
+			}
+		}
+	}
+	// Bare CR check (not followed by LF)
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\r' && (i+1 >= len(s) || s[i+1] != '\n') {
+			hasEscapeCodes = true
+			break
+		}
+	}
+
+	switch {
+	case !hasEscapeCodes && !hasEscape && maxSeqDQ == 0 && !hasNewline:
+		writeBasicString(b, s)
+	case !hasEscapeCodes && maxSeqSQ == 0 && !hasNewline:
+		b.WriteByte('\'')
+		b.WriteString(s)
+		b.WriteByte('\'')
+	case !hasEscapeCodes && !hasEscape && maxSeqDQ <= 2:
+		writeMLBasicString(b, s, hasNewline)
+	case !hasEscapeCodes && maxSeqSQ <= 2:
+		b.WriteString("'''")
+		if hasNewline {
+			b.WriteByte('\n')
+		}
+		b.WriteString(s)
+		b.WriteString("'''")
+	default:
+		if hasNewline {
+			writeMLBasicString(b, s, true)
+		} else {
+			writeBasicString(b, s)
+		}
+	}
+}
+
+func writeMLBasicString(b *strings.Builder, s string, hasNewline bool) {
+	b.WriteString(`"""`)
+	if hasNewline {
+		b.WriteByte('\n')
+	}
+	for _, r := range s {
+		switch r {
+		case '\b':
+			b.WriteString(`\b`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '\n':
+			b.WriteByte('\n')
+		case '\f':
+			b.WriteString(`\f`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\\':
+			b.WriteString(`\\`)
+		default:
+			if r < 0x20 || r == 0x7f {
+				fmt.Fprintf(b, `\u%04X`, r)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	b.WriteString(`"""`)
+}
+
+func writeValue(b *strings.Builder, v Value) error {
+	switch x := v.(type) {
+	case StringValue:
+		writeTomlString(b, string(x))
+	case IntegerValue:
+		b.WriteString(strconv.FormatInt(int64(x), 10))
+	case FloatValue:
+		writeFloat(b, float64(x))
+	case BooleanValue:
+		if x {
+			b.WriteString("true")
+		} else {
+			b.WriteString("false")
+		}
+	case DatetimeValue:
+		b.WriteString(Datetime(x).String())
+	case *ArrayValue:
+		b.WriteByte('[')
+		for i, it := range x.Items {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			if err := writeValue(b, it); err != nil {
+				return err
+			}
+		}
+		b.WriteByte(']')
+	case *Table:
+		if len(x.entries) == 0 {
+			b.WriteString("{}")
+			return nil
+		}
+		b.WriteString("{ ")
+		for i, e := range x.entries {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			writeKey(b, e.Key)
+			b.WriteString(" = ")
+			if err := writeValue(b, e.Value); err != nil {
+				return err
+			}
+		}
+		b.WriteString(" }")
+	default:
+		return newCustomError(fmt.Sprintf("unsupported value type %T", v))
+	}
+	return nil
+}
+
+func writeFloat(b *strings.Builder, f float64) {
+	switch {
+	case math.IsNaN(f):
+		if math.Signbit(f) {
+			b.WriteString("-nan")
+		} else {
+			b.WriteString("nan")
+		}
+	case math.IsInf(f, 1):
+		b.WriteString("inf")
+	case math.IsInf(f, -1):
+		b.WriteString("-inf")
+	case f == 0:
+		if math.Signbit(f) {
+			b.WriteString("-0.0")
+		} else {
+			b.WriteString("0.0")
+		}
+	default:
+		s := strconv.FormatFloat(f, 'f', -1, 64)
+		// Match toml_writer (Display for f64): ensure decimal point is present.
+		if !strings.ContainsAny(s, ".eE") {
+			s += ".0"
+		}
+		b.WriteString(s)
+	}
+}
+
+func writeBasicString(b *strings.Builder, s string) {
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '\b':
+			b.WriteString(`\b`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\f':
+			b.WriteString(`\f`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		default:
+			if r < 0x20 || r == 0x7f {
+				fmt.Fprintf(b, `\u%04X`, r)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	b.WriteByte('"')
+}

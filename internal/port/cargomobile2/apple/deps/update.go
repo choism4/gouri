@@ -7,11 +7,13 @@
 package deps
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
@@ -143,20 +145,23 @@ func outdatedGemDeps(outdatedStrings string, gemCache *GemCache) ([]Formula, err
 }
 
 func outdatedBrewDeps(runner util.Runner) ([]Formula, error) {
-	cmd := util.Command{Program: "brew", Args: []string{"outdated", "--json=v2"}}
+	cmd := util.Cmd(util.AddEnv(nil), "brew", "outdated", "--json=v2")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return nil, &OutdatedError{Kind: OutdatedErrCommandFailed, Command: cmdStr, Cause: err}
 	}
-	var raw struct {
-		Formulae []Formula `json:"formulae"`
+	if !utf8.Valid(out.Stdout) {
+		return nil, &OutdatedError{Kind: OutdatedErrCommandFailed, Command: cmdStr, Cause: fmt.Errorf("stream did not contain valid UTF-8")}
 	}
-	if err := json.Unmarshal(out.Stdout, &raw); err != nil {
+	formulae, err := parseBrewOutdatedJSON(out.Stdout)
+	if err != nil {
 		return nil, &OutdatedError{Kind: OutdatedErrParseFailed, Cause: err}
 	}
 	var filtered []Formula
-	for _, f := range raw.Formulae {
+	for _, f := range formulae {
 		for _, spec := range Packages {
 			if f.Name == spec.PkgName {
 				filtered = append(filtered, f)
@@ -167,19 +172,200 @@ func outdatedBrewDeps(runner util.Runner) ([]Formula, error) {
 	return filtered, nil
 }
 
+// parseBrewOutdatedJSON mirrors serde_json::from_str::<BrewOutdated> strictness:
+// requires non-null formulae, name, installed_versions (array of non-null strings),
+// and current_version, and rejects duplicate keys.
+func parseBrewOutdatedJSON(data []byte) ([]Formula, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return nil, fmt.Errorf("expected object for brew outdated output")
+	}
+	seenRoot := make(map[string]bool)
+	var formulae []Formula
+	hasFormulae := false
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		key, ok := kTok.(string)
+		if !ok {
+			return nil, fmt.Errorf("expected string key")
+		}
+		if seenRoot[key] {
+			return nil, fmt.Errorf("duplicate field `%s`", key)
+		}
+		seenRoot[key] = true
+		if key != "formulae" {
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		hasFormulae = true
+		arrTok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		if d, ok := arrTok.(json.Delim); !ok || d != '[' {
+			return nil, fmt.Errorf("expected array for `formulae`")
+		}
+		for dec.More() {
+			f, err := decodeStrictFormula(dec)
+			if err != nil {
+				return nil, err
+			}
+			formulae = append(formulae, f)
+		}
+		endArr, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		if d, ok := endArr.(json.Delim); !ok || d != ']' {
+			return nil, fmt.Errorf("expected end of `formulae` array")
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := endObj.(json.Delim); !ok || d != '}' {
+		return nil, fmt.Errorf("expected end of object")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, fmt.Errorf("trailing data after JSON object")
+	}
+	if !hasFormulae {
+		return nil, fmt.Errorf("missing field `formulae`")
+	}
+	return formulae, nil
+}
+
+func decodeStrictFormula(dec *json.Decoder) (Formula, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return Formula{}, err
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return Formula{}, fmt.Errorf("expected object for formula")
+	}
+	seen := make(map[string]bool)
+	var f Formula
+	var hasName, hasInstalled, hasCurrent bool
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return Formula{}, err
+		}
+		key, ok := kTok.(string)
+		if !ok {
+			return Formula{}, fmt.Errorf("expected string key")
+		}
+		if seen[key] {
+			return Formula{}, fmt.Errorf("duplicate field `%s`", key)
+		}
+		seen[key] = true
+		switch key {
+		case "name":
+			vTok, err := dec.Token()
+			if err != nil {
+				return Formula{}, err
+			}
+			s, ok := vTok.(string)
+			if !ok {
+				return Formula{}, fmt.Errorf("expected string for `name`")
+			}
+			f.Name = s
+			hasName = true
+		case "current_version":
+			vTok, err := dec.Token()
+			if err != nil {
+				return Formula{}, err
+			}
+			s, ok := vTok.(string)
+			if !ok {
+				return Formula{}, fmt.Errorf("expected string for `current_version`")
+			}
+			f.CurrentVersion = s
+			hasCurrent = true
+		case "installed_versions":
+			arrTok, err := dec.Token()
+			if err != nil {
+				return Formula{}, err
+			}
+			if d, ok := arrTok.(json.Delim); !ok || d != '[' {
+				return Formula{}, fmt.Errorf("expected array for `installed_versions`")
+			}
+			versions := []string{}
+			for dec.More() {
+				sTok, err := dec.Token()
+				if err != nil {
+					return Formula{}, err
+				}
+				s, ok := sTok.(string)
+				if !ok {
+					return Formula{}, fmt.Errorf("expected string in `installed_versions`")
+				}
+				versions = append(versions, s)
+			}
+			endArr, err := dec.Token()
+			if err != nil {
+				return Formula{}, err
+			}
+			if d, ok := endArr.(json.Delim); !ok || d != ']' {
+				return Formula{}, fmt.Errorf("expected end of `installed_versions` array")
+			}
+			f.InstalledVersions = versions
+			hasInstalled = true
+		default:
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return Formula{}, err
+			}
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
+		return Formula{}, err
+	}
+	if d, ok := endObj.(json.Delim); !ok || d != '}' {
+		return Formula{}, fmt.Errorf("expected end of formula object")
+	}
+	if !hasName {
+		return Formula{}, fmt.Errorf("missing field `name`")
+	}
+	if !hasInstalled {
+		return Formula{}, fmt.Errorf("missing field `installed_versions`")
+	}
+	if !hasCurrent {
+		return Formula{}, fmt.Errorf("missing field `current_version`")
+	}
+	return f, nil
+}
+
 // LoadOutdated mirrors Outdated::load using runner.
 func LoadOutdated(runner util.Runner, gemCache *GemCache) (*Outdated, error) {
-	cmd := util.Command{Program: "gem", Args: []string{"outdated"}}
+	cmd := util.Cmd(util.AddEnv(nil), "gem", "outdated")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	gemOut, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return nil, &OutdatedError{Kind: OutdatedErrCommandFailed, Command: cmdStr, Cause: err}
 	}
+	if !utf8.Valid(gemOut.Stdout) {
+		return nil, &OutdatedError{Kind: OutdatedErrCommandFailed, Command: cmdStr, Cause: fmt.Errorf("stream did not contain valid UTF-8")}
+	}
 	brewPkgs, err := outdatedBrewDeps(runner)
 	if err != nil {
 		return nil, err
 	}
-	gemPkgs, err := outdatedGemDeps(string(gemOut.Stdout), gemCache)
+	gemPkgs, err := outdatedGemDeps(trimTrailingCRLF(string(gemOut.Stdout)), gemCache)
 	if err != nil {
 		return nil, err
 	}

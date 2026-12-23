@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
 // Translated from cargo-mobile2 0.22.5, src/templating/filter.rs.
-// Implements .gitignore matching for the Protected strategy without adding an
-// external gitignore dependency.
+// Delegates .gitignore matching to internal/port/gitignore (ignore 0.4.33 /
+// globset 0.4.20).
 
 package templating
 
 import (
 	"fmt"
-	"os"
-	"path"
+	"log/slog"
 	"path/filepath"
-	"strings"
+	"runtime"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/bicycle"
+	"github.com/choism4/gouri/internal/port/gitignore"
 )
 
 // FilterError mirrors cargo_mobile2::templating::FilterError.
@@ -37,139 +37,77 @@ const (
 	FilterProtected
 )
 
-type gitignoreRule struct {
-	pattern  string
-	negated  bool
-	dirOnly  bool
-	anchored bool
+// pathMatcher abstracts *gitignore.Gitignore so unit tests can inject load or
+// match errors without relying on invalid host filesystem state.
+type pathMatcher interface {
+	IsEmpty() bool
+	NumIgnores() uint64
+	MatchedPathOrAnyParentsChecked(path string, isDir bool) (gitignore.Match, error)
+}
+
+type gitignoreLoader func(gitignorePath string, windowsSeparators bool) (pathMatcher, []error)
+
+func defaultGitignoreLoader(gitignorePath string, windowsSeparators bool) (pathMatcher, []error) {
+	return gitignore.New(gitignorePath, windowsSeparators)
 }
 
 // Filter mirrors cargo_mobile2::templating::Filter.
 type Filter struct {
-	Kind    FilterKind
-	RootDir string
-	rules   []gitignoreRule
+	Kind        FilterKind
+	RootDir     string
+	unprotected pathMatcher
 }
 
 // NewFilter mirrors Filter::new.
 func NewFilter(rootDir string, freshlyMinted, dotFirstInitExists bool) (*Filter, error) {
-	if freshlyMinted || dotFirstInitExists {
+	return NewFilterForOS(rootDir, freshlyMinted, dotFirstInitExists, runtime.GOOS)
+}
+
+// NewFilterForOS mirrors Filter::new for an explicit GOOS, passing the host
+// separator flag (`goos == "windows"`) to internal/port/gitignore.
+func NewFilterForOS(rootDir string, freshlyMinted, dotFirstInitExists bool, goos string) (*Filter, error) {
+	return newFilterWithLoader(rootDir, freshlyMinted, dotFirstInitExists, goos, defaultGitignoreLoader)
+}
+
+func newFilterWithLoader(rootDir string, freshlyMinted, dotFirstInitExists bool, goos string, load gitignoreLoader) (*Filter, error) {
+	if freshlyMinted {
+		slog.Info("config freshly minted, so we're assuming a brand new project; using `WildWest` filtering strategy")
 		return &Filter{Kind: FilterWildWest, RootDir: rootDir}, nil
 	}
-	giPath := filepath.Join(rootDir, ".gitignore")
-	var rules []gitignoreRule
-	if data, err := os.ReadFile(giPath); err == nil {
-		rules = parseGitignore(string(data))
+	if dotFirstInitExists {
+		slog.Info("`.first-init` exists, so we're assuming a brand new project; using `WildWest` filtering strategy")
+		return &Filter{Kind: FilterWildWest, RootDir: rootDir}, nil
 	}
+	slog.Info("existing config loaded, so we're assuming an existing project; using `Protected` filtering strategy")
+	giPath := filepath.Join(rootDir, ".gitignore")
+	unprotected, errs := load(giPath, goos == "windows")
+	for _, err := range errs {
+		slog.Error("non-fatal error loading .gitignore", "path", giPath, "err", err)
+	}
+	if unprotected == nil || unprotected.IsEmpty() {
+		slog.Warn("no ignore entries were parsed; project generation will more or less be a no-op", "path", giPath)
+		return &Filter{Kind: FilterProtected, RootDir: rootDir, unprotected: nil}, nil
+	}
+	slog.Info("ignore entries parsed from .gitignore", "count", unprotected.NumIgnores(), "path", giPath)
 	return &Filter{
-		Kind:    FilterProtected,
-		RootDir: rootDir,
-		rules:   rules,
+		Kind:        FilterProtected,
+		RootDir:     rootDir,
+		unprotected: unprotected,
 	}, nil
 }
 
 // Allow mirrors Filter::fun: WildWest allows every action; Protected allows
-// only actions whose destination (or any parent directory) matches a .gitignore
-// ignore rule.
+// only actions excluded from version control per ignore::Gitignore::matched_path_or_any_parents.
 func (f *Filter) Allow(action bicycle.Action) bool {
 	if f.Kind == FilterWildWest {
 		return true
 	}
-	rel, err := filepath.Rel(f.RootDir, action.Dest)
+	if f.unprotected == nil {
+		return false
+	}
+	m, err := f.unprotected.MatchedPathOrAnyParentsChecked(action.Dest, action.IsCreateDirectory())
 	if err != nil {
 		return false
 	}
-	relSlash := filepath.ToSlash(rel)
-	if relSlash == "." || strings.HasPrefix(relSlash, "../") {
-		return false
-	}
-	return f.matchPathOrParents(relSlash, action.IsCreateDirectory())
-}
-
-func (f *Filter) matchPathOrParents(relSlash string, isDir bool) bool {
-	parts := strings.Split(relSlash, "/")
-	for i := 1; i <= len(parts); i++ {
-		prefix := strings.Join(parts[:i], "/")
-		dir := isDir || i < len(parts)
-		if matched, ignored := f.matchSingle(prefix, dir); matched {
-			if ignored {
-				return true
-			}
-			// Negated match on this path only overrides rules for this path.
-			if i == len(parts) {
-				return false
-			}
-		}
-	}
-	return false
-}
-
-func (f *Filter) matchSingle(relSlash string, isDir bool) (matched bool, ignored bool) {
-	base := path.Base(relSlash)
-	for _, r := range f.rules {
-		if r.dirOnly && !isDir {
-			continue
-		}
-		var ok bool
-		if r.anchored {
-			ok = matchGlob(r.pattern, relSlash)
-		} else {
-			ok = matchGlob(r.pattern, base)
-		}
-		if ok {
-			matched = true
-			ignored = !r.negated
-		}
-	}
-	return matched, ignored
-}
-
-func parseGitignore(content string) []gitignoreRule {
-	var rules []gitignoreRule
-	for _, raw := range strings.Split(content, "\n") {
-		line := strings.TrimSuffix(raw, "\r")
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		r := gitignoreRule{}
-		if strings.HasPrefix(line, "!") {
-			r.negated = true
-			line = line[1:]
-		}
-		if strings.HasSuffix(line, "/") {
-			r.dirOnly = true
-			line = strings.TrimSuffix(line, "/")
-		}
-		if strings.HasPrefix(line, "/") {
-			r.anchored = true
-			line = strings.TrimPrefix(line, "/")
-		} else if strings.Contains(line, "/") {
-			r.anchored = true
-		}
-		if line == "" {
-			continue
-		}
-		r.pattern = line
-		rules = append(rules, r)
-	}
-	return rules
-}
-
-func matchGlob(pattern, name string) bool {
-	if strings.Contains(pattern, "**") {
-		parts := strings.Split(pattern, "**")
-		if len(parts) == 2 {
-			pre := strings.TrimSuffix(parts[0], "/")
-			suf := strings.TrimPrefix(parts[1], "/")
-			if pre != "" && !strings.HasPrefix(name, pre) {
-				return false
-			}
-			if suf == "" {
-				return true
-			}
-			return strings.HasSuffix(name, suf) || matchGlob(suf, path.Base(name))
-		}
-	}
-	ok, err := path.Match(pattern, name)
-	return err == nil && ok
+	return m.IsIgnore()
 }

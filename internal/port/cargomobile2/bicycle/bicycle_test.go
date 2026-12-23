@@ -6,6 +6,7 @@ package bicycle
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -50,8 +51,10 @@ func TestBicycleTraverseAndProcess(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil {
 		t.Fatalf("copied file missing: %v", err)
 	}
-	if info, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil || info.Mode().Perm()&0o111 == 0 {
-		t.Fatalf("run.sh must preserve executable mode, err=%v mode=%v", err, info.Mode())
+	if runtime.GOOS != "windows" {
+		if info, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil || info.Mode().Perm()&0o111 == 0 {
+			t.Fatalf("run.sh must preserve executable mode, err=%v mode=%v", err, info.Mode())
+		}
 	}
 	// Parent directory CreateDirectory action must precede child directory.
 	acts, err := Traverse(src, dst, nil, DefaultTemplateExt)
@@ -97,6 +100,12 @@ func TestTransformPathNormalizesBackslashes(t *testing.T) {
 	}, "linux")
 	if err != nil || gotEmpty != "" {
 		t.Fatalf("TransformPath empty = %q err %v", gotEmpty, err)
+	}
+	gotDot, err := bike.TransformPathForOS(`/a/./{{name}}//`, func(m *JsonMap) {
+		m.Insert("name", "N")
+	}, "linux")
+	if err != nil || gotDot != "/a/N" {
+		t.Fatalf("TransformPath dot/slashes = %q err %v, want /a/N", gotDot, err)
 	}
 }
 

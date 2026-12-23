@@ -71,7 +71,7 @@ func TestEnsureLFSPresent(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []util.Command{
-		{Program: "which", Args: []string{"git-lfs"}},
+		{Program: "sh", Args: []string{"-c", `command -v "$1"`, "sh", "git-lfs"}},
 		{Program: "git", Args: []string{"lfs", "install"}, InheritStdio: true},
 	}
 	if !reflect.DeepEqual(rOK.calls, want) {
@@ -185,7 +185,7 @@ func TestGitTrimUnicodeSubmoduleAndAbsPath(t *testing.T) {
 	if err := sLFS.Init(New(subRoot, rInit), nil, "linux"); err != nil {
 		t.Fatal(err)
 	}
-	if len(rInit.calls) != 2 || rInit.calls[0].Program != "which" || rInit.calls[1].Program != "git" {
+	if len(rInit.calls) != 2 || rInit.calls[0].Program != "sh" || rInit.calls[1].Program != "git" {
 		t.Fatalf("initialized LFS submodule calls = %+v", rInit.calls)
 	}
 	// In index but not initialized runs submodule update --init --recursive.
@@ -266,9 +266,25 @@ func TestSubmoduleInit(t *testing.T) {
 	want := []util.Command{
 		{Program: "git", Args: []string{"-C", root, "submodule", "add", "--name", "my_pack", "https://example.com/my_pack.git", "packs/my_pack"}},
 		{Program: "git", Args: []string{"-C", root, "submodule", "update", "--init", "--recursive"}},
-		{Program: "git", Args: []string{"-C", filepath.Join(root, "packs/my_pack"), "checkout", "deadbeef"}},
+		{Program: "git", Args: []string{"-C", util.PrefixPathForOS(root, "packs/my_pack", "linux"), "checkout", "deadbeef"}},
 	}
 	if !reflect.DeepEqual(r.calls, want) {
 		t.Fatalf("submodule calls = %+v, want %+v", r.calls, want)
+	}
+	// Windows path joining uses backslash separator matching goos="windows".
+	rWin := &fakeRunner{}
+	if err := sub.Init(New(`C:\repo`, rWin), &commit, "windows"); err != nil {
+		t.Fatal(err)
+	}
+	if got := rWin.calls[2].Args[1]; got != `C:\repo\packs/my_pack` && got != `C:\repo\packs\my_pack` {
+		t.Fatalf("windows submodule checkout dir = %q", got)
+	}
+	// LatestSubject trims trailing newline/whitespace.
+	rSubj := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{Stdout: []byte("  fix: hello  \n")}, nil
+	}}
+	subj, err := RepoFromPath(root, rSubj).LatestSubject()
+	if err != nil || subj != "fix: hello" {
+		t.Fatalf("LatestSubject = %q err %v", subj, err)
 	}
 }

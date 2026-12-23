@@ -7,11 +7,14 @@
 package devicectl
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
@@ -143,42 +146,140 @@ func (d *maybeDeviceListDevice) connection() *propertiesConnection {
 }
 
 func (d *maybeDeviceListDevice) legacyHardware() *hardwareProperties {
-	if len(d.HardwareProperties) == 0 || string(d.HardwareProperties) == "null" {
+	trimmed := bytes.TrimSpace(d.HardwareProperties)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
 		return nil
 	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	tok, err := dec.Token()
+	if err != nil {
+		return nil
+	}
+	if dl, ok := tok.(json.Delim); !ok || dl != '{' {
+		return nil
+	}
+	seen := make(map[string]bool)
 	var hw hardwareProperties
-	if err := json.Unmarshal(d.HardwareProperties, &hw); err != nil {
+	var hasUDID, hasPlatform, hasProductType, hasCPUType bool
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return nil
+		}
+		key, ok := kTok.(string)
+		if !ok || seen[key] {
+			return nil
+		}
+		seen[key] = true
+		switch key {
+		case "udid", "platform", "productType":
+			vTok, err := dec.Token()
+			if err != nil {
+				return nil
+			}
+			s, ok := vTok.(string)
+			if !ok {
+				return nil
+			}
+			switch key {
+			case "udid":
+				hw.UDID = s
+				hasUDID = true
+			case "platform":
+				hw.Platform = s
+				hasPlatform = true
+			case "productType":
+				hw.ProductType = s
+				hasProductType = true
+			}
+		case "cpuType":
+			var rawCPU json.RawMessage
+			if err := dec.Decode(&rawCPU); err != nil {
+				return nil
+			}
+			name, ok := decodeStrictLegacyCPUType(rawCPU)
+			if !ok {
+				return nil
+			}
+			hw.CPUType.Name = name
+			hasCPUType = true
+		default:
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return nil
+			}
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
 		return nil
 	}
-	// Mirror serde strictness: all 4 fields are required in Rust HardwareProperties.
-	if hw.UDID == "" && hw.Platform == "" && hw.ProductType == "" && hw.CPUType.Name == "" {
+	if dl, ok := endObj.(json.Delim); !ok || dl != '}' {
 		return nil
 	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(d.HardwareProperties, &raw); err != nil {
+	if _, err := dec.Token(); err != io.EOF {
 		return nil
 	}
-	if _, ok := raw["udid"]; !ok {
-		return nil
-	}
-	if _, ok := raw["platform"]; !ok {
-		return nil
-	}
-	if _, ok := raw["productType"]; !ok {
-		return nil
-	}
-	cpuRaw, ok := raw["cpuType"]
-	if !ok {
-		return nil
-	}
-	var cpuMap map[string]json.RawMessage
-	if err := json.Unmarshal(cpuRaw, &cpuMap); err != nil {
-		return nil
-	}
-	if _, ok := cpuMap["name"]; !ok {
+	if !hasUDID || !hasPlatform || !hasProductType || !hasCPUType {
 		return nil
 	}
 	return &hw
+}
+
+func decodeStrictLegacyCPUType(raw []byte) (string, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	tok, err := dec.Token()
+	if err != nil {
+		return "", false
+	}
+	if dl, ok := tok.(json.Delim); !ok || dl != '{' {
+		return "", false
+	}
+	seen := make(map[string]bool)
+	var name string
+	hasName := false
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return "", false
+		}
+		key, ok := kTok.(string)
+		if !ok || seen[key] {
+			return "", false
+		}
+		seen[key] = true
+		if key == "name" {
+			vTok, err := dec.Token()
+			if err != nil {
+				return "", false
+			}
+			s, ok := vTok.(string)
+			if !ok {
+				return "", false
+			}
+			name = s
+			hasName = true
+		} else {
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return "", false
+			}
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
+		return "", false
+	}
+	if dl, ok := endObj.(json.Delim); !ok || dl != '}' {
+		return "", false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return "", false
+	}
+	if !hasName {
+		return "", false
+	}
+	return name, true
 }
 
 func (d *maybeDeviceListDevice) hardware() *propertiesHardware {
@@ -275,21 +376,136 @@ type deviceListOutput struct {
 	Result *deviceListResult `json:"result"`
 }
 
+func decodeStrictDeviceListOutput(data []byte) ([]maybeDeviceListDevice, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	if dl, ok := tok.(json.Delim); !ok || dl != '{' {
+		return nil, fmt.Errorf("expected object for devicectl device list")
+	}
+	seenRoot := make(map[string]bool)
+	hasResult := false
+	var devices []maybeDeviceListDevice
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		key, ok := kTok.(string)
+		if !ok {
+			return nil, fmt.Errorf("expected string key")
+		}
+		if seenRoot[key] {
+			return nil, fmt.Errorf("duplicate field `%s`", key)
+		}
+		seenRoot[key] = true
+		if key != "result" {
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		hasResult = true
+		rTok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		if dl, ok := rTok.(json.Delim); !ok || dl != '{' {
+			return nil, fmt.Errorf("expected object for `result`")
+		}
+		seenRes := make(map[string]bool)
+		hasDevices := false
+		for dec.More() {
+			rkTok, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			rKey, ok := rkTok.(string)
+			if !ok {
+				return nil, fmt.Errorf("expected string key in `result`")
+			}
+			if seenRes[rKey] {
+				return nil, fmt.Errorf("duplicate field `%s`", rKey)
+			}
+			seenRes[rKey] = true
+			if rKey != "devices" {
+				var skip json.RawMessage
+				if err := dec.Decode(&skip); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			hasDevices = true
+			aTok, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			if dl, ok := aTok.(json.Delim); !ok || dl != '[' {
+				return nil, fmt.Errorf("expected array for `devices`")
+			}
+			for dec.More() {
+				var rawDev json.RawMessage
+				if err := dec.Decode(&rawDev); err != nil {
+					return nil, err
+				}
+				trimmed := bytes.TrimSpace(rawDev)
+				if len(trimmed) == 0 || trimmed[0] != '{' {
+					return nil, fmt.Errorf("expected object for device entry")
+				}
+				var dev maybeDeviceListDevice
+				if err := json.Unmarshal(trimmed, &dev); err != nil {
+					return nil, err
+				}
+				devices = append(devices, dev)
+			}
+			endArr, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			if dl, ok := endArr.(json.Delim); !ok || dl != ']' {
+				return nil, fmt.Errorf("expected end of `devices` array")
+			}
+		}
+		endRes, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		if dl, ok := endRes.(json.Delim); !ok || dl != '}' {
+			return nil, fmt.Errorf("expected end of `result` object")
+		}
+		if !hasDevices {
+			return nil, fmt.Errorf("missing field `devices`")
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	if dl, ok := endObj.(json.Delim); !ok || dl != '}' {
+		return nil, fmt.Errorf("expected end of object")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, fmt.Errorf("trailing data after JSON object")
+	}
+	if !hasResult {
+		return nil, fmt.Errorf("missing field `result`")
+	}
+	return devices, nil
+}
+
 // ParseDeviceList parses the JSON file written by `xcrun devicectl list devices --json-output`.
 func ParseDeviceList(data []byte) ([]FoundDevice, error) {
-	var parsed deviceListOutput
-	if err := json.Unmarshal(data, &parsed); err != nil {
+	rawDevices, err := decodeStrictDeviceListOutput(data)
+	if err != nil {
 		return nil, &DeviceListError{Kind: ErrInvalidDeviceList, Cause: err}
 	}
-	if parsed.Result == nil {
-		return nil, &DeviceListError{Kind: ErrInvalidDeviceList, Cause: fmt.Errorf("missing field `result`")}
-	}
-	if parsed.Result.Devices == nil {
-		return nil, &DeviceListError{Kind: ErrInvalidDeviceList, Cause: fmt.Errorf("missing or null field `devices`")}
-	}
+	seen := make(map[FoundDevice]struct{})
 	var out []FoundDevice
-	for i := range parsed.Result.Devices {
-		dev := &parsed.Result.Devices[i]
+	for i := range rawDevices {
+		dev := &rawDevices[i]
 		if ts := dev.tunnelState(); ts != nil && *ts == "unavailable" {
 			continue
 		}
@@ -309,14 +525,36 @@ func ParseDeviceList(data []byte) ([]FoundDevice, error) {
 		if resolved.arm64 {
 			arch = "arm64"
 		}
-		out = append(out, FoundDevice{
+		fd := FoundDevice{
 			ID:     resolved.udid,
 			Name:   resolved.name,
 			Model:  resolved.productType,
 			Arch:   arch,
 			Paired: resolved.paired,
-		})
+		}
+		if _, dup := seen[fd]; dup {
+			continue
+		}
+		seen[fd] = struct{}{}
+		out = append(out, fd)
 	}
+	// Match Rust BTreeSet ordering (ID, Name, Model, Arch, Paired).
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.ID != b.ID {
+			return a.ID < b.ID
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		if a.Model != b.Model {
+			return a.Model < b.Model
+		}
+		if a.Arch != b.Arch {
+			return a.Arch < b.Arch
+		}
+		return !a.Paired && b.Paired
+	})
 	return out, nil
 }
 
@@ -326,16 +564,21 @@ func DeviceList(runner util.Runner, env *cm.Env) ([]FoundDevice, error) {
 }
 
 // DeviceListWithTempDir mirrors devicectl::device_list using an explicit temp directory.
+// Documented safety departure from upstream: creates a private subdirectory per invocation
+// and cleans it up on return instead of writing a shared fixed `devicelist.json` path.
 func DeviceListWithTempDir(runner util.Runner, env *cm.Env, tempDir string) ([]FoundDevice, error) {
-	jsonOutputPath := filepath.Join(tempDir, "devicelist.json")
-	if err := os.WriteFile(jsonOutputPath, nil, 0o644); err != nil {
+	subDir, err := os.MkdirTemp(tempDir, "gouri-devicectl-*")
+	if err != nil {
+		return nil, &DeviceListError{Kind: ErrWriteFile, Path: tempDir, Cause: err}
+	}
+	defer func() { _ = os.RemoveAll(subDir) }()
+	jsonOutputPath := filepath.Join(subDir, "devicelist.json")
+	if err := os.WriteFile(jsonOutputPath, nil, 0o600); err != nil {
 		return nil, &DeviceListError{Kind: ErrWriteFile, Path: jsonOutputPath, Cause: err}
 	}
-	cmd := util.Command{
-		Program: "xcrun",
-		Args:    []string{"devicectl", "list", "devices", "--json-output", jsonOutputPath},
-		Env:     env.ExplicitEnv(),
-	}
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), "xcrun", "devicectl", "list", "devices", "--json-output", jsonOutputPath)
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	if _, err := util.RunCommand(runner, cmd); err != nil {
 		return nil, &DeviceListError{
 			Kind:    ErrDetectionFailed,

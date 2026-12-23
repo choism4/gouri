@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util/git"
@@ -102,12 +103,18 @@ func XcodeUserDir() (string, error) {
 
 // XcodeDeveloperDir mirrors xcode_developer_dir using runner.
 func XcodeDeveloperDir(runner util.Runner) (string, error) {
-	out, err := util.RunCommand(runner, util.Command{Program: "xcode-select", Args: []string{"-p"}})
+	cmd := util.Cmd(util.AddEnv(nil), "xcode-select", "-p")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
+	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return "", &XcodePluginError{Kind: XcodePluginErrXcodeSelectFailed, Cause: err}
 	}
-	// Strip single trailing '\n' if present, matching upstream strip_suffix('\n').
-	s := strings.TrimSuffix(string(out.Stdout), "\n")
+	// Match duct::Expression::read: require valid UTF-8 and trim all trailing CR/LF.
+	if !utf8.Valid(out.Stdout) {
+		return "", &XcodePluginError{Kind: XcodePluginErrXcodeSelectFailed, Cause: fmt.Errorf("stream did not contain valid UTF-8")}
+	}
+	s := strings.TrimRight(string(out.Stdout), "\r\n")
 	return s, nil
 }
 
@@ -239,16 +246,19 @@ func (c *XcodePluginContext) CheckInstallation() (InstallationStatus, error) {
 // CheckUUID mirrors Context::check_uuid using runner.
 func (c *XcodePluginContext) CheckUUID() (UUIDStatus, error) {
 	infoPath := filepath.Join(c.XcodeAppDir, "Info")
-	cmd := util.Command{
-		Program: "defaults",
-		Args:    []string{"read", infoPath, "DVTPlugInCompatibilityUUID"},
-	}
+	cmd := util.Cmd(util.AddEnv(nil), "defaults", "read", infoPath, "DVTPlugInCompatibilityUUID")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	out, err := util.RunCommand(c.Runner, cmd)
 	if err != nil {
 		return UUIDStatus{}, &XcodePluginError{Kind: XcodePluginErrUUIDLookupFailed, Command: cmdStr, Cause: err}
 	}
-	uuid := strings.TrimSpace(string(out.Stdout))
+	// Match duct::Expression::read: require valid UTF-8 and trim all trailing CR/LF.
+	if !utf8.Valid(out.Stdout) {
+		return UUIDStatus{}, &XcodePluginError{Kind: XcodePluginErrUUIDLookupFailed, Command: cmdStr, Cause: fmt.Errorf("stream did not contain valid UTF-8")}
+	}
+	uuid := strings.TrimRight(string(out.Stdout), "\r\n")
 	plistPath := filepath.Join(c.Repo.Path, "Plug-ins", "Rust.ideplugin", "Contents", "Info.plist")
 	data, err := os.ReadFile(plistPath)
 	if err != nil {

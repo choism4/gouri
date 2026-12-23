@@ -117,15 +117,32 @@ func TestDeviceListAndRunWithTempDir(t *testing.T) {
 
 	rList := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
 		p := cmd.Args[len(cmd.Args)-1]
+		if cmd.Args[3] != "--json-output" {
+			return util.CommandOutput{}, errors.New("missing --json-output")
+		}
+		if filepath.Dir(p) == tmp {
+			return util.CommandOutput{}, errors.New("expected private subdir inside tempDir")
+		}
 		data := `{"result":{"devices":[{"connectionProperties":{"pairingState":"paired","tunnelState":"connected"},"deviceProperties":{"name":"Example Phone"},"hardwareProperties":{"udid":"00000000-0000-0000-0000-000000000009","platform":"iOS","productType":"iPhone","cpuType":{"name":"x86_64"}}}]}}`
-		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
 			return util.CommandOutput{}, err
 		}
 		return util.CommandOutput{}, nil
 	}}
+	// Pre-existing shared file at tmp/devicelist.json must not be truncated or overwritten.
+	sharedList := filepath.Join(tmp, "devicelist.json")
+	if err := os.WriteFile(sharedList, []byte("KEEP"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	devices, err := DeviceListWithTempDir(rList, env, tmp)
 	if err != nil || len(devices) != 1 || devices[0].Arch != "x86_64" {
 		t.Fatalf("DeviceListWithTempDir = (%+v, %v)", devices, err)
+	}
+	if got, err := os.ReadFile(sharedList); err != nil || string(got) != "KEEP" {
+		t.Fatalf("shared devicelist.json touched: (%q, %v)", string(got), err)
+	}
+	if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 1 {
+		t.Fatalf("expected private subdir to be cleaned up, entries=%+v err=%v", entries, err)
 	}
 
 	rRun := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
@@ -134,32 +151,52 @@ func TestDeviceListAndRunWithTempDir(t *testing.T) {
 		}
 		if cmd.Program == "xcrun" && len(cmd.Args) >= 3 && cmd.Args[1] == "device" && cmd.Args[2] == "install" {
 			p := cmd.Args[len(cmd.Args)-1]
-			if err := os.WriteFile(p, []byte(`{"result":{"installedApplications":[{"bundleID":"com.example.demo"}]}}`), 0o644); err != nil {
+			if filepath.Dir(p) == tmp {
+				return util.CommandOutput{}, errors.New("expected private subdir inside tempDir")
+			}
+			if err := os.WriteFile(p, []byte(`{"result":{"installedApplications":[{"bundleID":"com.example.demo"}]}}`), 0o600); err != nil {
 				return util.CommandOutput{}, err
 			}
 		}
 		return util.CommandOutput{}, nil
 	}}
+	sharedInstall := filepath.Join(tmp, "deviceinstall.json")
+	if err := os.WriteFile(sharedInstall, []byte("KEEP"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := RunWithTempDir(rRun, "darwin", cfg, env, false, "DEV-9", false, cm.NoiseLevelPolite, tmp, &out); err != nil {
 		t.Fatal(err)
 	}
-	if len(rRun.calls) < 5 || rRun.calls[0].Args[1] != "manage" || rRun.calls[0].Args[2] != "pair" {
-		t.Fatalf("expected pair+install+launch+which+syslog, got %+v", rRun.calls)
+	if got, err := os.ReadFile(sharedInstall); err != nil || string(got) != "KEEP" {
+		t.Fatalf("shared deviceinstall.json touched: (%q, %v)", string(got), err)
+	}
+	if len(rRun.calls) < 5 || rRun.calls[0].Args[1] != "manage" || rRun.calls[0].Args[2] != "pair" || rRun.calls[0].Stdout != util.Duplicate || rRun.calls[0].ReplaceEnv {
+		t.Fatalf("expected pair with AddEnv+DupStdio, got %+v", rRun.calls)
+	}
+	if rRun.calls[1].Stdout != util.Duplicate || rRun.calls[2].Stdout != util.Duplicate || rRun.calls[2].Args[3] != "launch" {
+		t.Fatalf("expected install/launch with DupStdio and launch arg, got %+v", rRun.calls)
 	}
 	last := rRun.calls[len(rRun.calls)-1]
 	if last.Program != "idevicesyslog" || strings.Join(last.Args, " ") != "--process Demo App --match Demo App[" {
 		t.Fatalf("unexpected syslog call: %+v", last)
 	}
 
-	// Empty installedApplications error
+	// Empty installedApplications, empty object, and duplicate bundleID errors.
 	if _, err := ParseInstallOutput([]byte(`{"result":{"installedApplications":[]}}`)); err == nil || !strings.Contains(err.Error(), "did not return the installed application metadata") {
 		t.Fatalf("missing app err = %v", err)
+	}
+	if _, err := ParseInstallOutput([]byte(`{"result":{"installedApplications":[{}]}}`)); err == nil || !strings.Contains(err.Error(), "missing field `bundleID`") {
+		t.Fatalf("empty app obj err = %v", err)
+	}
+	if _, err := ParseInstallOutput([]byte(`{"result":{"installedApplications":[{"bundleID":"A","bundleID":"B"}]}}`)); err == nil || !strings.Contains(err.Error(), "duplicate field `bundleID`") {
+		t.Fatalf("duplicate bundleID err = %v", err)
 	}
 
 	// Upstream quirk: launch error formats install command string.
 	rLaunchErr := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
 		if cmd.Program == "xcrun" && cmd.Args[2] == "install" {
-			_ = os.WriteFile(filepath.Join(tmp, "deviceinstall.json"), []byte(`{"result":{"installedApplications":[{"bundleID":"com.example.demo"}]}}`), 0o644)
+			p := cmd.Args[len(cmd.Args)-1]
+			_ = os.WriteFile(p, []byte(`{"result":{"installedApplications":[{"bundleID":"com.example.demo"}]}}`), 0o600)
 			return util.CommandOutput{}, nil
 		}
 		if cmd.Program == "xcrun" && cmd.Args[2] == "process" {
@@ -170,5 +207,18 @@ func TestDeviceListAndRunWithTempDir(t *testing.T) {
 	err = RunWithTempDir(rLaunchErr, "darwin", cfg, env, true, "DEV-9", true, cm.NoiseLevelPolite, tmp, &out)
 	if err == nil || !strings.Contains(err.Error(), "devicectl device install app") {
 		t.Fatalf("expected upstream launch error command quirk, got %v", err)
+	}
+
+	// Strict null legacy field triggers fallback (skipped) and BTreeSet sort/dedupe.
+	nullLegacy := `{"result":{"devices":[
+		{"deviceProperties":{"name":"NullUDID"},"hardwareProperties":{"udid":null,"productType":"iphone","cpuType":{"name":"arm64e"},"platform":"iOS"},"connectionProperties":{"tunnelState":"connected"}},
+		{"deviceProperties":{"name":"Z"},"hardwareProperties":{"udid":"Z","productType":"p","cpuType":{"name":"arm64"},"platform":"iOS"},"connectionProperties":{"tunnelState":"connected"}},
+		{"deviceProperties":{"name":"A"},"hardwareProperties":{"udid":"A","productType":"p","cpuType":{"name":"arm64"},"platform":"iOS"},"connectionProperties":{"tunnelState":"connected"}},
+		{"deviceProperties":{"name":"A"},"hardwareProperties":{"udid":"A","productType":"p","cpuType":{"name":"arm64"},"platform":"iOS"},"connectionProperties":{"tunnelState":"connected"}},
+		{"deviceProperties":{"name":"B"},"hardwareProperties":{"udid":"B","productType":"p","cpuType":{"name":"arm64"},"platform":"iOS"},"connectionProperties":{"tunnelState":"connected"}}
+	]}}`
+	sorted, err := ParseDeviceList([]byte(nullLegacy))
+	if err != nil || len(sorted) != 3 || sorted[0].ID != "A" || sorted[1].ID != "B" || sorted[2].ID != "Z" {
+		t.Fatalf("sorted/nullLegacy = (%+v, %v)", sorted, err)
 	}
 }

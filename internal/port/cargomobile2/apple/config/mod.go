@@ -370,12 +370,13 @@ func (e *IpaMissingError) Error() string {
 }
 
 // IpaPath mirrors Config::ipa_path.
+// Requires a regular file (following symlinks, matching Rust's Path::is_file()).
 func (c *Config) IpaPath() (string, error) {
 	oldPath := filepath.Join(c.ExportDir(), c.Scheme()+".ipa")
 	// Upstream comment: "It seems like the format changed recently?"
 	newPath := filepath.Join(c.ExportDir(), c.app.StylizedName()+".ipa")
 	for _, p := range []string{oldPath, newPath} {
-		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
 			return p, nil
 		}
 	}

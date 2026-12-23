@@ -74,13 +74,23 @@ func TestParseEventListAndDeviceList(t *testing.T) {
 		t.Fatalf("invalid arch err = %v", err)
 	}
 
-	// Empty stdout and stderr => empty list
+	// Empty stdout and stderr => empty list, verify --detect flag.
 	rEmpty := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
 		return util.CommandOutput{}, nil
 	}}
 	got, err := DeviceList(rEmpty, testEnv(t), func(string) bool { return true })
 	if err != nil || len(got) != 0 {
 		t.Fatalf("empty = (%+v, %v)", got, err)
+	}
+	if len(rEmpty.calls) != 1 || rEmpty.calls[0].Args[0] != "--detect" {
+		t.Fatalf("expected --detect arg, got %+v", rEmpty.calls)
+	}
+
+	// Incomplete DeviceDetected payloads are dropped (matching Rust), and results are sorted/deduped.
+	incomplete := `{"Event":"DeviceDetected","Device":{"DeviceName":"NoID","modelArch":"arm64","modelName":"M"}}{"Event":"DeviceDetected","Device":{"DeviceIdentifier":"Z","DeviceName":"Z","modelArch":"arm64","modelName":"M"}}{"Event":"DeviceDetected","Device":{"DeviceIdentifier":"A","DeviceName":"A","modelArch":"arm64","modelName":"M"}}{"Event":"DeviceDetected","Device":{"DeviceIdentifier":"A","DeviceName":"A","modelArch":"arm64","modelName":"M"}}{"Event":"DeviceDetected","Device":{"DeviceIdentifier":"B","DeviceName":"B","modelArch":"arm64","modelName":"M"}}{"Event":"DeviceDetected","Device":{"DeviceIdentifier":"X","DeviceName":"NoArch","modelName":"M"}}`
+	sorted, err := ParseDeviceList([]byte(incomplete), func(arch string) bool { return arch == "arm64" })
+	if err != nil || len(sorted) != 3 || sorted[0].ID != "A" || sorted[1].ID != "B" || sorted[2].ID != "Z" {
+		t.Fatalf("sorted/incomplete = (%+v, %v)", sorted, err)
 	}
 
 	// Detection failure
@@ -110,6 +120,15 @@ func TestRunAndDebug(t *testing.T) {
 	for _, c := range r.calls {
 		if c.Program == "ios-deploy" {
 			foundDeploy = true
+			hasBundle := false
+			for _, a := range c.Args {
+				if a == "--bundle" {
+					hasBundle = true
+				}
+			}
+			if !hasBundle {
+				t.Fatalf("expected --bundle arg, got %v", c.Args)
+			}
 			if c.Args[len(c.Args)-1] != "--noninteractive" {
 				t.Fatalf("expected --noninteractive, got %v", c.Args)
 			}

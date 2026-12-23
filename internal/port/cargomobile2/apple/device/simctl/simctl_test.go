@@ -102,6 +102,17 @@ func TestDeviceListParsingAndQuirks(t *testing.T) {
 	if _, err := ParseDeviceList([]byte("{bad")); err == nil || !strings.Contains(err.Error(), "`simctl list` returned an invalid JSON") {
 		t.Fatalf("bad json err = %v", err)
 	}
+	// Strict validation applies to ALL runtime keys (including watchOS).
+	for _, bad := range []string{
+		`{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-15-5":[{"Name":"P","Udid":"123"}]}}`,
+		`{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-15-5":[null]}}`,
+		`{"devices":{"com.apple.CoreSimulator.SimRuntime.watchOS-9":[{}]}}`,
+		`{"devices":{"com.apple.CoreSimulator.SimRuntime.watchOS-9":[{"name":null,"udid":"A"}]}}`,
+	} {
+		if _, err := ParseDeviceList([]byte(bad)); err == nil {
+			t.Fatalf("expected strict parse error for %s", bad)
+		}
+	}
 }
 
 func TestStartAndDeviceHubFallback(t *testing.T) {
@@ -115,22 +126,61 @@ func TestStartAndDeviceHubFallback(t *testing.T) {
 	if err := d.StartDetached(r1, env); err != nil {
 		t.Fatal(err)
 	}
-	if len(r1.calls) != 2 || !r1.calls[1].Detach || r1.calls[1].Args[1] != "Simulator" {
-		t.Fatalf("unexpected Simulator.app calls: %+v", r1.calls)
+	if len(r1.calls) != 2 || !r1.calls[1].Detach || r1.calls[1].Stdout != util.Duplicate || r1.calls[1].Args[1] != "Simulator" {
+		t.Fatalf("unexpected Simulator.app StartDetached calls: %+v", r1.calls)
+	}
+	if r1.calls[0].Stdout != util.Discard || r1.calls[0].Stderr != util.Discard || !r1.calls[0].Unchecked {
+		t.Fatalf("expected open -Ra to discard both streams and be unchecked, got %+v", r1.calls[0])
+	}
+	r1.calls = nil
+	if err := d.Start(r1, env); err != nil {
+		t.Fatal(err)
+	}
+	if len(r1.calls) != 2 || r1.calls[1].Detach || r1.calls[1].Stdout != util.Duplicate || r1.calls[1].Args[1] != "Simulator" {
+		t.Fatalf("unexpected Simulator.app Start calls: %+v", r1.calls)
 	}
 
 	// Simulator.app absent -> Device Hub fallback
 	r2 := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
 		if cmd.Program == "open" && len(cmd.Args) == 2 && cmd.Args[0] == "-Ra" {
-			return util.CommandOutput{ExitCode: 1}, errors.New("exit status 1")
+			return util.CommandOutput{ExitCode: 1}, nil
 		}
 		return util.CommandOutput{ExitCode: 0}, nil
 	}}
 	if err := d.Start(r2, env); err != nil {
 		t.Fatal(err)
 	}
-	if len(r2.calls) != 3 || r2.calls[1].Program != "xcrun" || r2.calls[1].Args[1] != "bootstatus" || r2.calls[2].Args[0] != "devices://device/open?id=00000000-0000-0000-0000-000000000001" {
+	if len(r2.calls) != 3 || r2.calls[1].Program != "xcrun" || r2.calls[1].Args[1] != "bootstatus" || r2.calls[2].Stdout != util.Duplicate || r2.calls[2].Args[0] != "devices://device/open?id=00000000-0000-0000-0000-000000000001" {
 		t.Fatalf("unexpected Device Hub calls: %+v", r2.calls)
+	}
+	r2.calls = nil
+	if err := d.StartDetached(r2, env); err != nil {
+		t.Fatal(err)
+	}
+	if len(r2.calls) != 3 || !r2.calls[2].Detach || r2.calls[2].Stdout != util.Duplicate {
+		t.Fatalf("expected StartDetached Device Hub Detach:true + DupStdio, got %+v", r2.calls)
+	}
+
+	// Live handle returned by StartHandle and RunHandle with Recorder.
+	until := make(chan struct{})
+	rec := &util.Recorder{Respond: func(inv util.Invocation) util.Response {
+		if inv.Operation == "start" {
+			return util.Response{Until: until}
+		}
+		return util.Response{}
+	}}
+	h, err := d.StartHandle(rec, env)
+	if err != nil || h == nil {
+		t.Fatalf("expected live Handle from StartHandle, got (%v, %v)", h, err)
+	}
+	select {
+	case <-h.Done():
+		t.Fatal("handle should still be live before Until is closed")
+	default:
+	}
+	close(until)
+	if _, err := h.Wait(); err != nil {
+		t.Fatalf("handle Wait failed: %v", err)
 	}
 	if SimulatorArchForHost("arm64") != "arm64-sim" || SimulatorArchForHost("amd64") != "x86_64" {
 		t.Fatal("SimulatorArchForHost mismatch")

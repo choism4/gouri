@@ -7,8 +7,10 @@
 package simctl
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"sort"
 	"strings"
@@ -58,18 +60,190 @@ type deviceListOutput struct {
 	Devices map[string][]outputDevice `json:"devices"`
 }
 
+// decodeStrictDeviceList mirrors serde_json::from_str::<DeviceListOutput>:
+//   - requires non-null `devices` object
+//   - validates ALL runtime keys (including watchOS/tvOS) before platform filtering
+//   - rejects null/missing/wrong-type/wrong-case `name` and `udid`, and duplicate keys
+func decodeStrictDeviceList(data []byte) (map[string][]outputDevice, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return nil, fmt.Errorf("expected object for simctl device list")
+	}
+	seenRoot := make(map[string]bool)
+	var devices map[string][]outputDevice
+	hasDevices := false
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		key, ok := kTok.(string)
+		if !ok {
+			return nil, fmt.Errorf("expected string key")
+		}
+		if seenRoot[key] {
+			return nil, fmt.Errorf("duplicate field `%s`", key)
+		}
+		seenRoot[key] = true
+		if key != "devices" {
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		hasDevices = true
+		mTok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		if d, ok := mTok.(json.Delim); !ok || d != '{' {
+			return nil, fmt.Errorf("expected object for `devices`")
+		}
+		devices = make(map[string][]outputDevice)
+		for dec.More() {
+			rtTok, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			rtKey, ok := rtTok.(string)
+			if !ok {
+				return nil, fmt.Errorf("expected string runtime key")
+			}
+			if _, dup := devices[rtKey]; dup {
+				return nil, fmt.Errorf("duplicate key `%s` in `devices`", rtKey)
+			}
+			aTok, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			if d, ok := aTok.(json.Delim); !ok || d != '[' {
+				return nil, fmt.Errorf("expected array for runtime `%s`", rtKey)
+			}
+			var items []outputDevice
+			for dec.More() {
+				item, err := decodeStrictOutputDevice(dec)
+				if err != nil {
+					return nil, err
+				}
+				items = append(items, item)
+			}
+			endArr, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			if d, ok := endArr.(json.Delim); !ok || d != ']' {
+				return nil, fmt.Errorf("expected end of array for runtime `%s`", rtKey)
+			}
+			devices[rtKey] = items
+		}
+		endMap, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		if d, ok := endMap.(json.Delim); !ok || d != '}' {
+			return nil, fmt.Errorf("expected end of `devices` object")
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := endObj.(json.Delim); !ok || d != '}' {
+		return nil, fmt.Errorf("expected end of object")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, fmt.Errorf("trailing data after JSON object")
+	}
+	if !hasDevices {
+		return nil, fmt.Errorf("missing field `devices`")
+	}
+	return devices, nil
+}
+
+func decodeStrictOutputDevice(dec *json.Decoder) (outputDevice, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return outputDevice{}, err
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return outputDevice{}, fmt.Errorf("expected object for simulator device")
+	}
+	seen := make(map[string]bool)
+	var item outputDevice
+	var hasName, hasUDID bool
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return outputDevice{}, err
+		}
+		key, ok := kTok.(string)
+		if !ok {
+			return outputDevice{}, fmt.Errorf("expected string key")
+		}
+		if seen[key] {
+			return outputDevice{}, fmt.Errorf("duplicate field `%s`", key)
+		}
+		seen[key] = true
+		switch key {
+		case "name":
+			vTok, err := dec.Token()
+			if err != nil {
+				return outputDevice{}, err
+			}
+			s, ok := vTok.(string)
+			if !ok {
+				return outputDevice{}, fmt.Errorf("expected string for `name`")
+			}
+			item.Name = s
+			hasName = true
+		case "udid":
+			vTok, err := dec.Token()
+			if err != nil {
+				return outputDevice{}, err
+			}
+			s, ok := vTok.(string)
+			if !ok {
+				return outputDevice{}, fmt.Errorf("expected string for `udid`")
+			}
+			item.UDID = s
+			hasUDID = true
+		default:
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return outputDevice{}, err
+			}
+		}
+	}
+	endObj, err := dec.Token()
+	if err != nil {
+		return outputDevice{}, err
+	}
+	if d, ok := endObj.(json.Delim); !ok || d != '}' {
+		return outputDevice{}, fmt.Errorf("expected end of simulator device object")
+	}
+	if !hasName {
+		return outputDevice{}, fmt.Errorf("missing field `name`")
+	}
+	if !hasUDID {
+		return outputDevice{}, fmt.Errorf("missing field `udid`")
+	}
+	return item, nil
+}
+
 // ParseDeviceList parses JSON stdout from `xcrun simctl list --json devices available`.
 func ParseDeviceList(stdout []byte) ([]Device, error) {
-	var parsed deviceListOutput
-	if err := json.Unmarshal(stdout, &parsed); err != nil {
+	parsedDevices, err := decodeStrictDeviceList(stdout)
+	if err != nil {
 		return nil, &DeviceListError{Kind: ErrInvalidDeviceList, Cause: err}
-	}
-	if parsed.Devices == nil {
-		return nil, &DeviceListError{Kind: ErrInvalidDeviceList, Cause: fmt.Errorf("missing or null field `devices`")}
 	}
 	seen := make(map[Device]struct{})
 	var devices []Device
-	for key, list := range parsed.Devices {
+	for key, list := range parsedDevices {
 		var platform Platform
 		var version string
 		if _, v, ok := strings.Cut(key, "iOS-"); ok {
@@ -114,11 +288,9 @@ func ParseDeviceList(stdout []byte) ([]Device, error) {
 
 // DeviceList mirrors simctl::device_list using runner.
 func DeviceList(runner util.Runner, env *cm.Env) ([]Device, error) {
-	cmd := util.Command{
-		Program: "xcrun",
-		Args:    []string{"simctl", "list", "--json", "devices", "available"},
-		Env:     env.ExplicitEnv(),
-	}
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), "xcrun", "simctl", "list", "--json", "devices", "available")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return nil, &DeviceListError{

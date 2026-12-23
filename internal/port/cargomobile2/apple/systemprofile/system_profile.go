@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
@@ -86,10 +88,9 @@ func ParseDeveloperTools(commandString, output string) (DeveloperTools, error) {
 
 // NewDeveloperTools mirrors DeveloperTools::new using runner.
 func NewDeveloperTools(runner util.Runner) (DeveloperTools, error) {
-	cmd := util.Command{
-		Program: "system_profiler",
-		Args:    []string{"SPDeveloperToolsDataType"},
-	}
+	cmd := util.Cmd(util.AddEnv(nil), "system_profiler", "SPDeveloperToolsDataType")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
@@ -101,7 +102,18 @@ func NewDeveloperTools(runner util.Runner) (DeveloperTools, error) {
 			},
 		}
 	}
-	return ParseDeveloperTools(cmdStr, string(out.Stdout))
+	// Match duct::Expression::read: require valid UTF-8 and strip all trailing CR/LF.
+	if !utf8.Valid(out.Stdout) {
+		return DeveloperTools{}, &Error{
+			Kind: ErrSystemProfilerFailed,
+			Cause: &util.RunAndSearchError{
+				Command: cmdStr,
+				Err:     fmt.Errorf("stream did not contain valid UTF-8"),
+			},
+		}
+	}
+	text := strings.TrimRight(string(out.Stdout), "\r\n")
+	return ParseDeveloperTools(cmdStr, text)
 }
 
 // AtLeast reports whether dt version >= (major, minor).

@@ -133,7 +133,8 @@ func TestDeviceRunUnzipQuirkAndFallback(t *testing.T) {
 	tmp := t.TempDir()
 	rList := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
 		if cmd.Program == "xcrun" {
-			_ = os.WriteFile(filepath.Join(tmp, "devicelist.json"), []byte(`{"result":{"devices":[]}}`), 0o644)
+			p := cmd.Args[len(cmd.Args)-1]
+			_ = os.WriteFile(p, []byte(`{"result":{"devices":[]}}`), 0o600)
 			return util.CommandOutput{}, nil
 		}
 		if cmd.Program == "which" {
@@ -150,6 +151,26 @@ func TestDeviceRunUnzipQuirkAndFallback(t *testing.T) {
 	}
 	if devices[0].String() != "Legacy Phone (iPhone)" {
 		t.Fatalf("String() = %q", devices[0].String())
+	}
+
+	// Malformed devicectl legacy device (null udid) must NOT become selectable and must NOT hide fallback to ios-deploy.
+	rMalformed := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		if cmd.Program == "xcrun" {
+			p := cmd.Args[len(cmd.Args)-1]
+			_ = os.WriteFile(p, []byte(`{"result":{"devices":[{"deviceProperties":{"name":"Bad"},"hardwareProperties":{"udid":null,"productType":"p","cpuType":{"name":"arm64"},"platform":"iOS"},"connectionProperties":{"tunnelState":"connected"}}]}}`), 0o600)
+			return util.CommandOutput{}, nil
+		}
+		if cmd.Program == "which" {
+			return util.CommandOutput{ExitCode: 0}, nil
+		}
+		if cmd.Program == "ios-deploy" {
+			return util.CommandOutput{Stdout: []byte(`{"Event":"DeviceDetected","Device":{"DeviceIdentifier":"FB-1","DeviceName":"Fallback","modelArch":"arm64","modelName":"iPhone"}}`)}, nil
+		}
+		return util.CommandOutput{}, nil
+	}}
+	fbDevices, err := ListDevicesWithTempDir(rMalformed, "darwin", env, tmp, lookupTarget)
+	if err != nil || len(fbDevices) != 1 || fbDevices[0].ID() != "FB-1" || fbDevices[0].Kind() != DeviceKindIOSDeployDevice {
+		t.Fatalf("malformed devicectl fallback = (%+v, %v)", fbDevices, err)
 	}
 
 	// DeviceFromSimulator

@@ -154,38 +154,69 @@ func DeviceFromSimulator(sim Simulator, goarch string, lookupTarget func(arch st
 	return NewDevice(sim.UDID, sim.Name, "", t, DeviceKindSimulator), nil
 }
 
-// Run mirrors Device::run using runner and TargetOps.
+// Run mirrors Device::run using runner and TargetOps, waiting for the final child handle.
 func (d Device) Run(runner util.Runner, goos string, ops TargetOps, cfg *config.Config, env *cm.Env, noiseLevel cm.NoiseLevel, nonInteractive bool, profile cm.Profile, out io.Writer) error {
-	return d.RunWithTempDir(runner, goos, ops, cfg, env, noiseLevel, nonInteractive, profile, os.TempDir(), out)
+	h, err := d.RunWithTempDirHandle(runner, goos, ops, cfg, env, noiseLevel, nonInteractive, profile, os.TempDir(), out)
+	if err != nil {
+		return err
+	}
+	if h != nil {
+		if _, err := h.Wait(); err != nil {
+			return &RunError{Kind: ErrDeployFailed, Msg: err.Error(), Cause: err}
+		}
+	}
+	return nil
 }
 
-// RunWithTempDir mirrors Device::run using an explicit temp dir for devicectl JSON output.
+// RunHandle mirrors Device::run returning the live handle of the final process
+// (matches device/mod.rs:131-211). Returns (nil, nil) only when runner does not
+// implement util.Executor (legacy synchronous Runner fakes).
+func (d Device) RunHandle(runner util.Runner, goos string, ops TargetOps, cfg *config.Config, env *cm.Env, noiseLevel cm.NoiseLevel, nonInteractive bool, profile cm.Profile, out io.Writer) (*util.Handle, error) {
+	return d.RunWithTempDirHandle(runner, goos, ops, cfg, env, noiseLevel, nonInteractive, profile, os.TempDir(), out)
+}
+
+// RunWithTempDir mirrors Device::run using an explicit temp dir and waiting for completion.
 func (d Device) RunWithTempDir(runner util.Runner, goos string, ops TargetOps, cfg *config.Config, env *cm.Env, noiseLevel cm.NoiseLevel, nonInteractive bool, profile cm.Profile, tempDir string, out io.Writer) error {
+	h, err := d.RunWithTempDirHandle(runner, goos, ops, cfg, env, noiseLevel, nonInteractive, profile, tempDir, out)
+	if err != nil {
+		return err
+	}
+	if h != nil {
+		if _, err := h.Wait(); err != nil {
+			return &RunError{Kind: ErrDeployFailed, Msg: err.Error(), Cause: err}
+		}
+	}
+	return nil
+}
+
+// RunWithTempDirHandle mirrors Device::run returning the live handle of the final process.
+func (d Device) RunWithTempDirHandle(runner util.Runner, goos string, ops TargetOps, cfg *config.Config, env *cm.Env, noiseLevel cm.NoiseLevel, nonInteractive bool, profile cm.Profile, tempDir string, out io.Writer) (*util.Handle, error) {
 	if out != nil {
 		_, _ = fmt.Fprintln(out, "Building app...")
 	}
 	if err := ops.Build(runner, &d, cfg, env, noiseLevel, profile, true); err != nil {
-		return &RunError{Kind: ErrBuildFailed, Cause: err}
+		return nil, &RunError{Kind: ErrBuildFailed, Cause: err}
 	}
 	if out != nil {
 		_, _ = fmt.Fprintln(out, "Archiving app...")
 	}
 	if err := ops.Archive(runner, cfg, env, noiseLevel, profile, nil, false); err != nil {
-		return &RunError{Kind: ErrArchiveFailed, Cause: err}
+		return nil, &RunError{Kind: ErrArchiveFailed, Cause: err}
 	}
 
 	if d.kind == DeviceKindSimulator {
-		if err := simctl.Run(runner, cfg, env, nonInteractive, noiseLevel, d.id, out); err != nil {
-			return &RunError{Kind: ErrDeployFailed, Msg: err.Error(), Cause: err}
+		h, err := simctl.RunHandle(runner, cfg, env, nonInteractive, noiseLevel, d.id, out)
+		if err != nil {
+			return nil, &RunError{Kind: ErrDeployFailed, Msg: err.Error(), Cause: err}
 		}
-		return nil
+		return h, nil
 	}
 
 	if out != nil {
 		_, _ = fmt.Fprintln(out, "Exporting app...")
 	}
 	if err := ops.Export(runner, cfg, env, noiseLevel, true); err != nil {
-		return &RunError{Kind: ErrExportFailed, Cause: err}
+		return nil, &RunError{Kind: ErrExportFailed, Cause: err}
 	}
 	if out != nil {
 		_, _ = fmt.Fprintln(out, "Extracting IPA...")
@@ -194,9 +225,9 @@ func (d Device) RunWithTempDir(runner util.Runner, goos string, ops TargetOps, c
 	ipaPath, err := cfg.IpaPath()
 	if err != nil {
 		if missing, ok := err.(*config.IpaMissingError); ok {
-			return &RunError{Kind: ErrIPAMissing, Old: missing.Old, New: missing.New}
+			return nil, &RunError{Kind: ErrIPAMissing, Old: missing.Old, New: missing.New}
 		}
-		return &RunError{Kind: ErrIPAMissing, Old: err.Error(), New: err.Error()}
+		return nil, &RunError{Kind: ErrIPAMissing, Old: err.Error(), New: err.Error()}
 	}
 	exportDir := cfg.ExportDir()
 	unzipArgs := []string{}
@@ -205,20 +236,23 @@ func (d Device) RunWithTempDir(runner util.Runner, goos string, ops TargetOps, c
 		unzipArgs = append(unzipArgs, "-q")
 	}
 	unzipArgs = append(unzipArgs, "-o", ipaPath, "-d", exportDir)
-	if _, err := util.RunCommand(runner, util.Command{Program: "unzip", Args: unzipArgs, Env: env.ExplicitEnv(), InheritStdio: true}); err != nil {
-		return &RunError{Kind: ErrUnzipFailed, Cause: err}
+	unzipCmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), "unzip", unzipArgs...).DupStdio()
+	if _, err := util.RunCommand(runner, unzipCmd); err != nil {
+		return nil, &RunError{Kind: ErrUnzipFailed, Cause: err}
 	}
 
 	if d.kind == DeviceKindIOSDeployDevice {
-		if err := ios_deploy.RunAndDebug(runner, goos, cfg, env, nonInteractive, d.id, noiseLevel, out); err != nil {
-			return &RunError{Kind: ErrDeployFailed, Msg: err.Error(), Cause: err}
+		h, err := ios_deploy.RunAndDebugHandle(runner, goos, cfg, env, nonInteractive, d.id, noiseLevel, out)
+		if err != nil {
+			return nil, &RunError{Kind: ErrDeployFailed, Msg: err.Error(), Cause: err}
 		}
-		return nil
+		return h, nil
 	}
-	if err := devicectl.RunWithTempDir(runner, goos, cfg, env, nonInteractive, d.id, d.paired, noiseLevel, tempDir, out); err != nil {
-		return &RunError{Kind: ErrDeployFailed, Msg: err.Error(), Cause: err}
+	h, err := devicectl.RunWithTempDirHandle(runner, goos, cfg, env, nonInteractive, d.id, d.paired, noiseLevel, tempDir, out)
+	if err != nil {
+		return nil, &RunError{Kind: ErrDeployFailed, Msg: err.Error(), Cause: err}
 	}
-	return nil
+	return h, nil
 }
 
 func sortAndDedupe(devices []Device) []Device {

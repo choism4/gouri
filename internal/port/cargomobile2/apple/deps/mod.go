@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"regexp"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/systemprofile"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
@@ -136,14 +137,20 @@ func (g *GemCache) Initialize() error {
 	if len(g.set) > 0 {
 		return nil
 	}
-	out, err := util.RunCommand(g.runner, util.Command{Program: "gem", Args: []string{"list"}})
+	cmd := util.Cmd(util.AddEnv(nil), "gem", "list")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
+	out, err := util.RunCommand(g.runner, cmd)
 	if err != nil {
 		return &Error{Kind: ErrCommandFailed, Command: "gem list", Cause: err}
+	}
+	if !utf8.Valid(out.Stdout) {
+		return &Error{Kind: ErrCommandFailed, Command: "gem list", Cause: fmt.Errorf("stream did not contain valid UTF-8")}
 	}
 	if g.set == nil {
 		g.set = make(map[string]struct{})
 	}
-	for _, line := range splitLines(string(out.Stdout)) {
+	for _, line := range splitLines(trimTrailingCRLF(string(out.Stdout))) {
 		caps := gemListLineRe.FindStringSubmatch(line)
 		if caps == nil {
 			continue
@@ -185,7 +192,7 @@ func (g *GemCache) Reinstall(pkg string) error {
 	} else {
 		_, _ = fmt.Fprintf(g.out, "`sudo` is required to install %s using gem\n", pkg)
 	}
-	if _, err := util.RunCommand(g.runner, util.Command{Program: command, Args: []string{pkg}, InheritStdio: true}); err != nil {
+	if _, err := util.RunCommand(g.runner, util.Cmd(util.AddEnv(nil), command, pkg)); err != nil {
 		return &Error{Kind: ErrInstallFailed, Package: pkg, Cause: err}
 	}
 	return nil
@@ -193,14 +200,14 @@ func (g *GemCache) Reinstall(pkg string) error {
 
 func installedWithBrew(runner util.Runner, pkg string) bool {
 	// Runner contract: non-zero exit status is always returned as a non-nil error.
-	_, err := util.RunCommand(runner, util.Command{Program: "brew", Args: []string{"list", pkg}, InheritStdio: true})
+	_, err := util.RunCommand(runner, util.Cmd(util.AddEnv(nil), "brew", "list", pkg))
 	return err == nil
 }
 
 func brewReinstall(runner util.Runner, pkg string) error {
 	slog.Info("Installing package with brew...", "package", pkg)
 	// reinstall works even if it's not installed yet, and will upgrade if already installed.
-	if _, err := util.RunCommand(runner, util.Command{Program: "brew", Args: []string{"reinstall", pkg}, InheritStdio: true}); err != nil {
+	if _, err := util.RunCommand(runner, util.Cmd(util.AddEnv(nil), "brew", "reinstall", pkg)); err != nil {
 		return &Error{Kind: ErrInstallFailed, Package: pkg, Cause: err}
 	}
 	return nil
@@ -300,7 +307,7 @@ func InstallAll(opts InstallAllOptions) error {
 					&def,
 				)
 				if promptErr != nil {
-					break
+					continue
 				}
 				if ans != nil {
 					answer = *ans
@@ -332,6 +339,14 @@ func InstallAll(opts InstallAllOptions) error {
 		}
 	}
 	return nil
+}
+
+func trimTrailingCRLF(s string) string {
+	i := len(s)
+	for i > 0 && (s[i-1] == '\r' || s[i-1] == '\n') {
+		i--
+	}
+	return s[:i]
 }
 
 func splitLines(s string) []string {

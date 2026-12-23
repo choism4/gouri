@@ -57,4 +57,23 @@ func TestParseDeveloperToolsErrors(t *testing.T) {
 	if _, err := NewDeveloperTools(r); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("runner failure err = %v", err)
 	}
+	// Trailing CRLF is trimmed (matching duct.read); newline-only -> XcodeNotInstalled; invalid UTF-8 -> SystemProfilerFailed.
+	rNL := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{Stdout: []byte("\n")}, nil
+	}}
+	if _, err := NewDeveloperTools(rNL); err == nil || err.Error() != "Xcode doesn't appear to be installed." {
+		t.Fatalf("newline-only err = %v", err)
+	}
+	rBadUTF8 := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{Stdout: []byte{0xff}}, nil
+	}}
+	if _, err := NewDeveloperTools(rBadUTF8); err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Fatalf("invalid UTF-8 err = %v", err)
+	}
+	rCRLF := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{Stdout: []byte("Version: 15.4\r\n")}, nil
+	}}
+	if dt, err := NewDeveloperTools(rCRLF); err != nil || dt.Major != 15 || dt.Minor != 4 {
+		t.Fatalf("CRLF NewDeveloperTools = (%+v, %v)", dt, err)
+	}
 }

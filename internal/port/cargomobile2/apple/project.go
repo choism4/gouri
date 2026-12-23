@@ -148,6 +148,13 @@ func Gen(opts GenOptions) error {
 		errOut = out
 	}
 
+	if opts.Filter == nil {
+		return &ProjectError{
+			Kind:  ProjectErrTemplateProcessingFailed,
+			Cause: fmt.Errorf("missing template filter; pass an explicit *templating.Filter (e.g. templating.NewFilter(root, true, false)) to allow writing files"),
+		}
+	}
+
 	if !opts.SkipTargetsInstall {
 		return &ProjectError{
 			Kind: ProjectErrRustupFailed,
@@ -213,10 +220,7 @@ func Gen(opts GenOptions) error {
 		iosValidArchs = defaultArchs
 	}
 
-	var filterFn func(bicycle.Action) bool
-	if opts.Filter != nil {
-		filterFn = opts.Filter.Allow
-	}
+	filterFn := opts.Filter.Allow
 
 	if err := opts.Bike.FilterAndProcess(src, dest, func(m *bicycle.JsonMap) {
 		m.Insert("file-groups", sourceDirs)
@@ -251,7 +255,35 @@ func Gen(opts GenOptions) error {
 		return &ProjectError{Kind: ProjectErrTemplateProcessingFailed, Cause: err}
 	}
 
-	if err := util.ForceSymlinkRelative(opts.Runner, opts.Config.App().AssetDir(), dest, util.TargetDirectory); err != nil {
+	// Refuse to overwrite or remove an existing non-matching assets entry without explicit decision.
+	assetSrc := opts.Config.App().AssetDir()
+	assetDest := filepath.Join(dest, filepath.Base(assetSrc))
+	if fi, err := os.Lstat(assetDest); err == nil {
+		if fi.Mode()&os.ModeSymlink == 0 {
+			return &ProjectError{
+				Kind:  ProjectErrAssetDirSymlinkFailed,
+				Cause: fmt.Errorf("refusing to replace existing non-symlink %q", assetDest),
+			}
+		}
+		linkTarget, err := os.Readlink(assetDest)
+		if err != nil {
+			return &ProjectError{Kind: ProjectErrAssetDirSymlinkFailed, Cause: err}
+		}
+		expectedTarget, err := filepath.Rel(dest, assetSrc)
+		if err != nil {
+			expectedTarget = assetSrc
+		}
+		if filepath.Clean(linkTarget) != filepath.Clean(expectedTarget) {
+			return &ProjectError{
+				Kind:  ProjectErrAssetDirSymlinkFailed,
+				Cause: fmt.Errorf("refusing to replace existing symlink %q pointing to %q (expected %q)", assetDest, linkTarget, expectedTarget),
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return &ProjectError{Kind: ProjectErrAssetDirSymlinkFailed, Cause: err}
+	}
+
+	if err := util.ForceSymlinkRelative(opts.Runner, assetSrc, dest, util.TargetDirectory); err != nil {
 		return &ProjectError{Kind: ProjectErrAssetDirSymlinkFailed, Cause: err}
 	}
 
@@ -265,20 +297,12 @@ func Gen(opts GenOptions) error {
 
 	_, _ = fmt.Fprintln(out, "Generating Xcode project...")
 	projectYMLPath := filepath.Join(dest, "project.yml")
-	if _, err := util.RunCommand(opts.Runner, util.Command{
-		Program:      "xcodegen",
-		Args:         []string{"generate", "--no-env", "--spec", projectYMLPath},
-		InheritStdio: true,
-	}); err != nil {
+	if _, err := util.RunCommand(opts.Runner, util.Cmd(util.AddEnv(nil), "xcodegen", "generate", "--no-env", "--spec", projectYMLPath)); err != nil {
 		return &ProjectError{Kind: ProjectErrXcodegenFailed, Cause: err}
 	}
 
 	if len(iosPods) > 0 || len(macosPods) > 0 {
-		if _, err := util.RunCommand(opts.Runner, util.Command{
-			Program:      "pod",
-			Args:         []string{"install", fmt.Sprintf("--project-directory=%s", dest)},
-			InheritStdio: true,
-		}); err != nil {
+		if _, err := util.RunCommand(opts.Runner, util.Cmd(util.AddEnv(nil), "pod", "install", fmt.Sprintf("--project-directory=%s", dest))); err != nil {
 			return &ProjectError{Kind: ProjectErrPodInstallFailed, Cause: err}
 		}
 	}
@@ -344,11 +368,11 @@ func ParseDestinations(stdout string) []Destination {
 }
 
 // ListDestinations mirrors cargo_mobile2::apple::project::list_destinations using runner.
+// Captures stdout only (stderr remains inherited), matching project.rs:244-252.
 func ListDestinations(runner util.Runner, workspacePath, scheme string) ([]Destination, error) {
-	out, err := util.RunCommand(runner, util.Command{
-		Program: "xcodebuild",
-		Args:    []string{"-scheme", scheme, "-showdestinations", "-workspace", workspacePath},
-	})
+	cmd := util.Cmd(util.AddEnv(nil), "xcodebuild", "-scheme", scheme, "-showdestinations", "-workspace", workspacePath)
+	cmd.Stdout = util.Capture
+	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return nil, &ProjectError{
 			Kind:    ProjectErrCommandFailed,
