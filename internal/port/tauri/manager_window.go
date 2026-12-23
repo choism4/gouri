@@ -6,11 +6,121 @@
 
 package tauri
 
-import rt "github.com/choism4/gouri/internal/port/tauriruntime"
+import (
+	"github.com/choism4/gouri/internal/port/tauri/event"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"slices"
+)
 
 func (m *AppManager) PrepareWindow(p *rt.PendingWindow) error {
-	return MissingSliceError{"manager/window.rs prepare_window"}
+	if m.GetWindow(p.Label) != nil {
+		return &Error{Kind: ErrKindWindowLabelAlreadyExists, Arg0: p.Label}
+	}
+	if icon := m.context.DefaultIcon; icon != nil && !p.WindowBuilder.HasIcon() {
+		v := *icon
+		v.RGBA = slices.Clone(v.RGBA)
+		b, e := p.WindowBuilder.Icon(v)
+		p.WindowBuilder = b
+		return e
+	}
+	return nil
 }
 func (m *AppManager) AttachWindow(h *AppHandle, d rt.DetachedWindow, menu *WindowMenu) (*Window, error) {
-	return nil, MissingSliceError{"manager/window.rs attach_window"}
+	w, e := newWindow(h, d, menu)
+	if e != nil {
+		return nil, e
+	}
+	m.publishWindow(w)
+	return w, nil
+}
+func (m *AppManager) publishWindow(w *Window) {
+	w.Dispatcher().OnWindowEvent(func(e WindowEvent) {
+		_ = m.windowEvent(w, e)
+		for _, f := range m.hooks.windows {
+			f(w, e)
+		}
+		if _, ok := e.(rt.WindowEventDestroyed); ok {
+			m.listeners.RemoveWindowListeners(w.Label())
+		}
+	})
+	m.mu.Lock()
+	m.windows[w.Label()] = w
+	m.mu.Unlock()
+	_ = w.Dispatcher().RunOnMainThread(func() {
+		for _, p := range m.plugins.snapshot() {
+			if p.WindowCreated != nil {
+				p.WindowCreated(w)
+			}
+		}
+	})
+}
+func (m *AppManager) windowEvent(w *Window, e WindowEvent) error {
+	label := w.Label()
+	filter := func(t event.EventTarget) bool {
+		return t.Label == label && (t.Kind == event.TargetWindow || t.Kind == event.TargetWebviewWindow)
+	}
+	var name string
+	var data any
+	switch v := e.(type) {
+	case rt.WindowEventResized:
+		name = "resize"
+		data = v.Size
+	case rt.WindowEventMoved:
+		name = "move"
+		data = v.Position
+	case rt.WindowEventCloseRequested:
+		name = "close-requested"
+		if m.listeners.HasJSListener(event.EventNameFromStatic("tauri://close-requested"), filter) {
+			_ = v.SignalTx.Send(true)
+		}
+	case rt.WindowEventDestroyed:
+		name = "destroyed"
+	case rt.WindowEventFocused:
+		name = "blur"
+		if v.Focused {
+			name = "focus"
+		}
+	case rt.WindowEventScaleFactorChanged:
+		name = "scale-change"
+		data = map[string]any{"scaleFactor": v.ScaleFactor, "size": v.NewInnerSize}
+	case rt.WindowEventThemeChanged:
+		name = "theme-changed"
+		data = v.Theme
+	case rt.WindowEventSuspended:
+		name = "suspended"
+	case rt.WindowEventResumed:
+		name = "resumed"
+	case rt.WindowEventDragDrop:
+		name, data = m.dragPayload(v.Event)
+		single := true
+		for k, view := range m.Webviews() {
+			if view.Window() == w && k != label {
+				single = false
+				break
+			}
+		}
+		if single {
+			return w.EmitTo(event.TargetOfLabeled(label), "tauri://"+name, data)
+		}
+	default:
+		return nil
+	}
+	return w.EmitFilter("tauri://"+name, data, filter)
+}
+func (m *AppManager) dragPayload(e rt.DragDropEvent) (string, any) {
+	switch v := e.(type) {
+	case rt.DragDropEventEnter:
+		return "drag-enter", map[string]any{"paths": v.Paths, "position": v.Position}
+	case rt.DragDropEventOver:
+		return "drag-over", map[string]any{"position": v.Position}
+	case rt.DragDropEventDrop:
+		if allow := m.context.AllowDrop; allow != nil {
+			for _, path := range v.Paths {
+				allow(path)
+			}
+		}
+		return "drag-drop", map[string]any{"paths": v.Paths, "position": v.Position}
+	default:
+		return "drag-leave", nil
+	}
 }

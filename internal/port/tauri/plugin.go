@@ -8,11 +8,16 @@ package tauri
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauri/event"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/url"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 type PageLoadPayload struct {
@@ -20,6 +25,7 @@ type PageLoadPayload struct {
 	Event rt.PageLoadEvent
 }
 type Plugin struct {
+	protocols            map[string]rt.UriSchemeProtocolHandler
 	Name                 string
 	Initialize           func(*AppHandle, json.RawMessage) error
 	InitializationScript *rt.InitializationScript
@@ -69,7 +75,18 @@ func (s *pluginStore) scripts() []rt.InitializationScript {
 	}
 	return out
 }
-func (p *Plugin) initialize(h *AppHandle) error {
+func (p *Plugin) initialize(h *AppHandle) (result error) {
+	if len(p.protocols) > 0 {
+		defer func() {
+			if result == nil {
+				h.core.mu.Lock()
+				defer h.core.mu.Unlock()
+				for k, v := range p.protocols {
+					h.core.protocols[k] = v
+				}
+			}
+		}()
+	}
 	if p.Initialize == nil {
 		return nil
 	}
@@ -93,4 +110,192 @@ func (h *AppHandle) RemovePlugin(name string) bool {
 	p := h.core.plugins.replace(name, nil)
 	p.drop(h)
 	return p != nil
+}
+
+func (m *AppManager) eventPlugin() (*Plugin, error) {
+	return &Plugin{Name: "event", InitializationScript: &rt.InitializationScript{Script: event.PluginInitScript(m.listeners), ForMainFrameOnly: true}, ExtendAPI: func(i ipc.Invoke) bool {
+		cmd := i.Message.Command()
+		switch cmd {
+		case "listen", "unlisten", "emit", "emit_to":
+		default:
+			return false
+		}
+		item := ipc.CommandItem{Name: cmd, Message: &i.Message}
+		arg := func(key string, dst any) bool {
+			item.Key = key
+			if err := ipc.CommandArgFromJSON(item, dst); err != nil {
+				_ = i.Resolver.InvokeError(*err)
+				return false
+			}
+			return true
+		}
+		var name string
+		if !arg("event", &name) {
+			return true
+		}
+		n, e := event.NewEventName(name)
+		if e != nil {
+			_ = i.Resolver.Reject(e)
+			return true
+		}
+		var target event.EventTarget
+		if cmd == "listen" || cmd == "emit_to" {
+			item.Key = "target"
+			raw, err := item.DeserializeJSON()
+			if err == nil {
+				err = json.Unmarshal(raw, &target)
+			}
+			if err != nil {
+				_ = i.Resolver.Reject(err)
+				return true
+			}
+		}
+		var value any
+		if cmd == "listen" || cmd == "unlisten" {
+			w, ok := i.Message.Webview().(event.PluginWebview)
+			if !ok {
+				_ = i.Resolver.Reject(MissingSliceError{"webview event listeners"})
+				return true
+			}
+			var id uint32
+			if cmd == "listen" {
+				if !arg("handler", &id) {
+					return true
+				}
+				value, e = event.PluginListen(w, n, target, event.CallbackFn(id))
+			} else {
+				if !arg("eventId", &id) {
+					return true
+				}
+				e = event.PluginUnlisten(w, n, id)
+			}
+		} else {
+			item.Key = "payload"
+			payload, ok, err := item.DeserializeOption()
+			if !ok {
+				payload = json.RawMessage("null")
+			}
+			if err != nil {
+				_ = i.Resolver.Reject(err)
+				return true
+			}
+			w, ok := i.Message.Webview().(*Webview)
+			if !ok {
+				_ = i.Resolver.Reject(MissingSliceError{"webview/mod.rs"})
+				return true
+			}
+			if cmd == "emit" {
+				e = w.app.Emit(name, payload)
+			} else {
+				e = w.app.EmitTo(target, name, payload)
+			}
+		}
+		if e != nil {
+			_ = i.Resolver.Reject(e)
+		} else {
+			_ = i.Resolver.ResolveAny(value)
+		}
+		return true
+	}}, nil
+}
+
+// PluginBuilder consumes one owner at every setter. Plugin itself also models a
+// handwritten implementation of the trait, which need not use the builder.
+type PluginBuilder struct{ owner *atomic.Pointer[Plugin] }
+
+func NewPluginBuilder(name string) *PluginBuilder { return ownPlugin(&Plugin{Name: name}) }
+func ownPlugin(p *Plugin) *PluginBuilder {
+	b := &PluginBuilder{new(atomic.Pointer[Plugin])}
+	b.owner.Store(p)
+	return b
+}
+func (b *PluginBuilder) with(f func(*Plugin)) (*PluginBuilder, error) {
+	p := b.owner.Swap(nil)
+	if p == nil {
+		return nil, errMoved
+	}
+	f(p)
+	return ownPlugin(p), nil
+}
+func (b *PluginBuilder) TryBuild() (*Plugin, error) {
+	p := b.owner.Swap(nil)
+	if p == nil {
+		return nil, errMoved
+	}
+	if p.Name == "core" || p.Name == "tauri" {
+		return nil, fmt.Errorf("plugin uses reserved name: %s", p.Name)
+	}
+	return p, nil
+}
+func (b *PluginBuilder) Build() *Plugin {
+	p, e := b.TryBuild()
+	if e != nil {
+		panic(e)
+	}
+	return p
+}
+func (b *PluginBuilder) JSInitScript(script string) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) { v := mainScript(script); p.InitializationScript = &v })
+}
+func (b *PluginBuilder) JSInitScriptOnAllFrames(script string) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) { p.InitializationScript = &rt.InitializationScript{Script: script} })
+}
+func (b *PluginBuilder) RegisterURISchemeProtocol(name string, f rt.UriSchemeProtocolHandler) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) {
+		if p.protocols == nil {
+			p.protocols = map[string]rt.UriSchemeProtocolHandler{}
+		}
+		p.protocols[name] = f
+	})
+}
+
+type PermissionState uint8
+
+const (
+	PermissionPrompt PermissionState = iota
+	PermissionGranted
+	PermissionDenied
+	PermissionPromptWithRationale
+)
+
+func (p PermissionState) String() string {
+	return [...]string{"prompt", "granted", "denied", "prompt-with-rationale"}[p]
+}
+func (p PermissionState) MarshalJSON() ([]byte, error) { return json.Marshal(p.String()) }
+func (p *PermissionState) UnmarshalJSON(data []byte) error {
+	var s string
+	if e := json.Unmarshal(data, &s); e != nil {
+		return e
+	}
+	for v := PermissionPrompt; v <= PermissionPromptWithRationale; v++ {
+		if strings.ToLower(s) == v.String() {
+			*p = v
+			return nil
+		}
+	}
+	return fmt.Errorf("unknown permission state '%s'", s)
+}
+func (b *PluginBuilder) Setup(f func(*AppHandle, json.RawMessage) error) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) { p.Initialize = f })
+}
+func (b *PluginBuilder) OnNavigation(f func(*Webview, *url.URL) bool) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) { p.OnNavigation = f })
+}
+func (b *PluginBuilder) OnPageLoad(f func(*Webview, PageLoadPayload)) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) { p.OnPageLoad = f })
+}
+func (b *PluginBuilder) OnWindowReady(f func(*Window)) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) { p.WindowCreated = f })
+}
+func (b *PluginBuilder) OnWebviewReady(f func(*Webview)) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) { p.WebviewCreated = f })
+}
+func (b *PluginBuilder) OnEvent(f func(*AppHandle, RunEvent)) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) { p.OnEvent = f })
+}
+func (b *PluginBuilder) OnDrop(f func(*AppHandle)) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) { p.OnDrop = f })
+}
+func (b *PluginBuilder) InvokeHandler(f InvokeHandler) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) { p.ExtendAPI = f })
 }
