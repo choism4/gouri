@@ -10,6 +10,7 @@ import (
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // Self-contained Win32 bindings so these tests exercise the runtime exactly as an
@@ -126,7 +127,7 @@ func TestE2EStatusBarDisabled(t *testing.T) {
 		defer settings.Release()
 		vtbl := *(*[21]uintptr)(unsafe.Pointer(settings.Vtbl))
 		var v int32
-		r1, _, _ := comSyscall(vtbl[e2eSettingsGetStatusBarIdx], uintptr(unsafe.Pointer(settings)), uintptr(unsafe.Pointer(&v)))
+		r1, _, _ := syswin32.ComSyscall(vtbl[e2eSettingsGetStatusBarIdx], uintptr(unsafe.Pointer(settings)), uintptr(unsafe.Pointer(&v)))
 		if int32(r1) < 0 {
 			err = syscall.Errno(r1)
 			return
@@ -199,7 +200,7 @@ func TestE2EWindowGeometryIsPhysicalAndRoundTrips(t *testing.T) {
 	}
 	var mmi MINMAXINFO
 	h.onMain(func() {
-		_, _, _ = procSendMessageW.Call(w.HWND(), WM_GETMINMAXINFO, 0, uintptr(unsafe.Pointer(&mmi)))
+		_, _, _ = syswin32.ProcSendMessageW.Call(w.HWND(), WM_GETMINMAXINFO, 0, uintptr(unsafe.Pointer(&mmi)))
 	})
 	if wantW, wantH := 360+ow-420, 260+oh-300; int(mmi.MinTrackSize.X) != wantW || int(mmi.MinTrackSize.Y) != wantH {
 		t.Fatalf("smallest size the user can drag to = %v, want %dx%d (360x260 plus the frame)", mmi.MinTrackSize, wantW, wantH)

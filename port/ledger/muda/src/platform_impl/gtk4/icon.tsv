@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-12	linux	impl	<PlatformIcon as Send>	a8579d7e53cc	unreviewed				
-13	linux	impl	<PlatformIcon as Sync>	b357d21c259f	unreviewed				
-20	linux	method	PlatformIcon::from_rgba	98ea4840d70a	unreviewed				
-41	linux	method	PlatformIcon::texture	08ff93655043	unreviewed				
+12	linux	impl	<PlatformIcon as Send>	2c50864d48e2	unreviewed				
+13	linux	impl	<PlatformIcon as Sync>	4e49cbeb5f0e	unreviewed				
+20	linux	method	PlatformIcon::from_rgba	49cee10ce461	unreviewed				
+41	linux	method	PlatformIcon::texture	789db53a7a6d	unreviewed				

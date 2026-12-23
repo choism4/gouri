@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"github.com/choism4/gouri/pkg/core"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 const (
@@ -29,14 +30,14 @@ const (
 )
 
 var (
-	procCreateMenu      = user32DLL.NewProc("CreateMenu")
-	procCreatePopupMenu = user32DLL.NewProc("CreatePopupMenu")
-	procAppendMenuW     = user32DLL.NewProc("AppendMenuW")
-	procSetMenu         = user32DLL.NewProc("SetMenu")
-	procGetMenu         = user32DLL.NewProc("GetMenu")
-	procDrawMenuBar     = user32DLL.NewProc("DrawMenuBar")
-	procDestroyMenu     = user32DLL.NewProc("DestroyMenu")
-	procSendInput       = user32DLL.NewProc("SendInput")
+	procCreateMenu      = syswin32.User32DLL.NewProc("CreateMenu")
+	procCreatePopupMenu = syswin32.User32DLL.NewProc("CreatePopupMenu")
+	procAppendMenuW     = syswin32.User32DLL.NewProc("AppendMenuW")
+	procSetMenu         = syswin32.User32DLL.NewProc("SetMenu")
+	procGetMenu         = syswin32.User32DLL.NewProc("GetMenu")
+	procDrawMenuBar     = syswin32.User32DLL.NewProc("DrawMenuBar")
+	procDestroyMenu     = syswin32.User32DLL.NewProc("DestroyMenu")
+	procSendInput       = syswin32.User32DLL.NewProc("SendInput")
 )
 
 // MenuCommandHandler handles a WM_COMMAND menu selection on a Gouri window. It runs on
@@ -247,7 +248,7 @@ func buildCoreMenuBar(items []core.MenuItem) (*coreMenuBar, error) {
 			if spec.Checked != nil && *spec.Checked {
 				flags |= mfChecked
 			}
-			text := utf16Ptr(label)
+			text := syswin32.UTF16Ptr(label)
 			if len(spec.Submenu) > 0 {
 				sub, _, subErr := procCreatePopupMenu.Call()
 				if sub == 0 {

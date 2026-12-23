@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-7	ios	fn	keycode_to_scancode	6527644ab9bd	unreviewed				
-11	ios	fn	keycode_from_scancode	e60b3e8a9aa5	unreviewed				
+7	ios	fn	keycode_to_scancode	5721985ff9c7	unreviewed				
+11	ios	fn	keycode_from_scancode	25f65039d789	unreviewed				
