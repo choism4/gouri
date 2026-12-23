@@ -1,0 +1,21 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+39	macos,windows,linux,ios,android	impl	<BadIcon as fmt::Display>	96c03c9f4384	unreviewed				
+40	macos,windows,linux,ios,android	method	<BadIcon as fmt::Display>::fmt	d9c8fcb1d09b	unreviewed				
+60	macos,windows,linux,ios,android	impl	<BadIcon as Error>	5cedc5792e9b	unreviewed				
+61	macos,windows,linux,ios,android	method	<BadIcon as Error>::source	45be266a4a69	unreviewed				
+82	macos,windows,linux,ios,android	method	constructors::RgbaIcon::from_rgba	76a10ce3e179	unreviewed				
+107	macos,windows,linux,ios,android	method	constructors::NoIcon::from_rgba	00b278f0face	unreviewed				
+123	macos,windows,linux,ios,android	impl	<Icon as fmt::Debug>	f19b7e3008ca	unreviewed				
+124	macos,windows,linux,ios,android	method	<Icon as fmt::Debug>::fmt	e83c8e81d52b	unreviewed				
+134	macos,windows,linux,ios,android	method	Icon::from_rgba	9fe7f5c42036	unreviewed				
+160	windows	method	Icon::from_path	59c74a98b365	unreviewed				
+180	windows	method	Icon::from_resource	04c285891289	unreviewed				
+326	windows	method	NativeIcon::from_id	093fda9a65d1	unreviewed				
+332	macos,linux,ios,android	method	NativeIcon::from_name	9273e4f4deaa	unreviewed				
+338	windows	impl	<NativeIcon as From<i32>>	c887c0f22038	unreviewed				
+339	windows	method	<NativeIcon as From<i32>>::from	4e763f4f3a59	unreviewed				
+345	macos,linux,ios,android	impl	<NativeIcon as From<String>>	1d8f19723e6e	unreviewed				
+346	macos,linux,ios,android	method	<NativeIcon as From<String>>::from	1fcb94815a52	unreviewed				
+352	macos,linux,ios,android	impl	<NativeIcon as From<&str>>	a70c5b12fa52	unreviewed				
+353	macos,linux,ios,android	method	<NativeIcon as From<&str>>::from	a892bbf2e7a3	unreviewed				
+360	macos,windows,linux,ios,android	fn	crate::NativeIcon::freedesktop_name	4479f8aa45d1	unreviewed				

@@ -1,6 +1,17 @@
 // Package single_instance implements cross-platform single-instance application
 // locking and second-instance argument forwarding over Unix domain sockets (macOS/Linux)
 // or named pipes (Windows) with Zero Cgo.
+//
+// The plugin does not touch any window. An application that wants its window in
+// front when it is started again does that in the callback. As in Tauri, showing a
+// window does not bring it forward when it is already visible, and focusing it does
+// nothing while it is hidden or minimized, so do all three:
+//
+//	single_instance.WithOnSecondInstance(func(args []string, cwd string) {
+//		_ = app.ShowWindow("main")
+//		_ = app.UnminimizeWindow("main")
+//		_ = app.FocusWindow("main")
+//	})
 package single_instance
 
 import (

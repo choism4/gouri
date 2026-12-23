@@ -52,7 +52,7 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 | `plugin-autostart` | Partial | Built-in; audit per-OS registration mechanism |
 | `plugin-window-state` | Partial | Built-in; audit saved-state coverage |
 | `plugin-deep-link` | Partial | Built-in incl. unregister; audit scheme registration per OS/installer |
-| `plugin-single-instance` | Partial | Built-in; audit argv/cwd forwarding semantics |
+| `plugin-single-instance` | Partial | Built-in; audit argv/cwd forwarding semantics. To bring the window forward call show, unminimize and set focus in the callback: as in Tauri, none of them implies the others |
 | `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
 | `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
 | `plugin-sql` | Partial | Zero-Cgo over Go `database/sql`; the only bundled driver is a built-in in-memory driver (`gouri_memory`) — real databases are bring-your-own `database/sql` driver |

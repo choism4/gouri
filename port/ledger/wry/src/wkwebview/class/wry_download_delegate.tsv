@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+26	macos,ios	impl	<WryDownloadDelegate as NSObjectProtocol>	b869a01f496f	not-applicable	read			Impl header.
+28	macos,ios	impl	<WryDownloadDelegate as WKDownloadDelegate>	5c8fd6e3215a	not-applicable	read			Impl header.
+30	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[download:decideDestinationUsingResponse:suggestedFilename:completionHandler:]	adbfccb05537	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	
+41	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[downloadDidFinish:]	28e1c5fba98c	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	
+46	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[download:didFailWithError:resumeData:]	0edff5a76807	divergent	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	A download that fails before a destination was chosen is reported with the original request URL upstream; Gouri reports an empty URL, or nothing if it was cancelled.
+53	macos,ios	method	WryDownloadDelegate::new	9d19ca2176e6	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass	

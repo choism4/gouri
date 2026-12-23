@@ -23,6 +23,7 @@ type fakeWin struct {
 	visible    bool
 	decorated  bool
 	title      string
+	focused    bool
 }
 
 type fakeWindowController struct {
@@ -61,6 +62,16 @@ func (c *fakeWindowController) ShowWindow(label string) error {
 		return fmt.Errorf("not found")
 	}
 	w.visible = true
+	return nil
+}
+
+// FocusWindow ignores a hidden window, as the runtimes do.
+func (c *fakeWindowController) FocusWindow(label string) error {
+	w, ok := c.wins[label]
+	if !ok {
+		return fmt.Errorf("not found")
+	}
+	w.focused = w.visible
 	return nil
 }
 
@@ -274,6 +285,9 @@ func TestWindowStateAtomicSaveRestoreAndIPC(t *testing.T) {
 	m := ctrl2.wins["main"]
 	if m.width != 1440 || m.height != 900 || m.x != 120 || m.y != 80 || !m.maximized || !m.visible || m.decorated || !m.fullscreen {
 		t.Fatalf("unexpected full restore for main: %+v", m)
+	}
+	if !m.focused {
+		t.Error("a window restored as visible was not focused; showing it does not bring it forward")
 	}
 }
 
