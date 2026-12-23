@@ -135,7 +135,8 @@ func (e webEnv) Call(r w.Ref, name, sig string, args ...w.Arg) (w.Value, error) 
 			if out == 0 {
 				return w.Value{}, nil
 			}
-			return w.Value{Text: e.stringValue(a.Ref(out))}, e.check(name)
+			text, err := e.readString(a.Ref(out))
+			return w.Value{Text: text}, err
 		}
 		return w.Value{Object: w.Ref(out)}, nil
 	}
