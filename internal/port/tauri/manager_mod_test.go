@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
@@ -29,6 +30,7 @@ func TestStringReplaceWithCallback(t *testing.T) {
 }
 
 func TestCheckGetURL(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	dev := "http://localhost:4000"
 	ctx := &Context{}
 	ctx.Config.Build.DevURL = &dev
@@ -102,6 +104,7 @@ func setupEvents(t *testing.T, anyTarget bool) (*App, []eventSource, *[]string) 
 }
 
 func TestManagerEmit(t *testing.T) {
+	guitest.Headless(t, "event delivery uses only windows of runtimetest.Fake")
 	_, sources, got := setupEvents(t, true)
 	want := []string{"app", "app_any", "window", "window_any", "webview", "webview_any", "webview_window", "webview_window_any"}
 	slices.Sort(want)
@@ -118,6 +121,7 @@ func TestManagerEmit(t *testing.T) {
 }
 
 func TestManagerEmitTo(t *testing.T) {
+	guitest.Headless(t, "event delivery uses only windows of runtimetest.Fake")
 	app, sources, got := setupEvents(t, false)
 	for i, src := range sources {
 		check := func(target event.EventTarget, id string) {

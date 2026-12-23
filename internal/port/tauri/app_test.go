@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -77,6 +78,7 @@ func runKind(e RunEvent) string {
 }
 
 func TestApplicationRecording(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	data, e := os.ReadFile("testdata/application/trace.json")
 	if e != nil {
 		t.Fatal(e)
@@ -193,6 +195,7 @@ func TestApplicationRecording(t *testing.T) {
 }
 
 func TestApplicationHooks(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	b := fakeBuilder()
 	copyOfBuilder := *b
 	var trace []string
@@ -295,6 +298,7 @@ func (t trackedResource) ResourceName() string { return "tracked" }
 func (t trackedResource) Close()               { t.onClose() }
 
 func TestRestartOrder(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	var trace []string
 	a, e := fakeBuilder().Build(&Context{RestartProcess: func() error { trace = append(trace, "restart"); return nil }})
 	if e != nil {
@@ -323,6 +327,7 @@ func TestRestartOrder(t *testing.T) {
 }
 
 func TestApplicationCommandsAndTargets(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	if z85([]byte{0x86, 0x4F, 0xD2, 0x6F, 0xB5, 0x59, 0xF7, 0x5B}) != "HelloWorld" {
 		t.Fatal("Z85")
 	}
@@ -381,6 +386,7 @@ func TestDevAssetsStayInsideRoot(t *testing.T) {
 }
 
 func TestApplicationProtocolAndClose(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	ctx := &Context{Assets: tauriutils.NewEmbeddedAssets(map[string][]byte{"/about/index.html": []byte("about")}, nil, nil)}
 	b := fakeBuilder()
 	ctx.Config.App.Security.Headers = &tauriutils.HeaderConfig{PermissionsPolicy: &tauriutils.HeaderSource{Inline: "camera=()"}}
@@ -465,6 +471,7 @@ func TestApplicationProtocolAndClose(t *testing.T) {
 }
 
 func TestCoreRegistrationAndReentry(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	var log []string
 	b := fakeBuilder()
 	b.owner.Load().core = []func() (*Plugin, error){func() (*Plugin, error) {
@@ -496,6 +503,7 @@ func TestCoreRegistrationAndReentry(t *testing.T) {
 }
 
 func TestTypedPluginAndProtocolOwnership(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	type settings struct {
 		Enabled bool `json:"enabled"`
 	}
@@ -554,6 +562,7 @@ func TestLocalNetworkURL(t *testing.T) {
 }
 
 func TestAppRuntimeDuringSetup(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	for _, returning := range []bool{false, true} {
 		var exit int32
 		b := fakeBuilder()
@@ -615,6 +624,7 @@ func TestAppRuntimeDuringSetup(t *testing.T) {
 }
 
 func TestApplicationConstructors(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	scripts := []string{"first"}
 	icon := []byte{1}
 	ctx := NewContext(tauriutils.Config{}, nil, nil, icon, tauriutils.PackageInfo{}, Pattern{Kind: PatternIsolation, Key: "placeholder"}, nil, scripts)
@@ -670,6 +680,7 @@ func (*mobileWindowProbe) ActivityName() (string, error)    { return "activity",
 func (*mobileWindowProbe) SceneIdentifier() (string, error) { return "scene", nil }
 
 func TestManagerUntilDestroyed(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	b := fakeBuilder()
 	var trace []string
 	b, _ = b.OnWindowEvent(func(_ *Window, e WindowEvent) {
@@ -754,6 +765,7 @@ func TestManagerUntilDestroyed(t *testing.T) {
 }
 
 func TestPreventExitAndCleanup(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	a, err := fakeBuilder().Build(&Context{})
 	if err != nil {
 		t.Fatal(err)
@@ -784,6 +796,7 @@ func TestPreventExitAndCleanup(t *testing.T) {
 }
 
 func TestDestroyOrder(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	var trace []string
 	log := func(s string) { trace = append(trace, s) }
 	destroyed := func(e RunEvent) bool {
@@ -842,6 +855,7 @@ func TestDestroyOrder(t *testing.T) {
 }
 
 func TestIterationCloseAndPluginRemoval(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	var trace []string
 	b, _ := fakeBuilder().Plugin(&Plugin{Name: "first", OnEvent: func(h *AppHandle, _ RunEvent) { h.RemovePlugin("second") }})
 	b, _ = b.Plugin(&Plugin{Name: "second", OnDrop: func(*AppHandle) { trace = append(trace, "drop") }, OnEvent: func(*AppHandle, RunEvent) { trace = append(trace, "event") }})
@@ -884,6 +898,7 @@ func TestDropScope(t *testing.T) {
 }
 
 func TestRequiredHooks(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	ctx := &Context{}
 	ctx.Config.App.TrayIcon = &tauriutils.TrayIconConfig{}
 	var missing MissingSliceError
@@ -910,6 +925,7 @@ func TestRequiredHooks(t *testing.T) {
 }
 
 func TestPendingOriginAndIsolation(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	u, _ := url.Parse("tauri://localhost/")
 	for _, https := range []bool{false, true} {
 		want := "tauri://localhost"
@@ -950,6 +966,7 @@ func TestPendingOriginAndIsolation(t *testing.T) {
 }
 
 func TestEventCommandArgumentOrder(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	a, err := fakeBuilder().Build(&Context{})
 	if err != nil {
 		t.Fatal(err)
