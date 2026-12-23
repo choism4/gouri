@@ -10,11 +10,12 @@ package tauriutils
 import (
 	"fmt"
 	"math"
-	"net/url"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+
+	porturl "github.com/choism4/gouri/internal/port/url"
 )
 
 // rawKV preserves source order and duplicate object keys for typed serde
@@ -544,72 +545,14 @@ func serdeUnknownVariant(got, expected string) error {
 	return fmt.Errorf("unknown variant `%s`, expected %s", got, expected)
 }
 
-// parseAbsoluteURL validates a URL string matching the url crate's Url::parse
-// behavior for config fields (requires a valid ASCII scheme followed by ':').
-// Note: Go's net/url differs from the Rust url crate (WHATWG) on some edge cases
-// such as whitespace stripping, backslash normalization, and opaque paths.
+// parseAbsoluteURL validates and normalizes a URL string using internal/port/url
+// (matching the WHATWG url crate used by tauri-utils 2.10.4).
 func parseAbsoluteURL(raw string) (string, error) {
-	if raw == "" {
-		return "", fmt.Errorf("relative URL without a base")
-	}
-	// Strip ASCII C0 control chars and leading/trailing whitespace like WHATWG url 2.5.8.
-	s := strings.TrimFunc(raw, func(r rune) bool { return r <= 0x20 })
-	colon := strings.IndexByte(s, ':')
-	if colon <= 0 {
-		return "", fmt.Errorf("relative URL without a base")
-	}
-	scheme := s[:colon]
-	if !isURLScheme(scheme) {
-		return "", fmt.Errorf("relative URL without a base")
-	}
-	if _, err := url.Parse(s); err != nil {
+	u, err := porturl.Parse(raw)
+	if err != nil {
 		return "", err
 	}
-	// Normalize scheme to lowercase like url::Url::as_str().
-	lowerScheme := strings.ToLower(scheme)
-	rest := s[colon+1:]
-	// For special schemes (http/https/ws/wss/ftp), url::Url normalizes authority and adds trailing '/'.
-	if (lowerScheme == "http" || lowerScheme == "https" || lowerScheme == "ws" || lowerScheme == "wss" || lowerScheme == "ftp") && strings.HasPrefix(rest, "//") {
-		u, err := url.Parse(lowerScheme + ":" + rest)
-		if err != nil {
-			return "", err
-		}
-		if u.Host == "" {
-			return "", fmt.Errorf("empty host")
-		}
-		if u.Path == "" {
-			u.Path = "/"
-		}
-		// Lowercase host.
-		u.Host = strings.ToLower(u.Host)
-		// Strip default ports.
-		if (lowerScheme == "http" || lowerScheme == "ws") && strings.HasSuffix(u.Host, ":80") {
-			u.Host = strings.TrimSuffix(u.Host, ":80")
-		} else if (lowerScheme == "https" || lowerScheme == "wss") && strings.HasSuffix(u.Host, ":443") {
-			u.Host = strings.TrimSuffix(u.Host, ":443")
-		} else if lowerScheme == "ftp" && strings.HasSuffix(u.Host, ":21") {
-			u.Host = strings.TrimSuffix(u.Host, ":21")
-		}
-		return u.String(), nil
-	}
-	return lowerScheme + ":" + rest, nil
-}
-
-func isURLScheme(s string) bool {
-	if s == "" {
-		return false
-	}
-	c0 := s[0]
-	if !((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z')) {
-		return false
-	}
-	for i := 1; i < len(s); i++ {
-		c := s[i]
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.') {
-			return false
-		}
-	}
-	return true
+	return u.AsStr(), nil
 }
 
 // parseSemver validates and normalizes a version string matching semver 1.0.28 Version::from_str.

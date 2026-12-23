@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	porturl "github.com/choism4/gouri/internal/port/url"
 )
 
 // WebviewUrlKind identifies the WebviewUrl variant.
@@ -40,11 +42,13 @@ func decodeWebviewUrl(v any) (WebviewUrl, error) {
 	if err != nil {
 		return WebviewUrl{}, fmt.Errorf("data did not match any variant of untagged enum WebviewUrlDeserializer")
 	}
-	if parsed, err := parseAbsoluteURL(s); err == nil {
-		if strings.HasPrefix(parsed, "https:") || strings.HasPrefix(parsed, "http:") {
-			return WebviewUrl{Kind: WebviewUrlExternal, Value: parsed}, nil
+	// Match src/config.rs:88-107: parse via WHATWG url first, then select
+	// External (http/https) vs CustomProtocol (other schemes) vs App (path).
+	if u, err := porturl.Parse(s); err == nil {
+		if u.Scheme() == "https" || u.Scheme() == "http" {
+			return WebviewUrl{Kind: WebviewUrlExternal, Value: u.AsStr()}, nil
 		}
-		return WebviewUrl{Kind: WebviewUrlCustomProtocol, Value: parsed}, nil
+		return WebviewUrl{Kind: WebviewUrlCustomProtocol, Value: u.AsStr()}, nil
 	}
 	return WebviewUrl{Kind: WebviewUrlApp, Value: s}, nil
 }

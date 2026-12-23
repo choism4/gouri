@@ -186,8 +186,8 @@ func TestQ191Recording(t *testing.T) {
 	if err := sc.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if checked != 1198 || skipped != 30 {
-		t.Fatalf("unexpected recording counts: checked=%d skipped=%d (want 1198/30)", checked, skipped)
+	if checked != 1228 || skipped != 0 {
+		t.Fatalf("unexpected recording counts: checked=%d skipped=%d (want 1228/0)", checked, skipped)
 	}
 }
 
