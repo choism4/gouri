@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/choism4/gouri/internal/guitest"
 	"os"
 	"reflect"
 	"strings"
@@ -93,6 +94,7 @@ func mobileAPI(e *mobileJNI, b IOSBridge) *PluginAPI[struct{}] {
 	return &PluginAPI[struct{}]{PluginHandle: PluginHandle{"example", h}, raw: json.RawMessage(`{"a": 1}`)}
 }
 func TestMobileJNI(t *testing.T) {
+	guitest.Headless(t, "The mobile runtime and native calls are simulated in Go.")
 	e := &mobileJNI{}
 	api := mobileAPI(e, nil)
 	p, err := api.RegisterAndroidPlugin("org.example", "MyPlugin")
@@ -144,6 +146,7 @@ func TestMobileJNI(t *testing.T) {
 	}
 }
 func TestMobilePending(t *testing.T) {
+	guitest.Headless(t, "The mobile runtime and native calls are simulated in Go.")
 	var p pendingPluginCalls
 	var n atomic.Int32
 	id := p.reserve(func(ok bool, data json.RawMessage) {
@@ -232,6 +235,7 @@ func (v mobileView) WithWebview(f func(any)) error {
 	return nil
 }
 func TestMobileSwift(t *testing.T) {
+	guitest.Headless(t, "The mobile runtime and native calls are simulated in Go.")
 	b := &fakeSwift{}
 	p := mobileAPI(nil, b)
 	init := func() uintptr { b.trace = append(b.trace, "init"); return 9 }
@@ -324,6 +328,7 @@ func TestMobileRecording(t *testing.T) {
 }
 
 func TestMobileOwner(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	app, w, d, _, _ := newTestWindowEnv(t, "source")
 	d.activityName = "Main"
 	d.sceneID = "scene"
@@ -353,6 +358,7 @@ func TestMobileOwner(t *testing.T) {
 }
 
 func TestMobileIOSCreation(t *testing.T) {
+	guitest.Headless(t, "The mobile runtime and native calls are simulated in Go.")
 	b := &fakeSwift{failure: errors.New("missing Swift function")}
 	v := &Webview{detached: rt.DetachedWebview{Dispatcher: mobileView{b: b}}}
 	if err := iosWebviewCreated(v, b); err != b.failure || strings.Join(b.trace, ",") != "borrow,22 23,release" {
@@ -411,6 +417,7 @@ func TestMobileChannelDelivery(t *testing.T) {
 }
 
 func TestMobileWebviewReply(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	b := &fakeSwift{}
 	v.AppHandle().core.context.IOS = b
@@ -431,6 +438,7 @@ type deferredMobileView struct {
 
 func (v *deferredMobileView) WithWebview(f func(any)) error { v.queued = f; return nil }
 func TestMobileQueuedCreation(t *testing.T) {
+	guitest.Headless(t, "The mobile runtime and native calls are simulated in Go.")
 	d := &deferredMobileView{}
 	v := &Webview{detached: rt.DetachedWebview{Dispatcher: d}}
 	b := &fakeSwift{}
@@ -444,6 +452,7 @@ func TestMobileQueuedCreation(t *testing.T) {
 }
 
 func TestMobileLateReply(t *testing.T) {
+	guitest.Headless(t, "The mobile runtime and native calls are simulated in Go.")
 	e := &mobileJNI{}
 	p := mobileAPI(e, nil)
 	ch := p.mobileRequest("android", "goNow", nil)
