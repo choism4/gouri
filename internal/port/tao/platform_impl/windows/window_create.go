@@ -627,7 +627,7 @@ func forceWindowActive(handle HWND, open func() bool) {
 	}
 
 	// Simulate an Alt key press and release to bypass the foreground lock.
-	altSC := uint16(sys.MapVirtualKey(VK_MENU, MAPVK_VK_TO_VSC))
+	altSC := uint16(sys.MapVirtualKey(uint32(VK_MENU), MAPVK_VK_TO_VSC))
 	inputs := []INPUT{
 		{
 			Type: INPUT_KEYBOARD,

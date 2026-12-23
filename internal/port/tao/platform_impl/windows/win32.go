@@ -278,12 +278,10 @@ const (
 	WDA_NONE               uint32 = 0x00000000
 	WDA_EXCLUDEFROMCAPTURE uint32 = 0x00000011
 
-	// Keyboard input for forceWindowActive.
+	// Keyboard input for forceWindowActive. The virtual keys are in keyboard_win32.go.
 	INPUT_KEYBOARD        uint32 = 1
 	KEYEVENTF_EXTENDEDKEY uint32 = 0x0001
 	KEYEVENTF_KEYUP       uint32 = 0x0002
-	VK_MENU               uint32 = 0x12
-	VK_LMENU              uint16 = 0xA4
 	MAPVK_VK_TO_VSC       uint32 = 0
 )
 

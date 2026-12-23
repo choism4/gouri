@@ -15,7 +15,8 @@ import (
 // WindowState is what the window procedure and the Window methods share.
 //
 // Upstream wraps the whole struct in Arc<Mutex<..>>; here the mutex is a field
-// and exported methods take it. The keyboard modifier field arrives with W6.
+// and exported methods take it. The modifiers_state field
+// arrives with update_modifiers in W2.
 type WindowState struct {
 	mu sync.Mutex
 
