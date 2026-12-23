@@ -7,6 +7,7 @@
 package wkwebview
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/wry"
@@ -80,10 +81,14 @@ func navigationPolicyResponse(this *wryNavigationDelegateIvars, response ID) int
 	// WebKit leaves Content-Disposition: attachment to the client and commits a
 	// displayable attachment (PDF, image, text...) as a page otherwise, which shows
 	// up blank. Download it instead, as browsers and the other backends do.
-	if (!canShowMIMEType || isAttachment(response)) && this.hasDownloadHandler {
-		return wkNavigationResponsePolicyDownload
+	att := isAttachment(response)
+	policy := wkNavigationResponsePolicyAllow
+	if (!canShowMIMEType || att) && this.hasDownloadHandler {
+		policy = wkNavigationResponsePolicyDownload
 	}
-	return wkNavigationResponsePolicyAllow
+	fmt.Printf("DIAG navigationPolicyResponse canShow=%v isAttachment=%v hasDownloadHandler=%v policy=%d\n",
+		canShowMIMEType, att, this.hasDownloadHandler, policy)
+	return policy
 }
 
 // isAttachment says whether the response is an HTTP response with Content-Disposition: attachment.

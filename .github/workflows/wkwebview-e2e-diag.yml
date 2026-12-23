@@ -1,0 +1,29 @@
+name: WKWebView E2E diag
+
+on:
+  push:
+    branches: [choism4/diag-wkwebview-intel]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: wkwebview E2E (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+    env:
+      CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+      - name: Run TestE2ENativeWebView
+        run: go test -p 2 -v -timeout 6m -run '^TestE2ENativeWebView$' ./internal/port/wry/wkwebview

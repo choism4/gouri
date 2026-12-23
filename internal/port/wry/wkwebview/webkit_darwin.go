@@ -11,6 +11,7 @@ package wkwebview
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"unsafe"
@@ -435,7 +436,16 @@ func (cocoa) WebViewEvaluateJavaScript(webview ID, js string, done func(value ID
 		send(webview, sel, objc.NSString(js), objcID(0))
 		return
 	}
-	withBlock(func(_ pureobjc.Block, value, _ objcID) { done(ID(value)) }, func(block pureobjc.Block) {
+	withBlock(func(_ pureobjc.Block, value, errObj objcID) {
+		if errObj != 0 {
+			fmt.Printf("DIAG eval err=%d domain=%q desc=%q js=%q\n",
+				get[int](ID(errObj), "code"),
+				text(send(ID(errObj), "domain")),
+				text(send(ID(errObj), "localizedDescription")),
+				js)
+		}
+		done(ID(value))
+	}, func(block pureobjc.Block) {
 		send(webview, sel, objc.NSString(js), block)
 	})
 }
@@ -541,20 +551,46 @@ func (cocoa) CallBlockID(block, value ID)      { callBlock(block, uintptr(value)
 
 func (cocoa) ActionRequest(action ID) ID { return retained(send(action, "request")) }
 func (cocoa) ActionRespondsToShouldPerformDownload(action ID) bool {
-	return responds(action, "shouldPerformDownload")
+	raw := get[uintptr](action, "respondsToSelector:", objc.Sel("shouldPerformDownload"))
+	b := responds(action, "shouldPerformDownload")
+	fmt.Printf("DIAG action.respondsToShouldPerformDownload raw=%#x bool=%v\n", raw, b)
+	return b
 }
 func (cocoa) ActionShouldPerformDownload(action ID) bool {
-	return get[bool](action, "shouldPerformDownload")
+	raw := get[uintptr](action, "shouldPerformDownload")
+	b := get[bool](action, "shouldPerformDownload")
+	fmt.Printf("DIAG action.shouldPerformDownload raw=%#x bool=%v\n", raw, b)
+	return b
 }
 func (cocoa) NavigationResponseCanShowMIMEType(response ID) bool {
-	return get[bool](response, "canShowMIMEType")
+	raw := get[uintptr](response, "canShowMIMEType")
+	b := get[bool](response, "canShowMIMEType")
+	r := ID(send(response, "response"))
+	urlStr := text(send(ID(send(r, "URL")), "absoluteString"))
+	mainRaw := get[uintptr](response, "isForMainFrame")
+	mainB := get[bool](response, "isForMainFrame")
+	fmt.Printf("DIAG navResp url=%q mainRaw=%#x main=%v canShowRaw=%#x canShow=%v respClass=%q\n",
+		urlStr, mainRaw, mainB, raw, b, text(send(ID(send(r, "class")), "description")))
+	return b
 }
 func (cocoa) NavigationResponseHeader(response ID, name string) (string, bool) {
 	r := ID(send(response, "response"))
-	if !get[bool](r, "isKindOfClass:", obj(class("NSHTTPURLResponse"))) {
+	httpCls := obj(class("NSHTTPURLResponse"))
+	rawKind := get[uintptr](r, "isKindOfClass:", httpCls)
+	kind := get[bool](r, "isKindOfClass:", httpCls)
+	fmt.Printf("DIAG navRespHeader name=%q isKindRaw=%#x isKind=%v\n", name, rawKind, kind)
+	if !kind {
 		return "", false
 	}
-	return str(send(ID(send(r, "allHeaderFields")), "valueForKey:", objc.NSString(name)))
+	fields := ID(send(r, "allHeaderFields"))
+	vk := send(fields, "valueForKey:", objc.NSString(name))
+	okObj := send(fields, "objectForKey:", objc.NSString(name))
+	vh := send(r, "valueForHTTPHeaderField:", objc.NSString(name))
+	fmt.Printf("DIAG navRespHeader fieldsClass=%q valueForKey=%q objectForKey=%q valueForHTTPHeaderField=%q\n",
+		text(send(ID(send(fields, "class")), "description")),
+		text(vk), text(okObj), text(vh))
+	fmt.Printf("DIAG navRespHeader allHeaderFields=%q\n", text(send(fields, "description")))
+	return str(vk)
 }
 
 func (cocoa) DownloadSetDelegate(download, delegate ID) {
