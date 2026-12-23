@@ -259,11 +259,7 @@ func (m *Menus) whenShut(n *nativeMenu, fn func() error) error {
 
 func (m *Menus) sync(n *nativeMenu) error {
 	return m.whenShut(n, func() error {
-		items := n.menu.Items()
-		if err := m.checkKeys(items); err != nil {
-			return err // before anything has changed
-		}
-		err := m.fill(n, n.port, &n.nodes, items)
+		err := m.fill(n, n.port, &n.nodes, n.menu.Items())
 		if n == m.installed {
 			err = errors.Join(err, m.applyRoles(n))
 		}
@@ -434,23 +430,6 @@ func (m *Menus) label(item menu.Item) string {
 		return item.Text()
 	}
 	return strings.ReplaceAll(item.Text(), "&", "&&")
-}
-
-func (m *Menus) checkKeys(items []menu.Item) error {
-	for _, item := range items {
-		if item == nil {
-			continue
-		}
-		if _, err := m.key(item); err != nil {
-			return err
-		}
-		if s, ok := item.(*menu.Submenu); ok {
-			if err := m.checkKeys(s.Items()); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // key is the accelerator in the words of the port, or nil if there is none. The port ignores one that
