@@ -8,10 +8,34 @@ package tauri
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 )
+
+// renamedString reads a string. expected is what the message calls it.
+func renamedString(data []byte, dst *string, expected string) error {
+	err := decodeJSON(data, dst)
+	if err != nil {
+		return errors.New(strings.TrimSuffix(err.Error(), "a string") + expected)
+	}
+	return nil
+}
+
+// pathBuf is PathBuf.
+type pathBuf string
+
+func (p *pathBuf) UnmarshalJSON(data []byte) error {
+	return renamedString(data, (*string)(p), "path string")
+}
+
+// borrowedStr is &str.
+type borrowedStr string
+
+func (s *borrowedStr) UnmarshalJSON(data []byte) error {
+	return renamedString(data, (*string)(s), "a borrowed string")
+}
 
 // TrayIconOptions are the options of the command new.
 type TrayIconOptions struct {
@@ -20,7 +44,7 @@ type TrayIconOptions struct {
 	Icon                *jsImage `json:"icon"`
 	Tooltip             *string  `json:"tooltip"`
 	Title               *string  `json:"title"`
-	TempDirPath         *string  `json:"tempDirPath"`
+	TempDirPath         *pathBuf `json:"tempDirPath"`
 	IconAsTemplate      *bool    `json:"iconAsTemplate"`
 	MenuOnLeftClick     *bool    `json:"menuOnLeftClick"`
 	ShowMenuOnLeftClick *bool    `json:"showMenuOnLeftClick"`
@@ -49,7 +73,7 @@ func newTrayCommand(w *Webview, o TrayIconOptions, handler ipc.Channel) (any, er
 		}
 		b.Icon(*icon)
 	}
-	b.attrs.Tooltip, b.attrs.Title, b.attrs.TempDirPath = o.Tooltip, o.Title, o.TempDirPath
+	b.attrs.Tooltip, b.attrs.Title, b.attrs.TempDirPath = o.Tooltip, o.Title, (*string)(o.TempDirPath)
 	if o.IconAsTemplate != nil {
 		b.IconAsTemplate(*o.IconAsTemplate)
 	}
@@ -105,10 +129,10 @@ var trayCommands = map[string]command{
 	}},
 	"get_by_id": {run: func(c *commandCall) func() (any, error) {
 		w := c.webview()
-		var id string
+		var id borrowedStr
 		c.arg("id", &id)
 		return func() (any, error) {
-			if rid, ok := w.manager().Tray.TrayResourceByID(id); ok {
+			if rid, ok := w.manager().Tray.TrayResourceByID(string(id)); ok {
 				return rid, nil
 			}
 			return nil, nil
@@ -116,12 +140,12 @@ var trayCommands = map[string]command{
 	}},
 	"remove_by_id": {run: func(c *commandCall) func() (any, error) {
 		w := c.webview()
-		var id string
+		var id borrowedStr
 		c.arg("id", &id)
 		return func() (any, error) {
-			t := w.RemoveTrayByID(id)
+			t := w.RemoveTrayByID(string(id))
 			if t == nil {
-				return nil, &Error{Kind: ErrKindAnyhow, Cause: errors.New("Can't find a tray associated with this id: " + id)}
+				return nil, &Error{Kind: ErrKindAnyhow, Cause: errors.New("Can't find a tray associated with this id: " + string(id))}
 			}
 			t.Close()
 			return nil, nil
@@ -157,7 +181,7 @@ var trayCommands = map[string]command{
 	"set_tooltip":          trayValue("tooltip", (*TrayIcon).SetTooltip),
 	"set_title":            trayValue("title", (*TrayIcon).SetTitle),
 	"set_visible":          trayValue("visible", (*TrayIcon).SetVisible),
-	"set_temp_dir_path":    trayValue("path", (*TrayIcon).SetTempDirPath),
+	"set_temp_dir_path":    trayValue("path", func(t *TrayIcon, path *pathBuf) error { return t.SetTempDirPath((*string)(path)) }),
 	"set_icon_as_template": trayValue("asTemplate", (*TrayIcon).SetIconAsTemplate),
 	"set_icon_with_as_template": oneTray(func(c *commandCall) func(*TrayIcon) error {
 		w := c.webview()

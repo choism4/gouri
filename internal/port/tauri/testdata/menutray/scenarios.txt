@@ -1,0 +1,605 @@
+# Each line is a command of the plugins menu and tray with its arguments, or something without a command
+# (api). README.md says more. $1 is the first resource id of the scenario, $2 the second and so on, in the
+# order in which the answers bring them.
+
+scenario new with every kind and its defaults
+menu|new {"kind":"Menu","options":{},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","options":{},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Check","options":{},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Icon","options":{},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Copy"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","handler":"__CHANNEL__:0"}
+menu|new {"kind":"Check","handler":"__CHANNEL__:0"}
+menu|new {"kind":"Icon","handler":"__CHANNEL__:0"}
+
+scenario new with every option
+menu|new {"kind":"Menu","options":{"id":"m","text":"ignored","enabled":false,"items":[]},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","options":{"id":"a","text":"&A","enabled":false,"accelerator":"CmdOrCtrl+Shift+KeyA"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"s","text":"S","enabled":false,"icon":"Folder","items":[]},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"s2","text":"S","icon":{"rgba":[7,0,0,255],"width":1,"height":1}},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Check","options":{"id":"c","text":"C","checked":true,"enabled":true,"accelerator":"Alt+F4"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Icon","options":{"id":"i","text":"I","icon":{"rgba":[1,0,0,255],"width":1,"height":1},"accelerator":"F1"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Icon","options":{"id":"n","text":"N","icon":"Add","enabled":false},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"id":"ignored","item":"Quit","text":"Leave"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","options":{"id":"bad","text":"bad accelerator","accelerator":"Nope+X"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","options":{"id":"empty","text":"","accelerator":""},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","options":{"id":"a","text":"the same id again"},"handler":"__CHANNEL__:0"}
+
+scenario every predefined item
+menu|new {"kind":"Predefined","options":{"item":"Separator"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Copy"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Cut"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Paste"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"SelectAll"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Undo"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Redo"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Minimize"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Maximize"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Fullscreen"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Hide"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"HideOthers"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"ShowAll"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"CloseWindow"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Quit"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Services"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"BringAllToFront"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Separator":null},"text":"text of Separator"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Copy":null},"text":"text of Copy"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Cut":null},"text":"text of Cut"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Paste":null},"text":"text of Paste"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"SelectAll":null},"text":"text of SelectAll"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Undo":null},"text":"text of Undo"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Redo":null},"text":"text of Redo"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Minimize":null},"text":"text of Minimize"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Maximize":null},"text":"text of Maximize"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Fullscreen":null},"text":"text of Fullscreen"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Hide":null},"text":"text of Hide"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"HideOthers":null},"text":"text of HideOthers"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"ShowAll":null},"text":"text of ShowAll"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"CloseWindow":null},"text":"text of CloseWindow"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Quit":null},"text":"text of Quit"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Services":null},"text":"text of Services"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"BringAllToFront":null},"text":"text of BringAllToFront"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"About":null}},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"About":null},"text":"x"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"About":{}}},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"About":{"name":"n","version":"1","shortVersion":"s","authors":["a","b"],"comments":"c","copyright":"(c)","license":"l","website":"w","websiteLabel":"wl","credits":"cr","icon":{"rgba":[3,0,0,255],"width":1,"height":1}}}},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"items":[{"item":"Separator"},{"item":"Copy"},{"item":"Cut"},{"item":"Paste"},{"item":{"About":{"name":"n","version":"1","shortVersion":"s","authors":["a","b"],"comments":"c","copyright":"(c)","license":"l","website":"w","websiteLabel":"wl","credits":"cr","icon":{"rgba":[3,0,0,255],"width":1,"height":1}}},"text":"About"},{"item":{"About":null}},{"item":{"About":{"authors":[]}}}]},"handler":"__CHANNEL__:0"}
+menu|items {"rid":"$39","kind":"Menu"}
+
+scenario nested items of every kind
+menu|new {"kind":"Menu","options":{"id":"m","items":[{"id":"a","text":"A","enabled":false,"accelerator":"Ctrl+1"},{"id":"c","text":"C","checked":false},{"id":"c2","text":"C2","checked":true,"enabled":false,"accelerator":"Ctrl+2"},{"id":"i","text":"I","icon":"Home","accelerator":"Ctrl+3"},{"id":"i2","text":"I2","icon":{"rgba":[2,0,0,255],"width":1,"height":1},"enabled":false},{"item":"Separator"},{"item":"Copy","text":"Cp"},{"id":"s","text":"S","items":[{"id":"b","text":"B"},{"id":"t","text":"T","items":[],"icon":"Remove"}]}]},"handler":"__CHANNEL__:0"}
+menu|items {"rid":"$1","kind":"Menu"}
+menu|items {"rid":"$9","kind":"Submenu"}
+menu|get {"rid":"$1","kind":"Menu","id":"a"}
+menu|get {"rid":"$1","kind":"Menu","id":"b"}
+menu|get {"rid":"$1","kind":"Menu","id":"s"}
+menu|get {"rid":"$9","kind":"Submenu","id":"t"}
+menu|get {"rid":"$9","kind":"Submenu","id":"none"}
+menu|new {"kind":"Submenu","options":{"id":"m2","text":"M2","items":[{"id":"a","text":"A","enabled":false,"accelerator":"Ctrl+1"},{"id":"c","text":"C","checked":false},{"id":"c2","text":"C2","checked":true,"enabled":false,"accelerator":"Ctrl+2"},{"id":"i","text":"I","icon":"Home","accelerator":"Ctrl+3"},{"id":"i2","text":"I2","icon":{"rgba":[2,0,0,255],"width":1,"height":1},"enabled":false},{"item":"Separator"},{"item":"Copy","text":"Cp"},{"id":"s","text":"S","items":[{"id":"b","text":"B"},{"id":"t","text":"T","items":[],"icon":"Remove"}]}]},"handler":"__CHANNEL__:0"}
+menu|items {"rid":"$15","kind":"Submenu"}
+
+scenario items by resource id
+menu|new {"kind":"MenuItem","options":{"id":"a","text":"A"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Check","options":{"id":"c","text":"C"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Icon","options":{"id":"i","text":"I"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Cut"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"s","text":"S"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"id":"m","items":[["$1","MenuItem"],["$2","Check"],["$3","Icon"],["$4","Predefined"],["$5","Submenu"]]},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"m2","text":"M2","items":[["$1","MenuItem"],["$2","Check"],["$3","Icon"],["$4","Predefined"],["$5","Submenu"]]},"handler":"__CHANNEL__:0"}
+menu|append {"rid":"$6","kind":"Menu","items":[["$1","MenuItem"],["$2","Check"],{"text":"new"}]}
+menu|prepend {"rid":"$6","kind":"Menu","items":[["$3","Icon"],["$4","Predefined"],{"id":"n","text":"new"}]}
+menu|insert {"rid":"$6","kind":"Menu","items":[["$1","MenuItem"],["$2","Check"],["$3","Icon"]],"position":1}
+menu|append {"rid":"$7","kind":"Submenu","items":[["$1","MenuItem"]]}
+menu|prepend {"rid":"$7","kind":"Submenu","items":[["$2","Check"]]}
+menu|insert {"rid":"$7","kind":"Submenu","items":[{"text":"x","id":"x"},{"text":"y","id":"y"}],"position":2}
+menu|items {"rid":"$6","kind":"Menu"}
+menu|items {"rid":"$7","kind":"Submenu"}
+menu|insert {"rid":"$6","kind":"Menu","items":[],"position":0}
+menu|append {"rid":"$6","kind":"Menu","items":[["$1","MenuItem"],["$1","Check"],["$2","Check"]]}
+menu|append {"rid":"$6","kind":"Menu","items":[["$6","Menu"]]}
+menu|append {"rid":"$5","kind":"Submenu","items":[["$5","Submenu"]]}
+menu|append {"rid":"$5","kind":"Submenu","items":[["$7","Submenu"]]}
+menu|append {"rid":"$7","kind":"Submenu","items":[["$5","Submenu"]]}
+menu|items {"rid":"$6","kind":"Menu"}
+
+scenario remove
+menu|new {"kind":"Menu","options":{"id":"m","items":[{"id":"a","text":"A"},{"id":"b","text":"B"},{"id":"c","text":"C","checked":true},{"item":"Copy"},{"id":"s","text":"S","items":[{"id":"d","text":"D"}]},{"id":"i","text":"I","icon":"User"}]},"handler":"__CHANNEL__:0"}
+menu|items {"rid":"$1","kind":"Menu"}
+menu|remove {"rid":"$1","kind":"Menu","item":["$2","MenuItem"]}
+menu|remove {"rid":"$1","kind":"Menu","item":["$2","MenuItem"]}
+menu|remove {"rid":"$1","kind":"Menu","item":["$2","Check"]}
+menu|remove {"rid":"$1","kind":"Menu","item":["$1","Menu"]}
+menu|remove_at {"rid":"$1","kind":"Menu","position":1}
+menu|remove_at {"rid":"$1","kind":"Menu","position":0}
+menu|remove_at {"rid":"$1","kind":"Menu","position":99}
+menu|remove_at {"rid":"$6","kind":"Submenu","position":0}
+menu|remove_at {"rid":"$6","kind":"Submenu","position":0}
+menu|items {"rid":"$1","kind":"Menu"}
+menu|remove_at {"rid":"$1","kind":"Menu","position":0}
+menu|remove_at {"rid":"$1","kind":"Menu","position":0}
+menu|remove_at {"rid":"$1","kind":"Menu","position":0}
+menu|remove_at {"rid":"$1","kind":"Menu","position":0}
+
+scenario text, enabled, accelerator, checked and icon
+menu|new {"kind":"MenuItem","options":{"id":"a","text":"A"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Check","options":{"id":"c","text":"C","checked":true},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Icon","options":{"id":"i","text":"I"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"Cut"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"s","text":"S"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"id":"m"},"handler":"__CHANNEL__:0"}
+menu|text {"rid":"$1","kind":"MenuItem"}
+menu|set_text {"rid":"$1","kind":"MenuItem","text":"n&ew MenuItem"}
+menu|text {"rid":"$1","kind":"MenuItem"}
+menu|is_enabled {"rid":"$1","kind":"MenuItem"}
+menu|set_enabled {"rid":"$1","kind":"MenuItem","enabled":false}
+menu|is_enabled {"rid":"$1","kind":"MenuItem"}
+menu|set_accelerator {"rid":"$1","kind":"MenuItem","accelerator":"Shift+A"}
+menu|set_accelerator {"rid":"$1","kind":"MenuItem","accelerator":"nope"}
+menu|set_accelerator {"rid":"$1","kind":"MenuItem","accelerator":null}
+menu|set_accelerator {"rid":"$1","kind":"MenuItem"}
+menu|set_icon {"rid":"$1","kind":"MenuItem","icon":"Bookmarks"}
+menu|set_icon {"rid":"$1","kind":"MenuItem","icon":{"rgba":[5,0,0,255],"width":1,"height":1}}
+menu|set_icon {"rid":"$1","kind":"MenuItem","icon":null}
+menu|set_icon {"rid":"$1","kind":"MenuItem"}
+menu|set_icon {"rid":"$1","kind":"MenuItem","icon":{"rgba":[1,2,3],"width":1,"height":1}}
+menu|is_checked {"rid":"$1"}
+menu|set_checked {"rid":"$1","checked":false}
+menu|is_checked {"rid":"$1"}
+menu|text {"rid":"$2","kind":"Check"}
+menu|set_text {"rid":"$2","kind":"Check","text":"n&ew Check"}
+menu|text {"rid":"$2","kind":"Check"}
+menu|is_enabled {"rid":"$2","kind":"Check"}
+menu|set_enabled {"rid":"$2","kind":"Check","enabled":false}
+menu|is_enabled {"rid":"$2","kind":"Check"}
+menu|set_accelerator {"rid":"$2","kind":"Check","accelerator":"Shift+A"}
+menu|set_accelerator {"rid":"$2","kind":"Check","accelerator":"nope"}
+menu|set_accelerator {"rid":"$2","kind":"Check","accelerator":null}
+menu|set_accelerator {"rid":"$2","kind":"Check"}
+menu|set_icon {"rid":"$2","kind":"Check","icon":"Bookmarks"}
+menu|set_icon {"rid":"$2","kind":"Check","icon":{"rgba":[5,0,0,255],"width":1,"height":1}}
+menu|set_icon {"rid":"$2","kind":"Check","icon":null}
+menu|set_icon {"rid":"$2","kind":"Check"}
+menu|set_icon {"rid":"$2","kind":"Check","icon":{"rgba":[1,2,3],"width":1,"height":1}}
+menu|is_checked {"rid":"$2"}
+menu|set_checked {"rid":"$2","checked":false}
+menu|is_checked {"rid":"$2"}
+menu|text {"rid":"$3","kind":"Icon"}
+menu|set_text {"rid":"$3","kind":"Icon","text":"n&ew Icon"}
+menu|text {"rid":"$3","kind":"Icon"}
+menu|is_enabled {"rid":"$3","kind":"Icon"}
+menu|set_enabled {"rid":"$3","kind":"Icon","enabled":false}
+menu|is_enabled {"rid":"$3","kind":"Icon"}
+menu|set_accelerator {"rid":"$3","kind":"Icon","accelerator":"Shift+A"}
+menu|set_accelerator {"rid":"$3","kind":"Icon","accelerator":"nope"}
+menu|set_accelerator {"rid":"$3","kind":"Icon","accelerator":null}
+menu|set_accelerator {"rid":"$3","kind":"Icon"}
+menu|set_icon {"rid":"$3","kind":"Icon","icon":"Bookmarks"}
+menu|set_icon {"rid":"$3","kind":"Icon","icon":{"rgba":[5,0,0,255],"width":1,"height":1}}
+menu|set_icon {"rid":"$3","kind":"Icon","icon":null}
+menu|set_icon {"rid":"$3","kind":"Icon"}
+menu|set_icon {"rid":"$3","kind":"Icon","icon":{"rgba":[1,2,3],"width":1,"height":1}}
+menu|is_checked {"rid":"$3"}
+menu|set_checked {"rid":"$3","checked":false}
+menu|is_checked {"rid":"$3"}
+menu|text {"rid":"$4","kind":"Predefined"}
+menu|set_text {"rid":"$4","kind":"Predefined","text":"n&ew Predefined"}
+menu|text {"rid":"$4","kind":"Predefined"}
+menu|is_enabled {"rid":"$4","kind":"Predefined"}
+menu|set_enabled {"rid":"$4","kind":"Predefined","enabled":false}
+menu|is_enabled {"rid":"$4","kind":"Predefined"}
+menu|set_accelerator {"rid":"$4","kind":"Predefined","accelerator":"Shift+A"}
+menu|set_accelerator {"rid":"$4","kind":"Predefined","accelerator":"nope"}
+menu|set_accelerator {"rid":"$4","kind":"Predefined","accelerator":null}
+menu|set_accelerator {"rid":"$4","kind":"Predefined"}
+menu|set_icon {"rid":"$4","kind":"Predefined","icon":"Bookmarks"}
+menu|set_icon {"rid":"$4","kind":"Predefined","icon":{"rgba":[5,0,0,255],"width":1,"height":1}}
+menu|set_icon {"rid":"$4","kind":"Predefined","icon":null}
+menu|set_icon {"rid":"$4","kind":"Predefined"}
+menu|set_icon {"rid":"$4","kind":"Predefined","icon":{"rgba":[1,2,3],"width":1,"height":1}}
+menu|is_checked {"rid":"$4"}
+menu|set_checked {"rid":"$4","checked":false}
+menu|is_checked {"rid":"$4"}
+menu|text {"rid":"$5","kind":"Submenu"}
+menu|set_text {"rid":"$5","kind":"Submenu","text":"n&ew Submenu"}
+menu|text {"rid":"$5","kind":"Submenu"}
+menu|is_enabled {"rid":"$5","kind":"Submenu"}
+menu|set_enabled {"rid":"$5","kind":"Submenu","enabled":false}
+menu|is_enabled {"rid":"$5","kind":"Submenu"}
+menu|set_accelerator {"rid":"$5","kind":"Submenu","accelerator":"Shift+A"}
+menu|set_accelerator {"rid":"$5","kind":"Submenu","accelerator":"nope"}
+menu|set_accelerator {"rid":"$5","kind":"Submenu","accelerator":null}
+menu|set_accelerator {"rid":"$5","kind":"Submenu"}
+menu|set_icon {"rid":"$5","kind":"Submenu","icon":"Bookmarks"}
+menu|set_icon {"rid":"$5","kind":"Submenu","icon":{"rgba":[5,0,0,255],"width":1,"height":1}}
+menu|set_icon {"rid":"$5","kind":"Submenu","icon":null}
+menu|set_icon {"rid":"$5","kind":"Submenu"}
+menu|set_icon {"rid":"$5","kind":"Submenu","icon":{"rgba":[1,2,3],"width":1,"height":1}}
+menu|is_checked {"rid":"$5"}
+menu|set_checked {"rid":"$5","checked":false}
+menu|is_checked {"rid":"$5"}
+menu|text {"rid":"$6","kind":"Menu"}
+menu|set_text {"rid":"$6","kind":"Menu","text":"n&ew Menu"}
+menu|text {"rid":"$6","kind":"Menu"}
+menu|is_enabled {"rid":"$6","kind":"Menu"}
+menu|set_enabled {"rid":"$6","kind":"Menu","enabled":false}
+menu|is_enabled {"rid":"$6","kind":"Menu"}
+menu|set_accelerator {"rid":"$6","kind":"Menu","accelerator":"Shift+A"}
+menu|set_accelerator {"rid":"$6","kind":"Menu","accelerator":"nope"}
+menu|set_accelerator {"rid":"$6","kind":"Menu","accelerator":null}
+menu|set_accelerator {"rid":"$6","kind":"Menu"}
+menu|set_icon {"rid":"$6","kind":"Menu","icon":"Bookmarks"}
+menu|set_icon {"rid":"$6","kind":"Menu","icon":{"rgba":[5,0,0,255],"width":1,"height":1}}
+menu|set_icon {"rid":"$6","kind":"Menu","icon":null}
+menu|set_icon {"rid":"$6","kind":"Menu"}
+menu|set_icon {"rid":"$6","kind":"Menu","icon":{"rgba":[1,2,3],"width":1,"height":1}}
+menu|is_checked {"rid":"$6"}
+menu|set_checked {"rid":"$6","checked":false}
+menu|is_checked {"rid":"$6"}
+
+scenario native icons
+menu|new {"kind":"Icon","options":{"id":"i","text":"I"},"handler":"__CHANNEL__:0"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Add"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Advanced"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Bluetooth"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Bookmarks"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Caution"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"ColorPanel"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"ColumnView"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Computer"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"EnterFullScreen"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Everyone"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"ExitFullScreen"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"FlowView"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Folder"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"FolderBurnable"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"FolderSmart"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"FollowLinkFreestanding"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"FontPanel"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"GoLeft"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"GoRight"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Home"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"IChatTheater"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"IconView"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Info"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"InvalidDataFreestanding"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"LeftFacingTriangle"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"ListView"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"LockLocked"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"LockUnlocked"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"MenuMixedState"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"MenuOnState"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"MobileMe"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"MultipleDocuments"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Network"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Path"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"PreferencesGeneral"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"QuickLook"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"RefreshFreestanding"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Refresh"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Remove"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"RevealFreestanding"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"RightFacingTriangle"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Share"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"Slideshow"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"SmartBadge"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"StatusAvailable"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"StatusNone"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"StatusPartiallyAvailable"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"StatusUnavailable"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"StopProgressFreestanding"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"StopProgress"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"TrashEmpty"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"TrashFull"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"User"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"UserAccounts"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"UserGroup"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"UserGuest"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":{"Add":null}}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":"NoSuchIcon"}
+menu|set_icon {"rid":"$1","kind":"Icon","icon":{"Add":1}}
+
+scenario icons from a resource, bytes and files
+image|new {"rgba":[1,2,3,4,5,6,7,8],"width":2,"height":1}
+menu|new {"kind":"Icon","options":{"id":"i","text":"I","icon":"$1"},"handler":"__CHANNEL__:0"}
+menu|set_icon {"rid":"$2","kind":"Icon","icon":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,218,99,224,18,145,211,0,0,0,205,0,101,181,199,150,82,0,0,0,0,73,69,78,68,174,66,96,130]}
+menu|set_icon {"rid":"$2","kind":"Icon","icon":[1,2,3]}
+menu|set_icon {"rid":"$2","kind":"Icon","icon":"$2"}
+menu|set_icon {"rid":"$2","kind":"Icon","icon":12345}
+menu|set_icon {"rid":"$2","kind":"Icon","icon":"/no/such/file.png"}
+tray|new {"options":{"id":"t","icon":"$1"},"handler":"__CHANNEL__:0"}
+resources|close {"rid":"$1"}
+menu|set_icon {"rid":"$2","kind":"Icon","icon":"$1"}
+menu|new {"kind":"Icon","options":{"id":"j","text":"J","icon":"$1"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"k","text":"K","icon":"$1"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"About":{"icon":"$1"}}},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"id":"l","items":[{"id":"a","text":"A"},{"text":"J","icon":"$1"}]},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"k","text":"K","icon":{"rgba":[1,0,0,255,1,0,0,255,1,0,0,255,1,0,0,255],"width":2,"height":2}},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"k","text":"K","icon":{"rgba":[1,2,3],"width":1,"height":1}},"handler":"__CHANNEL__:0"}
+
+scenario popup
+menu|new {"kind":"Menu","options":{"id":"m"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"s","text":"S"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","options":{"id":"a","text":"A"},"handler":"__CHANNEL__:0"}
+menu|popup {"rid":"$1","kind":"Menu"}
+menu|popup {"rid":"$1","kind":"Menu","window":"main","at":{"Physical":{"x":1,"y":-2}}}
+menu|popup {"rid":"$1","kind":"Menu","at":{"Logical":{"x":1.5,"y":2}}}
+menu|popup {"rid":"$1","kind":"Menu","window":"other"}
+menu|popup {"rid":"$1","kind":"Menu","window":null,"at":null}
+menu|popup {"rid":"$2","kind":"Submenu"}
+menu|popup {"rid":"$2","kind":"Submenu","window":"main","at":{"Physical":{"x":1,"y":-2}}}
+menu|popup {"rid":"$2","kind":"Submenu","at":{"Logical":{"x":1.5,"y":2}}}
+menu|popup {"rid":"$2","kind":"Submenu","window":"other"}
+menu|popup {"rid":"$2","kind":"Submenu","window":null,"at":null}
+menu|popup {"rid":"$3","kind":"MenuItem"}
+menu|popup {"rid":"$3","kind":"Menu"}
+menu|popup {"rid":1,"kind":"Menu"}
+menu|popup {"rid":1,"kind":"Menu","window":"other"}
+menu|popup {"rid":"$1","kind":"Menu","at":"Physical"}
+menu|popup {"rid":"$1","kind":"Menu","at":{"Physical":null}}
+menu|popup {"rid":"$1","kind":"Menu","at":{"Physical":{"x":1}}}
+menu|popup {"rid":"$1","kind":"Menu","at":{"Physical":{"x":1.5,"y":2}}}
+menu|popup {"rid":"$1","kind":"Menu","at":{"Other":{}}}
+menu|popup {"rid":"$1","kind":"Menu","at":{"Logical":{"x":"1","y":2}}}
+menu|popup {"rid":"$1","kind":"Menu","at":{}}
+menu|popup {"rid":"$1","kind":"Menu","at":5}
+menu|popup {"rid":"$1","kind":"Menu","at":{"Physical":[1,2]}}
+
+scenario the menu of the application and of windows
+menu|create_default {}
+menu|items {"rid":"$1","kind":"Menu"}
+menu|set_as_app_menu {"rid":"$1"}
+menu|new {"kind":"Menu","options":{"id":"m"},"handler":"__CHANNEL__:0"}
+
+scenario two menus of the application
+menu|new {"kind":"Menu","options":{"id":"a"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"id":"b"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","options":{"id":"c"},"handler":"__CHANNEL__:0"}
+menu|set_as_app_menu {"rid":"$1"}
+menu|set_as_app_menu {"rid":"$2"}
+menu|set_as_app_menu {"rid":"$2"}
+menu|set_as_app_menu {"rid":"$3"}
+menu|set_as_app_menu {"rid":1}
+menu|set_as_window_menu {"rid":"$1"}
+menu|set_as_window_menu {"rid":"$1","window":"main"}
+menu|set_as_window_menu {"rid":"$1","window":"other"}
+menu|set_as_window_menu {"rid":"$3"}
+menu|set_as_window_menu {"rid":1,"window":"other"}
+
+scenario submenus of the application
+menu|new {"kind":"Submenu","options":{"id":"s","text":"S"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","options":{"id":"a","text":"A"},"handler":"__CHANNEL__:0"}
+menu|set_as_windows_menu_for_nsapp {"rid":"$1"}
+menu|set_as_windows_menu_for_nsapp {"rid":"$2"}
+menu|set_as_windows_menu_for_nsapp {"rid":1}
+menu|set_as_windows_menu_for_nsapp {}
+menu|set_as_help_menu_for_nsapp {"rid":"$1"}
+menu|set_as_help_menu_for_nsapp {"rid":"$2"}
+menu|set_as_help_menu_for_nsapp {"rid":1}
+menu|set_as_help_menu_for_nsapp {}
+
+scenario closing resources
+menu|new {"kind":"MenuItem","options":{"id":"a","text":"A"},"handler":"__CHANNEL__:1"}
+menu|new {"kind":"Menu","options":{"id":"m","items":[["$1","MenuItem"],{"id":"b","text":"B"}]},"handler":"__CHANNEL__:0"}
+menu|get {"rid":"$2","kind":"Menu","id":"b"}
+resources|close {"rid":"$1"}
+resources|close {"rid":"$2"}
+resources|close {"rid":"$2"}
+resources|close {"rid":"$3"}
+menu|text {"rid":"$1","kind":"MenuItem"}
+menu|items {"rid":"$2","kind":"Menu"}
+
+scenario arguments of the menu that do not fit
+menu|new {"kind":"Menu","options":{"id":"m","items":[{"id":"a","text":"A"}]},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","options":{"id":"x","text":"X"},"handler":"__CHANNEL__:0"}
+menu|new {}
+menu|new {"kind":"Menu"}
+menu|new {"kind":"Nope","handler":"__CHANNEL__:0"}
+menu|new {"kind":1,"handler":"__CHANNEL__:0"}
+menu|new {"kind":{"Menu":null},"handler":"__CHANNEL__:0"}
+menu|new {"kind":{"Menu":1},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":1,"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":null,"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"id":1},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"items":1},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"items":[1]},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"items":[{}]},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","options":{"unknown":1},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Menu","handler":"x"}
+menu|new {"kind":"Menu","handler":1}
+menu|new {"kind":"Predefined","options":{"item":"Nope"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":"About"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Copy":1}},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"About":1}},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Predefined","options":{"item":{"Copy":null,"Cut":null}},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Icon","options":{"icon":{}},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Check","options":{"checked":"yes"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"MenuItem","options":{"enabled":null,"text":null,"id":null,"accelerator":null},"handler":"__CHANNEL__:0"}
+menu|items {}
+menu|get {"id":"a"}
+menu|items {"rid":"x","kind":"Menu"}
+menu|get {"rid":"x","kind":"Menu","id":"a"}
+menu|items {"rid":-1,"kind":"Menu"}
+menu|get {"rid":-1,"kind":"Menu","id":"a"}
+menu|items {"rid":1}
+menu|get {"rid":1,"id":"a"}
+menu|items {"rid":1,"kind":"Menu"}
+menu|get {"rid":1,"kind":"Menu","id":"a"}
+menu|items {"rid":4294967296,"kind":"Menu"}
+menu|get {"rid":4294967296,"kind":"Menu","id":"a"}
+menu|items {"rid":1.5,"kind":"Menu"}
+menu|get {"rid":1.5,"kind":"Menu","id":"a"}
+menu|items {"rid":"$1","kind":"Check"}
+menu|get {"rid":"$1","kind":"Check","id":"a"}
+menu|items {"rid":"$1","kind":"Submenu"}
+menu|get {"rid":"$1","kind":"Submenu","id":"a"}
+menu|get {"rid":"$1","kind":"Menu"}
+menu|get {"rid":"$1","kind":"Menu","id":1}
+menu|append {"rid":"$1","kind":"Menu"}
+menu|append {"rid":"$1","kind":"Menu","items":1}
+menu|append {"rid":"$1","kind":"Menu","items":[1]}
+menu|append {"rid":"$1","kind":"Menu","items":[["$2"]]}
+menu|append {"rid":"$1","kind":"Menu","items":[["$2","MenuItem",3]]}
+menu|append {"rid":"$1","kind":"Menu","items":[["$2","Nope"]]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":1}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"id":"q"}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":"t","checked":1}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":"t","checked":null}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":"t","icon":"Nope"}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":"t","icon":null}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":"t","items":null}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":"t","items":[{}]}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"item":"Nope","text":"t"}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"item":"Nope"}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":"t","checked":true,"icon":"Add","items":[]}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":"t","icon":"Add","items":[]}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":"t","handler":"__CHANNEL__:3"},{"text":"u","checked":true,"handler":"__CHANNEL__:4"},{"text":"v","icon":"Add","handler":"__CHANNEL__:5"}]}
+menu|append {"rid":"$1","kind":"Menu","items":[{"text":"t","handler":"nope"}]}
+menu|insert {"rid":"$1","kind":"Menu","items":[]}
+menu|insert {"rid":"$1","kind":"Menu","items":[["$2","MenuItem"]],"position":-1}
+menu|remove_at {"rid":"$1","kind":"Menu","position":-1}
+menu|insert {"rid":"$1","kind":"Menu","items":[["$2","MenuItem"]],"position":1.5}
+menu|remove_at {"rid":"$1","kind":"Menu","position":1.5}
+menu|insert {"rid":"$1","kind":"Menu","items":[["$2","MenuItem"]],"position":"1"}
+menu|remove_at {"rid":"$1","kind":"Menu","position":"1"}
+menu|insert {"rid":"$1","kind":"Menu","items":[["$2","MenuItem"]],"position":null}
+menu|remove_at {"rid":"$1","kind":"Menu","position":null}
+menu|remove_at {"rid":"$1","kind":"Menu","position":18446744073709551615}
+menu|remove {"rid":"$1","kind":"Menu"}
+menu|remove {"rid":"$1","kind":"Menu","item":"x"}
+menu|remove {"rid":"$1","kind":"Menu","item":[1,"MenuItem"]}
+menu|remove {"rid":"$2","kind":"MenuItem","item":["$2","MenuItem"]}
+menu|set_text {"rid":"$2","kind":"MenuItem"}
+menu|set_text {"rid":"$2","kind":"MenuItem","text":null}
+menu|set_enabled {"rid":"$2","kind":"MenuItem","enabled":1}
+menu|set_checked {"rid":"$2"}
+menu|set_accelerator {"rid":"$2","kind":"MenuItem","accelerator":1}
+menu|set_as_app_menu {}
+menu|set_as_window_menu {"rid":"$1","window":1}
+
+scenario a tray icon with defaults
+tray|new {"options":{},"handler":"__CHANNEL__:0"}
+
+scenario a tray icon and its setters
+menu|new {"kind":"Menu","options":{"id":"m"},"handler":"__CHANNEL__:0"}
+menu|new {"kind":"Submenu","options":{"id":"s","text":"S"},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"id":"t","menu":["$1","Menu"],"icon":{"rgba":[1,0,0,255],"width":1,"height":1},"tooltip":"tip","title":"ti","tempDirPath":"dir","iconAsTemplate":true,"menuOnLeftClick":false},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"id":"u","menu":["$2","Submenu"],"menuOnLeftClick":false,"showMenuOnLeftClick":true},"handler":"__CHANNEL__:0"}
+tray|get_by_id {"id":"t"}
+tray|get_by_id {"id":"u"}
+tray|get_by_id {"id":"v"}
+tray|set_icon {"rid":"$3","icon":{"rgba":[2,0,0,255],"width":1,"height":1}}
+tray|set_icon {"rid":"$3","icon":null}
+tray|set_icon {"rid":"$3"}
+tray|set_icon {"rid":"$3","icon":{"rgba":[1],"width":1,"height":1}}
+tray|set_icon {"rid":"$3","icon":"Add"}
+tray|set_menu {"rid":"$3","menu":["$2","Submenu"]}
+tray|set_menu {"rid":"$3","menu":null}
+tray|set_menu {"rid":"$3"}
+tray|set_menu {"rid":"$3","menu":["$1","Menu"]}
+tray|set_menu {"rid":"$3","menu":["$1","Submenu"]}
+tray|set_menu {"rid":"$3","menu":["$1","Check"]}
+tray|set_menu {"rid":"$3","menu":1}
+tray|set_tooltip {"rid":"$3","tooltip":"x"}
+tray|set_tooltip {"rid":"$3","tooltip":null}
+tray|set_tooltip {"rid":"$3"}
+tray|set_tooltip {"rid":"$3","tooltip":1}
+tray|set_title {"rid":"$3","title":"y"}
+tray|set_title {"rid":"$3","title":null}
+tray|set_title {"rid":"$3"}
+tray|set_title {"rid":"$3","title":1}
+tray|set_visible {"rid":"$3","visible":false}
+tray|set_visible {"rid":"$3","visible":true}
+tray|set_visible {"rid":"$3"}
+tray|set_visible {"rid":"$3","visible":null}
+tray|set_temp_dir_path {"rid":"$3","path":"p"}
+tray|set_temp_dir_path {"rid":"$3","path":null}
+tray|set_temp_dir_path {"rid":"$3"}
+tray|set_temp_dir_path {"rid":"$3","path":1}
+tray|set_icon_as_template {"rid":"$3","asTemplate":true}
+tray|set_icon_as_template {"rid":"$3","asTemplate":false}
+tray|set_icon_as_template {"rid":"$3"}
+tray|set_icon_with_as_template {"rid":"$3","icon":{"rgba":[3,0,0,255],"width":1,"height":1},"asTemplate":true}
+tray|set_icon_with_as_template {"rid":"$3","icon":null,"asTemplate":false}
+tray|set_icon_with_as_template {"rid":"$3","icon":{"rgba":[3,0,0,255],"width":1,"height":1}}
+tray|set_icon_with_as_template {"rid":"$3","asTemplate":true}
+tray|set_show_menu_on_left_click {"rid":"$3","onLeft":true}
+tray|set_show_menu_on_left_click {"rid":"$3","onLeft":false}
+tray|set_show_menu_on_left_click {"rid":"$3"}
+tray|remove_by_id {"id":"t"}
+tray|remove_by_id {"id":"t"}
+tray|set_visible {"rid":"$3","visible":true}
+tray|get_by_id {"id":"t"}
+resources|close {"rid":"$4"}
+tray|get_by_id {"id":"u"}
+tray|set_visible {"rid":"$4","visible":true}
+tray|remove_by_id {"id":"u"}
+
+scenario two tray icons with one id
+tray|new {"options":{"id":"t"},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"id":"t","title":"2"},"handler":"__CHANNEL__:0"}
+tray|get_by_id {"id":"t"}
+tray|remove_by_id {"id":"t"}
+tray|get_by_id {"id":"t"}
+tray|set_title {"rid":"$1","title":"a"}
+tray|set_title {"rid":"$2","title":"b"}
+tray|remove_by_id {"id":"t"}
+tray|get_by_id {"id":"t"}
+
+scenario arguments of the tray that do not fit
+menu|new {"kind":"MenuItem","options":{"id":"a","text":"A"},"handler":"__CHANNEL__:0"}
+tray|new {}
+tray|new {"handler":"__CHANNEL__:0"}
+tray|new {"options":null,"handler":"__CHANNEL__:0"}
+tray|new {"options":{},"handler":"x"}
+tray|new {"options":{"id":1},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"menu":["$1","MenuItem"]},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"menu":["$1","Menu"]},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"menu":[1]},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"icon":"/no/such.png"},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"icon":{}},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"iconAsTemplate":1},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"icon":{"rgba":[1],"width":1,"height":1}},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"unknown":1,"icon_as_template":true},"handler":"__CHANNEL__:0"}
+tray|get_by_id {}
+tray|get_by_id {"id":null}
+tray|remove_by_id {}
+tray|remove_by_id {"id":1}
+tray|remove_by_id {"id":"none"}
+tray|new {"options":{"tempDirPath":1},"handler":"__CHANNEL__:0"}
+tray|new {"options":{"tempDirPath":"dir"},"handler":"__CHANNEL__:0"}
+tray|set_visible {"visible":true}
+tray|set_visible {"rid":1,"visible":true}
+tray|set_visible {"rid":"$1","visible":true}
+
+scenario menu builder (api)
+api menu builder
+
+scenario submenu builder (api)
+api submenu builder
+
+scenario item builders (api)
+api item builders
+
+scenario menu methods (api)
+api menu methods
+
+scenario clones (api)
+api clones
+
+scenario application menu (api)
+api application menu
+
+scenario default menu (api)
+api default menu
+
+scenario tray (api)
+api tray
+
+scenario events (api)
+api events

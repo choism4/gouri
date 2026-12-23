@@ -89,11 +89,6 @@ func (m *menuList[N]) add(item IsMenuItem, position int, native func(N, muda.IsM
 	}
 	added := false
 	err = doMain(&m.menuHandle, func(i *menuInner[N]) error {
-		// Upstream panics here in Vec::insert, when muda has the item already. This list can be shorter than
-		// that of muda, see Remove.
-		if position > len(i.items) {
-			return muda.ErrInvalidPosition
-		}
 		if err := native(i.native, kind.innerMuda()); err != nil {
 			return err
 		}
@@ -151,8 +146,7 @@ func (m *menuList[N]) InsertItems(items []IsMenuItem, position int) error {
 	return nil
 }
 
-// Remove removes a menu item. As upstream it forgets every item with the same id, although muda only
-// removes this one.
+// Remove removes a menu item, and every other one with the same id.
 func (m *menuList[N]) Remove(item IsMenuItem) error {
 	kind, err := kindOf(item)
 	if err != nil {
@@ -189,17 +183,6 @@ func (m *menuList[N]) RemoveAt(position int) (removed MenuItemKind, ok bool, err
 		return MenuItemKind{}, false, nil
 	}
 	err = doMain(&m.menuHandle, func(i *menuInner[N]) error {
-		if position >= len(i.items) {
-			items := i.native.Items()
-			for _, item := range items {
-				item.Close()
-			}
-			if position < len(items) {
-				// Upstream panics in Vec::remove, when muda has removed the item already.
-				return muda.ErrInvalidPosition
-			}
-			return nil
-		}
 		native, err := i.native.RemoveAt(position)
 		if err != nil || native == nil {
 			return err

@@ -10,9 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/muda"
@@ -196,10 +198,21 @@ func (i *jsImage) into(t *resources.ResourceTable) (*image.Image, error) {
 	}
 	img, err := i.IntoImg(t)
 	if err != nil {
-		return nil, err
+		return nil, ioError(err)
 	}
 	out := img.ToOwned()
 	return &out, nil
+}
+
+// ioError gives an error of the system the text of std::io::Error, which has no path in it.
+func ioError(err error) error {
+	var path *fs.PathError
+	var errno syscall.Errno
+	if !errors.As(err, &path) || !errors.As(err, &errno) {
+		return err
+	}
+	text := errno.Error()
+	return &Error{Kind: ErrKindIo, Cause: fmt.Errorf("%s (os error %d)", strings.ToUpper(text[:1])+text[1:], int(errno))}
 }
 
 // iconPayload is Icon. One of the fields is set.
@@ -966,7 +979,10 @@ var menuCommands = map[string]command{
 
 // addMenu puts a menu into the table and names it. A nil menu is None.
 func addMenu(w *Webview, m *Menu, err error) (any, error) {
-	if err != nil || m == nil {
+	if m == nil {
+		return nil, err
+	}
+	if err != nil {
 		m.Close()
 		return nil, err
 	}
