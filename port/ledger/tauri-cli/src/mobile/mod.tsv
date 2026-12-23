@@ -1,0 +1,43 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+66	macos,windows,linux	method	DevChild::new	0a905bce6d9a	missing	read			Belongs to dev slices (C4/ios-dev); not needed by ios build or xcode-script
+74	macos,windows,linux	impl	<DevChild as DevProcess>	c1cfb1c0c252	missing	read			Belongs to dev slices (C4/ios-dev)
+75	macos,windows,linux	method	<DevChild as DevProcess>::kill	576352157459	missing	read			Belongs to dev slices (C4/ios-dev)
+81	macos,windows,linux	method	<DevChild as DevProcess>::wait	61ea2982f19b	missing	read			Belongs to dev slices (C4/ios-dev)
+85	macos,windows,linux	method	<DevChild as DevProcess>::manually_killed_process	8fb980346a54	missing	read			Belongs to dev slices (C4/ios-dev)
+98	macos,windows,linux	method	Target::ide_name	8d61b37518ad	translated	unit		internal/port/tauricli/mobile/mod.go#Target.IdeName	Existing C1 translation
+106	macos,windows,linux	method	Target::command_name	71f97aff8abb	translated	unit		internal/port/tauricli/mobile/mod.go#Target.CommandName	Existing C1 translation
+114	macos,windows,linux	method	Target::ide_build_script_name	4822cde3b958	translated	unit		internal/port/tauricli/mobile/mod.go#Target.IdeBuildScriptName	Existing C1 translation
+122	macos,windows,linux	method	Target::platform_target	56cc828c66d7	translated	unit		internal/port/tauricli/mobile/mod.go#Target.PlatformTarget	Existing C1 translation
+140	macos,windows,linux	impl	<DevHost as FromStr>	6dea0f4e4137	translated	unit		internal/port/tauricli/mobile/mod.go#ParseDevHost	Existing C1 translation
+142	macos,windows,linux	method	<DevHost as FromStr>::from_str	6f99f95057b9	translated	unit		internal/port/tauricli/mobile/mod.go#ParseDevHost	Existing C1 translation
+153	macos,windows,linux	impl	<DevHost as Display>	17a72af6e5ea	translated	unit		internal/port/tauricli/mobile/mod.go#DevHost.String	Existing C1 translation
+154	macos,windows,linux	method	<DevHost as Display>::fmt	0638411d9add	translated	unit		internal/port/tauricli/mobile/mod.go#DevHost.String	Existing C1 translation
+163	macos,windows,linux	impl	<DevHost as Default>	abe0fe3ffcf2	translated	unit		internal/port/tauricli/mobile/mod.go#DefaultDevHost	Existing C1 translation
+164	macos,windows,linux	method	<DevHost as Default>::default	0088f1ba3050	translated	unit		internal/port/tauricli/mobile/mod.go#DefaultDevHost	Existing C1 translation
+186	macos,windows,linux	fn	local_ip_address	c5271f0d34e3	missing	read			Belongs to dev slices (C4/ios-dev); not needed by ios build
+231	macos,windows,linux	fn	is_localhost_url	1a2b8e1a9f2d	translated	unit		internal/port/tauricli/mobile/mod.go#IsLocalhostURL	Existing C1 translation
+240	macos,windows,linux	fn	use_network_address_for_dev_url	3bf18ff2b984	missing	read			Belongs to dev slices (C4/ios-dev); not needed by ios build
+311	macos,windows,linux	fn	env_vars	4ee04f6b1b0a	translated	unit		internal/port/tauricli/mobile/mod.go#EnvVars	Existing C1 translation
+350	macos,windows,linux	fn	is_cargo_registry_auth_var	72947270c27f	translated	unit		internal/port/tauricli/mobile/mod.go#IsCargoRegistryAuthVar	Existing C1 translation
+361	macos,windows,linux	fn	is_secret_env_var	bb91004a4c75	translated	unit		internal/port/tauricli/mobile/mod.go#IsSecretEnvVar	Existing C1 translation
+371	macos,windows,linux	fn	env	aed011cf3413	missing	read			Host SDK env discovery injected via BuildDeps.Env / XcodeScriptDeps.Env
+388	macos,windows,linux	fn	options_server_file	3b82f7af9f0b	translated	unit		internal/port/tauricli/mobile/mod.go#OptionsServerFile	Existing C1 translation
+401	macos,windows,linux	fn	write_options_server_file	bb1096747602	translated	unit		internal/port/tauricli/mobile/mod.go#WriteOptionsServerFile	Existing C1 translation; 0600 non-symlink write
+433	macos,windows,linux	fn	token_matches	5c2be5494fa3	translated	unit		internal/port/tauricli/mobile/mod.go#TokenMatches	Constant-time comparison
+450	macos,windows,linux	impl	<RejectOrigin as tower::Service<HttpRequest>>	f69321948e87	translated	unit		internal/port/tauricli/mobile/mod.go#WriteOptions	Origin header rejected with 403 Forbidden
+459	macos,windows,linux	method	<RejectOrigin as tower::Service<HttpRequest>>::poll_ready	e01bc7083df6	translated	unit		internal/port/tauricli/mobile/mod.go#WriteOptions	Handled inside HTTP handler
+466	macos,windows,linux	method	<RejectOrigin as tower::Service<HttpRequest>>::call	bc419185ef3a	translated	unit		internal/port/tauricli/mobile/mod.go#WriteOptions	Origin header rejected with 403 Forbidden
+484	macos,windows,linux	impl	<OptionsHandle as Drop>	8a6db7b2f11c	translated	unit		internal/port/tauricli/mobile/mod.go#OptionsHandle.Close	Closes listener and upgraded streams, waits for handlers and removes unchanged server file.
+485	macos,windows,linux	method	<OptionsHandle as Drop>::drop	6101cbba6d14	translated	unit		internal/port/tauricli/mobile/mod.go#OptionsHandle.Close	Closes listener and upgraded streams, waits for handlers and removes unchanged server file.
+495	macos,windows,linux	fn	write_options	ac03d79553a6	translated	unit		internal/port/tauricli/mobile/mod.go#WriteOptions	Loopback WebSocket JSON-RPC with validated immutable options and tracked upgraded streams.
+551	macos,windows,linux	fn	fetch_options	3a78f9225f10	translated	unit		internal/port/tauricli/mobile/mod.go#FetchOptions	Loopback WebSocket JSON-RPC 2.0 client
+588	macos,windows,linux	fn	read_options	5e6711676391	translated	unit		internal/port/tauricli/mobile/mod.go#ReadOptions	Returns vars map instead of mutating process env
+596	macos,windows,linux	fn	get_app	d9fbaae8c5e7	translated	unit		internal/port/tauricli/mobile/mod.go#GetApp	Existing C1 translation
+656	macos,windows,linux	fn	ensure_init	ff50ae964101	translated	unit		internal/port/tauricli/mobile/mod.go#EnsureInit	Existing C1 translation
+772	macos,windows,linux	fn	ensure_gradlew	c531177e869f	translated	unit		internal/port/tauricli/mobile/mod.go#EnsureGradlew	Existing C1 translation
+818	macos,windows,linux	fn	log_finished	c4ea9438416f	translated	unit		internal/port/tauricli/mobile/mod.go#LogFinished	Existing C1 translation
+836	macos,windows,linux	test	tests::detects_localhost_dev_urls	893d655e6ffb	translated	unit		internal/port/tauricli/mobile/mod_test.go#TestDetectsLocalhostDevURLs	Existing C1 test
+857	macos,windows,linux	test	tests::replacing_dev_url_host_keeps_query_and_fragment	8249c7c47e6d	missing	read			Belongs to dev slices (C4/ios-dev)
+871	macos,windows,linux	test	tests::detects_secret_env_vars	b435344daaa6	translated	unit		internal/port/tauricli/mobile/mod_test.go#TestDetectsSecretEnvVars	Existing C1 test
+911	macos,windows,linux	test	tests::options_server_requires_token_and_rejects_origin	ffe87a1ee06e	translated	unit		internal/port/tauricli/mobile/mod_test.go#TestOptionsServerSecurityAndLifecycle	Checks 0600 mode, secret stripping, wrong token -32001, Origin 403, and replaced-file guard
+992	macos,linux	test	tests::options_server_file_does_not_follow_symlinks	2ac1c681733c	translated	unit		internal/port/tauricli/mobile/mod_test.go#TestOptionsServerFileDoesNotFollowSymlinks	Existing C1 Unix test

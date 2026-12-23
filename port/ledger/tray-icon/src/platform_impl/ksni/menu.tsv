@@ -1,12 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-11	linux	fn	into_ksni_menu	0002d0103791	unreviewed				
-17	linux	fn	into_ksni_item	f0286abfba46	unreviewed				
-21	linux	handler	into_ksni_item::Some	347ffc01bbd8	unreviewed				
-25	linux	handler	into_ksni_item::Box::new	501e722d5d4a	unreviewed				
-33	linux	handler	into_ksni_item::Some#2	a1594ab43db7	unreviewed				
-38	linux	handler	into_ksni_item::Box::new#2	501e722d5d4a	unreviewed				
-64	linux	handler	into_ksni_item::Some#3	760261c4a484	unreviewed				
-70	linux	handler	into_ksni_item::Box::new#3	501e722d5d4a	unreviewed				
-88	linux	fn	to_ksni_mnemonic	1a47f2da9fdb	unreviewed				
-105	linux	fn	icon_fields	822bbaeca309	unreviewed				
-120	linux	fn	encode_png	4c22a42d8e8b	unreviewed				
+11	linux	fn	into_ksni_menu	0002d0103791	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+17	linux	fn	into_ksni_item	f0286abfba46	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+21	linux	handler	into_ksni_item::Some	347ffc01bbd8	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+25	linux	handler	into_ksni_item::Box::new	501e722d5d4a	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+33	linux	handler	into_ksni_item::Some#2	a1594ab43db7	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+38	linux	handler	into_ksni_item::Box::new#2	501e722d5d4a	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+64	linux	handler	into_ksni_item::Some#3	760261c4a484	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+70	linux	handler	into_ksni_item::Box::new#3	501e722d5d4a	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+88	linux	fn	to_ksni_mnemonic	1a47f2da9fdb	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+105	linux	fn	icon_fields	822bbaeca309	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+120	linux	fn	encode_png	4c22a42d8e8b	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni

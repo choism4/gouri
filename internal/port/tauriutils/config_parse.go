@@ -360,7 +360,7 @@ func ParseWithFormats(target Target, path string, opts FormatOptions) (Config, s
 		if err != nil {
 			return Config{}, "", err
 		}
-		val, err := parseTOMLValue(raw, tomlPath)
+		val, err := ParseTOMLValue(raw, tomlPath)
 		if err != nil {
 			return Config{}, "", err
 		}
@@ -420,7 +420,7 @@ func ParseValueWithFormats(target Target, path string, opts FormatOptions) (any,
 		if err != nil {
 			return nil, "", err
 		}
-		val, err := parseTOMLValue(raw, tomlPath)
+		val, err := ParseTOMLValue(raw, tomlPath)
 		if err != nil {
 			return nil, "", err
 		}
@@ -503,7 +503,8 @@ func ParseJSON5Value(raw, path string) (any, error) {
 	return val, nil
 }
 
-func parseTOMLValue(raw, path string) (any, error) {
+// ParseTOMLValue decodes an untyped TOML config or CLI overlay.
+func ParseTOMLValue(raw, path string) (any, error) {
 	tbl, err := toml.Parse(raw)
 	if err != nil {
 		return nil, &ConfigError{Kind: ConfigErrorFormatTOML, Path: path, Err: err}
