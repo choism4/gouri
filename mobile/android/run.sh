@@ -33,13 +33,19 @@ for name in probe baseline; do
   sleep 7
   adb exec-out screencap -p > results/$name-returned.png
   adb logcat -d > results/$name-system.log
-  adb logcat -d -v raw Probe:I '*:S' > results/$name.log
+  adb logcat -d -v raw Probe:I '*:S' > results/$name-raw.log
+  grep -x eval-42 results/$name-raw.log | sort -u > results/$name-eval.log
+  grep -vx eval-42 results/$name-raw.log > results/$name.log
   if [[ $name == probe ]]; then
+    adb logcat -d -v raw A4:I '*:S' > results/frames.log
+    grep -qx frames-exercised results/frames.log
     adb logcat -d -v raw SignalProbe:I '*:S' > results/entry.log
     test "$(grep -cx signal-ok results/entry.log)" = 1
   fi
   adb shell am force-stop org.example.$name
 done
+
+cmp results/probe-eval.log results/baseline-eval.log
 
 # Separate process lifetime from the page comparison.
 adb logcat -c
