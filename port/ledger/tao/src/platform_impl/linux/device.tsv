@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-14	linux	fn	spawn	9df18ec93e66	unreviewed				
-15	linux	handler	spawn::spawn	d3cd9c111cd4	unreviewed				
+14	linux	fn	spawn	9df18ec93e66	translated	unit		internal/port/tao/platform_impl/linux/device.go#SpawnDeviceThread	Not wired into the runtime or checked by another reviewer yet; returns error instead of panicking on missing Xlib/XInput2 or null display.
+15	linux	handler	spawn::spawn	d3cd9c111cd4	translated	unit		internal/port/tao/platform_impl/linux/device.go#runDeviceLoop	Not wired into the runtime or checked by another reviewer yet; frees XGenericEventCookie via XFreeEventData after each event to prevent leak.

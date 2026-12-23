@@ -1,20 +1,20 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-31	linux	impl	<XConnection as Send>	2eece8e00908	unreviewed				
-32	linux	impl	<XConnection as Sync>	4c92d682ec9f	unreviewed				
-38	linux	method	XConnection::new	3630c502eaa9	unreviewed				
-80	linux	method	XConnection::check_errors	a640e982aeb3	unreviewed				
-91	linux	method	XConnection::ignore_error	338907811be7	unreviewed				
-96	linux	impl	<XConnection as fmt::Debug>	102c1de86dc8	unreviewed				
-97	linux	method	<XConnection as fmt::Debug>::fmt	7a25b56785f1	unreviewed				
-102	linux	impl	<XConnection as Drop>	8a41cbb1e71e	unreviewed				
-104	linux	method	<XConnection as Drop>::drop	6387a1ef9af3	unreviewed				
-118	linux	impl	<XError as Error>	41d64931c98b	unreviewed				
-120	linux	impl	<XError as fmt::Display>	280e358b7094	unreviewed				
-121	linux	method	<XError as fmt::Display>::fmt	cdf21b36d9dc	unreviewed				
-139	linux	impl	<XNotSupported as From<ffi::OpenError>>	51806e3f3a0c	unreviewed				
-141	linux	method	<XNotSupported as From<ffi::OpenError>>::from	8da586e5df45	unreviewed				
-147	linux	method	XNotSupported::description	9fbefb098e01	unreviewed				
-155	linux	impl	<XNotSupported as Error>	dd3ad436f370	unreviewed				
-157	linux	method	<XNotSupported as Error>::source	aaf3f00903c7	unreviewed				
-165	linux	impl	<XNotSupported as fmt::Display>	6ca4e400b36d	unreviewed				
-166	linux	method	<XNotSupported as fmt::Display>::fmt	dde71e14ae62	unreviewed				
+31	linux	impl	<XConnection as Send>	2eece8e00908	not-applicable	read			Rust marker trait.
+32	linux	impl	<XConnection as Sync>	4c92d682ec9f	not-applicable	read			Rust marker trait.
+38	linux	method	XConnection::new	3630c502eaa9	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#NewXConnection	Not wired into the runtime or checked by another reviewer yet.
+80	linux	method	XConnection::check_errors	a640e982aeb3	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#XConnection.CheckErrors	Not wired into the runtime or checked by another reviewer yet.
+91	linux	method	XConnection::ignore_error	338907811be7	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#XConnection.IgnoreError	Not wired into the runtime or checked by another reviewer yet.
+96	linux	impl	<XConnection as fmt::Debug>	102c1de86dc8	not-applicable	read			Impl header.
+97	linux	method	<XConnection as fmt::Debug>::fmt	7a25b56785f1	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#XConnection.String	Not wired into the runtime or checked by another reviewer yet.
+102	linux	impl	<XConnection as Drop>	8a41cbb1e71e	not-applicable	read			Impl header.
+104	linux	method	<XConnection as Drop>::drop	6387a1ef9af3	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#XConnection.Close	Not wired into the runtime or checked by another reviewer yet; idempotent under mutex.
+118	linux	impl	<XError as Error>	41d64931c98b	not-applicable	read			Marker trait impl.
+120	linux	impl	<XError as fmt::Display>	280e358b7094	not-applicable	read			Impl header.
+121	linux	method	<XError as fmt::Display>::fmt	cdf21b36d9dc	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#XError.Error	Not wired into the runtime or checked by another reviewer yet.
+139	linux	impl	<XNotSupported as From<ffi::OpenError>>	51806e3f3a0c	not-applicable	read			Impl header.
+141	linux	method	<XNotSupported as From<ffi::OpenError>>::from	8da586e5df45	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#xNotSupportedFromErr	Not wired into the runtime or checked by another reviewer yet.
+147	linux	method	XNotSupported::description	9fbefb098e01	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#XNotSupportedError.Description	Not wired into the runtime or checked by another reviewer yet.
+155	linux	impl	<XNotSupported as Error>	dd3ad436f370	not-applicable	read			Marker trait impl.
+157	linux	method	<XNotSupported as Error>::source	aaf3f00903c7	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#XNotSupportedError.Unwrap	Not wired into the runtime or checked by another reviewer yet.
+165	linux	impl	<XNotSupported as fmt::Display>	6ca4e400b36d	not-applicable	read			Impl header.
+166	linux	method	<XNotSupported as fmt::Display>::fmt	dde71e14ae62	translated	unit		internal/port/tao/platform_impl/linux/x11/xdisplay.go#XNotSupportedError.Error	Not wired into the runtime or checked by another reviewer yet.
