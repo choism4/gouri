@@ -28,6 +28,13 @@ func TestNativeClasses(t *testing.T) {
 			}
 		}
 	}
+	// The runtime knows which methods a text input client must have. An input context for
+	// a view without one of them raises an exception.
+	for _, m := range pureobjc.GetProtocol("NSTextInputClient").CopyMethodDescriptionList(true, true) {
+		if !get[bool](ID(c.view), "instancesRespondToSelector:", objc.Sel(m.Name())) {
+			t.Errorf("the view does not respond to %s", m.Name())
+		}
+	}
 	if !get[bool](ID(c.delegate), "conformsToProtocol:", pureobjc.GetProtocol("NSWindowDelegate")) {
 		t.Error("the delegate does not adopt NSWindowDelegate")
 	}

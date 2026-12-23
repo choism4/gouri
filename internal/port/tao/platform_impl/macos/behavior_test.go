@@ -1133,11 +1133,20 @@ func TestSmallThings(t *testing.T) {
 	}
 	equal(t, "code", OsError{CGError: 1000}.Error(), "CGError 1000")
 
+	equal(t, "selection", viewSelectedRange(view.self), NSRange{Location: math.MaxInt})
+	equal(t, "character", viewCharacterIndexForPoint(view.self, NSPoint{}), 0)
+	rect := f.contentRect(f.native(w), f.native(w).frame)
+	equal(t, "input method", viewFirstRectForCharacterRange(view.self).Origin, NSPoint{rect.Origin.X, 900 - rect.Origin.Y - 400})
+	w.SetImePosition(dpi.LogicalPosition{X: 5, Y: 6})
+	equal(t, "input method", viewFirstRectForCharacterRange(view.self).Origin, NSPoint{rect.Origin.X + 5, rect.Origin.Y + 400 - 6})
+
 	// A view can outlive its window.
 	f.Retain(view.self)
 	w.Close()
 	equal(t, "scale without a window", view.scaleFactor(), 1)
 	view.setImePosition(0, 1, 1)
 	viewDrawRect(view.self)
+	view.imeSpot = nil
+	equal(t, "input method without a window", viewFirstRectForCharacterRange(view.self), NSRect{})
 	f.Release(view.self)
 }

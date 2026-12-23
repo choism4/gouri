@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Translated from tao 0.37.3, src/platform_impl/macos/ffi.rs, and the AppKit types
-// it takes from the objc2 crates. The keyboard layout functions are not here yet.
+// it takes from the objc2 crates. The keyboard layout functions are in event_key_sys.go.
 
 package macos
+
+import "math"
 
 // ID is an Objective-C object or a Core Foundation reference; 0 is nil.
 type ID uintptr
@@ -19,6 +21,12 @@ type (
 		Size   NSSize
 	}
 )
+
+// NSRange is a range of characters.
+type NSRange struct{ Location, Length uint }
+
+// NSNotFound is NSIntegerMax.
+const NSNotFound = math.MaxInt
 
 // NSWindowStyleMask is a set of window styles.
 type NSWindowStyleMask uint

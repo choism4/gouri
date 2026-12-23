@@ -4,7 +4,8 @@
 //
 // Translated from tao 0.37.3, src/platform_impl/macos/view.rs: what the window needs of
 // it. That is the state, the traffic lights, drawing, the cursor rectangles and the
-// position of the input method. Keyboard, mouse, text input and touch bar are slice M5.
+// position of the input method. Keyboard, mouse, text input and touch bar are slice M5; of
+// the text input client there is what NSTextInputContext asks for without a key.
 
 package macos
 
@@ -135,6 +136,36 @@ func viewResetCursorRects(self ID) {
 			sys.Release(cursor)
 		}
 	})
+}
+
+// The methods of NSTextInputClient that do not depend on a key. The view has to have all of
+// them, since AppKit raises an exception when it creates an input context for another one.
+
+var emptyRange = NSRange{Location: NSNotFound}
+
+// viewSelectedRange handles selectedRange.
+func viewSelectedRange(ID) NSRange { return emptyRange }
+
+// viewCharacterIndexForPoint handles characterIndexForPoint:.
+func viewCharacterIndexForPoint(ID, NSPoint) uint { return 0 }
+
+// viewFirstRectForCharacterRange handles firstRectForCharacterRange:actualRange:. Upstream
+// panics if the window is gone.
+func viewFirstRectForCharacterRange(self ID) (rect NSRect) {
+	enterView(self, "firstRectForCharacterRange:actualRange:", func(v *ViewState) {
+		if v.imeSpot != nil {
+			rect.Origin = *v.imeSpot
+			return
+		}
+		window := v.nsWindow.load()
+		if window == 0 {
+			return
+		}
+		defer sys.Release(window)
+		contentRect := sys.WindowContentRectForFrameRect(window, sys.WindowFrame(window))
+		rect.Origin = NSPoint{X: contentRect.Origin.X, Y: bottomLeftToTopLeft(contentRect)}
+	})
+	return rect
 }
 
 // insetTrafficLights moves the three buttons of the title bar. Upstream panics when a

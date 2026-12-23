@@ -71,12 +71,17 @@ mod probe {
             .maximizable(!has("unmaximizable"))
             .minimizable(!has("unminimizable"))
             .closable(!has("unclosable"))
-            .always_on_top(has("top"))
-            .always_on_bottom(has("bottom"))
             .content_protected(has("protected"))
             .visible_on_all_workspaces(has("all-workspaces"))
             .focused(!has("unfocused"))
             .hidden_title(has("hidden-title"));
+        // Each of the two takes the other back, even with false.
+        if has("top") {
+            b = b.always_on_top(true);
+        }
+        if has("bottom") {
+            b = b.always_on_bottom(true);
+        }
         if has("overlay") {
             b = b.title_bar_style(TitleBarStyle::Overlay);
         }

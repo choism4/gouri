@@ -6,8 +6,8 @@
 
 // Package macos is the Go translation of tao's macOS backend.
 //
-// Only appkit_darwin.go calls the operating system. Everything else goes through
-// the appkit interface and has no build tag, so the order of the native calls, the
+// Only appkit_darwin.go and event_key_darwin.go call the operating system. Everything
+// else goes through an interface and has no build tag, so the order of the native calls, the
 // retain counts and the threads can be tested on every system without a window.
 //
 // Who retains and releases what is written down in OWNERSHIP.md.
