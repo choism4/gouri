@@ -117,17 +117,18 @@ func envSlice(env Env) []string {
 // "." or ".." components or symlinks. If elem is absolute it replaces base;
 // joining "" onto a non-empty path without a trailing separator appends one.
 func JoinPath(base, elem string) string {
-	if filepath.IsAbs(elem) {
+	// Swift/Apple linking runs on macOS only, so always use POSIX "/" semantics
+	// regardless of host os.PathSeparator.
+	if strings.HasPrefix(elem, "/") {
 		return elem
 	}
 	if base == "" {
 		return elem
 	}
-	sep := string(os.PathSeparator)
-	if strings.HasSuffix(base, sep) || strings.HasSuffix(base, "/") {
+	if strings.HasSuffix(base, "/") {
 		return base + elem
 	}
-	return base + sep + elem
+	return base + "/" + elem
 }
 
 // DefaultDeps returns Deps wired to the real operating system.

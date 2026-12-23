@@ -285,17 +285,28 @@ func (e env) dispatch(op string, r a.Ref, focus bool) error {
 		return nil
 	}
 	id, err := e.integer(r, "getId", "()I", 0)
+	sameObject := func(current a.Ref) bool { return C.same(e.raw, C.uintptr_t(current), C.uintptr_t(r)) != 0 }
+	if op == "onDestroy" {
+		matched, err := glue.DestroyCallback(e, id, err, sameObject, func() (bool, error) {
+			m, err := e.method(r, "isChangingConfigurations", "()Z")
+			if err != nil {
+				return false, err
+			}
+			changing := C.boolCall(e.raw, C.uintptr_t(r), m)
+			return changing != 0, e.check(op)
+		})
+		if !matched && err == nil {
+			logLine("A2", "stale-ignored")
+		}
+		return err
+	}
 	if err != nil {
 		return err
 	}
-	var allocationErr error
 	if op != "onCreate" {
-		same, err := glue.MatchActivity(e, id, func(current a.Ref) bool { return C.same(e.raw, C.uintptr_t(current), C.uintptr_t(r)) != 0 })
+		same, err := glue.MatchActivity(e, id, sameObject)
 		if err != nil {
-			if !same || op != "onDestroy" {
-				return err
-			}
-			allocationErr = err
+			return err
 		}
 		if !same {
 			// Android can send trailing focus or stop notifications to the
@@ -319,20 +330,10 @@ func (e env) dispatch(op string, r a.Ref, focus bool) error {
 		glue.OnStop(id)
 	case "onWindowFocusChanged":
 		glue.OnWindowFocusChanged(id, focus)
-	case "onDestroy":
-		m, err := e.method(r, "isChangingConfigurations", "()Z")
-		if err != nil {
-			return err
-		}
-		changing := C.boolCall(e.raw, C.uintptr_t(r), m)
-		if err = e.check(op); err != nil {
-			return err
-		}
-		glue.OnDestroy(e, id, changing != 0)
 	default:
 		return fmt.Errorf("unknown JNI entry %s", op)
 	}
-	return allocationErr
+	return nil
 }
 
 func (e env) frame(run func() error) error {
