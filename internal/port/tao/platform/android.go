@@ -29,10 +29,10 @@ type AndroidAttributes = glue.PlatformSpecificWindowBuilderAttributes
 type WindowBuilderAndroid struct{ tao.WindowBuilder }
 
 func (b WindowBuilderAndroid) attributes() AndroidAttributes {
-	if b.PlatformSpecific == nil {
-		return AndroidAttributes{}
+	if a, ok := b.PlatformSpecific.(AndroidAttributes); ok {
+		return a
 	}
-	return b.PlatformSpecific.(AndroidAttributes)
+	return AndroidAttributes{}
 }
 
 // WithActivityName names the activity class to create.

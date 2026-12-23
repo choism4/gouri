@@ -31,4 +31,13 @@ func TestWindowBuilderAndroid(t *testing.T) {
 	if next.ActivityID != &id || *next.ActivityName != "" || *next.CreatedByActivityName != "Second" || *a.ActivityName != "Child" || *a.CreatedByActivityName != "Parent" {
 		t.Fatal(next)
 	}
+	type foreignAttrs struct{}
+	foreign := WindowBuilderAndroid{tao.WindowBuilder{
+		Window:           tao.WindowAttributes{Title: "foreign"},
+		PlatformSpecific: foreignAttrs{},
+	}}.WithActivityName("AfterForeign")
+	fa := foreign.PlatformSpecific.(AndroidAttributes)
+	if foreign.Window.Title != "foreign" || fa.ActivityName == nil || *fa.ActivityName != "AfterForeign" || fa.CreatedByActivityName != nil {
+		t.Fatalf("unexpected attributes after foreign PlatformSpecific: %+v title=%q", fa, foreign.Window.Title)
+	}
 }
