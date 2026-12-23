@@ -237,6 +237,10 @@ func startChild(c Command, reader, writer *os.File) (*Handle, error) {
 		cmd.Stdout = writer
 	}
 	if err := cmd.Start(); err != nil {
+		// Windows can defer extension lookup for a relative path until Start.
+		if errors.Is(err, exec.ErrNotFound) {
+			err = syscall.ENOENT
+		}
 		return nil, &StartError{err}
 	}
 	return supervise(cmd.Process.Kill, func() (CommandOutput, error) {
