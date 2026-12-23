@@ -91,13 +91,19 @@ func TestCompareScopeWithRustOracle(t *testing.T) {
 			} else {
 				falseRefuses++
 			}
-			if mismatches < 40 {
-				t.Errorf("ALLOW MISMATCH suite=%s path=%q (hex=%s): go=%v rust=%v", r.Suite, cand, r.PathHex, gotAllow, r.Allowed)
+			if mismatches < 150 {
+				var extra string
+				if mismatches < 10 && runtime.GOOS == "windows" {
+					res, rerr := tryResolveSymlinkAndCanonicalize(cand, true)
+					_, serr := os.Stat(cand)
+					extra = " [stat_err=" + errStr(serr) + " res=" + res + " rerr=" + errStr(rerr) + "]"
+				}
+				t.Errorf("ALLOW MISMATCH suite=%s path=%q (hex=%s): go=%v rust=%v%s", r.Suite, cand, r.PathHex, gotAllow, r.Allowed, extra)
 			}
 			mismatches++
 		}
 		if gotForbid != r.Forbidden {
-			if mismatches < 40 {
+			if mismatches < 150 {
 				t.Errorf("FORBID MISMATCH suite=%s path=%q (hex=%s): go=%v rust=%v", r.Suite, cand, r.PathHex, gotForbid, r.Forbidden)
 			}
 			mismatches++
@@ -109,5 +115,19 @@ func TestCompareScopeWithRustOracle(t *testing.T) {
 	if total < 5000 {
 		t.Fatalf("missing scope decision rows: got %d, want >= 5000", total)
 	}
+	if runtime.GOOS == "windows" {
+		for _, probe := range []string{`\\.\COM1`, `\\.\COM2`, `\\.\NUL`, `C:\PROGRA~1`} {
+			_, serr := os.Stat(probe)
+			res, rerr := tryResolveSymlinkAndCanonicalize(probe, true)
+			t.Logf("WIN_PROBE path=%q stat_err=%v resolve=%q resolve_err=%v", probe, serr, res, rerr)
+		}
+	}
 	t.Logf("scope_decisions.jsonl os=%s total=%d non_utf8_rows=%d mismatches=%d false_allows=%d false_refuses=%d", runtime.GOOS, total, nonUTF8, mismatches, falseAllows, falseRefuses)
+}
+
+func errStr(err error) string {
+	if err == nil {
+		return "<nil>"
+	}
+	return err.Error()
 }

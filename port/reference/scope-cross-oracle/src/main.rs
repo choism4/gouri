@@ -248,6 +248,14 @@ fn main() {
             raw_paths.push(short_pf);
             short_name_count += 1;
         }
+        for pr in [r"\\.\COM1", r"\\.\COM2", r"\\.\NUL", r"C:\PROGRA~1"] {
+            let pp = Path::new(pr);
+            eprintln!("RUST_PROBE path={pr:?} exists={} canon={:?}", pp.exists(), fs::canonicalize(pp));
+        }
+        let dd_sec = allow.join(r"..\secret\key.pem");
+        eprintln!("RUST_PROBE path={dd_sec:?} exists={} canon={:?}", dd_sec.exists(), fs::canonicalize(&dd_sec));
+        let dd_ok = allow.join(r"sub\..\a.txt");
+        eprintln!("RUST_PROBE path={dd_ok:?} exists={} canon={:?}", dd_ok.exists(), fs::canonicalize(&dd_ok));
         if symlink_file(secret.join("key.pem"), allow.join("esc_file")).is_ok() {
             symlinks_created += 1;
             raw_paths.push(allow.join("esc_file"));
