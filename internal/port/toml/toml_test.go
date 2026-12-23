@@ -376,6 +376,39 @@ func TestReview170BlockersAndSurvivingMutations(t *testing.T) {
 			t.Fatalf("expected error for %q", bad)
 		}
 	}
+	// Exact byte parity for newline followed by three double quotes (kills maxSeqDQ <= 3 mutation).
+	// Rust toml_writer skips as_ml_basic_pretty when maxSeqDQ > 2 and falls through to as_ml_literal.
+	for _, tc := range []struct{ in, want string }{
+		{"x = \"\\n\\\"\\\"\\\"\"\n", "x = '''\n\n\"\"\"'''\n"},
+		{"x = \"a\\\"\\\"\\\"\\n\"\n", "x = '''\na\"\"\"\n'''\n"},
+		{"x = \"\\n\\\"\\\"\\\"#\"\n", "x = '''\n\n\"\"\"#'''\n"},
+	} {
+		tb, err := Parse(tc.in)
+		if err != nil {
+			t.Fatalf("Parse(%q) failed: %v", tc.in, err)
+		}
+		got, err := MarshalTable(tb)
+		if err != nil || got != tc.want {
+			t.Fatalf("MarshalTable(%q) = %q (%v), want %q", tc.in, got, err, tc.want)
+		}
+	}
+	// Float shortest-decimal tie-breaking matches Rust core::num::flt2dec (half away from zero).
+	for _, tc := range []struct{ in, want string }{
+		{"x=1000000000000000.25", "x = 1000000000000000.3\n"},
+		{"x=-1000000000000000.25", "x = -1000000000000000.3\n"},
+		{"x=1000000000000000.75", "x = 1000000000000000.8\n"},
+		{"x=123456789012345.125", "x = 123456789012345.13\n"},
+		{"x=-123456789012345.125", "x = -123456789012345.13\n"},
+	} {
+		tb, err := Parse(tc.in)
+		if err != nil {
+			t.Fatalf("Parse(%q) failed: %v", tc.in, err)
+		}
+		got, err := MarshalTable(tb)
+		if err != nil || got != tc.want {
+			t.Fatalf("MarshalTable(%q) = %q (%v), want %q", tc.in, got, err, tc.want)
+		}
+	}
 	tnan, err := Parse("x=-nan")
 	if err != nil {
 		t.Fatal(err)

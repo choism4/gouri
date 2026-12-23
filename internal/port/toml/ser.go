@@ -10,6 +10,7 @@ package toml
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"strconv"
 	"strings"
 )
@@ -409,13 +410,58 @@ func writeFloat(b *strings.Builder, f float64) {
 			b.WriteString("0.0")
 		}
 	default:
-		s := strconv.FormatFloat(f, 'f', -1, 64)
+		s := formatFloatRustTie(f)
 		// Match toml_writer (Display for f64): ensure decimal point is present.
 		if !strings.ContainsAny(s, ".eE") {
 			s += ".0"
 		}
 		b.WriteString(s)
 	}
+}
+
+// formatFloatRustTie formats a finite non-zero float64 using Go's shortest
+// decimal representation and breaks exact midpoint ties away from zero to
+// match Rust core::num::flt2dec (e.g. 1000000000000000.25 -> .3,
+// 123456789012345.125 -> .13).
+func formatFloatRustTie(f float64) string {
+	s := strconv.FormatFloat(f, 'f', -1, 64)
+	neg := strings.HasPrefix(s, "-")
+	mag := s
+	if neg {
+		mag = s[1:]
+	}
+	dot := strings.IndexByte(mag, '.')
+	if dot < 0 || dot == len(mag)-1 {
+		return s
+	}
+	last := mag[len(mag)-1]
+	// strconv rounds exact ties to even, so only an even final digit can differ.
+	if last != '0' && last != '2' && last != '4' && last != '6' && last != '8' {
+		return s
+	}
+	fracDigits := len(mag) - dot - 1
+	rf := new(big.Rat).SetFloat64(math.Abs(f))
+	rs, ok := new(big.Rat).SetString(mag)
+	if !ok {
+		return s
+	}
+	diff := new(big.Rat).Sub(rf, rs)
+	if diff.Sign() <= 0 {
+		return s
+	}
+	// Exact midpoint check: diff == 0.5 * 10^(-fracDigits) == 1 / (2 * 10^fracDigits).
+	denom := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(fracDigits)), nil)
+	denom.Mul(denom, big.NewInt(2))
+	half := new(big.Rat).SetFrac(big.NewInt(1), denom)
+	if diff.Cmp(half) != 0 {
+		return s
+	}
+	buf := []byte(mag)
+	buf[len(buf)-1]++
+	if neg {
+		return "-" + string(buf)
+	}
+	return string(buf)
 }
 
 func writeBasicString(b *strings.Builder, s string) {

@@ -1,13 +1,19 @@
 // Copyright (c) 2015 Andrew Gallant
 // SPDX-License-Identifier: MIT
 //
-// Translated from globset 0.4.20, src/glob.rs.
+// Translated from globset 0.4.20, src/glob.rs and src/lib.rs.
 //
 // Matching uses a byte-level Thompson NFA matching globset's `(?-u)` regex
 // semantics (one `?` or class matches one byte, ASCII-only case folding when
 // enabled, empty alternations elided while retaining surrounding tokens, and
 // shared continuation states across alternatives for O(states * len(path))
 // worst-case time and O(states) memory).
+//
+// Compilation uses an arena-backed singly-linked patch list so nested
+// alternatives compile in O(tokens) time and memory without recopying child
+// patch lists. Regex-build limits (syntax nesting depth <= 248 and combined
+// NFA size <= 10 MiB) fail at the set boundary in Builder.Build(), returning
+// an empty matcher (fail-closed) matching ignore 0.4.33 and globset 0.4.20.
 
 package gitignore
 
@@ -17,12 +23,25 @@ import (
 	"unicode/utf8"
 )
 
+const (
+	// maxRegexNestDepth matches the effective nesting limit observed with
+	// ignore 0.4.33 / globset 0.4.20 / regex-syntax (default nest_limit 250):
+	// 248 nested brace groups succeed and 249 fail at build time.
+	maxRegexNestDepth = 248
+
+	// maxCombinedNFABytes mirrors globset 0.4.20's nfa_size_limit of 10 MiB
+	// across the combined regex set (src/lib.rs:289-297).
+	maxCombinedNFABytes = 10 * (1 << 20)
+)
+
 // Glob syntax errors matching globset::ErrorKind.
 var (
 	ErrUnclosedClass      = errors.New("unclosed character class; missing ']'")
 	ErrUnclosedAlternates = errors.New("unclosed alternate group; missing '}'")
 	ErrUnopenedAlternates = errors.New("unopened alternate group; missing '{'")
 	ErrDanglingEscape     = errors.New("dangling '\\'")
+	ErrRegexNestLimit     = errors.New("regex parse error: pattern nesting limit exceeded")
+	ErrNFASizeLimit       = errors.New("regex build error: compiled NFA exceeds 10 MiB limit")
 )
 
 // InvalidRangeError reports an invalid character class range like [z-a].
@@ -96,6 +115,23 @@ type compiledGlob struct {
 	matchAll bool
 	prog     []nfaInst
 	start    int
+	nfaBytes int64
+}
+
+// estimatedNFABytes conservatively estimates the bytes a glob contributes to
+// globset's 10 MiB regex-automata NFA size budget. Because Go does not link
+// regex-automata, this estimate is intentionally conservative so Build fails
+// closed (protecting files) whenever Rust might reject the set.
+func estimatedNFABytes(prog []nfaInst) int64 {
+	var total int64
+	for i := range prog {
+		if prog[i].op == opClass {
+			total += 280
+		} else {
+			total += 32
+		}
+	}
+	return total
 }
 
 type globParser struct {
@@ -130,21 +166,79 @@ func parseGlob(pattern string, opts globOptions) (*compiledGlob, error) {
 		glob: pattern,
 		opts: opts,
 	}
+	// Check regex nesting depth BEFORE expanding alternatives so pathological
+	// nesting fails cheaply without allocating NFA instructions.
+	if err := checkNestDepth(tokens, 0, opts.emptyAlternates); err != nil {
+		return nil, err
+	}
 	// Special case matching globset::Tokens::to_regex_with: single `**` matches everything.
 	if len(tokens) == 1 && tokens[0].kind == tokRecursivePrefix {
 		cg.matchAll = true
+		cg.nfaBytes = 64
 		return cg, nil
 	}
 	c := &nfaCompiler{opts: opts}
-	start, _, err := c.emitSeq(tokens)
+	start, _, pend, err := c.emitSeq(tokens)
 	if err != nil {
 		return nil, err
 	}
 	matchIdx := c.add(nfaInst{op: opMatch})
-	c.patchAll(c.pending, matchIdx)
+	c.patchList(pend, matchIdx)
 	cg.prog = c.prog
 	cg.start = start
+	cg.nfaBytes = estimatedNFABytes(c.prog)
 	return cg, nil
+}
+
+// isBuildError reports errors that globset/ignore raise during regex-set
+// compilation (Builder.Build) rather than per-line glob token parsing.
+func isBuildError(err error) bool {
+	return errors.Is(err, ErrRegexNestLimit) || errors.Is(err, ErrNFASizeLimit)
+}
+
+func checkNestDepth(tokens []token, depth int, emptyAlternates bool) error {
+	for _, tok := range tokens {
+		if tok.kind != tokAlternates {
+			continue
+		}
+		hasEmitted := false
+		for _, alt := range tok.alternates {
+			if altEmitsGroup(alt, emptyAlternates) {
+				hasEmitted = true
+				break
+			}
+		}
+		if !hasEmitted {
+			continue
+		}
+		nextDepth := depth + 1
+		if nextDepth > maxRegexNestDepth {
+			return ErrRegexNestLimit
+		}
+		for _, alt := range tok.alternates {
+			if err := checkNestDepth(alt, nextDepth, emptyAlternates); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func altEmitsGroup(tokens []token, emptyAlternates bool) bool {
+	if len(tokens) == 0 {
+		return emptyAlternates
+	}
+	for _, tok := range tokens {
+		if tok.kind != tokAlternates {
+			return true
+		}
+		for _, alt := range tok.alternates {
+			if altEmitsGroup(alt, emptyAlternates) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (p *globParser) bump() (rune, bool) {
@@ -389,16 +483,25 @@ func (p *globParser) parseClass() error {
 	}
 }
 
-// patchRef points at either out1 (slot 1) or out2 (slot 2) of prog[idx].
-type patchRef struct {
+// patchNode and patchList form an arena-backed singly-linked list so
+// concatenating pending patch lists across nested alternatives is O(1).
+type patchNode struct {
 	idx  int
-	slot uint8
+	slot uint8 // 1 = out1, 2 = out2
+	next int   // -1 = end
 }
+
+type patchList struct {
+	head int
+	tail int
+}
+
+var emptyPatchList = patchList{head: -1, tail: -1}
 
 type nfaCompiler struct {
 	opts    globOptions
 	prog    []nfaInst
-	pending []patchRef
+	patches []patchNode
 }
 
 func (c *nfaCompiler) add(inst nfaInst) int {
@@ -407,24 +510,42 @@ func (c *nfaCompiler) add(inst nfaInst) int {
 	return idx
 }
 
-func (c *nfaCompiler) patchAll(refs []patchRef, target int) {
-	for _, r := range refs {
-		if r.slot == 1 {
-			c.prog[r.idx].out1 = target
+func (c *nfaCompiler) newPatch(idx int, slot uint8) patchList {
+	id := len(c.patches)
+	c.patches = append(c.patches, patchNode{idx: idx, slot: slot, next: -1})
+	return patchList{head: id, tail: id}
+}
+
+func (c *nfaCompiler) appendList(a, b patchList) patchList {
+	if a.head < 0 {
+		return b
+	}
+	if b.head < 0 {
+		return a
+	}
+	c.patches[a.tail].next = b.head
+	return patchList{head: a.head, tail: b.tail}
+}
+
+func (c *nfaCompiler) patchList(pl patchList, target int) {
+	for id := pl.head; id >= 0; id = c.patches[id].next {
+		node := c.patches[id]
+		if node.slot == 1 {
+			c.prog[node.idx].out1 = target
 		} else {
-			c.prog[r.idx].out2 = target
+			c.prog[node.idx].out2 = target
 		}
 	}
 }
 
-func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err error) {
+func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, pend patchList, err error) {
 	start = -1
-	var pend []patchRef
-	emitFrag := func(fragStart int, fragOut []patchRef) {
+	pend = emptyPatchList
+	emitFrag := func(fragStart int, fragOut patchList) {
 		if start < 0 {
 			start = fragStart
 		} else {
-			c.patchAll(pend, fragStart)
+			c.patchList(pend, fragStart)
 		}
 		pend = fragOut
 		nonEmpty = true
@@ -436,15 +557,15 @@ func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err err
 			var buf [utf8.UTFMax]byte
 			n := utf8.EncodeRune(buf[:], tok.lit)
 			var litStart int
-			var litPend []patchRef
+			litPend := emptyPatchList
 			for i := 0; i < n; i++ {
 				idx := c.add(nfaInst{op: opByte, b: buf[i], ci: c.opts.caseInsensitive})
 				if i == 0 {
 					litStart = idx
 				} else {
-					c.patchAll(litPend, idx)
+					c.patchList(litPend, idx)
 				}
-				litPend = []patchRef{{idx: idx, slot: 1}}
+				litPend = c.newPatch(idx, 1)
 			}
 			emitFrag(litStart, litPend)
 
@@ -454,10 +575,9 @@ func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err err
 				op = opAnyNoSlash
 			}
 			idx := c.add(nfaInst{op: op})
-			emitFrag(idx, []patchRef{{idx: idx, slot: 1}})
+			emitFrag(idx, c.newPatch(idx, 1))
 
 		case tokZeroOrMore:
-			// (?:[^/]*|.*)
 			op := opAny
 			if c.opts.literalSeparator {
 				op = opAnyNoSlash
@@ -465,7 +585,7 @@ func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err err
 			sp := c.add(nfaInst{op: opSplit})
 			body := c.add(nfaInst{op: op, out1: sp})
 			c.prog[sp].out1 = body
-			emitFrag(sp, []patchRef{{idx: sp, slot: 2}})
+			emitFrag(sp, c.newPatch(sp, 2))
 
 		case tokRecursivePrefix:
 			// (?:/?|.*/) -> matches "", "/", or <any bytes>/
@@ -474,8 +594,7 @@ func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err err
 			anySplit := c.add(nfaInst{op: opSplit, out1: anyOp, out2: slash})
 			c.prog[anyOp].out1 = anySplit
 			top := c.add(nfaInst{op: opSplit, out1: anySplit})
-			// Match empty string via top.out2, or "/" via anySplit->slash, or .*/ via anySplit->anyOp->slash.
-			emitFrag(top, []patchRef{{idx: top, slot: 2}, {idx: slash, slot: 1}})
+			emitFrag(top, c.appendList(c.newPatch(top, 2), c.newPatch(slash, 1)))
 
 		case tokRecursiveSuffix:
 			// /.*
@@ -484,7 +603,7 @@ func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err err
 			body := c.add(nfaInst{op: opAny, out1: sp})
 			c.prog[slash].out1 = sp
 			c.prog[sp].out1 = body
-			emitFrag(slash, []patchRef{{idx: sp, slot: 2}})
+			emitFrag(slash, c.newPatch(sp, 2))
 
 		case tokRecursiveZeroOrMore:
 			// (?:/|/.*/)
@@ -497,38 +616,33 @@ func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err err
 			c.prog[sp].out1 = anyLoop
 			c.prog[anyLoop].out1 = anyBody
 			c.prog[anyLoop].out2 = slash2
-			emitFrag(slash1, []patchRef{{idx: sp, slot: 2}, {idx: slash2, slot: 1}})
+			emitFrag(slash1, c.appendList(c.newPatch(sp, 2), c.newPatch(slash2, 1)))
 
 		case tokClass:
 			bm, err := compileByteClass(tok.negated, tok.ranges, c.opts.caseInsensitive)
 			if err != nil {
-				return 0, false, err
+				return 0, false, emptyPatchList, err
 			}
 			idx := c.add(nfaInst{op: opClass, cls: bm})
-			emitFrag(idx, []patchRef{{idx: idx, slot: 1}})
+			emitFrag(idx, c.newPatch(idx, 1))
 
 		case tokAlternates:
-			// Compile each alternative; match globset::tokens_to_regex:
-			// empty alternatives are dropped unless opts.emptyAlternates is true.
-			// If no alternative remains, emit nothing (preserving surrounding tokens).
+			// Match globset::tokens_to_regex: empty alternatives are dropped
+			// unless opts.emptyAlternates is true. All alternatives link their
+			// pending patch lists in O(1) to the single shared continuation.
 			type altFrag struct {
 				start int
-				pend  []patchRef
+				pend  patchList
 				empty bool
 			}
 			var frags []altFrag
 			for _, alt := range tok.alternates {
 				savedLen := len(c.prog)
-				savedPend := c.pending
-				c.pending = nil
-				aStart, aNonEmpty, err := c.emitSeq(alt)
+				aStart, aNonEmpty, aPend, err := c.emitSeq(alt)
 				if err != nil {
-					return 0, false, err
+					return 0, false, emptyPatchList, err
 				}
-				aPend := c.pending
-				c.pending = savedPend
 				if !aNonEmpty {
-					// Discard nothing emitted.
 					c.prog = c.prog[:savedLen]
 					if c.opts.emptyAlternates {
 						frags = append(frags, altFrag{empty: true})
@@ -547,18 +661,17 @@ func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err err
 				emitFrag(frags[0].start, frags[0].pend)
 				continue
 			}
-			// Chain split nodes so all alternatives share the single continuation state.
-			var allPend []patchRef
+			allPend := emptyPatchList
 			entry := -1
 			prevSplit := -1
 			for i, f := range frags {
 				if i < len(frags)-1 {
 					sp := c.add(nfaInst{op: opSplit})
 					if f.empty {
-						allPend = append(allPend, patchRef{idx: sp, slot: 1})
+						allPend = c.appendList(allPend, c.newPatch(sp, 1))
 					} else {
 						c.prog[sp].out1 = f.start
-						allPend = append(allPend, f.pend...)
+						allPend = c.appendList(allPend, f.pend)
 					}
 					if entry < 0 {
 						entry = sp
@@ -568,10 +681,10 @@ func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err err
 					prevSplit = sp
 				} else {
 					if f.empty {
-						allPend = append(allPend, patchRef{idx: prevSplit, slot: 2})
+						allPend = c.appendList(allPend, c.newPatch(prevSplit, 2))
 					} else {
 						c.prog[prevSplit].out2 = f.start
-						allPend = append(allPend, f.pend...)
+						allPend = c.appendList(allPend, f.pend)
 					}
 				}
 			}
@@ -580,10 +693,9 @@ func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, err err
 	}
 
 	if !nonEmpty {
-		return -1, false, nil
+		return -1, false, emptyPatchList, nil
 	}
-	c.pending = pend
-	return start, true, nil
+	return start, true, pend, nil
 }
 
 // compileByteClass mirrors globset's `(?-u)` regex class emission:
@@ -637,10 +749,7 @@ func (g *compiledGlob) match(path string) bool {
 	if g.matchAll {
 		return true
 	}
-	if len(g.prog) == 0 {
-		return len(path) == 0
-	}
-	if g.start < 0 {
+	if len(g.prog) == 0 || g.start < 0 {
 		return len(path) == 0
 	}
 	n := len(g.prog)

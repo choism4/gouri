@@ -172,8 +172,9 @@ func hasRoot(p string, win bool) bool {
 	if strings.HasPrefix(p, "/") {
 		return true
 	}
-	// Windows drive letter prefix like C:/ or C: only when Windows separators are enabled.
-	if win && len(p) >= 2 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':' {
+	// Mirror Rust std::path::Path::has_root on Windows: C:/ and C:\ are rooted,
+	// while drive-relative C:gen (no slash after ':') is NOT rooted.
+	if win && len(p) >= 3 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':' && p[2] == '/' {
 		return true
 	}
 	return false
@@ -227,9 +228,16 @@ func parentDir(p string) (string, bool) {
 		return "", false
 	}
 	// Match Rust std::path::Path::parent() on relative normalized paths:
-	// "a/b/c" -> ("a/b", true), "a/b" -> ("a", true), "a" -> ("", true), "" -> ("", false),
-	// "gen//keep.txt" -> ("gen", true), "gen/./keep.txt" -> ("gen", true).
+	// strip trailing '/' and '/.' segments BEFORE removing the last component,
+	// so "a/b/." -> ("a", true), "gen/." -> ("", true), "gen/./keep.txt" -> ("gen", true),
+	// "gen//keep.txt" -> ("gen", true), "a/b" -> ("a", true), "a" -> ("", true).
 	cur := strings.TrimRight(p, "/")
+	for cur == "." || strings.HasSuffix(cur, "/.") {
+		if cur == "." {
+			return "", false
+		}
+		cur = strings.TrimRight(cur[:len(cur)-2], "/")
+	}
 	if cur == "" {
 		return "", false
 	}
@@ -274,6 +282,8 @@ type Builder struct {
 	root               string
 	windowsSeparators  bool
 	globs              []*Glob
+	buildErr           error
+	totalNFABytes      int64
 	caseInsensitive    bool
 	allowUnclosedClass bool
 }
@@ -430,15 +440,32 @@ func (b *Builder) AddLine(from, line string) error {
 		allowUnclosedClass: b.allowUnclosedClass,
 	})
 	if err != nil {
+		// Regex-build failures (nesting limit, NFA size limit) fail the WHOLE
+		// matcher in Builder.Build() matching ignore 0.4.33 / globset 0.4.20.
+		if isBuildError(err) {
+			if b.buildErr == nil {
+				b.buildErr = fmt.Errorf("error parsing pattern %d: %w", len(b.globs), err)
+			}
+			return nil
+		}
 		return err
+	}
+	b.totalNFABytes += compiled.nfaBytes
+	if b.totalNFABytes > maxCombinedNFABytes && b.buildErr == nil {
+		b.buildErr = fmt.Errorf("error parsing pattern %d: %w", len(b.globs), ErrNFASizeLimit)
 	}
 	g.compiled = compiled
 	b.globs = append(b.globs, g)
 	return nil
 }
 
-// Build finalizes the Gitignore matcher.
+// Build finalizes the Gitignore matcher. If any pattern triggered a regex-set
+// build failure (nesting depth > 248 or combined estimated NFA size > 10 MiB),
+// Build returns an empty matcher and that error (fail-closed, matching ignore 0.4.33).
 func (b *Builder) Build() (*Gitignore, error) {
+	if b.buildErr != nil {
+		return Empty(), b.buildErr
+	}
 	root := normalizeSeps(b.root, b.windowsSeparators)
 	if rest, ok := stripDotSlashOnce(root); ok {
 		root = rest

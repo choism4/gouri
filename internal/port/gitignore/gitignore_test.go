@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -218,7 +219,7 @@ func TestReview162BlockersAndEdgeCases(t *testing.T) {
 	if err := os.WriteFile(giPath, []byte("\ufeffgen/\n!gen/keep.txt\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	gif, errs := New(giPath, false)
+	gif, errs := New(giPath, runtime.GOOS == "windows")
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errs: %v", errs)
 	}
@@ -228,7 +229,7 @@ func TestReview162BlockersAndEdgeCases(t *testing.T) {
 	if !gif.Matched(filepath.Join(dir, "gen"), true).IsIgnore() {
 		t.Fatalf("expected dir gen ignored")
 	}
-	if _, errs := New(filepath.Join(dir, "missing.gitignore"), false); len(errs) != 0 {
+	if _, errs := New(filepath.Join(dir, "missing.gitignore"), runtime.GOOS == "windows"); len(errs) != 0 {
 		t.Fatalf("missing file should not error: %v", errs)
 	}
 }
@@ -389,6 +390,108 @@ func TestReview170BlockersAndComplexity(t *testing.T) {
 	_ = allocBytes
 	if allocs > 20 {
 		t.Fatalf("too many allocations (%v) for alternating NFA match", allocs)
+	}
+}
+
+func TestBuildLimitsAndParentDotAndWindowsDrive(t *testing.T) {
+	// 1. Nesting limit 248 succeeds (2 rules, safe.txt ignored); 249 fails closed (0 rules, safe.txt protected).
+	dir := t.TempDir()
+	okRule := "*.txt\n" + strings.Repeat("{", 248) + "other" + strings.Repeat("}", 248) + "\n"
+	okPath := filepath.Join(dir, "ok.gitignore")
+	if err := os.WriteFile(okPath, []byte(okRule), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	giOK, errs := New(okPath, runtime.GOOS == "windows")
+	if len(errs) != 0 || giOK.Len() != 2 {
+		t.Fatalf("depth 248 should build 2 rules with no error, got len=%d errs=%v", giOK.Len(), errs)
+	}
+	if !giOK.MatchedPathOrAnyParents(filepath.Join(dir, "safe.txt"), false).IsIgnore() {
+		t.Fatalf("depth 248 should ignore safe.txt via unrelated *.txt rule")
+	}
+
+	badRule := "*.txt\n" + strings.Repeat("{", 249) + "other" + strings.Repeat("}", 249) + "\n"
+	badPath := filepath.Join(dir, "bad.gitignore")
+	if err := os.WriteFile(badPath, []byte(badRule), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	giBad, errs := New(badPath, runtime.GOOS == "windows")
+	if len(errs) == 0 || !errors.Is(errs[0], ErrRegexNestLimit) || giBad.Len() != 0 {
+		t.Fatalf("depth 249 must fail closed with 0 rules and ErrRegexNestLimit, got len=%d errs=%v", giBad.Len(), errs)
+	}
+	if giBad.MatchedPathOrAnyParents(filepath.Join(dir, "safe.txt"), false).IsIgnore() {
+		t.Fatalf("depth 249 must protect safe.txt (empty matcher)")
+	}
+
+	// 1b. Combined 10 MiB NFA size limit fails closed (unrelated rule also dropped).
+	bSize := NewBuilder(".")
+	_ = bSize.AddLine("", "*.txt")
+	// Each class instruction is estimated at 280 bytes; add a single rule just under 10 MiB then push over.
+	bigPat := strings.Repeat("a", 50000)
+	if err := bSize.AddLine("", bigPat); err != nil {
+		t.Fatal(err)
+	}
+	if gi, err := bSize.Build(); err != nil || gi.Len() != 2 {
+		t.Fatalf("expected under-limit set to succeed, got len=%d err=%v", gi.Len(), err)
+	}
+	bOver := NewBuilder(".")
+	_ = bOver.AddLine("", "*.txt")
+	for i := 0; i < 8; i++ {
+		if err := bOver.AddLine("", bigPat); err != nil {
+			t.Fatal(err)
+		}
+	}
+	giOver, err := bOver.Build()
+	if !errors.Is(err, ErrNFASizeLimit) || giOver.Len() != 0 {
+		t.Fatalf("expected over-limit set to fail closed with ErrNFASizeLimit and 0 rules, got len=%d err=%v", giOver.Len(), err)
+	}
+	if giOver.MatchedPathOrAnyParents("safe.txt", false).IsIgnore() {
+		t.Fatalf("over-limit set must protect safe.txt")
+	}
+
+	// 2. Trailing /. paths follow Rust std::path::Path::parent: a/b/. -> parent is a, gen/. -> parent is "".
+	bTrail := NewBuilder(".")
+	_ = bTrail.AddString("", "***/*\n")
+	giTrail, _ := bTrail.Build()
+	if giTrail.MatchedPathOrAnyParents("a/b/.", false).IsIgnore() {
+		t.Fatalf("a/b/. parent must be a (not a/b) and not match ***/*")
+	}
+	bGenDot := NewBuilder(".")
+	_ = bGenDot.AddString("", "**[a-z]\n")
+	giGenDot, _ := bGenDot.Build()
+	if giGenDot.MatchedPathOrAnyParents("gen/.", false).IsIgnore() {
+		t.Fatalf("gen/. parent must be empty (not gen) and not match **[a-z]")
+	}
+
+	// 3. Explicit Windows C:gen (drive-relative, NOT rooted) vs C:/gen (rooted), and Unix mode.
+	bw := NewBuilder(`C:\proj`).WindowsSeparators(true)
+	_ = bw.AddString("", "gen/\n!gen/keep.txt\n")
+	giw, _ := bw.Build()
+	if _, err := giw.MatchedPathOrAnyParentsChecked(`D:\proj\gen`, true); !errors.Is(err, ErrPathNotUnderRoot) {
+		t.Fatalf("D:\\proj\\gen should be rejected as rooted outside C:\\proj, got %v", err)
+	}
+	if _, err := giw.MatchedPathOrAnyParentsChecked(`C:\other\gen`, true); !errors.Is(err, ErrPathNotUnderRoot) {
+		t.Fatalf("C:\\other\\gen should be rejected as rooted outside C:\\proj, got %v", err)
+	}
+	if m, err := giw.MatchedPathOrAnyParentsChecked(`C:gen`, true); err != nil || m.IsIgnore() {
+		t.Fatalf("drive-relative C:gen must not be treated as rooted (has_root=false), got %v, %v", m, err)
+	}
+	if !giw.MatchedPathOrAnyParents(`C:\proj\gen`, true).IsIgnore() {
+		t.Fatalf("C:\\proj\\gen should be ignored")
+	}
+	if !giw.MatchedPathOrAnyParents(`C:\proj\gen\keep.txt`, false).IsWhitelist() {
+		t.Fatalf("C:\\proj\\gen\\keep.txt should be whitelisted")
+	}
+
+	// 4. Nested alternatives up to depth 248 compile without quadratic patch copying.
+	deepOK := strings.Repeat("{a,", 248) + "z" + strings.Repeat("}", 248)
+	var msBefore, msAfter runtime.MemStats
+	runtime.ReadMemStats(&msBefore)
+	if _, err := parseGlob(deepOK, globOptions{literalSeparator: true, backslashEscape: true, allowUnclosedClass: true}); err != nil {
+		t.Fatalf("depth 248 parseGlob failed: %v", err)
+	}
+	runtime.ReadMemStats(&msAfter)
+	if delta := msAfter.TotalAlloc - msBefore.TotalAlloc; delta > 4<<20 {
+		t.Fatalf("nested compile allocated too much memory: %d bytes", delta)
 	}
 }
 

@@ -17,6 +17,8 @@
 // TOML 1.1 features enabled by that crate (optional seconds in datetimes,
 // trailing commas and newlines in inline tables, \xHH and \e escapes in basic
 // strings), its ASCII bare-key restriction, and its recursion limit of 80.
+// Float formatting breaks exact shortest-decimal ties away from zero to match
+// Rust core::num::flt2dec.
 //
 // Go-only additions:
 //   - Reflection-based Decode, Unmarshal, and Marshal in de.go.
@@ -26,5 +28,6 @@
 //   - The optional `unbounded` feature flag (recursionLimit = 80 is always enforced).
 //   - Custom serde Deserialize/Serialize visitors, tagged/untagged enums, and
 //     flatten/alias/rename_all derive attributes (callers can adapt *Table/Entries).
-//   - Exact full-document error phrasing parity for every malformed TOML token.
+//   - Full error display text parity on invalid inputs (on toml-test 1.5.0 UTF-8
+//     failures, 68/353 full error displays match and 351/353 error lines match).
 package toml
