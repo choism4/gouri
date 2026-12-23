@@ -1,0 +1,19 @@
+[package]
+name = "tauri-ipc-cmp"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[features]
+default = ["dynamic-acl"]
+dynamic-acl = []
+
+[dependencies]
+anyhow = { path = "anyhow_stub" }
+http = "=1.3.1"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["raw_value"] }
+serialize-to-javascript = "=0.1.2"
+tauri-macros = { path = "tauri_macros_stub" }
+tauri-utils = { path = "tauri_utils_stub" }

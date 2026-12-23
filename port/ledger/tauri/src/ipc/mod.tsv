@@ -1,64 +1,64 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-66	macos,windows,linux,ios,android	impl	<InvokeBody as Default>	b3551648bcb2	unreviewed				
-67	macos,windows,linux,ios,android	method	<InvokeBody as Default>::default	77a250e36a99	unreviewed				
-72	macos,windows,linux,ios,android	impl	<InvokeBody as From<JsonValue>>	cd5a5f210a24	unreviewed				
-73	macos,windows,linux,ios,android	method	<InvokeBody as From<JsonValue>>::from	b979e2a748e3	unreviewed				
-78	macos,windows,linux,ios,android	impl	<InvokeBody as From<Vec<u8>>>	5d900bef09be	unreviewed				
-79	macos,windows,linux,ios,android	method	<InvokeBody as From<Vec<u8>>>::from	30007e9f85a6	unreviewed				
-86	ios,android	method	InvokeBody::into_json	75d7a95ad312	unreviewed				
-106	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<String>>	26e6cd930700	unreviewed				
-107	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<String>>::from	307cde794017	unreviewed				
-112	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<Vec<u8>>>	79840d1a2f37	unreviewed				
-113	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<Vec<u8>>>::from	30007e9f85a6	unreviewed				
-118	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<InvokeBody>>	2e63a821c356	unreviewed				
-119	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<InvokeBody>>::from	d63b4df33800	unreviewed				
-127	macos,windows,linux,ios,android	impl	<InvokeResponseBody as IpcResponse>	f310b25f7fa2	unreviewed				
-128	macos,windows,linux,ios,android	method	<InvokeResponseBody as IpcResponse>::body	0f0b00f1689b	unreviewed				
-135	macos,windows,linux,ios,android	method	InvokeResponseBody::deserialize	d56f40ba5303	unreviewed				
-155	macos,windows,linux,ios,android	method	Request::body	265a74707ae8	unreviewed				
-160	macos,windows,linux,ios,android	method	Request::headers	0de1421f09df	unreviewed				
-165	macos,windows,linux,ios,android	impl	<Request as CommandArg<,R>>	af9d15a14e13	unreviewed				
-167	macos,windows,linux,ios,android	method	<Request as CommandArg<,R>>::from_command	5bfcfdd0bb59	unreviewed				
-178	macos,windows,linux,ios,android	trait-fn	trait IpcResponse::body	f782b501f660	unreviewed				
-181	macos,windows,linux,ios,android	impl	<T as IpcResponse>	7fb53c4b3288	unreviewed				
-182	macos,windows,linux,ios,android	method	<T as IpcResponse>::body	3c8ead8bd3d8	unreviewed				
-194	macos,windows,linux,ios,android	impl	<Response as IpcResponse>	fcdca11ea4ca	unreviewed				
-195	macos,windows,linux,ios,android	method	<Response as IpcResponse>::body	4cdc24698847	unreviewed				
-202	macos,windows,linux,ios,android	method	Response::new	bc934d4284de	unreviewed				
-229	macos,windows,linux,ios,android	method	InvokeError::from_error	20b1e25e9992	unreviewed				
-235	macos,windows,linux,ios,android	method	InvokeError::from_anyhow	33d9c1ae45e6	unreviewed				
-240	macos,windows,linux,ios,android	impl	<InvokeError as From<T>>	ea421f1109fd	unreviewed				
-242	macos,windows,linux,ios,android	method	<InvokeError as From<T>>::from	30122a706328	unreviewed				
-249	macos,windows,linux,ios,android	impl	<InvokeError as From<crate::Error>>	a65f54d5dc9d	unreviewed				
-251	macos,windows,linux,ios,android	method	<InvokeError as From<crate::Error>>::from	482a6f4ff92b	unreviewed				
-265	macos,windows,linux,ios,android	impl	<InvokeResponse as From<Result<T,E>>>	44005dc18515	unreviewed				
-267	macos,windows,linux,ios,android	method	<InvokeResponse as From<Result<T,E>>>::from	c8627c22b92c	unreviewed				
-278	macos,windows,linux,ios,android	impl	<InvokeResponse as From<InvokeError>>	b794f1df5925	unreviewed				
-279	macos,windows,linux,ios,android	method	<InvokeResponse as From<InvokeError>>::from	3a33769e6c47	unreviewed				
-294	macos,windows,linux,ios,android	impl	<InvokeResolver as Clone>	9de0657aa70f	unreviewed				
-295	macos,windows,linux,ios,android	method	<InvokeResolver as Clone>::clone	b3bea18db080	unreviewed				
-307	macos,windows,linux,ios,android	method	InvokeResolver::new	ee8760743be6	unreviewed				
-324	macos,windows,linux,ios,android	method	InvokeResolver::respond_async	550fdfa8af5f	unreviewed				
-329	macos,windows,linux,ios,android	handler	InvokeResolver::respond_async::spawn	c5d58ce98669	unreviewed				
-343	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized	502664ab409c	unreviewed				
-361	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized_dyn	862ab9c3cb48	unreviewed				
-371	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized_inner	d38bed3de69d	unreviewed				
-375	macos,windows,linux,ios,android	handler	InvokeResolver::respond_async_serialized_inner::spawn	cff35014fc7d	unreviewed				
-392	macos,windows,linux,ios,android	method	InvokeResolver::respond	d0dbf6893aa9	unreviewed				
-404	macos,windows,linux,ios,android	method	InvokeResolver::resolve	b9948d108dbc	unreviewed				
-409	macos,windows,linux,ios,android	method	InvokeResolver::reject	78ee123824f3	unreviewed				
-421	macos,windows,linux,ios,android	method	InvokeResolver::invoke_error	ed3f61c16bd6	unreviewed				
-437	macos,windows,linux,ios,android	method	InvokeResolver::return_task	934f51e720b5	unreviewed				
-459	macos,windows,linux,ios,android	method	InvokeResolver::return_closure	382214847721	unreviewed				
-477	macos,windows,linux,ios,android	method	InvokeResolver::return_result	e793eeed4cde	unreviewed				
-509	macos,windows,linux,ios,android	impl	<InvokeMessage as Clone>	d54f59bd6071	unreviewed				
-510	macos,windows,linux,ios,android	method	<InvokeMessage as Clone>::clone	5d9f1e27375e	unreviewed				
-522	macos,windows,linux,ios,android	method	InvokeMessage::new	cd966b0bc6db	unreviewed				
-538	macos,windows,linux,ios,android	method	InvokeMessage::command	ce244f66b31e	unreviewed				
-544	macos,windows,linux,ios,android	method	InvokeMessage::webview	c71aae26b72b	unreviewed				
-550	macos,windows,linux,ios,android	method	InvokeMessage::webview_ref	17a937f9b26e	unreviewed				
-556	macos,windows,linux,ios,android	method	InvokeMessage::payload	522a64259d73	unreviewed				
-564	macos,windows,linux,ios,android	method	InvokeMessage::state	a2e0d2fb3d58	unreviewed				
-572	macos,windows,linux,ios,android	method	InvokeMessage::state_ref	32ba66dfc68e	unreviewed				
-578	macos,windows,linux,ios,android	method	InvokeMessage::headers	9b45b110435c	unreviewed				
-592	macos,windows,linux,ios,android	test	tests::deserialize_invoke_response_body	bb8ffce17dd3	unreviewed				
+66	macos,windows,linux,ios,android	impl	<InvokeBody as Default>	b3551648bcb2	translated	unit		internal/port/tauri/ipc/mod.go#DefaultInvokeBody	matches InvokeBody::default()
+67	macos,windows,linux,ios,android	method	<InvokeBody as Default>::default	77a250e36a99	translated	unit		internal/port/tauri/ipc/mod.go#DefaultInvokeBody	matches InvokeBody::default()
+72	macos,windows,linux,ios,android	impl	<InvokeBody as From<JsonValue>>	cd5a5f210a24	translated	unit		internal/port/tauri/ipc/mod.go#NewInvokeBodyJSON	matches From<JsonValue>
+73	macos,windows,linux,ios,android	method	<InvokeBody as From<JsonValue>>::from	b979e2a748e3	translated	unit		internal/port/tauri/ipc/mod.go#NewInvokeBodyJSON	matches From<JsonValue>
+78	macos,windows,linux,ios,android	impl	<InvokeBody as From<Vec<u8>>>	5d900bef09be	translated	unit		internal/port/tauri/ipc/mod.go#NewInvokeBodyRaw	matches From<Vec<u8>>
+79	macos,windows,linux,ios,android	method	<InvokeBody as From<Vec<u8>>>::from	30007e9f85a6	translated	unit		internal/port/tauri/ipc/mod.go#NewInvokeBodyRaw	matches From<Vec<u8>>
+86	ios,android	method	InvokeBody::into_json	75d7a95ad312	translated	unit		internal/port/tauri/ipc/mod.go#InvokeBody.IntoJSON	mobile helper; converts Raw bytes to JSON number array
+106	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<String>>	26e6cd930700	translated	unit		internal/port/tauri/ipc/mod.go#NewInvokeResponseBodyJSON	matches From<String>
+107	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<String>>::from	307cde794017	translated	unit		internal/port/tauri/ipc/mod.go#NewInvokeResponseBodyJSON	matches From<String>
+112	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<Vec<u8>>>	79840d1a2f37	translated	unit		internal/port/tauri/ipc/mod.go#NewInvokeResponseBodyRaw	matches From<Vec<u8>>
+113	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<Vec<u8>>>::from	30007e9f85a6	translated	unit		internal/port/tauri/ipc/mod.go#NewInvokeResponseBodyRaw	matches From<Vec<u8>>
+118	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<InvokeBody>>	2e63a821c356	translated	unit		internal/port/tauri/ipc/mod.go#InvokeBody.ToResponseBody	departure: returns error on invalid JSON instead of panicking
+119	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<InvokeBody>>::from	d63b4df33800	translated	unit		internal/port/tauri/ipc/mod.go#InvokeBody.ToResponseBody	departure: returns error on invalid JSON instead of panicking
+127	macos,windows,linux,ios,android	impl	<InvokeResponseBody as IpcResponse>	f310b25f7fa2	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResponseBody.Body	implements IpcResponse
+128	macos,windows,linux,ios,android	method	<InvokeResponseBody as IpcResponse>::body	0f0b00f1689b	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResponseBody.Body	implements IpcResponse
+135	macos,windows,linux,ios,android	method	InvokeResponseBody::deserialize	d56f40ba5303	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResponseBody.DeserializeInto	Raw is an owned u8 sequence. JSON retains repeated fields through typed serdejson decoding.
+155	macos,windows,linux,ios,android	method	Request::body	265a74707ae8	translated	unit		internal/port/tauri/ipc/mod.go#Request.Body	returns request body pointer
+160	macos,windows,linux,ios,android	method	Request::headers	0de1421f09df	translated	unit		internal/port/tauri/ipc/mod.go#Request.Headers	returns http.Header
+165	macos,windows,linux,ios,android	impl	<Request as CommandArg<,R>>	af9d15a14e13	translated	unit		internal/port/tauri/ipc/mod.go#RequestFromCommand	returns Request from CommandItem
+167	macos,windows,linux,ios,android	method	<Request as CommandArg<,R>>::from_command	5bfcfdd0bb59	translated	unit		internal/port/tauri/ipc/mod.go#RequestFromCommand	returns Request from CommandItem
+178	macos,windows,linux,ios,android	trait-fn	trait IpcResponse::body	f782b501f660	translated	unit		internal/port/tauri/ipc/mod.go#MarshalIpcResponse	interface method Body()
+181	macos,windows,linux,ios,android	impl	<T as IpcResponse>	7fb53c4b3288	translated	unit		internal/port/tauri/ipc/mod.go#MarshalIpcResponse	Go helper replacing blanket Serialize impl
+182	macos,windows,linux,ios,android	method	<T as IpcResponse>::body	3c8ead8bd3d8	translated	unit		internal/port/tauri/ipc/mod.go#MarshalIpcResponse	Go helper replacing blanket Serialize impl
+194	macos,windows,linux,ios,android	impl	<Response as IpcResponse>	fcdca11ea4ca	translated	unit		internal/port/tauri/ipc/mod.go#Response.Body	implements IpcResponse
+195	macos,windows,linux,ios,android	method	<Response as IpcResponse>::body	4cdc24698847	translated	unit		internal/port/tauri/ipc/mod.go#Response.Body	implements IpcResponse
+202	macos,windows,linux,ios,android	method	Response::new	bc934d4284de	translated	unit		internal/port/tauri/ipc/mod.go#NewResponse	constructs Response
+229	macos,windows,linux,ios,android	method	InvokeError::from_error	20b1e25e9992	translated	unit		internal/port/tauri/ipc/mod.go#InvokeErrorFromError	JSON string error
+235	macos,windows,linux,ios,android	method	InvokeError::from_anyhow	33d9c1ae45e6	translated	unit		internal/port/tauri/ipc/mod.go#InvokeErrorFromAnyhow	Go has no anyhow chain; uses err.Error()
+240	macos,windows,linux,ios,android	impl	<InvokeError as From<T>>	ea421f1109fd	translated	unit		internal/port/tauri/ipc/mod.go#InvokeErrorFromValue	serializes value or falls back to error string
+242	macos,windows,linux,ios,android	method	<InvokeError as From<T>>::from	30122a706328	translated	unit		internal/port/tauri/ipc/mod.go#InvokeErrorFromValue	serializes value or falls back to error string
+249	macos,windows,linux,ios,android	impl	<InvokeError as From<crate::Error>>	a65f54d5dc9d	translated	unit		internal/port/tauri/ipc/mod.go#InvokeErrorFromError	JSON string error
+251	macos,windows,linux,ios,android	method	<InvokeError as From<crate::Error>>::from	482a6f4ff92b	translated	unit		internal/port/tauri/ipc/mod.go#InvokeErrorFromError	JSON string error
+265	macos,windows,linux,ios,android	impl	<InvokeResponse as From<Result<T,E>>>	44005dc18515	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResponseFromResult	matches From<Result<T,E>>
+267	macos,windows,linux,ios,android	method	<InvokeResponse as From<Result<T,E>>>::from	c8627c22b92c	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResponseFromResult	matches From<Result<T,E>>
+278	macos,windows,linux,ios,android	impl	<InvokeResponse as From<InvokeError>>	b794f1df5925	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResponseFromError	matches From<InvokeError>
+279	macos,windows,linux,ios,android	method	<InvokeResponse as From<InvokeError>>::from	3a33769e6c47	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResponseFromError	matches From<InvokeError>
+294	macos,windows,linux,ios,android	impl	<InvokeResolver as Clone>	9de0657aa70f	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.Clone	shares responderSlot
+295	macos,windows,linux,ios,android	method	<InvokeResolver as Clone>::clone	b3bea18db080	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.Clone	shares responderSlot
+307	macos,windows,linux,ios,android	method	InvokeResolver::new	ee8760743be6	translated	unit		internal/port/tauri/ipc/mod.go#NewInvokeResolver	constructs resolver
+324	macos,windows,linux,ios,android	method	InvokeResolver::respond_async	550fdfa8af5f	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.RespondAsync	Logs panics and consumed responder errors. A panicking task leaves the promise open.
+329	macos,windows,linux,ios,android	handler	InvokeResolver::respond_async::spawn	c5d58ce98669	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.RespondAsync	Logs panics and consumed responder errors. A panicking task leaves the promise open.
+343	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized	502664ab409c	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.RespondAsyncSerialized	Logs panics and consumed responder errors. A panicking task leaves the promise open.
+361	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized_dyn	862ab9c3cb48	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.RespondAsyncSerialized	Logs panics and consumed responder errors. A panicking task leaves the promise open.
+371	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized_inner	d38bed3de69d	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.RespondAsyncSerialized	Logs panics and consumed responder errors. A panicking task leaves the promise open.
+375	macos,windows,linux,ios,android	handler	InvokeResolver::respond_async_serialized_inner::spawn	cff35014fc7d	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.RespondAsyncSerialized	Logs panics and consumed responder errors. A panicking task leaves the promise open.
+392	macos,windows,linux,ios,android	method	InvokeResolver::respond	d0dbf6893aa9	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.Respond	calls ReturnResult
+404	macos,windows,linux,ios,android	method	InvokeResolver::resolve	b9948d108dbc	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.Resolve	calls Respond(value, nil)
+409	macos,windows,linux,ios,android	method	InvokeResolver::reject	78ee123824f3	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.Reject	calls ReturnResult with InvokeErrorFromValue
+421	macos,windows,linux,ios,android	method	InvokeResolver::invoke_error	ed3f61c16bd6	translated	unit		internal/port/tauri/ipc/mod.go#InvokeResolver.InvokeError	calls ReturnResult with InvokeError
+437	macos,windows,linux,ios,android	method	InvokeResolver::return_task	934f51e720b5	translated	unit		internal/port/tauri/ipc/mod.go#ReturnTask	awaits task synchronously then calls ReturnClosure
+459	macos,windows,linux,ios,android	method	InvokeResolver::return_closure	382214847721	translated	unit		internal/port/tauri/ipc/mod.go#ReturnClosure	calls closure then ReturnResult
+477	macos,windows,linux,ios,android	method	InvokeResolver::return_result	e793eeed4cde	translated	unit		internal/port/tauri/ipc/mod.go#ReturnResult	departure: returns ErrResolverConsumed instead of panicking; unlocks before call
+509	macos,windows,linux,ios,android	impl	<InvokeMessage as Clone>	d54f59bd6071	translated	unit		internal/port/tauri/ipc/mod.go#InvokeMessage.Clone	deep copies payload and headers
+510	macos,windows,linux,ios,android	method	<InvokeMessage as Clone>::clone	5d9f1e27375e	translated	unit		internal/port/tauri/ipc/mod.go#InvokeMessage.Clone	deep copies payload and headers
+522	macos,windows,linux,ios,android	method	InvokeMessage::new	cd966b0bc6db	translated	unit		internal/port/tauri/ipc/mod.go#NewInvokeMessage	constructs InvokeMessage
+538	macos,windows,linux,ios,android	method	InvokeMessage::command	ce244f66b31e	translated	unit		internal/port/tauri/ipc/mod.go#InvokeMessage.Command	returns command name
+544	macos,windows,linux,ios,android	method	InvokeMessage::webview	c71aae26b72b	translated	unit		internal/port/tauri/ipc/mod.go#InvokeMessage.Webview	returns Webview interface
+550	macos,windows,linux,ios,android	method	InvokeMessage::webview_ref	17a937f9b26e	translated	unit		internal/port/tauri/ipc/mod.go#InvokeMessage.WebviewRef	returns Webview interface
+556	macos,windows,linux,ios,android	method	InvokeMessage::payload	522a64259d73	translated	unit		internal/port/tauri/ipc/mod.go#InvokeMessage.Payload	returns payload pointer
+564	macos,windows,linux,ios,android	method	InvokeMessage::state	a2e0d2fb3d58	translated	unit		internal/port/tauri/ipc/mod.go#InvokeMessage.State	returns any (state.rs not on this branch)
+572	macos,windows,linux,ios,android	method	InvokeMessage::state_ref	32ba66dfc68e	translated	unit		internal/port/tauri/ipc/mod.go#InvokeMessage.StateRef	returns any (state.rs not on this branch)
+578	macos,windows,linux,ios,android	method	InvokeMessage::headers	9b45b110435c	translated	unit		internal/port/tauri/ipc/mod.go#InvokeMessage.Headers	returns http.Header
+592	macos,windows,linux,ios,android	test	tests::deserialize_invoke_response_body	bb8ffce17dd3	translated	unit		internal/port/tauri/ipc/ipc_test.go#TestIPCModFixture	ported via ipc_mod.jsonl.gz fixture
