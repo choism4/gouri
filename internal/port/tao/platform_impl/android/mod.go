@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -38,7 +39,8 @@ type Native interface {
 	Read() (Record, error)
 	Write(Record) error
 	Wake()
-	Close()
+	Owner() bool
+	Close() error
 	WithEnv(func(WindowEnv) error) error
 }
 type WindowEnv interface {
@@ -123,14 +125,52 @@ func (b *Backend) Attach() (*EventLoop, error) {
 }
 func (l *EventLoop) Run(handler tao.EventHandler) {
 	code, err := l.RunReturn(handler)
-	l.target.backend.Exit(code, err)
+	l.target.backend.Exit(code, errors.Join(err, l.CloseChecked()))
 }
-func (l *EventLoop) RunReturn(handler tao.EventHandler) (int32, error) {
+
+var (
+	ErrLoopClosed   = errors.New("Android event loop closed")
+	ErrRecursiveRun = errors.New("Android event loop is already running")
+	ErrWrongThread  = errors.New("Android looper requires its owner thread")
+)
+
+func (l *EventLoop) RunReturn(handler tao.EventHandler) (code int32, err error) {
+	q := l.queue
+	q.mu.Lock()
+	if q.closed.Load() {
+		q.mu.Unlock()
+		return 0, ErrLoopClosed
+	}
+	if !q.native.Owner() {
+		q.mu.Unlock()
+		return 0, ErrWrongThread
+	}
+	if q.active {
+		q.mu.Unlock()
+		return 0, ErrRecursiveRun
+	}
+	q.active = true
+	q.mu.Unlock()
+	defer func() {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		q.active = false
+		if q.closed.Load() {
+			err = errors.Join(err, q.releaseLocked())
+		}
+	}()
 	flow := tao.DefaultControlFlow()
 	b := l.target.backend
-	emit := func(e tao.Event) { l.callEventHandler(handler, &flow, e) }
+	emit := func(e tao.Event) {
+		if !q.closed.Load() {
+			l.callEventHandler(handler, &flow, e)
+		}
+	}
 	for {
 		emit(tao.EventNewEvents{Cause: l.cause})
+		if q.closed.Load() {
+			return 0, ErrLoopClosed
+		}
 		var resized, redraw *tao.WindowId
 		if l.first != noEvent {
 			source := l.first
@@ -185,6 +225,9 @@ func (l *EventLoop) RunReturn(handler tao.EventHandler) (int32, error) {
 			}
 		}
 		emit(tao.EventMainEventsCleared{})
+		if q.closed.Load() {
+			return 0, ErrLoopClosed
+		}
 		if resized != nil {
 			emit(tao.EventWindow{WindowId: *resized, Event: tao.WindowEventResized{Size: l.target.Size()}})
 		}
@@ -201,7 +244,13 @@ func (l *EventLoop) RunReturn(handler tao.EventHandler) (int32, error) {
 			start = time.Now()
 			timeout = max(0, f.Instant.Sub(start))
 		}
+		if q.closed.Load() {
+			return 0, ErrLoopClosed
+		}
 		ident, err := b.Native.Poll(timeout)
+		if q.closed.Load() {
+			return 0, ErrLoopClosed
+		}
 		if err != nil {
 			return 0, err
 		}
@@ -230,21 +279,48 @@ func (l *EventLoop) callEventHandler(h tao.EventHandler, flow *tao.ControlFlow, 
 }
 func (l *EventLoop) WindowTarget() tao.PlatformEventLoopWindowTarget { return l.target }
 func (l *EventLoop) CreateProxy() tao.PlatformEventLoopProxy         { return EventLoopProxy{l.queue} }
-func (l *EventLoop) Close() {
+func (l *EventLoop) Close()                                          { _ = l.CloseChecked() }
+
+// When a run owns the looper, only that run can release it. A foreign
+// shutdown wakes a blocked poll. An idle loop must be closed by its owner.
+func (l *EventLoop) CloseChecked() error {
 	q := l.queue
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.native != nil {
-		q.native.Close()
-		q.native = nil
-		q.items = nil
+	if q.closed.Load() {
+		return q.closeErr
 	}
+	owner := q.native.Owner()
+	if !q.active && !owner {
+		return ErrWrongThread
+	}
+	q.closed.Store(true)
+	q.items = nil
+	if events := l.target.backend.Events; events != nil {
+		events.close()
+	}
+	if q.active {
+		if !owner {
+			q.native.Wake()
+		}
+		return nil
+	}
+	return q.releaseLocked()
 }
 
 type proxyQueue struct {
-	mu     sync.Mutex
-	native Native
-	items  []any
+	mu       sync.Mutex
+	native   Native
+	items    []any
+	active   bool
+	closed   atomic.Bool
+	closeErr error
+}
+
+func (q *proxyQueue) releaseLocked() error {
+	q.closeErr = q.native.Close()
+	q.native = nil
+	return q.closeErr
 }
 
 func (q *proxyQueue) pop() (any, bool) {
@@ -264,7 +340,7 @@ type EventLoopProxy struct{ q *proxyQueue }
 func (p EventLoopProxy) SendEvent(event any) error {
 	p.q.mu.Lock()
 	defer p.q.mu.Unlock()
-	if p.q.native != nil {
+	if !p.q.closed.Load() {
 		p.q.items = append(p.q.items, event)
 		p.q.native.Wake()
 	}
@@ -344,14 +420,15 @@ func (b *Backend) NewWindow(_ tao.PlatformEventLoopWindowTarget, _ tao.WindowAtt
 	var ok bool
 	var name string
 	if attrs.ActivityName != nil {
-		parent, _, found := g.firstNamed(attrs.CreatedByActivityName)
+		parent, selected, found := g.firstNamed(attrs.CreatedByActivityName)
 		if !found {
 			return nil, tao.NewOsErrorFromCaller(OsError{ErrNoAvailableActivity})
 		}
 		name = *attrs.ActivityName
+		var child *byte
 		err := b.Native.WithEnv(func(e WindowEnv) error {
 			var err error
-			id, err = g.CreateActivity(e, parent, name)
+			id, child, err = g.createActivity(e, parent, selected.lifetime, name)
 			return err
 		})
 		if err != nil {
@@ -359,6 +436,7 @@ func (b *Backend) NewWindow(_ tao.PlatformEventLoopWindowTarget, _ tao.WindowAtt
 		}
 		g.mu.Lock()
 		c, ok = g.contexts[id]
+		ok = ok && c.lifetime == child
 		g.mu.Unlock()
 	} else {
 		id, c, ok = g.NextAvailableActivity()

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	rusturl "github.com/choism4/gouri/internal/port/url"
 )
 
 type ActivityID int32
@@ -40,7 +42,6 @@ type AndroidContext struct {
 	lifetime          *byte
 	Name              string
 	WindowCreated     bool // tao always inserts false and never sets it
-	setupDone         bool
 	activity, manager Ref
 	resumed           bool
 }
@@ -52,11 +53,12 @@ type Glue struct {
 	pkg         string
 	application Ref
 	contexts    map[ActivityID]AndroidContext
-	pending     map[ActivityID]chan struct{}
+	launches    map[*launch]struct{}
+	pending     map[ActivityID]chan *byte
 }
 
 func New(pkg string, h Hooks) *Glue {
-	return &Glue{pkg: pkg, hooks: h, contexts: make(map[ActivityID]AndroidContext), pending: make(map[ActivityID]chan struct{})}
+	return &Glue{pkg: pkg, hooks: h, contexts: make(map[ActivityID]AndroidContext), launches: make(map[*launch]struct{}), pending: make(map[ActivityID]chan *byte)}
 }
 
 func (g *Glue) OnFirstActivityCreate() { g.first.Do(g.hooks.First) }
@@ -99,13 +101,16 @@ func (g *Glue) OnCreate(e Env, id ActivityID, name string, app, activity, manage
 		g.mu.Unlock()
 		return errors.New("activity destroyed during setup")
 	}
-	c.setupDone = true
-	g.contexts[id] = c
+	for launch := range g.launches {
+		if launch.completed[id] == nil {
+			launch.completed[id] = c.lifetime
+		}
+	}
 	ready := g.pending[id]
 	delete(g.pending, id)
 	g.mu.Unlock()
 	if ready != nil {
-		close(ready)
+		ready <- c.lifetime
 	}
 	if intent != 0 {
 		g.OnNewIntent(intent)
@@ -152,7 +157,10 @@ func (g *Glue) OnDestroy(e Env, id ActivityID, changing bool) {
 	if changing {
 		return
 	}
+	defer g.releaseActivity(e, id)
 	g.hooks.Lifecycle(id, "destroy")
+}
+func (g *Glue) releaseActivity(e Env, id ActivityID) {
 	g.mu.Lock()
 	c := g.contexts[id]
 	delete(g.contexts, id)
@@ -163,6 +171,9 @@ func (g *Glue) OnDestroy(e Env, id ActivityID, changing bool) {
 func (g *Glue) firstContext(unused bool) (ActivityID, AndroidContext, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	return g.firstLocked(unused)
+}
+func (g *Glue) firstLocked(unused bool) (ActivityID, AndroidContext, bool) {
 	var first ActivityID
 	var found bool
 	for id, c := range g.contexts {
@@ -186,60 +197,108 @@ func (g *Glue) ActivityWindowManager(e Env, id ActivityID) (Ref, error) {
 	return e.Local(r)
 }
 func (g *Glue) MainWindowManager(e Env) (Ref, error) {
-	id, _, ok := g.MainAndroidContext()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, c, ok := g.firstLocked(false)
 	if !ok {
 		return 0, errors.New("missing main activity")
 	}
-	return g.ActivityWindowManager(e, id)
+	return e.Local(c.manager)
 }
 
 // CreateActivity must run off the UI thread. Never hold the lock over Java calls.
 func (g *Glue) CreateActivity(e Env, parent ActivityID, name string) (ActivityID, error) {
-	a, err := g.localActivity(e, parent)
+	id, _, err := g.createActivity(e, parent, nil, name)
+	return id, err
+}
+
+// A fast launch may complete on the UI thread before startActivity even
+// returns its ID. Remember the first completion during this call, including
+// when the child is destroyed and its numeric ID reused before the return.
+type launch struct{ completed map[ActivityID]*byte }
+
+func (g *Glue) createActivity(e Env, parent ActivityID, lifetime *byte, name string) (ActivityID, *byte, error) {
+	a, err := g.localForLifetime(e, parent, lifetime)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	cls, err := e.AppClass(a, strings.ReplaceAll(g.pkg+"/"+name, "/", "."))
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	id, err := e.StartActivity(a, cls)
-	if err != nil {
-		return 0, err
-	}
-	ready := make(chan struct{})
+	call := &launch{completed: make(map[ActivityID]*byte)}
 	g.mu.Lock()
-	if g.contexts[id].setupDone {
+	g.launches[call] = struct{}{}
+	g.mu.Unlock()
+	id, err := e.StartActivity(a, cls)
+	g.mu.Lock()
+	delete(g.launches, call)
+	if err != nil {
 		g.mu.Unlock()
-		return id, nil
+		return 0, nil, err
+	}
+	if token := call.completed[id]; token != nil {
+		live := g.contexts[id].lifetime == token
+		g.mu.Unlock()
+		if !live {
+			return 0, nil, ErrNoAvailableActivity
+		}
+		return id, token, nil
 	}
 	if g.pending[id] != nil {
 		g.mu.Unlock()
-		return 0, fmt.Errorf("already waiting for %d", id)
+		return 0, nil, fmt.Errorf("already waiting for %d", id)
 	}
+	ready := make(chan *byte, 1)
 	g.pending[id] = ready
 	g.mu.Unlock()
 	select {
-	case <-ready:
-		return id, nil
+	case token := <-ready:
+		g.mu.Lock()
+		live := g.contexts[id].lifetime == token
+		g.mu.Unlock()
+		if !live {
+			return 0, nil, ErrNoAvailableActivity
+		}
+		return id, token, nil
 	case <-time.After(5 * time.Second):
 		g.mu.Lock()
 		if g.pending[id] == ready {
 			delete(g.pending, id)
 		}
 		g.mu.Unlock()
-		return 0, fmt.Errorf("timeout creating activity %s", name)
+		return 0, nil, fmt.Errorf("timeout creating activity %s", name)
 	}
 }
 
 func (g *Glue) localActivity(e Env, id ActivityID) (Ref, error) {
+	return g.localForLifetime(e, id, nil)
+}
+func (g *Glue) localForLifetime(e Env, id ActivityID, token *byte) (Ref, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r := g.contexts[id].activity
-	if r == 0 {
-		return 0, errors.New("missing activity")
+	c := g.contexts[id]
+	if c.activity == 0 || (token != nil && c.lifetime != token) {
+		return 0, ErrNoAvailableActivity
 	}
-	return e.Local(r)
+	return e.Local(c.activity)
+}
+
+// MatchActivity uses only NewLocalRef and IsSameObject under the registry
+// lock. Neither may enter Java. Even on allocation failure we can identify
+// the final destroy recipient without letting a global escape the lock.
+func (g *Glue) MatchActivity(e Env, id ActivityID, same func(Ref) bool) (bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	global := g.contexts[id].activity
+	if global == 0 {
+		return false, nil
+	}
+	local, err := e.Local(global)
+	if err != nil {
+		return same(global), err
+	}
+	return same(local), nil
 }
 
 // Additional ndk_glue.rs glue for the event loop. A local copy is valid
@@ -286,9 +345,25 @@ type Record struct {
 	Kind Kind
 	ID   ActivityID
 }
+
+// URLParser separates the shared WHATWG parser from tao.EventOpened,
+// whose public representation remains net/url.
+type URLParser interface{ Canonical(string) (string, error) }
+type sharedParser struct{}
+
+func (sharedParser) Canonical(raw string) (string, error) {
+	u, err := rusturl.Parse(raw)
+	if err != nil {
+		return "", err
+	}
+	return u.String(), nil
+}
+
 type Events struct {
-	mu   sync.Mutex
-	urls []*url.URL
+	Parser URLParser
+	closed bool
+	mu     sync.Mutex
+	urls   []*url.URL
 }
 
 func (q *Events) TakeIntentURLs() []*url.URL {
@@ -298,7 +373,17 @@ func (q *Events) TakeIntentURLs() []*url.URL {
 	q.urls = nil
 	return urls
 }
+func (q *Events) close() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.closed = true
+	q.urls = nil
+}
+func (q *Events) Closed() bool { q.mu.Lock(); defer q.mu.Unlock(); return q.closed }
 func (q *Events) Lifecycle(n Native, id ActivityID, kind string) error {
+	if q.Closed() {
+		return nil
+	}
 	var k Kind
 	switch kind {
 	case "resume":
@@ -333,6 +418,9 @@ type IntentReader interface {
 }
 
 func (q *Events) HandleIntent(n Native, i IntentReader) error {
+	if q.Closed() {
+		return nil
+	}
 	action, err := i.Action()
 	if err != nil {
 		return err
@@ -345,11 +433,19 @@ func (q *Events) HandleIntent(n Native, i IntentReader) error {
 	}
 	urls := make(map[string]*url.URL)
 	add := func(raw string) bool {
-		u, err := url.Parse(raw)
+		parser := q.Parser
+		if parser == nil {
+			parser = sharedParser{}
+		}
+		canonical, err := parser.Canonical(raw)
+		if err != nil {
+			return false
+		}
+		u, err := url.Parse(canonical)
 		if err != nil || !u.IsAbs() {
 			return false
 		}
-		urls[u.String()] = u
+		urls[canonical] = u
 		return true
 	}
 	if i.MIME() == "text/plain" {
@@ -384,6 +480,10 @@ func (q *Events) HandleIntent(n Native, i IntentReader) error {
 		return nil
 	}
 	q.mu.Lock()
+	if q.closed {
+		q.mu.Unlock()
+		return nil
+	}
 	for _, u := range urls {
 		q.urls = append(q.urls, u)
 	}

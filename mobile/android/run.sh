@@ -44,8 +44,16 @@ done
 # Separate process lifetime from the page comparison.
 adb logcat -c
 adb shell am start -W -n org.example.probe/.ExerciseActivity -a android.intent.action.VIEW -d https://example.org/entry
+rotated=false
 for attempt in {1..90}; do
   adb logcat -d -v raw A1:I A2:I Probe:I '*:S' > results/recreation.log
+  if [[ $rotated == false ]] && grep -q '^rotate-child-[12]$' results/recreation.log; then
+    # Configuration.ORIENTATION_PORTRAIT is 1 and LANDSCAPE is 2.
+    target=0
+    if grep -qx rotate-child-1 results/recreation.log; then target=1; fi
+    adb shell wm user-rotation lock "$target"
+    rotated=true
+  fi
   if grep -qx released-ok results/recreation.log && [[ $(grep -cx destroy results/recreation.log) == 2 ]]; then break; fi
   sleep 1
 done
@@ -54,7 +62,7 @@ cat results/recreation.log
 grep -qx released-ok results/recreation.log
 test "$(grep -cx thread-ok results/recreation.log)" = 6
 test "$(grep -cx panic-ok results/recreation.log)" = 6
-test "$(grep -cx resume results/recreation.log)" = 6
+test "$(grep -cx resume results/recreation.log)" = 7
 test "$(grep -cx concurrent-destroy-ok results/recreation.log)" = 1
 
 test "$(grep -cx proxy-ok results/recreation.log)" = 1
@@ -62,3 +70,5 @@ test "$(grep -cx destroy results/recreation.log)" = 2
 test "$(grep -cx stale-ignored results/recreation.log)" -ge 5
 grep -qx opened-ok results/recreation.log
 grep -qx metrics-ok results/recreation.log
+test "$(grep -cx slow-setup-ok results/recreation.log)" = 1
+test "$(grep -cx rotation-ok results/recreation.log)" = 1

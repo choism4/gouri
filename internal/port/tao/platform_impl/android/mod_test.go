@@ -54,7 +54,8 @@ func (n *recorder) Read() (Record, error) {
 }
 func (n *recorder) Write(r Record) error { n.records = append(n.records, r); return n.mark("write") }
 func (n *recorder) Wake()                { n.mark("wake") }
-func (n *recorder) Close()               { n.mark("close") }
+func (n *recorder) Close() error         { return n.mark("close") }
+func (n *recorder) Owner() bool          { return true }
 func (n *recorder) WithEnv(run func(WindowEnv) error) error {
 	if err := n.mark("frame"); err != nil {
 		return err

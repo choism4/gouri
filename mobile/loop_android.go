@@ -15,15 +15,12 @@ import "C"
 
 import (
 	"bufio"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"runtime"
 	"strings"
-	"sync"
 
 	"time"
 
@@ -31,35 +28,24 @@ import (
 	a "github.com/choism4/gouri/internal/port/tao/platform_impl/android"
 )
 
-type androidHost struct {
-	looper *C.ALooper
-	pipe   func() ([2]*os.File, error)
-}
+type androidHost struct{ *pipeHost }
+type ndkDriver struct{ looper *C.ALooper }
 
-func newHost() *androidHost {
-	// An initial intent can arrive before First.
-	return &androidHost{pipe: sync.OnceValues(func() ([2]*os.File, error) {
-		r, w, err := os.Pipe()
-		return [2]*os.File{r, w}, err
-	})}
-}
-func (h *androidHost) Attach() error {
-	pair, err := h.pipe()
-	if err != nil {
-		return err
-	}
+func newHost() *androidHost      { return &androidHost{newPipeHost(&ndkDriver{})} }
+func (h *ndkDriver) owner() bool { return h.looper != nil && C.ALooper_forThread() == h.looper }
+func (h *ndkDriver) register(fd int) error {
 	loop := C.ALooper_prepare(C.ALOOPER_PREPARE_ALLOW_NON_CALLBACKS)
 	if loop == nil {
 		return errors.New("ALooper_prepare failed")
 	}
-	if C.addPipe(loop, C.int(pair[0].Fd()), a.PipeIdent) != 1 {
+	if C.addPipe(loop, C.int(fd), a.PipeIdent) != 1 {
 		return errors.New("ALooper_addFd failed")
 	}
 	C.ALooper_acquire(loop)
 	h.looper = loop
 	return nil
 }
-func (h *androidHost) Poll(timeout time.Duration) (int, error) {
+func (h *ndkDriver) poll(timeout time.Duration) (int, error) {
 	ms := int64(-1)
 	if timeout >= 0 {
 		ms = min(timeout.Milliseconds(), math.MaxInt32)
@@ -70,39 +56,15 @@ func (h *androidHost) Poll(timeout time.Duration) (int, error) {
 	}
 	return id, nil
 }
-func (h *androidHost) Read() (a.Record, error) {
-	pair, err := h.pipe()
-	if err != nil {
-		return a.Record{}, err
-	}
-	var buf [5]byte
-	n, err := pair[0].Read(buf[:])
-	if err != nil {
-		return a.Record{}, err
-	}
-	if n != len(buf) {
-		return a.Record{}, io.ErrUnexpectedEOF
-	}
-	return a.Record{Kind: a.Kind(buf[0]), ID: a.ActivityID(binary.LittleEndian.Uint32(buf[1:]))}, nil
-}
-func (h *androidHost) Write(r a.Record) error {
-	pair, err := h.pipe()
-	if err != nil {
-		return err
-	}
-	var buf [5]byte
-	buf[0] = byte(r.Kind)
-	binary.LittleEndian.PutUint32(buf[1:], uint32(r.ID))
-	_, err = pair[1].Write(buf[:])
-	return err
-}
-func (h *androidHost) Wake() { C.ALooper_wake(h.looper) }
-func (h *androidHost) Close() {
-	pair, _ := h.pipe()
-	C.ALooper_removeFd(h.looper, C.int(pair[0].Fd()))
+func (h *ndkDriver) wake() { C.ALooper_wake(h.looper) }
+func (h *ndkDriver) unregister(fd int) error {
+	status := C.ALooper_removeFd(h.looper, C.int(fd))
 	C.ALooper_release(h.looper)
-	pair[0].Close()
-	pair[1].Close()
+	h.looper = nil
+	if status != 1 {
+		return fmt.Errorf("ALooper_removeFd returned %d", status)
+	}
+	return nil
 }
 func (*androidHost) WithEnv(run func(a.WindowEnv) error) error {
 	return withEnv(javaVM.Load(), func(e env, _ bool) error { return run(e) })
@@ -157,7 +119,6 @@ func (hooks) First() {
 		if err != nil {
 			return
 		}
-		defer l.Close()
 		// Fixture only. Exercise the foreign wake path and the shared tao target.
 		proxy := l.CreateProxy().Clone()
 		go proxy.SendEvent("proxy-ok")
