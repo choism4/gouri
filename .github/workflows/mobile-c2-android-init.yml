@@ -1,6 +1,7 @@
 name: Mobile C2 (gouri android init)
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'internal/port/tauricli/mobile/android/**'
       - 'internal/port/tauricli/templates/mobile/android/**'
@@ -15,6 +16,7 @@ concurrency:
 
 jobs:
   c2-android-init:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

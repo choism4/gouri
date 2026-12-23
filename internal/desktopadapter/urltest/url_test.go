@@ -1,4 +1,4 @@
-package desktopadapter_test
+package urltest_test
 
 import (
 	"strings"

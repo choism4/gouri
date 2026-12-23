@@ -1,4 +1,4 @@
-package tauri_test
+package publicassets_test
 
 import (
 	"context"
@@ -8,11 +8,11 @@ import (
 
 	d "github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/desktopadapter/publicassets"
-	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
@@ -21,7 +21,7 @@ import (
 )
 
 func TestAdapterManagerPolicy(t *testing.T) {
-	guitest.Headless(t, "only the shared fake, pending scripts and direct callbacks")
+
 	app, e := d.ConvertConfig(core.Config{}, d.Settings{})
 	if e != nil {
 		t.Fatal(e)
@@ -34,7 +34,7 @@ func TestAdapterManagerPolicy(t *testing.T) {
 	c := &tauri.Context{Config: app.Config, PackageInfo: app.Package, Authority: authority}
 	b, e := publicassets.Connect(publicassets.Options{Handler: func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
 		return 200, nil, nil
-	}})(tauri.AdapterBuilderForTest(), c, app)
+	}})(tauri.AdapterBuilderForTest(&runtimetest.Fake{}), c, app)
 	if e != nil {
 		t.Fatal(e)
 	}
